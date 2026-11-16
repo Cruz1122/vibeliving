@@ -5,7 +5,7 @@
 <p><em>You studied five years to end up writing prompts.</em></p>
 
 [![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478CBF?logo=godot-engine&logoColor=white)](https://godotengine.org/)
-[![CI](https://img.shields.io/github/actions/workflow/status/Cruz1122/vibeliving/ci.yml?label=CI)](https://github.com/Cruz1122/vibeliving/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/Cruz1122/vibeliving/ci.yml?branch=dev&label=CI)](https://github.com/Cruz1122/vibeliving/actions/workflows/ci.yml)
 
 </div>
 
@@ -34,6 +34,16 @@ The game concept includes:
 - **Python 3** for repository structure validation.
 - **Git and GitHub** for version control and collaboration.
 - **GitHub Actions** for structural checks, project import, and a headless scene launch.
+
+## Development workflow
+
+- **Default working and integration branch:** `dev`. Stable release integration branch: `main`.
+- Always create short-lived branches off `dev` (for example `feat/<issue>-description` or `fix/<issue>-description`) and open Pull Requests targeting **`dev`** for Code Owner review and CI checks.
+- Run local structure validation before opening a Pull Request:
+  ```bash
+  python3 tools/validate_structure.py
+  ```
+- See [Git and GitHub workflow](docs/git_and_github.md) and [Roles and file ownership](docs/roles_and_ownership.md) for branch rules, module ownership, and PR conventions.
 
 ## Status
 

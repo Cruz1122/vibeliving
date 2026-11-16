@@ -15,6 +15,7 @@
 
 ## Compliance
 
+- [ ] Target branch is `dev` (or `main` only for Sprint release integration from `dev`)
 - [ ] No changes to another owner's area without authorization
 - [ ] No autoload, global manager, or cross-module dependency without an ADR
 - [ ] No gameplay outside the issue scope
