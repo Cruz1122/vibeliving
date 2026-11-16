@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[node name="AppRoot" type="Node"]
+
+[node name="WorldMount" type="Node3D" parent="."]
+
+[node name="PresentationMount" type="CanvasLayer" parent="."]

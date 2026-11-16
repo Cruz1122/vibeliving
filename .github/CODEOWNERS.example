@@ -1,0 +1,23 @@
+# Not active until placeholders are replaced and this file is renamed to CODEOWNERS.
+# For private repositories, check GitHub plan requirements in the official documentation.
+/project.godot              @USER_R1
+/.gitignore                 @USER_R1
+/.gitattributes             @USER_R1
+/.editorconfig              @USER_R1
+/game/app/                  @USER_R1
+/game/core/                 @USER_R1
+/game/gameplay/             @USER_R2
+/game/world/                @USER_R3
+/game/presentation/         @USER_R4
+/game/content/              @USER_R5
+/docs/design/               @USER_R5
+/docs/qa/                   @USER_R5
+/docs/sources/              @USER_R5
+/docs/adr/                  @USER_R1
+/docs/architecture.md       @USER_R1
+/docs/roles_and_ownership.md @USER_R1
+/docs/contracts/            @USER_R1
+/tests/                     @USER_R1
+/tools/                     @USER_R1
+/.github/                   @USER_R1
+/README.md                  @USER_R1

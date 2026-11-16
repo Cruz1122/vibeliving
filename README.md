@@ -1,0 +1,42 @@
+<div align="center">
+
+# VibeLiving
+
+<p><em>You studied five years to end up writing prompts.</em></p>
+
+[![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478CBF?logo=godot-engine&logoColor=white)](https://godotengine.org/)
+[![CI](https://img.shields.io/github/actions/workflow/status/Cruz1122/vibeliving/ci.yml?label=CI)](https://github.com/Cruz1122/vibeliving/actions/workflows/ci.yml)
+
+</div>
+
+**VibeLiving** is planned as a first-person, single-player management sim for PC, set in a low-poly 3D world. It satirizes AI-assisted software development, productivity culture, and life inside a tech company.
+
+Play as a recent computer science graduate starting out as a freelance vibecoder with a basic laptop. Find clients, negotiate contracts, and build apps by prompting AI tools. Use your earnings to upgrade equipment, hire other vibecoders, and grow from a solo freelancer into a startup and eventually a large company.
+
+The joke is that your tools get more expensive and their interfaces more cluttered, while the app you deliver stays essentially the same.
+
+## Life between deadlines
+
+Money is only one part of the job. Manage **dopamine, sleep, stress, and rumination** for yourself and your employees. Taking another contract, staying up late, or getting distracted by your phone can affect work and relationships.
+
+The game concept includes:
+
+- **Contracts and reputation:** land jobs, meet deadlines, and reinvest earnings while paying rent and payroll.
+- **A growing company:** hire vibecoders, improve the office, and delegate tasks until the operation is automated.
+- **First-person daily life:** use computers and phones, shop for supplies, rest, and interact with characters.
+- **Sawing meetings:** settle negotiations in a wood-cutting minigame where the player who saws the most wins.
+- **Tech-world parodies:** fictional apps such as Crews and LinkedOut, and vibecoding tools that accompany your rise from freelancer to CEO.
+
+## Technology
+
+- **Godot 4.7.2 stable** with the **GL Compatibility** renderer.
+- **GDScript** for planned game logic.
+- **Python 3** for repository structure validation.
+- **Git and GitHub** for version control and collaboration.
+- **GitHub Actions** for structural checks, project import, and a headless scene launch.
+
+## Status
+
+The project is in its early foundation stage. The technical base and design documentation are in place; the gameplay systems described above are planned and remain to be implemented.
+
+See the [game concept](docs/sources/vibeliving_game_concept.md) for more detail.

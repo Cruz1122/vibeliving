@@ -1,0 +1,24 @@
+# Godot 4.1+ caché generada; conservar fuentes y archivos .uid cuando se creen.
+.godot/
+*.translation
+
+# Exportaciones
+/build/
+/dist/
+/exports/
+*.log
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+__pycache__/
+*.pyc
+
+# Seguridad
+.env
+.env.*
+!.env.example
+*.pem
+*.key
