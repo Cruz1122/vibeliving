@@ -50,6 +50,22 @@ Any team member can clone, open, validate, and merge a change into `dev` via Pul
 5. **`status:blocked` (Bloqueado / Impedimento — SM `@GuzGuz0208`)**: Waiting on an external dependency, unapproved contract (`type:contract`), or technical impediment (`type:impediment`).
 6. **Closed / Hecho (Done)**: Merged into `dev` (and integrated into `main` via Squash PR at Sprint end).
 
+## Contract & Cross-PR Review SLA Agreement (`#33`)
+
+- **Maximum Review SLA:** **48 hours** maximum (target **<= 24 hours** on working days) to respond to any contract proposal (`docs/contracts/...`, `docs/adr/...`) or cross-module PR targeting `dev`.
+- **Escalation & Unblocking:**
+  - Consumers may build against a local stub inside their owned folder while waiting for contract approval.
+  - Reviews pending **> 24h** are raised in the Daily Scrum; if **> 48h**, SM (`@GuzGuz0208`) marks `status:blocked` / `type:impediment` and routes review to the backup peer reviewer.
+- **Single-Owner Module Peer Review (`game/presentation/` and peers):** Because no one approves their own PR and `.github/CODEOWNERS` assigns one owner per module, PRs that only touch `game/presentation/` (authored by R4 `@GuzGuz0208`) are reviewed primarily by **R1 (`@Cruz1122`)** as composition/UI-mount peer (or **R2 `@joseDanielRestrepoOrozco` / R5 `@altamayo02`** for state/UX alignment). Full single-owner peer review matrix is recorded in [`docs/roles_and_ownership.md`](../roles_and_ownership.md#contract-and-pull-request-review-sla).
+- **Initial Sprint 1 Contract Review Queue (48h SLA):**
+
+| Contract Issue | Scope | Author / Owner | Required Approvers | SLA Target |
+|---|---|---|---|---|
+| [#9](https://github.com/Cruz1122/vibeliving/issues/9) (`R4-05`) | HUD & status bars contract (`docs/contracts/`) | R4 (`@GuzGuz0208`) | R1 (`@Cruz1122`), R2 (`@joseDanielRestrepoOrozco`), R5 (`@altamayo02`) | <= 48h (target 24h) |
+| [#35](https://github.com/Cruz1122/vibeliving/issues/35) (`R2-01`) | Character vitals state: 4 bars & attributes (`docs/contracts/`) | R2 (`@joseDanielRestrepoOrozco`) | R1 (`@Cruz1122`), R4 (`@GuzGuz0208`), R5 (`@altamayo02`) | <= 48h (target 24h) |
+| [#32](https://github.com/Cruz1122/vibeliving/issues/32) (`R1-03`) | First-person controller & generic interaction ADR/contract | R1 (`@Cruz1122`) | R2 (`@joseDanielRestrepoOrozco`), R3 (`@juanDiegoR63`), R4 (`@GuzGuz0208`) | <= 48h (target 24h) |
+| [#34](https://github.com/Cruz1122/vibeliving/issues/34) (`R1-05`) | ADR on `Resource` data schema ownership | R1 (`@Cruz1122`) | R2 (`@joseDanielRestrepoOrozco`), R5 (`@altamayo02`) | <= 48h (target 24h) |
+
 ## Risks and blockers
 - Collaborators (`@altamayo02`, `@GuzGuz0208`, `@joseDanielRestrepoOrozco`, `@juanDiegoR63`) must accept their GitHub invitations so they can be assigned issues directly and enforce `CODEOWNERS`.
 
