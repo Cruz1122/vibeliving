@@ -38,15 +38,29 @@ theme_override_constants/margin_bottom = 48
 layout_mode = 2
 theme_override_constants/separation = 24
 
-[node name="Title" type="Label" parent="Margin/Columns"]
+[node name="Brand" type="HBoxContainer" parent="Margin/Columns"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Vibe" type="Label" parent="Margin/Columns/Brand"]
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
-text = "VibeLiving — Theme gallery"
+text = "Vibe"
+
+[node name="Living" type="Label" parent="Margin/Columns/Brand"]
+layout_mode = 2
+theme_type_variation = &"BrandLabel"
+text = "Living"
+
+[node name="GalleryTitle" type="Label" parent="Margin/Columns/Brand"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "   — galería del tema"
 
 [node name="Subtitle" type="Label" parent="Margin/Columns"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Every control below uses vibeliving_theme.tres (palette PROVISIONAL, pending R5)."
+text = "Colores tomados de los mockups del GCD (PROVISIONAL, pendiente de validación de R5)."
 
 [node name="Controls" type="PanelContainer" parent="Margin/Columns"]
 layout_mode = 2
@@ -61,18 +75,18 @@ theme_override_constants/separation = 16
 
 [node name="NormalButton" type="Button" parent="Margin/Columns/Controls/List/Buttons"]
 layout_mode = 2
-text = "Button"
+text = "Haz click para comenzar"
 
 [node name="DisabledButton" type="Button" parent="Margin/Columns/Controls/List/Buttons"]
 layout_mode = 2
 disabled = true
-text = "Disabled"
+text = "Deshabilitado"
 
 [node name="PromptInput" type="LineEdit" parent="Margin/Columns/Controls/List"]
 custom_minimum_size = Vector2(640, 0)
 layout_mode = 2
 size_flags_horizontal = 0
-placeholder_text = "LineEdit — write a prompt..."
+placeholder_text = "Escribe un prompt..."
 
 [node name="Bars" type="GridContainer" parent="Margin/Columns/Controls/List"]
 layout_mode = 2
@@ -91,7 +105,7 @@ size_flags_horizontal = 3
 theme_type_variation = &"DopamineBar"
 max_value = 1.0
 step = 0.0
-value = 0.72
+value = 1.0
 
 [node name="SleepLabel" type="Label" parent="Margin/Columns/Controls/List/Bars"]
 layout_mode = 2
@@ -104,7 +118,7 @@ size_flags_horizontal = 3
 theme_type_variation = &"SleepBar"
 max_value = 1.0
 step = 0.0
-value = 0.45
+value = 0.3
 
 [node name="StressLabel" type="Label" parent="Margin/Columns/Controls/List/Bars"]
 layout_mode = 2
@@ -117,7 +131,7 @@ size_flags_horizontal = 3
 theme_type_variation = &"StressBar"
 max_value = 1.0
 step = 0.0
-value = 0.6
+value = 0.7
 
 [node name="StressCriticalLabel" type="Label" parent="Margin/Columns/Controls/List/Bars"]
 layout_mode = 2
@@ -143,11 +157,11 @@ size_flags_horizontal = 3
 theme_type_variation = &"RuminationBar"
 max_value = 1.0
 step = 0.0
-value = 0.3
+value = 0.5
 
 [node name="SwatchTitle" type="Label" parent="Margin/Columns"]
 layout_mode = 2
-text = "Palette"
+text = "Paleta"
 
 [node name="Swatches" type="HFlowContainer" parent="Margin/Columns"]
 layout_mode = 2

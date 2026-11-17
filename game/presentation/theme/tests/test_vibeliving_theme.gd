@@ -13,7 +13,6 @@ const REQUIRED_STYLES: Array = [
 	["LineEdit", "normal"], ["LineEdit", "focus"],
 ]
 const BAR_VARIATIONS: Dictionary = {
-	&"DopamineBar": Palette.DOPAMINE,
 	&"SleepBar": Palette.SLEEP,
 	&"StressBar": Palette.STRESS,
 	&"StressCriticalBar": Palette.STRESS_CRITICAL,
@@ -39,11 +38,14 @@ func _initialize() -> void:
 		var fill: StyleBoxFlat = theme.get_stylebox("fill", variation) as StyleBoxFlat
 		_check(fill != null and fill.bg_color.is_equal_approx(BAR_VARIATIONS[variation]), "%s fill matches palette" % variation)
 
+	_check(theme.get_type_variation_base(&"DopamineBar") == &"ProgressBar", "DopamineBar extends ProgressBar")
+	_check(theme.get_stylebox("fill", &"DopamineBar") is StyleBoxTexture, "DopamineBar fill is the rainbow gradient")
+
 	var gallery: Control = (load(GALLERY_PATH) as PackedScene).instantiate()
 	root.add_child(gallery)
 	_check(gallery.theme == theme, "gallery root uses the shared theme")
 	await process_frame
-	_check(gallery.get_node("Margin/Columns/Swatches").get_child_count() == 8, "gallery builds 8 palette swatches")
+	_check(gallery.get_node("Margin/Columns/Swatches").get_child_count() == 9, "gallery builds 9 palette swatches")
 	gallery.free()
 
 	if _failures == 0:
