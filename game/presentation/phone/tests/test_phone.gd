@@ -94,11 +94,23 @@ func _test_state() -> void:
 	phone.remove_crews_message(&"zzz")
 	_check(phone.get_crews_messages().size() == 1, "remove_crews_message removes; unknown id only warns")
 
-	var mute: Button = home.get_node("%MuteToggle")
-	mute.button_pressed = true
-	_check(mutes == [true] and not phone.is_muted_shown(), "Silenciar emits mute_requested but waits for set_muted")
+	var mute: Button = phone.get_node("%MuteButton")
+	mute.pressed.emit()
+	_check(mutes == [true] and not phone.is_muted_shown(), "the bell emits mute_requested but waits for set_muted")
 	phone.set_muted(true)
-	_check(phone.is_muted_shown() and mute.text == "Silenciado", "set_muted shows the muted pill")
+	_check(phone.is_muted_shown() and mute.is_muted_shown(), "set_muted shows the pill and the crossed-out bell")
+	mute.pressed.emit()
+	_check(mutes == [true, false], "pressing the bell while muted asks to unmute")
+
+	_check(home.get_node_or_null("Margin/Stack/Greeting") == null, "home has no greeting, only the search bar")
+	var search: LineEdit = home.get_node("%SearchInput")
+	search.text = "link"
+	search.text_changed.emit("link")
+	_check(home.get_visible_apps() == [&"linkedout"], "search filters the apps by name")
+	search.text_submitted.emit("link")
+	_check(phone.get_current_app() == &"linkedout", "Enter in the search opens the first match")
+	phone.go_home()
+	_check(search.text == "" and home.get_visible_apps().size() == 4, "coming home clears the search")
 
 	phone.set_status_time("23:59")
 	_check(phone.get_node("%TimeLabel").text == "23:59", "set_status_time shows the clock")
@@ -133,7 +145,7 @@ func _test_playground() -> void:
 	_check(phone.get_unread_count() == 2, "playground seeds two messages through the stub")
 	playground.get_node("%NewMessage").pressed.emit()
 	_check(phone.get_unread_count() == 3, "playground adds a message")
-	phone.get_node("%Home").get_node("%MuteToggle").button_pressed = true
+	phone.get_node("%MuteButton").pressed.emit()
 	_check(phone.is_muted_shown(), "stub echoes mute_requested back as set_muted")
 	playground.get_node("%ReadAll").pressed.emit()
 	_check(phone.get_unread_count() == 0, "stub marks opened messages as read")
