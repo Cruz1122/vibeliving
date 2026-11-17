@@ -21,14 +21,6 @@ const DOPAMINE_GRADIENT: Array[Color] = [
 	Color(0.435, 1.0, 0.878),    # 6FFFE0
 	Color(0.714, 0.612, 1.0),    # B69CFF
 	Color(0.878, 0.482, 1.0),    # E07BFF
-] = [
-	Color(0.878, 0.251, 0.984),  # E040FB
-	Color(0.486, 0.302, 1.0),    # 7C4DFF
-	Color(0.251, 0.769, 1.0),    # 40C4FF
-	Color(0.412, 0.941, 0.682),  # 69F0AE
-	Color(1.0, 0.922, 0.231),    # FFEB3B
-	Color(1.0, 0.596, 0.0),      # FF9800
-	Color(1.0, 0.322, 0.416),    # FF526A
 ]
 
 # HUD chrome.
