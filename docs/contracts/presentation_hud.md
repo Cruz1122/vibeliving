@@ -51,7 +51,8 @@ These ids must be **identical** in the vitals contract (#35). If R2 changes them
 |---|---|---|---|
 | `stress_tint_threshold` | `float` | `1.0` | From the GCD ("at 100% stress"). R5 validates whether "100%" means `>= 1.0` exactly (see the red tint rule). |
 | `transition_duration` | `float` (seconds) | `0.25` | `# PROVISIONAL (R5: bar animation duration)` |
-| `tint_color` | `Color` | red, alpha `0.25` | `# PROVISIONAL (R5: tint intensity)` |
+| `tint_color` | `Color` | red `#F03A3A` | `# PROVISIONAL (R5: tint intensity)`, color from the GCD mockup |
+| `tint_base_alpha` / `tint_edge_alpha` | `float` | `0.22` / `0.6` | `# PROVISIONAL (R5: tint intensity)`; uniform red cast plus a stronger glow toward the screen edges, as in the 100 % stress mockup |
 
 ## Outputs, events, and signals
 
