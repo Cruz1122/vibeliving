@@ -43,8 +43,9 @@ func _test_form_and_profile() -> void:
 	_check(app.is_profile_shown(), "set_linkedout_profile_sent(true) shows the profile")
 	_check(app.get_node("%ProfileName").text == "Ada", "the profile shows the typed name")
 	_check(app.get_node("%ProfileHeadline").text.contains("Vibecoder"), "an empty headline uses the default joke")
-	var inbox_title: Label = app.get_node("Body/Profile/InboxTitle")
-	_check(inbox_title.text == "Mensajes (0)", "the inbox always shows zero messages")
+	var body: String = app.get_node("%MessageBody").text
+	_check(body.begins_with("Hola, Ada:") and body.contains("Me llamo Melissa"), "the only message is Melissa's spam, with the player's name")
+	_check(app.get_node("Body/Profile/ClientCount").text.contains("clientes: 0"), "no client ever writes through LinkedOut")
 
 	phone.go_home()
 	phone.open_app(&"linkedout")

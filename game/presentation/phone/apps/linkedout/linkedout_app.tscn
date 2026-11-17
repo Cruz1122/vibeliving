@@ -185,29 +185,64 @@ theme_override_font_sizes/font_size = 18
 text = "0 conexiones · 0 visitas"
 
 [node name="InboxTitle" type="Label" parent="Body/Profile"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-text = "Mensajes (0)"
+text = "Mensajes (1)"
 
 [node name="Inbox" type="PanelContainer" parent="Body/Profile"]
 layout_mode = 2
 theme_override_styles/panel = SubResource("inbox")
 
-[node name="Empty" type="VBoxContainer" parent="Body/Profile/Inbox"]
+[node name="Message" type="VBoxContainer" parent="Body/Profile/Inbox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
-[node name="EmptyBig" type="Label" parent="Body/Profile/Inbox/Empty"]
+[node name="From" type="HBoxContainer" parent="Body/Profile/Inbox/Message"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SenderAvatar" type="PanelContainer" parent="Body/Profile/Inbox/Message/From"]
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("avatar")
+
+[node name="Letter" type="Label" parent="Body/Profile/Inbox/Message/From/SenderAvatar"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 26
-text = "Bandeja vacía"
+theme_override_font_sizes/font_size = 22
+text = "M"
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="EmptyJoke" type="Label" parent="Body/Profile/Inbox/Empty"]
+[node name="Sender" type="VBoxContainer" parent="Body/Profile/Inbox/Message/From"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="SenderName" type="Label" parent="Body/Profile/Inbox/Message/From/Sender"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 20
+text = "Melissa"
+
+[node name="SenderRole" type="Label" parent="Body/Profile/Inbox/Message/From/Sender"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-theme_override_font_sizes/font_size = 20
-text = "Nadie te ha escrito. Nadie te escribirá. Pero tu perfil se ve increíble."
-horizontal_alignment = 1
+theme_override_font_sizes/font_size = 16
+text = "Equipo de LinkedOut · ahora"
+
+[node name="MessageBody" type="Label" parent="Body/Profile/Inbox/Message"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Hola, Tú:"
 autowrap_mode = 3
+
+[node name="ClientCount" type="Label" parent="Body/Profile"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 18
+text = "Mensajes de clientes: 0. Siempre 0."
+horizontal_alignment = 1

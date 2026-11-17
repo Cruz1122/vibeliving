@@ -1,7 +1,8 @@
 extends Control
 ## LinkedOut: the deliberately useless professional profile (GCD). First a form
 ## (name and headline); once the domain confirms it, the finished profile and an
-## inbox that is ALWAYS empty. No reward logic and no game effect.
+## inbox whose only message is the platform's own generic spam ("Melissa"):
+## no client ever writes through LinkedOut (GCD). No reward logic, no game effect.
 ## The phone forwards [signal profile_submitted] as `linkedout_profile_submitted()`
 ## (contract presentation_phone.md, #12) and feeds the state with set_profile_sent.
 
@@ -11,6 +12,8 @@ signal profile_submitted(display_name: String, headline: String)
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const BLUE := Color(0.184, 0.502, 0.929)  # 2F80ED, same as the home icon
 const HEADLINE_PLACEHOLDER := "Vibecoder | Prompt Engineer | Open to work"
+## The platform's automatic message. %s = the player's name. # PROVISIONAL (R5: copy)
+const SPAM_TEMPLATE := "Hola, %s:\n\nMe llamo Melissa y formo parte del equipo de LinkedOut.\n\n¿Buscas un empleo en remoto? Prueba a filtrar tus búsquedas de empleo. Échale un vistazo hoy mismo."
 
 var _sent: bool = false
 var _pending: bool = false
@@ -25,6 +28,7 @@ var _headline: String = ""
 @onready var _avatar_letter: Label = %AvatarLetter
 @onready var _profile_name: Label = %ProfileName
 @onready var _profile_headline: Label = %ProfileHeadline
+@onready var _message_body: Label = %MessageBody
 
 
 func _ready() -> void:
@@ -86,5 +90,6 @@ func _refresh() -> void:
 	_avatar_letter.text = shown_name.left(1).to_upper()
 	_profile_name.text = shown_name
 	_profile_headline.text = _headline if not _headline.is_empty() else HEADLINE_PLACEHOLDER
+	_message_body.text = SPAM_TEMPLATE % shown_name
 	if _form.visible and is_visible_in_tree() and not _pending:
 		_name_input.grab_focus.call_deferred()
