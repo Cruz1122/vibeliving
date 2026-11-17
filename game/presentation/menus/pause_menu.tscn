@@ -111,6 +111,7 @@ outline_size = 22
 depth = 12.0
 wave_height = 5.0
 show_sparks = false
+shine_period = 7.0
 
 [node name="ResumeButton" type="Button" parent="Center/Panel/Margin/Stack"]
 unique_name_in_owner = true

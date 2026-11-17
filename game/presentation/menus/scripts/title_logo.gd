@@ -169,14 +169,14 @@ func _draw_sparks(pass_index: int, origin: Vector2, radius: float, arc: float, a
 		var index: int = 0 if end == 0 else last
 		var pose: Array = _glyph_pose(index, origin, radius, arc)
 		var w: float = _glyphs[index]["width"]
-		var anchor_local := Vector2(-w * 0.3, -ascent * 0.62) if end == 0 else Vector2(w * 0.42, -ascent * 0.2)
+		var anchor_local := Vector2(-w * 0.46, -ascent * 0.74) if end == 0 else Vector2(w * 0.56, -ascent * 0.14)
 		var base: Vector2 = pose[0] + anchor_local.rotated(pose[1])
 		var side: float = -1.0 if end == 0 else 1.0
 		for k in 3:
 			var angle: float = deg_to_rad(-62.0 + k * 31.0)
 			var dir := Vector2(side * cos(angle), sin(angle) * (1.0 if end == 0 else -1.0)).rotated(pose[1])
-			var a: Vector2 = base + dir * 30.0 * pulse
-			var b: Vector2 = base + dir * 70.0 * pulse
+			var a: Vector2 = base + dir * 32.0 * pulse
+			var b: Vector2 = base + dir * 72.0 * pulse
 			match pass_index:
 				0:
 					for step in range(int(depth * 0.6), 0, -2):

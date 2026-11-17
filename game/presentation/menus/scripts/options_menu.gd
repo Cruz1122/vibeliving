@@ -130,29 +130,27 @@ func _unhandled_input(event: InputEvent) -> void:
 func _add_volume_row(channel: StringName) -> void:
 	var caption := Label.new()
 	caption.text = CHANNEL_LABELS.get(channel, String(channel))
-	caption.custom_minimum_size = Vector2(260, 0)
+	caption.custom_minimum_size = Vector2(250, 0)
+	caption.theme_type_variation = &"BoldLabel"
+	caption.add_theme_font_size_override(&"font_size", 26)
 	var slider := HSlider.new()
 	slider.name = "%sSlider" % String(channel).capitalize()
 	slider.min_value = 0.0
 	slider.max_value = 1.0
 	slider.step = 0.05
-	slider.custom_minimum_size = Vector2(360, 40)
+	slider.custom_minimum_size = Vector2(340, 48)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.value = default_volume
-	slider.add_theme_stylebox_override(&"slider", _slider_box(Palette.TRACK, 10))
-	slider.add_theme_stylebox_override(&"grabber_area", _slider_box(Palette.BUTTON, 10))
-	slider.add_theme_stylebox_override(&"grabber_area_highlight", _slider_box(Palette.BUTTON_HOVER, 10))
-	var focus := StyleBoxFlat.new()
-	focus.draw_center = false
-	focus.border_color = Palette.BRAND_YELLOW
-	focus.set_border_width_all(3)
-	focus.set_corner_radius_all(12)
-	focus.set_expand_margin_all(8)
-	slider.add_theme_stylebox_override(&"focus", focus)
+	_style_slider(slider)
 	var value_label := Label.new()
-	value_label.custom_minimum_size = Vector2(90, 0)
+	value_label.custom_minimum_size = Vector2(96, 0)
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value_label.theme_type_variation = &"BoldLabel"
+	value_label.add_theme_font_size_override(&"font_size", 28)
+	value_label.add_theme_color_override(&"font_color", Palette.BRAND_YELLOW)
+	value_label.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
+	value_label.add_theme_constant_override(&"outline_size", 8)
 	_grid.add_child(caption)
 	_grid.add_child(slider)
 	_grid.add_child(value_label)
@@ -166,13 +164,74 @@ func _add_volume_row(channel: StringName) -> void:
 		volume_change_requested.emit(channel, v))
 
 
-func _slider_box(color: Color, height: int) -> StyleBoxFlat:
+## Chunky slider in the menu style: dark track with a thick outline, green fill
+## with a bevel (like the buttons) and a cream knob with a dark outline that
+## turns yellow on hover/focus.
+func _style_slider(slider: HSlider) -> void:
+	slider.add_theme_stylebox_override(&"slider", _track_box())
+	slider.add_theme_stylebox_override(&"grabber_area", _fill_box(Palette.BUTTON))
+	slider.add_theme_stylebox_override(&"grabber_area_highlight", _fill_box(Palette.BUTTON_HOVER))
+	slider.add_theme_icon_override(&"grabber", _knob_texture(Color(1.0, 0.973, 0.925)))
+	slider.add_theme_icon_override(&"grabber_highlight", _knob_texture(Palette.BRAND_YELLOW))
+	slider.add_theme_constant_override(&"center_grabber", 1)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = Palette.BRAND_YELLOW
+	focus.set_border_width_all(3)
+	focus.set_corner_radius_all(18)
+	focus.set_expand_margin_all(8)
+	slider.add_theme_stylebox_override(&"focus", focus)
+
+
+func _track_box() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.07, 0.05, 0.12)
+	box.border_color = Color(0.38, 0.29, 0.58)  # same rim as the menu panel
+	box.set_border_width_all(4)
+	box.set_corner_radius_all(16)
+	box.content_margin_top = 14.0
+	box.content_margin_bottom = 14.0
+	return box
+
+
+func _fill_box(color: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = color
-	box.set_corner_radius_all(height / 2)
-	box.content_margin_top = height / 2.0
-	box.content_margin_bottom = height / 2.0
+	box.border_color = color.darkened(0.3)  # bevel at the bottom
+	box.border_width_bottom = 6
+	box.set_corner_radius_all(16)
+	box.content_margin_top = 14.0
+	box.content_margin_bottom = 14.0
 	return box
+
+
+static var _knob_cache: Dictionary = {}
+
+
+## Round knob (38 px): dark outline, colored fill and a small highlight.
+static func _knob_texture(fill: Color) -> Texture2D:
+	var key: String = fill.to_html()
+	if _knob_cache.has(key):
+		return _knob_cache[key]
+	var size_px: int = 38
+	var image := Image.create(size_px, size_px, false, Image.FORMAT_RGBA8)
+	var c := Vector2(size_px, size_px) * 0.5
+	for y in size_px:
+		for x in size_px:
+			var d: float = Vector2(x + 0.5, y + 0.5).distance_to(c)
+			var color := Color(0, 0, 0, 0)
+			if d <= 18.5:
+				color = Palette.OUTLINE
+				color.a = clampf(18.5 - d + 0.5, 0.0, 1.0)
+			if d <= 13.0:
+				var shade: Color = fill.darkened(0.18) if y > c.y + 3.0 else fill
+				color = shade.lerp(Palette.OUTLINE, clampf(d - 12.5, 0.0, 1.0))
+			if Vector2(x + 0.5, y + 0.5).distance_to(c + Vector2(-4, -5)) <= 3.5:
+				color = Color(1, 1, 1, 0.9)
+			image.set_pixel(x, y, color)
+	var texture := ImageTexture.create_from_image(image)
+	_knob_cache[key] = texture
+	return texture
 
 
 func _pop(label: Label) -> void:
