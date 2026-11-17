@@ -2,7 +2,7 @@
 
 Guía corta y verificable para construir interfaces en VibeLiving. Complementa
 [`docs/architecture.md`](../../docs/architecture.md), [ADR-0001](../../docs/adr/0001_modularity_and_composition.md)
-y [`CLAUDE.md`](CLAUDE.md). Si algo aquí contradice un ADR o un contrato aprobado, gana el ADR/contrato.
+y [`AGENTS.md`](AGENTS.md). Si algo aquí contradice un ADR o un contrato aprobado, gana el ADR/contrato.
 
 ## 1. Estructura por feature
 
