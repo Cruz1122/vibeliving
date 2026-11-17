@@ -31,6 +31,7 @@ func _ready() -> void:
 	_stub.bind_phone(_phone)
 	%NewMessage.pressed.connect(_on_new_message)
 	%NewOffer.pressed.connect(_on_new_offer)
+	%DomainStop.pressed.connect(_on_domain_stop)
 	%DomainMute.pressed.connect(func() -> void: _stub.set_muted(not _stub.muted))
 	%OpenCrews.pressed.connect(func() -> void: _phone.open_app(&"crews"))
 	%ReadAll.pressed.connect(_on_read_all)
@@ -48,6 +49,12 @@ func _on_new_offer() -> void:
 	_offer_count += 1
 	var offer_id: StringName = _stub.push_offer(offer[0], offer[1], offer[2], offer[3])
 	_log_intent("(stub) show_contract_offer(&\"%s\")" % offer_id)
+
+
+func _on_domain_stop() -> void:
+	_stub.set_scrolltok_active(false)
+	_stub.set_stopify_state(_stub.stopify_track, false)
+	_log_intent("(stub) set_scrolltok_active(false), set_stopify_state(%d, false)" % _stub.stopify_track)
 
 
 func _on_read_all() -> void:
