@@ -1,22 +1,49 @@
 extends RefCounted
-## Shared VibeLiving UI palette. Preload it instead of hardcoding colors:
+## Shared VibeLiving UI palette, sampled from the GCD mockups (HUD, title screen,
+## "Torre de control"). Preload it instead of hardcoding colors:
 ##   const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Keep in sync with vibeliving_theme.tres and theme/README.md.
-## PROVISIONAL (R5: final palette) — values chosen by R4 for saturation and contrast.
+## PROVISIONAL (R5: final palette) — approximated by eye from the mockups.
 
-const DOPAMINE := Color(1.0, 0.31, 0.639)          # FF4FA3
-const SLEEP := Color(0.31, 0.545, 1.0)             # 4F8BFF
-const STRESS := Color(1.0, 0.604, 0.122)           # FF9A1F
-const RUMINATION := Color(0.651, 0.42, 1.0)        # A66BFF
-const STRESS_CRITICAL := Color(1.0, 0.176, 0.176)  # FF2D2D, stress at 100 % and screen tint
+# Bars (HUD).
+const DOPAMINE := Color(1.0, 0.435, 0.682)         # FF6FAE icon; the bar uses DOPAMINE_GRADIENT
+const SLEEP := Color(0.184, 0.502, 0.929)          # 2F80ED
+const STRESS := Color(0.961, 0.635, 0.039)         # F5A20A
+const RUMINATION := Color(0.635, 0.349, 0.969)     # A259F7
+const STRESS_CRITICAL := Color(0.941, 0.227, 0.227)  # F03A3A, stress at 100 % and screen tint
 
-const BACKGROUND := Color(0.106, 0.082, 0.188)     # 1B1530
-const PANEL := Color(0.165, 0.129, 0.278)          # 2A2147
-const PANEL_BORDER := Color(0.29, 0.239, 0.478)    # 4A3D7A
-const TRACK := Color(0.071, 0.055, 0.133)          # 120E22
-const TEXT := Color(0.961, 0.949, 1.0)             # F5F2FF
-const TEXT_MUTED := Color(0.718, 0.682, 0.839)     # B7AED6
-const ACCENT := Color(0.208, 0.839, 0.753)         # 35D6C0
+## Rainbow fill of the dopamine bar, left to right (magenta -> red-pink).
+const DOPAMINE_GRADIENT: Array[Color] = [
+	Color(0.878, 0.251, 0.984),  # E040FB
+	Color(0.486, 0.302, 1.0),    # 7C4DFF
+	Color(0.251, 0.769, 1.0),    # 40C4FF
+	Color(0.412, 0.941, 0.682),  # 69F0AE
+	Color(1.0, 0.922, 0.231),    # FFEB3B
+	Color(1.0, 0.596, 0.0),      # FF9800
+	Color(1.0, 0.322, 0.416),    # FF526A
+]
+
+# HUD chrome.
+const HUD_PANEL := Color(0.106, 0.106, 0.141, 0.85)  # 1B1B24 at 85 %
+const TRACK := Color(0.082, 0.082, 0.11)             # 15151C
+const BAR_BORDER := Color(0.788, 0.788, 0.827)       # C9C9D3
+
+# Screens and controls (title screen, menus).
+const BACKGROUND := Color(0.18, 0.137, 0.251)      # 2E2340, purple room
+const PANEL := Color(0.106, 0.106, 0.141, 0.92)    # dark charcoal panel
+const PANEL_BORDER := Color(0.235, 0.204, 0.302)   # 3C344D
+const TEXT := Color(1.0, 1.0, 1.0)                 # FFFFFF
+const TEXT_MUTED := Color(0.792, 0.765, 0.851)     # CAC3D9
+const OUTLINE := Color(0.122, 0.098, 0.165)        # 1F192A, dark outline of title/buttons
+const BUTTON := Color(0.298, 0.765, 0.353)         # 4CC35A, "Haz click para comenzar"
+const BUTTON_HOVER := Color(0.408, 0.835, 0.459)   # 68D575
+const BUTTON_PRESSED := Color(0.204, 0.608, 0.255) # 349B41
+const BRAND_YELLOW := Color(1.0, 0.776, 0.161)     # FFC629, "Living" / ACME logo
+const ACCENT := BUTTON
+
+# "Torre de control" gradient (computer screen, R4 later cards).
+const CONTROL_TOWER_START := Color(0.839, 0.227, 0.976)  # D63AF9
+const CONTROL_TOWER_END := Color(0.133, 0.827, 0.933)    # 22D3EE
 
 ## Fill color for each canonical bar id (see docs/contracts/presentation_hud.md).
 const BAR_COLORS: Dictionary[StringName, Color] = {

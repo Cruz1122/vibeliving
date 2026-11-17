@@ -10,32 +10,31 @@ Se asigna en la propiedad **Theme** del nodo raíz `Control` de cada escena de U
 
 | Tipo | Estilos |
 |---|---|
-| `Button` | normal, hover, pressed, disabled y focus (borde claro para la navegación con teclado) |
-| `Label` | texto claro con contorno oscuro de 4 px, legible sobre el mundo 3D |
-| `Panel` / `PanelContainer` | panel índigo con borde y esquinas redondeadas |
+| `Button` | verde con contorno oscuro y texto blanco en negrita; el foco se marca con un borde amarillo |
+| `Label` | texto blanco; `BoldLabel` para negrita |
+| `Panel` / `PanelContainer` | panel carbón semitransparente; `HudRow` para las píldoras del HUD |
 | `ProgressBar` | pista oscura y relleno de acento; las variaciones colorean cada barra |
 | `LineEdit` | fondo oscuro, borde de acento al enfocar, placeholder atenuado |
 
-**Variaciones de tipo** (`theme_type_variation`): `DopamineBar`, `SleepBar`, `StressBar`, `StressCriticalBar`, `RuminationBar`, `ScreenBackground`, `HeaderLabel` y `MutedLabel`.
+**Variaciones de tipo** (`theme_type_variation`): `DopamineBar`, `SleepBar`, `StressBar`, `StressCriticalBar`, `RuminationBar`, `ScreenBackground`, `HudRow`, `BoldLabel`, `HeaderLabel`, `BrandLabel` y `MutedLabel`.
 
 ## Paleta
 
-> `# PROVISIONAL (R5: paleta final)`: valores elegidos por R4 para que sea saturada y tenga contraste. R5 los valida.
+> Tomada a ojo de los mockups del GCD (HUD, pantalla de título, «Torre de control»). `# PROVISIONAL (R5: paleta final)`
 
 | Uso | Hex | Constante |
 |---|---|---|
-| Dopamina | `#FF4FA3` | `DOPAMINE` |
-| Sueño | `#4F8BFF` | `SLEEP` |
-| Estrés | `#FF9A1F` | `STRESS` |
-| Elucubración | `#A66BFF` | `RUMINATION` |
-| Estrés al 100 % y tinte de pantalla | `#FF2D2D` | `STRESS_CRITICAL` |
-| Fondo de pantallas | `#1B1530` | `BACKGROUND` |
-| Panel / borde | `#2A2147` / `#4A3D7A` | `PANEL` / `PANEL_BORDER` |
-| Pista de barra | `#120E22` | `TRACK` |
-| Texto / texto atenuado | `#F5F2FF` / `#B7AED6` | `TEXT` / `TEXT_MUTED` |
-| Acento (botones, foco) | `#35D6C0` | `ACCENT` |
-
-El estrés normal es naranja para que el rojo quede reservado al estado crítico (100 %) y al tinte de pantalla.
+| Dopamina (ícono) / barra arcoíris | `#FF6FAE` / `#E040FB → #7C4DFF → #40C4FF → #69F0AE → #FFEB3B → #FF9800 → #FF526A` | `DOPAMINE` / `DOPAMINE_GRADIENT` |
+| Sueño | `#2F80ED` | `SLEEP` |
+| Estrés | `#F5A20A` | `STRESS` |
+| Elucubración | `#A259F7` | `RUMINATION` |
+| Estrés al 100 % y tinte de pantalla | `#F03A3A` | `STRESS_CRITICAL` |
+| Panel del HUD (85 % de opacidad) / pista / borde de barra | `#1B1B24` / `#15151C` / `#C9C9D3` | `HUD_PANEL` / `TRACK` / `BAR_BORDER` |
+| Fondo de pantallas (cuarto morado) | `#2E2340` | `BACKGROUND` |
+| Botón verde («Haz click para comenzar») | `#4CC35A` | `BUTTON` |
+| Amarillo de marca («Living», logo ACME) | `#FFC629` | `BRAND_YELLOW` |
+| Degradado «Torre de control» | `#D63AF9 → #22D3EE` | `CONTROL_TOWER_START/END` |
+| Texto / atenuado / contorno | `#FFFFFF` / `#CAC3D9` / `#1F192A` | `TEXT` / `TEXT_MUTED` / `OUTLINE` |
 
 ## Tipografía
 

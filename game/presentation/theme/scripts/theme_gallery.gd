@@ -11,8 +11,9 @@ const SWATCHES: Array = [
 	["Elucubración", Palette.RUMINATION],
 	["Estrés 100 %", Palette.STRESS_CRITICAL],
 	["Fondo", Palette.BACKGROUND],
-	["Panel", Palette.PANEL],
-	["Acento", Palette.ACCENT],
+	["Panel HUD", Palette.HUD_PANEL],
+	["Botón", Palette.BUTTON],
+	["Amarillo marca", Palette.BRAND_YELLOW],
 ]
 
 @onready var _swatches: HFlowContainer = $Margin/Columns/Swatches
