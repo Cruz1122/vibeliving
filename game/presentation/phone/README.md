@@ -6,7 +6,7 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 |---|---|
 | `phone.tscn` | **Pública.** `Control` de tamaño fijo **480 × 960** `# PROVISIONAL (R5: tamaño del celular)`. R1 decide dónde colocarlo. |
 | `phone_playground.tscn` | Prueba aislada con el stub `_stubs/phone_state_stub.tscn` y registro de intenciones. |
-| `scenes/phone_home.tscn` | Interna: saludo, interruptor «Silenciar» y cuadrícula 2 × 2 de apps. |
+| `scenes/phone_home.tscn` | Interna: barra «Buscar» (filtra las apps; Enter abre la primera) y cuadrícula de apps, como un celular normal. «Silenciar» es la campana de la barra de estado. |
 | `apps/placeholder_app.tscn` | Interna: app provisional hasta Crews (#14), LinkedOut (#15) y ScrollTok/Stopify (#16). |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.tscn`

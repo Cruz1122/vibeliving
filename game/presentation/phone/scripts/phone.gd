@@ -7,7 +7,7 @@ extends Control
 
 ## The player wants to put the phone away (Cerrar, or back on the home screen).
 signal phone_close_requested()
-## The player toggled "Silenciar" on the home screen. The icon changes only when
+## The player pressed the bell in the status bar. The icon changes only when
 ## [method set_muted] arrives.
 signal mute_requested(muted: bool)
 ## The player opened a Crews message (emitted by the Crews app, #14).
@@ -57,6 +57,7 @@ var _message_order: Array[StringName] = []
 @onready var _home: Control = %Home
 @onready var _time_label: Label = %TimeLabel
 @onready var _muted_pill: Control = %MutedPill
+@onready var _mute_button: Button = %MuteButton
 @onready var _back_button: Button = %BackButton
 @onready var _home_button: Button = %HomeButton
 @onready var _close_button: Button = %CloseButton
@@ -67,7 +68,7 @@ func _ready() -> void:
 	size = PHONE_SIZE
 	_home.build(APP_IDS, APP_NAMES)
 	_home.app_pressed.connect(open_app)
-	_home.mute_toggled.connect(func(on: bool) -> void: mute_requested.emit(on))
+	_mute_button.mute_toggled.connect(func(on: bool) -> void: mute_requested.emit(on))
 	_back_button.pressed.connect(go_back)
 	_home_button.pressed.connect(go_home)
 	_close_button.pressed.connect(request_close)
@@ -109,7 +110,7 @@ func remove_crews_message(message_id: StringName) -> void:
 	_refresh_badges()
 
 
-## Shows the muted state (status bar pill and the home toggle).
+## Shows the muted state (status bar pill and crossed-out bell).
 func set_muted(muted: bool) -> void:
 	_muted = muted
 	_refresh_status()
@@ -166,6 +167,7 @@ func go_home() -> void:
 	if _current_app == &"":
 		return
 	_close_current_app()
+	_home.reset_search()
 	_home.show()
 	_animate_in(_home)
 	_home.focus_first()
@@ -222,7 +224,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		wants_back = true
 	if wants_back:
 		get_viewport().set_input_as_handled()
-		go_back()
+		var focused: Control = get_viewport().gui_get_focus_owner()
+		if focused is LineEdit:
+			focused.release_focus()  # First Esc leaves the text field.
+		else:
+			go_back()
 
 
 func _close_current_app() -> void:
@@ -270,7 +276,7 @@ func _refresh_status() -> void:
 		return
 	_time_label.text = _status_time
 	_muted_pill.visible = _muted
-	_home.set_muted_shown(_muted)
+	_mute_button.set_muted_shown(_muted)
 
 
 func _refresh_badges() -> void:
