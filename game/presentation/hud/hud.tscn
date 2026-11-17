@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud.gd" id="2_hud"]
@@ -6,12 +6,16 @@
 [ext_resource type="Shader" path="res://game/presentation/hud/assets/shaders/stress_tint.gdshader" id="4_tint"]
 [ext_resource type="Shader" path="res://game/presentation/hud/assets/shaders/sleep_tint.gdshader" id="5_sleep"]
 [ext_resource type="Resource" path="res://game/presentation/hud/hud_style_default.tres" id="6_style"]
+[ext_resource type="Shader" path="res://game/presentation/hud/assets/shaders/dopamine_aura.gdshader" id="7_dopamine"]
 
 [sub_resource type="ShaderMaterial" id="stress_material"]
 shader = ExtResource("4_tint")
 
 [sub_resource type="ShaderMaterial" id="sleep_material"]
 shader = ExtResource("5_sleep")
+
+[sub_resource type="ShaderMaterial" id="dopamine_material"]
+shader = ExtResource("7_dopamine")
 
 [node name="Hud" type="Control"]
 layout_mode = 3
@@ -24,6 +28,17 @@ mouse_filter = 2
 theme = ExtResource("1_theme")
 script = ExtResource("2_hud")
 style = ExtResource("6_style")
+
+[node name="DopamineAura" type="ColorRect" parent="."]
+visible = false
+material = SubResource("dopamine_material")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="SleepTint" type="ColorRect" parent="."]
 visible = false

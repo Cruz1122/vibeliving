@@ -40,8 +40,6 @@ func _ready() -> void:
 	_material.shader = PillBarShader
 	_material.set_shader_parameter(&"track_color", Palette.TRACK)
 	_material.set_shader_parameter(&"border_color", Palette.BAR_BORDER)
-	if effect == Effect.RAINBOW:
-		_material.set_shader_parameter(&"fill_gradient", _make_rainbow(Palette.DOPAMINE_GRADIENT))
 	_bar.material = _material
 	_bar.resized.connect(_on_bar_resized)
 	_on_bar_resized()
@@ -54,8 +52,8 @@ func apply_style(style: HudStyle) -> void:
 	_style = style
 	if is_node_ready():
 		_percent_label.add_theme_font_size_override(&"font_size", style.percent_font_size)
-		if effect == Effect.RAINBOW and style.rainbow_colors.size() >= 2:
-			_material.set_shader_parameter(&"fill_gradient", _make_rainbow(style.rainbow_colors))
+		if effect == Effect.RAINBOW:
+			_material.set_shader_parameter(&"fill_gradient", style.make_iridescent_texture())
 
 
 ## Moves the shown value to [param target] over [param duration] seconds (0 = instant).
@@ -158,17 +156,3 @@ func _on_bar_resized() -> void:
 	_material.set_shader_parameter(&"rect_size", _bar.size)
 	_bar.pivot_offset = _bar.size * 0.5
 
-
-func _make_rainbow(colors: Array[Color]) -> GradientTexture1D:
-	# Repeat the first color at the end so the scrolling gradient loops seamlessly.
-	var stops: Array[Color] = colors.duplicate()
-	stops.append(stops[0])
-	var offsets := PackedFloat32Array()
-	for i in stops.size():
-		offsets.append(float(i) / float(stops.size() - 1))
-	var gradient := Gradient.new()
-	gradient.offsets = offsets
-	gradient.colors = PackedColorArray(stops)
-	var texture := GradientTexture1D.new()
-	texture.gradient = gradient
-	return texture

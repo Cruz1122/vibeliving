@@ -12,7 +12,8 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
 ## Size of the percentage drawn inside each bar.
 @export_range(10, 40, 1) var percent_font_size: int = 18
-## Turns off every moving effect (rainbow motion, stress pulse, eyelids).
+## Turns off every moving effect (iridescence, stress pulse, eyelids, aurora flow,
+## chromatic aberration).
 ## Tints stay, so the information is still shown.
 @export var reduce_motion: bool = false
 
@@ -27,6 +28,22 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Wave distortion and aurora/pearl glow at 100 % ("mystical lucidity").
 @export_range(0.0, 1.0, 0.01) var rainbow_wobble_max: float = 0.5
 @export_range(0.0, 1.0, 0.01) var rainbow_shimmer_max: float = 0.8
+
+@export_group("Dopamine screen effect")
+## Dopamine value where the screen starts its "mystical lucidity" effect. Grows up to 100 %.
+@export_range(0.0, 1.0, 0.01) var dopamine_screen_start: float = 0.7
+## Opacity of the iridescent aurora around the screen border (at 100 %).
+@export_range(0.0, 1.0, 0.01) var dopamine_aura_alpha: float = 0.7
+## Turns per second of the aurora flowing around the border.
+@export_range(0.0, 1.0, 0.005) var dopamine_aura_speed: float = 0.05
+## Extra color saturation of the world behind the HUD (at 100 %).
+@export_range(0.0, 2.0, 0.05) var dopamine_saturation_boost: float = 0.45
+## Red/blue split toward the edges, in pixels (at 100 %). 0 disables it.
+@export_range(0.0, 20.0, 0.5) var dopamine_chromatic_px: float = 4.0
+## Seconds of one slow breath of the whole effect.
+@export_range(0.5, 20.0, 0.1) var dopamine_breath_period: float = 5.0
+## How fast the effect fades in or out (strength per second).
+@export_range(0.1, 10.0, 0.1) var dopamine_fade_speed: float = 1.0
 
 @export_group("Stress")
 ## Stress value at or above which the red tint is shown. From the GCD: 100 %.
@@ -59,3 +76,19 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.5, 20.0, 0.1) var sleep_blink_period: float = 4.0
 ## How fast the sleep effect fades in or out (strength per second).
 @export_range(0.1, 10.0, 0.1) var sleep_fade_speed: float = 1.5
+
+
+## Looping gradient texture built from [member rainbow_colors], shared by the
+## dopamine bar fill and the dopamine screen aurora.
+func make_iridescent_texture() -> GradientTexture1D:
+	var stops: Array[Color] = rainbow_colors.duplicate() if rainbow_colors.size() >= 2 else Palette.DOPAMINE_GRADIENT.duplicate()
+	stops.append(stops[0])
+	var offsets := PackedFloat32Array()
+	for i in stops.size():
+		offsets.append(float(i) / float(stops.size() - 1))
+	var gradient := Gradient.new()
+	gradient.offsets = offsets
+	gradient.colors = PackedColorArray(stops)
+	var texture := GradientTexture1D.new()
+	texture.gradient = gradient
+	return texture

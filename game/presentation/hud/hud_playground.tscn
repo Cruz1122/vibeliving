@@ -1,9 +1,13 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_playground.gd" id="2_script"]
 [ext_resource type="PackedScene" path="res://game/presentation/hud/hud.tscn" id="3_hud"]
 [ext_resource type="PackedScene" path="res://game/presentation/_stubs/bar_state_stub.tscn" id="4_stub"]
+[ext_resource type="Shader" path="res://game/presentation/hud/assets/shaders/playground_backdrop.gdshader" id="5_backdrop"]
+
+[sub_resource type="ShaderMaterial" id="backdrop_material"]
+shader = ExtResource("5_backdrop")
 
 [node name="HudPlayground" type="Control"]
 layout_mode = 3
@@ -15,14 +19,15 @@ grow_vertical = 2
 theme = ExtResource("1_theme")
 script = ExtResource("2_script")
 
-[node name="Background" type="Panel" parent="."]
+[node name="Background" type="ColorRect" parent="."]
+material = SubResource("backdrop_material")
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_type_variation = &"ScreenBackground"
+mouse_filter = 2
 
 [node name="BarStateStub" parent="." instance=ExtResource("4_stub")]
 
@@ -55,7 +60,7 @@ text = "Playground (stub, sin gameplay)"
 [node name="DopamineLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Dopamina"
+text = "Dopamina (70 %+ = lucidez mística)"
 
 [node name="DopamineSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2

@@ -84,6 +84,7 @@ func _test_effects() -> void:
 	await create_timer(0.2).timeout
 	_check(is_zero_approx(hud.get_sleep_effect_strength()), "no sleep effect while sleep is low")
 	_check(not hud.get_node("SleepTint").visible, "sleep tint hidden while sleep is low")
+	_check(is_zero_approx(hud.get_dopamine_effect_strength()), "no dopamine screen effect while dopamine is low")
 
 	hud.set_bar_value(&"sleep", 1.0)
 	hud.set_bar_value(&"stress", 1.0)
@@ -100,7 +101,9 @@ func _test_effects() -> void:
 		await process_frame
 		min_green = minf(min_green, _row(hud, "StressRow").get_current_fill_color().g)
 	_check(min_green < 0.15, "stress bar turns deeper red on each beat")
-	_check(_row(hud, "DopamineRow").get_effect_intensity() > low_rainbow, "rainbow goes wilder as dopamine rises")
+	_check(_row(hud, "DopamineRow").get_effect_intensity() > low_rainbow, "iridescence grows as dopamine rises")
+	_check(hud.get_dopamine_effect_strength() > 0.5, "dopamine 100% fades the lucidity screen effect in")
+	_check(hud.get_node("DopamineAura").visible, "dopamine aura visible at dopamine 100%")
 
 	hud.style.reduce_motion = true
 	await process_frame
@@ -109,8 +112,10 @@ func _test_effects() -> void:
 	_check(hud.is_stress_tint_active(), "reduce_motion keeps the stress tint")
 
 	hud.set_bar_value(&"sleep", 0.2)
-	await create_timer(1.0).timeout
+	hud.set_bar_value(&"dopamine", 0.3)
+	await create_timer(1.3).timeout
 	_check(is_zero_approx(hud.get_sleep_effect_strength()), "sleep effect fades out when sleep drops")
+	_check(not hud.get_node("DopamineAura").visible, "dopamine aura fades out when dopamine drops")
 	hud.free()
 
 

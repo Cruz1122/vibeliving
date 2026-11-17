@@ -2,12 +2,14 @@ extends Control
 ## Always-visible HUD with the four well-being bars. Read-only: it only displays
 ## values it receives and never emits intents.
 ## Contract: docs/contracts/presentation_hud.md (#9, status: proposed).
-## Look and feel (animation, tints, pulse, sleep effect) comes from [member style].
+## Look and feel (animation, tints, pulse, sleep and dopamine screen effects)
+## comes from [member style].
 
 ## Canonical bar ids shared with the vitals contract (#35) and AppRoot (#78).
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
 const STRESS_ID: StringName = &"stress"
 const SLEEP_ID: StringName = &"sleep"
+const DOPAMINE_ID: StringName = &"dopamine"
 const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_default.tres")
 
 ## Tunable parameters. Assign a duplicate before changing values at runtime,
@@ -21,9 +23,13 @@ const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_d
 var _values: Dictionary[StringName, float] = {}
 var _sleep_strength: float = 0.0
 var _blink_phase: float = 0.0
+var _dopamine_strength: float = 0.0
+var _dopamine_time: float = 0.0
+var _breath_phase: float = 0.0
 
 @onready var _stress_tint: ColorRect = $StressTint
 @onready var _sleep_tint: ColorRect = $SleepTint
+@onready var _dopamine_aura: ColorRect = $DopamineAura
 @onready var _rows: Dictionary[StringName, Node] = {
 	&"dopamine": $Margin/Rows/DopamineRow,
 	&"sleep": $Margin/Rows/SleepRow,
@@ -76,11 +82,42 @@ func get_sleep_effect_strength() -> float:
 	return _sleep_strength
 
 
+## Current strength (0-1) of the dopamine "mystical lucidity" screen effect.
+func get_dopamine_effect_strength() -> float:
+	return _dopamine_strength
+
+
 func _process(delta: float) -> void:
-	var target: float = 0.0
-	var sleep: float = _values[SLEEP_ID]
-	if sleep > style.sleep_effect_start:
-		target = smoothstep(style.sleep_effect_start, 1.0, sleep) if style.sleep_effect_start < 1.0 else 1.0
+	_process_sleep(delta)
+	_process_dopamine(delta)
+
+
+## 0 at or below [param start], rising smoothly to 1 at a full bar.
+func _ramp(value: float, start: float) -> float:
+	if value <= start:
+		return 0.0
+	return smoothstep(start, 1.0, value) if start < 1.0 else 1.0
+
+
+func _process_dopamine(delta: float) -> void:
+	var target: float = _ramp(_values[DOPAMINE_ID], style.dopamine_screen_start)
+	_dopamine_strength = move_toward(_dopamine_strength, target, delta * style.dopamine_fade_speed)
+	_dopamine_aura.visible = _dopamine_strength > 0.001
+	if not _dopamine_aura.visible:
+		return
+	var breath: float = 0.5
+	if not style.reduce_motion:
+		_dopamine_time += delta
+		_breath_phase += delta / style.dopamine_breath_period
+		breath = 0.5 + 0.5 * sin(_breath_phase * TAU)
+	var material := _dopamine_aura.material as ShaderMaterial
+	material.set_shader_parameter(&"strength", _dopamine_strength)
+	material.set_shader_parameter(&"anim_time", _dopamine_time)
+	material.set_shader_parameter(&"breath", breath)
+
+
+func _process_sleep(delta: float) -> void:
+	var target: float = _ramp(_values[SLEEP_ID], style.sleep_effect_start)
 	_sleep_strength = move_toward(_sleep_strength, target, delta * style.sleep_fade_speed)
 
 	var eyelid: float = 0.0
@@ -104,6 +141,12 @@ func _apply_style() -> void:
 	sleep_material.set_shader_parameter(&"tint_color", style.sleep_tint_color)
 	sleep_material.set_shader_parameter(&"base_alpha", style.sleep_tint_base_alpha)
 	sleep_material.set_shader_parameter(&"edge_alpha", style.sleep_tint_edge_alpha)
+	var dopamine_material := _dopamine_aura.material as ShaderMaterial
+	dopamine_material.set_shader_parameter(&"aura_gradient", style.make_iridescent_texture())
+	dopamine_material.set_shader_parameter(&"edge_alpha", style.dopamine_aura_alpha)
+	dopamine_material.set_shader_parameter(&"aura_speed", 0.0 if style.reduce_motion else style.dopamine_aura_speed)
+	dopamine_material.set_shader_parameter(&"saturation_boost", style.dopamine_saturation_boost)
+	dopamine_material.set_shader_parameter(&"chromatic_px", 0.0 if style.reduce_motion else style.dopamine_chromatic_px)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)
 	_refresh_stress_tint()
