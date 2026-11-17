@@ -1,0 +1,144 @@
+# Module contract: presentation_phone
+
+- Status: **proposed**
+- Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/phone/`**
+- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (mounts the phone, forwards state, connects intents). State sources: R2 (`@joseDanielRestrepoOrozco`) contracts, messages and notifications; R5 (`@altamayo02`) content (song titles, message texts) — always through R1.**
+- Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R2 (`@joseDanielRestrepoOrozco`); functional validation R5 (`@altamayo02`)**
+- Design reference: **`docs/sources/vibeliving_game_concept.md` ("Interaction and world": Crews, LinkedOut, ScrollTok, Stopify; "silencing a phone before a deadline"; "each Crews notification raises stress and reduces dopamine")**
+- Issue: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`). Implementation: [#13](https://github.com/Cruz1122/vibeliving/issues/13) (`R4-09`, shell and home), #14 / #15 / #18 (apps).
+- Sibling contract: [`presentation_computer.md`](presentation_computer.md).
+
+## Single responsibility
+
+The phone is the in-world menu. It **displays** the state it receives (Crews messages and contract offers, muted state, LinkedOut profile, ScrollTok session, Stopify playback) and **emits intents** when the player wants something. It owns only its navigation (home screen, open app, back).
+
+**Out of scope:**
+- Whether a message raises stress or lowers dopamine, whether a contract can be accepted, ScrollTok effects, contract terms (R2 domain, R5 balance).
+- Opening the phone from the world (the `open_phone` input action and the 3D phone prop belong to R1/R3; R1 shows or hides the scene).
+- Audio playback of Stopify songs and notification sounds (#16 / #25, blocked on the R5 audio licence decision). The phone only shows playback state.
+- Message and song **content** (R5). The phone shows whatever text it receives.
+
+## Inputs
+
+### Scene
+
+| Item | Value |
+|---|---|
+| Public scene | `res://game/presentation/phone/phone.tscn` |
+| Root node type | `Control`, portrait, fixed logical size **480 × 960 px** at the 1920 × 1080 base resolution `# PROVISIONAL (R5: phone size)` |
+| Placement | R1 mounts it in `PresentationMount` (2D overlay). R1 decides the screen position; the scene does not anchor itself to the viewport. |
+| Dependencies required to open | None. Opens standalone on the home screen with no messages, no offers, unmuted, nothing playing. |
+
+### App identifiers (canonical)
+
+| `app_id` | App (GCD) | Purpose |
+|---|---|---|
+| `&"crews"` | Crews | Messages, contract offers and notifications from clients. |
+| `&"linkedout"` | LinkedOut | Deliberately useless professional profile. The inbox is **always empty** by design (GCD); this is not state the phone receives. |
+| `&"scrolltok"` | ScrollTok | Distraction feed. |
+| `&"stopify"` | Stopify | Music player with 5 songs. |
+
+### Public methods (root node)
+
+All methods only change what is shown. They may be called before the node is in the tree; the state is shown on `_ready`.
+
+| Method signature | Caller | Description |
+|---|---|---|
+| `add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true) -> void` | R1 (from R2) | Adds a message to the Crews list (newest first). An unread message adds to the Crews badge. Re-using an existing `message_id` replaces that message. |
+| `set_crews_message_read(message_id: StringName, read: bool) -> void` | R1 (from R2) | Marks a message read/unread. The badge counts unread messages. |
+| `remove_crews_message(message_id: StringName) -> void` | R1 | Removes a message (for example, a new day). |
+| `show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String) -> void` | R1 (from R2) | Shows a contract offer card with accept / reject buttons. `payment` is in fictional in-game currency units; `deadline_label` is already formatted by the domain because day length and clock speed are still open in the GCD. Re-using an `offer_id` replaces it. |
+| `remove_contract_offer(offer_id: StringName) -> void` | R1 (from R2) | Removes an offer after the domain accepted, rejected or expired it. |
+| `set_muted(muted: bool) -> void` | R1 (from R2) | Shows the muted state (status bar icon, no notification banners while muted). |
+| `set_linkedout_profile_sent(sent: bool) -> void` | R1 (from R2) | `false`: the "create profile" form is shown. `true`: the finished profile and the empty inbox are shown. |
+| `set_scrolltok_active(active: bool) -> void` | R1 (from R2) | Shows the feed as running or stopped. |
+| `set_stopify_tracks(titles: PackedStringArray) -> void` | R1 (from R5 content) | Song titles. The GCD defines 5 songs; the phone shows whatever count it receives. |
+| `set_stopify_state(track_index: int, playing: bool) -> void` | R1 | Current track (`-1` = none) and play/pause state. |
+| `set_status_time(text: String) -> void` | R1 (optional) | In-game clock shown in the status bar, already formatted. Empty by default. |
+| `open_app(app_id: StringName) -> void` | R1, tests | Opens an app (for example, R1 opens Crews when the player taps a notification banner). |
+| `go_home() -> void` | R1, tests | Returns to the home screen. |
+| `get_current_app() -> StringName` | Tests | `&""` on the home screen, otherwise the open `app_id`. |
+| `get_unread_count() -> int` | Tests | Unread Crews messages shown in the badge. |
+
+## Outputs, events, and signals (intents)
+
+Every signal is emitted by the root node. Signals describe **what the player asked for**; the phone never assumes the request succeeded.
+
+| Signal | Emitted when | Notes |
+|---|---|---|
+| `phone_close_requested()` | The player presses the close button or the `ui_back` / `ui_cancel` action on the home screen. | R1 hides or frees the scene. |
+| `crews_message_opened(message_id: StringName)` | The player opens a message in Crews. | R2 decides whether this marks it read; the phone waits for `set_crews_message_read`. |
+| `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`. |
+| `contract_reject_requested(offer_id: StringName)` | The player presses "Rechazar". | Same as above. |
+| `mute_requested(muted: bool)` | The player toggles "silenciar". | The icon changes only when `set_muted` arrives. |
+| `linkedout_profile_submitted()` | The player sends the LinkedOut profile form. | No profile fields are sent: the profile is a gag and has no gameplay value. |
+| `scrolltok_start_requested()` | The player starts scrolling in ScrollTok. | R2 applies any effect (GCD: quick gratification). |
+| `scrolltok_stop_requested()` | The player stops scrolling, leaves the app, or the phone is closed while the feed is active. | Emitted at most once per active session, before `phone_close_requested` when both apply. |
+| `stopify_play_requested(track_index: int)` | The player presses play on a song. | |
+| `stopify_pause_requested()` | The player presses pause. | |
+
+Navigation inside the phone (home, open app, back) emits **no** signals: it is presentation-only state.
+
+## Invariants
+
+1. Domain state (messages, read flags, offers, muted, profile sent, ScrollTok active, playback) is **never changed by the phone itself**. It only changes when the matching setter is called. No optimistic updates.
+2. The badge always equals the number of messages marked unread by the last setters.
+3. The phone opens and runs without `gameplay/`, `world/`, `content/`, or `main.tscn`.
+4. Apps are child scenes of the phone, swapped by the phone itself. No app references a scene outside `game/presentation/phone/`.
+5. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
+
+## Allowed dependencies
+
+- `res://game/presentation/...` (own scenes, scripts, theme) and Godot built-ins.
+- `res://game/core/...` only if an approved schema is introduced later (see "Pending decisions").
+- Stubs in `game/presentation/_stubs/` for playgrounds and tests only, **never** in `phone.tscn`.
+
+## Lifecycle
+
+1. **Creation:** R1 instantiates `phone.tscn` (or keeps one instance hidden) and adds it to `PresentationMount`.
+2. **Configuration / injection:** R1 calls `set_stopify_tracks`, `set_muted`, `set_linkedout_profile_sent` and replays current messages and offers, then connects the intents.
+3. **Use:** state setters update the view at any time, also while the phone is hidden. Intents are emitted only while visible.
+4. **Release:** hiding the phone (R1 calls `hide()` after `phone_close_requested`) keeps its state; it emits `scrolltok_stop_requested` first if the feed was active. Freeing it drops all state; R1 replays it on the next creation.
+5. **Reset:** a new game frees and recreates the scene.
+
+## Errors and failures
+
+| Failure condition | Phone behavior | Consumer response |
+|---|---|---|
+| Unknown `message_id` / `offer_id` in `set_crews_message_read`, `remove_*` | Ignored with `push_warning`. | Check that R2 uses the ids it sent. |
+| Unknown `app_id` in `open_app` | Ignored with `push_warning`; stays on the current screen. | Use the canonical ids. |
+| `track_index` outside the track list (other than `-1`) | Treated as `-1` (nothing selected) with `push_warning`. | Send the track list first. |
+| `payment < 0` | Shown as received (the phone does not validate economy). | Fix the source in R2. |
+| Empty `sender`, `client_name` or `body` | Shown with a placeholder (`"—"`). | None. |
+
+## Pending decisions
+
+| Topic | Owner | Provisional default |
+|---|---|---|
+| Phone size and placement on screen | R5 | 480 × 960 px, R1 decides position. `# PROVISIONAL (R5: phone size)` |
+| Notification banner duration while unmuted | R5 | 3 s, display only. `# PROVISIONAL (R5: banner duration)` |
+| Whether reading a message is what triggers stress/dopamine, or its arrival | R2 / R5 | The phone only reports `crews_message_opened`; R2 decides. |
+| Typed data (`Resource` schemas in `game/core/schemas/`, ADR-0002) instead of method parameters for messages and offers | R1 / R2 | Plain typed parameters while the fields are few. Revisit when R2 defines the contract data schema. |
+
+## Acceptance tests
+
+- [ ] **Normal case:** `add_crews_message(&"m1", "Cliente", "Hola")` → the Crews badge shows `1`; opening it emits `crews_message_opened(&"m1")`; `set_crews_message_read(&"m1", true)` → badge `0`.
+- [ ] **Normal case:** `show_contract_offer(&"o1", ...)` then pressing "Aceptar" emits `contract_accept_requested(&"o1")` and the card stays until `remove_contract_offer(&"o1")`.
+- [ ] **Edge case:** pressing "silenciar" emits `mute_requested(true)` but the icon only changes after `set_muted(true)`. Closing the phone while ScrollTok is active emits `scrolltok_stop_requested` before `phone_close_requested`. Unknown ids only warn.
+- [ ] **Module can be reused without the main scene:** `phone.tscn` and `phone_playground.tscn` open with `--headless --quit-after 60` without errors.
+- [ ] **Compatible with current consumers:** R1 can drive the phone only with the methods and signals above.
+
+## Review and consumer sign-off
+
+| Role | Stakeholder | Responsibility | Status |
+|---|---|---|---|
+| R1 (Tech Lead) | `@Cruz1122` | Technical approval; composition consumer | Pending PR review |
+| R2 (Gameplay) | `@joseDanielRestrepoOrozco` | Owner of messages, offers, muted and ScrollTok state | Pending PR review |
+| R5 (Design / QA) | `@altamayo02` | Validates intents against the design and the provisional values | Pending PR review |
+| R4 (UI) | `@GuzGuz0208` | Author and implementer (#13, #14, #15, #18) | Proposed by author |
+
+## Change history
+
+| Date | Change | PR | Approver |
+|---|---|---|---|
+| 2026-11-17 | Initial proposal (#12). | _this PR_ | Pending R1, R2, R5 |
