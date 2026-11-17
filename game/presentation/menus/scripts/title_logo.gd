@@ -13,6 +13,10 @@ const INK := Palette.OUTLINE                     # 1F192A
 
 @export var first_word: String = "Vibe"
 @export var second_word: String = "Living"
+@export var first_color: Color = VIBE_COLOR
+@export var second_color: Color = LIVING_COLOR
+## Draws the yellow ray bursts at both ends.
+@export var show_sparks: bool = true
 @export var font_size: int = 210
 ## Total bend of the arch in degrees (0 = straight).
 @export var arc_degrees: float = 24.0
@@ -76,7 +80,7 @@ func _layout() -> void:
 	var x: float = 0.0
 	for word_index in 2:
 		var word: String = first_word if word_index == 0 else second_word
-		var color: Color = VIBE_COLOR if word_index == 0 else LIVING_COLOR
+		var color: Color = first_color if word_index == 0 else second_color
 		for ch in word:
 			var w: float = _font.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 			_glyphs.append({"char": ch, "center_x": x + w * 0.5, "width": w, "color": color})
@@ -110,16 +114,16 @@ func _draw() -> void:
 	mat.set_shader_parameter(&"sweep_x", streak_x)
 	mat.set_shader_parameter(&"center_y", (xform * (size * 0.5)).y)
 	mat.set_shader_parameter(&"half_width", _text_width * shine_width * 0.5 * xform.get_scale().x)
-	_draw_sparks()
 	# Three passes so outlines never cover neighbouring fills: extrusion, outline, fill.
 	for pass_index in 3:
+		if show_sparks:
+			_draw_sparks(pass_index, origin, radius, arc, ascent)
 		for i in _glyphs.size():
 			var g: Dictionary = _glyphs[i]
 			var u: float = g["center_x"] / _text_width  # 0..1 along the logo
-			var theta: float = (u - 0.5) * arc
-			var bob: float = 0.0 if reduce_motion else sin(_t * 2.4 - i * 0.55) * wave_height
-			var pos := origin + Vector2(radius * sin(theta), radius * (1.0 - cos(theta)) + bob)
-			var tilt: float = theta + (0.0 if reduce_motion else sin(_t * 1.7 + i) * 0.015)
+			var pose: Array = _glyph_pose(i, origin, radius, arc)
+			var pos: Vector2 = pose[0]
+			var tilt: float = pose[1]
 			var local := Vector2(-g["width"] * 0.5, 0.0)
 			match pass_index:
 				0:
@@ -142,15 +146,50 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _draw_sparks() -> void:
-	# Yellow rays pulsing like in the mockup: one burst above the left end of the
-	# logo and one below the right end.
-	var pulse: float = 1.0 if reduce_motion else 0.85 + 0.25 * (0.5 + 0.5 * sin(_t * 3.2))
-	for side in [-1.0, 1.0]:
-		var top: bool = side < 0.0
-		var base := Vector2(size.x * 0.5 + side * (_text_width * 0.5 + 10.0), 18.0 if top else size.y - 30.0)
+## [position, tilt] of glyph [param i] on the arch, including the wave.
+func _glyph_pose(i: int, origin: Vector2, radius: float, arc: float) -> Array:
+	var u: float = _glyphs[i]["center_x"] / _text_width
+	var theta: float = (u - 0.5) * arc
+	var bob: float = 0.0 if reduce_motion else sin(_t * 2.4 - i * 0.55) * wave_height
+	var pos := origin + Vector2(radius * sin(theta), radius * (1.0 - cos(theta)) + bob)
+	var tilt: float = theta + (0.0 if reduce_motion else sin(_t * 1.7 + i) * 0.015)
+	return [pos, tilt]
+
+
+## Yellow rays (GCD mockup) hugging the logo: a burst at the top-left of the first
+## letter and one at the bottom-right of the last letter. They follow the arch and
+## the wave and are drawn like the letters: extrusion, thick dark outline, fill
+## (the shine shader lights them too).
+func _draw_sparks(pass_index: int, origin: Vector2, radius: float, arc: float, ascent: float) -> void:
+	draw_set_transform(Vector2.ZERO)  # the letters leave their own transform set
+	var pulse: float = 1.0 if reduce_motion else 0.88 + 0.2 * (0.5 + 0.5 * sin(_t * 3.2))
+	var ink_width: float = 12.0 + outline_size * 0.3
+	var last: int = _glyphs.size() - 1
+	for end in 2:
+		var index: int = 0 if end == 0 else last
+		var pose: Array = _glyph_pose(index, origin, radius, arc)
+		var w: float = _glyphs[index]["width"]
+		var anchor_local := Vector2(-w * 0.3, -ascent * 0.62) if end == 0 else Vector2(w * 0.42, -ascent * 0.2)
+		var base: Vector2 = pose[0] + anchor_local.rotated(pose[1])
+		var side: float = -1.0 if end == 0 else 1.0
 		for k in 3:
-			var angle: float = deg_to_rad(-60.0 + k * 30.0)
-			var dir := Vector2(side * cos(angle), sin(angle) * (1.0 if top else -1.0))
-			draw_line(base + dir * 22.0 * pulse, base + dir * 62.0 * pulse, INK, 16.0)
-			draw_line(base + dir * 22.0 * pulse, base + dir * 62.0 * pulse, LIVING_COLOR, 9.0)
+			var angle: float = deg_to_rad(-62.0 + k * 31.0)
+			var dir := Vector2(side * cos(angle), sin(angle) * (1.0 if end == 0 else -1.0)).rotated(pose[1])
+			var a: Vector2 = base + dir * 30.0 * pulse
+			var b: Vector2 = base + dir * 70.0 * pulse
+			match pass_index:
+				0:
+					for step in range(int(depth * 0.6), 0, -2):
+						_capsule(a + Vector2(0, step), b + Vector2(0, step), ink_width, INK)
+				1:
+					_capsule(a, b, ink_width, INK)
+				2:
+					_capsule(a + Vector2(0, 2.5), b + Vector2(0, 2.5), 12.0, LIVING_COLOR.darkened(0.22))
+					_capsule(a, b, 12.0, LIVING_COLOR)
+
+
+## Thick line with round ends.
+func _capsule(a: Vector2, b: Vector2, width: float, color: Color) -> void:
+	draw_line(a, b, color, width, true)
+	draw_circle(a, width * 0.5, color)
+	draw_circle(b, width * 0.5, color)

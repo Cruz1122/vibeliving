@@ -5,6 +5,7 @@ extends Control
 ## looks over the already loaded game. Not used by the public scenes.
 
 const MAX_LOG_LINES := 8
+const GameCursor = preload("res://game/presentation/theme/cursor/game_cursor.gd")
 
 var _log_lines: PackedStringArray = []
 
@@ -16,6 +17,7 @@ var _log_lines: PackedStringArray = []
 
 
 func _ready() -> void:
+	GameCursor.apply()  # What R1 would do once at startup.
 	_title.start_requested.connect(_on_start)
 	_title.exit_transition_finished.connect(_on_exit_finished)
 	_pause.resume_requested.connect(_on_resume)
@@ -25,6 +27,10 @@ func _ready() -> void:
 	_pause.reduce_motion_change_requested.connect(_on_reduce_motion)
 	_live.toggled.connect(_on_live_toggled)
 	_show_title()
+
+
+func _exit_tree() -> void:
+	GameCursor.clear()  # Release the cursor textures before the engine shuts down.
 
 
 func _unhandled_input(event: InputEvent) -> void:

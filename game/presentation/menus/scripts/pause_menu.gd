@@ -13,7 +13,14 @@ signal volume_change_requested(channel: StringName, value: float)
 ## Forwarded from the embedded options screen.
 signal reduce_motion_change_requested(enabled: bool)
 
+var _motion_off: bool = false
+var _open_tween: Tween
+
 @onready var _main: Control = $Center
+@onready var _dim: ColorRect = $Dim
+@onready var _motes: CPUParticles2D = $Motes
+@onready var _panel: Control = %Panel
+@onready var _header: Control = %Header
 @onready var _options: Control = $OptionsMenu
 @onready var _resume: Button = %ResumeButton
 @onready var _options_button: Button = %OptionsButton
@@ -29,6 +36,8 @@ func _ready() -> void:
 	_options.reduce_motion_change_requested.connect(func(on: bool) -> void: reduce_motion_change_requested.emit(on))
 	visibility_changed.connect(_on_visibility_changed)
 	show_main()
+	if visible:
+		_play_entrance()
 
 
 ## Shows the main pause buttons (also called when the options screen goes back).
@@ -57,9 +66,15 @@ func set_volume(channel: StringName, value: float) -> void:
 	_options.set_volume(channel, value)
 
 
-## Forwarded to the options screen (no intent emitted).
+## Shows the toggle state in the options (no intent emitted) and turns the pause
+## animations off or on (entrance, header wave, button juice, motes).
 func set_reduce_motion(enabled: bool) -> void:
 	_options.set_reduce_motion(enabled)
+	_motion_off = enabled
+	_header.reduce_motion = enabled
+	_motes.emitting = not enabled
+	for button in [_resume, _options_button, _quit]:
+		button.reduce_motion = enabled
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -78,3 +93,23 @@ func _on_visibility_changed() -> void:
 	if visible:
 		_options.hide()
 		show_main()
+		_play_entrance()
+
+
+func _play_entrance() -> void:
+	# The game behind blurs in and the panel pops in with a small bounce.
+	if _open_tween != null:
+		_open_tween.kill()
+	_panel.pivot_offset = _panel.size * 0.5
+	var blur := _dim.material as ShaderMaterial
+	if _motion_off or not is_inside_tree():
+		_panel.scale = Vector2.ONE
+		_panel.modulate.a = 1.0
+		blur.set_shader_parameter(&"fade", 1.0)
+		return
+	_panel.scale = Vector2(0.84, 0.84)
+	_panel.modulate.a = 0.0
+	_open_tween = create_tween().set_parallel(true)
+	_open_tween.tween_property(_panel, "scale", Vector2.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_open_tween.tween_property(_panel, "modulate:a", 1.0, 0.18)
+	_open_tween.tween_method(func(v: float) -> void: blur.set_shader_parameter(&"fade", v), 0.0, 1.0, 0.25)

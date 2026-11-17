@@ -5,8 +5,8 @@ Pantalla de título, menú de pausa y opciones mínimas. **Solo emiten intencion
 | Escena pública | Qué muestra |
 |---|---|
 | `title_menu.tscn` | Cuarto low-poly **en 3D y en movimiento** detrás de la interfaz (cámara que se mece y sigue un poco al ratón, lámpara que respira, monitor que cambia de color, ventanas de la ciudad que parpadean, polvo flotando). Encima, el logo «VibeLiving» **curvo, con relieve, ola por letra y un brillo que lo recorre**, las cuatro fichas flotando con un «pop» de entrada, el botón verde con pulso y destello, y el eslogan. Fuente Fredoka (OFL). |
-| `pause_menu.tscn` | Pantalla atenuada con «Reanudar», «Opciones» y «Salir». Incluye `options_menu.tscn` dentro. `process_mode = ALWAYS`, para que funcione con el árbol pausado. |
-| `options_menu.tscn` | Volumen general, música y efectos, y el interruptor de accesibilidad «Reducir movimiento». |
+| `pause_menu.tscn` | El juego de fondo se **desenfoca y tiñe de morado**, flotan partículas, el panel entra con un rebote y el título «Pausa» tiene el mismo estilo que el logo (relieve, contorno, ola, brillo). Botones «Reanudar», «Opciones» y «Salir» con reacción (crecen y destellan al pasar el ratón o con foco, se aplastan al pulsar). Incluye `options_menu.tscn`. `process_mode = ALWAYS`. |
+| `options_menu.tscn` | Mismo tratamiento que la pausa (fondo desenfocado, entrada con rebote, título animado, botones con reacción). Volumen general, música y efectos (el porcentaje «salta» al moverlo) y el interruptor «Reducir movimiento». |
 | `menus_playground.tscn` | Prueba aislada: título → juego simulado → Esc para pausar; muestra cada intención emitida. |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/menus/menus_playground.tscn`
@@ -32,7 +32,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/menus/menus_playground.ts
 | Señal | `quit_requested()` | «Salir». R1 decide si vuelve al título. |
 | Señal | `volume_change_requested(channel: StringName, value: float)` | Reenviada desde las opciones. |
 | Señal | `reduce_motion_change_requested(enabled: bool)` | Reenviada desde las opciones. |
-| Método | `set_volume(channel, value)`, `set_reduce_motion(enabled)` | Muestran el estado sin emitir. |
+| Método | `set_volume(channel, value)`, `set_reduce_motion(enabled)` | Muestran el estado sin emitir. `set_reduce_motion` además apaga las animaciones de la pausa y de las opciones. |
 | Método | `show_main()`, `show_options()`, `is_options_open() -> bool` | Navegación interna. |
 
 ### `options_menu.tscn`
@@ -61,6 +61,10 @@ pause_menu.reduce_motion_change_requested.connect(func(on: bool) -> void:
 ```
 
 El playground hace lo mismo con el título para demostrar el cableado. Ningún menú conoce al HUD.
+
+## Cursor propio
+
+`theme/cursor/game_cursor.gd`: flecha crema con contorno oscuro y flecha amarilla sobre lo clicable (`CURSOR_POINTING_HAND`; los botones del menú ya la usan). **R1** debe llamar `GameCursor.apply()` una vez al arrancar y `GameCursor.clear()` al salir (si no, Godot avisa de texturas sin liberar). El playground ya lo hace.
 
 ## Fondo: el juego ya cargado (pendiente de R1/R3)
 

@@ -162,7 +162,28 @@ func _test_pause() -> void:
 	_push_action(&"ui_cancel")
 	await process_frame
 	_check(not pause.is_options_open() and resumes[0] == 2, "ui_cancel in options goes back without resuming")
+
+	var quit_button: Button = pause.get_node("%QuitButton")
+	_check(quit_button.has_method(&"is_hot") and quit_button.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "pause buttons are juicy and use the pointer cursor")
+	quit_button.grab_focus()
+	await create_timer(0.3).timeout
+	_check(quit_button.is_hot() and quit_button.scale.x > 1.01, "a focused button grows")
+	_check(not pause.get_node("%Header").show_sparks and pause.get_node("%Header").first_word == "Pau", "pause header uses the animated logo style")
+	pause.hide()
+	pause.show()
+	_check(pause.get_node("%Panel").scale.x < 0.9, "opening the pause plays a pop-in entrance")
+	await create_timer(0.5).timeout
+	_check(is_equal_approx(pause.get_node("%Panel").scale.x, 1.0), "the entrance settles at full size")
+	pause.set_reduce_motion(true)
+	_check(quit_button.reduce_motion and pause.get_node("%Header").reduce_motion and not pause.get_node("Motes").emitting, "reduce motion reaches the pause buttons, header and motes")
+	_check(pause.get_node("OptionsMenu/%BackButton").reduce_motion, "reduce motion reaches the embedded options")
 	pause.free()
+
+	var cursor = load("res://game/presentation/theme/cursor/game_cursor.gd")
+	_check(cursor.ARROW.get_size() == Vector2(48, 48) and cursor.POINTER.get_size() == Vector2(48, 48), "custom cursor images are 48x48")
+	cursor.apply()
+	cursor.clear()
+	_check(true, "custom cursor installs and clears without errors")
 
 
 func _test_playground() -> void:

@@ -65,6 +65,7 @@ var _exiting: bool = false
 
 func _ready() -> void:
 	_start_button.pressed.connect(_request_start)
+	_start_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_start_button.resized.connect(_on_button_resized)
 	_on_button_resized()
 	_apply_background_mode()
