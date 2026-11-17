@@ -1,0 +1,99 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_home.gd" id="1_home"]
+
+[sub_resource type="StyleBoxFlat" id="mute_normal"]
+content_margin_left = 20.0
+content_margin_right = 20.0
+bg_color = Color(1, 1, 1, 0.1)
+corner_radius_top_left = 26
+corner_radius_top_right = 26
+corner_radius_bottom_right = 26
+corner_radius_bottom_left = 26
+
+[sub_resource type="StyleBoxFlat" id="mute_pressed"]
+content_margin_left = 20.0
+content_margin_right = 20.0
+bg_color = Color(0.941, 0.227, 0.227, 0.85)
+corner_radius_top_left = 26
+corner_radius_top_right = 26
+corner_radius_bottom_right = 26
+corner_radius_bottom_left = 26
+
+[sub_resource type="StyleBoxFlat" id="mute_focus"]
+draw_center = false
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.776, 0.161, 1)
+corner_radius_top_left = 26
+corner_radius_top_right = 26
+corner_radius_bottom_right = 26
+corner_radius_bottom_left = 26
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+
+[node name="Home" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_home")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 8
+
+[node name="Stack" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Greeting" type="Label" parent="Margin/Stack"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 40
+text = "¡A vibecodear!"
+
+[node name="Subtitle" type="Label" parent="Margin/Stack"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Tu oficina cabe en un bolsillo."
+
+[node name="MuteToggle" type="Button" parent="Margin/Stack"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("mute_normal")
+theme_override_styles/hover = SubResource("mute_normal")
+theme_override_styles/pressed = SubResource("mute_pressed")
+theme_override_styles/hover_pressed = SubResource("mute_pressed")
+theme_override_styles/focus = SubResource("mute_focus")
+toggle_mode = true
+text = "Silenciar"
+
+[node name="Gap" type="Control" parent="Margin/Stack"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+
+[node name="AppGrid" type="GridContainer" parent="Margin/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 36
+theme_override_constants/v_separation = 28
+columns = 2

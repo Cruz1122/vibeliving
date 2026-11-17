@@ -1,0 +1,235 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone.gd" id="2_phone"]
+[ext_resource type="PackedScene" path="res://game/presentation/phone/scenes/phone_home.tscn" id="3_home"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_wallpaper.gd" id="4_wall"]
+
+[sub_resource type="StyleBoxFlat" id="case"]
+bg_color = Color(0.122, 0.098, 0.165, 1)
+border_width_left = 8
+border_width_top = 8
+border_width_right = 8
+border_width_bottom = 8
+border_color = Color(0.235, 0.204, 0.302, 1)
+corner_radius_top_left = 64
+corner_radius_top_right = 64
+corner_radius_bottom_right = 64
+corner_radius_bottom_left = 64
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 18
+shadow_offset = Vector2(0, 8)
+
+[sub_resource type="StyleBoxFlat" id="screen"]
+bg_color = Color(0.18, 0.137, 0.251, 1)
+corner_radius_top_left = 48
+corner_radius_top_right = 48
+corner_radius_bottom_right = 48
+corner_radius_bottom_left = 48
+
+[sub_resource type="StyleBoxFlat" id="pill"]
+content_margin_left = 12.0
+content_margin_right = 12.0
+bg_color = Color(0.941, 0.227, 0.227, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="battery"]
+bg_color = Color(0.298, 0.765, 0.353, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 1, 1, 0.9)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="nav_normal"]
+bg_color = Color(1, 1, 1, 0.1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="nav_hover"]
+bg_color = Color(1, 1, 1, 0.2)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+
+[sub_resource type="StyleBoxFlat" id="nav_focus"]
+draw_center = false
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.776, 0.161, 1)
+corner_radius_top_left = 24
+corner_radius_top_right = 24
+corner_radius_bottom_right = 24
+corner_radius_bottom_left = 24
+expand_margin_left = 3.0
+expand_margin_top = 3.0
+expand_margin_right = 3.0
+expand_margin_bottom = 3.0
+
+[node name="Phone" type="Control"]
+custom_minimum_size = Vector2(480, 960)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 480.0
+offset_bottom = 960.0
+theme = ExtResource("1_theme")
+script = ExtResource("2_phone")
+
+[node name="Case" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("case")
+
+[node name="ScreenMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 18
+
+[node name="Screen" type="Panel" parent="ScreenMargin"]
+clip_contents = true
+layout_mode = 2
+theme_override_styles/panel = SubResource("screen")
+
+[node name="Wallpaper" type="Control" parent="ScreenMargin/Screen"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("4_wall")
+
+[node name="Layout" type="VBoxContainer" parent="ScreenMargin/Screen"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 0
+
+[node name="StatusBar" type="MarginContainer" parent="ScreenMargin/Screen/Layout"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 30
+
+[node name="Row" type="HBoxContainer" parent="ScreenMargin/Screen/Layout/StatusBar"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TimeLabel" type="Label" parent="ScreenMargin/Screen/Layout/StatusBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+vertical_alignment = 1
+
+[node name="Spacer" type="Control" parent="ScreenMargin/Screen/Layout/StatusBar/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="MutedPill" type="PanelContainer" parent="ScreenMargin/Screen/Layout/StatusBar/Row"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("pill")
+
+[node name="Label" type="Label" parent="ScreenMargin/Screen/Layout/StatusBar/Row/MutedPill"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 20
+text = "Silenciado"
+
+[node name="Battery" type="Panel" parent="ScreenMargin/Screen/Layout/StatusBar/Row"]
+custom_minimum_size = Vector2(40, 20)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("battery")
+
+[node name="Content" type="Control" parent="ScreenMargin/Screen/Layout"]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Home" parent="ScreenMargin/Screen/Layout/Content" instance=ExtResource("3_home")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="NavBar" type="MarginContainer" parent="ScreenMargin/Screen/Layout"]
+layout_mode = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 22
+
+[node name="Row" type="HBoxContainer" parent="ScreenMargin/Screen/Layout/NavBar"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="BackButton" type="Button" parent="ScreenMargin/Screen/Layout/NavBar/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("nav_normal")
+theme_override_styles/hover = SubResource("nav_hover")
+theme_override_styles/pressed = SubResource("nav_hover")
+theme_override_styles/focus = SubResource("nav_focus")
+text = "Atrás"
+
+[node name="HomeButton" type="Button" parent="ScreenMargin/Screen/Layout/NavBar/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("nav_normal")
+theme_override_styles/hover = SubResource("nav_hover")
+theme_override_styles/pressed = SubResource("nav_hover")
+theme_override_styles/focus = SubResource("nav_focus")
+text = "Inicio"
+
+[node name="CloseButton" type="Button" parent="ScreenMargin/Screen/Layout/NavBar/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("nav_normal")
+theme_override_styles/hover = SubResource("nav_hover")
+theme_override_styles/pressed = SubResource("nav_hover")
+theme_override_styles/focus = SubResource("nav_focus")
+text = "Cerrar"
