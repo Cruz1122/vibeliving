@@ -4,8 +4,8 @@
 variation_embolden = 0.7
 
 [sub_resource type="Gradient" id="dopamine_gradient"]
-offsets = PackedFloat32Array(0, 0.17, 0.33, 0.5, 0.67, 0.83, 1)
-colors = PackedColorArray(0.878, 0.251, 0.984, 1, 0.486, 0.302, 1, 1, 0.251, 0.769, 1, 1, 0.412, 0.941, 0.682, 1, 1, 0.922, 0.231, 1, 1, 0.596, 0, 1, 1, 0.322, 0.416, 1)
+offsets = PackedFloat32Array(0, 0.2, 0.4, 0.6, 0.8, 1)
+colors = PackedColorArray(0.482, 0.361, 1, 1, 0.31, 0.482, 1, 1, 0.247, 0.816, 1, 1, 0.435, 1, 0.878, 1, 0.714, 0.612, 1, 1, 0.878, 0.482, 1, 1)
 
 [sub_resource type="GradientTexture2D" id="dopamine_texture"]
 gradient = SubResource("dopamine_gradient")

@@ -12,8 +12,16 @@ const STRESS := Color(0.961, 0.635, 0.039)         # F5A20A
 const RUMINATION := Color(0.635, 0.349, 0.969)     # A259F7
 const STRESS_CRITICAL := Color(0.941, 0.227, 0.227)  # F03A3A, stress at 100 % and screen tint
 
-## Rainbow fill of the dopamine bar, left to right (magenta -> red-pink).
+## Iridescent fill of the dopamine bar, left to right: cool, "mystical lucidity"
+## tones (violet -> blue -> cyan -> aqua -> lavender -> orchid), no warm colors.
 const DOPAMINE_GRADIENT: Array[Color] = [
+	Color(0.482, 0.361, 1.0),    # 7B5CFF
+	Color(0.31, 0.482, 1.0),     # 4F7BFF
+	Color(0.247, 0.816, 1.0),    # 3FD0FF
+	Color(0.435, 1.0, 0.878),    # 6FFFE0
+	Color(0.714, 0.612, 1.0),    # B69CFF
+	Color(0.878, 0.482, 1.0),    # E07BFF
+] = [
 	Color(0.878, 0.251, 0.984),  # E040FB
 	Color(0.486, 0.302, 1.0),    # 7C4DFF
 	Color(0.251, 0.769, 1.0),    # 40C4FF
