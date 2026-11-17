@@ -1,0 +1,284 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/computer/scripts/computer_screen.gd" id="2_screen"]
+[ext_resource type="Script" path="res://game/presentation/computer/scripts/control_tower_app.gd" id="3_app"]
+
+[sub_resource type="StyleBoxFlat" id="frame"]
+bg_color = Color(0.082, 0.082, 0.11, 1)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(0.122, 0.098, 0.165, 1)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[sub_resource type="StyleBoxFlat" id="assistant"]
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+bg_color = Color(0.106, 0.106, 0.141, 1)
+corner_radius_bottom_right = 14
+
+[sub_resource type="StyleBoxFlat" id="card"]
+content_margin_left = 18.0
+content_margin_top = 14.0
+content_margin_right = 18.0
+content_margin_bottom = 14.0
+bg_color = Color(1, 1, 1, 0.06)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.235, 0.204, 0.302, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="Gradient" id="tower_gradient"]
+colors = PackedColorArray(0.839, 0.227, 0.976, 1, 0.133, 0.827, 0.933, 1)
+
+[sub_resource type="GradientTexture2D" id="tower_texture"]
+gradient = SubResource("tower_gradient")
+width = 256
+height = 8
+
+[sub_resource type="StyleBoxTexture" id="progress_fill"]
+texture = SubResource("tower_texture")
+
+[sub_resource type="StyleBoxFlat" id="progress_bg"]
+bg_color = Color(0.082, 0.082, 0.11, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.235, 0.204, 0.302, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="close_normal"]
+content_margin_left = 18.0
+content_margin_right = 18.0
+bg_color = Color(1, 1, 1, 0.14)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="close_hover"]
+content_margin_left = 18.0
+content_margin_right = 18.0
+bg_color = Color(0.941, 0.227, 0.227, 0.9)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[node name="ComputerScreen" type="Control"]
+custom_minimum_size = Vector2(1600, 1000)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 1600.0
+offset_bottom = 1000.0
+theme = ExtResource("1_theme")
+script = ExtResource("2_screen")
+
+[node name="Frame" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("frame")
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = -4.0
+theme_override_constants/separation = 0
+
+[node name="TitleBar" type="PanelContainer" parent="Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 58)
+layout_mode = 2
+
+[node name="Row" type="HBoxContainer" parent="Layout/TitleBar"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="ToolLabel" type="Label" parent="Layout/TitleBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Optical Studio · Copassanger"
+vertical_alignment = 1
+
+[node name="ContractLabel" type="Label" parent="Layout/TitleBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 0.8)
+theme_override_font_sizes/font_size = 22
+text = "Sin contrato activo"
+horizontal_alignment = 1
+vertical_alignment = 1
+text_overrun_behavior = 3
+
+[node name="CloseButton" type="Button" parent="Layout/TitleBar/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("close_normal")
+theme_override_styles/hover = SubResource("close_hover")
+theme_override_styles/pressed = SubResource("close_hover")
+text = "Cerrar"
+
+[node name="Body" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 0
+
+[node name="ControlTowerApp" type="PanelContainer" parent="Layout/Body"]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("3_app")
+
+[node name="Assistant" type="PanelContainer" parent="Layout/Body"]
+custom_minimum_size = Vector2(470, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("assistant")
+
+[node name="Stack" type="VBoxContainer" parent="Layout/Body/Assistant"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="AssistantLabel" type="Label" parent="Layout/Body/Assistant/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 30
+text = "Copassanger"
+
+[node name="ContractCard" type="PanelContainer" parent="Layout/Body/Assistant/Stack"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("card")
+
+[node name="Lines" type="VBoxContainer" parent="Layout/Body/Assistant/Stack/ContractCard"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ClientLabel" type="Label" parent="Layout/Body/Assistant/Stack/ContractCard/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 20
+text = "Sin contrato"
+
+[node name="ContractTitle" type="Label" parent="Layout/Body/Assistant/Stack/ContractCard/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Acepta un contrato en Crews para empezar."
+autowrap_mode = 3
+
+[node name="DeadlineLabel" type="Label" parent="Layout/Body/Assistant/Stack/ContractCard/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.776, 0.161, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="ProgressRow" type="HBoxContainer" parent="Layout/Body/Assistant/Stack"]
+layout_mode = 2
+
+[node name="ProgressTitle" type="Label" parent="Layout/Body/Assistant/Stack/ProgressRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"BoldLabel"
+text = "Avance de la app"
+
+[node name="ProgressValue" type="Label" parent="Layout/Body/Assistant/Stack/ProgressRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "0%"
+
+[node name="ProgressBar" type="ProgressBar" parent="Layout/Body/Assistant/Stack"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+theme_override_styles/background = SubResource("progress_bg")
+theme_override_styles/fill = SubResource("progress_fill")
+max_value = 1.0
+step = 0.0
+show_percentage = false
+
+[node name="HistoryTitle" type="Label" parent="Layout/Body/Assistant/Stack"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 20
+text = "Últimos prompts"
+
+[node name="HistoryLabel" type="Label" parent="Layout/Body/Assistant/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 22
+text = "Aún no has enviado prompts."
+autowrap_mode = 3
+text_overrun_behavior = 3
+
+[node name="Chips" type="HFlowContainer" parent="Layout/Body/Assistant/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+
+[node name="InputRow" type="HBoxContainer" parent="Layout/Body/Assistant/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PromptInput" type="LineEdit" parent="Layout/Body/Assistant/Stack/InputRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Escribe tu prompt…"
+
+[node name="SendButton" type="Button" parent="Layout/Body/Assistant/Stack/InputRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Enviar"
+
+[node name="PromptButton" type="Button" parent="Layout/Body/Assistant/Stack"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 68)
+layout_mode = 2
+text = "Promptear"
+
+[node name="DeliverButton" type="Button" parent="Layout/Body/Assistant/Stack"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 76)
+layout_mode = 2
+disabled = true
+text = "Entregar"
