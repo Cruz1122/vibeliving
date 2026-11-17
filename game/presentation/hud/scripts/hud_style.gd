@@ -13,7 +13,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Size of the percentage drawn inside each bar.
 @export_range(10, 40, 1) var percent_font_size: int = 18
 ## Turns off every moving effect (iridescence, stress pulse, eyelids, aurora flow,
-## comets, chromatic aberration).
+## waves, chromatic aberration).
 ## Tints stay, so the information is still shown.
 @export var reduce_motion: bool = false
 
@@ -40,16 +40,16 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 2.0, 0.05) var dopamine_saturation_boost: float = 0.45
 ## Red/blue split toward the edges, in pixels (at 100 %). 0 disables it.
 @export_range(0.0, 20.0, 0.5) var dopamine_chromatic_px: float = 4.0
-## Number of light comets running around the screen border (0 disables them).
-@export_range(0, 6, 1) var dopamine_comet_count: int = 2
-## Laps per second of the comets when the effect starts and at 100 %.
-@export_range(0.0, 2.0, 0.01) var dopamine_comet_speed_min: float = 0.08
-@export_range(0.0, 2.0, 0.01) var dopamine_comet_speed_max: float = 0.25
-## Comet tail length (fraction of one lap) and how far the light reaches inward.
-@export_range(0.01, 0.5, 0.01) var dopamine_comet_tail: float = 0.12
-@export_range(0.01, 0.3, 0.01) var dopamine_comet_width: float = 0.06
-## Comet brightness.
-@export_range(0.0, 2.0, 0.05) var dopamine_comet_glow: float = 1.0
+## Number of soft wave crests rolling around the screen border (0 disables them).
+@export_range(0.0, 8.0, 0.5) var dopamine_wave_count: float = 3.0
+## Laps per second of the waves when the effect starts and at 100 %.
+@export_range(0.0, 2.0, 0.01) var dopamine_wave_speed_min: float = 0.05
+@export_range(0.0, 2.0, 0.01) var dopamine_wave_speed_max: float = 0.18
+## How far a crest reaches into the screen, and how blurred it is (1 = very soft).
+@export_range(0.01, 0.4, 0.01) var dopamine_wave_width: float = 0.14
+@export_range(0.0, 1.0, 0.01) var dopamine_wave_softness: float = 0.85
+## Wave brightness.
+@export_range(0.0, 2.0, 0.05) var dopamine_wave_glow: float = 0.8
 ## Seconds of one slow breath of the whole effect.
 @export_range(0.5, 20.0, 0.1) var dopamine_breath_period: float = 5.0
 ## How fast the effect fades in or out (strength per second).

@@ -4,7 +4,7 @@ shader_type canvas_item;
 //  1. boosts saturation so the world looks more vivid;
 //  2. splits red/blue slightly toward the edges (dreamy chromatic aberration);
 //  3. draws a cool iridescent aurora flowing around the screen border;
-//  4. sends comets of iridescent light running around the screen border;
+//  4. rolls soft, blurred waves of iridescent light around the screen border;
 //  5. breathes slowly (driven by the script).
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
@@ -16,12 +16,12 @@ uniform float edge_alpha : hint_range(0.0, 1.0) = 0.55;
 uniform float saturation_boost : hint_range(0.0, 2.0) = 0.4;
 uniform float chromatic_px = 4.0;
 uniform float aura_speed = 0.05;
-// Comets running around the border (phase advanced by the script, in laps).
-uniform float comet_phase = 0.0;
-uniform int comet_count : hint_range(0, 6) = 2;
-uniform float comet_tail = 0.12;   // tail length, as a fraction of one lap
-uniform float comet_width = 0.06;  // how far the light reaches into the screen
-uniform float comet_glow = 1.0;
+// Waves rolling around the border (phase advanced by the script, in laps).
+uniform float wave_phase = 0.0;
+uniform float wave_count = 3.0;      // wave crests around the whole border
+uniform float wave_width = 0.14;     // how far a crest reaches into the screen
+uniform float wave_softness = 0.85;  // 0 = crisp edge, 1 = very blurred
+uniform float wave_glow = 0.8;
 
 // Position of a pixel along the screen border, 0..1 clockwise from the top-left
 // corner, using aspect-corrected units (screen is 1.78 x 1).
@@ -76,21 +76,18 @@ void fragment() {
 	// Half paint, half light: the aurora tints the world and also glows over it.
 	vec3 col = mix(scene, aura, alpha * 0.6) + aura * alpha * 0.45;
 
-	// Comets: bright head with a fading tail; thicker near the head.
+	// Waves: two sine swells travelling around the border at different speeds
+	// make crests that grow, merge and fade like sea waves; a soft gaussian
+	// falloff from the edge keeps them blurred, with no hard shape.
 	float s_n = perimeter_coord(UV);
-	vec3 comets = vec3(0.0);
-	for (int k = 0; k < comet_count; k++) {
-		float head = fract(comet_phase + float(k) / float(max(comet_count, 1)));
-		float behind = fract(head - s_n);
-		float ahead = 1.0 - behind;
-		float trail = behind < 0.5 ? exp(-behind / max(comet_tail, 0.001)) : exp(-ahead / 0.004);
-		float reach = comet_width * (0.35 + 0.65 * trail);
-		float band = 1.0 - smoothstep(0.0, reach, border_d);
-		vec3 hue = texture(aura_gradient, vec2(fract(s_n * 2.0 + anim_time * 0.1), 0.5)).rgb;
-		float core = exp(-behind / 0.008) * (1.0 - smoothstep(0.0, reach * 0.5, border_d));
-		comets += (hue * trail * band + vec3(0.9, 0.95, 1.0) * core) * comet_glow;
-	}
-	col += comets * strength;
+	float swell_a = 0.5 + 0.5 * sin(6.2832 * (s_n * wave_count - wave_phase));
+	float swell_b = 0.5 + 0.5 * sin(6.2832 * (s_n * wave_count * 1.7 + wave_phase * 0.6) + 1.3);
+	float swell = mix(swell_a, swell_a * swell_b + 0.3 * swell_b, 0.4);
+	float reach = max(wave_width * (0.25 + 0.75 * swell), 0.002);
+	float falloff = exp(-pow(border_d / reach, mix(2.5, 1.0, wave_softness)) * 2.5);
+	float wave = falloff * (0.35 + 0.65 * swell) * wave_glow * strength;
+	vec3 hue = texture(aura_gradient, vec2(fract(s_n * 1.5 + anim_time * 0.05), 0.5)).rgb;
+	col = 1.0 - (1.0 - col) * (1.0 - clamp(hue * wave, 0.0, 1.0));  // screen blend: light, not paint
 	col += vec3(0.04, 0.05, 0.09) * strength * (0.5 + 0.5 * breath);
 	COLOR = vec4(col, 1.0);
 }

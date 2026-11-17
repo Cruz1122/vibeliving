@@ -26,7 +26,7 @@ var _blink_phase: float = 0.0
 var _dopamine_strength: float = 0.0
 var _dopamine_time: float = 0.0
 var _breath_phase: float = 0.0
-var _comet_phase: float = 0.0
+var _wave_phase: float = 0.0
 
 @onready var _stress_tint: ColorRect = $StressTint
 @onready var _sleep_tint: ColorRect = $SleepTint
@@ -88,9 +88,9 @@ func get_dopamine_effect_strength() -> float:
 	return _dopamine_strength
 
 
-## Laps travelled so far by the dopamine border comets.
-func get_dopamine_comet_phase() -> float:
-	return _comet_phase
+## Laps travelled so far by the dopamine border waves.
+func get_dopamine_wave_phase() -> float:
+	return _wave_phase
 
 
 func _process(delta: float) -> void:
@@ -116,12 +116,12 @@ func _process_dopamine(delta: float) -> void:
 		_dopamine_time += delta
 		_breath_phase += delta / style.dopamine_breath_period
 		breath = 0.5 + 0.5 * sin(_breath_phase * TAU)
-		_comet_phase += delta * lerpf(style.dopamine_comet_speed_min, style.dopamine_comet_speed_max, _dopamine_strength)
+		_wave_phase += delta * lerpf(style.dopamine_wave_speed_min, style.dopamine_wave_speed_max, _dopamine_strength)
 	var material := _dopamine_aura.material as ShaderMaterial
 	material.set_shader_parameter(&"strength", _dopamine_strength)
 	material.set_shader_parameter(&"anim_time", _dopamine_time)
 	material.set_shader_parameter(&"breath", breath)
-	material.set_shader_parameter(&"comet_phase", _comet_phase)
+	material.set_shader_parameter(&"wave_phase", _wave_phase)
 
 
 func _process_sleep(delta: float) -> void:
@@ -155,10 +155,10 @@ func _apply_style() -> void:
 	dopamine_material.set_shader_parameter(&"aura_speed", 0.0 if style.reduce_motion else style.dopamine_aura_speed)
 	dopamine_material.set_shader_parameter(&"saturation_boost", style.dopamine_saturation_boost)
 	dopamine_material.set_shader_parameter(&"chromatic_px", 0.0 if style.reduce_motion else style.dopamine_chromatic_px)
-	dopamine_material.set_shader_parameter(&"comet_count", 0 if style.reduce_motion else style.dopamine_comet_count)
-	dopamine_material.set_shader_parameter(&"comet_tail", style.dopamine_comet_tail)
-	dopamine_material.set_shader_parameter(&"comet_width", style.dopamine_comet_width)
-	dopamine_material.set_shader_parameter(&"comet_glow", style.dopamine_comet_glow)
+	dopamine_material.set_shader_parameter(&"wave_count", style.dopamine_wave_count)
+	dopamine_material.set_shader_parameter(&"wave_width", style.dopamine_wave_width)
+	dopamine_material.set_shader_parameter(&"wave_softness", style.dopamine_wave_softness)
+	dopamine_material.set_shader_parameter(&"wave_glow", 0.0 if style.reduce_motion else style.dopamine_wave_glow)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)
 	_refresh_stress_tint()
