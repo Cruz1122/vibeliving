@@ -1,0 +1,170 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/menus/scripts/title_menu.gd" id="2_title"]
+[ext_resource type="Script" path="res://game/presentation/menus/scripts/title_room.gd" id="3_room"]
+[ext_resource type="Script" path="res://game/presentation/menus/scripts/title_icon.gd" id="4_icon"]
+[ext_resource type="Script" path="res://game/presentation/menus/scripts/title_logo.gd" id="5_logo"]
+[ext_resource type="Shader" path="res://game/presentation/menus/assets/shaders/title_vignette.gdshader" id="6_vignette"]
+[ext_resource type="Shader" path="res://game/presentation/menus/assets/shaders/button_shine.gdshader" id="7_shine"]
+[ext_resource type="FontFile" path="res://game/presentation/menus/assets/fonts/fredoka_variable.ttf" id="8_font"]
+
+[sub_resource type="ShaderMaterial" id="vignette"]
+shader = ExtResource("6_vignette")
+
+[sub_resource type="ShaderMaterial" id="shine"]
+shader = ExtResource("7_shine")
+shader_parameter/progress = -1.0
+shader_parameter/corner_radius = 18.0
+
+[sub_resource type="FontVariation" id="slogan_font"]
+base_font = ExtResource("8_font")
+variation_opentype = {2003265652: 600}
+variation_transform = Transform2D(1, 0, 0.18, 1, 0, 0)
+
+[sub_resource type="FontVariation" id="button_font"]
+base_font = ExtResource("8_font")
+variation_opentype = {2003265652: 700}
+
+[node name="TitleMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_title")
+
+[node name="Scene3D" type="SubViewportContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+stretch_shrink = 2
+
+[node name="Viewport" type="SubViewport" parent="Scene3D"]
+own_world_3d = true
+handle_input_locally = false
+msaa_3d = 1
+size = Vector2i(960, 540)
+render_target_update_mode = 4
+
+[node name="TitleRoom" type="Node3D" parent="Scene3D/Viewport"]
+unique_name_in_owner = true
+script = ExtResource("3_room")
+
+[node name="Vignette" type="ColorRect" parent="."]
+material = SubResource("vignette")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Stack" type="VBoxContainer" parent="Center"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Icons" type="HBoxContainer" parent="Center/Stack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 26
+alignment = 1
+
+[node name="RobotIcon" type="Control" parent="Center/Stack/Icons"]
+custom_minimum_size = Vector2(160, 160)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("4_icon")
+tile_color = Color(0.435, 0.839, 0.722, 1)
+
+[node name="SparkleIcon" type="Control" parent="Center/Stack/Icons"]
+custom_minimum_size = Vector2(160, 160)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("4_icon")
+kind = 1
+tile_color = Color(0.639, 0.533, 0.937, 1)
+phase = 1.4
+
+[node name="OctopusIcon" type="Control" parent="Center/Stack/Icons"]
+custom_minimum_size = Vector2(160, 160)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("4_icon")
+kind = 2
+tile_color = Color(0.957, 0.537, 0.29, 1)
+phase = 2.8
+
+[node name="CodeIcon" type="Control" parent="Center/Stack/Icons"]
+custom_minimum_size = Vector2(160, 160)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("4_icon")
+kind = 3
+tile_color = Color(0.239, 0.231, 0.267, 1)
+phase = 4.2
+
+[node name="Logo" type="Control" parent="Center/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+script = ExtResource("5_logo")
+
+[node name="Gap" type="Control" parent="Center/Stack"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="StartButton" type="Button" parent="Center/Stack"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(700, 108)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_fonts/font = SubResource("button_font")
+theme_override_font_sizes/font_size = 48
+text = "Haz click para comenzar"
+
+[node name="ButtonShine" type="ColorRect" parent="Center/Stack/StartButton"]
+unique_name_in_owner = true
+material = SubResource("shine")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Gap2" type="Control" parent="Center/Stack"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Slogan" type="Label" parent="Center/Stack"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.953, 0.914, 0.969, 1)
+theme_override_colors/font_outline_color = Color(0.122, 0.098, 0.165, 1)
+theme_override_constants/outline_size = 8
+theme_override_fonts/font = SubResource("slogan_font")
+theme_override_font_sizes/font_size = 38
+text = "\"Estudiaste cinco años para terminar escribiendo prompts\""
+horizontal_alignment = 1
