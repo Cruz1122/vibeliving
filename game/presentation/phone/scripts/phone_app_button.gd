@@ -4,10 +4,10 @@ extends Button
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
-const TILE_SIZE := 84.0
-const LABEL_SIZE := 18
+const TILE_SIZE := 124.0
+const LABEL_SIZE := 24
 const TILE_COLORS: Dictionary[StringName, Color] = {
-	&"crews": Color(0.482, 0.424, 0.965),      # 7B6CF6 violet
+	&"crews": Color(0.933, 0.937, 1.0),        # EEF0FF lavender (the glyph carries the color)
 	&"linkedout": Palette.SLEEP,                # 2F80ED blue
 	&"scrolltok": Color(0.09, 0.09, 0.12),      # near black
 	&"stopify": Palette.BUTTON,                 # 4CC35A green
@@ -36,19 +36,19 @@ func setup(id: StringName, display_name: String) -> void:
 func _ready() -> void:
 	flat = true
 	focus_mode = Control.FOCUS_ALL
-	custom_minimum_size = Vector2(100, 128)
+	custom_minimum_size = Vector2(170, 180)
 	for state in [&"normal", &"hover", &"pressed", &"focus", &"disabled", &"hover_pressed"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	_tile.set_corner_radius_all(22)
+	_tile.set_corner_radius_all(30)
 	_tile.border_color = Palette.OUTLINE
-	_tile.set_border_width_all(4)
+	_tile.set_border_width_all(5)
 	_tile.shadow_color = Color(Palette.OUTLINE, 0.6)
-	_tile.shadow_offset = Vector2(0, 4)
+	_tile.shadow_offset = Vector2(0, 5)
 	_tile.shadow_size = 1
 	_focus_box.draw_center = false
 	_focus_box.border_color = Palette.BRAND_YELLOW
 	_focus_box.set_border_width_all(3)
-	_focus_box.set_corner_radius_all(27)
+	_focus_box.set_corner_radius_all(36)
 	_badge_box.bg_color = Palette.STRESS_CRITICAL
 	_badge_box.border_color = Palette.OUTLINE
 	_badge_box.set_border_width_all(3)
@@ -71,16 +71,54 @@ func _draw() -> void:
 	var display_name: String = get_meta(&"display_name", "")
 	var font_size: int = LABEL_SIZE
 	var text_width: float = font.get_string_size(display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var baseline := Vector2((size.x - text_width) * 0.5, tile_rect.end.y + 26.0)
+	var baseline := Vector2((size.x - text_width) * 0.5, tile_rect.end.y + 34.0)
 	draw_string_outline(font, baseline, display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5, Palette.OUTLINE)
 	draw_string(font, baseline, display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Palette.TEXT)
 	if badge > 0:
 		var label: String = str(badge) if badge < 100 else "99+"
-		var bw: float = maxf(32.0, font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 16.0)
-		var badge_rect := Rect2(Vector2(tile_rect.end.x - bw * 0.6, tile_rect.position.y - 10.0), Vector2(bw, 32.0))
+		var bw: float = maxf(40.0, font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 20.0)
+		var badge_rect := Rect2(Vector2(tile_rect.end.x - bw * 0.6, tile_rect.position.y - 12.0), Vector2(bw, 40.0))
 		draw_style_box(_badge_box, badge_rect)
-		var tw: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		draw_string(font, Vector2(badge_rect.position.x + (bw - tw) * 0.5, badge_rect.position.y + 23.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Palette.TEXT)
+		var tw: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		draw_string(font, Vector2(badge_rect.position.x + (bw - tw) * 0.5, badge_rect.position.y + 28.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Palette.TEXT)
+
+
+## Fills [param points] with a diagonal gradient (top-left [param from] to
+## bottom-right [param to]) measured over the glyph square around [param c].
+func _grad_poly(points: PackedVector2Array, from: Color, to: Color, c: Vector2, s: float) -> void:
+	var colors := PackedColorArray()
+	for p in points:
+		var d: Vector2 = (p - c) / s + Vector2(0.5, 0.5)
+		colors.append(from.lerp(to, clampf((d.x + d.y) * 0.5, 0.0, 1.0)))
+	draw_polygon(points, colors)
+	# Polygons are not antialiased: trace the edge with an antialiased line.
+	var edge := points.duplicate()
+	edge.append(points[0])
+	var edge_colors := colors.duplicate()
+	edge_colors.append(colors[0])
+	draw_polyline_colors(edge, edge_colors, 1.5, true)
+
+
+func _circle_pts(center: Vector2, radius: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for k in 28:
+		var a: float = TAU * k / 28.0
+		pts.append(center + Vector2(cos(a), sin(a)) * radius)
+	return pts
+
+
+func _round_rect_pts(rect: Rect2, radius: float) -> PackedVector2Array:
+	var rr: float = minf(radius, minf(rect.size.x, rect.size.y) * 0.5)
+	var pts := PackedVector2Array()
+	var corners: Array[Vector2] = [
+		rect.position + Vector2(rect.size.x - rr, rr), rect.end - Vector2(rr, rr),
+		rect.position + Vector2(rr, rect.size.y - rr), rect.position + Vector2(rr, rr),
+	]
+	for i in 4:
+		for k in 7:
+			var a: float = -PI * 0.5 + i * PI * 0.5 + PI * 0.5 * k / 6.0
+			pts.append(corners[i] + Vector2(cos(a), sin(a)) * rr)
+	return pts
 
 
 func _draw_glyph(r: Rect2) -> void:
@@ -88,37 +126,28 @@ func _draw_glyph(r: Rect2) -> void:
 	var s: float = r.size.x
 	match app_id:
 		&"crews":
-			# Three people behind a white plate with a big "C" (team-chat look).
-			var tile: Color = TILE_COLORS[&"crews"]
-			var people: Array[Color] = [Color(0.78, 0.75, 1.0), Color.WHITE, Color(0.78, 0.75, 1.0)]
-			# Back people first (left, right), then the front one (center).
-			for i in [0, 2, 1]:
-				var x: float = (-0.02 + i * 0.16) * s
-				var big: float = 1.15 if i == 1 else 1.0
-				var head := c + Vector2(x, -s * 0.2 * big + s * 0.02)
-				var hr: float = s * 0.062 * big
-				var body_c := head + Vector2(0, hr * 3.1)
-				var br: float = hr * 1.75
-				var body := PackedVector2Array()
-				for k in 13:
-					var a: float = PI + PI * k / 12.0
-					body.append(body_c + Vector2(cos(a), sin(a)) * br)
-				var outline := PackedVector2Array()
-				for k in 13:
-					var a: float = PI + PI * k / 12.0
-					outline.append(body_c + Vector2(cos(a), sin(a)) * (br + s * 0.025))
-				draw_colored_polygon(outline, tile)
-				draw_circle(head, hr + s * 0.025, tile)
-				draw_colored_polygon(body, people[i])
-				draw_circle(head, hr, people[i])
-			var plate := StyleBoxFlat.new()
-			plate.bg_color = Palette.TEXT
-			plate.border_color = tile
-			plate.set_border_width_all(int(s * 0.03))
-			plate.set_corner_radius_all(int(s * 0.08))
-			var plate_rect := Rect2(c + Vector2(-s * 0.36, -s * 0.06), Vector2(s * 0.34, s * 0.34))
-			draw_style_box(plate, plate_rect)
-			draw_arc(plate_rect.get_center(), s * 0.09, PI * 0.3, PI * 1.7, 20, tile, s * 0.055)
+			# Team-chat look (big person in front, small one behind, letter plate),
+			# with gradients. Satire: the big person is always on "Do not disturb".
+			var light := Color(0.588, 0.663, 1.0)    # 96A9FF
+			var mid := Color(0.43, 0.42, 0.91)       # 6E6BE8
+			var deep := Color(0.357, 0.373, 0.78)    # 5B5FC7
+			var night := Color(0.24, 0.18, 0.62)     # 3D2E9E
+			# Small person (behind, right).
+			_grad_poly(_circle_pts(c + Vector2(0.21, -0.2) * s, s * 0.1), light, deep, c, s)
+			_grad_poly(_round_rect_pts(Rect2(c + Vector2(0.04, -0.06) * s, Vector2(0.33, 0.38) * s), s * 0.12), mid, night, c, s)
+			# Big person (front).
+			_grad_poly(_circle_pts(c + Vector2(-0.04, -0.25) * s, s * 0.135), light, mid, c, s)
+			_grad_poly(_round_rect_pts(Rect2(c + Vector2(-0.3, -0.07) * s, Vector2(0.46, 0.42) * s), s * 0.15), light, deep, c, s)
+			# "Do not disturb" status dot on the big person.
+			var dot := c + Vector2(0.07, -0.15) * s
+			draw_circle(dot, s * 0.06, Color.WHITE)
+			draw_circle(dot, s * 0.045, Palette.STRESS_CRITICAL)
+			draw_line(dot - Vector2(s * 0.022, 0), dot + Vector2(s * 0.022, 0), Color.WHITE, s * 0.016)
+			# Letter plate with the "C".
+			var plate := Rect2(c + Vector2(-0.4, 0.0) * s, Vector2(0.34, 0.34) * s)
+			_grad_poly(_round_rect_pts(plate.grow(s * 0.02), s * 0.08), Color.WHITE, Color.WHITE, c, s)
+			_grad_poly(_round_rect_pts(plate, s * 0.07), deep, night, c, s)
+			draw_arc(plate.get_center(), s * 0.085, PI * 0.3, PI * 1.7, 24, Color.WHITE, s * 0.05)
 		&"linkedout":
 			# Big "O" and small "ut".
 			var font: Font = get_theme_font(&"font", &"Button")
