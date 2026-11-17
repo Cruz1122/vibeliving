@@ -1,7 +1,8 @@
 extends Control
-## Playground for the menus: wires the intents the way R1 would (title -> "game",
-## Esc -> pause, Salir -> title, reduce motion -> title animation) and logs every
-## intent on screen. Not used by the public scenes.
+## Playground for the menus: wires the intents the way R1 would (title -> exit
+## transition -> "game", Esc -> pause, Salir -> title, reduce motion -> title) and
+## logs every intent on screen. The "juego en vivo" toggle shows how the title
+## looks over the already loaded game. Not used by the public scenes.
 
 const MAX_LOG_LINES := 8
 
@@ -11,20 +12,23 @@ var _log_lines: PackedStringArray = []
 @onready var _game: Control = $FakeGame
 @onready var _pause: Control = $PauseMenu
 @onready var _log: Label = %IntentLog
+@onready var _live: CheckButton = %LiveGameToggle
 
 
 func _ready() -> void:
 	_title.start_requested.connect(_on_start)
+	_title.exit_transition_finished.connect(_on_exit_finished)
 	_pause.resume_requested.connect(_on_resume)
 	_pause.quit_requested.connect(_on_quit)
 	_pause.volume_change_requested.connect(func(c: StringName, v: float) -> void:
 		_log_intent("volume_change_requested(&\"%s\", %.2f)" % [c, v]))
 	_pause.reduce_motion_change_requested.connect(_on_reduce_motion)
+	_live.toggled.connect(_on_live_toggled)
 	_show_title()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _game.visible or _pause.visible:
+	if _title.visible or _pause.visible:
 		return
 	var wants_pause: bool = event.is_action_pressed(&"ui_cancel")
 	if InputMap.has_action(&"pause") and event.is_action_pressed(&"pause"):
@@ -37,9 +41,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_start() -> void:
 	_log_intent("start_requested()")
+	_live.hide()
+	_game.show()  # What R1 would do: the game is (already) behind the title.
+
+
+func _on_exit_finished() -> void:
+	_log_intent("exit_transition_finished()")
 	_title.hide()
-	_game.show()
-	_pause.show()
 
 
 func _on_resume() -> void:
@@ -59,10 +67,16 @@ func _on_reduce_motion(enabled: bool) -> void:
 	_pause.set_reduce_motion(enabled)
 
 
+func _on_live_toggled(on: bool) -> void:
+	_title.set_background_mode(&"live_game" if on else &"builtin_room")
+	_game.visible = on
+
+
 func _show_title() -> void:
 	_pause.hide()
-	_game.hide()
-	_title.show()
+	_game.visible = _live.button_pressed
+	_live.show()
+	_title.reset_title()
 
 
 func _log_intent(text: String) -> void:

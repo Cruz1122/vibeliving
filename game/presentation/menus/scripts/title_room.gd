@@ -30,6 +30,12 @@ const CITY := Color(0.07, 0.07, 0.16)
 ## Seconds for one full camera drift cycle. # PROVISIONAL (R5: title animation)
 @export var drift_period: float = 26.0
 
+## 0..1: how far the camera has moved into the room (exit transition).
+var push: float = 0.0:
+	set(value):
+		push = value
+		_place_camera()
+
 var _t: float = 0.0
 var _parallax: Vector2 = Vector2.ZERO
 var _parallax_smooth: Vector2 = Vector2.ZERO
@@ -88,8 +94,14 @@ func _place_camera() -> void:
 	var phase: float = _t / maxf(drift_period, 1.0) * TAU
 	var drift := Vector3(sin(phase) * 0.45, sin(phase * 2.0) * 0.06, cos(phase) * 0.15)
 	var lean := Vector3(_parallax_smooth.x * 0.25, -_parallax_smooth.y * 0.12, 0.0)
-	_camera.position = CAMERA_BASE + drift + lean
+	var forward: Vector3 = (CAMERA_TARGET - CAMERA_BASE).normalized() * 2.2 * push
+	_camera.position = CAMERA_BASE + drift + lean + forward
 	_camera.look_at(CAMERA_TARGET + Vector3(sin(phase * 0.5) * 0.2, 0, 0), Vector3.UP)
+
+
+## Moves the camera into the room over [param duration] seconds (exit transition).
+func push_in(duration: float) -> void:
+	create_tween().tween_property(self, "push", 1.0, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 
 
 func _build_environment() -> void:

@@ -5,6 +5,7 @@ extends Control
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const FONT_FILE: FontFile = preload("res://game/presentation/menus/assets/fonts/fredoka_variable.ttf")
+const SHINE_SHADER: Shader = preload("res://game/presentation/menus/assets/shaders/logo_shine.gdshader")
 
 const VIBE_COLOR := Color(1.0, 0.973, 0.925)   # cream white
 const LIVING_COLOR := Palette.BRAND_YELLOW      # FFC629
@@ -21,7 +22,11 @@ const INK := Palette.OUTLINE                     # 1F192A
 ## Height of the per-letter wave in pixels. # PROVISIONAL (R5: title animation)
 @export var wave_height: float = 7.0
 ## Seconds between shine sweeps. # PROVISIONAL (R5: title animation)
-@export var shine_period: float = 4.5
+@export var shine_period: float = 2.2
+## Seconds one sweep takes to cross the logo. # PROVISIONAL (R5: title animation)
+@export var shine_duration: float = 1.0
+## Half width of the shine band, as a fraction of the logo width.
+@export var shine_width: float = 0.14
 @export var reduce_motion: bool = false:
 	set(value):
 		reduce_motion = value
@@ -39,6 +44,9 @@ func _ready() -> void:
 	_font.base_font = FONT_FILE
 	# Variable font: the "wght" axis goes 300-700 and defaults to 300 (Light).
 	_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
+	var shine_material := ShaderMaterial.new()
+	shine_material.shader = SHINE_SHADER
+	material = shine_material
 	_layout()
 
 
@@ -53,8 +61,14 @@ func _process(delta: float) -> void:
 func get_shine_position() -> float:
 	if reduce_motion or shine_period <= 0.0:
 		return -1.0
-	var cycle: float = fmod(_t, shine_period) / 1.2  # the sweep takes 1.2 s
+	var cycle: float = fmod(_t, shine_period) / maxf(shine_duration, 0.05)
 	return cycle * 1.6 - 0.3 if cycle <= 1.0 else -1.0
+
+
+func _shine_amount(u: float, shine: float) -> float:
+	if shine < 0.0:
+		return 0.0
+	return clampf(1.0 - absf(u - shine) / shine_width, 0.0, 1.0)
 
 
 func _layout() -> void:
@@ -87,6 +101,15 @@ func _draw() -> void:
 	var ascent: float = _font.get_ascent(font_size)
 	var origin := Vector2(size.x * 0.5, outline_size * 0.5 + ascent)
 	var shine: float = get_shine_position()
+	# Streak position in canvas space (the shader works there, see logo_shine.gdshader).
+	var xform: Transform2D = get_global_transform()
+	var streak_x: float = -100000.0
+	if shine >= 0.0:
+		streak_x = (xform * Vector2(size.x * 0.5 - _text_width * 0.5 + shine * _text_width, 0.0)).x
+	var mat := material as ShaderMaterial
+	mat.set_shader_parameter(&"sweep_x", streak_x)
+	mat.set_shader_parameter(&"center_y", (xform * (size * 0.5)).y)
+	mat.set_shader_parameter(&"half_width", _text_width * shine_width * 0.5 * xform.get_scale().x)
 	_draw_sparks()
 	# Three passes so outlines never cover neighbouring fills: extrusion, outline, fill.
 	for pass_index in 3:
@@ -105,11 +128,14 @@ func _draw() -> void:
 						draw_char_outline(_font, local, g["char"], font_size, outline_size, INK)
 				1:
 					draw_set_transform(pos, tilt)
+					var glow: float = _shine_amount(u, shine)
+					if glow > 0.0:
+						# Warm halo around the letters the light is passing over.
+						draw_char_outline(_font, local, g["char"], font_size, outline_size + 26, Color(1.0, 0.95, 0.7, 0.45 * glow))
 					draw_char_outline(_font, local, g["char"], font_size, outline_size, INK)
 				2:
 					var fill: Color = g["color"]
-					if shine >= 0.0:
-						fill = fill.lerp(Color.WHITE, clampf(1.0 - absf(u - shine) / 0.09, 0.0, 1.0) * 0.85)
+					fill = fill.lerp(Color.WHITE, _shine_amount(u, shine) * 0.25)
 					draw_set_transform(pos, tilt)
 					draw_char(_font, local + Vector2(0, 5), g["char"], font_size, fill.darkened(0.22))
 					draw_char(_font, local, g["char"], font_size, fill)
@@ -117,12 +143,14 @@ func _draw() -> void:
 
 
 func _draw_sparks() -> void:
-	# Yellow rays at both ends of the logo, pulsing like in the mockup.
+	# Yellow rays pulsing like in the mockup: one burst above the left end of the
+	# logo and one below the right end.
 	var pulse: float = 1.0 if reduce_motion else 0.85 + 0.25 * (0.5 + 0.5 * sin(_t * 3.2))
 	for side in [-1.0, 1.0]:
-		var base := Vector2(size.x * 0.5 + side * (_text_width * 0.5 + 10.0), 18.0)
+		var top: bool = side < 0.0
+		var base := Vector2(size.x * 0.5 + side * (_text_width * 0.5 + 10.0), 18.0 if top else size.y - 30.0)
 		for k in 3:
 			var angle: float = deg_to_rad(-60.0 + k * 30.0)
-			var dir := Vector2(side * cos(angle), sin(angle))
+			var dir := Vector2(side * cos(angle), sin(angle) * (1.0 if top else -1.0))
 			draw_line(base + dir * 22.0 * pulse, base + dir * 62.0 * pulse, INK, 16.0)
 			draw_line(base + dir * 22.0 * pulse, base + dir * 62.0 * pulse, LIVING_COLOR, 9.0)

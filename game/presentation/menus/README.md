@@ -17,9 +17,12 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/menus/menus_playground.ts
 
 | Tipo | Firma | Cuándo |
 |---|---|---|
-| Señal | `start_requested()` | Botón, clic en cualquier parte, `ui_accept` o `ui_confirm`. |
+| Señal | `start_requested()` | Botón, clic en cualquier parte, `ui_accept` o `ui_confirm`. Una sola vez por sesión del título (un doble clic no inicia dos veces). |
+| Señal | `exit_transition_finished()` | Al terminar la transición de salida: el menú se acerca a la cámara y se desvanece. R1 puede ocultar o liberar el título. |
+| Método | `reset_title()` | Vuelve a mostrar el título desde cero (por ejemplo tras «Salir» en la pausa). |
+| Método / Export | `set_background_mode(mode)`, `background_mode` | `&"builtin_room"` (cuarto propio del menú, por defecto) o `&"live_game"` (sin fondo propio: se ve el juego ya cargado detrás). `# PROVISIONAL (R1/R3)` |
 | Método | `set_reduce_motion(enabled: bool) -> void` | Apaga todo el movimiento del título: cámara 3D, polvo, ola y brillo del logo, fichas, pulso y destello del botón, intro y paralaje. |
-| Export | `pulse_period`, `pulse_amount`, `button_shine_period`, `parallax_pixels` | `# PROVISIONAL (R5: title animation)` |
+| Export | `pulse_period`, `pulse_amount`, `button_shine_period`, `parallax_pixels`, `exit_duration`, `exit_zoom` | `# PROVISIONAL (R5: title animation)` |
 
 ### `pause_menu.tscn`
 
@@ -58,6 +61,10 @@ pause_menu.reduce_motion_change_requested.connect(func(on: bool) -> void:
 ```
 
 El playground hace lo mismo con el título para demostrar el cableado. Ningún menú conoce al HUD.
+
+## Fondo: el juego ya cargado (pendiente de R1/R3)
+
+La idea es que detrás del título se vea **el juego ya cargado**, en el lugar donde quedó el jugador (la oficina mejor o peor según su avance). Cuando eso exista, R1 monta el título encima del mundo y llama `set_background_mode(&"live_game")`: el título deja de dibujar su cuarto, aclara la viñeta y, al pulsar comenzar, el menú se acerca a la cámara, se desvanece y deja ver el juego, que ya está ahí. Elegir qué escena o estado del mundo se ve (apartamento, oficina, etc.) es de R1/R3, no del menú. Mientras tanto se usa el cuarto propio (`builtin_room`), que al salir también empuja la cámara hacia dentro y se desvanece.
 
 ## El cuarto 3D no es el mundo del juego
 

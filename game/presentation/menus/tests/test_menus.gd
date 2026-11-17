@@ -27,27 +27,13 @@ func _test_title() -> void:
 	await process_frame
 	_check(title.theme == load(THEME_PATH), "title uses the shared theme")
 	var starts: Array[int] = [0]
+	var exits: Array[int] = [0]
 	title.start_requested.connect(func() -> void: starts[0] += 1)
+	title.exit_transition_finished.connect(func() -> void: exits[0] += 1)
 
 	var button: Button = title.get_node("%StartButton")
 	_check(button.text == "Haz click para comenzar", "start button text matches the mockup")
 	_check(button.has_focus(), "start button has keyboard focus")
-	button.pressed.emit()
-	_check(starts[0] == 1, "start button emits start_requested once")
-
-	_push_action(&"ui_accept")
-	await process_frame
-	_check(starts[0] == 2, "ui_accept emits start_requested once")
-
-	button.release_focus()
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	click.position = Vector2(30, 30)
-	click.global_position = click.position
-	root.push_input(click)
-	await process_frame
-	_check(starts[0] == 3, "a click anywhere emits start_requested")
 
 	var room: Node3D = title.get_node("%TitleRoom")
 	_check(room.get_viewport() is SubViewport and room.get_viewport().get_camera_3d() != null, "a live 3D room renders behind the title")
@@ -59,13 +45,55 @@ func _test_title() -> void:
 	await create_timer(0.5).timeout
 	_check(not room.get_viewport().get_camera_3d().global_position.is_equal_approx(start_pos), "the 3D camera drifts")
 
+	var slogan: Label = title.get_node("Center/Stack/Slogan")
+	_check(slogan.text.begins_with("\"Estudiaste cinco años") and not slogan.text.contains("*"), "slogan uses quotes instead of asterisks")
+	var slogan_width: float = slogan.get_theme_font(&"font").get_string_size(slogan.text, HORIZONTAL_ALIGNMENT_LEFT, -1, slogan.get_theme_font_size(&"font_size")).x
+	_check(absf(slogan_width - button.size.x) <= button.size.x * 0.06, "slogan is as wide as the start button")
+
+	button.pressed.emit()
+	_check(starts[0] == 1 and title.is_exiting(), "start button emits start_requested and starts the exit")
+	_push_action(&"ui_accept")
+	await process_frame
+	_check(starts[0] == 1, "a second start during the exit is ignored")
+	await create_timer(title.exit_duration + 0.3).timeout
+	_check(exits[0] == 1, "exit_transition_finished is emitted at the end")
+	_check(title.get_node("Center").modulate.a < 0.05 and title.get_node("Center").scale.x > 1.5, "the menu zoomed toward the camera and faded")
+
+	title.reset_title()
+	await process_frame
+	_check(not title.is_exiting() and is_equal_approx(title.get_node("Center").scale.x, 1.0), "reset_title shows the title again")
+	_push_action(&"ui_accept")
+	await process_frame
+	_check(starts[0] == 2, "ui_accept emits start_requested")
+	title.reset_title()
+	await process_frame
+	button.release_focus()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = Vector2(30, 30)
+	click.global_position = click.position
+	root.push_input(click)
+	await process_frame
+	_check(starts[0] == 3, "a click anywhere emits start_requested")
+	title.reset_title()
+
+	title.set_background_mode(&"live_game")
+	_check(not title.get_node("Scene3D").visible and room.process_mode == Node.PROCESS_MODE_DISABLED, "live_game mode hides the built-in room (the loaded game shows behind)")
+	title.set_background_mode(&"telepathy")
+	_check(title.get_background_mode() == &"live_game", "unknown background mode is ignored")
+	title.set_background_mode(&"builtin_room")
+	_check(title.get_node("Scene3D").visible, "builtin_room mode shows the room again")
+
 	title.set_reduce_motion(true)
 	await process_frame
 	await process_frame
 	_check(button.scale.is_equal_approx(Vector2.ONE), "reduce motion stops the button pulse")
 	_check(room.reduce_motion and logo.reduce_motion and icon.reduce_motion, "reduce motion reaches the room, the logo and the tiles")
 	_check(logo.get_shine_position() < 0.0 and is_equal_approx(icon.pop, 1.0), "reduce motion stops the shine and the intro pop")
-	_check(title.get_node("Center/Stack/Slogan").text.contains("Estudiaste cinco años"), "slogan is shown")
+	button.pressed.emit()
+	await create_timer(0.45).timeout
+	_check(exits[0] == 2 and is_equal_approx(title.get_node("Center").scale.x, 1.0), "with reduce motion the exit is a short fade without zoom")
 	title.free()
 
 
@@ -140,8 +168,11 @@ func _test_pause() -> void:
 func _test_playground() -> void:
 	var playground: Control = _spawn(PLAYGROUND_PATH)
 	await process_frame
-	playground.get_node("TitleMenu").start_requested.emit()
-	_check(playground.get_node("PauseMenu").visible, "playground shows the pause menu after start")
+	var title: Control = playground.get_node("TitleMenu")
+	title.get_node("%StartButton").pressed.emit()
+	_check(playground.get_node("FakeGame").visible, "playground shows the game behind the title on start")
+	await create_timer(title.exit_duration + 0.3).timeout
+	_check(not title.visible, "playground hides the title when the exit transition ends")
 	playground.get_node("PauseMenu").reduce_motion_change_requested.emit(true)
 	_check(playground.get_node("TitleMenu").reduce_motion, "playground wires reduce motion to the title")
 	playground.free()
