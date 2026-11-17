@@ -45,14 +45,19 @@ The HUD **displays** the four well-being bars (dopamine, sleep, stress, ruminati
 
 These ids must be **identical** in the vitals contract (#35). If R2 changes them, this contract and #78 change in the same review round.
 
-### Configuration (`@export` on the root node, display only)
+### Configuration (display only)
 
-| Name | Type | Default | Status |
-|---|---|---|---|
-| `stress_tint_threshold` | `float` | `1.0` | From the GCD ("at 100% stress"). R5 validates whether "100%" means `>= 1.0` exactly (see the red tint rule). |
-| `transition_duration` | `float` (seconds) | `0.25` | `# PROVISIONAL (R5: bar animation duration)` |
-| `tint_color` | `Color` | red `#F03A3A` | `# PROVISIONAL (R5: tint intensity)`, color from the GCD mockup |
-| `tint_base_alpha` / `tint_edge_alpha` | `float` | `0.22` / `0.6` | `# PROVISIONAL (R5: tint intensity)`; uniform red cast plus a stronger glow toward the screen edges, as in the 100 % stress mockup |
+All look-and-feel parameters live in one module-private `Resource`: `HudStyle` (`game/presentation/hud/scripts/hud_style.gd`, default instance `hud_style_default.tres`), assigned to the HUD root's `@export var style`. R1 may assign another `HudStyle` (for example a reduced-motion preset), but nothing outside presentation needs to know its fields.
+
+| Field (in `HudStyle`) | Default | Status |
+|---|---|---|
+| `stress_tint_threshold` | `1.0` | From the GCD ("at 100% stress"). R5 validates whether "100%" means `>= 1.0` exactly. |
+| `transition_duration` | `0.25` s | `# PROVISIONAL (R5: bar animation duration)` |
+| `stress_tint_color`, `stress_tint_base_alpha`, `stress_tint_edge_alpha` | `#F03A3A`, `0.22`, `0.6` | `# PROVISIONAL (R5: tint intensity)`; red cast plus a stronger glow at the edges (GCD mockup) |
+| `stress_pulse_*` | starts at `0.5`, 0.8–3 beats/s | `# PROVISIONAL (R5: stress pulse)` |
+| `rainbow_*` | motion from `0.0`, speed 0.05–1.6 | `# PROVISIONAL (R5: dopamine iridescence)` |
+| `sleep_effect_start`, `sleep_tint_*`, `sleep_eyelid_max`, `sleep_blink_period` | `0.6`, dark blue, `0.85`, `4` s | `# PROVISIONAL (R5: sleep effect)` |
+| `reduce_motion` | `false` | Turns off all movement; tints stay so the information is still shown. |
 
 ## Outputs, events, and signals
 
@@ -64,6 +69,14 @@ These ids must be **identical** in the vitals contract (#35). If R2 changes them
 2. The tint is **removed** as soon as an accepted stress value is `< stress_tint_threshold`.
 3. The rule uses the **target** value, not the animated one, so the tint toggles exactly when the value arrives.
 4. No hysteresis, fade timing, or gameplay effect is implied. If R5 wants a different threshold (for example, values shown as 100 % after rounding), it changes `stress_tint_threshold` or this rule through a contract change.
+
+## Visual feedback rules (display only)
+
+These effects only change how the received values look. They never feed back into gameplay.
+
+- **Dopamine:** the rainbow fill moves, waves and sparkles more as the value rises.
+- **Stress:** the bar throbs from `stress_pulse_start` and beats faster and harder toward 100 %.
+- **Sleep:** above `sleep_effect_start`, the screen fades toward dark blue (same edge shape as the stress tint) and eyelids slowly close from the top and bottom. **This assumes that a higher `sleep` value means a sleepier character. R2 and R5 must confirm that direction in #35 / R5-03.**
 
 ## Invariants
 
@@ -115,4 +128,5 @@ These ids must be **identical** in the vitals contract (#35). If R2 changes them
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
-| 2026-11-16 | Initial proposal (#9). | TBD | Pending R1, R2, R5 |
+| 2026-11-16 | Initial proposal (#9). | #82 | Pending R1, R2, R5 |
+| 2026-11-17 | Config moved to the `HudStyle` resource; added display-only feedback rules (dopamine iridescence, stress pulse, sleep vignette and eyelids). | #82 | Pending R1, R2, R5 |
