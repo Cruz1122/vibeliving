@@ -4,7 +4,7 @@ Pantalla de título, menú de pausa y opciones mínimas. **Solo emiten intencion
 
 | Escena pública | Qué muestra |
 |---|---|
-| `title_menu.tscn` | Fondo de cuarto morado, logo «VibeLiving» con las cuatro fichas de herramientas, botón verde «Haz click para comenzar» y el eslogan (mockup del GCD). |
+| `title_menu.tscn` | Cuarto low-poly **en 3D y en movimiento** detrás de la interfaz (cámara que se mece y sigue un poco al ratón, lámpara que respira, monitor que cambia de color, ventanas de la ciudad que parpadean, polvo flotando). Encima, el logo «VibeLiving» **curvo, con relieve, ola por letra y un brillo que lo recorre**, las cuatro fichas flotando con un «pop» de entrada, el botón verde con pulso y destello, y el eslogan. Fuente Fredoka (OFL). |
 | `pause_menu.tscn` | Pantalla atenuada con «Reanudar», «Opciones» y «Salir». Incluye `options_menu.tscn` dentro. `process_mode = ALWAYS`, para que funcione con el árbol pausado. |
 | `options_menu.tscn` | Volumen general, música y efectos, y el interruptor de accesibilidad «Reducir movimiento». |
 | `menus_playground.tscn` | Prueba aislada: título → juego simulado → Esc para pausar; muestra cada intención emitida. |
@@ -18,8 +18,8 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/menus/menus_playground.ts
 | Tipo | Firma | Cuándo |
 |---|---|---|
 | Señal | `start_requested()` | Botón, clic en cualquier parte, `ui_accept` o `ui_confirm`. |
-| Método | `set_reduce_motion(enabled: bool) -> void` | Apaga la pulsación del botón. |
-| Export | `pulse_period`, `pulse_amount` | `# PROVISIONAL (R5: title animation)` |
+| Método | `set_reduce_motion(enabled: bool) -> void` | Apaga todo el movimiento del título: cámara 3D, polvo, ola y brillo del logo, fichas, pulso y destello del botón, intro y paralaje. |
+| Export | `pulse_period`, `pulse_amount`, `button_shine_period`, `parallax_pixels` | `# PROVISIONAL (R5: title animation)` |
 
 ### `pause_menu.tscn`
 
@@ -58,6 +58,10 @@ pause_menu.reduce_motion_change_requested.connect(func(on: bool) -> void:
 ```
 
 El playground hace lo mismo con el título para demostrar el cableado. Ningún menú conoce al HUD.
+
+## El cuarto 3D no es el mundo del juego
+
+`scripts/title_room.gd` construye un cuarto propio del menú con primitivas de Godot (no usa `game/world/`, que es de R3). Si más adelante R1 quiere mostrar el apartamento real de R3 detrás del título, se puede cambiar por inyección desde `game/app/` sin tocar el resto del menú. Licencias en [`assets/LICENSES.md`](assets/LICENSES.md).
 
 ## Pruebas
 

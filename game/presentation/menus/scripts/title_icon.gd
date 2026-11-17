@@ -15,9 +15,19 @@ enum Kind { ROBOT, SPARKLE, OCTOPUS, CODE }
 		tile_color = value
 		queue_redraw()
 
+## Offset of this tile in the float/sway cycle, so the four tiles move out of step.
+@export var phase: float = 0.0
+## 0..1 intro "pop" scale, animated by the title screen.
+@export var pop: float = 1.0:
+	set(value):
+		pop = value
+		queue_redraw()
+@export var reduce_motion: bool = false
+
 const INK := Color(0.169, 0.157, 0.2)  # 2B2833, dark icon strokes
 
 var _tile := StyleBoxFlat.new()
+var _t: float = 0.0
 
 
 func _ready() -> void:
@@ -25,8 +35,21 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 
 
+func _process(delta: float) -> void:
+	if reduce_motion:
+		return
+	_t += delta
+	queue_redraw()
+
+
 func _draw() -> void:
 	var r: float = minf(size.x, size.y)
+	# Float up and down and sway around the tile center.
+	var bob: float = 0.0 if reduce_motion else sin(_t * 1.8 + phase) * r * 0.06
+	var sway: float = 0.0 if reduce_motion else sin(_t * 1.3 + phase * 1.7) * 0.09
+	var center := Vector2(r, r) * 0.5
+	var scale_now: float = maxf(pop, 0.001)
+	draw_set_transform_matrix(Transform2D(sway, Vector2(scale_now, scale_now), 0.0, center + Vector2(0, bob)) * Transform2D(0.0, -center))
 	_tile.bg_color = tile_color
 	_tile.border_color = Palette.OUTLINE
 	_tile.set_border_width_all(int(r * 0.05))

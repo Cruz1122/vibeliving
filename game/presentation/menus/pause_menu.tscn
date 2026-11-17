@@ -3,6 +3,13 @@
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/pause_menu.gd" id="2_pause"]
 [ext_resource type="PackedScene" path="res://game/presentation/menus/options_menu.tscn" id="3_options"]
+[ext_resource type="FontVariation" path="res://game/presentation/menus/assets/fonts/fredoka_bold.tres" id="9_font"]
+
+
+[sub_resource type="Theme" id="menu_fonts"]
+Button/fonts/font = ExtResource("9_font")
+HeaderLabel/fonts/font = ExtResource("9_font")
+BoldLabel/fonts/font = ExtResource("9_font")
 
 [node name="PauseMenu" type="Control"]
 process_mode = 3
@@ -25,6 +32,7 @@ grow_vertical = 2
 color = Color(0.122, 0.098, 0.165, 0.72)
 
 [node name="Center" type="CenterContainer" parent="."]
+theme = SubResource("menu_fonts")
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

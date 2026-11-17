@@ -49,10 +49,22 @@ func _test_title() -> void:
 	await process_frame
 	_check(starts[0] == 3, "a click anywhere emits start_requested")
 
+	var room: Node3D = title.get_node("%TitleRoom")
+	_check(room.get_viewport() is SubViewport and room.get_viewport().get_camera_3d() != null, "a live 3D room renders behind the title")
+	_check(title.get_node_or_null("Backdrop") == null, "no flat 2D backdrop any more")
+	var logo: Control = title.get_node("%Logo")
+	_check(logo.custom_minimum_size.x > 900.0, "logo is laid out with the bundled bold font")
+	var icon: Control = title.get_node("Center/Stack/Icons/RobotIcon")
+	var start_pos: Vector3 = room.get_viewport().get_camera_3d().global_position
+	await create_timer(0.5).timeout
+	_check(not room.get_viewport().get_camera_3d().global_position.is_equal_approx(start_pos), "the 3D camera drifts")
+
 	title.set_reduce_motion(true)
 	await process_frame
 	await process_frame
 	_check(button.scale.is_equal_approx(Vector2.ONE), "reduce motion stops the button pulse")
+	_check(room.reduce_motion and logo.reduce_motion and icon.reduce_motion, "reduce motion reaches the room, the logo and the tiles")
+	_check(logo.get_shine_position() < 0.0 and is_equal_approx(icon.pop, 1.0), "reduce motion stops the shine and the intro pop")
 	_check(title.get_node("Center/Stack/Slogan").text.contains("Estudiaste cinco años"), "slogan is shown")
 	title.free()
 
