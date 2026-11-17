@@ -1,6 +1,8 @@
 extends Button
-## Menu button with feedback: grows and gets a light sweep on hover/focus, squashes
-## when pressed and shows the yellow pointer cursor. Same feel as the title button.
+## Menu button with feedback: grows and gets a light sweep when selected, squashes
+## when pressed and shows the yellow pointer cursor. Mouse and keyboard share ONE
+## selection: hovering a button gives it the focus (yellow border), and moving the
+## focus with the keyboard un-highlights the button under the mouse.
 
 const SHINE_SHADER: Shader = preload("res://game/presentation/menus/assets/shaders/button_shine.gdshader")
 
@@ -15,6 +17,8 @@ var _scale_tween: Tween
 var _shine_tween: Tween
 var _shine: ColorRect
 var _hot: bool = false
+var _normal_box: StyleBox
+var _selected_box: StyleBox
 
 
 func _ready() -> void:
@@ -30,24 +34,35 @@ func _ready() -> void:
 	add_child(_shine, false, Node.INTERNAL_MODE_FRONT)
 	_shine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_on_resized)
-	mouse_entered.connect(_set_hot.bind(true))
-	mouse_exited.connect(func() -> void: _set_hot(has_focus()))
+	# The theme's hover look would highlight a second button; selection = focus.
+	_normal_box = get_theme_stylebox(&"normal")
+	_selected_box = get_theme_stylebox(&"hover")
+	add_theme_stylebox_override(&"hover", _normal_box)
+	mouse_entered.connect(_on_mouse_entered)
 	focus_entered.connect(_set_hot.bind(true))
-	focus_exited.connect(func() -> void: _set_hot(is_hovered()))
+	focus_exited.connect(_set_hot.bind(false))
 	button_down.connect(func() -> void: _scale_to(press_scale, 0.06))
 	button_up.connect(func() -> void: _scale_to(hover_scale if _hot else 1.0, 0.18))
 	_on_resized()
 
 
-## True while the button is hovered or focused (tests).
+## True while the button is the selected one (it has the focus).
 func is_hot() -> bool:
 	return _hot
+
+
+func _on_mouse_entered() -> void:
+	if focus_mode != Control.FOCUS_NONE and not disabled and is_visible_in_tree():
+		grab_focus()  # steal the selection from the keyboard-focused button
 
 
 func _set_hot(hot: bool) -> void:
 	if hot == _hot:
 		return
 	_hot = hot
+	# The selected button uses the lighter "hover" color; the rest look normal.
+	add_theme_stylebox_override(&"normal", _selected_box if hot else _normal_box)
+	add_theme_stylebox_override(&"hover", _selected_box if hot else _normal_box)
 	_scale_to(hover_scale if hot else 1.0, 0.18)
 	if hot:
 		_sweep()

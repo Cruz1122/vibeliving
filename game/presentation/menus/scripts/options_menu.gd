@@ -158,6 +158,10 @@ func _add_volume_row(channel: StringName) -> void:
 	_value_labels[channel] = value_label
 	_refresh_label(channel)
 	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	# One selection for mouse and keyboard: hovering a slider takes the focus.
+	slider.mouse_entered.connect(func() -> void:
+		if slider.is_visible_in_tree():
+			slider.grab_focus())
 	slider.value_changed.connect(func(v: float) -> void:
 		_refresh_label(channel)
 		_pop(value_label)

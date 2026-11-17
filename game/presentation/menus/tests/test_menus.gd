@@ -168,6 +168,12 @@ func _test_pause() -> void:
 	quit_button.grab_focus()
 	await create_timer(0.3).timeout
 	_check(quit_button.is_hot() and quit_button.scale.x > 1.01, "a focused button grows")
+	var options_button: Button = pause.get_node("%OptionsButton")
+	options_button.mouse_entered.emit()
+	_check(options_button.has_focus() and options_button.is_hot() and not quit_button.is_hot(), "hovering a button steals the selection (focus) from the keyboard one")
+	resume_button.grab_focus()
+	_check(resume_button.is_hot() and not options_button.is_hot(), "moving the focus with the keyboard un-highlights the hovered button")
+	_check(resume_button.get_theme_stylebox(&"normal") != options_button.get_theme_stylebox(&"normal"), "only the selected button uses the highlighted look")
 	_check(not pause.get_node("%Header").show_sparks and pause.get_node("%Header").first_word == "Pau", "pause header uses the animated logo style")
 	pause.hide()
 	pause.show()
