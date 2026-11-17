@@ -19,7 +19,12 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 | `phone_close_requested`, `mute_requested`, `scrolltok_stop_requested`, `crews_message_opened` (reenviada desde la app) | Hecho |
 | `add_crews_message`, `set_crews_message_read`, `remove_crews_message`, `get_unread_count`, `get_crews_messages` | Hecho (contador en el ícono de Crews; la lista llega con #14) |
 | `set_muted`, `set_status_time`, `set_scrolltok_active` | Hecho |
-| Ofertas de contrato, LinkedOut, Stopify | #14, #15, #16 |
+| `set_linkedout_profile_sent`, `linkedout_profile_submitted` | Hecho en #15 (`apps/linkedout/`) |
+| Ofertas de contrato, Stopify | #14, #16 |
+
+## LinkedOut (#15)
+
+`apps/linkedout/linkedout_app.tscn`: formulario (nombre y titular) → `linkedout_profile_submitted()`; el botón queda «Creando…» hasta `set_linkedout_profile_sent(true)`, y entonces se ve el perfil con «0 conexiones · 0 visitas» y la bandeja **siempre vacía** («Nadie te ha escrito. Nadie te escribirá…»). El nombre y el titular solo se muestran: no viajan en la señal ni tienen efecto en el juego.
 
 ## Apps como escenas hijas intercambiables
 

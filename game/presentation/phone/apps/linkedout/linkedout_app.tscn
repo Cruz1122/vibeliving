@@ -1,0 +1,213 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/presentation/phone/apps/linkedout/scripts/linkedout_app.gd" id="1_app"]
+
+[sub_resource type="StyleBoxFlat" id="header"]
+bg_color = Color(0.184, 0.502, 0.929, 1)
+
+[sub_resource type="StyleBoxFlat" id="card"]
+content_margin_left = 20.0
+content_margin_top = 18.0
+content_margin_right = 20.0
+content_margin_bottom = 18.0
+bg_color = Color(1, 1, 1, 0.08)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[sub_resource type="StyleBoxFlat" id="avatar"]
+bg_color = Color(0.184, 0.502, 0.929, 1)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 44
+corner_radius_top_right = 44
+corner_radius_bottom_right = 44
+corner_radius_bottom_left = 44
+
+[sub_resource type="StyleBoxFlat" id="inbox"]
+content_margin_left = 20.0
+content_margin_top = 22.0
+content_margin_right = 20.0
+content_margin_bottom = 22.0
+bg_color = Color(0.082, 0.082, 0.11, 0.6)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.235, 0.204, 0.302, 1)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[node name="LinkedOutApp" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_app")
+
+[node name="Header" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 88.0
+grow_horizontal = 2
+theme_override_styles/panel = SubResource("header")
+
+[node name="Title" type="Label" parent="Header"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 34
+text = "   LinkedOut"
+vertical_alignment = 1
+
+[node name="Body" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 88.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 8
+
+[node name="Form" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Intro" type="Label" parent="Body/Form"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Crea tu perfil profesional"
+autowrap_mode = 3
+
+[node name="Pitch" type="Label" parent="Body/Form"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 20
+text = "Miles de reclutadores no lo verán nunca."
+autowrap_mode = 3
+
+[node name="NameLabel" type="Label" parent="Body/Form"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Nombre"
+
+[node name="NameInput" type="LineEdit" parent="Body/Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+placeholder_text = "Tu nombre"
+max_length = 32
+
+[node name="HeadlineLabel" type="Label" parent="Body/Form"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Titular"
+
+[node name="HeadlineInput" type="LineEdit" parent="Body/Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+max_length = 60
+
+[node name="CreateButton" type="Button" parent="Body/Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+disabled = true
+text = "Crear perfil"
+
+[node name="Profile" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Card" type="PanelContainer" parent="Body/Profile"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("card")
+
+[node name="Row" type="HBoxContainer" parent="Body/Profile/Card"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Avatar" type="PanelContainer" parent="Body/Profile/Card/Row"]
+custom_minimum_size = Vector2(88, 88)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("avatar")
+
+[node name="AvatarLetter" type="Label" parent="Body/Profile/Card/Row/Avatar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 40
+text = "T"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Info" type="VBoxContainer" parent="Body/Profile/Card/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="ProfileName" type="Label" parent="Body/Profile/Card/Row/Info"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Tú"
+text_overrun_behavior = 3
+
+[node name="ProfileHeadline" type="Label" parent="Body/Profile/Card/Row/Info"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+
+[node name="Stats" type="Label" parent="Body/Profile/Card/Row/Info"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.776, 0.161, 1)
+theme_override_font_sizes/font_size = 18
+text = "0 conexiones · 0 visitas"
+
+[node name="InboxTitle" type="Label" parent="Body/Profile"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Mensajes (0)"
+
+[node name="Inbox" type="PanelContainer" parent="Body/Profile"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("inbox")
+
+[node name="Empty" type="VBoxContainer" parent="Body/Profile/Inbox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EmptyBig" type="Label" parent="Body/Profile/Inbox/Empty"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 26
+text = "Bandeja vacía"
+horizontal_alignment = 1
+
+[node name="EmptyJoke" type="Label" parent="Body/Profile/Inbox/Empty"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 20
+text = "Nadie te ha escrito. Nadie te escribirá. Pero tu perfil se ve increíble."
+horizontal_alignment = 1
+autowrap_mode = 3

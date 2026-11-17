@@ -15,6 +15,7 @@ signal intent_received(description: String)
 @export var status_time: String = "09:41"
 
 var muted: bool = false
+var profile_sent: bool = false
 var _phone: Node = null
 var _next_id: int = 1
 
@@ -30,6 +31,8 @@ func bind_phone(phone: Node) -> void:
 	phone.crews_message_opened.connect(_on_message_opened)
 	phone.phone_close_requested.connect(func() -> void: intent_received.emit("phone_close_requested()"))
 	phone.scrolltok_stop_requested.connect(func() -> void: intent_received.emit("scrolltok_stop_requested()"))
+	phone.set_linkedout_profile_sent(profile_sent)
+	phone.linkedout_profile_submitted.connect(_on_profile_submitted)
 
 
 ## Sends a new unread Crews message, like R1 forwarding one from R2.
@@ -49,6 +52,12 @@ func set_muted(value: bool) -> void:
 func _on_mute_requested(value: bool) -> void:
 	intent_received.emit("mute_requested(%s)" % value)
 	set_muted(value)  # The stub accepts every request.
+
+
+func _on_profile_submitted() -> void:
+	intent_received.emit("linkedout_profile_submitted()")
+	profile_sent = true  # The stub accepts it; there is no reward (GCD).
+	_phone.set_linkedout_profile_sent(true)
 
 
 func _on_message_opened(message_id: StringName) -> void:

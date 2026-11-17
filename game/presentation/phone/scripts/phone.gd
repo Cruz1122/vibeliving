@@ -14,6 +14,8 @@ signal mute_requested(muted: bool)
 signal crews_message_opened(message_id: StringName)
 ## The player left ScrollTok while it was active, or closed the phone during it.
 signal scrolltok_stop_requested()
+## The player sent the LinkedOut profile form (no fields: the profile is a gag).
+signal linkedout_profile_submitted()
 
 ## Canonical app ids, in home-screen order (contract #12).
 const APP_IDS: Array[StringName] = [&"crews", &"linkedout", &"scrolltok", &"stopify"]
@@ -26,6 +28,10 @@ const APP_NAMES: Dictionary[StringName, String] = {
 ## Fixed logical size at the 1920x1080 base. # PROVISIONAL (R5: phone size)
 const PHONE_SIZE := Vector2(480, 960)
 const PLACEHOLDER_APP: PackedScene = preload("res://game/presentation/phone/apps/placeholder_app.tscn")
+## Apps already implemented; [member app_scenes] can still override them.
+const DEFAULT_APP_SCENES: Dictionary[StringName, PackedScene] = {
+	&"linkedout": preload("res://game/presentation/phone/apps/linkedout/linkedout_app.tscn"),
+}
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
 ## is a Control; if it has `configure(app_id, display_name)` the phone calls it,
@@ -42,6 +48,8 @@ var _app_node: Control = null
 var _muted: bool = false
 var _status_time: String = ""
 var _scrolltok_active: bool = false
+var _linkedout_sent: bool = false
+var _linkedout_text: PackedStringArray = ["", ""]  # display only: [name, headline]
 var _messages: Dictionary[StringName, Dictionary] = {}
 var _message_order: Array[StringName] = []
 
@@ -113,6 +121,13 @@ func set_status_time(text: String) -> void:
 	_refresh_status()
 
 
+## false: LinkedOut shows the "create profile" form. true: the finished profile
+## and the (always empty) inbox.
+func set_linkedout_profile_sent(sent: bool) -> void:
+	_linkedout_sent = sent
+	_sync_app()
+
+
 ## Shows whether the ScrollTok feed is running (used to stop it on leave/close).
 func set_scrolltok_active(active: bool) -> void:
 	_scrolltok_active = active
@@ -128,16 +143,19 @@ func open_app(app_id: StringName) -> void:
 	if app_id == _current_app:
 		return
 	_close_current_app()
-	var scene: PackedScene = app_scenes.get(app_id, PLACEHOLDER_APP)
+	var scene: PackedScene = app_scenes.get(app_id, DEFAULT_APP_SCENES.get(app_id, PLACEHOLDER_APP))
 	_app_node = scene.instantiate() as Control
 	_app_node.name = "%sApp" % APP_NAMES[app_id]
 	if _app_node.has_method(&"configure"):
 		_app_node.call(&"configure", app_id, APP_NAMES[app_id])
 	if _app_node.has_signal(&"message_opened"):
 		_app_node.connect(&"message_opened", func(message_id: StringName) -> void: crews_message_opened.emit(message_id))
+	if _app_node.has_signal(&"profile_submitted"):
+		_app_node.connect(&"profile_submitted", _on_profile_submitted)
 	_content.add_child(_app_node)
-	_app_node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_current_app = app_id
+	_sync_app()
+	_app_node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_home.hide()
 	_animate_in(_app_node)
 	_back_button.grab_focus.call_deferred()
@@ -215,6 +233,21 @@ func _close_current_app() -> void:
 		_content.remove_child(_app_node)
 		_app_node = null
 	_current_app = &""
+
+
+func _on_profile_submitted(display_name: String, headline: String) -> void:
+	_linkedout_text = PackedStringArray([display_name, headline])
+	linkedout_profile_submitted.emit()
+
+
+## Pushes the stored state into the open app (apps are freed when left).
+func _sync_app() -> void:
+	if _app_node == null:
+		return
+	if _app_node.has_method(&"set_profile_text"):
+		_app_node.call(&"set_profile_text", _linkedout_text[0], _linkedout_text[1])
+	if _app_node.has_method(&"set_profile_sent"):
+		_app_node.call(&"set_profile_sent", _linkedout_sent)
 
 
 func _stop_scrolltok_if_active() -> void:
