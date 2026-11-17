@@ -56,7 +56,7 @@ All look-and-feel parameters live in one module-private `Resource`: `HudStyle` (
 | `stress_tint_color`, `stress_tint_base_alpha`, `stress_tint_edge_alpha` | `#F03A3A`, `0.22`, `0.6` | `# PROVISIONAL (R5: tint intensity)`; red cast plus a stronger glow at the edges (GCD mockup) |
 | `stress_pulse_*` | starts at `0.5`, 0.8–3 beats/s | `# PROVISIONAL (R5: stress pulse)` |
 | `rainbow_*` | cool iridescent colors, motion from `0.0` | `# PROVISIONAL (R5: dopamine iridescence)` |
-| `dopamine_screen_start`, `dopamine_aura_*`, `dopamine_saturation_boost`, `dopamine_chromatic_px`, `dopamine_breath_period` | `0.7`, alpha `0.7`, `+0.45`, `4` px, `5` s | `# PROVISIONAL (R5: dopamine screen effect)` |
+| `dopamine_screen_start`, `dopamine_aura_*`, `dopamine_saturation_boost`, `dopamine_chromatic_px`, `dopamine_comet_*`, `dopamine_breath_period` | `0.7`, alpha `0.7`, `+0.45`, `4` px, `5` s | `# PROVISIONAL (R5: dopamine screen effect)` |
 | `sleep_effect_start`, `sleep_tint_*`, `sleep_eyelid_max`, `sleep_blink_period` | `0.6`, dark blue, `0.85`, `4` s | `# PROVISIONAL (R5: sleep effect)` |
 | `reduce_motion` | `false` | Turns off all movement; tints stay so the information is still shown. |
 
@@ -75,7 +75,7 @@ All look-and-feel parameters live in one module-private `Resource`: `HudStyle` (
 
 These effects only change how the received values look. They never feed back into gameplay.
 
-- **Dopamine:** the cool iridescent fill moves and glows more as the value rises. Above `dopamine_screen_start`, a full-screen "mystical lucidity" effect fades in: an iridescent aurora flowing around the screen border, extra saturation of the world behind the HUD, a soft chromatic aberration toward the edges, and a slow breathing pulse. The effect reads the screen behind the HUD (`hint_screen_texture`), so R1 must mount the HUD above the 3D world (already the case with `PresentationMount`).
+- **Dopamine:** the cool iridescent fill moves and glows more as the value rises. Above `dopamine_screen_start`, a full-screen "mystical lucidity" effect fades in: an iridescent aurora flowing around the screen border, extra saturation of the world behind the HUD, a soft chromatic aberration toward the edges, light comets running around the screen border (faster at higher dopamine), and a slow breathing pulse. The effect reads the screen behind the HUD (`hint_screen_texture`), so R1 must mount the HUD above the 3D world (already the case with `PresentationMount`).
 - **Stress:** the bar throbs from `stress_pulse_start` and beats faster and harder toward 100 %.
 - **Sleep:** above `sleep_effect_start`, the screen fades toward dark blue (same edge shape as the stress tint) and eyelids slowly close from the top and bottom. **This assumes that a higher `sleep` value means a sleepier character. R2 and R5 must confirm that direction in #35 / R5-03.**
 
