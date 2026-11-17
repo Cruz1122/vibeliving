@@ -158,6 +158,9 @@ func _build() -> void:
 	_now_state = Label.new()
 	_now_state.theme_type_variation = &"MutedLabel"
 	_now_state.add_theme_font_size_override(&"font_size", 18)
+	_now_state.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_now_state.tooltip_text = "Sin audio hasta que R5 apruebe la licencia de la música (#25)."
+	_now_state.mouse_filter = Control.MOUSE_FILTER_PASS
 	texts.add_child(_now_state)
 	_main = Button.new()
 	_main.name = "MainButton"
@@ -192,7 +195,7 @@ func _rebuild() -> void:
 	if _pending:
 		_now_state.text = "Un momento…"
 	elif _playing:
-		_now_state.text = "Sonando · sin audio (licencia pendiente)"
+		_now_state.text = "Sonando · sin audio"
 	elif has_track:
 		_now_state.text = "En pausa"
 	else:
