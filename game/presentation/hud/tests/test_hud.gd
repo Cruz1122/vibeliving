@@ -13,7 +13,8 @@ func _initialize() -> void:
 	await _test_animation()
 	await _test_value_before_ready()
 	await _test_effects()
-	await _test_stress_edge_and_frost()
+	await _test_stress_edge_and_sparkles()
+	await _test_liquid_bar()
 	await _test_playground()
 	if _failures == 0:
 		print("PASS test_hud")
@@ -136,7 +137,7 @@ func _test_playground() -> void:
 	playground.free()
 
 
-func _test_stress_edge_and_frost() -> void:
+func _test_stress_edge_and_sparkles() -> void:
 	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)
 	await process_frame
@@ -155,17 +156,17 @@ func _test_stress_edge_and_frost() -> void:
 	await create_timer(0.6).timeout
 	_check(is_equal_approx(hud.get_stress_edge_strength(), 1.0) and hud.is_stress_tint_active(), "edge glow is full at 100% with the tint")
 
-	var frost: CPUParticles2D = hud.get_node("FrostFall")
+	var sparkles: CPUParticles2D = hud.get_node("SparkleBurst")
 	hud.set_bar_value(&"rumination", 0.5)
-	_check(hud.get_frost_burst_count() == 0 and not frost.emitting, "no frost below 100% rumination")
+	_check(hud.get_sparkle_burst_count() == 0 and not sparkles.emitting, "no sparkles below 100% rumination")
 	hud.set_bar_value(&"rumination", 1.0)
-	_check(hud.get_frost_burst_count() == 1 and frost.emitting and frost.one_shot, "frost falls once when rumination reaches 100%")
+	_check(hud.get_sparkle_burst_count() == 1 and sparkles.emitting and sparkles.one_shot, "sparkles appear once when rumination reaches 100%")
 	hud.set_bar_value(&"rumination", 1.0)
 	hud.set_bar_value(&"rumination", 1.3)
-	_check(hud.get_frost_burst_count() == 1, "frost does not fall again while rumination stays at 100%")
+	_check(hud.get_sparkle_burst_count() == 1, "sparkles do not appear again while rumination stays at 100%")
 	hud.set_bar_value(&"rumination", 0.6)
 	hud.set_bar_value(&"rumination", 1.0)
-	_check(hud.get_frost_burst_count() == 2, "frost falls again only after dropping below and reaching 100% again")
+	_check(hud.get_sparkle_burst_count() == 2, "sparkles appear again only after dropping below and reaching 100% again")
 	hud.free()
 
 	var calm: Control = _make_hud(0.0)
@@ -173,8 +174,30 @@ func _test_stress_edge_and_frost() -> void:
 	root.add_child(calm)
 	await process_frame
 	calm.set_bar_value(&"rumination", 1.0)
-	_check(calm.get_frost_burst_count() == 1 and not calm.get_node("FrostFall").emitting, "reduce motion skips the falling frost")
+	_check(calm.get_sparkle_burst_count() == 1 and not calm.get_node("SparkleBurst").emitting, "reduce motion skips the sparkles")
 	calm.free()
+
+
+func _test_liquid_bar() -> void:
+	var hud: Control = _make_hud(0.2)
+	root.add_child(hud)
+	await process_frame
+	var rumination: Node = _row(hud, "RuminationRow")
+	var mat := (rumination.get_node("Bar") as ColorRect).material as ShaderMaterial
+	_check(is_equal_approx(mat.get_shader_parameter(&"liquid"), 1.0), "rumination bar uses the liquid fill")
+	_check(is_zero_approx(((_row(hud, "SleepRow").get_node("Bar") as ColorRect).material as ShaderMaterial).get_shader_parameter(&"liquid")), "other bars keep the solid fill")
+	await create_timer(1.5).timeout
+	var calm_px: float = rumination.get_liquid_wave_px()
+	_check(is_equal_approx(calm_px, hud.style.liquid_wave_px), "liquid surface waves at rest")
+	hud.set_bar_value(&"rumination", 0.6)
+	await process_frame
+	await process_frame  # process_frame fires before _process runs
+	_check(rumination.get_liquid_wave_px() > calm_px + 1.0, "the liquid sloshes when the level changes")
+	await create_timer(0.4).timeout
+	_check(rumination.get_shown_value() > 0.55, "the liquid still fills left to right up to the value")
+	await create_timer(1.2).timeout
+	_check(is_equal_approx(rumination.get_liquid_wave_px(), calm_px), "the slosh settles back to the resting waves")
+	hud.free()
 
 
 ## HUD with its own style copy, so tests never modify the shared default .tres.

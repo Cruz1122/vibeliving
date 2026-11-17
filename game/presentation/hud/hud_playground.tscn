@@ -98,7 +98,7 @@ value = 0.7
 [node name="RuminationLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Elucubración (100 % = escarcha, una vez)"
+text = "Elucubración (líquida; 100 % = brillitos, una vez)"
 
 [node name="RuminationSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2

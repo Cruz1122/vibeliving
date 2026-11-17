@@ -2,7 +2,7 @@ extends Control
 ## Always-visible HUD with the four well-being bars. Read-only: it only displays
 ## values it receives and never emits intents.
 ## Contract: docs/contracts/presentation_hud.md (#9, status: proposed).
-## Look and feel (animation, tints, pulse, stress edge glow, rumination frost,
+## Look and feel (animation, tints, pulse, stress edge glow, rumination liquid and sparkles,
 ## sleep and dopamine screen effects)
 ## comes from [member style].
 
@@ -31,13 +31,13 @@ var _breath_phase: float = 0.0
 var _wave_phase: float = 0.0
 var _stress_edge: float = 0.0
 var _stress_phase: float = 0.0
-var _frost_armed: bool = true
-var _frost_bursts: int = 0
+var _sparkle_armed: bool = true
+var _sparkle_bursts: int = 0
 
 @onready var _stress_tint: ColorRect = $StressTint
 @onready var _sleep_tint: ColorRect = $SleepTint
 @onready var _dopamine_aura: ColorRect = $DopamineAura
-@onready var _frost: CPUParticles2D = $FrostFall
+@onready var _sparkles: CPUParticles2D = $SparkleBurst
 @onready var _rows: Dictionary[StringName, Node] = {
 	&"dopamine": $Margin/Rows/DopamineRow,
 	&"sleep": $Margin/Rows/SleepRow,
@@ -52,9 +52,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_frost.texture = _make_frost_texture()
-	resized.connect(_place_frost)
-	_place_frost()
+	_sparkles.texture = _make_sparkle_texture()
+	resized.connect(_place_sparkles)
+	_place_sparkles()
 	_apply_style()
 	for bar_id in BAR_IDS:
 		_rows[bar_id].show_value(_values[bar_id], 0.0)
@@ -78,7 +78,7 @@ func set_bar_value(bar_id: StringName, value: float) -> void:
 	if bar_id == STRESS_ID:
 		_refresh_stress_tint()
 	elif bar_id == RUMINATION_ID:
-		_check_frost(clamped)
+		_check_sparkles(clamped)
 
 
 ## Last accepted (target) value for [param bar_id]; 0.0 for unknown ids.
@@ -96,51 +96,61 @@ func get_stress_edge_strength() -> float:
 	return _stress_edge
 
 
-## How many times the rumination frost has fallen (it falls once per reach of
-## style.rumination_frost_threshold).
-func get_frost_burst_count() -> int:
-	return _frost_bursts
+## How many times the rumination sparkles have appeared (once per reach of
+## style.rumination_sparkle_threshold).
+func get_sparkle_burst_count() -> int:
+	return _sparkle_bursts
 
 
-func _check_frost(value: float) -> void:
-	if value < style.rumination_frost_threshold:
-		_frost_armed = true  # Re-arm only after the bar drops below the threshold.
+func _check_sparkles(value: float) -> void:
+	if value < style.rumination_sparkle_threshold:
+		_sparkle_armed = true  # Re-arm only after the bar drops below the threshold.
 		return
-	if not _frost_armed:
+	if not _sparkle_armed:
 		return
-	_frost_armed = false
-	_frost_bursts += 1
+	_sparkle_armed = false
+	_sparkle_bursts += 1
 	if style.reduce_motion:
 		return  # Decorative motion only; the bar itself still shows 100 %.
-	_frost.restart()
-	_frost.emitting = true
+	_sparkles.restart()
+	_sparkles.emitting = true
 
 
-func _place_frost() -> void:
-	_frost.position = Vector2(size.x * 0.5, -24.0)
-	_frost.emission_rect_extents = Vector2(size.x * 0.55, 8.0)
+## Gradient with hard steps so each sparkle picks one of the given colors.
+func _make_sparkle_palette(colors: Array[Color]) -> Gradient:
+	var gradient := Gradient.new()
+	gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	var list: Array[Color] = colors if not colors.is_empty() else [Color.WHITE]
+	var offsets := PackedFloat32Array()
+	for i in list.size():
+		offsets.append(float(i) / list.size())
+	gradient.offsets = offsets
+	gradient.colors = PackedColorArray(list)
+	return gradient
 
 
-## Small six-armed frost flake (white, transparent background).
-func _make_frost_texture() -> Texture2D:
-	var size_px: int = 24
+func _place_sparkles() -> void:
+	# Ethereal sparkles appear all over the screen and drift down gently.
+	_sparkles.position = size * 0.5
+	_sparkles.emission_rect_extents = size * 0.5
+
+
+## Soft four-pointed sparkle with a glow halo (white; tinted per particle).
+func _make_sparkle_texture() -> Texture2D:
+	var size_px: int = 32
 	var image := Image.create(size_px, size_px, false, Image.FORMAT_RGBA8)
 	var c := Vector2(size_px, size_px) * 0.5
 	for y in size_px:
 		for x in size_px:
 			var p := Vector2(x + 0.5, y + 0.5) - c
-			var alpha: float = 0.0
-			for k in 6:
-				var dir := Vector2.from_angle(k * TAU / 6.0)
-				var along: float = p.dot(dir)
-				var across: float = absf(p.cross(dir))
-				if along > 0.0 and along < 11.0:
-					alpha = maxf(alpha, clampf(1.6 - across, 0.0, 1.0))
-					# Little side branches halfway along each arm.
-					var branch: float = absf(along - 6.5)
-					if branch < 2.5:
-						alpha = maxf(alpha, clampf(1.4 - absf(across - branch * 0.9), 0.0, 1.0) * 0.8)
-			alpha = maxf(alpha, clampf(2.2 - p.length(), 0.0, 1.0))
+			var r: float = p.length()
+			var halo: float = exp(-r * r / 40.0) * 0.55
+			var core: float = exp(-r * r / 3.0)
+			# Long thin rays on the axes, shorter ones on the diagonals.
+			var ray_a: float = exp(-absf(p.x) * 1.4) * exp(-absf(p.y) / 9.0) + exp(-absf(p.y) * 1.4) * exp(-absf(p.x) / 9.0)
+			var d := p.rotated(PI * 0.25)
+			var ray_b: float = (exp(-absf(d.x) * 1.8) * exp(-absf(d.y) / 4.5) + exp(-absf(d.y) * 1.8) * exp(-absf(d.x) / 4.5)) * 0.45
+			var alpha: float = clampf(halo + core + ray_a * 0.9 + ray_b, 0.0, 1.0)
 			image.set_pixel(x, y, Color(1, 1, 1, alpha))
 	return ImageTexture.create_from_image(image)
 
@@ -242,9 +252,9 @@ func _apply_style() -> void:
 	dopamine_material.set_shader_parameter(&"wave_width", style.dopamine_wave_width)
 	dopamine_material.set_shader_parameter(&"wave_softness", style.dopamine_wave_softness)
 	dopamine_material.set_shader_parameter(&"wave_glow", 0.0 if style.reduce_motion else style.dopamine_wave_glow)
-	_frost.amount = style.rumination_frost_amount
-	_frost.lifetime = style.rumination_frost_lifetime
-	_frost.color = style.rumination_frost_color
+	_sparkles.amount = style.rumination_sparkle_amount
+	_sparkles.lifetime = style.rumination_sparkle_lifetime
+	_sparkles.color_initial_ramp = _make_sparkle_palette(style.rumination_sparkle_colors)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)
 	_refresh_stress_tint()

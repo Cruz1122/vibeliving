@@ -17,9 +17,16 @@ shader = ExtResource("5_sleep")
 [sub_resource type="ShaderMaterial" id="dopamine_material"]
 shader = ExtResource("7_dopamine")
 
-[sub_resource type="Gradient" id="frost_ramp"]
-offsets = PackedFloat32Array(0, 0.12, 0.75, 1)
-colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 0.95, 0.9, 0.92, 1, 0.8, 0.85, 0.85, 1, 0)
+[sub_resource type="Gradient" id="sparkle_twinkle"]
+offsets = PackedFloat32Array(0, 0.08, 0.2, 0.32, 0.46, 0.6, 0.74, 0.88, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0.35, 1, 1, 1, 1, 1, 1, 1, 0.4, 1, 1, 1, 0.95, 1, 1, 1, 0.45, 1, 1, 1, 0.8, 1, 1, 1, 0)
+
+[sub_resource type="Curve" id="sparkle_scale"]
+_data = [Vector2(0, 0), 0.0, 8.0, 0, 0, Vector2(0.12, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.35), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CanvasItemMaterial" id="sparkle_material"]
+blend_mode = 1
 
 [node name="Hud" type="Control"]
 layout_mode = 3
@@ -66,27 +73,27 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="FrostFall" type="CPUParticles2D" parent="."]
+[node name="SparkleBurst" type="CPUParticles2D" parent="."]
+material = SubResource("sparkle_material")
 emitting = false
-amount = 140
-lifetime = 4.5
+amount = 90
+lifetime = 5.0
 one_shot = true
-explosiveness = 0.2
-randomness = 0.5
+explosiveness = 0.35
+randomness = 0.6
 emission_shape = 3
-emission_rect_extents = Vector2(1056, 8)
-direction = Vector2(0.12, 1)
-spread = 18.0
-gravity = Vector2(0, 40)
-initial_velocity_min = 70.0
-initial_velocity_max = 150.0
-angular_velocity_min = -90.0
-angular_velocity_max = 90.0
-damping_min = 4.0
-damping_max = 10.0
+emission_rect_extents = Vector2(960, 540)
+direction = Vector2(0.1, 1)
+spread = 70.0
+gravity = Vector2(0, 8)
+initial_velocity_min = 8.0
+initial_velocity_max = 32.0
+angular_velocity_min = -40.0
+angular_velocity_max = 40.0
 scale_amount_min = 0.5
-scale_amount_max = 1.5
-color_ramp = SubResource("frost_ramp")
+scale_amount_max = 1.4
+scale_amount_curve = SubResource("sparkle_scale")
+color_ramp = SubResource("sparkle_twinkle")
 
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -131,3 +138,4 @@ layout_mode = 2
 display_name = "Elucubración"
 icon_kind = 3
 fill_color = Color(0.635, 0.349, 0.969, 1)
+effect = 3

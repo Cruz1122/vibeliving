@@ -1,5 +1,6 @@
 shader_type canvas_item;
-// Pill-shaped HUD bar: light border, dark track, fill revealed left to right.
+// Pill-shaped HUD bar: light border, dark track, fill revealed left to right
+// (optionally as a liquid with a wavy surface).
 // With use_gradient the gradient spans the bar and the fill uncovers it
 // (dopamine iridescence). The script drives the animated uniforms so motion can
 // be tuned or frozen from HudStyle.
@@ -21,6 +22,12 @@ uniform float wobble = 0.0;          // 0..1 wave distortion of the rainbow
 uniform float shimmer = 0.0;         // 0..1 soft aurora veil + pearly sheen
 uniform float glow = 0.0;            // 0..1 brightens the fill (stress pulse)
 
+// Liquid fill (rumination by default): same left-to-right filling, but the
+// leading edge is a moving liquid surface with foam and inner light.
+uniform float liquid = 0.0;          // 0 = solid fill, 1 = liquid
+uniform float liquid_time = 0.0;
+uniform float liquid_amp_px = 4.0;   // height of the surface waves, in pixels
+
 float sd_round_box(vec2 p, vec2 half_size, float r) {
 	vec2 q = abs(p) - half_size + r;
 	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -40,6 +47,14 @@ void fragment() {
 	float fill_d = sd_round_box(px - center, center - vec2(pad), max(radius - pad, 0.0));
 	float fill_width = rect_size.x - 2.0 * pad;
 	float fill_end = pad + value * fill_width;
+	float vy_l = (px.y - pad) / max(rect_size.y - 2.0 * pad, 1.0);
+	float surface = 0.0;
+	if (liquid > 0.0) {
+		// Two crossing waves travel along the edge, like a sloshing surface.
+		// One long rounded swell plus a small ripple riding on it.
+		surface = sin(vy_l * 5.2 + liquid_time * 2.6) * 0.75 + sin(vy_l * 9.5 - liquid_time * 1.9) * 0.25;
+		fill_end += surface * liquid_amp_px * liquid * smoothstep(0.0, 0.04, value) * (1.0 - smoothstep(0.97, 1.0, value));
+	}
 	float fill_mask = (1.0 - smoothstep(-1.0, 0.0, fill_d)) * (1.0 - smoothstep(fill_end - 1.0, fill_end, px.x));
 	fill_mask *= step(0.0001, value);
 
@@ -58,6 +73,28 @@ void fragment() {
 		float vy = (px.y - pad) / max(rect_size.y - 2.0 * pad, 1.0);
 		float sheen = pow(max(0.0, 1.0 - abs(vy - 0.3) * 2.5), 3.0);
 		fill.rgb += vec3(0.85, 0.9, 1.0) * sheen * (0.12 + 0.2 * shimmer);
+	}
+	if (liquid > 0.0) {
+		float to_edge = fill_end - px.x;
+		// Foam: a bright line just behind the moving surface.
+		float foam = 1.0 - smoothstep(0.0, 5.0, to_edge);
+		// Soft caustics drifting inside the liquid (two slow interfering waves).
+		float c1 = sin(px.x * 0.07 - liquid_time * 1.1 + sin(px.y * 0.22 + liquid_time * 0.7) * 0.8);
+		float c2 = sin(px.x * 0.045 + px.y * 0.12 + liquid_time * 0.8);
+		float caustic = smoothstep(0.55, 1.0, c1 * c2);
+		// A few bubbles drifting toward the surface (left to right).
+		float bubbles = 0.0;
+		for (int i = 0; i < 4; i++) {
+			float fi = float(i);
+			float bx = pad + fract(fi * 0.37 + liquid_time * (0.05 + fi * 0.015)) * max(fill_end - pad - 6.0, 1.0);
+			float by = pad + (0.25 + 0.5 * fract(fi * 0.61 + 0.2)) * (rect_size.y - 2.0 * pad) + sin(liquid_time * 2.0 + fi) * 1.5;
+			float d = length(px - vec2(bx, by));
+			bubbles += smoothstep(2.4, 1.6, d) * smoothstep(0.6, 1.4, d) * 0.9 + smoothstep(1.0, 0.0, d) * 0.15;
+		}
+		float depth = smoothstep(0.35, 1.0, vy_l);
+		float sheen = pow(max(0.0, 1.0 - abs(vy_l - 0.28) * 3.0), 3.0);
+		fill.rgb = mix(fill.rgb, fill.rgb * 0.72, depth * liquid);
+		fill.rgb += vec3(1.0) * (caustic * 0.16 + sheen * 0.22 + foam * 0.45 + bubbles * 0.5) * liquid;
 	}
 	fill.rgb = mix(fill.rgb, vec3(1.0), glow * 0.35);
 	col = mix(col, fill, fill_mask);

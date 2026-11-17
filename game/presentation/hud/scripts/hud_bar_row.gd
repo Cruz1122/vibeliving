@@ -8,7 +8,7 @@ const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shader
 const BarIcon = preload("res://game/presentation/hud/scripts/hud_bar_icon.gd")
 
 ## Animated effect of this bar. Its parameters live in HudStyle.
-enum Effect { NONE, RAINBOW, PULSE }
+enum Effect { NONE, RAINBOW, PULSE, LIQUID }
 
 @export var display_name: String = ""
 @export var icon_kind: BarIcon.Kind = BarIcon.Kind.BRAIN
@@ -25,6 +25,7 @@ var _material: ShaderMaterial
 var _time: float = 0.0
 var _phase: float = 0.0
 var _intensity: float = 0.0
+var _slosh: float = 0.0
 
 @onready var _icon: Control = $Icon
 @onready var _name_label: Label = $Name
@@ -58,6 +59,8 @@ func apply_style(style: HudStyle) -> void:
 
 ## Moves the shown value to [param target] over [param duration] seconds (0 = instant).
 func show_value(target: float, duration: float) -> void:
+	if effect == Effect.LIQUID and absf(target - _shown) > 0.001:
+		_slosh = 1.0  # the liquid sloshes when the level changes
 	if _tween != null:
 		_tween.kill()
 		_tween = null
@@ -98,6 +101,9 @@ func get_current_fill_color() -> Color:
 func _process(delta: float) -> void:
 	if _style == null or effect == Effect.NONE:
 		return
+	if effect == Effect.LIQUID:
+		_process_liquid(delta)
+		return
 	if _style.reduce_motion:
 		if _intensity > 0.0:
 			_intensity = 0.0
@@ -120,6 +126,21 @@ func _process(delta: float) -> void:
 			# Redden in sync with the beat, from the current base color (orange, or red at 100 %).
 			var base: Color = critical_color if _critical else fill_color
 			_material.set_shader_parameter(&"fill_color", base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat))
+
+
+func _process_liquid(delta: float) -> void:
+	# Still liquid with reduce motion: the wavy surface stays, it just does not move.
+	if not _style.reduce_motion:
+		_time += delta * _style.liquid_wave_speed
+		_slosh = move_toward(_slosh, 0.0, delta * 1.2)
+	var amp: float = _style.liquid_wave_px + _style.liquid_slosh_px * _slosh
+	_material.set_shader_parameter(&"liquid_time", _time)
+	_material.set_shader_parameter(&"liquid_amp_px", amp)
+
+
+## Current wave height of a liquid bar in pixels (tests).
+func get_liquid_wave_px() -> float:
+	return _material.get_shader_parameter(&"liquid_amp_px") if effect == Effect.LIQUID else 0.0
 
 
 ## 0 below [param start], rising smoothly to 1 at a full bar.
@@ -150,6 +171,7 @@ func _refresh_fill() -> void:
 		return
 	_material.set_shader_parameter(&"fill_color", critical_color if _critical else fill_color)
 	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW and not _critical)
+	_material.set_shader_parameter(&"liquid", 1.0 if effect == Effect.LIQUID else 0.0)
 
 
 func _on_bar_resized() -> void:

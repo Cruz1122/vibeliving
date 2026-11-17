@@ -67,14 +67,24 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## How fast the edge glow follows the stress value (strength per second).
 @export_range(0.1, 10.0, 0.1) var stress_edge_fade_speed: float = 2.0
 
-@export_group("Rumination frost")
-## Rumination value that makes frost fall once (100 % by default). It falls again
-## only after the bar drops below this value and reaches it again.
-@export_range(0.0, 1.0, 0.01) var rumination_frost_threshold: float = 1.0
-## Number of frost flakes in the burst and seconds each flake lives.
-@export_range(10, 400, 1) var rumination_frost_amount: int = 140
-@export_range(1.0, 10.0, 0.1) var rumination_frost_lifetime: float = 4.5
-@export var rumination_frost_color: Color = Color(0.86, 0.88, 1.0)
+@export_group("Rumination")
+## Wave height (pixels) of the liquid surface of the rumination bar, and how fast
+## the waves travel.
+@export_range(0.0, 12.0, 0.5) var liquid_wave_px: float = 5.0
+@export_range(0.0, 5.0, 0.05) var liquid_wave_speed: float = 1.0
+## Extra wave height right after the level changes (it settles in about a second).
+@export_range(0.0, 20.0, 0.5) var liquid_slosh_px: float = 6.0
+## Rumination value that makes the ethereal sparkles appear once (100 % by
+## default). They appear again only after the bar drops below this value and
+## reaches it again.
+@export_range(0.0, 1.0, 0.01) var rumination_sparkle_threshold: float = 1.0
+## Number of sparkles in the burst and seconds each one lives.
+@export_range(10, 400, 1) var rumination_sparkle_amount: int = 90
+@export_range(1.0, 10.0, 0.1) var rumination_sparkle_lifetime: float = 5.0
+## Sparkle colors (each sparkle picks one): lavender, pink, gold, aqua.
+@export var rumination_sparkle_colors: Array[Color] = [
+	Color(0.84, 0.74, 1.0), Color(1.0, 0.72, 0.9), Color(1.0, 0.9, 0.6), Color(0.7, 0.95, 1.0),
+]
 ## Stress value where the bar starts to throb. Pulse grows up to 100 %.
 @export_range(0.0, 1.0, 0.01) var stress_pulse_start: float = 0.5
 ## Beats per second at the start and at 100 %.
