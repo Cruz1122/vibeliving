@@ -95,6 +95,11 @@ func _test_effects() -> void:
 	_check(hud.get_sleep_effect_strength() > 0.9, "sleep 100% fades the dark blue effect in")
 	_check(hud.get_node("SleepTint").visible, "sleep tint visible at sleep 100%")
 	_check(_row(hud, "StressRow").get_effect_intensity() > 0.9, "stress bar throbs at 100%")
+	var min_green: float = 1.0
+	for i in 40:
+		await process_frame
+		min_green = minf(min_green, _row(hud, "StressRow").get_current_fill_color().g)
+	_check(min_green < 0.15, "stress bar turns deeper red on each beat")
 	_check(_row(hud, "DopamineRow").get_effect_intensity() > low_rainbow, "rainbow goes wilder as dopamine rises")
 
 	hud.style.reduce_motion = true

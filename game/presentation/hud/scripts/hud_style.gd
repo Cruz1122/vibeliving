@@ -5,6 +5,8 @@ extends Resource
 ## Hud.style (for example a "reduced motion" preset) without touching code.
 ## All values are PROVISIONAL (R5: HUD feel) unless stated otherwise.
 
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+
 @export_group("Bars")
 ## Seconds a bar takes to animate to a new value.
 @export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
@@ -14,15 +16,17 @@ extends Resource
 ## Tints stay, so the information is still shown.
 @export var reduce_motion: bool = false
 
-@export_group("Dopamine rainbow")
-## Dopamine value where the rainbow starts moving. Motion grows up to 100 %.
+@export_group("Dopamine iridescence")
+## Colors of the iridescent fill, left to right (it loops while scrolling).
+@export var rainbow_colors: Array[Color] = Palette.DOPAMINE_GRADIENT.duplicate()
+## Dopamine value where the iridescence starts moving. Motion grows up to 100 %.
 @export_range(0.0, 1.0, 0.01) var rainbow_start: float = 0.0
-## Rainbow scroll speed (gradient lengths per second) at the start and at 100 %.
-@export_range(0.0, 5.0, 0.01) var rainbow_speed_min: float = 0.05
-@export_range(0.0, 5.0, 0.01) var rainbow_speed_max: float = 1.6
-## Wave distortion and sparkle/shine amount at 100 % ("goes crazy").
-@export_range(0.0, 1.0, 0.01) var rainbow_wobble_max: float = 0.6
-@export_range(0.0, 1.0, 0.01) var rainbow_shimmer_max: float = 0.7
+## Scroll speed (gradient lengths per second) at the start and at 100 %.
+@export_range(0.0, 5.0, 0.01) var rainbow_speed_min: float = 0.03
+@export_range(0.0, 5.0, 0.01) var rainbow_speed_max: float = 0.6
+## Wave distortion and aurora/pearl glow at 100 % ("mystical lucidity").
+@export_range(0.0, 1.0, 0.01) var rainbow_wobble_max: float = 0.5
+@export_range(0.0, 1.0, 0.01) var rainbow_shimmer_max: float = 0.8
 
 @export_group("Stress")
 ## Stress value at or above which the red tint is shown. From the GCD: 100 %.
@@ -37,7 +41,11 @@ extends Resource
 @export_range(0.0, 10.0, 0.05) var stress_pulse_max_hz: float = 3.0
 ## Extra bar size and brightness at the peak of a beat (at 100 %).
 @export_range(0.0, 0.5, 0.01) var stress_pulse_scale: float = 0.08
-@export_range(0.0, 1.0, 0.01) var stress_pulse_glow: float = 0.45
+@export_range(0.0, 1.0, 0.01) var stress_pulse_glow: float = 0.12
+## Color the bar shifts to on each beat, in sync with the pulse.
+@export var stress_pulse_color: Color = Color(0.85, 0.0, 0.05)
+## How far the bar moves toward stress_pulse_color at the peak of a beat (at 100 %).
+@export_range(0.0, 1.0, 0.01) var stress_pulse_redden: float = 0.85
 
 @export_group("Sleep")
 ## Sleep value where the screen starts going dark blue. Effect grows up to 100 %.

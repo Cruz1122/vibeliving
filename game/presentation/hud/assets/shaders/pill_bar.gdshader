@@ -1,7 +1,7 @@
 shader_type canvas_item;
 // Pill-shaped HUD bar: light border, dark track, fill revealed left to right.
 // With use_gradient the gradient spans the bar and the fill uncovers it
-// (dopamine rainbow). The script drives the animated uniforms so motion can
+// (dopamine iridescence). The script drives the animated uniforms so motion can
 // be tuned or frozen from HudStyle.
 
 uniform float value : hint_range(0.0, 1.0) = 0.5;
@@ -18,16 +18,12 @@ uniform vec2 rect_size = vec2(280.0, 34.0);
 uniform float anim_time = 0.0;
 uniform float scroll_offset = 0.0;   // rainbow scroll, in gradient lengths
 uniform float wobble = 0.0;          // 0..1 wave distortion of the rainbow
-uniform float shimmer = 0.0;         // 0..1 moving shine + sparkles
+uniform float shimmer = 0.0;         // 0..1 soft aurora veil + pearly sheen
 uniform float glow = 0.0;            // 0..1 brightens the fill (stress pulse)
 
 float sd_round_box(vec2 p, vec2 half_size, float r) {
 	vec2 q = abs(p) - half_size + r;
 	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
 void fragment() {
@@ -50,12 +46,18 @@ void fragment() {
 	float u = (px.x - pad) / fill_width;
 	vec4 fill = fill_color;
 	if (use_gradient) {
-		float wave = sin(px.y * 0.45 + anim_time * 7.0 + u * 12.0) * wobble * 0.18;
-		fill = texture(fill_gradient, vec2(fract(u - scroll_offset + wave), 0.5));
-		float band = fract(u * 1.4 - anim_time * (0.6 + shimmer));
-		float shine = pow(max(0.0, 1.0 - abs(band - 0.5) * 7.0), 2.0);
-		float sparkle = step(1.0 - 0.05 * shimmer, hash(floor(px / 3.0) + floor(anim_time * 14.0)));
-		fill.rgb += vec3(shine * 0.55 + sparkle * 0.8) * shimmer;
+		// Two drifting layers of the cool gradient blend into each other, like
+		// light on a soap film; a slow aurora veil and a pearly top sheen glow over it.
+		float wave = sin(px.y * 0.3 + anim_time * 2.5 + u * 8.0) * wobble * 0.12;
+		float u1 = u - scroll_offset + wave;
+		vec4 layer_a = texture(fill_gradient, vec2(fract(u1), 0.5));
+		vec4 layer_b = texture(fill_gradient, vec2(fract(u1 * 0.5 + anim_time * 0.07 + 0.33), 0.5));
+		fill = mix(layer_a, layer_b, 0.35 + 0.25 * sin(anim_time * 0.9 + u * 5.0));
+		float aurora = 0.5 + 0.5 * sin(u * 7.5 - anim_time * 1.3 + sin(px.y * 0.2 + anim_time) * 0.8);
+		fill.rgb += vec3(0.75, 0.85, 1.0) * smoothstep(0.55, 1.0, aurora) * shimmer * 0.3;
+		float vy = (px.y - pad) / max(rect_size.y - 2.0 * pad, 1.0);
+		float sheen = pow(max(0.0, 1.0 - abs(vy - 0.3) * 2.5), 3.0);
+		fill.rgb += vec3(0.85, 0.9, 1.0) * sheen * (0.12 + 0.2 * shimmer);
 	}
 	fill.rgb = mix(fill.rgb, vec3(1.0), glow * 0.35);
 	col = mix(col, fill, fill_mask);

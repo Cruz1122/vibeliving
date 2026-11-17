@@ -41,7 +41,7 @@ func _ready() -> void:
 	_material.set_shader_parameter(&"track_color", Palette.TRACK)
 	_material.set_shader_parameter(&"border_color", Palette.BAR_BORDER)
 	if effect == Effect.RAINBOW:
-		_material.set_shader_parameter(&"fill_gradient", _make_rainbow())
+		_material.set_shader_parameter(&"fill_gradient", _make_rainbow(Palette.DOPAMINE_GRADIENT))
 	_bar.material = _material
 	_bar.resized.connect(_on_bar_resized)
 	_on_bar_resized()
@@ -54,6 +54,8 @@ func apply_style(style: HudStyle) -> void:
 	_style = style
 	if is_node_ready():
 		_percent_label.add_theme_font_size_override(&"font_size", style.percent_font_size)
+		if effect == Effect.RAINBOW and style.rainbow_colors.size() >= 2:
+			_material.set_shader_parameter(&"fill_gradient", _make_rainbow(style.rainbow_colors))
 
 
 ## Moves the shown value to [param target] over [param duration] seconds (0 = instant).
@@ -90,13 +92,20 @@ func get_effect_intensity() -> float:
 	return _intensity
 
 
+## Fill color drawn right now (changes with the stress pulse).
+func get_current_fill_color() -> Color:
+	return _material.get_shader_parameter(&"fill_color")
+
+
 func _process(delta: float) -> void:
 	if _style == null or effect == Effect.NONE:
 		return
 	if _style.reduce_motion:
-		_intensity = 0.0
-		_set_motion(0.0, 0.0, 0.0, 0.0)
-		_bar.scale = Vector2.ONE
+		if _intensity > 0.0:
+			_intensity = 0.0
+			_set_motion(0.0, 0.0, 0.0, 0.0)
+			_bar.scale = Vector2.ONE
+			_refresh_fill()
 		return
 	_time += delta
 	match effect:
@@ -110,6 +119,9 @@ func _process(delta: float) -> void:
 			var beat: float = pow(0.5 + 0.5 * sin(_phase * TAU), 3.0) * _intensity
 			_bar.scale = Vector2.ONE * (1.0 + _style.stress_pulse_scale * beat)
 			_set_motion(0.0, 0.0, 0.0, _style.stress_pulse_glow * beat)
+			# Redden in sync with the beat, from the current base color (orange, or red at 100 %).
+			var base: Color = critical_color if _critical else fill_color
+			_material.set_shader_parameter(&"fill_color", base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat))
 
 
 ## 0 below [param start], rising smoothly to 1 at a full bar.
@@ -147,9 +159,9 @@ func _on_bar_resized() -> void:
 	_bar.pivot_offset = _bar.size * 0.5
 
 
-func _make_rainbow() -> GradientTexture1D:
-	# Repeat the first color at the end so the scrolling rainbow loops seamlessly.
-	var stops: Array[Color] = Palette.DOPAMINE_GRADIENT.duplicate()
+func _make_rainbow(colors: Array[Color]) -> GradientTexture1D:
+	# Repeat the first color at the end so the scrolling gradient loops seamlessly.
+	var stops: Array[Color] = colors.duplicate()
 	stops.append(stops[0])
 	var offsets := PackedFloat32Array()
 	for i in stops.size():
