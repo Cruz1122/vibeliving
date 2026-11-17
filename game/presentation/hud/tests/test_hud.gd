@@ -104,6 +104,9 @@ func _test_effects() -> void:
 	_check(_row(hud, "DopamineRow").get_effect_intensity() > low_rainbow, "iridescence grows as dopamine rises")
 	_check(hud.get_dopamine_effect_strength() > 0.5, "dopamine 100% fades the lucidity screen effect in")
 	_check(hud.get_node("DopamineAura").visible, "dopamine aura visible at dopamine 100%")
+	var comet_start: float = hud.get_dopamine_comet_phase()
+	await create_timer(0.3).timeout
+	_check(hud.get_dopamine_comet_phase() > comet_start, "border comets keep moving around the screen")
 
 	hud.style.reduce_motion = true
 	await process_frame
