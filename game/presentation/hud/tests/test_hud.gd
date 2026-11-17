@@ -12,6 +12,7 @@ func _initialize() -> void:
 	await _test_values_and_errors()
 	await _test_animation()
 	await _test_value_before_ready()
+	await _test_effects()
 	await _test_playground()
 	if _failures == 0:
 		print("PASS test_hud")
@@ -19,15 +20,14 @@ func _initialize() -> void:
 
 
 func _test_values_and_errors() -> void:
-	var hud: Control = HudScene.instantiate()
-	hud.transition_duration = 0.0
+	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)
 	await process_frame
 
 	for bar_id in [&"dopamine", &"sleep", &"stress", &"rumination"]:
 		_check(is_equal_approx(hud.get_bar_value(bar_id), 0.0), "%s starts at 0.0" % bar_id)
 	_check(not hud.is_stress_tint_active(), "no tint at start")
-	_check(not hud.get_node("TintOverlay").visible, "tint overlay hidden at start")
+	_check(not hud.get_node("StressTint").visible, "tint overlay hidden at start")
 
 	hud.set_bar_value(&"dopamine", 0.42)
 	_check(is_equal_approx(hud.get_bar_value(&"dopamine"), 0.42), "dopamine stored")
@@ -46,17 +46,16 @@ func _test_values_and_errors() -> void:
 
 	hud.set_bar_value(&"stress", 1.0)
 	_check(hud.is_stress_tint_active(), "tint active at stress 100%")
-	_check(hud.get_node("TintOverlay").visible, "tint overlay visible at stress 100%")
+	_check(hud.get_node("StressTint").visible, "tint overlay visible at stress 100%")
 	_check(_row(hud, "StressRow").is_critical(), "stress bar turns critical")
 	hud.set_bar_value(&"stress", 0.99)
-	_check(not hud.get_node("TintOverlay").visible, "tint removed below 100%")
+	_check(not hud.get_node("StressTint").visible, "tint removed below 100%")
 	_check(not _row(hud, "StressRow").is_critical(), "stress bar back to normal")
 	hud.free()
 
 
 func _test_animation() -> void:
-	var hud: Control = HudScene.instantiate()
-	hud.transition_duration = 0.2
+	var hud: Control = _make_hud(0.2)
 	root.add_child(hud)
 	await process_frame
 	hud.set_bar_value(&"dopamine", 0.8)
@@ -74,7 +73,39 @@ func _test_value_before_ready() -> void:
 	root.add_child(hud)
 	await process_frame
 	_check(_row(hud, "StressRow").get_percent_text() == "100%", "value set before ready is shown")
-	_check(hud.get_node("TintOverlay").visible, "tint applied for value set before ready")
+	_check(hud.get_node("StressTint").visible, "tint applied for value set before ready")
+	hud.free()
+
+
+func _test_effects() -> void:
+	var hud: Control = _make_hud(0.0)
+	root.add_child(hud)
+	await process_frame
+	await create_timer(0.2).timeout
+	_check(is_zero_approx(hud.get_sleep_effect_strength()), "no sleep effect while sleep is low")
+	_check(not hud.get_node("SleepTint").visible, "sleep tint hidden while sleep is low")
+
+	hud.set_bar_value(&"sleep", 1.0)
+	hud.set_bar_value(&"stress", 1.0)
+	hud.set_bar_value(&"dopamine", 0.3)
+	await create_timer(0.3).timeout
+	var low_rainbow: float = _row(hud, "DopamineRow").get_effect_intensity()
+	hud.set_bar_value(&"dopamine", 1.0)
+	await create_timer(0.8).timeout
+	_check(hud.get_sleep_effect_strength() > 0.9, "sleep 100% fades the dark blue effect in")
+	_check(hud.get_node("SleepTint").visible, "sleep tint visible at sleep 100%")
+	_check(_row(hud, "StressRow").get_effect_intensity() > 0.9, "stress bar throbs at 100%")
+	_check(_row(hud, "DopamineRow").get_effect_intensity() > low_rainbow, "rainbow goes wilder as dopamine rises")
+
+	hud.style.reduce_motion = true
+	await process_frame
+	await process_frame
+	_check(is_zero_approx(_row(hud, "StressRow").get_effect_intensity()), "reduce_motion stops the stress pulse")
+	_check(hud.is_stress_tint_active(), "reduce_motion keeps the stress tint")
+
+	hud.set_bar_value(&"sleep", 0.2)
+	await create_timer(1.0).timeout
+	_check(is_zero_approx(hud.get_sleep_effect_strength()), "sleep effect fades out when sleep drops")
 	hud.free()
 
 
@@ -87,6 +118,15 @@ func _test_playground() -> void:
 	playground.get_node("Controls/List/StressSlider").value = 1.0
 	_check(hud.is_stress_tint_active(), "stress slider at max tints the HUD")
 	playground.free()
+
+
+## HUD with its own style copy, so tests never modify the shared default .tres.
+func _make_hud(transition: float) -> Control:
+	var hud: Control = HudScene.instantiate()
+	var style: HudStyle = hud.style.duplicate()
+	style.transition_duration = transition
+	hud.style = style
+	return hud
 
 
 func _row(hud: Control, row: String) -> Node:

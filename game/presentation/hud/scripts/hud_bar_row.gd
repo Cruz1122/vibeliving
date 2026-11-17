@@ -1,28 +1,35 @@
-extends PanelContainer
-## One HUD row (dark pill): icon, name, pill bar and percentage. Internal to
-## hud.tscn; the HUD root is the only public API (docs/contracts/presentation_hud.md).
+extends HBoxContainer
+## One HUD row: icon, outlined name and a pill bar with the percentage inside.
+## Internal to hud.tscn; the HUD root is the only public API
+## (docs/contracts/presentation_hud.md). Effect parameters come from HudStyle.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
 const BarIcon = preload("res://game/presentation/hud/scripts/hud_bar_icon.gd")
 
+## Animated effect of this bar. Its parameters live in HudStyle.
+enum Effect { NONE, RAINBOW, PULSE }
+
 @export var display_name: String = ""
 @export var icon_kind: BarIcon.Kind = BarIcon.Kind.BRAIN
 @export var fill_color: Color = Color.WHITE
-## Fill with the dopamine rainbow instead of [member fill_color].
-@export var use_rainbow: bool = false
+@export var effect: Effect = Effect.NONE
 ## Fill color while the row is critical (transparent = no change).
 @export var critical_color: Color = Color(0, 0, 0, 0)
 
+var _style: HudStyle
 var _shown: float = 0.0
 var _critical: bool = false
 var _tween: Tween
 var _material: ShaderMaterial
+var _time: float = 0.0
+var _phase: float = 0.0
+var _intensity: float = 0.0
 
-@onready var _icon: Control = $Row/Icon
-@onready var _name_label: Label = $Row/Name
-@onready var _bar: ColorRect = $Row/Bar
-@onready var _percent_label: Label = $Row/Percent
+@onready var _icon: Control = $Icon
+@onready var _name_label: Label = $Name
+@onready var _bar: ColorRect = $Bar
+@onready var _percent_label: Label = $Bar/Percent
 
 
 func _ready() -> void:
@@ -33,14 +40,20 @@ func _ready() -> void:
 	_material.shader = PillBarShader
 	_material.set_shader_parameter(&"track_color", Palette.TRACK)
 	_material.set_shader_parameter(&"border_color", Palette.BAR_BORDER)
-	if use_rainbow:
-		_material.set_shader_parameter(&"use_gradient", true)
+	if effect == Effect.RAINBOW:
 		_material.set_shader_parameter(&"fill_gradient", _make_rainbow())
 	_bar.material = _material
 	_bar.resized.connect(_on_bar_resized)
 	_on_bar_resized()
-	_refresh_fill_color()
+	_refresh_fill()
 	_apply(_shown)
+
+
+## Applies the shared HUD style (font size, effect parameters).
+func apply_style(style: HudStyle) -> void:
+	_style = style
+	if is_node_ready():
+		_percent_label.add_theme_font_size_override(&"font_size", style.percent_font_size)
 
 
 ## Moves the shown value to [param target] over [param duration] seconds (0 = instant).
@@ -57,7 +70,7 @@ func show_value(target: float, duration: float) -> void:
 
 func set_critical(critical: bool) -> void:
 	_critical = critical and critical_color.a > 0.0
-	_refresh_fill_color()
+	_refresh_fill()
 
 
 func is_critical() -> bool:
@@ -72,6 +85,48 @@ func get_percent_text() -> String:
 	return _percent_label.text
 
 
+## Current strength (0-1) of this row's animated effect.
+func get_effect_intensity() -> float:
+	return _intensity
+
+
+func _process(delta: float) -> void:
+	if _style == null or effect == Effect.NONE:
+		return
+	if _style.reduce_motion:
+		_intensity = 0.0
+		_set_motion(0.0, 0.0, 0.0, 0.0)
+		_bar.scale = Vector2.ONE
+		return
+	_time += delta
+	match effect:
+		Effect.RAINBOW:
+			_intensity = _ramp(_style.rainbow_start)
+			_phase += delta * lerpf(_style.rainbow_speed_min, _style.rainbow_speed_max, _intensity)
+			_set_motion(_phase, _style.rainbow_wobble_max * _intensity, _style.rainbow_shimmer_max * _intensity, 0.0)
+		Effect.PULSE:
+			_intensity = _ramp(_style.stress_pulse_start)
+			_phase += delta * lerpf(_style.stress_pulse_min_hz, _style.stress_pulse_max_hz, _intensity)
+			var beat: float = pow(0.5 + 0.5 * sin(_phase * TAU), 3.0) * _intensity
+			_bar.scale = Vector2.ONE * (1.0 + _style.stress_pulse_scale * beat)
+			_set_motion(0.0, 0.0, 0.0, _style.stress_pulse_glow * beat)
+
+
+## 0 below [param start], rising smoothly to 1 at a full bar.
+func _ramp(start: float) -> float:
+	if _shown <= start:
+		return 0.0
+	return smoothstep(start, 1.0, _shown) if start < 1.0 else 1.0
+
+
+func _set_motion(scroll: float, wobble: float, shimmer: float, glow: float) -> void:
+	_material.set_shader_parameter(&"anim_time", _time)
+	_material.set_shader_parameter(&"scroll_offset", scroll)
+	_material.set_shader_parameter(&"wobble", wobble)
+	_material.set_shader_parameter(&"shimmer", shimmer)
+	_material.set_shader_parameter(&"glow", glow)
+
+
 func _apply(value: float) -> void:
 	_shown = value
 	if not is_node_ready():
@@ -80,24 +135,26 @@ func _apply(value: float) -> void:
 	_percent_label.text = "%d%%" % roundi(value * 100.0)
 
 
-func _refresh_fill_color() -> void:
+func _refresh_fill() -> void:
 	if _material == null:
 		return
-	var color: Color = critical_color if _critical else fill_color
-	_material.set_shader_parameter(&"fill_color", color)
-	_material.set_shader_parameter(&"use_gradient", use_rainbow and not _critical)
+	_material.set_shader_parameter(&"fill_color", critical_color if _critical else fill_color)
+	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW and not _critical)
 
 
 func _on_bar_resized() -> void:
 	_material.set_shader_parameter(&"rect_size", _bar.size)
+	_bar.pivot_offset = _bar.size * 0.5
 
 
 func _make_rainbow() -> GradientTexture1D:
-	var gradient := Gradient.new()
-	var stops: Array[Color] = Palette.DOPAMINE_GRADIENT
+	# Repeat the first color at the end so the scrolling rainbow loops seamlessly.
+	var stops: Array[Color] = Palette.DOPAMINE_GRADIENT.duplicate()
+	stops.append(stops[0])
 	var offsets := PackedFloat32Array()
 	for i in stops.size():
 		offsets.append(float(i) / float(stops.size() - 1))
+	var gradient := Gradient.new()
 	gradient.offsets = offsets
 	gradient.colors = PackedColorArray(stops)
 	var texture := GradientTexture1D.new()
