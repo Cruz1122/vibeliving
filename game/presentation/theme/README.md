@@ -24,7 +24,7 @@ Se asigna en la propiedad **Theme** del nodo raíz `Control` de cada escena de U
 
 | Uso | Hex | Constante |
 |---|---|---|
-| Dopamina (ícono) / barra arcoíris | `#FF6FAE` / `#E040FB → #7C4DFF → #40C4FF → #69F0AE → #FFEB3B → #FF9800 → #FF526A` | `DOPAMINE` / `DOPAMINE_GRADIENT` |
+| Dopamina (ícono) / barra iridiscente fría | `#FF6FAE` / `#7B5CFF → #4F7BFF → #3FD0FF → #6FFFE0 → #B69CFF → #E07BFF` | `DOPAMINE` / `DOPAMINE_GRADIENT` |
 | Sueño | `#2F80ED` | `SLEEP` |
 | Estrés | `#F5A20A` | `STRESS` |
 | Elucubración | `#A259F7` | `RUMINATION` |
