@@ -36,6 +36,10 @@ const INK := Palette.OUTLINE                     # 1F192A
 		reduce_motion = value
 		queue_redraw()
 
+## Returned by get_shine_position() when no sweep is running. The sweep itself
+## goes from -0.3 to 1.3 so it also crosses the sparks outside the letters.
+const NO_SHINE := -10.0
+
 var _font: FontVariation
 var _t: float = 0.0
 var _glyphs: Array[Dictionary] = []  # {char, center_x, width, color}
@@ -61,16 +65,16 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## Shine position in 0..1 along the logo, or -1 when no sweep is running (tests).
+## Shine position along the logo (-0.3..1.3, 0..1 = the letters), or NO_SHINE.
 func get_shine_position() -> float:
 	if reduce_motion or shine_period <= 0.0:
-		return -1.0
+		return NO_SHINE
 	var cycle: float = fmod(_t, shine_period) / maxf(shine_duration, 0.05)
-	return cycle * 1.6 - 0.3 if cycle <= 1.0 else -1.0
+	return cycle * 1.6 - 0.3 if cycle <= 1.0 else NO_SHINE
 
 
 func _shine_amount(u: float, shine: float) -> float:
-	if shine < 0.0:
+	if shine <= NO_SHINE:
 		return 0.0
 	return clampf(1.0 - absf(u - shine) / shine_width, 0.0, 1.0)
 
@@ -108,7 +112,7 @@ func _draw() -> void:
 	# Streak position in canvas space (the shader works there, see logo_shine.gdshader).
 	var xform: Transform2D = get_global_transform()
 	var streak_x: float = -100000.0
-	if shine >= 0.0:
+	if shine > NO_SHINE:
 		streak_x = (xform * Vector2(size.x * 0.5 - _text_width * 0.5 + shine * _text_width, 0.0)).x
 	var mat := material as ShaderMaterial
 	mat.set_shader_parameter(&"sweep_x", streak_x)
@@ -169,7 +173,8 @@ func _draw_sparks(pass_index: int, origin: Vector2, radius: float, arc: float, a
 		var index: int = 0 if end == 0 else last
 		var pose: Array = _glyph_pose(index, origin, radius, arc)
 		var w: float = _glyphs[index]["width"]
-		var anchor_local := Vector2(-w * 0.46, -ascent * 0.74) if end == 0 else Vector2(w * 0.56, -ascent * 0.14)
+		# Top-left of the first letter; at the tip of the last letter's tail ("g").
+		var anchor_local := Vector2(-w * 0.46, -ascent * 0.74) if end == 0 else Vector2(w * 0.46, _font.get_descent(font_size) * 0.8)
 		var base: Vector2 = pose[0] + anchor_local.rotated(pose[1])
 		var side: float = -1.0 if end == 0 else 1.0
 		for k in 3:
