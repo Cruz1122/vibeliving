@@ -1,0 +1,72 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/hud/scripts/hud.gd" id="2_hud"]
+[ext_resource type="PackedScene" path="res://game/presentation/hud/scenes/hud_bar_row.tscn" id="3_row"]
+
+[node name="Hud" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_hud")
+
+[node name="TintOverlay" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 0.176, 0.176, 0.25)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+offset_right = 640.0
+offset_bottom = 280.0
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 32
+
+[node name="Panel" type="PanelContainer" parent="Margin"]
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+
+[node name="Rows" type="VBoxContainer" parent="Margin/Panel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="DopamineRow" parent="Margin/Panel/Rows" instance=ExtResource("3_row")]
+layout_mode = 2
+display_name = "Dopamina"
+icon_color = Color(1, 0.31, 0.639, 1)
+bar_variation = &"DopamineBar"
+
+[node name="SleepRow" parent="Margin/Panel/Rows" instance=ExtResource("3_row")]
+layout_mode = 2
+display_name = "Sueño"
+icon_color = Color(0.31, 0.545, 1, 1)
+bar_variation = &"SleepBar"
+
+[node name="StressRow" parent="Margin/Panel/Rows" instance=ExtResource("3_row")]
+layout_mode = 2
+display_name = "Estrés"
+icon_color = Color(1, 0.604, 0.122, 1)
+bar_variation = &"StressBar"
+critical_variation = &"StressCriticalBar"
+
+[node name="RuminationRow" parent="Margin/Panel/Rows" instance=ExtResource("3_row")]
+layout_mode = 2
+display_name = "Elucubración"
+icon_color = Color(0.651, 0.42, 1, 1)
+bar_variation = &"RuminationBar"
