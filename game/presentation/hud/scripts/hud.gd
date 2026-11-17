@@ -11,17 +11,20 @@ const STRESS_ID: StringName = &"stress"
 @export_range(0.0, 1.0, 0.01) var stress_tint_threshold: float = 1.0
 ## Bar animation length in seconds. PROVISIONAL (R5: bar animation duration)
 @export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
-## Full-screen tint color. PROVISIONAL (R5: tint intensity)
-@export var tint_color: Color = Color(1.0, 0.176, 0.176, 0.25)
+## Full-screen tint color (red cast + stronger edge glow). PROVISIONAL (R5: tint intensity)
+@export var tint_color: Color = Color(0.941, 0.227, 0.227)
+## Tint opacity at the screen center and extra opacity toward the edges. PROVISIONAL (R5: tint intensity)
+@export_range(0.0, 1.0, 0.01) var tint_base_alpha: float = 0.22
+@export_range(0.0, 1.0, 0.01) var tint_edge_alpha: float = 0.6
 
 var _values: Dictionary[StringName, float] = {}
 
 @onready var _tint: ColorRect = $TintOverlay
 @onready var _rows: Dictionary[StringName, Node] = {
-	&"dopamine": $Margin/Panel/Rows/DopamineRow,
-	&"sleep": $Margin/Panel/Rows/SleepRow,
-	&"stress": $Margin/Panel/Rows/StressRow,
-	&"rumination": $Margin/Panel/Rows/RuminationRow,
+	&"dopamine": $Margin/Rows/DopamineRow,
+	&"sleep": $Margin/Rows/SleepRow,
+	&"stress": $Margin/Rows/StressRow,
+	&"rumination": $Margin/Rows/RuminationRow,
 }
 
 
@@ -31,7 +34,10 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_tint.color = tint_color
+	var tint_material := _tint.material as ShaderMaterial
+	tint_material.set_shader_parameter(&"tint_color", tint_color)
+	tint_material.set_shader_parameter(&"base_alpha", tint_base_alpha)
+	tint_material.set_shader_parameter(&"edge_alpha", tint_edge_alpha)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].show_value(_values[bar_id], 0.0)
 	_refresh_tint()

@@ -7,4 +7,6 @@
 - **Playground:** `hud_playground.tscn`. Cuatro deslizadores mueven el stub `_stubs/bar_state_stub.tscn`, que alimenta el HUD igual que lo hará `AppRoot`.
 - **Test:** `"$GODOT_PATH" --headless --path . -s res://game/presentation/hud/tests/test_hud.gd`
 
-Valores provisionales (`@export` en el nodo raíz): `transition_duration` 0.25 s y `tint_color` rojo con alpha 0.25. Los íconos de las barras son cuadros de color hasta que exista el arte.
+Aspecto tomado de los mockups del GCD: cada barra va en una píldora oscura, con barra redondeada y borde claro, y Dopamina con relleno arcoíris. Con estrés al 100 % la barra se pone roja y la pantalla se tiñe de rojo, más intenso en los bordes (shader `assets/shaders/stress_tint.gdshader`). Los íconos (cerebro, Zz, rayo y nube) se dibujan por código y son provisionales hasta que exista el arte final.
+
+Valores provisionales (`@export` en el nodo raíz): `transition_duration` 0.25 s, `tint_base_alpha` 0.22 y `tint_edge_alpha` 0.6.

@@ -1,8 +1,12 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud.gd" id="2_hud"]
 [ext_resource type="PackedScene" path="res://game/presentation/hud/scenes/hud_bar_row.tscn" id="3_row"]
+[ext_resource type="Shader" path="res://game/presentation/hud/assets/shaders/stress_tint.gdshader" id="4_tint"]
+
+[sub_resource type="ShaderMaterial" id="tint_material"]
+shader = ExtResource("4_tint")
 
 [node name="Hud" type="Control"]
 layout_mode = 3
@@ -17,6 +21,7 @@ script = ExtResource("2_hud")
 
 [node name="TintOverlay" type="ColorRect" parent="."]
 visible = false
+material = SubResource("tint_material")
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -24,49 +29,46 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(1, 0.176, 0.176, 0.25)
 
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 1
-offset_right = 640.0
-offset_bottom = 280.0
+offset_right = 680.0
+offset_bottom = 300.0
 mouse_filter = 2
-theme_override_constants/margin_left = 32
-theme_override_constants/margin_top = 32
-theme_override_constants/margin_right = 32
-theme_override_constants/margin_bottom = 32
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 20
 
-[node name="Panel" type="PanelContainer" parent="Margin"]
+[node name="Rows" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
+size_flags_horizontal = 0
 size_flags_vertical = 0
 mouse_filter = 2
+theme_override_constants/separation = 6
 
-[node name="Rows" type="VBoxContainer" parent="Margin/Panel"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 10
-
-[node name="DopamineRow" parent="Margin/Panel/Rows" instance=ExtResource("3_row")]
+[node name="DopamineRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Dopamina"
-icon_color = Color(1, 0.31, 0.639, 1)
-bar_variation = &"DopamineBar"
+icon_kind = 0
+fill_color = Color(1, 0.435, 0.682, 1)
+use_rainbow = true
 
-[node name="SleepRow" parent="Margin/Panel/Rows" instance=ExtResource("3_row")]
+[node name="SleepRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Sueño"
-icon_color = Color(0.31, 0.545, 1, 1)
-bar_variation = &"SleepBar"
+icon_kind = 1
+fill_color = Color(0.184, 0.502, 0.929, 1)
 
-[node name="StressRow" parent="Margin/Panel/Rows" instance=ExtResource("3_row")]
+[node name="StressRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Estrés"
-icon_color = Color(1, 0.604, 0.122, 1)
-bar_variation = &"StressBar"
-critical_variation = &"StressCriticalBar"
+icon_kind = 2
+fill_color = Color(0.961, 0.635, 0.039, 1)
+critical_color = Color(0.941, 0.227, 0.227, 1)
 
-[node name="RuminationRow" parent="Margin/Panel/Rows" instance=ExtResource("3_row")]
+[node name="RuminationRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Elucubración"
-icon_color = Color(0.651, 0.42, 1, 1)
-bar_variation = &"RuminationBar"
+icon_kind = 3
+fill_color = Color(0.635, 0.349, 0.969, 1)
