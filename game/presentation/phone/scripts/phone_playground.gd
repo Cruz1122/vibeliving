@@ -4,6 +4,12 @@ extends Control
 
 const MAX_LOG_LINES := 10
 const FAKE_SENDERS: PackedStringArray = ["Cliente S.A.", "ACME Recobros", "Tu jefe imaginario", "Reclutador"]
+## [client, summary, payment, deadline]. Placeholder values, not balance.
+const FAKE_OFFERS := [
+	["Gimnasio Músculo Fino", "App para reservar máquinas que nadie usa.", 800, "Mañana, 12:00"],
+	["Startup Disruptiva", "Un clon de red social, pero con blockchain y gatos.", 15000, "En 3 días"],
+	["Tía Marta", "Una página para su tienda de arepas. Paga en arepas.", 0, "Cuando puedas"],
+]
 const FAKE_BODIES: PackedStringArray = [
 	"¿Ya está la app? Te escribí hace 3 minutos.",
 	"Cambio de alcance: ahora también es una red social.",
@@ -13,6 +19,7 @@ const FAKE_BODIES: PackedStringArray = [
 
 var _log_lines: PackedStringArray = []
 var _count: int = 0
+var _offer_count: int = 0
 
 @onready var _phone: Control = %Phone
 @onready var _stub: Node = $PhoneStateStub
@@ -23,6 +30,7 @@ func _ready() -> void:
 	_stub.intent_received.connect(_log_intent)
 	_stub.bind_phone(_phone)
 	%NewMessage.pressed.connect(_on_new_message)
+	%NewOffer.pressed.connect(_on_new_offer)
 	%DomainMute.pressed.connect(func() -> void: _stub.set_muted(not _stub.muted))
 	%OpenCrews.pressed.connect(func() -> void: _phone.open_app(&"crews"))
 	%ReadAll.pressed.connect(_on_read_all)
@@ -33,6 +41,13 @@ func _on_new_message() -> void:
 	_count += 1
 	var message_id: StringName = _stub.push_message(FAKE_SENDERS[i], FAKE_BODIES[i])
 	_log_intent("(stub) add_crews_message(&\"%s\")" % message_id)
+
+
+func _on_new_offer() -> void:
+	var offer: Array = FAKE_OFFERS[_offer_count % FAKE_OFFERS.size()]
+	_offer_count += 1
+	var offer_id: StringName = _stub.push_offer(offer[0], offer[1], offer[2], offer[3])
+	_log_intent("(stub) show_contract_offer(&\"%s\")" % offer_id)
 
 
 func _on_read_all() -> void:

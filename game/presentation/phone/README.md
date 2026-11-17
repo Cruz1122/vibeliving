@@ -7,7 +7,9 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 | `phone.tscn` | **Pública.** `Control` de tamaño fijo **480 × 960** `# PROVISIONAL (R5: tamaño del celular)`. R1 decide dónde colocarlo. |
 | `phone_playground.tscn` | Prueba aislada con el stub `_stubs/phone_state_stub.tscn` y registro de intenciones. |
 | `scenes/phone_home.tscn` | Interna: barra «Buscar» (filtra las apps; Enter abre la primera) y cuadrícula de apps, como un celular normal. «Silenciar» es la campana de la barra de estado. |
-| `apps/placeholder_app.tscn` | Interna: app provisional hasta Crews (#14), LinkedOut (#15) y ScrollTok/Stopify (#16). |
+| `apps/crews/crews_app.tscn` | Interna: app Crews (#14). Ofertas arriba y chats agrupados por remitente con contador de no leídos. |
+| `scripts/phone_notification_banner.gd` | Interno: aviso emergente que baja desde arriba al llegar un mensaje u oferta. |
+| `apps/placeholder_app.tscn` | Interna: app provisional hasta LinkedOut (#15) y ScrollTok/Stopify (#16). |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.tscn`
 
@@ -19,7 +21,8 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 | `phone_close_requested`, `mute_requested`, `scrolltok_stop_requested`, `crews_message_opened` (reenviada desde la app) | Hecho |
 | `add_crews_message`, `set_crews_message_read`, `remove_crews_message`, `get_unread_count`, `get_crews_messages` | Hecho (contador en el ícono de Crews; la lista llega con #14) |
 | `set_muted`, `set_status_time`, `set_scrolltok_active` | Hecho |
-| Ofertas de contrato, LinkedOut, Stopify | #14, #15, #16 |
+| `show_contract_offer`, `remove_contract_offer`, `contract_accept_requested`, `contract_reject_requested`, `get_contract_offers` | Hecho (#14) |
+| LinkedOut, ScrollTok, Stopify | #15, #16 |
 
 ## Apps como escenas hijas intercambiables
 
@@ -27,8 +30,19 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 
 - La app es un `Control` que llena el área de contenido.
 - Si tiene `configure(app_id: StringName, display_name: String)`, el celular la llama antes de añadirla.
-- Si tiene `signal message_opened(message_id: StringName)`, el celular la reenvía como `crews_message_opened`.
+- Si tiene `signal message_opened(message_id: StringName)`, el celular la reenvía como `crews_message_opened`; `offer_accept_requested` / `offer_reject_requested` se reenvían como `contract_accept_requested` / `contract_reject_requested`.
+- Si tiene `set_messages(list)` / `set_offers(list)`, el celular le pasa el estado guardado al abrirla y en cada cambio.
+- Si tiene `handle_back() -> bool` y devuelve `true`, Atrás se queda dentro de la app (p. ej. de una conversación a la lista).
 - Al salir de la app (Atrás, Inicio o Cerrar) la escena se libera.
+
+## Crews (#14)
+
+- **Lista:** primero las ofertas (tarjeta con borde amarillo, cliente, resumen, pago y entrega tal como llegan), luego los chats agrupados por remitente: avatar con inicial, último mensaje, contador rojo de no leídos y total «N sin leer» en la cabecera.
+- **Conversación:** al abrirla emite `crews_message_opened` por cada mensaje no leído (del más viejo al más nuevo). No marca nada como leído: espera `set_crews_message_read`. Atrás vuelve a la lista antes de salir de la app. Responder no existe (el GCD no lo pide).
+- **Ofertas:** Aceptar/Rechazar emiten la intención y la tarjeta queda en «Enviando…» (deshabilitada) hasta `remove_contract_offer`. El estado pendiente sobrevive a salir y volver a entrar.
+- **Aviso emergente:** un mensaje nuevo no leído o una oferta nueva muestran un aviso arriba durante `banner_duration` (3 s `# PROVISIONAL (R5: duración del aviso)`). No sale si el celular está silenciado ni si Crews ya está abierto. Pulsarlo abre Crews (navegación, sin señal).
+- **Sonido:** `@export var notification_sound: AudioStream` está **vacío a propósito**: el audio está bloqueado hasta que R5 apruebe la licencia (#16 / #25). Si alguien lo asigna, suena con el aviso y nunca en silencio.
+- La moneda se muestra con `currency_prefix = "$ "` `# PROVISIONAL (R5: nombre/símbolo de la moneda)`; el GCD no la nombra.
 
 ## Navegación
 
@@ -40,6 +54,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 
 ```bash
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_phone.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_crews_app.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/_stubs/tests/test_phone_state_stub.gd
 ```
 

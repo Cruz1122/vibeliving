@@ -12,11 +12,20 @@ signal intent_received(description: String)
 	PackedStringArray(["ACME Recobros", "¿Tienes un minuto? Es urgente (no lo es)."]),
 	PackedStringArray(["Cliente S.A.", "Necesito una app como Uber pero para paseadores de gatos."]),
 ]
+## Offers replayed on bind: [client, summary, payment, deadline]. Placeholder values,
+## not balance: the payment and deadline come from R2 / R5 in the real game.
+@export var seed_offers: Array[PackedStringArray] = [
+	PackedStringArray(["Panadería La Miga", "Una landing page con carrito para vender pan de bono.", "1200", "Hoy, 18:00"]),
+]
 @export var status_time: String = "09:41"
+## Seconds before the stub "domain" answers an accept / reject (0 = at once), so the
+## pending state of the card can be seen in the playground.
+@export var answer_delay: float = 0.0
 
 var muted: bool = false
 var _phone: Node = null
 var _next_id: int = 1
+var _next_offer: int = 1
 
 
 ## Replays the stub state into [param phone] and connects its intents.
@@ -26,8 +35,12 @@ func bind_phone(phone: Node) -> void:
 	phone.set_muted(muted)
 	for pair in seed_messages:
 		push_message(pair[0], pair[1])
+	for offer in seed_offers:
+		push_offer(offer[0], offer[1], int(offer[2]), offer[3])
 	phone.mute_requested.connect(_on_mute_requested)
 	phone.crews_message_opened.connect(_on_message_opened)
+	phone.contract_accept_requested.connect(_on_offer_answered.bind(true))
+	phone.contract_reject_requested.connect(_on_offer_answered.bind(false))
 	phone.phone_close_requested.connect(func() -> void: intent_received.emit("phone_close_requested()"))
 	phone.scrolltok_stop_requested.connect(func() -> void: intent_received.emit("scrolltok_stop_requested()"))
 
@@ -38,6 +51,14 @@ func push_message(sender: String, body: String) -> StringName:
 	_next_id += 1
 	_phone.add_crews_message(message_id, sender, body, true)
 	return message_id
+
+
+## Sends a new contract offer, like R1 forwarding one from R2.
+func push_offer(client: String, summary: String, payment: int, deadline: String) -> StringName:
+	var offer_id := StringName("o%d" % _next_offer)
+	_next_offer += 1
+	_phone.show_contract_offer(offer_id, client, summary, payment, deadline)
+	return offer_id
 
 
 ## Changes the muted state from the "domain" side.
@@ -54,3 +75,11 @@ func _on_mute_requested(value: bool) -> void:
 func _on_message_opened(message_id: StringName) -> void:
 	intent_received.emit("crews_message_opened(&\"%s\")" % message_id)
 	_phone.set_crews_message_read(message_id, true)
+
+
+func _on_offer_answered(offer_id: StringName, accepted: bool) -> void:
+	var verb: String = "accept" if accepted else "reject"
+	intent_received.emit("contract_%s_requested(&\"%s\")" % [verb, offer_id])
+	if answer_delay > 0.0 and is_inside_tree():
+		await get_tree().create_timer(answer_delay).timeout
+	_phone.remove_contract_offer(offer_id)  # The stub accepts every answer; no rules.

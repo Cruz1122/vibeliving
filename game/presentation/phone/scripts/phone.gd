@@ -2,8 +2,9 @@ extends Control
 ## In-world phone: case, status bar, home screen with the four apps and navigation
 ## (open app, back, home, close). Displays the state it receives and emits intents.
 ## Contract: docs/contracts/presentation_phone.md (#12, status: proposed).
-## This card (#13) implements the shell, navigation, Crews unread badge and muted
-## state. Offers, LinkedOut, ScrollTok and Stopify content arrive with #14 / #15 / #16.
+## #13: shell, navigation, Crews unread badge and muted state. #14: Crews app
+## (conversations, contract offers) and the pop-up notification banner.
+## LinkedOut, ScrollTok and Stopify content arrive with #15 / #16.
 
 ## The player wants to put the phone away (Cerrar, or back on the home screen).
 signal phone_close_requested()
@@ -14,6 +15,11 @@ signal mute_requested(muted: bool)
 signal crews_message_opened(message_id: StringName)
 ## The player left ScrollTok while it was active, or closed the phone during it.
 signal scrolltok_stop_requested()
+## The player pressed "Aceptar" on a contract offer. The card stays pending until
+## [method remove_contract_offer].
+signal contract_accept_requested(offer_id: StringName)
+## The player pressed "Rechazar" on a contract offer.
+signal contract_reject_requested(offer_id: StringName)
 
 ## Canonical app ids, in home-screen order (contract #12).
 const APP_IDS: Array[StringName] = [&"crews", &"linkedout", &"scrolltok", &"stopify"]
@@ -26,6 +32,11 @@ const APP_NAMES: Dictionary[StringName, String] = {
 ## Fixed logical size at the 1920x1080 base. # PROVISIONAL (R5: phone size)
 const PHONE_SIZE := Vector2(480, 960)
 const PLACEHOLDER_APP: PackedScene = preload("res://game/presentation/phone/apps/placeholder_app.tscn")
+## Apps already implemented; [member app_scenes] can still override them.
+const DEFAULT_APP_SCENES: Dictionary[StringName, PackedScene] = {
+	&"crews": preload("res://game/presentation/phone/apps/crews/crews_app.tscn"),
+}
+const BannerScript = preload("res://game/presentation/phone/scripts/phone_notification_banner.gd")
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
 ## is a Control; if it has `configure(app_id, display_name)` the phone calls it,
@@ -34,8 +45,13 @@ const PLACEHOLDER_APP: PackedScene = preload("res://game/presentation/phone/apps
 @export var app_scenes: Dictionary[StringName, PackedScene] = {}
 ## Seconds of the open/close app transition. # PROVISIONAL (R5: phone animation)
 @export var transition_duration: float = 0.16
-## Turns off the app transition.
+## Turns off the app transition and the banner slide.
 @export var reduce_motion: bool = false
+## Seconds a notification banner stays on screen. # PROVISIONAL (R5: banner duration)
+@export var banner_duration: float = 3.0
+## Optional notification sound. Empty on purpose: audio is blocked until R5 clears
+## the licence (#16 / #25). When set, it plays with the banner (never while muted).
+@export var notification_sound: AudioStream = null
 
 var _current_app: StringName = &""
 var _app_node: Control = null
@@ -44,6 +60,10 @@ var _status_time: String = ""
 var _scrolltok_active: bool = false
 var _messages: Dictionary[StringName, Dictionary] = {}
 var _message_order: Array[StringName] = []
+var _offers: Dictionary[StringName, Dictionary] = {}
+var _offer_order: Array[StringName] = []
+var _banner: Button = null
+var _sound: AudioStreamPlayer = null
 
 @onready var _content: Control = %Content
 @onready var _home: Control = %Home
@@ -64,6 +84,7 @@ func _ready() -> void:
 	_back_button.pressed.connect(go_back)
 	_home_button.pressed.connect(go_home)
 	_close_button.pressed.connect(request_close)
+	_build_banner()
 	_refresh_status()
 	_refresh_badges()
 	_home.focus_first()
@@ -73,7 +94,8 @@ func _ready() -> void:
 
 ## Adds or replaces a Crews message. Unread messages count in the Crews badge.
 func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true) -> void:
-	if not _messages.has(message_id):
+	var is_new: bool = not _messages.has(message_id)
+	if is_new:
 		_message_order.push_front(message_id)
 	_messages[message_id] = {
 		"sender": sender if not sender.is_empty() else "—",
@@ -81,6 +103,9 @@ func add_crews_message(message_id: StringName, sender: String, body: String, unr
 		"unread": unread,
 	}
 	_refresh_badges()
+	_sync_app()
+	if is_new and unread:
+		_notify(_messages[message_id]["sender"], _messages[message_id]["body"])
 
 
 ## Marks a message read or unread.
@@ -90,6 +115,7 @@ func set_crews_message_read(message_id: StringName, read: bool) -> void:
 		return
 	_messages[message_id]["unread"] = not read
 	_refresh_badges()
+	_sync_app()
 
 
 ## Removes a message.
@@ -100,11 +126,42 @@ func remove_crews_message(message_id: StringName) -> void:
 	_messages.erase(message_id)
 	_message_order.erase(message_id)
 	_refresh_badges()
+	_sync_app()
+
+
+## Shows (or replaces) a contract offer card with accept / reject buttons in Crews.
+## [param payment] is shown as received; [param deadline_label] comes formatted.
+func show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String) -> void:
+	var is_new: bool = not _offers.has(offer_id)
+	if is_new:
+		_offer_order.append(offer_id)
+	_offers[offer_id] = {
+		"client": client_name if not client_name.is_empty() else "—",
+		"summary": summary if not summary.is_empty() else "—",
+		"payment": payment,
+		"deadline": deadline_label if not deadline_label.is_empty() else "—",
+		"pending": false,
+	}
+	_sync_app()
+	if is_new:
+		_notify("Nueva oferta · %s" % _offers[offer_id]["client"], _offers[offer_id]["summary"])
+
+
+## Removes an offer after the domain accepted, rejected or expired it.
+func remove_contract_offer(offer_id: StringName) -> void:
+	if not _offers.has(offer_id):
+		push_warning("Phone.remove_contract_offer: unknown offer '%s'." % offer_id)
+		return
+	_offers.erase(offer_id)
+	_offer_order.erase(offer_id)
+	_sync_app()
 
 
 ## Shows the muted state (status bar pill and crossed-out bell).
 func set_muted(muted: bool) -> void:
 	_muted = muted
+	if muted and _banner != null:
+		_banner.dismiss()
 	_refresh_status()
 
 
@@ -129,16 +186,23 @@ func open_app(app_id: StringName) -> void:
 	if app_id == _current_app:
 		return
 	_close_current_app()
-	var scene: PackedScene = app_scenes.get(app_id, PLACEHOLDER_APP)
+	var scene: PackedScene = app_scenes.get(app_id, DEFAULT_APP_SCENES.get(app_id, PLACEHOLDER_APP))
 	_app_node = scene.instantiate() as Control
 	_app_node.name = "%sApp" % APP_NAMES[app_id]
 	if _app_node.has_method(&"configure"):
 		_app_node.call(&"configure", app_id, APP_NAMES[app_id])
 	if _app_node.has_signal(&"message_opened"):
 		_app_node.connect(&"message_opened", func(message_id: StringName) -> void: crews_message_opened.emit(message_id))
+	if _app_node.has_signal(&"offer_accept_requested"):
+		_app_node.connect(&"offer_accept_requested", _on_offer_requested.bind(true))
+	if _app_node.has_signal(&"offer_reject_requested"):
+		_app_node.connect(&"offer_reject_requested", _on_offer_requested.bind(false))
 	_content.add_child(_app_node)
-	_app_node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_current_app = app_id
+	_sync_app()
+	_app_node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if app_id == &"crews" and _banner != null:
+		_banner.dismiss()
 	_home.hide()
 	_animate_in(_app_node)
 	_back_button.grab_focus.call_deferred()
@@ -155,10 +219,13 @@ func go_home() -> void:
 	_home.focus_first()
 
 
-## Back: from an app to home; from home it asks to close the phone.
+## Back: inside an app first (if it has its own back, e.g. a Crews conversation),
+## then from the app to home; from home it asks to close the phone.
 func go_back() -> void:
 	if _current_app == &"":
 		request_close()
+	elif _app_node != null and _app_node.has_method(&"handle_back") and _app_node.call(&"handle_back"):
+		return
 	else:
 		go_home()
 
@@ -194,8 +261,24 @@ func get_crews_messages() -> Array[Dictionary]:
 	return list
 
 
+## Offers in arrival order, as shown by Crews: Array of
+## {id, client, summary, payment, deadline, pending}. Read-only copy.
+func get_contract_offers() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for offer_id in _offer_order:
+		var entry: Dictionary = _offers[offer_id].duplicate()
+		entry["id"] = offer_id
+		list.append(entry)
+	return list
+
+
 func is_muted_shown() -> bool:
 	return _muted_pill.visible
+
+
+## Whether the pop-up notification banner is on screen (tests).
+func is_banner_shown() -> bool:
+	return _banner != null and _banner.visible
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -221,6 +304,52 @@ func _close_current_app() -> void:
 		_content.remove_child(_app_node)
 		_app_node = null
 	_current_app = &""
+
+
+func _on_offer_requested(offer_id: StringName, accept: bool) -> void:
+	if not _offers.has(offer_id):
+		return
+	_offers[offer_id]["pending"] = true  # Presentation state only; the domain removes it.
+	if accept:
+		contract_accept_requested.emit(offer_id)
+	else:
+		contract_reject_requested.emit(offer_id)
+
+
+## Pushes the stored state into the open app (apps are freed when left).
+func _sync_app() -> void:
+	if _app_node == null:
+		return
+	if _app_node.has_method(&"set_messages"):
+		_app_node.call(&"set_messages", get_crews_messages())
+	if _app_node.has_method(&"set_offers"):
+		_app_node.call(&"set_offers", get_contract_offers())
+
+
+func _build_banner() -> void:
+	_banner = BannerScript.new()
+	_banner.name = "NotificationBanner"
+	_banner.duration = banner_duration
+	_banner.reduce_motion = reduce_motion
+	var screen: Control = $ScreenMargin/Screen
+	screen.clip_contents = true  # The banner slides in from above the screen edge.
+	screen.add_child(_banner)
+	_banner.opened.connect(open_app.bind(&"crews"))
+	_sound = AudioStreamPlayer.new()
+	_sound.name = "NotificationSound"
+	add_child(_sound)
+
+
+## Pop-up banner (and the optional sound) unless muted or Crews is already open.
+func _notify(title: String, body: String) -> void:
+	if _banner == null or _muted or _current_app == &"crews":
+		return
+	_banner.duration = banner_duration
+	_banner.reduce_motion = reduce_motion
+	_banner.notify(title, body)
+	if notification_sound != null and _sound.is_inside_tree():
+		_sound.stream = notification_sound
+		_sound.play()
 
 
 func _stop_scrolltok_if_active() -> void:
