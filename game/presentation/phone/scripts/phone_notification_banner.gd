@@ -76,6 +76,9 @@ func _ready() -> void:
 	_body.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	texts.add_child(_body)
 	pressed.connect(_on_pressed)
+	var parent := get_parent() as Control
+	if parent != null:
+		parent.resized.connect(_fit_width)  # The screen may still be 0 wide on the first frame.
 	hide()
 
 

@@ -399,9 +399,10 @@ func _build_banner() -> void:
 	add_child(_sound)
 
 
-## Pop-up banner (and the optional sound) unless muted or Crews is already open.
+## Pop-up banner (and the optional sound) unless muted, Crews is already open or
+## the phone is hidden (state replayed into a hidden phone never pops up).
 func _notify(title: String, body: String) -> void:
-	if _banner == null or _muted or _current_app == &"crews":
+	if _banner == null or _muted or _current_app == &"crews" or not is_visible_in_tree():
 		return
 	_banner.duration = banner_duration
 	_banner.reduce_motion = reduce_motion

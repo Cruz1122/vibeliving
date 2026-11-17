@@ -124,6 +124,14 @@ func _test_banner() -> void:
 	_check(phone.get_current_app() == &"crews" and not phone.is_banner_shown(), "pressing the banner opens Crews")
 	phone.add_crews_message(&"m4", "Cliente", "Ya estás aquí", true)
 	_check(not phone.is_banner_shown(), "no banner while Crews is open")
+	phone.go_home()
+	phone.hide()
+	phone.add_crews_message(&"m5", "Cliente", "Replay", true)
+	_check(not phone.is_banner_shown(), "no banner while the phone is hidden (replayed state)")
+	phone.show()
+	phone.add_crews_message(&"m6", "Cliente", "Visible", true)
+	var screen: Control = banner.get_parent()
+	_check(is_equal_approx(banner.size.x, screen.size.x - 24.0) and banner.position.x == 12.0, "banner spans the screen width minus margins")
 	phone.free()
 
 
