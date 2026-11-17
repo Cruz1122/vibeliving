@@ -5,6 +5,8 @@ extends Control
 
 @onready var _hud: Control = $Hud
 @onready var _stub: Node = $BarStateStub
+@onready var _background: Control = $Background
+@onready var _background_toggle: CheckButton = $Controls/List/BackgroundToggle
 @onready var _sliders: Dictionary[StringName, HSlider] = {
 	&"dopamine": $Controls/List/DopamineSlider,
 	&"sleep": $Controls/List/SleepSlider,
@@ -14,6 +16,8 @@ extends Control
 
 
 func _ready() -> void:
+	# "Fondo de prueba" off shows the HUD over the plain engine clear color.
+	_background_toggle.toggled.connect(func(on: bool) -> void: _background.visible = on)
 	_stub.bar_changed.connect(_hud.set_bar_value)
 	for bar_id in _sliders:
 		var slider: HSlider = _sliders[bar_id]

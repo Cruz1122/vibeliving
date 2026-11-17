@@ -13,6 +13,7 @@ func _initialize() -> void:
 	await _test_animation()
 	await _test_value_before_ready()
 	await _test_effects()
+	await _test_stress_edge_and_frost()
 	await _test_playground()
 	if _failures == 0:
 		print("PASS test_hud")
@@ -49,7 +50,7 @@ func _test_values_and_errors() -> void:
 	_check(hud.get_node("StressTint").visible, "tint overlay visible at stress 100%")
 	_check(_row(hud, "StressRow").is_critical(), "stress bar turns critical")
 	hud.set_bar_value(&"stress", 0.99)
-	_check(not hud.get_node("StressTint").visible, "tint removed below 100%")
+	_check(not hud.is_stress_tint_active() and is_zero_approx((hud.get_node("StressTint").material as ShaderMaterial).get_shader_parameter(&"full")), "full red cast removed below 100%")
 	_check(not _row(hud, "StressRow").is_critical(), "stress bar back to normal")
 	hud.free()
 
@@ -130,7 +131,50 @@ func _test_playground() -> void:
 	_check(is_equal_approx(hud.get_bar_value(&"dopamine"), 1.0), "playground syncs initial slider value")
 	playground.get_node("Controls/List/StressSlider").value = 1.0
 	_check(hud.is_stress_tint_active(), "stress slider at max tints the HUD")
+	playground.get_node("Controls/List/BackgroundToggle").button_pressed = false
+	_check(not playground.get_node("Background").visible, "the background toggle hides the test backdrop")
 	playground.free()
+
+
+func _test_stress_edge_and_frost() -> void:
+	var hud: Control = _make_hud(0.0)
+	root.add_child(hud)
+	await process_frame
+	hud.set_bar_value(&"stress", 0.2)
+	await create_timer(0.3).timeout
+	_check(is_zero_approx(hud.get_stress_edge_strength()) and not hud.get_node("StressTint").visible, "no edge glow while stress is below the start")
+	hud.set_bar_value(&"stress", 0.7)
+	await create_timer(1.0).timeout
+	var mid: float = hud.get_stress_edge_strength()
+	_check(mid > 0.1 and mid < 0.99, "edge glow grows progressively before 100% (got %.2f)" % mid)
+	_check(hud.get_node("StressTint").visible and not hud.is_stress_tint_active(), "edge glow shows without the full tint")
+	hud.set_bar_value(&"stress", 0.9)
+	await create_timer(1.0).timeout
+	_check(hud.get_stress_edge_strength() > mid, "edge glow is stronger at higher stress")
+	hud.set_bar_value(&"stress", 1.0)
+	await create_timer(0.6).timeout
+	_check(is_equal_approx(hud.get_stress_edge_strength(), 1.0) and hud.is_stress_tint_active(), "edge glow is full at 100% with the tint")
+
+	var frost: CPUParticles2D = hud.get_node("FrostFall")
+	hud.set_bar_value(&"rumination", 0.5)
+	_check(hud.get_frost_burst_count() == 0 and not frost.emitting, "no frost below 100% rumination")
+	hud.set_bar_value(&"rumination", 1.0)
+	_check(hud.get_frost_burst_count() == 1 and frost.emitting and frost.one_shot, "frost falls once when rumination reaches 100%")
+	hud.set_bar_value(&"rumination", 1.0)
+	hud.set_bar_value(&"rumination", 1.3)
+	_check(hud.get_frost_burst_count() == 1, "frost does not fall again while rumination stays at 100%")
+	hud.set_bar_value(&"rumination", 0.6)
+	hud.set_bar_value(&"rumination", 1.0)
+	_check(hud.get_frost_burst_count() == 2, "frost falls again only after dropping below and reaching 100% again")
+	hud.free()
+
+	var calm: Control = _make_hud(0.0)
+	calm.style.reduce_motion = true
+	root.add_child(calm)
+	await process_frame
+	calm.set_bar_value(&"rumination", 1.0)
+	_check(calm.get_frost_burst_count() == 1 and not calm.get_node("FrostFall").emitting, "reduce motion skips the falling frost")
+	calm.free()
 
 
 ## HUD with its own style copy, so tests never modify the shared default .tres.

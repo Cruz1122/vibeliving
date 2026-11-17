@@ -2,7 +2,8 @@ extends Control
 ## Always-visible HUD with the four well-being bars. Read-only: it only displays
 ## values it receives and never emits intents.
 ## Contract: docs/contracts/presentation_hud.md (#9, status: proposed).
-## Look and feel (animation, tints, pulse, sleep and dopamine screen effects)
+## Look and feel (animation, tints, pulse, stress edge glow, rumination frost,
+## sleep and dopamine screen effects)
 ## comes from [member style].
 
 ## Canonical bar ids shared with the vitals contract (#35) and AppRoot (#78).
@@ -10,6 +11,7 @@ const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"ruminati
 const STRESS_ID: StringName = &"stress"
 const SLEEP_ID: StringName = &"sleep"
 const DOPAMINE_ID: StringName = &"dopamine"
+const RUMINATION_ID: StringName = &"rumination"
 const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_default.tres")
 
 ## Tunable parameters. Assign a duplicate before changing values at runtime,
@@ -27,10 +29,15 @@ var _dopamine_strength: float = 0.0
 var _dopamine_time: float = 0.0
 var _breath_phase: float = 0.0
 var _wave_phase: float = 0.0
+var _stress_edge: float = 0.0
+var _stress_phase: float = 0.0
+var _frost_armed: bool = true
+var _frost_bursts: int = 0
 
 @onready var _stress_tint: ColorRect = $StressTint
 @onready var _sleep_tint: ColorRect = $SleepTint
 @onready var _dopamine_aura: ColorRect = $DopamineAura
+@onready var _frost: CPUParticles2D = $FrostFall
 @onready var _rows: Dictionary[StringName, Node] = {
 	&"dopamine": $Margin/Rows/DopamineRow,
 	&"sleep": $Margin/Rows/SleepRow,
@@ -45,6 +52,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	_frost.texture = _make_frost_texture()
+	resized.connect(_place_frost)
+	_place_frost()
 	_apply_style()
 	for bar_id in BAR_IDS:
 		_rows[bar_id].show_value(_values[bar_id], 0.0)
@@ -67,6 +77,8 @@ func set_bar_value(bar_id: StringName, value: float) -> void:
 	_rows[bar_id].show_value(clamped, style.transition_duration)
 	if bar_id == STRESS_ID:
 		_refresh_stress_tint()
+	elif bar_id == RUMINATION_ID:
+		_check_frost(clamped)
 
 
 ## Last accepted (target) value for [param bar_id]; 0.0 for unknown ids.
@@ -76,6 +88,61 @@ func get_bar_value(bar_id: StringName) -> float:
 
 func is_stress_tint_active() -> bool:
 	return _values[STRESS_ID] >= style.stress_tint_threshold
+
+
+## Current strength (0-1) of the red glow around the screen edges. It grows with
+## stress from style.stress_edge_start and is 1 at the full tint.
+func get_stress_edge_strength() -> float:
+	return _stress_edge
+
+
+## How many times the rumination frost has fallen (it falls once per reach of
+## style.rumination_frost_threshold).
+func get_frost_burst_count() -> int:
+	return _frost_bursts
+
+
+func _check_frost(value: float) -> void:
+	if value < style.rumination_frost_threshold:
+		_frost_armed = true  # Re-arm only after the bar drops below the threshold.
+		return
+	if not _frost_armed:
+		return
+	_frost_armed = false
+	_frost_bursts += 1
+	if style.reduce_motion:
+		return  # Decorative motion only; the bar itself still shows 100 %.
+	_frost.restart()
+	_frost.emitting = true
+
+
+func _place_frost() -> void:
+	_frost.position = Vector2(size.x * 0.5, -24.0)
+	_frost.emission_rect_extents = Vector2(size.x * 0.55, 8.0)
+
+
+## Small six-armed frost flake (white, transparent background).
+func _make_frost_texture() -> Texture2D:
+	var size_px: int = 24
+	var image := Image.create(size_px, size_px, false, Image.FORMAT_RGBA8)
+	var c := Vector2(size_px, size_px) * 0.5
+	for y in size_px:
+		for x in size_px:
+			var p := Vector2(x + 0.5, y + 0.5) - c
+			var alpha: float = 0.0
+			for k in 6:
+				var dir := Vector2.from_angle(k * TAU / 6.0)
+				var along: float = p.dot(dir)
+				var across: float = absf(p.cross(dir))
+				if along > 0.0 and along < 11.0:
+					alpha = maxf(alpha, clampf(1.6 - across, 0.0, 1.0))
+					# Little side branches halfway along each arm.
+					var branch: float = absf(along - 6.5)
+					if branch < 2.5:
+						alpha = maxf(alpha, clampf(1.4 - absf(across - branch * 0.9), 0.0, 1.0) * 0.8)
+			alpha = maxf(alpha, clampf(2.2 - p.length(), 0.0, 1.0))
+			image.set_pixel(x, y, Color(1, 1, 1, alpha))
+	return ImageTexture.create_from_image(image)
 
 
 ## Current strength (0-1) of the dark blue sleep effect.
@@ -94,6 +161,7 @@ func get_dopamine_wave_phase() -> float:
 
 
 func _process(delta: float) -> void:
+	_process_stress(delta)
 	_process_sleep(delta)
 	_process_dopamine(delta)
 
@@ -103,6 +171,21 @@ func _ramp(value: float, start: float) -> float:
 	if value <= start:
 		return 0.0
 	return smoothstep(start, 1.0, value) if start < 1.0 else 1.0
+
+
+func _process_stress(delta: float) -> void:
+	var value: float = _values[STRESS_ID]
+	var target: float = 1.0 if is_stress_tint_active() else _ramp(value, style.stress_edge_start)
+	_stress_edge = move_toward(_stress_edge, target, delta * style.stress_edge_fade_speed)
+	var pulse: float = 0.0
+	if not style.reduce_motion and _stress_edge > 0.0:
+		var hz: float = lerpf(style.stress_pulse_min_hz, style.stress_pulse_max_hz, _stress_edge)
+		_stress_phase = fmod(_stress_phase + delta * hz, 1.0)
+		pulse = pow(0.5 + 0.5 * sin(_stress_phase * TAU), 2.0)
+	var material := _stress_tint.material as ShaderMaterial
+	material.set_shader_parameter(&"edge_strength", _stress_edge)
+	material.set_shader_parameter(&"pulse", pulse)
+	_stress_tint.visible = _stress_edge > 0.001 or is_stress_tint_active()
 
 
 func _process_dopamine(delta: float) -> void:
@@ -159,6 +242,9 @@ func _apply_style() -> void:
 	dopamine_material.set_shader_parameter(&"wave_width", style.dopamine_wave_width)
 	dopamine_material.set_shader_parameter(&"wave_softness", style.dopamine_wave_softness)
 	dopamine_material.set_shader_parameter(&"wave_glow", 0.0 if style.reduce_motion else style.dopamine_wave_glow)
+	_frost.amount = style.rumination_frost_amount
+	_frost.lifetime = style.rumination_frost_lifetime
+	_frost.color = style.rumination_frost_color
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)
 	_refresh_stress_tint()
@@ -166,5 +252,6 @@ func _apply_style() -> void:
 
 func _refresh_stress_tint() -> void:
 	var active: bool = is_stress_tint_active()
-	_stress_tint.visible = active
+	(_stress_tint.material as ShaderMaterial).set_shader_parameter(&"full", 1.0 if active else 0.0)
+	_stress_tint.visible = active or _stress_edge > 0.001
 	_rows[STRESS_ID].set_critical(active)

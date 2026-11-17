@@ -61,6 +61,20 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export var stress_tint_color: Color = Color(0.941, 0.227, 0.227)
 @export_range(0.0, 1.0, 0.01) var stress_tint_base_alpha: float = 0.22
 @export_range(0.0, 1.0, 0.01) var stress_tint_edge_alpha: float = 0.6
+## Stress value where the red glow starts creeping in from the screen edges.
+## It grows (wider, stronger, faster throb) up to the full tint at the threshold.
+@export_range(0.0, 1.0, 0.01) var stress_edge_start: float = 0.4
+## How fast the edge glow follows the stress value (strength per second).
+@export_range(0.1, 10.0, 0.1) var stress_edge_fade_speed: float = 2.0
+
+@export_group("Rumination frost")
+## Rumination value that makes frost fall once (100 % by default). It falls again
+## only after the bar drops below this value and reaches it again.
+@export_range(0.0, 1.0, 0.01) var rumination_frost_threshold: float = 1.0
+## Number of frost flakes in the burst and seconds each flake lives.
+@export_range(10, 400, 1) var rumination_frost_amount: int = 140
+@export_range(1.0, 10.0, 0.1) var rumination_frost_lifetime: float = 4.5
+@export var rumination_frost_color: Color = Color(0.86, 0.88, 1.0)
 ## Stress value where the bar starts to throb. Pulse grows up to 100 %.
 @export_range(0.0, 1.0, 0.01) var stress_pulse_start: float = 0.5
 ## Beats per second at the start and at 100 %.
