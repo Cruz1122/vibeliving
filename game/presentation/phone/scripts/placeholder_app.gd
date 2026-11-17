@@ -24,5 +24,5 @@ func configure(id: StringName, display_name: String) -> void:
 	_title.text = display_name
 	_body.text = "Esta app llega en la tarjeta %s." % PENDING_CARD.get(id, "?")
 	var box := StyleBoxFlat.new()
-	box.bg_color = AppButton.TILE_COLORS.get(id, Color.DIM_GRAY)
+	box.bg_color = Color(0.357, 0.373, 0.78) if id == &"crews" else AppButton.TILE_COLORS.get(id, Color.DIM_GRAY)
 	_header.add_theme_stylebox_override(&"panel", box)
