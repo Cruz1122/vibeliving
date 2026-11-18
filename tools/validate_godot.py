@@ -18,16 +18,22 @@ ROOT = Path(__file__).resolve().parents[1]
 # Every entry must map a "res://game/.../*.tscn" path to a non-empty issue/reason.
 EXCLUDED_SCENES: dict[str, str] = {}
 
+# Per-step timeouts. Healthy scenes/tests finish in a few seconds; a hang (e.g. a failed
+# assert() halting in the debugger) should fail fast instead of burning the CI job budget.
+DEFAULT_SCENE_TIMEOUT = 20.0
+DEFAULT_TEST_TIMEOUT = 20.0
+DEFAULT_MAX_TIMEOUTS = 3
+
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 ERROR_LINE_RE = re.compile(
     r"^\s*(?:(?:USER|SCRIPT|SHADER)\s+)?ERROR:\s*(.+)$",
     re.MULTILINE,
 )
-TEST_FAIL_LINE_RE = re.compile(r"^\s*FAIL(?::|\s+)\s*(.+)$", re.MULTILINE)
-SCENE_COMMENT_SKIP_RE = re.compile(
-    r"^\s*[;#]\s*headless-skip\s*:(.*)$",
-    re.IGNORECASE | re.MULTILINE,
-)
+# Test failure convention: a failing test_*.gd calls quit(1). As a safety net, a line that
+# starts with an uppercase FAIL or FAILED token (followed by ":", whitespace, or end of line)
+# is also a failure even with exit code 0. Case-sensitive and line-anchored so words such as
+# "FAILSAFE", "failed", or "0 FAILED" in the middle of a line do not trip it.
+TEST_FAIL_LINE_RE = re.compile(r"^[ \t]*FAIL(?:ED)?(?=[: \t\r]|$).*$", re.MULTILINE)
 SCENE_META_SKIP_RE = re.compile(
     r'^\s*metadata/headless_skip\s*=\s*"([^"]*)"\s*$',
     re.MULTILINE,
@@ -137,20 +143,31 @@ def check_scene_exclusion(
             return True, None, f"Exclusion entry for {res_path} has an empty reason."
         return True, reason, None
 
+    # Only node metadata is supported: the Godot editor drops free-form comment lines from
+    # .tscn files when the scene is re-saved, so a comment marker would silently vanish.
     text = scene_path.read_text(encoding="utf-8", errors="replace")
-    for regex in (SCENE_COMMENT_SKIP_RE, SCENE_META_SKIP_RE):
-        match = regex.search(text)
-        if match is not None:
-            reason = match.group(1).strip()
-            if not reason:
-                return (
-                    True,
-                    None,
-                    f"In-scene exclusion marker in {res_path} requires a non-empty reason.",
-                )
-            return True, reason, None
+    match = SCENE_META_SKIP_RE.search(text)
+    if match is not None:
+        reason = match.group(1).strip()
+        if not reason:
+            return (
+                True,
+                None,
+                f"In-scene exclusion marker in {res_path} requires a non-empty reason.",
+            )
+        return True, reason, None
 
     return False, None, None
+
+
+def find_unknown_exclusions(exclusions: dict[str, str], project_root: Path) -> list[str]:
+    """Return errors for exclusion targets that do not match any res://game/**/*.tscn scene."""
+    known = {to_res_path(scene, project_root) for scene in find_scenes(project_root)}
+    return [
+        f"Scene exclusion target {target} does not match any scene under res://game/."
+        for target in sorted(exclusions)
+        if target not in known
+    ]
 
 
 def extract_error_messages(output: str, check_test_failures: bool = False) -> list[str]:
@@ -192,7 +209,10 @@ def run_godot_command(
             kind=kind,
             target=target,
             passed=False,
-            reason=f"TIMEOUT after {timeout_sec:.1f}s",
+            reason=(
+                f"TIMEOUT after {timeout_sec:.1f}s: process killed "
+                "(missing quit(), infinite loop, or a failed assert() halting in the debugger)"
+            ),
             output=partial,
         )
 
@@ -226,11 +246,30 @@ def validate_project(
     project_root: Path = ROOT,
     quit_after_frames: int = 60,
     import_timeout: float = 120.0,
-    scene_timeout: float = 30.0,
-    test_timeout: float = 60.0,
+    scene_timeout: float = DEFAULT_SCENE_TIMEOUT,
+    test_timeout: float = DEFAULT_TEST_TIMEOUT,
     extra_exclusions: dict[str, str] | None = None,
+    max_timeouts: int = DEFAULT_MAX_TIMEOUTS,
 ) -> tuple[bool, list[StepResult]]:
+    """Run all checks.
+
+    After ``max_timeouts`` timed-out scene/test steps, the remaining scene/test steps are
+    reported as failed without being launched, so a batch of hangs cannot exhaust the CI
+    job's time budget. ``max_timeouts <= 0`` disables the cap.
+    """
     results: list[StepResult] = []
+    timeouts = 0
+
+    def budget_exhausted() -> bool:
+        return 0 < max_timeouts <= timeouts
+
+    def not_run(kind: str, target: str) -> StepResult:
+        return StepResult(
+            kind=kind,
+            target=target,
+            passed=False,
+            reason=f"NOT RUN: timeout budget exhausted ({timeouts} timeout(s), --max-timeouts {max_timeouts})",
+        )
     exclusions = dict(EXCLUDED_SCENES)
     if extra_exclusions:
         exclusions.update(extra_exclusions)
@@ -283,6 +322,12 @@ def validate_project(
                 _print_step(skip_result)
             continue
 
+        if budget_exhausted():
+            skipped_run = not_run("scene", res_path)
+            results.append(skipped_run)
+            _print_step(skipped_run)
+            continue
+
         scene_result = run_godot_command(
             [
                 godot_bin,
@@ -298,6 +343,7 @@ def validate_project(
             kind="scene",
             target=res_path,
         )
+        timeouts += scene_result.reason.startswith("TIMEOUT")
         results.append(scene_result)
         _print_step(scene_result)
 
@@ -315,6 +361,11 @@ def validate_project(
 
     for test_path in test_scripts:
         res_path = to_res_path(test_path, project_root)
+        if budget_exhausted():
+            skipped_run = not_run("test", res_path)
+            results.append(skipped_run)
+            _print_step(skipped_run)
+            continue
         test_result = run_godot_command(
             [
                 godot_bin,
@@ -330,6 +381,7 @@ def validate_project(
             target=res_path,
             check_test_failures=True,
         )
+        timeouts += test_result.reason.startswith("TIMEOUT")
         results.append(test_result)
         _print_step(test_result)
 
@@ -381,14 +433,23 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--scene-timeout",
         type=float,
-        default=30.0,
-        help="Timeout in seconds per scene smoke check (default: 30).",
+        default=DEFAULT_SCENE_TIMEOUT,
+        help=f"Timeout in seconds per scene smoke check (default: {DEFAULT_SCENE_TIMEOUT:g}).",
     )
     parser.add_argument(
         "--test-timeout",
         type=float,
-        default=60.0,
-        help="Timeout in seconds per test_*.gd execution (default: 60).",
+        default=DEFAULT_TEST_TIMEOUT,
+        help=f"Timeout in seconds per test_*.gd execution (default: {DEFAULT_TEST_TIMEOUT:g}).",
+    )
+    parser.add_argument(
+        "--max-timeouts",
+        type=int,
+        default=DEFAULT_MAX_TIMEOUTS,
+        help=(
+            "Stop launching scenes/tests after this many timeouts and report the rest as NOT RUN "
+            f"(default: {DEFAULT_MAX_TIMEOUTS}; 0 disables the cap)."
+        ),
     )
     parser.add_argument(
         "--exclude-scene",
@@ -421,6 +482,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"ERROR: project.godot not found in {project_root}", file=sys.stderr)
         return 2
 
+    unknown_exclusions = find_unknown_exclusions({**EXCLUDED_SCENES, **cli_exclusions}, project_root)
+    if unknown_exclusions:
+        for err in unknown_exclusions:
+            print(f"ERROR: {err}", file=sys.stderr)
+        return 2
+
     all_passed, results = validate_project(
         godot_bin=godot_bin,
         project_root=project_root,
@@ -429,6 +496,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         scene_timeout=args.scene_timeout,
         test_timeout=args.test_timeout,
         extra_exclusions=cli_exclusions,
+        max_timeouts=args.max_timeouts,
     )
 
     scenes_passed = sum(1 for r in results if r.kind == "scene" and r.passed and not r.skipped)

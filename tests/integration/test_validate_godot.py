@@ -2,6 +2,8 @@
 """Deterministic regression tests for tools/validate_godot.py."""
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 from pathlib import Path
 import stat
@@ -168,6 +170,141 @@ class ValidateGodotRegressionTests(unittest.TestCase):
             failed_scenes = [r for r in results_empty if r.kind == "scene" and not r.passed]
             self.assertEqual(len(failed_scenes), 1)
             self.assertIn("non-empty reason", failed_scenes[0].reason)
+
+    def test_failed_line_with_exit_zero_fails(self) -> None:
+        cases = ["FAILED test_bar: expected 3 got 2", "FAIL: hunger clamp", "  FAILED", "FAIL bar"]
+        for log_line in cases:
+            with self.subTest(line=log_line), tempfile.TemporaryDirectory() as tmp:
+                project = _scaffold_temp_project(Path(tmp))
+                fake_godot = _make_executable(
+                    Path(tmp) / "fake_godot.py",
+                    f"""
+                    #!/usr/bin/env python3
+                    import sys
+                    if "-s" in sys.argv:
+                        print({log_line!r})
+                    sys.exit(0)
+                    """,
+                )
+                passed, results = validate_godot.validate_project(
+                    godot_bin=str(fake_godot),
+                    project_root=project,
+                )
+                self.assertFalse(passed)
+                test_results = [r for r in results if r.kind == "test"]
+                self.assertFalse(test_results[0].passed)
+                self.assertIn(log_line.strip(), test_results[0].reason)
+
+    def test_fail_like_words_do_not_false_positive(self) -> None:
+        output = "\n".join(
+            [
+                "FAILSAFE engaged for bar decay",
+                "failed lookups: 0",
+                "Summary: 0 FAILED, 4 passed",
+                "PASS test_ok",
+            ]
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                f"""
+                #!/usr/bin/env python3
+                import sys
+                if "-s" in sys.argv:
+                    print({output!r})
+                sys.exit(0)
+                """,
+            )
+            passed, results = validate_godot.validate_project(
+                godot_bin=str(fake_godot),
+                project_root=project,
+            )
+            self.assertTrue(passed, [r.reason for r in results if not r.passed])
+
+    def test_exclude_scene_with_unknown_path_is_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys
+                sys.exit(0)
+                """,
+            )
+            base_args = ["--godot", str(fake_godot), "--project-root", str(project)]
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                code = validate_godot.main(
+                    base_args + ["--exclude-scene", "res://game/mod/typo_scene.tscn=WIP #46"]
+                )
+            self.assertEqual(code, 2)
+            self.assertIn("res://game/mod/typo_scene.tscn", err.getvalue())
+
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                code_ok = validate_godot.main(
+                    base_args + ["--exclude-scene", "res://game/mod/ok_scene.tscn=WIP #46"]
+                )
+            self.assertEqual(code_ok, 0)
+            self.assertIn("SKIP [scene]  res://game/mod/ok_scene.tscn (WIP #46)", out.getvalue())
+
+    def test_comment_skip_marker_is_no_longer_honored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            (project / "game" / "mod" / "ok_scene.tscn").write_text(
+                '[gd_scene format=3]\n; headless-skip: WIP #46\n\n[node name="Root" type="Node"]\n',
+                encoding="utf-8",
+            )
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys
+                sys.exit(0)
+                """,
+            )
+            passed, results = validate_godot.validate_project(
+                godot_bin=str(fake_godot),
+                project_root=project,
+            )
+            self.assertTrue(passed)
+            scene_results = [r for r in results if r.kind == "scene"]
+            self.assertFalse(scene_results[0].skipped)
+
+    def test_hanging_tests_time_out_and_cap_total_time(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            tests_dir = project / "game" / "mod" / "tests"
+            for name in ("test_hang_a.gd", "test_hang_b.gd", "test_hang_c.gd"):
+                (tests_dir / name).write_text("extends SceneTree\n", encoding="utf-8")
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys, time
+                if any("test_hang" in arg for arg in sys.argv):
+                    print("SCRIPT ERROR: Assertion failed.")
+                    sys.stdout.flush()
+                    time.sleep(5.0)
+                sys.exit(0)
+                """,
+            )
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                passed, results = validate_godot.validate_project(
+                    godot_bin=str(fake_godot),
+                    project_root=project,
+                    test_timeout=0.3,
+                    max_timeouts=2,
+                )
+            self.assertFalse(passed)
+            by_target = {r.target: r for r in results}
+            for name in ("test_hang_a.gd", "test_hang_b.gd"):
+                reason = by_target[f"res://game/mod/tests/{name}"].reason
+                self.assertTrue(reason.startswith("TIMEOUT after 0.3s"), reason)
+            self.assertIn("NOT RUN: timeout budget exhausted", by_target["res://game/mod/tests/test_hang_c.gd"].reason)
+            # Tests after the cap are reported, not launched (test_ok sorts after test_hang_*).
+            self.assertIn("NOT RUN", by_target["res://game/mod/tests/test_ok.gd"].reason)
+            self.assertIn("FAIL [test]   res://game/mod/tests/test_hang_a.gd -> TIMEOUT", out.getvalue())
 
     def test_real_godot_catches_false_green_string_format_error(self) -> None:
         try:
