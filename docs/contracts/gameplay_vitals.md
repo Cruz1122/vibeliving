@@ -3,7 +3,7 @@
 - Estado: **Propuesto**
 - Responsable de implementación: **R2 (`@joseDanielRestrepoOrozco`) — `game/gameplay/`**
 - Consumidores conocidos: **R1 (`@Cruz1122`) en composición; R4 (`@GuzGuz0208`) para presentar barras y atributos, siempre a través de R1**
-- Aprobación técnica requerida: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R5 (`@altamayo02`)**
+- Aprobación técnica requerida: **R1 (`@Cruz1122`), R2 (`@joseDanielRestrepoOrozco`, dueño del estado de gameplay), R4 (`@GuzGuz0208`) y R5 (`@altamayo02`)**
 - Referencias: [`vibeliving_game_concept.md`](../sources/vibeliving_game_concept.md), [`presentation_hud.md`](presentation_hud.md)
 - Issue: [#35](https://github.com/Cruz1122/vibeliving/issues/35) (`R2-01`)
 
@@ -71,7 +71,7 @@ Los consumidores consultan el estado a través de la instancia del trabajador co
 | `get_vice_severity(vice_id: StringName) -> int` | Nivel discreto de gravedad del vicio. | Los niveles válidos y su interpretación provienen del catálogo aprobado por R5. |
 | `get_vice_ids() -> Array[StringName]` | Identificadores de vicios registrados en la instancia desde el catálogo de R5 (o `[]` si no hay catálogo cargado). | Permite a R1 iterar los vicios configurados en una sincronización inicial sin acoplarse al almacenamiento interno. |
 
-Los identificadores de barra y atributo son los de las tablas anteriores. Los identificadores y la enumeración del catálogo de vicios deben provenir de datos aprobados por R5 (`game/content/` mediante esquemas en `game/core/schemas/` según ADR-0002).
+Los identificadores de barra y atributo son los de las tablas anteriores. Los identificadores y la enumeración del catálogo de vicios deben provenir de datos aprobados por R5 (`game/content/` mediante esquemas en `game/core/schemas/` según ADR-0002). ADR-0002 sigue en estado **Propuesto** y `game/core/schemas/` aún no existe en el repositorio; esta ubicación es provisional hasta que el ADR se acepte.
 
 ### Comportamiento ante identificadores desconocidos o entradas inválidas
 
@@ -86,9 +86,11 @@ Ningún getter modifica jamás el estado autoritativo:
 
 Si una mutación interna en R2 recibe un identificador desconocido o un `float` `is_nan()`, emite `push_warning(...)`, descarta el cambio, mantiene el estado previo intacto y **no emite** `value_changed`.
 
+Si una mutación recibe un valor finito fuera de rango (por ejemplo, `< 0.0` o `> capacidad_efectiva`), la política (recortar o rechazar) es una **pregunta abierta para R2**. Valor por defecto recomendado: recortar a `[0.0, capacidad_efectiva]` (y por tanto dentro de `[0.0, 1.0]`) y emitir `push_warning(...)`; la emisión de `value_changed` sigue las reglas de emisión con el valor ya recortado.
+
 ## Notificaciones
 
-El módulo emite una única señal tipada nativa de Godot (sin `Dictionary` sin contrato ni clases envoltorio adicionales):
+El módulo emite una única señal nativa de Godot con parámetros tipados en su declaración (sin `Dictionary` sin contrato ni clases envoltorio adicionales). Los tipos de la declaración sirven como documentación y ayuda del editor; **Godot 4.7.2 no los impone en tiempo de ejecución** al llamar a `emit()` (verificado localmente: `emit()` entrega argumentos de otros tipos sin error). R2 es responsable de emitir los tipos declarados:
 
 ```gdscript
 signal value_changed(
@@ -103,7 +105,7 @@ signal value_changed(
 
 ### Categorías válidas y semántica por campo
 
-Las tres categorías canónicas de `category` son `&"bar"`, `&"attribute"` y `&"vice"`. Todos los parámetros tienen tipo primitivo estático en GDScript; cuando los campos de barra afectada no aplican (`category == &"attribute"`), se envían valores centinela explícitos:
+Las tres categorías canónicas de `category` son `&"bar"`, `&"attribute"` y `&"vice"`. Todos los parámetros se declaran con tipo primitivo en GDScript; cuando los campos de barra afectada no aplican (`category == &"attribute"`), se envían valores centinela explícitos:
 
 | `category` | `id` | `new_value` | `affected_bar_id` | `affected_bar_value` | `affected_bar_capacity` |
 |---|---|---|---|---|---|
@@ -114,8 +116,10 @@ Las tres categorías canónicas de `category` son `&"bar"`, `&"attribute"` y `&"
 ### Reglas de emisión atómica
 
 1. **Un solo aviso por cambio de vicio:** En un cambio de gravedad de vicio (`category == &"vice"`), R2 recalcula primero la capacidad efectiva de `affected_bar_id`, recorta el valor actual de esa barra si supera la nueva capacidad (`valor_actual = min(valor_actual, nueva_capacidad)`), o lo conserva sin rellenar si la capacidad sube, y a continuación emite **un único** `value_changed(&"vice", ...)`. **No** se emite un `value_changed(&"bar", ...)` adicional por ese recorte.
-2. **Supresión de no-op:** Si una operación no modifica el valor efectivo (ni la gravedad ni la capacidad/valor resultante), no se emite `value_changed`.
+2. **Supresión de no-op:** Si una operación no modifica el valor efectivo (ni la gravedad ni la capacidad/valor resultante), no se emite `value_changed`. Los `float` se comparan con `is_equal_approx(anterior, nuevo)` (tolerancia relativa por defecto de Godot); la gravedad de vicio se compara como `int` exacto.
 3. **Entrega en un solo evento a R1/R4:** Tanto en `category == &"bar"` como en `category == &"vice"`, `affected_bar_id` contiene el ID de la barra cuyo estado final (`affected_bar_value`, `affected_bar_capacity`) debe reflejarse en la presentación. Cuando `affected_bar_id == &""` (`category == &"attribute"`), el HUD de barras ignora el evento.
+4. **Emisión síncrona tras actualizar el estado:** `value_changed` se emite de forma síncrona (`emit()` directo, sin `call_deferred`) y solo después de que el estado autoritativo esté completamente actualizado; dentro del manejador, los getters ya devuelven los valores nuevos.
+5. **Reentrada (propuesto, pendiente R2):** Un listener **no debe** mutar el estado del mismo trabajador de forma síncrona dentro del manejador de `value_changed`. Si necesita reaccionar con una mutación, la difiere (`call_deferred(...)`). R2 puede detectar la reentrada con una bandera de emisión en curso; en ese caso emite `push_warning(...)` y descarta la mutación sin emitir.
 
 ## Coordinación con consumidores (R1 `AppRoot` y R4 `HUD`)
 
@@ -147,7 +151,7 @@ Para presentar la capacidad efectiva sin calcular reglas de dominio en UI, se pr
 | Método propuesto en HUD (R4) | Llamador | Comportamiento requerido |
 |---|---|---|
 | `set_bar_capacity(bar_id: StringName, capacity: float) -> void` | R1 (`AppRoot`), playgrounds/tests de R4 | Fija la capacidad efectiva visual de `bar_id` en la escala base `[0.0, 1.0]` (recortada a `[0.0, 1.0]`; `is_nan(capacity)` emite `push_warning` y se ignora; `bar_id` desconocido emite `push_warning` y se ignora). Toda barra inicia con capacidad `1.0`. |
-| `get_bar_capacity(bar_id: StringName) -> float` | Tests, diagnósticos de R1 | Devuelve la última capacidad efectiva aceptada para `bar_id` (o `1.0` / `0.0` documentado por R4 para IDs desconocidos). |
+| `get_bar_capacity(bar_id: StringName) -> float` | Tests, diagnósticos de R1 | Devuelve la última capacidad efectiva aceptada para `bar_id` Para un `bar_id` desconocido emite `push_warning(...)` y devuelve `1.0` (capacidad completa). **Propuesto; pendiente de R4.** |
 
 Mientras `hud_target` no implemente `set_bar_capacity`, `AppRoot` verifica `hud_target.has_method(&"set_bar_capacity")` antes de invocarlo y sigue entregando `set_bar_value(affected_bar_id, val)` en la escala base `[0.0, 1.0]`, preservando compatibilidad hacia atrás con `#78` y `#84`.
 
@@ -166,7 +170,7 @@ Mientras `hud_target` no implemente `set_bar_capacity`, `AppRoot` verifica `hud_
 1. **Creación e aislamiento por trabajador:** R1 (o el sistema de dominio en R2 bajo composición de R1) instancia un proveedor de estado independiente por trabajador. Si un trabajador es un `Node` y se instancia fuera del árbol o antes de `_ready`, los getters devuelven su estado inicial válido sin fallar.
 2. **Inicialización desde datos de R5:** R2 inicializa barras, capacidades (`1.0` salvo penalización inicial configurada), atributos y vicios a partir de recursos aprobados por R5. El contrato no prescribe valores iniciales ni tasas.
 3. **Sincronización inicial en R1:** Al enlazar un trabajador con el HUD (`bind_vitals_to_hud`), R1 lee `get_bar_capacity(bar_id)` y `get_bar_value(bar_id)` para las cuatro barras canónicas, empuja ambos valores al HUD y conecta `value_changed`.
-4. **Actualización atómica en ejecución:** Al cambiar una barra, un atributo o la gravedad de un vicio, R2 actualiza su estado interno garantizando `0.0 <= valor_actual <= capacidad_efectiva <= 1.0` y emite una sola señal `value_changed` con los 6 argumentos tipados.
+4. **Actualización atómica en ejecución:** Al cambiar una barra, un atributo o la gravedad de un vicio, R2 actualiza su estado interno garantizando `0.0 <= valor_actual <= capacidad_efectiva <= 1.0` y emite de forma síncrona, después de actualizar el estado, una sola señal `value_changed` con los 6 argumentos declarados (ver reglas 4 y 5 de emisión).
 5. **Liberación y desconexión:** Cuando se cambia de trabajador observado, se llama a `unbind_vitals_from_hud()` o se libera el nodo del trabajador/HUD (`_exit_tree`), R1 desconecta `value_changed` verificando `is_instance_valid(...)` para no dejar señales huérfanas ni estado global.
 
 ## Errores y decisiones pendientes
@@ -183,32 +187,38 @@ Mientras `hud_target` no implemente `set_bar_capacity`, `AppRoot` verifica `hud_
 
 ## Ejemplo de aceptación del consumidor (sincronización inicial y reducción por vicio)
 
-> **Nota:** Los números e identificadores de vicio (`&"vice_example"`, `0.85`, `0.80`, `0.70`) en este escenario son **exclusivamente ilustrativos** para verificar el flujo de integración R2 → R1 → R4 y **no** representan datos de balance de R5.
+> **Nota:** Todos los valores de este escenario son **marcadores simbólicos** (`<...>`) para verificar el flujo de integración R2 → R1 → R4. No hay números ni identificadores de vicio de balance: los valores reales provienen de datos aprobados por R5.
 
 1. **Snapshot inicial al enlazar (`bind_vitals_to_hud`):**
-   - Estado inicial en la instancia del trabajador (R2):
-     - `&"dopamine"`: `value = 0.85`, `capacity = 1.0`
-     - `&"sleep"`: `value = 0.20`, `capacity = 1.0`
-     - `&"stress"`: `value = 0.30`, `capacity = 1.0`
-     - `&"rumination"`: `value = 0.10`, `capacity = 1.0`
+   - Estado inicial en la instancia del trabajador (R2), para cada `bar_id` canónico: `value = <value_inicial>`, `capacity = <capacity_inicial>` (normalmente `1.0`, la capacidad base).
    - Al ejecutar `AppRoot.bind_vitals_to_hud(vitals, hud)`:
-     - `AppRoot` invoca en `hud` (si expone `set_bar_capacity`) `set_bar_capacity(bar_id, 1.0)` y luego `set_bar_value(bar_id, value)` para las 4 barras canónicas.
-     - El HUD refleja `get_bar_capacity(&"dopamine") == 1.0` y `get_bar_value(&"dopamine") == 0.85` sin haberse emitido ninguna señal `value_changed`.
+     - `AppRoot` invoca en `hud` (si expone `set_bar_capacity`) `set_bar_capacity(bar_id, <capacity_inicial>)` y luego `set_bar_value(bar_id, <value_inicial>)` para las 4 barras canónicas.
+     - El HUD refleja `get_bar_capacity(&"dopamine") == <capacity_inicial>` y `get_bar_value(&"dopamine") == <value_inicial>` sin haberse emitido ninguna señal `value_changed`.
 2. **Reducción de capacidad por vicio con recorte atómico (un solo evento):**
-   - El vicio ilustrativo `&"vice_example"` (asociado a `&"dopamine"`) sube a gravedad `2`, lo que reduce la capacidad efectiva de `&"dopamine"` de `1.0` a `0.70`.
-   - Como el valor actual (`0.85`) excede la nueva capacidad (`0.70`), R2 lo recorta inmediatamente a `0.70`.
+   - Un vicio `<vice_id>` asociado a `&"dopamine"` sube a la gravedad `<severity_alta>`, lo que reduce la capacidad efectiva de `&"dopamine"` a `<capacity_reducida>`, con `<capacity_reducida> < <value_inicial>`.
+   - Como el valor actual excede la nueva capacidad, R2 lo recorta inmediatamente a `<capacity_reducida>`.
    - R2 emite **una única señal**:
-     `value_changed.emit(&"vice", &"vice_example", 2.0, &"dopamine", 0.70, 0.70)`
+     `value_changed.emit(&"vice", <vice_id>, float(<severity_alta>), &"dopamine", <capacity_reducida>, <capacity_reducida>)`
      *(No se emite ninguna señal adicional con `category == &"bar"`).*
    - `AppRoot` recibe la señal y actualiza `hud`:
-     - `hud.set_bar_capacity(&"dopamine", 0.70)` (cuando `hud` implementa el método)
-     - `hud.set_bar_value(&"dopamine", 0.70)`
-   - Resultado verificable en el consumidor: `hud.get_bar_capacity(&"dopamine") == 0.70`, `hud.get_bar_value(&"dopamine") == 0.70`, y exactamente **1** notificación procesada.
+     - `hud.set_bar_capacity(&"dopamine", <capacity_reducida>)` (cuando `hud` implementa el método)
+     - `hud.set_bar_value(&"dopamine", <capacity_reducida>)`
+   - Resultado verificable en el consumidor: `hud.get_bar_capacity(&"dopamine") == <capacity_reducida>`, `hud.get_bar_value(&"dopamine") == <capacity_reducida>`, y exactamente **1** notificación procesada.
 3. **Recuperación de capacidad sin relleno automático:**
-   - Si el vicio `&"vice_example"` baja a gravedad `1` y la capacidad efectiva de `&"dopamine"` sube de `0.70` a `0.80`, el valor actual permanece en `0.70` (no se rellena).
+   - Si `<vice_id>` baja a la gravedad `<severity_baja>` y la capacidad efectiva de `&"dopamine"` sube a `<capacity_recuperada>` (`> <capacity_reducida>`), el valor actual permanece en `<capacity_reducida>` (no se rellena).
    - R2 emite **una única señal**:
-     `value_changed.emit(&"vice", &"vice_example", 1.0, &"dopamine", 0.70, 0.80)`
-   - `AppRoot` entrega `set_bar_capacity(&"dopamine", 0.80)` y `set_bar_value(&"dopamine", 0.70)`.
+     `value_changed.emit(&"vice", <vice_id>, float(<severity_baja>), &"dopamine", <capacity_reducida>, <capacity_recuperada>)`
+   - `AppRoot` entrega `set_bar_capacity(&"dopamine", <capacity_recuperada>)` y `set_bar_value(&"dopamine", <capacity_reducida>)`.
+
+## Preguntas abiertas
+
+| # | Pregunta | Responsable | Propuesta por defecto |
+|---|---|---|---|
+| 1 | Gravedad de vicio enviada como `float` en `value_changed` frente a una señal separada `vice_changed(vice_id: StringName, severity: int, ...)`. | R2 | `float(severity)` en la señal única. |
+| 2 | Vicio desconocido en `get_vice_severity`: devolver `0`. | R2 | `0` + `push_warning`. |
+| 3 | Mutación con valor finito fuera de rango: recortar o rechazar. | R2 | Recortar a `[0.0, capacidad_efectiva]` + `push_warning`. |
+| 4 | Aceptación de `set_bar_capacity` / `get_bar_capacity` en el HUD (incluido el retorno ante ID desconocido) y representación visual de la capacidad reducida. | R4 | `1.0` + `push_warning` para ID desconocido; visual a definir por R4. |
+| 5 | Dirección semántica de `sleep`, catálogo de vicios y regla de combinación de penalizaciones sobre una misma barra. | R5 | Sin propuesta; bloquea datos de balance. |
 
 ## Criterios de aceptación
 
@@ -216,7 +226,7 @@ Mientras `hud_target` no implemente `set_bar_capacity`, `AppRoot` verifica `hud_
 - [ ] Se pueden leer los cuatro atributos continuos normalizados.
 - [ ] Se puede leer el nivel discreto de cada vicio definido por datos aprobados y enumerar los IDs configurados mediante `get_vice_ids()`.
 - [ ] Una instancia de trabajador es independiente de las demás.
-- [ ] `value_changed(category, id, new_value, affected_bar_id, affected_bar_value, affected_bar_capacity)` identifica con tipos estáticos la categoría (`&"bar"`, `&"attribute"`, `&"vice"`), el elemento cambiado y su nuevo valor sin usar `Dictionary`.
+- [ ] `value_changed(category, id, new_value, affected_bar_id, affected_bar_value, affected_bar_capacity)` identifica con parámetros de tipo declarado la categoría (`&"bar"`, `&"attribute"`, `&"vice"`), el elemento cambiado y su nuevo valor sin usar `Dictionary`.
 - [ ] Un cambio de vicio notifica, en un único aviso (`category == &"vice"`), su nueva gravedad y el estado final de la barra afectada (`affected_bar_id`, `affected_bar_value`, `affected_bar_capacity`), sin emitir un aviso de barra separado.
 - [ ] Las penalizaciones reducen la capacidad, no reescalan la lectura; bajar la capacidad ajusta el valor si queda por encima y restaurar capacidad no rellena la barra.
 - [ ] Los getters e intentos de cambio ante identificadores desconocidos o `NaN` emiten `push_warning`, devuelven valores seguros por defecto y no alteran el estado autoritativo.
