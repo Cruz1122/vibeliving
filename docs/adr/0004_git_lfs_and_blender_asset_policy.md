@@ -4,7 +4,6 @@
 - Date: 2026-11-17
 - Issue: [#47](https://github.com/Cruz1122/vibeliving/issues/47) (`R1-09`)
 - Technical owner: **R1 (`@Cruz1122`)**
-- Affected owners / consumers: **R3 (`@juanDiegoR63` — `game/world/`)**, **R4 (`@GuzGuz0208` — `game/presentation/`)**
 - Related issues: `#25` (`R4-20`), `#26` (`R4-21`), `#37` (`R3-01`), `#38` (`R3-02`), `#52` (`R3-03`), `#53` (`R3-04`), `#54` (`R3-05`), `#66` (`R3-07`), `#67` (`R3-08`)
 
 ## Context
@@ -15,7 +14,7 @@ Project clarification and constraints for Sprint 2 (`#47`):
 
 1. **Source 3D models will be Blender `.blend` files:** R3 will author and commit editable `.blend` source models rather than only pre-exported runtime meshes.
 2. **10 MiB threshold for Git LFS:** The team wants a simple, deterministic Git LFS policy where only large binary assets at or above **10 MiB (`10 * 1024 * 1024 = 10,485,760` bytes)** are stored in Git LFS, while small binaries (such as 3 KB cursor PNGs, pixel-art sprites, short UI sound effects, and compact low-poly `.blend` props) stay in regular Git.
-3. **`.gitattributes` cannot express file-size conditions:** Standard Git attributes (`git-scm.com/docs/gitattributes`) match path globs only; they have no native syntax for `size >= 10 MiB`. Using wildcard LFS rules (such as `*.png filter=lfs...` or `*.blend filter=lfs...`) would force every 2 KB icon, cursor, or small prop into Git LFS storage and bandwidth quotas, and would require rewriting existing Git history or migrating already-committed assets.
+3. **`.gitattributes` cannot express file-size conditions:** Standard Git attributes (`git-scm.com/docs/gitattributes`) match path globs only; they have no native syntax for `size >= 10 MiB`. Using wildcard LFS rules (such as `*.png filter=lfs...` or `*.blend filter=lfs...`) would send every new or modified 2 KB icon, cursor, or small prop into Git LFS storage and bandwidth quotas. Adding such a rule does not require rewriting history: already-committed blobs stay in regular Git and are only converted to LFS pointers the next time each file is modified and staged, which leaves a mixed pointer/blob state across the repository until every matching file has changed (or until someone runs `git lfs migrate`, which does rewrite history).
 4. **Repository binary audit before changing attributes (`origin/dev` at `d908760` and all active branches):**
    - `game/presentation/menus/assets/fonts/fredoka_variable.ttf`: `159,184` bytes (~155 KiB)
    - `game/presentation/theme/cursor/cursor_arrow.png`: `3,005` bytes (~2.9 KiB)
@@ -25,7 +24,7 @@ Project clarification and constraints for Sprint 2 (`#47`):
 
 ## Decision Drivers
 
-- **Keep small binaries in regular Git:** Low-poly props, pixel art, UI icons, and short audio clips (`< 10 MiB`) work without LFS pointer overhead, extra HTTP round-trips, or GitHub LFS quota drain.
+- **Keep small binaries in regular Git:** Low-poly props, pixel art, UI icons, and short audio clips (`< 10 MiB`) work without LFS pointer overhead, extra HTTP round-trips, or GitHub LFS quota drain. GitHub meters Git LFS storage and bandwidth per account against a quota (see [About storage and bandwidth usage](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-storage-and-bandwidth-usage)); every LFS download counts, including CI runs.
 - **Prevent repository bloat from heavy binaries (`>= 10 MiB`):** Any `.blend` scene, multi-track/uncompressed audio file, high-resolution texture atlas, or 3D model bundle at or above `10,485,760` bytes must be offloaded to Git LFS (`filter=lfs diff=lfs merge=lfs -text`).
 - **Respect Git's path-only `.gitattributes` model:** Because `.gitattributes` cannot filter by byte size, the policy must use **exact repository-relative path tracking** (`git lfs track "game/..."`) for qualifying files instead of blind extension wildcards.
 - **Preserve existing history and text normalization:** Existing LF rules (`* text=auto eol=lf`, `*.gd`, `*.tscn`, `*.tres`, `*.godot`, `*.md`, `*.yml`, `*.yaml`, `*.py`) and existing committed binaries (`fredoka_variable.ttf`, `cursor_*.png`) must remain untouched without `git lfs migrate` history rewrites.
@@ -38,8 +37,8 @@ Project clarification and constraints for Sprint 2 (`#47`):
 - **Pros:** Follows the generic starter snippet in Godot's documentation; authors never check file sizes before `git add`.
 - **Cons:** **Rejected.**
   - Violates the 10 MiB threshold by sending 3 KB UI cursors, pixel-art sprites, and small low-poly props to Git LFS.
-  - Conflicts with already-tracked `cursor_arrow.png`, `cursor_pointer.png`, and `fredoka_variable.ttf` on `dev`, creating mixed pointer/blob states unless history is rewritten.
-  - Consumes GitHub Free/organization LFS storage and bandwidth on tiny assets.
+  - Leaves already-tracked `cursor_arrow.png`, `cursor_pointer.png`, and `fredoka_variable.ttf` on `dev` as regular blobs until they are next modified, creating mixed pointer/blob states (no history rewrite is needed, but none is undone either).
+  - Consumes the account's GitHub LFS storage and bandwidth quota on tiny assets, and every CI checkout with `lfs: true` downloads them again.
 
 ### Option 2: No Git LFS at all (store all binaries in regular Git regardless of size)
 
@@ -54,7 +53,8 @@ Project clarification and constraints for Sprint 2 (`#47`):
   - Requires zero history rewriting and zero dummy files when no `>= 10 MiB` assets exist yet.
   - Gives R3 and R4 a deterministic byte check (`10,485,760` bytes) and a single `git lfs track "<exact-path>"` command before staging.
 - **Cons:**
-  - Requires R3/R4 to check file size before committing a large binary and include the updated `.gitattributes` line in the same commit/PR.
+  - Requires R3/R4 to check file size before committing a large binary and include the updated `.gitattributes` line in the same commit/PR (CI enforces the threshold, but only after the commit exists).
+  - Exact-path rules must follow file moves and renames (see Decision §1).
 
 ## Decision
 
@@ -70,6 +70,8 @@ We adopt **Option 3**:
      game/world/<scene>/assets/<file>.blend filter=lfs diff=lfs merge=lfs -text
      ```
      Because later rules in `.gitattributes` override earlier wildcard rules (`*.blend binary`), Git applies `filter=lfs diff=lfs merge=lfs -text` exclusively to that qualifying file while keeping smaller `.blend` files in standard Git.
+- **Moving or renaming an LFS file:** An exact-path rule matches only that path. If a file covered by such a rule is moved or renamed (`git mv`, or moved in the Godot/Blender file browser), the new path no longer matches and the next staged version is stored as a regular blob. The `.gitattributes` rule MUST be updated to the new path (`git lfs untrack "<old>"` + `git lfs track "<new>"`) in the **same commit** as the move.
+- **Automated enforcement:** `tools/validate_structure.py` (run by the CI `Structure validation` job) fails when any blob staged in the index is `>= 10,485,760` bytes. It reads the stored blob size (`git ls-files --stage` + `git cat-file --batch-check`), so it needs neither `git-lfs` nor downloaded LFS objects: an LFS file is stored as a ~130-byte pointer and passes; a file with only an LFS attribute but no `git-lfs` client is stored raw and fails. Contributors can run it locally before pushing; its unit tests run with `python3 -m unittest discover -s tools`.
 - **Audited baseline (`#47`):** Because the repository currently contains `0` files `>= 10,485,760` bytes (largest binary is `fredoka_variable.ttf` at `159,184` bytes), `.gitattributes` records the policy and section header with no invented path entries.
 
 ### 2. Treatment by asset category and explicit exclusions
@@ -125,10 +127,7 @@ git lfs version
 
 ### Step-by-step: Checking and adding a new binary asset (`.blend`, `.glb`, `.ogg`, `.wav`, `.png`)
 
-1. **Ensure you never stage Blender backup files or `.godot/` cache:**
-   ```bash
-   rm -f game/world/**/*.blend1 game/world/**/*.blend2
-   ```
+1. **Never stage Blender backup files or `.godot/` cache:** Blender backups (`*.blend1`, `*.blend2`, …, and crash-recovery `*.blend@`) and `.godot/` are ignored by `.gitignore`, so `git add` skips them. Do not force-add them (`git add -f`).
 
 2. **Check the exact byte size against the 10 MiB (`10,485,760` bytes) threshold:**
    ```bash
@@ -181,7 +180,8 @@ git lfs version
     git lfs pull
     ```
 - **CI (`actions/checkout@v4`) implications:**
-  - By default, `actions/checkout@v4` has `lfs: false` (it checks out pointer files unless `with: lfs: true` is configured). As long as `0` files are tracked in LFS, CI is unaffected. Before merging the first PR that adds an exact-path LFS entry to `.gitattributes`, R1 must ensure `.github/workflows/ci.yml` sets `lfs: true` on `actions/checkout@v4` (and installs `blender` if `.blend` files are imported directly by Godot).
+  - By default, `actions/checkout@v4` has `lfs: false` (it checks out pointer files unless `with: lfs: true` is configured). As long as `0` files are tracked in LFS, CI is unaffected. Before merging the first PR that adds an exact-path LFS entry to `.gitattributes`, R1 must ensure `.github/workflows/ci.yml` sets `lfs: true` on `actions/checkout@v4` for jobs that need real file contents, such as `godot_headless` (and installs `blender` if `.blend` files are imported directly by Godot).
+  - **Bandwidth cost:** each CI checkout with `lfs: true` downloads every LFS object of that commit and counts against the account's GitHub LFS bandwidth quota ([About storage and bandwidth usage](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-storage-and-bandwidth-usage)). Only enable it on jobs that read asset contents; the `Structure validation` job does not need it (the size check reads blob sizes from Git, not LFS objects). Caching LFS objects in CI can reduce repeated downloads and is left to the CI owner.
 
 ## Consequences
 
@@ -191,9 +191,9 @@ git lfs version
   - **Explicit tool contracts:** Documents the exact `git lfs track "<path>"`, `git check-attr`, and `git lfs ls-files` verification sequence and the Godot 4.7.2 Blender dependency before R3 or R4 commits 3D/audio assets.
 - **Costs and risks:**
   - *Risk:* A contributor runs `git add` on a `>= 10 MiB` `.blend` or `.wav` file without running `git lfs track "<exact-path>"` first.
-  - *Mitigation:* PR code review checks `.gitattributes` and file sizes; if caught before merge on a feature branch, the author can unstage/amend with `git rm --cached "<path>"`, `git lfs track "<path>"`, and `git add .gitattributes "<path>"` without affecting `dev`.
-  - *Risk:* A contributor commits Blender backup files (`*.blend1`, `*.blend2`) or `.godot/` cache files.
-  - *Mitigation:* Explicitly forbidden in this ADR and `.gitattributes` comments; `.godot/` is ignored in `.gitignore`.
+  - *Mitigation:* `tools/validate_structure.py` fails CI on any staged blob `>= 10,485,760` bytes, and PR review checks `.gitattributes`. If caught before merge, the author fixes it on the feature branch (see Rollback and Recovery) without affecting `dev`.
+  - *Risk:* A contributor commits Blender backup files (`*.blend1`, `*.blend2`, `*.blend@`) or `.godot/` cache files.
+  - *Mitigation:* `.gitignore` ignores `*.blend[0-9]`, `*.blend[0-9][0-9]`, `*.blend@`, and `.godot/`; only `git add -f` would bypass it.
 
 ## Rollback and Recovery
 
@@ -211,7 +211,11 @@ git lfs version
    git add .gitattributes "game/world/path/to/small_file.blend"
    git commit --amend
    ```
-3. **Policy rollback / supersession:**
+3. **`git commit --amend` only rewrites the last commit.** If the wrong blob was introduced in an earlier commit of the branch, amending leaves it in that earlier commit, and it still reaches `dev` with a regular merge. Choose one:
+   - **Branch not pushed yet (or pushed but used only by you):** run `git rebase -i <base>` and mark the commit that added the file as `edit`, apply the commands above, then `git rebase --continue`. Pushing the result needs `git push --force-with-lease` on that personal feature branch only.
+   - **Branch shared with others:** do not rewrite it. Commit the fix on top and merge the PR with **Squash and merge**, so `dev` receives a single commit without the oversized blob.
+   - Never rewrite history on `dev`, `main`, or any branch other people have based work on.
+4. **Policy rollback / supersession:**
    - If the team later decides to switch to directory-scoped LFS (e.g., `game/world/**/heavy/*.blend`) or adjust the 10 MiB byte threshold, a superseding ADR and `.gitattributes` PR against `dev` can update the rules without rewriting prior history.
 
 ## References
@@ -219,4 +223,5 @@ git lfs version
 - Godot Engine 4.x stable — [Version control systems (Git & Git LFS)](https://docs.godotengine.org/en/stable/tutorials/best_practices/version_control_systems.html#git-lfs)
 - Godot Engine 4.x stable — [Available 3D formats: Importing `.blend` files directly within Godot](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/available_formats.html#importing-blend-files-directly-within-godot)
 - Git Documentation — [`gitattributes(5)`](https://git-scm.com/docs/gitattributes)
+- GitHub Docs — [About storage and bandwidth usage](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-storage-and-bandwidth-usage)
 - GitHub Docs — [Configuring Git Large File Storage](https://docs.github.com/en/repositories/working-with-files/managing-large-files/configuring-git-large-file-storage)
