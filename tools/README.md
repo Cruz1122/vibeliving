@@ -84,3 +84,52 @@ XDG_DATA_HOME=/tmp/vibeliving-godot-data python3 tools/export_windows.py --packa
 - [Exporting projects (CLI / headless) — Godot Stable Docs](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html)
 - [Importing 3D scenes (Blender `.blend` import) — Godot Stable Docs](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/import_configuration.html)
 - [Godot `4.7.2-stable` builds release](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable)
+
+## 3. Reproducible Linux x86_64 export (`#101`)
+
+Same flow as the Windows export, driven by the shared script [`export_demo.py`](export_demo.py). `tools/export_windows.py` remains as a backward-compatible wrapper for `tools/export_demo.py --platform windows`.
+
+- **Preset name:** `Linux` (`platform="Linux"`, `x86_64`), with the same `export_filter`, `include_filter`, and `exclude_filter` as `Windows Desktop` (dev-only scenes and tests excluded).
+- **Default output:** `build/linux/VibeLiving.x86_64` plus `build/linux/VibeLiving.pck` (gitignored `/build/`). No console wrapper is produced on Linux.
+- **Required templates:** `linux_release.x86_64` (release) or `linux_debug.x86_64` (debug) from the same official `4.7.2.stable` archive listed above, in `${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/4.7.2.stable/` together with `version.txt`.
+
+Install only the Linux templates (per-user, no root):
+
+```bash
+curl --fail --location --retry 3 \
+  'https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz' \
+  --output /tmp/godot_templates.tpz
+echo "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079  /tmp/godot_templates.tpz" | sha512sum -c -
+mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/4.7.2.stable"
+unzip -q -j /tmp/godot_templates.tpz \
+  "templates/version.txt" "templates/linux_*.x86_64" \
+  -d "${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/4.7.2.stable"
+rm /tmp/godot_templates.tpz
+```
+
+Build (validation, stale-output cleanup, ELF/GDPC header checks, and `chmod +x` on the binary are done by the script):
+
+```bash
+python3 tools/export_demo.py --platform linux                # release
+python3 tools/export_demo.py --platform linux --mode debug   # debug template
+python3 tools/export_demo.py --platform linux --check-only   # prerequisites only
+python3 tools/export_demo.py --platform linux --package-zip  # also build/linux/VibeLiving-linux-x86_64.zip
+```
+
+`--godot`, `--output` (must end with `.x86_64`), `--templates-dir`/`GODOT_TEMPLATES_DIR`, and `--check-preset` behave exactly as for Windows.
+
+Run the demo (keep `VibeLiving.pck` next to the binary):
+
+```bash
+chmod +x build/linux/VibeLiving.x86_64   # only needed if the bit was lost (e.g. copied via a non-POSIX filesystem)
+./build/linux/VibeLiving.x86_64                         # windowed
+./build/linux/VibeLiving.x86_64 --headless --quit-after 120   # smoke test, exits 0
+```
+
+The `.zip` produced by `--package-zip` stores Unix permissions, so `unzip` restores the executable bit. Distribution packaging (AppImage, Flatpak, `.deb`) is out of scope without an ADR.
+
+Unit tests for the Linux target: `python3 -m unittest tools/test_export_demo.py -v`.
+
+The manual workflow [`.github/workflows/export_linux.yml`](../.github/workflows/export_linux.yml) (`Linux desktop export`, `workflow_dispatch`) builds and uploads the `VibeLiving-linux-x86_64-<mode>` artifact.
+
+- [Exporting for Linux — Godot Stable Docs](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_linux.html)
