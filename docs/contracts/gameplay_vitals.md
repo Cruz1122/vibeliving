@@ -240,5 +240,4 @@ Las aprobaciones se registran mediante revisión del PR; no se consideran otorga
 | Fecha | Cambio | PR | Aprobación |
 |---|---|---|---|
 | 2026-11-17 | Propuesta inicial del contrato de estado, atributos, vicios y notificaciones. | #96 | Pendiente R1, R4 y R5 |
-| 2026-11-17 | Propuesta de R1 para cerrar la firma tipada de `value_changed`, semántica de campos ausentes, respuesta a IDs desconocidos, adaptación en `AppRoot.bind_vitals_to_hud`, entrega de capacidad efectiva a R4 y caso de aceptación del consumidor. | Pendiente (seguimiento a #96) | Pendiente R2, R4 y R5 |
-
+| 2026-11-17 | Propuesta de R1 para cerrar la firma tipada de `value_changed`, semántica de campos ausentes, respuesta a IDs desconocidos, adaptación en `AppRoot.bind_vitals_to_hud`, entrega de capacidad efectiva a R4 y caso de aceptación del consumidor. | #97 (seguimiento a #96) | Pendiente R2, R4 y R5 |
