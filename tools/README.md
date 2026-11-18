@@ -22,7 +22,7 @@ The root [`export_presets.cfg`](../export_presets.cfg) defines a single reproduc
 
 ### Single documented local command
 
-Once Godot `4.7.2-stable` and its matching `4.7.2.stable` Windows export templates are installed (or pointed to via `XDG_DATA_HOME` / `--templates-dir`), build the Windows executable and optional `.zip` bundle with:
+Once Godot `4.7.2-stable` and its matching `4.7.2.stable` Windows export templates are installed (or pointed to via `XDG_DATA_HOME` / `--templates-dir`, see below), build the Windows executable and optional `.zip` bundle with:
 
 ```bash
 python3 tools/export_windows.py --package-zip
@@ -34,6 +34,10 @@ Useful flags:
 - `python3 tools/export_windows.py --check-only`: verifies the Godot `4.7.2-stable` binary, `export_presets.cfg`, safe output path, and installed `4.7.2.stable` Windows export templates without running the export.
 - `python3 tools/export_windows.py --godot /path/to/godot --output build/windows/VibeLiving.exe`: runs the headless release export.
 - `python3 tools/export_windows.py --mode debug`: exports using `--export-debug` instead of `--export-release`.
+- `python3 tools/export_windows.py --templates-dir /tmp/vibeliving-godot-data/godot/export_templates/4.7.2.stable` (or `GODOT_TEMPLATES_DIR=...`): Linux/BSD only. The path must end with `godot/export_templates/4.7.2.stable`; the script derives `XDG_DATA_HOME` from it for the Godot process and rejects any other layout, because Godot has no flag to point at arbitrary template directories.
+- Template discovery checks exactly the one directory the spawned Godot will search for the given environment (`$XDG_DATA_HOME` when absolute, otherwise `~/.local/share`; `%APPDATA%\Godot` on Windows; `~/Library/Application Support/Godot` on macOS). Self-contained Godot installs (`._sc_`/`_sc_` next to the binary) are not supported.
+- Before exporting, previous `VibeLiving.exe`, `VibeLiving.pck`, and `VibeLiving.console.exe` at the output path are deleted, so artifact verification never passes on stale files.
+- The preset `exclude_filter` drops tests plus dev-only scenes not reachable from `res://game/app/main.tscn` (`game/presentation/_stubs/`, `menus_playground`, `theme_gallery`). Inspect the pack contents with `godot --headless --path . --export-pack "Windows Desktop" /tmp/check.pck` (no templates needed).
 - `python3 -m unittest tools/test_export_windows.py -v`: runs unit tests for preset, version, path, and template validation.
 
 ### Installing Godot `4.7.2-stable` export templates

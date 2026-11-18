@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import configparser
+import os
 from pathlib import Path
 import re
 import shutil
@@ -181,69 +182,97 @@ def validate_export_preset(
     }
 
 
-def candidate_template_dirs(
-    cli_templates_dir: str | None = None,
-    env: Mapping[str, str] | None = None,
-) -> list[Path]:
-    """Return ordered candidate directories where Godot 4.7.2.stable templates may live."""
-    env_map = env if env is not None else {}
-    dirs: list[Path] = []
+def _is_linux_like(platform: str) -> bool:
+    return platform.startswith(("linux", "freebsd", "openbsd", "netbsd"))
 
-    for explicit in (cli_templates_dir, env_map.get("GODOT_TEMPLATES_DIR", "").strip()):
-        if explicit:
-            p = Path(explicit).expanduser()
-            dirs.append(p)
-            if p.name != EXPECTED_TEMPLATE_VERSION:
-                dirs.append(p / EXPECTED_TEMPLATE_VERSION)
-                dirs.append(p / "godot" / "export_templates" / EXPECTED_TEMPLATE_VERSION)
 
-    xdg_data = env_map.get("XDG_DATA_HOME", "").strip()
-    if xdg_data:
-        dirs.append(Path(xdg_data).expanduser() / "godot" / "export_templates" / EXPECTED_TEMPLATE_VERSION)
+def godot_templates_dir(
+    env: Mapping[str, str],
+    platform: str = sys.platform,
+    version: str = EXPECTED_TEMPLATE_VERSION,
+) -> Path:
+    """Return the single export templates directory Godot searches for ``env`` on ``platform``.
 
-    home = Path.home()
-    dirs.append(home / ".local" / "share" / "godot" / "export_templates" / EXPECTED_TEMPLATE_VERSION)
+    Mirrors Godot's ``OS::get_data_path()`` + ``get_godot_dir_name()`` for a
+    non-self-contained editor, so the check matches exactly what the spawned
+    Godot process will look at (no extra fallbacks that Godot would ignore).
+    """
+    home = Path(env.get("HOME", "").strip() or Path.home())
+    if _is_linux_like(platform):
+        # Godot only honours XDG_DATA_HOME when it is an absolute path.
+        xdg = env.get("XDG_DATA_HOME", "").strip()
+        data_dir = Path(xdg) if xdg and Path(xdg).is_absolute() else home / ".local" / "share"
+        godot_dir = data_dir / "godot"
+    elif platform == "win32":
+        appdata = env.get("APPDATA", "").strip()
+        if not appdata:
+            raise ExportConfigError("APPDATA is not set; cannot locate Godot export templates.")
+        godot_dir = Path(appdata) / "Godot"
+    elif platform == "darwin":
+        godot_dir = home / "Library" / "Application Support" / "Godot"
+    else:
+        raise ExportConfigError(f"Unsupported host platform '{platform}' for locating Godot export templates.")
+    return godot_dir / "export_templates" / version
 
-    appdata = env_map.get("APPDATA", "").strip()
-    if appdata:
-        dirs.append(Path(appdata) / "Godot" / "export_templates" / EXPECTED_TEMPLATE_VERSION)
 
-    dirs.append(
-        home
-        / "Library"
-        / "Application Support"
-        / "Godot"
-        / "export_templates"
-        / EXPECTED_TEMPLATE_VERSION
-    )
+def xdg_data_home_for_templates_override(
+    templates_dir: str,
+    platform: str = sys.platform,
+    version: str = EXPECTED_TEMPLATE_VERSION,
+) -> Path:
+    """Validate a --templates-dir/GODOT_TEMPLATES_DIR override and return the XDG_DATA_HOME it implies.
 
-    deduped: list[Path] = []
-    seen: set[Path] = set()
-    for d in dirs:
-        resolved = d.resolve() if d.exists() else d
-        if resolved not in seen:
-            seen.add(resolved)
-            deduped.append(d)
-    return deduped
+    Godot has no CLI flag for the templates location; the only portable lever is
+    XDG_DATA_HOME on Linux/BSD hosts. The override must therefore use the exact
+    layout ``<XDG_DATA_HOME>/godot/export_templates/<version>``.
+    """
+    if not _is_linux_like(platform):
+        raise ExportConfigError(
+            "--templates-dir/GODOT_TEMPLATES_DIR is only supported on Linux/BSD hosts "
+            "(Godot locates templates via XDG_DATA_HOME there). Install the templates in "
+            "the standard per-user location for this OS instead."
+        )
+    path = Path(templates_dir).expanduser()
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    if path.parts[-3:] != ("godot", "export_templates", version):
+        raise ExportConfigError(
+            f"Templates directory '{templates_dir}' must end with 'godot/export_templates/{version}' "
+            f"(Godot only finds templates at <XDG_DATA_HOME>/godot/export_templates/{version}). "
+            f"Example: /tmp/vibeliving-godot-data/godot/export_templates/{version}"
+        )
+    return path.parents[2]
+
+
+def build_godot_environment(
+    base_env: Mapping[str, str],
+    templates_override: str | None = None,
+    platform: str = sys.platform,
+) -> dict[str, str]:
+    """Return the environment for the Godot process, applying a validated templates override."""
+    env = dict(base_env)
+    if templates_override:
+        env["XDG_DATA_HOME"] = str(
+            xdg_data_home_for_templates_override(templates_override, platform=platform)
+        )
+    return env
 
 
 def verify_export_templates(
     mode: str = "release",
-    cli_templates_dir: str | None = None,
     env: Mapping[str, str] | None = None,
+    platform: str = sys.platform,
+    required: Mapping[str, Sequence[str]] = REQUIRED_TEMPLATES,
+    target_label: str = "Windows x86_64",
 ) -> tuple[Path, list[Path]]:
-    """Locate and validate matching 4.7.2.stable Windows x86_64 export templates."""
-    if mode not in REQUIRED_TEMPLATES:
+    """Validate matching 4.7.2.stable export templates in the directory Godot will search with ``env``."""
+    if mode not in required:
         raise ExportConfigError(f"Unsupported export mode '{mode}'. Expected 'release' or 'debug'.")
 
-    required_files = REQUIRED_TEMPLATES[mode]
-    checked_paths: list[str] = []
+    required_files = required[mode]
+    template_dir = godot_templates_dir(env if env is not None else {}, platform=platform)
 
-    for template_dir in candidate_template_dirs(cli_templates_dir=cli_templates_dir, env=env):
-        checked_paths.append(str(template_dir))
-        if not template_dir.is_dir():
-            continue
-
+    if template_dir.is_dir():
         version_file = template_dir / "version.txt"
         if version_file.is_file():
             ver_text = version_file.read_text(encoding="utf-8").strip()
@@ -252,7 +281,6 @@ def verify_export_templates(
                     f"Export template version mismatch in {version_file}: "
                     f"found '{ver_text}', expected '{EXPECTED_TEMPLATE_VERSION}'."
                 )
-
         missing = [
             name for name in required_files
             if not (template_dir / name).is_file() or (template_dir / name).stat().st_size == 0
@@ -260,15 +288,38 @@ def verify_export_templates(
         if not missing:
             return template_dir.resolve(), [(template_dir / name).resolve() for name in required_files]
 
-    checked_summary = "\n  - ".join(checked_paths)
     needed_summary = ", ".join(required_files)
     raise ExportConfigError(
-        f"Missing Godot {EXPECTED_TEMPLATE_VERSION} Windows x86_64 export templates ({needed_summary}).\n"
-        f"Checked directories:\n  - {checked_summary}\n"
+        f"Missing Godot {EXPECTED_TEMPLATE_VERSION} {target_label} export templates ({needed_summary}).\n"
+        f"Godot will search: {template_dir}\n"
         f"Install them from the official release archive without modifying tracked repository files:\n"
         f"  {OFFICIAL_TEMPLATES_URL}\n"
         f"See tools/README.md for exact local and task-local cache commands."
     )
+
+
+def export_output_paths(exe_path: Path) -> tuple[Path, Path, Path]:
+    """Return the (.exe, .pck, .console.exe) paths Godot writes for a Windows export."""
+    return (
+        exe_path,
+        exe_path.with_suffix(".pck"),
+        exe_path.with_name(f"{exe_path.stem}.console.exe"),
+    )
+
+
+def remove_stale_outputs(paths: Iterable[Path]) -> list[Path]:
+    """Delete previous export outputs so artifact verification cannot pass on stale files."""
+    removed: list[Path] = []
+    for path in paths:
+        if path.is_dir() and not path.is_symlink():
+            raise ExportConfigError(f"Refusing to export: output path '{path}' is a directory.")
+        if path.exists() or path.is_symlink():
+            try:
+                path.unlink()
+            except OSError as exc:
+                raise ExportConfigError(f"Cannot remove stale export output '{path}': {exc}") from exc
+            removed.append(path)
+    return removed
 
 
 def check_blender_project_requirement(repo_root: Path = ROOT) -> list[Path]:
@@ -281,8 +332,7 @@ def check_blender_project_requirement(repo_root: Path = ROOT) -> list[Path]:
 
 def verify_exported_artifacts(exe_path: Path) -> list[Path]:
     """Verify the generated Windows PE32+ executable, .pck archive, and console wrapper."""
-    pck_path = exe_path.with_suffix(".pck")
-    console_path = exe_path.with_name(f"{exe_path.stem}.console.exe")
+    _, pck_path, console_path = export_output_paths(exe_path)
     artifacts = [exe_path, pck_path]
     if console_path.is_file():
         artifacts.append(console_path)
@@ -328,23 +378,6 @@ def package_zip_archive(artifacts: Iterable[Path], zip_path: Path, repo_root: Pa
     return resolved_zip
 
 
-def build_godot_environment(template_dir: Path, base_env: Mapping[str, str]) -> dict[str, str]:
-    """Ensure XDG_DATA_HOME points to the parent of godot/export_templates/4.7.2.stable when using a custom cache."""
-    env = dict(base_env)
-    # If template_dir is <xdg>/godot/export_templates/4.7.2.stable, point XDG_DATA_HOME to <xdg>.
-    if (
-        len(template_dir.parts) >= 4
-        and template_dir.name == EXPECTED_TEMPLATE_VERSION
-        and template_dir.parent.name == "export_templates"
-        and template_dir.parent.parent.name == "godot"
-    ):
-        xdg_candidate = template_dir.parent.parent.parent
-        default_xdg = Path.home() / ".local" / "share"
-        if xdg_candidate.resolve() != default_xdg.resolve():
-            env["XDG_DATA_HOME"] = str(xdg_candidate.resolve())
-    return env
-
-
 def run_export(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate prerequisites and build the VibeLiving Windows Desktop (x86_64) demo export."
@@ -372,7 +405,11 @@ def run_export(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--templates-dir",
-        help="Optional path to the 4.7.2.stable export templates directory (or set GODOT_TEMPLATES_DIR).",
+        help=(
+            "Linux/BSD only: templates directory laid out as "
+            "<XDG_DATA_HOME>/godot/export_templates/4.7.2.stable (or set GODOT_TEMPLATES_DIR). "
+            "XDG_DATA_HOME is derived from it for the Godot process."
+        ),
     )
     parser.add_argument(
         "--package-zip",
@@ -395,7 +432,6 @@ def run_export(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    import os
     env = dict(os.environ)
 
     try:
@@ -420,12 +456,20 @@ def run_export(argv: Sequence[str] | None = None) -> int:
     try:
         godot_bin = resolve_godot_binary(cli_godot=args.godot, env=env)
 
-        ver_proc = subprocess.run(
-            [str(godot_bin), "--version"],
-            check=True,
-            capture_output=True,
-            text=True,
+        run_env = build_godot_environment(
+            env,
+            templates_override=args.templates_dir or env.get("GODOT_TEMPLATES_DIR", "").strip() or None,
         )
+
+        try:
+            ver_proc = subprocess.run(
+                [str(godot_bin), "--version"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        except OSError as exc:
+            raise ExportConfigError(f"Cannot run Godot binary '{godot_bin}': {exc}") from exc
         godot_version = verify_godot_version(ver_proc.stdout)
 
         blend_files = check_blender_project_requirement(repo_root=ROOT)
@@ -436,12 +480,8 @@ def run_export(argv: Sequence[str] | None = None) -> int:
                 "Godot 4.7+ requires Blender >= 3.0 to import .blend files."
             )
 
-        template_dir, template_files = verify_export_templates(
-            mode=args.mode,
-            cli_templates_dir=args.templates_dir,
-            env=env,
-        )
-    except (ExportConfigError, subprocess.CalledProcessError) as exc:
+        template_dir, _ = verify_export_templates(mode=args.mode, env=run_env)
+    except (ExportConfigError, subprocess.CalledProcessError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
@@ -454,8 +494,13 @@ def run_export(argv: Sequence[str] | None = None) -> int:
         print("OK: Windows export prerequisites and templates verified (--check-only).")
         return 0
 
-    output_exe.parent.mkdir(parents=True, exist_ok=True)
-    run_env = build_godot_environment(template_dir, env)
+    try:
+        output_exe.parent.mkdir(parents=True, exist_ok=True)
+        for stale in remove_stale_outputs(export_output_paths(output_exe)):
+            print(f"Removed stale:    {stale}")
+    except (ExportConfigError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
 
     export_flag = "--export-release" if args.mode == "release" else "--export-debug"
     cmd = [
@@ -468,7 +513,11 @@ def run_export(argv: Sequence[str] | None = None) -> int:
         str(output_exe),
     ]
     print(f"Running: {' '.join(cmd)}")
-    proc = subprocess.run(cmd, cwd=str(ROOT), env=run_env)
+    try:
+        proc = subprocess.run(cmd, check=False, cwd=str(ROOT), env=run_env)
+    except OSError as exc:
+        print(f"ERROR: Cannot run Godot binary '{godot_bin}': {exc}", file=sys.stderr)
+        return 1
     if proc.returncode != 0:
         print(f"ERROR: Godot export exited with code {proc.returncode}.", file=sys.stderr)
         return proc.returncode

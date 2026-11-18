@@ -2,9 +2,15 @@
 """Unit tests for tools/export_windows.py validation and error-handling logic."""
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import os
 from pathlib import Path
+import re
+import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 from tools import export_windows
@@ -72,41 +78,165 @@ class ExportWindowsValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(export_windows.ExportConfigError, "x86_64"):
                 export_windows.validate_export_preset(cfg, repo_root=root)
 
-    def test_verify_export_templates_diagnostics_and_match(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            empty_dir = Path(tmp) / "empty"
-            with self.assertRaisesRegex(
-                export_windows.ExportConfigError,
-                r"Missing Godot 4\.7\.2\.stable Windows x86_64 export templates",
-            ):
-                export_windows.verify_export_templates(
-                    mode="release",
-                    cli_templates_dir=str(empty_dir),
-                    env={"XDG_DATA_HOME": str(empty_dir)},
-                )
-
-            tpl_dir = Path(tmp) / "godot" / "export_templates" / "4.7.2.stable"
-            tpl_dir.mkdir(parents=True)
-            (tpl_dir / "version.txt").write_text("4.7.2.stable\n", encoding="utf-8")
-            for name in export_windows.REQUIRED_TEMPLATES["release"]:
+    @staticmethod
+    def _make_templates(tpl_dir: Path, version: str = "4.7.2.stable") -> None:
+        tpl_dir.mkdir(parents=True, exist_ok=True)
+        (tpl_dir / "version.txt").write_text(f"{version}\n", encoding="utf-8")
+        for files in export_windows.REQUIRED_TEMPLATES.values():
+            for name in files:
                 (tpl_dir / name).write_bytes(b"MZ" + b"\x00" * 64)
 
-            found_dir, files = export_windows.verify_export_templates(
-                mode="release",
-                cli_templates_dir=str(tpl_dir),
-                env={},
-            )
-            self.assertEqual(found_dir, tpl_dir.resolve())
-            self.assertEqual(len(files), 2)
+    def test_godot_templates_dir_mirrors_godot_search_rules(self) -> None:
+        tail = Path("godot/export_templates/4.7.2.stable")
+        self.assertEqual(
+            export_windows.godot_templates_dir({"HOME": "/home/u"}, platform="linux"),
+            Path("/home/u/.local/share") / tail,
+        )
+        self.assertEqual(
+            export_windows.godot_templates_dir(
+                {"HOME": "/home/u", "XDG_DATA_HOME": "/data"}, platform="linux"
+            ),
+            Path("/data") / tail,
+        )
+        # Godot ignores a relative XDG_DATA_HOME and falls back to ~/.local/share.
+        self.assertEqual(
+            export_windows.godot_templates_dir(
+                {"HOME": "/home/u", "XDG_DATA_HOME": "rel/data"}, platform="linux"
+            ),
+            Path("/home/u/.local/share") / tail,
+        )
+        self.assertEqual(
+            export_windows.godot_templates_dir({"APPDATA": "C:/AppData"}, platform="win32"),
+            Path("C:/AppData/Godot/export_templates/4.7.2.stable"),
+        )
+        self.assertEqual(
+            export_windows.godot_templates_dir({"HOME": "/Users/u"}, platform="darwin"),
+            Path("/Users/u/Library/Application Support/Godot/export_templates/4.7.2.stable"),
+        )
 
-            (tpl_dir / "version.txt").write_text("4.6.0.stable\n", encoding="utf-8")
-            with self.assertRaisesRegex(export_windows.ExportConfigError, "version mismatch"):
+    def test_verify_export_templates_only_checks_dir_godot_will_search(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            xdg = Path(tmp) / "xdg"
+            self._make_templates(home / ".local/share/godot/export_templates/4.7.2.stable")
+            # Templates exist in ~/.local/share, but XDG_DATA_HOME points elsewhere:
+            # Godot would not find them, so the check must fail too.
+            with self.assertRaisesRegex(export_windows.ExportConfigError, re.escape(str(xdg))):
                 export_windows.verify_export_templates(
                     mode="release",
-                    cli_templates_dir=str(tpl_dir),
-                    env={},
+                    env={"HOME": str(home), "XDG_DATA_HOME": str(xdg)},
+                    platform="linux",
+                )
+            found_dir, files = export_windows.verify_export_templates(
+                mode="release", env={"HOME": str(home)}, platform="linux"
+            )
+            self.assertEqual(found_dir, (home / ".local/share/godot/export_templates/4.7.2.stable").resolve())
+            self.assertEqual(len(files), 2)
+
+    def test_verify_export_templates_rejects_version_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tpl_dir = Path(tmp) / "godot" / "export_templates" / "4.7.2.stable"
+            self._make_templates(tpl_dir, version="4.6.0.stable")
+            with self.assertRaisesRegex(export_windows.ExportConfigError, "version mismatch"):
+                export_windows.verify_export_templates(
+                    mode="release", env={"XDG_DATA_HOME": tmp}, platform="linux"
                 )
 
+    def test_templates_override_requires_xdg_layout(self) -> None:
+        for bad in ("/x/4.7.2.stable", "/x/export_templates/4.7.2.stable", "/x/godot/export_templates/4.7.1.stable"):
+            with self.subTest(path=bad), self.assertRaisesRegex(
+                export_windows.ExportConfigError, "must end with 'godot/export_templates/4.7.2.stable'"
+            ):
+                export_windows.build_godot_environment({}, templates_override=bad, platform="linux")
+        with self.assertRaisesRegex(export_windows.ExportConfigError, "only supported on Linux"):
+            export_windows.build_godot_environment(
+                {}, templates_override="/x/godot/export_templates/4.7.2.stable", platform="win32"
+            )
+
+    def test_build_godot_environment_derives_xdg_data_home(self) -> None:
+        base = {"HOME": "/home/u", "XDG_DATA_HOME": "/old", "PATH": "/bin"}
+        env = export_windows.build_godot_environment(
+            base,
+            templates_override="/tmp/cache/godot/export_templates/4.7.2.stable/",
+            platform="linux",
+        )
+        self.assertEqual(env["XDG_DATA_HOME"], str(Path("/tmp/cache")))
+        self.assertEqual(env["PATH"], "/bin")
+        self.assertEqual(base["XDG_DATA_HOME"], "/old")  # input not mutated
+        self.assertEqual(
+            export_windows.godot_templates_dir(env, platform="linux"),
+            Path("/tmp/cache/godot/export_templates/4.7.2.stable"),
+        )
+        self.assertEqual(export_windows.build_godot_environment(base, platform="linux"), base)
+
+    def test_remove_stale_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "VibeLiving.exe"
+            paths = export_windows.export_output_paths(exe)
+            for p in paths[:2]:
+                p.write_bytes(b"old")
+            removed = export_windows.remove_stale_outputs(paths)
+            self.assertEqual(removed, list(paths[:2]))
+            self.assertFalse(any(p.exists() for p in paths))
+
+            paths[1].mkdir()
+            with self.assertRaisesRegex(export_windows.ExportConfigError, "is a directory"):
+                export_windows.remove_stale_outputs(paths)
+
+
+@unittest.skipIf(sys.platform == "win32", "fake Godot binary is a POSIX shell script")
+class RunExportTests(unittest.TestCase):
+    def _fake_godot(self, tmp: Path, body: str) -> Path:
+        godot = tmp / "godot"
+        godot.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        godot.chmod(0o755)
+        return godot
+
+    def _run(self, argv: list[str]) -> tuple[int, str]:
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {}, clear=False), redirect_stderr(err), redirect_stdout(io.StringIO()):
+            os.environ.pop("GODOT_TEMPLATES_DIR", None)
+            code = export_windows.run_export(argv)
+        return code, err.getvalue()
+
+    def test_non_executable_godot_reports_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            godot = Path(tmp) / "godot"
+            godot.write_text("not a binary", encoding="utf-8")
+            godot.chmod(0o644)
+            code, err = self._run(["--godot", str(godot), "--check-only"])
+            self.assertEqual(code, 1)
+            self.assertIn("ERROR: Cannot run Godot binary", err)
+
+    def test_export_does_not_pass_on_stale_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            tpl = tmp / "data" / "godot" / "export_templates" / "4.7.2.stable"
+            ExportWindowsValidationTests._make_templates(tpl)
+            # Fake Godot: reports the right version, "exports" successfully but writes nothing.
+            godot = self._fake_godot(tmp, 'echo "4.7.2.stable.official.ed1daf0bf"\nexit 0\n')
+            out = tmp / "out" / "VibeLiving.exe"
+            out.parent.mkdir()
+            out.write_bytes(b"MZ stale")
+            out.with_suffix(".pck").write_bytes(b"GDPC stale")
+            code, err = self._run(
+                ["--godot", str(godot), "--templates-dir", str(tpl), "--output", str(out)]
+            )
+            self.assertEqual(code, 1)
+            self.assertIn("was not created or is empty", err)
+            self.assertFalse(out.exists())
+
+    def test_rejects_non_xdg_templates_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            godot = self._fake_godot(Path(tmp), 'echo "4.7.2.stable.official.ed1daf0bf"\n')
+            code, err = self._run(
+                ["--godot", str(godot), "--templates-dir", f"{tmp}/4.7.2.stable", "--check-only"]
+            )
+            self.assertEqual(code, 1)
+            self.assertIn("ERROR: Templates directory", err)
+
+
+class ExportWindowsArtifactTests(unittest.TestCase):
     def test_verify_exported_artifacts_and_package_zip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
