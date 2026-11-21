@@ -24,7 +24,7 @@ Selecciona `Rig_Humano` en el Outliner. En Propiedades del objeto, abre Propieda
 | Superior | 1–8 | 1–2 |
 | Inferior | 1–8, pantalones | 1–8, pantalones adaptados. 9–10, faldas |
 | Peinado | 1–4 | 1–2 |
-| Glasses | 1–3 | 1–3, adaptados |
+| Lentes | 1–3 | 1–3, adaptados |
 
 El valor 0 retira la pieza seleccionada. El cuerpo ajusta automáticamente la visibilidad de la piel cubierta por la ropa.
 
@@ -79,3 +79,9 @@ Las previsualizaciones muestran los personajes vestidos durante la animación de
 Las diez prendas superiores usan una única malla continua derivada de la superficie del maniquí. Los cuellos, botones, bolsillos, corbatín y solapas del esmoquin están impresos en una textura de frente y espalda integrada en el archivo. Las camisas conservan los pesos del cuerpo para seguir sus movimientos.
 
 Las imágenes de las camisas también están disponibles en [`Textures/Shirts`](Textures/Shirts/). Los personajes completos de `Ready_to_Animate` incluyen estas versiones actualizadas.
+
+## Revisión visual V3 · 18 de noviembre de 2026
+
+Se reconstruyeron los dos cuerpos, las veinte prendas y los seis peinados. Cabeza con mentón, nariz y orejas; hombros integrados, silueta femenina diferenciada y cinco tonos de piel. Los detalles de las camisas y pantalones son texturas; no hay solapas ni botones flotantes. Las texturas están empaquetadas y disponibles en Textures/Shirts y Textures/Pants.
+
+Los personajes completos incluyen la acción Sentarse (1–18 transición, 18–36 sentado), además de Caminar y Reposo. Las faldas usan pesos para pelvis y muslos y una máscara de piel cubierta. Se comprobaron todas las opciones en tres poses de Caminar, coordenadas finitas y pesos normalizados. Estas pruebas no sustituyen revisar las animaciones definitivas del juego, especialmente poses extremas y faldas.
