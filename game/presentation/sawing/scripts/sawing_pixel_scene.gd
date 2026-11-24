@@ -251,9 +251,12 @@ func _draw_hands(cx: int) -> void:
 		var c := grip + Vector2(s * 8.0, 5.0)                                   # fist center (outside, low)
 		# Forearm and sleeve down to the bottom edge, leaning outward.
 		var wrist := c + Vector2(s * 3.0, 6.0)
-		_facet(PackedVector2Array([wrist + Vector2(-6 * s, -1), wrist + Vector2(6 * s, -2), wrist + Vector2(15 * s, _H - wrist.y + 1), wrist + Vector2(-1 * s, _H - wrist.y + 1)]), SKIN_SHADE)
-		var cuff := wrist + Vector2(s * 3.0, 6.0)
-		_facet(PackedVector2Array([cuff + Vector2(-8 * s, 0), cuff + Vector2(8 * s, -1), cuff + Vector2(20 * s, _H - cuff.y + 2), cuff + Vector2(-3 * s, _H - cuff.y + 2)]), SLEEVE)
+		# Polygons always end below the strip's bottom edge, never above their top.
+		var arm_bottom: float = maxf(_H + 1.0, wrist.y + 4.0) - wrist.y
+		_facet(PackedVector2Array([wrist + Vector2(-6 * s, -1), wrist + Vector2(6 * s, -2), wrist + Vector2(15 * s, arm_bottom), wrist + Vector2(-1 * s, arm_bottom)]), SKIN_SHADE)
+		var cuff := wrist + Vector2(s * 3.0, minf(6.0, _H - wrist.y - 1.0))
+		var sleeve_bottom: float = maxf(_H + 2.0, cuff.y + 4.0) - cuff.y
+		_facet(PackedVector2Array([cuff + Vector2(-8 * s, 0), cuff + Vector2(8 * s, -1), cuff + Vector2(20 * s, sleeve_bottom), cuff + Vector2(-3 * s, sleeve_bottom)]), SLEEVE)
 		draw_colored_polygon(PackedVector2Array([cuff + Vector2(-8 * s, 0), cuff + Vector2(8 * s, -1), cuff + Vector2(8 * s, 1), cuff + Vector2(-8 * s, 2)]), SLEEVE_LIGHT)
 		# Back of the hand (big, flat-shaded).
 		var back := PackedVector2Array([c + Vector2(-7 * s, -8), c + Vector2(4 * s, -9), c + Vector2(10 * s, -4), c + Vector2(10 * s, 5), c + Vector2(5 * s, 10), c + Vector2(-6 * s, 9), c + Vector2(-9 * s, 2)])
