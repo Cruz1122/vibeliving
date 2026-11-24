@@ -220,59 +220,54 @@ func _draw_log_front(cx: int) -> void:
 		_rect(x, _H - 2 - (k % 3), 2, 1, WOOD_LIGHT)
 
 
-## Chunky blade with big teeth and big red D handles at both ends.
+## Thick blade with big teeth and tall red D handles centered on it (mockup).
 func _draw_saw(cx: int) -> void:
-	var y: int = _oy + 24
+	var y: int = _oy + 22
 	var left: int = cx - 28
 	var right: int = cx + 28
-	_rect(left, y - 1, right - left, 7, INK)
-	_rect(left + 1, y, right - left - 2, 5, STEEL)
+	_rect(left, y - 1, right - left, 9, INK)
+	_rect(left + 1, y, right - left - 2, 7, STEEL)
 	_rect(left + 1, y, right - left - 2, 1, STEEL_LIGHT)
-	_rect(left + 1, y + 4, right - left - 2, 1, STEEL_DARK)
+	_rect(left + 1, y + 5, right - left - 2, 1, STEEL_DARK)
 	for t in range(left + 1, right - 2, 4):   # big teeth
-		_rect(t, y + 6, 3, 1, INK)
-		_rect(t + 1, y + 7, 1, 1, INK)
-		_rect(t, y + 5, 3, 1, STEEL)
-	for hx in [left - 9, right]:
-		_rect(hx - 1, y - 8, 11, 20, INK)
-		_rect(hx, y - 7, 9, 18, HANDLE)
-		_rect(hx, y - 7, 9, 1, HANDLE_LIGHT)
-		_rect(hx, y - 7, 1, 18, HANDLE_LIGHT)
-		_rect(hx + 8, y - 7, 1, 18, HANDLE_DARK)
-		_rect(hx + 3, y - 3, 3, 10, INK)   # the hole of the D
+		_rect(t, y + 8, 3, 1, INK)
+		_rect(t + 1, y + 9, 1, 1, INK)
+		_rect(t, y + 7, 3, 1, STEEL_DARK)
+	for hx in [left - 10, right]:
+		_rect(hx - 1, y - 6, 12, 20, INK)
+		_rect(hx, y - 5, 10, 18, HANDLE)
+		_rect(hx, y - 5, 10, 1, HANDLE_LIGHT)
+		_rect(hx, y - 5, 1, 18, HANDLE_LIGHT)
+		_rect(hx + 9, y - 5, 1, 18, HANDLE_DARK)
+		_rect(hx, y + 12, 10, 1, HANDLE_DARK)
+		_rect(hx + 3, y - 2, 4, 12, INK)   # the hole of the D
 
 
-## Two big hands from the bottom corners, wrapped around the outer side of each
-## handle (back of the hand toward the player, fingers over the grip, thumb on top).
+## Two hands entering from the sides like the mockup: the forearm rises from the
+## bottom corner, the back of the hand stays outside the handle and only the thumb
+## goes into the hole of the D to hold the saw.
 func _draw_hands(cx: int) -> void:
+	var y: int = _oy + 22
 	for side in [-1, 1]:
 		var s: float = float(side)
-		var grip := Vector2(cx - 33.5 if side < 0 else cx + 32.5, _oy + 26)   # handle center
-		var c := grip + Vector2(s * 8.0, 5.0)                                   # fist center (outside, low)
-		# Forearm and sleeve down to the bottom edge, leaning outward.
-		var wrist := c + Vector2(s * 3.0, 6.0)
-		# Polygons always end below the strip's bottom edge, never above their top.
-		var arm_bottom: float = maxf(_H + 1.0, wrist.y + 4.0) - wrist.y
-		_facet(PackedVector2Array([wrist + Vector2(-6 * s, -1), wrist + Vector2(6 * s, -2), wrist + Vector2(15 * s, arm_bottom), wrist + Vector2(-1 * s, arm_bottom)]), SKIN_SHADE)
-		var cuff := wrist + Vector2(s * 3.0, minf(6.0, _H - wrist.y - 1.0))
-		var sleeve_bottom: float = maxf(_H + 2.0, cuff.y + 4.0) - cuff.y
-		_facet(PackedVector2Array([cuff + Vector2(-8 * s, 0), cuff + Vector2(8 * s, -1), cuff + Vector2(20 * s, sleeve_bottom), cuff + Vector2(-3 * s, sleeve_bottom)]), SLEEVE)
-		draw_colored_polygon(PackedVector2Array([cuff + Vector2(-8 * s, 0), cuff + Vector2(8 * s, -1), cuff + Vector2(8 * s, 1), cuff + Vector2(-8 * s, 2)]), SLEEVE_LIGHT)
-		# Back of the hand (big, flat-shaded).
-		var back := PackedVector2Array([c + Vector2(-7 * s, -8), c + Vector2(4 * s, -9), c + Vector2(10 * s, -4), c + Vector2(10 * s, 5), c + Vector2(5 * s, 10), c + Vector2(-6 * s, 9), c + Vector2(-9 * s, 2)])
-		_facet(back, SKIN)
-		draw_colored_polygon(PackedVector2Array([c + Vector2(-7 * s, -8), c + Vector2(4 * s, -9), c + Vector2(10 * s, -4), c + Vector2(-2 * s, -2)]), SKIN_LIGHT)
-		draw_colored_polygon(PackedVector2Array([c + Vector2(10 * s, 5), c + Vector2(5 * s, 10), c + Vector2(-6 * s, 9), c + Vector2(0, 4)]), SKIN_SHADE)
-		# Four fingers wrapped over the front of the grip.
-		for k in 3:   # over the lower part of the grip; the red D shows above
-			var fy: int = int(grip.y) + k * 4
-			var fx: int = int(grip.x) - 4
-			_rect(fx - 1, fy - 1, 10, 5, INK)
-			_rect(fx, fy, 8, 3, SKIN)
-			_rect(fx, fy, 8, 1, SKIN_LIGHT)
-			_rect(fx + (0 if side > 0 else 6), fy, 2, 3, SKIN_SHADE)   # knuckle side
-		# Thumb over the top of the handle.
-		_facet(PackedVector2Array([c + Vector2(-3 * s, -8), c + Vector2(-11 * s, -7), c + Vector2(-12 * s, -4), c + Vector2(-5 * s, -4)]), SKIN_LIGHT)
+		var grip := Vector2((cx - 33.0) if side < 0 else (cx + 33.0), y + 4.0)   # center of the D hole
+		var at := func(dx: float, dy: float) -> Vector2: return grip + Vector2(dx * s, dy)
+		# Forearm from the wrist down to the bottom corner, then the sleeve.
+		var w1: Vector2 = at.call(11.0, 6.0)
+		var w2: Vector2 = at.call(16.0, 0.0)
+		var b1 := Vector2(grip.x + 22.0 * s, _H + 1.0)
+		var b2 := Vector2(grip.x + 38.0 * s, _H + 1.0)
+		_facet(PackedVector2Array([w1, w2, b2, b1]), SKIN_SHADE)
+		var c1: Vector2 = w1.lerp(b1, 0.5)
+		var c2: Vector2 = w2.lerp(b2, 0.5)
+		_facet(PackedVector2Array([c1, c2, b2 + Vector2(2 * s, 1), b1 + Vector2(-1 * s, 1)]), SLEEVE)
+		draw_colored_polygon(PackedVector2Array([c1, c2, c2 + Vector2(0, 1.5), c1 + Vector2(0, 1.5)]), SLEEVE_LIGHT)
+		# Hand: a flat-shaded wedge pointing at the handle, thumb tip in the hole.
+		var hand := PackedVector2Array([at.call(-1.0, -2.0), at.call(5.0, -5.0), at.call(13.0, -4.0), at.call(17.0, 1.0), at.call(13.0, 7.0), at.call(4.0, 5.0), at.call(-1.0, 2.0)])
+		_facet(hand, SKIN)
+		draw_colored_polygon(PackedVector2Array([at.call(-1.0, -2.0), at.call(5.0, -5.0), at.call(13.0, -4.0), at.call(9.0, -1.0), at.call(1.0, -1.0)]), SKIN_LIGHT)
+		draw_colored_polygon(PackedVector2Array([at.call(4.0, 5.0), at.call(-1.0, 2.0), at.call(1.0, 1.0), at.call(9.0, 3.0), at.call(13.0, 7.0)]), SKIN_SHADE)
+		draw_line(at.call(6.0, -3.0), at.call(11.0, 2.0), SKIN_SHADE, 1.0)   # knuckle crease
 
 
 # --- Pile --------------------------------------------------------------------------
