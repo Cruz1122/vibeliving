@@ -18,6 +18,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Teams-like violet of the home icon.
 const CREWS := Color(0.357, 0.373, 0.78)        # 5B5FC7
 const CREWS_DEEP := Color(0.24, 0.18, 0.62)     # 3D2E9E
+const CREWS_LIGHT := Color(0.588, 0.663, 1.0)   # 96A9FF
 const AVATAR_COLORS: Array[Color] = [
 	Color(0.357, 0.373, 0.78), Color(0.961, 0.635, 0.039), Color(0.298, 0.765, 0.353),
 	Color(0.184, 0.502, 0.929), Color(1.0, 0.435, 0.682), Color(0.635, 0.349, 0.969),
@@ -28,10 +29,17 @@ const AVATAR_COLORS: Array[Color] = [
 
 var _messages: Array[Dictionary] = []   # newest first: {id, sender, body, unread}
 var _offers: Array[Dictionary] = []     # {id, client, summary, payment, deadline, pending}
+## Turns off the entry animation of new rows and cards.
+@export var reduce_motion: bool = false
+
 var _open_sender: String = ""
+var _seen: Dictionary[String, bool] = {}   # animation keys already shown
 var _rows: Dictionary[String, Button] = {}
 
 var _title: Label
+var _subtitle: Label
+var _logo: Control
+var _composer: PanelContainer
 var _back: Button
 var _unread_pill: PanelContainer
 var _unread_label: Label
@@ -160,14 +168,35 @@ func _build() -> void:
 	_back.custom_minimum_size = Vector2(52, 52)
 	_back.add_theme_font_size_override(&"font_size", 40)
 	_back.pressed.connect(close_conversation)
+	for state in [&"normal", &"hover", &"pressed", &"focus"]:
+		var back_style := _box(Color(1, 1, 1, 0.0 if state == &"normal" else 0.18), 0 if state != &"focus" else 3, Palette.BRAND_YELLOW, [], 26)
+		_back.add_theme_stylebox_override(state, back_style)
+	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
+		_back.add_theme_color_override(color_name, Color.WHITE)
 	row.add_child(_back)
+	_logo = Control.new()
+	_logo.name = "HeaderLogo"
+	_logo.custom_minimum_size = Vector2(52, 52)
+	_logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_logo.draw.connect(_draw_header_logo)
+	row.add_child(_logo)
+	var titles := VBoxContainer.new()
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.alignment = BoxContainer.ALIGNMENT_CENTER
+	titles.add_theme_constant_override(&"separation", -4)
+	row.add_child(titles)
 	_title = Label.new()
 	_title.theme_type_variation = &"BoldLabel"
-	_title.add_theme_font_size_override(&"font_size", 34)
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.add_theme_font_size_override(&"font_size", 30)
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(_title)
+	titles.add_child(_title)
+	_subtitle = Label.new()
+	_subtitle.name = "Subtitle"
+	_subtitle.add_theme_font_size_override(&"font_size", 17)
+	_subtitle.add_theme_color_override(&"font_color", Color(1, 1, 1, 0.78))
+	_subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	titles.add_child(_subtitle)
 	_unread_pill = PanelContainer.new()
 	_unread_pill.name = "UnreadPill"
 	_unread_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -190,6 +219,41 @@ func _build() -> void:
 	_chat.add_theme_constant_override(&"separation", 12)
 	_chat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_chat_scroll.get_child(0).add_child(_chat)
+	_chat_scroll.offset_bottom = -78
+	_build_composer()
+
+
+## Reply bar of the conversation, disabled on purpose (the GCD has no replies).
+func _build_composer() -> void:
+	_composer = PanelContainer.new()
+	_composer.name = "Composer"
+	_composer.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_composer.offset_top = -72
+	_composer.offset_left = 12
+	_composer.offset_right = -12
+	_composer.offset_bottom = -8
+	_composer.add_theme_stylebox_override(&"panel", _box(Color(0.106, 0.106, 0.141, 0.95), 3, Palette.OUTLINE, [], 30, 6, 18))
+	add_child(_composer)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 10)
+	_composer.add_child(row)
+	var field := Label.new()
+	field.name = "ComposerHint"
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.theme_type_variation = &"MutedLabel"
+	field.add_theme_font_size_override(&"font_size", 19)
+	field.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	field.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	field.text = "Responder no está disponible"
+	row.add_child(field)
+	var send := Control.new()
+	send.custom_minimum_size = Vector2(46, 46)
+	send.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	send.draw.connect(func() -> void:
+		var c: Vector2 = send.size * 0.5
+		send.draw_circle(c, 23.0, Color(CREWS, 0.45))
+		send.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, -11), c + Vector2(12, 0), c + Vector2(-9, 11), c + Vector2(-5, 0)]), Color(1, 1, 1, 0.55)))
+	row.add_child(send)
 
 
 func _make_scroll(node_name: String) -> ScrollContainer:
@@ -215,6 +279,13 @@ func _rebuild() -> void:
 		_open_sender = ""
 	_back.visible = in_chat
 	_title.text = _open_sender if in_chat else "Crews"
+	var chats: int = get_conversations().size()
+	if in_chat:
+		_subtitle.text = "No molestar · siempre"
+	else:
+		_subtitle.text = "%d %s · %d %s" % [chats, "chat" if chats == 1 else "chats", _offers.size(), "oferta" if _offers.size() == 1 else "ofertas"]
+	_logo.queue_redraw()
+	_composer.visible = in_chat
 	var unread: int = get_unread_total()
 	_unread_pill.visible = unread > 0 and not in_chat
 	_unread_label.text = "%d sin leer" % unread
@@ -227,6 +298,7 @@ func _rebuild() -> void:
 		_build_chat()
 	else:
 		_build_list()
+	_animate_new(_chat if in_chat else _list)
 
 
 func _build_list() -> void:
@@ -237,11 +309,17 @@ func _build_list() -> void:
 	_list.add_child(_section("Chats"))
 	var conversations: Array[Dictionary] = get_conversations()
 	if conversations.is_empty():
+		var art := Control.new()
+		art.name = "EmptyArt"
+		art.custom_minimum_size = Vector2(0, 170)
+		art.draw.connect(_draw_empty_art.bind(art))
+		_list.add_child(art)
 		var empty := Label.new()
 		empty.name = "Empty"
 		empty.theme_type_variation = &"MutedLabel"
 		empty.add_theme_font_size_override(&"font_size", 20)
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.text = "Sin mensajes. Disfruta el silencio mientras dure."
 		_list.add_child(empty)
 	for conversation in conversations:
@@ -253,25 +331,40 @@ func _build_chat() -> void:
 	for message in _messages:
 		if message["sender"] == _open_sender:
 			bodies.push_front(message)
-	for message in bodies:
+	var day := Label.new()
+	day.theme_type_variation = &"MutedLabel"
+	day.add_theme_font_size_override(&"font_size", 17)
+	day.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	day.text = "Hoy"
+	_chat.add_child(day)
+	for i in bodies.size():
+		var message: Dictionary = bodies[i]
+		var line := HBoxContainer.new()
+		line.name = "Line_%s" % message["id"]
+		line.add_theme_constant_override(&"separation", 8)
+		line.set_meta(&"anim_key", "bubble:%s" % message["id"])
+		_chat.add_child(line)
+		if i == 0:
+			var face := _avatar(_open_sender, 40)
+			face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			line.add_child(face)
+		else:
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(40, 0)
+			line.add_child(gap)
 		var bubble := PanelContainer.new()
 		bubble.name = "Bubble_%s" % message["id"]
 		bubble.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		bubble.custom_minimum_size = Vector2(0, 0)
-		bubble.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.1), 2, Palette.PANEL_BORDER, [], 18, 14, 16))
+		var style := _box(Color(0.2, 0.19, 0.3, 0.96), 3, Palette.OUTLINE, [], 20, 12, 16)
+		style.corner_radius_top_left = 6 if i == 0 else 20   # the "tail" of the first bubble
+		bubble.add_theme_stylebox_override(&"panel", style)
 		var text := Label.new()
-		text.custom_minimum_size = Vector2(300, 0)
+		text.custom_minimum_size = Vector2(270, 0)
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.add_theme_font_size_override(&"font_size", 22)
+		text.add_theme_font_size_override(&"font_size", 21)
 		text.text = message["body"]
 		bubble.add_child(text)
-		_chat.add_child(bubble)
-	var hint := Label.new()
-	hint.theme_type_variation = &"MutedLabel"
-	hint.add_theme_font_size_override(&"font_size", 18)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.text = "Responder no está disponible (todavía)."
-	_chat.add_child(hint)
+		line.add_child(bubble)
 
 
 func _section(text: String) -> Label:
@@ -292,10 +385,15 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	row.custom_minimum_size = Vector2(0, 88)
 	row.focus_mode = Control.FOCUS_ALL
 	row.tooltip_text = sender
+	row.set_meta(&"anim_key", "chat:%s:%d" % [sender, conversation["count"]])
 	var fill := Color(1, 1, 1, 0.1) if unread > 0 else Color(1, 1, 1, 0.04)
-	row.add_theme_stylebox_override(&"normal", _box(fill, 2, Palette.PANEL_BORDER, [], 18))
-	row.add_theme_stylebox_override(&"hover", _box(Color(1, 1, 1, 0.16), 2, Palette.PANEL_BORDER, [], 18))
-	row.add_theme_stylebox_override(&"pressed", _box(Color(1, 1, 1, 0.2), 2, Palette.PANEL_BORDER, [], 18))
+	for state in [&"normal", &"hover", &"pressed"]:
+		var bg: Color = fill if state == &"normal" else Color(1, 1, 1, 0.16 if state == &"hover" else 0.22)
+		var style := _box(bg, 2, Palette.PANEL_BORDER, [], 18)
+		if unread > 0:
+			style.border_width_left = 7   # unread accent stripe
+			style.border_color = CREWS_LIGHT
+		row.add_theme_stylebox_override(state, style)
 	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, [], 18))
 	row.pressed.connect(open_conversation.bind(sender))
 	var hbox := HBoxContainer.new()
@@ -348,25 +446,47 @@ func _offer_card(offer: Dictionary) -> PanelContainer:
 	var pending: bool = offer.get("pending", false)
 	var card := PanelContainer.new()
 	card.name = "Offer_%s" % offer["id"]
-	card.add_theme_stylebox_override(&"panel", _box(Color(0.106, 0.106, 0.141, 0.95), 4, Palette.BRAND_YELLOW, [], 20, 16, 18))
+	card.set_meta(&"anim_key", "offer:%s" % offer["id"])
+	var card_style := _box(Color(0.106, 0.106, 0.141, 0.97), 4, Palette.BRAND_YELLOW, [], 22, 14, 16)
+	card_style.shadow_color = Color(0, 0, 0, 0.4)
+	card_style.shadow_size = 8
+	card_style.shadow_offset = Vector2(0, 4)
+	card.add_theme_stylebox_override(&"panel", card_style)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override(&"separation", 6)
+	box.add_theme_constant_override(&"separation", 8)
 	card.add_child(box)
 	var top := HBoxContainer.new()
+	top.add_theme_constant_override(&"separation", 12)
 	box.add_child(top)
+	top.add_child(_avatar(offer["client"], 48))
+	var who := VBoxContainer.new()
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.alignment = BoxContainer.ALIGNMENT_CENTER
+	who.add_theme_constant_override(&"separation", -2)
+	top.add_child(who)
 	var tag := Label.new()
 	tag.theme_type_variation = &"BoldLabel"
-	tag.add_theme_font_size_override(&"font_size", 18)
+	tag.add_theme_font_size_override(&"font_size", 16)
 	tag.add_theme_color_override(&"font_color", Palette.BRAND_YELLOW)
-	tag.text = "CONTRATO"
-	tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(tag)
+	tag.text = "OFERTA DE CONTRATO"
+	who.add_child(tag)
 	var client := Label.new()
 	client.theme_type_variation = &"BoldLabel"
-	client.add_theme_font_size_override(&"font_size", 26)
+	client.add_theme_font_size_override(&"font_size", 25)
 	client.text = offer["client"]
 	client.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	box.add_child(client)
+	who.add_child(client)
+	if not pending:
+		var fresh := PanelContainer.new()
+		fresh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		fresh.add_theme_stylebox_override(&"panel", _box(Palette.BRAND_YELLOW, 3, Palette.OUTLINE, [], 12, 0, 10))
+		var fresh_label := Label.new()
+		fresh_label.theme_type_variation = &"BoldLabel"
+		fresh_label.add_theme_font_size_override(&"font_size", 15)
+		fresh_label.add_theme_color_override(&"font_color", Palette.OUTLINE)
+		fresh_label.text = "NUEVA"
+		fresh.add_child(fresh_label)
+		top.add_child(fresh)
 	var summary := Label.new()
 	summary.add_theme_font_size_override(&"font_size", 20)
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -375,8 +495,8 @@ func _offer_card(offer: Dictionary) -> PanelContainer:
 	var terms := HBoxContainer.new()
 	terms.add_theme_constant_override(&"separation", 8)
 	box.add_child(terms)
-	terms.add_child(_chip("Pago %s%s" % [currency_prefix, _thousands(offer["payment"])], Palette.BUTTON, Palette.OUTLINE))
-	terms.add_child(_chip("Entrega: %s" % offer["deadline"], Color(1, 1, 1, 0.12), Palette.TEXT))
+	terms.add_child(_chip("Pago %s%s" % [currency_prefix, _thousands(offer["payment"])], Palette.BUTTON, Palette.OUTLINE, &"coin"))
+	terms.add_child(_chip("Entrega: %s" % offer["deadline"], Color(1, 1, 1, 0.12), Palette.TEXT, &"clock"))
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override(&"separation", 10)
 	box.add_child(buttons)
@@ -386,9 +506,10 @@ func _offer_card(offer: Dictionary) -> PanelContainer:
 	reject.custom_minimum_size = Vector2(0, 56)
 	reject.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reject.add_theme_stylebox_override(&"normal", _box(Color(0.24, 0.2, 0.3), 3, Palette.OUTLINE, [], 14))
-	reject.add_theme_stylebox_override(&"hover", _box(Color(0.32, 0.27, 0.4), 3, Palette.OUTLINE, [], 14))
-	reject.add_theme_stylebox_override(&"pressed", _box(Color(0.18, 0.15, 0.23), 3, Palette.OUTLINE, [], 14))
+	reject.add_theme_stylebox_override(&"hover", _box(Color(0.42, 0.2, 0.26), 3, Palette.STRESS_CRITICAL, [], 14))
+	reject.add_theme_stylebox_override(&"pressed", _box(Color(0.3, 0.14, 0.18), 3, Palette.STRESS_CRITICAL, [], 14))
 	reject.add_theme_stylebox_override(&"disabled", _box(Color(0.2, 0.18, 0.25, 0.6), 3, Palette.OUTLINE, [], 14))
+	reject.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, [], 14))
 	var accept := Button.new()
 	accept.name = "Accept"
 	accept.text = "Aceptar"
@@ -420,32 +541,118 @@ func _on_offer_pressed(offer_id: StringName, accept: bool) -> void:
 		offer_reject_requested.emit(offer_id)
 
 
-func _chip(text: String, bg: Color, fg: Color) -> PanelContainer:
+func _chip(text: String, bg: Color, fg: Color, icon: StringName = &"") -> PanelContainer:
 	var chip := PanelContainer.new()
 	chip.add_theme_stylebox_override(&"panel", _box(bg, 2, Palette.OUTLINE, [], 12, 2, 10))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 6)
+	chip.add_child(row)
+	if icon != &"":
+		var glyph := Control.new()
+		glyph.custom_minimum_size = Vector2(20, 20)
+		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		glyph.draw.connect(_draw_chip_icon.bind(glyph, icon, fg))
+		row.add_child(glyph)
 	var label := Label.new()
 	label.theme_type_variation = &"BoldLabel"
 	label.add_theme_font_size_override(&"font_size", 18)
 	label.add_theme_color_override(&"font_color", fg)
 	label.text = text
-	chip.add_child(label)
+	row.add_child(label)
 	return chip
 
 
-func _avatar(sender: String) -> PanelContainer:
+func _draw_chip_icon(glyph: Control, icon: StringName, ink: Color) -> void:
+	var c: Vector2 = glyph.size * 0.5
+	if icon == &"coin":
+		glyph.draw_circle(c, 9.0, Palette.OUTLINE)
+		glyph.draw_circle(c, 7.0, Palette.BRAND_YELLOW)
+		glyph.draw_rect(Rect2(c + Vector2(-1.5, -4), Vector2(3, 8)), Palette.OUTLINE)
+	else:
+		glyph.draw_arc(c, 8.0, 0, TAU, 24, ink, 2.5)
+		glyph.draw_line(c, c + Vector2(0, -5), ink, 2.5)
+		glyph.draw_line(c, c + Vector2(4, 2), ink, 2.5)
+
+
+## Crews logo in the list; the contact's face inside a conversation.
+func _draw_header_logo() -> void:
+	var c: Vector2 = _logo.size * 0.5
+	if not _open_sender.is_empty():
+		var color: Color = AVATAR_COLORS[absi(_open_sender.hash()) % AVATAR_COLORS.size()]
+		_logo.draw_circle(c, 25.0, Palette.OUTLINE)
+		_logo.draw_circle(c, 22.0, color)
+		var font: Font = get_theme_font(&"font", &"BoldLabel")
+		var letter: String = _open_sender.left(1).to_upper()
+		var w: float = font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+		_logo.draw_string(font, c + Vector2(-w * 0.5, 9), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
+		_draw_dnd_dot(_logo, c + Vector2(17, 17), 7.0)
+		return
+	_logo.draw_style_box(_box(Color.WHITE, 3, Palette.OUTLINE, [], 14), Rect2(Vector2(2, 2), _logo.size - Vector2(4, 4)))
+	_logo.draw_style_box(_box(CREWS_DEEP, 0, CREWS_DEEP, [], 10), Rect2(Vector2(8, 8), _logo.size - Vector2(16, 16)))
+	_logo.draw_arc(c, 10.0, PI * 0.3, PI * 1.7, 24, Color.WHITE, 5.0)
+	_draw_dnd_dot(_logo, c + Vector2(16, -16), 6.0)
+
+
+## Red "Do not disturb" dot, the satire of the home icon.
+func _draw_dnd_dot(target: Control, at: Vector2, radius: float) -> void:
+	target.draw_circle(at, radius + 2.5, Color.WHITE)
+	target.draw_circle(at, radius, Palette.STRESS_CRITICAL)
+	target.draw_line(at - Vector2(radius * 0.5, 0), at + Vector2(radius * 0.5, 0), Color.WHITE, 2.0)
+
+
+## Empty inbox: a big sleepy Crews plate with floating Zs.
+func _draw_empty_art(art: Control) -> void:
+	var c := Vector2(art.size.x * 0.5, 90)
+	var plate := Rect2(c - Vector2(56, 56), Vector2(112, 112))
+	art.draw_style_box(_box(CREWS_DEEP, 5, Palette.OUTLINE, [], 30), plate)
+	art.draw_arc(c + Vector2(0, 4), 26.0, PI * 0.3, PI * 1.7, 32, Color(1, 1, 1, 0.9), 11.0)
+	var font: Font = get_theme_font(&"font", &"BoldLabel")
+	for i in 3:
+		var size: int = 22 + i * 8
+		art.draw_string_outline(font, c + Vector2(58 + i * 16, -30 - i * 20), "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, size, 6, Palette.OUTLINE)
+		art.draw_string(font, c + Vector2(58 + i * 16, -30 - i * 20), "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, size, CREWS_LIGHT)
+
+
+## Fades in the rows / cards / bubbles that were not on screen before, staggered.
+func _animate_new(container: Node) -> void:
+	var delay: float = 0.0
+	for child in container.get_children():
+		if not child.has_meta(&"anim_key"):
+			continue
+		var key: String = child.get_meta(&"anim_key")
+		if _seen.has(key):
+			continue
+		_seen[key] = true
+		if reduce_motion or not is_inside_tree():
+			continue
+		var item := child as CanvasItem
+		item.modulate.a = 0.0
+		var tween := create_tween()
+		tween.tween_interval(delay)
+		tween.tween_property(item, "modulate:a", 1.0, 0.22)
+		delay += 0.045
+
+
+func _avatar(sender: String, diameter: int = 56) -> PanelContainer:
 	var avatar := PanelContainer.new()
-	avatar.custom_minimum_size = Vector2(56, 56)
+	avatar.custom_minimum_size = Vector2(diameter, diameter)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var color: Color = AVATAR_COLORS[absi(sender.hash()) % AVATAR_COLORS.size()]
-	avatar.add_theme_stylebox_override(&"panel", _box(color, 3, Palette.OUTLINE, [], 28))
+	avatar.add_theme_stylebox_override(&"panel", _box(color, 3, Palette.OUTLINE, [], diameter >> 1, 0, 0))
 	var letter := Label.new()
 	letter.theme_type_variation = &"BoldLabel"
-	letter.add_theme_font_size_override(&"font_size", 26)
+	letter.add_theme_font_size_override(&"font_size", int(diameter * 0.46))
 	letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	letter.text = sender.left(1).to_upper()
 	avatar.add_child(letter)
+	if diameter >= 48:
+		# Status dot: clients are "available", always.
+		avatar.draw.connect(func() -> void:
+			var at := Vector2(diameter - 8.0, diameter - 8.0)
+			avatar.draw_circle(at, 9.0, Palette.OUTLINE)
+			avatar.draw_circle(at, 6.5, Palette.BUTTON))
 	return avatar
 
 

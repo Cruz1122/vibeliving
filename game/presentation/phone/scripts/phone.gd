@@ -244,6 +244,8 @@ func open_app(app_id: StringName) -> void:
 	_app_node.name = "%sApp" % APP_NAMES[app_id]
 	if _app_node.has_method(&"configure"):
 		_app_node.call(&"configure", app_id, APP_NAMES[app_id])
+	if "reduce_motion" in _app_node:
+		_app_node.set(&"reduce_motion", reduce_motion)
 	if _app_node.has_signal(&"message_opened"):
 		_app_node.connect(&"message_opened", func(message_id: StringName) -> void: crews_message_opened.emit(message_id))
 	if _app_node.has_signal(&"offer_accept_requested"):
