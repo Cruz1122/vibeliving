@@ -50,14 +50,16 @@ func _on_new_message() -> void:
 	var i: int = _count % FAKE_SENDERS.size()
 	_count += 1
 	var message_id: StringName = _stub.push_message(FAKE_SENDERS[i], FAKE_BODIES[i])
-	_log_intent("(stub) add_crews_message(&\"%s\")" % message_id)
+	_stub.offer_replies(message_id, FAKE_SENDERS[i], _stub.crews_reply_options, false)
+	_log_intent("(stub) add_crews_message(&\"%s\") + 3 opciones" % message_id)
 
 
 func _on_new_chat() -> void:
 	var i: int = _chat_count % FAKE_CLIENTS.size()
 	_chat_count += 1
 	var message_id: StringName = _stub.push_chat_message(FAKE_CLIENTS[i], FAKE_CLIENT_BODIES[i])
-	_log_intent("(stub) add_chat_message(&\"%s\")" % message_id)
+	_stub.offer_replies(message_id, FAKE_CLIENTS[i], _stub.chat_reply_options, true)
+	_log_intent("(stub) add_chat_message(&\"%s\") + 3 opciones" % message_id)
 
 
 func _on_new_offer() -> void:

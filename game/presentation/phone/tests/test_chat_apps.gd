@@ -13,6 +13,7 @@ func _initialize() -> void:
 	await _test_crews_team()
 	await _test_chateo_offers()
 	await _test_layout_fits()
+	await _test_replies()
 	await _test_banner()
 	await _test_playground()
 	if _failures == 0:
@@ -121,6 +122,45 @@ func _test_layout_fits() -> void:
 	var card: Control = app.find_child("Offer_o1", true, false)
 	var chat_scroll: ScrollContainer = app.find_child("ChatScroll", true, false)
 	_check(card.get_global_rect().end.x <= chat_scroll.get_global_rect().end.x + 0.5, "offer card fits the screen width; long chips wrap")
+	phone.free()
+
+
+func _test_replies() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	var crews_chosen: Array = []
+	var chat_chosen: Array = []
+	phone.crews_reply_chosen.connect(func(id: StringName, i: int) -> void: crews_chosen.append([id, i]))
+	phone.chat_reply_chosen.connect(func(id: StringName, i: int) -> void: chat_chosen.append([id, i]))
+	phone.add_crews_message(&"m1", "Tu jefe", "¿Reunión?")
+	phone.set_reply_options(&"m1", PackedStringArray(["Sí", "No", "Tal vez", "Cuarta"]))
+	_check(phone.get_reply_options(&"m1").size() == 3, "more than 3 options are cut to 3 (warning)")
+	phone.set_reply_options(&"zzz", PackedStringArray(["A"]))
+	phone.open_app(&"crews")
+	var app: Control = _app(phone)
+	_check(app.get_reply_buttons().is_empty(), "no reply buttons on the list")
+	app.open_conversation("Tu jefe")
+	var buttons: Array[Button] = app.get_reply_buttons()
+	_check(buttons.size() == 3 and buttons[1].text == "No" and not app.find_child("Composer", true, false).visible, "the conversation shows exactly the 3 options instead of free typing")
+	buttons[1].pressed.emit()
+	_check(crews_chosen == [[&"m1", 1]], "picking an option emits crews_reply_chosen(id, index)")
+	buttons = app.get_reply_buttons()
+	_check(buttons.size() == 3 and buttons[0].disabled and buttons[2].disabled, "options wait disabled until the domain answers")
+	buttons[0].pressed.emit()
+	_check(crews_chosen.size() == 1, "a pending choice emits nothing else")
+	phone.add_crews_message(&"r1", "Tu jefe", "No", false, true)
+	phone.set_reply_options(&"m1", PackedStringArray())
+	_check(app.get_reply_buttons().is_empty() and app.find_child("Line_r1", true, false) != null, "the domain's reply appears as the player's post and the options go away")
+	_check(phone.get_unread_count() == 1 and app.get_conversations()[0]["last_body"] == "Tú: No", "the player's reply is never unread and previews as Tú:")
+	phone.go_home()
+	phone.add_chat_message(&"c1", "Cliente", "Hola")
+	phone.set_reply_options(&"c1", PackedStringArray(["Hola", "Luego"]))
+	phone.open_app(&"chateo")
+	_app(phone).open_conversation("Cliente")
+	_app(phone).get_reply_buttons()[0].pressed.emit()
+	_check(chat_chosen == [[&"c1", 0]] and crews_chosen.size() == 1, "Chateo options emit chat_reply_chosen")
+	phone.add_chat_message(&"r2", "Cliente", "Hola", false, true)
+	_check(_app(phone).find_child("Line_r2", true, false) != null and phone.get_chat_unread_count() == 1, "the player's Chateo reply shows on the right and is not unread")
 	phone.free()
 
 

@@ -15,6 +15,10 @@ signal mute_requested(muted: bool)
 signal crews_message_opened(message_id: StringName)
 ## The player opened a Chateo conversation that holds this unread client message.
 signal chat_message_opened(message_id: StringName)
+## The player picked one of the (up to 3) reply options of a Crews / Chateo message.
+## The options wait disabled until the domain answers (contract change #106).
+signal crews_reply_chosen(message_id: StringName, option_index: int)
+signal chat_reply_chosen(message_id: StringName, option_index: int)
 ## The player left ScrollTok while it was active, or closed the phone during it.
 signal scrolltok_stop_requested()
 ## The player pressed "Aceptar" on a contract offer. The card stays pending until
@@ -69,6 +73,8 @@ var _message_order: Array[StringName] = []
 var _chat_messages: Dictionary[StringName, Dictionary] = {}
 var _chat_order: Array[StringName] = []
 var _seq: int = 0   # arrival order shared by messages and offers
+var _reply_options: Dictionary[StringName, PackedStringArray] = {}
+var _reply_pending: Dictionary[StringName, int] = {}   # message id -> chosen option
 var _offers: Dictionary[StringName, Dictionary] = {}
 var _offer_order: Array[StringName] = []
 var _banner: Button = null
@@ -102,19 +108,22 @@ func _ready() -> void:
 # --- State in (contract #12) -------------------------------------------------
 
 ## Adds or replaces a Crews message. Unread messages count in the Crews badge.
-func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true) -> void:
+## With [param from_player] it is the player's confirmed reply: [param sender] names
+## the conversation; it is never unread and never notifies.
+func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true, from_player: bool = false) -> void:
 	var is_new: bool = not _messages.has(message_id)
 	if is_new:
 		_message_order.push_front(message_id)
 	_messages[message_id] = {
 		"sender": sender if not sender.is_empty() else "—",
 		"body": body if not body.is_empty() else "—",
-		"unread": unread,
+		"unread": unread and not from_player,
+		"from_player": from_player,
 		"seq": _next_seq() if is_new else _messages[message_id]["seq"],
 	}
 	_refresh_badges()
 	_sync_app()
-	if is_new and unread:
+	if is_new and unread and not from_player:
 		_notify(&"crews", _messages[message_id]["sender"], _messages[message_id]["body"])
 
 
@@ -134,25 +143,27 @@ func remove_crews_message(message_id: StringName) -> void:
 		push_warning("Phone.remove_crews_message: unknown message '%s'." % message_id)
 		return
 	_messages.erase(message_id)
+	_reply_options.erase(message_id)
 	_message_order.erase(message_id)
 	_refresh_badges()
 	_sync_app()
 
 
 ## Adds or replaces a client message in Chateo, in the conversation [param client_name].
-func add_chat_message(message_id: StringName, client_name: String, body: String, unread: bool = true) -> void:
+func add_chat_message(message_id: StringName, client_name: String, body: String, unread: bool = true, from_player: bool = false) -> void:
 	var is_new: bool = not _chat_messages.has(message_id)
 	if is_new:
 		_chat_order.push_front(message_id)
 	_chat_messages[message_id] = {
 		"sender": client_name if not client_name.is_empty() else "—",
 		"body": body if not body.is_empty() else "—",
-		"unread": unread,
+		"unread": unread and not from_player,
+		"from_player": from_player,
 		"seq": _next_seq() if is_new else _chat_messages[message_id]["seq"],
 	}
 	_refresh_badges()
 	_sync_app()
-	if is_new and unread:
+	if is_new and unread and not from_player:
 		_notify(&"chateo", _chat_messages[message_id]["sender"], _chat_messages[message_id]["body"])
 
 
@@ -172,6 +183,7 @@ func remove_chat_message(message_id: StringName) -> void:
 		push_warning("Phone.remove_chat_message: unknown message '%s'." % message_id)
 		return
 	_chat_messages.erase(message_id)
+	_reply_options.erase(message_id)
 	_chat_order.erase(message_id)
 	_refresh_badges()
 	_sync_app()
@@ -250,6 +262,8 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"offer_accept_requested", _on_offer_requested.bind(true))
 	if _app_node.has_signal(&"offer_reject_requested"):
 		_app_node.connect(&"offer_reject_requested", _on_offer_requested.bind(false))
+	if _app_node.has_signal(&"reply_requested"):
+		_app_node.connect(&"reply_requested", _on_reply_requested)
 	_content.add_child(_app_node)
 	_current_app = app_id
 	_sync_app()
@@ -305,6 +319,27 @@ func get_unread_count() -> int:
 
 ## Messages newest first, as shown by the Crews app (#14): Array of
 ## {id, sender, body, unread}. Read-only copy.
+## Up to 3 reply options for a Crews or Chateo message (texts from R5). The player
+## cannot type freely. More than 3 are cut with a warning; empty removes them.
+func set_reply_options(message_id: StringName, options: PackedStringArray) -> void:
+	if not _messages.has(message_id) and not _chat_messages.has(message_id):
+		push_warning("Phone.set_reply_options: unknown message '%s'." % message_id)
+		return
+	_reply_pending.erase(message_id)
+	if options.is_empty():
+		_reply_options.erase(message_id)
+	else:
+		if options.size() > 3:
+			push_warning("Phone.set_reply_options: %d options for '%s'; showing the first 3." % [options.size(), message_id])
+		_reply_options[message_id] = options.slice(0, 3)
+	_sync_app()
+
+
+## Reply options currently offered for a message (tests).
+func get_reply_options(message_id: StringName) -> PackedStringArray:
+	return _reply_options.get(message_id, PackedStringArray())
+
+
 ## Unread Chateo messages shown in its badge.
 func get_chat_unread_count() -> int:
 	var count: int = 0
@@ -388,6 +423,19 @@ func _on_offer_requested(offer_id: StringName, accept: bool) -> void:
 		contract_reject_requested.emit(offer_id)
 
 
+func _on_reply_requested(message_id: StringName, option_index: int) -> void:
+	if not _reply_options.has(message_id) or _reply_pending.has(message_id):
+		return
+	if option_index < 0 or option_index >= _reply_options[message_id].size():
+		return
+	_reply_pending[message_id] = option_index   # presentation state; the domain answers
+	if _chat_messages.has(message_id):
+		chat_reply_chosen.emit(message_id, option_index)
+	else:
+		crews_reply_chosen.emit(message_id, option_index)
+	_sync_app()
+
+
 ## Pushes the stored state into the open app (apps are freed when left).
 func _sync_app() -> void:
 	if _app_node == null:
@@ -396,6 +444,13 @@ func _sync_app() -> void:
 		_app_node.call(&"set_messages", get_chat_messages() if _current_app == &"chateo" else get_crews_messages())
 	if _app_node.has_method(&"set_offers"):
 		_app_node.call(&"set_offers", get_contract_offers())   # the app ignores them in Crews
+	if _app_node.has_method(&"set_reply_options"):
+		var source: Dictionary = _chat_messages if _current_app == &"chateo" else _messages
+		var replies: Dictionary = {}
+		for message_id in _reply_options:
+			if source.has(message_id):
+				replies[message_id] = {"options": _reply_options[message_id], "pending": _reply_pending.get(message_id, -1)}
+		_app_node.call(&"set_reply_options", replies)
 	if "reduce_motion" in _app_node:
 		_app_node.set(&"reduce_motion", reduce_motion)
 

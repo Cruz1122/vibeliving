@@ -24,6 +24,10 @@ signal intent_received(description: String)
 @export var seed_offers: Array[PackedStringArray] = [
 	PackedStringArray(["Panadería La Miga", "Una landing page con carrito para vender pan de bono.", "1200", "Hoy, 18:00"]),
 ]
+## Placeholder reply options (R5 writes the real ones; R2 decides when and what
+## they do). The stub gives them to the first team and the first client message.
+@export var crews_reply_options: PackedStringArray = ["Claro, ahí estaré.", "¿No podía ser un correo?", "*Finge que se le cayó el internet*"]
+@export var chat_reply_options: PackedStringArray = ["¡Hola! Cuéntame más.", "Te escribo en un rato.", "Mi tarifa acaba de subir."]
 @export var status_time: String = "09:41"
 ## Seconds before the stub "domain" answers an accept / reject (0 = at once), so the
 ## pending state of the card can be seen in the playground.
@@ -34,6 +38,8 @@ var _phone: Node = null
 var _next_id: int = 1
 var _next_chat: int = 1
 var _next_offer: int = 1
+var _next_reply: int = 1
+var _offered: Dictionary = {}   # message id -> [conversation, options, is_chat]
 
 
 ## Replays the stub state into [param phone] and connects its intents.
@@ -41,15 +47,21 @@ func bind_phone(phone: Node) -> void:
 	_phone = phone
 	phone.set_status_time(status_time)
 	phone.set_muted(muted)
-	for pair in seed_messages:
-		push_message(pair[0], pair[1])
-	for pair in seed_chat_messages:
-		push_chat_message(pair[0], pair[1])
+	for i in seed_messages.size():
+		var message_id: StringName = push_message(seed_messages[i][0], seed_messages[i][1])
+		if i == 0:
+			offer_replies(message_id, seed_messages[i][0], crews_reply_options, false)
+	for i in seed_chat_messages.size():
+		var chat_id: StringName = push_chat_message(seed_chat_messages[i][0], seed_chat_messages[i][1])
+		if i == 0:
+			offer_replies(chat_id, seed_chat_messages[i][0], chat_reply_options, true)
 	for offer in seed_offers:
 		push_offer(offer[0], offer[1], int(offer[2]), offer[3])
 	phone.mute_requested.connect(_on_mute_requested)
 	phone.crews_message_opened.connect(_on_message_opened)
 	phone.chat_message_opened.connect(_on_chat_opened)
+	phone.crews_reply_chosen.connect(_on_reply_chosen)
+	phone.chat_reply_chosen.connect(_on_reply_chosen)
 	phone.contract_accept_requested.connect(_on_offer_answered.bind(true))
 	phone.contract_reject_requested.connect(_on_offer_answered.bind(false))
 	phone.phone_close_requested.connect(func() -> void: intent_received.emit("phone_close_requested()"))
@@ -80,6 +92,12 @@ func push_offer(client: String, summary: String, payment: int, deadline: String)
 	return offer_id
 
 
+## Gives up to 3 reply options to a message, like R1 forwarding them from R2 / R5.
+func offer_replies(message_id: StringName, conversation: String, options: PackedStringArray, is_chat: bool) -> void:
+	_offered[message_id] = [conversation, options, is_chat]
+	_phone.set_reply_options(message_id, options)
+
+
 ## Changes the muted state from the "domain" side.
 func set_muted(value: bool) -> void:
 	muted = value
@@ -99,6 +117,24 @@ func _on_message_opened(message_id: StringName) -> void:
 func _on_chat_opened(message_id: StringName) -> void:
 	intent_received.emit("chat_message_opened(&\"%s\")" % message_id)
 	_phone.set_chat_message_read(message_id, true)
+
+
+func _on_reply_chosen(message_id: StringName, option_index: int) -> void:
+	var entry: Array = _offered.get(message_id, [])
+	intent_received.emit("%s_reply_chosen(&\"%s\", %d)" % ["chat" if entry.size() > 0 and entry[2] else "crews", message_id, option_index])
+	if entry.is_empty():
+		return
+	if answer_delay > 0.0 and is_inside_tree():
+		await get_tree().create_timer(answer_delay).timeout
+	var reply_id := StringName("r%d" % _next_reply)
+	_next_reply += 1
+	var text: String = entry[1][option_index]
+	if entry[2]:
+		_phone.add_chat_message(reply_id, entry[0], text, false, true)
+	else:
+		_phone.add_crews_message(reply_id, entry[0], text, false, true)
+	_phone.set_reply_options(message_id, PackedStringArray())   # the stub accepts it; no effects
+	_offered.erase(message_id)
 
 
 func _on_offer_answered(offer_id: StringName, accepted: bool) -> void:
