@@ -12,6 +12,7 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_scrolltok()
+	await _test_scrolltok_async()
 	await _test_stopify()
 	await _test_playground()
 	if _failures == 0:
@@ -65,6 +66,57 @@ func _test_scrolltok() -> void:
 	_check(events == ["start", "stop", "stop", "close"], "closing while running stops before closing")
 	phone.set_scrolltok_active(false)
 	_check(not _app(phone).is_feed_running(), "set_scrolltok_active(false) stops the feed")
+	phone.free()
+
+
+## Domain answers that arrive late (reported in the #94 review).
+func _test_scrolltok_async() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	var events: Array[String] = []
+	phone.scrolltok_start_requested.connect(func() -> void: events.append("start"))
+	phone.scrolltok_stop_requested.connect(func() -> void: events.append("stop"))
+	phone.phone_close_requested.connect(func() -> void: events.append("close"))
+
+	# 1. Start, leave before the answer, then the late confirmation arrives.
+	phone.open_app(&"scrolltok")
+	_app(phone).find_child("StartButton", true, false).pressed.emit()
+	phone.go_home()
+	_check(events == ["start"], "leaving with a pending start sends no stop yet (nothing is active)")
+	phone.set_scrolltok_active(true)
+	_check(events == ["start", "stop"], "a late start confirmation after leaving asks to stop at once")
+	phone.set_scrolltok_active(true)
+	_check(events == ["start", "stop"], "repeating the late true does not ask to stop twice")
+	phone.set_scrolltok_active(false)
+
+	# Same after closing (R1 hides the phone).
+	events.clear()
+	phone.open_app(&"scrolltok")
+	_app(phone).find_child("StartButton", true, false).pressed.emit()
+	phone.request_close()
+	phone.hide()
+	phone.set_scrolltok_active(true)
+	_check(events == ["start", "close", "stop"], "a late confirmation after closing asks to stop")
+	phone.set_scrolltok_active(false)
+	phone.show()
+
+	# 2. Leave an active session, the domain replays true before acknowledging the stop.
+	events.clear()
+	phone.open_app(&"scrolltok")
+	phone.set_scrolltok_active(true)
+	phone.go_home()
+	_check(events == ["stop"], "leaving an active session asks to stop once")
+	phone.set_scrolltok_active(true)
+	phone.request_close()
+	_check(events == ["stop", "close"], "a replayed true does not reset the once-per-session stop")
+	phone.set_scrolltok_active(false)
+
+	# A real new session (false -> true) can be stopped again.
+	events.clear()
+	phone.open_app(&"scrolltok")
+	phone.set_scrolltok_active(true)
+	phone.go_home()
+	_check(events == ["stop"], "after false -> true a new session gets its own stop request")
 	phone.free()
 
 

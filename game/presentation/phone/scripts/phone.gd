@@ -186,10 +186,17 @@ func set_status_time(text: String) -> void:
 
 
 ## Shows whether the ScrollTok feed is running (also used to stop it on leave/close).
+## A repeated true keeps the session (and its single stop request). If the
+## confirmation arrives after the player left ScrollTok or the phone was hidden
+## (late domain answer), the phone asks to stop right away.
 func set_scrolltok_active(active: bool) -> void:
+	var new_session: bool = active and not _scrolltok_active
 	_scrolltok_active = active
-	_scrolltok_stop_sent = false
+	if not active or new_session:
+		_scrolltok_stop_sent = false  # Only a false -> true change starts a new session.
 	_sync_app()
+	if active and (_current_app != &"scrolltok" or not is_visible_in_tree()):
+		_stop_scrolltok_if_active()
 
 
 ## Song titles (from R5 content through R1). The GCD defines five; any count is shown.

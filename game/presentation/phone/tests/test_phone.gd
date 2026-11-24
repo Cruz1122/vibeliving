@@ -115,10 +115,12 @@ func _test_state() -> void:
 	phone.set_status_time("23:59")
 	_check(phone.get_node("%TimeLabel").text == "23:59", "set_status_time shows the clock")
 
-	phone.set_scrolltok_active(true)
 	phone.open_app(&"scrolltok")
+	phone.set_scrolltok_active(true)
 	phone.go_home()
 	_check(order == ["stop"], "leaving ScrollTok while active emits scrolltok_stop_requested")
+	phone.set_scrolltok_active(false)
+	phone.open_app(&"scrolltok")
 	phone.set_scrolltok_active(true)
 	phone.request_close()
 	_check(order == ["stop", "stop", "close"], "closing during ScrollTok stops it before closing")
