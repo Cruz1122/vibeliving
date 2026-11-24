@@ -235,10 +235,21 @@ def make_arm_left() -> Image.Image:
 
 
 # ---------------------------------------------------------------- tronco
+LOG_VANISH = (239, -70)  # punto de fuga: el tronco se aleja hacia arriba de la pantalla
+
+
+def bark_grain(d, xs_bottom, y_top, y_bottom, color):
+    """Vetas de la corteza que convergen hacia el punto de fuga (dan profundidad)."""
+    vx, vy = LOG_VANISH
+    for xb in xs_bottom:
+        xt = vx + (xb - vx) * (y_top - vy) / (y_bottom - vy)
+        d.line([(xb, y_bottom), (round(xt), y_top)], fill=color)
+
+
 def make_dome() -> Image.Image:
+    """Parte lejana del tronco, detrás de la hoja: se estrecha al alejarse."""
     im = new_layer()
     d = ImageDraw.Draw(im)
-    # cima plana y ancha, lados inclinados y luego casi verticales (calcado del template)
     cx = 238
     widths = [9, 10, 11, 13, 14, 15, 16, 17, 18] + [19] * 12  # y = 17 .. 37
     rows = {17 + i: hw for i, hw in enumerate(widths)}
@@ -251,6 +262,8 @@ def make_dome() -> Image.Image:
         hline(d, cx - hw, cx + hw, y, P["wood"])
         hline(d, cx - hw, cx - hw + 1, y, P["wood_edge"])
         hline(d, cx + hw - 4, cx + hw, y, P["wood_lo"])
+    bark_grain(d, (225, 231, 246, 252), 20, 36, P["wood_lo"])
+    d.line([(cx - 1, 36), (cx - 1, 19)], fill=P["wood_hi"])  # lomo iluminado del cilindro
     hline(d, cx - 7, cx + 6, 18, P["wood_hi"])
     # sombra en la base, justo encima de la hoja
     d.rectangle([cx - 19, 35, cx + 19, 37], fill=P["dome_shadow"])
@@ -258,20 +271,27 @@ def make_dome() -> Image.Image:
 
 
 def make_cut() -> Image.Image:
+    """Parte cercana del tronco, delante de la hoja (los dientes quedan dentro de la madera),
+    con la cara del extremo y sus anillos abajo."""
     im = new_layer()
     d = ImageDraw.Draw(im)
-    # trozos de corteza a los lados
-    for x0, x1 in ((199, 225), (255, 281)):
-        d.ellipse([x0, 54, x1, 84], fill=P["outline"])
-        d.ellipse([x0 + 1, 55, x1 - 1, 83], fill=P["bark"])
-        d.ellipse([x0 + 4, 58, x0 + 10, 66], fill=P["bark_hi"])
-        d.ellipse([x1 - 9, 62, x1 - 4, 72], fill=P["bark_lo"])
-    # corte circular con anillos
-    d.ellipse([216, 51, 262, 97], fill=P["outline"])
-    d.ellipse([217, 52, 261, 96], fill=P["ring_lo"])
-    d.ellipse([220, 54, 258, 94], fill=P["ring"])
-    d.ellipse([226, 60, 252, 88], outline=P["ring_line"])
-    d.ellipse([233, 66, 245, 80], outline=P["ring_line"])
+    # cuerpo: más ancho que la parte lejana porque está más cerca
+    body = [(215, 51), (263, 51), (271, 72), (207, 72)]
+    d.polygon(body, fill=P["outline"])
+    d.polygon([(216, 52), (262, 52), (269, 72), (209, 72)], fill=P["wood"])
+    d.polygon([(216, 52), (219, 52), (213, 72), (209, 72)], fill=P["wood_edge"])
+    d.polygon([(256, 52), (262, 52), (269, 72), (262, 72)], fill=P["wood_lo"])
+    bark_grain(d, (219, 227, 251, 259), 53, 72, P["wood_lo"])
+    d.line([(239, 53), (239, 60)], fill=P["wood_hi"])
+    hline(d, 216, 262, 51, P["dome_shadow"])  # ranura del corte, donde entra la hoja
+    # cara del extremo: corteza oscura alrededor, anillos dentro
+    d.ellipse([216, 59, 262, 95], fill=P["outline"])
+    d.ellipse([217, 60, 261, 94], fill=P["bark"])
+    d.ellipse([219, 62, 259, 92], fill=P["ring_lo"])
+    d.ellipse([221, 64, 257, 90], fill=P["ring"])
+    d.ellipse([227, 69, 251, 86], outline=P["ring_line"])
+    d.ellipse([233, 73, 245, 82], outline=P["ring_line"])
+    d.point((239, 77), fill=P["ring_line"])
     return im
 
 
