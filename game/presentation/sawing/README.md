@@ -39,8 +39,8 @@ Valores inválidos se recortan con `push_warning`: id vacío o sin frases → no
 ## Pixel art
 
 - `scripts/sawing_pixel_scene.gd` dibuja con rectángulos de píxel entero a **320 × 54** dentro de un `SubViewport` con filtro Nearest. Se escala por un **factor entero** (×6 a 1920 × 1080).
-- Bosque de pinos con nubes rosas (cielo de mañana en `project_meeting`, de atardecer en `daily`), tronco grueso con la parte de arriba redonda, sierra de dos mangos rojos con dos manos en primera persona y montón de maderas cortadas a la derecha.
-- Cada letra mueve la sierra y suelta aserrín; la ranura del tronco se hace más honda. Al acertar, la mitad de arriba cae al montón; al fallar, la sierra se atasca y tiembla. `reduce_motion` apaga aserrín, caída y temblor.
+- Bosque de pinos con nubes rosas (cielo de mañana en `project_meeting`, de atardecer en `daily`). Tronco tumbado hacia la cámara: se ve el corte con corteza, albura, anillos, médula y grietas, y el cuerpo de corteza hacia atrás para dar profundidad. Sierra de dos mangos rojos sujeta por dos puños low poly gruesos (caras planas: nudillos claros, dedos, sombra y pulgar sobre el mango) con antebrazo y manga. Montón de troncos a la derecha mostrando sus anillos.
+- Cada letra mueve la sierra y suelta aserrín; la ranura del tronco se hace más honda. Al acertar, una rodaja sale volando al montón; al fallar, la sierra se atasca y tiembla. `reduce_motion` apaga aserrín, caída y temblor.
 - Encima, con la fuente del tema: «El Aserrador», la barra verde del corte (letras escritas / letras) y «Maderas: n/meta». Sobre la franja, el bocadillo blanco con quien habla y la frase, la burbuja de pensamiento con la palabra (lo escrito en verde) y su barra de tiempo amarilla, y la reacción del jugador (verde si acierta, roja si falla).
 - Sin audio (bloqueado por licencia, #25).
 
