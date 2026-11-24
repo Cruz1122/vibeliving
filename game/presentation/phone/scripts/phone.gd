@@ -13,6 +13,8 @@ signal phone_close_requested()
 signal mute_requested(muted: bool)
 ## The player opened a Crews message (emitted by the Crews app, #14).
 signal crews_message_opened(message_id: StringName)
+## The player opened a Chateo conversation that holds this unread client message.
+signal chat_message_opened(message_id: StringName)
 ## The player left ScrollTok while it was active, or closed the phone during it.
 signal scrolltok_stop_requested()
 ## The player pressed "Aceptar" on a contract offer. The card stays pending until
@@ -22,9 +24,12 @@ signal contract_accept_requested(offer_id: StringName)
 signal contract_reject_requested(offer_id: StringName)
 
 ## Canonical app ids, in home-screen order (contract #12).
-const APP_IDS: Array[StringName] = [&"crews", &"linkedout", &"scrolltok", &"stopify"]
+## Crews = team messages (satire); Chateo = client conversations with offers
+## (team decision 2026-11-23, contract change proposed in #106).
+const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify"]
 const APP_NAMES: Dictionary[StringName, String] = {
 	&"crews": "Crews",
+	&"chateo": "Chateo",  # PROVISIONAL (R5: name)
 	&"linkedout": "LinkedOut",
 	&"scrolltok": "ScrollTok",
 	&"stopify": "Stopify",
@@ -35,6 +40,7 @@ const PLACEHOLDER_APP: PackedScene = preload("res://game/presentation/phone/apps
 ## Apps already implemented; [member app_scenes] can still override them.
 const DEFAULT_APP_SCENES: Dictionary[StringName, PackedScene] = {
 	&"crews": preload("res://game/presentation/phone/apps/crews/crews_app.tscn"),
+	&"chateo": preload("res://game/presentation/phone/apps/chateo/chateo_app.tscn"),
 }
 const BannerScript = preload("res://game/presentation/phone/scripts/phone_notification_banner.gd")
 
@@ -60,6 +66,9 @@ var _status_time: String = ""
 var _scrolltok_active: bool = false
 var _messages: Dictionary[StringName, Dictionary] = {}
 var _message_order: Array[StringName] = []
+var _chat_messages: Dictionary[StringName, Dictionary] = {}
+var _chat_order: Array[StringName] = []
+var _seq: int = 0   # arrival order shared by messages and offers
 var _offers: Dictionary[StringName, Dictionary] = {}
 var _offer_order: Array[StringName] = []
 var _banner: Button = null
@@ -101,11 +110,12 @@ func add_crews_message(message_id: StringName, sender: String, body: String, unr
 		"sender": sender if not sender.is_empty() else "—",
 		"body": body if not body.is_empty() else "—",
 		"unread": unread,
+		"seq": _next_seq() if is_new else _messages[message_id]["seq"],
 	}
 	_refresh_badges()
 	_sync_app()
 	if is_new and unread:
-		_notify(_messages[message_id]["sender"], _messages[message_id]["body"])
+		_notify(&"crews", _messages[message_id]["sender"], _messages[message_id]["body"])
 
 
 ## Marks a message read or unread.
@@ -129,8 +139,47 @@ func remove_crews_message(message_id: StringName) -> void:
 	_sync_app()
 
 
-## Shows (or replaces) a contract offer card with accept / reject buttons in Crews.
-## [param payment] is shown as received; [param deadline_label] comes formatted.
+## Adds or replaces a client message in Chateo, in the conversation [param client_name].
+func add_chat_message(message_id: StringName, client_name: String, body: String, unread: bool = true) -> void:
+	var is_new: bool = not _chat_messages.has(message_id)
+	if is_new:
+		_chat_order.push_front(message_id)
+	_chat_messages[message_id] = {
+		"sender": client_name if not client_name.is_empty() else "—",
+		"body": body if not body.is_empty() else "—",
+		"unread": unread,
+		"seq": _next_seq() if is_new else _chat_messages[message_id]["seq"],
+	}
+	_refresh_badges()
+	_sync_app()
+	if is_new and unread:
+		_notify(&"chateo", _chat_messages[message_id]["sender"], _chat_messages[message_id]["body"])
+
+
+## Marks a Chateo message read or unread.
+func set_chat_message_read(message_id: StringName, read: bool) -> void:
+	if not _chat_messages.has(message_id):
+		push_warning("Phone.set_chat_message_read: unknown message '%s'." % message_id)
+		return
+	_chat_messages[message_id]["unread"] = not read
+	_refresh_badges()
+	_sync_app()
+
+
+## Removes a Chateo message.
+func remove_chat_message(message_id: StringName) -> void:
+	if not _chat_messages.has(message_id):
+		push_warning("Phone.remove_chat_message: unknown message '%s'." % message_id)
+		return
+	_chat_messages.erase(message_id)
+	_chat_order.erase(message_id)
+	_refresh_badges()
+	_sync_app()
+
+
+## Shows (or replaces) a contract offer card with accept / reject buttons inside the
+## Chateo conversation with [param client_name]. [param payment] is shown as
+## received; [param deadline_label] comes formatted.
 func show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String) -> void:
 	var is_new: bool = not _offers.has(offer_id)
 	if is_new:
@@ -141,10 +190,11 @@ func show_contract_offer(offer_id: StringName, client_name: String, summary: Str
 		"payment": payment,
 		"deadline": deadline_label if not deadline_label.is_empty() else "—",
 		"pending": false,
+		"seq": _next_seq() if is_new else _offers[offer_id]["seq"],
 	}
 	_sync_app()
 	if is_new:
-		_notify("Nueva oferta · %s" % _offers[offer_id]["client"], _offers[offer_id]["summary"])
+		_notify(&"chateo", "Nueva oferta · %s" % _offers[offer_id]["client"], _offers[offer_id]["summary"])
 
 
 ## Removes an offer after the domain accepted, rejected or expired it.
@@ -194,7 +244,8 @@ func open_app(app_id: StringName) -> void:
 	if "reduce_motion" in _app_node:
 		_app_node.set(&"reduce_motion", reduce_motion)
 	if _app_node.has_signal(&"message_opened"):
-		_app_node.connect(&"message_opened", func(message_id: StringName) -> void: crews_message_opened.emit(message_id))
+		var opened_signal: Signal = chat_message_opened if app_id == &"chateo" else crews_message_opened
+		_app_node.connect(&"message_opened", func(message_id: StringName) -> void: opened_signal.emit(message_id))
 	if _app_node.has_signal(&"offer_accept_requested"):
 		_app_node.connect(&"offer_accept_requested", _on_offer_requested.bind(true))
 	if _app_node.has_signal(&"offer_reject_requested"):
@@ -203,7 +254,7 @@ func open_app(app_id: StringName) -> void:
 	_current_app = app_id
 	_sync_app()
 	_app_node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if app_id == &"crews" and _banner != null:
+	if _banner != null and _banner.get_app_id() == app_id:
 		_banner.dismiss()
 	_home.hide()
 	_animate_in(_app_node)
@@ -254,6 +305,25 @@ func get_unread_count() -> int:
 
 ## Messages newest first, as shown by the Crews app (#14): Array of
 ## {id, sender, body, unread}. Read-only copy.
+## Unread Chateo messages shown in its badge.
+func get_chat_unread_count() -> int:
+	var count: int = 0
+	for message in _chat_messages.values():
+		if message["unread"]:
+			count += 1
+	return count
+
+
+## Chateo messages newest first: {id, sender, body, unread, seq}. Read-only copy.
+func get_chat_messages() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for message_id in _chat_order:
+		var entry: Dictionary = _chat_messages[message_id].duplicate()
+		entry["id"] = message_id
+		list.append(entry)
+	return list
+
+
 func get_crews_messages() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	for message_id in _message_order:
@@ -323,9 +393,9 @@ func _sync_app() -> void:
 	if _app_node == null:
 		return
 	if _app_node.has_method(&"set_messages"):
-		_app_node.call(&"set_messages", get_crews_messages())
+		_app_node.call(&"set_messages", get_chat_messages() if _current_app == &"chateo" else get_crews_messages())
 	if _app_node.has_method(&"set_offers"):
-		_app_node.call(&"set_offers", get_contract_offers())
+		_app_node.call(&"set_offers", get_contract_offers())   # the app ignores them in Crews
 	if "reduce_motion" in _app_node:
 		_app_node.set(&"reduce_motion", reduce_motion)
 
@@ -338,20 +408,20 @@ func _build_banner() -> void:
 	var screen: Control = $ScreenMargin/Screen
 	screen.clip_contents = true  # The banner slides in from above the screen edge.
 	screen.add_child(_banner)
-	_banner.opened.connect(open_app.bind(&"crews"))
+	_banner.opened.connect(open_app)
 	_sound = AudioStreamPlayer.new()
 	_sound.name = "NotificationSound"
 	add_child(_sound)
 
 
-## Pop-up banner (and the optional sound) unless muted, Crews is already open or
-## the phone is hidden (state replayed into a hidden phone never pops up).
-func _notify(title: String, body: String) -> void:
-	if _banner == null or _muted or _current_app == &"crews" or not is_visible_in_tree():
+## Pop-up banner (and the optional sound) for [param app_id], unless muted, that app
+## is already open or the phone is hidden (replayed state never pops up).
+func _notify(app_id: StringName, title: String, body: String) -> void:
+	if _banner == null or _muted or _current_app == app_id or not is_visible_in_tree():
 		return
 	_banner.duration = banner_duration
 	_banner.reduce_motion = reduce_motion
-	_banner.notify(title, body)
+	_banner.notify(title, body, app_id)
 	if notification_sound != null and _sound.is_inside_tree():
 		_sound.stream = notification_sound
 		_sound.play()
@@ -384,3 +454,9 @@ func _refresh_badges() -> void:
 	if not is_node_ready():
 		return
 	_home.set_badge(&"crews", get_unread_count())
+	_home.set_badge(&"chateo", get_chat_unread_count())
+
+
+func _next_seq() -> int:
+	_seq += 1
+	return _seq

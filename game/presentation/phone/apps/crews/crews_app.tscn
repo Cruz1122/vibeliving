@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://game/presentation/phone/apps/crews/scripts/crews_app.gd" id="1_app"]
+[ext_resource type="Script" path="res://game/presentation/phone/apps/chat/scripts/chat_app.gd" id="1_app"]
 
 [node name="CrewsApp" type="Control"]
 layout_mode = 3
@@ -10,3 +10,4 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_app")
+mode = &"crews"
