@@ -1,0 +1,173 @@
+extends SceneTree
+## Headless tests for the phone shell and navigation (contract: presentation_phone.md).
+## Run: godot --headless --path . -s res://game/presentation/phone/tests/test_phone.gd
+
+const PHONE_PATH := "res://game/presentation/phone/phone.tscn"
+const PLAYGROUND_PATH := "res://game/presentation/phone/phone_playground.tscn"
+const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
+const APP_IDS: Array[StringName] = [&"crews", &"linkedout", &"scrolltok", &"stopify"]
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	await _test_shell()
+	await _test_navigation()
+	await _test_state()
+	await _test_playground()
+	if _failures == 0:
+		print("test_phone: all checks passed")
+	quit(0 if _failures == 0 else 1)
+
+
+func _test_shell() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	_check(phone.theme == load(THEME_PATH), "phone uses the shared theme")
+	_check(phone.size == Vector2(480, 960), "phone has the documented fixed size 480x960")
+	var home: Control = phone.get_node("%Home")
+	for app_id in APP_IDS:
+		_check(home.get_app_button(app_id) != null, "home shows the %s icon" % app_id)
+	_check(phone.get_current_app() == &"", "phone opens on the home screen")
+	await process_frame
+	_check(home.get_app_button(&"crews").has_focus(), "first app icon has keyboard focus")
+	phone.free()
+
+
+func _test_navigation() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	var closes: Array[int] = [0]
+	phone.phone_close_requested.connect(func() -> void: closes[0] += 1)
+	var home: Control = phone.get_node("%Home")
+	var content: Control = phone.get_node("%Content")
+
+	for app_id in APP_IDS:
+		home.get_app_button(app_id).pressed.emit()
+		_check(phone.get_current_app() == app_id and not home.visible, "tapping %s opens it" % app_id)
+		_check(content.get_child_count() == 2, "%s is loaded as a child scene of the phone" % app_id)
+		phone.go_back()
+		await process_frame
+		_check(phone.get_current_app() == &"" and home.visible and content.get_child_count() == 1, "back from %s returns home and frees it" % app_id)
+	_check(closes[0] == 0, "navigating apps never emits close")
+
+	phone.open_app(&"stopify")
+	phone.get_node("%HomeButton").pressed.emit()
+	_check(phone.get_current_app() == &"", "Inicio returns home")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(closes[0] == 1, "Esc on the home screen emits phone_close_requested")
+	phone.open_app(&"crews")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(phone.get_current_app() == &"" and closes[0] == 1, "Esc inside an app goes back without closing")
+	phone.get_node("%CloseButton").pressed.emit()
+	_check(closes[0] == 2, "Cerrar emits phone_close_requested")
+
+	phone.open_app(&"nope")
+	_check(phone.get_current_app() == &"", "unknown app id is ignored")
+	phone.free()
+
+
+func _test_state() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	var home: Control = phone.get_node("%Home")
+	var mutes: Array = []
+	var opened: Array = []
+	var order: Array[String] = []
+	phone.mute_requested.connect(func(on: bool) -> void: mutes.append(on))
+	phone.crews_message_opened.connect(func(id: StringName) -> void: opened.append(id))
+	phone.scrolltok_stop_requested.connect(func() -> void: order.append("stop"))
+	phone.phone_close_requested.connect(func() -> void: order.append("close"))
+
+	phone.add_crews_message(&"m1", "Cliente", "Hola")
+	phone.add_crews_message(&"m2", "", "")
+	_check(phone.get_unread_count() == 2 and home.get_badge(&"crews") == 2, "unread messages show in the Crews badge")
+	_check(phone.get_crews_messages()[0]["id"] == &"m2", "messages are listed newest first")
+	_check(phone.get_crews_messages()[0]["sender"] == "—", "empty sender shows a placeholder")
+	phone.set_crews_message_read(&"m1", true)
+	_check(home.get_badge(&"crews") == 1, "reading a message lowers the badge")
+	phone.add_crews_message(&"m2", "Cliente", "Editado", false)
+	_check(phone.get_crews_messages().size() == 2 and home.get_badge(&"crews") == 0, "re-using an id replaces the message")
+	phone.remove_crews_message(&"m1")
+	phone.remove_crews_message(&"zzz")
+	_check(phone.get_crews_messages().size() == 1, "remove_crews_message removes; unknown id only warns")
+
+	var mute: Button = phone.get_node("%MuteButton")
+	mute.pressed.emit()
+	_check(mutes == [true] and not phone.is_muted_shown(), "the bell emits mute_requested but waits for set_muted")
+	phone.set_muted(true)
+	_check(phone.is_muted_shown() and mute.is_muted_shown(), "set_muted shows the pill and the crossed-out bell")
+	mute.pressed.emit()
+	_check(mutes == [true, false], "pressing the bell while muted asks to unmute")
+
+	_check(home.get_node_or_null("Margin/Stack/Greeting") == null, "home has no greeting, only the search bar")
+	var search: LineEdit = home.get_node("%SearchInput")
+	search.text = "link"
+	search.text_changed.emit("link")
+	_check(home.get_visible_apps() == [&"linkedout"], "search filters the apps by name")
+	search.text_submitted.emit("link")
+	_check(phone.get_current_app() == &"linkedout", "Enter in the search opens the first match")
+	phone.go_home()
+	_check(search.text == "" and home.get_visible_apps().size() == 4, "coming home clears the search")
+
+	phone.set_status_time("23:59")
+	_check(phone.get_node("%TimeLabel").text == "23:59", "set_status_time shows the clock")
+
+	phone.set_scrolltok_active(true)
+	phone.open_app(&"scrolltok")
+	phone.go_home()
+	_check(order == ["stop"], "leaving ScrollTok while active emits scrolltok_stop_requested")
+	phone.set_scrolltok_active(true)
+	phone.request_close()
+	_check(order == ["stop", "stop", "close"], "closing during ScrollTok stops it before closing")
+
+	var app_script := GDScript.new()
+	app_script.source_code = "extends Control\nsignal message_opened(message_id: StringName)\n"
+	app_script.reload()
+	var app_with_signal := Control.new()
+	app_with_signal.set_script(app_script)
+	var packed := PackedScene.new()
+	packed.pack(app_with_signal)
+	phone.app_scenes[&"crews"] = packed
+	phone.open_app(&"crews")
+	phone.get_node("%Content").get_child(1).emit_signal("message_opened", &"m2")
+	_check(opened == [&"m2"], "app message_opened is forwarded as crews_message_opened")
+	app_with_signal.free()
+	phone.free()
+
+
+func _test_playground() -> void:
+	var playground: Control = _spawn(PLAYGROUND_PATH)
+	await process_frame
+	var phone: Control = playground.get_node("%Phone")
+	_check(phone.get_unread_count() == 2, "playground seeds two messages through the stub")
+	playground.get_node("%NewMessage").pressed.emit()
+	_check(phone.get_unread_count() == 3, "playground adds a message")
+	phone.get_node("%MuteButton").pressed.emit()
+	_check(phone.is_muted_shown(), "stub echoes mute_requested back as set_muted")
+	playground.get_node("%ReadAll").pressed.emit()
+	_check(phone.get_unread_count() == 0, "stub marks opened messages as read")
+	playground.free()
+
+
+func _spawn(path: String) -> Control:
+	var scene: Control = (load(path) as PackedScene).instantiate()
+	root.add_child(scene)
+	return scene
+
+
+func _push_action(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	root.push_input(event)
+
+
+func _check(condition: bool, label: String) -> void:
+	if condition:
+		print("  ok  ", label)
+	else:
+		_failures += 1
+		printerr("  FAIL ", label)
