@@ -65,14 +65,26 @@ text = "Celular · playground"
 [node name="Help" type="Label" parent="Center/Row/Controls/Margin/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Datos simulados con el stub del contrato #12. Esc: atrás / cerrar."
+text = "Datos simulados con el stub del contrato #12. El stub acepta toda intención (ofertas tras 0,8 s). Esc: atrás / cerrar."
 autowrap_mode = 3
 
 [node name="NewMessage" type="Button" parent="Center/Row/Controls/Margin/List"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-text = "Llega mensaje de Crews"
+text = "Crews: llega mensaje del equipo"
+
+[node name="NewChat" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Chateo: llega mensaje de cliente"
+
+[node name="NewOffer" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Chateo: llega oferta de contrato"
 
 [node name="DomainMute" type="Button" parent="Center/Row/Controls/Margin/List"]
 unique_name_in_owner = true
@@ -90,7 +102,7 @@ text = "R1 abre Crews (open_app)"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-text = "Simular: leer todo (Crews, #14)"
+text = "Simular: leer todo"
 
 [node name="LogTitle" type="Label" parent="Center/Row/Controls/Margin/List"]
 layout_mode = 2
@@ -106,3 +118,4 @@ theme_override_font_sizes/font_size = 20
 autowrap_mode = 3
 
 [node name="PhoneStateStub" parent="." instance=ExtResource("4_stub")]
+answer_delay = 0.8

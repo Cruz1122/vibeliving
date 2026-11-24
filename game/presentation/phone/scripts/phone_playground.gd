@@ -3,16 +3,32 @@ extends Control
 ## and logs every intent. Not used by phone.tscn.
 
 const MAX_LOG_LINES := 10
-const FAKE_SENDERS: PackedStringArray = ["Cliente S.A.", "ACME Recobros", "Tu jefe imaginario", "Reclutador"]
+## Crews (team, satire). Placeholder texts, not content.
+const FAKE_SENDERS: PackedStringArray = ["Tu jefe", "Laura de QA", "Pedro de Producto", "Recursos Humanos"]
 const FAKE_BODIES: PackedStringArray = [
+	"¿Me pasas un estado rápido? En 4 líneas. En un PowerPoint.",
+	"Moví la daily a las 7:00 a. m. para que todos puedan asistir.",
+	"Nueva prioridad: todo es prioridad.",
+	"Recuerda que hoy es el día de la diversión obligatoria.",
+]
+## Chateo (clients). Placeholder texts.
+const FAKE_CLIENTS: PackedStringArray = ["Cliente S.A.", "Tía Marta", "Startup Disruptiva"]
+const FAKE_CLIENT_BODIES: PackedStringArray = [
 	"¿Ya está la app? Te escribí hace 3 minutos.",
+	"Mijo, ¿la página puede tener música de fondo?",
 	"Cambio de alcance: ahora también es una red social.",
-	"¿Puedes hacer que el botón sea más azul pero verde?",
-	"Vi tu perfil de LinkedOut (mentira).",
+]
+## [client, summary, payment, deadline]. Placeholder values, not balance.
+const FAKE_OFFERS := [
+	["Gimnasio Músculo Fino", "App para reservar máquinas que nadie usa.", 800, "Mañana, 12:00"],
+	["Startup Disruptiva", "Un clon de red social, pero con blockchain y gatos.", 15000, "En 3 días"],
+	["Tía Marta", "Una página para su tienda de arepas. Paga en arepas.", 0, "Cuando puedas"],
 ]
 
 var _log_lines: PackedStringArray = []
 var _count: int = 0
+var _offer_count: int = 0
+var _chat_count: int = 0
 
 @onready var _phone: Control = %Phone
 @onready var _stub: Node = $PhoneStateStub
@@ -23,6 +39,8 @@ func _ready() -> void:
 	_stub.intent_received.connect(_log_intent)
 	_stub.bind_phone(_phone)
 	%NewMessage.pressed.connect(_on_new_message)
+	%NewOffer.pressed.connect(_on_new_offer)
+	%NewChat.pressed.connect(_on_new_chat)
 	%DomainMute.pressed.connect(func() -> void: _stub.set_muted(not _stub.muted))
 	%OpenCrews.pressed.connect(func() -> void: _phone.open_app(&"crews"))
 	%ReadAll.pressed.connect(_on_read_all)
@@ -32,13 +50,32 @@ func _on_new_message() -> void:
 	var i: int = _count % FAKE_SENDERS.size()
 	_count += 1
 	var message_id: StringName = _stub.push_message(FAKE_SENDERS[i], FAKE_BODIES[i])
-	_log_intent("(stub) add_crews_message(&\"%s\")" % message_id)
+	_stub.offer_replies(message_id, FAKE_SENDERS[i], _stub.crews_reply_options, false)
+	_log_intent("(stub) add_crews_message(&\"%s\") + 3 opciones" % message_id)
+
+
+func _on_new_chat() -> void:
+	var i: int = _chat_count % FAKE_CLIENTS.size()
+	_chat_count += 1
+	var message_id: StringName = _stub.push_chat_message(FAKE_CLIENTS[i], FAKE_CLIENT_BODIES[i])
+	_stub.offer_replies(message_id, FAKE_CLIENTS[i], _stub.chat_reply_options, true)
+	_log_intent("(stub) add_chat_message(&\"%s\") + 3 opciones" % message_id)
+
+
+func _on_new_offer() -> void:
+	var offer: Array = FAKE_OFFERS[_offer_count % FAKE_OFFERS.size()]
+	_offer_count += 1
+	var offer_id: StringName = _stub.push_offer(offer[0], offer[1], offer[2], offer[3])
+	_log_intent("(stub) show_contract_offer(&\"%s\")" % offer_id)
 
 
 func _on_read_all() -> void:
 	for message in _phone.get_crews_messages():
 		if message["unread"]:
 			_phone.crews_message_opened.emit(message["id"])
+	for message in _phone.get_chat_messages():
+		if message["unread"]:
+			_phone.chat_message_opened.emit(message["id"])
 
 
 func _log_intent(text: String) -> void:

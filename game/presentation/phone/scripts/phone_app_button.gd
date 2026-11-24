@@ -8,6 +8,7 @@ const TILE_SIZE := 124.0
 const LABEL_SIZE := 24
 const TILE_COLORS: Dictionary[StringName, Color] = {
 	&"crews": Color(0.933, 0.937, 1.0),        # EEF0FF lavender (the glyph carries the color)
+	&"chateo": Color(0.13, 0.72, 0.79),         # 22B8C9 teal, generic messages
 	&"linkedout": Palette.SLEEP,                # 2F80ED blue
 	&"scrolltok": Color(0.09, 0.09, 0.12),      # near black
 	&"stopify": Palette.BUTTON,                 # 4CC35A green
@@ -148,6 +149,16 @@ func _draw_glyph(r: Rect2) -> void:
 			_grad_poly(_round_rect_pts(plate.grow(s * 0.02), s * 0.08), Color.WHITE, Color.WHITE, c, s)
 			_grad_poly(_round_rect_pts(plate, s * 0.07), deep, night, c, s)
 			draw_arc(plate.get_center(), s * 0.085, PI * 0.3, PI * 1.7, 24, Color.WHITE, s * 0.05)
+		&"chateo":
+			# Generic messaging app: white speech bubble with three dots and a tail.
+			var bubble := Rect2(c - Vector2(0.3, 0.22) * s, Vector2(0.6, 0.4) * s)
+			_grad_poly(_round_rect_pts(bubble.grow(s * 0.03), s * 0.16), Palette.OUTLINE, Palette.OUTLINE, c, s)
+			var tail := PackedVector2Array([c + Vector2(-0.18, 0.14) * s, c + Vector2(-0.02, 0.14) * s, c + Vector2(-0.24, 0.32) * s])
+			draw_colored_polygon(tail, Palette.OUTLINE)
+			_grad_poly(_round_rect_pts(bubble, s * 0.14), Color.WHITE, Color(0.86, 0.95, 0.97), c, s)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-0.16, 0.15) * s, c + Vector2(-0.05, 0.15) * s, c + Vector2(-0.2, 0.26) * s]), Color(0.86, 0.95, 0.97))
+			for k in 3:
+				draw_circle(c + Vector2((-0.14 + k * 0.14) * s, -0.02 * s), s * 0.045, Color(0.13, 0.72, 0.79))
 		&"linkedout":
 			# Big "O" and small "ut".
 			var font: Font = get_theme_font(&"font", &"Button")
