@@ -21,6 +21,8 @@ signal crews_reply_chosen(message_id: StringName, option_index: int)
 signal chat_reply_chosen(message_id: StringName, option_index: int)
 ## The player left ScrollTok while it was active, or closed the phone during it.
 signal scrolltok_stop_requested()
+## The player sent the LinkedOut profile form (no fields: the profile is a gag).
+signal linkedout_profile_submitted()
 ## The player pressed "Aceptar" on a contract offer. The card stays pending until
 ## [method remove_contract_offer].
 signal contract_accept_requested(offer_id: StringName)
@@ -45,6 +47,7 @@ const PLACEHOLDER_APP: PackedScene = preload("res://game/presentation/phone/apps
 const DEFAULT_APP_SCENES: Dictionary[StringName, PackedScene] = {
 	&"crews": preload("res://game/presentation/phone/apps/crews/crews_app.tscn"),
 	&"chateo": preload("res://game/presentation/phone/apps/chateo/chateo_app.tscn"),
+	&"linkedout": preload("res://game/presentation/phone/apps/linkedout/linkedout_app.tscn"),
 }
 const BannerScript = preload("res://game/presentation/phone/scripts/phone_notification_banner.gd")
 
@@ -68,6 +71,8 @@ var _app_node: Control = null
 var _muted: bool = false
 var _status_time: String = ""
 var _scrolltok_active: bool = false
+var _linkedout_sent: bool = false
+var _linkedout_text: PackedStringArray = ["", ""]  # display only: [name, headline]
 var _messages: Dictionary[StringName, Dictionary] = {}
 var _message_order: Array[StringName] = []
 var _chat_messages: Dictionary[StringName, Dictionary] = {}
@@ -233,6 +238,13 @@ func set_status_time(text: String) -> void:
 	_refresh_status()
 
 
+## false: LinkedOut shows the "create profile" form. true: the finished profile
+## and the (always empty) inbox.
+func set_linkedout_profile_sent(sent: bool) -> void:
+	_linkedout_sent = sent
+	_sync_app()
+
+
 ## Shows whether the ScrollTok feed is running (used to stop it on leave/close).
 func set_scrolltok_active(active: bool) -> void:
 	_scrolltok_active = active
@@ -264,6 +276,8 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"offer_reject_requested", _on_offer_requested.bind(false))
 	if _app_node.has_signal(&"reply_requested"):
 		_app_node.connect(&"reply_requested", _on_reply_requested)
+	if _app_node.has_signal(&"profile_submitted"):
+		_app_node.connect(&"profile_submitted", _on_profile_submitted)
 	_content.add_child(_app_node)
 	_current_app = app_id
 	_sync_app()
@@ -272,7 +286,7 @@ func open_app(app_id: StringName) -> void:
 		_banner.dismiss()
 	_home.hide()
 	_animate_in(_app_node)
-	_back_button.grab_focus.call_deferred()
+	_focus_later.call_deferred(_back_button)
 
 
 ## Returns to the home screen (no signal: navigation is presentation-only).
@@ -413,6 +427,11 @@ func _close_current_app() -> void:
 	_current_app = &""
 
 
+func _on_profile_submitted(display_name: String, headline: String) -> void:
+	_linkedout_text = PackedStringArray([display_name, headline])
+	linkedout_profile_submitted.emit()
+
+
 func _on_offer_requested(offer_id: StringName, accept: bool) -> void:
 	if not _offers.has(offer_id):
 		return
@@ -440,6 +459,10 @@ func _on_reply_requested(message_id: StringName, option_index: int) -> void:
 func _sync_app() -> void:
 	if _app_node == null:
 		return
+	if _app_node.has_method(&"set_profile_text"):
+		_app_node.call(&"set_profile_text", _linkedout_text[0], _linkedout_text[1])
+	if _app_node.has_method(&"set_profile_sent"):
+		_app_node.call(&"set_profile_sent", _linkedout_sent)
 	if _app_node.has_method(&"set_messages"):
 		_app_node.call(&"set_messages", get_chat_messages() if _current_app == &"chateo" else get_crews_messages())
 	if _app_node.has_method(&"set_offers"):
@@ -515,3 +538,10 @@ func _refresh_badges() -> void:
 func _next_seq() -> int:
 	_seq += 1
 	return _seq
+
+
+## Deferred focus that re-checks at execution time: the node may have left the
+## tree (an app is freed when the player goes back) before the call runs.
+func _focus_later(control: Variant) -> void:  # untyped: it may be freed by now
+	if is_instance_valid(control) and control is Control and control.is_inside_tree() and control.is_visible_in_tree():
+		(control as Control).grab_focus()

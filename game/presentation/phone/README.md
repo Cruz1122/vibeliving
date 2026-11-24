@@ -23,12 +23,17 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 | `phone_close_requested`, `mute_requested`, `scrolltok_stop_requested`, `crews_message_opened` (reenviada desde la app) | Hecho |
 | `add_crews_message`, `set_crews_message_read`, `remove_crews_message`, `get_unread_count`, `get_crews_messages` | Hecho (contador en el ícono de Crews; la lista llega con #14) |
 | `set_muted`, `set_status_time`, `set_scrolltok_active` | Hecho |
+| `set_linkedout_profile_sent`, `linkedout_profile_submitted` | Hecho en #15 (`apps/linkedout/`) |
 | `show_contract_offer`, `remove_contract_offer`, `contract_accept_requested`, `contract_reject_requested`, `get_contract_offers` | Hecho (#14) |
-| LinkedOut, ScrollTok, Stopify | #15, #16 |
+| ScrollTok, Stopify | #16 |
+
+## LinkedOut (#15)
+
+`apps/linkedout/linkedout_app.tscn`: formulario (nombre y titular) → `linkedout_profile_submitted()`; el botón queda «Creando…» hasta `set_linkedout_profile_sent(true)`, y entonces se ve el perfil con «0 conexiones · 0 visitas» y la bandeja con un único mensaje: el spam genérico de «Melissa, del equipo de LinkedOut», con el nombre del jugador. Ningún cliente escribe nunca por LinkedOut («Mensajes de clientes: 0. Siempre 0.»). El nombre y el titular solo se muestran: no viajan en la señal ni tienen efecto en el juego.
 
 ## Apps como escenas hijas intercambiables
 
-`@export var app_scenes: Dictionary[StringName, PackedScene]` asigna una escena a cada id (`crews`, `linkedout`, `scrolltok`, `stopify`); los ids sin escena usan la app provisional. Convención interna (no es API pública):
+`@export var app_scenes: Dictionary[StringName, PackedScene]` asigna una escena a cada id (`crews`, `chateo`, `linkedout`, `scrolltok`, `stopify`); los ids sin escena usan la app provisional. Convención interna (no es API pública):
 
 - La app es un `Control` que llena el área de contenido.
 - Si tiene `configure(app_id: StringName, display_name: String)`, el celular la llama antes de añadirla.
