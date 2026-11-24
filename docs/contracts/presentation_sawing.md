@@ -40,7 +40,7 @@ The minigame **shows the lines it receives, reads the typing, times each word an
 
 | Method signature | Caller | Description |
 |---|---|---|
-| `start_meeting(meeting_id: StringName, context: StringName, lines: Array[Dictionary], seconds_base: float, seconds_per_letter: float) -> void` | R1 (lines from R5, times from R2) | Starts a meeting. Starting while one runs cancels the old one first (`meeting_cancelled(old_id, &"system")`). |
+| `start_meeting(meeting_id: StringName, context: StringName, lines: Array, seconds_base: float, seconds_per_letter: float) -> void` | R1 (lines from R5, times from R2) | Starts a meeting. Starting while one runs cancels the old one first (`meeting_cancelled(old_id, &"system")`). |
 | `cancel_meeting() -> void` | R1 | Stops the running meeting and emits `meeting_cancelled(id, &"system")`. No effect when idle. |
 | `is_running() -> bool` | R1, tests | `true` between `start_meeting` and the final signal. |
 | `type_letter(letter: String) -> void` | Input handling, tests | One typed character (see "Typing rules"). Ignored outside the typing phase. |
@@ -51,7 +51,7 @@ The minigame **shows the lines it receives, reads the typing, times each word an
 |---|---|---|---|
 | `meeting_id` | `StringName`, non-empty | Echoed in every output. | Required |
 | `context` | `&"project_meeting"` \| `&"daily"` | Visual setting and labels only. | Required |
-| `lines` | `Array[Dictionary]`, ≥ 1 | One per sentence, in order. Keys: `speaker: String`, `text: String` (the sentence **without** the missing word; the minigame adds "…"), `word: String` (the missing word, letters only), `blurt: String` (optional: what the player says on a miss; if empty, one is picked from a placeholder list). | Required (content from R5) |
+| `lines` | `Array` of `Dictionary`, ≥ 1 (an `Array[Dictionary]` works too; non-dictionary items are skipped with a warning) | One per sentence, in order. Keys: `speaker: String`, `text: String` (the sentence **without** the missing word; the minigame adds "…"), `word: String` (the missing word, letters only), `blurt: String` (optional: what the player says on a miss; if empty, one is picked from a placeholder list). | Required (content from R5) |
 | `seconds_base`, `seconds_per_letter` | `float` ≥ 0 | Time to type a word = `seconds_base + seconds_per_letter × letters`. | `1.5` and `0.45` `# PROVISIONAL (R5: typing time)` |
 
 The wood goal shown as "Maderas: n/meta" is the number of lines.
