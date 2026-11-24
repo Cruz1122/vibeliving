@@ -19,6 +19,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_strip_playg
 | `set_progress(value)` | Progreso de la madera actual, 0-1 (barra). |
 | `set_woods(current, goal = 0)` | «Maderas: n/meta» y un tronco suelto por madera junto a la pila (hasta 5). `goal <= 0` conserva la meta. |
 | `set_initial_advantage(woods)` / `set_opponent_rhythm(woods_per_second)` | `# PROVISIONAL (R5-09)`. Se guardan y se leen con `get_*`; la vista aún no los dibuja (el mock no muestra al oponente). |
+| `set_title(title)` | Texto verde del panel izquierdo («Minijuego: …»). Por defecto «Aserrar maderas». |
 | `play_stroke(direction)` | Anima un golpe de sierra (-1/1) con aserrín. |
 | `show_still_pose()` | Sierra centrada, aserrín pintado, sin partículas. |
 | `report_result(winner, player_woods, opponent_woods)` | Reenvía el resultado **que decidió la lógica** como `match_finished`. |
@@ -52,4 +53,4 @@ python r4-kit/sawing_reference/compare_strip.py _shots/saw00000029.png _shots/co
 
 ## Pruebas
 
-`"$GODOT_PATH" --headless --path . -s res://game/presentation/sawing/tests/test_sawing_strip.gd` (31 comprobaciones: escala x4, recortes, contador, troncos sueltos, señales, Esc, pose fija y demo).
+`"$GODOT_PATH" --headless --path . -s res://game/presentation/sawing/tests/test_sawing_strip.gd` (33 comprobaciones: escala x4, recortes, contador, troncos sueltos, señales, Esc, pose fija y demo).
