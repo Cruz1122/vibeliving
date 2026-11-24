@@ -12,7 +12,7 @@
 [ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/arm_right.png" id="10_arm_r"]
 [ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/sawdust.png" id="11_dust"]
 [ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/icon_log.png" id="12_icon"]
-[ext_resource type="FontVariation" path="res://game/presentation/sawing/assets/fonts/pixelify_sans_bold.tres" id="13_font"]
+[ext_resource type="FontFile" path="res://game/presentation/sawing/assets/fonts/jersey10_regular.ttf" id="13_font"]
 
 [sub_resource type="Gradient" id="Gradient_dust"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
