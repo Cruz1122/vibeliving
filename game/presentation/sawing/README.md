@@ -6,7 +6,7 @@ Contrato propuesto: `docs/contracts/presentation_sawing.md` (#23, PR #90). **Las
 
 | Escena | Uso |
 |---|---|
-| `sawing_minigame.tscn` | **Pública.** Overlay a pantalla completa que solo bloquea el ratón en la franja. La franja ocupa el 30 % inferior `# PROVISIONAL (R5: alto de la franja)`; los bocadillos van justo encima, sobre el 3D. Abre sola, en espera. |
+| `sawing_minigame.tscn` | **Pública.** Overlay a pantalla completa que solo bloquea el ratón en la franja. La franja ocupa el 26 % inferior, como el mock `# PROVISIONAL (R5: alto de la franja)`; los bocadillos van justo encima, sobre el 3D. Abre sola, en espera. |
 | `sawing_playground.tscn` | Prueba aislada: contexto, tiempos editables, frases de relleno y registro de señales. |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_playground.tscn`
@@ -36,12 +36,15 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_playground.
 
 Valores inválidos se recortan con `push_warning`: id vacío o sin frases → no empieza; frase sin letras en `word` → se salta; contexto desconocido → `project_meeting`; tiempos negativos → 0 (y 0 + 0 → 0,5 s).
 
-## Pixel art
+## Pixel art (compuesto como el mock)
 
-- `scripts/sawing_pixel_scene.gd` dibuja con rectángulos de píxel entero a **320 × 54** dentro de un `SubViewport` con filtro Nearest. Se escala por un **factor entero** (×6 a 1920 × 1080).
-- Bosque de pinos con nubes rosas (cielo de mañana en `project_meeting`, de atardecer en `daily`). Tronco tumbado hacia la cámara: se ve el corte con corteza, albura, anillos, médula y grietas, y el cuerpo de corteza hacia atrás para dar profundidad. Sierra de dos mangos rojos sujeta por dos puños low poly gruesos (caras planas: nudillos claros, dedos, sombra y pulgar sobre el mango) con antebrazo y manga. Montón de troncos a la derecha mostrando sus anillos.
-- Cada letra mueve la sierra y suelta aserrín; la ranura del tronco se hace más honda. Al acertar, una rodaja sale volando al montón; al fallar, la sierra se atasca y tiembla. `reduce_motion` apaga aserrín, caída y temblor.
-- Encima, con la fuente del tema: «El Aserrador», la barra verde del corte (letras escritas / letras) y «Maderas: n/meta». Sobre la franja, el bocadillo blanco con quien habla y la frase, la burbuja de pensamiento con la palabra (lo escrito en verde) y su barra de tiempo amarilla, y la reacción del jugador (verde si acierta, roja si falla).
+- `scripts/sawing_pixel_scene.gd` dibuja con píxeles enteros dentro de un `SubViewport` de unas **40 filas** con filtro Nearest. El minijuego elige un factor entero a partir del alto de la franja (×7 a 1080p) y ensancha el viewport para que el arte **llene la franja de borde a borde** en cualquier resolución.
+- Bosque denso en tres capas con troncos, cielo lila con nubes rosas (atardecer en `daily`) y suelo más oscuro hacia el jugador.
+- En primera persona: tronco de pie con la parte de arriba redonda e iluminada sobre la sierra y la base ancha abajo. Sierra gruesa con dientes grandes y mangos rojos en «D». Dos manos low poly que suben desde las esquinas de abajo y agarran la parte baja de cada mango por fuera (dedos sobre el mango y pulgar arriba), con antebrazo y manga.
+- A la derecha, una pirámide 3-2-1 de troncos tumbados con los anillos mirando a la sierra; cada acierto lanza un tronco al montón.
+- Cada letra mueve la sierra y suelta astillas por los dos lados; la cara del corte muestra más anillos a medida que avanza. Al fallar, la sierra se atasca y tiembla. `reduce_motion` apaga astillas, vuelo y temblor.
+- HUD de la franja como el mock: píldoras oscuras con borde rosado e ícono de tronco, «Minijuego: **El Aserrador**» (en amarillo), la barra verde del corte y «Maderas: n/meta». Usa la fuente del tema; una fuente pixel (OFL) acercaría más el texto al mock.
+- Sobre la franja: el bocadillo de quien habla, la burbuja de pensamiento con la palabra y su tiempo, y la reacción del jugador.
 - Sin audio (bloqueado por licencia, #25).
 
 ## Pruebas

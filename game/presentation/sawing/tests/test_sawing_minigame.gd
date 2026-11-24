@@ -37,14 +37,15 @@ func _test_idle_and_layout() -> void:
 	_check(not game.is_running() and game.get_phase_name() == "idle", "opens idle, waiting for a meeting")
 	var screen: Vector2 = root.get_visible_rect().size   # headless ignores root.size
 	var strip: Control = game.get_node("Strip")
-	_check(is_equal_approx(strip.size.y, screen.y * 0.3) and is_equal_approx(strip.size.x, screen.x), "strip is the full-width bottom 30 % of the screen")
-	_check(is_equal_approx(strip.global_position.y, screen.y * 0.7), "strip is anchored to the bottom")
+	_check(is_equal_approx(strip.size.y, screen.y * 0.26) and is_equal_approx(strip.size.x, screen.x), "strip is the full-width bottom 26 % of the screen (mockup)")
+	_check(is_equal_approx(strip.global_position.y, screen.y * 0.74), "strip is anchored to the bottom")
 	_check(game.mouse_filter == Control.MOUSE_FILTER_IGNORE and strip.mouse_filter == Control.MOUSE_FILTER_STOP, "only the strip blocks the mouse; the 3D view stays usable")
 	var viewport: SubViewport = game.find_child("PixelViewport", true, false)
 	var view: TextureRect = game.find_child("PixelView", true, false)
-	_check(viewport.size == Vector2i(320, 54) and view.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "pixel art renders at 320x54 with Nearest filtering")
 	var factor: int = game.get_pixel_scale()
-	_check(factor >= 1 and view.size == Vector2(320, 54) * factor, "pixel art is scaled by a whole factor (x%d)" % factor)
+	_check(view.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and viewport.size.y >= 40, "pixel art is about 40 rows tall with Nearest filtering")
+	_check(factor >= 1 and view.size == Vector2(viewport.size * factor), "pixel art is scaled by a whole factor (x%d)" % factor)
+	_check(view.size.x >= strip.size.x and view.position.x == 0.0, "pixel art fills the strip edge to edge (no side bars)")
 	game.type_letter("n")
 	_check(game.get_typed_count() == 0, "typing is ignored while idle")
 	game.cancel_meeting()
@@ -57,7 +58,7 @@ func _test_all_hits() -> void:
 	await _frames(1)
 	game.start_meeting(&"m1", &"project_meeting", LINES, 2.0, 0.5)
 	_check(game.get_phase_name() == "typing" and game.get_line_index() == 0, "with no pacing the first thought bubble is up at once")
-	_check(_label(game, "WoodPill") == "Maderas: 0/3", "counter shows Maderas: 0/3")
+	_check(game.get_wood_text() == "Maderas: 0/3", "counter shows Maderas: 0/3")
 	_check(game.find_child("ThoughtBubble", true, false).visible and game.find_child("SpeechBubble", true, false).visible, "speech and thought bubbles are shown")
 	_check(_sentence(game) == "Todo se guarda en la…", "the sentence ends in … without the missing word")
 	_check(is_equal_approx(game.get_word_seconds(), 4.0), "time per word = base + per letter x letters (2 + 0.5 x 4)")
@@ -66,7 +67,7 @@ func _test_all_hits() -> void:
 	_type(game, "e")
 	_check(_words == [[&"m1", 0, true]], "typing the whole word is a hit")
 	_check(game.get_reaction_text() == "¡Nube!", "the player interrupts with the word")
-	_check(_label(game, "WoodPill") == "Maderas: 1/3", "a hit cuts one wood")
+	_check(game.get_wood_text() == "Maderas: 1/3", "a hit cuts one wood")
 	game.advance(0.0)
 	_check(_sentence(game) == "Y luego hacemos un…", "a trailing ... in the text is replaced by a single …")
 	_type(game, "DEPLOY")
@@ -182,7 +183,7 @@ func _test_cancel_and_invalid() -> void:
 	game.start_meeting(&"x0", &"daily", [], 1.0, 1.0)
 	_check(not game.is_running(), "no lines: not started (warning)")
 	game.start_meeting(&"x1", &"party", [{"speaker": "A", "text": "B", "word": "!!"}, {"speaker": "A", "text": "B", "word": "git"}], -1.0, -1.0)
-	_check(game.is_running() and _label(game, "WoodPill") == "Maderas: 0/1", "a line without letters is skipped; unknown context still runs")
+	_check(game.is_running() and game.get_wood_text() == "Maderas: 0/1", "a line without letters is skipped; unknown context still runs")
 	_check(is_equal_approx(game.get_word_seconds(), 0.5), "negative times clamp, and 0 + 0 gives 0.5 s")
 	_check(_speaker(game) == "A", "speaker is shown")
 	game.cancel_meeting()
@@ -247,10 +248,6 @@ func _type(game: Control, text: String) -> void:
 		game.type_letter(ch)
 
 
-func _label(game: Control, pill: String) -> String:
-	return (game.find_child(pill, true, false).find_child("Text", true, false) as Label).text
-
-
 func _sentence(game: Control) -> String:
 	return (game.find_child("SpeechBubble", true, false).get_child(0).get_child(1) as Label).text
 
@@ -260,7 +257,7 @@ func _speaker(game: Control) -> String:
 
 
 func _bar(game: Control) -> float:
-	return (game.find_child("CutProgress", true, false) as ProgressBar).value
+	return game.get_cut_progress()
 
 
 func _frames(count: int) -> void:

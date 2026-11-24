@@ -29,7 +29,7 @@ const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "�
 const BLURTS: PackedStringArray = ["¿Papaya?", "¡Calcetín!", "¿Pingüino?", "¡Mermelada!", "¿Trombón?", "¡Croqueta!", "¿Helicóptero?", "¡Lentejas!"]
 
 ## Fraction of the screen height used by the strip. # PROVISIONAL (R5: strip height)
-@export_range(0.15, 0.5, 0.01) var strip_height_ratio: float = 0.3
+@export_range(0.15, 0.5, 0.01) var strip_height_ratio: float = 0.26
 ## Seconds of "get ready" before the first line. # PROVISIONAL (R5: pacing)
 @export var intro_seconds: float = 2.0
 ## Seconds a sentence takes to appear before the thought bubble. # PROVISIONAL (R5)
@@ -55,6 +55,8 @@ var _misses: int = 0
 var _last_hit: bool = false
 var _saw_side: float = 1.0
 var _saw: float = 0.0
+var _cut: float = 0.0
+var _pixel_scale: int = 1
 
 var _strip: Control
 var _viewport: SubViewport
@@ -217,7 +219,16 @@ func get_reaction_text() -> String:
 
 
 func get_pixel_scale() -> int:
-	return int(_view.size.x / PixelScene.BASE_SIZE.x) if _view != null else 0
+	return _pixel_scale
+
+
+## Wood counter text and cut progress shown in the pixel HUD (tests, R1 checks).
+func get_wood_text() -> String:
+	return (_ui["woods"] as Label).text
+
+
+func get_cut_progress() -> float:
+	return _cut
 
 
 # --- Flow ----------------------------------------------------------------------
@@ -331,7 +342,7 @@ func _build() -> void:
 	add_child(_strip)
 	_viewport = SubViewport.new()
 	_viewport.name = "PixelViewport"
-	_viewport.size = PixelScene.BASE_SIZE
+	_viewport.size = Vector2i(240, PixelScene.DESIGN_ROWS)
 	_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_strip.add_child(_viewport)
@@ -360,37 +371,48 @@ func _build() -> void:
 	top_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_strip.add_child(top_line)
 
-	# HUD row inside the strip (mockup): title pill, cut bar, wood counter.
+	# HUD row inside the strip, styled like the mockup: dark pills with a pink border
+	# and a pixel log icon, the cut bar in the middle.
 	var hud := HBoxContainer.new()
 	hud.name = "Hud"
 	hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	hud.offset_left = 24
-	hud.offset_right = -24
-	hud.offset_top = 16
-	hud.offset_bottom = 76
+	hud.offset_left = 20
+	hud.offset_right = -20
+	hud.offset_top = 12
+	hud.offset_bottom = 62
 	hud.add_theme_constant_override(&"separation", 24)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_strip.add_child(hud)
-	var title := _pill("TitlePill")
-	_ui["title"] = _pill_label(title, "El Aserrador", Palette.BRAND_YELLOW)
-	hud.add_child(title)
+	var title_pill := _hud_pill("TitlePill")
+	var title_row: HBoxContainer = title_pill.get_child(0)
+	var lead := _text_label(26, Palette.TEXT, true)
+	lead.text = "Minijuego:"
+	_outline(lead)
+	title_row.add_child(lead)
+	_ui["title"] = _text_label(26, PixelScene.YELLOW, true)
+	(_ui["title"] as Label).text = "El Aserrador"
+	_outline(_ui["title"])
+	title_row.add_child(_ui["title"])
+	hud.add_child(title_pill)
 	var bar_box := CenterContainer.new()
 	bar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(bar_box)
 	var bar := ProgressBar.new()
 	bar.name = "CutProgress"
-	bar.custom_minimum_size = Vector2(560, 34)
+	bar.custom_minimum_size = Vector2(520, 30)
 	bar.show_percentage = false
 	bar.max_value = 1.0
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override(&"background", _round_box(Color(0.12, 0.1, 0.16, 0.92), 4, Palette.OUTLINE, 17))
-	bar.add_theme_stylebox_override(&"fill", _round_box(Color(0.52, 0.8, 0.22), 4, Palette.OUTLINE, 17))
+	bar.add_theme_stylebox_override(&"background", _round_box(PixelScene.BAR_TRACK, 4, PixelScene.PILL_BORDER, 10))
+	bar.add_theme_stylebox_override(&"fill", _round_box(PixelScene.BAR_FILL, 4, PixelScene.PILL_BORDER, 10))
 	bar_box.add_child(bar)
 	_ui["bar"] = bar
-	var counter := _pill("WoodPill")
-	_ui["woods"] = _pill_label(counter, "Maderas: 0/0", Palette.TEXT)
-	hud.add_child(counter)
+	var wood_pill := _hud_pill("WoodPill")
+	_ui["woods"] = _text_label(26, Palette.TEXT, true)
+	_outline(_ui["woods"])
+	(wood_pill.get_child(0) as HBoxContainer).add_child(_ui["woods"])
+	hud.add_child(wood_pill)
 
 	# Bubbles above the strip, over the 3D view.
 	_ui["speech"] = _bubble("SpeechBubble", Color(1, 1, 1, 0.97), Palette.OUTLINE)
@@ -494,10 +516,15 @@ func _layout_overlays() -> void:
 func _layout_view() -> void:
 	if _view == null or not is_instance_valid(_strip):
 		return
-	var base := Vector2(PixelScene.BASE_SIZE)
-	var factor: int = maxi(1, int(floor(minf(_strip.size.x / base.x, _strip.size.y / base.y))))
-	_view.size = base * factor
-	_view.position = ((_strip.size - _view.size) * 0.5).floor()
+	# Whole scale from the strip height; the viewport widens / grows so the pixel art
+	# always fills the strip edge to edge (no side bars at any resolution).
+	var factor: int = maxi(1, int(round(_strip.size.y / float(PixelScene.DESIGN_ROWS))))
+	var cells := Vector2i(ceili(_strip.size.x / factor), maxi(ceili(_strip.size.y / factor), PixelScene.DESIGN_ROWS))
+	if _viewport.size != cells:
+		_viewport.size = cells
+	_pixel_scale = factor
+	_view.size = Vector2(cells * factor)
+	_view.position = Vector2(0, floorf(_strip.size.y - _view.size.y))
 
 
 func _refresh_ui() -> void:
@@ -509,10 +536,10 @@ func _refresh_ui() -> void:
 	var target_len: int = 0
 	if running and _index < total:
 		target_len = String(_lines[_index]["target"]).length()
-	var bar: ProgressBar = _ui["bar"]
-	bar.value = float(_typed) / target_len if target_len > 0 and _phase == Phase.TYPING else (1.0 if _phase == Phase.FEEDBACK and _last_hit else 0.0)
+	_cut = float(_typed) / target_len if target_len > 0 and _phase == Phase.TYPING else (1.0 if _phase == Phase.FEEDBACK and _last_hit else 0.0)
 	_pixels.context = _context
-	_pixels.cut = bar.value
+	_pixels.cut = _cut
+	(_ui["bar"] as ProgressBar).value = _cut
 	_pixels.pile = _hits
 	var speech: Control = _ui["speech"]
 	var thought: Control = _ui["thought"]
@@ -553,37 +580,37 @@ func _refresh_ui() -> void:
 
 # --- Widgets --------------------------------------------------------------------
 
-func _pill(node_name: String) -> PanelContainer:
+## Dark pill with the mockup's pink border and a pixel log icon; returns the pill,
+## whose first child is the row to put labels in.
+func _hud_pill(node_name: String) -> PanelContainer:
 	var pill := PanelContainer.new()
 	pill.name = node_name
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_theme_stylebox_override(&"panel", _round_box(Color(0.14, 0.11, 0.18, 0.92), 4, Color(0.96, 0.6, 0.62), 14, 6, 18))
-	return pill
-
-
-func _pill_label(pill: PanelContainer, text: String, color: Color) -> Label:
+	pill.add_theme_stylebox_override(&"panel", _round_box(PixelScene.PILL_BG, 4, PixelScene.PILL_BORDER, 12, 4, 16))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 12)
+	row.add_theme_constant_override(&"separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(row)
 	var icon := Control.new()
-	icon.custom_minimum_size = Vector2(36, 36)
+	icon.name = "LogIcon"
+	icon.custom_minimum_size = Vector2(40, 36)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.draw.connect(func() -> void:   # little log icon
-		icon.draw_rect(Rect2(2, 10, 30, 18), Palette.OUTLINE)
-		icon.draw_rect(Rect2(4, 12, 24, 14), PixelScene.WOOD)
-		icon.draw_circle(Vector2(29, 19), 9.0, Palette.OUTLINE)
-		icon.draw_circle(Vector2(29, 19), 7.0, PixelScene.WOOD_RING)
-		icon.draw_circle(Vector2(29, 19), 3.0, PixelScene.WOOD))
+	icon.draw.connect(func() -> void:   # pixel log, 4 px per pixel
+		var u := 4.0
+		var cells: Array = [
+			[2, 1, 7, 6, PixelScene.INK], [3, 2, 5, 4, PixelScene.BARK], [3, 2, 5, 1, PixelScene.WOOD_DARK],
+			[0, 2, 4, 6, PixelScene.INK], [1, 3, 2, 4, PixelScene.WOOD], [1, 4, 2, 2, PixelScene.RING],
+		]
+		for c in cells:
+			icon.draw_rect(Rect2(c[0] * u, c[1] * u, c[2] * u, c[3] * u), c[4]))
 	row.add_child(icon)
-	var label := _text_label(28, color, true)
-	label.name = "Text"
+	return pill
+
+
+func _outline(label: Label) -> void:
 	label.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
 	label.add_theme_constant_override(&"outline_size", 8)
-	label.text = text
-	row.add_child(label)
-	return label
 
 
 func _bubble(node_name: String, bg: Color, border: Color) -> PanelContainer:

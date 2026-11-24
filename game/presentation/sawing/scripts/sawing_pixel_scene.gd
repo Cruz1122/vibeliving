@@ -1,75 +1,105 @@
 extends Node2D
-## First-person pixel-art view of "El Aserrador" (GCD Figure 5 and the team mockup):
-## two hands on a two-handled saw cutting a log, a pixel forest behind and the pile
-## of cut woods. Drawn with whole-pixel rects inside a SubViewport (BASE_SIZE) and
-## scaled up with Nearest filtering by the minigame. Display only.
+## First-person pixel-art strip of "El Aserrador", composed like the team mockup:
+## HUD row on top (title pill, cut bar, wood counter), a dense pixel forest, a
+## standing log with its rounded top above a chunky two-handled saw, two hands that
+## come from the bottom corners and grip the red D handles, sawdust chips and a
+## pile of lying logs on the right.
+##
+## Drawn with whole pixels inside a SubViewport about DESIGN_ROWS tall; the minigame
+## picks a whole scale factor from the strip height and widens the viewport so the
+## art always fills the strip edge to edge. Everything is laid out from the bottom
+## and from the center / right, so any width works. Display only.
 
-const BASE_SIZE := Vector2i(320, 54)
-const INK := Color(0.122, 0.098, 0.165)        # 1F192A, the shared dark outline
-const WOOD := Color(0.86, 0.47, 0.2)
-const WOOD_DARK := Color(0.6, 0.28, 0.12)
-const WOOD_RING := Color(0.98, 0.72, 0.42)
-const STEEL := Color(0.86, 0.87, 0.92)
-const STEEL_DARK := Color(0.55, 0.57, 0.64)
-const HANDLE := Color(0.86, 0.16, 0.2)
-const SKIN := Color(0.96, 0.62, 0.45)
-const SLEEVE := Color(0.24, 0.22, 0.34)
-const PINE := Color(0.13, 0.32, 0.25)
-const PINE_DARK := Color(0.09, 0.22, 0.19)
-const GRASS := Color(0.3, 0.5, 0.26)
-const BARK := Color(0.36, 0.2, 0.11)
-const BARK_DARK := Color(0.24, 0.13, 0.08)
-const BARK_LIGHT := Color(0.52, 0.31, 0.17)
-const SKIN_LIGHT := Color(1.0, 0.77, 0.6)
-const SKIN_SHADE := Color(0.84, 0.49, 0.35)
-const SKIN_DEEP := Color(0.62, 0.32, 0.24)
-const SLEEVE_LIGHT := Color(0.36, 0.33, 0.5)
-const LOG_CENTER := Vector2(160, 31)
-const LOG_RADIUS := 18.0
+const DESIGN_ROWS := 40
+const INK := Color(0.122, 0.098, 0.165)          # 1F192A, the shared dark outline
+const PILL_BG := Color(0.17, 0.12, 0.19, 0.92)
+const PILL_BORDER := Color(0.93, 0.55, 0.58)
+const YELLOW := Color(1.0, 0.86, 0.25)
+const TEXT := Color(1.0, 0.97, 0.94)
+const BAR_FILL := Color(0.55, 0.8, 0.22)
+const BAR_FILL_LIGHT := Color(0.72, 0.9, 0.36)
+const BAR_TRACK := Color(0.2, 0.14, 0.2)
+const SKY_TOP := Color(0.56, 0.5, 0.74)
+const SKY_LOW := Color(0.86, 0.66, 0.74)
+const CLOUD := Color(0.95, 0.76, 0.8)
+const TREE_FAR := Color(0.36, 0.42, 0.45)
+const TREE_MID := Color(0.2, 0.3, 0.27)
+const TREE_NEAR := Color(0.13, 0.22, 0.19)
+const TRUNK := Color(0.28, 0.18, 0.15)
+const GROUND := Color(0.29, 0.36, 0.2)
+const GROUND_DARK := Color(0.22, 0.25, 0.15)
+const WOOD := Color(0.88, 0.47, 0.18)
+const WOOD_LIGHT := Color(0.98, 0.64, 0.3)
+const WOOD_DARK := Color(0.66, 0.3, 0.12)
+const BARK := Color(0.5, 0.24, 0.11)
+const RING := Color(1.0, 0.76, 0.45)
+const STEEL := Color(0.86, 0.82, 0.86)
+const STEEL_LIGHT := Color(0.97, 0.95, 0.97)
+const STEEL_DARK := Color(0.55, 0.5, 0.58)
+const HANDLE := Color(0.86, 0.13, 0.17)
+const HANDLE_LIGHT := Color(0.98, 0.33, 0.33)
+const HANDLE_DARK := Color(0.55, 0.06, 0.1)
+const SKIN := Color(0.97, 0.6, 0.42)
+const SKIN_LIGHT := Color(1.0, 0.74, 0.56)
+const SKIN_SHADE := Color(0.82, 0.44, 0.3)
+const SLEEVE := Color(0.32, 0.18, 0.2)
+const SLEEVE_LIGHT := Color(0.44, 0.26, 0.28)
+## Logs always lying in the pile (decoration); each hit adds one more on top.
+const BASE_PILE := 6
 
-## &"project_meeting" (morning sky) or &"daily" (dusk sky).
+## &"project_meeting" (afternoon sky) or &"daily" (dusk sky).
 var context: StringName = &"project_meeting"
 ## Saw position in the stroke, -1..1 (the minigame eases it).
 var saw: float = 0.0
-## Progress of the current cut, 0..1 (letters typed / letters).
+## Progress of the current cut, 0..1 (letters typed / letters). Fills the bar.
 var cut: float = 0.0
-## Whole woods already cut (pile on the right).
+## Whole woods cut in this meeting (logs added to the pile).
 var pile: int = 0
-## Turns off sawdust, the falling log and the jam shake.
+## Turns off sawdust, the flying log and the jam shake.
 var reduce_motion: bool = false
 
 var _dust: Array[Dictionary] = []   # {pos, vel, life}
 var _rng := RandomNumberGenerator.new()
-var _drop: float = -1.0            # falling top half of the log, 0..1 (-1 = none)
+var _fly: float = -1.0             # a cut log flying to the pile, 0..1 (-1 = none)
 var _jam: float = 0.0              # remaining shake seconds after a miss
+var _W: int = 240
+var _H: int = DESIGN_ROWS
+var _oy: int = 0                   # vertical offset: the design is bottom-anchored
+
+
+func _ready() -> void:
+	pass
 
 
 func _process(delta: float) -> void:
 	for p in _dust:
-		p["vel"] += Vector2(0, 80) * delta
+		p["vel"] += Vector2(0, 70) * delta
 		p["pos"] += p["vel"] * delta
 		p["life"] -= delta
-	_dust = _dust.filter(func(p: Dictionary) -> bool: return p["life"] > 0.0 and p["pos"].y < 54.0)
-	if _drop >= 0.0:
-		_drop += delta * 2.2
-		if _drop >= 1.0:
-			_drop = -1.0
+	_dust = _dust.filter(func(p: Dictionary) -> bool: return p["life"] > 0.0)
+	if _fly >= 0.0:
+		_fly += delta * 2.0
+		if _fly >= 1.0:
+			_fly = -1.0
 	_jam = maxf(_jam - delta, 0.0)
 	queue_redraw()
 
 
-## Sawdust at the cut after a correct letter.
+## Sawdust chips flying off both sides of the cut (a correct letter).
 func puff() -> void:
 	if reduce_motion:
 		return
-	for i in 4:
-		_dust.append({"pos": Vector2(160 + _rng.randf_range(-14, 14), 27), "vel": Vector2(_rng.randf_range(-30, 30), _rng.randf_range(-36, -10)), "life": 0.7})
+	var cx: float = _W * 0.5 + saw * 4.0
+	for i in 6:
+		var dir: float = -1.0 if i % 2 == 0 else 1.0
+		_dust.append({"pos": Vector2(cx + dir * 10.0, _oy + 26.0), "vel": Vector2(dir * _rng.randf_range(14, 34), _rng.randf_range(-34, -12)), "life": 0.7})
 
 
-## The top of the log falls off (a hit).
+## A cut log flies to the pile (a hit).
 func drop_log() -> void:
 	if not reduce_motion:
-		_drop = 0.0
+		_fly = 0.0
+	puff()
 
 
 ## The saw jams and shakes (a miss).
@@ -79,174 +109,204 @@ func jam() -> void:
 
 
 func is_log_falling() -> bool:
-	return _drop >= 0.0
+	return _fly >= 0.0
 
 
 func _draw() -> void:
-	_draw_forest()
+	var view: Vector2 = get_viewport_rect().size
+	_W = int(view.x)
+	_H = int(view.y)
+	_oy = _H - DESIGN_ROWS
+	_draw_background()
+	_draw_pile()
 	var shake: int = 0
 	if _jam > 0.0:
 		shake = 1 if int(_jam * 40.0) % 2 == 0 else -1
-	_draw_pile()
-	_draw_log(shake)
-	_draw_saw(shake)
+	var cx: int = (_W >> 1) + shake
+	var off: int = int(round(saw * 4.0)) + shake
+	_draw_log_back(cx)
+	_draw_saw(cx + off)
+	_draw_log_front(cx)
+	_draw_hands(cx + off)
 	for p in _dust:
-		_rect(int(p["pos"].x), int(p["pos"].y), 1, 1, WOOD_RING)
+		_rect(int(p["pos"].x), int(p["pos"].y), 1, 1, WOOD_LIGHT if int(p["life"] * 10.0) % 2 else WOOD)
+	if _fly >= 0.0:
+		var start := Vector2(cx, _oy + 22)
+		var target := Vector2(_W - 50, _oy + 24)
+		var at: Vector2 = start.lerp(target, _fly) + Vector2(0, -sin(_fly * PI) * 10.0)
+		_lying_log(int(at.x), int(at.y), 14)
 
 
-func _draw_forest() -> void:
+# --- Background ------------------------------------------------------------------
+
+func _draw_background() -> void:
 	var dusk: bool = context == &"daily"
-	var sky_top: Color = Color(0.45, 0.4, 0.66) if dusk else Color(0.62, 0.6, 0.86)
-	var sky_low: Color = Color(0.86, 0.52, 0.56) if dusk else Color(0.86, 0.78, 0.9)
-	for y in 30:
-		_rect(0, y, 320, 1, sky_top.lerp(sky_low, y / 30.0))
-	# Pink clouds.
-	for cl in [[40, 7], [228, 5], [286, 11]]:
-		_rect(cl[0], cl[1], 14, 2, Color(0.96, 0.74, 0.82))
-		_rect(cl[0] + 3, cl[1] - 2, 7, 2, Color(0.96, 0.74, 0.82))
-	# Back row of pines, then a darker front row.
-	for x in range(-4, 324, 13):
-		_pine(x, 14 + (x * 7) % 5, PINE.lerp(sky_low, 0.35))
-	for x in range(2, 324, 17):
-		_pine(x, 18 + (x * 3) % 4, PINE_DARK if x % 2 else PINE)
-	_rect(0, 38, 320, 16, GRASS)
-	_rect(0, 38, 320, 1, PINE_DARK)
+	var top: Color = SKY_TOP.darkened(0.25) if dusk else SKY_TOP
+	var low: Color = SKY_LOW.lerp(Color(0.95, 0.5, 0.42), 0.4) if dusk else SKY_LOW
+	for y in _H:
+		_rect(0, y, _W, 1, top.lerp(low, clampf(float(y - _oy) / 26.0, 0.0, 1.0)))
+	for k in range(0, _W, 70):   # pink clouds
+		var cx: int = k + 20 + (k * 13) % 30
+		var cy: int = _oy + 9 + (k * 7) % 4
+		_rect(cx, cy, 10, 1, CLOUD)
+		_rect(cx + 2, cy - 1, 5, 1, CLOUD)
+	# Three tree layers, far to near, with uneven heights so it reads as a forest.
+	for x in range(-6, _W + 6, 7):
+		_pine(x, _oy + 13 + _noise(x, 5), 9, TREE_FAR.lerp(low, 0.3))
+	for x in range(-3, _W + 6, 11):
+		_pine(x, _oy + 12 + _noise(x + 3, 6), 12, TREE_MID)
+	for x in range(4, _W + 6, 23):
+		_pine(x, _oy + 9 + _noise(x + 7, 7), 16, TREE_NEAR)
+		_rect(x, _oy + 25, 2, 6, TRUNK)
+	# Ground, darker toward the player.
+	_rect(0, _oy + 29, _W, _H - _oy - 29, GROUND)
+	_rect(0, _oy + 35, _W, _H - _oy - 35, GROUND_DARK)
+	for x in range(3, _W, 9):
+		_rect(x, _oy + 30 + _noise(x, 4), 2, 1, GROUND_DARK)
 
 
-func _pine(x: int, top: int, color: Color) -> void:
-	for row in range(0, 22, 2):
-		var half: int = 1 + (row >> 1)
-		_rect(x - half, top + row, half * 2 + 1, 2, color)
-	_rect(x - 1, top + 22, 3, 4, WOOD_DARK)
+func _pine(x: int, top: int, height: int, color: Color) -> void:
+	for row in height:
+		var half: int = 1 + int(row * 0.4)
+		if row % 4 == 3:
+			half -= 1   # ragged layers of branches
+		_rect(x - half, top + row, half * 2 + 1, 1, color)
 
 
-## Stacked logs on the right with their end grain facing the camera (mockup).
+func _noise(x: int, span: int) -> int:
+	return absi((x * 7919 + 13) % 97) % span
+
+
+# --- Log, saw and hands ----------------------------------------------------------------
+
+## The far part of the standing log: its rounded top above the blade.
+func _draw_log_back(cx: int) -> void:
+	var y0: int = _oy + 13
+	for row in 12:   # dome, wider row by row
+		var half: int = int(round(12.0 * sqrt(1.0 - pow(1.0 - row / 11.0, 2.0)))) + 1
+		_rect(cx - half - 1, y0 + row, half * 2 + 2, 1, INK)
+		_rect(cx - half, y0 + row, half * 2, 1, WOOD)
+		if row > 1:
+			_rect(cx - half, y0 + row, 2, 1, WOOD_DARK)
+			_rect(cx + half - 3, y0 + row, 2, 1, WOOD_LIGHT)
+	for x in [cx - 7, cx + 6]:   # a couple of bark grooves
+		_rect(x, y0 + 6, 1, 5, BARK)
+	# Round highlight on the top, like the mockup's lit dome.
+	_rect(cx - 5, y0 + 2, 8, 1, WOOD_LIGHT)
+	_rect(cx - 7, y0 + 3, 4, 1, WOOD_LIGHT)
+	_rect(cx - 2, y0 + 1, 4, 1, RING)
+
+
+## The near part of the log below the blade, flaring at the base, with chips.
+func _draw_log_front(cx: int) -> void:
+	var y0: int = _oy + 28
+	for row in _H - y0:
+		var half: int = 13 + int(row / 2.5)
+		_rect(cx - half - 1, y0 + row, half * 2 + 2, 1, INK)
+		_rect(cx - half, y0 + row, half * 2, 1, WOOD)
+		_rect(cx - half, y0 + row, 3, 1, WOOD_DARK)
+		_rect(cx + half - 4, y0 + row, 3, 1, WOOD_LIGHT)
+	# Cut face just under the blade: rings show more as the cut gets deeper.
+	var depth: int = int(round(cut * 10.0))
+	_rect(cx - 13, y0, 26, 1, INK)
+	if depth > 0:
+		_rect(cx - depth, y0 + 1, depth * 2, 2, RING)
+		_rect(cx - (depth >> 1), y0 + 1, depth, 1, WOOD_LIGHT)
+	for x in [cx - 8, cx + 7]:
+		_rect(x, y0 + 4, 1, 6, BARK)
+	# Chips piled at the base.
+	for k in 7:
+		var x: int = cx - 16 + k * 5 + (k % 2)
+		_rect(x, _H - 2 - (k % 3), 2, 1, WOOD_LIGHT)
+
+
+## Chunky blade with big teeth and big red D handles at both ends.
+func _draw_saw(cx: int) -> void:
+	var y: int = _oy + 24
+	var left: int = cx - 28
+	var right: int = cx + 28
+	_rect(left, y - 1, right - left, 7, INK)
+	_rect(left + 1, y, right - left - 2, 5, STEEL)
+	_rect(left + 1, y, right - left - 2, 1, STEEL_LIGHT)
+	_rect(left + 1, y + 4, right - left - 2, 1, STEEL_DARK)
+	for t in range(left + 1, right - 2, 4):   # big teeth
+		_rect(t, y + 6, 3, 1, INK)
+		_rect(t + 1, y + 7, 1, 1, INK)
+		_rect(t, y + 5, 3, 1, STEEL)
+	for hx in [left - 9, right]:
+		_rect(hx - 1, y - 8, 11, 20, INK)
+		_rect(hx, y - 7, 9, 18, HANDLE)
+		_rect(hx, y - 7, 9, 1, HANDLE_LIGHT)
+		_rect(hx, y - 7, 1, 18, HANDLE_LIGHT)
+		_rect(hx + 8, y - 7, 1, 18, HANDLE_DARK)
+		_rect(hx + 3, y - 3, 3, 10, INK)   # the hole of the D
+
+
+## Two big hands from the bottom corners, wrapped around the outer side of each
+## handle (back of the hand toward the player, fingers over the grip, thumb on top).
+func _draw_hands(cx: int) -> void:
+	for side in [-1, 1]:
+		var s: float = float(side)
+		var grip := Vector2(cx - 33.5 if side < 0 else cx + 32.5, _oy + 26)   # handle center
+		var c := grip + Vector2(s * 8.0, 5.0)                                   # fist center (outside, low)
+		# Forearm and sleeve down to the bottom edge, leaning outward.
+		var wrist := c + Vector2(s * 3.0, 6.0)
+		_facet(PackedVector2Array([wrist + Vector2(-6 * s, -1), wrist + Vector2(6 * s, -2), wrist + Vector2(15 * s, _H - wrist.y + 1), wrist + Vector2(-1 * s, _H - wrist.y + 1)]), SKIN_SHADE)
+		var cuff := wrist + Vector2(s * 3.0, 6.0)
+		_facet(PackedVector2Array([cuff + Vector2(-8 * s, 0), cuff + Vector2(8 * s, -1), cuff + Vector2(20 * s, _H - cuff.y + 2), cuff + Vector2(-3 * s, _H - cuff.y + 2)]), SLEEVE)
+		draw_colored_polygon(PackedVector2Array([cuff + Vector2(-8 * s, 0), cuff + Vector2(8 * s, -1), cuff + Vector2(8 * s, 1), cuff + Vector2(-8 * s, 2)]), SLEEVE_LIGHT)
+		# Back of the hand (big, flat-shaded).
+		var back := PackedVector2Array([c + Vector2(-7 * s, -8), c + Vector2(4 * s, -9), c + Vector2(10 * s, -4), c + Vector2(10 * s, 5), c + Vector2(5 * s, 10), c + Vector2(-6 * s, 9), c + Vector2(-9 * s, 2)])
+		_facet(back, SKIN)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-7 * s, -8), c + Vector2(4 * s, -9), c + Vector2(10 * s, -4), c + Vector2(-2 * s, -2)]), SKIN_LIGHT)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(10 * s, 5), c + Vector2(5 * s, 10), c + Vector2(-6 * s, 9), c + Vector2(0, 4)]), SKIN_SHADE)
+		# Four fingers wrapped over the front of the grip.
+		for k in 3:   # over the lower part of the grip; the red D shows above
+			var fy: int = int(grip.y) + k * 4
+			var fx: int = int(grip.x) - 4
+			_rect(fx - 1, fy - 1, 10, 5, INK)
+			_rect(fx, fy, 8, 3, SKIN)
+			_rect(fx, fy, 8, 1, SKIN_LIGHT)
+			_rect(fx + (0 if side > 0 else 6), fy, 2, 3, SKIN_SHADE)   # knuckle side
+		# Thumb over the top of the handle.
+		_facet(PackedVector2Array([c + Vector2(-3 * s, -8), c + Vector2(-11 * s, -7), c + Vector2(-12 * s, -4), c + Vector2(-5 * s, -4)]), SKIN_LIGHT)
+
+
+# --- Pile --------------------------------------------------------------------------
+
+## Logs lying in a 3-2-1 pyramid on the right, round ends with rings facing the saw.
 func _draw_pile() -> void:
-	var shown: int = mini(pile, 10)
+	var count: int = BASE_PILE + mini(pile, 4)
+	var x0: int = _W - 58
 	var placed: int = 0
 	var row: int = 0
-	while placed < shown:
-		var in_row: int = maxi(4 - row, 1)
+	while placed < count and row < 4:
+		var in_row: int = maxi(3 - row, 1) if row < 3 else 1
+		if row == 0:
+			in_row = 3 + mini(maxi(count - 6, 0), 1)
 		for k in in_row:
-			if placed >= shown:
+			if placed >= count:
 				break
-			_end_grain(Vector2(272 + k * 12 + row * 6, 47 - row * 10), 6.0, false)
+			_lying_log(x0 + k * 11 + row * 5, _oy + 34 - row * 9, 36)
 			placed += 1
 		row += 1
 
 
-## A log end (cross-section): outline, bark, sapwood, growth rings, pith, cracks.
-func _end_grain(c: Vector2, r: float, big: bool) -> void:
-	var bark: float = 2.0 if big else 1.0
-	draw_circle(c, r + 1.0, INK)
-	draw_circle(c, r, BARK)
-	draw_circle(c, r - bark, WOOD_RING)
-	var ring_r: float = r - bark - (2.0 if big else 1.5)
-	var dark: bool = true
-	while ring_r > 1.5:
-		draw_circle(c, ring_r, WOOD if dark else WOOD_RING.lerp(WOOD, 0.45))
-		ring_r -= 2.5 if big else 2.0
-		dark = not dark
-	draw_circle(c, 1.2 if big else 0.7, WOOD_DARK)
-	# Light from the top-left, shade to the bottom-right.
-	draw_arc(c, r - bark - 0.6, PI * 1.05, PI * 1.55, 16, Color(1.0, 0.92, 0.75, 0.75), 1.0)
-	draw_arc(c, r - bark - 0.6, PI * 0.05, PI * 0.55, 16, Color(0.45, 0.2, 0.08, 0.45), 1.0)
-	if big:
-		draw_line(c + Vector2(1, -1), c + Vector2(r * 0.62, -r * 0.3), WOOD_DARK, 1.0)
-		draw_line(c + Vector2(-1, 1), c + Vector2(-r * 0.35, r * 0.55), WOOD_DARK, 1.0)
-		for a in 18:
-			var ang: float = a * TAU / 18.0 + 0.15
-			var at: Vector2 = c + Vector2(cos(ang), sin(ang)) * (r - 0.8)
-			_rect(int(at.x), int(at.y), 1, 1, BARK_DARK if a % 2 == 0 else BARK_LIGHT)
+## A log lying on its side: bark body going right, round end grain on the left.
+func _lying_log(x: int, y: int, length: int) -> void:
+	_rect(x, y - 5, length, 11, INK)
+	_rect(x + 1, y - 4, length - 2, 9, BARK)
+	_rect(x + 1, y - 4, length - 2, 2, WOOD_DARK)
+	_rect(x + 4, y + 2, length - 8, 1, Color(0.4, 0.18, 0.08))
+	var c := Vector2(x + 1, y + 0.5)
+	draw_circle(c, 6.0, INK)
+	draw_circle(c, 5.0, WOOD)
+	draw_circle(c, 3.6, RING)
+	draw_circle(c, 2.2, WOOD)
+	draw_circle(c, 1.0, WOOD_DARK)
 
 
-## The log lies pointing at the camera; the saw cuts across it at y ~ 28.
-## Its bark body goes back to the top-right for depth.
-func _draw_log(shake: int) -> void:
-	var c: Vector2 = LOG_CENTER + Vector2(shake, 0)
-	var back: Vector2 = c + Vector2(7, -5)
-	draw_circle(back, LOG_RADIUS + 1.0, INK)
-	draw_colored_polygon(_quad_between(c, back, LOG_RADIUS + 1.0), INK)
-	draw_circle(back, LOG_RADIUS, BARK_DARK)
-	draw_colored_polygon(_quad_between(c, back, LOG_RADIUS), BARK)
-	for k in 5:   # bark strips along the body
-		var t: float = -0.8 + k * 0.4
-		var a: Vector2 = c + Vector2(t * LOG_RADIUS * 0.6, -LOG_RADIUS * 0.8 + absf(t) * 4.0)
-		draw_line(a, a + Vector2(7, -5), BARK_LIGHT, 1.0)
-	_end_grain(c, LOG_RADIUS, true)
-	# Cut groove at the saw line, deeper from both sides as the word is typed.
-	var dy: float = 28.0 - c.y
-	var half: float = sqrt(maxf(LOG_RADIUS * LOG_RADIUS - dy * dy, 0.0))
-	var depth: int = int(round(cut * half))
-	if depth > 0:
-		_rect(int(c.x - half), 28, depth, 2, INK)
-		_rect(int(c.x + half) - depth, 28, depth, 2, INK)
-	# A cut slice flies to the pile after a hit.
-	if _drop >= 0.0:
-		var target := Vector2(286, 44)
-		var pos: Vector2 = c.lerp(target, _drop) + Vector2(0, -sin(_drop * PI) * 14.0)
-		_end_grain(pos, lerpf(LOG_RADIUS * 0.8, 6.0, _drop), _drop < 0.5)
-
-
-func _quad_between(a: Vector2, b: Vector2, r: float) -> PackedVector2Array:
-	var n: Vector2 = (b - a).orthogonal().normalized() * r
-	return PackedVector2Array([a + n, b + n, b - n, a - n])
-
-
-## Two-handled saw across the log, gripped by two chunky first-person fists.
-func _draw_saw(shake: int) -> void:
-	var off: int = int(round(saw * 12.0)) + shake
-	var y: int = 25
-	# Blade.
-	_rect(108 + off, y, 106, 6, INK)
-	_rect(109 + off, y + 1, 104, 3, STEEL)
-	_rect(109 + off, y + 1, 104, 1, Color.WHITE)
-	for t in range(110 + off, 212 + off, 3):
-		_rect(t, y + 4, 2, 1, STEEL_DARK)
-		_rect(t + 1, y + 5, 1, 1, INK)
-	for side in [-1, 1]:
-		var hx: int = (103 if side < 0 else 217) + off
-		# Red handle, visible above and below the fist.
-		_rect(hx - 4, y - 11, 9, 25, INK)
-		_rect(hx - 3, y - 10, 7, 23, HANDLE)
-		_rect(hx - 3, y - 10, 2, 23, HANDLE.lightened(0.25))
-		_draw_arm(Vector2(hx, y + 4), side)
-		_draw_fist(Vector2(hx, y + 3), side)
-
-
-## Low-poly forearm from the wrist down to the screen corner, with a sleeve.
-func _draw_arm(wrist: Vector2, side: int) -> void:
-	var out: float = float(side)
-	var skin := PackedVector2Array([wrist + Vector2(-8 * out, 5), wrist + Vector2(7 * out, 7), wrist + Vector2(1 * out, 17), wrist + Vector2(-14 * out, 14)])
-	var sleeve := PackedVector2Array([wrist + Vector2(-14 * out, 13), wrist + Vector2(2 * out, 16), wrist + Vector2(-8 * out, 32), wrist + Vector2(-30 * out, 30)])
-	_facet(skin, SKIN_SHADE)
-	_facet(sleeve, SLEEVE)
-	draw_colored_polygon(PackedVector2Array([wrist + Vector2(-14 * out, 13), wrist + Vector2(2 * out, 16), wrist + Vector2(0, 19), wrist + Vector2(-16 * out, 16)]), SLEEVE_LIGHT)
-
-
-## A chunky fist seen from behind: knuckle facet, fingers, shaded lower facet and
-## the thumb wrapping the handle on the saw side.
-func _draw_fist(c: Vector2, side: int) -> void:
-	var m: float = float(-side)   # mirror: the thumb points to the saw (inward)
-	var body := _mirror([Vector2(-12, -6), Vector2(-4, -10), Vector2(6, -9), Vector2(12, -4), Vector2(12, 4), Vector2(8, 10), Vector2(-2, 11), Vector2(-11, 8), Vector2(-14, 1)], c, m)
-	_facet(body, SKIN)
-	draw_colored_polygon(_mirror([Vector2(-12, -6), Vector2(-4, -10), Vector2(6, -9), Vector2(12, -4), Vector2(5, -2), Vector2(-7, -2)], c, m), SKIN_LIGHT)
-	draw_colored_polygon(_mirror([Vector2(-11, 8), Vector2(-2, 11), Vector2(8, 10), Vector2(12, 4), Vector2(5, 5), Vector2(-7, 5)], c, m), SKIN_SHADE)
-	for k in 3:   # finger gaps
-		var fx: float = -6.0 + k * 5.0
-		draw_line(c + Vector2(fx * m, -2), c + Vector2((fx + 0.5) * m, 5), SKIN_DEEP, 1.0)
-	# Thumb over the handle, toward the blade.
-	var thumb := _mirror([Vector2(7, -7), Vector2(15, -4), Vector2(16, 2), Vector2(10, 4), Vector2(6, 0)], c, m)
-	_facet(thumb, SKIN_SHADE)
-	draw_colored_polygon(_mirror([Vector2(7, -7), Vector2(15, -4), Vector2(12, -2), Vector2(7, -3)], c, m), SKIN_LIGHT)
-
-
-func _mirror(points: Array, c: Vector2, m: float) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for pt in points:
-		out.append(c + Vector2(pt.x * m, pt.y))
-	return out
-
+# --- Helpers -------------------------------------------------------------------------
 
 ## Filled polygon with a 1-pixel dark outline (drawn as an expanded copy).
 func _facet(points: PackedVector2Array, fill: Color) -> void:
@@ -256,7 +316,7 @@ func _facet(points: PackedVector2Array, fill: Color) -> void:
 	center /= float(points.size())
 	var outline := PackedVector2Array()
 	for pt in points:
-		outline.append(pt + (pt - center).normalized() * 1.4)
+		outline.append(pt + (pt - center).normalized() * 1.2)
 	draw_colored_polygon(outline, INK)
 	draw_colored_polygon(points, fill)
 
