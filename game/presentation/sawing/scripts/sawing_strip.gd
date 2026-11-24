@@ -141,6 +141,15 @@ func set_woods(current: int, goal: int = 0) -> void:
 	_refresh()
 
 
+## Texto verde del panel izquierdo: «Minijuego: <title>». Por defecto «Aserrar maderas» (mock).
+func set_title(title: String) -> void:
+	_name_label.text = title
+
+
+func get_title() -> String:
+	return _name_label.text
+
+
 ## Ventaja inicial en maderas (la calcula R2). Se guarda para la lógica; la vista aún no la dibuja.
 func set_initial_advantage(woods: float) -> void: # PROVISIONAL (R5-09)
 	_initial_advantage = woods

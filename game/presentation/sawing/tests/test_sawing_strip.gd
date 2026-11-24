@@ -80,6 +80,9 @@ func _test_woods_and_loose_logs() -> void:
 	var mounted := await _mount()
 	var strip: Control = mounted[1]
 	_check(strip.get_wood_text() == "Maderas: 0/5", "abre en «Maderas: 0/5»")
+	_check(strip.get_title() == "Aserrar maderas", "título por defecto del mock")
+	strip.set_title("El Aserrador")
+	_check(strip.get_title() == "El Aserrador", "set_title cambia el texto verde")
 	_check(strip.get_visible_loose_logs() == 0, "sin troncos sueltos al empezar")
 	strip.set_woods(3, 5)
 	_check(strip.get_wood_text() == "Maderas: 3/5", "contador 3/5")
