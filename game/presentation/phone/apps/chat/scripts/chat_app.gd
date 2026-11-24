@@ -666,7 +666,7 @@ func _chat_bubble(message: Dictionary, fill: Color, ink: Color, time_text: Strin
 			var tip: Vector2 = Vector2(w + 13.0, 1.5) if right else Vector2(-13.0, 1.5)
 			var base: Vector2 = Vector2(w - 8.0, 1.5) if right else Vector2(8.0, 1.5)
 			var low: Vector2 = Vector2(w - 1.5, 17.0) if right else Vector2(1.5, 17.0)
-			bubble.draw_colored_polygon(PackedVector2Array([tip, base, low + Vector2(-2.0 if right else 2.0, 0)]), fill)
+			_smooth_polygon(bubble, PackedVector2Array([tip, base, low + Vector2(-2.0 if right else 2.0, 0)]), fill)
 			bubble.draw_polyline(PackedVector2Array([low, tip, base]), Palette.OUTLINE, 3.0, true))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 0)
@@ -708,7 +708,7 @@ func _add_reactions(row: HBoxContainer, message_id: StringName, kinds: int, coun
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_child(inner)
 		var icon := Control.new()
-		icon.custom_minimum_size = Vector2(20, 20)
+		icon.custom_minimum_size = Vector2(24, 24)
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon.draw.connect(_draw_emote.bind(icon, kind))
@@ -734,23 +734,23 @@ func _draw_emote(icon: Control, kind: StringName) -> void:
 	var face := Color(1.0, 0.8, 0.2)
 	match kind:
 		&"laugh", &"wow":
-			icon.draw_circle(c, r + 1.0, Palette.OUTLINE)
-			icon.draw_circle(c, r - 0.5, face)
+			icon.draw_circle(c, r + 1.0, Palette.OUTLINE, true, -1.0, true)
+			icon.draw_circle(c, r - 0.5, face, true, -1.0, true)
 			if kind == &"laugh":
-				icon.draw_arc(c + Vector2(-r * 0.38, -r * 0.2), r * 0.18, PI, TAU, 8, Palette.OUTLINE, 1.6)
-				icon.draw_arc(c + Vector2(r * 0.38, -r * 0.2), r * 0.18, PI, TAU, 8, Palette.OUTLINE, 1.6)
-				icon.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.5, r * 0.12), c + Vector2(r * 0.5, r * 0.12), c + Vector2(0, r * 0.62)]), Color(0.55, 0.15, 0.15))
-				icon.draw_circle(c + Vector2(-r * 0.85, 0), r * 0.16, Color(0.4, 0.75, 1.0))   # tear
+				icon.draw_arc(c + Vector2(-r * 0.38, -r * 0.2), r * 0.18, PI, TAU, 8, Palette.OUTLINE, 1.6, true)
+				icon.draw_arc(c + Vector2(r * 0.38, -r * 0.2), r * 0.18, PI, TAU, 8, Palette.OUTLINE, 1.6, true)
+				_smooth_polygon(icon, PackedVector2Array([c + Vector2(-r * 0.5, r * 0.12), c + Vector2(r * 0.5, r * 0.12), c + Vector2(0, r * 0.62)]), Color(0.55, 0.15, 0.15))
+				icon.draw_circle(c + Vector2(-r * 0.85, 0), r * 0.16, Color(0.4, 0.75, 1.0), true, -1.0, true)   # tear
 			else:
-				icon.draw_circle(c + Vector2(-r * 0.35, -r * 0.2), r * 0.13, Palette.OUTLINE)
-				icon.draw_circle(c + Vector2(r * 0.35, -r * 0.2), r * 0.13, Palette.OUTLINE)
-				icon.draw_circle(c + Vector2(0, r * 0.38), r * 0.22, Palette.OUTLINE)
+				icon.draw_circle(c + Vector2(-r * 0.35, -r * 0.2), r * 0.13, Palette.OUTLINE, true, -1.0, true)
+				icon.draw_circle(c + Vector2(r * 0.35, -r * 0.2), r * 0.13, Palette.OUTLINE, true, -1.0, true)
+				icon.draw_circle(c + Vector2(0, r * 0.38), r * 0.22, Palette.OUTLINE, true, -1.0, true)
 		&"heart":
 			var hc := Color(0.94, 0.23, 0.33)
-			icon.draw_circle(c + Vector2(-r * 0.42, -r * 0.2), r * 0.48, hc)
-			icon.draw_circle(c + Vector2(r * 0.42, -r * 0.2), r * 0.48, hc)
-			icon.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.88, 0), c + Vector2(r * 0.88, 0), c + Vector2(0, r * 0.95)]), hc)
-			icon.draw_circle(c + Vector2(-r * 0.5, -r * 0.35), r * 0.14, Color(1, 1, 1, 0.7))
+			icon.draw_circle(c + Vector2(-r * 0.42, -r * 0.2), r * 0.48, hc, true, -1.0, true)
+			icon.draw_circle(c + Vector2(r * 0.42, -r * 0.2), r * 0.48, hc, true, -1.0, true)
+			_smooth_polygon(icon, PackedVector2Array([c + Vector2(-r * 0.88, 0), c + Vector2(r * 0.88, 0), c + Vector2(0, r * 0.95)]), hc)
+			icon.draw_circle(c + Vector2(-r * 0.5, -r * 0.35), r * 0.14, Color(1, 1, 1, 0.7), true, -1.0, true)
 		&"thumbs":
 			var k: float = icon.size.y / 18.0
 			var hand := PackedVector2Array([Vector2(6, 8), Vector2(9, 2), Vector2(11, 1), Vector2(12, 3), Vector2(11, 7), Vector2(16, 7),
@@ -758,15 +758,15 @@ func _draw_emote(icon: Control, kind: StringName) -> void:
 			for i in hand.size():
 				hand[i] *= k
 			icon.draw_rect(Rect2(Vector2(1, 8) * k, Vector2(4, 9) * k), Color(0.36, 0.37, 0.78))
-			icon.draw_colored_polygon(hand, face)
+			_smooth_polygon(icon, hand, face)
 			var closed := PackedVector2Array(hand)
 			closed.append(hand[0])
 			icon.draw_polyline(closed, Palette.OUTLINE, 1.4, true)
 		&"fire":
 			var outer := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.55, -r * 0.2), c + Vector2(r * 0.8, r * 0.4), c + Vector2(r * 0.5, r * 0.95),
 				c + Vector2(-r * 0.5, r * 0.95), c + Vector2(-r * 0.8, r * 0.4), c + Vector2(-r * 0.4, -r * 0.1)])
-			icon.draw_colored_polygon(outer, Color(1.0, 0.45, 0.12))
-			icon.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.2), c + Vector2(r * 0.4, r * 0.5), c + Vector2(0, r * 0.9), c + Vector2(-r * 0.4, r * 0.5)]), Color(1.0, 0.85, 0.25))
+			_smooth_polygon(icon, outer, Color(1.0, 0.45, 0.12))
+			_smooth_polygon(icon, PackedVector2Array([c + Vector2(0, -r * 0.2), c + Vector2(r * 0.4, r * 0.5), c + Vector2(0, r * 0.9), c + Vector2(-r * 0.4, r * 0.5)]), Color(1.0, 0.85, 0.25))
 
 
 func _conversation_row(conversation: Dictionary) -> Button:
@@ -970,8 +970,8 @@ func _avatar(sender: String, diameter: int, presence: bool = false) -> PanelCont
 		var dot_color: Color = _presence(sender)[1]
 		avatar.draw.connect(func() -> void:
 			var at := Vector2(diameter - 7.0, diameter - 7.0)
-			avatar.draw_circle(at, 9.0, Palette.OUTLINE)
-			avatar.draw_circle(at, 6.5, dot_color))
+			avatar.draw_circle(at, 9.0, Palette.OUTLINE, true, -1.0, true)
+			avatar.draw_circle(at, 6.5, dot_color, true, -1.0, true))
 	return avatar
 
 
@@ -984,11 +984,11 @@ func _draw_back_chevron() -> void:
 func _draw_chip_icon(glyph: Control, icon: StringName, ink: Color) -> void:
 	var c: Vector2 = glyph.size * 0.5
 	if icon == &"coin":
-		glyph.draw_circle(c, 9.0, Palette.OUTLINE)
-		glyph.draw_circle(c, 7.0, Palette.BRAND_YELLOW)
+		glyph.draw_circle(c, 9.0, Palette.OUTLINE, true, -1.0, true)
+		glyph.draw_circle(c, 7.0, Palette.BRAND_YELLOW, true, -1.0, true)
 		glyph.draw_rect(Rect2(c + Vector2(-1.5, -4), Vector2(3, 8)), Palette.OUTLINE)
 	else:
-		glyph.draw_arc(c, 8.0, 0, TAU, 24, ink, 2.5)
+		glyph.draw_arc(c, 8.0, 0, TAU, 24, ink, 2.5, true)
 		glyph.draw_line(c, c + Vector2(0, -5), ink, 2.5)
 		glyph.draw_line(c, c + Vector2(4, 2), ink, 2.5)
 
@@ -998,26 +998,26 @@ func _draw_header_logo() -> void:
 	var c: Vector2 = _logo.size * 0.5
 	if not _open_sender.is_empty():
 		var color: Color = AVATAR_COLORS[absi(_open_sender.hash()) % AVATAR_COLORS.size()]
-		_logo.draw_circle(c, 25.0, Palette.OUTLINE)
-		_logo.draw_circle(c, 22.0, color)
+		_logo.draw_circle(c, 25.0, Palette.OUTLINE, true, -1.0, true)
+		_logo.draw_circle(c, 22.0, color, true, -1.0, true)
 		var font: Font = get_theme_font(&"font", &"BoldLabel")
 		var letter: String = _open_sender.left(1).to_upper()
 		var w: float = font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
 		_logo.draw_string(font, c + Vector2(-w * 0.5, 8), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
 		if mode == &"crews":
-			_logo.draw_circle(c + Vector2(17, 17), 8.0, Palette.OUTLINE)
-			_logo.draw_circle(c + Vector2(17, 17), 5.5, _presence(_open_sender)[1])
+			_logo.draw_circle(c + Vector2(17, 17), 8.0, Palette.OUTLINE, true, -1.0, true)
+			_logo.draw_circle(c + Vector2(17, 17), 5.5, _presence(_open_sender)[1], true, -1.0, true)
 		return
 	_logo.draw_style_box(_box(_accent(), 3, Palette.OUTLINE, 14, 0, 0), Rect2(Vector2(2, 2), _logo.size - Vector2(4, 4)))
 	if mode == &"chateo":   # speech bubble with three dots
 		_logo.draw_style_box(_box(Color.WHITE, 0, Color.WHITE, 9, 0, 0), Rect2(c - Vector2(15, 11), Vector2(30, 20)))
-		_logo.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 8), c + Vector2(-2, 8), c + Vector2(-10, 15)]), Color.WHITE)
+		_smooth_polygon(_logo, PackedVector2Array([c + Vector2(-8, 8), c + Vector2(-2, 8), c + Vector2(-10, 15)]), Color.WHITE)
 		for k in 3:
-			_logo.draw_circle(c + Vector2(-7 + k * 7, -1), 2.4, CHATEO)
+			_logo.draw_circle(c + Vector2(-7 + k * 7, -1), 2.4, CHATEO, true, -1.0, true)
 	else:
-		_logo.draw_arc(c, 10.0, PI * 0.3, PI * 1.7, 24, Color.WHITE, 5.0)
-		_logo.draw_circle(c + Vector2(14, -14), 7.0, Color.WHITE)   # "Do not disturb", the icon's satire
-		_logo.draw_circle(c + Vector2(14, -14), 5.0, Palette.STRESS_CRITICAL)
+		_logo.draw_arc(c, 10.0, PI * 0.3, PI * 1.7, 24, Color.WHITE, 5.0, true)
+		_logo.draw_circle(c + Vector2(14, -14), 7.0, Color.WHITE, true, -1.0, true)   # "Do not disturb", the icon's satire
+		_logo.draw_circle(c + Vector2(14, -14), 5.0, Palette.STRESS_CRITICAL, true, -1.0, true)
 
 
 ## Chateo's chat wallpaper: faint doodles (bubbles, dots, little code brackets).
@@ -1032,7 +1032,7 @@ func _draw_wallpaper() -> void:
 		while x < _wallpaper.size.x:
 			match k % 3:
 				0:
-					_wallpaper.draw_arc(Vector2(x, y), 12.0, 0, TAU, 16, ink, 3.0)
+					_wallpaper.draw_arc(Vector2(x, y), 12.0, 0, TAU, 16, ink, 3.0, true)
 				1:
 					_wallpaper.draw_string(font, Vector2(x - 10, y + 8), "{ }", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ink)
 				2:
@@ -1047,7 +1047,7 @@ func _draw_wallpaper() -> void:
 func _draw_empty_art(art: Control) -> void:
 	var c := Vector2(art.size.x * 0.5, 90)
 	art.draw_style_box(_box(_accent(), 5, Palette.OUTLINE, 30, 0, 0), Rect2(c - Vector2(56, 56), Vector2(112, 112)))
-	art.draw_arc(c + Vector2(0, 4), 26.0, PI * 0.3, PI * 1.7, 32, Color(1, 1, 1, 0.9), 11.0)
+	art.draw_arc(c + Vector2(0, 4), 26.0, PI * 0.3, PI * 1.7, 32, Color(1, 1, 1, 0.9), 11.0, true)
 	var font: Font = get_theme_font(&"font", &"BoldLabel")
 	for i in 3:
 		var size_px: int = 22 + i * 8
@@ -1112,3 +1112,12 @@ func _clear(container: Node) -> void:
 	for child in container.get_children():
 		container.remove_child(child)
 		child.queue_free()
+
+
+## Polygon with a soft edge: Godot does not antialias filled polygons, so a 1.2 px
+## antialiased outline of the same color hides the jagged pixels.
+static func _smooth_polygon(target: CanvasItem, points: PackedVector2Array, color: Color) -> void:
+	target.draw_colored_polygon(points, color)
+	var closed := PackedVector2Array(points)
+	closed.append(points[0])
+	target.draw_polyline(closed, color, 1.2, true)
