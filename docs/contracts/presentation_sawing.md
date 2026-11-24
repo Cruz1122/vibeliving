@@ -1,26 +1,29 @@
-# Module contract: presentation_sawing
+# Module contract: presentation_sawing ("El Aserrador")
 
 - Status: **proposed**
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/sawing/`**
-- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (starts a match, forwards the result). R2 (`@joseDanielRestrepoOrozco`) decides the starting advantage and every consequence of the result, always through R1.**
+- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (starts a meeting, forwards the result). R2 (`@joseDanielRestrepoOrozco`) decides the time allowance and every consequence of the result (project price, losing the project, project quality, client relationship), always through R1. R5 (`@altamayo02`) writes the meeting lines.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R2 (`@joseDanielRestrepoOrozco`); functional validation R5 (`@altamayo02`)**
-- Design reference: **`docs/sources/vibeliving_game_concept.md` ("Sawing meetings": participants literally saw wood; whoever cuts the most wins and their ideas or terms prevail; the sawing attribute affects the starting advantage; controls, duration, difficulty, ties and opponent behavior remain unspecified). GCD Figure 5: pixel-art strip at the bottom of the screen, (a) team meeting, (b) client meeting.**
-- Issue: [#23](https://github.com/Cruz1122/vibeliving/issues/23) (`R4-18`). Implementation: later R4 sawing cards.
+- Design reference: **`docs/sources/vibeliving_game_concept.md` ("Sawing meetings", GCD Figure 5: pixel-art strip at the bottom of the screen) and the team's 2026-11-18 redesign: the minigame is renamed "El Aserrador"; it no longer races to saw more wood but is a typing interruption game, while it still *looks* like first-person sawing (mockup: 3D gameplay stays visible, the sawing strip appears at the bottom).**
+- Issue: [#23](https://github.com/Cruz1122/vibeliving/issues/23) (`R4-18`). Implementation: [#24](https://github.com/Cruz1122/vibeliving/issues/24) (`R4-19`).
 
 ## Single responsibility
 
-The sawing minigame **runs the visual race**: it shows the pixel-art strip, reads the player's sawing input, moves the opponent with the pace it was given, counts the woods each side cuts and **reports the final result**. It never decides what winning or losing means.
+During a meeting, characters at the table say sentences that end in "…" with the last word missing (always a software word). A thought bubble shows the missing word; the player interrupts the speaker by typing it letter by letter before the time runs out. A wrong letter or running out of time is a miss: the player blurts an unrelated word instead. Each letter moves the saw; each hit cuts one wood.
+
+The minigame **shows the lines it receives, reads the typing, times each word and reports hits and misses**. It never decides what they mean.
 
 ### Who computes what
 
 | Concern | Owner |
 |---|---|
-| Starting advantage (from the sawing attribute), player power (for example, low dopamine "harms sawing"), opponent pace, wood goal, duration | **R2** computes; R5 balances; R1 passes them in `start_match` |
-| Running the race: input, animation, opponent movement with the given pace, wood counting, timer, tie detection | **R4** |
-| Consequences: whose terms prevail, contract changes, stress/dopamine, relationships | **R2** |
-| Starting and closing the minigame, pausing the world | **R1** |
+| Meeting lines (speaker, sentence, missing word, optional blurt) | **R5** writes; R1 passes them in `start_meeting` |
+| Time allowance per word (it may depend on the sawing attribute, dopamine, etc.) | **R2** computes; R5 balances; R1 passes it |
+| Showing lines and bubbles, reading the keys, timing each word, the sawing animation, counting hits and misses | **R4** |
+| Consequences. Project meeting: hits inflate the price, misses reduce it or lose the project. Daily: hits raise project quality, misses lower it; quality affects the client relationship | **R2** |
+| Starting and closing the minigame, pausing the world, the 3D characters at the table (shareholders/stakeholders or employees) | **R1** (R3 for the 3D scene) |
 
-**Out of scope:** contract terms and negotiation rules, bar effects, opponent AI beyond the given pace, audio (blocked by #16 / #25).
+**Out of scope:** project price, quality and relationship rules; which characters sit at the table; audio (blocked by #16 / #25).
 
 ## Inputs
 
@@ -29,57 +32,55 @@ The sawing minigame **runs the visual race**: it shows the pixel-art strip, read
 | Item | Value |
 |---|---|
 | Public scene | `res://game/presentation/sawing/sawing_minigame.tscn` |
-| Root node type | `Control`, full width, anchored to the **bottom strip** of the screen (GCD Figure 5). Height **40 %** of the screen `# PROVISIONAL (R5: strip height)` |
-| Rendering | Pixel art rendered at low resolution in a `SubViewport` and scaled by an integer factor with `texture_filter = Nearest` |
-| Dependencies required to open | None. Opens standalone in an idle state ("waiting for a match"). |
+| Root node type | `Control`, full-screen overlay that only blocks input in the strip. The pixel-art **strip** sits at the bottom, full width, **30 %** of the screen height `# PROVISIONAL (R5: strip height)`. The speech and thought bubbles appear just above the strip, over the 3D view. |
+| Rendering | Pixel art drawn at low resolution in a `SubViewport` and scaled by an integer factor with `texture_filter = Nearest`. First-person view: two hands on a two-handled saw, a log in the middle, background by context, pile of cut woods. |
+| Dependencies required to open | None. Opens standalone, idle ("waiting for a meeting"). |
 
 ### Public methods (root node)
 
 | Method signature | Caller | Description |
 |---|---|---|
-| `start_match(match_id: StringName, context: StringName, player_label: String, opponent_label: String, player_head_start: float, opponent_head_start: float, player_power: float, opponent_pace: float, wood_goal: int, duration_seconds: float) -> void` | R1 (values from R2) | Starts a race. See the parameter table. Starting while a match runs cancels the old one first (`match_cancelled(old_id, &"system")`). |
-| `cancel_match() -> void` | R1 | Stops the running match (for example, the game is closed). Emits `match_cancelled(match_id, &"system")`. No effect when idle. |
-| `is_running() -> bool` | R1, tests | `true` between `start_match` and the result/cancel. |
-| `get_woods(side: StringName) -> float` | Tests | Woods cut so far by `&"player"` or `&"opponent"`, including the partial wood. |
+| `start_meeting(meeting_id: StringName, context: StringName, lines: Array[Dictionary], seconds_base: float, seconds_per_letter: float) -> void` | R1 (lines from R5, times from R2) | Starts a meeting. Starting while one runs cancels the old one first (`meeting_cancelled(old_id, &"system")`). |
+| `cancel_meeting() -> void` | R1 | Stops the running meeting and emits `meeting_cancelled(id, &"system")`. No effect when idle. |
+| `is_running() -> bool` | R1, tests | `true` between `start_meeting` and the final signal. |
+| `type_letter(letter: String) -> void` | Input handling, tests | One typed character (see "Typing rules"). Ignored outside the typing phase. |
 
-### `start_match` parameters
+### `start_meeting` parameters
 
 | Parameter | Type / range | Meaning | Default / status |
 |---|---|---|---|
-| `match_id` | `StringName`, non-empty | Echoed in every output so R1/R2 can match the result. | Required |
-| `context` | `&"team_meeting"` \| `&"client_meeting"` | Visual setting only (GCD Figure 5: sleeping employees + projected app, or the client). | Required |
-| `player_label`, `opponent_label` | `String` | Names shown above each side. | Required (empty → `"—"`) |
-| `player_head_start`, `opponent_head_start` | `float` ≥ 0, in **woods** | Woods already counted when the race starts. **R2 derives them from the sawing attribute.** | `0.0` |
-| `player_power` | `float` > 0 | Multiplier on the wood each player stroke cuts (R2 may lower it for low dopamine). | `1.0` |
-| `opponent_pace` | `float` ≥ 0, woods per second | Average speed of the opponent. | `0.25` `# PROVISIONAL (R5: opponent pace)` |
-| `wood_goal` | `int` ≥ 1 | First side to reach it wins immediately. | `5` `# PROVISIONAL (R5: wood goal)` |
-| `duration_seconds` | `float` ≥ 0 | Time limit; `0` = no limit (race to the goal only). | `30.0` `# PROVISIONAL (R5: match duration)` |
+| `meeting_id` | `StringName`, non-empty | Echoed in every output. | Required |
+| `context` | `&"project_meeting"` \| `&"daily"` | Visual setting and labels only. | Required |
+| `lines` | `Array[Dictionary]`, ≥ 1 | One per sentence, in order. Keys: `speaker: String`, `text: String` (the sentence **without** the missing word; the minigame adds "…"), `word: String` (the missing word, letters only), `blurt: String` (optional: what the player says on a miss; if empty, one is picked from a placeholder list). | Required (content from R5) |
+| `seconds_base`, `seconds_per_letter` | `float` ≥ 0 | Time to type a word = `seconds_base + seconds_per_letter × letters`. | `1.5` and `0.45` `# PROVISIONAL (R5: typing time)` |
 
-### Provisional decisions inside the minigame (open in the GCD)
+The wood goal shown as "Maderas: n/meta" is the number of lines.
+
+### Typing rules (provisional, open in the design)
 
 | Topic | Provisional default | Status |
 |---|---|---|
-| **Controls** | Alternate two keys: each `ui_left` → `ui_right` (or right → left) alternation is one stroke; pressing the same key twice does nothing. Mouse: alternate left and right clicks. Uses existing UI actions until R1 adds dedicated `saw_*` actions. | `# PROVISIONAL (R5: sawing controls)` |
-| Strokes per wood | `8` strokes × `player_power` → one wood. | `# PROVISIONAL (R5: difficulty)` |
-| **Duration** | `duration_seconds` from R1 (default 30 s) plus a 3-second countdown that does not count. | `# PROVISIONAL (R5: duration)` |
-| **Ties** | When time runs out with the same number of **whole** woods, the result is `&"tie"` (partial woods do not break the tie). The minigame reports it; R2/R5 decide what a tie means. | `# PROVISIONAL (R5: ties)` |
-| **Opponent behavior** | Moves at `opponent_pace` with a small random wobble of ±20 % per second, seeded from `match_id` so a match is reproducible. No reaction to the player. | `# PROVISIONAL (R5: opponent behavior)` |
-| Leaving | `ui_cancel` during the race asks to forfeit: emits `match_cancelled(match_id, &"player")`. | `# PROVISIONAL (R5: can the player give up?)` |
+| Matching | Case-insensitive; accents ignored (`á` = `a`); only letters and digits count, other keys are ignored. | `# PROVISIONAL (R5)` |
+| Wrong letter | Immediate miss. | From the design |
+| Time | The timer starts when the thought bubble appears (after the sentence is shown). Letters typed after the deadline do not count, whatever the frame rate. | From the design |
+| Pacing | Intro 2 s, each sentence types in for 1.2 s, feedback 1.2 s after each word, summary 2 s. | `# PROVISIONAL (R5)` |
+| Leaving | `ui_cancel` asks to leave: `meeting_cancelled(id, &"player")`. | `# PROVISIONAL (R5: can the player leave?)` |
 
 ## Outputs, events, and signals
 
 | Signal | Emitted when | Notes |
 |---|---|---|
-| `match_finished(match_id: StringName, winner: StringName, player_woods: int, opponent_woods: int)` | A side reaches `wood_goal`, or the time limit ends. | `winner` is `&"player"`, `&"opponent"` or `&"tie"`. Woods are **whole woods including head starts**. Emitted exactly once per match, after the final animation frame. |
-| `match_cancelled(match_id: StringName, reason: StringName)` | The player forfeits (`&"player"`) or R1 cancels / restarts (`&"system"`). | No `match_finished` follows. R2 decides whether a forfeit counts as a loss. |
+| `word_resolved(meeting_id: StringName, line_index: int, hit: bool)` | Each word ends (typed, wrong letter or time out). | For live reactions (R1/R2 may update the price or the speaker's mood). |
+| `meeting_finished(meeting_id: StringName, hits: int, misses: int)` | After the last line and the summary screen. | Exactly once per meeting. `hits + misses` = number of lines. |
+| `meeting_cancelled(meeting_id: StringName, reason: StringName)` | The player leaves (`&"player"`) or R1 cancels / restarts (`&"system"`). | No `meeting_finished` follows. R2 decides what leaving means. |
 
-Ordering guarantee: for each `match_id`, exactly one of `match_finished` or `match_cancelled` is emitted.
+Ordering guarantee: for each `meeting_id`, `word_resolved` is emitted in line order, and then exactly one of `meeting_finished` or `meeting_cancelled`.
 
 ## Invariants
 
-1. The minigame never changes bars, money, contracts or attributes, and never reads them: everything it needs arrives in `start_match`.
-2. Given the same parameters and the same inputs, the result is the same (seeded opponent wobble).
-3. Head starts count toward the goal and toward the final woods.
+1. The minigame never changes or reads bars, money, contracts, quality or attributes: everything arrives in `start_meeting`.
+2. The same lines, times and typed letters at the same moments give the same result, regardless of frame rate.
+3. Domain consequences are never computed here.
 4. The scene opens and runs without `gameplay/`, `world/`, `content/`, or `main.tscn`.
 5. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
 
@@ -91,40 +92,41 @@ Ordering guarantee: for each `match_id`, exactly one of `match_finished` or `mat
 ## Lifecycle
 
 1. **Creation:** R1 instantiates `sawing_minigame.tscn` when a meeting starts and adds it above the world (2D overlay), or keeps one hidden instance.
-2. **Configuration / injection:** R1 asks R2 for the match values and calls `start_match(...)`, then connects the two signals.
-3. **Use:** countdown, race, result screen (about 2 s), then the result signal.
-4. **Release:** R1 hides or frees the scene after the result. Freeing it mid-match emits nothing; R1 should call `cancel_match()` first.
-5. **Pause:** the scene uses the default pausable process mode, so pausing the tree freezes the race and the timer.
+2. **Configuration:** R1 gets the lines (R5) and times (R2), calls `start_meeting(...)` and connects the signals.
+3. **Use:** intro → for each line: sentence, thought bubble and typing, feedback → summary → `meeting_finished`.
+4. **Release:** R1 hides or frees the scene after the result. Freeing it mid-meeting emits nothing; call `cancel_meeting()` first.
+5. **Pause:** default pausable process mode: pausing the tree freezes the timer.
 
 ## Errors and failures
 
 | Failure condition | Behavior | Consumer response |
 |---|---|---|
-| Empty `match_id` | Not started; `push_warning`. | Send an id. |
-| Unknown `context` | Uses `&"client_meeting"` visuals; `push_warning`. | Use a canonical context. |
-| `wood_goal < 1` | Clamped to `1`; `push_warning`. | Fix R2/R5 data. |
-| Negative head start, pace or duration; `player_power <= 0` | Clamped (`0.0`, `0.0`, `0.0`, `0.1`); `push_warning`. | Fix R2/R5 data. |
-| Head start already ≥ goal | The match ends right after the countdown with that side as the winner. | Check R2's advantage formula. |
-| `start_match` while running | Old match cancelled with `&"system"`, new one starts. | None. |
+| Empty `meeting_id` or empty `lines` | Not started; `push_warning`. | Send an id and at least one line. |
+| Unknown `context` | Uses `&"project_meeting"`; `push_warning`. | Use a canonical context. |
+| A line with an empty `word` (after removing non-letters) | Line skipped with `push_warning`; it is not counted. | Fix R5 content. |
+| Empty `speaker` or `text` | Shown as `"—"`. | None. |
+| Negative times | Clamped to `0`; if both are `0` the word gets `0.5` s; `push_warning`. | Fix R2/R5 data. |
+| `start_meeting` while running | Old meeting cancelled with `&"system"`, new one starts. | None. |
 
 ## Acceptance tests
 
-- [ ] **Normal case:** with `wood_goal = 5` and no time limit, a test that sends alternating strokes makes the player reach 5 woods → `match_finished(id, &"player", 5, n)`.
-- [ ] **Edge case:** with `opponent_pace = 10` the opponent wins; equal whole woods at the time limit → `&"tie"`; `player_head_start = 5` ends the match after the countdown; `ui_cancel` → `match_cancelled(id, &"player")`; invalid values clamp with a warning.
+- [ ] **Normal case:** three lines, typing each word correctly → three `word_resolved(id, i, true)` and `meeting_finished(id, 3, 0)`; "Maderas: 3/3".
+- [ ] **Edge case:** a wrong letter → `word_resolved(id, i, false)` at once and the blurt is shown; no letters before the deadline → miss; letters after the deadline do not count, and splitting the same time into different frame steps gives the same result; accents and case are ignored; `ui_cancel` → `meeting_cancelled(id, &"player")`; invalid values warn and clamp.
 - [ ] **Module can be reused without the main scene:** `sawing_minigame.tscn` and its playground open with `--headless --quit-after 60` without errors.
-- [ ] **Compatible with current consumers:** R1 can run a meeting only with `start_match`, `cancel_match` and the two signals; R2 receives whole woods and the winner.
+- [ ] **Compatible with current consumers:** R1 can run a meeting only with `start_meeting`, `cancel_meeting` and the three signals; R2 receives hits and misses.
 
 ## Review and consumer sign-off
 
 | Role | Stakeholder | Responsibility | Status |
 |---|---|---|---|
-| R1 (Tech Lead) | `@Cruz1122` | Technical approval; composition consumer; future `saw_*` input actions | Pending PR review |
-| R2 (Gameplay) | `@joseDanielRestrepoOrozco` | Computes head start, power and pace; owns consequences | Pending PR review |
-| R5 (Design / QA) | `@altamayo02` | Decides controls, duration, ties and opponent behavior | Pending PR review |
+| R1 (Tech Lead) | `@Cruz1122` | Technical approval; composition consumer | Pending PR review |
+| R2 (Gameplay) | `@joseDanielRestrepoOrozco` | Time allowance; price, quality and relationship consequences | Pending PR review |
+| R5 (Design / QA) | `@altamayo02` | Meeting lines; typing time, pacing and leaving rules | Pending PR review |
 | R4 (UI) | `@GuzGuz0208` | Author and implementer | Proposed by author |
 
 ## Change history
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
-| 2026-11-17 | Initial proposal (#23). | _this PR_ | Pending R1, R2, R5 |
+| 2026-11-17 | Initial proposal (#23): wood-sawing race. | #90 | R1 (approved), pending R2, R5 |
+| 2026-11-23 | Redesign "El Aserrador": typing interruption with first-person sawing visuals; `start_meeting` / `word_resolved` / `meeting_finished` replace the race API. | #90 | Pending R1, R2, R5 |
