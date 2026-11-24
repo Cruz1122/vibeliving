@@ -405,7 +405,7 @@ func _rebuild() -> void:
 
 func _set_header_height(h: float) -> void:
 	_header.custom_minimum_size.y = h
-	_header.size.y = h
+	_header.offset_bottom = h   # anchored top-wide: set the offset, not the size
 	_scroll.offset_top = h
 	_chat_scroll.offset_top = h
 	if _wallpaper != null:
