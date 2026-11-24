@@ -72,13 +72,19 @@ autowrap_mode = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-text = "Llega mensaje de Crews"
+text = "Crews: llega mensaje del equipo"
+
+[node name="NewChat" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Chateo: llega mensaje de cliente"
 
 [node name="NewOffer" type="Button" parent="Center/Row/Controls/Margin/List"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-text = "Llega oferta de contrato"
+text = "Chateo: llega oferta de contrato"
 
 [node name="DomainStop" type="Button" parent="Center/Row/Controls/Margin/List"]
 unique_name_in_owner = true

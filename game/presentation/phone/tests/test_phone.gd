@@ -5,7 +5,7 @@ extends SceneTree
 const PHONE_PATH := "res://game/presentation/phone/phone.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/phone/phone_playground.tscn"
 const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
-const APP_IDS: Array[StringName] = [&"crews", &"linkedout", &"scrolltok", &"stopify"]
+const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify"]
 
 var _failures: int = 0
 
@@ -110,7 +110,7 @@ func _test_state() -> void:
 	search.text_submitted.emit("link")
 	_check(phone.get_current_app() == &"linkedout", "Enter in the search opens the first match")
 	phone.go_home()
-	_check(search.text == "" and home.get_visible_apps().size() == 4, "coming home clears the search")
+	_check(search.text == "" and home.get_visible_apps().size() == APP_IDS.size(), "coming home clears the search")
 
 	phone.set_status_time("23:59")
 	_check(phone.get_node("%TimeLabel").text == "23:59", "set_status_time shows the clock")

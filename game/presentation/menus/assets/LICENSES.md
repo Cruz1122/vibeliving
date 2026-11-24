@@ -1,0 +1,11 @@
+# Licencias de los recursos de `menus/`
+
+| Recurso | Origen | Licencia |
+|---|---|---|
+| `fonts/fredoka_variable.ttf` (Fredoka, variable `wght` 300-700, `wdth` 75-125) | [google/fonts — ofl/fredoka](https://github.com/google/fonts/tree/main/ofl/fredoka) | SIL Open Font License 1.1 (`fonts/OFL.txt`) |
+| `fonts/fredoka_bold.tres` | Variación de Fredoka con `wght = 700` (hecha aquí) | Igual que la fuente |
+| `shaders/title_vignette.gdshader`, `shaders/button_shine.gdshader`, `shaders/logo_shine.gdshader` | Escritos para este proyecto | Del proyecto |
+| Cuarto 3D del título (`scripts/title_room.gd`) | Generado por código con primitivas de Godot (sin modelos externos) | Del proyecto |
+| Fichas del logo (`scripts/title_icon.gd`) | Dibujadas por código; íconos genéricos de parodia | Del proyecto |
+
+Si más adelante se cambia el cuarto por modelos externos (Kenney, Quaternius, generadores de IA, Unity Asset Store), anotar aquí el origen y la licencia **antes** de commitear. Los assets de la Unity Asset Store y los generados con IA necesitan revisión de licencia (decisión abierta de R5).

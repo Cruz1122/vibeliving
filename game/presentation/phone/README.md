@@ -7,7 +7,9 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 | `phone.tscn` | **Pública.** `Control` de tamaño fijo **480 × 960** `# PROVISIONAL (R5: tamaño del celular)`. R1 decide dónde colocarlo. |
 | `phone_playground.tscn` | Prueba aislada con el stub `_stubs/phone_state_stub.tscn` y registro de intenciones. |
 | `scenes/phone_home.tscn` | Interna: barra «Buscar» (filtra las apps; Enter abre la primera) y cuadrícula de apps, como un celular normal. «Silenciar» es la campana de la barra de estado. |
-| `apps/crews/crews_app.tscn` | Interna: app Crews (#14). Ofertas arriba y chats agrupados por remitente con contador de no leídos. |
+| `apps/crews/crews_app.tscn` | Interna: Crews (#14), mensajes del equipo. |
+| `apps/chateo/chateo_app.tscn` | Interna: Chateo (#14), conversaciones con clientes y ofertas dentro. |
+| `apps/chat/scripts/chat_app.gd` | Script común de Crews y Chateo. |
 | `scripts/phone_notification_banner.gd` | Interno: aviso emergente que baja desde arriba al llegar un mensaje u oferta. |
 | `apps/scrolltok/scrolltok_app.tscn` | Interna: feed de ScrollTok (#16), clips dibujados de relleno. |
 | `apps/stopify/stopify_app.tscn` | Interna: reproductor Stopify (#16), solo interfaz, sin audio. |
@@ -39,14 +41,20 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 - Si tiene `handle_back() -> bool` y devuelve `true`, Atrás se queda dentro de la app (p. ej. de una conversación a la lista).
 - Al salir de la app (Atrás, Inicio o Cerrar) la escena se libera.
 
-## Crews (#14)
+## Crews y Chateo (#14)
 
-- **Lista:** primero las ofertas (tarjeta con borde amarillo, cliente, resumen, pago y entrega tal como llegan), luego los chats agrupados por remitente: avatar con inicial, último mensaje, contador rojo de no leídos y total «N sin leer» en la cabecera.
-- **Conversación:** al abrirla emite `crews_message_opened` por cada mensaje no leído (del más viejo al más nuevo). No marca nada como leído: espera `set_crews_message_read`. Atrás vuelve a la lista antes de salir de la app. Responder no existe (el GCD no lo pide).
-- **Ofertas:** Aceptar/Rechazar emiten la intención y la tarjeta queda en «Enviando…» (deshabilitada) hasta `remove_contract_offer`. El estado pendiente sobrevive a salir y volver a entrar.
-- **Aviso emergente:** un mensaje nuevo no leído o una oferta nueva muestran un aviso arriba durante `banner_duration` (3 s `# PROVISIONAL (R5: duración del aviso)`). No sale si el celular está silenciado ni si Crews ya está abierto. Pulsarlo abre Crews (navegación, sin señal).
-- **Sonido:** `@export var notification_sound: AudioStream` está **vacío a propósito**: el audio está bloqueado hasta que R5 apruebe la licencia (#16 / #25). Si alguien lo asigna, suena con el aviso y nunca en silencio.
-- La moneda se muestra con `currency_prefix = "$ "` `# PROVISIONAL (R5: nombre/símbolo de la moneda)`; el GCD no la nombra.
+Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
+
+- **Crews** (`apps/crews/crews_app.tscn`): **solo mensajes del equipo** del jugador, como mecánica satírica que interrumpe y molesta (reuniones para planear reuniones, recordatorios del timesheet…). No trae ofertas ni tareas.
+- **Chateo** (`apps/chateo/chateo_app.tscn`, nombre `# PROVISIONAL (R5)`): app genérica de mensajes con **clientes**. Las **ofertas de contrato aparecen dentro de la conversación** con ese cliente, en orden de llegada entre los mensajes. La fila de la conversación lleva la etiqueta «Oferta» mientras haya una abierta.
+- Las dos usan el mismo script, `apps/chat/scripts/chat_app.gd`, con `mode = &"crews"` o `&"chateo"`.
+  - **Cabecera:** oscura, con el estilo del juego: logo de la app, o la cara del contacto dentro de una conversación, y título con contorno. El contador rojo de no leídos solo se ve en la lista, y el botón de volver lleva un chevron dibujado y centrado.
+  - **Lista:** una fila por remitente, con avatar, vista previa, contador y franja de color si hay no leídos.
+  - **Conversación:** burbujas y tarjetas de oferta; nada se ensancha más que la pantalla (las etiquetas de pago y entrega bajan de línea).
+- Al abrir una conversación se emite `crews_message_opened` o `chat_message_opened` por cada mensaje no leído; nada se marca como leído sin el setter del dominio. Aceptar/Rechazar dejan la tarjeta en «Enviando…» hasta `remove_contract_offer`.
+- **Aviso emergente:** sale con el color y la letra de su app (Crews o Chateo) y al pulsarlo abre esa app. No sale si el celular está silenciado u oculto, ni si esa misma app ya está abierta. Dura `banner_duration` (3 s `# PROVISIONAL (R5)`).
+- **Sonido:** `notification_sound` sigue **vacío a propósito** hasta que R5 cierre la licencia de audio (#16 / #25).
+- **Moneda:** `currency_prefix = "$ "` `# PROVISIONAL (R5: nombre de la moneda)`.
 
 ## ScrollTok y Stopify (#16)
 
@@ -64,7 +72,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 
 ```bash
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_phone.gd
-"$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_crews_app.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_chat_apps.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_scrolltok_stopify.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/_stubs/tests/test_phone_state_stub.gd
 ```

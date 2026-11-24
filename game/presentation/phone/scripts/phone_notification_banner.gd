@@ -1,14 +1,16 @@
 extends Button
 ## Pop-up notification banner at the top of the phone screen (Crews message or
 ## offer). It slides down, stays [member duration] seconds and slides back up.
-## Pressing it emits [signal opened]; the phone then opens Crews (navigation only).
+## Pressing it emits [signal opened] with the app it belongs to (Crews or Chateo);
+## the phone then opens that app (navigation only).
 ## No audio here: the phone plays its optional `notification_sound` (#25).
 
 ## The player pressed the banner.
-signal opened()
+signal opened(app_id: StringName)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CREWS := Color(0.357, 0.373, 0.78)  # 5B5FC7, the Crews icon violet
+const CHATEO := Color(0.13, 0.72, 0.79)   # 22B8C9, the Chateo icon
 const HEIGHT := 96.0
 const MARGIN := 12.0
 
@@ -22,6 +24,9 @@ const MARGIN := 12.0
 var _title: Label
 var _body: Label
 var _tween: Tween
+var _app_id: StringName = &"crews"
+var _icon_box: StyleBoxFlat
+var _letter: Label
 
 
 func _ready() -> void:
@@ -46,12 +51,14 @@ func _ready() -> void:
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var icon_box := StyleBoxFlat.new()
+	_icon_box = icon_box
 	icon_box.bg_color = CREWS
 	icon_box.set_corner_radius_all(14)
 	icon_box.set_border_width_all(3)
 	icon_box.border_color = Palette.OUTLINE
 	icon.add_theme_stylebox_override(&"panel", icon_box)
 	var letter := Label.new()
+	_letter = letter
 	letter.text = "C"
 	letter.theme_type_variation = &"BoldLabel"
 	letter.add_theme_font_size_override(&"font_size", 28)
@@ -83,7 +90,10 @@ func _ready() -> void:
 
 
 ## Shows (or refreshes) the banner with [param title] and [param body].
-func notify(title: String, body: String) -> void:
+func notify(title: String, body: String, app_id: StringName = &"crews") -> void:
+	_app_id = app_id
+	_icon_box.bg_color = CHATEO if app_id == &"chateo" else CREWS
+	_letter.text = "Ch" if app_id == &"chateo" else "C"
 	_title.text = title
 	_body.text = body.replace("\n", " ")
 	if _tween != null:
@@ -125,13 +135,17 @@ func _fit_width() -> void:
 	size = Vector2(parent.size.x - MARGIN * 2.0, HEIGHT)
 
 
+func get_app_id() -> StringName:
+	return _app_id if visible else &""
+
+
 func get_title() -> String:
 	return _title.text
 
 
 func _on_pressed() -> void:
 	dismiss()
-	opened.emit()
+	opened.emit(_app_id)
 
 
 func _box(bg: Color) -> StyleBoxFlat:
