@@ -47,10 +47,10 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 
 - **Crews** (`apps/crews/crews_app.tscn`): **solo mensajes del equipo** del jugador, como mecánica satírica que interrumpe y molesta (reuniones para planear reuniones, recordatorios del timesheet…). No trae ofertas ni tareas.
 - **Chateo** (`apps/chateo/chateo_app.tscn`, nombre `# PROVISIONAL (R5)`): app genérica de mensajes con **clientes**. Las **ofertas de contrato aparecen dentro de la conversación** con ese cliente, en orden de llegada entre los mensajes. La fila de la conversación lleva la etiqueta «Oferta» mientras haya una abierta.
-- Las dos usan el mismo script, `apps/chat/scripts/chat_app.gd`, con `mode = &"crews"` o `&"chateo"`.
-  - **Cabecera:** oscura, con el estilo del juego: logo de la app, o la cara del contacto dentro de una conversación, y título con contorno. El contador rojo de no leídos solo se ve en la lista, y el botón de volver lleva un chevron dibujado y centrado.
-  - **Lista:** una fila por remitente, con avatar, vista previa, contador y franja de color si hay no leídos.
-  - **Conversación:** burbujas y tarjetas de oferta; nada se ensancha más que la pantalla (las etiquetas de pago y entrega bajan de línea).
+- Comparten la lógica en `apps/chat/scripts/chat_app.gd` (`mode = &"crews"` o `&"chateo"`), pero cada una tiene **su propia interfaz**:
+  - **Crews** (chat corporativo, parodia): tema claro de oficina (fondo lavanda, tarjetas blancas con contorno grueso), pestañas decorativas «Actividad · Chat · Calendario», estado «No molestar (nadie lo respeta)» y punto de presencia en cada avatar (Ocupado, Ausente, En una reunión…). En la lista, las vistas previas sin leer empiezan con «@Tú». En la conversación, los mensajes son **publicaciones**: autor, texto, reacción «+1 n» y «Visto por n».
+  - **Chateo** (mensajería, parodia): tema oscuro verde azulado con cabecera turquesa, lista plana con líneas divisorias, «ahora» y contador verde. En la conversación, fondo con garabatos, **burbujas claras con cola** y «ahora», y la tarjeta de oferta entre los mensajes.
+  - Ambas tienen la cabecera con contorno grueso y el botón de volver con chevron dibujado y centrado. Nada se ensancha más que la pantalla (las etiquetas de la oferta bajan de línea).
 - Al abrir una conversación se emite `crews_message_opened` o `chat_message_opened` por cada mensaje no leído; nada se marca como leído sin el setter del dominio. Aceptar/Rechazar dejan la tarjeta en «Enviando…» hasta `remove_contract_offer`.
 - **Aviso emergente:** sale con el color y la letra de su app (Crews o Chateo) y al pulsarlo abre esa app. No sale si el celular está silenciado u oculto, ni si esa misma app ya está abierta. Dura `banner_duration` (3 s `# PROVISIONAL (R5)`).
 - **Sonido:** `notification_sound` sigue **vacío a propósito** hasta que R5 cierre la licencia de audio (#16 / #25).
