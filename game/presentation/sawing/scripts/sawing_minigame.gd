@@ -10,6 +10,10 @@ extends Control
 ## hits / misses. Consequences (price, quality, relationship) belong to R2; the lines
 ## to R5. Contract: docs/contracts/presentation_sawing.md (#23, proposed).
 ## Every value the design leaves open is an @export marked PROVISIONAL.
+##
+## The bottom strip is the pixel-art view `sawing_strip.tscn` (mockup art, #107):
+## every correct letter is a saw stroke, the bar shows how much of the word is typed
+## and every hit adds a wood to the pile. This script only feeds it state.
 
 ## A word ended: typed (hit), wrong letter or timeout (miss). In line order.
 signal word_resolved(meeting_id: StringName, line_index: int, hit: bool)
@@ -21,15 +25,16 @@ signal meeting_cancelled(meeting_id: StringName, reason: StringName)
 enum Phase { IDLE, INTRO, SPEAK, TYPING, FEEDBACK, SUMMARY }
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
-const SceneView = preload("res://game/presentation/sawing/scripts/sawing_scene.gd")
+const StripScene = preload("res://game/presentation/sawing/sawing_strip.tscn")
 const CONTEXTS: Array[StringName] = [&"project_meeting", &"daily"]
 const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
 ## What the player says on a miss when the line brings no blurt. Placeholder, not
 ## content. # PROVISIONAL (R5: blurts)
 const BLURTS: PackedStringArray = ["¿Papaya?", "¡Calcetín!", "¿Pingüino?", "¡Mermelada!", "¿Trombón?", "¡Croqueta!", "¿Helicóptero?", "¡Lentejas!"]
 
-## Fraction of the screen height used by the strip. # PROVISIONAL (R5: strip height)
-@export_range(0.15, 0.5, 0.01) var strip_height_ratio: float = 0.26
+## Fraction of the screen height used by the strip: 240/901 as in the mockup, which
+## gives the pixel art an exact x4 scale at 1080p. # PROVISIONAL (R5: strip height)
+@export_range(0.15, 0.5, 0.001) var strip_height_ratio: float = 0.267
 ## Seconds of "get ready" before the first line. # PROVISIONAL (R5: pacing)
 @export var intro_seconds: float = 2.0
 ## Seconds a sentence takes to appear before the thought bubble. # PROVISIONAL (R5)
@@ -38,7 +43,7 @@ const BLURTS: PackedStringArray = ["¿Papaya?", "¡Calcetín!", "¿Pingüino?", 
 @export var feedback_seconds: float = 1.2
 ## Seconds of the summary before meeting_finished. # PROVISIONAL (R5)
 @export var summary_seconds: float = 2.0
-## Turns off sawdust, the falling log, the shake and the typing-in of sentences.
+## Turns off the saw strokes, sawdust and the typing-in of sentences.
 @export var reduce_motion: bool = false
 
 var _phase: Phase = Phase.IDLE
@@ -53,12 +58,10 @@ var _typed: int = 0
 var _hits: int = 0
 var _misses: int = 0
 var _last_hit: bool = false
-var _saw_side: float = 1.0
-var _saw: float = 0.0
+var _saw_side: int = 1
 var _cut: float = 0.0
 
-var _strip: Control
-var _scene: Control
+var _strip: Control   # sawing_strip.tscn
 var _ui: Dictionary = {}
 
 
@@ -146,7 +149,7 @@ func type_letter(letter: String) -> void:
 		return
 	_typed += 1
 	_saw_side = -_saw_side
-	_scene.puff()
+	_strip.play_stroke(_saw_side)
 	if _typed >= target.length():
 		_resolve(true)
 	_refresh_ui()
@@ -217,7 +220,7 @@ func get_reaction_text() -> String:
 
 ## Wood counter text and cut progress shown in the strip HUD (tests, R1 checks).
 func get_wood_text() -> String:
-	return (_ui["woods"] as Label).text
+	return _strip.get_wood_text()
 
 
 func get_cut_progress() -> float:
@@ -228,9 +231,7 @@ func get_cut_progress() -> float:
 
 func _process(delta: float) -> void:
 	advance(delta)
-	_saw = _saw_side if reduce_motion else move_toward(_saw, _saw_side if _phase == Phase.TYPING or _typed > 0 else 0.0, delta * 9.0)
-	_scene.saw = _saw
-	_scene.reduce_motion = reduce_motion
+	_strip.reduce_motion = reduce_motion
 
 
 func _phase_duration() -> float:
@@ -275,11 +276,10 @@ func _settle() -> void:
 func _resolve(hit: bool) -> void:
 	_last_hit = hit
 	if hit:
-		_hits += 1
-		_scene.drop_log()
+		_hits += 1   # the strip adds a wood to the pile in _refresh_ui
 	else:
 		_misses += 1
-		_scene.jam()
+		_strip.show_still_pose()   # the saw stops: the cut is lost
 	var line: Dictionary = _lines[_index]
 	(_ui["reaction_label"] as Label).text = ("¡%s!" % String(line["word"]).capitalize()) if hit else _blurt(line)
 	_set_phase(Phase.FEEDBACK)
@@ -324,68 +324,16 @@ func _input(event: InputEvent) -> void:
 # --- View ----------------------------------------------------------------------
 
 func _build() -> void:
-	_strip = Control.new()
+	# Pixel-art strip of the mockup (panels, cut bar, wood counter, saw and log).
+	# This script reads the typing itself, so the strip's own arrow keys and Esc are off.
+	_strip = StripScene.instantiate()
 	_strip.name = "Strip"
-	_strip.anchor_left = 0.0
-	_strip.anchor_right = 1.0
-	_strip.anchor_top = 1.0 - strip_height_ratio
-	_strip.anchor_bottom = 1.0
-	_strip.mouse_filter = Control.MOUSE_FILTER_STOP
-	_strip.clip_contents = true
+	_strip.strip_height_ratio = strip_height_ratio
+	_strip.read_keyboard = false
+	_strip.cancel_with_escape = false
+	_strip.reduce_motion = reduce_motion
 	add_child(_strip)
-	_scene = SceneView.new()
-	_scene.name = "SawingScene"
-	_scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_strip.add_child(_scene)
-	var top_line := ColorRect.new()
-	top_line.color = Palette.OUTLINE
-	top_line.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_line.offset_bottom = 6
-	top_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_strip.add_child(top_line)
-
-	# HUD row inside the strip, styled like the mockup: dark pills with a pink border
-	# and a pixel log icon, the cut bar in the middle.
-	var hud := HBoxContainer.new()
-	hud.name = "Hud"
-	hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	hud.offset_left = 20
-	hud.offset_right = -20
-	hud.offset_top = 12
-	hud.offset_bottom = 62
-	hud.add_theme_constant_override(&"separation", 24)
-	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_strip.add_child(hud)
-	var title_pill := _hud_pill("TitlePill")
-	var title_row: HBoxContainer = title_pill.get_child(0)
-	var lead := _text_label(26, Palette.TEXT, true)
-	lead.text = "Minijuego:"
-	_outline(lead)
-	title_row.add_child(lead)
-	_ui["title"] = _text_label(26, SceneView.YELLOW, true)
-	(_ui["title"] as Label).text = "El Aserrador"
-	_outline(_ui["title"])
-	title_row.add_child(_ui["title"])
-	hud.add_child(title_pill)
-	var bar_box := CenterContainer.new()
-	bar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(bar_box)
-	var bar := ProgressBar.new()
-	bar.name = "CutProgress"
-	bar.custom_minimum_size = Vector2(520, 30)
-	bar.show_percentage = false
-	bar.max_value = 1.0
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override(&"background", _round_box(SceneView.BAR_TRACK, 4, SceneView.PILL_BORDER, 10))
-	bar.add_theme_stylebox_override(&"fill", _round_box(SceneView.BAR_FILL, 4, SceneView.PILL_BORDER, 10))
-	bar_box.add_child(bar)
-	_ui["bar"] = bar
-	var wood_pill := _hud_pill("WoodPill")
-	_ui["woods"] = _text_label(26, Palette.TEXT, true)
-	_outline(_ui["woods"])
-	(wood_pill.get_child(0) as HBoxContainer).add_child(_ui["woods"])
-	hud.add_child(wood_pill)
+	_strip.set_title("El Aserrador")
 
 	# Bubbles above the strip, over the 3D view.
 	_ui["speech"] = _bubble("SpeechBubble", Color(1, 1, 1, 0.97), Palette.OUTLINE)
@@ -491,15 +439,12 @@ func _refresh_ui() -> void:
 		return
 	var running: bool = _phase != Phase.IDLE
 	var total: int = _lines.size()
-	(_ui["woods"] as Label).text = "Maderas: %d/%d" % [_hits, total]
 	var target_len: int = 0
 	if running and _index < total:
 		target_len = String(_lines[_index]["target"]).length()
 	_cut = float(_typed) / target_len if target_len > 0 and _phase == Phase.TYPING else (1.0 if _phase == Phase.FEEDBACK and _last_hit else 0.0)
-	_scene.context = _context
-	_scene.cut = _cut
-	(_ui["bar"] as ProgressBar).value = _cut
-	_scene.pile = _hits
+	_strip.set_woods(_hits, total)   # total 0 (idle, no meeting yet) keeps the strip's goal
+	_strip.set_progress(_cut)
 	var speech: Control = _ui["speech"]
 	var thought: Control = _ui["thought"]
 	var reaction: PanelContainer = _ui["reaction"]
@@ -538,39 +483,6 @@ func _refresh_ui() -> void:
 
 
 # --- Widgets --------------------------------------------------------------------
-
-## Dark pill with the mockup's pink border and a pixel log icon; returns the pill,
-## whose first child is the row to put labels in.
-func _hud_pill(node_name: String) -> PanelContainer:
-	var pill := PanelContainer.new()
-	pill.name = node_name
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_theme_stylebox_override(&"panel", _round_box(SceneView.PILL_BG, 4, SceneView.PILL_BORDER, 12, 4, 16))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 10)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_child(row)
-	var icon := Control.new()
-	icon.name = "LogIcon"
-	icon.custom_minimum_size = Vector2(40, 36)
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.draw.connect(func() -> void:   # pixel log, 4 px per pixel
-		var u := 4.0
-		var cells: Array = [
-			[2, 1, 7, 6, SceneView.INK], [3, 2, 5, 4, SceneView.BARK], [3, 2, 5, 1, SceneView.WOOD_DARK],
-			[0, 2, 4, 6, SceneView.INK], [1, 3, 2, 4, SceneView.WOOD], [1, 4, 2, 2, SceneView.RING],
-		]
-		for c in cells:
-			icon.draw_rect(Rect2(c[0] * u, c[1] * u, c[2] * u, c[3] * u), c[4]))
-	row.add_child(icon)
-	return pill
-
-
-func _outline(label: Label) -> void:
-	label.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	label.add_theme_constant_override(&"outline_size", 8)
-
 
 func _bubble(node_name: String, bg: Color, border: Color) -> PanelContainer:
 	var bubble := PanelContainer.new()
