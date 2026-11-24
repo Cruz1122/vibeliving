@@ -37,7 +37,6 @@ const SIDE_ACTIONS: Array[StringName] = [&"likes", &"comments", &"saves", &"shar
 var _active: bool = false
 var _start_pending: bool = false
 var _index: int = 0
-var _watched: int = 0
 var _clip_time: float = 0.0
 var _slide: float = 0.0   # 1 -> 0 while the new clip slides up
 var _drag_from: float = -1.0
@@ -46,7 +45,6 @@ var _disc_angle: float = 0.0   # the music disc spins while the feed runs
 var _card: Control
 var _progress: ProgressBar
 var _start: Button
-var _counter: Label
 
 
 func _ready() -> void:
@@ -76,14 +74,6 @@ func _ready() -> void:
 	_progress.add_theme_stylebox_override(&"background", bg)
 	_progress.add_theme_stylebox_override(&"fill", fill)
 	add_child(_progress)
-	_counter = Label.new()
-	_counter.name = "Counter"
-	_counter.theme_type_variation = &"BoldLabel"
-	_counter.add_theme_font_size_override(&"font_size", 20)
-	_counter.add_theme_constant_override(&"outline_size", 6)
-	_counter.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	_counter.position = Vector2(14, 22)
-	add_child(_counter)
 	_start = _make_button("StartButton", "Empezar a scrollear", Palette.BRAND_YELLOW, Palette.OUTLINE)
 	_start.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_start.custom_minimum_size = Vector2(320, 76)
@@ -132,7 +122,6 @@ func next_clip() -> void:
 	if not _active:
 		return
 	_index = (_index + 1) % CLIPS.size()
-	_watched += 1
 	_clip_time = 0.0
 	_slide = 0.0 if reduce_motion else 1.0
 	_refresh()
@@ -190,8 +179,6 @@ func _refresh() -> void:
 	_start.text = "Cargando…" if _start_pending else "Empezar a scrollear"
 	_progress.visible = _active
 	_progress.value = 0.0 if reduce_motion else clampf(_clip_time / maxf(clip_seconds, 0.1), 0.0, 1.0)
-	_counter.visible = _active and _watched > 0   # the "Para ti" tab is drawn on the card
-	_counter.text = "Llevas %d" % _watched
 	focus_mode = Control.FOCUS_ALL if _active else Control.FOCUS_NONE
 	if not _active and is_visible_in_tree():
 		_focus_start.call_deferred()
