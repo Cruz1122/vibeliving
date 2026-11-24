@@ -151,6 +151,7 @@ func _test_replies() -> void:
 	phone.add_crews_message(&"r1", "Tu jefe", "No", false, true)
 	phone.set_reply_options(&"m1", PackedStringArray())
 	_check(app.get_reply_buttons().is_empty() and app.find_child("Line_r1", true, false) != null, "the domain's reply appears as the player's post and the options go away")
+	_check(app.find_child("Line_m1", true, false).find_child("Reaction2", true, false) != null and app.find_child("Line_r1", true, false).find_child("Reaction1", true, false) != null, "Crews posts get automatic emote reactions from the team, also the player's")
 	_check(phone.get_unread_count() == 1 and app.get_conversations()[0]["last_body"] == "Tú: No", "the player's reply is never unread and previews as Tú:")
 	phone.go_home()
 	phone.add_chat_message(&"c1", "Cliente", "Hola")
@@ -161,6 +162,8 @@ func _test_replies() -> void:
 	_check(chat_chosen == [[&"c1", 0]] and crews_chosen.size() == 1, "Chateo options emit chat_reply_chosen")
 	phone.add_chat_message(&"r2", "Cliente", "Hola", false, true)
 	_check(_app(phone).find_child("Line_r2", true, false) != null and phone.get_chat_unread_count() == 1, "the player's Chateo reply shows on the right and is not unread")
+	_check(_app(phone).find_child("Line_r2", true, false).find_child("Reaction0", true, false) != null, "the client reacts to the player's message with an automatic emote")
+	_check(_app(phone).find_child("Line_c1", true, false).find_child("Reaction0", true, false) == null, "client messages carry no reactions")
 	phone.free()
 
 
