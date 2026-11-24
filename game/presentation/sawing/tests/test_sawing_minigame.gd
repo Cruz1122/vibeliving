@@ -56,21 +56,28 @@ func _test_all_hits() -> void:
 	var game: Control = _spawn()
 	await _frames(1)
 	game.start_meeting(&"m1", &"project_meeting", LINES, 2.0, 0.5)
-	_check(game.get_phase_name() == "typing" and game.get_line_index() == 0, "with no pacing the first thought bubble is up at once")
+	_check(game.get_phase_name() == "typing" and game.get_line_index() == 0, "with no pacing the first letter is up at once")
 	_check(game.get_wood_text() == "Maderas: 0/3", "counter shows Maderas: 0/3")
-	_check(game.find_child("ThoughtBubble", true, false).visible and game.find_child("SpeechBubble", true, false).visible, "speech and thought bubbles are shown")
+	_check(game.find_child("InterruptHint", true, false).visible and game.find_child("SpeechBubble", true, false).visible, "speech bubble and the interrupt hint with the timer are shown")
+	_check(game.find_child("ThoughtBubble", true, false) == null, "no single thought bubble with the whole word")
+	_check(game.get_shown_letters() == "N", "only the first letter is shown at first")
 	_check(_sentence(game) == "Todo se guarda en la…", "the sentence ends in … without the missing word")
 	_check(is_equal_approx(game.get_word_seconds(), 4.0), "time per word = base + per letter x letters (2 + 0.5 x 4)")
 	_type(game, "nub")
 	_check(game.get_typed_count() == 3 and is_equal_approx(_bar(game), 0.75), "each correct letter advances the cut bar")
 	_check(is_equal_approx(game.get_node("Strip").get_progress(), 0.75), "the strip's bar shows the typed part of the word")
+	_check(game.get_shown_letters() == "NUBE", "each typed letter reveals the next one")
+	_check_spots(game, 4)
+	var first_spots: Array[Vector2] = game.get_letter_spots()
 	_type(game, "e")
+	_check(game.get_shown_letters() == "NUBE" and game.get_letter_spots() == first_spots, "the whole word stays in place during the reaction")
 	_check(_words == [[&"m1", 0, true]], "typing the whole word is a hit")
 	_check(game.get_reaction_text() == "¡Nube!", "the player interrupts with the word")
 	_check(game.get_wood_text() == "Maderas: 1/3", "a hit cuts one wood")
 	_check(game.get_node("Strip").get_visible_loose_logs() == 1, "the cut wood appears next to the pile")
 	game.advance(0.0)
 	_check(_sentence(game) == "Y luego hacemos un…", "a trailing ... in the text is replaced by a single …")
+	_check(game.get_shown_letters() == "D", "the next line starts again with one letter")
 	_type(game, "DEPLOY")
 	game.advance(0.0)
 	_type(game, "api")
@@ -86,6 +93,7 @@ func _test_misses() -> void:
 	game.start_meeting(&"m2", &"daily", LINES, 2.0, 0.5)
 	_type(game, "nx")
 	_check(_words == [[&"m2", 0, false]], "a wrong letter is an immediate miss")
+	_check(game.get_shown_letters() == "NU", "on a miss the letter that was expected stays shown (marked wrong)")
 	_check(game.get_reaction_text() != "¡Nube!" and not game.get_reaction_text().is_empty(), "the player blurts an unrelated word")
 	_type(game, "e")
 	_check(_words.size() == 1, "letters during the reaction do not count")
@@ -144,6 +152,7 @@ func _test_normalize_and_input() -> void:
 	game.type_letter("-")
 	game.type_letter(" ")
 	_check(game.get_typed_count() == 5 and _words.is_empty(), "keys that are not letters are ignored")
+	_check(game.get_shown_letters() == "FUNCIÓ", "letters are shown as written (accent kept), typed plain")
 	game.type_letter("ó")
 	game.type_letter("n")
 	_check(_words == [[&"k1", 0, true]], "accented letters match their plain form")
@@ -159,7 +168,7 @@ func _test_normalize_and_input() -> void:
 		key.keycode = OS.find_keycode_from_string(ch.to_upper())
 		root.push_input(key)
 	await _frames(1)
-	_check(_words == [[&"k2", 0, true]], "real key events type into the bubble")
+	_check(_words == [[&"k2", 0, true]], "real key events type the letters")
 	keyed.free()
 
 
@@ -198,11 +207,14 @@ func _test_pacing_defaults() -> void:
 	game.start_meeting(&"p1", &"project_meeting", LINES, 2.0, 0.5)
 	_check(game.get_phase_name() == "intro" and game.find_child("Banner", true, false).visible, "intro banner first")
 	game.advance(2.0)
-	_check(game.get_phase_name() == "speak" and not game.find_child("ThoughtBubble", true, false).visible, "the sentence appears before the thought bubble")
+	_check(game.get_phase_name() == "speak" and not game.find_child("InterruptHint", true, false).visible and game.get_shown_letters().is_empty(), "the sentence appears before any letter")
 	_type(game, "nube")
 	_check(game.get_typed_count() == 0, "typing during the sentence does not count")
 	game.advance(1.2)
-	_check(game.get_phase_name() == "typing", "thought bubble after the sentence")
+	_check(game.get_phase_name() == "typing" and game.get_shown_letters() == "N", "the first letter after the sentence")
+	_check(is_equal_approx(game.letter_fade_seconds, 0.3), "provisional letter fade: 0.3 s")
+	var token: Control = game.find_child("Letter0", true, false)
+	_check(token != null and token.modulate.a < 0.5, "a new letter starts faded out and fades in")
 	_type(game, "nube")
 	_check(game.get_phase_name() == "feedback" and game.find_child("ReactionBubble", true, false).visible, "reaction bubble after a word")
 	game.advance(1.2)
@@ -217,14 +229,37 @@ func _test_playground() -> void:
 	await _frames(2)
 	var game: Control = playground.get_node("%SawingMinigame")
 	_check(playground.get_node_or_null("Controls/List/SecondsPerLetter") is SpinBox, "playground exposes editable times")
+	var words: SpinBox = playground.get_node("Controls/List/Words")
+	_check(words.value == 8.0 and words.max_value >= 12.0, "playground picks how many words (8 by default, up to 12)")
+	words.value = 10
 	playground.get_node("%Start").pressed.emit()
-	_check(game.is_running(), "playground starts a meeting")
+	_check(game.is_running() and game.get_wood_text() == "Maderas: 0/10", "playground starts a meeting with 10 words")
+	_check(not (playground.get_node("Controls") as CanvasItem).visible and (playground.get_node("PlayHint") as CanvasItem).visible, "the form hides during the meeting so the whole screen is visible")
 	playground.get_node("%Cancel").pressed.emit()
 	_check(not game.is_running() and (playground.get_node("%ResultLog") as Label).text.contains("meeting_cancelled"), "playground cancels and logs the signal")
+	_check((playground.get_node("Controls") as CanvasItem).visible, "the form comes back after the meeting")
+	var script: GDScript = playground.get_script()
+	var a: Array = script.pick_lines(script.PROJECT_LINES, 5, 7)
+	_check(a.size() == 5 and a == script.pick_lines(script.PROJECT_LINES, 5, 7) and a != script.pick_lines(script.PROJECT_LINES, 5, 8), "lines are shuffled per meeting, reproducibly")
+	_check(script.pick_lines(script.DAILY_LINES, 99, 1).size() == script.DAILY_LINES.size(), "asking for more words than the bank gives the whole bank")
 	playground.free()
 
 
 # --- Helpers ------------------------------------------------------------------
+
+## The letters are scattered: inside the allowed area, above the bubbles, out of the
+## HUD corner and apart from each other.
+func _check_spots(game: Control, count: int) -> void:
+	var spots: Array[Vector2] = game.get_letter_spots()
+	var bottom: float = 1.0 - game.strip_height_ratio - 0.22
+	var ok: bool = spots.size() == count
+	for i in spots.size():
+		var p: Vector2 = spots[i]
+		ok = ok and p.x >= 0.06 and p.x <= 0.94 and p.y >= 0.07 and p.y <= bottom + 0.0001
+		ok = ok and not (p.x < 0.34 and p.y < 0.26)
+		for j in i:
+			ok = ok and (absf(p.x - spots[j].x) >= 0.09 or absf(p.y - spots[j].y) >= 0.12)
+	_check(ok, "letters are scattered over the screen, apart, above the bubbles and out of the HUD corner (%s)" % str(spots))
 
 func _spawn(fast: bool = true) -> Control:
 	_words.clear()

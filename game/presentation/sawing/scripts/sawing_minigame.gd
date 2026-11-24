@@ -1,8 +1,9 @@
 extends Control
 ## "El Aserrador" (GCD "Sawing meetings", Figure 5, team redesign of 2026-11-18).
 ## During a meeting the characters say sentences that end in "..." without their last
-## word (always a software word). A thought bubble shows that word and the player
-## interrupts by typing it letter by letter before the time runs out. A wrong letter
+## word (always a software word). The letters of that word appear one at a time,
+## fading in at scattered spots over the screen: typing one reveals the next. The
+## player interrupts by typing them all before the time runs out. A wrong letter
 ## or the timeout is a miss and the player blurts an unrelated word. It looks like
 ## first-person sawing: each letter is a saw stroke and each hit cuts one wood.
 ##
@@ -31,26 +32,38 @@ const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "�
 ## What the player says on a miss when the line brings no blurt. Placeholder, not
 ## content. # PROVISIONAL (R5: blurts)
 const BLURTS: PackedStringArray = ["¿Papaya?", "¡Calcetín!", "¿Pingüino?", "¡Mermelada!", "¿Trombón?", "¡Croqueta!", "¿Helicóptero?", "¡Lentejas!"]
+## Where letters may appear, as fractions of the screen. The bottom limit is set
+## above the bubbles (see _letter_bottom). The top-left corner is kept free for the
+## four-bar HUD. # PROVISIONAL (R5: letter layout)
+const LETTER_LEFT := 0.06
+const LETTER_RIGHT := 0.94
+const LETTER_TOP := 0.07
+const HUD_CORNER := Vector2(0.34, 0.26)
+## Minimum gap between letters of the same word (fractions of the screen).
+const LETTER_GAP := Vector2(0.09, 0.12)
+const LETTER_TYPED_ALPHA := 0.45
 
 ## Fraction of the screen height used by the strip: 240/901 as in the mockup, which
 ## gives the pixel art an exact x4 scale at 1080p. # PROVISIONAL (R5: strip height)
 @export_range(0.15, 0.5, 0.001) var strip_height_ratio: float = 0.267
 ## Seconds of "get ready" before the first line. # PROVISIONAL (R5: pacing)
 @export var intro_seconds: float = 2.0
-## Seconds a sentence takes to appear before the thought bubble. # PROVISIONAL (R5)
+## Seconds a sentence takes to appear before the first letter. # PROVISIONAL (R5)
 @export var speak_seconds: float = 1.2
+## Seconds each letter takes to fade in. It can be typed right away. # PROVISIONAL (R5)
+@export_range(0.0, 1.0, 0.01) var letter_fade_seconds: float = 0.3
 ## Seconds the hit / miss reaction stays before the next line. # PROVISIONAL (R5)
 @export var feedback_seconds: float = 1.2
 ## Seconds of the summary before meeting_finished. # PROVISIONAL (R5)
 @export var summary_seconds: float = 2.0
-## Turns off the saw strokes, sawdust and the typing-in of sentences.
+## Turns off the saw strokes, sawdust, letter fades and the typing-in of sentences.
 @export var reduce_motion: bool = false
 
 var _phase: Phase = Phase.IDLE
 var _phase_time: float = 0.0
 var _meeting_id: StringName = &""
 var _context: StringName = &"project_meeting"
-var _lines: Array[Dictionary] = []     # {speaker, text, word, target, blurt}
+var _lines: Array[Dictionary] = []     # {speaker, text, word, target, display, blurt}
 var _seconds_base: float = 1.5
 var _seconds_per_letter: float = 0.45
 var _index: int = 0
@@ -63,6 +76,9 @@ var _cut: float = 0.0
 
 var _strip: Control   # sawing_strip.tscn
 var _ui: Dictionary = {}
+var _letter_line: int = -1                 # line whose letters are on screen
+var _letter_tokens: Array[PanelContainer] = []
+var _letter_spots: Array[Vector2] = []     # centers, fractions of the screen
 
 
 func _ready() -> void:
@@ -97,6 +113,7 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 			"text": _or_dash(String(line.get("text", "")).strip_edges().trim_suffix("…").trim_suffix("...")),
 			"word": word,
 			"target": target,
+			"display": _display_letters(word),
 			"blurt": String(line.get("blurt", "")).strip_edges(),
 		})
 	if valid.is_empty():
@@ -134,7 +151,7 @@ func is_running() -> bool:
 	return _phase != Phase.IDLE
 
 
-## One typed character. Only counts while the thought bubble is up and before the
+## One typed character. Only counts while the letters are up and before the
 ## deadline. Case and accents are ignored; characters that are not letters or digits
 ## are ignored too. A wrong letter is an immediate miss.
 func type_letter(letter: String) -> void:
@@ -184,6 +201,16 @@ static func normalize(text: String) -> String:
 	return out
 
 
+## The word's letters as shown on screen (upper case, accents kept), one per letter
+## that counts for typing, so index i matches normalize(word)[i].
+static func _display_letters(word: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for ch in word:
+		if not normalize(ch).is_empty():
+			out.append(ch.to_upper())
+	return out
+
+
 # --- Read-only state for R1 and tests --------------------------------------------
 
 func get_phase_name() -> String:
@@ -225,6 +252,19 @@ func get_wood_text() -> String:
 
 func get_cut_progress() -> float:
 	return _cut
+
+
+## Letters on screen right now, in order: the typed ones and the next one.
+func get_shown_letters() -> String:
+	var out: String = ""
+	for token in _letter_tokens:
+		out += (token.get_child(0) as Label).text
+	return out
+
+
+## Centers of the letters on screen, as fractions of the screen (0-1).
+func get_letter_spots() -> Array[Vector2]:
+	return _letter_spots.duplicate()
 
 
 # --- Flow ----------------------------------------------------------------------
@@ -335,6 +375,14 @@ func _build() -> void:
 	add_child(_strip)
 	_strip.set_title("El Aserrador")
 
+	# The word's letters appear here one at a time, scattered over the 3D view.
+	var field := Control.new()
+	field.name = "LetterField"
+	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	field.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(field)
+	_ui["letters"] = field
+
 	# Bubbles above the strip, over the 3D view.
 	_ui["speech"] = _bubble("SpeechBubble", Color(1, 1, 1, 0.97), Palette.OUTLINE)
 	var speech: PanelContainer = _ui["speech"]
@@ -349,29 +397,18 @@ func _build() -> void:
 	(_ui["sentence"] as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	speech_box.add_child(_ui["sentence"])
 
-	_ui["thought"] = _bubble("ThoughtBubble", Color(0.96, 0.94, 1.0, 0.98), Palette.OUTLINE)
-	var thought: PanelContainer = _ui["thought"]
-	thought.anchor_left = 0.64
-	thought.anchor_right = 0.95
-	var thought_box := VBoxContainer.new()
-	thought_box.add_theme_constant_override(&"separation", 6)
-	thought.add_child(thought_box)
-	var hint := _text_label(18, Color(0.36, 0.3, 0.5), true)
-	hint.text = "¡Interrumpe! Escribe:"
-	thought_box.add_child(hint)
-	_ui["word"] = RichTextLabel.new()
-	var word: RichTextLabel = _ui["word"]
-	word.name = "WordLabel"
-	word.bbcode_enabled = true
-	word.fit_content = true
-	word.scroll_active = false
-	word.autowrap_mode = TextServer.AUTOWRAP_OFF
-	word.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	word.add_theme_font_size_override(&"normal_font_size", 46)
-	word.add_theme_font_override(&"normal_font", get_theme_font(&"font", &"BoldLabel"))
-	word.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	word.add_theme_constant_override(&"outline_size", 10)
-	thought_box.add_child(word)
+	# Compact hint with the word's timer, where the reaction appears afterwards.
+	_ui["hint"] = _bubble("InterruptHint", Color(0.96, 0.94, 1.0, 0.98), Palette.OUTLINE)
+	var hint_panel: PanelContainer = _ui["hint"]
+	hint_panel.anchor_left = 0.64
+	hint_panel.anchor_right = 0.95
+	var hint_box := VBoxContainer.new()
+	hint_box.add_theme_constant_override(&"separation", 8)
+	hint_panel.add_child(hint_box)
+	var hint := _text_label(24, Color(0.36, 0.3, 0.5), true)
+	hint.text = "¡Interrumpe! Escribe las letras que aparecen"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_box.add_child(hint)
 	var timer := ProgressBar.new()
 	timer.name = "WordTimer"
 	timer.custom_minimum_size = Vector2(0, 16)
@@ -380,9 +417,8 @@ func _build() -> void:
 	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	timer.add_theme_stylebox_override(&"background", _round_box(Color(0.82, 0.78, 0.9), 3, Palette.OUTLINE, 8))
 	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.BRAND_YELLOW, 3, Palette.OUTLINE, 8))
-	thought_box.add_child(timer)
+	hint_box.add_child(timer)
 	_ui["timer"] = timer
-	_ui["thought_dots"] = _thought_dots()
 
 	_ui["reaction"] = _bubble("ReactionBubble", Palette.BUTTON, Palette.OUTLINE)
 	var reaction: PanelContainer = _ui["reaction"]
@@ -411,7 +447,7 @@ func _build() -> void:
 ## Bubbles sit just above the strip; their vertical anchors follow the strip height.
 func _layout_overlays() -> void:
 	var top: float = 1.0 - strip_height_ratio
-	for key in ["speech", "thought", "reaction"]:
+	for key in ["speech", "hint", "reaction"]:
 		var bubble: Control = _ui[key]
 		bubble.anchor_top = top
 		bubble.anchor_bottom = top
@@ -423,15 +459,6 @@ func _layout_overlays() -> void:
 	banner.anchor_bottom = top
 	banner.offset_top = -120
 	banner.offset_bottom = -30
-	var dots: Control = _ui["thought_dots"]
-	dots.anchor_left = 0.62
-	dots.anchor_right = 0.62
-	dots.anchor_top = top
-	dots.anchor_bottom = top
-	dots.offset_top = -30
-	dots.offset_bottom = 0
-	dots.offset_left = 0
-	dots.offset_right = 60
 
 
 func _refresh_ui() -> void:
@@ -446,13 +473,13 @@ func _refresh_ui() -> void:
 	_strip.set_woods(_hits, total)   # total 0 (idle, no meeting yet) keeps the strip's goal
 	_strip.set_progress(_cut)
 	var speech: Control = _ui["speech"]
-	var thought: Control = _ui["thought"]
+	var hint: Control = _ui["hint"]
 	var reaction: PanelContainer = _ui["reaction"]
 	var banner: Label = _ui["banner"]
 	speech.visible = _phase in [Phase.SPEAK, Phase.TYPING, Phase.FEEDBACK]
-	thought.visible = _phase == Phase.TYPING
-	(_ui["thought_dots"] as Control).visible = thought.visible
+	hint.visible = _phase == Phase.TYPING
 	reaction.visible = _phase == Phase.FEEDBACK
+	_sync_letters()
 	banner.visible = _phase == Phase.INTRO or _phase == Phase.SUMMARY or _phase == Phase.IDLE
 	match _phase:
 		Phase.IDLE:
@@ -471,15 +498,140 @@ func _refresh_ui() -> void:
 			label.visible_ratio = clampf(_phase_time / (speak_seconds * 0.8), 0.0, 1.0)
 		else:
 			label.visible_ratio = 1.0
-	if thought.visible:
-		var word: String = String(_lines[_index]["word"]).to_upper()
-		var done: String = word.left(_typed)
-		var rest: String = word.substr(_typed)
-		(_ui["word"] as RichTextLabel).text = "[color=#4CC35A]%s[/color][color=#1F192A]%s[/color]" % [done, rest]
+	if hint.visible:
 		var timer: ProgressBar = _ui["timer"]
 		timer.value = 1.0 - clampf(_phase_time / maxf(get_word_seconds(), 0.001), 0.0, 1.0)
 	if reaction.visible:
 		reaction.add_theme_stylebox_override(&"panel", _round_box(Palette.BUTTON if _last_hit else Palette.STRESS_CRITICAL, 5, Palette.OUTLINE, 26, 14, 22))
+
+
+# --- Scattered letters ------------------------------------------------------------
+
+## Keeps the letters on screen in step with the state: while typing, the typed
+## letters plus the next one; during the reaction, the same letters marked as hit
+## or miss. Called every frame, so it only changes what differs.
+func _sync_letters() -> void:
+	var showing: bool = _phase == Phase.TYPING or _phase == Phase.FEEDBACK
+	if not showing or _letter_line != _index:
+		_clear_letters()
+	if not showing:
+		return
+	_letter_line = _index
+	var letters: PackedStringArray = _lines[_index]["display"]
+	if _phase == Phase.TYPING:
+		while _letter_tokens.size() < mini(_typed + 1, letters.size()):
+			_add_letter(letters[_letter_tokens.size()])
+	for i in _letter_tokens.size():
+		var state: StringName = &"typed"
+		if _phase == Phase.TYPING and i == _typed:
+			state = &"next"
+		elif _phase == Phase.FEEDBACK and _last_hit:
+			state = &"done"
+		elif _phase == Phase.FEEDBACK and i == _typed:
+			state = &"wrong"
+		_set_letter_state(_letter_tokens[i], state)
+
+
+func _add_letter(letter: String) -> void:
+	var token := PanelContainer.new()
+	token.name = "Letter%d" % _letter_tokens.size()
+	token.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var label := _text_label(64, Palette.OUTLINE, true)
+	label.text = letter
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.custom_minimum_size = Vector2(56, 0)
+	token.add_child(label)
+	var spot: Vector2 = _letter_spot(_letter_tokens.size())
+	token.anchor_left = spot.x
+	token.anchor_right = spot.x
+	token.anchor_top = spot.y
+	token.anchor_bottom = spot.y
+	token.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	token.grow_vertical = Control.GROW_DIRECTION_BOTH
+	(_ui["letters"] as Control).add_child(token)
+	_letter_tokens.append(token)
+	_letter_spots.append(spot)
+	if reduce_motion or letter_fade_seconds <= 0.0:
+		return
+	token.modulate.a = 0.0
+	_fade_letter(token, 1.0, letter_fade_seconds)
+
+
+## Fades a letter to [param alpha], stopping any fade it already had.
+func _fade_letter(token: PanelContainer, alpha: float, seconds: float) -> void:
+	if token.has_meta(&"fade"):
+		var old: Tween = token.get_meta(&"fade")
+		if old and old.is_valid():
+			old.kill()
+		token.remove_meta(&"fade")
+	if reduce_motion or seconds <= 0.0:
+		token.modulate.a = alpha
+		return
+	var tween := create_tween()
+	tween.tween_property(token, ^"modulate:a", alpha, seconds)
+	token.set_meta(&"fade", tween)
+
+
+## A spot for letter [param i] of the current word: same meeting, line and letter
+## always give the same spot. It keeps away from the other letters of the word,
+## the HUD corner and the bubbles above the strip.
+func _letter_spot(i: int) -> Vector2:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s|%d|%d" % [_meeting_id, _index, i])
+	var bottom: float = _letter_bottom()
+	var fallback := Vector2(0.5, (LETTER_TOP + bottom) * 0.5)
+	for attempt in 40:
+		var p := Vector2(rng.randf_range(LETTER_LEFT, LETTER_RIGHT), rng.randf_range(LETTER_TOP, bottom))
+		if p.x < HUD_CORNER.x and p.y < HUD_CORNER.y:
+			continue
+		var clear: bool = true
+		for q in _letter_spots:
+			if absf(p.x - q.x) < LETTER_GAP.x and absf(p.y - q.y) < LETTER_GAP.y:
+				clear = false
+				break
+		if clear:
+			return p
+		fallback = p
+	return fallback
+
+
+## Lowest center for a letter: above the speech bubble and the hint.
+func _letter_bottom() -> float:
+	return maxf(LETTER_TOP + 0.1, 1.0 - strip_height_ratio - 0.22)
+
+
+func _set_letter_state(token: PanelContainer, state: StringName) -> void:
+	if token.get_meta(&"state", &"") == state:
+		return
+	token.set_meta(&"state", state)
+	var label: Label = token.get_child(0)
+	var bg: Color = Color(0.96, 0.94, 1.0)
+	var ink: Color = Palette.OUTLINE
+	if state == &"typed" or state == &"done":
+		bg = Palette.BUTTON
+		ink = Palette.TEXT
+	elif state == &"wrong":
+		bg = Palette.STRESS_CRITICAL
+		ink = Palette.TEXT
+	var style := _round_box(bg, 5, Palette.OUTLINE, 22, 4, 16)
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = 8
+	style.shadow_offset = Vector2(0, 5)
+	token.add_theme_stylebox_override(&"panel", style)
+	label.add_theme_color_override(&"font_color", ink)
+	if state == &"typed":
+		# A typed letter stays where it was, dimmed, so the eye goes to the next one.
+		_fade_letter(token, LETTER_TYPED_ALPHA, 0.5)
+	elif state != &"next":
+		_fade_letter(token, 1.0, 0.0)
+
+
+func _clear_letters() -> void:
+	for token in _letter_tokens:
+		token.queue_free()
+	_letter_tokens.clear()
+	_letter_spots.clear()
+	_letter_line = -1
 
 
 # --- Widgets --------------------------------------------------------------------
@@ -495,19 +647,6 @@ func _bubble(node_name: String, bg: Color, border: Color) -> PanelContainer:
 	bubble.add_theme_stylebox_override(&"panel", style)
 	add_child(bubble)
 	return bubble
-
-
-## Small circles between the strip and the thought bubble (comic "thinking" dots).
-func _thought_dots() -> Control:
-	var dots := Control.new()
-	dots.name = "ThoughtDots"
-	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dots.draw.connect(func() -> void:
-		for d in [[Vector2(12, 26), 7.0], [Vector2(30, 14), 10.0], [Vector2(52, 2), 13.0]]:
-			dots.draw_circle(d[0], d[1] + 4.0, Palette.OUTLINE)
-			dots.draw_circle(d[0], d[1], Color(0.96, 0.94, 1.0)))
-	add_child(dots)
-	return dots
 
 
 func _text_label(font_size: int, color: Color, bold: bool) -> Label:
