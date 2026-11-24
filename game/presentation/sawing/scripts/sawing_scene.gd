@@ -34,14 +34,17 @@ const GROUND := Color(0.45, 0.66, 0.26)
 const GROUND_LIGHT := Color(0.54, 0.76, 0.3)
 const GROUND_DARK := Color(0.36, 0.53, 0.22)
 
-const WOOD := Color(0.93, 0.52, 0.2)
-const WOOD_LIGHT := Color(1.0, 0.68, 0.32)
-const WOOD_DARK := Color(0.72, 0.35, 0.14)
-const BARK := Color(0.52, 0.27, 0.13)
-const BARK_LIGHT := Color(0.66, 0.36, 0.17)
-const BARK_DARK := Color(0.38, 0.19, 0.1)
-const RING := Color(1.0, 0.82, 0.52)
-const RING_DARK := Color(0.9, 0.6, 0.3)
+# Bark (outside) and cut wood (inside): a real log, not an orange tube.
+const BARK := Color(0.47, 0.29, 0.17)
+const BARK_LIGHT := Color(0.6, 0.39, 0.23)
+const BARK_DARK := Color(0.33, 0.2, 0.12)
+const BARK_DEEP := Color(0.24, 0.14, 0.09)
+const WOOD := Color(0.95, 0.79, 0.55)          # cut face, sapwood
+const WOOD_LIGHT := Color(1.0, 0.9, 0.7)
+const WOOD_DARK := Color(0.72, 0.47, 0.27)     # heartwood / pith
+const RING := Color(0.95, 0.79, 0.55)
+const RING_DARK := Color(0.85, 0.64, 0.4)
+const SAWDUST := Color(0.98, 0.86, 0.62)
 
 const STEEL := Color(0.86, 0.85, 0.9)
 const STEEL_LIGHT := Color(0.98, 0.98, 1.0)
@@ -119,7 +122,7 @@ func puff() -> void:
 			"vel": Vector2(dir * _rng.randf_range(120, 320), _rng.randf_range(-420, -160)),
 			"rot": _rng.randf_range(0, TAU), "spin": _rng.randf_range(-12, 12),
 			"life": 0.9, "size": _rng.randf_range(6, 12),
-			"color": [WOOD_LIGHT, WOOD, RING][i % 3],
+			"color": [WOOD_LIGHT, WOOD, SAWDUST][i % 3],
 		})
 
 
@@ -249,41 +252,63 @@ func _pine(base: Vector2, h: float, light: Color, dark: Color, outline_w: float)
 
 # --- Log ------------------------------------------------------------------------
 
-## A standing log: rings on its top, faceted bark body, a groove where the saw cuts.
+## A standing log: faceted brown bark with plates, a knot and root flares; the top
+## is the light cut face with rings. A light-wood groove opens where the saw cuts.
 func _draw_log() -> void:
-	var body := PackedVector2Array([Vector2(-72, -178), Vector2(72, -178), Vector2(86, 12), Vector2(-86, 12)])
-	_facet_poly(body, WOOD, [
-		PackedVector2Array([Vector2(-72, -178), Vector2(-30, -178), Vector2(-36, 12), Vector2(-86, 12)]),
-		PackedVector2Array([Vector2(30, -178), Vector2(72, -178), Vector2(86, 12), Vector2(36, 12)]),
-	], [WOOD_DARK, WOOD_LIGHT], OUTLINE_W)
-	for gx in [-50.0, 8.0, 52.0]:   # bark grooves
-		draw_line(Vector2(gx, -150), Vector2(gx * 1.1, -125), BARK, 4.0, true)
-		draw_line(Vector2(gx * 1.12, -70), Vector2(gx * 1.16, -20), BARK, 4.0, true)
-	if _fly < 0.0:
-		_end_cap(Vector2(0, -178), 72.0, 0.0)
-	else:
-		_end_cap(Vector2(0, -178), 72.0, 0.0, true)
-	# Groove at the cut line, deeper from both sides as the word is typed.
-	var depth: float = clampf(cut, 0.0, 1.0) * 66.0
+	var top_y: float = -178.0
+	var rx_top: float = 72.0
+	var rx_bottom: float = 84.0
+	# Root flares and a little sawdust heap at the base.
+	for side in [-1.0, 1.0]:
+		var root := PackedVector2Array([Vector2(side * 60.0, -30.0), Vector2(side * 118.0, 12.0), Vector2(side * 40.0, 12.0)])
+		_facet_poly(root, BARK_DARK, [PackedVector2Array([Vector2(side * 60.0, -30.0), Vector2(side * 118.0, 12.0), Vector2(side * 86.0, 12.0)])], [BARK], OUTLINE_W)
+	# Body.
+	var body := PackedVector2Array([Vector2(-rx_top, top_y), Vector2(rx_top, top_y), Vector2(rx_bottom, 12), Vector2(-rx_bottom, 12)])
+	draw_colored_polygon(body, BARK)
+	# Bark plates: irregular vertical strips, lit on the left, shaded on the right.
+	var plates: Array = [
+		[-72.0, -44.0, BARK_LIGHT], [-44.0, -20.0, BARK], [-20.0, 6.0, BARK_LIGHT.lerp(BARK, 0.5)],
+		[6.0, 30.0, BARK], [30.0, 54.0, BARK_DARK], [54.0, 72.0, BARK_DEEP],
+	]
+	for plate in plates:
+		var x0: float = plate[0]
+		var x1: float = plate[1]
+		var g: float = (rx_bottom / rx_top)
+		var strip := PackedVector2Array([Vector2(x0, top_y), Vector2(x1, top_y), Vector2(x1 * g + 3.0, -60.0), Vector2(x1 * g, 12), Vector2(x0 * g, 12), Vector2(x0 * g - 3.0, -90.0)])
+		draw_colored_polygon(strip, plate[2])
+	for gx in [-44.0, -20.0, 6.0, 30.0, 54.0]:   # cracks between plates
+		draw_polyline(PackedVector2Array([Vector2(gx, top_y + 10), Vector2(gx * 1.08 + 3.0, -100), Vector2(gx * 1.12 - 2.0, -40), Vector2(gx * 1.16, 8)]), BARK_DEEP, 3.0, true)
+	# A knot.
+	var knot := _ellipse(Vector2(-30, -48), 13.0, 9.0)
+	draw_colored_polygon(knot, BARK_DEEP)
+	draw_colored_polygon(_ellipse(Vector2(-30, -48), 7.0, 4.5), BARK_LIGHT)
+	_outline(knot, 3.0)
+	_outline(body, OUTLINE_W)
+	# Cut groove: light wood inside, deeper from both sides as the word is typed.
+	var depth: float = clampf(cut, 0.0, 1.0) * 70.0
 	if depth > 1.0:
 		var y: float = -104.0
-		draw_colored_polygon(PackedVector2Array([Vector2(-76, y - 7), Vector2(-76 + depth, y), Vector2(-76, y + 7)]), INK)
-		draw_colored_polygon(PackedVector2Array([Vector2(76, y - 7), Vector2(76 - depth, y), Vector2(76, y + 7)]), INK)
+		for side in [-1.0, 1.0]:
+			var edge: float = side * 78.0
+			var wedge := PackedVector2Array([Vector2(edge, y - 8), Vector2(edge - side * depth, y), Vector2(edge, y + 8)])
+			draw_colored_polygon(wedge, WOOD_LIGHT)
+			draw_line(Vector2(edge, y + 8), Vector2(edge - side * depth, y), BARK_DEEP, 3.0, true)
+	# Top: the cut face (hidden while the slice flies away, a fresh face shows).
+	_end_cap(Vector2(0, top_y), rx_top, 0.0, _fly >= 0.0)
 
 
-## Top of a log (an ellipse) with growth rings; [param fresh] shows a bare cut.
+## Cut face of a log: bark rim, light sapwood, growth rings, dark heart, a crack.
 func _end_cap(c: Vector2, rx: float, rot: float, fresh: bool = false) -> void:
 	var ry: float = rx * 0.32
 	var outer := _ellipse(c, rx, ry, rot)
-	draw_colored_polygon(outer, BARK if not fresh else WOOD_DARK)
-	draw_colored_polygon(_ellipse(c, rx * 0.9, ry * 0.86, rot), RING)
-	var r: float = 0.72
-	var dark: bool = true
-	while r > 0.1:
-		draw_colored_polygon(_ellipse(c, rx * r, ry * r, rot), RING_DARK if dark else RING)
-		r -= 0.18
-		dark = not dark
-	draw_colored_polygon(_ellipse(c, rx * 0.07, ry * 0.07, rot), WOOD_DARK)
+	draw_colored_polygon(outer, BARK_DARK)
+	draw_colored_polygon(_ellipse(c, rx * 0.9, ry * 0.84, rot), WOOD_LIGHT if fresh else WOOD)
+	if not fresh:
+		for r in [0.74, 0.56, 0.38]:
+			_outline(_ellipse(c, rx * r, ry * r, rot), 2.5, RING_DARK)
+		draw_colored_polygon(_ellipse(c, rx * 0.2, ry * 0.2, rot), WOOD_DARK)
+		draw_line(c + Vector2(rx * 0.06, -ry * 0.05).rotated(rot * 0.15), c + Vector2(rx * 0.62, -ry * 0.42).rotated(rot * 0.15), WOOD_DARK, 2.5, true)
+	draw_colored_polygon(_ellipse(c + Vector2(-rx * 0.35, -ry * 0.35), rx * 0.22, ry * 0.18, rot), Color(1, 1, 1, 0.18))   # sheen
 	_outline(outer, OUTLINE_W)
 
 
@@ -316,42 +341,34 @@ func _draw_saw(off: float) -> void:
 		draw_colored_polygon(hole, INK)
 
 
-## First-person hands like the mockup: each hand is one flat-shaded piece that
-## continues the forearm, rising diagonally from the bottom corner. The fingers,
-## together, slip into the lower part of the D's slot; the thumb is the little step
-## on the top edge. The sleeve covers the lower forearm.
+## First-person hands, straight: each forearm rises vertically from the bottom
+## edge (maroon sleeve, lighter cuff) and the hand cups the lower end of the red D
+## handle like a smooth mitten; only the thumb goes up into the hole of the D.
 func _draw_hands(off: float) -> void:
 	for side in [-1.0, 1.0]:
 		var s: float = side
-		var tip := Vector2(s * 258.0 + off, -90.0)   # fingertips, inside the slot
-		var at := func(dx: float, dy: float) -> Vector2: return tip + Vector2(dx * s * 1.1, dy * 1.35)   # chunky, like the mockup
-		# Silhouette: fingertips -> thumb step -> back of the hand -> forearm -> wrist.
-		var p_tip_top: Vector2 = at.call(0.0, -22.0)
-		var p_thumb_a: Vector2 = at.call(16.0, -22.0)
-		var p_thumb_b: Vector2 = at.call(22.0, -31.0)
-		var p_thumb_c: Vector2 = at.call(50.0, -31.0)
-		var p_back: Vector2 = at.call(124.0, -16.0)
-		var p_arm_top: Vector2 = at.call(236.0, 116.0)
-		var p_arm_bottom: Vector2 = at.call(122.0, 116.0)
-		var p_wrist: Vector2 = at.call(62.0, 24.0)
-		var p_tip_bottom: Vector2 = at.call(0.0, 22.0)
-		var arm := PackedVector2Array([p_tip_top, p_thumb_a, p_thumb_b, p_thumb_c, p_back, p_arm_top, p_arm_bottom, p_wrist, p_tip_bottom])
-		draw_colored_polygon(arm, SKIN)
-		# Lit top facet along the back of the hand and the thumb.
-		draw_colored_polygon(PackedVector2Array([p_tip_top, p_thumb_a, p_thumb_b, p_thumb_c, p_back, at.call(112.0, -2.0), at.call(8.0, -8.0)]), SKIN_LIGHT)
-		# Shaded facet under the hand, toward the wrist.
-		draw_colored_polygon(PackedVector2Array([at.call(0.0, 10.0), at.call(60.0, 4.0), at.call(98.0, 60.0), p_wrist, p_tip_bottom]), SKIN_SHADE)
-		# Fingers together: two soft creases near the tips.
-		draw_line(at.call(4.0, -6.0), at.call(24.0, -7.0), SKIN_SHADE, 3.0, true)
-		draw_line(at.call(4.0, 8.0), at.call(22.0, 8.0), SKIN_DEEP, 3.0, true)
-		# Sleeve over the lower forearm, with a lighter cuff.
-		var c_top: Vector2 = p_back.lerp(p_arm_top, 0.36)
-		var c_bottom: Vector2 = p_wrist.lerp(p_arm_bottom, 0.36)
-		var sleeve := PackedVector2Array([c_top, p_arm_top + Vector2(s * 20.0, 0), p_arm_bottom + Vector2(-s * 10.0, 0), c_bottom])
-		draw_colored_polygon(sleeve, SLEEVE)
-		draw_colored_polygon(PackedVector2Array([c_top, c_top.lerp(p_arm_top, 0.14), c_bottom.lerp(p_arm_bottom, 0.14), c_bottom]), SLEEVE_LIGHT)
-		_outline(sleeve, OUTLINE_W)
-		_outline(arm, OUTLINE_W)
+		var hx: float = (-232.0 - 70.0 + off) if side < 0.0 else (232.0 + off)   # handle left edge
+		var cx: float = hx + 35.0                                                # handle center
+		# Forearm, straight down to the bottom edge.
+		var arm := PackedVector2Array([Vector2(cx - 30, -46), Vector2(cx + 30, -46), Vector2(cx + 36, 24), Vector2(cx - 36, 24)])
+		_facet_poly(arm, SKIN, [PackedVector2Array([Vector2(cx + 8 * -s, -46), Vector2(cx + 30 * -s, -46), Vector2(cx + 36 * -s, 24), Vector2(cx + 10 * -s, 24)])], [SKIN_SHADE], OUTLINE_W)
+		var sleeve := PackedVector2Array([Vector2(cx - 40, -6), Vector2(cx + 40, -6), Vector2(cx + 44, 24), Vector2(cx - 44, 24)])
+		_facet_poly(sleeve, SLEEVE, [PackedVector2Array([Vector2(cx - 40, -6), Vector2(cx + 40, -6), Vector2(cx + 41, 2), Vector2(cx - 41, 2)])], [SLEEVE_LIGHT], OUTLINE_W)
+		# Mitten hand around the bottom of the handle.
+		var hand := _round_rect(Rect2(cx - 46, -98, 92, 76), 30.0)
+		draw_colored_polygon(hand, SKIN)
+		# Flat side facets: lit on the blade side, shaded on the outer side.
+		var lit_x: float = cx - 40.0 if side > 0.0 else cx + 10.0
+		var shade_x: float = cx + 18.0 if side > 0.0 else cx - 42.0
+		draw_colored_polygon(_round_rect(Rect2(lit_x, -92, 30, 62), 14.0), SKIN_LIGHT)
+		draw_colored_polygon(_round_rect(Rect2(shade_x, -88, 24, 62), 12.0), SKIN_SHADE)
+		_outline(hand, OUTLINE_W)
+		# Thumb: up into the hole of the D.
+		var thumb := _round_rect(Rect2(cx - 11, -136, 22, 50), 11.0)
+		draw_colored_polygon(thumb, SKIN)
+		draw_colored_polygon(_round_rect(Rect2(cx - 8, -133, 8, 36), 4.0), SKIN_LIGHT)
+		draw_colored_polygon(_round_rect(Rect2(cx - 7, -133, 14, 12), 6.0), Color(1.0, 0.86, 0.78))   # thumbnail
+		_outline(thumb, 3.5)
 
 
 # --- Pile -----------------------------------------------------------------------------
@@ -409,10 +426,10 @@ func _facet_poly(points: PackedVector2Array, fill: Color, facets: Array, colors:
 		_outline(points, outline_w)
 
 
-func _outline(points: PackedVector2Array, width: float) -> void:
+func _outline(points: PackedVector2Array, width: float, color: Color = INK) -> void:
 	var closed := PackedVector2Array(points)
 	closed.append(points[0])
-	draw_polyline(closed, INK, width, true)
+	draw_polyline(closed, color, width, true)
 
 
 func _ellipse(c: Vector2, rx: float, ry: float, rot: float = 0.0, n: int = 28) -> PackedVector2Array:
