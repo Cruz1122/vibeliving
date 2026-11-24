@@ -52,8 +52,9 @@ const HANDLE_DARK := Color(0.62, 0.07, 0.12)
 const SKIN := Color(0.97, 0.64, 0.47)
 const SKIN_LIGHT := Color(1.0, 0.78, 0.62)
 const SKIN_SHADE := Color(0.84, 0.48, 0.34)
-const SLEEVE := Color(0.29, 0.2, 0.36)
-const SLEEVE_LIGHT := Color(0.4, 0.3, 0.5)
+const SKIN_DEEP := Color(0.72, 0.38, 0.27)
+const SLEEVE := Color(0.5, 0.17, 0.24)        # maroon, like the mockup
+const SLEEVE_LIGHT := Color(0.66, 0.26, 0.33)
 const BLADE_MISS := Color(1.0, 0.35, 0.35)
 
 ## Logs always lying in the pile (decoration); each hit adds one more.
@@ -315,32 +316,42 @@ func _draw_saw(off: float) -> void:
 		draw_colored_polygon(hole, INK)
 
 
-## First-person hands from the sides: the back of the hand outside the handle and
-## only the thumb hooked into the hole of the D (mockup).
+## First-person hands like the mockup: each hand is one flat-shaded piece that
+## continues the forearm, rising diagonally from the bottom corner. The fingers,
+## together, slip into the lower part of the D's slot; the thumb is the little step
+## on the top edge. The sleeve covers the lower forearm.
 func _draw_hands(off: float) -> void:
 	for side in [-1.0, 1.0]:
 		var s: float = side
-		var grip := Vector2(s * 267.0 + off, -105.0)   # center of the D hole
-		var at := func(dx: float, dy: float) -> Vector2: return grip + Vector2(dx * s, dy)
-		# Forearm down to the bottom corner, then the sleeve.
-		var w1: Vector2 = at.call(64.0, 30.0)
-		var w2: Vector2 = at.call(96.0, -6.0)
-		var b1 := Vector2(grip.x + s * 120.0, 20.0)
-		var b2 := Vector2(grip.x + s * 230.0, 20.0)
-		_facet_poly(PackedVector2Array([w1, w2, b2, b1]), SKIN, [PackedVector2Array([w1, w2, w2.lerp(b2, 0.5), w1.lerp(b1, 0.5)])], [SKIN_SHADE], OUTLINE_W)
-		var c1: Vector2 = w1.lerp(b1, 0.48)
-		var c2: Vector2 = w2.lerp(b2, 0.48)
-		_facet_poly(PackedVector2Array([c1, c2, b2 + Vector2(s * 8, 0), b1]), SLEEVE,
-			[PackedVector2Array([c1, c2, c2.lerp(b2, 0.25), c1.lerp(b1, 0.25)])], [SLEEVE_LIGHT], OUTLINE_W)
-		# Back of the hand (flat-shaded), thumb tip in the hole.
-		var hand := PackedVector2Array([at.call(-6.0, -12.0), at.call(26.0, -34.0), at.call(76.0, -32.0), at.call(104.0, 2.0),
-			at.call(84.0, 38.0), at.call(30.0, 32.0), at.call(-6.0, 12.0)])
-		_facet_poly(hand, SKIN, [
-			PackedVector2Array([at.call(-6.0, -12.0), at.call(26.0, -34.0), at.call(76.0, -32.0), at.call(58.0, -6.0), at.call(8.0, -4.0)]),
-			PackedVector2Array([at.call(30.0, 32.0), at.call(-6.0, 12.0), at.call(8.0, 6.0), at.call(58.0, 14.0), at.call(84.0, 38.0)]),
-		], [SKIN_LIGHT, SKIN_SHADE], OUTLINE_W)
-		draw_line(at.call(40.0, -20.0), at.call(66.0, 14.0), SKIN_SHADE, 3.0, true)   # knuckle crease
-		draw_colored_polygon(PackedVector2Array([at.call(-4.0, -8.0), at.call(8.0, -10.0), at.call(10.0, 6.0), at.call(-4.0, 8.0)]), SKIN_LIGHT)   # thumbnail
+		var tip := Vector2(s * 258.0 + off, -90.0)   # fingertips, inside the slot
+		var at := func(dx: float, dy: float) -> Vector2: return tip + Vector2(dx * s * 1.1, dy * 1.35)   # chunky, like the mockup
+		# Silhouette: fingertips -> thumb step -> back of the hand -> forearm -> wrist.
+		var p_tip_top: Vector2 = at.call(0.0, -22.0)
+		var p_thumb_a: Vector2 = at.call(16.0, -22.0)
+		var p_thumb_b: Vector2 = at.call(22.0, -31.0)
+		var p_thumb_c: Vector2 = at.call(50.0, -31.0)
+		var p_back: Vector2 = at.call(124.0, -16.0)
+		var p_arm_top: Vector2 = at.call(236.0, 116.0)
+		var p_arm_bottom: Vector2 = at.call(122.0, 116.0)
+		var p_wrist: Vector2 = at.call(62.0, 24.0)
+		var p_tip_bottom: Vector2 = at.call(0.0, 22.0)
+		var arm := PackedVector2Array([p_tip_top, p_thumb_a, p_thumb_b, p_thumb_c, p_back, p_arm_top, p_arm_bottom, p_wrist, p_tip_bottom])
+		draw_colored_polygon(arm, SKIN)
+		# Lit top facet along the back of the hand and the thumb.
+		draw_colored_polygon(PackedVector2Array([p_tip_top, p_thumb_a, p_thumb_b, p_thumb_c, p_back, at.call(112.0, -2.0), at.call(8.0, -8.0)]), SKIN_LIGHT)
+		# Shaded facet under the hand, toward the wrist.
+		draw_colored_polygon(PackedVector2Array([at.call(0.0, 10.0), at.call(60.0, 4.0), at.call(98.0, 60.0), p_wrist, p_tip_bottom]), SKIN_SHADE)
+		# Fingers together: two soft creases near the tips.
+		draw_line(at.call(4.0, -6.0), at.call(24.0, -7.0), SKIN_SHADE, 3.0, true)
+		draw_line(at.call(4.0, 8.0), at.call(22.0, 8.0), SKIN_DEEP, 3.0, true)
+		# Sleeve over the lower forearm, with a lighter cuff.
+		var c_top: Vector2 = p_back.lerp(p_arm_top, 0.36)
+		var c_bottom: Vector2 = p_wrist.lerp(p_arm_bottom, 0.36)
+		var sleeve := PackedVector2Array([c_top, p_arm_top + Vector2(s * 20.0, 0), p_arm_bottom + Vector2(-s * 10.0, 0), c_bottom])
+		draw_colored_polygon(sleeve, SLEEVE)
+		draw_colored_polygon(PackedVector2Array([c_top, c_top.lerp(p_arm_top, 0.14), c_bottom.lerp(p_arm_bottom, 0.14), c_bottom]), SLEEVE_LIGHT)
+		_outline(sleeve, OUTLINE_W)
+		_outline(arm, OUTLINE_W)
 
 
 # --- Pile -----------------------------------------------------------------------------
