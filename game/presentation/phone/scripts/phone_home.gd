@@ -48,7 +48,7 @@ func focus_first() -> void:
 		return
 	for button in _buttons.values():
 		if button.visible:
-			button.grab_focus.call_deferred()
+			_focus_later.call_deferred(button)
 			return
 
 
@@ -76,3 +76,10 @@ func _open_first_match(_text: String) -> void:
 	var shown: Array[StringName] = get_visible_apps()
 	if not shown.is_empty():
 		app_pressed.emit(shown[0])
+
+
+## Deferred focus that re-checks at execution time: the node may have left the
+## tree (an app is freed when the player goes back) before the call runs.
+func _focus_later(control: Variant) -> void:  # untyped: it may be freed by now
+	if is_instance_valid(control) and control is Control and control.is_inside_tree() and control.is_visible_in_tree():
+		(control as Control).grab_focus()

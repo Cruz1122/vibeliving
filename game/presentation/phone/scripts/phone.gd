@@ -159,7 +159,7 @@ func open_app(app_id: StringName) -> void:
 	_app_node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_home.hide()
 	_animate_in(_app_node)
-	_back_button.grab_focus.call_deferred()
+	_focus_later.call_deferred(_back_button)
 
 
 ## Returns to the home screen (no signal: navigation is presentation-only).
@@ -283,3 +283,10 @@ func _refresh_badges() -> void:
 	if not is_node_ready():
 		return
 	_home.set_badge(&"crews", get_unread_count())
+
+
+## Deferred focus that re-checks at execution time: the node may have left the
+## tree (an app is freed when the player goes back) before the call runs.
+func _focus_later(control: Variant) -> void:  # untyped: it may be freed by now
+	if is_instance_valid(control) and control is Control and control.is_inside_tree() and control.is_visible_in_tree():
+		(control as Control).grab_focus()

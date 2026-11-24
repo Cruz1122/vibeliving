@@ -11,9 +11,24 @@ var _failures: int = 0
 func _initialize() -> void:
 	await _test_form_and_profile()
 	await _test_playground_loop()
+	await _test_leave_before_deferred_focus()
 	if _failures == 0:
 		print("test_linkedout_app: all checks passed")
 	quit(0 if _failures == 0 else 1)
+
+
+func _test_leave_before_deferred_focus() -> void:
+	var phone: Control = (load(PHONE_PATH) as PackedScene).instantiate()
+	root.add_child(phone)
+	await process_frame
+	phone.open_app(&"linkedout")   # schedules focus on the name field
+	var app: Control = phone.get_node("%Content").get_child(1)
+	phone.go_back()                # the app leaves the tree before the deferred call runs
+	await process_frame
+	await process_frame
+	_check(not is_instance_valid(app) or not app.is_inside_tree(), "LinkedOut left the tree before its deferred focus ran")
+	_check(phone.get_current_app() == &"", "leaving right after opening returns home without focus errors")
+	phone.free()
 
 
 func _test_form_and_profile() -> void:

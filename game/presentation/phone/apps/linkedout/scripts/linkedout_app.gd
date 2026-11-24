@@ -92,4 +92,11 @@ func _refresh() -> void:
 	_profile_headline.text = _headline if not _headline.is_empty() else HEADLINE_PLACEHOLDER
 	_message_body.text = SPAM_TEMPLATE % shown_name
 	if _form.visible and is_visible_in_tree() and not _pending:
-		_name_input.grab_focus.call_deferred()
+		_focus_later.call_deferred(_name_input)
+
+
+## Deferred focus that re-checks at execution time: the node may have left the
+## tree (an app is freed when the player goes back) before the call runs.
+func _focus_later(control: Variant) -> void:  # untyped: it may be freed by now
+	if is_instance_valid(control) and control is Control and control.is_inside_tree() and control.is_visible_in_tree():
+		(control as Control).grab_focus()
