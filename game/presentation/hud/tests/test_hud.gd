@@ -147,7 +147,7 @@ func _test_stress_edge_and_sparkles() -> void:
 	hud.set_bar_value(&"stress", 0.7)
 	await create_timer(1.0).timeout
 	var mid: float = hud.get_stress_edge_strength()
-	_check(mid > 0.1 and mid < 0.99, "edge glow grows progressively before 100% (got %.2f)" % mid)
+	_check(mid > 0.1 and mid < 0.99, "edge glow grows progressively before 100%% (got %.2f)" % mid)
 	_check(hud.get_node("StressTint").visible and not hud.is_stress_tint_active(), "edge glow shows without the full tint")
 	hud.set_bar_value(&"stress", 0.9)
 	await create_timer(1.0).timeout
@@ -161,6 +161,7 @@ func _test_stress_edge_and_sparkles() -> void:
 	_check(hud.get_sparkle_burst_count() == 0 and not sparkles.emitting, "no sparkles below 100% rumination")
 	hud.set_bar_value(&"rumination", 1.0)
 	_check(hud.get_sparkle_burst_count() == 1 and sparkles.emitting and sparkles.one_shot, "sparkles appear once when rumination reaches 100%")
+	_check(sparkles.self_modulate.a < 1.0 and sparkles.amount == hud.style.rumination_sparkle_amount and sparkles.scale_amount_max <= 1.0, "sparkles are softened (opacity, amount and size from the style)")
 	hud.set_bar_value(&"rumination", 1.0)
 	hud.set_bar_value(&"rumination", 1.3)
 	_check(hud.get_sparkle_burst_count() == 1, "sparkles do not appear again while rumination stays at 100%")

@@ -254,6 +254,9 @@ func _apply_style() -> void:
 	dopamine_material.set_shader_parameter(&"wave_glow", 0.0 if style.reduce_motion else style.dopamine_wave_glow)
 	_sparkles.amount = style.rumination_sparkle_amount
 	_sparkles.lifetime = style.rumination_sparkle_lifetime
+	_sparkles.self_modulate.a = style.rumination_sparkle_alpha
+	_sparkles.scale_amount_min = style.rumination_sparkle_scale_min
+	_sparkles.scale_amount_max = maxf(style.rumination_sparkle_scale_max, style.rumination_sparkle_scale_min)
 	_sparkles.color_initial_ramp = _make_sparkle_palette(style.rumination_sparkle_colors)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)

@@ -79,8 +79,12 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## reaches it again.
 @export_range(0.0, 1.0, 0.01) var rumination_sparkle_threshold: float = 1.0
 ## Number of sparkles in the burst and seconds each one lives.
-@export_range(10, 400, 1) var rumination_sparkle_amount: int = 90
+@export_range(10, 400, 1) var rumination_sparkle_amount: int = 50
 @export_range(1.0, 10.0, 0.1) var rumination_sparkle_lifetime: float = 5.0
+## Overall sparkle opacity (1 = full brightness) and size range of each sparkle.
+@export_range(0.0, 1.0, 0.01) var rumination_sparkle_alpha: float = 0.7
+@export_range(0.1, 3.0, 0.05) var rumination_sparkle_scale_min: float = 0.4
+@export_range(0.1, 3.0, 0.05) var rumination_sparkle_scale_max: float = 1.0
 ## Sparkle colors (each sparkle picks one): lavender, pink, gold, aqua.
 @export var rumination_sparkle_colors: Array[Color] = [
 	Color(0.84, 0.74, 1.0), Color(1.0, 0.72, 0.9), Color(1.0, 0.9, 0.6), Color(0.7, 0.95, 1.0),
