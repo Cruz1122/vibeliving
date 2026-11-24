@@ -329,7 +329,6 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"offer_reject_requested", _on_offer_requested.bind(false))
 	if app_id == &"scrolltok" and _app_node.has_signal(&"start_requested"):
 		_app_node.connect(&"start_requested", func() -> void: scrolltok_start_requested.emit())
-		_app_node.connect(&"stop_requested", _stop_scrolltok_if_active)
 	if app_id == &"stopify" and _app_node.has_signal(&"play_requested"):
 		_app_node.connect(&"play_requested", func(index: int) -> void: stopify_play_requested.emit(index))
 		_app_node.connect(&"pause_requested", func() -> void: stopify_pause_requested.emit())

@@ -56,12 +56,12 @@ func _test_scrolltok() -> void:
 	await create_timer(0.2).timeout
 	_check(app.get_clip_index() != first + 2, "clips auto-advance while running")
 
-	var stop: Button = app.find_child("StopButton", true, false)
-	stop.pressed.emit()
-	_check(events == ["start", "stop"], "Parar emits scrolltok_stop_requested")
-	_check(app.is_feed_running(), "feed keeps running until the domain stops it")
+	_check(app.find_child("StopButton", true, false) == null, "no stop button: leaving the app is what stops")
+	phone.go_back()
+	_check(events == ["start", "stop"], "leaving ScrollTok while running emits scrolltok_stop_requested")
+	phone.open_app(&"scrolltok")
 	phone.go_home()
-	_check(events == ["start", "stop"], "leaving after a stop request does not repeat it")
+	_check(events == ["start", "stop"], "leaving again before the domain answers does not repeat it")
 	phone.set_scrolltok_active(false)
 
 	phone.set_scrolltok_active(true)

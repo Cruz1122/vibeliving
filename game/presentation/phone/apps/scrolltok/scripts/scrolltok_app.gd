@@ -2,14 +2,13 @@ extends Control
 ## ScrollTok: the distraction feed (GCD). A vertical feed of drawn placeholder clips.
 ## Stopped: a dimmed clip and a big "Empezar a scrollear" button that asks to start.
 ## Running (only after the domain calls set_active(true)): clips auto-advance, the
-## wheel / arrow keys / drag go to the next one and "Parar" asks to stop.
+## wheel / arrow keys / drag go to the next one. There is no stop button: leaving
+## the app (Atrás / Inicio / Cerrar) is what stops it, handled by the phone.
 ## No effects here: dopamine and resistance are R2's. The phone forwards the
 ## signals as scrolltok_start_requested / scrolltok_stop_requested (contract #12).
 
 ## The player wants to start scrolling.
 signal start_requested()
-## The player wants to stop scrolling (button). Leaving the app is handled by the phone.
-signal stop_requested()
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CYAN := Color(0.247, 0.816, 1.0)
@@ -37,7 +36,6 @@ const SIDE_ACTIONS: Array[StringName] = [&"likes", &"comments", &"saves", &"shar
 
 var _active: bool = false
 var _start_pending: bool = false
-var _stop_pending: bool = false
 var _index: int = 0
 var _watched: int = 0
 var _clip_time: float = 0.0
@@ -48,7 +46,6 @@ var _disc_angle: float = 0.0   # the music disc spins while the feed runs
 var _card: Control
 var _progress: ProgressBar
 var _start: Button
-var _stop: Button
 var _counter: Label
 
 
@@ -87,15 +84,6 @@ func _ready() -> void:
 	_counter.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
 	_counter.position = Vector2(14, 22)
 	add_child(_counter)
-	_stop = _make_button("StopButton", "Parar", Color(0.106, 0.106, 0.141, 0.85), Palette.TEXT)
-	_stop.add_theme_font_size_override(&"font_size", 22)
-	_stop.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_stop.offset_left = -104
-	_stop.offset_top = 16
-	_stop.offset_right = -12
-	_stop.offset_bottom = 62
-	_stop.pressed.connect(_on_stop_pressed)
-	add_child(_stop)
 	_start = _make_button("StartButton", "Empezar a scrollear", Palette.BRAND_YELLOW, Palette.OUTLINE)
 	_start.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_start.custom_minimum_size = Vector2(320, 76)
@@ -119,7 +107,6 @@ func set_active(active: bool) -> void:
 		_clip_time = 0.0
 	_active = active
 	_start_pending = false
-	_stop_pending = false
 	if is_node_ready():
 		_refresh()
 
@@ -197,20 +184,10 @@ func _on_start_pressed() -> void:
 	start_requested.emit()
 
 
-func _on_stop_pressed() -> void:
-	if not _active or _stop_pending:
-		return
-	_stop_pending = true
-	_refresh()
-	stop_requested.emit()
-
-
 func _refresh() -> void:
 	_start.visible = not _active
 	_start.disabled = _start_pending
 	_start.text = "Cargando…" if _start_pending else "Empezar a scrollear"
-	_stop.visible = _active
-	_stop.disabled = _stop_pending
 	_progress.visible = _active
 	_progress.value = 0.0 if reduce_motion else clampf(_clip_time / maxf(clip_seconds, 0.1), 0.0, 1.0)
 	_counter.visible = _active and _watched > 0   # the "Para ti" tab is drawn on the card
