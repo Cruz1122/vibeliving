@@ -14,16 +14,19 @@ signal stop_requested()
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CYAN := Color(0.247, 0.816, 1.0)
 const PINK := Color(1.0, 0.247, 0.51)
-## Placeholder clips: caption, author, two gradient colors, glyph, likes.
+## Placeholder clips: caption, author, two gradient colors, glyph and the counters
+## of the side column (likes, comments, saves, shares), already formatted.
 ## Original satirical filler, not final content. # PROVISIONAL (R5: ScrollTok content)
 const CLIPS: Array[Dictionary] = [
-	{"caption": "POV: le pides a la IA que arregle un bug y crea tres", "author": "@vibecoder_404", "a": Color(1.0, 0.435, 0.682), "b": Color(0.961, 0.635, 0.039), "glyph": &"bug", "likes": "1,2 M"},
-	{"caption": "Tutorial: centrar un div (parte 47)", "author": "@css_sufrido", "a": Color(0.184, 0.502, 0.929), "b": Color(0.247, 0.816, 1.0), "glyph": &"div", "likes": "88 k"},
-	{"caption": "Mi gato revisa mis pull requests", "author": "@michi_dev", "a": Color(0.635, 0.349, 0.969), "b": Color(1.0, 0.435, 0.682), "glyph": &"cat", "likes": "3,4 M"},
-	{"caption": "Un día de vibecoder: 9 h de prompts, 0 líneas", "author": "@prompt_bro", "a": Color(0.298, 0.765, 0.353), "b": Color(0.247, 0.816, 1.0), "glyph": &"laptop", "likes": "420 k"},
-	{"caption": "Si tu app no tiene IA, ¿es una app?", "author": "@startup_guru", "a": Color(1.0, 0.776, 0.161), "b": Color(0.941, 0.227, 0.227), "glyph": &"rocket", "likes": "12 k"},
-	{"caption": "ASMR: teclado mecánico a las 3 a. m.", "author": "@insomnio_fm", "a": Color(0.24, 0.18, 0.62), "b": Color(0.635, 0.349, 0.969), "glyph": &"keys", "likes": "640 k"},
+	{"caption": "POV: le pides a la IA que arregle un bug y crea tres", "author": "@vibecoder_404", "a": Color(1.0, 0.435, 0.682), "b": Color(0.961, 0.635, 0.039), "glyph": &"bug", "likes": "1,2 M", "comments": "8.431", "saves": "96 k", "shares": "41 k"},
+	{"caption": "Tutorial: centrar un div (parte 47)", "author": "@css_sufrido", "a": Color(0.184, 0.502, 0.929), "b": Color(0.247, 0.816, 1.0), "glyph": &"div", "likes": "88 k", "comments": "2.107", "saves": "31 k", "shares": "5.290"},
+	{"caption": "Mi gato revisa mis pull requests", "author": "@michi_dev", "a": Color(0.635, 0.349, 0.969), "b": Color(1.0, 0.435, 0.682), "glyph": &"cat", "likes": "3,4 M", "comments": "27 k", "saves": "210 k", "shares": "118 k"},
+	{"caption": "Un día de vibecoder: 9 h de prompts, 0 líneas", "author": "@prompt_bro", "a": Color(0.298, 0.765, 0.353), "b": Color(0.247, 0.816, 1.0), "glyph": &"laptop", "likes": "420 k", "comments": "5.966", "saves": "44 k", "shares": "19 k"},
+	{"caption": "Si tu app no tiene IA, ¿es una app?", "author": "@startup_guru", "a": Color(1.0, 0.776, 0.161), "b": Color(0.941, 0.227, 0.227), "glyph": &"rocket", "likes": "12 k", "comments": "3.012", "saves": "870", "shares": "1.404"},
+	{"caption": "ASMR: teclado mecánico a las 3 a. m.", "author": "@insomnio_fm", "a": Color(0.24, 0.18, 0.62), "b": Color(0.635, 0.349, 0.969), "glyph": &"keys", "likes": "640 k", "comments": "4.388", "saves": "152 k", "shares": "23 k"},
 ]
+## Order of the counters in the side column, top to bottom (under the avatar).
+const SIDE_ACTIONS: Array[StringName] = [&"likes", &"comments", &"saves", &"shares"]
 
 ## Seconds each clip plays before the feed moves on by itself. # PROVISIONAL (R5)
 @export var clip_seconds: float = 5.0
@@ -40,6 +43,7 @@ var _watched: int = 0
 var _clip_time: float = 0.0
 var _slide: float = 0.0   # 1 -> 0 while the new clip slides up
 var _drag_from: float = -1.0
+var _disc_angle: float = 0.0   # the music disc spins while the feed runs
 
 var _card: Control
 var _progress: ProgressBar
@@ -60,18 +64,18 @@ func _ready() -> void:
 	_progress.name = "ClipProgress"
 	_progress.show_percentage = false
 	_progress.max_value = 1.0
-	_progress.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_progress.offset_left = 16
-	_progress.offset_right = -16
-	_progress.offset_top = 10
-	_progress.offset_bottom = 16
+	# Thin bar on the bottom edge, as in the real feed.
+	_progress.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_progress.offset_left = 0
+	_progress.offset_right = 0
+	_progress.offset_top = -4
+	_progress.offset_bottom = 0
+	_progress.custom_minimum_size = Vector2(0, 4)
 	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(1, 1, 1, 0.25)
-	bg.set_corner_radius_all(3)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color.WHITE
-	fill.set_corner_radius_all(3)
 	_progress.add_theme_stylebox_override(&"background", bg)
 	_progress.add_theme_stylebox_override(&"fill", fill)
 	add_child(_progress)
@@ -81,14 +85,15 @@ func _ready() -> void:
 	_counter.add_theme_font_size_override(&"font_size", 20)
 	_counter.add_theme_constant_override(&"outline_size", 6)
 	_counter.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	_counter.position = Vector2(18, 26)
+	_counter.position = Vector2(14, 22)
 	add_child(_counter)
 	_stop = _make_button("StopButton", "Parar", Color(0.106, 0.106, 0.141, 0.85), Palette.TEXT)
+	_stop.add_theme_font_size_override(&"font_size", 22)
 	_stop.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_stop.offset_left = -128
-	_stop.offset_top = 26
-	_stop.offset_right = -16
-	_stop.offset_bottom = 78
+	_stop.offset_left = -104
+	_stop.offset_top = 16
+	_stop.offset_right = -12
+	_stop.offset_bottom = 62
 	_stop.pressed.connect(_on_stop_pressed)
 	add_child(_stop)
 	_start = _make_button("StartButton", "Empezar a scrollear", Palette.BRAND_YELLOW, Palette.OUTLINE)
@@ -127,6 +132,14 @@ func get_clip_index() -> int:
 	return _index
 
 
+## Counters shown in the side column for the current clip (display text only).
+func get_clip_counters() -> Dictionary:
+	var counters: Dictionary = {}
+	for key in SIDE_ACTIONS:
+		counters[key] = CLIPS[_index][key]
+	return counters
+
+
 ## Goes to the next clip (only while running).
 func next_clip() -> void:
 	if not _active:
@@ -143,6 +156,9 @@ func _process(delta: float) -> void:
 		return
 	if _slide > 0.0:
 		_slide = maxf(_slide - delta / maxf(slide_time, 0.01), 0.0)
+		_card.queue_redraw()
+	if not reduce_motion:
+		_disc_angle = fmod(_disc_angle + delta * TAU / 4.0, TAU)   # one turn every 4 s
 		_card.queue_redraw()
 	_clip_time += delta
 	if not reduce_motion:
@@ -197,8 +213,8 @@ func _refresh() -> void:
 	_stop.disabled = _stop_pending
 	_progress.visible = _active
 	_progress.value = 0.0 if reduce_motion else clampf(_clip_time / maxf(clip_seconds, 0.1), 0.0, 1.0)
-	_counter.visible = _active
-	_counter.text = "Llevas %d" % _watched if _watched > 0 else "Para ti"
+	_counter.visible = _active and _watched > 0   # the "Para ti" tab is drawn on the card
+	_counter.text = "Llevas %d" % _watched
 	focus_mode = Control.FOCUS_ALL if _active else Control.FOCUS_NONE
 	if not _active and is_visible_in_tree():
 		_focus_start.call_deferred()
@@ -250,8 +266,27 @@ func _draw_card() -> void:
 		var previous: int = (_index - 1 + CLIPS.size()) % CLIPS.size()
 		_draw_clip(CLIPS[previous], r, offset - r.size.y)
 	_draw_clip(CLIPS[_index], r, offset)
+	_draw_tabs(r)
 	if not _active:
 		_card.draw_rect(r, Color(0.05, 0.04, 0.08, 0.55))
+
+
+## "Siguiendo | Para ti" at the top, fixed while the clips slide under it.
+func _draw_tabs(r: Rect2) -> void:
+	var font_size := 20
+	var regular: Font = get_theme_font(&"font", &"Label")
+	var bold: Font = get_theme_font(&"font", &"BoldLabel")
+	var w_follow: float = regular.get_string_size("Siguiendo", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var w_for_you: float = bold.get_string_size("Para ti", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var gap := 18.0
+	var x0: float = (r.size.x - (w_follow + gap + w_for_you)) * 0.5
+	var baseline := 46.0
+	_text(Vector2(x0, baseline), "Siguiendo", font_size, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, Color(0.84, 0.82, 0.88), 4)
+	var x1: float = x0 + w_follow + gap
+	_text(Vector2(x1, baseline), "Para ti", font_size, HORIZONTAL_ALIGNMENT_LEFT, true, -1.0, Color.WHITE, 4)
+	var underline := Rect2(Vector2(x1 + w_for_you * 0.5 - 14.0, baseline + 8.0), Vector2(28, 4))
+	_card.draw_rect(underline.grow(2.0), Palette.OUTLINE)
+	_card.draw_rect(underline, Color.WHITE)
 
 
 func _draw_clip(clip: Dictionary, r: Rect2, dy: float) -> void:
@@ -259,47 +294,132 @@ func _draw_clip(clip: Dictionary, r: Rect2, dy: float) -> void:
 	var bottom: Color = clip["b"]
 	var pts := PackedVector2Array([Vector2(0, dy), Vector2(r.size.x, dy), Vector2(r.size.x, dy + r.size.y), Vector2(0, dy + r.size.y)])
 	_card.draw_polygon(pts, PackedColorArray([top, top, bottom, bottom]))
-	var c := Vector2(r.size.x * 0.5, dy + r.size.y * 0.4)
-	var s: float = minf(r.size.x, r.size.y) * 0.5
+	var c := Vector2(r.size.x * 0.5 - 14.0, dy + r.size.y * 0.4)   # a bit left of the side column
+	var s: float = minf(r.size.x, r.size.y) * 0.45
 	_draw_glyph(clip["glyph"], c, s)
-	# Side actions (heart and comments), with dark outlines.
-	var x: float = r.size.x - 44.0
-	var y: float = dy + r.size.y * 0.58
-	_heart(Vector2(x, y), 22.0)
-	_text(Vector2(x, y + 44), clip["likes"], 18, HORIZONTAL_ALIGNMENT_CENTER)
-	_card.draw_circle(Vector2(x, y + 92), 22.0, Palette.OUTLINE)
-	_card.draw_circle(Vector2(x, y + 92), 18.0, Color.WHITE)
+	# Side column, anchored to the bottom like the real feed: avatar, like, comments,
+	# save, share and the spinning sound disc. Icons are white with dark outlines.
+	var x: float = r.size.x - 38.0
+	var disc_y: float = dy + r.size.y - 50.0
+	var step := 78.0
+	_draw_disc(Vector2(x, disc_y), clip)
+	for k in SIDE_ACTIONS.size():
+		var key: StringName = SIDE_ACTIONS[SIDE_ACTIONS.size() - 1 - k]   # bottom-up
+		var icon := Vector2(x, disc_y - step * (k + 1) - 8.0)
+		match key:
+			&"likes":
+				_heart(icon + Vector2(0, -2), 20.0, Color.WHITE)
+			&"comments":
+				_comment_icon(icon, 17.0)
+			&"saves":
+				_bookmark_icon(icon, 16.0)
+			&"shares":
+				_share_icon(icon, 18.0)
+		_text(icon + Vector2(0, 44), clip[key], 16, HORIZONTAL_ALIGNMENT_CENTER, true, -1.0, Color.WHITE, 4)
+	_draw_avatar(Vector2(x, disc_y - step * (SIDE_ACTIONS.size() + 1) - 18.0), clip)
+	# Author, caption and the sound line, bottom left.
+	var bottom_y: float = dy + r.size.y
+	var text_width: float = r.size.x - 104.0
+	_text(Vector2(16, bottom_y - 112), clip["author"], 22, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_text(Vector2(16, bottom_y - 80), clip["caption"], 19, HORIZONTAL_ALIGNMENT_LEFT, false, text_width)
+	_note_icon(Vector2(24, bottom_y - 28), 9.0)
+	_text(Vector2(38, bottom_y - 22), "sonido original · %s" % clip["author"], 17, HORIZONTAL_ALIGNMENT_LEFT, false, -1.0, Color.WHITE, 4)
+
+
+func _draw_avatar(c: Vector2, clip: Dictionary) -> void:
+	var radius := 24.0
+	_card.draw_circle(c, radius + 6.0, Palette.OUTLINE)
+	_card.draw_circle(c, radius + 3.0, Color.WHITE)
+	_card.draw_circle(c, radius, (clip["a"] as Color).darkened(0.15))
+	var author: String = clip["author"]
+	var initial: String = author.substr(1, 1).to_upper()
+	_text(c + Vector2(0, 9), initial, 26, HORIZONTAL_ALIGNMENT_CENTER, true, -1.0, Color.WHITE, 4)
+	# Red "+" badge (follow) on the lower edge.
+	var b := c + Vector2(0, radius + 2.0)
+	_card.draw_circle(b, 12.0, Palette.OUTLINE)
+	_card.draw_circle(b, 9.5, PINK)
+	_card.draw_rect(Rect2(b - Vector2(5, 1.5), Vector2(10, 3)), Color.WHITE)
+	_card.draw_rect(Rect2(b - Vector2(1.5, 5), Vector2(3, 10)), Color.WHITE)
+
+
+func _comment_icon(c: Vector2, s: float) -> void:
+	var bubble := PackedVector2Array()
+	for k in 28:
+		var a: float = TAU * k / 28.0
+		bubble.append(c + Vector2(cos(a) * s * 1.1, sin(a) * s * 0.95))
+	var tail := PackedVector2Array([c + Vector2(-s * 0.7, s * 0.45), c + Vector2(-s * 0.1, s * 0.85), c + Vector2(-s * 0.95, s * 1.25)])
+	var merged: Array[PackedVector2Array] = Geometry2D.merge_polygons(bubble, tail)
+	_outlined_polygon(merged[0] if merged.size() > 0 else bubble, Color.WHITE)
 	for k in 3:
-		_card.draw_circle(Vector2(x - 8 + k * 8, y + 92), 3.0, Palette.OUTLINE)
-	# Caption.
-	var bottom_y: float = dy + r.size.y - 26.0
-	_text(Vector2(20, bottom_y - 58), clip["author"], 22, HORIZONTAL_ALIGNMENT_LEFT, true)
-	_text(Vector2(20, bottom_y - 26), clip["caption"], 20, HORIZONTAL_ALIGNMENT_LEFT, false, r.size.x - 96)
+		_card.draw_circle(c + Vector2((k - 1) * s * 0.5, 0), s * 0.15, Palette.OUTLINE)
 
 
-func _text(pos: Vector2, value: String, font_size: int, align: HorizontalAlignment, bold: bool = false, width: float = -1.0) -> void:
+func _bookmark_icon(c: Vector2, s: float) -> void:
+	_outlined_polygon(PackedVector2Array([
+		c + Vector2(-s * 0.7, -s), c + Vector2(s * 0.7, -s), c + Vector2(s * 0.7, s),
+		c + Vector2(0, s * 0.45), c + Vector2(-s * 0.7, s)]), Color.WHITE)
+
+
+func _share_icon(c: Vector2, s: float) -> void:
+	# Curved arrow pointing right (head on the right, tail curling down-left).
+	_outlined_polygon(PackedVector2Array([
+		c + Vector2(s, -s * 0.15), c + Vector2(s * 0.1, s * 0.5), c + Vector2(s * 0.1, s * 0.14),
+		c + Vector2(-s * 0.35, s * 0.2), c + Vector2(-s * 0.9, s * 0.7), c + Vector2(-s * 0.75, s * 0.02),
+		c + Vector2(-s * 0.35, -s * 0.36), c + Vector2(s * 0.1, -s * 0.42), c + Vector2(s * 0.1, -s * 0.8)]), Color.WHITE)
+
+
+func _note_icon(c: Vector2, s: float) -> void:
+	for pass_i in 2:
+		var grow: float = 2.5 if pass_i == 0 else 0.0
+		var color: Color = Palette.OUTLINE if pass_i == 0 else Color.WHITE
+		_card.draw_circle(c + Vector2(-s * 0.35, s * 0.55), s * 0.42 + grow, color)
+		_card.draw_rect(Rect2(c + Vector2(-grow, -s * 0.9 - grow), Vector2(s * 0.22 + grow * 2.0, s * 1.5 + grow * 2.0)), color)
+		_card.draw_rect(Rect2(c + Vector2(-grow, -s * 0.9 - grow), Vector2(s * 0.75 + grow * 2.0, s * 0.3 + grow * 2.0)), color)
+
+
+## The sound disc, spinning while the feed runs.
+func _draw_disc(c: Vector2, clip: Dictionary) -> void:
+	_card.draw_circle(c, 24.0, Palette.OUTLINE)
+	_card.draw_circle(c, 21.0, Color(0.13, 0.13, 0.16))
+	for radius in [17.0, 13.0]:
+		_card.draw_arc(c, radius, 0.0, TAU, 32, Color(1, 1, 1, 0.12), 1.5, true)
+	_card.draw_arc(c, 17.0, _disc_angle, _disc_angle + 1.1, 12, Color(1, 1, 1, 0.45), 3.0, true)
+	_card.draw_circle(c, 8.0, clip["a"])
+	_card.draw_circle(c, 2.5, Palette.OUTLINE)
+
+
+func _outlined_polygon(points: PackedVector2Array, fill: Color, outline: float = 4.0) -> void:
+	for grown in Geometry2D.offset_polygon(points, outline, Geometry2D.JOIN_ROUND):
+		_card.draw_colored_polygon(grown, Palette.OUTLINE)
+	_card.draw_colored_polygon(points, fill)
+
+
+func _text(pos: Vector2, value: String, font_size: int, align: HorizontalAlignment, bold: bool = false, width: float = -1.0, color: Color = Color.WHITE, outline: int = 6) -> void:
 	var font: Font = get_theme_font(&"font", &"BoldLabel" if bold else &"Label")
 	var w: float = width
 	var p: Vector2 = pos
 	if align == HORIZONTAL_ALIGNMENT_CENTER:
 		w = 120.0
 		p.x -= 60.0
+	var outline_color := Color(Palette.OUTLINE, color.a)
 	if width > 0.0:
-		_card.draw_multiline_string_outline(font, p, value, align, w, font_size, 2, 6, Palette.OUTLINE)
-		_card.draw_multiline_string(font, p, value, align, w, font_size, 2, Color.WHITE)
+		_card.draw_multiline_string_outline(font, p, value, align, w, font_size, 2, outline, outline_color)
+		_card.draw_multiline_string(font, p, value, align, w, font_size, 2, color)
 	else:
-		_card.draw_string_outline(font, p, value, align, w, font_size, 6, Palette.OUTLINE)
-		_card.draw_string(font, p, value, align, w, font_size, Color.WHITE)
+		_card.draw_string_outline(font, p, value, align, w, font_size, outline, outline_color)
+		_card.draw_string(font, p, value, align, w, font_size, color)
 
 
-func _heart(c: Vector2, s: float) -> void:
-	for pass_i in 2:
-		var grow: float = 4.0 if pass_i == 0 else 0.0
-		var color: Color = Palette.OUTLINE if pass_i == 0 else PINK
-		_card.draw_circle(c + Vector2(-s * 0.45, -s * 0.2), s * 0.5 + grow, color)
-		_card.draw_circle(c + Vector2(s * 0.45, -s * 0.2), s * 0.5 + grow, color)
-		_card.draw_colored_polygon(PackedVector2Array([
-			c + Vector2(-s * 0.95 - grow, -s * 0.05), c + Vector2(s * 0.95 + grow, -s * 0.05), c + Vector2(0, s * 0.95 + grow)]), color)
+## One polygon (classic heart curve), so a white fill shows no seams.
+func _heart(c: Vector2, s: float, fill: Color = PINK) -> void:
+	var k: float = s / 17.0
+	var points := PackedVector2Array()
+	for i in 40:
+		var t: float = TAU * i / 40.0
+		var x: float = 16.0 * pow(sin(t), 3)
+		var y: float = -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
+		points.append(c + Vector2(x, y + 2.5) * k)
+	_outlined_polygon(points, fill)
 
 
 func _outlined_rect(rect: Rect2, fill: Color, outline: float = 6.0) -> void:

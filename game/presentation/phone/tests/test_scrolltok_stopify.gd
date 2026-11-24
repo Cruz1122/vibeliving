@@ -41,8 +41,12 @@ func _test_scrolltok() -> void:
 	phone.set_scrolltok_active(true)
 	_check(app.is_feed_running() and not start.visible, "set_scrolltok_active(true) runs the feed")
 	var first: int = app.get_clip_index()
+	var counters: Dictionary = app.get_clip_counters()
+	_check(counters.keys() == [&"likes", &"comments", &"saves", &"shares"], "side column shows likes, comments, saves and shares")
+	_check(counters.values().all(func(v: Variant) -> bool: return v is String and not (v as String).is_empty()), "every side counter has a value")
 	app.next_clip()
 	_check(app.get_clip_index() == first + 1, "next_clip moves to the next clip")
+	_check(app.get_clip_counters()[&"comments"] != counters[&"comments"], "counters change with the clip")
 	var wheel := InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
 	wheel.pressed = true
