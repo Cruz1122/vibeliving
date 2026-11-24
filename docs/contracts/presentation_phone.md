@@ -4,13 +4,13 @@
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/phone/`**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (mounts the phone, forwards state, connects intents). State sources: R2 (`@joseDanielRestrepoOrozco`) contracts, messages and notifications; R5 (`@altamayo02`) content (song titles, message texts) — always through R1.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R2 (`@joseDanielRestrepoOrozco`); functional validation R5 (`@altamayo02`)**
-- Design reference: **`docs/sources/vibeliving_game_concept.md` ("Interaction and world": Crews, LinkedOut, ScrollTok, Stopify; "silencing a phone before a deadline"; "each Crews notification raises stress and reduces dopamine")**
+- Design reference: **`docs/sources/vibeliving_game_concept.md` ("Interaction and world": Crews, LinkedOut, ScrollTok, Stopify; "silencing a phone before a deadline"; "each Crews notification raises stress and reduces dopamine"). Team decision of 2026-11-23 (R5 + R3): client conversations and contract offers move to a generic messaging app (**Chateo**, provisional name); Crews keeps only messages from the player's own team, as a satirical mechanic that interrupts and annoys the player — it does not carry tasks.**
 - Issue: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`). Implementation: [#13](https://github.com/Cruz1122/vibeliving/issues/13) (`R4-09`, shell and home), #14 / #15 / #18 (apps).
 - Sibling contract: [`presentation_computer.md`](presentation_computer.md).
 
 ## Single responsibility
 
-The phone is the in-world menu. It **displays** the state it receives (Crews messages and contract offers, muted state, LinkedOut profile, ScrollTok session, Stopify playback) and **emits intents** when the player wants something. It owns only its navigation (home screen, open app, back).
+The phone is the in-world menu. It **displays** the state it receives (team messages in Crews, client conversations and contract offers in Chateo, muted state, LinkedOut profile, ScrollTok session, Stopify playback) and **emits intents** when the player wants something. It owns only its navigation (home screen, open app, back).
 
 **Out of scope:**
 - Whether a message raises stress or lowers dopamine, whether a contract can be accepted, ScrollTok effects, contract terms (R2 domain, R5 balance).
@@ -33,7 +33,8 @@ The phone is the in-world menu. It **displays** the state it receives (Crews mes
 
 | `app_id` | App (GCD) | Purpose |
 |---|---|---|
-| `&"crews"` | Crews | Messages, contract offers and notifications from clients. |
+| `&"crews"` | Crews | Messages from the player's **own team** only (satire: interruptions, pointless meetings, reminders). No offers, no tasks. Each notification is what the GCD ties to stress and dopamine (R2). |
+| `&"chateo"` | Chateo `# PROVISIONAL (R5: name)` | Generic messaging app for **client conversations**. Contract offers appear **inside** the client's conversation, as a card among the messages. |
 | `&"linkedout"` | LinkedOut | Deliberately useless professional profile. The inbox is **always empty** by design (GCD); this is not state the phone receives. |
 | `&"scrolltok"` | ScrollTok | Distraction feed. |
 | `&"stopify"` | Stopify | Music player with 5 songs. |
@@ -47,7 +48,10 @@ All methods only change what is shown. They may be called before the node is in 
 | `add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true) -> void` | R1 (from R2) | Adds a message to the Crews list (newest first). An unread message adds to the Crews badge. Re-using an existing `message_id` replaces that message. |
 | `set_crews_message_read(message_id: StringName, read: bool) -> void` | R1 (from R2) | Marks a message read/unread. The badge counts unread messages. |
 | `remove_crews_message(message_id: StringName) -> void` | R1 | Removes a message (for example, a new day). |
-| `show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String) -> void` | R1 (from R2) | Shows a contract offer card with accept / reject buttons. `payment` is in fictional in-game currency units; `deadline_label` is already formatted by the domain because day length and clock speed are still open in the GCD. Re-using an `offer_id` replaces it. |
+| `add_chat_message(message_id: StringName, client_name: String, body: String, unread: bool = true) -> void` | R1 (from R2) | Adds a client message to Chateo, in the conversation named `client_name` (created if needed). Unread messages add to the Chateo badge. Re-using a `message_id` replaces it. |
+| `set_chat_message_read(message_id: StringName, read: bool) -> void` | R1 (from R2) | Marks a Chateo message read/unread. |
+| `remove_chat_message(message_id: StringName) -> void` | R1 | Removes a Chateo message. |
+| `show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String) -> void` | R1 (from R2) | Shows a contract offer card with accept / reject buttons **inside the Chateo conversation with `client_name`**, in arrival order among its messages (the conversation is created if needed). `payment` is in fictional in-game currency units; `deadline_label` is already formatted by the domain because day length and clock speed are still open in the GCD. Re-using an `offer_id` replaces it. |
 | `remove_contract_offer(offer_id: StringName) -> void` | R1 (from R2) | Removes an offer after the domain accepted, rejected or expired it. |
 | `set_muted(muted: bool) -> void` | R1 (from R2) | Shows the muted state (status bar icon, no notification banners while muted). |
 | `set_linkedout_profile_sent(sent: bool) -> void` | R1 (from R2) | `false`: the "create profile" form is shown. `true`: the finished profile and the empty inbox are shown. |
@@ -59,6 +63,7 @@ All methods only change what is shown. They may be called before the node is in 
 | `go_home() -> void` | R1, tests | Returns to the home screen. |
 | `get_current_app() -> StringName` | Tests | `&""` on the home screen, otherwise the open `app_id`. |
 | `get_unread_count() -> int` | Tests | Unread Crews messages shown in the badge. |
+| `get_chat_unread_count() -> int` | Tests | Unread Chateo messages shown in its badge. |
 
 ## Outputs, events, and signals (intents)
 
@@ -68,6 +73,7 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 |---|---|---|
 | `phone_close_requested()` | The player presses the close button or the `ui_back` / `ui_cancel` action on the home screen. | R1 hides or frees the scene. |
 | `crews_message_opened(message_id: StringName)` | The player opens a message in Crews. | R2 decides whether this marks it read; the phone waits for `set_crews_message_read`. |
+| `chat_message_opened(message_id: StringName)` | The player opens a Chateo conversation that holds this unread message. | Same rule: the phone waits for `set_chat_message_read`. |
 | `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`. |
 | `contract_reject_requested(offer_id: StringName)` | The player presses "Rechazar". | Same as above. |
 | `mute_requested(muted: bool)` | The player toggles "silenciar". | The icon changes only when `set_muted` arrives. |
@@ -105,7 +111,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 
 | Failure condition | Phone behavior | Consumer response |
 |---|---|---|
-| Unknown `message_id` / `offer_id` in `set_crews_message_read`, `remove_*` | Ignored with `push_warning`. | Check that R2 uses the ids it sent. |
+| Unknown `message_id` / `offer_id` in `set_crews_message_read`, `set_chat_message_read`, `remove_*` | Ignored with `push_warning`. | Check that R2 uses the ids it sent. |
 | Unknown `app_id` in `open_app` | Ignored with `push_warning`; stays on the current screen. | Use the canonical ids. |
 | `track_index` outside the track list (other than `-1`) | Treated as `-1` (nothing selected) with `push_warning`. | Send the track list first. |
 | `payment < 0` | Shown as received (the phone does not validate economy). | Fix the source in R2. |
@@ -118,12 +124,14 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | Phone size and placement on screen | R5 | 480 × 960 px, R1 decides position. `# PROVISIONAL (R5: phone size)` |
 | Notification banner duration while unmuted | R5 | 3 s, display only. `# PROVISIONAL (R5: banner duration)` |
 | Whether reading a message is what triggers stress/dopamine, or its arrival | R2 / R5 | The phone only reports `crews_message_opened`; R2 decides. |
+| Final name and icon of the generic messaging app | R5 | "Chateo", speech-bubble icon. `# PROVISIONAL (R5: name)` |
+| Whether Chateo notifications also affect stress / dopamine (the GCD only mentions Crews) | R2 / R5 | The phone shows banners for both apps; effects are R2's. |
 | Typed data (`Resource` schemas in `game/core/schemas/`, ADR-0002) instead of method parameters for messages and offers | R1 / R2 | Plain typed parameters while the fields are few. Revisit when R2 defines the contract data schema. |
 
 ## Acceptance tests
 
 - [ ] **Normal case:** `add_crews_message(&"m1", "Cliente", "Hola")` → the Crews badge shows `1`; opening it emits `crews_message_opened(&"m1")`; `set_crews_message_read(&"m1", true)` → badge `0`.
-- [ ] **Normal case:** `show_contract_offer(&"o1", ...)` then pressing "Aceptar" emits `contract_accept_requested(&"o1")` and the card stays until `remove_contract_offer(&"o1")`.
+- [ ] **Normal case:** `add_chat_message(&"c1", "Cliente S.A.", "Hola")` and `show_contract_offer(&"o1", "Cliente S.A.", ...)` → Chateo shows one conversation with the message and, below it, the offer card; pressing "Aceptar" emits `contract_accept_requested(&"o1")` and the card stays until `remove_contract_offer(&"o1")`. Crews never shows offers.
 - [ ] **Edge case:** pressing "silenciar" emits `mute_requested(true)` but the icon only changes after `set_muted(true)`. Closing the phone while ScrollTok is active emits `scrolltok_stop_requested` before `phone_close_requested`. Unknown ids only warn.
 - [ ] **Module can be reused without the main scene:** `phone.tscn` and `phone_playground.tscn` open with `--headless --quit-after 60` without errors.
 - [ ] **Compatible with current consumers:** R1 can drive the phone only with the methods and signals above.
@@ -141,4 +149,5 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
-| 2026-11-17 | Initial proposal (#12). | _this PR_ | Pending R1, R2, R5 |
+| 2026-11-17 | Initial proposal (#12). | #85 | R1 |
+| 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |
