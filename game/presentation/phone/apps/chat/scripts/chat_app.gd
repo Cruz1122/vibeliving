@@ -600,27 +600,13 @@ func _post(message: Dictionary) -> PanelContainer:
 	var reactions := HBoxContainer.new()
 	reactions.add_theme_constant_override(&"separation", 8)
 	box.add_child(reactions)
-	if not mine:
-		# Decorative reaction: how many teammates gave it a thumbs up (satire).
-		var like := PanelContainer.new()
-		like.name = "Reaction"
-		like.tooltip_text = "Compañeros a los que les gustó"
-		like.add_theme_stylebox_override(&"panel", _box(Color(0.93, 0.93, 1.0), 2, CREWS, 10, 1, 8))
-		var like_row := HBoxContainer.new()
-		like_row.add_theme_constant_override(&"separation", 4)
-		like.add_child(like_row)
-		var thumb := Control.new()
-		thumb.custom_minimum_size = Vector2(18, 18)
-		thumb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		thumb.draw.connect(_draw_thumb_up.bind(thumb))
-		like_row.add_child(thumb)
-		like_row.add_child(_label(str(2 + absi(String(message["id"]).hash()) % 9), 15, CREWS, true))
-		reactions.add_child(like)
+	_add_reactions(reactions, message["id"], 3 if not mine else 2, true)
 	reactions.add_child(_label(("Visto por %d" % (5 + absi(String(message["sender"]).hash()) % 30)) if not mine else "Enviado", 15, _t["muted"], false))
 	return post
 
 
-## Chateo: the player's own reply, right-aligned, light green, tail on the right.
+## Chateo: the player's own reply, right-aligned, light green, tail on the right,
+## with the client's automatic emote reaction under it.
 func _out_bubble(message: Dictionary) -> HBoxContainer:
 	var line := HBoxContainer.new()
 	line.name = "Line_%s" % message["id"]
@@ -629,77 +615,158 @@ func _out_bubble(message: Dictionary) -> HBoxContainer:
 	var left_gap := Control.new()
 	left_gap.custom_minimum_size = Vector2(56, 0)
 	line.add_child(left_gap)
-	var bubble := PanelContainer.new()
-	bubble.name = "Bubble_%s" % message["id"]
-	bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var fill := Color(0.8, 0.95, 0.78)
-	var style := _box(fill, 3, Palette.OUTLINE, 16, 10, 14)
-	style.corner_radius_top_right = 0
-	bubble.add_theme_stylebox_override(&"panel", style)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override(&"separation", 0)
-	bubble.add_child(box)
-	var text := _label(message["body"], 20, Color(0.08, 0.16, 0.1), false)
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(text)
-	var time := _label("ahora · enviado", 14, Color(0.3, 0.45, 0.32), false)
-	time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	box.add_child(time)
-	line.add_child(bubble)
-	var tail := Control.new()
-	tail.custom_minimum_size = Vector2(12, 0)
-	tail.draw.connect(func() -> void:
-		tail.draw_colored_polygon(PackedVector2Array([Vector2(-1, 0), Vector2(12, 0), Vector2(-1, 16)]), fill)
-		tail.draw_polyline(PackedVector2Array([Vector2(-1, 16), Vector2(12, 0), Vector2(-1, 0)]), Palette.OUTLINE, 3.0, true))
-	line.add_child(tail)
+	var stack := VBoxContainer.new()
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.add_theme_constant_override(&"separation", 2)
+	line.add_child(stack)
+	var bubble := _chat_bubble(message, Color(0.8, 0.95, 0.78), Color(0.08, 0.16, 0.1), "ahora · enviado", Color(0.3, 0.45, 0.32), true, true)
+	stack.add_child(bubble)
+	var reactions := HBoxContainer.new()
+	reactions.alignment = BoxContainer.ALIGNMENT_END
+	stack.add_child(reactions)
+	_add_reactions(reactions, message["id"], 1, false)
+	var right_gap := Control.new()   # room for the tail
+	right_gap.custom_minimum_size = Vector2(14, 0)
+	line.add_child(right_gap)
 	return line
 
 
-## A small thumbs-up for the Crews reaction pill.
-func _draw_thumb_up(icon: Control) -> void:
-	var k: float = icon.size.y / 18.0
-	icon.draw_rect(Rect2(Vector2(1, 8) * k, Vector2(4, 9) * k), CREWS)
-	var hand := PackedVector2Array([Vector2(6, 8), Vector2(9, 2), Vector2(11, 1), Vector2(12, 3), Vector2(11, 7), Vector2(16, 7),
-		Vector2(17, 9), Vector2(15, 17), Vector2(6, 17)])
-	for i in hand.size():
-		hand[i] *= k
-	icon.draw_colored_polygon(hand, CREWS)
-
-
-## Chateo: a client bubble with a tail on the first one and a small "ahora".
+## Chateo: a client bubble; the first one of a group has the tail.
 func _bubble(message: Dictionary, first: bool) -> HBoxContainer:
 	var line := HBoxContainer.new()
 	line.name = "Line_%s" % message["id"]
 	line.add_theme_constant_override(&"separation", 0)
 	line.set_meta(&"anim_key", "bubble:%s" % message["id"])
-	var tail := Control.new()
-	tail.custom_minimum_size = Vector2(12, 0)
-	if first:
-		tail.draw.connect(func() -> void:
-			var pts := PackedVector2Array([Vector2(13, 0), Vector2(0, 0), Vector2(13, 16)])
-			tail.draw_colored_polygon(pts, Color(0.96, 0.98, 0.96))
-			tail.draw_polyline(PackedVector2Array([Vector2(13, 16), Vector2(0, 0), Vector2(13, 0)]), Palette.OUTLINE, 3.0, true))
-	line.add_child(tail)
-	var bubble := PanelContainer.new()
-	bubble.name = "Bubble_%s" % message["id"]
-	bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := _box(Color(0.96, 0.98, 0.96), 3, Palette.OUTLINE, 16, 10, 14)
-	style.corner_radius_top_left = 0 if first else 16
-	bubble.add_theme_stylebox_override(&"panel", style)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override(&"separation", 0)
-	bubble.add_child(box)
-	var text := _label(message["body"], 20, Color(0.1, 0.12, 0.14), false)
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(text)
-	var time := _label("ahora", 14, Color(0.45, 0.5, 0.52), false)
-	time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	box.add_child(time)
-	line.add_child(bubble)
+	var left_gap := Control.new()   # room for the tail
+	left_gap.custom_minimum_size = Vector2(14, 0)
+	line.add_child(left_gap)
+	line.add_child(_chat_bubble(message, Color(0.96, 0.98, 0.96), Color(0.1, 0.12, 0.14), "ahora", Color(0.45, 0.5, 0.52), first, false))
 	var right_gap := Control.new()   # incoming bubbles never reach the right edge
 	right_gap.custom_minimum_size = Vector2(56, 0)
 	line.add_child(right_gap)
 	return line
+
+
+## One bubble. The tail is drawn on the bubble itself (over its border), so the
+## bubble and its tail read as a single shape with no seam.
+func _chat_bubble(message: Dictionary, fill: Color, ink: Color, time_text: String, time_color: Color, tail: bool, right: bool) -> PanelContainer:
+	var bubble := PanelContainer.new()
+	bubble.name = "Bubble_%s" % message["id"]
+	bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var style := _box(fill, 3, Palette.OUTLINE, 16, 10, 14)
+	if tail:
+		if right:
+			style.corner_radius_top_right = 0
+		else:
+			style.corner_radius_top_left = 0
+	bubble.add_theme_stylebox_override(&"panel", style)
+	if tail:
+		bubble.draw.connect(func() -> void:
+			var w: float = bubble.size.x
+			var tip: Vector2 = Vector2(w + 13.0, 1.5) if right else Vector2(-13.0, 1.5)
+			var base: Vector2 = Vector2(w - 8.0, 1.5) if right else Vector2(8.0, 1.5)
+			var low: Vector2 = Vector2(w - 1.5, 17.0) if right else Vector2(1.5, 17.0)
+			bubble.draw_colored_polygon(PackedVector2Array([tip, base, low + Vector2(-2.0 if right else 2.0, 0)]), fill)
+			bubble.draw_polyline(PackedVector2Array([low, tip, base]), Palette.OUTLINE, 3.0, true))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 0)
+	bubble.add_child(box)
+	var text := _label(message["body"], 20, ink, false)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(text)
+	var time := _label(time_text, 14, time_color, false)
+	time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	box.add_child(time)
+	return bubble
+
+
+# --- Automatic emote reactions (decorative satire) -------------------------------
+
+const EMOTES: Array[StringName] = [&"laugh", &"heart", &"thumbs", &"wow", &"fire"]
+
+
+## Adds [param kinds] emote pills to [param row], picked from the message id so the
+## same message always gets the same reactions. With [param counts] each pill shows
+## how many people reacted (Crews); otherwise just the emote (a client, Chateo).
+## They pop in a moment after the message appears (only the first time).
+func _add_reactions(row: HBoxContainer, message_id: StringName, kinds: int, counts: bool) -> void:
+	row.add_theme_constant_override(&"separation", 6)
+	var seed_value: int = absi(String(message_id).hash())
+	var key: String = "react:%s" % message_id
+	var animate: bool = not reduce_motion and not _seen.has(key) and is_inside_tree()
+	_seen[key] = true
+	for i in kinds:
+		var kind: StringName = EMOTES[(seed_value + i * 2) % EMOTES.size()]
+		var pill := PanelContainer.new()
+		pill.name = "Reaction%d" % i
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var light: bool = mode == &"crews"
+		pill.add_theme_stylebox_override(&"panel", _box(Color(0.93, 0.93, 1.0) if light else Color(0.1, 0.22, 0.25), 2,
+			CREWS if light else Palette.OUTLINE, 12, 1, 7))
+		var inner := HBoxContainer.new()
+		inner.add_theme_constant_override(&"separation", 4)
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.add_child(inner)
+		var icon := Control.new()
+		icon.custom_minimum_size = Vector2(20, 20)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.draw.connect(_draw_emote.bind(icon, kind))
+		inner.add_child(icon)
+		if counts:
+			inner.add_child(_label(str(1 + (seed_value >> (i * 3)) % 9), 15, CREWS, true))
+		row.add_child(pill)
+		if animate:
+			pill.modulate.a = 0.0
+			pill.scale = Vector2(0.4, 0.4)
+			pill.resized.connect(func() -> void: pill.pivot_offset = pill.size * 0.5, CONNECT_ONE_SHOT)
+			var tween := create_tween()
+			tween.tween_interval(0.5 + i * 0.15)
+			tween.set_parallel(true)
+			tween.tween_property(pill, "modulate:a", 1.0, 0.15)
+			tween.tween_property(pill, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Small drawn emotes (no emoji font needed): laugh, heart, thumbs, wow, fire.
+func _draw_emote(icon: Control, kind: StringName) -> void:
+	var c: Vector2 = icon.size * 0.5
+	var r: float = icon.size.y * 0.45
+	var face := Color(1.0, 0.8, 0.2)
+	match kind:
+		&"laugh", &"wow":
+			icon.draw_circle(c, r + 1.0, Palette.OUTLINE)
+			icon.draw_circle(c, r - 0.5, face)
+			if kind == &"laugh":
+				icon.draw_arc(c + Vector2(-r * 0.38, -r * 0.2), r * 0.18, PI, TAU, 8, Palette.OUTLINE, 1.6)
+				icon.draw_arc(c + Vector2(r * 0.38, -r * 0.2), r * 0.18, PI, TAU, 8, Palette.OUTLINE, 1.6)
+				icon.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.5, r * 0.12), c + Vector2(r * 0.5, r * 0.12), c + Vector2(0, r * 0.62)]), Color(0.55, 0.15, 0.15))
+				icon.draw_circle(c + Vector2(-r * 0.85, 0), r * 0.16, Color(0.4, 0.75, 1.0))   # tear
+			else:
+				icon.draw_circle(c + Vector2(-r * 0.35, -r * 0.2), r * 0.13, Palette.OUTLINE)
+				icon.draw_circle(c + Vector2(r * 0.35, -r * 0.2), r * 0.13, Palette.OUTLINE)
+				icon.draw_circle(c + Vector2(0, r * 0.38), r * 0.22, Palette.OUTLINE)
+		&"heart":
+			var hc := Color(0.94, 0.23, 0.33)
+			icon.draw_circle(c + Vector2(-r * 0.42, -r * 0.2), r * 0.48, hc)
+			icon.draw_circle(c + Vector2(r * 0.42, -r * 0.2), r * 0.48, hc)
+			icon.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.88, 0), c + Vector2(r * 0.88, 0), c + Vector2(0, r * 0.95)]), hc)
+			icon.draw_circle(c + Vector2(-r * 0.5, -r * 0.35), r * 0.14, Color(1, 1, 1, 0.7))
+		&"thumbs":
+			var k: float = icon.size.y / 18.0
+			var hand := PackedVector2Array([Vector2(6, 8), Vector2(9, 2), Vector2(11, 1), Vector2(12, 3), Vector2(11, 7), Vector2(16, 7),
+				Vector2(17, 9), Vector2(15, 17), Vector2(6, 17)])
+			for i in hand.size():
+				hand[i] *= k
+			icon.draw_rect(Rect2(Vector2(1, 8) * k, Vector2(4, 9) * k), Color(0.36, 0.37, 0.78))
+			icon.draw_colored_polygon(hand, face)
+			var closed := PackedVector2Array(hand)
+			closed.append(hand[0])
+			icon.draw_polyline(closed, Palette.OUTLINE, 1.4, true)
+		&"fire":
+			var outer := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.55, -r * 0.2), c + Vector2(r * 0.8, r * 0.4), c + Vector2(r * 0.5, r * 0.95),
+				c + Vector2(-r * 0.5, r * 0.95), c + Vector2(-r * 0.8, r * 0.4), c + Vector2(-r * 0.4, -r * 0.1)])
+			icon.draw_colored_polygon(outer, Color(1.0, 0.45, 0.12))
+			icon.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.2), c + Vector2(r * 0.4, r * 0.5), c + Vector2(0, r * 0.9), c + Vector2(-r * 0.4, r * 0.5)]), Color(1.0, 0.85, 0.25))
 
 
 func _conversation_row(conversation: Dictionary) -> Button:
