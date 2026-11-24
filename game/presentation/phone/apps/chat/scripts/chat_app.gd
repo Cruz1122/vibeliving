@@ -708,7 +708,7 @@ func _add_reactions(row: HBoxContainer, message_id: StringName, kinds: int, coun
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_child(inner)
 		var icon := Control.new()
-		icon.custom_minimum_size = Vector2(24, 24)
+		icon.custom_minimum_size = Vector2(19, 19)
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon.draw.connect(_draw_emote.bind(icon, kind))
@@ -730,7 +730,7 @@ func _add_reactions(row: HBoxContainer, message_id: StringName, kinds: int, coun
 ## Small drawn emotes (no emoji font needed): laugh, heart, thumbs, wow, fire.
 func _draw_emote(icon: Control, kind: StringName) -> void:
 	var c: Vector2 = icon.size * 0.5
-	var r: float = icon.size.y * 0.45
+	var r: float = icon.size.y * 0.42   # leaves room for the outline inside the pill
 	var face := Color(1.0, 0.8, 0.2)
 	match kind:
 		&"laugh", &"wow":
