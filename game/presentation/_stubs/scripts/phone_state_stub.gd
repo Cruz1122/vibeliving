@@ -24,6 +24,14 @@ signal intent_received(description: String)
 @export var seed_offers: Array[PackedStringArray] = [
 	PackedStringArray(["Panadería La Miga", "Una landing page con carrito para vender pan de bono.", "1200", "Hoy, 18:00"]),
 ]
+## Five placeholder song titles (GCD: Stopify has five songs). Not R5 content.
+@export var stopify_tracks: PackedStringArray = [
+	"Relleno 1 - Lo-fi para deadlines",
+	"Relleno 2 - Merge conflict (acústico)",
+	"Relleno 3 - Café frío",
+	"Relleno 4 - 404 corazón no encontrado",
+	"Relleno 5 - Deploy un viernes",
+]
 ## Placeholder reply options (R5 writes the real ones; R2 decides when and what
 ## they do). The stub gives them to the first team and the first client message.
 @export var crews_reply_options: PackedStringArray = ["Claro, ahí estaré.", "¿No podía ser un correo?", "*Finge que se le cayó el internet*"]
@@ -34,6 +42,9 @@ signal intent_received(description: String)
 @export var answer_delay: float = 0.0
 
 var muted: bool = false
+var scrolltok_active: bool = false
+var stopify_track: int = -1
+var stopify_playing: bool = false
 var profile_sent: bool = false
 var _phone: Node = null
 var _next_id: int = 1
@@ -66,7 +77,13 @@ func bind_phone(phone: Node) -> void:
 	phone.contract_accept_requested.connect(_on_offer_answered.bind(true))
 	phone.contract_reject_requested.connect(_on_offer_answered.bind(false))
 	phone.phone_close_requested.connect(func() -> void: intent_received.emit("phone_close_requested()"))
-	phone.scrolltok_stop_requested.connect(func() -> void: intent_received.emit("scrolltok_stop_requested()"))
+	phone.set_stopify_tracks(stopify_tracks)
+	phone.set_stopify_state(stopify_track, stopify_playing)
+	phone.set_scrolltok_active(scrolltok_active)
+	phone.scrolltok_start_requested.connect(_on_scrolltok.bind(true))
+	phone.scrolltok_stop_requested.connect(_on_scrolltok.bind(false))
+	phone.stopify_play_requested.connect(_on_play)
+	phone.stopify_pause_requested.connect(_on_pause)
 	phone.set_linkedout_profile_sent(profile_sent)
 	phone.linkedout_profile_submitted.connect(_on_profile_submitted)
 
@@ -126,6 +143,33 @@ func _on_message_opened(message_id: StringName) -> void:
 func _on_chat_opened(message_id: StringName) -> void:
 	intent_received.emit("chat_message_opened(&\"%s\")" % message_id)
 	_phone.set_chat_message_read(message_id, true)
+
+
+## Stops ScrollTok or the music from the "domain" side.
+func set_scrolltok_active(value: bool) -> void:
+	scrolltok_active = value
+	_phone.set_scrolltok_active(value)
+
+
+func set_stopify_state(track: int, playing: bool) -> void:
+	stopify_track = track
+	stopify_playing = playing
+	_phone.set_stopify_state(track, playing)
+
+
+func _on_scrolltok(start: bool) -> void:
+	intent_received.emit("scrolltok_%s_requested()" % ("start" if start else "stop"))
+	set_scrolltok_active(start)  # No effects: dopamine is R2's.
+
+
+func _on_play(track_index: int) -> void:
+	intent_received.emit("stopify_play_requested(%d)" % track_index)
+	set_stopify_state(track_index, true)  # No audio: R1 plays it once R5 clears the licence.
+
+
+func _on_pause() -> void:
+	intent_received.emit("stopify_pause_requested()")
+	set_stopify_state(stopify_track, false)
 
 
 func _on_reply_chosen(message_id: StringName, option_index: int) -> void:

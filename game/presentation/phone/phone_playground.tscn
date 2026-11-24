@@ -86,6 +86,12 @@ custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 text = "Chateo: llega oferta de contrato"
 
+[node name="DomainStop" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Dominio: parar ScrollTok y música"
+
 [node name="DomainMute" type="Button" parent="Center/Row/Controls/Margin/List"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)

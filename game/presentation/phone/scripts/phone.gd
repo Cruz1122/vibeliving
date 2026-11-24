@@ -4,7 +4,7 @@ extends Control
 ## Contract: docs/contracts/presentation_phone.md (#12, status: proposed).
 ## #13: shell, navigation, Crews unread badge and muted state. #14: Crews app
 ## (conversations, contract offers) and the pop-up notification banner.
-## LinkedOut, ScrollTok and Stopify content arrive with #15 / #16.
+## #16: ScrollTok feed and Stopify player (UI only, no audio). LinkedOut: #15.
 
 ## The player wants to put the phone away (Cerrar, or back on the home screen).
 signal phone_close_requested()
@@ -19,8 +19,16 @@ signal chat_message_opened(message_id: StringName)
 ## The options wait disabled until the domain answers (contract change #106).
 signal crews_reply_chosen(message_id: StringName, option_index: int)
 signal chat_reply_chosen(message_id: StringName, option_index: int)
-## The player left ScrollTok while it was active, or closed the phone during it.
+## The player starts scrolling in ScrollTok. The feed runs only after
+## [method set_scrolltok_active] (true).
+signal scrolltok_start_requested()
+## The player stopped scrolling, left ScrollTok while it was active, or closed the
+## phone during it. At most once per active session.
 signal scrolltok_stop_requested()
+## The player pressed play on a Stopify song.
+signal stopify_play_requested(track_index: int)
+## The player pressed pause in Stopify.
+signal stopify_pause_requested()
 ## The player sent the LinkedOut profile form (no fields: the profile is a gag).
 signal linkedout_profile_submitted()
 ## The player pressed "Aceptar" on a contract offer. The card stays pending until
@@ -47,6 +55,8 @@ const PLACEHOLDER_APP: PackedScene = preload("res://game/presentation/phone/apps
 const DEFAULT_APP_SCENES: Dictionary[StringName, PackedScene] = {
 	&"crews": preload("res://game/presentation/phone/apps/crews/crews_app.tscn"),
 	&"chateo": preload("res://game/presentation/phone/apps/chateo/chateo_app.tscn"),
+	&"scrolltok": preload("res://game/presentation/phone/apps/scrolltok/scrolltok_app.tscn"),
+	&"stopify": preload("res://game/presentation/phone/apps/stopify/stopify_app.tscn"),
 	&"linkedout": preload("res://game/presentation/phone/apps/linkedout/linkedout_app.tscn"),
 }
 const BannerScript = preload("res://game/presentation/phone/scripts/phone_notification_banner.gd")
@@ -71,6 +81,10 @@ var _app_node: Control = null
 var _muted: bool = false
 var _status_time: String = ""
 var _scrolltok_active: bool = false
+var _scrolltok_stop_sent: bool = false
+var _stopify_tracks: PackedStringArray = []
+var _stopify_track: int = -1
+var _stopify_playing: bool = false
 var _linkedout_sent: bool = false
 var _linkedout_text: PackedStringArray = ["", ""]  # display only: [name, headline]
 var _messages: Dictionary[StringName, Dictionary] = {}
@@ -245,9 +259,48 @@ func set_linkedout_profile_sent(sent: bool) -> void:
 	_sync_app()
 
 
-## Shows whether the ScrollTok feed is running (used to stop it on leave/close).
+## Shows whether the ScrollTok feed is running (also used to stop it on leave/close).
+## A repeated true keeps the session (and its single stop request). If the
+## confirmation arrives after the player left ScrollTok or the phone was hidden
+## (late domain answer), the phone asks to stop right away.
 func set_scrolltok_active(active: bool) -> void:
+	var new_session: bool = active and not _scrolltok_active
 	_scrolltok_active = active
+	if not active or new_session:
+		_scrolltok_stop_sent = false  # Only a false -> true change starts a new session.
+	_sync_app()
+	if active and (_current_app != &"scrolltok" or not is_visible_in_tree()):
+		_stop_scrolltok_if_active()
+
+
+## Song titles (from R5 content through R1). The GCD defines five; any count is shown.
+func set_stopify_tracks(titles: PackedStringArray) -> void:
+	_stopify_tracks = titles.duplicate()
+	if _stopify_track >= _stopify_tracks.size():
+		_stopify_track = -1
+		_stopify_playing = false
+	_sync_app()
+
+
+## Current song (-1 = none) and play / pause state. An index outside the list is
+## shown as -1 with a warning.
+func set_stopify_state(track_index: int, playing: bool) -> void:
+	if track_index < -1 or track_index >= _stopify_tracks.size():
+		push_warning("Phone.set_stopify_state: track %d is outside the %d-song list." % [track_index, _stopify_tracks.size()])
+		track_index = -1
+	_stopify_track = track_index
+	_stopify_playing = playing and track_index >= 0
+	_sync_app()
+
+
+## Stopify state shown: {track, playing, tracks}. Read-only copy (tests).
+func get_stopify_state() -> Dictionary:
+	return {"track": _stopify_track, "playing": _stopify_playing, "tracks": _stopify_tracks.duplicate()}
+
+
+## Whether ScrollTok is shown as running (the last set_scrolltok_active).
+func is_scrolltok_active_shown() -> bool:
+	return _scrolltok_active
 
 
 # --- Navigation --------------------------------------------------------------
@@ -274,6 +327,11 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"offer_accept_requested", _on_offer_requested.bind(true))
 	if _app_node.has_signal(&"offer_reject_requested"):
 		_app_node.connect(&"offer_reject_requested", _on_offer_requested.bind(false))
+	if app_id == &"scrolltok" and _app_node.has_signal(&"start_requested"):
+		_app_node.connect(&"start_requested", func() -> void: scrolltok_start_requested.emit())
+	if app_id == &"stopify" and _app_node.has_signal(&"play_requested"):
+		_app_node.connect(&"play_requested", func(index: int) -> void: stopify_play_requested.emit(index))
+		_app_node.connect(&"pause_requested", func() -> void: stopify_pause_requested.emit())
 	if _app_node.has_signal(&"reply_requested"):
 		_app_node.connect(&"reply_requested", _on_reply_requested)
 	if _app_node.has_signal(&"profile_submitted"):
@@ -467,6 +525,11 @@ func _sync_app() -> void:
 		_app_node.call(&"set_messages", get_chat_messages() if _current_app == &"chateo" else get_crews_messages())
 	if _app_node.has_method(&"set_offers"):
 		_app_node.call(&"set_offers", get_contract_offers())   # the app ignores them in Crews
+	if _current_app == &"scrolltok" and _app_node.has_method(&"set_active"):
+		_app_node.call(&"set_active", _scrolltok_active)
+	if _current_app == &"stopify" and _app_node.has_method(&"set_tracks"):
+		_app_node.call(&"set_tracks", _stopify_tracks)
+		_app_node.call(&"set_playback", _stopify_track, _stopify_playing)
 	if _app_node.has_method(&"set_reply_options"):
 		var source: Dictionary = _chat_messages if _current_app == &"chateo" else _messages
 		var replies: Dictionary = {}
@@ -506,9 +569,9 @@ func _notify(app_id: StringName, title: String, body: String) -> void:
 
 
 func _stop_scrolltok_if_active() -> void:
-	if _scrolltok_active:
+	if _scrolltok_active and not _scrolltok_stop_sent:
 		# Emit once per active session; the domain answers with set_scrolltok_active(false).
-		_scrolltok_active = false
+		_scrolltok_stop_sent = true
 		scrolltok_stop_requested.emit()
 
 
