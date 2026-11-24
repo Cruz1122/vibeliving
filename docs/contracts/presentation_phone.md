@@ -45,10 +45,10 @@ All methods only change what is shown. They may be called before the node is in 
 
 | Method signature | Caller | Description |
 |---|---|---|
-| `add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true) -> void` | R1 (from R2) | Adds a message to the Crews list (newest first). An unread message adds to the Crews badge. Re-using an existing `message_id` replaces that message. |
+| `add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true, from_player: bool = false) -> void` | R1 (from R2) | Adds a team message to Crews (newest first). An unread message adds to the Crews badge. Re-using an existing `message_id` replaces that message. With `from_player = true` it is the player's own reply: `sender` names the conversation (who the player answers), it is shown as sent by the player, it is never unread and never notifies. |
 | `set_crews_message_read(message_id: StringName, read: bool) -> void` | R1 (from R2) | Marks a message read/unread. The badge counts unread messages. |
 | `remove_crews_message(message_id: StringName) -> void` | R1 | Removes a message (for example, a new day). |
-| `add_chat_message(message_id: StringName, client_name: String, body: String, unread: bool = true) -> void` | R1 (from R2) | Adds a client message to Chateo, in the conversation named `client_name` (created if needed). Unread messages add to the Chateo badge. Re-using a `message_id` replaces it. |
+| `add_chat_message(message_id: StringName, client_name: String, body: String, unread: bool = true, from_player: bool = false) -> void` | R1 (from R2) | Adds a client message to Chateo, in the conversation named `client_name` (created if needed). Unread messages add to the Chateo badge. Re-using a `message_id` replaces it. `from_player = true`: the player's own reply in that conversation (same rules as Crews). |
 | `set_chat_message_read(message_id: StringName, read: bool) -> void` | R1 (from R2) | Marks a Chateo message read/unread. |
 | `remove_chat_message(message_id: StringName) -> void` | R1 | Removes a Chateo message. |
 | `show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String) -> void` | R1 (from R2) | Shows a contract offer card with accept / reject buttons **inside the Chateo conversation with `client_name`**, in arrival order among its messages (the conversation is created if needed). `payment` is in fictional in-game currency units; `deadline_label` is already formatted by the domain because day length and clock speed are still open in the GCD. Re-using an `offer_id` replaces it. |
@@ -64,6 +64,7 @@ All methods only change what is shown. They may be called before the node is in 
 | `get_current_app() -> StringName` | Tests | `&""` on the home screen, otherwise the open `app_id`. |
 | `get_unread_count() -> int` | Tests | Unread Crews messages shown in the badge. |
 | `get_chat_unread_count() -> int` | Tests | Unread Chateo messages shown in its badge. |
+| `set_reply_options(message_id: StringName, options: PackedStringArray) -> void` | R1 (texts from R5, availability from R2) | Offers the player **up to 3 reply options** to a Crews or Chateo message. The player cannot type freely. They show at the bottom of that conversation while it is open. More than 3 are cut to 3 with a warning; an empty array removes them. |
 
 ## Outputs, events, and signals (intents)
 
@@ -74,6 +75,8 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `phone_close_requested()` | The player presses the close button or the `ui_back` / `ui_cancel` action on the home screen. | R1 hides or frees the scene. |
 | `crews_message_opened(message_id: StringName)` | The player opens a message in Crews. | R2 decides whether this marks it read; the phone waits for `set_crews_message_read`. |
 | `chat_message_opened(message_id: StringName)` | The player opens a Chateo conversation that holds this unread message. | Same rule: the phone waits for `set_chat_message_read`. |
+| `crews_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Crews message. | The options stay disabled ("Enviando…") until the domain answers: usually `add_crews_message(..., from_player = true)` with the reply and `set_reply_options(message_id, [])`. R2 decides any effect. |
+| `chat_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Chateo message. | Same rule, with `add_chat_message`. |
 | `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`. |
 | `contract_reject_requested(offer_id: StringName)` | The player presses "Rechazar". | Same as above. |
 | `mute_requested(muted: bool)` | The player toggles "silenciar". | The icon changes only when `set_muted` arrives. |
@@ -125,6 +128,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | Notification banner duration while unmuted | R5 | 3 s, display only. `# PROVISIONAL (R5: banner duration)` |
 | Whether reading a message is what triggers stress/dopamine, or its arrival | R2 / R5 | The phone only reports `crews_message_opened`; R2 decides. |
 | Final name and icon of the generic messaging app | R5 | "Chateo", speech-bubble icon. `# PROVISIONAL (R5: name)` |
+| Reply option texts and which messages get options | R5 (texts) / R2 (when and what each option does) | The phone shows whatever it receives, up to 3. |
 | Whether Chateo notifications also affect stress / dopamine (the GCD only mentions Crews) | R2 / R5 | The phone shows banners for both apps; effects are R2's. |
 | Typed data (`Resource` schemas in `game/core/schemas/`, ADR-0002) instead of method parameters for messages and offers | R1 / R2 | Plain typed parameters while the fields are few. Revisit when R2 defines the contract data schema. |
 
@@ -132,6 +136,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 
 - [ ] **Normal case:** `add_crews_message(&"m1", "Cliente", "Hola")` → the Crews badge shows `1`; opening it emits `crews_message_opened(&"m1")`; `set_crews_message_read(&"m1", true)` → badge `0`.
 - [ ] **Normal case:** `add_chat_message(&"c1", "Cliente S.A.", "Hola")` and `show_contract_offer(&"o1", "Cliente S.A.", ...)` → Chateo shows one conversation with the message and, below it, the offer card; pressing "Aceptar" emits `contract_accept_requested(&"o1")` and the card stays until `remove_contract_offer(&"o1")`. Crews never shows offers.
+- [ ] **Normal case:** `set_reply_options(&"m1", ["A", "B", "C"])` → opening that conversation shows three reply buttons; pressing the second emits `crews_reply_chosen(&"m1", 1)` and the buttons wait disabled until `add_crews_message(&"r1", "Tu jefe", "B", false, true)` and `set_reply_options(&"m1", [])`.
 - [ ] **Edge case:** pressing "silenciar" emits `mute_requested(true)` but the icon only changes after `set_muted(true)`. Closing the phone while ScrollTok is active emits `scrolltok_stop_requested` before `phone_close_requested`. Unknown ids only warn.
 - [ ] **Module can be reused without the main scene:** `phone.tscn` and `phone_playground.tscn` open with `--headless --quit-after 60` without errors.
 - [ ] **Compatible with current consumers:** R1 can drive the phone only with the methods and signals above.
@@ -151,3 +156,4 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 |---|---|---|---|
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |
+| 2026-11-24 | Reply options: `set_reply_options` (up to 3, no free typing), `crews_reply_chosen` / `chat_reply_chosen`, and `from_player` in `add_crews_message` / `add_chat_message` for the player's confirmed replies. | _this PR_ | Pending R1, R2, R5 |
