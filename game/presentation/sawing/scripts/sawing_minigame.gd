@@ -21,9 +21,8 @@ signal meeting_cancelled(meeting_id: StringName, reason: StringName)
 enum Phase { IDLE, INTRO, SPEAK, TYPING, FEEDBACK, SUMMARY }
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
-const PixelScene = preload("res://game/presentation/sawing/scripts/sawing_pixel_scene.gd")
+const SceneView = preload("res://game/presentation/sawing/scripts/sawing_scene.gd")
 const CONTEXTS: Array[StringName] = [&"project_meeting", &"daily"]
-const SOFT_PIXEL: Shader = preload("res://game/presentation/sawing/shaders/soft_pixel.gdshader")
 const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
 ## What the player says on a miss when the line brings no blurt. Placeholder, not
 ## content. # PROVISIONAL (R5: blurts)
@@ -41,9 +40,6 @@ const BLURTS: PackedStringArray = ["¿Papaya?", "¡Calcetín!", "¿Pingüino?", 
 @export var summary_seconds: float = 2.0
 ## Turns off sawdust, the falling log, the shake and the typing-in of sentences.
 @export var reduce_motion: bool = false
-## How much the pixel art is softened when scaled up (0 = hard pixels, 1 = blurry).
-## The mockup looks softly upscaled. # PROVISIONAL (R5: art direction)
-@export_range(0.0, 1.0, 0.05) var pixel_softness: float = 0.55
 
 var _phase: Phase = Phase.IDLE
 var _phase_time: float = 0.0
@@ -60,12 +56,9 @@ var _last_hit: bool = false
 var _saw_side: float = 1.0
 var _saw: float = 0.0
 var _cut: float = 0.0
-var _pixel_scale: int = 1
 
 var _strip: Control
-var _viewport: SubViewport
-var _pixels: Node2D
-var _view: TextureRect
+var _scene: Control
 var _ui: Dictionary = {}
 
 
@@ -153,7 +146,7 @@ func type_letter(letter: String) -> void:
 		return
 	_typed += 1
 	_saw_side = -_saw_side
-	_pixels.puff()
+	_scene.puff()
 	if _typed >= target.length():
 		_resolve(true)
 	_refresh_ui()
@@ -222,11 +215,7 @@ func get_reaction_text() -> String:
 	return (_ui["reaction_label"] as Label).text
 
 
-func get_pixel_scale() -> int:
-	return _pixel_scale
-
-
-## Wood counter text and cut progress shown in the pixel HUD (tests, R1 checks).
+## Wood counter text and cut progress shown in the strip HUD (tests, R1 checks).
 func get_wood_text() -> String:
 	return (_ui["woods"] as Label).text
 
@@ -240,8 +229,8 @@ func get_cut_progress() -> float:
 func _process(delta: float) -> void:
 	advance(delta)
 	_saw = _saw_side if reduce_motion else move_toward(_saw, _saw_side if _phase == Phase.TYPING or _typed > 0 else 0.0, delta * 9.0)
-	_pixels.saw = _saw
-	_pixels.reduce_motion = reduce_motion
+	_scene.saw = _saw
+	_scene.reduce_motion = reduce_motion
 
 
 func _phase_duration() -> float:
@@ -287,10 +276,10 @@ func _resolve(hit: bool) -> void:
 	_last_hit = hit
 	if hit:
 		_hits += 1
-		_pixels.drop_log()
+		_scene.drop_log()
 	else:
 		_misses += 1
-		_pixels.jam()
+		_scene.jam()
 	var line: Dictionary = _lines[_index]
 	(_ui["reaction_label"] as Label).text = ("¡%s!" % String(line["word"]).capitalize()) if hit else _blurt(line)
 	_set_phase(Phase.FEEDBACK)
@@ -344,34 +333,10 @@ func _build() -> void:
 	_strip.mouse_filter = Control.MOUSE_FILTER_STOP
 	_strip.clip_contents = true
 	add_child(_strip)
-	_viewport = SubViewport.new()
-	_viewport.name = "PixelViewport"
-	_viewport.size = Vector2i(240, PixelScene.DESIGN_ROWS)
-	_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_strip.add_child(_viewport)
-	_pixels = PixelScene.new()
-	_pixels.name = "PixelScene"
-	_viewport.add_child(_pixels)
-	var frame := ColorRect.new()
-	frame.color = Palette.OUTLINE
-	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_strip.add_child(frame)
-	_view = TextureRect.new()
-	_view.name = "PixelView"
-	_view.texture = _viewport.get_texture()
-	_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var soft := ShaderMaterial.new()
-	soft.shader = SOFT_PIXEL
-	soft.set_shader_parameter(&"softness", pixel_softness)
-	_view.material = soft
-	_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_view.stretch_mode = TextureRect.STRETCH_SCALE
-	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_strip.add_child(_view)
-	_strip.resized.connect(_layout_view)
-	_layout_view.call_deferred()
+	_scene = SceneView.new()
+	_scene.name = "SawingScene"
+	_scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_strip.add_child(_scene)
 	var top_line := ColorRect.new()
 	top_line.color = Palette.OUTLINE
 	top_line.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -397,7 +362,7 @@ func _build() -> void:
 	lead.text = "Minijuego:"
 	_outline(lead)
 	title_row.add_child(lead)
-	_ui["title"] = _text_label(26, PixelScene.YELLOW, true)
+	_ui["title"] = _text_label(26, SceneView.YELLOW, true)
 	(_ui["title"] as Label).text = "El Aserrador"
 	_outline(_ui["title"])
 	title_row.add_child(_ui["title"])
@@ -412,8 +377,8 @@ func _build() -> void:
 	bar.show_percentage = false
 	bar.max_value = 1.0
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override(&"background", _round_box(PixelScene.BAR_TRACK, 4, PixelScene.PILL_BORDER, 10))
-	bar.add_theme_stylebox_override(&"fill", _round_box(PixelScene.BAR_FILL, 4, PixelScene.PILL_BORDER, 10))
+	bar.add_theme_stylebox_override(&"background", _round_box(SceneView.BAR_TRACK, 4, SceneView.PILL_BORDER, 10))
+	bar.add_theme_stylebox_override(&"fill", _round_box(SceneView.BAR_FILL, 4, SceneView.PILL_BORDER, 10))
 	bar_box.add_child(bar)
 	_ui["bar"] = bar
 	var wood_pill := _hud_pill("WoodPill")
@@ -521,22 +486,6 @@ func _layout_overlays() -> void:
 	dots.offset_right = 60
 
 
-func _layout_view() -> void:
-	if _view == null or not is_instance_valid(_strip):
-		return
-	# Whole scale from the strip height; the viewport widens / grows so the pixel art
-	# always fills the strip edge to edge (no side bars at any resolution).
-	var factor: int = maxi(1, int(round(_strip.size.y / float(PixelScene.DESIGN_ROWS))))
-	var cells := Vector2i(ceili(_strip.size.x / factor), maxi(ceili(_strip.size.y / factor), PixelScene.DESIGN_ROWS))
-	if _viewport.size != cells:
-		_viewport.size = cells
-	_pixel_scale = factor
-	(_view.material as ShaderMaterial).set_shader_parameter(&"source_size", Vector2(cells))
-	(_view.material as ShaderMaterial).set_shader_parameter(&"softness", pixel_softness)
-	_view.size = Vector2(cells * factor)
-	_view.position = Vector2(0, floorf(_strip.size.y - _view.size.y))
-
-
 func _refresh_ui() -> void:
 	if _ui.is_empty():
 		return
@@ -547,10 +496,10 @@ func _refresh_ui() -> void:
 	if running and _index < total:
 		target_len = String(_lines[_index]["target"]).length()
 	_cut = float(_typed) / target_len if target_len > 0 and _phase == Phase.TYPING else (1.0 if _phase == Phase.FEEDBACK and _last_hit else 0.0)
-	_pixels.context = _context
-	_pixels.cut = _cut
+	_scene.context = _context
+	_scene.cut = _cut
 	(_ui["bar"] as ProgressBar).value = _cut
-	_pixels.pile = _hits
+	_scene.pile = _hits
 	var speech: Control = _ui["speech"]
 	var thought: Control = _ui["thought"]
 	var reaction: PanelContainer = _ui["reaction"]
@@ -596,7 +545,7 @@ func _hud_pill(node_name: String) -> PanelContainer:
 	var pill := PanelContainer.new()
 	pill.name = node_name
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_theme_stylebox_override(&"panel", _round_box(PixelScene.PILL_BG, 4, PixelScene.PILL_BORDER, 12, 4, 16))
+	pill.add_theme_stylebox_override(&"panel", _round_box(SceneView.PILL_BG, 4, SceneView.PILL_BORDER, 12, 4, 16))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -609,8 +558,8 @@ func _hud_pill(node_name: String) -> PanelContainer:
 	icon.draw.connect(func() -> void:   # pixel log, 4 px per pixel
 		var u := 4.0
 		var cells: Array = [
-			[2, 1, 7, 6, PixelScene.INK], [3, 2, 5, 4, PixelScene.BARK], [3, 2, 5, 1, PixelScene.WOOD_DARK],
-			[0, 2, 4, 6, PixelScene.INK], [1, 3, 2, 4, PixelScene.WOOD], [1, 4, 2, 2, PixelScene.RING],
+			[2, 1, 7, 6, SceneView.INK], [3, 2, 5, 4, SceneView.BARK], [3, 2, 5, 1, SceneView.WOOD_DARK],
+			[0, 2, 4, 6, SceneView.INK], [1, 3, 2, 4, SceneView.WOOD], [1, 4, 2, 2, SceneView.RING],
 		]
 		for c in cells:
 			icon.draw_rect(Rect2(c[0] * u, c[1] * u, c[2] * u, c[3] * u), c[4]))
