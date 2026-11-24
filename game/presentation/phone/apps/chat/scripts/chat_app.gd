@@ -15,6 +15,9 @@ signal message_opened(message_id: StringName)
 ## The player pressed "Aceptar" / "Rechazar" on an offer (Chateo only).
 signal offer_accept_requested(offer_id: StringName)
 signal offer_reject_requested(offer_id: StringName)
+## The player picked reply option [param option_index] for [param message_id]. The
+## options wait disabled until the domain sends the reply (no free typing).
+signal reply_requested(message_id: StringName, option_index: int)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CREWS := Color(0.357, 0.373, 0.78)        # 5B5FC7, the Crews icon
@@ -57,6 +60,10 @@ var _offers: Array[Dictionary] = []     # {id, client, summary, payment, deadlin
 var _open_sender: String = ""
 var _rows: Dictionary[String, Button] = {}
 var _seen: Dictionary[String, bool] = {}
+var _replies: Dictionary = {}   # message id -> {options: PackedStringArray, pending: int}
+var _reply_panel: PanelContainer
+var _reply_title: Label
+var _reply_buttons: VBoxContainer
 var _t: Dictionary = THEMES[&"crews"]
 
 var _title: Label
@@ -101,6 +108,22 @@ func set_offers(offers: Array[Dictionary]) -> void:
 		_offers.assign(offers.duplicate(true))
 	if is_node_ready():
 		_rebuild()
+
+
+## Reply options per message: {id: {options, pending}} (pending = chosen index or -1).
+func set_reply_options(replies: Dictionary) -> void:
+	_replies = replies.duplicate(true)
+	if is_node_ready():
+		_rebuild()
+
+
+## The reply buttons shown now (tests).
+func get_reply_buttons() -> Array[Button]:
+	var list: Array[Button] = []
+	if _reply_panel.visible:
+		for child in _reply_buttons.get_children():
+			list.append(child as Button)
+	return list
 
 
 ## Back inside the app: from a conversation to the list. false on the list.
@@ -185,7 +208,8 @@ func get_offer_buttons(offer_id: StringName) -> Array[Button]:
 func _items() -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	for message in _messages:
-		items.append({"kind": &"message", "sender": message["sender"], "seq": message["seq"], "preview": _one_line(message["body"]),
+		var mine: bool = message.get("from_player", false)
+		items.append({"kind": &"message", "sender": message["sender"], "seq": message["seq"], "preview": ("Tú: " if mine else "") + _one_line(message["body"]),
 			"unread": message["unread"], "data": message})
 	for offer in _offers:
 		items.append({"kind": &"offer", "sender": offer["client"], "seq": offer["seq"], "preview": "Oferta: " + _one_line(offer["summary"]),
@@ -314,6 +338,97 @@ func _build() -> void:
 	_chat_scroll.offset_bottom = -78
 	_chat = _make_column(_chat_scroll, "Chat", 12, 14)
 	_build_composer()
+	_build_reply_panel()
+
+
+## Up to 3 reply options at the bottom of the conversation (no free typing).
+func _build_reply_panel() -> void:
+	_reply_panel = PanelContainer.new()
+	_reply_panel.name = "Replies"
+	_reply_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_reply_panel.offset_left = 10
+	_reply_panel.offset_right = -10
+	_reply_panel.offset_bottom = -8
+	_reply_panel.offset_top = -8
+	_reply_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # grows up from the bottom edge
+	var bg: Color = Color(1, 1, 1) if mode == &"crews" else Color(0.08, 0.2, 0.23)
+	_reply_panel.add_theme_stylebox_override(&"panel", _box(bg, 3, Palette.OUTLINE, 16, 10, 12))
+	add_child(_reply_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 8)
+	_reply_panel.add_child(column)
+	_reply_title = _label("Elige tu respuesta", 16, _t["muted"], true)
+	column.add_child(_reply_title)
+	_reply_buttons = VBoxContainer.new()
+	_reply_buttons.name = "ReplyButtons"
+	_reply_buttons.add_theme_constant_override(&"separation", 8)
+	column.add_child(_reply_buttons)
+
+
+## The newest message in the open conversation that has reply options.
+func _reply_target() -> StringName:
+	var best: StringName = &""
+	var best_seq: int = -1
+	for message in _messages:
+		if message["sender"] == _open_sender and _replies.has(message["id"]) and message["seq"] > best_seq:
+			best = message["id"]
+			best_seq = message["seq"]
+	return best
+
+
+func _refresh_replies(in_chat: bool) -> void:
+	_clear(_reply_buttons)
+	var target: StringName = _reply_target() if in_chat else &""
+	_reply_panel.visible = target != &""
+	_composer.visible = in_chat and target == &""
+	if target == &"":
+		_chat_scroll.offset_bottom = -78
+		return
+	var entry: Dictionary = _replies[target]
+	var options: PackedStringArray = entry["options"]
+	var pending: int = entry.get("pending", -1)
+	_reply_title.text = "Enviando…" if pending >= 0 else "Elige tu respuesta"
+	var crews: bool = mode == &"crews"
+	for i in options.size():
+		var button := Button.new()
+		button.name = "Reply%d" % i
+		button.text = options[i]
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.custom_minimum_size = Vector2(0, 50)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.disabled = pending >= 0
+		var chosen: bool = pending == i
+		var fill: Color
+		var ink: Color
+		if crews:
+			fill = Color(0.93, 0.93, 1.0) if not chosen else CREWS
+			ink = CREWS if not chosen else Color.WHITE
+		else:
+			fill = Color(1, 1, 1, 0.08) if not chosen else CHATEO
+			ink = Color.WHITE
+		var radius: int = 12 if crews else 24
+		for state in [&"normal", &"hover", &"pressed", &"disabled"]:
+			var bg: Color = fill
+			if state == &"hover":
+				bg = fill.lightened(0.08) if not crews else Color(0.86, 0.86, 1.0)
+			elif state == &"disabled" and not chosen:
+				bg = Color(fill, fill.a * 0.5)
+			button.add_theme_stylebox_override(state, _box(bg, 3, Palette.OUTLINE if crews else (CHATEO if not chosen else Palette.OUTLINE), radius, 6, 14))
+		button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, radius, 6, 14))
+		for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
+			button.add_theme_color_override(color_name, ink if not (color_name == &"font_disabled_color" and not chosen) else Color(ink, 0.5))
+		button.add_theme_font_size_override(&"font_size", 19)
+		button.pressed.connect(_on_reply_pressed.bind(target, i))
+		_reply_buttons.add_child(button)
+	_chat_scroll.offset_bottom = -(56.0 + options.size() * 66.0 + 24.0)
+
+
+func _on_reply_pressed(message_id: StringName, index: int) -> void:
+	if not _replies.has(message_id) or _replies[message_id].get("pending", -1) >= 0:
+		return
+	_replies[message_id]["pending"] = index
+	_refresh_replies(true)
+	reply_requested.emit(message_id, index)
 
 
 func _make_scroll(node_name: String, top: float) -> ScrollContainer:
@@ -369,7 +484,6 @@ func _rebuild() -> void:
 	if not in_chat:
 		_open_sender = ""
 	_back.visible = in_chat
-	_composer.visible = in_chat
 	_scroll.visible = not in_chat
 	_chat_scroll.visible = in_chat
 	if _wallpaper != null:
@@ -400,6 +514,7 @@ func _rebuild() -> void:
 		_build_chat()
 	else:
 		_build_list()
+	_refresh_replies(in_chat)
 	_animate_new(_chat if in_chat else _list)
 
 
@@ -447,6 +562,9 @@ func _build_chat() -> void:
 			first_bubble = true
 		elif mode == &"crews":
 			_chat.add_child(_post(item["data"]))
+		elif item["data"].get("from_player", false):
+			_chat.add_child(_out_bubble(item["data"]))
+			first_bubble = true
 		else:
 			_chat.add_child(_bubble(item["data"], first_bubble))
 			first_bubble = false
@@ -458,9 +576,10 @@ func _post(message: Dictionary) -> PanelContainer:
 	post.name = "Line_%s" % message["id"]
 	post.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	post.set_meta(&"anim_key", "post:%s" % message["id"])
-	var style := _box(Color(1, 1, 1), 3, Palette.OUTLINE, 14, 12, 14)
+	var mine: bool = message.get("from_player", false)
+	var style := _box(Color(0.93, 0.93, 1.0) if mine else Color(1, 1, 1), 3, Palette.OUTLINE, 14, 12, 14)
 	style.border_width_left = 7
-	style.border_color = Palette.OUTLINE
+	style.border_color = CREWS if mine else Palette.OUTLINE
 	post.add_theme_stylebox_override(&"panel", style)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 6)
@@ -468,8 +587,8 @@ func _post(message: Dictionary) -> PanelContainer:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override(&"separation", 10)
 	box.add_child(top)
-	top.add_child(_avatar(message["sender"], 36, true))
-	var who := _label(message["sender"], 19, _t["text"], true)
+	top.add_child(_avatar("Tú" if mine else message["sender"], 36, not mine))
+	var who := _label("Tú" if mine else message["sender"], 19, CREWS if mine else _t["text"], true)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(who)
@@ -481,12 +600,70 @@ func _post(message: Dictionary) -> PanelContainer:
 	var reactions := HBoxContainer.new()
 	reactions.add_theme_constant_override(&"separation", 8)
 	box.add_child(reactions)
-	var like := PanelContainer.new()
-	like.add_theme_stylebox_override(&"panel", _box(Color(0.93, 0.93, 1.0), 2, CREWS, 10, 1, 8))
-	like.add_child(_label("+1  %d" % (2 + absi(String(message["id"]).hash()) % 9), 15, CREWS, true))
-	reactions.add_child(like)
-	reactions.add_child(_label("Visto por %d" % (5 + absi(String(message["sender"]).hash()) % 30), 15, _t["muted"], false))
+	if not mine:
+		# Decorative reaction: how many teammates gave it a thumbs up (satire).
+		var like := PanelContainer.new()
+		like.name = "Reaction"
+		like.tooltip_text = "Compañeros a los que les gustó"
+		like.add_theme_stylebox_override(&"panel", _box(Color(0.93, 0.93, 1.0), 2, CREWS, 10, 1, 8))
+		var like_row := HBoxContainer.new()
+		like_row.add_theme_constant_override(&"separation", 4)
+		like.add_child(like_row)
+		var thumb := Control.new()
+		thumb.custom_minimum_size = Vector2(18, 18)
+		thumb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		thumb.draw.connect(_draw_thumb_up.bind(thumb))
+		like_row.add_child(thumb)
+		like_row.add_child(_label(str(2 + absi(String(message["id"]).hash()) % 9), 15, CREWS, true))
+		reactions.add_child(like)
+	reactions.add_child(_label(("Visto por %d" % (5 + absi(String(message["sender"]).hash()) % 30)) if not mine else "Enviado", 15, _t["muted"], false))
 	return post
+
+
+## Chateo: the player's own reply, right-aligned, light green, tail on the right.
+func _out_bubble(message: Dictionary) -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.name = "Line_%s" % message["id"]
+	line.add_theme_constant_override(&"separation", 0)
+	line.set_meta(&"anim_key", "bubble:%s" % message["id"])
+	var left_gap := Control.new()
+	left_gap.custom_minimum_size = Vector2(56, 0)
+	line.add_child(left_gap)
+	var bubble := PanelContainer.new()
+	bubble.name = "Bubble_%s" % message["id"]
+	bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var fill := Color(0.8, 0.95, 0.78)
+	var style := _box(fill, 3, Palette.OUTLINE, 16, 10, 14)
+	style.corner_radius_top_right = 0
+	bubble.add_theme_stylebox_override(&"panel", style)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 0)
+	bubble.add_child(box)
+	var text := _label(message["body"], 20, Color(0.08, 0.16, 0.1), false)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(text)
+	var time := _label("ahora · enviado", 14, Color(0.3, 0.45, 0.32), false)
+	time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	box.add_child(time)
+	line.add_child(bubble)
+	var tail := Control.new()
+	tail.custom_minimum_size = Vector2(12, 0)
+	tail.draw.connect(func() -> void:
+		tail.draw_colored_polygon(PackedVector2Array([Vector2(-1, 0), Vector2(12, 0), Vector2(-1, 16)]), fill)
+		tail.draw_polyline(PackedVector2Array([Vector2(-1, 16), Vector2(12, 0), Vector2(-1, 0)]), Palette.OUTLINE, 3.0, true))
+	line.add_child(tail)
+	return line
+
+
+## A small thumbs-up for the Crews reaction pill.
+func _draw_thumb_up(icon: Control) -> void:
+	var k: float = icon.size.y / 18.0
+	icon.draw_rect(Rect2(Vector2(1, 8) * k, Vector2(4, 9) * k), CREWS)
+	var hand := PackedVector2Array([Vector2(6, 8), Vector2(9, 2), Vector2(11, 1), Vector2(12, 3), Vector2(11, 7), Vector2(16, 7),
+		Vector2(17, 9), Vector2(15, 17), Vector2(6, 17)])
+	for i in hand.size():
+		hand[i] *= k
+	icon.draw_colored_polygon(hand, CREWS)
 
 
 ## Chateo: a client bubble with a tail on the first one and a small "ahora".
