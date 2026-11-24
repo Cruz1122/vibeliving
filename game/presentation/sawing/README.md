@@ -38,7 +38,7 @@ Valores inválidos se recortan con `push_warning`: id vacío o sin frases → no
 
 ## Pixel art (compuesto como el mock)
 
-- `scripts/sawing_pixel_scene.gd` dibuja con píxeles enteros dentro de un `SubViewport` de unas **40 filas** con filtro Nearest. El minijuego elige un factor entero a partir del alto de la franja (×7 a 1080p) y ensancha el viewport para que el arte **llene la franja de borde a borde** en cualquier resolución.
+- `scripts/sawing_pixel_scene.gd` dibuja con píxeles enteros dentro de un `SubViewport` de unas **40 filas**. Al escalarse pasa por `shaders/soft_pixel.gdshader`, que deja cada píxel plano y suaviza solo sus bordes (como el mock); se ajusta con `pixel_softness` (0,55, 0 = píxel duro) `# PROVISIONAL (R5)`. Los contornos son marrón oscuro cálido, no negros. El minijuego elige un factor entero a partir del alto de la franja (×7 a 1080p) y ensancha el viewport para que el arte **llene la franja de borde a borde** en cualquier resolución.
 - Bosque denso en tres capas con troncos, cielo lila con nubes rosas (atardecer en `daily`) y suelo más oscuro hacia el jugador.
 - En primera persona: tronco de pie con la parte de arriba redonda e iluminada sobre la sierra y la base ancha abajo. Sierra gruesa con dientes grandes y mangos rojos altos en «D», centrados en la hoja. Dos manos low poly entran de lado: el antebrazo sube en diagonal desde la esquina de abajo, el dorso queda por fuera del mango y solo la punta (el pulgar) se mete en el hueco de la «D», como en el mock.
 - A la derecha, una pirámide 3-2-1 de troncos tumbados con los anillos mirando a la sierra; cada acierto lanza un tronco al montón.

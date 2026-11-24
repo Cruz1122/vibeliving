@@ -43,7 +43,9 @@ func _test_idle_and_layout() -> void:
 	var viewport: SubViewport = game.find_child("PixelViewport", true, false)
 	var view: TextureRect = game.find_child("PixelView", true, false)
 	var factor: int = game.get_pixel_scale()
-	_check(view.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and viewport.size.y >= 40, "pixel art is about 40 rows tall with Nearest filtering")
+	var soft := view.material as ShaderMaterial
+	_check(viewport.size.y >= 40 and soft != null and soft.get_shader_parameter(&"source_size") == Vector2(viewport.size), "pixel art is about 40 rows tall and softly upscaled (soft_pixel shader)")
+	_check(is_equal_approx(soft.get_shader_parameter(&"softness"), game.pixel_softness), "pixel softness comes from the export")
 	_check(factor >= 1 and view.size == Vector2(viewport.size * factor), "pixel art is scaled by a whole factor (x%d)" % factor)
 	_check(view.size.x >= strip.size.x and view.position.x == 0.0, "pixel art fills the strip edge to edge (no side bars)")
 	game.type_letter("n")

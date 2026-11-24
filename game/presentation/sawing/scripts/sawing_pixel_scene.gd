@@ -11,7 +11,9 @@ extends Node2D
 ## and from the center / right, so any width works. Display only.
 
 const DESIGN_ROWS := 40
-const INK := Color(0.122, 0.098, 0.165)          # 1F192A, the shared dark outline
+## Outline and shadow color: a warm dark brown, softer than the UI's near-black,
+## like the mockup's pixel art.
+const INK := Color(0.25, 0.12, 0.12)
 const PILL_BG := Color(0.17, 0.12, 0.19, 0.92)
 const PILL_BORDER := Color(0.93, 0.55, 0.58)
 const YELLOW := Color(1.0, 0.86, 0.25)
@@ -26,8 +28,8 @@ const TREE_FAR := Color(0.36, 0.42, 0.45)
 const TREE_MID := Color(0.2, 0.3, 0.27)
 const TREE_NEAR := Color(0.13, 0.22, 0.19)
 const TRUNK := Color(0.28, 0.18, 0.15)
-const GROUND := Color(0.29, 0.36, 0.2)
-const GROUND_DARK := Color(0.22, 0.25, 0.15)
+const GROUND := Color(0.42, 0.38, 0.2)
+const GROUND_DARK := Color(0.36, 0.26, 0.15)
 const WOOD := Color(0.88, 0.47, 0.18)
 const WOOD_LIGHT := Color(0.98, 0.64, 0.3)
 const WOOD_DARK := Color(0.66, 0.3, 0.12)
@@ -129,7 +131,7 @@ func _draw() -> void:
 	_draw_log_front(cx)
 	_draw_hands(cx + off)
 	for p in _dust:
-		_rect(int(p["pos"].x), int(p["pos"].y), 1, 1, WOOD_LIGHT if int(p["life"] * 10.0) % 2 else WOOD)
+		_rect(int(p["pos"].x), int(p["pos"].y), 2, 2, WOOD_LIGHT if int(p["life"] * 10.0) % 2 else WOOD)
 	if _fly >= 0.0:
 		var start := Vector2(cx, _oy + 22)
 		var target := Vector2(_W - 50, _oy + 24)
@@ -151,13 +153,14 @@ func _draw_background() -> void:
 		_rect(cx, cy, 10, 1, CLOUD)
 		_rect(cx + 2, cy - 1, 5, 1, CLOUD)
 	# Three tree layers, far to near, with uneven heights so it reads as a forest.
-	for x in range(-6, _W + 6, 7):
-		_pine(x, _oy + 13 + _noise(x, 5), 9, TREE_FAR.lerp(low, 0.3))
-	for x in range(-3, _W + 6, 11):
-		_pine(x, _oy + 12 + _noise(x + 3, 6), 12, TREE_MID)
-	for x in range(4, _W + 6, 23):
-		_pine(x, _oy + 9 + _noise(x + 7, 7), 16, TREE_NEAR)
-		_rect(x, _oy + 25, 2, 6, TRUNK)
+	_rect(0, _oy + 22, _W, 8, TREE_MID)   # forest floor: no sky between trunks
+	for x in range(-6, _W + 6, 6):
+		_pine(x, _oy + 9 + _noise(x, 5), 14, TREE_FAR.lerp(low, 0.3))
+	for x in range(-3, _W + 6, 9):
+		_pine(x, _oy + 6 + _noise(x + 3, 6), 19, TREE_MID)
+	for x in range(4, _W + 6, 19):
+		_pine(x, _oy + 3 + _noise(x + 7, 6), 24, TREE_NEAR)
+		_rect(x, _oy + 26, 2, 5, TRUNK)
 	# Ground, darker toward the player.
 	_rect(0, _oy + 29, _W, _H - _oy - 29, GROUND)
 	_rect(0, _oy + 35, _W, _H - _oy - 35, GROUND_DARK)
@@ -191,6 +194,8 @@ func _draw_log_back(cx: int) -> void:
 			_rect(cx + half - 3, y0 + row, 2, 1, WOOD_LIGHT)
 	for x in [cx - 7, cx + 6]:   # a couple of bark grooves
 		_rect(x, y0 + 6, 1, 5, BARK)
+	for chip in [[-15, 2], [13, 0], [17, 5], [-13, 7], [9, -3], [-8, -2]]:   # chips in the air
+		_rect(cx + chip[0], y0 + chip[1], 2, 2, WOOD if chip[0] % 2 else WOOD_LIGHT)
 	# Round highlight on the top, like the mockup's lit dome.
 	_rect(cx - 5, y0 + 2, 8, 1, WOOD_LIGHT)
 	_rect(cx - 7, y0 + 3, 4, 1, WOOD_LIGHT)

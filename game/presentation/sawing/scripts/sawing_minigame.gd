@@ -23,6 +23,7 @@ enum Phase { IDLE, INTRO, SPEAK, TYPING, FEEDBACK, SUMMARY }
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PixelScene = preload("res://game/presentation/sawing/scripts/sawing_pixel_scene.gd")
 const CONTEXTS: Array[StringName] = [&"project_meeting", &"daily"]
+const SOFT_PIXEL: Shader = preload("res://game/presentation/sawing/shaders/soft_pixel.gdshader")
 const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
 ## What the player says on a miss when the line brings no blurt. Placeholder, not
 ## content. # PROVISIONAL (R5: blurts)
@@ -40,6 +41,9 @@ const BLURTS: PackedStringArray = ["¿Papaya?", "¡Calcetín!", "¿Pingüino?", 
 @export var summary_seconds: float = 2.0
 ## Turns off sawdust, the falling log, the shake and the typing-in of sentences.
 @export var reduce_motion: bool = false
+## How much the pixel art is softened when scaled up (0 = hard pixels, 1 = blurry).
+## The mockup looks softly upscaled. # PROVISIONAL (R5: art direction)
+@export_range(0.0, 1.0, 0.05) var pixel_softness: float = 0.55
 
 var _phase: Phase = Phase.IDLE
 var _phase_time: float = 0.0
@@ -357,7 +361,11 @@ func _build() -> void:
 	_view = TextureRect.new()
 	_view.name = "PixelView"
 	_view.texture = _viewport.get_texture()
-	_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var soft := ShaderMaterial.new()
+	soft.shader = SOFT_PIXEL
+	soft.set_shader_parameter(&"softness", pixel_softness)
+	_view.material = soft
 	_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_view.stretch_mode = TextureRect.STRETCH_SCALE
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -523,6 +531,8 @@ func _layout_view() -> void:
 	if _viewport.size != cells:
 		_viewport.size = cells
 	_pixel_scale = factor
+	(_view.material as ShaderMaterial).set_shader_parameter(&"source_size", Vector2(cells))
+	(_view.material as ShaderMaterial).set_shader_parameter(&"softness", pixel_softness)
 	_view.size = Vector2(cells * factor)
 	_view.position = Vector2(0, floorf(_strip.size.y - _view.size.y))
 
