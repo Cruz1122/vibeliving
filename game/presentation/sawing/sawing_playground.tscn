@@ -31,7 +31,7 @@ offset_right = 900.0
 offset_bottom = 90.0
 theme_type_variation = &"HeaderLabel"
 theme_override_font_sizes/font_size = 40
-text = "Aserrado · playground"
+text = "El Aserrador · playground"
 
 [node name="Help" type="Label" parent="."]
 layout_mode = 0
@@ -41,7 +41,7 @@ offset_right = 900.0
 offset_bottom = 180.0
 theme_type_variation = &"MutedLabel"
 theme_override_font_sizes/font_size = 20
-text = "Valores de prueba (los reales los calcula R2). Alterna ← → o clic izquierdo/derecho sobre la franja. Esc: rendirse."
+text = "Frases y tiempos de prueba (las frases son de R5 y los tiempos de R2). Escribe la palabra de la burbuja antes de que se acabe el tiempo. Esc: salir."
 autowrap_mode = 3
 
 [node name="Controls" type="PanelContainer" parent="."]
@@ -69,13 +69,13 @@ theme_override_constants/separation = 14
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-text = "Empezar partida (start_match)"
+text = "Empezar reunión (start_meeting)"
 
 [node name="Cancel" type="Button" parent="Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-text = "R1 cancela (cancel_match)"
+text = "R1 cancela (cancel_meeting)"
 
 [node name="LogTitle" type="Label" parent="Buttons"]
 layout_mode = 2

@@ -1,25 +1,30 @@
 extends SceneTree
-## Headless tests for the sawing minigame core (#24).
+## Headless tests for "El Aserrador" (#24).
 ## Contract: docs/contracts/presentation_sawing.md (#23, proposed).
 ## Run: godot --headless --path . -s res://game/presentation/sawing/tests/test_sawing_minigame.gd
 
 const GAME_PATH := "res://game/presentation/sawing/sawing_minigame.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/sawing/sawing_playground.tscn"
+const LINES: Array[Dictionary] = [
+	{"speaker": "Accionista", "text": "Todo se guarda en la", "word": "nube"},
+	{"speaker": "Accionista", "text": "Y luego hacemos un...", "word": "Deploy", "blurt": "¿Arepa?"},
+	{"speaker": "", "text": "", "word": "API"},
+]
 
 var _failures: int = 0
+var _words: Array = []
 var _finished: Array = []
 var _cancelled: Array = []
 
 
 func _initialize() -> void:
-	root.size = Vector2i(1920, 1080)
 	await _test_idle_and_layout()
-	await _test_player_wins()
-	await _test_opponent_wins_and_tie()
-	await _test_head_start_and_cancel()
-	await _test_clamping()
-	await _test_reproducible()
-	await _test_countdown_and_result_delay()
+	await _test_all_hits()
+	await _test_misses()
+	await _test_deadline_and_determinism()
+	await _test_normalize_and_input()
+	await _test_cancel_and_invalid()
+	await _test_pacing_defaults()
 	await _test_playground()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
@@ -29,167 +34,179 @@ func _initialize() -> void:
 func _test_idle_and_layout() -> void:
 	var game: Control = _spawn()
 	await _frames(2)
-	_check(not game.is_running() and game.get_phase_name() == "idle", "opens idle, waiting for a match")
-	var screen: Vector2 = root.get_visible_rect().size  # headless ignores root.size
-	_check(is_equal_approx(game.size.y, screen.y * 0.4) and is_equal_approx(game.size.x, screen.x), "strip is the full-width bottom 40 % of the screen")
-	_check(is_equal_approx(game.position.y, screen.y * 0.6), "strip is anchored to the bottom")
+	_check(not game.is_running() and game.get_phase_name() == "idle", "opens idle, waiting for a meeting")
+	var screen: Vector2 = root.get_visible_rect().size   # headless ignores root.size
+	var strip: Control = game.get_node("Strip")
+	_check(is_equal_approx(strip.size.y, screen.y * 0.3) and is_equal_approx(strip.size.x, screen.x), "strip is the full-width bottom 30 % of the screen")
+	_check(is_equal_approx(strip.global_position.y, screen.y * 0.7), "strip is anchored to the bottom")
+	_check(game.mouse_filter == Control.MOUSE_FILTER_IGNORE and strip.mouse_filter == Control.MOUSE_FILTER_STOP, "only the strip blocks the mouse; the 3D view stays usable")
 	var viewport: SubViewport = game.find_child("PixelViewport", true, false)
 	var view: TextureRect = game.find_child("PixelView", true, false)
-	_check(viewport.size == Vector2i(320, 72), "pixel art renders at 320x72 in a SubViewport")
-	_check(view.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "pixel view uses Nearest filtering")
-	_check(game.get_pixel_scale() == 6 and view.size == Vector2(1920, 432), "pixel art is scaled by a whole factor (x6 at 1080p)")
-	game.saw_key(true)
-	game.saw_key(false)
-	_check(game.get_woods(&"player") == 0.0, "strokes are ignored while idle")
-	game.cancel_match()
-	_check(_cancelled.is_empty(), "cancel_match while idle emits nothing")
-	_cleanup(game)
+	_check(viewport.size == Vector2i(320, 54) and view.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "pixel art renders at 320x54 with Nearest filtering")
+	var factor: int = game.get_pixel_scale()
+	_check(factor >= 1 and view.size == Vector2(320, 54) * factor, "pixel art is scaled by a whole factor (x%d)" % factor)
+	game.type_letter("n")
+	_check(game.get_typed_count() == 0, "typing is ignored while idle")
+	game.cancel_meeting()
+	_check(_cancelled.is_empty(), "cancel_meeting while idle emits nothing")
+	game.free()
 
 
-func _test_player_wins() -> void:
+func _test_all_hits() -> void:
 	var game: Control = _spawn()
 	await _frames(1)
-	game.start_match(&"m1", &"client_meeting", "Tú", "Cliente", 0.0, 0.0, 1.0, 0.0, 5, 0.0)
-	_check(game.is_running() and game.get_phase_name() == "countdown", "start_match begins with the countdown")
-	await _frames(2)
-	_check(game.get_phase_name() == "running", "race starts after the countdown")
-	_check(_counter(game, "player") == "Maderas: 0/5", "counter shows Maderas: 0/5")
-	game.saw_key(true)
-	game.saw_key(true)
-	game.saw_key(true)
-	_check(game.get_woods(&"player") == 0.0, "first press grabs the saw; repeating a side does nothing")
-	_alternate(game, 8)
-	_check(is_equal_approx(game.get_woods(&"player"), 1.0), "8 alternations cut one wood at power 1")
-	_check(_counter(game, "player") == "Maderas: 1/5", "counter updates to Maderas: 1/5")
-	_alternate(game, 32)
-	_check(_finished == [[&"m1", &"player", 5, 0]], "reaching the goal emits match_finished(id, player, 5, 0)")
-	_check(not game.is_running(), "match ends after the result")
-	_alternate(game, 8)
-	_check(_finished.size() == 1, "match_finished is emitted exactly once")
-	_cleanup(game)
+	game.start_meeting(&"m1", &"project_meeting", LINES, 2.0, 0.5)
+	_check(game.get_phase_name() == "typing" and game.get_line_index() == 0, "with no pacing the first thought bubble is up at once")
+	_check(_label(game, "WoodPill") == "Maderas: 0/3", "counter shows Maderas: 0/3")
+	_check(game.find_child("ThoughtBubble", true, false).visible and game.find_child("SpeechBubble", true, false).visible, "speech and thought bubbles are shown")
+	_check(_sentence(game) == "Todo se guarda en la…", "the sentence ends in … without the missing word")
+	_check(is_equal_approx(game.get_word_seconds(), 4.0), "time per word = base + per letter x letters (2 + 0.5 x 4)")
+	_type(game, "nub")
+	_check(game.get_typed_count() == 3 and is_equal_approx(_bar(game), 0.75), "each correct letter advances the cut bar")
+	_type(game, "e")
+	_check(_words == [[&"m1", 0, true]], "typing the whole word is a hit")
+	_check(game.get_reaction_text() == "¡Nube!", "the player interrupts with the word")
+	_check(_label(game, "WoodPill") == "Maderas: 1/3", "a hit cuts one wood")
+	game.advance(0.0)
+	_check(_sentence(game) == "Y luego hacemos un…", "a trailing ... in the text is replaced by a single …")
+	_type(game, "DEPLOY")
+	game.advance(0.0)
+	_type(game, "api")
+	game.advance(0.0)
+	_check(_finished == [[&"m1", 3, 0]], "three hits: meeting_finished(id, 3, 0)")
+	_check(not game.is_running(), "meeting ends after the summary")
+	game.free()
 
 
-func _test_opponent_wins_and_tie() -> void:
+func _test_misses() -> void:
 	var game: Control = _spawn()
 	await _frames(1)
-	game.start_match(&"m2", &"team_meeting", "Tú", "Empleado", 0.0, 0.0, 1.0, 10.0, 5, 0.0)
-	await create_timer(1.2).timeout
-	_check(_finished.size() == 1 and _finished[0][0] == &"m2" and _finished[0][1] == &"opponent", "a fast opponent (pace 10) wins")
-	_check(_finished[0][3] == 5, "opponent result counts whole woods")
-
-	_finished.clear()
-	game.start_match(&"m3", &"client_meeting", "Tú", "Cliente", 2.0, 2.0, 1.0, 0.0, 5, 0.3)
-	await create_timer(0.8).timeout
-	_check(_finished == [[&"m3", &"tie", 2, 2]], "equal whole woods at the time limit is a tie")
-
-	_finished.clear()
-	game.start_match(&"m4", &"client_meeting", "Tú", "Cliente", 2.0, 2.0, 1.0, 0.0, 5, 0.3)
-	await _frames(2)
-	_alternate(game, 4)  # half a wood: partial woods do not break the tie
-	await create_timer(0.8).timeout
-	_check(_finished.size() == 1 and _finished[0][1] == &"tie", "a partial wood does not break a tie")
-
-	_finished.clear()
-	game.start_match(&"m5", &"client_meeting", "Tú", "Cliente", 3.0, 1.0, 1.0, 0.0, 5, 0.3)
-	await create_timer(0.8).timeout
-	_check(_finished == [[&"m5", &"player", 3, 1]], "more whole woods at the time limit wins")
-	_cleanup(game)
+	game.start_meeting(&"m2", &"daily", LINES, 2.0, 0.5)
+	_type(game, "nx")
+	_check(_words == [[&"m2", 0, false]], "a wrong letter is an immediate miss")
+	_check(game.get_reaction_text() != "¡Nube!" and not game.get_reaction_text().is_empty(), "the player blurts an unrelated word")
+	_type(game, "e")
+	_check(_words.size() == 1, "letters during the reaction do not count")
+	game.advance(0.0)
+	_type(game, "q")
+	_check(game.get_reaction_text() == "¿Arepa?", "the line's own blurt is used when given")
+	game.advance(0.0)
+	game.advance(10.0)
+	_check(_words.back() == [&"m2", 2, false], "letting the time run out is a miss")
+	_check(_finished == [[&"m2", 0, 3]], "meeting_finished counts the misses")
+	game.free()
 
 
-func _test_head_start_and_cancel() -> void:
+func _test_deadline_and_determinism() -> void:
 	var game: Control = _spawn()
 	await _frames(1)
-	game.start_match(&"h1", &"client_meeting", "Tú", "Cliente", 5.0, 0.0, 1.0, 0.0, 5, 0.0)
-	await _frames(3)
-	_check(_finished == [[&"h1", &"player", 5, 0]], "a head start at the goal ends right after the countdown")
+	var one: Array[Dictionary] = [{"speaker": "A", "text": "B", "word": "deploy"}]
+	game.start_meeting(&"d1", &"project_meeting", one, 1.0, 0.0)
+	game.advance(0.6)
+	_type(game, "dep")
+	game.advance(0.5)   # crosses the 1.0 s deadline
+	_type(game, "loy")
+	_check(_words == [[&"d1", 0, false]], "letters after the deadline do not count")
 
-	game.start_match(&"c1", &"client_meeting", "Tú", "Cliente", 0.0, 0.0, 1.0, 0.0, 5, 0.0)
-	await _frames(2)
-	var event := InputEventAction.new()
-	event.action = &"ui_cancel"
-	event.pressed = true
-	root.push_input(event)
-	await _frames(1)
-	_check(_cancelled == [[&"c1", &"player"]], "ui_cancel during the race forfeits: match_cancelled(id, player)")
-
-	game.start_match(&"c2", &"client_meeting", "Tú", "Cliente", 0.0, 0.0, 1.0, 0.0, 5, 0.0)
-	game.start_match(&"c3", &"client_meeting", "Tú", "Cliente", 0.0, 0.0, 1.0, 0.0, 5, 0.0)
-	_check(_cancelled.back() == [&"c2", &"system"], "starting while running cancels the old match with system")
-	game.cancel_match()
-	_check(_cancelled.back() == [&"c3", &"system"] and not game.is_running(), "cancel_match emits match_cancelled(id, system)")
-	_check(_finished.size() == 1, "a cancelled match never emits match_finished")
-
-	game.start_match(&"k1", &"client_meeting", "Tú", "Cliente", 0.0, 0.0, 1.0, 0.0, 5, 0.0)
-	await _frames(2)
-	var left := InputEventAction.new()
-	left.action = &"ui_left"
-	left.pressed = true
-	var right := InputEventAction.new()
-	right.action = &"ui_right"
-	right.pressed = true
-	for i in 9:
-		root.push_input(left if i % 2 == 0 else right)
-	await _frames(1)
-	_check(is_equal_approx(game.get_woods(&"player"), 1.0), "ui_left / ui_right input events saw too")
-	game.cancel_match()
-	_cleanup(game)
-
-
-func _test_clamping() -> void:
-	var game: Control = _spawn()
-	await _frames(1)
-	game.start_match(&"", &"client_meeting", "", "", 0.0, 0.0, 1.0, 0.0, 5, 0.0)
-	_check(not game.is_running(), "empty match_id does not start (warning)")
-	game.start_match(&"x1", &"party", "", "  ", -3.0, -1.0, 0.0, -2.0, 0, -5.0)
-	_check(game.is_running(), "invalid values still start a match")
-	_check(game.get_woods(&"player") == 0.0 and game.get_woods(&"opponent") == 0.0, "negative head starts clamp to 0")
-	await _frames(2)
-	_check(_counter(game, "player") == "Maderas: 0/1", "wood_goal 0 clamps to 1")
-	_check((game.find_child("PlayerPanel", true, false).find_child("Name", true, false) as Label).text == "—", "empty labels show —")
-	_alternate(game, 81)
-	_check(_finished.size() == 1 and _finished[0][1] == &"player", "power 0 clamps to 0.1 (80 strokes for one wood)")
-	_cleanup(game)
-
-
-func _test_reproducible() -> void:
-	var results: Array[float] = []
-	for run in 2:
-		var game: Control = _spawn()
+	# Same inputs at the same moments, different frame partitions -> same result.
+	var results: Array = []
+	for steps in [[1.0], [0.25, 0.25, 0.25, 0.25], [0.01]]:
+		var g: Control = _spawn()
 		await _frames(1)
-		game.start_match(&"same_seed", &"client_meeting", "Tú", "Cliente", 0.0, 0.0, 1.0, 0.5, 99, 0.0)
-		await _frames(1)
-		for i in 180:
-			game._process(1.0 / 60.0)  # fixed steps: same inputs -> same result
-		results.append(game.get_woods(&"opponent"))
-		game.cancel_match()
-		_cleanup(game)
-	_check(is_equal_approx(results[0], results[1]) and results[0] > 0.0, "same match_id gives the same opponent progress (seeded wobble)")
+		g.intro_seconds = 0.5
+		g.speak_seconds = 0.5
+		g.start_meeting(&"same", &"project_meeting", one, 1.0, 0.0)
+		var elapsed: float = 0.0
+		while elapsed < 1.6 - 0.0001:   # intro 0.5 + speak 0.5 + 0.6 into typing
+			var dt: float = steps[0] if steps.size() == 1 else steps[int(elapsed * 4.0) % steps.size()]
+			dt = minf(dt, 1.6 - elapsed)
+			g.advance(dt)
+			elapsed += dt
+		_type(g, "deplo")
+		g.advance(0.5)   # past the deadline (1.0 s of typing)
+		_type(g, "y")
+		results.append([g.get_phase_name(), g.get_hits(), g.get_misses()])
+		g.free()
+	_check(results[0] == results[1] and results[1] == results[2] and results[0][2] == 1, "frame partitioning never changes the result (%s)" % str(results))
+	game.free()
 
 
-func _test_countdown_and_result_delay() -> void:
+func _test_normalize_and_input() -> void:
+	var script: GDScript = load("res://game/presentation/sawing/scripts/sawing_minigame.gd")
+	_check(script.normalize("Compilación") == "compilacion" and script.normalize("Back-end 2") == "backend2", "matching ignores case, accents and punctuation")
+	_check(script.normalize("Ñandú") == "ñandu", "ñ stays a letter")
+	var game: Control = _spawn()
+	await _frames(1)
+	game.start_meeting(&"k1", &"project_meeting", [{"speaker": "A", "text": "B", "word": "Función"}], 5.0, 0.0)
+	_type(game, "FUNCI")
+	game.type_letter("-")
+	game.type_letter(" ")
+	_check(game.get_typed_count() == 5 and _words.is_empty(), "keys that are not letters are ignored")
+	game.type_letter("ó")
+	game.type_letter("n")
+	_check(_words == [[&"k1", 0, true]], "accented letters match their plain form")
+	game.free()
+
+	var keyed: Control = _spawn()
+	await _frames(1)
+	keyed.start_meeting(&"k2", &"project_meeting", [{"speaker": "A", "text": "B", "word": "ok"}], 5.0, 0.0)
+	for ch in ["o", "k"]:
+		var key := InputEventKey.new()
+		key.pressed = true
+		key.unicode = ch.unicode_at(0)
+		key.keycode = OS.find_keycode_from_string(ch.to_upper())
+		root.push_input(key)
+	await _frames(1)
+	_check(_words == [[&"k2", 0, true]], "real key events type into the bubble")
+	keyed.free()
+
+
+func _test_cancel_and_invalid() -> void:
+	var game: Control = _spawn()
+	await _frames(1)
+	game.start_meeting(&"c1", &"project_meeting", LINES, 2.0, 0.5)
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	root.push_input(esc)
+	await _frames(1)
+	_check(_cancelled == [[&"c1", &"player"]], "ui_cancel leaves: meeting_cancelled(id, player)")
+	game.start_meeting(&"c2", &"project_meeting", LINES, 2.0, 0.5)
+	game.start_meeting(&"c3", &"project_meeting", LINES, 2.0, 0.5)
+	_check(_cancelled.back() == [&"c2", &"system"], "starting while running cancels the old meeting with system")
+	game.cancel_meeting()
+	_check(_cancelled.back() == [&"c3", &"system"] and _finished.is_empty(), "cancel_meeting emits only meeting_cancelled")
+
+	game.start_meeting(&"", &"daily", LINES, 1.0, 1.0)
+	_check(not game.is_running(), "empty meeting_id does not start (warning)")
+	game.start_meeting(&"x0", &"daily", [], 1.0, 1.0)
+	_check(not game.is_running(), "no lines: not started (warning)")
+	game.start_meeting(&"x1", &"party", [{"speaker": "A", "text": "B", "word": "!!"}, {"speaker": "A", "text": "B", "word": "git"}], -1.0, -1.0)
+	_check(game.is_running() and _label(game, "WoodPill") == "Maderas: 0/1", "a line without letters is skipped; unknown context still runs")
+	_check(is_equal_approx(game.get_word_seconds(), 0.5), "negative times clamp, and 0 + 0 gives 0.5 s")
+	_check(_speaker(game) == "A", "speaker is shown")
+	game.cancel_meeting()
+	game.free()
+
+
+func _test_pacing_defaults() -> void:
 	var game: Control = _spawn(false)
 	await _frames(1)
-	_check(game.countdown_seconds == 3.0 and game.result_seconds == 2.0 and game.strokes_per_wood == 8, "provisional defaults: 3 s countdown, 2 s result, 8 strokes")
-	game.countdown_seconds = 0.2
-	game.result_seconds = 0.3
-	game.start_match(&"d1", &"client_meeting", "Tú", "Cliente", 0.0, 0.0, 1.0, 0.0, 1, 0.0)
-	game.saw_key(true)
-	game.saw_key(false)
-	_check(game.get_woods(&"player") == 0.0, "strokes during the countdown do not count")
-	await create_timer(0.35).timeout
-	_check(game.get_phase_name() == "running", "race runs after the countdown")
-	_alternate(game, 9)
-	_check(game.get_phase_name() == "result" and _finished.is_empty(), "result is shown before the signal")
-	_check((game.find_child("Banner", true, false) as Label).text == "¡Ganaste!", "result banner says ¡Ganaste!")
-	await create_timer(0.5).timeout
-	_check(_finished.size() == 1, "match_finished arrives after the result screen")
-	game.start_match(&"d2", &"client_meeting", "Tú", "Cliente", 0.0, 0.0, 1.0, 0.0, 1, 0.0)
-	await create_timer(0.35).timeout
-	_alternate(game, 9)
-	game.cancel_match()
-	await create_timer(0.5).timeout
-	_check(_finished.size() == 1 and _cancelled.back() == [&"d2", &"system"], "cancelling on the result screen emits only match_cancelled")
-	_cleanup(game)
+	_check(game.intro_seconds == 2.0 and game.speak_seconds == 1.2 and game.feedback_seconds == 1.2 and game.summary_seconds == 2.0, "provisional pacing: 2 / 1.2 / 1.2 / 2 s")
+	game.start_meeting(&"p1", &"project_meeting", LINES, 2.0, 0.5)
+	_check(game.get_phase_name() == "intro" and game.find_child("Banner", true, false).visible, "intro banner first")
+	game.advance(2.0)
+	_check(game.get_phase_name() == "speak" and not game.find_child("ThoughtBubble", true, false).visible, "the sentence appears before the thought bubble")
+	_type(game, "nube")
+	_check(game.get_typed_count() == 0, "typing during the sentence does not count")
+	game.advance(1.2)
+	_check(game.get_phase_name() == "typing", "thought bubble after the sentence")
+	_type(game, "nube")
+	_check(game.get_phase_name() == "feedback" and game.find_child("ReactionBubble", true, false).visible, "reaction bubble after a word")
+	game.advance(1.2)
+	_check(game.get_phase_name() == "speak" and game.get_line_index() == 1, "next line after the reaction")
+	game.cancel_meeting()
+	game.free()
 
 
 func _test_playground() -> void:
@@ -197,50 +214,58 @@ func _test_playground() -> void:
 	root.add_child(playground)
 	await _frames(2)
 	var game: Control = playground.get_node("%SawingMinigame")
-	_check(playground.get_node_or_null("Controls/List/WoodGoal") is SpinBox, "playground exposes editable parameters")
-	(playground.get_node("Controls/List/WoodGoal") as SpinBox).value = 3
+	_check(playground.get_node_or_null("Controls/List/SecondsPerLetter") is SpinBox, "playground exposes editable times")
 	playground.get_node("%Start").pressed.emit()
-	_check(game.is_running(), "playground starts a match")
+	_check(game.is_running(), "playground starts a meeting")
 	playground.get_node("%Cancel").pressed.emit()
-	_check(not game.is_running() and (playground.get_node("%ResultLog") as Label).text.contains("match_cancelled"), "playground cancels and logs the signal")
+	_check(not game.is_running() and (playground.get_node("%ResultLog") as Label).text.contains("meeting_cancelled"), "playground cancels and logs the signal")
 	playground.free()
 
 
 # --- Helpers ------------------------------------------------------------------
 
 func _spawn(fast: bool = true) -> Control:
+	_words.clear()
 	_finished.clear()
 	_cancelled.clear()
 	var game: Control = (load(GAME_PATH) as PackedScene).instantiate()
 	if fast:
-		game.countdown_seconds = 0.0
-		game.result_seconds = 0.0
+		game.intro_seconds = 0.0
+		game.speak_seconds = 0.0
+		game.feedback_seconds = 0.0
+		game.summary_seconds = 0.0
 	root.add_child(game)
-	game.match_finished.connect(func(id: StringName, w: StringName, p: int, o: int) -> void: _finished.append([id, w, p, o]))
-	game.match_cancelled.connect(func(id: StringName, reason: StringName) -> void: _cancelled.append([id, reason]))
+	game.set_process(false)   # tests drive time with advance()
+	game.word_resolved.connect(func(id: StringName, i: int, hit: bool) -> void: _words.append([id, i, hit]))
+	game.meeting_finished.connect(func(id: StringName, h: int, m: int) -> void: _finished.append([id, h, m]))
+	game.meeting_cancelled.connect(func(id: StringName, reason: StringName) -> void: _cancelled.append([id, reason]))
 	return game
 
 
-func _alternate(game: Control, strokes: int) -> void:
-	# One extra press first so the stroke count is exact (the first press grabs the saw).
-	var left: bool = true
-	game.saw_key(left)
-	for i in strokes:
-		left = not left
-		game.saw_key(left)
+func _type(game: Control, text: String) -> void:
+	for ch in text:
+		game.type_letter(ch)
 
 
-func _counter(game: Control, side: String) -> String:
-	return (game.find_child("%sPanel" % side.capitalize(), true, false).find_child("Count", true, false) as Label).text
+func _label(game: Control, pill: String) -> String:
+	return (game.find_child(pill, true, false).find_child("Text", true, false) as Label).text
+
+
+func _sentence(game: Control) -> String:
+	return (game.find_child("SpeechBubble", true, false).get_child(0).get_child(1) as Label).text
+
+
+func _speaker(game: Control) -> String:
+	return (game.find_child("SpeechBubble", true, false).get_child(0).get_child(0) as Label).text
+
+
+func _bar(game: Control) -> float:
+	return (game.find_child("CutProgress", true, false) as ProgressBar).value
 
 
 func _frames(count: int) -> void:
 	for i in count:
 		await process_frame
-
-
-func _cleanup(game: Control) -> void:
-	game.free()
 
 
 func _check(condition: bool, label: String) -> void:

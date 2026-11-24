@@ -1,64 +1,62 @@
 extends Control
-## Sawing minigame (GCD "Sawing meetings", Figure 5): a pixel-art strip at the bottom
-## of the screen where the player and an opponent saw wood. It runs the visual race
-## (countdown, input, opponent pace, wood count, timer, tie) and reports the result.
-## It never decides what winning means: every value arrives in [method start_match]
-## and the consequences belong to R2. Contract: docs/contracts/presentation_sawing.md
-## (#23, proposed). Every value the GCD leaves open is an @export marked PROVISIONAL.
+## "El Aserrador" (GCD "Sawing meetings", Figure 5, team redesign of 2026-11-18).
+## During a meeting the characters say sentences that end in "..." without their last
+## word (always a software word). A thought bubble shows that word and the player
+## interrupts by typing it letter by letter before the time runs out. A wrong letter
+## or the timeout is a miss and the player blurts an unrelated word. It looks like
+## first-person sawing: each letter is a saw stroke and each hit cuts one wood.
 ##
-## Provisional input (replaceable, see [method saw_key]): alternate ui_left / ui_right
-## (or left / right mouse clicks). Each alternation is one stroke; repeating the same
-## side does nothing. When R1 adds dedicated `saw_*` actions, only
-## [member left_action] / [member right_action] change.
+## It only shows the lines it receives, reads the typing, times each word and reports
+## hits / misses. Consequences (price, quality, relationship) belong to R2; the lines
+## to R5. Contract: docs/contracts/presentation_sawing.md (#23, proposed).
+## Every value the design leaves open is an @export marked PROVISIONAL.
 
-## A side reached the goal or the time ran out. [param winner] is &"player",
-## &"opponent" or &"tie". Woods are whole woods including head starts.
-signal match_finished(match_id: StringName, winner: StringName, player_woods: int, opponent_woods: int)
-## The player gave up (&"player") or R1 cancelled / restarted the match (&"system").
-signal match_cancelled(match_id: StringName, reason: StringName)
+## A word ended: typed (hit), wrong letter or timeout (miss). In line order.
+signal word_resolved(meeting_id: StringName, line_index: int, hit: bool)
+## After the last line and the summary. hits + misses = number of valid lines.
+signal meeting_finished(meeting_id: StringName, hits: int, misses: int)
+## The player left (&"player") or R1 cancelled / restarted the meeting (&"system").
+signal meeting_cancelled(meeting_id: StringName, reason: StringName)
 
-enum Phase { IDLE, COUNTDOWN, RUNNING, RESULT }
+enum Phase { IDLE, INTRO, SPEAK, TYPING, FEEDBACK, SUMMARY }
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PixelScene = preload("res://game/presentation/sawing/scripts/sawing_pixel_scene.gd")
-const CONTEXTS: Array[StringName] = [&"team_meeting", &"client_meeting"]
+const CONTEXTS: Array[StringName] = [&"project_meeting", &"daily"]
+const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
+## What the player says on a miss when the line brings no blurt. Placeholder, not
+## content. # PROVISIONAL (R5: blurts)
+const BLURTS: PackedStringArray = ["¿Papaya?", "¡Calcetín!", "¿Pingüino?", "¡Mermelada!", "¿Trombón?", "¡Croqueta!", "¿Helicóptero?", "¡Lentejas!"]
 
 ## Fraction of the screen height used by the strip. # PROVISIONAL (R5: strip height)
-@export_range(0.2, 0.6, 0.01) var strip_height_ratio: float = 0.4
-## Strokes needed for one wood at power 1. # PROVISIONAL (R5: difficulty)
-@export var strokes_per_wood: int = 8
-## Seconds of countdown before the race (not counted). # PROVISIONAL (R5: duration)
-@export var countdown_seconds: float = 3.0
-## Seconds the result stays on screen before the result signal. # PROVISIONAL (R5)
-@export var result_seconds: float = 2.0
-## Opponent pace wobble (± fraction, changes every second). # PROVISIONAL (R5: opponent behavior)
-@export var opponent_wobble: float = 0.2
-## Input actions for the two alternating strokes. # PROVISIONAL (R5: sawing controls)
-@export var left_action: StringName = &"ui_left"
-@export var right_action: StringName = &"ui_right"
-## Turns off sawdust and the saw tween.
+@export_range(0.15, 0.5, 0.01) var strip_height_ratio: float = 0.3
+## Seconds of "get ready" before the first line. # PROVISIONAL (R5: pacing)
+@export var intro_seconds: float = 2.0
+## Seconds a sentence takes to appear before the thought bubble. # PROVISIONAL (R5)
+@export var speak_seconds: float = 1.2
+## Seconds the hit / miss reaction stays before the next line. # PROVISIONAL (R5)
+@export var feedback_seconds: float = 1.2
+## Seconds of the summary before meeting_finished. # PROVISIONAL (R5)
+@export var summary_seconds: float = 2.0
+## Turns off sawdust, the falling log, the shake and the typing-in of sentences.
 @export var reduce_motion: bool = false
 
 var _phase: Phase = Phase.IDLE
-var _match_id: StringName = &""
-var _context: StringName = &"client_meeting"
-var _labels: PackedStringArray = ["—", "—"]
-var _power: float = 1.0
-var _pace: float = 0.25
-var _goal: int = 5
-var _duration: float = 30.0
-var _woods: Dictionary[StringName, float] = {&"player": 0.0, &"opponent": 0.0}
-var _last_key: int = 0          # -1 left, 1 right, 0 none
 var _phase_time: float = 0.0
-var _elapsed: float = 0.0
-var _rng := RandomNumberGenerator.new()
-var _wobble_second: int = -1
-var _wobble_factor: float = 1.0
-var _winner: StringName = &""
-var _player_saw: float = 0.0
-var _player_saw_target: float = 0.0
-var _opponent_saw_time: float = 0.0
+var _meeting_id: StringName = &""
+var _context: StringName = &"project_meeting"
+var _lines: Array[Dictionary] = []     # {speaker, text, word, target, blurt}
+var _seconds_base: float = 1.5
+var _seconds_per_letter: float = 0.45
+var _index: int = 0
+var _typed: int = 0
+var _hits: int = 0
+var _misses: int = 0
+var _last_hit: bool = false
+var _saw_side: float = 1.0
+var _saw: float = 0.0
 
+var _strip: Control
 var _viewport: SubViewport
 var _pixels: Node2D
 var _view: TextureRect
@@ -66,167 +64,236 @@ var _ui: Dictionary = {}
 
 
 func _ready() -> void:
-	anchor_left = 0.0
-	anchor_right = 1.0
-	anchor_top = 1.0 - strip_height_ratio
-	anchor_bottom = 1.0
-	offset_left = 0
-	offset_right = 0
-	offset_top = 0
-	offset_bottom = 0
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	clip_contents = true
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build()
-	resized.connect(_layout_view)
-	_layout_view()
 	_refresh_ui()
 
 
 # --- Public API (contract presentation_sawing.md) ------------------------------
 
-## Starts a race with the values R1 receives from R2. Starting while a match runs
-## cancels the old one with &"system".
-func start_match(match_id: StringName, context: StringName, player_label: String, opponent_label: String,
-		player_head_start: float = 0.0, opponent_head_start: float = 0.0, player_power: float = 1.0,
-		opponent_pace: float = 0.25, wood_goal: int = 5, duration_seconds: float = 30.0) -> void:
-	if match_id == &"":
-		push_warning("SawingMinigame.start_match: empty match_id; not started.")
+## Starts a meeting. [param lines]: {speaker, text, word, blurt?} in order (R5
+## content). Time per word = seconds_base + seconds_per_letter x letters (R2).
+func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
+		seconds_base: float = 1.5, seconds_per_letter: float = 0.45) -> void:
+	if meeting_id == &"":
+		push_warning("SawingMinigame.start_meeting: empty meeting_id; not started.")
+		return
+	var valid: Array[Dictionary] = []
+	for i in lines.size():
+		if not lines[i] is Dictionary:
+			push_warning("SawingMinigame.start_meeting: line %d is not a Dictionary; skipped." % i)
+			continue
+		var line: Dictionary = lines[i]
+		var word: String = String(line.get("word", "")).strip_edges()
+		var target: String = normalize(word)
+		if target.is_empty():
+			push_warning("SawingMinigame.start_meeting: line %d has no word; skipped." % i)
+			continue
+		valid.append({
+			"speaker": _or_dash(String(line.get("speaker", ""))),
+			"text": _or_dash(String(line.get("text", "")).strip_edges().trim_suffix("…").trim_suffix("...")),
+			"word": word,
+			"target": target,
+			"blurt": String(line.get("blurt", "")).strip_edges(),
+		})
+	if valid.is_empty():
+		push_warning("SawingMinigame.start_meeting: no valid lines; not started.")
 		return
 	if is_running():
-		cancel_match()
+		cancel_meeting()
 	if not CONTEXTS.has(context):
-		push_warning("SawingMinigame.start_match: unknown context '%s'; using client_meeting." % context)
-		context = &"client_meeting"
-	_match_id = match_id
+		push_warning("SawingMinigame.start_meeting: unknown context '%s'; using project_meeting." % context)
+		context = &"project_meeting"
+	if seconds_base < 0.0 or seconds_per_letter < 0.0:
+		push_warning("SawingMinigame.start_meeting: negative times clamped to 0.")
+	_seconds_base = maxf(seconds_base, 0.0)
+	_seconds_per_letter = maxf(seconds_per_letter, 0.0)
+	if _seconds_base == 0.0 and _seconds_per_letter == 0.0:
+		push_warning("SawingMinigame.start_meeting: both times are 0; each word gets 0.5 s.")
+		_seconds_base = 0.5
+	_meeting_id = meeting_id
 	_context = context
-	_labels = PackedStringArray([_or_dash(player_label), _or_dash(opponent_label)])
-	_woods[&"player"] = _clamped(player_head_start, 0.0, "player_head_start")
-	_woods[&"opponent"] = _clamped(opponent_head_start, 0.0, "opponent_head_start")
-	_power = _clamped(player_power, 0.1, "player_power", true)
-	_pace = _clamped(opponent_pace, 0.0, "opponent_pace")
-	_duration = _clamped(duration_seconds, 0.0, "duration_seconds")
-	if wood_goal < 1:
-		push_warning("SawingMinigame.start_match: wood_goal %d clamped to 1." % wood_goal)
-	_goal = maxi(wood_goal, 1)
-	_rng.seed = hash(String(match_id))
-	_wobble_second = -1
-	_last_key = 0
-	_elapsed = 0.0
-	_winner = &""
-	_player_saw_target = 0.0
-	_set_phase(Phase.COUNTDOWN)
+	_lines = valid
+	_index = 0
+	_typed = 0
+	_hits = 0
+	_misses = 0
+	_set_phase(Phase.INTRO)
+	_settle()
 
 
-## Stops the running match. Emits match_cancelled(match_id, &"system"). No effect when idle.
-func cancel_match() -> void:
+## Stops the running meeting: meeting_cancelled(id, &"system"). No effect when idle.
+func cancel_meeting() -> void:
 	_cancel(&"system")
 
 
-## true between start_match and the result / cancel signal.
 func is_running() -> bool:
 	return _phase != Phase.IDLE
 
 
-## Woods cut so far by &"player" or &"opponent", including the partial wood.
-func get_woods(side: StringName) -> float:
-	return _woods.get(side, 0.0)
-
-
-## Current phase name for tests and the playground: idle, countdown, running, result.
-func get_phase_name() -> String:
-	return ["idle", "countdown", "running", "result"][_phase]
-
-
-## One press of the provisional input: left (true) or right (false). An alternation
-## counts as one stroke; pressing the same side again does nothing. Ignored outside
-## the race. Input events call this; tests and other input schemes can too.
-func saw_key(left: bool) -> void:
-	if _phase != Phase.RUNNING:
+## One typed character. Only counts while the thought bubble is up and before the
+## deadline. Case and accents are ignored; characters that are not letters or digits
+## are ignored too. A wrong letter is an immediate miss.
+func type_letter(letter: String) -> void:
+	if _phase != Phase.TYPING or letter.is_empty():
 		return
-	var key: int = -1 if left else 1
-	if key == _last_key:
+	var key: String = normalize(letter)
+	if key.is_empty():
 		return
-	var first: bool = _last_key == 0
-	_last_key = key
-	_player_saw_target = float(key)
-	if first:
-		return  # The first press only grabs the saw.
-	_woods[&"player"] += _power / float(maxi(strokes_per_wood, 1))
-	_pixels.puff(&"player")
-	_check_end(false)
+	var target: String = _lines[_index]["target"]
+	if key[0] != target[_typed]:
+		_resolve(false)
+		return
+	_typed += 1
+	_saw_side = -_saw_side
+	_pixels.puff()
+	if _typed >= target.length():
+		_resolve(true)
 	_refresh_ui()
 
 
-# --- Race --------------------------------------------------------------------
+## Moves the meeting forward by [param seconds], splitting the step at every phase
+## boundary, so the result never depends on how the time is divided into frames.
+func advance(seconds: float) -> void:
+	var left: float = seconds
+	var guard: int = 0
+	while _phase != Phase.IDLE and guard < 1000:
+		guard += 1
+		var remaining: float = _phase_duration() - _phase_time
+		if remaining <= 0.0:
+			_end_phase()
+			continue
+		if left <= 0.0:
+			break
+		var step: float = minf(left, remaining)
+		_phase_time += step
+		left -= step
+	_refresh_ui()
+
+
+## Lower case, accents removed, only letters and digits.
+static func normalize(text: String) -> String:
+	var out: String = ""
+	for ch in text.to_lower():
+		var c: String = ACCENTS.get(ch, ch)
+		if c == "ñ" or (c >= "a" and c <= "z") or (c >= "0" and c <= "9"):
+			out += c
+	return out
+
+
+# --- Read-only state for R1 and tests --------------------------------------------
+
+func get_phase_name() -> String:
+	return ["idle", "intro", "speak", "typing", "feedback", "summary"][_phase]
+
+
+func get_line_index() -> int:
+	return _index
+
+
+func get_typed_count() -> int:
+	return _typed
+
+
+func get_hits() -> int:
+	return _hits
+
+
+func get_misses() -> int:
+	return _misses
+
+
+## Seconds allowed for the current word.
+func get_word_seconds() -> float:
+	if _lines.is_empty():
+		return 0.0
+	return _seconds_base + _seconds_per_letter * String(_lines[mini(_index, _lines.size() - 1)]["target"]).length()
+
+
+## What the player said in the last reaction ("¡Deploy!" or the blurt).
+func get_reaction_text() -> String:
+	return (_ui["reaction_label"] as Label).text
+
+
+func get_pixel_scale() -> int:
+	return int(_view.size.x / PixelScene.BASE_SIZE.x) if _view != null else 0
+
+
+# --- Flow ----------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	advance(delta)
+	_saw = _saw_side if reduce_motion else move_toward(_saw, _saw_side if _phase == Phase.TYPING or _typed > 0 else 0.0, delta * 9.0)
+	_pixels.saw = _saw
+	_pixels.reduce_motion = reduce_motion
+
+
+func _phase_duration() -> float:
 	match _phase:
-		Phase.COUNTDOWN:
-			_phase_time += delta
-			if _phase_time >= countdown_seconds:
-				_set_phase(Phase.RUNNING)
-				_check_end(false)  # A head start may already reach the goal.
-		Phase.RUNNING:
-			_phase_time += delta
-			_elapsed += delta
-			_advance_opponent(delta)
-			_check_end(_duration > 0.0 and _elapsed >= _duration)
-		Phase.RESULT:
-			_phase_time += delta
-			if _phase_time >= result_seconds:
-				_finish()
-	_animate(delta)
-	_refresh_ui()
+		Phase.INTRO:
+			return intro_seconds
+		Phase.SPEAK:
+			return speak_seconds
+		Phase.TYPING:
+			return get_word_seconds()
+		Phase.FEEDBACK:
+			return feedback_seconds
+		Phase.SUMMARY:
+			return summary_seconds
+	return 0.0
 
 
-func _advance_opponent(delta: float) -> void:
-	var second: int = int(_elapsed)
-	if second != _wobble_second:
-		_wobble_second = second
-		_wobble_factor = 1.0 + _rng.randf_range(-opponent_wobble, opponent_wobble)
-	var before: float = _woods[&"opponent"]
-	_woods[&"opponent"] += _pace * _wobble_factor * delta
-	_opponent_saw_time += delta * (2.0 + _pace * 12.0)
-	if int(before * 8.0) != int(_woods[&"opponent"] * 8.0):
-		_pixels.puff(&"opponent")
+func _end_phase() -> void:
+	match _phase:
+		Phase.INTRO:
+			_set_phase(Phase.SPEAK)
+		Phase.SPEAK:
+			_typed = 0
+			_set_phase(Phase.TYPING)
+		Phase.TYPING:
+			_resolve(false)   # time is up
+		Phase.FEEDBACK:
+			_index += 1
+			_typed = 0
+			_set_phase(Phase.SPEAK if _index < _lines.size() else Phase.SUMMARY)
+		Phase.SUMMARY:
+			var id: StringName = _meeting_id
+			_set_phase(Phase.IDLE)
+			meeting_finished.emit(id, _hits, _misses)
 
 
-func _check_end(time_up: bool) -> void:
-	if _phase != Phase.RUNNING:
-		return
-	var player: int = int(floor(_woods[&"player"] + 0.0001))
-	var opponent: int = int(floor(_woods[&"opponent"] + 0.0001))
-	var player_done: bool = player >= _goal
-	var opponent_done: bool = opponent >= _goal
-	if not (player_done or opponent_done or time_up):
-		return
-	if player_done and not opponent_done:
-		_winner = &"player"
-	elif opponent_done and not player_done:
-		_winner = &"opponent"
-	elif player == opponent:
-		_winner = &"tie"   # Partial woods do not break a tie. # PROVISIONAL (R5: ties)
+## Runs zero-length phases right away (tests set the pacing to 0).
+func _settle() -> void:
+	advance(0.0)
+
+
+func _resolve(hit: bool) -> void:
+	_last_hit = hit
+	if hit:
+		_hits += 1
+		_pixels.drop_log()
 	else:
-		_winner = &"player" if player > opponent else &"opponent"
-	_set_phase(Phase.RESULT)
-	if result_seconds <= 0.0:
-		_finish()
+		_misses += 1
+		_pixels.jam()
+	var line: Dictionary = _lines[_index]
+	(_ui["reaction_label"] as Label).text = ("¡%s!" % String(line["word"]).capitalize()) if hit else _blurt(line)
+	_set_phase(Phase.FEEDBACK)
+	word_resolved.emit(_meeting_id, _index, hit)
 
 
-func _finish() -> void:
-	var id: StringName = _match_id
-	var woods: Array[int] = [_whole(&"player"), _whole(&"opponent")]
-	var winner: StringName = _winner
-	_set_phase(Phase.IDLE)
-	match_finished.emit(id, winner, woods[0], woods[1])
+func _blurt(line: Dictionary) -> String:
+	if not String(line["blurt"]).is_empty():
+		return line["blurt"]
+	return BLURTS[absi(hash(String(_meeting_id)) + _index) % BLURTS.size()]
 
 
 func _cancel(reason: StringName) -> void:
 	if _phase == Phase.IDLE:
 		return
-	var id: StringName = _match_id
+	var id: StringName = _meeting_id
 	_set_phase(Phase.IDLE)
-	match_cancelled.emit(id, reason)
+	meeting_cancelled.emit(id, reason)
 
 
 func _set_phase(phase: Phase) -> void:
@@ -236,56 +303,46 @@ func _set_phase(phase: Phase) -> void:
 		_refresh_ui()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if _phase == Phase.IDLE or not is_visible_in_tree():
 		return
 	if event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_cancel(&"player")  # PROVISIONAL (R5: can the player give up?)
-	elif _action_pressed(event, left_action):
-		get_viewport().set_input_as_handled()
-		saw_key(true)
-	elif _action_pressed(event, right_action):
-		get_viewport().set_input_as_handled()
-		saw_key(false)
+		_cancel(&"player")   # PROVISIONAL (R5: can the player leave?)
+		return
+	if _phase == Phase.TYPING and event is InputEventKey and event.pressed and not event.echo:
+		var code: int = (event as InputEventKey).unicode
+		if code > 32:
+			get_viewport().set_input_as_handled()
+			type_letter(String.chr(code))
 
 
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			saw_key(true)
-			accept_event()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			saw_key(false)
-			accept_event()
-
-
-func _action_pressed(event: InputEvent, action: StringName) -> bool:
-	return InputMap.has_action(action) and event.is_action_pressed(action, false, true)
-
-
-# --- View --------------------------------------------------------------------
+# --- View ----------------------------------------------------------------------
 
 func _build() -> void:
+	_strip = Control.new()
+	_strip.name = "Strip"
+	_strip.anchor_left = 0.0
+	_strip.anchor_right = 1.0
+	_strip.anchor_top = 1.0 - strip_height_ratio
+	_strip.anchor_bottom = 1.0
+	_strip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_strip.clip_contents = true
+	add_child(_strip)
 	_viewport = SubViewport.new()
 	_viewport.name = "PixelViewport"
 	_viewport.size = PixelScene.BASE_SIZE
-	_viewport.transparent_bg = false
 	_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(_viewport)
+	_strip.add_child(_viewport)
 	_pixels = PixelScene.new()
 	_pixels.name = "PixelScene"
 	_viewport.add_child(_pixels)
-
-	var frame := Panel.new()
-	frame.name = "Frame"
+	var frame := ColorRect.new()
+	frame.color = Palette.OUTLINE
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var frame_box := StyleBoxFlat.new()
-	frame_box.bg_color = Palette.OUTLINE
-	frame.add_theme_stylebox_override(&"panel", frame_box)
-	add_child(frame)
+	_strip.add_child(frame)
 	_view = TextureRect.new()
 	_view.name = "PixelView"
 	_view.texture = _viewport.get_texture()
@@ -293,187 +350,290 @@ func _build() -> void:
 	_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_view.stretch_mode = TextureRect.STRETCH_SCALE
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_view)
+	_strip.add_child(_view)
+	_strip.resized.connect(_layout_view)
+	_layout_view.call_deferred()
 	var top_line := ColorRect.new()
-	top_line.color = Palette.BRAND_YELLOW
+	top_line.color = Palette.OUTLINE
 	top_line.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top_line.offset_bottom = 6
 	top_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(top_line)
+	_strip.add_child(top_line)
 
-	var hud := MarginContainer.new()
+	# HUD row inside the strip (mockup): title pill, cut bar, wood counter.
+	var hud := HBoxContainer.new()
 	hud.name = "Hud"
 	hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	hud.offset_left = 24
+	hud.offset_right = -24
+	hud.offset_top = 16
+	hud.offset_bottom = 76
+	hud.add_theme_constant_override(&"separation", 24)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side in ["left", "right"]:
-		hud.add_theme_constant_override("margin_" + side, 28)
-	hud.add_theme_constant_override(&"margin_top", 16)
-	add_child(hud)
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override(&"separation", 24)
-	hud.add_child(row)
-	row.add_child(_side_panel(&"player", Palette.BRAND_YELLOW))
-	var center := VBoxContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.add_theme_constant_override(&"separation", 0)
-	row.add_child(center)
-	_ui["timer"] = _label("Timer", 40, Palette.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	center.add_child(_ui["timer"])
-	_ui["hint"] = _label("Hint", 22, Palette.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	center.add_child(_ui["hint"])
-	row.add_child(_side_panel(&"opponent", Palette.TEXT_MUTED))
-
-	_ui["banner"] = _label("Banner", 72, Palette.BRAND_YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
-	var banner: Label = _ui["banner"]
-	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	banner.grow_vertical = Control.GROW_DIRECTION_BOTH
-	banner.add_theme_constant_override(&"outline_size", 18)
-	add_child(banner)
-
-
-func _side_panel(side: StringName, accent: Color) -> PanelContainer:
-	var panel := PanelContainer.new()
-	panel.name = "%sPanel" % String(side).capitalize()
-	panel.custom_minimum_size = Vector2(440, 0)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(Palette.HUD_PANEL, 0.88)
-	box.set_border_width_all(4)
-	box.border_color = Palette.OUTLINE
-	box.set_corner_radius_all(16)
-	box.content_margin_left = 18
-	box.content_margin_right = 18
-	box.content_margin_top = 10
-	box.content_margin_bottom = 12
-	panel.add_theme_stylebox_override(&"panel", box)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 6)
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(column)
-	var top := HBoxContainer.new()
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(top)
-	var name_label := _label("Name", 26, accent, HORIZONTAL_ALIGNMENT_LEFT)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	top.add_child(name_label)
-	var count := _label("Count", 26, Palette.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
-	top.add_child(count)
+	_strip.add_child(hud)
+	var title := _pill("TitlePill")
+	_ui["title"] = _pill_label(title, "El Aserrador", Palette.BRAND_YELLOW)
+	hud.add_child(title)
+	var bar_box := CenterContainer.new()
+	bar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(bar_box)
 	var bar := ProgressBar.new()
-	bar.name = "Progress"
-	bar.custom_minimum_size = Vector2(0, 22)
+	bar.name = "CutProgress"
+	bar.custom_minimum_size = Vector2(560, 34)
 	bar.show_percentage = false
+	bar.max_value = 1.0
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var track := StyleBoxFlat.new()
-	track.bg_color = Palette.TRACK
-	track.set_border_width_all(3)
-	track.border_color = Palette.OUTLINE
-	track.set_corner_radius_all(11)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Palette.BRAND_YELLOW if side == &"player" else Palette.BUTTON
-	fill.set_border_width_all(3)
-	fill.border_color = Palette.OUTLINE
-	fill.set_corner_radius_all(11)
-	bar.add_theme_stylebox_override(&"background", track)
-	bar.add_theme_stylebox_override(&"fill", fill)
-	column.add_child(bar)
-	_ui[String(side) + "_name"] = name_label
-	_ui[String(side) + "_count"] = count
-	_ui[String(side) + "_bar"] = bar
-	return panel
+	bar.add_theme_stylebox_override(&"background", _round_box(Color(0.12, 0.1, 0.16, 0.92), 4, Palette.OUTLINE, 17))
+	bar.add_theme_stylebox_override(&"fill", _round_box(Color(0.52, 0.8, 0.22), 4, Palette.OUTLINE, 17))
+	bar_box.add_child(bar)
+	_ui["bar"] = bar
+	var counter := _pill("WoodPill")
+	_ui["woods"] = _pill_label(counter, "Maderas: 0/0", Palette.TEXT)
+	hud.add_child(counter)
+
+	# Bubbles above the strip, over the 3D view.
+	_ui["speech"] = _bubble("SpeechBubble", Color(1, 1, 1, 0.97), Palette.OUTLINE)
+	var speech: PanelContainer = _ui["speech"]
+	speech.anchor_left = 0.05
+	speech.anchor_right = 0.62
+	var speech_box := VBoxContainer.new()
+	speech_box.add_theme_constant_override(&"separation", 2)
+	speech.add_child(speech_box)
+	_ui["speaker"] = _text_label(22, Palette.OUTLINE, true)
+	speech_box.add_child(_ui["speaker"])
+	_ui["sentence"] = _text_label(30, Palette.OUTLINE, false)
+	(_ui["sentence"] as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	speech_box.add_child(_ui["sentence"])
+
+	_ui["thought"] = _bubble("ThoughtBubble", Color(0.96, 0.94, 1.0, 0.98), Palette.OUTLINE)
+	var thought: PanelContainer = _ui["thought"]
+	thought.anchor_left = 0.64
+	thought.anchor_right = 0.95
+	var thought_box := VBoxContainer.new()
+	thought_box.add_theme_constant_override(&"separation", 6)
+	thought.add_child(thought_box)
+	var hint := _text_label(18, Color(0.36, 0.3, 0.5), true)
+	hint.text = "¡Interrumpe! Escribe:"
+	thought_box.add_child(hint)
+	_ui["word"] = RichTextLabel.new()
+	var word: RichTextLabel = _ui["word"]
+	word.name = "WordLabel"
+	word.bbcode_enabled = true
+	word.fit_content = true
+	word.scroll_active = false
+	word.autowrap_mode = TextServer.AUTOWRAP_OFF
+	word.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	word.add_theme_font_size_override(&"normal_font_size", 46)
+	word.add_theme_font_override(&"normal_font", get_theme_font(&"font", &"BoldLabel"))
+	word.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
+	word.add_theme_constant_override(&"outline_size", 10)
+	thought_box.add_child(word)
+	var timer := ProgressBar.new()
+	timer.name = "WordTimer"
+	timer.custom_minimum_size = Vector2(0, 16)
+	timer.show_percentage = false
+	timer.max_value = 1.0
+	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	timer.add_theme_stylebox_override(&"background", _round_box(Color(0.82, 0.78, 0.9), 3, Palette.OUTLINE, 8))
+	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.BRAND_YELLOW, 3, Palette.OUTLINE, 8))
+	thought_box.add_child(timer)
+	_ui["timer"] = timer
+	_ui["thought_dots"] = _thought_dots()
+
+	_ui["reaction"] = _bubble("ReactionBubble", Palette.BUTTON, Palette.OUTLINE)
+	var reaction: PanelContainer = _ui["reaction"]
+	reaction.anchor_left = 0.64
+	reaction.anchor_right = 0.95
+	_ui["reaction_label"] = _text_label(44, Palette.TEXT, true)
+	var reaction_label: Label = _ui["reaction_label"]
+	reaction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	reaction_label.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
+	reaction_label.add_theme_constant_override(&"outline_size", 12)
+	reaction.add_child(reaction_label)
+
+	_ui["banner"] = _text_label(64, Palette.BRAND_YELLOW, true)
+	var banner: Label = _ui["banner"]
+	banner.name = "Banner"
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
+	banner.add_theme_constant_override(&"outline_size", 16)
+	banner.anchor_left = 0.2
+	banner.anchor_right = 0.8
+	add_child(banner)
+	_layout_overlays()
+	resized.connect(_layout_overlays)
 
 
-func _label(node_name: String, font_size: int, color: Color, align: HorizontalAlignment) -> Label:
-	var label := Label.new()
-	label.name = node_name
-	label.theme_type_variation = &"BoldLabel"
-	label.add_theme_font_size_override(&"font_size", font_size)
-	label.add_theme_color_override(&"font_color", color)
-	label.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	label.add_theme_constant_override(&"outline_size", 10)
-	label.horizontal_alignment = align
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return label
+## Bubbles sit just above the strip; their vertical anchors follow the strip height.
+func _layout_overlays() -> void:
+	var top: float = 1.0 - strip_height_ratio
+	for key in ["speech", "thought", "reaction"]:
+		var bubble: Control = _ui[key]
+		bubble.anchor_top = top
+		bubble.anchor_bottom = top
+		bubble.offset_bottom = -26
+		bubble.offset_top = -26
+		bubble.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var banner: Label = _ui["banner"]
+	banner.anchor_top = top
+	banner.anchor_bottom = top
+	banner.offset_top = -120
+	banner.offset_bottom = -30
+	var dots: Control = _ui["thought_dots"]
+	dots.anchor_left = 0.62
+	dots.anchor_right = 0.62
+	dots.anchor_top = top
+	dots.anchor_bottom = top
+	dots.offset_top = -30
+	dots.offset_bottom = 0
+	dots.offset_left = 0
+	dots.offset_right = 60
 
 
-## Integer scale of the pixel view, centered; the dark frame fills the rest.
 func _layout_view() -> void:
-	if _view == null:
+	if _view == null or not is_instance_valid(_strip):
 		return
 	var base := Vector2(PixelScene.BASE_SIZE)
-	var factor: int = maxi(1, int(floor(minf(size.x / base.x, size.y / base.y))))
+	var factor: int = maxi(1, int(floor(minf(_strip.size.x / base.x, _strip.size.y / base.y))))
 	_view.size = base * factor
-	_view.position = ((size - _view.size) * 0.5).floor()
-
-
-## Current integer scale of the pixel art (tests).
-func get_pixel_scale() -> int:
-	return int(_view.size.x / PixelScene.BASE_SIZE.x) if _view != null else 0
-
-
-func _animate(delta: float) -> void:
-	if reduce_motion:
-		_player_saw = _player_saw_target
-	else:
-		_player_saw = move_toward(_player_saw, _player_saw_target, delta * 14.0)
-	_pixels.reduce_motion = reduce_motion
-	_pixels.context = _context
-	_pixels.player_cut = fposmod(_woods[&"player"], 1.0)
-	_pixels.opponent_cut = fposmod(_woods[&"opponent"], 1.0)
-	_pixels.player_pile = _whole(&"player")
-	_pixels.opponent_pile = _whole(&"opponent")
-	_pixels.player_saw = _player_saw
-	_pixels.opponent_saw = sin(_opponent_saw_time) if _phase == Phase.RUNNING else 0.0
+	_view.position = ((_strip.size - _view.size) * 0.5).floor()
 
 
 func _refresh_ui() -> void:
 	if _ui.is_empty():
 		return
-	for side in [&"player", &"opponent"]:
-		var key: String = String(side)
-		(_ui[key + "_name"] as Label).text = _labels[0 if side == &"player" else 1]
-		(_ui[key + "_count"] as Label).text = "Maderas: %d/%d" % [mini(_whole(side), _goal), _goal]
-		var bar: ProgressBar = _ui[key + "_bar"]
-		bar.max_value = _goal
-		bar.value = minf(_woods[side], _goal)
-	var timer: Label = _ui["timer"]
-	var hint: Label = _ui["hint"]
+	var running: bool = _phase != Phase.IDLE
+	var total: int = _lines.size()
+	(_ui["woods"] as Label).text = "Maderas: %d/%d" % [_hits, total]
+	var target_len: int = 0
+	if running and _index < total:
+		target_len = String(_lines[_index]["target"]).length()
+	var bar: ProgressBar = _ui["bar"]
+	bar.value = float(_typed) / target_len if target_len > 0 and _phase == Phase.TYPING else (1.0 if _phase == Phase.FEEDBACK and _last_hit else 0.0)
+	_pixels.context = _context
+	_pixels.cut = bar.value
+	_pixels.pile = _hits
+	var speech: Control = _ui["speech"]
+	var thought: Control = _ui["thought"]
+	var reaction: PanelContainer = _ui["reaction"]
 	var banner: Label = _ui["banner"]
-	banner.visible = _phase == Phase.COUNTDOWN or _phase == Phase.RESULT
+	speech.visible = _phase in [Phase.SPEAK, Phase.TYPING, Phase.FEEDBACK]
+	thought.visible = _phase == Phase.TYPING
+	(_ui["thought_dots"] as Control).visible = thought.visible
+	reaction.visible = _phase == Phase.FEEDBACK
+	banner.visible = _phase == Phase.INTRO or _phase == Phase.SUMMARY or _phase == Phase.IDLE
 	match _phase:
 		Phase.IDLE:
-			timer.text = "Reunión de aserrado"
-			hint.text = "Esperando una partida…"
-		Phase.COUNTDOWN:
-			timer.text = _clock(_duration)
-			hint.text = "Alterna ← → (o clic izq./der.) para aserrar"
-			banner.text = str(int(ceil(countdown_seconds - _phase_time)))
-		Phase.RUNNING:
-			timer.text = _clock(maxf(_duration - _elapsed, 0.0)) if _duration > 0.0 else "Sin límite"
-			hint.text = "¡Asierra! ← →   ·   Esc: rendirse"
-		Phase.RESULT:
-			hint.text = ""
-			banner.text = {&"player": "¡Ganaste!", &"opponent": "Perdiste", &"tie": "Empate"}.get(_winner, "")
+			banner.text = ""
+		Phase.INTRO:
+			banner.text = "¡Reunión! Prepárate para interrumpir"
+		Phase.SUMMARY:
+			banner.text = "Aciertos: %d · Fallos: %d" % [_hits, _misses]
+	if speech.visible:
+		var line: Dictionary = _lines[_index]
+		(_ui["speaker"] as Label).text = line["speaker"]
+		var sentence: String = line["text"] + "…"
+		var label: Label = _ui["sentence"]
+		label.text = sentence
+		if _phase == Phase.SPEAK and not reduce_motion and speak_seconds > 0.0:
+			label.visible_ratio = clampf(_phase_time / (speak_seconds * 0.8), 0.0, 1.0)
+		else:
+			label.visible_ratio = 1.0
+	if thought.visible:
+		var word: String = String(_lines[_index]["word"]).to_upper()
+		var done: String = word.left(_typed)
+		var rest: String = word.substr(_typed)
+		(_ui["word"] as RichTextLabel).text = "[color=#4CC35A]%s[/color][color=#1F192A]%s[/color]" % [done, rest]
+		var timer: ProgressBar = _ui["timer"]
+		timer.value = 1.0 - clampf(_phase_time / maxf(get_word_seconds(), 0.001), 0.0, 1.0)
+	if reaction.visible:
+		reaction.add_theme_stylebox_override(&"panel", _round_box(Palette.BUTTON if _last_hit else Palette.STRESS_CRITICAL, 5, Palette.OUTLINE, 26, 14, 22))
 
 
-func _clock(seconds: float) -> String:
-	var total: int = int(ceil(seconds))
-	return "%d:%02d" % [floori(total / 60.0), total % 60] if seconds > 0.0 else "0:00"
+# --- Widgets --------------------------------------------------------------------
+
+func _pill(node_name: String) -> PanelContainer:
+	var pill := PanelContainer.new()
+	pill.name = node_name
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_theme_stylebox_override(&"panel", _round_box(Color(0.14, 0.11, 0.18, 0.92), 4, Color(0.96, 0.6, 0.62), 14, 6, 18))
+	return pill
 
 
-func _whole(side: StringName) -> int:
-	return int(floor(_woods[side] + 0.0001))
+func _pill_label(pill: PanelContainer, text: String, color: Color) -> Label:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(row)
+	var icon := Control.new()
+	icon.custom_minimum_size = Vector2(36, 36)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.draw.connect(func() -> void:   # little log icon
+		icon.draw_rect(Rect2(2, 10, 30, 18), Palette.OUTLINE)
+		icon.draw_rect(Rect2(4, 12, 24, 14), PixelScene.WOOD)
+		icon.draw_circle(Vector2(29, 19), 9.0, Palette.OUTLINE)
+		icon.draw_circle(Vector2(29, 19), 7.0, PixelScene.WOOD_RING)
+		icon.draw_circle(Vector2(29, 19), 3.0, PixelScene.WOOD))
+	row.add_child(icon)
+	var label := _text_label(28, color, true)
+	label.name = "Text"
+	label.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
+	label.add_theme_constant_override(&"outline_size", 8)
+	label.text = text
+	row.add_child(label)
+	return label
+
+
+func _bubble(node_name: String, bg: Color, border: Color) -> PanelContainer:
+	var bubble := PanelContainer.new()
+	bubble.name = node_name
+	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := _round_box(bg, 5, border, 26, 14, 22)
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = 8
+	style.shadow_offset = Vector2(0, 5)
+	bubble.add_theme_stylebox_override(&"panel", style)
+	add_child(bubble)
+	return bubble
+
+
+## Small circles between the strip and the thought bubble (comic "thinking" dots).
+func _thought_dots() -> Control:
+	var dots := Control.new()
+	dots.name = "ThoughtDots"
+	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dots.draw.connect(func() -> void:
+		for d in [[Vector2(12, 26), 7.0], [Vector2(30, 14), 10.0], [Vector2(52, 2), 13.0]]:
+			dots.draw_circle(d[0], d[1] + 4.0, Palette.OUTLINE)
+			dots.draw_circle(d[0], d[1], Color(0.96, 0.94, 1.0)))
+	add_child(dots)
+	return dots
+
+
+func _text_label(font_size: int, color: Color, bold: bool) -> Label:
+	var label := Label.new()
+	label.theme_type_variation = &"BoldLabel" if bold else &""
+	label.add_theme_font_size_override(&"font_size", font_size)
+	label.add_theme_color_override(&"font_color", color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+func _round_box(bg: Color, border: int, border_color: Color, radius: int, pad_v: int = 0, pad_h: int = 0) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = bg
+	box.set_border_width_all(border)
+	box.border_color = border_color
+	box.set_corner_radius_all(radius)
+	box.content_margin_top = pad_v
+	box.content_margin_bottom = pad_v
+	box.content_margin_left = pad_h
+	box.content_margin_right = pad_h
+	box.anti_aliasing = true
+	return box
 
 
 func _or_dash(text: String) -> String:
 	return text if not text.strip_edges().is_empty() else "—"
-
-
-func _clamped(value: float, minimum: float, label: String, strict: bool = false) -> float:
-	if value < minimum or (strict and value <= 0.0):
-		push_warning("SawingMinigame.start_match: %s %s clamped to %s." % [label, value, minimum])
-		return minimum
-	return value

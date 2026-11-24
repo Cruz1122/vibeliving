@@ -1,13 +1,13 @@
-# Minijuego de aserrar (R4-19, #24)
+# El Aserrador (R4-19, #24)
 
-Núcleo jugable de las «reuniones de aserrado» del GCD (figura 5): una franja de pixel art en la parte inferior de la pantalla donde el jugador y un oponente asierran madera. Corre la carrera y **entrega el resultado por señal**; nunca decide qué significa ganar (eso es de R2).
+Minijuego de las reuniones (GCD «Sawing meetings», figura 5, rediseño del equipo del 18/11/2026). El juego 3D sigue visible y abajo aparece una franja de pixel art en primera persona: dos manos con una sierra de dos mangos cortando un tronco, con un bosque detrás. Los personajes de la mesa dicen frases que terminan en «…» sin la última palabra (siempre de software). Una burbuja de pensamiento muestra esa palabra y el jugador **interrumpe escribiéndola letra a letra** antes de que se acabe el tiempo. Cada letra es un golpe de sierra y cada acierto corta una madera. Una letra equivocada o el tiempo agotado cuentan como fallo, y el jugador suelta una palabra sin relación.
 
-Contrato propuesto: `docs/contracts/presentation_sawing.md` (#23, PR #90). **Todos los valores abiertos en el GCD son provisionales.**
+Contrato propuesto: `docs/contracts/presentation_sawing.md` (#23, PR #90). **Las frases son de R5; los tiempos y las consecuencias (precio, perder el proyecto, calidad, relación con el cliente), de R2.**
 
 | Escena | Uso |
 |---|---|
-| `sawing_minigame.tscn` | **Pública.** `Control` anclado abajo, ancho completo, alto `strip_height_ratio` = 40 % `# PROVISIONAL (R5: alto de la franja)`. Abre sola en espera. |
-| `sawing_playground.tscn` | Prueba aislada: parámetros editables de `start_match`, botones empezar/cancelar y registro de señales. |
+| `sawing_minigame.tscn` | **Pública.** Overlay a pantalla completa que solo bloquea el ratón en la franja. La franja ocupa el 30 % inferior `# PROVISIONAL (R5: alto de la franja)`; los bocadillos van justo encima, sobre el 3D. Abre sola, en espera. |
+| `sawing_playground.tscn` | Prueba aislada: contexto, tiempos editables, frases de relleno y registro de señales. |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_playground.tscn`
 
@@ -15,34 +15,33 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_playground.
 
 | Método / señal | Descripción |
 |---|---|
-| `start_match(match_id, context, player_label, opponent_label, player_head_start, opponent_head_start, player_power, opponent_pace, wood_goal, duration_seconds)` | Empieza una carrera. Todos los números llegan de R2 vía R1. Si ya hay una, la cancela con `&"system"`. |
-| `cancel_match()` | Detiene la carrera y emite `match_cancelled(id, &"system")`. Sin efecto en espera. |
-| `is_running()`, `get_woods(side)` | Estado para R1 y pruebas. |
-| `saw_key(left: bool)` | Una pulsación de la entrada provisional (la usan los eventos de entrada y las pruebas). |
-| `match_finished(match_id, winner, player_woods, opponent_woods)` | `winner` = `&"player"`, `&"opponent"` o `&"tie"`; maderas enteras con ventaja incluida. Una sola vez por partida, tras ~2 s de pantalla de resultado. |
-| `match_cancelled(match_id, reason)` | `&"player"` (Esc, rendirse) o `&"system"`. Nunca va seguido de `match_finished`. |
+| `start_meeting(meeting_id, context, lines, seconds_base, seconds_per_letter)` | `context`: `&"project_meeting"` (accionistas) o `&"daily"` (empleados). `lines`: diccionarios `{speaker, text, word, blurt?}` en orden. Tiempo por palabra = `seconds_base + seconds_per_letter × letras`. Si ya hay una reunión, la cancela con `&"system"`. |
+| `cancel_meeting()` | Emite `meeting_cancelled(id, &"system")`. Sin efecto en espera. |
+| `type_letter(letter)` | Una letra escrita. La usan los eventos de teclado y las pruebas. |
+| `advance(seconds)` | Avanza el tiempo partiendo el paso en cada cambio de fase, así el resultado no depende del frame rate. `_process` lo llama. |
+| `word_resolved(meeting_id, line_index, hit)` | Al terminar cada palabra, en orden. |
+| `meeting_finished(meeting_id, hits, misses)` | Tras la última frase y el resumen. Una sola vez. |
+| `meeting_cancelled(meeting_id, reason)` | `&"player"` (Esc) o `&"system"`. Nunca va seguido de `meeting_finished`. |
 
-## Mecánica provisional (reemplazable)
+## Reglas provisionales
 
-| Tema | Valor provisional | Dónde cambiarlo |
+| Tema | Valor provisional | Dónde |
 |---|---|---|
-| Controles | Alternar `ui_left` / `ui_right` (o clic izquierdo / derecho). Cada alternancia es un golpe; repetir lado no hace nada; la primera pulsación solo agarra la sierra. | `left_action`, `right_action`; otra entrada puede llamar `saw_key()` |
-| Dificultad | 8 golpes × `player_power` = 1 madera | `strokes_per_wood` |
-| Cuenta atrás | 3 s, no cuenta para el tiempo | `countdown_seconds` |
-| Pantalla de resultado | 2 s antes de la señal | `result_seconds` |
-| Empate | Mismas maderas **enteras** al acabar el tiempo; la parcial no desempata | `_check_end` |
-| Oponente | `opponent_pace` maderas/s con vaivén ±20 % por segundo, sembrado con `match_id` (reproducible). No reacciona al jugador. | `opponent_wobble` |
-| Rendirse | Esc durante la cuenta atrás o la carrera | `_unhandled_input` |
+| Comparación | Sin mayúsculas ni tildes (`á` = `a`); la `ñ` cuenta como letra; se ignoran las teclas que no son letras o números. | `normalize()` |
+| Letra equivocada | Fallo inmediato. | Del diseño |
+| Tiempo por palabra | 1,5 s + 0,45 s por letra. Empieza cuando aparece la burbuja; lo escrito después del límite no cuenta. | Parámetros de `start_meeting` (R2) |
+| Ritmo | Intro 2 s, la frase aparece en 1,2 s, reacción 1,2 s, resumen 2 s. | `intro_seconds`, `speak_seconds`, `feedback_seconds`, `summary_seconds` |
+| Palabra al fallar | La de la frase (`blurt`) o una de relleno («¿Papaya?», «¡Calcetín!»…). | `BLURTS` (R5) |
+| Salir | Esc durante la reunión. | `_input` |
 
-Valores inválidos se recortan con aviso (`push_warning`): `match_id` vacío no empieza; contexto desconocido → `client_meeting`; meta < 1 → 1; ventajas, ritmo y duración negativos → 0; potencia ≤ 0 → 0,1.
+Valores inválidos se recortan con `push_warning`: id vacío o sin frases → no empieza; frase sin letras en `word` → se salta; contexto desconocido → `project_meeting`; tiempos negativos → 0 (y 0 + 0 → 0,5 s).
 
 ## Pixel art
 
-- `scripts/sawing_pixel_scene.gd` dibuja con rectángulos de píxel entero a **320 × 72** dentro de un `SubViewport` con filtro Nearest.
-- La vista se escala por un **factor entero** (×6 a 1920 × 1080) y se centra; el borde sobrante es el contorno oscuro de la paleta.
-- Dos contextos visuales: `client_meeting` (ventana con ciudad, logo, planta, cliente con corbata amarilla) y `team_meeting` (app proyectada, empleados dormidos con «Z»).
-- Cada lado: caballete, tronco con muesca que se hace más honda con la madera parcial, sierra que se mueve con cada golpe, aserrín (se apaga con `reduce_motion`) y montón de maderas cortadas.
-- Encima, con la fuente del tema: nombre, «Maderas: n/meta», barra de avance (amarilla el jugador, verde el oponente), reloj y la cuenta atrás / resultado.
+- `scripts/sawing_pixel_scene.gd` dibuja con rectángulos de píxel entero a **320 × 54** dentro de un `SubViewport` con filtro Nearest. Se escala por un **factor entero** (×6 a 1920 × 1080).
+- Bosque de pinos con nubes rosas (cielo de mañana en `project_meeting`, de atardecer en `daily`), tronco grueso con la parte de arriba redonda, sierra de dos mangos rojos con dos manos en primera persona y montón de maderas cortadas a la derecha.
+- Cada letra mueve la sierra y suelta aserrín; la ranura del tronco se hace más honda. Al acertar, la mitad de arriba cae al montón; al fallar, la sierra se atasca y tiembla. `reduce_motion` apaga aserrín, caída y temblor.
+- Encima, con la fuente del tema: «El Aserrador», la barra verde del corte (letras escritas / letras) y «Maderas: n/meta». Sobre la franja, el bocadillo blanco con quien habla y la frase, la burbuja de pensamiento con la palabra (lo escrito en verde) y su barra de tiempo amarilla, y la reacción del jugador (verde si acierta, roja si falla).
 - Sin audio (bloqueado por licencia, #25).
 
 ## Pruebas
