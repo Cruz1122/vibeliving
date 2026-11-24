@@ -4,18 +4,17 @@ La biblioteca está en [`game/world/`](../), una ruta relativa a la raíz del re
 
 ## Carpetas
 
-- [`01_Characters`](./) contiene maniquíes, ropa, pelo, lentes y personajes completos.
-- [`02_Environment`](../02_Environment/) contiene el mapa y las edificaciones.
-- [`03_Furnishings`](../03_Furnishings/) contiene muebles, decoración y equipamiento de tiendas.
-- [`04_Products`](../04_Products/) contiene alimentos, tecnología y vapeadores.
-- [`99_Backups`](../99_Backups/) contiene los archivos ZIP y las versiones anteriores `.blend1`.
+- [`01_characters`](./) contiene maniquíes, ropa, pelo, lentes y personajes completos.
+- [`02_environment`](../02_environment/) contiene el mapa y las edificaciones.
+- [`03_furnishings`](../03_furnishings/) contiene muebles, decoración y equipamiento de tiendas.
+- [`04_products`](../04_products/) contiene alimentos, tecnología y vapeadores.
 
 ## Empezar con un personaje completo
 
 Abre uno de estos archivos en Blender.
 
-- [`animated_modular_male.blend`](Ready_to_Animate/animated_modular_male.blend)
-- [`animated_modular_female.blend`](Ready_to_Animate/animated_modular_female.blend)
+- [`animated_modular_male.blend`](ready_to_animate/animated_modular_male.blend)
+- [`animated_modular_female.blend`](ready_to_animate/animated_modular_female.blend)
 
 Selecciona `Rig_Humano` en el Outliner. En Propiedades del objeto, abre Propiedades personalizadas.
 
@@ -78,10 +77,10 @@ Las previsualizaciones muestran los personajes vestidos durante la animación de
 
 Las diez prendas superiores usan una única malla continua derivada de la superficie del maniquí. Los cuellos, botones, bolsillos, corbatín y solapas del esmoquin están impresos en una textura de frente y espalda integrada en el archivo. Las camisas conservan los pesos del cuerpo para seguir sus movimientos.
 
-Las imágenes de las camisas también están disponibles en [`Textures/Shirts`](Textures/Shirts/). Los personajes completos de `Ready_to_Animate` incluyen estas versiones actualizadas.
+Las imágenes de las camisas también están disponibles en [`textures/shirts`](textures/shirts/). Los personajes completos de `ready_to_animate` incluyen estas versiones actualizadas.
 
 ## Revisión visual V3 · 18 de noviembre de 2026
 
-Se reconstruyeron los dos cuerpos, las veinte prendas y los seis peinados. Cabeza con mentón, nariz y orejas; hombros integrados, silueta femenina diferenciada y cinco tonos de piel. Los detalles de las camisas y pantalones son texturas; no hay solapas ni botones flotantes. Las texturas están empaquetadas y disponibles en Textures/Shirts y Textures/Pants.
+Se reconstruyeron los dos cuerpos, las veinte prendas y los seis peinados. Cabeza con mentón, nariz y orejas; hombros integrados, silueta femenina diferenciada y cinco tonos de piel. Los detalles de las camisas y pantalones son texturas; no hay solapas ni botones flotantes. Las texturas están empaquetadas y disponibles en textures/shirts y textures/pants.
 
 Los personajes completos incluyen la acción Sentarse (1–18 transición, 18–36 sentado), además de Caminar y Reposo. Las faldas usan pesos para pelvis y muslos y una máscara de piel cubierta. Se comprobaron todas las opciones en tres poses de Caminar, coordenadas finitas y pesos normalizados. Estas pruebas no sustituyen revisar las animaciones definitivas del juego, especialmente poses extremas y faldas.
