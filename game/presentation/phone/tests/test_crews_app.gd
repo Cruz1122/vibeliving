@@ -34,6 +34,7 @@ func _test_conversations() -> void:
 	phone.add_crews_message(&"m3", "Cliente S.A.", "¿Ya está?")
 	var conversations: Array[Dictionary] = app.get_conversations()
 	_check(conversations.size() == 2, "messages are grouped by sender into conversations")
+	_check(app.find_child("Subtitle", true, false).text == "2 chats · 0 ofertas" and not app.find_child("Composer", true, false).visible, "list header counts chats and offers; no reply bar")
 	_check(conversations[0]["sender"] == "Cliente S.A." and conversations[0]["unread"] == 2, "newest conversation first, with its unread count")
 	_check(conversations[0]["last_body"] == "¿Ya está?", "row previews the latest message")
 	var pill: Control = app.find_child("UnreadPill", true, false)
@@ -43,6 +44,7 @@ func _test_conversations() -> void:
 
 	row.pressed.emit()
 	_check(app.get_open_conversation() == "Cliente S.A.", "pressing a row opens the conversation")
+	_check(app.find_child("Composer", true, false).visible and app.find_child("Subtitle", true, false).text == "No molestar · siempre", "conversation shows the disabled reply bar and the contact status")
 	_check(opened == [&"m1", &"m3"], "opening reports each unread message, oldest first")
 	_check(phone.get_unread_count() == 3, "opening does not mark anything read by itself")
 	_check(app.find_child("Bubble_m1", true, false) != null and app.find_child("Bubble_m3", true, false) != null, "conversation shows its messages as bubbles")
@@ -57,6 +59,10 @@ func _test_conversations() -> void:
 	_check(phone.get_current_app() == &"", "Back on the conversation list goes home")
 	phone.open_app(&"crews")
 	_check(_app(phone).get_unread_total() == 1, "reopening Crews replays the stored messages")
+	phone.reduce_motion = true
+	phone.go_home()
+	phone.open_app(&"crews")
+	_check(_app(phone).reduce_motion and _app(phone).get_conversation_row("Cliente S.A.").modulate.a == 1.0, "reduce_motion reaches Crews and skips the entry fade")
 	phone.free()
 
 
