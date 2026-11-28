@@ -1,0 +1,132 @@
+class_name HudStyle
+extends Resource
+## Every tunable look-and-feel parameter of the HUD, in one Resource.
+## Edit hud_style_default.tres in the Inspector, or assign another HudStyle to
+## Hud.style (for example a "reduced motion" preset) without touching code.
+## All values are PROVISIONAL (R5: HUD feel) unless stated otherwise.
+
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+
+@export_group("Bars")
+## Seconds a bar takes to animate to a new value.
+@export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
+## Size of the percentage drawn inside each bar.
+@export_range(10, 40, 1) var percent_font_size: int = 18
+## Turns off every moving effect (iridescence, stress pulse, eyelids, aurora flow,
+## waves, chromatic aberration).
+## Tints stay, so the information is still shown.
+@export var reduce_motion: bool = false
+
+@export_group("Dopamine iridescence")
+## Colors of the iridescent fill, left to right (it loops while scrolling).
+@export var rainbow_colors: Array[Color] = Palette.DOPAMINE_GRADIENT.duplicate()
+## Dopamine value where the iridescence starts moving. Motion grows up to 100 %.
+@export_range(0.0, 1.0, 0.01) var rainbow_start: float = 0.0
+## Scroll speed (gradient lengths per second) at the start and at 100 %.
+@export_range(0.0, 5.0, 0.01) var rainbow_speed_min: float = 0.03
+@export_range(0.0, 5.0, 0.01) var rainbow_speed_max: float = 0.6
+## Wave distortion and aurora/pearl glow at 100 % ("mystical lucidity").
+@export_range(0.0, 1.0, 0.01) var rainbow_wobble_max: float = 0.5
+@export_range(0.0, 1.0, 0.01) var rainbow_shimmer_max: float = 0.8
+
+@export_group("Dopamine screen effect")
+## Dopamine value where the screen starts its "mystical lucidity" effect. Grows up to 100 %.
+@export_range(0.0, 1.0, 0.01) var dopamine_screen_start: float = 0.7
+## Opacity of the iridescent aurora around the screen border (at 100 %).
+@export_range(0.0, 1.0, 0.01) var dopamine_aura_alpha: float = 0.7
+## Turns per second of the aurora flowing around the border.
+@export_range(0.0, 1.0, 0.005) var dopamine_aura_speed: float = 0.05
+## Extra color saturation of the world behind the HUD (at 100 %).
+@export_range(0.0, 2.0, 0.05) var dopamine_saturation_boost: float = 0.45
+## Red/blue split toward the edges, in pixels (at 100 %). 0 disables it.
+@export_range(0.0, 20.0, 0.5) var dopamine_chromatic_px: float = 4.0
+## Number of soft wave crests rolling around the screen border (0 disables them).
+@export_range(0.0, 8.0, 0.5) var dopamine_wave_count: float = 3.0
+## Laps per second of the waves when the effect starts and at 100 %.
+@export_range(0.0, 2.0, 0.01) var dopamine_wave_speed_min: float = 0.05
+@export_range(0.0, 2.0, 0.01) var dopamine_wave_speed_max: float = 0.18
+## How far a crest reaches into the screen, and how blurred it is (1 = very soft).
+@export_range(0.01, 0.4, 0.01) var dopamine_wave_width: float = 0.14
+@export_range(0.0, 1.0, 0.01) var dopamine_wave_softness: float = 0.85
+## Wave brightness.
+@export_range(0.0, 2.0, 0.05) var dopamine_wave_glow: float = 0.8
+## Seconds of one slow breath of the whole effect.
+@export_range(0.5, 20.0, 0.1) var dopamine_breath_period: float = 5.0
+## How fast the effect fades in or out (strength per second).
+@export_range(0.1, 10.0, 0.1) var dopamine_fade_speed: float = 1.0
+
+@export_group("Stress")
+## Stress value at or above which the red tint is shown. From the GCD: 100 %.
+@export_range(0.0, 1.0, 0.01) var stress_tint_threshold: float = 1.0
+@export var stress_tint_color: Color = Color(0.941, 0.227, 0.227)
+@export_range(0.0, 1.0, 0.01) var stress_tint_base_alpha: float = 0.22
+@export_range(0.0, 1.0, 0.01) var stress_tint_edge_alpha: float = 0.6
+## Stress value where the red glow starts creeping in from the screen edges.
+## It grows (wider, stronger, faster throb) up to the full tint at the threshold.
+@export_range(0.0, 1.0, 0.01) var stress_edge_start: float = 0.4
+## How fast the edge glow follows the stress value (strength per second).
+@export_range(0.1, 10.0, 0.1) var stress_edge_fade_speed: float = 2.0
+
+@export_group("Rumination")
+## Wave height (pixels) of the liquid surface of the rumination bar, and how fast
+## the waves travel.
+@export_range(0.0, 12.0, 0.5) var liquid_wave_px: float = 5.0
+@export_range(0.0, 5.0, 0.05) var liquid_wave_speed: float = 1.0
+## Extra wave height right after the level changes (it settles in about a second).
+@export_range(0.0, 20.0, 0.5) var liquid_slosh_px: float = 6.0
+## Rumination value that makes the ethereal sparkles appear once (100 % by
+## default). They appear again only after the bar drops below this value and
+## reaches it again.
+@export_range(0.0, 1.0, 0.01) var rumination_sparkle_threshold: float = 1.0
+## Number of sparkles in the burst and seconds each one lives.
+@export_range(10, 400, 1) var rumination_sparkle_amount: int = 50
+@export_range(1.0, 10.0, 0.1) var rumination_sparkle_lifetime: float = 5.0
+## Overall sparkle opacity (1 = full brightness) and size range of each sparkle.
+@export_range(0.0, 1.0, 0.01) var rumination_sparkle_alpha: float = 0.7
+@export_range(0.1, 3.0, 0.05) var rumination_sparkle_scale_min: float = 0.4
+@export_range(0.1, 3.0, 0.05) var rumination_sparkle_scale_max: float = 1.0
+## Sparkle colors (each sparkle picks one): lavender, pink, gold, aqua.
+@export var rumination_sparkle_colors: Array[Color] = [
+	Color(0.84, 0.74, 1.0), Color(1.0, 0.72, 0.9), Color(1.0, 0.9, 0.6), Color(0.7, 0.95, 1.0),
+]
+## Stress value where the bar starts to throb. Pulse grows up to 100 %.
+@export_range(0.0, 1.0, 0.01) var stress_pulse_start: float = 0.5
+## Beats per second at the start and at 100 %.
+@export_range(0.0, 10.0, 0.05) var stress_pulse_min_hz: float = 0.8
+@export_range(0.0, 10.0, 0.05) var stress_pulse_max_hz: float = 3.0
+## Extra bar size and brightness at the peak of a beat (at 100 %).
+@export_range(0.0, 0.5, 0.01) var stress_pulse_scale: float = 0.08
+@export_range(0.0, 1.0, 0.01) var stress_pulse_glow: float = 0.12
+## Color the bar shifts to on each beat, in sync with the pulse.
+@export var stress_pulse_color: Color = Color(0.85, 0.0, 0.05)
+## How far the bar moves toward stress_pulse_color at the peak of a beat (at 100 %).
+@export_range(0.0, 1.0, 0.01) var stress_pulse_redden: float = 0.85
+
+@export_group("Sleep")
+## Sleep value where the screen starts going dark blue. Effect grows up to 100 %.
+@export_range(0.0, 1.0, 0.01) var sleep_effect_start: float = 0.6
+@export var sleep_tint_color: Color = Color(0.05, 0.11, 0.36)
+@export_range(0.0, 1.0, 0.01) var sleep_tint_base_alpha: float = 0.45
+@export_range(0.0, 1.0, 0.01) var sleep_tint_edge_alpha: float = 0.55
+## How far the eyelids close at 100 % (0 = never, 1 = fully closed).
+@export_range(0.0, 1.0, 0.01) var sleep_eyelid_max: float = 0.85
+## Seconds of one slow "falling asleep" eyelid cycle.
+@export_range(0.5, 20.0, 0.1) var sleep_blink_period: float = 4.0
+## How fast the sleep effect fades in or out (strength per second).
+@export_range(0.1, 10.0, 0.1) var sleep_fade_speed: float = 1.5
+
+
+## Looping gradient texture built from [member rainbow_colors], shared by the
+## dopamine bar fill and the dopamine screen aurora.
+func make_iridescent_texture() -> GradientTexture1D:
+	var stops: Array[Color] = rainbow_colors.duplicate() if rainbow_colors.size() >= 2 else Palette.DOPAMINE_GRADIENT.duplicate()
+	stops.append(stops[0])
+	var offsets := PackedFloat32Array()
+	for i in stops.size():
+		offsets.append(float(i) / float(stops.size() - 1))
+	var gradient := Gradient.new()
+	gradient.offsets = offsets
+	gradient.colors = PackedColorArray(stops)
+	var texture := GradientTexture1D.new()
+	texture.gradient = gradient
+	return texture

@@ -1,0 +1,127 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_playground.gd" id="2_play"]
+[ext_resource type="PackedScene" path="res://game/presentation/phone/phone.tscn" id="3_phone"]
+[ext_resource type="PackedScene" path="res://game/presentation/_stubs/phone_state_stub.tscn" id="4_stub"]
+
+[node name="PhonePlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_play")
+
+[node name="Background" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"ScreenBackground"
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Row" type="HBoxContainer" parent="Center"]
+layout_mode = 2
+theme_override_constants/separation = 72
+
+[node name="Phone" parent="Center/Row" instance=ExtResource("3_phone")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Controls" type="PanelContainer" parent="Center/Row"]
+custom_minimum_size = Vector2(620, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Margin" type="MarginContainer" parent="Center/Row/Controls"]
+layout_mode = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 28
+
+[node name="List" type="VBoxContainer" parent="Center/Row/Controls/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Center/Row/Controls/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 40
+text = "Celular · playground"
+
+[node name="Help" type="Label" parent="Center/Row/Controls/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Datos simulados con el stub del contrato #12. El stub acepta toda intención (ofertas tras 0,8 s). Esc: atrás / cerrar."
+autowrap_mode = 3
+
+[node name="NewMessage" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Crews: llega mensaje del equipo"
+
+[node name="NewChat" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Chateo: llega mensaje de cliente"
+
+[node name="NewOffer" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Chateo: llega oferta de contrato"
+
+[node name="DomainStop" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Dominio: parar ScrollTok y música"
+
+[node name="DomainMute" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Silenciar desde el dominio"
+
+[node name="OpenCrews" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "R1 abre Crews (open_app)"
+
+[node name="ReadAll" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Simular: leer todo"
+
+[node name="LogTitle" type="Label" parent="Center/Row/Controls/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Intenciones y llamadas"
+
+[node name="IntentLog" type="Label" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 260)
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 20
+autowrap_mode = 3
+
+[node name="PhoneStateStub" parent="." instance=ExtResource("4_stub")]
+answer_delay = 0.8

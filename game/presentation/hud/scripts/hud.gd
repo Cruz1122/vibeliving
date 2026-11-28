@@ -1,0 +1,270 @@
+extends Control
+## Always-visible HUD with the four well-being bars. Read-only: it only displays
+## values it receives and never emits intents.
+## Contract: docs/contracts/presentation_hud.md (#9, status: proposed).
+## Look and feel (animation, tints, pulse, stress edge glow, rumination liquid and sparkles,
+## sleep and dopamine screen effects)
+## comes from [member style].
+
+## Canonical bar ids shared with the vitals contract (#35) and AppRoot (#78).
+const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
+const STRESS_ID: StringName = &"stress"
+const SLEEP_ID: StringName = &"sleep"
+const DOPAMINE_ID: StringName = &"dopamine"
+const RUMINATION_ID: StringName = &"rumination"
+const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_default.tres")
+
+## Tunable parameters. Assign a duplicate before changing values at runtime,
+## because the default .tres is shared by every HUD instance.
+@export var style: HudStyle = DEFAULT_STYLE:
+	set(value):
+		style = value if value != null else DEFAULT_STYLE
+		if is_node_ready():
+			_apply_style()
+
+var _values: Dictionary[StringName, float] = {}
+var _sleep_strength: float = 0.0
+var _blink_phase: float = 0.0
+var _dopamine_strength: float = 0.0
+var _dopamine_time: float = 0.0
+var _breath_phase: float = 0.0
+var _wave_phase: float = 0.0
+var _stress_edge: float = 0.0
+var _stress_phase: float = 0.0
+var _sparkle_armed: bool = true
+var _sparkle_bursts: int = 0
+
+@onready var _stress_tint: ColorRect = $StressTint
+@onready var _sleep_tint: ColorRect = $SleepTint
+@onready var _dopamine_aura: ColorRect = $DopamineAura
+@onready var _sparkles: CPUParticles2D = $SparkleBurst
+@onready var _rows: Dictionary[StringName, Node] = {
+	&"dopamine": $Margin/Rows/DopamineRow,
+	&"sleep": $Margin/Rows/SleepRow,
+	&"stress": $Margin/Rows/StressRow,
+	&"rumination": $Margin/Rows/RuminationRow,
+}
+
+
+func _init() -> void:
+	for bar_id in BAR_IDS:
+		_values[bar_id] = 0.0
+
+
+func _ready() -> void:
+	_sparkles.texture = _make_sparkle_texture()
+	resized.connect(_place_sparkles)
+	_place_sparkles()
+	_apply_style()
+	for bar_id in BAR_IDS:
+		_rows[bar_id].show_value(_values[bar_id], 0.0)
+	_refresh_stress_tint()
+
+
+## Shows [param value] (normalized 0.0-1.0, display only) for [param bar_id].
+## Out-of-range values are clamped; NaN and unknown ids are ignored with a warning.
+func set_bar_value(bar_id: StringName, value: float) -> void:
+	if not _values.has(bar_id):
+		push_warning("Hud.set_bar_value: unknown bar id '%s'." % bar_id)
+		return
+	if is_nan(value):
+		push_warning("Hud.set_bar_value: NaN for '%s' ignored." % bar_id)
+		return
+	var clamped: float = clampf(value, 0.0, 1.0)
+	_values[bar_id] = clamped
+	if not is_node_ready():
+		return
+	_rows[bar_id].show_value(clamped, style.transition_duration)
+	if bar_id == STRESS_ID:
+		_refresh_stress_tint()
+	elif bar_id == RUMINATION_ID:
+		_check_sparkles(clamped)
+
+
+## Last accepted (target) value for [param bar_id]; 0.0 for unknown ids.
+func get_bar_value(bar_id: StringName) -> float:
+	return _values.get(bar_id, 0.0)
+
+
+func is_stress_tint_active() -> bool:
+	return _values[STRESS_ID] >= style.stress_tint_threshold
+
+
+## Current strength (0-1) of the red glow around the screen edges. It grows with
+## stress from style.stress_edge_start and is 1 at the full tint.
+func get_stress_edge_strength() -> float:
+	return _stress_edge
+
+
+## How many times the rumination sparkles have appeared (once per reach of
+## style.rumination_sparkle_threshold).
+func get_sparkle_burst_count() -> int:
+	return _sparkle_bursts
+
+
+func _check_sparkles(value: float) -> void:
+	if value < style.rumination_sparkle_threshold:
+		_sparkle_armed = true  # Re-arm only after the bar drops below the threshold.
+		return
+	if not _sparkle_armed:
+		return
+	_sparkle_armed = false
+	_sparkle_bursts += 1
+	if style.reduce_motion:
+		return  # Decorative motion only; the bar itself still shows 100 %.
+	_sparkles.restart()
+	_sparkles.emitting = true
+
+
+## Gradient with hard steps so each sparkle picks one of the given colors.
+func _make_sparkle_palette(colors: Array[Color]) -> Gradient:
+	var gradient := Gradient.new()
+	gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	var list: Array[Color] = colors if not colors.is_empty() else [Color.WHITE]
+	var offsets := PackedFloat32Array()
+	for i in list.size():
+		offsets.append(float(i) / list.size())
+	gradient.offsets = offsets
+	gradient.colors = PackedColorArray(list)
+	return gradient
+
+
+func _place_sparkles() -> void:
+	# Ethereal sparkles appear all over the screen and drift down gently.
+	_sparkles.position = size * 0.5
+	_sparkles.emission_rect_extents = size * 0.5
+
+
+## Soft four-pointed sparkle with a glow halo (white; tinted per particle).
+func _make_sparkle_texture() -> Texture2D:
+	var size_px: int = 32
+	var image := Image.create(size_px, size_px, false, Image.FORMAT_RGBA8)
+	var c := Vector2(size_px, size_px) * 0.5
+	for y in size_px:
+		for x in size_px:
+			var p := Vector2(x + 0.5, y + 0.5) - c
+			var r: float = p.length()
+			var halo: float = exp(-r * r / 40.0) * 0.55
+			var core: float = exp(-r * r / 3.0)
+			# Long thin rays on the axes, shorter ones on the diagonals.
+			var ray_a: float = exp(-absf(p.x) * 1.4) * exp(-absf(p.y) / 9.0) + exp(-absf(p.y) * 1.4) * exp(-absf(p.x) / 9.0)
+			var d := p.rotated(PI * 0.25)
+			var ray_b: float = (exp(-absf(d.x) * 1.8) * exp(-absf(d.y) / 4.5) + exp(-absf(d.y) * 1.8) * exp(-absf(d.x) / 4.5)) * 0.45
+			var alpha: float = clampf(halo + core + ray_a * 0.9 + ray_b, 0.0, 1.0)
+			image.set_pixel(x, y, Color(1, 1, 1, alpha))
+	return ImageTexture.create_from_image(image)
+
+
+## Current strength (0-1) of the dark blue sleep effect.
+func get_sleep_effect_strength() -> float:
+	return _sleep_strength
+
+
+## Current strength (0-1) of the dopamine "mystical lucidity" screen effect.
+func get_dopamine_effect_strength() -> float:
+	return _dopamine_strength
+
+
+## Laps travelled so far by the dopamine border waves.
+func get_dopamine_wave_phase() -> float:
+	return _wave_phase
+
+
+func _process(delta: float) -> void:
+	_process_stress(delta)
+	_process_sleep(delta)
+	_process_dopamine(delta)
+
+
+## 0 at or below [param start], rising smoothly to 1 at a full bar.
+func _ramp(value: float, start: float) -> float:
+	if value <= start:
+		return 0.0
+	return smoothstep(start, 1.0, value) if start < 1.0 else 1.0
+
+
+func _process_stress(delta: float) -> void:
+	var value: float = _values[STRESS_ID]
+	var target: float = 1.0 if is_stress_tint_active() else _ramp(value, style.stress_edge_start)
+	_stress_edge = move_toward(_stress_edge, target, delta * style.stress_edge_fade_speed)
+	var pulse: float = 0.0
+	if not style.reduce_motion and _stress_edge > 0.0:
+		var hz: float = lerpf(style.stress_pulse_min_hz, style.stress_pulse_max_hz, _stress_edge)
+		_stress_phase = fmod(_stress_phase + delta * hz, 1.0)
+		pulse = pow(0.5 + 0.5 * sin(_stress_phase * TAU), 2.0)
+	var material := _stress_tint.material as ShaderMaterial
+	material.set_shader_parameter(&"edge_strength", _stress_edge)
+	material.set_shader_parameter(&"pulse", pulse)
+	_stress_tint.visible = _stress_edge > 0.001 or is_stress_tint_active()
+
+
+func _process_dopamine(delta: float) -> void:
+	var target: float = _ramp(_values[DOPAMINE_ID], style.dopamine_screen_start)
+	_dopamine_strength = move_toward(_dopamine_strength, target, delta * style.dopamine_fade_speed)
+	_dopamine_aura.visible = _dopamine_strength > 0.001
+	if not _dopamine_aura.visible:
+		return
+	var breath: float = 0.5
+	if not style.reduce_motion:
+		_dopamine_time += delta
+		_breath_phase += delta / style.dopamine_breath_period
+		breath = 0.5 + 0.5 * sin(_breath_phase * TAU)
+		_wave_phase += delta * lerpf(style.dopamine_wave_speed_min, style.dopamine_wave_speed_max, _dopamine_strength)
+	var material := _dopamine_aura.material as ShaderMaterial
+	material.set_shader_parameter(&"strength", _dopamine_strength)
+	material.set_shader_parameter(&"anim_time", _dopamine_time)
+	material.set_shader_parameter(&"breath", breath)
+	material.set_shader_parameter(&"wave_phase", _wave_phase)
+
+
+func _process_sleep(delta: float) -> void:
+	var target: float = _ramp(_values[SLEEP_ID], style.sleep_effect_start)
+	_sleep_strength = move_toward(_sleep_strength, target, delta * style.sleep_fade_speed)
+
+	var eyelid: float = 0.0
+	if not style.reduce_motion and _sleep_strength > 0.0:
+		_blink_phase += delta / style.sleep_blink_period
+		var droop: float = 0.55 + 0.45 * sin(_blink_phase * TAU)
+		eyelid = style.sleep_eyelid_max * _sleep_strength * _sleep_strength * droop
+
+	var material := _sleep_tint.material as ShaderMaterial
+	material.set_shader_parameter(&"strength", _sleep_strength)
+	material.set_shader_parameter(&"eyelid", eyelid)
+	_sleep_tint.visible = _sleep_strength > 0.001
+
+
+func _apply_style() -> void:
+	var stress_material := _stress_tint.material as ShaderMaterial
+	stress_material.set_shader_parameter(&"tint_color", style.stress_tint_color)
+	stress_material.set_shader_parameter(&"base_alpha", style.stress_tint_base_alpha)
+	stress_material.set_shader_parameter(&"edge_alpha", style.stress_tint_edge_alpha)
+	var sleep_material := _sleep_tint.material as ShaderMaterial
+	sleep_material.set_shader_parameter(&"tint_color", style.sleep_tint_color)
+	sleep_material.set_shader_parameter(&"base_alpha", style.sleep_tint_base_alpha)
+	sleep_material.set_shader_parameter(&"edge_alpha", style.sleep_tint_edge_alpha)
+	var dopamine_material := _dopamine_aura.material as ShaderMaterial
+	dopamine_material.set_shader_parameter(&"aura_gradient", style.make_iridescent_texture())
+	dopamine_material.set_shader_parameter(&"edge_alpha", style.dopamine_aura_alpha)
+	dopamine_material.set_shader_parameter(&"aura_speed", 0.0 if style.reduce_motion else style.dopamine_aura_speed)
+	dopamine_material.set_shader_parameter(&"saturation_boost", style.dopamine_saturation_boost)
+	dopamine_material.set_shader_parameter(&"chromatic_px", 0.0 if style.reduce_motion else style.dopamine_chromatic_px)
+	dopamine_material.set_shader_parameter(&"wave_count", style.dopamine_wave_count)
+	dopamine_material.set_shader_parameter(&"wave_width", style.dopamine_wave_width)
+	dopamine_material.set_shader_parameter(&"wave_softness", style.dopamine_wave_softness)
+	dopamine_material.set_shader_parameter(&"wave_glow", 0.0 if style.reduce_motion else style.dopamine_wave_glow)
+	_sparkles.amount = style.rumination_sparkle_amount
+	_sparkles.lifetime = style.rumination_sparkle_lifetime
+	_sparkles.self_modulate.a = style.rumination_sparkle_alpha
+	_sparkles.scale_amount_min = style.rumination_sparkle_scale_min
+	_sparkles.scale_amount_max = maxf(style.rumination_sparkle_scale_max, style.rumination_sparkle_scale_min)
+	_sparkles.color_initial_ramp = _make_sparkle_palette(style.rumination_sparkle_colors)
+	for bar_id in BAR_IDS:
+		_rows[bar_id].apply_style(style)
+	_refresh_stress_tint()
+
+
+func _refresh_stress_tint() -> void:
+	var active: bool = is_stress_tint_active()
+	(_stress_tint.material as ShaderMaterial).set_shader_parameter(&"full", 1.0 if active else 0.0)
+	_stress_tint.visible = active or _stress_edge > 0.001
+	_rows[STRESS_ID].set_critical(active)
