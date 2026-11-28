@@ -2,7 +2,7 @@
 
 These three scripts write and check the generated parts of the requirements catalog in [`docs/design/requirements/`](../../docs/design/requirements/README.md). The tooling is owned by R1 (`@Cruz1122`). The catalog content is owned by R5 (`@altamayo02`).
 
-The scripts need Python 3.9 or later and only the standard library. Run them from the repository root, and keep the `-I` flag: `trace.py` has the same name as a standard library module, and isolated mode keeps the script directory off the import path.
+The scripts use only the standard library. They were last run with Python 3.14. Run them from the repository root, and keep the `-I` flag: `trace.py` has the same name as a standard library module, and isolated mode keeps the script directory off the import path.
 
 | Script | Writes | Reads |
 |---|---|---|
