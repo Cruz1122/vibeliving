@@ -7,7 +7,8 @@ extends Node
 ## one instance to the tree; this is not an autoload (ADR-0001). The public
 ## surface is specified in `docs/contracts/core_clock.md`.
 
-## Emitted once per crossed hour, in order, with the wall-clock hour (0-23).
+## Emitted once per elapsed game hour, in order, with the wall-clock hour (0-23).
+## Waking up emits `day_changed` only, so one emission is always one elapsed hour.
 signal hour_changed(hour: int)
 ## Emitted once per day change, with the number of the day that begins.
 signal day_changed(day: int)
@@ -92,7 +93,6 @@ func begin_day(day: int) -> bool:
 	_day = day
 	_elapsed = 0.0
 	day_changed.emit(_day)
-	hour_changed.emit(get_hour())
 	return true
 
 

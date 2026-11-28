@@ -50,6 +50,7 @@ func _initialize() -> void:
 	_test_time_scale_accelerates_without_passing_the_lock()
 	_test_invalid_inputs_are_rejected()
 	_test_sleep_starts_the_next_day()
+	_test_each_hour_changed_is_one_elapsed_hour()
 	_test_day_change_is_idempotent()
 	_test_sleeping_from_a_listener_drops_the_old_day()
 	_test_contract_documents_every_signal()
@@ -190,7 +191,7 @@ func _test_sleep_starts_the_next_day() -> void:
 	clock.sleep()
 	_check(_reading(clock) == [2, 8, 0], "sleeping at 04:00 wakes on day 2 at 08:00")
 	_check(not clock.is_locked(), "sleeping unlocks the clock")
-	_check(_events == [[EVENT_DAY, 2], [EVENT_HOUR, 8]], "sleep emits day_changed(2) and then hour_changed(8)")
+	_check(_events == [[EVENT_DAY, 2]], "sleep emits day_changed(2) and nothing else")
 
 	clock.advance(REAL_SECONDS_PER_GAME_HOUR)
 	_check(_reading(clock) == [2, 9, 0], "the clock runs again after sleeping")
@@ -198,7 +199,18 @@ func _test_sleep_starts_the_next_day() -> void:
 	_events.clear()
 	clock.sleep()
 	_check(_reading(clock) == [3, 8, 0], "sleeping before 04:00 also wakes the next day at 08:00")
-	_check(_events == [[EVENT_DAY, 3], [EVENT_HOUR, 8]], "an early sleep emits the same pair of signals")
+	_check(_events == [[EVENT_DAY, 3]], "an early sleep emits day_changed(3) and nothing else")
+
+
+func _test_each_hour_changed_is_one_elapsed_hour() -> void:
+	var clock: GameClock = _new_clock()
+	clock.advance(REAL_SECONDS_PER_DAY)
+	clock.sleep()
+	clock.advance(REAL_SECONDS_PER_DAY)
+	_check(
+		_emitted_hours() == HOURS_OF_A_FULL_DAY + HOURS_OF_A_FULL_DAY,
+		"two full days with a sleep between them emit 20 hour_changed each"
+	)
 
 
 func _test_day_change_is_idempotent() -> void:
@@ -229,7 +241,7 @@ func _test_sleeping_from_a_listener_drops_the_old_day() -> void:
 	clock.hour_changed.connect(_sleep_when_hour_matches.bind(clock))
 	clock.advance(REAL_SECONDS_PER_GAME_HOUR * 5.0)
 	_check(_reading(clock) == [2, 8, 0], "a listener that sleeps at 10:00 leaves the clock on day 2 at 08:00")
-	_check(_emitted_hours() == [9, 10, 8], "the hours left of the slept day are not announced")
+	_check(_emitted_hours() == [9, 10], "the hours left of the slept day are not announced")
 
 
 func _sleep_when_hour_matches(hour: int, clock: GameClock) -> void:

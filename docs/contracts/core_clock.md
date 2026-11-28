@@ -27,7 +27,7 @@ A game day is the waking span from 08:00 to 04:00. The player never plays the ho
 |---|---|---|---|---|
 | `time_scale` | `float` property, default `1.0` | R2 through R1 | Optional | Multiplier applied to real time. Leisure raises it from 2.0 to 8.0. `0.0` holds the hour. |
 | `sleep() -> void` | Method | R1 | Required to leave the lock | Ends the current day at any hour. The clock reads 08:00 of the next day. |
-| `begin_day(day: int) -> bool` | Method | R1 and the save module | Optional | Starts `day` at 08:00 only when `day` is the current day plus one. Returns `true` when the clock changed. `sleep()` calls `begin_day(get_day() + 1)`. |
+| `begin_day(day: int) -> bool` | Method | R1 | Optional | Starts `day` at 08:00 only when `day` is the current day plus one. Returns `true` when the clock changed. `sleep()` calls `begin_day(get_day() + 1)`. |
 | `advance(real_seconds: float) -> void` | Method | The clock itself in `_process`, and tests | Optional | Moves the clock by `real_seconds * time_scale`. A test uses it to simulate time without waiting. |
 | `SceneTree.paused` | Engine state | R1 | Optional | While the tree is paused, `_process` does not run and the hour does not advance. |
 
@@ -49,13 +49,13 @@ signal day_locked
 
 | Signal | Emission condition | Ordering guarantee |
 |---|---|---|
-| `hour_changed(hour: int)` | Once for each hour that the clock crosses, and once with `8` when a day begins. `hour` is the wall-clock hour from 0 to 23, so the hours of a full day are 9 to 23 and then 0 to 4. | In chronological order. A step that crosses several hours emits one signal per hour. |
-| `day_changed(day: int)` | Once when `sleep()` or `begin_day(day)` starts a new day. `day` is the number of the day that begins. | Before the `hour_changed(8)` of that day. Never twice for the same day. |
+| `hour_changed(hour: int)` | Once for each game hour that elapses. `hour` is the wall-clock hour from 0 to 23, so the hours of a full day are 9 to 23 and then 0 to 4. A full day emits 20 signals. Waking up at 08:00 emits none, so one signal is always one elapsed hour. | In chronological order. A step that crosses several hours emits one signal per hour. |
+| `day_changed(day: int)` | Once when `sleep()` or `begin_day(day)` starts a new day. `day` is the number of the day that begins. The clock already reads 08:00. | Never twice for the same day. |
 | `day_locked` | Once when the clock reaches 04:00. | Right after `hour_changed(4)`. |
 
 The clock updates its state before each emission. Inside a handler, the read methods already return the hour or the day that the signal carries. Emission is synchronous.
 
-The clock emits nothing when it is created. A consumer reads the initial state with the methods below.
+The clock emits nothing when it is created. A consumer reads the initial state with the methods below. A consumer that shows the hour also reads it again on `day_changed`, because the jump to 08:00 emits no `hour_changed`.
 
 | Read method | Returns |
 |---|---|
