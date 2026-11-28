@@ -69,7 +69,7 @@ func _initialize() -> void:
 
 ## A session in the tree that saves to [param save_name]. Its clock is moved by
 ## hand, and the ledger joins after the session wired its autosave, as the
-## modules of #110 will.
+## modules that #209 registers will.
 func _new_session(save_name: String, ledger: LedgerStub) -> GameSession:
 	var session: GameSession = GameSessionScript.new()
 	session.save_service.save_path = "%s/%s.save" % [_directory, save_name]

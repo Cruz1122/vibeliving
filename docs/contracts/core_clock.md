@@ -75,7 +75,7 @@ The clock emits nothing when it is created. A consumer reads the initial state w
 | `to_save() -> Dictionary` | `{"day": int, "elapsed": float}` | `day` is the day number. `elapsed` is the progress of the day: real seconds at `time_scale` 1.0 since 08:00, from `0.0` to `600.0`. The hour, the minute and the 04:00 lock derive from it, so the save keeps them exact. No side effects. |
 | `from_save(data: Dictionary) -> bool` | `true` when applied | Sets the day and the progress that `to_save()` returned. Emits no signal. Returns `false` and changes nothing for invalid data. |
 
-A restore is not a day change. It emits no `day_changed`, no `hour_changed` and no `day_locked`, also when it restores a locked clock, so no consumer processes a day or an hour twice. After `SaveService.load_game()` returns `OK`, R1 tells every consumer that shows or caches the time to read the clock again.
+A restore is not a day change. It emits no `day_changed`, no `hour_changed` and no `day_locked`, also when it restores a locked clock, so no consumer processes a day or an hour twice. After `SaveService.load_game()` returns `OK`, R1 tells every consumer that shows or caches the time to read the clock again (#209).
 
 `time_scale` is not saved. The module that sets it owns its value.
 

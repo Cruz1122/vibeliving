@@ -191,7 +191,7 @@ Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
 3. A notice for a damaged save and one for a save of another version, both offering a new game.
 4. A confirmation before a new game when a save exists, including a finished one (OQ-35).
 
-**R1, composition (#110).** Mount `GameSession` in the root scene, register the providers of #207, and connect the menu of #208. `GameSession` is not mounted in `main.tscn` yet: #78 rewrites that scene and `app_root.gd`, and mounting it there is one `add_child()` once #78 lands.
+**R1, save integration (#209).** Mount `GameSession` in the root scene, register the providers of #207, and connect the menu of #208. `GameSession` is not mounted in `main.tscn` yet: #78 rewrites that scene and `app_root.gd`, and mounting it there is one `add_child()` once #78 lands.
 
 **R1, Windows (#114).** Load a save on a real Windows machine.
 
@@ -201,3 +201,4 @@ Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
 |---|---|---|---|
 | 2026-11-28 | Initial contract with the implementation of `SaveService` (#111). | #206 | Pending R2, R4, R5 |
 | 2026-11-28 | The real clock is the first provider, and `GameSession` connects the autosave with a deferred connection. | #206 | Pending R2, R4, R5 |
+| 2026-11-28 | The integration of the save (mounting the session, the providers of #207, the menu of #208) belongs to #209. | #206 | Pending R2, R4, R5 |
