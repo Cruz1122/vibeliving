@@ -6,16 +6,15 @@ It is a plain node that `game/app/` creates and wires. There is no autoload (ADR
 
 ## Use from composition
 
+`GameSession` (`game/app/session/game_session.gd`) creates the clock and the service, registers the clock, and saves on every day change. Other modules join through its `save_service`:
+
 ```gdscript
-var save_service: SaveService = SaveService.new()
-save_service.register_provider(&"clock", clock)
-save_service.register_provider(&"company", company)
+var session: GameSession = GameSession.new()
+session.save_service.register_provider(&"company", company)
+add_child(session)
 
-# After every listener that processes the day change.
-clock.day_changed.connect(save_service.save_now.unbind(1))
-
-if save_service.can_continue():
-	save_service.load_game()
+if session.save_service.can_continue():
+	session.save_service.load_game()
 ```
 
 ## Make a module savable

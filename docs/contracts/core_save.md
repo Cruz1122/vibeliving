@@ -2,7 +2,7 @@
 
 - Status: **proposed**
 - Implementation owner: **R1 (`@Cruz1122`) — `game/core/save/`**
-- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/`; R2 (`@joseDanielRestrepoOrozco`) and every other owner of a module with state to save, as providers; R4 (`@GuzGuz0208`) title menu, always through R1**
+- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/session/` and the clock in `game/core/clock/` as the first provider; R2 (`@joseDanielRestrepoOrozco`) gameplay modules as providers (#207); R4 (`@GuzGuz0208`) title menu (#208), always through R1**
 - Technical approval: **R1 (`@Cruz1122`) + R2 (`@joseDanielRestrepoOrozco`) + R4 (`@GuzGuz0208`); functional validation R5 (`@altamayo02`)**
 - Design reference: **`docs/design/requirements/07_time_and_save.md` (SAV-001 to SAV-012), `12_interface_controls_tutorial.md` (UIX-002), `16_resolved_questions.md` (OQ-35)**
 - Issue: [#111](https://github.com/Cruz1122/vibeliving/issues/111) (`R1-16`)
@@ -15,6 +15,7 @@ Out of scope:
 
 - What a module saves. Each module owns the content and the shape of its section.
 - When to save. `game/app/` connects the trigger (see [Lifecycle](#lifecycle)).
+- The state of the gameplay modules (#207) and the Continue entry of the title menu (#208).
 - Several save slots.
 - Preferences such as volume and sensitivity. They go in another file (#153, SAV-011).
 - Migrating a file from one version to the next. Version 1 rejects every other version.
@@ -114,18 +115,21 @@ None. `SaveService` knows no module, no clock and no menu. It refers to no Scene
 
 ## Lifecycle
 
-1. **Creation.** `game/app/` creates one `SaveService` node, or declares it in `main.tscn`. It works outside the tree.
-2. **Injection.** `game/app/` registers every provider and sets `finished_source` before the title menu asks for the status.
+`GameSession` (`game/app/session/game_session.gd`) is the composition of one game session. It creates the clock and the service, registers the clock under the section `clock`, and connects the autosave.
+
+1. **Creation.** `game/app/` creates one `GameSession` per game session. A new game or a Continue uses a new instance. The service also works outside the tree.
+2. **Injection.** `game/app/` registers every other provider through `session.save_service.register_provider()` and sets `finished_source`, before the title menu asks for the status.
 3. **Title menu.** `game/app/` reads `get_status()` and tells the menu what to show.
 4. **Continue.** `game/app/` calls `load_game()` and starts the game on `OK`.
-5. **Autosave.** `game/app/` connects the clock (#109) to the service. The save runs after the day is processed, so this connection goes after every listener that processes the day change:
+5. **Autosave.** `GameSession` saves on every day change of the clock, which is every `sleep()`:
 
    ```gdscript
-   clock.day_changed.connect(save_service.save_now.unbind(1))
+   clock.day_changed.connect(save_service.save_now.unbind(1), CONNECT_DEFERRED)
    ```
 
+   The connection is deferred, so the save runs at the end of the frame, after every listener has processed the day change (SAV-001), in whatever order the listeners were connected. A listener must therefore process its day change synchronously inside its `day_changed` handler. A session that is freed in the same frame as the `sleep()` does not save that day.
 6. **Ending.** After the module that owns the ending reports the run as finished, `game/app/` calls `save_now()` once more. From then on the status is `FINISHED`.
-7. **Release.** Free the node. It holds no file handle between calls.
+7. **Release.** Free the session. The service holds no file handle between calls.
 
 `save_now()` and `load_game()` return `ERR_BUSY` while another save or load is running. A provider that ends the day from inside `from_save()` therefore cannot save a half-restored game.
 
@@ -170,26 +174,30 @@ Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
 - [x] A rejected section undoes the load and reports it.
 - [x] A finished run gives `FINISHED` and cannot be loaded.
 - [x] A clock stub that emits `day_changed(day)` saves the day after it was processed.
+- [x] With the real `GameClock` and `GameSession`: sleeping writes the save, a new session restores the day, the hour, the minute and the 04:00 lock, and loading repeats no day change and no charge (`tests/integration/test_game_session_autosave.gd`).
 - [x] Module can be reused without the main scene.
 - [x] The committed version 1 file loads, and this build writes it byte for byte. Run on Linux, and with the Windows build of Godot 4.7.2 under Wine.
-- [ ] The same file loads on a real Windows machine. Not run yet.
-- [ ] Compatible with the real consumers: the clock (#109), the title menu (R4) and the integrated day (#110) are not connected yet.
+- [ ] The same file loads on a real Windows machine. That check belongs to #114.
+- [ ] Compatible with the gameplay modules (#207) and the title menu (#208). Neither is connected yet.
 
 ## Pending for consumers
 
-**R4, title menu (`game/presentation/menus/`).** The menu emits only `start_requested()` today. For UIX-002 it needs:
+**R2, gameplay modules (#207).** Implement `to_save()` and `from_save()` in economy, contracts, tools, employees, progression and well-being (SAV-002 to SAV-008), following the provider protocol above. `from_save()` returns `true`.
+
+**R4, title menu (#208).** The menu emits only `start_requested()` today. For UIX-002 it needs:
 
 1. A Continue entry that R1 can show or hide, for example `set_continue_available(available: bool)`, hidden by default.
 2. A `continue_requested()` signal.
 3. A notice for a damaged save and one for a save of another version, both offering a new game.
 4. A confirmation before a new game when a save exists, including a finished one (OQ-35).
 
-**R1, composition (`game/app/`, #110).** Create the service, register the providers, connect the autosave line above to the clock of #109, and connect the menu.
+**R1, composition (#110).** Mount `GameSession` in the root scene, register the providers of #207, and connect the menu of #208. `GameSession` is not mounted in `main.tscn` yet: #78 rewrites that scene and `app_root.gd`, and mounting it there is one `add_child()` once #78 lands.
 
-**Module owners.** Implement `to_save()` and `from_save()` in each module with state: clock, company, contracts, employees, player, tutorial and ending (SAV-002 to SAV-008).
+**R1, Windows (#114).** Load a save on a real Windows machine.
 
 ## Change history
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
-| 2026-11-28 | Initial contract with the implementation of `SaveService` (#111). | TBD | Pending R2, R4, R5 |
+| 2026-11-28 | Initial contract with the implementation of `SaveService` (#111). | #206 | Pending R2, R4, R5 |
+| 2026-11-28 | The real clock is the first provider, and `GameSession` connects the autosave with a deferred connection. | #206 | Pending R2, R4, R5 |
