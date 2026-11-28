@@ -53,6 +53,9 @@ func _initialize() -> void:
 	_test_each_hour_changed_is_one_elapsed_hour()
 	_test_day_change_is_idempotent()
 	_test_sleeping_from_a_listener_drops_the_old_day()
+	_test_saved_state_restores_the_reading_without_signals()
+	_test_restore_is_not_a_day_change()
+	_test_invalid_saved_state_is_rejected()
 	_test_contract_documents_every_signal()
 	await _test_tree_pause_stops_the_clock()
 
@@ -248,6 +251,78 @@ func _sleep_when_hour_matches(hour: int, clock: GameClock) -> void:
 	if hour == _sleep_at_hour:
 		_sleep_at_hour = -1
 		clock.sleep()
+
+
+func _test_saved_state_restores_the_reading_without_signals() -> void:
+	var readings: Dictionary[String, Array] = {
+		"the first morning": [0.0, [1, 8, 0], false],
+		"a half step into a minute": [95.25, [1, 11, 10], false],
+		"one step before the lock": [REAL_SECONDS_PER_DAY - 0.5, [1, 3, 59], false],
+		"the 04:00 lock": [REAL_SECONDS_PER_DAY, [1, 4, 0], true],
+	}
+	for label: String in readings:
+		var source: GameClock = _new_clock()
+		source.advance(readings[label][0])
+		_check(_reading(source) == readings[label][1], "%s reads %s" % [label, readings[label][1]])
+		var saved: Dictionary = source.to_save()
+
+		var restored: GameClock = _new_clock()
+		_check(restored.from_save(saved), "%s is restored" % label)
+		_check(_reading(restored) == _reading(source), "%s restores the day, the hour and the minute" % label)
+		_check(restored.is_locked() == readings[label][2], "%s restores the 04:00 lock" % label)
+		_check(restored.to_save() == saved, "%s saves again to the same state" % label)
+		_check(_events.is_empty(), "%s is restored without any signal" % label)
+
+	var later: GameClock = _new_clock()
+	later.sleep()
+	later.sleep()
+	later.advance(REAL_SECONDS_PER_GAME_HOUR * 3.5)
+	var day_3: Dictionary = later.to_save()
+	var fresh: GameClock = _new_clock()
+	_check(fresh.from_save(day_3) and _reading(fresh) == [3, 11, 30], "a new clock restores day 3 at 11:30")
+	_check(_events.is_empty(), "restoring a later day emits no day_changed")
+	fresh.advance(REAL_SECONDS_PER_GAME_HOUR * 0.5)
+	_check(_reading(fresh) == [3, 12, 0] and _emitted_hours() == [12], "a restored clock keeps running from its reading")
+
+
+func _test_restore_is_not_a_day_change() -> void:
+	var clock: GameClock = _new_clock()
+	var day_1: Dictionary = clock.to_save()
+	clock.sleep()
+	clock.sleep()
+	var day_3: Dictionary = clock.to_save()
+	_events.clear()
+
+	_check(clock.from_save(day_1) and _reading(clock) == [1, 8, 0], "a restore can go back to an earlier day")
+	_check(clock.from_save(day_3) and _reading(clock) == [3, 8, 0], "a restore can jump over a day")
+	_check(not clock.begin_day(3), "replaying the day change of the restored day changes nothing")
+	_check(_events.is_empty(), "neither the restores nor the replay emit a signal")
+	clock.sleep()
+	_check(_events == [[EVENT_DAY, 4]], "sleeping after a restore changes the day once")
+
+
+func _test_invalid_saved_state_is_rejected() -> void:
+	var clock: GameClock = _new_clock()
+	clock.sleep()
+	clock.advance(REAL_SECONDS_PER_GAME_HOUR)
+	_events.clear()
+	var invalid: Array[Dictionary] = [
+		{},
+		{"day": 2},
+		{"elapsed": 30.0},
+		{"day": 0, "elapsed": 30.0},
+		{"day": 2.0, "elapsed": 30.0},
+		{"day": "2", "elapsed": 30.0},
+		{"day": 2, "elapsed": 30},
+		{"day": 2, "elapsed": -0.5},
+		{"day": 2, "elapsed": REAL_SECONDS_PER_DAY + 0.5},
+		{"day": 2, "elapsed": NAN},
+		{"day": 2, "elapsed": INF},
+	]
+	for data: Dictionary in invalid:
+		_check(not clock.from_save(data), "from_save(%s) is rejected" % [data])
+		_check(_reading(clock) == [2, 9, 0], "from_save(%s) leaves the clock untouched" % [data])
+	_check(_events.is_empty(), "rejected state emits no signal")
 
 
 func _test_contract_documents_every_signal() -> void:
