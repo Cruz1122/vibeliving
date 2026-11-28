@@ -71,7 +71,7 @@ Every excluded scene is explicitly reported as `SKIP [scene] <res_path> (<reason
 
 `tools/validate_godot.py` runs every script below as part of step 3. To run one on its own:
 
-- **HUD mounting and vitals wiring (#45):** `AppRoot` mounts the HUD in `PresentationMount` and forwards the vitals bar state to it through the public contracts only.
+- **HUD mounting and vitals wiring (#45):** `main.tscn` mounts R4's HUD in `PresentationMount` and a `VitalsState` change shows up in it (values, stress tint, rebinding, teardown). Contract doubles cover the effective capacity and the `bar_changed` stub signal.
   ```bash
   godot --headless --path . -s res://tests/integration/test_hud_vitals_composition.gd
   ```

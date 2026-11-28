@@ -6,6 +6,7 @@ extends Node
 ## into their designated mount nodes and binds domain state providers (R2) to
 ## presentation views (R4) strictly through published contract methods and
 ## signals, with zero internal SceneTree path coupling.
+## Contracts: `docs/contracts/presentation_hud.md`, `docs/contracts/gameplay_vitals.md`.
 
 const BAR_DOPAMINE: StringName = &"dopamine"
 const BAR_SLEEP: StringName = &"sleep"
@@ -26,15 +27,22 @@ const PRESENTATION_MOUNT_PATH: NodePath = ^"PresentationMount"
 const WORLD_MOUNT_PATH: NodePath = ^"WorldMount"
 
 const METHOD_SET_BAR_VALUE: StringName = &"set_bar_value"
+const METHOD_SET_BAR_CAPACITY: StringName = &"set_bar_capacity"
 const METHOD_GET_BAR_VALUE: StringName = &"get_bar_value"
+const METHOD_GET_BAR_CAPACITY: StringName = &"get_bar_capacity"
 const METHOD_GET_VITAL: StringName = &"get_vital"
 
+const SIGNAL_VALUE_CHANGED: StringName = &"value_changed"
 const SIGNAL_BAR_CHANGED: StringName = &"bar_changed"
 const SIGNAL_VITAL_CHANGED: StringName = &"vital_changed"
 const EMPTY_NAME: StringName = &""
 
 @export var hud_scene: PackedScene = null
-@export var vitals_scene: PackedScene = null
+
+# Created here because the vitals module publishes a class, not a scene. Bars
+# keep the module's own defaults: initial values are R5 balance data that the
+# module does not load yet, so none are set from the composition root.
+var _player_vitals: VitalsState = VitalsState.new()
 
 var _bound_vitals_source: Object = null
 var _bound_hud_target: Object = null
@@ -46,23 +54,20 @@ var _bound_callable: Callable = Callable()
 
 
 func _ready() -> void:
-	var hud_instance: Node = null
-	var vitals_instance: Node = null
-
-	if hud_scene != null:
-		hud_instance = hud_scene.instantiate()
-		mount_hud(hud_instance)
-
-	if vitals_scene != null:
-		vitals_instance = vitals_scene.instantiate()
-		add_child(vitals_instance)
-
-	if vitals_instance != null and hud_instance != null:
-		bind_vitals_to_hud(vitals_instance, hud_instance)
+	if hud_scene == null:
+		return
+	var hud: Node = mount_hud(hud_scene.instantiate())
+	if hud != null:
+		bind_vitals_to_hud(_player_vitals, hud)
 
 
 func _exit_tree() -> void:
 	unbind_vitals_from_hud()
+
+
+## Returns the authoritative well-being state of the player's worker.
+func get_player_vitals() -> VitalsState:
+	return _player_vitals
 
 
 ## Mounts [param hud_node] inside `PresentationMount` (`$PresentationMount`).
@@ -88,11 +93,14 @@ func mount_hud(hud_node: Node) -> Node:
 
 ## Binds a vitals state provider (`R2`) to a HUD target (`R4`) using only
 ## their public contract methods and signals:
-## - Reads initial normalized values (`0.0..1.0`) for each bar in
-##   [constant CANONICAL_BARS] via `get_bar_value(bar_id)` or `get_vital(bar_id)`
-##   and pushes them to `hud_target.set_bar_value(bar_id, clamped_value)`.
-## - Connects `bar_changed(bar_id, new_value)` or `vital_changed(bar_id, new_value)`
-##   on [param vitals_source] so updates flow into [param hud_target] clamped to `[0.0, 1.0]`.
+## - Pushes a snapshot of each bar in [constant CANONICAL_BARS] to
+##   `hud_target.set_bar_value(bar_id, value)`, read with `get_bar_value(bar_id)`
+##   (or the legacy `get_vital(bar_id)`).
+## - Connects the canonical `value_changed` signal of `gameplay_vitals.md`, or
+##   the two-argument `bar_changed` / `vital_changed` that stubs still emit.
+## - Forwards the effective capacity through `set_bar_capacity(bar_id, capacity)`
+##   when [param vitals_source] reports it and [param hud_target] accepts it.
+## Values are clamped to `[0.0, capacity]`, with `capacity` within `[0.0, 1.0]`.
 func bind_vitals_to_hud(vitals_source: Object, hud_target: Object) -> bool:
 	unbind_vitals_from_hud()
 
@@ -111,17 +119,20 @@ func bind_vitals_to_hud(vitals_source: Object, hud_target: Object) -> bool:
 
 	var signal_name: StringName = _resolve_vitals_signal(vitals_source)
 	if signal_name == EMPTY_NAME:
-		push_error("AppRoot.bind_vitals_to_hud: vitals_source is missing contract signal bar_changed or vital_changed.")
+		push_error("AppRoot.bind_vitals_to_hud: vitals_source is missing contract signal value_changed, bar_changed or vital_changed.")
 		return false
 
 	_bound_vitals_source = vitals_source
 	_bound_hud_target = hud_target
 	_bound_signal_name = signal_name
-	_bound_callable = _on_vitals_bar_changed
+	_bound_callable = _on_vitals_value_changed if signal_name == SIGNAL_VALUE_CHANGED else _on_vitals_bar_changed
 
+	var reports_capacity: bool = vitals_source.has_method(METHOD_GET_BAR_CAPACITY)
 	for bar_id: StringName in CANONICAL_BARS:
-		var raw_value: float = float(vitals_source.call(read_method, bar_id))
-		_push_clamped_bar_value(hud_target, bar_id, raw_value)
+		var capacity: float = MAX_BAR_VALUE
+		if reports_capacity:
+			capacity = _push_bar_capacity(hud_target, bar_id, float(vitals_source.call(METHOD_GET_BAR_CAPACITY, bar_id)))
+		_push_bar_value(hud_target, bar_id, float(vitals_source.call(read_method, bar_id)), capacity)
 
 	if not vitals_source.is_connected(signal_name, _bound_callable):
 		vitals_source.connect(signal_name, _bound_callable)
@@ -141,16 +152,41 @@ func unbind_vitals_from_hud() -> void:
 	_bound_callable = Callable()
 
 
+func _on_vitals_value_changed(
+	_category: StringName,
+	_id: StringName,
+	_new_value: float,
+	affected_bar_id: StringName,
+	affected_bar_value: float,
+	affected_bar_capacity: float
+) -> void:
+	if not is_instance_valid(_bound_hud_target):
+		unbind_vitals_from_hud()
+		return
+	# Attribute events carry an empty affected_bar_id: the four-bar HUD ignores them.
+	if not CANONICAL_BARS.has(affected_bar_id):
+		return
+	var capacity: float = _push_bar_capacity(_bound_hud_target, affected_bar_id, affected_bar_capacity)
+	_push_bar_value(_bound_hud_target, affected_bar_id, affected_bar_value, capacity)
+
+
 func _on_vitals_bar_changed(bar_id: StringName, new_value: float) -> void:
 	if not is_instance_valid(_bound_hud_target):
 		unbind_vitals_from_hud()
 		return
-	_push_clamped_bar_value(_bound_hud_target, bar_id, new_value)
+	_push_bar_value(_bound_hud_target, bar_id, new_value, MAX_BAR_VALUE)
 
 
-func _push_clamped_bar_value(hud_target: Object, bar_id: StringName, raw_value: float) -> void:
-	var clamped: float = clampf(raw_value, MIN_BAR_VALUE, MAX_BAR_VALUE)
-	hud_target.call(METHOD_SET_BAR_VALUE, bar_id, clamped)
+## Forwards the capacity to HUDs that accept it and returns it clamped.
+func _push_bar_capacity(hud_target: Object, bar_id: StringName, raw_capacity: float) -> float:
+	var capacity: float = clampf(raw_capacity, MIN_BAR_VALUE, MAX_BAR_VALUE)
+	if hud_target.has_method(METHOD_SET_BAR_CAPACITY):
+		hud_target.call(METHOD_SET_BAR_CAPACITY, bar_id, capacity)
+	return capacity
+
+
+func _push_bar_value(hud_target: Object, bar_id: StringName, raw_value: float, capacity: float) -> void:
+	hud_target.call(METHOD_SET_BAR_VALUE, bar_id, clampf(raw_value, MIN_BAR_VALUE, capacity))
 
 
 func _resolve_vitals_getter(vitals_source: Object) -> StringName:
@@ -162,8 +198,7 @@ func _resolve_vitals_getter(vitals_source: Object) -> StringName:
 
 
 func _resolve_vitals_signal(vitals_source: Object) -> StringName:
-	if vitals_source.has_signal(SIGNAL_BAR_CHANGED):
-		return SIGNAL_BAR_CHANGED
-	if vitals_source.has_signal(SIGNAL_VITAL_CHANGED):
-		return SIGNAL_VITAL_CHANGED
+	for signal_name: StringName in [SIGNAL_VALUE_CHANGED, SIGNAL_BAR_CHANGED, SIGNAL_VITAL_CHANGED]:
+		if vitals_source.has_signal(signal_name):
+			return signal_name
 	return EMPTY_NAME
