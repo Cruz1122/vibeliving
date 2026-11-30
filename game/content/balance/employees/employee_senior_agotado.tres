@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EmployeeArchetypeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/employee_archetype_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+id = &"senior_agotado"
+display_name = "Senior agotado"
+level = &"senior"
+work_units_per_hour = 9.0
+productivity = 0.9
+discipline = 0.6
+scrolltok_dependency = 0.4
+daily_salary = 550
+description = "Entrega mucho trabajo por hora, aunque su constancia varía si la jornada se alarga."
+is_provisional = true

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EmployeeArchetypeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/employee_archetype_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+id = &"coordinador_reuniones"
+display_name = "Coordinador obsesionado con reuniones"
+level = &"intermediate"
+work_units_per_hour = 6.0
+productivity = 0.6
+discipline = 0.7
+scrolltok_dependency = 0.3
+daily_salary = 300
+description = "Organiza agendas y seguimientos sin parar; mantiene al equipo alineado en torno a la mesa de reuniones."
+is_provisional = true
