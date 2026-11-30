@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"freelancer_07_cotizaciones_barrio"
+client_id = &"client_camila_tellez"
+stage = &"freelancer"
+is_intro = false
+title = "Dashboard de cotizaciones exprés para eventos del barrio"
+description = "El taller de Camila ahora cotiza pendones, mugs corporativos y afiches para toda la cuadra. Necesita un dashboard donde compare cuánto cobró, cuánto le pidieron de rebaja 'por ser vecinos' y cuántas lucas realmente entraron a caja."
+difficulty = 4
+base_price = 660
+deadline_days = 3
+work_units = 110
+eligibility = &"none"
+is_provisional = true
