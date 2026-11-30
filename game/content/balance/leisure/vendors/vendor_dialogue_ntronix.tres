@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="VendorDialogueData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/vendor_dialogue_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+vendor_id = &"vendor_ntronix"
+shop_id = &"ntronix"
+greetings = PackedStringArray("Bienvenido a Ntronix, donde su oficina pasa de cuarto improvisado a catálogo de revista.", "Buenas tardes, visionario. Hoy tenemos muebles, equipos y accesorios con nombre en inglés.", "Pase a Ntronix. Si todavía trabaja en una silla prestada, aquí vendemos soluciones en lucas.", "Qué gusto verlo por Ntronix. Nuestro catálogo crece al mismo ritmo que su ambición corporativa.")
+purchase_lines = PackedStringArray("Excelente inversión. Su recibo de Ntronix ya casi parece acta de junta directiva.", "Facturado y empacado. Nada dice progreso como estrenar caja recién salida de Ntronix.", "Trato cerrado. Recuerde que aquí también recompramos equipos usados al cincuenta por ciento.", "Listo el despacho. Con eso ya puede presumir oficina nueva aunque el código siga igual.")
+no_funds_lines = PackedStringArray("Esa referencia todavía supera su flujo de caja. Primero cobre un par de entregas en Crews.", "El catálogo prémium de Ntronix requiere lucas reales, no promesas de próxima ronda.", "Fondos insuficientes. Si quiere, puede empezar por una planta de escritorio mientras factura.", "Todavía no le da el saldo para ese nivel. Cuando escale la empresa lo esperamos por acá.")
+idle_chatter = PackedStringArray("Muchos clientes compran la WasteStation diciendo que es para pruebas de rendimiento.", "Los celulares de gama alta traen acabado metálico y la misma app de LinkedOut sin ofertas.", "Aquí vendemos desde un portátil básico hasta una torre que suena como turbina de oficina.", "Todo el mundo quiere una mesa de reuniones nueva antes de saber para qué sirve la reunión.")
+is_provisional = true
