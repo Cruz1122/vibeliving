@@ -1,4 +1,4 @@
-# Weekly Scrum for VibeLiving (five roles, four active contributors)
+# Weekly Scrum for VibeLiving (five contributors)
 
 **Status:** active Scrum governance. **Cadence:** one week, Monday through Friday, with the next sprint starting the following Monday. **Scope:** product work and coordination; this document does not implement gameplay.
 
@@ -12,15 +12,15 @@ Scrum defines three accountabilities: Product Owner (PO), Scrum Master (SM), and
 | R2 — Gameplay | `@joseDanielRestrepoOrozco` | **Developer** | Owns `game/gameplay/`; decides implementation and tests with the team. |
 | R3 — World/technical art | `@juanDiegoR63` | **Product Owner + Developer** | Co-owns Product Backlog ordering/vision with R5 while owning `game/world/` and its scene and resource design. |
 | R4 — UI/UX | `@GuzGuz0208` | **Scrum Master + Developer** | Facilitates Scrum and improves effectiveness while owning `game/presentation/`. Is not a manager, project manager, or backlog owner. Reserve capacity for facilitation. |
-| R5 — Game design/content/QA | `@Cruz1122` | **Product Owner + Developer** | Inherited from `@altamayo02`. Co-owns Product Backlog ordering/vision with R3 and owns `game/content/`, `docs/design/`, and `docs/qa/`. Design and QA capacity is limited. Product review does not replace technical review or Developers' responsibility for the Definition of Done. |
+| R5 — Game design/content/QA | `@altamayo02`, `@Cruz1122` | **Product Owner + Developer** | Co-owns Product Backlog ordering/vision with R3 and owns `game/content/`, `docs/design/`, and `docs/qa/`. Design and QA capacity is limited. Product review does not replace technical review or Developers' responsibility for the Definition of Done. |
 
-R5 (`@Cruz1122`) and R3 (`@juanDiegoR63`) must be available to make aligned product decisions and clarify requirements; R4 (`@GuzGuz0208`) must be able to facilitate and address impediments. If either condition fails, reassign Scrum accountability without changing technical ownership. Do not rotate PO or SM automatically each sprint; continuity supports their accountabilities.
+R5 (`@altamayo02`, `@Cruz1122`) and R3 (`@juanDiegoR63`) must be available to make aligned product decisions and clarify requirements; R4 (`@GuzGuz0208`) must be able to facilitate and address impediments. If either condition fails, reassign Scrum accountability without changing technical ownership. Do not rotate PO or SM automatically each sprint; continuity supports their accountabilities.
 
 ## Decision authority
 
 | Decision | Authority | Required participation | Boundary |
 |---|---|---|---|
-| Product vision / Product Goal | POs (R5 `@Cruz1122` & R3 `@juanDiegoR63`) | Team and interested users | R1 does not decide product vision by virtue of being tech lead; product decisions are made under R5/PO accountability together with R3. |
+| Product vision / Product Goal | POs (R5 `@altamayo02` & `@Cruz1122`, and R3 `@juanDiegoR63`) | Team and interested users | R1 does not decide product vision by virtue of being tech lead; product decisions are made under R5/PO accountability together with R3. |
 | Product Backlog order and product scope | POs (R5 & R3) | Developers advise and estimate | SM does not prioritize. |
 | Sprint Goal | Scrum Team collaboratively | POs, SM, Developers | POs propose value; do not dictate workload. |
 | Sprint work selection and execution plan | Developers | POs clarify; SM facilitates | POs and SM do not assign work unilaterally. |

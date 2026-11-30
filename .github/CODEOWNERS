@@ -5,7 +5,7 @@
 # - R2 (Gameplay - Developer): @joseDanielRestrepoOrozco
 # - R3 (3D World / Technical Art - PO & Developer): @juanDiegoR63
 # - R4 (Presentation / UI / Minigames - SM & Developer): @GuzGuz0208
-# - R5 (Game Design / Content / QA - PO & Developer): @Cruz1122 (inherited from @altamayo02)
+# - R5 (Game Design / Content / QA - PO & Developer): @altamayo02, @Cruz1122
 
 # Default fallback owner for any file not explicitly matched below
 *                           @Cruz1122
@@ -36,8 +36,8 @@
 # R4: UI/UX and minigames
 /game/presentation/         @GuzGuz0208
 
-# R5: Game design, content, and QA (inherited by @Cruz1122)
-/game/content/              @Cruz1122
-/docs/design/               @Cruz1122
-/docs/qa/                   @Cruz1122
-/docs/sources/              @Cruz1122
+# R5: Game design, content, and QA
+/game/content/              @altamayo02 @Cruz1122
+/docs/design/               @altamayo02 @Cruz1122
+/docs/qa/                   @altamayo02 @Cruz1122
+/docs/sources/              @altamayo02 @Cruz1122

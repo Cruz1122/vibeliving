@@ -1,6 +1,6 @@
 # Roles and file ownership
 
-**Team size:** four active contributors covering five roles (`@Cruz1122` holds R1 and inherited R5 from `@altamayo02`, `@GuzGuz0208`, `@juanDiegoR63`, `@joseDanielRestrepoOrozco`). **Rule:** every file has one accountable owner. Several people can design a feature together, but a single person should modify each owned area in a pull request.
+**Team size:** five people (`@Cruz1122`, `@altamayo02`, `@GuzGuz0208`, `@juanDiegoR63`, `@joseDanielRestrepoOrozco`). `@Cruz1122` also co-owns R5 alongside `@altamayo02`. **Rule:** every file has accountable ownership. Several people can design a feature together, but a single person should modify each owned area in a pull request.
 
 | Role | Owner | Responsibility | Owned areas | Foundation deliverable |
 |---|---|---|---|---|
@@ -8,7 +8,7 @@
 | **R2: Gameplay engineering** | `@joseDanielRestrepoOrozco` | Domain rules, system state, gameplay APIs, module unit tests | `game/gameplay/` | Isolated module design and implementation after approval |
 | **R3: 3D world / technical art** | `@juanDiegoR63` | Environment scenes, materials, models, lighting, visual animation, 3D performance | `game/world/` | Independent scene and reusable asset standards |
 | **R4: UI/UX and minigames** | `@GuzGuz0208` | Views, feedback, UI input, interface scenes, presentation minigames | `game/presentation/` | Interface standards and integration without domain logic |
-| **R5: Game design, content, and QA** | `@Cruz1122` | Game design, functional acceptance, content, specified balance, manual tests, scope | `game/content/`, `docs/design/`, `docs/qa/`, `docs/sources/` | Verifiable specifications and evaluation process |
+| **R5: Game design, content, and QA** | `@altamayo02`, `@Cruz1122` | Game design, functional acceptance, content, specified balance, manual tests, scope | `game/content/`, `docs/design/`, `docs/qa/`, `docs/sources/` | Verifiable specifications and evaluation process |
 
 ## Shared governance files
 
@@ -50,14 +50,14 @@ Because `.github/CODEOWNERS` assigns one primary owner per area and no contribut
 
 | Owned area in PR | Module owner (PR author) | Primary peer reviewer | Backup peer reviewer | Review focus |
 |---|---|---|---|---|
-| `game/presentation/` | R4 (`@GuzGuz0208`) | **R1 (`@Cruz1122`)** | R2 (`@joseDanielRestrepoOrozco`) or R3 (`@juanDiegoR63`) | UI mount boundaries, no domain logic in views, signal/contract consumption, UX scenario alignment |
-| `game/gameplay/` | R2 (`@joseDanielRestrepoOrozco`) | **R1 (`@Cruz1122`)** | R3 (`@juanDiegoR63`) or R4 (`@GuzGuz0208`) | Contract compliance, pure domain state, unit test coverage, design rule fidelity |
+| `game/presentation/` | R4 (`@GuzGuz0208`) | **R1 (`@Cruz1122`)** | R2 (`@joseDanielRestrepoOrozco`) or R5 (`@altamayo02`) | UI mount boundaries, no domain logic in views, signal/contract consumption, UX scenario alignment |
+| `game/gameplay/` | R2 (`@joseDanielRestrepoOrozco`) | **R1 (`@Cruz1122`)** | R5 (`@altamayo02`) | Contract compliance, pure domain state, unit test coverage, design rule fidelity |
 | `game/world/` | R3 (`@juanDiegoR63`) | **R1 (`@Cruz1122`)** | R4 (`@GuzGuz0208`) | Scene independence, naming/import conventions, interaction event emission |
-| `game/content/`, `docs/design/`, `docs/qa/` | R5 (`@Cruz1122`) | **R2 (`@joseDanielRestrepoOrozco`)** | R3 (`@juanDiegoR63`) or R4 (`@GuzGuz0208`) | Data schema compatibility, testable acceptance criteria, scope alignment |
-| `game/app/`, `game/core/`, `tools/`, `docs/adr/`, `docs/contracts/` | R1 (`@Cruz1122`) | **Affected module owner (R2–R4)** | Any available R2–R4 peer | Composition root wiring, contract stability, CI/tooling safety |
+| `game/content/`, `docs/design/`, `docs/qa/` | R5 (`@altamayo02`, `@Cruz1122`) | **R2 (`@joseDanielRestrepoOrozco`)** | Other R5 co-owner (not the PR author) or R3 (`@juanDiegoR63`) | Data schema compatibility, testable acceptance criteria, scope alignment |
+| `game/app/`, `game/core/`, `tools/`, `docs/adr/`, `docs/contracts/` | R1 (`@Cruz1122`) | **Affected module owner (R2–R5)** | Any available R2–R5 peer | Composition root wiring, contract stability, CI/tooling safety |
 
 ## Team capacity
 
-R2 could become a bottleneck if gameplay grows into many systems. Revisit ownership when that happens. Any change must preserve one accountable owner per file and the same contract process.
+R2 could become a bottleneck if gameplay grows into many systems. Revisit ownership when that happens. Any change must preserve clear accountable ownership per file and the same contract process.
 
-The Scrum assignment is **R5 (`@Cruz1122`, who also holds R1) and R3 (`@juanDiegoR63`) = Product Owners (and Developers when delivering module work)**, **R4 (`@GuzGuz0208`) = Scrum Master and Developer**, and **R2 (`@joseDanielRestrepoOrozco`) = Developer**. Product, process, and implementation decisions remain distinct. See [`docs/scrum/roles_and_cadence.md`](scrum/roles_and_cadence.md) for responsibilities, authority, weekly events, and the Definition of Done.
+The Scrum assignment is **R5 (`@altamayo02` & `@Cruz1122`) and R3 (`@juanDiegoR63`) = Product Owners (and Developers when delivering module work)**, **R4 (`@GuzGuz0208`) = Scrum Master and Developer**, and **R1 (`@Cruz1122`) and R2 (`@joseDanielRestrepoOrozco`) = Developers**. Product, process, and implementation decisions remain distinct. See [`docs/scrum/roles_and_cadence.md`](scrum/roles_and_cadence.md) for responsibilities, authority, weekly events, and the Definition of Done.

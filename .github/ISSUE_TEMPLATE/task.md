@@ -7,19 +7,19 @@ assignees: []
 ---
 
 ## Observable outcome / product value
-<!-- Approved/ordered by POs (R5 - @Cruz1122 & R3 - @juanDiegoR63) -->
+<!-- Approved/ordered by POs (R5 - @altamayo02 & @Cruz1122; R3 - @juanDiegoR63) -->
 
 ## Sprint / Iteration
 <!-- e.g., Sprint 1 — Base e Incorporación -->
 
 ## Scrum Accountability & Technical Owner
-- **Scrum Accountability:** Developer / PO (`@Cruz1122`, `@juanDiegoR63`) / SM (`@GuzGuz0208`)
+- **Scrum Accountability:** Developer / PO (`@altamayo02`, `@Cruz1122`, `@juanDiegoR63`) / SM (`@GuzGuz0208`)
 - **Technical Role:**
   - [ ] **R1 (Tech Lead / Arch & Integration - `@Cruz1122`)** — `game/app/`, `game/core/`, `tools/`, `.github/`
   - [ ] **R2 (Gameplay - `@joseDanielRestrepoOrozco`)** — `game/gameplay/`
   - [ ] **R3 (3D World / Tech Art / PO - `@juanDiegoR63`)** — `game/world/`
   - [ ] **R4 (UI/UX & Minigames / SM - `@GuzGuz0208`)** — `game/presentation/`
-  - [ ] **R5 (Game Design, Content & QA / PO - `@Cruz1122`)** — `game/content/`, `docs/design/`, `docs/qa/`
+  - [ ] **R5 (Game Design, Content & QA / PO - `@altamayo02`, `@Cruz1122`)** — `game/content/`, `docs/design/`, `docs/qa/`
 
 ## Authorized directories
 
