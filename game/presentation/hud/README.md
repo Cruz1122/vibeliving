@@ -1,11 +1,20 @@
-# HUD de cuatro barras (R4-06)
+# HUD: barras, saldo, hora y acceso rápido (R4-06, R4-28)
 
 - **Escena pública:** `res://game/presentation/hud/hud.tscn`, que R1 monta en `PresentationMount` (#78).
 - **Contrato:** [`docs/contracts/presentation_hud.md`](../../../docs/contracts/presentation_hud.md) (#9, en estado *proposed*).
-- **API:** `set_bar_value(bar_id: StringName, value: float)`, `get_bar_value(bar_id)` e `is_stress_tint_active()`. El HUD no emite señales.
+- **API:** `set_bar_value(bar_id: StringName, value: float)`, `get_bar_value(bar_id)` e `is_stress_tint_active()`. Saldo, reloj y acceso rápido (#136): `set_balance`, `set_day`, `set_time`, `set_day_locked`, `set_quick_slot_count`, `set_selected_quick_slot`, `set_quick_access_visible`, `set_quick_access_input_enabled`. Única señal: `quick_slot_select_requested(slot_id)`.
 - **IDs:** `dopamine`, `sleep`, `stress`, `rumination`.
 - **Playground:** `hud_playground.tscn` (con un fondo de bloques de colores que hace de «mundo» para que se noten los efectos de pantalla). Cuatro deslizadores mueven el stub `_stubs/bar_state_stub.tscn`, que alimenta el HUD igual que lo hará `AppRoot`.
-- **Test:** `"$GODOT_PATH" --headless --path . -s res://game/presentation/hud/tests/test_hud.gd`
+- **Test:** `"$GODOT_PATH" --headless --path . -s res://game/presentation/hud/tests/test_hud.gd` y lo mismo con `tests/test_hud_status.gd`
+
+## Saldo, hora y acceso rápido (#136)
+
+- Debajo de las barras: «Día 04 · 13:20» y el saldo en lucas con punto de miles. El negativo lleva signo menos (−80); el color solo lo refuerza. Hasta recibir datos muestra `--`.
+- Aviso del límite de las 04:00 arriba al centro, solo mientras R1 lo indique con `set_day_locked`.
+- Cinco ranuras abajo: celular, vaper, papas, Speedmin y Human. La elegida es más alta, con borde grueso y una flecha. El HUD **pide** la ranura y R1 la confirma.
+- **El Aserrador** ocupa el 26,7 % inferior de la pantalla, la misma zona que las ranuras: en reuniones se llama a `set_quick_access_visible(false)`. Con el celular u otra pantalla abierta, `set_quick_access_input_enabled(false)` le cede la rueda.
+- `scripts/hud_quick_input.gd` lee la rueda y las teclas 1-5. Es **PROVISIONAL (R1)** hasta que existan acciones en `project.godot`.
+- `scripts/hud_state_stub.gd` es el stub del playground (saldo, reloj, unidades); se borra cuando lleguen #109 y #115.
 
 ## Aspecto y efectos
 
