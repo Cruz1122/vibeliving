@@ -22,6 +22,7 @@ func _initialize() -> void:
 	await _test_all_hits()
 	await _test_misses()
 	await _test_deadline_and_determinism()
+	await _test_letters_are_erased()
 	await _test_normalize_and_input()
 	await _test_cancel_and_invalid()
 	await _test_pacing_defaults()
@@ -70,7 +71,7 @@ func _test_all_hits() -> void:
 	_check_spots(game, 4)
 	var first_spots: Array[Vector2] = game.get_letter_spots()
 	_type(game, "e")
-	_check(game.get_shown_letters() == "NUBE" and game.get_letter_spots() == first_spots, "the whole word stays in place during the reaction")
+	_check(game.get_letter_spots() == first_spots, "the letters do not move during the reaction")
 	_check(_words == [[&"m1", 0, true]], "typing the whole word is a hit")
 	_check(game.get_reaction_text() == "¡Nube!", "the player interrupts with the word")
 	_check(game.get_wood_text() == "Maderas: 1/3", "a hit cuts one wood")
@@ -78,6 +79,7 @@ func _test_all_hits() -> void:
 	game.advance(0.0)
 	_check(_sentence(game) == "Y luego hacemos un…", "a trailing ... in the text is replaced by a single …")
 	_check(game.get_shown_letters() == "D", "the next line starts again with one letter")
+
 	_type(game, "DEPLOY")
 	game.advance(0.0)
 	_type(game, "api")
@@ -243,6 +245,29 @@ func _test_playground() -> void:
 	_check(a.size() == 5 and a == script.pick_lines(script.PROJECT_LINES, 5, 7) and a != script.pick_lines(script.PROJECT_LINES, 5, 8), "lines are shuffled per meeting, reproducibly")
 	_check(script.pick_lines(script.DAILY_LINES, 99, 1).size() == script.DAILY_LINES.size(), "asking for more words than the bank gives the whole bank")
 	playground.free()
+
+
+func _test_letters_are_erased() -> void:
+	var game: Control = _spawn()
+	game.letter_fade_seconds = 0.0
+	game.letter_erase_seconds = 0.05
+	await _frames(1)
+	game.start_meeting(&"e1", &"project_meeting", LINES, 60.0, 0.0)
+	_type(game, "n")
+	_check(game.get_shown_letters() == "NU", "a typed letter starts fading, it is not cut off")
+	await create_timer(0.3).timeout
+	_check(game.get_shown_letters() == "U", "a typed letter disappears, the next one stays")
+	_type(game, "b")   # wrong: U was expected
+	await create_timer(0.3).timeout
+	_check(_words == [[&"e1", 0, false]], "the erased letter does not change the rules: wrong letter is a miss")
+	game.free()
+	var calm: Control = _spawn()
+	calm.reduce_motion = true
+	await _frames(1)
+	calm.start_meeting(&"e2", &"project_meeting", LINES, 60.0, 0.0)
+	_type(calm, "nu")
+	_check(calm.get_shown_letters() == "B", "with reduce_motion a typed letter disappears at once")
+	calm.free()
 
 
 # --- Helpers ------------------------------------------------------------------

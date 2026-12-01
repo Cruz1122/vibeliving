@@ -41,7 +41,6 @@ const LETTER_TOP := 0.07
 const HUD_CORNER := Vector2(0.34, 0.26)
 ## Minimum gap between letters of the same word (fractions of the screen).
 const LETTER_GAP := Vector2(0.09, 0.12)
-const LETTER_TYPED_ALPHA := 0.45
 
 ## Fraction of the screen height used by the strip: 240/901 as in the mockup, which
 ## gives the pixel art an exact x4 scale at 1080p. # PROVISIONAL (R5: strip height)
@@ -52,6 +51,8 @@ const LETTER_TYPED_ALPHA := 0.45
 @export var speak_seconds: float = 1.2
 ## Seconds each letter takes to fade in. It can be typed right away. # PROVISIONAL (R5)
 @export_range(0.0, 1.0, 0.01) var letter_fade_seconds: float = 0.3
+## Seconds a typed letter takes to fade out and disappear. # PROVISIONAL (R5)
+@export_range(0.0, 2.0, 0.01) var letter_erase_seconds: float = 0.6
 ## Seconds the hit / miss reaction stays before the next line. # PROVISIONAL (R5)
 @export var feedback_seconds: float = 1.2
 ## Seconds of the summary before meeting_finished. # PROVISIONAL (R5)
@@ -254,15 +255,18 @@ func get_cut_progress() -> float:
 	return _cut
 
 
-## Letters on screen right now, in order: the typed ones and the next one.
+## Letters on screen right now, in order: the next one and the typed ones that have
+## not finished fading out.
 func get_shown_letters() -> String:
 	var out: String = ""
 	for token in _letter_tokens:
-		out += (token.get_child(0) as Label).text
+		if token.visible:
+			out += (token.get_child(0) as Label).text
 	return out
 
 
-## Centers of the letters on screen, as fractions of the screen (0-1).
+## Centers of every letter shown so far for this word (erased ones too), as
+## fractions of the screen (0-1).
 func get_letter_spots() -> Array[Vector2]:
 	return _letter_spots.duplicate()
 
@@ -507,9 +511,9 @@ func _refresh_ui() -> void:
 
 # --- Scattered letters ------------------------------------------------------------
 
-## Keeps the letters on screen in step with the state: while typing, the typed
-## letters plus the next one; during the reaction, the same letters marked as hit
-## or miss. Called every frame, so it only changes what differs.
+## Keeps the letters on screen in step with the state: the next letter, while the
+## typed ones fade out and disappear; on a miss the expected letter turns red.
+## Called every frame, so it only changes what differs.
 func _sync_letters() -> void:
 	var showing: bool = _phase == Phase.TYPING or _phase == Phase.FEEDBACK
 	if not showing or _letter_line != _index:
@@ -525,9 +529,7 @@ func _sync_letters() -> void:
 		var state: StringName = &"typed"
 		if _phase == Phase.TYPING and i == _typed:
 			state = &"next"
-		elif _phase == Phase.FEEDBACK and _last_hit:
-			state = &"done"
-		elif _phase == Phase.FEEDBACK and i == _typed:
+		elif _phase == Phase.FEEDBACK and not _last_hit and i == _typed:
 			state = &"wrong"
 		_set_letter_state(_letter_tokens[i], state)
 
@@ -567,9 +569,18 @@ func _fade_letter(token: PanelContainer, alpha: float, seconds: float) -> void:
 	if reduce_motion or seconds <= 0.0:
 		token.modulate.a = alpha
 		return
-	var tween := create_tween()
+	var tween := token.create_tween()
 	tween.tween_property(token, ^"modulate:a", alpha, seconds)
 	token.set_meta(&"fade", tween)
+
+
+## Turns green, fades out and disappears. Purely visual: typing never waits for it.
+func _erase_letter(token: PanelContainer) -> void:
+	_fade_letter(token, 0.0, letter_erase_seconds)
+	if token.has_meta(&"fade"):
+		(token.get_meta(&"fade") as Tween).tween_callback(token.hide)
+	else:
+		token.hide()
 
 
 ## A spot for letter [param i] of the current word: same meeting, line and letter
@@ -607,7 +618,7 @@ func _set_letter_state(token: PanelContainer, state: StringName) -> void:
 	var label: Label = token.get_child(0)
 	var bg: Color = Color(0.96, 0.94, 1.0)
 	var ink: Color = Palette.OUTLINE
-	if state == &"typed" or state == &"done":
+	if state == &"typed":
 		bg = Palette.BUTTON
 		ink = Palette.TEXT
 	elif state == &"wrong":
@@ -620,8 +631,7 @@ func _set_letter_state(token: PanelContainer, state: StringName) -> void:
 	token.add_theme_stylebox_override(&"panel", style)
 	label.add_theme_color_override(&"font_color", ink)
 	if state == &"typed":
-		# A typed letter stays where it was, dimmed, so the eye goes to the next one.
-		_fade_letter(token, LETTER_TYPED_ALPHA, 0.5)
+		_erase_letter(token)
 	elif state != &"next":
 		_fade_letter(token, 1.0, 0.0)
 
