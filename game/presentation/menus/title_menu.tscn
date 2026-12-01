@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_menu.gd" id="2_title"]
@@ -8,6 +8,9 @@
 [ext_resource type="Shader" path="res://game/presentation/menus/assets/shaders/title_vignette.gdshader" id="6_vignette"]
 [ext_resource type="Shader" path="res://game/presentation/menus/assets/shaders/button_shine.gdshader" id="7_shine"]
 [ext_resource type="FontFile" path="res://game/presentation/menus/assets/fonts/fredoka_variable.ttf" id="8_font"]
+[ext_resource type="Script" path="res://game/presentation/menus/scripts/juicy_button.gd" id="9_button"]
+[ext_resource type="StyleBox" path="res://game/presentation/menus/assets/styles/menu_panel.tres" id="10_panel"]
+[ext_resource type="PackedScene" path="res://game/presentation/menus/confirm_panel.tscn" id="11_confirm"]
 
 [sub_resource type="ShaderMaterial" id="vignette"]
 shader = ExtResource("6_vignette")
@@ -154,6 +157,66 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
+[node name="Notice" type="PanelContainer" parent="Center/Stack"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(900, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("10_panel")
+
+[node name="Margin" type="MarginContainer" parent="Center/Stack/Notice"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 36
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 36
+theme_override_constants/margin_bottom = 18
+
+[node name="NoticeText" type="Label" parent="Center/Stack/Notice/Margin"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.776, 0.161, 1)
+theme_override_fonts/font = SubResource("button_font")
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="NoticeGap" type="Control" parent="Center/Stack"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Entries" type="VBoxContainer" parent="Center/Stack"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_constants/separation = 18
+
+[node name="ContinueButton" type="Button" parent="Center/Stack/Entries"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(700, 96)
+layout_mode = 2
+theme_override_fonts/font = SubResource("button_font")
+theme_override_font_sizes/font_size = 44
+text = "Continuar"
+script = ExtResource("9_button")
+
+[node name="NewGameButton" type="Button" parent="Center/Stack/Entries"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(700, 96)
+layout_mode = 2
+theme_override_fonts/font = SubResource("button_font")
+theme_override_font_sizes/font_size = 44
+text = "Nueva partida"
+script = ExtResource("9_button")
+
 [node name="Gap2" type="Control" parent="Center/Stack"]
 custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
@@ -168,3 +231,8 @@ theme_override_fonts/font = SubResource("slogan_font")
 theme_override_font_sizes/font_size = 38
 text = "\"Estudiaste cinco años para terminar escribiendo prompts\""
 horizontal_alignment = 1
+
+[node name="Confirm" parent="." instance=ExtResource("11_confirm")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
