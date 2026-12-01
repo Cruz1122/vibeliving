@@ -11,7 +11,9 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 | `apps/chateo/chateo_app.tscn` | Interna: Chateo (#14), conversaciones con clientes y ofertas dentro. |
 | `apps/chat/scripts/chat_app.gd` | Script común de Crews y Chateo. |
 | `scripts/phone_notification_banner.gd` | Interno: aviso emergente que baja desde arriba al llegar un mensaje u oferta. |
-| `apps/placeholder_app.tscn` | Interna: app provisional hasta LinkedOut (#15) y ScrollTok/Stopify (#16). |
+| `apps/scrolltok/scrolltok_app.tscn` | Interna: feed de ScrollTok (#16), clips dibujados de relleno. |
+| `apps/stopify/stopify_app.tscn` | Interna: reproductor Stopify (#16), solo interfaz, sin audio. |
+| `apps/placeholder_app.tscn` | Interna: app de respaldo para un id sin escena (las cinco apps ya tienen la suya). |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.tscn`
 
@@ -23,12 +25,18 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 | `phone_close_requested`, `mute_requested`, `scrolltok_stop_requested`, `crews_message_opened` (reenviada desde la app) | Hecho |
 | `add_crews_message`, `set_crews_message_read`, `remove_crews_message`, `get_unread_count`, `get_crews_messages` | Hecho (contador en el ícono de Crews; la lista llega con #14) |
 | `set_muted`, `set_status_time`, `set_scrolltok_active` | Hecho |
+| `set_linkedout_profile_sent`, `linkedout_profile_submitted` | Hecho en #15 (`apps/linkedout/`) |
 | `show_contract_offer`, `remove_contract_offer`, `contract_accept_requested`, `contract_reject_requested`, `get_contract_offers` | Hecho (#14) |
-| LinkedOut, ScrollTok, Stopify | #15, #16 |
+| `set_scrolltok_active`, `scrolltok_start_requested`, `scrolltok_stop_requested` | Hecho (#16) |
+| `set_stopify_tracks`, `set_stopify_state`, `stopify_play_requested`, `stopify_pause_requested`, `get_stopify_state` | Hecho (#16) |
+
+## LinkedOut (#15)
+
+`apps/linkedout/linkedout_app.tscn`: formulario (nombre y titular) → `linkedout_profile_submitted()`; el botón queda «Creando…» hasta `set_linkedout_profile_sent(true)`, y entonces se ve el perfil con «0 conexiones · 0 visitas» y la bandeja con un único mensaje: el spam genérico de «Melissa, del equipo de LinkedOut», con el nombre del jugador. Ningún cliente escribe nunca por LinkedOut («Mensajes de clientes: 0. Siempre 0.»). El nombre y el titular solo se muestran: no viajan en la señal ni tienen efecto en el juego.
 
 ## Apps como escenas hijas intercambiables
 
-`@export var app_scenes: Dictionary[StringName, PackedScene]` asigna una escena a cada id (`crews`, `linkedout`, `scrolltok`, `stopify`); los ids sin escena usan la app provisional. Convención interna (no es API pública):
+`@export var app_scenes: Dictionary[StringName, PackedScene]` asigna una escena a cada id (`crews`, `chateo`, `linkedout`, `scrolltok`, `stopify`); los ids sin escena usan la app provisional. Convención interna (no es API pública):
 
 - La app es un `Control` que llena el área de contenido.
 - Si tiene `configure(app_id: StringName, display_name: String)`, el celular la llama antes de añadirla.
@@ -55,6 +63,12 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 - **Sonido:** `notification_sound` sigue **vacío a propósito** hasta que R5 cierre la licencia de audio (#16 / #25).
 - **Moneda:** `currency_prefix = "$ "` `# PROVISIONAL (R5: nombre de la moneda)`.
 
+## ScrollTok y Stopify (#16)
+
+- **ScrollTok:** parado muestra un clip atenuado y el botón amarillo «Empezar a scrollear» → `scrolltok_start_requested` (queda «Cargando…» hasta `set_scrolltok_active(true)`). En marcha: barra de progreso del clip, avance solo cada `clip_seconds` (5 s `# PROVISIONAL (R5)`), rueda / flecha abajo / deslizar hacia arriba pasan al siguiente, columna lateral como la del feed real (avatar, me gusta, comentarios, guardar y compartir con su cantidad, disco de música). No hay botón «Parar»: salir de la app (Atrás / Inicio / Cerrar) emite `scrolltok_stop_requested` (una sola vez por sesión). Los clips son relleno satírico original dibujado con formas `# PROVISIONAL (R5: contenido de ScrollTok)`. Sin efectos: la dopamina es de R2.
+- **Stopify:** lista de las canciones recibidas (el stub manda cinco «Relleno n»), fila actual en verde con «Sonando/Pausa» y barra inferior con ecualizador solo visual y botón reproducir/pausar. Toda pulsación solo pide (`stopify_play_requested(i)`, `stopify_pause_requested()`) y espera `set_stopify_state`. Un índice fuera de la lista se muestra como «ninguna» con aviso.
+- **Sin audio:** el celular no reproduce nada. Cuando R5 apruebe la licencia (#25), R1 reproduce la canción al recibir `stopify_play_requested` y la detiene con `stopify_pause_requested`.
+
 ## Navegación
 
 - Atrás / `ui_cancel` / `ui_back`: desde una app vuelve al inicio; desde el inicio emite `phone_close_requested`.
@@ -66,6 +80,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 ```bash
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_phone.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_chat_apps.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_scrolltok_stopify.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/_stubs/tests/test_phone_state_stub.gd
 ```
 
