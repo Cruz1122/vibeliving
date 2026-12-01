@@ -51,8 +51,14 @@ All methods only change what is shown. They may be called before the node is in 
 | `add_chat_message(message_id: StringName, client_name: String, body: String, unread: bool = true, from_player: bool = false) -> void` | R1 (from R2) | Adds a client message to Chateo, in the conversation named `client_name` (created if needed). Unread messages add to the Chateo badge. Re-using a `message_id` replaces it. `from_player = true`: the player's own reply in that conversation (same rules as Crews). |
 | `set_chat_message_read(message_id: StringName, read: bool) -> void` | R1 (from R2) | Marks a Chateo message read/unread. |
 | `remove_chat_message(message_id: StringName) -> void` | R1 | Removes a Chateo message. |
-| `show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String) -> void` | R1 (from R2) | Shows a contract offer card with accept / reject buttons **inside the Chateo conversation with `client_name`**, in arrival order among its messages (the conversation is created if needed). `payment` is in fictional in-game currency units; `deadline_label` is already formatted by the domain because day length and clock speed are still open in the GCD. Re-using an `offer_id` replaces it. |
+| `show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String, work_required: int = -1, expected_quality: int = -1, difficulty: int = -1) -> void` | R1 (from R2) | Shows a contract offer card with accept / reject buttons **inside the Chateo conversation with `client_name`**, in arrival order among its messages (the conversation is created if needed), and in the contracts view. `work_required`, `expected_quality` and `difficulty` complete the data the player reads before accepting (CON-008); a negative value means unknown and shows as "—". `payment` is in fictional in-game currency units; `deadline_label` is already formatted by the domain because day length and clock speed are still open in the GCD. Re-using an `offer_id` replaces it. |
 | `remove_contract_offer(offer_id: StringName) -> void` | R1 (from R2) | Removes an offer after the domain accepted, rejected or expired it. |
+| `show_contract(contract_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String, work_required: int, work_done: int, expected_quality: int, difficulty: int, state: StringName) -> void` | R1 (from R2) | Shows (or replaces) an accepted project in the contracts view (#135). `state` is one of `&"negotiation"`, `&"active"`, `&"ready"`, `&"late"`, `&"delivered"`, `&"cancelled"`, `&"lost"` (CON-016; offers use `show_contract_offer`). A pending request stays pending while the state does not change. Negative `work_required` / `work_done` / `expected_quality` / `difficulty` mean unknown. |
+| `set_contract_state(contract_id: StringName, state: StringName) -> void` | R1 (from R2) | Changes the state. It is also **the answer to a delivery or cancel request**: it ends the pending state, even with the same state (request refused). |
+| `set_contract_hours_left(contract_id: StringName, hours_left: float) -> void` | R1 (from R2's clock) | In-game hours until the deadline. When an `active` or `ready` project reaches `deadline_warning_hours` the phone shows one notification banner and marks the card "Vence pronto". It does not repeat on refresh; only going back above the threshold (extended deadline) allows another warning. Never changes the state. |
+| `remove_contract(contract_id: StringName) -> void` | R1 (from R2) | Takes a project off the view. Finished projects stay visible until this call. |
+| `open_contracts() -> void` | R1, tests | Opens the contracts view in the app that hosts it (`contracts_app`). |
+| `get_contracts() -> Array[Dictionary]` | Tests | Projects shown, in arrival order (read-only copy). |
 | `set_muted(muted: bool) -> void` | R1 (from R2) | Shows the muted state (status bar icon, no notification banners while muted). |
 | `set_linkedout_profile_sent(sent: bool) -> void` | R1 (from R2) | `false`: the "create profile" form is shown. `true`: the finished profile and the empty inbox are shown. |
 | `set_scrolltok_active(active: bool) -> void` | R1 (from R2) | Shows the feed as running or stopped. |
@@ -79,6 +85,8 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `chat_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Chateo message. | Same rule, with `add_chat_message`. |
 | `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`. |
 | `contract_reject_requested(offer_id: StringName)` | The player presses "Rechazar". | Same as above. |
+| `delivery_requested(contract_id: StringName)` | The player presses "Entregar" on a project whose state is `ready`. | Same name and meaning as in `presentation_computer.md`. Emitted once; the project waits pending until `set_contract_state`, a `show_contract` with another state, or `remove_contract`. |
+| `contract_cancel_requested(contract_id: StringName)` | The player presses "Cancelar" on an `active`, `ready` or `late` project **and confirms it**. | Same pending rule. |
 | `mute_requested(muted: bool)` | The player toggles "silenciar". | The icon changes only when `set_muted` arrives. |
 | `linkedout_profile_submitted()` | The player sends the LinkedOut profile form. | No profile fields are sent: the profile is a gag and has no gameplay value. |
 | `scrolltok_start_requested()` | The player starts scrolling in ScrollTok. | R2 applies any effect (GCD: quick gratification). |
@@ -94,7 +102,9 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 2. The badge always equals the number of messages marked unread by the last setters.
 3. The phone opens and runs without `gameplay/`, `world/`, `content/`, or `main.tscn`.
 4. Apps are child scenes of the phone, swapped by the phone itself. No app references a scene outside `game/presentation/phone/`.
-5. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
+5. The contracts view enables only what the received `state` allows (GDD table 13): offer → accept, reject; `active` → cancel; `ready` → deliver, cancel; `late` → cancel; any other or unknown state → nothing. It never infers a state from work, hours or payment. Late penalty / recovery, negotiation and assignment are not part of this view yet.
+6. A contract card always shows the eight data of UIX-005: client, brief (`summary`), price (`payment`), deadline, work, expected quality, difficulty and state. Work and quality are separate values.
+7. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
 
 ## Allowed dependencies
 
@@ -118,6 +128,9 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | Unknown `app_id` in `open_app` | Ignored with `push_warning`; stays on the current screen. | Use the canonical ids. |
 | `track_index` outside the track list (other than `-1`) | Treated as `-1` (nothing selected) with `push_warning`. | Send the track list first. |
 | `payment < 0` | Shown as received (the phone does not validate economy). | Fix the source in R2. |
+| Unknown `contract_id` in `set_contract_state`, `set_contract_hours_left`, `remove_contract` | Ignored with `push_warning`. | Send `show_contract` first. |
+| Unknown `state` | `push_warning`; shown as received with no actions. | Use the states above. |
+| Near-deadline warning while muted or hidden | It waits and shows once when the phone is visible and unmuted (exception to "replayed state never pops up"). | None. |
 | Empty `sender`, `client_name` or `body` | Shown with a placeholder (`"—"`). | None. |
 
 ## Pending decisions
@@ -126,6 +139,9 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 |---|---|---|
 | Phone size and placement on screen | R5 | 480 × 960 px, R1 decides position. `# PROVISIONAL (R5: phone size)` |
 | Notification banner duration while unmuted | R5 | 3 s, display only. `# PROVISIONAL (R5: banner duration)` |
+| App that hosts the contracts view and its warnings (GDD and OQ-14: Crews) | R5 (#144) | `contracts_app = &"chateo"`, where offers are today. Setting it to `&"crews"` moves the view. `# PROVISIONAL (R5: #144)` |
+| Hours left that count as "close to its deadline" | R5 | `deadline_warning_hours = 6.0`, display only. `# PROVISIONAL (R5: deadline warning threshold)`. If R2 needs the same moment for the stress of APP-005, the threshold should move to R2. |
+| Late project: accept the penalty or try the recovery (GDD table 13) | R2 / R5 | The view shows "Atrasado" and only offers to cancel; the domain can still change the state. |
 | Whether reading a message is what triggers stress/dopamine, or its arrival | R2 / R5 | The phone only reports `crews_message_opened`; R2 decides. |
 | Final name and icon of the generic messaging app | R5 | "Chateo", speech-bubble icon. `# PROVISIONAL (R5: name)` |
 | Reply option texts and which messages get options | R5 (texts) / R2 (when and what each option does) | The phone shows whatever it receives, up to 3. |
@@ -137,6 +153,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 - [ ] **Normal case:** `add_crews_message(&"m1", "Cliente", "Hola")` → the Crews badge shows `1`; opening it emits `crews_message_opened(&"m1")`; `set_crews_message_read(&"m1", true)` → badge `0`.
 - [ ] **Normal case:** `add_chat_message(&"c1", "Cliente S.A.", "Hola")` and `show_contract_offer(&"o1", "Cliente S.A.", ...)` → Chateo shows one conversation with the message and, below it, the offer card; pressing "Aceptar" emits `contract_accept_requested(&"o1")` and the card stays until `remove_contract_offer(&"o1")`. Crews never shows offers.
 - [ ] **Normal case:** `set_reply_options(&"m1", ["A", "B", "C"])` → opening that conversation shows three reply buttons; pressing the second emits `crews_reply_chosen(&"m1", 1)` and the buttons wait disabled until `add_crews_message(&"r1", "Tu jefe", "B", false, true)` and `set_reply_options(&"m1", [])`.
+- [ ] **Normal case:** `show_contract(&"c1", ..., &"active")` → "Entregar" disabled; `set_contract_state(&"c1", &"ready")` → pressing it emits `delivery_requested(&"c1")` once and waits; `set_contract_state(&"c1", &"delivered")` shows "Entregado". "Cancelar" emits `contract_cancel_requested` only after confirming. `set_contract_hours_left(&"c1", 1.0)` shows one banner.
 - [ ] **Edge case:** pressing "silenciar" emits `mute_requested(true)` but the icon only changes after `set_muted(true)`. Closing the phone while ScrollTok is active emits `scrolltok_stop_requested` before `phone_close_requested`. Unknown ids only warn.
 - [ ] **Module can be reused without the main scene:** `phone.tscn` and `phone_playground.tscn` open with `--headless --quit-after 60` without errors.
 - [ ] **Compatible with current consumers:** R1 can drive the phone only with the methods and signals above.
@@ -157,3 +174,4 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |
 | 2026-11-24 | Reply options: `set_reply_options` (up to 3, no free typing), `crews_reply_chosen` / `chat_reply_chosen`, and `from_player` in `add_crews_message` / `add_chat_message` for the player's confirmed replies. | _this PR_ | Pending R1, R2, R5 |
+| 2026-12-01 | Contracts view (#135): `show_contract`, `set_contract_state`, `set_contract_hours_left`, `remove_contract`, `open_contracts`, `get_contracts`, `delivery_requested`, `contract_cancel_requested`; three optional parameters in `show_contract_offer` (existing calls keep working); exports `contracts_app` and `deadline_warning_hours`. | _this PR_ | Pending R1, R2, R5 |
