@@ -25,14 +25,19 @@ func _ready() -> void:
 	_title.exit_transition_finished.connect(_on_exit_finished)
 	_pause.resume_requested.connect(_on_resume)
 	_pause.quit_requested.connect(_on_quit)
-	_pause.volume_change_requested.connect(func(c: StringName, v: float) -> void:
-		_log_intent("volume_change_requested(&\"%s\", %.2f)" % [c, v]))
-	_pause.reduce_motion_change_requested.connect(_on_reduce_motion)
+	_title.quit_requested.connect(_log_intent.bind("quit_requested() [título]"))
+	for menu: Control in [_title, _pause]:
+		menu.volume_change_requested.connect(_on_volume)
+		menu.mouse_sensitivity_change_requested.connect(_on_setting.bind("mouse_sensitivity"))
+		menu.fov_change_requested.connect(_on_setting.bind("fov"))
+		menu.subtitles_change_requested.connect(_on_setting.bind("subtitles"))
+		menu.reduce_motion_change_requested.connect(_on_reduce_motion)
 	_live.toggled.connect(_on_live_toggled)
 	_save_status.add_item("Guardado: sin estado (R1 no conectado)")
 	_save_status.set_item_disabled(0, true)  # The public API cannot go back to it.
 	for status: StringName in _title.SAVE_STATUSES:
 		_save_status.add_item("Guardado: %s" % status)
+	_save_status.select(0)
 	_save_status.item_selected.connect(func(index: int) -> void:
 		_title.set_save_status(_title.SAVE_STATUSES[index - 1]))
 	_show_title()
@@ -74,6 +79,19 @@ func _on_resume() -> void:
 func _on_quit() -> void:
 	_log_intent("quit_requested()")
 	_show_title()
+
+
+## What R1 would do (#153): apply the value and show it in both options screens.
+func _on_volume(channel: StringName, value: float) -> void:
+	_log_intent("volume_change_requested(&\"%s\", %.2f)" % [channel, value])
+	for menu: Control in [_title, _pause]:
+		menu.set_volume(channel, value)
+
+
+func _on_setting(value: Variant, setting: String) -> void:
+	_log_intent("%s_change_requested(%s)" % [setting, value])
+	for menu: Control in [_title, _pause]:
+		menu.call("set_%s" % setting, value)
 
 
 func _on_reduce_motion(enabled: bool) -> void:

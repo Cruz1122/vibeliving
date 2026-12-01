@@ -1,0 +1,303 @@
+extends SceneTree
+## Headless tests for the settings of the GDD 1.1.0 and the pause exit warning (#177).
+## Run: godot --headless --path . -s res://game/presentation/menus/tests/test_options_pause.gd
+
+const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
+const TITLE_PATH := "res://game/presentation/menus/title_menu.tscn"
+const PAUSE_PATH := "res://game/presentation/menus/pause_menu.tscn"
+const OPTIONS_PATH := "res://game/presentation/menus/options_menu.tscn"
+const CONFIRM_PATH := "res://game/presentation/menus/confirm_panel.tscn"
+const PLAYGROUND_PATH := "res://game/presentation/menus/menus_playground.tscn"
+const LAYOUT_SIZES: Array[Vector2] = [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]
+const INTENTS: Array[StringName] = [
+	&"volume_change_requested",
+	&"mouse_sensitivity_change_requested",
+	&"fov_change_requested",
+	&"subtitles_change_requested",
+	&"reduce_motion_change_requested",
+]
+
+var _failures: int = 0
+var _events: Array = []
+
+
+func _initialize() -> void:
+	await _test_settings()
+	await _test_setters()
+	await _test_crews()
+	await _test_keyboard()
+	await _test_quit_warning()
+	await _test_pause_forwarding()
+	await _test_title_entries()
+	await _test_shared_style()
+	await _test_layout()
+	await _test_playground()
+	if _failures == 0:
+		print("test_options_pause: all checks passed")
+	quit(0 if _failures == 0 else 1)
+
+
+func _test_settings() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	_listen(options)
+	var grid: Control = options.get_node("%SettingsGrid")
+	for slider_name: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider"]:
+		_check(options.get_node("%VolumeGrid").has_node(slider_name), "the options have %s" % slider_name)
+	_check(_events.is_empty(), "opening the options emits nothing")
+	grid.get_node("MouseSensitivitySlider").value = 1.5
+	_check(_events == [[&"mouse_sensitivity_change_requested", 1.5]], "moving the sensitivity emits its intent once")
+	_events.clear()
+	grid.get_node("FovSlider").value = 90.0
+	_check(_events == [[&"fov_change_requested", 90.0]], "moving the field of view emits its intent once, in degrees")
+	_events.clear()
+	var subtitles: Button = options.get_node("%Subtitles")
+	_check(subtitles.button_pressed and subtitles.text == "Subtítulos: Sí", "subtitles start on and say it with text")
+	subtitles.button_pressed = false
+	_check(_events == [[&"subtitles_change_requested", false]] and subtitles.text == "Subtítulos: No", "toggling subtitles emits its intent")
+	_events.clear()
+	options.get_node("%ReduceMotion").button_pressed = true
+	_check(_events == [[&"reduce_motion_change_requested", true]], "the reduction of effects still emits its intent")
+	_events.clear()
+	for channel: StringName in options.CHANNELS:
+		var slider: HSlider = options.get_node("%VolumeGrid").get_node("%sSlider" % String(channel).capitalize())
+		slider.value = 0.35
+		_check(_events.size() == 1 and _events[0][1] == channel and is_equal_approx(_events[0][2], 0.35), "volume %s emits only its own channel" % channel)
+		_events.clear()
+	options.free()
+
+
+func _test_setters() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	_listen(options)
+	options.set_mouse_sensitivity(0.5)
+	options.set_fov(80.0)
+	options.set_subtitles(false)
+	_check(is_equal_approx(options.get_mouse_sensitivity(), 0.5) and is_equal_approx(options.get_fov(), 80.0) and not options.is_subtitles(), "the setters show the values")
+	options.set_mouse_sensitivity(99.0)
+	options.set_fov(-5.0)
+	_check(is_equal_approx(options.get_mouse_sensitivity(), options.mouse_sensitivity_max) and is_equal_approx(options.get_fov(), options.fov_min), "out of range values are clamped")
+	options.set_mouse_sensitivity(NAN)
+	options.set_fov(NAN)
+	_check(is_equal_approx(options.get_mouse_sensitivity(), options.mouse_sensitivity_max) and is_equal_approx(options.get_fov(), options.fov_min), "NaN is ignored")
+	_check(_events.is_empty(), "the setters never emit")
+	_check(not options.get_node("%SettingsGrid").get_node("FovValue").text.contains(".") and options.get_node("%SettingsGrid").get_node("FovValue").text == "%d°" % int(options.fov_min), "the field of view is shown in degrees")
+	options.free()
+
+
+func _test_crews() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	_listen(options)
+	var before: Dictionary = {}
+	for channel: StringName in options.CHANNELS:
+		before[channel] = options.get_volume(channel)
+	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
+	_check(_events == [[&"volume_change_requested", &"crews", 0.0]], "silencing Crews emits only the crews channel at 0")
+	for channel: StringName in [&"master", &"music", &"sfx"]:
+		_check(is_equal_approx(options.get_volume(channel), before[channel]) and options.get_volume(channel) > 0.0, "silencing Crews keeps %s" % channel)
+	_check(is_zero_approx(options.get_volume(&"crews")), "Crews shows 0")
+	options.free()
+
+
+func _test_keyboard() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	_listen(options)
+	var visited: Array[String] = []
+	for i in 12:
+		var focused: Control = root.gui_get_focus_owner()
+		if focused == null or visited.has(String(focused.name)):
+			break
+		visited.append(String(focused.name))
+		_push_key(KEY_TAB)
+	for expected: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "MouseSensitivitySlider", "FovSlider", "Subtitles", "ReduceMotion", "BackButton"]:
+		_check(visited.has(expected), "the keyboard reaches %s" % expected)
+	_check(_events.is_empty(), "walking through the options emits nothing")
+	options.free()
+
+
+func _test_quit_warning() -> void:
+	var pause: Control = await _spawn(PAUSE_PATH)
+	var quits: Array[int] = [0]
+	pause.quit_requested.connect(func() -> void: quits[0] += 1)
+	var warning: Label = pause.get_node("%QuitWarning")
+	_check(warning.is_visible_in_tree() and quits[0] == 0, "the warning is on screen before the player can press Salir")
+	_check(warning.text.contains("guarda al dormir"), "it says that the game saves when sleeping")
+	_check(warning.text.contains("pierde") and warning.text.contains("día actual"), "it says that the current day is lost")
+	var idle: Color = warning.get_theme_color(&"font_color")
+	var quit_button: Button = pause.get_node("%QuitButton")
+	quit_button.grab_focus()
+	_check(warning.get_theme_color(&"font_color") != idle and warning.text == pause.QUIT_WARNING, "selecting Salir makes it stand out, with the same text")
+	pause.get_node("%ResumeButton").grab_focus()
+	_check(warning.get_theme_color(&"font_color") == idle, "leaving Salir turns the highlight off")
+	var panel: Control = pause.get_node("%Panel")
+	_check(panel.get_global_rect().encloses(warning.get_global_rect()) and warning.get_line_count() == warning.get_visible_line_count(), "the whole warning fits in the panel")
+	quit_button.pressed.emit()
+	_check(quits[0] == 1, "Salir still emits quit_requested once")
+	pause.free()
+
+
+func _test_pause_forwarding() -> void:
+	var pause: Control = await _spawn(PAUSE_PATH)
+	_listen(pause)
+	await _check_forwarding(pause, "pause")
+	pause.free()
+
+
+## GDD 1.1.0 p. 35, UIX-002: new game, continue, options and exit.
+func _test_title_entries() -> void:
+	var title: Control = await _spawn(TITLE_PATH)
+	_listen(title)
+	var quits: Array[int] = [0]
+	var starts: Array[int] = [0]
+	title.quit_requested.connect(func() -> void: quits[0] += 1)
+	title.start_requested.connect(func() -> void: starts[0] += 1)
+	title.new_game_requested.connect(func() -> void: starts[0] += 1)
+	title.continue_requested.connect(func() -> void: starts[0] += 1)
+	title.set_save_status(&"READY")
+	await process_frame
+	var options_button: Button = title.get_node("%OptionsButton")
+	for entry: String in ["ContinueButton", "NewGameButton", "OptionsButton", "QuitButton"]:
+		_check(title.get_node("%" + entry).is_visible_in_tree(), "the title shows %s" % entry)
+	options_button.grab_focus()
+	_push_key(KEY_ENTER)
+	await process_frame
+	_check(title.is_options_open() and starts[0] == 0, "Opciones opens the options without starting")
+	_check(root.gui_get_focus_owner() != null and title.get_node("OptionsMenu").is_ancestor_of(root.gui_get_focus_owner()), "the focus moves into the options")
+	_push_key(KEY_ENTER)
+	await process_frame
+	_check(title.is_options_open() and starts[0] == 0, "Enter inside the options starts nothing behind")
+	_check(title.get_node("%ContinueButton").get_focus_mode_with_override() == Control.FOCUS_NONE, "the entries behind the options cannot take the focus")
+	_events.clear()
+	await _check_forwarding(title, "title")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(not title.is_options_open() and options_button.has_focus(), "ui_cancel goes back to the Opciones entry")
+	title.get_node("%QuitButton").pressed.emit()
+	_check(quits[0] == 1 and starts[0] == 0 and not title.is_exiting(), "Salir emits quit_requested and nothing else")
+	title.get_node("%ContinueButton").pressed.emit()
+	options_button.pressed.emit()
+	title.get_node("%QuitButton").pressed.emit()
+	_check(starts[0] == 1 and quits[0] == 1 and not title.is_options_open(), "during the exit transition the other entries do nothing")
+	title.free()
+
+
+func _check_forwarding(menu: Control, label: String) -> void:
+	var options: Control = menu.get_node("OptionsMenu")
+	menu.set_mouse_sensitivity(0.5)
+	menu.set_fov(80.0)
+	menu.set_subtitles(true)
+	menu.set_volume(&"crews", 0.4)
+	_check(is_equal_approx(options.get_mouse_sensitivity(), 0.5) and is_equal_approx(options.get_fov(), 80.0) and options.is_subtitles() and is_equal_approx(options.get_volume(&"crews"), 0.4), "%s passes the values to its options" % label)
+	_check(_events.is_empty(), "%s: passing values emits nothing" % label)
+	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
+	options.get_node("%SettingsGrid").get_node("MouseSensitivitySlider").value = 1.5
+	options.get_node("%SettingsGrid").get_node("FovSlider").value = 90.0
+	options.get_node("%Subtitles").button_pressed = false
+	options.get_node("%ReduceMotion").button_pressed = true
+	_check(_events == [
+		[&"volume_change_requested", &"crews", 0.0],
+		[&"mouse_sensitivity_change_requested", 1.5],
+		[&"fov_change_requested", 90.0],
+		[&"subtitles_change_requested", false],
+		[&"reduce_motion_change_requested", true],
+	], "%s forwards every intent once" % label)
+	_events.clear()
+
+
+## The credits belong to #139: no credits scene exists yet, so it is not checked here.
+func _test_shared_style() -> void:
+	var boxes: Array[StyleBox] = []
+	for path: String in [OPTIONS_PATH, PAUSE_PATH, CONFIRM_PATH]:
+		var menu: Control = await _spawn(path)
+		boxes.append(menu.get_node("%Panel").get_theme_stylebox(&"panel"))
+		_check(menu.theme == load(THEME_PATH), "%s uses the shared theme" % path.get_file())
+		_check(menu.get_node("%Header").get_script() == load("res://game/presentation/menus/scripts/title_logo.gd"), "%s uses the animated header" % path.get_file())
+		for node: Node in menu.find_children("*", "Button", true, false):
+			_check(node.has_method(&"is_hot"), "%s/%s reacts like the other buttons" % [path.get_file(), node.name])
+		menu.free()
+	var title: Control = await _spawn(TITLE_PATH)
+	boxes.append(title.get_node("%Notice").get_theme_stylebox(&"panel"))
+	title.free()
+	_check(boxes.all(func(box: StyleBox) -> bool: return box == boxes[0]), "title notice, options, pause and confirmation share one panel style")
+
+
+func _test_layout() -> void:
+	for container_size in LAYOUT_SIZES:
+		for path: String in [OPTIONS_PATH, PAUSE_PATH]:
+			var holder := Control.new()
+			holder.size = container_size
+			root.add_child(holder)
+			var menu: Control = (load(path) as PackedScene).instantiate()
+			holder.add_child(menu)
+			menu.set_reduce_motion(true)
+			await process_frame
+			await process_frame
+			menu.hide()
+			menu.show()  # replayed with reduce motion: no entrance scale
+			await process_frame
+			var panel: Control = menu.get_node("%Panel")
+			_check(Rect2(Vector2.ZERO, container_size).encloses(panel.get_global_rect()), "%s fits in %s (%s)" % [path.get_file(), container_size, panel.size])
+			for node: Node in menu.find_children("*", "Button", true, false):
+				var button := node as Button
+				if button.is_visible_in_tree():
+					var text_width: float = button.get_theme_font(&"font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size(&"font_size")).x
+					_check(text_width <= button.size.x - 24.0, "%s: the text of %s is not cut in %s" % [path.get_file(), button.name, container_size])
+			holder.free()
+
+
+func _test_playground() -> void:
+	var playground: Control = await _spawn(PLAYGROUND_PATH)
+	var pause: Control = playground.get_node("PauseMenu")
+	var options: Control = pause.get_node("OptionsMenu")
+	var log_label: Label = playground.get_node("%IntentLog")
+	options.get_node("%SettingsGrid").get_node("FovSlider").value = 95.0
+	_check(log_label.text.contains("fov_change_requested(95"), "the playground logs the field of view")
+	options.get_node("%SettingsGrid").get_node("MouseSensitivitySlider").value = 1.25
+	_check(log_label.text.contains("mouse_sensitivity_change_requested(1.25"), "the playground logs the sensitivity")
+	options.get_node("%Subtitles").button_pressed = false
+	_check(log_label.text.contains("subtitles_change_requested(false"), "the playground logs the subtitles")
+	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
+	_check(log_label.text.contains("volume_change_requested(&\"crews\", 0.00"), "the playground logs the Crews volume")
+	var title_options: Control = playground.get_node("TitleMenu/OptionsMenu")
+	_check(is_equal_approx(title_options.get_fov(), 95.0) and is_zero_approx(title_options.get_volume(&"crews")), "the playground keeps the options of the title and the pause in sync")
+	playground.free()
+
+
+func _spawn(path: String) -> Control:
+	var scene: Control = (load(path) as PackedScene).instantiate()
+	root.add_child(scene)
+	await process_frame
+	await process_frame
+	return scene
+
+
+func _listen(menu: Control) -> void:
+	_events.clear()
+	for intent in INTENTS:
+		if intent == &"volume_change_requested":
+			menu.connect(intent, func(c: StringName, v: float) -> void: _events.append([intent, c, v]))
+		else:
+			menu.connect(intent, func(v: Variant) -> void: _events.append([intent, v]))
+
+
+func _push_key(key: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = pressed
+		root.push_input(event)
+
+
+func _push_action(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	root.push_input(event)
+
+
+func _check(condition: bool, label: String) -> void:
+	if condition:
+		print("  ok  ", label)
+	else:
+		_failures += 1
+		printerr("  FAIL ", label)

@@ -3,7 +3,7 @@ extends Control
 ## animated "VibeLiving" logo with floating tool tiles, the green "Haz click para
 ## comenzar" button with a pulse and a shine, and the slogan.
 ## Once R1 passes the state of the save (set_save_status), the start button gives way
-## to the entries "Continuar" and "Nueva partida". The menu never reads files.
+## to the entries "Continuar", "Nueva partida", "Opciones" and "Salir" (UIX-002). The menu never reads files.
 ## On start it emits the intent and plays an exit transition: the menu flies
 ## toward the camera and fades, revealing the game behind it.
 ## Public API: game/presentation/menus/README.md.
@@ -18,6 +18,18 @@ signal start_requested()
 signal new_game_requested()
 ## The player wants to load the save. Emitted once per title session.
 signal continue_requested()
+## The player wants to close the game.
+signal quit_requested()
+## Forwarded from the embedded options screen.
+signal volume_change_requested(channel: StringName, value: float)
+## Forwarded from the embedded options screen.
+signal mouse_sensitivity_change_requested(value: float)
+## Forwarded from the embedded options screen.
+signal fov_change_requested(degrees: float)
+## Forwarded from the embedded options screen.
+signal subtitles_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
+signal reduce_motion_change_requested(enabled: bool)
 ## The exit transition ended; R1 can hide or free the title now.
 signal exit_transition_finished()
 
@@ -94,6 +106,9 @@ var _save_status: StringName = &""  # &"" = R1 has not passed one
 @onready var _entries: Control = %Entries
 @onready var _continue_button: Button = %ContinueButton
 @onready var _new_game_button: Button = %NewGameButton
+@onready var _options_button: Button = %OptionsButton
+@onready var _quit_button: Button = %QuitButton
+@onready var _options: Control = $OptionsMenu
 @onready var _confirm: Control = %Confirm
 @onready var _icons: Array[Node] = $Center/Stack/Icons.get_children()
 
@@ -102,6 +117,14 @@ func _ready() -> void:
 	_start_button.pressed.connect(_request_start)
 	_continue_button.pressed.connect(_request_continue)
 	_new_game_button.pressed.connect(_request_new_game)
+	_options_button.pressed.connect(_show_options)
+	_quit_button.pressed.connect(_request_quit)
+	_options.back_requested.connect(_on_options_back)
+	_options.volume_change_requested.connect(volume_change_requested.emit)
+	_options.mouse_sensitivity_change_requested.connect(mouse_sensitivity_change_requested.emit)
+	_options.fov_change_requested.connect(fov_change_requested.emit)
+	_options.subtitles_change_requested.connect(subtitles_change_requested.emit)
+	_options.reduce_motion_change_requested.connect(reduce_motion_change_requested.emit)
 	_confirm.accepted.connect(_on_confirm_accepted)
 	_confirm.cancelled.connect(_on_confirm_cancelled)
 	_start_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -168,6 +191,31 @@ func is_confirm_open() -> bool:
 	return _confirm.is_open()
 
 
+## True while the options screen is open.
+func is_options_open() -> bool:
+	return _options.visible
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_volume(channel: StringName, value: float) -> void:
+	_options.set_volume(channel, value)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_mouse_sensitivity(value: float) -> void:
+	_options.set_mouse_sensitivity(value)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_fov(degrees: float) -> void:
+	_options.set_fov(degrees)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_subtitles(enabled: bool) -> void:
+	_options.set_subtitles(enabled)
+
+
 ## True while the exit transition runs (and after it, until reset_title()).
 func is_exiting() -> bool:
 	return _exiting
@@ -184,6 +232,7 @@ func reset_title() -> void:
 	_scene3d.modulate.a = 1.0
 	_room.push = 0.0
 	_close_confirm()
+	_options.hide()
 	show()
 	_focus_default.call_deferred()
 	if not reduce_motion:
@@ -200,7 +249,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible or is_confirm_open():
+	if not visible or is_confirm_open() or is_options_open():
 		return
 	if event.is_action_pressed(&"ui_accept") or (InputMap.has_action(&"ui_confirm") and event.is_action_pressed(&"ui_confirm")):
 		get_viewport().set_input_as_handled()
@@ -222,7 +271,7 @@ func _request_new_game() -> void:
 	if _exiting:
 		return
 	if CONFIRMATIONS.has(_save_status):
-		_center.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+		_lock_entries(true)
 		_confirm.open(CONFIRMATIONS[_save_status], CONFIRM_ACCEPT_TEXT)
 	else:
 		_leave(new_game_requested)
@@ -240,7 +289,30 @@ func _on_confirm_cancelled() -> void:
 
 func _close_confirm() -> void:
 	_confirm.close()
-	_center.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	_lock_entries(false)
+
+
+func _show_options() -> void:
+	if _exiting:
+		return
+	_lock_entries(true)
+	_options.show()
+
+
+func _on_options_back() -> void:
+	_options.hide()
+	_lock_entries(false)
+	_options_button.grab_focus()
+
+
+func _request_quit() -> void:
+	if not _exiting:
+		quit_requested.emit()
+
+
+## Keeps the keyboard inside the screen on top (confirmation or options).
+func _lock_entries(locked: bool) -> void:
+	_center.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if locked else Control.FOCUS_BEHAVIOR_INHERITED
 
 
 ## Emits [param intent] and leaves the title, once per title session.
@@ -259,6 +331,7 @@ func _has_entries() -> bool:
 
 func _apply_save_status() -> void:
 	_close_confirm()
+	_lock_entries(is_options_open())
 	_start_button.visible = not _has_entries()
 	_entries.visible = _has_entries()
 	_continue_button.visible = _save_status == &"READY"
@@ -274,7 +347,7 @@ func _owns_focus() -> bool:
 
 
 func _focus_default() -> void:
-	if _exiting or is_confirm_open() or not is_visible_in_tree():
+	if _exiting or is_confirm_open() or is_options_open() or not is_visible_in_tree():
 		return
 	if not _has_entries():
 		_start_button.grab_focus()
@@ -323,6 +396,9 @@ func _apply_reduce_motion() -> void:
 	_logo.reduce_motion = reduce_motion
 	_continue_button.reduce_motion = reduce_motion
 	_new_game_button.reduce_motion = reduce_motion
+	_options_button.reduce_motion = reduce_motion
+	_quit_button.reduce_motion = reduce_motion
+	_options.set_reduce_motion(reduce_motion)
 	_confirm.reduce_motion = reduce_motion
 	for icon in _icons:
 		icon.reduce_motion = reduce_motion
