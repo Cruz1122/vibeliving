@@ -1,0 +1,318 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/computer/scripts/computer_screen.gd" id="2_screen"]
+[ext_resource type="Script" path="res://game/presentation/computer/scripts/control_tower_app.gd" id="3_app"]
+[ext_resource type="Script" path="res://game/presentation/computer/scripts/timing_bar.gd" id="4_bar"]
+
+[sub_resource type="StyleBoxFlat" id="frame"]
+bg_color = Color(0.082, 0.082, 0.11, 1)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(0.122, 0.098, 0.165, 1)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[sub_resource type="StyleBoxFlat" id="dock"]
+content_margin_left = 32.0
+content_margin_top = 16.0
+content_margin_right = 32.0
+content_margin_bottom = 20.0
+bg_color = Color(0.106, 0.106, 0.141, 1)
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="Gradient" id="tower_gradient"]
+colors = PackedColorArray(0.839, 0.227, 0.976, 1, 0.133, 0.827, 0.933, 1)
+
+[sub_resource type="GradientTexture2D" id="tower_texture"]
+gradient = SubResource("tower_gradient")
+width = 256
+height = 8
+
+[sub_resource type="StyleBoxTexture" id="progress_fill"]
+texture = SubResource("tower_texture")
+
+[sub_resource type="StyleBoxFlat" id="quality_fill"]
+bg_color = Color(1, 0.776, 0.161, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="meter_bg"]
+bg_color = Color(0.082, 0.082, 0.11, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.478, 0.451, 0.549, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="key"]
+content_margin_left = 22.0
+content_margin_top = 4.0
+content_margin_right = 22.0
+content_margin_bottom = 4.0
+bg_color = Color(0.153, 0.31, 0.62, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 5
+border_color = Color(0.788, 0.788, 0.827, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="close_normal"]
+content_margin_left = 18.0
+content_margin_right = 18.0
+bg_color = Color(0, 0, 0, 0.35)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="close_hover"]
+content_margin_left = 18.0
+content_margin_right = 18.0
+bg_color = Color(0.72, 0.13, 0.13, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[node name="ComputerScreen" type="Control"]
+custom_minimum_size = Vector2(1600, 1000)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_screen")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.55)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Monitor" type="Control" parent="Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(1600, 1000)
+layout_mode = 2
+
+[node name="Frame" type="Panel" parent="Center/Monitor"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("frame")
+
+[node name="Layout" type="VBoxContainer" parent="Center/Monitor"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 0
+
+[node name="TitleBar" type="PanelContainer" parent="Center/Monitor/Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 58)
+layout_mode = 2
+
+[node name="Row" type="HBoxContainer" parent="Center/Monitor/Layout/TitleBar"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="ToolLabel" type="Label" parent="Center/Monitor/Layout/TitleBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Optical Studio · Copassanger"
+vertical_alignment = 1
+
+[node name="ContractLabel" type="Label" parent="Center/Monitor/Layout/TitleBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Sin proyecto activo"
+horizontal_alignment = 1
+vertical_alignment = 1
+text_overrun_behavior = 3
+
+[node name="CloseButton" type="Button" parent="Center/Monitor/Layout/TitleBar/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("close_normal")
+theme_override_styles/hover = SubResource("close_hover")
+theme_override_styles/pressed = SubResource("close_hover")
+text = "Levantarse (E)"
+
+[node name="ControlTowerApp" type="PanelContainer" parent="Center/Monitor/Layout"]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("3_app")
+
+[node name="Dock" type="PanelContainer" parent="Center/Monitor/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/panel = SubResource("dock")
+
+[node name="Stack" type="VBoxContainer" parent="Center/Monitor/Layout/Dock"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Meters" type="HBoxContainer" parent="Center/Monitor/Layout/Dock/Stack"]
+layout_mode = 2
+theme_override_constants/separation = 64
+
+[node name="Progress" type="HBoxContainer" parent="Center/Monitor/Layout/Dock/Stack/Meters"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Center/Monitor/Layout/Dock/Stack/Meters/Progress"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Avance"
+
+[node name="ProgressBar" type="ProgressBar" parent="Center/Monitor/Layout/Dock/Stack/Meters/Progress"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_styles/background = SubResource("meter_bg")
+theme_override_styles/fill = SubResource("progress_fill")
+max_value = 1.0
+step = 0.0
+show_percentage = false
+
+[node name="ProgressValue" type="Label" parent="Center/Monitor/Layout/Dock/Stack/Meters/Progress"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 30
+text = "—"
+horizontal_alignment = 2
+
+[node name="Quality" type="HBoxContainer" parent="Center/Monitor/Layout/Dock/Stack/Meters"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Center/Monitor/Layout/Dock/Stack/Meters/Quality"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Calidad"
+
+[node name="QualityBar" type="ProgressBar" parent="Center/Monitor/Layout/Dock/Stack/Meters/Quality"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_styles/background = SubResource("meter_bg")
+theme_override_styles/fill = SubResource("quality_fill")
+max_value = 1.0
+step = 0.0
+show_percentage = false
+
+[node name="QualityValue" type="Label" parent="Center/Monitor/Layout/Dock/Stack/Meters/Quality"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 30
+text = "—"
+horizontal_alignment = 2
+
+[node name="TimingBar" type="Control" parent="Center/Monitor/Layout/Dock/Stack"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 144)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("4_bar")
+
+[node name="Texts" type="HBoxContainer" parent="Center/Monitor/Layout/Dock/Stack"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="EnterKey" type="PanelContainer" parent="Center/Monitor/Layout/Dock/Stack/Texts"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("key")
+
+[node name="Text" type="Label" parent="Center/Monitor/Layout/Dock/Stack/Texts/EnterKey"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "ENTER"
+
+[node name="HintLabel" type="Label" parent="Center/Monitor/Layout/Dock/Stack/Texts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Sesión detenida"
+vertical_alignment = 1
+text_overrun_behavior = 3
+
+[node name="ResultLabel" type="Label" parent="Center/Monitor/Layout/Dock/Stack/Texts"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 46)
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 34
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="Flash" type="Panel" parent="Center/Monitor"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
