@@ -36,6 +36,12 @@ signal linkedout_profile_submitted()
 signal contract_accept_requested(offer_id: StringName)
 ## The player pressed "Rechazar" on a contract offer.
 signal contract_reject_requested(offer_id: StringName)
+## The player pressed "Entregar" on a project whose state is `&"ready"` (#135; same name
+## and meaning as in presentation_computer). The project waits pending until the domain
+## answers with [method set_contract_state] or [method remove_contract].
+signal delivery_requested(contract_id: StringName)
+## The player pressed "Cancelar" on a project and confirmed it. Same pending rule.
+signal contract_cancel_requested(contract_id: StringName)
 
 ## Canonical app ids, in home-screen order (contract #12).
 ## Crews = team messages (satire); Chateo = client conversations with offers
@@ -59,6 +65,10 @@ const DEFAULT_APP_SCENES: Dictionary[StringName, PackedScene] = {
 	&"stopify": preload("res://game/presentation/phone/apps/stopify/stopify_app.tscn"),
 	&"linkedout": preload("res://game/presentation/phone/apps/linkedout/linkedout_app.tscn"),
 }
+## Project states in which a close deadline is notified (CON-017: the domain turns an
+## active or ready project into a late one).
+const DEADLINE_STATES: Array[StringName] = [&"active", &"ready"]
+const CONTRACT_STATES: Array[StringName] = [&"negotiation", &"active", &"ready", &"late", &"delivered", &"cancelled", &"lost"]
 const BannerScript = preload("res://game/presentation/phone/scripts/phone_notification_banner.gd")
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
@@ -72,6 +82,12 @@ const BannerScript = preload("res://game/presentation/phone/scripts/phone_notifi
 @export var reduce_motion: bool = false
 ## Seconds a notification banner stays on screen. # PROVISIONAL (R5: banner duration)
 @export var banner_duration: float = 3.0
+## App that hosts the contracts view (it must have `set_contracts`).
+## # PROVISIONAL (R5: Crews as in OQ-14, or Chateo as today — #144)
+@export var contracts_app: StringName = &"chateo"
+## In-game hours left from which a project counts as close to its deadline and is
+## notified (once). Display only. # PROVISIONAL (R5: deadline warning threshold)
+@export var deadline_warning_hours: float = 6.0
 ## Optional notification sound. Empty on purpose: audio is blocked until R5 clears
 ## the licence (#16 / #25). When set, it plays with the banner (never while muted).
 @export var notification_sound: AudioStream = null
@@ -96,6 +112,11 @@ var _reply_options: Dictionary[StringName, PackedStringArray] = {}
 var _reply_pending: Dictionary[StringName, int] = {}   # message id -> chosen option
 var _offers: Dictionary[StringName, Dictionary] = {}
 var _offer_order: Array[StringName] = []
+var _contracts: Dictionary[StringName, Dictionary] = {}
+var _contract_order: Array[StringName] = []
+var _deadline_flagged: Dictionary[StringName, bool] = {}   # already warned (or queued)
+var _deadline_queue: Array[StringName] = []                # waiting to be shown
+var _banner_opens_contracts: bool = false
 var _banner: Button = null
 var _sound: AudioStreamPlayer = null
 
@@ -122,6 +143,8 @@ func _ready() -> void:
 	_refresh_status()
 	_refresh_badges()
 	_home.focus_first()
+	visibility_changed.connect(_flush_deadlines)
+	_flush_deadlines.call_deferred()
 
 
 # --- State in (contract #12) -------------------------------------------------
@@ -209,9 +232,11 @@ func remove_chat_message(message_id: StringName) -> void:
 
 
 ## Shows (or replaces) a contract offer card with accept / reject buttons inside the
-## Chateo conversation with [param client_name]. [param payment] is shown as
-## received; [param deadline_label] comes formatted.
-func show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String) -> void:
+## Chateo conversation with [param client_name] and in the contracts view.
+## [param payment] is shown as received; [param deadline_label] comes formatted.
+## [param work_required], [param expected_quality] and [param difficulty] complete the
+## data the player reads before accepting (CON-008); negative = not known, shown as "—".
+func show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String, work_required: int = -1, expected_quality: int = -1, difficulty: int = -1) -> void:
 	var is_new: bool = not _offers.has(offer_id)
 	if is_new:
 		_offer_order.append(offer_id)
@@ -220,6 +245,9 @@ func show_contract_offer(offer_id: StringName, client_name: String, summary: Str
 		"summary": summary if not summary.is_empty() else "—",
 		"payment": payment,
 		"deadline": deadline_label if not deadline_label.is_empty() else "—",
+		"work_required": work_required,
+		"expected_quality": expected_quality,
+		"difficulty": difficulty,
 		"pending": false,
 		"seq": _next_seq() if is_new else _offers[offer_id]["seq"],
 	}
@@ -238,12 +266,77 @@ func remove_contract_offer(offer_id: StringName) -> void:
 	_sync_app()
 
 
+## Shows (or replaces) an accepted project in the contracts view (#135). Every value is
+## shown as received. [param state] is one of CON-016 (`&"negotiation"`, `&"active"`,
+## `&"ready"`, `&"late"`, `&"delivered"`, `&"cancelled"`, `&"lost"`) and alone decides
+## which actions are enabled. A request waiting for an answer stays pending while the
+## state does not change.
+func show_contract(contract_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String, work_required: int, work_done: int, expected_quality: int, difficulty: int, state: StringName) -> void:
+	var old: Dictionary = _contracts.get(contract_id, {})
+	if old.is_empty():
+		_contract_order.append(contract_id)
+	_warn_unknown_state("show_contract", contract_id, state)
+	_contracts[contract_id] = {
+		"client": client_name if not client_name.is_empty() else "—",
+		"summary": summary if not summary.is_empty() else "—",
+		"payment": payment,
+		"deadline": deadline_label if not deadline_label.is_empty() else "—",
+		"work_required": work_required,
+		"work_done": work_done,
+		"expected_quality": expected_quality,
+		"difficulty": difficulty,
+		"state": state,
+		"pending": old["pending"] if not old.is_empty() and old["state"] == state else &"",
+		"hours_left": old.get("hours_left", INF),
+	}
+	_check_deadline(contract_id)
+	_sync_contracts()
+
+
+## Changes the state of a project. It is also the answer to a delivery or cancel
+## request: it ends the pending state, even with the same state (request refused).
+func set_contract_state(contract_id: StringName, state: StringName) -> void:
+	if not _contracts.has(contract_id):
+		push_warning("Phone.set_contract_state: unknown contract '%s'." % contract_id)
+		return
+	_warn_unknown_state("set_contract_state", contract_id, state)
+	_contracts[contract_id]["state"] = state
+	_contracts[contract_id]["pending"] = &""
+	_check_deadline(contract_id)
+	_sync_contracts()
+
+
+## In-game hours left until the deadline (from R2's clock). Reaching
+## [member deadline_warning_hours] notifies once; only going back above it (an extended
+## deadline) allows another warning. Never changes the state.
+func set_contract_hours_left(contract_id: StringName, hours_left: float) -> void:
+	if not _contracts.has(contract_id):
+		push_warning("Phone.set_contract_hours_left: unknown contract '%s'." % contract_id)
+		return
+	_contracts[contract_id]["hours_left"] = hours_left
+	_check_deadline(contract_id)
+	_sync_contracts()
+
+
+## Takes a project off the contracts view (finished projects stay until this call).
+func remove_contract(contract_id: StringName) -> void:
+	if not _contracts.has(contract_id):
+		push_warning("Phone.remove_contract: unknown contract '%s'." % contract_id)
+		return
+	_contracts.erase(contract_id)
+	_contract_order.erase(contract_id)
+	_deadline_flagged.erase(contract_id)
+	_deadline_queue.erase(contract_id)
+	_sync_contracts()
+
+
 ## Shows the muted state (status bar pill and crossed-out bell).
 func set_muted(muted: bool) -> void:
 	_muted = muted
 	if muted and _banner != null:
 		_banner.dismiss()
 	_refresh_status()
+	_flush_deadlines.call_deferred()
 
 
 ## In-game clock shown in the status bar, already formatted. Empty hides it.
@@ -327,6 +420,10 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"offer_accept_requested", _on_offer_requested.bind(true))
 	if _app_node.has_signal(&"offer_reject_requested"):
 		_app_node.connect(&"offer_reject_requested", _on_offer_requested.bind(false))
+	if _app_node.has_signal(&"delivery_requested"):
+		_app_node.connect(&"delivery_requested", _on_contract_requested.bind(&"deliver"))
+	if _app_node.has_signal(&"cancel_requested"):
+		_app_node.connect(&"cancel_requested", _on_contract_requested.bind(&"cancel"))
 	if app_id == &"scrolltok" and _app_node.has_signal(&"start_requested"):
 		_app_node.connect(&"start_requested", func() -> void: scrolltok_start_requested.emit())
 	if app_id == &"stopify" and _app_node.has_signal(&"play_requested"):
@@ -345,6 +442,13 @@ func open_app(app_id: StringName) -> void:
 	_home.hide()
 	_animate_in(_app_node)
 	_focus_later.call_deferred(_back_button)
+
+
+## Opens the contracts view, in the app that hosts it ([member contracts_app]).
+func open_contracts() -> void:
+	open_app(contracts_app)
+	if _current_app == contracts_app and _app_node.has_method(&"open_contracts"):
+		_app_node.call(&"open_contracts")
 
 
 ## Returns to the home screen (no signal: navigation is presentation-only).
@@ -441,12 +545,26 @@ func get_crews_messages() -> Array[Dictionary]:
 
 
 ## Offers in arrival order, as shown by Crews: Array of
-## {id, client, summary, payment, deadline, pending}. Read-only copy.
+## {id, client, summary, payment, deadline, work_required, expected_quality, difficulty,
+## pending, seq}. Read-only copy.
 func get_contract_offers() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	for offer_id in _offer_order:
 		var entry: Dictionary = _offers[offer_id].duplicate()
 		entry["id"] = offer_id
+		list.append(entry)
+	return list
+
+
+## Projects in arrival order, as shown by the contracts view: Array of {id, client,
+## summary, payment, deadline, work_required, work_done, expected_quality, difficulty,
+## state, pending (`&""`, `&"deliver"` or `&"cancel"`), hours_left, near}. Read-only copy.
+func get_contracts() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for contract_id in _contract_order:
+		var entry: Dictionary = _contracts[contract_id].duplicate()
+		entry["id"] = contract_id
+		entry["near"] = _is_near_deadline(contract_id)
 		list.append(entry)
 	return list
 
@@ -491,13 +609,72 @@ func _on_profile_submitted(display_name: String, headline: String) -> void:
 
 
 func _on_offer_requested(offer_id: StringName, accept: bool) -> void:
-	if not _offers.has(offer_id):
+	if not _offers.has(offer_id) or _offers[offer_id]["pending"]:
 		return
 	_offers[offer_id]["pending"] = true  # Presentation state only; the domain removes it.
+	_sync_app()   # the same offer is in the conversation and in the contracts view
 	if accept:
 		contract_accept_requested.emit(offer_id)
 	else:
 		contract_reject_requested.emit(offer_id)
+
+
+## The card already checks that the received state allows it; here only the pending
+## mark is set (presentation state) and the intent is emitted.
+func _on_contract_requested(contract_id: StringName, action: StringName) -> void:
+	if not _contracts.has(contract_id) or _contracts[contract_id]["pending"] != &"":
+		return
+	_contracts[contract_id]["pending"] = action
+	_sync_contracts()
+	if action == &"deliver":
+		delivery_requested.emit(contract_id)
+	else:
+		contract_cancel_requested.emit(contract_id)
+
+
+func _warn_unknown_state(method: String, contract_id: StringName, state: StringName) -> void:
+	if not CONTRACT_STATES.has(state):
+		push_warning("Phone.%s: unknown state '%s' for '%s'; shown as received, no actions." % [method, state, contract_id])
+
+
+func _is_near_deadline(contract_id: StringName) -> bool:
+	var contract: Dictionary = _contracts[contract_id]
+	return DEADLINE_STATES.has(contract["state"]) and contract["hours_left"] <= deadline_warning_hours
+
+
+## Queues the near-deadline warning the first time a project gets close.
+func _check_deadline(contract_id: StringName) -> void:
+	if not _is_near_deadline(contract_id):
+		_deadline_flagged.erase(contract_id)
+		_deadline_queue.erase(contract_id)
+	elif not _deadline_flagged.has(contract_id):
+		_deadline_flagged[contract_id] = true
+		_deadline_queue.append(contract_id)
+		_flush_deadlines.call_deferred()   # one banner for all the projects of this frame
+
+
+## Shows the queued warnings in one banner. While the phone is muted or hidden they
+## wait: each one is shown once, when the player can see it.
+func _flush_deadlines() -> void:
+	if _deadline_queue.is_empty() or _banner == null or _muted or not is_visible_in_tree():
+		return
+	var first: Dictionary = _contracts[_deadline_queue[0]]
+	if _deadline_queue.size() == 1:
+		_show_banner(contracts_app, "Vence pronto · %s" % first["client"], "Entrega: %s" % first["deadline"])
+	else:
+		var clients: PackedStringArray = []
+		for contract_id in _deadline_queue:
+			clients.append(_contracts[contract_id]["client"])
+		_show_banner(contracts_app, "%d proyectos vencen pronto" % _deadline_queue.size(), ", ".join(clients))
+	_banner_opens_contracts = true
+	_deadline_queue.clear()
+
+
+func _on_banner_opened(app_id: StringName) -> void:
+	if _banner_opens_contracts:
+		open_contracts()
+	else:
+		open_app(app_id)
 
 
 func _on_reply_requested(message_id: StringName, option_index: int) -> void:
@@ -525,6 +702,7 @@ func _sync_app() -> void:
 		_app_node.call(&"set_messages", get_chat_messages() if _current_app == &"chateo" else get_crews_messages())
 	if _app_node.has_method(&"set_offers"):
 		_app_node.call(&"set_offers", get_contract_offers())   # the app ignores them in Crews
+	_sync_contracts()
 	if _current_app == &"scrolltok" and _app_node.has_method(&"set_active"):
 		_app_node.call(&"set_active", _scrolltok_active)
 	if _current_app == &"stopify" and _app_node.has_method(&"set_tracks"):
@@ -541,6 +719,12 @@ func _sync_app() -> void:
 		_app_node.set(&"reduce_motion", reduce_motion)
 
 
+## Pushes offers and projects into the app that hosts the contracts view, if it is open.
+func _sync_contracts() -> void:
+	if _app_node != null and _current_app == contracts_app and _app_node.has_method(&"set_contracts"):
+		_app_node.call(&"set_contracts", get_contract_offers(), get_contracts())
+
+
 func _build_banner() -> void:
 	_banner = BannerScript.new()
 	_banner.name = "NotificationBanner"
@@ -549,7 +733,7 @@ func _build_banner() -> void:
 	var screen: Control = $ScreenMargin/Screen
 	screen.clip_contents = true  # The banner slides in from above the screen edge.
 	screen.add_child(_banner)
-	_banner.opened.connect(open_app)
+	_banner.opened.connect(_on_banner_opened)
 	_sound = AudioStreamPlayer.new()
 	_sound.name = "NotificationSound"
 	add_child(_sound)
@@ -560,6 +744,11 @@ func _build_banner() -> void:
 func _notify(app_id: StringName, title: String, body: String) -> void:
 	if _banner == null or _muted or _current_app == app_id or not is_visible_in_tree():
 		return
+	_show_banner(app_id, title, body)
+
+
+func _show_banner(app_id: StringName, title: String, body: String) -> void:
+	_banner_opens_contracts = false
 	_banner.duration = banner_duration
 	_banner.reduce_motion = reduce_motion
 	_banner.notify(title, body, app_id)
