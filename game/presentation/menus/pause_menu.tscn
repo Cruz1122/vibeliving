@@ -7,6 +7,7 @@
 [ext_resource type="Shader" path="res://game/presentation/menus/assets/shaders/menu_blur.gdshader" id="5_blur"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_logo.gd" id="6_logo"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/juicy_button.gd" id="7_button"]
+[ext_resource type="StyleBox" path="res://game/presentation/menus/assets/styles/menu_panel.tres" id="8_panel"]
 
 [sub_resource type="Theme" id="menu_fonts"]
 Button/fonts/font = ExtResource("4_font")
@@ -14,21 +15,6 @@ BoldLabel/fonts/font = ExtResource("4_font")
 
 [sub_resource type="ShaderMaterial" id="blur"]
 shader = ExtResource("5_blur")
-
-[sub_resource type="StyleBoxFlat" id="menu_panel"]
-bg_color = Color(0.149, 0.11, 0.239, 0.97)
-border_width_left = 6
-border_width_top = 6
-border_width_right = 6
-border_width_bottom = 10
-border_color = Color(0.38, 0.29, 0.58, 1)
-corner_radius_top_left = 32
-corner_radius_top_right = 32
-corner_radius_bottom_right = 32
-corner_radius_bottom_left = 32
-shadow_color = Color(0, 0, 0, 0.5)
-shadow_size = 28
-shadow_offset = Vector2(0, 14)
 
 [sub_resource type="Gradient" id="mote_ramp"]
 offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
@@ -82,9 +68,9 @@ mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(600, 0)
+custom_minimum_size = Vector2(680, 0)
 layout_mode = 2
-theme_override_styles/panel = SubResource("menu_panel")
+theme_override_styles/panel = ExtResource("8_panel")
 
 [node name="Margin" type="MarginContainer" parent="Center/Panel"]
 layout_mode = 2
@@ -136,6 +122,15 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 36
 text = "Salir"
 script = ExtResource("7_button")
+
+[node name="QuitWarning" type="Label" parent="Center/Panel/Margin/Stack"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+theme_override_fonts/font = ExtResource("4_font")
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="OptionsMenu" parent="." instance=ExtResource("3_options")]
 visible = false

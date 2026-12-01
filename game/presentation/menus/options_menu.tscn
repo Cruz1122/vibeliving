@@ -6,6 +6,7 @@
 [ext_resource type="Shader" path="res://game/presentation/menus/assets/shaders/menu_blur.gdshader" id="4_blur"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_logo.gd" id="5_logo"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/juicy_button.gd" id="6_button"]
+[ext_resource type="StyleBox" path="res://game/presentation/menus/assets/styles/menu_panel.tres" id="7_panel"]
 
 [sub_resource type="Theme" id="menu_fonts"]
 Button/fonts/font = ExtResource("3_font")
@@ -13,21 +14,6 @@ BoldLabel/fonts/font = ExtResource("3_font")
 
 [sub_resource type="ShaderMaterial" id="blur"]
 shader = ExtResource("4_blur")
-
-[sub_resource type="StyleBoxFlat" id="menu_panel"]
-bg_color = Color(0.149, 0.11, 0.239, 0.97)
-border_width_left = 6
-border_width_top = 6
-border_width_right = 6
-border_width_bottom = 10
-border_color = Color(0.38, 0.29, 0.58, 1)
-corner_radius_top_left = 32
-corner_radius_top_right = 32
-corner_radius_bottom_right = 32
-corner_radius_bottom_left = 32
-shadow_color = Color(0, 0, 0, 0.5)
-shadow_size = 28
-shadow_offset = Vector2(0, 14)
 
 [sub_resource type="Gradient" id="mote_ramp"]
 offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
@@ -81,20 +67,20 @@ mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(880, 0)
+custom_minimum_size = Vector2(1040, 0)
 layout_mode = 2
-theme_override_styles/panel = SubResource("menu_panel")
+theme_override_styles/panel = ExtResource("7_panel")
 
 [node name="Margin" type="MarginContainer" parent="Center/Panel"]
 layout_mode = 2
 theme_override_constants/margin_left = 52
-theme_override_constants/margin_top = 28
+theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 52
-theme_override_constants/margin_bottom = 44
+theme_override_constants/margin_bottom = 36
 
 [node name="Stack" type="VBoxContainer" parent="Center/Panel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 26
+theme_override_constants/separation = 18
 
 [node name="Header" type="Control" parent="Center/Panel/Margin/Stack"]
 unique_name_in_owner = true
@@ -105,7 +91,7 @@ script = ExtResource("5_logo")
 first_word = "Opciones"
 second_word = ""
 first_color = Color(1, 0.776, 0.161, 1)
-font_size = 96
+font_size = 84
 arc_degrees = 8.0
 outline_size = 20
 depth = 10.0
@@ -117,13 +103,41 @@ shine_period = 7.0
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 32
-theme_override_constants/v_separation = 38
+theme_override_constants/v_separation = 18
 columns = 3
 
-[node name="ReduceMotion" type="Button" parent="Center/Panel/Margin/Stack"]
+[node name="Divider" type="ColorRect" parent="Center/Panel/Margin/Stack"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.38, 0.29, 0.58, 1)
+
+[node name="SettingsGrid" type="GridContainer" parent="Center/Panel/Margin/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 32
+theme_override_constants/v_separation = 18
+columns = 3
+
+[node name="Toggles" type="HBoxContainer" parent="Center/Panel/Margin/Stack"]
+layout_mode = 2
+theme_override_constants/separation = 32
+
+[node name="Subtitles" type="Button" parent="Center/Panel/Margin/Stack/Toggles"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 28
+toggle_mode = true
+text = "Subtítulos: Sí"
+script = ExtResource("6_button")
+
+[node name="ReduceMotion" type="Button" parent="Center/Panel/Margin/Stack/Toggles"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 28
 toggle_mode = true
 text = "Reducir movimiento: No"
@@ -132,7 +146,7 @@ script = ExtResource("6_button")
 [node name="Hint" type="Label" parent="Center/Panel/Margin/Stack"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Apaga las animaciones del HUD y de los menús; los colores siguen avisando."
+text = "«Reducir movimiento» baja los efectos de cámara y las animaciones."
 horizontal_alignment = 1
 autowrap_mode = 3
 

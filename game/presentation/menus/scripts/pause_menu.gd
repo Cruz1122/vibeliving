@@ -6,12 +6,24 @@ extends Control
 
 ## The player wants to go back to the game (button, `pause`, ui_cancel or ui_back).
 signal resume_requested()
-## The player wants to quit to the title screen.
+## The player wants to quit to the title screen. The menu shows QUIT_WARNING next to
+## the button all the time, so the player has read it before this is emitted.
 signal quit_requested()
 ## Forwarded from the embedded options screen.
 signal volume_change_requested(channel: StringName, value: float)
 ## Forwarded from the embedded options screen.
+signal mouse_sensitivity_change_requested(value: float)
+## Forwarded from the embedded options screen.
+signal fov_change_requested(degrees: float)
+## Forwarded from the embedded options screen.
+signal subtitles_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
 signal reduce_motion_change_requested(enabled: bool)
+
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+
+## UIX-007: the game only saves when the protagonist sleeps. # PROVISIONAL (R5: copy)
+const QUIT_WARNING := "El juego guarda al dormir. Si sales ahora, pierdes el progreso del día actual."
 
 var _motion_off: bool = false
 var _open_tween: Tween
@@ -25,15 +37,23 @@ var _open_tween: Tween
 @onready var _resume: Button = %ResumeButton
 @onready var _options_button: Button = %OptionsButton
 @onready var _quit: Button = %QuitButton
+@onready var _quit_warning: Label = %QuitWarning
 
 
 func _ready() -> void:
 	_resume.pressed.connect(func() -> void: resume_requested.emit())
 	_options_button.pressed.connect(show_options)
 	_quit.pressed.connect(func() -> void: quit_requested.emit())
+	_quit.focus_entered.connect(_highlight_quit_warning.bind(true))
+	_quit.focus_exited.connect(_highlight_quit_warning.bind(false))
+	_quit_warning.text = QUIT_WARNING
+	_highlight_quit_warning(false)
 	_options.back_requested.connect(show_main)
-	_options.volume_change_requested.connect(func(c: StringName, v: float) -> void: volume_change_requested.emit(c, v))
-	_options.reduce_motion_change_requested.connect(func(on: bool) -> void: reduce_motion_change_requested.emit(on))
+	_options.volume_change_requested.connect(volume_change_requested.emit)
+	_options.mouse_sensitivity_change_requested.connect(mouse_sensitivity_change_requested.emit)
+	_options.fov_change_requested.connect(fov_change_requested.emit)
+	_options.subtitles_change_requested.connect(subtitles_change_requested.emit)
+	_options.reduce_motion_change_requested.connect(reduce_motion_change_requested.emit)
 	visibility_changed.connect(_on_visibility_changed)
 	show_main()
 	if visible:
@@ -66,6 +86,21 @@ func set_volume(channel: StringName, value: float) -> void:
 	_options.set_volume(channel, value)
 
 
+## Forwarded to the options screen (no intent emitted).
+func set_mouse_sensitivity(value: float) -> void:
+	_options.set_mouse_sensitivity(value)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_fov(degrees: float) -> void:
+	_options.set_fov(degrees)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_subtitles(enabled: bool) -> void:
+	_options.set_subtitles(enabled)
+
+
 ## Shows the toggle state in the options (no intent emitted) and turns the pause
 ## animations off or on (entrance, header wave, button juice, motes).
 func set_reduce_motion(enabled: bool) -> void:
@@ -87,6 +122,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if wants_back:
 		get_viewport().set_input_as_handled()
 		resume_requested.emit()
+
+
+## The warning is always on screen; selecting Salir makes it stand out.
+func _highlight_quit_warning(on: bool) -> void:
+	_quit_warning.add_theme_color_override(&"font_color", Palette.BRAND_YELLOW if on else Palette.TEXT)
 
 
 func _on_visibility_changed() -> void:
