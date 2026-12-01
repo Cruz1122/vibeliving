@@ -17,6 +17,15 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Tints stay, so the information is still shown.
 @export var reduce_motion: bool = false
 
+@export_group("Status and notice")
+## Balance color below zero. It only reinforces the minus sign. # PROVISIONAL (R5: debt color)
+@export var debt_color: Color = Color(1.0, 0.64, 0.58)
+## Texts of the 04:00 notice; {time} is the hour received. # PROVISIONAL (R5: notice texts)
+@export var lock_notice_title: String = "Son las {time}: se acabó el día"
+@export var lock_notice_body: String = "El reloj se detuvo. Duerme para continuar."
+## Seconds of the notice fade-in (0 = instant). # PROVISIONAL (R5: notice animation)
+@export_range(0.0, 2.0, 0.05) var lock_notice_fade: float = 0.25
+
 @export_group("Dopamine iridescence")
 ## Colors of the iridescent fill, left to right (it loops while scrolling).
 @export var rainbow_colors: Array[Color] = Palette.DOPAMINE_GRADIENT.duplicate()

@@ -1,10 +1,23 @@
 extends Control
-## Always-visible HUD with the four well-being bars. Read-only: it only displays
-## values it receives and never emits intents.
-## Contract: docs/contracts/presentation_hud.md (#9, status: proposed).
+## Always-visible HUD: the four well-being bars, the balance, the day and hour, the
+## 04:00 notice and the quick access. It only displays values it receives; its single
+## intent is [signal quick_slot_select_requested].
+## Contract: docs/contracts/presentation_hud.md (#9, #136, status: proposed).
 ## Look and feel (animation, tints, pulse, stress edge glow, rumination liquid and sparkles,
 ## sleep and dopamine screen effects)
 ## comes from [member style].
+
+## The player asked for another quick access slot (wheel or keys 1-5). The HUD does not
+## select it: the composition answers with [method set_selected_quick_slot].
+signal quick_slot_select_requested(slot_id: StringName)
+
+const StatusRow = preload("res://game/presentation/hud/scripts/hud_status.gd")
+const LockNotice = preload("res://game/presentation/hud/scripts/hud_lock_notice.gd")
+const QuickAccess = preload("res://game/presentation/hud/scripts/hud_quick_access.gd")
+const LAST_HOUR: int = 23
+const LAST_MINUTE: int = 59
+const FIRST_DAY: int = 1
+const NO_SLOT: StringName = &""
 
 ## Canonical bar ids shared with the vitals contract (#35) and AppRoot (#78).
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
@@ -55,6 +68,7 @@ func _ready() -> void:
 	_sparkles.texture = _make_sparkle_texture()
 	resized.connect(_place_sparkles)
 	_place_sparkles()
+	_quick().select_requested.connect(quick_slot_select_requested.emit)
 	_apply_style()
 	for bar_id in BAR_IDS:
 		_rows[bar_id].show_value(_values[bar_id], 0.0)
@@ -100,6 +114,116 @@ func get_stress_edge_strength() -> float:
 ## style.rumination_sparkle_threshold).
 func get_sparkle_burst_count() -> int:
 	return _sparkle_bursts
+
+
+## Shows the balance in lucas. A negative balance always carries a minus sign.
+func set_balance(balance: int) -> void:
+	_status().show_balance(balance)
+
+
+## Last balance received; 0 before the first one.
+func get_balance() -> int:
+	return _status().get_balance()
+
+
+## Shows the day number. Days below 1 are ignored with a warning.
+func set_day(day: int) -> void:
+	if day < FIRST_DAY:
+		push_warning("Hud.set_day: day %d ignored." % day)
+		return
+	_status().show_day(day)
+
+
+## Last day received; 0 before the first one.
+func get_day() -> int:
+	return _status().get_day()
+
+
+## Shows the wall-clock time. [param minute] is optional, so GameClock.hour_changed can
+## connect here directly. Times outside 00:00-23:59 are ignored with a warning.
+func set_time(hour: int, minute: int = 0) -> void:
+	if hour < 0 or hour > LAST_HOUR or minute < 0 or minute > LAST_MINUTE:
+		push_warning("Hud.set_time: time %d:%d ignored." % [hour, minute])
+		return
+	_status().show_time(hour, minute)
+	_notice().show_time(_status().get_time_text())
+
+
+## Shows or hides the notice of the 04:00 limit. The HUD never infers it from the hour.
+func set_day_locked(locked: bool) -> void:
+	_notice().set_locked(locked)
+
+
+func is_lock_notice_visible() -> bool:
+	return _notice().is_locked()
+
+
+## Text of the 04:00 notice as shown (tests).
+func get_lock_notice_text() -> String:
+	return _notice().get_text()
+
+
+## Quick access slot ids in order: the keys 1 to 5.
+func get_quick_slot_ids() -> Array[StringName]:
+	return _quick().get_slot_ids()
+
+
+## Shows how many units of a consumable are left. Slots that are not consumables keep the
+## value but do not show it. Negative counts are shown as 0; unknown ids are ignored.
+func set_quick_slot_count(slot_id: StringName, count: int) -> void:
+	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
+	if slot == null:
+		push_warning("Hud.set_quick_slot_count: unknown slot id '%s'." % slot_id)
+		return
+	slot.set_count(count)
+
+
+## Last count received for [param slot_id]; 0 for unknown ids.
+func get_quick_slot_count(slot_id: StringName) -> int:
+	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
+	return slot.get_count() if slot != null else 0
+
+
+## Marks [param slot_id] as selected; an empty id marks none. Unknown ids are ignored.
+func set_selected_quick_slot(slot_id: StringName) -> void:
+	if slot_id != NO_SLOT and _quick().get_slot(slot_id) == null:
+		push_warning("Hud.set_selected_quick_slot: unknown slot id '%s'." % slot_id)
+		return
+	_quick().select(slot_id)
+
+
+## Slot shown as selected, or an empty id.
+func get_selected_quick_slot() -> StringName:
+	return _quick().get_selected()
+
+
+## Shows or hides the quick access. While hidden it also ignores the wheel and the keys.
+## Hide it while El Aserrador uses the bottom strip of the screen.
+func set_quick_access_visible(shown: bool) -> void:
+	_quick().visible = shown
+
+
+func is_quick_access_visible() -> bool:
+	return _quick().visible
+
+
+## Lets the wheel and the keys 1-5 reach the quick access. Turn it off while the phone or
+## another screen owns the input (CTL-009, CTL-011); the slots stay visible.
+func set_quick_access_input_enabled(enabled: bool) -> void:
+	_quick().set_input_enabled(enabled)
+
+
+# Plain lookups instead of @onready, so values sent before _ready() are kept.
+func _status() -> StatusRow:
+	return $Margin/Rows/Status as StatusRow
+
+
+func _notice() -> LockNotice:
+	return $LockNotice as LockNotice
+
+
+func _quick() -> QuickAccess:
+	return $QuickAccess as QuickAccess
 
 
 func _check_sparkles(value: float) -> void:
@@ -260,6 +384,8 @@ func _apply_style() -> void:
 	_sparkles.color_initial_ramp = _make_sparkle_palette(style.rumination_sparkle_colors)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)
+	_status().apply_style(style)
+	_notice().apply_style(style)
 	_refresh_stress_tint()
 
 
