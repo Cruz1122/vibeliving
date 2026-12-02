@@ -2,11 +2,14 @@ extends Control
 ## Playground for the ending sequence (#139). A MOCK title menu starts the whole
 ## sequence with one button and comes back when ending_finished arrives, as R1
 ## will do with the real title menu. The script is the stub copy of PR #211
-## (scripts/ending_script_stub.gd); ending_sequence.tscn never loads it.
+## (scripts/ending_script_stub.gd); ending_sequence.tscn never loads it. The 3D
+## models are the stand-ins of game/presentation/_models/, injected here with
+## set_model_library() as R1 will inject R3's real ones (scripts/model_library_stub.gd).
 ## It also counts the keys that reach the "world" (this node's _unhandled_input)
 ## while the ending plays: it must stay at 0.
 
 const EndingScriptStub := preload("res://game/presentation/cinematics/scripts/ending_script_stub.gd")
+const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
 
 var _world_keys: int = 0
 var _plays: int = 0
@@ -18,6 +21,7 @@ var _plays: int = 0
 
 
 func _ready() -> void:
+	_sequence.set_model_library(ModelLibraryStub.load_all())
 	_play_button.pressed.connect(_on_play_pressed)
 	_sequence.ending_started.connect(func() -> void: _title.hide())
 	_sequence.ending_finished.connect(_on_ending_finished)

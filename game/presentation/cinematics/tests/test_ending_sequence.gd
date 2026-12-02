@@ -5,6 +5,19 @@ extends SceneTree
 const SCENE_PATH := "res://game/presentation/cinematics/ending_sequence.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/cinematics/cinematics_playground.tscn"
 const StubScript := preload("res://game/presentation/cinematics/scripts/ending_script_stub.gd")
+const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
+const SETS_IN_ORDER: Array[StringName] = [&"news_studio", &"news_studio", &"news_studio", &"office_error",
+	&"office_no_code", &"building_silent", &"d2_storefront", &"d2_register", &"credits_night"]
+## R3's models every set must instance when they are injected.
+const MODELS_PER_SET := {
+	&"news_studio": ["anchor"],
+	&"office_error": ["employee_m1", "employee_m2", "employee_f1", "employee_f2", "protagonist", "computer_desk", "office_chair", "monitor"],
+	&"office_no_code": ["protagonist", "computer_desk", "office_chair", "monitor", "employee_f1"],
+	&"building_silent": ["three_story_luxury_building"],
+	&"d2_storefront": ["d2", "protagonist"],
+	&"d2_register": ["d2", "cash_register", "stocked_shelf_d2", "double_sided_gondola_shelf_d2", "chest_cooler_d2", "customer_f", "protagonist", "speedmin", "potato_chips"],
+	&"credits_night": ["d2", "protagonist"],
+}
 
 ## Real people and companies that must never appear on screen (NAR-020).
 const REAL_NAMES: PackedStringArray = [
@@ -31,6 +44,11 @@ func _initialize() -> void:
 	for host_size: Vector2 in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
 		await _test_layout(host_size)
 	await _test_playground_returns_to_title()
+	_test_view_never_loads_models()
+	await _test_injection_ignores_bad_entries()
+	await _test_fallback_without_models()
+	await _test_every_set_instances_its_models()
+	await _test_injection_rebuilds_built_sets()
 	if _failures == 0:
 		print("test_ending_sequence: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -422,6 +440,138 @@ func _test_playground_returns_to_title() -> void:
 	_check(title.visible and not seq.visible, "after the credits the playground is back on the title menu")
 	_check(playground.get_world_keys() == 0, "the mock world received no key during the ending")
 	playground.free()
+
+
+func _test_view_never_loads_models() -> void:
+	for path in ["res://game/presentation/cinematics/ending_sequence.tscn",
+			"res://game/presentation/cinematics/scripts/ending_sequence.gd",
+			"res://game/presentation/cinematics/scripts/ending_stage.gd"]:
+		var text := FileAccess.get_file_as_string(path)
+		_check(not text.contains("res://game/presentation/_models") and not text.contains("res://game/" + "world/") and not text.contains("model_library_stub.gd\")"),
+			"%s does not load models by itself (they are injected)" % path.get_file())
+	var seq := _new_sequence()
+	var ids: PackedStringArray = seq.get_model_ids()
+	for id in ["protagonist", "anchor", "employee_m1", "employee_m2", "employee_f1", "employee_f2", "customer_f", "d2",
+			"three_story_luxury_building", "cash_register", "stocked_shelf_d2", "double_sided_gondola_shelf_d2",
+			"chest_cooler_d2", "computer_desk", "office_chair", "monitor", "laptop"]:
+		_check(ids.has(id), "get_model_ids() lists %s" % id)
+	seq.free()
+
+
+func _test_injection_ignores_bad_entries() -> void:
+	var seq := _new_sequence()
+	var lib := ModelLibraryStub.load_all(PackedStringArray(["anchor"]))
+	lib["not_a_model"] = lib["anchor"]
+	lib[&"protagonist"] = "not a scene"
+	seq.set_model_library(lib)
+	var stage: Node3D = seq.get_node("%StageWorld")
+	_check(stage.get_injected_model_ids() == PackedStringArray(["anchor"]),
+		"set_model_library keeps known ids with a PackedScene only (StringName keys too)")
+	seq.free()
+
+
+## Walks the whole sequence and returns, per beat, what the stage shows.
+func _walk(seq: Control) -> Array[Dictionary]:
+	var stage: Node3D = seq.get_node("%StageWorld")
+	var out: Array[Dictionary] = []
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	seq.play_ending(_stub_dict())
+	for i in SETS_IN_ORDER.size():
+		await process_frame
+		await process_frame
+		var active: Node3D = stage.get_active_set()
+		var particles := 0
+		for node in active.find_children("*", "", true, false):
+			if node is CPUParticles3D or node is GPUParticles3D or node is CPUParticles2D or node is GPUParticles2D:
+				particles += 1
+		out.append({"id": stage.get_set_id(), "models": stage.get_model_instances(), "actors": stage.get_actor_count(),
+			"rigged": stage.get_rigged_actors(), "look": stage.get_protagonist_look(), "particles": particles,
+			"emitting": stage.is_emitting_particles(), "texts": stage.get_painted_texts(), "meshes": _count_meshes(active)})
+		seq.skip_beat()
+	while seq.is_playing():
+		seq.skip_beat()
+	return out
+
+
+func _test_fallback_without_models() -> void:
+	var seq := _new_sequence()
+	seq.set_model_library({})
+	var beats := await _walk(seq)
+	for b: Dictionary in beats:
+		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s uses primitives only" % b["id"])
+		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (primitives)" % b["id"])
+		_check(int(b["meshes"]) >= 60, "fallback %s is still a full scene (%d meshes)" % [b["id"], b["meshes"]])
+	_check(beats[3]["actors"] >= 5 and beats[0]["actors"] >= 1, "the fallback keeps the anchor and the office people")
+	seq.free()
+
+
+func _test_every_set_instances_its_models() -> void:
+	var seq := _new_sequence()
+	seq.set_model_library(ModelLibraryStub.load_all())
+	var beats := await _walk(seq)
+	for b: Dictionary in beats:
+		var models: PackedStringArray = b["models"]
+		var missing: PackedStringArray = []
+		for id: String in MODELS_PER_SET[b["id"]]:
+			if not models.has(id):
+				missing.append(id)
+		_check(missing.is_empty(), "%s instances R3's models (missing: %s)" % [b["id"], ", ".join(missing)])
+		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (models)" % b["id"])
+		for actor: Dictionary in b["rigged"]:
+			var skeleton: Skeleton3D = actor["skeleton"]
+			var clip: StringName = actor["clip"]
+			_check(clip == (&"Sentarse" if actor["seated"] else &"Reposo"),
+				"%s in %s plays %s" % [actor["id"], b["id"], clip])
+			# Nobody floats or sinks: the feet stay on the floor.
+			var lowest := INF
+			for foot in ["foot.L", "foot.R"]:
+				var at := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(foot)).origin
+				lowest = minf(lowest, at.y - (actor["root"] as Node3D).global_position.y)
+			_check(lowest > -0.05 and lowest < 0.2, "%s in %s has its feet on the floor (%.2f m)" % [actor["id"], b["id"], lowest])
+	# The protagonist is protagonist.glb in every montage shot and the credits, apron only at D2.
+	for b: Dictionary in beats.slice(3):
+		if b["id"] == &"building_silent":
+			continue  # the building shot has nobody in it
+		var look: Dictionary = b["look"]
+		_check(look.get("model", false), "the protagonist is protagonist.glb in %s" % b["id"])
+		_check(bool(look.get("apron", false)) == (String(b["id"]).begins_with("d2") or b["id"] == &"credits_night"),
+			"the D2 apron appears only at the D2 (%s)" % b["id"])
+	_check((beats[0]["rigged"] as Array).size() == 1 and beats[0]["rigged"][0]["id"] == "anchor", "the newscast anchor is anchor.glb")
+	_check((beats[7]["texts"] as PackedStringArray).has("TOTAL"), "the register with models still shows TOTAL")
+	_check((beats[5]["texts"] as PackedStringArray).has("CERRADO"), "the building model still gets CERRADO")
+	# Per-bone gestures on top of the clip: the anchor's head and the hero's arm move.
+	_check(seq.play_ending(_stub_dict()), "the sequence with models can be replayed")
+	await process_frame
+	var stage: Node3D = seq.get_node("%StageWorld")
+	var anchor: Skeleton3D = stage.get_rigged_actors()[0]["skeleton"]
+	var head := anchor.find_bone("head")
+	var forearm := anchor.find_bone("forearm.R")
+	var before := [anchor.get_bone_pose_rotation(head), anchor.get_bone_pose_rotation(forearm)]
+	await create_timer(0.4).timeout
+	_check(not anchor.get_bone_pose_rotation(head).is_equal_approx(before[0]), "the anchor moves the head while talking")
+	_check(not anchor.get_bone_pose_rotation(forearm).is_equal_approx(before[1]), "the anchor gestures with the arm")
+	seq.free()
+
+
+func _test_injection_rebuilds_built_sets() -> void:
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.play_ending(_stub_dict())
+	await process_frame
+	var stage: Node3D = seq.get_node("%StageWorld")
+	seq.skip_beat()
+	seq.skip_beat()
+	seq.skip_beat()  # office_error, built without models
+	await process_frame
+	_check(stage.get_model_instances().is_empty(), "a set built before the injection has no models")
+	seq.set_model_library(ModelLibraryStub.load_all(PackedStringArray(["anchor"])))
+	while seq.is_playing():
+		seq.skip_beat()
+	seq.play_ending(_stub_dict())
+	await process_frame
+	_check(stage.get_model_instances().has("anchor"), "after set_model_library the newscast is rebuilt with anchor.glb")
+	seq.free()
 
 
 func _wait_until(condition: Callable, timeout_seconds: float) -> void:

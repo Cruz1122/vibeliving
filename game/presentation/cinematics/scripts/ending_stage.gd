@@ -1,17 +1,55 @@
 extends Node3D
 ## Low-poly 3D sets of the ending (#139), in the same style as the title-menu room:
-## built at runtime from Godot primitives (BoxMesh, CylinderMesh, SphereMesh,
-## Label3D), flat saturated colors from the palette, warm breathing lights,
-## flickering screens, soft dust and a camera that moves slowly on every shot.
-## No external art. Internal to cinematics/: EndingSequence calls play_set() on
-## every beat; tests read the query methods at the bottom.
+## warm breathing lights, flickering screens, glow, fog and a camera that moves
+## slowly on every shot. No particles: the floating dust is only on the title
+## screen. Internal to cinematics/: EndingSequence calls play_set()
+## on every beat; tests read the query methods at the bottom.
+##
+## R3's models come in through set_model_library() (id -> PackedScene): the
+## people (protagonist, anchor, employee_*, customer_f) are animated with their
+## own AnimationPlayer (Reposo, Sentarse, Caminar of the 20-bone Rig_Humano) and
+## per-bone gestures on top (Skeleton3D.set_bone_pose_rotation after the clip);
+## the D2, the three-floor building, the furniture and the products replace the
+## primitive props. A missing id falls back to the figure or prop made of Godot
+## primitives, so the scene still works with no models at all. The view never
+## loads models by itself.
 ##
 ## Each set is built the first time it is shown and kept (hidden) afterwards, so
-## only the active set renders. Every person is a low-poly figure (legs, torso,
-## head, two-segment arms). The protagonist keeps the same look in every shot
-## (orange hoodie, dark messy hair, black glasses) and wears the green apron at D2.
+## only the active set renders. The protagonist keeps the same look in every
+## shot (purple hoodie, jeans, dark curly hair, glasses: the colors of
+## protagonist.glb) and wears the D2 apron at the shop. The set palettes follow
+## the colors of the models (D2 blue and yellow, the building's light stone and
+## bronze, graphite furniture).
 
 const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
+
+## Model ids the sets use (set_model_library ignores any other id).
+const MODEL_IDS: PackedStringArray = [
+	"protagonist", "anchor", "employee_m1", "employee_m2", "employee_f1", "employee_f2", "customer_f",
+	"d2", "three_story_luxury_building", "cash_register", "stocked_shelf_d2", "double_sided_gondola_shelf_d2",
+	"chest_cooler_d2", "computer_desk", "office_chair", "monitor", "laptop", "potato_chips", "speedmin",
+	"small_plant", "tall_plant", "desk_lamp",
+]
+## Models drawn at x10 by R3 (see _models/README.md): they are placed at scale 0.1.
+const TENTH_SCALE: PackedStringArray = ["monitor", "laptop", "potato_chips", "speedmin"]
+## Clips of the Rig_Humano characters and the seated stretch of Sentarse
+## (frames 18-36 at 24 fps).
+const ANIM_IDLE := &"Reposo"
+const ANIM_SIT := &"Sentarse"
+const ANIM_WALK := &"Caminar"
+const SIT_FROM := 0.75
+const SIT_TO := 1.5
+
+## Colors of the D2 model (facade, logo, furniture) and of the building.
+const D2_BLUE := Color(0.129, 0.357, 0.827)       # 215BD3 logo plate, cooler
+const D2_BLUE_WALL := Color(0.157, 0.416, 0.729)  # 286ABA facade, walls
+const D2_BLUE_NIGHT := Color(0.176, 0.271, 0.439) # 2D4570 fascia, roof
+const D2_YELLOW := Color(1.0, 0.898, 0.063)       # FFE510 the "2" of the logo
+const D2_WHITE := Color(0.953, 0.973, 0.988)      # F3F8FC frames
+const CONCRETE := Color(0.678, 0.694, 0.714)      # ADB1B6 shop floor
+const GRAPHITE := Color(0.259, 0.29, 0.31)        # 424A4F furniture frames
+const STONE := Color(0.89, 0.875, 0.827)          # E3DFD3 building
+const BRONZE := Color(0.557, 0.463, 0.302)        # 8E764D building profiles
 
 ## Every set this script can build, in the order of the ending.
 const SETS: Array[StringName] = [
@@ -26,23 +64,41 @@ const SETS: Array[StringName] = [
 
 const OUTLINE := Palette.OUTLINE
 const LAMP := Color(1.0, 0.851, 0.541)
-const APRON := Color(0.15, 0.62, 0.33)
-const APRON_DARK := Color(0.1, 0.42, 0.24)
+## The D2 apron: the D2 is blue and yellow (d2.glb), not green.
+const APRON := D2_BLUE
+const APRON_DARK := D2_BLUE_NIGHT
 const ERROR_RED := Palette.STRESS_CRITICAL
 const WINDOW_OFF := Color(0.07, 0.08, 0.2)
 
-## The protagonist, the same in every shot.
+## The protagonist, the same in every shot (colors of protagonist.glb).
 const HERO_LOOK := {
-	"skin": Color(0.86, 0.62, 0.45), "hair": Color(0.17, 0.1, 0.07), "shirt": Color(0.96, 0.5, 0.15),
-	"pants": Color(0.2, 0.22, 0.42), "shoes": Color(0.95, 0.95, 0.98), "hair_style": 3,
+	"skin": Color(0.667, 0.51, 0.388), "hair": Color(0.176, 0.133, 0.114), "shirt": Color(0.333, 0.263, 0.42),
+	"pants": Color(0.141, 0.282, 0.416), "shoes": Color(0.17, 0.2, 0.24), "hair_style": 3,
 	"glasses": true, "hoodie": true,
 }
+## Fallback looks with the clothes of each R3 character.
+const LOOKS := {
+	"anchor": {"skin": Color(0.5, 0.353, 0.25), "hair": Color(0.35, 0.235, 0.14), "shirt": Color(0.208, 0.267, 0.318),
+		"pants": Color(0.333, 0.36, 0.388), "shoes": Color(0.1, 0.1, 0.12), "hair_style": 0, "tie": D2_WHITE, "collar": true},
+	"employee_m1": {"skin": Color(0.62, 0.45, 0.33), "hair": Color(0.67, 0.52, 0.28), "shirt": Color(0.212, 0.478, 0.631),
+		"pants": Color(0.29, 0.345, 0.22), "hair_style": 0},
+	"employee_m2": {"skin": Color(0.42, 0.28, 0.2), "hair": Color(0.08, 0.06, 0.06), "shirt": Color(0.58, 0.294, 0.263),
+		"pants": Color(0.635, 0.545, 0.388), "hair_style": 0},
+	"employee_f1": {"skin": Color(0.86, 0.68, 0.55), "hair": Color(0.3, 0.18, 0.1), "shirt": Color(0.475, 0.298, 0.537),
+		"pants": Color(0.141, 0.282, 0.416), "hair_style": 1},
+	"employee_f2": {"skin": Color(0.55, 0.38, 0.26), "hair": Color(0.1, 0.07, 0.05), "shirt": Color(0.475, 0.298, 0.537),
+		"pants": Color(0.2, 0.2, 0.26), "hair_style": 2},
+	"customer_f": {"skin": Color(0.68, 0.46, 0.32), "hair": Color(0.25, 0.16, 0.1), "shirt": Color(0.561, 0.588, 0.757),
+		"pants": Color(0.635, 0.545, 0.388), "hair_style": 2},
+}
+## Rig bones the gestures touch.
+const BONES: PackedStringArray = ["pelvis", "spine", "chest", "neck", "head", "clavicle.L", "clavicle.R",
+	"upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "hand.L", "hand.R"]
 
-## Turns off camera movement, strong flicker and particles (GDD: limit intensities).
+## Turns off camera movement and strong flicker (GDD: limit intensities).
 @export var reduce_motion: bool = false:
 	set(value):
 		reduce_motion = value
-		_apply_particles()
 ## Text of the shop sign at D2 (EndingSequence passes epilogue_location).
 @export var location_label: String = "D2":
 	set(value):
@@ -50,6 +106,9 @@ const HERO_LOOK := {
 		for label in _sign_labels:
 			if is_instance_valid(label):
 				label.text = location_label
+				if label.has_meta(&"over_logo"):
+					# The D2 model already has its logo: the label only shows another name.
+					label.visible = location_label != "D2"
 ## Amount of the slow hand-held sway added to every camera move. # PROVISIONAL (R5: ritmo de cámara)
 @export var handheld_amount: float = 1.0
 
@@ -68,6 +127,7 @@ var _into: Node3D
 var _d: Dictionary = {}
 var _sign_labels: Array[Label3D] = []
 var _bold: FontVariation
+var _models: Dictionary = {}  # String id -> PackedScene
 
 
 func _ready() -> void:
@@ -104,7 +164,6 @@ func play_set(id: StringName, shot: int = 0, seconds: float = 6.0) -> void:
 	_apply_env(_data[id]["env"])
 	if changed:
 		_reset_set()
-	_apply_particles()
 	set_process(true)
 	_update(0.0)
 
@@ -114,8 +173,36 @@ func stop() -> void:
 	for key: StringName in _sets:
 		(_sets[key] as Node3D).visible = false
 	_set_id = &""
-	_apply_particles()
 	set_process(false)
+
+
+## R3's models, id -> PackedScene (ids: MODEL_IDS; others are ignored). A
+## missing id falls back to primitives. Sets already built and not on screen
+## are dropped, so they are rebuilt with these models the next time they show.
+func set_model_library(models: Dictionary) -> void:
+	_models.clear()
+	for key: Variant in models:
+		var id := String(key)
+		if MODEL_IDS.has(id) and models[key] is PackedScene:
+			_models[id] = models[key]
+	for key: StringName in _sets.keys():
+		if key == _set_id:
+			continue
+		(_sets[key] as Node3D).queue_free()
+		_sets.erase(key)
+		_data.erase(key)
+
+
+## Model ids the sets can use.
+func get_model_ids() -> PackedStringArray:
+	return MODEL_IDS
+
+
+## Ids of the injected models (sorted).
+func get_injected_model_ids() -> PackedStringArray:
+	var out := PackedStringArray(_models.keys())
+	out.sort()
+	return out
 
 
 func _process(delta: float) -> void:
@@ -178,7 +265,7 @@ func get_painted_texts() -> PackedStringArray:
 
 
 ## Colors of the protagonist in the set on screen ({} if it is not there):
-## skin, hair, hoodie, glasses, apron.
+## skin, hair, hoodie, glasses, apron, and model (true when it is protagonist.glb).
 func get_protagonist_look() -> Dictionary:
 	if _set_id == &"":
 		return {}
@@ -186,8 +273,30 @@ func get_protagonist_look() -> Dictionary:
 		if actor.get("hero", false):
 			var look: Dictionary = actor["look"]
 			return {"skin": look["skin"], "hair": look["hair"], "hoodie": look["shirt"],
-				"glasses": look.get("glasses", false), "apron": look.get("apron", false)}
+				"glasses": look.get("glasses", false), "apron": look.get("apron", false),
+				"model": actor.get("rig", false)}
 	return {}
+
+
+## Ids of R3's models instanced in the set on screen (one entry per instance).
+func get_model_instances() -> PackedStringArray:
+	if _set_id == &"":
+		return PackedStringArray()
+	return PackedStringArray(_data[_set_id]["models"])
+
+
+## People of the set on screen animated on the real skeleton: one Dictionary
+## each with id, clip (current AnimationPlayer clip), seated, skeleton and root.
+func get_rigged_actors() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if _set_id == &"":
+		return out
+	for actor: Dictionary in _data[_set_id]["actors"]:
+		if actor.get("rig", false):
+			var player: AnimationPlayer = actor["player"]
+			out.append({"id": actor["model_id"], "clip": player.current_animation if player else &"",
+				"seated": actor["seated"], "skeleton": actor["skeleton"], "root": actor["root"]})
+	return out
 
 
 ## Current blink factor of screens and lamps (always 1.0 with reduce_motion).
@@ -195,12 +304,13 @@ func get_pulse_value() -> float:
 	return _pulse
 
 
-## True if the set on screen has particles emitting.
+## True if the set on screen has particles emitting (never: the ending has no
+## particles, the floating dust belongs to the title screen only).
 func is_emitting_particles() -> bool:
 	if _set_id == &"":
 		return false
-	for particles: CPUParticles3D in _data[_set_id]["particles"]:
-		if particles.emitting:
+	for node in (_sets[_set_id] as Node).find_children("*", "", true, false):
+		if (node is CPUParticles3D and (node as CPUParticles3D).emitting) or (node is GPUParticles3D and (node as GPUParticles3D).emitting):
 			return true
 	return false
 
@@ -212,7 +322,7 @@ func _collect_texts(node: Node, out: PackedStringArray) -> void:
 		_collect_texts(child, out)
 
 
-# --- Camera, environment, particles -------------------------------------------
+# --- Camera and environment -------------------------------------------------------
 
 func _place_camera(d: Dictionary, p: float) -> void:
 	var shots: Array = d["shots"]
@@ -243,12 +353,6 @@ func _apply_env(e: Dictionary) -> void:
 	_env.fog_density = float(e["fog_density"])
 
 
-func _apply_particles() -> void:
-	for key: StringName in _data:
-		for particles: CPUParticles3D in _data[key]["particles"]:
-			particles.emitting = key == _set_id and not reduce_motion
-
-
 func _reset_set() -> void:
 	var d: Dictionary = _data[_set_id]
 	if d.has("windows"):
@@ -266,7 +370,7 @@ func _build_set(id: StringName) -> void:
 	_into.set_meta(&"set_id", id)
 	_into.visible = false
 	add_child(_into)
-	_d = {"actors": [], "particles": [], "shots": [], "env": {}}
+	_d = {"actors": [], "shots": [], "env": {}, "models": []}
 	match id:
 		&"news_studio":
 			_build_news()
@@ -385,15 +489,14 @@ func _build_news() -> void:
 		_box(Vector3(0.6, 0.45, 0.5), Vector3(x, 3.3, 1.0), Color(0.14, 0.14, 0.18), Vector3(15, side * 35.0, 0))
 		_glow(Vector3(0.5, 0.36, 0.02), Vector3(x - side * 0.14, 3.24, 0.78), LAMP, 2.6, Vector3(15, side * 35.0, 0))
 	# The anchor, standing behind the desk.
-	var anchor := _figure({"skin": Color(0.55, 0.35, 0.24), "hair": Color(0.08, 0.06, 0.06), "shirt": Color(0.2, 0.26, 0.6),
-		"pants": Color(0.16, 0.16, 0.22), "shoes": OUTLINE, "hair_style": 0, "tie": Palette.BRAND_YELLOW, "collar": true},
-		Vector3(0.4, 0.25, -1.3), -6.0, &"talk")
+	var anchor := _person("anchor", Vector3(0.4, 0.25, -1.3), -6.0, &"talk")
 	_d["anchor"] = anchor
+	# Key light on the anchor's face (the studio lights are behind him).
+	_light(Vector3(1.0, 2.3, 0.7), LAMP, 1.3, 4.5)
 	_light(Vector3(0, 3.4, 2.2), LAMP, 2.0, 10.0)
 	_light(Vector3(-4.0, 3.2, -2.6), Palette.CONTROL_TOWER_START, 1.6, 7.0)
 	_light(Vector3(4.0, 3.2, -2.6), Palette.CONTROL_TOWER_END, 1.4, 7.0)
 	_d["screen_light"] = _light(Vector3(0, 2.6, -3.0), Palette.BUTTON, 1.2, 5.0)
-	_dust(Vector3(0, 2.4, -1.0), Vector3(5.0, 1.8, 2.5), Color(0.9, 0.85, 1.0, 0.4), 50)
 
 
 ## S11, beat 1: the stalled office with every screen in error.
@@ -411,26 +514,21 @@ func _build_office() -> void:
 	_d["err_mat"] = err
 	for row in 2:
 		for col in 3:
-			_desk(Vector3(-3.4 + col * 3.4, 0, -3.1 + row * 2.4), err)
+			_work_desk(Vector3(-3.4 + col * 3.4, 0, -3.1 + row * 2.4), err, col != row)
 	var red_lights: Array[OmniLight3D] = []
 	for row in 2:
 		red_lights.append(_light(Vector3(0, 1.4, -2.7 + row * 2.4), ERROR_RED, 1.1, 6.0))
 	_d["red_lights"] = red_lights
 	_d["ceiling_light"] = _light(Vector3(0.0, 3.5, 0.5), LAMP, 1.3, 9.0)
 	_d["ceiling_mat"] = (_into.get_meta(&"ceiling_mats") as Array)[1]
-	# People: seated behind the back row, standing in the aisle, the protagonist in front.
-	_figure({"skin": Color(0.95, 0.78, 0.64), "hair": Color(0.55, 0.3, 0.12), "shirt": Color(0.27, 0.7, 0.72),
-		"pants": Color(0.25, 0.22, 0.3), "hair_style": 1}, Vector3(-2.85, 0, -2.35), 196.0, &"seated_look", true)
-	_figure({"skin": Color(0.48, 0.3, 0.2), "hair": Color(0.06, 0.05, 0.05), "shirt": Color(0.95, 0.42, 0.6),
-		"pants": Color(0.2, 0.2, 0.3), "hair_style": 2}, Vector3(3.95, 0, -2.35), 196.0, &"seated_look", true)
-	_figure({"skin": Color(0.74, 0.52, 0.36), "hair": Color(0.3, 0.18, 0.1), "shirt": Color(0.55, 0.36, 0.9),
-		"pants": Color(0.18, 0.2, 0.36), "hair_style": 0}, Vector3(0.55, 0, 0.05), 200.0, &"seated_shrug", true)
-	_figure({"skin": Color(0.9, 0.7, 0.55), "hair": Color(0.12, 0.08, 0.06), "shirt": Color(0.3, 0.55, 0.95),
-		"pants": Color(0.22, 0.2, 0.28), "hair_style": 0, "scale": 1.04}, Vector3(-2.2, 0, 0.9), 28.0, &"crossed")
-	_figure({"skin": Color(0.62, 0.42, 0.3), "hair": Color(0.85, 0.65, 0.3), "shirt": Color(0.98, 0.78, 0.25),
-		"pants": Color(0.3, 0.25, 0.4), "hair_style": 1, "scale": 0.97}, Vector3(2.4, 0, 0.6), -32.0, &"hands_head")
-	_figure(HERO_LOOK, Vector3(-0.5, 0, 1.9), -6.0, &"look")
-	_dust(Vector3(0, 1.8, -1.0), Vector3(5.5, 1.5, 3.0), Color(1.0, 0.75, 0.75, 0.4), 45)
+	# People: one seated at the back row (back to us, looking around), one shrugging
+	# at the middle desk, two standing in the aisle, the protagonist in front.
+	_seat(_person("employee_m1", Vector3(-3.4, 0, -2.75), 180.0, &"seated_look", true))
+	_seat(_person("employee_f1", Vector3(0.0, 0, -0.35), 180.0, &"seated_shrug", true))
+	_person("employee_f2", Vector3(-2.0, 0, 1.1), 24.0, &"crossed")
+	_person("employee_m2", Vector3(2.3, 0, 0.9), -32.0, &"hands_head")
+	_person("protagonist", Vector3(-0.4, 0, 2.2), -6.0, &"look")
+	_light(Vector3(-0.6, 2.4, 4.2), Color(1.0, 0.82, 0.7), 1.0, 6.0)
 
 
 ## S11, beat 2: nobody can program by hand. The protagonist at the keyboard.
@@ -439,36 +537,49 @@ func _build_no_code() -> void:
 	_d["shots"] = [_shot_of(Vector3(1.35, 1.75, 1.95), Vector3(0.95, 1.55, 1.4), Vector3(-0.1, 1.05, -0.35), Vector3(-0.1, 1.0, -0.3), 50.0)]
 	_office_room(Color(0.33, 0.27, 0.5))
 	# The protagonist's desk, monitor with an empty editor and a blinking caret.
-	_box(Vector3(2.0, 0.07, 1.0), Vector3(0, 0.76, 0), Color(0.93, 0.9, 0.96))
-	for x: float in [-0.9, 0.9]:
-		_box(Vector3(0.06, 0.74, 0.9), Vector3(x, 0.37, 0), Color(0.42, 0.4, 0.5))
-	_box(Vector3(0.12, 0.3, 0.12), Vector3(0, 0.93, -0.32), Color(0.1, 0.1, 0.13))
-	_box(Vector3(1.2, 0.74, 0.06), Vector3(0, 1.32, -0.34), Color(0.08, 0.08, 0.11))
-	_glow(Vector3(1.12, 0.66, 0.01), Vector3(0, 1.32, -0.305), Color(0.09, 0.07, 0.2), 1.2)
-	_glow(Vector3(1.12, 0.06, 0.012), Vector3(0, 1.62, -0.3), Palette.CONTROL_TOWER_START, 1.4)
-	for i in 8:
-		_glow(Vector3(0.05, 0.03, 0.012), Vector3(-0.5, 1.53 - i * 0.07, -0.3), Palette.TEXT_MUTED, 0.6)
-	var caret := _glow(Vector3(0.018, 0.055, 0.014), Vector3(-0.42, 1.53, -0.298), Palette.TEXT, 2.4)
-	_d["caret"] = caret
-	_box(Vector3(0.2, 0.2, 0.01), Vector3(0.46, 1.6, -0.3), Palette.BRAND_YELLOW, Vector3(0, 0, -6))
-	_text("?", Vector3(0.46, 1.6, -0.293), 0.16, OUTLINE, Vector3(0, 0, -6), null, false)
-	# Keyboard with rows of keys, mouse, mug and a desk lamp.
-	_box(Vector3(0.72, 0.03, 0.24), Vector3(0, 0.805, 0.12), Color(0.16, 0.15, 0.2))
-	for row in 3:
-		for col in 10:
-			_box(Vector3(0.05, 0.02, 0.05), Vector3(-0.29 + col * 0.064, 0.825, 0.05 + row * 0.068), Color(0.86, 0.84, 0.92))
-	_box(Vector3(0.07, 0.03, 0.11), Vector3(0.52, 0.805, 0.14), Color(0.86, 0.84, 0.92))
-	_cyl(0.06, 0.05, 0.13, Vector3(-0.62, 0.86, 0.05), Palette.DOPAMINE)
-	_cyl(0.1, 0.12, 0.04, Vector3(0.78, 0.81, -0.25), OUTLINE)
-	_cyl(0.02, 0.02, 0.42, Vector3(0.78, 1.02, -0.25), OUTLINE, 6, Vector3(0, 0, 18))
-	_cyl(0.06, 0.15, 0.16, Vector3(0.68, 1.26, -0.2), Palette.STRESS, 8, Vector3(0, 0, 30))
-	_light(Vector3(0.6, 1.15, -0.1), LAMP, 1.2, 2.6)
-	_light(Vector3(0, 1.35, 0.1), Color(0.55, 0.45, 1.0), 1.1, 2.4)
-	# Chair and the protagonist, seated, facing the screen.
-	_box(Vector3(0.56, 0.08, 0.56), Vector3(0, 0.46, 0.62), Color(0.18, 0.14, 0.26))
-	_box(Vector3(0.56, 0.7, 0.08), Vector3(0, 0.86, 0.92), Color(0.18, 0.14, 0.26), Vector3(8, 0, 0))
-	_box(Vector3(0.07, 0.42, 0.07), Vector3(0, 0.22, 0.62), Color(0.1, 0.1, 0.12))
-	_figure(HERO_LOOK, Vector3(0, 0, 0.6), 180.0, &"type_hesitate", true)
+	var top := 0.76
+	var desk := _spawn("computer_desk", Vector3.ZERO)
+	if desk != null:
+		top = _box_in_set(desk).end.y
+		var screen := _monitor(Vector3(0, top, -0.16), _glow_mat(Color(0.09, 0.07, 0.2), 1.2), false)
+		var size := (screen.mesh as BoxMesh).size
+		_editor(screen.position + Vector3(0, 0, 0.004), size.x, size.y)
+		_box(Vector3(0.44, 0.02, 0.15), Vector3(0, top + 0.01, 0.12), Color(0.16, 0.17, 0.19))
+		for row in 3:
+			for col in 9:
+				_box(Vector3(0.036, 0.012, 0.03), Vector3(-0.17 + col * 0.0425, top + 0.024, 0.08 + row * 0.04), Color(0.694, 0.722, 0.741))
+		_box(Vector3(0.06, 0.025, 0.1), Vector3(0.34, top + 0.012, 0.13), Color(0.694, 0.722, 0.741))
+		_cyl(0.045, 0.04, 0.11, Vector3(-0.42, top + 0.055, 0.05), Palette.DOPAMINE)
+		if _spawn("desk_lamp", Vector3(0.48, top, -0.16), -30.0) == null:
+			_cyl(0.06, 0.15, 0.16, Vector3(0.5, top + 0.5, -0.2), Palette.STRESS, 8, Vector3(0, 0, 30))
+	else:
+		_box(Vector3(2.0, 0.07, 1.0), Vector3(0, 0.76, 0), Color(0.93, 0.9, 0.96))
+		for x: float in [-0.9, 0.9]:
+			_box(Vector3(0.06, 0.74, 0.9), Vector3(x, 0.37, 0), Color(0.42, 0.4, 0.5))
+		_box(Vector3(0.12, 0.3, 0.12), Vector3(0, 0.93, -0.32), Color(0.1, 0.1, 0.13))
+		_box(Vector3(1.2, 0.74, 0.06), Vector3(0, 1.32, -0.34), Color(0.08, 0.08, 0.11))
+		_glow(Vector3(1.12, 0.66, 0.01), Vector3(0, 1.32, -0.305), Color(0.09, 0.07, 0.2), 1.2)
+		_editor(Vector3(0, 1.32, -0.3), 1.12, 0.66)
+		# Keyboard with rows of keys, mouse, mug and a desk lamp.
+		_box(Vector3(0.72, 0.03, 0.24), Vector3(0, 0.805, 0.12), Color(0.16, 0.15, 0.2))
+		for row in 3:
+			for col in 10:
+				_box(Vector3(0.05, 0.02, 0.05), Vector3(-0.29 + col * 0.064, 0.825, 0.05 + row * 0.068), Color(0.86, 0.84, 0.92))
+		_box(Vector3(0.07, 0.03, 0.11), Vector3(0.52, 0.805, 0.14), Color(0.86, 0.84, 0.92))
+		_cyl(0.06, 0.05, 0.13, Vector3(-0.62, 0.86, 0.05), Palette.DOPAMINE)
+		_cyl(0.1, 0.12, 0.04, Vector3(0.78, 0.81, -0.25), OUTLINE)
+		_cyl(0.02, 0.02, 0.42, Vector3(0.78, 1.02, -0.25), OUTLINE, 6, Vector3(0, 0, 18))
+		_cyl(0.06, 0.15, 0.16, Vector3(0.68, 1.26, -0.2), Palette.STRESS, 8, Vector3(0, 0, 30))
+	_light(Vector3(0.6, top + 0.4, -0.1), LAMP, 1.2, 2.6)
+	_light(Vector3(0, top + 0.6, 0.1), Color(0.55, 0.45, 1.0), 1.1, 2.4)
+	# The protagonist, seated, facing the screen.
+	var hero := _person("protagonist", Vector3(0, 0, 0.25), 180.0, &"type_hesitate", true)
+	if hero.get("rig", false):
+		_seat(hero)
+	else:
+		_box(Vector3(0.56, 0.08, 0.56), Vector3(0, 0.46, 0.62), Color(0.18, 0.14, 0.26))
+		_box(Vector3(0.56, 0.7, 0.08), Vector3(0, 0.86, 0.92), Color(0.18, 0.14, 0.26), Vector3(8, 0, 0))
+		_box(Vector3(0.07, 0.42, 0.07), Vector3(0, 0.22, 0.62), Color(0.1, 0.1, 0.12))
 	var marks: Array[Label3D] = []
 	for i in 3:
 		marks.append(_text("?", Vector3(-0.3 + i * 0.28, 1.5, 0.55), 0.2 + 0.05 * (i % 2), Palette.BRAND_YELLOW, Vector3(0, 155, 0)))
@@ -476,10 +587,8 @@ func _build_no_code() -> void:
 		mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_d["marks"] = marks
 	# A colleague in the back, just as lost.
-	_desk(Vector3(-2.4, 0, -2.6), _glow_mat(Color(0.09, 0.07, 0.2), 1.0))
-	_figure({"skin": Color(0.6, 0.4, 0.28), "hair": Color(0.1, 0.07, 0.05), "shirt": Color(0.3, 0.75, 0.55),
-		"pants": Color(0.22, 0.2, 0.3), "hair_style": 2}, Vector3(-2.4, 0, -1.7), 160.0, &"hands_head")
-	_dust(Vector3(0, 1.4, 0), Vector3(1.8, 0.8, 1.2), Color(0.85, 0.85, 1.0, 0.4), 30, 0.012)
+	_work_desk(Vector3(-2.4, 0, -2.6), _glow_mat(Color(0.09, 0.07, 0.2), 1.0), true)
+	_person("employee_f1", Vector3(-2.4, 0, -1.7), 160.0, &"hands_head")
 
 
 ## S11, beat 3: the three-floor building goes dark at night and closes.
@@ -488,47 +597,70 @@ func _build_building() -> void:
 	_d["shots"] = [_shot_of(Vector3(0.6, 1.7, 15.5), Vector3(0.0, 3.6, 18.5), Vector3(0, 4.4, -2.0), Vector3(0, 4.9, -2.0), 50.0)]
 	_street_ground(Color(0.15, 0.14, 0.22), Color(0.38, 0.36, 0.48))
 	_sky(true)
-	# Company building: three floors with bands, windows that go dark one by one.
-	_box(Vector3(8.4, 9.0, 5.0), Vector3(0, 4.5, -2.5), Color(0.4, 0.34, 0.62))
-	for y: float in [3.0, 6.0, 9.0]:
-		_box(Vector3(8.7, 0.22, 5.3), Vector3(0, y, -2.5), Color(0.3, 0.24, 0.48))
-	_box(Vector3(3.4, 1.0, 0.25), Vector3(0, 9.8, -1.0), Color(0.16, 0.13, 0.24))
-	for i in 3:
-		_glow(Vector3(0.35, 0.3 + i * 0.2, 0.05), Vector3(-0.6 + i * 0.6, 9.55 + i * 0.1, -0.85), Palette.BUTTON, 1.2)
+	# Company building: R3's three_story_luxury_building (front at z = 0) or three
+	# primitive floors. Windows go dark one by one, a shutter rolls down, CERRADO.
 	var windows: Array[StandardMaterial3D] = []
-	var slots: Array[Vector3] = []
-	for x: float in [-3.1, -1.85, 1.85, 3.1]:
-		slots.append(Vector3(x, 1.55, 0.03))
-	for floor_y: float in [4.5, 7.5]:
-		for i in 5:
-			slots.append(Vector3(-3.2 + i * 1.6, floor_y, 0.03))
-	for slot in slots:
-		_box(Vector3(1.15, 1.55, 0.06), slot + Vector3(0, 0, -0.02), Color(0.2, 0.16, 0.3))
-		var win := _glow(Vector3(0.95, 1.35, 0.05), slot, LAMP, 1.3)
-		windows.append(win.material_override)
+	var door := AABB(Vector3(-0.95, 0, 0), Vector3(1.9, 2.3, 0.05))
+	var building := _spawn("three_story_luxury_building", Vector3(0, 0, -5.6))
+	var glass: Array[MeshInstance3D] = []
+	if building != null:
+		glass = _glass_meshes(building)
+	if not glass.is_empty():
+		var bounds := _box_in_set(building)
+		for mesh: MeshInstance3D in glass:
+			for pane in _panes(mesh):
+				# Front windows and balcony doors only: thin in z, tall (not the
+				# balcony railings) and on the front of the building.
+				if pane.size.z < 0.12 and pane.size.x > 0.25 and pane.size.y > 1.2 and pane.end.z > bounds.end.z - 2.0:
+					windows.append(_pane_glow(pane, LAMP, 1.3, 0.02).material_override)
+		var leaves: Array[Node3D] = []
+		for node in building.find_children("Entrada del edificio*", "Node3D", true, false):
+			leaves.append(node)
+		if not leaves.is_empty():
+			door = _box_in_set(leaves[0])
+			for leaf in leaves:
+				door = door.merge(_box_in_set(leaf))
+		_light(Vector3(0, 4.5, 3.0), Color(0.75, 0.8, 1.0), 1.0, 12.0)
+	else:
+		_box(Vector3(8.4, 9.0, 5.0), Vector3(0, 4.5, -2.5), STONE.darkened(0.25))
+		for y: float in [3.0, 6.0, 9.0]:
+			_box(Vector3(8.7, 0.22, 5.3), Vector3(0, y, -2.5), BRONZE)
+		_box(Vector3(3.4, 1.0, 0.25), Vector3(0, 9.8, -1.0), Color(0.341, 0.357, 0.369))
+		var slots: Array[Vector3] = []
+		for x: float in [-3.1, -1.85, 1.85, 3.1]:
+			slots.append(Vector3(x, 1.55, 0.03))
+		for floor_y: float in [4.5, 7.5]:
+			for i in 5:
+				slots.append(Vector3(-3.2 + i * 1.6, floor_y, 0.03))
+		for slot in slots:
+			_box(Vector3(1.15, 1.55, 0.06), slot + Vector3(0, 0, -0.02), BRONZE.darkened(0.3))
+			var win := _glow(Vector3(0.95, 1.35, 0.05), slot, LAMP, 1.3)
+			windows.append(win.material_override)
+		_glow(Vector3(1.9, 2.3, 0.04), Vector3(0, 1.15, 0.02), Color(0.208, 0.357, 0.424), 0.5)
 	var order: Array[int] = []
 	for i in windows.size():
 		order.append(i)
 	order.shuffle()
 	_d["windows"] = windows
 	_d["window_order"] = order
-	# Entrance: glass door, a shutter that rolls down, and the CERRADO sign.
-	_glow(Vector3(1.9, 2.3, 0.04), Vector3(0, 1.15, 0.02), Color(0.35, 0.55, 0.9), 0.5)
-	var shutter := _node(_into, Vector3(0, 2.35, 0.09))
-	_box(Vector3(2.1, 2.3, 0.05), Vector3(0, -1.15, 0), Color(0.55, 0.55, 0.62), Vector3.ZERO, shutter)
-	for i in 7:
-		_box(Vector3(2.1, 0.03, 0.06), Vector3(0, -0.2 - i * 0.3, 0.01), Color(0.4, 0.4, 0.48), Vector3.ZERO, shutter)
+	# Entrance: a shutter that rolls down over the door, and the CERRADO sign above.
+	var front := door.end.z + 0.08
+	var shutter := _node(_into, Vector3(door.get_center().x, door.end.y + 0.05, front))
+	var width := door.size.x + 0.2
+	_box(Vector3(width, door.size.y + 0.05, 0.05), Vector3(0, -(door.size.y + 0.05) * 0.5, 0), Color(0.62, 0.63, 0.64), Vector3.ZERO, shutter)
+	for i in int(door.size.y / 0.3):
+		_box(Vector3(width, 0.03, 0.06), Vector3(0, -0.2 - i * 0.3, 0.01), Color(0.45, 0.47, 0.49), Vector3.ZERO, shutter)
 	_d["shutter"] = shutter
-	_box(Vector3(2.3, 0.25, 0.3), Vector3(0, 2.45, 0.12), Color(0.3, 0.24, 0.48))
-	var closed := _node(_into, Vector3(0, 3.0, 0.3))
-	_glow(Vector3(3.3, 0.85, 0.1), Vector3.ZERO, ERROR_RED, 1.6, Vector3.ZERO, closed)
-	_text("CERRADO", Vector3(0, 0, 0.07), 0.62, Palette.TEXT, Vector3.ZERO, closed)
+	_box(Vector3(width + 0.2, 0.25, 0.3), Vector3(door.get_center().x, door.end.y + 0.15, front + 0.03), BRONZE)
+	var closed := _node(_into, Vector3(door.get_center().x, door.position.y + door.size.y * 0.62, front + 0.12))
+	_glow(Vector3(maxf(width + 0.3, 2.3), 0.72, 0.1), Vector3.ZERO, ERROR_RED, 1.6, Vector3.ZERO, closed)
+	_text("CERRADO", Vector3(0, 0, 0.07), 0.5, Palette.TEXT, Vector3.ZERO, closed)
 	_d["closed"] = closed
 	_d["closed_mat"] = (closed.get_child(0) as MeshInstance3D).material_override
 	# Neighbors keep their lights on.
 	var blinkers: Array[StandardMaterial3D] = []
-	for spec: Array in [[-10.0, 13.0, 6.0, Color(0.2, 0.22, 0.45)], [10.0, 7.0, 6.0, Color(0.32, 0.2, 0.42)],
-			[-17.5, 9.0, 5.0, Color(0.22, 0.16, 0.36)], [17.0, 11.0, 5.0, Color(0.18, 0.22, 0.4)]]:
+	for spec: Array in [[-10.5, 13.0, 6.0, Color(0.3, 0.32, 0.4)], [10.5, 7.0, 6.0, Color(0.42, 0.36, 0.34)],
+			[-17.5, 9.0, 5.0, Color(0.25, 0.27, 0.36)], [17.0, 11.0, 5.0, Color(0.34, 0.33, 0.4)]]:
 		var bx: float = spec[0]
 		var bh: float = spec[1]
 		var bw: float = spec[2]
@@ -546,173 +678,282 @@ func _build_building() -> void:
 	# Street furniture: lamps, a bench, a small tree and a parked car.
 	for x: float in [-5.5, 5.5]:
 		_street_lamp(Vector3(x, 0, 2.6), true)
-	_box(Vector3(1.8, 0.1, 0.5), Vector3(-3.0, 0.5, 2.2), Color(0.5, 0.3, 0.22))
-	_box(Vector3(1.8, 0.45, 0.08), Vector3(-3.0, 0.8, 2.45), Color(0.5, 0.3, 0.22))
-	_tree(Vector3(3.2, 0, 2.6), Color(0.16, 0.36, 0.3))
+	_box(Vector3(1.8, 0.1, 0.5), Vector3(-3.0, 0.5, 2.9), BRONZE.darkened(0.2))
+	_box(Vector3(1.8, 0.45, 0.08), Vector3(-3.0, 0.8, 3.15), BRONZE.darkened(0.2))
+	_tree(Vector3(7.2, 0, 2.6), Color(0.16, 0.36, 0.3))
 	_car(Vector3(-6.5, 0, 6.0), Color(0.28, 0.5, 0.85))
-	_dust(Vector3(-5.5, 3.6, 2.6), Vector3(0.8, 0.6, 0.8), Color(1.0, 0.9, 0.6, 0.6), 14)
-	_dust(Vector3(5.5, 3.6, 2.6), Vector3(0.8, 0.6, 0.8), Color(1.0, 0.9, 0.6, 0.6), 14)
 
 
 ## S11, beats 4 (afternoon) and the credits (night): the D2 facade and the street.
 func _build_street(night: bool) -> void:
+	var shop_model := _has("d2")
 	if night:
-		_d["env"] = _env_of(Color(0.07, 0.07, 0.22), Color(0.34, 0.36, 0.75), 0.5, Color(0.12, 0.13, 0.32), 0.012)
+		_d["env"] = _env_of(Color(0.06, 0.08, 0.2), Color(0.3, 0.38, 0.7), 0.5, Color(0.1, 0.14, 0.3), 0.012)
 		_d["shots"] = [_shot_of(Vector3(-2.0, 2.6, 14.5), Vector3(1.2, 3.6, 17.5), Vector3(0.0, 4.2, 0.0), Vector3(0.4, 4.6, 0.0), 50.0)]
-		_street_ground(Color(0.15, 0.14, 0.22), Color(0.36, 0.34, 0.46))
+		_street_ground(Color(0.13, 0.15, 0.2), Color(0.3, 0.32, 0.38))
 		_sky(true)
 	else:
-		_d["env"] = _env_of(Color(0.99, 0.66, 0.52), Color(0.95, 0.72, 0.62), 0.65, Color(0.98, 0.7, 0.58), 0.004, 0.7)
-		_d["shots"] = [_shot_of(Vector3(-4.2, 1.75, 9.0), Vector3(1.2, 1.95, 7.6), Vector3(-1.8, 2.1, 0.0), Vector3(0.8, 2.3, 0.0), 50.0)]
-		_street_ground(Color(0.34, 0.3, 0.4), Color(0.8, 0.72, 0.72))
+		_d["env"] = _env_of(Color(0.99, 0.72, 0.55), Color(0.92, 0.8, 0.72), 0.65, Color(0.98, 0.76, 0.62), 0.004, 0.7)
+		if shop_model:
+			_d["shots"] = [_shot_of(Vector3(-5.4, 1.9, 11.0), Vector3(1.4, 2.1, 9.6), Vector3(-1.4, 2.7, 0.0), Vector3(1.0, 2.9, 0.0), 50.0)]
+		else:
+			_d["shots"] = [_shot_of(Vector3(-4.2, 1.75, 9.0), Vector3(1.2, 1.95, 7.6), Vector3(-1.8, 2.1, 0.0), Vector3(0.8, 2.3, 0.0), 50.0)]
+		_street_ground(Color(0.36, 0.36, 0.4), CONCRETE)
 		_sky(false)
 		var sun := DirectionalLight3D.new()
-		sun.light_color = Color(1.0, 0.8, 0.62)
+		sun.light_color = Color(1.0, 0.84, 0.66)
 		sun.light_energy = 0.9
 		sun.rotation_degrees = Vector3(-35, -40, 0)
 		_into.add_child(sun)
-	# Neighbors: a pink house with a gable roof on the left, a blue building on the right.
-	_box(Vector3(6.0, 4.2, 5.0), Vector3(-8.4, 2.1, -2.8), Color(0.95, 0.55, 0.62))
-	_cyl(3.6, 3.6, 5.2, Vector3(-8.4, 4.2, -2.8), Color(0.62, 0.25, 0.3), 3, Vector3(90, 0, 0))
-	_glow(Vector3(1.4, 1.2, 0.05), Vector3(-9.6, 2.4, -0.28), LAMP, 1.8 if night else 0.3)
-	_box(Vector3(1.1, 2.1, 0.06), Vector3(-7.4, 1.05, -0.28), Color(0.45, 0.25, 0.3))
-	_box(Vector3(6.0, 7.5, 5.0), Vector3(8.4, 3.75, -2.8), Color(0.35, 0.5, 0.85))
+	# Neighbors: a terracotta house with a gable roof on the left, a blue-grey
+	# building on the right (they make room for the wider D2 model).
+	var nx := 12.6 if shop_model else 8.4
+	_box(Vector3(6.0, 4.2, 5.0), Vector3(-nx, 2.1, -2.8), Color(0.83, 0.62, 0.5))
+	_cyl(3.6, 3.6, 5.2, Vector3(-nx, 4.2, -2.8), Color(0.62, 0.35, 0.28), 3, Vector3(90, 0, 0))
+	_glow(Vector3(1.4, 1.2, 0.05), Vector3(-nx - 1.2, 2.4, -0.28), LAMP, 1.8 if night else 0.3)
+	_box(Vector3(1.1, 2.1, 0.06), Vector3(-nx + 1.0, 1.05, -0.28), Color(0.45, 0.3, 0.25))
+	_box(Vector3(6.0, 7.5, 5.0), Vector3(nx, 3.75, -2.8), Color(0.45, 0.52, 0.6))
 	for row in 3:
 		for col in 3:
-			_glow(Vector3(1.0, 1.1, 0.05), Vector3(6.6 + col * 1.8, 1.6 + row * 2.2, -0.28), LAMP if night else Color(0.75, 0.9, 1.0), 1.8 if night and (row + col) % 2 == 0 else 0.5)
-	# The D2 shop: cream facade, green base, sign with epilogue_location, awning.
-	_box(Vector3(10.0, 4.2, 5.0), Vector3(0, 2.1, -2.5), Color(0.98, 0.91, 0.76))
-	_box(Vector3(10.1, 0.7, 5.05), Vector3(0, 0.35, -2.5), APRON)
-	_box(Vector3(10.4, 0.25, 5.3), Vector3(0, 4.3, -2.5), APRON_DARK)
-	_box(Vector3(6.9, 1.55, 0.25), Vector3(0, 3.55, 0.08), Palette.BRAND_YELLOW)
-	if night:
-		var board := _glow(Vector3(6.6, 1.3, 0.1), Vector3(0, 3.55, 0.2), APRON, 0.9)
-		_d["board_mat"] = board.material_override
+			_glow(Vector3(1.0, 1.1, 0.05), Vector3(nx - 1.8 + col * 1.8, 1.6 + row * 2.2, -0.28), LAMP if night else Color(0.75, 0.9, 1.0), 1.8 if night and (row + col) % 2 == 0 else 0.5)
+	var front := 0.0
+	var door := AABB(Vector3(-0.7, 0, 0), Vector3(1.4, 2.35, 0.1))
+	var hanger: Node3D
+	var shop := _spawn("d2", Vector3(0, 0, -6.4))
+	if shop != null:
+		front = _d2_facade(shop, night)
+		door = _d2_door(shop)
+		hanger = _node(_into, Vector3(door.get_center().x, 1.85, door.end.z + 0.04))
 	else:
-		_box(Vector3(6.6, 1.3, 0.1), Vector3(0, 3.55, 0.2), APRON)
-	var sign_label := _text(location_label, Vector3(0, 3.55, 0.3), 1.05, Palette.BRAND_YELLOW)
-	_sign_labels.append(sign_label)
-	for i in 10:
-		var stripe := Palette.TEXT if i % 2 == 0 else APRON
-		_box(Vector3(0.82, 0.07, 1.5), Vector3(-3.7 + i * 0.82, 2.62, 0.62), stripe, Vector3(22, 0, 0))
-	_box(Vector3(8.4, 0.18, 0.08), Vector3(0, 2.33, 1.32), APRON_DARK)
-	# Shop windows with shelves of products behind, posters of fictional brands.
-	for side: float in [-1.0, 1.0]:
-		var cx := side * 3.0
-		_box(Vector3(3.2, 2.0, 0.12), Vector3(cx, 1.45, 0.0), APRON_DARK)
-		_glow(Vector3(2.95, 1.75, 0.04), Vector3(cx, 1.45, 0.04), Color(1.0, 0.92, 0.7) if night else Color(0.75, 0.9, 0.95), 1.4 if night else 0.55)
-		for level in 3:
-			_box(Vector3(2.7, 0.05, 0.1), Vector3(cx, 0.85 + level * 0.5, 0.1), Color(0.55, 0.4, 0.3))
-			for k in 7:
-				var hue := _rng.randf()
-				_box(Vector3(0.24, 0.3 + _rng.randf() * 0.12, 0.08), Vector3(cx - 1.15 + k * 0.38, 1.03 + level * 0.5, 0.12), Color.from_hsv(hue, 0.7, 0.95))
-	_box(Vector3(1.4, 0.75, 0.03), Vector3(-3.6, 1.55, 0.18), Palette.BRAND_YELLOW, Vector3(0, 0, -4))
-	_text("Speedmin", Vector3(-3.6, 1.55, 0.21), 0.22, OUTLINE, Vector3(0, 0, -4), null, false)
-	_box(Vector3(1.2, 0.7, 0.03), Vector3(3.6, 1.8, 0.18), Palette.RUMINATION, Vector3(0, 0, 5))
-	_text("Human", Vector3(3.6, 1.8, 0.21), 0.24, Palette.TEXT, Vector3(0, 0, 5))
-	# Door with a swinging "Abierto" sign.
-	_box(Vector3(1.4, 2.35, 0.1), Vector3(0, 1.18, 0.02), APRON_DARK)
-	_glow(Vector3(1.15, 2.1, 0.04), Vector3(0, 1.1, 0.07), Color(1.0, 0.92, 0.7) if night else Color(0.7, 0.88, 0.92), 1.2 if night else 0.45)
-	var hanger := _node(_into, Vector3(0, 1.85, 0.14))
+		_d2_facade_primitive(night)
+		hanger = _node(_into, Vector3(0, 1.85, 0.14))
 	_box(Vector3(0.62, 0.26, 0.03), Vector3(0, -0.18, 0), Palette.TEXT, Vector3.ZERO, hanger)
-	_text("Abierto" if not night else "CERRADO", Vector3(0, -0.18, 0.025), 0.13, APRON if not night else ERROR_RED, Vector3.ZERO, hanger, false)
+	_text("Abierto" if not night else "CERRADO", Vector3(0, -0.18, 0.025), 0.13, D2_BLUE if not night else ERROR_RED, Vector3.ZERO, hanger, false)
 	_d["hanger"] = hanger
 	# Fruit crates at the entrance.
+	var crate_x := door.position.x - 2.9 if shop != null else -2.2
 	for i in 3:
-		var crate := Vector3(-2.2 + i * 0.95, 0, 0.75)
+		var crate := Vector3(crate_x + i * 0.95, 0, front + 0.75)
 		_box(Vector3(0.85, 0.45, 0.55), crate + Vector3(0, 0.25, 0), Color(0.72, 0.5, 0.3))
 		var fruit: Color = [Color(1.0, 0.55, 0.1), Color(0.9, 0.15, 0.2), Color(0.55, 0.8, 0.2)][i]
 		for k in 6:
 			_ball(0.1, crate + Vector3(-0.27 + (k % 3) * 0.27, 0.53, -0.12 + int(k / 3.0) * 0.24), fruit)
 	# Street furniture.
-	_street_lamp(Vector3(-5.6, 0, 2.6), night)
-	_street_lamp(Vector3(5.6, 0, 2.6), night)
-	_tree(Vector3(6.2, 0, 1.8), Color(0.3, 0.62, 0.3) if not night else Color(0.18, 0.38, 0.3))
+	var lamp_x := 9.0 if shop_model else 5.6
+	_street_lamp(Vector3(-lamp_x, 0, 2.6), night)
+	_street_lamp(Vector3(lamp_x, 0, 2.6), night)
+	_tree(Vector3(lamp_x + 0.8, 0, 1.8), Color(0.3, 0.62, 0.3) if not night else Color(0.18, 0.38, 0.3))
 	_car(Vector3(4.0, 0, 6.2), Color(0.95, 0.35, 0.3))
 	if night:
-		_light(Vector3(0, 2.0, 1.6), LAMP, 1.8, 7.0)
-		_light(Vector3(0, 4.2, 2.0), APRON, 1.2, 6.0)
-		_box(Vector3(0.8, 0.45, 0.55), Vector3(3.9, 0.25, 0.9), Color(0.72, 0.5, 0.3))
-		_figure(HERO_LOOK.merged({"apron": true}), Vector3(3.9, 0.02, 1.0), -18.0, &"sit_look_up", true)
-		_dust(Vector3(0, 2.5, 2.0), Vector3(7.0, 2.0, 2.5), Color(1.0, 0.9, 0.55, 0.65), 40)
+		_light(Vector3(door.get_center().x, 2.0, front + 1.6), LAMP, 1.8, 7.0)
+		_light(Vector3(0, 4.6, front + 2.0), D2_BLUE, 1.2, 6.0)
+		# The protagonist sits on an upturned crate and looks at the sky.
+		var hero := _person("protagonist", Vector3(4.0, 0, front + 1.25), -18.0, &"sit_look_up", true, {"apron": true})
+		var seat: Vector3 = hero.get("seat", Vector3(4.0, 0, front + 0.9))
+		_box(Vector3(0.6, 0.42, 0.5), Vector3(seat.x, 0.21, seat.z if hero.get("rig", false) else front + 0.9), Color(0.72, 0.5, 0.3), Vector3(0, -18, 0))
 	else:
-		_light(Vector3(-2.0, 3.0, 3.0), LAMP, 1.0, 8.0)
-		var hero := _figure(HERO_LOOK.merged({"apron": true}), Vector3(1.7, 0, 1.7), -14.0, &"sweep")
-		var broom := _node(hero["chest"], Vector3(0, 0.12, 0.36))
-		_cyl(0.025, 0.025, 1.3, Vector3(0, -0.55, 0.12), Color(0.75, 0.55, 0.3), 6, Vector3(-12, 0, 0), broom)
-		_box(Vector3(0.45, 0.12, 0.12), Vector3(0, -1.2, 0.25), Palette.BRAND_YELLOW, Vector3.ZERO, broom)
-		hero["broom"] = broom
-		_dust(Vector3(-1.0, 0.4, 2.2), Vector3(1.2, 0.3, 0.6), Color(0.95, 0.85, 0.7, 0.5), 25)
+		_light(Vector3(-2.0, 3.0, front + 3.0), LAMP, 1.0, 8.0)
+		var hero := _person("protagonist", Vector3(2.2, 0, front + 2.3), -14.0, &"sweep", false, {"apron": true})
+		var broom: Node3D
+		if hero.get("rig", false):
+			# The broom rides on the chest bone, so it sweeps with the torso.
+			broom = _bone_mount(hero, "chest")
+			_cyl(0.022, 0.022, 1.3, Vector3(-0.06, 0.6, 0.5), Color(0.75, 0.55, 0.3), 6, Vector3(-28, 0, 0), broom)
+			_box(Vector3(0.42, 0.1, 0.12), Vector3(-0.06, 0.06, 0.8), D2_YELLOW, Vector3.ZERO, broom)
+		else:
+			broom = _node(hero["chest"], Vector3(0, 0.12, 0.36))
+			_cyl(0.025, 0.025, 1.3, Vector3(0, -0.55, 0.12), Color(0.75, 0.55, 0.3), 6, Vector3(-12, 0, 0), broom)
+			_box(Vector3(0.45, 0.12, 0.12), Vector3(0, -1.2, 0.25), D2_YELLOW, Vector3.ZERO, broom)
+			hero["broom"] = broom
 
+
+## R3's D2 facade: posters of fictional brands on the shop windows, warm light
+## behind the glass at night, and a label over the logo when the shop is not
+## called "D2". Returns the z of the facade glass.
+func _d2_facade(shop: Node3D, night: bool) -> float:
+	var panes: Array[AABB] = []
+	var glass := _mesh_named(shop, "Vidrios de fachada")
+	if glass != null:
+		for pane in _panes(glass):
+			if pane.size.z < 0.15 and pane.size.x > 0.4 and pane.size.y > 0.8:
+				panes.append(pane)
+	panes.sort_custom(func(a: AABB, b: AABB) -> bool: return a.get_center().x < b.get_center().x)
+	var front := 0.0
+	for pane in panes:
+		front = maxf(front, pane.end.z)
+		if night:
+			_pane_glow(pane, Color(1.0, 0.9, 0.7), 1.1, 0.03)
+	if panes.size() >= 2:
+		var left: AABB = panes[0]
+		var right: AABB = panes[panes.size() - 1]
+		_box(Vector3(1.4, 0.75, 0.03), left.get_center() + Vector3(0.2, -0.1, left.size.z * 0.5 + 0.13), D2_YELLOW, Vector3(0, 0, -4))
+		_text("Speedmin", left.get_center() + Vector3(0.2, -0.1, left.size.z * 0.5 + 0.15), 0.22, OUTLINE, Vector3(0, 0, -4), null, false)
+		_box(Vector3(1.2, 0.7, 0.03), right.get_center() + Vector3(-0.2, 0.15, right.size.z * 0.5 + 0.13), Palette.RUMINATION, Vector3(0, 0, 5))
+		_text("Human", right.get_center() + Vector3(-0.2, 0.15, right.size.z * 0.5 + 0.15), 0.24, Palette.TEXT, Vector3(0, 0, 5))
+	var plate := _mesh_named(shop, "Placa azul")
+	if plate != null:
+		var box := _box_in_set(plate)
+		var label := _text(location_label, box.get_center() + Vector3(0, 0, box.size.z * 0.5 + 0.06), box.size.y * 0.5, D2_YELLOW)
+		label.set_meta(&"over_logo", true)
+		label.visible = location_label != "D2"
+		_sign_labels.append(label)
+		if night:
+			_light(box.get_center() + Vector3(0, -0.4, 1.4), Color(1.0, 0.95, 0.8), 1.4, 4.0)
+	return front
+
+
+## The sliding entrance of R3's D2, as a box in the set.
+func _d2_door(shop: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for node in shop.find_children("Entrada principal*", "Node3D", true, false):
+		var part := _box_in_set(node as Node3D)
+		if part.size == Vector3.ZERO:
+			continue
+		box = part if first else box.merge(part)
+		first = false
+	return box if not first else AABB(Vector3(-0.7, 0, 0), Vector3(1.4, 2.35, 0.1))
+
+
+## The D2 made of primitives when the model is not injected, in its blue and yellow.
+func _d2_facade_primitive(night: bool) -> void:
+	_box(Vector3(10.0, 4.2, 5.0), Vector3(0, 2.1, -2.5), D2_BLUE_WALL)
+	_box(Vector3(10.1, 0.5, 5.05), Vector3(0, 0.25, -2.5), D2_BLUE_NIGHT)
+	_box(Vector3(10.4, 0.25, 5.3), Vector3(0, 4.3, -2.5), D2_WHITE)
+	_box(Vector3(6.9, 1.55, 0.25), Vector3(0, 3.55, 0.08), D2_WHITE)
+	if night:
+		var board := _glow(Vector3(6.6, 1.3, 0.1), Vector3(0, 3.55, 0.2), D2_BLUE, 0.9)
+		_d["board_mat"] = board.material_override
+	else:
+		_box(Vector3(6.6, 1.3, 0.1), Vector3(0, 3.55, 0.2), D2_BLUE)
+	var sign_label := _text(location_label, Vector3(0, 3.55, 0.3), 1.05, D2_YELLOW)
+	_sign_labels.append(sign_label)
+	_box(Vector3(8.4, 0.18, 0.5), Vector3(0, 2.6, 0.4), D2_BLUE_NIGHT)
+	# Shop windows with shelves of products behind, posters of fictional brands.
+	for side: float in [-1.0, 1.0]:
+		var cx := side * 3.0
+		_box(Vector3(3.2, 2.0, 0.12), Vector3(cx, 1.45, 0.0), D2_WHITE)
+		_glow(Vector3(2.95, 1.75, 0.04), Vector3(cx, 1.45, 0.04), Color(1.0, 0.92, 0.7) if night else Color(0.24, 0.36, 0.42), 1.4 if night else 0.55)
+		for level in 3:
+			_box(Vector3(2.7, 0.05, 0.1), Vector3(cx, 0.85 + level * 0.5, 0.1), D2_BLUE)
+			for k in 7:
+				_box(Vector3(0.24, 0.3 + _rng.randf() * 0.12, 0.08), Vector3(cx - 1.15 + k * 0.38, 1.03 + level * 0.5, 0.12), Color.from_hsv(_rng.randf(), 0.45, 0.85))
+	_box(Vector3(1.4, 0.75, 0.03), Vector3(-3.6, 1.55, 0.18), D2_YELLOW, Vector3(0, 0, -4))
+	_text("Speedmin", Vector3(-3.6, 1.55, 0.21), 0.22, OUTLINE, Vector3(0, 0, -4), null, false)
+	_box(Vector3(1.2, 0.7, 0.03), Vector3(3.6, 1.8, 0.18), Palette.RUMINATION, Vector3(0, 0, 5))
+	_text("Human", Vector3(3.6, 1.8, 0.21), 0.24, Palette.TEXT, Vector3(0, 0, 5))
+	_box(Vector3(1.4, 2.35, 0.1), Vector3(0, 1.18, 0.02), D2_WHITE)
+	_glow(Vector3(1.15, 2.1, 0.04), Vector3(0, 1.1, 0.07), Color(1.0, 0.92, 0.7) if night else Color(0.24, 0.36, 0.42), 1.2 if night else 0.45)
 
 ## S11, beat 5: the protagonist at the D2 register.
 func _build_register() -> void:
-	_d["env"] = _env_of(Color(0.12, 0.1, 0.2), Color(0.9, 0.86, 0.95), 0.55, Color(0.45, 0.38, 0.5), 0.008)
+	_d["env"] = _env_of(Color(0.12, 0.14, 0.24), Color(0.9, 0.9, 0.95), 0.55, Color(0.4, 0.44, 0.55), 0.008)
 	_d["shots"] = [_shot_of(Vector3(1.0, 1.8, 3.8), Vector3(0.6, 1.66, 3.0), Vector3(-0.15, 1.3, -0.6), Vector3(-0.2, 1.32, -0.6), 50.0)]
-	# Checkered floor, mint walls, fluorescent lights.
-	_box(Vector3(14, 0.2, 12), Vector3(0, -0.1, -1), Color(0.95, 0.92, 0.85))
-	for gx in 9:
-		for gz in 7:
-			if (gx + gz) % 2 == 0:
-				_box(Vector3(1.5, 0.01, 1.5), Vector3(-6.0 + gx * 1.5, 0.005, -6.0 + gz * 1.5), Color(0.55, 0.78, 0.62))
-	_box(Vector3(14, 4.2, 0.2), Vector3(0, 2.1, -6.0), Color(0.72, 0.9, 0.8))
-	_box(Vector3(0.2, 4.2, 12), Vector3(-6.0, 2.1, -1), Color(0.66, 0.85, 0.76))
-	_box(Vector3(14, 0.2, 12), Vector3(0, 4.2, -1), Color(0.86, 0.86, 0.9))
-	for i in 4:
-		_glow(Vector3(2.2, 0.06, 0.3), Vector3(-3.0 + (i % 2) * 6.0, 4.08, -4.0 + int(i / 2.0) * 3.2), Color(0.95, 0.98, 1.0), 2.4)
-	# Shelves full of products along the back wall.
-	for sx: float in [-3.8, 0.0, 3.8]:
-		_box(Vector3(3.2, 2.6, 0.7), Vector3(sx, 1.3, -5.5), Color(0.92, 0.92, 0.95))
-		for level in 4:
-			_box(Vector3(3.1, 0.05, 0.6), Vector3(sx, 0.35 + level * 0.6, -5.25), Color(0.62, 0.62, 0.7))
-			for k in 8:
-				var hue := _rng.randf()
-				_box(Vector3(0.28, 0.36 + _rng.randf() * 0.14, 0.3), Vector3(sx - 1.33 + k * 0.38, 0.58 + level * 0.6, -5.15), Color.from_hsv(hue, 0.72, 0.95))
+	# The shop: inside R3's D2 (front glass behind the camera) or a primitive room
+	# in the D2 colors: concrete floor, white walls with a blue band, cold tubes.
+	var shell := _spawn("d2", Vector3(0, 0, -1.2))
+	if shell == null:
+		_box(Vector3(14, 0.2, 12), Vector3(0, -0.1, -1), CONCRETE)
+		for gx in 9:
+			for gz in 7:
+				if (gx + gz) % 2 == 0:
+					_box(Vector3(1.5, 0.01, 1.5), Vector3(-6.0 + gx * 1.5, 0.005, -6.0 + gz * 1.5), CONCRETE.lightened(0.18))
+		_box(Vector3(14, 4.2, 0.2), Vector3(0, 2.1, -7.0), D2_WHITE)
+		_box(Vector3(14, 0.6, 0.05), Vector3(0, 3.2, -6.88), D2_BLUE_WALL)
+		_box(Vector3(0.2, 4.2, 12), Vector3(-6.0, 2.1, -1), D2_WHITE.darkened(0.06))
+		_box(Vector3(14, 0.2, 12), Vector3(0, 4.2, -1), Color(0.86, 0.87, 0.9))
+		for i in 4:
+			_glow(Vector3(2.2, 0.06, 0.3), Vector3(-3.0 + (i % 2) * 6.0, 4.08, -4.0 + int(i / 2.0) * 3.2), Color(0.95, 0.98, 1.0), 2.4)
+	else:
+		for i in 4:
+			_light(Vector3(-3.0 + (i % 2) * 6.0, 4.6, -4.0 + int(i / 2.0) * 3.2), Color(1.0, 0.95, 0.86), 1.3, 8.0)
+	# Shelves full of products along the back wall, a gondola and the cooler.
+	var stocked := 0
+	for sx: float in [-3.0, -1.0, 1.0, 3.0]:
+		if _spawn("stocked_shelf_d2", Vector3(sx, 0, -6.6)) != null:
+			stocked += 1
+	if stocked == 0:
+		for sx: float in [-3.8, 0.0, 3.8]:
+			_box(Vector3(3.2, 2.6, 0.7), Vector3(sx, 1.3, -6.5), D2_WHITE)
+			for level in 4:
+				_box(Vector3(3.1, 0.05, 0.6), Vector3(sx, 0.35 + level * 0.6, -6.25), D2_BLUE)
+				for k in 8:
+					_box(Vector3(0.28, 0.36 + _rng.randf() * 0.14, 0.3), Vector3(sx - 1.33 + k * 0.38, 0.58 + level * 0.6, -6.15), Color.from_hsv(_rng.randf(), 0.45, 0.85))
+	_spawn("double_sided_gondola_shelf_d2", Vector3(-3.4, 0, -3.6), 90.0)
+	_spawn("chest_cooler_d2", Vector3(3.2, 0, -2.8), -90.0)
+	_spawn("tall_plant", Vector3(-2.2, 0, -5.9))
 	# Hanging D2 sign over the aisle.
 	_cyl(0.01, 0.01, 0.8, Vector3(-1.3, 3.7, -3.0), OUTLINE, 4)
 	_cyl(0.01, 0.01, 0.8, Vector3(1.3, 3.7, -3.0), OUTLINE, 4)
-	_box(Vector3(3.0, 0.7, 0.08), Vector3(0, 3.0, -3.0), APRON)
-	var hanging := _text(location_label, Vector3(0, 3.0, -2.95), 0.5, Palette.BRAND_YELLOW)
+	_box(Vector3(3.0, 0.7, 0.08), Vector3(0, 3.0, -3.0), D2_BLUE)
+	_box(Vector3(3.1, 0.06, 0.09), Vector3(0, 2.62, -3.0), D2_YELLOW)
+	var hanging := _text(location_label, Vector3(0, 3.0, -2.95), 0.5, D2_YELLOW)
 	_sign_labels.append(hanging)
-	# Checkout counter with conveyor belt, scanner, register and the TOTAL display.
-	_box(Vector3(3.4, 0.95, 0.95), Vector3(0, 0.475, 0), APRON)
-	_box(Vector3(3.5, 0.06, 1.05), Vector3(0, 0.98, 0), Palette.BRAND_YELLOW)
-	_box(Vector3(2.2, 0.04, 0.5), Vector3(0.55, 1.03, 0.12), Color(0.12, 0.12, 0.15))
-	for i in 9:
-		_box(Vector3(0.02, 0.045, 0.5), Vector3(-0.5 + i * 0.25, 1.035, 0.12), Color(0.25, 0.25, 0.3))
-	var scanner := _glow(Vector3(0.36, 0.02, 0.36), Vector3(-0.72, 1.02, 0.12), ERROR_RED, 1.0)
+	# Checkout counter: R3's cash_register (belt on -x, scanner, packing zone on +x;
+	# the cashier stands on -z) or a primitive counter. A pole display shows TOTAL.
+	var register := _spawn("cash_register", Vector3.ZERO)
+	var scanner: MeshInstance3D
+	var display := Vector3(-1.3, 1.85, -0.25)
+	if register != null:
+		var glass := _mesh_named(register, "Cristal del esc")
+		var box := _box_in_set(glass) if glass != null else AABB(Vector3(-0.09, 0.9, 0.04), Vector3(0.21, 0.004, 0.25))
+		scanner = _glow(Vector3(box.size.x, 0.006, box.size.z), box.get_center() + Vector3(0, 0.004, 0), ERROR_RED, 1.0)
+		var customer_screen := _mesh_named(register, "Cristal vac")
+		if customer_screen != null:
+			_pane_glow(_box_in_set(customer_screen), Color(0.36, 0.8, 0.87), 1.2, 0.01)
+		_d["belt"] = {"end": -0.3, "dir": -1.0, "span": 1.05, "y": 0.9}
+		display = Vector3(-1.0, 1.55, 0.3)
+	else:
+		_box(Vector3(3.4, 0.95, 0.95), Vector3(0, 0.475, 0), D2_BLUE)
+		_box(Vector3(3.5, 0.06, 1.05), Vector3(0, 0.98, 0), D2_WHITE)
+		_box(Vector3(2.2, 0.04, 0.5), Vector3(0.55, 1.03, 0.12), Color(0.12, 0.12, 0.15))
+		for i in 9:
+			_box(Vector3(0.02, 0.045, 0.5), Vector3(-0.5 + i * 0.25, 1.035, 0.12), Color(0.25, 0.25, 0.3))
+		scanner = _glow(Vector3(0.36, 0.02, 0.36), Vector3(-0.72, 1.02, 0.12), ERROR_RED, 1.0)
+		_box(Vector3(0.6, 0.3, 0.45), Vector3(-1.3, 1.16, -0.15), GRAPHITE)
+		_box(Vector3(0.55, 0.06, 0.35), Vector3(-1.3, 1.34, -0.1), GRAPHITE.lightened(0.1), Vector3(-15, 0, 0))
+		_box(Vector3(0.45, 0.5, 0.3), Vector3(-1.45, 1.26, 0.3), Color(0.8, 0.65, 0.45))
+		_d["belt"] = {"end": 0.5, "dir": 1.0, "span": 1.4, "y": 1.16}
 	_d["scanner_mat"] = scanner.material_override
-	_box(Vector3(0.6, 0.3, 0.45), Vector3(-1.3, 1.16, -0.15), Color(0.22, 0.22, 0.28))
-	_box(Vector3(0.55, 0.06, 0.35), Vector3(-1.3, 1.34, -0.1), Color(0.3, 0.3, 0.36), Vector3(-15, 0, 0))
-	_cyl(0.03, 0.03, 0.45, Vector3(-1.3, 1.5, -0.25), OUTLINE, 6)
-	_box(Vector3(0.9, 0.5, 0.08), Vector3(-1.3, 1.85, -0.25), OUTLINE)
-	_glow(Vector3(0.82, 0.42, 0.02), Vector3(-1.3, 1.85, -0.2), Color(0.06, 0.2, 0.12), 1.0)
-	var total := _text("TOTAL", Vector3(-1.3, 1.95, -0.18), 0.13, Palette.BUTTON, Vector3.ZERO, null, false)
-	var amount := _text("0", Vector3(-1.3, 1.78, -0.18), 0.14, Palette.BRAND_YELLOW, Vector3.ZERO, null, false)
+	# Pole display facing the customer: graphite frame, D2 blue screen, yellow digits.
+	_cyl(0.03, 0.03, display.y - 0.95, Vector3(display.x, (display.y + 0.95) * 0.5 - 0.25, display.z - 0.05), GRAPHITE, 6)
+	_box(Vector3(0.9, 0.5, 0.08), display, GRAPHITE)
+	_glow(Vector3(0.82, 0.42, 0.02), display + Vector3(0, 0, 0.05), D2_BLUE_NIGHT, 1.0)
+	var total := _text("TOTAL", display + Vector3(0, 0.1, 0.07), 0.13, D2_WHITE, Vector3.ZERO, null, false)
+	var amount := _text("0", display + Vector3(0, -0.07, 0.07), 0.15, D2_YELLOW, Vector3.ZERO, null, false)
 	_d["total"] = total
 	_d["amount"] = amount
 	_d["scanned"] = 0
-	_box(Vector3(0.45, 0.5, 0.3), Vector3(-1.45, 1.26, 0.3), Color(0.8, 0.65, 0.45))
-	# Products waiting on the belt, and the one in the protagonist's hand.
-	var belt_items: Array[MeshInstance3D] = []
+	# Products waiting on the belt (R3's Speedmin cans and chips bags when
+	# injected), and the one in the protagonist's hand.
+	var belt: Dictionary = _d["belt"]
+	var belt_items: Array[Node3D] = []
 	for i in 4:
-		var item := _box(Vector3(0.18, 0.22, 0.16), Vector3(1.6 - i * 0.35, 1.16, 0.12), Color.from_hsv(_rng.randf(), 0.7, 0.95))
+		var id := "speedmin" if i % 2 == 0 else "potato_chips"
+		var item: Node3D = _spawn(id, Vector3(0, belt["y"], 0.0 if register != null else 0.12))
+		if item == null:
+			item = _box(Vector3(0.18, 0.22, 0.16), Vector3(0, belt["y"], 0.12), Color.from_hsv(_rng.randf(), 0.45, 0.9))
 		belt_items.append(item)
 	_d["belt_items"] = belt_items
-	_d["carried"] = _box(Vector3(0.18, 0.22, 0.16), Vector3(0, 1.2, 0), Palette.DOPAMINE)
-	_box(Vector3(0.55, 0.28, 0.4), Vector3(1.85, 1.15, 0.15), Color(0.95, 0.3, 0.32))
-	_box(Vector3(0.04, 0.22, 0.04), Vector3(1.85, 1.38, 0.15), OUTLINE)
-	var hero := _figure(HERO_LOOK.merged({"apron": true}), Vector3(-0.15, 0, -0.95), 0.0, &"scan")
+	var carried: Node3D = _spawn("speedmin", Vector3(0, 1.2, 0), 0.0, null, false)
+	_d["carried"] = carried if carried != null else _box(Vector3(0.18, 0.22, 0.16), Vector3(0, 1.2, 0), Palette.DOPAMINE)
+	var hero := _person("protagonist", Vector3(-0.15, 0, -0.95), 0.0, &"scan", false, {"apron": true})
+	if hero.get("rig", false):
+		hero["hand_r"] = _bone_mount(hero, "hand.R").get_parent()
 	_d["hero"] = hero
 	# A customer looking at the phone while waiting.
-	var customer := _figure({"skin": Color(0.68, 0.46, 0.32), "hair": Color(0.45, 0.45, 0.48), "shirt": Color(0.55, 0.36, 0.9),
-		"pants": Color(0.25, 0.3, 0.45), "hair_style": 2}, Vector3(1.6, 0, 0.95), 236.0, &"phone")
-	var phone := _glow(Vector3(0.08, 0.14, 0.015), Vector3(0, -0.33, 0.02), Palette.CONTROL_TOWER_END, 1.5, Vector3(0, 0, 0), customer["hand_l"])
-	phone.rotation_degrees = Vector3(70, 0, 0)
+	var customer := _person("customer_f", Vector3(1.75, 0, 0.9), 240.0, &"phone")
+	if customer.get("rig", false):
+		var hand := _bone_mount(customer, "hand.L")
+		var skeleton: Skeleton3D = customer["skeleton"]
+		var at := skeleton.get_bone_global_rest(skeleton.find_bone("hand.L")).origin + Vector3(0, -0.07, 0.03)
+		_box(Vector3(0.075, 0.15, 0.012), at, Color(0.13, 0.13, 0.16), Vector3.ZERO, hand)
+		_glow(Vector3(0.065, 0.13, 0.004), at + Vector3(0, 0, 0.008), Palette.CONTROL_TOWER_END, 1.5, Vector3.ZERO, hand)
+	else:
+		var phone := _glow(Vector3(0.08, 0.14, 0.015), Vector3(0, -0.33, 0.02), Palette.CONTROL_TOWER_END, 1.5, Vector3(0, 0, 0), customer["hand_l"])
+		phone.rotation_degrees = Vector3(70, 0, 0)
 	_light(Vector3(0, 3.4, 1.5), Color(0.98, 0.98, 1.0), 1.4, 9.0)
-	_light(Vector3(-1.3, 1.9, 0.4), Palette.BUTTON, 0.6, 2.0)
-	_dust(Vector3(0, 2.0, -1.0), Vector3(3.5, 1.5, 2.5), Color(1.0, 1.0, 0.9, 0.35), 30)
-
+	_light(display + Vector3(0, 0.1, 0.6), D2_BLUE, 0.6, 2.0)
 
 # --- Pieces shared by several sets ----------------------------------------------
 
@@ -764,6 +1005,65 @@ func _desk(at: Vector3, screen_mat: StandardMaterial3D) -> void:
 	_box(Vector3(0.52, 0.07, 0.52), at + Vector3(0.55, 0.46, 0.75), Color(0.2, 0.15, 0.3))
 	_box(Vector3(0.06, 0.42, 0.06), at + Vector3(0.55, 0.22, 0.75), Color(0.1, 0.1, 0.12))
 
+
+## The empty code editor on a screen centered at `c` (`w` x `h`): title bar,
+## line numbers, the blinking caret and a sticky note with a question mark.
+func _editor(c: Vector3, w: float, h: float) -> void:
+	_glow(Vector3(w, h * 0.09, 0.004), c + Vector3(0, h * 0.45, 0.002), Palette.CONTROL_TOWER_START, 1.4)
+	for i in 8:
+		_glow(Vector3(w * 0.045, h * 0.045, 0.004), c + Vector3(-w * 0.446, h * 0.32 - i * h * 0.106, 0.002), Palette.TEXT_MUTED, 0.6)
+	_d["caret"] = _glow(Vector3(w * 0.016, h * 0.083, 0.006), c + Vector3(-w * 0.375, h * 0.32, 0.004), Palette.TEXT, 2.4)
+	_box(Vector3(h * 0.3, h * 0.3, 0.004), c + Vector3(w * 0.41, h * 0.36, 0.004), Palette.BRAND_YELLOW, Vector3(0, 0, -6))
+	_text("?", c + Vector3(w * 0.41, h * 0.36, 0.008), h * 0.24, OUTLINE, Vector3(0, 0, -6), null, false)
+
+## A work desk of the office: R3's computer_desk, monitor (x0.1) and office_chair
+## when injected, the primitive desk otherwise. The screen shows `screen_mat`
+## (with ERROR when it is the red material); `chair` adds an empty chair.
+func _work_desk(at: Vector3, screen_mat: StandardMaterial3D, chair: bool) -> void:
+	var desk := _spawn("computer_desk", at)
+	if desk == null:
+		_desk(at, screen_mat)
+		return
+	var top := _box_in_set(desk).end.y
+	_monitor(at + Vector3(0, top, -0.14), screen_mat, screen_mat.emission == ERROR_RED)
+	_box(Vector3(0.44, 0.02, 0.15), at + Vector3(0, top + 0.01, 0.14), Color(0.16, 0.17, 0.19))
+	_cyl(0.04, 0.035, 0.1, at + Vector3(0.45, top + 0.05, 0.08), Color.from_hsv(_rng.randf(), 0.45, 0.85))
+	if chair and _spawn("office_chair", at + Vector3(0.15, 0, 0.75), 180.0 + _rng.randf_range(-25.0, 25.0)) == null:
+		_box(Vector3(0.52, 0.07, 0.52), at + Vector3(0.15, 0.46, 0.75), Color(0.2, 0.15, 0.3))
+
+
+## R3's monitor at `at` (screen toward +z) with a glowing panel over its screen,
+## or the primitive one. Returns the glowing panel.
+func _monitor(at: Vector3, screen_mat: StandardMaterial3D, error: bool) -> MeshInstance3D:
+	var screen: MeshInstance3D
+	var holder := _spawn("monitor", at)
+	var glass := _mesh_named(holder, "Pantalla") if holder != null else null
+	if glass != null:
+		var box := _box_in_set(glass)
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(box.size.x * 0.94, box.size.y * 0.9, 0.006)
+		screen = _add_mesh(mesh, box.get_center() + Vector3(0, 0, box.size.z * 0.5 + 0.004), screen_mat, Vector3.ZERO, null)
+	else:
+		_box(Vector3(0.1, 0.24, 0.1), at + Vector3(0, 0.12, -0.04), Color(0.1, 0.1, 0.13))
+		_box(Vector3(1.0, 0.62, 0.06), at + Vector3(0, 0.52, -0.06), Color(0.08, 0.08, 0.11))
+		screen = _box(Vector3(0.92, 0.54, 0.01), at + Vector3(0, 0.52, -0.025), Color.BLACK)
+		screen.material_override = screen_mat
+	if error:
+		var size := (screen.mesh as BoxMesh).size
+		_text("ERROR", screen.position + Vector3(0, size.y * 0.08, 0.012), size.y * 0.42, Palette.TEXT)
+		_glow(Vector3(size.x * 0.62, size.y * 0.05, 0.004), screen.position + Vector3(0, -size.y * 0.22, 0.008), Palette.TEXT, 1.2)
+	return screen
+
+
+## Puts R3's office_chair under a seated rigged actor (the primitive figure
+## brings no chair: the primitive desks already have one).
+func _seat(actor: Dictionary) -> void:
+	if not actor.get("rig", false):
+		return
+	var seat: Vector3 = actor["seat"]
+	var root: Node3D = actor["root"]
+	if _spawn("office_chair", Vector3(seat.x, 0, seat.z), root.rotation_degrees.y) == null:
+		_box(Vector3(0.52, 0.07, 0.52), Vector3(seat.x, 0.44, seat.z), Color(0.2, 0.15, 0.3))
 
 func _street_ground(road: Color, sidewalk: Color) -> void:
 	_box(Vector3(80, 0.2, 60), Vector3(0, -0.1, 0), road)
@@ -817,6 +1117,330 @@ func _car(at: Vector3, color: Color) -> void:
 			_cyl(0.32, 0.32, 0.22, at + Vector3(x, 0.32, z), Color(0.1, 0.1, 0.12), 10, Vector3(90, 0, 0))
 	_glow(Vector3(0.05, 0.16, 0.35), at + Vector3(1.8, 0.7, 0.5), Color(1.0, 0.95, 0.7), 2.0)
 	_glow(Vector3(0.05, 0.16, 0.35), at + Vector3(1.8, 0.7, -0.5), Color(1.0, 0.95, 0.7), 2.0)
+
+
+# --- R3 models -------------------------------------------------------------------
+
+func _has(id: String) -> bool:
+	return _models.has(id)
+
+
+## Instances model `id` in a holder at `pos` (yaw `rot_y`), resting on the floor
+## (its lowest point at the holder's y = 0) unless `ground` is false. Models drawn
+## at x10 get scale 0.1. Returns null when the model was not injected.
+func _spawn(id: String, pos: Vector3, rot_y: float = 0.0, parent: Node3D = null, ground: bool = true, extra_scale: float = 1.0) -> Node3D:
+	if not _models.has(id):
+		return null
+	var holder := _node(parent if parent != null else _into, pos, Vector3(0, rot_y, 0))
+	holder.name = id.to_pascal_case()
+	holder.set_meta(&"model_id", id)
+	var model := (_models[id] as PackedScene).instantiate() as Node3D
+	model.name = "Model"
+	model.scale = Vector3.ONE * extra_scale * (0.1 if TENTH_SCALE.has(id) else 1.0)
+	holder.add_child(model)
+	if ground:
+		model.position.y -= _bounds(model, model.transform).position.y
+	(_d["models"] as Array).append(id)
+	return holder
+
+
+## Box of the meshes under `node`, in the space where `xf` places it.
+func _bounds(node: Node, xf: Transform3D) -> AABB:
+	var out := AABB()
+	var found := false
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		out = xf * (node as MeshInstance3D).mesh.get_aabb()
+		found = true
+	for child in node.get_children():
+		var box := _bounds(child, xf * (child as Node3D).transform if child is Node3D else xf)
+		if box.size == Vector3.ZERO:
+			continue
+		out = box if not found else out.merge(box)
+		found = true
+	return out
+
+
+## Box of `node`'s meshes in the space of the set being built.
+func _box_in_set(node: Node3D) -> AABB:
+	return _bounds(node, _into.global_transform.affine_inverse() * node.global_transform)
+
+
+## First mesh under `root` whose node name contains `part`.
+func _mesh_named(root: Node, part: String) -> MeshInstance3D:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		if String(node.name).contains(part):
+			return node as MeshInstance3D
+	return null
+
+
+## Glass meshes of a building (material or node named "Vidrio"), its doors left out.
+func _glass_meshes(root: Node) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.mesh == null or String(mesh.get_path()).contains("Entrada"):
+			continue
+		var mat := mesh.get_active_material(0)
+		if String(mesh.name).contains("Vidrio") or (mat != null and mat.resource_name.contains("Vidrio")):
+			out.append(mesh)
+	return out
+
+## First node under `root` whose name contains `part`.
+func _node_named(root: Node, part: String) -> Node3D:
+	for node in root.find_children("*", "Node3D", true, false):
+		if String(node.name).contains(part):
+			return node as Node3D
+	return null
+
+
+## The glass panes of a merged glass mesh (one closed box per pane), as boxes in
+## the space of the set being built. Lets the sets light or dim every window of
+## R3's buildings one by one without touching the model.
+func _panes(mesh_node: MeshInstance3D) -> Array[AABB]:
+	var xf := _into.global_transform.affine_inverse() * mesh_node.global_transform
+	var faces := mesh_node.mesh.get_faces()
+	var tris := faces.size() / 3
+	var parent := PackedInt32Array()
+	parent.resize(tris)
+	for i in tris:
+		parent[i] = i
+	var owner_of := {}
+	for t in tris:
+		for k in 3:
+			var key := Vector3i((faces[t * 3 + k] * 1000.0).round())
+			if owner_of.has(key):
+				var a := _root_of(parent, t)
+				var b := _root_of(parent, owner_of[key])
+				parent[a] = b
+			else:
+				owner_of[key] = t
+	var boxes := {}
+	for t in tris:
+		var r := _root_of(parent, t)
+		var box := AABB(xf * faces[t * 3], Vector3.ZERO).expand(xf * faces[t * 3 + 1]).expand(xf * faces[t * 3 + 2])
+		boxes[r] = (boxes[r] as AABB).merge(box) if boxes.has(r) else box
+	var out: Array[AABB] = []
+	for box: AABB in boxes.values():
+		out.append(box)
+	return out
+
+
+func _root_of(parent: PackedInt32Array, i: int) -> int:
+	while parent[i] != i:
+		parent[i] = parent[parent[i]]
+		i = parent[i]
+	return i
+
+
+## A glowing panel laid over the front (+z) face of `box` (a pane or a screen).
+func _pane_glow(box: AABB, color: Color, energy: float, inset: float = 0.0, parent: Node3D = null) -> MeshInstance3D:
+	var size := Vector3(maxf(box.size.x - inset * 2.0, 0.02), maxf(box.size.y - inset * 2.0, 0.02), 0.01)
+	return _glow(size, box.get_center() + Vector3(0, 0, box.size.z * 0.5 + 0.012), color, energy, Vector3.ZERO, parent)
+
+
+# --- Rigged people (Rig_Humano, 20 bones) ------------------------------------------
+
+## A person of the set: R3's character `id` animated on its skeleton, or the
+## primitive figure with the same clothes when `id` was not injected.
+func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: bool = false, extra: Dictionary = {}) -> Dictionary:
+	var look: Dictionary = (HERO_LOOK if id == "protagonist" else LOOKS.get(id, LOOKS["employee_m1"])).merged(extra, true)
+	var holder := _spawn(id, pos, rot_y, null, false)
+	var skeletons: Array = holder.find_children("*", "Skeleton3D", true, false) if holder != null else []
+	if skeletons.is_empty():
+		if holder != null:
+			holder.free()
+			(_d["models"] as Array).erase(id)
+		if seated:
+			# The primitive figure sits right over its feet; the rig sits 0.35 m back.
+			pos += Basis(Vector3.UP, deg_to_rad(rot_y)) * Vector3(0, 0, -0.35)
+		return _figure(look, pos, rot_y, mode, seated)
+	var model: Node3D = holder.get_node("Model")
+	var skeleton: Skeleton3D = skeletons[0]
+	var players := model.find_children("*", "AnimationPlayer", true, false)
+	var player: AnimationPlayer = players[0] if not players.is_empty() else null
+	if player != null:
+		player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	var bones := {}
+	for bone in BONES:
+		bones[bone] = skeleton.find_bone(bone)
+	var actor := {"rig": true, "model_id": id, "root": holder, "model": model, "skeleton": skeleton,
+		"player": player, "bones": bones, "mode": mode, "phase": _rng.randf() * 10.0, "look": look,
+		"hero": id == "protagonist", "seated": seated, "clip": ANIM_SIT if seated else ANIM_IDLE}
+	if seated:
+		# Sentarse keeps the hips at standing height: lower the body until the feet
+		# touch the floor, and remember where the hips are to put the seat under them.
+		var foot := skeleton.find_bone("foot.L")
+		var rest_y := skeleton.get_bone_global_rest(foot).origin.y
+		_pose_clip(actor, 0.0)
+		model.position.y = -(skeleton.get_bone_global_pose(foot).origin.y - rest_y)
+		var pelvis: int = bones["pelvis"]
+		actor["seat"] = holder.transform * (model.transform * skeleton.get_bone_global_pose(pelvis).origin)
+	if look.get("apron", false):
+		_apron(actor)
+	(_d["actors"] as Array).append(actor)
+	return actor
+
+
+## A node that follows bone `bone` of a rigged actor; its children are placed in
+## the character's own space (standing rest pose), whatever the bone's axes.
+func _bone_mount(actor: Dictionary, bone: String) -> Node3D:
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var mount := BoneAttachment3D.new()
+	mount.bone_name = bone
+	skeleton.add_child(mount)
+	var inner := Node3D.new()
+	inner.transform = skeleton.get_bone_global_rest(skeleton.find_bone(bone)).affine_inverse()
+	mount.add_child(inner)
+	return inner
+
+
+## The D2 apron over the hoodie: a bib on the chest bone and a skirt on the hips
+## (lying on the lap when seated), with the yellow D2 patch.
+func _apron(actor: Dictionary) -> void:
+	var bib := _bone_mount(actor, "chest")
+	_box(Vector3(0.33, 0.34, 0.014), Vector3(0, 1.3, 0.142), APRON, Vector3(-4, 0, 0), bib)
+	_box(Vector3(0.08, 0.05, 0.006), Vector3(0.08, 1.38, 0.152), D2_YELLOW, Vector3(-4, 0, 0), bib)
+	for x: float in [-0.13, 0.13]:
+		_box(Vector3(0.03, 0.16, 0.012), Vector3(x, 1.52, 0.11), APRON_DARK, Vector3(-20, 0, 0), bib)
+	var hips := _bone_mount(actor, "pelvis")
+	if actor["seated"]:
+		_box(Vector3(0.38, 0.014, 0.4), Vector3(0, 1.08, 0.22), APRON, Vector3(-6, 0, 0), hips)
+	else:
+		_box(Vector3(0.4, 0.5, 0.014), Vector3(0, 0.88, 0.15), APRON, Vector3(-3, 0, 0), hips)
+		_box(Vector3(0.2, 0.1, 0.006), Vector3(0, 0.86, 0.16), APRON_DARK, Vector3(-3, 0, 0), hips)
+
+
+## Poses the actor's clip at time `t`: Reposo / Caminar loop, Sentarse stays in
+## its seated stretch (frames 18-36), swaying slowly inside it.
+func _pose_clip(a: Dictionary, t: float) -> void:
+	var skeleton: Skeleton3D = a["skeleton"]
+	skeleton.reset_bone_poses()
+	var player: AnimationPlayer = a["player"]
+	var clip: StringName = a["clip"]
+	if player == null or not player.has_animation(clip):
+		return
+	var at: float
+	if clip == ANIM_SIT:
+		at = lerpf(SIT_FROM + 0.5, SIT_TO - 0.01, 0.5 + 0.5 * sin(t * 0.5))
+	else:
+		at = fposmod(t, player.get_animation(clip).length)
+	if player.current_animation != clip:
+		player.play(clip)
+	player.seek(at, true)
+
+
+## Rotates bone `bone` by `deg` degrees around `axis` given in the character's
+## space (x = its left, y = up, z = where it looks), on top of the clip.
+func _turn(a: Dictionary, bone: String, axis: Vector3, deg: float) -> void:
+	var i: int = (a["bones"] as Dictionary).get(bone, -1)
+	if i < 0 or is_zero_approx(deg):
+		return
+	var skeleton: Skeleton3D = a["skeleton"]
+	var up := skeleton.get_bone_parent(i)
+	var frame := skeleton.get_bone_global_pose(up).basis.get_rotation_quaternion() if up >= 0 else Quaternion.IDENTITY
+	var spin := Quaternion(axis.normalized(), deg_to_rad(deg))
+	skeleton.set_bone_pose_rotation(i, frame.inverse() * spin * frame * skeleton.get_bone_pose_rotation(i))
+
+
+## Arm on `side` ("L" or "R"): `lift` raises it forward, `spread` opens it to the
+## side, `bend` folds the elbow, `inward` turns the forearm across the body.
+func _limb(a: Dictionary, side: String, lift: float, spread: float, bend: float, inward: float = 0.0) -> void:
+	var s := 1.0 if side == "L" else -1.0
+	_turn(a, "upper_arm." + side, Vector3.RIGHT, -lift)
+	_turn(a, "upper_arm." + side, Vector3.BACK, spread * s)
+	_turn(a, "forearm." + side, Vector3.RIGHT, -bend)
+	_turn(a, "forearm." + side, Vector3.UP, -inward * s)
+
+
+func _look(a: Dictionary, yaw: float, pitch: float = 0.0, roll: float = 0.0) -> void:
+	_turn(a, "neck", Vector3.UP, yaw * 0.4)
+	_turn(a, "head", Vector3.UP, yaw * 0.6)
+	_turn(a, "head", Vector3.RIGHT, pitch)
+	_turn(a, "head", Vector3.BACK, roll)
+
+
+func _animate_rig(a: Dictionary, t: float) -> void:
+	_pose_clip(a, t)
+	match a["mode"]:
+		&"talk":
+			_limb(a, "R", 38.0 + 8.0 * sin(t * 1.6), -6.0, 62.0 + 14.0 * sin(t * 2.3), 18.0)
+			_limb(a, "L", 34.0 + 5.0 * sin(t * 1.3 + 1.0), -6.0, 66.0 + 8.0 * sin(t * 1.9 + 2.0), 18.0)
+			_look(a, 9.0 * sin(t * 0.7), 4.0 * sin(t * 3.1), 3.0 * sin(t * 0.9))
+		&"look":
+			_look(a, 38.0 * sin(t * 0.55), -3.0, 3.0 * sin(t * 0.4))
+		&"crossed":
+			_limb(a, "R", 22.0, -14.0, 96.0, 84.0)
+			_limb(a, "L", 26.0, -14.0, 92.0, 80.0)
+			_look(a, 14.0 * sin(t * 1.2) * maxf(sin(t * 0.4), 0.0), 6.0, -4.0)
+			_turn(a, "chest", Vector3.BACK, 2.0 * sin(t * 0.6))
+		&"hands_head":
+			for side: String in ["L", "R"]:
+				# Raised in the frontal plane, the forearm folding over the head.
+				var s := 1.0 if side == "L" else -1.0
+				_turn(a, "upper_arm." + side, Vector3.BACK, (118.0 + 4.0 * sin(t * 1.4)) * s)
+				_turn(a, "upper_arm." + side, Vector3.RIGHT, -18.0)
+				_turn(a, "forearm." + side, Vector3.BACK, 112.0 * s)
+			_look(a, 0.0, 10.0, 7.0 * sin(t * 0.9))
+			_turn(a, "chest", Vector3.UP, 8.0 * sin(t * 0.45))
+		&"seated_look":
+			for side: String in ["L", "R"]:
+				_limb(a, side, 30.0, -8.0, 45.0, 14.0)
+			_look(a, 50.0 * sin(t * 0.5))
+		&"seated_shrug":
+			var k := smoothstep(0.2, 0.6, sin(t * 0.9) * 0.5 + 0.5)
+			for side: String in ["L", "R"]:
+				_limb(a, side, 25.0 + 15.0 * k, 10.0 + 25.0 * k, 50.0 + 40.0 * k, 0.0)
+			_look(a, 0.0, -6.0 * k, 12.0 * k)
+		&"type_hesitate":
+			_animate_hesitate_rig(a, t)
+		&"sweep":
+			var swing := sin(t * 2.4)
+			_turn(a, "chest", Vector3.UP, 14.0 * swing)
+			_turn(a, "spine", Vector3.RIGHT, 8.0)
+			_limb(a, "R", 42.0, -4.0, 30.0, 22.0)
+			_limb(a, "L", 26.0, -4.0, 40.0, 30.0)
+			_look(a, -8.0 * swing, 16.0)
+		&"scan":
+			_animate_scan_rig(a, t)
+		&"phone":
+			_limb(a, "L", 20.0, -6.0, 105.0, 24.0)
+			_look(a, 0.0, 24.0, 3.0 * sin(t * 0.5))
+		&"sit_look_up":
+			for side: String in ["L", "R"]:
+				_limb(a, side, 40.0, -6.0, 6.0, 8.0)
+			_look(a, 10.0 * sin(t * 0.3), -22.0 + 3.0 * sin(t * 0.4))
+
+
+## The protagonist's hands go to the keyboard, hover trembling, stop and fall back.
+func _animate_hesitate_rig(a: Dictionary, t: float) -> void:
+	var cycle := fposmod(_t, 4.4)
+	var reach := 0.0
+	if cycle < 1.1:
+		reach = smoothstep(0.0, 1.1, cycle)
+	elif cycle < 2.4:
+		reach = 1.0
+	elif cycle < 3.2:
+		reach = 1.0 - smoothstep(2.4, 3.2, cycle)
+	var tremble := 0.0 if reduce_motion or cycle < 1.1 or cycle > 2.4 else 2.5 * sin(t * 26.0)
+	for side: String in ["L", "R"]:
+		_limb(a, side, lerpf(14.0, 30.0, reach), -6.0, lerpf(40.0, 48.0, reach) + tremble, lerpf(8.0, 22.0, reach))
+	var down := smoothstep(2.6, 3.4, cycle) * (1.0 - smoothstep(4.0, 4.4, cycle))
+	_look(a, 10.0 * sin(t * 0.6) * (1.0 - reach), 8.0 + 16.0 * down, -8.0 * down)
+
+
+## Grab from the belt, swipe over the scanner, drop at the bag.
+func _animate_scan_rig(a: Dictionary, _t_actor: float) -> void:
+	var cycle := fposmod(_t, 1.8) / 1.8
+	var k := 0.0
+	if cycle >= 0.3 and cycle < 0.75:
+		k = smoothstep(0.3, 0.75, cycle)
+	elif cycle >= 0.75:
+		k = 1.0 - smoothstep(0.75, 1.0, cycle)
+	_turn(a, "chest", Vector3.UP, lerpf(-14.0, 12.0, k))
+	_limb(a, "R", 55.0, lerpf(-30.0, 25.0, k), lerpf(30.0, 45.0, k), lerpf(0.0, 30.0, k))
+	_limb(a, "L", 38.0, -6.0, 45.0, 15.0)
+	_look(a, lerpf(-12.0, 16.0, k), 18.0)
+	a["carry"] = cycle >= 0.3 and cycle < 0.78
 
 
 # --- Low-poly people ------------------------------------------------------------
@@ -922,6 +1546,9 @@ func _arm(actor: Dictionary, side: float, shoulder: Vector3, elbow: Vector3) -> 
 
 func _animate_actor(a: Dictionary) -> void:
 	var t: float = _t + float(a["phase"])
+	if a.get("rig", false):
+		_animate_rig(a, t)
+		return
 	var chest: Node3D = a["chest"]
 	var head: Node3D = a["head"]
 	var breath := sin(t * 2.1)
@@ -1116,13 +1743,16 @@ func _animate_register(d: Dictionary, p: float) -> void:
 	var hero: Dictionary = d["hero"]
 	var cycle := fposmod(_t, 1.8) / 1.8
 	var count := int(floor(_t / 1.8))
+	var belt: Dictionary = d["belt"]
+	var span: float = belt["span"]
+	var step := span / 4.0
 	for i in (d["belt_items"] as Array).size():
-		var item: MeshInstance3D = d["belt_items"][i]
-		item.position.x = 0.5 + fposmod(1.4 - i * 0.35 - cycle * 0.35, 1.4)
-	var carried: MeshInstance3D = d["carried"]
+		var item: Node3D = d["belt_items"][i]
+		item.position.x = float(belt["end"]) + float(belt["dir"]) * fposmod(span - i * step - cycle * step, span)
+	var carried: Node3D = d["carried"]
 	carried.visible = hero.get("carry", false)
 	if carried.visible:
-		carried.global_position = (hero["hand_r"] as Node3D).global_position + Vector3(0, -0.02, 0.06)
+		carried.global_position = (hero["hand_r"] as Node3D).global_position + Vector3(0, -0.06, 0.04)
 	var beep := cycle > 0.5 and cycle < 0.6
 	(d["scanner_mat"] as StandardMaterial3D).emission_energy_multiplier = 3.0 if beep else 1.0
 	d["scanned"] = count + 1
@@ -1258,32 +1888,3 @@ func _light(pos: Vector3, color: Color, energy: float, light_range: float) -> Om
 	_into.add_child(light)
 	return light
 
-
-func _dust(pos: Vector3, extents: Vector3, color: Color, amount: int, mote: float = 0.03) -> CPUParticles3D:
-	var dust := CPUParticles3D.new()
-	dust.amount = amount
-	dust.lifetime = 8.0
-	dust.preprocess = 8.0
-	dust.position = pos
-	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	dust.emission_box_extents = extents
-	dust.direction = Vector3(0.2, 1, 0)
-	dust.spread = 60.0
-	dust.gravity = Vector3.ZERO
-	dust.initial_velocity_min = 0.02
-	dust.initial_velocity_max = 0.08
-	dust.scale_amount_min = 0.5
-	dust.scale_amount_max = 1.3
-	var quad := QuadMesh.new()
-	quad.size = Vector2(mote, mote)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = color
-	quad.material = mat
-	dust.mesh = quad
-	dust.emitting = false
-	_into.add_child(dust)
-	(_d["particles"] as Array).append(dust)
-	return dust
