@@ -7,6 +7,12 @@ extends SceneTree
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
 const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin", &"human"]
+const PLAYGROUND_MODELS: Dictionary[StringName, String] = {
+	&"phone": "products/phone_tier1.glb",
+	&"vaper": "products/vape_tier1.glb",
+	&"papas": "products/potato_chips.glb",
+	&"speedmin": "products/speedmin.glb",
+}
 
 var _failures: int = 0
 
@@ -15,6 +21,9 @@ func _initialize() -> void:
 	await _test_empty_slots_render_nothing()
 	await _test_mesh_preview()
 	await _test_scene_preview_and_errors()
+	await _test_framing_any_scale()
+	await _test_flat_model_stands_up()
+	await _test_light_keeps_colors()
 	await _test_spin_and_reduce_motion()
 	await _test_hidden_quick_access_stops_rendering()
 	await _test_playground()
@@ -110,6 +119,102 @@ func _test_scene_preview_and_errors() -> void:
 	early.free()
 
 
+## A model at x10 scale far from its origin and a tiny one both end up centered, the
+## same size, and inside the camera for any spin (bounding sphere within the frame).
+func _test_framing_any_scale() -> void:
+	var hud: Control = await _make_hud()
+	var radii: Array[float] = []
+	var cases: Dictionary[String, PackedScene] = {
+		"x10": _scene_with(_cylinder_mesh(8.6, 32.7), Vector3(50.0, 16.0, -20.0)),
+		"tiny": _scene_with(_box_mesh(Vector3(0.002, 0.004, 0.0005)), Vector3(0.001, 0.5, 0.0)),
+	}
+	for label in cases:
+		hud.set_slot_preview(&"speedmin", cases[label])
+		await process_frame
+		var slot: Node = _slot(hud, &"speedmin")
+		var bounds: AABB = slot.get_preview_model_bounds()
+		var camera: Camera3D = hud.find_children("*", "Camera3D", true, false)[0]
+		var radius: float = bounds.size.length() * 0.5
+		var half_frame: float = camera.size * 0.5
+		_check(bounds.get_center().length() < radius * 0.001, "%s: centered on the pivot (%s)" % [label, bounds.get_center()])
+		_check(radius <= half_frame, "%s: fits the frame at any spin (radius %.3f, half frame %.3f)" % [label, radius, half_frame])
+		_check(radius >= half_frame * 0.8, "%s: fills the frame with only a margin (radius %.3f, half frame %.3f)" % [label, radius, half_frame])
+		var depth: float = (-camera.global_position).dot(-camera.global_transform.basis.z)
+		_check(camera.near < depth - radius and camera.far > depth + radius, "%s: not clipped by the near or far plane" % label)
+		radii.append(radius)
+		_check(not slot.is_selected() and slot.size.y <= 140.5, "%s: the preview does not grow the slot (%s)" % [label, slot.size])
+	_check(is_equal_approx(radii[0], radii[1]), "both models are shown the same size (%s)" % [radii])
+	hud.free()
+
+
+## A model lying flat (a bag of chips with its print facing up) is stood up so the print
+## faces the camera; a standing model (a phone, screen on +Z) keeps its orientation.
+## Every new model starts facing the camera.
+func _test_flat_model_stands_up() -> void:
+	var hud: Control = await _make_hud()
+	var slot: Node = _slot(hud, &"papas")
+	hud.set_slot_preview(&"papas", _scene_with(_box_mesh(Vector3(2.29, 1.85, 3.65)), Vector3.ZERO))
+	await process_frame
+	var size: Vector3 = slot.get_preview_model_bounds().size
+	_check(size.y > size.x and size.x > size.z, "the flat bag stands up, print to the camera (%s)" % size)
+	await create_timer(0.2).timeout
+	hud.set_slot_preview(&"papas", _scene_with(_box_mesh(Vector3(0.068, 0.136, 0.016)), Vector3.ZERO))
+	await process_frame
+	size = slot.get_preview_model_bounds().size
+	_check(size.y > size.x and size.x > size.z, "the phone keeps its screen on +Z (%s)" % size)
+	_check(is_zero_approx(slot.get_preview_spin()), "a new model starts facing the camera (spin %.3f)" % slot.get_preview_spin())
+	hud.free()
+
+
+## The light of the preview shows the albedo of the model as it is: a face turned to
+## the camera gets about 1x its color (not burnt, not darkened), with a linear tonemap
+## and soft highlights so glossy screens do not turn white.
+func _test_light_keeps_colors() -> void:
+	var hud: Control = await _make_hud()
+	hud.set_slot_preview(&"speedmin", BoxMesh.new())
+	await process_frame
+	var camera: Camera3D = hud.find_children("*", "Camera3D", true, false)[0]
+	var environment: Environment = camera.environment
+	_check(environment.tonemap_mode == Environment.TONE_MAPPER_LINEAR and is_equal_approx(environment.tonemap_exposure, 1.0), "linear tonemap, exposure 1")
+	var lights: Array[Node] = hud.find_children("*", "DirectionalLight3D", true, false)
+	var normal: Vector3 = camera.global_transform.basis.z  # a face looking at the camera
+	var light_sum: float = environment.ambient_light_energy * environment.ambient_light_color.get_luminance()
+	for node in lights:
+		var light: DirectionalLight3D = node
+		var to_light: Vector3 = light.global_transform.basis.z
+		light_sum += light.light_energy * light.light_color.get_luminance() * maxf(normal.dot(to_light), 0.0)
+		_check(light.light_specular <= 0.5, "soft highlights (specular %.2f)" % light.light_specular)
+	_check(light_sum > 0.85 and light_sum < 1.1, "a front face gets about its own color (%.2f)" % light_sum)
+	hud.free()
+
+
+func _scene_with(mesh: Mesh, offset: Vector3) -> PackedScene:
+	var model := Node3D.new()
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.position = offset
+	model.add_child(instance)
+	instance.owner = model
+	var scene := PackedScene.new()
+	scene.pack(model)
+	model.free()
+	return scene
+
+
+func _box_mesh(box_size: Vector3) -> BoxMesh:
+	var mesh := BoxMesh.new()
+	mesh.size = box_size
+	return mesh
+
+
+func _cylinder_mesh(radius: float, height: float) -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	return mesh
+
+
 func _test_spin_and_reduce_motion() -> void:
 	var hud: Control = await _make_hud()
 	hud.set_slot_preview(&"phone", BoxMesh.new())
@@ -145,6 +250,10 @@ func _test_playground() -> void:
 	var hud: Control = playground.get_node("Hud")
 	for slot_id in SLOT_IDS:
 		_check(hud.has_slot_preview(slot_id), "the playground puts a placeholder model on %s" % slot_id)
+	for slot_id in PLAYGROUND_MODELS:
+		var model: Resource = _slot(hud, slot_id).get_preview_model()
+		_check(model is PackedScene and model.resource_path.ends_with(PLAYGROUND_MODELS[slot_id]), "the playground injects %s on %s (%s)" % [PLAYGROUND_MODELS[slot_id], slot_id, model])
+	_check(_slot(hud, &"human").get_preview_model() is Mesh, "human, with no model yet, keeps a primitive")
 	var toggle: CheckButton = playground.get_node("StatusControls/List/PreviewToggle")
 	toggle.button_pressed = false
 	for slot_id in SLOT_IDS:
