@@ -354,7 +354,7 @@ func _test_view_never_loads_models() -> void:
 
 
 func _test_former_boss_only_in_the_intro() -> void:
-	# Quality (NAR-016): the former boss appears only in this scene.
+	# Quality (NAR-016): the former boss appears only in this scene (the tale test only checks he is absent).
 	var ending: Control = (load(ENDING_PATH) as PackedScene).instantiate()
 	root.add_child(ending)
 	_check(not ending.get_model_ids().has("former_boss"), "the ending does not know the former boss")
@@ -363,7 +363,7 @@ func _test_former_boss_only_in_the_intro() -> void:
 	for path in _scripts_under("res://game/presentation/"):
 		if FileAccess.get_file_as_string(path).contains("former_boss"):
 			count += 1
-			_check(path.get_file() in ["intro_stage.gd", "model_library_stub.gd", "test_intro_cinematic.gd"],
+			_check(path.get_file() in ["intro_stage.gd", "model_library_stub.gd", "test_intro_cinematic.gd", "test_aserrador_cinematic.gd"],
 				"only the intro uses the former boss (%s)" % path.get_file())
 	_check(count >= 1, "the intro stage casts the former boss")
 
