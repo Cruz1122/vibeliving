@@ -36,6 +36,7 @@ var _chat_count: int = 0
 @onready var _team: Node = $TeamStub
 @onready var _enterprise: Node = $EnterpriseStub
 @onready var _messages: Node = $MessagesStub
+@onready var _scope: Node = $ScopeStub
 @onready var _log: Label = %IntentLog
 
 
@@ -73,6 +74,21 @@ func _ready() -> void:
 	%DomainMute.pressed.connect(func() -> void: _stub.set_muted(not _stub.muted))
 	%OpenCrews.pressed.connect(func() -> void: _phone.open_app(&"crews"))
 	%ReadAll.pressed.connect(_on_read_all)
+	# #189: change requests in Crews, the client's answer after a delivery, reputation.
+	_scope.logged.connect(_log_intent)
+	_scope.bind_phone(_phone)
+	%ChangeRequest.pressed.connect(func() -> void:
+		_scope.push_change_request()
+		_phone.open_app(&"crews"))
+	%LateDelivery.pressed.connect(func() -> void:
+		_scope.deliver("1 día", 72, false)
+		_phone.open_app(&"chateo"))
+	%LowDelivery.pressed.connect(func() -> void:
+		_scope.deliver("", 41, true)
+		_phone.open_app(&"chateo"))
+	%Reputation.pressed.connect(func() -> void:
+		_scope.change_reputation()
+		_phone.open_app(&"crews"))
 
 
 func _on_new_message() -> void:

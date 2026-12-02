@@ -9,6 +9,8 @@ extends Control
 ## #203: Enterprise policies in the team view and daily meetings in Crews.
 ## #176: the client app is called Mensajes (team decision of 2026-12-01; its internal id
 ## is still `&"chateo"`), with Redactar, Chats and Solicitudes de mensajes.
+## #189: change requests in Crews (CON-015), the aggregated reputation in Crews and the
+## client's answer after a delivery, which names the lateness or the quality (NPC-005).
 
 ## The player wants to put the phone away (Cerrar, or back on the home screen).
 signal phone_close_requested()
@@ -75,6 +77,12 @@ signal meeting_delegate_requested(meeting_id: StringName)
 ## thread and the client waits until the domain answers with [method add_client_reply]
 ## (or any client message or offer from that client).
 signal outreach_requested(client_id: StringName)
+## The player pressed "Aceptar", "Negociar" or "Rechazar" on a change request (#189,
+## CON-015). The request waits pending until [method set_change_request_state], a new
+## [method show_change_request] with another state or [method remove_change_request].
+signal change_request_accept_requested(request_id: StringName)
+signal change_request_negotiate_requested(request_id: StringName)
+signal change_request_reject_requested(request_id: StringName)
 
 ## Canonical app ids, in home-screen order (contract #12).
 ## Crews = team messages (satire); Chateo = client conversations with offers
@@ -111,6 +119,8 @@ const NO_TOOL_PENDING := -99
 const MEETING_STATES: Array[StringName] = [&"pending", &"attended", &"skipped", &"delegated", &"expired"]
 ## Sections of Mensajes, in tab order (#176).
 const MESSAGE_SECTIONS: Array[StringName] = [&"compose", &"chats", &"requests"]
+## States of a change request (#189). Only `&"pending"` can be answered.
+const CHANGE_REQUEST_STATES: Array[StringName] = [&"pending", &"negotiating", &"accepted", &"rejected"]
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
 ## is a Control; if it has `configure(app_id, display_name)` the phone calls it,
@@ -162,6 +172,19 @@ const MESSAGE_SECTIONS: Array[StringName] = [&"compose", &"chats", &"requests"]
 ## starts at the value with the same index. # PROVISIONAL (R5: bands and words)
 @export var relationship_bands: PackedInt32Array = [0, 30, 60, 85]
 @export var relationship_names: PackedStringArray = ["Mala", "Tibia", "Buena", "Excelente"]
+## App where change requests arrive (OQ-12: "The request arrives through Crews").
+@export var change_request_app: StringName = &"crews"
+## Highest value of the aggregated reputation, shown as "64/100" in Crews.
+## # PROVISIONAL (R5: scale of the aggregated reputation; the GDD only calls it informative)
+@export var reputation_scale: int = 100
+## The client's line after a delivery when the domain sends no text, by what happened
+## (the domain says whether it was late or of low quality). # PROVISIONAL (R5: texts)
+@export var delivery_reply_texts: Dictionary[StringName, String] = {
+	&"late": "Llegó tarde. Igual lo recibimos, pero el día que lo necesitábamos ya pasó.",
+	&"low_quality": "Lo recibimos. La calidad no es la que esperábamos.",
+	&"late_low_quality": "Llegó tarde y con una calidad por debajo de lo acordado.",
+	&"good": "¡Recibido a tiempo y bien hecho! Gracias.",
+}
 ## Optional notification sound. Empty on purpose: audio is blocked until R5 clears
 ## the licence (#16 / #25). When set, it plays with the banner (never while muted).
 @export var notification_sound: AudioStream = null
@@ -211,6 +234,10 @@ var _clients: Dictionary[StringName, Dictionary] = {}   # #176: Redactar and rel
 var _client_order: Array[StringName] = []
 var _outreach_count: int = 0
 var _rng := RandomNumberGenerator.new()
+var _change_requests: Dictionary[StringName, Dictionary] = {}   # #189
+var _change_order: Array[StringName] = []
+var _reputation: int = -1
+var _reputation_known: bool = false
 var _banner: Button = null
 var _sound: AudioStreamPlayer = null
 
@@ -291,7 +318,7 @@ func add_chat_message(message_id: StringName, client_name: String, body: String,
 	_add_chat(message_id, client_name, body, unread, from_player, false)
 
 
-func _add_chat(message_id: StringName, client_name: String, body: String, unread: bool, from_player: bool, request: bool) -> void:
+func _add_chat(message_id: StringName, client_name: String, body: String, unread: bool, from_player: bool, request: bool, extra: Dictionary = {}) -> void:
 	var is_new: bool = not _chat_messages.has(message_id)
 	if is_new:
 		_chat_order.push_front(message_id)
@@ -303,6 +330,7 @@ func _add_chat(message_id: StringName, client_name: String, body: String, unread
 		"request": request and not from_player,
 		"seq": _next_seq() if is_new else _chat_messages[message_id]["seq"],
 	}
+	_chat_messages[message_id].merge(extra)
 	if not from_player:
 		_end_outreach(_chat_messages[message_id]["sender"])
 	_refresh_badges()
@@ -564,6 +592,144 @@ func remove_contract(contract_id: StringName) -> void:
 	_deadline_flagged.erase(contract_id)
 	_deadline_queue.erase(contract_id)
 	_sync_contracts()
+
+
+# --- Change requests, reputation and delivery answers (#189) ---------------------
+
+## Shows (or replaces) a client's change request for the active project
+## [param contract_id] (CON-015, OQ-12). It arrives through [member change_request_app]
+## (Crews), in the conversation with the project's client, as a card with "Aceptar",
+## "Negociar" and "Rechazar". [param body] is the client's words. The terms of each
+## answer come from the domain and are only shown: [param work_percent] (work added when
+## accepted), [param price_percent] (price added when a negotiation is won) and
+## [param esteem_cost] (esteem lost when rejected); a negative value hides its line.
+## [param state]: `&"pending"`, `&"negotiating"`, `&"accepted"`, `&"rejected"` (others:
+## shown, no actions). A pending answer stays pending while the state does not change.
+## An unknown project is ignored with a warning (send [method show_contract] first).
+func show_change_request(request_id: StringName, contract_id: StringName, body: String, work_percent: int = -1, price_percent: int = -1, esteem_cost: int = -1, state: StringName = &"pending") -> void:
+	if not _contracts.has(contract_id):
+		push_warning("Phone.show_change_request: unknown contract '%s'." % contract_id)
+		return
+	_warn_unknown_change_state("show_change_request", request_id, state)
+	var old: Dictionary = _change_requests.get(request_id, {})
+	if old.is_empty():
+		_change_order.append(request_id)
+	var contract: Dictionary = _contracts[contract_id]
+	_change_requests[request_id] = {
+		"contract_id": contract_id, "client": contract["client"], "project": contract["summary"],
+		"body": body if not body.is_empty() else "—",
+		"work_percent": work_percent, "price_percent": price_percent, "esteem_cost": esteem_cost,
+		"state": state, "pending": old["pending"] if not old.is_empty() and old["state"] == state else &"",
+		"seq": _next_seq() if old.is_empty() else old["seq"],
+	}
+	_sync_app()
+	if old.is_empty() and state == &"pending":
+		_notify(change_request_app, "Cambio de alcance · %s" % contract["client"], _change_requests[request_id]["body"])
+
+
+## Changes the state of a change request. It is also the answer to Aceptar / Negociar /
+## Rechazar: it ends the pending state, even with the same state (answer refused).
+func set_change_request_state(request_id: StringName, state: StringName) -> void:
+	if not _change_requests.has(request_id):
+		push_warning("Phone.set_change_request_state: unknown change request '%s'." % request_id)
+		return
+	_warn_unknown_change_state("set_change_request_state", request_id, state)
+	_change_requests[request_id]["state"] = state
+	_change_requests[request_id]["pending"] = &""
+	_sync_app()
+
+
+## Takes a change request off Crews.
+func remove_change_request(request_id: StringName) -> void:
+	if not _change_requests.has(request_id):
+		push_warning("Phone.remove_change_request: unknown change request '%s'." % request_id)
+		return
+	_change_requests.erase(request_id)
+	_change_order.erase(request_id)
+	_sync_app()
+
+
+## Change requests in arrival order (read-only copy): {id, contract_id, client, project,
+## body, work_percent, price_percent, esteem_cost, state, pending, seq}.
+func get_change_requests() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for request_id in _change_order:
+		var entry: Dictionary = _change_requests[request_id].duplicate()
+		entry["id"] = request_id
+		list.append(entry)
+	return list
+
+
+## Aggregated reputation, shown in Crews as data only ("Reputación general · 64/100").
+## The GDD calls it informative: each client's relationship decides its offers. A
+## negative value shows "—". Until the first call nothing is shown.
+func set_reputation(reputation: int) -> void:
+	_reputation = reputation
+	_reputation_known = true
+	_sync_app()
+
+
+## Last reputation received (-1 before the first one).
+func get_reputation() -> int:
+	return _reputation
+
+
+## The client's answer after a delivery of [param contract_id] (NPC-005), in its Mensajes
+## thread. The domain says what happened: [param late_label] how late it arrived, already
+## formatted ("1 día"; empty = on time), [param quality] the delivered quality (-1 = not
+## known) and [param low_quality] whether it is below what the client expected. The
+## bubble names them under the text, so the player links the answer to the delivery.
+## An empty [param body] uses [member delivery_reply_texts]. Re-using a
+## [param message_id] replaces it. An unknown project is ignored with a warning.
+func add_delivery_reply(message_id: StringName, contract_id: StringName, body: String, late_label: String = "", quality: int = -1, low_quality: bool = false, unread: bool = true) -> void:
+	if not _contracts.has(contract_id):
+		push_warning("Phone.add_delivery_reply: unknown contract '%s'." % contract_id)
+		return
+	var contract: Dictionary = _contracts[contract_id]
+	var late: bool = not late_label.is_empty()
+	var key: StringName = &"good"
+	if late and low_quality:
+		key = &"late_low_quality"
+	elif late:
+		key = &"late"
+	elif low_quality:
+		key = &"low_quality"
+	var text: String = body if not body.is_empty() else delivery_reply_texts.get(key, "")
+	var notes := PackedStringArray(["Entrega: %s" % contract["summary"]])
+	notes.append(("Llegó tarde: %s" % late_label) if late else "Llegó a tiempo")
+	if quality >= 0:
+		var quality_text: String = "Calidad: %d/100" % quality
+		if contract["expected_quality"] >= 0:
+			quality_text += " · esperaba %d" % contract["expected_quality"]
+		notes.append(quality_text + (" · baja" if low_quality else ""))
+	elif low_quality:
+		notes.append("Calidad: baja")
+	_add_chat(message_id, contract["client"], text, unread, false, false, {
+		"delivery": {"contract_id": contract_id, "late": late_label, "quality": quality, "low_quality": low_quality},
+		"delivery_note": notes,
+	})
+
+
+func _warn_unknown_change_state(method: String, request_id: StringName, state: StringName) -> void:
+	if not CHANGE_REQUEST_STATES.has(state):
+		push_warning("Phone.%s: unknown state '%s' for '%s'; shown as received, no actions." % [method, state, request_id])
+
+
+func _on_change_request_requested(request_id: StringName, action: StringName) -> void:
+	if not _change_requests.has(request_id) or not [&"accept", &"negotiate", &"reject"].has(action):
+		return
+	var request: Dictionary = _change_requests[request_id]
+	if request["pending"] != &"" or request["state"] != &"pending":
+		return
+	request["pending"] = action   # presentation state; the domain answers
+	_sync_app()
+	match action:
+		&"accept":
+			change_request_accept_requested.emit(request_id)
+		&"negotiate":
+			change_request_negotiate_requested.emit(request_id)
+		&"reject":
+			change_request_reject_requested.emit(request_id)
 
 
 # --- Team view (#138) -----------------------------------------------------------
@@ -933,6 +1099,8 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"reply_requested", _on_reply_requested)
 	if _app_node.has_signal(&"profile_submitted"):
 		_app_node.connect(&"profile_submitted", _on_profile_submitted)
+	if _app_node.has_signal(&"change_request_requested"):
+		_app_node.connect(&"change_request_requested", _on_change_request_requested)
 	_content.add_child(_app_node)
 	_current_app = app_id
 	_sync_app()
@@ -1281,6 +1449,10 @@ func _sync_app() -> void:
 		_app_node.call(&"set_messages", get_chat_messages() if _current_app == &"chateo" else get_crews_messages())
 	if _app_node.has_method(&"set_offers"):
 		_app_node.call(&"set_offers", get_contract_offers())   # the app ignores them in Crews
+	if _app_node.has_method(&"set_change_requests"):   # #189: only the app they arrive in
+		_app_node.call(&"set_change_requests", get_change_requests() if _current_app == change_request_app else [])
+	if _app_node.has_method(&"set_reputation"):   # #189: shown in Crews only
+		_app_node.call(&"set_reputation", _reputation, reputation_scale, _current_app == &"crews" and _reputation_known)
 	_sync_contracts()
 	if _current_app == &"scrolltok" and _app_node.has_method(&"set_active"):
 		_app_node.call(&"set_active", _scrolltok_active)

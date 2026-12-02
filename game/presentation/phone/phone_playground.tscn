@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_playground.gd" id="2_play"]
@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_team_stub.gd" id="6_team"]
 [ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_enterprise_stub.gd" id="7_enterprise"]
 [ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_messages_stub.gd" id="8_messages"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_scope_stub.gd" id="9_scope"]
 
 [node name="PhonePlayground" type="Control"]
 layout_mode = 3
@@ -113,6 +114,49 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 text = "Simular: leer todo"
+
+[node name="ScopeTitle" type="Label" parent="Center/Row/Controls/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Alcance, entregas y reputación (#189)"
+
+[node name="ScopeGrid" type="GridContainer" parent="Center/Row/Controls/Margin/List"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="ChangeRequest" type="Button" parent="Center/Row/Controls/Margin/List/ScopeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Cambio de alcance"
+
+[node name="LateDelivery" type="Button" parent="Center/Row/Controls/Margin/List/ScopeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Entrega tarde"
+
+[node name="LowDelivery" type="Button" parent="Center/Row/Controls/Margin/List/ScopeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Entrega de baja calidad"
+
+[node name="Reputation" type="Button" parent="Center/Row/Controls/Margin/List/ScopeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Cambia la reputación"
 
 [node name="Contracts" type="PanelContainer" parent="Center/Row"]
 custom_minimum_size = Vector2(560, 0)
@@ -282,3 +326,7 @@ answer_delay = 0.8
 
 [node name="MessagesStub" type="Node" parent="."]
 script = ExtResource("8_messages")
+
+[node name="ScopeStub" type="Node" parent="."]
+script = ExtResource("9_scope")
+answer_delay = 0.8

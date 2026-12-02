@@ -17,6 +17,10 @@ extends Control
 ## on the one that does (Chateo until R5 decides in #144). The team view (#138) is
 ## hosted the same way, through [method set_team] (Crews, OQ-14), and so are the daily
 ## meetings (#203), through [method set_meetings].
+## #189: change requests arrive as cards in the client's Crews conversation
+## ([method set_change_requests]); Crews shows the aggregated reputation as a pinned
+## line ([method set_reputation]); a client's answer after a delivery names the lateness
+## and the quality under its text (the message's `delivery_note`).
 
 ## The player opened a conversation that holds this unread message.
 signal message_opened(message_id: StringName)
@@ -43,6 +47,9 @@ signal meeting_delegate_requested(meeting_id: StringName)
 ## Mensajes: the player pressed "Enviar" in Redactar or "Ofrecer servicios" in a
 ## client's chat (#176). The phone adds the message and the client waits.
 signal outreach_requested(client_id: StringName)
+## The player answered a change request (#189): [param action] is `&"accept"`,
+## `&"negotiate"` or `&"reject"`. The card waits until the phone sends the new state.
+signal change_request_requested(request_id: StringName, action: StringName)
 
 const ContractCard = preload("res://game/presentation/phone/apps/contracts/scripts/contract_card.gd")
 const CONTRACTS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/contracts/contracts_view.tscn")
@@ -51,6 +58,7 @@ const TeamView = preload("res://game/presentation/phone/apps/team/scripts/team_v
 const MEETINGS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/meetings/meetings_view.tscn")
 const MeetingsView = preload("res://game/presentation/phone/apps/meetings/scripts/meetings_view.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const ChangeRequestCard = preload("res://game/presentation/phone/apps/crews/scripts/change_request_card.gd")
 const CREWS := Color(0.357, 0.373, 0.78)        # 5B5FC7, the Crews icon
 const CHATEO := Color(0.13, 0.72, 0.79)         # 22B8C9, the Chateo icon
 const AVATAR_COLORS: Array[Color] = [
@@ -142,6 +150,9 @@ var _outreach_bar: PanelContainer = null
 var _outreach_status: Label
 var _outreach_send: Button
 var _chat_key: String = ""   # open thread and its size, to scroll to the newest message
+# #189
+var _changes: Array[Dictionary] = []   # the phone's get_change_requests()
+var _reputation: Dictionary = {}       # {value, scale}; empty = not shown
 
 var _title: Label
 var _subtitle: Label
@@ -191,6 +202,38 @@ func set_offers(offers: Array[Dictionary]) -> void:
 		_offers.assign(offers.duplicate(true))
 	if is_node_ready():
 		_rebuild()
+
+
+## Change requests that arrive in this app (#189): the phone's get_change_requests().
+## Each one is a card in the conversation with its client.
+func set_change_requests(requests: Array) -> void:
+	_changes.assign(requests.duplicate(true))
+	if is_node_ready():
+		_rebuild()
+
+
+## Aggregated reputation shown as data on top of the chats (#189). [param shown] false
+## hides the line; a negative [param value] shows "—".
+func set_reputation(value: int, scale: int, shown: bool) -> void:
+	var state: Dictionary = {"value": value, "scale": scale} if shown else {}
+	if state == _reputation:
+		return
+	_reputation = state
+	if is_node_ready():
+		_rebuild()
+
+
+## Text of the reputation value ("" while hidden).
+func get_reputation_text() -> String:
+	if _reputation.is_empty():
+		return ""
+	var value: int = _reputation["value"]
+	return "%s/%d" % [str(value) if value >= 0 else "—", _reputation["scale"]]
+
+
+## Card of a change request in the open conversation (null if not shown).
+func get_change_card(request_id: StringName) -> Control:
+	return _chat.find_child("Change_%s" % request_id, true, false) as Control
 
 
 ## Reply options per message: {id: {options, pending}} (pending = chosen index or -1).
@@ -461,7 +504,7 @@ func get_conversations() -> Array[Dictionary]:
 		var sender: String = item["sender"]
 		if not by_sender.has(sender):
 			by_sender[sender] = {"sender": sender, "last_body": "", "unread": 0, "count": 0, "offers": 0, "last_seq": -1,
-				"request": false, "mine": false}
+				"request": false, "mine": false, "changes": 0}
 		var entry: Dictionary = by_sender[sender]
 		if item["seq"] > entry["last_seq"]:
 			entry["last_seq"] = item["seq"]
@@ -472,6 +515,9 @@ func get_conversations() -> Array[Dictionary]:
 				entry["unread"] += 1
 			entry["request"] = entry["request"] or item["data"].get("request", false)
 			entry["mine"] = entry["mine"] or item["data"].get("from_player", false)
+		elif item["kind"] == &"change":
+			if not item["pending"]:
+				entry["changes"] += 1   # still waiting for the player's answer
 		elif not item["pending"]:
 			entry["offers"] += 1
 	for entry in by_sender.values():
@@ -510,6 +556,9 @@ func _items() -> Array[Dictionary]:
 	for offer in _offers:
 		items.append({"kind": &"offer", "sender": offer["client"], "seq": offer["seq"], "preview": "Oferta: " + _one_line(offer["summary"]),
 			"pending": offer.get("pending", false), "data": offer})
+	for change in _changes:
+		items.append({"kind": &"change", "sender": change["client"], "seq": change["seq"], "preview": "Cambio de alcance: " + _one_line(change["body"]),
+			"pending": change["state"] != &"pending" or change["pending"] != &"", "data": change})
 	return items
 
 
@@ -1004,7 +1053,9 @@ func _rebuild() -> void:
 	if mode == &"crews":
 		if in_chat:
 			_title.text = _open_sender
-			_subtitle.text = "%s · Tu equipo" % _presence(_open_sender)[0]
+			# A client who sent a change request (#189) is not part of the team.
+			var client: bool = _changes.any(func(change: Dictionary) -> bool: return change["client"] == _open_sender)
+			_subtitle.text = "%s · %s" % [_presence(_open_sender)[0], "Cliente" if client else "Tu equipo"]
 		else:
 			_title.text = "Crews"
 			_subtitle.text = "Estado: No molestar (nadie lo respeta)"
@@ -1322,6 +1373,8 @@ func _build_list() -> void:
 		var hint := _note(_section_hint)
 		hint.get_child(0).name = "SectionHint"
 		_list.add_child(hint)
+	if not _reputation.is_empty():
+		_list.add_child(_reputation_row())
 	if _has_meetings and not _meetings_state.get("meetings", []).is_empty():
 		_list.add_child(_meetings_row())
 	if _has_team:
@@ -1563,6 +1616,9 @@ func _build_chat() -> void:
 		if item["kind"] == &"offer":
 			_chat.add_child(_offer_card(item["data"]))
 			first_bubble = true
+		elif item["kind"] == &"change":
+			_chat.add_child(_change_card(item["data"]))
+			first_bubble = true
 		elif mode == &"crews":
 			_chat.add_child(_post(item["data"]))
 		elif item["data"].get("from_player", false):
@@ -1685,10 +1741,37 @@ func _chat_bubble(message: Dictionary, fill: Color, ink: Color, time_text: Strin
 	var text := _label(message["body"], 20, ink, false)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)
+	if message.has("delivery_note"):   # #189: what the answer is about (NPC-005)
+		box.add_child(_delivery_note(message))
 	var time := _label(time_text, 14, time_color, false)
 	time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	box.add_child(time)
 	return bubble
+
+
+## The facts of a delivery under the client's answer: project, lateness and quality,
+## as the domain sent them (#189). Text, not only color.
+func _delivery_note(message: Dictionary) -> PanelContainer:
+	var delivery: Dictionary = message.get("delivery", {})
+	var bad: bool = not String(delivery.get("late", "")).is_empty() or delivery.get("low_quality", false)
+	var note := PanelContainer.new()
+	note.name = "DeliveryNote"
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := _box(Color(1.0, 0.93, 0.86) if bad else Color(0.88, 0.97, 0.88), 2, Palette.OUTLINE, 10, 6, 10)
+	style.border_width_left = 6
+	style.border_color = Color(0.85, 0.42, 0.1) if bad else Palette.BUTTON_PRESSED
+	note.add_theme_stylebox_override(&"panel", style)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override(&"separation", 0)
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	note.add_child(lines)
+	var first: bool = true
+	for line in message["delivery_note"]:
+		var label := _label(line, 16, Color(0.1, 0.12, 0.14), not first)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lines.add_child(label)
+		first = false
+	return note
 
 
 # --- Automatic emote reactions (decorative satire) -------------------------------
@@ -1857,6 +1940,13 @@ func _conversation_row(conversation: Dictionary) -> Button:
 		tag.add_theme_stylebox_override(&"panel", _box(Palette.BRAND_YELLOW, 3, Palette.OUTLINE, 12, 0, 8))
 		tag.add_child(_label("Oferta", 15, Palette.OUTLINE, true))
 		marks.add_child(tag)
+	if conversation.get("changes", 0) > 0:
+		var change_tag := PanelContainer.new()
+		change_tag.name = "ChangeTag"
+		change_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		change_tag.add_theme_stylebox_override(&"panel", _box(ChangeRequestCard.ACCENT, 3, Palette.OUTLINE, 12, 0, 8))
+		change_tag.add_child(_label("Cambio", 15, Palette.OUTLINE, true))
+		marks.add_child(change_tag)
 	if unread > 0:
 		var badge := PanelContainer.new()
 		badge.name = "Badge"
@@ -1868,6 +1958,81 @@ func _conversation_row(conversation: Dictionary) -> Button:
 		badge.add_child(count)
 		marks.add_child(badge)
 	return row
+
+
+## Change request card inside the client's conversation (Crews, #189).
+func _change_card(change: Dictionary) -> PanelContainer:
+	var card := ChangeRequestCard.new()
+	card.show_entry(change)
+	card.name = "Change_%s" % change["id"]
+	card.set_meta(&"anim_key", "change:%s" % change["id"])
+	card.accept_pressed.connect(_on_change_pressed.bind(&"accept"))
+	card.negotiate_pressed.connect(_on_change_pressed.bind(&"negotiate"))
+	card.reject_pressed.connect(_on_change_pressed.bind(&"reject"))
+	return card
+
+
+func _on_change_pressed(request_id: StringName, action: StringName) -> void:
+	for change in _changes:
+		if change["id"] == request_id:
+			if change["state"] != &"pending" or change["pending"] != &"":
+				return
+			change["pending"] = action
+	_rebuild()
+	change_request_requested.emit(request_id, action)
+
+
+## Pinned line on top of the chats with the aggregated reputation (#189, GDD p. 13:
+## "indicador informativo"). Data only: it is not a button.
+func _reputation_row() -> PanelContainer:
+	var row := PanelContainer.new()
+	row.name = "ReputationRow"
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), 3, Palette.OUTLINE, 14, 8, 14))
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override(&"separation", 12)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(hbox)
+	var icon := Control.new()
+	icon.custom_minimum_size = Vector2(36, 36)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.draw.connect(_draw_star_icon.bind(icon))
+	hbox.add_child(icon)
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.add_theme_constant_override(&"separation", 0)
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(texts)
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.add_child(top)
+	var title := _label("Reputación general", 20, _t["text"], true)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	top.add_child(title)
+	var value := _label(get_reputation_text(), 20, CREWS, true)
+	value.name = "ReputationValue"
+	top.add_child(value)
+	var note := _label("Solo informativa: cada cliente decide por su relación contigo.", 15, _t["muted"], false)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	texts.add_child(note)
+	return row
+
+
+## A five-pointed star.
+func _draw_star_icon(icon: Control) -> void:
+	var c: Vector2 = icon.size * 0.5
+	var points := PackedVector2Array()
+	for i in 10:
+		var r: float = 16.0 if i % 2 == 0 else 7.0
+		var a: float = -PI * 0.5 + i * PI / 5.0
+		points.append(c + Vector2(cos(a), sin(a)) * r)
+	_smooth_polygon(icon, points, Palette.BRAND_YELLOW)
+	var closed := PackedVector2Array(points)
+	closed.append(points[0])
+	icon.draw_polyline(closed, Palette.OUTLINE, 2.5, true)
 
 
 ## Offer card shown inside the client's conversation (Chateo).
