@@ -1,6 +1,6 @@
 # Audio (R4) · `game/presentation/audio/`
 
-Sonidos de interfaz, vibecoding, avatar y El Aserrador (#185, #25); ambiente por lugar y etapa, música y Stopify (#186). Todo el audio lo
+Sonidos de interfaz, vibecoding, avatar y El Aserrador (#185, #25); ambiente por lugar y etapa, música y Stopify (#186); voces estilizadas con subtítulos (#187). Todo el audio lo
 sintetiza `assets_src/make_sounds.py` (sin muestras externas); origen y licencia en
 `assets/LICENSES.md`.
 
@@ -8,13 +8,14 @@ sintetiza `assets_src/make_sounds.py` (sin muestras externas); origen y licencia
 |---|---|
 | `audio_director.tscn` | Escena pública. Un `Node` que R1 instancia una vez (sin autoload). |
 | `audio_playground.tscn` | Banco de pruebas: un botón por sonido, volúmenes y registro del último sonido. |
+| `subtitle_bar.tscn` | Subtítulo de una línea hablada (quién y qué), abajo al centro. |
 | `scripts/audio_buses.gd` | Stub de los buses y volúmenes de R1 (#153). |
 | `scripts/audio_catalog.gd` | Qué sonidos existen, su archivo y su bus. |
 | `assets_src/make_sounds.py` | Generador determinista; `--check` verifica los bytes. |
 
 Abrir: `godot --path . res://game/presentation/audio/audio_playground.tscn`.
 Pruebas: `godot --headless --path . -s res://game/presentation/audio/tests/test_audio_sfx.gd`,
-`.../tests/test_audio_ambience_music.gd` y `.../tests/test_audio_assets.gd`.
+`.../tests/test_audio_ambience_music.gd`, `.../tests/test_audio_voices.gd` y `.../tests/test_audio_assets.gd`.
 
 ## Buses (stub de #153)
 
@@ -60,6 +61,25 @@ Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 (`amb_street`), pasos (`step`), puertas (`door`), computadores (`amb_fan`) y timbres
 (`notification`).
 
+### Voces y subtítulos (#187)
+
+| Tipo | Firma | Uso |
+|---|---|---|
+| Señal | `line_spoken(speaker: String, text: String, seconds: float)` | Empezó una línea con su vocalización. |
+| Señal | `subtitle_requested(speaker: String, text: String, seconds: float)` | Solo con subtítulos activos; texto vacío = borrar. Conéctala a `subtitle_bar.show_line`. |
+| Método | `speak(speaker, text, show_subtitle := true) -> float` | Una vocalización por línea: sílabas sueltas (más para más texto, entre `min_syllables` y `max_syllables`) en orden pseudoaleatorio con semilla del texto, sin repetir seguidas; la misma línea suena igual. Una línea nueva corta la anterior. |
+| Método | `get_speaker_voice(speaker)`, `set_speaker_voice(speaker, voice) -> bool` | `jugador` para «Tú»; los demás, `grave`/`media`/`aguda` por un hash estable del nombre, salvo que R5 asigne una. |
+| Método | `set_subtitles_enabled(enabled)`, `is_subtitles_enabled()` | El ajuste de #177: apagado borra el subtítulo y las voces siguen. |
+| Método | `advance_voices(seconds)`, `stop_voices()`, `get_pending_syllables`, `get_syllables_played`, `get_last_syllables`, `get_voice_players` | Reloj de voces (cada frame) y lectura para pruebas. |
+| Export | `syllable_interval` (0.12 s), `chars_per_syllable` (6), `min_syllables` (2), `max_syllables` (14) | `# PROVISIONAL (R5)` |
+
+`bind_sawing` además observa el estado de El Aserrador (no tiene señal de línea): cada
+frase nueva hace hablar a quien la dice, la respuesta hace hablar al jugador y la reacción a
+quien reacciona. No pide subtítulo: esa pantalla muestra los suyos.
+
+`subtitle_bar.tscn`: `show_line(speaker, text, seconds)`, `clear()`, `is_showing()`; se oculta
+sola tras `seconds + hold_seconds` (1.5 s, `# PROVISIONAL`). Nombre en texto (no solo color).
+
 Los `bind_*` conectan por nombre de señal (duck typing): no precargan escenas de otras
 carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-004).
 
@@ -78,6 +98,8 @@ carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-0
 - Llamar a `set_place` al cruzar una puerta, a `set_stage` al ascender o al empezar el
   desenlace, a `set_working_employees` cuando cambie el conteo y a `set_phone_level` al
   comprar un celular; reenviar `stopify_state_changed` al celular.
+- Reenviar `subtitles_change_requested` de las opciones a `set_subtitles_enabled`, instanciar
+  `subtitle_bar.tscn` en la interfaz y llamar a `speak` en compras y diálogos fuera de El Aserrador.
 - Al cerrar el juego con un sonido en curso, Godot en headless o con `--write-movie` avisa
   «resources still in use at exit»: pasa igual con un solo `AudioStreamPlayer` en autoplay
   (es del controlador de audio falso del motor). Las escenas de esta carpeta no suenan solas.

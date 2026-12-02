@@ -51,7 +51,7 @@ func _test_sizes_and_format(files: PackedStringArray) -> void:
 		_check(size < LFS_LIMIT, "%s under 10 MiB" % path)
 		var info: WavInfo = WavInfo.read(path)
 		_check(info.ok, "%s is 16-bit mono PCM" % path)
-		if path.contains("/sfx/"):
+		if path.contains("/sfx/") or path.contains("/voices/"):
 			_check(size <= MAX_SFX_BYTES, "%s is a short SFX (%d bytes)" % [path, size])
 			_check(not info.has_loop, "%s does not loop" % path)
 		else:

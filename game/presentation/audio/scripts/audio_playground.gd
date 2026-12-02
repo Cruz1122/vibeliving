@@ -16,7 +16,15 @@ const CHANNELS: Dictionary[StringName, String] = {
 }
 const TEXT_SIZE := 24
 const BUTTON_TEXT_SIZE := 22
+const SubtitleBarScene: PackedScene = preload("res://game/presentation/audio/subtitle_bar.tscn")
+## Sample lines for the voice buttons: placeholder text, not content. # PROVISIONAL (R5)
+const LINES: Array[Array] = [
+	["Cliente", "Cliente", "Necesito la app para ayer, pero que sea escalable y con inteligencia artificial."],
+	["Vendedor", "Vendedor", "Este portátil trae lucecitas: eso sube la productividad."],
+	["Tú", "Tú", "¡Sinergia!"],
+]
 
+var _subtitle_bar: Control
 @onready var _director: Node = $AudioDirector
 
 var _cue_buttons: Dictionary[StringName, Button] = {}
@@ -53,9 +61,18 @@ func _ready() -> void:
 	title.text = "Banco de sonido"
 	title.theme_type_variation = &"HeaderLabel"
 	title.add_theme_font_size_override("font_size", 44)
-	stack.add_child(title)
+	var header := HBoxContainer.new()
+	header.name = "Header"
+	header.add_theme_constant_override("separation", 24)
+	stack.add_child(header)
+	header.add_child(title)
 	var subtitle := _label("Cada botón hace la acción que causa su sonido. Todo sale de make_sounds.py, sin muestras externas.", true)
-	stack.add_child(subtitle)
+	subtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle.size_flags_vertical = Control.SIZE_FILL
+	header.add_child(subtitle)
+	header.add_child(_subtitles_toggle())
 
 	_columns = HBoxContainer.new()
 	_columns.name = "Columns"
@@ -67,9 +84,17 @@ func _ready() -> void:
 	_columns.add_child(_build_soundscape_column())
 	_columns.add_child(_build_stopify_column())
 
+	_subtitle_bar = SubtitleBarScene.instantiate()
+	add_child(_subtitle_bar)
+	_director.subtitle_requested.connect(_subtitle_bar.show_line)
+
 	_director.cue_played.connect(_on_cue_played)
 	_director.stopify_state_changed.connect(func(_t: int, _p: bool) -> void: _refresh_soundscape_ui())
 	_refresh_soundscape_ui()
+
+
+func get_subtitle_bar() -> Control:
+	return _subtitle_bar
 
 
 ## Button that plays [param cue] (tests).
@@ -116,7 +141,27 @@ func _build_sfx_column() -> Control:
 			mute.toggle_mode = true
 			mute.toggled.connect(_director.set_notifications_muted)
 			flow.add_child(mute)
+	body.add_child(_label("Voces: quién habla", false, true))
+	var voices := _flow(body)
+	for i in LINES.size():
+		var button := _button(LINES[i][0])
+		button.name = "Line_%d" % i
+		button.pressed.connect(_director.speak.bind(LINES[i][1], LINES[i][2]))
+		voices.add_child(button)
 	return body.get_meta(&"panel")
+
+
+## The options' subtitles switch (#177), in the header.
+func _subtitles_toggle() -> Button:
+	var subtitles := _button("Subtítulos: sí")
+	subtitles.name = "Subtitles"
+	subtitles.toggle_mode = true
+	subtitles.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	subtitles.button_pressed = _director.is_subtitles_enabled()
+	subtitles.toggled.connect(func(on: bool) -> void:
+		_director.set_subtitles_enabled(on)
+		subtitles.text = "Subtítulos: sí" if on else "Subtítulos: no")
+	return subtitles
 
 
 func _build_soundscape_column() -> Control:
