@@ -7,6 +7,7 @@ Contrato propuesto: `docs/contracts/presentation_sawing.md` (#23, PR #90). **Las
 | Escena | Uso |
 |---|---|
 | `sawing_minigame.tscn` | **Pública.** Overlay a pantalla completa que solo bloquea el ratón en la franja. La franja ocupa el 26,7 % inferior (240/901, como el mock; escala x4 exacta a 1080p) `# PROVISIONAL (R5: alto de la franja)`; los bocadillos van justo encima, sobre el 3D. Abre sola, en espera. |
+| `sawing_meeting_backdrop.tscn` | **Solo del playground y las demos.** La reunión en 3D low poly detrás del minijuego (ver «Reunión 3D del playground»). En el juego, el mundo 3D lo pone R3 y los personajes y sus reacciones R1 (#173); el minijuego no depende de esta escena. |
 | `sawing_playground.tscn` | Prueba aislada: **tipo de reunión** (tomar proyecto o daily: 3 frases de 8 s; recuperación de retraso: 5 frases de 5 s, GDD 1.1.0 tabla 15), frases y segundos por frase editables, «gana con» (hace de R2 solo para el registro) y registro de señales. Las frases de relleno se barajan en cada reunión. Durante la reunión el formulario se oculta para ver toda la pantalla; **F11** alterna pantalla completa. |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_playground.tscn` (añade `--fullscreen` para abrir en pantalla completa)
@@ -52,14 +53,27 @@ Valores inválidos, con `push_warning`: id vacío, sin frases, `phrase_count < 1
 - `reduce_motion` apaga los golpes de sierra, el aserrín y el tecleo de las frases. Las reacciones del tronco se siguen viendo, quietas: tronco partido y tronco nuevo sin movimiento; hoja roja y grieta sin rebote.
 - Sobre la franja, a la izquierda (`Dialogue`): los **interlocutores** (`Interlocutors`, una ficha por persona en la mesa y «Tú»; la de quien habla, en amarillo) y el **subtítulo** de cada línea hablada (`SpeechBubble`): quién habla y la frase incompleta, que se completa con las **letras escritas** (verde oscuro, negrita y subrayado) y, al acertar, con la palabra. A la derecha, «¡Interrumpe! Escribe las letras» con la **barra de tiempo** y los segundos que quedan (`WordTimer`, `TimeLeft`); en la pausa, en su lugar, el subtítulo de la respuesta del jugador («Tú: ¡Nube!» o la palabra absurda).
 - **Sin casillas** (decisión del equipo del 1/12, reemplaza ASE-006 y la figura 14): las letras de la palabra aparecen una a una, regadas por la vista 3D (`LetterField`), la primera al empezar cada frase; las escritas se desvanecen.
-- **Pausa y reacción** tras cada respuesta: dura `feedback_seconds`; la vista emite `reaction_requested` y, si llega `show_reaction`, a los `reaction_delay_seconds` el subtítulo pasa a la reacción del interlocutor. Mientras #173 no exista, el playground usa `scripts/sawing_reaction_stub.gd` (cuatro reacciones en ciclo, así dos fallos seguidos difieren).
+- **Pausa y reacción** tras cada respuesta: dura `feedback_seconds`; la vista emite `reaction_requested` y, si llega `show_reaction`, a los `reaction_delay_seconds` el subtítulo pasa a la reacción del interlocutor. Mientras #173 no exista, el playground usa `scripts/sawing_reaction_stub.gd` (tras un fallo, cuatro reacciones en ciclo, así dos fallos seguidos difieren; tras un acierto, `nod`) y la reproduce en la reunión 3D del playground.
 - **Resolución mínima:** ningún requisito la fija; se asume **1280x720**. Con `canvas_items` + `expand` se ve el layout de 1920x1080 a 2/3: todo texto mide al menos 28 px lógicos (18,7 px en pantalla). Las pruebas comprueban los cinco elementos a 1920x1080, 2520x1080 y 1920x1200: visibles, dentro de la pantalla, sin solaparse ni tapar la franja.
 - La franja llena el ancho y el alto en cualquier proporción: el `SubViewport` crece y la zona extra repite el bosque aprobado en espejo (`BackgroundFill`); la composición del mock queda centrada a escala entera.
-- El contexto (`project_meeting` / `daily`) por ahora no cambia el fondo: la franja tiene un solo escenario.
+- El contexto (`project_meeting` / `daily`) no cambia la franja (un solo escenario, el bosque aprobado); lo que cambia es la reunión 3D de encima (abajo).
 - Sin audio (bloqueado por licencia, #25).
+
+## Reunión 3D del playground (`sawing_meeting_backdrop.tscn`)
+
+El GDD (p. 18-19) pone la reunión en 3D, sentado y en primera persona, con los interlocutores en la mesa. En el juego ese mundo es de R3 y los personajes de R1 (#173); para que el playground y las demos no muestren un color plano, `sawing_meeting_backdrop.tscn` es un **sustituto visual de este módulo**. Usa la técnica y la estética del cuarto del menú principal (`menus/scripts/title_room.gd`): todo se construye al abrir con primitivas de Godot y colores planos y saturados (esferas y cilindros facetados), luces cálidas que respiran, pantallas que brillan, polvo, niebla, glow y una cámara que deriva. Sin arte externo.
+
+- Un solo `SubViewportContainer` (`stretch`, mitad de resolución como el menú) con un `SubViewport` y su propio mundo 3D. No toma el ratón. El playground lo pone **detrás** del minijuego, que sigue siendo una capa encima: letras, subtítulos, barra de tiempo y fichas se dibujan sobre él.
+- **`project_meeting`:** sala de juntas al atardecer: mesa larga brillante, accionistas trajeados (corbatas de colores, gafas, canas), pantalla con una gráfica de barras que crecen y flecha hacia arriba, ventanales con la ciudad (ventanas que parpadean), lámparas colgantes, cuadros y trofeo.
+- **`daily`:** oficina informal de mañana: mesa redonda pequeña, empleados con buzos de colores y portátiles (pantallas que cambian de color), tazas con vapor, donas, pizarra con notas adhesivas y un burndown, reloj de pared que avanza, ventana con nubes y un puff.
+- **Figuras:** cuerpo, cabeza y brazos con pivotes; respiran, miran alrededor y miran a quien habla. **La que habla** (la ficha en amarillo, `get_active_speaker()`) te mira, mueve la boca y gesticula con los brazos. Si habla «Tú», todos miran a la cámara. Los interlocutores ocupan los asientos más visibles; los demás asientos los llenan figuras sin nombre (`fill_empty_seats`).
+- **Reacciones** (`play_reaction(reaction_id)`, el mismo nombre que expondrá #173), durante `reaction_seconds` (2 s, la pausa del minijuego): `awkward_silence` se quedan quietos mirándote; `looks` se miran entre ellos; `question` el último que habló se inclina hacia ti con la mano levantada; `indifferent` siguen como si nada mirando sus papeles o portátiles; `nod` (acierto) asienten. El stub de #173 ahora responde `nod` («(Asienten)») a un acierto y sigue rotando las cuatro tras un fallo `# PROVISIONAL (R3/R5)`.
+- **`reduce_motion`** (el playground lo copia del minijuego): cámara quieta, sin respiración, gestos, parpadeos, vapor ni polvo; las reacciones se ven como poses quietas a las que se llega despacio (el asentir es una leve inclinación).
+- API (solo para el playground): `set_context`, `set_interlocutors`, `set_active_speaker`, `play_reaction`, `advance`; lectura para pruebas: `get_figure_names`, `find_figure`, `get_speaking_figure`, `get_reaction`, `get_figure_pose`, `get_camera`, `get_room`. El playground la mueve en `sync_backdrop()` como lo haría R1.
 
 ## Pruebas
 
 ```bash
 "$GODOT_PATH" --headless --path . -s res://game/presentation/sawing/tests/test_sawing_minigame.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/sawing/tests/test_sawing_meeting_backdrop.gd
 ```

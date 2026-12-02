@@ -6,6 +6,9 @@ extends Control
 ## with a "gana con" field and logs its verdict. It also plays R1 for the reactions:
 ## on reaction_requested it asks the #173 stub and sends the subtitle back with
 ## show_reaction(). Not used by sawing_minigame.tscn.
+## Behind the minigame it shows the low-poly 3D meeting (sawing_meeting_backdrop.tscn,
+## stand-in for R3's room and #173's characters): the room follows the meeting type,
+## the figure speaking follows get_active_speaker() and the reactions play on them.
 ## While a meeting runs the form hides so the whole screen is visible; F11 toggles
 ## fullscreen.
 
@@ -63,13 +66,14 @@ const FIELDS: Array = [
 	["WinsWith", "Gana con (R2)", 1.0, 12.0, 1.0, 2.0],
 ]
 ## Nodes of the form that hide while a meeting runs.
-const FORM_NODES: PackedStringArray = ["Title", "Help", "Controls", "Buttons"]
+const FORM_NODES: PackedStringArray = ["Title", "Help", "Controls", "Buttons", "FormShade"]
 
 var _log_lines: PackedStringArray = []
 var _count: int = 0
 var _reactions: Node   # stand-in for #173
 
 @onready var _game: Control = %SawingMinigame
+@onready var _backdrop: Control = %MeetingBackdrop
 @onready var _list: GridContainer = $Controls/List
 @onready var _log: Label = %ResultLog
 
@@ -121,6 +125,12 @@ func start() -> void:
 	var phrases: int = int(_value("Phrases"))
 	var seconds: float = _value("SecondsPerPhrase")
 	_game.start_meeting(StringName("meeting_%d" % _count), context, lines, phrases, seconds)
+	_backdrop.set_context(context)
+	var people: PackedStringArray = _game.get_interlocutors()
+	if not people.is_empty():
+		people.remove_at(people.size() - 1)   # the player is last: it is the camera
+	_backdrop.set_interlocutors(people)
+	sync_backdrop()
 	_log_line("start_meeting(&\"meeting_%d\", &\"%s\", %d frases, %.1f s)" % [_count, context, phrases, seconds])
 	get_viewport().gui_release_focus()  # so Enter/space do not press the form buttons while typing
 	_set_form_visible(not _game.is_running())
@@ -147,9 +157,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Fills the form with the GDD values of meeting type [param index].
+func _process(_delta: float) -> void:
+	sync_backdrop()
+
+
+## What R1 does with the real characters: the figure speaking is the interlocutor
+## the minigame highlights, and reduce_motion is shared.
+func sync_backdrop() -> void:
+	_backdrop.reduce_motion = _game.reduce_motion
+	_backdrop.set_active_speaker(_game.get_active_speaker())
+
+
+## Fills the form with the GDD values of meeting type [param index] and shows its room
+## with the speakers of its bank.
 func _apply_preset(index: int) -> void:
 	var meeting_type: Array = MEETING_TYPES[index]
+	_backdrop.set_context(meeting_type[1])
+	var people := PackedStringArray()
+	for line in meeting_type[2]:
+		if not people.has(line["speaker"]):
+			people.append(line["speaker"])
+	_backdrop.set_interlocutors(people)
 	(_list.get_node("Phrases") as SpinBox).value = meeting_type[3]
 	(_list.get_node("SecondsPerPhrase") as SpinBox).value = meeting_type[4]
 	(_list.get_node("WinsWith") as SpinBox).value = meeting_type[5]
@@ -180,6 +208,7 @@ func _on_word(meeting_id: StringName, line_index: int, hit: bool) -> void:
 func _on_reaction_requested(meeting_id: StringName, line_index: int, hit: bool) -> void:
 	var reaction: StringName = _reactions.pick_reaction(hit)
 	_reactions.play_reaction(reaction)
+	_backdrop.play_reaction(reaction)
 	_game.show_reaction(meeting_id, line_index, reaction, _reactions.reaction_text(reaction))
 	_log_line("reaction_requested(%d) -> play_reaction(&\"%s\") (stub #173)" % [line_index, reaction])
 
