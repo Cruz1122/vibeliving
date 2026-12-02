@@ -1,5 +1,8 @@
 extends Control
-## ScrollTok: the distraction feed (GCD). A vertical feed of drawn placeholder clips.
+## ScrollTok: the distraction feed (GCD). A vertical feed of local clips: small animated
+## low-poly 3D scenes rendered pixelated on purpose (scrolltok_clip_view.gd, #188), under
+## the feed's own overlay (tabs, side column, caption). The feed goes through every clip
+## in a shuffled order and never shows the same clip twice in a row.
 ## Stopped: a dimmed clip and a big "Empezar a scrollear" button that asks to start.
 ## Running (only after the domain calls set_active(true)): clips auto-advance, the
 ## wheel / arrow keys / drag go to the next one. There is no stop button: leaving
@@ -11,10 +14,11 @@ extends Control
 signal start_requested()
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
-const CYAN := Color(0.247, 0.816, 1.0)
+const ClipView = preload("res://game/presentation/phone/apps/scrolltok/scripts/scrolltok_clip_view.gd")
 const PINK := Color(1.0, 0.247, 0.51)
-## Placeholder clips: caption, author, two gradient colors, glyph and the counters
-## of the side column (likes, comments, saves, shares), already formatted.
+## The local clips: caption, author, two gradient colors, the 3D scene id ("glyph", see
+## scrolltok_clip_view.gd) and the counters of the side column (likes, comments, saves,
+## shares), already formatted.
 ## Original satirical filler, not final content. # PROVISIONAL (R5: ScrollTok content)
 const CLIPS: Array[Dictionary] = [
 	{"caption": "POV: le pides a la IA que arregle un bug y crea tres", "author": "@vibecoder_404", "a": Color(1.0, 0.435, 0.682), "b": Color(0.961, 0.635, 0.039), "glyph": &"bug", "likes": "1,2 M", "comments": "8.431", "saves": "96 k", "shares": "41 k"},
@@ -31,8 +35,10 @@ const SIDE_ACTIONS: Array[StringName] = [&"likes", &"comments", &"saves", &"shar
 @export var clip_seconds: float = 5.0
 ## Seconds of the slide between clips.
 @export var slide_time: float = 0.25
-## Turns off the slide and the progress animation.
+## Turns off the slide, the progress animation and the clip animation.
 @export var reduce_motion: bool = false
+## Seed of the shuffled clip order; 0 = a new order every session. # PROVISIONAL (R5)
+@export var shuffle_seed: int = 0
 
 var _active: bool = false
 var _start_pending: bool = false
@@ -42,6 +48,10 @@ var _slide: float = 0.0   # 1 -> 0 while the new clip slides up
 var _drag_from: float = -1.0
 var _disc_angle: float = 0.0   # the music disc spins while the feed runs
 
+var _order: Array[int] = []   # clips still to show in this round of the shuffle
+var _rng := RandomNumberGenerator.new()
+var _backdrop: ColorRect
+var _clips: ClipView
 var _card: Control
 var _progress: ProgressBar
 var _start: Button
@@ -49,6 +59,22 @@ var _start: Button
 
 func _ready() -> void:
 	clip_contents = true
+	if shuffle_seed != 0:
+		_rng.seed = shuffle_seed
+	else:
+		_rng.randomize()
+	# Behind the clip: the previous clip's color while the new one slides up.
+	_backdrop = ColorRect.new()
+	_backdrop.name = "Backdrop"
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_backdrop)
+	_clips = ClipView.new()
+	_clips.name = "Clip3D"
+	_clips.reduce_motion = reduce_motion
+	_clips.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_clips)
+	_show_clip()
 	_card = Control.new()
 	_card.name = "Card"
 	_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -109,6 +135,15 @@ func get_clip_index() -> int:
 	return _index
 
 
+## Scene id of the current clip (`&"bug"`, `&"div"`, ...).
+func get_clip_id() -> StringName:
+	return CLIPS[_index]["glyph"]
+
+
+func get_clip_count() -> int:
+	return CLIPS.size()
+
+
 ## Counters shown in the side column for the current clip (display text only).
 func get_clip_counters() -> Dictionary:
 	var counters: Dictionary = {}
@@ -121,10 +156,41 @@ func get_clip_counters() -> Dictionary:
 func next_clip() -> void:
 	if not _active:
 		return
-	_index = (_index + 1) % CLIPS.size()
+	_backdrop.color = CLIPS[_index]["b"]
+	_index = _next_index()
 	_clip_time = 0.0
 	_slide = 0.0 if reduce_motion else 1.0
+	_show_clip()
 	_refresh()
+
+
+## Shuffle bag: every clip once per round, in a random order, and the first of a new
+## round is never the clip just shown.
+func _next_index() -> int:
+	if _order.is_empty():
+		for k in CLIPS.size():
+			if k != _index:
+				_order.append(k)
+		_shuffle(_order)
+		_order.append(_index)   # the current clip comes back last, never right away
+		if _order.size() > 2:
+			# Move the current clip to a random place that is not the first one.
+			var spot: int = _rng.randi_range(1, _order.size() - 1)
+			_order.insert(spot, _order.pop_back())
+	return _order.pop_front()
+
+
+func _shuffle(values: Array[int]) -> void:
+	for k in range(values.size() - 1, 0, -1):
+		var j: int = _rng.randi_range(0, k)
+		var swap: int = values[k]
+		values[k] = values[j]
+		values[j] = swap
+
+
+func _show_clip() -> void:
+	var clip: Dictionary = CLIPS[_index]
+	_clips.show_clip(clip["glyph"], clip["a"], clip["b"])
 
 
 func _process(delta: float) -> void:
@@ -132,6 +198,7 @@ func _process(delta: float) -> void:
 		return
 	if _slide > 0.0:
 		_slide = maxf(_slide - delta / maxf(slide_time, 0.01), 0.0)
+		_place_clip()
 		_card.queue_redraw()
 	if not reduce_motion:
 		_disc_angle = fmod(_disc_angle + delta * TAU / 4.0, TAU)   # one turn every 4 s
@@ -173,7 +240,15 @@ func _on_start_pressed() -> void:
 	start_requested.emit()
 
 
+func _place_clip() -> void:
+	var offset: float = _slide * size.y
+	_clips.offset_top = offset
+	_clips.offset_bottom = offset
+
+
 func _refresh() -> void:
+	_clips.set_playing(_active)
+	_place_clip()
 	_start.visible = not _active
 	_start.disabled = _start_pending
 	_start.text = "Cargando…" if _start_pending else "Empezar a scrollear"
@@ -254,13 +329,7 @@ func _draw_tabs(r: Rect2) -> void:
 
 
 func _draw_clip(clip: Dictionary, r: Rect2, dy: float) -> void:
-	var top: Color = clip["a"]
-	var bottom: Color = clip["b"]
-	var pts := PackedVector2Array([Vector2(0, dy), Vector2(r.size.x, dy), Vector2(r.size.x, dy + r.size.y), Vector2(0, dy + r.size.y)])
-	_card.draw_polygon(pts, PackedColorArray([top, top, bottom, bottom]))
-	var c := Vector2(r.size.x * 0.5 - 14.0, dy + r.size.y * 0.4)   # a bit left of the side column
-	var s: float = minf(r.size.x, r.size.y) * 0.45
-	_draw_glyph(clip["glyph"], c, s)
+	# The picture itself is the 3D clip under this overlay (Clip3D).
 	# Side column, anchored to the bottom like the real feed: avatar, like, comments,
 	# save, share and the spinning sound disc. Icons are white with dark outlines.
 	var x: float = r.size.x - 38.0
@@ -384,61 +453,3 @@ func _heart(c: Vector2, s: float, fill: Color = PINK) -> void:
 		var y: float = -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
 		points.append(c + Vector2(x, y + 2.5) * k)
 	_outlined_polygon(points, fill)
-
-
-func _outlined_rect(rect: Rect2, fill: Color, outline: float = 6.0) -> void:
-	_card.draw_rect(rect.grow(outline), Palette.OUTLINE)
-	_card.draw_rect(rect, fill)
-
-
-func _outlined_circle(c: Vector2, radius: float, fill: Color, outline: float = 6.0) -> void:
-	_card.draw_circle(c, radius + outline, Palette.OUTLINE)
-	_card.draw_circle(c, radius, fill)
-
-
-func _draw_glyph(glyph: StringName, c: Vector2, s: float) -> void:
-	match glyph:
-		&"bug":
-			for k in 3:
-				var y: float = c.y - s * 0.2 + k * s * 0.2
-				_card.draw_line(Vector2(c.x - s * 0.55, y - s * 0.08), Vector2(c.x + s * 0.55, y + s * 0.08), Palette.OUTLINE, 10.0)
-			_outlined_circle(c + Vector2(0, s * 0.05), s * 0.36, Palette.STRESS_CRITICAL)
-			_outlined_circle(c + Vector2(0, -s * 0.38), s * 0.18, Palette.OUTLINE, 0.0)
-			_card.draw_line(c + Vector2(0, -s * 0.25), c + Vector2(0, s * 0.4), Palette.OUTLINE, 6.0)
-			_card.draw_circle(c + Vector2(-s * 0.07, -s * 0.42), s * 0.05, Color.WHITE)
-			_card.draw_circle(c + Vector2(s * 0.07, -s * 0.42), s * 0.05, Color.WHITE)
-		&"div":
-			_outlined_rect(Rect2(c - Vector2(s * 0.6, s * 0.45), Vector2(s * 1.2, s * 0.9)), Color(1, 1, 1, 0.92))
-			_outlined_rect(Rect2(c + Vector2(-s * 0.05, -s * 0.15), Vector2(s * 0.4, s * 0.3)), Palette.BRAND_YELLOW, 4.0)
-			_text(c + Vector2(-s * 0.55, -s * 0.22), "</div>", 26, HORIZONTAL_ALIGNMENT_LEFT, true)
-		&"cat":
-			for side in [-1.0, 1.0]:
-				_card.draw_colored_polygon(PackedVector2Array([c + Vector2(side * s * 0.5, -s * 0.15), c + Vector2(side * s * 0.42, -s * 0.62), c + Vector2(side * s * 0.12, -s * 0.36)]), Palette.OUTLINE)
-				_card.draw_colored_polygon(PackedVector2Array([c + Vector2(side * s * 0.42, -s * 0.18), c + Vector2(side * s * 0.38, -s * 0.5), c + Vector2(side * s * 0.18, -s * 0.34)]), Color(0.98, 0.62, 0.3))
-			_outlined_circle(c, s * 0.48, Color(0.98, 0.62, 0.3))
-			for side in [-1.0, 1.0]:
-				_card.draw_circle(c + Vector2(side * s * 0.18, -s * 0.05), s * 0.08, Palette.OUTLINE)
-				_card.draw_circle(c + Vector2(side * s * 0.15, -s * 0.08), s * 0.025, Color.WHITE)
-			_card.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.06, s * 0.1), c + Vector2(s * 0.06, s * 0.1), c + Vector2(0, s * 0.17)]), PINK)
-			# Tiny glasses: the cat is a senior reviewer.
-			for side in [-1.0, 1.0]:
-				_card.draw_arc(c + Vector2(side * s * 0.18, -s * 0.05), s * 0.14, 0, TAU, 24, Palette.OUTLINE, 4.0)
-		&"laptop":
-			_outlined_rect(Rect2(c - Vector2(s * 0.5, s * 0.42), Vector2(s, s * 0.62)), Color(0.106, 0.106, 0.141))
-			for k in 4:
-				_card.draw_rect(Rect2(c + Vector2(-s * 0.4, -s * 0.32 + k * s * 0.12), Vector2(s * (0.3 + 0.12 * (k % 3)), s * 0.05)), [Palette.BUTTON, CYAN, Palette.BRAND_YELLOW, PINK][k])
-			_outlined_rect(Rect2(c + Vector2(-s * 0.65, s * 0.24), Vector2(s * 1.3, s * 0.12)), Color(0.79, 0.79, 0.83))
-		&"rocket":
-			_card.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.16, s * 0.3), c + Vector2(s * 0.16, s * 0.3), c + Vector2(0, s * 0.65)]), Palette.BRAND_YELLOW)
-			var body := PackedVector2Array([c + Vector2(0, -s * 0.6), c + Vector2(s * 0.24, -s * 0.2), c + Vector2(s * 0.24, s * 0.32), c + Vector2(-s * 0.24, s * 0.32), c + Vector2(-s * 0.24, -s * 0.2)])
-			var outline := PackedVector2Array(body)
-			outline.append(body[0])
-			_card.draw_colored_polygon(body, Color.WHITE)
-			_card.draw_polyline(outline, Palette.OUTLINE, 7.0)
-			_outlined_circle(c + Vector2(0, -s * 0.1), s * 0.1, CYAN, 5.0)
-			_text(c + Vector2(-s * 0.2, s * 0.22), "IA", 22, HORIZONTAL_ALIGNMENT_LEFT, true)
-		&"keys":
-			for row in 3:
-				for col in 5:
-					var key := Rect2(c + Vector2(-s * 0.62 + col * s * 0.25, -s * 0.3 + row * s * 0.25), Vector2(s * 0.2, s * 0.2))
-					_outlined_rect(key, Color(0.93, 0.93, 1.0) if (row + col) % 4 else Palette.BRAND_YELLOW, 4.0)
