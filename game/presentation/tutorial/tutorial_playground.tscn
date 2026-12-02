@@ -199,6 +199,65 @@ theme_type_variation = &"BoldLabel"
 text = "E · Interactuar"
 horizontal_alignment = 1
 
+[node name="Meeting" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -288.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="Row" type="HBoxContainer" parent="Meeting"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 40
+alignment = 1
+
+[node name="Word" type="PanelContainer" parent="Meeting/Row"]
+custom_minimum_size = Vector2(420, 88)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudRow"
+
+[node name="Label" type="Label" parent="Meeting/Row/Word"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 34
+text = "_ _ _ _ _ _"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Clock" type="PanelContainer" parent="Meeting/Row"]
+custom_minimum_size = Vector2(140, 88)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudRow"
+
+[node name="Label" type="Label" parent="Meeting/Row/Clock"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 34
+text = "8 s"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Effect" type="PanelContainer" parent="Meeting/Row"]
+custom_minimum_size = Vector2(280, 88)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudRow"
+
+[node name="Label" type="Label" parent="Meeting/Row/Effect"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 34
+text = "Mejora: plazo"
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="PhoneSlot" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 6
@@ -259,7 +318,13 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 20
 text = "Recorrido automático"
 
-[node name="Buttons" type="GridContainer" parent="Controls/Margin/List"]
+[node name="Scroll" type="ScrollContainer" parent="Controls/Margin/List"]
+custom_minimum_size = Vector2(0, 470)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Buttons" type="GridContainer" parent="Controls/Margin/List/Scroll"]
+size_flags_horizontal = 3
 layout_mode = 2
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 4
