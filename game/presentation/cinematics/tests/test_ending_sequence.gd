@@ -1,0 +1,352 @@
+extends SceneTree
+## Headless tests for the ending sequence (#139): Admiria news -> D2 montage -> credits.
+## Run: godot --headless --path . -s res://game/presentation/cinematics/tests/test_ending_sequence.gd
+
+const SCENE_PATH := "res://game/presentation/cinematics/ending_sequence.tscn"
+const PLAYGROUND_PATH := "res://game/presentation/cinematics/cinematics_playground.tscn"
+const StubScript := preload("res://game/presentation/cinematics/scripts/ending_script_stub.gd")
+
+## Real people and companies that must never appear on screen (NAR-020).
+const REAL_NAMES: PackedStringArray = [
+	"nvidia", "jensen", "huang", "openai", "altman", "chatgpt", "google", "alphabet", "gemini",
+	"microsoft", "copilot", "meta", "zuckerberg", "amazon", "bezos", "apple", "anthropic",
+	"claude", "musk", "tesla", "xai", "cursor", "github", "intel", "amd",
+]
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	await process_frame  # root enters the tree after _initialize starts; _ready needs it
+	_test_idle_and_invalid()
+	await _test_full_sequence_from_dictionary()
+	await _test_object_script_and_skip()
+	await _test_input_is_consumed()
+	await _test_advance_rules()
+	_test_durations_fit_script()
+	await _test_no_real_names()
+	for host_size: Vector2 in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
+		await _test_layout(host_size)
+	await _test_playground_returns_to_title()
+	if _failures == 0:
+		print("test_ending_sequence: all checks passed")
+	quit(0 if _failures == 0 else 1)
+
+
+func _new_sequence(parent: Node = root) -> Control:
+	var seq: Control = (load(SCENE_PATH) as PackedScene).instantiate()
+	parent.add_child(seq)
+	return seq
+
+
+func _make_fast(seq: Control) -> void:
+	seq.fit_to_script_duration = false
+	seq.news_line_seconds = 0.04
+	seq.montage_line_seconds = 0.04
+	seq.credits_seconds = 0.04
+	seq.fade_seconds = 0.01
+	seq.final_fade_seconds = 0.02
+	seq.min_seconds_before_advance = 0.0
+
+
+func _stub_dict() -> Dictionary:
+	return StubScript.new().to_dictionary()
+
+
+func _test_idle_and_invalid() -> void:
+	var seq := _new_sequence()
+	_check(not seq.is_playing(), "a new sequence is idle")
+	_check(not seq.visible, "an idle sequence is hidden")
+	_check(seq.get_current_screen() == &"", "no screen while idle")
+	_check(not seq.play_ending({}), "an empty script is rejected")
+	_check(not seq.play_ending(null), "a null script is rejected")
+	_check(not seq.play_ending({"news_headline": "   "}), "a blank headline is rejected")
+	_check(not seq.is_playing() and not seq.visible, "a rejected script leaves the view idle and hidden")
+	seq.free()
+
+
+func _test_full_sequence_from_dictionary() -> void:
+	var seq := _new_sequence()
+	_make_fast(seq)
+	var script := _stub_dict()
+	var started: Array[int] = [0]
+	var finished: Array[int] = [0]
+	var beats: Array[Dictionary] = []
+	seq.ending_started.connect(func() -> void: started[0] += 1)
+	seq.ending_finished.connect(func() -> void: finished[0] += 1)
+	seq.beat_changed.connect(func(screen_id: StringName, index: int) -> void:
+		beats.append({
+			"screen": screen_id, "index": index, "subtitle": seq.get_subtitle_text(),
+			"still": seq.get_current_still(), "location": seq.get_node("%LocationLabel").text,
+			"location_visible": seq.get_node("%LocationChip").is_visible_in_tree(),
+		}))
+
+	_check(seq.play_ending(script), "play_ending accepts the script as a Dictionary")
+	_check(seq.is_playing() and seq.visible, "the sequence is visible and playing")
+	_check(started[0] == 1, "ending_started is emitted once")
+	_check(not seq.play_ending(script), "a second play_ending while playing is refused")
+	_check(started[0] == 1, "a refused play does not emit ending_started again")
+
+	# Quality: the news names the firing, its fictional cause and the collapse.
+	var headline: String = seq.get_node("%Headline").text
+	_check(headline == script["news_headline"], "the headline is the script headline")
+	_check(headline.contains("Admiria") and headline.contains("destituye") and headline.contains("infidelidad") \
+		and headline.contains("se desploma"), "the headline names the firing, the infidelity and the collapse")
+	_check(seq.get_current_screen() == &"news", "the sequence starts on the news screen")
+
+	await _wait_until(func() -> bool: return finished[0] > 0, 3.0)
+	_check(finished[0] == 1, "ending_finished is emitted once at the end")
+	_check(not seq.is_playing(), "the sequence is not playing after the end")
+
+	var news_lines: PackedStringArray = script["news_lines"]
+	var montage_lines: PackedStringArray = script["montage_lines"]
+	_check(beats.size() == news_lines.size() + montage_lines.size() + 1, "one beat per news line, per montage line, plus credits")
+	var order: Array[StringName] = []
+	for b: Dictionary in beats:
+		order.append(b["screen"])
+	_check(order.slice(0, 3) == [&"news", &"news", &"news"], "news comes first")
+	_check(order.slice(3, 8).all(func(s: StringName) -> bool: return s == &"montage"), "the montage follows the news")
+	_check(order.back() == &"credits", "the credits close the sequence")
+	# Quality: every screen has subtitles.
+	_check(beats.all(func(b: Dictionary) -> bool: return not String(b["subtitle"]).strip_edges().is_empty()), "every beat shows a subtitle")
+	for i in news_lines.size():
+		_check(beats[i]["subtitle"] == news_lines[i], "news beat %d subtitles the news line" % i)
+	for i in montage_lines.size():
+		_check(beats[3 + i]["subtitle"] == montage_lines[i], "montage beat %d subtitles the montage line" % i)
+	_check(beats.back()["subtitle"] == script["disclaimer"], "the credits subtitle is the fiction disclaimer")
+	# Quality: the montage goes from the stalled office to the protagonist at D2.
+	_check(String(beats[3]["still"]).begins_with("office"), "the montage opens in the stalled office")
+	var last_montage: Dictionary = beats[3 + montage_lines.size() - 1]
+	_check(last_montage["still"] == &"d2_register", "the epilogue ends with the protagonist behind the D2 register")
+	_check(last_montage["location_visible"] and last_montage["location"] == script["epilogue_location"], "the D2 chip shows epilogue_location")
+	_check(not beats[3]["location_visible"], "the location chip is hidden in the office")
+	# Credits list the five members with handle and role.
+	var list: Node = seq.get_node("%CreditsList")
+	_check(list.get_child_count() == 5, "the credits list the five members")
+	var credits_text := _all_text(list)
+	for entry: Dictionary in script["credits_entries"]:
+		_check(credits_text.contains(entry["handle"]) and credits_text.contains(entry["role"]) \
+			and credits_text.contains(entry["area"]), "credits show %s with role and area" % entry["handle"])
+	seq.free()
+
+
+func _test_object_script_and_skip() -> void:
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	seq.final_fade_seconds = 0.0
+	var finished: Array[int] = [0]
+	seq.ending_finished.connect(func() -> void: finished[0] += 1)
+	var stub := StubScript.new()
+	_check(seq.play_ending(stub), "play_ending accepts an object with the EndingScriptData fields")
+	_check(seq.get_node("%Headline").text == stub.news_headline, "object fields are read without the class")
+	var count: int = seq.get_beat_count()
+	_check(count == 9, "the stub script has 9 beats (3 news, 5 montage, credits)")
+	for i in count - 1:
+		seq.skip_beat()
+	_check(seq.get_current_screen() == &"credits", "skip_beat reaches the credits")
+	seq.skip_beat()
+	_check(finished[0] == 1 and not seq.is_playing(), "skipping the last beat finishes the sequence")
+	_check(seq.play_ending(stub), "the sequence can be played again after it finished")
+	_check(seq.get_beat_index() == 0 and seq.get_current_screen() == &"news", "a replay starts from the news")
+	seq.free()
+
+
+func _probe() -> Node:
+	var script := GDScript.new()
+	script.source_code = "extends Node\nvar keys: int = 0\nfunc _unhandled_input(e: InputEvent) -> void:\n\tif e is InputEventKey and e.pressed:\n\t\tkeys += 1\n"
+	script.reload()
+	var node := Node.new()
+	node.set_script(script)
+	return node
+
+
+func _key(physical: Key, pressed: bool = true) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = physical
+	ev.keycode = physical
+	ev.pressed = pressed
+	return ev
+
+
+func _test_input_is_consumed() -> void:
+	var world := _probe()
+	root.add_child(world)
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	seq.play_ending(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_W))
+	root.push_input(_key(KEY_ESCAPE))
+	_check(world.keys == 0, "movement and pause keys do not reach the world while the ending plays")
+	var before: int = seq.get_beat_index()
+	root.push_input(_key(KEY_ENTER))
+	_check(seq.get_beat_index() == before + 1, "Enter advances one beat")
+	root.push_input(_key(KEY_SPACE))
+	_check(seq.get_beat_index() == before + 2, "Space advances one beat")
+	_check(world.keys == 0, "the advance keys are consumed too")
+	var echo := _key(KEY_ENTER)
+	echo.echo = true
+	root.push_input(echo)
+	_check(seq.get_beat_index() == before + 2, "a held key (echo) does not advance")
+	seq.final_fade_seconds = 0.0
+	while seq.is_playing():
+		seq.skip_beat()
+	root.push_input(_key(KEY_W))
+	_check(world.keys == 1, "after the ending, input reaches the world again")
+	seq.free()
+	world.free()
+
+
+func _test_advance_rules() -> void:
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 30.0
+	seq.play_ending(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_ENTER))
+	_check(seq.get_beat_index() == 0, "Enter right after a beat starts does not skip it (min_seconds_before_advance)")
+	seq.min_seconds_before_advance = 0.0
+	seq.allow_advance = false
+	root.push_input(_key(KEY_ENTER))
+	_check(seq.get_beat_index() == 0, "with allow_advance off Enter does nothing")
+	_check(not seq.get_node("%AdvanceHint").visible, "the advance hint hides when advancing is off")
+	seq.allow_advance = true
+	_check(seq.get_node("%AdvanceHint").visible, "the advance hint shows when advancing is on")
+	seq.free()
+
+
+func _test_durations_fit_script() -> void:
+	var seq := _new_sequence()
+	var script := _stub_dict()
+	seq.play_ending(script)
+	var total: float = seq.get_total_duration()
+	_check(absf(total - float(script["estimated_duration_seconds"])) < 0.5,
+		"the total duration matches estimated_duration_seconds (%.1f s)" % total)
+	seq.free()
+	seq = _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.play_ending(script)
+	var natural: float = seq.get_total_duration()
+	_check(absf(natural - float(script["estimated_duration_seconds"])) < 3.0,
+		"the default per-screen durations already add up to about the estimate (%.1f s)" % natural)
+	seq.free()
+
+
+func _test_no_real_names() -> void:
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	seq.play_ending(_stub_dict())
+	var seen := ""
+	for i in seq.get_beat_count():
+		await process_frame
+		seen += " " + _all_text(seq) + " " + " ".join(seq.get_node("%NewsStill").get_drawn_texts()) \
+			+ " " + " ".join(seq.get_node("%MontageStill").get_drawn_texts())
+		seq.skip_beat()
+	var words := seen.to_lower()
+	var found: PackedStringArray = []
+	for name in REAL_NAMES:
+		var re := RegEx.create_from_string("\\b" + name + "\\b")
+		if re.search(words) != null:
+			found.append(name)
+	_check(found.is_empty(), "no real person or company appears on screen (found: %s)" % ", ".join(found))
+	_check(words.contains("admiria"), "the fictional Admiria is named")
+	_check(words.contains("destituido") and words.contains("speedmin") and words.contains("cerrado"), "the drawn texts of the stills were captured (news, building and D2)")
+	seq.free()
+
+
+func _test_layout(host_size: Vector2) -> void:
+	var host := Control.new()
+	host.size = host_size
+	root.add_child(host)
+	var seq := _new_sequence(host)
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	seq.play_ending(_stub_dict())
+	var tag := "%dx%d" % [host_size.x, host_size.y]
+	var host_rect := Rect2(Vector2.ZERO, host_size)
+	await process_frame
+	await process_frame
+	_check(seq.get_global_rect().size == host_size, "%s: the sequence fills its container" % tag)
+	var subtitle: Control = seq.get_node("%SubtitlePanel")
+	var lower: Control = seq.get_node("%LowerThird")
+	_check(host_rect.encloses(subtitle.get_global_rect()), "%s: news subtitle inside the screen" % tag)
+	_check(host_rect.encloses(lower.get_global_rect()), "%s: headline block inside the screen" % tag)
+	_check(lower.get_global_rect().end.y <= subtitle.get_global_rect().position.y, "%s: headline above the subtitle" % tag)
+	_check(seq.get_node("%Headline").get_line_count() <= 2, "%s: headline fits in two lines" % tag)
+	for i in 3:
+		seq.skip_beat()
+	await process_frame
+	await process_frame
+	_check(seq.get_node("%MontageStill").get_global_rect().size == host_size, "%s: montage still fills the screen" % tag)
+	_check(host_rect.encloses(subtitle.get_global_rect()), "%s: montage subtitle inside the screen" % tag)
+	while seq.get_current_screen() != &"credits":
+		seq.skip_beat()
+	await process_frame
+	await process_frame
+	var box: Control = seq.get_node("%CreditsBox")
+	_check(host_rect.encloses(box.get_global_rect()), "%s: credits inside the screen" % tag)
+	_check(box.get_global_rect().end.y <= subtitle.get_global_rect().position.y, "%s: credits above the disclaimer" % tag)
+	_check(host_rect.encloses(subtitle.get_global_rect()), "%s: disclaimer inside the screen" % tag)
+	var prev_bottom := -1.0
+	for entry: Control in seq.get_node("%CreditsList").get_children():
+		var r := entry.get_global_rect()
+		_check(r.position.y >= prev_bottom, "%s: credit entries do not overlap" % tag)
+		prev_bottom = r.end.y
+	_check(_min_font_size(seq) >= 24, "%s: no text under 24 px" % tag)
+	host.free()
+
+
+func _test_playground_returns_to_title() -> void:
+	var playground: Control = (load(PLAYGROUND_PATH) as PackedScene).instantiate()
+	root.add_child(playground)
+	await process_frame
+	var seq: Control = playground.get_node("%EndingSequence")
+	_make_fast(seq)
+	var title: Control = playground.get_node("%TitleMock")
+	_check(title.visible and not seq.visible, "the playground starts on the mock title menu")
+	playground.get_node("%PlayButton").pressed.emit()
+	_check(seq.is_playing() and not title.visible, "the play button runs the full sequence")
+	root.push_input(_key(KEY_W))
+	await _wait_until(func() -> bool: return not seq.is_playing(), 3.0)
+	await process_frame
+	# Quality: at the end of the credits the game returns to the title menu.
+	_check(title.visible and not seq.visible, "after the credits the playground is back on the title menu")
+	_check(playground.get_world_keys() == 0, "the mock world received no key during the ending")
+	playground.free()
+
+
+func _wait_until(condition: Callable, timeout_seconds: float) -> void:
+	var start := Time.get_ticks_msec()
+	while not condition.call() and Time.get_ticks_msec() - start < int(timeout_seconds * 1000.0):
+		await process_frame
+
+
+func _all_text(node: Node) -> String:
+	var out := ""
+	if node is Label and (node as Label).is_visible_in_tree():
+		out += (node as Label).text + "\n"
+	if node is Button and (node as Button).is_visible_in_tree():
+		out += (node as Button).text + "\n"
+	for child in node.get_children():
+		out += _all_text(child)
+	return out
+
+
+func _min_font_size(node: Node) -> int:
+	var smallest := 9999
+	if node is Label and (node as Label).is_visible_in_tree() and not (node as Label).text.is_empty():
+		smallest = (node as Label).get_theme_font_size(&"font_size")
+	for child in node.get_children():
+		smallest = mini(smallest, _min_font_size(child))
+	return smallest
+
+
+func _check(condition: bool, label: String) -> void:
+	if condition:
+		print("  ok  - ", label)
+	else:
+		_failures += 1
+		printerr("  FAIL - ", label)
