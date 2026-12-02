@@ -6,8 +6,8 @@ Las escenas pintan los datos que reciben y emiten intenciones; no deciden precio
 
 | Escena | Qué es |
 |---|---|
-| `shop.tscn` | Etiqueta flotante junto al artículo (nombre, precio en lucas, nivel, «E · Comprar» o el motivo del bloqueo), confirmación pequeña Sí/No y aviso con la respuesta. R1 la coloca con `show_item_prompt(item_id, data, screen_position)` y `hide_item_prompt()`, y abre la confirmación con `open_purchase_confirm()`. |
-| `sell_panel.tscn` | Panel compacto de venta con los activos y su precio de recompra ya calculado. |
+| `shop.tscn` | Texto flotante junto al artículo, sin panel detrás (con una sombra suave): nombre, precio en lucas y el botón «Mantén E para comprar». Mantener la tecla llena el botón con un verde tenue y, al completarse, emite la compra; soltar antes cancela sin emitir. Sin confirmación aparte. El bloqueo por etapa o el saldo insuficiente son una línea de texto más, y el botón no se llena. R1 la coloca con `show_item_prompt(item_id, data, screen_position)` y `hide_item_prompt()`, y empieza a llenar con `start_purchase_hold()`. |
+| `sell_panel.tscn` | Panel compacto de venta con los activos y su precio de recompra ya calculado; cada fila se vende con el mismo patrón, «Mantén E para vender» (ratón, Enter o E). |
 | `shop_playground.tscn` | Prueba aislada: cuatro exhibidores simulados (rectángulos de color), un mostrador de recompra y un stub de saldo, catálogo y activos (`scripts/shop_stub.gd`). Los precios de prueba viven solo en el stub. |
 
 ```bash
@@ -17,6 +17,6 @@ Las escenas pintan los datos que reciben y emiten intenciones; no deciden precio
 "$GODOT_PATH" --headless --path . -s res://game/presentation/shop/tests/test_shop_playground.gd
 ```
 
-En el playground: acerca el cursor a un exhibidor o pulsa 1-4 para ver su etiqueta; E (o clic en el exhibidor) abre la confirmación. El 1 (Silla) se puede comprar, el 2 (Celular, nivel 2) muestra «Saldo insuficiente» con 200 lucas, el 3 y el 4 están bloqueados por etapa. «Etapa» los desbloquea y «Saldo 10» / «Saldo 10.000» cambian el saldo. El 5 (o clic en el mostrador) abre el panel de venta: vender la lámpara de 200 lucas suma 100. Esc cancela la confirmación o cierra el panel sin pausar; con solo la etiqueta, Esc cuenta como pausa.
+En el playground: acerca el cursor a un exhibidor o pulsa 1-4 para ver su etiqueta; mantén E (o el clic sobre el exhibidor) hasta que el botón se llene para comprar. El 1 (Silla) se puede comprar, el 2 (Celular) muestra «Saldo insuficiente» con 200 lucas, el 3 y el 4 están bloqueados por etapa. «Etapa» los desbloquea y «Saldo 10» / «Saldo 10.000» cambian el saldo. El 5 (o clic en el mostrador) abre el panel de venta: mantener «Vender» de la lámpara de 200 lucas suma 100. Esc cierra el panel sin pausar; con solo la etiqueta, Esc cuenta como pausa. El tiempo de mantener es `hold_seconds` (0,8 s, PROVISIONAL R5).
 
-Sin recursos nuevos: usa el tema, la paleta, la fuente, el botón y el desenfoque de `theme/` y `menus/`. Los íconos (candado, aviso, visto y la flecha de la etiqueta) se dibujan por código (`scripts/shop_icon.gd`).
+Sin recursos nuevos: usa el tema, la paleta, la fuente y el desenfoque de `theme/` y `menus/`. El botón de mantener (`scenes/hold_button.tscn`) dibuja su relleno por código; el candado de las filas también (`scripts/shop_icon.gd`).
