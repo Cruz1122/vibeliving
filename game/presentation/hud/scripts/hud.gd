@@ -7,15 +7,31 @@ extends Control
 ## against the GDD): dopamine effect grows with the value, rumination effect only at
 ## 100 %, no effect for sleep and stress (color and icon only), only the hour is shown,
 ## the balance has its own pill, the HUD can be scaled, and slots can show 3D models.
+## #189: a notice when an unexpected event starts or ends (and a chip under the clock
+## while it lasts), and the panel that E opens on an employee (state, assign, fire).
 
 ## The player asked for another quick access slot (wheel or keys 1-5). The HUD does not
 ## select it: the composition answers with [method set_selected_quick_slot].
 signal quick_slot_select_requested(slot_id: StringName)
+## Employee panel (#189, EMP-007): the player chose a project for the employee (`&""` =
+## none). The panel waits ("Enviando…") until [method show_employee_panel] arrives again.
+signal employee_assign_requested(employee_id: StringName, project_id: StringName)
+## The player pressed "Despedir" and confirmed it. Same pending rule; R1 closes the panel
+## with [method close_employee_panel] when the employee is gone.
+signal employee_fire_requested(employee_id: StringName)
+## The player closed the employee panel (Cerrar or Esc). The panel is already hidden;
+## R1 gives the mouse back to the first-person view.
+signal employee_panel_closed(employee_id: StringName)
 
 const StatusRow = preload("res://game/presentation/hud/scripts/hud_status.gd")
 const BalancePill = preload("res://game/presentation/hud/scripts/hud_balance.gd")
 const LockNotice = preload("res://game/presentation/hud/scripts/hud_lock_notice.gd")
 const QuickAccess = preload("res://game/presentation/hud/scripts/hud_quick_access.gd")
+const EventNotice = preload("res://game/presentation/hud/scripts/hud_event_notice.gd")
+const EventChips = preload("res://game/presentation/hud/scripts/hud_event_chips.gd")
+const EmployeePanel = preload("res://game/presentation/hud/scripts/hud_employee_panel.gd")
+## Unexpected events of the GDD (CON-026, OQ-13). Other ids are shown with a generic title.
+const EVENT_IDS: Array[StringName] = [&"ai_outage", &"employee_absence", &"requirements_change", &"connectivity"]
 const LAST_HOUR: int = 23
 const LAST_MINUTE: int = 59
 const FIRST_DAY: int = 1
@@ -51,6 +67,7 @@ var _breath_phase: float = 0.0
 var _wave_phase: float = 0.0
 var _sparkle_armed: bool = true
 var _sparkle_bursts: int = 0
+var _events: Array[Dictionary] = []   # events going on: {id, title, detail}
 
 @onready var _dopamine_aura: ColorRect = $DopamineAura
 @onready var _sparkles: CPUParticles2D = $SparkleBurst
@@ -72,13 +89,19 @@ func _ready() -> void:
 	resized.connect(_place_sparkles)
 	_place_sparkles()
 	_quick().select_requested.connect(quick_slot_select_requested.emit)
+	_employee_panel().assign_pressed.connect(employee_assign_requested.emit)
+	_employee_panel().fire_pressed.connect(employee_fire_requested.emit)
+	_employee_panel().closed.connect(employee_panel_closed.emit)
+	_event_chips().show_events(_events)
 	_apply_style()
 	for bar_id in BAR_IDS:
 		_rows[bar_id].show_value(_values[bar_id], 0.0)
 		_refresh_level(bar_id)
 	# Keep every group on its corner when a size changes (text, screen, scale).
-	for group: Control in [self, _margin(), _balance(), _notice(), _quick()]:
+	for group: Control in [self, _margin(), _balance(), _notice(), _quick(), _event_notice(), _employee_panel()]:
 		group.resized.connect(_apply_ui_scale)
+	# Wrapped chip texts settle a frame late: the event notice dodges their final size.
+	_event_chips().resized.connect(_place_event_notice)
 	_apply_ui_scale()
 
 
@@ -170,6 +193,8 @@ func set_time(hour: int, minute: int = 0) -> void:
 ## Shows or hides the notice of the 04:00 limit. The HUD never infers it from the hour.
 func set_day_locked(locked: bool) -> void:
 	_notice().set_locked(locked)
+	if is_node_ready():
+		_place_event_notice()   # the event notice moves below the 04:00 notice (#189)
 
 
 func is_lock_notice_visible() -> bool:
@@ -252,6 +277,96 @@ func set_quick_access_input_enabled(enabled: bool) -> void:
 	_quick().set_input_enabled(enabled)
 
 
+## An unexpected event started (CON-026; R2 emits `event_started(event_id)`, #164). The
+## HUD shows a notice at the top center for style.event_notice_seconds and a chip under
+## the clock until [method show_event_ended]. [param event_id]: `&"ai_outage"`,
+## `&"employee_absence"`, `&"requirements_change"`, `&"connectivity"`; another id is
+## shown as "Suceso inesperado" with a warning. [param detail] is the domain's own line
+## (who is absent, until when). A repeated start only refreshes the detail.
+func show_event_started(event_id: StringName, detail: String = "") -> void:
+	if not EVENT_IDS.has(event_id):
+		push_warning("Hud.show_event_started: unknown event '%s'; shown as a generic event." % event_id)
+	var title: String = _event_title(event_id)
+	var found: bool = false
+	for event in _events:
+		if event["id"] == event_id:
+			event["detail"] = detail
+			found = true
+	if not found:
+		_events.append({"id": event_id, "title": title, "detail": detail})
+	_event_chips().show_events(_events)
+	_event_notice().show_notice(event_id, title, style.event_bodies.get(event_id, ""), detail, false,
+		style.event_notice_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade)
+	_place_notice()
+
+
+## The event ended (R2 emits `event_ended(event_id)`): the chip goes away and a short
+## notice says so. An event that is not going on is ignored with a warning.
+func show_event_ended(event_id: StringName) -> void:
+	var index: int = -1
+	for i in _events.size():
+		if _events[i]["id"] == event_id:
+			index = i
+	if index < 0:
+		push_warning("Hud.show_event_ended: event '%s' is not going on." % event_id)
+		return
+	var title: String = _events[index]["title"]
+	_events.remove_at(index)
+	_event_chips().show_events(_events)
+	_event_notice().show_notice(event_id, style.event_end_title.format({"title": title}), style.event_end_body, "", true,
+		style.event_end_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade)
+	_place_notice()
+
+
+## Ids of the events going on, in start order.
+func get_active_events() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for event in _events:
+		ids.append(event["id"])
+	return ids
+
+
+## Texts of the chips under the clock (tests).
+func get_event_chip_texts() -> PackedStringArray:
+	return _event_chips().get_texts()
+
+
+func is_event_notice_visible() -> bool:
+	return _event_notice().visible
+
+
+## Text of the event notice as shown (tests).
+func get_event_notice_text() -> String:
+	return _event_notice().get_text()
+
+
+## Opens (or refreshes) the panel of a hired employee when the player presses E on them
+## (EMP-007). Three tabs: Estado, Asignar tarea, Despedir. [param state] (everything
+## optional; what is missing shows "—"): `name`, `role`, `level`, `status` (ids of the
+## phone's team view), `salary` (lucas), `station_label`, `project_id` (`&""` = none),
+## `project_label`, `projects` (Array of {id, label}: the active projects it can take),
+## `bars` ({dopamine, sleep, stress, rumination}: 0.0-1.0 as in [method set_bar_value],
+## WEL-001), `experience` (0.0-1.0, EMP-011) and `quality_effect` (int, the change of the
+## project's quality after its last workday, EMP-012). A new call is the domain's answer
+## to a pending assign or fire request.
+func show_employee_panel(employee_id: StringName, state: Dictionary) -> void:
+	_employee_panel().open(employee_id, state)
+
+
+## Hides the employee panel without a signal (the employee left, or R1 changes screen).
+func close_employee_panel() -> void:
+	_employee_panel().close_panel()
+
+
+func is_employee_panel_open() -> bool:
+	return _employee_panel().visible
+
+
+## Employee shown in the panel, `&""` while closed.
+func get_employee_panel_id() -> StringName:
+	return _employee_panel().get_employee_id()
+
+
 ## Current strength (0-1) of the dopamine "mystical lucidity" screen effect.
 func get_dopamine_effect_strength() -> float:
 	return _dopamine_strength
@@ -283,6 +398,31 @@ func _quick() -> QuickAccess:
 	return $QuickAccess as QuickAccess
 
 
+func _event_notice() -> EventNotice:
+	return $EventNotice as EventNotice
+
+
+func _event_chips() -> EventChips:
+	return $Margin/Rows/EventChips as EventChips
+
+
+func _employee_panel() -> EmployeePanel:
+	return $EmployeePanel as EmployeePanel
+
+
+## The bars and the clock, without the event chips under them: the notices at the top
+## center only have to dodge what reaches their height.
+func _bars_rect() -> Rect2:
+	var rect: Rect2 = ($Margin/Rows/DopamineRow as Control).get_global_rect()
+	for node: Control in [$Margin/Rows/SleepRow, $Margin/Rows/StressRow, $Margin/Rows/RuminationRow, $Margin/Rows/Status]:
+		rect = rect.merge(node.get_global_rect())
+	return rect
+
+
+func _event_title(event_id: StringName) -> String:
+	return style.event_titles.get(event_id, style.event_unknown_title)
+
+
 func _apply_ui_scale() -> void:
 	var scale_vector := Vector2.ONE * _ui_scale
 	var margin: Control = _margin()
@@ -297,6 +437,12 @@ func _apply_ui_scale() -> void:
 	var quick: Control = _quick()
 	quick.pivot_offset = Vector2(quick.size.x * 0.5, quick.size.y)
 	quick.scale = scale_vector
+	var event_notice: Control = _event_notice()
+	event_notice.pivot_offset = Vector2(event_notice.size.x * 0.5, 0.0)
+	event_notice.scale = scale_vector
+	var panel: Control = _employee_panel()
+	panel.pivot_offset = Vector2(panel.size.x, 0.0)
+	panel.scale = scale_vector
 	_place_notice()
 
 
@@ -306,11 +452,32 @@ func _place_notice() -> void:
 	var notice: Control = _notice()
 	var top: float = NOTICE_TOP
 	_set_notice_top(top)
-	for blocker: Rect2 in [($Margin/Rows as Control).get_global_rect(), _balance().get_global_rect()]:
+	for blocker: Rect2 in [_bars_rect(), _balance().get_global_rect()]:
 		var rect: Rect2 = notice.get_global_rect()
 		if rect.intersects(blocker):
 			top += blocker.end.y + NOTICE_GAP * _ui_scale - rect.position.y
 			_set_notice_top(top)
+	_place_event_notice()
+
+
+## The event notice sits at the top center too: below the 04:00 notice when that one is
+## shown, and below the bars or the balance when a large scale makes it touch them.
+func _place_event_notice() -> void:
+	var event_notice: Control = _event_notice()
+	var top: float = NOTICE_TOP
+	if _notice().visible:
+		top = _notice().get_global_rect().end.y + NOTICE_GAP * _ui_scale - get_global_rect().position.y
+	event_notice.offset_top = top
+	event_notice.offset_bottom = top + NOTICE_BASE_HEIGHT
+	var blockers: Array[Rect2] = [_bars_rect(), _balance().get_global_rect()]
+	if _event_chips().visible:
+		blockers.insert(1, _event_chips().get_global_rect())
+	for blocker: Rect2 in blockers:
+		var rect: Rect2 = event_notice.get_global_rect()
+		if rect.intersects(blocker):
+			top += blocker.end.y + NOTICE_GAP * _ui_scale - rect.position.y
+			event_notice.offset_top = top
+			event_notice.offset_bottom = top + NOTICE_BASE_HEIGHT
 
 
 ## Only offsets are written: position or size would freeze the huge height that the
@@ -439,3 +606,4 @@ func _apply_style() -> void:
 	_balance().apply_style(style)
 	_notice().apply_style(style)
 	_quick().apply_style(style)
+	_employee_panel().apply_style(style)
