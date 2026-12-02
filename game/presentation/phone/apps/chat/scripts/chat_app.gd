@@ -81,6 +81,13 @@ const THEMES: Dictionary = {
 const SECTION_NAMES: Dictionary[StringName, String] = {
 	&"compose": "Redactar", &"chats": "Chats", &"requests": "Solicitudes",
 }
+## Counter on each Mensajes tab: text size, round badge diameter and gap to the tab edge.
+const TAB_BADGE_FONT := 16
+const TAB_BADGE_SIZE := 26
+const TAB_BADGE_GAP := 4
+## Project row nested under a client in Chats: lowest height and vertical padding.
+const PROJECT_ROW_MIN_H := 66.0
+const PROJECT_ROW_PAD := 8.0
 const SECTION_TIPS: Dictionary[StringName, String] = {
 	&"compose": "Redactar mensaje nuevo: ofrece tus servicios a un cliente",
 	&"chats": "Tus chats, agrupados por cliente, con sus proyectos",
@@ -675,16 +682,17 @@ func _build_section_bar(column: VBoxContainer) -> void:
 		tab.focus_mode = Control.FOCUS_ALL
 		tab.add_theme_font_size_override(&"font_size", 17)
 		tab.pressed.connect(open_section.bind(section))
+		# Counter right after the tab text, vertically centered; text and counter are
+		# centered together (see _refresh_sections), so it never covers the text.
 		var badge := PanelContainer.new()
 		badge.name = "Count"
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		badge.offset_right = -2
-		badge.offset_top = -6   # above the tab text, so it never covers "Solicitudes"
-		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 2, Palette.OUTLINE, 10, 0, 5))
-		var count := _label("", 12, _t["badge_text"], true)
+		badge.custom_minimum_size = Vector2(TAB_BADGE_SIZE, TAB_BADGE_SIZE)
+		badge.set_anchors_preset(Control.PRESET_CENTER)
+		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 2, Palette.OUTLINE, TAB_BADGE_SIZE >> 1, 0, 6))
+		var count := _label("", TAB_BADGE_FONT, _t["badge_text"], true)
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		badge.add_child(count)
 		tab.add_child(badge)
 		_section_bar.add_child(tab)
@@ -704,8 +712,24 @@ func _refresh_sections() -> void:
 		var tab: Button = _section_tabs[section]
 		tab.visible = _sections.has(section)
 		var active: bool = section == _section
+		tab.theme_type_variation = &"BoldLabel" if active else &""
+		var badge: PanelContainer = tab.get_node("Count")
+		badge.visible = counts[section] > 0
+		(badge.get_child(0) as Label).text = str(counts[section])
+		# Room for the counter on the right of the content area: the text, centered in
+		# what is left, starts where the group "text + gap + counter" would start.
+		var badge_size: Vector2 = badge.get_combined_minimum_size()
+		var room: float = badge_size.x + TAB_BADGE_GAP if badge.visible else 0.0
+		var text_w: float = tab.get_theme_font(&"font").get_string_size(tab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tab.get_theme_font_size(&"font_size")).x
+		var half: float = (text_w + room) * 0.5
+		badge.offset_left = half - badge_size.x
+		badge.offset_right = half
+		badge.offset_top = -badge_size.y * 0.5
+		badge.offset_bottom = badge_size.y * 0.5
 		for state in [&"normal", &"hover", &"pressed"]:
 			var style := StyleBoxFlat.new()
+			style.content_margin_left = 0
+			style.content_margin_right = room
 			style.bg_color = Color(1, 1, 1, 0.14 if state != &"normal" else (0.08 if active else 0.0))
 			style.border_width_bottom = 5
 			style.border_color = Color.WHITE if active else Color(0, 0, 0, 0)
@@ -717,10 +741,6 @@ func _refresh_sections() -> void:
 		var ink: Color = Color.WHITE if active else _t["sub"]
 		for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
 			tab.add_theme_color_override(color_name, ink)
-		tab.theme_type_variation = &"BoldLabel" if active else &""
-		var badge: PanelContainer = tab.get_node("Count")
-		badge.visible = counts[section] > 0
-		(badge.get_child(0) as Label).text = str(counts[section])
 
 
 ## Conversations of a Mensajes section: Solicitudes holds the requests; Chats holds the
@@ -1365,7 +1385,7 @@ func _project_row(project: Dictionary) -> Button:
 	var row := Button.new()
 	row.name = "Project_%s" % project["id"]
 	_project_rows[project["id"]] = row
-	row.custom_minimum_size = Vector2(0, 66)
+	row.custom_minimum_size = Vector2(0, PROJECT_ROW_MIN_H)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.clip_contents = true
 	row.focus_mode = Control.FOCUS_ALL
@@ -1384,42 +1404,53 @@ func _project_row(project: Dictionary) -> Button:
 		row.draw_line(Vector2(x, 0), Vector2(x, mid), CHATEO, 3.0, true)
 		row.draw_line(Vector2(x, mid), Vector2(x + 16, mid), CHATEO, 3.0, true)
 		row.draw_circle(Vector2(x + 20, mid), 4.0, CHATEO, true, -1.0, true))
-	var hbox := HBoxContainer.new()
-	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hbox.offset_left = 74
-	hbox.offset_right = -16
-	hbox.add_theme_constant_override(&"separation", 10)
-	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(hbox)
+	# The name gets the whole width (up to two lines); deadline, state and "Vence pronto"
+	# go on the line below, so a long state never cuts the name.
 	var texts := VBoxContainer.new()
-	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.name = "Texts"
+	texts.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texts.offset_left = 74
+	texts.offset_right = -16
+	texts.offset_top = PROJECT_ROW_PAD
+	texts.offset_bottom = -PROJECT_ROW_PAD
 	texts.alignment = BoxContainer.ALIGNMENT_CENTER
-	texts.add_theme_constant_override(&"separation", -2)
+	texts.add_theme_constant_override(&"separation", 2)
 	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_child(texts)
+	row.add_child(texts)
 	var summary := _label(project["summary"], 18, _t["text"], true)
-	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	summary.name = "Summary"
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.max_lines_visible = 2
+	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS   # only past two lines
+	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.add_child(summary)
+	var meta := HFlowContainer.new()   # wraps instead of overlapping on a narrow phone
+	meta.name = "Meta"
+	meta.add_theme_constant_override(&"h_separation", 8)
+	meta.add_theme_constant_override(&"v_separation", 2)
+	meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.add_child(meta)
 	var deadline := _label("Entrega: %s" % project["deadline"], 15, _t["muted"], false)
-	deadline.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	texts.add_child(deadline)
-	var side := VBoxContainer.new()
-	side.alignment = BoxContainer.ALIGNMENT_CENTER
-	side.add_theme_constant_override(&"separation", 2)
-	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_child(side)
+	deadline.name = "Deadline"
+	deadline.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	meta.add_child(deadline)
 	var state: StringName = project["state"]
 	var chip := PanelContainer.new()
 	chip.name = "State"
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.size_flags_horizontal = Control.SIZE_SHRINK_END
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chip.add_theme_stylebox_override(&"panel", _box(ContractCard.STATE_COLORS.get(state, ContractCard.FINISHED_COLOR), 2, Palette.OUTLINE, 10, 1, 8))
 	chip.add_child(_label(ContractCard.STATE_TEXT.get(state, String(state)), 15, Palette.OUTLINE, true))
-	side.add_child(chip)
+	meta.add_child(chip)
 	if project.get("near", false):
 		var near := _label("Vence pronto", 14, Palette.BRAND_YELLOW, true)
-		near.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		side.add_child(near)
+		near.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		meta.add_child(near)
+	# A Button does not grow with its children: follow the texts' height.
+	var fit := func() -> void:
+		row.custom_minimum_size.y = maxf(PROJECT_ROW_MIN_H, texts.get_combined_minimum_size().y + PROJECT_ROW_PAD * 2)
+	texts.minimum_size_changed.connect(fit)
+	fit.call()
 	return row
 
 

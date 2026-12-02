@@ -21,6 +21,8 @@ func _initialize() -> void:
 	await _test_retry_old_client()
 	await _test_requests()
 	await _test_stub()
+	await _test_tab_counters()
+	await _test_long_project_names()
 	await _test_layout()
 	await _test_playground()
 	if _failures == 0:
@@ -255,6 +257,87 @@ func _test_stub() -> void:
 	_check(stub.push_request() == &"", "no requests in Freelancer")
 	stub.free()
 	phone.free()
+
+
+## The counters on Redactar / Chats / Solicitudes are readable (>= 16 px) and never
+## cover the tab text.
+func _test_tab_counters() -> void:
+	for size in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
+		var holder := Control.new()
+		holder.size = size
+		root.add_child(holder)
+		var phone: Control = (load(PHONE_PATH) as PackedScene).instantiate()
+		holder.add_child(phone)
+		phone.set_company_stage(&"startup")
+		phone.show_client(&"k9", "Gimnasio Músculo Fino")
+		for i in 12:
+			phone.add_message_request(StringName("r%d" % i), &"k9", "Hola %d" % i)
+		for i in 15:
+			phone.add_chat_message(StringName("m%d" % i), "Panadería La Miga", "Mensaje %d" % i)
+		phone.open_app(&"chateo")
+		await process_frame
+		await process_frame
+		var app: Control = _app(phone)
+		for section in [&"chats", &"requests", &"requests_active"]:
+			if section == &"requests_active":   # bold text when it is the open tab
+				app.open_section(&"requests")
+				await process_frame
+				section = &"requests"
+			var tab: Button = _tab(app, section)
+			var badge: Control = tab.get_node("Count") as Control
+			var count: Label = badge.get_child(0) as Label
+			_check(badge.visible and count.text == str(15 if section == &"chats" else 12), "%dx%d: %s shows its counter" % [size.x, size.y, section])
+			_check(count.get_theme_font_size(&"font_size") >= 16, "%dx%d: %s counter is at least 16 px (is %d)" % [size.x, size.y, section, count.get_theme_font_size(&"font_size")])
+			_check(badge.size.y >= 24.0 and badge.size.x >= badge.size.y - 0.5, "%dx%d: %s badge is proportioned to its number (%s)" % [size.x, size.y, section, badge.size])
+			var text_rect: Rect2 = _tab_text_rect(tab)
+			var badge_rect: Rect2 = Rect2(badge.position, badge.size)
+			_check(not text_rect.grow(-0.5).intersects(badge_rect), "%dx%d: %s counter does not cover the tab text (%s vs %s)" % [size.x, size.y, section, text_rect, badge_rect])
+			_check(badge_rect.position.x - text_rect.end.x <= 10.0, "%dx%d: %s counter sits right after its own text" % [size.x, size.y, section])
+			_check(badge_rect.position.x >= -0.5 and badge_rect.end.x <= tab.size.x + 0.5 and badge_rect.position.y >= -0.5 and badge_rect.end.y <= tab.size.y + 0.5, "%dx%d: %s counter stays inside its tab" % [size.x, size.y, section])
+		holder.free()
+
+
+## Where a tab draws its text, in tab coordinates (centered in the style's content area).
+func _tab_text_rect(tab: Button) -> Rect2:
+	var font: Font = tab.get_theme_font(&"font")
+	var font_size: int = tab.get_theme_font_size(&"font_size")
+	var text_size: Vector2 = font.get_string_size(tab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var style: StyleBox = tab.get_theme_stylebox(&"normal")
+	var left: float = style.get_margin(SIDE_LEFT)
+	var right: float = tab.size.x - style.get_margin(SIDE_RIGHT)
+	var x: float = left + ((right - left) - text_size.x) * 0.5
+	return Rect2(x, (tab.size.y - text_size.y) * 0.5, text_size.x, text_size.y)
+
+
+## A project name under its client is not cut while it fits in two lines, and the state
+## chip never sits on top of it.
+func _test_long_project_names() -> void:
+	for size in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
+		var holder := Control.new()
+		holder.size = size
+		root.add_child(holder)
+		var phone: Control = (load(PHONE_PATH) as PackedScene).instantiate()
+		holder.add_child(phone)
+		phone.add_chat_message(&"c1", "Panadería La Miga", "Hola")
+		phone.show_contract(&"p2", "Panadería La Miga", "Menú digital con fotos de pan", 500, "Viernes", 10, 10, 60, 1, &"ready")
+		phone.show_contract(&"p3", "Panadería La Miga", "Inventario de tornillos y tuercas para la sucursal", 900, "Lunes", 30, 0, 50, 2, &"late")
+		phone.set_contract_hours_left(&"p2", 2.0)
+		phone.open_app(&"chateo")
+		await process_frame
+		await process_frame
+		await process_frame
+		var app: Control = _app(phone)
+		for id in [&"p2", &"p3"]:
+			var row: Control = app.get_project_row(id)
+			var summary: Label = row.find_child("Summary", true, false) as Label
+			_check(summary != null and summary.autowrap_mode != TextServer.AUTOWRAP_OFF and summary.get_visible_line_count() >= summary.get_line_count(), "%dx%d: %s name wraps and is shown whole (%d lines)" % [size.x, size.y, id, summary.get_line_count() if summary else -1])
+			_check(summary.get_line_count() <= 2 and summary.size.y >= summary.get_minimum_size().y - 0.5, "%dx%d: %s name takes at most two lines, all of them drawn" % [size.x, size.y, id])
+			var chip: Control = row.find_child("State", true, false) as Control
+			_check(not summary.get_global_rect().intersects(chip.get_global_rect()), "%dx%d: %s state chip does not overlap the name" % [size.x, size.y, id])
+			var inside: Rect2 = row.get_global_rect().grow(0.5)
+			for node in [summary, chip, row.find_child("Deadline", true, false)]:
+				_check(inside.encloses((node as Control).get_global_rect()), "%dx%d: %s %s fits inside its row" % [size.x, size.y, id, (node as Node).name])
+		holder.free()
 
 
 func _test_layout() -> void:
