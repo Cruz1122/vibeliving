@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b8h63xt8a0geh"
-path="res://.godot/imported/laptop_marca-portatil.png-6af447c1f41d637773a9b9cbd0115fad.ctex"
+uid="uid://2rvnfr0jhbdy"
+path="res://.godot/imported/monitor_without_stand_bake_marco_inferior_con_marca_0.png-a03e34ec821e22c9efa20b0f581b658f.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "ec2819bae6fcd23a44f8ece8e96f29f9"
+"md5": "78395b4fa0c585644e627189003c1e76"
 }
 
 [deps]
 
-source_file="res://game/presentation/_models/products/laptop_marca-portatil.png"
-dest_files=["res://.godot/imported/laptop_marca-portatil.png-6af447c1f41d637773a9b9cbd0115fad.ctex"]
+source_file="res://game/presentation/_models/products/monitor_without_stand_bake_marco_inferior_con_marca_0.png"
+dest_files=["res://.godot/imported/monitor_without_stand_bake_marco_inferior_con_marca_0.png-a03e34ec821e22c9efa20b0f581b658f.ctex"]
 
 [params]
 
