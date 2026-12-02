@@ -5,15 +5,9 @@ extends Control
 ## indicator.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
 
-# Same colors at every tool level, over an opaque dock, so the bar always reads (#141).
-const TRACK_COLOR := Palette.TRACK
-const BORDER_COLOR := Palette.BAR_BORDER
-const ZONE_COLOR := Palette.BUTTON
-const INDICATOR_COLOR := Palette.TEXT
-const INDICATOR_OUTLINE := Palette.OUTLINE
-## Indicator once the attempt of the current crossing was used.
-const INDICATOR_SPENT_COLOR := Color(0.557, 0.533, 0.62)
+## Result marks: same at every tool level, they sit on the dark dock.
 const MARK_COLORS: Dictionary[StringName, Color] = {
 	&"pending": Palette.TEXT_MUTED,
 	&"hit": Palette.BRAND_YELLOW,
@@ -30,6 +24,9 @@ const LABEL_ROOM := 44.0
 const MARK_ROOM := 40.0
 ## Space at each side so the indicator is whole at positions 0 and 1.
 const SIDE_ROOM := 14.0
+## Distance between the diagonal stripes of the zone, and their width.
+const HATCH_SPACING := 14.0
+const HATCH_WIDTH := 3.0
 
 ## Seconds the indicator takes to cross the bar once (GDD, approved).
 @export_range(0.1, 10.0, 0.05, "or_greater") var crossing_seconds: float = 2.0
@@ -50,6 +47,18 @@ var _zone_width: float = 0.0
 var _zone_center: float = 0.5
 var _mark_position: float = 0.0
 var _mark_state: StringName = &""
+## Colors of the tool level, see TIMING_I in tool_styles.gd.
+var _style: Dictionary[StringName, Color] = ToolStyles.TIMING_I
+
+
+## Colors of the tool level. Changes nothing of the session.
+func set_style(style: Dictionary[StringName, Color]) -> void:
+	_style = style
+	queue_redraw()
+
+
+func get_style() -> Dictionary[StringName, Color]:
+	return _style
 
 
 ## Starts over: indicator at the left end, no mark, attempt available.
@@ -161,25 +170,50 @@ func _draw() -> void:
 	# The indicator at 0 and 1 is whole, so the plate sticks out half of it.
 	var side: float = INDICATOR_WIDTH * 0.5 + BORDER
 	var plate: Rect2 = track.grow_individual(side, BORDER, side, BORDER)
-	draw_rect(plate, BORDER_COLOR)
-	draw_rect(plate.grow(-BORDER), TRACK_COLOR)
+	draw_rect(plate, _style[&"border"])
+	draw_rect(plate.grow(-BORDER), _style[&"track"])
 	_draw_zone(track)
 	_draw_mark(track)
 	_draw_indicator(track)
+
+
+## Diagonal stripes inside the zone, as pairs of points (start, end), cut at its
+## sides. The zone is marked by pattern and edges, not by color alone.
+func get_zone_hatch() -> PackedVector2Array:
+	var zone: Rect2 = get_zone_rect()
+	var segments := PackedVector2Array()
+	if zone.size.x <= 0.0 or zone.size.y <= 0.0:
+		return segments
+	var h: float = zone.size.y
+	# Each stripe rises 45 degrees: from (x, bottom) to (x + h, top).
+	var x: float = zone.position.x - h + fposmod(zone.position.x, HATCH_SPACING)
+	while x < zone.end.x:
+		var t0: float = clampf((zone.position.x - x) / h, 0.0, 1.0)
+		var t1: float = clampf((zone.end.x - x) / h, 0.0, 1.0)
+		if t1 > t0:
+			segments.append(Vector2(x + t0 * h, zone.end.y - t0 * h))
+			segments.append(Vector2(x + t1 * h, zone.end.y - t1 * h))
+		x += HATCH_SPACING
+	return segments
 
 
 func _draw_zone(track: Rect2) -> void:
 	var zone: Rect2 = get_zone_rect()
 	if zone.size.x <= 0.0:
 		return
-	draw_rect(zone, ZONE_COLOR if _running else ZONE_COLOR.darkened(0.45))
+	var zone_color: Color = _style[&"zone"]
+	var hatch_color: Color = _style[&"hatch"]
+	draw_rect(zone, zone_color if _running else zone_color.darkened(0.45))
+	var hatch: PackedVector2Array = get_zone_hatch()
+	if not hatch.is_empty():
+		draw_multiline(hatch, hatch_color if _running else hatch_color.darkened(0.45), HATCH_WIDTH)
 	for x in [zone.position.x, zone.end.x]:
-		draw_line(Vector2(x, track.position.y - BORDER), Vector2(x, track.end.y + BORDER), Palette.TEXT, 3.0)
+		draw_line(Vector2(x, track.position.y - BORDER), Vector2(x, track.end.y + BORDER), _style[&"zone_edge"], 3.0)
 	var font: Font = get_theme_font(&"font", &"Button")
 	var text: String = get_zone_text()
 	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x
 	var x: float = clampf(zone.get_center().x - width * 0.5, 0.0, maxf(size.x - width, 0.0))
-	draw_string(font, Vector2(x, LABEL_ROOM - 16.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, Palette.TEXT)
+	draw_string(font, Vector2(x, LABEL_ROOM - 16.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, _style[&"label"])
 
 
 func _draw_indicator(track: Rect2) -> void:
@@ -187,8 +221,8 @@ func _draw_indicator(track: Rect2) -> void:
 	var spent: bool = not _running or is_attempt_spent()
 	var body := Rect2(x - INDICATOR_WIDTH * 0.5, track.position.y, INDICATOR_WIDTH, track.size.y)
 	body = body.grow_individual(0.0, INDICATOR_OVERHANG, 0.0, INDICATOR_OVERHANG)
-	draw_rect(body.grow_individual(3.0, 2.0, 3.0, 2.0), INDICATOR_OUTLINE)
-	draw_rect(body, INDICATOR_SPENT_COLOR if spent else INDICATOR_COLOR)
+	draw_rect(body.grow_individual(3.0, 2.0, 3.0, 2.0), _style[&"indicator_outline"])
+	draw_rect(body, _style[&"indicator_spent"] if spent else _style[&"indicator"])
 
 
 ## The shape changes with the result, not only the color.
@@ -198,7 +232,7 @@ func _draw_mark(track: Rect2) -> void:
 	var color: Color = MARK_COLORS[_mark_state]
 	var x: float = track.position.x + _mark_position * track.size.x
 	var c := Vector2(x, track.end.y + BORDER + MARK_ROOM * 0.5)
-	draw_line(Vector2(x, track.position.y), Vector2(x, track.end.y), INDICATOR_OUTLINE, 8.0)
+	draw_line(Vector2(x, track.position.y), Vector2(x, track.end.y), _style[&"indicator_outline"], 8.0)
 	draw_line(Vector2(x, track.position.y), Vector2(x, track.end.y), color, 4.0)
 	match _mark_state:
 		&"hit":

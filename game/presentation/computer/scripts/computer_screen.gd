@@ -6,6 +6,8 @@ extends Control
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
+const GradientPanel = preload("res://game/presentation/computer/scripts/gradient_panel.gd")
+const ToolIcon = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 
 ## The player pressed Enter with the indicator at [param indicator_position] (0.0 left
 ## end, 1.0 right end). At most one per crossing.
@@ -30,6 +32,9 @@ const RESULT_TEXTS: Dictionary[StringName, String] = {
 	&"hit": "¡Acierto!",
 	&"miss": "Fallo",
 }
+## Fonts tried, in order, for the terminal look of level II. System fonts: nothing is
+## shipped; if none is installed the default font is used.
+const TERMINAL_FONTS: PackedStringArray = ["Consolas", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "Courier New", "monospace"]
 const RESULT_COLORS: Dictionary[StringName, Color] = {
 	&"": Palette.TEXT_MUTED,
 	&"pending": Palette.TEXT_MUTED,
@@ -65,9 +70,13 @@ var _feedback: StringName = &""
 var _shown_frame: int = -1
 var _bars_tween: Tween
 var _flash_tween: Tween
+var _terminal_theme: Theme
 
-@onready var _title_bar: PanelContainer = %TitleBar
+@onready var _monitor: Control = %Monitor
+@onready var _title_bar: GradientPanel = %TitleBar
+@onready var _tool_icon: ToolIcon = %ToolIcon
 @onready var _tool_name: Label = %ToolLabel
+@onready var _dock: PanelContainer = %Dock
 @onready var _contract_header: Label = %ContractLabel
 @onready var _close_button: Button = %CloseButton
 @onready var _app: PanelContainer = %ControlTowerApp
@@ -86,6 +95,7 @@ func _ready() -> void:
 	_shown_frame = Engine.get_process_frames()
 	_close_button.pressed.connect(func() -> void: computer_close_requested.emit())
 	_flash.hide()
+	_title_bar.set_content_margins(18, 0, 12, 0)
 	_apply_tool()
 	_bar.set_zone(_zone_width, _zone_center)
 	_apply_contract()
@@ -270,7 +280,8 @@ func get_contract_id() -> StringName:
 	return _contract_id
 
 
-## Tool look 0-3 (clamped with a warning). Changes only the look, see tool_styles.gd.
+## Tool look 0-3 (clamped with a warning). Repaints the same nodes: the session, the
+## values, the monitor frame and the layout stay as they were. See tool_styles.gd.
 func set_tool_level(level: int) -> void:
 	if level < 0 or level >= ToolStyles.LEVELS.size():
 		push_warning("ComputerScreen.set_tool_level: %d clamped to 0-3." % level)
@@ -331,14 +342,39 @@ func _drop_pending() -> void:
 func _apply_tool() -> void:
 	var tool: Dictionary = ToolStyles.LEVELS[_tool_level]
 	_tool_name.text = tool["name"]
-	var box := StyleBoxFlat.new()
-	box.bg_color = tool["bar"]
-	box.corner_radius_top_left = 14
-	box.corner_radius_top_right = 14
-	box.content_margin_left = 24
-	box.content_margin_right = 12
-	_title_bar.add_theme_stylebox_override(&"panel", box)
-	_app.set_style(tool["dashboard"])
+	_tool_icon.level = _tool_level
+	_title_bar.set_fill(PackedColorArray(tool["chrome"]), Vector2(1, 0))
+	var dock := StyleBoxFlat.new()
+	dock.bg_color = tool["dock"]
+	dock.content_margin_left = 32
+	dock.content_margin_right = 32
+	dock.content_margin_top = 16
+	dock.content_margin_bottom = 20
+	dock.corner_radius_bottom_left = 14
+	dock.corner_radius_bottom_right = 14
+	var line: Color = tool["dock_line"]
+	if line.a > 0.0:
+		dock.border_color = line
+		dock.border_width_top = 3
+	_dock.add_theme_stylebox_override(&"panel", dock)
+	_bar.set_style(tool["timing"])
+	_app.set_style(tool["dashboard"], tool["look"])
+	_monitor.theme = _get_terminal_theme() if tool["mono"] else null
+
+
+## Monospaced fonts for the whole monitor (terminal look). Built once.
+func _get_terminal_theme() -> Theme:
+	if _terminal_theme == null:
+		var mono := SystemFont.new()
+		mono.font_names = TERMINAL_FONTS
+		var bold := FontVariation.new()
+		bold.base_font = mono
+		bold.variation_embolden = 0.7
+		_terminal_theme = Theme.new()
+		_terminal_theme.default_font = mono
+		for type in [&"BoldLabel", &"Button"]:
+			_terminal_theme.set_font(&"font", type, bold)
+	return _terminal_theme
 
 
 func _apply_contract() -> void:
