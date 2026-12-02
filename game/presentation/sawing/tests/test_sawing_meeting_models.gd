@@ -130,24 +130,23 @@ func _test_speaker_gestures_with_bones() -> void:
 		backdrop.set_active_speaker(NAMES[1])
 		backdrop.advance(1.0)
 		var ranges: Array = []
-		var heads: Array = []
+		var head_start: Quaternion = _bone_rotation(backdrop, 1, &"head")
+		var head_far: float = 0.0
 		for i in backdrop.get_figure_count():
 			ranges.append([INF, -INF])
-			heads.append([INF, -INF])
 		for step in 40:
 			backdrop.advance(0.05)
 			for i in backdrop.get_figure_count():
 				var arm: float = _bone_angle(backdrop, i, &"upper_arm.R") + _bone_angle(backdrop, i, &"forearm.R")
 				ranges[i] = [minf(ranges[i][0], arm), maxf(ranges[i][1], arm)]
-				var head: float = _bone_angle(backdrop, i, &"head")
-				heads[i] = [minf(heads[i][0], head), maxf(heads[i][1], head)]
+			head_far = maxf(head_far, _quat_diff(head_start, _bone_rotation(backdrop, 1, &"head")))
 		var speaker: float = ranges[1][1] - ranges[1][0]
 		var others: float = 0.0
 		for i in ranges.size():
 			if i != 1:
 				others = maxf(others, ranges[i][1] - ranges[i][0])
 		_check(speaker > 0.3 and others < speaker * 0.35, "%s: the speaker's arm bones gesture (%.2f rad), the others barely (%.2f)" % [room_context, speaker, others])
-		_check(heads[1][1] - heads[1][0] > 0.05, "%s: the speaker's head bone moves while talking" % room_context)
+		_check(head_far > 0.05, "%s: the speaker's head bone moves while talking (%.2f rad)" % [room_context, head_far])
 		backdrop.get_parent().free()
 
 
@@ -315,6 +314,18 @@ func _bone_basis(backdrop: Control, i: int, bone: StringName) -> Basis:
 	return (skeleton.global_basis * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).basis).orthonormalized()
 
 
+func _bone_rotation(backdrop: Control, i: int, bone: StringName) -> Quaternion:
+	var skeleton: Skeleton3D = backdrop.get_figure_skeleton(i)
+	return skeleton.get_bone_pose_rotation(skeleton.find_bone(bone))
+
+
+## Angle between two rotations, stable near zero (angle_to uses acos, which is
+## only precise to ~1e-3 rad there).
+func _quat_diff(a: Quaternion, b: Quaternion) -> float:
+	var q: Quaternion = a.inverse() * b
+	return 2.0 * asin(minf(1.0, Vector3(q.x, q.y, q.z).length()))
+
+
 ## Angle of bone [param bone]'s local rotation (radians), to measure motion.
 func _bone_angle(backdrop: Control, i: int, bone: StringName) -> float:
 	var skeleton: Skeleton3D = backdrop.get_figure_skeleton(i)
@@ -354,7 +365,7 @@ func _bone_snapshot(backdrop: Control) -> Array:
 func _snapshot_diff(a: Array, b: Array) -> float:
 	var worst: float = 0.0
 	for i in a.size():
-		worst = maxf(worst, (a[i] as Quaternion).angle_to(b[i]))
+		worst = maxf(worst, _quat_diff(a[i], b[i]))
 	return worst
 
 

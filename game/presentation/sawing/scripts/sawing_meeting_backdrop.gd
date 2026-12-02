@@ -30,7 +30,7 @@ const REACTIONS: Array[StringName] = [&"awkward_silence", &"looks", &"question",
 ## R3 model ids this view knows (game/presentation/_models/README.md, «Reparto»).
 ## Seat i of a room is played by CAST[i % size]. # PROVISIONAL (R1: casting)
 const PROJECT_CAST: Array[StringName] = [&"exec_f1", &"exec_m2", &"exec_m1", &"exec_f2"]
-const DAILY_CAST: Array[StringName] = [&"employee_f1", &"employee_m1", &"employee_m2", &"employee_f2"]
+const DAILY_CAST: Array[StringName] = [&"employee_m2", &"employee_f1", &"employee_m1", &"employee_f2"]
 const MODEL_IDS: Array[StringName] = [
 	&"exec_m1", &"exec_m2", &"exec_f1", &"exec_f2",
 	&"employee_m1", &"employee_m2", &"employee_f1", &"employee_f2",
@@ -55,6 +55,9 @@ const ARM_REST := 0.42
 ## The seated frame leaves the hands on the lap, at the height of the table edge:
 ## the forearms lift this much (radians) so the hands rest on the table top.
 const FOREARM_LIFT := 0.32
+## Listeners look at the speaker blended this much toward the camera (0 = straight
+## at the speaker), so the faces stay in three-quarters. # PROVISIONAL (R5)
+const LISTEN_TO_CAMERA := 0.5
 
 ## Colors sampled from R3's models (table, chair, laptop, plants, lamps) so the room
 ## matches them. Clothes come with the models: suits and blouses in dark and cool
@@ -385,7 +388,8 @@ func _pose_figure(i: int, k: float) -> void:
 		t_lean = 0.06
 		t_talk = 1.0
 	elif speaking >= 0:
-		look = _head_point(speaking)
+		# Toward the speaker, but partly toward the player so the faces stay in view.
+		look = _head_point(speaking).lerp(cam, LISTEN_TO_CAMERA)
 	elif _active != "":
 		look = cam   # the player speaks
 	else:
@@ -795,7 +799,7 @@ func _build_daily() -> void:
 	var rug_z: float = -2.4 if modelled else -2.0
 	_cyl(_room, 1.9, 1.9, 0.02, Vector3(0, 0.01, rug_z), UPHOLSTERY, 12)
 	_cyl(_room, 1.6, 1.6, 0.025, Vector3(0, 0.012, rug_z), UPHOLSTERY.lightened(0.18), 12)
-	_build_whiteboard(Vector3(-0.2, 1.7, -4.56))
+	_build_whiteboard(Vector3(-0.2, 2.1 if modelled else 1.7, -4.56))
 	_build_clock(Vector3(1.95, 2.35, -4.57))
 	_build_day_window(Vector3(-3.68, 1.7, -2.4))
 	# Poster and a shelf on the right wall, books in the employees' colors.
@@ -818,24 +822,26 @@ func _build_daily() -> void:
 	fill.name = "WindowLight"
 
 
-## Two of R3's computer desks pushed together; the player sits at the near side.
+## Two of R3's computer desks side by side between the player and the team: the two
+## in the middle face the player, the two at the ends sit in three-quarters.
 func _build_desk_pod() -> void:
-	_cam_base = Vector3(0, 1.24, -0.75)
-	_cam_target = Vector3(0, 0.9, -4.2)
+	_cam_base = Vector3(0, 1.24, -0.6)
+	_cam_target = Vector3(0, 1.0, -4.2)
 	var group := Node3D.new()
 	group.name = "DailyTable"
-	group.position = Vector3(0, 0, -2.4)
+	group.position = Vector3(0, 0, -2.6)
 	_room.add_child(group)
 	_tables.append(group)
 	for i in 2:
-		var desk: Node3D = _place(group, &"computer_desk", Vector3(-0.335 + i * 0.67, 0, 0), 90.0)
+		# Turned so the front of each desk (no rear bar) faces the team.
+		var desk: Node3D = _place(group, &"computer_desk", Vector3(-0.625 + i * 1.25, 0, 0), 180.0)
 		desk.name = "ComputerDesk%d" % i
 	var top: float = 0.76
-	# Donuts on a tray in the middle, a lamp and a succulent at the corners.
-	_box(_room, Vector3(0.36, 0.03, 0.26), Vector3(0, top + 0.015, -2.25), TERRACOTTA.lightened(0.3))
+	# Donuts on a tray in the middle.
+	_box(_room, Vector3(0.36, 0.03, 0.26), Vector3(0, top + 0.015, -2.42), TERRACOTTA.lightened(0.3))
 	var icing: Array[Color] = [Palette.DOPAMINE, Color(0.45, 0.25, 0.15), Palette.BRAND_YELLOW]
 	for i in icing.size():
-		_donut(Vector3(-0.1 + i * 0.1, top + 0.05, -2.25 + (i % 2) * 0.05), icing[i])
+		_donut(Vector3(-0.1 + i * 0.1, top + 0.05, -2.42 + (i % 2) * 0.05), icing[i])
 	# Lounge corner next to the beanbag: coffee table with a lamp, a succulent, mugs.
 	var low: float = 0.39
 	if _place(_room, &"coffee_table", Vector3(1.85, 0, -3.75)) == null:
@@ -851,7 +857,7 @@ func _build_desk_pod() -> void:
 		_room.add_child(mug)
 		_mug_body(mug, [IVORY, EMP_BLUE][i])
 	_place(_room, &"floor_lamp", Vector3(3.3, 0, -4.2), -130.0)
-	_pendant(Vector3(0, 2.35, -2.4), 2.6, 1.6)
+	_pendant(Vector3(0, 2.45, -2.6), 2.6, 1.6)
 
 
 func _build_primitive_daily_table() -> void:
@@ -994,12 +1000,13 @@ func _screen_glow(model: Node3D, mesh_name: String, a: Color, b: Color, energy: 
 func _seats() -> Array:
 	if _modelled():
 		if context == &"daily":
-			# Around the two desks (x -0.67..0.67, z -1.775..-3.025), 30 cm from the edge.
+			# Behind the two desks (x -1.25..1.25, z -2.265..-2.935), 30 cm from the
+			# edge, facing the player; the two at the corners in three-quarters.
 			return [
-				[Vector3(-0.37, 0, -3.325), Vector3(-0.37, 0, 0)],
-				[Vector3(0.37, 0, -3.325), Vector3(0.37, 0, 0)],
-				[Vector3(-0.97, 0, -2.55), Vector3(0, 0, -2.55)],
-				[Vector3(0.97, 0, -2.55), Vector3(0, 0, -2.55)],
+				[Vector3(-0.42, 0, -3.235), Vector3(-0.1, 0, -0.6)],
+				[Vector3(0.42, 0, -3.235), Vector3(0.1, 0, -0.6)],
+				[Vector3(-1.32, 0, -3.05), Vector3(0, 0, -1.0)],
+				[Vector3(1.32, 0, -3.05), Vector3(0, 0, -1.0)],
 			]
 		# Around the oval table (x -0.55..0.55, z -1.6..-4.4).
 		return [
