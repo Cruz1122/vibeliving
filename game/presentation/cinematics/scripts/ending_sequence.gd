@@ -104,7 +104,23 @@ func _ready() -> void:
 	visible = false
 	_advance_hint.visible = allow_advance
 	_stage.reduce_motion = reduce_motion
+	_apply_interface_palette()
 	_show_screen(&"")
+
+
+## The interface over the sets (subtitles, advance hint) takes its colors from the
+## shared palette at runtime, so a change of the theme reaches it without editing
+## the scene. The 3D sets keep their own colors.
+func _apply_interface_palette() -> void:
+	for panel: Control in [_subtitle_panel, _advance_hint]:
+		var box := panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+		if box == null:
+			continue
+		box = box.duplicate() as StyleBoxFlat
+		box.bg_color = Color(Palette.PANEL, box.bg_color.a)
+		box.border_color = Palette.PANEL_BORDER
+		panel.add_theme_stylebox_override(&"panel", box)
+	_subtitle.add_theme_color_override(&"font_color", Palette.TEXT)
 
 
 ## Plays the whole ending with `script`: an EndingScriptData resource (#148) or
