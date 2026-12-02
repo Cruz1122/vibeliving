@@ -35,12 +35,12 @@ The vibecoding screen **displays** the dashboard the player is building ("Torre 
 
 | `tool_level` | Tool (GDD table 10) | What changes |
 |---|---|---|
-| `0` | I — Optical Studio con Copassanger (also the contingency look) | Light, plain dashboard; blue title bar; lens icon. |
-| `1` | II — OpenVibe desde la terminal | Dark dashboard, monospaced font, square corners; terminal icon. |
-| `2` | III — Vibex | Violet-magenta gradient, glass cards, gradient buttons, "AI-Powered" badge; hexagon icon. |
-| `3` | IV — Pointer con Clawd | Intense five-stop gradient, glowing cards, sparkles and badge; pointer-and-claw icon. |
+| `0` | I — Optical Studio con Copassanger (also the contingency look) | The base look; lens icon. |
+| `1` | II — OpenVibe desde la terminal | Monospaced font and square corners; terminal icon. |
+| `2` | III — Vibex | "AI-Powered" badge and rounder cards; hexagon icon. |
+| `3` | IV — Pointer con Clawd | Badge and drawn sparkles next to the title; pointer-and-claw icon. |
 
-The dashboard has the same parts, texts and layout at every level (GDD figure 2, VIB-020). Only colors, fills, corners, font, the title bar, the tool icon (UIX-012) and the palette of the timing bar change; the monitor frame (the computer model), the size and every value stay (VIB-021). The styles live in `scripts/tool_styles.gd`; all colors are `# PROVISIONAL (R5: final palette)`. The tools and icons are fictional and drawn in code: none copies a real product. Contingency uses level `0` (`ToolStyles.CONTINGENCY_LEVEL`).
+The dashboard has the same parts, texts and layout at every level (GDD figure 2, VIB-020). Team comment of 2/12 ("too many colors", "too much contrast"): the computer interface and the four dashboards use only the short palette of the theme (`BACKGROUND`, `PANEL`, `PANEL_BORDER`, the action green `BUTTON`/`ACCENT`, `TEXT`, `TEXT_MUTED`), plain fills, no gradients and borders of 1-2 px. Each tool keeps one identity that is not a color (font, badge, sparkles, corners), plus its name and icon in the title bar (UIX-012); the timing bar is the same at every level. This replaces the colors and gradients of GDD table 10 for levels I, III and IV (pending R5). The monitor frame (the computer model), the size and every value stay (VIB-021). The styles live in `scripts/tool_styles.gd`; all colors are `# PROVISIONAL (R5: final palette)`. The tools and icons are fictional and drawn in code: none copies a real product. Contingency uses level `0` (`ToolStyles.CONTINGENCY_LEVEL`).
 
 ### Public methods (root node)
 
@@ -128,7 +128,7 @@ All methods only change what is shown. Setters may be called before the node is 
 | Elucubration: every press a hit, and whether the zone changes while it lasts | R2 / R5 | The screen only paints it. The stub counts every press as a hit and freezes the width. |
 | Session during the pause of the phone or other overlays | R1 | Hiding the screen stops the indicator. |
 | Screen size | R5 / R3 | 1600 × 1000 px (16:10). |
-| Final palette of the four tool styles | R5 | Approximated from GDD figure 2 (`tool_styles.gd`). |
+| Final palette of the four tool styles | R5 | Short theme palette for all four, after the team comment of 2/12 (`tool_styles.gd`); GDD table 10 asks for light, dark and gradient looks. |
 | Terminal font of level II | R5 | Monospaced **system** font (Consolas, DejaVu Sans Mono…); nothing is shipped. Falls back to the default font if none is installed. |
 | Text of the badge | R5 | "AI-Powered", as written in VIB-020 (diegetic parody, not translated). |
 
@@ -141,7 +141,7 @@ All methods only change what is shown. Setters may be called before the node is 
 - [x] **Edge case:** holding Enter 10 s emits 1 attempt; hammering it 10 s emits 5, one per crossing; a 7 s hitch does not bank attempts.
 - [x] **Edge case:** no contract, no zone, closed session, 04:00 block or hidden screen emit no attempts.
 - [x] **Module can be reused without the main scene:** `computer_screen.tscn` and `computer_playground.tscn` open with `--headless --quit-after 60` without errors; 10 attempts against the stub give 10 matching results.
-- [x] **Tool styles (#141):** four styles told apart by background, font and gradients; same nodes, texts, frame and session after each change; zone one flat `Palette.BUTTON` green at every level (no hatch, gradient or shader, same color over time and while sliding); contrast of the bar and of the dashboard texts measured per level; the playground selector I-IV keeps the same `SubViewport` texture.
+- [x] **Tool styles (#141):** four styles told apart by font, badge, sparkles and corners, every color of the interface from the theme palette (checked on every painted node and on the hit and miss flash); same nodes, texts, frame and session after each change; zone one flat `Palette.BUTTON` green at every level (no hatch, gradient or shader, same color over time and while sliding); contrast of the bar and of the dashboard texts measured per level; the playground selector I-IV keeps the same `SubViewport` texture.
 - [x] **Zone resize and elucubration (#141 review):** the painted width slides from the old to the new width around a fixed center and ends exactly on it; the label reads the new width at once; `reduce_motion`, hidden screen and the first zone jump; elucubration paints the whole bar with flat `Palette.RUMINATION` and its label at the four levels (contrast printed), Enter still only emits the position; the playground stub narrows on hits, widens on misses, gives less work when wide, and its switch turns elucubration on.
 - [ ] **Compatible with current consumers:** R1 drives the screen only with the methods and signals above (#110); R3 renders it in a `SubViewport` (#20).
 
@@ -163,3 +163,4 @@ All methods only change what is shown. Setters may be called before the node is 
 | 2026-12-01 | Four tool styles (#141): `set_tool_level` repaints in place and keeps the session; tool icon, terminal font, gradients and badge; timing bar palette per level with a hatched zone. No signature changed. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-01 | Zone resize and elucubration (#141 review): added `set_elucubration_active`, `is_elucubration_active` and `zone_resize_seconds`; `set_zone` now slides the painted width (the received one is used at once). No signature changed. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-02 | Flat green zone (#141, team comment): the zone is one flat `Palette.BUTTON` at the four levels, without hatch; elucubration is flat too. Removed the test helper `%TimingBar.get_zone_hatch()`. No signal or method of the screen changed. | _this PR_ | Pending R1, R2, R5 |
+| 2026-12-02 | Short palette (#141, team comment): the computer interface and the four dashboards use only the theme palette, without gradients or colored accents; one identity per tool that is not a color; one timing bar style for all levels (`ToolStyles.TIMING`); hit in the action green, miss in text color. No signal or method of the screen changed. | _this PR_ | Pending R1, R2, R5 |
