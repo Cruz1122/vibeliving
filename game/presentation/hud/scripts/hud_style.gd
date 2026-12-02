@@ -4,6 +4,9 @@ extends Resource
 ## Edit hud_style_default.tres in the Inspector, or assign another HudStyle to
 ## Hud.style (for example a "reduced motion" preset) without touching code.
 ## All values are PROVISIONAL (R5: HUD feel) unless stated otherwise.
+## Bar effects follow the team decision of 1/12 (R5 must record it against the GDD):
+## dopamine grows with the value, rumination only at 100 %, sleep and stress have no
+## effect, only their color and icon.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
@@ -12,10 +15,36 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
 ## Size of the percentage drawn inside each bar.
 @export_range(10, 40, 1) var percent_font_size: int = 18
-## Turns off every moving effect (iridescence, stress pulse, eyelids, aurora flow,
-## waves, chromatic aberration).
-## Tints stay, so the information is still shown.
+## Turns off every moving effect (dopamine iridescence, aurora flow, waves, chromatic
+## aberration, rumination shine, sparkles, spinning models).
+## Still tints and glows stay, so the information is still shown.
 @export var reduce_motion: bool = false
+## Kept for R2/R5 (danger level of sleep and stress). It changes nothing on screen: the
+## bars and icons keep their first colors and shapes (user decisions of 2/12).
+## # PROVISIONAL (R5: danger level of sleep and stress)
+@export_range(0.0, 1.0, 0.01) var danger_alert_start: float = 0.75
+
+@export_group("Scale")
+## Range accepted by Hud.set_ui_scale (the option lives in the menus).
+## # PROVISIONAL (R5: HUD scale range)
+@export_range(0.3, 1.0, 0.05) var ui_scale_min: float = 0.6
+@export_range(1.0, 2.0, 0.05) var ui_scale_max: float = 1.25
+
+@export_group("Status and notice")
+## Balance color below zero. It only reinforces the minus sign. # PROVISIONAL (R5: debt color)
+@export var debt_color: Color = Color(1.0, 0.64, 0.58)
+## Texts of the 04:00 notice; {time} is the hour received. # PROVISIONAL (R5: notice texts)
+@export var lock_notice_title: String = "Son las {time}: se acabó el día"
+@export var lock_notice_body: String = "El reloj se detuvo. Duerme para continuar."
+## Seconds of the notice fade-in (0 = instant). # PROVISIONAL (R5: notice animation)
+@export_range(0.0, 2.0, 0.05) var lock_notice_fade: float = 0.25
+
+@export_group("Quick access models")
+## Pixels of the small SubViewport each occupied slot renders its model into.
+## # PROVISIONAL (R5: preview resolution)
+@export_range(32, 128, 8) var quick_preview_resolution: int = 96
+## Radians per second of the slow spin of the models. # PROVISIONAL (R5: preview spin)
+@export_range(0.0, 3.0, 0.05) var quick_preview_spin_speed: float = 0.6
 
 @export_group("Dopamine iridescence")
 ## Colors of the iridescent fill, left to right (it loops while scrolling).
@@ -30,8 +59,9 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 1.0, 0.01) var rainbow_shimmer_max: float = 0.8
 
 @export_group("Dopamine screen effect")
-## Dopamine value where the screen starts its "mystical lucidity" effect. Grows up to 100 %.
-@export_range(0.0, 1.0, 0.01) var dopamine_screen_start: float = 0.7
+## Dopamine value where the screen effect starts. It grows with the value up to 100 %
+## (decision of 1/12: from low values on).
+@export_range(0.0, 1.0, 0.01) var dopamine_screen_start: float = 0.0
 ## Opacity of the iridescent aurora around the screen border (at 100 %).
 @export_range(0.0, 1.0, 0.01) var dopamine_aura_alpha: float = 0.7
 ## Turns per second of the aurora flowing around the border.
@@ -53,32 +83,14 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Seconds of one slow breath of the whole effect.
 @export_range(0.5, 20.0, 0.1) var dopamine_breath_period: float = 5.0
 ## How fast the effect fades in or out (strength per second).
-@export_range(0.1, 10.0, 0.1) var dopamine_fade_speed: float = 1.0
+@export_range(0.1, 100.0, 0.1) var dopamine_fade_speed: float = 1.0
 
-@export_group("Stress")
-## Stress value at or above which the red tint is shown. From the GCD: 100 %.
-@export_range(0.0, 1.0, 0.01) var stress_tint_threshold: float = 1.0
-@export var stress_tint_color: Color = Color(0.941, 0.227, 0.227)
-@export_range(0.0, 1.0, 0.01) var stress_tint_base_alpha: float = 0.22
-@export_range(0.0, 1.0, 0.01) var stress_tint_edge_alpha: float = 0.6
-## Stress value where the red glow starts creeping in from the screen edges.
-## It grows (wider, stronger, faster throb) up to the full tint at the threshold.
-@export_range(0.0, 1.0, 0.01) var stress_edge_start: float = 0.4
-## How fast the edge glow follows the stress value (strength per second).
-@export_range(0.1, 10.0, 0.1) var stress_edge_fade_speed: float = 2.0
-
-@export_group("Rumination")
-## Wave height (pixels) of the liquid surface of the rumination bar, and how fast
-## the waves travel.
-@export_range(0.0, 12.0, 0.5) var liquid_wave_px: float = 5.0
-@export_range(0.0, 5.0, 0.05) var liquid_wave_speed: float = 1.0
-## Extra wave height right after the level changes (it settles in about a second).
-@export_range(0.0, 20.0, 0.5) var liquid_slosh_px: float = 6.0
-## Rumination value that makes the ethereal sparkles appear once (100 % by
-## default). They appear again only after the bar drops below this value and
-## reaches it again.
-@export_range(0.0, 1.0, 0.01) var rumination_sparkle_threshold: float = 1.0
-## Number of sparkles in the burst and seconds each one lives.
+@export_group("Rumination at 100 %")
+## Glow of the full rumination bar at the peak of its slow shine.
+@export_range(0.0, 1.0, 0.01) var rumination_full_glow: float = 0.45
+## Speed of the shine, the inner light and the bubbles of the full bar.
+@export_range(0.0, 5.0, 0.05) var rumination_shine_speed: float = 1.0
+## Number of sparkles in the one-shot burst and seconds each one lives.
 @export_range(10, 400, 1) var rumination_sparkle_amount: int = 50
 @export_range(1.0, 10.0, 0.1) var rumination_sparkle_lifetime: float = 5.0
 ## Overall sparkle opacity (1 = full brightness) and size range of each sparkle.
@@ -89,31 +101,6 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export var rumination_sparkle_colors: Array[Color] = [
 	Color(0.84, 0.74, 1.0), Color(1.0, 0.72, 0.9), Color(1.0, 0.9, 0.6), Color(0.7, 0.95, 1.0),
 ]
-## Stress value where the bar starts to throb. Pulse grows up to 100 %.
-@export_range(0.0, 1.0, 0.01) var stress_pulse_start: float = 0.5
-## Beats per second at the start and at 100 %.
-@export_range(0.0, 10.0, 0.05) var stress_pulse_min_hz: float = 0.8
-@export_range(0.0, 10.0, 0.05) var stress_pulse_max_hz: float = 3.0
-## Extra bar size and brightness at the peak of a beat (at 100 %).
-@export_range(0.0, 0.5, 0.01) var stress_pulse_scale: float = 0.08
-@export_range(0.0, 1.0, 0.01) var stress_pulse_glow: float = 0.12
-## Color the bar shifts to on each beat, in sync with the pulse.
-@export var stress_pulse_color: Color = Color(0.85, 0.0, 0.05)
-## How far the bar moves toward stress_pulse_color at the peak of a beat (at 100 %).
-@export_range(0.0, 1.0, 0.01) var stress_pulse_redden: float = 0.85
-
-@export_group("Sleep")
-## Sleep value where the screen starts going dark blue. Effect grows up to 100 %.
-@export_range(0.0, 1.0, 0.01) var sleep_effect_start: float = 0.6
-@export var sleep_tint_color: Color = Color(0.05, 0.11, 0.36)
-@export_range(0.0, 1.0, 0.01) var sleep_tint_base_alpha: float = 0.45
-@export_range(0.0, 1.0, 0.01) var sleep_tint_edge_alpha: float = 0.55
-## How far the eyelids close at 100 % (0 = never, 1 = fully closed).
-@export_range(0.0, 1.0, 0.01) var sleep_eyelid_max: float = 0.85
-## Seconds of one slow "falling asleep" eyelid cycle.
-@export_range(0.5, 20.0, 0.1) var sleep_blink_period: float = 4.0
-## How fast the sleep effect fades in or out (strength per second).
-@export_range(0.1, 10.0, 0.1) var sleep_fade_speed: float = 1.5
 
 
 ## Looping gradient texture built from [member rainbow_colors], shared by the

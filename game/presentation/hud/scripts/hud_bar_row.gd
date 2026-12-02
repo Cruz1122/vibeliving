@@ -2,30 +2,33 @@ extends HBoxContainer
 ## One HUD row: icon, outlined name and a pill bar with the percentage inside.
 ## Internal to hud.tscn; the HUD root is the only public API
 ## (docs/contracts/presentation_hud.md). Effect parameters come from HudStyle.
+## Effects follow the team decision of 1/12: RAINBOW grows with the value (dopamine),
+## FULL_SHINE only plays while the HUD turns it on at 100 % (rumination), and rows
+## without effect (sleep, stress) only change color and icon with the alert level.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
 const BarIcon = preload("res://game/presentation/hud/scripts/hud_bar_icon.gd")
 
 ## Animated effect of this bar. Its parameters live in HudStyle.
-enum Effect { NONE, RAINBOW, PULSE, LIQUID }
+enum Effect { NONE, RAINBOW, FULL_SHINE }
 
 @export var display_name: String = ""
 @export var icon_kind: BarIcon.Kind = BarIcon.Kind.BRAIN
 @export var fill_color: Color = Color.WHITE
 @export var effect: Effect = Effect.NONE
-## Fill color while the row is critical (transparent = no change).
+## Bar and icon color while the row is in alert (transparent = the row has no alert).
 @export var critical_color: Color = Color(0, 0, 0, 0)
 
 var _style: HudStyle
 var _shown: float = 0.0
-var _critical: bool = false
+var _alert: bool = false
+var _full: bool = false
 var _tween: Tween
 var _material: ShaderMaterial
 var _time: float = 0.0
 var _phase: float = 0.0
 var _intensity: float = 0.0
-var _slosh: float = 0.0
 
 @onready var _icon: Control = $Icon
 @onready var _name_label: Label = $Name
@@ -36,11 +39,12 @@ var _slosh: float = 0.0
 func _ready() -> void:
 	_name_label.text = display_name
 	_icon.kind = icon_kind
-	_icon.color = fill_color
 	_material = ShaderMaterial.new()
 	_material.shader = PillBarShader
 	_material.set_shader_parameter(&"track_color", Palette.TRACK)
 	_material.set_shader_parameter(&"border_color", Palette.BAR_BORDER)
+	# The full shine keeps the liquid inner light, but never a moving surface.
+	_material.set_shader_parameter(&"liquid_amp_px", 0.0)
 	_bar.material = _material
 	_bar.resized.connect(_on_bar_resized)
 	_on_bar_resized()
@@ -59,8 +63,6 @@ func apply_style(style: HudStyle) -> void:
 
 ## Moves the shown value to [param target] over [param duration] seconds (0 = instant).
 func show_value(target: float, duration: float) -> void:
-	if effect == Effect.LIQUID and absf(target - _shown) > 0.001:
-		_slosh = 1.0  # the liquid sloshes when the level changes
 	if _tween != null:
 		_tween.kill()
 		_tween = null
@@ -71,13 +73,28 @@ func show_value(target: float, duration: float) -> void:
 	_tween.tween_method(_apply, _shown, target, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-func set_critical(critical: bool) -> void:
-	_critical = critical and critical_color.a > 0.0
+## Alert level of a danger bar. It changes nothing on screen unless critical_color is
+## set; the HUD leaves it transparent (user decisions of 2/12: sleep and stress keep
+## their first colors and their original icons).
+func set_alert(alert: bool) -> void:
+	_alert = alert
 	_refresh_fill()
 
 
-func is_critical() -> bool:
-	return _critical
+func is_alert() -> bool:
+	return _alert
+
+
+## Turns the FULL_SHINE effect on (the HUD does it only at 100 %). Other rows ignore it.
+func set_full_effect(on: bool) -> void:
+	var active: bool = on and effect == Effect.FULL_SHINE
+	if active == _full:
+		return
+	_full = active
+	_phase = 0.0
+	_intensity = 1.0 if _full else 0.0
+	_material.set_shader_parameter(&"glow", 0.0)
+	_refresh_fill()
 
 
 func get_shown_value() -> float:
@@ -93,54 +110,45 @@ func get_effect_intensity() -> float:
 	return _intensity
 
 
-## Fill color drawn right now (changes with the stress pulse).
+## Fill color drawn right now.
 func get_current_fill_color() -> Color:
 	return _material.get_shader_parameter(&"fill_color")
 
 
 func _process(delta: float) -> void:
-	if _style == null or effect == Effect.NONE:
+	if _style == null:
 		return
-	if effect == Effect.LIQUID:
-		_process_liquid(delta)
-		return
+	match effect:
+		Effect.RAINBOW:
+			_process_rainbow(delta)
+		Effect.FULL_SHINE:
+			_process_full_shine(delta)
+
+
+func _process_rainbow(delta: float) -> void:
 	if _style.reduce_motion:
 		if _intensity > 0.0:
 			_intensity = 0.0
 			_set_motion(0.0, 0.0, 0.0, 0.0)
-			_bar.scale = Vector2.ONE
-			_refresh_fill()
 		return
 	_time += delta
-	match effect:
-		Effect.RAINBOW:
-			_intensity = _ramp(_style.rainbow_start)
-			_phase += delta * lerpf(_style.rainbow_speed_min, _style.rainbow_speed_max, _intensity)
-			_set_motion(_phase, _style.rainbow_wobble_max * _intensity, _style.rainbow_shimmer_max * _intensity, 0.0)
-		Effect.PULSE:
-			_intensity = _ramp(_style.stress_pulse_start)
-			_phase += delta * lerpf(_style.stress_pulse_min_hz, _style.stress_pulse_max_hz, _intensity)
-			var beat: float = pow(0.5 + 0.5 * sin(_phase * TAU), 3.0) * _intensity
-			_bar.scale = Vector2.ONE * (1.0 + _style.stress_pulse_scale * beat)
-			_set_motion(0.0, 0.0, 0.0, _style.stress_pulse_glow * beat)
-			# Redden in sync with the beat, from the current base color (orange, or red at 100 %).
-			var base: Color = critical_color if _critical else fill_color
-			_material.set_shader_parameter(&"fill_color", base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat))
+	_intensity = _ramp(_style.rainbow_start)
+	_phase += delta * lerpf(_style.rainbow_speed_min, _style.rainbow_speed_max, _intensity)
+	_set_motion(_phase, _style.rainbow_wobble_max * _intensity, _style.rainbow_shimmer_max * _intensity, 0.0)
 
 
-func _process_liquid(delta: float) -> void:
-	# Still liquid with reduce motion: the wavy surface stays, it just does not move.
-	if not _style.reduce_motion:
-		_time += delta * _style.liquid_wave_speed
-		_slosh = move_toward(_slosh, 0.0, delta * 1.2)
-	var amp: float = _style.liquid_wave_px + _style.liquid_slosh_px * _slosh
+func _process_full_shine(delta: float) -> void:
+	if not _full:
+		return
+	if _style.reduce_motion:
+		# A still glow: the information stays, nothing moves.
+		_material.set_shader_parameter(&"glow", _style.rumination_full_glow * 0.6)
+		return
+	_time += delta * _style.rumination_shine_speed
+	_phase += delta * _style.rumination_shine_speed * 0.5
+	var shine: float = 0.5 + 0.5 * sin(_phase * TAU)
 	_material.set_shader_parameter(&"liquid_time", _time)
-	_material.set_shader_parameter(&"liquid_amp_px", amp)
-
-
-## Current wave height of a liquid bar in pixels (tests).
-func get_liquid_wave_px() -> float:
-	return _material.get_shader_parameter(&"liquid_amp_px") if effect == Effect.LIQUID else 0.0
+	_material.set_shader_parameter(&"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine))
 
 
 ## 0 below [param start], rising smoothly to 1 at a full bar.
@@ -169,12 +177,12 @@ func _apply(value: float) -> void:
 func _refresh_fill() -> void:
 	if _material == null:
 		return
-	_material.set_shader_parameter(&"fill_color", critical_color if _critical else fill_color)
-	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW and not _critical)
-	_material.set_shader_parameter(&"liquid", 1.0 if effect == Effect.LIQUID else 0.0)
+	var color: Color = critical_color if _alert and critical_color.a > 0.0 else fill_color
+	_material.set_shader_parameter(&"fill_color", color)
+	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW)
+	_material.set_shader_parameter(&"liquid", 1.0 if _full else 0.0)
+	_icon.color = color
 
 
 func _on_bar_resized() -> void:
 	_material.set_shader_parameter(&"rect_size", _bar.size)
-	_bar.pivot_offset = _bar.size * 0.5
-
