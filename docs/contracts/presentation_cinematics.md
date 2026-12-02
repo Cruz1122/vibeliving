@@ -1,0 +1,124 @@
+# Module contract: presentation_cinematics
+
+- Status: **proposed**
+- Implementation owner: **R4 (`@GuzGuz0208`): `game/presentation/cinematics/`**
+- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (ending orchestration, return to the title menu, #113). Script data: R5 (`@altamayo02`) `EndingScriptData` / `ending_admiria_d2.tres` (#148, PR #211), always passed in by R1.**
+- Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R5 (`@altamayo02`) for the script fields**
+- Design reference: **GDD 1.1.0 §3.2.1, §3.2.3, Tabla 25 (S10, S11), Figura 8, p. 29-30; art p. 40-42. Requirements NAR-003, NAR-013, NAR-014, NAR-020, UIX-008, PRG-023, AST-044.**
+- Issue: [#139](https://github.com/Cruz1122/vibeliving/issues/139) (`R4-31`).
+
+## Single responsibility
+
+`ending_sequence.tscn` **plays** the ending of the game from a script it receives: S10, a fictional newscast with the Admiria headline; S11, a montage of still drawings with subtitles, from the stalled office to the protagonist working at D2; then the credits with the five team members and the fiction disclaimer. It blocks input while it plays and reports when it starts and ends.
+
+**Out of scope:**
+- When the ending fires (day 14 after Enterprise), the completion flag in the save, and the return to the title menu (R1/R2, PRG-023).
+- The text of the script (R5, #148). The view shows what it receives.
+- The intro cinematic (#183) and the El Aserrador unlock cinematic. 3D animation of the ending.
+- Music and voice (no audio in this scene; R1 can react to `beat_changed`).
+
+## Inputs
+
+### Scene
+
+| Item | Value |
+|---|---|
+| Public scene | `res://game/presentation/cinematics/ending_sequence.tscn` |
+| Root node type | `Control`, full-rect anchors, `process_mode = ALWAYS` (it runs even if R1 pauses the tree). Hidden while idle. |
+| Mounting | R1 adds it **last** inside `PresentationMount` (`CanvasLayer`), so it is drawn on top and receives `_input()` first. |
+| Dependencies required to open | None (opens standalone, idle and hidden). |
+
+### Script data (`play_ending(script)`)
+
+`script` is an `EndingScriptData` resource (#148) **or** any `Object` / `Dictionary` with the same field names. Fields are read by name; the view never loads `game/core/` or `game/content/`.
+
+| Field | Type | Required | Use |
+|---|---|---|---|
+| `news_headline` | `String` | **yes** | Headline of the newscast (lower third + ticker). Empty → `play_ending` returns `false`. |
+| `news_lines` | `PackedStringArray` / `Array` | no | One news beat each, shown as its subtitle. Empty → one beat with the headline as subtitle. |
+| `montage_lines` | `PackedStringArray` / `Array` | no | One montage beat each (still drawing + subtitle). Empty → the montage is skipped with a warning. |
+| `epilogue_location` | `String` | no | Shop sign in the D2 drawings and location chip on the D2 beats. |
+| `credits_entries` | `Array[Dictionary]` with `handle`, `role`, `area` | no | One credits row each. Entries without `handle` are skipped. |
+| `disclaimer` | `String` | no | Subtitle of the credits (NAR-020). |
+| `estimated_duration_seconds` | `int` | no | If `> 0` and `fit_to_script_duration`, the beat durations are scaled so the whole sequence lasts this long. |
+
+### Public methods (root node)
+
+| Method signature | Caller | Description |
+|---|---|---|
+| `play_ending(script: Variant) -> bool` | R1 | Shows the scene and plays news → montage → credits. Returns `false` (and changes nothing) if a sequence is already playing or `news_headline` is empty. Can be called again after `ending_finished`. |
+| `is_playing() -> bool` | R1, tests | `true` from `ending_started` until `ending_finished`. Input is consumed meanwhile. |
+| `skip_beat() -> void` | R1 (optional), tests | Next beat; on the last one it finishes. Same as Enter / Space when `allow_advance` is on. |
+| `get_current_screen() -> StringName` | Tests | `&"news"`, `&"montage"`, `&"credits"`, or `&""` when idle. |
+| `get_beat_index() -> int`, `get_beat_count() -> int` | Tests | Beat on screen and beats of the current script (news lines + montage lines + 1). |
+| `get_subtitle_text() -> String` | Tests | Subtitle on screen. |
+| `get_current_still() -> StringName` | Tests | Drawing of the current montage beat. |
+| `get_total_duration() -> float` | Tests, R1 | Seconds of the current script, final fade included. |
+| `set_reduce_motion(enabled: bool) -> void` | R1 (from the options menu) | No push-in on the stills, static ticker. |
+
+### Exports (all `# PROVISIONAL (R5)`)
+
+`news_line_seconds = 6.0`, `montage_line_seconds = 6.5`, `credits_seconds = 14.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0` (3 × 6 + 5 × 6.5 + 14 + 1 = 65.5 s; with `fit_to_script_duration = true` they are scaled to the script's 65 s), `allow_advance = true` (the GDD does not say whether the ending can be advanced), `min_seconds_before_advance = 0.6`, `montage_stills` (drawing per montage line; the last line always uses the last drawing, the protagonist behind the D2 register), `push_in_zoom`, `ticker_speed`, `reduce_motion`.
+
+## Outputs, events, and signals
+
+| Signal | Emitted when | Notes |
+|---|---|---|
+| `ending_started()` | `play_ending` accepted the script; first frame of the news. | From now on the view consumes every input event. R1 disables the player controller (see Invariants 2). |
+| `beat_changed(screen_id: StringName, beat_index: int)` | A new beat is on screen, including the first one (right after `ending_started`). | Optional hook for music or audio cues. |
+| `ending_finished()` | The credits beat and the final fade to black ended (or the player advanced past them). Emitted once per play. | The view stays visible on a black frame and stops consuming input. **R1 hides or frees it and shows the title menu** (PRG-023, OQ-35). |
+
+Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
+
+## Invariants
+
+1. Each screen has a subtitle: the news line, the montage line or the disclaimer (NAR-003).
+2. **Input lock.** While `is_playing()`, `_input()` marks every event as handled, so neither the GUI below nor any `_unhandled_input()` (world, pause menu) receives keys, mouse or gamepad events. It **cannot** stop code that polls the `Input` singleton (`Input.is_action_pressed`, typical in FPS movement): R1 must disable the player controller between `ending_started` and `ending_finished`.
+3. The view never invents names: everything named comes from the script, except the fixed generic labels ("EN VIVO", "ÚLTIMA HORA", "Noticiero de la ciudad · noticia ficticia", "Créditos") and words painted in the drawings (fictional brands from the GDD: D2 via `epilogue_location`, Speedmin, Human; "Torre de control", "ERROR", "CERRADO", "TOTAL", "Abierto", "DESTITUIDO", "ADMIRIA"). No real person or company appears (NAR-020); a test checks it.
+4. Drawings are Godot primitives only (no external art).
+5. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
+
+## Allowed dependencies
+
+- `res://game/presentation/theme/` (theme and palette) and Godot built-ins.
+- `scripts/ending_script_stub.gd` (copy of PR #211's text) for the playground and tests only, **never** loaded by `ending_sequence.tscn`.
+
+## Lifecycle
+
+1. **Creation:** R1 instantiates `ending_sequence.tscn` (idle, hidden) and adds it last to `PresentationMount`.
+2. **Configuration / injection:** none needed; exports can be overridden in the instance.
+3. **Use:** when the final interval ends, R1 calls `play_ending(ending_resource)` and disables the player controller.
+4. **Release:** on `ending_finished`, R1 hides or frees the scene and shows the title menu.
+5. **Reset:** `play_ending` can be called again after `ending_finished` (it rebuilds everything from the new script).
+
+## Errors and failures
+
+| Failure condition | Behavior | Consumer response |
+|---|---|---|
+| `script` is `null`, not a Dictionary/Object, or has no `news_headline` | `push_warning`, returns `false`, stays idle and hidden. | Check the resource path / data. |
+| `play_ending` while playing | `push_warning`, returns `false`, the current play continues. | Wait for `ending_finished`. |
+| Empty `montage_lines` | `push_warning`, the montage is skipped (news → credits). | R5 fills the montage. |
+| Credits entry without `handle` | Skipped silently. | R5 fixes the entry. |
+
+## Acceptance tests
+
+`game/presentation/cinematics/tests/test_ending_sequence.gd`:
+
+- [x] **Normal case:** a Dictionary and an Object script play news (3) → montage (5) → credits (1) in order, every beat with a subtitle, `ending_started` / `ending_finished` once each; the headline names the firing, its fictional cause and the collapse; the last montage beat is the protagonist at D2 with the location chip; five credits rows with handle, role and area; total ≈ `estimated_duration_seconds`.
+- [x] **Edge cases:** empty / null / blank-headline scripts rejected; second `play_ending` while playing refused; replay after the end; Enter/Space advance, echo ignored, `min_seconds_before_advance` and `allow_advance = false` respected; movement and pause keys never reach `_unhandled_input` while playing and reach it again after the end; no real names on screen; layout at 1920×1080, 2520×1080 and 1920×1200 (inside the screen, no overlaps, text ≥ 24 px).
+- [x] **Module can be reused without the main scene:** `ending_sequence.tscn` and `cinematics_playground.tscn` open alone.
+- [ ] **Compatible with current consumers:** pending R1 (#113) and the merge of #148 (PR #211).
+
+## Review and consumer sign-off
+
+| Role | Stakeholder | Responsibility | Status |
+|---|---|---|---|
+| R1 (Tech Lead) | `@Cruz1122` | Technical approval; mounts the scene, locks the player controller, returns to the title (#113) | Pending PR review |
+| R5 (Design / QA) | `@altamayo02` | Script fields (#148), provisional durations, whether the ending can be advanced | Pending PR review |
+| R4 (UI) | `@GuzGuz0208` | Author and implementer (#139) | Proposed by author |
+
+## Change history
+
+| Date | Change | PR | Approver |
+|---|---|---|---|
+| 2026-12-01 | Initial proposal (#139). | Pending | Pending R1, R5 |
