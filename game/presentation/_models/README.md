@@ -30,6 +30,21 @@ Copias en `.glb` de los modelos de R3 (`@juanDiegoR63`), convertidas desde sus `
 - Personajes de 1,76 a 1,87 m, con los pies en y = 0, mirando a +Z.
 - Muebles, edificios, teléfonos y vapers están a escala real.
 - **Portátiles, monitores, `potato_chips` y `speedmin` están modelados a escala ×10**: usar `scale = 0.1`.
+- **`pouf` está modelado a ×5** (2,3 m de ancho en el `.blend`): usar `scale = 0.2` (47 cm).
+- `three_story_luxury_building`: 11 × 10 × 10,2 m, origen en el suelo. Pisos (parte de arriba de la losa): planta baja y = 0,12; segundo piso y = 3,50; tercero y = 6,58. Fachada con ventanas hacia +Z; escalera en x de -5,1 a -2,1.
+- Pósteres: 0,6 × 0,9 m, origen en el borde inferior central, la cara impresa hacia +Z.
 - Varios muebles tienen el origen en el centro de su caja, no en el suelo (`computer_desk`, `office_chair`, `oval_conference_table`, `coffee_table`, `display_table`, `cash_register`, `display_case`): súbelos la mitad de su alto.
 
-Solo se convirtió lo que usan la secuencia final, la sala de El Aserrador y las ranuras del HUD (12 MB). Quedan fuera el mapa, las casas, el baño, las camas, los sofás, los pósteres (sus texturas pesan 2-4 MB cada una) y los niveles altos de portátil, teléfono y vapeador. `saltman_vs_husk_poster` no se usa porque parodia a personas reales.
+Solo se convirtió lo que usan la secuencia final, la sala de El Aserrador y las ranuras del HUD. Quedan fuera el mapa, las casas, el baño, las camas, los sofás y los niveles altos de portátil, teléfono y vapeador. `saltman_vs_husk_poster` no se usa porque parodia a personas reales.
+
+## Añadidos para la sala de El Aserrador (2/12, comentario de Diego: toda la escena con modelos de R3)
+
+| Archivo | Origen (`world/` de R3) | Conversión | Peso |
+|---|---|---|---|
+| `decor/sawyers_poster.glb` | `furnishings/decor/posters/sawyers_poster.blend` | `export_prop.py` precedido de `shrink_images.py` (textura de 1024x1536 reducida a 320x480 PNG) | 344 KB + 340 KB de la textura extraída |
+| `decor/robot_workflow_poster.glb` | `furnishings/decor/posters/robot_workflow_poster.blend` | igual | 250 KB + 247 KB |
+| `decor/restart_engineer_poster.glb` | `furnishings/decor/posters/restart_engineer_poster.blend` | igual | 239 KB + 236 KB |
+| `furniture/pouf.glb` | `furnishings/furniture/seating/pouf.blend` | `export_prop.py` (color horneado a 512x512) | 22 KB + 13 KB |
+| `furniture/two_tier_tv_stand.glb` | `furnishings/furniture/tables/two_tier_tv_stand.blend` | `export_prop.py` | 16 KB |
+
+`shrink_images.py` (script auxiliar, pendiente de añadir a `r4-kit/modelos/`) reduce cada imagen a 480 px por lado y la reempaqueta como PNG antes de exportar: `blender -b poster.blend --python shrink_images.py --python export_prop.py -- salida.glb 480`. Con JPEG, Godot 4.7 no cargó la textura embebida (el póster salía blanco).
