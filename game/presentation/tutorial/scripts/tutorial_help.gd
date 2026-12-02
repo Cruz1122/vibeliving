@@ -96,10 +96,13 @@ func _ready() -> void:
 	_marks.draw.connect(_draw_marks)
 	_dismiss.pressed.connect(request_dismiss)
 	_ring_style.draw_center = false
-	_ring_style.border_color = Palette.BRAND_YELLOW
+	# Short palette (team feedback 2/12): light thin highlight, labels like the card.
+	_ring_style.border_color = Palette.TEXT_MUTED
+	_ring_style.set_border_width_all(2)
 	_ring_style.set_corner_radius_all(14)
-	_label_style.bg_color = Palette.BRAND_YELLOW
-	_label_style.border_color = Palette.OUTLINE
+	_label_style.bg_color = Palette.PANEL
+	_label_style.border_color = Palette.PANEL_BORDER
+	_label_style.set_border_width_all(2)
 	_label_style.set_corner_radius_all(10)
 	_apply_scale()
 
@@ -173,7 +176,7 @@ func show_help(help_id: StringName, targets: Array = []) -> bool:
 	_targets = targets.duplicate()
 	var data: Dictionary = _texts[help_id]
 	_badge.text = _badge_for(data)
-	_badge.add_theme_color_override(&"font_color", Palette.BRAND_YELLOW)
+	_badge.add_theme_color_override(&"font_color", Palette.TEXT_MUTED)
 	_title.text = data.title
 	_body.text = data.body
 	_dismiss.text = dismiss_text.format({"key": OS.get_keycode_string(dismiss_key)})
@@ -566,13 +569,13 @@ func _draw_marks() -> void:
 	if _current == &"":
 		return
 	var grow: float = get_ring_pulse()
-	var width: int = maxi(2, roundi(4.0 * _ui_scale))
+	var width: int = clampi(roundi(2.0 * _ui_scale), 1, 2)
 	_ring_style.set_border_width_all(width)
-	_ring_style.border_color = Color(Palette.BRAND_YELLOW, 1.0 - 0.35 * (grow / maxf(pulse_px * _ui_scale, 0.001)))
+	_ring_style.border_color = Color(Palette.TEXT_MUTED, 1.0 - 0.35 * (grow / maxf(pulse_px * _ui_scale, 0.001)))
 	for hole in _holes:
 		_marks.draw_style_box(_ring_style, hole.grow(grow))
 	if _arrow.size() == 3:
-		_marks.draw_colored_polygon(_arrow, Palette.BRAND_YELLOW)
+		_marks.draw_colored_polygon(_arrow, Palette.PANEL)
 	_draw_target_labels()
 
 
@@ -591,7 +594,7 @@ func _draw_target_labels() -> void:
 		if pill_pos.y < 0.0:
 			pill_pos.y = hole.end.y + 6.0 * _ui_scale
 		pill_pos.x = clampf(pill_pos.x, 0.0, maxf(0.0, size.x - pill_size.x))
-		_label_style.set_border_width_all(maxi(2, roundi(3.0 * _ui_scale)))
+		_label_style.set_border_width_all(clampi(roundi(2.0 * _ui_scale), 1, 2))
 		_marks.draw_style_box(_label_style, Rect2(pill_pos, pill_size))
 		var baseline := Vector2(pill_pos.x + pad.x, pill_pos.y + pad.y + font.get_ascent(font_size))
-		_marks.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Palette.OUTLINE)
+		_marks.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Palette.TEXT)
