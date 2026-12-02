@@ -3,7 +3,7 @@ extends Control
 ## that E opens on an employee (EMP-007), driven by hud_events_stub.gd as R1 would wire
 ## it. No dependency on game/gameplay/ or game/core/.
 
-const MAX_LOG_LINES := 5
+const MAX_LOG_LINES := 3
 
 var _log_lines: PackedStringArray = []
 

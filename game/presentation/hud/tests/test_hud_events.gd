@@ -134,7 +134,7 @@ func _test_assign_waits_for_domain() -> void:
 	await process_frame
 	_check(_visible(panel, "Page_assign"), "Asignar tarea shows the projects")
 	var current: Button = panel.find_child("Project_p1", true, false)
-	_check(current.disabled and current.text.ends_with("(actual)"), "the current project says so and cannot be chosen")
+	_check(current.disabled and current.text.begins_with("Actual · "), "the current project says so and cannot be chosen")
 	(panel.find_child("Project_p2", true, false) as Button).pressed.emit()
 	await process_frame
 	(panel.find_child("Project_none", true, false) as Button).pressed.emit()
@@ -145,7 +145,7 @@ func _test_assign_waits_for_domain() -> void:
 	answered["project_label"] = "Tía Marta · Arepas"
 	hud.show_employee_panel(&"e1", answered)
 	await process_frame
-	_check(not _visible(panel, "AssignPending") and (panel.find_child("Project_p2", true, false) as Button).text.ends_with("(actual)"), "show_employee_panel is the answer")
+	_check(not _visible(panel, "AssignPending") and (panel.find_child("Project_p2", true, false) as Button).text.begins_with("Actual · "), "show_employee_panel is the answer")
 	hud.free()
 
 
@@ -213,6 +213,9 @@ func _test_layouts() -> void:
 			var notice: Rect2 = hud.get_node("EventNotice").get_global_rect()
 			_check(area.encloses(notice) and not notice.intersects(bars) and not notice.intersects(hud.get_node("BalancePill").get_global_rect()), "%s x%.2f: the event notice fits and dodges the bars and the balance" % [box, ui_scale])
 			_check(bars.end.y <= box.y, "%s x%.2f: four chips fit under the clock" % [box, ui_scale])
+			_check(not notice.intersects(panel_rect) or hud.get_node("EventNotice").z_index > panel.z_index, "%s x%.2f: the event notice is drawn over the employee panel when they meet" % [box, ui_scale])
+			_check(notice.position.y < box.y * 0.5, "%s x%.2f: the event notice stays in the top half %s" % [box, ui_scale, notice])
+			_check(not notice.intersects(hud.get_node("QuickAccess/Slots").get_global_rect()), "%s x%.2f: the event notice leaves the quick access free" % [box, ui_scale])
 			holder.free()
 
 
@@ -239,7 +242,7 @@ func _test_playground() -> void:
 	var panel: Control = hud.get_node("EmployeePanel")
 	(panel.find_child("Project_none", true, false) as Button).pressed.emit()
 	await process_frame
-	_check(stub.employees[&"e1"]["project_id"] == &"" and (panel.find_child("Project_none", true, false) as Button).text.ends_with("(actual)"), "playground: the stub answers the assignment")
+	_check(stub.employees[&"e1"]["project_id"] == &"" and (panel.find_child("Project_none", true, false) as Button).text.begins_with("Actual · "), "playground: the stub answers the assignment")
 	var controls: Rect2 = playground.get_node("Controls").get_global_rect()
 	_check(not controls.intersects(hud.get_node("Margin/Rows").get_global_rect()) and not controls.intersects(hud.get_node("QuickAccess/Slots").get_global_rect()), "playground: the controls leave the HUD free")
 	holder.free()

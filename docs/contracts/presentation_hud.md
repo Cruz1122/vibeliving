@@ -136,7 +136,7 @@ The raw wheel and key events are read in one replaceable node, `QuickAccess/Inpu
 - The notice of the 04:00 limit is at the top center and does not touch the bars or the balance. If a large `set_ui_scale` makes it touch them, it moves down below them.
 - `set_ui_scale` scales every group from its corner; nothing is cut or overlaps at 1920x1080, 2520x1080 and 1920x1200 for the whole range (`test_hud_scale.gd`). The full-screen dopamine effect and the sparkles do not scale.
 - The quick access is at the bottom center. **It lies inside the bottom 26.7 % of the screen that the El Aserrador strip uses in meetings**, so R1 calls `set_quick_access_visible(false)` when a meeting starts and `true` when it ends. Nothing else of the HUD enters that strip.
-- The event notice is at the top center too, below the 04:00 notice when both are shown; it dodges the bars, the event chips and the balance. The event chips are under the clock, as wide as the bars (long texts wrap).
+- The event notice is at the top center too, below the 04:00 notice when both are shown. If a large scale makes it touch the bars or the event chips it slides to their right, and it moves down below the balance if it touches it. It is drawn over the open employee panel (it lasts a few seconds) and never covers the bars, the chips, the balance or the quick access. The event chips are under the clock, as wide as the bars (long texts wrap).
 - The employee panel is in the top right corner, below the balance, and leaves the bars, the chips, the balance and the quick access free at every tested size and scale.
 - Every HUD control ignores the mouse, except the employee panel while it is open (its background and its buttons take the clicks over it). Closed, it ignores the mouse too.
 

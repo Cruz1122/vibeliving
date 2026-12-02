@@ -120,6 +120,8 @@ func open_tab(tab: StringName) -> void:
 		return
 	_tab = tab
 	_refresh()
+	if visible:
+		_focus_later.call_deferred(_tab_buttons[tab])   # the focus ring follows the open tab
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -218,7 +220,8 @@ func _refresh_projects(current: StringName) -> void:
 		var project_id: StringName = option.get("id", &"")
 		button.name = "Project_%s" % (project_id if project_id != &"" else &"none")
 		var is_current: bool = project_id == current
-		button.text = "%s%s" % [option.get("label", DASH), " (actual)" if is_current else ""]
+		# "Actual · " goes first so a long project name never cuts it off.
+		button.text = "%s%s" % ["Actual · " if is_current else "", option.get("label", DASH)]
 		button.tooltip_text = button.text
 		button.custom_minimum_size = Vector2(0, 52)
 		button.clip_text = true

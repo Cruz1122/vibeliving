@@ -43,6 +43,8 @@ const NOTICE_TOP: float = 24.0
 const NOTICE_GAP: float = 16.0
 ## Height of the notice in hud_lock_notice.tscn; its minimum size can make it taller.
 const NOTICE_BASE_HEIGHT: float = 100.0
+## Half the width of the event notice in hud.tscn (offsets -330 / 330).
+const EVENT_NOTICE_HALF_WIDTH: float = 330.0
 
 ## Canonical bar ids shared with the vitals contract (#35) and AppRoot (#78).
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
@@ -59,6 +61,7 @@ const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_d
 		if is_node_ready():
 			_apply_style()
 
+var _placing_event_notice: bool = false
 var _values: Dictionary[StringName, float] = {}
 var _ui_scale: float = 1.0
 var _dopamine_strength: float = 0.0
@@ -102,6 +105,7 @@ func _ready() -> void:
 		group.resized.connect(_apply_ui_scale)
 	# Wrapped chip texts settle a frame late: the event notice dodges their final size.
 	_event_chips().resized.connect(_place_event_notice)
+	_employee_panel().visibility_changed.connect(_place_event_notice)
 	_apply_ui_scale()
 
 
@@ -460,24 +464,40 @@ func _place_notice() -> void:
 	_place_event_notice()
 
 
-## The event notice sits at the top center too: below the 04:00 notice when that one is
-## shown, and below the bars or the balance when a large scale makes it touch them.
+## The event notice sits at the top center too, below the 04:00 notice when that one is
+## shown. When a large scale makes it touch the bars or the event chips, it slides to
+## their right (it stays at the top); then it moves down below the balance if it touches
+## it. It may cover the open employee panel for its few seconds, never the bars, the
+## chips, the balance or the quick access.
 func _place_event_notice() -> void:
+	# Moving the notice sideways resizes it for a moment, and a resize places it again.
+	if _placing_event_notice:
+		return
+	_placing_event_notice = true
 	var event_notice: Control = _event_notice()
 	var top: float = NOTICE_TOP
 	if _notice().visible:
 		top = _notice().get_global_rect().end.y + NOTICE_GAP * _ui_scale - get_global_rect().position.y
+	event_notice.offset_left = -EVENT_NOTICE_HALF_WIDTH
+	event_notice.offset_right = EVENT_NOTICE_HALF_WIDTH
 	event_notice.offset_top = top
 	event_notice.offset_bottom = top + NOTICE_BASE_HEIGHT
-	var blockers: Array[Rect2] = [_bars_rect(), _balance().get_global_rect()]
+	var column: Rect2 = _bars_rect()
 	if _event_chips().visible:
-		blockers.insert(1, _event_chips().get_global_rect())
-	for blocker: Rect2 in blockers:
-		var rect: Rect2 = event_notice.get_global_rect()
+		column = column.merge(_event_chips().get_global_rect())
+	var rect: Rect2 = event_notice.get_global_rect()
+	if rect.intersects(column):
+		var limit: float = get_global_rect().end.x - NOTICE_TOP * _ui_scale - rect.end.x
+		var shift: float = minf(column.end.x + NOTICE_GAP * _ui_scale - rect.position.x, limit)
+		event_notice.offset_left += shift
+		event_notice.offset_right += shift
+	for blocker: Rect2 in [column, _balance().get_global_rect()]:
+		rect = event_notice.get_global_rect()
 		if rect.intersects(blocker):
 			top += blocker.end.y + NOTICE_GAP * _ui_scale - rect.position.y
 			event_notice.offset_top = top
 			event_notice.offset_bottom = top + NOTICE_BASE_HEIGHT
+	_placing_event_notice = false
 
 
 ## Only offsets are written: position or size would freeze the huge height that the
