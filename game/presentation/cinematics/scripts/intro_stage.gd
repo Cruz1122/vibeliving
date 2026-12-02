@@ -330,7 +330,7 @@ func _build_street_exit() -> void:
 ## Home, at night: the laptop shows the balance in red, a fresh start.
 func _build_home() -> void:
 	_d["env"] = _env_of(Color(0.06, 0.05, 0.12), Color(0.55, 0.45, 0.65), 0.5, Color(0.2, 0.15, 0.3), 0.02)
-	_d["shots"] = [_shot_of(Vector3(1.7, 1.75, 0.9), Vector3(0.85, 1.3, -0.85), Vector3(0.0, 1.0, -1.9), Vector3(0.3, 0.95, -2.05), 48.0)]
+	_d["shots"] = [_shot_of(Vector3(1.7, 1.75, 0.9), Vector3(1.0, 1.28, -1.05), Vector3(0.0, 1.0, -1.9), Vector3(0.35, 0.98, -2.1), 48.0)]
 	var wall := Color(0.4, 0.34, 0.52)
 	_box(Vector3(9, 0.2, 8), Vector3(0, -0.1, 0), Color(0.5, 0.36, 0.26))
 	for i in 9:
