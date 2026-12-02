@@ -3,12 +3,17 @@ extends HBoxContainer
 ## Internal to hud.tscn; the HUD root is the only public API
 ## (docs/contracts/presentation_hud.md). Effect parameters come from HudStyle.
 ## Effects follow the team decision of 1/12: RAINBOW grows with the value (dopamine),
-## FULL_SHINE only plays while the HUD turns it on at 100 % (rumination), and rows
+## FULL_SHINE only plays while the HUD turns it on and the bar shows 100 % (rumination;
+## comment of 2/12: nothing of it below 100 %, not even while climbing), and rows
 ## without effect (sleep, stress) only change color and icon with the alert level.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
 const BarIcon = preload("res://game/presentation/hud/scripts/hud_bar_icon.gd")
+
+## The FULL_SHINE effect started (true) or stopped (false) on screen. It starts only once
+## the shown value reaches 100 %, so the HUD syncs the sparkles with it.
+signal full_shown_changed(on: bool)
 
 ## Animated effect of this bar. Its parameters live in HudStyle.
 enum Effect { NONE, RAINBOW, FULL_SHINE }
@@ -23,6 +28,7 @@ enum Effect { NONE, RAINBOW, FULL_SHINE }
 var _style: HudStyle
 var _shown: float = 0.0
 var _alert: bool = false
+var _full_requested: bool = false
 var _full: bool = false
 var _tween: Tween
 var _material: ShaderMaterial
@@ -85,16 +91,28 @@ func is_alert() -> bool:
 	return _alert
 
 
-## Turns the FULL_SHINE effect on (the HUD does it only at 100 %). Other rows ignore it.
+## Allows the FULL_SHINE effect (the HUD does it only at 100 %). It shows only while the
+## bar also shows 100 %; turning it off stops it at once. Other rows ignore it.
 func set_full_effect(on: bool) -> void:
-	var active: bool = on and effect == Effect.FULL_SHINE
+	_full_requested = on and effect == Effect.FULL_SHINE
+	_update_full()
+
+
+func is_full_effect_shown() -> bool:
+	return _full
+
+
+func _update_full() -> void:
+	var active: bool = _full_requested and _shown >= 1.0
 	if active == _full:
 		return
 	_full = active
 	_phase = 0.0
 	_intensity = 1.0 if _full else 0.0
-	_material.set_shader_parameter(&"glow", 0.0)
+	if _material != null:
+		_material.set_shader_parameter(&"glow", 0.0)
 	_refresh_fill()
+	full_shown_changed.emit(_full)
 
 
 func get_shown_value() -> float:
@@ -172,6 +190,7 @@ func _apply(value: float) -> void:
 		return
 	_material.set_shader_parameter(&"value", value)
 	_percent_label.text = "%d%%" % roundi(value * 100.0)
+	_update_full()
 
 
 func _refresh_fill() -> void:
