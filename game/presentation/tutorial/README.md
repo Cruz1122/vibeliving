@@ -1,4 +1,4 @@
-# Tutorial: ayudas contextuales (R4-34 #142, R4-41 #181)
+# Tutorial: ayudas contextuales (R4-34 #142, R4-41 #181, R4-42 #182)
 
 Ayudas tipo Driver.js (TUT-001): resaltan uno o varios elementos, muestran una instrucción corta y esperan. Se cierran con **Tab** o con el botón «Entendido» y **no bloquean el juego** (no pausan, no capturan el ratón ni las teclas del juego). Contrato: [`docs/contracts/presentation_tutorial.md`](../../../docs/contracts/presentation_tutorial.md).
 
@@ -43,6 +43,17 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/tutorial/tutorial_playgro
 | `tip_shower_elucubracion` | usar la ducha | solo se cierra | nada |
 
 El stub guarda aparte las ayudas **cerradas** (`done`) y los pasos **completados** (`completed`, registro de #154) en `to_save()`; tras cargar, R1 pasa `get_done()` a `set_done_helps()` y ningún paso completado vuelve a salir.
+
+## Primera reunión, Startup y Enterprise (#182)
+
+| Ayuda | Sale con | Se completa con | Resalta |
+|---|---|---|---|
+| `step_07_first_meeting` | empieza una reunión, **solo después** de la cinemática del cuento | termina la reunión, gane o pierda (TUT-008) | palabra, reloj y efecto de la frase, cada uno con su etiqueta |
+| `step_08_startup_hiring` | comprar Startup | asignar el primer empleado (TUT-009) | la estación (el escritorio en el playground) |
+| `tip_team_supervision` | abrir el personal, desde Startup | solo se cierra | el celular |
+| `step_09_enterprise_policies` | comprar Enterprise | abrir las políticas o delegar (TUT-010) | Crews (allí viven las políticas, OQ-14) |
+
+Orden (TUT-011): el stub bloquea las reglas por `requires` (hechos previos) y `min_stage` (etapa comprada, guardada en la partida). Un hecho ocurrido **antes** del desbloqueo no completa el paso (asignar en Freelancer no cierra el paso 8). El texto del paso 9 no menciona los 14 días (prueba). Que la reunión cambie las condiciones del contrato es de R2: la vista solo resalta el efecto.
 
 Estos disparadores viven en el stub de R1: son la propuesta para #110/#154, no reglas de la vista.
 
