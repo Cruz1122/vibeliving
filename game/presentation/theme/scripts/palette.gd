@@ -29,16 +29,17 @@ const TRACK := Color(0.082, 0.082, 0.11)             # 15151C
 const BAR_BORDER := Color(0.788, 0.788, 0.827)       # C9C9D3
 
 # Screens and controls (title screen, menus). Calm UI rule (team feedback 2/12): the interface
-# uses brand purple + one green; HUD bars and logos keep their own colors.
+# uses brand purple + one green; HUD bars and logos keep their own colors. These are the approved
+# values: the calm look comes from thin borders and no yellow focus, not from changing them.
 const BACKGROUND := Color(0.18, 0.137, 0.251)      # 2E2340, purple room
 const PANEL := Color(0.106, 0.106, 0.141, 0.92)    # dark charcoal panel
-const PANEL_BORDER := Color(0.353, 0.31, 0.439)    # 5A4F70, visible without dark outlines
-const TEXT := Color(0.925, 0.91, 0.957)            # ECE8F4, off-white (lower contrast)
+const PANEL_BORDER := Color(0.235, 0.204, 0.302)   # 3C344D
+const TEXT := Color(1.0, 1.0, 1.0)                 # FFFFFF
 const TEXT_MUTED := Color(0.792, 0.765, 0.851)     # CAC3D9
-const OUTLINE := Color(0.122, 0.098, 0.165)        # 1F192A, logo ink; not for thick UI borders
-const BUTTON := Color(0.22, 0.412, 0.29)           # 38694A, calm green, TEXT on it 5.3:1
-const BUTTON_HOVER := Color(0.235, 0.455, 0.318)   # 3C7451, TEXT on it 4.6:1
-const BUTTON_PRESSED := Color(0.18, 0.357, 0.243)  # 2E5B3E, TEXT on it 6.5:1
+const OUTLINE := Color(0.122, 0.098, 0.165)        # 1F192A, logo ink and thin text outline; no thick UI borders
+const BUTTON := Color(0.298, 0.765, 0.353)         # 4CC35A, "Haz click para comenzar"
+const BUTTON_HOVER := Color(0.408, 0.835, 0.459)   # 68D575
+const BUTTON_PRESSED := Color(0.204, 0.608, 0.255) # 349B41
 const BRAND_YELLOW := Color(1.0, 0.776, 0.161)     # FFC629, "Living" / ACME logo
 const ACCENT := BUTTON
 const FOCUS := TEXT_MUTED                          # CAC3D9, thin light focus ring (2 px), no yellow

@@ -1,7 +1,8 @@
 extends SceneTree
-## Headless test for the calm palette (team feedback of 2/12: "spam de colores", too much contrast).
-## Checks WCAG reading contrast, that the theme uses the palette, thin light focus, no thick dark
-## outlines, and that HUD bars and brand colors were left untouched.
+## Headless test for the calm theme (team feedback of 2/12: "spam de colores", too much contrast).
+## Checks WCAG reading contrast, that the approved palette values did not change, that the theme
+## uses them, a thin light focus instead of yellow, no thick dark outlines, and that HUD bars and
+## brand colors were left untouched.
 ## Run: godot --headless --path . -s res://game/presentation/theme/tests/test_theme_contrast.gd
 
 const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
@@ -35,13 +36,17 @@ func _check_palette_contrast() -> void:
 	for pair in [["TEXT", Palette.TEXT], ["TEXT_MUTED", Palette.TEXT_MUTED]]:
 		_check_contrast(pair[1], Palette.BACKGROUND, "%s on BACKGROUND" % pair[0])
 		_check_contrast(pair[1], panel_on_background, "%s on PANEL" % pair[0])
-	for pair in [["BUTTON", Palette.BUTTON], ["BUTTON_HOVER", Palette.BUTTON_HOVER], ["BUTTON_PRESSED", Palette.BUTTON_PRESSED]]:
-		_check_contrast(Palette.TEXT, pair[1], "TEXT on %s" % pair[0])
-	# Lower contrast: off-white text, a less saturated green, borders visible without dark outlines.
-	_check(_luminance(Palette.TEXT) < 0.9, "TEXT is an off-white, not pure white")
-	_check(Palette.BUTTON.s <= 0.5, "BUTTON green is desaturated (s=%.2f)" % Palette.BUTTON.s)
-	_check(_contrast(Palette.PANEL_BORDER, panel_on_background) >= 1.8, "PANEL_BORDER visible on PANEL")
 	_check(Palette.FOCUS.s < 0.2 and _luminance(Palette.FOCUS) > 0.4, "FOCUS is a light neutral, not yellow")
+	# The approved interface values stay as they are (decision of 2/12): every screen already
+	# uses them, so the calm look comes from the shapes, not from new colors.
+	var approved: Dictionary = {
+		"BACKGROUND": [Palette.BACKGROUND, "2e2340"], "PANEL_BORDER": [Palette.PANEL_BORDER, "3c344d"],
+		"TEXT": [Palette.TEXT, "ffffff"], "TEXT_MUTED": [Palette.TEXT_MUTED, "cac3d9"],
+		"BUTTON": [Palette.BUTTON, "4cc35a"], "BUTTON_HOVER": [Palette.BUTTON_HOVER, "68d575"],
+		"BUTTON_PRESSED": [Palette.BUTTON_PRESSED, "349b41"],
+	}
+	for name in approved:
+		_check(approved[name][0].to_html(false) == approved[name][1], "%s keeps #%s" % [name, approved[name][1]])
 
 
 func _check_theme_uses_palette(theme: Theme) -> void:
@@ -57,10 +62,15 @@ func _check_theme_uses_palette(theme: Theme) -> void:
 		var panel := theme.get_stylebox(&"panel", type) as StyleBoxFlat
 		_check(panel != null and panel.border_color.is_equal_approx(Palette.PANEL_BORDER), "%s border is PANEL_BORDER" % type)
 		_check(panel != null and _max_border(panel) >= 1 and _max_border(panel) <= 2, "%s border is 1-2 px" % type)
-	for type in [&"Button", &"LineEdit"]:
-		var focus := theme.get_stylebox(&"focus", type) as StyleBoxFlat
-		_check(focus != null and focus.border_color.is_equal_approx(Palette.FOCUS), "%s focus border is FOCUS" % type)
-		_check(focus != null and _max_border(focus) <= 2, "%s focus border is at most 2 px" % type)
+	var focus := theme.get_stylebox(&"focus", &"Button") as StyleBoxFlat
+	_check(focus != null and focus.border_color.is_equal_approx(Palette.FOCUS), "Button focus border is FOCUS, not yellow")
+	_check(focus != null and _max_border(focus) <= 2, "Button focus border is at most 2 px")
+	var edit_focus := theme.get_stylebox(&"focus", &"LineEdit") as StyleBoxFlat
+	_check(edit_focus != null and edit_focus.border_color.is_equal_approx(Palette.ACCENT) and _max_border(edit_focus) <= 2, "LineEdit focus is a thin ACCENT border")
+	# White text on the bright green reads through a thin dark outline instead of a thick box border.
+	var outline := theme.get_constant(&"outline_size", &"Button")
+	_check(outline >= 1 and outline <= 3, "Button text has a thin outline (%d px)" % outline)
+	_check(theme.get_color(&"font_outline_color", &"Button").is_equal_approx(Palette.OUTLINE), "Button text outline is OUTLINE")
 
 
 func _check_calm_shapes(theme: Theme) -> void:
