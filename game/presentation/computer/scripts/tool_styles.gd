@@ -7,6 +7,8 @@ extends RefCounted
 ## PROVISIONAL (R5: final palette) — every color is approximated by eye from figure 2.
 ## The test measures the contrast of every pair that carries information.
 
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+
 ## Contingency (manual work without a paid tool) uses the level I look.
 const CONTINGENCY_LEVEL := 0
 
@@ -230,6 +232,16 @@ const TIMING_IV: Dictionary[StringName, Color] = {
 	&"indicator_outline": Color(0.039, 0.012, 0.125),
 	&"indicator_spent": Color(0.604, 0.549, 0.722),
 	&"label": Color(1, 1, 1),
+}
+
+## Elucubration active: the whole bar is painted as valid, the same at every level,
+## with the color of the elucubration bar of the HUD (theme palette, RUMINATION).
+## hatch: darker violet stripes; label: lavender text on the dock.
+const TIMING_ELUCUBRATION: Dictionary[StringName, Color] = {
+	&"zone": Palette.RUMINATION,                    # A259F7, HUD bar "Elucubración"
+	&"hatch": Color(0.33, 0.12, 0.6),               # 541F99
+	&"label": Color(0.851, 0.757, 1.0),             # D9C1FF
+	&"indicator_outline": Color(0.035, 0.02, 0.07),  # 090512
 }
 
 ## Index = tool level 0-3 (I-IV). chrome: title bar stops, left to right. dock: plate

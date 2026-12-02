@@ -22,6 +22,7 @@ signal feedback_cue_requested(cue: StringName)
 const SCREEN_SIZE := Vector2(1600, 1000)
 const UNKNOWN_TEXT := "—"
 const HINT_RUNNING := "cuando el indicador cruce la zona de acierto"
+const HINT_ELUCUBRATION := "en cualquier punto: con la elucubración toda la barra vale"
 const HINT_STOPPED := "Sesión detenida"
 const HINT_NO_ZONE := "Preparando la sesión…"
 const HINT_NO_CONTRACT := "No hay ningún proyecto activo: acepta uno en el celular"
@@ -46,6 +47,9 @@ const RESULT_COLORS: Dictionary[StringName, Color] = {
 @export var progress_duration: float = 0.35
 ## Seconds the flash of a result stays. # PROVISIONAL (R5: feedback duration)
 @export var flash_seconds: float = 0.35
+## Seconds a new zone width takes to slide from the old one. Off with reduce_motion.
+## # PROVISIONAL (R5: zone resize animation)
+@export var zone_resize_seconds: float = 0.25
 ## Accessibility: no fades, no screen tint and no sliding bars. The indicator still
 ## moves because it is the game, and every result keeps its frame, text and mark.
 @export var reduce_motion: bool = false
@@ -57,6 +61,7 @@ var _quality: float = -1.0
 var _zone_width: float = 0.0
 ## Until R2 sends one. # PROVISIONAL (R5: zone position)
 var _zone_center: float = 0.5
+var _elucubration: bool = false
 var _contract_id: StringName = &""
 var _client_name: String = ""
 var _contract_title: String = ""
@@ -98,6 +103,7 @@ func _ready() -> void:
 	_title_bar.set_content_margins(18, 0, 12, 0)
 	_apply_tool()
 	_bar.set_zone(_zone_width, _zone_center)
+	_bar.set_elucubration(_elucubration)
 	_apply_contract()
 	_apply_values(true)
 	_apply_session()
@@ -143,7 +149,8 @@ func set_zone(width: float) -> void:
 		return
 	_zone_width = clampf(width, 0.0, 1.0)
 	if is_node_ready():
-		_bar.set_zone(_zone_width, _zone_center)
+		var slide: bool = not reduce_motion and is_visible_in_tree()
+		_bar.set_zone(_zone_width, _zone_center, zone_resize_seconds if slide else 0.0)
 		_apply_session()
 
 
@@ -157,9 +164,24 @@ func set_zone_center(center: float) -> void:
 		_bar.set_zone(_zone_width, _zone_center)
 
 
-## Start and end of the painted zone, 0.0-1.0.
+## Start and end of the received zone, 0.0-1.0 (the painted one may still be
+## sliding, or be the whole bar while elucubration is active).
 func get_zone() -> Vector2:
 	return _bar.get_zone() if is_node_ready() else Vector2.ZERO
+
+
+## Elucubration of the player (from R2): while active the whole bar is painted as
+## valid, with the elucubration color and its own label. Only a look: Enter keeps
+## emitting the position and R2 decides the hit. The received zone is kept.
+func set_elucubration_active(active: bool) -> void:
+	_elucubration = active
+	if is_node_ready():
+		_bar.set_elucubration(active)
+		_apply_session()
+
+
+func is_elucubration_active() -> bool:
+	return _elucubration
 
 
 ## Opens or closes the session. Opening puts the indicator at the left end and needs an
@@ -426,7 +448,7 @@ func _apply_session() -> void:
 	if _blocked:
 		_hint.text = _block_message if not _block_message.is_empty() else HINT_BLOCKED
 	elif is_session_running():
-		_hint.text = HINT_RUNNING
+		_hint.text = HINT_ELUCUBRATION if _elucubration else HINT_RUNNING
 	elif _contract_id == &"":
 		_hint.text = HINT_NO_CONTRACT
 	elif _session_active:

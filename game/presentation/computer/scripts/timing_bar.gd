@@ -27,6 +27,8 @@ const SIDE_ROOM := 14.0
 ## Distance between the diagonal stripes of the zone, and their width.
 const HATCH_SPACING := 14.0
 const HATCH_WIDTH := 3.0
+## Label of the bar while elucubration makes the whole bar valid.
+const ELUCUBRATION_TEXT := "Elucubración: toda la barra vale"
 
 ## Seconds the indicator takes to cross the bar once (GDD, approved).
 @export_range(0.1, 10.0, 0.05, "or_greater") var crossing_seconds: float = 2.0
@@ -45,6 +47,11 @@ var _attempts_used: int = 0
 var _running: bool = false
 var _zone_width: float = 0.0
 var _zone_center: float = 0.5
+## Width on screen: slides to _zone_width after a change (display only).
+var _shown_width: float = 0.0
+var _zone_tween: Tween
+## While true the whole bar is painted as valid (elucubration).
+var _elucubration: bool = false
 var _mark_position: float = 0.0
 var _mark_state: StringName = &""
 ## Colors of the tool level, see TIMING_I in tool_styles.gd.
@@ -118,15 +125,78 @@ func drop_pending() -> void:
 		queue_redraw()
 
 
-func set_zone(width: float, center: float) -> void:
+## Received zone. A change of width slides for [param seconds] around the same
+## center; 0 s, no zone before or no zone after change it at once.
+func set_zone(width: float, center: float, seconds: float = 0.0) -> void:
+	# Under elucubration the whole bar is painted: the new width shows when it ends.
+	var animate: bool = seconds > 0.0 and _shown_width > 0.0 and width > 0.0 and not _elucubration \
+			and not is_equal_approx(width, _shown_width) and is_inside_tree()
 	_zone_width = width
 	_zone_center = center
+	_stop_slide()
+	if animate:
+		_zone_tween = create_tween()
+		_zone_tween.tween_method(_set_shown_width, _shown_width, width, seconds) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else:
+		_shown_width = width
 	queue_redraw()
 
 
-## Start and end of the painted zone, 0.0-1.0. The part outside the bar is cut.
+## Start and end of the received zone, 0.0-1.0. The part outside the bar is cut.
 func get_zone() -> Vector2:
-	var half: float = _zone_width * 0.5
+	return _interval(_zone_width)
+
+
+## Start and end of what is painted now: the received zone, the width in the middle
+## of a slide, or the whole bar while elucubration is active.
+func get_painted_zone() -> Vector2:
+	return Vector2(0.0, 1.0) if _elucubration else _interval(_shown_width)
+
+
+## True while a change of width is sliding.
+func is_zone_animating() -> bool:
+	return _zone_tween != null and _zone_tween.is_running()
+
+
+## Elucubration: the whole bar is painted as valid with its own color and label.
+## Only a look: the result of the attempt is still decided by R2.
+func set_elucubration(active: bool) -> void:
+	_elucubration = active
+	if active:
+		_stop_slide()
+		_shown_width = _zone_width
+	queue_redraw()
+
+
+func is_elucubration() -> bool:
+	return _elucubration
+
+
+## Fill of the zone now: the tool color, or the elucubration color.
+func get_zone_color() -> Color:
+	return ToolStyles.TIMING_ELUCUBRATION[&"zone"] if _elucubration else _style[&"zone"]
+
+
+## Dark edge of the indicator and of the mark: darker under elucubration, so the
+## indicator reads over the violet bar.
+func get_outline_color() -> Color:
+	return ToolStyles.TIMING_ELUCUBRATION[&"indicator_outline"] if _elucubration else _style[&"indicator_outline"]
+
+
+func _stop_slide() -> void:
+	if _zone_tween != null:
+		_zone_tween.kill()
+		_zone_tween = null
+
+
+func _set_shown_width(width: float) -> void:
+	_shown_width = width
+	queue_redraw()
+
+
+func _interval(width: float) -> Vector2:
+	var half: float = width * 0.5
 	return Vector2(clampf(_zone_center - half, 0.0, 1.0), clampf(_zone_center + half, 0.0, 1.0))
 
 
@@ -149,8 +219,11 @@ func get_mark_state() -> StringName:
 	return _mark_state
 
 
-## Text over the zone: the zone is named, not only colored.
+## Text over the zone: the zone is named, not only colored. It reads the received
+## width at once, while the painted one is still sliding.
 func get_zone_text() -> String:
+	if _elucubration:
+		return ELUCUBRATION_TEXT
 	return "Zona de acierto: %d %%" % roundi(_zone_width * 100.0) if _zone_width > 0.0 else ""
 
 
@@ -161,7 +234,7 @@ func get_track_rect() -> Rect2:
 
 func get_zone_rect() -> Rect2:
 	var track: Rect2 = get_track_rect()
-	var zone: Vector2 = get_zone()
+	var zone: Vector2 = get_painted_zone()
 	return Rect2(track.position.x + zone.x * track.size.x, track.position.y, (zone.y - zone.x) * track.size.x, track.size.y)
 
 
@@ -201,8 +274,9 @@ func _draw_zone(track: Rect2) -> void:
 	var zone: Rect2 = get_zone_rect()
 	if zone.size.x <= 0.0:
 		return
-	var zone_color: Color = _style[&"zone"]
-	var hatch_color: Color = _style[&"hatch"]
+	var colors: Dictionary[StringName, Color] = ToolStyles.TIMING_ELUCUBRATION if _elucubration else _style
+	var zone_color: Color = colors[&"zone"]
+	var hatch_color: Color = colors[&"hatch"]
 	draw_rect(zone, zone_color if _running else zone_color.darkened(0.45))
 	var hatch: PackedVector2Array = get_zone_hatch()
 	if not hatch.is_empty():
@@ -213,7 +287,7 @@ func _draw_zone(track: Rect2) -> void:
 	var text: String = get_zone_text()
 	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x
 	var x: float = clampf(zone.get_center().x - width * 0.5, 0.0, maxf(size.x - width, 0.0))
-	draw_string(font, Vector2(x, LABEL_ROOM - 16.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, _style[&"label"])
+	draw_string(font, Vector2(x, LABEL_ROOM - 16.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, colors[&"label"])
 
 
 func _draw_indicator(track: Rect2) -> void:
@@ -221,7 +295,7 @@ func _draw_indicator(track: Rect2) -> void:
 	var spent: bool = not _running or is_attempt_spent()
 	var body := Rect2(x - INDICATOR_WIDTH * 0.5, track.position.y, INDICATOR_WIDTH, track.size.y)
 	body = body.grow_individual(0.0, INDICATOR_OVERHANG, 0.0, INDICATOR_OVERHANG)
-	draw_rect(body.grow_individual(3.0, 2.0, 3.0, 2.0), _style[&"indicator_outline"])
+	draw_rect(body.grow_individual(3.0, 2.0, 3.0, 2.0), get_outline_color())
 	draw_rect(body, _style[&"indicator_spent"] if spent else _style[&"indicator"])
 
 
@@ -232,7 +306,7 @@ func _draw_mark(track: Rect2) -> void:
 	var color: Color = MARK_COLORS[_mark_state]
 	var x: float = track.position.x + _mark_position * track.size.x
 	var c := Vector2(x, track.end.y + BORDER + MARK_ROOM * 0.5)
-	draw_line(Vector2(x, track.position.y), Vector2(x, track.end.y), _style[&"indicator_outline"], 8.0)
+	draw_line(Vector2(x, track.position.y), Vector2(x, track.end.y), get_outline_color(), 8.0)
 	draw_line(Vector2(x, track.position.y), Vector2(x, track.end.y), color, 4.0)
 	match _mark_state:
 		&"hit":
