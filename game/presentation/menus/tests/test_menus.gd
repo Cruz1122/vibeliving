@@ -174,7 +174,7 @@ func _test_pause() -> void:
 	resume_button.grab_focus()
 	_check(resume_button.is_hot() and not options_button.is_hot(), "moving the focus with the keyboard un-highlights the hovered button")
 	_check(resume_button.get_theme_stylebox(&"normal") != options_button.get_theme_stylebox(&"normal"), "only the selected button uses the highlighted look")
-	_check(not pause.get_node("%Header").show_sparks and pause.get_node("%Header").first_word == "Pau", "pause header uses the animated logo style")
+	_check(not pause.get_node("%Header").show_sparks and pause.get_node("%Header").first_word == "Pausa", "pause header uses the animated logo style")
 	pause.hide()
 	pause.show()
 	_check(pause.get_node("%Panel").scale.x < 0.9, "opening the pause plays a pop-in entrance")
