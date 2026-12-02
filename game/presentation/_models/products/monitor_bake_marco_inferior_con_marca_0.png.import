@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bxl125ryphwfc"
-path="res://.godot/imported/potato_chips_Máscara de las tres papas.png-01757f45cf6a048ddcce74c7b96c9dc6.ctex"
+uid="uid://bxc432p434sdg"
+path="res://.godot/imported/monitor_bake_marco_inferior_con_marca_0.png-6f5a2718737f09e80a74f94b48b55022.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "07968ac6e09eefe6bcf47fbfb47db63e"
+"md5": "78395b4fa0c585644e627189003c1e76"
 }
 
 [deps]
 
-source_file="res://game/presentation/_models/products/potato_chips_Máscara de las tres papas.png"
-dest_files=["res://.godot/imported/potato_chips_Máscara de las tres papas.png-01757f45cf6a048ddcce74c7b96c9dc6.ctex"]
+source_file="res://game/presentation/_models/products/monitor_bake_marco_inferior_con_marca_0.png"
+dest_files=["res://.godot/imported/monitor_bake_marco_inferior_con_marca_0.png-6f5a2718737f09e80a74f94b48b55022.ctex"]
 
 [params]
 
