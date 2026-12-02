@@ -9,6 +9,9 @@ extends Control
 ## Behind the minigame it shows the low-poly 3D meeting (sawing_meeting_backdrop.tscn,
 ## stand-in for R3's room and #173's characters): the room follows the meeting type,
 ## the figure speaking follows get_active_speaker() and the reactions play on them.
+## The playground plays R1 for the models too: it loads the stand-in copies of R3's
+## models (presentation/_models) and injects them with set_model_library(); in the game
+## R1 injects R3's own from game/world.
 ## While a meeting runs the form hides so the whole screen is visible; F11 toggles
 ## fullscreen.
 
@@ -67,6 +70,15 @@ const FIELDS: Array = [
 ]
 ## Nodes of the form that hide while a meeting runs.
 const FORM_NODES: PackedStringArray = ["Title", "Help", "Controls", "Buttons", "FormShade"]
+## Stand-in copies of R3's models (presentation/_models/README.md): id -> folder.
+const MODELS_DIR := "res://game/presentation/_models/"
+const STAND_IN_MODELS: Dictionary = {
+	&"exec_m1": "characters", &"exec_m2": "characters", &"exec_f1": "characters", &"exec_f2": "characters",
+	&"employee_m1": "characters", &"employee_m2": "characters", &"employee_f1": "characters", &"employee_f2": "characters",
+	&"office_chair": "furniture", &"oval_conference_table": "furniture", &"computer_desk": "furniture", &"coffee_table": "furniture",
+	&"laptop": "products", &"monitor": "products",
+	&"small_plant": "decor", &"tall_plant": "decor", &"desk_lamp": "decor", &"floor_lamp": "decor",
+}
 
 var _log_lines: PackedStringArray = []
 var _count: int = 0
@@ -79,6 +91,7 @@ var _reactions: Node   # stand-in for #173
 
 
 func _ready() -> void:
+	_backdrop.set_model_library(load_stand_in_models())
 	var kind_label := Label.new()
 	kind_label.text = "Reunión"
 	kind_label.add_theme_font_size_override(&"font_size", 20)
@@ -134,6 +147,17 @@ func start() -> void:
 	_log_line("start_meeting(&\"meeting_%d\", &\"%s\", %d frases, %.1f s)" % [_count, context, phrases, seconds])
 	get_viewport().gui_release_focus()  # so Enter/space do not press the form buttons while typing
 	_set_form_visible(not _game.is_running())
+
+
+## What R1 does with R3's models, from the stand-in copies: id -> PackedScene.
+static func load_stand_in_models() -> Dictionary:
+	var out: Dictionary = {}
+	for id in STAND_IN_MODELS:
+		var path: String = "%s%s/%s.glb" % [MODELS_DIR, STAND_IN_MODELS[id], id]
+		var scene := load(path) as PackedScene
+		if scene != null:
+			out[id] = scene
+	return out
 
 
 ## [param count] lines from [param bank] in a shuffled order that depends on [param seed].

@@ -49,6 +49,11 @@ func _test_scene_is_3d_low_poly() -> void:
 	var lights: Array[Node] = backdrop.get_room().find_children("*", "OmniLight3D", true, false)
 	_check(lights.size() >= 2 and lights.size() <= 6, "warm lights, few enough for the compatibility renderer (%d)" % lights.size())
 	_check(backdrop.get_room().find_children("*", "WorldEnvironment", true, false).size() == 1, "fog and glow like the title room")
+	# Particles are only for the title screen (team, 2/12): none in any room.
+	for room_context in [&"project_meeting", &"daily"]:
+		backdrop.set_context(room_context)
+		backdrop.set_interlocutors(PackedStringArray(NAMES))
+		_check(_particle_count(backdrop) == 0, "%s: no particles (no dust, no steam)" % room_context)
 	host.free()
 	for host_size in [Vector2(2520, 1080), Vector2(1920, 1200)]:
 		var other: Control = _host(host_size)
@@ -219,11 +224,6 @@ func _test_reduce_motion() -> void:
 	_check(camera.transform.is_equal_approx(cam_a), "reduce_motion: the camera stays still")
 	_check(_max_diff(a, b) < 0.004, "reduce_motion: no breathing nor gestures, even for the speaker (diff %.4f)" % _max_diff(a, b))
 	_check(backdrop.get_speaking_figure() == NAMES[1] and absf(backdrop.get_figure_pose(1)["head_yaw"]) > 0.05, "reduce_motion: the speaker still faces the player")
-	var particles: Array[Node] = backdrop.get_room().find_children("*", "CPUParticles3D", true, false)
-	var emitting: bool = false
-	for p in particles:
-		emitting = emitting or (p as CPUParticles3D).emitting
-	_check(not particles.is_empty() and not emitting, "reduce_motion: dust stops")
 	backdrop.play_reaction(&"question")
 	var steps: Array = []
 	for i in 15:
@@ -331,6 +331,11 @@ func _reacting(reaction: StringName) -> Control:
 		backdrop.play_reaction(reaction)
 	backdrop.advance(1.0)
 	return backdrop
+
+
+func _particle_count(backdrop: Control) -> int:
+	var room: Node = backdrop.get_room()
+	return room.find_children("*", "CPUParticles3D", true, false).size() + room.find_children("*", "GPUParticles3D", true, false).size()
 
 
 func _poses(backdrop: Control) -> Array:
