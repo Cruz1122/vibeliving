@@ -321,6 +321,9 @@ func _process(delta: float) -> void:
 	if not _reduce_motion:
 		_time += delta
 	_update_layout()
+	# The highlight fades with the card.
+	_marks.modulate.a = _card.modulate.a
+	_dim.modulate.a = _card.modulate.a
 
 
 func _badge_for(data: Dictionary) -> String:
@@ -395,9 +398,11 @@ func _update_layout() -> void:
 	_resolve_targets()
 	var pad: float = ring_padding * _ui_scale
 	_holes.clear()
+	# Rings stay fully on screen even when the element touches an edge.
+	var screen := Rect2(Vector2.ZERO, size).grow(-maxf(2.0, 3.0 * _ui_scale))
 	for rect in _resolved:
 		if _holes.size() < MAX_HOLES:
-			_holes.append(rect.grow(pad))
+			_holes.append(rect.grow(pad).intersection(screen))
 	_card.custom_minimum_size.x = card_width
 	_card.reset_size()
 	_place_card()
