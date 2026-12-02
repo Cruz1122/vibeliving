@@ -4,11 +4,13 @@ extends SceneTree
 
 const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
 const PANEL_PATH := "res://game/presentation/shop/sell_panel.tscn"
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const HOLD := 0.3  # hold time used by the tests, in seconds
 
 var _failures: int = 0
 var _sales: Array[StringName] = []
 var _closes: int = 0
-var _confirm_open_on_emit: Array[bool] = []
+var _holding_on_emit: Array[bool] = []
 
 
 ## Stands for R1's pause: records every Esc that gets past the panel.
@@ -35,6 +37,8 @@ func _initialize() -> void:
 		return
 	await _test_assets_come_from_data()
 	await _test_sale_flow()
+	await _test_hold_vs_changes()
+	await _test_subtle_palette()
 	await _test_escape()
 	await _test_keyboard_and_mouse()
 	await _test_refresh_keeps_selection()
@@ -57,7 +61,7 @@ func _test_assets_come_from_data() -> void:
 	var row: Control = panel.get_asset_row(&"desk_1")
 	_check(row.get_node("%Name").text == "Escritorio de prueba", "the row shows the name")
 	_check(row.get_node("%Price").text == "73 lucas", "the resale price is the received one, not computed")
-	_check(row.get_node("%Action").text == "Vender", "the action is Vender")
+	_check(row.get_node("%Action").get_text() == "Mantén E para vender", "the action reads Mantén E para vender")
 	_check(panel.get_asset_row(&"lamp_1").get_node("%Tag").text == "Nivel 2", "the optional level is shown")
 	panel.set_balance(-80)
 	_check(panel.get_node("%Balance").text == "−80 lucas", "a negative balance is shown")
@@ -67,31 +71,85 @@ func _test_assets_come_from_data() -> void:
 
 
 func _test_sale_flow() -> void:
-	print("- selling asks for confirmation and emits sale_requested(asset_id)")
+	print("- holding the row button sells; letting go earlier cancels, no separate confirmation")
 	var panel: Control = await _open()
+	_check(not panel.has_node("%Confirm"), "there is no confirmation step")
 	var row: Control = panel.get_asset_row(&"desk_1")
-	await _click(row.get_node("%Action"))
-	_check(panel.is_confirm_open() and _sales.is_empty(), "a click opens the confirmation and emits nothing yet")
-	var text: String = panel.get_node("%ConfirmText").text
-	_check(text.contains("Escritorio de prueba") and text.contains("73 lucas"), "the confirmation names the asset and what the player receives")
-	await _click(panel.get_node("%ConfirmNo"))
-	_check(not panel.is_confirm_open() and _sales.is_empty(), "cancelling emits nothing")
-	await _click(row.get_node("%Action"))
-	await _click(panel.get_node("%ConfirmYes"))
-	_check(_sales == [&"desk_1"] and _confirm_open_on_emit == [false], "confirming emits sale_requested(&\"desk_1\") once, after closing")
+	var button: Control = row.get_node("%Action")
+	var center: Vector2 = button.get_global_rect().get_center()
+	_mouse(center, true)
+	await create_timer(HOLD * 0.5).timeout
+	var half: float = row.get_hold_progress()
+	_check(panel.is_holding() and half > 0.15 and half < 0.9 and _sales.is_empty(), "half way the button is partly full and nothing is emitted (%.2f)" % half)
+	_mouse(center, false)
+	await _settle()
+	_check(not panel.is_holding() and row.get_hold_progress() == 0.0, "letting go of the mouse empties it")
+	await create_timer(HOLD).timeout
+	_check(_sales.is_empty(), "and nothing is emitted")
+	_mouse(center, true)
+	await create_timer(HOLD * 1.6).timeout
+	_check(_sales == [&"desk_1"] and _holding_on_emit == [false], "holding until full emits sale_requested(&\"desk_1\") once, with the button already empty")
+	await create_timer(HOLD).timeout
+	_mouse(center, false)
+	_check(_sales.size() == 1, "keeping the mouse down does not sell again")
 	_check(panel.get_asset_ids().size() == 2 and panel.get_node("%Balance").text == "200 lucas", "the asset and the balance stay until the owner updates them")
 	panel.show_sale_result(&"desk_1", true)
 	_check(panel.get_notice() == "Vendiste Escritorio de prueba." and not panel.is_notice_error(), "an accepted sale is announced")
-	_check(panel.get_node("%NoticeIcon").visible and panel.get_node("%NoticeIcon").kind == &"check", "with a check icon")
+	_check(panel.get_node("%NoticeText").text == panel.get_notice(), "as a line of text")
 	panel.set_assets([_assets()[1]] as Array[Dictionary])
 	_check(panel.get_asset_ids() == [&"lamp_1"], "the sold asset leaves the list")
 	panel.show_sale_result(&"desk_1", false, &"whatever")
 	_check(panel.get_notice() == "No se pudo vender Escritorio de prueba." and panel.is_notice_error(), "a rejected sale still names the asset after it left")
-	_check(panel.get_node("%NoticeIcon").kind == &"warning", "and it has a warning icon, not only a color")
-	panel.get_asset_row(&"lamp_1").get_node("%Action").pressed.emit()
-	panel.set_assets([] as Array[Dictionary])
-	_check(not panel.is_confirm_open() and panel.get_node("%SellEmpty").visible, "if the asset leaves while confirming, the confirmation closes")
-	_check(_sales == [&"desk_1"], "and nothing is emitted")
+	panel.free()
+
+
+func _test_hold_vs_changes() -> void:
+	print("- a hold ends without selling when the data changes or the panel hides")
+	var panel: Control = await _open()
+	var center: Vector2 = panel.get_asset_row(&"desk_1").get_node("%Action").get_global_rect().get_center()
+	_mouse(center, true)
+	await create_timer(HOLD * 0.4).timeout
+	var changed: Array[Dictionary] = _assets()
+	changed[0]["resale_price"] = 999
+	panel.set_assets(changed)
+	await create_timer(HOLD).timeout
+	_mouse(center, false)
+	_check(_sales.is_empty() and not panel.is_holding(), "its price changes: cancelled, nothing emitted")
+	_mouse(center, true)
+	await create_timer(HOLD * 0.4).timeout
+	panel.set_assets([_assets()[1]] as Array[Dictionary])
+	await create_timer(HOLD).timeout
+	_mouse(center, false)
+	_check(_sales.is_empty(), "it leaves the list: nothing emitted")
+	panel.set_assets(_assets())
+	await _settle()
+	_mouse(center, true)
+	await create_timer(HOLD * 0.4).timeout
+	panel.hide()
+	await create_timer(HOLD).timeout
+	_mouse(center, false)
+	_check(_sales.is_empty() and not panel.is_holding(), "hiding the panel: nothing emitted")
+	panel.free()
+
+
+func _test_subtle_palette() -> void:
+	print("- short palette, thin borders, no alert colors")
+	var panel: Control = await _open()
+	var title: Label = panel.get_node("%Title")
+	_check(title.get_theme_color(&"font_color").is_equal_approx(Palette.TEXT) and title.get_theme_constant(&"outline_size") == 0, "the title is plain white text, no yellow, no outline")
+	var box: StyleBoxFlat = panel.get_node("%Panel").get_theme_stylebox(&"panel")
+	_check(box.bg_color.is_equal_approx(Palette.PANEL) and box.border_color.is_equal_approx(Palette.PANEL_BORDER) and box.border_width_bottom <= 2, "the panel is PANEL with a thin PANEL_BORDER")
+	panel.show_sale_result(&"desk_1", false, &"whatever")
+	for label: Label in panel.find_children("*", "Label", true, false):
+		var color: Color = label.get_theme_color(&"font_color")
+		_check(color.is_equal_approx(Palette.TEXT) or color.is_equal_approx(Palette.TEXT_MUTED), "%s is TEXT or TEXT_MUTED" % label.name)
+	var row: Control = panel.get_asset_row(&"desk_1")
+	var focus_box: StyleBoxFlat = row.highlighted_style
+	_check(focus_box.border_color.is_equal_approx(Palette.TEXT_MUTED) and focus_box.border_width_left == 2, "the selected row has a thin light border")
+	var fill: Color = row.get_node("%Action")._fill.bg_color
+	_check(Color(fill, 1.0).is_equal_approx(Palette.ACCENT) and fill.a <= 0.4, "the fill is a faint action green")
+	var close_focus: StyleBoxFlat = panel.get_node("%CloseButton").get_theme_stylebox(&"focus")
+	_check(close_focus.border_color.is_equal_approx(Palette.TEXT_MUTED) and close_focus.border_width_left == 2, "Cerrar has a thin light focus border, not yellow")
 	panel.free()
 
 
@@ -111,10 +169,6 @@ func _test_escape() -> void:
 	_push_key(KEY_ESCAPE, true)
 	await process_frame
 	_check(_closes == 1 and before.hits == 0, "holding Esc does not close twice")
-	panel.get_asset_row(&"desk_1").get_node("%Action").pressed.emit()
-	_push_key(KEY_ESCAPE)
-	await process_frame
-	_check(not panel.is_confirm_open() and _closes == 1 and after.hits == 0, "Esc on the confirmation only cancels it")
 	for action in [&"pause", &"ui_back", &"ui_cancel"]:
 		var event := InputEventAction.new()
 		event.action = action
@@ -134,26 +188,32 @@ func _test_escape() -> void:
 func _test_keyboard_and_mouse() -> void:
 	print("- keyboard and mouse")
 	var panel: Control = await _open()
-	var button: Button = panel.get_asset_row(&"desk_1").get_node("%Action")
+	var button: Control = panel.get_asset_row(&"desk_1").get_node("%Action")
 	_check(button.has_focus() and panel.get_asset_row(&"desk_1").is_highlighted(), "the first asset has the focus on open, highlighted")
-	_push_key(KEY_ENTER)
-	await process_frame
-	_check(panel.is_confirm_open() and panel.get_node("%ConfirmYes").has_focus(), "Enter opens the confirmation and focuses it")
-	for key in [KEY_DOWN, KEY_UP, KEY_TAB]:
-		_push_key(key)
-	await process_frame
-	var owner: Control = root.gui_get_focus_owner()
-	_check(owner != null and panel.get_node("%Confirm").is_ancestor_of(owner), "the focus cannot leave the confirmation")
-	panel.get_node("%ConfirmYes").grab_focus()
-	_push_key(KEY_ENTER)
-	await process_frame
-	_check(_sales == [&"desk_1"] and button.has_focus(), "the whole sale works with the keyboard and the focus returns")
+	_key(KEY_ENTER, true)
+	await create_timer(HOLD * 0.5).timeout
+	_key(KEY_ENTER, false)
+	await _settle()
+	_check(_sales.is_empty() and button.get_progress() == 0.0, "a short Enter does not sell")
+	_key(KEY_ENTER, true)
+	await create_timer(HOLD * 1.6).timeout
+	_key(KEY_ENTER, false)
+	_check(_sales == [&"desk_1"] and button.has_focus(), "holding Enter sells, and the focus stays on the row")
+	_key(KEY_E, true)
+	await create_timer(HOLD * 1.6).timeout
+	_key(KEY_E, false)
+	_check(_sales == [&"desk_1", &"desk_1"], "holding E sells too")
+	_key(KEY_ENTER, true)
+	await create_timer(HOLD * 0.4).timeout
+	_key(KEY_DOWN, true)
+	_key(KEY_DOWN, false)
+	await create_timer(HOLD).timeout
+	_key(KEY_ENTER, false)
+	_check(_sales.size() == 2 and not panel.is_holding(), "moving to another row while holding cancels")
 	panel.hide()
 	panel.show()
 	await process_frame
 	_check(button.has_focus(), "reopening focuses the first asset again")
-	panel.set_reduce_motion(true)
-	_check(button.reduce_motion and panel.get_node("%CloseButton").reduce_motion, "reduce motion reaches the buttons")
 	var clicked: Array[int] = [0]
 	var behind := Button.new()
 	behind.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -257,7 +317,7 @@ func _test_layout() -> void:
 		_check(area.encloses(rect), "%s: the panel fits %s" % [box_size, rect])
 		_check(rect.size.x <= 1200.0 and rect.size.y <= 820.0, "%s: the panel is compact (%s)" % [box_size, rect.size])
 		_check(absf(rect.get_center().x - area.get_center().x) < 2.0 and absf(rect.get_center().y - area.get_center().y) < 2.0, "%s: the panel is centered" % box_size)
-		for node_name in ["%Title", "%ShopName", "%Balance", "%CloseButton", "%SellScroll", "%Notice"]:
+		for node_name in ["%Title", "%ShopName", "%Balance", "%CloseButton", "%SellScroll", "%NoticeText"]:
 			_check(rect.encloses((panel.get_node(node_name) as Control).get_global_rect()), "%s: %s stays inside the panel" % [box_size, node_name])
 		var scroll: Rect2 = panel.get_node("%SellScroll").get_global_rect()
 		var row: Control = panel.get_asset_row(&"a1")
@@ -266,10 +326,6 @@ func _test_layout() -> void:
 		for label in panel.find_children("*", "Label", true, false):
 			if (label as Label).get_theme_font_size(&"font_size") < 24:
 				_check(false, "%s: %s is smaller than 24 px" % [box_size, label.name])
-		panel.get_asset_row(&"a0").get_node("%Action").pressed.emit()
-		await process_frame
-		await process_frame
-		_check(rect.encloses(panel.get_node("%ConfirmPanel").get_global_rect()), "%s: the confirmation fits" % box_size)
 		box.free()
 
 
@@ -299,12 +355,13 @@ func _test_list_fits_content() -> void:
 func _open(parent: Node = null) -> Control:
 	_sales.clear()
 	_closes = 0
-	_confirm_open_on_emit.clear()
+	_holding_on_emit.clear()
 	var panel: Control = (load(PANEL_PATH) as PackedScene).instantiate()
+	panel.hold_seconds = HOLD
 	(parent if parent != null else root as Node).add_child(panel)
 	panel.sale_requested.connect(func(id: StringName) -> void:
 		_sales.append(id)
-		_confirm_open_on_emit.append(panel.is_confirm_open()))
+		_holding_on_emit.append(panel.is_holding()))
 	panel.close_requested.connect(func() -> void: _closes += 1)
 	panel.configure_shop(&"store", "Tienda de prueba")
 	panel.set_assets(_assets())
@@ -335,6 +392,28 @@ func _click_at(point: Vector2) -> void:
 		click.global_position = point
 		root.push_input(click, true)
 	await process_frame
+
+
+func _settle() -> void:
+	for i in 3:
+		await process_frame
+
+
+func _mouse(point: Vector2, pressed: bool) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = pressed
+	click.position = point
+	click.global_position = point
+	root.push_input(click, true)
+
+
+func _key(keycode: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	event.pressed = pressed
+	root.push_input(event)
 
 
 func _push_key(keycode: Key, echo: bool = false) -> void:

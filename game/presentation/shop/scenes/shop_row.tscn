@@ -1,7 +1,7 @@
 [gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://game/presentation/shop/scripts/shop_row.gd" id="1_row"]
-[ext_resource type="Script" path="res://game/presentation/menus/scripts/juicy_button.gd" id="2_button"]
+[ext_resource type="PackedScene" path="res://game/presentation/shop/scenes/hold_button.tscn" id="2_hold"]
 [ext_resource type="Script" path="res://game/presentation/shop/scripts/shop_icon.gd" id="3_icon"]
 
 [sub_resource type="StyleBoxFlat" id="row_normal"]
@@ -9,12 +9,12 @@ content_margin_left = 28.0
 content_margin_top = 14.0
 content_margin_right = 24.0
 content_margin_bottom = 14.0
-bg_color = Color(0.106, 0.078, 0.176, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.235, 0.18, 0.365, 1)
+bg_color = Color(0.18, 0.137, 0.251, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.235, 0.204, 0.302, 1)
 corner_radius_top_left = 20
 corner_radius_top_right = 20
 corner_radius_bottom_right = 20
@@ -25,12 +25,12 @@ content_margin_left = 28.0
 content_margin_top = 14.0
 content_margin_right = 24.0
 content_margin_bottom = 14.0
-bg_color = Color(0.204, 0.149, 0.333, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.557, 0.439, 0.82, 1)
+bg_color = Color(0.18, 0.137, 0.251, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.792, 0.765, 0.851, 1)
 corner_radius_top_left = 20
 corner_radius_top_right = 20
 corner_radius_bottom_right = 20
@@ -77,13 +77,13 @@ custom_minimum_size = Vector2(24, 24)
 layout_mode = 2
 size_flags_vertical = 4
 script = ExtResource("3_icon")
-color = Color(0.961, 0.635, 0.039, 1)
+color = Color(0.792, 0.765, 0.851, 1)
 
 [node name="Lock" type="Label" parent="Line/Texts/LockLine"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.961, 0.635, 0.039, 1)
+theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
 autowrap_mode = 3
 
 [node name="Numbers" type="VBoxContainer" parent="Line"]
@@ -106,11 +106,9 @@ layout_mode = 2
 theme_type_variation = &"MutedLabel"
 horizontal_alignment = 2
 
-[node name="Action" type="Button" parent="Line"]
+[node name="Action" parent="Line" instance=ExtResource("2_hold")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(232, 72)
+custom_minimum_size = Vector2(300, 60)
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 30
-script = ExtResource("2_button")
-hover_scale = 1.04
+interactive = true

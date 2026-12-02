@@ -1,11 +1,9 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/shop/scripts/sell_panel.gd" id="2_panel"]
 [ext_resource type="FontVariation" path="res://game/presentation/menus/assets/fonts/fredoka_bold.tres" id="3_font"]
 [ext_resource type="Shader" path="res://game/presentation/menus/assets/shaders/menu_blur.gdshader" id="4_blur"]
-[ext_resource type="Script" path="res://game/presentation/menus/scripts/juicy_button.gd" id="5_button"]
-[ext_resource type="Script" path="res://game/presentation/shop/scripts/shop_icon.gd" id="6_icon"]
 
 [sub_resource type="Theme" id="menu_fonts"]
 Button/fonts/font = ExtResource("3_font")
@@ -17,66 +15,67 @@ resource_local_to_scene = true
 shader = ExtResource("4_blur")
 
 [sub_resource type="StyleBoxFlat" id="panel"]
-bg_color = Color(0.149, 0.11, 0.239, 0.97)
-border_width_left = 6
-border_width_top = 6
-border_width_right = 6
-border_width_bottom = 10
-border_color = Color(0.38, 0.29, 0.58, 1)
-corner_radius_top_left = 32
-corner_radius_top_right = 32
-corner_radius_bottom_right = 32
-corner_radius_bottom_left = 32
-shadow_color = Color(0, 0, 0, 0.5)
-shadow_size = 28
-shadow_offset = Vector2(0, 14)
+bg_color = Color(0.106, 0.106, 0.141, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.235, 0.204, 0.302, 1)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_right = 28
+corner_radius_bottom_left = 28
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 12
+shadow_offset = Vector2(0, 6)
 
 [sub_resource type="StyleBoxFlat" id="balance_pill"]
 content_margin_left = 24.0
 content_margin_top = 10.0
 content_margin_right = 24.0
 content_margin_bottom = 10.0
-bg_color = Color(0.07, 0.05, 0.12, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.38, 0.29, 0.58, 1)
+bg_color = Color(0.18, 0.137, 0.251, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.235, 0.204, 0.302, 1)
 corner_radius_top_left = 24
 corner_radius_top_right = 24
 corner_radius_bottom_right = 24
 corner_radius_bottom_left = 24
 
 [sub_resource type="StyleBoxFlat" id="tab_normal"]
-bg_color = Color(0.106, 0.078, 0.176, 1)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(0.235, 0.18, 0.365, 1)
+bg_color = Color(0.18, 0.137, 0.251, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.235, 0.204, 0.302, 1)
 corner_radius_top_left = 18
 corner_radius_top_right = 18
 corner_radius_bottom_right = 18
 corner_radius_bottom_left = 18
 
 [sub_resource type="StyleBoxFlat" id="tab_selected"]
-bg_color = Color(0.38, 0.29, 0.58, 1)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(0.557, 0.439, 0.82, 1)
+bg_color = Color(0.18, 0.137, 0.251, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.792, 0.765, 0.851, 1)
 corner_radius_top_left = 18
 corner_radius_top_right = 18
 corner_radius_bottom_right = 18
 corner_radius_bottom_left = 18
 
-[sub_resource type="StyleBoxFlat" id="notice"]
-content_margin_left = 28.0
-content_margin_top = 10.0
-content_margin_right = 28.0
-content_margin_bottom = 10.0
-bg_color = Color(1, 1, 1, 1)
+[sub_resource type="StyleBoxFlat" id="focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.792, 0.765, 0.851, 1)
 corner_radius_top_left = 18
 corner_radius_top_right = 18
 corner_radius_bottom_right = 18
@@ -141,9 +140,8 @@ theme_override_constants/separation = 0
 [node name="Title" type="Label" parent="Center/Panel/Content/Stack/Header/Titles"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"BrandLabel"
-theme_override_constants/outline_size = 14
-theme_override_font_sizes/font_size = 52
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 44
 text = "Vender"
 
 [node name="ShopName" type="Label" parent="Center/Panel/Content/Stack/Header/Titles"]
@@ -179,12 +177,11 @@ custom_minimum_size = Vector2(210, 68)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 26
+theme_override_styles/focus = SubResource("focus")
 theme_override_styles/normal = SubResource("tab_normal")
 theme_override_styles/hover = SubResource("tab_selected")
 theme_override_styles/pressed = SubResource("tab_normal")
 text = "Cerrar (Esc)"
-script = ExtResource("5_button")
-hover_scale = 1.04
 
 [node name="Body" type="Control" parent="Center/Panel/Content/Stack"]
 custom_minimum_size = Vector2(0, 360)
@@ -228,102 +225,13 @@ text = "No tienes nada para vender."
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Notice" type="PanelContainer" parent="Center/Panel/Content/Stack"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_styles/panel = SubResource("notice")
-
-[node name="Line" type="HBoxContainer" parent="Center/Panel/Content/Stack/Notice"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="NoticeIcon" type="Control" parent="Center/Panel/Content/Stack/Notice/Line"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 32)
-layout_mode = 2
-size_flags_vertical = 4
-script = ExtResource("6_icon")
-
-[node name="NoticeText" type="Label" parent="Center/Panel/Content/Stack/Notice/Line"]
+[node name="NoticeText" type="Label" parent="Center/Panel/Content/Stack"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
-size_flags_horizontal = 3
 theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 1
 vertical_alignment = 1
 clip_text = true
 text_overrun_behavior = 3
-
-[node name="Confirm" type="ColorRect" parent="."]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme = SubResource("menu_fonts")
-color = Color(0.05, 0.03, 0.1, 0.7)
-
-[node name="Center" type="CenterContainer" parent="Confirm"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="ConfirmPanel" type="PanelContainer" parent="Confirm/Center"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(640, 0)
-layout_mode = 2
-theme_override_styles/panel = SubResource("panel")
-
-[node name="Margin" type="MarginContainer" parent="Confirm/Center/ConfirmPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 40
-theme_override_constants/margin_top = 32
-theme_override_constants/margin_right = 40
-theme_override_constants/margin_bottom = 36
-
-[node name="Stack" type="VBoxContainer" parent="Confirm/Center/ConfirmPanel/Margin"]
-layout_mode = 2
-theme_override_constants/separation = 28
-
-[node name="ConfirmText" type="Label" parent="Confirm/Center/ConfirmPanel/Margin/Stack"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 30
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="Buttons" type="HBoxContainer" parent="Confirm/Center/ConfirmPanel/Margin/Stack"]
-layout_mode = 2
-theme_override_constants/separation = 24
-
-[node name="ConfirmYes" type="Button" parent="Confirm/Center/ConfirmPanel/Margin/Stack/Buttons"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 30
-text = "Vender"
-script = ExtResource("5_button")
-hover_scale = 1.04
-
-[node name="ConfirmNo" type="Button" parent="Confirm/Center/ConfirmPanel/Margin/Stack/Buttons"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 30
-theme_override_styles/normal = SubResource("tab_normal")
-theme_override_styles/hover = SubResource("tab_selected")
-theme_override_styles/pressed = SubResource("tab_normal")
-text = "Cancelar"
-script = ExtResource("5_button")
-hover_scale = 1.04

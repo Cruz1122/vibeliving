@@ -1,6 +1,6 @@
 extends Control
 ## Compact sell panel: the player's sellable assets with the resale price already
-## computed, a confirmation and a short notice. Selling has no object in the world, so R1
+## computed, a hold-to-sell button on each row and a short line of text with the answer. Selling has no object in the world, so R1
 ## opens it from a counter or wherever it decides. It paints what it receives and emits
 ## intents; it never changes the balance or the inventory.
 ## Public API: docs/contracts/presentation_shop.md.
@@ -8,19 +8,21 @@ extends Control
 const ShopRow = preload("res://game/presentation/shop/scripts/shop_row.gd")
 const ROW_SCENE: PackedScene = preload("res://game/presentation/shop/scenes/shop_row.tscn")
 
-## The player confirmed the sale of [param asset_id].
+## The player held "Mantén E para vender" of [param asset_id] until it was full.
 signal sale_requested(asset_id: StringName)
 ## The player wants to leave the panel (button or Esc). The owner hides the scene.
 signal close_requested()
 
 const CLOSE_ACTIONS: Array[StringName] = [&"ui_cancel", &"ui_back", &"pause"]
-const NOTICE_OK := Color(0.224, 0.545, 0.278)
-const NOTICE_ERROR := Color(0.694, 0.137, 0.169)
+## Key printed on the hold buttons (Enter and the mouse hold them too).
+const KEY_TEXT := "E"
 
 ## The list grows with its rows up to this height, then scrolls. # PROVISIONAL (R5)
 @export var list_max_height: float = 360.0
 ## Height kept for the empty message (and a single row). # PROVISIONAL (R5)
 @export var list_min_height: float = 140.0
+## Seconds a row must be held to sell. # PROVISIONAL (R5: tiempo de mantener para vender)
+@export var hold_seconds: float = 0.8
 
 var _shop_id: StringName = &""
 var _shop_name: String = ""
@@ -30,9 +32,7 @@ var _balance_text: String = "—"
 var _motion_off: bool = false
 var _notice_text: String = ""
 var _notice_error: bool = false
-var _confirm_id: StringName = &""   # empty while there is no open confirmation
-var _confirm_entry: Dictionary = {}  # what the player is being asked about
-var _requested_id: StringName = &""  # last confirmed asset: it may leave the list
+var _requested_id: StringName = &""  # last asset sold: it may leave the list
 var _requested_title: String = ""    # before its result arrives
 var _open_tween: Tween
 
@@ -45,21 +45,12 @@ var _open_tween: Tween
 @onready var _scroll: ScrollContainer = %SellScroll
 @onready var _list: Container = %SellList
 @onready var _empty: Label = %SellEmpty
-@onready var _notice: PanelContainer = %Notice
 @onready var _notice_label: Label = %NoticeText
-@onready var _notice_icon: Control = %NoticeIcon
-@onready var _confirm: Control = %Confirm
-@onready var _confirm_text: Label = %ConfirmText
-@onready var _confirm_yes: Button = %ConfirmYes
-@onready var _confirm_no: Button = %ConfirmNo
 
 
 func _ready() -> void:
 	_close.pressed.connect(func() -> void: close_requested.emit())
-	_confirm_yes.pressed.connect(_on_confirmed)
-	_confirm_no.pressed.connect(_close_confirm)
 	visibility_changed.connect(_on_visibility_changed)
-	_confirm.hide()
 	_refresh_assets()
 	_refresh_notice()
 	set_reduce_motion(_motion_off)
@@ -67,14 +58,13 @@ func _ready() -> void:
 
 
 ## Says where the player is selling ([param shop_name], may be empty) and clears the
-## assets, the notice and the confirmation.
+## assets and the notice.
 func configure_shop(shop_id: StringName, shop_name: String) -> void:
 	_shop_id = shop_id
 	_shop_name = shop_name
 	_assets = {}
 	_notice_text = ""
 	if is_node_ready():
-		_close_confirm()
 		_refresh_assets()
 		_refresh_notice()
 
@@ -83,11 +73,13 @@ func configure_shop(shop_id: StringName, shop_name: String) -> void:
 ## (already computed by the owner) and the optional `effect`, `description`, `level`.
 func set_assets(assets: Array[Dictionary]) -> void:
 	var was_empty: bool = _assets.is_empty()
+	var before: Dictionary[StringName, Dictionary] = _assets
 	_assets = _index_entries(assets)
 	if is_node_ready():
+		for id in _rows:
+			if _assets.get(id, {}) != before.get(id, {}):
+				_rows[id].cancel_hold()  # its price changed while it was being held
 		_refresh_assets()
-		if is_confirm_open() and _assets.get(_confirm_id, {}) != _confirm_entry:
-			_close_confirm()  # the asset left the list or changed while confirming
 		if was_empty:
 			_focus_first()
 
@@ -110,13 +102,11 @@ func show_sale_result(asset_id: StringName, accepted: bool, reason: StringName =
 		_set_notice("No se pudo vender%s." % (" " + title if named else ""), true)
 
 
-## Turns the entrance and the button animations off or on.
+## Turns the entrance animation off or on. The fill of the buttons always shows.
 func set_reduce_motion(enabled: bool) -> void:
 	_motion_off = enabled
 	if not is_node_ready():
 		return
-	for button in [_close, _confirm_yes, _confirm_no]:
-		button.reduce_motion = enabled
 	for row: ShopRow in _rows.values():
 		row.set_reduce_motion(enabled)
 
@@ -144,8 +134,12 @@ func is_notice_error() -> bool:
 	return _notice_error
 
 
-func is_confirm_open() -> bool:
-	return _confirm_id != &""
+## True while a row is being held.
+func is_holding() -> bool:
+	for row: ShopRow in _rows.values():
+		if row.is_holding():
+			return true
+	return false
 
 
 ## _input instead of _unhandled_input: Esc must be consumed before any pause handler,
@@ -154,11 +148,7 @@ func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event.is_pressed() or not _is_close_event(event):
 		return
 	get_viewport().set_input_as_handled()
-	if event.is_echo():
-		return
-	if is_confirm_open():
-		_close_confirm()
-	else:
+	if not event.is_echo():
 		close_requested.emit()
 
 
@@ -189,7 +179,7 @@ func _refresh_assets() -> void:
 		var entry: Dictionary = _assets[id]
 		var tag: String = "Nivel %s" % entry["level"] if entry.has("level") else ""
 		_rows[id].show_entry(_title_of(id), str(entry.get("effect", entry.get("description", ""))), tag,
-			entry["resale_price"], "Vender", false, "")
+			entry["resale_price"], KEY_TEXT, "para vender", false, "")
 	_name_label.text = _shop_name
 	_name_label.visible = not _shop_name.is_empty()
 	_balance.text = _balance_text
@@ -236,7 +226,8 @@ func _sync_rows() -> int:
 			var row: ShopRow = ROW_SCENE.instantiate()
 			_list.add_child(row)
 			row.set_reduce_motion(_motion_off)
-			row.action_pressed.connect(_open_confirm.bind(id))
+			row.set_hold_seconds(hold_seconds)
+			row.action_pressed.connect(_on_sold.bind(id))
 			row.selected.connect(_reveal_next_frame)
 			_rows[id] = row
 		_list.move_child(_rows[id], index)
@@ -272,37 +263,13 @@ func _title_of(id: StringName) -> String:
 	return _requested_title if id == _requested_id else ""
 
 
-func _open_confirm(id: StringName) -> void:
-	_set_notice("", false)
-	_confirm_id = id
-	_confirm_entry = _assets[id]
-	_confirm_text.text = "¿Vender %s? Recibes %s." % [_title_of(id), ShopRow.format_lucas(_confirm_entry["resale_price"])]
-	_confirm.show()
-	_content.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
-	_confirm_yes.grab_focus()
-
-
-func _close_confirm() -> void:
-	if not is_confirm_open():
+func _on_sold(id: StringName) -> void:
+	if not _assets.has(id):
 		return
-	var row: ShopRow = _rows.get(_confirm_id)
-	_confirm_id = &""
-	_confirm_entry = {}
-	_content.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
-	_confirm.hide()
-	if row != null and row.is_visible_in_tree():
-		row.focus_action()
-	else:
-		_focus_first()
-
-
-func _on_confirmed() -> void:
-	var id: StringName = _confirm_id
+	_set_notice("", false)
 	_requested_id = id
-	_requested_title = str(_confirm_entry.get("display_name", id))
-	_close_confirm()
-	if id != &"":
-		sale_requested.emit(id)
+	_requested_title = _title_of(id)
+	sale_requested.emit(id)
 
 
 func _set_notice(text: String, is_error: bool) -> void:
@@ -313,21 +280,19 @@ func _set_notice(text: String, is_error: bool) -> void:
 
 
 func _refresh_notice() -> void:
-	# The strip keeps its height when empty, so the list does not jump.
+	# The line keeps its height when empty, so the list does not jump.
 	_notice_label.text = _notice_text
-	_notice_icon.visible = not _notice_text.is_empty()
-	_notice_icon.kind = &"warning" if _notice_error else &"check"  # never by color alone
-	_notice.self_modulate = Color(NOTICE_ERROR if _notice_error else NOTICE_OK, 0.0 if _notice_text.is_empty() else 1.0)
 	if _notice_text.is_empty() or _motion_off:
 		_notice_label.modulate.a = 1.0
 		return
 	_notice_label.modulate.a = 0.0
-	_notice.create_tween().tween_property(_notice_label, "modulate:a", 1.0, 0.15)
+	_notice_label.create_tween().tween_property(_notice_label, "modulate:a", 1.0, 0.15)
 
 
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
-		_close_confirm()
+		for row: ShopRow in _rows.values():
+			row.cancel_hold()
 		return
 	_focus_first.call_deferred()
 	if _open_tween != null:
@@ -348,7 +313,7 @@ func _on_visibility_changed() -> void:
 
 
 func _focus_first() -> void:
-	if not is_visible_in_tree() or is_confirm_open():
+	if not is_visible_in_tree():
 		return
 	if _assets.is_empty():
 		_close.grab_focus()

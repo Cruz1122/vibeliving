@@ -1,10 +1,10 @@
 extends PanelContainer
-## One line of the shop list: name, effect, price and the action button. It only
+## One line of the shop list: name, effect, price and a hold-to-confirm button. It only
 ## paints what it receives. Internal to the shop feature.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
-## The player pressed the action button (never emitted while locked).
+## The player held the button until it was full (never emitted while locked).
 signal action_pressed()
 ## The row got the keyboard focus.
 signal selected()
@@ -20,14 +20,14 @@ var _locked: bool = false
 @onready var _lock: Label = %Lock
 @onready var _lock_line: Control = %LockLine
 @onready var _price: Label = %Price
-@onready var _action: Button = %Action
+@onready var _action: Control = %Action
 
 
 func _ready() -> void:
-	_action.pressed.connect(func() -> void:
+	_action.completed.connect(func() -> void:
 		if not _locked:
 			action_pressed.emit())
-	_action.focus_entered.connect(func() -> void:
+	_action.selected.connect(func() -> void:
 		_set_highlighted(true)
 		selected.emit())
 	_action.focus_exited.connect(_set_highlighted.bind(false))
@@ -45,7 +45,8 @@ static func format_lucas(amount: int) -> String:
 
 
 ## Paints the row. An empty [param tag], [param effect] or [param lock_text] is hidden.
-func show_entry(title: String, effect: String, tag: String, price: int, action_text: String, locked: bool, lock_text: String) -> void:
+## The button reads "Mantén [param key] [param action_text]" ("Mantén E para vender").
+func show_entry(title: String, effect: String, tag: String, price: int, key: String, action_text: String, locked: bool, lock_text: String) -> void:
 	_locked = locked
 	_name.text = title
 	_effect.text = effect
@@ -55,11 +56,10 @@ func show_entry(title: String, effect: String, tag: String, price: int, action_t
 	_lock.text = lock_text
 	_lock_line.visible = locked and not lock_text.is_empty()
 	_price.text = format_lucas(price)
-	_action.text = action_text
-	_action.disabled = locked
-	_action.mouse_default_cursor_shape = Control.CURSOR_ARROW if locked else Control.CURSOR_POINTING_HAND
+	_action.set_texts("Mantén", key, action_text)
+	_action.set_enabled(not locked)
 	_name.add_theme_color_override(&"font_color", Palette.TEXT_MUTED if locked else Palette.TEXT)
-	_price.add_theme_color_override(&"font_color", Palette.TEXT_MUTED if locked else Palette.BRAND_YELLOW)
+	_price.add_theme_color_override(&"font_color", Palette.TEXT_MUTED if locked else Palette.TEXT)
 
 
 ## Gives the keyboard focus to the action button (also when locked, to read it).
@@ -71,12 +71,31 @@ func has_action_focus() -> bool:
 	return _action.has_focus()
 
 
+## Lets go of a hold in progress, without emitting.
+func cancel_hold() -> void:
+	_action.cancel_hold()
+
+
+func is_holding() -> bool:
+	return _action.is_holding()
+
+
+func get_hold_progress() -> float:
+	return _action.get_progress()
+
+
+## Seconds the button must be held. # PROVISIONAL (R5)
+func set_hold_seconds(seconds: float) -> void:
+	_action.hold_seconds = seconds
+
+
 func is_highlighted() -> bool:
 	return get_theme_stylebox(&"panel") == highlighted_style
 
 
-func set_reduce_motion(enabled: bool) -> void:
-	_action.reduce_motion = enabled
+## Nothing moves in a row except the fill, which is the progress itself.
+func set_reduce_motion(_enabled: bool) -> void:
+	pass
 
 
 func _set_highlighted(on: bool) -> void:
