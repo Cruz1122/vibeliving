@@ -1,6 +1,7 @@
 extends Button
 ## Home-screen app icon: rounded tile with a drawn parody glyph, the app name below
-## and an optional unread badge. Focus is shown with the brand yellow outline.
+## and an optional unread badge. Focus is a thin light outline and the badge uses the
+## action green (shared palette of 2/12); the tile and its glyph are the app icon.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
@@ -47,12 +48,12 @@ func _ready() -> void:
 	_tile.shadow_offset = Vector2(0, 5)
 	_tile.shadow_size = 1
 	_focus_box.draw_center = false
-	_focus_box.border_color = Palette.BRAND_YELLOW
-	_focus_box.set_border_width_all(3)
+	_focus_box.border_color = Palette.TEXT_MUTED
+	_focus_box.set_border_width_all(2)
 	_focus_box.set_corner_radius_all(36)
-	_badge_box.bg_color = Palette.STRESS_CRITICAL
-	_badge_box.border_color = Palette.OUTLINE
-	_badge_box.set_border_width_all(3)
+	_badge_box.bg_color = Palette.BUTTON
+	_badge_box.border_color = Palette.BUTTON
+	_badge_box.set_border_width_all(0)
 	_badge_box.set_corner_radius_all(16)
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)

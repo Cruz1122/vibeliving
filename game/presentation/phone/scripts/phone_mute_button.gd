@@ -36,7 +36,7 @@ func _draw() -> void:
 	var c: Vector2 = size * 0.5
 	var r: float = minf(size.x, size.y) * 0.5
 	if has_focus():
-		draw_arc(c, r - 1.5, 0.0, TAU, 24, Palette.BRAND_YELLOW, 3.0)
+		draw_arc(c, r - 1.0, 0.0, TAU, 24, Palette.TEXT_MUTED, 2.0)   # thin light focus (2/12)
 	var color: Color = Palette.STRESS_CRITICAL.lightened(0.2) if _muted_shown else Palette.TEXT
 	# Bell: dome, rim and clapper.
 	var bell := PackedVector2Array([
