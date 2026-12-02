@@ -56,10 +56,10 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 
 Decisión del equipo del 1/12 (manda sobre el GDD y #144 donde choquen; R5 registra el cambio frente a las cuatro apps del GDD): la app de clientes se llama **Mensajes** en todo lo visible (icono, título, aviso con «M»). Los identificadores internos se quedan (`&"chateo"`, `add_chat_message`, `chat_*`, `apps/chateo/`) para no romper la API ni a R1.
 
-- **Pestañas por etapa** (`set_company_stage`): **Redactar** en Freelancer y Startup (`compose_stages`), **Chats** siempre, **Solicitudes** (de mensajes) en Startup y Enterprise (`request_stages`). Si falta una, Chats lo explica arriba en una línea. Cada pestaña cuenta sus chats sin leer.
+- **Pestañas por etapa** (`set_company_stage`): **Redactar** en Freelancer y Startup (`compose_stages`), **Chats** siempre, **Solicitudes** (de mensajes) en Startup y Enterprise (`request_stages`). Si falta una, Chats lo explica arriba en una línea. Cada pestaña cuenta sus chats sin leer en una insignia de 16 px pegada a la derecha de su texto, sin taparlo.
 - **Redactar:** los clientes que manda el dominio (`show_client`), nuevos («Cliente nuevo · sin historial») y antiguos («Cliente antiguo · Relación: Buena (72/100)»; palabras y cortes en `relationship_bands` / `relationship_names` `# PROVISIONAL (R5)`). «Enviar» pone en el hilo una oferta de servicios al azar de `outreach_texts` (`# PROVISIONAL (R5)`), emite `outreach_requested(client_id)`, abre el hilo y deja al cliente «Esperando respuesta…» hasta que el dominio conteste.
 - **Respuesta:** `add_client_reply` (o cualquier mensaje u oferta de ese cliente) termina la espera. Si el dominio manda además `show_contract_offer`, sale la tarjeta de oferta de siempre en el hilo (y el aviso si la app no está abierta). La vista no decide si el cliente acepta.
-- **Chats:** un grupo por cliente con sus proyectos anidados debajo (resumen, «Entrega: …», estado con el texto y color de #135, «Vence pronto»). Pulsar un proyecto abre la vista de contratos sobre su tarjeta. Un cliente con proyectos y sin mensajes también sale.
+- **Chats:** un grupo por cliente con sus proyectos anidados debajo: el nombre del proyecto ocupa todo el ancho, hasta dos líneas, y debajo van «Entrega: …», el estado con el texto y color de #135 y «Vence pronto». Pulsar un proyecto abre la vista de contratos sobre su tarjeta. Un cliente con proyectos y sin mensajes también sale.
 - **Reintento:** en el hilo de un cliente listado, la barra de abajo muestra su relación y «Ofrecer servicios» (en cualquier etapa).
 - **Solicitudes:** `add_message_request` (el cliente escribe primero). Sale de Solicitudes cuando el jugador le escribe o hay un proyecto con él; en Freelancer se ve en Chats.
 - **Stub** `phone_messages_stub.gd`: cinco clientes, demora `reply_delay`, interés `new_client_interest` y lineal entre `interest_at_zero` e `interest_at_full` según la relación, solicitudes en Startup/Enterprise con oferta. Todo `# PROVISIONAL (R2/R5)`.
@@ -80,7 +80,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 - Al abrir una conversación se emite `crews_message_opened` o `chat_message_opened` por cada mensaje no leído; nada se marca como leído sin el setter del dominio. Aceptar/Rechazar dejan la tarjeta en «Enviando…» hasta `remove_contract_offer`.
 - **Aviso emergente:** sale con el color y la letra de su app (Crews o Chateo) y al pulsarlo abre esa app. No sale si el celular está silenciado u oculto, ni si esa misma app ya está abierta. Dura `banner_duration` (3 s `# PROVISIONAL (R5)`).
 - **Sonido:** `notification_sound` sigue **vacío a propósito** hasta que R5 cierre la licencia de audio (#16 / #25).
-- **Moneda:** `currency_prefix = "$ "` `# PROVISIONAL (R5: nombre de la moneda)`.
+- **Moneda:** todo importe se escribe «400 lucas» (GDD p. 15), con separador de miles y el signo tal como llega (`currency_suffix = " lucas"`, igual que la vista de equipo).
 
 ## Contratos (#135)
 
@@ -101,7 +101,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 
 ## Políticas y reuniones diarias (#203)
 
-- **Políticas** al final de la vista de equipo: rentabilidad mínima, plazo viable, dificultad máxima y reserva de estaciones. Cada una dice «Activa» (con visto) o «Inactiva», muestra «Fijado: …», un selector − / + (`policy_ranges` `# PROVISIONAL`) y «Fijar» / «Activar»-«Desactivar». Antes de Enterprise la sección dice «Bloqueadas hasta Enterprise.» con candado y no emite nada.
+- **Políticas** al final de la vista de equipo: rentabilidad mínima, plazo viable, dificultad máxima y reserva de estaciones. Cada una dice «Activa» (con visto) o «Inactiva» (antes de Enterprise, «Bloqueada» con candado y el selector y los botones deshabilitados y atenuados), muestra «Fijado: …», un selector − / + (`policy_ranges` `# PROVISIONAL`) y «Fijar» / «Activar»-«Desactivar». Antes de Enterprise la sección dice «Bloqueadas hasta Enterprise.» con candado y no emite nada.
 - **Oferta que las políticas tomarían:** `set_offer_policy_match` pone «Tus políticas la aceptarían» en la tarjeta; «Rechazar» sigue disponible.
 - **Reuniones de hoy:** fila fija en Crews mientras haya reuniones; cada una con su proyecto, «Abre 09:00 · Vence 13:00» (`# PROVISIONAL`, OQ-25) y su estado escrito. Pendiente → Atender, Saltar y, solo en Enterprise con alguien de coordinación en la nómina, Delegar. Una reunión nueva saca un aviso.
 - Todo espera al dominio (`set_policy`, `set_daily_meeting_state`).
