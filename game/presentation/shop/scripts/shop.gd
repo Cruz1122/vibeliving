@@ -1,40 +1,39 @@
 extends Control
-## Physical purchase: a small floating label next to an item on display, a small yes/no
-## confirmation and a short notice with the answer. It paints the data it receives and
+## Physical purchase: text floating next to an item on display (name, price and a
+## "Mantén E para comprar" button), with no panel behind it. Holding the key fills the button
+## and, when it is full, emits the purchase intent; letting go earlier cancels without
+## emitting. A short line of text gives the answer. It paints the data it receives and
 ## emits intents. It never decides prices, never compares price and balance and never
 ## changes the balance. Team decision of 1/12: buying is physical (walk to the item and
 ## buy it); R5 records the change against table 30 of the GDD.
 ## Public API: docs/contracts/presentation_shop.md.
 
 const ShopRow = preload("res://game/presentation/shop/scripts/shop_row.gd")
-const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
-## The player answered "Sí" to buy [param item_id].
+## The player held the button until it was full: buy [param item_id].
 signal purchase_requested(item_id: StringName)
-## The confirmation of [param item_id] closed without buying (No, Esc, hiding the scene,
-## or its data changed). Every confirmation ends in exactly one of the two signals.
-signal purchase_cancelled(item_id: StringName)
 
 const STATE_AVAILABLE := &"available"
 const STATE_LOCKED := &"locked"
 const STATE_INSUFFICIENT := &"insufficient_balance"
-const CLOSE_ACTIONS: Array[StringName] = [&"ui_cancel", &"ui_back", &"pause"]
 ## Display names of the stages of #146. Unknown stages get a generic text.
 const STAGE_NAMES: Dictionary[StringName, String] = {
 	&"freelancer": "Freelancer",
 	&"startup": "Startup",
 	&"enterprise": "Enterprise",
 }
-const NOTICE_OK := Color(0.224, 0.545, 0.278)
-const NOTICE_ERROR := Color(0.694, 0.137, 0.169)
-const LOCK_COLOR := Palette.STRESS                    # amber, with a padlock
-const SHORT_COLOR := Color(1.0, 0.478, 0.478)        # light red, with a warning sign
 
-## Input action whose key is printed on the label ("E · Comprar").
+## Input action whose key is printed on the button and whose release cancels the hold.
 @export var interact_action: StringName = &"interact"
+## Seconds the key must stay down to buy. # PROVISIONAL (R5: tiempo de mantener para comprar)
+@export var hold_seconds: float = 0.8:
+	set(value):
+		hold_seconds = value
+		if is_node_ready():
+			_action.hold_seconds = value
 ## Space between the label and the point of the object, in pixels.
 @export var prompt_gap: float = 18.0
-## The label, the confirmation and the notice never come closer to the edge than this.
+## The label and the notice never come closer to the edge than this.
 @export var screen_margin: float = 24.0
 ## Seconds the answer stays on screen; 0 keeps it until the next one.
 @export var notice_seconds: float = 3.0  # PROVISIONAL (R5: duración del aviso de compra)
@@ -43,63 +42,41 @@ var _prompt_id: StringName = &""   # empty while no label is asked for
 var _prompt_raw: Dictionary = {}   # data as received, to notice changes
 var _prompt_entry: Dictionary = {} # data after validation (`locked` filled in)
 var _anchor := Vector2.ZERO        # point of the object, local coordinates
-var _confirm_id: StringName = &""  # empty while there is no open confirmation
-var _confirm_raw: Dictionary = {}
-var _confirm_anchor := Vector2.ZERO
 var _titles: Dictionary[StringName, String] = {}  # last name seen per id, for the notices
 var _notice_text: String = ""
 var _notice_error: bool = false
 var _notice_anchor := Vector2.ZERO
 var _motion_off: bool = false
 
-@onready var _prompt: PanelContainer = %Prompt
-@onready var _pointer: Control = %PromptPointer
+@onready var _prompt: Control = %Prompt
 @onready var _name: Label = %PromptName
-@onready var _tag: Label = %PromptTag
 @onready var _price: Label = %PromptPrice
-@onready var _status: Control = %PromptStatus
-@onready var _status_icon: Control = %PromptStatusIcon
-@onready var _status_text: Label = %PromptStatusText
+@onready var _status: Label = %PromptStatus
 @onready var _action: Control = %PromptAction
-@onready var _key: Label = %PromptKey
-@onready var _confirm: PanelContainer = %Confirm
-@onready var _confirm_text: Label = %ConfirmText
-@onready var _confirm_yes: Button = %ConfirmYes
-@onready var _confirm_no: Button = %ConfirmNo
-@onready var _notice: PanelContainer = %Notice
-@onready var _notice_icon: Control = %NoticeIcon
-@onready var _notice_label: Label = %NoticeText
+@onready var _notice: Label = %Notice
 @onready var _notice_timer: Timer = %NoticeTimer
 
 
 func _ready() -> void:
-	_confirm_yes.pressed.connect(_on_confirmed)
-	_confirm_no.pressed.connect(_close_confirm.bind(true))
+	_action.hold_seconds = hold_seconds
+	_action.completed.connect(_on_hold_completed)
 	_notice_timer.timeout.connect(_set_notice.bind("", false))
-	# Two buttons, and the focus never leaves them while the confirmation is open.
-	for pair in [[_confirm_yes, _confirm_no], [_confirm_no, _confirm_yes]]:
-		var other: NodePath = pair[0].get_path_to(pair[1])
-		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-			pair[0].set_focus_neighbor(side, other)
-		pair[0].focus_next = other
-		pair[0].focus_previous = other
-	for box: Control in [_prompt, _confirm, _notice]:
+	for box: Control in [_prompt, _notice]:
 		box.resized.connect(_place_all)
 		# Wrapped text measures itself after the first layout: shrink back to fit it.
 		box.minimum_size_changed.connect(box.reset_size)
 	resized.connect(_place_all)
 	visibility_changed.connect(_on_visibility_changed)
-	_key.text = _interact_key_text()
+	_action.set_texts("Mantén", _interact_key_text(), "para comprar")
 	_refresh_prompt()
 	_refresh_notice()
-	set_reduce_motion(_motion_off)
 
 
 ## Shows the label of [param item_id] next to [param screen_position], the point of the
 ## object on screen in the coordinates of the canvas this scene is drawn on (for example
 ## `Camera3D.unproject_position`). Call it again every frame to follow the object: the same
 ## id and data only move it. Fields: `display_name`, `price` (int lucas), `locked`, and the
-## optional `min_stage`, `lock_reason`, `level`, `affordable` (computed by R1/R2).
+## optional `min_stage`, `lock_reason`, `affordable` (computed by R1/R2).
 func show_item_prompt(item_id: StringName, data: Dictionary, screen_position: Vector2) -> void:
 	var anchor: Vector2 = _to_local(screen_position)
 	if item_id == _prompt_id and item_id != &"" and data == _prompt_raw:
@@ -112,22 +89,21 @@ func show_item_prompt(item_id: StringName, data: Dictionary, screen_position: Ve
 		hide_item_prompt()
 		return
 	var is_new: bool = item_id != _prompt_id
+	stop_purchase_hold()  # another item, or its price or its lock changed while holding
 	_prompt_id = item_id
 	_prompt_raw = data.duplicate(true)
 	_prompt_entry = entry
 	_anchor = anchor
 	_titles[item_id] = _title_of(entry, item_id)
-	if _confirm_id == item_id and data != _confirm_raw:
-		_close_confirm(true)  # its price or its lock changed while the player was deciding
 	if is_node_ready():
 		_refresh_prompt()
 		if is_new:
-			_pop(_prompt)
+			_fade_in(_prompt)
 
 
-## Hides the label. An open confirmation stays open: R1 may lock the player (which
-## unfocuses the object) while the player answers.
+## Hides the label. A hold in progress is cancelled without buying.
 func hide_item_prompt() -> void:
+	stop_purchase_hold()
 	_prompt_id = &""
 	_prompt_raw = {}
 	_prompt_entry = {}
@@ -135,28 +111,32 @@ func hide_item_prompt() -> void:
 		_refresh_prompt()
 
 
-## The player pressed the interact key on the label. Opens the yes/no confirmation and
-## returns true, or returns false and changes nothing when there is no label, the item is
-## locked or the data says the balance is not enough. True also when one is already open.
-func open_purchase_confirm() -> bool:
-	if is_confirm_open():
-		return true
-	if _prompt_id == &"" or not is_visible_in_tree():
+## The player pressed the interact key on the label: the button starts filling and keeps
+## filling while [member interact_action] is held. When it is full, [signal purchase_requested]
+## is emitted; if the key is let go first (or [method stop_purchase_hold] is called), nothing
+## is emitted. Returns false and changes nothing when there is no label, the scene is hidden,
+## or the state is not `available`. True also when it was already filling.
+func start_purchase_hold() -> bool:
+	if _prompt_id == &"" or not is_node_ready() or not is_visible_in_tree():
 		return false
 	if get_prompt_state() != STATE_AVAILABLE:
-		_flash(_status)
 		return false
-	_confirm_id = _prompt_id
-	_confirm_raw = _prompt_raw
-	_confirm_anchor = _anchor
-	_confirm_text.text = "¿Comprar %s por %s?" % [_titles[_confirm_id], ShopRow.format_lucas(_prompt_entry["price"])]
-	_set_notice("", false)
-	_confirm.show()
-	_confirm.reset_size()
-	_refresh_prompt()
-	_pop(_confirm)
-	_confirm_yes.grab_focus()
-	return true
+	return _action.begin_hold(interact_action)
+
+
+## Lets go of the button: an unfinished hold empties and nothing is emitted.
+func stop_purchase_hold() -> void:
+	if is_node_ready():
+		_action.cancel_hold()
+
+
+func is_holding() -> bool:
+	return is_node_ready() and _action.is_holding()
+
+
+## How full the button is, 0 to 1.
+func get_hold_progress() -> float:
+	return _action.get_progress() if is_node_ready() else 0.0
 
 
 ## Announces the answer to [signal purchase_requested] next to the label. It changes
@@ -175,12 +155,9 @@ func show_purchase_result(item_id: StringName, accepted: bool, reason: StringNam
 		_set_notice("No se pudo comprar%s." % (" " + title if named else ""), true)
 
 
-## Turns the pop-in, fades and button animations off or on.
+## Turns the fades off or on. The fill of the button always shows: it is the progress.
 func set_reduce_motion(enabled: bool) -> void:
 	_motion_off = enabled
-	if is_node_ready():
-		_confirm_yes.reduce_motion = enabled
-		_confirm_no.reduce_motion = enabled
 
 
 ## Id of the item whose label is asked for; empty when hidden.
@@ -203,18 +180,9 @@ func get_prompt_state() -> StringName:
 	return STATE_AVAILABLE
 
 
-## What the action line reads, for example "E · Comprar".
+## What the button reads, for example "Mantén E para comprar".
 func get_action_text() -> String:
-	return "%s · Comprar" % _interact_key_text()
-
-
-func is_confirm_open() -> bool:
-	return _confirm_id != &""
-
-
-## Id being confirmed; empty when there is no confirmation.
-func get_confirm_item_id() -> StringName:
-	return _confirm_id
+	return "Mantén %s para comprar" % _interact_key_text()
 
 
 ## Text of the visible notice; empty when there is none.
@@ -224,23 +192,6 @@ func get_notice() -> String:
 
 func is_notice_error() -> bool:
 	return _notice_error
-
-
-## _input instead of _unhandled_input: with a confirmation open, Esc must be consumed
-## before any pause handler. With only the label, Esc is left alone and pauses the game.
-func _input(event: InputEvent) -> void:
-	if not is_confirm_open() or not is_visible_in_tree() or not event.is_pressed() or not _is_close_event(event):
-		return
-	get_viewport().set_input_as_handled()
-	if not event.is_echo():
-		_close_confirm(true)
-
-
-func _is_close_event(event: InputEvent) -> bool:
-	for action in CLOSE_ACTIONS:
-		if InputMap.has_action(action) and event.is_action(action):
-			return true
-	return false
 
 
 func _validate(item_id: StringName, data: Dictionary) -> Dictionary:
@@ -264,26 +215,14 @@ func _validate(item_id: StringName, data: Dictionary) -> Dictionary:
 
 func _refresh_prompt() -> void:
 	var showing: bool = _prompt_id != &""
-	_prompt.visible = showing and not is_confirm_open()
+	_prompt.visible = showing
 	if showing:
-		var entry: Dictionary = _prompt_entry
 		var state: StringName = get_prompt_state()
 		_name.text = _titles[_prompt_id]
-		_tag.text = "Nivel %s" % entry["level"] if entry.has("level") else ""
-		_tag.visible = entry.has("level")
-		_price.text = ShopRow.format_lucas(entry["price"])
-		_price.add_theme_color_override(&"font_color", Palette.BRAND_YELLOW if state == STATE_AVAILABLE else Palette.TEXT_MUTED)
+		_price.text = ShopRow.format_lucas(_prompt_entry["price"])
 		_status.visible = state != STATE_AVAILABLE
-		_action.visible = state == STATE_AVAILABLE
-		if state == STATE_LOCKED:
-			_status_text.text = _lock_text_of(entry)
-			_status_icon.kind = &"lock"
-		else:
-			_status_text.text = "Saldo insuficiente"
-			_status_icon.kind = &"warning"
-		var color: Color = LOCK_COLOR if state == STATE_LOCKED else SHORT_COLOR
-		_status_text.add_theme_color_override(&"font_color", color)
-		_status_icon.color = color
+		_status.text = _lock_text_of(_prompt_entry) if state == STATE_LOCKED else "Saldo insuficiente"
+		_action.set_enabled(state == STATE_AVAILABLE)
 		_prompt.reset_size()
 	_place_all()
 
@@ -301,48 +240,25 @@ func _title_of(entry: Dictionary, id: StringName) -> String:
 	return str(entry.get("display_name", id))
 
 
-func _on_confirmed() -> void:
-	var id: StringName = _confirm_id
-	_close_confirm(false)
-	if id != &"":
-		purchase_requested.emit(id)
+func _on_hold_completed() -> void:
+	if _prompt_id != &"" and get_prompt_state() == STATE_AVAILABLE:
+		purchase_requested.emit(_prompt_id)
 
 
-## Closes the confirmation; [param cancelled] emits purchase_cancelled.
-func _close_confirm(cancelled: bool) -> void:
-	if not is_confirm_open():
-		return
-	var id: StringName = _confirm_id
-	_notice_anchor = _confirm_anchor
-	_confirm_id = &""
-	_confirm_raw = {}
-	var focus: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
-	if focus != null and _confirm.is_ancestor_of(focus):
-		focus.release_focus()  # the keys go back to the world
-	_confirm.hide()
-	_refresh_prompt()
-	if cancelled:
-		purchase_cancelled.emit(id)
-
-
-## The box being shown sits over its object (or under it near the top edge), with the
-## pointer between them. The notice sits on the far side of that box.
+## The label sits over its object (or under it near the top edge). The notice sits on the
+## far side of the label, or where the label was.
 func _place_all() -> void:
 	if not is_node_ready():
 		return
-	var box: Control = _confirm if is_confirm_open() else (_prompt if _prompt.visible else null)
-	var anchor: Vector2 = _confirm_anchor if is_confirm_open() else _anchor
-	_pointer.visible = false
-	if box != null:
-		_notice_anchor = anchor
-		var above: bool = _place(box, anchor, prompt_gap, true)
-		_place_pointer(box, anchor, above)
+	if _prompt.visible:
+		_notice_anchor = _anchor
+		var above: bool = _place(_prompt, _anchor, prompt_gap, true)
 		if _notice.visible:
-			var rect := Rect2(box.position, box.size)
+			var rect := Rect2(_prompt.position, _prompt.size)
 			var edge := Vector2(rect.get_center().x, rect.position.y if above else rect.end.y)
-			var notice_above: bool = _place(_notice, edge, 12.0, above)
+			var notice_above: bool = _place(_notice, edge, 6.0, above)
 			if notice_above != above or Rect2(_notice.position, _notice.size).intersects(rect):
-				_place(_notice, Vector2(rect.get_center().x, rect.end.y if above else rect.position.y), 12.0, not above)
+				_place(_notice, Vector2(rect.get_center().x, rect.end.y if above else rect.position.y), 6.0, not above)
 	elif _notice.visible:
 		_place(_notice, _notice_anchor, prompt_gap, true)
 
@@ -363,22 +279,7 @@ func _place(box: Control, anchor: Vector2, gap: float, above_first: bool) -> boo
 	pos.x = clampf(pos.x, area.position.x, maxf(area.position.x, area.end.x - box_size.x))
 	pos.y = clampf(pos.y, area.position.y, maxf(area.position.y, area.end.y - box_size.y))
 	box.position = pos
-	box.pivot_offset = Vector2(clampf(anchor.x - pos.x, 0.0, box_size.x), box_size.y if above else 0.0)
 	return above
-
-
-func _place_pointer(box: Control, anchor: Vector2, above: bool) -> void:
-	var rect := Rect2(box.position, box.size)
-	var pointer_size: Vector2 = _pointer.size
-	var inset: float = 24.0  # keeps the pointer off the rounded corners
-	var x: float = anchor.x - pointer_size.x / 2.0
-	var fits: bool = x >= rect.position.x + inset and x + pointer_size.x <= rect.end.x - inset
-	var y: float = rect.end.y - 2.0 if above else rect.position.y - pointer_size.y + 2.0
-	var reaches: bool = (anchor.y >= y + pointer_size.y) if above else (anchor.y <= y)
-	_pointer.visible = fits and reaches
-	_pointer.kind = &"caret_down" if above else &"caret_up"
-	_pointer.position = Vector2(x, y)
-	_pointer.modulate.a = box.modulate.a
 
 
 func _set_notice(text: String, is_error: bool) -> void:
@@ -387,14 +288,12 @@ func _set_notice(text: String, is_error: bool) -> void:
 	if is_node_ready():
 		_refresh_notice()
 		if not text.is_empty():
-			_pop(_notice)
+			_fade_in(_notice)
 
 
 func _refresh_notice() -> void:
-	_notice_label.text = _notice_text
+	_notice.text = _notice_text
 	_notice.visible = not _notice_text.is_empty()
-	_notice_icon.kind = &"warning" if _notice_error else &"check"  # never by color alone
-	_notice.self_modulate = NOTICE_ERROR if _notice_error else NOTICE_OK
 	_notice_timer.stop()
 	if _notice.visible:
 		_notice.reset_size()
@@ -403,27 +302,13 @@ func _refresh_notice() -> void:
 	_place_all()
 
 
-## Short scale-and-fade entrance, from the side that points at the object.
-func _pop(box: Control) -> void:
+## Short fade, no bounce.
+func _fade_in(box: Control) -> void:
 	if _motion_off or not box.visible:
-		box.scale = Vector2.ONE
 		box.modulate.a = 1.0
 		return
-	box.scale = Vector2(0.9, 0.9)
 	box.modulate.a = 0.0
-	var tween := box.create_tween().set_parallel(true)
-	tween.tween_property(box, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_property(box, "modulate:a", 1.0, 0.12)
-	if box != _notice:
-		tween.tween_method(func(a: float) -> void: _pointer.modulate.a = a, 0.0, 1.0, 0.12)
-
-
-## Brightens the warning line for a moment: E was pressed on a locked or unaffordable item.
-func _flash(line: Control) -> void:
-	if _motion_off or not line.is_visible_in_tree():
-		return
-	line.modulate = Color(1.8, 1.8, 1.8)
-	line.create_tween().tween_property(line, "modulate", Color.WHITE, 0.35)
+	box.create_tween().tween_property(box, "modulate:a", 1.0, 0.15)
 
 
 func _interact_key_text() -> String:
@@ -444,4 +329,4 @@ func _to_local(screen_position: Vector2) -> Vector2:
 
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
-		_close_confirm(true)
+		stop_purchase_hold()
