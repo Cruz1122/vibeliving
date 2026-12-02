@@ -22,13 +22,19 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_strip_playg
 | `set_title(title)` | Texto verde del panel izquierdo («Minijuego: …»). Por defecto «Aserrar maderas». |
 | `play_stroke(direction)` | Anima un golpe de sierra (-1/1) con aserrín. |
 | `show_still_pose()` | Sierra centrada, aserrín pintado, sin partículas. |
+| `play_log_break(available_seconds = -1)` | **Acierto** (lo decide quien llama): el tronco se parte en dos mitades que se separan, se vuelcan y caen entre astillas, y entra un tronco nuevo desde arriba. Dura `break_seconds` o menos si `available_seconds` (la pausa) es menor; con 0 salta al tronco nuevo. |
+| `play_jam(available_seconds = -1)` | **Fallo** (lo decide quien llama): la sierra se atasca con la hoja en rojo y rebota, el tronco tiembla y queda una grieta hasta el próximo tronco nuevo. Dura `jam_seconds` o menos. |
+| `seek_reaction(seconds)` | Lleva la reacción al instante dado (lo que se ve es función pura del tiempo). Con `reaction_self_timed = false`, quien la usa la mueve así; si no, avanza sola con `_process`. |
+| `finish_reaction()` / `reset_log()` | Salta al final de la reacción / deja un tronco limpio sin grieta. |
 | `report_result(winner, player_woods, opponent_woods)` | Reenvía el resultado **que decidió la lógica** como `match_finished`. |
 | `cancel(reason = &"system")` | Emite `match_cancelled(reason)`. |
 | `signal match_finished(winner, player_woods, opponent_woods)` | Resultado. |
 | `signal match_cancelled(reason)` | `&"player"` (Esc) o `&"system"`. |
 | `signal stroke_input(direction)` | Intención del jugador con ← → (`ui_left`/`ui_right`). La interpreta la lógica. |
 
-Lectura: `get_progress()`, `get_woods()`, `get_goal()`, `get_initial_advantage()`, `get_opponent_rhythm()`, `get_wood_text()`, `get_pixel_scale()`, `get_visible_loose_logs()`.
+Lectura: `get_progress()`, `get_woods()`, `get_goal()`, `get_initial_advantage()`, `get_opponent_rhythm()`, `get_wood_text()`, `get_pixel_scale()`, `get_visible_loose_logs()`, `get_log_state()` (`whole`, `cracked`, `split`, `entering`, `jammed`), `get_reaction_seconds()`, `is_saw_jammed()`, `get_saw_tint()`.
+
+Con `reduce_motion` las dos reacciones se siguen viendo, pero quietas: las mitades separadas 4 px sin caer ni astillas, el tronco nuevo aparece sin deslizarse, y al fallar la hoja roja y la grieta sin rebote ni temblor.
 
 ## Valores provisionales
 
@@ -39,10 +45,13 @@ Lectura: `get_progress()`, `get_woods()`, `get_goal()`, `get_initial_advantage()
 | `read_keyboard` (← →), `cancel_with_escape` | activos | R5-09 / R1 (acciones `saw_*`) |
 | Meta por defecto | 5 | R5-09 |
 | Golpes por madera del playground | 8 (solo demo) | R5-09 |
+| `break_seconds` (mitades 55 %, tronco nuevo 30 %, reposo 15 %), `jam_seconds` | 1,4 s y 0,9 s como máximo | R5 (ritmo) |
 
 ## Arte
 
 `assets_src/make_sprites.py` dibuja todos los PNG con Pillow a 480x72, calcando posiciones y paleta de `r4-kit/sawing_reference/template_480x72.png`. Licencias en `assets/LICENSES.md`.
+
+Reacciones (comentario del equipo del 1/12), con el mismo script y la misma paleta, sin tocar los sprites aprobados (la prueba compara su md5): `log_half_left.png` / `log_half_right.png` (el tronco aprobado, `log_dome` + `log_cut`, cortado por una línea en zigzag con la madera clara de dentro al aire), `log_crack.png` (grieta del atasco) y `splinter.png` (astilla 3x2). En el playground, al completar una madera el tronco se parte; **X** muestra un fallo de muestra.
 
 ## Comparación con el mock
 

@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://game/presentation/sawing/scripts/sawing_strip.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/bg.png" id="2_bg"]
@@ -13,6 +13,10 @@
 [ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/sawdust.png" id="11_dust"]
 [ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/icon_log.png" id="12_icon"]
 [ext_resource type="FontFile" path="res://game/presentation/sawing/assets/fonts/jersey10_regular.ttf" id="13_font"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/log_half_left.png" id="14_half_l"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/log_half_right.png" id="15_half_r"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/log_crack.png" id="16_crack"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/splinter.png" id="17_splinter"]
 
 [sub_resource type="Gradient" id="Gradient_dust"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
@@ -115,6 +119,27 @@ centered = false
 texture = ExtResource("6_cut")
 centered = false
 
+[node name="LogCrack" type="Sprite2D" parent="PixelViewport"]
+visible = false
+texture = ExtResource("16_crack")
+centered = false
+
+[node name="LogHalves" type="Node2D" parent="PixelViewport"]
+
+[node name="HalfLeft" type="Sprite2D" parent="PixelViewport/LogHalves"]
+visible = false
+position = Vector2(224, 72)
+texture = ExtResource("14_half_l")
+centered = false
+offset = Vector2(-224, -72)
+
+[node name="HalfRight" type="Sprite2D" parent="PixelViewport/LogHalves"]
+visible = false
+position = Vector2(254, 72)
+texture = ExtResource("15_half_r")
+centered = false
+offset = Vector2(-254, -72)
+
 [node name="DustParticles" type="CPUParticles2D" parent="PixelViewport"]
 position = Vector2(240, 40)
 emitting = false
@@ -130,6 +155,27 @@ spread = 55.0
 gravity = Vector2(0, 140)
 initial_velocity_min = 45.0
 initial_velocity_max = 90.0
+color_ramp = SubResource("Gradient_dust")
+
+[node name="Splinters" type="CPUParticles2D" parent="PixelViewport"]
+position = Vector2(239, 46)
+emitting = false
+amount = 16
+lifetime = 0.8
+one_shot = true
+explosiveness = 1.0
+texture = ExtResource("17_splinter")
+emission_shape = 3
+emission_rect_extents = Vector2(3, 10)
+direction = Vector2(0, -1)
+spread = 75.0
+gravity = Vector2(0, 260)
+initial_velocity_min = 55.0
+initial_velocity_max = 105.0
+angular_velocity_min = -540.0
+angular_velocity_max = 540.0
+angle_min = -180.0
+angle_max = 180.0
 color_ramp = SubResource("Gradient_dust")
 
 [node name="Overlay" type="Control" parent="."]

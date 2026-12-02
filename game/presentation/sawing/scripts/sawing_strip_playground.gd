@@ -6,8 +6,9 @@ extends Control
 ## `r4-kit/sawing_reference/compare_strip.py`.
 ##
 ## M alterna al modo interactivo: ← → (o clic izquierdo/derecho) dan golpes de
-## sierra, sale aserrín, avanza la barra y al llenarse suma una madera. Esa cuenta
-## de golpes es solo de esta demo; la regla real la decide R5 (R5-09).
+## sierra, sale aserrín, avanza la barra y al llenarse suma una madera: el tronco se
+## parte y entra otro. X muestra la reacción de fallo (sierra atascada en rojo y
+## grieta). Esa cuenta de golpes es solo de esta demo; la regla real la decide R5 (R5-09).
 
 const POSE_PROGRESS := 0.43
 const POSE_GOAL := 5
@@ -40,6 +41,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_interactive(not _interactive)
 		accept_event()
 		return
+	if _interactive and key and key.pressed and not key.echo and key.keycode == KEY_X:
+		_strip.play_jam()   # demo of a miss; in the game the logic decides it
+		accept_event()
+		return
 	var click := event as InputEventMouseButton
 	if _interactive and click and click.pressed:
 		if click.button_index == MOUSE_BUTTON_LEFT:
@@ -51,9 +56,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _set_interactive(on: bool) -> void:
 	_interactive = on
 	_strip.configure(POSE_PROGRESS if not on else 0.0, 0, POSE_GOAL, initial_advantage, opponent_rhythm)
+	_strip.reset_log()
 	_strip.show_still_pose()
 	if on:
-		_info.text = "Modo interactivo: ← → o clic izquierdo/derecho para aserrar · Esc cancela · M vuelve a la pose fija"
+		_info.text = "Modo interactivo: ← → o clic izquierdo/derecho para aserrar · X: fallo de muestra · Esc cancela · M vuelve a la pose fija"
 	else:
 		_info.text = "Pose fija de comparación (43 %, 0/5) · M: modo interactivo"
 
@@ -67,6 +73,7 @@ func _on_stroke_input(direction: int) -> void:
 	if progress >= 0.999:
 		progress = 0.0
 		woods += 1
+		_strip.play_log_break()
 	_strip.set_woods(woods)
 	_strip.set_progress(progress)
 	if woods >= _strip.get_goal():

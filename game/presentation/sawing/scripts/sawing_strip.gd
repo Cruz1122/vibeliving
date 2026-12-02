@@ -55,7 +55,27 @@ const COLOR_BAR_FILL_HI := Color("#a6e866")
 ## Esc (`ui_cancel`) emite `match_cancelled(&"player")`.
 @export var cancel_with_escape: bool = true # PROVISIONAL (R5-09: ¿se puede rendir?)
 ## Sin animación de sierra ni partículas (accesibilidad y pose fija de comparación).
+## Las reacciones del tronco se siguen viendo, pero quietas.
 @export var reduce_motion: bool = false
+## Duración máxima del tronco partido + tronco nuevo al acertar. Si quien llama
+## da menos tiempo (la pausa), se acorta. # PROVISIONAL (R5: ritmo)
+@export_range(0.1, 5.0, 0.05) var break_seconds: float = 1.4
+## Duración máxima del atasco al fallar (sierra que rebota, tronco que tiembla). # PROVISIONAL (R5)
+@export_range(0.1, 5.0, 0.05) var jam_seconds: float = 0.9
+## true: la reacción avanza sola con `_process`. false: quien la usa la mueve con
+## `seek_reaction(segundos)` (El Aserrador, que lleva su propio reloj con `advance`).
+@export var reaction_self_timed: bool = true
+
+## Reacción del tronco en curso.
+enum Fx { NONE, BREAK, JAM }
+## Parte de la secuencia de acierto en que caen las mitades; el resto entra el tronco nuevo.
+const SPLIT_SHARE := 0.55
+## Parte de la secuencia de acierto en que el tronco nuevo ya llegó y descansa.
+const ENTER_SHARE := 0.3
+## Tinte de la sierra atascada: multiplica la hoja gris hasta un rojo.
+const JAM_TINT := Color(1.0, 0.32, 0.28)
+## Separación de las mitades con reduce_motion (pixeles nativos, sin movimiento).
+const STILL_SPLIT_GAP := 4.0
 
 var _progress: float = 0.0
 var _woods: int = 0
@@ -64,6 +84,11 @@ var _initial_advantage: float = 0.0 # PROVISIONAL (R5-09): lo calcula R2; la vis
 var _opponent_rhythm: float = 0.0 # PROVISIONAL (R5-09): maderas/s del oponente; la vista solo lo guarda
 var _pixel_scale: int = 1
 var _stroke_tween: Tween
+var _fx: Fx = Fx.NONE
+var _fx_time: float = 0.0
+var _fx_seconds: float = 0.0
+var _cracked: bool = false
+var _half_rest: Array[Vector2] = []
 
 @onready var _pixel_view: TextureRect = $PixelView
 @onready var _viewport: SubViewport = $PixelViewport
@@ -72,6 +97,13 @@ var _stroke_tween: Tween
 @onready var _pose_dust: Sprite2D = $PixelViewport/PoseDust
 @onready var _dust: CPUParticles2D = $PixelViewport/DustParticles
 @onready var _loose_logs: Node2D = $PixelViewport/LooseLogs
+@onready var _saw: Sprite2D = $PixelViewport/SawRig/Saw
+@onready var _log_dome: Sprite2D = $PixelViewport/LogDome
+@onready var _log_cut: Sprite2D = $PixelViewport/LogCut
+@onready var _log_crack: Sprite2D = $PixelViewport/LogCrack
+@onready var _half_left: Sprite2D = $PixelViewport/LogHalves/HalfLeft
+@onready var _half_right: Sprite2D = $PixelViewport/LogHalves/HalfRight
+@onready var _splinters: CPUParticles2D = $PixelViewport/Splinters
 @onready var _left_outline: Panel = $Overlay/LeftOutline
 @onready var _right_outline: Panel = $Overlay/RightOutline
 @onready var _left_panel: Panel = $Overlay/LeftPanel
@@ -96,10 +128,16 @@ func _ready() -> void:
 	offset_top = 0.0
 	offset_bottom = 0.0
 	_pixel_view.texture = _viewport.get_texture()
+	_half_rest = [_half_left.position, _half_right.position]
 	_apply_styles()
 	resized.connect(_layout)
 	_layout()
 	_refresh()
+
+
+func _process(delta: float) -> void:
+	if reaction_self_timed and _fx != Fx.NONE:
+		seek_reaction(_fx_time + delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -164,6 +202,8 @@ func set_opponent_rhythm(woods_per_second: float) -> void: # PROVISIONAL (R5-09)
 ## Anima un golpe de sierra hacia `direction` (-1 o 1) con un estallido de aserrín.
 func play_stroke(direction: int) -> void:
 	_pose_dust.visible = false
+	if _fx == Fx.JAM:
+		finish_reaction()   # the saw comes free before the next stroke
 	if reduce_motion:
 		return
 	var dir := signi(direction) if direction != 0 else 1
@@ -183,6 +223,87 @@ func show_still_pose() -> void:
 	_saw_rig.position = Vector2.ZERO
 	_dust.emitting = false
 	_pose_dust.visible = true
+
+
+## Acierto (lo decide quien llama): el tronco se parte en dos mitades que se separan y
+## caen entre astillas, y entra un tronco nuevo. Dura `break_seconds`, o menos si
+## [param available_seconds] (la pausa) es menor; con 0 salta al tronco nuevo.
+func play_log_break(available_seconds: float = -1.0) -> void:
+	_start_fx(Fx.BREAK, break_seconds, available_seconds)
+	_cracked = false
+	if _fx == Fx.NONE:
+		return
+	if reduce_motion:
+		_splinters.emitting = false
+	else:
+		_splinters.restart()
+		_dust.direction = Vector2(0.0, -1.0)
+		_dust.restart()
+
+
+## Fallo (lo decide quien llama): la sierra se atasca con la hoja en rojo y rebota, el
+## tronco tiembla y queda una grieta hasta que llegue un tronco nuevo. Dura
+## `jam_seconds`, o menos si [param available_seconds] es menor.
+func play_jam(available_seconds: float = -1.0) -> void:
+	if _stroke_tween:
+		_stroke_tween.kill()
+	_dust.emitting = false
+	_cracked = true
+	_start_fx(Fx.JAM, jam_seconds, available_seconds)
+
+
+## Lleva la reacción en curso al instante [param seconds] desde que empezó. Lo que se
+## ve depende solo de ese instante (no de cuántos frames hubo). Al llegar al final la
+## termina (`finish_reaction`).
+func seek_reaction(seconds: float) -> void:
+	if _fx == Fx.NONE:
+		return
+	_fx_time = maxf(seconds, 0.0)
+	if _fx_time >= _fx_seconds:
+		finish_reaction()
+	else:
+		_apply_fx()
+
+
+## Salta al final de la reacción: tronco nuevo entero tras un acierto; sierra suelta,
+## hoja normal y grieta marcada tras un fallo.
+func finish_reaction() -> void:
+	if _fx == Fx.JAM:
+		_saw_rig.position = Vector2.ZERO
+	_fx = Fx.NONE
+	_fx_time = 0.0
+	_apply_fx()
+
+
+## Tronco limpio, sin grieta ni reacción (una reunión nueva).
+func reset_log() -> void:
+	_cracked = false
+	finish_reaction()
+
+
+## &"whole" (entero), &"cracked" (entero con la grieta de un fallo), &"split" (las
+## mitades caen), &"entering" (llega el tronco nuevo) o &"jammed" (sierra atascada).
+func get_log_state() -> StringName:
+	match _fx:
+		Fx.BREAK:
+			return &"split" if _fx_time < _fx_seconds * SPLIT_SHARE else &"entering"
+		Fx.JAM:
+			return &"jammed"
+	return &"cracked" if _cracked else &"whole"
+
+
+## Segundos que dura la reacción en curso (0 sin reacción).
+func get_reaction_seconds() -> float:
+	return _fx_seconds if _fx != Fx.NONE else 0.0
+
+
+func is_saw_jammed() -> bool:
+	return _fx == Fx.JAM
+
+
+## Color con que se pinta la sierra: blanco (normal) o rojo (atascada).
+func get_saw_tint() -> Color:
+	return _saw.modulate
 
 
 ## Reenvía el resultado que decidió la lógica (R2/R4-core). Esta escena no lo calcula.
@@ -295,6 +416,82 @@ func _layout() -> void:
 	_title_label.position = (TITLE_POS * k).round()
 	_name_label.position = (NAME_POS * k).round()
 	_wood_label.position = (WOOD_LABEL_POS * k).round()
+
+
+func _start_fx(kind: Fx, max_seconds: float, available_seconds: float) -> void:
+	_fx = kind
+	_fx_time = 0.0
+	_fx_seconds = max_seconds if available_seconds < 0.0 else minf(max_seconds, available_seconds)
+	if _fx_seconds <= 0.0:
+		finish_reaction()
+	else:
+		_apply_fx()
+
+
+## Pinta la reacción en el instante `_fx_time`: una función pura del tiempo, así el
+## resultado no depende de los frames. Sin reacción, deja el tronco en reposo.
+func _apply_fx() -> void:
+	var log_offset := Vector2.ZERO
+	var log_alpha := 1.0
+	var rig_offset := Vector2.ZERO
+	var halves := false
+	var whole := true
+	var u: float = _fx_time / _fx_seconds if _fx != Fx.NONE and _fx_seconds > 0.0 else 1.0
+	_saw.modulate = JAM_TINT if _fx == Fx.JAM else Color.WHITE
+	match _fx:
+		Fx.BREAK:
+			if u < SPLIT_SHARE:
+				halves = true
+				whole = false
+				_pose_halves(u / SPLIT_SHARE)
+			elif not reduce_motion:
+				# The new log drops in from above and lands (accelerating), fading in.
+				var w: float = clampf((u - SPLIT_SHARE) / ENTER_SHARE, 0.0, 1.0)
+				log_offset = Vector2(0.0, roundf(-18.0 * (1.0 - w * w)))
+				log_alpha = clampf(w * 2.0, 0.0, 1.0)
+		Fx.JAM:
+			if not reduce_motion:
+				# The saw bounces back off the log and settles; the log shakes.
+				var fade: float = 1.0 - u
+				rig_offset = Vector2(roundf(3.0 * sin(u * TAU * 3.0) * fade), -roundf(3.0 * absf(sin(u * TAU * 1.5)) * fade))
+				log_offset = Vector2(roundf(1.5 * sin(u * TAU * 5.0) * fade), 0.0)
+	_half_left.visible = halves
+	_half_right.visible = halves
+	if not halves:
+		_half_left.position = _half_rest[0]
+		_half_right.position = _half_rest[1]
+		_half_left.rotation = 0.0
+		_half_right.rotation = 0.0
+	for part: Sprite2D in [_log_dome, _log_cut, _log_crack]:
+		part.position = log_offset
+		part.modulate.a = log_alpha
+	_log_dome.visible = whole
+	_log_cut.visible = whole
+	_log_crack.visible = whole and _cracked
+	if _fx == Fx.JAM:
+		_saw_rig.position = rig_offset
+
+
+## Las dos mitades a [param v] (0-1) de su caída: se separan, se vuelcan hacia fuera y
+## se desvanecen al final. Con reduce_motion quedan quietas y un poco separadas.
+func _pose_halves(v: float) -> void:
+	if reduce_motion:
+		_half_left.position = _half_rest[0] + Vector2(-STILL_SPLIT_GAP * 0.5, 0.0)
+		_half_right.position = _half_rest[1] + Vector2(STILL_SPLIT_GAP * 0.5, 0.0)
+		_half_left.rotation = 0.0
+		_half_right.rotation = 0.0
+		_half_left.modulate.a = 1.0
+		_half_right.modulate.a = 1.0
+		return
+	var out: float = 1.0 - (1.0 - v) * (1.0 - v)   # quick pop outwards, then slows
+	var fall: float = 22.0 * v * v                  # gravity
+	var alpha: float = clampf((1.0 - v) / 0.35, 0.0, 1.0)
+	_half_left.position = _half_rest[0] + Vector2(roundf(-16.0 * out), roundf(fall))
+	_half_right.position = _half_rest[1] + Vector2(roundf(16.0 * out), roundf(fall))
+	_half_left.rotation = -0.5 * v
+	_half_right.rotation = 0.5 * v
+	_half_left.modulate.a = alpha
+	_half_right.modulate.a = alpha
 
 
 func _place(control: Control, ref_rect: Rect2, origin: Vector2, k: float) -> void:
