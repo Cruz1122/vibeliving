@@ -36,6 +36,12 @@ const PATHS: Dictionary[String, String] = {
 	# The intro's fictional former boss has no R3 model of his own yet: the stand-in
 	# is the formal-shirt executive (the intro adds his red tie).
 	"former_boss": "characters/exec_m2.glb",
+	# The people of the tale (#184) have no R3 models of their own yet: stand-ins
+	# with work clothes (the tale adds a straw hat and leather aprons).
+	"tale_newcomer": "characters/employee_m1.glb",
+	"tale_owner": "characters/employee_m2.glb",
+	"tale_worker_1": "characters/employee_f2.glb",
+	"tale_worker_2": "characters/employee_f1.glb",
 }
 
 
