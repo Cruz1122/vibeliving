@@ -25,15 +25,14 @@ const TALE_SETS: Array[StringName] = [
 	&"bedroom_morning", # 0 he wakes up and stretches, 1 the laptop with the client meeting
 ]
 ## Model ids the tale uses. The people of the tale have no R3 models of their
-## own: the playground maps them to employee_*.glb and the scene adds a straw
-## hat and leather aprons.
+## own: the playground maps them to employee_*.glb and the scene only adds the
+## man's straw hat (their colors stay the models').
 const TALE_MODEL_IDS: PackedStringArray = [
 	"protagonist", "tale_newcomer", "tale_owner", "tale_worker_1", "tale_worker_2",
 	"computer_desk", "office_chair", "laptop", "desk_lamp", "floor_lamp", "small_plant", "tall_plant",
 	"coffee_table", "phone_tier1",
 ]
 const STRAW := Color(0.86, 0.72, 0.42)
-const LEATHER := Color(0.45, 0.28, 0.16)
 const WOOD := Color(0.62, 0.42, 0.25)
 const WOOD_DARK := Color(0.42, 0.27, 0.16)
 const PLANK := Color(0.85, 0.66, 0.42)
@@ -108,7 +107,7 @@ func _build_bedroom(morning: bool) -> void:
 		_d["env"] = _env_of(Color(0.75, 0.82, 0.95), Color(0.95, 0.88, 0.8), 0.75, Color(0.9, 0.85, 0.8), 0.006, 0.6)
 		_d["shots"] = [
 			_shot_of(Vector3(-0.1, 1.45, 0.7), Vector3(0.25, 1.4, 0.45), Vector3(2.2, 1.15, -1.4), Vector3(2.2, 1.2, -1.4), 50.0),
-			_shot_of(Vector3(1.6, 1.7, 0.8), Vector3(1.0, 1.3, -1.0), Vector3(0.1, 1.0, -1.9), Vector3(0.35, 0.98, -2.1), 48.0),
+			_shot_of(Vector3(1.6, 1.7, 0.8), Vector3(0.9, 1.22, -1.5), Vector3(0.1, 1.0, -1.9), Vector3(0.3, 0.95, -2.15), 48.0),
 		]
 	else:
 		_d["env"] = _env_of(Color(0.05, 0.05, 0.13), Color(0.4, 0.38, 0.62), 0.45, Color(0.14, 0.12, 0.3), 0.02)
@@ -221,7 +220,6 @@ func _build_workshop() -> void:
 	for i in 3:
 		_cyl(0.25, 0.25, 2.0, Vector3(-1.5 + i * 0.55, 0.25, 4.5), WOOD, 8, Vector3(0, 0, 90))
 	var owner := _person("tale_owner", Vector3(0.7, 0, -0.5), -100.0, &"talk", false, TALE_LOOKS["tale_owner"])
-	_leather_apron(owner)
 	_d["owner"] = owner
 	var man := _person("tale_newcomer", Vector3(-0.7, 0, -0.3), 80.0, &"listen", false, TALE_LOOKS["tale_newcomer"])
 	_hat(man)
@@ -258,8 +256,6 @@ func _build_yard() -> void:
 		if entry[0] == "tale_newcomer":
 			_hat(person)
 			_d["man"] = person
-		else:
-			_leather_apron(person)
 		sawyers.append(person)
 		# Sawdust: static piles under the cut (no particles).
 		for k in 3:
@@ -295,7 +291,9 @@ func _shed(at: Vector3, sign_board: bool) -> void:
 	_box(Vector3(6.0, 3.0, 4.0), at + Vector3(0, 1.5, 0), WOOD)
 	for i in 9:
 		_box(Vector3(0.05, 3.0, 0.02), at + Vector3(-2.8 + i * 0.7, 1.5, 2.01), WOOD_DARK)
-	_cyl(3.7, 3.7, 4.3, at + Vector3(0, 3.0, 0), Color(0.55, 0.3, 0.22), 3, Vector3(90, 0, 0))
+	# Gable roof: a triangular prism (apex up) squashed to a low pitch, eaves over the walls.
+	var roof := _cyl(3.7, 3.7, 4.3, at + Vector3(0, 3.0 + 1.85 * 0.42, 0), Color(0.55, 0.3, 0.22), 3, Vector3(-90, 0, 0))
+	roof.scale = Vector3(1.0, 1.0, 0.42)
 	_box(Vector3(1.6, 2.2, 0.06), at + Vector3(0, 1.1, 2.03), WOOD_DARK.darkened(0.3))
 	if sign_board:
 		_box(Vector3(2.2, 0.6, 0.06), at + Vector3(0, 2.6, 2.06), PLANK)
@@ -323,6 +321,13 @@ func _hand_saw(actor: Dictionary) -> void:
 	else:
 		at = actor["hand_r"]
 		base = Vector3(0, -0.05, 0.03)
+	if actor.get("rig", false):
+		# Rest pose: arm down, so the blade points down and a bit back; raising the
+		# arm to saw turns it forward and slightly down, over the plank.
+		var along := Vector3(0, -0.94, -0.34)
+		_box(Vector3(0.04, 0.12, 0.1), base, WOOD_DARK, Vector3(20, 0, 0), at)
+		_box(Vector3(0.006, 0.5, 0.12), base + along * 0.3 + Vector3(0, 0, 0.03), BLADE, Vector3(20, 0, 0), at)
+		return
 	_box(Vector3(0.04, 0.1, 0.12), base, WOOD_DARK, Vector3.ZERO, at)
 	_box(Vector3(0.006, 0.12, 0.5), base + Vector3(0, -0.03, 0.3), BLADE, Vector3(8, 0, 0), at)
 
@@ -340,16 +345,6 @@ func _hat(actor: Dictionary) -> void:
 	_cyl(0.24, 0.24, 0.02, base, STRAW, 14, Vector3.ZERO, at)
 	_cyl(0.11, 0.13, 0.11, base + Vector3(0, 0.06, 0), STRAW, 12, Vector3.ZERO, at)
 	_cyl(0.135, 0.135, 0.025, base + Vector3(0, 0.025, 0), Color(0.45, 0.2, 0.15), 12, Vector3.ZERO, at)
-
-
-## A leather work apron for the owner and the workers.
-func _leather_apron(actor: Dictionary) -> void:
-	if not actor.get("rig", false):
-		return
-	var bib := _bone_mount(actor, "chest")
-	_box(Vector3(0.33, 0.34, 0.014), Vector3(0, 1.3, 0.145), LEATHER, Vector3(-4, 0, 0), bib)
-	var hips := _bone_mount(actor, "pelvis")
-	_box(Vector3(0.4, 0.5, 0.014), Vector3(0, 0.88, 0.15), LEATHER, Vector3(-3, 0, 0), hips)
 
 
 ## The laptop on the bedroom desk: asleep at night, the client meeting in the morning.
