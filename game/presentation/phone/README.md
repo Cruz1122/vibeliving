@@ -62,7 +62,7 @@ Decisión del equipo del 1/12 (manda sobre el GDD y #144 donde choquen; R5 regis
 - **Chats:** un grupo por cliente con sus proyectos anidados debajo: el nombre del proyecto ocupa todo el ancho, hasta dos líneas, y debajo van «Entrega: …», el estado con el texto y color de #135 y «Vence pronto». Pulsar un proyecto abre la vista de contratos sobre su tarjeta. Un cliente con proyectos y sin mensajes también sale.
 - **Reintento:** en el hilo de un cliente listado, la barra de abajo muestra su relación y «Ofrecer servicios» (en cualquier etapa).
 - **Solicitudes:** `add_message_request` (el cliente escribe primero). Sale de Solicitudes cuando el jugador le escribe o hay un proyecto con él; en Freelancer se ve en Chats.
-- **Stub** `phone_messages_stub.gd`: cinco clientes, demora `reply_delay`, interés `new_client_interest` y lineal entre `interest_at_zero` e `interest_at_full` según la relación, solicitudes en Startup/Enterprise con oferta. Todo `# PROVISIONAL (R2/R5)`.
+- **Stub** `phone_messages_stub.gd`: cinco clientes, demora aleatoria con semilla entre `reply_delay_min` y `reply_delay_max` (y la oferta entre `offer_delay_min` y `offer_delay_max`), así que las respuestas llegan a destiempo, seguidas o intercaladas; interés `new_client_interest` y lineal entre `interest_at_zero` e `interest_at_full` según la relación, solicitudes en Startup/Enterprise con oferta. Todo `# PROVISIONAL (R2/R5)`.
 
 ## Crews y Chateo (#14)
 

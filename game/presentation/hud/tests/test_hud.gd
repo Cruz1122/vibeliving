@@ -21,6 +21,7 @@ func _initialize() -> void:
 	await _test_danger_bars_color_and_icon()
 	await _test_dopamine_grows_with_value()
 	await _test_rumination_only_at_full()
+	await _test_rumination_nothing_below_full()
 	await _test_view_does_not_enforce_rules()
 	await _test_playground()
 	if _failures == 0:
@@ -63,7 +64,15 @@ func _test_animation() -> void:
 	await create_timer(0.4).timeout
 	_check(is_equal_approx(_row(hud, "DopamineRow").get_shown_value(), 0.8), "bar reaches target after transition")
 	_check(_row(hud, "DopamineRow").get_percent_text() == "80%", "label reads 80% after transition")
+	_test_soft_outlines(hud)
 	hud.free()
+
+
+## Shared palette of 2/12: less contrast, no thick dark outlines on the HUD texts.
+func _test_soft_outlines(hud: Control) -> void:
+	for label: Label in hud.find_children("*", "Label", true, false):
+		var outline: int = label.get_theme_constant(&"outline_size")
+		_check(outline <= 4, "%s has no thick dark outline (%d px)" % [label.get_path(), outline])
 
 
 func _test_value_before_ready() -> void:
@@ -223,6 +232,58 @@ func _test_rumination_only_at_full() -> void:
 	_check(_param(calm_row, &"glow") > 0.05, "reduce_motion keeps a still glow at 100%")
 	_check(not calm.get_node("SparkleBurst").emitting, "reduce_motion skips the sparkles")
 	calm.free()
+
+
+## Comment of 2/12 (Camilo): nothing of the rumination effect may show below 100 %, not
+## even right after it was full or while the bar is still climbing to 100 %.
+func _test_rumination_nothing_below_full() -> void:
+	var hud: Control = _make_hud(0.0)
+	root.add_child(hud)
+	await process_frame
+	var row: Node = _row(hud, "RuminationRow")
+	var sparkles: CPUParticles2D = hud.get_node("SparkleBurst")
+	for value: float in [0.9, 0.99]:
+		# Fresh, and right after a full bar (the sparkles live for seconds).
+		for from_full: bool in [false, true]:
+			if from_full:
+				hud.set_bar_value(&"rumination", 1.0)
+				for i in 5:
+					await process_frame
+			hud.set_bar_value(&"rumination", value)
+			for i in 5:
+				await process_frame
+			var label: String = "%d%%%s" % [roundi(value * 100), " after 100%" if from_full else ""]
+			_check(_no_rumination_effect(row), "no shine, liquid or glow at %s" % label)
+			_check(not sparkles.is_visible_in_tree(), "no sparkles on screen at %s" % label)
+	hud.set_bar_value(&"rumination", 1.0)
+	for i in 5:
+		await process_frame
+	_check(row.get_effect_intensity() > 0.9 and _param(row, &"liquid") > 0.5, "the effect is on at 100%")
+	_check(sparkles.is_visible_in_tree() and sparkles.emitting, "the sparkles show at 100%")
+	hud.free()
+
+	# Climbing with an animation: the effect waits until the bar shows 100 %.
+	var slow: Control = _make_hud(0.5)
+	root.add_child(slow)
+	await process_frame
+	slow.set_bar_value(&"rumination", 0.9)
+	await create_timer(0.7).timeout
+	var slow_row: Node = _row(slow, "RuminationRow")
+	var slow_sparkles: CPUParticles2D = slow.get_node("SparkleBurst")
+	slow.set_bar_value(&"rumination", 1.0)
+	await process_frame
+	await process_frame
+	_check(slow_row.get_shown_value() < 1.0, "the bar is still climbing (%.3f)" % slow_row.get_shown_value())
+	_check(_no_rumination_effect(slow_row), "no effect while the bar shows %d%%" % roundi(slow_row.get_shown_value() * 100))
+	_check(not slow_sparkles.is_visible_in_tree() and slow.get_sparkle_burst_count() == 0, "no sparkles while climbing")
+	await create_timer(0.7).timeout
+	_check(is_equal_approx(slow_row.get_shown_value(), 1.0), "the bar reached 100%")
+	_check(slow_row.get_effect_intensity() > 0.9 and slow_sparkles.is_visible_in_tree() and slow.get_sparkle_burst_count() == 1, "the effect and the sparkles start once the bar shows 100%")
+	slow.free()
+
+
+func _no_rumination_effect(row: Node) -> bool:
+	return is_zero_approx(row.get_effect_intensity()) and is_zero_approx(_param(row, &"glow")) and is_zero_approx(_param(row, &"liquid"))
 
 
 ## Whether rumination may be full with high stress or sleep is an R2 rule: the view

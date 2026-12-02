@@ -56,7 +56,7 @@ func set_input_enabled(enabled: bool) -> void:
 	_input_node().enabled = enabled
 
 
-## Global rect really used: the slots plus the room for the marker.
+## Global rect really used by the slots.
 func get_content_rect() -> Rect2:
 	return ($Slots as Control).get_global_rect()
 

@@ -4,6 +4,7 @@ extends SceneTree
 ## without a model it keeps the drawn icon (docs/contracts/presentation_hud.md).
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_quick_preview.gd
 
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
 const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin", &"human"]
@@ -64,7 +65,7 @@ func _test_mesh_preview() -> void:
 	_check(preview.visible and not _icon(hud, &"papas").visible, "the model replaces the drawn icon")
 	_check(preview.texture != null, "the preview shows the viewport texture")
 	_check(slot.get_number_text() == "3" and slot.get_count_text() == "x3" and slot.get_name_text() == "Papas", "number, units and name stay")
-	_check(slot.is_selected() and slot.is_marker_visible(), "the selection marker stays (not only color)")
+	_check(slot.is_selected() and (slot.get_theme_stylebox(&"panel") as StyleBoxFlat).border_color == Palette.TEXT_MUTED, "the selection border stays")
 	hud.set_quick_slot_count(&"papas", 0)
 	_check(preview.modulate.a < 1.0, "an empty consumable dims its model too")
 	for other in SLOT_IDS:

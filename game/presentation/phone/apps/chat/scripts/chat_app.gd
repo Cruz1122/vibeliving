@@ -11,6 +11,11 @@ extends Control
 ##   phone says for the stage ([method set_messaging]): Redactar (write to new and old
 ##   clients), Chats (threads grouped by client, with the client's projects nested
 ##   under it) and Solicitudes de mensajes (clients who wrote first).
+##   Comments of 2/12 (R5): the organization stays; the look follows the shared palette
+##   (brand purple, one action green, thin borders, no yellow focus); Redactar and
+##   Solicitudes leave out clients you already talk to; there is no "Contratos" item in
+##   Chats and no visible waiting state ("Enviando…"); an unread chat shows only its
+##   counter, never what arrived; answers can arrive at any moment.
 ## Opening a conversation reports its unread messages; nothing is marked read here.
 ## Accept / reject only emit intents and the card waits pending.
 ## Either app can host the contracts view (#135): the phone calls [method set_contracts]
@@ -78,11 +83,11 @@ const THEMES: Dictionary = {
 		"row": Color(1, 1, 1), "row_unread": Color(0.96, 0.95, 1.0), "row_border": Color(0.122, 0.098, 0.165),
 		"badge": Color(0.357, 0.373, 0.78), "badge_text": Color(1, 1, 1), "header_h": 128.0,
 	},
-	&"chateo": {
-		"bg": Color(0.05, 0.12, 0.14), "header": Color(0.07, 0.42, 0.46), "header_text": Color(1, 1, 1),
-		"sub": Color(0.78, 0.95, 0.95), "text": Color(1, 1, 1), "muted": Color(0.62, 0.74, 0.76),
-		"row": Color(0, 0, 0, 0), "row_unread": Color(1, 1, 1, 0.05), "row_border": Color(1, 1, 1, 0.1),
-		"badge": Color(0.298, 0.765, 0.353), "badge_text": Color(0.05, 0.12, 0.14), "header_h": 130.0,
+	&"chateo": {   # shared palette (decision of 2/12)
+		"bg": Palette.BACKGROUND, "header": Palette.PANEL, "header_text": Palette.TEXT,
+		"sub": Palette.TEXT_MUTED, "text": Palette.TEXT, "muted": Palette.TEXT_MUTED,
+		"row": Color(0, 0, 0, 0), "row_unread": Color(1, 1, 1, 0.05), "row_border": Palette.PANEL_BORDER,
+		"badge": Palette.BUTTON, "badge_text": Palette.TEXT, "header_h": 130.0,
 	},
 }
 ## Tab text of each Mensajes section (#176).
@@ -93,6 +98,11 @@ const SECTION_NAMES: Dictionary[StringName, String] = {
 const TAB_BADGE_FONT := 16
 const TAB_BADGE_SIZE := 26
 const TAB_BADGE_GAP := 4
+## Mensajes: thin light focus and selection border (shared palette of 2/12).
+const FOCUS_BORDER := 2
+## Mensajes: bubbles of the client and of the player.
+const IN_BUBBLE := Palette.PANEL_BORDER
+const OUT_BUBBLE := Palette.BUTTON_PRESSED
 ## Project row nested under a client in Chats: lowest height and vertical padding.
 const PROJECT_ROW_MIN_H := 66.0
 const PROJECT_ROW_PAD := 8.0
@@ -515,14 +525,17 @@ func get_conversations() -> Array[Dictionary]:
 				entry["unread"] += 1
 			entry["request"] = entry["request"] or item["data"].get("request", false)
 			entry["mine"] = entry["mine"] or item["data"].get("from_player", false)
+			# Any earlier message that is not a request means you already talk (2/12).
+			entry["talked"] = entry.get("talked", false) or not item["data"].get("request", false)
 		elif item["kind"] == &"change":
 			if not item["pending"]:
 				entry["changes"] += 1   # still waiting for the player's answer
 		elif not item["pending"]:
 			entry["offers"] += 1
 	for entry in by_sender.values():
-		entry["request"] = entry["request"] and not entry["mine"] and not project_clients.has(entry["sender"])
+		entry["request"] = entry["request"] and not entry["mine"] and not entry.get("talked", false) and not project_clients.has(entry["sender"])
 		entry.erase("mine")
+		entry.erase("talked")
 	var list: Array[Dictionary] = []
 	list.assign(by_sender.values())
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["last_seq"] > b["last_seq"])
@@ -627,8 +640,8 @@ func _build() -> void:
 	header.custom_minimum_size = Vector2(0, header_h)
 	var header_style := StyleBoxFlat.new()
 	header_style.bg_color = _t["header"]
-	header_style.border_width_bottom = 4
-	header_style.border_color = Palette.OUTLINE
+	header_style.border_width_bottom = 4 if mode == &"crews" else 2
+	header_style.border_color = Palette.OUTLINE if mode == &"crews" else Palette.PANEL_BORDER
 	header_style.content_margin_left = 14
 	header_style.content_margin_right = 14
 	header_style.content_margin_top = 10
@@ -648,8 +661,14 @@ func _build() -> void:
 	_back.text = ""
 	var back_tint: Color = Color(0, 0, 0, 0.06) if mode == &"crews" else Color(1, 1, 1, 0.12)
 	for state in [&"normal", &"hover", &"pressed", &"focus"]:
-		var style := _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), 3 if state != &"focus" else 4,
-			Palette.BRAND_YELLOW if state == &"focus" else (Palette.OUTLINE if mode == &"crews" else Color(1, 1, 1, 0.35)), 26, 0, 0)
+		var style: StyleBoxFlat
+		if mode == &"crews":
+			style = _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), 3 if state != &"focus" else 4,
+				Palette.BRAND_YELLOW if state == &"focus" else Palette.OUTLINE, 26, 0, 0)
+		elif state == &"focus":
+			style = _focus_box(26)
+		else:
+			style = _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), 1, Palette.PANEL_BORDER, 26, 0, 0)
 		_back.add_theme_stylebox_override(state, style)
 	_back.draw.connect(_draw_back_chevron)   # drawn, so it is exactly centered
 	_back.pressed.connect(handle_back)
@@ -677,7 +696,7 @@ func _build() -> void:
 	_badge.name = "UnreadBadge"
 	_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_badge.custom_minimum_size = Vector2(38, 38)
-	_badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3, Palette.OUTLINE, 19, 0, 10))
+	_badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3 if mode == &"crews" else 0, Palette.OUTLINE, 19, 0, 10))
 	row.add_child(_badge)
 	_badge_label = _label("", 19, _t["badge_text"], true)
 	_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -738,7 +757,7 @@ func _build_section_bar(column: VBoxContainer) -> void:
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.custom_minimum_size = Vector2(TAB_BADGE_SIZE, TAB_BADGE_SIZE)
 		badge.set_anchors_preset(Control.PRESET_CENTER)
-		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 2, Palette.OUTLINE, TAB_BADGE_SIZE >> 1, 0, 6))
+		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 0, _t["badge"], TAB_BADGE_SIZE >> 1, 0, 6))
 		var count := _label("", TAB_BADGE_FONT, _t["badge_text"], true)
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -780,14 +799,14 @@ func _refresh_sections() -> void:
 			style.content_margin_left = 0
 			style.content_margin_right = room
 			style.bg_color = Color(1, 1, 1, 0.14 if state != &"normal" else (0.08 if active else 0.0))
-			style.border_width_bottom = 5
-			style.border_color = Color.WHITE if active else Color(0, 0, 0, 0)
+			style.border_width_bottom = FOCUS_BORDER   # the open tab: thin light underline
+			style.border_color = Palette.TEXT_MUTED if active else Color(0, 0, 0, 0)
 			style.set_corner_radius_all(8)
 			style.corner_radius_bottom_left = 0
 			style.corner_radius_bottom_right = 0
 			tab.add_theme_stylebox_override(state, style)
-		tab.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 3, Palette.BRAND_YELLOW, 8, 0, 0))
-		var ink: Color = Color.WHITE if active else _t["sub"]
+		tab.add_theme_stylebox_override(&"focus", _focus_box(8))
+		var ink: Color = Palette.TEXT if active else _t["sub"]
 		for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
 			tab.add_theme_color_override(color_name, ink)
 
@@ -815,7 +834,7 @@ func _build_outreach_bar() -> void:
 	_outreach_bar.offset_bottom = -8
 	_outreach_bar.offset_top = -8
 	_outreach_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_outreach_bar.add_theme_stylebox_override(&"panel", _box(Color(0.08, 0.2, 0.23), 3, Palette.OUTLINE, 18, 10, 14))
+	_outreach_bar.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, 2, Palette.PANEL_BORDER, 18, 10, 14))
 	_outreach_bar.hide()
 	add_child(_outreach_bar)
 	var row := HBoxContainer.new()
@@ -836,7 +855,7 @@ func _build_outreach_bar() -> void:
 	row.add_child(_outreach_send)
 
 
-## Teal pill button with a dark outline (Enviar, Ofrecer servicios).
+## Action pill button of Mensajes (Enviar, Ofrecer servicios): the one action green.
 func _pill_button(node_name: String, text: String) -> Button:
 	var button := Button.new()
 	button.name = node_name
@@ -847,17 +866,17 @@ func _pill_button(node_name: String, text: String) -> Button:
 	button.theme_type_variation = &"BoldLabel"
 	button.add_theme_font_size_override(&"font_size", 19)
 	for state in [&"normal", &"hover", &"pressed", &"disabled"]:
-		var fill: Color = CHATEO
+		var fill: Color = Palette.BUTTON
 		if state == &"hover":
-			fill = CHATEO.lightened(0.18)
+			fill = Palette.BUTTON_HOVER
 		elif state == &"pressed":
-			fill = CHATEO.darkened(0.15)
+			fill = Palette.BUTTON_PRESSED
 		elif state == &"disabled":
 			fill = Color(1, 1, 1, 0.1)
-		button.add_theme_stylebox_override(state, _box(fill, 3, Palette.OUTLINE, 26, 4, 16))
-	button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 26, 4, 16))
+		button.add_theme_stylebox_override(state, _box(fill, 0, fill, 26, 4, 16))
+	button.add_theme_stylebox_override(&"focus", _focus_box(26, 4, 16))
 	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
-		button.add_theme_color_override(color_name, Palette.OUTLINE)
+		button.add_theme_color_override(color_name, Palette.TEXT)
 	button.add_theme_color_override(&"font_disabled_color", _t["sub"])
 	return button
 
@@ -884,8 +903,8 @@ func _refresh_outreach(in_chat: bool, reply_target: StringName) -> void:
 		return
 	_composer.visible = false
 	_outreach_status.text = client["status_text"]
-	_outreach_send.disabled = client["pending"]
-	_outreach_send.text = "Esperando…" if client["pending"] else "Ofrecer servicios"
+	_outreach_send.disabled = client["pending"]   # no waiting text (comment of 2/12)
+	_outreach_send.text = "Ofrecer servicios"
 	_chat_scroll.offset_bottom = -100
 
 
@@ -899,8 +918,10 @@ func _build_reply_panel() -> void:
 	_reply_panel.offset_bottom = -8
 	_reply_panel.offset_top = -8
 	_reply_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # grows up from the bottom edge
-	var bg: Color = Color(1, 1, 1) if mode == &"crews" else Color(0.08, 0.2, 0.23)
-	_reply_panel.add_theme_stylebox_override(&"panel", _box(bg, 3, Palette.OUTLINE, 16, 10, 12))
+	if mode == &"crews":
+		_reply_panel.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), 3, Palette.OUTLINE, 16, 10, 12))
+	else:
+		_reply_panel.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, 2, Palette.PANEL_BORDER, 16, 10, 12))
 	add_child(_reply_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 8)
@@ -913,11 +934,14 @@ func _build_reply_panel() -> void:
 	column.add_child(_reply_buttons)
 
 
-## The newest message in the open conversation that has reply options.
+## The newest message in the open conversation that has reply options. In Mensajes a
+## chosen option leaves at once: there is no visible "Enviando…" (comment of 2/12).
 func _reply_target() -> StringName:
 	var best: StringName = &""
 	var best_seq: int = -1
 	for message in _messages:
+		if mode == &"chateo" and _replies.get(message["id"], {}).get("pending", -1) >= 0:
+			continue
 		if message["sender"] == _open_sender and _replies.has(message["id"]) and message["seq"] > best_seq:
 			best = message["id"]
 			best_seq = message["seq"]
@@ -954,8 +978,8 @@ func _refresh_replies(in_chat: bool) -> void:
 			fill = Color(0.93, 0.93, 1.0) if not chosen else CREWS
 			ink = CREWS if not chosen else Color.WHITE
 		else:
-			fill = Color(1, 1, 1, 0.08) if not chosen else CHATEO
-			ink = Color.WHITE
+			fill = Color(1, 1, 1, 0.08) if not chosen else Palette.BUTTON
+			ink = Palette.TEXT
 		var radius: int = 12 if crews else 24
 		for state in [&"normal", &"hover", &"pressed", &"disabled"]:
 			var bg: Color = fill
@@ -963,8 +987,8 @@ func _refresh_replies(in_chat: bool) -> void:
 				bg = fill.lightened(0.08) if not crews else Color(0.86, 0.86, 1.0)
 			elif state == &"disabled" and not chosen:
 				bg = Color(fill, fill.a * 0.5)
-			button.add_theme_stylebox_override(state, _box(bg, 3, Palette.OUTLINE if crews else (CHATEO if not chosen else Palette.OUTLINE), radius, 6, 14))
-		button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, radius, 6, 14))
+			button.add_theme_stylebox_override(state, _box(bg, 3 if crews else 1, Palette.OUTLINE if crews else Palette.PANEL_BORDER, radius, 6, 14))
+		button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, radius, 6, 14) if crews else _focus_box(radius, 6, 14))
 		for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
 			button.add_theme_color_override(color_name, ink if not (color_name == &"font_disabled_color" and not chosen) else Color(ink, 0.5))
 		button.add_theme_font_size_override(&"font_size", 19)
@@ -1017,8 +1041,10 @@ func _build_composer() -> void:
 	_composer.offset_left = 12
 	_composer.offset_right = -12
 	_composer.offset_bottom = -8
-	var bg: Color = Color(1, 1, 1) if mode == &"crews" else Color(0.1, 0.2, 0.23)
-	_composer.add_theme_stylebox_override(&"panel", _box(bg, 3, Palette.OUTLINE, 12 if mode == &"crews" else 30, 6, 18))
+	if mode == &"crews":
+		_composer.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), 3, Palette.OUTLINE, 12, 6, 18))
+	else:
+		_composer.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, 2, Palette.PANEL_BORDER, 30, 6, 18))
 	add_child(_composer)
 	var hint := _label("Iniciar una publicación (desactivado)" if mode == &"crews" else "Responder no está disponible", 18, _t["muted"], false)
 	hint.name = "ComposerHint"
@@ -1379,7 +1405,7 @@ func _build_list() -> void:
 		_list.add_child(_meetings_row())
 	if _has_team:
 		_list.add_child(_team_row())
-	if _has_contracts:
+	if _has_contracts and not messages:   # Mensajes: no Contratos item (comment of 2/12)
 		_list.add_child(_contracts_row())
 	var conversations: Array[Dictionary] = _client_groups() if messages else get_conversations()
 	if conversations.is_empty():
@@ -1449,14 +1475,14 @@ func _project_row(project: Dictionary) -> Button:
 		style.border_width_bottom = 2
 		style.border_color = _t["row_border"]
 		row.add_theme_stylebox_override(state, style)
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 10, 0, 0))
+	row.add_theme_stylebox_override(&"focus", _focus_box(10))
 	row.pressed.connect(_open_project.bind(project["id"], project["client"]))
 	row.draw.connect(func() -> void:   # tree connector from the client's avatar
 		var x: float = 45.0
 		var mid: float = row.size.y * 0.5
-		row.draw_line(Vector2(x, 0), Vector2(x, mid), CHATEO, 3.0, true)
-		row.draw_line(Vector2(x, mid), Vector2(x + 16, mid), CHATEO, 3.0, true)
-		row.draw_circle(Vector2(x + 20, mid), 4.0, CHATEO, true, -1.0, true))
+		row.draw_line(Vector2(x, 0), Vector2(x, mid), Palette.TEXT_MUTED, 2.0, true)
+		row.draw_line(Vector2(x, mid), Vector2(x + 16, mid), Palette.TEXT_MUTED, 2.0, true)
+		row.draw_circle(Vector2(x + 20, mid), 4.0, Palette.TEXT_MUTED, true, -1.0, true))
 	# The name gets the whole width (up to two lines); deadline, state and "Vence pronto"
 	# go on the line below, so a long state never cuts the name.
 	var texts := VBoxContainer.new()
@@ -1492,11 +1518,11 @@ func _project_row(project: Dictionary) -> Button:
 	chip.name = "State"
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	chip.add_theme_stylebox_override(&"panel", _box(ContractCard.STATE_COLORS.get(state, ContractCard.FINISHED_COLOR), 2, Palette.OUTLINE, 10, 1, 8))
-	chip.add_child(_label(ContractCard.STATE_TEXT.get(state, String(state)), 15, Palette.OUTLINE, true))
+	chip.add_theme_stylebox_override(&"panel", _box(ContractCard.STATE_COLORS.get(state, ContractCard.FINISHED_COLOR), 0, Palette.PANEL_BORDER, 10, 1, 8))
+	chip.add_child(_label(ContractCard.STATE_TEXT.get(state, String(state)), 15, Palette.TEXT, true))
 	meta.add_child(chip)
-	if project.get("near", false):
-		var near := _label("Vence pronto", 14, Palette.BRAND_YELLOW, true)
+	if project.get("near", false):   # told by the text, not by a color
+		var near := _label("Vence pronto", 14, Palette.TEXT, true)
 		near.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		meta.add_child(near)
 	# A Button does not grow with its children: follow the texts' height.
@@ -1517,18 +1543,29 @@ func _open_project(project_id: StringName, client: String) -> void:
 	_contracts_view.show_card(ContractCard.CONTRACT, project_id)
 
 
-## Redactar: every client the domain listed, new or old, with the relationship in text
-## and "Enviar" (a placeholder offer of services; the domain decides the answer).
+## Redactar: the clients the domain listed that you have no conversation with yet, new
+## or old, with the relationship in text and "Enviar" (a placeholder offer of services;
+## the domain decides the answer). Clients you already talk to are reached from their
+## chat (comment of 2/12).
 func _build_compose() -> void:
 	_list.add_child(_note("Escríbele a un cliente y ofrécele tus servicios. Él decide si le interesa."))
-	if _clients.is_empty():
+	var clients: Array = get_compose_clients()
+	if clients.is_empty():
 		var empty := _label("No tienes a quién escribirle. Todavía.", 20, _t["muted"], false)
 		empty.name = "ComposeEmpty"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_list.add_child(empty)
-	for client in _clients:
+	for client in clients:
 		_list.add_child(_compose_row(client))
+
+
+## Clients listed in Redactar: those with no messages, offers or projects with you.
+func get_compose_clients() -> Array:
+	var known: Dictionary = _project_clients()
+	for item in _items():
+		known[item["sender"]] = true
+	return _clients.filter(func(client: Dictionary) -> bool: return not known.has(client["name"]))
 
 
 func _compose_row(client: Dictionary) -> PanelContainer:
@@ -1563,9 +1600,7 @@ func _compose_row(client: Dictionary) -> PanelContainer:
 	status.name = "Status"
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	texts.add_child(status)
-	if pending:
-		texts.add_child(_label("Esperando respuesta…", 16, CHATEO, true))
-	var send := _pill_button("Send", "Enviado" if pending else "Enviar")
+	var send := _pill_button("Send", "Enviar")   # no waiting text (comment of 2/12)
 	send.tooltip_text = "Enviar una oferta de servicios a %s" % client["name"]
 	send.disabled = pending
 	send.pressed.connect(_request_outreach.bind(client_id, true))
@@ -1627,14 +1662,7 @@ func _build_chat() -> void:
 		else:
 			_chat.add_child(_bubble(item["data"], first_bubble))
 			first_bubble = false
-	var client: Dictionary = _client_by_name(_open_sender) if mode == &"chateo" else {}
-	if not client.is_empty() and client["pending"]:   # the outreach waits for the domain
-		var waiting := PanelContainer.new()
-		waiting.name = "WaitingReply"
-		waiting.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		waiting.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.12), 0, Palette.OUTLINE, 12, 4, 14))
-		waiting.add_child(_label("Enviado · esperando respuesta…", 16, _t["sub"], false))
-		_chat.add_child(waiting)
+	# Mensajes shows no waiting state: the answer simply arrives later (comment of 2/12).
 
 
 ## Crews: a message as a corporate post (author, text, "+1", "Visto por n").
@@ -1686,7 +1714,7 @@ func _out_bubble(message: Dictionary) -> HBoxContainer:
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.add_theme_constant_override(&"separation", 2)
 	line.add_child(stack)
-	var bubble := _chat_bubble(message, Color(0.8, 0.95, 0.78), Color(0.08, 0.16, 0.1), "ahora · enviado", Color(0.3, 0.45, 0.32), true, true)
+	var bubble := _chat_bubble(message, OUT_BUBBLE, Palette.TEXT, "ahora", Palette.TEXT_MUTED, true, true)
 	stack.add_child(bubble)
 	var reactions := HBoxContainer.new()
 	reactions.alignment = BoxContainer.ALIGNMENT_END
@@ -1707,7 +1735,7 @@ func _bubble(message: Dictionary, first: bool) -> HBoxContainer:
 	var left_gap := Control.new()   # room for the tail
 	left_gap.custom_minimum_size = Vector2(14, 0)
 	line.add_child(left_gap)
-	line.add_child(_chat_bubble(message, Color(0.96, 0.98, 0.96), Color(0.1, 0.12, 0.14), "ahora", Color(0.45, 0.5, 0.52), first, false))
+	line.add_child(_chat_bubble(message, IN_BUBBLE, Palette.TEXT, "ahora", Palette.TEXT_MUTED, first, false))
 	var right_gap := Control.new()   # incoming bubbles never reach the right edge
 	right_gap.custom_minimum_size = Vector2(56, 0)
 	line.add_child(right_gap)
@@ -1720,7 +1748,7 @@ func _chat_bubble(message: Dictionary, fill: Color, ink: Color, time_text: Strin
 	var bubble := PanelContainer.new()
 	bubble.name = "Bubble_%s" % message["id"]
 	bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := _box(fill, 3, Palette.OUTLINE, 16, 10, 14)
+	var style := _box(fill, 0, fill, 16, 10, 14)   # no dark outline (shared palette of 2/12)
 	if tail:
 		if right:
 			style.corner_radius_top_right = 0
@@ -1733,8 +1761,7 @@ func _chat_bubble(message: Dictionary, fill: Color, ink: Color, time_text: Strin
 			var tip: Vector2 = Vector2(w + 13.0, 1.5) if right else Vector2(-13.0, 1.5)
 			var base: Vector2 = Vector2(w - 8.0, 1.5) if right else Vector2(8.0, 1.5)
 			var low: Vector2 = Vector2(w - 1.5, 17.0) if right else Vector2(1.5, 17.0)
-			_smooth_polygon(bubble, PackedVector2Array([tip, base, low + Vector2(-2.0 if right else 2.0, 0)]), fill)
-			bubble.draw_polyline(PackedVector2Array([low, tip, base]), Palette.OUTLINE, 3.0, true))
+			_smooth_polygon(bubble, PackedVector2Array([tip, base, low + Vector2(-2.0 if right else 2.0, 0)]), fill))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 0)
 	bubble.add_child(box)
@@ -1757,9 +1784,8 @@ func _delivery_note(message: Dictionary) -> PanelContainer:
 	var note := PanelContainer.new()
 	note.name = "DeliveryNote"
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := _box(Color(1.0, 0.93, 0.86) if bad else Color(0.88, 0.97, 0.88), 2, Palette.OUTLINE, 10, 6, 10)
-	style.border_width_left = 6
-	style.border_color = Color(0.85, 0.42, 0.1) if bad else Palette.BUTTON_PRESSED
+	# Told by its text (shared palette of 2/12): a quiet panel inside the bubble.
+	var style := _box(Color(1, 1, 1, 0.06), 1, Palette.TEXT_MUTED if bad else Palette.PANEL_BORDER, 10, 6, 10)
 	note.add_theme_stylebox_override(&"panel", style)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override(&"separation", 0)
@@ -1767,7 +1793,7 @@ func _delivery_note(message: Dictionary) -> PanelContainer:
 	note.add_child(lines)
 	var first: bool = true
 	for line in message["delivery_note"]:
-		var label := _label(line, 16, Color(0.1, 0.12, 0.14), not first)
+		var label := _label(line, 16, Palette.TEXT, not first)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lines.add_child(label)
 		first = false
@@ -1795,8 +1821,8 @@ func _add_reactions(row: HBoxContainer, message_id: StringName, kinds: int, coun
 		pill.name = "Reaction%d" % i
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var light: bool = mode == &"crews"
-		pill.add_theme_stylebox_override(&"panel", _box(Color(0.93, 0.93, 1.0) if light else Color(0.1, 0.22, 0.25), 2,
-			CREWS if light else Palette.OUTLINE, 12, 1, 7))
+		pill.add_theme_stylebox_override(&"panel", _box(Color(0.93, 0.93, 1.0) if light else Color(1, 1, 1, 0.08), 2 if light else 0,
+			CREWS if light else Palette.PANEL_BORDER, 12, 1, 7))
 		var inner := HBoxContainer.new()
 		inner.add_theme_constant_override(&"separation", 4)
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1893,7 +1919,7 @@ func _conversation_row(conversation: Dictionary) -> Button:
 			style.border_width_bottom = 2
 			style.border_color = _t["row_border"]
 		row.add_theme_stylebox_override(state, style)
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14, 0, 0))
+	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14, 0, 0) if crews else _focus_box(0))
 	row.pressed.connect(open_conversation.bind(sender))
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1915,6 +1941,8 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	var preview_text: String = conversation["last_body"]
 	if crews and unread > 0:
 		preview_text = "@Tú " + preview_text   # everyone mentions you
+	elif unread > 0:
+		preview_text = ""   # Mensajes: only the counter tells; open the chat to see it (2/12)
 	var preview := _label(preview_text, 18, _t["text"] if unread > 0 else _t["muted"], false)
 	preview.name = "Preview"
 	preview.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1933,26 +1961,26 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	marks.add_theme_constant_override(&"separation", 6)
 	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	side.add_child(marks)
-	if conversation["offers"] > 0:
+	if conversation["offers"] > 0 and unread == 0:   # hidden while unread (comment of 2/12)
 		var tag := PanelContainer.new()
 		tag.name = "OfferTag"
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tag.add_theme_stylebox_override(&"panel", _box(Palette.BRAND_YELLOW, 3, Palette.OUTLINE, 12, 0, 8))
-		tag.add_child(_label("Oferta", 15, Palette.OUTLINE, true))
+		tag.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.08), 1, Palette.TEXT_MUTED, 12, 0, 8))
+		tag.add_child(_label("Oferta", 15, Palette.TEXT_MUTED, true))
 		marks.add_child(tag)
 	if conversation.get("changes", 0) > 0:
 		var change_tag := PanelContainer.new()
 		change_tag.name = "ChangeTag"
 		change_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		change_tag.add_theme_stylebox_override(&"panel", _box(ChangeRequestCard.ACCENT, 3, Palette.OUTLINE, 12, 0, 8))
-		change_tag.add_child(_label("Cambio", 15, Palette.OUTLINE, true))
+		change_tag.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.08) if not crews else Palette.PANEL_BORDER, 1, Palette.TEXT_MUTED, 12, 0, 8))
+		change_tag.add_child(_label("Cambio", 15, Palette.TEXT_MUTED if not crews else Palette.TEXT, true))
 		marks.add_child(change_tag)
 	if unread > 0:
 		var badge := PanelContainer.new()
 		badge.name = "Badge"
 		badge.custom_minimum_size = Vector2(32, 32)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3, Palette.OUTLINE, 16, 0, 8))
+		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3 if crews else 0, Palette.OUTLINE, 16, 0, 8))
 		var count := _label(str(unread), 18, _t["badge_text"], true)
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		badge.add_child(count)
@@ -2077,8 +2105,11 @@ func _avatar(sender: String, diameter: int, presence: bool = false) -> PanelCont
 	avatar.custom_minimum_size = Vector2(diameter, diameter)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var color: Color = AVATAR_COLORS[absi(sender.hash()) % AVATAR_COLORS.size()]
-	avatar.add_theme_stylebox_override(&"panel", _box(color, 3, Palette.OUTLINE, diameter >> 1, 0, 0))
+	if mode == &"chateo":   # one muted plate for every client (shared palette of 2/12)
+		avatar.add_theme_stylebox_override(&"panel", _box(Palette.PANEL_BORDER, 0, Palette.PANEL_BORDER, diameter >> 1, 0, 0))
+	else:
+		var color: Color = AVATAR_COLORS[absi(sender.hash()) % AVATAR_COLORS.size()]
+		avatar.add_theme_stylebox_override(&"panel", _box(color, 3, Palette.OUTLINE, diameter >> 1, 0, 0))
 	var letter := _label(sender.left(1).to_upper(), int(diameter * 0.46), Palette.TEXT, true)
 	letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2102,9 +2133,12 @@ func _draw_back_chevron() -> void:
 func _draw_header_logo() -> void:
 	var c: Vector2 = _logo.size * 0.5
 	if not _open_sender.is_empty():
-		var color: Color = AVATAR_COLORS[absi(_open_sender.hash()) % AVATAR_COLORS.size()]
-		_logo.draw_circle(c, 25.0, Palette.OUTLINE, true, -1.0, true)
-		_logo.draw_circle(c, 22.0, color, true, -1.0, true)
+		if mode == &"chateo":
+			_logo.draw_circle(c, 24.0, Palette.PANEL_BORDER, true, -1.0, true)
+		else:
+			var color: Color = AVATAR_COLORS[absi(_open_sender.hash()) % AVATAR_COLORS.size()]
+			_logo.draw_circle(c, 25.0, Palette.OUTLINE, true, -1.0, true)
+			_logo.draw_circle(c, 22.0, color, true, -1.0, true)
 		var font: Font = get_theme_font(&"font", &"BoldLabel")
 		var letter: String = _open_sender.left(1).to_upper()
 		var w: float = font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
@@ -2193,6 +2227,11 @@ func _box(bg: Color, border: int, border_color: Color, radius: int = 16, pad_v: 
 	box.content_margin_right = pad_h if pad_h >= 0 else 14
 	box.anti_aliasing = true
 	return box
+
+
+## Focus of Mensajes: a thin light border, no yellow, no glow, same size.
+func _focus_box(radius: int, pad_v: int = 0, pad_h: int = 0) -> StyleBoxFlat:
+	return _box(Color(0, 0, 0, 0), FOCUS_BORDER, Palette.TEXT_MUTED, radius, pad_v, pad_h)
 
 
 func _one_line(text: String) -> String:

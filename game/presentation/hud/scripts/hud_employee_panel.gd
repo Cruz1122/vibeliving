@@ -26,10 +26,11 @@ const STATUS_TEXT: Dictionary[StringName, String] = {
 	&"working": "Trabajando", &"distracted": "Distraído", &"idle": "Sin tarea",
 	&"off_shift": "Fuera de jornada", &"in_meeting": "En reunión", &"absent": "Ausente hoy",
 }
+## Status chip behind its text (shared palette of 2/12: the text names the status).
 const STATUS_COLORS: Dictionary[StringName, Color] = {
-	&"working": Color(0.298, 0.765, 0.353), &"distracted": Color(1.0, 0.62, 0.25),
-	&"idle": Color(0.86, 0.85, 0.9), &"off_shift": Color(0.75, 0.74, 0.82), &"in_meeting": Color(0.45, 0.72, 1.0),
-	&"absent": Color(0.75, 0.74, 0.82),
+	&"working": Palette.BUTTON, &"distracted": Palette.PANEL_BORDER,
+	&"idle": Palette.PANEL_BORDER, &"off_shift": Palette.PANEL_BORDER, &"in_meeting": Palette.PANEL_BORDER,
+	&"absent": Palette.PANEL_BORDER,
 }
 ## The four bars, with the colors and icons of the player's HUD rows (never red).
 const BARS: Array = [
@@ -168,7 +169,7 @@ func _refresh() -> void:
 	_subtitle.text = "%s · %s" % [_text(ROLE_TEXT, _state.get("role", &"")), _text(LEVEL_TEXT, _state.get("level", &""))]
 	var status: StringName = _state.get("status", &"")
 	_status_label.text = _text(STATUS_TEXT, status)
-	_status_box.bg_color = STATUS_COLORS.get(status, Color(0.75, 0.74, 0.82))
+	_status_box.bg_color = STATUS_COLORS.get(status, Palette.PANEL_BORDER)
 	for tab in TABS:
 		_tab_buttons[tab].set_pressed_no_signal(tab == _tab)
 		_pages[tab].visible = tab == _tab
@@ -232,7 +233,7 @@ func _refresh_projects(current: StringName) -> void:
 		button.pressed.connect(_on_project_pressed.bind(project_id))
 		_projects.add_child(button)
 	if _pending == &"assign":
-		var wait := _text_label("Enviando…", 22, Palette.BRAND_YELLOW, true)
+		var wait := _text_label("Enviando…", 22, Palette.TEXT_MUTED, true)
 		wait.name = "AssignPending"
 		_projects.add_child(wait)
 
@@ -257,17 +258,26 @@ func _ensure_built() -> void:
 		return
 	_built = true
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.106, 0.106, 0.141, 0.95)
-	style.set_border_width_all(4)
-	style.border_color = Palette.PANEL_BORDER.lightened(0.25)
+	style.bg_color = Color(Palette.PANEL, 0.95)
+	style.set_border_width_all(2)
+	style.border_color = Palette.PANEL_BORDER
 	style.set_corner_radius_all(18)
 	style.content_margin_left = 24
 	style.content_margin_right = 24
 	style.content_margin_top = 16
 	style.content_margin_bottom = 18
-	style.shadow_color = Color(0, 0, 0, 0.35)
-	style.shadow_size = 10
+	style.shadow_color = Color(0, 0, 0, 0.25)
+	style.shadow_size = 6
 	add_theme_stylebox_override(&"panel", style)
+	# Focus of every button inside: a thin light border, no yellow (shared palette of 2/12).
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.set_border_width_all(2)
+	focus.border_color = Palette.TEXT_MUTED
+	focus.set_corner_radius_all(14)
+	var local_theme := Theme.new()
+	local_theme.set_stylebox(&"focus", &"Button", focus)
+	theme = local_theme
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 12)
 	add_child(column)
@@ -294,13 +304,13 @@ func _ensure_built() -> void:
 	pill.name = "Status"
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_status_box = StyleBoxFlat.new()
-	_status_box.set_border_width_all(2)
-	_status_box.border_color = Palette.OUTLINE
+	_status_box.set_border_width_all(0)
+	_status_box.border_color = Palette.PANEL_BORDER
 	_status_box.set_corner_radius_all(12)
 	_status_box.content_margin_left = 10
 	_status_box.content_margin_right = 10
 	pill.add_theme_stylebox_override(&"panel", _status_box)
-	_status_label = _text_label("", 18, Palette.OUTLINE, true)
+	_status_label = _text_label("", 18, Palette.TEXT, true)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	pill.add_child(_status_label)
 	sub_row.add_child(pill)
@@ -329,13 +339,13 @@ func _ensure_built() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.add_theme_font_size_override(&"font_size", 22)
 		var selected := StyleBoxFlat.new()
-		selected.bg_color = Palette.BRAND_YELLOW
-		selected.set_border_width_all(3)
-		selected.border_color = Palette.OUTLINE
+		selected.bg_color = Palette.PANEL_BORDER   # open tab: thin light border, no yellow
+		selected.set_border_width_all(2)
+		selected.border_color = Palette.TEXT_MUTED
 		selected.set_corner_radius_all(14)
 		button.add_theme_stylebox_override(&"pressed", selected)
-		button.add_theme_color_override(&"font_pressed_color", Palette.OUTLINE)
-		button.add_theme_color_override(&"font_hover_pressed_color", Palette.OUTLINE)
+		button.add_theme_color_override(&"font_pressed_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_hover_pressed_color", Palette.TEXT)
 		button.pressed.connect(open_tab.bind(tab))
 		tabs.add_child(button)
 		_tab_buttons[tab] = button
@@ -403,12 +413,13 @@ func _ensure_built() -> void:
 	_fire_confirm.custom_minimum_size = Vector2(0, 54)
 	_fire_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_fire_confirm.add_theme_font_size_override(&"font_size", 22)
-	var fire_colors: Dictionary = {&"normal": Color(0.42, 0.2, 0.26), &"hover": Color(0.52, 0.24, 0.3), &"pressed": Color(0.32, 0.15, 0.2), &"disabled": Color(0.25, 0.2, 0.26, 0.6)}
+	# Quiet button: the text says what it does, no red (shared palette of 2/12).
+	var fire_colors: Dictionary = {&"normal": Palette.PANEL_BORDER, &"hover": Palette.PANEL_BORDER.lightened(0.12), &"pressed": Palette.PANEL_BORDER.darkened(0.15), &"disabled": Color(Palette.PANEL_BORDER, 0.5)}
 	for state in fire_colors:
 		var box := StyleBoxFlat.new()
 		box.bg_color = fire_colors[state]
-		box.set_border_width_all(3)
-		box.border_color = Palette.OUTLINE
+		box.set_border_width_all(1)
+		box.border_color = Palette.TEXT_MUTED if state == &"hover" else Palette.PANEL_BORDER
 		box.set_corner_radius_all(14)
 		_fire_confirm.add_theme_stylebox_override(state, box)
 	_fire_confirm.pressed.connect(_on_fire_confirmed)
