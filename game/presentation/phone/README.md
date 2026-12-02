@@ -106,6 +106,14 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 - **Reuniones de hoy:** fila fija en Crews mientras haya reuniones; cada una con su proyecto, «Abre 09:00 · Vence 13:00» (`# PROVISIONAL`, OQ-25) y su estado escrito. Pendiente → Atender, Saltar y, solo en Enterprise con alguien de coordinación en la nómina, Delegar. Una reunión nueva saca un aviso.
 - Todo espera al dominio (`set_policy`, `set_daily_meeting_state`).
 
+## Cambios de alcance, reputación y respuestas a entregas (#189)
+
+- **Cambio de alcance** (CON-015, OQ-12): llega por Crews, en la conversación con el cliente del proyecto, como tarjeta «Cambio de alcance» con el proyecto, las palabras del cliente y los términos que manda el dominio (+20 % de trabajo, +25 % de precio si se gana la negociación, −3 de estima si se rechaza; cada línea se oculta si el valor es negativo). Tres botones a lo ancho: Aceptar, Negociar, Rechazar. Cada uno solo pide y queda «Enviando…» hasta `set_change_request_state`.
+- **Reputación general:** fila fija en Crews «Reputación general · 64/100», con la nota «Solo informativa: cada cliente decide por su relación contigo.» (GDD p. 13). Escala `reputation_scale` `# PROVISIONAL`.
+- **Respuesta a una entrega** (NPC-005): `add_delivery_reply` pone la respuesta del cliente en su hilo de Mensajes y debajo dice «Llegó tarde: 1 día» o «Llegó a tiempo» y la calidad («Calidad: 48/100 · esperaba 70 · baja»). Textos por defecto en `delivery_reply_texts` `# PROVISIONAL (R5)`.
+- Stub: `scripts/phone_scope_stub.gd` (grupo «Alcance, entregas y reputación (#189)» del playground). Responde con retraso y usa los valores de OQ-12 como `@export` `# PROVISIONAL`.
+- Los avisos de los eventos inesperados (CON-026) están en el HUD (`hud/hud_events_playground.tscn`).
+
 ## ScrollTok y Stopify (#16)
 
 - **ScrollTok:** parado muestra un clip atenuado y el botón amarillo «Empezar a scrollear» → `scrolltok_start_requested` (queda «Cargando…» hasta `set_scrolltok_active(true)`). En marcha: barra de progreso del clip, avance solo cada `clip_seconds` (5 s `# PROVISIONAL (R5)`), rueda / flecha abajo / deslizar hacia arriba pasan al siguiente, columna lateral como la del feed real (avatar, me gusta, comentarios, guardar y compartir con su cantidad, disco de música). No hay botón «Parar»: salir de la app (Atrás / Inicio / Cerrar) emite `scrolltok_stop_requested` (una sola vez por sesión). Los clips son relleno satírico original dibujado con formas `# PROVISIONAL (R5: contenido de ScrollTok)`. Sin efectos: la dopamina es de R2.
@@ -128,6 +136,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_team_view.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_policies_meetings.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_scrolltok_stopify.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_scope_delivery.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/_stubs/tests/test_phone_state_stub.gd
 ```
 

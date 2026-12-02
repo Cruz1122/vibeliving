@@ -62,6 +62,12 @@ The HUD **displays** the four well-being bars (dopamine, sleep, stress, ruminati
 | `get_quick_slot_ids() -> Array[StringName]` | Tests | The five slot ids, in key order. |
 | `set_quick_access_visible(shown: bool) -> void`, `is_quick_access_visible() -> bool` | R1 | Shows or hides the quick access. While hidden it also ignores the wheel and the keys. |
 | `set_quick_access_input_enabled(enabled: bool) -> void` | R1 | Gives the wheel and the keys 1 to 5 to another context while the slots stay visible (CTL-009, CTL-011). |
+| `show_event_started(event_id: StringName, detail: String = "") -> void` | R1, from the events of R2 (CON-026, OQ-13, #164) | Shows a notice at the top center for `event_notice_seconds` (title, a line and the domain's `detail`, for example who is absent) and a chip "<title> · en curso" under the clock until the end. Ids: `ai_outage`, `employee_absence`, `requirements_change`, `connectivity` (proposal pending R2 in #164). An unknown id warns and shows "Suceso inesperado". The HUD decides no effect. |
+| `show_event_ended(event_id: StringName) -> void` | R1 | Removes the chip and shows "Se acabó: <title>" for `event_end_seconds`. An event that is not going on only warns. |
+| `get_active_events() -> Array[StringName]`, `get_event_chip_texts() -> PackedStringArray`, `is_event_notice_visible() -> bool`, `get_event_notice_text() -> String` | Tests | Events going on (start order), chip texts and notice state. |
+| `show_employee_panel(employee_id: StringName, state: Dictionary) -> void` | R1, when E is pressed on a hired employee (EMP-007, #189) | Opens the employee panel with the tabs Estado, Asignar tarea and Despedir, or refreshes it. A new call is the domain's answer and ends the "Enviando…" wait. `state`: `name`, `role`, `level`, `status` (the ids of the phone's team view plus `absent`), `bars` (`dopamine`, `sleep`, `stress`, `rumination`, 0-1, WEL-001), `experience` (0-1, EMP-011), `quality_effect` (int, last effect on quality, EMP-012), `salary` (lucas per day), `station_label`, `project_id`, `project_label`, `projects` (`[{id, label}]`, active projects). A missing value shows `—`. |
+| `close_employee_panel() -> void` | R1 (for example after a firing) | Hides the panel without emitting anything. |
+| `is_employee_panel_open() -> bool`, `get_employee_panel_id() -> StringName` | Tests, R1 | Panel state; `&""` when closed. |
 
 ### Bar identifiers (canonical)
 
@@ -103,6 +109,9 @@ All look-and-feel parameters live in one module-private `Resource`: `HudStyle` (
 | `debt_color` | `#FFA394` | `# PROVISIONAL (R5: debt color)`; it only reinforces the sign |
 | `lock_notice_title`, `lock_notice_body` | `Son las {time}: se acabó el día`, `El reloj se detuvo. Duerme para continuar.` | `# PROVISIONAL (R5: notice texts)`; `{time}` is the hour received |
 | `lock_notice_fade` | `0.25` s | `# PROVISIONAL (R5: notice animation)`; `reduce_motion` skips it |
+| `event_titles`, `event_bodies`, `event_unknown_title`, `event_end_title`, `event_end_body` | Spanish texts of the four events (`Se cayó la IA`, `Falta alguien del equipo`, `Cambio de requisitos`, `Problemas de conexión`) | `# PROVISIONAL (R5: event texts)` |
+| `event_notice_seconds`, `event_end_seconds` | `6.0` s, `3.0` s | `# PROVISIONAL (R5: event notice duration)` |
+| `salary_period` | `/día` | `# PROVISIONAL (R2/R5: salary period of the employee panel)` |
 | `reduce_motion` | `false` | Turns off all movement (dopamine motion and waves, rumination shine and sparkles, spinning models); still tints and glows stay so the information is still shown. Read every frame, so it can be toggled live. |
 
 The rumination threshold is not a field: the decision of 1/12 fixes it at 100 % (`Hud.RUMINATION_FULL`).
@@ -112,6 +121,9 @@ The rumination threshold is not a field: the decision of 1/12 fixes it at 100 % 
 | Signal | Emission condition |
 |---|---|
 | `quick_slot_select_requested(slot_id: StringName)` | The player turned the wheel or pressed a key from 1 to 5, and the slot is not the selected one. It is only an intent. |
+| `employee_assign_requested(employee_id: StringName, project_id: StringName)` | The player chose another project in Asignar tarea (`&""` = no project). The panel waits until `show_employee_panel` answers. |
+| `employee_fire_requested(employee_id: StringName)` | The player confirmed "Sí, despedir" (Despedir asks first). The panel waits; R1 answers with `close_employee_panel()` or `show_employee_panel()`. |
+| `employee_panel_closed(employee_id: StringName)` | The player closed the panel with Cerrar or Esc. |
 
 The HUD does not select the slot by itself: the owner of the selection answers with `set_selected_quick_slot(slot_id)`. Wheel down asks for the next slot and wheel up for the previous one, wrapping at the ends (`# PROVISIONAL (R5: wheel wrap)`). Nothing in the game may depend on the HUD to know a value.
 
@@ -124,7 +136,9 @@ The raw wheel and key events are read in one replaceable node, `QuickAccess/Inpu
 - The notice of the 04:00 limit is at the top center and does not touch the bars or the balance. If a large `set_ui_scale` makes it touch them, it moves down below them.
 - `set_ui_scale` scales every group from its corner; nothing is cut or overlaps at 1920x1080, 2520x1080 and 1920x1200 for the whole range (`test_hud_scale.gd`). The full-screen dopamine effect and the sparkles do not scale.
 - The quick access is at the bottom center. **It lies inside the bottom 26.7 % of the screen that the El Aserrador strip uses in meetings**, so R1 calls `set_quick_access_visible(false)` when a meeting starts and `true` when it ends. Nothing else of the HUD enters that strip.
-- Every HUD control ignores the mouse.
+- The event notice is at the top center too, below the 04:00 notice when both are shown; it dodges the bars, the event chips and the balance. The event chips are under the clock, as wide as the bars (long texts wrap).
+- The employee panel is in the top right corner, below the balance, and leaves the bars, the chips, the balance and the quick access free at every tested size and scale.
+- Every HUD control ignores the mouse, except the employee panel while it is open (its background and its buttons take the clicks over it). Closed, it ignores the mouse too.
 
 ## Contexts (GDD 3.5)
 
@@ -199,6 +213,7 @@ These effects only change how the received values look. They never feed back int
 Both are covered by `game/presentation/hud/tests/test_hud_status.gd`.
 
 - [ ] **Scale (1/12):** `set_ui_scale` clamps to the range, keeps each group on its corner, and nothing is cut or overlaps at 1920x1080, 2520x1080 and 1920x1200. Covered by `test_hud_scale.gd`.
+- [ ] **Events and employee panel (#189):** each of the four events shows its notice and a chip; the end and unknown ids are handled; the panel offers Estado, Asignar tarea and Despedir, shows the bars with the HUD colors and icons, waits for the domain after each intent and closes with Esc. Covered by `test_hud_events.gd`.
 - [ ] **3D previews (1/12):** only slots with a model have a `SubViewport` (own world, camera, light, small); the model spins slowly; without a model the icon stays; number, units, name and selection marker stay. Covered by `test_hud_quick_preview.gd`.
 
 ## Review and consumer sign-off
@@ -220,3 +235,4 @@ Both are covered by `game/presentation/hud/tests/test_hud_status.gd`.
 | 2026-11-17 | Added the progressive stress edge glow, the liquid rumination bar and the one-shot rumination sparkles (display only; tint rule unchanged). | #92 | Pending R1, R5 |
 | 2026-12-01 | Added the balance, the day and hour, the 04:00 notice and the quick access with its first intent signal (#136). No existing method changed. | Closes #136 | Pending R1, R2, R5 |
 | 2026-12-01 | Team decisions of 1/12 (R5 must record them against the GDD): new bar effects (no red tint, no stress or sleep effect), hour without the day, balance in its own top right pill, `set_ui_scale`, `set_slot_preview` / `has_slot_preview` with spinning 3D models. `is_stress_tint_active()` now always returns `false`; `set_day` keeps the day without showing it. | #222 | Pending R1, R2, R5 |
+| 2026-12-02 | Added the event notices and chips (`show_event_started`, `show_event_ended`) and the employee panel (`show_employee_panel`, `close_employee_panel`, three intent signals) with their `HudStyle` fields (#189). The open panel is the only HUD control that takes the mouse. No existing method changed. | #189 | Pending R1, R2, R5 |
