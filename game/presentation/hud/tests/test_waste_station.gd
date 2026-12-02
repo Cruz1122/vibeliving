@@ -145,7 +145,7 @@ func _test_playground() -> void:
 
 func _test_no_2d_art() -> void:
 	var source: String = FileAccess.get_file_as_string("res://game/presentation/hud/scripts/waste_station_screen.gd")
-	_check(not source.contains("func _draw") and not source.contains("draw_polygon") and not source.contains("res://game/world/") and not source.contains("_models/"), "the screen draws no 2D art and loads no model by itself")
+	_check(not source.contains("func _draw") and not source.contains("draw_polygon") and not source.contains("_models/"), "the screen draws no 2D art and loads no model by itself (validate_structure checks the world folder)")
 
 
 func _screen() -> Control:
