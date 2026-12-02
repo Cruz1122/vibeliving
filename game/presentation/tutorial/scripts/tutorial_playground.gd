@@ -6,7 +6,7 @@ extends Control
 ## Nothing here is game logic: the stand-ins only give the help something to point at.
 
 const TextsStub = preload("res://game/presentation/tutorial/stubs/tutorial_texts_stub.gd")
-const MAX_LOG_LINES: int = 8
+const MAX_LOG_LINES: int = 5
 ## 3D boxes of the title room (menus/scripts/title_room.gd) used as world targets:
 ## [center, size]. Stand-ins for the real laptop and bed of game/world (R3).
 const DESK_BOX: Array[Vector3] = [Vector3(2.6, 1.35, -3.3), Vector3(1.5, 1.0, 0.9)]
@@ -16,6 +16,8 @@ const BED_BOX: Array[Vector3] = [Vector3(-2.9, 0.55, -2.4), Vector3(2.0, 0.9, 3.
 const EVENTS: Array = [
 	["Partida nueva", &"game_started"],
 	["Abrir celular", &"phone_opened"],
+	["Crear perfil", &"profile_created"],
+	["Abrir Crews", &"crews_opened"],
 	["Cerrar celular", &"phone_closed"],
 	["Llega una oferta", &"offer_received"],
 	["Aceptar encargo", &"contract_accepted"],
@@ -23,17 +25,29 @@ const EVENTS: Array = [
 	["Sentarse (E)", &"interacted"],
 	["Primer Enter", &"first_attempt"],
 	["Entregar encargo", &"contract_delivered"],
+	["Comprar algo", &"item_bought"],
+	["Descansar", &"rested"],
+	["Anochece", &"evening"],
+	["Dormir", &"slept"],
+	["Fin del cuento", &"tale_cinematic_finished"],
+	["Abrir ScrollTok", &"scrolltok_opened"],
+	["Usar la ducha", &"shower_used"],
 	["Recibir un objeto", &"item_obtained"],
 	["Usar el objeto", &"item_used"],
-	["Dormir", &"slept"],
 ]
 ## [event, seconds to wait before it] of the automatic tour (the demo recording).
+## The offer arrives by itself after step 2 (follow_up_requested).
 const TOUR: Array = [
-	[&"game_started", 0.6], [&"phone_opened", 4.5], [&"phone_closed", 4.0],
-	[&"offer_received", 1.5], [&"contract_accepted", 4.5], [&"interact_prompt_shown", 1.0],
-	[&"interacted", 2.5], [&"first_attempt", 4.5], [&"contract_delivered", 4.5],
-	[&"item_obtained", 3.5], [&"item_used", 4.0], [&"slept", 4.5],
+	[&"game_started", 0.6], [&"phone_opened", 4.5], [&"profile_created", 4.0],
+	[&"crews_opened", 3.0], [&"phone_closed", 4.5], [&"phone_opened", 2.0],
+	[&"contract_accepted", 4.5],
+	[&"interact_prompt_shown", 1.0], [&"interacted", 2.5], [&"first_attempt", 4.5],
+	[&"contract_delivered", 4.5], [&"rested", 4.5], [&"dismiss", 4.0],
+	[&"slept", 4.5], [&"evening", 2.0], [&"tale_cinematic_finished", 4.0],
+	[&"scrolltok_opened", 2.0], [&"phone_closed", 4.5],
 ]
+## Seconds between step 2 and the intro offer in the playground (stand-in of R2).
+const OFFER_DELAY: float = 1.5
 
 ## Shows the side panel with the event buttons and the intent log.
 @export var show_controls: bool = true
@@ -43,6 +57,8 @@ const TOUR: Array = [
 var _tour_index: int = -1
 var _tour_wait: float = 0.0
 var _log_lines: PackedStringArray = []
+var _contexts: Dictionary[StringName, StringName] = {}
+var _profile_created: bool = false
 
 @onready var _help: Control = $TutorialHelp
 @onready var _flow: Node = $TutorialFlowStub
@@ -60,6 +76,8 @@ var _log_lines: PackedStringArray = []
 
 func _ready() -> void:
 	_help.set_help_texts(TextsStub.entries())
+	for entry: Dictionary in TextsStub.entries():
+		_contexts[entry.id] = entry.trigger_context
 	# Log first, so the lines keep the order in which the view emits.
 	for signal_name: StringName in [&"help_shown", &"help_dismissed", &"help_completed", &"help_hidden"]:
 		_help.connect(signal_name, func(id: StringName) -> void: _log_intent("%s(%s)" % [signal_name, id]))
@@ -70,11 +88,12 @@ func _ready() -> void:
 	_help.help_dismissed.connect(_flow.on_help_closed)
 	_help.help_completed.connect(_flow.on_help_closed)
 	_help.help_hidden.connect(_flow.on_help_hidden)
+	_flow.follow_up_requested.connect(_on_follow_up)
 	for pair: Array in EVENTS:
 		var button := Button.new()
 		button.text = pair[0]
 		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override(&"font_size", 17)
+		button.add_theme_font_size_override(&"font_size", 15)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var event: StringName = pair[1]
 		button.pressed.connect(func() -> void: fire(event))
@@ -91,7 +110,11 @@ func _ready() -> void:
 
 
 ## Fires a game event: updates the stand-ins as the game would and tells the flow stub.
+## &"dismiss" presses the close key, as the player would.
 func fire(event: StringName) -> void:
+	if event == &"dismiss":
+		_help.request_dismiss()
+		return
 	_log_intent("evento: %s" % event)
 	match event:
 		&"game_started", &"phone_closed", &"contract_accepted", &"slept":
@@ -99,6 +122,15 @@ func fire(event: StringName) -> void:
 		&"phone_opened":
 			_phone_slot.visible = true
 			_phone.go_home()
+		&"profile_created":
+			_profile_created = true
+			_phone.set_linkedout_profile_sent(true)
+		&"crews_opened":
+			_phone_slot.visible = true
+			_phone.open_app(&"crews")
+		&"scrolltok_opened":
+			_phone_slot.visible = true
+			_phone.open_app(&"scrolltok")
 		&"offer_received":
 			_phone_slot.visible = true
 			_phone.show_contract_offer(&"intro", "Panadería La Miga", "Panel de ventas del día (relleno).", 200, "Mañana, 18:00")
@@ -107,6 +139,7 @@ func fire(event: StringName) -> void:
 		&"interacted":
 			_prompt.visible = false
 	_flow.notify_event(event)
+	_refresh_targets()
 
 
 ## Plays every event of the day with pauses (demo).
@@ -122,6 +155,8 @@ func preview_help(help_id: StringName) -> void:
 		if entry.id == help_id:
 			context = entry.trigger_context
 	_phone_slot.visible = context in [&"pause_close", &"contracts_view", &"phone_home", &"scrolltok_feed", &"enterprise_policies"]
+	if _phone_slot.visible:
+		_phone.go_home()
 	_prompt.visible = context == &"world_interact"
 	_help.show_help(help_id, targets_for(context))
 
@@ -131,8 +166,14 @@ func targets_for(context: StringName) -> Array:
 	match context:
 		&"quick_access", &"quick_access_use":
 			return [_quick_access]
-		&"contracts_view":
+		&"contracts_view", &"scrolltok_feed":
 			return [_phone]
+		&"phone_home":
+			# Step 2: first LinkedOut, then Crews (TUT-003).
+			var app: StringName = &"crews" if _profile_created else &"linkedout"
+			return [{"target": _app_button(app), "label": "Crews" if _profile_created else "LinkedOut"}]
+		&"hud_bars", &"hud_bars_detail":
+			return [_hud.get_node("Margin/Rows")]
 		&"world_interact":
 			return [_prompt]
 		&"laptop_vibecoding", &"contract_delivery":
@@ -161,6 +202,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key != null and key.pressed and not key.echo and key.keycode == KEY_F1:
 		_controls.visible = not _controls.visible
 		get_viewport().set_input_as_handled()
+
+
+func _refresh_targets() -> void:
+	var current: StringName = _help.get_current_help()
+	if current != &"":
+		_help.set_help_targets(current, targets_for(_contexts.get(current, &"")))
+
+
+func _on_follow_up(action: StringName) -> void:
+	_log_intent("pedido a R1: %s" % action)
+	if action == &"send_intro_offer_by_crews":
+		get_tree().create_timer(OFFER_DELAY).timeout.connect(func() -> void:
+			if is_inside_tree():
+				fire(&"offer_received"))
+
+
+func _app_button(app_id: StringName) -> Control:
+	return _phone.get_node("ScreenMargin/Screen/Layout/Content/Home").get_app_button(app_id)
 
 
 func _on_show_requested(help_id: StringName, context: StringName) -> void:
