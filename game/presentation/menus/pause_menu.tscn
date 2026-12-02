@@ -18,7 +18,7 @@ shader = ExtResource("5_blur")
 
 [sub_resource type="Gradient" id="mote_ramp"]
 offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
-colors = PackedColorArray(1, 0.776, 0.161, 0, 1, 0.85, 0.4, 0.8, 0.84, 0.6, 1, 0.6, 0.84, 0.6, 1, 0)
+colors = PackedColorArray(0.792, 0.765, 0.851, 0, 0.792, 0.765, 0.851, 0.5, 0.792, 0.765, 0.851, 0.35, 0.792, 0.765, 0.851, 0)
 
 [node name="PauseMenu" type="Control"]
 process_mode = 3
@@ -91,14 +91,14 @@ mouse_filter = 2
 script = ExtResource("6_logo")
 first_word = "Pausa"
 second_word = ""
-first_color = Color(1, 0.776, 0.161, 1)
+first_color = Color(1, 1, 1, 1)
 font_size = 110
 arc_degrees = 10.0
-outline_size = 22
-depth = 12.0
+outline_size = 8
+depth = 4.0
 wave_height = 5.0
 show_sparks = false
-shine_period = 7.0
+shine_period = 0.0
 
 [node name="ResumeButton" type="Button" parent="Center/Panel/Margin/Stack"]
 unique_name_in_owner = true

@@ -35,6 +35,8 @@ signal reduce_motion_change_requested(enabled: bool)
 ## The exit transition ended; R1 can hide or free the title now.
 signal exit_transition_finished()
 
+const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
+
 const BACKGROUND_MODES: Array[StringName] = [&"builtin_room", &"live_game"]
 
 ## Save states, with the names of SaveService.Status (docs/contracts/core_save.md).
@@ -131,6 +133,7 @@ func _ready() -> void:
 	_confirm.accepted.connect(_on_confirm_accepted)
 	_confirm.cancelled.connect(_on_confirm_cancelled)
 	_start_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	MenuStyle.soften_button(_start_button)
 	_start_button.resized.connect(_on_button_resized)
 	_on_button_resized()
 	_apply_background_mode()

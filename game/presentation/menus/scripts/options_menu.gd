@@ -4,6 +4,7 @@ extends Control
 ## emits intents; R1 applies and stores them (#153). Public API: menus/README.md.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
 
 ## The player moved a volume slider. [param value] is normalized 0.0-1.0.
 signal volume_change_requested(channel: StringName, value: float)
@@ -233,9 +234,8 @@ func _add_slider_row(grid: GridContainer, id: StringName, text: String, limits: 
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	value_label.theme_type_variation = &"BoldLabel"
 	value_label.add_theme_font_size_override(&"font_size", 28)
-	value_label.add_theme_color_override(&"font_color", Palette.BRAND_YELLOW)
-	value_label.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	value_label.add_theme_constant_override(&"outline_size", 8)
+	value_label.add_theme_color_override(&"font_color", Palette.TEXT)
+	value_label.add_theme_constant_override(&"outline_size", 0)
 	grid.add_child(caption)
 	grid.add_child(slider)
 	grid.add_child(value_label)
@@ -252,30 +252,24 @@ func _add_slider_row(grid: GridContainer, id: StringName, text: String, limits: 
 	return slider
 
 
-## Chunky slider in the menu style: dark track with a thick outline, green fill
-## with a bevel (like the buttons) and a cream knob with a dark outline that
-## turns yellow on hover/focus.
+## Slider in the menu style: dark track with a thin rim, green fill with a thin
+## bevel (like the buttons) and a cream knob that turns white on hover/focus; the
+## focus is the shared thin light ring.
 func _style_slider(slider: HSlider) -> void:
 	slider.add_theme_stylebox_override(&"slider", _track_box())
 	slider.add_theme_stylebox_override(&"grabber_area", _fill_box(Palette.BUTTON))
 	slider.add_theme_stylebox_override(&"grabber_area_highlight", _fill_box(Palette.BUTTON_HOVER))
 	slider.add_theme_icon_override(&"grabber", _knob_texture(Color(1.0, 0.973, 0.925)))
-	slider.add_theme_icon_override(&"grabber_highlight", _knob_texture(Palette.BRAND_YELLOW))
+	slider.add_theme_icon_override(&"grabber_highlight", _knob_texture(Palette.TEXT))
 	slider.add_theme_constant_override(&"center_grabber", 1)
-	var focus := StyleBoxFlat.new()
-	focus.draw_center = false
-	focus.border_color = Palette.BRAND_YELLOW
-	focus.set_border_width_all(3)
-	focus.set_corner_radius_all(18)
-	focus.set_expand_margin_all(8)
-	slider.add_theme_stylebox_override(&"focus", focus)
+	slider.add_theme_stylebox_override(&"focus", MenuStyle.focus_ring(18, 8.0))
 
 
 func _track_box() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.07, 0.05, 0.12)
-	box.border_color = Color(0.38, 0.29, 0.58)  # same rim as the menu panel
-	box.set_border_width_all(4)
+	box.border_color = Palette.PANEL_BORDER  # same rim as the menu panel
+	box.set_border_width_all(MenuStyle.BORDER)
 	box.set_corner_radius_all(16)
 	box.content_margin_top = 14.0
 	box.content_margin_bottom = 14.0
@@ -286,7 +280,7 @@ func _fill_box(color: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = color
 	box.border_color = color.darkened(0.3)  # bevel at the bottom
-	box.border_width_bottom = 6
+	box.border_width_bottom = MenuStyle.BORDER
 	box.set_corner_radius_all(16)
 	box.content_margin_top = 14.0
 	box.content_margin_bottom = 14.0
@@ -296,7 +290,7 @@ func _fill_box(color: Color) -> StyleBoxFlat:
 static var _knob_cache: Dictionary = {}
 
 
-## Round knob (38 px): dark outline, colored fill and a small highlight.
+## Round knob (38 px): thin dark rim, colored fill and a small highlight.
 static func _knob_texture(fill: Color) -> Texture2D:
 	var key: String = fill.to_html()
 	if _knob_cache.has(key):
@@ -311,9 +305,9 @@ static func _knob_texture(fill: Color) -> Texture2D:
 			if d <= 18.5:
 				color = Palette.OUTLINE
 				color.a = clampf(18.5 - d + 0.5, 0.0, 1.0)
-			if d <= 13.0:
+			if d <= 17.0:
 				var shade: Color = fill.darkened(0.18) if y > c.y + 3.0 else fill
-				color = shade.lerp(Palette.OUTLINE, clampf(d - 12.5, 0.0, 1.0))
+				color = shade.lerp(Palette.OUTLINE, clampf(d - 16.5, 0.0, 1.0))
 			if Vector2(x + 0.5, y + 0.5).distance_to(c + Vector2(-4, -5)) <= 3.5:
 				color = Color(1, 1, 1, 0.9)
 			image.set_pixel(x, y, color)

@@ -132,9 +132,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		resume_requested.emit()
 
 
-## The warning is always on screen; selecting Salir makes it stand out.
+## The warning is always on screen (muted); selecting Salir brightens it.
 func _highlight_quit_warning(on: bool) -> void:
-	_quit_warning.add_theme_color_override(&"font_color", Palette.BRAND_YELLOW if on else Palette.TEXT)
+	_quit_warning.add_theme_color_override(&"font_color", Palette.TEXT if on else Palette.TEXT_MUTED)
 
 
 func _on_visibility_changed() -> void:

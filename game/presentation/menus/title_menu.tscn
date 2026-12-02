@@ -178,7 +178,7 @@ theme_override_constants/margin_bottom = 18
 [node name="NoticeText" type="Label" parent="Center/Stack/Notice/Margin"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.776, 0.161, 1)
+theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("button_font")
 theme_override_font_sizes/font_size = 30
 horizontal_alignment = 1
@@ -252,7 +252,7 @@ mouse_filter = 2
 layout_mode = 2
 theme_override_colors/font_color = Color(0.953, 0.914, 0.969, 1)
 theme_override_colors/font_outline_color = Color(0.122, 0.098, 0.165, 1)
-theme_override_constants/outline_size = 8
+theme_override_constants/outline_size = 4
 theme_override_fonts/font = SubResource("slogan_font")
 theme_override_font_sizes/font_size = 38
 text = "\"Estudiaste cinco años para terminar escribiendo prompts\""

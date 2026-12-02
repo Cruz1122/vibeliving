@@ -64,14 +64,14 @@ mouse_filter = 2
 script = ExtResource("5_logo")
 first_word = "¿Seguro?"
 second_word = ""
-first_color = Color(1, 0.776, 0.161, 1)
+first_color = Color(1, 1, 1, 1)
 font_size = 96
 arc_degrees = 8.0
-outline_size = 20
-depth = 10.0
+outline_size = 8
+depth = 4.0
 wave_height = 4.0
 show_sparks = false
-shine_period = 7.0
+shine_period = 0.0
 
 [node name="Message" type="Label" parent="Center/Panel/Margin/Stack"]
 unique_name_in_owner = true
