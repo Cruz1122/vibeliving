@@ -3,9 +3,20 @@ extends Control
 ## the stub to the HUD the same way AppRoot does in #78 (initial sync + bar_changed).
 ## A second stub plays the balance, the clock and the quick access (#136), wired as the
 ## contract describes. No dependency on game/gameplay/ or game/core/.
-## The slots get primitive meshes as placeholder models until R3 delivers the real ones.
+## The slots get the stand-in models of R3 (game/presentation/_models/, converted from
+## their .blend); a slot without a model yet gets a primitive mesh. In the game, R1
+## injects the real models with the same set_slot_preview.
 
 const HudStateStub = preload("res://game/presentation/hud/scripts/hud_state_stub.gd")
+const MODELS_DIR: String = "res://game/presentation/_models/"
+## Stand-in model of each slot, relative to MODELS_DIR. Any scale works: potato_chips and
+## speedmin come at x10 and the slot frames them anyway.
+const SLOT_MODELS: Dictionary[StringName, String] = {
+	&"phone": "products/phone_tier1.glb",
+	&"vaper": "products/vape_tier1.glb",
+	&"papas": "products/potato_chips.glb",
+	&"speedmin": "products/speedmin.glb",
+}
 
 @onready var _hud: Control = $Hud
 @onready var _state: HudStateStub = $HudStateStub
@@ -37,8 +48,8 @@ func _ready() -> void:
 	_wire_status()
 	_wire_quick_access()
 	_scale_slider.value_changed.connect(_hud.set_ui_scale)
-	_preview_toggle.toggled.connect(_show_placeholder_models)
-	_show_placeholder_models(_preview_toggle.button_pressed)
+	_preview_toggle.toggled.connect(_show_models)
+	_show_models(_preview_toggle.button_pressed)
 
 
 func _wire_status() -> void:
@@ -83,19 +94,32 @@ func _count_button(button_name: String, slot_id: StringName, delta: int) -> void
 	button.pressed.connect(func() -> void: _state.simulate_count(slot_id, _state.counts[slot_id] + delta))
 
 
-## Primitive meshes standing in for the models of R3 (PROVISIONAL, playground only).
-func _show_placeholder_models(on: bool) -> void:
-	var models: Dictionary[StringName, PrimitiveMesh] = {}
-	if on:
-		models = {
-			&"phone": _box(Vector3(0.5, 1.0, 0.08), Color(0.72, 0.76, 0.9)),
-			&"vaper": _cylinder(0.12, 0.9, Color(0.55, 0.85, 0.95)),
-			&"papas": _box(Vector3(0.75, 0.95, 0.25), Color(1.0, 0.78, 0.16)),
-			&"speedmin": _cylinder(0.3, 0.85, Color(0.3, 0.76, 0.35)),
-			&"human": _box(Vector3(0.95, 0.55, 0.65), Color(0.9, 0.45, 0.3)),
-		}
+## Stand-in models of R3 on the slots, or the drawn icons with [param on] false.
+func _show_models(on: bool) -> void:
 	for slot_id in _hud.get_quick_slot_ids():
-		_hud.set_slot_preview(slot_id, models.get(slot_id))
+		_hud.set_slot_preview(slot_id, _model_for(slot_id) if on else null)
+
+
+func _model_for(slot_id: StringName) -> Resource:
+	if SLOT_MODELS.has(slot_id):
+		var path: String = MODELS_DIR + SLOT_MODELS[slot_id]
+		if ResourceLoader.exists(path):
+			return load(path)
+	return _placeholder(slot_id)
+
+
+## Primitive mesh for a slot with no stand-in model (PROVISIONAL, playground only).
+func _placeholder(slot_id: StringName) -> PrimitiveMesh:
+	match slot_id:
+		&"phone":
+			return _box(Vector3(0.5, 1.0, 0.08), Color(0.72, 0.76, 0.9))
+		&"vaper":
+			return _cylinder(0.12, 0.9, Color(0.55, 0.85, 0.95))
+		&"papas":
+			return _box(Vector3(0.75, 0.95, 0.25), Color(1.0, 0.78, 0.16))
+		&"speedmin":
+			return _cylinder(0.3, 0.85, Color(0.3, 0.76, 0.35))
+	return _box(Vector3(0.95, 0.55, 0.65), Color(0.9, 0.45, 0.3))
 
 
 func _box(box_size: Vector3, color: Color) -> BoxMesh:

@@ -219,7 +219,7 @@ text = "Acceso rápido visible"
 layout_mode = 2
 focus_mode = 0
 button_pressed = true
-text = "Modelos 3D en las ranuras (placeholder)"
+text = "Modelos 3D en las ranuras (sustitutos de R3)"
 
 [node name="ScaleLabel" type="Label" parent="StatusControls/List"]
 layout_mode = 2
