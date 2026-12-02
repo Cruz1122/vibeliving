@@ -1384,12 +1384,12 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 			_turn(a, "chest", Vector3.UP, 8.0 * sin(t * 0.45))
 		&"seated_look":
 			for side: String in ["L", "R"]:
-				_limb(a, side, 30.0, -8.0, 45.0, 14.0)
+				_limb(a, side, 8.0, -4.0, 12.0, 10.0)
 			_look(a, 50.0 * sin(t * 0.5))
 		&"seated_shrug":
 			var k := smoothstep(0.2, 0.6, sin(t * 0.9) * 0.5 + 0.5)
 			for side: String in ["L", "R"]:
-				_limb(a, side, 25.0 + 15.0 * k, 10.0 + 25.0 * k, 50.0 + 40.0 * k, 0.0)
+				_limb(a, side, 5.0 + 10.0 * k, 5.0 + 25.0 * k, 10.0 + 45.0 * k, 0.0)
 			_look(a, 0.0, -6.0 * k, 12.0 * k)
 		&"type_hesitate":
 			_animate_hesitate_rig(a, t)
@@ -1407,7 +1407,7 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 			_look(a, 0.0, 24.0, 3.0 * sin(t * 0.5))
 		&"sit_look_up":
 			for side: String in ["L", "R"]:
-				_limb(a, side, 40.0, -6.0, 6.0, 8.0)
+				_limb(a, side, 4.0, -3.0, 0.0, 6.0)
 			_look(a, 10.0 * sin(t * 0.3), -22.0 + 3.0 * sin(t * 0.4))
 
 
@@ -1423,7 +1423,8 @@ func _animate_hesitate_rig(a: Dictionary, t: float) -> void:
 		reach = 1.0 - smoothstep(2.4, 3.2, cycle)
 	var tremble := 0.0 if reduce_motion or cycle < 1.1 or cycle > 2.4 else 2.5 * sin(t * 26.0)
 	for side: String in ["L", "R"]:
-		_limb(a, side, lerpf(14.0, 30.0, reach), -6.0, lerpf(40.0, 48.0, reach) + tremble, lerpf(8.0, 22.0, reach))
+		# Sentarse already rests the hands on the thighs: small additions reach the keyboard.
+		_limb(a, side, lerpf(0.0, 16.0, reach), -4.0, lerpf(0.0, 18.0, reach) + tremble, lerpf(0.0, 16.0, reach))
 	var down := smoothstep(2.6, 3.4, cycle) * (1.0 - smoothstep(4.0, 4.4, cycle))
 	_look(a, 10.0 * sin(t * 0.6) * (1.0 - reach), 8.0 + 16.0 * down, -8.0 * down)
 
