@@ -18,7 +18,8 @@ The minigame **shows the lines it receives, reads the typing, times each word an
 | Concern | Owner |
 |---|---|
 | Meeting lines (speaker, sentence, missing word, optional blurt) | **R5** writes; R1 passes them in `start_meeting` |
-| Time allowance per word (it may depend on the sawing attribute, dopamine, etc.) | **R2** computes; R5 balances; R1 passes it |
+| Number of phrases and seconds per phrase (GDD 1.1.0, Tabla 15: normal meeting 3 phrases × 8 s, recovery 5 × 5 s; modifiers such as elucubración or communication are added before the call) | **R2** computes; R5 balances; R1 passes them |
+| Who wins the meeting (normal: at least 2 hits; recovery: at least 3; perfect: all) | **R2**, from `meeting_finished` hits and misses |
 | Showing lines and bubbles, reading the keys, timing each word, the sawing animation, counting hits and misses | **R4** |
 | Consequences. Project meeting: hits inflate the price, misses reduce it or lose the project. Daily: hits raise project quality, misses lower it; quality affects the client relationship | **R2** |
 | Starting and closing the minigame, pausing the world, the 3D characters at the table (shareholders/stakeholders or employees) | **R1** (R3 for the 3D scene) |
@@ -40,7 +41,7 @@ The minigame **shows the lines it receives, reads the typing, times each word an
 
 | Method signature | Caller | Description |
 |---|---|---|
-| `start_meeting(meeting_id: StringName, context: StringName, lines: Array, seconds_base: float, seconds_per_letter: float) -> void` | R1 (lines from R5, times from R2) | Starts a meeting. Starting while one runs cancels the old one first (`meeting_cancelled(old_id, &"system")`). |
+| `start_meeting(meeting_id: StringName, context: StringName, lines: Array, phrase_count: int, seconds_per_phrase: float) -> void` | R1 (lines from R5, phrase count and times from R2) | Starts a meeting. Starting while one runs cancels the old one first (`meeting_cancelled(old_id, &"system")`). |
 | `cancel_meeting() -> void` | R1 | Stops the running meeting and emits `meeting_cancelled(id, &"system")`. No effect when idle. |
 | `is_running() -> bool` | R1, tests | `true` between `start_meeting` and the final signal. |
 | `type_letter(letter: String) -> void` | Input handling, tests | One typed character (see "Typing rules"). Ignored outside the typing phase. |
@@ -52,9 +53,10 @@ The minigame **shows the lines it receives, reads the typing, times each word an
 | `meeting_id` | `StringName`, non-empty | Echoed in every output. | Required |
 | `context` | `&"project_meeting"` \| `&"daily"` | Visual setting and labels only. | Required |
 | `lines` | `Array` of `Dictionary`, ≥ 1 (an `Array[Dictionary]` works too; non-dictionary items are skipped with a warning) | One per sentence, in order. Keys: `speaker: String`, `text: String` (the sentence **without** the missing word; the minigame adds "…"), `word: String` (the missing word, letters only), `blurt: String` (optional: what the player says on a miss; if empty, one is picked from a placeholder list). | Required (content from R5) |
-| `seconds_base`, `seconds_per_letter` | `float` ≥ 0 | Time to type a word = `seconds_base + seconds_per_letter × letters`. | `1.5` and `0.45` `# PROVISIONAL (R5: typing time)` |
+| `phrase_count` | `int` ≥ 1 | How many phrases the meeting presents: the first `phrase_count` valid lines are played, the rest are ignored. | Required, no default. GDD: normal `3`, recovery `5` |
+| `seconds_per_phrase` | `float` > 0 | The clock of every phrase, whatever the length of its word. | Required, no default. GDD: normal `8`, recovery `5` |
 
-The wood goal shown as "Maderas: n/meta" is the number of lines.
+The wood goal shown as "Maderas: n/meta" is the number of phrases played. The view holds no time constant and no per-letter formula (#140).
 
 ### Typing rules (provisional, open in the design)
 
@@ -62,7 +64,9 @@ The wood goal shown as "Maderas: n/meta" is the number of lines.
 |---|---|---|
 | Matching | Case-insensitive; accents ignored (`á` = `a`); only letters and digits count, other keys are ignored. | `# PROVISIONAL (R5)` |
 | Wrong letter | Immediate miss. | From the design |
-| Time | The timer starts when the thought bubble appears (after the sentence is shown). Letters typed after the deadline do not count, whatever the frame rate. | From the design |
+| Time | Each phrase gets `seconds_per_phrase`. The clock starts when the first letter appears (after the sentence is shown). Letters typed after the deadline do not count, whatever the frame rate. | GDD 1.1.0, Tabla 15 |
+| Hint | Each phrase starts with its first letter on screen; the player types it too. | ASE-009 (OQ-22, provisional) |
+| Keys | During a meeting every printable key goes to the word and never reaches the game (WASD, E). One press is one evaluation; held-key echoes are not evaluated. | ASE-011 |
 | Pacing | Intro 2 s, each sentence types in for 1.2 s, feedback 1.2 s after each word, summary 2 s. | `# PROVISIONAL (R5)` |
 | Leaving | `ui_cancel` asks to leave: `meeting_cancelled(id, &"player")`. | `# PROVISIONAL (R5: can the player leave?)` |
 
@@ -105,12 +109,14 @@ Ordering guarantee: for each `meeting_id`, `word_resolved` is emitted in line or
 | Unknown `context` | Uses `&"project_meeting"`; `push_warning`. | Use a canonical context. |
 | A line with an empty `word` (after removing non-letters) | Line skipped with `push_warning`; it is not counted. | Fix R5 content. |
 | Empty `speaker` or `text` | Shown as `"—"`. | None. |
-| Negative times | Clamped to `0`; if both are `0` the word gets `0.5` s; `push_warning`. | Fix R2/R5 data. |
+| `phrase_count < 1` or `seconds_per_phrase <= 0` | Not started; `push_warning`. The view has no fallback time. | Send the values of the meeting type. |
+| Fewer valid lines than `phrase_count` | Plays the valid lines it has; `push_warning`. | Fix R5 content. |
 | `start_meeting` while running | Old meeting cancelled with `&"system"`, new one starts. | None. |
 
 ## Acceptance tests
 
 - [ ] **Normal case:** three lines, typing each word correctly → three `word_resolved(id, i, true)` and `meeting_finished(id, 3, 0)`; "Maderas: 3/3".
+- [ ] **GDD timing:** `start_meeting(id, ctx, lines, 3, 8.0)` presents 3 phrases whose clocks start at 8 s and time out at exactly 8 s; `start_meeting(id, ctx, lines, 5, 5.0)` presents 5 phrases of 5 s. Every phrase starts with its first letter shown.
 - [ ] **Edge case:** a wrong letter → `word_resolved(id, i, false)` at once and the blurt is shown; no letters before the deadline → miss; letters after the deadline do not count, and splitting the same time into different frame steps gives the same result; accents and case are ignored; `ui_cancel` → `meeting_cancelled(id, &"player")`; invalid values warn and clamp.
 - [ ] **Module can be reused without the main scene:** `sawing_minigame.tscn` and its playground open with `--headless --quit-after 60` without errors.
 - [ ] **Compatible with current consumers:** R1 can run a meeting only with `start_meeting`, `cancel_meeting` and the three signals; R2 receives hits and misses.
@@ -130,3 +136,4 @@ Ordering guarantee: for each `meeting_id`, `word_resolved` is emitted in line or
 |---|---|---|---|
 | 2026-11-17 | Initial proposal (#23): wood-sawing race. | #90 | R1 (approved), pending R2, R5 |
 | 2026-11-23 | Redesign "El Aserrador": typing interruption with first-person sawing visuals; `start_meeting` / `word_resolved` / `meeting_finished` replace the race API. | #90 | Pending R1, R2, R5 |
+| 2026-12-01 | GDD 1.1.0 timing (#140): `start_meeting(..., phrase_count, seconds_per_phrase)` replaces `seconds_base` / `seconds_per_letter`; no default times in the view; letter keys stay in the word (ASE-011). | #90 | Pending R1, R2, R5 |
