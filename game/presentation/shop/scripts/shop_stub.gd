@@ -50,8 +50,17 @@ func get_products(shop_id: StringName) -> Array[Dictionary]:
 	for item: Dictionary in CATALOG[shop_id]:
 		var entry: Dictionary = item.duplicate()
 		entry["locked"] = STAGES.find(entry["min_stage"]) > STAGES.find(stage)
+		entry["affordable"] = balance >= entry["price"]  # what R2 would compute (ECO-006)
 		result.append(entry)
 	return result
+
+
+## One product as R1 would hand it to the label; empty when unknown.
+func get_product(shop_id: StringName, item_id: StringName) -> Dictionary:
+	for entry in get_products(shop_id):
+		if entry["id"] == item_id:
+			return entry
+	return {}
 
 
 func get_assets() -> Array[Dictionary]:
