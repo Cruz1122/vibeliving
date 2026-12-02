@@ -149,7 +149,7 @@ func _ready() -> void:
 ## lasts `seconds`. Shots of the same set continue its animation; a new set
 ## starts it again.
 func play_set(id: StringName, shot: int = 0, seconds: float = 6.0) -> void:
-	if not SETS.has(id):
+	if not _knows_set(id):
 		push_warning("EndingStage: unknown set %s" % id)
 		return
 	if not _sets.has(id):
@@ -183,7 +183,7 @@ func set_model_library(models: Dictionary) -> void:
 	_models.clear()
 	for key: Variant in models:
 		var id := String(key)
-		if MODEL_IDS.has(id) and models[key] is PackedScene:
+		if _model_ids().has(id) and models[key] is PackedScene:
 			_models[id] = models[key]
 	for key: StringName in _sets.keys():
 		if key == _set_id:
@@ -195,7 +195,7 @@ func set_model_library(models: Dictionary) -> void:
 
 ## Model ids the sets can use.
 func get_model_ids() -> PackedStringArray:
-	return MODEL_IDS
+	return _model_ids()
 
 
 ## Ids of the injected models (sorted).
@@ -237,6 +237,38 @@ func _update(delta: float) -> void:
 			_animate_street(d, delta)
 		&"d2_register":
 			_animate_register(d, p)
+		_:
+			_animate_extra_set(d, p, delta)
+
+
+# --- Hooks for the other cinematics -----------------------------------------------
+# The intro (#183) and the tale (#184) reuse this stage, its camera, its people
+# and its helpers: their scripts extend this one and add their own sets, models
+# and gestures through these methods. The ending never calls them.
+
+## True if this stage can build set `id`.
+func _knows_set(id: StringName) -> bool:
+	return SETS.has(id)
+
+
+## Model ids this stage accepts in set_model_library().
+func _model_ids() -> PackedStringArray:
+	return MODEL_IDS
+
+
+## Builds a set that is not one of SETS (into `_into`, filling `_d`).
+func _build_extra_set(_id: StringName) -> void:
+	pass
+
+
+## Animates a set that is not one of SETS.
+func _animate_extra_set(_set_data: Dictionary, _p: float, _delta: float) -> void:
+	pass
+
+
+## Gestures of a rigged actor whose mode the ending does not know.
+func _animate_extra_rig(_a: Dictionary, _t: float) -> void:
+	pass
 
 
 # --- Queries (tests and EndingSequence) ---------------------------------------
@@ -386,6 +418,8 @@ func _build_set(id: StringName) -> void:
 			_build_street(true)
 		&"d2_register":
 			_build_register()
+		_:
+			_build_extra_set(id)
 	_sets[id] = _into
 	_data[id] = _d
 
@@ -1409,6 +1443,8 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 			for side: String in ["L", "R"]:
 				_limb(a, side, 4.0, -3.0, 0.0, 6.0)
 			_look(a, 10.0 * sin(t * 0.3), -22.0 + 3.0 * sin(t * 0.4))
+		_:
+			_animate_extra_rig(a, t)
 
 
 ## The protagonist's hands go to the keyboard, hover trembling, stop and fall back.
