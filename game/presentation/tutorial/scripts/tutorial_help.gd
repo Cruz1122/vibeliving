@@ -453,8 +453,51 @@ func _place_card() -> void:
 	if _holes.is_empty():
 		_card.position = _clamp_into(size * default_anchor - card_size * 0.5, card_size, bounds) + Vector2(0, _slide)
 		return
-	var anchor: Rect2 = _holes[0]
 	var gap: float = (arrow_size + 6.0) * _ui_scale + pulse_px * _ui_scale
+	# First around all the highlighted elements together (with their labels), then
+	# around the first one alone (when they are far apart).
+	var anchors: Array[Rect2] = []
+	var union: Rect2 = _avoid_rect(0)
+	for i in range(1, _holes.size()):
+		union = union.merge(_avoid_rect(i))
+	anchors.append(union)
+	if _holes.size() > 1:
+		anchors.append(_avoid_rect(0))
+	var chosen: StringName = &""
+	var pos := Vector2.ZERO
+	var anchor: Rect2 = anchors[0]
+	for candidate_anchor in anchors:
+		for side in _sides_by_space(candidate_anchor, bounds):
+			var candidate: Vector2 = _clamp_into(_side_position(side, candidate_anchor, card_size, gap), card_size, bounds)
+			if _fits(Rect2(candidate, card_size), bounds):
+				chosen = side
+				pos = candidate
+				anchor = candidate_anchor
+				break
+		if chosen != &"":
+			break
+	if chosen == &"":
+		var fallback: Vector2 = _clamp_into(size * default_anchor - card_size * 0.5, card_size, bounds)
+		pos = fallback
+		if not _fits(Rect2(fallback, card_size), bounds):
+			anchor = anchors[anchors.size() - 1]
+			chosen = _sides_by_space(anchor, bounds)[0]
+			pos = _clamp_into(_side_position(chosen, anchor, card_size, gap), card_size, bounds)
+	_card.position = pos + _slide_vector(chosen)
+	if chosen != &"":
+		# The arrow points at the first element (the main one).
+		_arrow = _arrow_points(chosen, Rect2(_card.position, card_size), _holes[0])
+
+
+## Hole i plus the room of its label, if it has one.
+func _avoid_rect(i: int) -> Rect2:
+	var rect: Rect2 = _holes[i]
+	if i < _resolved_labels.size() and not _resolved_labels[i].is_empty():
+		rect = rect.grow_individual(0.0, _label_height() + 8.0 * _ui_scale, 0.0, 0.0)
+	return rect
+
+
+func _sides_by_space(anchor: Rect2, bounds: Rect2) -> Array[StringName]:
 	var space: Dictionary[StringName, float] = {
 		&"below": bounds.end.y - anchor.end.y,
 		&"above": anchor.position.y - bounds.position.y,
@@ -463,23 +506,7 @@ func _place_card() -> void:
 	}
 	var order: Array[StringName] = SIDES.duplicate()
 	order.sort_custom(func(a: StringName, b: StringName) -> bool: return space[a] > space[b])
-	var chosen: StringName = &""
-	var pos := Vector2.ZERO
-	for side in order:
-		var candidate: Vector2 = _clamp_into(_side_position(side, anchor, card_size, gap), card_size, bounds)
-		if _fits(Rect2(candidate, card_size), bounds):
-			chosen = side
-			pos = candidate
-			break
-	if chosen == &"":
-		var fallback: Vector2 = _clamp_into(size * default_anchor - card_size * 0.5, card_size, bounds)
-		pos = fallback
-		if not _fits(Rect2(fallback, card_size), bounds):
-			chosen = order[0]
-			pos = _clamp_into(_side_position(chosen, anchor, card_size, gap), card_size, bounds)
-	_card.position = pos + _slide_vector(chosen)
-	if chosen != &"":
-		_arrow = _arrow_points(chosen, Rect2(_card.position, card_size), anchor)
+	return order
 
 
 func _side_position(side: StringName, anchor: Rect2, card_size: Vector2, gap: float) -> Vector2:
@@ -505,10 +532,15 @@ func _clamp_into(pos: Vector2, card_size: Vector2, bounds: Rect2) -> Vector2:
 func _fits(card: Rect2, bounds: Rect2) -> bool:
 	if not bounds.grow(0.5).encloses(card):
 		return false
-	for hole in _holes:
-		if card.intersects(hole.grow(pulse_px * _ui_scale)):
+	for i in _holes.size():
+		if card.intersects(_avoid_rect(i).grow(pulse_px * _ui_scale)):
 			return false
 	return true
+
+
+func _label_height() -> float:
+	var font: Font = get_theme_font(&"font", &"Label")
+	return font.get_height(roundi(22.0 * _ui_scale)) + 8.0 * _ui_scale
 
 
 func _slide_vector(side: StringName) -> Vector2:

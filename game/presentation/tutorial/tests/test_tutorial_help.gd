@@ -226,6 +226,13 @@ func _test_targets() -> void:
 	help.set_help_targets(STEP_1, [Rect2(40, 40, 400, 300), Rect2(900, 500, 120, 60)])
 	await _frames(2)
 	_check(help.get_target_rects().size() == 2 and help.get_hole_count() == 2, "several targets are highlighted at once")
+	# Step 7 style: three labeled elements side by side; the card covers none of them
+	# nor their labels (#182).
+	var labeled: Array[Rect2] = [Rect2(490, 880, 440, 110), Rect2(950, 880, 160, 110), Rect2(1130, 880, 300, 110)]
+	help.set_help_targets(STEP_1, labeled.map(func(r: Rect2) -> Dictionary: return {"target": r, "label": "Palabra"}))
+	await _frames(2)
+	for r: Rect2 in labeled:
+		_check(not help.get_card_rect().intersects(r.grow_individual(0, 48, 0, 0)), "the card covers no labeled element nor its label (%s)" % [help.get_card_rect()])
 	help.set_help_targets(STEP_1, [func() -> Rect2: return Rect2(100, 600, 200, 150)])
 	await _frames(2)
 	_check((help.get_target_rects()[0] as Rect2).is_equal_approx(Rect2(100, 600, 200, 150)), "a Callable target is evaluated every frame")
