@@ -15,6 +15,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _test_layout_and_scale()
+	await _test_fills_any_aspect()
 	await _test_inputs_are_clamped()
 	await _test_woods_and_loose_logs()
 	await _test_signals()
@@ -31,9 +32,9 @@ func _check(ok: bool, what: String) -> void:
 
 
 ## La franja va en un contenedor de 1920x1080 (root.size no se respeta en headless).
-func _mount() -> Array:
+func _mount(host_size: Vector2 = Vector2(1920, 1080)) -> Array:
 	var host := Control.new()
-	host.size = Vector2(1920, 1080)
+	host.size = host_size
 	root.add_child(host)
 	var strip: Control = STRIP.instantiate()
 	host.add_child(strip)
@@ -54,6 +55,29 @@ func _test_layout_and_scale() -> void:
 	var viewport: SubViewport = strip.get_node("PixelViewport")
 	_check(viewport.size == Vector2i(480, 72), "SubViewport nativo de 480x72")
 	mounted[0].free()
+
+
+## #180: the art fills the whole strip at any aspect (2520x1080: no empty sides;
+## 1920x1200: no empty band on top). The composition stays centred at an integer scale.
+func _test_fills_any_aspect() -> void:
+	for host_size in [Vector2(2520, 1080), Vector2(1920, 1200), Vector2(1920, 1080), Vector2(1280, 720)]:
+		var mounted := await _mount(host_size)
+		var strip: Control = mounted[1]
+		var view: TextureRect = strip.get_node("PixelView")
+		# Under one screen pixel of slack: 26.7 % of 1080 is 288.36 px.
+		var covers: bool = view.position.x <= 0.0 and view.position.x + view.size.x >= strip.size.x - 1.0 			and view.position.y < 1.0 and view.position.y + view.size.y >= strip.size.y - 1.0
+		_check(covers, "%s: the art covers the whole strip (view %s at %s, strip %s)" % [host_size, view.size, view.position, strip.size])
+		var scale: int = strip.get_pixel_scale()
+		var viewport: SubViewport = strip.get_node("PixelViewport")
+		_check(Vector2(viewport.size * scale).is_equal_approx(view.size), "%s: integer scale x%d of a %s viewport" % [host_size, scale, viewport.size])
+		var panel: Control = strip.get_node("Overlay/LeftPanel")
+		var bar: Control = strip.get_node("Overlay/BarFrame")
+		var centre: float = bar.position.x + bar.size.x * 0.5
+		_check(absf(centre - strip.size.x * 0.5) <= scale, "%s: the composition stays centred (bar centre %.1f)" % [host_size, centre])
+		_check(panel.position.y >= 0.0, "%s: panels stay inside the strip" % host_size)
+		var fill: Sprite2D = strip.get_node("PixelViewport/BackgroundFill")
+		_check(fill.texture_repeat == CanvasItem.TEXTURE_REPEAT_MIRROR and fill.region_enabled, "%s: the extra area repeats the approved forest, mirrored" % host_size)
+		mounted[0].free()
 
 
 func _test_inputs_are_clamped() -> void:

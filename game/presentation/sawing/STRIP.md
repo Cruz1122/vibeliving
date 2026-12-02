@@ -4,7 +4,7 @@ Reproduce la franja inferior del mock (diapositivas 5-6 y figura 5 del GCD): pan
 
 | Escena | Uso |
 |---|---|
-| `sawing_strip.tscn` | Vista. `Control` anclado abajo, ancho completo, 26,7 % del alto. Arte en un `SubViewport` de 480x72 mostrado con escala entera (x4 a 1080p) y filtro Nearest; paneles, textos y barra son `Control`s a resolución completa. |
+| `sawing_strip.tscn` | Vista. `Control` anclado abajo, ancho completo, 26,7 % del alto. Arte en un `SubViewport` de 480x72 mostrado con escala entera (x4 a 1080p) y filtro Nearest; paneles, textos y barra son `Control`s a resolución completa. Fuera de 16:9 el `SubViewport` crece hasta llenar la franja (630x72 en 2520x1080, 480x80 en 1920x1200): la composición del mock queda centrada abajo y el resto repite `bg.png` en espejo (`BackgroundFill`, #180). |
 | `sawing_strip_playground.tscn` | Prueba aislada. Abre en la **pose fija de comparación** (43 %, 0/5, sierra centrada, aserrín quieto, sin animación). **M** pasa al modo interactivo (← → o clic izquierdo/derecho aserran; Esc cancela). |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_strip_playground.tscn`
@@ -53,4 +53,4 @@ python r4-kit/sawing_reference/compare_strip.py _shots/saw00000029.png _shots/co
 
 ## Pruebas
 
-`"$GODOT_PATH" --headless --path . -s res://game/presentation/sawing/tests/test_sawing_strip.gd` (33 comprobaciones: escala x4, recortes, contador, troncos sueltos, señales, Esc, pose fija y demo).
+`"$GODOT_PATH" --headless --path . -s res://game/presentation/sawing/tests/test_sawing_strip.gd` (escala x4, relleno en 2520x1080 y 1920x1200, recortes, contador, troncos sueltos, señales, Esc, pose fija y demo).

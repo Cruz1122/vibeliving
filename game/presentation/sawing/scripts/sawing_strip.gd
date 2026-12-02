@@ -67,6 +67,7 @@ var _stroke_tween: Tween
 
 @onready var _pixel_view: TextureRect = $PixelView
 @onready var _viewport: SubViewport = $PixelViewport
+@onready var _background_fill: Sprite2D = $PixelViewport/BackgroundFill
 @onready var _saw_rig: Node2D = $PixelViewport/SawRig
 @onready var _pose_dust: Sprite2D = $PixelViewport/PoseDust
 @onready var _dust: CPUParticles2D = $PixelViewport/DustParticles
@@ -220,7 +221,8 @@ func get_wood_text() -> String:
 	return _wood_label.text
 
 
-## Escala entera con la que se muestra el arte de 480x72.
+## Escala entera con la que se muestra el arte de 480x72 (el SubViewport crece para
+## llenar la franja en cualquier proporción; la composición del mock sigue centrada).
 func get_pixel_scale() -> int:
 	return _pixel_scale
 
@@ -251,10 +253,21 @@ func _layout() -> void:
 	if size.x > 0.0:
 		scale_i = mini(scale_i, maxi(1, floori(size.x / float(NATIVE_SIZE.x))))
 	_pixel_scale = scale_i
-	var art_size := Vector2(NATIVE_SIZE * scale_i)
-	var origin := Vector2(floorf((size.x - art_size.x) * 0.5), size.y - art_size.y)
-	_pixel_view.position = origin
-	_pixel_view.size = art_size
+	# The viewport grows past 480x72 to fill the whole strip at any aspect (#180): the
+	# mock composition stays centred at the bottom and the extra area repeats the
+	# approved forest, mirrored (BackgroundFill). Under 1 px of slack is not filled.
+	var native := Vector2i(
+		maxi(NATIVE_SIZE.x, ceili((size.x - 1.0) / scale_i)),
+		maxi(NATIVE_SIZE.y, ceili((size.y - 1.0) / scale_i)))
+	var shift := Vector2i((native.x - NATIVE_SIZE.x) / 2, native.y - NATIVE_SIZE.y)
+	_viewport.size = native
+	_viewport.canvas_transform = Transform2D(0.0, Vector2(shift))
+	_background_fill.position = -Vector2(shift)
+	_background_fill.region_rect = Rect2(-Vector2(shift), Vector2(native))
+	var view_size := Vector2(native * scale_i)
+	_pixel_view.position = Vector2(floorf((size.x - view_size.x) * 0.5), size.y - view_size.y)
+	_pixel_view.size = view_size
+	var origin := _pixel_view.position + Vector2(shift * scale_i)
 	var k := scale_i / REF_SCALE
 	_place(_left_panel, LEFT_PANEL_RECT, origin, k)
 	_place(_bar_frame, BAR_RECT, origin, k)
