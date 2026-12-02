@@ -183,15 +183,15 @@ const LOOK_IV: Dictionary = {
 
 # --- Timing bar --------------------------------------------------------------
 # The bar always sits on an opaque, dark dock: the dashboard never shows behind it.
-# zone_edge: lines at both ends of the zone. hatch: diagonal stripes inside the zone,
-# so the zone is not marked by color alone.
+# zone: one flat green at every level, the action green of the palette (comment of
+# 2/12: no iridescence, no stripes, no gradient). zone_edge: lines at both ends of the
+# zone, so the zone is not marked by color alone (and its label names it).
 
 const TIMING_I: Dictionary[StringName, Color] = {
 	&"track": Color(0.082, 0.082, 0.11),            # 15151C
 	&"border": Color(0.788, 0.788, 0.827),          # C9C9D3
-	&"zone": Color(0.298, 0.765, 0.353),            # 4CC35A
+	&"zone": Palette.BUTTON,                       # 4CC35A, flat action green
 	&"zone_edge": Color(1, 1, 1),
-	&"hatch": Color(0.118, 0.38, 0.153),
 	&"indicator": Color(1, 1, 1),
 	&"indicator_outline": Color(0.122, 0.098, 0.165),
 	&"indicator_spent": Color(0.557, 0.533, 0.62),
@@ -201,9 +201,8 @@ const TIMING_I: Dictionary[StringName, Color] = {
 const TIMING_II: Dictionary[StringName, Color] = {
 	&"track": Color(0.0, 0.016, 0.0),
 	&"border": Color(0.29, 0.871, 0.502),           # 4ADE80
-	&"zone": Color(0.133, 0.773, 0.369),            # 22C55E
+	&"zone": Palette.BUTTON,                       # 4CC35A, flat action green
 	&"zone_edge": Color(0.91, 1.0, 0.91),
-	&"hatch": Color(0.02, 0.29, 0.11),
 	&"indicator": Color(0.91, 1.0, 0.91),
 	&"indicator_outline": Color(0.0, 0.016, 0.0),
 	&"indicator_spent": Color(0.42, 0.478, 0.431),
@@ -213,9 +212,8 @@ const TIMING_II: Dictionary[StringName, Color] = {
 const TIMING_III: Dictionary[StringName, Color] = {
 	&"track": Color(0.078, 0.039, 0.149),           # 140A26
 	&"border": Color(0.914, 0.847, 1.0),
-	&"zone": Color(1.0, 0.776, 0.161),              # FFC629
+	&"zone": Palette.BUTTON,                       # 4CC35A, flat action green
 	&"zone_edge": Color(1, 1, 1),
-	&"hatch": Color(0.54, 0.384, 0.0),
 	&"indicator": Color(1, 1, 1),
 	&"indicator_outline": Color(0.078, 0.039, 0.149),
 	&"indicator_spent": Color(0.557, 0.502, 0.659),
@@ -225,9 +223,8 @@ const TIMING_III: Dictionary[StringName, Color] = {
 const TIMING_IV: Dictionary[StringName, Color] = {
 	&"track": Color(0.039, 0.012, 0.125),           # 0A0320
 	&"border": Color(1.0, 0.31, 0.847),             # FF4FD8
-	&"zone": Color(0.239, 1.0, 0.706),              # 3DFFB4
+	&"zone": Palette.BUTTON,                       # 4CC35A, flat action green
 	&"zone_edge": Color(1, 1, 1),
-	&"hatch": Color(0.04, 0.48, 0.32),
 	&"indicator": Color(1, 1, 1),
 	&"indicator_outline": Color(0.039, 0.012, 0.125),
 	&"indicator_spent": Color(0.604, 0.549, 0.722),
@@ -236,10 +233,9 @@ const TIMING_IV: Dictionary[StringName, Color] = {
 
 ## Elucubration active: the whole bar is painted as valid, the same at every level,
 ## with the color of the elucubration bar of the HUD (theme palette, RUMINATION).
-## hatch: darker violet stripes; label: lavender text on the dock.
+## Flat, like the zone. label: lavender text on the dock.
 const TIMING_ELUCUBRATION: Dictionary[StringName, Color] = {
 	&"zone": Palette.RUMINATION,                    # A259F7, HUD bar "Elucubración"
-	&"hatch": Color(0.33, 0.12, 0.6),               # 541F99
 	&"label": Color(0.851, 0.757, 1.0),             # D9C1FF
 	&"indicator_outline": Color(0.035, 0.02, 0.07),  # 090512
 }

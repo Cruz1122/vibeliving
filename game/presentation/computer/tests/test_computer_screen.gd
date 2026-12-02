@@ -31,7 +31,7 @@ func _initialize() -> void:
 	await _test_close()
 	await _test_tool_level()
 	await _test_tool_styles_distinct()
-	await _test_zone_pattern()
+	await _test_zone_flat_green()
 	await _test_layout()
 	await _test_contrast()
 	await _test_dashboard_contrast()
@@ -616,24 +616,50 @@ func _test_tool_styles_distinct() -> void:
 	screen.free()
 
 
-## The zone is edged and hatched, not only colored, at every level.
-func _test_zone_pattern() -> void:
+## The zone is plain green at every level (comment of 2/12): one flat color, the
+## action green of the palette. No stripes, no gradient, no shader, no shimmer: the
+## color does not change with time nor while the width slides. Only its edges and its
+## label mark it besides the color.
+func _test_zone_flat_green() -> void:
 	var screen: Control = await _session()
 	screen.size = SCREEN
 	await process_frame
 	var bar: Control = screen.get_node("%TimingBar")
+	_check(not bar.has_method(&"get_zone_hatch"), "the zone has no hatch pattern")
 	for level in 4:
 		screen.set_tool_level(level)
-		var zone: Rect2 = bar.get_zone_rect().grow(0.5)
-		var hatch: PackedVector2Array = bar.get_zone_hatch()
-		_check(hatch.size() >= 8 and hatch.size() % 2 == 0, "level %s: the zone has a hatch pattern (%d points)" % [LEVEL_NAMES[level], hatch.size()])
-		var inside: bool = true
-		for point in hatch:
-			inside = inside and zone.has_point(point)
-		_check(inside, "level %s: the hatch stays inside the zone" % LEVEL_NAMES[level])
-	screen.set_zone(0.0)
-	_check(bar.get_zone_hatch().is_empty(), "no zone, no hatch")
+		var name: String = LEVEL_NAMES[level]
+		var style: Dictionary = ToolStyles.LEVELS[level]["timing"]
+		_check(style[&"zone"] == Palette.BUTTON, "%s: the zone is the action green of the palette, got %s" % [name, style[&"zone"]])
+		_check(not style.has(&"hatch"), "%s: the style has no hatch color" % name)
+		_check(bar.get_zone_color() == Palette.BUTTON, "%s: the painted zone is Palette.BUTTON" % name)
+		_check(_shaders_in(bar).is_empty() and bar.material == null, "%s: no material or shader on the bar" % name)
+		# The color is the same along time and while the width slides.
+		var colors: Array[Color] = []
+		for step in 4:
+			bar.advance(0.37)
+			await process_frame
+			colors.append(bar.get_zone_color())
+		screen.set_zone(0.17 if level % 2 == 0 else 0.2)
+		_check(bar.is_zone_animating(), "%s: the width slides" % name)
+		for step in 3:
+			await create_timer(0.05).timeout
+			colors.append(bar.get_zone_color())
+		var same: bool = true
+		for color in colors:
+			same = same and color == Palette.BUTTON
+		_check(same, "%s: no shimmer, the zone stays %s over time and while sliding" % [name, Palette.BUTTON])
+	_check(_shaders_in(screen).is_empty(), "no shader anywhere on the computer screen")
 	screen.free()
+
+
+## Every CanvasItem under [param node] (itself included) that has a ShaderMaterial.
+func _shaders_in(node: Node) -> Array[Node]:
+	var found: Array[Node] = []
+	for item in [node] + node.find_children("*", "CanvasItem", true, false):
+		if item is CanvasItem and (item as CanvasItem).material is ShaderMaterial:
+			found.append(item)
+	return found
 
 
 func _test_layout() -> void:
@@ -694,7 +720,6 @@ func _test_contrast() -> void:
 		var figures: Dictionary = {
 			"zona/pista": [_contrast(s[&"zone"], s[&"track"]), 3.0],
 			"borde de zona/pista": [_contrast(s[&"zone_edge"], s[&"track"]), 3.0],
-			"trama/zona": [_contrast(s[&"hatch"], s[&"zone"]), 1.8],
 			"cursor/pista": [_contrast(s[&"indicator"], s[&"track"]), 4.5],
 			"contorno del cursor/zona": [_contrast(s[&"indicator_outline"], s[&"zone"]), 4.5],
 			"contorno/cursor": [_contrast(s[&"indicator_outline"], s[&"indicator"]), 4.5],
@@ -855,7 +880,7 @@ func _test_zone_resize_animated() -> void:
 	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.85, 1.0)), "cut at the end after a resize, got %s" % bar.get_painted_zone())
 	# No zone (0) and the first zone are not animated.
 	screen.set_zone(0.0)
-	_check(bar.get_zone_hatch().is_empty() and not bar.is_zone_animating(), "no zone is shown at once")
+	_check(bar.get_zone_rect().size.x <= 0.0 and not bar.is_zone_animating(), "no zone is shown at once")
 	screen.set_zone(0.2)
 	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.85, 1.0)) and not bar.is_zone_animating(), "a zone after none appears at once")
 	# The slide is display only: it touches neither the session nor the indicator.
@@ -909,13 +934,6 @@ func _test_elucubration() -> void:
 	_check(bar.get_zone_text() == "Elucubración: toda la barra vale", "elucubration is named, not only colored: '%s'" % bar.get_zone_text())
 	_check(hint.text != normal_hint and hint.text.contains("toda la barra"), "the hint says that the whole bar counts: '%s'" % hint.text)
 	_check(screen.get_zone().is_equal_approx(received), "the received zone is kept for later")
-	var hatch: PackedVector2Array = bar.get_zone_hatch()
-	var low: float = INF
-	var high: float = -INF
-	for point in hatch:
-		low = minf(low, point.x)
-		high = maxf(high, point.x)
-	_check(hatch.size() >= 40 and low <= track.position.x + 1.0 and high >= track.end.x - 1.0, "the hatch covers the whole bar (%d points, %.0f-%.0f)" % [hatch.size(), low, high])
 	# Outside the received zone Enter still only emits the position.
 	bar.advance(0.1)
 	_press(KEY_ENTER)
@@ -953,7 +971,6 @@ func _test_elucubration_styles() -> void:
 		_check(bar.is_elucubration() and bar.get_zone_rect().is_equal_approx(bar.get_track_rect()), "%s: whole bar valid" % name)
 		var figures: Dictionary = {
 			"elucubración/dock": [_contrast(e[&"zone"], dock.bg_color), 3.0],
-			"trama/elucubración": [_contrast(e[&"hatch"], e[&"zone"]), 1.8],
 			"cursor/elucubración (con contorno)": [maxf(_contrast(s[&"indicator"], e[&"zone"]), _contrast(outline, e[&"zone"])), 4.5],
 			"contorno/cursor": [_contrast(outline, s[&"indicator"]), 4.5],
 			"cursor gastado/contorno": [_contrast(s[&"indicator_spent"], outline), 3.0],
