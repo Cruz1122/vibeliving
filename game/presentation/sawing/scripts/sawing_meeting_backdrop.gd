@@ -36,7 +36,18 @@ const MODEL_IDS: Array[StringName] = [
 	&"employee_m1", &"employee_m2", &"employee_f1", &"employee_f2",
 	&"office_chair", &"oval_conference_table", &"computer_desk", &"coffee_table",
 	&"laptop", &"monitor", &"small_plant", &"tall_plant", &"desk_lamp", &"floor_lamp",
+	&"three_story_luxury_building", &"two_tier_tv_stand", &"pouf",
+	&"monitor_without_stand", &"speedmin", &"potato_chips",
+	&"sawyers_poster", &"robot_workflow_poster", &"restart_engineer_poster",
 ]
+## R3's office building holds both rooms: [id, yaw, position]. The position drops the
+## floor of the meeting to y = 0 and keeps the stairwell out of the camera.
+## Boardroom: top floor, facing the balcony doors and the window of the facade.
+## Daily: ground floor, facing a plain side wall (posters), the facade on the right.
+const BOARDROOM_SHELL: Array = [&"three_story_luxury_building", 180.0, Vector3(0.0, -6.58, -1.5)]
+const DAILY_SHELL: Array = [&"three_story_luxury_building", 90.0, Vector3(0.0, -0.12, 0.6)]
+## R3's pouf is modelled at x5 (2.3 m wide in the .blend): 0.2 gives a 47 cm pouf.
+const POUF_SCALE := 0.2
 ## Laptops and monitors are modelled at x10 (_models/README.md).
 const X10_SCALE := 0.1
 ## R3's rig: "Sentarse" is 1-18 transition, 18-36 seated (30 fps). The figures hold a
@@ -133,6 +144,7 @@ var _rng := RandomNumberGenerator.new()
 var _mats: Dictionary = {}
 var _models: Dictionary = {}                 # StringName -> PackedScene
 var _tables: Array[Node3D] = []
+var _shell: Node3D                           # R3's building around the room, or null
 static var _facets: Dictionary = {}
 
 
@@ -563,6 +575,7 @@ func _rebuild() -> void:
 	_hands.clear()
 	_figures.clear()
 	_tables.clear()
+	_shell = null
 	_rng.seed = 11
 	_room = Node3D.new()
 	_room.name = "Room"
@@ -610,16 +623,120 @@ func _place(parent: Node, id: StringName, pos: Vector3, yaw_deg: float = 0.0, mo
 	node.position = pos
 	node.rotation_degrees.y = yaw_deg
 	node.scale = Vector3.ONE * model_scale
+	node.set_meta(&"r3_model", id)
 	parent.add_child(node)
 	return node
+
+
+## R3's building as the room's walls, floor, ceiling, windows and ceiling bulbs
+## ([param shell]: BOARDROOM_SHELL or DAILY_SHELL). Each bulb of the floor the meeting
+## is on gets a warm light. Null when the building was not injected.
+func _place_shell(shell: Array) -> Node3D:
+	_shell = _place(_room, shell[0], shell[2], shell[1])
+	if _shell == null:
+		return null
+	_shell.name = "Building"
+	for bulb in _shell.find_children("Bombillo de techo*", "MeshInstance3D", true, false):
+		var at: Vector3 = _room_transform(bulb as Node3D) * (bulb as MeshInstance3D).get_aabb().get_center()
+		if at.y > 1.5 and at.y < 3.4:
+			_light(at + Vector3(0, -0.3, 0), LAMP, 1.1, 5.0)
+	return _shell
+
+
+## Transform of [param node] in room space (also before the room enters the tree).
+func _room_transform(node: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var n: Node = node
+	while n != null and n != _room:
+		if n is Node3D:
+			t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t
+
+
+## R3's poster (0.6 x 0.9 m) hung on a wall: [param pos] is its bottom center and
+## [param yaw_deg] turns its face toward the room.
+func _poster(id: StringName, pos: Vector3, yaw_deg: float) -> Node3D:
+	return _place(_room, id, pos, yaw_deg)
+
+
+## A drink on a table: R3's Speedmin can (x10, scaled down), or a primitive mug.
+func _drink(parent: Node, pos: Vector3, color: Color, node_name: String) -> void:
+	var can: Node3D = _place(parent, &"speedmin", pos, 25.0, X10_SCALE)
+	if can != null:
+		can.name = node_name
+		return
+	var mug := Node3D.new()
+	mug.name = node_name
+	mug.position = pos + Vector3(0, 0.055, 0)
+	parent.add_child(mug)
+	_mug_body(mug, color)
+
+
+## Bars of a chart drawn on the glass of a modelled screen (what the screen shows; the
+## screen itself is R3's). The bars grow with the room animation (_bars).
+func _screen_chart(screen: Node3D, chart_name: String) -> void:
+	var glass := screen.find_child("Pantalla de vidrio", true, false) as MeshInstance3D
+	if glass == null:
+		return
+	var box: AABB = glass.get_aabb()
+	var to_room: Transform3D = _room_transform(glass)
+	var center: Vector3 = to_room * (box.get_center() + Vector3(0, 0, box.size.z * 0.5))
+	var width: float = (to_room.basis * Vector3(box.size.x, 0, 0)).length()
+	var height: float = (to_room.basis * Vector3(0, box.size.y, 0)).length()
+	var chart := Node3D.new()
+	chart.name = chart_name
+	chart.position = center + Basis(Vector3.UP, screen.rotation.y) * Vector3(0, 0, 0.002)
+	chart.rotation.y = screen.rotation.y
+	_room.add_child(chart)
+	var colors: Array[Color] = [Palette.DOPAMINE, Color(0.98, 0.58, 0.18), Palette.BRAND_YELLOW, Palette.BUTTON, SCREEN_B]
+	for i in colors.size():
+		var pivot := Node3D.new()
+		pivot.position = Vector3((-0.32 + i * 0.16) * width, -0.4 * height, 0.0)
+		chart.add_child(pivot)
+		var bar_h: float = (0.18 + i * 0.125) * height
+		var bar := _box(pivot, Vector3(0.1 * width, bar_h, 0.002), Vector3(0, bar_h * 0.5, 0), Color.BLACK)
+		bar.set_meta(&"screen_content", true)
+		_glow(bar, colors[i], 1.6)
+		_bars.append(pivot)
 
 
 ## Elegant boardroom at dusk in the colors of R3's furniture: blue-grey walls like the
 ## chair upholstery, oak panels like the table, graphite trim, the chart screen, tall
 ## windows with the city and warm pendant lamps.
 func _build_boardroom() -> void:
-	var modelled: bool = _modelled()
 	_environment(Color(0.07, 0.08, 0.1), Color(0.72, 0.7, 0.78), 0.55, Color(0.34, 0.33, 0.4), 0.022)
+	if _place_shell(BOARDROOM_SHELL) != null:
+		_furnish_boardroom()
+	else:
+		_build_primitive_boardroom()
+	if _modelled():
+		_build_oval_table()
+	else:
+		_build_primitive_board_table()
+	var fill := _light(Vector3(0, 1.8, -0.4), LAMP, 0.7, 5.0)
+	fill.omni_attenuation = 1.6
+
+
+## The boardroom inside R3's building, furnished only with R3's models (Diego, 2/12):
+## the TV stand with the chart on its screen, a lamp and plants.
+func _furnish_boardroom() -> void:
+	var stand: Node3D = _place(_room, &"two_tier_tv_stand", Vector3(2.0, 0, -5.45), -10.0)
+	var top: float = 0.58
+	if stand != null:
+		var screen: Node3D = _place(_room, &"monitor_without_stand", Vector3(2.05, top, -5.5), -10.0, X10_SCALE)
+		if screen != null:
+			screen.name = "WallMonitor"
+			_screen_glow(screen, "Pantalla de vidrio", Color(0.08, 0.1, 0.32), Color(0.14, 0.1, 0.38), 1.0)
+			_screen_chart(screen, "WallChart")
+		_place(_room, &"desk_lamp", Vector3(1.4, top, -5.4), 30.0)
+	_place(_room, &"tall_plant", Vector3(3.3, 0, -5.4))
+	_place(_room, &"tall_plant", Vector3(-3.3, 0, -5.4))
+	_place(_room, &"small_plant", Vector3(2.7, top, -5.45))
+
+
+## The boardroom of primitives, when R3's building is not injected.
+func _build_primitive_boardroom() -> void:
 	var wall := UPHOLSTERY.darkened(0.5)
 	var wood := OAK.darkened(0.32)
 	var wood_dark := GRAPHITE.darkened(0.25)
@@ -655,12 +772,6 @@ func _build_boardroom() -> void:
 		_box(_room, Vector3(0.3, 0.22, 0.3), Vector3(4.2, 0.95, -4.5), INK)
 	_tall_plant(Vector3(3.9, 0, -6.9), SAND, 1.2)
 	_tall_plant(Vector3(-3.9, 0, -7.0), TERRACOTTA, 1.4)
-	if modelled:
-		_build_oval_table()
-	else:
-		_build_primitive_board_table()
-	var fill := _light(Vector3(0, 1.8, -0.4), LAMP, 0.7, 5.0)
-	fill.omni_attenuation = 1.6
 
 
 ## The player sits at the near end of R3's oval table, the shareholders around it.
@@ -676,25 +787,18 @@ func _build_oval_table() -> void:
 	if monitor != null:
 		monitor.name = "TableMonitor"
 		_screen_glow(monitor, "Pantalla de vidrio", Color(0.08, 0.1, 0.32), Color(0.14, 0.1, 0.38), 1.0)
-		var chart := Node3D.new()
-		chart.name = "MonitorChart"
-		chart.position = monitor.position + Basis(Vector3.UP, monitor.rotation.y) * Vector3(0, 0.231, 0.0125)
-		chart.rotation.y = monitor.rotation.y
-		_room.add_child(chart)
-		var colors: Array[Color] = [Palette.DOPAMINE, Color(0.98, 0.58, 0.18), Palette.BRAND_YELLOW, Palette.BUTTON, SCREEN_B]
-		for i in colors.size():
-			var pivot := Node3D.new()
-			pivot.position = Vector3(-0.16 + i * 0.08, -0.11, 0.0)
-			chart.add_child(pivot)
-			var height: float = 0.05 + i * 0.035
-			_glow(_box(pivot, Vector3(0.05, height, 0.002), Vector3(0, height * 0.5, 0), Color.BLACK), colors[i], 1.6)
-			_bars.append(pivot)
-	# A small plant in the middle, pitchers and glasses.
+		_screen_chart(monitor, "MonitorChart")
+	# A small plant in the middle and drinks.
 	if _place(_room, &"small_plant", Vector3(0, top, -3.25)) == null:
 		_plant(Vector3(0, top, -3.25), IVORY, 0.45)
-	_cyl(_room, 0.05, 0.065, 0.2, Vector3(-0.2, top + 0.1, -3.9), Color(0.7, 0.88, 1.0), 8)
-	for z in [-3.9, -2.4]:
-		_pendant(Vector3(0, 2.85 if z < -3.0 else 3.3, z), 3.5, 1.3)
+	if _models.has(&"speedmin"):
+		_drink(_room, Vector3(-0.22, top, -3.95), IVORY, "Drink0")
+		_drink(_room, Vector3(0.3, top, -3.55), IVORY, "Drink1")
+	else:
+		_cyl(_room, 0.05, 0.065, 0.2, Vector3(-0.2, top + 0.1, -3.9), Color(0.7, 0.88, 1.0), 8)
+	if _shell == null:
+		for z in [-3.9, -2.4]:
+			_pendant(Vector3(0, 2.85 if z < -3.0 else 3.3, z), 3.5, 1.3)
 
 
 func _build_primitive_board_table() -> void:
@@ -716,8 +820,9 @@ func _build_primitive_board_table() -> void:
 		_cyl(_room, 0.07, 0.09, 0.26, Vector3(0, 0.94, z), Color(0.7, 0.88, 1.0), 8)
 	_plant(Vector3(0, 0.81, -3.2), IVORY, 0.45)
 	# Pendant lamps over the table (warm, breathing).
-	for z in [-1.7, -3.3, -4.9]:
-		_pendant(Vector3(0, 2.6, z), 3.5, 1.5)
+	if _shell == null:
+		for z in [-1.7, -3.3, -4.9]:
+			_pendant(Vector3(0, 2.6, z), 3.5, 1.5)
 
 
 func _build_chart_screen(center: Vector3) -> void:
@@ -783,8 +888,36 @@ func _build_art(center: Vector3, colors: Array) -> void:
 ## terracotta accent, oak floor, whiteboard with sticky notes, a wall clock, a window
 ## with clouds, a lounge corner and a pendant lamp.
 func _build_daily() -> void:
-	var modelled: bool = _modelled()
 	_environment(Color(0.12, 0.11, 0.12), Color(0.85, 0.8, 0.74), 0.72, Color(0.52, 0.48, 0.44), 0.018)
+	if _place_shell(DAILY_SHELL) != null:
+		_furnish_daily()
+	else:
+		_build_primitive_daily_room()
+	if _modelled():
+		_build_desk_pod()
+	else:
+		_build_primitive_daily_table()
+	var fill := _light(Vector3(-2.6, 1.8, -2.4), Color(0.8, 0.9, 1.0), 0.8, 4.0)
+	fill.name = "WindowLight"
+
+
+## The daily office inside R3's building, furnished only with R3's models (Diego,
+## 2/12): three posters above the team (where the whiteboard was), a pouf and plants
+## (the lounge corner is in _build_desk_pod()).
+func _furnish_daily() -> void:
+	_poster(&"robot_workflow_poster", Vector3(-1.0, 1.6, -4.59), 0.0)
+	_poster(&"sawyers_poster", Vector3(0.0, 1.6, -4.59), 0.0)
+	_poster(&"restart_engineer_poster", Vector3(1.0, 1.6, -4.59), 0.0)
+	var pouf: Node3D = _place(_room, &"pouf", Vector3(2.55, 0, -2.7), 30.0, POUF_SCALE)
+	if pouf != null:
+		pouf.name = "Pouf"
+	_place(_room, &"tall_plant", Vector3(-3.0, 0, -4.1))
+	_place(_room, &"tall_plant", Vector3(1.15, 0, -4.2))
+
+
+## The daily office of primitives, when R3's building is not injected.
+func _build_primitive_daily_room() -> void:
+	var modelled: bool = _modelled()
 	var wall := Color("8fa58a")
 	var floor_wood := OAK.darkened(0.12)
 	_box(_room, Vector3(8, 0.2, 8), Vector3(0, -0.1, -1.5), floor_wood)
@@ -814,12 +947,6 @@ func _build_daily() -> void:
 	_ball(_room, 0.55, Vector3(2.95, 0.3, -2.9), TERRACOTTA, Vector3(1.1, 0.6, 1.0), 8, 4)
 	_tall_plant(Vector3(-3.2, 0, -4.1), IVORY, 1.4)
 	_tall_plant(Vector3(1.15, 0, -4.25), TERRACOTTA, 0.9)
-	if modelled:
-		_build_desk_pod()
-	else:
-		_build_primitive_daily_table()
-	var fill := _light(Vector3(-2.6, 1.8, -2.4), Color(0.8, 0.9, 1.0), 0.8, 4.0)
-	fill.name = "WindowLight"
 
 
 ## Two of R3's computer desks side by side between the player and the team: the two
@@ -837,11 +964,15 @@ func _build_desk_pod() -> void:
 		var desk: Node3D = _place(group, &"computer_desk", Vector3(-0.625 + i * 1.25, 0, 0), 180.0)
 		desk.name = "ComputerDesk%d" % i
 	var top: float = 0.76
-	# Donuts on a tray in the middle.
-	_box(_room, Vector3(0.36, 0.03, 0.26), Vector3(0, top + 0.015, -2.42), TERRACOTTA.lightened(0.3))
-	var icing: Array[Color] = [Palette.DOPAMINE, Color(0.45, 0.25, 0.15), Palette.BRAND_YELLOW]
-	for i in icing.size():
-		_donut(Vector3(-0.1 + i * 0.1, top + 0.05, -2.42 + (i % 2) * 0.05), icing[i])
+	# Snacks in the middle: R3's chips bag, or donuts on a tray.
+	var chips: Node3D = _place(_room, &"potato_chips", Vector3(0, top + 0.082, -2.45), -70.0, X10_SCALE)
+	if chips != null:
+		chips.name = "Snacks"
+	else:
+		_box(_room, Vector3(0.36, 0.03, 0.26), Vector3(0, top + 0.015, -2.42), TERRACOTTA.lightened(0.3))
+		var icing: Array[Color] = [Palette.DOPAMINE, Color(0.45, 0.25, 0.15), Palette.BRAND_YELLOW]
+		for i in icing.size():
+			_donut(Vector3(-0.1 + i * 0.1, top + 0.05, -2.42 + (i % 2) * 0.05), icing[i])
 	# Lounge corner next to the beanbag: coffee table with a lamp, a succulent, mugs.
 	var low: float = 0.39
 	if _place(_room, &"coffee_table", Vector3(1.85, 0, -3.75)) == null:
@@ -851,13 +982,10 @@ func _build_desk_pod() -> void:
 	if _place(_room, &"small_plant", Vector3(1.5, low, -3.8)) == null:
 		_plant(Vector3(1.5, low, -3.8), TERRACOTTA, 0.4)
 	for i in 2:
-		var mug := Node3D.new()
-		mug.name = "Mug%d" % (10 + i)
-		mug.position = Vector3(1.75 + i * 0.14, low + 0.055, -3.6 + i * 0.05)
-		_room.add_child(mug)
-		_mug_body(mug, [IVORY, EMP_BLUE][i])
-	_place(_room, &"floor_lamp", Vector3(3.3, 0, -4.2), -130.0)
-	_pendant(Vector3(0, 2.45, -2.6), 2.6, 1.6)
+		_drink(_room, Vector3(1.75 + i * 0.14, low, -3.6 + i * 0.05), [IVORY, EMP_BLUE][i], "Mug%d" % (10 + i))
+	_place(_room, &"floor_lamp", Vector3(2.85 if _shell != null else 3.3, 0, -4.2), -130.0)
+	if _shell == null:
+		_pendant(Vector3(0, 2.45, -2.6), 2.6, 1.6)
 
 
 func _build_primitive_daily_table() -> void:
@@ -874,7 +1002,8 @@ func _build_primitive_daily_table() -> void:
 	for i in icing.size():
 		_donut(Vector3(-0.07 + i * 0.12, 0.85, -2.0 + (i % 2) * 0.05), icing[i])
 	# Pendant lamp over the table.
-	_pendant(Vector3(0, 2.35, -1.95), 2.6, 1.7)
+	if _shell == null:
+		_pendant(Vector3(0, 2.35, -1.95), 2.6, 1.7)
 
 
 func _build_whiteboard(center: Vector3) -> void:
@@ -1119,7 +1248,10 @@ func _build_model_figure(root: Node3D, seat: int, figure_name: String, id: Strin
 		_primitive_chair(root, seat, context == &"daily")
 	if context == &"daily":
 		_build_laptop(root, seat)
-		_build_mug(root, seat, 0.76)
+		# R3's Speedmin can (33 cm at its real x10 scale) would hide the faces from
+		# every seat: with it, the drinks go on the lounge table only.
+		if not _models.has(&"speedmin"):
+			_build_mug(root, seat, 0.76)
 	elif seat % 2 == 1:
 		_build_laptop(root, seat)
 	return f
@@ -1278,13 +1410,9 @@ func _primitive_laptop(root: Node3D, seat: int, pos: Vector3, a: Color, b: Color
 	_ball(lid, 0.04, Vector3(0, 0.01, 0.12), [Palette.BRAND_YELLOW, Palette.DOPAMINE, Palette.BUTTON, SCREEN_B][seat % 4], Vector3(1, 0.15, 1), 6, 2)
 
 
-## A mug next to the laptop.
+## A drink next to the laptop: R3's Speedmin can, or a primitive mug.
 func _build_mug(root: Node3D, seat: int, top: float) -> void:
-	var mug := Node3D.new()
-	mug.name = "Mug%d" % seat
-	mug.position = Vector3(0.28 if seat % 2 == 0 else -0.28, top + 0.055, -0.45)
-	root.add_child(mug)
-	_mug_body(mug, [IVORY, TERRACOTTA, EMP_BLUE, SAND][seat % 4])
+	_drink(root, Vector3(0.34 if seat % 2 == 0 else -0.34, top, -0.32), [IVORY, TERRACOTTA, EMP_BLUE, SAND][seat % 4], "Mug%d" % seat)
 
 
 func _mug_body(mug: Node3D, color: Color) -> void:

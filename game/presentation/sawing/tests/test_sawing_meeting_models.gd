@@ -109,7 +109,9 @@ func _test_props() -> void:
 	for laptop in laptops:
 		scaled = scaled and (laptop as Node3D).scale.is_equal_approx(Vector3.ONE * 0.1)
 	_check(scaled, "project: laptops at x0.1 (%d)" % laptops.size())
-	_check(room.find_child("ChartScreen", true, false) != null, "project: the wall chart stays")
+	_check(room.find_child("ChartScreen", true, false) == null and room.find_child("WallMonitor", true, false) != null and room.find_child("WallChart", true, false) != null, "project: the primitive wall screen is gone, the chart is on R3's monitor on the TV stand")
+	_check(room.find_child("Building", true, false) != null and room.find_child("TwoTierTvStand", true, false) != null, "project: inside R3's building, with R3's TV stand")
+	_check_only_r3_meshes(room, "project")
 	board.set_context(&"daily")
 	room = board.get_room()
 	_check(room.find_children("ComputerDesk*", "", true, false).size() == 2, "daily: two of R3's computer desks pushed together")
@@ -120,7 +122,11 @@ func _test_props() -> void:
 	_check(scaled, "daily: one laptop at x0.1 per employee")
 	for id in ["SmallPlant", "TallPlant", "DeskLamp", "CoffeeTable"]:
 		_check(room.find_child(id, true, false) != null, "daily: R3's %s" % id)
-	_check(room.find_child("Whiteboard", true, false) != null, "daily: the whiteboard stays")
+	_check(room.find_child("Whiteboard", true, false) == null, "daily: the primitive whiteboard is gone")
+	for id in ["Building", "Pouf", "Snacks", "RobotWorkflowPoster", "SawyersPoster", "RestartEngineerPoster"]:
+		_check(room.find_child(id, true, false) != null, "daily: R3's %s" % id)
+	_check(room.find_child("SaltmanVsHuskPoster", true, false) == null, "daily: no poster that parodies real people")
+	_check_only_r3_meshes(room, "daily")
 	board.get_parent().free()
 
 
@@ -276,6 +282,24 @@ func _test_playground_injects() -> void:
 
 
 # --- helpers ---------------------------------------------------------------------
+
+## Diego (2/12): with the full library the whole room is R3's models. The only meshes
+## of this view are the chart bars drawn on a modelled screen's glass.
+func _check_only_r3_meshes(room: Node3D, label: String) -> void:
+	var stray: PackedStringArray = []
+	var meshes: Array[Node] = room.find_children("*", "MeshInstance3D", true, false)
+	for mesh in meshes:
+		var node: Node = mesh
+		var ok: bool = false
+		while node != null and node != room:
+			if node.has_meta(&"r3_model") or node.has_meta(&"screen_content"):
+				ok = true
+				break
+			node = node.get_parent()
+		if not ok:
+			stray.append(String(room.get_path_to(mesh)))
+	_check(not meshes.is_empty() and stray.is_empty(), "%s: every mesh is part of an R3 model (primitives: %s)" % [label, ", ".join(stray.slice(0, 6))])
+
 
 func _spawn(models: Dictionary, room_context: StringName = &"project_meeting") -> Control:
 	var host := Control.new()

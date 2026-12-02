@@ -78,6 +78,10 @@ const STAND_IN_MODELS: Dictionary = {
 	&"office_chair": "furniture", &"oval_conference_table": "furniture", &"computer_desk": "furniture", &"coffee_table": "furniture",
 	&"laptop": "products", &"monitor": "products",
 	&"small_plant": "decor", &"tall_plant": "decor", &"desk_lamp": "decor", &"floor_lamp": "decor",
+	&"three_story_luxury_building": "environment",
+	&"two_tier_tv_stand": "furniture", &"pouf": "furniture",
+	&"monitor_without_stand": "products", &"speedmin": "products", &"potato_chips": "products",
+	&"sawyers_poster": "decor", &"robot_workflow_poster": "decor", &"restart_engineer_poster": "decor",
 }
 
 var _log_lines: PackedStringArray = []
