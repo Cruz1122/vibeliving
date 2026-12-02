@@ -73,9 +73,11 @@ func show_value(target: float, duration: float) -> void:
 	_tween.tween_method(_apply, _shown, target, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-## Alert level of a danger bar: alert color on the bar and the icon, plus an icon badge.
+## Alert level of a danger bar. It changes nothing on screen unless critical_color is
+## set; the HUD leaves it transparent (user decisions of 2/12: sleep and stress keep
+## their first colors and their original icons).
 func set_alert(alert: bool) -> void:
-	_alert = alert and critical_color.a > 0.0
+	_alert = alert
 	_refresh_fill()
 
 
@@ -175,12 +177,11 @@ func _apply(value: float) -> void:
 func _refresh_fill() -> void:
 	if _material == null:
 		return
-	var color: Color = critical_color if _alert else fill_color
+	var color: Color = critical_color if _alert and critical_color.a > 0.0 else fill_color
 	_material.set_shader_parameter(&"fill_color", color)
 	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW)
 	_material.set_shader_parameter(&"liquid", 1.0 if _full else 0.0)
 	_icon.color = color
-	_icon.alert = _alert
 
 
 func _on_bar_resized() -> void:

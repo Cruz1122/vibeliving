@@ -7,6 +7,8 @@ extends SceneTree
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
+## First colors defined for the danger bars (#12): they never turn red.
+const ORIGINAL_FILL: Dictionary = {&"sleep": Color(0.184, 0.502, 0.929, 1), &"stress": Color(0.961, 0.635, 0.039, 1)}
 
 var _failures: int = 0
 
@@ -102,30 +104,23 @@ func _test_danger_bars_have_no_effect() -> void:
 	hud.free()
 
 
-## Sleep and stress still tell their level apart: bar color, icon color and an icon
-## badge, so the alert does not depend on color only (GDD 4.3).
+## Sleep and stress keep their first colors and their original icons at any value: no
+## red, no badge (user decisions of 2/12).
 func _test_danger_bars_color_and_icon() -> void:
 	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)
 	await process_frame
-	var start: float = hud.style.danger_alert_start
-	_check(start > 0.0 and start <= 1.0, "the alert level is a style value in (0, 1]")
 	for row_name: String in ["SleepRow", "StressRow"]:
 		var bar_id: StringName = &"sleep" if row_name == "SleepRow" else &"stress"
 		var row: Node = _row(hud, row_name)
 		var icon: Control = row.get_node("Icon")
-		hud.set_bar_value(bar_id, start - 0.05)
-		var calm_fill: Color = row.get_current_fill_color()
-		var calm_icon: Color = icon.color
-		_check(not row.is_alert() and not icon.alert, "%s calm below the alert level" % row_name)
-		hud.set_bar_value(bar_id, start)
-		_check(row.is_alert() and icon.alert, "%s alert at the alert level (badge on the icon)" % row_name)
-		_check(row.get_current_fill_color() != calm_fill, "%s bar changes color with the value" % row_name)
-		_check(icon.color != calm_icon, "%s icon changes color with the value" % row_name)
-		hud.set_bar_value(bar_id, 1.0)
-		_check(row.is_alert(), "%s stays in alert at 100%%" % row_name)
-		hud.set_bar_value(bar_id, 0.1)
-		_check(not row.is_alert() and not icon.alert and row.get_current_fill_color() == calm_fill, "%s back to calm when it drops" % row_name)
+		_check(not ("alert" in icon), "%s icon is the original one, without a badge" % row_name)
+		for value: float in [0.1, 0.75, 1.0]:
+			hud.set_bar_value(bar_id, value)
+			_check(row.get_current_fill_color().is_equal_approx(ORIGINAL_FILL[bar_id]),
+				"%s bar keeps its first color at %d%%" % [row_name, roundi(value * 100.0)])
+			_check(icon.color.is_equal_approx(ORIGINAL_FILL[bar_id]),
+				"%s icon keeps its first color at %d%%" % [row_name, roundi(value * 100.0)])
 	for row_name: String in ["DopamineRow", "RuminationRow"]:
 		hud.set_bar_value(&"dopamine", 1.0)
 		hud.set_bar_value(&"rumination", 1.0)

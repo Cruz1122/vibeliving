@@ -19,8 +19,9 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## aberration, rumination shine, sparkles, spinning models).
 ## Still tints and glows stay, so the information is still shown.
 @export var reduce_motion: bool = false
-## Sleep and stress at or above this value turn their bar and icon to the alert color
-## and add a badge to the icon. # PROVISIONAL (R5: danger level of sleep and stress)
+## Kept for R2/R5 (danger level of sleep and stress). It changes nothing on screen: the
+## bars and icons keep their first colors and shapes (user decisions of 2/12).
+## # PROVISIONAL (R5: danger level of sleep and stress)
 @export_range(0.0, 1.0, 0.01) var danger_alert_start: float = 0.75
 
 @export_group("Scale")

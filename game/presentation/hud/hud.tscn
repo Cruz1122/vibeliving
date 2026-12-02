@@ -96,14 +96,12 @@ layout_mode = 2
 display_name = "Sueño"
 icon_kind = 1
 fill_color = Color(0.184, 0.502, 0.929, 1)
-critical_color = Color(0.941, 0.227, 0.227, 1)
 
 [node name="StressRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Estrés"
 icon_kind = 2
 fill_color = Color(0.961, 0.635, 0.039, 1)
-critical_color = Color(0.941, 0.227, 0.227, 1)
 
 [node name="RuminationRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2

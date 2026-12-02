@@ -12,7 +12,7 @@
 The HUD **displays** the four well-being bars (dopamine, sleep, stress, rumination/elucubration) as a percentage. It also shows the hour, the balance, the notice of the 04:00 limit, and the five-slot quick access (#136), whose slots can show a spinning 3D model. It can be scaled for the interface size option. It is **read-only**: it never computes, stores authoritatively, or changes any of these values.
 
 > **Team decisions of 1/12 (R5 must record them against the GDD).** They change the HUD described by the GCD and GDD 1.1.0 and win where they clash:
-> 1. Bar effects: the dopamine effect grows with the value; the rumination effect (motion, glow, sparkles) appears **only at 100 %**; sleep and stress have **no effect or animation**, only their color and icon according to the value. This drops the red full-screen tint at 100 % stress (GCD) and the sleep screen effect.
+> 1. Bar effects: the dopamine effect grows with the value; the rumination effect (motion, glow, sparkles) appears **only at 100 %**; sleep and stress have **no effect or animation**, they keep their first colors (sleep blue, stress orange) and their original icons at any value: never red, no badge (user decisions of 2/12). This drops the red full-screen tint at 100 % stress (GCD) and the sleep screen effect.
 > 2. Only the hour is shown, not the day (GDD figure 12 shows `Día 04 · 13:20`); the day stays on the phone.
 > 3. The balance leaves the clock row and gets its own pill in the top right corner, with a banknote icon.
 > 4. The HUD can be scaled (`set_ui_scale`), because at full size it was too invasive.
@@ -93,7 +93,7 @@ All look-and-feel parameters live in one module-private `Resource`: `HudStyle` (
 | Field (in `HudStyle`) | Default | Status |
 |---|---|---|
 | `transition_duration` | `0.25` s | `# PROVISIONAL (R5: bar animation duration)` |
-| `danger_alert_start` | `0.75` | `# PROVISIONAL (R5: danger level of sleep and stress)`; at or above it the bar and the icon turn red and the icon gets a `!` badge |
+| `danger_alert_start` | `0.75` | `# PROVISIONAL (R5: danger level of sleep and stress)`; kept for R2/R5; it changes nothing on screen (bars and icons keep their first colors and shapes) |
 | `ui_scale_min`, `ui_scale_max` | `0.6`, `1.25` | `# PROVISIONAL (R5: HUD scale range)` |
 | `quick_preview_resolution`, `quick_preview_spin_speed` | `96` px, `0.6` rad/s | `# PROVISIONAL (R5: preview resolution and spin)` |
 | `rumination_full_glow`, `rumination_shine_speed` | `0.45`, `1.0` | `# PROVISIONAL (R5: rumination at 100 %)` |
@@ -136,7 +136,7 @@ These effects only change how the received values look. They never feed back int
 
 - **Dopamine:** the effect grows with the value from low values on (`dopamine_screen_start = 0.0`). The cool iridescent fill moves and glows more as the value rises, and the full-screen "mystical lucidity" effect fades in with it: an iridescent aurora flowing around the screen border, extra saturation of the world behind the HUD, a soft chromatic aberration toward the edges, soft blurred waves of light rolling around the screen border (faster at higher dopamine), and a slow breathing pulse. The effect reads the screen behind the HUD (`hint_screen_texture`), so R1 must mount the HUD above the 3D world (already the case with `PresentationMount`).
 - **Rumination:** below 100 % the bar is a plain fill with no motion and no glow. At 100 % (accepted value) the bar shines: inner light, bubbles and a slow glow; and a single burst of ethereal sparkles appears over the screen. The sparkles appear again only after a value below 100 % is received and 100 % is reached again.
-- **Sleep and stress:** no effect and no animation, on the bar or on the screen. From `danger_alert_start` the bar and the icon turn to the alert color and the icon gets a round `!` badge, so the level does not depend on color only (GDD 4.3).
+- **Sleep and stress:** no effect and no animation, on the bar or on the screen. They keep their first colors (sleep blue, stress orange) and their original icons at every value: no red, no badge (user decisions of 2/12). The level is read from the bar length and the percentage.
 - **reduce_motion:** dopamine keeps a still tint, rumination at 100 % keeps a still glow without sparkles, and the quick access models stop spinning.
 
 ## Invariants

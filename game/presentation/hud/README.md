@@ -11,7 +11,7 @@
 
 Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 
-1. **Efectos de las barras.** La dopamina crece con el valor desde valores bajos. La elucubración solo tiene efecto (movimiento, brillo y brillitos) **al 100 %**. Sueño y estrés **no tienen efecto ni animación**: solo cambian el color y el ícono según el valor. Desaparecen el tinte rojo de pantalla al 100 % de estrés (GCD), el pulso y el resplandor de bordes del estrés, y el oscurecimiento con párpados del sueño.
+1. **Efectos de las barras.** La dopamina crece con el valor desde valores bajos. La elucubración solo tiene efecto (movimiento, brillo y brillitos) **al 100 %**. Sueño y estrés **no tienen efecto ni animación**: conservan siempre sus primeros colores (sueño azul, estrés naranja) y sus íconos originales, sin rojo ni insignias (decisión del usuario del 2/12). Desaparecen el tinte rojo de pantalla al 100 % de estrés (GCD), el pulso y el resplandor de bordes del estrés, y el oscurecimiento con párpados del sueño.
 2. **Solo la hora.** El reloj ya no muestra el día (la figura 12 del GDD pone «Día 04 · 13:20»). El día sigue en el celular. `set_day` lo guarda sin mostrarlo, para que R1 no cambie el cableado.
 3. **Saldo aparte.** El saldo deja de ir junto al reloj: va en su propia píldora arriba a la derecha, con un ícono de **billete** dibujado en código. El negativo sigue con signo menos y «lucas».
 4. **Escala.** El HUD era muy invasivo: `set_ui_scale` lo escala de 0,6 a 1,25 (rango PROVISIONAL en `HudStyle`). La opción del menú la hace `menus/`.
@@ -43,7 +43,7 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 - Filas sin fondo: ícono, nombre en blanco con contorno oscuro y barra redondeada con el porcentaje (pequeño) **dentro** de la barra.
 - **Dopamina:** iridiscencia fría (violeta, azul, cian, aguamarina, lavanda) que se mueve y brilla más cuanto más alta. El efecto de pantalla («lucidez mística») **crece con el valor** desde valores bajos: aurora iridiscente alrededor del borde, más saturación del mundo detrás del HUD, aberración cromática suave hacia los bordes, ondas de luz difuminadas que recorren el borde (más rápidas cuanta más dopamina) y una respiración lenta. Shader `assets/shaders/dopamine_aura.gdshader`, que lee la pantalla de fondo.
 - **Elucubración:** por debajo del 100 % es un relleno liso y quieto. **Al 100 %** la barra brilla (luz interior, burbujitas y un brillo lento) y aparecen **una sola vez** brillitos etéreos por la pantalla. Vuelven solo si baja y vuelve a llegar al 100 %.
-- **Sueño y estrés:** sin efecto ni animación. Desde `danger_alert_start` (75 %, PROVISIONAL) la barra y el ícono se ponen rojos y el ícono lleva una insignia «!», para que el aviso no dependa solo del color.
+- **Sueño y estrés:** sin efecto ni animación. Desde `danger_alert_start` (75 %, PROVISIONAL) no cambia nada en pantalla: la barra y el ícono conservan su color y su forma originales (azul el sueño, naranja el estrés).
 - Los íconos (cerebro, Zz, rayo, nube, reloj, billete y los de las ranuras) se dibujan por código y son provisionales hasta que exista el arte final.
 
 ## Configurar sin tocar código

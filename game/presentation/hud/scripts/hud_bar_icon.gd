@@ -2,11 +2,8 @@ extends Control
 ## Placeholder vector icons drawn in code, shaped after the GCD mockup:
 ## brain (dopamine), "Zz" (sleep), lightning (stress), thought cloud (rumination).
 ## PROVISIONAL (R5: bar icons) — replace with final icon art when it exists.
-## [member alert] adds a round "!" badge, so a danger level does not depend on color only.
 
 enum Kind { BRAIN, SLEEP, LIGHTNING, CLOUD }
-
-const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
 @export var kind: Kind = Kind.BRAIN:
 	set(value):
@@ -15,10 +12,6 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export var color: Color = Color.WHITE:
 	set(value):
 		color = value
-		queue_redraw()
-@export var alert: bool = false:
-	set(value):
-		alert = value
 		queue_redraw()
 
 
@@ -34,19 +27,6 @@ func _draw() -> void:
 			_draw_lightning(o, s)
 		Kind.CLOUD:
 			_draw_cloud(o, s)
-	if alert:
-		_draw_alert_badge(o, s)
-
-
-func _draw_alert_badge(o: Vector2, s: float) -> void:
-	# White disc with a dark "!" in the bottom right corner, outlined so it reads on any bar.
-	var center: Vector2 = o + Vector2(0.8, 0.8) * s
-	var radius: float = s * 0.26
-	draw_circle(center, radius + maxf(1.5, s * 0.05), Palette.OUTLINE)
-	draw_circle(center, radius, Palette.TEXT)
-	var stroke: float = maxf(2.0, s * 0.08)
-	draw_line(center + Vector2(0, -radius * 0.6), center + Vector2(0, radius * 0.15), Palette.OUTLINE, stroke)
-	draw_circle(center + Vector2(0, radius * 0.5), stroke * 0.6, Palette.OUTLINE)
 
 
 func _draw_brain(o: Vector2, s: float) -> void:
