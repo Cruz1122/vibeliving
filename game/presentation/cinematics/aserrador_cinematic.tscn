@@ -1,0 +1,158 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/cinematics/scripts/story_cinematic.gd" id="2_story"]
+[ext_resource type="Script" path="res://game/presentation/cinematics/scripts/aserrador_stage.gd" id="3_stage"]
+[ext_resource type="Shader" path="res://game/presentation/cinematics/assets/shaders/ending_vignette.gdshader" id="4_vignette"]
+
+[sub_resource type="ShaderMaterial" id="vignette"]
+shader = ExtResource("4_vignette")
+
+[sub_resource type="StyleBoxFlat" id="subtitle_panel"]
+content_margin_left = 32.0
+content_margin_top = 14.0
+content_margin_right = 32.0
+content_margin_bottom = 16.0
+bg_color = Color(0.082, 0.082, 0.11, 0.86)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[sub_resource type="StyleBoxFlat" id="hint_panel"]
+content_margin_left = 16.0
+content_margin_top = 6.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.082, 0.082, 0.11, 0.72)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[node name="AserradorCinematic" type="Control"]
+process_mode = 3
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_story")
+cinematic_id = &"aserrador_story"
+beat_shots = PackedStringArray("bedroom_night:0", "tale_road:0", "tale_workshop:0", "tale_workshop:1", "tale_workshop:2", "tale_yard:0", "tale_yard:1", "tale_yard:2", "bedroom_morning:0", "bedroom_morning:1")
+unlocks_feature = &"aserrador"
+play_once = true
+
+[node name="Black" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="Stage" type="SubViewportContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+stretch_shrink = 2
+
+[node name="Viewport" type="SubViewport" parent="Stage"]
+own_world_3d = true
+handle_input_locally = false
+msaa_3d = 1
+size = Vector2i(960, 540)
+render_target_update_mode = 4
+
+[node name="StageWorld" type="Node3D" parent="Stage/Viewport"]
+unique_name_in_owner = true
+script = ExtResource("3_stage")
+
+[node name="Vignette" type="ColorRect" parent="."]
+material = SubResource("vignette")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SubtitleLayer" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 220
+theme_override_constants/margin_right = 220
+theme_override_constants/margin_bottom = 48
+
+[node name="VBox" type="VBoxContainer" parent="SubtitleLayer"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 2
+
+[node name="SubtitlePanel" type="PanelContainer" parent="SubtitleLayer/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("subtitle_panel")
+
+[node name="Subtitle" type="Label" parent="SubtitleLayer/VBox/SubtitlePanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0.122, 0.098, 0.165, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 34
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="HintLayer" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_top = 44
+theme_override_constants/margin_right = 72
+
+[node name="AdvanceHint" type="PanelContainer" parent="HintLayer"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("hint_panel")
+
+[node name="Label" type="Label" parent="HintLayer/AdvanceHint"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
+theme_override_font_sizes/font_size = 24
+text = "Enter / Espacio: siguiente"
+
+[node name="Fade" type="ColorRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
