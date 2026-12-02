@@ -116,7 +116,8 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 
 ## ScrollTok y Stopify (#16)
 
-- **ScrollTok:** parado muestra un clip atenuado y el botón amarillo «Empezar a scrollear» → `scrolltok_start_requested` (queda «Cargando…» hasta `set_scrolltok_active(true)`). En marcha: barra de progreso del clip, avance solo cada `clip_seconds` (5 s `# PROVISIONAL (R5)`), rueda / flecha abajo / deslizar hacia arriba pasan al siguiente, columna lateral como la del feed real (avatar, me gusta, comentarios, guardar y compartir con su cantidad, disco de música). No hay botón «Parar»: salir de la app (Atrás / Inicio / Cerrar) emite `scrolltok_stop_requested` (una sola vez por sesión). Los clips son relleno satírico original dibujado con formas `# PROVISIONAL (R5: contenido de ScrollTok)`. Sin efectos: la dopamina es de R2.
+- **Clips de ScrollTok (#188):** seis escenas 3D low poly animadas, hechas con primitivas en `apps/scrolltok/scripts/scrolltok_clip_view.gd` (bicho que se triplica en un portátil, div que nunca se centra, gato revisor con gafas, burbujas de prompts con «líneas: 0», cohete «IA», teclado a las 3:00). Se renderizan a 1/4 de resolución con filtro *nearest*: pixeladas a propósito (`pixel_size` `# PROVISIONAL (R5)`). El orden se baraja por rondas y nunca repite el clip recién visto. Sin contenido de internet ni marcas reales.
+- **ScrollTok:** parado muestra un clip atenuado y el botón amarillo «Empezar a scrollear» → `scrolltok_start_requested` (queda «Cargando…» hasta `set_scrolltok_active(true)`). En marcha: barra de progreso del clip, avance solo cada `clip_seconds` (5 s `# PROVISIONAL (R5)`), rueda / flecha abajo / deslizar hacia arriba pasan al siguiente, columna lateral como la del feed real (avatar, me gusta, comentarios, guardar y compartir con su cantidad, disco de música). No hay botón «Parar»: salir de la app (Atrás / Inicio / Cerrar) emite `scrolltok_stop_requested` (una sola vez por sesión). Los clips son relleno satírico original en 3D low poly (ver «Clips de ScrollTok») `# PROVISIONAL (R5: contenido de ScrollTok)`. Sin efectos: la dopamina es de R2.
 - **Stopify:** lista de las canciones recibidas (el stub manda cinco «Relleno n»), fila actual en verde con «Sonando/Pausa» y barra inferior con ecualizador solo visual y botón reproducir/pausar. Toda pulsación solo pide (`stopify_play_requested(i)`, `stopify_pause_requested()`) y espera `set_stopify_state`. Un índice fuera de la lista se muestra como «ninguna» con aviso.
 - **Sin audio:** el celular no reproduce nada. Cuando R5 apruebe la licencia (#25), R1 reproduce la canción al recibir `stopify_play_requested` y la detiene con `stopify_pause_requested`.
 
@@ -137,6 +138,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_policies_meetings.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_scrolltok_stopify.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_scope_delivery.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_scrolltok_clips.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/_stubs/tests/test_phone_state_stub.gd
 ```
 
