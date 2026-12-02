@@ -4,8 +4,8 @@
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/computer/`**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (#110: shows the screen when the player uses a station, forwards state, connects intents). State source: R2 (`@joseDanielRestrepoOrozco`) vibecoding rules (#117), always through R1. Diegetic use on 3D monitors: R3 (`@juanDiegoR63`) through the separate `diegetic_screens.md` contract (#20).**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R2 (`@joseDanielRestrepoOrozco`); functional validation R5 (`@altamayo02`)**
-- Design reference: **GDD 1.1.0 p. 14 (table 10, figure 2), p. 17-18 (2.3.1, figure 4, table 14) and p. 35 (table 30). Requirements VIB-001, VIB-002, VIB-003, VIB-004, VIB-005, VIB-008, VIB-012, VIB-013, VIB-020, VIB-025, CTL-007, APP-013, AST-030.**
-- Issues: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`, first version), [#134](https://github.com/Cruz1122/vibeliving/issues/134) (`R4-26`, this version). Tool styles: [#141](https://github.com/Cruz1122/vibeliving/issues/141).
+- Design reference: **GDD 1.1.0 p. 14 (table 10, figure 2), p. 17-18 (2.3.1, figure 4, table 14) and p. 35 (table 30). Requirements VIB-001, VIB-002, VIB-003, VIB-004, VIB-005, VIB-008, VIB-012, VIB-013, VIB-018, VIB-020, VIB-021, VIB-025, CTL-007, APP-013, UIX-012, ART-008, AST-029, AST-030.**
+- Issues: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`, first version), [#134](https://github.com/Cruz1122/vibeliving/issues/134) (`R4-26`, this version). Tool styles: [#141](https://github.com/Cruz1122/vibeliving/issues/141) (`R4-33`).
 - Sibling contract: [`presentation_phone.md`](presentation_phone.md).
 
 ## Single responsibility
@@ -16,7 +16,7 @@ The vibecoding screen **displays** the dashboard the player is building ("Torre 
 - Hit or miss, work per hit, quality cost, stress, streaks and the effective zone (R2, #117 and #161; balance R5).
 - Delivering the contract: it happens on the phone (#135). The computer is only a vibecoding station, not a navigable system (GDD p. 35, APP-013).
 - Sitting down at / leaving the station in the 3D world and the hands animation (R1 / R3).
-- The look of tool levels II-IV (#141) and the texture shown on 3D monitors (`diegetic_screens.md`, #20).
+- The texture shown on 3D monitors (`diegetic_screens.md`, #20). Animations per tool level (#141 leaves them out).
 - Audio: none is approved. The screen only exposes the hook.
 
 ## Inputs
@@ -35,12 +35,12 @@ The vibecoding screen **displays** the dashboard the player is building ("Torre 
 
 | `tool_level` | Tool (GDD table 10) | What changes |
 |---|---|---|
-| `0` | I — Optical Studio con Copassanger (also the contingency look) | Colors and tool name only. |
-| `1` | II — OpenVibe desde la terminal | Same. |
-| `2` | III — Vibex | Same. |
-| `3` | IV — Pointer con Clawd | Same. |
+| `0` | I — Optical Studio con Copassanger (also the contingency look) | Light, plain dashboard; blue title bar; lens icon. |
+| `1` | II — OpenVibe desde la terminal | Dark dashboard, monospaced font, square corners; terminal icon. |
+| `2` | III — Vibex | Violet-magenta gradient, glass cards, gradient buttons, "AI-Powered" badge; hexagon icon. |
+| `3` | IV — Pointer con Clawd | Intense five-stop gradient, glowing cards, sparkles and badge; pointer-and-claw icon. |
 
-The dashboard has the same parts and texts at every level (GDD figure 2). Until #141 the four levels share the level I dashboard colors and only differ in the title bar.
+The dashboard has the same parts, texts and layout at every level (GDD figure 2, VIB-020). Only colors, fills, corners, font, the title bar, the tool icon (UIX-012) and the palette of the timing bar change; the monitor frame (the computer model), the size and every value stay (VIB-021). The styles live in `scripts/tool_styles.gd`; all colors are `# PROVISIONAL (R5: final palette)`. The tools and icons are fictional and drawn in code: none copies a real product. Contingency uses level `0` (`ToolStyles.CONTINGENCY_LEVEL`).
 
 ### Public methods (root node)
 
@@ -57,7 +57,7 @@ All methods only change what is shown. Setters may be called before the node is 
 | `set_quality(value: float) -> void` | R1 (from R2) | Quality of the contract, `0.0`–`1.0` (R1 divides the 0–100 value). Independent of progress. |
 | `set_contract(contract_id: StringName, client_name: String, title: String, deadline_label: String) -> void` | R1 (from R2) | Active contract shown in the header. `deadline_label` comes formatted. |
 | `clear_contract() -> void` | R1 | No active contract: values hidden, empty dashboard, session closed, and the screen explains that there is no project. |
-| `set_tool_level(level: int) -> void` | R1 (from R2) | Changes the look. Clamped to `0`–`3`. |
+| `set_tool_level(level: int) -> void` | R1 (from R2) | Changes the look. Clamped to `0`–`3`. Repaints the same nodes: it does not rebuild the scene and does not touch the session (indicator, attempt of the crossing, mark, feedback), the values or the contract. A `SubViewport` showing the screen keeps the same texture object. In contingency R1 sends `0`. |
 | `get_zone() -> Vector2`, `get_progress()`, `get_quality()` (`-1.0` before the first value), `get_contract_id()`, `get_tool_level()`, `get_feedback()` (`&""`, `&"pending"`, `&"hit"`, `&"miss"`), `is_session_running()`, `is_progress_blocked()` | Tests, R1 diagnostics | Last accepted values. |
 
 ### Configuration (display only)
@@ -84,10 +84,11 @@ All methods only change what is shown. Setters may be called before the node is 
 2. Progress, quality, zone, session, block, contract and tool level are **never changed by the screen itself** (`clear_contract` closes the session).
 3. The position of the indicator depends only on the total time of the session, not on how it is split into frames.
 4. The dashboard shows more at every increase of progress and is complete only at `1.0`.
-5. No signal depends on color alone: the zone is named and edged, hit and miss differ in text, mark shape and frame, and a spent indicator is explained by the mark.
+5. No signal depends on color alone: the zone is named, edged and hatched, hit and miss differ in text, mark shape and frame, and a spent indicator is explained by the mark. At every tool level the bar sits on an opaque dark dock with WCAG contrast of at least 3:1 for zone, edges and indicator and 4.5:1 for its text (figures printed by the test).
 6. While the session runs, Enter is consumed by the screen and does not reach the world. The screen has no focusable control and releases the focus of others in its viewport.
 7. The scene opens and runs without `gameplay/`, `world/`, `content/`, or `main.tscn`, and works the same inside a `SubViewport`.
 8. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
+9. A tool level change keeps the node tree, the monitor frame and size, and the whole session state.
 
 ## Allowed dependencies
 
@@ -123,6 +124,9 @@ All methods only change what is shown. Setters may be called before the node is 
 | Position of the zone | R5 / R2 | `0.5` until R2 sends one. |
 | Session during the pause of the phone or other overlays | R1 | Hiding the screen stops the indicator. |
 | Screen size | R5 / R3 | 1600 × 1000 px (16:10). |
+| Final palette of the four tool styles | R5 | Approximated from GDD figure 2 (`tool_styles.gd`). |
+| Terminal font of level II | R5 | Monospaced **system** font (Consolas, DejaVu Sans Mono…); nothing is shipped. Falls back to the default font if none is installed. |
+| Text of the badge | R5 | "AI-Powered", as written in VIB-020 (diegetic parody, not translated). |
 
 ## Acceptance tests
 
@@ -133,6 +137,7 @@ All methods only change what is shown. Setters may be called before the node is 
 - [x] **Edge case:** holding Enter 10 s emits 1 attempt; hammering it 10 s emits 5, one per crossing; a 7 s hitch does not bank attempts.
 - [x] **Edge case:** no contract, no zone, closed session, 04:00 block or hidden screen emit no attempts.
 - [x] **Module can be reused without the main scene:** `computer_screen.tscn` and `computer_playground.tscn` open with `--headless --quit-after 60` without errors; 10 attempts against the stub give 10 matching results.
+- [x] **Tool styles (#141):** four styles told apart by background, font and gradients; same nodes, texts, frame and session after each change; zone hatched at every level; contrast of the bar and of the dashboard texts measured per level; the playground selector I-IV keeps the same `SubViewport` texture.
 - [ ] **Compatible with current consumers:** R1 drives the screen only with the methods and signals above (#110); R3 renders it in a `SubViewport` (#20).
 
 ## Review and consumer sign-off
@@ -150,3 +155,4 @@ All methods only change what is shown. Setters may be called before the node is 
 |---|---|---|---|
 | 2026-11-17 | Initial proposal (#12). | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-01 | Timing bar of the GDD 1.1.0 (#134). Added `attempt_requested`, `feedback_cue_requested`, `set_zone`, `set_zone_center`, `set_session_active`, `set_progress_blocked`, `show_attempt_result`, `set_quality`. Removed the prompt input (`prompt_submitted`, `set_prompt_*`) and delivery (`delivery_requested`, `set_delivery_available`), which moves to the phone (#135). | _this PR_ | Pending R1, R2, R5 |
+| 2026-12-01 | Four tool styles (#141): `set_tool_level` repaints in place and keeps the session; tool icon, terminal font, gradients and badge; timing bar palette per level with a hatched zone. No signature changed. | _this PR_ | Pending R1, R2, R5 |
