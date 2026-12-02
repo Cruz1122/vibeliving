@@ -1,7 +1,8 @@
 extends PanelContainer
 ## One quick access slot: key number, icon or 3D model, name and, for consumables, the
-## units left. The selected slot is taller, has a thick border and a marker on top, so it
-## reads without color. Internal to hud_quick_access.tscn.
+## units left. The selected slot keeps its size and is marked only by a thin light border
+## (comment of 2/12: selecting must not grow the slot; shared palette: TEXT_MUTED, 2 px,
+## no yellow, no glow). Internal to hud_quick_access.tscn.
 ## Team decision of 1/12: a slot with a model shows it spinning slowly in its own small
 ## SubViewport (own 3D world, camera and light). Without a model it keeps the drawn icon,
 ## and no SubViewport exists, so only occupied slots render.
@@ -9,12 +10,9 @@ extends PanelContainer
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const SIZE := Vector2(140, 140)
-const SELECTED_LIFT: float = 14.0
-const MARKER := Vector2(34, 18)
 const CORNER: int = 14
 const PADDING: float = 8.0
 const BORDER: int = 2
-const SELECTED_BORDER: int = 5
 const EMPTY_ALPHA: float = 0.45
 ## Fallbacks used until the HUD applies its style.
 const DEFAULT_RESOLUTION: int = 96
@@ -105,10 +103,6 @@ func set_selected(selected: bool) -> void:
 
 
 func is_selected() -> bool:
-	return _selected
-
-
-func is_marker_visible() -> bool:
 	return _selected
 
 
@@ -313,29 +307,15 @@ func _refresh() -> void:
 	var alpha: float = EMPTY_ALPHA if consumable and _count == 0 else 1.0
 	_icon.modulate.a = alpha
 	_preview.modulate.a = alpha
-	custom_minimum_size = SIZE + (Vector2(0.0, SELECTED_LIFT) if _selected else Vector2.ZERO)
+	custom_minimum_size = SIZE
 	add_theme_stylebox_override(&"panel", _make_panel())
-	queue_redraw()
 
 
 func _make_panel() -> StyleBoxFlat:
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = Palette.PANEL if _selected else Palette.HUD_PANEL
-	panel.border_color = Palette.BRAND_YELLOW if _selected else Palette.PANEL_BORDER
-	panel.set_border_width_all(SELECTED_BORDER if _selected else BORDER)
+	panel.bg_color = Palette.HUD_PANEL
+	panel.border_color = Palette.TEXT_MUTED if _selected else Palette.PANEL_BORDER
+	panel.set_border_width_all(BORDER)
 	panel.set_corner_radius_all(CORNER)
 	panel.set_content_margin_all(PADDING)
 	return panel
-
-
-func _draw() -> void:
-	if not _selected:
-		return
-	# Marker pointing at the slot; it stays in the space the bar reserves on top.
-	var tip := Vector2(size.x * 0.5, -4.0)
-	var points := PackedVector2Array([
-		tip + Vector2(-MARKER.x * 0.5, -MARKER.y), tip + Vector2(MARKER.x * 0.5, -MARKER.y), tip,
-	])
-	draw_colored_polygon(points, Palette.BRAND_YELLOW)
-	points.append(points[0])
-	draw_polyline(points, Palette.OUTLINE, 3.0, true)

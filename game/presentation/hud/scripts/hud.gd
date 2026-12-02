@@ -89,6 +89,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	_sparkles.texture = _make_sparkle_texture()
+	_sparkles.visible = false
+	_rows[RUMINATION_ID].full_shown_changed.connect(_on_rumination_full_shown)
 	resized.connect(_place_sparkles)
 	_place_sparkles()
 	_quick().select_requested.connect(quick_slot_select_requested.emit)
@@ -137,7 +139,8 @@ func is_stress_tint_active() -> bool:
 	return false
 
 
-## How many times the rumination sparkles have appeared (once per reach of 100 %).
+## How many times the rumination sparkles have appeared (once per reach of 100 %, when
+## the bar shows it).
 func get_sparkle_burst_count() -> int:
 	return _sparkle_bursts
 
@@ -513,13 +516,17 @@ func _refresh_level(bar_id: StringName) -> void:
 	if bar_id in DANGER_IDS:
 		_rows[bar_id].set_alert(value >= style.danger_alert_start)
 	elif bar_id == RUMINATION_ID:
+		if value < RUMINATION_FULL:
+			_sparkle_armed = true  # Re-arm only after the bar drops below 100 %.
 		_rows[bar_id].set_full_effect(value >= RUMINATION_FULL)
-		_check_sparkles(value)
 
 
-func _check_sparkles(value: float) -> void:
-	if value < RUMINATION_FULL:
-		_sparkle_armed = true  # Re-arm only after the bar drops below 100 %.
+## The sparkles follow the rumination row: they burst when the bar shows 100 % and leave
+## the screen at once when it drops (comment of 2/12: no effect below 100 %).
+func _on_rumination_full_shown(on: bool) -> void:
+	if not on:
+		_sparkles.emitting = false
+		_sparkles.visible = false
 		return
 	if not _sparkle_armed:
 		return
@@ -527,6 +534,7 @@ func _check_sparkles(value: float) -> void:
 	_sparkle_bursts += 1
 	if style.reduce_motion:
 		return  # Decorative motion only; the bar itself still shows 100 %.
+	_sparkles.visible = true
 	_sparkles.restart()
 	_sparkles.emitting = true
 
