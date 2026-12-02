@@ -3,7 +3,7 @@ extends Node
 ## the registry of helps already done, saved with the game (#154). It only exists so
 ## the playground and the tests can drive tutorial_help.tscn like the real game will.
 ## Discard it when R1 wires the real triggers; the rules below are the issue texts
-## (#142, #181, TUT-002..TUT-007), not balance.
+## (#142, #181, #182, TUT-002..TUT-011), not balance.
 ##
 ## Use: R1 code calls notify_event(&"phone_opened") etc.; this stub answers with
 ## show_requested / complete_requested, which the playground forwards to the view.
@@ -24,11 +24,15 @@ signal follow_up_requested(action: StringName)
 
 ## Fact recorded when a help is closed for good, usable in "show_on".
 const CLOSED_PREFIX: String = "closed:"
+## Company stages in order; the events stage_startup / stage_enterprise unlock them.
+const STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise"]
 
 ## One rule per help. show_on: any of these events queues it. complete_any: any of
 ## these facts completes it. complete_all: all of them complete it. hide_on: events
 ## that hide it without marking it (it shows again with its next show_on). follow_up:
-## action requested when the step completes. context: the catalog's trigger_context (what to
+## action requested when the step completes. requires: facts needed before the rule
+## counts at all (negotiation after the tale). min_stage: company stage needed (hiring in
+## Startup, policies in Enterprise, TUT-011). context: the catalog's trigger_context (what to
 ## highlight). Order = priority when several are queued by the same event.
 const RULES: Array[Dictionary] = [
 	{"id": &"step_01_movement_phone", "context": &"quick_access",
@@ -53,6 +57,15 @@ const RULES: Array[Dictionary] = [
 	{"id": &"step_06_sleep_days", "context": &"bed",
 		"show_on": [&"closed:step_05_bars_shop_rest", &"evening"],
 		"complete_any": [&"tale_cinematic_finished"], "hide_on": [&"slept"]},
+	{"id": &"step_07_first_meeting", "context": &"el_aserrador",
+		"show_on": [&"meeting_started"], "requires": [&"tale_cinematic_finished"],
+		"complete_any": [&"meeting_finished"]},
+	{"id": &"step_08_startup_hiring", "context": &"startup_office", "min_stage": &"startup",
+		"show_on": [&"stage_startup"], "complete_any": [&"employee_assigned"]},
+	{"id": &"tip_team_supervision", "context": &"personnel_view", "min_stage": &"startup",
+		"show_on": [&"personnel_opened"], "hide_on": [&"phone_closed"]},
+	{"id": &"step_09_enterprise_policies", "context": &"enterprise_policies", "min_stage": &"enterprise",
+		"show_on": [&"stage_enterprise"], "complete_any": [&"policies_opened", &"delegated"]},
 	{"id": &"tip_quick_access_use", "context": &"quick_access_use",
 		"show_on": [&"item_obtained"], "complete_any": [&"item_used"]},
 	{"id": &"tip_leisure_time", "context": &"scrolltok_feed",
@@ -63,7 +76,10 @@ const RULES: Array[Dictionary] = [
 
 var _done: Dictionary[StringName, bool] = {}
 var _completed: Dictionary[StringName, bool] = {}
-var _facts: Dictionary[StringName, bool] = {}
+## Fact -> order of its last occurrence, so a fact from before a rule was unlocked
+## does not complete it (an assignment in Freelancer does not end step 8).
+var _facts: Dictionary[StringName, int] = {}
+var _seq: int = 0
 var _queue: Array[StringName] = []
 var _showing: StringName = &""
 
@@ -73,14 +89,15 @@ func notify_event(event: StringName) -> void:
 	var pending: Array[StringName] = [event]
 	while not pending.is_empty():
 		var current: StringName = pending.pop_front()
-		_facts[current] = true
+		_facts[current] = _seq
+		_seq += 1
 		for closed_id in _complete_satisfied():
 			pending.append(StringName(CLOSED_PREFIX + closed_id))
 		for rule: Dictionary in RULES:
 			var id: StringName = rule.id
 			if _done.has(id) or id == _showing or _queue.has(id):
 				continue
-			if (rule.show_on as Array).has(current):
+			if (rule.show_on as Array).has(current) and _is_unlocked(rule):
 				_queue.append(id)
 		_hide_if_asked(current)
 	_show_next()
@@ -129,7 +146,7 @@ func has_fact(event: StringName) -> bool:
 func to_save() -> Dictionary:
 	return {"done": get_done().map(func(id: StringName) -> String: return String(id)),
 		"completed": _completed.keys().map(func(id: StringName) -> String: return String(id)),
-		"facts": _facts.keys().map(func(id: StringName) -> String: return String(id))}
+		"facts": _facts.duplicate()}
 
 
 ## Restores the registry from a save: done helps never show again.
@@ -144,8 +161,13 @@ func load_save(data: Dictionary) -> void:
 	for id: Variant in data.get("completed", []):
 		_completed[StringName(str(id))] = true
 		_done[StringName(str(id))] = true
-	for fact: Variant in data.get("facts", []):
-		_facts[StringName(str(fact))] = true
+	var facts: Variant = data.get("facts", {})
+	if facts is Dictionary:
+		for fact: Variant in facts:
+			_facts[StringName(str(fact))] = int(facts[fact])
+	_seq = 0
+	for order: int in _facts.values():
+		_seq = maxi(_seq, order + 1)
 
 
 ## Completes every step whose facts are met, even if its help was dismissed before
@@ -154,7 +176,7 @@ func _complete_satisfied() -> Array[StringName]:
 	var closed: Array[StringName] = []
 	for rule: Dictionary in RULES:
 		var id: StringName = rule.id
-		if _completed.has(id) or not _is_complete(rule):
+		if _completed.has(id) or not _is_unlocked(rule) or not _is_complete(rule):
 			continue
 		_completed[id] = true
 		if not _done.has(id):
@@ -181,16 +203,45 @@ func _hide_if_asked(event: StringName) -> void:
 
 
 func _is_complete(rule: Dictionary) -> bool:
+	var since: int = _unlocked_at(rule)
 	for fact: StringName in rule.get("complete_any", []):
-		if _facts.has(fact):
+		if _facts.get(fact, -1) > since:
 			return true
 	var all_of: Array = rule.get("complete_all", [])
 	if all_of.is_empty():
 		return false
 	for fact: StringName in all_of:
-		if not _facts.has(fact):
+		if _facts.get(fact, -1) <= since:
 			return false
 	return true
+
+
+## Order of the fact that unlocked the rule (-1 if it was never locked).
+func _unlocked_at(rule: Dictionary) -> int:
+	var since: int = -1
+	for fact: StringName in rule.get("requires", []):
+		since = maxi(since, _facts.get(fact, -1))
+	var needed: StringName = rule.get("min_stage", &"freelancer")
+	if needed != &"freelancer":
+		since = maxi(since, _facts.get(StringName("stage_" + needed), -1))
+	return since
+
+
+## Current company stage, from the facts (so it is kept in the save).
+func get_stage() -> StringName:
+	if _facts.has(&"stage_enterprise"):
+		return &"enterprise"
+	if _facts.has(&"stage_startup"):
+		return &"startup"
+	return &"freelancer"
+
+
+func _is_unlocked(rule: Dictionary) -> bool:
+	for fact: StringName in rule.get("requires", []):
+		if not _facts.has(fact):
+			return false
+	var needed: StringName = rule.get("min_stage", &"freelancer")
+	return STAGES.find(get_stage()) >= STAGES.find(needed)
 
 
 func _show_next() -> void:

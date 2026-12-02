@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless test: tutorial_help.tscn driven by the R1 stand-in (stubs/tutorial_flow_stub.gd)
 ## the way R1 will wire it (#110, #154). Covers the day-1 helps of #142 and the
-## steps 2, 5 and 6 of #181.
+## steps 2, 5 and 6 of #181 and the steps 7, 8 and 9 of #182.
 ## Run: godot --headless --path . -s res://game/presentation/tutorial/tests/test_tutorial_flow.gd
 
 const HelpScene: PackedScene = preload("res://game/presentation/tutorial/tutorial_help.tscn")
@@ -23,6 +23,11 @@ func _initialize() -> void:
 	await _test_step_5()
 	await _test_step_6()
 	await _test_completed_step_after_load()
+	await _test_step_7()
+	await _test_step_8()
+	await _test_step_9()
+	await _test_stage_order()
+	_test_step_9_text()
 	for container_size in SIZES:
 		await _test_playground(container_size)
 	if _failures == 0:
@@ -208,6 +213,91 @@ func _test_completed_step_after_load() -> void:
 	loaded[0].free()
 
 
+func _test_step_7() -> void:
+	for result: StringName in [&"meeting_won", &"meeting_lost"]:
+		var made: Array = await _make()
+		var view: Control = made[1]
+		var flow: Node = made[2]
+		flow.notify_event(&"meeting_started")
+		_check(not view.is_help_visible(), "no meeting help before the tale unlocks negotiation (TUT-011)")
+		flow.notify_event(&"meeting_finished")
+		flow.notify_event(&"tale_cinematic_finished")
+		flow.notify_event(&"meeting_started")
+		_check(view.get_current_help() == &"step_07_first_meeting", "the first meeting after the unlock shows step 7")
+		flow.notify_event(result)
+		flow.notify_event(&"meeting_finished")
+		_check(flow.is_completed(&"step_07_first_meeting") and not view.is_help_visible(), "step 7 ends when the first meeting ends (%s, TUT-008)" % result)
+		flow.notify_event(&"meeting_started")
+		_check(_shown.count(&"step_07_first_meeting") == 1, "step 7 shows only in the first meeting")
+		made[0].free()
+
+
+func _test_step_8() -> void:
+	var made: Array = await _make()
+	var view: Control = made[1]
+	var flow: Node = made[2]
+	flow.notify_event(&"personnel_opened")
+	flow.notify_event(&"employee_assigned")
+	_check(_shown.is_empty() and not flow.is_completed(&"step_08_startup_hiring"), "in Freelancer no hiring help shows nor completes")
+	flow.notify_event(&"stage_startup")
+	_check(view.get_current_help() == &"step_08_startup_hiring", "buying Startup shows step 8")
+	flow.notify_event(&"station_placed")
+	_check(not flow.is_completed(&"step_08_startup_hiring"), "placing a station alone does not end step 8")
+	flow.notify_event(&"employee_assigned")
+	_check(flow.is_completed(&"step_08_startup_hiring"), "step 8 ends after the first assignment (TUT-009)")
+	flow.notify_event(&"personnel_opened")
+	_check(view.get_current_help() == &"tip_team_supervision", "in Startup the personnel help shows")
+	made[0].free()
+
+
+func _test_step_9() -> void:
+	var made: Array = await _make()
+	var view: Control = made[1]
+	var flow: Node = made[2]
+	flow.notify_event(&"stage_startup")
+	view.request_dismiss()  # step 8
+	flow.notify_event(&"policies_opened")
+	flow.notify_event(&"delegated")
+	_check(not _shown.has(&"step_09_enterprise_policies") and not flow.is_completed(&"step_09_enterprise_policies"), "no policies help before Enterprise")
+	flow.notify_event(&"stage_enterprise")
+	_check(view.get_current_help() == &"step_09_enterprise_policies", "buying Enterprise shows step 9")
+	flow.notify_event(&"policies_opened")
+	_check(flow.is_completed(&"step_09_enterprise_policies"), "opening the policies ends step 9 (TUT-010)")
+	var save: Dictionary = flow.to_save()
+	made[0].free()
+	var loaded: Array = await _make()
+	var new_flow: Node = loaded[2]
+	new_flow.load_save(save)
+	loaded[1].set_done_helps(new_flow.get_done())
+	new_flow.notify_event(&"stage_enterprise")
+	new_flow.notify_event(&"personnel_opened")
+	_check(not _shown.has(&"step_09_enterprise_policies"), "step 9 does not show again after loading")
+	_check(_shown.has(&"tip_team_supervision"), "the stage bought is kept in the save (personnel help still allowed)")
+	loaded[0].free()
+
+
+## Freelancer: every event of the game, none of the hiring or policies helps (TUT-011).
+func _test_stage_order() -> void:
+	var made: Array = await _make()
+	var view: Control = made[1]
+	var flow: Node = made[2]
+	for event: StringName in [&"game_started", &"phone_opened", &"profile_created", &"crews_opened", &"phone_closed", &"offer_received", &"contract_accepted", &"first_attempt", &"contract_delivered", &"rested", &"evening", &"tale_cinematic_finished", &"meeting_started", &"meeting_finished", &"personnel_opened", &"station_placed", &"employee_assigned", &"policies_opened", &"delegated"]:
+		flow.notify_event(event)
+		while view.is_help_visible():
+			view.request_dismiss()
+	for id: StringName in [&"step_08_startup_hiring", &"tip_team_supervision", &"step_09_enterprise_policies"]:
+		_check(not _shown.has(id), "%s never shows in Freelancer" % id)
+	_check(_shown.has(&"step_07_first_meeting"), "the meeting help does show in Freelancer after the tale")
+	made[0].free()
+
+
+func _test_step_9_text() -> void:
+	for entry: Dictionary in TextsStub.entries():
+		if entry.id == &"step_09_enterprise_policies":
+			var text: String = ("%s %s" % [entry.title, entry.body]).to_lower()
+			_check(not text.contains("14") and not text.contains("catorce") and not text.contains("días"), "step 9 does not mention the 14 days (TUT-010)")
+
+
 ## Every help the flow can show, previewed in the playground with its stand-in target.
 func _test_playground(container_size: Vector2) -> void:
 	var frame := Control.new()
@@ -231,9 +321,14 @@ func _test_playground(container_size: Vector2) -> void:
 		_check(help.is_text_fully_visible(), "no text cut: %s" % tag)
 		for target: Rect2 in help.get_target_rects():
 			_check(not help.get_card_rect().intersects(target), "card does not cover the target: %s" % tag)
-		if not (playground.targets_for(rule.context) as Array).is_empty():
-			_check(help.get_target_rects().size() >= 1, "the stand-in target is found: %s" % tag)
+		var expected: int = (playground.targets_for(rule.context) as Array).size()
+		_check(help.get_target_rects().size() == expected, "every stand-in target is found: %s (%d/%d)" % [tag, help.get_target_rects().size(), expected])
 		help.hide_help()
+	# Step 7: the word, the clock and the effect of the phrase are highlighted (TUT-008).
+	playground.preview_help(&"step_07_first_meeting")
+	for i in 3:
+		await process_frame
+	_check(help.get_target_rects().size() == 3, "step 7 highlights word, clock and effect")
 	frame.free()
 
 
