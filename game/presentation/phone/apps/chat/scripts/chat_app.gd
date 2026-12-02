@@ -4,9 +4,13 @@ extends Control
 ## - Crews (`mode = &"crews"`): the team chat, a corporate parody. Light office
 ##   theme, decorative tabs, presence dots and messages shown as posts (author,
 ##   text, "+1", "Visto por n"). Team messages only, satire; no offers.
-## - Chateo (`mode = &"chateo"`): a messenger for clients. Dark teal theme, doodle
-##   chat wallpaper, flat list with dividers and green counters, bubbles with a
-##   tail; contract offers appear inside the client's conversation.
+## - Mensajes (`mode = &"chateo"`, the id did not change when the team renamed the app
+##   on 2026-12-01, #176): a messenger for clients. Dark teal theme, doodle chat
+##   wallpaper, flat list with dividers and green counters, bubbles with a tail;
+##   contract offers appear inside the client's conversation. Three sections, as the
+##   phone says for the stage ([method set_messaging]): Redactar (write to new and old
+##   clients), Chats (threads grouped by client, with the client's projects nested
+##   under it) and Solicitudes de mensajes (clients who wrote first).
 ## Opening a conversation reports its unread messages; nothing is marked read here.
 ## Accept / reject only emit intents and the card waits pending.
 ## Either app can host the contracts view (#135): the phone calls [method set_contracts]
@@ -36,6 +40,9 @@ signal policy_toggle_requested(policy_id: StringName, enabled: bool)
 signal meeting_attend_requested(meeting_id: StringName)
 signal meeting_skip_requested(meeting_id: StringName)
 signal meeting_delegate_requested(meeting_id: StringName)
+## Mensajes: the player pressed "Enviar" in Redactar or "Ofrecer servicios" in a
+## client's chat (#176). The phone adds the message and the client waits.
+signal outreach_requested(client_id: StringName)
 
 const ContractCard = preload("res://game/presentation/phone/apps/contracts/scripts/contract_card.gd")
 const CONTRACTS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/contracts/contracts_view.tscn")
@@ -67,8 +74,17 @@ const THEMES: Dictionary = {
 		"bg": Color(0.05, 0.12, 0.14), "header": Color(0.07, 0.42, 0.46), "header_text": Color(1, 1, 1),
 		"sub": Color(0.78, 0.95, 0.95), "text": Color(1, 1, 1), "muted": Color(0.62, 0.74, 0.76),
 		"row": Color(0, 0, 0, 0), "row_unread": Color(1, 1, 1, 0.05), "row_border": Color(1, 1, 1, 0.1),
-		"badge": Color(0.298, 0.765, 0.353), "badge_text": Color(0.05, 0.12, 0.14), "header_h": 92.0,
+		"badge": Color(0.298, 0.765, 0.353), "badge_text": Color(0.05, 0.12, 0.14), "header_h": 130.0,
 	},
+}
+## Tab text of each Mensajes section (#176).
+const SECTION_NAMES: Dictionary[StringName, String] = {
+	&"compose": "Redactar", &"chats": "Chats", &"requests": "Solicitudes",
+}
+const SECTION_TIPS: Dictionary[StringName, String] = {
+	&"compose": "Redactar mensaje nuevo: ofrece tus servicios a un cliente",
+	&"chats": "Tus chats, agrupados por cliente, con sus proyectos",
+	&"requests": "Solicitudes de mensajes: clientes que te escriben primero",
 }
 
 ## &"crews" (team, satire) or &"chateo" (clients + offers).
@@ -106,6 +122,20 @@ var _has_meetings: bool = false
 var _meetings_open: bool = false
 var _meetings_state: Dictionary = {}
 var _meetings_summary: Label = null
+# Mensajes (#176)
+var _sections: Array[StringName] = [&"chats"]
+var _section: StringName = &"chats"
+var _section_hint: String = ""
+var _clients: Array = []    # the phone's get_clients()
+var _projects: Array = []   # the phone's get_contracts()
+var _section_bar: HBoxContainer = null
+var _section_tabs: Dictionary[StringName, Button] = {}
+var _compose_rows: Dictionary[StringName, Control] = {}
+var _project_rows: Dictionary[StringName, Button] = {}
+var _outreach_bar: PanelContainer = null
+var _outreach_status: Label
+var _outreach_send: Button
+var _chat_key: String = ""   # open thread and its size, to scroll to the newest message
 
 var _title: Label
 var _subtitle: Label
@@ -304,6 +334,63 @@ func is_meetings_open() -> bool:
 	return _meetings_open
 
 
+# --- Mensajes: sections, clients and projects (#176) ------------------------------
+
+## Mensajes state from the phone: {sections (visible, in tab order), hint (why a section
+## is missing), clients (get_clients()), projects (get_contracts())}.
+func set_messaging(state: Dictionary) -> void:
+	_sections.assign(state.get("sections", [&"chats"]))
+	_section_hint = state.get("hint", "")
+	_clients = state.get("clients", [])
+	_projects = state.get("projects", [])
+	if not _sections.has(_section):
+		_section = &"chats"
+	if is_node_ready():
+		_rebuild()
+
+
+## Shows [param section] of the list (`&"compose"`, `&"chats"`, `&"requests"`); one that
+## the stage hides opens Chats. Leaves any open conversation or hosted view.
+func open_section(section: StringName) -> void:
+	_section = section if _sections.has(section) else &"chats"
+	_open_sender = ""
+	_contracts_open = false
+	_team_open = false
+	_meetings_open = false
+	_rebuild()
+
+
+func get_section() -> StringName:
+	return _section
+
+
+## Sections shown now, in tab order.
+func get_sections() -> Array[StringName]:
+	return _sections.duplicate()
+
+
+## Row of a client in Redactar (null if not shown).
+func get_compose_row(client_id: StringName) -> Control:
+	var row: Control = _compose_rows.get(client_id, null)
+	return row if is_instance_valid(row) else null
+
+
+func get_compose_button(client_id: StringName) -> Button:
+	var row: Control = get_compose_row(client_id)
+	return row.find_child("Send", true, false) as Button if row != null else null
+
+
+## "Ofrecer servicios" at the bottom of a known client's chat.
+func get_outreach_button() -> Button:
+	return _outreach_send
+
+
+## Row of a project nested under its client in Chats (null if not shown).
+func get_project_row(project_id: StringName) -> Button:
+	var row: Button = _project_rows.get(project_id, null)
+	return row if is_instance_valid(row) else null
+
+
 ## Back inside the app: from a conversation or the contracts view to the list. false
 ## on the list.
 func handle_back() -> bool:
@@ -358,13 +445,17 @@ func get_conversation_row(sender: String) -> Button:
 	return row if is_instance_valid(row) else null
 
 
-## Conversations, most recent first: {sender, last_body, unread, count, offers}.
+## Conversations, most recent first: {sender, last_body, unread, count, offers, request}.
+## [code]request[/code] (Mensajes): the client wrote first, the player has not written
+## back and has no project with them.
 func get_conversations() -> Array[Dictionary]:
 	var by_sender: Dictionary[String, Dictionary] = {}
+	var project_clients: Dictionary = _project_clients()
 	for item in _items():
 		var sender: String = item["sender"]
 		if not by_sender.has(sender):
-			by_sender[sender] = {"sender": sender, "last_body": "", "unread": 0, "count": 0, "offers": 0, "last_seq": -1}
+			by_sender[sender] = {"sender": sender, "last_body": "", "unread": 0, "count": 0, "offers": 0, "last_seq": -1,
+				"request": false, "mine": false}
 		var entry: Dictionary = by_sender[sender]
 		if item["seq"] > entry["last_seq"]:
 			entry["last_seq"] = item["seq"]
@@ -373,8 +464,13 @@ func get_conversations() -> Array[Dictionary]:
 			entry["count"] += 1
 			if item["unread"]:
 				entry["unread"] += 1
+			entry["request"] = entry["request"] or item["data"].get("request", false)
+			entry["mine"] = entry["mine"] or item["data"].get("from_player", false)
 		elif not item["pending"]:
 			entry["offers"] += 1
+	for entry in by_sender.values():
+		entry["request"] = entry["request"] and not entry["mine"] and not project_clients.has(entry["sender"])
+		entry.erase("mine")
 	var list: Array[Dictionary] = []
 	list.assign(by_sender.values())
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["last_seq"] > b["last_seq"])
@@ -411,11 +507,35 @@ func _items() -> Array[Dictionary]:
 	return items
 
 
+## A conversation can be open for a sender with messages or offers and, in Mensajes,
+## for a client with projects or listed by the domain (an empty thread to write in).
 func _has_sender(sender: String) -> bool:
 	for item in _items():
 		if item["sender"] == sender:
 			return true
-	return false
+	return _project_clients().has(sender) or not _client_by_name(sender).is_empty()
+
+
+## Client names with at least one project (Mensajes).
+func _project_clients() -> Dictionary:
+	var names: Dictionary = {}
+	for project in _projects:
+		names[project["client"]] = true
+	return names
+
+
+func _client_by_name(client_name: String) -> Dictionary:
+	for client in _clients:
+		if client["name"] == client_name:
+			return client
+	return {}
+
+
+func _client_by_id(client_id: StringName) -> Dictionary:
+	for client in _clients:
+		if client["id"] == client_id:
+			return client
+	return {}
 
 
 func _accent() -> Color:
@@ -525,6 +645,8 @@ func _build() -> void:
 			underline.color = CREWS if active else Color(0, 0, 0, 0)
 			holder.add_child(underline)
 			_tabs.add_child(holder)
+	else:
+		_build_section_bar(column)
 
 	_scroll = _make_scroll("ListScroll", header_h)
 	_list = _make_column(_scroll, "List", 10 if mode == &"crews" else 0, 14 if mode == &"crews" else 0)
@@ -533,6 +655,170 @@ func _build() -> void:
 	_chat = _make_column(_chat_scroll, "Chat", 12, 14)
 	_build_composer()
 	_build_reply_panel()
+	if mode == &"chateo":
+		_build_outreach_bar()
+
+
+## Mensajes: the real tabs Redactar · Chats · Solicitudes (#176). Hidden by stage as the
+## phone says; each one with a counter of unread chats in it.
+func _build_section_bar(column: VBoxContainer) -> void:
+	_section_bar = HBoxContainer.new()
+	_section_bar.name = "Sections"
+	_section_bar.add_theme_constant_override(&"separation", 4)
+	column.add_child(_section_bar)
+	for section in SECTION_NAMES:
+		var tab := Button.new()
+		tab.name = "Tab_%s" % section
+		tab.text = SECTION_NAMES[section]
+		tab.tooltip_text = SECTION_TIPS[section]
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.custom_minimum_size = Vector2(0, 42)
+		tab.focus_mode = Control.FOCUS_ALL
+		tab.add_theme_font_size_override(&"font_size", 17)
+		tab.pressed.connect(open_section.bind(section))
+		var badge := PanelContainer.new()
+		badge.name = "Count"
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		badge.offset_right = -2
+		badge.offset_top = -6   # above the tab text, so it never covers "Solicitudes"
+		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 2, Palette.OUTLINE, 10, 0, 5))
+		var count := _label("", 12, _t["badge_text"], true)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.add_child(count)
+		tab.add_child(badge)
+		_section_bar.add_child(tab)
+		_section_tabs[section] = tab
+
+
+## Visible tabs, the active one underlined and bold, and their counters.
+func _refresh_sections() -> void:
+	if _section_bar == null:
+		return
+	var counts: Dictionary[StringName, int] = {&"compose": 0, &"chats": 0, &"requests": 0}
+	for conversation in _section_conversations(&"chats"):
+		counts[&"chats"] += conversation["unread"]
+	for conversation in _section_conversations(&"requests"):
+		counts[&"requests"] += conversation["unread"]
+	for section in _section_tabs:
+		var tab: Button = _section_tabs[section]
+		tab.visible = _sections.has(section)
+		var active: bool = section == _section
+		for state in [&"normal", &"hover", &"pressed"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color(1, 1, 1, 0.14 if state != &"normal" else (0.08 if active else 0.0))
+			style.border_width_bottom = 5
+			style.border_color = Color.WHITE if active else Color(0, 0, 0, 0)
+			style.set_corner_radius_all(8)
+			style.corner_radius_bottom_left = 0
+			style.corner_radius_bottom_right = 0
+			tab.add_theme_stylebox_override(state, style)
+		tab.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 3, Palette.BRAND_YELLOW, 8, 0, 0))
+		var ink: Color = Color.WHITE if active else _t["sub"]
+		for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
+			tab.add_theme_color_override(color_name, ink)
+		tab.theme_type_variation = &"BoldLabel" if active else &""
+		var badge: PanelContainer = tab.get_node("Count")
+		badge.visible = counts[section] > 0
+		(badge.get_child(0) as Label).text = str(counts[section])
+
+
+## Conversations of a Mensajes section: Solicitudes holds the requests; Chats holds the
+## rest (and the requests too while the stage hides Solicitudes).
+func _section_conversations(section: StringName) -> Array[Dictionary]:
+	var requests_shown: bool = _sections.has(&"requests")
+	var list: Array[Dictionary] = []
+	for conversation in get_conversations():
+		var is_request: bool = conversation["request"] and requests_shown
+		if (section == &"requests") == is_request:
+			list.append(conversation)
+	return list
+
+
+## Bottom bar of a known client's chat: the relationship in text and "Ofrecer servicios"
+## (a retry with an old client, or the first message to a new one).
+func _build_outreach_bar() -> void:
+	_outreach_bar = PanelContainer.new()
+	_outreach_bar.name = "OutreachBar"
+	_outreach_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_outreach_bar.offset_left = 10
+	_outreach_bar.offset_right = -10
+	_outreach_bar.offset_bottom = -8
+	_outreach_bar.offset_top = -8
+	_outreach_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_outreach_bar.add_theme_stylebox_override(&"panel", _box(Color(0.08, 0.2, 0.23), 3, Palette.OUTLINE, 18, 10, 14))
+	_outreach_bar.hide()
+	add_child(_outreach_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 12)
+	_outreach_bar.add_child(row)
+	_outreach_status = _label("", 16, _t["sub"], false)
+	_outreach_status.name = "OutreachStatus"
+	_outreach_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_outreach_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_outreach_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_outreach_status)
+	_outreach_send = _pill_button("OutreachSend", "Ofrecer servicios")
+	_outreach_send.tooltip_text = "Enviar otra vez una oferta de servicios a este cliente"
+	_outreach_send.pressed.connect(func() -> void:
+		var client: Dictionary = _client_by_name(_open_sender)
+		if not client.is_empty():
+			_request_outreach(client["id"], false))
+	row.add_child(_outreach_send)
+
+
+## Teal pill button with a dark outline (Enviar, Ofrecer servicios).
+func _pill_button(node_name: String, text: String) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.custom_minimum_size = Vector2(112, 52)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.focus_mode = Control.FOCUS_ALL
+	button.theme_type_variation = &"BoldLabel"
+	button.add_theme_font_size_override(&"font_size", 19)
+	for state in [&"normal", &"hover", &"pressed", &"disabled"]:
+		var fill: Color = CHATEO
+		if state == &"hover":
+			fill = CHATEO.lightened(0.18)
+		elif state == &"pressed":
+			fill = CHATEO.darkened(0.15)
+		elif state == &"disabled":
+			fill = Color(1, 1, 1, 0.1)
+		button.add_theme_stylebox_override(state, _box(fill, 3, Palette.OUTLINE, 26, 4, 16))
+	button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 26, 4, 16))
+	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
+		button.add_theme_color_override(color_name, Palette.OUTLINE)
+	button.add_theme_color_override(&"font_disabled_color", _t["sub"])
+	return button
+
+
+## Asks to offer services to a client (once while it waits). From Redactar the thread
+## opens, so the player sees the message and, later, the answer.
+func _request_outreach(client_id: StringName, open_thread: bool) -> void:
+	var client: Dictionary = _client_by_id(client_id)
+	if client.is_empty() or client["pending"]:
+		return
+	outreach_requested.emit(client_id)
+	if open_thread:
+		open_conversation(client["name"])
+
+
+## The outreach bar replaces the disabled composer in the chat of a client the domain
+## listed (and gives way to the reply options when there are some).
+func _refresh_outreach(in_chat: bool, reply_target: StringName) -> void:
+	if _outreach_bar == null:
+		return
+	var client: Dictionary = _client_by_name(_open_sender) if in_chat and reply_target == &"" else {}
+	_outreach_bar.visible = not client.is_empty()
+	if client.is_empty():
+		return
+	_composer.visible = false
+	_outreach_status.text = client["status_text"]
+	_outreach_send.disabled = client["pending"]
+	_outreach_send.text = "Esperando…" if client["pending"] else "Ofrecer servicios"
+	_chat_scroll.offset_bottom = -100
 
 
 ## Up to 3 reply options at the bottom of the conversation (no free typing).
@@ -575,8 +861,10 @@ func _refresh_replies(in_chat: bool) -> void:
 	var target: StringName = _reply_target() if in_chat else &""
 	_reply_panel.visible = target != &""
 	_composer.visible = in_chat and target == &""
+	_refresh_outreach(in_chat, target)
 	if target == &"":
-		_chat_scroll.offset_bottom = -78
+		if _outreach_bar == null or not _outreach_bar.visible:
+			_chat_scroll.offset_bottom = -78
 		return
 	var entry: Dictionary = _replies[target]
 	var options: PackedStringArray = entry["options"]
@@ -692,7 +980,7 @@ func _rebuild() -> void:
 	var unread: int = get_unread_total()
 	_badge.visible = unread > 0 and not in_chat and not hosted
 	_badge_label.text = str(unread)
-	var chats: int = get_conversations().size()
+	var chats: int = (_client_groups() if mode == &"chateo" else get_conversations()).size()
 	var noun: String = "chat" if chats == 1 else "chats"
 	if mode == &"crews":
 		if in_chat:
@@ -703,10 +991,17 @@ func _rebuild() -> void:
 			_subtitle.text = "Estado: No molestar (nadie lo respeta)"
 		if _tabs != null:
 			_tabs.visible = not in_chat and not hosted
-		_set_header_height(92.0 if in_chat or hosted else float(_t["header_h"]))   # no empty band without tabs
 	else:
-		_title.text = _open_sender if in_chat else "Chateo"
-		_subtitle.text = "en línea" if in_chat else "Clientes · %d %s" % [chats, noun]
+		var client: Dictionary = _client_by_name(_open_sender) if in_chat else {}
+		_title.text = _open_sender if in_chat else "Mensajes"
+		if in_chat:
+			_subtitle.text = client["relationship_text"] if not client.is_empty() else "en línea"
+		else:
+			_subtitle.text = "Clientes · %d %s" % [chats, noun]
+		if _section_bar != null:
+			_section_bar.visible = not in_chat and not hosted
+		_refresh_sections()
+	_set_header_height(92.0 if in_chat or hosted else float(_t["header_h"]))   # no empty band without tabs
 	if _contracts_open:
 		_title.text = "Contratos"
 		_subtitle.text = _contracts_text()
@@ -720,6 +1015,8 @@ func _rebuild() -> void:
 	_clear(_list)
 	_clear(_chat)
 	_rows.clear()
+	_compose_rows.clear()
+	_project_rows.clear()
 	_contracts_summary = null
 	_contracts_near = null
 	_team_summary = null
@@ -730,6 +1027,23 @@ func _rebuild() -> void:
 		_build_list()
 	_refresh_replies(in_chat)
 	_animate_new(_chat if in_chat else _list)
+	# Mensajes: a thread opens on its newest message and follows new ones (the answer to
+	# an outreach and its offer arrive at the bottom).
+	var chat_key: String = "%s:%d" % [_open_sender, _chat.get_child_count()] if in_chat else ""
+	if mode == &"chateo" and in_chat and chat_key != _chat_key:
+		_scroll_chat_to_end.call_deferred()
+	_chat_key = chat_key
+
+
+func _scroll_chat_to_end() -> void:
+	# The column has its final height after a frame; a connection (not an await) dies
+	# with the app if it is freed first.
+	if is_inside_tree() and not get_tree().process_frame.is_connected(_scroll_now):
+		get_tree().process_frame.connect(_scroll_now, CONNECT_ONE_SHOT)
+
+
+func _scroll_now() -> void:
+	_chat_scroll.scroll_vertical = int(_chat_scroll.get_v_scroll_bar().max_value)
 
 
 func _set_header_height(h: float) -> void:
@@ -978,26 +1292,229 @@ func _draw_contract_icon(icon: Control) -> void:
 
 
 func _build_list() -> void:
+	var messages: bool = mode == &"chateo"
+	if messages and _section == &"compose":
+		_build_compose()
+		return
+	if messages and _section == &"requests":
+		_build_requests()
+		return
+	if messages and not _section_hint.is_empty():
+		var hint := _note(_section_hint)
+		hint.get_child(0).name = "SectionHint"
+		_list.add_child(hint)
 	if _has_meetings and not _meetings_state.get("meetings", []).is_empty():
 		_list.add_child(_meetings_row())
 	if _has_team:
 		_list.add_child(_team_row())
 	if _has_contracts:
 		_list.add_child(_contracts_row())
-	var conversations: Array[Dictionary] = get_conversations()
+	var conversations: Array[Dictionary] = _client_groups() if messages else get_conversations()
 	if conversations.is_empty():
 		var art := Control.new()
 		art.name = "EmptyArt"
 		art.custom_minimum_size = Vector2(0, 170)
 		art.draw.connect(_draw_empty_art.bind(art))
 		_list.add_child(art)
-		var empty := _label("Tu equipo está en silencio. Sospechoso." if mode == &"crews" else "Ningún cliente te escribe. Todavía.", 20, _t["muted"], false)
+		var text: String = "Tu equipo está en silencio. Sospechoso."
+		if messages:
+			text = "Ningún cliente te escribe. Todavía." + (" Prueba en Redactar." if _sections.has(&"compose") else "")
+		var empty := _label(text, 20, _t["muted"], false)
 		empty.name = "Empty"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_list.add_child(empty)
 	for conversation in conversations:
+		_list.add_child(_client_group(conversation) if messages else _conversation_row(conversation))
+
+
+## Chats of Mensajes: the conversations of the section plus the clients that only have
+## projects (no messages yet), at the end.
+func _client_groups() -> Array[Dictionary]:
+	var list: Array[Dictionary] = _section_conversations(&"chats")
+	var listed: Dictionary = {}
+	for conversation in list:
+		listed[conversation["sender"]] = true
+	for project in _projects:
+		var client: String = project["client"]
+		if not listed.has(client):
+			listed[client] = true
+			list.append({"sender": client, "last_body": "Sin mensajes todavía", "unread": 0, "count": 0, "offers": 0,
+				"last_seq": -1, "request": false})
+	return list
+
+
+## A client's chat row with its projects nested under it (state and deadline).
+func _client_group(conversation: Dictionary) -> VBoxContainer:
+	var group := VBoxContainer.new()
+	group.name = "Client%d" % _rows.size()
+	group.add_theme_constant_override(&"separation", 0)
+	var row: Button = _conversation_row(conversation)
+	group.add_child(row)
+	var count: int = 0
+	for project in _projects:
+		if project["client"] == conversation["sender"]:
+			group.add_child(_project_row(project))
+			count += 1
+	group.set_meta(&"anim_key", "%s:%d" % [row.get_meta(&"anim_key"), count])
+	row.remove_meta(&"anim_key")
+	return group
+
+
+## One project under its client: brief, deadline and state, as received (#135 states).
+func _project_row(project: Dictionary) -> Button:
+	var row := Button.new()
+	row.name = "Project_%s" % project["id"]
+	_project_rows[project["id"]] = row
+	row.custom_minimum_size = Vector2(0, 66)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.clip_contents = true
+	row.focus_mode = Control.FOCUS_ALL
+	row.tooltip_text = "Ver el proyecto en Contratos" if _contracts_view != null else "Abrir el chat del cliente"
+	for state in [&"normal", &"hover", &"pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0, 0, 0, 0.18) if state == &"normal" else Color(1, 1, 1, 0.08 if state == &"hover" else 0.12)
+		style.border_width_bottom = 2
+		style.border_color = _t["row_border"]
+		row.add_theme_stylebox_override(state, style)
+	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 10, 0, 0))
+	row.pressed.connect(_open_project.bind(project["id"], project["client"]))
+	row.draw.connect(func() -> void:   # tree connector from the client's avatar
+		var x: float = 45.0
+		var mid: float = row.size.y * 0.5
+		row.draw_line(Vector2(x, 0), Vector2(x, mid), CHATEO, 3.0, true)
+		row.draw_line(Vector2(x, mid), Vector2(x + 16, mid), CHATEO, 3.0, true)
+		row.draw_circle(Vector2(x + 20, mid), 4.0, CHATEO, true, -1.0, true))
+	var hbox := HBoxContainer.new()
+	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hbox.offset_left = 74
+	hbox.offset_right = -16
+	hbox.add_theme_constant_override(&"separation", 10)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(hbox)
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.add_theme_constant_override(&"separation", -2)
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(texts)
+	var summary := _label(project["summary"], 18, _t["text"], true)
+	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	texts.add_child(summary)
+	var deadline := _label("Entrega: %s" % project["deadline"], 15, _t["muted"], false)
+	deadline.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	texts.add_child(deadline)
+	var side := VBoxContainer.new()
+	side.alignment = BoxContainer.ALIGNMENT_CENTER
+	side.add_theme_constant_override(&"separation", 2)
+	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(side)
+	var state: StringName = project["state"]
+	var chip := PanelContainer.new()
+	chip.name = "State"
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.size_flags_horizontal = Control.SIZE_SHRINK_END
+	chip.add_theme_stylebox_override(&"panel", _box(ContractCard.STATE_COLORS.get(state, ContractCard.FINISHED_COLOR), 2, Palette.OUTLINE, 10, 1, 8))
+	chip.add_child(_label(ContractCard.STATE_TEXT.get(state, String(state)), 15, Palette.OUTLINE, true))
+	side.add_child(chip)
+	if project.get("near", false):
+		var near := _label("Vence pronto", 14, Palette.BRAND_YELLOW, true)
+		near.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		side.add_child(near)
+	return row
+
+
+## A nested project opens the contracts view on its card (#135) when this app hosts it;
+## otherwise the client's chat.
+func _open_project(project_id: StringName, client: String) -> void:
+	if _contracts_view == null:
+		open_conversation(client)
+		return
+	open_contracts()
+	_contracts_view.show_card(ContractCard.CONTRACT, project_id)
+
+
+## Redactar: every client the domain listed, new or old, with the relationship in text
+## and "Enviar" (a placeholder offer of services; the domain decides the answer).
+func _build_compose() -> void:
+	_list.add_child(_note("Escríbele a un cliente y ofrécele tus servicios. Él decide si le interesa."))
+	if _clients.is_empty():
+		var empty := _label("No tienes a quién escribirle. Todavía.", 20, _t["muted"], false)
+		empty.name = "ComposeEmpty"
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_list.add_child(empty)
+	for client in _clients:
+		_list.add_child(_compose_row(client))
+
+
+func _compose_row(client: Dictionary) -> PanelContainer:
+	var client_id: StringName = client["id"]
+	var pending: bool = client["pending"]
+	var row := PanelContainer.new()
+	row.name = "Compose_%s" % client_id
+	_compose_rows[client_id] = row
+	row.set_meta(&"anim_key", "compose:%s" % client_id)
+	var style := StyleBoxFlat.new()
+	style.bg_color = _t["row"]
+	style.border_width_bottom = 2
+	style.border_color = _t["row_border"]
+	style.content_margin_left = 16
+	style.content_margin_right = 14
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	row.add_theme_stylebox_override(&"panel", style)
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override(&"separation", 12)
+	row.add_child(hbox)
+	hbox.add_child(_avatar(client["name"], 52))
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.add_theme_constant_override(&"separation", 0)
+	hbox.add_child(texts)
+	var name_label := _label(client["name"], 22, _t["text"], true)
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	texts.add_child(name_label)
+	var status := _label(client["status_text"], 16, _t["muted"], false)
+	status.name = "Status"
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	texts.add_child(status)
+	if pending:
+		texts.add_child(_label("Esperando respuesta…", 16, CHATEO, true))
+	var send := _pill_button("Send", "Enviado" if pending else "Enviar")
+	send.tooltip_text = "Enviar una oferta de servicios a %s" % client["name"]
+	send.disabled = pending
+	send.pressed.connect(_request_outreach.bind(client_id, true))
+	hbox.add_child(send)
+	return row
+
+
+## Solicitudes de mensajes: clients who wrote first asking for a project.
+func _build_requests() -> void:
+	_list.add_child(_note("Clientes que te escriben primero pidiendo un proyecto. Ya no ruegas."))
+	var conversations: Array[Dictionary] = _section_conversations(&"requests")
+	if conversations.is_empty():
+		var empty := _label("Nadie te ha escrito primero. Todavía.", 20, _t["muted"], false)
+		empty.name = "RequestsEmpty"
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_list.add_child(empty)
+	for conversation in conversations:
 		_list.add_child(_conversation_row(conversation))
+
+
+## A muted explanatory line at the top of a Mensajes list.
+func _note(text: String) -> MarginContainer:
+	var margin := MarginContainer.new()
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 16)
+	margin.add_theme_constant_override(&"margin_top", 10)
+	margin.add_theme_constant_override(&"margin_bottom", 10)
+	var label := _label(text, 16, _t["sub"], false)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	margin.add_child(label)
+	return margin
 
 
 func _build_chat() -> void:
@@ -1024,6 +1541,14 @@ func _build_chat() -> void:
 		else:
 			_chat.add_child(_bubble(item["data"], first_bubble))
 			first_bubble = false
+	var client: Dictionary = _client_by_name(_open_sender) if mode == &"chateo" else {}
+	if not client.is_empty() and client["pending"]:   # the outreach waits for the domain
+		var waiting := PanelContainer.new()
+		waiting.name = "WaitingReply"
+		waiting.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		waiting.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.12), 0, Palette.OUTLINE, 12, 4, 14))
+		waiting.add_child(_label("Enviado · esperando respuesta…", 16, _t["sub"], false))
+		_chat.add_child(waiting)
 
 
 ## Crews: a message as a corporate post (author, text, "+1", "Visto por n").

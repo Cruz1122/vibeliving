@@ -8,7 +8,7 @@ const TILE_SIZE := 124.0
 const LABEL_SIZE := 24
 const TILE_COLORS: Dictionary[StringName, Color] = {
 	&"crews": Color(0.933, 0.937, 1.0),        # EEF0FF lavender (the glyph carries the color)
-	&"chateo": Color(0.13, 0.72, 0.79),         # 22B8C9 teal, generic messages
+	&"chateo": Color(0.13, 0.72, 0.79),         # 22B8C9 teal, Mensajes (generic messages)
 	&"linkedout": Palette.SLEEP,                # 2F80ED blue
 	&"scrolltok": Color(0.09, 0.09, 0.12),      # near black
 	&"stopify": Palette.BUTTON,                 # 4CC35A green

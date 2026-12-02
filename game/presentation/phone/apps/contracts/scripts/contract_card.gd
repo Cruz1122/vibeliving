@@ -1,7 +1,7 @@
 extends PanelContainer
 ## One contract offer or project with its eight data (UIX-005): client, brief, price,
 ## deadline, work, expected quality, difficulty and state. Used by the contracts view
-## and by the offers inside a Chateo conversation (#135).
+## and by the offers inside a Mensajes conversation (#135).
 ## It shows what it receives and only enables the actions the received state allows;
 ## it never changes a state, a payment or the work. The nodes are built once and
 ## updated in place, so a refresh never eats a click or the focus.

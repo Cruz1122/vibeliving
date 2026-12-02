@@ -1,7 +1,7 @@
 extends Button
 ## Pop-up notification banner at the top of the phone screen (Crews message or
 ## offer). It slides down, stays [member duration] seconds and slides back up.
-## Pressing it emits [signal opened] with the app it belongs to (Crews or Chateo);
+## Pressing it emits [signal opened] with the app it belongs to (Crews or Mensajes, id &"chateo");
 ## the phone then opens that app (navigation only).
 ## No audio here: the phone plays its optional `notification_sound` (#25).
 
@@ -10,7 +10,7 @@ signal opened(app_id: StringName)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CREWS := Color(0.357, 0.373, 0.78)  # 5B5FC7, the Crews icon violet
-const CHATEO := Color(0.13, 0.72, 0.79)   # 22B8C9, the Chateo icon
+const CHATEO := Color(0.13, 0.72, 0.79)   # 22B8C9, the Mensajes icon
 const HEIGHT := 96.0
 const MARGIN := 12.0
 
@@ -93,7 +93,7 @@ func _ready() -> void:
 func notify(title: String, body: String, app_id: StringName = &"crews") -> void:
 	_app_id = app_id
 	_icon_box.bg_color = CHATEO if app_id == &"chateo" else CREWS
-	_letter.text = "Ch" if app_id == &"chateo" else "C"
+	_letter.text = "M" if app_id == &"chateo" else "C"   # M: Mensajes (#176)
 	_title.text = title
 	_body.text = body.replace("\n", " ")
 	if _tween != null:
