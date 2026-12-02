@@ -1,7 +1,9 @@
 extends Control
-## Playground for "El Aserrador": pick a context, how many words, edit the typing
-## times (what R1 would get from R2) and run a meeting with placeholder lines (R5
-## writes the real ones). Logs every signal. Not used by sawing_minigame.tscn.
+## Playground for "El Aserrador": pick the meeting type (normal 3 x 8 s or recovery
+## 5 x 5 s, GDD 1.1.0 Tabla 15), edit the phrases and seconds per phrase (what R1
+## would get from R2) and run a meeting with placeholder lines (R5 writes the real
+## ones). Logs every signal. Who wins is not the view's call: the playground plays R2
+## with a "gana con" field and logs its verdict. Not used by sawing_minigame.tscn.
 ## While a meeting runs the form hides so the whole screen is visible; F11 toggles
 ## fullscreen.
 
@@ -33,11 +35,26 @@ const DAILY_LINES: Array[Dictionary] = [
 	{"speaker": "Empleado dormido", "text": "Se me olvidó hacer el", "word": "commit"},
 	{"speaker": "Empleada con café", "text": "Esa contraseña no puede quedar en el", "word": "código"},
 ]
+const RECOVERY_LINES: Array[Dictionary] = [
+	{"speaker": "Interlocutora comercial", "text": "El software estará listo dentro de cinco", "word": "días", "blurt": "Mañana."},
+	{"speaker": "Interlocutora comercial", "text": "Lo que falta ya está casi todo en el", "word": "repositorio"},
+	{"speaker": "Interlocutora comercial", "text": "El retraso fue por un problema con el", "word": "servidor"},
+	{"speaker": "Interlocutora comercial", "text": "Para recuperar el tiempo vamos a", "word": "priorizar"},
+	{"speaker": "Interlocutora comercial", "text": "Esta semana le mostramos una", "word": "demo"},
+	{"speaker": "Interlocutora comercial", "text": "Creemos que por ahora no necesita un módulo de", "word": "IA", "blurt": "Sí, nosotros le metemos IA."},
+]
+## Meeting types of the GDD 1.1.0 (Tabla 15): [label, context, bank, phrases, seconds
+## per phrase, wins with]. The numbers are what R2 would send; the view only receives them.
+const MEETING_TYPES: Array = [
+	["Tomar proyecto · normal", &"project_meeting", PROJECT_LINES, 3, 8.0, 2],
+	["Recuperación de retraso", &"project_meeting", RECOVERY_LINES, 5, 5.0, 3],
+	["Daily · normal", &"daily", DAILY_LINES, 3, 8.0, 2],
+]
 ## [node name, label, min, max, step, default]
 const FIELDS: Array = [
-	["Words", "Palabras por reunión", 1.0, 12.0, 1.0, 8.0],
-	["SecondsBase", "Segundos base", 0.0, 10.0, 0.1, 1.5],
-	["SecondsPerLetter", "Segundos por letra", 0.0, 3.0, 0.05, 0.45],
+	["Phrases", "Frases", 1.0, 12.0, 1.0, 3.0],
+	["SecondsPerPhrase", "Segundos por frase", 1.0, 30.0, 0.5, 8.0],
+	["WinsWith", "Gana con (R2)", 1.0, 12.0, 1.0, 2.0],
 ]
 ## Nodes of the form that hide while a meeting runs.
 const FORM_NODES: PackedStringArray = ["Title", "Help", "Controls", "Buttons"]
@@ -51,6 +68,15 @@ var _count: int = 0
 
 
 func _ready() -> void:
+	var kind_label := Label.new()
+	kind_label.text = "Reunión"
+	kind_label.add_theme_font_size_override(&"font_size", 20)
+	_list.add_child(kind_label)
+	var kind := OptionButton.new()
+	kind.name = "MeetingType"
+	for meeting_type in MEETING_TYPES:
+		kind.add_item(meeting_type[0])
+	_list.add_child(kind)
 	for field in FIELDS:
 		var label := Label.new()
 		label.text = field[1]
@@ -64,15 +90,8 @@ func _ready() -> void:
 		spin.value = field[5]
 		spin.custom_minimum_size = Vector2(150, 0)
 		_list.add_child(spin)
-	var context_label := Label.new()
-	context_label.text = "Contexto"
-	context_label.add_theme_font_size_override(&"font_size", 20)
-	_list.add_child(context_label)
-	var context := OptionButton.new()
-	context.name = "Context"
-	context.add_item("Tomar proyecto (accionistas)")
-	context.add_item("Daily (empleados)")
-	_list.add_child(context)
+	kind.item_selected.connect(_apply_preset)
+	_apply_preset(0)
 	%Start.pressed.connect(start)
 	%Cancel.pressed.connect(func() -> void: _game.cancel_meeting())
 	_game.word_resolved.connect(_on_word)
@@ -80,16 +99,18 @@ func _ready() -> void:
 	_game.meeting_cancelled.connect(_on_cancelled)
 
 
-## Starts a meeting with the form values and [code]Words[/code] placeholder lines,
-## shuffled differently every meeting.
+## Starts a meeting of the chosen type with the form values. The placeholder lines are
+## shuffled differently every meeting; the view plays the first [code]Phrases[/code].
 func start() -> void:
 	_count += 1
-	var daily: bool = ($Controls/List/Context as OptionButton).selected == 1
-	var context: StringName = &"daily" if daily else &"project_meeting"
-	var lines: Array = pick_lines(DAILY_LINES if daily else PROJECT_LINES, int(_value("Words")), _count)
-	_game.start_meeting(StringName("meeting_%d" % _count), context, lines,
-		_value("SecondsBase"), _value("SecondsPerLetter"))
-	_log_line("start_meeting(&\"meeting_%d\", &\"%s\", %d palabras)" % [_count, context, lines.size()])
+	var meeting_type: Array = MEETING_TYPES[($Controls/List/MeetingType as OptionButton).selected]
+	var context: StringName = meeting_type[1]
+	var bank: Array[Dictionary] = meeting_type[2]
+	var lines: Array = pick_lines(bank, bank.size(), _count)
+	var phrases: int = int(_value("Phrases"))
+	var seconds: float = _value("SecondsPerPhrase")
+	_game.start_meeting(StringName("meeting_%d" % _count), context, lines, phrases, seconds)
+	_log_line("start_meeting(&\"meeting_%d\", &\"%s\", %d frases, %.1f s)" % [_count, context, phrases, seconds])
 	get_viewport().gui_release_focus()  # so Enter/space do not press the form buttons while typing
 	_set_form_visible(not _game.is_running())
 
@@ -115,6 +136,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Fills the form with the GDD values of meeting type [param index].
+func _apply_preset(index: int) -> void:
+	var meeting_type: Array = MEETING_TYPES[index]
+	(_list.get_node("Phrases") as SpinBox).value = meeting_type[3]
+	(_list.get_node("SecondsPerPhrase") as SpinBox).value = meeting_type[4]
+	(_list.get_node("WinsWith") as SpinBox).value = meeting_type[5]
+
+
+## What R2 would decide with the result. Only for the playground log (R2 stub).
+static func verdict(hits: int, misses: int, wins_with: int) -> String:
+	if misses == 0:
+		return "victoria perfecta"
+	return "victoria" if hits >= wins_with else "derrota"
+
+
 func _set_form_visible(on: bool) -> void:
 	for node_name in FORM_NODES:
 		(get_node(node_name) as CanvasItem).visible = on
@@ -131,6 +167,7 @@ func _on_word(meeting_id: StringName, line_index: int, hit: bool) -> void:
 
 func _on_finished(meeting_id: StringName, hits: int, misses: int) -> void:
 	_log_line("meeting_finished(&\"%s\", %d, %d)" % [meeting_id, hits, misses])
+	_log_line("R2 (stub, gana con %d): %s" % [int(_value("WinsWith")), verdict(hits, misses, int(_value("WinsWith")))])
 	_set_form_visible(true)
 
 
