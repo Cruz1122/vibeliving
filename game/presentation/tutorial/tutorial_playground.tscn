@@ -219,6 +219,7 @@ alignment = 1
 [node name="Word" type="PanelContainer" parent="Meeting/Row"]
 custom_minimum_size = Vector2(420, 88)
 layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
 theme_type_variation = &"HudRow"
 
@@ -233,6 +234,7 @@ vertical_alignment = 1
 [node name="Clock" type="PanelContainer" parent="Meeting/Row"]
 custom_minimum_size = Vector2(140, 88)
 layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
 theme_type_variation = &"HudRow"
 
@@ -247,6 +249,7 @@ vertical_alignment = 1
 [node name="Effect" type="PanelContainer" parent="Meeting/Row"]
 custom_minimum_size = Vector2(280, 88)
 layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
 theme_type_variation = &"HudRow"
 
