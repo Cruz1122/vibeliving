@@ -1,0 +1,143 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_events_playground.gd" id="2_script"]
+[ext_resource type="PackedScene" path="res://game/presentation/hud/hud.tscn" id="3_hud"]
+[ext_resource type="Shader" path="res://game/presentation/hud/assets/shaders/playground_backdrop.gdshader" id="4_backdrop"]
+[ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_events_stub.gd" id="5_stub"]
+
+[sub_resource type="ShaderMaterial" id="backdrop_material"]
+shader = ExtResource("4_backdrop")
+
+[node name="HudEventsPlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="Background" type="ColorRect" parent="."]
+material = SubResource("backdrop_material")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="EventsStub" type="Node" parent="."]
+script = ExtResource("5_stub")
+answer_delay = 0.8
+
+[node name="Hud" parent="." instance=ExtResource("3_hud")]
+layout_mode = 1
+
+[node name="Controls" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(500, 0)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -560.0
+offset_right = 524.0
+offset_bottom = -24.0
+grow_vertical = 0
+
+[node name="List" type="VBoxContainer" parent="Controls"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Controls/List"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Sucesos y empleado (#189, stub)"
+
+[node name="Events" type="GridContainer" parent="Controls/List"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="AiOutage" type="Button" parent="Controls/List/Events"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "Caída de IA"
+
+[node name="Absence" type="Button" parent="Controls/List/Events"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "Ausencia"
+
+[node name="Requirements" type="Button" parent="Controls/List/Events"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "Requisitos"
+
+[node name="Connectivity" type="Button" parent="Controls/List/Events"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "Conexión"
+
+[node name="EndAll" type="Button" parent="Controls/List/Events"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "Terminar sucesos"
+
+[node name="Lock" type="CheckButton" parent="Controls/List/Events"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "Aviso 04:00"
+
+[node name="EmployeeA" type="Button" parent="Controls/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "E sobre Ana Torres"
+
+[node name="EmployeeB" type="Button" parent="Controls/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "E sobre Iván Restrepo"
+
+[node name="IntentLog" type="Label" parent="Controls/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 130)
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+clip_text = true
+max_lines_visible = 5
