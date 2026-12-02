@@ -4,10 +4,12 @@ extends RefCounted
 ## Team comment of 2/12 ("spam de colores", "mucho contraste"): the interface of the
 ## computer and the four dashboards use only the short palette of the theme (purple
 ## background and panels, one action green, TEXT and TEXT_MUTED). No extra accent color
-## at any level. Each tool keeps one subtle identity of its own, not a color:
-## I conventional (the base), II terminal font with square corners, III the
-## "AI-Powered" badge (VIB-020) with rounder cards, IV the badge and drawn sparkles next
-## to the title (over-generated look).
+## at any level. Each tool keeps its background of GDD table 10 (VIB-020), made sober:
+## I light, II dark, III a soft purple gradient, IV a deeper one, only purples of the
+## palette family. On top, one subtle identity that is not a color: II terminal font
+## with square corners, III the "AI-Powered" badge with rounder cards, IV the badge and
+## drawn sparkles next to the title (over-generated look). Cards, buttons and badges
+## stay neutral at every level.
 ## The tools are fictional: no style copies the logo or the interface of a real product.
 ## Level I is also the contingency look (VIB-018).
 ## PROVISIONAL (R5: final palette). The test measures the contrast of every pair that
@@ -21,6 +23,16 @@ const CONTINGENCY_LEVEL := 0
 ## Opaque charcoal panel of the palette (PANEL without its glass), for the plates that
 ## must hide what is behind them (title bar, dock).
 const PANEL_OPAQUE := Color(Palette.PANEL, 1.0)
+
+# Sober surfaces of the level backgrounds, all in the purple family of the palette
+# (the test checks hue and saturation): no rainbow, no magenta-cyan.
+const LIGHT_BACKGROUND := Color(0.91, 0.894, 0.945)   # E8E4F1, level I
+const LIGHT_PANEL := Color(0.976, 0.969, 0.992)       # F9F7FD, level I cards and sidebar
+const PURPLE_SOFT := Color(0.27, 0.205, 0.38)         # 453461, end of the III gradient
+const PURPLE_DEEP := Color(0.137, 0.102, 0.196)       # 231A32, start of the IV gradient
+const PURPLE_BRIGHT := Color(0.33, 0.25, 0.46)        # 544075, end of the IV gradient
+## Every color allowed besides the palette (palette test).
+const SURFACES: Array[Color] = [LIGHT_BACKGROUND, LIGHT_PANEL, PURPLE_SOFT, PURPLE_DEEP, PURPLE_BRIGHT]
 
 # --- Dashboard text and card colors ------------------------------------------
 # Same at every level. card: cards, status cards and chips. line: their border. ghost:
@@ -52,14 +64,39 @@ const DASHBOARD: Dictionary[StringName, Color] = {
 	&"badge_ink": Palette.TEXT_MUTED,
 }
 
+## Level I: the same roles on a light surface, with dark text.
+const DASHBOARD_LIGHT: Dictionary[StringName, Color] = {
+	&"card": LIGHT_PANEL,
+	&"line": Palette.TEXT_MUTED,
+	&"ghost": Palette.TEXT_MUTED,
+	&"ink": Palette.OUTLINE,
+	&"ink_muted": Palette.PANEL_BORDER,
+	&"bg_ink": Palette.PANEL_BORDER,
+	&"positive": Palette.BUTTON_PRESSED,
+	&"brand": Palette.PANEL_BORDER,
+	&"logo_ink": Palette.TEXT,
+	&"sidebar_line": Palette.TEXT_MUTED,
+	&"side_ink": Palette.OUTLINE,
+	&"side_muted": Palette.PANEL_BORDER,
+	&"side_accent": Palette.OUTLINE,
+	&"side_selected": Palette.PANEL_BORDER,
+	&"title_start": Palette.OUTLINE,
+	&"title_end": Palette.OUTLINE,
+	&"button": Palette.PANEL_BORDER,
+	&"on_button": Palette.TEXT,
+	&"badge": Palette.PANEL_BORDER,
+	&"badge_ink": Palette.TEXT_MUTED,
+}
+
 # --- Background, corners and the identity of each tool ------------------------
-# background / sidebar: plain fills. radius: corners of cards. badge: the "AI-Powered"
+# background: gradient stops from the top left corner (one stop = plain). sidebar:
+# plain fill. radius: corners of cards. badge: the "AI-Powered"
 # badge is shown. sparkles: drawn next to the title. line_gap: extra pixels between
 # stacked texts (the terminal font has less air).
 
 const LOOK_I: Dictionary = {
-	"background": Palette.BACKGROUND,
-	"sidebar": Palette.PANEL,
+	"background": [LIGHT_BACKGROUND],
+	"sidebar": LIGHT_PANEL,
 	"radius": 10,
 	"badge": false,
 	"sparkles": false,
@@ -67,7 +104,7 @@ const LOOK_I: Dictionary = {
 }
 
 const LOOK_II: Dictionary = {
-	"background": Palette.BACKGROUND,
+	"background": [Palette.BACKGROUND],
 	"sidebar": Palette.PANEL,
 	"radius": 2,
 	"badge": false,
@@ -76,7 +113,7 @@ const LOOK_II: Dictionary = {
 }
 
 const LOOK_III: Dictionary = {
-	"background": Palette.BACKGROUND,
+	"background": [Palette.BACKGROUND, PURPLE_SOFT],
 	"sidebar": Palette.PANEL,
 	"radius": 16,
 	"badge": true,
@@ -85,7 +122,7 @@ const LOOK_III: Dictionary = {
 }
 
 const LOOK_IV: Dictionary = {
-	"background": Palette.BACKGROUND,
+	"background": [PURPLE_DEEP, Palette.BACKGROUND, PURPLE_BRIGHT],
 	"sidebar": Palette.PANEL,
 	"radius": 16,
 	"badge": true,
@@ -130,7 +167,7 @@ const LEVELS: Array[Dictionary] = [
 		"dock": PANEL_OPAQUE,
 		"dock_line": Palette.PANEL_BORDER,
 		"mono": false,
-		"dashboard": DASHBOARD,
+		"dashboard": DASHBOARD_LIGHT,
 		"look": LOOK_I,
 		"timing": TIMING,
 	},

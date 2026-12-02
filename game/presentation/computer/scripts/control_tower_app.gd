@@ -2,7 +2,8 @@ extends PanelContainer
 ## The "Torre de control" dashboard the player is building (GDD 1.1.0 figure 2):
 ## sidebar, title, four metric cards and seven status cards. It is assembled part by
 ## part from the received progress. The structure and the texts are the same at every
-## tool level; [method set_style] repaints the same nodes (corners, badge, sparkles).
+## tool level; [method set_style] repaints the same nodes (background, corners, badge,
+## sparkles).
 ## Every color comes from the theme palette (team comment of 2/12).
 
 const GradientPanel = preload("res://game/presentation/computer/scripts/gradient_panel.gd")
@@ -297,7 +298,7 @@ func _label(text: String, size_px: int, role: StringName, bold: bool = false) ->
 # --- Painting (every level change) ----------------------------------------------
 
 func _apply_style() -> void:
-	add_theme_stylebox_override(&"panel", _box(_look["background"], 0))
+	add_theme_stylebox_override(&"panel", _fill_box(_look["background"]))
 	var side_box: StyleBoxFlat = _box(_look["sidebar"], 0)
 	side_box.border_color = _colors[&"sidebar_line"]
 	side_box.border_width_right = 1
@@ -364,6 +365,27 @@ func _card_box(bg: Color, border: Color) -> StyleBoxFlat:
 	style.content_margin_top = 6
 	style.content_margin_bottom = 8
 	return style
+
+
+## Plain color for one stop; a soft diagonal gradient texture for more (III, IV).
+func _fill_box(stops: Array) -> StyleBox:
+	if stops.size() <= 1:
+		return _box(stops[0] if not stops.is_empty() else Color.WHITE, 0)
+	var gradient := Gradient.new()
+	var offsets := PackedFloat32Array()
+	for i in stops.size():
+		offsets.append(float(i) / float(stops.size() - 1))
+	gradient.offsets = offsets
+	gradient.colors = PackedColorArray(stops)
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 256
+	texture.height = 256
+	texture.fill_from = Vector2.ZERO
+	texture.fill_to = Vector2.ONE
+	var box := StyleBoxTexture.new()
+	box.texture = texture
+	return box
 
 
 func _box(color: Color, radius: int) -> StyleBoxFlat:

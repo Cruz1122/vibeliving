@@ -588,15 +588,28 @@ func _test_tool_styles_palette() -> void:
 		for key: StringName in colors:
 			if not _in_palette(colors[key]):
 				off.append(key)
-		for key in ["background", "sidebar"]:
-			if not _in_palette(tool["look"][key]):
-				off.append(key)
+		for stop: Color in tool["look"]["background"]:
+			if not _in_palette(stop):
+				off.append("background %s" % stop)
+		if not _in_palette(tool["look"]["sidebar"]):
+			off.append("sidebar")
 		for key in ["chrome", "dock", "dock_line"]:
 			if not _in_palette(tool[key]):
 				off.append(key)
 		_check(off.is_empty(), "%s: every interface color is from the palette, off: %s" % [name, off])
-		_check(tool["look"]["background"] is Color and tool["look"]["sidebar"] is Color, "%s: plain background and sidebar, no gradient" % name)
+		_check(tool["look"]["sidebar"] is Color, "%s: plain sidebar" % name)
 		_check(tool["timing"] == ToolStyles.LEVELS[0]["timing"], "%s: the timing bar is the same at every level" % name)
+	# GDD table 10 / VIB-020, sober: I light, II dark, III and IV soft purple gradients.
+	var backgrounds: Array = []
+	for level in 4:
+		backgrounds.append(ToolStyles.LEVELS[level]["look"]["background"])
+	_check(backgrounds[0].size() == 1 and _luminance(backgrounds[0][0]) > 0.75, "I is light and plain (GDD table 10)")
+	_check(backgrounds[1].size() == 1 and _luminance(backgrounds[1][0]) < 0.03, "II is dark and plain (GDD table 10)")
+	_check(backgrounds[2].size() >= 2 and backgrounds[3].size() >= 2, "III and IV have a gradient (GDD table 10)")
+	_check(_spread(backgrounds[3]) > _spread(backgrounds[2]), "the gradient of IV is more intense than the one of III")
+	for level in [2, 3]:
+		for stop: Color in backgrounds[level]:
+			_check(stop.h > 0.68 and stop.h < 0.80 and stop.s < 0.5, "%s: gradient stop %s is a soft purple (h %.2f s %.2f), no rainbow" % [LEVEL_NAMES[level], stop, stop.h, stop.s])
 	_check(ToolStyles.LEVELS[1]["mono"] and not ToolStyles.LEVELS[0]["mono"] and not ToolStyles.LEVELS[2]["mono"] and not ToolStyles.LEVELS[3]["mono"], "only II uses the terminal font")
 	_check(ToolStyles.LEVELS[3]["look"]["sparkles"] and not ToolStyles.LEVELS[2]["look"]["sparkles"], "only IV looks over-generated")
 	var badges: Array[bool] = []
@@ -618,7 +631,8 @@ func _test_tool_styles_palette() -> void:
 		screen.set_tool_level(level)
 		await process_frame
 		var name: String = LEVEL_NAMES[level]
-		_check(app.get_theme_stylebox(&"panel") is StyleBoxFlat, "level %s paints its background plain" % name)
+		var gradient: bool = backgrounds[level].size() > 1
+		_check((app.get_theme_stylebox(&"panel") is StyleBoxTexture) == gradient, "level %s paints its background %s" % [name, "with a gradient" if gradient else "plain"])
 		_check((screen.get_node("%Monitor").theme != null) == ToolStyles.LEVELS[level]["mono"], "level %s font" % name)
 		_check(app.find_child("Badge", true, false).visible == badges[level], "level %s badge shown: %s" % [name, badges[level]])
 		var off: Array = _off_palette(screen.get_node("%Monitor"))
@@ -650,7 +664,7 @@ func _in_palette(color: Color) -> bool:
 		return true
 	for allowed: Color in [Palette.BACKGROUND, Palette.PANEL, Palette.PANEL_BORDER, Palette.BUTTON,
 			Palette.BUTTON_HOVER, Palette.BUTTON_PRESSED, Palette.ACCENT, Palette.TEXT, Palette.TEXT_MUTED,
-			Palette.TRACK, Palette.OUTLINE]:
+			Palette.TRACK, Palette.OUTLINE] + ToolStyles.SURFACES:
 		if absf(color.r - allowed.r) < 0.003 and absf(color.g - allowed.g) < 0.003 and absf(color.b - allowed.b) < 0.003:
 			return true
 	return false
@@ -670,7 +684,14 @@ func _off_palette(node: Node) -> Array:
 				continue
 			var box: StyleBox = control.get_theme_stylebox(box_name)
 			if box is StyleBoxTexture:
-				off.append("%s/%s gradient" % [control.name, box_name])
+				# Only the dashboard background of III and IV may be a gradient.
+				var texture: GradientTexture2D = (box as StyleBoxTexture).texture as GradientTexture2D
+				if not control.name.begins_with("ControlTowerApp") or texture == null:
+					off.append("%s/%s gradient" % [control.name, box_name])
+				else:
+					for color: Color in texture.gradient.colors:
+						if not _in_palette(color):
+							off.append("%s/%s gradient %s" % [control.name, box_name, color])
 			elif box is StyleBoxFlat:
 				var flat: StyleBoxFlat = box
 				if flat.draw_center and not _in_palette(flat.bg_color):
@@ -837,18 +858,18 @@ func _test_dashboard_contrast() -> void:
 		var c: Dictionary = ToolStyles.LEVELS[level]["dashboard"]
 		var look: Dictionary = ToolStyles.LEVELS[level]["look"]
 		var worst: Dictionary = {}
-		var stop: Color = look["background"]
-		var card: Color = _over(c[&"card"], stop)
-		_worst(worst, "texto/tarjeta", _contrast(c[&"ink"], card))
-		_worst(worst, "texto tenue/tarjeta", _contrast(c[&"ink_muted"], card))
-		_worst(worst, "positivo/tarjeta", _contrast(c[&"positive"], card))
-		_worst(worst, "texto/fondo", _contrast(c[&"bg_ink"], stop))
-		_worst(worst, "título/fondo", minf(_contrast(c[&"title_start"], stop), _contrast(c[&"title_end"], stop)))
-		var side: Color = _over(look["sidebar"], stop)
-		_worst(worst, "menú/lateral", _contrast(c[&"side_ink"], side))
-		_worst(worst, "menú tenue/lateral", _contrast(c[&"side_muted"], side))
-		_worst(worst, "menú elegido", _contrast(c[&"side_accent"], side))
-		_worst(worst, "borde del menú elegido", _contrast(c[&"side_selected"], side))
+		for stop: Color in look["background"]:
+			var card: Color = _over(c[&"card"], stop)
+			_worst(worst, "texto/tarjeta", _contrast(c[&"ink"], card))
+			_worst(worst, "texto tenue/tarjeta", _contrast(c[&"ink_muted"], card))
+			_worst(worst, "positivo/tarjeta", _contrast(c[&"positive"], card))
+			_worst(worst, "texto/fondo", _contrast(c[&"bg_ink"], stop))
+			_worst(worst, "título/fondo", minf(_contrast(c[&"title_start"], stop), _contrast(c[&"title_end"], stop)))
+			var side: Color = _over(look["sidebar"], stop)
+			_worst(worst, "menú/lateral", _contrast(c[&"side_ink"], side))
+			_worst(worst, "menú tenue/lateral", _contrast(c[&"side_muted"], side))
+			_worst(worst, "menú elegido", _contrast(c[&"side_accent"], side))
+			_worst(worst, "borde del menú elegido", _contrast(c[&"side_selected"], side))
 		_worst(worst, "letra del logo", _contrast(c[&"logo_ink"], c[&"brand"]))
 		_worst(worst, "insignia", _contrast(c[&"badge_ink"], c[&"badge"]))
 		_worst(worst, "botón Ver", _contrast(c[&"on_button"], c[&"button"]))
@@ -1153,6 +1174,16 @@ func _average(colors: Array) -> Color:
 	for color: Color in colors:
 		sum += color
 	return sum / float(maxi(colors.size(), 1))
+
+
+## Largest luminance difference between the stops of a gradient.
+func _spread(colors: Array) -> float:
+	var low: float = INF
+	var high: float = -INF
+	for color: Color in colors:
+		low = minf(low, _luminance(color))
+		high = maxf(high, _luminance(color))
+	return high - low
 
 
 func _saturation(colors: Array) -> float:
