@@ -50,6 +50,12 @@ const CONCRETE := Color(0.678, 0.694, 0.714)      # ADB1B6 shop floor
 const GRAPHITE := Color(0.259, 0.29, 0.31)        # 424A4F furniture frames
 const STONE := Color(0.89, 0.875, 0.827)          # E3DFD3 building
 const BRONZE := Color(0.557, 0.463, 0.302)        # 8E764D building profiles
+## Fictional Admiria's brand (news screen): a parody of a big chip maker's look
+## (its green, an eye of curves, wide capitals) with its own shapes and never its
+## name.
+const ADMIRIA_GREEN := Color(0.463, 0.725, 0.0)   # 76B900 logo plate
+const ADMIRIA_INK := Color(0.96, 0.97, 0.94)      # the eye drawn on the plate
+const LOGO_ENERGY := 1.0
 
 ## Every set this script can build, in the order of the ending.
 const SETS: Array[StringName] = [
@@ -475,13 +481,8 @@ func _build_news() -> void:
 	for side: float in [-1.0, 1.0]:
 		_glow(Vector3(0.16, 0.5, 0.05), Vector3(side * 0.15, -0.36, 0), ERROR_RED, 2.2, Vector3(0, 0, -side * 45.0), arrow)
 	_d["arrow"] = arrow
-	var logo_center := Vector3(1.65, 2.72, -3.8)
-	var logo := _glow_cyl(0.8, 0.08, logo_center, Palette.CONTROL_TOWER_START, 1.3, 6, Vector3(90, 0, 0))
-	_d["logo_mat"] = logo.material_override
-	_cyl(0.6, 0.6, 0.1, logo_center + Vector3(0, 0, 0.02), Color(0.2, 0.08, 0.35), 6, Vector3(90, 0, 0))
-	_text("A", logo_center + Vector3(0, 0.02, 0.09), 0.72, Palette.TEXT)
-	_text("ADMIRIA", Vector3(1.65, 3.92, -3.83), 0.36, Palette.TEXT)
-	var stamp := _node(_into, Vector3(1.65, 2.45, -3.62), Vector3(0, 0, -12))
+	_admiria_logo(Vector3(1.65, 2.85, -3.8), 3.92)
+	var stamp := _node(_into, Vector3(1.65, 1.95, -3.62), Vector3(0, 0, -12))
 	for edge: Array in [[Vector3(2.7, 0.07, 0.03), Vector3(0, 0.32, 0)], [Vector3(2.7, 0.07, 0.03), Vector3(0, -0.32, 0)],
 			[Vector3(0.07, 0.7, 0.03), Vector3(-1.32, 0, 0)], [Vector3(0.07, 0.7, 0.03), Vector3(1.32, 0, 0)]]:
 		_glow(edge[0], edge[1], ERROR_RED, 2.0, Vector3.ZERO, stamp)
@@ -531,6 +532,59 @@ func _build_news() -> void:
 	_light(Vector3(-4.0, 3.2, -2.6), Palette.CONTROL_TOWER_START, 1.6, 7.0)
 	_light(Vector3(4.0, 3.2, -2.6), Palette.CONTROL_TOWER_END, 1.4, 7.0)
 	_d["screen_light"] = _light(Vector3(0, 2.6, -3.0), Palette.BUTTON, 1.2, 5.0)
+
+
+## Admiria's logo on the news screen: a green hexagonal plate with an eye made
+## of concentric curves (two lids, two open iris rings turned like a spiral, a
+## pupil) and the wide uppercase wordmark above it at height `wordmark_y`.
+func _admiria_logo(center: Vector3, wordmark_y: float) -> Node3D:
+	var logo := _node(_into, center)
+	logo.name = "AdmiriaLogo"
+	var tile := _glow_cyl(0.66, 0.08, Vector3.ZERO, ADMIRIA_GREEN, LOGO_ENERGY, 6, Vector3(90, 0, 0), logo)
+	tile.name = "Tile"
+	_d["logo_mat"] = tile.material_override
+	var ink := _glow_mat(ADMIRIA_INK, 1.0)
+	ink.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var front := 0.05
+	_eye_arc(logo, "EyeArcTop", Vector3(0, -0.38, front), 0.62, 0.07, 38.0, 142.0, ink)
+	_eye_arc(logo, "EyeArcBottom", Vector3(0, 0.38, front), 0.62, 0.07, 218.0, 322.0, ink)
+	_eye_arc(logo, "EyeArcIris", Vector3(0, 0, front), 0.19, 0.05, 70.0, 340.0, ink, true)
+	_eye_arc(logo, "EyeArcInner", Vector3(0, 0, front), 0.11, 0.04, 250.0, 520.0, ink, true)
+	var pupil := _add_mesh(_cyl_mesh(0.045, 0.045, 0.02, 8), Vector3(0, 0, front), ink, Vector3(90, 0, 0), logo)
+	pupil.name = "Pupil"
+	# Wide capitals: the bold font stretched sideways, with a little letter spacing.
+	var wide := FontVariation.new()
+	wide.variation_embolden = 0.8
+	wide.spacing_glyph = 4
+	var word := _text("ADMIRIA", Vector3(0, wordmark_y - center.y, -0.03), 0.34, Palette.TEXT, Vector3.ZERO, logo)
+	word.name = "Wordmark"
+	word.font = wide
+	word.scale.x = 1.4
+	return logo
+
+
+## One curved stroke of the Admiria eye: a flat low-poly ring segment around
+## `at` (in the XY plane of `parent`), from `from_deg` to `to_deg`.
+func _eye_arc(parent: Node3D, part: String, at: Vector3, radius: float, width: float, from_deg: float, to_deg: float, mat: Material, ring: bool = false) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.BACK)
+	var segments := maxi(4, int(absf(to_deg - from_deg) / 15.0))
+	var inner := radius - width * 0.5
+	var outer := radius + width * 0.5
+	for i in segments:
+		var a := deg_to_rad(lerpf(from_deg, to_deg, float(i) / segments))
+		var b := deg_to_rad(lerpf(from_deg, to_deg, float(i + 1) / segments))
+		var quad: Array[Vector3] = [Vector3(cos(a), sin(a), 0) * inner, Vector3(cos(a), sin(a), 0) * outer,
+			Vector3(cos(b), sin(b), 0) * outer, Vector3(cos(b), sin(b), 0) * inner]
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			st.add_vertex(quad[k])
+	var arc := _add_mesh(st.commit(), at, mat, Vector3.ZERO, parent)
+	arc.name = part
+	arc.set_meta(&"radius", radius)
+	if ring:
+		arc.set_meta(&"ring", true)
+	return arc
 
 
 ## S11, beat 1: the stalled office with every screen in error.
@@ -1716,7 +1770,7 @@ func _animate_news(d: Dictionary, p: float) -> void:
 	stamp.scale = Vector3.ONE * lerpf(2.0, 1.0, pop * pop)
 	(d["screen_light"] as OmniLight3D).light_color = Palette.BUTTON.lerp(ERROR_RED, crash)
 	var logo: StandardMaterial3D = d["logo_mat"]
-	logo.emission_energy_multiplier = 1.3 * (1.0 - 0.6 * crash)
+	logo.emission_energy_multiplier = LOGO_ENERGY * (1.0 - 0.6 * crash)
 	for mat: StandardMaterial3D in d["side_mats"]:
 		mat.emission = Palette.CONTROL_TOWER_END.lerp(ERROR_RED, crash)
 		mat.emission_energy_multiplier = 1.3 * (_pulse if crash > 0.5 else 1.0)
