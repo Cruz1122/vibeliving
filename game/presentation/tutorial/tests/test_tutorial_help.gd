@@ -4,6 +4,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://game/presentation/tutorial/tests/test_tutorial_help.gd
 
 const HelpScene: PackedScene = preload("res://game/presentation/tutorial/tutorial_help.tscn")
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const TextsStub = preload("res://game/presentation/tutorial/stubs/tutorial_texts_stub.gd")
 const SIZES: Array[Vector2] = [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]
 const STEP_1: StringName = &"step_01_movement_phone"
@@ -28,6 +29,7 @@ func _initialize() -> void:
 	await _test_targets()
 	await _test_scale_and_motion()
 	await _test_layout_sizes()
+	await _test_palette()
 	_test_texts_reveal_no_ending()
 	if _failures == 0:
 		print("PASS test_tutorial_help")
@@ -302,6 +304,34 @@ func _test_layout_sizes() -> void:
 				_check(help.is_text_fully_visible(), "no text is cut: %s" % tag)
 				help.hide_help()
 			made[0].free()
+
+
+## Team feedback of 2/12: short palette, no yellow, thin borders, light highlight.
+func _test_palette() -> void:
+	var made: Array = await _make()
+	var frame: Control = made[0]
+	var help: Control = made[1]
+	var target := Control.new()
+	target.position = Vector2(700, 940)
+	target.size = Vector2(520, 110)
+	frame.add_child(target)
+	help.show_help(STEP_1, [target])
+	await _frames(3)
+	var card := (help.get_node("Card") as PanelContainer).get_theme_stylebox(&"panel") as StyleBoxFlat
+	_check(card.border_color == Palette.PANEL_BORDER and _max_border(card) <= 2, "the card has a thin PANEL_BORDER border")
+	_check(card.bg_color == Palette.PANEL, "the card uses the PANEL fill")
+	_check((help.get_node("%Badge") as Label).get_theme_color(&"font_color") == Palette.TEXT_MUTED, "«Paso n de 9» is muted text, not yellow")
+	var ring: StyleBoxFlat = help._ring_style
+	_check(Color(ring.border_color, 1.0) == Palette.TEXT_MUTED and _max_border(ring) <= 2, "the highlight is a thin light border")
+	var pill: StyleBoxFlat = help._label_style
+	_check(pill.bg_color == Palette.PANEL and pill.border_color == Palette.PANEL_BORDER and _max_border(pill) <= 2, "target labels use the panel colors with a thin border")
+	help.complete_help(STEP_1)
+	_check((help.get_node("%Badge") as Label).get_theme_color(&"font_color") != Palette.BRAND_YELLOW, "the done badge is not yellow")
+	made[0].free()
+
+
+func _max_border(box: StyleBoxFlat) -> int:
+	return maxi(maxi(box.border_width_left, box.border_width_right), maxi(box.border_width_top, box.border_width_bottom))
 
 
 func _test_texts_reveal_no_ending() -> void:
