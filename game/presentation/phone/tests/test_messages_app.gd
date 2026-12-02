@@ -25,6 +25,13 @@ func _initialize() -> void:
 	await _test_long_project_names()
 	await _test_layout()
 	await _test_playground()
+	await _test_compose_hides_known_clients()
+	await _test_requests_skip_known_clients()
+	await _test_no_waiting_state()
+	await _test_no_contracts_row()
+	await _test_unread_preview_hidden()
+	await _test_stub_replies_arrive_later()
+	await _test_palette()
 	if _failures == 0:
 		print("test_messages_app: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -92,13 +99,12 @@ func _test_outreach() -> void:
 	var mine: Array[Dictionary] = phone.get_chat_messages().filter(func(m: Dictionary) -> bool: return m["from_player"])
 	_check(mine.size() == 1 and mine[0]["sender"] == "Tía Marta" and phone.outreach_texts.has(mine[0]["body"]), "the thread gets one offer of services picked from the placeholder list")
 	_check(app.get_open_conversation() == "Tía Marta" and app.find_child("Line_%s" % mine[0]["id"], true, false) != null, "Enviar opens the thread with the player's message in it")
-	_check(phone.get_clients()[0]["pending"] and app.find_child("WaitingReply", true, false) != null, "the thread waits for the client's answer")
+	_check(phone.get_clients()[0]["pending"] and app.find_child("WaitingReply", true, false) == null, "the client answers later, with no visible wait in the thread (comment of 2/12)")
 	_check(app.get_outreach_button().disabled, "the thread cannot send again while waiting")
 	app.get_outreach_button().pressed.emit()
 	app.close_conversation()
 	app.open_section(&"compose")
-	_check(app.get_compose_button(&"k1").disabled and app.get_compose_button(&"k1").text == "Enviado", "Redactar shows the client waiting")
-	app.get_compose_button(&"k1").pressed.emit()
+	_check(app.get_compose_row(&"k1") == null and app.get_compose_row(&"k2") != null, "a client with a conversation leaves Redactar")
 	_check(asked == [&"k1"], "a waiting client emits nothing else")
 	phone.show_client(&"k1", "Tía Marta", 10, false)
 	_check(phone.get_clients()[0]["pending"], "refreshing the client keeps the wait")
@@ -176,7 +182,7 @@ func _test_retry_old_client() -> void:
 	_check(bar != null and bar.visible and _texts(bar).has("Cliente antiguo · Relación: Buena (72/100)"), "the old client's chat shows the relationship next to the retry")
 	_check((app.find_child("Subtitle", true, false) as Label).text == "Relación: Buena (72/100)", "the chat header shows the relationship")
 	app.get_outreach_button().pressed.emit()
-	_check(asked == [&"k2"] and app.find_child("WaitingReply", true, false) != null, "retrying from the chat emits outreach_requested and waits")
+	_check(asked == [&"k2"] and app.find_child("WaitingReply", true, false) == null, "retrying from the chat emits outreach_requested, with no visible wait")
 	app.close_conversation()
 	app.open_conversation("Desconocido")
 	_check(not app.find_child("OutreachBar", true, false).visible and app.find_child("Composer", true, false).visible, "a chat with a client the domain did not list cannot offer services")
@@ -203,7 +209,7 @@ func _test_requests() -> void:
 	_check(app.get_conversation_row("Startup Disruptiva") == null, "the request is not in Chats")
 	app.open_section(&"requests")
 	var row: Button = app.get_conversation_row("Startup Disruptiva")
-	_check(row != null and row.find_child("OfferTag", true, false) != null, "Solicitudes lists the client who wrote first, with its offer")
+	_check(row != null and row.find_child("OfferTag", true, false) == null and row.find_child("Badge", true, false) != null, "Solicitudes lists the client who wrote first; unread, it only shows the counter")
 	_check(_texts(_tab(app, &"requests")).has("1"), "the Solicitudes tab counts the unread requests")
 	row.pressed.emit()
 	_check(opened == [&"q1"] and app.find_child("Offer_o5", true, false) != null, "opening the request reports it and shows the offer card")
@@ -229,7 +235,9 @@ func _test_stub() -> void:
 	var phone: Control = _spawn(PHONE_PATH)
 	await process_frame
 	var stub: Node = STUB_SCRIPT.new()
-	stub.reply_delay = 0.0
+	stub.reply_delay_min = 0.0
+	stub.reply_delay_max = 0.0
+	stub.offer_delay_max = 0.0
 	stub.rng_seed = 7
 	root.add_child(stub)
 	stub.bind_phone(phone)
@@ -349,6 +357,7 @@ func _test_layout() -> void:
 		holder.add_child(phone)
 		phone.set_company_stage(&"startup")
 		phone.show_client(&"k1", "Gimnasio Músculo Fino con un nombre larguísimo", 55, true)
+		phone.show_client(&"k2", "Ferretería El Tornillo con un nombre larguísimo", 40, true)   # no chat: in Redactar
 		phone.add_chat_message(&"c1", "Gimnasio Músculo Fino con un nombre larguísimo", "Hola")
 		phone.show_contract(&"p1", "Gimnasio Músculo Fino con un nombre larguísimo", "Un proyecto con un nombre larguísimo que no cabe", 1, "Un plazo larguísimo de varios días", 1, 0, 1, 1, &"active")
 		phone.open_app(&"chateo")
@@ -361,7 +370,7 @@ func _test_layout() -> void:
 		_check(tabs.get_global_rect().end.x <= app.get_global_rect().end.x + 0.5, "%dx%d: the three tabs fit" % [size.x, size.y])
 		app.open_section(&"compose")
 		await process_frame
-		_check(app.get_compose_button(&"k1").get_global_rect().end.x <= right, "%dx%d: the Enviar button fits next to a long name" % [size.x, size.y])
+		_check(app.get_compose_button(&"k2").get_global_rect().end.x <= right, "%dx%d: the Enviar button fits next to a long name" % [size.x, size.y])
 		holder.free()
 
 
@@ -374,6 +383,222 @@ func _test_playground() -> void:
 	playground.get_node("%NewRequest").pressed.emit()
 	_check(phone.get_contract_offers().size() == offers + 1, "the playground button brings a message request with its offer")
 	playground.free()
+
+
+## Comment of 2/12 (Alejandro): Redactar does not list clients you already have a
+## conversation with (messages, offers or projects); you write to them from their chat.
+func _test_compose_hides_known_clients() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	phone.set_company_stage(&"startup")
+	await process_frame
+	phone.show_client(&"k1", "Tía Marta")
+	phone.show_client(&"k2", "Panadería La Miga", 72, true)
+	phone.show_client(&"k3", "Cliente S.A.", 28, true)
+	phone.show_client(&"k4", "Startup Disruptiva")
+	phone.show_client(&"k5", "Ferretería El Tornillo", 55, true)
+	phone.add_chat_message(&"c1", "Panadería La Miga", "Gracias por la landing.")
+	phone.show_contract_offer(&"o1", "Cliente S.A.", "Una app", 900, "Mañana")
+	phone.add_message_request(&"q1", &"k4", "Hola, ¿haces apps?")
+	phone.show_contract(&"p1", "Ferretería El Tornillo", "Inventario", 900, "Lunes", 30, 0, 50, 2, &"active")
+	phone.open_app(&"chateo")
+	var app: Control = _app(phone)
+	app.open_section(&"compose")
+	_check(app.get_compose_row(&"k1") != null, "Redactar lists a client with no conversation")
+	for id: StringName in [&"k2", &"k3", &"k4", &"k5"]:
+		_check(app.get_compose_row(id) == null, "Redactar hides %s, who already has a conversation" % id)
+	app.open_conversation("Panadería La Miga")
+	_check(app.get_outreach_button() != null and app.get_outreach_button().is_visible_in_tree(), "a known client is still reached from its chat")
+	phone.free()
+
+
+## Comment of 2/12: Solicitudes does not list clients you already have a conversation with.
+func _test_requests_skip_known_clients() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	phone.set_company_stage(&"startup")
+	await process_frame
+	phone.show_client(&"k1", "Panadería La Miga", 72, true)
+	phone.show_client(&"k2", "Veterinaria Patitas")
+	phone.add_chat_message(&"c1", "Panadería La Miga", "Gracias por la landing.", false)
+	phone.add_message_request(&"q1", &"k1", "Tengo otro proyecto para ti.")
+	phone.add_message_request(&"q2", &"k2", "Hola, nos hablaron de ti.")
+	phone.open_app(&"chateo")
+	var app: Control = _app(phone)
+	app.open_section(&"requests")
+	_check(app.get_conversation_row("Panadería La Miga") == null, "a client you already talk to is not in Solicitudes")
+	_check(app.get_conversation_row("Veterinaria Patitas") != null, "a client who writes first with no history is in Solicitudes")
+	app.open_section(&"chats")
+	_check(app.get_conversation_row("Panadería La Miga") != null, "its new message goes to its chat in Chats")
+	phone.free()
+
+
+## Comment of 2/12: Mensajes shows no "Enviando…" or waiting state.
+func _test_no_waiting_state() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	var chosen: Array = []
+	phone.chat_reply_chosen.connect(func(id: StringName, index: int) -> void: chosen.append([id, index]))
+	phone.show_client(&"k1", "Tía Marta")
+	phone.add_chat_message(&"c1", "Cliente S.A.", "¿Ya está la app?")
+	phone.set_reply_options(&"c1", PackedStringArray(["¡Hola! Cuéntame más.", "Te escribo en un rato."]))
+	phone.open_app(&"chateo")
+	var app: Control = _app(phone)
+	app.open_conversation("Cliente S.A.")
+	var buttons: Array[Button] = app.get_reply_buttons()
+	_check(buttons.size() == 2, "the reply options show")
+	buttons[0].pressed.emit()
+	_check(chosen.size() == 1, "picking an option emits the intent")
+	for word in ["Enviando", "Esperando", "esperando", "Enviado"]:
+		_check(_mentions(app, word) == "", "no visible '%s' after picking a reply (found: %s)" % [word, _mentions(app, word)])
+	_check(not (app.find_child("Replies", true, false) as Control).visible, "the options go away at once")
+	app.close_conversation()
+	app.open_section(&"compose")
+	app.get_compose_button(&"k1").pressed.emit()
+	for word in ["Enviando", "Esperando", "esperando", "Enviado"]:
+		_check(_mentions(app, word) == "", "no visible '%s' after offering services (found: %s)" % [word, _mentions(app, word)])
+	phone.free()
+
+
+## Comment of 2/12: the "Contratos" item is gone from the Chats list.
+func _test_no_contracts_row() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	phone.add_chat_message(&"c1", "Panadería La Miga", "Hola")
+	phone.show_contract_offer(&"o1", "Cliente S.A.", "Una app", 900, "Mañana")
+	phone.show_contract(&"p1", "Panadería La Miga", "Landing", 1200, "Hoy, 18:00", 20, 5, 70, 1, &"active")
+	phone.open_app(&"chateo")
+	var app: Control = _app(phone)
+	_check(app.find_child("ContractsRow", true, false) == null, "Chats has no Contratos item")
+	_check(app.get_project_row(&"p1") != null, "the projects stay nested under their client")
+	app.get_project_row(&"p1").pressed.emit()
+	_check(app.is_contracts_open(), "a nested project still opens its card")
+	phone.free()
+
+
+## Comment of 2/12: a chat with unread messages shows only the unread counter, not what
+## arrived (no "Oferta", no "contrato", no text), so the player has to open it.
+func _test_unread_preview_hidden() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	phone.add_chat_message(&"c1", "Cliente S.A.", "Te mando el contrato de la app.")
+	phone.show_contract_offer(&"o1", "Cliente S.A.", "Una app de contratos", 900, "Mañana")
+	phone.add_chat_message(&"c2", "Panadería La Miga", "Gracias por la landing.", false)
+	phone.open_app(&"chateo")
+	var app: Control = _app(phone)
+	var row: Button = app.get_conversation_row("Cliente S.A.")
+	var shown: String = " ".join(_texts(row))
+	_check(row.find_child("Badge", true, false) != null and _texts(row.find_child("Badge", true, false)).has("1"), "the unread chat shows its counter")
+	for word in ["Oferta", "oferta", "contrato", "Contrato", "app"]:
+		_check(not shown.contains(word), "the unread chat preview does not say '%s' (%s)" % [word, shown])
+	_check(row.find_child("OfferTag", true, false) == null, "no Oferta tag while unread")
+	var read_row: Button = app.get_conversation_row("Panadería La Miga")
+	_check(_texts(read_row).has("Gracias por la landing."), "a read chat keeps its preview")
+	phone.set_chat_message_read(&"c1", true)
+	row = app.get_conversation_row("Cliente S.A.")
+	_check(row.find_child("Badge", true, false) == null and _mentions(row, "Oferta") != "", "once read, the preview comes back")
+	phone.free()
+
+
+## Comment of 2/12 ("expansión temporal"): the stub answers some time after the outreach,
+## not right away, and several answers can arrive together or interleaved.
+func _test_stub_replies_arrive_later() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	var stub: Node = STUB_SCRIPT.new()
+	stub.reply_delay_min = 0.2
+	stub.reply_delay_max = 0.6
+	stub.offer_delay_max = 0.3
+	stub.rng_seed = 11
+	stub.new_client_interest = 1.0
+	stub.interest_at_zero = 1.0
+	stub.interest_at_full = 1.0
+	root.add_child(stub)
+	stub.bind_phone(phone)
+	var clients: Array[Dictionary] = phone.get_clients()
+	var order: Array[String] = []
+	phone.outreach_requested.connect(func(_id: StringName) -> void: pass)
+	for client in clients.slice(0, 3):
+		phone.open_app(&"chateo")
+		_app(phone).open_section(&"compose")
+		_app(phone).get_compose_button(client["id"]).pressed.emit()
+		_app(phone).close_conversation()
+	await process_frame
+	await process_frame
+	var replies := func() -> Array[Dictionary]:
+		return phone.get_chat_messages().filter(func(m: Dictionary) -> bool: return not m["from_player"])
+	_check(replies.call().is_empty(), "no answer arrives right after sending")
+	var delays: Array = stub.get_last_delays()
+	_check(delays.size() == 3 and delays.min() >= 0.2 and delays.max() <= 0.6, "each answer gets its own delay inside the range (%s)" % [delays])
+	_check(delays[0] != delays[1] or delays[1] != delays[2], "the delays differ, so answers arrive at different times")
+	await create_timer(1.2).timeout
+	_check(replies.call().size() == 3, "every client answered later")
+	_check(phone.get_contract_offers().size() == 3, "the offers arrive after their answers")
+	stub.free()
+	phone.free()
+
+
+## Shared palette of 2/12: no yellow, orange, teal, blue, pink or red in Mensajes; thin
+## borders (the app icon in the header is drawn, not a style, and stays).
+func _test_palette() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	phone.set_company_stage(&"startup")
+	await process_frame
+	phone.show_client(&"k1", "Tía Marta")
+	phone.show_client(&"k2", "Veterinaria Patitas")
+	phone.add_chat_message(&"c1", "Cliente S.A.", "Hola")
+	phone.set_reply_options(&"c1", PackedStringArray(["¡Hola!", "Luego."]))
+	phone.show_contract_offer(&"o1", "Cliente S.A.", "Una app", 900, "Mañana")
+	phone.show_contract(&"p1", "Cliente S.A.", "Landing", 1200, "Hoy, 18:00", 20, 5, 70, 1, &"active")
+	phone.add_message_request(&"q1", &"k2", "Hola, ¿haces apps?")
+	phone.open_app(&"chateo")
+	var app: Control = _app(phone)
+	var views := {"Chats": func() -> void: app.open_section(&"chats"),
+		"Redactar": func() -> void: app.open_section(&"compose"),
+		"Solicitudes": func() -> void: app.open_section(&"requests"),
+		"chat": func() -> void: app.open_conversation("Cliente S.A."),
+		"chat without options": func() -> void: app.close_conversation(); app.open_conversation("Veterinaria Patitas")}
+	for view: String in views:
+		views[view].call()
+		await process_frame
+		var found: PackedStringArray = _loud_styles(app)
+		_check(found.is_empty(), "%s: only the shared palette and thin borders (%s)" % [view, ", ".join(found.slice(0, 6))])
+	phone.free()
+	phone = _spawn(PHONE_PATH)
+	await process_frame
+	phone.add_chat_message(&"c9", "Cliente S.A.", "Hola")
+	var banner: Node = phone.find_child("NotificationBanner", true, false)
+	var banner_style: StyleBoxFlat = (banner as Control).get_theme_stylebox(&"normal") as StyleBoxFlat
+	_check(banner_style != null and not _is_loud(banner_style.border_color) and banner_style.border_width_top <= 2, "the phone banner has no yellow border (%s)" % [banner_style.border_color if banner_style else null])
+	phone.free()
+
+
+## Styles with a forbidden accent color or a border thicker than 2 px.
+func _loud_styles(node: Node) -> PackedStringArray:
+	var found := PackedStringArray()
+	if node is Control and (node as Control).is_visible_in_tree():
+		var control := node as Control
+		for slot: StringName in [&"panel", &"normal", &"hover", &"pressed", &"focus", &"disabled"]:
+			if not control.has_theme_stylebox_override(slot):
+				continue
+			var style := control.get_theme_stylebox(slot) as StyleBoxFlat
+			if style == null:
+				continue
+			var widths: Array[int] = [style.border_width_left, style.border_width_top, style.border_width_right, style.border_width_bottom]
+			if _is_loud(style.bg_color) or (widths.max() > 0 and _is_loud(style.border_color)):
+				found.append("%s.%s color" % [control.name, slot])
+			if widths.max() > 2 and style.border_color.a > 0.0:
+				found.append("%s.%s %d px" % [control.name, slot, widths.max()])
+		if control.has_theme_color_override(&"font_color") and _is_loud(control.get_theme_color(&"font_color")):
+			found.append("%s text" % control.name)
+	for child in node.get_children():
+		found.append_array(_loud_styles(child))
+	return found
+
+
+## Saturated colors outside the brand purple and the action green.
+func _is_loud(color: Color) -> bool:
+	if color.a < 0.05 or color.s < 0.3 or color.v < 0.25:
+		return false
+	return not ((color.h >= 0.25 and color.h <= 0.45) or (color.h >= 0.66 and color.h <= 0.85))
 
 
 # --- Helpers -------------------------------------------------------------------
