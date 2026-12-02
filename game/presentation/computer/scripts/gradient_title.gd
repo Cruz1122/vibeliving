@@ -1,6 +1,6 @@
 extends Control
-## Text drawn with a left-to-right color gradient, one glyph at a time
-## ("Torre de control": #D63AF9 -> #22D3EE, see theme/scripts/palette.gd).
+## Text drawn with a left-to-right color gradient, one glyph at a time. The
+## dashboard paints it in one color of the palette (team comment of 2/12).
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
@@ -12,11 +12,11 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 	set(value):
 		font_size = value
 		_update_size()
-@export var color_start: Color = Palette.CONTROL_TOWER_START:
+@export var color_start: Color = Palette.TEXT:
 	set(value):
 		color_start = value
 		queue_redraw()
-@export var color_end: Color = Palette.CONTROL_TOWER_END:
+@export var color_end: Color = Palette.TEXT:
 	set(value):
 		color_end = value
 		queue_redraw()

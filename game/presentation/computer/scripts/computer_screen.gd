@@ -39,8 +39,8 @@ const TERMINAL_FONTS: PackedStringArray = ["Consolas", "Cascadia Mono", "DejaVu 
 const RESULT_COLORS: Dictionary[StringName, Color] = {
 	&"": Palette.TEXT_MUTED,
 	&"pending": Palette.TEXT_MUTED,
-	&"hit": Palette.BRAND_YELLOW,
-	&"miss": Color(1.0, 0.478, 0.478),
+	&"hit": Palette.ACCENT,
+	&"miss": Palette.TEXT,
 }
 
 ## Seconds of the progress and quality animation. # PROVISIONAL (R5: progress animation)
@@ -365,7 +365,7 @@ func _apply_tool() -> void:
 	var tool: Dictionary = ToolStyles.LEVELS[_tool_level]
 	_tool_name.text = tool["name"]
 	_tool_icon.level = _tool_level
-	_title_bar.set_fill(PackedColorArray(tool["chrome"]), Vector2(1, 0))
+	_title_bar.set_fill(PackedColorArray([tool["chrome"]]))
 	var dock := StyleBoxFlat.new()
 	dock.bg_color = tool["dock"]
 	dock.content_margin_left = 32
@@ -377,7 +377,7 @@ func _apply_tool() -> void:
 	var line: Color = tool["dock_line"]
 	if line.a > 0.0:
 		dock.border_color = line
-		dock.border_width_top = 3
+		dock.border_width_top = 2
 	_dock.add_theme_stylebox_override(&"panel", dock)
 	_bar.set_style(tool["timing"])
 	_app.set_style(tool["dashboard"], tool["look"])
@@ -462,11 +462,12 @@ func _apply_feedback() -> void:
 	_result.add_theme_color_override(&"font_color", RESULT_COLORS[_feedback])
 
 
-## Hit: thin yellow frame and a soft tint. Miss: thick red frame, no tint. The result
-## text and the mark (check or cross) tell them apart without color.
+## Hit: thin green frame (the action green) and a soft tint. Miss: thick frame of the
+## muted text color, no tint. The result text and the mark (check or cross) tell them
+## apart without color.
 func _play_flash() -> void:
 	var hit: bool = _feedback == &"hit"
-	var color: Color = Palette.BRAND_YELLOW if hit else Palette.STRESS_CRITICAL
+	var color: Color = Palette.ACCENT if hit else Palette.TEXT_MUTED
 	var box := StyleBoxFlat.new()
 	box.draw_center = hit and not reduce_motion
 	box.bg_color = Color(color, 0.14)  # PROVISIONAL (R5: flash intensity)

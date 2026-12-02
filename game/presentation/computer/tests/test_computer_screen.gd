@@ -6,6 +6,7 @@ const ScreenScene: PackedScene = preload("res://game/presentation/computer/compu
 const PlaygroundScene: PackedScene = preload("res://game/presentation/computer/computer_playground.tscn")
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
 const TowerApp = preload("res://game/presentation/computer/scripts/control_tower_app.gd")
+const ToolIconScript = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 const SCREEN := Vector2(1600, 1000)
 const LEVEL_NAMES: PackedStringArray = ["I", "II", "III", "IV"]
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
@@ -30,7 +31,7 @@ func _initialize() -> void:
 	await _test_reduce_motion()
 	await _test_close()
 	await _test_tool_level()
-	await _test_tool_styles_distinct()
+	await _test_tool_styles_palette()
 	await _test_zone_flat_green()
 	await _test_layout()
 	await _test_contrast()
@@ -574,46 +575,122 @@ func _session_state(screen: Control) -> Array:
 		bar.get_mark_state(), bar.get_mark_position(), bar.is_attempt_spent(), screen.get_node("%HintLabel").text]
 
 
-func _test_tool_styles_distinct() -> void:
+## Team comment of 2/12 ("spam de colores", "mucho contraste"): the four styles use
+## only the short palette of the theme. Each tool keeps one identity that is not a
+## color (font, badge, sparkles, corners), so they still differ at a glance.
+func _test_tool_styles_palette() -> void:
 	_check(ToolStyles.LEVELS.size() == 4, "four tool styles")
-	var averages: Array[Color] = []
 	for level in 4:
-		var look: Dictionary = ToolStyles.LEVELS[level]["look"]
-		averages.append(_average(look["background"]))
-	for a in 4:
-		for b in range(a + 1, 4):
-			var distance: float = Vector3(averages[a].r - averages[b].r, averages[a].g - averages[b].g, averages[a].b - averages[b].b).length()
-			_check(distance > 0.25, "%s and %s backgrounds differ at a glance (%.2f)" % [LEVEL_NAMES[a], LEVEL_NAMES[b], distance])
-			_check(ToolStyles.LEVELS[a]["chrome"][0] != ToolStyles.LEVELS[b]["chrome"][0], "%s and %s title bars differ" % [LEVEL_NAMES[a], LEVEL_NAMES[b]])
-	var stops: Array[int] = []
-	for level in 4:
-		stops.append((ToolStyles.LEVELS[level]["look"]["background"] as Array).size())
-	_check(_luminance(averages[0]) > 0.75 and stops[0] == 1, "I is light and plain (GDD table 10)")
-	_check(_luminance(averages[1]) < 0.03 and stops[1] == 1, "II is dark (GDD table 10)")
+		var tool: Dictionary = ToolStyles.LEVELS[level]
+		var name: String = LEVEL_NAMES[level]
+		var colors: Dictionary = tool["dashboard"]
+		var off: Array = []
+		for key: StringName in colors:
+			if not _in_palette(colors[key]):
+				off.append(key)
+		for key in ["background", "sidebar"]:
+			if not _in_palette(tool["look"][key]):
+				off.append(key)
+		for key in ["chrome", "dock", "dock_line"]:
+			if not _in_palette(tool[key]):
+				off.append(key)
+		_check(off.is_empty(), "%s: every interface color is from the palette, off: %s" % [name, off])
+		_check(tool["look"]["background"] is Color and tool["look"]["sidebar"] is Color, "%s: plain background and sidebar, no gradient" % name)
+		_check(tool["timing"] == ToolStyles.LEVELS[0]["timing"], "%s: the timing bar is the same at every level" % name)
 	_check(ToolStyles.LEVELS[1]["mono"] and not ToolStyles.LEVELS[0]["mono"] and not ToolStyles.LEVELS[2]["mono"] and not ToolStyles.LEVELS[3]["mono"], "only II uses the terminal font")
-	_check(stops[2] >= 2 and stops[3] > stops[2], "III has gradients and IV more intense ones")
-	_check(_saturation(ToolStyles.LEVELS[3]["look"]["background"]) > _saturation(ToolStyles.LEVELS[2]["look"]["background"]), "IV is more saturated than III")
 	_check(ToolStyles.LEVELS[3]["look"]["sparkles"] and not ToolStyles.LEVELS[2]["look"]["sparkles"], "only IV looks over-generated")
 	var badges: Array[bool] = []
+	var identities: Array = []
 	for level in 4:
-		badges.append(ToolStyles.LEVELS[level]["look"]["badge"])
+		var tool: Dictionary = ToolStyles.LEVELS[level]
+		badges.append(tool["look"]["badge"])
+		identities.append([tool["mono"], tool["look"]["badge"], tool["look"]["sparkles"], tool["look"]["radius"]])
 	_check(badges == [false, false, true, true], "the AI-Powered badge from level III on (VIB-020)")
+	for a in 4:
+		for b in range(a + 1, 4):
+			_check(identities[a] != identities[b], "%s and %s differ by something else than color" % [LEVEL_NAMES[a], LEVEL_NAMES[b]])
 
 	var screen: Control = await _session()
+	screen.size = SCREEN
 	var app: Control = screen.get_node("%ControlTowerApp")
-	var looks: Array = []
+	var bar: Control = screen.get_node("%TimingBar")
 	for level in 4:
 		screen.set_tool_level(level)
 		await process_frame
-		var box: StyleBox = app.get_theme_stylebox(&"panel")
-		looks.append([box, screen.get_node("%Monitor").theme, screen.get_node("%TimingBar").get_style()])
-		_check((box is StyleBoxTexture) == (stops[level] > 1), "level %s paints its background %s" % [LEVEL_NAMES[level], "with a gradient" if stops[level] > 1 else "plain"])
-		_check((screen.get_node("%Monitor").theme != null) == ToolStyles.LEVELS[level]["mono"], "level %s font" % LEVEL_NAMES[level])
-		_check(app.find_child("Badge", true, false).visible == badges[level], "level %s badge shown: %s" % [LEVEL_NAMES[level], badges[level]])
-	for a in 4:
-		for b in range(a + 1, 4):
-			_check(looks[a][2] != looks[b][2], "the timing bar follows the style: %s vs %s" % [LEVEL_NAMES[a], LEVEL_NAMES[b]])
+		var name: String = LEVEL_NAMES[level]
+		_check(app.get_theme_stylebox(&"panel") is StyleBoxFlat, "level %s paints its background plain" % name)
+		_check((screen.get_node("%Monitor").theme != null) == ToolStyles.LEVELS[level]["mono"], "level %s font" % name)
+		_check(app.find_child("Badge", true, false).visible == badges[level], "level %s badge shown: %s" % [name, badges[level]])
+		var off: Array = _off_palette(screen.get_node("%Monitor"))
+		_check(off.is_empty(), "level %s: every color painted on the monitor is from the palette, off: %s" % [name, off])
+	for cue: StringName in bar.MARK_COLORS:
+		_check(_in_palette(bar.MARK_COLORS[cue]), "mark %s is from the palette" % cue)
+	for state: StringName in screen.RESULT_COLORS:
+		_check(_in_palette(screen.RESULT_COLORS[state]), "result text '%s' is from the palette" % state)
+	for color in [ToolIconScript.INK, ToolIconScript.INK_MUTED, ToolIconScript.INK_DARK]:
+		_check(_in_palette(color), "tool icon ink %s is from the palette" % color)
+	# The flash of both results.
+	bar.advance(0.2)
+	_press(KEY_ENTER)
+	screen.show_attempt_result(true)
+	var flash: Panel = screen.get_node("%Flash")
+	_check(_off_palette(flash).is_empty(), "the hit flash is from the palette: %s" % [_off_palette(flash)])
+	bar.advance(2.0)
+	_press(KEY_ENTER)
+	screen.show_attempt_result(false)
+	_check(_off_palette(flash).is_empty(), "the miss flash is from the palette: %s" % [_off_palette(flash)])
 	screen.free()
+
+
+## Short palette of the interface (theme/scripts/palette.gd, decision of 2/12), plus
+## TRACK and OUTLINE of the bars. Alpha does not count: a palette color made
+## translucent is still that color.
+func _in_palette(color: Color) -> bool:
+	if color.a <= 0.0:
+		return true
+	for allowed: Color in [Palette.BACKGROUND, Palette.PANEL, Palette.PANEL_BORDER, Palette.BUTTON,
+			Palette.BUTTON_HOVER, Palette.BUTTON_PRESSED, Palette.ACCENT, Palette.TEXT, Palette.TEXT_MUTED,
+			Palette.TRACK, Palette.OUTLINE]:
+		if absf(color.r - allowed.r) < 0.003 and absf(color.g - allowed.g) < 0.003 and absf(color.b - allowed.b) < 0.003:
+			return true
+	return false
+
+
+## Colors under [param node] that are not from the palette: style boxes, text colors,
+## the fills of the GradientPanels and the title. A StyleBoxTexture (a gradient) is
+## reported as well.
+func _off_palette(node: Node) -> Array:
+	var off: Array = []
+	for item in [node] + node.find_children("*", "Control", true, false):
+		var control: Control = item
+		if not control.is_visible_in_tree():
+			continue
+		for box_name in [&"panel", &"normal", &"hover", &"pressed", &"fill", &"background"]:
+			if not control.has_theme_stylebox_override(box_name):
+				continue
+			var box: StyleBox = control.get_theme_stylebox(box_name)
+			if box is StyleBoxTexture:
+				off.append("%s/%s gradient" % [control.name, box_name])
+			elif box is StyleBoxFlat:
+				var flat: StyleBoxFlat = box
+				if flat.draw_center and not _in_palette(flat.bg_color):
+					off.append("%s/%s %s" % [control.name, box_name, flat.bg_color])
+				if flat.get_border_width_min() > 0 or flat.border_width_top > 0 or flat.border_width_right > 0:
+					if not _in_palette(flat.border_color):
+						off.append("%s/%s border %s" % [control.name, box_name, flat.border_color])
+		if control.has_theme_color_override(&"font_color") and not _in_palette(control.get_theme_color(&"font_color")):
+			off.append("%s text %s" % [control.name, control.get_theme_color(&"font_color")])
+		if control.has_method(&"get_fill"):
+			for color: Color in control.get_fill():
+				if not _in_palette(color):
+					off.append("%s fill %s" % [control.name, color])
+			if control.get_fill().size() > 1:
+				off.append("%s gradient fill" % control.name)
+		if control.get(&"color_start") is Color:
+			for color: Color in [control.get(&"color_start"), control.get(&"color_end")]:
+				if not _in_palette(color):
+					off.append("%s title %s" % [control.name, color])
+	return off
 
 
 ## The zone is plain green at every level (comment of 2/12): one flat color, the
@@ -729,10 +806,6 @@ func _test_contrast() -> void:
 		}
 		for cue: StringName in bar.MARK_COLORS:
 			figures["marca %s/dock" % cue] = [_contrast(bar.MARK_COLORS[cue], dock.bg_color), 3.0]
-		var line_edge: float = 99.0
-		for stop: Color in ToolStyles.LEVELS[level]["look"]["background"]:
-			line_edge = minf(line_edge, maxf(_contrast(dock.bg_color, stop), _contrast(dock.border_color, stop) if dock.border_width_top > 0 else 0.0))
-		figures["dock/dashboard"] = [line_edge, 3.0]
 		var line: PackedStringArray = []
 		for key: String in figures:
 			var pair: Array = figures[key]
@@ -750,27 +823,22 @@ func _test_dashboard_contrast() -> void:
 		var c: Dictionary = ToolStyles.LEVELS[level]["dashboard"]
 		var look: Dictionary = ToolStyles.LEVELS[level]["look"]
 		var worst: Dictionary = {}
-		for stop: Color in look["background"]:
-			var card: Color = _over(c[&"card"], stop)
-			_worst(worst, "texto/tarjeta", _contrast(c[&"ink"], card))
-			_worst(worst, "texto tenue/tarjeta", _contrast(c[&"ink_muted"], card))
-			_worst(worst, "positivo/tarjeta", _contrast(c[&"positive"], card))
-			_worst(worst, "texto/fondo", _contrast(c[&"bg_ink"], stop))
-			_worst(worst, "título/fondo", minf(_contrast(c[&"title_start"], stop), _contrast(c[&"title_end"], stop)))
-			for case: Array in TowerApp.CASES:
-				var tint: Color = ToolStyles.case_fill(case[1], c, look)
-				_worst(worst, "texto/tarjeta de caso", _contrast(c[&"ink"], _over(tint, stop)))
-				_worst(worst, "texto tenue/tarjeta de caso", _contrast(c[&"ink_muted"], _over(tint, stop)))
-		for side: Color in look["sidebar"]:
-			_worst(worst, "menú/lateral", _contrast(c[&"side_ink"], side))
-			_worst(worst, "menú tenue/lateral", _contrast(c[&"side_muted"], side))
-			_worst(worst, "menú elegido", _contrast(c[&"side_accent"], _over(c[&"side_selected"], side)))
+		var stop: Color = look["background"]
+		var card: Color = _over(c[&"card"], stop)
+		_worst(worst, "texto/tarjeta", _contrast(c[&"ink"], card))
+		_worst(worst, "texto tenue/tarjeta", _contrast(c[&"ink_muted"], card))
+		_worst(worst, "positivo/tarjeta", _contrast(c[&"positive"], card))
+		_worst(worst, "texto/fondo", _contrast(c[&"bg_ink"], stop))
+		_worst(worst, "título/fondo", minf(_contrast(c[&"title_start"], stop), _contrast(c[&"title_end"], stop)))
+		var side: Color = _over(look["sidebar"], stop)
+		_worst(worst, "menú/lateral", _contrast(c[&"side_ink"], side))
+		_worst(worst, "menú tenue/lateral", _contrast(c[&"side_muted"], side))
+		_worst(worst, "menú elegido", _contrast(c[&"side_accent"], side))
+		_worst(worst, "borde del menú elegido", _contrast(c[&"side_selected"], side))
 		_worst(worst, "letra del logo", _contrast(c[&"logo_ink"], c[&"brand"]))
 		_worst(worst, "insignia", _contrast(c[&"badge_ink"], c[&"badge"]))
-		for case: Array in TowerApp.CASES:
-			for stop: Color in ToolStyles.button_fill(case[1], look):
-				_worst(worst, "botón Ver", _contrast(c[&"on_button"], stop))
-		var limits: Dictionary = {"positivo/tarjeta": 3.0, "título/fondo": 3.0, "letra del logo": 3.0}
+		_worst(worst, "botón Ver", _contrast(c[&"on_button"], c[&"button"]))
+		var limits: Dictionary = {"positivo/tarjeta": 3.0, "título/fondo": 3.0, "letra del logo": 3.0, "borde del menú elegido": 3.0}
 		var line: PackedStringArray = []
 		for key: String in worst:
 			line.append("%s %.1f" % [key, worst[key]])
@@ -949,7 +1017,7 @@ func _test_elucubration() -> void:
 	screen.set_elucubration_active(false)
 	_check(not bar.is_elucubration() and is_equal_approx(_width(bar.get_painted_zone()), 0.15), "off: back to the received zone, got %s" % bar.get_painted_zone())
 	_check(bar.get_zone_text() == "Zona de acierto: 15 %" and hint.text == normal_hint, "off: the normal texts are back")
-	_check(bar.get_zone_color() == ToolStyles.TIMING_IV[&"zone"], "off: the color of the tool is back")
+	_check(bar.get_zone_color() == Palette.BUTTON, "off: the green of the zone is back")
 	screen.free()
 
 

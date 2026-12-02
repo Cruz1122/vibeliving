@@ -7,11 +7,12 @@ extends Control
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
 
-## Result marks: same at every tool level, they sit on the dark dock.
+## Result marks: same at every tool level, they sit on the dark dock. Palette only:
+## the action green for a hit, plain text for a miss (the shape tells them apart).
 const MARK_COLORS: Dictionary[StringName, Color] = {
 	&"pending": Palette.TEXT_MUTED,
-	&"hit": Palette.BRAND_YELLOW,
-	&"miss": Color(1.0, 0.478, 0.478),
+	&"hit": Palette.ACCENT,
+	&"miss": Palette.TEXT,
 }
 
 const BORDER := 4.0
@@ -51,8 +52,8 @@ var _zone_tween: Tween
 var _elucubration: bool = false
 var _mark_position: float = 0.0
 var _mark_state: StringName = &""
-## Colors of the tool level, see TIMING_I in tool_styles.gd.
-var _style: Dictionary[StringName, Color] = ToolStyles.TIMING_I
+## Colors of the bar, see TIMING in tool_styles.gd.
+var _style: Dictionary[StringName, Color] = ToolStyles.TIMING
 
 
 ## Colors of the tool level. Changes nothing of the session.
