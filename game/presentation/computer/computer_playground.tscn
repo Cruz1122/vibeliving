@@ -5,6 +5,8 @@
 [ext_resource type="PackedScene" path="res://game/presentation/computer/computer_screen.tscn" id="3_screen"]
 [ext_resource type="Script" path="res://game/presentation/computer/scripts/vibecoding_stub.gd" id="4_stub"]
 
+[sub_resource type="ButtonGroup" id="levels"]
+
 [node name="ComputerPlayground" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -89,16 +91,55 @@ value = 0.2
 [node name="ToolTitle" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Nivel de herramienta 0-3"
+text = "Herramienta de la estación (la enviaría R2)"
 
-[node name="ToolLevel" type="HSlider" parent="Controls/List"]
+[node name="LevelButtons" type="HBoxContainer" parent="Controls/List"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LevelI" type="Button" parent="Controls/List/LevelButtons"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
 focus_mode = 0
-max_value = 3.0
-tick_count = 4
-ticks_on_borders = true
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("levels")
+text = "I"
+
+[node name="LevelII" type="Button" parent="Controls/List/LevelButtons"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("levels")
+text = "II"
+
+[node name="LevelIII" type="Button" parent="Controls/List/LevelButtons"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("levels")
+text = "III"
+
+[node name="LevelIV" type="Button" parent="Controls/List/LevelButtons"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("levels")
+text = "IV"
+
+[node name="ToolName" type="Label" parent="Controls/List"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Optical Studio con Copassanger"
+text_overrun_behavior = 3
 
 [node name="Contract" type="CheckButton" parent="Controls/List"]
 unique_name_in_owner = true

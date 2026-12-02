@@ -4,7 +4,10 @@ extends SceneTree
 
 const ScreenScene: PackedScene = preload("res://game/presentation/computer/computer_screen.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/computer/computer_playground.tscn")
+const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
+const TowerApp = preload("res://game/presentation/computer/scripts/control_tower_app.gd")
 const SCREEN := Vector2(1600, 1000)
+const LEVEL_NAMES: PackedStringArray = ["I", "II", "III", "IV"]
 
 var _failures: int = 0
 
@@ -26,9 +29,13 @@ func _initialize() -> void:
 	await _test_reduce_motion()
 	await _test_close()
 	await _test_tool_level()
+	await _test_tool_styles_distinct()
+	await _test_zone_pattern()
 	await _test_layout()
 	await _test_contrast()
+	await _test_dashboard_contrast()
 	await _test_playground_ten_attempts()
+	await _test_playground_level_selector()
 	if _failures == 0:
 		print("PASS test_computer_screen")
 	quit(1 if _failures > 0 else 0)
@@ -515,30 +522,128 @@ func _test_tool_level() -> void:
 	var screen: Control = await _session()
 	var app: Control = screen.get_node("%ControlTowerApp")
 	screen.set_progress(0.5)
+	screen.set_quality(0.7)
+	var bar: Control = screen.get_node("%TimingBar")
+	bar.advance(0.6)
+	_press(KEY_ENTER)
+	screen.show_attempt_result(true)
+	bar.advance(0.3)
+	await process_frame
 	var parts: int = app.get_part_count()
 	var shown: int = app.get_revealed_count()
+	var nodes: Array[Node] = screen.find_children("*", "", true, false)
+	var frame: StyleBox = screen.get_node("Center/Monitor/Frame").get_theme_stylebox(&"panel")
+	var monitor_size: Vector2 = screen.get_node("%Monitor").size
+	var state: Array = _session_state(screen)
 	var names: Array[String] = []
 	var texts: Array[String] = []
-	for level in 4:
+	var icons: Array[int] = []
+	for level in [1, 2, 3, 0]:
 		screen.set_tool_level(level)
 		await process_frame
 		names.append(screen.get_node("%ToolLabel").text)
 		texts.append(_all_text(app))
+		icons.append(screen.get_node("%ToolIcon").level)
 		_check(app.get_part_count() == parts and app.get_revealed_count() == shown, "level %d keeps structure and progress" % level)
+		_check(screen.find_children("*", "", true, false) == nodes, "level %d: same nodes, the scene is not rebuilt" % level)
+		_check(screen.get_node("Center/Monitor/Frame").get_theme_stylebox(&"panel") == frame, "level %d: the computer (frame) does not change" % level)
+		_check(screen.get_node("%Monitor").size == monitor_size, "level %d: same monitor size" % level)
+		_check(_session_state(screen) == state, "level %d: the vibecoding session is untouched %s vs %s" % [level, _session_state(screen), state])
 	_check(names[0] != names[1] and names[1] != names[2] and names[2] != names[3], "each tool shows its name")
+	_check(icons == [1, 2, 3, 0], "each tool shows its own icon, got %s" % [icons])
 	_check(texts[0] == texts[1] and texts[1] == texts[2] and texts[2] == texts[3], "the content is the same in the four tools")
 	screen.set_tool_level(9)
 	_check(screen.get_tool_level() == 3, "level clamped")
 	_check(screen.is_session_running(), "changing the tool does not stop the session")
+	_check(ToolStyles.CONTINGENCY_LEVEL == 0, "contingency uses the level I look")
+	screen.free()
+
+
+## Everything of the session that a tool change must keep.
+func _session_state(screen: Control) -> Array:
+	var bar: Control = screen.get_node("%TimingBar")
+	return [screen.get_progress(), screen.get_quality(), screen.get_zone(), screen.is_session_running(),
+		screen.get_feedback(), screen.get_contract_id(), bar.get_indicator_position(), bar.get_crossing_index(),
+		bar.get_mark_state(), bar.get_mark_position(), bar.is_attempt_spent(), screen.get_node("%HintLabel").text]
+
+
+func _test_tool_styles_distinct() -> void:
+	_check(ToolStyles.LEVELS.size() == 4, "four tool styles")
+	var averages: Array[Color] = []
+	for level in 4:
+		var look: Dictionary = ToolStyles.LEVELS[level]["look"]
+		averages.append(_average(look["background"]))
+	for a in 4:
+		for b in range(a + 1, 4):
+			var distance: float = Vector3(averages[a].r - averages[b].r, averages[a].g - averages[b].g, averages[a].b - averages[b].b).length()
+			_check(distance > 0.25, "%s and %s backgrounds differ at a glance (%.2f)" % [LEVEL_NAMES[a], LEVEL_NAMES[b], distance])
+			_check(ToolStyles.LEVELS[a]["chrome"][0] != ToolStyles.LEVELS[b]["chrome"][0], "%s and %s title bars differ" % [LEVEL_NAMES[a], LEVEL_NAMES[b]])
+	var stops: Array[int] = []
+	for level in 4:
+		stops.append((ToolStyles.LEVELS[level]["look"]["background"] as Array).size())
+	_check(_luminance(averages[0]) > 0.75 and stops[0] == 1, "I is light and plain (GDD table 10)")
+	_check(_luminance(averages[1]) < 0.03 and stops[1] == 1, "II is dark (GDD table 10)")
+	_check(ToolStyles.LEVELS[1]["mono"] and not ToolStyles.LEVELS[0]["mono"] and not ToolStyles.LEVELS[2]["mono"] and not ToolStyles.LEVELS[3]["mono"], "only II uses the terminal font")
+	_check(stops[2] >= 2 and stops[3] > stops[2], "III has gradients and IV more intense ones")
+	_check(_saturation(ToolStyles.LEVELS[3]["look"]["background"]) > _saturation(ToolStyles.LEVELS[2]["look"]["background"]), "IV is more saturated than III")
+	_check(ToolStyles.LEVELS[3]["look"]["sparkles"] and not ToolStyles.LEVELS[2]["look"]["sparkles"], "only IV looks over-generated")
+	var badges: Array[bool] = []
+	for level in 4:
+		badges.append(ToolStyles.LEVELS[level]["look"]["badge"])
+	_check(badges == [false, false, true, true], "the AI-Powered badge from level III on (VIB-020)")
+
+	var screen: Control = await _session()
+	var app: Control = screen.get_node("%ControlTowerApp")
+	var looks: Array = []
+	for level in 4:
+		screen.set_tool_level(level)
+		await process_frame
+		var box: StyleBox = app.get_theme_stylebox(&"panel")
+		looks.append([box, screen.get_node("%Monitor").theme, screen.get_node("%TimingBar").get_style()])
+		_check((box is StyleBoxTexture) == (stops[level] > 1), "level %s paints its background %s" % [LEVEL_NAMES[level], "with a gradient" if stops[level] > 1 else "plain"])
+		_check((screen.get_node("%Monitor").theme != null) == ToolStyles.LEVELS[level]["mono"], "level %s font" % LEVEL_NAMES[level])
+		_check(app.find_child("Badge", true, false).visible == badges[level], "level %s badge shown: %s" % [LEVEL_NAMES[level], badges[level]])
+	for a in 4:
+		for b in range(a + 1, 4):
+			_check(looks[a][2] != looks[b][2], "the timing bar follows the style: %s vs %s" % [LEVEL_NAMES[a], LEVEL_NAMES[b]])
+	screen.free()
+
+
+## The zone is edged and hatched, not only colored, at every level.
+func _test_zone_pattern() -> void:
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	await process_frame
+	var bar: Control = screen.get_node("%TimingBar")
+	for level in 4:
+		screen.set_tool_level(level)
+		var zone: Rect2 = bar.get_zone_rect().grow(0.5)
+		var hatch: PackedVector2Array = bar.get_zone_hatch()
+		_check(hatch.size() >= 8 and hatch.size() % 2 == 0, "level %s: the zone has a hatch pattern (%d points)" % [LEVEL_NAMES[level], hatch.size()])
+		var inside: bool = true
+		for point in hatch:
+			inside = inside and zone.has_point(point)
+		_check(inside, "level %s: the hatch stays inside the zone" % LEVEL_NAMES[level])
+	screen.set_zone(0.0)
+	_check(bar.get_zone_hatch().is_empty(), "no zone, no hatch")
 	screen.free()
 
 
 func _test_layout() -> void:
+	var cases: Array = []
 	for host_size: Vector2 in [Vector2(1600, 1000), Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
+		cases.append([host_size, 0])
+	for level in [1, 2, 3]:
+		cases.append([Vector2(1920, 1080), level])
+	cases.append([Vector2(2520, 1080), 1])
+	cases.append([Vector2(1920, 1200), 3])
+	for case: Array in cases:
+		var host_size: Vector2 = case[0]
 		var host := Control.new()
 		host.size = host_size
 		root.add_child(host)
 		var screen: Control = _make()
+		screen.set_tool_level(case[1])
 		host.add_child(screen)
 		screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		screen.set_contract(&"c1", "INVERSIONES Y COBRANZAS DEL CARIBE S.A.S.", "Portal de recobros con un nombre larguísimo que no acaba nunca", "viernes 18:00")
@@ -570,18 +675,75 @@ func _test_layout() -> void:
 
 
 func _test_contrast() -> void:
+	# WCAG 2.1: 3:1 for graphics (1.4.11), 4.5:1 for text (1.4.3). The figures are printed.
 	var screen: Control = await _session()
 	var bar: Control = screen.get_node("%TimingBar")
-	var dock: StyleBoxFlat = screen.get_node("%Dock").get_theme_stylebox(&"panel")
-	_check(is_equal_approx(dock.bg_color.a, 1.0), "the bar sits on an opaque dock, whatever the dashboard shows")
-	_check(_contrast(bar.ZONE_COLOR, bar.TRACK_COLOR) >= 3.0, "zone over track")
-	_check(_contrast(bar.INDICATOR_COLOR, bar.TRACK_COLOR) >= 4.5, "indicator over track")
-	_check(_contrast(bar.INDICATOR_OUTLINE, bar.ZONE_COLOR) >= 4.5, "indicator outline over zone")
-	_check(_contrast(bar.INDICATOR_SPENT_COLOR, bar.TRACK_COLOR) >= 3.0, "spent indicator over track")
-	_check(_contrast(bar.BORDER_COLOR, dock.bg_color) >= 3.0, "bar border over dock")
-	var app_bg: StyleBoxFlat = screen.get_node("%ControlTowerApp").get_theme_stylebox(&"panel")
-	_check(_contrast(app_bg.bg_color, dock.bg_color) >= 3.0, "dock over dashboard")
+	for level in 4:
+		screen.set_tool_level(level)
+		var name: String = LEVEL_NAMES[level]
+		var dock: StyleBoxFlat = screen.get_node("%Dock").get_theme_stylebox(&"panel")
+		var s: Dictionary = bar.get_style()
+		_check(is_equal_approx(dock.bg_color.a, 1.0) and is_equal_approx(s[&"track"].a, 1.0), "%s: the bar sits on an opaque dock, whatever the dashboard shows" % name)
+		var figures: Dictionary = {
+			"zona/pista": [_contrast(s[&"zone"], s[&"track"]), 3.0],
+			"borde de zona/pista": [_contrast(s[&"zone_edge"], s[&"track"]), 3.0],
+			"trama/zona": [_contrast(s[&"hatch"], s[&"zone"]), 1.8],
+			"cursor/pista": [_contrast(s[&"indicator"], s[&"track"]), 4.5],
+			"contorno del cursor/zona": [_contrast(s[&"indicator_outline"], s[&"zone"]), 4.5],
+			"contorno/cursor": [_contrast(s[&"indicator_outline"], s[&"indicator"]), 4.5],
+			"cursor gastado/pista": [_contrast(s[&"indicator_spent"], s[&"track"]), 3.0],
+			"marco de la barra/dock": [_contrast(s[&"border"], dock.bg_color), 3.0],
+			"texto de la zona/dock": [_contrast(s[&"label"], dock.bg_color), 4.5],
+		}
+		for cue: StringName in bar.MARK_COLORS:
+			figures["marca %s/dock" % cue] = [_contrast(bar.MARK_COLORS[cue], dock.bg_color), 3.0]
+		var line_edge: float = 99.0
+		for stop: Color in ToolStyles.LEVELS[level]["look"]["background"]:
+			line_edge = minf(line_edge, maxf(_contrast(dock.bg_color, stop), _contrast(dock.border_color, stop) if dock.border_width_top > 0 else 0.0))
+		figures["dock/dashboard"] = [line_edge, 3.0]
+		var line: PackedStringArray = []
+		for key: String in figures:
+			var pair: Array = figures[key]
+			line.append("%s %.1f" % [key, pair[0]])
+			_check(pair[0] >= pair[1], "%s: %s %.2f < %.1f" % [name, key, pair[0], pair[1]])
+		print("contraste barra %s: %s" % [name, ", ".join(line)])
 	screen.free()
+
+
+## Texts of the dashboard over their real surface, translucent cards composed over
+## every stop of the background gradient.
+func _test_dashboard_contrast() -> void:
+	for level in 4:
+		var name: String = LEVEL_NAMES[level]
+		var c: Dictionary = ToolStyles.LEVELS[level]["dashboard"]
+		var look: Dictionary = ToolStyles.LEVELS[level]["look"]
+		var worst: Dictionary = {}
+		for stop: Color in look["background"]:
+			var card: Color = _over(c[&"card"], stop)
+			_worst(worst, "texto/tarjeta", _contrast(c[&"ink"], card))
+			_worst(worst, "texto tenue/tarjeta", _contrast(c[&"ink_muted"], card))
+			_worst(worst, "positivo/tarjeta", _contrast(c[&"positive"], card))
+			_worst(worst, "texto/fondo", _contrast(c[&"bg_ink"], stop))
+			_worst(worst, "título/fondo", minf(_contrast(c[&"title_start"], stop), _contrast(c[&"title_end"], stop)))
+			for case: Array in TowerApp.CASES:
+				var tint: Color = ToolStyles.case_fill(case[1], c, look)
+				_worst(worst, "texto/tarjeta de caso", _contrast(c[&"ink"], _over(tint, stop)))
+				_worst(worst, "texto tenue/tarjeta de caso", _contrast(c[&"ink_muted"], _over(tint, stop)))
+		for side: Color in look["sidebar"]:
+			_worst(worst, "menú/lateral", _contrast(c[&"side_ink"], side))
+			_worst(worst, "menú tenue/lateral", _contrast(c[&"side_muted"], side))
+			_worst(worst, "menú elegido", _contrast(c[&"side_accent"], _over(c[&"side_selected"], side)))
+		_worst(worst, "letra del logo", _contrast(c[&"logo_ink"], c[&"brand"]))
+		_worst(worst, "insignia", _contrast(c[&"badge_ink"], c[&"badge"]))
+		for case: Array in TowerApp.CASES:
+			for stop: Color in ToolStyles.button_fill(case[1], look):
+				_worst(worst, "botón Ver", _contrast(c[&"on_button"], stop))
+		var limits: Dictionary = {"positivo/tarjeta": 3.0, "título/fondo": 3.0, "letra del logo": 3.0}
+		var line: PackedStringArray = []
+		for key: String in worst:
+			line.append("%s %.1f" % [key, worst[key]])
+			_check(worst[key] >= limits.get(key, 4.5), "%s: %s %.2f" % [name, key, worst[key]])
+		print("contraste tablero %s: %s" % [name, ", ".join(line)])
 
 
 func _test_playground_ten_attempts() -> void:
@@ -617,7 +779,57 @@ func _test_playground_ten_attempts() -> void:
 	playground.free()
 
 
+## Level selector I-IV, and the texture of the monitor is the same object at every
+## level (diegetic_screens.md invariant 2: R3 keeps it in its material).
+func _test_playground_level_selector() -> void:
+	var playground: Control = PlaygroundScene.instantiate()
+	root.add_child(playground)
+	await process_frame
+	var screen: Control = playground.get_node("%ComputerScreen")
+	var texture: Texture2D = playground.get_screen_texture()
+	_check(texture is ViewportTexture, "the monitor texture comes from its SubViewport")
+	var buttons: Array[Node] = playground.get_node("%LevelButtons").get_children()
+	_check(buttons.size() == 4, "one button per tool level")
+	var captions: Array[String] = []
+	for button: Button in buttons:
+		captions.append(button.text)
+	_check(captions == ["I", "II", "III", "IV"], "the selector reads I-IV, got %s" % [captions])
+	var progress: float = screen.get_progress()
+	var contract: StringName = screen.get_contract_id()
+	for level in [3, 1, 2, 0]:
+		(buttons[level] as Button).pressed.emit()
+		await process_frame
+		_check(screen.get_tool_level() == level, "button %s selects level %d" % [captions[level], level])
+		_check((buttons[level] as Button).button_pressed, "button %s shows the selected level" % captions[level])
+		_check(playground.get_screen_texture() == texture, "level %d: the screen texture is the same instance" % level)
+		_check(playground.get_node("%ToolName").text == ToolStyles.LEVELS[level]["name"], "the playground names the tool")
+	_check(is_equal_approx(screen.get_progress(), progress) and screen.get_contract_id() == contract, "the selector only changes the look")
+	playground.free()
+
+
 # --- Helpers -----------------------------------------------------------------
+
+func _average(colors: Array) -> Color:
+	var sum := Color(0, 0, 0, 0)
+	for color: Color in colors:
+		sum += color
+	return sum / float(maxi(colors.size(), 1))
+
+
+func _saturation(colors: Array) -> float:
+	var sum: float = 0.0
+	for color: Color in colors:
+		sum += color.s
+	return sum / float(maxi(colors.size(), 1))
+
+
+## [param top] (maybe translucent) composed over the opaque [param bottom].
+func _over(top: Color, bottom: Color) -> Color:
+	return Color(bottom.lerp(Color(top, 1.0), top.a), 1.0)
+
+
+func _worst(table: Dictionary, key: String, value: float) -> void:
+	table[key] = minf(table.get(key, INF), value)
 
 func _make() -> Control:
 	var screen: Control = ScreenScene.instantiate()

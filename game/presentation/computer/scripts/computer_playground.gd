@@ -3,13 +3,16 @@ extends Control
 ## (#20). It plays the role of R1: forwards the attempts to the stub of #117 and the
 ## answers to the screen.
 
+const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
 const MAX_LOG_LINES := 8
 
 var _log_lines: PackedStringArray = []
 
 @onready var _screen: Control = %ComputerScreen
 @onready var _stub: Node = %VibecodingStub
-@onready var _tool: HSlider = %ToolLevel
+@onready var _levels: HBoxContainer = %LevelButtons
+@onready var _tool_name: Label = %ToolName
+@onready var _viewport: SubViewport = $Monitor/Viewport
 @onready var _width: HSlider = %ZoneWidth
 @onready var _contract: CheckButton = %Contract
 @onready var _session: CheckButton = %Session
@@ -24,7 +27,9 @@ func _ready() -> void:
 	_screen.feedback_cue_requested.connect(func(cue: StringName) -> void: _log_intent("  sonido: &\"%s\"" % cue))
 	_stub.attempt_resolved.connect(_on_attempt_resolved)
 	_stub.session_finished.connect(_on_session_finished)
-	_tool.value_changed.connect(func(v: float) -> void: _screen.set_tool_level(int(v)))
+	for i in _levels.get_child_count():
+		var button: Button = _levels.get_child(i)
+		button.pressed.connect(set_tool_level.bind(i))
 	_width.value_changed.connect(_on_width_changed)
 	_contract.toggled.connect(_on_contract_toggled)
 	_session.toggled.connect(func(on: bool) -> void: _screen.set_session_active(on))
@@ -32,6 +37,21 @@ func _ready() -> void:
 	_motion.toggled.connect(func(on: bool) -> void: _screen.reduce_motion = on)
 	%Restart.pressed.connect(_start)
 	_start()
+
+
+## Level selector I-IV (the playground plays R1 forwarding the tool of R2).
+func set_tool_level(level: int) -> void:
+	_screen.set_tool_level(level)
+	var shown: int = _screen.get_tool_level()
+	for i in _levels.get_child_count():
+		(_levels.get_child(i) as Button).set_pressed_no_signal(i == shown)
+	_tool_name.text = ToolStyles.LEVELS[shown]["name"]
+
+
+## What a monitor in the 3D world would show: the texture of the SubViewport. Stand-in
+## for diegetic_screen.tscn (#20): the same object for the whole life of the viewport.
+func get_screen_texture() -> Texture2D:
+	return _viewport.get_texture()
 
 
 func _start() -> void:
