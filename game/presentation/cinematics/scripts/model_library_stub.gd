@@ -1,7 +1,8 @@
 extends RefCounted
 ## STUB for the playground and the tests only: loads the stand-in copies of R3's
 ## models from game/presentation/_models/ (see its README) and returns them as
-## the id -> PackedScene Dictionary that EndingSequence.set_model_library() takes.
+## the id -> PackedScene Dictionary that set_model_library() takes (EndingSequence and
+## the story cinematics).
 ## ending_sequence.tscn never loads this file: in the game R1 injects the real
 ## models of game/world/ with the same ids.
 
@@ -29,6 +30,12 @@ const PATHS: Dictionary[String, String] = {
 	"small_plant": "decor/small_plant.glb",
 	"tall_plant": "decor/tall_plant.glb",
 	"desk_lamp": "decor/desk_lamp.glb",
+	"floor_lamp": "decor/floor_lamp.glb",
+	"coffee_table": "furniture/coffee_table.glb",
+	"phone_tier1": "products/phone_tier1.glb",
+	# The intro's fictional former boss has no R3 model of his own yet: the stand-in
+	# is the formal-shirt executive (the intro adds his red tie).
+	"former_boss": "characters/exec_m2.glb",
 }
 
 
