@@ -6,8 +6,10 @@ extends PanelContainer
 ## (docs/contracts/presentation_hud.md).
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
-const START_COLOR := Color(1.0, 0.62, 0.25)
-const END_COLOR := Color(0.298, 0.765, 0.353)
+## Icon accents: muted light while the event lasts, the action green when it ends. The
+## border is always the panel border (shared palette of 2/12: no orange, no yellow).
+const START_COLOR := Palette.TEXT_MUTED
+const END_COLOR := Palette.BUTTON
 const WIDTH: float = 660.0
 
 var _kind: StringName = &""
@@ -37,7 +39,6 @@ func show_notice(kind: StringName, title: String, body: String, detail: String, 
 	_body.text = body
 	_detail.text = detail
 	_detail.visible = not detail.is_empty()
-	_style.border_color = END_COLOR if ending else START_COLOR
 	_icon.queue_redraw()
 	show()
 	if _tween != null:
@@ -83,9 +84,9 @@ func is_ending() -> bool:
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_style = StyleBoxFlat.new()
-	_style.bg_color = Color(0.106, 0.106, 0.141, 0.94)
-	_style.set_border_width_all(4)
-	_style.border_color = START_COLOR
+	_style.bg_color = Color(Palette.PANEL, 0.94)
+	_style.set_border_width_all(2)
+	_style.border_color = Palette.PANEL_BORDER
 	_style.set_corner_radius_all(14)
 	_style.content_margin_left = 24
 	_style.content_margin_right = 24
@@ -112,7 +113,7 @@ func _build() -> void:
 	texts.add_child(_title)
 	_body = _label("Body", 24, Palette.TEXT_MUTED, false)
 	texts.add_child(_body)
-	_detail = _label("Detail", 24, Palette.BRAND_YELLOW, true)
+	_detail = _label("Detail", 24, Palette.TEXT, true)
 	texts.add_child(_detail)
 
 

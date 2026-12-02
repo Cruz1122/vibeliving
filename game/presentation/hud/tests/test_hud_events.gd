@@ -4,6 +4,7 @@ extends SceneTree
 ## decides no result.
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_events.gd
 
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const HUD_PATH := "res://game/presentation/hud/hud.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/hud/hud_events_playground.tscn"
 const EVENTS: Array[StringName] = [&"ai_outage", &"employee_absence", &"requirements_change", &"connectivity"]
@@ -29,6 +30,7 @@ func _initialize() -> void:
 	await _test_close()
 	await _test_layouts()
 	await _test_playground()
+	await _test_palette()
 	if _failures == 0:
 		print("PASS test_hud_events")
 	quit(0 if _failures == 0 else 1)
@@ -249,6 +251,41 @@ func _test_playground() -> void:
 
 
 # --- Helpers ------------------------------------------------------------------------
+
+## Shared palette of 2/12: notices and chips without a yellow or orange border, and the
+## employee panel without yellow (its bars keep the HUD colors).
+func _test_palette() -> void:
+	var hud: Control = await _hud()
+	hud.show_event_started(&"ai_outage", "detalle")
+	hud.show_employee_panel(&"e1", STATE)
+	await process_frame
+	var styled: Array = []
+	for root_name in ["EventNotice", "Margin/Rows/EventChips", "EmployeePanel"]:
+		var node: Node = hud.get_node(root_name)
+		styled.append(node)
+		styled.append_array(node.find_children("*", "Control", true, false))
+	for node in styled:
+		var control := node as Control
+		for slot: StringName in [&"panel", &"normal", &"hover", &"pressed", &"focus", &"disabled"]:
+			if not control.has_theme_stylebox_override(slot):
+				continue
+			var style := control.get_theme_stylebox(slot) as StyleBoxFlat
+			if style == null:
+				continue
+			var width: int = maxi(maxi(style.border_width_left, style.border_width_right), maxi(style.border_width_top, style.border_width_bottom))
+			_check(not _is_loud(style.bg_color) and (width == 0 or not _is_loud(style.border_color)), "%s.%s has no yellow, orange or red" % [control.name, slot])
+			_check(width <= 2, "%s.%s border is thin (%d px)" % [control.name, slot, width])
+		if control is Label and control.has_theme_color_override(&"font_color"):
+			_check(not _is_loud(control.get_theme_color(&"font_color")), "%s text is not yellow" % control.name)
+	hud.free()
+
+
+## Yellow, orange, red or pink (the bars' colors live in their shader, not in styles).
+func _is_loud(color: Color) -> bool:
+	if color.a < 0.05 or color.s < 0.3 or color.v < 0.25:
+		return false
+	return color.h < 0.2 or color.h > 0.88
+
 
 func _hud() -> Control:
 	var holder := Control.new()

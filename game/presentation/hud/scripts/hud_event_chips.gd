@@ -38,9 +38,9 @@ func _chip(event: Dictionary) -> PanelContainer:
 	# (a wider column would stretch the bars toward the notices at the top center).
 	chip.size_flags_horizontal = Control.SIZE_FILL
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.106, 0.106, 0.141, 0.85)
-	style.set_border_width_all(3)
-	style.border_color = EventNotice.START_COLOR
+	style.bg_color = Color(Palette.PANEL, 0.85)
+	style.set_border_width_all(2)
+	style.border_color = Palette.PANEL_BORDER   # no orange (shared palette of 2/12)
 	style.set_corner_radius_all(12)
 	style.content_margin_left = 12
 	style.content_margin_right = 16
