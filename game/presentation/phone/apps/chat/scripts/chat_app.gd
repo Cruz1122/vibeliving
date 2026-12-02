@@ -89,9 +89,8 @@ const SECTION_TIPS: Dictionary[StringName, String] = {
 
 ## &"crews" (team, satire) or &"chateo" (clients + offers).
 @export var mode: StringName = &"crews"
-## Currency shown before the payment; the GCD keeps currencies unnamed.
-## # PROVISIONAL (R5: currency name / symbol)
-@export var currency_prefix: String = "$ "
+## Currency written after every amount. The GDD names it (p. 15: "80 lucas"), as the team view.
+@export var currency_suffix: String = " lucas"
 ## Turns off the entry animation of new items.
 @export var reduce_motion: bool = false
 
@@ -1065,7 +1064,7 @@ func _set_header_height(h: float) -> void:
 
 func _build_contracts_view() -> void:
 	_contracts_view = CONTRACTS_VIEW.instantiate()
-	_contracts_view.currency_prefix = currency_prefix
+	_contracts_view.currency_suffix = currency_suffix
 	_contracts_view.ink = _t["text"]
 	_contracts_view.focus_fallback = _back
 	_contracts_view.hide()
@@ -1843,7 +1842,7 @@ func _conversation_row(conversation: Dictionary) -> Button:
 ## Offer card shown inside the client's conversation (Chateo).
 func _offer_card(offer: Dictionary) -> PanelContainer:
 	var card := ContractCard.new()
-	card.show_entry(ContractCard.OFFER, offer, currency_prefix)
+	card.show_entry(ContractCard.OFFER, offer, currency_suffix)
 	card.name = "Offer_%s" % offer["id"]
 	card.set_meta(&"anim_key", "offer:%s" % offer["id"])
 	card.accept_pressed.connect(_on_offer_pressed.bind(true))
