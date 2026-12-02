@@ -80,7 +80,7 @@ value = 1.0
 [node name="SleepLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Sueño (sin efecto; 75 %+ = alerta)"
+text = "Sueño (sin efecto)"
 
 [node name="SleepSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2
@@ -91,7 +91,7 @@ value = 0.3
 [node name="StressLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Estrés (sin efecto; 75 %+ = alerta)"
+text = "Estrés (sin efecto)"
 
 [node name="StressSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2
