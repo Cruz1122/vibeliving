@@ -9,12 +9,12 @@
 
 ## Single responsibility
 
-`ending_sequence.tscn` **plays** the ending of the game from a script it receives: S10, a fictional newscast with the Admiria headline; S11, a montage of still drawings with subtitles, from the stalled office to the protagonist working at D2; then the credits with the five team members and the fiction disclaimer. It blocks input while it plays and reports when it starts and ends.
+`ending_sequence.tscn` **plays** the ending of the game from a script it receives: S10, a fictional newscast with the Admiria headline; S11, a montage with subtitles, from the stalled office to the protagonist working at D2; then the credits with the five team members and the fiction disclaimer. Every moment is an animated low-poly 3D set built from Godot primitives (same style as the title-menu room), rendered in its own `SubViewport`; the texts are a 2D layer on top. It blocks input while it plays and reports when it starts and ends.
 
 **Out of scope:**
 - When the ending fires (day 14 after Enterprise), the completion flag in the save, and the return to the title menu (R1/R2, PRG-023).
 - The text of the script (R5, #148). The view shows what it receives.
-- The intro cinematic (#183) and the El Aserrador unlock cinematic. 3D animation of the ending.
+- The intro cinematic (#183) and the El Aserrador unlock cinematic. The real game world of R3 (the ending sets are module-private backdrops).
 - Music and voice (no audio in this scene; R1 can react to `beat_changed`).
 
 ## Inputs
@@ -36,8 +36,8 @@
 |---|---|---|---|
 | `news_headline` | `String` | **yes** | Headline of the newscast (lower third + ticker). Empty → `play_ending` returns `false`. |
 | `news_lines` | `PackedStringArray` / `Array` | no | One news beat each, shown as its subtitle. Empty → one beat with the headline as subtitle. |
-| `montage_lines` | `PackedStringArray` / `Array` | no | One montage beat each (still drawing + subtitle). Empty → the montage is skipped with a warning. |
-| `epilogue_location` | `String` | no | Shop sign in the D2 drawings and location chip on the D2 beats. |
+| `montage_lines` | `PackedStringArray` / `Array` | no | One montage beat each (3D set + subtitle). Empty → the montage is skipped with a warning. |
+| `epilogue_location` | `String` | no | Shop sign in the D2 sets and location chip on the D2 beats. |
 | `credits_entries` | `Array[Dictionary]` with `handle`, `role`, `area` | no | One credits row each. Entries without `handle` are skipped. |
 | `disclaimer` | `String` | no | Subtitle of the credits (NAR-020). |
 | `estimated_duration_seconds` | `int` | no | If `> 0` and `fit_to_script_duration`, the beat durations are scaled so the whole sequence lasts this long. |
@@ -52,13 +52,13 @@
 | `get_current_screen() -> StringName` | Tests | `&"news"`, `&"montage"`, `&"credits"`, or `&""` when idle. |
 | `get_beat_index() -> int`, `get_beat_count() -> int` | Tests | Beat on screen and beats of the current script (news lines + montage lines + 1). |
 | `get_subtitle_text() -> String` | Tests | Subtitle on screen. |
-| `get_current_still() -> StringName` | Tests | Drawing of the current montage beat. |
+| `get_current_still() -> StringName` | Tests | Id of the 3D set of the current montage beat (`office_error`, `office_no_code`, `building_silent`, `d2_storefront`, `d2_register`); `&""` outside the montage. |
 | `get_total_duration() -> float` | Tests, R1 | Seconds of the current script, final fade included. |
-| `set_reduce_motion(enabled: bool) -> void` | R1 (from the options menu) | No push-in on the stills, static ticker. |
+| `set_reduce_motion(enabled: bool) -> void` | R1 (from the options menu) | Still camera, no strong flicker, no particles, static ticker. |
 
 ### Exports (all `# PROVISIONAL (R5)`)
 
-`news_line_seconds = 6.0`, `montage_line_seconds = 6.5`, `credits_seconds = 14.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0` (3 × 6 + 5 × 6.5 + 14 + 1 = 65.5 s; with `fit_to_script_duration = true` they are scaled to the script's 65 s), `allow_advance = true` (the GDD does not say whether the ending can be advanced), `min_seconds_before_advance = 0.6`, `montage_stills` (drawing per montage line; the last line always uses the last drawing, the protagonist behind the D2 register), `push_in_zoom`, `ticker_speed`, `reduce_motion`.
+`news_line_seconds = 6.0`, `montage_line_seconds = 6.5`, `credits_seconds = 14.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0` (3 × 6 + 5 × 6.5 + 14 + 1 = 65.5 s; with `fit_to_script_duration = true` they are scaled to the script's 65 s), `allow_advance = true` (the GDD does not say whether the ending can be advanced), `min_seconds_before_advance = 0.6`, `montage_stills` (3D set per montage line; the last line always uses the last set, the protagonist behind the D2 register), `ticker_speed`, `reduce_motion`.
 
 ## Outputs, events, and signals
 
@@ -74,8 +74,8 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 
 1. Each screen has a subtitle: the news line, the montage line or the disclaimer (NAR-003).
 2. **Input lock.** While `is_playing()`, `_input()` marks every event as handled, so neither the GUI below nor any `_unhandled_input()` (world, pause menu) receives keys, mouse or gamepad events. It **cannot** stop code that polls the `Input` singleton (`Input.is_action_pressed`, typical in FPS movement): R1 must disable the player controller between `ending_started` and `ending_finished`.
-3. The view never invents names: everything named comes from the script, except the fixed generic labels ("EN VIVO", "ÚLTIMA HORA", "Noticiero de la ciudad · noticia ficticia", "Créditos") and words painted in the drawings (fictional brands from the GDD: D2 via `epilogue_location`, Speedmin, Human; "Torre de control", "ERROR", "CERRADO", "TOTAL", "Abierto", "DESTITUIDO", "ADMIRIA"). No real person or company appears (NAR-020); a test checks it.
-4. Drawings are Godot primitives only (no external art).
+3. The view never invents names: everything named comes from the script, except the fixed generic labels ("EN VIVO", "ÚLTIMA HORA", "Noticiero de la ciudad · noticia ficticia", "Créditos") and words painted in the 3D sets (fictional brands from the GDD: D2 via `epilogue_location`, Speedmin, Human; "Torre de control", "ERROR", "CERRADO", "TOTAL", "Abierto", "DESTITUIDO", "ADMIRIA", "BURBUJA DE LA IA", "SIN SERVICIO"). No real person or company appears (NAR-020); a test checks it.
+4. The 3D sets are Godot primitives only (no external art), built the first time they are shown and kept hidden afterwards; only the active one renders.
 5. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
 
 ## Allowed dependencies
@@ -122,3 +122,4 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 | Date | Change | PR | Approver |
 |---|---|---|---|
 | 2026-12-01 | Initial proposal (#139). | Pending | Pending R1, R5 |
+| 2026-12-01 | The flat 2D stills become animated low-poly 3D sets (`SubViewport`, title-menu style). `get_current_still()` now names the 3D set (same ids); `set_reduce_motion` also stills the camera and removes strong flicker and particles; export `push_in_zoom` removed. Signals and method signatures unchanged. | #227 | Pending R1, R5 |
