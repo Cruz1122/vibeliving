@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_playground.gd" id="2_play"]
 [ext_resource type="PackedScene" path="res://game/presentation/phone/phone.tscn" id="3_phone"]
 [ext_resource type="PackedScene" path="res://game/presentation/_stubs/phone_state_stub.tscn" id="4_stub"]
 [ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_contracts_stub.gd" id="5_contracts"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_team_stub.gd" id="6_team"]
 
 [node name="PhonePlayground" type="Control"]
 layout_mode = 3
@@ -125,48 +126,76 @@ theme_override_constants/margin_bottom = 24
 
 [node name="List" type="VBoxContainer" parent="Center/Row/Contracts/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="Center/Row/Contracts/Margin/List"]
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
-theme_override_font_sizes/font_size = 36
-text = "Contratos (#135)"
+theme_override_font_sizes/font_size = 30
+text = "Contratos (#135) y equipo (#138)"
 
 [node name="OpenContracts" type="Button" parent="Center/Row/Contracts/Margin/List"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 60)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 text = "Abrir la vista de contratos"
 
 [node name="FinishWork" type="Button" parent="Center/Row/Contracts/Margin/List"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 60)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 text = "Dominio: termina el trabajo"
 
 [node name="FewHours" type="Button" parent="Center/Row/Contracts/Margin/List"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 60)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 text = "Dominio: queda poco plazo"
 
 [node name="MakeLate" type="Button" parent="Center/Row/Contracts/Margin/List"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 60)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 text = "Dominio: vence el plazo"
 
 [node name="ClearFinished" type="Button" parent="Center/Row/Contracts/Margin/List"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 60)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 text = "Dominio: quitar terminados"
+
+[node name="OpenTeam" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Abrir la vista de equipo"
+
+[node name="NextStage" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Dominio: cambiar de etapa"
+
+[node name="NewCandidates" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Dominio: candidatos nuevos"
+
+[node name="NewStation" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Dominio: instalar estación"
 
 [node name="LogTitle" type="Label" parent="Center/Row/Contracts/Margin/List"]
 layout_mode = 2
@@ -175,17 +204,21 @@ text = "Intenciones y llamadas"
 
 [node name="IntentLog" type="Label" parent="Center/Row/Contracts/Margin/List"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 260)
+custom_minimum_size = Vector2(0, 190)
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
 theme_override_font_sizes/font_size = 18
 autowrap_mode = 3
 clip_text = true
-max_lines_visible = 10
+max_lines_visible = 7
 
 [node name="PhoneStateStub" parent="." instance=ExtResource("4_stub")]
 answer_delay = 0.8
 
 [node name="ContractsStub" type="Node" parent="."]
 script = ExtResource("5_contracts")
+answer_delay = 0.8
+
+[node name="TeamStub" type="Node" parent="."]
+script = ExtResource("6_team")
 answer_delay = 0.8

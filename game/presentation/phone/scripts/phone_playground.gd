@@ -2,7 +2,7 @@ extends Control
 ## Playground for the phone: drives it through the phone state stub (contract #12)
 ## and logs every intent. Not used by phone.tscn.
 
-const MAX_LOG_LINES := 10
+const MAX_LOG_LINES := 7
 ## Crews (team, satire). Placeholder texts, not content.
 const FAKE_SENDERS: PackedStringArray = ["Tu jefe", "Laura de QA", "Pedro de Producto", "Recursos Humanos"]
 const FAKE_BODIES: PackedStringArray = [
@@ -33,6 +33,7 @@ var _chat_count: int = 0
 @onready var _phone: Control = %Phone
 @onready var _stub: Node = $PhoneStateStub
 @onready var _contracts: Node = $ContractsStub
+@onready var _team: Node = $TeamStub
 @onready var _log: Label = %IntentLog
 
 
@@ -41,6 +42,12 @@ func _ready() -> void:
 	_stub.bind_phone(_phone)
 	_contracts.logged.connect(_log_intent)
 	_contracts.bind_phone(_phone)
+	_team.logged.connect(_log_intent)
+	_team.bind_phone(_phone)
+	%OpenTeam.pressed.connect(func() -> void: _phone.open_team())
+	%NextStage.pressed.connect(func() -> void: _team.next_stage())
+	%NewCandidates.pressed.connect(func() -> void: _team.new_candidates())
+	%NewStation.pressed.connect(func() -> void: _team.add_station())
 	%OpenContracts.pressed.connect(func() -> void: _phone.open_contracts())
 	%FinishWork.pressed.connect(func() -> void: _contracts.finish_work())
 	%FewHours.pressed.connect(func() -> void: _contracts.few_hours(_phone.deadline_warning_hours))
