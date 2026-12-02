@@ -181,7 +181,7 @@ func _test_pause() -> void:
 	await create_timer(0.5).timeout
 	_check(is_equal_approx(pause.get_node("%Panel").scale.x, 1.0), "the entrance settles at full size")
 	pause.set_reduce_motion(true)
-	_check(quit_button.reduce_motion and pause.get_node("%Header").reduce_motion and not pause.get_node("Motes").emitting, "reduce motion reaches the pause buttons, header and motes")
+	_check(quit_button.reduce_motion and pause.get_node("%Header").reduce_motion, "reduce motion reaches the pause buttons and header")
 	_check(pause.get_node("OptionsMenu/%BackButton").reduce_motion, "reduce motion reaches the embedded options")
 	pause.free()
 

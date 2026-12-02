@@ -32,7 +32,6 @@ var _open_tween: Tween
 
 @onready var _main: Control = $Center
 @onready var _dim: ColorRect = $Dim
-@onready var _motes: CPUParticles2D = $Motes
 @onready var _panel: Control = %Panel
 @onready var _header: Control = %Header
 @onready var _options: Control = $OptionsMenu
@@ -110,12 +109,11 @@ func set_ui_scale(factor: float) -> void:
 
 
 ## Shows the toggle state in the options (no intent emitted) and turns the pause
-## animations off or on (entrance, header wave, button juice, motes).
+## animations off or on (entrance, header wave, button juice).
 func set_reduce_motion(enabled: bool) -> void:
 	_options.set_reduce_motion(enabled)
 	_motion_off = enabled
 	_header.reduce_motion = enabled
-	_motes.emitting = not enabled
 	for button in [_resume, _options_button, _quit]:
 		button.reduce_motion = enabled
 

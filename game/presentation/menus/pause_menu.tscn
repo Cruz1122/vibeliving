@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/pause_menu.gd" id="2_pause"]
@@ -15,10 +15,6 @@ BoldLabel/fonts/font = ExtResource("4_font")
 
 [sub_resource type="ShaderMaterial" id="blur"]
 shader = ExtResource("5_blur")
-
-[sub_resource type="Gradient" id="mote_ramp"]
-offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
-colors = PackedColorArray(0.792, 0.765, 0.851, 0, 0.792, 0.765, 0.851, 0.5, 0.792, 0.765, 0.851, 0.35, 0.792, 0.765, 0.851, 0)
 
 [node name="PauseMenu" type="Control"]
 process_mode = 3
@@ -39,22 +35,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-
-[node name="Motes" type="CPUParticles2D" parent="."]
-position = Vector2(960, 540)
-amount = 36
-lifetime = 9.0
-preprocess = 9.0
-emission_shape = 3
-emission_rect_extents = Vector2(960, 560)
-direction = Vector2(0, -1)
-spread = 25.0
-gravity = Vector2(0, 0)
-initial_velocity_min = 8.0
-initial_velocity_max = 22.0
-scale_amount_min = 2.0
-scale_amount_max = 5.0
-color_ramp = SubResource("mote_ramp")
 
 [node name="Center" type="CenterContainer" parent="."]
 theme = SubResource("menu_fonts")

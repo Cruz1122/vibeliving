@@ -140,9 +140,9 @@ func _test_palette() -> void:
 		_check(header.outline_size <= 10 and header.shine_period <= 0.0, "%s header has a thin outline and no glow" % path.get_file())
 		var panel: StyleBoxFlat = menu.get_node("%Panel").get_theme_stylebox(&"panel")
 		_check(panel.border_color == Palette.PANEL_BORDER and _border_at_most(panel, 2), "%s panel has a thin PANEL_BORDER border" % path.get_file())
-		if menu.has_node("Motes"):
-			var ramp: Gradient = (menu.get_node("Motes") as CPUParticles2D).color_ramp
-			_check(not _has_yellow(ramp.colors), "%s motes are not yellow" % path.get_file())
+		var particles: Array[Node] = menu.find_children("*", "CPUParticles2D", true, false)
+		particles.append_array(menu.find_children("*", "GPUParticles2D", true, false))
+		_check(particles.is_empty(), "%s has no particles (only the title screen has them)" % path.get_file())
 		menu.free()
 	var options: Control = await _spawn(OPTIONS_PATH)
 	var value: Label = options.get_node("%VolumeGrid").get_node("MasterValue")
@@ -174,13 +174,6 @@ func _is_thin_light_ring(box: StyleBox) -> bool:
 func _border_at_most(box: StyleBox, width: int) -> bool:
 	var flat := box as StyleBoxFlat
 	return flat != null and maxi(maxi(flat.border_width_left, flat.border_width_right), maxi(flat.border_width_top, flat.border_width_bottom)) <= width
-
-
-func _has_yellow(colors: PackedColorArray) -> bool:
-	for c in colors:
-		if c.r > 0.8 and c.g > 0.6 and c.b < 0.5:
-			return true
-	return false
 
 
 func _shine_progress(button: Button) -> float:

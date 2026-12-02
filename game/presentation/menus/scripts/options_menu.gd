@@ -51,14 +51,13 @@ const CHANNEL_LABELS: Dictionary[StringName, String] = {
 @export var default_ui_scale: float = 1.0
 ## Subtitles until R1 calls set_subtitles. # PROVISIONAL (R5: default)
 @export var default_subtitles: bool = true
-## Draws the frosted backdrop and the floating motes (off when embedded in the
+## Draws the frosted backdrop (off when embedded in the
 ## pause menu, which has its own).
 @export var show_backdrop: bool = true:
 	set(value):
 		show_backdrop = value
 		if is_node_ready():
 			_backdrop.visible = show_backdrop
-			_motes.visible = show_backdrop
 
 var _motion_off: bool = false
 var _open_tween: Tween
@@ -69,7 +68,6 @@ var _fov: HSlider
 var _ui_scale: HSlider
 
 @onready var _backdrop: ColorRect = $Backdrop
-@onready var _motes: CPUParticles2D = $Motes
 @onready var _panel: Control = %Panel
 @onready var _header: Control = %Header
 @onready var _grid: GridContainer = %VolumeGrid
@@ -81,7 +79,6 @@ var _ui_scale: HSlider
 
 func _ready() -> void:
 	_backdrop.visible = show_backdrop
-	_motes.visible = show_backdrop
 	for channel in CHANNELS:
 		var slider: HSlider = _add_slider_row(_grid, channel, CHANNEL_LABELS[channel], Vector2(0.0, 1.0), 0.05, default_volume, _percent)
 		slider.value_changed.connect(func(v: float) -> void: volume_change_requested.emit(channel, v))
@@ -157,13 +154,12 @@ func is_subtitles() -> bool:
 
 
 ## Shows the accessibility toggle state (no intent emitted) and turns this
-## screen's own animations off or on (entrance, header wave, button juice, motes).
+## screen's own animations off or on (entrance, header wave, button juice).
 func set_reduce_motion(enabled: bool) -> void:
 	_reduce_motion.set_pressed_no_signal(enabled)
 	_refresh_reduce_motion_text()
 	_motion_off = enabled
 	_header.reduce_motion = enabled
-	_motes.emitting = not enabled
 	for button in [_subtitles, _reduce_motion, _back]:
 		button.reduce_motion = enabled
 
