@@ -1,0 +1,249 @@
+extends SceneTree
+## Headless test of ambience and music (#186): a loop per place, distinct music in two
+## shops, office density with the working employees, Enterprise without a change of
+## music, the ending's own soundscape, and the Stopify songs by phone level.
+## Run: godot --headless --path . -s res://game/presentation/audio/tests/test_audio_ambience_music.gd
+
+const DirectorScene: PackedScene = preload("res://game/presentation/audio/audio_director.tscn")
+const PlaygroundScene: PackedScene = preload("res://game/presentation/audio/audio_playground.tscn")
+const AudioCatalog = preload("res://game/presentation/audio/scripts/audio_catalog.gd")
+const AudioBuses = preload("res://game/presentation/audio/scripts/audio_buses.gd")
+
+
+class FakePhone:
+	extends Node
+	signal stopify_play_requested(track_index: int)
+	signal stopify_pause_requested()
+
+
+var _failures: int = 0
+var _states: Array = []
+
+
+func _initialize() -> void:
+	_test_catalog()
+	await _test_places()
+	await _test_office_density()
+	await _test_stages()
+	await _test_stopify()
+	await _test_fades()
+	await _test_playground()
+	if _failures == 0:
+		print("PASS test_audio_ambience_music")
+	quit(1 if _failures > 0 else 0)
+
+
+func _make_director() -> Node:
+	var director: Node = DirectorScene.instantiate()
+	director.fade_seconds = 0.0
+	root.add_child(director)
+	return director
+
+
+func _test_catalog() -> void:
+	for id: StringName in AudioCatalog.LOOPS:
+		var entry: Dictionary = AudioCatalog.LOOPS[id]
+		var stream: AudioStreamWAV = load(AudioCatalog.ASSETS_DIR + entry["file"])
+		_check(stream != null, "%s loads" % id)
+		if stream != null:
+			_check(stream.loop_mode == AudioStreamWAV.LOOP_FORWARD, "%s loops by itself (smpl chunk)" % id)
+		_check(AudioBuses.CHANNEL_BUSES.values().has(entry["bus"]), "%s on a known bus" % id)
+	for song in AudioCatalog.SONGS:
+		var stream: AudioStreamWAV = load(AudioCatalog.ASSETS_DIR + song["file"])
+		_check(stream != null and stream.loop_mode == AudioStreamWAV.LOOP_DISABLED, "%s ends (no loop)" % song["file"])
+		_check(stream != null and stream.get_length() >= 15.0, "%s lasts at least 15 s" % song["file"])
+	# AUD-002: street sounds, steps, doors, computers and chimes exist.
+	_check(AudioCatalog.LOOPS.has(&"amb_street"), "street ambience exists")
+	_check(AudioCatalog.CUES.has(&"step"), "steps exist")
+	_check(AudioCatalog.CUES.has(&"door"), "doors exist")
+	_check(AudioCatalog.LOOPS.has(&"amb_fan"), "computers exist")
+	_check(AudioCatalog.CUES.has(&"notification"), "chimes exist")
+	# AUD-001: at least two shops with their own music.
+	var d2: StringName = AudioCatalog.PLACES[&"d2"]["music"]
+	var ntronix: StringName = AudioCatalog.PLACES[&"ntronix"]["music"]
+	_check(d2 != &"" and ntronix != &"" and d2 != ntronix, "D2 and Ntronix have distinct music")
+	_check(AudioCatalog.LOOPS[d2]["file"] != AudioCatalog.LOOPS[ntronix]["file"], "and distinct files")
+	_check(AudioCatalog.LOOPS[&"mus_enterprise"].get("mood") == &"bright", "Enterprise music marked bright (no threat)")
+
+
+func _test_places() -> void:
+	var director := _make_director()
+	await process_frame
+	_check(director.get_active_layers().is_empty() and director.get_current_music() == &"", "silent before a place")
+	_check(director.set_place(&"street"), "street accepted")
+	_check(director.get_active_layers() == [&"amb_street"], "street: its loop")
+	_check(director.get_current_music() == &"", "street: no music")
+	_check(director.get_loop_player(&"amb_street").bus == &"Ambience", "ambience on the Ambience bus")
+	director.set_stage(&"startup")
+	director.set_place(&"office")
+	var office: Array[StringName] = director.get_active_layers()
+	_check(office.has(&"amb_office") and office.has(&"amb_fan"), "office: its own loop and computers")
+	_check(not office.has(&"amb_street"), "the street loop stopped in the office")
+	_check(director.get_layer_db(&"amb_street") == director.SILENT_DB, "street loop silent")
+	director.set_place(&"home")
+	_check(director.get_active_layers().has(&"amb_home"), "home: domestic ambience")
+	director.set_place(&"d2")
+	_check(director.get_current_music() == &"mus_d2", "D2 plays its jingle")
+	_check(director.get_loop_player(&"mus_d2").bus == &"Music", "music on the Music bus")
+	director.set_place(&"ntronix")
+	_check(director.get_current_music() == &"mus_ntronix", "Ntronix plays its music")
+	_check(director.get_layer_db(&"mus_d2") == director.SILENT_DB, "D2 music is not an ambience layer")
+	_check(not director.set_place(&"moon"), "unknown place refused")
+	_check(director.get_place() == &"ntronix", "unknown place changed nothing")
+	director.set_place(&"")
+	_check(director.get_active_layers().is_empty() and director.get_current_music() == &"", "empty place: silence")
+	director.queue_free()
+	await process_frame
+
+
+func _test_office_density() -> void:
+	var director := _make_director()
+	await process_frame
+	director.set_stage(&"startup")
+	director.set_place(&"office")
+	_check(not director.get_active_layers().has(&"amb_keys_a"), "no keyboards with nobody working")
+	var previous_keys: float = director.SILENT_DB
+	var previous_fan: float = director.get_layer_db(&"amb_fan")
+	var previous_count: int = 0
+	for count in [1, 2, 4, 8, 12]:
+		director.set_working_employees(count)
+		var keys: float = director.get_layer_db(&"amb_keys_a")
+		var fan: float = director.get_layer_db(&"amb_fan")
+		_check(keys > previous_keys, "keyboards louder at %d employees (%.1f dB)" % [count, keys])
+		_check(fan > previous_fan, "fans louder at %d employees" % count)
+		_check(director.get_active_layers().size() >= previous_count, "never fewer layers")
+		previous_keys = keys
+		previous_fan = fan
+		previous_count = director.get_active_layers().size()
+	_check(director.get_active_layers().has(&"amb_keys_b"), "second keyboard layer at full office")
+	director.set_working_employees(2)
+	_check(not director.get_active_layers().has(&"amb_keys_b"), "second layer leaves with fewer people")
+	director.set_working_employees(-5)
+	_check(director.get_working_employees() == 0 and director.get_office_density() == 0.0, "negative count clamped")
+	director.set_place(&"street")
+	director.set_working_employees(10)
+	_check(director.get_active_layers() == [&"amb_street"], "employees do not change the street")
+	director.queue_free()
+	await process_frame
+
+
+func _test_stages() -> void:
+	var director := _make_director()
+	await process_frame
+	director.set_place(&"office")
+	director.set_stage(&"freelancer")
+	_check(director.get_current_music() == &"", "freelancer office: no music")
+	director.set_stage(&"startup")
+	_check(director.get_current_music() == &"mus_startup", "startup office: lo-fi")
+	director.set_stage(&"enterprise")
+	_check(director.get_current_music() == &"mus_enterprise", "enterprise office: corporate music")
+	_check(director.get_active_layers().has(&"amb_corporate"), "enterprise: corporate activity")
+	for count in [0, 5, 30]:
+		director.set_working_employees(count)
+		_check(director.get_current_music() == &"mus_enterprise", "enterprise music unchanged at %d employees" % count)
+	_check(not director.set_stage(&"doom"), "unknown stage refused")
+	director.set_stage(&"ending")
+	_check(director.get_active_layers() == [&"amb_ending"], "ending: its own ambience only")
+	_check(director.get_current_music() == &"mus_ending", "ending: closing music")
+	director.set_place(&"street")
+	_check(director.get_current_music() == &"mus_ending", "the ending keeps its music anywhere")
+	_check(AudioCatalog.LOOPS[&"mus_ending"]["file"] != AudioCatalog.LOOPS[&"mus_enterprise"]["file"], "closing music is its own")
+	director.queue_free()
+	await process_frame
+
+
+func _test_stopify() -> void:
+	var director := _make_director()
+	var phone := FakePhone.new()
+	root.add_child(phone)
+	await process_frame
+	director.stopify_state_changed.connect(func(track: int, playing: bool) -> void: _states.append([track, playing]))
+	_check(director.get_stopify_titles().size() == 5, "basic phone: the five songs")
+	director.set_phone_level(2)
+	_check(director.get_stopify_titles().size() == 6, "level 2 phone: one extra song")
+	director.set_phone_level(3)
+	_check(director.get_stopify_titles().size() == 7, "level 3 phone: every song")
+	director.set_phone_level(1)
+	_check(not director.play_stopify(5), "an extra song is not playable on a basic phone")
+	_check(_states.is_empty(), "nothing plays on its own")
+
+	director.set_place(&"d2")
+	_check(director.bind_phone(phone), "phone bound")
+	phone.stopify_play_requested.emit(2)
+	_check(director.get_stopify_state()["track"] == 2 and director.is_music_yielding(), "song 3 plays, shop music yields")
+	_check(_states.back() == [2, true], "state forwarded for the phone")
+	var player: AudioStreamPlayer = director.get_node("Stopify")
+	_check(player.bus == &"Music" and player.stream != null, "Stopify on the Music bus with a song")
+	phone.stopify_pause_requested.emit()
+	_check(not director.is_music_yielding() and _states.back() == [2, false], "pause brings the shop music back")
+	_check(player.stream_paused, "song paused, not lost")
+	director.play_stopify(2)
+	_check(not player.stream_paused and director.get_stopify_state()["playing"], "same song resumes")
+	director.set_phone_level(3)
+	director.play_stopify(6)
+	director.set_phone_level(1)
+	_check(director.get_stopify_state()["track"] == -1 and _states.back() == [-1, false], "a lower phone stops an extra song")
+	director.queue_free()
+	phone.queue_free()
+	await process_frame
+
+
+func _test_fades() -> void:
+	var director: Node = DirectorScene.instantiate()
+	director.fade_seconds = 0.2
+	root.add_child(director)
+	await process_frame
+	director.set_place(&"street")
+	var street: AudioStreamPlayer = director.get_loop_player(&"amb_street")
+	_check(street.volume_db < director.get_layer_db(&"amb_street"), "fades in from silence")
+	await create_timer(0.4).timeout
+	_check(absf(street.volume_db - director.get_layer_db(&"amb_street")) < 0.5, "reaches its level")
+	director.set_place(&"office")
+	await create_timer(0.4).timeout
+	_check(not street.playing, "the street loop stops after fading out")
+	director.queue_free()
+	await process_frame
+
+
+func _test_playground() -> void:
+	for size in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
+		var frame := Control.new()
+		frame.size = size
+		root.add_child(frame)
+		var playground: Control = PlaygroundScene.instantiate()
+		frame.add_child(playground)
+		playground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		await process_frame
+		await process_frame
+		var director: Node = playground.get_director()
+		var bounds := Rect2(Vector2.ZERO, size)
+		var names: Array[String] = []
+		for id: StringName in AudioCatalog.PLACES:
+			names.append("Place_%s" % id)
+		for id: StringName in AudioCatalog.STAGES:
+			names.append("Stage_%s" % id)
+		for i in AudioCatalog.SONGS.size():
+			names.append("Song_%d" % i)
+		names.append("Employees")
+		for node_name in names:
+			var control: Control = playground.find_child(node_name, true, false)
+			_check(control != null, "playground has %s" % node_name)
+			if control != null:
+				_check(bounds.encloses(control.get_global_rect()), "%s inside %s" % [node_name, size])
+		if size == Vector2(1920, 1080):
+			(playground.find_child("Place_d2", true, false) as Button).pressed.emit()
+			_check(director.get_current_music() == &"mus_d2", "place button sets the place")
+			(playground.find_child("Stage_enterprise", true, false) as Button).pressed.emit()
+			_check(director.get_stage() == &"enterprise", "stage button sets the stage")
+			(playground.find_child("Employees", true, false) as Range).value = 8
+			_check(director.get_working_employees() == 8, "slider sets the employees")
+			(playground.find_child("Song_0", true, false) as Button).pressed.emit()
+			_check(director.get_stopify_state()["track"] == 0, "song button plays it")
+		frame.queue_free()
+		await process_frame
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("FAIL: ", message)

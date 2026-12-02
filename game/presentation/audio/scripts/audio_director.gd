@@ -10,6 +10,11 @@ const AudioCatalog = preload("res://game/presentation/audio/scripts/audio_catalo
 
 ## A cue was played (after the action that caused it). For logs and tests.
 signal cue_played(cue: StringName)
+## Stopify started, paused, changed or stopped a song (-1 = none). R1 forwards it to
+## phone.set_stopify_state(track_index, playing).
+signal stopify_state_changed(track_index: int, playing: bool)
+
+const SILENT_DB := -60.0
 
 ## Metres walked per footstep. # PROVISIONAL (R5: step length; R1 sends the distance)
 @export var step_distance: float = 0.75
@@ -19,6 +24,20 @@ signal cue_played(cue: StringName)
 ## p. 18-19: normal wins with 2 of 3, recovery with 3 of 5). Off: R1 calls
 ## play_meeting_result with R2's verdict. # PROVISIONAL (R2: who wins a meeting)
 @export var sawing_result_by_majority: bool = true
+## Seconds of the cross-fade when the place, the stage or the music changes.
+## # PROVISIONAL (R5: transitions)
+@export var fade_seconds: float = 1.5
+## Working employees at which the office sounds fullest (ART-014). # PROVISIONAL (R5)
+@export var full_density_employees: int = 12
+## Working employees from which a second keyboard layer joins. # PROVISIONAL (R5)
+@export var second_keys_layer_from: int = 4
+## Keyboard layers with one employee and at full density, in dB over their catalog gain.
+## # PROVISIONAL (R5: office mix)
+@export var keys_quiet_db: float = -18.0
+@export var keys_full_db: float = 0.0
+## Computer fans with an empty and a full office, in dB over their catalog gain.
+@export var fans_quiet_db: float = -6.0
+@export var fans_full_db: float = 4.0
 
 var _players: Dictionary[StringName, Array] = {}   # cue -> Array[AudioStreamPlayer]
 var _next_variant: Dictionary[StringName, int] = {}
@@ -26,6 +45,18 @@ var _play_counts: Dictionary[StringName, int] = {}
 var _last_cue: StringName = &""
 var _notifications_muted: bool = false
 var _walked: float = 0.0
+
+var _place: StringName = &""
+var _stage: StringName = &"freelancer"
+var _employees: int = 0
+var _phone_level: int = 1
+var _loop_players: Dictionary[StringName, AudioStreamPlayer] = {}
+var _layers: Dictionary[StringName, float] = {}   # ambience layer -> target dB
+var _music: StringName = &""                       # music the place / stage asks for
+var _fades: Dictionary[AudioStreamPlayer, Tween] = {}
+var _stopify: AudioStreamPlayer
+var _song: int = -1
+var _song_playing: bool = false
 
 
 func _ready() -> void:
@@ -46,6 +77,11 @@ func _ready() -> void:
 		_players[cue] = list
 		_next_variant[cue] = 0
 		_play_counts[cue] = 0
+	_stopify = AudioStreamPlayer.new()
+	_stopify.name = "Stopify"
+	_stopify.bus = &"Music"
+	add_child(_stopify)
+	_stopify.finished.connect(_on_song_finished)
 
 
 # ---------------------------------------------------------------- sound effects
@@ -142,6 +178,241 @@ func play_meeting_result(won: bool) -> bool:
 	return play_cue(&"saw_victory" if won else &"saw_defeat")
 
 
+# ---------------------------------------------------------------- ambience and music (#186)
+
+## Where the player is (ids of AudioCatalog.PLACES: home, street, parking, office, d2,
+## ntronix; R1 sends them, # PROVISIONAL). &"" silences the soundscape (menus).
+## Unknown id: warning, false, nothing changes.
+func set_place(place_id: StringName) -> bool:
+	if place_id != &"" and not AudioCatalog.PLACES.has(place_id):
+		push_warning("AudioDirector: unknown place '%s'." % place_id)
+		return false
+	_place = place_id
+	_refresh_soundscape()
+	return true
+
+
+## Stage of the run: freelancer, startup, enterprise, or ending for the final sequence.
+func set_stage(stage_id: StringName) -> bool:
+	if not AudioCatalog.STAGES.has(stage_id):
+		push_warning("AudioDirector: unknown stage '%s'." % stage_id)
+		return false
+	_stage = stage_id
+	_refresh_soundscape()
+	return true
+
+
+## Employees working right now (R2 counts them). The office ambience gets denser with
+## them: louder keyboards, a second keyboard layer and more computer fans.
+func set_working_employees(count: int) -> void:
+	_employees = maxi(count, 0)
+	_refresh_soundscape()
+
+
+func get_place() -> StringName:
+	return _place
+
+
+func get_stage() -> StringName:
+	return _stage
+
+
+func get_working_employees() -> int:
+	return _employees
+
+
+## 0.0 (nobody working) to 1.0 (full_density_employees or more).
+func get_office_density() -> float:
+	if full_density_employees <= 0:
+		return 1.0 if _employees > 0 else 0.0
+	return clampf(float(_employees) / full_density_employees, 0.0, 1.0)
+
+
+## Ambience loops on now, sorted.
+func get_active_layers() -> Array[StringName]:
+	var out: Array[StringName] = []
+	out.assign(_layers.keys())
+	out.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	return out
+
+
+## Target volume of an ambience layer in dB (SILENT_DB when off).
+func get_layer_db(layer_id: StringName) -> float:
+	return _layers.get(layer_id, SILENT_DB)
+
+
+## Music the place and stage ask for (&"" none). It yields while Stopify plays.
+func get_current_music() -> StringName:
+	return _music
+
+
+## True while a Stopify song covers the place music.
+func is_music_yielding() -> bool:
+	return _song_playing
+
+
+## The player of a loop (created on first use). Read-only use (tests).
+func get_loop_player(loop_id: StringName) -> AudioStreamPlayer:
+	return _loop_player(loop_id)
+
+
+## Phone level (1 = basic). Better phones list the extra songs that exist.
+## # PROVISIONAL (R5: which level unlocks which song)
+func set_phone_level(level: int) -> void:
+	_phone_level = maxi(level, 1)
+	if _song >= get_stopify_titles().size():
+		stop_stopify()
+
+
+## Titles Stopify lists with the current phone; R1 passes them to phone.set_stopify_tracks.
+func get_stopify_titles() -> PackedStringArray:
+	var out := PackedStringArray()
+	for song in AudioCatalog.SONGS:
+		if song["min_phone_level"] <= _phone_level:
+			out.append(song["title"])
+	return out
+
+
+## Plays song [param track_index] of get_stopify_titles(); the same song while paused
+## resumes it. Out of range: warning, false.
+func play_stopify(track_index: int) -> bool:
+	if track_index < 0 or track_index >= get_stopify_titles().size():
+		push_warning("AudioDirector: Stopify track %d is not available." % track_index)
+		return false
+	if track_index == _song and _stopify.stream_paused:
+		_stopify.stream_paused = false
+	else:
+		_stopify.stream_paused = false
+		_stopify.stream = load(AudioCatalog.ASSETS_DIR + AudioCatalog.SONGS[track_index]["file"])
+		_stopify.play()
+	_song = track_index
+	_song_playing = true
+	_apply_music()
+	stopify_state_changed.emit(_song, true)
+	return true
+
+
+## Pauses the song; the place music comes back.
+func pause_stopify() -> void:
+	if not _song_playing:
+		return
+	_stopify.stream_paused = true
+	_song_playing = false
+	_apply_music()
+	stopify_state_changed.emit(_song, false)
+
+
+func stop_stopify() -> void:
+	_stopify.stop()
+	_stopify.stream_paused = false
+	var had_song: bool = _song >= 0
+	_song = -1
+	_song_playing = false
+	_apply_music()
+	if had_song:
+		stopify_state_changed.emit(-1, false)
+
+
+## {track, playing, titles}.
+func get_stopify_state() -> Dictionary:
+	return {"track": _song, "playing": _song_playing, "titles": get_stopify_titles()}
+
+
+func _on_song_finished() -> void:
+	var count: int = get_stopify_titles().size()
+	if _song_playing and count > 0:
+		play_stopify((_song + 1) % count)
+
+
+func _refresh_soundscape() -> void:
+	var layers: Dictionary[StringName, float] = {}
+	var music: StringName = &""
+	if _stage == &"ending":
+		var ending: Dictionary = AudioCatalog.STAGES[&"ending"]
+		for id: StringName in ending["ambience"]:
+			layers[id] = _gain(id)
+		music = ending["music"]
+	elif AudioCatalog.PLACES.has(_place):
+		var place: Dictionary = AudioCatalog.PLACES[_place]
+		for id: StringName in place["ambience"]:
+			layers[id] = _gain(id)
+		music = place["music"]
+		if place["office"]:
+			var stage: Dictionary = AudioCatalog.STAGES[_stage]
+			for id: StringName in stage.get("office_ambience", []):
+				layers[id] = _gain(id)
+			music = stage.get("office_music", &"")
+			var density: float = get_office_density()
+			if _employees >= 1:
+				layers[&"amb_keys_a"] = _gain(&"amb_keys_a") + lerpf(keys_quiet_db, keys_full_db, density)
+			if _employees >= second_keys_layer_from:
+				layers[&"amb_keys_b"] = _gain(&"amb_keys_b") + lerpf(keys_quiet_db, keys_full_db, density)
+			if layers.has(&"amb_fan"):
+				layers[&"amb_fan"] = _gain(&"amb_fan") + lerpf(fans_quiet_db, fans_full_db, density)
+	for id: StringName in _layers:
+		if not layers.has(id):
+			_fade(_loop_player(id), SILENT_DB, false)
+	for id: StringName in layers:
+		_fade(_loop_player(id), layers[id], true)
+	_layers = layers
+	_music = music
+	_apply_music()
+
+
+func _apply_music() -> void:
+	for id: StringName in AudioCatalog.LOOPS:
+		if AudioCatalog.LOOPS[id]["bus"] != &"Music":
+			continue
+		var wanted: bool = id == _music and not _song_playing
+		if wanted:
+			_fade(_loop_player(id), _gain(id), true)
+		elif _loop_players.has(id) and _loop_players[id].playing:
+			_fade(_loop_players[id], SILENT_DB, false)
+
+
+func _gain(loop_id: StringName) -> float:
+	return AudioCatalog.LOOPS[loop_id]["gain_db"]
+
+
+func _loop_player(loop_id: StringName) -> AudioStreamPlayer:
+	if _loop_players.has(loop_id):
+		return _loop_players[loop_id]
+	if not AudioCatalog.LOOPS.has(loop_id):
+		return null
+	var entry: Dictionary = AudioCatalog.LOOPS[loop_id]
+	var player := AudioStreamPlayer.new()
+	player.name = String(loop_id)
+	player.stream = load(AudioCatalog.ASSETS_DIR + entry["file"])
+	player.bus = entry["bus"]
+	player.volume_db = SILENT_DB
+	add_child(player)
+	_loop_players[loop_id] = player
+	return player
+
+
+## Fades [param player] to [param target_db]; keep = false fades out and stops it.
+func _fade(player: AudioStreamPlayer, target_db: float, keep: bool) -> void:
+	if player == null:
+		return
+	if _fades.has(player):
+		_fades[player].kill()
+		_fades.erase(player)
+	var instant: bool = fade_seconds <= 0.0 or not is_inside_tree()
+	if keep and not player.playing:
+		player.volume_db = target_db if instant else SILENT_DB
+		player.play()
+	if instant:
+		player.volume_db = target_db if keep else SILENT_DB
+		if not keep:
+			player.stop()
+		return
+	var tween: Tween = player.create_tween()
+	tween.tween_property(player, "volume_db", target_db if keep else SILENT_DB, fade_seconds)
+	if not keep:
+		tween.tween_callback(player.stop)
+	_fades[player] = tween
+
+
 # ---------------------------------------------------------------- volumes (stub of #153)
 
 ## Linear 0.0-1.0 per channel: master, music, ambience, sfx, crews, voices. Returns the
@@ -182,6 +453,13 @@ func bind_sawing(node: Object) -> bool:
 ## FPS controller (#44): interaction_triggered plays play_interaction(kind).
 func bind_avatar(node: Object) -> bool:
 	return _connect(node, &"interaction_triggered", _on_interaction)
+
+
+## Phone (#16): stopify_play_requested plays the song and stopify_pause_requested pauses
+## it. R1 still sends the titles and forwards stopify_state_changed to the phone.
+func bind_phone(node: Object) -> bool:
+	var bound: bool = _connect(node, &"stopify_play_requested", play_stopify)
+	return _connect(node, &"stopify_pause_requested", pause_stopify) or bound
 
 
 ## Every BaseButton under [param root] (included) clicks when pressed. Returns how many

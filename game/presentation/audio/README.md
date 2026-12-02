@@ -1,6 +1,6 @@
 # Audio (R4) · `game/presentation/audio/`
 
-Sonidos de interfaz, vibecoding, avatar y El Aserrador (#185, #25). Todo el audio lo
+Sonidos de interfaz, vibecoding, avatar y El Aserrador (#185, #25); ambiente por lugar y etapa, música y Stopify (#186). Todo el audio lo
 sintetiza `assets_src/make_sounds.py` (sin muestras externas); origen y licencia en
 `assets/LICENSES.md`.
 
@@ -13,8 +13,8 @@ sintetiza `assets_src/make_sounds.py` (sin muestras externas); origen y licencia
 | `assets_src/make_sounds.py` | Generador determinista; `--check` verifica los bytes. |
 
 Abrir: `godot --path . res://game/presentation/audio/audio_playground.tscn`.
-Pruebas: `godot --headless --path . -s res://game/presentation/audio/tests/test_audio_sfx.gd`
-y `.../tests/test_audio_assets.gd`.
+Pruebas: `godot --headless --path . -s res://game/presentation/audio/tests/test_audio_sfx.gd`,
+`.../tests/test_audio_ambience_music.gd` y `.../tests/test_audio_assets.gd`.
 
 ## Buses (stub de #153)
 
@@ -42,6 +42,24 @@ Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 | Método | `has_cue`, `get_cue_ids`, `get_cue_bus`, `get_cue_players`, `get_play_count`, `get_last_cue` | Lectura (pruebas). |
 | Export | `step_distance` (0.75 m), `max_polyphony` (4), `sawing_result_by_majority` (sí) | `# PROVISIONAL` |
 
+### Ambiente y música (#186)
+
+| Tipo | Firma | Uso |
+|---|---|---|
+| Señal | `stopify_state_changed(track_index: int, playing: bool)` | R1 la reenvía a `phone.set_stopify_state`. |
+| Método | `set_place(place_id) -> bool` | `home`, `street`, `parking`, `office`, `d2`, `ntronix` (`# PROVISIONAL (R1/R3)`); `&""` silencia. Cada lugar tiene su bucle; D2 y Ntronix tienen música propia. |
+| Método | `set_stage(stage_id) -> bool` | `freelancer`, `startup`, `enterprise`, `ending`. En la oficina: Startup lo-fi; Enterprise música corporativa en modo mayor y actividad, que no cambia nunca (ART-015). `ending` reemplaza todo por ambiente y música de cierre propios (ART-016). |
+| Método | `set_working_employees(count)` | Más empleados: teclados más fuertes, una segunda capa desde `second_keys_layer_from` y más ventiladores (ART-014). |
+| Método | `set_phone_level(level)`, `get_stopify_titles() -> PackedStringArray` | Cinco canciones con el celular 1; la 6 con el 2 y la 7 con el 3 (`# PROVISIONAL (R5)`). R1 pasa los títulos a `phone.set_stopify_tracks`. |
+| Método | `play_stopify(index) -> bool`, `pause_stopify()`, `stop_stopify()`, `get_stopify_state()` | La música del lugar cede mientras suena Stopify y vuelve en pausa. Al acabar una canción sigue la siguiente. |
+| Método | `bind_phone(node) -> bool` | `stopify_play_requested` → `play_stopify`; `stopify_pause_requested` → `pause_stopify`. |
+| Método | `get_place`, `get_stage`, `get_working_employees`, `get_office_density`, `get_active_layers`, `get_layer_db`, `get_current_music`, `is_music_yielding`, `get_loop_player` | Lectura (pruebas, banco). |
+| Export | `fade_seconds` (1.5), `full_density_employees` (12), `second_keys_layer_from` (4), `keys_quiet_db`/`keys_full_db`, `fans_quiet_db`/`fans_full_db` | `# PROVISIONAL (R5)` |
+
+`play_interaction(&"portal")` suena a puerta. Los cinco tipos de AUD-002 existen: calle
+(`amb_street`), pasos (`step`), puertas (`door`), computadores (`amb_fan`) y timbres
+(`notification`).
+
 Los `bind_*` conectan por nombre de señal (duck typing): no precargan escenas de otras
 carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-004).
 
@@ -57,3 +75,9 @@ carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-0
   `options_menu.volume_change_requested` a `set_channel_volume`.
 - Llamar a `notify_walked` con la distancia del controlador, a `play_purchase_result` con la
   respuesta de la tienda y a `play_cue(&"notification")` cuando llegue un aviso de Crews.
+- Llamar a `set_place` al cruzar una puerta, a `set_stage` al ascender o al empezar el
+  desenlace, a `set_working_employees` cuando cambie el conteo y a `set_phone_level` al
+  comprar un celular; reenviar `stopify_state_changed` al celular.
+- Al cerrar el juego con un sonido en curso, Godot en headless o con `--write-movie` avisa
+  «resources still in use at exit»: pasa igual con un solo `AudioStreamPlayer` en autoplay
+  (es del controlador de audio falso del motor). Las escenas de esta carpeta no suenan solas.

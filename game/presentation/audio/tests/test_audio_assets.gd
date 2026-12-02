@@ -56,6 +56,8 @@ func _test_sizes_and_format(files: PackedStringArray) -> void:
 			_check(not info.has_loop, "%s does not loop" % path)
 		else:
 			_check(size <= MAX_LOOP_BYTES, "%s within the loop budget (%d bytes)" % [path, size])
+			var should_loop: bool = not path.contains("/music/song_")
+			_check(info.has_loop == should_loop, "%s %s" % [path, "loops" if should_loop else "ends (Stopify song)"])
 		_check(info.peak > 0.3 and info.peak <= 0.95, "%s is audible and not clipped (peak %.2f)" % [path, info.peak])
 	_check(total <= MAX_TOTAL_BYTES, "all audio weighs %d bytes (budget %d)" % [total, MAX_TOTAL_BYTES])
 
