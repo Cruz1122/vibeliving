@@ -1,8 +1,8 @@
 extends Control
-## Small sign drawn by code (check, warning or padlock), so no state of the shop is told
-## by color alone. Decorative only: it never takes the mouse or the focus.
+## Small sign drawn by code (check, warning, padlock, or the caret that points from the
+## label to its object), so no state of the shop is told by color alone. Decorative only: it never takes the mouse or the focus.
 
-const KINDS: Array[StringName] = [&"check", &"warning", &"lock"]
+const KINDS: Array[StringName] = [&"check", &"warning", &"lock", &"caret_down", &"caret_up"]
 
 @export var kind: StringName = &"lock":
 	set(value):
@@ -32,3 +32,7 @@ func _draw() -> void:
 		&"lock":
 			draw_arc(Vector2(12, 10), 5.5, PI, TAU, 16, color, 3.0, true)
 			draw_rect(Rect2(4, 10, 16, 12), color)
+		&"caret_down":
+			draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(24, 0), Vector2(12, 24)]), color)
+		&"caret_up":
+			draw_colored_polygon(PackedVector2Array([Vector2(0, 24), Vector2(24, 24), Vector2(12, 0)]), color)
