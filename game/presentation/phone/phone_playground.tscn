@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_playground.gd" id="2_play"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://game/presentation/_stubs/phone_state_stub.tscn" id="4_stub"]
 [ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_contracts_stub.gd" id="5_contracts"]
 [ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_team_stub.gd" id="6_team"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_enterprise_stub.gd" id="7_enterprise"]
 
 [node name="PhonePlayground" type="Control"]
 layout_mode = 3
@@ -132,7 +133,7 @@ theme_override_constants/separation = 10
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
 theme_override_font_sizes/font_size = 30
-text = "Contratos (#135) y equipo (#138)"
+text = "Contratos (#135)"
 
 [node name="OpenContracts" type="Button" parent="Center/Row/Contracts/Margin/List"]
 unique_name_in_owner = true
@@ -169,33 +170,76 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 24
 text = "Dominio: quitar terminados"
 
-[node name="OpenTeam" type="Button" parent="Center/Row/Contracts/Margin/List"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+[node name="TeamTitle" type="Label" parent="Center/Row/Contracts/Margin/List"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "Abrir la vista de equipo"
+theme_type_variation = &"BoldLabel"
+text = "Equipo (#138) · Enterprise (#203)"
 
-[node name="NextStage" type="Button" parent="Center/Row/Contracts/Margin/List"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+[node name="TeamGrid" type="GridContainer" parent="Center/Row/Contracts/Margin/List"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "Dominio: cambiar de etapa"
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 2
 
-[node name="NewCandidates" type="Button" parent="Center/Row/Contracts/Margin/List"]
+[node name="OpenTeam" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "Dominio: candidatos nuevos"
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Abrir equipo"
 
-[node name="NewStation" type="Button" parent="Center/Row/Contracts/Margin/List"]
+[node name="NextStage" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "Dominio: instalar estación"
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Cambiar etapa"
+
+[node name="NewCandidates" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Candidatos nuevos"
+
+[node name="NewStation" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Instalar estación"
+
+[node name="OpenMeetings" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Abrir reuniones"
+
+[node name="NewMeetings" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Reuniones del día"
+
+[node name="ApplyPolicies" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Aplicar políticas"
+
+
+
+
 
 [node name="LogTitle" type="Label" parent="Center/Row/Contracts/Margin/List"]
 layout_mode = 2
@@ -221,4 +265,8 @@ answer_delay = 0.8
 
 [node name="TeamStub" type="Node" parent="."]
 script = ExtResource("6_team")
+answer_delay = 0.8
+
+[node name="EnterpriseStub" type="Node" parent="."]
+script = ExtResource("7_enterprise")
 answer_delay = 0.8
