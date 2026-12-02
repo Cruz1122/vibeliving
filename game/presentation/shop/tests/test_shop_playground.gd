@@ -1,9 +1,10 @@
 extends SceneTree
 ## Headless test of the shop playground: simulated exhibitors, balance stub, label,
-## confirmation and the sell panel wired the way R1 would.
+## hold-to-buy and the sell panel wired the way R1 would.
 ## Run: godot --headless --path . -s res://game/presentation/shop/tests/test_shop_playground.gd
 
 const PLAYGROUND_PATH := "res://game/presentation/shop/shop_playground.tscn"
+const HOLD := 0.3  # hold time used by the test, in seconds
 
 var _failures: int = 0
 
@@ -18,6 +19,7 @@ func _initialize() -> void:
 	var shop: Control = playground.get_node("%Shop")
 	var sell: Control = playground.get_node("%SellPanel")
 	var stub: Node = playground.get_node("%Stub")
+	shop.hold_seconds = HOLD
 
 	print("- exhibitors show their label (keys 1-4 or the cursor)")
 	_check(not shop.is_prompt_visible() and not sell.visible, "the floor starts with no label and no panel")
@@ -31,7 +33,7 @@ func _initialize() -> void:
 	_mouse_to(playground.get_node("%Exhibitor2").get_global_rect().get_center())
 	await _settle()
 	_check(shop.get_prompt_item_id() == &"celular", "the cursor over the second exhibitor shows its label")
-	_check(shop.get_prompt_state() == &"insufficient_balance" and shop.get_node("%PromptTag").text == "Nivel 2", "500 lucas with 200: saldo insuficiente on the label, and its level")
+	_check(shop.get_prompt_state() == &"insufficient_balance" and shop.get_node("%PromptStatus").text == "Saldo insuficiente", "500 lucas with 200: saldo insuficiente on the label")
 	_mouse_to(Vector2(1900, 1060))
 	await _settle()
 	_check(not shop.is_prompt_visible(), "moving the cursor away hides it")
@@ -40,44 +42,40 @@ func _initialize() -> void:
 	_check(shop.get_prompt_item_id() == &"mesa" and shop.get_prompt_state() == &"locked", "the third exhibitor is locked at Freelancer")
 	_push_key(KEY_4)
 	await _settle()
-	_check(shop.get_node("%PromptStatusText").text == "Disponible desde la etapa Enterprise", "the fourth says which stage opens it")
+	_check(shop.get_node("%PromptStatus").text == "Disponible desde la etapa Enterprise", "the fourth says which stage opens it")
 
-	print("- buying with E and the confirmation")
+	print("- buying by holding E")
 	_push_key(KEY_4)
-	_push_key(KEY_E)
-	await _settle()
-	_check(not shop.is_confirm_open() and stub.balance == 200, "E on a locked item buys nothing")
+	await _hold_e(HOLD * 1.6)
+	_check(stub.balance == 200 and shop.get_hold_progress() == 0.0, "holding E on a locked item buys nothing")
 	_push_key(KEY_2)
-	_push_key(KEY_E)
-	await _settle()
-	_check(not shop.is_confirm_open() and stub.balance == 200, "E without balance buys nothing")
+	await _hold_e(HOLD * 1.6)
+	_check(stub.balance == 200, "holding E without balance buys nothing")
 	_push_key(KEY_1)
-	_push_key(KEY_E)
 	await _settle()
-	_check(shop.is_confirm_open() and shop.get_confirm_item_id() == &"silla", "E on an available item opens the confirmation")
-	_push_key(KEY_ENTER)
+	await _hold_e(HOLD * 0.4)
+	_check(stub.balance == 200 and shop.get_notice() == "", "a short E on an available item buys nothing")
+	_e(true)
+	await create_timer(HOLD * 0.5).timeout
+	_check(shop.is_holding() and shop.get_hold_progress() > 0.0, "holding E fills the button")
+	await create_timer(HOLD).timeout
+	_e(false)
 	await _settle()
-	_check(stub.balance == 160 and shop.get_notice() == "Compraste Silla.", "Sí buys: the stub charges 40 and the notice confirms it")
+	_check(stub.balance == 160 and shop.get_notice() == "Compraste Silla.", "when full it buys: the stub charges 40 and the notice confirms it")
 	playground.get_node("%Poor").pressed.emit()
 	await _settle()
 	_check(shop.get_prompt_state() == &"insufficient_balance", "with 10 lucas the open label turns to saldo insuficiente")
-	_push_key(KEY_E)
-	await _settle()
-	_check(not shop.is_confirm_open() and stub.balance == 10, "and nothing changes")
+	await _hold_e(HOLD * 1.6)
+	_check(stub.balance == 10, "and holding E changes nothing")
 	playground.get_node("%Rich").pressed.emit()
 	playground.get_node("%NextStage").pressed.emit()
 	_push_key(KEY_3)
 	await _settle()
 	_check(shop.get_prompt_state() == &"available", "at Startup the third exhibitor unlocks")
 	var pauses: int = playground.get_pause_count()
-	_push_key(KEY_E)
-	await _settle()
 	_push_key(KEY_ESCAPE)
 	await _settle()
-	_check(not shop.is_confirm_open() and playground.get_pause_count() == pauses and stub.balance == 10000, "Esc cancels the confirmation without pausing or buying")
-	_push_key(KEY_ESCAPE)
-	await _settle()
-	_check(playground.get_pause_count() == pauses + 1, "with only the label, Esc pauses")
+	_check(playground.get_pause_count() == pauses + 1 and stub.balance == 10000, "with the label, Esc pauses and buys nothing")
 
 	print("- selling at the counter")
 	_push_key(KEY_5)
@@ -85,9 +83,11 @@ func _initialize() -> void:
 	_check(sell.visible and sell.get_asset_ids().has(&"asset_200") and not shop.is_prompt_visible(), "5 opens the sell panel; the lamp cost 200")
 	_check(sell.get_asset_row(&"asset_200").get_node("%Price").text == "100 lucas", "it offers 100 for it")
 	stub.set_balance(0)
-	sell.get_asset_row(&"asset_200").get_node("%Action").pressed.emit()
-	await _settle()
-	sell.get_node("%ConfirmYes").pressed.emit()
+	sell.hold_seconds = HOLD
+	sell.get_asset_row(&"asset_200").set_hold_seconds(HOLD)
+	_push_key_down(KEY_ENTER, true)
+	await create_timer(HOLD * 1.6).timeout
+	_push_key_down(KEY_ENTER, false)
 	await _settle()
 	_check(stub.balance == 100 and sell.get_node("%Balance").text == "100 lucas", "selling the 200-luca asset adds 100")
 	_check(not sell.get_asset_ids().has(&"asset_200") and sell.get_notice() == "Vendiste Lámpara.", "the asset leaves and the notice names it")
@@ -129,6 +129,31 @@ func _mouse_to(point: Vector2) -> void:
 	motion.position = point
 	motion.global_position = point
 	root.push_input(motion, true)
+
+
+## Presses or lets go of E through Input, as a real key would: Input knows it is held.
+func _e(pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = KEY_E
+	event.physical_keycode = KEY_E
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _hold_e(seconds: float) -> void:
+	_e(true)
+	await create_timer(seconds).timeout
+	_e(false)
+	await _settle()
+
+
+func _push_key_down(keycode: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	event.pressed = pressed
+	root.push_input(event)
 
 
 func _push_key(keycode: Key) -> void:

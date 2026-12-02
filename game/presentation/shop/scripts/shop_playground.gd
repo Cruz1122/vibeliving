@@ -1,7 +1,7 @@
 extends Control
 ## Playground of the physical shop: four colored rectangles stand for the items on display
 ## and a fifth for the resale counter. It plays R1 (shows the label of the exhibitor under
-## the cursor or picked with 1-4, opens the confirmation with E, opens the sell panel with
+## the cursor or picked with 1-4, starts the hold-to-buy with E, opens the sell panel with
 ## 5) and wires everything to a balance stub. With nothing open, Esc counts as a pause.
 ## Not used by the public scenes.
 
@@ -24,7 +24,6 @@ var _selected: int = 0  # 1-4, or 0 when no exhibitor is close
 
 func _ready() -> void:
 	_shop.purchase_requested.connect(_on_purchase_requested)
-	_shop.purchase_cancelled.connect(func(id: StringName) -> void: _log_line("purchase_cancelled(&\"%s\")" % id))
 	_sell.sale_requested.connect(_on_sale_requested)
 	_sell.close_requested.connect(func() -> void:
 		_log_line("close_requested()")
@@ -100,8 +99,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _interact() -> void:
 	if _selected == 0:
 		return
-	var opened: bool = _shop.open_purchase_confirm()
-	if not opened:
+	var started: bool = _shop.start_purchase_hold()
+	if not started:
 		_log_line("E: %s" % _shop.get_prompt_state())
 
 

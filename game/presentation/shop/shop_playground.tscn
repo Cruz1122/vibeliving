@@ -41,7 +41,7 @@ offset_right = -24.0
 offset_bottom = 64.0
 grow_horizontal = 2
 theme_type_variation = &"MutedLabel"
-text = "Tienda simulada: acerca el cursor a un exhibidor o pulsa 1-4 · E compra · 5 abre el mostrador · Esc"
+text = "Tienda simulada: acerca el cursor a un exhibidor o pulsa 1-4 · mantén E para comprar · 5 abre el mostrador · Esc"
 horizontal_alignment = 1
 autowrap_mode = 3
 
