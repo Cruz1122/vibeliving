@@ -31,6 +31,7 @@ func _ready() -> void:
 		menu.mouse_sensitivity_change_requested.connect(_on_setting.bind("mouse_sensitivity"))
 		menu.fov_change_requested.connect(_on_setting.bind("fov"))
 		menu.subtitles_change_requested.connect(_on_setting.bind("subtitles"))
+		menu.ui_scale_change_requested.connect(_on_setting.bind("ui_scale"))
 		menu.reduce_motion_change_requested.connect(_on_reduce_motion)
 	_live.toggled.connect(_on_live_toggled)
 	_save_status.add_item("Guardado: sin estado (R1 no conectado)")

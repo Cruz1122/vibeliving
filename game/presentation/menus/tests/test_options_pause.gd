@@ -15,7 +15,13 @@ const INTENTS: Array[StringName] = [
 	&"fov_change_requested",
 	&"subtitles_change_requested",
 	&"reduce_motion_change_requested",
+	&"ui_scale_change_requested",
 ]
+const HEADER_TEXTS: Dictionary[String, String] = {
+	PAUSE_PATH: "Pausa",
+	OPTIONS_PATH: "Opciones",
+	CONFIRM_PATH: "¿Seguro?",
+}
 
 var _failures: int = 0
 var _events: Array = []
@@ -26,6 +32,8 @@ func _initialize() -> void:
 	await _test_setters()
 	await _test_crews()
 	await _test_keyboard()
+	await _test_ui_scale()
+	await _test_headers()
 	await _test_quit_warning()
 	await _test_pause_forwarding()
 	await _test_title_entries()
@@ -108,10 +116,68 @@ func _test_keyboard() -> void:
 			break
 		visited.append(String(focused.name))
 		_push_key(KEY_TAB)
-	for expected: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "MouseSensitivitySlider", "FovSlider", "Subtitles", "ReduceMotion", "BackButton"]:
+	for expected: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "MouseSensitivitySlider", "FovSlider", "UiScaleSlider", "Subtitles", "ReduceMotion", "BackButton"]:
 		_check(visited.has(expected), "the keyboard reaches %s" % expected)
 	_check(_events.is_empty(), "walking through the options emits nothing")
 	options.free()
+
+
+## "Escala de la interfaz": slider with the value written as text, keyboard and pad.
+func _test_ui_scale() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	_listen(options)
+	var grid: Control = options.get_node("%SettingsGrid")
+	_check(grid.has_node("UiScaleSlider") and grid.has_node("UiScaleValue"), "the options have the interface scale row")
+	var slider: HSlider = grid.get_node("UiScaleSlider")
+	var value_label: Label = grid.get_node("UiScaleValue")
+	var caption_found: bool = false
+	for child: Node in grid.get_children():
+		if child is Label and (child as Label).text == "Escala de la interfaz":
+			caption_found = true
+	_check(caption_found, "the row says «Escala de la interfaz»")
+	_check(is_equal_approx(options.get_ui_scale(), 1.0) and value_label.text == "100%", "the scale starts at 100% and says it with text")
+	_check(is_equal_approx(slider.min_value, options.ui_scale_min) and is_equal_approx(slider.max_value, options.ui_scale_max) and options.ui_scale_min < 1.0 and options.ui_scale_max > 1.0, "the slider covers the exported range around 100%")
+	_check(_events.is_empty(), "opening the options emits no scale")
+	slider.value = 0.8
+	_check(_events.size() == 1 and _events[0][0] == &"ui_scale_change_requested" and is_equal_approx(_events[0][1], 0.8), "moving the scale emits its intent once, as a factor")
+	_check(value_label.text == "80%", "the value text follows the slider")
+	_events.clear()
+	grid.get_node("FovSlider").grab_focus()
+	_push_action(&"ui_down")
+	await process_frame
+	_check(slider.has_focus(), "ui_down (arrow or d-pad) goes from the field of view to the scale")
+	_push_action(&"ui_down")
+	await process_frame
+	var below: Control = root.gui_get_focus_owner()
+	_check(below != null and below.name in [&"Subtitles", &"ReduceMotion"], "ui_down leaves the scale towards the toggles")
+	_check(_events.is_empty(), "moving the focus emits nothing")
+	slider.grab_focus()
+	_push_action(&"ui_right")
+	await process_frame
+	_check(is_equal_approx(options.get_ui_scale(), 0.8 + slider.step) and _events.size() == 1, "ui_right on the focused slider raises the scale one step")
+	_events.clear()
+	await _push_joy(JOY_BUTTON_DPAD_LEFT)
+	_check(is_equal_approx(options.get_ui_scale(), 0.8) and _events.size() == 1 and value_label.text == "80%", "the pad d-pad lowers it again")
+	_check(slider.has_focus(), "the d-pad changes the value without leaving the slider")
+	_events.clear()
+	options.set_ui_scale(1.1)
+	_check(is_equal_approx(options.get_ui_scale(), 1.1) and value_label.text == "110%" and _events.is_empty(), "set_ui_scale shows the value without emitting")
+	options.set_ui_scale(9.0)
+	_check(is_equal_approx(options.get_ui_scale(), options.ui_scale_max), "out of range scales are clamped")
+	options.set_ui_scale(NAN)
+	_check(is_equal_approx(options.get_ui_scale(), options.ui_scale_max) and _events.is_empty(), "NaN is ignored")
+	options.free()
+
+
+## Team feedback: the headers are the whole word in one color (no tinted tail).
+func _test_headers() -> void:
+	for path: String in HEADER_TEXTS:
+		var menu: Control = await _spawn(path)
+		var header: Control = menu.get_node("%Header")
+		var whole: String = header.first_word + header.second_word
+		_check(whole == HEADER_TEXTS[path], "%s header reads «%s»" % [path.get_file(), HEADER_TEXTS[path]])
+		_check(header.second_word.is_empty() or header.second_color == header.first_color, "%s header is a single color" % path.get_file())
+		menu.free()
 
 
 func _test_quit_warning() -> void:
@@ -186,13 +252,17 @@ func _check_forwarding(menu: Control, label: String) -> void:
 	menu.set_fov(80.0)
 	menu.set_subtitles(true)
 	menu.set_volume(&"crews", 0.4)
+	menu.set_ui_scale(0.9)
 	_check(is_equal_approx(options.get_mouse_sensitivity(), 0.5) and is_equal_approx(options.get_fov(), 80.0) and options.is_subtitles() and is_equal_approx(options.get_volume(&"crews"), 0.4), "%s passes the values to its options" % label)
+	_check(is_equal_approx(options.get_ui_scale(), 0.9), "%s passes the interface scale to its options" % label)
 	_check(_events.is_empty(), "%s: passing values emits nothing" % label)
 	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
 	options.get_node("%SettingsGrid").get_node("MouseSensitivitySlider").value = 1.5
 	options.get_node("%SettingsGrid").get_node("FovSlider").value = 90.0
 	options.get_node("%Subtitles").button_pressed = false
 	options.get_node("%ReduceMotion").button_pressed = true
+	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 1.2
+	var scale_event: Array = _events.pop_back() if _events.size() == 6 else []
 	_check(_events == [
 		[&"volume_change_requested", &"crews", 0.0],
 		[&"mouse_sensitivity_change_requested", 1.5],
@@ -200,6 +270,8 @@ func _check_forwarding(menu: Control, label: String) -> void:
 		[&"subtitles_change_requested", false],
 		[&"reduce_motion_change_requested", true],
 	], "%s forwards every intent once" % label)
+	# The slider snaps 1.2 to min + n * step, so compare the float approximately.
+	_check(scale_event.size() == 2 and scale_event[0] == &"ui_scale_change_requested" and is_equal_approx(scale_event[1], 1.2), "%s forwards the interface scale once" % label)
 	_events.clear()
 
 
@@ -257,8 +329,11 @@ func _test_playground() -> void:
 	_check(log_label.text.contains("subtitles_change_requested(false"), "the playground logs the subtitles")
 	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
 	_check(log_label.text.contains("volume_change_requested(&\"crews\", 0.00"), "the playground logs the Crews volume")
+	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 0.75
+	_check(log_label.text.contains("ui_scale_change_requested(0.75"), "the playground logs the interface scale")
 	var title_options: Control = playground.get_node("TitleMenu/OptionsMenu")
 	_check(is_equal_approx(title_options.get_fov(), 95.0) and is_zero_approx(title_options.get_volume(&"crews")), "the playground keeps the options of the title and the pause in sync")
+	_check(is_equal_approx(title_options.get_ui_scale(), 0.75), "the playground keeps the interface scale in sync")
 	playground.free()
 
 
@@ -286,6 +361,17 @@ func _push_key(key: Key) -> void:
 		event.physical_keycode = key
 		event.pressed = pressed
 		root.push_input(event)
+
+
+## Through the Input singleton (not root.push_input): Slider reads the pad state there
+## to step and repeat, so a pushed-only pad event would not move it.
+func _push_joy(button: JoyButton) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		await process_frame
 
 
 func _push_action(action: StringName) -> void:

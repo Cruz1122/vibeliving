@@ -1,6 +1,6 @@
 extends Control
 ## Options of the GDD 1.1.0 (p. 37): one volume slider per audio channel, mouse
-## sensitivity, field of view, subtitles and the "reducir movimiento" toggle. It only
+## sensitivity, field of view, interface scale, subtitles and the "reducir movimiento" toggle. It only
 ## emits intents; R1 applies and stores them (#153). Public API: menus/README.md.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
@@ -12,6 +12,9 @@ signal volume_change_requested(channel: StringName, value: float)
 signal mouse_sensitivity_change_requested(value: float)
 ## The player moved the field of view, in degrees.
 signal fov_change_requested(degrees: float)
+## The player moved the interface scale. [param scale] is a factor (1.0 = 100 %);
+## R1 passes it to the HUD with set_ui_scale(scale).
+signal ui_scale_change_requested(scale: float)
 ## The player turned the subtitles on or off.
 signal subtitles_change_requested(enabled: bool)
 ## The player toggled "reducir movimiento".
@@ -40,6 +43,11 @@ const CHANNEL_LABELS: Dictionary[StringName, String] = {
 @export var fov_max: float = 100.0
 ## Field of view until R1 calls set_fov. # PROVISIONAL (R5: default; 75 is Godot's)
 @export var default_fov: float = 75.0
+## Interface scale range, as a factor. # PROVISIONAL (R5: the GDD fixes no range)
+@export var ui_scale_min: float = 0.6
+@export var ui_scale_max: float = 1.25
+## Interface scale until R1 calls set_ui_scale. # PROVISIONAL (R5: default)
+@export var default_ui_scale: float = 1.0
 ## Subtitles until R1 calls set_subtitles. # PROVISIONAL (R5: default)
 @export var default_subtitles: bool = true
 ## Draws the frosted backdrop and the floating motes (off when embedded in the
@@ -57,6 +65,7 @@ var _open_tween: Tween
 var _sliders: Dictionary[StringName, HSlider] = {}
 var _sensitivity: HSlider
 var _fov: HSlider
+var _ui_scale: HSlider
 
 @onready var _backdrop: ColorRect = $Backdrop
 @onready var _motes: CPUParticles2D = $Motes
@@ -80,6 +89,8 @@ func _ready() -> void:
 	_sensitivity.value_changed.connect(func(v: float) -> void: mouse_sensitivity_change_requested.emit(v))
 	_fov = _add_slider_row(_settings_grid, &"fov", "Campo de visión", Vector2(fov_min, fov_max), 1.0, default_fov, _degrees)
 	_fov.value_changed.connect(func(v: float) -> void: fov_change_requested.emit(v))
+	_ui_scale = _add_slider_row(_settings_grid, &"ui_scale", "Escala de la interfaz", Vector2(ui_scale_min, ui_scale_max), 0.05, default_ui_scale, _percent)
+	_ui_scale.value_changed.connect(func(v: float) -> void: ui_scale_change_requested.emit(v))
 	_subtitles.set_pressed_no_signal(default_subtitles)
 	_refresh_subtitles_text()
 	_subtitles.toggled.connect(func(on: bool) -> void:
@@ -123,6 +134,15 @@ func set_fov(degrees: float) -> void:
 
 func get_fov() -> float:
 	return _fov.value
+
+
+## Shows the interface scale (factor, 1.0 = 100 %) without emitting an intent.
+func set_ui_scale(factor: float) -> void:
+	_show_value(_ui_scale, factor, "set_ui_scale")
+
+
+func get_ui_scale() -> float:
+	return _ui_scale.value
 
 
 ## Shows the state of the subtitles without emitting an intent.

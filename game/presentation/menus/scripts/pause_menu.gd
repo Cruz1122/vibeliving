@@ -18,6 +18,8 @@ signal fov_change_requested(degrees: float)
 ## Forwarded from the embedded options screen.
 signal subtitles_change_requested(enabled: bool)
 ## Forwarded from the embedded options screen.
+signal ui_scale_change_requested(scale: float)
+## Forwarded from the embedded options screen.
 signal reduce_motion_change_requested(enabled: bool)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
@@ -53,6 +55,7 @@ func _ready() -> void:
 	_options.mouse_sensitivity_change_requested.connect(mouse_sensitivity_change_requested.emit)
 	_options.fov_change_requested.connect(fov_change_requested.emit)
 	_options.subtitles_change_requested.connect(subtitles_change_requested.emit)
+	_options.ui_scale_change_requested.connect(ui_scale_change_requested.emit)
 	_options.reduce_motion_change_requested.connect(reduce_motion_change_requested.emit)
 	visibility_changed.connect(_on_visibility_changed)
 	show_main()
@@ -99,6 +102,11 @@ func set_fov(degrees: float) -> void:
 ## Forwarded to the options screen (no intent emitted).
 func set_subtitles(enabled: bool) -> void:
 	_options.set_subtitles(enabled)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_ui_scale(factor: float) -> void:
+	_options.set_ui_scale(factor)
 
 
 ## Shows the toggle state in the options (no intent emitted) and turns the pause
