@@ -49,6 +49,8 @@ func _initialize() -> void:
 	await _test_fallback_without_models()
 	await _test_every_set_instances_its_models()
 	await _test_injection_rebuilds_built_sets()
+	await _test_admiria_logo()
+	await _test_interface_palette()
 	if _failures == 0:
 		print("test_ending_sequence: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -571,6 +573,89 @@ func _test_injection_rebuilds_built_sets() -> void:
 	seq.play_ending(_stub_dict())
 	await process_frame
 	_check(stage.get_model_instances().has("anchor"), "after set_model_library the newscast is rebuilt with anchor.glb")
+	seq.free()
+
+
+## Camilo's comment (2/12): the fictional Admiria logo is a clearer parody of a
+## big chip maker (green, an eye made of concentric curves, a wide uppercase
+## wordmark) but with its own design and never the real name.
+func _test_admiria_logo() -> void:
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.play_ending(_stub_dict())
+	await process_frame
+	var stage: Node3D = seq.get_node("%StageWorld")
+	var logo: Node3D = stage.get_active_set().find_child("AdmiriaLogo", true, false)
+	_check(logo != null, "the news set has the Admiria logo")
+	if logo == null:
+		seq.free()
+		return
+	var green := Color("76b900")
+	var tile := logo.get_node_or_null("Tile") as MeshInstance3D
+	var tile_mat := tile.material_override as StandardMaterial3D if tile else null
+	var tile_color: Color = tile_mat.emission if tile_mat and tile_mat.emission_enabled else (tile_mat.albedo_color if tile_mat else Color.BLACK)
+	_check(tile != null and absf(tile_color.r - green.r) < 0.03 and absf(tile_color.g - green.g) < 0.03 and absf(tile_color.b - green.b) < 0.03,
+		"the logo plate is the characteristic green #76B900 (got %s)" % (tile_color.to_html(false) if tile else "none"))
+	var arcs: Array[Node] = logo.find_children("EyeArc*", "MeshInstance3D", true, false)
+	var radii: Array[float] = []
+	var rings: Array[Vector3] = []
+	for arc in arcs:
+		radii.append(float(arc.get_meta(&"radius")) if arc.has_meta(&"radius") else 0.0)
+		if arc.has_meta(&"ring"):
+			rings.append((arc as Node3D).position)
+	var centers_match := rings.size() >= 2
+	for center in rings:
+		if center.distance_to(rings[0]) > 0.001:
+			centers_match = false
+	var distinct := {}
+	for r in radii:
+		distinct[snappedf(r, 0.01)] = true
+	_check(arcs.size() >= 4 and distinct.size() >= 3, "the symbol is an eye of curves with several radii (%d arcs, %d radii)" % [arcs.size(), distinct.size()])
+	_check(centers_match, "the iris rings are concentric")
+	_check(logo.find_child("Pupil", true, false) is MeshInstance3D, "the eye has a pupil")
+	var words: Array[Node] = logo.find_children("*", "Label3D", true, false)
+	_check(words.size() == 1 and (words[0] as Label3D).text == "ADMIRIA", "the only word of the logo is the uppercase wordmark ADMIRIA")
+	if words.size() == 1:
+		var word := words[0] as Label3D
+		_check(word.scale.x / word.scale.y >= 1.2, "the wordmark uses wide letters (x stretch %.2f)" % (word.scale.x / word.scale.y))
+	for node in logo.find_children("*", "", true, false):
+		_check(not (node is CanvasItem), "the logo is 3D, not a 2D drawing (%s)" % node.name)
+	for text in stage.get_painted_texts():
+		_check(not text.to_lower().contains("nvidia"), "no painted text names the real company (%s)" % text)
+	seq.free()
+
+
+## The interface over the cinematics (subtitles, advance hint, credits) uses the
+## short palette: brand purple panels, thin borders, no thick dark outlines, no
+## extra accent colors. The 3D sets keep their own colors.
+func _test_interface_palette() -> void:
+	var palette := preload("res://game/presentation/theme/scripts/palette.gd")
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	seq.play_ending(_stub_dict())
+	await process_frame
+	for panel_name in ["%SubtitlePanel", "%AdvanceHint"]:
+		var box := (seq.get_node(panel_name) as PanelContainer).get_theme_stylebox(&"panel") as StyleBoxFlat
+		_check(box != null and box.bg_color.r == palette.PANEL.r and box.bg_color.g == palette.PANEL.g and box.bg_color.b == palette.PANEL.b,
+			"%s uses the PANEL color" % panel_name)
+		_check(box != null and box.border_color == palette.PANEL_BORDER and box.border_width_top >= 1 and box.border_width_top <= 2,
+			"%s has a thin PANEL_BORDER edge" % panel_name)
+	var subtitle: Label = seq.get_node("%Subtitle")
+	_check(subtitle.get_theme_constant(&"outline_size") == 0, "the subtitle has no dark outline")
+	_check(subtitle.get_theme_color(&"font_color") == palette.TEXT, "the subtitle text is TEXT")
+	while seq.get_current_screen() != &"credits":
+		seq.skip_beat()
+	await process_frame
+	var allowed: Array[Color] = [palette.TEXT, palette.TEXT_MUTED]
+	for label: Node in seq.get_node("%CreditsScreen").find_children("*", "Label", true, false):
+		var color := (label as Label).get_theme_color(&"font_color")
+		_check(label.get_theme_constant(&"outline_size") == 0, "credits text %s has no dark outline" % (label as Label).text.left(20))
+		if label.name == &"Living":
+			# The game's own brand keeps the yellow of "Living" (brand rule).
+			_check(color == palette.BRAND_YELLOW, "the credits title keeps the brand: Vibe + yellow Living")
+			continue
+		_check(color in allowed, "credits text %s is TEXT or TEXT_MUTED (got %s)" % [(label as Label).text.left(20), color.to_html(false)])
 	seq.free()
 
 

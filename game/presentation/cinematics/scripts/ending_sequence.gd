@@ -346,7 +346,7 @@ func _fill_credits(entries: Variant) -> void:
 		var role_label := Label.new()
 		role_label.text = str(_field(entry, "role", ""))
 		role_label.add_theme_font_size_override(&"font_size", 26)
-		role_label.add_theme_color_override(&"font_color", Palette.BRAND_YELLOW)
+		role_label.add_theme_color_override(&"font_color", Palette.TEXT)
 		left.add_child(handle_label)
 		left.add_child(role_label)
 		var area := Label.new()
