@@ -41,6 +41,7 @@ func _initialize() -> void:
 	await _test_state_before_ready()
 	await _test_invalid_data()
 	await _test_layout()
+	await _test_list_fits_content()
 	if _failures == 0:
 		print("test_sell_panel: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -270,6 +271,29 @@ func _test_layout() -> void:
 		await process_frame
 		_check(rect.encloses(panel.get_node("%ConfirmPanel").get_global_rect()), "%s: the confirmation fits" % box_size)
 		box.free()
+
+
+func _test_list_fits_content() -> void:
+	print("- the list area grows with the assets instead of leaving an empty block")
+	var panel: Control = await _open()
+	var body: Control = panel.get_node("%SellScroll").get_parent()
+	var few: float = body.size.y
+	var rows_height: float = panel.get_node("%SellList").get_combined_minimum_size().y
+	_check(few < panel.list_max_height and few <= rows_height + 40.0,
+		"two assets: the list is about as tall as its rows (%.0f px for %.0f px of rows)" % [few, rows_height])
+	var many: Array[Dictionary] = []
+	for i in 12:
+		many.append({"asset_id": StringName("a%d" % i), "display_name": "Activo %d" % i, "resale_price": 10 + i})
+	panel.set_assets(many)
+	await process_frame
+	await process_frame
+	_check(is_equal_approx(body.size.y, panel.list_max_height), "twelve assets: the list stops at list_max_height and scrolls")
+	panel.set_assets([] as Array[Dictionary])
+	await process_frame
+	await process_frame
+	_check(body.size.y >= panel.list_min_height - 0.5 and panel.get_node("%SellEmpty").visible,
+		"no assets: the empty message keeps a minimum height")
+	panel.free()
 
 
 func _open(parent: Node = null) -> Control:

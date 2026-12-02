@@ -17,6 +17,11 @@ const CLOSE_ACTIONS: Array[StringName] = [&"ui_cancel", &"ui_back", &"pause"]
 const NOTICE_OK := Color(0.224, 0.545, 0.278)
 const NOTICE_ERROR := Color(0.694, 0.137, 0.169)
 
+## The list grows with its rows up to this height, then scrolls. # PROVISIONAL (R5)
+@export var list_max_height: float = 360.0
+## Height kept for the empty message (and a single row). # PROVISIONAL (R5)
+@export var list_min_height: float = 140.0
+
 var _shop_id: StringName = &""
 var _shop_name: String = ""
 var _assets: Dictionary[StringName, Dictionary] = {}
@@ -190,7 +195,26 @@ func _refresh_assets() -> void:
 	_balance.text = _balance_text
 	_scroll.visible = not _assets.is_empty()
 	_empty.visible = _assets.is_empty()
+	_fit_list_height()
 	_restore_focus(focus_index)
+
+
+## Sizes the list area to its rows (between list_min_height and list_max_height), so a
+## couple of assets do not leave an empty block under them. Re-run once the new rows
+## have their minimum size.
+func _fit_list_height() -> void:
+	_apply_list_height()
+	if is_inside_tree() and not get_tree().process_frame.is_connected(_apply_list_height):
+		get_tree().process_frame.connect(_apply_list_height, CONNECT_ONE_SHOT)
+
+
+func _apply_list_height() -> void:
+	if not is_instance_valid(_scroll):
+		return
+	var body: Control = _scroll.get_parent()
+	var rows: float = _scroll.get_child(0).get_combined_minimum_size().y if _scroll.get_child_count() > 0 else 0.0
+	var wanted: float = list_min_height if _assets.is_empty() else rows
+	body.custom_minimum_size.y = clampf(wanted, list_min_height, list_max_height)
 
 
 ## Reuses the rows by id, so a refresh keeps the focus and the scroll position.
