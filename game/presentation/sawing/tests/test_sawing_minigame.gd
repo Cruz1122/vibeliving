@@ -13,7 +13,7 @@ const MIN_SCALE := 720.0 / 1080.0
 const MIN_TEXT_PX := 18.0
 const LINES: Array[Dictionary] = [
 	{"speaker": "Accionista", "text": "Todo se guarda en la", "word": "nube"},
-	{"speaker": "Accionista", "text": "Y luego hacemos un...", "word": "Deploy", "blurt": "¿Arepa?"},
+	{"speaker": "Accionista", "text": "Y luego hacemos un...", "word": "Deploy", "blurt": "¿Trampolín?"},
 	{"speaker": "", "text": "", "word": "API"},
 ]
 
@@ -44,6 +44,9 @@ func _initialize() -> void:
 	await _test_reaction_stub()
 	await _test_view_does_not_decide()
 	await _test_playground()
+	await _test_no_regional_words()
+	await _test_strip_shows_hit_and_miss()
+	await _test_strip_reactions_reduce_motion_and_determinism()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -118,7 +121,7 @@ func _test_misses() -> void:
 	_check(_words.size() == 1, "letters during the reaction do not count")
 	game.advance(0.0)
 	_type(game, "q")
-	_check(game.get_reaction_text() == "¿Arepa?", "the line's own blurt is used when given")
+	_check(game.get_reaction_text() == "¿Trampolín?", "the line's own blurt is used when given")
 	game.advance(0.0)
 	game.advance(10.0)
 	_check(_words.back() == [&"m2", 2, false], "letting the time run out is a miss")
@@ -357,7 +360,7 @@ func _test_screen_elements() -> void:
 	await _frames(1)
 	var lines: Array = [
 		{"speaker": "Accionista · Fondo Buitre", "text": "Todo se guarda en la", "word": "nube"},
-		{"speaker": "Accionista · Inversiones Ñame", "text": "Y luego hacemos un", "word": "deploy"},
+		{"speaker": "Accionista · Inversiones Horizonte", "text": "Y luego hacemos un", "word": "deploy"},
 		{"speaker": "Accionista · Fondo Buitre", "text": "Con nuestra", "word": "API"},
 	]
 	game.start_meeting(&"s1", &"project_meeting", lines, 3, 8.0)
@@ -371,7 +374,7 @@ func _test_screen_elements() -> void:
 	game.advance(3.0)
 	_check(is_equal_approx(timer.value, 5.0 / 8.0) and left.text == "5 s", "the time bar and the clock run down (5 s left)")
 	var row: Control = game.find_child("Interlocutors", true, false)
-	_check(row.visible and game.get_interlocutors() == PackedStringArray(["Accionista · Fondo Buitre", "Accionista · Inversiones Ñame", "Tú"]), "interlocutors: everyone at the table, once, and the player (%s)" % str(game.get_interlocutors()))
+	_check(row.visible and game.get_interlocutors() == PackedStringArray(["Accionista · Fondo Buitre", "Accionista · Inversiones Horizonte", "Tú"]), "interlocutors: everyone at the table, once, and the player (%s)" % str(game.get_interlocutors()))
 	_check(game.get_active_speaker() == "Accionista · Fondo Buitre", "the speaker of the sentence is highlighted")
 	game.free()
 
@@ -380,7 +383,7 @@ func _test_screen_elements() -> void:
 ## layout holds at 2520x1080 and 1920x1200 (aspect = expand).
 func _test_readable_at_min_resolution() -> void:
 	var long_lines: Array = [
-		{"speaker": "Accionista · Inversiones Ñame", "text": "La app tiene que verse bien en el celular y en la tableta del gerente, o sea", "word": "responsive"},
+		{"speaker": "Accionista · Inversiones Horizonte", "text": "La app tiene que verse bien en el teléfono y en la tableta del gerente, o sea", "word": "responsive"},
 		{"speaker": "Accionista · Fondo Buitre", "text": "B", "word": "deploy"},
 		{"speaker": "Empleada con café", "text": "C", "word": "microservicios"},
 	]
@@ -456,7 +459,7 @@ func _test_spoken_lines_have_subtitles() -> void:
 	_type(game, "x")
 	game.show_reaction(&"sub", 1, &"awkward_silence")
 	game.advance(game.reaction_delay_seconds)
-	_check(game.get_reaction_text() == "¿Arepa?" and _sentence(game) == "(Silencio incómodo)", "a reaction without words is captioned: «(Silencio incómodo)»")
+	_check(game.get_reaction_text() == "¿Trampolín?" and _sentence(game) == "(Silencio incómodo)", "a reaction without words is captioned: «(Silencio incómodo)»")
 	game.free()
 
 
@@ -579,6 +582,146 @@ func _test_letters_are_erased() -> void:
 	_type(calm, "nu")
 	_check(calm.get_shown_letters() == "B", "with reduce_motion a typed letter disappears at once")
 	calm.free()
+
+
+# --- Team feedback on the demo (1/12) ---------------------------------------------
+
+## «Palabras no tan colombianas»: regional words (food, slang, local terms) that
+## must not appear in any placeholder text of the folder. Lower case.
+const REGIONAL_WORDS: PackedStringArray = [
+	"arepa", "arepas", "lentejas", "papaya", "mermelada", "croqueta", "ñame", "celular",
+	"móvil", "chévere", "bacano", "parce", "parcero", "lucas", "tinto", "guayabo", "chimba",
+	"berraco", "guaro", "empanada", "buñuelo", "sancocho", "ajiaco", "patacón", "arequipe",
+	"guayaba", "pola", "vaina", "camello", "chamba", "guagua", "ordenador",
+]
+
+
+## No regional word is left in the placeholder texts: phrase banks, blurts, reaction
+## captions, the #173 stub, scenes and docs of the folder, and this test's lines.
+func _test_no_regional_words() -> void:
+	var dir := "res://game/presentation/sawing/"
+	var sources: Dictionary = {}
+	for sub in ["", "scripts/"]:
+		for file in DirAccess.get_files_at(dir + sub):
+			if file.ends_with(".gd") or file.ends_with(".tscn") or file.ends_with(".md"):
+				sources[sub + file] = FileAccess.get_file_as_string(dir + sub + file)
+	var game_script: GDScript = load(dir + "scripts/sawing_minigame.gd")
+	var pg_script: GDScript = load(dir + "scripts/sawing_playground.gd")
+	var texts := PackedStringArray(game_script.BLURTS)
+	for caption: String in game_script.REACTION_CAPTIONS.values():
+		texts.append(caption)
+	texts.append_array((load(STUB_PATH) as GDScript).QUESTIONS)
+	for bank in [pg_script.PROJECT_LINES, pg_script.DAILY_LINES, pg_script.RECOVERY_LINES, LINES]:
+		for line: Dictionary in bank:
+			texts.append("%s %s %s %s" % [line.get("speaker", ""), line.get("text", ""), line.get("word", ""), line.get("blurt", "")])
+	sources["(runtime texts)"] = " | ".join(texts)
+	var found := PackedStringArray()
+	for name: String in sources:
+		for word in REGIONAL_WORDS:
+			if _has_word(String(sources[name]).to_lower(), word):
+				found.append("%s: %s" % [name, word])
+	_check(sources.size() > 5 and found.is_empty(), "no regional words in the placeholder texts (%s)" % ", ".join(found))
+	_check(game_script.BLURTS.size() >= 6, "there are still enough placeholder blurts (%d)" % game_script.BLURTS.size())
+	var blurt_is_word := false
+	for bank in [pg_script.PROJECT_LINES, pg_script.DAILY_LINES, pg_script.RECOVERY_LINES]:
+		for line: Dictionary in bank:
+			for blurt in game_script.BLURTS:
+				blurt_is_word = blurt_is_word or game_script.normalize(blurt) == game_script.normalize(line["word"])
+	_check(not blurt_is_word, "a blurt is never one of the software words")
+	_check(String(sources["scripts/sawing_minigame.gd"]).contains("PROVISIONAL (R5: blurts)") and String(sources["scripts/sawing_playground.gd"]).contains("PROVISIONAL (R5: meeting lines)"), "the texts are still marked as placeholders for R5")
+
+
+## [param word] appears in [param text] as a whole word (not inside another word).
+func _has_word(text: String, word: String) -> bool:
+	var from := text.find(word)
+	while from != -1:
+		var end := from + word.length()
+		var before_ok := from == 0 or not _is_letter(text[from - 1])
+		var after_ok := end >= text.length() or not _is_letter(text[end])
+		if before_ok and after_ok:
+			return true
+		from = text.find(word, from + 1)
+	return false
+
+
+func _is_letter(ch: String) -> bool:
+	return ch.to_lower() != ch.to_upper()
+
+
+## «Que se muestre ahí, con el tronco»: a hit splits the log and brings a new one;
+## a miss jams the saw. Both inside the pause, driven by advance().
+func _test_strip_shows_hit_and_miss() -> void:
+	var game: Control = _spawn()
+	game.feedback_seconds = 2.0
+	await _frames(1)
+	var strip: Control = game.get_node("Strip")
+	_check(not strip.reaction_self_timed, "the minigame drives the log reactions with advance(), like everything else")
+	game.start_meeting(&"lg", &"project_meeting", LINES, 3, 8.0)
+	_check(strip.get_log_state() == &"whole", "the meeting starts with a whole log")
+	_type(game, "nube")
+	var states: Array = _log_states_during_pause(game, strip)
+	_check(states.size() >= 3 and states[0] == &"split" and states.has(&"entering") and states.back() == &"whole", "hit: the log splits, a new log comes in and it is whole before the pause ends (%s)" % str(states))
+	_type(game, "x")
+	_check(strip.is_saw_jammed() and strip.get_saw_tint().g < 0.6, "miss: the saw jams, blade in red")
+	states = _log_states_during_pause(game, strip)
+	_check(states.size() >= 2 and states[0] == &"jammed" and states.back() == &"cracked", "miss: the saw jams and comes free inside the pause; the crack stays (%s)" % str(states))
+	_check(not strip.is_saw_jammed() and strip.get_saw_tint() == Color.WHITE, "the next phrase saws with the normal blade")
+	game.advance(8.0)   # timeout: a miss too
+	_check(strip.is_saw_jammed(), "a timeout also jams the saw")
+	game.start_meeting(&"lg2", &"project_meeting", LINES, 3, 8.0)
+	_check(strip.get_log_state() == &"whole" and not strip.is_saw_jammed(), "a new meeting starts with a clean log")
+	game.cancel_meeting()
+	game.free()
+
+
+## The log's pose depends only on the time of the pause (not on frames), and with
+## reduce_motion nothing moves but both reactions still read.
+func _test_strip_reactions_reduce_motion_and_determinism() -> void:
+	var poses: Array = []
+	for steps in [[0.3], [0.1, 0.1, 0.1], [0.05, 0.05, 0.05, 0.05, 0.05, 0.05]]:
+		var g: Control = _spawn()
+		g.feedback_seconds = 2.0
+		await _frames(1)
+		g.start_meeting(&"same", &"project_meeting", LINES, 3, 8.0)
+		_type(g, "nube")
+		for dt: float in steps:
+			g.advance(dt)
+		var s: Control = g.get_node("Strip")
+		var half: Node2D = s.get_node("PixelViewport/LogHalves/HalfLeft")
+		poses.append([s.get_log_state(), half.position, snappedf(half.rotation, 0.0001)])
+		g.free()
+	_check(poses[0] == poses[1] and poses[1] == poses[2] and poses[0][0] == &"split", "frame partitioning never changes the log's pose (%s)" % str(poses))
+
+	var calm: Control = _spawn()
+	calm.feedback_seconds = 2.0
+	calm.reduce_motion = true
+	await _frames(1)
+	var strip: Control = calm.get_node("Strip")
+	calm.start_meeting(&"calm", &"project_meeting", LINES, 3, 8.0)
+	_type(calm, "nube")
+	var left: Node2D = strip.get_node("PixelViewport/LogHalves/HalfLeft")
+	var start: Vector2 = left.position
+	calm.advance(0.3)
+	_check(strip.reduce_motion and strip.get_log_state() == &"split" and left.position == start and left.rotation == 0.0, "reduce_motion: the split log shows, still")
+	_check(not (strip.get_node("PixelViewport/Splinters") as CPUParticles2D).emitting, "reduce_motion: no splinters")
+	calm.advance(2.0)
+	_type(calm, "x")
+	var rig: Node2D = strip.get_node("PixelViewport/SawRig")
+	var still := true
+	for i in 10:
+		calm.advance(0.1)
+		still = still and rig.position == Vector2.ZERO
+	_check(still and (strip.get_node("PixelViewport/LogCrack") as CanvasItem).visible, "reduce_motion: on a miss the saw does not bounce, the crack shows")
+	calm.free()
+
+
+func _log_states_during_pause(game: Control, strip: Control) -> Array:
+	var states: Array = [strip.get_log_state()]
+	while game.get_phase_name() == "feedback":
+		game.advance(0.05)
+		if game.get_phase_name() == "feedback" and states.back() != strip.get_log_state():
+			states.append(strip.get_log_state())
+	return states
 
 
 # --- Helpers ------------------------------------------------------------------

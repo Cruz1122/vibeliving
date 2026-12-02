@@ -23,7 +23,10 @@ extends Control
 ##
 ## The bottom strip is the pixel-art view `sawing_strip.tscn` (mockup art, #107):
 ## every correct letter is a saw stroke, the bar shows how much of the word is typed
-## and every hit adds a wood to the pile. This script only feeds it state.
+## and every hit adds a wood to the pile. During the pause the log shows the answer
+## (team feedback of 1/12): a hit splits it and a new log comes in; a miss jams the
+## saw (red blade, bounce) and leaves a crack. This script only feeds it state and
+## drives those reactions with its own clock (advance), so they never decide anything.
 
 ## A word ended: typed (hit), wrong letter or timeout (miss). In line order.
 signal word_resolved(meeting_id: StringName, line_index: int, hit: bool)
@@ -42,9 +45,10 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const StripScene = preload("res://game/presentation/sawing/sawing_strip.tscn")
 const CONTEXTS: Array[StringName] = [&"project_meeting", &"daily"]
 const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
-## What the player says on a miss when the line brings no blurt. Placeholder, not
-## content. # PROVISIONAL (R5: blurts)
-const BLURTS: PackedStringArray = ["¿Papaya?", "¡Calcetín!", "¿Pingüino?", "¡Mermelada!", "¿Trombón?", "¡Croqueta!", "¿Helicóptero?", "¡Lentejas!"]
+## What the player says on a miss when the line brings no blurt: a word unrelated to
+## software that any Spanish speaker understands (no regional words, team feedback of
+## 1/12). Placeholder, not content. # PROVISIONAL (R5: blurts)
+const BLURTS: PackedStringArray = ["¿Pingüino?", "¡Paraguas!", "¿Trombón?", "¡Bufanda!", "¿Helicóptero?", "¡Jirafa!", "¿Cactus?", "¡Tostadora!"]
 ## Where letters may appear, as fractions of the screen. The bottom limit is set
 ## above the bubbles (see _letter_bottom). The top-left corner is kept free for the
 ## four-bar HUD. # PROVISIONAL (R5: letter layout)
@@ -75,6 +79,9 @@ const FONT_CLOCK := 34
 ## Typed letters and the completed word in the subtitle: dark green (5:1 on white),
 ## bold and underlined, so they do not depend on colour alone.
 const TYPED_INK := "#1e7b30"
+## Part of the pause the log reaction may take, so it ends (new log / saw free) a moment
+## before the next sentence.
+const STRIP_REACTION_SHARE := 0.9
 
 ## Fraction of the screen height used by the strip: 240/901 as in the mockup, which
 ## gives the pixel art an exact x4 scale at 1080p. # PROVISIONAL (R5: strip height)
@@ -96,6 +103,7 @@ const TYPED_INK := "#1e7b30"
 ## Seconds of the summary before meeting_finished. # PROVISIONAL (R5)
 @export var summary_seconds: float = 2.0
 ## Turns off the saw strokes, sawdust, letter fades and the typing-in of sentences.
+## The log still shows hits (split) and misses (red blade, crack), without motion.
 @export var reduce_motion: bool = false
 
 var _phase: Phase = Phase.IDLE
@@ -192,6 +200,7 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 	_typed = 0
 	_hits = 0
 	_misses = 0
+	_strip.reset_log()
 	_set_phase(Phase.INTRO)
 	_settle()
 
@@ -412,6 +421,7 @@ func _end_phase() -> void:
 		Phase.TYPING:
 			_resolve(false)   # time is up
 		Phase.FEEDBACK:
+			_strip.finish_reaction()
 			_index += 1
 			_typed = 0
 			_set_phase(Phase.SPEAK if _index < _lines.size() else Phase.SUMMARY)
@@ -428,11 +438,13 @@ func _settle() -> void:
 
 func _resolve(hit: bool) -> void:
 	_last_hit = hit
+	_strip.reduce_motion = reduce_motion
 	if hit:
 		_hits += 1   # the strip adds a wood to the pile in _refresh_ui
+		_strip.play_log_break(feedback_seconds * STRIP_REACTION_SHARE)   # the log splits, a new one comes in
 	else:
 		_misses += 1
-		_strip.show_still_pose()   # the saw stops: the cut is lost
+		_strip.play_jam(feedback_seconds * STRIP_REACTION_SHARE)   # the saw jams: the cut is lost
 	var line: Dictionary = _lines[_index]
 	(_ui["reaction_label"] as Label).text = ("¡%s!" % String(line["word"]).capitalize()) if hit else _blurt(line)
 	_reaction = {}
@@ -454,6 +466,7 @@ func _cancel(reason: StringName) -> void:
 	if _phase == Phase.IDLE:
 		return
 	var id: StringName = _meeting_id
+	_strip.finish_reaction()
 	_set_phase(Phase.IDLE)
 	meeting_cancelled.emit(id, reason)
 
@@ -493,6 +506,7 @@ func _build() -> void:
 	_strip.read_keyboard = false
 	_strip.cancel_with_escape = false
 	_strip.reduce_motion = reduce_motion
+	_strip.reaction_self_timed = false   # advance() drives the log reactions (seek_reaction)
 	add_child(_strip)
 	_strip.set_title("El Aserrador")
 
@@ -663,6 +677,8 @@ func _refresh_ui() -> void:
 	_cut = float(_typed) / target_len if target_len > 0 and _phase == Phase.TYPING else (1.0 if _phase == Phase.FEEDBACK and _last_hit else 0.0)
 	_strip.set_woods(_hits, total)   # total 0 (idle, no meeting yet) keeps the strip's goal
 	_strip.set_progress(_cut)
+	if _phase == Phase.FEEDBACK:
+		_strip.seek_reaction(_phase_time)
 	var dialogue: Control = _ui["dialogue"]
 	var hint: Control = _ui["hint"]
 	var reaction: PanelContainer = _ui["reaction"]

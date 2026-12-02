@@ -12,18 +12,21 @@ extends Control
 const MAX_LOG_LINES := 8
 const ReactionStub = preload("res://game/presentation/sawing/scripts/sawing_reaction_stub.gd")
 ## Placeholder lines, not content. # PROVISIONAL (R5: meeting lines)
+## The missing word is always a software word and the blurts are unrelated words;
+## all in neutral Spanish, no regional words (team feedback of 1/12). The recovery
+## bank keeps the GDD 1.1.0 examples (Tabla 16: «días» / «Mañana.», «IA»).
 const PROJECT_LINES: Array[Dictionary] = [
-	{"speaker": "Accionista · Inversiones Ñame", "text": "Queremos que todo se guarde en la", "word": "nube"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "Queremos que todo se guarde en la", "word": "nube"},
 	{"speaker": "Accionista · Fondo Buitre", "text": "Y cada vez que cambiemos un color, hagan un", "word": "deploy"},
-	{"speaker": "Accionista · Inversiones Ñame", "text": "Todo tiene que conectarse con nuestra", "word": "API", "blurt": "¿Arepa?"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "Todo tiene que conectarse con nuestra", "word": "API", "blurt": "¿Trampolín?"},
 	{"speaker": "Accionista · Fondo Buitre", "text": "Si algo se cae un viernes, lo arreglan con un", "word": "hotfix"},
-	{"speaker": "Accionista · Inversiones Ñame", "text": "La app tiene que verse bien en el celular, o sea", "word": "responsive"},
-	{"speaker": "Accionista · Fondo Buitre", "text": "Mi sobrino dice que todo eso se hace con", "word": "inteligencia"},
-	{"speaker": "Accionista · Inversiones Ñame", "text": "Los datos de los clientes van en una", "word": "base"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "La app tiene que verse bien en el teléfono, o sea", "word": "responsive"},
+	{"speaker": "Accionista · Fondo Buitre", "text": "Mi sobrino dice que todo eso lo hace un", "word": "chatbot"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "Los datos de los clientes se consultan con", "word": "SQL"},
 	{"speaker": "Accionista · Fondo Buitre", "text": "Antes de pagar queremos ver un", "word": "prototipo"},
-	{"speaker": "Accionista · Inversiones Ñame", "text": "Que el login también funcione con", "word": "Google"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "Que el login también funcione con", "word": "Google"},
 	{"speaker": "Accionista · Fondo Buitre", "text": "Si hay muchos usuarios, que el sistema", "word": "escale"},
-	{"speaker": "Accionista · Inversiones Ñame", "text": "Cada cambio debe quedar guardado en", "word": "git"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "Cada cambio debe quedar guardado en", "word": "git"},
 	{"speaker": "Accionista · Fondo Buitre", "text": "Y que la página cargue rápido con un", "word": "caché"},
 ]
 const DAILY_LINES: Array[Dictionary] = [
@@ -42,7 +45,7 @@ const RECOVERY_LINES: Array[Dictionary] = [
 	{"speaker": "Interlocutora comercial", "text": "El software estará listo dentro de cinco", "word": "días", "blurt": "Mañana."},
 	{"speaker": "Interlocutora comercial", "text": "Lo que falta ya está casi todo en el", "word": "repositorio"},
 	{"speaker": "Interlocutora comercial", "text": "El retraso fue por un problema con el", "word": "servidor"},
-	{"speaker": "Interlocutora comercial", "text": "Para recuperar el tiempo vamos a", "word": "priorizar"},
+	{"speaker": "Interlocutora comercial", "text": "Para recuperar el tiempo vamos a automatizar las", "word": "pruebas"},
 	{"speaker": "Interlocutora comercial", "text": "Esta semana le mostramos una", "word": "demo"},
 	{"speaker": "Interlocutora comercial", "text": "Creemos que por ahora no necesita un módulo de", "word": "IA", "blurt": "Sí, nosotros le metemos IA."},
 ]
