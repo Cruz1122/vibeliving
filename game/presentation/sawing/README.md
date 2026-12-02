@@ -22,6 +22,10 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_playground.
 | `word_resolved(meeting_id, line_index, hit)` | Al terminar cada palabra, en orden. |
 | `meeting_finished(meeting_id, hits, misses)` | Tras la última frase y el resumen. Una sola vez. |
 | `meeting_cancelled(meeting_id, reason)` | `&"player"` (Esc) o `&"system"`. Nunca va seguido de `meeting_finished`. |
+| `reaction_requested(meeting_id, line_index, hit)` | Tras cada respuesta, justo después de `word_resolved`: pide la reacción de los interlocutores. R1 la reproduce en los personajes 3D (#173, `play_reaction(reaction_id)`) y puede devolver su subtítulo. |
+| `show_reaction(meeting_id, line_index, reaction_id, text = "")` | Subtítulo de esa reacción: `text` si llega; si no, un rótulo según `reaction_id` (`awkward_silence`, `looks`, `question`, `indifferent`). Se ignora si no es la respuesta en pantalla. |
+
+Lectura (R1 y pruebas): `get_subtitle_speaker()`, `get_subtitle_text()`, `get_interlocutors()`, `get_active_speaker()`, `get_reaction_speaker()`, `get_reaction_text()`, `get_time_left()`, `get_word_seconds()`, `get_shown_letters()`.
 
 ## Reglas provisionales
 
@@ -30,7 +34,8 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_playground.
 | Comparación | Sin mayúsculas ni tildes (`á` = `a`); la `ñ` cuenta como letra; se ignoran las teclas que no son letras o números. | `normalize()` |
 | Letra equivocada | Fallo inmediato. | Del diseño |
 | Tiempo por frase | El que llega en `seconds_per_phrase` (la vista no tiene constantes ni fórmula por letra). Empieza cuando aparece la primera letra; lo escrito después del límite no cuenta. Quién gana (2 de 3, 3 de 5) lo decide R2 con `meeting_finished`. | Parámetros de `start_meeting` (R2) |
-| Ritmo | Intro 2 s, la frase aparece en 1,2 s, reacción 1,2 s, resumen 2 s. | `intro_seconds`, `speak_seconds`, `feedback_seconds`, `summary_seconds` |
+| Ritmo | Intro 2 s, la frase aparece en 1,2 s, pausa tras cada respuesta 2 s (la reacción entra a los 0,8 s), resumen 2 s. | `intro_seconds`, `speak_seconds`, `feedback_seconds`, `reaction_delay_seconds`, `summary_seconds` |
+| Rótulos de reacción | «(Silencio incómodo)», «(Se miran entre ellos)», «(Te miran esperando una explicación)», «(Sigue como si nada)». Texto de relleno. | `REACTION_CAPTIONS` (R5) |
 | Letras | Cada letra aparece con un fundido de 0,3 s (se puede escribir de inmediato) en un punto distinto: entre el 6 % y el 94 % del ancho, desde el 7 % del alto hasta encima de los bocadillos, lejos de la esquina superior izquierda (HUD de barras) y separadas entre sí. La misma reunión, frase y letra dan siempre el mismo punto. Las ya escritas se ponen verdes, se desvanecen en 0,6 s y se borran; al fallar, la esperada se pone roja. | `letter_fade_seconds`, `letter_erase_seconds`, constantes `LETTER_*` y `HUD_CORNER` |
 | Palabra al fallar | La de la frase (`blurt`) o una de relleno («¿Papaya?», «¡Calcetín!»…). | `BLURTS` (R5) |
 | Teclas | Durante la reunión toda tecla imprimible va a la palabra y no llega al juego (WASD, E). Cada pulsación se evalúa una vez; la repetición de una tecla mantenida no cuenta. | `_input` (ASE-011) |
@@ -44,7 +49,11 @@ Valores inválidos, con `push_warning`: id vacío, sin frases, `phrase_count < 1
 - Composición del mock: bosque con cielo, colinas y pinos en dos tonos, un tronco en perspectiva (la parte lejana detrás de la hoja, la cercana delante, con la cara de anillos abajo), la sierra con mangos rojos sujetada por dos manos y la pila de troncos a la derecha. Arriba, «Minijuego: **El Aserrador**», la barra del corte y «Maderas: n/frases».
 - Cómo la usa este script: cada letra correcta es un golpe de sierra con aserrín (`play_stroke`), la barra muestra la parte de la palabra ya escrita (`set_progress`) y cada acierto suma una madera, que aparece como tronco junto a la pila (`set_woods`). Al fallar, la sierra se detiene. Las flechas y el Esc propios de la franja están apagados: aquí se escribe y Esc lo maneja `_input`.
 - `reduce_motion` apaga los golpes de sierra, el aserrín y el tecleo de las frases.
-- Sobre la franja: el bocadillo de quien habla, el aviso «¡Interrumpe! Escribe las letras que aparecen» con el tiempo de la palabra, y la reacción del jugador. Las letras se reparten por la vista 3D (`LetterField`).
+- Sobre la franja, a la izquierda (`Dialogue`): los **interlocutores** (`Interlocutors`, una ficha por persona en la mesa y «Tú»; la de quien habla, en amarillo) y el **subtítulo** de cada línea hablada (`SpeechBubble`): quién habla y la frase incompleta, que se completa con las **letras escritas** (verde oscuro, negrita y subrayado) y, al acertar, con la palabra. A la derecha, «¡Interrumpe! Escribe las letras» con la **barra de tiempo** y los segundos que quedan (`WordTimer`, `TimeLeft`); en la pausa, en su lugar, el subtítulo de la respuesta del jugador («Tú: ¡Nube!» o la palabra absurda).
+- **Sin casillas** (decisión del equipo del 1/12, reemplaza ASE-006 y la figura 14): las letras de la palabra aparecen una a una, regadas por la vista 3D (`LetterField`), la primera al empezar cada frase; las escritas se desvanecen.
+- **Pausa y reacción** tras cada respuesta: dura `feedback_seconds`; la vista emite `reaction_requested` y, si llega `show_reaction`, a los `reaction_delay_seconds` el subtítulo pasa a la reacción del interlocutor. Mientras #173 no exista, el playground usa `scripts/sawing_reaction_stub.gd` (cuatro reacciones en ciclo, así dos fallos seguidos difieren).
+- **Resolución mínima:** ningún requisito la fija; se asume **1280x720**. Con `canvas_items` + `expand` se ve el layout de 1920x1080 a 2/3: todo texto mide al menos 28 px lógicos (18,7 px en pantalla). Las pruebas comprueban los cinco elementos a 1920x1080, 2520x1080 y 1920x1200: visibles, dentro de la pantalla, sin solaparse ni tapar la franja.
+- La franja llena el ancho y el alto en cualquier proporción: el `SubViewport` crece y la zona extra repite el bosque aprobado en espejo (`BackgroundFill`); la composición del mock queda centrada a escala entera.
 - El contexto (`project_meeting` / `daily`) por ahora no cambia el fondo: la franja tiene un solo escenario.
 - Sin audio (bloqueado por licencia, #25).
 

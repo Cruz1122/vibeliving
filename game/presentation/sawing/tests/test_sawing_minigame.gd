@@ -1,10 +1,16 @@
 extends SceneTree
-## Headless tests for "El Aserrador" (#24).
+## Headless tests for "El Aserrador" (#24, #140, #180).
 ## Contract: docs/contracts/presentation_sawing.md (#23, proposed).
 ## Run: godot --headless --path . -s res://game/presentation/sawing/tests/test_sawing_minigame.gd
 
 const GAME_PATH := "res://game/presentation/sawing/sawing_minigame.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/sawing/sawing_playground.tscn"
+const STUB_PATH := "res://game/presentation/sawing/scripts/sawing_reaction_stub.gd"
+## Lowest supported resolution: no requirement fixes it, so 1280x720 is assumed. With
+## stretch canvas_items + aspect expand it shows the 1920x1080 layout at 2/3 scale.
+const MIN_SCALE := 720.0 / 1080.0
+## Smallest readable text on that screen, in physical pixels. # PROVISIONAL (R5)
+const MIN_TEXT_PX := 18.0
 const LINES: Array[Dictionary] = [
 	{"speaker": "Accionista", "text": "Todo se guarda en la", "word": "nube"},
 	{"speaker": "Accionista", "text": "Y luego hacemos un...", "word": "Deploy", "blurt": "¿Arepa?"},
@@ -31,6 +37,12 @@ func _initialize() -> void:
 	await _test_first_letter_every_phrase()
 	await _test_each_letter_evaluated_once()
 	await _test_times_are_parameters()
+	await _test_screen_elements()
+	await _test_readable_at_min_resolution()
+	await _test_spoken_lines_have_subtitles()
+	await _test_pause_and_reaction_after_each_answer()
+	await _test_reaction_stub()
+	await _test_view_does_not_decide()
 	await _test_playground()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
@@ -48,7 +60,7 @@ func _test_idle_and_layout() -> void:
 	_check(game.mouse_filter == Control.MOUSE_FILTER_IGNORE and strip.mouse_filter == Control.MOUSE_FILTER_STOP, "only the strip blocks the mouse; the 3D view stays usable")
 	_check(strip.scene_file_path == "res://game/presentation/sawing/sawing_strip.tscn", "the strip is the pixel-art view of the mockup (#107)")
 	var viewport: SubViewport = strip.get_node("PixelViewport")
-	_check(viewport.size == Vector2i(480, 72), "pixel art drawn at 480x72")
+	_check(viewport.size.x == 480 and viewport.size.y >= 72, "pixel art drawn at 480 px wide; the viewport grows to fill the strip (headless root is %s)" % screen)
 	_check(strip.get_title() == "El Aserrador", "the strip says «Minijuego: El Aserrador»")
 	_check(not strip.read_keyboard and not strip.cancel_with_escape, "the strip's arrows and Esc are off; this script reads the typing")
 	game.type_letter("n")
@@ -213,7 +225,7 @@ func _test_cancel_and_invalid() -> void:
 func _test_pacing_defaults() -> void:
 	var game: Control = _spawn(false)
 	await _frames(1)
-	_check(game.intro_seconds == 2.0 and game.speak_seconds == 1.2 and game.feedback_seconds == 1.2 and game.summary_seconds == 2.0, "provisional pacing: 2 / 1.2 / 1.2 / 2 s")
+	_check(game.intro_seconds == 2.0 and game.speak_seconds == 1.2 and game.feedback_seconds == 2.0 and game.summary_seconds == 2.0, "provisional pacing: 2 / 1.2 / 2 / 2 s")
 	game.start_meeting(&"p1", &"project_meeting", LINES, 3, 4.0)
 	_check(game.get_phase_name() == "intro" and game.find_child("Banner", true, false).visible, "intro banner first")
 	game.advance(2.0)
@@ -227,7 +239,7 @@ func _test_pacing_defaults() -> void:
 	_check(token != null and token.modulate.a < 0.5, "a new letter starts faded out and fades in")
 	_type(game, "nube")
 	_check(game.get_phase_name() == "feedback" and game.find_child("ReactionBubble", true, false).visible, "reaction bubble after a word")
-	game.advance(1.2)
+	game.advance(2.0)
 	_check(game.get_phase_name() == "speak" and game.get_line_index() == 1, "next line after the reaction")
 	game.cancel_meeting()
 	game.free()
@@ -337,6 +349,182 @@ func _test_times_are_parameters() -> void:
 	game.free()
 
 
+## #180 / ASE-006 with the team decision of 1/12: no boxes; the word's letters are
+## scattered one at a time. The screen shows the subtitle with the unfinished
+## sentence, the letters, the typed letters, the time bar and the interlocutors.
+func _test_screen_elements() -> void:
+	var game: Control = _spawn()
+	await _frames(1)
+	var lines: Array = [
+		{"speaker": "Accionista · Fondo Buitre", "text": "Todo se guarda en la", "word": "nube"},
+		{"speaker": "Accionista · Inversiones Ñame", "text": "Y luego hacemos un", "word": "deploy"},
+		{"speaker": "Accionista · Fondo Buitre", "text": "Con nuestra", "word": "API"},
+	]
+	game.start_meeting(&"s1", &"project_meeting", lines, 3, 8.0)
+	_check(game.find_child("SpeechBubble", true, false).visible and _speaker(game) == "Accionista · Fondo Buitre" and _sentence(game) == "Todo se guarda en la…", "subtitle: who speaks and the unfinished sentence")
+	_check(game.get_shown_letters() == "N" and game.find_child("Letter0", true, false).visible, "letters: the first one is up, scattered (no boxes, decision of 1/12)")
+	_type(game, "nu")
+	_check(_sentence(game) == "Todo se guarda en la nu…", "typed letters: they complete the subtitle as they are typed")
+	var timer: ProgressBar = game.find_child("WordTimer", true, false)
+	var left: Label = game.find_child("TimeLeft", true, false)
+	_check(timer.visible and is_equal_approx(timer.value, 1.0) and left.text == "8 s", "time bar full and the clock says 8 s")
+	game.advance(3.0)
+	_check(is_equal_approx(timer.value, 5.0 / 8.0) and left.text == "5 s", "the time bar and the clock run down (5 s left)")
+	var row: Control = game.find_child("Interlocutors", true, false)
+	_check(row.visible and game.get_interlocutors() == PackedStringArray(["Accionista · Fondo Buitre", "Accionista · Inversiones Ñame", "Tú"]), "interlocutors: everyone at the table, once, and the player (%s)" % str(game.get_interlocutors()))
+	_check(game.get_active_speaker() == "Accionista · Fondo Buitre", "the speaker of the sentence is highlighted")
+	game.free()
+
+
+## #180: the five elements fit and read at the lowest supported resolution, and the
+## layout holds at 2520x1080 and 1920x1200 (aspect = expand).
+func _test_readable_at_min_resolution() -> void:
+	var long_lines: Array = [
+		{"speaker": "Accionista · Inversiones Ñame", "text": "La app tiene que verse bien en el celular y en la tableta del gerente, o sea", "word": "responsive"},
+		{"speaker": "Accionista · Fondo Buitre", "text": "B", "word": "deploy"},
+		{"speaker": "Empleada con café", "text": "C", "word": "microservicios"},
+	]
+	for host_size in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
+		var mounted: Array = _spawn_in(host_size)
+		var game: Control = mounted[1]
+		await _frames(1)
+		game.start_meeting(&"min", &"project_meeting", long_lines, 3, 8.0)
+		_type(game, "respon")
+		await _frames(2)
+		var screen := Rect2(Vector2.ZERO, host_size)
+		var strip: Rect2 = _rect(game.get_node("Strip"))
+		var parts: Dictionary = {
+			"subtitle": game.find_child("SpeechBubble", true, false),
+			"interlocutors": game.find_child("Interlocutors", true, false),
+			"time": game.find_child("InterruptHint", true, false),
+		}
+		for i in 7:
+			var token: Control = game.find_child("Letter%d" % i, true, false)
+			if token:
+				parts["letter %d" % i] = token
+		var ok: bool = true
+		var why: String = ""
+		var names: Array = parts.keys()
+		for a in names.size():
+			var node: Control = parts[names[a]]
+			var r: Rect2 = _rect(node)
+			if not node.is_visible_in_tree() or not screen.encloses(r) or r.intersects(strip):
+				ok = false
+				why += " %s off-screen, hidden or over the strip %s;" % [names[a], r]
+			for b in a:
+				if r.intersects(_rect(parts[names[b]])):
+					ok = false
+					why += " %s overlaps %s;" % [names[a], names[b]]
+		_check(ok, "%s: subtitle, letters, time bar and interlocutors are on screen, apart and off the strip%s" % [host_size, why])
+		var smallest: float = 999.0
+		for node in game.find_children("*", "Control", true, false):
+			if not (node as Control).is_visible_in_tree() or game.get_node("Strip").is_ancestor_of(node):
+				continue
+			var size: int = 0
+			if node is Label:
+				size = (node as Label).get_theme_font_size(&"font_size")
+			elif node is RichTextLabel:
+				size = mini((node as RichTextLabel).get_theme_font_size(&"normal_font_size"), (node as RichTextLabel).get_theme_font_size(&"bold_font_size"))
+			if size > 0:
+				smallest = minf(smallest, size)
+		var strip_font: int = (game.get_node("Strip/Overlay/RightPanel/WoodLabel") as Label).get_theme_font_size(&"font_size")
+		_check(smallest * MIN_SCALE >= MIN_TEXT_PX and strip_font * MIN_SCALE >= MIN_TEXT_PX, "%s: every text is at least %d px at 1280x720 (smallest %.1f px, strip %.1f px)" % [host_size, MIN_TEXT_PX, smallest * MIN_SCALE, strip_font * MIN_SCALE])
+		var speech: Control = parts["subtitle"]
+		_check(_rect(speech).size.y <= 0.25 * host_size.y, "%s: a long sentence wraps inside the subtitle (%.0f px tall)" % [host_size, _rect(speech).size.y])
+		mounted[0].free()
+
+
+## ASE-005: every spoken line shows a subtitle: the sentence, the player's answer
+## and the interlocutor's reaction, each with who says it.
+func _test_spoken_lines_have_subtitles() -> void:
+	var game: Control = _spawn(false)
+	await _frames(1)
+	game.start_meeting(&"sub", &"daily", LINES, 3, 8.0)
+	game.advance(game.intro_seconds + 0.1)
+	_check(game.get_phase_name() == "speak" and game.find_child("SpeechBubble", true, false).visible and _speaker(game) == "Accionista", "while the sentence is said its subtitle is up with the speaker")
+	game.advance(game.speak_seconds)
+	_type(game, "nube")
+	var answer: Control = game.find_child("ReactionBubble", true, false)
+	_check(answer.visible and game.get_reaction_speaker() == "Tú" and game.get_reaction_text() == "¡Nube!", "the player's answer has its subtitle: «Tú: ¡Nube!»")
+	_check(_sentence(game) == "Todo se guarda en la nube" and game.get_active_speaker() == "Tú", "a hit completes the sentence; the player is the one speaking")
+	game.show_reaction(&"sub", 0, &"question", "¿Y eso cuánto cuesta?")
+	_check(_sentence(game) == "Todo se guarda en la nube", "the reaction waits a moment so the answer can be read")
+	game.advance(game.reaction_delay_seconds)
+	_check(_speaker(game) == "Accionista" and _sentence(game) == "¿Y eso cuánto cuesta?" and game.get_active_speaker() == "Accionista", "the interlocutor's reaction has its subtitle")
+	game.advance(game.feedback_seconds)
+	game.advance(game.speak_seconds)
+	_type(game, "x")
+	game.show_reaction(&"sub", 1, &"awkward_silence")
+	game.advance(game.reaction_delay_seconds)
+	_check(game.get_reaction_text() == "¿Arepa?" and _sentence(game) == "(Silencio incómodo)", "a reaction without words is captioned: «(Silencio incómodo)»")
+	game.free()
+
+
+## ART-009 / #180: after each answer there is a pause, and the view asks for a
+## reaction (#173 plays it on the 3D characters; stub until then).
+func _test_pause_and_reaction_after_each_answer() -> void:
+	var game: Control = _spawn(false)
+	await _frames(1)
+	var order: Array = []
+	game.word_resolved.connect(func(id: StringName, i: int, hit: bool) -> void: order.append([&"word", id, i, hit]))
+	game.reaction_requested.connect(func(id: StringName, i: int, hit: bool) -> void: order.append([&"reaction", id, i, hit]))
+	game.start_meeting(&"pz", &"project_meeting", LINES, 3, 8.0)
+	game.advance(game.intro_seconds + game.speak_seconds)
+	_type(game, "nube")
+	_check(order == [[&"word", &"pz", 0, true], [&"reaction", &"pz", 0, true]], "each answer asks for one reaction, right after word_resolved (%s)" % str(order))
+	game.advance(game.feedback_seconds - 0.01)
+	_check(game.get_phase_name() == "feedback" and game.get_line_index() == 0, "the pause lasts feedback_seconds before the next sentence")
+	game.advance(0.01)
+	_check(game.get_phase_name() == "speak" and game.get_line_index() == 1, "then the next sentence starts")
+	game.advance(game.speak_seconds)
+	game.advance(8.0)
+	_check(order.back() == [&"reaction", &"pz", 1, false], "a timeout also asks for a reaction")
+	game.show_reaction(&"other", 1, &"looks")
+	game.show_reaction(&"pz", 0, &"looks")
+	game.advance(game.reaction_delay_seconds)
+	_check(game.get_subtitle_speaker() != "Accionista" or _sentence(game) != "(Se miran entre ellos)", "a reaction for another meeting or line is ignored")
+	game.free()
+
+
+## Stand-in for #173 (play_reaction on the 3D characters). Four reactions; two
+## misses in a row get different ones.
+func _test_reaction_stub() -> void:
+	var stub: Node = (load(STUB_PATH) as GDScript).new()
+	root.add_child(stub)
+	var ids: Array = []
+	for i in 4:
+		ids.append(stub.pick_reaction(false))
+	_check(ids.size() == 4 and ids[0] != ids[1] and ids[1] != ids[2] and ids[2] != ids[3], "two misses in a row get different reactions (%s)" % str(ids))
+	var distinct: Dictionary = {}
+	for id in ids:
+		distinct[id] = true
+	_check(distinct.size() == 4 and stub.REACTIONS.size() == 4, "four distinct reactions: silence, looks, question, indifferent")
+	stub.play_reaction(&"looks")
+	_check(stub.get_last_played() == &"looks", "play_reaction(reaction_id) as #173 will expose it")
+	stub.free()
+
+
+## The view reports hits and misses; it never says who won.
+func _test_view_does_not_decide() -> void:
+	var script: GDScript = load("res://game/presentation/sawing/scripts/sawing_minigame.gd")
+	var src: String = script.source_code.to_lower()
+	_check(not src.contains("victoria") and not src.contains("derrota") and not src.contains("wins_with"), "no victory rule in the view")
+	var game: Control = _spawn()
+	await _frames(1)
+	game.start_meeting(&"v1", &"project_meeting", LINES, 3, 8.0)
+	_type(game, "nube")
+	game.advance(0.0)
+	_type(game, "deploy")
+	game.advance(0.0)
+	game.summary_seconds = 1.0
+	_type(game, "x")
+	game.advance(0.0)
+	_check(game.get_phase_name() == "summary" and (game.find_child("Banner", true, false) as Label).text == "Aciertos: 2 · Fallos: 1", "the summary only counts hits and misses")
+	game.advance(1.0)
+	_check(_finished == [[&"v1", 2, 1]], "meeting_finished(id, hits, misses): R2 decides what 2 of 3 means")
+	game.free()
+
+
 func _test_playground() -> void:
 	var playground: Control = (load(PLAYGROUND_PATH) as PackedScene).instantiate()
 	root.add_child(playground)
@@ -352,6 +540,14 @@ func _test_playground() -> void:
 	playground.get_node("%Start").pressed.emit()
 	_check(game.is_running() and game.get_wood_text() == "Maderas: 0/5" and is_equal_approx(game.get_word_seconds(), 5.0), "playground starts a recovery meeting with 5 phrases of 5 s")
 	_check(not (playground.get_node("Controls") as CanvasItem).visible and (playground.get_node("PlayHint") as CanvasItem).visible, "the form hides during the meeting so the whole screen is visible")
+	game.set_process(false)
+	game.advance(game.intro_seconds)
+	game.advance(game.speak_seconds)
+	game.type_letter("#")
+	game.advance(game.get_word_seconds())
+	game.advance(game.reaction_delay_seconds)
+	var stub: Node = playground.get_node("ReactionStub")
+	_check(stub.get_last_played() == &"awkward_silence" and game.get_subtitle_text() == "(Silencio incómodo)", "playground: each answer asks the #173 stub for a reaction and shows its subtitle")
 	playground.get_node("%Cancel").pressed.emit()
 	_check(not game.is_running() and (playground.get_node("%ResultLog") as Label).text.contains("meeting_cancelled"), "playground cancels and logs the signal")
 	_check((playground.get_node("Controls") as CanvasItem).visible, "the form comes back after the meeting")
@@ -391,7 +587,7 @@ func _test_letters_are_erased() -> void:
 ## HUD corner and apart from each other.
 func _check_spots(game: Control, count: int) -> void:
 	var spots: Array[Vector2] = game.get_letter_spots()
-	var bottom: float = 1.0 - game.strip_height_ratio - 0.22
+	var bottom: float = 1.0 - game.strip_height_ratio - 0.30
 	var ok: bool = spots.size() == count
 	for i in spots.size():
 		var p: Vector2 = spots[i]
@@ -401,7 +597,7 @@ func _check_spots(game: Control, count: int) -> void:
 			ok = ok and (absf(p.x - spots[j].x) >= 0.09 or absf(p.y - spots[j].y) >= 0.12)
 	_check(ok, "letters are scattered over the screen, apart, above the bubbles and out of the HUD corner (%s)" % str(spots))
 
-func _spawn(fast: bool = true) -> Control:
+func _spawn(fast: bool = true, parent: Node = null) -> Control:
 	_words.clear()
 	_finished.clear()
 	_cancelled.clear()
@@ -411,7 +607,7 @@ func _spawn(fast: bool = true) -> Control:
 		game.speak_seconds = 0.0
 		game.feedback_seconds = 0.0
 		game.summary_seconds = 0.0
-	root.add_child(game)
+	(parent if parent else root).add_child(game)
 	game.set_process(false)   # tests drive time with advance()
 	game.word_resolved.connect(func(id: StringName, i: int, hit: bool) -> void: _words.append([id, i, hit]))
 	game.meeting_finished.connect(func(id: StringName, h: int, m: int) -> void: _finished.append([id, h, m]))
@@ -445,11 +641,24 @@ func _type(game: Control, text: String) -> void:
 
 
 func _sentence(game: Control) -> String:
-	return (game.find_child("SpeechBubble", true, false).get_child(0).get_child(1) as Label).text
+	return game.get_subtitle_text()
 
 
 func _speaker(game: Control) -> String:
-	return (game.find_child("SpeechBubble", true, false).get_child(0).get_child(0) as Label).text
+	return game.get_subtitle_speaker()
+
+
+## The game inside a fixed host (headless ignores root.size).
+func _spawn_in(host_size: Vector2, fast: bool = true) -> Array:
+	var host := Control.new()
+	host.size = host_size
+	root.add_child(host)
+	var game: Control = _spawn(fast, host)
+	return [host, game]
+
+
+func _rect(node: Control) -> Rect2:
+	return node.get_global_rect()
 
 
 func _bar(game: Control) -> float:

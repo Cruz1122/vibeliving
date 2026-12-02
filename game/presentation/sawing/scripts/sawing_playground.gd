@@ -3,11 +3,14 @@ extends Control
 ## 5 x 5 s, GDD 1.1.0 Tabla 15), edit the phrases and seconds per phrase (what R1
 ## would get from R2) and run a meeting with placeholder lines (R5 writes the real
 ## ones). Logs every signal. Who wins is not the view's call: the playground plays R2
-## with a "gana con" field and logs its verdict. Not used by sawing_minigame.tscn.
+## with a "gana con" field and logs its verdict. It also plays R1 for the reactions:
+## on reaction_requested it asks the #173 stub and sends the subtitle back with
+## show_reaction(). Not used by sawing_minigame.tscn.
 ## While a meeting runs the form hides so the whole screen is visible; F11 toggles
 ## fullscreen.
 
 const MAX_LOG_LINES := 8
+const ReactionStub = preload("res://game/presentation/sawing/scripts/sawing_reaction_stub.gd")
 ## Placeholder lines, not content. # PROVISIONAL (R5: meeting lines)
 const PROJECT_LINES: Array[Dictionary] = [
 	{"speaker": "Accionista · Inversiones Ñame", "text": "Queremos que todo se guarde en la", "word": "nube"},
@@ -61,6 +64,7 @@ const FORM_NODES: PackedStringArray = ["Title", "Help", "Controls", "Buttons"]
 
 var _log_lines: PackedStringArray = []
 var _count: int = 0
+var _reactions: Node   # stand-in for #173
 
 @onready var _game: Control = %SawingMinigame
 @onready var _list: GridContainer = $Controls/List
@@ -97,6 +101,10 @@ func _ready() -> void:
 	_game.word_resolved.connect(_on_word)
 	_game.meeting_finished.connect(_on_finished)
 	_game.meeting_cancelled.connect(_on_cancelled)
+	_reactions = ReactionStub.new()
+	_reactions.name = "ReactionStub"
+	add_child(_reactions)
+	_game.reaction_requested.connect(_on_reaction_requested)
 
 
 ## Starts a meeting of the chosen type with the form values. The placeholder lines are
@@ -163,6 +171,14 @@ func _value(field: String) -> float:
 
 func _on_word(meeting_id: StringName, line_index: int, hit: bool) -> void:
 	_log_line("word_resolved(&\"%s\", %d, %s)" % [meeting_id, line_index, hit])
+
+
+## What R1 will do: play the reaction on the characters (#173) and send its subtitle.
+func _on_reaction_requested(meeting_id: StringName, line_index: int, hit: bool) -> void:
+	var reaction: StringName = _reactions.pick_reaction(hit)
+	_reactions.play_reaction(reaction)
+	_game.show_reaction(meeting_id, line_index, reaction, _reactions.reaction_text(reaction))
+	_log_line("reaction_requested(%d) -> play_reaction(&\"%s\") (stub #173)" % [line_index, reaction])
 
 
 func _on_finished(meeting_id: StringName, hits: int, misses: int) -> void:
