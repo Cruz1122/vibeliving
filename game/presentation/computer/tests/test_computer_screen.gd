@@ -8,6 +8,7 @@ const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles
 const TowerApp = preload("res://game/presentation/computer/scripts/control_tower_app.gd")
 const SCREEN := Vector2(1600, 1000)
 const LEVEL_NAMES: PackedStringArray = ["I", "II", "III", "IV"]
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
 var _failures: int = 0
 
@@ -36,6 +37,12 @@ func _initialize() -> void:
 	await _test_dashboard_contrast()
 	await _test_playground_ten_attempts()
 	await _test_playground_level_selector()
+	await _test_zone_resize_animated()
+	await _test_zone_resize_reduce_motion()
+	await _test_elucubration()
+	await _test_elucubration_styles()
+	await _test_playground_zone_rule()
+	await _test_playground_elucubration()
 	if _failures == 0:
 		print("PASS test_computer_screen")
 	quit(1 if _failures > 0 else 0)
@@ -807,7 +814,232 @@ func _test_playground_level_selector() -> void:
 	playground.free()
 
 
+## A new width slides from the old one to the received one; the place stays.
+func _test_zone_resize_animated() -> void:
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	await process_frame
+	var bar: Control = screen.get_node("%TimingBar")
+	_check(screen.zone_resize_seconds > 0.0 and screen.zone_resize_seconds <= 0.5, "the resize is short (%.2f s)" % screen.zone_resize_seconds)
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.2), "the first zone is painted at once")
+	screen.zone_resize_seconds = 0.4
+	screen.set_zone(0.17)
+	_check(is_equal_approx(_width(screen.get_zone()), 0.17), "the received width is accepted at once")
+	_check(bar.get_zone_text() == "Zona de acierto: 17 %", "the label reads the new width at once, got '%s'" % bar.get_zone_text())
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.2) and bar.is_zone_animating(), "the painted width starts from the old one")
+	await create_timer(0.15).timeout
+	var mid: Vector2 = bar.get_painted_zone()
+	_check(_width(mid) < 0.2 - 0.001 and _width(mid) > 0.17 + 0.001, "half way the painted width is between 20 and 17 %%, got %.4f" % _width(mid))
+	_check(is_equal_approx((mid.x + mid.y) * 0.5, 0.5), "the zone shrinks around its place, center %.4f" % ((mid.x + mid.y) * 0.5))
+	await create_timer(0.4).timeout
+	var track: Rect2 = bar.get_track_rect()
+	_check(not bar.is_zone_animating(), "the resize ends")
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.17), "the painted width ends on the received one, got %.4f" % _width(bar.get_painted_zone()))
+	_check(absf(bar.get_zone_rect().size.x / track.size.x - 0.17) < 0.001, "the rectangle ends on 17 %% of the bar")
+	_check(is_equal_approx(bar.get_zone_rect().get_center().x, track.get_center().x), "the rectangle keeps its place")
+	# Wider after a miss.
+	screen.set_zone(0.204)
+	_check(bar.get_zone_text() == "Zona de acierto: 20 %", "a wider zone is read in the label")
+	await create_timer(0.5).timeout
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.204), "grows to the received width")
+	# Several widths in a row: the last one wins, from wherever the slide was.
+	screen.set_zone(0.3)
+	await create_timer(0.1).timeout
+	screen.set_zone(0.1)
+	await create_timer(0.5).timeout
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.1), "the last width wins, got %.4f" % _width(bar.get_painted_zone()))
+	# Near the end of the bar the zone is still cut, never moved.
+	screen.set_zone_center(0.95)
+	screen.set_zone(0.2)
+	await create_timer(0.5).timeout
+	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.85, 1.0)), "cut at the end after a resize, got %s" % bar.get_painted_zone())
+	# No zone (0) and the first zone are not animated.
+	screen.set_zone(0.0)
+	_check(bar.get_zone_hatch().is_empty() and not bar.is_zone_animating(), "no zone is shown at once")
+	screen.set_zone(0.2)
+	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.85, 1.0)) and not bar.is_zone_animating(), "a zone after none appears at once")
+	# The slide is display only: it touches neither the session nor the indicator.
+	var at: float = bar.get_indicator_position()
+	screen.set_zone(0.12)
+	_check(screen.is_session_running() and is_equal_approx(bar.get_indicator_position(), at), "resizing keeps the session and the indicator")
+	screen.free()
+
+
+func _test_zone_resize_reduce_motion() -> void:
+	var screen: Control = await _session()
+	var bar: Control = screen.get_node("%TimingBar")
+	screen.reduce_motion = true
+	screen.set_zone(0.17)
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.17) and not bar.is_zone_animating(), "reduced motion: the width jumps")
+	screen.reduce_motion = false
+	screen.zone_resize_seconds = 0.0
+	screen.set_zone(0.3)
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.3), "0 s: the width jumps")
+	screen.zone_resize_seconds = 0.4
+	screen.hide()
+	screen.set_zone(0.25)
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.25), "hidden: the width jumps, nobody sees the slide")
+	screen.free()
+
+
+## Elucubration paints the whole bar as valid, with its own color and label. The
+## result is still decided by R2: Enter keeps emitting the position.
+func _test_elucubration() -> void:
+	var early: Control = ScreenScene.instantiate()
+	early.set_elucubration_active(true)
+	root.add_child(early)
+	await process_frame
+	_check(early.is_elucubration_active() and early.get_node("%TimingBar").is_elucubration(), "elucubration kept before ready")
+	early.free()
+
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	await process_frame
+	var bar: Control = screen.get_node("%TimingBar")
+	var hint: Label = screen.get_node("%HintLabel")
+	var normal_hint: String = hint.text
+	var received: Vector2 = screen.get_zone()
+	var attempts: Array[float] = _record(screen)
+	_check(not screen.is_elucubration_active(), "no elucubration by default")
+	screen.set_elucubration_active(true)
+	var track: Rect2 = bar.get_track_rect()
+	_check(bar.get_zone_rect().is_equal_approx(track), "elucubration: the whole bar is the zone, got %s of %s" % [bar.get_zone_rect(), track])
+	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.0, 1.0)), "elucubration: painted 0-1")
+	_check(bar.get_zone_color() == Palette.RUMINATION, "elucubration: the color of the HUD bar (Palette.RUMINATION)")
+	_check(bar.get_zone_text() == "Elucubración: toda la barra vale", "elucubration is named, not only colored: '%s'" % bar.get_zone_text())
+	_check(hint.text != normal_hint and hint.text.contains("toda la barra"), "the hint says that the whole bar counts: '%s'" % hint.text)
+	_check(screen.get_zone().is_equal_approx(received), "the received zone is kept for later")
+	var hatch: PackedVector2Array = bar.get_zone_hatch()
+	var low: float = INF
+	var high: float = -INF
+	for point in hatch:
+		low = minf(low, point.x)
+		high = maxf(high, point.x)
+	_check(hatch.size() >= 40 and low <= track.position.x + 1.0 and high >= track.end.x - 1.0, "the hatch covers the whole bar (%d points, %.0f-%.0f)" % [hatch.size(), low, high])
+	# Outside the received zone Enter still only emits the position.
+	bar.advance(0.1)
+	_press(KEY_ENTER)
+	_check(attempts.size() == 1 and is_equal_approx(attempts[0], 0.05), "Enter emits the position, got %s" % [attempts])
+	_check(screen.get_feedback() == &"pending", "the screen does not decide the hit, R2 does")
+	screen.show_attempt_result(false)
+	_check(screen.get_feedback() == &"miss", "and paints what R2 answers")
+	# The received width keeps arriving and is used when it ends.
+	screen.set_zone(0.15)
+	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.0, 1.0)), "a new width does not cut the elucubration")
+	screen.set_tool_level(3)
+	_check(bar.is_elucubration() and bar.get_zone_color() == Palette.RUMINATION, "a tool change keeps the elucubration")
+	screen.set_elucubration_active(false)
+	_check(not bar.is_elucubration() and is_equal_approx(_width(bar.get_painted_zone()), 0.15), "off: back to the received zone, got %s" % bar.get_painted_zone())
+	_check(bar.get_zone_text() == "Zona de acierto: 15 %" and hint.text == normal_hint, "off: the normal texts are back")
+	_check(bar.get_zone_color() == ToolStyles.TIMING_IV[&"zone"], "off: the color of the tool is back")
+	screen.free()
+
+
+## Elucubration reads well at the four levels: figures printed like _test_contrast.
+func _test_elucubration_styles() -> void:
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	await process_frame
+	var bar: Control = screen.get_node("%TimingBar")
+	screen.set_elucubration_active(true)
+	var e: Dictionary = ToolStyles.TIMING_ELUCUBRATION
+	_check(e[&"zone"] == Palette.RUMINATION, "the elucubration color is the one of the theme palette")
+	for level in 4:
+		screen.set_tool_level(level)
+		var name: String = LEVEL_NAMES[level]
+		var s: Dictionary = bar.get_style()
+		var outline: Color = bar.get_outline_color()
+		var dock: StyleBoxFlat = screen.get_node("%Dock").get_theme_stylebox(&"panel")
+		_check(bar.is_elucubration() and bar.get_zone_rect().is_equal_approx(bar.get_track_rect()), "%s: whole bar valid" % name)
+		var figures: Dictionary = {
+			"elucubración/dock": [_contrast(e[&"zone"], dock.bg_color), 3.0],
+			"trama/elucubración": [_contrast(e[&"hatch"], e[&"zone"]), 1.8],
+			"cursor/elucubración (con contorno)": [maxf(_contrast(s[&"indicator"], e[&"zone"]), _contrast(outline, e[&"zone"])), 4.5],
+			"contorno/cursor": [_contrast(outline, s[&"indicator"]), 4.5],
+			"cursor gastado/contorno": [_contrast(s[&"indicator_spent"], outline), 3.0],
+			"texto de elucubración/dock": [_contrast(e[&"label"], dock.bg_color), 4.5],
+		}
+		var line: PackedStringArray = []
+		for key: String in figures:
+			var pair: Array = figures[key]
+			line.append("%s %.1f" % [key, pair[0]])
+			_check(pair[0] >= pair[1], "%s: %s %.2f < %.1f" % [name, key, pair[0], pair[1]])
+		print("contraste elucubración %s: %s" % [name, ", ".join(line)])
+	screen.free()
+
+
+## The playground stands in for R2: hits narrow the zone, misses widen it and a
+## wider zone gives less work. Every factor is a PROVISIONAL export of the stub.
+func _test_playground_zone_rule() -> void:
+	var playground: Control = PlaygroundScene.instantiate()
+	root.add_child(playground)
+	await process_frame
+	var screen: Control = playground.get_node("%ComputerScreen")
+	var stub: Node = playground.get_node("%VibecodingStub")
+	var bar: Control = screen.get_node("%TimingBar")
+	screen.set_process(false)
+	screen.reduce_motion = true
+	_check(is_equal_approx(stub.zone_width, 0.2), "the stub starts at 20 % (GDD p. 17)")
+	_check(stub.zone_hit_factor < 1.0 and stub.zone_miss_factor > 1.0, "hit narrows, miss widens")
+	stub.work_required = 1000.0  # Long enough not to finish during the test.
+	var center: Vector2 = screen.get_zone()
+	var middle: float = (center.x + center.y) * 0.5
+	# Indicator on the center of the zone: hit.
+	bar.advance(middle * 2.0)
+	_press(KEY_ENTER)
+	_check(is_equal_approx(stub.zone_width, 0.2 * stub.zone_hit_factor), "a hit narrows the zone, got %.4f" % stub.zone_width)
+	_check(is_equal_approx(_width(screen.get_zone()), stub.zone_width), "the screen receives the new width")
+	_check(is_equal_approx((screen.get_zone().x + screen.get_zone().y) * 0.5, middle), "the zone keeps its place")
+	_check(is_equal_approx((playground.get_node("%ZoneWidth") as HSlider).value, stub.zone_width), "the slider follows the zone")
+	var log_text: String = playground.get_node("%IntentLog").text
+	_check(log_text.contains("zona 20 % → 17 %"), "the log shows the width change: %s" % log_text)
+	# Many hits: never under the minimum.
+	for i in 30:
+		stub.attempt(middle)
+	_check(is_equal_approx(stub.zone_width, stub.zone_min), "hits stop at the minimum %.2f, got %.4f" % [stub.zone_min, stub.zone_width])
+	var work_narrow: float = _work_of(stub, middle)
+	# Misses widen it up to the maximum, and then a hit gives less work.
+	for i in 30:
+		stub.attempt(0.0 if middle > 0.5 else 1.0)
+	_check(is_equal_approx(stub.zone_width, stub.zone_max), "misses stop at the maximum %.2f, got %.4f" % [stub.zone_max, stub.zone_width])
+	_check(is_equal_approx(_width(screen.get_zone()), stub.zone_max), "the screen shows the widest zone")
+	var work_wide: float = _work_of(stub, middle)
+	_check(work_wide > 0.0 and work_wide < work_narrow, "a wide zone gives less work: %.3f < %.3f" % [work_wide, work_narrow])
+	playground.free()
+
+
+func _test_playground_elucubration() -> void:
+	var playground: Control = PlaygroundScene.instantiate()
+	root.add_child(playground)
+	await process_frame
+	var screen: Control = playground.get_node("%ComputerScreen")
+	var stub: Node = playground.get_node("%VibecodingStub")
+	var bar: Control = screen.get_node("%TimingBar")
+	var toggle: CheckButton = playground.get_node("%Elucubration")
+	screen.set_process(false)
+	toggle.button_pressed = true
+	_check(screen.is_elucubration_active() and stub.elucubration_active, "the switch turns elucubration on in the screen and the stub")
+	var results: Array[bool] = []
+	stub.attempt_resolved.connect(func(hit: bool, _work: float) -> void: results.append(hit))
+	bar.advance(0.04)
+	_press(KEY_ENTER)
+	_check(results == [true], "the stub counts a press at the left end as a hit: %s" % [results])
+	_check(screen.get_feedback() == &"hit", "the screen paints the hit of the stub")
+	toggle.button_pressed = false
+	_check(not screen.is_elucubration_active() and not stub.elucubration_active, "the switch turns it off")
+	playground.free()
+
+
 # --- Helpers -----------------------------------------------------------------
+
+func _width(zone: Vector2) -> float:
+	return zone.y - zone.x
+
+
+## Work one hit gives with the current width of the stub.
+func _work_of(stub: Node, _at: float) -> float:
+	return stub.get_work_per_hit()
+
 
 func _average(colors: Array) -> Color:
 	var sum := Color(0, 0, 0, 0)
