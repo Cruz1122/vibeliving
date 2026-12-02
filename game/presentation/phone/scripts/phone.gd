@@ -6,6 +6,7 @@ extends Control
 ## (conversations, contract offers) and the pop-up notification banner.
 ## #16: ScrollTok feed and Stopify player (UI only, no audio). LinkedOut: #15.
 ## #138: team view in Crews (candidates, employees, stations and their tool).
+## #203: Enterprise policies in the team view and daily meetings in Crews.
 
 ## The player wants to put the phone away (Cerrar, or back on the home screen).
 signal phone_close_requested()
@@ -55,6 +56,18 @@ signal fire_requested(employee_id: StringName)
 ## The player chose another tool level (0-3) for a station. The station waits pending
 ## until [method show_station] or [method remove_station].
 signal tool_change_requested(station_id: StringName, tool_level: int)
+## The player pressed "Fijar" on a policy with a new value (#203, Enterprise only). The
+## policy waits pending until [method set_policy].
+signal policy_value_requested(policy_id: StringName, value: int)
+## The player turned a policy on or off (Enterprise only). Same pending rule.
+signal policy_toggle_requested(policy_id: StringName, enabled: bool)
+## The player pressed Atender / Saltar / Delegar on a pending daily meeting (#203). The
+## meeting waits pending until [method set_daily_meeting_state], a new
+## [method show_daily_meeting] or [method remove_daily_meeting]. Delegar is offered
+## only in Enterprise with a coordination employee on the payroll.
+signal meeting_attend_requested(meeting_id: StringName)
+signal meeting_skip_requested(meeting_id: StringName)
+signal meeting_delegate_requested(meeting_id: StringName)
 
 ## Canonical app ids, in home-screen order (contract #12).
 ## Crews = team messages (satire); Chateo = client conversations with offers
@@ -88,6 +101,7 @@ const TeamStyle = preload("res://game/presentation/phone/apps/team/scripts/team_
 ## asignar empleado").
 const ASSIGNABLE_STATES: Array[StringName] = [&"active"]
 const NO_TOOL_PENDING := -99
+const MEETING_STATES: Array[StringName] = [&"pending", &"attended", &"skipped", &"delegated", &"expired"]
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
 ## is a Control; if it has `configure(app_id, display_name)` the phone calls it,
@@ -111,6 +125,16 @@ const NO_TOOL_PENDING := -99
 ## Stage from which each tool level (0-3) can be chosen; earlier stages show it locked.
 ## # PROVISIONAL (R5: OQ-20 — I and II with Freelancer, III with Startup, IV with Enterprise)
 @export var tool_unlock_stage: Array[StringName] = [&"freelancer", &"freelancer", &"startup", &"enterprise"]
+## Lowest value, highest value and step of each policy's stepper (#203): lucas, days,
+## difficulty, stations. # PROVISIONAL (R5: policy ranges; the GDD only names the four)
+@export var policy_ranges: Dictionary[StringName, Vector3i] = {
+	&"min_profit": Vector3i(0, 20000, 500), &"viable_deadline": Vector3i(1, 10, 1),
+	&"max_difficulty": Vector3i(1, 5, 1), &"station_reserve": Vector3i(0, 10, 1),
+}
+## When the daily meetings open and expire, used when the domain sends no due time.
+## # PROVISIONAL (R5: OQ-25 — 09:00 to 13:00)
+@export var meeting_open_label: String = "09:00"
+@export var meeting_due_label: String = "13:00"
 ## Optional notification sound. Empty on purpose: audio is blocked until R5 clears
 ## the licence (#16 / #25). When set, it plays with the banner (never while muted).
 @export var notification_sound: AudioStream = null
@@ -147,6 +171,15 @@ var _employees: Dictionary[StringName, Dictionary] = {}
 var _employee_order: Array[StringName] = []
 var _stations: Dictionary[StringName, Dictionary] = {}
 var _station_order: Array[StringName] = []
+var _policies: Dictionary[StringName, Dictionary] = {
+	&"min_profit": {"value": -1, "known": false, "enabled": false, "pending": &""},
+	&"viable_deadline": {"value": -1, "known": false, "enabled": false, "pending": &""},
+	&"max_difficulty": {"value": -1, "known": false, "enabled": false, "pending": &""},
+	&"station_reserve": {"value": -1, "known": false, "enabled": false, "pending": &""},
+}
+var _meetings: Dictionary[StringName, Dictionary] = {}
+var _meeting_order: Array[StringName] = []
+var _banner_opens_meetings: bool = false
 var _banner: Button = null
 var _sound: AudioStreamPlayer = null
 
@@ -279,6 +312,7 @@ func show_contract_offer(offer_id: StringName, client_name: String, summary: Str
 		"expected_quality": expected_quality,
 		"difficulty": difficulty,
 		"pending": false,
+		"policy_match": false if is_new else _offers[offer_id].get("policy_match", false),
 		"seq": _next_seq() if is_new else _offers[offer_id]["seq"],
 	}
 	_sync_app()
@@ -459,8 +493,101 @@ func open_team() -> void:
 		_app_node.call(&"open_team")
 
 
+## Whole Enterprise policy as the domain has it (#203): `&"min_profit"` (lucas),
+## `&"viable_deadline"` (days), `&"max_difficulty"`, `&"station_reserve"` (stations).
+## It is also the answer to a value or toggle request. Unknown ids are ignored.
+func set_policy(policy_id: StringName, value: int, enabled: bool) -> void:
+	if not _policies.has(policy_id):
+		push_warning("Phone.set_policy: unknown policy '%s'." % policy_id)
+		return
+	_policies[policy_id] = {"value": value, "known": true, "enabled": enabled, "pending": &""}
+	_sync_team()
+
+
+## Marks an offer that the active policies would accept (the domain decides). The card
+## says "Tus políticas la aceptarían"; the player can still reject it by hand.
+func set_offer_policy_match(offer_id: StringName, matches: bool) -> void:
+	if not _offers.has(offer_id):
+		push_warning("Phone.set_offer_policy_match: unknown offer '%s'." % offer_id)
+		return
+	_offers[offer_id]["policy_match"] = matches
+	_sync_app()
+
+
+## Shows (or replaces) a daily meeting of an active project (ASE-023). [param due_label]
+## comes formatted; empty uses [member meeting_due_label]. [param state]: `&"pending"`,
+## `&"attended"`, `&"skipped"`, `&"delegated"`, `&"expired"` (others: shown, no
+## actions). A new pending meeting notifies in Crews. It ends a pending request.
+func show_daily_meeting(meeting_id: StringName, project_id: StringName, due_label: String = "", state: StringName = &"pending") -> void:
+	var is_new: bool = not _meetings.has(meeting_id)
+	if is_new:
+		_meeting_order.append(meeting_id)
+	_warn_unknown_meeting_state("show_daily_meeting", meeting_id, state)
+	_meetings[meeting_id] = {"project_id": project_id, "due": due_label, "state": state, "pending": &""}
+	_sync_team()
+	if is_new and state == &"pending" and _banner != null and not _muted and _current_app != team_app and is_visible_in_tree():
+		var meeting: Dictionary = get_daily_meetings()[_meeting_order.find(meeting_id)]
+		_show_banner(team_app, "Reunión diaria · %s" % meeting["project_label"], "Vence a las %s" % meeting["due"])
+		_banner_opens_meetings = true
+
+
+## Changes the state of a daily meeting. It is also the answer to Atender / Saltar /
+## Delegar: it ends the pending state, even with the same state (request refused).
+func set_daily_meeting_state(meeting_id: StringName, state: StringName) -> void:
+	if not _meetings.has(meeting_id):
+		push_warning("Phone.set_daily_meeting_state: unknown meeting '%s'." % meeting_id)
+		return
+	_warn_unknown_meeting_state("set_daily_meeting_state", meeting_id, state)
+	_meetings[meeting_id]["state"] = state
+	_meetings[meeting_id]["pending"] = &""
+	_sync_team()
+
+
+func remove_daily_meeting(meeting_id: StringName) -> void:
+	if not _meetings.has(meeting_id):
+		push_warning("Phone.remove_daily_meeting: unknown meeting '%s'." % meeting_id)
+		return
+	_meetings.erase(meeting_id)
+	_meeting_order.erase(meeting_id)
+	_sync_team()
+
+
+## Opens the daily meetings in the app that hosts the team view ([member team_app]).
+func open_meetings() -> void:
+	open_app(team_app)
+	if _current_app == team_app and _app_node.has_method(&"open_meetings"):
+		_app_node.call(&"open_meetings")
+
+
+## Meetings in arrival order (read-only copy): {id, project_id, project_label, opens,
+## due, state, pending (`&""`, `&"attend"`, `&"skip"`, `&"delegate"`)}.
+func get_daily_meetings() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for meeting_id in _meeting_order:
+		var entry: Dictionary = _meetings[meeting_id].duplicate()
+		entry["id"] = meeting_id
+		var project_id: StringName = entry["project_id"]
+		entry["project_label"] = _project_label(project_id) if _contracts.has(project_id) else "—"
+		entry["opens"] = meeting_open_label
+		if String(entry["due"]).is_empty():
+			entry["due"] = meeting_due_label
+		list.append(entry)
+	return list
+
+
+## Whether Delegar is offered: Enterprise with a coordination employee on the payroll
+## (OQ-25, OQ-37).
+func can_delegate_meetings() -> bool:
+	if _stage != &"enterprise":
+		return false
+	for employee in _employees.values():
+		if employee["role"] == &"coordination":
+			return true
+	return false
+
+
 ## Everything the team view shows (read-only copy): {stage, candidates, employees,
-## stations, projects, tools, free_stations, hire_slots}. Employees carry `station_label`
+## stations, projects, tools, free_stations, hire_slots, policies, policies_locked}. Employees carry `station_label`
 ## and `project_label`; stations carry `occupant`; `hire_slots` = free stations minus
 ## the hires already requested.
 func get_team() -> Dictionary:
@@ -501,9 +628,19 @@ func get_team() -> Dictionary:
 		var unlock: StringName = tool_unlock_stage[level] if level < tool_unlock_stage.size() else &"freelancer"
 		tools.append({"level": level, "name": TeamStyle.tool_name(level), "price": TeamStyle.TOOL_PRICES[level],
 			"unlock_stage": unlock, "locked": TeamStyle.STAGES.find(unlock) > stage_index})
+	var policies: Array[Dictionary] = []
+	for policy_id in TeamStyle.POLICIES:
+		var entry: Dictionary = _policies[policy_id].duplicate()
+		var limits: Vector3i = policy_ranges.get(policy_id, Vector3i(0, 0, 1))
+		entry["id"] = policy_id
+		entry["min"] = limits.x
+		entry["max"] = limits.y
+		entry["step"] = limits.z
+		policies.append(entry)
 	return {
 		"stage": _stage, "candidates": candidates, "employees": employees, "stations": stations,
 		"projects": projects, "tools": tools, "free_stations": free, "hire_slots": free - pending_hires,
+		"policies": policies, "policies_locked": _stage != &"enterprise",
 	}
 
 
@@ -606,6 +743,12 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"assign_requested", _on_employee_requested.bind(&"assign"))
 		_app_node.connect(&"fire_requested", _on_employee_requested.bind(&"", &"fire"))
 		_app_node.connect(&"tool_change_requested", _on_tool_requested)
+	if _app_node.has_signal(&"policy_value_requested"):
+		_app_node.connect(&"policy_value_requested", _on_policy_requested.bind(&"value"))
+		_app_node.connect(&"policy_toggle_requested", func(id: StringName, on: bool) -> void: _on_policy_requested(id, 1 if on else 0, &"toggle"))
+		_app_node.connect(&"meeting_attend_requested", _on_meeting_requested.bind(&"attend"))
+		_app_node.connect(&"meeting_skip_requested", _on_meeting_requested.bind(&"skip"))
+		_app_node.connect(&"meeting_delegate_requested", _on_meeting_requested.bind(&"delegate"))
 	if app_id == &"scrolltok" and _app_node.has_signal(&"start_requested"):
 		_app_node.connect(&"start_requested", func() -> void: scrolltok_start_requested.emit())
 	if app_id == &"stopify" and _app_node.has_signal(&"play_requested"):
@@ -844,6 +987,38 @@ func _on_tool_requested(station_id: StringName, tool_level: int) -> void:
 	tool_change_requested.emit(station_id, tool_level)
 
 
+func _on_policy_requested(policy_id: StringName, value: int, action: StringName) -> void:
+	if _stage != &"enterprise" or not _policies.has(policy_id) or _policies[policy_id]["pending"] != &"":
+		return
+	_policies[policy_id]["pending"] = action
+	_sync_team()
+	if action == &"value":
+		policy_value_requested.emit(policy_id, value)
+	else:
+		policy_toggle_requested.emit(policy_id, value == 1)
+
+
+func _on_meeting_requested(meeting_id: StringName, action: StringName) -> void:
+	if not _meetings.has(meeting_id) or _meetings[meeting_id]["pending"] != &"" or _meetings[meeting_id]["state"] != &"pending":
+		return
+	if action == &"delegate" and not can_delegate_meetings():
+		return
+	_meetings[meeting_id]["pending"] = action
+	_sync_team()
+	match action:
+		&"attend":
+			meeting_attend_requested.emit(meeting_id)
+		&"skip":
+			meeting_skip_requested.emit(meeting_id)
+		_:
+			meeting_delegate_requested.emit(meeting_id)
+
+
+func _warn_unknown_meeting_state(method: String, meeting_id: StringName, state: StringName) -> void:
+	if not MEETING_STATES.has(state):
+		push_warning("Phone.%s: unknown state '%s' for '%s'; shown as received, no actions." % [method, state, meeting_id])
+
+
 func _project_label(contract_id: StringName) -> String:
 	var contract: Dictionary = _contracts[contract_id]
 	return "%s · %s" % [contract["client"], contract["summary"]]
@@ -898,7 +1073,9 @@ func _flush_deadlines() -> void:
 
 
 func _on_banner_opened(app_id: StringName) -> void:
-	if _banner_opens_contracts:
+	if _banner_opens_meetings:
+		open_meetings()
+	elif _banner_opens_contracts:
 		open_contracts()
 	else:
 		open_app(app_id)
@@ -957,6 +1134,12 @@ func _sync_contracts() -> void:
 func _sync_team() -> void:
 	if _app_node != null and _current_app == team_app and _app_node.has_method(&"set_team"):
 		_app_node.call(&"set_team", get_team())
+	if _app_node != null and _current_app == team_app and _app_node.has_method(&"set_meetings"):
+		_app_node.call(&"set_meetings", {
+			"meetings": get_daily_meetings(), "can_delegate": can_delegate_meetings(),
+			"delegate_hint": _stage == &"enterprise" and not can_delegate_meetings(),
+			"opens": meeting_open_label, "due": meeting_due_label,
+		})
 
 
 func _build_banner() -> void:
@@ -983,6 +1166,7 @@ func _notify(app_id: StringName, title: String, body: String) -> void:
 
 func _show_banner(app_id: StringName, title: String, body: String) -> void:
 	_banner_opens_contracts = false
+	_banner_opens_meetings = false
 	_banner.duration = banner_duration
 	_banner.reduce_motion = reduce_motion
 	_banner.notify(title, body, app_id)
