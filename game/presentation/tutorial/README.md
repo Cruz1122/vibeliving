@@ -1,4 +1,4 @@
-# Tutorial: ayudas contextuales (R4-34 #142)
+# Tutorial: ayudas contextuales (R4-34 #142, R4-41 #181)
 
 Ayudas tipo Driver.js (TUT-001): resaltan uno o varios elementos, muestran una instrucción corta y esperan. Se cierran con **Tab** o con el botón «Entendido» y **no bloquean el juego** (no pausan, no capturan el ratón ni las teclas del juego). Contrato: [`docs/contracts/presentation_tutorial.md`](../../../docs/contracts/presentation_tutorial.md).
 
@@ -31,7 +31,20 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/tutorial/tutorial_playgro
 | `tip_quick_access_use` | recibir un objeto | usarlo | acceso rápido |
 | `step_06_sleep_days` | entregar | dormir | cama (3D proyectada) |
 
-Estos disparadores viven en el stub de R1: son la propuesta para #110, no reglas de la vista.
+## LinkedOut y Crews, barras y dormir (#181)
+
+| Ayuda | Sale con | Se completa con | Resalta |
+|---|---|---|---|
+| `step_02_linkedout_crews` | abrir el celular | perfil creado **y** Crews abierto (TUT-003); entonces el stub pide a R1 `send_intro_offer_by_crews` | botón de LinkedOut y, con el perfil hecho, el de Crews (etiqueta con el nombre de la app) |
+| `step_05_bars_shop_rest` | cerrar el paso 4 | comprar algo o descansar (TUT-006) | las cuatro barras del HUD |
+| `tip_bars_polarity` | cerrar el paso 5 | solo se cierra | las barras |
+| `step_06_sleep_days` | cerrar el paso 5 y cada anochecer | fin de la cinemática del cuento (TUT-007). Dormir la oculta sin marcarla: vuelve el siguiente anochecer | la cama |
+| `tip_leisure_time` | abrir ScrollTok | solo se cierra (cerrar el celular la oculta) | el celular |
+| `tip_shower_elucubracion` | usar la ducha | solo se cierra | nada |
+
+El stub guarda aparte las ayudas **cerradas** (`done`) y los pasos **completados** (`completed`, registro de #154) en `to_save()`; tras cargar, R1 pasa `get_done()` a `set_done_helps()` y ningún paso completado vuelve a salir.
+
+Estos disparadores viven en el stub de R1: son la propuesta para #110/#154, no reglas de la vista.
 
 ## Pruebas
 
