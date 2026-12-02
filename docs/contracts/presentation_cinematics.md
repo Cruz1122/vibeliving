@@ -5,7 +5,7 @@
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (ending orchestration, return to the title menu, #113). Script data: R5 (`@altamayo02`) `EndingScriptData` / `ending_admiria_d2.tres` (#148, PR #211), always passed in by R1.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R5 (`@altamayo02`) for the script fields**
 - Design reference: **GDD 1.1.0 §3.2.1, §3.2.3, Tabla 25 (S10, S11), Figura 8, p. 29-30; art p. 40-42. Requirements NAR-003, NAR-013, NAR-014, NAR-020, UIX-008, PRG-023, AST-044.**
-- Issue: [#139](https://github.com/Cruz1122/vibeliving/issues/139) (`R4-31`).
+- Issues: [#139](https://github.com/Cruz1122/vibeliving/issues/139) (`R4-31`, ending), [#183](https://github.com/Cruz1122/vibeliving/issues/183) (`R4-43`, intro S01; NAR-004, NAR-015, NAR-016, AST-043).
 
 ## Single responsibility
 
@@ -14,7 +14,7 @@
 **Out of scope:**
 - When the ending fires (day 14 after Enterprise), the completion flag in the save, and the return to the title menu (R1/R2, PRG-023).
 - The text of the script (R5, #148). The view shows what it receives.
-- The intro cinematic (#183) and the El Aserrador unlock cinematic. The real game world of R3 (the ending sets are module-private backdrops).
+- The El Aserrador unlock cinematic (#184). The real game world of R3 (the ending sets are module-private backdrops).
 - Music and voice (no audio in this scene; R1 can react to `beat_changed`).
 
 ## Inputs
@@ -61,6 +61,23 @@
 ### Exports (all `# PROVISIONAL (R5)`)
 
 `news_line_seconds = 6.0`, `montage_line_seconds = 6.5`, `credits_seconds = 14.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0` (3 × 6 + 5 × 6.5 + 14 + 1 = 65.5 s; with `fit_to_script_duration = true` they are scaled to the script's 65 s), `allow_advance = true` (the GDD does not say whether the ending can be advanced), `min_seconds_before_advance = 0.6`, `montage_stills` (3D set per montage line; the last line always uses the last set, the protagonist behind the D2 register), `ticker_speed`, `reduce_motion`.
+
+## Intro cinematic (#183): `intro_cinematic.tscn`
+
+`intro_cinematic.tscn` plays S01, "la renuncia", from a `CinematicScriptData` (#194, PR #214, `intro_script.tres`): one animated low-poly 3D shot per subtitle, with the same stage, camera, model injection, fallbacks, subtitles and input lock as the ending, and no particles. Root: `Control`, full rect, `process_mode = ALWAYS`, hidden while idle; R1 mounts it last in `PresentationMount`.
+
+| Method / signal | Caller | Description |
+|---|---|---|
+| `play_cinematic(script: Variant) -> bool` | R1 | `script`: `CinematicScriptData` or Object / Dictionary with `id`, `subtitles`, `estimated_duration_seconds` (read by name). `false` if already playing or there are no subtitles. Can be called again after it finished. |
+| `cinematic_started(cinematic_id: StringName)` | → R1 | First frame; input is consumed from now on. R1 disables the player controller. |
+| `beat_changed(beat_index: int)` | → R1 (optional) | Each new subtitle. |
+| `cinematic_finished(cinematic_id: StringName)` | → R1 | Last subtitle and final fade ended; the view stays black and stops consuming input. **R1 hides it, gives control in the house with −80 lucas (NAR-004) and records S01 as seen (#154: once per playthrough).** |
+| `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_model_library(models)`, `get_model_ids()` | R1, tests | Same meaning as in the ending. Model ids: `protagonist`, `former_boss`, `employee_m1`, `employee_m2`, `employee_f1`, `employee_f2`, `computer_desk`, `office_chair`, `monitor`, `laptop`, `desk_lamp`, `floor_lamp`, `small_plant`, `tall_plant`, `coffee_table`, `phone_tier1`. |
+| `get_beat_index()`, `get_beat_count()`, `get_subtitle_text()`, `get_current_set()`, `get_current_shot()`, `get_total_duration()` | Tests | Queries. |
+
+Exports (`# PROVISIONAL (R5)`): `cinematic_id = &"intro_resignation"`, `beat_shots` (one `set:shot` per subtitle; the last subtitle always takes the last shot, the house), `line_seconds = 6.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0`, `fit_to_script_duration = true` (60 s), `allow_advance = true`, `min_seconds_before_advance = 0.6`, `reduce_motion`.
+
+`former_boss` is a new model id with no R3 model yet: R1 injects one (the playground uses `exec_m2.glb` plus a red tie drawn by the scene). The former boss appears in this scene only (NAR-016). BuroSoft is fictional.
 
 ## Outputs, events, and signals
 
@@ -127,3 +144,4 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 | 2026-12-01 | Initial proposal (#139). | Pending | Pending R1, R5 |
 | 2026-12-01 | The flat 2D stills become animated low-poly 3D sets (`SubViewport`, title-menu style). `get_current_still()` now names the 3D set (same ids); `set_reduce_motion` also stills the camera and removes strong flicker and particles; export `push_in_zoom` removed. Signals and method signatures unchanged. | #227 | Pending R1, R5 |
 | 2026-12-02 | New `set_model_library(models)` and `get_model_ids()`: the sets use R3's models (characters animated on `Rig_Humano`, D2, building, furniture, products) with primitives as fallback. Particles removed from the ending. Existing signals and methods unchanged. | #227 | Pending R1, R5 |
+| 2026-12-02 | New `intro_cinematic.tscn` (#183): `play_cinematic`, `cinematic_started`, `beat_changed(beat_index)`, `cinematic_finished`, same input lock and model injection as the ending (new id `former_boss`). The ending's API and behavior are unchanged. | Pending | Pending R1, R5 |
