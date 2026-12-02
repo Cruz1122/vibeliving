@@ -227,7 +227,7 @@ theme_type_variation = &"HudRow"
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_font_sizes/font_size = 34
-text = "_ _ _ _ _ _"
+text = "P"
 horizontal_alignment = 1
 vertical_alignment = 1
 
