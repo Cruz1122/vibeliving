@@ -102,6 +102,7 @@ texture = ExtResource("7_pose_dust")
 centered = false
 
 [node name="SawRig" type="Node2D" parent="PixelViewport"]
+z_index = 1
 
 [node name="Saw" type="Sprite2D" parent="PixelViewport/SawRig"]
 texture = ExtResource("8_saw")

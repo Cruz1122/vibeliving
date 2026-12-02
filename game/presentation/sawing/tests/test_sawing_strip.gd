@@ -24,6 +24,7 @@ func _run() -> void:
 	await _test_jam_on_miss()
 	await _test_reactions_with_reduce_motion()
 	await _test_reaction_sprites()
+	await _test_saw_drawn_over_log()
 	print("test_sawing_strip: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -326,3 +327,60 @@ func _test_reaction_sprites() -> void:
 	for file: String in NEW_SPRITES:
 		all_named = all_named and src.contains('"%s"' % file)
 	_check(all_named, "make_sprites.py genera los sprites nuevos")
+
+
+## Comentario de Camilo (2/12): la sierra se dibuja delante del tronco, en reposo y al cortar.
+func _test_saw_drawn_over_log() -> void:
+	var mounted := await _mount()
+	var strip: Control = mounted[1]
+	var viewport: SubViewport = strip.get_node("PixelViewport")
+	var rig: CanvasItem = viewport.get_node("SawRig")
+	var log_parts: Array[CanvasItem] = []
+	for child in viewport.get_children():
+		var name := String(child.name)
+		if child is CanvasItem and name.begins_with("Log") and name != "LogPile":
+			_collect_items(child, log_parts)
+	_check(log_parts.size() >= 2, "hay partes del tronco que comparar (%d)" % log_parts.size())
+	for saw_part in [rig] + rig.get_children():
+		for log_part in log_parts:
+			_check(_drawn_after(saw_part, log_part), "%s se dibuja delante de %s" % [saw_part.name, log_part.name])
+	strip.play_stroke(1)
+	for log_part in log_parts:
+		_check(_drawn_after(rig, log_part), "al cortar, la sierra sigue delante de %s" % log_part.name)
+	strip.reaction_self_timed = false
+	strip.play_log_break(2.0)
+	strip.seek_reaction(strip.get_reaction_seconds() * 0.3)
+	for log_part in log_parts:
+		_check(_drawn_after(rig, log_part), "tronco partido: la sierra sigue delante de %s" % log_part.name)
+	strip.play_jam(2.0)
+	strip.seek_reaction(strip.get_reaction_seconds() * 0.3)
+	for log_part in log_parts:
+		_check(_drawn_after(rig, log_part), "sierra atascada: sigue delante de %s" % log_part.name)
+	mounted[0].free()
+
+
+func _collect_items(node: Node, out: Array[CanvasItem]) -> void:
+	if node is CanvasItem:
+		out.append(node)
+	for child in node.get_children():
+		_collect_items(child, out)
+
+
+func _effective_z(item: CanvasItem) -> int:
+	var z := 0
+	var node: Node = item
+	while node is CanvasItem:
+		z += (node as CanvasItem).z_index
+		if not (node as CanvasItem).z_as_relative:
+			break
+		node = node.get_parent()
+	return z
+
+
+## Sin z distinto, manda el orden del árbol.
+func _drawn_after(front: CanvasItem, back: CanvasItem) -> bool:
+	var zf := _effective_z(front)
+	var zb := _effective_z(back)
+	if zf != zb:
+		return zf > zb
+	return back.is_greater_than(front) == false
