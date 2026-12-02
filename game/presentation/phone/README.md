@@ -12,6 +12,8 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 | `apps/chat/scripts/chat_app.gd` | Script común de Crews y Chateo. |
 | `apps/contracts/contracts_view.tscn` | Interna y reutilizable: lista de ofertas y proyectos (#135). `contract_card.gd` es la tarjeta, también usada en la conversación de Chateo. |
 | `scripts/phone_contracts_stub.gd` | Solo playground y pruebas: contratos simulados (#116). |
+| `apps/team/team_view.tscn` | Interna: vista de equipo (#138) dentro de Crews. `team_member_card.gd` (candidato o empleado), `station_card.gd` (estación y selector de herramienta), `tool_icon.gd` (icono dibujado de cada herramienta), `team_style.gd` (textos y colores). |
+| `scripts/phone_team_stub.gd` | Solo playground y pruebas: equipo y herramientas simulados (#118, #119). |
 | `scripts/phone_notification_banner.gd` | Interno: aviso emergente que baja desde arriba al llegar un mensaje u oferta. |
 | `apps/scrolltok/scrolltok_app.tscn` | Interna: feed de ScrollTok (#16), clips dibujados de relleno. |
 | `apps/stopify/stopify_app.tscn` | Interna: reproductor Stopify (#16), solo interfaz, sin audio. |
@@ -73,6 +75,15 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 - **Aviso de plazo:** `set_contract_hours_left` por debajo de `deadline_warning_hours` (6 h `# PROVISIONAL (R5)`) saca un aviso una sola vez y marca «Vence pronto». Si el celular está silenciado u oculto, espera. Al pulsarlo se abre la vista.
 - Fuera de alcance: negociar, asignar, y la penalización o recuperación de un proyecto atrasado.
 
+## Equipo (#138)
+
+- **Dónde:** fila fija morada «Equipo» arriba de los chats de Crews (OQ-14: la pantalla de personal es una vista de Crews; `team_app = &"crews"` `# PROVISIONAL`). No hay icono nuevo en el inicio. `open_team()` la abre directo.
+- **Candidatos de hoy** (OQ-36: tres por día): nombre, rol y nivel, salario («150 lucas/día», periodo `# PROVISIONAL`) y los cuatro atributos de la tabla 20 con barra. «Contratar» solo se activa con una estación libre (contando las contrataciones ya pedidas); si no, dice «Sin estación libre» con un candado.
+- **Equipo:** cada empleado con estado escrito (Trabajando, Distraído…), «Estación: …» y «Proyecto: …». «Asignar» despliega los proyectos activos (el actual dice «Actual» con un visto) y «Sin proyecto»; «Despedir» pide confirmación (Atrás la cierra).
+- **Estaciones y herramientas:** cada estación con su icono, quién la ocupa, la herramienta y su precio cada 5 días (80 / 150 / 300 / 1.000 lucas, fijos del GDD). «Cambiar herramienta» muestra los cuatro niveles; los de una etapa futura dicen «Bloqueado · Startup/Enterprise» con candado (`tool_unlock_stage`, OQ-20 `# PROVISIONAL`).
+- **Iconos dibujados** (sin arte externo): I ojo, II terminal «>_», III destello, IV puntero con zarpazos; sin herramienta, un enchufe suelto. Fondos claro, oscuro, degradado y degradado intenso como los dashboards (GDD p. 14). No copian logotipos reales.
+- Toda acción emite su intención y queda «Enviando…» hasta que el dominio responde (`remove_candidate`, `show_employee`, `remove_employee`, `show_station`). La vista no contrata, no asigna ni cobra.
+
 ## ScrollTok y Stopify (#16)
 
 - **ScrollTok:** parado muestra un clip atenuado y el botón amarillo «Empezar a scrollear» → `scrolltok_start_requested` (queda «Cargando…» hasta `set_scrolltok_active(true)`). En marcha: barra de progreso del clip, avance solo cada `clip_seconds` (5 s `# PROVISIONAL (R5)`), rueda / flecha abajo / deslizar hacia arriba pasan al siguiente, columna lateral como la del feed real (avatar, me gusta, comentarios, guardar y compartir con su cantidad, disco de música). No hay botón «Parar»: salir de la app (Atrás / Inicio / Cerrar) emite `scrolltok_stop_requested` (una sola vez por sesión). Los clips son relleno satírico original dibujado con formas `# PROVISIONAL (R5: contenido de ScrollTok)`. Sin efectos: la dopamina es de R2.
@@ -91,6 +102,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_phone.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_chat_apps.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_contracts_view.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_team_view.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_scrolltok_stopify.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/_stubs/tests/test_phone_state_stub.gd
 ```

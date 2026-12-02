@@ -5,6 +5,7 @@ extends Control
 ## #13: shell, navigation, Crews unread badge and muted state. #14: Crews app
 ## (conversations, contract offers) and the pop-up notification banner.
 ## #16: ScrollTok feed and Stopify player (UI only, no audio). LinkedOut: #15.
+## #138: team view in Crews (candidates, employees, stations and their tool).
 
 ## The player wants to put the phone away (Cerrar, or back on the home screen).
 signal phone_close_requested()
@@ -42,6 +43,18 @@ signal contract_reject_requested(offer_id: StringName)
 signal delivery_requested(contract_id: StringName)
 ## The player pressed "Cancelar" on a project and confirmed it. Same pending rule.
 signal contract_cancel_requested(contract_id: StringName)
+## The player pressed "Contratar" on a candidate (#138). Only possible while a station
+## is free. The candidate waits pending until [method remove_candidate] (hired) or a new
+## [method show_candidate] for the same id (refused).
+signal hire_requested(candidate_id: StringName)
+## The player chose a project for an employee; `&""` = leave the employee without one.
+## The employee waits pending until [method show_employee] or [method remove_employee].
+signal assign_requested(employee_id: StringName, project_id: StringName)
+## The player pressed "Despedir" and confirmed it. Same pending rule as assign.
+signal fire_requested(employee_id: StringName)
+## The player chose another tool level (0-3) for a station. The station waits pending
+## until [method show_station] or [method remove_station].
+signal tool_change_requested(station_id: StringName, tool_level: int)
 
 ## Canonical app ids, in home-screen order (contract #12).
 ## Crews = team messages (satire); Chateo = client conversations with offers
@@ -70,6 +83,11 @@ const DEFAULT_APP_SCENES: Dictionary[StringName, PackedScene] = {
 const DEADLINE_STATES: Array[StringName] = [&"active", &"ready"]
 const CONTRACT_STATES: Array[StringName] = [&"negotiation", &"active", &"ready", &"late", &"delivered", &"cancelled", &"lost"]
 const BannerScript = preload("res://game/presentation/phone/scripts/phone_notification_banner.gd")
+const TeamStyle = preload("res://game/presentation/phone/apps/team/scripts/team_style.gd")
+## Project states an employee can be assigned to (GDD tabla 13: "Activo: trabajar o
+## asignar empleado").
+const ASSIGNABLE_STATES: Array[StringName] = [&"active"]
+const NO_TOOL_PENDING := -99
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
 ## is a Control; if it has `configure(app_id, display_name)` the phone calls it,
@@ -88,6 +106,11 @@ const BannerScript = preload("res://game/presentation/phone/scripts/phone_notifi
 ## In-game hours left from which a project counts as close to its deadline and is
 ## notified (once). Display only. # PROVISIONAL (R5: deadline warning threshold)
 @export var deadline_warning_hours: float = 6.0
+## App that hosts the team view (OQ-14: the personnel screen is a view inside Crews).
+@export var team_app: StringName = &"crews"
+## Stage from which each tool level (0-3) can be chosen; earlier stages show it locked.
+## # PROVISIONAL (R5: OQ-20 — I and II with Freelancer, III with Startup, IV with Enterprise)
+@export var tool_unlock_stage: Array[StringName] = [&"freelancer", &"freelancer", &"startup", &"enterprise"]
 ## Optional notification sound. Empty on purpose: audio is blocked until R5 clears
 ## the licence (#16 / #25). When set, it plays with the banner (never while muted).
 @export var notification_sound: AudioStream = null
@@ -117,6 +140,13 @@ var _contract_order: Array[StringName] = []
 var _deadline_flagged: Dictionary[StringName, bool] = {}   # already warned (or queued)
 var _deadline_queue: Array[StringName] = []                # waiting to be shown
 var _banner_opens_contracts: bool = false
+var _stage: StringName = &"freelancer"
+var _candidates: Dictionary[StringName, Dictionary] = {}
+var _candidate_order: Array[StringName] = []
+var _employees: Dictionary[StringName, Dictionary] = {}
+var _employee_order: Array[StringName] = []
+var _stations: Dictionary[StringName, Dictionary] = {}
+var _station_order: Array[StringName] = []
 var _banner: Button = null
 var _sound: AudioStreamPlayer = null
 
@@ -330,6 +360,153 @@ func remove_contract(contract_id: StringName) -> void:
 	_sync_contracts()
 
 
+# --- Team view (#138) -----------------------------------------------------------
+
+## Company stage: `&"freelancer"`, `&"startup"` or `&"enterprise"`. It only decides which
+## tool levels show as locked ([member tool_unlock_stage]). An unknown stage is kept as
+## received (warning) and unlocks nothing beyond Freelancer.
+func set_company_stage(stage: StringName) -> void:
+	if not TeamStyle.STAGES.has(stage):
+		push_warning("Phone.set_company_stage: unknown stage '%s'; shown as received." % stage)
+	_stage = stage
+	_sync_team()
+
+
+## Shows (or replaces) a candidate of the day. [param role]: `&"development"`,
+## `&"coordination"` or `&"acquisition"`; [param level]: `&"junior"`, `&"intermediate"` or
+## `&"senior"`; [param attributes]: `productivity`, `social`, `discipline`, `scrolltok`
+## (GDD tabla 20). Missing or negative values show as "—". Shown as received; a new call
+## for a candidate waiting on a hire is the answer "refused".
+func show_candidate(candidate_id: StringName, display_name: String, role: StringName, level: StringName, salary: int, attributes: Dictionary) -> void:
+	if not _candidates.has(candidate_id):
+		_candidate_order.append(candidate_id)
+	_candidates[candidate_id] = {
+		"name": display_name if not display_name.is_empty() else "—", "role": role, "level": level,
+		"salary": salary, "attributes": _attributes(attributes), "pending": false,
+	}
+	_sync_team()
+
+
+## Takes a candidate off the list (hired, or the day changed).
+func remove_candidate(candidate_id: StringName) -> void:
+	if not _candidates.has(candidate_id):
+		push_warning("Phone.remove_candidate: unknown candidate '%s'." % candidate_id)
+		return
+	_candidates.erase(candidate_id)
+	_candidate_order.erase(candidate_id)
+	_sync_team()
+
+
+## Shows (or replaces) a hired employee: station and project by id (`&""` = none; an id
+## the phone does not know shows "—"), [param status] (`&"working"`, `&"distracted"`,
+## `&"idle"`, `&"off_shift"`, `&"in_meeting"`; others are shown as received) and the same
+## data as a candidate. It is also the answer to an assign or fire request: it ends the
+## pending state.
+func show_employee(employee_id: StringName, display_name: String, role: StringName, level: StringName, salary: int, station_id: StringName, project_id: StringName, status: StringName, attributes: Dictionary) -> void:
+	if not _employees.has(employee_id):
+		_employee_order.append(employee_id)
+	_employees[employee_id] = {
+		"name": display_name if not display_name.is_empty() else "—", "role": role, "level": level,
+		"salary": salary, "station_id": station_id, "project_id": project_id, "status": status,
+		"attributes": _attributes(attributes), "pending": &"",
+	}
+	_sync_team()
+
+
+## Changes only the state shown (working, distracted…). A pending request stays pending.
+func set_employee_status(employee_id: StringName, status: StringName) -> void:
+	if not _employees.has(employee_id):
+		push_warning("Phone.set_employee_status: unknown employee '%s'." % employee_id)
+		return
+	_employees[employee_id]["status"] = status
+	_sync_team()
+
+
+## Takes an employee off the team (fired, resigned or left).
+func remove_employee(employee_id: StringName) -> void:
+	if not _employees.has(employee_id):
+		push_warning("Phone.remove_employee: unknown employee '%s'." % employee_id)
+		return
+	_employees.erase(employee_id)
+	_employee_order.erase(employee_id)
+	_sync_team()
+
+
+## Shows (or replaces) a work station: [param tool_level] 0-3 as in presentation_computer
+## (-1 = no paid tool) and whether it is [param free] for a new hire (the domain decides:
+## the player's own station is never free). Hiring is enabled only while one is free.
+## It is also the answer to a tool change request.
+func show_station(station_id: StringName, label: String, tool_level: int, free: bool) -> void:
+	if not _stations.has(station_id):
+		_station_order.append(station_id)
+	_stations[station_id] = {"label": label if not label.is_empty() else "—", "tool_level": tool_level, "free": free, "pending_level": NO_TOOL_PENDING}
+	_sync_team()
+
+
+func remove_station(station_id: StringName) -> void:
+	if not _stations.has(station_id):
+		push_warning("Phone.remove_station: unknown station '%s'." % station_id)
+		return
+	_stations.erase(station_id)
+	_station_order.erase(station_id)
+	_sync_team()
+
+
+## Opens the team view, in the app that hosts it ([member team_app]).
+func open_team() -> void:
+	open_app(team_app)
+	if _current_app == team_app and _app_node.has_method(&"open_team"):
+		_app_node.call(&"open_team")
+
+
+## Everything the team view shows (read-only copy): {stage, candidates, employees,
+## stations, projects, tools, free_stations, hire_slots}. Employees carry `station_label`
+## and `project_label`; stations carry `occupant`; `hire_slots` = free stations minus
+## the hires already requested.
+func get_team() -> Dictionary:
+	var candidates: Array[Dictionary] = []
+	var pending_hires: int = 0
+	for candidate_id in _candidate_order:
+		var entry: Dictionary = _candidates[candidate_id].duplicate(true)
+		entry["id"] = candidate_id
+		candidates.append(entry)
+		if entry["pending"]:
+			pending_hires += 1
+	var projects: Array[Dictionary] = []
+	for contract_id in _contract_order:
+		if ASSIGNABLE_STATES.has(_contracts[contract_id]["state"]):
+			projects.append({"id": contract_id, "label": _project_label(contract_id)})
+	var employees: Array[Dictionary] = []
+	var occupants: Dictionary[StringName, String] = {}
+	for employee_id in _employee_order:
+		var entry: Dictionary = _employees[employee_id].duplicate(true)
+		entry["id"] = employee_id
+		var station_id: StringName = entry["station_id"]
+		entry["station_label"] = _stations[station_id]["label"] if _stations.has(station_id) else "—"
+		entry["project_label"] = "Sin proyecto" if entry["project_id"] == &"" else (_project_label(entry["project_id"]) if _contracts.has(entry["project_id"]) else "—")
+		employees.append(entry)
+		occupants[station_id] = entry["name"]
+	var stations: Array[Dictionary] = []
+	var free: int = 0
+	for station_id in _station_order:
+		var entry: Dictionary = _stations[station_id].duplicate()
+		entry["id"] = station_id
+		entry["occupant"] = occupants.get(station_id, "")
+		stations.append(entry)
+		if entry["free"]:
+			free += 1
+	var stage_index: int = maxi(0, TeamStyle.STAGES.find(_stage))
+	var tools: Array[Dictionary] = []
+	for level in TeamStyle.TOOL_NAMES.size():
+		var unlock: StringName = tool_unlock_stage[level] if level < tool_unlock_stage.size() else &"freelancer"
+		tools.append({"level": level, "name": TeamStyle.tool_name(level), "price": TeamStyle.TOOL_PRICES[level],
+			"unlock_stage": unlock, "locked": TeamStyle.STAGES.find(unlock) > stage_index})
+	return {
+		"stage": _stage, "candidates": candidates, "employees": employees, "stations": stations,
+		"projects": projects, "tools": tools, "free_stations": free, "hire_slots": free - pending_hires,
+	}
+
+
 ## Shows the muted state (status bar pill and crossed-out bell).
 func set_muted(muted: bool) -> void:
 	_muted = muted
@@ -424,6 +601,11 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"delivery_requested", _on_contract_requested.bind(&"deliver"))
 	if _app_node.has_signal(&"cancel_requested"):
 		_app_node.connect(&"cancel_requested", _on_contract_requested.bind(&"cancel"))
+	if _app_node.has_signal(&"hire_requested"):
+		_app_node.connect(&"hire_requested", _on_hire_requested)
+		_app_node.connect(&"assign_requested", _on_employee_requested.bind(&"assign"))
+		_app_node.connect(&"fire_requested", _on_employee_requested.bind(&"", &"fire"))
+		_app_node.connect(&"tool_change_requested", _on_tool_requested)
 	if app_id == &"scrolltok" and _app_node.has_signal(&"start_requested"):
 		_app_node.connect(&"start_requested", func() -> void: scrolltok_start_requested.emit())
 	if app_id == &"stopify" and _app_node.has_signal(&"play_requested"):
@@ -632,6 +814,51 @@ func _on_contract_requested(contract_id: StringName, action: StringName) -> void
 		contract_cancel_requested.emit(contract_id)
 
 
+func _on_hire_requested(candidate_id: StringName) -> void:
+	if not _candidates.has(candidate_id) or _candidates[candidate_id]["pending"] or get_team()["hire_slots"] <= 0:
+		return
+	_candidates[candidate_id]["pending"] = true   # presentation state; the domain answers
+	_sync_team()
+	hire_requested.emit(candidate_id)
+
+
+func _on_employee_requested(employee_id: StringName, project_id: StringName, action: StringName) -> void:
+	if not _employees.has(employee_id) or _employees[employee_id]["pending"] != &"":
+		return
+	_employees[employee_id]["pending"] = action
+	_sync_team()
+	if action == &"assign":
+		assign_requested.emit(employee_id, project_id)
+	else:
+		fire_requested.emit(employee_id)
+
+
+func _on_tool_requested(station_id: StringName, tool_level: int) -> void:
+	if not _stations.has(station_id) or _stations[station_id]["pending_level"] != NO_TOOL_PENDING:
+		return
+	var tools: Array = get_team()["tools"]
+	if tool_level < 0 or tool_level >= tools.size() or tools[tool_level]["locked"] or tool_level == _stations[station_id]["tool_level"]:
+		return
+	_stations[station_id]["pending_level"] = tool_level
+	_sync_team()
+	tool_change_requested.emit(station_id, tool_level)
+
+
+func _project_label(contract_id: StringName) -> String:
+	var contract: Dictionary = _contracts[contract_id]
+	return "%s · %s" % [contract["client"], contract["summary"]]
+
+
+## Attributes with StringName keys and int values; anything else shows as "—".
+func _attributes(attributes: Dictionary) -> Dictionary:
+	var clean: Dictionary = {}
+	for key in attributes:
+		var value: Variant = attributes[key]
+		if value is int or value is float:
+			clean[StringName(key)] = int(value)
+	return clean
+
+
 func _warn_unknown_state(method: String, contract_id: StringName, state: StringName) -> void:
 	if not CONTRACT_STATES.has(state):
 		push_warning("Phone.%s: unknown state '%s' for '%s'; shown as received, no actions." % [method, state, contract_id])
@@ -723,6 +950,13 @@ func _sync_app() -> void:
 func _sync_contracts() -> void:
 	if _app_node != null and _current_app == contracts_app and _app_node.has_method(&"set_contracts"):
 		_app_node.call(&"set_contracts", get_contract_offers(), get_contracts())
+	_sync_team()   # project names and states are part of the team view
+
+
+## Pushes the team state into the app that hosts the team view, if it is open.
+func _sync_team() -> void:
+	if _app_node != null and _current_app == team_app and _app_node.has_method(&"set_team"):
+		_app_node.call(&"set_team", get_team())
 
 
 func _build_banner() -> void:
