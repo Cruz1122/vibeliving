@@ -1,21 +1,14 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud.gd" id="2_hud"]
 [ext_resource type="PackedScene" path="res://game/presentation/hud/scenes/hud_bar_row.tscn" id="3_row"]
-[ext_resource type="Shader" path="res://game/presentation/hud/assets/shaders/stress_tint.gdshader" id="4_tint"]
-[ext_resource type="Shader" path="res://game/presentation/hud/assets/shaders/sleep_tint.gdshader" id="5_sleep"]
 [ext_resource type="Resource" path="res://game/presentation/hud/hud_style_default.tres" id="6_style"]
 [ext_resource type="Shader" path="res://game/presentation/hud/assets/shaders/dopamine_aura.gdshader" id="7_dopamine"]
 [ext_resource type="PackedScene" path="res://game/presentation/hud/scenes/hud_status.tscn" id="8_status"]
 [ext_resource type="PackedScene" path="res://game/presentation/hud/scenes/hud_lock_notice.tscn" id="9_notice"]
 [ext_resource type="PackedScene" path="res://game/presentation/hud/scenes/hud_quick_access.tscn" id="10_quick"]
-
-[sub_resource type="ShaderMaterial" id="stress_material"]
-shader = ExtResource("4_tint")
-
-[sub_resource type="ShaderMaterial" id="sleep_material"]
-shader = ExtResource("5_sleep")
+[ext_resource type="PackedScene" path="res://game/presentation/hud/scenes/hud_balance.tscn" id="11_balance"]
 
 [sub_resource type="ShaderMaterial" id="dopamine_material"]
 shader = ExtResource("7_dopamine")
@@ -54,28 +47,6 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="SleepTint" type="ColorRect" parent="."]
-visible = false
-material = SubResource("sleep_material")
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="StressTint" type="ColorRect" parent="."]
-visible = false
-material = SubResource("stress_material")
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
 [node name="SparkleBurst" type="CPUParticles2D" parent="."]
 material = SubResource("sparkle_material")
 emitting = false
@@ -100,8 +71,6 @@ color_ramp = SubResource("sparkle_twinkle")
 
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 1
-offset_right = 680.0
-offset_bottom = 300.0
 mouse_filter = 2
 theme_override_constants/margin_left = 24
 theme_override_constants/margin_top = 24
@@ -127,13 +96,13 @@ layout_mode = 2
 display_name = "Sueño"
 icon_kind = 1
 fill_color = Color(0.184, 0.502, 0.929, 1)
+critical_color = Color(0.941, 0.227, 0.227, 1)
 
 [node name="StressRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Estrés"
 icon_kind = 2
 fill_color = Color(0.961, 0.635, 0.039, 1)
-effect = 2
 critical_color = Color(0.941, 0.227, 0.227, 1)
 
 [node name="RuminationRow" parent="Margin/Rows" instance=ExtResource("3_row")]
@@ -141,10 +110,13 @@ layout_mode = 2
 display_name = "Elucubración"
 icon_kind = 3
 fill_color = Color(0.635, 0.349, 0.969, 1)
-effect = 3
+effect = 2
 
 [node name="Status" parent="Margin/Rows" instance=ExtResource("8_status")]
 layout_mode = 2
+
+[node name="BalancePill" parent="." instance=ExtResource("11_balance")]
+layout_mode = 1
 
 [node name="LockNotice" parent="." instance=ExtResource("9_notice")]
 visible = false

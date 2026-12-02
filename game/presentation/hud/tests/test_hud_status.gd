@@ -10,6 +10,10 @@ const CONSUMABLE_IDS: Array[StringName] = [&"papas", &"speedmin", &"human"]
 ## El Aserrador covers the bottom 26.7 % of the screen during meetings.
 const SAWING_STRIP_RATIO: float = 0.267
 const NEW_GAME_BALANCE: int = -80
+const BALANCE_LABEL: String = "BalancePill/Row/Value"
+const TIME_LABEL: String = "Margin/Rows/Status/Clock/Row/Time"
+## Gap of the HUD groups to the screen edges at scale 1.
+const EDGE_MARGIN: float = 24.0
 
 var _failures: int = 0
 
@@ -39,7 +43,7 @@ func _initialize() -> void:
 
 func _test_balance() -> void:
 	var hud: Control = await _make_hud()
-	var label: Label = hud.get_node("Margin/Rows/Status/Balance/Row/Value")
+	var label: Label = hud.get_node(BALANCE_LABEL)
 	_check(not label.text.contains("80") and not label.text.contains("0"), "no balance is shown before receiving one")
 	hud.set_balance(NEW_GAME_BALANCE)
 	_check(hud.get_balance() == NEW_GAME_BALANCE, "balance stored")
@@ -50,14 +54,16 @@ func _test_balance() -> void:
 	_check(label.text == "1.250 lucas", "thousands are grouped (got '%s')" % label.text)
 	hud.set_balance(-1234567)
 	_check(label.text == "−1.234.567 lucas", "a large debt keeps the sign (got '%s')" % label.text)
+	var icon: Control = hud.get_node("BalancePill/Row/Icon")
+	_check(icon.kind == icon.Kind.BILL, "the balance icon is a bill, not a coin")
+	_check(not hud.get_node("Margin/Rows/Status").is_ancestor_of(label), "the balance no longer sits next to the clock")
 	hud.free()
 
 
 func _test_day_and_time() -> void:
 	var hud: Control = await _make_hud()
-	var day: Label = hud.get_node("Margin/Rows/Status/Clock/Row/Day")
-	var time: Label = hud.get_node("Margin/Rows/Status/Clock/Row/Time")
-	_check(not day.text.contains("1") and not time.text.contains("08"), "no day or time before receiving them")
+	var time: Label = hud.get_node(TIME_LABEL)
+	_check(not time.text.contains("08"), "no time before receiving it")
 
 	# The GameClock signals connect straight to the HUD methods.
 	var clock := ClockDouble.new()
@@ -66,7 +72,8 @@ func _test_day_and_time() -> void:
 	clock.day_locked.connect(hud.set_day_locked.bind(true))
 	hud.set_day(1)
 	hud.set_time(8, 0)
-	_check(day.text == "Día 01 ·", "day shown (got '%s')" % day.text)
+	_check(hud.get_day() == 1, "day stored")
+	_check(_day_shown(hud).is_empty(), "the day is not shown (decision of 1/12): %s" % [_day_shown(hud)])
 	_check(time.text == "08:00", "hour shown with two digits (got '%s')" % time.text)
 	clock.hour_changed.emit(9)
 	_check(time.text == "09:00", "the hour advances with hour_changed")
@@ -77,7 +84,7 @@ func _test_day_and_time() -> void:
 	clock.day_locked.emit()
 	_check(hud.is_lock_notice_visible(), "day_locked shows the notice")
 	clock.day_changed.emit(2)
-	_check(day.text == "Día 02 ·" and hud.get_day() == 2, "sleeping changes the day")
+	_check(hud.get_day() == 2 and _day_shown(hud).is_empty(), "sleeping changes the stored day, still not shown")
 
 	# Rejected input keeps the previous value.
 	hud.set_time(10, 30)
@@ -86,7 +93,7 @@ func _test_day_and_time() -> void:
 	hud.set_time(10, 60)
 	_check(time.text == "10:30", "a time outside 00:00-23:59 is ignored")
 	hud.set_day(0)
-	_check(day.text == "Día 02 ·", "a day below 1 is ignored")
+	_check(hud.get_day() == 2, "a day below 1 is ignored")
 	hud.free()
 
 
@@ -254,9 +261,9 @@ func _test_values_before_ready() -> void:
 	hud.set_quick_access_visible(false)
 	root.add_child(hud)
 	await process_frame
-	_check(hud.get_node("Margin/Rows/Status/Balance/Row/Value").text == "−80 lucas", "balance set before ready is shown")
-	_check(hud.get_node("Margin/Rows/Status/Clock/Row/Day").text == "Día 03 ·", "day set before ready is shown")
-	_check(hud.get_node("Margin/Rows/Status/Clock/Row/Time").text == "04:00", "time set before ready is shown")
+	_check(hud.get_node(BALANCE_LABEL).text == "−80 lucas", "balance set before ready is shown")
+	_check(hud.get_day() == 3, "day set before ready is stored")
+	_check(hud.get_node(TIME_LABEL).text == "04:00", "time set before ready is shown")
 	_check(hud.is_lock_notice_visible(), "lock set before ready is shown")
 	_check(_slot(hud, &"human").get_count_text() == "x2", "count set before ready is shown")
 	_check(_selected_slots(hud) == [&"human"], "selection set before ready is shown")
@@ -285,9 +292,12 @@ func _test_layout(container_size: Vector2) -> void:
 	var status: Rect2 = _rect(hud, "Margin/Rows/Status")
 	var notice: Rect2 = _rect(hud, "LockNotice")
 	var quick: Rect2 = hud.get_node("QuickAccess").get_content_rect()
-	for part: Rect2 in [bars, status, notice, quick]:
+	var balance: Rect2 = _rect(hud, "BalancePill")
+	for part: Rect2 in [bars, status, notice, quick, balance]:
 		_check(screen.encloses(part), tag + "%s inside the screen" % part)
-	_check(status.position.y >= bars.end.y, tag + "balance and time sit below the bars")
+	_check(status.position.y >= bars.end.y, tag + "the time sits below the bars")
+	_check(absf(balance.end.x - (container_size.x - EDGE_MARGIN)) < 1.0 and absf(balance.position.y - EDGE_MARGIN) < 1.0, tag + "the balance pill sits in the top right corner (%s)" % balance)
+	_check(not balance.intersects(bars.merge(status)) and not balance.intersects(notice) and not balance.intersects(quick), tag + "the balance touches nothing else")
 	_check(not notice.intersects(bars.merge(status)), tag + "the notice does not touch the bars or the status")
 	_check(not quick.intersects(notice) and not quick.intersects(bars.merge(status)), tag + "the quick access touches nothing else")
 	_check(absf(quick.get_center().x - container_size.x * 0.5) < 1.0, tag + "quick access centered")
@@ -295,7 +305,7 @@ func _test_layout(container_size: Vector2) -> void:
 	# Known overlap, documented in the contract: R1 hides the quick access in meetings.
 	var strip := Rect2(0.0, container_size.y * (1.0 - SAWING_STRIP_RATIO), container_size.x, container_size.y * SAWING_STRIP_RATIO)
 	_check(strip.encloses(quick), tag + "the quick access lies wholly inside the El Aserrador strip, so hiding it clears the strip")
-	_check(not strip.intersects(bars.merge(status)) and not strip.intersects(notice), tag + "nothing else enters the El Aserrador strip")
+	_check(not strip.intersects(bars.merge(status)) and not strip.intersects(notice) and not strip.intersects(balance), tag + "nothing else enters the El Aserrador strip")
 	# Labels are not cut off.
 	for label: Label in _labels(hud):
 		_check(label.size.x + 0.5 >= label.get_minimum_size().x, tag + "'%s' fits" % label.text)
@@ -308,7 +318,7 @@ func _test_playground() -> void:
 	await process_frame
 	var hud: Control = playground.get_node("Hud")
 	var list: Node = playground.get_node("StatusControls/List")
-	var time: Label = hud.get_node("Margin/Rows/Status/Clock/Row/Time")
+	var time: Label = hud.get_node(TIME_LABEL)
 	_check(hud.get_balance() == NEW_GAME_BALANCE, "the playground sends the new game balance")
 	list.get_node("BalanceSlider").value = 250.0
 	_check(hud.get_balance() == 250, "the balance slider moves the HUD")
@@ -338,6 +348,15 @@ func _make_hud() -> Control:
 	root.add_child(hud)
 	await process_frame
 	return hud
+
+
+## Visible labels that show a day ("Día ...").
+func _day_shown(hud: Control) -> Array[String]:
+	var found: Array[String] = []
+	for label: Label in _labels(hud):
+		if label.text.contains("Día"):
+			found.append(label.text)
+	return found
 
 
 func _slot(hud: Control, slot_id: StringName) -> Node:

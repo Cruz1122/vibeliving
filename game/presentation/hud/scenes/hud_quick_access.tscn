@@ -9,7 +9,7 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -194.0
+offset_top = -204.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
@@ -20,7 +20,7 @@ script = ExtResource("1_quick")
 script = ExtResource("2_input")
 
 [node name="Slots" type="HBoxContainer" parent="."]
-custom_minimum_size = Vector2(0, 170)
+custom_minimum_size = Vector2(0, 180)
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 8

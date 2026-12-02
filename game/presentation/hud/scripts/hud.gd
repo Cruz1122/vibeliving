@@ -1,28 +1,36 @@
 extends Control
-## Always-visible HUD: the four well-being bars, the balance, the day and hour, the
-## 04:00 notice and the quick access. It only displays values it receives; its single
-## intent is [signal quick_slot_select_requested].
+## Always-visible HUD: the four well-being bars, the hour, the balance, the 04:00 notice
+## and the quick access. It only displays values it receives; its single intent is
+## [signal quick_slot_select_requested].
 ## Contract: docs/contracts/presentation_hud.md (#9, #136, status: proposed).
-## Look and feel (animation, tints, pulse, stress edge glow, rumination liquid and sparkles,
-## sleep and dopamine screen effects)
-## comes from [member style].
+## Look and feel comes from [member style]. Team decisions of 1/12 (R5 must record them
+## against the GDD): dopamine effect grows with the value, rumination effect only at
+## 100 %, no effect for sleep and stress (color and icon only), only the hour is shown,
+## the balance has its own pill, the HUD can be scaled, and slots can show 3D models.
 
 ## The player asked for another quick access slot (wheel or keys 1-5). The HUD does not
 ## select it: the composition answers with [method set_selected_quick_slot].
 signal quick_slot_select_requested(slot_id: StringName)
 
 const StatusRow = preload("res://game/presentation/hud/scripts/hud_status.gd")
+const BalancePill = preload("res://game/presentation/hud/scripts/hud_balance.gd")
 const LockNotice = preload("res://game/presentation/hud/scripts/hud_lock_notice.gd")
 const QuickAccess = preload("res://game/presentation/hud/scripts/hud_quick_access.gd")
 const LAST_HOUR: int = 23
 const LAST_MINUTE: int = 59
 const FIRST_DAY: int = 1
 const NO_SLOT: StringName = &""
+## The rumination effect only plays at a full bar (decision of 1/12, not a tunable).
+const RUMINATION_FULL: float = 1.0
+## Distance of the notice to the top edge, and to whatever it has to dodge, at scale 1.
+const NOTICE_TOP: float = 24.0
+const NOTICE_GAP: float = 16.0
+## Height of the notice in hud_lock_notice.tscn; its minimum size can make it taller.
+const NOTICE_BASE_HEIGHT: float = 100.0
 
 ## Canonical bar ids shared with the vitals contract (#35) and AppRoot (#78).
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
-const STRESS_ID: StringName = &"stress"
-const SLEEP_ID: StringName = &"sleep"
+const DANGER_IDS: Array[StringName] = [&"sleep", &"stress"]
 const DOPAMINE_ID: StringName = &"dopamine"
 const RUMINATION_ID: StringName = &"rumination"
 const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_default.tres")
@@ -36,19 +44,14 @@ const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_d
 			_apply_style()
 
 var _values: Dictionary[StringName, float] = {}
-var _sleep_strength: float = 0.0
-var _blink_phase: float = 0.0
+var _ui_scale: float = 1.0
 var _dopamine_strength: float = 0.0
 var _dopamine_time: float = 0.0
 var _breath_phase: float = 0.0
 var _wave_phase: float = 0.0
-var _stress_edge: float = 0.0
-var _stress_phase: float = 0.0
 var _sparkle_armed: bool = true
 var _sparkle_bursts: int = 0
 
-@onready var _stress_tint: ColorRect = $StressTint
-@onready var _sleep_tint: ColorRect = $SleepTint
 @onready var _dopamine_aura: ColorRect = $DopamineAura
 @onready var _sparkles: CPUParticles2D = $SparkleBurst
 @onready var _rows: Dictionary[StringName, Node] = {
@@ -72,7 +75,11 @@ func _ready() -> void:
 	_apply_style()
 	for bar_id in BAR_IDS:
 		_rows[bar_id].show_value(_values[bar_id], 0.0)
-	_refresh_stress_tint()
+		_refresh_level(bar_id)
+	# Keep every group on its corner when a size changes (text, screen, scale).
+	for group: Control in [self, _margin(), _balance(), _notice(), _quick()]:
+		group.resized.connect(_apply_ui_scale)
+	_apply_ui_scale()
 
 
 ## Shows [param value] (normalized 0.0-1.0, display only) for [param bar_id].
@@ -89,10 +96,7 @@ func set_bar_value(bar_id: StringName, value: float) -> void:
 	if not is_node_ready():
 		return
 	_rows[bar_id].show_value(clamped, style.transition_duration)
-	if bar_id == STRESS_ID:
-		_refresh_stress_tint()
-	elif bar_id == RUMINATION_ID:
-		_check_sparkles(clamped)
+	_refresh_level(bar_id)
 
 
 ## Last accepted (target) value for [param bar_id]; 0.0 for unknown ids.
@@ -100,33 +104,47 @@ func get_bar_value(bar_id: StringName) -> float:
 	return _values.get(bar_id, 0.0)
 
 
+## Always false: since the team decision of 1/12 stress has no screen effect, only its
+## color and icon. Kept so existing callers do not break.
 func is_stress_tint_active() -> bool:
-	return _values[STRESS_ID] >= style.stress_tint_threshold
+	return false
 
 
-## Current strength (0-1) of the red glow around the screen edges. It grows with
-## stress from style.stress_edge_start and is 1 at the full tint.
-func get_stress_edge_strength() -> float:
-	return _stress_edge
-
-
-## How many times the rumination sparkles have appeared (once per reach of
-## style.rumination_sparkle_threshold).
+## How many times the rumination sparkles have appeared (once per reach of 100 %).
 func get_sparkle_burst_count() -> int:
 	return _sparkle_bursts
 
 
+## Scales the HUD for the interface size option (the option lives in the menus). Each
+## group grows or shrinks from its own corner: bars and hour top left, balance top
+## right, notice top center, quick access bottom center. The value is clamped to
+## style.ui_scale_min - style.ui_scale_max; NaN is ignored with a warning.
+func set_ui_scale(ui_scale: float) -> void:
+	if is_nan(ui_scale):
+		push_warning("Hud.set_ui_scale: NaN ignored.")
+		return
+	_ui_scale = clampf(ui_scale, style.ui_scale_min, style.ui_scale_max)
+	if is_node_ready():
+		_apply_ui_scale()
+
+
+func get_ui_scale() -> float:
+	return _ui_scale
+
+
 ## Shows the balance in lucas. A negative balance always carries a minus sign.
 func set_balance(balance: int) -> void:
-	_status().show_balance(balance)
+	_balance().show_balance(balance)
 
 
 ## Last balance received; 0 before the first one.
 func get_balance() -> int:
-	return _status().get_balance()
+	return _balance().get_balance()
 
 
-## Shows the day number. Days below 1 are ignored with a warning.
+## Stores the day number. It is not shown (decision of 1/12: the day lives on the
+## phone), but the method stays so GameClock.day_changed can keep connecting here.
+## Days below 1 are ignored with a warning.
 func set_day(day: int) -> void:
 	if day < FIRST_DAY:
 		push_warning("Hud.set_day: day %d ignored." % day)
@@ -184,6 +202,27 @@ func get_quick_slot_count(slot_id: StringName) -> int:
 	return slot.get_count() if slot != null else 0
 
 
+## Shows [param model] spinning slowly in the slot instead of its drawn icon. It takes a
+## [Mesh] or a [PackedScene] whose root is a [Node3D] (R3 provides the models); null
+## brings the icon back. Only slots with a model render a (small) SubViewport.
+## Unknown ids and other resources are ignored with a warning.
+func set_slot_preview(slot_id: StringName, model: Resource) -> void:
+	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
+	if slot == null:
+		push_warning("Hud.set_slot_preview: unknown slot id '%s'." % slot_id)
+		return
+	if model != null and not QuickAccess.QuickSlot.is_valid_model(model):
+		push_warning("Hud.set_slot_preview: '%s' is not a Mesh or a 3D scene." % model)
+		return
+	slot.set_preview(model)
+
+
+## True while [param slot_id] shows a 3D model instead of its icon.
+func has_slot_preview(slot_id: StringName) -> bool:
+	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
+	return slot != null and slot.has_preview()
+
+
 ## Marks [param slot_id] as selected; an empty id marks none. Unknown ids are ignored.
 func set_selected_quick_slot(slot_id: StringName) -> void:
 	if slot_id != NO_SLOT and _quick().get_slot(slot_id) == null:
@@ -213,9 +252,27 @@ func set_quick_access_input_enabled(enabled: bool) -> void:
 	_quick().set_input_enabled(enabled)
 
 
+## Current strength (0-1) of the dopamine "mystical lucidity" screen effect.
+func get_dopamine_effect_strength() -> float:
+	return _dopamine_strength
+
+
+## Laps travelled so far by the dopamine border waves.
+func get_dopamine_wave_phase() -> float:
+	return _wave_phase
+
+
 # Plain lookups instead of @onready, so values sent before _ready() are kept.
+func _margin() -> Control:
+	return $Margin as Control
+
+
 func _status() -> StatusRow:
 	return $Margin/Rows/Status as StatusRow
+
+
+func _balance() -> BalancePill:
+	return $BalancePill as BalancePill
 
 
 func _notice() -> LockNotice:
@@ -226,9 +283,56 @@ func _quick() -> QuickAccess:
 	return $QuickAccess as QuickAccess
 
 
+func _apply_ui_scale() -> void:
+	var scale_vector := Vector2.ONE * _ui_scale
+	var margin: Control = _margin()
+	margin.pivot_offset = Vector2.ZERO
+	margin.scale = scale_vector
+	var balance: Control = _balance()
+	balance.pivot_offset = Vector2(balance.size.x, 0.0)
+	balance.scale = scale_vector
+	var notice: Control = _notice()
+	notice.pivot_offset = Vector2(notice.size.x * 0.5, 0.0)
+	notice.scale = scale_vector
+	var quick: Control = _quick()
+	quick.pivot_offset = Vector2(quick.size.x * 0.5, quick.size.y)
+	quick.scale = scale_vector
+	_place_notice()
+
+
+## The notice sits at the top center; when a large scale makes it touch the bars or the
+## balance, it moves down below them.
+func _place_notice() -> void:
+	var notice: Control = _notice()
+	var top: float = NOTICE_TOP
+	_set_notice_top(top)
+	for blocker: Rect2 in [($Margin/Rows as Control).get_global_rect(), _balance().get_global_rect()]:
+		var rect: Rect2 = notice.get_global_rect()
+		if rect.intersects(blocker):
+			top += blocker.end.y + NOTICE_GAP * _ui_scale - rect.position.y
+			_set_notice_top(top)
+
+
+## Only offsets are written: position or size would freeze the huge height that the
+## wrapped labels ask for before their first layout.
+func _set_notice_top(top: float) -> void:
+	var notice: Control = _notice()
+	notice.offset_top = top
+	notice.offset_bottom = top + NOTICE_BASE_HEIGHT
+
+
+func _refresh_level(bar_id: StringName) -> void:
+	var value: float = _values[bar_id]
+	if bar_id in DANGER_IDS:
+		_rows[bar_id].set_alert(value >= style.danger_alert_start)
+	elif bar_id == RUMINATION_ID:
+		_rows[bar_id].set_full_effect(value >= RUMINATION_FULL)
+		_check_sparkles(value)
+
+
 func _check_sparkles(value: float) -> void:
-	if value < style.rumination_sparkle_threshold:
-		_sparkle_armed = true  # Re-arm only after the bar drops below the threshold.
+	if value < RUMINATION_FULL:
+		_sparkle_armed = true  # Re-arm only after the bar drops below 100 %.
 		return
 	if not _sparkle_armed:
 		return
@@ -279,24 +383,7 @@ func _make_sparkle_texture() -> Texture2D:
 	return ImageTexture.create_from_image(image)
 
 
-## Current strength (0-1) of the dark blue sleep effect.
-func get_sleep_effect_strength() -> float:
-	return _sleep_strength
-
-
-## Current strength (0-1) of the dopamine "mystical lucidity" screen effect.
-func get_dopamine_effect_strength() -> float:
-	return _dopamine_strength
-
-
-## Laps travelled so far by the dopamine border waves.
-func get_dopamine_wave_phase() -> float:
-	return _wave_phase
-
-
 func _process(delta: float) -> void:
-	_process_stress(delta)
-	_process_sleep(delta)
 	_process_dopamine(delta)
 
 
@@ -307,29 +394,15 @@ func _ramp(value: float, start: float) -> float:
 	return smoothstep(start, 1.0, value) if start < 1.0 else 1.0
 
 
-func _process_stress(delta: float) -> void:
-	var value: float = _values[STRESS_ID]
-	var target: float = 1.0 if is_stress_tint_active() else _ramp(value, style.stress_edge_start)
-	_stress_edge = move_toward(_stress_edge, target, delta * style.stress_edge_fade_speed)
-	var pulse: float = 0.0
-	if not style.reduce_motion and _stress_edge > 0.0:
-		var hz: float = lerpf(style.stress_pulse_min_hz, style.stress_pulse_max_hz, _stress_edge)
-		_stress_phase = fmod(_stress_phase + delta * hz, 1.0)
-		pulse = pow(0.5 + 0.5 * sin(_stress_phase * TAU), 2.0)
-	var material := _stress_tint.material as ShaderMaterial
-	material.set_shader_parameter(&"edge_strength", _stress_edge)
-	material.set_shader_parameter(&"pulse", pulse)
-	_stress_tint.visible = _stress_edge > 0.001 or is_stress_tint_active()
-
-
 func _process_dopamine(delta: float) -> void:
 	var target: float = _ramp(_values[DOPAMINE_ID], style.dopamine_screen_start)
 	_dopamine_strength = move_toward(_dopamine_strength, target, delta * style.dopamine_fade_speed)
 	_dopamine_aura.visible = _dopamine_strength > 0.001
 	if not _dopamine_aura.visible:
 		return
+	var still: bool = style.reduce_motion
 	var breath: float = 0.5
-	if not style.reduce_motion:
+	if not still:
 		_dopamine_time += delta
 		_breath_phase += delta / style.dopamine_breath_period
 		breath = 0.5 + 0.5 * sin(_breath_phase * TAU)
@@ -339,43 +412,20 @@ func _process_dopamine(delta: float) -> void:
 	material.set_shader_parameter(&"anim_time", _dopamine_time)
 	material.set_shader_parameter(&"breath", breath)
 	material.set_shader_parameter(&"wave_phase", _wave_phase)
-
-
-func _process_sleep(delta: float) -> void:
-	var target: float = _ramp(_values[SLEEP_ID], style.sleep_effect_start)
-	_sleep_strength = move_toward(_sleep_strength, target, delta * style.sleep_fade_speed)
-
-	var eyelid: float = 0.0
-	if not style.reduce_motion and _sleep_strength > 0.0:
-		_blink_phase += delta / style.sleep_blink_period
-		var droop: float = 0.55 + 0.45 * sin(_blink_phase * TAU)
-		eyelid = style.sleep_eyelid_max * _sleep_strength * _sleep_strength * droop
-
-	var material := _sleep_tint.material as ShaderMaterial
-	material.set_shader_parameter(&"strength", _sleep_strength)
-	material.set_shader_parameter(&"eyelid", eyelid)
-	_sleep_tint.visible = _sleep_strength > 0.001
+	# reduce_motion is read every frame, so the options menu can toggle it live.
+	material.set_shader_parameter(&"aura_speed", 0.0 if still else style.dopamine_aura_speed)
+	material.set_shader_parameter(&"chromatic_px", 0.0 if still else style.dopamine_chromatic_px)
+	material.set_shader_parameter(&"wave_glow", 0.0 if still else style.dopamine_wave_glow)
 
 
 func _apply_style() -> void:
-	var stress_material := _stress_tint.material as ShaderMaterial
-	stress_material.set_shader_parameter(&"tint_color", style.stress_tint_color)
-	stress_material.set_shader_parameter(&"base_alpha", style.stress_tint_base_alpha)
-	stress_material.set_shader_parameter(&"edge_alpha", style.stress_tint_edge_alpha)
-	var sleep_material := _sleep_tint.material as ShaderMaterial
-	sleep_material.set_shader_parameter(&"tint_color", style.sleep_tint_color)
-	sleep_material.set_shader_parameter(&"base_alpha", style.sleep_tint_base_alpha)
-	sleep_material.set_shader_parameter(&"edge_alpha", style.sleep_tint_edge_alpha)
 	var dopamine_material := _dopamine_aura.material as ShaderMaterial
 	dopamine_material.set_shader_parameter(&"aura_gradient", style.make_iridescent_texture())
 	dopamine_material.set_shader_parameter(&"edge_alpha", style.dopamine_aura_alpha)
-	dopamine_material.set_shader_parameter(&"aura_speed", 0.0 if style.reduce_motion else style.dopamine_aura_speed)
 	dopamine_material.set_shader_parameter(&"saturation_boost", style.dopamine_saturation_boost)
-	dopamine_material.set_shader_parameter(&"chromatic_px", 0.0 if style.reduce_motion else style.dopamine_chromatic_px)
 	dopamine_material.set_shader_parameter(&"wave_count", style.dopamine_wave_count)
 	dopamine_material.set_shader_parameter(&"wave_width", style.dopamine_wave_width)
 	dopamine_material.set_shader_parameter(&"wave_softness", style.dopamine_wave_softness)
-	dopamine_material.set_shader_parameter(&"wave_glow", 0.0 if style.reduce_motion else style.dopamine_wave_glow)
 	_sparkles.amount = style.rumination_sparkle_amount
 	_sparkles.lifetime = style.rumination_sparkle_lifetime
 	_sparkles.self_modulate.a = style.rumination_sparkle_alpha
@@ -384,13 +434,8 @@ func _apply_style() -> void:
 	_sparkles.color_initial_ramp = _make_sparkle_palette(style.rumination_sparkle_colors)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)
-	_status().apply_style(style)
+	for bar_id in DANGER_IDS:
+		_refresh_level(bar_id)  # the alert level comes from the style
+	_balance().apply_style(style)
 	_notice().apply_style(style)
-	_refresh_stress_tint()
-
-
-func _refresh_stress_tint() -> void:
-	var active: bool = is_stress_tint_active()
-	(_stress_tint.material as ShaderMaterial).set_shader_parameter(&"full", 1.0 if active else 0.0)
-	_stress_tint.visible = active or _stress_edge > 0.001
-	_rows[STRESS_ID].set_critical(active)
+	_quick().apply_style(style)

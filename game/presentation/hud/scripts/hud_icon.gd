@@ -3,7 +3,7 @@ extends Control
 ## Each one has its own silhouette, so it reads without color.
 ## PROVISIONAL (R5: HUD icons): replace with final icon art when it exists.
 
-enum Kind { CLOCK, COIN, PHONE, VAPER, PAPAS, SPEEDMIN, HUMAN, SLEEP_LOCK }
+enum Kind { CLOCK, COIN, PHONE, VAPER, PAPAS, SPEEDMIN, HUMAN, SLEEP_LOCK, BILL }
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CIRCLE_POINTS: int = 40
@@ -43,6 +43,8 @@ func _draw() -> void:
 			_draw_human()
 		Kind.SLEEP_LOCK:
 			_draw_sleep_lock()
+		Kind.BILL:
+			_draw_bill()
 
 
 func _draw_clock() -> void:
@@ -59,6 +61,21 @@ func _draw_coin() -> void:
 	# An "L" for lucas.
 	draw_line(Vector2(0.44, 0.32), Vector2(0.44, 0.68), Palette.OUTLINE, 0.09)
 	draw_line(Vector2(0.4, 0.64), Vector2(0.62, 0.64), Palette.OUTLINE, 0.09)
+
+
+func _draw_bill() -> void:
+	# A banknote (not a coin): a second bill behind it, an inner frame, a round seal
+	# with an "L" for lucas and two corner marks.
+	draw_set_transform(_origin + Vector2(0.5, 0.5) * _scale, -0.12, Vector2(_scale, _scale))
+	draw_rect(Rect2(-0.4, -0.3, 0.86, 0.5), color.darkened(0.35))
+	draw_rect(Rect2(-0.46, -0.22, 0.92, 0.52), color)
+	draw_rect(Rect2(-0.4, -0.16, 0.8, 0.4), Palette.OUTLINE, false, 0.035)
+	draw_circle(Vector2(0.0, 0.04), 0.13, Palette.OUTLINE, true)
+	draw_line(Vector2(-0.03, -0.04), Vector2(-0.03, 0.11), color, 0.045)
+	draw_line(Vector2(-0.05, 0.09), Vector2(0.06, 0.09), color, 0.045)
+	draw_circle(Vector2(-0.29, -0.05), 0.04, Palette.OUTLINE, true)
+	draw_circle(Vector2(0.29, 0.13), 0.04, Palette.OUTLINE, true)
+	draw_set_transform(_origin, 0.0, Vector2(_scale, _scale))
 
 
 func _draw_phone() -> void:

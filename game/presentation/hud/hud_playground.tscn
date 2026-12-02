@@ -69,7 +69,7 @@ text = "Fondo de prueba"
 [node name="DopamineLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Dopamina (70 %+ = lucidez mística)"
+text = "Dopamina (el efecto crece con el valor)"
 
 [node name="DopamineSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2
@@ -80,7 +80,7 @@ value = 1.0
 [node name="SleepLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Sueño"
+text = "Sueño (sin efecto; 75 %+ = alerta)"
 
 [node name="SleepSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2
@@ -91,7 +91,7 @@ value = 0.3
 [node name="StressLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Estrés (40 %+ bordes, 100 % = tinte)"
+text = "Estrés (sin efecto; 75 %+ = alerta)"
 
 [node name="StressSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2
@@ -102,7 +102,7 @@ value = 0.7
 [node name="RuminationLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Elucubración (100 % = brillitos)"
+text = "Elucubración (efecto solo al 100 %)"
 
 [node name="RuminationSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2
@@ -117,9 +117,9 @@ anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -552.0
-offset_top = 32.0
+offset_top = 110.0
 offset_right = -32.0
-offset_bottom = 400.0
+offset_bottom = 520.0
 grow_horizontal = 0
 
 [node name="List" type="VBoxContainer" parent="StatusControls"]
@@ -214,3 +214,23 @@ layout_mode = 2
 focus_mode = 0
 button_pressed = true
 text = "Acceso rápido visible"
+
+[node name="PreviewToggle" type="CheckButton" parent="StatusControls/List"]
+layout_mode = 2
+focus_mode = 0
+button_pressed = true
+text = "Modelos 3D en las ranuras (placeholder)"
+
+[node name="ScaleLabel" type="Label" parent="StatusControls/List"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Escala de la interfaz"
+
+[node name="ScaleSlider" type="HSlider" parent="StatusControls/List"]
+layout_mode = 2
+focus_mode = 0
+scrollable = false
+min_value = 0.6
+max_value = 1.25
+step = 0.05
+value = 1.0

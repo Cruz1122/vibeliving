@@ -25,39 +25,8 @@ size_flags_vertical = 4
 mouse_filter = 2
 script = ExtResource("2_icon")
 
-[node name="Day" type="Label" parent="Clock/Row"]
-layout_mode = 2
-theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 28
-text = "Día -- ·"
-
 [node name="Time" type="Label" parent="Clock/Row"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_font_sizes/font_size = 28
 text = "--:--"
-
-[node name="Balance" type="PanelContainer" parent="."]
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"HudRow"
-
-[node name="Row" type="HBoxContainer" parent="Balance"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 12
-
-[node name="Icon" type="Control" parent="Balance/Row"]
-custom_minimum_size = Vector2(34, 34)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-script = ExtResource("2_icon")
-kind = 1
-color = Color(1, 0.776, 0.161, 1)
-
-[node name="Value" type="Label" parent="Balance/Row"]
-layout_mode = 2
-theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 28
-text = "-- lucas"

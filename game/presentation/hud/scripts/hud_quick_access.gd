@@ -21,6 +21,12 @@ func _ready() -> void:
 	_input_node().step_requested.connect(_on_step_requested)
 
 
+## Passes the HUD style to every slot (model resolution, spin, reduce_motion).
+func apply_style(style: HudStyle) -> void:
+	for slot in _slots():
+		slot.apply_style(style)
+
+
 func get_slot_ids() -> Array[StringName]:
 	var ids: Array[StringName] = []
 	for slot in _slots():
