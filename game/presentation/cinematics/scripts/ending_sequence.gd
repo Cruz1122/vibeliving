@@ -1,6 +1,8 @@
 extends Control
-## Ending sequence (#139): S10 fictional Admiria newscast -> S11 montage of still
-## drawings from the stalled office to the protagonist working at D2 -> credits.
+## Ending sequence (#139): S10 fictional Admiria newscast -> S11 montage from the
+## stalled office to the protagonist working at D2 -> credits. Every moment is an
+## animated low-poly 3D set (scripts/ending_stage.gd, same style as the title-menu
+## room) in its own SubViewport; the texts are a 2D layer on top.
 ## Every beat has a subtitle. It only SHOWS the script it receives and reports
 ## when it starts and ends; R1 decides what to do (lock the player, return to the
 ## title menu, mark the save as finished).
@@ -60,18 +62,20 @@ enum State { IDLE, PLAYING, FINISHING }
 @export var min_seconds_before_advance: float = 0.6
 
 @export_group("Montage")
-## Drawing for each montage line, in order. The LAST montage line always uses the
-## last drawing (the protagonist behind the D2 register), whatever the number of
-## lines. Kinds: see ending_still.gd KINDS. # PROVISIONAL (R5: planos del montaje, NAR-014)
+## 3D set for each montage line, in order. The LAST montage line always uses the
+## last set (the protagonist behind the D2 register), whatever the number of
+## lines. Ids: see ending_stage.gd SETS. # PROVISIONAL (R5: planos del montaje, NAR-014)
 @export var montage_stills: Array[StringName] = [
 	&"office_error", &"office_no_code", &"building_silent", &"d2_storefront", &"d2_register",
 ]
-## Extra zoom reached at the end of each montage beat (slow push-in). # PROVISIONAL (R5)
-@export var push_in_zoom: float = 0.05
 ## Ticker speed on the news screen, in pixels per second.
 @export var ticker_speed: float = 140.0
-## Turns off the push-in and the ticker scroll.
-@export var reduce_motion: bool = false
+## Still camera, no strong flicker, no particles, static ticker.
+@export var reduce_motion: bool = false:
+	set(value):
+		reduce_motion = value
+		if is_node_ready():
+			_stage.reduce_motion = value
 
 var _state: State = State.IDLE
 var _beats: Array[Dictionary] = []
@@ -79,12 +83,12 @@ var _beat_index: int = -1
 var _beat_elapsed: float = 0.0
 var _finish_elapsed: float = 0.0
 var _ticker_offset: float = 0.0
+var _beat_fades: bool = true
 
 @onready var _news_screen: Control = %NewsScreen
 @onready var _montage_screen: Control = %MontageScreen
 @onready var _credits_screen: Control = %CreditsScreen
-@onready var _news_still: Control = %NewsStill
-@onready var _montage_still: Control = %MontageStill
+@onready var _stage: Node3D = %StageWorld
 @onready var _headline: Label = %Headline
 @onready var _ticker_label: Label = %TickerLabel
 @onready var _location_chip: Control = %LocationChip
@@ -99,6 +103,7 @@ var _ticker_offset: float = 0.0
 func _ready() -> void:
 	visible = false
 	_advance_hint.visible = allow_advance
+	_stage.reduce_motion = reduce_motion
 	_show_screen(&"")
 
 
@@ -128,12 +133,17 @@ func play_ending(script: Variant) -> bool:
 		push_warning("EndingSequence: the ending script has no montage_lines; the montage is skipped.")
 
 	_beats.clear()
-	for line in news_lines:
-		_beats.append({"screen": SCREEN_NEWS, "text": line, "still": &"news_studio", "seconds": news_line_seconds})
+	for i in news_lines.size():
+		# News shots: 0 the firing (stamp), 1 the bubble bursting, 2+ the crash. A
+		# single news line gets the bursting shot so the chart still collapses.
+		var shot := 1 if news_lines.size() == 1 else mini(i, 2)
+		_beats.append({"screen": SCREEN_NEWS, "text": news_lines[i], "still": &"news_studio", "shot": shot,
+			"seconds": news_line_seconds})
 	for i in montage_lines.size():
 		_beats.append({"screen": SCREEN_MONTAGE, "text": montage_lines[i],
-			"still": _still_for(i, montage_lines.size()), "seconds": montage_line_seconds})
-	_beats.append({"screen": SCREEN_CREDITS, "text": disclaimer, "still": &"", "seconds": credits_seconds})
+			"still": _still_for(i, montage_lines.size()), "shot": 0, "seconds": montage_line_seconds})
+	_beats.append({"screen": SCREEN_CREDITS, "text": disclaimer, "still": &"credits_night", "shot": 0,
+		"seconds": credits_seconds})
 	var natural := get_total_duration()
 	if fit_to_script_duration and estimated > 0.0 and natural > 0.0:
 		var factor := (estimated - maxf(final_fade_seconds, 0.0)) / (natural - maxf(final_fade_seconds, 0.0))
@@ -145,7 +155,7 @@ func play_ending(script: Variant) -> bool:
 	_ticker_label.text = ("ÚLTIMA HORA  •  %s  •  " % headline.to_upper()).repeat(2)
 	_ticker_offset = 0.0
 	_location_label.text = location
-	_montage_still.location_label = location if not location.is_empty() else "D2"
+	_stage.location_label = location if not location.is_empty() else "D2"
 	_fill_credits(credits)
 
 	visible = true
@@ -194,7 +204,8 @@ func get_subtitle_text() -> String:
 	return _subtitle.text
 
 
-## Drawing of the current montage beat (&"" outside the montage).
+## 3D set of the current montage beat (&"" outside the montage): one of
+## ending_stage.gd SETS.
 func get_current_still() -> StringName:
 	if get_current_screen() != SCREEN_MONTAGE:
 		return &""
@@ -209,7 +220,8 @@ func get_total_duration() -> float:
 	return total
 
 
-## Same switch as the other R4 scenes: no push-in, static ticker.
+## Same switch as the other R4 scenes: still camera, no strong flicker, no
+## particles, static ticker.
 func set_reduce_motion(enabled: bool) -> void:
 	reduce_motion = enabled
 
@@ -226,7 +238,7 @@ func _process(delta: float) -> void:
 	match _state:
 		State.PLAYING:
 			_beat_elapsed += delta
-			_fade.color.a = 1.0 - clampf(_beat_elapsed / fade_seconds, 0.0, 1.0) if fade_seconds > 0.0 else 0.0
+			_fade.color.a = 1.0 - clampf(_beat_elapsed / fade_seconds, 0.0, 1.0) if _beat_fades else 0.0
 			_animate(delta)
 			if _beat_elapsed >= float(_beats[_beat_index]["seconds"]):
 				_next_beat()
@@ -239,10 +251,7 @@ func _process(delta: float) -> void:
 
 func _animate(delta: float) -> void:
 	var beat := _beats[_beat_index]
-	if beat["screen"] == SCREEN_MONTAGE:
-		var t := clampf(_beat_elapsed / maxf(float(beat["seconds"]), 0.001), 0.0, 1.0)
-		_montage_still.zoom = 1.0 if reduce_motion else 1.0 + push_in_zoom * t
-	elif beat["screen"] == SCREEN_NEWS and not reduce_motion:
+	if beat["screen"] == SCREEN_NEWS and not reduce_motion:
 		var loop := _ticker_label.get_minimum_size().x * 0.5
 		if loop > 0.0:
 			_ticker_offset = fposmod(_ticker_offset + ticker_speed * delta, loop)
@@ -261,23 +270,25 @@ func _next_beat() -> void:
 
 
 func _enter_beat(index: int) -> void:
+	var new_set: bool = index == 0 or _beats[index]["still"] != _beats[index - 1]["still"]
 	_beat_index = index
 	_beat_elapsed = 0.0
 	var beat := _beats[index]
 	_show_screen(beat["screen"])
 	_subtitle.text = beat["text"]
 	_subtitle_panel.visible = not String(beat["text"]).is_empty()
+	_stage.play_set(beat["still"], int(beat["shot"]), float(beat["seconds"]))
 	if beat["screen"] == SCREEN_MONTAGE:
-		_montage_still.kind = beat["still"]
-		_montage_still.zoom = 1.0
 		_location_chip.visible = String(beat["still"]).begins_with("d2") and not _location_label.text.is_empty()
-	if fade_seconds > 0.0:
-		_fade.color.a = 1.0
+	# A new set fades in from black; another shot of the same set is a cut.
+	_beat_fades = new_set and fade_seconds > 0.0
+	_fade.color.a = 1.0 if _beat_fades else 0.0
 
 
 func _finish() -> void:
 	_state = State.IDLE
 	_fade.color.a = 1.0
+	_stage.stop()
 	ending_finished.emit()
 
 

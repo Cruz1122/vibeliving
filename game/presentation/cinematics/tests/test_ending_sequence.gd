@@ -25,6 +25,9 @@ func _initialize() -> void:
 	await _test_advance_rules()
 	_test_durations_fit_script()
 	await _test_no_real_names()
+	_test_public_api_unchanged()
+	await _test_each_moment_has_its_3d_set()
+	await _test_camera_moves_unless_reduce_motion()
 	for host_size: Vector2 in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
 		await _test_layout(host_size)
 	await _test_playground_returns_to_title()
@@ -242,8 +245,7 @@ func _test_no_real_names() -> void:
 	var seen := ""
 	for i in seq.get_beat_count():
 		await process_frame
-		seen += " " + _all_text(seq) + " " + " ".join(seq.get_node("%NewsStill").get_drawn_texts()) \
-			+ " " + " ".join(seq.get_node("%MontageStill").get_drawn_texts())
+		seen += " " + _all_text(seq) + " " + " ".join(seq.get_node("%StageWorld").get_painted_texts())
 		seq.skip_beat()
 	var words := seen.to_lower()
 	var found: PackedStringArray = []
@@ -253,8 +255,112 @@ func _test_no_real_names() -> void:
 			found.append(name)
 	_check(found.is_empty(), "no real person or company appears on screen (found: %s)" % ", ".join(found))
 	_check(words.contains("admiria"), "the fictional Admiria is named")
-	_check(words.contains("destituido") and words.contains("speedmin") and words.contains("cerrado"), "the drawn texts of the stills were captured (news, building and D2)")
+	_check(words.contains("destituido") and words.contains("speedmin") and words.contains("cerrado"), "the words painted in the 3D sets were captured (news, building and D2)")
 	seq.free()
+
+
+func _test_public_api_unchanged() -> void:
+	var seq := _new_sequence()
+	for method in ["play_ending", "is_playing", "skip_beat", "get_current_screen", "get_beat_index",
+			"get_beat_count", "get_subtitle_text", "get_current_still", "get_total_duration", "set_reduce_motion"]:
+		_check(seq.has_method(method), "public method %s() is still there" % method)
+	for signal_name in ["ending_started", "ending_finished", "beat_changed"]:
+		_check(seq.has_signal(signal_name), "public signal %s is still there" % signal_name)
+	_check(not ResourceLoader.exists("res://game/presentation/cinematics/scripts/ending_still.gd"),
+		"the flat 2D stills (ending_still.gd) are gone")
+	seq.free()
+
+
+func _test_each_moment_has_its_3d_set() -> void:
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	var stage: Node3D = seq.get_node("%StageWorld")
+	var viewport := stage.get_viewport()
+	_check(viewport is SubViewport and (viewport as SubViewport).own_world_3d,
+		"the sets live in their own 3D world inside a SubViewport")
+	seq.play_ending(_stub_dict())
+	var expected: Array[StringName] = [&"news_studio", &"news_studio", &"news_studio", &"office_error",
+		&"office_no_code", &"building_silent", &"d2_storefront", &"d2_register", &"credits_night"]
+	var montage_sets: Array[StringName] = [&"office_error", &"office_no_code", &"d2_storefront", &"d2_register"]
+	var looks: Dictionary = {}
+	for i in expected.size():
+		await process_frame
+		var id: StringName = stage.get_set_id()
+		_check(id == expected[i], "beat %d shows the 3D set %s (got %s)" % [i, expected[i], id])
+		var on_montage: bool = seq.get_current_screen() == &"montage"
+		_check(seq.get_current_still() == (id if on_montage else &""), "beat %d: get_current_still() names the set on the montage" % i)
+		var active: Node3D = stage.get_active_set()
+		_check(active != null and active.visible and _count_meshes(active) >= 60,
+			"set %s is a full low-poly scene built from primitives (%d meshes)" % [id, _count_meshes(active) if active else 0])
+		var visible_sets := 0
+		for child in stage.get_children():
+			if child is Node3D and child.has_meta(&"set_id") and (child as Node3D).visible:
+				visible_sets += 1
+		_check(visible_sets == 1, "only the active set is visible (%d)" % visible_sets)
+		var camera := viewport.get_camera_3d()
+		_check(camera != null and camera.current, "set %s is filmed by a current Camera3D" % id)
+		var look: Dictionary = stage.get_protagonist_look()
+		if id in montage_sets:
+			_check(not look.is_empty(), "the protagonist appears in %s" % id)
+			looks[id] = look
+		if id == &"news_studio":
+			_check(stage.get_actor_count() >= 1, "the newscast has a low-poly anchor")
+			_check(stage.get_painted_texts().has("BURBUJA DE LA IA") and stage.get_painted_texts().has("DESTITUIDO"),
+				"the news screen shows the AI bubble chart and the DESTITUIDO stamp")
+		if id == &"office_error":
+			_check(stage.get_actor_count() >= 5, "the stalled office has several employees")
+		if id == &"d2_register":
+			_check(stage.get_painted_texts().has("TOTAL"), "the register shows TOTAL")
+		if id == &"building_silent":
+			_check(stage.get_painted_texts().has("CERRADO"), "the building gets the CERRADO sign")
+		seq.skip_beat()
+	# Quality: the protagonist is recognizable in every shot (same colors), with the green apron at D2.
+	var first: Dictionary = looks.get(&"office_error", {})
+	for id: StringName in looks:
+		var look: Dictionary = looks[id]
+		_check(look.get("skin") == first.get("skin") and look.get("hair") == first.get("hair")
+			and look.get("hoodie") == first.get("hoodie") and look.get("glasses") == first.get("glasses"),
+			"the protagonist keeps the same colors in %s" % id)
+		_check(bool(look.get("apron", false)) == String(id).begins_with("d2"), "the green apron appears only at D2 (%s)" % id)
+	seq.free()
+
+
+func _test_camera_moves_unless_reduce_motion() -> void:
+	for reduce: bool in [false, true]:
+		var seq := _new_sequence()
+		seq.fit_to_script_duration = false
+		seq.min_seconds_before_advance = 0.0
+		seq.set_reduce_motion(reduce)
+		seq.play_ending(_stub_dict())
+		var stage: Node3D = seq.get_node("%StageWorld")
+		var tag := "reduce_motion" if reduce else "normal motion"
+		for skips in [0, 3, 2, 3]:
+			for k in skips:
+				seq.skip_beat()
+			await process_frame
+			var camera := stage.get_viewport().get_camera_3d()
+			var before := camera.global_transform
+			var pulse_before: float = stage.get_pulse_value()
+			await create_timer(0.35).timeout
+			var after := camera.global_transform
+			var moved := not before.is_equal_approx(after)
+			var id: StringName = stage.get_set_id()
+			if reduce:
+				_check(not moved, "%s: the camera stays still in %s" % [tag, id])
+				_check(is_equal_approx(stage.get_pulse_value(), 1.0) and is_equal_approx(pulse_before, 1.0),
+					"%s: no flicker in %s" % [tag, id])
+				_check(not stage.is_emitting_particles(), "%s: no particles in %s" % [tag, id])
+			else:
+				_check(moved, "%s: the camera moves in %s" % [tag, id])
+		seq.free()
+
+
+func _count_meshes(node: Node) -> int:
+	var count := 1 if node is MeshInstance3D else 0
+	for child in node.get_children():
+		count += _count_meshes(child)
+	return count
 
 
 func _test_layout(host_size: Vector2) -> void:
@@ -280,7 +386,7 @@ func _test_layout(host_size: Vector2) -> void:
 		seq.skip_beat()
 	await process_frame
 	await process_frame
-	_check(seq.get_node("%MontageStill").get_global_rect().size == host_size, "%s: montage still fills the screen" % tag)
+	_check(seq.get_node("%Stage").get_global_rect().size == host_size, "%s: the 3D stage fills the screen" % tag)
 	_check(host_rect.encloses(subtitle.get_global_rect()), "%s: montage subtitle inside the screen" % tag)
 	while seq.get_current_screen() != &"credits":
 		seq.skip_beat()
