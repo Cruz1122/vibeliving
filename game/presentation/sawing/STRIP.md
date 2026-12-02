@@ -53,4 +53,4 @@ python r4-kit/sawing_reference/compare_strip.py _shots/saw00000029.png _shots/co
 
 ## Pruebas
 
-`"$GODOT_PATH" --headless --path . -s res://game/presentation/sawing/tests/test_sawing_strip.gd` (33 comprobaciones: escala x4, recortes, contador, troncos sueltos, señales, Esc, pose fija y demo).
+`"$GODOT_PATH" --headless --path . -s res://game/presentation/sawing/tests/test_sawing_strip.gd` (escala x4, recortes, contador, troncos sueltos, señales, Esc, pose fija, demo y sierra delante del tronco).
