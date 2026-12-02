@@ -31,7 +31,8 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 
 ## Modelos 3D en las ranuras
 
-- `set_slot_preview(&"papas", modelo)` acepta un `Mesh` o un `PackedScene` cuya raíz sea `Node3D`; `null` devuelve el ícono. El modelo se centra y se encuadra solo.
+- `set_slot_preview(&"papas", modelo)` acepta un `Mesh` o un `PackedScene` cuya raíz sea `Node3D`; `null` devuelve el ícono. El modelo se centra y se encuadra solo con cualquier escala u origen (su caja se centra y se escala a la ranura con margen). Empieza con su cara +Z hacia la cámara; si está acostado (bolsa de papas), se pone de pie con su cara de arriba hacia la cámara. La luz deja el color del modelo tal cual (tonemap lineal, cara frontal a ~1x, brillos suaves y un contraluz para los modelos oscuros).
+- El playground inyecta los sustitutos de R3 de `game/presentation/_models/products/` (`phone_tier1`, `vape_tier1`, `potato_chips`, `speedmin`); Human sigue con una primitiva.
 - Solo las ranuras con modelo crean un `SubViewport` pequeño (`quick_preview_resolution`, 96 px) con mundo 3D propio (`own_world_3d`), cámara ortográfica y luz propias. Se actualiza solo mientras la ranura está visible, así que ocultar el acceso rápido en reuniones también lo detiene.
 - El modelo gira despacio (`quick_preview_spin_speed`, 0,6 rad/s) y se queda quieto con `reduce_motion`.
 - Se conservan el número, las unidades, el nombre, la flecha de selección y el atenuado de un consumible en `x0`.
