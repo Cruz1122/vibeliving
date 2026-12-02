@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_test_intro_is_unchanged()
 	await _test_fallback_without_models()
 	await _test_every_set_instances_its_models()
+	await _test_interface_palette()
 	if _failures == 0:
 		print("test_aserrador_cinematic: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -398,6 +399,28 @@ func _count_meshes(node: Node) -> int:
 	for child in node.get_children():
 		count += _count_meshes(child)
 	return count
+
+
+## The interface over the cinematic (subtitles, advance hint) uses the short
+## palette: brand panels with a thin border, no thick dark outline. The 3D sets
+## keep their own colors.
+func _test_interface_palette() -> void:
+	var palette := preload("res://game/presentation/theme/scripts/palette.gd")
+	var view := _new_tale()
+	view.play_cinematic(_stub_dict())
+	await process_frame
+	for panel_name in ["%SubtitlePanel", "%AdvanceHint"]:
+		var box := (view.get_node(panel_name) as PanelContainer).get_theme_stylebox(&"panel") as StyleBoxFlat
+		_check(box != null and box.bg_color.r == palette.PANEL.r and box.bg_color.g == palette.PANEL.g and box.bg_color.b == palette.PANEL.b,
+			"%s uses the PANEL color" % panel_name)
+		_check(box != null and box.border_color == palette.PANEL_BORDER and box.border_width_top >= 1 and box.border_width_top <= 2,
+			"%s has a thin PANEL_BORDER edge" % panel_name)
+	var subtitle: Label = view.get_node("%Subtitle")
+	_check(subtitle.get_theme_constant(&"outline_size") == 0, "the subtitle has no dark outline")
+	_check(subtitle.get_theme_color(&"font_color") == palette.TEXT, "the subtitle text is TEXT")
+	var hint: Label = view.get_node("%AdvanceHint").get_child(0)
+	_check(hint.get_theme_color(&"font_color") == palette.TEXT_MUTED, "the advance hint is TEXT_MUTED")
+	view.free()
 
 
 func _wait_until(condition: Callable, timeout_seconds: float) -> void:
