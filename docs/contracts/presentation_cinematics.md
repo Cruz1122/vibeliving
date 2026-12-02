@@ -9,7 +9,7 @@
 
 ## Single responsibility
 
-`ending_sequence.tscn` **plays** the ending of the game from a script it receives: S10, a fictional newscast with the Admiria headline; S11, a montage with subtitles, from the stalled office to the protagonist working at D2; then the credits with the five team members and the fiction disclaimer. Every moment is an animated low-poly 3D set built from Godot primitives (same style as the title-menu room), rendered in its own `SubViewport`; the texts are a 2D layer on top. It blocks input while it plays and reports when it starts and ends.
+`ending_sequence.tscn` **plays** the ending of the game from a script it receives: S10, a fictional newscast with the Admiria headline; S11, a montage with subtitles, from the stalled office to the protagonist working at D2; then the credits with the five team members and the fiction disclaimer. Every moment is an animated low-poly 3D set made with R3's models, injected with `set_model_library` (primitives where a model is missing; same style as the title-menu room), rendered in its own `SubViewport`; the texts are a 2D layer on top. It blocks input while it plays and reports when it starts and ends.
 
 **Out of scope:**
 - When the ending fires (day 14 after Enterprise), the completion flag in the save, and the return to the title menu (R1/R2, PRG-023).
@@ -54,7 +54,9 @@
 | `get_subtitle_text() -> String` | Tests | Subtitle on screen. |
 | `get_current_still() -> StringName` | Tests | Id of the 3D set of the current montage beat (`office_error`, `office_no_code`, `building_silent`, `d2_storefront`, `d2_register`); `&""` outside the montage. |
 | `get_total_duration() -> float` | Tests, R1 | Seconds of the current script, final fade included. |
-| `set_reduce_motion(enabled: bool) -> void` | R1 (from the options menu) | Still camera, no strong flicker, no particles, static ticker. |
+| `set_reduce_motion(enabled: bool) -> void` | R1 (from the options menu) | Still camera, no strong flicker, static ticker. |
+| `set_model_library(models: Dictionary) -> void` | R1 (composition), playground, tests | Injects R3's 3D models: `id -> PackedScene`. Ids: `protagonist`, `anchor`, `employee_m1`, `employee_m2`, `employee_f1`, `employee_f2`, `customer_f`, `d2`, `three_story_luxury_building`, `cash_register`, `stocked_shelf_d2`, `double_sided_gondola_shelf_d2`, `chest_cooler_d2`, `computer_desk`, `office_chair`, `monitor`, `laptop`, `potato_chips`, `speedmin`, `small_plant`, `tall_plant`, `desk_lamp`. Unknown ids and values that are not `PackedScene` are ignored; a missing id falls back to primitives. **R1 injects the real models of `game/world/`** (presentation cannot load that folder); the playground and tests inject the stand-ins of `game/presentation/_models/`. Call it before `play_ending`; built sets that are not on screen are rebuilt with the new models. Characters must have the 20-bone `Rig_Humano` and the `Reposo` / `Sentarse` clips. |
+| `get_model_ids() -> PackedStringArray` | R1, tests | The ids above. |
 
 ### Exports (all `# PROVISIONAL (R5)`)
 
@@ -75,18 +77,19 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 1. Each screen has a subtitle: the news line, the montage line or the disclaimer (NAR-003).
 2. **Input lock.** While `is_playing()`, `_input()` marks every event as handled, so neither the GUI below nor any `_unhandled_input()` (world, pause menu) receives keys, mouse or gamepad events. It **cannot** stop code that polls the `Input` singleton (`Input.is_action_pressed`, typical in FPS movement): R1 must disable the player controller between `ending_started` and `ending_finished`.
 3. The view never invents names: everything named comes from the script, except the fixed generic labels ("EN VIVO", "ÚLTIMA HORA", "Noticiero de la ciudad · noticia ficticia", "Créditos") and words painted in the 3D sets (fictional brands from the GDD: D2 via `epilogue_location`, Speedmin, Human; "Torre de control", "ERROR", "CERRADO", "TOTAL", "Abierto", "DESTITUIDO", "ADMIRIA", "BURBUJA DE LA IA", "SIN SERVICIO"). No real person or company appears (NAR-020); a test checks it.
-4. The 3D sets are Godot primitives only (no external art), built the first time they are shown and kept hidden afterwards; only the active one renders.
+4. The 3D sets use only R3's injected models and Godot primitives (no external art), are built the first time they are shown and kept hidden afterwards; only the active one renders. The view never loads model files by itself. No particles (the floating dust belongs to the title screen).
 5. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
 
 ## Allowed dependencies
 
 - `res://game/presentation/theme/` (theme and palette) and Godot built-ins.
 - `scripts/ending_script_stub.gd` (copy of PR #211's text) for the playground and tests only, **never** loaded by `ending_sequence.tscn`.
+- `scripts/model_library_stub.gd` and `game/presentation/_models/` (stand-in copies of R3's models) for the playground and tests only, **never** loaded by `ending_sequence.tscn`; in the game R1 passes R3's models through `set_model_library`.
 
 ## Lifecycle
 
 1. **Creation:** R1 instantiates `ending_sequence.tscn` (idle, hidden) and adds it last to `PresentationMount`.
-2. **Configuration / injection:** none needed; exports can be overridden in the instance.
+2. **Configuration / injection:** `set_model_library(models)` with R3's models (optional: without it the sets use primitives); exports can be overridden in the instance.
 3. **Use:** when the final interval ends, R1 calls `play_ending(ending_resource)` and disables the player controller.
 4. **Release:** on `ending_finished`, R1 hides or frees the scene and shows the title menu.
 5. **Reset:** `play_ending` can be called again after `ending_finished` (it rebuilds everything from the new script).
@@ -123,3 +126,4 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 |---|---|---|---|
 | 2026-12-01 | Initial proposal (#139). | Pending | Pending R1, R5 |
 | 2026-12-01 | The flat 2D stills become animated low-poly 3D sets (`SubViewport`, title-menu style). `get_current_still()` now names the 3D set (same ids); `set_reduce_motion` also stills the camera and removes strong flicker and particles; export `push_in_zoom` removed. Signals and method signatures unchanged. | #227 | Pending R1, R5 |
+| 2026-12-02 | New `set_model_library(models)` and `get_model_ids()`: the sets use R3's models (characters animated on `Rig_Humano`, D2, building, furniture, products) with primitives as fallback. Particles removed from the ending. Existing signals and methods unchanged. | #227 | Pending R1, R5 |

@@ -9,7 +9,8 @@ GDD 1.1.0: §3.2.1, §3.2.3, Tabla 25 (S10, S11), fig. 8 (p. 29-30), arte p. 40-
 |---|---|
 | `ending_sequence.tscn` | **Pública.** `Control` a pantalla completa, oculto mientras no se usa, `process_mode = ALWAYS`. |
 | `cinematics_playground.tscn` | Prueba aislada: un menú de título **de prueba** con el botón «Reproducir la secuencia final»; al llegar `ending_finished` vuelve a ese menú y cuenta las teclas que llegaron al «mundo» durante el final (debe ser 0). |
-| `scripts/ending_stage.gd` | Interno: los decorados 3D low poly animados, construidos en tiempo de ejecución con primitivas de Godot (mismo estilo y técnica que el cuarto del menú de título). Vive en un `SubViewport` con `own_world_3d`. |
+| `scripts/ending_stage.gd` | Interno: los decorados 3D low poly animados, construidos en tiempo de ejecución con los modelos de R3 que recibe por `set_model_library` y, donde falte un modelo, con primitivas de Godot (mismo estilo que el cuarto del menú de título). Vive en un `SubViewport` con `own_world_3d`. |
+| `scripts/model_library_stub.gd` | **Stub** del playground y las pruebas: carga las copias de `game/presentation/_models/` y las devuelve como `id → PackedScene`. La escena pública nunca lo carga. |
 | `assets/shaders/ending_vignette.gdshader` | Interno: viñeta morada suave sobre el 3D, como la del menú de título. |
 | `scripts/ending_script_stub.gd` | **Stub** con una copia del texto de la PR #211 (#148, R5). Solo lo usan el playground y las pruebas; la escena pública nunca lo carga. Se borra cuando #148 se fusione. |
 | `tests/test_ending_sequence.gd` | Pruebas headless. |
@@ -27,18 +28,34 @@ Pruebas: `"$GODOT_PATH" --headless --path . -s res://game/presentation/cinematic
 | Señal | `ending_finished()` | Terminaron los créditos y el fundido a negro. La vista queda en negro y deja de consumir la entrada: **R1 la oculta y muestra el menú de título** (PRG-023). |
 | Método | `is_playing() -> bool` | `true` entre `ending_started` y `ending_finished`. |
 | Método | `skip_beat()` | Siguiente pantalla (lo mismo que Enter o Espacio). |
-| Método | `set_reduce_motion(enabled)` | Cámara quieta, sin parpadeos fuertes ni partículas, cinta de noticias quieta. |
+| Método | `set_reduce_motion(enabled)` | Cámara quieta, sin parpadeos fuertes, cinta de noticias quieta. |
+| Método | `set_model_library(models: Dictionary)` | Inyección de los modelos 3D de R3: `id → PackedScene`. **R1 inyectará los modelos reales de R3** (`game/world/`) con estos ids; el playground y las pruebas inyectan los sustitutos de `_models/`. Si falta un id, ese personaje o mueble sale con primitivas. Ids e ignorados: ver abajo. Llamarlo antes de `play_ending`; los decorados ya construidos que no estén en pantalla se rehacen con los modelos nuevos. |
+| Consulta | `get_model_ids() -> PackedStringArray` | Ids que entienden los decorados. |
 | Consulta | `get_current_screen()`, `get_beat_index()`, `get_beat_count()`, `get_subtitle_text()`, `get_current_still()`, `get_total_duration()` | Para pruebas. |
 
 ## Pantallas
 
-Cada momento es un decorado 3D low poly animado (`get_current_still()` devuelve su id en el montaje), construido la primera vez que se muestra y oculto después: solo se dibuja el activo. Cámara con movimiento suave por plano (dolly, paneo o grúa), personajes con ciclos simples (respiración, parpadeo, cabeza, brazos), luces y pantallas que parpadean y polvo flotante. Un decorado nuevo entra con fundido desde negro; otro plano del mismo decorado entra por corte. Los textos (rótulos, subtítulos, créditos) son la capa 2D encima.
+Cada momento es un decorado 3D low poly animado (`get_current_still()` devuelve su id en el montaje), construido la primera vez que se muestra y oculto después: solo se dibuja el activo. Cámara con movimiento suave por plano (dolly, paneo o grúa), personajes de R3 animados con su esqueleto, luces y pantallas que parpadean, glow, niebla y viñeta. **Sin partículas**: el polvo flotante es solo de la pantalla de inicio. Un decorado nuevo entra con fundido desde negro; otro plano del mismo decorado entra por corte. Los textos (rótulos, subtítulos, créditos) son la capa 2D encima.
 
 1. **Noticia (`news_studio`, una por cada `news_lines`):** plató con mesa, presentador low poly que gesticula y habla, pantalla con la gráfica «BURBUJA DE LA IA» que sube y se desploma (flecha roja) y el logo hexagonal ficticio de Admiria con el sello «DESTITUIDO». Tres planos: general con el sello (1.ª línea), la gráfica que revienta (2.ª), el presentador con los monitores en rojo (3.ª y siguientes). Encima, «● EN VIVO», «Noticiero de la ciudad · noticia ficticia», titular en el rótulo «ÚLTIMA HORA», cinta con el titular y la línea de la noticia como subtítulo.
 2. **Montaje (una por cada `montage_lines`):** `office_error` (escritorios con pantallas en ERROR que parpadean en rojo, empleados de brazos cruzados, con las manos en la cabeza o girando la cabeza), `office_no_code` (el protagonista ante el teclado: las manos se acercan, dudan, tiemblan y se retiran; editor vacío y signos de interrogación), `building_silent` (el edificio de tres pisos de noche: las ventanas se apagan una a una, baja la persiana y aparece «CERRADO» mientras los vecinos siguen con luz), `d2_storefront` (fachada del D2 con letrero `epilogue_location` y la calle; el protagonista con delantal barre) y `d2_register` (el protagonista pasa productos por la caja y aparece «TOTAL»). La última línea del montaje siempre usa el último decorado: el epílogo termina en el D2. En los decorados del D2 aparece además la etiqueta 2D con `epilogue_location`.
 3. **Créditos (`credits_night`):** toma lenta del D2 de noche (estrellas, farolas, el protagonista sentado mirando el cielo) bajo un velo oscuro; encima «VibeLiving», los cinco integrantes (handle, rol y área del guion) y el aviso de ficción como subtítulo.
 
-El protagonista se reconoce en todos los planos: buzo naranja, pelo oscuro despeinado y gafas negras; en el D2 lleva el delantal verde.
+El protagonista se reconoce en todos los planos: es `protagonist.glb` (buzo morado con capucha, jean, pelo rizado oscuro y lentes); en el D2 lleva el delantal **azul D2** con el parche amarillo. El D2 de R3 es azul y amarillo, no verde, así que el delantal, el letrero, la caja y la etiqueta 2D del lugar usan esos colores.
+
+## Modelos de R3 (inyección)
+
+| Plano | Modelos (id) | Animación |
+|---|---|---|
+| `news_studio` | `anchor` | Reposo + brazos y cabeza al hablar (huesos `upper_arm/forearm`, `neck/head`) |
+| `office_error` | `employee_m1`, `employee_f1` (sentados en `office_chair`), `employee_f2` (brazos cruzados), `employee_m2` (manos en la cabeza), `protagonist`, `computer_desk`, `monitor` (escala 0,1) con ERROR | Sentarse en el tramo 18-36, Reposo, giros de cabeza |
+| `office_no_code` | `protagonist` sentado, `computer_desk`, `monitor`, `office_chair`, `desk_lamp`, `employee_f1` | Las manos van al teclado, tiemblan y se retiran |
+| `building_silent` | `three_story_luxury_building` de noche | Paneles emisivos alineados a cada vidrio del modelo (se calculan de su malla) que se apagan uno a uno; persiana y CERRADO en su puerta |
+| `d2_storefront` | `d2` (fachada), `protagonist` con delantal y escoba | Barre girando el pecho |
+| `d2_register` | `d2` (interior), `cash_register`, `stocked_shelf_d2`, `double_sided_gondola_shelf_d2`, `chest_cooler_d2`, `tall_plant`, `speedmin` y `potato_chips` (escala 0,1) en la banda, `customer_f`, `protagonist` | Escanea con `upper_arm/forearm/hand.R`; la clienta mira el teléfono |
+| `credits_night` | `d2` de noche, `protagonist` sentado en una caja | Mira el cielo |
+
+Los personajes usan el `AnimationPlayer` del modelo en modo manual (Reposo en bucle, Sentarse fijo en su tramo sentado) y, después del clip, gestos por hueso con `Skeleton3D.set_bone_pose_rotation`. El delantal y la escoba van en `BoneAttachment3D` (`chest`, `pelvis`). Los muebles se apoyan en el suelo midiendo su caja (algunos traen el origen en el centro).
 
 Cada pantalla tiene subtítulo. Ningún texto fijo nombra personas ni empresas reales: lo dibujado son marcas ficticias del GDD (D2, Speedmin, Human) y rótulos genéricos.
 
@@ -56,8 +73,8 @@ Mientras `is_playing()`, `_input()` marca como atendido **todo** evento (teclado
 | `allow_advance` | `true` | Enter / Espacio pasan a la siguiente pantalla. El GDD y los requisitos no dicen si el final se puede adelantar. |
 | `min_seconds_before_advance` | 0.6 | Evita saltarse la noticia con una tecla que ya venía pulsada. |
 | `montage_stills` | las cinco de arriba | Planos del montaje (NAR-014 deja el montaje a producción). |
-| `ticker_speed`, `reduce_motion` | 140, `false` | Movimiento. `reduce_motion` deja la cámara quieta y quita parpadeos fuertes y partículas. |
+| `ticker_speed`, `reduce_motion` | 140, `false` | Movimiento. `reduce_motion` deja la cámara quieta y quita parpadeos fuertes. |
 
 ## Licencias
 
-Sin recursos externos: los decorados 3D son primitivas de Godot generadas por código (`scripts/ending_stage.gd`), la viñeta es un shader propio y la fuente es la del tema (`theme/`). Rendimiento medido en el playground a 1920x1080: 133-144 fps en cada decorado (tope del monitor).
+Los modelos 3D son de R3 (equipo del proyecto) y llegan por inyección; lo demás son primitivas de Godot generadas por código (`scripts/ending_stage.gd`), la viñeta es un shader propio y la fuente es la del tema (`theme/`).
