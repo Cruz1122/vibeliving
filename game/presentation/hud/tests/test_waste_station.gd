@@ -6,6 +6,7 @@ extends SceneTree
 
 const SCREEN_PATH := "res://game/presentation/hud/waste_station_screen.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/hud/waste_station_playground.tscn"
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
 var _failures: int = 0
 
@@ -17,6 +18,7 @@ func _initialize() -> void:
 	await _test_leave_gives_control_back()
 	await _test_playground()
 	_test_no_2d_art()
+	await _test_palette()
 	if _failures == 0:
 		print("PASS test_waste_station")
 	quit(0 if _failures == 0 else 1)
@@ -146,6 +148,27 @@ func _test_playground() -> void:
 func _test_no_2d_art() -> void:
 	var source: String = FileAccess.get_file_as_string("res://game/presentation/hud/scripts/waste_station_screen.gd")
 	_check(not source.contains("func _draw") and not source.contains("draw_polygon") and not source.contains("_models/"), "the screen draws no 2D art and loads no model by itself (validate_structure checks the world folder)")
+
+
+## Shared palette of 2/12: the action buttons use the one action green with light text,
+## thin focus, no yellow, and the texts over the game have thin outlines. The 3D game
+## keeps its own colors.
+func _test_palette() -> void:
+	var screen: Control = await _screen()
+	for button_name in ["Play", "Exit"]:
+		var button: Button = screen.find_child(button_name, true, false)
+		var normal := button.get_theme_stylebox(&"normal") as StyleBoxFlat
+		var focus := button.get_theme_stylebox(&"focus") as StyleBoxFlat
+		_check(normal.bg_color == Palette.BUTTON, "%s uses the action green, not yellow (%s)" % [button_name, normal.bg_color])
+		_check(button.get_theme_color(&"font_color") == Palette.TEXT, "%s has light text on the green" % button_name)
+		_check(normal.border_width_top <= 2, "%s has no thick dark border" % button_name)
+		_check(focus != null and focus.border_color == Palette.TEXT_MUTED and focus.border_width_top == 2, "%s focus is a thin light border" % button_name)
+	for label: Label in screen.find_children("*", "Label", true, false):
+		_check(label.get_theme_constant(&"outline_size") <= 4, "%s has a thin outline" % label.name)
+		var color: Color = label.get_theme_color(&"font_color")
+		_check(not (color.s > 0.3 and color.h < 0.2), "%s text is not yellow or orange" % label.name)
+	screen.get_parent().queue_free()
+	await process_frame
 
 
 func _screen() -> Control:

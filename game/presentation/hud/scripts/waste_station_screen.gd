@@ -490,14 +490,14 @@ func _build_ui() -> void:
 	_title.name = "Title"
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_title)
-	_status = _label("", 26, LINE, true)
+	_status = _label("", 26, Palette.TEXT_MUTED, true)   # shared palette of 2/12: no yellow
 	_status.name = "Status"
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_status)
 	_score_label = _label("", 30, Color.WHITE, true)
 	_score_label.name = "Score"
 	top.add_child(_score_label)
-	_exit = _button("Exit", "Salir", Palette.BUTTON, Palette.OUTLINE)
+	_exit = _button("Exit", "Salir", Palette.BUTTON, Palette.TEXT)
 	_exit.tooltip_text = "Salir (Esc)"
 	_exit.pressed.connect(_on_exit_pressed)
 	top.add_child(_exit)
@@ -514,7 +514,7 @@ func _build_ui() -> void:
 	_hint.name = "Hint"
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bottom.add_child(_hint)
-	_play = _button("Play", "Jugar", Palette.BRAND_YELLOW, Palette.OUTLINE)
+	_play = _button("Play", "Jugar", Palette.BUTTON, Palette.TEXT)
 	_play.custom_minimum_size = Vector2(320, 76)
 	_play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_play.pressed.connect(_on_play_pressed)
@@ -528,7 +528,7 @@ func _label(text: String, font_size: int, color: Color, bold: bool) -> Label:
 	label.add_theme_font_size_override(&"font_size", font_size)
 	label.add_theme_color_override(&"font_color", color)
 	label.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	label.add_theme_constant_override(&"outline_size", 10)
+	label.add_theme_constant_override(&"outline_size", 4)   # thin, only for legibility over the game
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
@@ -544,11 +544,17 @@ func _button(node_name: String, text: String, bg: Color, fg: Color) -> Button:
 		if state == &"disabled":
 			box.bg_color.a *= 0.6
 		box.set_corner_radius_all(18)
-		box.set_border_width_all(4)
-		box.border_color = Palette.OUTLINE
+		box.set_border_width_all(0)
+		box.border_color = bg
 		box.content_margin_left = 18
 		box.content_margin_right = 18
 		button.add_theme_stylebox_override(state, box)
+	var focus := StyleBoxFlat.new()   # thin light focus, no yellow (shared palette of 2/12)
+	focus.draw_center = false
+	focus.set_border_width_all(2)
+	focus.border_color = Palette.TEXT_MUTED
+	focus.set_corner_radius_all(18)
+	button.add_theme_stylebox_override(&"focus", focus)
 	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
 		button.add_theme_color_override(color_name, fg)
 	button.add_theme_font_size_override(&"font_size", 28)
