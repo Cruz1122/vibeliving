@@ -1784,9 +1784,8 @@ func _delivery_note(message: Dictionary) -> PanelContainer:
 	var note := PanelContainer.new()
 	note.name = "DeliveryNote"
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := _box(Color(1.0, 0.93, 0.86) if bad else Color(0.88, 0.97, 0.88), 2, Palette.OUTLINE, 10, 6, 10)
-	style.border_width_left = 6
-	style.border_color = Color(0.85, 0.42, 0.1) if bad else Palette.BUTTON_PRESSED
+	# Told by its text (shared palette of 2/12): a quiet panel inside the bubble.
+	var style := _box(Color(1, 1, 1, 0.06), 1, Palette.TEXT_MUTED if bad else Palette.PANEL_BORDER, 10, 6, 10)
 	note.add_theme_stylebox_override(&"panel", style)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override(&"separation", 0)
@@ -1794,7 +1793,7 @@ func _delivery_note(message: Dictionary) -> PanelContainer:
 	note.add_child(lines)
 	var first: bool = true
 	for line in message["delivery_note"]:
-		var label := _label(line, 16, Color(0.1, 0.12, 0.14), not first)
+		var label := _label(line, 16, Palette.TEXT, not first)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lines.add_child(label)
 		first = false
@@ -1822,8 +1821,8 @@ func _add_reactions(row: HBoxContainer, message_id: StringName, kinds: int, coun
 		pill.name = "Reaction%d" % i
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var light: bool = mode == &"crews"
-		pill.add_theme_stylebox_override(&"panel", _box(Color(0.93, 0.93, 1.0) if light else Color(0.1, 0.22, 0.25), 2,
-			CREWS if light else Palette.OUTLINE, 12, 1, 7))
+		pill.add_theme_stylebox_override(&"panel", _box(Color(0.93, 0.93, 1.0) if light else Color(1, 1, 1, 0.08), 2 if light else 0,
+			CREWS if light else Palette.PANEL_BORDER, 12, 1, 7))
 		var inner := HBoxContainer.new()
 		inner.add_theme_constant_override(&"separation", 4)
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1973,8 +1972,8 @@ func _conversation_row(conversation: Dictionary) -> Button:
 		var change_tag := PanelContainer.new()
 		change_tag.name = "ChangeTag"
 		change_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		change_tag.add_theme_stylebox_override(&"panel", _box(ChangeRequestCard.ACCENT, 3, Palette.OUTLINE, 12, 0, 8))
-		change_tag.add_child(_label("Cambio", 15, Palette.OUTLINE, true))
+		change_tag.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.08) if not crews else Palette.PANEL_BORDER, 1, Palette.TEXT_MUTED, 12, 0, 8))
+		change_tag.add_child(_label("Cambio", 15, Palette.TEXT_MUTED if not crews else Palette.TEXT, true))
 		marks.add_child(change_tag)
 	if unread > 0:
 		var badge := PanelContainer.new()

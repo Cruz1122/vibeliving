@@ -4,6 +4,7 @@ extends SceneTree
 ## the lateness or the quality (NPC-005). The view decides no result.
 ## Run: godot --headless --path . -s res://game/presentation/phone/tests/test_scope_delivery.gd
 
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PHONE_PATH := "res://game/presentation/phone/phone.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/phone/phone_playground.tscn"
 const LONG_BODY := "Necesitamos que la app también haga facturación electrónica, inventario, nómina y un modo oscuro con animaciones, todo sin mover la fecha de entrega ni el precio acordado."
@@ -43,6 +44,8 @@ func _test_change_request_arrives_in_crews() -> void:
 	await process_frame
 	var card: Control = app.get_change_card(&"cr1")
 	_check(card != null, "the conversation holds the change request card")
+	var card_style := card.get_theme_stylebox(&"panel") as StyleBoxFlat
+	_check(card_style.border_color == Palette.PANEL_BORDER and card_style.border_width_top <= 2, "the card has the thin panel border, not orange (shared palette of 2/12)")
 	_check(_has_text(card, "CAMBIO DE ALCANCE") and _has_text(card, "Proyecto: App de reservas") and _has_text(card, "¿Le ponemos modo oscuro?"), "the card names the project and the client's words")
 	_check(_has_text(card, "Aceptar: +20 % de trabajo en este proyecto.") and _has_text(card, "Negociar: una reunión; si la ganas, +25 % de precio.") and _has_text(card, "Rechazar: todo sigue igual y la estima del cliente baja 3."), "the terms are the ones the domain sent")
 	for button_name in ["Accept", "Negotiate", "Reject"]:
@@ -70,7 +73,7 @@ func _test_three_answers_wait_for_domain() -> void:
 		await process_frame
 		_check(emitted == [[answer[1], &"cr1"]], "%s emits its intent once: %s" % [answer[0], emitted])
 		var card: Control = app.get_change_card(&"cr1")
-		_check(_button(card, answer[0]).text == "Enviando…", "%s waits 'Enviando…'" % answer[0])
+		_check(not _button(card, answer[0]).text.contains("Enviando") and not _button(card, "Accept").text.contains("Espera"), "%s waits with no 'Enviando…' (comment of 2/12)" % answer[0])
 		_check(_button(card, "Accept").disabled and _button(card, "Negotiate").disabled and _button(card, "Reject").disabled, "while it waits, no answer can be pressed")
 		_check(phone.get_change_requests()[0]["state"] == &"pending", "the view does not change the state by itself")
 		_check(phone.get_contracts()[0]["work_required"] == 40 and phone.get_contracts()[0]["payment"] == 800, "the view does not touch the project's work or price")
