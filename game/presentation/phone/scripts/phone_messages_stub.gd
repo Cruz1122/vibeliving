@@ -5,6 +5,11 @@ extends Node
 ## message requests of clients who write first. Every chance, delay and text here is a
 ## PLACEHOLDER: the real rules (reply chance, acceptance by relationship, when a request
 ## arrives, the offer) belong to R2, and the texts to R5. Discard it when R2 has them.
+## Comment of 2/12 ("expansión temporal"): a client never answers right after the
+## outreach. Each answer waits its own random delay (seeded), and its offer comes a while
+## later, so several answers can arrive together or interleaved and the player has to
+## check the chats. The view accepts a message at any moment; nothing here assumes an
+## immediate reply.
 
 ## Emitted for every call or intent, for on-screen logs.
 signal logged(description: String)
@@ -30,8 +35,13 @@ const FAKE_OFFERS := [
 	["Rediseño del logo, pero que sea igual al de antes.", 400, "Mañana", 10, 80, 1],
 ]
 
-## Seconds the "client" takes to answer. # PROVISIONAL (R2/R5)
-@export var reply_delay: float = 1.5
+## Seconds a client takes to answer an outreach: a random value in this range per
+## answer (stand-in for minutes of game time). # PROVISIONAL (R2: when a client answers)
+@export var reply_delay_min: float = 4.0
+@export var reply_delay_max: float = 25.0
+## Seconds between an interested answer and its offer. # PROVISIONAL (R2)
+@export var offer_delay_min: float = 0.0
+@export var offer_delay_max: float = 6.0
 ## Chance that a client without history takes the offer of services. # PROVISIONAL (R2/R5)
 @export_range(0.0, 1.0) var new_client_interest: float = 0.35
 ## Chance with relationship 0 and with relationship 100; in between it is linear.
@@ -70,6 +80,7 @@ var _next_offer: int = 1
 var _next_request: int = 0
 var _offer_clients: Dictionary[StringName, StringName] = {}   # offer id -> client id
 var _timer: Timer = null
+var _last_delays: Array[float] = []   # answer delays drawn so far (tests)
 
 
 func bind_phone(phone: Node) -> void:
@@ -87,6 +98,11 @@ func bind_phone(phone: Node) -> void:
 		_timer.timeout.connect(push_request)
 		add_child(_timer)
 		_timer.start()
+
+
+## Answer delays drawn so far, in outreach order (tests and logs).
+func get_last_delays() -> Array[float]:
+	return _last_delays.duplicate()
 
 
 ## Chance that [param client_id] takes the offer of services. # PROVISIONAL (R2)
@@ -116,18 +132,31 @@ func push_request() -> StringName:
 
 
 func _on_outreach(client_id: StringName) -> void:
-	logged.emit("outreach_requested(&\"%s\")" % client_id)
-	if reply_delay > 0.0 and is_inside_tree():
-		await get_tree().create_timer(reply_delay).timeout
-	if _phone == null or _client(client_id).is_empty():
+	var delay: float = _rng.randf_range(reply_delay_min, maxf(reply_delay_min, reply_delay_max))
+	_last_delays.append(delay)
+	logged.emit("outreach_requested(&\"%s\") · responde en %.1f s" % [client_id, delay])
+	await _wait(delay)
+	if not _phone_alive() or _client(client_id).is_empty():
 		return
 	var interested: bool = _rng.randf() < interest_chance(client_id)
 	var message_id := StringName("ma%d" % _next_message)
 	_next_message += 1
 	_phone.add_client_reply(message_id, client_id, _pick(interested_replies if interested else uninterested_replies))
 	logged.emit("(stub) add_client_reply(&\"%s\", &\"%s\") · %s" % [message_id, client_id, "con oferta" if interested else "sin oferta"])
-	if interested:
+	if not interested:
+		return
+	await _wait(_rng.randf_range(offer_delay_min, maxf(offer_delay_min, offer_delay_max)))
+	if _phone_alive() and not _client(client_id).is_empty():
 		_send_offer(client_id)
+
+
+func _wait(seconds: float) -> void:
+	if seconds > 0.0 and is_inside_tree():
+		await get_tree().create_timer(seconds).timeout
+
+
+func _phone_alive() -> bool:
+	return _phone != null and is_instance_valid(_phone) and is_inside_tree()
 
 
 func _send_offer(client_id: StringName) -> void:

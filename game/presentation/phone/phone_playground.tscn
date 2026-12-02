@@ -282,3 +282,4 @@ answer_delay = 0.8
 
 [node name="MessagesStub" type="Node" parent="."]
 script = ExtResource("8_messages")
+rng_seed = 176
