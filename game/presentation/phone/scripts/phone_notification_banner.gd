@@ -34,7 +34,7 @@ func _ready() -> void:
 	clip_text = true
 	text = ""
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var normal := _box(Color(0.106, 0.106, 0.141, 0.97))
+	var normal := _box(Color(Palette.PANEL, 0.97))
 	add_theme_stylebox_override(&"normal", normal)
 	add_theme_stylebox_override(&"hover", _box(Color(0.16, 0.16, 0.21, 0.98)))
 	add_theme_stylebox_override(&"pressed", _box(Color(0.08, 0.08, 0.1, 0.98)))
@@ -152,9 +152,10 @@ func _box(bg: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = bg
 	box.set_corner_radius_all(20)
-	box.set_border_width_all(3)
-	box.border_color = Palette.BRAND_YELLOW
-	box.shadow_color = Color(0, 0, 0, 0.45)
-	box.shadow_size = 10
+	# Shared palette of 2/12: panel border, no yellow, a soft shadow.
+	box.set_border_width_all(2)
+	box.border_color = Palette.PANEL_BORDER
+	box.shadow_color = Color(0, 0, 0, 0.25)
+	box.shadow_size = 6
 	box.shadow_offset = Vector2(0, 4)
 	return box

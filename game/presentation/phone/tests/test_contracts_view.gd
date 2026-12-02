@@ -287,8 +287,8 @@ func _test_refresh_keeps_nodes_and_focus() -> void:
 	phone.remove_contract_offer(&"o1")
 	_check(_visible_text(view, "Sin contratos por ahora. Los clientes escriben por aquí."), "empty view says so")
 	_app(phone).close_contracts()
-	var row: Control = _app(phone).find_child("ContractsRow", true, false)
-	_check(row != null and row.is_visible_in_tree(), "Chateo keeps the way in to the contracts view")
+	# Comment of 2/12: no "Contratos" item in the Mensajes list; projects open their card.
+	_check(_app(phone).find_child("ContractsRow", true, false) == null, "Mensajes has no Contratos item in its list")
 	phone.free()
 
 
