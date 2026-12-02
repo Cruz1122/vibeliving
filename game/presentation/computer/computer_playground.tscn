@@ -61,11 +61,11 @@ layout_mode = 0
 offset_left = 1280.0
 offset_top = 90.0
 offset_right = 1880.0
-offset_bottom = 900.0
+offset_bottom = 1060.0
 
 [node name="List" type="VBoxContainer" parent="Controls"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="Title" type="Label" parent="Controls/List"]
 layout_mode = 2
@@ -167,6 +167,12 @@ layout_mode = 2
 focus_mode = 0
 text = "Reducir movimiento"
 
+[node name="Elucubration" type="CheckButton" parent="Controls/List"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Elucubración activa (la enviaría R2)"
+
 [node name="Restart" type="Button" parent="Controls/List"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -180,7 +186,7 @@ text = "Intenciones"
 
 [node name="IntentLog" type="Label" parent="Controls/List"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 190)
+custom_minimum_size = Vector2(0, 150)
 layout_mode = 2
 size_flags_vertical = 3
 theme_type_variation = &"MutedLabel"

@@ -4,9 +4,11 @@ extends Control
 ## answers to the screen.
 
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
-const MAX_LOG_LINES := 8
+const MAX_LOG_LINES := 6
 
 var _log_lines: PackedStringArray = []
+## Last width sent to the screen, for the log.
+var _sent_width: float = 0.0
 
 @onready var _screen: Control = %ComputerScreen
 @onready var _stub: Node = %VibecodingStub
@@ -18,6 +20,7 @@ var _log_lines: PackedStringArray = []
 @onready var _session: CheckButton = %Session
 @onready var _blocked: CheckButton = %Blocked
 @onready var _motion: CheckButton = %ReduceMotion
+@onready var _elucubration: CheckButton = %Elucubration
 @onready var _log: Label = %IntentLog
 
 
@@ -27,6 +30,7 @@ func _ready() -> void:
 	_screen.feedback_cue_requested.connect(func(cue: StringName) -> void: _log_intent("  sonido: &\"%s\"" % cue))
 	_stub.attempt_resolved.connect(_on_attempt_resolved)
 	_stub.session_finished.connect(_on_session_finished)
+	_stub.zone_changed.connect(_on_stub_zone_changed)
 	for i in _levels.get_child_count():
 		var button: Button = _levels.get_child(i)
 		button.pressed.connect(set_tool_level.bind(i))
@@ -35,6 +39,7 @@ func _ready() -> void:
 	_session.toggled.connect(func(on: bool) -> void: _screen.set_session_active(on))
 	_blocked.toggled.connect(func(on: bool) -> void: _screen.set_progress_blocked(on))
 	_motion.toggled.connect(func(on: bool) -> void: _screen.reduce_motion = on)
+	_elucubration.toggled.connect(_on_elucubration_toggled)
 	%Restart.pressed.connect(_start)
 	_start()
 
@@ -57,8 +62,9 @@ func get_screen_texture() -> Texture2D:
 func _start() -> void:
 	_stub.start()
 	_screen.set_contract(&"c1", "CLIENTE S.A.", "Portal de recobros", "viernes 18:00")
-	_screen.set_zone(_stub.zone_width)
 	_screen.set_zone_center(_stub.zone_center)
+	_send_zone(_stub.zone_width)
+	_width.set_value_no_signal(_stub.zone_width)
 	_push_values()
 	_screen.set_session_active(false)
 	_screen.set_session_active(true)
@@ -82,8 +88,32 @@ func _on_session_finished(_reason: StringName) -> void:
 
 
 func _on_width_changed(value: float) -> void:
+	_log_zone(_sent_width, value)
 	_stub.zone_width = value
-	_screen.set_zone(value)
+	_send_zone(value)
+
+
+## The stub applied its PROVISIONAL rule after an attempt (R2 would send it).
+func _on_stub_zone_changed(width: float) -> void:
+	_log_zone(_sent_width, width)
+	_width.set_value_no_signal(width)
+	_send_zone(width)
+
+
+func _on_elucubration_toggled(on: bool) -> void:
+	_stub.elucubration_active = on
+	_screen.set_elucubration_active(on)
+	_log_intent("elucubración %s" % ("activa: toda la barra vale" if on else "terminada"))
+
+
+func _send_zone(width: float) -> void:
+	_sent_width = width
+	_screen.set_zone(width)
+
+
+func _log_zone(before: float, after: float) -> void:
+	if roundi(before * 100.0) != roundi(after * 100.0):
+		_log_intent("  zona %d %% → %d %%" % [roundi(before * 100.0), roundi(after * 100.0)])
 
 
 func _on_contract_toggled(on: bool) -> void:
