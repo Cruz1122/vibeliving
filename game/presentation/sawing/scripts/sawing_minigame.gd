@@ -78,7 +78,8 @@ const FONT_SENTENCE := 36
 const FONT_CLOCK := 34
 ## Typed letters and the completed word in the subtitle: dark green (5:1 on white),
 ## bold and underlined, so they do not depend on colour alone.
-const TYPED_INK := "#1e7b30"
+## Typed letters in the subtitle: the one green of the UI (Palette.ACCENT).
+const TYPED_INK := "#4cc35a"
 ## Part of the pause the log reaction may take, so it ends (new log / saw free) a moment
 ## before the next sentence.
 const STRIP_REACTION_SHARE := 0.9
@@ -536,15 +537,16 @@ func _build() -> void:
 	row.add_theme_constant_override(&"v_separation", 8)
 	dialogue.add_child(row)
 	_ui["interlocutors"] = row
-	_ui["chip_idle"] = _round_box(Palette.HUD_PANEL, 3, Palette.PANEL_BORDER, 18, 4, 16)
-	_ui["chip_active"] = _round_box(Palette.BRAND_YELLOW, 3, Palette.OUTLINE, 18, 4, 16)
+	# Short palette (2/12): the speaker's chip is marked by a thin light border.
+	_ui["chip_idle"] = _round_box(Palette.PANEL, 1, Palette.PANEL_BORDER, 18, 4, 16)
+	_ui["chip_active"] = _round_box(Palette.PANEL, 2, Palette.TEXT_MUTED, 18, 4, 16)
 
-	_ui["speech"] = _bubble("SpeechBubble", Color(1, 1, 1, 0.97), Palette.OUTLINE, dialogue)
+	_ui["speech"] = _bubble("SpeechBubble", Palette.PANEL, Palette.PANEL_BORDER, dialogue)
 	var speech: PanelContainer = _ui["speech"]
 	var speech_box := VBoxContainer.new()
 	speech_box.add_theme_constant_override(&"separation", 2)
 	speech.add_child(speech_box)
-	_ui["speaker"] = _text_label(FONT_SMALL, Color(0.36, 0.3, 0.5), true)
+	_ui["speaker"] = _text_label(FONT_SMALL, Palette.TEXT_MUTED, true)
 	speech_box.add_child(_ui["speaker"])
 	var sentence := RichTextLabel.new()
 	sentence.name = "Sentence"
@@ -555,21 +557,21 @@ func _build() -> void:
 	sentence.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sentence.add_theme_font_size_override(&"normal_font_size", FONT_SENTENCE)
 	sentence.add_theme_font_size_override(&"bold_font_size", FONT_SENTENCE)
-	sentence.add_theme_color_override(&"default_color", Palette.OUTLINE)
+	sentence.add_theme_color_override(&"default_color", Palette.TEXT)
 	sentence.add_theme_font_override(&"bold_font", get_theme_font(&"font", &"BoldLabel"))
 	speech_box.add_child(sentence)
 	_ui["sentence"] = sentence
 
 	# Right of the subtitle: the interrupt hint with the phrase's time bar and clock;
 	# during the pause, the player's answer in its place.
-	_ui["hint"] = _bubble("InterruptHint", Color(0.96, 0.94, 1.0, 0.98), Palette.OUTLINE)
+	_ui["hint"] = _bubble("InterruptHint", Palette.PANEL, Palette.PANEL_BORDER)
 	var hint_panel: PanelContainer = _ui["hint"]
 	hint_panel.anchor_left = 0.64
 	hint_panel.anchor_right = 0.96
 	var hint_box := VBoxContainer.new()
 	hint_box.add_theme_constant_override(&"separation", 8)
 	hint_panel.add_child(hint_box)
-	var hint := _text_label(FONT_SMALL, Color(0.36, 0.3, 0.5), true)
+	var hint := _text_label(FONT_SMALL, Palette.TEXT_MUTED, true)
 	hint.text = "¡Interrumpe! Escribe las letras"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_box.add_child(hint)
@@ -585,44 +587,41 @@ func _build() -> void:
 	timer.max_value = 1.0
 	timer.step = 0.0
 	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	timer.add_theme_stylebox_override(&"background", _round_box(Color(0.82, 0.78, 0.9), 3, Palette.OUTLINE, 8))
-	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.BRAND_YELLOW, 3, Palette.OUTLINE, 8))
+	timer.add_theme_stylebox_override(&"background", _round_box(Palette.BACKGROUND, 1, Palette.PANEL_BORDER, 8))
+	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.ACCENT, 1, Palette.ACCENT, 8))
 	clock_row.add_child(timer)
 	_ui["timer"] = timer
-	var clock := _text_label(FONT_CLOCK, Palette.OUTLINE, true)
+	var clock := _text_label(FONT_CLOCK, Palette.TEXT, true)
 	clock.name = "TimeLeft"
 	clock.custom_minimum_size = Vector2(76, 0)
 	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	clock_row.add_child(clock)
 	_ui["clock"] = clock
 
-	_ui["reaction"] = _bubble("ReactionBubble", Palette.BUTTON, Palette.OUTLINE)
+	_ui["reaction"] = _bubble("ReactionBubble", Palette.PANEL, Palette.PANEL_BORDER)
 	var reaction: PanelContainer = _ui["reaction"]
 	reaction.anchor_left = 0.64
 	reaction.anchor_right = 0.96
 	var reaction_box := VBoxContainer.new()
 	reaction_box.add_theme_constant_override(&"separation", 0)
 	reaction.add_child(reaction_box)
-	_ui["answer_speaker"] = _text_label(FONT_SMALL, Palette.TEXT, true)
+	_ui["answer_speaker"] = _text_label(FONT_SMALL, Palette.TEXT_MUTED, true)
 	var answer_speaker: Label = _ui["answer_speaker"]
 	answer_speaker.text = PLAYER_NAME
-	answer_speaker.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	answer_speaker.add_theme_constant_override(&"outline_size", 8)
 	reaction_box.add_child(answer_speaker)
 	_ui["reaction_label"] = _text_label(44, Palette.TEXT, true)
 	var reaction_label: Label = _ui["reaction_label"]
 	reaction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	reaction_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	reaction_label.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	reaction_label.add_theme_constant_override(&"outline_size", 12)
+
 	reaction_box.add_child(reaction_label)
 
-	_ui["banner"] = _text_label(64, Palette.BRAND_YELLOW, true)
+	_ui["banner"] = _text_label(64, Palette.TEXT, true)
 	var banner: Label = _ui["banner"]
 	banner.name = "Banner"
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	banner.add_theme_constant_override(&"outline_size", 16)
+	banner.add_theme_constant_override(&"outline_size", 4)
 	banner.anchor_left = 0.2
 	banner.anchor_right = 0.8
 	add_child(banner)
@@ -703,7 +702,8 @@ func _refresh_ui() -> void:
 		timer.value = clampf(get_time_left() / maxf(get_word_seconds(), 0.001), 0.0, 1.0)
 		(_ui["clock"] as Label).text = "%d s" % maxi(ceili(get_time_left() - 0.0001), 0)
 	if reaction.visible:
-		reaction.add_theme_stylebox_override(&"panel", _round_box(Palette.BUTTON if _last_hit else Palette.STRESS_CRITICAL, 5, Palette.OUTLINE, 26, 10, 22))
+		# A hit gets the green border; a miss stays neutral (the text says it, 2/12).
+		reaction.add_theme_stylebox_override(&"panel", _round_box(Palette.PANEL, 2, Palette.ACCENT if _last_hit else Palette.PANEL_BORDER, 26, 10, 22))
 
 
 ## The subtitle shows the line being said: the sentence (completed with the typed
@@ -747,7 +747,7 @@ func _refresh_chips() -> void:
 			continue
 		chip.set_meta(&"on", on)
 		chip.add_theme_stylebox_override(&"panel", _ui["chip_active" if on else "chip_idle"])
-		label.add_theme_color_override(&"font_color", Palette.OUTLINE if on else Palette.TEXT_MUTED)
+		label.add_theme_color_override(&"font_color", Palette.TEXT if on else Palette.TEXT_MUTED)
 		label.theme_type_variation = &"BoldLabel" if on else &""
 
 
@@ -902,10 +902,7 @@ func _bubble(node_name: String, bg: Color, border: Color, parent: Node = null) -
 	var bubble := PanelContainer.new()
 	bubble.name = node_name
 	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := _round_box(bg, 5, border, 26, 14, 22)
-	style.shadow_color = Color(0, 0, 0, 0.35)
-	style.shadow_size = 8
-	style.shadow_offset = Vector2(0, 5)
+	var style := _round_box(bg, 2, border, 26, 14, 22)
 	bubble.add_theme_stylebox_override(&"panel", style)
 	(parent if parent else self).add_child(bubble)
 	return bubble

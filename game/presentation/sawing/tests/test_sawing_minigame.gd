@@ -3,6 +3,7 @@ extends SceneTree
 ## Contract: docs/contracts/presentation_sawing.md (#23, proposed).
 ## Run: godot --headless --path . -s res://game/presentation/sawing/tests/test_sawing_minigame.gd
 
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const GAME_PATH := "res://game/presentation/sawing/sawing_minigame.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/sawing/sawing_playground.tscn"
 const STUB_PATH := "res://game/presentation/sawing/scripts/sawing_reaction_stub.gd"
@@ -47,6 +48,7 @@ func _initialize() -> void:
 	await _test_no_regional_words()
 	await _test_strip_shows_hit_and_miss()
 	await _test_strip_reactions_reduce_motion_and_determinism()
+	await _test_short_palette()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -739,6 +741,64 @@ func _check_spots(game: Control, count: int) -> void:
 		for j in i:
 			ok = ok and (absf(p.x - spots[j].x) >= 0.09 or absf(p.y - spots[j].y) >= 0.12)
 	_check(ok, "letters are scattered over the screen, apart, above the bubbles and out of the HUD corner (%s)" % str(spots))
+
+## Palette decision of 2/12 (Camilo: too many colors, too much contrast): the
+## subtitle, the time bar and the chips use the short UI palette. Purple panels with
+## thin borders, one green, TEXT / TEXT_MUTED; no yellow, no red, no thick outlines.
+## The scattered letters keep the design decided on 1/12.
+func _test_short_palette() -> void:
+	var game: Control = _spawn(false)
+	await _frames(1)
+	game.start_meeting(&"pal", &"project_meeting", LINES, 3, 8.0)
+	_check(_label_ok(game.find_child("Banner", true, false)), "banner: TEXT, no yellow and no thick outline")
+	game.advance(game.intro_seconds + game.speak_seconds)
+	for panel_name in ["SpeechBubble", "InterruptHint"]:
+		var panel: PanelContainer = game.find_child(panel_name, true, false)
+		_check(_box_ok(panel.get_theme_stylebox(&"panel"), Palette.PANEL, Palette.PANEL_BORDER), "%s: PANEL with a thin PANEL_BORDER, no hard shadow" % panel_name)
+		var labels_ok: bool = true
+		for label in panel.find_children("*", "Label", true, false):
+			labels_ok = labels_ok and _label_ok(label)
+		_check(labels_ok, "%s: text in TEXT / TEXT_MUTED, no thick outline" % panel_name)
+	var sentence: RichTextLabel = game.find_child("Sentence", true, false)
+	_check(sentence.get_theme_color(&"default_color") == Palette.TEXT, "subtitle sentence in TEXT")
+	var timer: ProgressBar = game.find_child("WordTimer", true, false)
+	_check(_box_ok(timer.get_theme_stylebox(&"fill"), Palette.ACCENT, Palette.ACCENT), "time bar: the one green fill")
+	_check(_box_ok(timer.get_theme_stylebox(&"background"), Palette.BACKGROUND, Palette.PANEL_BORDER), "time bar: purple track with a thin border")
+	var chips_ok: bool = true
+	var active_seen: bool = false
+	for chip in (game.find_child("Interlocutors", true, false) as Control).get_children():
+		var box: StyleBoxFlat = (chip as PanelContainer).get_theme_stylebox(&"panel")
+		var on: bool = chip.has_meta(&"on") and bool(chip.get_meta(&"on"))
+		active_seen = active_seen or on
+		chips_ok = chips_ok and _box_ok(box, Palette.PANEL, Palette.TEXT_MUTED if on else Palette.PANEL_BORDER) and _label_ok(chip.get_child(0))
+		chips_ok = chips_ok and (not on or box.border_width_left == 2)
+	_check(active_seen and chips_ok, "chips: PANEL; the speaker is marked by a 2 px TEXT_MUTED border, not yellow")
+	_type(game, "x")
+	var reaction: PanelContainer = game.find_child("ReactionBubble", true, false)
+	_check(_box_ok(reaction.get_theme_stylebox(&"panel"), Palette.PANEL, Palette.PANEL_BORDER), "a miss: neutral panel, no red")
+	game.advance(game.feedback_seconds)
+	game.advance(game.speak_seconds)
+	_type(game, "deploy")
+	_check(_box_ok(reaction.get_theme_stylebox(&"panel"), Palette.PANEL, Palette.ACCENT), "a hit: panel with the green border")
+	var labels_ok: bool = true
+	for label in reaction.find_children("*", "Label", true, false):
+		labels_ok = labels_ok and _label_ok(label)
+	_check(labels_ok, "reaction: text in TEXT / TEXT_MUTED, no thick outline")
+	game.free()
+
+
+func _box_ok(box: StyleBox, bg: Color, border: Color) -> bool:
+	var flat := box as StyleBoxFlat
+	if flat == null:
+		return false
+	var widths: Array[int] = [flat.border_width_left, flat.border_width_top, flat.border_width_right, flat.border_width_bottom]
+	return flat.bg_color.is_equal_approx(bg) and flat.border_color.is_equal_approx(border) and widths.max() <= 2 and widths.min() >= 1 and flat.shadow_size <= 4
+
+
+func _label_ok(label: Label) -> bool:
+	var color: Color = label.get_theme_color(&"font_color")
+	return (color == Palette.TEXT or color == Palette.TEXT_MUTED) and label.get_theme_constant(&"outline_size") <= 4
+
 
 func _spawn(fast: bool = true, parent: Node = null) -> Control:
 	_words.clear()
