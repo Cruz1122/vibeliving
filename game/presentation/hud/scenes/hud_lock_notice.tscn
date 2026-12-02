@@ -9,11 +9,11 @@ content_margin_top = 16.0
 content_margin_right = 24.0
 content_margin_bottom = 16.0
 bg_color = Color(0.106, 0.106, 0.141, 0.92)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(1, 0.776, 0.161, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.235, 0.204, 0.302, 1)
 corner_radius_top_left = 14
 corner_radius_top_right = 14
 corner_radius_bottom_right = 14
@@ -44,7 +44,7 @@ size_flags_vertical = 4
 mouse_filter = 2
 script = ExtResource("2_icon")
 kind = 7
-color = Color(1, 0.776, 0.161, 1)
+color = Color(0.792, 0.765, 0.851, 1)
 
 [node name="Texts" type="VBoxContainer" parent="Row"]
 layout_mode = 2

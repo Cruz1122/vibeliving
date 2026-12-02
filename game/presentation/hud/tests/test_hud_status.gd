@@ -3,6 +3,7 @@ extends SceneTree
 ## against docs/contracts/presentation_hud.md.
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_status.gd
 
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
 const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin", &"human"]
@@ -54,6 +55,8 @@ func _test_balance() -> void:
 	_check(label.text == "1.250 lucas", "thousands are grouped (got '%s')" % label.text)
 	hud.set_balance(-1234567)
 	_check(label.text == "−1.234.567 lucas", "a large debt keeps the sign (got '%s')" % label.text)
+	# Shared palette of 2/12: a warning is told by the text, not by red or pink.
+	_check(label.get_theme_color(&"font_color") == Palette.TEXT_MUTED, "a debt uses the muted text color, not red (%s)" % label.get_theme_color(&"font_color"))
 	var icon: Control = hud.get_node("BalancePill/Row/Icon")
 	_check(icon.kind == icon.Kind.BILL, "the balance icon is a bill, not a coin")
 	_check(not hud.get_node("Margin/Rows/Status").is_ancestor_of(label), "the balance no longer sits next to the clock")
@@ -107,6 +110,10 @@ func _test_lock_notice() -> void:
 	_check(hud.is_lock_notice_visible() and notice.visible, "the notice appears when the lock is received")
 	_check(hud.get_lock_notice_text().contains("04:00"), "the notice names the hour it received")
 	_check(hud.get_lock_notice_text().contains("Duerm") or hud.get_lock_notice_text().contains("dorm"), "the notice says that sleeping resumes")
+	var notice_panel: StyleBoxFlat = notice.get_theme_stylebox(&"panel")
+	_check(notice_panel.border_color == Palette.PANEL_BORDER and notice_panel.border_width_top <= 2, "the notice has the panel border, not a yellow one (%s, %d px)" % [notice_panel.border_color, notice_panel.border_width_top])
+	_check(notice_panel.bg_color == Palette.PANEL, "the notice uses the panel color")
+	_check((notice.get_node("Row/Icon") as Control).color == Palette.TEXT_MUTED, "the notice icon is not yellow")
 	hud.set_day_locked(true)
 	_check(notice.visible, "repeating the lock keeps the notice")
 	await create_timer(0.4).timeout
@@ -150,9 +157,14 @@ func _test_quick_slots() -> void:
 	hud.set_selected_quick_slot(&"papas")
 	_check(hud.get_selected_quick_slot() == &"papas", "selection shown as received")
 	_check(_selected_slots(hud) == [&"papas"], "exactly one slot is marked")
-	_check(_slot(hud, &"papas").is_marker_visible(), "the selected slot has a marker, not only a color")
-	var lift: float = _slot(hud, &"papas").custom_minimum_size.y - _slot(hud, &"human").custom_minimum_size.y
-	_check(lift > 0.0, "the selected slot is taller")
+	await process_frame
+	_check(_slot(hud, &"papas").size == _slot(hud, &"human").size, "the selected slot keeps its size (%s vs %s)" % [_slot(hud, &"papas").size, _slot(hud, &"human").size])
+	_check(_slot(hud, &"papas").custom_minimum_size == _slot(hud, &"human").custom_minimum_size and _slot(hud, &"papas").scale == Vector2.ONE, "the selected slot is neither taller nor scaled")
+	var picked: StyleBoxFlat = _slot(hud, &"papas").get_theme_stylebox(&"panel")
+	var plain: StyleBoxFlat = _slot(hud, &"human").get_theme_stylebox(&"panel")
+	_check(picked.border_color == Palette.TEXT_MUTED and picked.border_width_top == 2, "the selection is a thin light border (%s, %d px)" % [picked.border_color, picked.border_width_top])
+	_check(plain.border_color == Palette.PANEL_BORDER and plain.border_width_top == picked.border_width_top, "the other slots keep a border of the same width")
+	_check(picked.bg_color == plain.bg_color, "the selection only changes the border")
 	hud.set_selected_quick_slot(&"sandwich")
 	_check(hud.get_selected_quick_slot() == &"papas", "unknown selection ignored")
 	hud.set_selected_quick_slot(&"")

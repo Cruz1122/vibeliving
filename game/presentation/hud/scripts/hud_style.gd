@@ -31,8 +31,9 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(1.0, 2.0, 0.05) var ui_scale_max: float = 1.25
 
 @export_group("Status and notice")
-## Balance color below zero. It only reinforces the minus sign. # PROVISIONAL (R5: debt color)
-@export var debt_color: Color = Color(1.0, 0.64, 0.58)
+## Balance color below zero. It only reinforces the minus sign; muted text, not red
+## (shared palette of 2/12). # PROVISIONAL (R5: debt color)
+@export var debt_color: Color = Palette.TEXT_MUTED
 ## Texts of the 04:00 notice; {time} is the hour received. # PROVISIONAL (R5: notice texts)
 @export var lock_notice_title: String = "Son las {time}: se acabó el día"
 @export var lock_notice_body: String = "El reloj se detuvo. Duerme para continuar."

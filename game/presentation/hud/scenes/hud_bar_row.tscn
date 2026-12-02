@@ -20,7 +20,7 @@ custom_minimum_size = Vector2(185, 0)
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_colors/font_outline_color = Color(0.122, 0.098, 0.165, 1)
-theme_override_constants/outline_size = 10
+theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 26
 text = "Bar"
 
@@ -39,7 +39,7 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_type_variation = &"BoldLabel"
 theme_override_colors/font_outline_color = Color(0.122, 0.098, 0.165, 1)
-theme_override_constants/outline_size = 6
+theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 18
 text = "0%"
 horizontal_alignment = 1
