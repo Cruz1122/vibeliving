@@ -112,9 +112,11 @@ const TIMING: Dictionary[StringName, Color] = {
 
 ## Elucubration active: the whole bar is painted as valid, the same at every level,
 ## with the color of the elucubration bar of the HUD (theme palette, RUMINATION).
-## Flat, like the zone. label: muted text on the dock.
+## hatch: darker violet diagonal stripes (only here: the normal zone is flat green).
+## label: muted text on the dock.
 const TIMING_ELUCUBRATION: Dictionary[StringName, Color] = {
 	&"zone": Palette.RUMINATION,                    # A259F7, HUD bar "Elucubración"
+	&"hatch": Color(0.33, 0.12, 0.6),               # 541F99
 	&"label": Palette.TEXT_MUTED,
 	&"indicator_outline": Color(0.035, 0.02, 0.07),  # 090512
 }

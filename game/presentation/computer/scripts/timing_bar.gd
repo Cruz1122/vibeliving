@@ -25,6 +25,9 @@ const LABEL_ROOM := 44.0
 const MARK_ROOM := 40.0
 ## Space at each side so the indicator is whole at positions 0 and 1.
 const SIDE_ROOM := 14.0
+## Elucubration only: distance between the diagonal stripes of the bar, and their width.
+const HATCH_SPACING := 14.0
+const HATCH_WIDTH := 3.0
 ## Label of the bar while elucubration makes the whole bar valid.
 const ELUCUBRATION_TEXT := "Elucubración: toda la barra vale"
 
@@ -248,14 +251,42 @@ func _draw() -> void:
 	_draw_indicator(track)
 
 
+## Diagonal stripes, as pairs of points (start, end), cut at the sides of the painted
+## zone. Only under elucubration (violet with stripes, decision of the team); the normal
+## zone is one flat green with no pattern (comment of 2/12), so it returns nothing then.
+func get_zone_hatch() -> PackedVector2Array:
+	var segments := PackedVector2Array()
+	if not _elucubration:
+		return segments
+	var zone: Rect2 = get_zone_rect()
+	if zone.size.x <= 0.0 or zone.size.y <= 0.0:
+		return segments
+	var h: float = zone.size.y
+	# Each stripe rises 45 degrees: from (x, bottom) to (x + h, top).
+	var x: float = zone.position.x - h + fposmod(zone.position.x, HATCH_SPACING)
+	while x < zone.end.x:
+		var t0: float = clampf((zone.position.x - x) / h, 0.0, 1.0)
+		var t1: float = clampf((zone.end.x - x) / h, 0.0, 1.0)
+		if t1 > t0:
+			segments.append(Vector2(x + t0 * h, zone.end.y - t0 * h))
+			segments.append(Vector2(x + t1 * h, zone.end.y - t1 * h))
+		x += HATCH_SPACING
+	return segments
+
+
 func _draw_zone(track: Rect2) -> void:
 	var zone: Rect2 = get_zone_rect()
 	if zone.size.x <= 0.0:
 		return
 	var colors: Dictionary[StringName, Color] = ToolStyles.TIMING_ELUCUBRATION if _elucubration else _style
 	var zone_color: Color = colors[&"zone"]
-	# One flat rectangle: no stripes, no gradient, nothing that changes with time.
+	# One flat rectangle: no gradient, nothing that changes with time. Stripes only
+	# under elucubration.
 	draw_rect(zone, zone_color if _running else zone_color.darkened(0.45))
+	var hatch: PackedVector2Array = get_zone_hatch()
+	if not hatch.is_empty():
+		var hatch_color: Color = ToolStyles.TIMING_ELUCUBRATION[&"hatch"]
+		draw_multiline(hatch, hatch_color if _running else hatch_color.darkened(0.45), HATCH_WIDTH)
 	for x in [zone.position.x, zone.end.x]:
 		draw_line(Vector2(x, track.position.y - BORDER), Vector2(x, track.end.y + BORDER), _style[&"zone_edge"], 3.0)
 	var font: Font = get_theme_font(&"font", &"Button")

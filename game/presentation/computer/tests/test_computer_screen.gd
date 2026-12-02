@@ -696,19 +696,21 @@ func _off_palette(node: Node) -> Array:
 ## The zone is plain green at every level (comment of 2/12): one flat color, the
 ## action green of the palette. No stripes, no gradient, no shader, no shimmer: the
 ## color does not change with time nor while the width slides. Only its edges and its
-## label mark it besides the color.
+## label mark it besides the color. The diagonal hatch exists only under elucubration
+## (violet RUMINATION, decision of the team), covering the whole bar.
 func _test_zone_flat_green() -> void:
 	var screen: Control = await _session()
 	screen.size = SCREEN
 	await process_frame
 	var bar: Control = screen.get_node("%TimingBar")
-	_check(not bar.has_method(&"get_zone_hatch"), "the zone has no hatch pattern")
+	_check(bar.get_zone_hatch().is_empty(), "the normal zone has no hatch pattern")
 	for level in 4:
 		screen.set_tool_level(level)
 		var name: String = LEVEL_NAMES[level]
 		var style: Dictionary = ToolStyles.LEVELS[level]["timing"]
 		_check(style[&"zone"] == Palette.BUTTON, "%s: the zone is the action green of the palette, got %s" % [name, style[&"zone"]])
-		_check(not style.has(&"hatch"), "%s: the style has no hatch color" % name)
+		_check(not style.has(&"hatch"), "%s: the zone style has no hatch color" % name)
+		_check(bar.get_zone_hatch().is_empty(), "%s: no hatch on the normal zone" % name)
 		_check(bar.get_zone_color() == Palette.BUTTON, "%s: the painted zone is Palette.BUTTON" % name)
 		_check(_shaders_in(bar).is_empty() and bar.material == null, "%s: no material or shader on the bar" % name)
 		# The color is the same along time and while the width slides.
@@ -726,6 +728,18 @@ func _test_zone_flat_green() -> void:
 		for color in colors:
 			same = same and color == Palette.BUTTON
 		_check(same, "%s: no shimmer, the zone stays %s over time and while sliding" % [name, Palette.BUTTON])
+		_check(bar.get_zone_hatch().is_empty(), "%s: no hatch after the slide either" % name)
+		# Elucubration: violet with its hatch; back to flat green when it ends.
+		screen.set_elucubration_active(true)
+		var hatch: PackedVector2Array = bar.get_zone_hatch()
+		_check(bar.get_zone_color() == Palette.RUMINATION and hatch.size() >= 40, "%s: elucubration is violet with a hatch (%d points)" % [name, hatch.size()])
+		var track: Rect2 = bar.get_track_rect().grow(0.5)
+		var inside: bool = true
+		for point in hatch:
+			inside = inside and track.has_point(point)
+		_check(inside, "%s: the elucubration hatch stays inside the bar" % name)
+		screen.set_elucubration_active(false)
+		_check(bar.get_zone_color() == Palette.BUTTON and bar.get_zone_hatch().is_empty(), "%s: after elucubration the zone is flat green again" % name)
 	_check(_shaders_in(screen).is_empty(), "no shader anywhere on the computer screen")
 	screen.free()
 
@@ -1002,6 +1016,13 @@ func _test_elucubration() -> void:
 	_check(bar.get_zone_text() == "Elucubración: toda la barra vale", "elucubration is named, not only colored: '%s'" % bar.get_zone_text())
 	_check(hint.text != normal_hint and hint.text.contains("toda la barra"), "the hint says that the whole bar counts: '%s'" % hint.text)
 	_check(screen.get_zone().is_equal_approx(received), "the received zone is kept for later")
+	var hatch: PackedVector2Array = bar.get_zone_hatch()
+	var low: float = INF
+	var high: float = -INF
+	for point in hatch:
+		low = minf(low, point.x)
+		high = maxf(high, point.x)
+	_check(hatch.size() >= 40 and low <= track.position.x + 1.0 and high >= track.end.x - 1.0, "the hatch covers the whole bar (%d points, %.0f-%.0f)" % [hatch.size(), low, high])
 	# Outside the received zone Enter still only emits the position.
 	bar.advance(0.1)
 	_press(KEY_ENTER)
@@ -1039,6 +1060,7 @@ func _test_elucubration_styles() -> void:
 		_check(bar.is_elucubration() and bar.get_zone_rect().is_equal_approx(bar.get_track_rect()), "%s: whole bar valid" % name)
 		var figures: Dictionary = {
 			"elucubración/dock": [_contrast(e[&"zone"], dock.bg_color), 3.0],
+			"trama/elucubración": [_contrast(e[&"hatch"], e[&"zone"]), 1.8],
 			"cursor/elucubración (con contorno)": [maxf(_contrast(s[&"indicator"], e[&"zone"]), _contrast(outline, e[&"zone"])), 4.5],
 			"contorno/cursor": [_contrast(outline, s[&"indicator"]), 4.5],
 			"cursor gastado/contorno": [_contrast(s[&"indicator_spent"], outline), 3.0],
