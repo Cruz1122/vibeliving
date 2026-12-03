@@ -9,6 +9,10 @@ extends Control
 ## User decisions of 2/12: sleep and stress keep their effects of before 1/12, growing
 ## with the value (dark blue screen and eyelids; red edge glow, bar pulse and red tint
 ## at 100 %), and rumination shines only at 100 %, for a while.
+## Screen effects by well-being (#179): extreme sleep (from style.sleep_extreme_start)
+## adds slower, heavier eyelids and a darker vignette; dopamine flashes briefly each time
+## it reaches 100 %; a tick on the stress bar marks where the vibecoding zone shrinks;
+## and no overlay hides the band of the vibecoding timing bar (style.timing_band_*).
 
 ## The player asked for another quick access slot (wheel or keys 1-5). The HUD does not
 ## select it: the composition answers with [method set_selected_quick_slot].
@@ -24,6 +28,8 @@ const FIRST_DAY: int = 1
 const NO_SLOT: StringName = &""
 ## The rumination effect only plays at a full bar (decision of 1/12, not a tunable).
 const RUMINATION_FULL: float = 1.0
+## Dopamine "full" for its one-shot flash (#179), like the rumination threshold.
+const DOPAMINE_FULL: float = 1.0
 ## Distance of the notice to the top edge, and to whatever it has to dodge, at scale 1.
 const NOTICE_TOP: float = 24.0
 const NOTICE_GAP: float = 16.0
@@ -59,6 +65,11 @@ var _sleep_strength: float = 0.0
 var _blink_phase: float = 0.0
 var _stress_edge: float = 0.0
 var _stress_phase: float = 0.0
+var _sleep_extreme: float = 0.0
+var _dopamine_armed: bool = true
+var _dopamine_flash_left: float = 0.0
+var _dopamine_flash: float = 0.0
+var _dopamine_flashes: int = 0
 
 @onready var _stress_tint: ColorRect = $StressTint
 @onready var _sleep_tint: ColorRect = $SleepTint
@@ -130,6 +141,29 @@ func get_stress_edge_strength() -> float:
 ## Current strength (0-1) of the dark blue sleep effect.
 func get_sleep_effect_strength() -> float:
 	return _sleep_strength
+
+
+## Current strength (0-1) of the extreme sleep extra (slower, heavier eyelids and a
+## darker vignette), from style.sleep_extreme_start ("psicosis ficticia", #179).
+func get_sleep_extreme_strength() -> float:
+	return _sleep_extreme
+
+
+## True while the stress bar shows a value at or above style.stress_zone_penalty_start,
+## where the vibecoding zone shrinks (#179): its tick is lit.
+func is_stress_zone_marked() -> bool:
+	return _rows[STRESS_ID].is_marker_reached()
+
+
+## Current strength (0-1) of the brief dopamine flash at 100 % (#179).
+func get_dopamine_full_flash() -> float:
+	return _dopamine_flash
+
+
+## How many times dopamine reached 100 % (once per reach; with reduce_motion it counts
+## but does not flash).
+func get_dopamine_full_count() -> int:
+	return _dopamine_flashes
 
 
 ## How many times the rumination sparkles have appeared (once per reach of 100 %, when
@@ -354,6 +388,22 @@ func _refresh_level(bar_id: StringName) -> void:
 		if value < RUMINATION_FULL:
 			_sparkle_armed = true  # Re-arm only after the bar drops below 100 %.
 		_rows[bar_id].set_full_effect(value >= RUMINATION_FULL)
+	elif bar_id == DOPAMINE_ID:
+		_refresh_dopamine_full(value)
+
+
+## One brief flash each time dopamine reaches 100 %; it re-arms only after the value
+## drops below 100 %, like the rumination sparkles.
+func _refresh_dopamine_full(value: float) -> void:
+	if value < DOPAMINE_FULL:
+		_dopamine_armed = true
+		return
+	if not _dopamine_armed:
+		return
+	_dopamine_armed = false
+	_dopamine_flashes += 1
+	if not style.reduce_motion:
+		_dopamine_flash_left = maxf(style.dopamine_full_flash_seconds, 0.01)
 
 
 ## The sparkles follow the rumination row: they burst when the bar shows 100 % and leave
@@ -438,18 +488,25 @@ func _process_stress(delta: float) -> void:
 
 
 ## As before 1/12: from style.sleep_effect_start the screen goes dark blue and the
-## eyelids droop slowly, more as sleep grows.
+## eyelids droop slowly, more as sleep grows. From style.sleep_extreme_start (#179) the
+## eyelids droop slower and stay heavier and the vignette gets darker.
 func _process_sleep(delta: float) -> void:
-	var target: float = _ramp(_values[SLEEP_ID], style.sleep_effect_start)
+	var value: float = _values[SLEEP_ID]
+	var target: float = _ramp(value, style.sleep_effect_start)
 	_sleep_strength = move_toward(_sleep_strength, target, delta * style.sleep_fade_speed)
+	var extreme_target: float = 1.0 if value >= style.sleep_extreme_start else 0.0
+	_sleep_extreme = move_toward(_sleep_extreme, extreme_target, delta * style.sleep_fade_speed)
 	var eyelid: float = 0.0
 	if not style.reduce_motion and _sleep_strength > 0.0:
-		_blink_phase += delta / style.sleep_blink_period
-		var droop: float = 0.55 + 0.45 * sin(_blink_phase * TAU)
+		_blink_phase += delta / (style.sleep_blink_period * (1.0 + style.sleep_extreme_slowdown * _sleep_extreme))
+		# The swing shrinks at extreme sleep, so the lids hang lower on average.
+		var swing: float = 0.45 * (1.0 - 0.5 * _sleep_extreme)
+		var droop: float = 1.0 - swing + swing * sin(_blink_phase * TAU)
 		eyelid = style.sleep_eyelid_max * _sleep_strength * _sleep_strength * droop
 	var material := _sleep_tint.material as ShaderMaterial
 	material.set_shader_parameter(&"strength", _sleep_strength)
 	material.set_shader_parameter(&"eyelid", eyelid)
+	material.set_shader_parameter(&"edge_alpha", style.sleep_tint_edge_alpha + style.sleep_extreme_edge_boost * _sleep_extreme)
 	_sleep_tint.visible = _sleep_strength > 0.001
 
 
@@ -470,6 +527,12 @@ func _ramp(value: float, start: float) -> float:
 func _process_dopamine(delta: float) -> void:
 	var target: float = _ramp(_values[DOPAMINE_ID], style.dopamine_screen_start)
 	_dopamine_strength = move_toward(_dopamine_strength, target, delta * style.dopamine_fade_speed)
+	# Flash at 100 %: rises and falls once over dopamine_full_flash_seconds.
+	if style.reduce_motion:
+		_dopamine_flash_left = 0.0
+	_dopamine_flash_left = maxf(_dopamine_flash_left - delta, 0.0)
+	var flash_t: float = 1.0 - _dopamine_flash_left / maxf(style.dopamine_full_flash_seconds, 0.01)
+	_dopamine_flash = sin(PI * flash_t) if _dopamine_flash_left > 0.0 else 0.0
 	_dopamine_aura.visible = _dopamine_strength > 0.001
 	if not _dopamine_aura.visible:
 		return
@@ -478,7 +541,7 @@ func _process_dopamine(delta: float) -> void:
 	if not still:
 		_dopamine_time += delta
 		_breath_phase += delta / style.dopamine_breath_period
-		breath = 0.5 + 0.5 * sin(_breath_phase * TAU)
+		breath = lerpf(0.5 + 0.5 * sin(_breath_phase * TAU), 1.0, _dopamine_flash)
 		_wave_phase += delta * lerpf(style.dopamine_wave_speed_min, style.dopamine_wave_speed_max, _dopamine_strength)
 	var material := _dopamine_aura.material as ShaderMaterial
 	material.set_shader_parameter(&"strength", _dopamine_strength)
@@ -488,7 +551,9 @@ func _process_dopamine(delta: float) -> void:
 	# reduce_motion is read every frame, so the options menu can toggle it live.
 	material.set_shader_parameter(&"aura_speed", 0.0 if still else style.dopamine_aura_speed)
 	material.set_shader_parameter(&"chromatic_px", 0.0 if still else style.dopamine_chromatic_px)
-	material.set_shader_parameter(&"wave_glow", 0.0 if still else style.dopamine_wave_glow)
+	var boost: float = 1.0 + style.dopamine_full_flash_boost * _dopamine_flash
+	material.set_shader_parameter(&"edge_alpha", minf(style.dopamine_aura_alpha * boost, 1.0))
+	material.set_shader_parameter(&"wave_glow", 0.0 if still else style.dopamine_wave_glow * boost)
 
 
 func _apply_style() -> void:
@@ -507,6 +572,11 @@ func _apply_style() -> void:
 	dopamine_material.set_shader_parameter(&"wave_count", style.dopamine_wave_count)
 	dopamine_material.set_shader_parameter(&"wave_width", style.dopamine_wave_width)
 	dopamine_material.set_shader_parameter(&"wave_softness", style.dopamine_wave_softness)
+	for overlay: ColorRect in [_stress_tint, _sleep_tint, _dopamine_aura]:
+		var overlay_material := overlay.material as ShaderMaterial
+		overlay_material.set_shader_parameter(&"band_top", style.timing_band_top)
+		overlay_material.set_shader_parameter(&"band_bottom", style.timing_band_bottom)
+		overlay_material.set_shader_parameter(&"band_max_alpha", style.timing_band_max_alpha)
 	_sparkles.amount = style.rumination_sparkle_amount
 	_sparkles.lifetime = style.rumination_sparkle_lifetime
 	_sparkles.self_modulate.a = style.rumination_sparkle_alpha
@@ -515,6 +585,7 @@ func _apply_style() -> void:
 	_sparkles.color_initial_ramp = _make_sparkle_palette(style.rumination_sparkle_colors)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)
+	_rows[STRESS_ID].set_marker(style.stress_zone_penalty_start)
 	for bar_id in DANGER_IDS:
 		_refresh_level(bar_id)  # the alert level comes from the style
 	_balance().apply_style(style)

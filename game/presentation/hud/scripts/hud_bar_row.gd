@@ -7,6 +7,8 @@ extends HBoxContainer
 ## user 2/12); FULL_SHINE plays for a while when the HUD turns it on and the bar shows
 ## 100 % (rumination; nothing of it below 100 %, not even while climbing). Sleep has no
 ## bar effect (its effect is on the screen). The icons keep their first colors.
+## A row can also draw a thin tick at a threshold, lit once the shown value reaches it
+## (stress: where the vibecoding zone starts shrinking, #179). Colors do not change.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
@@ -39,6 +41,8 @@ var _material: ShaderMaterial
 var _time: float = 0.0
 var _phase: float = 0.0
 var _intensity: float = 0.0
+var _marker: float = -1.0
+var _marker_reached: bool = false
 
 @onready var _icon: Control = $Icon
 @onready var _name_label: Label = $Name
@@ -69,6 +73,7 @@ func apply_style(style: HudStyle) -> void:
 		_percent_label.add_theme_font_size_override(&"font_size", style.percent_font_size)
 		if effect == Effect.RAINBOW:
 			_material.set_shader_parameter(&"fill_gradient", style.make_iridescent_texture())
+		_refresh_marker()
 
 
 ## Moves the shown value to [param target] over [param duration] seconds (0 = instant).
@@ -101,6 +106,22 @@ func is_critical() -> bool:
 
 func is_alert() -> bool:
 	return _alert
+
+
+## Draws a thin tick across the track at [param at] (0-1); a negative value removes it.
+## The tick is faint below it and lit once the shown value reaches it.
+func set_marker(at: float) -> void:
+	_marker = at if at >= 0.0 else -1.0
+	_refresh_marker()
+
+
+func get_marker() -> float:
+	return _marker
+
+
+## True while the shown value is at or above the tick.
+func is_marker_reached() -> bool:
+	return _marker_reached
 
 
 ## Allows the FULL_SHINE effect (the HUD does it only at 100 %). It starts when the bar
@@ -240,6 +261,18 @@ func _apply(value: float) -> void:
 	_material.set_shader_parameter(&"value", value)
 	_percent_label.text = "%d%%" % roundi(value * 100.0)
 	_update_full()
+	_refresh_marker()
+
+
+func _refresh_marker() -> void:
+	_marker_reached = _marker >= 0.0 and _shown >= _marker - 0.0001
+	if _material == null:
+		return
+	_material.set_shader_parameter(&"tick_pos", _marker)
+	_material.set_shader_parameter(&"tick_color", Palette.BAR_BORDER)
+	var dim: float = _style.stress_zone_tick_dim_alpha if _style != null else 0.35
+	var lit: float = _style.stress_zone_tick_lit_alpha if _style != null else 0.95
+	_material.set_shader_parameter(&"tick_alpha", lit if _marker_reached else dim)
 
 
 func _refresh_fill() -> void:

@@ -16,7 +16,8 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Size of the percentage drawn inside each bar.
 @export_range(10, 40, 1) var percent_font_size: int = 18
 ## Turns off every moving effect (dopamine iridescence, aurora flow, waves, chromatic
-## aberration, stress pulse, eyelids, rumination shine, sparkles, spinning models).
+## aberration, stress pulse, eyelids, dopamine flash at 100 %, rumination shine,
+## sparkles, spinning models).
 ## Still tints and glows stay, so the information is still shown.
 @export var reduce_motion: bool = false
 ## Kept for R2/R5 (danger level of sleep and stress). It changes nothing on screen: the
@@ -86,6 +87,11 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.5, 20.0, 0.1) var dopamine_breath_period: float = 5.0
 ## How fast the effect fades in or out (strength per second).
 @export_range(0.1, 100.0, 0.1) var dopamine_fade_speed: float = 1.0
+## Brief brightening of the aura and its waves each time the bar reaches 100 % (#179).
+## It plays once and comes back only after the bar drops below 100 %; reduce_motion
+## skips it. # PROVISIONAL (R5: dopamine at 100 %)
+@export_range(0.1, 5.0, 0.05) var dopamine_full_flash_seconds: float = 1.2
+@export_range(0.0, 2.0, 0.05) var dopamine_full_flash_boost: float = 0.6
 
 @export_group("Stress")
 ## Stress value at or above which the red tint is shown. From the GCD: 100 %.
@@ -110,6 +116,13 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export var stress_pulse_color: Color = Color(0.85, 0.0, 0.05)
 ## How far the bar moves toward stress_pulse_color at the peak of a beat (at 100 %).
 @export_range(0.0, 1.0, 0.01) var stress_pulse_redden: float = 0.85
+## Stress value from which the vibecoding zone shrinks (#179; the rule belongs to R2,
+## #122). A thin tick marks it on the stress bar track, faint below it and lit once the
+## bar reaches it; the bar keeps its colors and icon. # PROVISIONAL (R2 #122, R5)
+@export_range(0.0, 1.0, 0.01) var stress_zone_penalty_start: float = 0.7
+## Opacity of the tick below and at or above stress_zone_penalty_start.
+@export_range(0.0, 1.0, 0.01) var stress_zone_tick_dim_alpha: float = 0.35
+@export_range(0.0, 1.0, 0.01) var stress_zone_tick_lit_alpha: float = 0.95
 
 @export_group("Sleep")
 ## Sleep value where the screen starts going dark blue. Effect grows up to 100 %.
@@ -123,6 +136,26 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.5, 20.0, 0.1) var sleep_blink_period: float = 4.0
 ## How fast the sleep effect fades in or out (strength per second).
 @export_range(0.1, 10.0, 0.1) var sleep_fade_speed: float = 1.5
+## Extreme sleep ("psicosis ficticia", sleep of 90 or more, #179): on top of the effect
+## above, the eyelids droop slower and heavier and the dark vignette deepens.
+## # PROVISIONAL (R5/R2: fictional psychosis threshold)
+@export_range(0.0, 1.0, 0.01) var sleep_extreme_start: float = 0.9
+## Extra edge opacity of the dark blue vignette at extreme sleep.
+@export_range(0.0, 1.0, 0.01) var sleep_extreme_edge_boost: float = 0.3
+## How much longer one eyelid cycle lasts at extreme sleep (0.5 = 50 % slower).
+@export_range(0.0, 3.0, 0.05) var sleep_extreme_slowdown: float = 0.5
+
+@export_group("Vibecoding timing bar")
+## Band of the screen (fraction of its height, from the top) where the computer screen
+## draws the vibecoding timing bar while it is shown full screen (#179: no effect may
+## hide it). Estimated from computer_screen.tscn (#134): a 1600x1000 monitor centered
+## on 1920x1080 with the bar in its bottom dock, about 77 %-90 % of the height; the
+## band adds a margin. Inside it the sleep, stress and dopamine overlays are capped at
+## timing_band_max_alpha, the lower eyelid never enters it and the dopamine color split
+## is off. # PROVISIONAL (R4/R1: move it if the computer screen layout changes)
+@export_range(0.0, 1.0, 0.01) var timing_band_top: float = 0.72
+@export_range(0.0, 1.0, 0.01) var timing_band_bottom: float = 0.94
+@export_range(0.0, 1.0, 0.01) var timing_band_max_alpha: float = 0.45
 
 @export_group("Rumination at 100 %")
 ## Seconds the shine of the full bar lasts each time it reaches 100 % (then it fades;
