@@ -45,8 +45,12 @@ const LEVEL_STAGES: Dictionary[StringName, StringName] = {
 	&"senior": &"enterprise",
 }
 const CANDIDATES_PER_DAY: int = 3
-## Coordination and acquisition roles arrive with Enterprise policies (#124).
+## Staff roles (EMP-002, OQ-37). Coordination and acquisition arrive with
+## Enterprise policies (#124); they do not produce work units.
 const ROLE_DEVELOPMENT: StringName = &"development"
+const ROLE_COORDINATION: StringName = &"coordination"
+const ROLE_ACQUISITION: StringName = &"acquisition"
+const ROLES: Array[StringName] = [ROLE_DEVELOPMENT, ROLE_COORDINATION, ROLE_ACQUISITION]
 
 ## Workday in minutes since midnight (OQ-34): from 09:00 to a departure
 ## between 17:00 and 19:00, in 30-minute steps set by discipline.
@@ -220,9 +224,11 @@ func get_candidates() -> Array[Dictionary]:
 	for id in candidates:
 		var archetype: EmployeeArchetypeData = candidates[id]
 		result.append({
-			"id": id, "display_name": archetype.display_name, "role": ROLE_DEVELOPMENT,
+			"id": id, "display_name": archetype.display_name, "role": _role_for(archetype),
 			"level": archetype.level, "salary": archetype.daily_salary,
-			"attributes": _attributes(archetype.productivity, archetype.discipline, archetype.scrolltok_dependency),
+			"attributes": _attributes(
+				archetype.productivity, archetype.social, archetype.discipline, archetype.scrolltok_dependency
+			),
 		})
 	return result
 
@@ -245,7 +251,7 @@ func hire(candidate_id: StringName, station_id: StringName = NONE) -> StringName
 	var employee_id: StringName = StringName("employee_%d" % _next_employee)
 	_next_employee += 1
 	_hired_today.append(candidate_id)
-	_employees[employee_id] = EmployeeState.create(archetype, station, _vitals_config)
+	_employees[employee_id] = EmployeeState.create(archetype, station, _vitals_config, _role_for(archetype))
 	team_changed.emit()
 	return employee_id
 
@@ -257,6 +263,8 @@ func assign(employee_id: StringName, project_id: StringName) -> bool:
 	var employee: EmployeeState = _employees.get(employee_id)
 	if employee == null:
 		return _warn("unknown employee '%s'" % employee_id)
+	if project_id != NONE and not employee.is_development():
+		return _warn("employee '%s' has a non-development role" % employee_id)
 	if project_id != NONE and _contracts.get_status(project_id) != ContractsState.STATUS_ACTIVE:
 		return _warn("project '%s' is not active" % project_id)
 	employee.project_id = project_id
@@ -281,7 +289,7 @@ func get_employees() -> Array[Dictionary]:
 	for id in _employees:
 		var employee: EmployeeState = _employees[id]
 		result.append({
-			"id": id, "display_name": employee.display_name, "role": ROLE_DEVELOPMENT,
+			"id": id, "display_name": employee.display_name, "role": employee.role,
 			"level": employee.level, "salary": employee.salary,
 			"station_id": employee.station_id, "project_id": employee.project_id,
 			"status": _status(employee),
@@ -327,6 +335,52 @@ func get_employee_stress_points(employee_id: StringName) -> float:
 		_warn("unknown employee '%s'" % employee_id)
 		return 0.0
 	return employee.get_stress_points()
+
+
+## Role of an employee, or `&""` for an unknown one (EMP-002).
+func get_employee_role(employee_id: StringName) -> StringName:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		_warn("unknown employee '%s'" % employee_id)
+		return NONE
+	return employee.role
+
+
+## Social skill in [0, 1], 0.5 when the employee is unknown or the data omits it
+## (EMP-005, OQ-41). Policies use it to pick the decision maker (#124).
+func get_employee_social_skill(employee_id: StringName) -> float:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		_warn("unknown employee '%s'" % employee_id)
+		return 0.5
+	return clampf(employee.social, 0.0, 1.0)
+
+
+## True while the employee is in the distracted state (EMP-014).
+func is_employee_distracted(employee_id: StringName) -> bool:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		return false
+	return employee.distracted
+
+
+## Employees with [param role], in hire order.
+func get_employees_by_role(role: StringName) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for employee in get_employees():
+		if employee["role"] == role:
+			result.append(employee)
+	return result
+
+
+## Developers without a project, in hire order. Policies assign offers to them
+## (#124); the rest of the staff is not a production candidate.
+func get_free_developers() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for employee in get_employees():
+		if employee["role"] == ROLE_DEVELOPMENT and employee["project_id"] == NONE:
+			result.append(employee)
+	return result
 
 
 ## Provisional bar, experience and quality rates used by this state.
@@ -538,6 +592,9 @@ func _work(employee: EmployeeState) -> void:
 	if stop <= start:
 		return
 	var hours: float = float(stop - start) / MINUTES_PER_HOUR
+	if not employee.is_development():
+		_work_non_development(employee, hours)
+		return
 	var late_project: bool = (
 		employee.project_id != NONE
 		and _contracts.get_status(employee.project_id) == ContractsState.STATUS_LATE
@@ -563,10 +620,24 @@ func _work(employee: EmployeeState) -> void:
 	employee.finish_work_hour(_vitals_config, was_distracted, late_project, hours)
 
 
+## Coordination and acquisition employees do not vibecode: they still work the
+## shift, get distracted and tick their bars and experience, but add no work
+## units and have no assigned project (OQ-37).
+func _work_non_development(employee: EmployeeState, hours: float) -> void:
+	var was_distracted: bool = false
+	if _is_observed(employee):
+		employee.distracted = false
+	else:
+		employee.distracted = _distraction_roll.call(_distraction_chance(employee))
+		was_distracted = employee.distracted
+	employee.finish_work_hour(_vitals_config, was_distracted, false, hours)
+
+
 func _can_produce(employee: EmployeeState) -> bool:
 	var station: Dictionary = _stations.get(employee.station_id, {})
 	return (
-		not station.is_empty()
+		employee.is_development()
+		and not station.is_empty()
 		and station["tier"] != CONTINGENCY_TIER
 		and employee.project_id != NONE
 		and _contracts.get_status(employee.project_id) == ContractsState.STATUS_ACTIVE
@@ -576,6 +647,8 @@ func _can_produce(employee: EmployeeState) -> bool:
 func _status(employee: EmployeeState) -> StringName:
 	if _minute < WORK_START_MINUTE or _minute >= _departure_minute(employee):
 		return STATUS_OFF_SHIFT
+	if not employee.is_development():
+		return STATUS_DISTRACTED if employee.distracted else STATUS_WORKING
 	if employee.project_id != NONE and _contracts.get_status(employee.project_id) == ContractsState.STATUS_LATE:
 		return STATUS_WORKING
 	if not _can_produce(employee):
@@ -602,20 +675,67 @@ func _roll(chance: float) -> bool:
 	return _rng.randf() < chance
 
 
-## Candidate id -> preset for the current day. The eligible presets rotate
-## with the day; a candidate hired today stays off the list.
+## Candidate id -> preset for the current day. Startup rotates the developer
+## presets; Enterprise always offers one coordination, one acquisition and one
+## rotating developer, because both policy roles must be hireable (OQ-37). A
+## candidate hired today stays off the list.
 func _candidates() -> Dictionary[StringName, EmployeeArchetypeData]:
 	var eligible: Array[EmployeeArchetypeData] = []
 	for archetype in ARCHETYPES:
 		if _progression.has_reached(LEVEL_STAGES[archetype.level]):
 			eligible.append(archetype)
 	var result: Dictionary[StringName, EmployeeArchetypeData] = {}
+	if _progression.get_stage() == CompanyProgression.STAGE_ENTERPRISE:
+		var chosen: Array[EmployeeArchetypeData] = []
+		var coordination: EmployeeArchetypeData = _archetype_by_id(&"coordinador_reuniones")
+		var acquisition: EmployeeArchetypeData = _archetype_by_id(&"experto_parecer_productivo")
+		if coordination != null:
+			chosen.append(coordination)
+		if acquisition != null:
+			chosen.append(acquisition)
+		var developers: Array[EmployeeArchetypeData] = []
+		for archetype in eligible:
+			if archetype.id != &"coordinador_reuniones" and archetype.id != &"experto_parecer_productivo":
+				developers.append(archetype)
+		if not developers.is_empty():
+			chosen.append(developers[(_day - FIRST_DAY) % developers.size()])
+		for archetype in chosen:
+			_add_candidate(result, archetype)
+		return result
 	for offset in mini(CANDIDATES_PER_DAY, eligible.size()):
-		var archetype: EmployeeArchetypeData = eligible[(_day + offset) % eligible.size()]
-		var id: StringName = StringName("candidate_%d_%s" % [_day, archetype.id])
-		if not _hired_today.has(id):
-			result[id] = archetype
+		_add_candidate(result, eligible[(_day + offset) % eligible.size()])
 	return result
+
+
+func _add_candidate(
+	result: Dictionary[StringName, EmployeeArchetypeData],
+	archetype: EmployeeArchetypeData
+) -> void:
+	var id: StringName = StringName("candidate_%d_%s" % [_day, archetype.id])
+	if not _hired_today.has(id):
+		result[id] = archetype
+
+
+func _archetype_by_id(archetype_id: StringName) -> EmployeeArchetypeData:
+	for archetype in ARCHETYPES:
+		if archetype.id == archetype_id:
+			return archetype
+	return null
+
+
+## Role a candidate is hired into. Startup and Freelancer only offer
+## developers; Enterprise splits the meeting coordinator and the productivity
+## expert into the coordination and acquisition roles (OQ-37).
+func _role_for(archetype: EmployeeArchetypeData) -> StringName:
+	if _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE:
+		return ROLE_DEVELOPMENT
+	match archetype.id:
+		&"coordinador_reuniones":
+			return ROLE_COORDINATION
+		&"experto_parecer_productivo":
+			return ROLE_ACQUISITION
+		_:
+			return ROLE_DEVELOPMENT
 
 
 func _occupied_stations() -> Dictionary[StringName, bool]:
@@ -633,9 +753,10 @@ func _free_station_ids() -> Array[StringName]:
 	return free
 
 
-static func _attributes(productivity: float, discipline: float, scrolltok: float) -> Dictionary:
+static func _attributes(productivity: float, social: float, discipline: float, scrolltok: float) -> Dictionary:
 	return {
 		"productivity": roundi(productivity * ATTRIBUTE_SCALE),
+		"social": roundi(social * ATTRIBUTE_SCALE),
 		"discipline": roundi(discipline * ATTRIBUTE_SCALE),
 		"scrolltok": roundi(scrolltok * ATTRIBUTE_SCALE),
 	}

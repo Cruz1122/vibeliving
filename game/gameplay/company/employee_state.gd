@@ -9,13 +9,19 @@ extends RefCounted
 
 const WARNING_PREFIX: String = "EmployeeState"
 const ATTRIBUTE_SCALE: float = 100.0
+const ROLE_DEVELOPMENT: StringName = &"development"
+const ROLE_COORDINATION: StringName = &"coordination"
+const ROLE_ACQUISITION: StringName = &"acquisition"
+const ROLES: Array[StringName] = [ROLE_DEVELOPMENT, ROLE_COORDINATION, ROLE_ACQUISITION]
 
 const SAVE_FIELDS: Dictionary[String, int] = {
 	"name": TYPE_STRING,
 	"level": TYPE_STRING_NAME,
+	"role": TYPE_STRING_NAME,
 	"salary": TYPE_INT,
 	"rate": TYPE_FLOAT,
 	"productivity": TYPE_FLOAT,
+	"social": TYPE_FLOAT,
 	"discipline": TYPE_FLOAT,
 	"scrolltok": TYPE_FLOAT,
 	"station": TYPE_STRING_NAME,
@@ -30,9 +36,11 @@ const SAVE_FIELDS: Dictionary[String, int] = {
 
 var display_name: String = ""
 var level: StringName = &"junior"
+var role: StringName = ROLE_DEVELOPMENT
 var salary: int = 0
 var work_units_per_hour: float = 4.0
 var productivity: float = 0.5
+var social: float = 0.5
 var discipline: float = 0.5
 var scrolltok: float = 0.5
 var station_id: StringName = &""
@@ -62,18 +70,26 @@ func _init(config: EmployeeVitalsConfig = null) -> void:
 static func create(
 	archetype: EmployeeArchetypeData,
 	station_id: StringName,
-	config: EmployeeVitalsConfig
+	config: EmployeeVitalsConfig,
+	role: StringName = ROLE_DEVELOPMENT
 ) -> EmployeeState:
 	var employee: EmployeeState = EmployeeState.new(config)
 	employee.display_name = archetype.display_name
 	employee.level = archetype.level
+	employee.role = role
 	employee.salary = archetype.daily_salary
 	employee.work_units_per_hour = archetype.work_units_per_hour
 	employee.productivity = archetype.productivity
+	employee.social = archetype.social
 	employee.discipline = archetype.discipline
 	employee.scrolltok = archetype.scrolltok_dependency
 	employee.station_id = station_id
 	return employee
+
+
+## True for the role that vibecodes and produces project work (EMP-002).
+func is_development() -> bool:
+	return role == ROLE_DEVELOPMENT
 
 
 func get_bar_value(bar_id: StringName) -> float:
@@ -109,9 +125,15 @@ func get_stress_points() -> float:
 	return vitals.get_bar_value(&"stress") * 100.0
 
 
-## State factor of the rumination buff for the hour that starts now.
+## State factor of the rumination buff for the hour that starts now. A bar that
+## is already full counts even when no buff was scheduled, so a loaded or
+## externally filled state never loses the effect.
 func get_productivity_multiplier(config: EmployeeVitalsConfig) -> float:
-	return config.rumination_productivity_multiplier if rumination_buff_hours > 0 else 1.0
+	if config.rumination_buff_hours <= 0:
+		return 1.0
+	if rumination_buff_hours > 0 or is_equal_approx(get_bar_value(&"rumination"), 1.0):
+		return config.rumination_productivity_multiplier
+	return 1.0
 
 
 ## Applies one worked hour to the bars, experience and daily counters. A full
@@ -122,6 +144,10 @@ func finish_work_hour(
 	late_project: bool,
 	hours: float
 ) -> void:
+	var buff_active: bool = (
+		config.rumination_buff_hours > 0
+		and (rumination_buff_hours > 0 or is_equal_approx(get_bar_value(&"rumination"), 1.0))
+	)
 	shift_hours += hours
 	if was_distracted:
 		distracted_hours += hours
@@ -133,8 +159,8 @@ func finish_work_hour(
 		adjust_bar_value(&"rumination", config.rumination_per_hour_working * hours)
 		experience += config.experience_per_hour * hours
 	adjust_bar_value(&"sleep", config.sleep_per_hour_workday * hours)
-	if rumination_buff_hours > 0:
-		rumination_buff_hours -= 1
+	if buff_active:
+		rumination_buff_hours = maxi(rumination_buff_hours - 1, 0)
 		if rumination_buff_hours == 0:
 			set_bar_value(&"rumination", 0.0)
 	if not was_distracted and rumination_buff_hours == 0 and is_equal_approx(get_bar_value(&"rumination"), 1.0):
@@ -173,6 +199,7 @@ func start_new_day() -> void:
 func get_attributes() -> Dictionary:
 	return {
 		"productivity": roundi(productivity * ATTRIBUTE_SCALE),
+		"social": roundi(social * ATTRIBUTE_SCALE),
 		"discipline": roundi(discipline * ATTRIBUTE_SCALE),
 		"scrolltok": roundi(scrolltok * ATTRIBUTE_SCALE),
 	}
@@ -182,9 +209,11 @@ func to_save() -> Dictionary:
 	return {
 		"name": display_name,
 		"level": level,
+		"role": role,
 		"salary": salary,
 		"rate": work_units_per_hour,
 		"productivity": productivity,
+		"social": social,
 		"discipline": discipline,
 		"scrolltok": scrolltok,
 		"station": station_id,
@@ -205,23 +234,27 @@ func from_save(data: Dictionary) -> bool:
 		return _reject("wrong fields")
 	if data["salary"] < 0 or data["rumination_buff_hours"] < 0:
 		return _reject("salary and buff hours cannot be negative")
-	for field: String in ["rate", "productivity", "discipline", "scrolltok", "experience", "distracted_hours", "shift_hours"]:
+	for field: String in ["rate", "productivity", "social", "discipline", "scrolltok", "experience", "distracted_hours", "shift_hours"]:
 		var value: float = data[field]
 		if not is_finite(value) or value < 0.0:
 			return _reject("field '%s' must be finite and non-negative" % field)
-	for field: String in ["productivity", "discipline", "scrolltok"]:
+	for field: String in ["productivity", "social", "discipline", "scrolltok"]:
 		if float(data[field]) > 1.0:
 			return _reject("field '%s' must be within [0, 1]" % field)
 	if not EmployeeArchetypeData.VALID_LEVELS.has(data["level"]):
 		return _reject("unknown level '%s'" % [data["level"]])
+	if not ROLES.has(data["role"]):
+		return _reject("unknown role '%s'" % [data["role"]])
 	var restored_vitals: VitalsState = VitalsState.new()
 	if not restored_vitals.from_save(data["vitals"]):
 		return _reject("invalid vitals")
 	display_name = data["name"]
 	level = data["level"]
+	role = data["role"]
 	salary = data["salary"]
 	work_units_per_hour = data["rate"]
 	productivity = data["productivity"]
+	social = data["social"]
 	discipline = data["discipline"]
 	scrolltok = data["scrolltok"]
 	station_id = data["station"]
