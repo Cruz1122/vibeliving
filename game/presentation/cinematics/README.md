@@ -92,7 +92,7 @@ Los modelos 3D son de R3 (equipo del proyecto) y llegan por inyección; lo demá
 
 ## Introducción S01 «la renuncia» (#183, `intro_cinematic.tscn`)
 
-GDD 1.1.0: Tabla 25 (S01), Tabla 26, §1.1, §3.2.1. Requisitos: NAR-003, NAR-004, NAR-015, NAR-016, AST-043. Guion: `intro_script.tres` de la PR #214 (#194), aquí copiado en `scripts/intro_script_stub.gd` hasta que R1 inyecte el real.
+GDD 1.1.0: Tabla 25 (S01), Tabla 26, §1.1, §3.2.1. Requisitos: NAR-003, NAR-004, NAR-015, NAR-016, AST-043. Guion: `intro_script.tres` de la PR #214 (#194), aquí copiado en `scripts/intro_script_stub.gd` hasta que R1 inyecte el real. Por el comentario de Camilo (2/12) el stub ajusta las líneas 1, 2, 3, 5 y 9 para que quede claro que es un recién graduado en su primer trabajo de pocos meses, sin plata y explotado; R5 debe pasarlas a `intro_script.tres`.
 
 Misma técnica y aspecto que la secuencia final: decorados 3D low poly animados en un `SubViewport` propio, personajes de R3 inyectados con `set_model_library` (primitivas si falta un id), viñeta, subtítulos abajo, fundido desde negro al cambiar de decorado y corte entre planos del mismo decorado. **Sin partículas.** Bloquea la entrada igual que el final.
 
@@ -107,7 +107,7 @@ Misma técnica y aspecto que la secuencia final: decorados 3D low poly animados 
 
 Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa el último plano):
 
-1. `burosoft_desk:0` — el protagonista en su cubículo, con el diploma «Ingeniería de Sistemas» y el carné de BuroSoft (los tres datos de NAR-015 van en el subtítulo).
+1. `burosoft_desk:0` — el protagonista en el cubículo de su **primer empleo**, con el diploma «Ingeniería de Sistemas · Promoción 2026» (recién graduado) y el carné de BuroSoft (los tres datos de NAR-015 van en el subtítulo: recién graduado, veinteañero y su única experiencia laboral, tres meses en BuroSoft).
 2. `burosoft_floor:0` — la oficina de BuroSoft de noche: todos tecleando, el reloj pasadas las siete, el letrero «¡AQUÍ SOMOS FAMILIA!» y el exjefe vigilando de brazos cruzados.
 3. `burosoft_floor:1` — el exjefe junto al escritorio del protagonista, hablando.
 4. `burosoft_desk:1` — el monitor con un chat de «Asistente IA» que escribe las respuestas.
