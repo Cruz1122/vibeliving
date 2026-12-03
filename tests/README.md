@@ -50,6 +50,15 @@ func _initialize() -> void:
 	quit(0)
 ```
 
+## Running a single integration test
+
+`tools/validate_godot.py` already runs every `test_*.gd` script. To iterate on one test, run it directly:
+
+- **World interaction & FPS controller (`#44`):**
+  ```bash
+  godot --headless --path . -s res://tests/integration/test_world_interaction.gd
+  ```
+
 ## Excluding a scene under construction
 
 If a specific `.tscn` scene is actively under construction and cannot yet open standalone, exclude only that scene with a mandatory non-empty issue/reason. Exclusions never suppress errors in other scenes and never skip `test_*.gd` scripts.
