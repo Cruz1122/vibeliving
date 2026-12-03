@@ -1,0 +1,263 @@
+extends SceneTree
+## Headless unit test for the contracts state module (#116).
+##
+## Run with:
+##   godot --headless --path . -s res://game/gameplay/contracts/tests/test_contracts_state.gd
+
+const ContractsStateScript: GDScript = preload("res://game/gameplay/contracts/contracts_state.gd")
+const EconomyStateScript: GDScript = preload("res://game/gameplay/economy/economy_state.gd")
+
+const INTRO_ID: StringName = &"contract_intro"
+const REGULAR_ID: StringName = &"contract_regular"
+const CLIENTS_ID: StringName = &"contract_clients"
+const UNKNOWN_ID: StringName = &"contract_unknown"
+
+const CLIENT_INTRO: StringName = &"client_intro"
+const CLIENT_REGULAR: StringName = &"client_regular"
+
+const EXIT_SUCCESS_CODE: int = 0
+const EXIT_FAILURE_CODE: int = 1
+
+
+var _failures: int = 0
+var _status_events: Array = []
+var _meetings: Array[StringName] = []
+
+
+func _initialize() -> void:
+	_test_new_state_is_empty()
+	_test_intro_contract_pays_once()
+	_test_work_caps_and_ready_state()
+	_test_full_work_with_low_quality()
+	_test_deadline_marks_late()
+	_test_late_delivery_is_allowed()
+	_test_meeting_only_after_sawing_unlock()
+	_test_invalid_transitions_are_rejected()
+	_test_cancel_and_lost_states()
+	_test_contract_view_exposes_the_collaborator_api()
+	_test_instances_are_independent()
+
+	if _failures == 0:
+		print("PASS test_contracts_state")
+	else:
+		printerr("FAIL test_contracts_state: %d failure(s)" % _failures)
+	quit(EXIT_FAILURE_CODE if _failures > 0 else EXIT_SUCCESS_CODE)
+
+
+func _new_state() -> ContractsState:
+	_status_events.clear()
+	_meetings.clear()
+	var contracts: ContractsState = ContractsStateScript.new({
+		"sawing_unlock_day": 3,
+		"starting_quality": 80.0,
+	})
+	contracts.contract_status_changed.connect(_on_status_changed)
+	contracts.meeting_requested.connect(_on_meeting_requested)
+	return contracts
+
+
+func _on_status_changed(contract_id: StringName, status: StringName) -> void:
+	_status_events.append([contract_id, status])
+
+
+func _on_meeting_requested(contract_id: StringName) -> void:
+	_meetings.append(contract_id)
+
+
+func _intro_definition() -> Dictionary:
+	return {
+		"id": INTRO_ID,
+		"client_id": CLIENT_INTRO,
+		"work_required": 20.0,
+		"agreed_price": 200,
+		"deadline_days": 3,
+		"quality_expected": 80.0,
+	}
+
+
+func _regular_definition(id: StringName = REGULAR_ID) -> Dictionary:
+	return {
+		"id": id,
+		"client_id": CLIENT_REGULAR,
+		"work_required": 10.0,
+		"agreed_price": 100,
+		"deadline_days": 2,
+		"quality_expected": 80.0,
+	}
+
+
+func _test_new_state_is_empty() -> void:
+	var contracts: ContractsState = _new_state()
+
+	_check(contracts.get_contract_ids().is_empty(), "a new state has no contracts")
+	_check(not contracts.has_contract(UNKNOWN_ID), "an unknown contract is not tracked")
+	_check(contracts.get_status(UNKNOWN_ID) == ContractsStateScript.STATUS_NONE, "an unknown contract has no status")
+	_check(contracts.add_work(UNKNOWN_ID, 5.0) == 0.0, "work on an unknown contract applies nothing")
+	_check(not contracts.deliver(UNKNOWN_ID, null), "delivering an unknown contract fails")
+
+
+func _test_intro_contract_pays_once() -> void:
+	var contracts: ContractsState = _new_state()
+	var economy: EconomyState = EconomyStateScript.new()
+
+	_check(contracts.add_offer(_intro_definition()), "the intro contract becomes an offer")
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_OFFER, "an added contract is an offer")
+	_check(contracts.accept(INTRO_ID, 1), "the intro contract is accepted on day 1")
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_ACTIVE, "an accepted contract is active")
+	_check(contracts.get_deadline_day(INTRO_ID) == 4, "a 3-day deadline accepted on day 1 ends on day 4")
+
+	_check(not contracts.deliver(INTRO_ID, economy), "an unfinished contract cannot be delivered")
+	_check(economy.get_balance() == -80, "a rejected delivery pays nothing")
+
+	_check(contracts.add_work(INTRO_ID, 20.0) == 20.0, "the intro contract takes its 20 work units")
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_READY, "full work leaves the contract ready")
+
+	_check(contracts.deliver(INTRO_ID, economy), "the ready contract is delivered")
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_DELIVERED, "a delivered contract stays delivered")
+	_check(economy.get_balance() == 120, "accepting and delivering the intro contract leaves the balance at 120")
+
+	_check(not contracts.deliver(INTRO_ID, economy), "delivering twice is rejected")
+	_check(economy.get_balance() == 120, "delivering twice pays once")
+
+
+func _test_work_caps_and_ready_state() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_intro_definition())
+	contracts.accept(INTRO_ID, 1)
+
+	_check(contracts.add_work(INTRO_ID, 15.0) == 15.0, "partial work is fully applied")
+	_check(contracts.get_remaining_work(INTRO_ID) == 5.0, "remaining work drops to 5")
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_ACTIVE, "a partially worked contract is still active")
+	_check(contracts.add_work(INTRO_ID, 10.0) == 5.0, "work is capped at what is missing")
+	_check(contracts.get_work_done(INTRO_ID) == 20.0, "work never exceeds the requirement")
+	_check(contracts.get_remaining_work(INTRO_ID) == 0.0, "no work remains")
+	_check(contracts.add_work(INTRO_ID, 5.0) == 0.0, "a ready contract takes no more work")
+
+
+func _test_full_work_with_low_quality() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_intro_definition())
+	contracts.accept(INTRO_ID, 1)
+
+	_check(contracts.get_quality(INTRO_ID) == 80.0, "quality starts at the injected 80")
+	_check(contracts.apply_quality_delta(INTRO_ID, -40.0), "a miss can lower quality")
+	_check(contracts.get_quality(INTRO_ID) == 40.0, "quality is 40, below 50")
+	contracts.add_work(INTRO_ID, 20.0)
+
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_READY, "the contract is ready at 100% work")
+	_check(contracts.get_quality(INTRO_ID) == 40.0, "progress does not overwrite quality")
+
+
+func _test_deadline_marks_late() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_intro_definition())
+	contracts.add_offer(_regular_definition())
+	contracts.accept(INTRO_ID, 1)
+	contracts.accept(REGULAR_ID, 1)
+	contracts.add_work(REGULAR_ID, 10.0)
+
+	_check(contracts.advance_day(4) == 1, "the 2-day contract flips on day 4, the 3-day one is still on time")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_LATE, "a ready contract past its deadline becomes late")
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_ACTIVE, "an active contract before its deadline stays active")
+	_check(contracts.advance_day(5) == 1, "the 3-day contract flips once its deadline passed")
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_LATE, "an active contract past its deadline becomes late")
+
+
+func _test_late_delivery_is_allowed() -> void:
+	var contracts: ContractsState = _new_state()
+	var economy: EconomyState = EconomyStateScript.new()
+	contracts.add_offer(_intro_definition())
+	contracts.accept(INTRO_ID, 1)
+	contracts.add_work(INTRO_ID, 20.0)
+	contracts.advance_day(6)
+
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_LATE, "the contract is late")
+	_check(contracts.deliver(INTRO_ID, economy), "a late contract can still be delivered")
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_DELIVERED, "the late contract ends delivered")
+
+
+func _test_meeting_only_after_sawing_unlock() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_intro_definition())
+	contracts.add_offer(_regular_definition())
+
+	_check(contracts.accept(INTRO_ID, 1), "the intro contract is accepted before day 3")
+	_check(_meetings.is_empty(), "before El Aserrador, accepting opens no meeting")
+
+	_check(contracts.accept(REGULAR_ID, 3), "a contract is accepted on day 3")
+	_check(_meetings.size() == 1, "from the unlock day, accepting requests one meeting")
+	_check(_meetings[0] == REGULAR_ID, "the meeting names the accepted contract")
+
+
+func _test_invalid_transitions_are_rejected() -> void:
+	var contracts: ContractsState = _new_state()
+	var economy: EconomyState = EconomyStateScript.new()
+
+	_check(not contracts.accept(INTRO_ID, 1), "accepting an unknown contract fails")
+	contracts.add_offer(_intro_definition())
+	_check(not contracts.add_offer(_intro_definition()), "duplicate offers are rejected")
+	_check(not contracts.add_offer({"id": INTRO_ID}), "incomplete definitions are rejected")
+
+	contracts.accept(INTRO_ID, 1)
+	_check(not contracts.accept(INTRO_ID, 2), "accepting twice is rejected")
+	_check(not contracts.add_work(INTRO_ID, 0.0), "zero work is rejected")
+	_check(not contracts.add_work(INTRO_ID, -5.0), "negative work is rejected")
+	_check(not contracts.deliver(INTRO_ID, null), "delivering without an economy fails")
+
+	contracts.add_work(INTRO_ID, 20.0)
+	_check(not contracts.cancel(INTRO_ID + &"_missing"), "cancelling an unknown contract fails")
+	contracts.deliver(INTRO_ID, economy)
+	_check(not contracts.cancel(INTRO_ID), "a delivered contract cannot be cancelled")
+
+
+func _test_cancel_and_lost_states() -> void:
+	var contracts: ContractsState = _new_state()
+	var economy: EconomyState = EconomyStateScript.new()
+
+	contracts.add_offer(_intro_definition())
+	contracts.accept(INTRO_ID, 1)
+	_check(contracts.cancel(INTRO_ID), "an active contract can be cancelled")
+	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_CANCELLED, "cancelling sets the cancelled status")
+	_check(not contracts.add_work(INTRO_ID, 5.0), "a cancelled contract takes no work")
+	_check(not contracts.deliver(INTRO_ID, economy), "a cancelled contract does not pay")
+
+	contracts.add_offer(_regular_definition(CLIENTS_ID))
+	contracts.accept(CLIENTS_ID, 1)
+	_check(contracts.mark_lost(CLIENTS_ID), "an active contract can be lost")
+	_check(contracts.get_status(CLIENTS_ID) == ContractsStateScript.STATUS_LOST, "marking lost sets the lost status")
+
+
+func _test_contract_view_exposes_the_collaborator_api() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_intro_definition())
+	contracts.accept(INTRO_ID, 1)
+	var view: Object = contracts.create_view(INTRO_ID)
+
+	_check(view != null, "an active contract offers a collaborator view")
+	_check(view.get_remaining_work() == 20.0, "the view reports the remaining work")
+	_check(view.add_work(5.0) == 5.0, "the view forwards work")
+	_check(view.apply_quality_delta(-10.0), "the view forwards quality changes")
+	_check(view.get_quality() == 70.0, "the view reflects the stored quality")
+	_check(not view.is_ready(), "the view is not ready with work missing")
+
+	view.add_work(15.0)
+	_check(view.is_ready(), "the view reports readiness")
+
+	_check(contracts.create_view(UNKNOWN_ID) == null, "an unknown contract has no view")
+
+
+func _test_instances_are_independent() -> void:
+	var first: ContractsState = _new_state()
+	var second: ContractsState = _new_state()
+
+	first.add_offer(_intro_definition())
+	first.accept(INTRO_ID, 1)
+
+	_check(first.get_status(INTRO_ID) == ContractsStateScript.STATUS_ACTIVE, "the first state tracks its contract")
+	_check(not second.has_contract(INTRO_ID), "the second state is unaffected")
+
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("FAIL: ", label)
