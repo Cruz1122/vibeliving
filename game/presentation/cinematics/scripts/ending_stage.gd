@@ -103,6 +103,9 @@ const APRON := D2_BLUE
 const APRON_DARK := D2_BLUE_NIGHT
 const ERROR_RED := Palette.STRESS_CRITICAL
 const WINDOW_OFF := Color(0.07, 0.08, 0.2)
+## Height of the sidewalks of _street_ground(): people and props standing on
+## them start at this height, never at the road's y = 0.
+const SIDEWALK_TOP := 0.16
 
 ## The protagonist, the same in every shot (colors of protagonist.glb).
 const HERO_LOOK := {
@@ -955,7 +958,7 @@ func _build_street(night: bool) -> void:
 	# Fruit crates at the entrance.
 	var crate_x := door.position.x - 2.9 if shop != null else -2.2
 	for i in 3:
-		var crate := Vector3(crate_x + i * 0.95, 0, front + 0.75)
+		var crate := Vector3(crate_x + i * 0.95, _street_y(front + 0.75), front + 0.75)
 		_box(Vector3(0.85, 0.45, 0.55), crate + Vector3(0, 0.25, 0), Color(0.72, 0.5, 0.3))
 		var fruit: Color = [Color(1.0, 0.55, 0.1), Color(0.9, 0.15, 0.2), Color(0.55, 0.8, 0.2)][i]
 		for k in 6:
@@ -970,22 +973,24 @@ func _build_street(night: bool) -> void:
 		_light(Vector3(door.get_center().x, 2.0, front + 1.6), LAMP, 1.8, 7.0)
 		_light(Vector3(0, 4.6, front + 2.0), D2_BLUE, 1.2, 6.0)
 		# The protagonist sits on an upturned crate and looks at the sky.
-		var hero := _person("protagonist", Vector3(4.0, 0, front + 1.25), -18.0, &"sit_look_up", true, {"apron": true})
+		var ground := _street_y(front + 1.25)
+		var hero := _person("protagonist", Vector3(4.0, ground, front + 1.25), -18.0, &"sit_look_up", true, {"apron": true})
 		var seat: Vector3 = hero.get("seat", Vector3(4.0, 0, front + 0.9))
-		_box(Vector3(0.6, 0.42, 0.5), Vector3(seat.x, 0.21, seat.z if hero.get("rig", false) else front + 0.9), Color(0.72, 0.5, 0.3), Vector3(0, -18, 0))
+		_box(Vector3(0.6, 0.42, 0.5), Vector3(seat.x, ground + 0.21, seat.z if hero.get("rig", false) else front + 0.9), Color(0.72, 0.5, 0.3), Vector3(0, -18, 0))
 	else:
 		_light(Vector3(-2.0, 3.0, front + 3.0), LAMP, 1.0, 8.0)
-		var hero := _person("protagonist", Vector3(2.2, 0, front + 2.3), -14.0, &"sweep", false, {"apron": true})
+		var hero := _person("protagonist", Vector3(2.2, _street_y(front + 2.3), front + 2.3), -14.0, &"sweep", false, {"apron": true})
 		var broom: Node3D
 		if hero.get("rig", false):
 			# The broom rides on the chest bone, so it sweeps with the torso.
 			broom = _bone_mount(hero, "chest")
-			_cyl(0.022, 0.022, 1.3, Vector3(-0.06, 0.6, 0.5), Color(0.75, 0.55, 0.3), 6, Vector3(-28, 0, 0), broom)
-			_box(Vector3(0.42, 0.1, 0.12), Vector3(-0.06, 0.06, 0.8), D2_YELLOW, Vector3.ZERO, broom)
+			# Raised 12 cm so the bristles brush the sidewalk instead of sinking into it.
+			_cyl(0.022, 0.022, 1.3, Vector3(-0.06, 0.72, 0.5), Color(0.75, 0.55, 0.3), 6, Vector3(-28, 0, 0), broom)
+			_box(Vector3(0.42, 0.1, 0.12), Vector3(-0.06, 0.18, 0.8), D2_YELLOW, Vector3.ZERO, broom)
 		else:
 			broom = _node(hero["chest"], Vector3(0, 0.12, 0.36))
-			_cyl(0.025, 0.025, 1.3, Vector3(0, -0.55, 0.12), Color(0.75, 0.55, 0.3), 6, Vector3(-12, 0, 0), broom)
-			_box(Vector3(0.45, 0.12, 0.12), Vector3(0, -1.2, 0.25), D2_YELLOW, Vector3.ZERO, broom)
+			_cyl(0.025, 0.025, 1.3, Vector3(0, -0.2, 0.12), Color(0.75, 0.55, 0.3), 6, Vector3(-12, 0, 0), broom)
+			_box(Vector3(0.45, 0.12, 0.12), Vector3(0, -0.85, 0.25), D2_YELLOW, Vector3.ZERO, broom)
 			hero["broom"] = broom
 
 
@@ -1075,6 +1080,12 @@ func _build_register() -> void:
 	# The shop: inside R3's D2 (front glass behind the camera) or a primitive room
 	# in the D2 colors: concrete floor, white walls with a blue band, cold tubes.
 	var shell := _spawn("d2", Vector3(0, 0, -1.2))
+	if shell != null:
+		# The model's floor slab ("Piso") is 13 cm thick: sink the shell so its top
+		# is the y = 0 where the people, the counter and the shelves stand.
+		var floor_mesh := _mesh_named(shell, "Piso")
+		if floor_mesh != null:
+			shell.position.y -= _box_in_set(floor_mesh).end.y
 	if shell == null:
 		_box(Vector3(14, 0.2, 12), Vector3(0, -0.1, -1), CONCRETE)
 		for gx in 9:
@@ -1306,11 +1317,16 @@ func _seat(actor: Dictionary) -> void:
 
 func _street_ground(road: Color, sidewalk: Color) -> void:
 	_box(Vector3(80, 0.2, 60), Vector3(0, -0.1, 0), road)
-	_box(Vector3(60, 0.16, 3.6), Vector3(0, 0.08, 1.8), sidewalk)
-	_box(Vector3(60, 0.18, 0.2), Vector3(0, 0.09, 3.6), sidewalk.darkened(0.2))
+	_box(Vector3(60, SIDEWALK_TOP, 3.6), Vector3(0, SIDEWALK_TOP * 0.5, 1.8), sidewalk)
+	_box(Vector3(60, SIDEWALK_TOP + 0.02, 0.2), Vector3(0, SIDEWALK_TOP * 0.5 + 0.01, 3.6), sidewalk.darkened(0.2))
 	for i in 12:
 		_box(Vector3(1.6, 0.012, 0.16), Vector3(-26.0 + i * 4.8, 0.006, 7.2), Palette.BRAND_YELLOW.darkened(0.15))
-	_box(Vector3(60, 0.16, 4.0), Vector3(0, 0.08, 13.0), sidewalk)
+	_box(Vector3(60, SIDEWALK_TOP, 4.0), Vector3(0, SIDEWALK_TOP * 0.5, 13.0), sidewalk)
+
+
+## Height of the street surface at `z` (the sidewalks of _street_ground() or the road).
+func _street_y(z: float) -> float:
+	return SIDEWALK_TOP if (z >= 0.0 and z <= 3.7) or (z >= 11.0 and z <= 15.0) else 0.0
 
 
 func _sky(night: bool) -> void:
