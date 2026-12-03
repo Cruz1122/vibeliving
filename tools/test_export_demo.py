@@ -27,6 +27,24 @@ def _make_linux_templates(tpl_dir: Path, version: str = "4.7.2.stable") -> None:
             (tpl_dir / name).write_bytes(ELF_HEADER)
 
 
+class BlenderImportTests(unittest.TestCase):
+    def test_export_keeps_blender_optional_for_source_only_assets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "game" / "model.blend"
+            source.parent.mkdir()
+            source.touch()
+            project = root / "project.godot"
+            project.write_text("[filesystem]\nimport/blender/enabled = false\n", encoding="utf-8")
+            self.assertEqual(export_demo.check_blender_project_requirement(root), [])
+
+            project.write_text("[filesystem]\nimport/blender/enabled=true\n", encoding="utf-8")
+            self.assertEqual(
+                export_demo.check_blender_project_requirement(root),
+                [source.relative_to(root)],
+            )
+
+
 class LinuxTargetValidationTests(unittest.TestCase):
     def test_linux_target_contract(self) -> None:
         spec = export_demo.TARGETS["linux"]

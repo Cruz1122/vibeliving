@@ -70,9 +70,8 @@ XDG_DATA_HOME=/tmp/vibeliving-godot-data python3 tools/export_windows.py --packa
 
 ### Blender (`.blend`) asset dependency note
 
-- Currently, the repository contains **zero `.blend` files**, so headless imports and exports require **only** Godot `4.7.2-stable` and its export templates.
-- When 3D world assets (`game/world/`) are committed as `.blend` source files in future tasks, Godot 4.7's native `.blend` importer invokes **`blender --background --python ...`** whenever a `.blend` file has not yet been imported into `.godot/imported/` (such as in a clean checkout or CI runner).
-- `tools/export_windows.py` automatically checks `game/` for `.blend` files and fails fast with a clear diagnostic if `.blend` files are present without `blender` (Blender `>= 3.0`) on `PATH`. If the workflow in `.github/workflows/export_windows.yml` is run after `.blend` files are added, install `blender` in the runner step before invoking `tools/export_windows.py`.
+- The world directory keeps the `.blend` authoring sources. The game uses Godot scenes and imported runtime assets, and `project.godot` disables direct Blender import.
+- The export runner requires Blender on `PATH` when the project imports `.blend` files. If direct import is enabled, install Blender 3.0 or later on every export host, including CI.
 
 ### Manual GitHub Actions build workflow
 

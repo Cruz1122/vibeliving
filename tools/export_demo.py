@@ -400,7 +400,16 @@ def remove_stale_outputs(paths: Iterable[Path]) -> list[Path]:
 
 
 def check_blender_project_requirement(repo_root: Path = ROOT) -> list[Path]:
-    """Return any tracked .blend files under game/ that would require Blender during import."""
+    """Return .blend files that the Godot project will attempt to import."""
+    project = repo_root / "project.godot"
+    if project.is_file():
+        filesystem = False
+        for line in project.read_text(encoding="utf-8").splitlines():
+            setting = line.partition(";")[0].strip()
+            if setting.startswith("["):
+                filesystem = setting == "[filesystem]"
+            if filesystem and re.fullmatch(r"import/blender/enabled\s*=\s*false", setting):
+                return []
     game_dir = repo_root / "game"
     if not game_dir.is_dir():
         return []
@@ -594,7 +603,7 @@ def run_export(argv: Sequence[str] | None = None, default_platform: str | None =
         if blend_files and not shutil.which("blender"):
             joined = ", ".join(str(p) for p in blend_files)
             raise ExportConfigError(
-                f"Tracked .blend assets found ({joined}), but 'blender' is not on PATH. "
+                f"Importable .blend assets found ({joined}), but 'blender' is not on PATH. "
                 "Godot 4.7+ requires Blender >= 3.0 to import .blend files."
             )
 
