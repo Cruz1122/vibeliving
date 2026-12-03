@@ -67,6 +67,15 @@ If a specific `.tscn` scene is actively under construction and cannot yet open s
 
 Every excluded scene is explicitly reported as `SKIP [scene] <res_path> (<reason>)`. An exclusion with an empty reason fails validation, and an `--exclude-scene` (or `EXCLUDED_SCENES`) target that does not match an existing `res://game/**/*.tscn` scene is an error (exit code `2`).
 
+## Integration tests
+
+`tools/validate_godot.py` runs every script below as part of step 3. To run one on its own:
+
+- **HUD mounting and vitals wiring (#45):** `main.tscn` mounts R4's HUD in `PresentationMount` and a `VitalsState` change shows up in it (values, stress tint, rebinding, teardown). Contract doubles cover the effective capacity and the `bar_changed` stub signal.
+  ```bash
+  godot --headless --path . -s res://tests/integration/test_hud_vitals_composition.gd
+  ```
+
 ## Runner regression tests
 
 Run the deterministic regression suite for `tools/validate_godot.py` (false-green `ERROR:`/`SCRIPT ERROR:` detection, warning tolerance, `FAIL`/`FAILED` line detection, timeout enforcement and budget, and scene exclusion validation):
