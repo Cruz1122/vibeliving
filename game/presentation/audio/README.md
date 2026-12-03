@@ -1,0 +1,76 @@
+# Audio (R4) · `game/presentation/audio/`
+
+Sonidos de interfaz, vibecoding, avatar y El Aserrador (#185, #25). Todo el audio lo
+sintetiza `assets_src/make_sounds.py` (sin muestras externas); origen y licencia en
+`assets/LICENSES.md`.
+
+| Archivo | Qué es |
+|---|---|
+| `audio_director.tscn` | Escena pública. Un `Node` que R1 instancia una vez (sin autoload). |
+| `audio_playground.tscn` | Banco de pruebas: un botón por sonido, volúmenes y registro del último sonido. |
+| `scripts/audio_buses.gd` | Stub de los buses y volúmenes de R1 (#153). |
+| `scripts/audio_catalog.gd` | Qué sonidos existen, su archivo y su bus. |
+| `assets_src/make_sounds.py` | Generador determinista; `--check` verifica los bytes. |
+
+Abrir: `godot --path . res://game/presentation/audio/audio_playground.tscn`.
+Pruebas: `godot --headless --path . -s res://game/presentation/audio/tests/test_audio_sfx.gd`
+y `.../tests/test_audio_assets.gd`.
+
+## Buses (stub de #153)
+
+`Master` ← `Music`, `Ambience`, `SFX`, `Voices`; `Crews` → `SFX`. Se crean por código si
+faltan (`ensure_buses`, idempotente); no se toca `project.godot` ni `default_bus_layout`.
+Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
+`# PROVISIONAL (R1: disposición final de #153)`
+
+## API de `audio_director.tscn` (propuesta)
+
+| Tipo | Firma | Uso |
+|---|---|---|
+| Señal | `cue_played(cue: StringName)` | Sonó un cue (registros y pruebas). |
+| Método | `play_cue(cue) -> bool` | Suena el cue. Desconocido: aviso y `false`. Notificación con Crews silenciado: `false`. |
+| Método | `play_purchase_result(accepted: bool) -> bool` | Junto a `shop.show_purchase_result`: caja si se aceptó, aviso de error si no. Nunca con la intención `purchase_requested`. |
+| Método | `play_meeting_result(won: bool) -> bool` | Resultado de El Aserrador decidido por R2. |
+| Método | `play_interaction(kind) -> bool` | Según `interaction_kind` de #44: `workstation`/`seat`/`meeting` se sienta; `device`/`consumable`/`leisure`/`sleep` usa objeto. Otros: silencio. |
+| Método | `notify_walked(distance: float)` / `reset_steps()` | R1 manda los metros caminados; suena un paso cada `step_distance`. Quieto: silencio. |
+| Método | `set_notifications_muted(muted)` / `is_notifications_muted()` | El silencio del celular (lo decide R1/R2). |
+| Método | `apply_volumes(volumes: Dictionary) -> int`, `set_channel_volume(channel, value) -> bool`, `get_channel_volume(channel) -> float` | Lineal 0-1 por canal: `master`, `music`, `ambience`, `sfx`, `crews`, `voices` (los cuatro de #177 más dos). 0 silencia el bus. NaN o canal desconocido: aviso. |
+| Método | `bind_computer(node) -> bool` | `feedback_cue_requested(&"hit"/&"miss")` → acierto/fallo; `attempt_requested` → botón. |
+| Método | `bind_sawing(node) -> bool` | `word_resolved` → corte/sierra trabada; `meeting_finished` → victoria si aciertos > fallos (si `sawing_result_by_majority`). |
+| Método | `bind_avatar(node) -> bool` | `interaction_triggered` → `play_interaction(kind)`. |
+| Método | `bind_buttons(root) -> int` | Cada `BaseButton` bajo `root` hace clic al pulsarse. |
+| Método | `has_cue`, `get_cue_ids`, `get_cue_bus`, `get_cue_players`, `get_play_count`, `get_last_cue` | Lectura (pruebas). |
+| Export | `step_distance` (0.75 m), `max_polyphony` (4), `sawing_result_by_majority` (sí) | `# PROVISIONAL` |
+
+Los `bind_*` conectan por nombre de señal (duck typing): no precargan escenas de otras
+carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-004).
+
+## Cues
+
+`ui_click`, `ui_error`, `purchase`, `notification` (bus `Crews`; suena como parodia del aviso de chat de Teams), `hit`, `miss`,
+`button_press`, `step` (cuatro variantes en rotación), `use_object`, `sit`, `saw_cut`,
+`saw_jam`, `saw_victory`, `saw_defeat`.
+
+### Apps del celular
+
+Parodias del sonido de la app real (mismo tipo de ritmo, contorno, timbre y duración),
+sintetizadas aquí con tonos y tiempos propios. Van por `SFX` (solo Crews tiene canal propio)
+y `set_notifications_muted` no las calla. Conectarlas al celular es de R1:
+`play_cue(&"<cue>")` cuando ocurra el evento; esta carpeta no toca `phone/`.
+
+| Cue | App (parodia de) | Evento del celular | Suena como |
+|---|---|---|---|
+| `message_sent` | Mensajes (WhatsApp) | El jugador envía un mensaje. | Soplo que sube y un «pop» suave, 0,2 s. |
+| `message_received` | Mensajes (WhatsApp) | Llega un mensaje al chat abierto. | Dos «blups» de burbuja, el segundo más agudo, 0,3 s. |
+| `linkedout_notification` | LinkedOut (LinkedIn) | Llega un aviso de LinkedOut. | Campanita suave de dos notas, 0,5 s. |
+| `scrolltok_swipe` | ScrollTok (TikTok) | Cambia el clip del feed. | Barrido corto con un «pop» final, 0,13 s. |
+
+Stopify no tiene cue: Spotify no tiene un sonido de interfaz característico que parodiar,
+y lo que suena en Stopify son sus canciones.
+
+## Pendiente para R1
+
+- Instanciar `audio_director.tscn`, llamar a los `bind_*` y conectar
+  `options_menu.volume_change_requested` a `set_channel_volume`.
+- Llamar a `notify_walked` con la distancia del controlador, a `play_purchase_result` con la
+  respuesta de la tienda y a `play_cue(&"notification")` cuando llegue un aviso de Crews.

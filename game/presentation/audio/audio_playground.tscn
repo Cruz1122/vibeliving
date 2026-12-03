@@ -1,0 +1,17 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/audio/scripts/audio_playground.gd" id="2_script"]
+[ext_resource type="PackedScene" path="res://game/presentation/audio/audio_director.tscn" id="3_director"]
+
+[node name="AudioPlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="AudioDirector" parent="." instance=ExtResource("3_director")]
