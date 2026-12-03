@@ -2,10 +2,11 @@ extends HBoxContainer
 ## One HUD row: icon, outlined name and a pill bar with the percentage inside.
 ## Internal to hud.tscn; the HUD root is the only public API
 ## (docs/contracts/presentation_hud.md). Effect parameters come from HudStyle.
-## Effects follow the team decision of 1/12: RAINBOW grows with the value (dopamine),
-## FULL_SHINE only plays while the HUD turns it on and the bar shows 100 % (rumination;
-## comment of 2/12: nothing of it below 100 %, not even while climbing), and rows
-## without effect (sleep, stress) only change color and icon with the alert level.
+## Effects: RAINBOW grows with the value (dopamine, team 1/12); PULSE throbs more and
+## faster as the value grows and the bar turns red at 100 % (stress, as before 1/12,
+## user 3/12); FULL_SHINE plays for a while when the HUD turns it on and the bar shows
+## 100 % (rumination; nothing of it below 100 %, not even while climbing). Sleep has no
+## bar effect (its effect is on the screen). The icons keep their first colors.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
@@ -16,18 +17,21 @@ const BarIcon = preload("res://game/presentation/hud/scripts/hud_bar_icon.gd")
 signal full_shown_changed(on: bool)
 
 ## Animated effect of this bar. Its parameters live in HudStyle.
-enum Effect { NONE, RAINBOW, FULL_SHINE }
+enum Effect { NONE, RAINBOW, FULL_SHINE, PULSE }
 
 @export var display_name: String = ""
 @export var icon_kind: BarIcon.Kind = BarIcon.Kind.BRAIN
 @export var fill_color: Color = Color.WHITE
 @export var effect: Effect = Effect.NONE
-## Bar and icon color while the row is in alert (transparent = the row has no alert).
+## Bar color while the row is critical (stress at 100 %; transparent = no change).
+## The icon keeps fill_color.
 @export var critical_color: Color = Color(0, 0, 0, 0)
 
 var _style: HudStyle
 var _shown: float = 0.0
 var _alert: bool = false
+var _critical: bool = false
+var _full_left: float = 0.0
 var _full_requested: bool = false
 var _full: bool = false
 var _tween: Tween
@@ -79,20 +83,29 @@ func show_value(target: float, duration: float) -> void:
 	_tween.tween_method(_apply, _shown, target, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-## Alert level of a danger bar. It changes nothing on screen unless critical_color is
-## set; the HUD leaves it transparent (user decisions of 2/12: sleep and stress keep
-## their first colors and their original icons).
+## Alert level of a danger bar (kept for R2/R5). It changes nothing on screen (user
+## decisions of 2/12: sleep and stress keep their first colors and original icons).
 func set_alert(alert: bool) -> void:
 	_alert = alert
+
+
+## Critical level (stress at 100 %, as before 1/12): the bar takes critical_color.
+func set_critical(critical: bool) -> void:
+	_critical = critical and critical_color.a > 0.0
 	_refresh_fill()
+
+
+func is_critical() -> bool:
+	return _critical
 
 
 func is_alert() -> bool:
 	return _alert
 
 
-## Allows the FULL_SHINE effect (the HUD does it only at 100 %). It shows only while the
-## bar also shows 100 %; turning it off stops it at once. Other rows ignore it.
+## Allows the FULL_SHINE effect (the HUD does it only at 100 %). It starts when the bar
+## also shows 100 %, lasts style.rumination_full_seconds and fades; turning it off
+## stops it at once. Other rows ignore it.
 func set_full_effect(on: bool) -> void:
 	_full_requested = on and effect == Effect.FULL_SHINE
 	_update_full()
@@ -109,6 +122,7 @@ func _update_full() -> void:
 	_full = active
 	_phase = 0.0
 	_intensity = 1.0 if _full else 0.0
+	_full_left = _full_seconds() if _full else 0.0
 	if _material != null:
 		_material.set_shader_parameter(&"glow", 0.0)
 	_refresh_fill()
@@ -141,6 +155,29 @@ func _process(delta: float) -> void:
 			_process_rainbow(delta)
 		Effect.FULL_SHINE:
 			_process_full_shine(delta)
+		Effect.PULSE:
+			_process_pulse(delta)
+
+
+## Stress pulse as before 1/12: from style.stress_pulse_start the bar throbs, bigger,
+## brighter, redder and faster as the value grows.
+func _process_pulse(delta: float) -> void:
+	if _style.reduce_motion:
+		if _intensity > 0.0:
+			_intensity = 0.0
+			_set_motion(0.0, 0.0, 0.0, 0.0)
+			_bar.scale = Vector2.ONE
+			_refresh_fill()
+		return
+	_time += delta
+	_intensity = _ramp(_style.stress_pulse_start)
+	_phase += delta * lerpf(_style.stress_pulse_min_hz, _style.stress_pulse_max_hz, _intensity)
+	var beat: float = pow(0.5 + 0.5 * sin(_phase * TAU), 3.0) * _intensity
+	_bar.scale = Vector2.ONE * (1.0 + _style.stress_pulse_scale * beat)
+	_set_motion(0.0, 0.0, 0.0, _style.stress_pulse_glow * beat)
+	# Redden in sync with the beat, from the current base color (orange, or red at 100 %).
+	var base: Color = critical_color if _critical else fill_color
+	_material.set_shader_parameter(&"fill_color", base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat))
 
 
 func _process_rainbow(delta: float) -> void:
@@ -156,17 +193,29 @@ func _process_rainbow(delta: float) -> void:
 
 
 func _process_full_shine(delta: float) -> void:
-	if not _full:
+	if not _full or _intensity <= 0.0:
+		return
+	# It lasts a while and fades (user, 3/12); it comes back after dropping below 100 %.
+	_full_left = maxf(_full_left - delta, 0.0)
+	var fade: float = maxf(_style.rumination_full_fade, 0.001)
+	_intensity = clampf(_full_left / fade, 0.0, 1.0)
+	if _intensity <= 0.0:
+		_material.set_shader_parameter(&"glow", 0.0)
+		_refresh_fill()
 		return
 	if _style.reduce_motion:
 		# A still glow: the information stays, nothing moves.
-		_material.set_shader_parameter(&"glow", _style.rumination_full_glow * 0.6)
+		_material.set_shader_parameter(&"glow", _style.rumination_full_glow * 0.6 * _intensity)
 		return
 	_time += delta * _style.rumination_shine_speed
 	_phase += delta * _style.rumination_shine_speed * 0.5
 	var shine: float = 0.5 + 0.5 * sin(_phase * TAU)
 	_material.set_shader_parameter(&"liquid_time", _time)
-	_material.set_shader_parameter(&"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine))
+	_material.set_shader_parameter(&"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine) * _intensity)
+
+
+func _full_seconds() -> float:
+	return _style.rumination_full_seconds if _style != null else 5.0
 
 
 ## 0 below [param start], rising smoothly to 1 at a full bar.
@@ -196,12 +245,13 @@ func _apply(value: float) -> void:
 func _refresh_fill() -> void:
 	if _material == null:
 		return
-	var color: Color = critical_color if _alert and critical_color.a > 0.0 else fill_color
+	var color: Color = critical_color if _critical else fill_color
 	_material.set_shader_parameter(&"fill_color", color)
 	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW)
-	_material.set_shader_parameter(&"liquid", 1.0 if _full else 0.0)
-	_icon.color = color
+	_material.set_shader_parameter(&"liquid", 1.0 if _full and _intensity > 0.0 else 0.0)
+	_icon.color = fill_color
 
 
 func _on_bar_resized() -> void:
 	_material.set_shader_parameter(&"rect_size", _bar.size)
+	_bar.pivot_offset = _bar.size * 0.5  # the stress pulse grows from the center

@@ -80,7 +80,7 @@ value = 1.0
 [node name="SleepLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Sueño (sin efecto)"
+text = "Sueño (el efecto crece desde el 60 %)"
 
 [node name="SleepSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2
@@ -91,7 +91,7 @@ value = 0.3
 [node name="StressLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Estrés (sin efecto)"
+text = "Estrés (el efecto crece desde el 40 %)"
 
 [node name="StressSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2
@@ -102,7 +102,7 @@ value = 0.7
 [node name="RuminationLabel" type="Label" parent="Controls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Elucubración (efecto solo al 100 %)"
+text = "Elucubración (brilla un rato al llegar al 100 %)"
 
 [node name="RuminationSlider" type="HSlider" parent="Controls/List"]
 layout_mode = 2
