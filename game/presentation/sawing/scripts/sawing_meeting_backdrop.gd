@@ -36,16 +36,19 @@ const MODEL_IDS: Array[StringName] = [
 	&"employee_m1", &"employee_m2", &"employee_f1", &"employee_f2",
 	&"office_chair", &"oval_conference_table", &"computer_desk", &"coffee_table",
 	&"laptop", &"monitor", &"small_plant", &"tall_plant", &"desk_lamp", &"floor_lamp",
-	&"three_story_luxury_building", &"two_tier_tv_stand", &"pouf",
+	&"three_story_luxury_building", &"two_story_house", &"two_tier_tv_stand", &"pouf",
 	&"monitor_without_stand", &"speedmin", &"potato_chips",
 	&"sawyers_poster", &"robot_workflow_poster", &"restart_engineer_poster",
 ]
-## R3's office building holds both rooms: [id, yaw, position]. The position drops the
-## floor of the meeting to y = 0 and keeps the stairwell out of the camera.
-## Boardroom: top floor, facing the balcony doors and the window of the facade.
-## Daily: ground floor, facing a plain side wall (posters), the facade on the right.
+## R3's buildings around the rooms: [id, yaw, position]. The position drops the floor
+## of the meeting to y = 0 and keeps the stairwell out of the camera.
+## Boardroom: top floor of the office building, facing the balcony doors and the
+## window of the facade.
+## Daily: ground floor of the two-story house, the Startup's building in the GDD
+## (user, 2/12): facing a plain side wall (posters), the glass facade on the right
+## and the stairs behind the camera.
 const BOARDROOM_SHELL: Array = [&"three_story_luxury_building", 180.0, Vector3(0.0, -6.58, -1.5)]
-const DAILY_SHELL: Array = [&"three_story_luxury_building", 90.0, Vector3(0.0, -0.12, 0.6)]
+const DAILY_SHELL: Array = [&"two_story_house", 90.0, Vector3(0.0, -0.12, -0.79)]
 ## R3's pouf is modelled at x5 (2.3 m wide in the .blend): 0.2 gives a 47 cm pouf.
 const POUF_SCALE := 0.2
 ## Laptops and monitors are modelled at x10 (_models/README.md).
@@ -901,7 +904,7 @@ func _build_daily() -> void:
 	fill.name = "WindowLight"
 
 
-## The daily office inside R3's building, furnished only with R3's models (Diego,
+## The daily office inside R3's two-story house, furnished only with R3's models (Diego,
 ## 2/12): three posters above the team (where the whiteboard was), a pouf and plants
 ## (the lounge corner is in _build_desk_pod()).
 func _furnish_daily() -> void:

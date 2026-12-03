@@ -126,6 +126,8 @@ func _test_props() -> void:
 	for id in ["Building", "Pouf", "Snacks", "RobotWorkflowPoster", "SawyersPoster", "RestartEngineerPoster"]:
 		_check(room.find_child(id, true, false) != null, "daily: R3's %s" % id)
 	_check(room.find_child("SaltmanVsHuskPoster", true, false) == null, "daily: no poster that parodies real people")
+	var house: Node = room.find_child("Building", true, false)
+	_check(house != null and house.get_meta(&"r3_model", &"") == &"two_story_house", "daily: inside R3's two-story house (the Startup's building in the GDD)")
 	_check_only_r3_meshes(room, "daily")
 	board.get_parent().free()
 
