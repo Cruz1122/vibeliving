@@ -65,7 +65,7 @@ carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-0
 
 ## Cues
 
-`ui_click`, `ui_error`, `purchase`, `notification` (bus `Crews`), `hit`, `miss`,
+`ui_click`, `ui_error`, `purchase`, `notification` (bus `Crews`; suena como parodia del aviso de chat de Teams), `hit`, `miss`,
 `button_press`, `step` (cuatro variantes en rotación), `use_object`, `sit`, `saw_cut`,
 `saw_jam`, `saw_victory`, `saw_defeat`.
 

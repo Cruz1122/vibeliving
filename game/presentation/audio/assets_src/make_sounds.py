@@ -262,12 +262,28 @@ def sfx_purchase() -> list[float]:
     return out
 
 
+def mallet(seconds: float, freq: float, decay: float) -> list[float]:
+    """A soft rounded mallet note (marimba-like): sine body, a woody 4th partial that dies
+    fast and a tiny felt "tok" on the attack."""
+    body = tone(seconds, freq, decay=decay, attack=0.003, harmonics=((2, 0.08),))
+    wood = tone(seconds, freq * 3.98, decay=decay * 0.18, attack=0.001)
+    tok = tone(0.03, freq * 9.2, decay=0.004, attack=0.0005)
+    out = buffer(seconds)
+    mix(out, body, 0.0, 1.0)
+    mix(out, wood, 0.0, 0.22)
+    mix(out, tok, 0.0, 0.05)
+    return out
+
+
 def sfx_notification() -> list[float]:
-    """Crews chime: a warm falling "ding-dong" with a soft marimba-like attack."""
-    out = buffer(0.95)
-    for at, note in ((0.0, 79), (0.22, 74)):  # G5, D5
-        mix(out, tone(0.7, midi(note), wave="triangle", decay=0.28, harmonics=((4, 0.25),)), at, 0.5)
-        mix(out, tone(0.05, midi(note) * 4.0, decay=0.01), at, 0.15)
+    """Crews message (parody of the Teams chat ping): two soft, rounded mallet notes that
+    rise quickly ("bu-dup"), short and polite, with an airy echo of the upper note. Our own
+    interval and timing; it only evokes the kind of sound, it does not copy it."""
+    out = buffer(0.62)
+    low, high = midi(81), midi(86)  # A5 -> D6, a rising fourth
+    mix(out, mallet(0.3, low, 0.075), 0.0, 0.55)
+    mix(out, mallet(0.5, high, 0.13), 0.095, 0.62)
+    mix(out, lowpass(mallet(0.36, high, 0.1), 2500.0), 0.2, 0.12)  # soft room echo
     return out
 
 
