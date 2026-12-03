@@ -3,7 +3,7 @@ extends Node
 ## the registry of helps already done, saved with the game (#154). It only exists so
 ## the playground and the tests can drive tutorial_help.tscn like the real game will.
 ## Discard it when R1 wires the real triggers; the rules below are the issue texts
-## (#142, TUT-002..TUT-005), not balance.
+## (#142, #181, TUT-002..TUT-007), not balance.
 ##
 ## Use: R1 code calls notify_event(&"phone_opened") etc.; this stub answers with
 ## show_requested / complete_requested, which the playground forwards to the view.
@@ -16,17 +16,26 @@ signal show_requested(help_id: StringName, context: StringName)
 signal complete_requested(help_id: StringName)
 ## Hide the current help without marking it (e.g. the player went to sleep).
 signal hide_requested(help_id: StringName)
+## The step of this help was completed by its action (registry of #154).
+signal step_completed(help_id: StringName)
+## Something R1 must ask another module to do when a step completes
+## (e.g. step 2 -> the intro offer arrives by Crews, #181).
+signal follow_up_requested(action: StringName)
 
 ## Fact recorded when a help is closed for good, usable in "show_on".
 const CLOSED_PREFIX: String = "closed:"
 
 ## One rule per help. show_on: any of these events queues it. complete_any: any of
 ## these facts completes it. complete_all: all of them complete it. hide_on: events
-## that hide it without marking it. context: the catalog's trigger_context (what to
+## that hide it without marking it (it shows again with its next show_on). follow_up:
+## action requested when the step completes. context: the catalog's trigger_context (what to
 ## highlight). Order = priority when several are queued by the same event.
 const RULES: Array[Dictionary] = [
 	{"id": &"step_01_movement_phone", "context": &"quick_access",
 		"show_on": [&"game_started"], "complete_any": [&"phone_opened"]},
+	{"id": &"step_02_linkedout_crews", "context": &"phone_home",
+		"show_on": [&"phone_opened"], "complete_all": [&"profile_created", &"crews_opened"],
+		"follow_up": &"send_intro_offer_by_crews"},
 	{"id": &"tip_pause_and_close", "context": &"pause_close",
 		"show_on": [&"phone_opened"], "complete_any": [&"phone_closed"]},
 	{"id": &"tip_contracts_balance", "context": &"contracts_view",
@@ -37,13 +46,23 @@ const RULES: Array[Dictionary] = [
 		"show_on": [&"contract_accepted"], "complete_any": [&"first_attempt"]},
 	{"id": &"step_04_complete_deliver", "context": &"contract_delivery",
 		"show_on": [&"first_attempt"], "complete_any": [&"contract_delivered"]},
+	{"id": &"step_05_bars_shop_rest", "context": &"hud_bars",
+		"show_on": [&"closed:step_04_complete_deliver"], "complete_any": [&"item_bought", &"rested"]},
+	{"id": &"tip_bars_polarity", "context": &"hud_bars_detail",
+		"show_on": [&"closed:step_05_bars_shop_rest"]},
+	{"id": &"step_06_sleep_days", "context": &"bed",
+		"show_on": [&"closed:step_05_bars_shop_rest", &"evening"],
+		"complete_any": [&"tale_cinematic_finished"], "hide_on": [&"slept"]},
 	{"id": &"tip_quick_access_use", "context": &"quick_access_use",
 		"show_on": [&"item_obtained"], "complete_any": [&"item_used"]},
-	{"id": &"step_06_sleep_days", "context": &"bed",
-		"show_on": [&"contract_delivered"], "complete_any": [&"slept"]},
+	{"id": &"tip_leisure_time", "context": &"scrolltok_feed",
+		"show_on": [&"scrolltok_opened"], "hide_on": [&"phone_closed"]},
+	{"id": &"tip_shower_elucubracion", "context": &"shower",
+		"show_on": [&"shower_used"]},
 ]
 
 var _done: Dictionary[StringName, bool] = {}
+var _completed: Dictionary[StringName, bool] = {}
 var _facts: Dictionary[StringName, bool] = {}
 var _queue: Array[StringName] = []
 var _showing: StringName = &""
@@ -93,6 +112,11 @@ func get_done() -> Array[StringName]:
 	return ids
 
 
+## Steps completed by their action (not just closed).
+func is_completed(help_id: StringName) -> bool:
+	return _completed.has(help_id)
+
+
 func get_showing() -> StringName:
 	return _showing
 
@@ -104,31 +128,43 @@ func has_fact(event: StringName) -> bool:
 ## What R1 would put in the save (#154).
 func to_save() -> Dictionary:
 	return {"done": get_done().map(func(id: StringName) -> String: return String(id)),
+		"completed": _completed.keys().map(func(id: StringName) -> String: return String(id)),
 		"facts": _facts.keys().map(func(id: StringName) -> String: return String(id))}
 
 
 ## Restores the registry from a save: done helps never show again.
 func load_save(data: Dictionary) -> void:
 	_done.clear()
+	_completed.clear()
 	_facts.clear()
 	_queue.clear()
 	_showing = &""
 	for id: Variant in data.get("done", []):
 		_done[StringName(str(id))] = true
+	for id: Variant in data.get("completed", []):
+		_completed[StringName(str(id))] = true
+		_done[StringName(str(id))] = true
 	for fact: Variant in data.get("facts", []):
 		_facts[StringName(str(fact))] = true
 
 
+## Completes every step whose facts are met, even if its help was dismissed before
+## (the step still counts for the registry). Returns the helps closed just now.
 func _complete_satisfied() -> Array[StringName]:
 	var closed: Array[StringName] = []
 	for rule: Dictionary in RULES:
 		var id: StringName = rule.id
-		if _done.has(id) or not _is_complete(rule):
+		if _completed.has(id) or not _is_complete(rule):
 			continue
-		_done[id] = true
+		_completed[id] = true
+		if not _done.has(id):
+			_done[id] = true
+			closed.append(id)
 		_queue.erase(id)
-		closed.append(id)
 		complete_requested.emit(id)
+		step_completed.emit(id)
+		if rule.has("follow_up"):
+			follow_up_requested.emit(rule.follow_up)
 	return closed
 
 

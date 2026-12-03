@@ -227,7 +227,7 @@ script = ExtResource("7_flow")
 layout_mode = 1
 anchors_preset = 0
 offset_left = 24.0
-offset_top = 300.0
+offset_top = 250.0
 offset_right = 524.0
 offset_bottom = 1040.0
 mouse_filter = 2
@@ -262,7 +262,7 @@ text = "Recorrido automático"
 [node name="Buttons" type="GridContainer" parent="Controls/Margin/List"]
 layout_mode = 2
 theme_override_constants/h_separation = 6
-theme_override_constants/v_separation = 6
+theme_override_constants/v_separation = 4
 columns = 2
 
 [node name="Log" type="Label" parent="Controls/Margin/List"]

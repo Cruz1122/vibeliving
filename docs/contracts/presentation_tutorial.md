@@ -5,7 +5,7 @@
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (#110 day 1, #154 narrative triggers and saved registry). Texts: R5 (`@altamayo02`) catalog `game/content/tutorial/tutorial_catalog.tres` (#195), always injected by R1.**
 - Technical approval: **R1 + R4; functional validation R5**
 - Design reference: **GDD 1.1.0 §3.6, Tabla 32; requirements TUT-001..TUT-012, UIX-016**
-- Issues: [#142](https://github.com/Cruz1122/vibeliving/issues/142) (`R4-34`)
+- Issues: [#142](https://github.com/Cruz1122/vibeliving/issues/142) (`R4-34`), [#181](https://github.com/Cruz1122/vibeliving/issues/181) (`R4-41`)
 
 ## Single responsibility
 
@@ -60,7 +60,9 @@ Only `dismiss_key` (`Tab`, PROVISIONAL R5; no game control uses it, El Aserrador
 
 - One help per action, shown once: pass the saved registry with `set_done_helps` after loading.
 - No hiring help in Freelancer and no policies help before Enterprise.
-- The proposed triggers for day 1 are in `game/presentation/tutorial/stubs/tutorial_flow_stub.gd` (stand-in, to be deleted).
+- A step may complete after its help was dismissed (e.g. Crews opened later): R1 records the completion anyway (#154). A help R1 hides with `hide_help` (step 6 at night) is not done and may show again.
+- After step 2, R1 asks for the intro offer by Crews (stub signal `follow_up_requested(&"send_intro_offer_by_crews")`).
+- The proposed triggers (day 1, steps 2, 5 and 6) are in `game/presentation/tutorial/stubs/tutorial_flow_stub.gd` (stand-in, to be deleted).
 
 ## Provisional values (R5)
 
