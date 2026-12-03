@@ -16,7 +16,7 @@ A game day is the waking span from 08:00 to 04:00. The player never plays the ho
 **Out of scope:**
 
 - The reaction to a day change: payroll, subscriptions, rest, opportunities, and meetings. Each consumer owns its reaction.
-- Saving and loading the clock state (#111).
+- The save file, its format and the moment of the save. The clock only hands its state to `SaveService` and takes it back ([`core_save.md`](core_save.md), #111).
 - The sky and the lighting (#132).
 - The pause menu and the `pause` input action. The clock only obeys the tree pause.
 - The value of the leisure multiplier (#160). The clock only applies `time_scale`.
@@ -38,6 +38,8 @@ The values below are constants of `game_clock.gd`. They are provisional until R5
 | `WAKE_HOUR` | `8` | Hour at which every day starts. |
 | `LOCK_HOUR` | `4` | Hour at which the clock freezes. |
 | `REAL_SECONDS_PER_GAME_HOUR` | `30.0` | Real seconds per game hour at `time_scale` 1.0. A full day lasts 600 real seconds. |
+
+A save stores the progress of the day in these units. Changing any of the three values changes what a saved progress means, so the same change bumps `SaveService.SAVE_VERSION`.
 
 ## Outputs, events, and signals
 
@@ -64,15 +66,29 @@ The clock emits nothing when it is created. A consumer reads the initial state w
 | `get_minute() -> int` | Minute from 0 to 59. |
 | `is_locked() -> bool` | `true` from 04:00 until the next `sleep()`. |
 
+### Save provider
+
+`GameClock` follows the provider protocol of [`core_save.md`](core_save.md). R1 registers it under the section `clock`.
+
+| Method | Returns | Behavior |
+|---|---|---|
+| `to_save() -> Dictionary` | `{"day": int, "elapsed": float}` | `day` is the day number. `elapsed` is the progress of the day: real seconds at `time_scale` 1.0 since 08:00, from `0.0` to `600.0`. The hour, the minute and the 04:00 lock derive from it, so the save keeps them exact. No side effects. |
+| `from_save(data: Dictionary) -> bool` | `true` when applied | Sets the day and the progress that `to_save()` returned. Emits no signal. Returns `false` and changes nothing for invalid data. |
+
+A restore is not a day change. It emits no `day_changed`, no `hour_changed` and no `day_locked`, also when it restores a locked clock, so no consumer processes a day or an hour twice. After `SaveService.load_game()` returns `OK`, R1 tells every consumer that shows or caches the time to read the clock again (#209).
+
+`time_scale` is not saved. The module that sets it owns its value.
+
 ## Invariants
 
 1. One `GameClock` instance holds the game time. It keeps no static or global state, so two instances never influence each other.
 2. The hour stays inside the waking span from 08:00 to 04:00.
 3. No `time_scale` and no step size moves the clock past 04:00.
 4. A locked clock does not advance and emits no signal. Only `sleep()` or `begin_day()` unlocks it.
-5. The day number only grows, one day at a time.
+5. The day number only grows, one day at a time. The only exception is `from_save()`, which sets any saved day, also an earlier one: the save puts the previous reading back when a load is undone.
 6. A day change is idempotent. `begin_day(day)` with the current day or a past day changes nothing and emits nothing.
 7. `sleep()` is a new day change on every call. The caller sends one `sleep()` for each time the player sleeps.
+8. `from_save()` emits no signal, and `begin_day()` with the restored day changes nothing. Loading a save never repeats a day change.
 
 ## Allowed dependencies
 
@@ -86,7 +102,7 @@ Consumers receive the instance from R1. No consumer looks up the clock by a node
 2. **Injection.** R1 connects the signals to each consumer and passes the instance to the modules that set `time_scale`.
 3. **Use.** Inside the tree, the clock advances in `_process`. The clock sets `process_mode` to `PROCESS_MODE_PAUSABLE`, so a paused tree stops it. Outside the tree, the clock advances only through `advance()`.
 4. **Release.** R1 frees the node. A new game uses a new instance.
-5. **Restore.** Loading a saved hour is not part of this contract. #111 extends it.
+5. **Save and restore.** R1 registers the clock in `SaveService`. Each `day_changed(day)` saves the game once every listener has processed the day (see `core_save.md`). `SaveService.load_game()` calls `from_save()` on a new clock before the game starts.
 
 ## Errors and failures
 
@@ -98,6 +114,7 @@ Consumers receive the instance from R1. No consumer looks up the clock by a node
 | `begin_day(day)` with the current day or a past day | Returns `false`. No change, no warning. This is the replay of a day change. |
 | `begin_day(day)` that skips a day | `push_warning` and returns `false`. Skipping a day would skip its payroll and renewals. |
 | A handler of `hour_changed` calls `sleep()` | The new day begins. The clock drops the hours that were left in the step of the old day. |
+| `from_save()` without an `int` day of 1 or more, or without a `float` progress from `0.0` to `600.0` | `push_warning` and returns `false`. The clock does not change and emits nothing. |
 
 A consumer treats `day_changed(day)` as the only trigger for its day change. A consumer that applies money or state stores the last day that it processed, so that a replay after a load applies nothing twice.
 
@@ -111,6 +128,10 @@ A consumer treats `day_changed(day)` as the only trigger for its day change. A c
 - [x] Edge case. The hour does not advance while the tree is paused.
 - [x] The module can be reused without the main scene. The test creates the clock with no other node.
 - [x] The signals that `game_clock.gd` declares match this document.
+- [x] A saved reading restores the day, the hour, the minute and the 04:00 lock on a new clock, with no signal.
+- [x] After a restore, replaying the day change of the restored day changes nothing.
+- [x] Invalid saved state is rejected and leaves the clock untouched.
+- [x] With the real `SaveService`: sleeping writes the save, a new session loads it, and loading emits no clock signal (`tests/integration/test_game_session_autosave.gd`).
 - [ ] Compatible with current consumers. No consumer exists yet. #110 connects the first ones.
 
 ## Change history
@@ -118,3 +139,4 @@ A consumer treats `day_changed(day)` as the only trigger for its day change. A c
 | Date | Change | PR | Approver |
 |---|---|---|---|
 | 2026-11-28 | Initial contract for `GameClock`. | Closes #109 | Pending R2 |
+| 2026-11-28 | `GameClock` becomes a save provider: `to_save()` and `from_save()`, a restore that emits no signal, and the restore exception of invariant 5. | #206 (#111) | Pending R2 |

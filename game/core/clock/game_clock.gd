@@ -26,6 +26,8 @@ const WAKING_HOURS: int = (LOCK_HOUR - WAKE_HOUR + HOURS_PER_DAY) % HOURS_PER_DA
 const REAL_SECONDS_PER_DAY: float = WAKING_HOURS * REAL_SECONDS_PER_GAME_HOUR
 const FIRST_DAY: int = 1
 const WARNING_PREFIX: String = "GameClock"
+const SAVE_KEY_DAY: String = "day"
+const SAVE_KEY_ELAPSED: String = "elapsed"
 
 ## Multiplier applied to real time. Leisure raises it; the lock still holds.
 var time_scale: float = 1.0:
@@ -93,6 +95,34 @@ func begin_day(day: int) -> bool:
 	_day = day
 	_elapsed = 0.0
 	day_changed.emit(_day)
+	return true
+
+
+## State for the save (#111): the day and the exact progress within it. The
+## hour, the minute and the 04:00 lock all derive from that progress.
+func to_save() -> Dictionary:
+	return {SAVE_KEY_DAY: _day, SAVE_KEY_ELAPSED: _elapsed}
+
+
+## Restores a state that `to_save()` returned and reports whether it was
+## applied. A restore is not a day change: it sets the reading and emits no
+## signal, so no consumer processes a day or an hour twice. It also accepts an
+## earlier day, which `begin_day()` refuses, because the save puts the previous
+## reading back when a load is undone.
+func from_save(data: Dictionary) -> bool:
+	var day: Variant = data.get(SAVE_KEY_DAY)
+	var elapsed: Variant = data.get(SAVE_KEY_ELAPSED)
+	if typeof(day) != TYPE_INT or day < FIRST_DAY:
+		push_warning("%s: from_save() needs an int day >= %d, got %s." % [WARNING_PREFIX, FIRST_DAY, day])
+		return false
+	if typeof(elapsed) != TYPE_FLOAT or not (elapsed >= 0.0 and elapsed <= REAL_SECONDS_PER_DAY):
+		push_warning(
+			"%s: from_save() needs a float progress from 0.0 to %s, got %s."
+			% [WARNING_PREFIX, REAL_SECONDS_PER_DAY, elapsed]
+		)
+		return false
+	_day = day
+	_elapsed = elapsed
 	return true
 
 

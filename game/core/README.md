@@ -10,3 +10,4 @@ Do not create a `GameManager`, `EventBus`, service container, or generic classes
 |---|---|---|
 | `clock/` | [`core_clock.md`](../../docs/contracts/core_clock.md) | `GameClock`, the single source of game time. R1 composes one instance in `game/app/`. It is not an autoload. |
 | `interaction/` | [`world_interaction.md`](../../docs/contracts/world_interaction.md) | `WorldInteractable`, the stateless 3D primitive shared by the world and FPS controller, introduced in [ADR-0003](../../docs/adr/0003_fps_controller_and_world_interaction.md). |
+| `save/` | [`core_save.md`](../../docs/contracts/core_save.md) | `SaveService`, the single save file. Every module with state registers as a provider. R1 composes one instance in `game/app/`. It is not an autoload. |
