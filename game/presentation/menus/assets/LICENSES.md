@@ -3,7 +3,8 @@
 | Recurso | Origen | Licencia |
 |---|---|---|
 | `fonts/fredoka_variable.ttf` (Fredoka, variable `wght` 300-700, `wdth` 75-125) | [google/fonts — ofl/fredoka](https://github.com/google/fonts/tree/main/ofl/fredoka) | SIL Open Font License 1.1 (`fonts/OFL.txt`) |
-| `fonts/fredoka_bold.tres` | Variación de Fredoka con `wght = 700` (hecha aquí) | Igual que la fuente |
+| `fonts/fredoka_bold.tres` | Variación de Fredoka con `wght = 700` (hecha aquí). Desde #178 la fuente es la de **todo** el tema (`theme/vibeliving_theme.tres`, pesos 500 y 700) | Igual que la fuente |
+| `vibeliving_logo.png` (1600x773, fondo transparente) | Propio del proyecto, generado del logo del menú: las cuatro fichas (`scripts/title_icon.gd`) y «VibeLiving» (`scripts/title_logo.gd`) quietos, renderizados con `tools/render_logo_png.gd` (#178) | Del proyecto |
 | `shaders/title_vignette.gdshader`, `shaders/button_shine.gdshader`, `shaders/logo_shine.gdshader` | Escritos para este proyecto | Del proyecto |
 | `styles/menu_panel.tres` | Escrito para este proyecto (marco de los paneles de menú) | Del proyecto |
 | Cuarto 3D del título (`scripts/title_room.gd`) | Generado por código con primitivas de Godot (sin modelos externos) | Del proyecto |
