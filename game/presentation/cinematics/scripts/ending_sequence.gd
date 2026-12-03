@@ -76,6 +76,7 @@ enum State { IDLE, PLAYING, FINISHING }
 		reduce_motion = value
 		if is_node_ready():
 			_stage.reduce_motion = value
+			_credits_title.reduce_motion = value
 
 var _state: State = State.IDLE
 var _beats: Array[Dictionary] = []
@@ -94,6 +95,8 @@ var _beat_fades: bool = true
 @onready var _location_chip: Control = %LocationChip
 @onready var _location_label: Label = %LocationLabel
 @onready var _credits_list: VBoxContainer = %CreditsList
+## The game's logo (the title menu's TitleLogo) over the credits.
+@onready var _credits_title: Control = %CreditsTitle
 @onready var _subtitle_panel: Control = %SubtitlePanel
 @onready var _subtitle: Label = %Subtitle
 @onready var _advance_hint: Control = %AdvanceHint
@@ -104,6 +107,7 @@ func _ready() -> void:
 	visible = false
 	_advance_hint.visible = allow_advance
 	_stage.reduce_motion = reduce_motion
+	_credits_title.reduce_motion = reduce_motion
 	_apply_interface_palette()
 	_show_screen(&"")
 

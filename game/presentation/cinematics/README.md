@@ -44,9 +44,15 @@ Cada momento es un decorado 3D low poly animado (`get_current_still()` devuelve 
 
 1. **Noticia (`news_studio`, una por cada `news_lines`):** plató con mesa, presentador low poly que gesticula y habla, pantalla con la gráfica «BURBUJA DE LA IA» que sube y se desploma (flecha roja) y el logo ficticio de Admiria con el sello «DESTITUIDO». El logo es una parodia de un gran fabricante de chips con diseño propio: placa hexagonal verde (#76B900), un ojo de curvas concéntricas (párpados, dos anillos abiertos girados como una espiral y pupila) y la palabra «ADMIRIA» en mayúsculas anchas; nunca usa la forma ni el nombre de la marca real. Tres planos: general con el sello (1.ª línea), la gráfica que revienta (2.ª), el presentador con los monitores en rojo (3.ª y siguientes). Encima, «● EN VIVO», «Noticiero de la ciudad · noticia ficticia», titular en el rótulo «ÚLTIMA HORA», cinta con el titular y la línea de la noticia como subtítulo.
 2. **Montaje (una por cada `montage_lines`):** `office_error` (escritorios con pantallas en ERROR que parpadean en rojo, empleados de brazos cruzados, con las manos en la cabeza o girando la cabeza), `office_no_code` (el protagonista ante el teclado: las manos se acercan, dudan, tiemblan y se retiran; editor vacío y signos de interrogación), `building_silent` (el edificio de tres pisos de noche: las ventanas se apagan una a una, baja la persiana y aparece «CERRADO» mientras los vecinos siguen con luz), `d2_storefront` (fachada del D2 con letrero `epilogue_location` y la calle; el protagonista con delantal barre) y `d2_register` (el protagonista pasa productos por la caja y aparece «TOTAL»). La última línea del montaje siempre usa el último decorado: el epílogo termina en el D2. En los decorados del D2 aparece además la etiqueta 2D con `epilogue_location`.
-3. **Créditos (`credits_night`):** toma lenta del D2 de noche (estrellas, farolas, el protagonista sentado mirando el cielo) bajo un velo oscuro; encima «VibeLiving», los cinco integrantes (handle, rol y área del guion) y el aviso de ficción como subtítulo.
+3. **Créditos (`credits_night`):** toma lenta del D2 de noche (estrellas, farolas, el protagonista sentado mirando el cielo) bajo un velo oscuro; encima el logo «VibeLiving» del menú de título (`menus/scripts/title_logo.gd`, el mismo arco, contorno, brillo y rayos amarillos), los cinco integrantes (handle, rol y área del guion) y el aviso de ficción como subtítulo.
 
 El protagonista se reconoce en todos los planos: es `protagonist.glb` (buzo morado con capucha, jean, pelo rizado oscuro y lentes); en el D2 lleva el delantal **azul D2** con el parche amarillo. El D2 de R3 es azul y amarillo, no verde, así que el delantal, el letrero, la caja y la etiqueta 2D del lugar usan esos colores.
+
+**Logos de las marcas (comentario de Camilo, 2/12).** Siguen las referencias de R3 en `world/` y el video de mecánicas:
+
+- **D2** (`world/environment/buildings/d2.blend`, «Logo D2 · *»): placa azul #215BD3 con esquinas recortadas y canto azul oscuro, borde blanco, una «D» blanca inclinada (su hueco es azul) y un «2» amarillo #FFE510 como superíndice. Con `d2.glb` inyectado, la fachada muestra **el logo del propio modelo** (no se dibuja otro encima) y el letrero colgante de la caja es una **copia de las mallas del logo del modelo**. Sin el modelo, el mismo logo se arma con los contornos trazados del `.blend` (pocos puntos, low poly) sobre una franja azul noche, como la fascia del modelo. Si `epilogue_location` no es «D2», el logo cede su lugar al nombre.
+- **Speedmin** (`world/products/food/speedmin.blend` y la lata del video MECANICAS): amarillo limón #FAC721, «SPEEDMIN» en mayúsculas condensadas color carbón #171A1F y el rayo carbón debajo (contorno del rayo del modelo). Así es el afiche de la vitrina y, si no se inyecta `speedmin.glb`, la lata de respaldo de la caja.
+- **Admiria** no tiene referencia en `world/`: conserva su logo propio.
 
 ## Modelos de R3 (inyección)
 
@@ -62,7 +68,7 @@ El protagonista se reconoce en todos los planos: es `protagonist.glb` (buzo mora
 
 Los personajes usan el `AnimationPlayer` del modelo en modo manual (Reposo en bucle, Sentarse fijo en su tramo sentado) y, después del clip, gestos por hueso con `Skeleton3D.set_bone_pose_rotation`. El delantal y la escoba van en `BoneAttachment3D` (`chest`, `pelvis`). Los muebles se apoyan en el suelo midiendo su caja (algunos traen el origen en el centro).
 
-Cada pantalla tiene subtítulo. Ningún texto fijo nombra personas ni empresas reales: lo dibujado son marcas ficticias del GDD (D2, Speedmin, Human) y rótulos genéricos.
+Cada pantalla tiene subtítulo. Ningún texto fijo nombra personas ni empresas reales: lo dibujado son marcas ficticias del GDD (D2, SPEEDMIN, Human) y rótulos genéricos.
 
 ## Bloqueo de la entrada
 
