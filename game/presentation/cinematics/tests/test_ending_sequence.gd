@@ -51,6 +51,7 @@ func _initialize() -> void:
 	await _test_injection_rebuilds_built_sets()
 	await _test_admiria_logo()
 	await _test_brand_logos()
+	await _test_feet_on_the_ground()
 	await _test_interface_palette()
 	if _failures == 0:
 		print("test_ending_sequence: all checks passed")
@@ -733,6 +734,57 @@ func _test_brand_logos() -> void:
 	_check(copy != null and copied >= 3 and copy.get_node_or_null("LetterD") == null,
 		"with d2.glb the hanging sign is a copy of the model's logo (%d meshes)" % copied)
 	seq.free()
+
+
+## User's check (2/12): nobody stands or walks below the floor, road or
+## sidewalk. With R3's models, every rigged person of every set keeps its soles
+## (foot bone minus its rest height) at most 2 cm under the highest floor-like
+## surface (wide and thin mesh) under each foot, over ten samples of the shot.
+func _test_feet_on_the_ground() -> void:
+	var seq := _new_sequence()
+	seq.set_model_library(ModelLibraryStub.load_all())
+	var stage: Node3D = seq.get_node("%StageWorld")
+	for id: StringName in [&"news_studio", &"office_error", &"office_no_code", &"building_silent",
+			&"d2_storefront", &"d2_register", &"credits_night"]:
+		stage.play_set(id, 0, 2.0)
+		var worst := INF
+		var who := ""
+		for sample in 10:
+			await process_frame
+			await process_frame
+			for actor: Dictionary in stage.get_rigged_actors():
+				var gap := _sole_gap(stage.get_active_set(), actor)
+				if gap < worst:
+					worst = gap
+					who = actor["id"]
+		_check(worst == INF or worst >= -0.02, "%s: feet never below the ground (worst %s %.3f m)" % [id, who, worst])
+	seq.free()
+
+
+## Lowest (sole - surface under it) of both feet of a rigged actor; INF if no surface.
+static func _sole_gap(set_root: Node3D, actor: Dictionary) -> float:
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var actor_root: Node = actor["root"]
+	var rest := skeleton.get_bone_global_rest(skeleton.find_bone("foot.L")).origin.y
+	var worst := INF
+	for bone in ["foot.L", "foot.R"]:
+		var sole := (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone))).origin
+		sole.y -= rest * skeleton.global_transform.basis.get_scale().y
+		var ground := -INF
+		for node in set_root.find_children("*", "MeshInstance3D", true, false):
+			var mesh := node as MeshInstance3D
+			if mesh.mesh == null or not mesh.is_visible_in_tree() or actor_root.is_ancestor_of(mesh):
+				continue
+			var box := mesh.global_transform * mesh.mesh.get_aabb()
+			if box.size.x < 0.8 or box.size.z < 0.8 or box.size.y > 0.6:
+				continue  # only floor-like surfaces: floors, rugs, sidewalks, roads
+			if sole.x < box.position.x or sole.x > box.end.x or sole.z < box.position.z or sole.z > box.end.z:
+				continue
+			if box.end.y <= sole.y + 0.45:
+				ground = maxf(ground, box.end.y)
+		if ground > -INF:
+			worst = minf(worst, sole.y - ground)
+	return worst
 
 
 func _color_of(root: Node, part: String) -> Color:
