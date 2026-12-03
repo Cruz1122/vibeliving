@@ -319,8 +319,8 @@ func _build_street_exit() -> void:
 	_tree(Vector3(-5.6, 0, 2.9), Color(0.32, 0.55, 0.3))
 	_tree(Vector3(7.6, 0, 2.9), Color(0.3, 0.5, 0.28))
 	_car(Vector3(5.0, 0, 6.0), Color(0.3, 0.55, 0.85))
-	# The protagonist walking along the sidewalk with his things in a box.
-	var hero := _person("protagonist", Vector3(-4.0, 0, 1.7), 90.0, &"walk_carry")
+	# The protagonist walking along the sidewalk (on top of it) with his things in a box.
+	var hero := _person("protagonist", Vector3(-4.0, _street_y(1.7), 1.7), 90.0, &"walk_carry")
 	if hero.get("rig", false):
 		hero["clip"] = ANIM_WALK
 		var carry := _bone_mount(hero, "chest")
