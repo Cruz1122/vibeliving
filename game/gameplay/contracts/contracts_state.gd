@@ -46,7 +46,18 @@ const DEFAULT_CONFIG: Dictionary = {
 	"sawing_unlock_day": 3,
 	"starting_quality": 80.0,
 	"default_client_esteem": 50.0,
+	"late_payout_ratio": 0.6,
+	"poor_quality_payout_ratio": 0.5,
+	"quality_tolerance": 25.0,
+	"esteem_reward": 8.0,
+	"esteem_minor_penalty": -3.0,
+	"esteem_major_penalty": -10.0,
+	"esteem_late_penalty": -8.0,
+	"esteem_cancel_penalty": -12.0,
 }
+
+## Client esteem registry used by this state (#123).
+const ClientRelationsScript: GDScript = preload("res://game/gameplay/contracts/client_relations.gd")
 
 ## Collaborator method required from the money module (#115).
 const ECONOMY_CREDIT_METHOD: StringName = &"credit"
@@ -54,14 +65,27 @@ const ECONOMY_CREDIT_METHOD: StringName = &"credit"
 var _config: Dictionary = {}
 var _is_configured: bool = false
 var _contracts: Dictionary[StringName, Dictionary] = {}
+var _clients: ClientRelations
 
 
 ## Builds the registry from balance data. Missing config keys fall back to
-## [constant DEFAULT_CONFIG].
-func _init(config: Dictionary = {}) -> void:
+## [constant DEFAULT_CONFIG]. [param clients] is optional: when omitted the state
+## creates its own [ClientRelations] with the configured default esteem.
+func _init(config: Dictionary = {}, clients: ClientRelations = null) -> void:
 	_config = DEFAULT_CONFIG.duplicate(true)
 	_config.merge(config, true)
 	_is_configured = _validate_config()
+	if clients != null:
+		_clients = clients
+	else:
+		_clients = ClientRelationsScript.new({
+			"default_esteem": float(_config["default_client_esteem"]),
+		})
+
+
+## Client esteem registry owned by this state, shared with offers and consumers.
+func get_clients() -> ClientRelations:
+	return _clients
 
 
 ## True when the injected config passed validation.
@@ -82,6 +106,10 @@ func add_offer(definition: Dictionary) -> bool:
 	if _contracts.has(contract_id):
 		push_warning("%s: contract '%s' already exists" % [WARNING_PREFIX, contract_id])
 		return false
+	var client_id: StringName = record["client_id"]
+	if not _clients.has_client(client_id):
+		_clients.register_client(client_id, float(record["client_esteem"]))
+	record["client_esteem"] = _clients.get_esteem(client_id)
 	_contracts[contract_id] = record
 	contract_status_changed.emit(contract_id, STATUS_OFFER)
 	return true
@@ -155,7 +183,10 @@ func deliver(contract_id: StringName, economy: Object) -> bool:
 	if not economy.credit(payout, movement_id):
 		push_warning("%s: the economy rejected the delivery of '%s'" % [WARNING_PREFIX, contract_id])
 		return false
+	var was_late: bool = status == STATUS_LATE
 	_set_status(contract_id, record, STATUS_DELIVERED)
+	var client_id: StringName = StringName(record["client_id"])
+	record["client_esteem"] = _clients.adjust_esteem(client_id, _esteem_delta_for(record, was_late))
 	delivered.emit(contract_id, payout)
 	return true
 
@@ -186,6 +217,8 @@ func cancel(contract_id: StringName) -> bool:
 	if status != STATUS_OFFER and status != STATUS_ACTIVE and status != STATUS_READY:
 		return false
 	_set_status(contract_id, record, STATUS_CANCELLED)
+	var client_id: StringName = StringName(record["client_id"])
+	record["client_esteem"] = _clients.adjust_esteem(client_id, float(_config["esteem_cancel_penalty"]))
 	return true
 
 
@@ -252,7 +285,9 @@ func get_client_id(contract_id: StringName) -> StringName:
 
 func get_client_esteem(contract_id: StringName) -> float:
 	var record: Dictionary = _record(contract_id)
-	return 0.0 if record.is_empty() else float(record["client_esteem"])
+	if record.is_empty():
+		return 0.0
+	return _clients.get_esteem(StringName(record["client_id"]))
 
 
 func get_accepted_day(contract_id: StringName) -> int:
@@ -294,10 +329,30 @@ func create_view(contract_id: StringName) -> Object:
 	return ContractView.new(self, contract_id)
 
 
-## Payout rule for #116: the agreed price. The esteem and quality rules of #123
-## extend this through [method _payout_for].
+## Payout rule: late deliveries pay the late ratio; on-time deliveries pay the
+## agreed price unless quality fell more than the tolerance below the expected
+## value, which halves the price. These are the provisional #123 numbers.
 func _payout_for(record: Dictionary) -> int:
-	return int(record["agreed_price"])
+	var price: int = int(record["agreed_price"])
+	if StringName(record["status"]) == STATUS_LATE:
+		return roundi(float(price) * float(_config["late_payout_ratio"]))
+	var expected: float = float(record["quality_expected"])
+	var quality: float = float(record["quality"])
+	if quality >= expected - float(_config["quality_tolerance"]):
+		return price
+	return roundi(float(price) * float(_config["poor_quality_payout_ratio"]))
+
+
+## Esteem change applied once, at delivery or cancellation.
+func _esteem_delta_for(record: Dictionary, was_late: bool) -> float:
+	if was_late:
+		return float(_config["esteem_late_penalty"])
+	var gap: float = float(record["quality_expected"]) - float(record["quality"])
+	if gap <= 0.0:
+		return float(_config["esteem_reward"])
+	if gap <= float(_config["quality_tolerance"]):
+		return float(_config["esteem_minor_penalty"])
+	return float(_config["esteem_major_penalty"])
 
 
 func _record(contract_id: StringName) -> Dictionary:
@@ -375,6 +430,22 @@ func _validate_config() -> bool:
 	if default_esteem < QUALITY_MIN or default_esteem > QUALITY_MAX:
 		push_warning("%s: default_client_esteem must be within [0, 100]" % WARNING_PREFIX)
 		return false
+	if float(_config["late_payout_ratio"]) < 0.0 or float(_config["late_payout_ratio"]) > 1.0:
+		push_warning("%s: late_payout_ratio must be within [0, 1]" % WARNING_PREFIX)
+		return false
+	if float(_config["poor_quality_payout_ratio"]) < 0.0 or float(_config["poor_quality_payout_ratio"]) > 1.0:
+		push_warning("%s: poor_quality_payout_ratio must be within [0, 1]" % WARNING_PREFIX)
+		return false
+	if float(_config["quality_tolerance"]) < 0.0:
+		push_warning("%s: quality_tolerance cannot be negative" % WARNING_PREFIX)
+		return false
+	if float(_config["esteem_reward"]) < 0.0:
+		push_warning("%s: esteem_reward cannot be negative" % WARNING_PREFIX)
+		return false
+	for penalty_key: String in ["esteem_minor_penalty", "esteem_major_penalty", "esteem_late_penalty", "esteem_cancel_penalty"]:
+		if float(_config[penalty_key]) > 0.0:
+			push_warning("%s: %s cannot be positive" % [WARNING_PREFIX, penalty_key])
+			return false
 	return true
 
 

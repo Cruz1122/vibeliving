@@ -1,14 +1,15 @@
 # Contracts (R2)
 
-Contract lifecycle for one save game. Implements issue
-[#116](https://github.com/Cruz1122/vibeliving/issues/116); client esteem and
-quality-based payment (#123) and daily offers (#165) extend this module.
+Contract lifecycle for one save game. Implements issues
+[#116](https://github.com/Cruz1122/vibeliving/issues/116) and
+[#123](https://github.com/Cruz1122/vibeliving/issues/123); daily offers (#165)
+extend this module.
 
 One `ContractsState` instance represents exactly one save. There is no autoload.
-The module owns the contract records, the work arithmetic and the money hand-off;
-it does not draw the contract view, read input, own the clock or the client
-catalog. The current day arrives as a parameter and client data is injected per
-contract.
+The module owns the contract records, the work arithmetic, the money hand-off and
+the client esteem that decides payouts and offers; it does not draw the contract
+view, read input, own the clock or the client catalog. The current day arrives as
+a parameter and client data is injected per contract.
 
 ## Public API
 
@@ -18,11 +19,12 @@ contract.
 | `accept(contract_id, current_day) -> bool` | `true` when the offer became active | Fixes `deadline_day = current_day + deadline_days`. |
 | `add_work(contract_id, units) -> float` | units actually applied | Caps at the missing work and moves the contract to ready. |
 | `apply_quality_delta(contract_id, delta) -> bool` | `true` when quality changed | Active or ready only, clamped to 0..100. |
-| `deliver(contract_id, economy) -> bool` | `true` when the price was credited | Ready or late only; the movement id is derived from the contract id. |
+| `deliver(contract_id, economy) -> bool` | `true` when the price was credited | Ready or late only; pays by quality and lateness and updates esteem. |
 | `advance_day(current_day) -> int` | contracts flipped to late | The deadline day itself is still on time. |
-| `cancel(contract_id) -> bool` | `true` when cancelled | Offer, active or ready only. |
+| `cancel(contract_id) -> bool` | `true` when cancelled | Offer, active or ready only; costs esteem. |
 | `mark_lost(contract_id) -> bool` | `true` when lost | Active, ready or late only. |
 | `create_view(contract_id) -> Object` | per-contract collaborator view | Exposes the four methods the vibecoding session (#117) requires. |
+| `get_clients() -> ClientRelations` | client esteem registry | Shared by offers and consumers. |
 
 Read-only helpers: `get_status`, `is_ready`, `get_work_required`, `get_work_done`,
 `get_remaining_work`, `get_quality`, `get_quality_expected`, `get_agreed_price`,
@@ -45,7 +47,26 @@ Read-only helpers: `get_status`, `is_ready`, `get_work_required`, `get_work_done
 | `client_esteem` | `float` | no | 0..100, defaults to `default_client_esteem`. |
 
 Config keys (all optional): `sawing_unlock_day` (default 3), `starting_quality`
-(default 80), `default_client_esteem` (default 50).
+(default 80), `default_client_esteem` (default 50), `late_payout_ratio` (0.6),
+`poor_quality_payout_ratio` (0.5), `quality_tolerance` (25), `esteem_reward` (8),
+`esteem_minor_penalty` (-3), `esteem_major_penalty` (-10),
+`esteem_late_penalty` (-8), `esteem_cancel_penalty` (-12).
+
+## Client esteem (#123)
+
+`ClientRelations` owns one esteem value per client, 0..100, starting at 50. Any
+consumer can reach it through `get_clients()`.
+
+| Situation | Payout | Esteem |
+|---|---|---|
+| On time, quality >= expected | 100 % | +8 |
+| On time, quality up to 25 below expected | 100 % | -3 |
+| On time, quality more than 25 below expected | 50 % | -10 |
+| Late (with or without quality) | 60 % | -8 |
+| Cancelled | 0 | -12 |
+
+A client below esteem 20 cannot offer and recovers 2 points per day. A later good
+delivery raises a damaged relationship again. Payouts round half up.
 
 ## Signals
 
@@ -69,13 +90,13 @@ Config keys (all optional): `sawing_unlock_day` (default 3), `starting_quality`
    time through day `D + N` and flips to late afterwards.
 5. Delivery pays once. The movement id `contract_delivery:<contract_id>` is
    deterministic, and the delivered status blocks a second call.
-6. Accepting opens a meeting only from `sawing_unlock_day` on. The intro contract
+6. Payout and esteem follow the #123 table; a rejected credit changes neither.
+7. Accepting opens a meeting only from `sawing_unlock_day` on. The intro contract
    accepted on day 1 opens none.
-7. Instances are independent: no static mutable state.
+8. Instances are independent: no static mutable state.
 
 ## Pending
 
-- Client esteem per client, payout by quality and late/cancel costs: #123.
 - Offers by esteem, client of the day and reputation: #165.
 - Persistence: #207.
 
