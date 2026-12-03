@@ -124,6 +124,22 @@ All look-and-feel parameters live in one module-private `Resource`: `HudStyle` (
 
 The rumination threshold is not a field: the decision of 1/12 fixes it at 100 % (`Hud.RUMINATION_FULL`).
 
+### WasteStation screen (#188, GDD tabla 17, A12)
+
+A separate scene, `game/presentation/hud/waste_station_screen.tscn`, that R1 shows full screen when the player uses the placed console and hides on `close_requested`. It is an animated low-poly 3D activity (the console on its stand, then the "Taco Runner" game: Espacio, clic or Enter jump the bugs). The streak is display only; the dopamine and the faster clock of a session are R2's rules (#160).
+
+| Method or signal | Caller | Description |
+|---|---|---|
+| `set_model_library(models: Dictionary) -> void` | R1, with R3's model | `models[&"waste_station"]`: `PackedScene` of the console. Fitted to the stand whatever its scale or origin. Missing or `null`: a primitive stand-in. Can be called before `_ready`. The screen never loads models by itself. |
+| `has_console_model() -> bool` | Tests | `true` while an injected model is shown. |
+| `set_session_active(active: bool) -> void`, `is_session_active() -> bool` | R1 (from R2, #160) | The domain's answer: the game runs only while a session is on. Ends the "Cargando…" wait of "Jugar". |
+| `get_score() -> int`, `get_bumps() -> int`, `is_start_pending() -> bool` | Tests | Display state. |
+| signal `session_start_requested()` | — | "Jugar" pressed; emitted once until the answer. |
+| signal `session_end_requested()` | — | The player leaves (Salir or Esc) while a session is on; emitted before `close_requested`. R2 ends the session with `set_session_active(false)`. |
+| signal `close_requested()` | — | The player leaves the activity. R1 hides the screen and gives the control back. |
+
+Exports: `game_speed`, `jump_speed`, `gravity` (`# PROVISIONAL (R5: WasteStation game)`), `reduce_motion`. Unlike the HUD, this screen takes the mouse and the keys while it is shown (it is a full-screen activity).
+
 ## Outputs, events, and signals
 
 | Signal | Emission condition |
@@ -251,6 +267,7 @@ Both are covered by `game/presentation/hud/tests/test_hud_status.gd`.
 | 2026-12-01 | Added the balance, the day and hour, the 04:00 notice and the quick access with its first intent signal (#136). No existing method changed. | Closes #136 | Pending R1, R2, R5 |
 | 2026-12-01 | Team decisions of 1/12 (R5 must record them against the GDD): new bar effects (no red tint, no stress or sleep effect), hour without the day, balance in its own top right pill, `set_ui_scale`, `set_slot_preview` / `has_slot_preview` with spinning 3D models. `is_stress_tint_active()` now always returns `false`; `set_day` keeps the day without showing it. | #222 | Pending R1, R2, R5 |
 | 2026-12-02 | Added the event notices and chips (`show_event_started`, `show_event_ended`) and the employee panel (`show_employee_panel`, `close_employee_panel`, three intent signals) with their `HudStyle` fields (#189). The open panel is the only HUD control that takes the mouse. No existing method changed. | #189 | Pending R1, R2, R5 |
+| 2026-12-02 | WasteStation screen (#188): `waste_station_screen.tscn` with `set_model_library`, `set_session_active` and the signals `session_start_requested`, `session_end_requested`, `close_requested`. New scene; no HUD method changed. | #188 | Pending R1, R2, R5 |
 | 2026-12-02 | Comments of 2/12: no rumination effect below 100 % (the sparkles leave at once and the shine waits for the bar to show 100 %); the selected slot keeps its size and is marked by a thin light border; 04:00 notice and debt color follow the shared palette (no yellow, no red); thinner text outlines. No public method changed. | #222 | Pending R1, R5 |
 | 2026-12-02 | Comments of 2/12 on #189: event notices and chips use the panel border (no orange or yellow), the event detail is light text, and the employee panel follows the shared palette (open tab and focus with a thin light border, neutral status chip, quiet "Sí, despedir"); its bars keep the HUD colors. No public method changed. | #245 | Pending R1, R5 |
 | 2026-12-02 | User decision of 2/12: sleep and stress get back their effects of before 1/12, growing with the value (sleep tint and eyelids; stress edge glow, bar pulse, red tint and red bar at 100 %); the rumination shine lasts a while at 100 % and fades. `is_stress_tint_active()` works again; `get_stress_edge_strength()` and `get_sleep_effect_strength()` are back. | #222 | Pending R1, R5 |
