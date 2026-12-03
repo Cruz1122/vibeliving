@@ -1,10 +1,12 @@
 # Shared infrastructure (R1)
 
-Keep this directory minimal: add a shared mechanism only when two or more real modules need it and an ADR + contract justify it.
+Add a module here only when two or more real modules need a stable shared mechanism.
 
 Do not create a `GameManager`, `EventBus`, service container, or generic classes preemptively. Document a real need in an ADR and define an interface before adding one.
 
-## Current shared mechanisms
+## Modules
 
-- `interaction/world_interactable.gd` (`WorldInteractable`): stateless 3D interactable primitive shared between `game/world/interactables/` (R3) and `game/app/player/` (R1), justified by [ADR-0003](../../docs/adr/0003_fps_controller_and_world_interaction.md) and defined in [`docs/contracts/world_interaction.md`](../../docs/contracts/world_interaction.md).
-
+| Folder | Contract | Purpose |
+|---|---|---|
+| `clock/` | [`core_clock.md`](../../docs/contracts/core_clock.md) | `GameClock`, the single source of game time. R1 composes one instance in `game/app/`. It is not an autoload. |
+| `interaction/` | [`world_interaction.md`](../../docs/contracts/world_interaction.md) | `WorldInteractable`, the stateless 3D primitive shared by the world and FPS controller, introduced in [ADR-0003](../../docs/adr/0003_fps_controller_and_world_interaction.md). |
