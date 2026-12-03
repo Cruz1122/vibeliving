@@ -21,6 +21,8 @@ extends Resource
 @export var keyword: String = ""
 ## Humorous, context-fitting phrase the protagonist blurts out on a wrong letter or timeout.
 @export var blurt: String = ""
+## Explicit character count of `keyword` recorded for phrase difficulty authoring (ASE-014).
+@export_range(1, 40, 1, "or_greater") var word_length: int = 1
 ## Vocabulary difficulty tier from 1 (non-technical, early meetings) to 5 (advanced, ASE-014).
 @export_range(1, 5, 1) var vocabulary_level: int = 1
 ## Contract condition modified by this phrase: `&"price"`, `&"deadline"`, `&"work_units"`, or `&"quality"`.
