@@ -626,9 +626,10 @@ func _refresh_ui() -> void:
 	dialogue.visible = _phase in [Phase.SPEAK, Phase.TYPING, Phase.FEEDBACK]
 	timer.visible = _phase == Phase.TYPING
 	_sync_letters()
-	# Only the "get ready" banner; the summary shows nothing (minimal screen, 2/12).
-	banner.visible = _phase == Phase.INTRO
-	banner.text = "¡Reunión! Prepárate para interrumpir" if _phase == Phase.INTRO else ""
+	# Minimal screen (user, 2/12): no "get ready" banner and no summary text. The intro
+	# phase keeps its pause before the first line; the 3D room is the only thing shown.
+	banner.visible = false
+	banner.text = ""
 	if dialogue.visible:
 		_refresh_subtitle()
 	if timer.visible:

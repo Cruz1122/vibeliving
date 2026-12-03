@@ -233,7 +233,7 @@ func _test_pacing_defaults() -> void:
 	await _frames(1)
 	_check(game.intro_seconds == 2.0 and game.speak_seconds == 1.2 and game.feedback_seconds == 2.0 and game.summary_seconds == 2.0, "provisional pacing: 2 / 1.2 / 2 / 2 s")
 	game.start_meeting(&"p1", &"project_meeting", LINES, 3, 4.0)
-	_check(game.get_phase_name() == "intro" and game.find_child("Banner", true, false).visible, "intro banner first")
+	_check(game.get_phase_name() == "intro" and not game.find_child("Banner", true, false).visible, "intro pause first, without a banner (minimal screen)")
 	game.advance(2.0)
 	_check(game.get_phase_name() == "speak" and not game.find_child("WordTimer", true, false).visible and game.get_shown_letters().is_empty(), "the sentence appears before any letter (no time bar yet)")
 	_type(game, "nube")
