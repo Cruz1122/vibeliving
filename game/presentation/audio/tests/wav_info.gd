@@ -11,11 +11,14 @@ var seconds: float = 0.0
 var zero_crossings_per_second: float = 0.0
 var peak: float = 0.0
 var rms: float = 0.0
+## RMS of the loudest 50 ms in dBFS (how loud the sound feels, whatever its length).
+## Only measured when read() is asked to.
+var loudest_window_db: float = -120.0
 var has_loop: bool = false
 var loop_end: int = -1
 
 
-static func read(path: String):
+static func read(path: String, measure_loudness: bool = false):
 	var info = new()
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	if bytes.size() < 12 or bytes.slice(0, 4).get_string_from_ascii() != "RIFF" or bytes.slice(8, 12).get_string_from_ascii() != "WAVE":
@@ -47,6 +50,12 @@ static func read(path: String):
 	var previous: int = 0
 	var top: int = 0
 	var energy: float = 0.0
+	var window: int = maxi(1, int(info.sample_rate * 0.05))
+	var squares := PackedFloat64Array()
+	if measure_loudness:
+		squares.resize(info.frames)
+	var running: float = 0.0
+	var loudest: float = 0.0
 	for i in info.frames:
 		var v: int = bytes.decode_s16(data_start + i * 2)
 		if (v >= 0) != (previous >= 0):
@@ -54,8 +63,17 @@ static func read(path: String):
 		previous = v
 		top = maxi(top, absi(v))
 		energy += float(v) * float(v)
+		if measure_loudness:
+			squares[i] = float(v) * float(v)
+			running += squares[i]
+			if i >= window:
+				running -= squares[i - window]
+			loudest = maxf(loudest, running)
 	info.zero_crossings_per_second = crossings / maxf(info.seconds, 0.001)
 	info.peak = top / 32767.0
 	info.rms = sqrt(energy / maxf(info.frames, 1)) / 32767.0
+	if measure_loudness:
+		var loudest_rms: float = sqrt(loudest / mini(window, maxi(info.frames, 1))) / 32767.0
+		info.loudest_window_db = linear_to_db(maxf(loudest_rms, 0.000001))
 	info.ok = true
 	return info

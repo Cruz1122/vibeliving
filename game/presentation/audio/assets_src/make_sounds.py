@@ -287,6 +287,77 @@ def sfx_notification() -> list[float]:
     return out
 
 
+# Phone apps (parodies). Each one evokes the kind of signature sound of the real app
+# (rhythm, pitch contour, timbre, length) with our own pitches and timing; nothing is
+# recorded, downloaded or transcribed note for note.
+
+def bubble(seconds: float, f0: float, f1: float, decay: float, glide: float) -> list[float]:
+    """A water-drop "blup": a sine whose pitch jumps from f0 up to f1 in `glide` seconds
+    (fast at first, then settling) and dies exponentially."""
+    n = n_samples(seconds)
+    out = [0.0] * n
+    phase = 0.0
+    g_n = max(1, n_samples(glide))
+    a_n = max(1, n_samples(0.002))
+    for i in range(n):
+        k = min(1.0, i / g_n)
+        f = f0 * (f1 / f0) ** (1.0 - (1.0 - k) ** 2)
+        phase += f / SR
+        env = min(1.0, i / a_n) * math.exp(-(i / SR) / decay)
+        out[i] = (math.sin(TAU * phase) + 0.12 * math.sin(2.0 * TAU * phase)) * env
+    return out
+
+
+def sfx_message_sent() -> list[float]:
+    """Mensajes, message sent (parody of WhatsApp's send sound): a short airy whoosh going
+    up and a soft rising "pop"."""
+    rng = random.Random(150)
+    out = buffer(0.2)
+    air = bandpass(noise(0.11, rng), 1400.0, 1.6, 5200.0)
+    n = len(air)
+    air = [s * math.sin(math.pi * i / n) ** 2 for i, s in enumerate(air)]
+    mix(out, air, 0.0, 0.35)
+    mix(out, bubble(0.12, 520.0, 1250.0, 0.03, 0.04), 0.045, 0.9)
+    return out
+
+
+def sfx_message_received() -> list[float]:
+    """Mensajes, message received in an open chat (parody of WhatsApp's in-chat tone): two
+    quick bubbly "blups", the second one higher."""
+    out = buffer(0.3)
+    mix(out, bubble(0.12, 700.0, 1050.0, 0.03, 0.025), 0.0, 0.8)
+    mix(out, bubble(0.2, 950.0, 1400.0, 0.045, 0.025), 0.1, 0.85)
+    return out
+
+
+def sfx_linkedout_notification() -> list[float]:
+    """LinkedOut notification (parody of LinkedIn's): a soft, rounded two-note chime, a
+    quick grace note a fifth below the main one, mellow and low-passed."""
+    out = buffer(0.5)
+
+    def soft(seconds: float, freq: float, decay: float) -> list[float]:
+        return lowpass(tone(seconds, freq, decay=decay, attack=0.006, harmonics=((2, 0.18), (3, 0.04))), 3000.0)
+
+    mix(out, soft(0.2, midi(76), 0.05), 0.0, 0.6)     # E5
+    mix(out, soft(0.42, midi(83), 0.11), 0.07, 0.75)  # B5
+    return out
+
+
+def sfx_scrolltok_swipe() -> list[float]:
+    """ScrollTok clip change (parody of TikTok's swipe): a very short noise swipe that
+    brightens upward and ends in a tiny snappy pop."""
+    rng = random.Random(151)
+    out = buffer(0.13)
+    swipe = bandpass(noise(0.08, rng), 900.0, 2.2, 4200.0)
+    n = len(swipe)
+    tail = n_samples(0.008)
+    swipe = [s * (i / n) ** 0.8 * min(1.0, (n - i) / tail) for i, s in enumerate(swipe)]
+    mix(out, swipe, 0.0, 1.0)
+    mix(out, tone(0.05, 1900.0, freq_end=2600.0, decay=0.008, attack=0.0005), 0.07, 0.45)
+    mix(out, envelope(highpass(noise(0.01, rng), 3500.0), 0.0003, 0.002), 0.07, 0.4)
+    return out
+
+
 def sfx_step(variant: int) -> list[float]:
     rng = random.Random(110 + variant)
     out = buffer(0.13)
@@ -376,6 +447,10 @@ SFX = {
     "sfx/ui_error.wav": sfx_ui_error,
     "sfx/purchase.wav": sfx_purchase,
     "sfx/notification.wav": sfx_notification,
+    "sfx/message_sent.wav": sfx_message_sent,
+    "sfx/message_received.wav": sfx_message_received,
+    "sfx/linkedout_notification.wav": sfx_linkedout_notification,
+    "sfx/scrolltok_swipe.wav": sfx_scrolltok_swipe,
     "sfx/step_1.wav": lambda: sfx_step(1),
     "sfx/step_2.wav": lambda: sfx_step(2),
     "sfx/step_3.wav": lambda: sfx_step(3),
