@@ -198,6 +198,10 @@ func _n(strip: Control, path: String) -> Node:
 	return strip.get_node("PixelViewport/" + path)
 
 
+## Parte de la secuencia de acierto en que caen las mitades (SPLIT_SHARE de la franja).
+const HIT_SPLIT_SHARE := 0.55
+
+
 func _test_log_break_on_hit() -> void:
 	var mounted := await _mount()
 	var strip: Control = mounted[1]
@@ -224,7 +228,21 @@ func _test_log_break_on_hit() -> void:
 	strip.seek_reaction(d * 0.7)
 	_check(strip.get_log_state() == &"entering", "acierto: después entra un tronco nuevo")
 	_check(dome.visible and cut.visible and not left.visible and not right.visible, "acierto: el tronco nuevo reemplaza a las mitades")
-	_check(dome.position.y < 0.0 or dome.modulate.a < 1.0, "acierto: el tronco nuevo todavía está entrando")
+	_check(dome.position != Vector2.ZERO, "acierto: el tronco nuevo todavía está entrando")
+	# Usuario, 3/12: sube desde abajo, por detrás de la sierra, entero y sin fundido; nunca
+	# baja desde arriba ni flota por encima de su sitio más que el pequeño rebote.
+	var start: float = d * (HIT_SPLIT_SHARE + 0.01)
+	strip.seek_reaction(start)
+	_check(strip.get_log_state() == &"entering" and dome.position.y >= 12.0, "acierto: el tronco nuevo empieza abajo, tras la sierra (%s)" % dome.position)
+	var lowest_above: float = 0.0
+	var faded: bool = false
+	for i in 40:
+		strip.seek_reaction(start + (d - start) * i / 40.0)
+		if strip.get_log_state() == &"entering":
+			lowest_above = minf(lowest_above, dome.position.y)
+			faded = faded or dome.modulate.a < 1.0 or cut.modulate.a < 1.0 or cut.position.y > 3.0
+	_check(lowest_above >= -2.0, "acierto: el tronco nunca queda por encima de su sitio más de 2 px (%.0f)" % lowest_above)
+	_check(not faded, "acierto: el tronco sube entero, sin fundido, y el borde de la cara cortada sigue tras la sierra")
 	strip.seek_reaction(d + 0.01)
 	_check(strip.get_log_state() == &"whole", "acierto: al terminar queda un tronco entero")
 	_check(dome.position == Vector2.ZERO and cut.position == Vector2.ZERO and is_equal_approx(dome.modulate.a, 1.0), "acierto: el tronco nuevo queda en su sitio")

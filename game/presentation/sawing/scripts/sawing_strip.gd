@@ -72,6 +72,17 @@ enum Fx { NONE, BREAK, JAM }
 const SPLIT_SHARE := 0.55
 ## Parte de la secuencia de acierto en que el tronco nuevo ya llegó y descansa.
 const ENTER_SHARE := 0.3
+## El tronco nuevo sube desde abajo (usuario, 3/12: bajando desde arriba se veía
+## mocho). Empieza ENTER_DEPTH pixeles nativos más abajo, escondido tras la sierra (la
+## parte de arriba del tronco ocupa y 16-38 y la sierra la tapa de y 30 a 59), sube
+## entero, se pasa ENTER_OVERSHOOT pixeles y se acomoda en su sitio.
+const ENTER_DEPTH := 16.0
+const ENTER_OVERSHOOT := 2.0
+## La cara cortada de abajo (y 51-72) baja como mucho esto, para que su borde de arriba
+## siga tapado por la hoja (opaca hasta y 55) y no se vea un trozo suelto.
+const CUT_MAX_DROP := 3.0
+## Parte de la entrada que dura la subida; el resto es el asentamiento.
+const ENTER_RISE := 0.7
 ## Tinte de la sierra atascada: multiplica la hoja gris hasta un rojo.
 const JAM_TINT := Color(1.0, 0.32, 0.28)
 ## Separación de las mitades con reduce_motion (pixeles nativos, sin movimiento).
@@ -445,10 +456,9 @@ func _apply_fx() -> void:
 				whole = false
 				_pose_halves(u / SPLIT_SHARE)
 			elif not reduce_motion:
-				# The new log drops in from above and lands (accelerating), fading in.
+				# The new log rises whole from behind the saw and settles (user, 3/12).
 				var w: float = clampf((u - SPLIT_SHARE) / ENTER_SHARE, 0.0, 1.0)
-				log_offset = Vector2(0.0, roundf(-18.0 * (1.0 - w * w)))
-				log_alpha = clampf(w * 2.0, 0.0, 1.0)
+				log_offset = Vector2(0.0, roundf(_enter_offset(w)))
 		Fx.JAM:
 			if not reduce_motion:
 				# The saw bounces back off the log and settles; the log shakes.
@@ -465,11 +475,23 @@ func _apply_fx() -> void:
 	for part: Sprite2D in [_log_dome, _log_cut, _log_crack]:
 		part.position = log_offset
 		part.modulate.a = log_alpha
+	_log_cut.position.y = minf(log_offset.y, CUT_MAX_DROP)
 	_log_dome.visible = whole
 	_log_cut.visible = whole
 	_log_crack.visible = whole and _cracked
 	if _fx == Fx.JAM:
 		_saw_rig.position = rig_offset
+
+
+## Desplazamiento vertical del tronco nuevo a [param w] (0-1) de su entrada: sube desde
+## ENTER_DEPTH (abajo, tras la sierra) frenando, se pasa un poco y baja a su sitio.
+func _enter_offset(w: float) -> float:
+	if w < ENTER_RISE:
+		var t: float = w / ENTER_RISE
+		var eased: float = 1.0 - pow(1.0 - t, 3.0)
+		return lerpf(ENTER_DEPTH, -ENTER_OVERSHOOT, eased)
+	var s: float = (w - ENTER_RISE) / (1.0 - ENTER_RISE)
+	return lerpf(-ENTER_OVERSHOOT, 0.0, smoothstep(0.0, 1.0, s))
 
 
 ## Las dos mitades a [param v] (0-1) de su caída: se separan, se vuelcan hacia fuera y
