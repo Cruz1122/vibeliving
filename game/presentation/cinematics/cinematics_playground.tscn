@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/cinematics/scripts/cinematics_playground.gd" id="2_play"]
 [ext_resource type="PackedScene" path="res://game/presentation/cinematics/ending_sequence.tscn" id="3_seq"]
+[ext_resource type="PackedScene" path="res://game/presentation/cinematics/intro_cinematic.tscn" id="4_intro"]
 
 [node name="CinematicsPlayground" type="Control"]
 layout_mode = 3
@@ -59,6 +60,13 @@ layout_mode = 2
 size_flags_horizontal = 4
 text = "Reproducir la secuencia final"
 
+[node name="IntroButton" type="Button" parent="TitleMock/Center/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(560, 72)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Reproducir la introducción"
+
 [node name="StatusLabel" type="Label" parent="TitleMock/Center/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -66,5 +74,9 @@ horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="EndingSequence" parent="." instance=ExtResource("3_seq")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="IntroCinematic" parent="." instance=ExtResource("4_intro")]
 unique_name_in_owner = true
 layout_mode = 1

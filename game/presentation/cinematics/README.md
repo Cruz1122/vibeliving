@@ -1,4 +1,4 @@
-# Cinemáticas (R4-31, #139)
+# Cinemáticas (R4-31 #139, R4-43 #183)
 
 Secuencia final del juego: **noticiero ficticio de Admiria (S10) → montaje con subtítulos, de la oficina parada al protagonista con delantal en el D2 (S11) → créditos** con los cinco integrantes y el aviso de ficción. Solo **muestra** el guion que recibe y avisa cuándo empieza y termina; R1 decide qué hacer (bloquear al jugador, volver al menú de título, marcar la partida como terminada).
 
@@ -8,15 +8,20 @@ GDD 1.1.0: §3.2.1, §3.2.3, Tabla 25 (S10, S11), fig. 8 (p. 29-30), arte p. 40-
 | Escena / archivo | Uso |
 |---|---|
 | `ending_sequence.tscn` | **Pública.** `Control` a pantalla completa, oculto mientras no se usa, `process_mode = ALWAYS`. |
-| `cinematics_playground.tscn` | Prueba aislada: un menú de título **de prueba** con el botón «Reproducir la secuencia final»; al llegar `ending_finished` vuelve a ese menú y cuenta las teclas que llegaron al «mundo» durante el final (debe ser 0). |
+| `cinematics_playground.tscn` | Prueba aislada: un menú de título **de prueba** con los botones «Reproducir la secuencia final» y «Reproducir la introducción»; al llegar `ending_finished` vuelve a ese menú y cuenta las teclas que llegaron al «mundo» durante el final (debe ser 0). |
 | `scripts/ending_stage.gd` | Interno: los decorados 3D low poly animados, construidos en tiempo de ejecución con los modelos de R3 que recibe por `set_model_library` y, donde falte un modelo, con primitivas de Godot (mismo estilo que el cuarto del menú de título). Vive en un `SubViewport` con `own_world_3d`. |
 | `scripts/model_library_stub.gd` | **Stub** del playground y las pruebas: carga las copias de `game/presentation/_models/` y las devuelve como `id → PackedScene`. La escena pública nunca lo carga. |
 | `assets/shaders/ending_vignette.gdshader` | Interno: viñeta morada suave sobre el 3D, como la del menú de título. |
 | `scripts/ending_script_stub.gd` | **Stub** con una copia del texto de la PR #211 (#148, R5). Solo lo usan el playground y las pruebas; la escena pública nunca lo carga. Se borra cuando #148 se fusione. |
 | `tests/test_ending_sequence.gd` | Pruebas headless. |
+| `intro_cinematic.tscn` | **Pública.** Introducción S01 «la renuncia» (#183). Ver abajo. |
+| `scripts/story_cinematic.gd` | Script de las cinemáticas cortas de historia: un plano 3D por subtítulo de un `CinematicScriptData` (#194). |
+| `scripts/intro_stage.gd` | Interno: decorados 3D de la introducción. **Extiende `ending_stage.gd`** (misma cámara, luces, personajes con `Rig_Humano`, primitivas de respaldo) y añade sus decorados por los ganchos `_knows_set`, `_model_ids`, `_build_extra_set`, `_animate_extra_set`, `_animate_extra_rig`, que el final nunca usa. |
+| `scripts/intro_script_stub.gd` | **Stub** con una **copia** del texto de `intro_script.tres` de la PR #214 (#194, R5). Solo playground y pruebas. Se borra cuando #194 se fusione y R1 inyecte el recurso real. |
+| `tests/test_intro_cinematic.gd` | Pruebas headless de la introducción. |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/cinematics/cinematics_playground.tscn`
-Pruebas: `"$GODOT_PATH" --headless --path . -s res://game/presentation/cinematics/tests/test_ending_sequence.gd`
+Pruebas: `"$GODOT_PATH" --headless --path . -s res://game/presentation/cinematics/tests/test_ending_sequence.gd` y `.../tests/test_intro_cinematic.gd`
 
 ## API pública (`ending_sequence.tscn`)
 
@@ -84,3 +89,43 @@ Mientras `is_playing()`, `_input()` marca como atendido **todo** evento (teclado
 ## Licencias
 
 Los modelos 3D son de R3 (equipo del proyecto) y llegan por inyección; lo demás son primitivas de Godot generadas por código (`scripts/ending_stage.gd`), la viñeta es un shader propio y la fuente es la del tema (`theme/`).
+
+## Introducción S01 «la renuncia» (#183, `intro_cinematic.tscn`)
+
+GDD 1.1.0: Tabla 25 (S01), Tabla 26, §1.1, §3.2.1. Requisitos: NAR-003, NAR-004, NAR-015, NAR-016, AST-043. Guion: `intro_script.tres` de la PR #214 (#194), aquí copiado en `scripts/intro_script_stub.gd` hasta que R1 inyecte el real. Por el comentario de Camilo (2/12) el stub ajusta las líneas 1, 2, 3, 5 y 9 para que quede claro que es un recién graduado en su primer trabajo de pocos meses, sin plata y explotado; R5 debe pasarlas a `intro_script.tres`.
+
+Misma técnica y aspecto que la secuencia final: decorados 3D low poly animados en un `SubViewport` propio, personajes de R3 inyectados con `set_model_library` (primitivas si falta un id), viñeta, subtítulos abajo, fundido desde negro al cambiar de decorado y corte entre planos del mismo decorado. **Sin partículas.** Bloquea la entrada igual que el final.
+
+| Tipo | Firma | Cuándo |
+|---|---|---|
+| Método | `play_cinematic(script: Variant) -> bool` | `script` es un `CinematicScriptData` (#194) u objeto / `Dictionary` con `id`, `subtitles`, `estimated_duration_seconds`. Devuelve `false` si ya se reproduce o no hay subtítulos. |
+| Señal | `cinematic_started(cinematic_id: StringName)` | Primer fotograma (`&"intro_resignation"`). Desde aquí consume la entrada. |
+| Señal | `beat_changed(beat_index: int)` | Cada subtítulo nuevo. |
+| Señal | `cinematic_finished(cinematic_id: StringName)` | Tras el último subtítulo y el fundido a negro. **R1 oculta la vista y da el control en la casa con −80 lucas** (NAR-004) y registra la escena como vista (#154). |
+| Métodos | `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_model_library(models)`, `get_model_ids()` | Igual que en el final. |
+| Consulta | `get_beat_index()`, `get_beat_count()`, `get_subtitle_text()`, `get_current_set()`, `get_current_shot()`, `get_total_duration()` | Para pruebas. |
+
+Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa el último plano):
+
+1. `burosoft_desk:0` — el protagonista en el cubículo de su **primer empleo**, con el diploma «Ingeniería de Sistemas · Promoción 2026» (recién graduado) y el carné de BuroSoft (los tres datos de NAR-015 van en el subtítulo: recién graduado, veinteañero y su única experiencia laboral, tres meses en BuroSoft).
+2. `burosoft_floor:0` — la oficina de BuroSoft de noche: todos tecleando, el reloj pasadas las siete, el letrero «¡AQUÍ SOMOS FAMILIA!» y el exjefe vigilando de brazos cruzados.
+3. `burosoft_floor:1` — el exjefe junto al escritorio del protagonista, hablando.
+4. `burosoft_desk:1` — el monitor con un chat de «Asistente IA» que escribe las respuestas.
+5. `burosoft_floor:2` — casi medianoche: el piso vacío, solo él y su lámpara.
+6. `burosoft_floor:3` — el exjefe le deja caer tres carpetas de clientes en el escritorio.
+7. `burosoft_desk:2` — suelta el teclado, apaga la pantalla y mira hacia otro lado.
+8. `boss_office:0` — en la oficina del exjefe deja el carné sobre el escritorio; el exjefe se echa atrás.
+9. `burosoft_street:0` — sale caminando (clip `Caminar`) con una caja de cartón frente a la torre de BuroSoft al atardecer.
+10. `home_start:0` — en su casa, sentado ante el portátil, que muestra «Torre de control · Saldo · −80 lucas» en rojo y con signo.
+
+| Plano | Modelos (id) | Animación |
+|---|---|---|
+| `burosoft_desk` | `protagonist` (sentado), `computer_desk`, `monitor` (×0,1), `office_chair`, `small_plant`, `employee_f1` | Teclear; soltar el teclado y mirar a un lado |
+| `burosoft_floor` | `protagonist`, `former_boss`, `employee_m1/m2/f1/f2` (sentados), `computer_desk`, `monitor`, `office_chair` | Teclear, brazos cruzados, hablar, ofrecer las carpetas |
+| `boss_office` | `protagonist`, `former_boss`, `computer_desk`, `monitor`, `office_chair`, `tall_plant` | Estirar el brazo con el carné; el jefe se echa atrás |
+| `burosoft_street` | `protagonist` | `Caminar` con la caja en las manos |
+| `home_start` | `protagonist`, `computer_desk`, `office_chair`, `laptop` (×0,1), `desk_lamp`, `floor_lamp`, `small_plant`, `phone_tier1`, `coffee_table` | Teclear |
+
+**El exjefe (`former_boss`, NAR-016) solo aparece aquí**: ni el final ni otra escena de `presentation/` lo usan (una prueba lo comprueba). R3 no tiene un modelo propio para él: el playground le inyecta `exec_m2.glb` y la escena le pone una corbata roja encima. **Decisión pendiente (R1/R3/R5):** el mismo `exec_m2` es un accionista en la sala de El Aserrador; si se quiere que el exjefe no se confunda con él, R3 debería dar un modelo o una variante propia con el id `former_boss`. BuroSoft es ficticia.
+
+Parámetros provisionales: `line_seconds = 6.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0`, `fit_to_script_duration = true` (10 × 6 + 1 = 61 s, escalado a los 60 s del guion), `allow_advance = true`, `min_seconds_before_advance = 0.6`, `beat_shots`. El saldo inicial (`opening_balance = -80`) es el fijo del GDD (p. 15 y 38).
