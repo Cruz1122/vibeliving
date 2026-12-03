@@ -34,6 +34,17 @@ const EVENTS: Array = [
 	["Usar la ducha", &"shower_used"],
 	["Recibir un objeto", &"item_obtained"],
 	["Usar el objeto", &"item_used"],
+	["Inicia reunión", &"meeting_started"],
+	["Reunión ganada", &"meeting_won"],
+	["Reunión perdida", &"meeting_lost"],
+	["Termina reunión", &"meeting_finished"],
+	["Comprar Startup", &"stage_startup"],
+	["Colocar estación", &"station_placed"],
+	["Abrir personal", &"personnel_opened"],
+	["Asignar empleado", &"employee_assigned"],
+	["Comprar Enterprise", &"stage_enterprise"],
+	["Abrir políticas", &"policies_opened"],
+	["Delegar", &"delegated"],
 ]
 ## [event, seconds to wait before it] of the automatic tour (the demo recording).
 ## The offer arrives by itself after step 2 (follow_up_requested).
@@ -45,6 +56,9 @@ const TOUR: Array = [
 	[&"contract_delivered", 4.5], [&"rested", 4.5], [&"dismiss", 4.0],
 	[&"slept", 4.5], [&"evening", 2.0], [&"tale_cinematic_finished", 4.0],
 	[&"scrolltok_opened", 2.0], [&"phone_closed", 4.5],
+	[&"meeting_started", 1.0], [&"meeting_lost", 5.0], [&"meeting_finished", 0.2],
+	[&"stage_startup", 3.0], [&"station_placed", 4.0], [&"employee_assigned", 2.0],
+	[&"stage_enterprise", 4.0], [&"policies_opened", 5.0],
 ]
 ## Seconds between step 2 and the intro offer in the playground (stand-in of R2).
 const OFFER_DELAY: float = 1.5
@@ -66,10 +80,11 @@ var _profile_created: bool = false
 @onready var _hud: Control = $Hud
 @onready var _quick_access: Control = $QuickAccess
 @onready var _prompt: Control = $InteractPrompt
+@onready var _meeting: Control = $Meeting
 @onready var _phone: Control = $PhoneSlot/Phone
 @onready var _phone_slot: Control = $PhoneSlot
 @onready var _controls: Control = $Controls
-@onready var _buttons: GridContainer = $Controls/Margin/List/Buttons
+@onready var _buttons: GridContainer = $Controls/Margin/List/Scroll/Buttons
 @onready var _tour_button: Button = $Controls/Margin/List/Tour
 @onready var _log: Label = $Controls/Margin/List/Log
 
@@ -105,6 +120,7 @@ func _ready() -> void:
 	_phone.set_status_time("08:30")
 	_phone_slot.visible = false
 	_prompt.visible = false
+	_meeting.visible = false
 	if autoplay:
 		start_tour()
 
@@ -138,6 +154,18 @@ func fire(event: StringName) -> void:
 			_prompt.visible = true
 		&"interacted":
 			_prompt.visible = false
+		&"meeting_started":
+			_meeting.visible = true
+			_quick_access.visible = false
+		&"meeting_finished":
+			_meeting.visible = false
+			_quick_access.visible = true
+		&"personnel_opened", &"stage_enterprise":
+			_phone_slot.visible = true
+			_phone.go_home()
+		&"policies_opened":
+			_phone_slot.visible = true
+			_phone.open_app(&"crews")
 	_flow.notify_event(event)
 	_refresh_targets()
 
@@ -154,10 +182,12 @@ func preview_help(help_id: StringName) -> void:
 	for entry: Dictionary in TextsStub.entries():
 		if entry.id == help_id:
 			context = entry.trigger_context
-	_phone_slot.visible = context in [&"pause_close", &"contracts_view", &"phone_home", &"scrolltok_feed", &"enterprise_policies"]
+	_phone_slot.visible = context in [&"pause_close", &"contracts_view", &"phone_home", &"scrolltok_feed", &"enterprise_policies", &"personnel_view"]
 	if _phone_slot.visible:
 		_phone.go_home()
 	_prompt.visible = context == &"world_interact"
+	_meeting.visible = context == &"el_aserrador"
+	_quick_access.visible = not _meeting.visible
 	_help.show_help(help_id, targets_for(context))
 
 
@@ -166,8 +196,19 @@ func targets_for(context: StringName) -> Array:
 	match context:
 		&"quick_access", &"quick_access_use":
 			return [_quick_access]
-		&"contracts_view", &"scrolltok_feed":
+		&"contracts_view", &"scrolltok_feed", &"personnel_view":
 			return [_phone]
+		&"el_aserrador":
+			# Step 7: the word, the clock and the effect of the phrase (TUT-008).
+			return [{"target": $Meeting/Row/Word, "label": "Palabra"},
+				{"target": $Meeting/Row/Clock, "label": "Reloj"},
+				{"target": $Meeting/Row/Effect, "label": "Efecto"}]
+		&"startup_office":
+			# The desk stands in for the station of the first employee.
+			return [func() -> Variant: return _project_box(DESK_BOX)]
+		&"enterprise_policies":
+			# Policies live inside Crews (OQ-14).
+			return [{"target": _app_button(&"crews"), "label": "Crews"}]
 		&"phone_home":
 			# Step 2: first LinkedOut, then Crews (TUT-003).
 			var app: StringName = &"crews" if _profile_created else &"linkedout"
