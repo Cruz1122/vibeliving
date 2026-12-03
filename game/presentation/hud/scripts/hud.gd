@@ -4,9 +4,11 @@ extends Control
 ## [signal quick_slot_select_requested].
 ## Contract: docs/contracts/presentation_hud.md (#9, #136, status: proposed).
 ## Look and feel comes from [member style]. Team decisions of 1/12 (R5 must record them
-## against the GDD): dopamine effect grows with the value, rumination effect only at
-## 100 %, no effect for sleep and stress (color and icon only), only the hour is shown,
-## the balance has its own pill, the HUD can be scaled, and slots can show 3D models.
+## against the GDD): dopamine effect grows with the value, only the hour is shown, the
+## balance has its own pill, the HUD can be scaled, and slots can show 3D models.
+## User decisions of 3/12: sleep and stress keep their effects of before 1/12, growing
+## with the value (dark blue screen and eyelids; red edge glow, bar pulse and red tint
+## at 100 %), and rumination shines only at 100 %, for a while.
 
 ## The player asked for another quick access slot (wheel or keys 1-5). The HUD does not
 ## select it: the composition answers with [method set_selected_quick_slot].
@@ -31,6 +33,8 @@ const NOTICE_BASE_HEIGHT: float = 100.0
 ## Canonical bar ids shared with the vitals contract (#35) and AppRoot (#78).
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
 const DANGER_IDS: Array[StringName] = [&"sleep", &"stress"]
+const STRESS_ID: StringName = &"stress"
+const SLEEP_ID: StringName = &"sleep"
 const DOPAMINE_ID: StringName = &"dopamine"
 const RUMINATION_ID: StringName = &"rumination"
 const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_default.tres")
@@ -51,7 +55,13 @@ var _breath_phase: float = 0.0
 var _wave_phase: float = 0.0
 var _sparkle_armed: bool = true
 var _sparkle_bursts: int = 0
+var _sleep_strength: float = 0.0
+var _blink_phase: float = 0.0
+var _stress_edge: float = 0.0
+var _stress_phase: float = 0.0
 
+@onready var _stress_tint: ColorRect = $StressTint
+@onready var _sleep_tint: ColorRect = $SleepTint
 @onready var _dopamine_aura: ColorRect = $DopamineAura
 @onready var _sparkles: CPUParticles2D = $SparkleBurst
 @onready var _rows: Dictionary[StringName, Node] = {
@@ -106,10 +116,20 @@ func get_bar_value(bar_id: StringName) -> float:
 	return _values.get(bar_id, 0.0)
 
 
-## Always false: since the team decision of 1/12 stress has no screen effect, only its
-## color and icon. Kept so existing callers do not break.
+## True at full stress (style.stress_tint_threshold): red cast and red bar.
 func is_stress_tint_active() -> bool:
-	return false
+	return _values[STRESS_ID] >= style.stress_tint_threshold
+
+
+## Current strength (0-1) of the red glow around the screen edges. It grows with
+## stress from style.stress_edge_start and is 1 at the full tint.
+func get_stress_edge_strength() -> float:
+	return _stress_edge
+
+
+## Current strength (0-1) of the dark blue sleep effect.
+func get_sleep_effect_strength() -> float:
+	return _sleep_strength
 
 
 ## How many times the rumination sparkles have appeared (once per reach of 100 %, when
@@ -328,6 +348,8 @@ func _refresh_level(bar_id: StringName) -> void:
 	var value: float = _values[bar_id]
 	if bar_id in DANGER_IDS:
 		_rows[bar_id].set_alert(value >= style.danger_alert_start)
+		if bar_id == STRESS_ID:
+			_refresh_stress_tint()
 	elif bar_id == RUMINATION_ID:
 		if value < RUMINATION_FULL:
 			_sparkle_armed = true  # Re-arm only after the bar drops below 100 %.
@@ -335,7 +357,8 @@ func _refresh_level(bar_id: StringName) -> void:
 
 
 ## The sparkles follow the rumination row: they burst when the bar shows 100 % and leave
-## the screen at once when it drops (comment of 2/12: no effect below 100 %).
+## the screen at once when it drops (comment of 2/12: no effect below 100 %). While it
+## stays full they live their lifetime once, like the shine of the bar (user, 3/12).
 func _on_rumination_full_shown(on: bool) -> void:
 	if not on:
 		_sparkles.emitting = false
@@ -392,7 +415,49 @@ func _make_sparkle_texture() -> Texture2D:
 
 
 func _process(delta: float) -> void:
+	_process_stress(delta)
+	_process_sleep(delta)
 	_process_dopamine(delta)
+
+
+## As before 1/12: a red glow creeps in from the edges from style.stress_edge_start,
+## throbbing faster as stress grows, and the whole view turns red at full stress.
+func _process_stress(delta: float) -> void:
+	var value: float = _values[STRESS_ID]
+	var target: float = 1.0 if is_stress_tint_active() else _ramp(value, style.stress_edge_start)
+	_stress_edge = move_toward(_stress_edge, target, delta * style.stress_edge_fade_speed)
+	var pulse: float = 0.0
+	if not style.reduce_motion and _stress_edge > 0.0:
+		var hz: float = lerpf(style.stress_pulse_min_hz, style.stress_pulse_max_hz, _stress_edge)
+		_stress_phase = fmod(_stress_phase + delta * hz, 1.0)
+		pulse = pow(0.5 + 0.5 * sin(_stress_phase * TAU), 2.0)
+	var material := _stress_tint.material as ShaderMaterial
+	material.set_shader_parameter(&"edge_strength", _stress_edge)
+	material.set_shader_parameter(&"pulse", pulse)
+	_stress_tint.visible = _stress_edge > 0.001 or is_stress_tint_active()
+
+
+## As before 1/12: from style.sleep_effect_start the screen goes dark blue and the
+## eyelids droop slowly, more as sleep grows.
+func _process_sleep(delta: float) -> void:
+	var target: float = _ramp(_values[SLEEP_ID], style.sleep_effect_start)
+	_sleep_strength = move_toward(_sleep_strength, target, delta * style.sleep_fade_speed)
+	var eyelid: float = 0.0
+	if not style.reduce_motion and _sleep_strength > 0.0:
+		_blink_phase += delta / style.sleep_blink_period
+		var droop: float = 0.55 + 0.45 * sin(_blink_phase * TAU)
+		eyelid = style.sleep_eyelid_max * _sleep_strength * _sleep_strength * droop
+	var material := _sleep_tint.material as ShaderMaterial
+	material.set_shader_parameter(&"strength", _sleep_strength)
+	material.set_shader_parameter(&"eyelid", eyelid)
+	_sleep_tint.visible = _sleep_strength > 0.001
+
+
+func _refresh_stress_tint() -> void:
+	var active: bool = is_stress_tint_active()
+	(_stress_tint.material as ShaderMaterial).set_shader_parameter(&"full", 1.0 if active else 0.0)
+	_stress_tint.visible = active or _stress_edge > 0.001
+	_rows[STRESS_ID].set_critical(active)
 
 
 ## 0 at or below [param start], rising smoothly to 1 at a full bar.
@@ -427,6 +492,14 @@ func _process_dopamine(delta: float) -> void:
 
 
 func _apply_style() -> void:
+	var stress_material := _stress_tint.material as ShaderMaterial
+	stress_material.set_shader_parameter(&"tint_color", style.stress_tint_color)
+	stress_material.set_shader_parameter(&"base_alpha", style.stress_tint_base_alpha)
+	stress_material.set_shader_parameter(&"edge_alpha", style.stress_tint_edge_alpha)
+	var sleep_material := _sleep_tint.material as ShaderMaterial
+	sleep_material.set_shader_parameter(&"tint_color", style.sleep_tint_color)
+	sleep_material.set_shader_parameter(&"base_alpha", style.sleep_tint_base_alpha)
+	sleep_material.set_shader_parameter(&"edge_alpha", style.sleep_tint_edge_alpha)
 	var dopamine_material := _dopamine_aura.material as ShaderMaterial
 	dopamine_material.set_shader_parameter(&"aura_gradient", style.make_iridescent_texture())
 	dopamine_material.set_shader_parameter(&"edge_alpha", style.dopamine_aura_alpha)

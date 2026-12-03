@@ -1,13 +1,14 @@
 extends SceneTree
 ## Headless test for the HUD bars against docs/contracts/presentation_hud.md.
-## Bar effects follow the team decision of 1/12: dopamine grows with the value,
-## rumination only at 100 %, sleep and stress have no effect (color and icon only).
+## Bar effects: dopamine grows with the value (team, 1/12); sleep and stress grow with
+## the value as before 1/12 and rumination shines a while at 100 % (user, 3/12).
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud.gd
 
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
-## First colors defined for the danger bars (#12): they never turn red.
+## First colors defined for the danger bars (#12). Only the stress bar turns red, at
+## 100 % and with its pulse, as before 1/12; the icons never change.
 const ORIGINAL_FILL: Dictionary = {&"sleep": Color(0.184, 0.502, 0.929, 1), &"stress": Color(0.961, 0.635, 0.039, 1)}
 
 var _failures: int = 0
@@ -17,11 +18,12 @@ func _initialize() -> void:
 	await _test_values_and_errors()
 	await _test_animation()
 	await _test_value_before_ready()
-	await _test_danger_bars_have_no_effect()
+	await _test_danger_effects_grow()
 	await _test_danger_bars_color_and_icon()
 	await _test_dopamine_grows_with_value()
 	await _test_rumination_only_at_full()
 	await _test_rumination_nothing_below_full()
+	await _test_rumination_shine_lasts_a_while()
 	await _test_view_does_not_enforce_rules()
 	await _test_playground()
 	if _failures == 0:
@@ -85,36 +87,45 @@ func _test_value_before_ready() -> void:
 	hud.free()
 
 
-## Decision of 1/12: sleep and stress have no screen effect and no animation.
-func _test_danger_bars_have_no_effect() -> void:
+## User, 3/12: sleep and stress keep their effects of before 1/12, growing with the value:
+## sleep darkens the screen and droops the eyelids from 60 %; stress brings a red glow in
+## from the edges from 40 %, makes its bar throb from 50 % and tints everything at 100 %.
+func _test_danger_effects_grow() -> void:
 	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)
 	await process_frame
-	_check(not hud.has_node("StressTint") and not hud.has_node("SleepTint"), "no stress or sleep screen overlay exists")
-	for value: float in [0.5, 0.8, 1.0]:
+	_check(hud.has_node("StressTint") and hud.has_node("SleepTint"), "the stress and sleep screen overlays exist")
+	var sleep_by_value: Array[float] = []
+	var edge_by_value: Array[float] = []
+	for value: float in [0.3, 0.7, 0.85, 1.0]:
 		hud.set_bar_value(&"sleep", value)
 		hud.set_bar_value(&"stress", value)
-		var before: Dictionary = {}
-		for row_name: String in ["SleepRow", "StressRow"]:
-			before[row_name] = _motion_snapshot(_row(hud, row_name))
-		for i in 20:
-			await process_frame
-		for row_name: String in ["SleepRow", "StressRow"]:
-			var row: Node = _row(hud, row_name)
-			_check(_motion_snapshot(row) == before[row_name], "%s does not move at %d%%" % [row_name, roundi(value * 100)])
-			_check((row.get_node("Bar") as Control).scale == Vector2.ONE, "%s does not throb at %d%%" % [row_name, roundi(value * 100)])
-			_check(is_zero_approx(row.get_effect_intensity()), "%s has no effect at %d%%" % [row_name, roundi(value * 100)])
-	_check(not hud.is_stress_tint_active(), "stress at 100% shows no red tint")
-	var screen_overlays: Array[String] = []
-	for child in hud.get_children():
-		if child is ColorRect and (child as ColorRect).visible:
-			screen_overlays.append(child.name)
-	_check(screen_overlays.is_empty(), "sleep and stress full show no screen overlay: %s" % [screen_overlays])
+		await create_timer(1.6).timeout
+		sleep_by_value.append(hud.get_sleep_effect_strength())
+		edge_by_value.append(hud.get_stress_edge_strength())
+	_check(is_zero_approx(sleep_by_value[0]) and is_zero_approx(edge_by_value[0]), "no sleep or stress effect at 30%%: %s %s" % [sleep_by_value, edge_by_value])
+	_check(sleep_by_value[1] > 0.0 and sleep_by_value[2] > sleep_by_value[1] and sleep_by_value[3] > sleep_by_value[2], "the sleep effect grows with the value: %s" % [sleep_by_value])
+	_check(edge_by_value[1] > 0.0 and edge_by_value[2] > edge_by_value[1] and edge_by_value[3] > edge_by_value[2], "the stress glow grows with the value: %s" % [edge_by_value])
+	_check(hud.get_node("SleepTint").visible and hud.get_node("StressTint").visible, "both overlays show at 100%")
+	_check(hud.is_stress_tint_active(), "stress at 100% shows the red tint")
+	var stress_bar: Control = _row(hud, "StressRow").get_node("Bar")
+	var biggest: float = 1.0
+	for i in 60:
+		await process_frame
+		biggest = maxf(biggest, stress_bar.scale.x)
+	_check(biggest > 1.02, "the stress bar throbs at 100%% (%.3f)" % biggest)
+	_check((_row(hud, "SleepRow").get_node("Bar") as Control).scale == Vector2.ONE, "the sleep bar itself does not throb")
+	hud.set_bar_value(&"sleep", 0.0)
+	hud.set_bar_value(&"stress", 0.0)
+	await create_timer(1.2).timeout
+	_check(not hud.get_node("SleepTint").visible and not hud.get_node("StressTint").visible, "the effects fade away when the values drop")
+	_check(not hud.is_stress_tint_active() and not _row(hud, "StressRow").is_critical(), "no red tint below 100%")
 	hud.free()
 
 
-## Sleep and stress keep their first colors and their original icons at any value: no
-## red, no badge (user decisions of 2/12).
+## Sleep and stress keep their first colors and their original icons: no badge, icons
+## never change (user decisions of 2/12); only the stress bar turns red at 100 %, as
+## before 1/12.
 func _test_danger_bars_color_and_icon() -> void:
 	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)
@@ -126,8 +137,10 @@ func _test_danger_bars_color_and_icon() -> void:
 		_check(not ("alert" in icon), "%s icon is the original one, without a badge" % row_name)
 		for value: float in [0.1, 0.75, 1.0]:
 			hud.set_bar_value(bar_id, value)
-			_check(row.get_current_fill_color().is_equal_approx(ORIGINAL_FILL[bar_id]),
-				"%s bar keeps its first color at %d%%" % [row_name, roundi(value * 100.0)])
+			var red_at_full: bool = bar_id == &"stress" and value >= 1.0
+			var expected: Color = Color(0.941, 0.227, 0.227, 1) if red_at_full else ORIGINAL_FILL[bar_id]
+			_check(row.get_current_fill_color().is_equal_approx(expected),
+				"%s bar color at %d%%" % [row_name, roundi(value * 100.0)])
 			_check(icon.color.is_equal_approx(ORIGINAL_FILL[bar_id]),
 				"%s icon keeps its first color at %d%%" % [row_name, roundi(value * 100.0)])
 	for row_name: String in ["DopamineRow", "RuminationRow"]:
@@ -280,6 +293,29 @@ func _test_rumination_nothing_below_full() -> void:
 	_check(is_equal_approx(slow_row.get_shown_value(), 1.0), "the bar reached 100%")
 	_check(slow_row.get_effect_intensity() > 0.9 and slow_sparkles.is_visible_in_tree() and slow.get_sparkle_burst_count() == 1, "the effect and the sparkles start once the bar shows 100%")
 	slow.free()
+
+
+## User, 3/12: the shine of the full bar shows for a while when it reaches 100 % and
+## fades, even if the bar stays full; it comes back after dropping and refilling.
+func _test_rumination_shine_lasts_a_while() -> void:
+	var hud: Control = _make_hud(0.0)
+	hud.style.rumination_full_seconds = 0.6
+	hud.style.rumination_full_fade = 0.2
+	root.add_child(hud)
+	await process_frame
+	var row: Node = _row(hud, "RuminationRow")
+	hud.set_bar_value(&"rumination", 1.0)
+	await create_timer(0.2).timeout
+	_check(row.get_effect_intensity() > 0.9 and _param(row, &"glow") > 0.05, "the shine is on right after reaching 100%")
+	await create_timer(0.8).timeout
+	_check(_no_rumination_effect(row), "the shine is gone after a while at 100%")
+	_check(row.get_percent_text() == "100%", "the bar still shows 100%")
+	hud.set_bar_value(&"rumination", 0.8)
+	await process_frame
+	hud.set_bar_value(&"rumination", 1.0)
+	await create_timer(0.2).timeout
+	_check(row.get_effect_intensity() > 0.9, "the shine comes back after dropping and reaching 100% again")
+	hud.free()
 
 
 func _no_rumination_effect(row: Node) -> bool:

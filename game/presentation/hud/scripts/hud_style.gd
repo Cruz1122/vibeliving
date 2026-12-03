@@ -4,9 +4,9 @@ extends Resource
 ## Edit hud_style_default.tres in the Inspector, or assign another HudStyle to
 ## Hud.style (for example a "reduced motion" preset) without touching code.
 ## All values are PROVISIONAL (R5: HUD feel) unless stated otherwise.
-## Bar effects follow the team decision of 1/12 (R5 must record it against the GDD):
-## dopamine grows with the value, rumination only at 100 %, sleep and stress have no
-## effect, only their color and icon.
+## Bar effects: dopamine grows with the value (team, 1/12); sleep and stress grow with
+## the value as they did before 1/12 (user, 3/12); rumination shines for a while when
+## it reaches 100 % (user, 3/12). R5 must record them against the GDD.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
@@ -16,11 +16,12 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Size of the percentage drawn inside each bar.
 @export_range(10, 40, 1) var percent_font_size: int = 18
 ## Turns off every moving effect (dopamine iridescence, aurora flow, waves, chromatic
-## aberration, rumination shine, sparkles, spinning models).
+## aberration, stress pulse, eyelids, rumination shine, sparkles, spinning models).
 ## Still tints and glows stay, so the information is still shown.
 @export var reduce_motion: bool = false
 ## Kept for R2/R5 (danger level of sleep and stress). It changes nothing on screen: the
-## bars and icons keep their first colors and shapes (user decisions of 2/12).
+## bars and icons keep their first colors and shapes (user decisions of 2/12); their
+## effects follow the values (groups Stress and Sleep).
 ## # PROVISIONAL (R5: danger level of sleep and stress)
 @export_range(0.0, 1.0, 0.01) var danger_alert_start: float = 0.75
 
@@ -86,7 +87,49 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## How fast the effect fades in or out (strength per second).
 @export_range(0.1, 100.0, 0.1) var dopamine_fade_speed: float = 1.0
 
+@export_group("Stress")
+## Stress value at or above which the red tint is shown. From the GCD: 100 %.
+@export_range(0.0, 1.0, 0.01) var stress_tint_threshold: float = 1.0
+@export var stress_tint_color: Color = Color(0.941, 0.227, 0.227)
+@export_range(0.0, 1.0, 0.01) var stress_tint_base_alpha: float = 0.22
+@export_range(0.0, 1.0, 0.01) var stress_tint_edge_alpha: float = 0.6
+## Stress value where the red glow starts creeping in from the screen edges.
+## It grows (wider, stronger, faster throb) up to the full tint at the threshold.
+@export_range(0.0, 1.0, 0.01) var stress_edge_start: float = 0.4
+## How fast the edge glow follows the stress value (strength per second).
+@export_range(0.1, 10.0, 0.1) var stress_edge_fade_speed: float = 2.0
+## Stress value where the bar starts to throb. Pulse grows up to 100 %.
+@export_range(0.0, 1.0, 0.01) var stress_pulse_start: float = 0.5
+## Beats per second at the start and at 100 %.
+@export_range(0.0, 10.0, 0.05) var stress_pulse_min_hz: float = 0.8
+@export_range(0.0, 10.0, 0.05) var stress_pulse_max_hz: float = 3.0
+## Extra bar size and brightness at the peak of a beat (at 100 %).
+@export_range(0.0, 0.5, 0.01) var stress_pulse_scale: float = 0.08
+@export_range(0.0, 1.0, 0.01) var stress_pulse_glow: float = 0.12
+## Color the bar shifts to on each beat, in sync with the pulse.
+@export var stress_pulse_color: Color = Color(0.85, 0.0, 0.05)
+## How far the bar moves toward stress_pulse_color at the peak of a beat (at 100 %).
+@export_range(0.0, 1.0, 0.01) var stress_pulse_redden: float = 0.85
+
+@export_group("Sleep")
+## Sleep value where the screen starts going dark blue. Effect grows up to 100 %.
+@export_range(0.0, 1.0, 0.01) var sleep_effect_start: float = 0.6
+@export var sleep_tint_color: Color = Color(0.05, 0.11, 0.36)
+@export_range(0.0, 1.0, 0.01) var sleep_tint_base_alpha: float = 0.45
+@export_range(0.0, 1.0, 0.01) var sleep_tint_edge_alpha: float = 0.55
+## How far the eyelids close at 100 % (0 = never, 1 = fully closed).
+@export_range(0.0, 1.0, 0.01) var sleep_eyelid_max: float = 0.85
+## Seconds of one slow "falling asleep" eyelid cycle.
+@export_range(0.5, 20.0, 0.1) var sleep_blink_period: float = 4.0
+## How fast the sleep effect fades in or out (strength per second).
+@export_range(0.1, 10.0, 0.1) var sleep_fade_speed: float = 1.5
+
 @export_group("Rumination at 100 %")
+## Seconds the shine of the full bar lasts each time it reaches 100 % (then it fades;
+## user, 3/12: it shows for a while, like the sparkles). # PROVISIONAL (R5)
+@export_range(0.5, 20.0, 0.1) var rumination_full_seconds: float = 5.0
+## Seconds of the fade at the end of the shine.
+@export_range(0.0, 5.0, 0.05) var rumination_full_fade: float = 1.0
 ## Glow of the full rumination bar at the peak of its slow shine.
 @export_range(0.0, 1.0, 0.01) var rumination_full_glow: float = 0.45
 ## Speed of the shine, the inner light and the bubbles of the full bar.

@@ -42,13 +42,16 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 
 - Filas sin fondo: ícono, nombre en blanco con contorno oscuro y barra redondeada con el porcentaje (pequeño) **dentro** de la barra.
 - **Dopamina:** iridiscencia fría (violeta, azul, cian, aguamarina, lavanda) que se mueve y brilla más cuanto más alta. El efecto de pantalla («lucidez mística») **crece con el valor** desde valores bajos: aurora iridiscente alrededor del borde, más saturación del mundo detrás del HUD, aberración cromática suave hacia los bordes, ondas de luz difuminadas que recorren el borde (más rápidas cuanta más dopamina) y una respiración lenta. Shader `assets/shaders/dopamine_aura.gdshader`, que lee la pantalla de fondo.
-- **Elucubración:** por debajo del 100 % es un relleno liso y quieto. **Al 100 %** la barra brilla (luz interior, burbujitas y un brillo lento) y aparecen **una sola vez** brillitos etéreos por la pantalla. Vuelven solo si baja y vuelve a llegar al 100 %.
-- **Sueño y estrés:** sin efecto ni animación. Desde `danger_alert_start` (75 %, PROVISIONAL) no cambia nada en pantalla: la barra y el ícono conservan su color y su forma originales (azul el sueño, naranja el estrés).
+- **Elucubración:** por debajo del 100 % es un relleno liso y quieto. **Al 100 %** la barra brilla (luz interior, burbujitas y un brillo lento) **durante un rato** (`rumination_full_seconds`, 5 s, PROVISIONAL) y se apaga aunque siga llena; a la vez aparecen **una sola vez** brillitos etéreos por la pantalla. Los dos vuelven solo si baja y vuelve a llegar al 100 % (decisión del usuario del 3/12).
+- **Sueño y estrés** (decisión del usuario del 3/12: vuelven los efectos de antes del 1/12, que crecen con el valor; los íconos y colores de las barras no cambian):
+  - **Sueño:** desde el 60 % (`sleep_effect_start`) la pantalla se oscurece en azul y los párpados caen despacio, cada vez más hasta el 100 %. Shader `assets/shaders/sleep_tint.gdshader`.
+  - **Estrés:** desde el 40 % (`stress_edge_start`) entra un brillo rojo por los bordes de la pantalla que late; desde el 50 % (`stress_pulse_start`) la barra late, más fuerte y más rápido cuanto más alto; al 100 % toda la vista toma un tinte rojo y la barra se pone roja (regla del GCD). Shader `assets/shaders/stress_tint.gdshader`.
+  - `danger_alert_start` (75 %) se conserva para R2/R5, pero no cambia nada en pantalla.
 - Los íconos (cerebro, Zz, rayo, nube, reloj, billete y los de las ranuras) se dibujan por código y son provisionales hasta que exista el arte final.
 
 ## Configurar sin tocar código
 
-Todos los parámetros viven en el recurso **`hud_style_default.tres`** (script `scripts/hud_style.gd`, tipo `HudStyle`). Ábrelo en el editor y cambia los valores en el Inspector, agrupados en *Bars*, *Scale*, *Status and notice*, *Quick access models*, *Dopamine iridescence*, *Dopamine screen effect* y *Rumination at 100 %*. También se puede crear otro `.tres` (por ejemplo un preset de «movimiento reducido») y asignarlo a la propiedad `style` del nodo `Hud`.
+Todos los parámetros viven en el recurso **`hud_style_default.tres`** (script `scripts/hud_style.gd`, tipo `HudStyle`). Ábrelo en el editor y cambia los valores en el Inspector, agrupados en *Bars*, *Scale*, *Status and notice*, *Quick access models*, *Dopamine iridescence*, *Dopamine screen effect*, *Stress*, *Sleep* y *Rumination at 100 %*. También se puede crear otro `.tres` (por ejemplo un preset de «movimiento reducido») y asignarlo a la propiedad `style` del nodo `Hud`.
 
-- `reduce_motion`: apaga todo el movimiento (iridiscencia, ondas, aurora, brillo de la elucubración, brillitos y giro de los modelos) pero deja los tintes y brillos quietos. Se lee en cada cuadro, así que el menú de opciones puede cambiarlo en caliente.
+- `reduce_motion`: apaga todo el movimiento (iridiscencia, ondas, aurora, latido del estrés, párpados, brillo de la elucubración, brillitos y giro de los modelos) pero deja los tintes y brillos quietos. Se lee en cada cuadro, así que el menú de opciones puede cambiarlo en caliente.
 - Todos los valores son **PROVISIONALES (R5)**, salvo el umbral del 100 % de la elucubración, que fija la decisión del 1/12.
