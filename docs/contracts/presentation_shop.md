@@ -83,6 +83,14 @@ Other fields (`level`, `description`, ...) are ignored: the label shows only nam
 | `hold_seconds` | `0.8` | `# PROVISIONAL (R5: tiempo de mantener para vender)`. A row is held with the left mouse button, Enter (`ui_accept`) or E (`interact`). |
 | `list_max_height`, `list_min_height` | `360`, `140` px | `# PROVISIONAL (R5)`. |
 
+### Catalog (`shop_catalog.tscn`)
+
+Created by R1 in #249 (integration): R1 opens it from the D2 and Ntronix counters (`game/app/session/session_flow.gd`) with `configure(id, display_name, products)`, `set_products(products)`, `set_assets(assets, balance)`, `show_purchase_result(id, result)`, `show_sale_result(id, result)` and the signals `purchase_requested`, `sale_requested`, `close_requested`. `products` are the dictionaries of `ShopInventory.get_products` (`id`, `display_name`, `price`, `description`, `locked`, `affordable`). R4 owns its layout (no API change):
+
+- A card right of the HUD bars (anchors 0.39-1.0 x 0.13-0.76, 24 px from the right edge): at 1920x1080 it clears the bars, the balance pill and the quick-access slots at HUD scale 1 and 1.25. No backdrop: nothing of the catalog paints over the HUD.
+- Left column: the product list (arrows or click; it has the focus when it opens), "Vender" (Ntronix only) and "Volver". Right column: the description on top and the purchase label of `shop.tscn` at the bottom of a reserved slot (`%PromptSlot`, 260 px, it grows when the label and its notice need more). The label and its notice never cover the description; inside the card the notice wraps to the column width.
+- An empty product list hides the label and clears the description.
+
 ### Asset fields
 
 | Field | Type | Required | Meaning |
@@ -170,6 +178,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 
 - [x] **Normal case:** the label shows the received data, holding E until the button is full emits the purchase, holding a row emits the sale (`test_shop.gd`, `test_sell_panel.gd`).
 - [x] **Edge case:** letting go early, locked item, insufficient balance (holding buys nothing), data changing while holding, invalid data, Esc, label at the screen corners, 1920x1080, 2520x1080 and 1920x1200 (`test_shop.gd`, `test_sell_panel.gd`).
+- [x] **Catalog layout:** over the real HUD at 1920x1080, the label and its notice never intersect the description, and the card clears the HUD bars, balance and quick access at scale 1 and 1.25; keyboard and mouse select, holding E buys (`test_shop_catalog.gd`).
 - [x] **Module can be reused without the main scene:** `shop.tscn`, `sell_panel.tscn` and `shop_playground.tscn` open alone (`test_shop_playground.gd`).
 - [ ] **Compatible with current consumers:** R1 wires it in #112 with the data of #146 and the economy of #115.
 
@@ -181,3 +190,4 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 | 2026-12-01 | Team decision of 1/12, physical purchase: the catalog screen becomes a label next to the item (`show_item_prompt`, `hide_item_prompt`, `open_purchase_confirm`, new `purchase_cancelled`); selling moves to the compact `sell_panel.tscn` (`sale_requested`, `close_requested` kept). Removed: `configure_shop` with `accepts_sales`, `set_products`, `select_tab`, the tabs and `close_requested` of `shop.tscn`. New item field `affordable`. R5 records the change against table 30. | #225 | Pending R1, R2, R5 |
 | 2026-12-02 | Team comment of 2/12, fewer steps: the label is plain text (name, price, "Mantén E para comprar") and buys by holding the key. Removed: `open_purchase_confirm`, `purchase_cancelled`, `is_confirm_open`, `get_confirm_item_id`, the level on the label. New: `start_purchase_hold`, `stop_purchase_hold`, `is_holding`, `get_hold_progress`, export `hold_seconds`. Sell panel: hold to sell, no confirmation; `is_confirm_open` replaced by `is_holding`; new export `hold_seconds`. | #225 | Pending R1, R2, R5 |
 | 2026-12-02 | Team review of 2/12 on the label: the price shows a "$" badge before the number instead of the word "lucas"; the line "Disponible desde la etapa {etapa}" (and `lock_reason`) is no longer written, a locked item only dims its button. "Saldo insuficiente" stays. No API change. The sell panel keeps "lucas". | #225 | Pending R1, R2, R5 |
+| 2026-12-03 | `shop_catalog.tscn` (created by R1 in #249) documented here; R4 fixes its layout: the label moves from the center of the description to a reserved slot under it, the card moves right of the HUD bars and the full-screen backdrop goes away. No API change. | — | Pending R1 |

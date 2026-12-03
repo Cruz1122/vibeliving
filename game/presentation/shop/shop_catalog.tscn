@@ -10,22 +10,20 @@ layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 theme = ExtResource("2_theme")
 script = ExtResource("1_catalog")
 
-[node name="Scrim" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-color = Color(0.04, 0.04, 0.06, 0.8)
-
 [node name="Panel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
-anchor_left = 0.14
-anchor_top = 0.12
-anchor_right = 0.48
-anchor_bottom = 0.88
+anchor_left = 0.39
+anchor_top = 0.13
+anchor_right = 1.0
+anchor_bottom = 0.76
+offset_right = -24.0
+grow_horizontal = 0
 
 [node name="Layout" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
@@ -37,30 +35,50 @@ layout_mode = 2
 text = "Tienda"
 horizontal_alignment = 1
 
-[node name="Products" type="ItemList" parent="Panel/Layout"]
+[node name="Body" type="HBoxContainer" parent="Panel/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 32
+
+[node name="ListColumn" type="VBoxContainer" parent="Panel/Layout/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Products" type="ItemList" parent="Panel/Layout/Body/ListColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="Sell" type="Button" parent="Panel/Layout"]
+[node name="Sell" type="Button" parent="Panel/Layout/Body/ListColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Vender"
 
-[node name="Close" type="Button" parent="Panel/Layout"]
+[node name="Close" type="Button" parent="Panel/Layout/Body/ListColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Volver"
 
-[node name="Description" type="Label" parent="."]
+[node name="Details" type="VBoxContainer" parent="Panel/Layout/Body"]
 unique_name_in_owner = true
-layout_mode = 1
-anchor_left = 0.53
-anchor_top = 0.51
-anchor_right = 0.87
-anchor_bottom = 0.75
-autowrap_mode = 2
+custom_minimum_size = Vector2(580, 0)
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Description" type="Label" parent="Panel/Layout/Body/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
 horizontal_alignment = 1
+autowrap_mode = 3
+clip_text = true
+
+[node name="PromptSlot" type="Control" parent="Panel/Layout/Body/Details"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 260)
+layout_mode = 2
+mouse_filter = 2
 
 [node name="Shop" parent="." instance=ExtResource("3_buy")]
 unique_name_in_owner = true
