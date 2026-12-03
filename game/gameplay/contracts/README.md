@@ -2,8 +2,9 @@
 
 Contract lifecycle for one save game. Implements issues
 [#116](https://github.com/Cruz1122/vibeliving/issues/116),
-[#123](https://github.com/Cruz1122/vibeliving/issues/123) and
-[#165](https://github.com/Cruz1122/vibeliving/issues/165).
+[#123](https://github.com/Cruz1122/vibeliving/issues/123),
+[#165](https://github.com/Cruz1122/vibeliving/issues/165) and
+[#163](https://github.com/Cruz1122/vibeliving/issues/163).
 
 One `ContractsState` instance represents exactly one save. There is no autoload.
 The module owns the contract records, the work arithmetic, the money hand-off and
@@ -97,6 +98,37 @@ reputation is not used for the weight. `required_tool_level` and
 
 Signals: `offers_rolled(day, offers)` and `client_of_day_changed(client)`.
 
+## Scope changes (#163)
+
+`ScopeChanges` publishes the client change requests (CON-015, OQ-12). One
+instance belongs to one save and never draws UI:
+
+```gdscript
+var scope := ScopeChanges.new(contracts)
+scope.roll_day(day, aserrador_unlocked, seed)
+scope.get_pending_requests()   # typed records: id, contract, client, day, state
+```
+
+- Each day change rolls a 25 % chance for every active project between 30 % and
+  80 % of progress, and only after El Aserrador is unlocked. At most one request
+  per project. The introduction contract never receives one; the default
+  exemption is `&"intro_dashboard_chispazo"` and R1 may override
+  `intro_contract_ids` in the constructor.
+- The request is published through `scope_change_requested(request_id,
+  contract_id, 20, 25, 3)` and is readable with `get_pending_requests()`, so
+  composition can show it in Crews. No UI lives here.
+- Accept: `+20 %` work required on that project only.
+- Negotiate: `begin_negotiation(request_id)` publishes `negotiation_requested`;
+  the app runs `AserradorMeeting` with context `&"scope_change"` (3 phrases of
+  8 s) and calls `resolve_negotiation(request_id, won)`. A win adds `+25 %`
+  price; a loss changes nothing. A lost negotiation is not a player rejection,
+  so it costs no esteem.
+- Reject: the conditions stay unchanged and the client loses 3 esteem, once.
+- Every answer is guarded by the request state and applies once.
+
+States: `pending`, `negotiating`, `accepted`, `rejected`. Signals:
+`scope_change_requested`, `negotiation_requested` and `request_answered`.
+
 ## Save sections (#207)
 
 `ContractsState` and `ClientRelations` are two `SaveService` providers
@@ -156,6 +188,7 @@ godot --headless --path . -s res://game/gameplay/contracts/tests/test_contracts_
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_client_esteem.gd
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_offer_board.gd
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_contracts_save.gd
+godot --headless --path . -s res://game/gameplay/contracts/tests/test_scope_changes.gd
 ```
 
 The scripts cover the full intro loop (offer → active → ready → delivered, balance
