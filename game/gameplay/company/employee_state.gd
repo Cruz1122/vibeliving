@@ -1,0 +1,249 @@
+class_name EmployeeState
+extends RefCounted
+## Mutable state of one hired employee (#166).
+##
+## Each employee owns its own [VitalsState], so the four well-being bars use the
+## same ids and scale as the player and never leak between employees. Experience
+## only grows during worked hours. The daily quality contribution is derived
+## from the hours tracked for the current workday (OQ-38, OQ-39).
+
+const WARNING_PREFIX: String = "EmployeeState"
+const ATTRIBUTE_SCALE: float = 100.0
+
+const SAVE_FIELDS: Dictionary[String, int] = {
+	"name": TYPE_STRING,
+	"level": TYPE_STRING_NAME,
+	"salary": TYPE_INT,
+	"rate": TYPE_FLOAT,
+	"productivity": TYPE_FLOAT,
+	"discipline": TYPE_FLOAT,
+	"scrolltok": TYPE_FLOAT,
+	"station": TYPE_STRING_NAME,
+	"project": TYPE_STRING_NAME,
+	"distracted": TYPE_BOOL,
+	"experience": TYPE_FLOAT,
+	"distracted_hours": TYPE_FLOAT,
+	"shift_hours": TYPE_FLOAT,
+	"rumination_buff_hours": TYPE_INT,
+	"vitals": TYPE_DICTIONARY,
+}
+
+var display_name: String = ""
+var level: StringName = &"junior"
+var salary: int = 0
+var work_units_per_hour: float = 4.0
+var productivity: float = 0.5
+var discipline: float = 0.5
+var scrolltok: float = 0.5
+var station_id: StringName = &""
+var project_id: StringName = &""
+var distracted: bool = false
+var experience: float = 0.0
+## Hours of the current workday spent on the assigned project.
+var shift_hours: float = 0.0
+## Hours of the current workday spent distracted.
+var distracted_hours: float = 0.0
+## Game hours left in the current rumination buff.
+var rumination_buff_hours: int = 0
+var vitals: VitalsState
+
+
+func _init(config: EmployeeVitalsConfig = null) -> void:
+	vitals = VitalsState.new()
+	if config == null:
+		return
+	vitals.set_bar_value(&"dopamine", config.initial_dopamine)
+	vitals.set_bar_value(&"sleep", config.initial_sleep)
+	vitals.set_bar_value(&"stress", config.initial_stress)
+	vitals.set_bar_value(&"rumination", config.initial_rumination)
+
+
+## Builds the mutable state of a hire from its archetype preset (EMP-004).
+static func create(
+	archetype: EmployeeArchetypeData,
+	station_id: StringName,
+	config: EmployeeVitalsConfig
+) -> EmployeeState:
+	var employee: EmployeeState = EmployeeState.new(config)
+	employee.display_name = archetype.display_name
+	employee.level = archetype.level
+	employee.salary = archetype.daily_salary
+	employee.work_units_per_hour = archetype.work_units_per_hour
+	employee.productivity = archetype.productivity
+	employee.discipline = archetype.discipline
+	employee.scrolltok = archetype.scrolltok_dependency
+	employee.station_id = station_id
+	return employee
+
+
+func get_bar_value(bar_id: StringName) -> float:
+	return vitals.get_bar_value(bar_id)
+
+
+func get_bar_capacity(bar_id: StringName) -> float:
+	return vitals.get_bar_capacity(bar_id)
+
+
+## Snapshot of the four bars, keyed by the canonical HUD ids.
+func get_bars() -> Dictionary[StringName, float]:
+	var result: Dictionary[StringName, float] = {}
+	for bar_id: StringName in VitalsState.BAR_IDS:
+		result[bar_id] = vitals.get_bar_value(bar_id)
+	return result
+
+
+func set_bar_value(bar_id: StringName, value: float) -> bool:
+	return vitals.set_bar_value(bar_id, value)
+
+
+## Adds [param delta] and clamps the result to the bar capacity, without the
+## out-of-range warning that a raw read-modify-write would raise.
+func adjust_bar_value(bar_id: StringName, delta: float) -> bool:
+	var capacity: float = vitals.get_bar_capacity(bar_id)
+	var next: float = clampf(vitals.get_bar_value(bar_id) + delta, 0.0, capacity)
+	return vitals.set_bar_value(bar_id, next)
+
+
+## Stress on the 0-100 design scale. Automation uses it for the error chance.
+func get_stress_points() -> float:
+	return vitals.get_bar_value(&"stress") * 100.0
+
+
+## State factor of the rumination buff for the hour that starts now.
+func get_productivity_multiplier(config: EmployeeVitalsConfig) -> float:
+	return config.rumination_productivity_multiplier if rumination_buff_hours > 0 else 1.0
+
+
+## Applies one worked hour to the bars, experience and daily counters. A full
+## rumination bar schedules the x1.5 buff for the next worked hour (OQ-39).
+func finish_work_hour(
+	config: EmployeeVitalsConfig,
+	was_distracted: bool,
+	late_project: bool,
+	hours: float
+) -> void:
+	shift_hours += hours
+	if was_distracted:
+		distracted_hours += hours
+		adjust_bar_value(&"dopamine", config.dopamine_per_hour_distracted * hours)
+		adjust_bar_value(&"stress", config.stress_per_hour_distracted * hours)
+	else:
+		adjust_bar_value(&"dopamine", config.dopamine_per_hour_working * hours)
+		adjust_bar_value(&"stress", config.stress_per_hour_late_project * hours if late_project else config.stress_per_hour_working * hours)
+		adjust_bar_value(&"rumination", config.rumination_per_hour_working * hours)
+		experience += config.experience_per_hour * hours
+	adjust_bar_value(&"sleep", config.sleep_per_hour_workday * hours)
+	if rumination_buff_hours > 0:
+		rumination_buff_hours -= 1
+		if rumination_buff_hours == 0:
+			set_bar_value(&"rumination", 0.0)
+	if not was_distracted and rumination_buff_hours == 0 and is_equal_approx(get_bar_value(&"rumination"), 1.0):
+		rumination_buff_hours = config.rumination_buff_hours
+
+
+## True when the day was mostly distracted or ended at the stress threshold.
+func is_poor_workday(config: EmployeeVitalsConfig) -> bool:
+	if shift_hours <= 0.0:
+		return false
+	if distracted_hours > shift_hours * 0.5:
+		return true
+	return get_stress_points() >= config.stressed_quality_threshold
+
+
+## Quality delta this employee applies to its project at the day close
+## (OQ-38): -2 after a poor day, +1 for a calm senior, otherwise 0.
+func get_daily_quality_delta(config: EmployeeVitalsConfig) -> float:
+	if project_id == &"" or shift_hours <= 0.0:
+		return 0.0
+	if is_poor_workday(config):
+		return config.poor_day_quality_delta
+	if level == &"senior":
+		return config.calm_senior_quality_delta
+	return 0.0
+
+
+## Clears the per-workday counters after the night. Bars and experience stay.
+func start_new_day() -> void:
+	distracted = false
+	shift_hours = 0.0
+	distracted_hours = 0.0
+	rumination_buff_hours = 0
+
+
+func get_attributes() -> Dictionary:
+	return {
+		"productivity": roundi(productivity * ATTRIBUTE_SCALE),
+		"discipline": roundi(discipline * ATTRIBUTE_SCALE),
+		"scrolltok": roundi(scrolltok * ATTRIBUTE_SCALE),
+	}
+
+
+func to_save() -> Dictionary:
+	return {
+		"name": display_name,
+		"level": level,
+		"salary": salary,
+		"rate": work_units_per_hour,
+		"productivity": productivity,
+		"discipline": discipline,
+		"scrolltok": scrolltok,
+		"station": station_id,
+		"project": project_id,
+		"distracted": distracted,
+		"experience": experience,
+		"distracted_hours": distracted_hours,
+		"shift_hours": shift_hours,
+		"rumination_buff_hours": rumination_buff_hours,
+		"vitals": vitals.to_save(),
+	}
+
+
+## Replaces this state with a save record. Returns false, changing nothing, for
+## a record that [method to_save] could not have produced.
+func from_save(data: Dictionary) -> bool:
+	if not _has_fields(data, SAVE_FIELDS):
+		return _reject("wrong fields")
+	if data["salary"] < 0 or data["rumination_buff_hours"] < 0:
+		return _reject("salary and buff hours cannot be negative")
+	for field: String in ["rate", "productivity", "discipline", "scrolltok", "experience", "distracted_hours", "shift_hours"]:
+		var value: float = data[field]
+		if not is_finite(value) or value < 0.0:
+			return _reject("field '%s' must be finite and non-negative" % field)
+	for field: String in ["productivity", "discipline", "scrolltok"]:
+		if float(data[field]) > 1.0:
+			return _reject("field '%s' must be within [0, 1]" % field)
+	if not EmployeeArchetypeData.VALID_LEVELS.has(data["level"]):
+		return _reject("unknown level '%s'" % [data["level"]])
+	var restored_vitals: VitalsState = VitalsState.new()
+	if not restored_vitals.from_save(data["vitals"]):
+		return _reject("invalid vitals")
+	display_name = data["name"]
+	level = data["level"]
+	salary = data["salary"]
+	work_units_per_hour = data["rate"]
+	productivity = data["productivity"]
+	discipline = data["discipline"]
+	scrolltok = data["scrolltok"]
+	station_id = data["station"]
+	project_id = data["project"]
+	distracted = data["distracted"]
+	experience = data["experience"]
+	distracted_hours = data["distracted_hours"]
+	shift_hours = data["shift_hours"]
+	rumination_buff_hours = data["rumination_buff_hours"]
+	vitals = restored_vitals
+	return true
+
+
+static func _has_fields(record: Variant, fields: Dictionary[String, int]) -> bool:
+	if not (record is Dictionary) or record.size() != fields.size():
+		return false
+	for key: String in fields:
+		if not record.has(key) or typeof(record[key]) != fields[key]:
+			return false
+	return true
+
+
+func _reject(reason: String) -> bool:
+	push_warning("%s: save record rejected: %s" % [WARNING_PREFIX, reason])
+	return false
