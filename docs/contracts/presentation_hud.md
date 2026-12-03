@@ -4,7 +4,7 @@
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/hud/`**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (`AppRoot.mount_hud` / `bind_vitals_to_hud`, #78). State source: R2 (`@joseDanielRestrepoOrozco`) vitals module (#35 / #36), always through R1.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R2 (`@joseDanielRestrepoOrozco`); functional validation R5 (`@altamayo02`)**
-- Design reference: **`docs/sources/vibeliving_game_concept.md` ("always-readable four-bar HUD"; its red tint at 100 % stress is kept: user decision of 3/12)**
+- Design reference: **`docs/sources/vibeliving_game_concept.md` ("always-readable four-bar HUD"; its red tint at 100 % stress is kept: user decision of 2/12)**
 - Issue: [#9](https://github.com/Cruz1122/vibeliving/issues/9) (`R4-05`). Implementation: [#10](https://github.com/Cruz1122/vibeliving/issues/10) (`R4-06`). Balance, clock and quick access: [#136](https://github.com/Cruz1122/vibeliving/issues/136) (`R4-28`).
 
 ## Single responsibility
@@ -12,7 +12,7 @@
 The HUD **displays** the four well-being bars (dopamine, sleep, stress, rumination/elucubration) as a percentage. It also shows the hour, the balance, the notice of the 04:00 limit, and the five-slot quick access (#136), whose slots can show a spinning 3D model. It can be scaled for the interface size option. It is **read-only**: it never computes, stores authoritatively, or changes any of these values.
 
 > **Team decisions of 1/12 (R5 must record them against the GDD).** They change the HUD described by the GCD and GDD 1.1.0 and win where they clash:
-> 1. Bar effects: the dopamine effect grows with the value; the rumination effect (motion, glow, sparkles) appears **only at 100 %** and lasts a while; sleep and stress keep **their effects of before 1/12, growing with the value** (user decision of 3/12, which replaces the «no effect» decision of 1/12). Their icons keep their first colors (sleep blue, stress orange), no badge (user decisions of 2/12).
+> 1. Bar effects: the dopamine effect grows with the value; the rumination effect (motion, glow, sparkles) appears **only at 100 %** and lasts a while; sleep and stress keep **their effects of before 1/12, growing with the value** (user decision of 2/12, which replaces the «no effect» decision of 1/12). Their icons keep their first colors (sleep blue, stress orange), no badge (user decisions of 2/12).
 > 2. Only the hour is shown, not the day (GDD figure 12 shows `Día 04 · 13:20`); the day stays on the phone.
 > 3. The balance leaves the clock row and gets its own pill in the top right corner, with a banknote icon.
 > 4. The HUD can be scaled (`set_ui_scale`), because at full size it was too invasive.
@@ -43,7 +43,7 @@ The HUD **displays** the four well-being bars (dopamine, sleep, stress, ruminati
 |---|---|---|
 | `set_bar_value(bar_id: StringName, value: float) -> void` | R1 (`AppRoot`), R4 playgrounds/tests | Shows `value` for `bar_id`. `value` is normalized `0.0`–`1.0` and **display-only**. The bar animates from the shown value to the new one. |
 | `get_bar_value(bar_id: StringName) -> float` | Tests, R1 diagnostics | Returns the last **target** value accepted for `bar_id` (already clamped), not the animated value. Unknown ids return `0.0`. |
-| `is_stress_tint_active() -> bool` | Tests | `true` at full stress (`stress_tint_threshold`, 100 %): red tint and red bar (user decision of 3/12). |
+| `is_stress_tint_active() -> bool` | Tests | `true` at full stress (`stress_tint_threshold`, 100 %): red tint and red bar (user decision of 2/12). |
 | `get_stress_edge_strength() -> float` / `get_sleep_effect_strength() -> float` | Tests | Current strength (0-1) of the stress edge glow and of the sleep screen effect. |
 | `set_ui_scale(ui_scale: float) -> void` | R1, from the interface size option of the menus | Scales the HUD. Each group grows or shrinks from its own corner (bars and hour top left, balance top right, notice top center, quick access bottom center). Clamped to `ui_scale_min`-`ui_scale_max`; NaN is ignored with a warning. Can be called before `_ready`. |
 | `get_ui_scale() -> float` | Tests, menus | Current scale; `1.0` at start. |
@@ -164,10 +164,10 @@ The wheel and the keys belong to the active context. When the phone, a menu or a
 
 ## Visual feedback rules (display only)
 
-These effects only change how the received values look. They never feed back into gameplay. Dopamine follows the team decision of 1/12; sleep, stress and rumination follow the user decision of 3/12 (sleep and stress as before 1/12).
+These effects only change how the received values look. They never feed back into gameplay. Dopamine follows the team decision of 1/12; sleep, stress and rumination follow the user decision of 2/12 (sleep and stress as before 1/12).
 
 - **Dopamine:** the effect grows with the value from low values on (`dopamine_screen_start = 0.0`). The cool iridescent fill moves and glows more as the value rises, and the full-screen "mystical lucidity" effect fades in with it: an iridescent aurora flowing around the screen border, extra saturation of the world behind the HUD, a soft chromatic aberration toward the edges, soft blurred waves of light rolling around the screen border (faster at higher dopamine), and a slow breathing pulse. The effect reads the screen behind the HUD (`hint_screen_texture`), so R1 must mount the HUD above the 3D world (already the case with `PresentationMount`).
-- **Rumination:** below 100 % the bar is a plain fill with no motion, no glow and no sparkles on screen. At 100 % (accepted value, once the bar animation shows 100 %) the bar shines: inner light, bubbles and a slow glow; and a single burst of ethereal sparkles appears over the screen. The shine lasts `rumination_full_seconds` (5 s, provisional) and fades even if the bar stays full (user, 3/12). When a value below 100 % arrives, the shine stops and the sparkles leave the screen at once (comment of 2/12: nothing of the effect below 100 %, not even at 90 % or 99 %). The sparkles appear again only after a value below 100 % is received and 100 % is reached again.
+- **Rumination:** below 100 % the bar is a plain fill with no motion, no glow and no sparkles on screen. At 100 % (accepted value, once the bar animation shows 100 %) the bar shines: inner light, bubbles and a slow glow; and a single burst of ethereal sparkles appears over the screen. The shine lasts `rumination_full_seconds` (5 s, provisional) and fades even if the bar stays full (user, 2/12). When a value below 100 % arrives, the shine stops and the sparkles leave the screen at once (comment of 2/12: nothing of the effect below 100 %, not even at 90 % or 99 %). The sparkles appear again only after a value below 100 % is received and 100 % is reached again.
 - **Sleep** (as before 1/12): from `sleep_effect_start` (60 %) the screen darkens to blue and the eyelids droop slowly, more as the value grows.
 - **Stress** (as before 1/12): from `stress_edge_start` (40 %) a red glow creeps in from the screen edges and throbs; from `stress_pulse_start` (50 %) the bar throbs, stronger and faster as the value grows; at `stress_tint_threshold` (100 %, GCD) the whole view gets a red cast and the bar turns red. The icons keep their first colors, no badge (2/12).
 - **reduce_motion:** dopamine keeps a still tint, sleep and stress keep their still tints (no eyelids, no throb), rumination at 100 % keeps a still glow without sparkles, and the quick access models stop spinning.
@@ -222,7 +222,7 @@ These effects only change how the received values look. They never feed back int
 
 - [ ] **Normal case:** `set_bar_value(&"dopamine", 0.42)` → the dopamine bar animates to 42 % and the label reads `42%`.
 - [ ] **Edge case:** values `1.7` / `-3.0` show `100%` / `0%`. An unknown id or NaN only produces a warning.
-- [ ] **Effects (1/12 and 3/12):** dopamine grows with the value; rumination moves and glows only at 100 %, for a while; sleep and stress effects grow with the value; `reduce_motion` stops every motion. Covered by `test_hud.gd`.
+- [ ] **Effects (1/12 and 2/12):** dopamine grows with the value; rumination moves and glows only at 100 %, for a while; sleep and stress effects grow with the value; `reduce_motion` stops every motion. Covered by `test_hud.gd`.
 - [ ] **Module can be reused without the main scene:** `hud.tscn` and `hud_playground.tscn` open with `--headless --quit-after 60` without errors.
 - [ ] **Compatible with current consumers:** `AppRoot.bind_vitals_to_hud` (#78) finds `set_bar_value(bar_id, value)` and drives the HUD with the canonical ids.
 
@@ -258,4 +258,4 @@ Both are covered by `game/presentation/hud/tests/test_hud_status.gd`.
 | 2026-12-02 | WasteStation screen (#188): `waste_station_screen.tscn` with `set_model_library`, `set_session_active` and the signals `session_start_requested`, `session_end_requested`, `close_requested`. New scene; no HUD method changed. | #188 | Pending R1, R2, R5 |
 | 2026-12-02 | Comments of 2/12: no rumination effect below 100 % (the sparkles leave at once and the shine waits for the bar to show 100 %); the selected slot keeps its size and is marked by a thin light border; 04:00 notice and debt color follow the shared palette (no yellow, no red); thinner text outlines. No public method changed. | #222 | Pending R1, R5 |
 | 2026-12-02 | Comments of 2/12 on #189: event notices and chips use the panel border (no orange or yellow), the event detail is light text, and the employee panel follows the shared palette (open tab and focus with a thin light border, neutral status chip, quiet "Sí, despedir"); its bars keep the HUD colors. No public method changed. | #245 | Pending R1, R5 |
-| 2026-12-03 | User decision of 3/12: sleep and stress get back their effects of before 1/12, growing with the value (sleep tint and eyelids; stress edge glow, bar pulse, red tint and red bar at 100 %); the rumination shine lasts a while at 100 % and fades. `is_stress_tint_active()` works again; `get_stress_edge_strength()` and `get_sleep_effect_strength()` are back. | #222 | Pending R1, R5 |
+| 2026-12-02 | User decision of 2/12: sleep and stress get back their effects of before 1/12, growing with the value (sleep tint and eyelids; stress edge glow, bar pulse, red tint and red bar at 100 %); the rumination shine lasts a while at 100 % and fades. `is_stress_tint_active()` works again; `get_stress_edge_strength()` and `get_sleep_effect_strength()` are back. | #222 | Pending R1, R5 |

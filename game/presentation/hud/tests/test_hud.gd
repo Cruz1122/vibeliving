@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless test for the HUD bars against docs/contracts/presentation_hud.md.
 ## Bar effects: dopamine grows with the value (team, 1/12); sleep and stress grow with
-## the value as before 1/12 and rumination shines a while at 100 % (user, 3/12).
+## the value as before 1/12 and rumination shines a while at 100 % (user, 2/12).
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud.gd
 
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
@@ -87,7 +87,7 @@ func _test_value_before_ready() -> void:
 	hud.free()
 
 
-## User, 3/12: sleep and stress keep their effects of before 1/12, growing with the value:
+## User, 2/12: sleep and stress keep their effects of before 1/12, growing with the value:
 ## sleep darkens the screen and droops the eyelids from 60 %; stress brings a red glow in
 ## from the edges from 40 %, makes its bar throb from 50 % and tints everything at 100 %.
 func _test_danger_effects_grow() -> void:
@@ -295,7 +295,7 @@ func _test_rumination_nothing_below_full() -> void:
 	slow.free()
 
 
-## User, 3/12: the shine of the full bar shows for a while when it reaches 100 % and
+## User, 2/12: the shine of the full bar shows for a while when it reaches 100 % and
 ## fades, even if the bar stays full; it comes back after dropping and refilling.
 func _test_rumination_shine_lasts_a_while() -> void:
 	var hud: Control = _make_hud(0.0)

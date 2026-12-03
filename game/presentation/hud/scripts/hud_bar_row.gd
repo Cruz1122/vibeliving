@@ -4,7 +4,7 @@ extends HBoxContainer
 ## (docs/contracts/presentation_hud.md). Effect parameters come from HudStyle.
 ## Effects: RAINBOW grows with the value (dopamine, team 1/12); PULSE throbs more and
 ## faster as the value grows and the bar turns red at 100 % (stress, as before 1/12,
-## user 3/12); FULL_SHINE plays for a while when the HUD turns it on and the bar shows
+## user 2/12); FULL_SHINE plays for a while when the HUD turns it on and the bar shows
 ## 100 % (rumination; nothing of it below 100 %, not even while climbing). Sleep has no
 ## bar effect (its effect is on the screen). The icons keep their first colors.
 
@@ -195,7 +195,7 @@ func _process_rainbow(delta: float) -> void:
 func _process_full_shine(delta: float) -> void:
 	if not _full or _intensity <= 0.0:
 		return
-	# It lasts a while and fades (user, 3/12); it comes back after dropping below 100 %.
+	# It lasts a while and fades (user, 2/12); it comes back after dropping below 100 %.
 	_full_left = maxf(_full_left - delta, 0.0)
 	var fade: float = maxf(_style.rumination_full_fade, 0.001)
 	_intensity = clampf(_full_left / fade, 0.0, 1.0)
