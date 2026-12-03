@@ -1,11 +1,11 @@
 extends Resource
 ## STUB for playgrounds and tests only (descartable). The public scene never loads it.
 ## Mirrors the fields of CinematicScriptData (game/core/schemas/narrative/cinematic_script_data.gd,
-## PR #214 / #194, R5, not merged yet) WITHOUT depending on that class. The text below is
-## a COPY of game/content/narrative/aserrador_story_script.tres from PR #214
-## (is_provisional = true): original words that tell the motif, no text quoted from the tale.
-## When #194 lands, R1 passes the real resource to StoryCinematic.play_cinematic() and this
-## stub can be deleted (or updated if the text changed).
+## PR #214 / #194, R5) WITHOUT depending on that class. The text below is a COPY of
+## game/content/narrative/aserrador_story_script.tres (is_provisional = true): original
+## words that tell only the motif, no text quoted from the tale (rights: #150, pending
+## verification). R1 passes the real resource to StoryCinematic.play_cinematic(); keep
+## this copy identical to it (presentation may not reference content, so no test can).
 
 @export var id: StringName = &"aserrador_story"
 @export var title: String = "El cuento del aserrador"

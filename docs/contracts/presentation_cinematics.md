@@ -5,7 +5,7 @@
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (ending orchestration, return to the title menu, #113). Script data: R5 (`@altamayo02`) `EndingScriptData` / `ending_admiria_d2.tres` (#148, PR #211), always passed in by R1.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R5 (`@altamayo02`) for the script fields**
 - Design reference: **GDD 1.1.0 §3.2.1, §3.2.3, Tabla 25 (S10, S11), Figura 8, p. 29-30; art p. 40-42. Requirements NAR-003, NAR-013, NAR-014, NAR-020, UIX-008, PRG-023, AST-044.**
-- Issues: [#139](https://github.com/Cruz1122/vibeliving/issues/139) (`R4-31`, ending), [#183](https://github.com/Cruz1122/vibeliving/issues/183) (`R4-43`, intro S01; NAR-004, NAR-015, NAR-016, AST-043), [#184](https://github.com/Cruz1122/vibeliving/issues/184) (tale S04; NAR-007; blocked on the rights record #150).
+- Issues: [#139](https://github.com/Cruz1122/vibeliving/issues/139) (`R4-31`, ending), [#183](https://github.com/Cruz1122/vibeliving/issues/183) (`R4-43`, intro S01; NAR-004, NAR-015, NAR-016, AST-043), [#184](https://github.com/Cruz1122/vibeliving/issues/184) (tale S04; NAR-007; tale rights recorded by #150 as pending verification).
 
 ## Single responsibility
 
@@ -81,7 +81,9 @@ Exports (`# PROVISIONAL (R5)`): `cinematic_id = &"intro_resignation"`, `beat_sho
 
 ## Tale cinematic (#184): `aserrador_cinematic.tscn`
 
-`aserrador_cinematic.tscn` plays S04, the tale "Que pase el aserrador" (NAR-007), from `aserrador_story_script.tres` (#194, PR #214). Same script, stage technique, input lock, model injection and fallbacks as the intro; no particles. The subtitles are R5's original words; the view never quotes the tale nor paints its title. **Not to be published until #150 records the tale's rights** (see the script's `rights_note`).
+`aserrador_cinematic.tscn` plays S04, the tale "Que pase el aserrador" (NAR-007), from `game/content/narrative/aserrador_story_script.tres` (#194, PR #214). Same script, stage technique, input lock, model injection and fallbacks as the intro; no particles. The subtitles are R5's original words that tell only the motif; the view never quotes the tale nor paints its title, and the sets are the team's own low-poly 3D (no illustration of the Ministry of Culture edition).
+
+**Rights (#150, OQ-49 / REL-007).** `docs/qa/rights_and_licenses_registry.md` §5 records the tale (Jesús del Corral) as *Pendiente de verificación*. Mandatory rule: tell only the motif in 100 % original words, never quote or reproduce the tale's text or the edition's illustrations. **Do not distribute the game publicly with this scene until a person closes that verification.**
 
 New in `story_cinematic.gd` (the intro does not use them and is unchanged):
 
@@ -91,6 +93,8 @@ New in `story_cinematic.gd` (the intro does not use them and is unchanged):
 | `unlocks_feature: StringName` (export) | Scene | `&"aserrador"` in the tale, empty in the intro. |
 | `play_once: bool` (export) | Scene | `true` in the tale: once seen, `play_cinematic` returns `false` (with a warning). |
 | `has_played() -> bool`, `set_already_played(value: bool)` | R1, tests | R1 restores the flag when loading a save (#154: the scene plays once per playthrough); `false` allows it again for a new game. |
+
+R1 wiring (not done yet in `game/app/session/session_flow.gd`, which only mounts the intro and the ending): when the player sleeps at the end of day 3, mount `aserrador_cinematic.tscn`, call `set_reduce_motion()`, `set_model_library()` and `set_already_played(<saved flag>)`, connect `unlock_requested` (unlock and save El Aserrador, #154), `beat_changed` (optional voice, as the intro) and `cinematic_finished` (hide, free, back to the world), then `play_cinematic(preload("res://game/content/narrative/aserrador_story_script.tres"))`; if it returns `false` (already seen), continue as if it had finished.
 
 Exports (`# PROVISIONAL (R5)`): `cinematic_id = &"aserrador_story"`, `beat_shots` (`bedroom_night:0`, `tale_road:0`, `tale_workshop:0..2`, `tale_yard:0..2`, `bedroom_morning:0..1`), the rest as in the intro (58 s). Model ids: `protagonist`, `tale_newcomer`, `tale_owner`, `tale_worker_1`, `tale_worker_2`, `computer_desk`, `office_chair`, `laptop`, `desk_lamp`, `floor_lamp`, `small_plant`, `tall_plant`, `coffee_table`, `phone_tier1`. The four `tale_*` ids have no R3 model yet: the playground injects `employee_m1`, `employee_m2`, `employee_f2`, `employee_f1`.
 
@@ -161,4 +165,4 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 | 2026-12-02 | New `set_model_library(models)` and `get_model_ids()`: the sets use R3's models (characters animated on `Rig_Humano`, D2, building, furniture, products) with primitives as fallback. Particles removed from the ending. Existing signals and methods unchanged. | #227 | Pending R1, R5 |
 | 2026-12-02 | Brand logos follow R3's references: the D2 logo of `d2.blend` (the model's own logo, or its traced outlines in primitives), Speedmin as its can (lemon yellow, condensed "SPEEDMIN", the bolt), and the credits title is the title menu's VibeLiving logo. No API change. | #227 | Pending R1, R5 |
 | 2026-12-02 | New `intro_cinematic.tscn` (#183): `play_cinematic`, `cinematic_started`, `beat_changed(beat_index)`, `cinematic_finished`, same input lock and model injection as the ending (new id `former_boss`). The ending's API and behavior are unchanged. | Pending | Pending R1, R5 |
-| 2026-12-02 | New `aserrador_cinematic.tscn` (#184). `story_cinematic.gd` adds `unlock_requested(feature_id)`, exports `unlocks_feature` and `play_once`, and `has_played()` / `set_already_played(value)`; new model ids `tale_newcomer`, `tale_owner`, `tale_worker_1`, `tale_worker_2`. Intro and ending unchanged. | Pending (after #150) | Pending R1, R5 |
+| 2026-12-02 | New `aserrador_cinematic.tscn` (#184). `story_cinematic.gd` adds `unlock_requested(feature_id)`, exports `unlocks_feature` and `play_once`, and `has_played()` / `set_already_played(value)`; new model ids `tale_newcomer`, `tale_owner`, `tale_worker_1`, `tale_worker_2`. Intro and ending unchanged. Tale rights recorded by #150 as pending verification; subtitles reviewed as original. | #184 | Pending R1, R5 |
