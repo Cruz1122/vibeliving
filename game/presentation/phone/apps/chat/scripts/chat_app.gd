@@ -63,6 +63,7 @@ const TeamView = preload("res://game/presentation/phone/apps/team/scripts/team_v
 const MEETINGS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/meetings/meetings_view.tscn")
 const MeetingsView = preload("res://game/presentation/phone/apps/meetings/scripts/meetings_view.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
 const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const ChangeRequestCard = preload("res://game/presentation/phone/apps/crews/scripts/change_request_card.gd")
 const CREWS := Color(0.357, 0.373, 0.78)        # 5B5FC7, the Crews icon
@@ -2094,7 +2095,7 @@ func _on_offer_pressed(offer_id: StringName, accept: bool) -> void:
 func _label(text: String, font_size: int, color: Color, bold: bool) -> Label:
 	var label := Label.new()
 	label.theme_type_variation = &"BoldLabel" if bold else &""
-	label.add_theme_font_size_override(&"font_size", font_size)
+	label.add_theme_font_size_override(&"font_size", FontSizes.bold(font_size) if bold else font_size)
 	label.add_theme_color_override(&"font_color", color)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.text = text

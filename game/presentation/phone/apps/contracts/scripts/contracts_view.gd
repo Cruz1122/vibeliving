@@ -11,6 +11,7 @@ signal delivery_requested(contract_id: StringName)
 signal cancel_requested(contract_id: StringName)
 
 const CardScript = preload("res://game/presentation/phone/apps/contracts/scripts/contract_card.gd")
+const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
 
 ## Currency written after every amount. The GDD names it (p. 15: "80 lucas"), as the team view.
 @export var currency_suffix: String = " lucas"
@@ -182,7 +183,7 @@ func _section(node_name: String, parent: Control) -> VBoxContainer:
 func _label(text: String, font_size: int) -> Label:
 	var label := Label.new()
 	label.theme_type_variation = &"BoldLabel"
-	label.add_theme_font_size_override(&"font_size", font_size)
+	label.add_theme_font_size_override(&"font_size", FontSizes.bold(font_size))
 	label.add_theme_color_override(&"font_color", ink)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.text = text

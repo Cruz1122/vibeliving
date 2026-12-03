@@ -245,6 +245,7 @@ ScreenBackground/styles/panel = SubResource("screen_background")
 HudRow/base_type = &"PanelContainer"
 HudRow/styles/panel = SubResource("hud_row")
 BoldLabel/base_type = &"Label"
+BoldLabel/font_sizes/font_size = 26
 BoldLabel/fonts/font = SubResource("bold")
 HeaderLabel/base_type = &"Label"
 HeaderLabel/colors/font_outline_color = Color(0.122, 0.098, 0.165, 1.0)

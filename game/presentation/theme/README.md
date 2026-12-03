@@ -53,6 +53,7 @@ Contraste mínimo comprobado en `tests/test_theme_contrast.gd` (WCAG, ≥ 4,5:1)
 
 - Tamaño base de 24 px (`default_font_size`); botones de 26 px y títulos (`HeaderLabel`) de 40 px. `# PROVISIONAL (R5: tamaño mínimo de texto)`
 - **Una sola familia: Fredoka (OFL)**, la del menú de título (#178). El tema la toma de `menus/assets/fonts/fredoka_variable.ttf` (no se copia): `default_font` es Fredoka de peso 500 y la negrita (`Button`, `BoldLabel`, `HeaderLabel`, `BrandLabel`) es Fredoka de peso 700, la misma de `fredoka_bold.tres`. Las pantallas no ponen su propia fuente: heredan la del tema. Licencia en [`assets/LICENSES.md`](assets/LICENSES.md).
+- **Tamaños compensados (#178).** Medido a 1920x1080: Fredoka 500 queda dentro del 6 % de la fuente anterior (altura de x −6 %, mayúsculas −1 %) y conserva sus tamaños. La negrita de Fredoka 700 dibuja la x un 10 % más baja y las mayúsculas y cifras un 7-8 % más bajas que la negrita anterior (fuente del motor engrosada), y es un 7 % más angosta. Por eso los textos pequeños en negrita suben ×1,1 (`scripts/font_sizes.gd`, `FontSizes.bold(tamaño)`): `BoldLabel` pasa a 26 px, el HUD (porcentaje 20, nombres 29, reloj y saldo 31, ranuras 26 y 29), el precio de la tienda (29), la insignia del tutorial (26), el hablante de los subtítulos y las etiquetas en negrita de las apps del celular (por sus funciones `_label`). Con eso recuperan su tamaño visual y casi su mismo ancho.
 
 ## Un solo estilo de selección
 

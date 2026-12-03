@@ -3,6 +3,7 @@ extends RefCounted
 ## ids come from the phone contract; nothing here is a game rule.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
 const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const DASH := "—"
 
@@ -122,7 +123,7 @@ static func box(bg: Color, border: int, border_color: Color, radius: int, pad_v:
 static func label(text: String, font_size: int, color: Color, bold: bool) -> Label:
 	var node := Label.new()
 	node.theme_type_variation = &"BoldLabel" if bold else &""
-	node.add_theme_font_size_override(&"font_size", font_size)
+	node.add_theme_font_size_override(&"font_size", FontSizes.bold(font_size) if bold else font_size)
 	node.add_theme_color_override(&"font_color", color)
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	node.text = text
