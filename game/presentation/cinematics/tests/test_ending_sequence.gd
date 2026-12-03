@@ -50,6 +50,8 @@ func _initialize() -> void:
 	await _test_every_set_instances_its_models()
 	await _test_injection_rebuilds_built_sets()
 	await _test_admiria_logo()
+	await _test_brand_logos()
+	await _test_feet_on_the_ground()
 	await _test_interface_palette()
 	if _failures == 0:
 		print("test_ending_sequence: all checks passed")
@@ -651,12 +653,150 @@ func _test_interface_palette() -> void:
 	for label: Node in seq.get_node("%CreditsScreen").find_children("*", "Label", true, false):
 		var color := (label as Label).get_theme_color(&"font_color")
 		_check(label.get_theme_constant(&"outline_size") == 0, "credits text %s has no dark outline" % (label as Label).text.left(20))
-		if label.name == &"Living":
-			# The game's own brand keeps the yellow of "Living" (brand rule).
-			_check(color == palette.BRAND_YELLOW, "the credits title keeps the brand: Vibe + yellow Living")
-			continue
 		_check(color in allowed, "credits text %s is TEXT or TEXT_MUTED (got %s)" % [(label as Label).text.left(20), color.to_html(false)])
+	# The credits title is the game's own logo, the one of the title menu (Camilo, 2/12).
+	var title := seq.get_node("%CreditsTitle") as Control
+	_check(title != null and title.get_script() == preload("res://game/presentation/menus/scripts/title_logo.gd"),
+		"the credits title is the title menu's VibeLiving logo (title_logo.gd)")
+	if title != null:
+		_check(title.first_word + title.second_word == "VibeLiving" and title.second_color == palette.BRAND_YELLOW,
+			"the credits logo reads Vibe + yellow Living (brand rule)")
+		_check(title.is_visible_in_tree() and title.size.x > 400.0, "the credits logo is on screen (%s)" % title.size)
 	seq.free()
+
+
+## Camilo's comment (2/12): the ending uses the brands' own logos. The D2 logo is
+## the one of R3's model (blue plate with chamfered corners, white border, white
+## "D", yellow "2"): a copy of the model's meshes when it is injected, the same
+## outlines in primitives otherwise. Speedmin follows its can (speedmin.blend and
+## the MECANICAS video): lemon yellow, "SPEEDMIN" in charcoal capitals, the bolt.
+func _test_brand_logos() -> void:
+	var seq := _new_sequence()
+	var stage: Node3D = seq.get_node("%StageWorld")
+	var blue := Color("215bd3")
+	var yellow := Color("ffe510")
+	var lemon := Color("fac721")
+	for id: StringName in [&"d2_storefront", &"credits_night", &"d2_register"]:
+		stage.play_set(id)
+		await process_frame
+		var logo := stage.get_active_set().find_child("D2Logo", true, false) as Node3D
+		_check(logo != null and logo.is_visible_in_tree(), "%s without models shows the D2 logo in primitives" % id)
+		if logo == null:
+			continue
+		for part in ["Plate", "Edge", "Border", "BorderInside", "LetterD", "LetterDCounter", "LetterTwo"]:
+			var mesh := logo.get_node_or_null(part) as MeshInstance3D
+			_check(mesh != null and mesh.mesh != null and mesh.mesh.get_faces().size() >= 9,
+				"%s: the D2 logo has its %s (a triangulated low-poly shape)" % [id, part])
+		_check(_near(_color_of(logo, "Plate"), blue) and _near(_color_of(logo, "LetterDCounter"), blue), "%s: D2 plate blue #215BD3" % id)
+		_check(_near(_color_of(logo, "LetterD"), Color("f3f8fc")) and _near(_color_of(logo, "Border"), Color("f3f8fc")), "%s: white D and border" % id)
+		_check(_near(_color_of(logo, "LetterTwo"), yellow), "%s: yellow 2 #FFE510" % id)
+		for node in logo.find_children("*", "", true, false):
+			_check(not (node is CanvasItem) and not (node is Label3D), "%s: the D2 logo is 3D shapes, not text or 2D (%s)" % [id, node.name])
+		if id == &"d2_register":
+			_check(stage.get_active_set().find_children("*SpeedminCan*", "Node3D", true, false).size() >= 3,
+				"the register without models passes Speedmin cans (belt and hand)")
+			continue
+		var poster := stage.get_active_set().find_child("SpeedminPoster", true, false) as Node3D
+		_check(poster != null, "%s has the Speedmin poster" % id)
+		if poster != null:
+			var word := poster.find_child("SpeedminWord", true, false) as Label3D
+			_check(word != null and word.text == "SPEEDMIN" and _near(word.modulate, Color("171a1f")), "%s: SPEEDMIN in charcoal capitals" % id)
+			var bolt := poster.find_child("Bolt", true, false) as MeshInstance3D
+			_check(bolt != null and bolt.mesh.get_faces().size() >= 24, "%s: the poster has the lightning bolt of the can" % id)
+			var sheet_colors: Array[Color] = []
+			for child in poster.get_children():
+				if child is MeshInstance3D and (child as MeshInstance3D).mesh is BoxMesh:
+					sheet_colors.append(((child as MeshInstance3D).material_override as StandardMaterial3D).albedo_color)
+			_check(sheet_colors.any(func(c: Color) -> bool: return _near(c, lemon)), "%s: the poster is Speedmin lemon yellow" % id)
+	# Another shop name: the logo gives way to the label, and comes back for D2.
+	stage.play_set(&"d2_storefront")
+	stage.location_label = "Tienda Ara"
+	var store_logo := stage.get_active_set().find_child("D2Logo", true, false) as Node3D
+	_check(not store_logo.visible and stage.get_painted_texts().has("Tienda Ara"), "another shop name hides the D2 logo and shows the name")
+	stage.location_label = "D2"
+	_check(store_logo.visible, "the D2 logo comes back for D2")
+	# With R3's models: the facade shows the model's own logo (nothing drawn over
+	# it) and the hanging sign inside is a copy of the model's logo meshes.
+	stage.stop()
+	seq.set_model_library(ModelLibraryStub.load_all())
+	stage.play_set(&"d2_storefront")
+	await process_frame
+	_check(stage.get_active_set().find_child("D2Logo", true, false) == null, "with d2.glb the facade keeps the model's own logo")
+	_check(stage.get_active_set().find_child("SpeedminPoster", true, false) != null, "with d2.glb the window still has the Speedmin poster")
+	stage.play_set(&"d2_register")
+	await process_frame
+	var copy := stage.get_active_set().find_child("D2Logo", true, false) as Node3D
+	var copied := 0
+	if copy != null:
+		for node in copy.get_children():
+			if String(node.name).contains("Logo D2"):
+				copied += 1
+	_check(copy != null and copied >= 3 and copy.get_node_or_null("LetterD") == null,
+		"with d2.glb the hanging sign is a copy of the model's logo (%d meshes)" % copied)
+	seq.free()
+
+
+## User's check (2/12): nobody stands or walks below the floor, road or
+## sidewalk. With R3's models, every rigged person of every set keeps its soles
+## (foot bone minus its rest height) at most 2 cm under the highest floor-like
+## surface (wide and thin mesh) under each foot, over ten samples of the shot.
+func _test_feet_on_the_ground() -> void:
+	var seq := _new_sequence()
+	seq.set_model_library(ModelLibraryStub.load_all())
+	var stage: Node3D = seq.get_node("%StageWorld")
+	for id: StringName in [&"news_studio", &"office_error", &"office_no_code", &"building_silent",
+			&"d2_storefront", &"d2_register", &"credits_night"]:
+		stage.play_set(id, 0, 2.0)
+		var worst := INF
+		var who := ""
+		for sample in 10:
+			await process_frame
+			await process_frame
+			for actor: Dictionary in stage.get_rigged_actors():
+				var gap := _sole_gap(stage.get_active_set(), actor)
+				if gap < worst:
+					worst = gap
+					who = actor["id"]
+		_check(worst == INF or worst >= -0.02, "%s: feet never below the ground (worst %s %.3f m)" % [id, who, worst])
+	seq.free()
+
+
+## Lowest (sole - surface under it) of both feet of a rigged actor; INF if no surface.
+static func _sole_gap(set_root: Node3D, actor: Dictionary) -> float:
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var actor_root: Node = actor["root"]
+	var rest := skeleton.get_bone_global_rest(skeleton.find_bone("foot.L")).origin.y
+	var worst := INF
+	for bone in ["foot.L", "foot.R"]:
+		var sole := (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone))).origin
+		sole.y -= rest * skeleton.global_transform.basis.get_scale().y
+		var ground := -INF
+		for node in set_root.find_children("*", "MeshInstance3D", true, false):
+			var mesh := node as MeshInstance3D
+			if mesh.mesh == null or not mesh.is_visible_in_tree() or actor_root.is_ancestor_of(mesh):
+				continue
+			var box := mesh.global_transform * mesh.mesh.get_aabb()
+			if box.size.x < 0.8 or box.size.z < 0.8 or box.size.y > 0.6:
+				continue  # only floor-like surfaces: floors, rugs, sidewalks, roads
+			if sole.x < box.position.x or sole.x > box.end.x or sole.z < box.position.z or sole.z > box.end.z:
+				continue
+			if box.end.y <= sole.y + 0.45:
+				ground = maxf(ground, box.end.y)
+		if ground > -INF:
+			worst = minf(worst, sole.y - ground)
+	return worst
+
+
+func _color_of(root: Node, part: String) -> Color:
+	var mesh := root.get_node_or_null(part) as MeshInstance3D
+	var mat := mesh.material_override as StandardMaterial3D if mesh else null
+	if mat == null:
+		return Color.BLACK
+	return mat.emission if mat.emission_enabled else mat.albedo_color
+
+
+func _near(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) < 0.03 and absf(a.g - b.g) < 0.03 and absf(a.b - b.b) < 0.03
 
 
 func _wait_until(condition: Callable, timeout_seconds: float) -> void:

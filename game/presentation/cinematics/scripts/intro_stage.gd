@@ -97,7 +97,7 @@ func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
 
 # --- Sets -------------------------------------------------------------------------
 
-## The protagonist's cubicle: diploma on the partition, badge on the chest, the
+## The protagonist's cubicle on his first job: this year's diploma on the partition, badge on the chest, the
 ## monitor with code (0), the AI chat that writes for him (1) or turned off (2).
 func _build_desk() -> void:
 	_d["env"] = _env_of(Color(0.07, 0.07, 0.15), Color(0.5, 0.48, 0.72), 0.55, Color(0.2, 0.2, 0.4), 0.02)
@@ -116,10 +116,13 @@ func _build_desk() -> void:
 	_box(Vector3(0.06, 1.5, 1.7), Vector3(-0.85, 0.75, 0.35), panel.darkened(0.08))
 	_box(Vector3(0.09, 0.05, 1.74), Vector3(-0.85, 1.51, 0.35), GRAPHITE)
 	var diploma := _node(_into, Vector3(-0.81, 1.2, -0.05), Vector3(0, 90, 0))
+	diploma.name = "Diploma"
 	_box(Vector3(0.52, 0.38, 0.03), Vector3.ZERO, Color(0.36, 0.24, 0.16), Vector3.ZERO, diploma)
 	_box(Vector3(0.46, 0.32, 0.01), Vector3(0, 0, 0.02), Color(0.97, 0.94, 0.86), Vector3.ZERO, diploma)
 	_text("DIPLOMA", Vector3(0, 0.09, 0.03), 0.055, Color(0.3, 0.2, 0.12), Vector3.ZERO, diploma, false)
 	_text("Ingeniería de Sistemas", Vector3(0, 0.0, 0.03), 0.04, BUROSOFT_DARK, Vector3.ZERO, diploma, false)
+	# Freshly graduated: this year's class, on his first job.
+	_text("Promoción 2026", Vector3(-0.05, -0.085, 0.03), 0.03, Color(0.3, 0.2, 0.12), Vector3.ZERO, diploma, false)
 	_glow_cyl(0.035, 0.01, Vector3(0.15, -0.09, 0.03), Palette.BRAND_YELLOW, 1.2, 10, Vector3(90, 0, 0), diploma)
 	# Sticky notes with tasks on the back partition.
 	for i in 5:
@@ -316,8 +319,8 @@ func _build_street_exit() -> void:
 	_tree(Vector3(-5.6, 0, 2.9), Color(0.32, 0.55, 0.3))
 	_tree(Vector3(7.6, 0, 2.9), Color(0.3, 0.5, 0.28))
 	_car(Vector3(5.0, 0, 6.0), Color(0.3, 0.55, 0.85))
-	# The protagonist walking along the sidewalk with his things in a box.
-	var hero := _person("protagonist", Vector3(-4.0, 0, 1.7), 90.0, &"walk_carry")
+	# The protagonist walking along the sidewalk (on top of it) with his things in a box.
+	var hero := _person("protagonist", Vector3(-4.0, _street_y(1.7), 1.7), 90.0, &"walk_carry")
 	if hero.get("rig", false):
 		hero["clip"] = ANIM_WALK
 		var carry := _bone_mount(hero, "chest")
