@@ -29,6 +29,9 @@ range even after a hundred hours.
 
 - When rumination reaches its capacity, the cycle empties the bar and starts the
   buff. The buff lasts `30.0` real seconds.
+- Rumination pauses while the buff is active, so the bar is empty at activation
+  and at expiry. A second buff needs a fresh fill from 0; it never re-triggers
+  from a bar that sat at capacity during the buff.
 - Buff multipliers: work per hit `x1.5`, timing zone `x1.25`.
 - `get_phrase_time_bonus_seconds()` returns `2.0` while the buff is active, so a
   phrase of El Aserrador that starts during the buff can add its two seconds.
@@ -82,7 +85,8 @@ range even after a hundred hours.
 
 1. Every bar stays inside `[0.0, 1.0]` and below its effective capacity.
 2. The buff timer is real time driven by the caller, never by `OS.sleep`.
-3. A full bar during an active buff does not restart or extend it.
+3. Rumination does not accumulate while the buff is active; every buff starts
+   from an empty bar and the next one requires a fresh fill from 0.
 4. Dopamine resistance never goes below 20 % of the base gain and resets on sleep.
 5. Well-being never ends the game.
 

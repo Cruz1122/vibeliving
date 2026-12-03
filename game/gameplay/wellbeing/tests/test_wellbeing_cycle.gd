@@ -50,6 +50,7 @@ func _initialize() -> void:
 	_test_bars_never_leave_range()
 	_test_rumination_fills_and_activates_buff()
 	_test_buff_expires_after_thirty_real_seconds()
+	_test_buff_does_not_retrigger_after_expiry()
 	_test_psychosis_threshold()
 	_test_vaper_levels()
 	_test_vaper_resistance()
@@ -186,6 +187,41 @@ func _test_buff_expires_after_thirty_real_seconds() -> void:
 	_check(is_equal_approx(cycle.get_zone_multiplier(), 1.0), "zone returns to normal after the buff")
 	_check(is_zero_approx(cycle.get_phrase_time_bonus_seconds()), "the phrase bonus disappears after the buff")
 	_check(_buff_ends == 1, "the end emits once")
+
+
+func _test_buff_does_not_retrigger_after_expiry() -> void:
+	var cycle: WellbeingCycle = _new_cycle()
+	_vitals.set_bar_value(BAR_RUMINATION, 0.99)
+	cycle.advance_hour(false, false)
+	_check(cycle.is_buff_active(), "the first fill starts the buff")
+	_check(is_zero_approx(_vitals.get_bar_value(BAR_RUMINATION)), "activation empties the bar")
+
+	for _hour: int in range(40):
+		cycle.advance_hour(false, false)
+		_check(
+			is_zero_approx(_vitals.get_bar_value(BAR_RUMINATION)),
+			"rumination does not accumulate while the buff is active"
+		)
+	_check(_buff_activations == 1, "the active buff does not re-trigger")
+
+	cycle.advance_real_time(31.0)
+	_check(not cycle.is_buff_active(), "the buff expires after 31 real seconds")
+	_check(is_zero_approx(_vitals.get_bar_value(BAR_RUMINATION)), "expiry leaves the bar empty")
+
+	cycle.advance_hour(false, false)
+	_check(not cycle.is_buff_active(), "the first hour after expiry does not re-trigger the buff")
+	_check(_buff_activations == 1, "an empty bar does not activate a second buff")
+
+	var guard: int = 0
+	while not cycle.is_buff_active() and guard < 100:
+		cycle.advance_hour(false, false)
+		guard += 1
+	_check(cycle.is_buff_active(), "a fresh fill from 0 starts a second buff")
+	_check(_buff_activations == 2, "the second activation is counted")
+	_check(
+		is_zero_approx(_vitals.get_bar_value(BAR_RUMINATION)),
+		"the second activation empties the bar again"
+	)
 
 
 func _test_psychosis_threshold() -> void:

@@ -145,9 +145,7 @@ func advance_real_time(delta: float) -> void:
 		return
 	_buff_remaining_seconds -= delta
 	if _buff_remaining_seconds <= BUFF_EXPIRY_EPSILON:
-		_buff_remaining_seconds = 0.0
-		_buff_active = false
-		buff_ended.emit()
+		_end_buff()
 
 
 ## True while the elucubración buff multiplies work and widens the zone.
@@ -192,7 +190,6 @@ func shower() -> bool:
 	if _buff_active:
 		return false
 	_vitals.set_bar_value(BAR_RUMINATION, _vitals.get_bar_capacity(BAR_RUMINATION))
-	_vitals.set_bar_value(BAR_RUMINATION, 0.0)
 	_start_buff()
 	return true
 
@@ -236,31 +233,40 @@ func _shift(id: StringName, amount: float) -> void:
 	_vitals.set_bar_value(id, next)
 
 
-## Rumination fills trigger the buff once. While the buff is active the bar is
-## left at its capacity instead of restarting the cycle (WEL-011).
+## Rumination fills trigger the buff once. The bar pauses while the buff is
+## active, so the next buff always needs a fresh fill from 0 (WEL-011).
 func _shift_rumination(amount: float) -> void:
+	if _buff_active:
+		return
 	var capacity: float = _vitals.get_bar_capacity(BAR_RUMINATION)
 	var next: float = clampf(_vitals.get_bar_value(BAR_RUMINATION) + amount, 0.0, capacity)
 	_vitals.set_bar_value(BAR_RUMINATION, next)
-	if _buff_active or not is_equal_approx(next, capacity):
+	if not is_equal_approx(next, capacity):
 		return
-	_vitals.set_bar_value(BAR_RUMINATION, 0.0)
 	_start_buff()
 
 
 func _start_buff() -> void:
 	if _buff_active:
 		return
+	_vitals.set_bar_value(BAR_RUMINATION, 0.0)
 	_buff_active = true
 	_buff_remaining_seconds = BUFF_DURATION_SECONDS
 	buff_activated.emit()
 
 
 func _clear_buff() -> void:
+	_end_buff()
+
+
+## Ends the buff and leaves rumination empty, so the next activation always
+## needs a fresh fill from 0 instead of reusing a bar that filled meanwhile.
+func _end_buff() -> void:
 	if not _buff_active:
 		return
 	_buff_active = false
 	_buff_remaining_seconds = 0.0
+	_vitals.set_bar_value(BAR_RUMINATION, 0.0)
 	buff_ended.emit()
 
 
