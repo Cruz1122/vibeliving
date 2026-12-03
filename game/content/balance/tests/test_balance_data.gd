@@ -42,6 +42,8 @@ func _initialize() -> void:
 			_check(loaded is EmployeeArchetypeData, "employees resource is EmployeeArchetypeData: %s" % res_path)
 			if loaded is EmployeeArchetypeData:
 				employees.append(loaded as EmployeeArchetypeData)
+		elif res_path.begins_with(BALANCE_ROOT + "/leisure/"):
+			continue  # Validated by game/content/balance/leisure/tests/test_leisure_consumption_data.gd (#191)
 		else:
 			_check(false, "unexpected balance resource location: %s" % res_path)
 

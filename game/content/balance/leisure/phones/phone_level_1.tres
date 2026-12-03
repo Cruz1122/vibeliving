@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PhoneTierData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/phone_tier_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+id = &"phone_level_1"
+level = 1
+display_name = "Celular nivel 1"
+price = 0
+dopamine_factor = 1.0
+unlocked_features = PackedStringArray("apps_basicas", "stopify_catalogo_base", "apariencia_base")
+shop_item_id = &""
+min_stage = &"always"
+is_provisional = true
