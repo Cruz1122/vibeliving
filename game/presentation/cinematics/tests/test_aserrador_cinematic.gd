@@ -52,9 +52,61 @@ func _initialize() -> void:
 	await _test_fallback_without_models()
 	await _test_every_set_instances_its_models()
 	await _test_interface_palette()
+	await _test_feet_on_the_ground()
 	if _failures == 0:
 		print("test_aserrador_cinematic: all checks passed")
 	quit(0 if _failures == 0 else 1)
+
+
+## User's check (2/12): nobody stands or walks below the floor or the dirt
+## road. With R3's models, every shot of every set is sampled ten times (the
+## walk to the workshop goes from end to end) and the soles of every rigged
+## person stay at most 2 cm under the floor-like surface below them.
+func _test_feet_on_the_ground() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	for id: StringName in stage.TALE_SETS:
+		stage.play_set(id, 0, 0.4)
+		for shot in (stage._data[id]["shots"] as Array).size():
+			stage.play_set(id, shot, 0.4)
+			var worst := INF
+			var who := ""
+			for sample in 10:
+				await create_timer(0.045).timeout
+				for actor: Dictionary in stage.get_rigged_actors():
+					var gap := _sole_gap(stage.get_active_set(), actor)
+					if gap < worst:
+						worst = gap
+						who = actor["id"]
+			_check(worst == INF or worst >= -0.02, "%s:%d: feet never below the ground (worst %s %.3f m)" % [id, shot, who, worst])
+	tale.free()
+
+
+## Lowest (sole - surface under it) of both feet of a rigged actor; INF if no surface.
+static func _sole_gap(set_root: Node3D, actor: Dictionary) -> float:
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var actor_root: Node = actor["root"]
+	var rest := skeleton.get_bone_global_rest(skeleton.find_bone("foot.L")).origin.y
+	var worst := INF
+	for bone in ["foot.L", "foot.R"]:
+		var sole := (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone))).origin
+		sole.y -= rest * skeleton.global_transform.basis.get_scale().y
+		var ground := -INF
+		for node in set_root.find_children("*", "MeshInstance3D", true, false):
+			var mesh := node as MeshInstance3D
+			if mesh.mesh == null or not mesh.is_visible_in_tree() or actor_root.is_ancestor_of(mesh):
+				continue
+			var box := mesh.global_transform * mesh.mesh.get_aabb()
+			if box.size.x < 0.8 or box.size.z < 0.8 or box.size.y > 0.6:
+				continue  # only floor-like surfaces: floors, rugs, roads
+			if sole.x < box.position.x or sole.x > box.end.x or sole.z < box.position.z or sole.z > box.end.z:
+				continue
+			if box.end.y <= sole.y + 0.45:
+				ground = maxf(ground, box.end.y)
+		if ground > -INF:
+			worst = minf(worst, sole.y - ground)
+	return worst
 
 
 func _new_tale(parent: Node = root) -> Control:

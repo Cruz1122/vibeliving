@@ -38,6 +38,10 @@ const WOOD_DARK := Color(0.42, 0.27, 0.16)
 const PLANK := Color(0.85, 0.66, 0.42)
 const DIRT := Color(0.7, 0.55, 0.38)
 const GRASS := Color(0.45, 0.62, 0.32)
+## Tops of the dirt road of _countryside() and of the workshop's plank floor:
+## the people of the tale stand on them, not inside them.
+const DIRT_TOP := 0.02
+const WORKSHOP_FLOOR_TOP := 0.05
 const BLADE := Color(0.78, 0.8, 0.84)
 ## Fallback looks of the people of the tale (plain work clothes).
 const TALE_LOOKS := {
@@ -178,7 +182,7 @@ func _build_road() -> void:
 	_cyl(0.04, 0.04, 1.5, Vector3(1.2, 0.75, -1.6), WOOD_DARK, 6)
 	_box(Vector3(1.2, 0.6, 0.05), Vector3(1.2, 1.4, -1.55), PLANK)
 	_text("Se busca\npersonal", Vector3(1.2, 1.4, -1.52), 0.18, WOOD_DARK, Vector3.ZERO, null, false)
-	var man := _person("tale_newcomer", Vector3(-5.0, 0, 0.0), 90.0, &"walk_tale", false, TALE_LOOKS["tale_newcomer"])
+	var man := _person("tale_newcomer", Vector3(-5.0, DIRT_TOP, 0.0), 90.0, &"walk_tale", false, TALE_LOOKS["tale_newcomer"])
 	if man.get("rig", false):
 		man["clip"] = ANIM_WALK
 	_hat(man)
@@ -194,7 +198,7 @@ func _build_workshop() -> void:
 		_shot_of(Vector3(-0.4, 1.9, 4.0), Vector3(-0.2, 1.8, 3.4), Vector3(0.4, 1.2, -1.0), Vector3(0.6, 1.2, -1.0), 50.0),
 	]
 	_box(Vector3(30, 0.2, 30), Vector3(0, -0.1, 0), DIRT)
-	_box(Vector3(7.0, 0.05, 5.0), Vector3(0, 0.025, -1.0), WOOD)
+	_box(Vector3(7.0, WORKSHOP_FLOOR_TOP, 5.0), Vector3(0, WORKSHOP_FLOOR_TOP * 0.5, -1.0), WOOD)
 	for i in 10:
 		_box(Vector3(0.02, 0.052, 5.0), Vector3(-3.3 + i * 0.7, 0.026, -1.0), WOOD_DARK)
 	_box(Vector3(7.0, 3.2, 0.15), Vector3(0, 1.6, -3.5), WOOD)
@@ -219,9 +223,9 @@ func _build_workshop() -> void:
 	_sky(false)
 	for i in 3:
 		_cyl(0.25, 0.25, 2.0, Vector3(-1.5 + i * 0.55, 0.25, 4.5), WOOD, 8, Vector3(0, 0, 90))
-	var owner := _person("tale_owner", Vector3(0.7, 0, -0.5), -100.0, &"talk", false, TALE_LOOKS["tale_owner"])
+	var owner := _person("tale_owner", Vector3(0.7, WORKSHOP_FLOOR_TOP, -0.5), -100.0, &"talk", false, TALE_LOOKS["tale_owner"])
 	_d["owner"] = owner
-	var man := _person("tale_newcomer", Vector3(-0.7, 0, -0.3), 80.0, &"listen", false, TALE_LOOKS["tale_newcomer"])
+	var man := _person("tale_newcomer", Vector3(-0.7, WORKSHOP_FLOOR_TOP, -0.3), 80.0, &"listen", false, TALE_LOOKS["tale_newcomer"])
 	_hat(man)
 	_d["man"] = man
 	_light(Vector3(0, 2.8, 0.5), LAMP, 1.3, 7.0)
@@ -251,7 +255,7 @@ func _build_yard() -> void:
 	for entry: Array in cast:
 		var x: float = entry[1]
 		_sawhorse(Vector3(x, 0, 0.0))
-		var person := _person(entry[0], Vector3(x + 0.25, 0, -0.62), 0.0, &"saw", false, TALE_LOOKS[entry[0]])
+		var person := _person(entry[0], Vector3(x + 0.25, DIRT_TOP, -0.62), 0.0, &"saw", false, TALE_LOOKS[entry[0]])
 		_hand_saw(person)
 		if entry[0] == "tale_newcomer":
 			_hat(person)
@@ -275,7 +279,7 @@ func _build_yard() -> void:
 ## Hills, trees and a dirt road: the countryside of the tale.
 func _countryside() -> void:
 	_box(Vector3(80, 0.2, 60), Vector3(0, -0.1, 0), GRASS)
-	_box(Vector3(80, 0.02, 2.6), Vector3(0, 0.01, 0.2), DIRT)
+	_box(Vector3(80, DIRT_TOP, 2.6), Vector3(0, DIRT_TOP * 0.5, 0.2), DIRT)
 	_sky(false)
 	for spec: Array in [[-18.0, -22.0, 9.0], [-4.0, -26.0, 12.0], [12.0, -24.0, 10.0], [26.0, -20.0, 8.0]]:
 		_ball(1.0, Vector3(spec[0], -2.0, spec[1]), GRASS.darkened(0.12), Vector3(spec[2], spec[2] * 0.45, spec[2] * 0.6))
