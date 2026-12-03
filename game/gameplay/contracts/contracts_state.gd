@@ -36,6 +36,29 @@ const STATUS_LATE: StringName = &"late"
 const STATUS_DELIVERED: StringName = &"delivered"
 const STATUS_CANCELLED: StringName = &"cancelled"
 const STATUS_LOST: StringName = &"lost"
+## Statuses a contract can only reach after it was accepted. A cancelled
+## contract may or may not have been accepted.
+const ACCEPTED_STATUSES: Array[StringName] = [
+	STATUS_ACTIVE, STATUS_READY, STATUS_LATE, STATUS_DELIVERED, STATUS_LOST,
+]
+
+const SAVE_KEY_CONTRACTS: String = "contracts"
+## Every field of a contract record and its exact type. A saved record must hold
+## these fields and no other.
+const SAVE_RECORD_TYPES: Dictionary[String, int] = {
+	"id": TYPE_STRING_NAME,
+	"client_id": TYPE_STRING_NAME,
+	"work_required": TYPE_FLOAT,
+	"work_done": TYPE_FLOAT,
+	"agreed_price": TYPE_INT,
+	"deadline_days": TYPE_INT,
+	"deadline_day": TYPE_INT,
+	"accepted_day": TYPE_INT,
+	"quality": TYPE_FLOAT,
+	"quality_expected": TYPE_FLOAT,
+	"client_esteem": TYPE_FLOAT,
+	"status": TYPE_STRING_NAME,
+}
 
 const WARNING_PREFIX: String = "ContractsState"
 const EMPTY_ID: StringName = &""
@@ -327,6 +350,69 @@ func create_view(contract_id: StringName) -> Object:
 	if not _contracts.has(contract_id):
 		return null
 	return ContractView.new(self, contract_id)
+
+
+## Save section for `SaveService` (#207, SAV-002): every contract record with
+## its status, work, quality and days. Client esteem is the section of
+## [ClientRelations], and the config is balance data, so neither is saved here.
+func to_save() -> Dictionary:
+	return {SAVE_KEY_CONTRACTS: _contracts.duplicate(true)}
+
+
+## Replaces every contract with a section from [method to_save]. Returns false,
+## changing nothing, for a malformed section. Emits no signal and pays nothing:
+## a delivered contract comes back delivered, and the economy section holds its
+## payment.
+func from_save(data: Dictionary) -> bool:
+	if not (data.size() == 1 and data.has(SAVE_KEY_CONTRACTS)) or typeof(data[SAVE_KEY_CONTRACTS]) != TYPE_DICTIONARY:
+		return _reject_save("expected only the key '%s' holding a dictionary" % SAVE_KEY_CONTRACTS)
+	var saved: Dictionary = data[SAVE_KEY_CONTRACTS]
+	var contracts: Dictionary[StringName, Dictionary] = {}
+	for contract_id: Variant in saved:
+		var problem: String = _saved_record_problem(contract_id, saved[contract_id])
+		if not problem.is_empty():
+			return _reject_save("contract '%s': %s" % [contract_id, problem])
+		contracts[contract_id] = saved[contract_id].duplicate(true)
+	_contracts = contracts
+	return true
+
+
+## Why [param record] cannot be restored under [param contract_id], or "".
+func _saved_record_problem(contract_id: Variant, record: Variant) -> String:
+	if typeof(contract_id) != TYPE_STRING_NAME or contract_id == EMPTY_ID:
+		return "the id must be a non-empty StringName"
+	if typeof(record) != TYPE_DICTIONARY or record.size() != SAVE_RECORD_TYPES.size():
+		return "the record must hold exactly the fields %s" % [SAVE_RECORD_TYPES.keys()]
+	for field: String in SAVE_RECORD_TYPES:
+		var value: Variant = record.get(field)
+		if typeof(value) != SAVE_RECORD_TYPES[field]:
+			return "field '%s' must have type %s" % [field, type_string(SAVE_RECORD_TYPES[field])]
+		if typeof(value) == TYPE_FLOAT and not is_finite(value):
+			return "field '%s' must be finite" % field
+	if record["id"] != contract_id or record["client_id"] == EMPTY_ID:
+		return "the record id must match its key and the client id cannot be empty"
+	if record["work_required"] <= 0.0 or record["work_done"] < 0.0:
+		return "work_required must be positive and work_done not negative"
+	if record["agreed_price"] <= 0 or record["deadline_days"] < 1:
+		return "agreed_price must be positive and deadline_days at least 1"
+	for field: String in ["quality", "quality_expected", "client_esteem"]:
+		if record[field] < QUALITY_MIN or record[field] > QUALITY_MAX:
+			return "field '%s' must be within [0, 100]" % field
+	var status: StringName = record["status"]
+	if status != STATUS_OFFER and status != STATUS_CANCELLED and not status in ACCEPTED_STATUSES:
+		return "unknown status '%s'" % status
+	var accepted_day: int = record["accepted_day"]
+	if accepted_day == -1:
+		if record["deadline_day"] != -1 or status in ACCEPTED_STATUSES:
+			return "status '%s' needs an accepted day and a deadline" % status
+	elif accepted_day < 0 or status == STATUS_OFFER or record["deadline_day"] != accepted_day + record["deadline_days"]:
+		return "the accepted day and the deadline do not match status '%s'" % status
+	return ""
+
+
+func _reject_save(reason: String) -> bool:
+	push_warning("%s: save section rejected: %s" % [WARNING_PREFIX, reason])
+	return false
 
 
 ## Payout rule: late deliveries pay the late ratio; on-time deliveries pay the

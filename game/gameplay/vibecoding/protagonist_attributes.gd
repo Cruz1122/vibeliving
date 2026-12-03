@@ -13,6 +13,10 @@ extends RefCounted
 
 const WARNING_PREFIX: String = "ProtagonistAttributes"
 
+const SAVE_KEY_DELIVERED: String = "delivered_contracts"
+const SAVE_KEY_MEETINGS: String = "won_meetings"
+const SAVE_KEYS: Array[String] = [SAVE_KEY_DELIVERED, SAVE_KEY_MEETINGS]
+
 const DEFAULT_CONFIG: Dictionary = {
 	"work_capacity_levels": 5,
 	"work_bonus_per_level": 0.05,
@@ -78,6 +82,32 @@ func get_phrase_bonus_seconds() -> float:
 	if not _is_configured:
 		return 0.0
 	return float(_config["communication_bonus_seconds"]) * float(get_communication_level() - 1)
+
+
+## Save section for `SaveService` (#207, SAV-002): the two counters. Levels
+## and bonuses are derived from them and the injected config, so they are not
+## saved.
+func to_save() -> Dictionary:
+	return {
+		SAVE_KEY_DELIVERED: _delivered_contracts,
+		SAVE_KEY_MEETINGS: _won_meetings,
+	}
+
+
+## Replaces both counters with a section from [method to_save]. Returns false,
+## changing nothing, unless both are non-negative ints.
+func from_save(data: Dictionary) -> bool:
+	if not (data.size() == SAVE_KEYS.size() and data.has_all(SAVE_KEYS)):
+		push_warning("%s: save section rejected: expected exactly the keys %s" % [WARNING_PREFIX, SAVE_KEYS])
+		return false
+	var delivered: Variant = data[SAVE_KEY_DELIVERED]
+	var meetings: Variant = data[SAVE_KEY_MEETINGS]
+	if typeof(delivered) != TYPE_INT or typeof(meetings) != TYPE_INT or delivered < 0 or meetings < 0:
+		push_warning("%s: save section rejected: counters must be non-negative ints" % WARNING_PREFIX)
+		return false
+	_delivered_contracts = delivered
+	_won_meetings = meetings
+	return true
 
 
 func _level(count: int, per_level_key: String, max_level_key: String) -> int:

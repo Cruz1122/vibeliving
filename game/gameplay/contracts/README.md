@@ -96,6 +96,21 @@ reputation is not used for the weight. `required_tool_level` and
 
 Signals: `offers_rolled(day, offers)` and `client_of_day_changed(client)`.
 
+## Save sections (#207)
+
+`ContractsState` and `ClientRelations` are two `SaveService` providers
+(`docs/contracts/core_save.md`). Register the `ClientRelations` that
+`get_clients()` returns, so the restored contracts read the restored esteem.
+
+| Provider | `to_save()` | `from_save()` rejects, changing nothing |
+|---|---|---|
+| `ContractsState` | `{"contracts": Dictionary[StringName, Dictionary]}`: every record with the fields and types of `SAVE_RECORD_TYPES`. | Other keys, a record with other fields or types, non-finite floats, values out of range, an unknown status, an id that differs from its key, and days that contradict the status. |
+| `ClientRelations` | `{"esteem": Dictionary[StringName, float]}`. | Other keys, non-`StringName` or empty ids, and esteem that is not a float in `[0, 100]`. |
+
+Neither saves its config: balance data comes from the constructor. `from_save()`
+replaces every record or every client, emits no signal and pays nothing. A
+delivered contract comes back delivered, so it cannot pay again.
+
 ## Signals
 
 | Signal | Payload | Meaning |
@@ -127,7 +142,7 @@ Signals: `offers_rolled(day, offers)` and `client_of_day_changed(client)`.
 
 - Client catalog data (#193) and contract catalog data (#145): this module only
   consumes the injected dictionaries.
-- Persistence: #207.
+- `OfferBoard` (stage, client of the day) is not saved yet.
 
 ## Tests
 
@@ -135,6 +150,7 @@ Signals: `offers_rolled(day, offers)` and `client_of_day_changed(client)`.
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_contracts_state.gd
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_client_esteem.gd
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_offer_board.gd
+godot --headless --path . -s res://game/gameplay/contracts/tests/test_contracts_save.gd
 ```
 
 The scripts cover the full intro loop (offer → active → ready → delivered, balance
@@ -142,4 +158,6 @@ The scripts cover the full intro loop (offer → active → ready → delivered,
 flips, late delivery, the meeting unlock day, invalid transitions, cancel/lost,
 the collaborator view, the esteem and payout table, low-esteem recovery, the offer
 counts per stage, esteem weighting, the ten active projects, the client of the day
-and seeded determinism. `tools/validate_godot.py` also runs them.
+and seeded determinism. The save script restores a contract in every status and
+the esteem, without signals or a second payment, rejects malformed sections, and
+loads them from a real `SaveService` file. `tools/validate_godot.py` also runs them.

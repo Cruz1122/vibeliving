@@ -35,6 +35,11 @@ const WARNING_PREFIX: String = "VitalsState"
 const CATEGORY_BAR: StringName = &"bar"
 const CATEGORY_ATTRIBUTE: StringName = &"attribute"
 
+const SAVE_KEY_BARS: String = "bars"
+const SAVE_KEY_CAPACITIES: String = "capacities"
+const SAVE_KEY_ATTRIBUTES: String = "attributes"
+const SAVE_KEYS: Array[String] = [SAVE_KEY_BARS, SAVE_KEY_CAPACITIES, SAVE_KEY_ATTRIBUTES]
+
 var _bar_values: Dictionary[StringName, float] = {}
 var _bar_capacities: Dictionary[StringName, float] = {}
 var _attribute_values: Dictionary[StringName, float] = {}
@@ -143,6 +148,66 @@ func set_attribute_value(attribute_id: StringName, value: float) -> bool:
 		UNUSED_VALUE
 	)
 	return true
+
+
+## Save section for `SaveService` (#207, SAV-002): bar values, effective
+## capacities and attributes, keyed by canonical id.
+func to_save() -> Dictionary:
+	return {
+		SAVE_KEY_BARS: _bar_values.duplicate(),
+		SAVE_KEY_CAPACITIES: _bar_capacities.duplicate(),
+		SAVE_KEY_ATTRIBUTES: _attribute_values.duplicate(),
+	}
+
+
+## Replaces the whole state with a section from [method to_save]. Returns false,
+## changing nothing, for a malformed section or a value outside its range. Emits
+## no [signal value_changed]: whoever shows the bars reads them again after a
+## load.
+func from_save(data: Dictionary) -> bool:
+	if _reject_reentrant_mutation():
+		return false
+	if not (data.size() == SAVE_KEYS.size() and data.has_all(SAVE_KEYS)):
+		return _reject_save("expected exactly the keys %s" % [SAVE_KEYS])
+	var capacities: Dictionary[StringName, float] = {}
+	if not _read_save_values(data[SAVE_KEY_CAPACITIES], BAR_IDS, {}, capacities):
+		return _reject_save("capacities must map every bar id to a float in [0, 1]")
+	var bars: Dictionary[StringName, float] = {}
+	if not _read_save_values(data[SAVE_KEY_BARS], BAR_IDS, capacities, bars):
+		return _reject_save("bars must map every bar id to a float in [0, capacity]")
+	var attributes: Dictionary[StringName, float] = {}
+	if not _read_save_values(data[SAVE_KEY_ATTRIBUTES], ATTRIBUTE_IDS, {}, attributes):
+		return _reject_save("attributes must map every attribute id to a float in [0, 1]")
+	_bar_values = bars
+	_bar_capacities = capacities
+	_attribute_values = attributes
+	return true
+
+
+## Copies [param source] into [param target] in canonical id order. Each value
+## must be a float in `[0, maximum]`, where the maximum is the matching entry of
+## [param maximums] or 1.0 when it has none.
+func _read_save_values(
+	source: Variant,
+	ids: Array[StringName],
+	maximums: Dictionary[StringName, float],
+	target: Dictionary[StringName, float]
+) -> bool:
+	if typeof(source) != TYPE_DICTIONARY or source.size() != ids.size():
+		return false
+	for id: StringName in ids:
+		var value: Variant = source.get(id)
+		if typeof(value) != TYPE_FLOAT or not is_finite(value):
+			return false
+		if value < MIN_VALUE or value > maximums.get(id, MAX_VALUE):
+			return false
+		target[id] = value
+	return true
+
+
+func _reject_save(reason: String) -> bool:
+	push_warning("%s: save section rejected: %s" % [WARNING_PREFIX, reason])
+	return false
 
 
 func _emit_value_changed(

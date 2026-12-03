@@ -19,6 +19,10 @@ const STARTING_BALANCE: int = -80
 const WARNING_PREFIX: String = "EconomyState"
 const EMPTY_ID: StringName = &""
 
+const SAVE_KEY_BALANCE: String = "balance"
+const SAVE_KEY_APPLIED_IDS: String = "applied_ids"
+const SAVE_KEYS: Array[String] = [SAVE_KEY_BALANCE, SAVE_KEY_APPLIED_IDS]
+
 var _balance: int = STARTING_BALANCE
 ## Ids already applied, in any direction. Only successful movements are
 ## recorded, so a rejected purchase can still succeed later under the same id.
@@ -81,6 +85,44 @@ func charge_obligation(amount: int, id: StringName) -> bool:
 	_applied_ids[id] = true
 	_apply_delta(-amount)
 	return true
+
+
+## Save section for `SaveService` (#207, SAV-002, SAV-010): the balance and
+## every movement id already applied, so a load never charges or pays twice.
+func to_save() -> Dictionary:
+	var applied_ids: Array[StringName] = []
+	applied_ids.assign(_applied_ids.keys())
+	return {
+		SAVE_KEY_BALANCE: _balance,
+		SAVE_KEY_APPLIED_IDS: applied_ids,
+	}
+
+
+## Replaces the account with a section from [method to_save]. Returns false,
+## changing nothing, for a malformed section. Emits no signal: a load restores
+## the balance, it does not move money.
+func from_save(data: Dictionary) -> bool:
+	if not (data.size() == SAVE_KEYS.size() and data.has_all(SAVE_KEYS)):
+		return _reject_save("expected exactly the keys %s" % [SAVE_KEYS])
+	var balance: Variant = data[SAVE_KEY_BALANCE]
+	if typeof(balance) != TYPE_INT:
+		return _reject_save("balance must be an int")
+	var saved_ids: Variant = data[SAVE_KEY_APPLIED_IDS]
+	if typeof(saved_ids) != TYPE_ARRAY:
+		return _reject_save("applied_ids must be an array")
+	var applied_ids: Dictionary[StringName, bool] = {}
+	for id: Variant in saved_ids:
+		if typeof(id) != TYPE_STRING_NAME or id == EMPTY_ID or applied_ids.has(id):
+			return _reject_save("applied_ids must hold distinct non-empty StringNames")
+		applied_ids[id] = true
+	_balance = balance
+	_applied_ids = applied_ids
+	return true
+
+
+func _reject_save(reason: String) -> bool:
+	push_warning("%s: save section rejected: %s" % [WARNING_PREFIX, reason])
+	return false
 
 
 func _is_valid_movement(amount: int, id: StringName, operation: String) -> bool:

@@ -19,6 +19,8 @@ const EMPTY_ID: StringName = &""
 const ESTEEM_MIN: float = 0.0
 const ESTEEM_MAX: float = 100.0
 
+const SAVE_KEY_ESTEEM: String = "esteem"
+
 const DEFAULT_CONFIG: Dictionary = {
 	"default_esteem": 50.0,
 	"min_offer_esteem": 20.0,
@@ -117,6 +119,36 @@ func get_reputation() -> float:
 	for value: float in _esteem.values():
 		total += value
 	return total / float(_esteem.size())
+
+
+## Save section for `SaveService` (#207, SAV-002): the esteem of every
+## registered client.
+func to_save() -> Dictionary:
+	return {SAVE_KEY_ESTEEM: _esteem.duplicate()}
+
+
+## Replaces every client's esteem with a section from [method to_save]. Returns
+## false, changing nothing, for a malformed section. Emits no
+## [signal esteem_changed]: a load restores standing, it does not change it.
+func from_save(data: Dictionary) -> bool:
+	if not (data.size() == 1 and data.has(SAVE_KEY_ESTEEM)) or typeof(data[SAVE_KEY_ESTEEM]) != TYPE_DICTIONARY:
+		return _reject_save("expected only the key '%s' holding a dictionary" % SAVE_KEY_ESTEEM)
+	var saved: Dictionary = data[SAVE_KEY_ESTEEM]
+	var esteem: Dictionary[StringName, float] = {}
+	for client_id: Variant in saved:
+		var value: Variant = saved[client_id]
+		if typeof(client_id) != TYPE_STRING_NAME or client_id == EMPTY_ID:
+			return _reject_save("client ids must be non-empty StringNames")
+		if typeof(value) != TYPE_FLOAT or not (value >= ESTEEM_MIN and value <= ESTEEM_MAX):
+			return _reject_save("esteem of '%s' must be a float in [0, 100]" % client_id)
+		esteem[client_id] = value
+	_esteem = esteem
+	return true
+
+
+func _reject_save(reason: String) -> bool:
+	push_warning("%s: save section rejected: %s" % [WARNING_PREFIX, reason])
+	return false
 
 
 func _store(client_id: StringName, value: float) -> bool:

@@ -81,6 +81,11 @@ API: `register_delivery()`, `register_meeting_won()`, `get_work_capacity_level()
 Every threshold and bonus is read from config; the session receives the attributes
 as an optional collaborator.
 
+Save section (#207): `to_save()` returns `{"delivered_contracts": int,
+"won_meetings": int}`, and `from_save(data) -> bool` restores both counters, or
+rejects, changing nothing, any other keys or a value that is not a non-negative
+int. Levels are derived from the counters, so they are not saved.
+
 ## Injected collaborators
 
 `contract` (stand-in for #116) must expose:
@@ -111,6 +116,7 @@ as an optional collaborator.
 ```bash
 godot --headless --path . -s res://game/gameplay/vibecoding/tests/test_vibecoding_session.gd
 godot --headless --path . -s res://game/gameplay/vibecoding/tests/test_protagonist_attributes.gd
+godot --headless --path . -s res://game/gameplay/vibecoding/tests/test_protagonist_attributes_save.gd
 ```
 
 Covers the accepted and failure paths: config validation, start rules, factors

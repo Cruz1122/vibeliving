@@ -20,6 +20,18 @@ protection; it does not know about days, shops or contract prices.
 `STARTING_BALANCE` is exported as the new-game debt (`-80`). The constructor
 accepts another starting balance; callers use the default for a new game.
 
+## Save section (#207)
+
+`EconomyState` is a `SaveService` provider (`docs/contracts/core_save.md`).
+
+| Method | Notes |
+|---|---|
+| `to_save() -> Dictionary` | `{"balance": int, "applied_ids": Array[StringName]}`, ids in the order they were applied. No side effects. |
+| `from_save(data: Dictionary) -> bool` | Replaces the balance and the applied ids. Rejects, changing nothing, a section with other keys, a non-int balance, or ids that are not distinct non-empty `StringName`s. Emits nothing. |
+
+Saving the applied ids is what keeps a load from paying or charging twice
+(SAV-010): after a load, a replayed id is still rejected.
+
 ## Signals
 
 | Signal | Payload | Meaning |
@@ -34,14 +46,14 @@ accepts another starting balance; callers use the default for a new game.
 3. Only successful movements record their id. A purchase rejected for lack of
    funds keeps its id free, so the same purchase can succeed later.
 4. `try_purchase` never allows the balance to go below zero; `credit` and
-   `charge_obligation` are the only writers of the balance.
+   `charge_obligation` are the only writers of the balance, besides `from_save`
+   restoring it on a load.
 5. There is no interest, no bankruptcy and no game over for debt.
 6. Non-positive amounts and empty ids are rejected with a warning.
 7. Instances are independent: no static mutable state.
 
 ## Pending
 
-- Persistence of the applied-id list: part of the save work in #207, not this card.
 - Balance display, shop prices and payroll amounts belong to R4/R5 and to their
   own cards (#137, #119).
 
@@ -49,9 +61,12 @@ accepts another starting balance; callers use the default for a new game.
 
 ```bash
 godot --headless --path . -s res://game/gameplay/economy/tests/test_economy_state.gd
+godot --headless --path . -s res://game/gameplay/economy/tests/test_economy_save.gd
 ```
 
 The script covers the accepted path and the failure paths: invalid amounts,
 empty ids, replayed ids, purchases without funds, retries after income, shared
 ids across movements, twenty days of debt without interest, and instance
-independence. `tools/validate_godot.py` also runs it.
+independence. The save script covers the round trip, a load that repeats no
+movement, idempotent loads, malformed sections and a real `SaveService` file.
+`tools/validate_godot.py` also runs both.
