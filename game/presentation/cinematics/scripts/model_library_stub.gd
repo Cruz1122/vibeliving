@@ -1,0 +1,44 @@
+extends RefCounted
+## STUB for the playground and the tests only: loads the stand-in copies of R3's
+## models from game/presentation/_models/ (see its README) and returns them as
+## the id -> PackedScene Dictionary that EndingSequence.set_model_library() takes.
+## ending_sequence.tscn never loads this file: in the game R1 injects the real
+## models of game/world/ with the same ids.
+
+const BASE := "res://game/presentation/_models/"
+const PATHS: Dictionary[String, String] = {
+	"protagonist": "characters/protagonist.glb",
+	"anchor": "characters/anchor.glb",
+	"employee_m1": "characters/employee_m1.glb",
+	"employee_m2": "characters/employee_m2.glb",
+	"employee_f1": "characters/employee_f1.glb",
+	"employee_f2": "characters/employee_f2.glb",
+	"customer_f": "characters/customer_f.glb",
+	"d2": "environment/d2.glb",
+	"three_story_luxury_building": "environment/three_story_luxury_building.glb",
+	"cash_register": "stores/cash_register.glb",
+	"stocked_shelf_d2": "stores/stocked_shelf_d2.glb",
+	"double_sided_gondola_shelf_d2": "stores/double_sided_gondola_shelf_d2.glb",
+	"chest_cooler_d2": "stores/chest_cooler_d2.glb",
+	"computer_desk": "furniture/computer_desk.glb",
+	"office_chair": "furniture/office_chair.glb",
+	"monitor": "products/monitor.glb",
+	"laptop": "products/laptop.glb",
+	"potato_chips": "products/potato_chips.glb",
+	"speedmin": "products/speedmin.glb",
+	"small_plant": "decor/small_plant.glb",
+	"tall_plant": "decor/tall_plant.glb",
+	"desk_lamp": "decor/desk_lamp.glb",
+}
+
+
+## Every stand-in model, id -> PackedScene. `only` limits it to some ids.
+static func load_all(only: PackedStringArray = PackedStringArray()) -> Dictionary:
+	var out := {}
+	for id: String in PATHS:
+		if not only.is_empty() and not only.has(id):
+			continue
+		var scene := load(BASE + PATHS[id]) as PackedScene
+		if scene != null:
+			out[id] = scene
+	return out
