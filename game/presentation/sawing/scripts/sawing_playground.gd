@@ -221,7 +221,6 @@ static func verdict(hits: int, misses: int, wins_with: int) -> String:
 func _set_form_visible(on: bool) -> void:
 	for node_name in FORM_NODES:
 		(get_node(node_name) as CanvasItem).visible = on
-	$PlayHint.visible = not on
 
 
 func _value(field: String) -> float:

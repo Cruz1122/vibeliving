@@ -49,6 +49,7 @@ func _initialize() -> void:
 	await _test_strip_shows_hit_and_miss()
 	await _test_strip_reactions_reduce_motion_and_determinism()
 	await _test_short_palette()
+	await _test_minimal_screen()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -81,7 +82,7 @@ func _test_all_hits() -> void:
 	game.start_meeting(&"m1", &"project_meeting", LINES, 3, 4.0)
 	_check(game.get_phase_name() == "typing" and game.get_line_index() == 0, "with no pacing the first letter is up at once")
 	_check(game.get_wood_text() == "Maderas: 0/3", "counter shows Maderas: 0/3")
-	_check(game.find_child("InterruptHint", true, false).visible and game.find_child("SpeechBubble", true, false).visible, "speech bubble and the interrupt hint with the timer are shown")
+	_check(game.find_child("WordTimer", true, false).visible and game.find_child("SpeechBubble", true, false).visible, "the subtitle and its thin time bar are shown")
 	_check(game.find_child("ThoughtBubble", true, false) == null, "no single thought bubble with the whole word")
 	_check(game.get_shown_letters() == "N", "only the first letter is shown at first")
 	_check(_sentence(game) == "Todo se guarda en la…", "the sentence ends in … without the missing word")
@@ -234,7 +235,7 @@ func _test_pacing_defaults() -> void:
 	game.start_meeting(&"p1", &"project_meeting", LINES, 3, 4.0)
 	_check(game.get_phase_name() == "intro" and game.find_child("Banner", true, false).visible, "intro banner first")
 	game.advance(2.0)
-	_check(game.get_phase_name() == "speak" and not game.find_child("InterruptHint", true, false).visible and game.get_shown_letters().is_empty(), "the sentence appears before any letter")
+	_check(game.get_phase_name() == "speak" and not game.find_child("WordTimer", true, false).visible and game.get_shown_letters().is_empty(), "the sentence appears before any letter (no time bar yet)")
 	_type(game, "nube")
 	_check(game.get_typed_count() == 0, "typing during the sentence does not count")
 	game.advance(1.2)
@@ -243,7 +244,7 @@ func _test_pacing_defaults() -> void:
 	var token: Control = game.find_child("Letter0", true, false)
 	_check(token != null and token.modulate.a < 0.5, "a new letter starts faded out and fades in")
 	_type(game, "nube")
-	_check(game.get_phase_name() == "feedback" and game.find_child("ReactionBubble", true, false).visible, "reaction bubble after a word")
+	_check(game.get_phase_name() == "feedback" and game.find_child("SpeechBubble", true, false).visible and not game.find_child("WordTimer", true, false).visible, "after a word the subtitle stays and the time bar hides")
 	game.advance(2.0)
 	_check(game.get_phase_name() == "speak" and game.get_line_index() == 1, "next line after the reaction")
 	game.cancel_meeting()
@@ -355,8 +356,9 @@ func _test_times_are_parameters() -> void:
 
 
 ## #180 / ASE-006 with the team decision of 1/12: no boxes; the word's letters are
-## scattered one at a time. The screen shows the subtitle with the unfinished
-## sentence, the letters, the typed letters, the time bar and the interlocutors.
+## scattered one at a time. Minimal screen (user decision of 2/12): the subtitle with
+## the unfinished sentence and the typed letters, one thin time bar under it and the
+## letters. The interlocutors are the 3D characters; R1 still reads them as data.
 func _test_screen_elements() -> void:
 	var game: Control = _spawn()
 	await _frames(1)
@@ -371,18 +373,21 @@ func _test_screen_elements() -> void:
 	_type(game, "nu")
 	_check(_sentence(game) == "Todo se guarda en la nu…", "typed letters: they complete the subtitle as they are typed")
 	var timer: ProgressBar = game.find_child("WordTimer", true, false)
-	var left: Label = game.find_child("TimeLeft", true, false)
-	_check(timer.visible and is_equal_approx(timer.value, 1.0) and left.text == "8 s", "time bar full and the clock says 8 s")
+	_check(timer.visible and is_equal_approx(timer.value, 1.0), "time bar full at the start of the phrase")
 	game.advance(3.0)
-	_check(is_equal_approx(timer.value, 5.0 / 8.0) and left.text == "5 s", "the time bar and the clock run down (5 s left)")
-	var row: Control = game.find_child("Interlocutors", true, false)
-	_check(row.visible and game.get_interlocutors() == PackedStringArray(["Accionista · Fondo Buitre", "Accionista · Inversiones Horizonte", "Tú"]), "interlocutors: everyone at the table, once, and the player (%s)" % str(game.get_interlocutors()))
-	_check(game.get_active_speaker() == "Accionista · Fondo Buitre", "the speaker of the sentence is highlighted")
+	_check(is_equal_approx(timer.value, 5.0 / 8.0), "the time bar runs down (5 s of 8 left)")
+	await _frames(2)
+	var speech: Rect2 = _rect(game.find_child("SpeechBubble", true, false))
+	var bar: Rect2 = _rect(timer)
+	_check(bar.position.y >= speech.end.y and bar.size.y <= 12.0 and bar.size.x > 0.5 * speech.size.x, "one thin time bar right under the subtitle (%s under %s)" % [bar, speech])
+	_check(game.find_child("TimeLeft", true, false) == null, "no seconds counter: the bar alone shows the time")
+	_check(game.get_interlocutors() == PackedStringArray(["Accionista · Fondo Buitre", "Accionista · Inversiones Horizonte", "Tú"]), "interlocutors are still read by R1: everyone at the table, once, and the player (%s)" % str(game.get_interlocutors()))
+	_check(game.get_active_speaker() == "Accionista · Fondo Buitre", "the speaker of the sentence is the active one (the 3D figure that talks)")
 	game.free()
 
 
-## #180: the five elements fit and read at the lowest supported resolution, and the
-## layout holds at 2520x1080 and 1920x1200 (aspect = expand).
+## #180: the elements (subtitle, time bar, letters) fit and read at the lowest
+## supported resolution, and the layout holds at 2520x1080 and 1920x1200.
 func _test_readable_at_min_resolution() -> void:
 	var long_lines: Array = [
 		{"speaker": "Accionista · Inversiones Horizonte", "text": "La app tiene que verse bien en el teléfono y en la tableta del gerente, o sea", "word": "responsive"},
@@ -400,8 +405,7 @@ func _test_readable_at_min_resolution() -> void:
 		var strip: Rect2 = _rect(game.get_node("Strip"))
 		var parts: Dictionary = {
 			"subtitle": game.find_child("SpeechBubble", true, false),
-			"interlocutors": game.find_child("Interlocutors", true, false),
-			"time": game.find_child("InterruptHint", true, false),
+			"time": game.find_child("WordTimer", true, false),
 		}
 		for i in 7:
 			var token: Control = game.find_child("Letter%d" % i, true, false)
@@ -420,7 +424,7 @@ func _test_readable_at_min_resolution() -> void:
 				if r.intersects(_rect(parts[names[b]])):
 					ok = false
 					why += " %s overlaps %s;" % [names[a], names[b]]
-		_check(ok, "%s: subtitle, letters, time bar and interlocutors are on screen, apart and off the strip%s" % [host_size, why])
+		_check(ok, "%s: subtitle, time bar and letters are on screen, apart and off the strip%s" % [host_size, why])
 		var smallest: float = 999.0
 		for node in game.find_children("*", "Control", true, false):
 			if not (node as Control).is_visible_in_tree() or game.get_node("Strip").is_ancestor_of(node):
@@ -439,8 +443,9 @@ func _test_readable_at_min_resolution() -> void:
 		mounted[0].free()
 
 
-## ASE-005: every spoken line shows a subtitle: the sentence, the player's answer
-## and the interlocutor's reaction, each with who says it.
+## ASE-005: every spoken line shows a subtitle: the sentence and the interlocutor's
+## reaction, each with who says it. The player's answer is data only (minimal screen,
+## 2/12): the sentence completes itself on a hit and the 3D characters react.
 func _test_spoken_lines_have_subtitles() -> void:
 	var game: Control = _spawn(false)
 	await _frames(1)
@@ -449,8 +454,7 @@ func _test_spoken_lines_have_subtitles() -> void:
 	_check(game.get_phase_name() == "speak" and game.find_child("SpeechBubble", true, false).visible and _speaker(game) == "Accionista", "while the sentence is said its subtitle is up with the speaker")
 	game.advance(game.speak_seconds)
 	_type(game, "nube")
-	var answer: Control = game.find_child("ReactionBubble", true, false)
-	_check(answer.visible and game.get_reaction_speaker() == "Tú" and game.get_reaction_text() == "¡Nube!", "the player's answer has its subtitle: «Tú: ¡Nube!»")
+	_check(game.find_child("ReactionBubble", true, false) == null and game.get_reaction_speaker() == "Tú" and game.get_reaction_text() == "¡Nube!", "no «Tú: ¡Nube!» box; the answer is still readable as data")
 	_check(_sentence(game) == "Todo se guarda en la nube" and game.get_active_speaker() == "Tú", "a hit completes the sentence; the player is the one speaking")
 	game.show_reaction(&"sub", 0, &"question", "¿Y eso cuánto cuesta?")
 	_check(_sentence(game) == "Todo se guarda en la nube", "the reaction waits a moment so the answer can be read")
@@ -524,7 +528,7 @@ func _test_view_does_not_decide() -> void:
 	game.summary_seconds = 1.0
 	_type(game, "x")
 	game.advance(0.0)
-	_check(game.get_phase_name() == "summary" and (game.find_child("Banner", true, false) as Label).text == "Aciertos: 2 · Fallos: 1", "the summary only counts hits and misses")
+	_check(game.get_phase_name() == "summary" and not (game.find_child("Banner", true, false) as Label).visible and _visible_texts(game).is_empty(), "the summary shows nothing (no «Aciertos / Fallos»): %s" % str(_visible_texts(game)))
 	game.advance(1.0)
 	_check(_finished == [[&"v1", 2, 1]], "meeting_finished(id, hits, misses): R2 decides what 2 of 3 means")
 	game.free()
@@ -544,7 +548,7 @@ func _test_playground() -> void:
 	_check(phrases.value == 5.0 and seconds.value == 5.0, "the recovery preset is 5 phrases x 5 s")
 	playground.get_node("%Start").pressed.emit()
 	_check(game.is_running() and game.get_wood_text() == "Maderas: 0/5" and is_equal_approx(game.get_word_seconds(), 5.0), "playground starts a recovery meeting with 5 phrases of 5 s")
-	_check(not (playground.get_node("Controls") as CanvasItem).visible and (playground.get_node("PlayHint") as CanvasItem).visible, "the form hides during the meeting so the whole screen is visible")
+	_check(not (playground.get_node("Controls") as CanvasItem).visible and playground.get_node_or_null("PlayHint") == null, "the form hides during the meeting so the whole screen is visible; no hint text on top")
 	game.set_process(false)
 	game.advance(game.intro_seconds)
 	game.advance(game.speak_seconds)
@@ -743,8 +747,8 @@ func _check_spots(game: Control, count: int) -> void:
 	_check(ok, "letters are scattered over the screen, apart, above the bubbles and out of the HUD corner (%s)" % str(spots))
 
 ## Palette decision of 2/12 (Camilo: too many colors, too much contrast): the
-## subtitle, the time bar and the chips use the short UI palette. Purple panels with
-## thin borders, one green, TEXT / TEXT_MUTED; no yellow, no red, no thick outlines.
+## subtitle and the time bar use the short UI palette. Purple panels with thin
+## borders, one green, TEXT / TEXT_MUTED; no yellow, no red, no thick outlines.
 ## The scattered letters keep the design decided on 1/12.
 func _test_short_palette() -> void:
 	var game: Control = _spawn(false)
@@ -752,7 +756,7 @@ func _test_short_palette() -> void:
 	game.start_meeting(&"pal", &"project_meeting", LINES, 3, 8.0)
 	_check(_label_ok(game.find_child("Banner", true, false)), "banner: TEXT, no yellow and no thick outline")
 	game.advance(game.intro_seconds + game.speak_seconds)
-	for panel_name in ["SpeechBubble", "InterruptHint"]:
+	for panel_name in ["SpeechBubble"]:
 		var panel: PanelContainer = game.find_child(panel_name, true, false)
 		_check(_box_ok(panel.get_theme_stylebox(&"panel"), Palette.PANEL, Palette.PANEL_BORDER), "%s: PANEL with a thin PANEL_BORDER, no hard shadow" % panel_name)
 		var labels_ok: bool = true
@@ -764,27 +768,55 @@ func _test_short_palette() -> void:
 	var timer: ProgressBar = game.find_child("WordTimer", true, false)
 	_check(_box_ok(timer.get_theme_stylebox(&"fill"), Palette.ACCENT, Palette.ACCENT), "time bar: the one green fill")
 	_check(_box_ok(timer.get_theme_stylebox(&"background"), Palette.BACKGROUND, Palette.PANEL_BORDER), "time bar: purple track with a thin border")
-	var chips_ok: bool = true
-	var active_seen: bool = false
-	for chip in (game.find_child("Interlocutors", true, false) as Control).get_children():
-		var box: StyleBoxFlat = (chip as PanelContainer).get_theme_stylebox(&"panel")
-		var on: bool = chip.has_meta(&"on") and bool(chip.get_meta(&"on"))
-		active_seen = active_seen or on
-		chips_ok = chips_ok and _box_ok(box, Palette.PANEL, Palette.TEXT_MUTED if on else Palette.PANEL_BORDER) and _label_ok(chip.get_child(0))
-		chips_ok = chips_ok and (not on or box.border_width_left == 2)
-	_check(active_seen and chips_ok, "chips: PANEL; the speaker is marked by a 2 px TEXT_MUTED border, not yellow")
-	_type(game, "x")
-	var reaction: PanelContainer = game.find_child("ReactionBubble", true, false)
-	_check(_box_ok(reaction.get_theme_stylebox(&"panel"), Palette.PANEL, Palette.PANEL_BORDER), "a miss: neutral panel, no red")
-	game.advance(game.feedback_seconds)
-	game.advance(game.speak_seconds)
-	_type(game, "deploy")
-	_check(_box_ok(reaction.get_theme_stylebox(&"panel"), Palette.PANEL, Palette.ACCENT), "a hit: panel with the green border")
-	var labels_ok: bool = true
-	for label in reaction.find_children("*", "Label", true, false):
-		labels_ok = labels_ok and _label_ok(label)
-	_check(labels_ok, "reaction: text in TEXT / TEXT_MUTED, no thick outline")
 	game.free()
+
+
+## User decision of 2/12 («entre menos información ahí en pantalla mejor»): during a
+## phrase only the subtitle, one thin time bar and the scattered letters are on
+## screen (plus the strip). No chips of the interlocutors, no «¡Interrumpe!» hint or
+## seconds counter, no «Tú: …» answer box, no «Aciertos / Fallos» summary.
+func _test_minimal_screen() -> void:
+	var game: Control = _spawn(false)
+	await _frames(1)
+	game.start_meeting(&"min2", &"project_meeting", LINES, 3, 8.0)
+	game.advance(game.intro_seconds + game.speak_seconds + 1.0)
+	_type(game, "nu")
+	_check(game.get_phase_name() == "typing", "a phrase is in its typing phase")
+	for gone in ["Interlocutors", "InterruptHint", "TimeLeft", "ReactionBubble"]:
+		_check(game.find_child(gone, true, false) == null, "no %s on the screen" % gone)
+	var bars: int = 0
+	for node in game.find_children("*", "ProgressBar", true, false):
+		if (node as Control).is_visible_in_tree() and not game.get_node("Strip").is_ancestor_of(node):
+			bars += 1
+	_check(bars == 1 and game.find_child("WordTimer", true, false).is_visible_in_tree(), "one time bar only (%d)" % bars)
+	_check(game.find_child("SpeechBubble", true, false).is_visible_in_tree() and game.get_shown_letters().ends_with("B"), "the subtitle and the scattered letters are up")
+	var texts: PackedStringArray = _visible_texts(game)
+	var expected := PackedStringArray([_speaker(game), _sentence(game)])
+	_check(texts == expected, "the only texts outside the strip and the letters are the subtitle's speaker and sentence (%s)" % str(texts))
+	_type(game, "x")
+	game.advance(game.reaction_delay_seconds + 0.1)
+	texts = _visible_texts(game)
+	_check(game.get_phase_name() == "feedback" and texts.size() == 2 and not " ".join(texts).contains("Tú") and not game.find_child("WordTimer", true, false).is_visible_in_tree(), "after the answer: only the subtitle, no «Tú: …» and no time bar (%s)" % str(texts))
+	game.advance(game.feedback_seconds)
+	game.cancel_meeting()
+	game.free()
+
+
+## Visible texts of the minigame outside the strip and the scattered letters.
+func _visible_texts(game: Control) -> PackedStringArray:
+	var out := PackedStringArray()
+	var skip: Array[Node] = [game.get_node("Strip"), game.get_node("LetterField")]
+	for node in game.find_children("*", "Control", true, false):
+		if not (node as Control).is_visible_in_tree() or skip.any(func(n: Node) -> bool: return n.is_ancestor_of(node)):
+			continue
+		var text: String = ""
+		if node is Label:
+			text = (node as Label).text
+		elif node is RichTextLabel:
+			text = (node as RichTextLabel).get_parsed_text()
+		if not text.strip_edges().is_empty():
+			out.append(text)
+	return out
 
 
 func _box_ok(box: StyleBox, bg: Color, border: Color) -> bool:

@@ -15,11 +15,13 @@ extends Control
 ## Every value the design leaves open is an @export marked PROVISIONAL.
 ##
 ## Screen (#180, GDD 1.1.0 ASE-005/006 with the team decision of 1/12: no letter
-## boxes, the letters stay scattered): above the strip, the people at the table with
-## the one speaking highlighted, and the subtitle of every spoken line (the unfinished
-## sentence, completed with the letters as they are typed; the player's answer; the
-## interlocutors' reaction). On the right, the time bar with the seconds left. After
-## each answer there is a pause and the view asks for a reaction (#173).
+## boxes, the letters stay scattered). Minimal on purpose (user decision of 2/12:
+## the less information on screen, the better): above the strip only the subtitle of
+## every spoken line (who speaks and the unfinished sentence, completed with the
+## letters as they are typed; later the interlocutors' reaction) with one thin time
+## bar under it, plus the scattered letters. The people at the table are the 3D
+## characters, which already show who speaks and react. After each answer there is a
+## pause and the view asks for a reaction (#173).
 ##
 ## The bottom strip is the pixel-art view `sawing_strip.tscn` (mockup art, #107):
 ## every correct letter is a saw stroke, the bar shows how much of the word is typed
@@ -58,7 +60,7 @@ const LETTER_TOP := 0.07
 const HUD_CORNER := Vector2(0.34, 0.26)
 ## Minimum gap between letters of the same word (fractions of the screen).
 const LETTER_GAP := Vector2(0.09, 0.12)
-## Space kept free above the strip for the dialogue (interlocutors and subtitle), as a
+## Space kept free above the strip for the dialogue (subtitle and time bar), as a
 ## fraction of the screen height. # PROVISIONAL (R5: letter layout)
 const LETTER_ABOVE_STRIP := 0.30
 ## Name of the player in the subtitles and among the interlocutors.
@@ -75,7 +77,8 @@ const REACTION_CAPTIONS: Dictionary[StringName, String] = {
 ## # PROVISIONAL (R5: minimum text size)
 const FONT_SMALL := 28
 const FONT_SENTENCE := 36
-const FONT_CLOCK := 34
+## Height of the thin time bar under the subtitle, in px at 1080p. # PROVISIONAL (R5)
+const TIME_BAR_HEIGHT := 10
 ## Typed letters and the completed word in the subtitle: dark green (5:1 on white),
 ## bold and underlined, so they do not depend on colour alone.
 ## Typed letters in the subtitle: the one green of the UI (Palette.ACCENT).
@@ -95,7 +98,7 @@ const STRIP_REACTION_SHARE := 0.9
 @export_range(0.0, 1.0, 0.01) var letter_fade_seconds: float = 0.3
 ## Seconds a typed letter takes to fade out and disappear. # PROVISIONAL (R5)
 @export_range(0.0, 2.0, 0.01) var letter_erase_seconds: float = 0.6
-## Pause after each answer, before the next line: the answer and the interlocutors'
+## Pause after each answer, before the next line: the completed sentence and the interlocutors'
 ## reaction are shown. # PROVISIONAL (R5: pacing)
 @export var feedback_seconds: float = 2.0
 ## Moment of the pause when the reaction's subtitle replaces the completed sentence.
@@ -122,6 +125,7 @@ var _saw_side: int = 1
 var _cut: float = 0.0
 var _interlocutors := PackedStringArray()   # speakers at the table, once, and the player
 var _reaction: Dictionary = {}             # {speaker, text} of the reaction to this answer
+var _answer: String = ""                   # what the player said in the last answer (not shown)
 
 var _strip: Control   # sawing_strip.tscn
 var _ui: Dictionary = {}
@@ -196,7 +200,7 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 		if who != "—" and not _interlocutors.has(who):
 			_interlocutors.append(who)
 	_interlocutors.append(PLAYER_NAME)
-	_build_interlocutors()
+	_answer = ""
 	_index = 0
 	_typed = 0
 	_hits = 0
@@ -331,14 +335,15 @@ func get_time_left() -> float:
 	return get_word_seconds()
 
 
-## What the player said in the last answer ("¡Deploy!" or the blurt).
+## What the player said in the last answer ("¡Deploy!" or the blurt). Data only: the
+## answer is no longer shown on screen (minimal screen, 2/12); the 3D characters react.
 func get_reaction_text() -> String:
-	return (_ui["reaction_label"] as Label).text
+	return _answer
 
 
-## Who says the player's answer in its subtitle ("Tú").
+## Who says the player's answer ("Tú"). Data only, like get_reaction_text().
 func get_reaction_speaker() -> String:
-	return (_ui["answer_speaker"] as Label).text
+	return PLAYER_NAME
 
 
 ## Subtitle on screen: who speaks and what (plain text, without markup).
@@ -350,12 +355,13 @@ func get_subtitle_text() -> String:
 	return (_ui["sentence"] as RichTextLabel).get_parsed_text()
 
 
-## Everyone at the table, once, in order of appearance, and the player last.
+## Everyone at the table, once, in order of appearance, and the player last. Data
+## for R1 (who sits at the table); the view no longer shows them as chips.
 func get_interlocutors() -> PackedStringArray:
 	return _interlocutors.duplicate()
 
 
-## Who is speaking now (highlighted among the interlocutors); "" when nobody is.
+## Who is speaking now (R1 makes that 3D character speak); "" when nobody is.
 func get_active_speaker() -> String:
 	match _phase:
 		Phase.SPEAK, Phase.TYPING:
@@ -447,7 +453,7 @@ func _resolve(hit: bool) -> void:
 		_misses += 1
 		_strip.play_jam(feedback_seconds * STRIP_REACTION_SHARE)   # the saw jams: the cut is lost
 	var line: Dictionary = _lines[_index]
-	(_ui["reaction_label"] as Label).text = ("¡%s!" % String(line["word"]).capitalize()) if hit else _blurt(line)
+	_answer = ("¡%s!" % String(line["word"]).capitalize()) if hit else _blurt(line)
 	_reaction = {}
 	_set_phase(Phase.FEEDBACK)
 	var id: StringName = _meeting_id
@@ -519,8 +525,8 @@ func _build() -> void:
 	add_child(field)
 	_ui["letters"] = field
 
-	# Dialogue above the strip, bottom left: who is at the table (the one speaking
-	# highlighted), then the subtitle of the line being said.
+	# Dialogue above the strip, bottom left: the subtitle of the line being said and,
+	# under it, the phrase's thin time bar. Nothing else (minimal screen, 2/12).
 	var dialogue := VBoxContainer.new()
 	dialogue.name = "Dialogue"
 	dialogue.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -530,16 +536,6 @@ func _build() -> void:
 	dialogue.add_theme_constant_override(&"separation", 10)
 	add_child(dialogue)
 	_ui["dialogue"] = dialogue
-	var row := HFlowContainer.new()
-	row.name = "Interlocutors"
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override(&"h_separation", 10)
-	row.add_theme_constant_override(&"v_separation", 8)
-	dialogue.add_child(row)
-	_ui["interlocutors"] = row
-	# Short palette (2/12): the speaker's chip is marked by a thin light border.
-	_ui["chip_idle"] = _round_box(Palette.PANEL, 1, Palette.PANEL_BORDER, 18, 4, 16)
-	_ui["chip_active"] = _round_box(Palette.PANEL, 2, Palette.TEXT_MUTED, 18, 4, 16)
 
 	_ui["speech"] = _bubble("SpeechBubble", Palette.PANEL, Palette.PANEL_BORDER, dialogue)
 	var speech: PanelContainer = _ui["speech"]
@@ -562,59 +558,24 @@ func _build() -> void:
 	speech_box.add_child(sentence)
 	_ui["sentence"] = sentence
 
-	# Right of the subtitle: the interrupt hint with the phrase's time bar and clock;
-	# during the pause, the player's answer in its place.
-	_ui["hint"] = _bubble("InterruptHint", Palette.PANEL, Palette.PANEL_BORDER)
-	var hint_panel: PanelContainer = _ui["hint"]
-	hint_panel.anchor_left = 0.64
-	hint_panel.anchor_right = 0.96
-	var hint_box := VBoxContainer.new()
-	hint_box.add_theme_constant_override(&"separation", 8)
-	hint_panel.add_child(hint_box)
-	var hint := _text_label(FONT_SMALL, Palette.TEXT_MUTED, true)
-	hint.text = "¡Interrumpe! Escribe las letras"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint_box.add_child(hint)
-	var clock_row := HBoxContainer.new()
-	clock_row.add_theme_constant_override(&"separation", 12)
-	hint_box.add_child(clock_row)
+	# Under the subtitle, the phrase's thin time bar: the one green on the dark rail.
+	# Its slot keeps its height while the bar is hidden, so the subtitle never jumps.
+	var slot := Control.new()
+	slot.name = "TimeSlot"
+	slot.custom_minimum_size = Vector2(0, TIME_BAR_HEIGHT)
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue.add_child(slot)
 	var timer := ProgressBar.new()
 	timer.name = "WordTimer"
-	timer.custom_minimum_size = Vector2(0, 20)
-	timer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	timer.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	timer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	timer.show_percentage = false
 	timer.max_value = 1.0
 	timer.step = 0.0
 	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	timer.add_theme_stylebox_override(&"background", _round_box(Palette.BACKGROUND, 1, Palette.PANEL_BORDER, 8))
-	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.ACCENT, 1, Palette.ACCENT, 8))
-	clock_row.add_child(timer)
+	timer.add_theme_stylebox_override(&"background", _round_box(Palette.BACKGROUND, 1, Palette.PANEL_BORDER, TIME_BAR_HEIGHT / 2))
+	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.ACCENT, 1, Palette.ACCENT, TIME_BAR_HEIGHT / 2))
+	slot.add_child(timer)
 	_ui["timer"] = timer
-	var clock := _text_label(FONT_CLOCK, Palette.TEXT, true)
-	clock.name = "TimeLeft"
-	clock.custom_minimum_size = Vector2(76, 0)
-	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	clock_row.add_child(clock)
-	_ui["clock"] = clock
-
-	_ui["reaction"] = _bubble("ReactionBubble", Palette.PANEL, Palette.PANEL_BORDER)
-	var reaction: PanelContainer = _ui["reaction"]
-	reaction.anchor_left = 0.64
-	reaction.anchor_right = 0.96
-	var reaction_box := VBoxContainer.new()
-	reaction_box.add_theme_constant_override(&"separation", 0)
-	reaction.add_child(reaction_box)
-	_ui["answer_speaker"] = _text_label(FONT_SMALL, Palette.TEXT_MUTED, true)
-	var answer_speaker: Label = _ui["answer_speaker"]
-	answer_speaker.text = PLAYER_NAME
-	reaction_box.add_child(answer_speaker)
-	_ui["reaction_label"] = _text_label(44, Palette.TEXT, true)
-	var reaction_label: Label = _ui["reaction_label"]
-	reaction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	reaction_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-
-	reaction_box.add_child(reaction_label)
 
 	_ui["banner"] = _text_label(64, Palette.TEXT, true)
 	var banner: Label = _ui["banner"]
@@ -629,40 +590,21 @@ func _build() -> void:
 	resized.connect(_layout_overlays)
 
 
-## The dialogue and the right column sit just above the strip and grow upwards;
-## their vertical anchors follow the strip height.
+## The dialogue sits just above the strip and grows upwards; its vertical anchors
+## follow the strip height.
 func _layout_overlays() -> void:
 	var top: float = 1.0 - strip_height_ratio
-	for key in ["dialogue", "hint", "reaction"]:
-		var panel: Control = _ui[key]
-		panel.anchor_top = top
-		panel.anchor_bottom = top
-		panel.offset_bottom = -26
-		panel.offset_top = -26
-		panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var panel: Control = _ui["dialogue"]
+	panel.anchor_top = top
+	panel.anchor_bottom = top
+	panel.offset_bottom = -26
+	panel.offset_top = -26
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var banner: Label = _ui["banner"]
 	banner.anchor_top = top
 	banner.anchor_bottom = top
 	banner.offset_top = -120
 	banner.offset_bottom = -30
-
-
-## One chip per interlocutor (and the player), in a row that wraps.
-func _build_interlocutors() -> void:
-	if _ui.is_empty():
-		return
-	var row: Control = _ui["interlocutors"]
-	for chip in row.get_children():
-		row.remove_child(chip)
-		chip.queue_free()
-	for i in _interlocutors.size():
-		var chip := PanelContainer.new()
-		chip.name = "Chip%d" % i
-		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var label := _text_label(FONT_SMALL, Palette.TEXT_MUTED, false)
-		label.text = _interlocutors[i]
-		chip.add_child(label)
-		row.add_child(chip)
 
 
 func _refresh_ui() -> void:
@@ -679,31 +621,18 @@ func _refresh_ui() -> void:
 	if _phase == Phase.FEEDBACK:
 		_strip.seek_reaction(_phase_time)
 	var dialogue: Control = _ui["dialogue"]
-	var hint: Control = _ui["hint"]
-	var reaction: PanelContainer = _ui["reaction"]
+	var timer: ProgressBar = _ui["timer"]
 	var banner: Label = _ui["banner"]
 	dialogue.visible = _phase in [Phase.SPEAK, Phase.TYPING, Phase.FEEDBACK]
-	hint.visible = _phase == Phase.TYPING
-	reaction.visible = _phase == Phase.FEEDBACK
+	timer.visible = _phase == Phase.TYPING
 	_sync_letters()
-	banner.visible = _phase == Phase.INTRO or _phase == Phase.SUMMARY or _phase == Phase.IDLE
-	match _phase:
-		Phase.IDLE:
-			banner.text = ""
-		Phase.INTRO:
-			banner.text = "¡Reunión! Prepárate para interrumpir"
-		Phase.SUMMARY:
-			banner.text = "Aciertos: %d · Fallos: %d" % [_hits, _misses]
+	# Only the "get ready" banner; the summary shows nothing (minimal screen, 2/12).
+	banner.visible = _phase == Phase.INTRO
+	banner.text = "¡Reunión! Prepárate para interrumpir" if _phase == Phase.INTRO else ""
 	if dialogue.visible:
 		_refresh_subtitle()
-		_refresh_chips()
-	if hint.visible:
-		var timer: ProgressBar = _ui["timer"]
+	if timer.visible:
 		timer.value = clampf(get_time_left() / maxf(get_word_seconds(), 0.001), 0.0, 1.0)
-		(_ui["clock"] as Label).text = "%d s" % maxi(ceili(get_time_left() - 0.0001), 0)
-	if reaction.visible:
-		# A hit gets the green border; a miss stays neutral (the text says it, 2/12).
-		reaction.add_theme_stylebox_override(&"panel", _round_box(Palette.PANEL, 2, Palette.ACCENT if _last_hit else Palette.PANEL_BORDER, 26, 10, 22))
 
 
 ## The subtitle shows the line being said: the sentence (completed with the typed
@@ -735,20 +664,6 @@ func _refresh_subtitle() -> void:
 		label.visible_ratio = clampf(_phase_time / (speak_seconds * 0.8), 0.0, 1.0)
 	else:
 		label.visible_ratio = 1.0
-
-
-## Highlights the interlocutor who is speaking.
-func _refresh_chips() -> void:
-	var active: String = get_active_speaker()
-	for chip in (_ui["interlocutors"] as Control).get_children():
-		var label: Label = chip.get_child(0)
-		var on: bool = label.text == active
-		if chip.has_meta(&"on") and bool(chip.get_meta(&"on")) == on:
-			continue
-		chip.set_meta(&"on", on)
-		chip.add_theme_stylebox_override(&"panel", _ui["chip_active" if on else "chip_idle"])
-		label.add_theme_color_override(&"font_color", Palette.TEXT if on else Palette.TEXT_MUTED)
-		label.theme_type_variation = &"BoldLabel" if on else &""
 
 
 func _reaction_showing() -> bool:
@@ -857,8 +772,8 @@ func _letter_spot(i: int) -> Vector2:
 	return fallback
 
 
-## Lowest center for a letter: above the dialogue (interlocutors and subtitle) and
-## the time bar.
+## Lowest center for a letter: above the dialogue (subtitle and time bar). Kept as
+## decided on 1/12, so the letters keep their area.
 func _letter_bottom() -> float:
 	return maxf(LETTER_TOP + 0.1, 1.0 - strip_height_ratio - LETTER_ABOVE_STRIP)
 
