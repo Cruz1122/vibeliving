@@ -4,10 +4,10 @@ La biblioteca está en [`game/world/`](../), una ruta relativa a la raíz del re
 
 ## Carpetas
 
-- [`01_characters`](./) contiene maniquíes, ropa, pelo, lentes y personajes completos.
-- [`02_environment`](../02_environment/) contiene el mapa y las edificaciones.
-- [`03_furnishings`](../03_furnishings/) contiene muebles, decoración y equipamiento de tiendas.
-- [`04_products`](../04_products/) contiene alimentos, tecnología y vapeadores.
+- [`characters`](./) contiene maniquíes, ropa, pelo, lentes y personajes completos.
+- [`environment`](../environment/) contiene el mapa y las edificaciones.
+- [`furnishings`](../furnishings/) contiene muebles, decoración y equipamiento de tiendas.
+- [`products`](../products/) contiene alimentos, tecnología y vapeadores.
 
 ## Empezar con un personaje completo
 
@@ -18,11 +18,11 @@ Abre uno de estos archivos en Blender.
 
 Selecciona `Rig_Humano` en el Outliner. En Propiedades del objeto, abre Propiedades personalizadas.
 
-| Selector | Men | Women |
+| Selector | Hombre | Mujer |
 | --- | --- | --- |
 | Superior | 1–8 | 1–2 |
 | Inferior | 1–8, pantalones | 1–8, pantalones adaptados. 9–10, faldas |
-| Peinado | 1–4 | 1–2 |
+| Peinado | 1–6 | 1–6 |
 | Lentes | 1–3 | 1–3, adaptados |
 
 El valor 0 retira la pieza seleccionada. El cuerpo ajusta automáticamente la visibilidad de la piel cubierta por la ropa.
@@ -57,6 +57,17 @@ Los pantalones siguen este orden.
 
 Las faldas son corte A y plisada. Los lentes son rectangulares, redondos y aviador.
 
+| Valor de Peinado | Hombre | Mujer |
+| --- | --- | --- |
+| 1 | Rapado | Bob ondulado |
+| 2 | Copete con raya | Ondas largas |
+| 3 | Mullet degradado | Bob rizado |
+| 4 | Rizos con degradado | Cola alta |
+| 5 | Corte plano en corona | Dos moños con ondas |
+| 6 | Entradas pronunciadas | Dos trenzas |
+
+Los peinados individuales están en [`hair/men`](hair/men/) y [`hair/women`](hair/women/).
+
 ## Animación
 
 La acción `Caminar` está activa. Reproduce la línea de tiempo para verla. Su ciclo abarca los fotogramas 1–24 a 24 fps. La acción `Reposo` está disponible en el selector del Editor de acciones.
@@ -73,11 +84,11 @@ Conserva el origen, la escala y los nombres de los huesos al combinar las piezas
 
 Las previsualizaciones muestran los personajes vestidos durante la animación de caminar.
 
-## Shirts corregidas
+## Acabado de la ropa
 
 Las diez prendas superiores usan una única malla continua derivada de la superficie del maniquí. Los cuellos, botones, bolsillos, corbatín y solapas del esmoquin están impresos en una textura de frente y espalda integrada en el archivo. Las camisas conservan los pesos del cuerpo para seguir sus movimientos.
 
-Las imágenes de las camisas también están disponibles en [`textures/shirts`](textures/shirts/). Los personajes completos de `ready_to_animate` incluyen estas versiones actualizadas.
+Las imágenes de las camisas también están disponibles en [`textures/shirts`](textures/shirts/). La ropa usa sombreado suave sobre la malla base. Cada pantalón de corte recto tiene 304 triángulos, las faldas tienen 128 o 256 y las prendas superiores tienen menos de 1.000. Los hombros de los maniquíes, las prendas y sus esqueletos se ajustaron juntos.
 
 ## Revisión visual V3 · 18 de noviembre de 2026
 
