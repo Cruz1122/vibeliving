@@ -35,7 +35,7 @@ Copias en `.glb` de los modelos de R3 (`@juanDiegoR63`), convertidas desde sus `
 - Pósteres: 0,6 × 0,9 m, origen en el borde inferior central, la cara impresa hacia +Z.
 - Varios muebles tienen el origen en el centro de su caja, no en el suelo (`computer_desk`, `office_chair`, `oval_conference_table`, `coffee_table`, `display_table`, `cash_register`, `display_case`): súbelos la mitad de su alto.
 
-Solo se convirtió lo que usan la secuencia final, la sala de El Aserrador y las ranuras del HUD. Quedan fuera el mapa, las casas, el baño, las camas, los sofás y los niveles altos de portátil, teléfono y vapeador. `saltman_vs_husk_poster` no se usa porque parodia a personas reales.
+Solo se convirtió lo que usan la secuencia final, la sala de El Aserrador y las ranuras del HUD. También `two_story_house` (la Startup del GDD, donde va la daily de El Aserrador): mide 8,25 × 5,9 × 7,8 m con el origen en el centro del piso, la fachada de vidrio hacia +Z, el hueco de la escalera a la izquierda (x < −0,8) y el entrepiso a 3 m. Quedan fuera el mapa, las demás casas, el baño, las camas, los sofás y los niveles altos de portátil, teléfono y vapeador. `saltman_vs_husk_poster` no se usa porque parodia a personas reales.
 
 ## Añadidos para la sala de El Aserrador (2/12, comentario de Diego: toda la escena con modelos de R3)
 
