@@ -28,6 +28,13 @@ uniform float liquid = 0.0;          // 0 = solid fill, 1 = liquid
 uniform float liquid_time = 0.0;
 uniform float liquid_amp_px = 4.0;   // height of the surface waves, in pixels
 
+// Threshold tick (stress: where the vibecoding zone starts shrinking, #179): a thin
+// line across the track at tick_pos (0..1 of the fill); tick_pos < 0 draws none.
+uniform float tick_pos = -1.0;
+uniform vec4 tick_color : source_color = vec4(0.788, 0.788, 0.827, 1.0);
+uniform float tick_alpha : hint_range(0.0, 1.0) = 0.0;
+uniform float tick_px = 2.0;
+
 float sd_round_box(vec2 p, vec2 half_size, float r) {
 	vec2 q = abs(p) - half_size + r;
 	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -98,5 +105,11 @@ void fragment() {
 	}
 	fill.rgb = mix(fill.rgb, vec3(1.0), glow * 0.35);
 	col = mix(col, fill, fill_mask);
+	if (tick_pos >= 0.0) {
+		float tick_x = pad + tick_pos * fill_width;
+		float line = 1.0 - smoothstep(tick_px * 0.5 - 0.5, tick_px * 0.5 + 0.5, abs(px.x - tick_x));
+		float inner = 1.0 - smoothstep(-1.0, 0.0, fill_d);
+		col.rgb = mix(col.rgb, tick_color.rgb, line * inner * tick_alpha);
+	}
 	COLOR = vec4(col.rgb, col.a * outer);
 }

@@ -2,16 +2,16 @@
 
 - **Escena pública:** `res://game/presentation/hud/hud.tscn`, que R1 monta en `PresentationMount` (#78).
 - **Contrato:** [`docs/contracts/presentation_hud.md`](../../../docs/contracts/presentation_hud.md) (#9, en estado *proposed*).
-- **API:** `set_bar_value(bar_id: StringName, value: float)` y `get_bar_value(bar_id)`. Hora, saldo y acceso rápido (#136): `set_balance`, `set_day`, `set_time`, `set_day_locked`, `set_quick_slot_count`, `set_selected_quick_slot`, `set_quick_access_visible`, `set_quick_access_input_enabled`. Desde el 1/12: `set_ui_scale(ui_scale)` / `get_ui_scale()` y `set_slot_preview(slot_id, model)` / `has_slot_preview(slot_id)`. Única señal: `quick_slot_select_requested(slot_id)`. `is_stress_tint_active()` sigue existiendo pero siempre da `false`.
+- **API:** `set_bar_value(bar_id: StringName, value: float)` y `get_bar_value(bar_id)`. Hora, saldo y acceso rápido (#136): `set_balance`, `set_day`, `set_time`, `set_day_locked`, `set_quick_slot_count`, `set_selected_quick_slot`, `set_quick_access_visible`, `set_quick_access_input_enabled`. Desde el 1/12: `set_ui_scale(ui_scale)` / `get_ui_scale()` y `set_slot_preview(slot_id, model)` / `has_slot_preview(slot_id)`. Única señal: `quick_slot_select_requested(slot_id)`. Para tests: `is_stress_tint_active()`, `get_stress_edge_strength()`, `get_sleep_effect_strength()` y, desde #179, `get_sleep_extreme_strength()`, `is_stress_zone_marked()`, `get_dopamine_full_flash()` y `get_dopamine_full_count()`.
 - **IDs:** `dopamine`, `sleep`, `stress`, `rumination`.
 - **Playground:** `hud_playground.tscn` (con un fondo de bloques de colores que hace de «mundo» para que se noten los efectos de pantalla). Cuatro deslizadores mueven el stub `_stubs/bar_state_stub.tscn`, que alimenta el HUD igual que lo hará `AppRoot`. El panel de arriba a la derecha mueve saldo, hora y unidades, y trae la **escala de la interfaz** y el interruptor de **modelos 3D** (mallas primitivas de marcador).
-- **Tests:** `"$GODOT_PATH" --headless --path . -s res://game/presentation/hud/tests/test_hud.gd`, y lo mismo con `test_hud_status.gd`, `test_hud_scale.gd`, `test_hud_quick_preview.gd` y `test_hud_events.gd`.
+- **Tests:** `"$GODOT_PATH" --headless --path . -s res://game/presentation/hud/tests/test_hud.gd`, y lo mismo con `test_hud_status.gd`, `test_hud_scale.gd`, `test_hud_quick_preview.gd`, `test_hud_events.gd` y `test_hud_effects.gd` (#179).
 
 ## Decisiones del equipo del 1/12 (R5 debe registrarlas)
 
 Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 
-1. **Efectos de las barras.** La dopamina crece con el valor desde valores bajos. La elucubración solo tiene efecto (movimiento, brillo y brillitos) **al 100 %**. Sueño y estrés **no tienen efecto ni animación**: conservan siempre sus primeros colores (sueño azul, estrés naranja) y sus íconos originales, sin rojo ni insignias (decisión del usuario del 2/12). Desaparecen el tinte rojo de pantalla al 100 % de estrés (GCD), el pulso y el resplandor de bordes del estrés, y el oscurecimiento con párpados del sueño.
+1. **Efectos de las barras.** La dopamina crece con el valor desde valores bajos. La elucubración solo tiene efecto (movimiento, brillo y brillitos) **al 100 %**. Sueño y estrés recuperan sus efectos de antes del 1/12, que crecen con el valor (decisión del usuario del 2/12, que reemplaza el «sin efecto» del 1/12), y conservan sus primeros colores (sueño azul, estrés naranja) y sus íconos originales, sin insignias.
 2. **Solo la hora.** El reloj ya no muestra el día (la figura 12 del GDD pone «Día 04 · 13:20»). El día sigue en el celular. `set_day` lo guarda sin mostrarlo, para que R1 no cambie el cableado.
 3. **Saldo aparte.** El saldo deja de ir junto al reloj: va en su propia píldora arriba a la derecha, con un ícono de **billete** dibujado en código. El negativo sigue con signo menos y «lucas».
 4. **Escala.** El HUD era muy invasivo: `set_ui_scale` lo escala de 0,6 a 1,25 (rango PROVISIONAL en `HudStyle`). La opción del menú la hace `menus/`.
@@ -53,11 +53,17 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
   - **Sueño:** desde el 60 % (`sleep_effect_start`) la pantalla se oscurece en azul y los párpados caen despacio, cada vez más hasta el 100 %. Shader `assets/shaders/sleep_tint.gdshader`.
   - **Estrés:** desde el 40 % (`stress_edge_start`) entra un brillo rojo por los bordes de la pantalla que late; desde el 50 % (`stress_pulse_start`) la barra late, más fuerte y más rápido cuanto más alto; al 100 % toda la vista toma un tinte rojo y la barra se pone roja (regla del GCD). Shader `assets/shaders/stress_tint.gdshader`.
   - `danger_alert_start` (75 %) se conserva para R2/R5, pero no cambia nada en pantalla.
+- **Efectos por bienestar y barras llenas (#179, 2/12):**
+  - **Sueño extremo** («psicosis ficticia», desde el 90 %, `sleep_extreme_start`, PROVISIONAL R5/R2): encima del efecto de sueño, los párpados caen más lento y quedan más bajos, y la viñeta azul oscura se oscurece (`sleep_extreme_edge_boost`, `sleep_extreme_slowdown`).
+  - **Dopamina llena:** cada vez que llega al 100 % la aurora y sus ondas brillan un momento (`dopamine_full_flash_seconds`, 1,2 s; `dopamine_full_flash_boost`). Vuelve solo si baja del 100 % y llega otra vez, como los brillitos de la elucubración. Sin partículas.
+  - **Estrés que achica la zona de vibecoding:** una marca fina en la pista de la barra de estrés, en el 70 % (`stress_zone_penalty_start`, PROVISIONAL: la regla es de R2, #122). Está tenue por debajo y se enciende cuando la barra llega a ella. La barra no cambia de color ni de ícono.
+  - **Barra de timing siempre legible:** se supone que la pantalla del computador (#134, monitor de 1600x1000 centrado, con la barra en el dock de abajo) deja la barra de timing entre el 77 % y el 90 % del alto. En la franja `timing_band_top`-`timing_band_bottom` (72 %-94 %, PROVISIONAL R4/R1) los tintes de sueño, estrés y dopamina no pasan de `timing_band_max_alpha` (0,45), la aberración cromática se apaga y el párpado de abajo nunca entra (solo cae el de arriba). Si cambia el diseño de la pantalla del computador, se mueve la franja.
+  - **Elucubración activa** y **estrés alto** ya tenían su efecto (brillo al 100 % y brillo rojo de bordes).
 - Los íconos (cerebro, Zz, rayo, nube, reloj, billete y los de las ranuras) se dibujan por código y son provisionales hasta que exista el arte final.
 
 ## Configurar sin tocar código
 
 Todos los parámetros viven en el recurso **`hud_style_default.tres`** (script `scripts/hud_style.gd`, tipo `HudStyle`). Ábrelo en el editor y cambia los valores en el Inspector, agrupados en *Bars*, *Scale*, *Status and notice*, *Quick access models*, *Dopamine iridescence*, *Dopamine screen effect*, *Stress*, *Sleep* y *Rumination at 100 %*. También se puede crear otro `.tres` (por ejemplo un preset de «movimiento reducido») y asignarlo a la propiedad `style` del nodo `Hud`.
 
-- `reduce_motion`: apaga todo el movimiento (iridiscencia, ondas, aurora, latido del estrés, párpados, brillo de la elucubración, brillitos y giro de los modelos) pero deja los tintes y brillos quietos. Se lee en cada cuadro, así que el menú de opciones puede cambiarlo en caliente.
+- `reduce_motion`: apaga todo el movimiento (iridiscencia, ondas, aurora, latido del estrés, párpados, destello de la dopamina llena, brillo de la elucubración, brillitos y giro de los modelos) pero deja los tintes, la viñeta del sueño extremo, la marca del estrés y los brillos quietos. Se lee en cada cuadro, así que el menú de opciones puede cambiarlo en caliente.
 - Todos los valores son **PROVISIONALES (R5)**, salvo el umbral del 100 % de la elucubración, que fija la decisión del 1/12.
