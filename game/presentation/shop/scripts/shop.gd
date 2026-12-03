@@ -1,6 +1,6 @@
 extends Control
-## Physical purchase: text floating next to an item on display (name, price and a
-## "Mantén E para comprar" button), with no panel behind it. Holding the key fills the button
+## Physical purchase: text floating next to an item on display (name, "$" badge with the
+## price and a "Mantén E para comprar" button), with no panel behind it. Holding the key fills the button
 ## and, when it is full, emits the purchase intent; letting go earlier cancels without
 ## emitting. A short line of text gives the answer. It paints the data it receives and
 ## emits intents. It never decides prices, never compares price and balance and never
@@ -16,12 +16,6 @@ signal purchase_requested(item_id: StringName)
 const STATE_AVAILABLE := &"available"
 const STATE_LOCKED := &"locked"
 const STATE_INSUFFICIENT := &"insufficient_balance"
-## Display names of the stages of #146. Unknown stages get a generic text.
-const STAGE_NAMES: Dictionary[StringName, String] = {
-	&"freelancer": "Freelancer",
-	&"startup": "Startup",
-	&"enterprise": "Enterprise",
-}
 
 ## Input action whose key is printed on the button and whose release cancels the hold.
 @export var interact_action: StringName = &"interact"
@@ -75,8 +69,9 @@ func _ready() -> void:
 ## Shows the label of [param item_id] next to [param screen_position], the point of the
 ## object on screen in the coordinates of the canvas this scene is drawn on (for example
 ## `Camera3D.unproject_position`). Call it again every frame to follow the object: the same
-## id and data only move it. Fields: `display_name`, `price` (int lucas), `locked`, and the
-## optional `min_stage`, `lock_reason`, `affordable` (computed by R1/R2).
+## id and data only move it. Fields: `display_name`, `price` (int lucas, shown as a "$"
+## badge and the number), `locked` (dims the button, writes no line) and the optional
+## `affordable` (computed by R1/R2; false writes "Saldo insuficiente").
 func show_item_prompt(item_id: StringName, data: Dictionary, screen_position: Vector2) -> void:
 	var anchor: Vector2 = _to_local(screen_position)
 	if item_id == _prompt_id and item_id != &"" and data == _prompt_raw:
@@ -219,21 +214,13 @@ func _refresh_prompt() -> void:
 	if showing:
 		var state: StringName = get_prompt_state()
 		_name.text = _titles[_prompt_id]
-		_price.text = ShopRow.format_lucas(_prompt_entry["price"])
-		_status.visible = state != STATE_AVAILABLE
-		_status.text = _lock_text_of(_prompt_entry) if state == STATE_LOCKED else "Saldo insuficiente"
+		_price.text = ShopRow.format_amount(_prompt_entry["price"])  # the "$" badge says it is money
+		# A locked item writes no line (team review of 2/12): only its button is dimmed.
+		_status.visible = state == STATE_INSUFFICIENT
+		_status.text = "Saldo insuficiente"
 		_action.set_enabled(state == STATE_AVAILABLE)
 		_prompt.reset_size()
 	_place_all()
-
-
-func _lock_text_of(entry: Dictionary) -> String:
-	if entry.has("lock_reason"):
-		return str(entry["lock_reason"])
-	var stage := StringName(str(entry.get("min_stage", "")))
-	if STAGE_NAMES.has(stage):
-		return "Disponible desde la etapa %s" % STAGE_NAMES[stage]
-	return "Aún no disponible"
 
 
 func _title_of(entry: Dictionary, id: StringName) -> String:

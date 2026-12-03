@@ -36,12 +36,17 @@ func _ready() -> void:
 
 ## Amount with a dot for thousands and the currency name ("9.000 lucas").
 static func format_lucas(amount: int) -> String:
+	return format_amount(amount) + " lucas"
+
+
+## Amount with a dot for thousands, no currency name ("9.000").
+static func format_amount(amount: int) -> String:
 	var digits: String = str(absi(amount))
 	var grouped: String = ""
 	while digits.length() > 3:
 		grouped = "." + digits.right(3) + grouped
 		digits = digits.left(-3)
-	return "%s%s%s lucas" % ["−" if amount < 0 else "", digits, grouped]
+	return "%s%s%s" % ["−" if amount < 0 else "", digits, grouped]
 
 
 ## Paints the row. An empty [param tag], [param effect] or [param lock_text] is hidden.

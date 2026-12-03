@@ -13,7 +13,7 @@
 
 Two scenes for every shop (D2, Ntronix):
 
-- `shop.tscn`: the **purchase label**. When the player gets close to an item, it shows text floating next to it, with no panel behind (a soft shadow keeps it readable): the name, the price in lucas and a "Mantén E para comprar" button. Holding the key fills the button with a faint action green; when it is full the purchase intent is emitted, and letting go earlier cancels without emitting. No separate confirmation. When the item cannot be bought, one more line of muted text says why and the button is dimmed and does not fill. The answer shows as a short line of text next to the label.
+- `shop.tscn`: the **purchase label**. When the player gets close to an item, it shows text floating next to it, with no panel behind (a soft shadow keeps it readable): the name, the price (a small "$" badge before the number, no "lucas" word) and a "Mantén E para comprar" button. Holding the key fills the button with a faint action green; when it is full the purchase intent is emitted, and letting go earlier cancels without emitting. No separate confirmation. When the balance is not enough, one more line of muted text says "Saldo insuficiente". A locked item writes no line (team review of 2/12); in both cases the button is dimmed and does not fill. The answer shows as a short line of text next to the label.
 - `sell_panel.tscn`: the **sell panel**. Selling has no object in the world, so it is a compact panel with the player's sellable assets, opened by R1 from a counter or wherever it decides. Each row sells with the same hold pattern ("Mantén E para vender").
 
 Both **display** what they receive and **emit intents**.
@@ -60,13 +60,12 @@ Methods of both scenes may be called before the node is in the tree; the state i
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `display_name` | `String` | No | Without it the id is shown. |
-| `price` | `int` ≥ 0 | Yes | Lucas. Otherwise the label is hidden, with a warning. |
-| `locked` | `bool` | Yes | Computed by R1/R2 from `min_stage` and the current stage. **Missing = locked**, with a warning. Shown as the line "Disponible desde la etapa {etapa}"; the button is dimmed and does not fill. |
-| `min_stage` | `StringName` | No | `&"freelancer"`, `&"startup"`, `&"enterprise"`. Only builds the lock text ("etapa si aplica" = only when locked). |
-| `lock_reason` | `String` | No | Replaces the lock text. |
+| `price` | `int` ≥ 0 | Yes | Lucas, shown as a "$" badge and the number with a dot for thousands ("9.000"). Otherwise the label is hidden, with a warning. |
+| `locked` | `bool` | Yes | Computed by R1/R2 from `min_stage` and the current stage. **Missing = locked**, with a warning. No line is written (team review of 2/12); the button is dimmed and does not fill. |
+| `min_stage`, `lock_reason` | | No | Accepted but not shown: the label writes no lock text. |
 | `affordable` | `bool` | No | Computed by R2 (ECO-006). `false` shows the line "Saldo insuficiente" on the label and the button does not fill. **Missing = no line**: the purchase goes on and R2 may still reject it. `locked` wins over it. |
 
-Other fields (`level`, `description`, ...) are ignored: the label shows only name, price and the button. The label never compares price and balance.
+Other fields (`level`, `description`, ...) are ignored: the label shows only name, price and the button (plus "Saldo insuficiente" when it applies). The label never compares price and balance.
 
 ### Sell panel (`sell_panel.tscn`) — public methods
 
@@ -122,7 +121,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 1. The views never change balance, catalog or assets; what is shown changes only through their methods.
 2. No prices, products or shop names live in the scenes or their scripts.
 3. A locked or unaffordable item cannot emit `purchase_requested`, by mouse or keyboard.
-4. Locks, insufficient balance and notices are said with words, never with color alone.
+4. Insufficient balance and notices are said with words, never with color alone. A locked item is told by its dimmed button that does not fill (team review of 2/12: no stage line); `show_purchase_result` with `&"stage_locked"` still says it in words.
 5. The label layer never takes mouse clicks.
 6. No autoloads, no `/root/...` paths.
 
@@ -181,3 +180,4 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 | 2026-12-01 | Initial proposal (#137): one catalog screen with buy and sell tabs. | #225 | Pending R1, R2, R5 |
 | 2026-12-01 | Team decision of 1/12, physical purchase: the catalog screen becomes a label next to the item (`show_item_prompt`, `hide_item_prompt`, `open_purchase_confirm`, new `purchase_cancelled`); selling moves to the compact `sell_panel.tscn` (`sale_requested`, `close_requested` kept). Removed: `configure_shop` with `accepts_sales`, `set_products`, `select_tab`, the tabs and `close_requested` of `shop.tscn`. New item field `affordable`. R5 records the change against table 30. | #225 | Pending R1, R2, R5 |
 | 2026-12-02 | Team comment of 2/12, fewer steps: the label is plain text (name, price, "Mantén E para comprar") and buys by holding the key. Removed: `open_purchase_confirm`, `purchase_cancelled`, `is_confirm_open`, `get_confirm_item_id`, the level on the label. New: `start_purchase_hold`, `stop_purchase_hold`, `is_holding`, `get_hold_progress`, export `hold_seconds`. Sell panel: hold to sell, no confirmation; `is_confirm_open` replaced by `is_holding`; new export `hold_seconds`. | #225 | Pending R1, R2, R5 |
+| 2026-12-02 | Team review of 2/12 on the label: the price shows a "$" badge before the number instead of the word "lucas"; the line "Disponible desde la etapa {etapa}" (and `lock_reason`) is no longer written, a locked item only dims its button. "Saldo insuficiente" stays. No API change. The sell panel keeps "lucas". | #225 | Pending R1, R2, R5 |

@@ -29,7 +29,7 @@ func _initialize() -> void:
 	var card: Rect2 = shop.get_node("%Prompt").get_global_rect()
 	_check(shop.get_prompt_item_id() == &"silla" and shop.get_prompt_state() == &"available", "1 shows the label of the first exhibitor")
 	_check(card.end.y <= stand.position.y + 1.0 and absf(card.get_center().x - stand.get_center().x) < 2.0, "the label sits over its exhibitor")
-	_check(shop.get_node("%PromptPrice").text == "40 lucas", "with the price of the stub data")
+	_check(shop.get_node("%PromptPrice").text == "40", "with the price of the stub data")
 	_mouse_to(playground.get_node("%Exhibitor2").get_global_rect().get_center())
 	await _settle()
 	_check(shop.get_prompt_item_id() == &"celular", "the cursor over the second exhibitor shows its label")
@@ -42,7 +42,7 @@ func _initialize() -> void:
 	_check(shop.get_prompt_item_id() == &"mesa" and shop.get_prompt_state() == &"locked", "the third exhibitor is locked at Freelancer")
 	_push_key(KEY_4)
 	await _settle()
-	_check(shop.get_node("%PromptStatus").text == "Disponible desde la etapa Enterprise", "the fourth says which stage opens it")
+	_check(shop.get_prompt_item_id() == &"torre" and shop.get_prompt_state() == &"locked" and not shop.get_node("%PromptStatus").visible, "the fourth is locked too, with no lock line")
 
 	print("- buying by holding E")
 	_push_key(KEY_4)

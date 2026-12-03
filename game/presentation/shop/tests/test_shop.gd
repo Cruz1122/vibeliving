@@ -58,7 +58,7 @@ func _initialize() -> void:
 
 
 func _test_label_shows_data() -> void:
-	print("- the label shows only the name, the price and the hold button, from the received data")
+	print("- the label shows only the name, the price with a $ badge and the hold button, from the received data")
 	var shop: Control = await _open()
 	_check(shop.theme == load(THEME_PATH), "the scene uses the shared theme")
 	_check(not shop.is_prompt_visible() and not shop.get_node("%Prompt").visible, "nothing shows until R1 asks")
@@ -66,7 +66,14 @@ func _test_label_shows_data() -> void:
 	await process_frame
 	_check(shop.is_prompt_visible() and shop.get_prompt_item_id() == &"tower", "show_item_prompt shows the label of that item")
 	_check(shop.get_node("%PromptName").text == "Torre de prueba", "the label shows the name")
-	_check(shop.get_node("%PromptPrice").text == "9.000 lucas", "the price is in lucas, thousands with a dot")
+	_check(shop.get_node("%PromptPrice").text == "9.000", "the price is the number alone, thousands with a dot (no \"lucas\")")
+	var badge: Control = shop.get_node("%PromptCurrency")
+	var price_rect: Rect2 = shop.get_node("%PromptPrice").get_global_rect()
+	var badge_rect: Rect2 = badge.get_global_rect()
+	_check(badge.is_visible_in_tree() and badge.kind == &"dollar", "a $ badge goes with the price")
+	_check(badge_rect.end.x <= price_rect.position.x and price_rect.position.x - badge_rect.end.x <= 12.0, "the badge sits just before the number (%s, %s)" % [badge_rect, price_rect])
+	_check(absf(badge_rect.get_center().y - price_rect.get_center().y) <= 2.0 and badge_rect.size.y <= price_rect.size.y, "the badge is centered on the number and no taller than it")
+	_check(badge.color.is_equal_approx(shop.get_node("%PromptPrice").get_theme_color(&"font_color")) and badge.glyph_color.get_luminance() < 0.2, "light badge in the color of the price, dark $")
 	var button: Control = shop.get_node("%PromptAction")
 	_check(button.visible and button.get_text() == "Mantén E para comprar" and button.is_enabled(), "the button reads Mantén E para comprar")
 	_check(shop.get_action_text() == "Mantén E para comprar", "get_action_text says the same")
@@ -75,11 +82,11 @@ func _test_label_shows_data() -> void:
 	for label: Label in shop.get_node("%Prompt").find_children("*", "Label", true, false):
 		if label.is_visible_in_tree():
 			visible_labels.append(label.text)
-	_check(visible_labels == ["Torre de prueba", "9.000 lucas", "Mantén", "E", "para comprar"], "nothing else is written: no level, no extra lines (%s)" % [visible_labels])
+	_check(visible_labels == ["Torre de prueba", "9.000", "Mantén", "E", "para comprar"], "nothing else is written: no level, no currency word, no extra lines (%s)" % [visible_labels])
 	var data := _tower()
 	data["price"] = 41
 	shop.show_item_prompt(&"tower", data, Vector2(900, 600))
-	_check(shop.get_node("%PromptPrice").text == "41 lucas", "changing the data changes the label")
+	_check(shop.get_node("%PromptPrice").text == "41", "changing the data changes the label")
 	shop.hide_item_prompt()
 	_check(not shop.is_prompt_visible() and not shop.get_node("%Prompt").visible and shop.get_prompt_item_id() == &"", "hide_item_prompt hides it")
 	for path in VIEW_FILES:
@@ -141,20 +148,20 @@ func _test_label_follows_object() -> void:
 
 
 func _test_locked_item() -> void:
-	print("- an item of a later stage says so with text; its button does not fill")
+	print("- an item of a later stage writes no lock line; its button is dimmed and does not fill")
 	var shop: Control = await _open()
 	shop.show_item_prompt(&"tower", _tower(true), Vector2(900, 600))
 	await process_frame
 	_check(shop.get_prompt_state() == &"locked", "state is locked")
-	_check(shop.get_node("%PromptStatus").visible and shop.get_node("%PromptStatus").text == "Disponible desde la etapa Enterprise", "the label says which stage opens it")
-	_check(shop.get_node("%PromptName").text == "Torre de prueba" and shop.get_node("%PromptPrice").text == "9.000 lucas", "name and price stay")
+	_check(not shop.get_node("%PromptStatus").visible, "no \"Disponible desde la etapa\" line (team review of 2/12)")
+	_check(shop.get_node("%PromptName").text == "Torre de prueba" and shop.get_node("%PromptPrice").text == "9.000" and shop.get_node("%PromptCurrency").is_visible_in_tree(), "name and price stay")
 	_check(not shop.get_node("%PromptAction").is_enabled(), "the button is dimmed")
 	await _hold_for(shop, HOLD * 2.0)
 	_check(_purchases.is_empty() and shop.get_hold_progress() == 0.0 and not shop.is_holding(), "holding E does not fill it and buys nothing")
 	var data := _tower(true)
 	data["lock_reason"] = "Ya no queda ninguna."
 	shop.show_item_prompt(&"tower", data, Vector2(900, 600))
-	_check(shop.get_node("%PromptStatus").text == "Ya no queda ninguna.", "a received lock reason wins over the stage text")
+	_check(shop.get_prompt_state() == &"locked" and not shop.get_node("%PromptStatus").visible, "a received lock reason is not written either")
 	shop.show_item_prompt(&"tower", _tower(false), Vector2(900, 600))
 	_check(shop.get_prompt_state() == &"available" and shop.get_node("%PromptAction").is_enabled() and not shop.get_node("%PromptStatus").visible, "unlocking in the data offers the purchase")
 	shop.free()
@@ -167,13 +174,13 @@ func _test_insufficient_balance() -> void:
 	await process_frame
 	_check(shop.get_prompt_state() == &"insufficient_balance", "state is insufficient_balance")
 	_check(shop.get_node("%PromptStatus").visible and shop.get_node("%PromptStatus").text == "Saldo insuficiente", "the label says Saldo insuficiente")
-	_check(shop.get_node("%PromptPrice").text == "137 lucas", "the price is still shown")
+	_check(shop.get_node("%PromptPrice").text == "137", "the price is still shown")
 	await _hold_for(shop, HOLD * 2.0)
 	_check(_purchases.is_empty() and shop.get_hold_progress() == 0.0, "without balance, holding E does not fill the button and emits nothing")
 	var both := _tower(true)
 	both["affordable"] = false
 	shop.show_item_prompt(&"tower", both, Vector2(900, 600))
-	_check(shop.get_prompt_state() == &"locked", "a locked item reads locked even without balance")
+	_check(shop.get_prompt_state() == &"locked" and not shop.get_node("%PromptStatus").visible, "a locked item reads locked even without balance, with no line")
 	shop.free()
 
 
@@ -346,7 +353,7 @@ func _test_state_before_ready() -> void:
 	_check(not shop.start_purchase_hold() and not shop.is_holding() and shop.get_hold_progress() == 0.0, "hold methods are safe before _ready")
 	root.add_child(shop)
 	await process_frame
-	_check(shop.get_node("%Prompt").visible and shop.get_node("%PromptStatus").text == "Disponible desde la etapa Enterprise", "the label set before _ready is shown")
+	_check(shop.get_node("%Prompt").visible and shop.get_node("%PromptPrice").text == "9.000" and shop.get_prompt_state() == &"locked" and not shop.get_node("%PromptAction").is_enabled(), "the label set before _ready is shown")
 	shop.free()
 	shop = (load(SHOP_PATH) as PackedScene).instantiate()
 	root.add_child(shop)
@@ -383,9 +390,9 @@ func _test_layout() -> void:
 		var shop: Control = await _open(box)
 		var area := Rect2(box.global_position, box_size)
 		_check(shop.get_global_rect().is_equal_approx(area), "%s: the layer fills its container" % box_size)
-		var long := _tower(true)
+		var long := _tower()
 		long["display_name"] = "Producto con un nombre bastante largo para la etiqueta"
-		long["min_stage"] = &"enterprise"
+		long["affordable"] = false  # the longest label: it has the status line
 		long["price"] = 99999
 		shop.show_item_prompt(&"long", long, Vector2(box_size.x - 10, 8))
 		shop.show_purchase_result(&"long", false, &"insufficient_balance")
@@ -394,7 +401,7 @@ func _test_layout() -> void:
 		_check(area.encloses(card), "%s: a long label in a corner fits (%s)" % [box_size, card])
 		_check(card.size.x <= 520.0, "%s: the label stays small (%s)" % [box_size, card.size])
 		_check(area.encloses(shop.get_node("%Notice").get_global_rect()), "%s: the notice fits" % box_size)
-		for path in ["%PromptName", "%PromptStatus", "%PromptPrice", "%PromptAction"]:
+		for path in ["%PromptName", "%PromptStatus", "%PromptCurrency", "%PromptPrice", "%PromptAction"]:
 			_check(card.encloses(shop.get_node(path).get_global_rect()), "%s: %s stays inside the label" % [box_size, path])
 		for label in shop.find_children("*", "Label", true, false):
 			if (label as Label).get_theme_font_size(&"font_size") < 24:
