@@ -230,7 +230,7 @@ func _test_log_break_on_hit() -> void:
 	_check(dome.visible and cut.visible and not left.visible and not right.visible, "acierto: el tronco nuevo reemplaza a las mitades")
 	_check(dome.position != Vector2.ZERO, "acierto: el tronco nuevo todavía está entrando")
 	# Usuario, 2/12: sube desde abajo, por detrás de la sierra, entero y sin fundido; nunca
-	# baja desde arriba ni flota por encima de su sitio más que el pequeño rebote.
+	# baja desde arriba ni queda por encima de su sitio.
 	var start: float = d * (HIT_SPLIT_SHARE + 0.01)
 	strip.seek_reaction(start)
 	_check(strip.get_log_state() == &"entering" and dome.position.y >= 12.0, "acierto: el tronco nuevo empieza abajo, tras la sierra (%s)" % dome.position)
@@ -241,7 +241,7 @@ func _test_log_break_on_hit() -> void:
 		if strip.get_log_state() == &"entering":
 			lowest_above = minf(lowest_above, dome.position.y)
 			faded = faded or dome.modulate.a < 1.0 or cut.modulate.a < 1.0 or cut.position.y > 3.0
-	_check(lowest_above >= -2.0, "acierto: el tronco nunca queda por encima de su sitio más de 2 px (%.0f)" % lowest_above)
+	_check(lowest_above >= 0.0, "acierto: el tronco nunca queda por encima de su sitio (%.0f)" % lowest_above)
 	_check(not faded, "acierto: el tronco sube entero, sin fundido, y el borde de la cara cortada sigue tras la sierra")
 	strip.seek_reaction(d + 0.01)
 	_check(strip.get_log_state() == &"whole", "acierto: al terminar queda un tronco entero")

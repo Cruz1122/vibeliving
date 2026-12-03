@@ -22,7 +22,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_strip_playg
 | `set_title(title)` | Texto verde del panel izquierdo («Minijuego: …»). Por defecto «Aserrar maderas». |
 | `play_stroke(direction)` | Anima un golpe de sierra (-1/1) con aserrín. |
 | `show_still_pose()` | Sierra centrada, aserrín pintado, sin partículas. |
-| `play_log_break(available_seconds = -1)` | **Acierto** (lo decide quien llama): el tronco se parte en dos mitades que se separan, se vuelcan y caen entre astillas, y sube un tronco nuevo desde abajo, por detrás de la sierra, que se acomoda en su sitio (usuario, 2/12). Dura `break_seconds` o menos si `available_seconds` (la pausa) es menor; con 0 salta al tronco nuevo. |
+| `play_log_break(available_seconds = -1)` | **Acierto** (lo decide quien llama): el tronco se parte en dos mitades que se separan, se vuelcan y caen entre astillas, y sube un tronco nuevo desde abajo, por detrás de la sierra, y se asienta en su sitio (usuario, 2/12). Dura `break_seconds` o menos si `available_seconds` (la pausa) es menor; con 0 salta al tronco nuevo. |
 | `play_jam(available_seconds = -1)` | **Fallo** (lo decide quien llama): la sierra se atasca con la hoja en rojo y rebota, el tronco tiembla y queda una grieta hasta el próximo tronco nuevo. Dura `jam_seconds` o menos. |
 | `seek_reaction(seconds)` | Lleva la reacción al instante dado (lo que se ve es función pura del tiempo). Con `reaction_self_timed = false`, quien la usa la mueve así; si no, avanza sola con `_process`. |
 | `finish_reaction()` / `reset_log()` | Salta al final de la reacción / deja un tronco limpio sin grieta. |

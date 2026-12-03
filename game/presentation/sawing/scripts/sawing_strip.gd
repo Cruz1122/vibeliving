@@ -75,14 +75,12 @@ const ENTER_SHARE := 0.3
 ## El tronco nuevo sube desde abajo (usuario, 2/12: bajando desde arriba se veía
 ## mocho). Empieza ENTER_DEPTH pixeles nativos más abajo, escondido tras la sierra (la
 ## parte de arriba del tronco ocupa y 16-38 y la sierra la tapa de y 30 a 59), sube
-## entero, se pasa ENTER_OVERSHOOT pixeles y se acomoda en su sitio.
+## entero frenando y se asienta en su sitio. Sin rebote: si se pasara, con la sierra
+## abajo al final del corte se vería una rendija de cielo bajo el tronco.
 const ENTER_DEPTH := 16.0
-const ENTER_OVERSHOOT := 2.0
 ## La cara cortada de abajo (y 51-72) baja como mucho esto, para que su borde de arriba
 ## siga tapado por la hoja (opaca hasta y 55) y no se vea un trozo suelto.
 const CUT_MAX_DROP := 3.0
-## Parte de la entrada que dura la subida; el resto es el asentamiento.
-const ENTER_RISE := 0.7
 ## Tinte de la sierra atascada: multiplica la hoja gris hasta un rojo.
 const JAM_TINT := Color(1.0, 0.32, 0.28)
 ## Separación de las mitades con reduce_motion (pixeles nativos, sin movimiento).
@@ -484,14 +482,9 @@ func _apply_fx() -> void:
 
 
 ## Desplazamiento vertical del tronco nuevo a [param w] (0-1) de su entrada: sube desde
-## ENTER_DEPTH (abajo, tras la sierra) frenando, se pasa un poco y baja a su sitio.
+## ENTER_DEPTH (abajo, tras la sierra) frenando hasta su sitio.
 func _enter_offset(w: float) -> float:
-	if w < ENTER_RISE:
-		var t: float = w / ENTER_RISE
-		var eased: float = 1.0 - pow(1.0 - t, 3.0)
-		return lerpf(ENTER_DEPTH, -ENTER_OVERSHOOT, eased)
-	var s: float = (w - ENTER_RISE) / (1.0 - ENTER_RISE)
-	return lerpf(-ENTER_OVERSHOOT, 0.0, smoothstep(0.0, 1.0, s))
+	return ENTER_DEPTH * pow(1.0 - w, 3.0)
 
 
 ## Las dos mitades a [param v] (0-1) de su caída: se separan, se vuelcan hacia fuera y
