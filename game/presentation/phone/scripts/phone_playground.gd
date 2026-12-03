@@ -11,7 +11,7 @@ const FAKE_BODIES: PackedStringArray = [
 	"Nueva prioridad: todo es prioridad.",
 	"Recuerda que hoy es el día de la diversión obligatoria.",
 ]
-## Chateo (clients). Placeholder texts.
+## Mensajes (clients). Placeholder texts.
 const FAKE_CLIENTS: PackedStringArray = ["Cliente S.A.", "Tía Marta", "Startup Disruptiva"]
 const FAKE_CLIENT_BODIES: PackedStringArray = [
 	"¿Ya está la app? Te escribí hace 3 minutos.",
@@ -35,6 +35,7 @@ var _chat_count: int = 0
 @onready var _contracts: Node = $ContractsStub
 @onready var _team: Node = $TeamStub
 @onready var _enterprise: Node = $EnterpriseStub
+@onready var _messages: Node = $MessagesStub
 @onready var _log: Label = %IntentLog
 
 
@@ -51,6 +52,12 @@ func _ready() -> void:
 	%NewStation.pressed.connect(func() -> void: _team.add_station())
 	_enterprise.logged.connect(_log_intent)
 	_enterprise.bind_phone(_phone)
+	_messages.logged.connect(_log_intent)
+	_messages.offer_sent.connect(func(_id: StringName) -> void:
+		_contracts.complete_offers()
+		_enterprise.mark_offers())
+	_messages.bind_phone(_phone)
+	%NewRequest.pressed.connect(func() -> void: _messages.push_request())
 	%OpenMeetings.pressed.connect(func() -> void: _phone.open_meetings())
 	%NewMeetings.pressed.connect(func() -> void: _enterprise.new_meetings())
 	%ApplyPolicies.pressed.connect(func() -> void: _enterprise.apply_policies())

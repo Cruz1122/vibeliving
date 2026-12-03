@@ -1,6 +1,6 @@
 extends Control
 ## Reusable list of contract offers and projects (#135, UIX-005). It does not know
-## which app hosts it: today Chateo; R5 decides between Crews and Chateo in #144.
+## which app hosts it: today Mensajes (id &"chateo"); R5 decides between Crews and Mensajes in #144.
 ## The host gives it the state with [method set_entries] and forwards its intents.
 ## Nothing is decided here: no payments, no state changes.
 
@@ -12,8 +12,8 @@ signal cancel_requested(contract_id: StringName)
 
 const CardScript = preload("res://game/presentation/phone/apps/contracts/scripts/contract_card.gd")
 
-## Currency shown before the payment. # PROVISIONAL (R5: currency name / symbol)
-@export var currency_prefix: String = "$ "
+## Currency written after every amount. The GDD names it (p. 15: "80 lucas"), as the team view.
+@export var currency_suffix: String = " lucas"
 ## Color of the section titles, to match the host app's background.
 @export var ink: Color = Color.WHITE
 
@@ -85,6 +85,22 @@ func scroll_to_top() -> void:
 	_scroll.scroll_vertical = 0
 
 
+## Scrolls to a card and focuses its first button (a project chosen in Mensajes, #176).
+func show_card(kind: StringName, id: StringName) -> void:
+	var card: Control = get_card(kind, id)
+	if card != null:
+		_reveal.call_deferred(card)
+
+
+func _reveal(card: Variant) -> void:   # untyped: it may be freed by now
+	if not is_instance_valid(card) or not (card as Control).is_visible_in_tree():
+		return
+	_scroll.ensure_control_visible(card)
+	var button: Button = card.get_first_button()
+	if button != null:
+		button.grab_focus()
+
+
 ## Focuses the first button that can be pressed, or [member focus_fallback].
 func focus_first() -> void:
 	if not is_visible_in_tree():
@@ -113,7 +129,7 @@ func _update_section(kind: StringName, entries: Array, column: VBoxContainer, al
 			card.cancel_confirmed.connect(func(id: StringName) -> void: cancel_requested.emit(id))
 			column.add_child(card)
 			_cards[key] = card
-		card.show_entry(kind, entries[i], currency_prefix)
+		card.show_entry(kind, entries[i], currency_suffix)
 		if card.get_index() != i:
 			column.move_child(card, i)
 

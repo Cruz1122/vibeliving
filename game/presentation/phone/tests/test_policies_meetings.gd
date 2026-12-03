@@ -92,12 +92,22 @@ func _test_policies_locked() -> void:
 		var card: Node = view.get_card(&"policy", policy)
 		for name in ["Minus", "Plus", "SetValue", "Toggle"]:
 			_check(_button(card, name).disabled, "%s %s is disabled before Enterprise" % [policy, name])
+		var pill: Node = card.find_child("State", true, false)
+		_check(_has_text(pill, "Bloqueada") and not _has_text(pill, "Activa") and not _has_text(pill, "Inactiva"), "%s: the badge says Bloqueada, not Activa / Inactiva" % policy)
+		_check(_visible(pill, "Lock") and not _visible(pill, "Check"), "%s: the badge carries a lock, not a check" % policy)
+		var controls: Control = card.find_child("Controls", true, false) as Control
+		_check(controls != null and controls.modulate.a <= 0.6, "%s: stepper and buttons look disabled (faded)" % policy)
 		_button(card, "Plus").pressed.emit()
 		_button(card, "SetValue").pressed.emit()
 		_button(card, "Toggle").pressed.emit()
 	_check(emitted.is_empty(), "a locked policy emits nothing")
 	phone.set_company_stage(&"enterprise")
 	_check(not _button(view.get_card(&"policy", &"min_profit"), "Toggle").disabled and not _has_text(view, "Bloqueadas hasta Enterprise."), "Enterprise unlocks the section")
+	var open_card: Node = view.get_card(&"policy", &"min_profit")
+	var open_pill: Node = open_card.find_child("State", true, false)
+	_check(_has_text(open_pill, "Activa") and not _visible(open_pill, "Lock") and _visible(open_pill, "Check"), "in Enterprise the badge goes back to Activa, with its check and no lock")
+	_check(_has_text(view.get_card(&"policy", &"viable_deadline").find_child("State", true, false), "Inactiva"), "and an inactive policy says Inactiva again")
+	_check((open_card.find_child("Controls", true, false) as Control).modulate.a == 1.0, "the controls are no longer faded")
 	phone.free()
 
 

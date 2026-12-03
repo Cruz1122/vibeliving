@@ -10,6 +10,9 @@ signal toggle_chosen(id: StringName, enabled: bool)
 const Style = preload("res://game/presentation/phone/apps/team/scripts/team_style.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
+## Opacity of the stepper and buttons while the section is locked (presentation only).
+const LOCKED_ALPHA := 0.45
+
 var _entry: Dictionary = {}
 var _context: Dictionary = {}
 var _draft: int = 0
@@ -20,6 +23,8 @@ var _title: Label
 var _state_label: Label
 var _state_box: StyleBoxFlat
 var _check: Control
+var _lock: Control
+var _controls: VBoxContainer
 var _help: Label
 var _fixed: Label
 var _value: Label
@@ -47,10 +52,6 @@ func show_entry(entry: Dictionary, context: Dictionary) -> void:
 		_draft = clampi(value if value >= 0 else entry.get("min", 0), entry.get("min", 0), entry.get("max", 0))
 	_draft_from = value
 	_has_draft = true
-	var enabled: bool = entry.get("enabled", false)
-	_state_label.text = "Activa" if enabled else "Inactiva"
-	_state_box.bg_color = Palette.BUTTON if enabled else Style.LOCKED
-	_check.visible = enabled
 	_refresh()
 
 
@@ -74,6 +75,14 @@ func _refresh() -> void:
 	var id: StringName = get_id()
 	var locked: bool = _context.get("locked", true)
 	var pending: StringName = _entry.get("pending", &"")
+	# Locked before Enterprise: the badge says so with a padlock, not "Activa" /
+	# "Inactiva", and the stepper and buttons fade out on top of their disabled look.
+	var enabled: bool = _entry.get("enabled", false)
+	_state_label.text = "Bloqueada" if locked else ("Activa" if enabled else "Inactiva")
+	_state_box.bg_color = Style.LOCKED if locked or not enabled else Palette.BUTTON
+	_check.visible = enabled and not locked
+	_lock.visible = locked
+	_controls.modulate.a = LOCKED_ALPHA if locked else 1.0
 	var busy: bool = locked or pending != &""
 	var received: int = _entry.get("value", -1) if _entry.get("known", false) else -1
 	var label: String = Style.policy_value(id, _draft, _context.get("currency_suffix", ""))
@@ -82,7 +91,6 @@ func _refresh() -> void:
 	_plus.disabled = busy or _draft >= _entry.get("max", 0)
 	_set.disabled = busy or _draft == received
 	_set.text = "Enviando…" if pending == &"value" else "Fijar"
-	var enabled: bool = _entry.get("enabled", false)
 	_toggle.disabled = busy
 	_toggle.text = "Enviando…" if pending == &"toggle" else ("Desactivar" if enabled else "Activar")
 
@@ -127,6 +135,9 @@ func _build() -> void:
 	pill.add_child(pill_row)
 	_check = Style.check_icon(Palette.OUTLINE)
 	pill_row.add_child(_check)
+	_lock = Style.lock_icon(Palette.OUTLINE)
+	_lock.hide()
+	pill_row.add_child(_lock)
 	_state_label = Style.label("", 15, Palette.OUTLINE, true)
 	pill_row.add_child(_state_label)
 	_help = Style.wrapped("", 16, Style.MUTED, false)
@@ -134,9 +145,13 @@ func _build() -> void:
 	_fixed = Style.wrapped("", 17, Style.INK, true)
 	_fixed.name = "Fixed"
 	column.add_child(_fixed)
+	_controls = VBoxContainer.new()   # stepper + actions, faded as a whole while locked
+	_controls.name = "Controls"
+	_controls.add_theme_constant_override(&"separation", 6)
+	column.add_child(_controls)
 	var stepper := HBoxContainer.new()
 	stepper.add_theme_constant_override(&"separation", 8)
-	column.add_child(stepper)
+	_controls.add_child(stepper)
 	_minus = Style.button("Minus", "−", &"plain", stepper)
 	_minus.custom_minimum_size = Vector2(52, 48)
 	_minus.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -153,7 +168,7 @@ func _build() -> void:
 	_plus.tooltip_text = "Subir"
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override(&"separation", 10)
-	column.add_child(actions)
+	_controls.add_child(actions)
 	_set = Style.button("SetValue", "Fijar", &"primary", actions)
 	_toggle = Style.button("Toggle", "Activar", &"plain", actions)
 	_minus.pressed.connect(_step.bind(-1))

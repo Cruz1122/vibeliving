@@ -24,6 +24,7 @@ func _initialize() -> void:
 	await _test_refresh_keeps_nodes_and_focus()
 	await _test_unknown_ids()
 	await _test_movable_to_crews()
+	await _test_currency_lucas()
 	await _test_layouts()
 	await _test_playground_loop()
 	if _failures == 0:
@@ -36,10 +37,10 @@ func _test_eight_data() -> void:
 	var view: Control = _view(phone)
 	var offer: Node = view.get_card(&"offer", &"o1")
 	_check(offer != null, "the view lists the offer")
-	for text in ["Gladys", BRIEF, "Pago $ 1.180", "Entrega: Día 3, 18:00", "Trabajo: 30 uds.", "Calidad esperada: 80", "Dificultad: 2", "Oferta"]:
+	for text in ["Gladys", BRIEF, "Pago 1.180 lucas", "Entrega: Día 3, 18:00", "Trabajo: 30 uds.", "Calidad esperada: 80", "Dificultad: 2", "Oferta"]:
 		_check(_has_text(offer, text), "offer shows '%s' before accepting" % text)
 	var project: Node = view.get_card(&"contract", &"c1")
-	for text in ["Camila", "Pago $ 200", "Entrega: Día 4, 10:00", "Trabajo: 5 / 20 uds.", "Calidad esperada: 70", "Dificultad: 1", "Activo"]:
+	for text in ["Camila", "Pago 200 lucas", "Entrega: Día 4, 10:00", "Trabajo: 5 / 20 uds.", "Calidad esperada: 70", "Dificultad: 1", "Activo"]:
 		_check(_has_text(project, text), "project shows '%s'" % text)
 	phone.go_back()
 	_check(phone.get_current_app() == &"chateo" and not _app(phone).is_contracts_open(), "Back closes the contracts view and stays in Chateo")
@@ -47,7 +48,7 @@ func _test_eight_data() -> void:
 	# The card inside the conversation also has an Accept button, so it shows the same data.
 	_app(phone).open_conversation("Gladys")
 	var chat_card: Node = _app(phone).find_child("Chat", true, false).find_child("Offer_o1", false, false)
-	for text in ["Gladys", BRIEF, "Pago $ 1.180", "Entrega: Día 3, 18:00", "Trabajo: 30 uds.", "Calidad esperada: 80", "Dificultad: 2", "Oferta"]:
+	for text in ["Gladys", BRIEF, "Pago 1.180 lucas", "Entrega: Día 3, 18:00", "Trabajo: 30 uds.", "Calidad esperada: 80", "Dificultad: 2", "Oferta"]:
 		_check(_has_text(chat_card, text), "the offer in the chat shows '%s' before accepting" % text)
 	# Old callers with five arguments: what is missing shows as a dash.
 	phone.show_contract_offer(&"o9", "Viejo", "Algo", 1, "Hoy")
@@ -192,7 +193,7 @@ func _test_view_decides_nothing() -> void:
 	_check(phone.get_contracts()[0]["state"] == &"ready", "a passed deadline does not make the project late: the domain says it")
 	phone.show_contract(&"c5", "", "", -7, "", -1, -1, -1, -1, &"active")
 	var card: Node = view.get_card(&"contract", &"c5")
-	_check(_has_text(card, "Pago $ -7") and _has_text(card, "—"), "payment shown as received and empty texts as a dash")
+	_check(_has_text(card, "Pago -7 lucas") and _has_text(card, "—"), "payment shown as received and empty texts as a dash")
 	phone.free()
 
 
@@ -286,8 +287,8 @@ func _test_refresh_keeps_nodes_and_focus() -> void:
 	phone.remove_contract_offer(&"o1")
 	_check(_visible_text(view, "Sin contratos por ahora. Los clientes escriben por aquí."), "empty view says so")
 	_app(phone).close_contracts()
-	var row: Control = _app(phone).find_child("ContractsRow", true, false)
-	_check(row != null and row.is_visible_in_tree(), "Chateo keeps the way in to the contracts view")
+	# Comment of 2/12: no "Contratos" item in the Mensajes list; projects open their card.
+	_check(_app(phone).find_child("ContractsRow", true, false) == null, "Mensajes has no Contratos item in its list")
 	phone.free()
 
 
@@ -325,6 +326,33 @@ func _test_movable_to_crews() -> void:
 	(_view(phone).get_card(&"offer", &"o1").find_child("Accept", true, false) as Button).pressed.emit()
 	_check(accepted == [&"o1"], "with the same intents")
 	phone.free()
+
+
+func _test_currency_lucas() -> void:
+	var phone: Control = await _phone_with_contracts()
+	var view: Control = _view(phone)
+	phone.show_contract_offer(&"o7", "Gladys", "Grande", 12500, "Día 3", 30, 80, 2)
+	phone.show_contract(&"c7", "Camila", "Deuda", -1500, "Día 4", 20, 5, 70, 1, &"active")
+	_check(_has_text(view.get_card(&"offer", &"o7"), "Pago 12.500 lucas"), "the offer shows lucas with the thousands separator (GDD)")
+	_check(_has_text(view.get_card(&"contract", &"c7"), "Pago -1.500 lucas"), "a negative amount keeps its sign and separator")
+	_app(phone).open_conversation("Gladys")
+	_check(_has_text(_app(phone).find_child("Chat", true, false).find_child("Offer_o7", false, false), "Pago 12.500 lucas"), "the offer inside the conversation also says lucas")
+	_check(_dollar(phone) == "", "no visible text in the contracts or chat says $ (found: %s)" % _dollar(phone))
+	phone.open_team()
+	await process_frame
+	_check(_dollar(phone) == "", "no visible text in the team view says $ (found: %s)" % _dollar(phone))
+	phone.free()
+
+
+## First Label / Button text under [param node] with a dollar sign, or "".
+func _dollar(node: Node) -> String:
+	if (node is Label or node is Button) and (node.text as String).contains("$"):
+		return node.text
+	for child in node.get_children():
+		var found: String = _dollar(child)
+		if found != "":
+			return found
+	return ""
 
 
 func _test_layouts() -> void:

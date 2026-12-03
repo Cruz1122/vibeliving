@@ -5,7 +5,7 @@
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (mounts the phone, forwards state, connects intents). State sources: R2 (`@joseDanielRestrepoOrozco`) contracts, messages and notifications; R5 (`@altamayo02`) content (song titles, message texts) — always through R1.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R2 (`@joseDanielRestrepoOrozco`); functional validation R5 (`@altamayo02`)**
 - Design reference: **`docs/sources/vibeliving_game_concept.md` ("Interaction and world": Crews, LinkedOut, ScrollTok, Stopify; "silencing a phone before a deadline"; "each Crews notification raises stress and reduces dopamine"). Team decision of 2026-11-23 (R5 + R3): client conversations and contract offers move to a generic messaging app (**Chateo**, provisional name); Crews keeps only messages from the player's own team, as a satirical mechanic that interrupts and annoys the player — it does not carry tasks.**
-- Issue: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`). Implementation: [#13](https://github.com/Cruz1122/vibeliving/issues/13) (`R4-09`, shell and home), #14 / #15 / #18 (apps), #135 (contracts view), #138 (team view), #203 (policies and daily meetings).
+- Issue: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`). Implementation: [#13](https://github.com/Cruz1122/vibeliving/issues/13) (`R4-09`, shell and home), #14 / #15 / #18 (apps), #135 (contracts view), #138 (team view), #203 (policies and daily meetings), #176 (Mensajes).
 - Sibling contract: [`presentation_computer.md`](presentation_computer.md).
 
 ## Single responsibility
@@ -34,7 +34,7 @@ The phone is the in-world menu. It **displays** the state it receives (team mess
 | `app_id` | App (GCD) | Purpose |
 |---|---|---|
 | `&"crews"` | Crews | Messages from the player's **own team** only (satire: interruptions, pointless meetings, reminders). No offers, no tasks. Each notification is what the GCD ties to stress and dopamine (R2). |
-| `&"chateo"` | Chateo `# PROVISIONAL (R5: name)` | Generic messaging app for **client conversations**. Contract offers appear **inside** the client's conversation, as a card among the messages. |
+| `&"chateo"` | **Mensajes** (team decision of 2026-12-01, #176; formerly Chateo — the id did not change) | Generic messaging app for **client conversations**. Contract offers appear **inside** the client's conversation, as a card among the messages. Sections Redactar, Chats and Solicitudes de mensajes (see below). |
 | `&"linkedout"` | LinkedOut | Deliberately useless professional profile. The inbox is **always empty** by design (GCD); this is not state the phone receives. |
 | `&"scrolltok"` | ScrollTok | Distraction feed. |
 | `&"stopify"` | Stopify | Music player with 5 songs. |
@@ -91,7 +91,7 @@ A view inside the app of `team_app` (Crews, OQ-14), opened from a pinned "Equipo
 
 #### Enterprise policies and daily meetings (#203, AUT-002, AUT-004, ASE-023, ASE-024)
 
-The four policies are a section at the end of the team view, **locked before Enterprise** (text "Bloqueadas hasta Enterprise." and a lock). The daily meetings are a view of the same app, opened from a pinned "Reuniones de hoy" row that shows only while there are meetings.
+The four policies are a section at the end of the team view, **locked before Enterprise** (text "Bloqueadas hasta Enterprise." and a lock); while locked each card says "Bloqueada" with a padlock instead of "Activa" / "Inactiva", and its stepper and buttons are disabled and faded. The daily meetings are a view of the same app, opened from a pinned "Reuniones de hoy" row that shows only while there are meetings.
 
 | Method signature | Caller | Description |
 |---|---|---|
@@ -104,6 +104,32 @@ The four policies are a section at the end of the team view, **locked before Ent
 | `get_daily_meetings() -> Array[Dictionary]` | Tests | `{id, project_id, project_label, opens, due, state, pending}` in arrival order. |
 | `can_delegate_meetings() -> bool` | Tests | Enterprise and at least one employee with role `&"coordination"` (OQ-25, OQ-37). Only then is "Delegar" shown. |
 
+#### Mensajes: outreach, message requests and client groups (#176)
+
+Team decision of 2026-12-01: the client app is called **Mensajes** on screen (icon, title, banner letter "M"). Internal identifiers stay (`&"chateo"`, `add_chat_message`, `chat_message_opened`, `chat_reply_chosen`, `apps/chateo/`) so no consumer breaks. Three tabs, by the stage of `set_company_stage`: **Redactar** (`compose_stages`, default Freelancer and Startup), **Chats** (always) and **Solicitudes de mensajes** (`request_stages`, default Startup and Enterprise). When one is hidden, Chats says why in one line. Chats groups the threads by client and nests that client's projects (`show_contract`, matched by `client_name`) under it with brief, deadline and state; pressing one opens the contracts view on its card. Clients with projects and no messages also get a group.
+
+Comments of 2026-12-02 (R5, the organization above stays):
+- **Answers at any moment.** A client's answer, offer or request can arrive at any time after the outreach (minutes of game time later, several in a row or interleaved). The view never assumes an immediate reply; nothing waits on screen.
+- **No visible waiting state.** No "Enviando…", "Esperando…" or "esperando respuesta" in Mensajes: a chosen reply option leaves at once, the outreach only shows the player's message in the thread ("Ofrecer servicios" stays disabled while the client has not answered), and an accepted or rejected offer card in the chat keeps "Aceptar" / "Rechazar" disabled until `remove_contract_offer`.
+- **Redactar** lists only the clients from `show_client` you have no conversation with (no messages, offers or projects). Clients you already talk to are reached with "Ofrecer servicios" in their chat.
+- **Solicitudes** lists only clients who wrote first with no earlier conversation; a request from a client you already talk to joins its chat in Chats.
+- **No "Contratos" item** in the Chats list; nested projects still open their card in the contracts view.
+- **Unread chats** show only the unread counter: no preview text, no "Oferta" tag, nothing of what arrived, so the player has to open each conversation. Once read, the preview and the tag come back.
+- **Look:** shared palette (brand purple background and panels, one action green for buttons and counters, light text, 1-2 px borders, thin light focus, one muted avatar plate). Phone banners use the panel border, not yellow. App icons stay.
+
+| Method signature | Caller | Description |
+|---|---|---|
+| `show_client(client_id: StringName, display_name: String, relationship: int = -1, worked_before: bool = false) -> void` | R1 (from R2) | Shows or replaces a client the player can write to in Redactar. `relationship` = client_estimate 0-100 (GDD tabla 9), shown in text ("Relación: Buena (72/100)", words in `relationship_bands` / `relationship_names`); -1 = unknown ("sin historial" for a new client). A waiting outreach stays waiting. |
+| `remove_client(client_id: StringName) -> void` | R1 | Takes the client off Redactar; its chats and projects stay. |
+| `add_client_reply(message_id: StringName, client_id: StringName, body: String, unread: bool = true) -> void` | R1 (from R2) | The client's answer, in its thread. **Ends the wait** of an outreach. Any later `show_contract_offer` for that client shows the usual offer card in the thread (the "popup"). Any client message (`add_chat_message`, not `from_player`) or offer for that client also ends the wait. |
+| `add_message_request(message_id: StringName, client_id: StringName, body: String, unread: bool = true) -> void` | R1 (from R2) | A client writes first asking for a project. The thread lives in Solicitudes until the player writes to that client or has a project with them; where Solicitudes is hidden it shows in Chats. Counts as unread and notifies ("Solicitud · …"). |
+| `get_clients() -> Array[Dictionary]` | Tests | `{id, name, relationship, worked_before, pending, status_text, relationship_text}` in arrival order. |
+| `get_message_sections() -> Array[StringName]` | Tests | Visible sections in tab order: `&"compose"`, `&"chats"`, `&"requests"`. An unknown stage counts as Freelancer. |
+| `open_messages(section: StringName = &"chats") -> void` | R1, tests | Opens Mensajes on a section (a hidden one opens Chats). |
+| `relationship_text(relationship: int) -> String` | Tests | The text shown for a relationship value. |
+
+Unknown `client_id` in `remove_client`, `add_client_reply` or `add_message_request`: `push_warning`, ignored. Exports: `compose_stages`, `request_stages`, `outreach_texts` `# PROVISIONAL (R5: texts)`, `relationship_bands`, `relationship_names` `# PROVISIONAL (R5)`. The player's outreach message uses the id `&"outreach_<n>"`; the domain should not reuse that prefix.
+
 ## Outputs, events, and signals (intents)
 
 Every signal is emitted by the root node. Signals describe **what the player asked for**; the phone never assumes the request succeeded.
@@ -114,8 +140,8 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `crews_message_opened(message_id: StringName)` | The player opens a message in Crews. | R2 decides whether this marks it read; the phone waits for `set_crews_message_read`. |
 | `chat_message_opened(message_id: StringName)` | The player opens a Chateo conversation that holds this unread message. | Same rule: the phone waits for `set_chat_message_read`. |
 | `crews_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Crews message. | The options stay disabled ("Enviando…") until the domain answers: usually `add_crews_message(..., from_player = true)` with the reply and `set_reply_options(message_id, [])`. R2 decides any effect. |
-| `chat_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Chateo message. | Same rule, with `add_chat_message`. |
-| `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`. |
+| `chat_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Mensajes message. | The options leave at once, with no "Enviando…" (comment of 2026-12-02); the domain answers with `add_chat_message(..., from_player = true)` and `set_reply_options(message_id, [])` whenever it wants. |
+| `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`: in the Mensajes chat both buttons only stay disabled, with their own text (no "Enviando…", comment of 2026-12-02); the contracts view (#135) shows "Enviando…". |
 | `contract_reject_requested(offer_id: StringName)` | The player presses "Rechazar". | Same as above. |
 | `delivery_requested(contract_id: StringName)` | The player presses "Entregar" on a project whose state is `ready`. | Same name and meaning as in `presentation_computer.md`. Emitted once; the project waits pending until `set_contract_state`, a `show_contract` with another state, or `remove_contract`. |
 | `contract_cancel_requested(contract_id: StringName)` | The player presses "Cancelar" on an `active`, `ready` or `late` project **and confirms it**. | Same pending rule. |
@@ -133,6 +159,7 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `meeting_attend_requested(meeting_id: StringName)` | "Atender" on a pending meeting. | The meeting waits until `set_daily_meeting_state`, `show_daily_meeting` or `remove_daily_meeting`. One request per meeting. |
 | `meeting_skip_requested(meeting_id: StringName)` | "Saltar" on a pending meeting. | Same. The phone shows no cost; R2 applies it (OQ-25). |
 | `meeting_delegate_requested(meeting_id: StringName)` | "Delegar" on a pending meeting; shown only when `can_delegate_meetings()`. Without a coordinator in Enterprise the view says "Para delegar necesitas a alguien de coordinación en la nómina." | Same. The domain picks who resolves it. |
+| `outreach_requested(client_id: StringName)` | The player presses "Enviar" on a client in Redactar, or "Ofrecer servicios" in the chat of a client listed with `show_client` (any stage; retrying with old clients). | The phone first adds the player's message to that thread (a random `outreach_texts` line, presentation only) and then emits. The client cannot be asked again until `add_client_reply`, a client message or an offer for it, with no visible waiting text (comment of 2026-12-02); the answer may come at any later moment. Whether the client answers, takes the offer (relationship) and what offer follows are R2's rules. |
 | `tool_change_requested(station_id: StringName, tool_level: int)` | The player chooses another tool level for a station. Locked levels (a future stage), the current level and a station already waiting cannot be chosen. | The station keeps showing its tool until `show_station`. The phone does not charge or check the balance. |
 
 Navigation inside the phone (home, open app, back) emits **no** signals: it is presentation-only state.
@@ -191,12 +218,14 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | Hours left that count as "close to its deadline" | R5 | `deadline_warning_hours = 6.0`, display only. `# PROVISIONAL (R5: deadline warning threshold)`. If R2 needs the same moment for the stress of APP-005, the threshold should move to R2. |
 | Late project: accept the penalty or try the recovery (GDD table 13) | R2 / R5 | The view shows "Atrasado" and only offers to cancel; the domain can still change the state. |
 | Whether reading a message is what triggers stress/dopamine, or its arrival | R2 / R5 | The phone only reports `crews_message_opened`; R2 decides. |
-| Final name and icon of the generic messaging app | R5 | "Chateo", speech-bubble icon. `# PROVISIONAL (R5: name)` |
+| Final name and icon of the generic messaging app | R5 | "Mensajes" (team decision 2026-12-01), speech-bubble icon. R5 records the change against the four apps of the GDD and #144. |
+| Reply chance, acceptance by relationship, when a message request arrives, the offer that follows | R2 / R5 | Not in the phone. The playground stub (`phone_messages_stub.gd`) fakes them with `# PROVISIONAL (R2/R5)` exports. |
+| Outreach texts and relationship words | R5 | `outreach_texts`, `relationship_bands` = 0/30/60/85, `relationship_names` = Mala/Tibia/Buena/Excelente `# PROVISIONAL`. |
 | Reply option texts and which messages get options | R5 (texts) / R2 (when and what each option does) | The phone shows whatever it receives, up to 3. |
 | Whether Chateo notifications also affect stress / dopamine (the GCD only mentions Crews) | R2 / R5 | The phone shows banners for both apps; effects are R2's. |
 | App that hosts the team view | R5 (OQ-14) | `team_app = &"crews"` `# PROVISIONAL`. |
 | Stage that unlocks each tool level | R5 (OQ-20) | `tool_unlock_stage = [freelancer, freelancer, startup, enterprise]` `# PROVISIONAL`. The prices 80 / 150 / 300 / 1.000 lucas every 5 days are fixed by the GDD. |
-| Payroll period written after a salary and attribute scale | R5 (OQ-04) / R2 | "/día" and bars on 0-100, display only `# PROVISIONAL`. The team view writes "lucas" (GDD); the contracts view still writes `currency_prefix = "$ "`. |
+| Payroll period written after a salary and attribute scale | R5 (OQ-04) / R2 | "/día" and bars on 0-100, display only `# PROVISIONAL`. Every amount on the phone is written "400 lucas" (GDD p. 15), with the Spanish thousands separator and the sign as received: team view, contract cards and offers (`currency_suffix = " lucas"` in the team view, the contracts view and Mensajes). |
 | Range and step of each policy (units: lucas, days, difficulty, stations) | R5 / R2 (#124) | `policy_ranges`: 0-20.000 step 500, 1-10, 1-5, 0-10 `# PROVISIONAL`. |
 | Daily meeting hours | R5 (OQ-25) | `meeting_open_label = "09:00"`, `meeting_due_label = "13:00"` `# PROVISIONAL`; a `due_label` from the domain wins. |
 | Typed data (`Resource` schemas in `game/core/schemas/`, ADR-0002) instead of method parameters for messages and offers | R1 / R2 | Plain typed parameters while the fields are few. Revisit when R2 defines the contract data schema. |
@@ -229,6 +258,9 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |
 | 2026-11-24 | Reply options: `set_reply_options` (up to 3, no free typing), `crews_reply_chosen` / `chat_reply_chosen`, and `from_player` in `add_crews_message` / `add_chat_message` for the player's confirmed replies. | _this PR_ | Pending R1, R2, R5 |
+| 2026-12-02 | Comments of 2026-12-02 on Mensajes (#176): answers at any moment (the playground stub answers after seeded random delays), no visible waiting state, Redactar and Solicitudes leave out clients you already talk to, no Contratos item in Chats, unread chats show only the counter, shared palette and banners without yellow. No method or signal changed. | #233 | Pending R1, R2, R5 |
+| 2026-12-01 | Team decision of 2026-12-01: app **Mensajes** (#176); R5 records the change against the four apps of the GDD and #144. Visible name Mensajes (id `&"chateo"` kept); sections Redactar / Chats / Solicitudes by stage; `show_client`, `remove_client`, `add_client_reply`, `add_message_request`, `get_clients`, `get_message_sections`, `open_messages`, `relationship_text`; signal `outreach_requested`; exports `compose_stages`, `request_stages`, `outreach_texts`, `relationship_bands`, `relationship_names`. Projects nested by client in Chats. | _this PR_ | Pending R1, R2, R5 |
+| 2026-12-02 | Display fixes (#135, #203, #176): amounts in "lucas" (the `currency_prefix = "$ "` export of the contracts view and Mensajes becomes `currency_suffix = " lucas"`, and `ContractCard.show_entry` takes the suffix); locked policies say "Bloqueada" with a padlock; readable tab counters in Mensajes; nested project names wrap to two lines with the state below. No signal or phone method changed. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-02 | Policies and daily meetings (#203): `set_policy`, `set_offer_policy_match`, `show_daily_meeting`, `set_daily_meeting_state`, `remove_daily_meeting`, `open_meetings`, `get_daily_meetings`, `can_delegate_meetings`; signals `policy_value_requested`, `policy_toggle_requested`, `meeting_attend_requested`, `meeting_skip_requested`, `meeting_delegate_requested`; `get_team()` adds `policies` and `policies_locked`; exports `policy_ranges`, `meeting_open_label`, `meeting_due_label`. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-02 | Team view (#138): `set_company_stage`, `show_candidate`, `remove_candidate`, `show_employee`, `set_employee_status`, `remove_employee`, `show_station`, `remove_station`, `open_team`, `get_team`; signals `hire_requested`, `assign_requested`, `fire_requested`, `tool_change_requested`; exports `team_app` and `tool_unlock_stage`. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-01 | Contracts view (#135): `show_contract`, `set_contract_state`, `set_contract_hours_left`, `remove_contract`, `open_contracts`, `get_contracts`, `delivery_requested`, `contract_cancel_requested`; three optional parameters in `show_contract_offer` (existing calls keep working); exports `contracts_app` and `deadline_warning_hours`. | _this PR_ | Pending R1, R2, R5 |

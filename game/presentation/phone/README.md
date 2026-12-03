@@ -8,13 +8,14 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 | `phone_playground.tscn` | Prueba aislada con el stub `_stubs/phone_state_stub.tscn` y registro de intenciones. |
 | `scenes/phone_home.tscn` | Interna: barra «Buscar» (filtra las apps; Enter abre la primera) y cuadrícula de apps, como un celular normal. «Silenciar» es la campana de la barra de estado. |
 | `apps/crews/crews_app.tscn` | Interna: Crews (#14), mensajes del equipo. |
-| `apps/chateo/chateo_app.tscn` | Interna: Chateo (#14), conversaciones con clientes y ofertas dentro. |
-| `apps/chat/scripts/chat_app.gd` | Script común de Crews y Chateo. |
-| `apps/contracts/contracts_view.tscn` | Interna y reutilizable: lista de ofertas y proyectos (#135). `contract_card.gd` es la tarjeta, también usada en la conversación de Chateo. |
+| `apps/chateo/chateo_app.tscn` | Interna: **Mensajes** (#14, #176; antes «Chateo»), clientes con Redactar, Chats y Solicitudes. La carpeta y el id `&"chateo"` no cambiaron. |
+| `apps/chat/scripts/chat_app.gd` | Script común de Crews y Mensajes. |
+| `apps/contracts/contracts_view.tscn` | Interna y reutilizable: lista de ofertas y proyectos (#135). `contract_card.gd` es la tarjeta, también usada en la conversación de Mensajes. |
 | `scripts/phone_contracts_stub.gd` | Solo playground y pruebas: contratos simulados (#116). |
 | `apps/team/team_view.tscn` | Interna: vista de equipo (#138) dentro de Crews. `team_member_card.gd` (candidato o empleado), `station_card.gd` (estación y selector de herramienta), `tool_icon.gd` (icono dibujado de cada herramienta), `team_style.gd` (textos y colores). |
 | `apps/meetings/meetings_view.tscn` | Interna: reuniones diarias (#203) dentro de Crews; `meeting_card.gd` es cada reunión. `apps/team/scripts/policy_card.gd`: cada política de Enterprise. |
 | `scripts/phone_enterprise_stub.gd` | Solo playground y pruebas: políticas y reuniones simuladas (#124, #162). |
+| `scripts/phone_messages_stub.gd` | Solo playground y pruebas: clientes, respuestas a la oferta de servicios y solicitudes simuladas (#176). Probabilidades y demora `# PROVISIONAL (R2/R5)`. |
 | `scripts/phone_team_stub.gd` | Solo playground y pruebas: equipo y herramientas simulados (#118, #119). |
 | `scripts/phone_notification_banner.gd` | Interno: aviso emergente que baja desde arriba al llegar un mensaje u oferta. |
 | `apps/scrolltok/scrolltok_app.tscn` | Interna: feed de ScrollTok (#16), clips dibujados de relleno. |
@@ -51,6 +52,18 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 - Si tiene `handle_back() -> bool` y devuelve `true`, Atrás se queda dentro de la app (p. ej. de una conversación a la lista).
 - Al salir de la app (Atrás, Inicio o Cerrar) la escena se libera.
 
+## Mensajes (#176)
+
+Decisión del equipo del 1/12 (manda sobre el GDD y #144 donde choquen; R5 registra el cambio frente a las cuatro apps del GDD): la app de clientes se llama **Mensajes** en todo lo visible (icono, título, aviso con «M»). Los identificadores internos se quedan (`&"chateo"`, `add_chat_message`, `chat_*`, `apps/chateo/`) para no romper la API ni a R1.
+
+- **Pestañas por etapa** (`set_company_stage`): **Redactar** en Freelancer y Startup (`compose_stages`), **Chats** siempre, **Solicitudes** (de mensajes) en Startup y Enterprise (`request_stages`). Si falta una, Chats lo explica arriba en una línea. Cada pestaña cuenta sus chats sin leer en una insignia de 16 px pegada a la derecha de su texto, sin taparlo.
+- **Redactar:** los clientes que manda el dominio (`show_client`), nuevos («Cliente nuevo · sin historial») y antiguos («Cliente antiguo · Relación: Buena (72/100)»; palabras y cortes en `relationship_bands` / `relationship_names` `# PROVISIONAL (R5)`). «Enviar» pone en el hilo una oferta de servicios al azar de `outreach_texts` (`# PROVISIONAL (R5)`), emite `outreach_requested(client_id)`, abre el hilo y deja al cliente «Esperando respuesta…» hasta que el dominio conteste.
+- **Respuesta:** `add_client_reply` (o cualquier mensaje u oferta de ese cliente) termina la espera. Si el dominio manda además `show_contract_offer`, sale la tarjeta de oferta de siempre en el hilo (y el aviso si la app no está abierta). La vista no decide si el cliente acepta.
+- **Chats:** un grupo por cliente con sus proyectos anidados debajo: el nombre del proyecto ocupa todo el ancho, hasta dos líneas, y debajo van «Entrega: …», el estado con el texto y color de #135 y «Vence pronto». Pulsar un proyecto abre la vista de contratos sobre su tarjeta. Un cliente con proyectos y sin mensajes también sale.
+- **Reintento:** en el hilo de un cliente listado, la barra de abajo muestra su relación y «Ofrecer servicios» (en cualquier etapa).
+- **Solicitudes:** `add_message_request` (el cliente escribe primero). Sale de Solicitudes cuando el jugador le escribe o hay un proyecto con él; en Freelancer se ve en Chats.
+- **Stub** `phone_messages_stub.gd`: cinco clientes, demora aleatoria con semilla entre `reply_delay_min` y `reply_delay_max` (y la oferta entre `offer_delay_min` y `offer_delay_max`), así que las respuestas llegan a destiempo, seguidas o intercaladas; interés `new_client_interest` y lineal entre `interest_at_zero` e `interest_at_full` según la relación, solicitudes en Startup/Enterprise con oferta. Todo `# PROVISIONAL (R2/R5)`.
+
 ## Crews y Chateo (#14)
 
 Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
@@ -61,13 +74,13 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
   - **Crews** (chat corporativo, parodia): tema claro de oficina (fondo lavanda, tarjetas blancas con contorno grueso), pestañas decorativas «Actividad · Chat · Calendario», estado «No molestar (nadie lo respeta)» y punto de presencia en cada avatar (Ocupado, Ausente, En una reunión…). En la lista, las vistas previas sin leer empiezan con «@Tú». En la conversación, los mensajes son **publicaciones**: autor, texto, reacción «+1 n» y «Visto por n».
   - **Chateo** (mensajería, parodia): tema oscuro verde azulado con cabecera turquesa, lista plana con líneas divisorias, «ahora» y contador verde. En la conversación, fondo con garabatos, **burbujas claras con cola** y «ahora», y la tarjeta de oferta entre los mensajes.
   - Ambas tienen la cabecera con contorno grueso y el botón de volver con chevron dibujado y centrado. Nada se ensancha más que la pantalla (las etiquetas de la oferta bajan de línea).
-- **Respuestas con 3 opciones (sin escribir libremente):** `set_reply_options(message_id, opciones)` (hasta 3; textos de R5, cuándo y qué hacen de R2) muestra los botones abajo de esa conversación en lugar de la barra de escribir. Al elegir, se emite `crews_reply_chosen` / `chat_reply_chosen(message_id, índice)` y los botones quedan en «Enviando…». La respuesta aparece cuando el dominio la manda con `add_crews_message` / `add_chat_message(..., from_player = true)`: en Crews como publicación de «Tú» y en Chateo como burbuja verde a la derecha.
+- **Respuestas con 3 opciones (sin escribir libremente):** `set_reply_options(message_id, opciones)` (hasta 3; textos de R5, cuándo y qué hacen de R2) muestra los botones abajo de esa conversación en lugar de la barra de escribir. Al elegir, se emite `crews_reply_chosen` / `chat_reply_chosen(message_id, índice)`; en Crews los botones quedan en «Enviando…» y en Mensajes la opción sale al momento, sin «Enviando…» (comentario del 2/12). La respuesta aparece cuando el dominio la manda con `add_crews_message` / `add_chat_message(..., from_player = true)`: en Crews como publicación de «Tú» y en Chateo como burbuja verde a la derecha.
 - **Reacciones automáticas** (emotes dibujados: risa, corazón, pulgar, asombro, fuego) que aparecen con un «pop» al poco de mostrarse el mensaje. En Crews, el equipo reacciona a todas las publicaciones, también a las del jugador, con números; en Chateo, el cliente reacciona con un emote a los mensajes del jugador. Se eligen a partir del id del mensaje (siempre iguales), son de adorno satírico y no vienen del dominio, igual que «Visto por n».
 - En Chateo la colita se dibuja sobre el propio globo, así que globo y cola se ven como una sola pieza.
-- Al abrir una conversación se emite `crews_message_opened` o `chat_message_opened` por cada mensaje no leído; nada se marca como leído sin el setter del dominio. Aceptar/Rechazar dejan la tarjeta en «Enviando…» hasta `remove_contract_offer`.
+- Al abrir una conversación se emite `crews_message_opened` o `chat_message_opened` por cada mensaje no leído; nada se marca como leído sin el setter del dominio. Aceptar/Rechazar dejan la tarjeta esperando hasta `remove_contract_offer`; en el chat de Mensajes los dos botones solo quedan desactivados, con su texto, sin «Enviando…» (comentario del 2/12). En la vista de contratos sigue «Enviando…».
 - **Aviso emergente:** sale con el color y la letra de su app (Crews o Chateo) y al pulsarlo abre esa app. No sale si el celular está silenciado u oculto, ni si esa misma app ya está abierta. Dura `banner_duration` (3 s `# PROVISIONAL (R5)`).
 - **Sonido:** `notification_sound` sigue **vacío a propósito** hasta que R5 cierre la licencia de audio (#16 / #25).
-- **Moneda:** `currency_prefix = "$ "` `# PROVISIONAL (R5: nombre de la moneda)`.
+- **Moneda:** todo importe se escribe «400 lucas» (GDD p. 15), con separador de miles y el signo tal como llega (`currency_suffix = " lucas"`, igual que la vista de equipo).
 
 ## Contratos (#135)
 
@@ -88,7 +101,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 
 ## Políticas y reuniones diarias (#203)
 
-- **Políticas** al final de la vista de equipo: rentabilidad mínima, plazo viable, dificultad máxima y reserva de estaciones. Cada una dice «Activa» (con visto) o «Inactiva», muestra «Fijado: …», un selector − / + (`policy_ranges` `# PROVISIONAL`) y «Fijar» / «Activar»-«Desactivar». Antes de Enterprise la sección dice «Bloqueadas hasta Enterprise.» con candado y no emite nada.
+- **Políticas** al final de la vista de equipo: rentabilidad mínima, plazo viable, dificultad máxima y reserva de estaciones. Cada una dice «Activa» (con visto) o «Inactiva» (antes de Enterprise, «Bloqueada» con candado y el selector y los botones deshabilitados y atenuados), muestra «Fijado: …», un selector − / + (`policy_ranges` `# PROVISIONAL`) y «Fijar» / «Activar»-«Desactivar». Antes de Enterprise la sección dice «Bloqueadas hasta Enterprise.» con candado y no emite nada.
 - **Oferta que las políticas tomarían:** `set_offer_policy_match` pone «Tus políticas la aceptarían» en la tarjeta; «Rechazar» sigue disponible.
 - **Reuniones de hoy:** fila fija en Crews mientras haya reuniones; cada una con su proyecto, «Abre 09:00 · Vence 13:00» (`# PROVISIONAL`, OQ-25) y su estado escrito. Pendiente → Atender, Saltar y, solo en Enterprise con alguien de coordinación en la nómina, Delegar. Una reunión nueva saca un aviso.
 - Todo espera al dominio (`set_policy`, `set_daily_meeting_state`).
@@ -110,6 +123,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 ```bash
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_phone.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_chat_apps.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_messages_app.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_contracts_view.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_team_view.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_policies_meetings.gd

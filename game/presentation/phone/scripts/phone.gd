@@ -7,6 +7,8 @@ extends Control
 ## #16: ScrollTok feed and Stopify player (UI only, no audio). LinkedOut: #15.
 ## #138: team view in Crews (candidates, employees, stations and their tool).
 ## #203: Enterprise policies in the team view and daily meetings in Crews.
+## #176: the client app is called Mensajes (team decision of 2026-12-01; its internal id
+## is still `&"chateo"`), with Redactar, Chats and Solicitudes de mensajes.
 
 ## The player wants to put the phone away (Cerrar, or back on the home screen).
 signal phone_close_requested()
@@ -68,6 +70,11 @@ signal policy_toggle_requested(policy_id: StringName, enabled: bool)
 signal meeting_attend_requested(meeting_id: StringName)
 signal meeting_skip_requested(meeting_id: StringName)
 signal meeting_delegate_requested(meeting_id: StringName)
+## The player pressed "Enviar" on a client in Redactar, or offered services again from
+## the client's chat (#176). The phone shows a placeholder offer of services in that
+## thread and the client waits until the domain answers with [method add_client_reply]
+## (or any client message or offer from that client).
+signal outreach_requested(client_id: StringName)
 
 ## Canonical app ids, in home-screen order (contract #12).
 ## Crews = team messages (satire); Chateo = client conversations with offers
@@ -75,7 +82,7 @@ signal meeting_delegate_requested(meeting_id: StringName)
 const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify"]
 const APP_NAMES: Dictionary[StringName, String] = {
 	&"crews": "Crews",
-	&"chateo": "Chateo",  # PROVISIONAL (R5: name)
+	&"chateo": "Mensajes",  # team decision 2026-12-01 (#176); the id stays &"chateo"
 	&"linkedout": "LinkedOut",
 	&"scrolltok": "ScrollTok",
 	&"stopify": "Stopify",
@@ -102,6 +109,8 @@ const TeamStyle = preload("res://game/presentation/phone/apps/team/scripts/team_
 const ASSIGNABLE_STATES: Array[StringName] = [&"active"]
 const NO_TOOL_PENDING := -99
 const MEETING_STATES: Array[StringName] = [&"pending", &"attended", &"skipped", &"delegated", &"expired"]
+## Sections of Mensajes, in tab order (#176).
+const MESSAGE_SECTIONS: Array[StringName] = [&"compose", &"chats", &"requests"]
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
 ## is a Control; if it has `configure(app_id, display_name)` the phone calls it,
@@ -135,6 +144,24 @@ const MEETING_STATES: Array[StringName] = [&"pending", &"attended", &"skipped", 
 ## # PROVISIONAL (R5: OQ-25 — 09:00 to 13:00)
 @export var meeting_open_label: String = "09:00"
 @export var meeting_due_label: String = "13:00"
+## Stages that show "Redactar" and "Solicitudes" in Mensajes (team decision of
+## 2026-12-01: Redactar for Freelancer and Startup, Solicitudes for Startup and
+## Enterprise). Chats is always there.
+@export var compose_stages: Array[StringName] = [&"freelancer", &"startup"]
+@export var request_stages: Array[StringName] = [&"startup", &"enterprise"]
+## Offer of services the player sends from Redactar or a client's chat; one is picked at
+## random. # PROVISIONAL (R5: texts)
+@export var outreach_texts: PackedStringArray = [
+	"¡Hola! Hago apps, páginas y dashboards. ¿Tienes algún proyecto?",
+	"Buenas. Vi tu negocio y creo que le falta una app. Yo te la hago.",
+	"Hola, ¿cómo vas? Tengo agenda libre esta semana (y la siguiente, y la otra).",
+	"¿Necesitas un dashboard? Tengo IA, café y cero vida social.",
+	"Hola de nuevo. Por si acaso, sigo haciendo proyectos. Precio amigo.",
+]
+## Words for a client's relationship (client_estimate 0-100, GDD tabla 9): each word
+## starts at the value with the same index. # PROVISIONAL (R5: bands and words)
+@export var relationship_bands: PackedInt32Array = [0, 30, 60, 85]
+@export var relationship_names: PackedStringArray = ["Mala", "Tibia", "Buena", "Excelente"]
 ## Optional notification sound. Empty on purpose: audio is blocked until R5 clears
 ## the licence (#16 / #25). When set, it plays with the banner (never while muted).
 @export var notification_sound: AudioStream = null
@@ -180,6 +207,10 @@ var _policies: Dictionary[StringName, Dictionary] = {
 var _meetings: Dictionary[StringName, Dictionary] = {}
 var _meeting_order: Array[StringName] = []
 var _banner_opens_meetings: bool = false
+var _clients: Dictionary[StringName, Dictionary] = {}   # #176: Redactar and relationships
+var _client_order: Array[StringName] = []
+var _outreach_count: int = 0
+var _rng := RandomNumberGenerator.new()
 var _banner: Button = null
 var _sound: AudioStreamPlayer = null
 
@@ -254,8 +285,13 @@ func remove_crews_message(message_id: StringName) -> void:
 	_sync_app()
 
 
-## Adds or replaces a client message in Chateo, in the conversation [param client_name].
+## Adds or replaces a client message in Mensajes, in the conversation [param client_name].
+## A client message (not [param from_player]) also ends a wait for that client (#176).
 func add_chat_message(message_id: StringName, client_name: String, body: String, unread: bool = true, from_player: bool = false) -> void:
+	_add_chat(message_id, client_name, body, unread, from_player, false)
+
+
+func _add_chat(message_id: StringName, client_name: String, body: String, unread: bool, from_player: bool, request: bool) -> void:
 	var is_new: bool = not _chat_messages.has(message_id)
 	if is_new:
 		_chat_order.push_front(message_id)
@@ -264,12 +300,147 @@ func add_chat_message(message_id: StringName, client_name: String, body: String,
 		"body": body if not body.is_empty() else "—",
 		"unread": unread and not from_player,
 		"from_player": from_player,
+		"request": request and not from_player,
 		"seq": _next_seq() if is_new else _chat_messages[message_id]["seq"],
 	}
+	if not from_player:
+		_end_outreach(_chat_messages[message_id]["sender"])
 	_refresh_badges()
 	_sync_app()
 	if is_new and unread and not from_player:
-		_notify(&"chateo", _chat_messages[message_id]["sender"], _chat_messages[message_id]["body"])
+		var title: String = _chat_messages[message_id]["sender"]
+		_notify(&"chateo", ("Solicitud · %s" % title) if request else title, _chat_messages[message_id]["body"])
+
+
+# --- Mensajes: clients, outreach and message requests (#176) --------------------
+
+## Shows (or replaces) a client the player can write to in Redactar, with its
+## relationship ([param relationship] = client_estimate 0-100, GDD tabla 9; -1 = not
+## known) and whether they worked together before. A waiting outreach stays waiting.
+func show_client(client_id: StringName, display_name: String, relationship: int = -1, worked_before: bool = false) -> void:
+	var old: Dictionary = _clients.get(client_id, {})
+	if old.is_empty():
+		_client_order.append(client_id)
+	_clients[client_id] = {
+		"name": display_name if not display_name.is_empty() else "—",
+		"relationship": relationship, "worked_before": worked_before,
+		"pending": old.get("pending", false),
+	}
+	_sync_messages()
+
+
+## Takes a client off Redactar. Its chats and projects stay.
+func remove_client(client_id: StringName) -> void:
+	if not _clients.has(client_id):
+		push_warning("Phone.remove_client: unknown client '%s'." % client_id)
+		return
+	_clients.erase(client_id)
+	_client_order.erase(client_id)
+	_sync_messages()
+
+
+## The client's answer to the player's outreach (the domain decides what it says and
+## whether an offer follows with [method show_contract_offer]). It ends the wait.
+func add_client_reply(message_id: StringName, client_id: StringName, body: String, unread: bool = true) -> void:
+	if not _clients.has(client_id):
+		push_warning("Phone.add_client_reply: unknown client '%s'." % client_id)
+		return
+	_add_chat(message_id, _clients[client_id]["name"], body, unread, false, false)
+
+
+## A client writes first asking for a project: the conversation shows in "Solicitudes de
+## mensajes" until the player writes to that client or has a project with them. Where
+## Solicitudes is hidden (Freelancer), it shows in Chats.
+func add_message_request(message_id: StringName, client_id: StringName, body: String, unread: bool = true) -> void:
+	if not _clients.has(client_id):
+		push_warning("Phone.add_message_request: unknown client '%s'." % client_id)
+		return
+	_add_chat(message_id, _clients[client_id]["name"], body, unread, false, true)
+
+
+## Clients in arrival order (read-only copy): {id, name, relationship, worked_before,
+## pending, status_text, relationship_text}.
+func get_clients() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for client_id in _client_order:
+		var entry: Dictionary = _clients[client_id].duplicate()
+		entry["id"] = client_id
+		entry["relationship_text"] = relationship_text(entry["relationship"])
+		entry["status_text"] = "%s · %s" % ["Cliente antiguo" if entry["worked_before"] else "Cliente nuevo",
+			entry["relationship_text"] if entry["relationship"] >= 0 or entry["worked_before"] else "sin historial"]
+		list.append(entry)
+	return list
+
+
+## "Relación: Buena (72/100)" from [member relationship_bands]; "Relación: —" if unknown.
+func relationship_text(relationship: int) -> String:
+	if relationship < 0:
+		return "Relación: —"
+	var word: String = "—"
+	for i in mini(relationship_bands.size(), relationship_names.size()):
+		if relationship >= relationship_bands[i]:
+			word = relationship_names[i]
+	return "Relación: %s (%d/100)" % [word, relationship]
+
+
+## Sections of Mensajes shown in the current stage, in tab order: `&"compose"`
+## (Redactar), `&"chats"`, `&"requests"` (Solicitudes de mensajes). An unknown stage is
+## treated as Freelancer.
+func get_message_sections() -> Array[StringName]:
+	var stage: StringName = _stage if TeamStyle.STAGES.has(_stage) else &"freelancer"
+	var list: Array[StringName] = []
+	for section in MESSAGE_SECTIONS:
+		if section == &"chats" or (section == &"compose" and compose_stages.has(stage)) or (section == &"requests" and request_stages.has(stage)):
+			list.append(section)
+	return list
+
+
+## Opens Mensajes on [param section] (a hidden section opens Chats).
+func open_messages(section: StringName = &"chats") -> void:
+	open_app(&"chateo")
+	if _current_app == &"chateo" and _app_node.has_method(&"open_section"):
+		_app_node.call(&"open_section", section)
+
+
+## Why a section is missing in this stage (empty when nothing is hidden).
+func _sections_hint() -> String:
+	var sections: Array[StringName] = get_message_sections()
+	var parts: PackedStringArray = []
+	if not sections.has(&"compose"):
+		parts.append("Redactar no está en esta etapa: ya no ruegas, los clientes te escriben.")
+	if not sections.has(&"requests"):
+		parts.append("Solicitudes de mensajes llega con Startup: por ahora te toca escribir a ti.")
+	return " ".join(parts)
+
+
+func _on_outreach_requested(client_id: StringName) -> void:
+	if not _clients.has(client_id) or _clients[client_id]["pending"]:
+		return
+	_clients[client_id]["pending"] = true   # presentation state; the domain answers
+	_outreach_count += 1
+	var body: String = outreach_texts[_rng.randi() % outreach_texts.size()] if not outreach_texts.is_empty() else "—"
+	_add_chat(StringName("outreach_%d" % _outreach_count), _clients[client_id]["name"], body, false, true, false)
+	outreach_requested.emit(client_id)
+
+
+## Any message or offer from the client is the domain's answer to a waiting outreach.
+func _end_outreach(client_name: String) -> void:
+	var changed: bool = false
+	for client_id in _client_order:
+		if _clients[client_id]["name"] == client_name and _clients[client_id]["pending"]:
+			_clients[client_id]["pending"] = false
+			changed = true
+	if changed:
+		_sync_messages()
+
+
+## Pushes clients, sections and projects into Mensajes, if it is open.
+func _sync_messages() -> void:
+	if _app_node != null and _current_app == &"chateo" and _app_node.has_method(&"set_messaging"):
+		_app_node.call(&"set_messaging", {
+			"sections": get_message_sections(), "hint": _sections_hint(),
+			"clients": get_clients(), "projects": get_contracts(),
+		})
 
 
 ## Marks a Chateo message read or unread.
@@ -315,6 +486,7 @@ func show_contract_offer(offer_id: StringName, client_name: String, summary: Str
 		"policy_match": false if is_new else _offers[offer_id].get("policy_match", false),
 		"seq": _next_seq() if is_new else _offers[offer_id]["seq"],
 	}
+	_end_outreach(_offers[offer_id]["client"])
 	_sync_app()
 	if is_new:
 		_notify(&"chateo", "Nueva oferta · %s" % _offers[offer_id]["client"], _offers[offer_id]["summary"])
@@ -404,6 +576,7 @@ func set_company_stage(stage: StringName) -> void:
 		push_warning("Phone.set_company_stage: unknown stage '%s'; shown as received." % stage)
 	_stage = stage
 	_sync_team()
+	_sync_messages()   # Redactar / Solicitudes depend on the stage (#176)
 
 
 ## Shows (or replaces) a candidate of the day. [param role]: `&"development"`,
@@ -754,6 +927,8 @@ func open_app(app_id: StringName) -> void:
 	if app_id == &"stopify" and _app_node.has_signal(&"play_requested"):
 		_app_node.connect(&"play_requested", func(index: int) -> void: stopify_play_requested.emit(index))
 		_app_node.connect(&"pause_requested", func() -> void: stopify_pause_requested.emit())
+	if _app_node.has_signal(&"outreach_requested"):
+		_app_node.connect(&"outreach_requested", _on_outreach_requested)
 	if _app_node.has_signal(&"reply_requested"):
 		_app_node.connect(&"reply_requested", _on_reply_requested)
 	if _app_node.has_signal(&"profile_submitted"):
@@ -1128,6 +1303,7 @@ func _sync_contracts() -> void:
 	if _app_node != null and _current_app == contracts_app and _app_node.has_method(&"set_contracts"):
 		_app_node.call(&"set_contracts", get_contract_offers(), get_contracts())
 	_sync_team()   # project names and states are part of the team view
+	_sync_messages()   # and of the client groups in Mensajes (#176)
 
 
 ## Pushes the team state into the app that hosts the team view, if it is open.

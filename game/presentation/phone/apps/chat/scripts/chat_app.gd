@@ -4,9 +4,18 @@ extends Control
 ## - Crews (`mode = &"crews"`): the team chat, a corporate parody. Light office
 ##   theme, decorative tabs, presence dots and messages shown as posts (author,
 ##   text, "+1", "Visto por n"). Team messages only, satire; no offers.
-## - Chateo (`mode = &"chateo"`): a messenger for clients. Dark teal theme, doodle
-##   chat wallpaper, flat list with dividers and green counters, bubbles with a
-##   tail; contract offers appear inside the client's conversation.
+## - Mensajes (`mode = &"chateo"`, the id did not change when the team renamed the app
+##   on 2026-12-01, #176): a messenger for clients. Dark teal theme, doodle chat
+##   wallpaper, flat list with dividers and green counters, bubbles with a tail;
+##   contract offers appear inside the client's conversation. Three sections, as the
+##   phone says for the stage ([method set_messaging]): Redactar (write to new and old
+##   clients), Chats (threads grouped by client, with the client's projects nested
+##   under it) and Solicitudes de mensajes (clients who wrote first).
+##   Comments of 2/12 (R5): the organization stays; the look follows the shared palette
+##   (brand purple, one action green, thin borders, no yellow focus); Redactar and
+##   Solicitudes leave out clients you already talk to; there is no "Contratos" item in
+##   Chats and no visible waiting state ("Enviando…"); an unread chat shows only its
+##   counter, never what arrived; answers can arrive at any moment.
 ## Opening a conversation reports its unread messages; nothing is marked read here.
 ## Accept / reject only emit intents and the card waits pending.
 ## Either app can host the contracts view (#135): the phone calls [method set_contracts]
@@ -36,6 +45,9 @@ signal policy_toggle_requested(policy_id: StringName, enabled: bool)
 signal meeting_attend_requested(meeting_id: StringName)
 signal meeting_skip_requested(meeting_id: StringName)
 signal meeting_delegate_requested(meeting_id: StringName)
+## Mensajes: the player pressed "Enviar" in Redactar or "Ofrecer servicios" in a
+## client's chat (#176). The phone adds the message and the client waits.
+signal outreach_requested(client_id: StringName)
 
 const ContractCard = preload("res://game/presentation/phone/apps/contracts/scripts/contract_card.gd")
 const CONTRACTS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/contracts/contracts_view.tscn")
@@ -63,19 +75,39 @@ const THEMES: Dictionary = {
 		"row": Color(1, 1, 1), "row_unread": Color(0.96, 0.95, 1.0), "row_border": Color(0.122, 0.098, 0.165),
 		"badge": Color(0.357, 0.373, 0.78), "badge_text": Color(1, 1, 1), "header_h": 128.0,
 	},
-	&"chateo": {
-		"bg": Color(0.05, 0.12, 0.14), "header": Color(0.07, 0.42, 0.46), "header_text": Color(1, 1, 1),
-		"sub": Color(0.78, 0.95, 0.95), "text": Color(1, 1, 1), "muted": Color(0.62, 0.74, 0.76),
-		"row": Color(0, 0, 0, 0), "row_unread": Color(1, 1, 1, 0.05), "row_border": Color(1, 1, 1, 0.1),
-		"badge": Color(0.298, 0.765, 0.353), "badge_text": Color(0.05, 0.12, 0.14), "header_h": 92.0,
+	&"chateo": {   # shared palette (decision of 2/12)
+		"bg": Palette.BACKGROUND, "header": Palette.PANEL, "header_text": Palette.TEXT,
+		"sub": Palette.TEXT_MUTED, "text": Palette.TEXT, "muted": Palette.TEXT_MUTED,
+		"row": Color(0, 0, 0, 0), "row_unread": Color(1, 1, 1, 0.05), "row_border": Palette.PANEL_BORDER,
+		"badge": Palette.BUTTON, "badge_text": Palette.TEXT, "header_h": 130.0,
 	},
+}
+## Tab text of each Mensajes section (#176).
+const SECTION_NAMES: Dictionary[StringName, String] = {
+	&"compose": "Redactar", &"chats": "Chats", &"requests": "Solicitudes",
+}
+## Counter on each Mensajes tab: text size, round badge diameter and gap to the tab edge.
+const TAB_BADGE_FONT := 16
+const TAB_BADGE_SIZE := 26
+const TAB_BADGE_GAP := 4
+## Mensajes: thin light focus and selection border (shared palette of 2/12).
+const FOCUS_BORDER := 2
+## Mensajes: bubbles of the client and of the player.
+const IN_BUBBLE := Palette.PANEL_BORDER
+const OUT_BUBBLE := Palette.BUTTON_PRESSED
+## Project row nested under a client in Chats: lowest height and vertical padding.
+const PROJECT_ROW_MIN_H := 66.0
+const PROJECT_ROW_PAD := 8.0
+const SECTION_TIPS: Dictionary[StringName, String] = {
+	&"compose": "Redactar mensaje nuevo: ofrece tus servicios a un cliente",
+	&"chats": "Tus chats, agrupados por cliente, con sus proyectos",
+	&"requests": "Solicitudes de mensajes: clientes que te escriben primero",
 }
 
 ## &"crews" (team, satire) or &"chateo" (clients + offers).
 @export var mode: StringName = &"crews"
-## Currency shown before the payment; the GCD keeps currencies unnamed.
-## # PROVISIONAL (R5: currency name / symbol)
-@export var currency_prefix: String = "$ "
+## Currency written after every amount. The GDD names it (p. 15: "80 lucas"), as the team view.
+@export var currency_suffix: String = " lucas"
 ## Turns off the entry animation of new items.
 @export var reduce_motion: bool = false
 
@@ -106,6 +138,20 @@ var _has_meetings: bool = false
 var _meetings_open: bool = false
 var _meetings_state: Dictionary = {}
 var _meetings_summary: Label = null
+# Mensajes (#176)
+var _sections: Array[StringName] = [&"chats"]
+var _section: StringName = &"chats"
+var _section_hint: String = ""
+var _clients: Array = []    # the phone's get_clients()
+var _projects: Array = []   # the phone's get_contracts()
+var _section_bar: HBoxContainer = null
+var _section_tabs: Dictionary[StringName, Button] = {}
+var _compose_rows: Dictionary[StringName, Control] = {}
+var _project_rows: Dictionary[StringName, Button] = {}
+var _outreach_bar: PanelContainer = null
+var _outreach_status: Label
+var _outreach_send: Button
+var _chat_key: String = ""   # open thread and its size, to scroll to the newest message
 
 var _title: Label
 var _subtitle: Label
@@ -304,6 +350,63 @@ func is_meetings_open() -> bool:
 	return _meetings_open
 
 
+# --- Mensajes: sections, clients and projects (#176) ------------------------------
+
+## Mensajes state from the phone: {sections (visible, in tab order), hint (why a section
+## is missing), clients (get_clients()), projects (get_contracts())}.
+func set_messaging(state: Dictionary) -> void:
+	_sections.assign(state.get("sections", [&"chats"]))
+	_section_hint = state.get("hint", "")
+	_clients = state.get("clients", [])
+	_projects = state.get("projects", [])
+	if not _sections.has(_section):
+		_section = &"chats"
+	if is_node_ready():
+		_rebuild()
+
+
+## Shows [param section] of the list (`&"compose"`, `&"chats"`, `&"requests"`); one that
+## the stage hides opens Chats. Leaves any open conversation or hosted view.
+func open_section(section: StringName) -> void:
+	_section = section if _sections.has(section) else &"chats"
+	_open_sender = ""
+	_contracts_open = false
+	_team_open = false
+	_meetings_open = false
+	_rebuild()
+
+
+func get_section() -> StringName:
+	return _section
+
+
+## Sections shown now, in tab order.
+func get_sections() -> Array[StringName]:
+	return _sections.duplicate()
+
+
+## Row of a client in Redactar (null if not shown).
+func get_compose_row(client_id: StringName) -> Control:
+	var row: Control = _compose_rows.get(client_id, null)
+	return row if is_instance_valid(row) else null
+
+
+func get_compose_button(client_id: StringName) -> Button:
+	var row: Control = get_compose_row(client_id)
+	return row.find_child("Send", true, false) as Button if row != null else null
+
+
+## "Ofrecer servicios" at the bottom of a known client's chat.
+func get_outreach_button() -> Button:
+	return _outreach_send
+
+
+## Row of a project nested under its client in Chats (null if not shown).
+func get_project_row(project_id: StringName) -> Button:
+	var row: Button = _project_rows.get(project_id, null)
+	return row if is_instance_valid(row) else null
+
+
 ## Back inside the app: from a conversation or the contracts view to the list. false
 ## on the list.
 func handle_back() -> bool:
@@ -358,13 +461,17 @@ func get_conversation_row(sender: String) -> Button:
 	return row if is_instance_valid(row) else null
 
 
-## Conversations, most recent first: {sender, last_body, unread, count, offers}.
+## Conversations, most recent first: {sender, last_body, unread, count, offers, request}.
+## [code]request[/code] (Mensajes): the client wrote first, the player has not written
+## back and has no project with them.
 func get_conversations() -> Array[Dictionary]:
 	var by_sender: Dictionary[String, Dictionary] = {}
+	var project_clients: Dictionary = _project_clients()
 	for item in _items():
 		var sender: String = item["sender"]
 		if not by_sender.has(sender):
-			by_sender[sender] = {"sender": sender, "last_body": "", "unread": 0, "count": 0, "offers": 0, "last_seq": -1}
+			by_sender[sender] = {"sender": sender, "last_body": "", "unread": 0, "count": 0, "offers": 0, "last_seq": -1,
+				"request": false, "mine": false}
 		var entry: Dictionary = by_sender[sender]
 		if item["seq"] > entry["last_seq"]:
 			entry["last_seq"] = item["seq"]
@@ -373,8 +480,16 @@ func get_conversations() -> Array[Dictionary]:
 			entry["count"] += 1
 			if item["unread"]:
 				entry["unread"] += 1
+			entry["request"] = entry["request"] or item["data"].get("request", false)
+			entry["mine"] = entry["mine"] or item["data"].get("from_player", false)
+			# Any earlier message that is not a request means you already talk (2/12).
+			entry["talked"] = entry.get("talked", false) or not item["data"].get("request", false)
 		elif not item["pending"]:
 			entry["offers"] += 1
+	for entry in by_sender.values():
+		entry["request"] = entry["request"] and not entry["mine"] and not entry.get("talked", false) and not project_clients.has(entry["sender"])
+		entry.erase("mine")
+		entry.erase("talked")
 	var list: Array[Dictionary] = []
 	list.assign(by_sender.values())
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["last_seq"] > b["last_seq"])
@@ -411,11 +526,35 @@ func _items() -> Array[Dictionary]:
 	return items
 
 
+## A conversation can be open for a sender with messages or offers and, in Mensajes,
+## for a client with projects or listed by the domain (an empty thread to write in).
 func _has_sender(sender: String) -> bool:
 	for item in _items():
 		if item["sender"] == sender:
 			return true
-	return false
+	return _project_clients().has(sender) or not _client_by_name(sender).is_empty()
+
+
+## Client names with at least one project (Mensajes).
+func _project_clients() -> Dictionary:
+	var names: Dictionary = {}
+	for project in _projects:
+		names[project["client"]] = true
+	return names
+
+
+func _client_by_name(client_name: String) -> Dictionary:
+	for client in _clients:
+		if client["name"] == client_name:
+			return client
+	return {}
+
+
+func _client_by_id(client_id: StringName) -> Dictionary:
+	for client in _clients:
+		if client["id"] == client_id:
+			return client
+	return {}
 
 
 func _accent() -> Color:
@@ -452,8 +591,8 @@ func _build() -> void:
 	header.custom_minimum_size = Vector2(0, header_h)
 	var header_style := StyleBoxFlat.new()
 	header_style.bg_color = _t["header"]
-	header_style.border_width_bottom = 4
-	header_style.border_color = Palette.OUTLINE
+	header_style.border_width_bottom = 4 if mode == &"crews" else 2
+	header_style.border_color = Palette.OUTLINE if mode == &"crews" else Palette.PANEL_BORDER
 	header_style.content_margin_left = 14
 	header_style.content_margin_right = 14
 	header_style.content_margin_top = 10
@@ -473,8 +612,14 @@ func _build() -> void:
 	_back.text = ""
 	var back_tint: Color = Color(0, 0, 0, 0.06) if mode == &"crews" else Color(1, 1, 1, 0.12)
 	for state in [&"normal", &"hover", &"pressed", &"focus"]:
-		var style := _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), 3 if state != &"focus" else 4,
-			Palette.BRAND_YELLOW if state == &"focus" else (Palette.OUTLINE if mode == &"crews" else Color(1, 1, 1, 0.35)), 26, 0, 0)
+		var style: StyleBoxFlat
+		if mode == &"crews":
+			style = _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), 3 if state != &"focus" else 4,
+				Palette.BRAND_YELLOW if state == &"focus" else Palette.OUTLINE, 26, 0, 0)
+		elif state == &"focus":
+			style = _focus_box(26)
+		else:
+			style = _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), 1, Palette.PANEL_BORDER, 26, 0, 0)
 		_back.add_theme_stylebox_override(state, style)
 	_back.draw.connect(_draw_back_chevron)   # drawn, so it is exactly centered
 	_back.pressed.connect(handle_back)
@@ -502,7 +647,7 @@ func _build() -> void:
 	_badge.name = "UnreadBadge"
 	_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_badge.custom_minimum_size = Vector2(38, 38)
-	_badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3, Palette.OUTLINE, 19, 0, 10))
+	_badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3 if mode == &"crews" else 0, Palette.OUTLINE, 19, 0, 10))
 	row.add_child(_badge)
 	_badge_label = _label("", 19, _t["badge_text"], true)
 	_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -525,6 +670,8 @@ func _build() -> void:
 			underline.color = CREWS if active else Color(0, 0, 0, 0)
 			holder.add_child(underline)
 			_tabs.add_child(holder)
+	else:
+		_build_section_bar(column)
 
 	_scroll = _make_scroll("ListScroll", header_h)
 	_list = _make_column(_scroll, "List", 10 if mode == &"crews" else 0, 14 if mode == &"crews" else 0)
@@ -533,6 +680,183 @@ func _build() -> void:
 	_chat = _make_column(_chat_scroll, "Chat", 12, 14)
 	_build_composer()
 	_build_reply_panel()
+	if mode == &"chateo":
+		_build_outreach_bar()
+
+
+## Mensajes: the real tabs Redactar · Chats · Solicitudes (#176). Hidden by stage as the
+## phone says; each one with a counter of unread chats in it.
+func _build_section_bar(column: VBoxContainer) -> void:
+	_section_bar = HBoxContainer.new()
+	_section_bar.name = "Sections"
+	_section_bar.add_theme_constant_override(&"separation", 4)
+	column.add_child(_section_bar)
+	for section in SECTION_NAMES:
+		var tab := Button.new()
+		tab.name = "Tab_%s" % section
+		tab.text = SECTION_NAMES[section]
+		tab.tooltip_text = SECTION_TIPS[section]
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.custom_minimum_size = Vector2(0, 42)
+		tab.focus_mode = Control.FOCUS_ALL
+		tab.add_theme_font_size_override(&"font_size", 17)
+		tab.pressed.connect(open_section.bind(section))
+		# Counter right after the tab text, vertically centered; text and counter are
+		# centered together (see _refresh_sections), so it never covers the text.
+		var badge := PanelContainer.new()
+		badge.name = "Count"
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.custom_minimum_size = Vector2(TAB_BADGE_SIZE, TAB_BADGE_SIZE)
+		badge.set_anchors_preset(Control.PRESET_CENTER)
+		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 0, _t["badge"], TAB_BADGE_SIZE >> 1, 0, 6))
+		var count := _label("", TAB_BADGE_FONT, _t["badge_text"], true)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_child(count)
+		tab.add_child(badge)
+		_section_bar.add_child(tab)
+		_section_tabs[section] = tab
+
+
+## Visible tabs, the active one underlined and bold, and their counters.
+func _refresh_sections() -> void:
+	if _section_bar == null:
+		return
+	var counts: Dictionary[StringName, int] = {&"compose": 0, &"chats": 0, &"requests": 0}
+	for conversation in _section_conversations(&"chats"):
+		counts[&"chats"] += conversation["unread"]
+	for conversation in _section_conversations(&"requests"):
+		counts[&"requests"] += conversation["unread"]
+	for section in _section_tabs:
+		var tab: Button = _section_tabs[section]
+		tab.visible = _sections.has(section)
+		var active: bool = section == _section
+		tab.theme_type_variation = &"BoldLabel" if active else &""
+		var badge: PanelContainer = tab.get_node("Count")
+		badge.visible = counts[section] > 0
+		(badge.get_child(0) as Label).text = str(counts[section])
+		# Room for the counter on the right of the content area: the text, centered in
+		# what is left, starts where the group "text + gap + counter" would start.
+		var badge_size: Vector2 = badge.get_combined_minimum_size()
+		var room: float = badge_size.x + TAB_BADGE_GAP if badge.visible else 0.0
+		var text_w: float = tab.get_theme_font(&"font").get_string_size(tab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tab.get_theme_font_size(&"font_size")).x
+		var half: float = (text_w + room) * 0.5
+		badge.offset_left = half - badge_size.x
+		badge.offset_right = half
+		badge.offset_top = -badge_size.y * 0.5
+		badge.offset_bottom = badge_size.y * 0.5
+		for state in [&"normal", &"hover", &"pressed"]:
+			var style := StyleBoxFlat.new()
+			style.content_margin_left = 0
+			style.content_margin_right = room
+			style.bg_color = Color(1, 1, 1, 0.14 if state != &"normal" else (0.08 if active else 0.0))
+			style.border_width_bottom = FOCUS_BORDER   # the open tab: thin light underline
+			style.border_color = Palette.TEXT_MUTED if active else Color(0, 0, 0, 0)
+			style.set_corner_radius_all(8)
+			style.corner_radius_bottom_left = 0
+			style.corner_radius_bottom_right = 0
+			tab.add_theme_stylebox_override(state, style)
+		tab.add_theme_stylebox_override(&"focus", _focus_box(8))
+		var ink: Color = Palette.TEXT if active else _t["sub"]
+		for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
+			tab.add_theme_color_override(color_name, ink)
+
+
+## Conversations of a Mensajes section: Solicitudes holds the requests; Chats holds the
+## rest (and the requests too while the stage hides Solicitudes).
+func _section_conversations(section: StringName) -> Array[Dictionary]:
+	var requests_shown: bool = _sections.has(&"requests")
+	var list: Array[Dictionary] = []
+	for conversation in get_conversations():
+		var is_request: bool = conversation["request"] and requests_shown
+		if (section == &"requests") == is_request:
+			list.append(conversation)
+	return list
+
+
+## Bottom bar of a known client's chat: the relationship in text and "Ofrecer servicios"
+## (a retry with an old client, or the first message to a new one).
+func _build_outreach_bar() -> void:
+	_outreach_bar = PanelContainer.new()
+	_outreach_bar.name = "OutreachBar"
+	_outreach_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_outreach_bar.offset_left = 10
+	_outreach_bar.offset_right = -10
+	_outreach_bar.offset_bottom = -8
+	_outreach_bar.offset_top = -8
+	_outreach_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_outreach_bar.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, 2, Palette.PANEL_BORDER, 18, 10, 14))
+	_outreach_bar.hide()
+	add_child(_outreach_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 12)
+	_outreach_bar.add_child(row)
+	_outreach_status = _label("", 16, _t["sub"], false)
+	_outreach_status.name = "OutreachStatus"
+	_outreach_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_outreach_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_outreach_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_outreach_status)
+	_outreach_send = _pill_button("OutreachSend", "Ofrecer servicios")
+	_outreach_send.tooltip_text = "Enviar otra vez una oferta de servicios a este cliente"
+	_outreach_send.pressed.connect(func() -> void:
+		var client: Dictionary = _client_by_name(_open_sender)
+		if not client.is_empty():
+			_request_outreach(client["id"], false))
+	row.add_child(_outreach_send)
+
+
+## Action pill button of Mensajes (Enviar, Ofrecer servicios): the one action green.
+func _pill_button(node_name: String, text: String) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.custom_minimum_size = Vector2(112, 52)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.focus_mode = Control.FOCUS_ALL
+	button.theme_type_variation = &"BoldLabel"
+	button.add_theme_font_size_override(&"font_size", 19)
+	for state in [&"normal", &"hover", &"pressed", &"disabled"]:
+		var fill: Color = Palette.BUTTON
+		if state == &"hover":
+			fill = Palette.BUTTON_HOVER
+		elif state == &"pressed":
+			fill = Palette.BUTTON_PRESSED
+		elif state == &"disabled":
+			fill = Color(1, 1, 1, 0.1)
+		button.add_theme_stylebox_override(state, _box(fill, 0, fill, 26, 4, 16))
+	button.add_theme_stylebox_override(&"focus", _focus_box(26, 4, 16))
+	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
+		button.add_theme_color_override(color_name, Palette.TEXT)
+	button.add_theme_color_override(&"font_disabled_color", _t["sub"])
+	return button
+
+
+## Asks to offer services to a client (once while it waits). From Redactar the thread
+## opens, so the player sees the message and, later, the answer.
+func _request_outreach(client_id: StringName, open_thread: bool) -> void:
+	var client: Dictionary = _client_by_id(client_id)
+	if client.is_empty() or client["pending"]:
+		return
+	outreach_requested.emit(client_id)
+	if open_thread:
+		open_conversation(client["name"])
+
+
+## The outreach bar replaces the disabled composer in the chat of a client the domain
+## listed (and gives way to the reply options when there are some).
+func _refresh_outreach(in_chat: bool, reply_target: StringName) -> void:
+	if _outreach_bar == null:
+		return
+	var client: Dictionary = _client_by_name(_open_sender) if in_chat and reply_target == &"" else {}
+	_outreach_bar.visible = not client.is_empty()
+	if client.is_empty():
+		return
+	_composer.visible = false
+	_outreach_status.text = client["status_text"]
+	_outreach_send.disabled = client["pending"]   # no waiting text (comment of 2/12)
+	_outreach_send.text = "Ofrecer servicios"
+	_chat_scroll.offset_bottom = -100
 
 
 ## Up to 3 reply options at the bottom of the conversation (no free typing).
@@ -545,8 +869,10 @@ func _build_reply_panel() -> void:
 	_reply_panel.offset_bottom = -8
 	_reply_panel.offset_top = -8
 	_reply_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # grows up from the bottom edge
-	var bg: Color = Color(1, 1, 1) if mode == &"crews" else Color(0.08, 0.2, 0.23)
-	_reply_panel.add_theme_stylebox_override(&"panel", _box(bg, 3, Palette.OUTLINE, 16, 10, 12))
+	if mode == &"crews":
+		_reply_panel.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), 3, Palette.OUTLINE, 16, 10, 12))
+	else:
+		_reply_panel.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, 2, Palette.PANEL_BORDER, 16, 10, 12))
 	add_child(_reply_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 8)
@@ -559,11 +885,14 @@ func _build_reply_panel() -> void:
 	column.add_child(_reply_buttons)
 
 
-## The newest message in the open conversation that has reply options.
+## The newest message in the open conversation that has reply options. In Mensajes a
+## chosen option leaves at once: there is no visible "Enviando…" (comment of 2/12).
 func _reply_target() -> StringName:
 	var best: StringName = &""
 	var best_seq: int = -1
 	for message in _messages:
+		if mode == &"chateo" and _replies.get(message["id"], {}).get("pending", -1) >= 0:
+			continue
 		if message["sender"] == _open_sender and _replies.has(message["id"]) and message["seq"] > best_seq:
 			best = message["id"]
 			best_seq = message["seq"]
@@ -575,8 +904,10 @@ func _refresh_replies(in_chat: bool) -> void:
 	var target: StringName = _reply_target() if in_chat else &""
 	_reply_panel.visible = target != &""
 	_composer.visible = in_chat and target == &""
+	_refresh_outreach(in_chat, target)
 	if target == &"":
-		_chat_scroll.offset_bottom = -78
+		if _outreach_bar == null or not _outreach_bar.visible:
+			_chat_scroll.offset_bottom = -78
 		return
 	var entry: Dictionary = _replies[target]
 	var options: PackedStringArray = entry["options"]
@@ -598,8 +929,8 @@ func _refresh_replies(in_chat: bool) -> void:
 			fill = Color(0.93, 0.93, 1.0) if not chosen else CREWS
 			ink = CREWS if not chosen else Color.WHITE
 		else:
-			fill = Color(1, 1, 1, 0.08) if not chosen else CHATEO
-			ink = Color.WHITE
+			fill = Color(1, 1, 1, 0.08) if not chosen else Palette.BUTTON
+			ink = Palette.TEXT
 		var radius: int = 12 if crews else 24
 		for state in [&"normal", &"hover", &"pressed", &"disabled"]:
 			var bg: Color = fill
@@ -607,8 +938,8 @@ func _refresh_replies(in_chat: bool) -> void:
 				bg = fill.lightened(0.08) if not crews else Color(0.86, 0.86, 1.0)
 			elif state == &"disabled" and not chosen:
 				bg = Color(fill, fill.a * 0.5)
-			button.add_theme_stylebox_override(state, _box(bg, 3, Palette.OUTLINE if crews else (CHATEO if not chosen else Palette.OUTLINE), radius, 6, 14))
-		button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, radius, 6, 14))
+			button.add_theme_stylebox_override(state, _box(bg, 3 if crews else 1, Palette.OUTLINE if crews else Palette.PANEL_BORDER, radius, 6, 14))
+		button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, radius, 6, 14) if crews else _focus_box(radius, 6, 14))
 		for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
 			button.add_theme_color_override(color_name, ink if not (color_name == &"font_disabled_color" and not chosen) else Color(ink, 0.5))
 		button.add_theme_font_size_override(&"font_size", 19)
@@ -661,8 +992,10 @@ func _build_composer() -> void:
 	_composer.offset_left = 12
 	_composer.offset_right = -12
 	_composer.offset_bottom = -8
-	var bg: Color = Color(1, 1, 1) if mode == &"crews" else Color(0.1, 0.2, 0.23)
-	_composer.add_theme_stylebox_override(&"panel", _box(bg, 3, Palette.OUTLINE, 12 if mode == &"crews" else 30, 6, 18))
+	if mode == &"crews":
+		_composer.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), 3, Palette.OUTLINE, 12, 6, 18))
+	else:
+		_composer.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, 2, Palette.PANEL_BORDER, 30, 6, 18))
 	add_child(_composer)
 	var hint := _label("Iniciar una publicación (desactivado)" if mode == &"crews" else "Responder no está disponible", 18, _t["muted"], false)
 	hint.name = "ComposerHint"
@@ -692,7 +1025,7 @@ func _rebuild() -> void:
 	var unread: int = get_unread_total()
 	_badge.visible = unread > 0 and not in_chat and not hosted
 	_badge_label.text = str(unread)
-	var chats: int = get_conversations().size()
+	var chats: int = (_client_groups() if mode == &"chateo" else get_conversations()).size()
 	var noun: String = "chat" if chats == 1 else "chats"
 	if mode == &"crews":
 		if in_chat:
@@ -703,10 +1036,17 @@ func _rebuild() -> void:
 			_subtitle.text = "Estado: No molestar (nadie lo respeta)"
 		if _tabs != null:
 			_tabs.visible = not in_chat and not hosted
-		_set_header_height(92.0 if in_chat or hosted else float(_t["header_h"]))   # no empty band without tabs
 	else:
-		_title.text = _open_sender if in_chat else "Chateo"
-		_subtitle.text = "en línea" if in_chat else "Clientes · %d %s" % [chats, noun]
+		var client: Dictionary = _client_by_name(_open_sender) if in_chat else {}
+		_title.text = _open_sender if in_chat else "Mensajes"
+		if in_chat:
+			_subtitle.text = client["relationship_text"] if not client.is_empty() else "en línea"
+		else:
+			_subtitle.text = "Clientes · %d %s" % [chats, noun]
+		if _section_bar != null:
+			_section_bar.visible = not in_chat and not hosted
+		_refresh_sections()
+	_set_header_height(92.0 if in_chat or hosted else float(_t["header_h"]))   # no empty band without tabs
 	if _contracts_open:
 		_title.text = "Contratos"
 		_subtitle.text = _contracts_text()
@@ -720,6 +1060,8 @@ func _rebuild() -> void:
 	_clear(_list)
 	_clear(_chat)
 	_rows.clear()
+	_compose_rows.clear()
+	_project_rows.clear()
 	_contracts_summary = null
 	_contracts_near = null
 	_team_summary = null
@@ -730,6 +1072,23 @@ func _rebuild() -> void:
 		_build_list()
 	_refresh_replies(in_chat)
 	_animate_new(_chat if in_chat else _list)
+	# Mensajes: a thread opens on its newest message and follows new ones (the answer to
+	# an outreach and its offer arrive at the bottom).
+	var chat_key: String = "%s:%d" % [_open_sender, _chat.get_child_count()] if in_chat else ""
+	if mode == &"chateo" and in_chat and chat_key != _chat_key:
+		_scroll_chat_to_end.call_deferred()
+	_chat_key = chat_key
+
+
+func _scroll_chat_to_end() -> void:
+	# The column has its final height after a frame; a connection (not an await) dies
+	# with the app if it is freed first.
+	if is_inside_tree() and not get_tree().process_frame.is_connected(_scroll_now):
+		get_tree().process_frame.connect(_scroll_now, CONNECT_ONE_SHOT)
+
+
+func _scroll_now() -> void:
+	_chat_scroll.scroll_vertical = int(_chat_scroll.get_v_scroll_bar().max_value)
 
 
 func _set_header_height(h: float) -> void:
@@ -751,7 +1110,7 @@ func _set_header_height(h: float) -> void:
 
 func _build_contracts_view() -> void:
 	_contracts_view = CONTRACTS_VIEW.instantiate()
-	_contracts_view.currency_prefix = currency_prefix
+	_contracts_view.currency_suffix = currency_suffix
 	_contracts_view.ink = _t["text"]
 	_contracts_view.focus_fallback = _back
 	_contracts_view.hide()
@@ -978,26 +1337,249 @@ func _draw_contract_icon(icon: Control) -> void:
 
 
 func _build_list() -> void:
+	var messages: bool = mode == &"chateo"
+	if messages and _section == &"compose":
+		_build_compose()
+		return
+	if messages and _section == &"requests":
+		_build_requests()
+		return
+	if messages and not _section_hint.is_empty():
+		var hint := _note(_section_hint)
+		hint.get_child(0).name = "SectionHint"
+		_list.add_child(hint)
 	if _has_meetings and not _meetings_state.get("meetings", []).is_empty():
 		_list.add_child(_meetings_row())
 	if _has_team:
 		_list.add_child(_team_row())
-	if _has_contracts:
+	if _has_contracts and not messages:   # Mensajes: no Contratos item (comment of 2/12)
 		_list.add_child(_contracts_row())
-	var conversations: Array[Dictionary] = get_conversations()
+	var conversations: Array[Dictionary] = _client_groups() if messages else get_conversations()
 	if conversations.is_empty():
 		var art := Control.new()
 		art.name = "EmptyArt"
 		art.custom_minimum_size = Vector2(0, 170)
 		art.draw.connect(_draw_empty_art.bind(art))
 		_list.add_child(art)
-		var empty := _label("Tu equipo está en silencio. Sospechoso." if mode == &"crews" else "Ningún cliente te escribe. Todavía.", 20, _t["muted"], false)
+		var text: String = "Tu equipo está en silencio. Sospechoso."
+		if messages:
+			text = "Ningún cliente te escribe. Todavía." + (" Prueba en Redactar." if _sections.has(&"compose") else "")
+		var empty := _label(text, 20, _t["muted"], false)
 		empty.name = "Empty"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_list.add_child(empty)
 	for conversation in conversations:
+		_list.add_child(_client_group(conversation) if messages else _conversation_row(conversation))
+
+
+## Chats of Mensajes: the conversations of the section plus the clients that only have
+## projects (no messages yet), at the end.
+func _client_groups() -> Array[Dictionary]:
+	var list: Array[Dictionary] = _section_conversations(&"chats")
+	var listed: Dictionary = {}
+	for conversation in list:
+		listed[conversation["sender"]] = true
+	for project in _projects:
+		var client: String = project["client"]
+		if not listed.has(client):
+			listed[client] = true
+			list.append({"sender": client, "last_body": "Sin mensajes todavía", "unread": 0, "count": 0, "offers": 0,
+				"last_seq": -1, "request": false})
+	return list
+
+
+## A client's chat row with its projects nested under it (state and deadline).
+func _client_group(conversation: Dictionary) -> VBoxContainer:
+	var group := VBoxContainer.new()
+	group.name = "Client%d" % _rows.size()
+	group.add_theme_constant_override(&"separation", 0)
+	var row: Button = _conversation_row(conversation)
+	group.add_child(row)
+	var count: int = 0
+	for project in _projects:
+		if project["client"] == conversation["sender"]:
+			group.add_child(_project_row(project))
+			count += 1
+	group.set_meta(&"anim_key", "%s:%d" % [row.get_meta(&"anim_key"), count])
+	row.remove_meta(&"anim_key")
+	return group
+
+
+## One project under its client: brief, deadline and state, as received (#135 states).
+func _project_row(project: Dictionary) -> Button:
+	var row := Button.new()
+	row.name = "Project_%s" % project["id"]
+	_project_rows[project["id"]] = row
+	row.custom_minimum_size = Vector2(0, PROJECT_ROW_MIN_H)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.clip_contents = true
+	row.focus_mode = Control.FOCUS_ALL
+	row.tooltip_text = "Ver el proyecto en Contratos" if _contracts_view != null else "Abrir el chat del cliente"
+	for state in [&"normal", &"hover", &"pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0, 0, 0, 0.18) if state == &"normal" else Color(1, 1, 1, 0.08 if state == &"hover" else 0.12)
+		style.border_width_bottom = 2
+		style.border_color = _t["row_border"]
+		row.add_theme_stylebox_override(state, style)
+	row.add_theme_stylebox_override(&"focus", _focus_box(10))
+	row.pressed.connect(_open_project.bind(project["id"], project["client"]))
+	row.draw.connect(func() -> void:   # tree connector from the client's avatar
+		var x: float = 45.0
+		var mid: float = row.size.y * 0.5
+		row.draw_line(Vector2(x, 0), Vector2(x, mid), Palette.TEXT_MUTED, 2.0, true)
+		row.draw_line(Vector2(x, mid), Vector2(x + 16, mid), Palette.TEXT_MUTED, 2.0, true)
+		row.draw_circle(Vector2(x + 20, mid), 4.0, Palette.TEXT_MUTED, true, -1.0, true))
+	# The name gets the whole width (up to two lines); deadline, state and "Vence pronto"
+	# go on the line below, so a long state never cuts the name.
+	var texts := VBoxContainer.new()
+	texts.name = "Texts"
+	texts.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	texts.offset_left = 74
+	texts.offset_right = -16
+	texts.offset_top = PROJECT_ROW_PAD
+	texts.offset_bottom = -PROJECT_ROW_PAD
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.add_theme_constant_override(&"separation", 2)
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(texts)
+	var summary := _label(project["summary"], 18, _t["text"], true)
+	summary.name = "Summary"
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.max_lines_visible = 2
+	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS   # only past two lines
+	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.add_child(summary)
+	var meta := HFlowContainer.new()   # wraps instead of overlapping on a narrow phone
+	meta.name = "Meta"
+	meta.add_theme_constant_override(&"h_separation", 8)
+	meta.add_theme_constant_override(&"v_separation", 2)
+	meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.add_child(meta)
+	var deadline := _label("Entrega: %s" % project["deadline"], 15, _t["muted"], false)
+	deadline.name = "Deadline"
+	deadline.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	meta.add_child(deadline)
+	var state: StringName = project["state"]
+	var chip := PanelContainer.new()
+	chip.name = "State"
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chip.add_theme_stylebox_override(&"panel", _box(ContractCard.STATE_COLORS.get(state, ContractCard.FINISHED_COLOR), 0, Palette.PANEL_BORDER, 10, 1, 8))
+	chip.add_child(_label(ContractCard.STATE_TEXT.get(state, String(state)), 15, Palette.TEXT, true))
+	meta.add_child(chip)
+	if project.get("near", false):   # told by the text, not by a color
+		var near := _label("Vence pronto", 14, Palette.TEXT, true)
+		near.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		meta.add_child(near)
+	# A Button does not grow with its children: follow the texts' height.
+	var fit := func() -> void:
+		row.custom_minimum_size.y = maxf(PROJECT_ROW_MIN_H, texts.get_combined_minimum_size().y + PROJECT_ROW_PAD * 2)
+	texts.minimum_size_changed.connect(fit)
+	fit.call()
+	return row
+
+
+## A nested project opens the contracts view on its card (#135) when this app hosts it;
+## otherwise the client's chat.
+func _open_project(project_id: StringName, client: String) -> void:
+	if _contracts_view == null:
+		open_conversation(client)
+		return
+	open_contracts()
+	_contracts_view.show_card(ContractCard.CONTRACT, project_id)
+
+
+## Redactar: the clients the domain listed that you have no conversation with yet, new
+## or old, with the relationship in text and "Enviar" (a placeholder offer of services;
+## the domain decides the answer). Clients you already talk to are reached from their
+## chat (comment of 2/12).
+func _build_compose() -> void:
+	_list.add_child(_note("Escríbele a un cliente y ofrécele tus servicios. Él decide si le interesa."))
+	var clients: Array = get_compose_clients()
+	if clients.is_empty():
+		var empty := _label("No tienes a quién escribirle. Todavía.", 20, _t["muted"], false)
+		empty.name = "ComposeEmpty"
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_list.add_child(empty)
+	for client in clients:
+		_list.add_child(_compose_row(client))
+
+
+## Clients listed in Redactar: those with no messages, offers or projects with you.
+func get_compose_clients() -> Array:
+	var known: Dictionary = _project_clients()
+	for item in _items():
+		known[item["sender"]] = true
+	return _clients.filter(func(client: Dictionary) -> bool: return not known.has(client["name"]))
+
+
+func _compose_row(client: Dictionary) -> PanelContainer:
+	var client_id: StringName = client["id"]
+	var pending: bool = client["pending"]
+	var row := PanelContainer.new()
+	row.name = "Compose_%s" % client_id
+	_compose_rows[client_id] = row
+	row.set_meta(&"anim_key", "compose:%s" % client_id)
+	var style := StyleBoxFlat.new()
+	style.bg_color = _t["row"]
+	style.border_width_bottom = 2
+	style.border_color = _t["row_border"]
+	style.content_margin_left = 16
+	style.content_margin_right = 14
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	row.add_theme_stylebox_override(&"panel", style)
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override(&"separation", 12)
+	row.add_child(hbox)
+	hbox.add_child(_avatar(client["name"], 52))
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.add_theme_constant_override(&"separation", 0)
+	hbox.add_child(texts)
+	var name_label := _label(client["name"], 22, _t["text"], true)
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	texts.add_child(name_label)
+	var status := _label(client["status_text"], 16, _t["muted"], false)
+	status.name = "Status"
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	texts.add_child(status)
+	var send := _pill_button("Send", "Enviar")   # no waiting text (comment of 2/12)
+	send.tooltip_text = "Enviar una oferta de servicios a %s" % client["name"]
+	send.disabled = pending
+	send.pressed.connect(_request_outreach.bind(client_id, true))
+	hbox.add_child(send)
+	return row
+
+
+## Solicitudes de mensajes: clients who wrote first asking for a project.
+func _build_requests() -> void:
+	_list.add_child(_note("Clientes que te escriben primero pidiendo un proyecto. Ya no ruegas."))
+	var conversations: Array[Dictionary] = _section_conversations(&"requests")
+	if conversations.is_empty():
+		var empty := _label("Nadie te ha escrito primero. Todavía.", 20, _t["muted"], false)
+		empty.name = "RequestsEmpty"
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_list.add_child(empty)
+	for conversation in conversations:
 		_list.add_child(_conversation_row(conversation))
+
+
+## A muted explanatory line at the top of a Mensajes list.
+func _note(text: String) -> MarginContainer:
+	var margin := MarginContainer.new()
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 16)
+	margin.add_theme_constant_override(&"margin_top", 10)
+	margin.add_theme_constant_override(&"margin_bottom", 10)
+	var label := _label(text, 16, _t["sub"], false)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	margin.add_child(label)
+	return margin
 
 
 func _build_chat() -> void:
@@ -1024,6 +1606,7 @@ func _build_chat() -> void:
 		else:
 			_chat.add_child(_bubble(item["data"], first_bubble))
 			first_bubble = false
+	# Mensajes shows no waiting state: the answer simply arrives later (comment of 2/12).
 
 
 ## Crews: a message as a corporate post (author, text, "+1", "Visto por n").
@@ -1075,7 +1658,7 @@ func _out_bubble(message: Dictionary) -> HBoxContainer:
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.add_theme_constant_override(&"separation", 2)
 	line.add_child(stack)
-	var bubble := _chat_bubble(message, Color(0.8, 0.95, 0.78), Color(0.08, 0.16, 0.1), "ahora · enviado", Color(0.3, 0.45, 0.32), true, true)
+	var bubble := _chat_bubble(message, OUT_BUBBLE, Palette.TEXT, "ahora", Palette.TEXT_MUTED, true, true)
 	stack.add_child(bubble)
 	var reactions := HBoxContainer.new()
 	reactions.alignment = BoxContainer.ALIGNMENT_END
@@ -1096,7 +1679,7 @@ func _bubble(message: Dictionary, first: bool) -> HBoxContainer:
 	var left_gap := Control.new()   # room for the tail
 	left_gap.custom_minimum_size = Vector2(14, 0)
 	line.add_child(left_gap)
-	line.add_child(_chat_bubble(message, Color(0.96, 0.98, 0.96), Color(0.1, 0.12, 0.14), "ahora", Color(0.45, 0.5, 0.52), first, false))
+	line.add_child(_chat_bubble(message, IN_BUBBLE, Palette.TEXT, "ahora", Palette.TEXT_MUTED, first, false))
 	var right_gap := Control.new()   # incoming bubbles never reach the right edge
 	right_gap.custom_minimum_size = Vector2(56, 0)
 	line.add_child(right_gap)
@@ -1109,7 +1692,7 @@ func _chat_bubble(message: Dictionary, fill: Color, ink: Color, time_text: Strin
 	var bubble := PanelContainer.new()
 	bubble.name = "Bubble_%s" % message["id"]
 	bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := _box(fill, 3, Palette.OUTLINE, 16, 10, 14)
+	var style := _box(fill, 0, fill, 16, 10, 14)   # no dark outline (shared palette of 2/12)
 	if tail:
 		if right:
 			style.corner_radius_top_right = 0
@@ -1122,8 +1705,7 @@ func _chat_bubble(message: Dictionary, fill: Color, ink: Color, time_text: Strin
 			var tip: Vector2 = Vector2(w + 13.0, 1.5) if right else Vector2(-13.0, 1.5)
 			var base: Vector2 = Vector2(w - 8.0, 1.5) if right else Vector2(8.0, 1.5)
 			var low: Vector2 = Vector2(w - 1.5, 17.0) if right else Vector2(1.5, 17.0)
-			_smooth_polygon(bubble, PackedVector2Array([tip, base, low + Vector2(-2.0 if right else 2.0, 0)]), fill)
-			bubble.draw_polyline(PackedVector2Array([low, tip, base]), Palette.OUTLINE, 3.0, true))
+			_smooth_polygon(bubble, PackedVector2Array([tip, base, low + Vector2(-2.0 if right else 2.0, 0)]), fill))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 0)
 	bubble.add_child(box)
@@ -1255,7 +1837,7 @@ func _conversation_row(conversation: Dictionary) -> Button:
 			style.border_width_bottom = 2
 			style.border_color = _t["row_border"]
 		row.add_theme_stylebox_override(state, style)
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14, 0, 0))
+	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14, 0, 0) if crews else _focus_box(0))
 	row.pressed.connect(open_conversation.bind(sender))
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1277,6 +1859,8 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	var preview_text: String = conversation["last_body"]
 	if crews and unread > 0:
 		preview_text = "@Tú " + preview_text   # everyone mentions you
+	elif unread > 0:
+		preview_text = ""   # Mensajes: only the counter tells; open the chat to see it (2/12)
 	var preview := _label(preview_text, 18, _t["text"] if unread > 0 else _t["muted"], false)
 	preview.name = "Preview"
 	preview.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1295,19 +1879,19 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	marks.add_theme_constant_override(&"separation", 6)
 	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	side.add_child(marks)
-	if conversation["offers"] > 0:
+	if conversation["offers"] > 0 and unread == 0:   # hidden while unread (comment of 2/12)
 		var tag := PanelContainer.new()
 		tag.name = "OfferTag"
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tag.add_theme_stylebox_override(&"panel", _box(Palette.BRAND_YELLOW, 3, Palette.OUTLINE, 12, 0, 8))
-		tag.add_child(_label("Oferta", 15, Palette.OUTLINE, true))
+		tag.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.08), 1, Palette.TEXT_MUTED, 12, 0, 8))
+		tag.add_child(_label("Oferta", 15, Palette.TEXT_MUTED, true))
 		marks.add_child(tag)
 	if unread > 0:
 		var badge := PanelContainer.new()
 		badge.name = "Badge"
 		badge.custom_minimum_size = Vector2(32, 32)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3, Palette.OUTLINE, 16, 0, 8))
+		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3 if crews else 0, Palette.OUTLINE, 16, 0, 8))
 		var count := _label(str(unread), 18, _t["badge_text"], true)
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		badge.add_child(count)
@@ -1318,7 +1902,8 @@ func _conversation_row(conversation: Dictionary) -> Button:
 ## Offer card shown inside the client's conversation (Chateo).
 func _offer_card(offer: Dictionary) -> PanelContainer:
 	var card := ContractCard.new()
-	card.show_entry(ContractCard.OFFER, offer, currency_prefix)
+	card.quiet_pending = true   # disabled while it waits, no "Enviando…" (comment of 2/12)
+	card.show_entry(ContractCard.OFFER, offer, currency_suffix)
 	card.name = "Offer_%s" % offer["id"]
 	card.set_meta(&"anim_key", "offer:%s" % offer["id"])
 	card.accept_pressed.connect(_on_offer_pressed.bind(true))
@@ -1357,8 +1942,11 @@ func _avatar(sender: String, diameter: int, presence: bool = false) -> PanelCont
 	avatar.custom_minimum_size = Vector2(diameter, diameter)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var color: Color = AVATAR_COLORS[absi(sender.hash()) % AVATAR_COLORS.size()]
-	avatar.add_theme_stylebox_override(&"panel", _box(color, 3, Palette.OUTLINE, diameter >> 1, 0, 0))
+	if mode == &"chateo":   # one muted plate for every client (shared palette of 2/12)
+		avatar.add_theme_stylebox_override(&"panel", _box(Palette.PANEL_BORDER, 0, Palette.PANEL_BORDER, diameter >> 1, 0, 0))
+	else:
+		var color: Color = AVATAR_COLORS[absi(sender.hash()) % AVATAR_COLORS.size()]
+		avatar.add_theme_stylebox_override(&"panel", _box(color, 3, Palette.OUTLINE, diameter >> 1, 0, 0))
 	var letter := _label(sender.left(1).to_upper(), int(diameter * 0.46), Palette.TEXT, true)
 	letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1382,9 +1970,12 @@ func _draw_back_chevron() -> void:
 func _draw_header_logo() -> void:
 	var c: Vector2 = _logo.size * 0.5
 	if not _open_sender.is_empty():
-		var color: Color = AVATAR_COLORS[absi(_open_sender.hash()) % AVATAR_COLORS.size()]
-		_logo.draw_circle(c, 25.0, Palette.OUTLINE, true, -1.0, true)
-		_logo.draw_circle(c, 22.0, color, true, -1.0, true)
+		if mode == &"chateo":
+			_logo.draw_circle(c, 24.0, Palette.PANEL_BORDER, true, -1.0, true)
+		else:
+			var color: Color = AVATAR_COLORS[absi(_open_sender.hash()) % AVATAR_COLORS.size()]
+			_logo.draw_circle(c, 25.0, Palette.OUTLINE, true, -1.0, true)
+			_logo.draw_circle(c, 22.0, color, true, -1.0, true)
 		var font: Font = get_theme_font(&"font", &"BoldLabel")
 		var letter: String = _open_sender.left(1).to_upper()
 		var w: float = font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
@@ -1473,6 +2064,11 @@ func _box(bg: Color, border: int, border_color: Color, radius: int = 16, pad_v: 
 	box.content_margin_right = pad_h if pad_h >= 0 else 14
 	box.anti_aliasing = true
 	return box
+
+
+## Focus of Mensajes: a thin light border, no yellow, no glow, same size.
+func _focus_box(radius: int, pad_v: int = 0, pad_h: int = 0) -> StyleBoxFlat:
+	return _box(Color(0, 0, 0, 0), FOCUS_BORDER, Palette.TEXT_MUTED, radius, pad_v, pad_h)
 
 
 func _one_line(text: String) -> String:
