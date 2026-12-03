@@ -36,12 +36,13 @@ const MAX_WALK_SECONDS: float = 30.0
 const MIN_ENTERPRISE_SLOTS: int = 15
 const FLOOR_HEIGHT: float = 3.2
 const FLOOR_TOLERANCE: float = 0.15
-## Pushing into a wall may leave the capsule this far inside the contact margin.
-const CONTACT_TOLERANCE: float = 0.06
+## A push must end this close to the contact point: not through the wall, not short of it.
+const CONTACT_TOLERANCE: float = 0.1
 
 const STEP: float = 1.0 / 60.0
 const ARRIVE_DISTANCE: float = 0.2
-const PUSH_SECONDS: float = 3.0
+## Long enough to cross the widest open stretch before a wall (about 21 m).
+const PUSH_SECONDS: float = 6.0
 const SETTLE_FRAMES: int = 3
 
 # Walk routes in street coordinates (x, z at the feet). The house door is at x = -24.2.
@@ -65,6 +66,10 @@ const ENTERPRISE_UP: Array[Vector2] = [
 	Vector2(3.0, -8.0), Vector2(-4.95, -8.0), Vector2(-4.95, -14.6), Vector2(-1.0, -14.6),
 	Vector2(-1.0, -12.0), Vector2(-1.0, -8.0), Vector2(10.95, -8.0), Vector2(10.95, -14.6),
 	Vector2(5.0, -14.6),
+]
+const ENTERPRISE_DOWN: Array[Vector2] = [
+	Vector2(10.95, -14.6), Vector2(10.95, -8.0), Vector2(-1.0, -8.0), Vector2(-1.0, -14.6),
+	Vector2(-4.95, -14.6), Vector2(-4.95, -8.0),
 ]
 
 var _failures: Array[String] = []
@@ -225,7 +230,7 @@ func _check_reach(walker: CharacterBody3D, target: Node3D, id: StringName) -> vo
 
 
 func _check_pushes(walker: CharacterBody3D) -> void:
-	# [start, push direction, axis, limit, upper bound?, what must stop the player]
+	# [start, push direction, axis, face of the blocker, blocker ahead on +axis?, blocker]
 	var cases := [
 		[Vector2(-22.0, 11.0), Vector3.BACK, 2, 14.8, true, "house back wall"],
 		[Vector2(-22.0, 11.0), Vector3.RIGHT, 0, -18.2, true, "house side wall"],
@@ -243,9 +248,8 @@ func _check_pushes(walker: CharacterBody3D) -> void:
 		_place(walker, entry[0])
 		_push(walker, entry[1] * WALK_SPEED, PUSH_SECONDS)
 		var value: float = walker.global_position[entry[2]]
-		var bound: float = entry[3] - PLAYER_RADIUS + CONTACT_TOLERANCE if entry[4] else entry[3] + PLAYER_RADIUS - CONTACT_TOLERANCE
-		var stopped: bool = value <= bound if entry[4] else value >= bound
-		_assert(stopped, "the %s stops the player (reached %.2f, limit %.2f)" % [entry[5], value, bound])
+		var contact: float = entry[3] - PLAYER_RADIUS if entry[4] else entry[3] + PLAYER_RADIUS
+		_assert(absf(value - contact) <= CONTACT_TOLERANCE, "the %s stops the player at %.2f (reached %.2f)" % [entry[5], contact, value])
 
 
 func _check_buildings_walkable(walker: CharacterBody3D, targets: Dictionary) -> void:
@@ -263,6 +267,9 @@ func _check_buildings_walkable(walker: CharacterBody3D, targets: Dictionary) -> 
 	var climb := _walk(walker, ENTERPRISE_UP, 90.0)
 	_assert(climb >= 0.0 and absf(walker.global_position.y - 2.0 * FLOOR_HEIGHT) < FLOOR_TOLERANCE,
 		"Enterprise: the stairs reach floor 2 (at %s)" % walker.global_position)
+	var descent := _walk(walker, ENTERPRISE_DOWN, 90.0)
+	_assert(descent >= 0.0 and absf(walker.global_position.y) < FLOOR_TOLERANCE,
+		"Enterprise: the stairs lead back down to the ground floor (at %s)" % walker.global_position)
 
 
 func _check_room_signals(street: Node3D, walker: CharacterBody3D) -> void:

@@ -86,9 +86,17 @@ metadata/spawn_id = &"house"
 
 [node name="Terrain" type="StaticBody3D" parent="Ground"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, -2)
+visible = false
 script = ExtResource("1_box_block")
 size = Vector3(90, 1, 60)
 material = ExtResource("2_grass")
+
+[node name="Grass" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.13, -2)
+script = ExtResource("1_box_block")
+size = Vector3(90, 0.2, 60)
+material = ExtResource("2_grass")
+solid = false
 
 [node name="Road" type="StaticBody3D" parent="Ground"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)

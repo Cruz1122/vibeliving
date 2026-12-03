@@ -31,21 +31,21 @@ size = Vector3(8.7, 3, 6.7)
 [node name="Shell" type="Node3D" parent="."]
 
 [node name="GroundSlab" type="StaticBody3D" parent="Shell"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, -7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, -6.925)
 script = ExtResource("1_box_block")
-size = Vector3(18, 0.2, 14)
+size = Vector3(17.7, 0.2, 13.85)
 material = ExtResource("2_floor_tile")
 
 [node name="Slab1" type="StaticBody3D" parent="Shell"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, 3.1, -7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.825, 3.1, -7)
 script = ExtResource("1_box_block")
-size = Vector3(16.2, 0.2, 14)
+size = Vector3(16.05, 0.2, 13.7)
 material = ExtResource("2_floor_tile")
 
 [node name="Slab1Landing" type="StaticBody3D" parent="Shell"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.1, 3.1, -10.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.025, 3.1, -10.475)
 script = ExtResource("1_box_block")
-size = Vector3(1.8, 0.2, 6.9)
+size = Vector3(1.65, 0.2, 6.75)
 material = ExtResource("2_floor_tile")
 
 [node name="Rail1" type="StaticBody3D" parent="Shell"]
@@ -55,15 +55,15 @@ size = Vector3(0.1, 1, 6.8)
 material = ExtResource("3_metal")
 
 [node name="Slab2" type="StaticBody3D" parent="Shell"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 6.3, -7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.825, 6.3, -7)
 script = ExtResource("1_box_block")
-size = Vector3(16.2, 0.2, 14)
+size = Vector3(16.05, 0.2, 13.7)
 material = ExtResource("2_floor_tile")
 
 [node name="Slab2Landing" type="StaticBody3D" parent="Shell"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.1, 6.3, -10.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.025, 6.3, -10.475)
 script = ExtResource("1_box_block")
-size = Vector3(1.8, 0.2, 6.9)
+size = Vector3(1.65, 0.2, 6.75)
 material = ExtResource("2_floor_tile")
 
 [node name="Rail2" type="StaticBody3D" parent="Shell"]
@@ -75,7 +75,7 @@ material = ExtResource("3_metal")
 [node name="Roof" type="StaticBody3D" parent="Shell"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.7, -7)
 script = ExtResource("1_box_block")
-size = Vector3(18, 0.2, 14)
+size = Vector3(17.7, 0.2, 13.7)
 material = ExtResource("4_roof")
 
 [node name="WallBack" type="StaticBody3D" parent="Shell"]
