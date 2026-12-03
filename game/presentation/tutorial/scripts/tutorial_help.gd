@@ -43,6 +43,12 @@ const SIDES: Array[StringName] = [&"below", &"above", &"left", &"right"]
 ## Where the card goes when nothing is highlighted (fraction of the screen, card center).
 ## # PROVISIONAL (R5: posición de las ayudas sin elemento)
 @export var default_anchor: Vector2 = Vector2(0.5, 0.7)
+## Band of the screen height (top, bottom fractions) the card leaves free when nothing
+## is highlighted: the vibecoding timing dock (Zona de acierto, Avance, Calidad) and the
+## HUD quick access live there. A card that would touch it moves just above it. Passing
+## targets (R1) is still the proper way to place the card. (0, 0) turns it off.
+## # PROVISIONAL (R5: posición de las ayudas sin elemento)
+@export var avoid_band: Vector2 = Vector2(0.72, 0.94)
 ## Space kept free around the screen edges.
 @export_range(0.0, 120.0, 1.0) var screen_margin: float = 24.0
 ## Space between a highlighted element and its ring.
@@ -457,7 +463,7 @@ func _place_card() -> void:
 	var bounds := Rect2(Vector2.ZERO, size).grow(-screen_margin)
 	_arrow.clear()
 	if _holes.is_empty():
-		_card.position = _clamp_into(size * default_anchor - card_size * 0.5, card_size, bounds) + Vector2(0, _slide)
+		_card.position = _default_position(card_size, bounds) + Vector2(0, _slide)
 		return
 	var gap: float = (arrow_size + 6.0) * _ui_scale + pulse_px * _ui_scale
 	# First around all the highlighted elements together (with their labels), then
@@ -483,7 +489,7 @@ func _place_card() -> void:
 		if chosen != &"":
 			break
 	if chosen == &"":
-		var fallback: Vector2 = _clamp_into(size * default_anchor - card_size * 0.5, card_size, bounds)
+		var fallback: Vector2 = _default_position(card_size, bounds)
 		pos = fallback
 		if not _fits(Rect2(fallback, card_size), bounds):
 			anchor = anchors[anchors.size() - 1]
@@ -493,6 +499,18 @@ func _place_card() -> void:
 	if chosen != &"":
 		# The arrow points at the first element (the main one).
 		_arrow = _arrow_points(chosen, Rect2(_card.position, card_size), _holes[0])
+
+
+## default_anchor, moved above avoid_band when the card would touch it.
+func _default_position(card_size: Vector2, bounds: Rect2) -> Vector2:
+	var pos: Vector2 = _clamp_into(size * default_anchor - card_size * 0.5, card_size, bounds)
+	if avoid_band.y <= avoid_band.x:
+		return pos
+	var band_top: float = size.y * avoid_band.x
+	var band_bottom: float = size.y * avoid_band.y
+	if pos.y < band_bottom and pos.y + card_size.y > band_top:
+		pos.y = maxf(bounds.position.y, band_top - screen_margin - card_size.y)
+	return pos
 
 
 ## Hole i plus the room of its label, if it has one.

@@ -41,7 +41,7 @@ The tutorial view **shows** one contextual help at a time: it highlights one or 
 
 ### Targets
 
-Each item of `targets` is one of: a `Control` (measured every frame, skipped if freed or hidden), a `Rect2` in the view's coordinates, a `Callable` returning a `Rect2` every frame (e.g. a 3D object projected with `Camera3D.unproject_position`), or `{"target": <one of those>, "label": "Texto"}` to draw a small label over it. Up to 6 are highlighted. With no valid target the card goes to `default_anchor` and nothing is dimmed. The view never loads HUD, phone or world scenes: R1 passes their nodes or rectangles.
+Each item of `targets` is one of: a `Control` (measured every frame, skipped if freed or hidden), a `Rect2` in the view's coordinates, a `Callable` returning a `Rect2` every frame (e.g. a 3D object projected with `Camera3D.unproject_position`), or `{"target": <one of those>, "label": "Texto"}` to draw a small label over it. Up to 6 are highlighted. With no valid target the card goes to `default_anchor` and nothing is dimmed; if it would touch `avoid_band` (72 %–94 % of the screen height: the vibecoding timing dock with «Zona de acierto», Avance and Calidad, and the HUD quick access) it moves just above it. That is only a safe default: passing `targets` (or `set_help_targets`) is still the proper way for R1 to place the card next to what it explains. The view never loads HUD, phone or world scenes: R1 passes their nodes or rectangles.
 
 ## Signals (intents)
 
@@ -69,4 +69,4 @@ Only `dismiss_key` (`F1`, PROVISIONAL R5) is consumed, and only while a help is 
 
 ## Provisional values (R5)
 
-`dismiss_key`, `dismiss_text`, `step_badge_format` («Paso {n} de {total}»), `tip_badge_text` («Ayuda»), `completed_text` («¡Hecho!»), `card_width` (680), `default_anchor` (0.5, 0.7), `dim_alpha` (0.35), `appear_duration` (0.22 s), `completed_hold` (0.9 s), `pulse_speed`, `pulse_px`, `ui_scale_min/max`.
+`dismiss_key`, `dismiss_text`, `step_badge_format` («Paso {n} de {total}»), `tip_badge_text` («Ayuda»), `completed_text` («¡Hecho!»), `card_width` (680), `default_anchor` (0.5, 0.7), `avoid_band` (0.72, 0.94), `dim_alpha` (0.35), `appear_duration` (0.22 s), `completed_hold` (0.9 s), `pulse_speed`, `pulse_px`, `ui_scale_min/max`.
