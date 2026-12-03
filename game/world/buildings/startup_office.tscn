@@ -12,13 +12,15 @@
 
 [ext_resource type="Script" path="res://game/world/modules/stairs_block.gd" id="6_stairs_block"]
 
-[ext_resource type="Material" path="res://game/world/materials/wall_plaster.tres" id="7_wall_plaster"]
+[ext_resource type="Material" path="res://game/world/materials/floor_wood.tres" id="7_floor_wood"]
 
-[ext_resource type="Script" path="res://game/world/buildings/building_room.gd" id="8_building_room"]
+[ext_resource type="Material" path="res://game/world/materials/wall_plaster.tres" id="8_wall_plaster"]
 
-[ext_resource type="Material" path="res://game/world/materials/glass.tres" id="9_glass"]
+[ext_resource type="Script" path="res://game/world/buildings/building_room.gd" id="9_building_room"]
 
-[ext_resource type="Material" path="res://game/world/materials/brand_startup.tres" id="10_brand_startup"]
+[ext_resource type="Material" path="res://game/world/materials/glass.tres" id="10_glass"]
+
+[ext_resource type="Material" path="res://game/world/materials/brand_startup.tres" id="11_brand_startup"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1"]
 size = Vector3(13.4, 3, 5.7)
@@ -102,7 +104,7 @@ width = 1.4
 rise = 3.2
 run = 5.6
 step_count = 16
-material = ExtResource("5_wall_concrete")
+material = ExtResource("7_floor_wood")
 
 [node name="Partitions" type="Node3D" parent="."]
 
@@ -116,22 +118,22 @@ material = ExtResource("5_wall_concrete")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.05, 1.5, -6)
 script = ExtResource("1_box_block")
 size = Vector3(6.1, 3, 0.15)
-material = ExtResource("7_wall_plaster")
+material = ExtResource("8_wall_plaster")
 
 [node name="F0Wall1" type="StaticBody3D" parent="Partitions"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.65, 1.5, -6)
 script = ExtResource("1_box_block")
 size = Vector3(4.1, 3, 0.15)
-material = ExtResource("7_wall_plaster")
+material = ExtResource("8_wall_plaster")
 
 [node name="F0Lintel0" type="StaticBody3D" parent="Partitions"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 2.65, -6)
 script = ExtResource("1_box_block")
 size = Vector3(1.6, 0.7, 0.15)
-material = ExtResource("7_wall_plaster")
+material = ExtResource("8_wall_plaster")
 
 [node name="F0Front" type="Area3D" parent="Rooms" groups=["world_room"]]
-script = ExtResource("8_building_room")
+script = ExtResource("9_building_room")
 room_id = &"startup_f0_front"
 
 [node name="Volume" type="CollisionShape3D" parent="Rooms/F0Front"]
@@ -157,7 +159,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 0, -2.5)
 metadata/room_id = &"startup_f0_front"
 
 [node name="F0Back" type="Area3D" parent="Rooms" groups=["world_room"]]
-script = ExtResource("8_building_room")
+script = ExtResource("9_building_room")
 room_id = &"startup_f0_back"
 
 [node name="Volume" type="CollisionShape3D" parent="Rooms/F0Back"]
@@ -186,22 +188,22 @@ metadata/room_id = &"startup_f0_back"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.05, 4.8, -6)
 script = ExtResource("1_box_block")
 size = Vector3(6.1, 3.2, 0.15)
-material = ExtResource("7_wall_plaster")
+material = ExtResource("8_wall_plaster")
 
 [node name="F1Wall1" type="StaticBody3D" parent="Partitions"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.65, 4.8, -6)
 script = ExtResource("1_box_block")
 size = Vector3(4.1, 3.2, 0.15)
-material = ExtResource("7_wall_plaster")
+material = ExtResource("8_wall_plaster")
 
 [node name="F1Lintel0" type="StaticBody3D" parent="Partitions"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 5.95, -6)
 script = ExtResource("1_box_block")
 size = Vector3(1.6, 0.9, 0.15)
-material = ExtResource("7_wall_plaster")
+material = ExtResource("8_wall_plaster")
 
 [node name="F1Front" type="Area3D" parent="Rooms" groups=["world_room"]]
-script = ExtResource("8_building_room")
+script = ExtResource("9_building_room")
 room_id = &"startup_f1_front"
 
 [node name="Volume" type="CollisionShape3D" parent="Rooms/F1Front"]
@@ -227,7 +229,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 3.2, -2.5)
 metadata/room_id = &"startup_f1_front"
 
 [node name="F1Back" type="Area3D" parent="Rooms" groups=["world_room"]]
-script = ExtResource("8_building_room")
+script = ExtResource("9_building_room")
 room_id = &"startup_f1_back"
 
 [node name="Volume" type="CollisionShape3D" parent="Rooms/F1Back"]
@@ -258,70 +260,70 @@ metadata/room_id = &"startup_f1_back"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 1.6, 0.02)
 script = ExtResource("1_box_block")
 size = Vector3(2.2, 1.4, 0.04)
-material = ExtResource("9_glass")
+material = ExtResource("10_glass")
 solid = false
 
 [node name="F0Window1" type="StaticBody3D" parent="Facade"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1.6, 0.02)
 script = ExtResource("1_box_block")
 size = Vector3(2.2, 1.4, 0.04)
-material = ExtResource("9_glass")
+material = ExtResource("10_glass")
 solid = false
 
 [node name="F0SideWindow0" type="StaticBody3D" parent="Facade"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.02, 1.6, -6)
 script = ExtResource("1_box_block")
 size = Vector3(0.04, 1.4, 3)
-material = ExtResource("9_glass")
+material = ExtResource("10_glass")
 solid = false
 
 [node name="F0SideWindow1" type="StaticBody3D" parent="Facade"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.02, 1.6, -6)
 script = ExtResource("1_box_block")
 size = Vector3(0.04, 1.4, 3)
-material = ExtResource("9_glass")
+material = ExtResource("10_glass")
 solid = false
 
 [node name="F1Window0" type="StaticBody3D" parent="Facade"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 4.8, 0.02)
 script = ExtResource("1_box_block")
 size = Vector3(2.2, 1.4, 0.04)
-material = ExtResource("9_glass")
+material = ExtResource("10_glass")
 solid = false
 
 [node name="F1Window1" type="StaticBody3D" parent="Facade"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.8, 0.02)
 script = ExtResource("1_box_block")
 size = Vector3(2.2, 1.4, 0.04)
-material = ExtResource("9_glass")
+material = ExtResource("10_glass")
 solid = false
 
 [node name="F1Window2" type="StaticBody3D" parent="Facade"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 4.8, 0.02)
 script = ExtResource("1_box_block")
 size = Vector3(2.2, 1.4, 0.04)
-material = ExtResource("9_glass")
+material = ExtResource("10_glass")
 solid = false
 
 [node name="F1SideWindow0" type="StaticBody3D" parent="Facade"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.02, 4.8, -6)
 script = ExtResource("1_box_block")
 size = Vector3(0.04, 1.4, 3)
-material = ExtResource("9_glass")
+material = ExtResource("10_glass")
 solid = false
 
 [node name="F1SideWindow1" type="StaticBody3D" parent="Facade"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.02, 4.8, -6)
 script = ExtResource("1_box_block")
 size = Vector3(0.04, 1.4, 3)
-material = ExtResource("9_glass")
+material = ExtResource("10_glass")
 solid = false
 
 [node name="SignBand" type="StaticBody3D" parent="Facade"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.35, 0.05)
 script = ExtResource("1_box_block")
 size = Vector3(6.75, 0.9, 0.1)
-material = ExtResource("10_brand_startup")
+material = ExtResource("11_brand_startup")
 solid = false
 
 [node name="Sign" type="Label3D" parent="Facade"]

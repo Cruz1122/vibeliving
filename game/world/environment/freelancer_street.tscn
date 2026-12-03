@@ -64,8 +64,9 @@ sky_material = SubResource("ProceduralSkyMaterial_1")
 [sub_resource type="Environment" id="Environment_3"]
 background_mode = 2
 sky = SubResource("Sky_2")
-ambient_light_source = 3
-ambient_light_energy = 0.7
+ambient_light_source = 2
+ambient_light_color = Color(0.82, 0.8, 0.78, 1)
+ambient_light_energy = 0.55
 tonemap_mode = 2
 
 [node name="FreelancerStreet" type="Node3D"]
