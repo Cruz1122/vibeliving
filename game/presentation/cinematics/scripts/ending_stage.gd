@@ -46,6 +46,34 @@ const D2_BLUE_WALL := Color(0.157, 0.416, 0.729)  # 286ABA facade, walls
 const D2_BLUE_NIGHT := Color(0.176, 0.271, 0.439) # 2D4570 fascia, roof
 const D2_YELLOW := Color(1.0, 0.898, 0.063)       # FFE510 the "2" of the logo
 const D2_WHITE := Color(0.953, 0.973, 0.988)      # F3F8FC frames
+const D2_EDGE := Color(0.112, 0.235, 0.485)       # 1C3C7C side of the logo plate
+## R3's D2 logo (world/environment/buildings/d2.blend, "Logo D2 · *"): outlines
+## traced from the model and reduced to a few points, counter-clockwise, x right,
+## y up, in units of the plate height, as x, y pairs. Blue plate with chamfered corners, white
+## border, a slanted white "D" (its counter is plate blue) and a yellow "2".
+const D2_LOGO_PLATE: Array[float] = [-0.423, -0.5, 0.423, -0.5, 0.473, -0.45, 0.473, 0.45,
+	0.423, 0.5, -0.423, 0.5, -0.473, 0.45, -0.473, -0.45]
+const D2_LOGO_BORDER_OUT: Array[float] = [-0.385, -0.46, 0.385, -0.46, 0.431, -0.414, 0.431, 0.414,
+	0.385, 0.46, -0.385, 0.46, -0.431, 0.414, -0.431, -0.414]
+const D2_LOGO_BORDER_IN: Array[float] = [-0.362, -0.433, 0.362, -0.433, 0.405, -0.389, 0.405, 0.389,
+	0.362, 0.433, -0.362, 0.433, -0.405, 0.389, -0.405, -0.389]
+const D2_LOGO_D: Array[float] = [0.014, -0.342, 0.097, -0.282, 0.134, -0.218, 0.147, -0.175, 0.155, -0.084,
+	0.141, 0.014, 0.107, 0.12, 0.086, 0.162, 0.035, 0.228, -0.028, 0.272, -0.063, 0.285, -0.1, 0.291,
+	-0.172, 0.286, -0.441, 0.226, -0.293, -0.419]
+const D2_LOGO_D_COUNTER: Array[float] = [-0.294, 0.145, -0.196, -0.282, -0.074, -0.253, -0.015, -0.227,
+	0.02, -0.181, 0.028, -0.096, 0.002, 0.037, -0.04, 0.125, -0.074, 0.157, -0.138, 0.174]
+const D2_LOGO_TWO: Array[float] = [0.239, 0.24, 0.277, 0.245, 0.304, 0.223, 0.308, 0.18, 0.285, 0.136,
+	0.163, -0.005, 0.14, -0.079, 0.378, -0.079, 0.378, -0.01, 0.243, -0.01, 0.332, 0.089, 0.363, 0.135,
+	0.378, 0.2, 0.365, 0.254, 0.325, 0.294, 0.298, 0.304, 0.265, 0.307, 0.209, 0.295, 0.167, 0.259,
+	0.148, 0.193, 0.215, 0.186, 0.218, 0.206]
+## Speedmin (world/products/food/speedmin.blend and the can of the MECANICAS
+## video): lemon-yellow can, "SPEEDMIN" in condensed charcoal capitals and a
+## charcoal lightning bolt under it. The bolt is traced from the model ("SPEEDMIN
+## · Rayo"), in units of its height.
+const SPEEDMIN_YELLOW := Color(0.98, 0.78, 0.13)  # FAC721 the can
+const SPEEDMIN_INK := Color(0.09, 0.1, 0.12)      # 171A1F wordmark and bolt
+const SPEEDMIN_BOLT: Array[float] = [0.25, 0.106, 0.051, 0.091, 0.229, 0.5, -0.25, -0.045, -0.299, -0.101,
+	-0.25, -0.097, -0.025, -0.079, -0.223, -0.5, 0.25, 0.053, 0.299, 0.11]
 const CONCRETE := Color(0.678, 0.694, 0.714)      # ADB1B6 shop floor
 const GRAPHITE := Color(0.259, 0.29, 0.31)        # 424A4F furniture frames
 const STONE := Color(0.89, 0.875, 0.827)          # E3DFD3 building
@@ -115,6 +143,14 @@ const BONES: PackedStringArray = ["pelvis", "spine", "chest", "neck", "head", "c
 				if label.has_meta(&"over_logo"):
 					# The D2 model already has its logo: the label only shows another name.
 					label.visible = location_label != "D2"
+				if label.has_meta(&"logo"):
+					# A D2 logo of the set gives way to the label when the shop has another name.
+					var logo: Node3D = label.get_meta(&"logo")
+					if is_instance_valid(logo):
+						logo.visible = location_label == "D2"
+						label.visible = not logo.visible
+						if label.has_meta(&"board"):
+							(label.get_meta(&"board") as Node3D).visible = not logo.visible
 ## Amount of the slow hand-held sway added to every camera move. # PROVISIONAL (R5: ritmo de cámara)
 @export var handheld_amount: float = 1.0
 
@@ -553,6 +589,138 @@ func _eye_arc(parent: Node3D, part: String, at: Vector3, radius: float, width: f
 	return arc
 
 
+## R3's D2 logo in low poly, `height` m tall, facing +z: the blue plate with
+## chamfered corners and a darker edge, the white border, the slanted white "D"
+## and the yellow superscript "2" (outlines of d2.blend). `glow` > 0 lights it
+## from inside (night). Used where the D2 model is not injected.
+func _d2_logo(parent: Node3D, pos: Vector3, height: float, glow: float = 0.0) -> Node3D:
+	var logo := _node(parent, pos)
+	logo.name = "D2Logo"
+	var depth := height * 0.054
+	var step := height * 0.006
+	var blue := _logo_mat(D2_BLUE, glow)
+	var white := _logo_mat(D2_WHITE, glow * 1.3)
+	_flat_shape(D2_LOGO_PLATE, height, 0.0, blue, logo, "Plate")
+	_shape_rim(D2_LOGO_PLATE, height, depth, _logo_mat(D2_EDGE, glow * 0.6), logo, "Edge")
+	_flat_shape(D2_LOGO_PLATE, height, -depth, _logo_mat(D2_EDGE, glow * 0.6), logo, "Back")
+	_flat_shape(D2_LOGO_BORDER_OUT, height, step, white, logo, "Border")
+	_flat_shape(D2_LOGO_BORDER_IN, height, step * 2.0, blue, logo, "BorderInside")
+	_flat_shape(D2_LOGO_D, height, step * 3.0, white, logo, "LetterD")
+	_flat_shape(D2_LOGO_D_COUNTER, height, step * 4.0, blue, logo, "LetterDCounter")
+	_flat_shape(D2_LOGO_TWO, height, step * 3.0, _logo_mat(D2_YELLOW, glow * 1.3), logo, "LetterTwo")
+	return logo
+
+
+## A copy of the logo of R3's D2 model (its "Logo D2" meshes: plate, border, D
+## and 2), `height` m tall and centered at `pos`. Null if the model has no logo.
+func _d2_logo_from_model(shell: Node3D, pos: Vector3, height: float) -> Node3D:
+	var parts: Array[MeshInstance3D] = []
+	for node in shell.find_children("*", "MeshInstance3D", true, false):
+		if String(node.name).contains("Logo D2"):
+			parts.append(node as MeshInstance3D)
+	var plate := _mesh_named(shell, "Placa azul")
+	if plate == null or parts.is_empty():
+		return null
+	var box := _box_in_set(plate)
+	var fit := height / maxf(box.size.y, 0.01)
+	var logo := _node(_into, pos)
+	logo.name = "D2Logo"
+	var to_logo := Transform3D(Basis.from_scale(Vector3.ONE * fit), -box.get_center() * fit)
+	for part in parts:
+		var copy := part.duplicate() as MeshInstance3D
+		copy.transform = to_logo * (_into.global_transform.affine_inverse() * part.global_transform)
+		logo.add_child(copy)
+	return logo
+
+
+## A Speedmin poster on a shop window, like the label of the can: lemon-yellow
+## sheet with a charcoal edge, "SPEEDMIN" in condensed capitals and the bolt.
+func _speedmin_poster(pos: Vector3, tilt_deg: float) -> Node3D:
+	var poster := _node(_into, pos, Vector3(0, 0, tilt_deg))
+	poster.name = "SpeedminPoster"
+	_box(Vector3(1.08, 1.32, 0.02), Vector3(0, 0, -0.012), SPEEDMIN_INK, Vector3.ZERO, poster)
+	_box(Vector3(1.0, 1.24, 0.03), Vector3.ZERO, SPEEDMIN_YELLOW, Vector3.ZERO, poster)
+	_speedmin_word(Vector3(0, 0.36, 0.02), 0.25, poster)
+	_flat_shape(SPEEDMIN_BOLT, 0.62, 0.0, _logo_mat(SPEEDMIN_INK, 0.0), _node(poster, Vector3(0, -0.15, 0.018)), "Bolt")
+	return poster
+
+
+## The Speedmin wordmark: charcoal capitals, heavy and narrow like the can's.
+func _speedmin_word(pos: Vector3, height: float, parent: Node3D) -> Label3D:
+	var word := _text("SPEEDMIN", pos, height, SPEEDMIN_INK, Vector3.ZERO, parent, false)
+	word.name = "SpeedminWord"
+	var heavy := FontVariation.new()
+	heavy.variation_embolden = 1.1
+	word.font = heavy
+	word.scale.x = 0.74
+	return word
+
+
+## A Speedmin can in primitives (when speedmin.glb is not injected): an
+## eight-sided lemon-yellow can with an aluminium lid, the wordmark and the bolt.
+func _speedmin_can(pos: Vector3) -> Node3D:
+	var can := _node(_into, pos)
+	can.name = "SpeedminCan"
+	_cyl(0.075, 0.075, 0.2, Vector3.ZERO, SPEEDMIN_YELLOW, 8, Vector3.ZERO, can)
+	_cyl(0.066, 0.075, 0.02, Vector3(0, 0.11, 0), Color(0.66, 0.68, 0.72), 8, Vector3.ZERO, can)
+	_speedmin_word(Vector3(0, 0.045, 0.076), 0.026, can)
+	_flat_shape(SPEEDMIN_BOLT, 0.07, 0.0, _logo_mat(SPEEDMIN_INK, 0.0), _node(can, Vector3(0, -0.03, 0.077)), "Bolt")
+	return can
+
+
+## Material of the logos: lit color, or lit from inside when `glow` > 0. Seen
+## from both sides, so a flat shape never vanishes behind its back face.
+func _logo_mat(color: Color, glow: float) -> StandardMaterial3D:
+	var mat := _glow_mat(color, glow) if glow > 0.0 else StandardMaterial3D.new()
+	if glow <= 0.0:
+		mat.albedo_color = color
+		mat.roughness = 0.85
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
+
+
+## A flat low-poly shape facing +z: polygon `points` (counter-clockwise, x right,
+## y up) scaled by `size`, `z` m in front of `parent`.
+func _flat_shape(outline: Array[float], size: float, z: float, mat: Material, parent: Node3D, part: String) -> MeshInstance3D:
+	var points := _polygon(outline)
+	var tris := Geometry2D.triangulate_polygon(points)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.BACK)
+	for i in range(0, tris.size(), 3):
+		for k: int in [0, 2, 1]:  # Godot's front faces wind clockwise
+			var p := points[tris[i + k]] * size
+			st.add_vertex(Vector3(p.x, p.y, 0.0))
+	var node := _add_mesh(st.commit(), Vector3(0, 0, z), mat, Vector3.ZERO, parent)
+	node.name = part
+	return node
+
+
+## Points of an outline written as x, y pairs.
+func _polygon(outline: Array[float]) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(0, outline.size() - 1, 2):
+		points.append(Vector2(outline[i], outline[i + 1]))
+	return points
+
+
+## The side walls of polygon `points` (scaled by `size`), from z = 0 back to -depth.
+func _shape_rim(outline: Array[float], size: float, depth: float, mat: Material, parent: Node3D, part: String) -> MeshInstance3D:
+	var points := _polygon(outline)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in points.size():
+		var a := points[i] * size
+		var b := points[(i + 1) % points.size()] * size
+		st.set_normal(Vector3(b.y - a.y, a.x - b.x, 0.0).normalized())
+		var quad: Array[Vector3] = [Vector3(a.x, a.y, 0.0), Vector3(b.x, b.y, 0.0), Vector3(b.x, b.y, -depth), Vector3(a.x, a.y, -depth)]
+		for k: int in [0, 2, 1, 0, 3, 2]:
+			st.add_vertex(quad[k])
+	var node := _add_mesh(st.commit(), Vector3.ZERO, mat, Vector3.ZERO, parent)
+	node.name = part
+	return node
+
+
 ## S11, beat 1: the stalled office with every screen in error.
 func _build_office() -> void:
 	_d["env"] = _env_of(Color(0.08, 0.04, 0.11), Color(0.55, 0.32, 0.5), 0.4, Color(0.4, 0.1, 0.18), 0.028)
@@ -840,8 +1008,7 @@ func _d2_facade(shop: Node3D, night: bool) -> float:
 	if panes.size() >= 2:
 		var left: AABB = panes[0]
 		var right: AABB = panes[panes.size() - 1]
-		_box(Vector3(1.4, 0.75, 0.03), left.get_center() + Vector3(0.2, -0.1, left.size.z * 0.5 + 0.13), D2_YELLOW, Vector3(0, 0, -4))
-		_text("Speedmin", left.get_center() + Vector3(0.2, -0.1, left.size.z * 0.5 + 0.15), 0.22, OUTLINE, Vector3(0, 0, -4), null, false)
+		_speedmin_poster(left.get_center() + Vector3(0.2, -0.1, left.size.z * 0.5 + 0.13), -4.0)
 		_box(Vector3(1.2, 0.7, 0.03), right.get_center() + Vector3(-0.2, 0.15, right.size.z * 0.5 + 0.13), Palette.RUMINATION, Vector3(0, 0, 5))
 		_text("Human", right.get_center() + Vector3(-0.2, 0.15, right.size.z * 0.5 + 0.15), 0.24, Palette.TEXT, Vector3(0, 0, 5))
 	var plate := _mesh_named(shop, "Placa azul")
@@ -874,13 +1041,16 @@ func _d2_facade_primitive(night: bool) -> void:
 	_box(Vector3(10.0, 4.2, 5.0), Vector3(0, 2.1, -2.5), D2_BLUE_WALL)
 	_box(Vector3(10.1, 0.5, 5.05), Vector3(0, 0.25, -2.5), D2_BLUE_NIGHT)
 	_box(Vector3(10.4, 0.25, 5.3), Vector3(0, 4.3, -2.5), D2_WHITE)
-	_box(Vector3(6.9, 1.55, 0.25), Vector3(0, 3.55, 0.08), D2_WHITE)
+	# The sign as on R3's model: a navy fascia across the front and the D2 logo
+	# plate over the entrance (another shop name replaces the logo with a label).
+	_box(Vector3(10.1, 1.3, 0.2), Vector3(0, 3.55, 0.1), D2_BLUE_NIGHT)
+	var logo := _d2_logo(_into, Vector3(0, 3.55, 0.26), 1.6, 0.9 if night else 0.0)
 	if night:
-		var board := _glow(Vector3(6.6, 1.3, 0.1), Vector3(0, 3.55, 0.2), D2_BLUE, 0.9)
-		_d["board_mat"] = board.material_override
-	else:
-		_box(Vector3(6.6, 1.3, 0.1), Vector3(0, 3.55, 0.2), D2_BLUE)
+		_d["board_mat"] = (logo.get_node("Plate") as MeshInstance3D).material_override
 	var sign_label := _text(location_label, Vector3(0, 3.55, 0.3), 1.05, D2_YELLOW)
+	sign_label.set_meta(&"logo", logo)
+	logo.visible = location_label == "D2"
+	sign_label.visible = not logo.visible
 	_sign_labels.append(sign_label)
 	_box(Vector3(8.4, 0.18, 0.5), Vector3(0, 2.6, 0.4), D2_BLUE_NIGHT)
 	# Shop windows with shelves of products behind, posters of fictional brands.
@@ -892,8 +1062,7 @@ func _d2_facade_primitive(night: bool) -> void:
 			_box(Vector3(2.7, 0.05, 0.1), Vector3(cx, 0.85 + level * 0.5, 0.1), D2_BLUE)
 			for k in 7:
 				_box(Vector3(0.24, 0.3 + _rng.randf() * 0.12, 0.08), Vector3(cx - 1.15 + k * 0.38, 1.03 + level * 0.5, 0.12), Color.from_hsv(_rng.randf(), 0.45, 0.85))
-	_box(Vector3(1.4, 0.75, 0.03), Vector3(-3.6, 1.55, 0.18), D2_YELLOW, Vector3(0, 0, -4))
-	_text("Speedmin", Vector3(-3.6, 1.55, 0.21), 0.22, OUTLINE, Vector3(0, 0, -4), null, false)
+	_speedmin_poster(Vector3(-3.6, 1.55, 0.18), -4.0)
 	_box(Vector3(1.2, 0.7, 0.03), Vector3(3.6, 1.8, 0.18), Palette.RUMINATION, Vector3(0, 0, 5))
 	_text("Human", Vector3(3.6, 1.8, 0.21), 0.24, Palette.TEXT, Vector3(0, 0, 5))
 	_box(Vector3(1.4, 2.35, 0.1), Vector3(0, 1.18, 0.02), D2_WHITE)
@@ -936,12 +1105,24 @@ func _build_register() -> void:
 	_spawn("double_sided_gondola_shelf_d2", Vector3(-3.4, 0, -3.6), 90.0)
 	_spawn("chest_cooler_d2", Vector3(3.2, 0, -2.8), -90.0)
 	_spawn("tall_plant", Vector3(-2.2, 0, -5.9))
-	# Hanging D2 sign over the aisle.
-	_cyl(0.01, 0.01, 0.8, Vector3(-1.3, 3.7, -3.0), OUTLINE, 4)
-	_cyl(0.01, 0.01, 0.8, Vector3(1.3, 3.7, -3.0), OUTLINE, 4)
-	_box(Vector3(3.0, 0.7, 0.08), Vector3(0, 3.0, -3.0), D2_BLUE)
-	_box(Vector3(3.1, 0.06, 0.09), Vector3(0, 2.62, -3.0), D2_YELLOW)
-	var hanging := _text(location_label, Vector3(0, 3.0, -2.95), 0.5, D2_YELLOW)
+	# Hanging D2 logo over the aisle: a copy of the logo of R3's D2 model (its own
+	# meshes) or the same logo in primitives. Another shop name hangs a blue board.
+	var logo: Node3D = _d2_logo_from_model(shell, Vector3(0, 3.0, -3.0), 0.95) if shell != null else null
+	if logo == null:
+		logo = _d2_logo(_into, Vector3(0, 3.0, -3.0), 0.95)
+	for x: float in [-0.3, 0.3]:
+		_cyl(0.01, 0.01, 0.75, Vector3(x, 0.85, -0.03), OUTLINE, 4, Vector3.ZERO, logo)
+	var board := _node(_into, Vector3(0, 3.0, -3.0))
+	board.name = "HangingBoard"
+	_box(Vector3(3.0, 0.7, 0.08), Vector3.ZERO, D2_BLUE, Vector3.ZERO, board)
+	_box(Vector3(3.1, 0.06, 0.09), Vector3(0, -0.38, 0), D2_YELLOW, Vector3.ZERO, board)
+	for x: float in [-1.3, 1.3]:
+		_cyl(0.01, 0.01, 0.8, Vector3(x, 0.7, 0), OUTLINE, 4, Vector3.ZERO, board)
+	var hanging := _text(location_label, Vector3(0, 0, 0.05), 0.5, D2_YELLOW, Vector3.ZERO, board)
+	hanging.set_meta(&"logo", logo)
+	hanging.set_meta(&"board", board)
+	logo.visible = location_label == "D2"
+	board.visible = not logo.visible
 	_sign_labels.append(hanging)
 	# Checkout counter: R3's cash_register (belt on -x, scanner, packing zone on +x;
 	# the cashier stands on -z) or a primitive counter. A pole display shows TOTAL.
@@ -986,11 +1167,15 @@ func _build_register() -> void:
 		var id := "speedmin" if i % 2 == 0 else "potato_chips"
 		var item: Node3D = _spawn(id, Vector3(0, belt["y"], 0.0 if register != null else 0.12))
 		if item == null:
-			item = _box(Vector3(0.18, 0.22, 0.16), Vector3(0, belt["y"], 0.12), Color.from_hsv(_rng.randf(), 0.45, 0.9))
+			var tint := Color.from_hsv(_rng.randf(), 0.45, 0.9)
+			if id == "speedmin":
+				item = _speedmin_can(Vector3(0, belt["y"], 0.12))
+			else:
+				item = _box(Vector3(0.18, 0.22, 0.16), Vector3(0, belt["y"], 0.12), tint)
 		belt_items.append(item)
 	_d["belt_items"] = belt_items
 	var carried: Node3D = _spawn("speedmin", Vector3(0, 1.2, 0), 0.0, null, false)
-	_d["carried"] = carried if carried != null else _box(Vector3(0.18, 0.22, 0.16), Vector3(0, 1.2, 0), Palette.DOPAMINE)
+	_d["carried"] = carried if carried != null else _speedmin_can(Vector3(0, 1.2, 0))
 	var hero := _person("protagonist", Vector3(-0.15, 0, -0.95), 0.0, &"scan", false, {"apron": true})
 	if hero.get("rig", false):
 		hero["hand_r"] = _bone_mount(hero, "hand.R").get_parent()
