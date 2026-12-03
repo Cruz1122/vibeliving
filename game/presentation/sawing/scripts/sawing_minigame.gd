@@ -8,8 +8,10 @@ extends Control
 ## first-person sawing: each letter is a saw stroke and each hit cuts one wood.
 ##
 ## It only shows the lines it receives, reads the typing, times each word and reports
-## hits / misses. Consequences (price, quality, relationship) belong to R2; the lines
-## to R5. Contract: docs/contracts/presentation_sawing.md (#23, proposed).
+## hits / misses. Consequences (price, quality, relationship) and who wins belong to
+## R2; the lines to R5. How many phrases and the seconds per phrase arrive in
+## start_meeting (GDD 1.1.0, Tabla 15: normal 3 x 8 s, recovery 5 x 5 s; #140).
+## Contract: docs/contracts/presentation_sawing.md (#23, proposed).
 ## Every value the design leaves open is an @export marked PROVISIONAL.
 ##
 ## The bottom strip is the pixel-art view `sawing_strip.tscn` (mockup art, #107):
@@ -65,8 +67,7 @@ var _phase_time: float = 0.0
 var _meeting_id: StringName = &""
 var _context: StringName = &"project_meeting"
 var _lines: Array[Dictionary] = []     # {speaker, text, word, target, display, blurt}
-var _seconds_base: float = 1.5
-var _seconds_per_letter: float = 0.45
+var _seconds_per_phrase: float = 0.0   # set by start_meeting (R2 via R1)
 var _index: int = 0
 var _typed: int = 0
 var _hits: int = 0
@@ -92,14 +93,23 @@ func _ready() -> void:
 # --- Public API (contract presentation_sawing.md) ------------------------------
 
 ## Starts a meeting. [param lines]: {speaker, text, word, blurt?} in order (R5
-## content). Time per word = seconds_base + seconds_per_letter x letters (R2).
+## content); the first [param phrase_count] valid ones are played. Every phrase gets
+## [param seconds_per_phrase] seconds, whatever its length (R2 via R1).
 func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
-		seconds_base: float = 1.5, seconds_per_letter: float = 0.45) -> void:
+		phrase_count: int, seconds_per_phrase: float) -> void:
 	if meeting_id == &"":
 		push_warning("SawingMinigame.start_meeting: empty meeting_id; not started.")
 		return
+	if phrase_count < 1:
+		push_warning("SawingMinigame.start_meeting: phrase_count %d < 1; not started." % phrase_count)
+		return
+	if not seconds_per_phrase > 0.0:
+		push_warning("SawingMinigame.start_meeting: seconds_per_phrase %s <= 0; not started." % seconds_per_phrase)
+		return
 	var valid: Array[Dictionary] = []
 	for i in lines.size():
+		if valid.size() >= phrase_count:
+			break
 		if not lines[i] is Dictionary:
 			push_warning("SawingMinigame.start_meeting: line %d is not a Dictionary; skipped." % i)
 			continue
@@ -120,18 +130,14 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 	if valid.is_empty():
 		push_warning("SawingMinigame.start_meeting: no valid lines; not started.")
 		return
+	if valid.size() < phrase_count:
+		push_warning("SawingMinigame.start_meeting: %d phrases asked, only %d valid lines; playing those." % [phrase_count, valid.size()])
 	if is_running():
 		cancel_meeting()
 	if not CONTEXTS.has(context):
 		push_warning("SawingMinigame.start_meeting: unknown context '%s'; using project_meeting." % context)
 		context = &"project_meeting"
-	if seconds_base < 0.0 or seconds_per_letter < 0.0:
-		push_warning("SawingMinigame.start_meeting: negative times clamped to 0.")
-	_seconds_base = maxf(seconds_base, 0.0)
-	_seconds_per_letter = maxf(seconds_per_letter, 0.0)
-	if _seconds_base == 0.0 and _seconds_per_letter == 0.0:
-		push_warning("SawingMinigame.start_meeting: both times are 0; each word gets 0.5 s.")
-		_seconds_base = 0.5
+	_seconds_per_phrase = seconds_per_phrase
 	_meeting_id = meeting_id
 	_context = context
 	_lines = valid
@@ -234,11 +240,16 @@ func get_misses() -> int:
 	return _misses
 
 
-## Seconds allowed for the current word.
+## Seconds allowed for each phrase of the running meeting (as received).
 func get_word_seconds() -> float:
-	if _lines.is_empty():
-		return 0.0
-	return _seconds_base + _seconds_per_letter * String(_lines[mini(_index, _lines.size() - 1)]["target"]).length()
+	return _seconds_per_phrase if is_running() else 0.0
+
+
+## Seconds left on the current phrase's clock (the full time until typing starts).
+func get_time_left() -> float:
+	if _phase == Phase.TYPING:
+		return maxf(_seconds_per_phrase - _phase_time, 0.0)
+	return get_word_seconds()
 
 
 ## What the player said in the last reaction ("¡Deploy!" or the blurt).
@@ -351,6 +362,8 @@ func _set_phase(phase: Phase) -> void:
 		_refresh_ui()
 
 
+## During a meeting every printable key belongs to the word (ASE-011): it never
+## reaches the game (WASD, E). Each press is evaluated once; held-key echoes are not.
 func _input(event: InputEvent) -> void:
 	if _phase == Phase.IDLE or not is_visible_in_tree():
 		return
@@ -358,11 +371,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_cancel(&"player")   # PROVISIONAL (R5: can the player leave?)
 		return
-	if _phase == Phase.TYPING and event is InputEventKey and event.pressed and not event.echo:
-		var code: int = (event as InputEventKey).unicode
-		if code > 32:
-			get_viewport().set_input_as_handled()
-			type_letter(String.chr(code))
+	var key := event as InputEventKey
+	if key == null or key.unicode <= 32:
+		return
+	get_viewport().set_input_as_handled()
+	if key.pressed and not key.echo:
+		type_letter(String.chr(key.unicode))
 
 
 # --- View ----------------------------------------------------------------------
