@@ -103,6 +103,9 @@ Call `company.add_station(id, room)` once a bought station is placed (#128,
 - Coordination and acquisition roles wait for #124. Every candidate is a
   developer.
 - Stations cannot be sold or moved yet.
+- Sleeping early skips the rest of the day: `GameClock.sleep()` emits no
+  `hour_changed` for the skipped hours, so the staff produce nothing in them
+  and the payroll is still charged in full.
 - No `docs/contracts/` page yet: this README is the contract until R1 adds one.
 
 ## Tests

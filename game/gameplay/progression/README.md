@@ -18,7 +18,7 @@ Implements issue [#120](https://github.com/Cruz1122/vibeliving/issues/120)
 | `get_promotion_fee(stage: StringName) -> int` | 5,000 for Startup, 100,000 for Enterprise | 0 for any other stage. For the door text (PRG-015). |
 | `try_promote(target_stage: StringName, day: int) -> bool` | `true` when the stage was bought | See rules 1 to 4. |
 | `advance_day(day: int) -> void` | | Call from `GameClock.day_changed(day)`. |
-| `is_ending_triggered() -> bool` | `true` once the ending fired | Completion flag for `SaveService.finished_source` once the credits end. |
+| `is_ending_triggered() -> bool` | `true` once the ending fired | Saved. Not the finished flag: see the wiring notes. |
 | `to_save() -> Dictionary` | `{"stage": StringName, "enterprise_day": int, "ending_triggered": bool}` | Save provider (`docs/contracts/core_save.md`). No side effects. |
 | `from_save(data: Dictionary) -> bool` | `true` when applied | Quiet restore. See rule 7. |
 
@@ -69,6 +69,16 @@ func _on_door(stage: StringName) -> void:  # interaction_requested(&"door_startu
 	else:
 		_show_missing(progression.get_promotion_fee(stage))
 ```
+
+Two notes on the ending:
+
+- `SaveService` reads `finished_source` on every save, and the autosave of the
+  ending day runs right after `ending_triggered`. Pass an app flag that turns
+  true when the credits end, not `is_ending_triggered`, or that autosave marks
+  the run finished before the cinematic plays.
+- A save that loads with `is_ending_triggered()` true never finished its
+  credits (a finished save cannot be loaded). The app plays the ending again
+  after such a load; `advance_day` will not emit it a second time.
 
 ## Limitations
 
