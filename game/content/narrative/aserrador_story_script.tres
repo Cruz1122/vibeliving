@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="CinematicScriptData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/narrative/cinematic_script_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"aserrador_story"
+title = "El cuento del aserrador"
+scene_code = &"S04"
+subtitles = PackedStringArray("Esa noche, agotado por las entregas, recordé\nuna vieja historia que me contaron de niño.", "Un hombre sin plata necesitaba trabajo urgente\ny se presentó a un taller donde buscaban oficio.", "El dueño preguntó si sabía manejar la sierra,\naunque él jamás había cortado un solo tablón.", "Sin titubear, respondió que dominaba el oficio\ny que nadie trabajaba la madera mejor que él.", "Con tanta seguridad convenció al dueño,\nque le dio el puesto y lo mandó directo al patio.", "Al tomar la herramienta no tenía idea del ritmo,\npero observó a los demás y siguió el compás.", "Con cada intento corrigió la postura y el pulso,\naprendiendo el oficio sobre la marcha.", "Cuando cayó la tarde ya trabajaba como experto:\nno había mentido del todo, solo se adelantó.", "Desperté entendiendo la lección para mis clientes:\nsi uno suena seguro, le abren la puerta.", "Hablar con propiedad en una reunión también es\nun oficio: primero se acepta y luego se aprende.")
+estimated_duration_seconds = 58
+rights_note = "Motivo inspirado en el cuento «Que pase el aserrador» de Jesús del Corral (escena S04, NAR-007), narrado íntegramente en palabras originales sin citar el texto fuente. Año de primera publicación y estado de derechos sin verificar (abierto según #150 y OQ-49 / REL-007); no publicar sin cierre del registro de derechos."
+is_provisional = true
