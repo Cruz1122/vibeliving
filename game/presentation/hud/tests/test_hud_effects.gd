@@ -1,0 +1,196 @@
+extends SceneTree
+## Headless test of the screen effects by well-being and full bars (#179) against
+## docs/contracts/presentation_hud.md: extreme sleep, dopamine flash at 100 %, the stress
+## tick of the vibecoding zone, reduce_motion and the band of the vibecoding timing bar.
+## Full rumination and high stress are covered by test_hud.gd.
+## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_effects.gd
+
+const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
+const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
+## First colors of the stress bar and icon (#12); the tick never changes them.
+const ORIGINAL_FILL: Dictionary = {&"stress": Color(0.961, 0.635, 0.039, 1)}
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	await _test_sleep_extreme()
+	await _test_dopamine_full_flash()
+	await _test_stress_zone_tick()
+	await _test_reduce_motion_lowers_every_effect()
+	await _test_timing_band_stays_clear()
+	if _failures == 0:
+		print("PASS test_hud_effects")
+	quit(1 if _failures > 0 else 0)
+
+
+## #179: extreme sleep ("psicosis ficticia", 90 % or more) adds its own effect on top of
+## the sleep tint: slower, heavier eyelids and a darker vignette.
+func _test_sleep_extreme() -> void:
+	var hud: Control = _make_hud(0.0)
+	hud.style.sleep_fade_speed = 10.0
+	hud.style.sleep_blink_period = 0.8  # short cycles keep the test fast
+	root.add_child(hud)
+	await process_frame
+	var material := (hud.get_node("SleepTint") as ColorRect).material as ShaderMaterial
+	hud.set_bar_value(&"sleep", 0.89)
+	await create_timer(0.3).timeout
+	_check(is_zero_approx(hud.get_sleep_extreme_strength()), "no extreme sleep effect at 89%")
+	_check(is_equal_approx(material.get_shader_parameter(&"edge_alpha"), hud.style.sleep_tint_edge_alpha), "normal vignette at 89%")
+	var eyelids_normal: float = await _eyelid_average(hud, material)
+	hud.set_bar_value(&"sleep", 0.9)
+	await create_timer(0.3).timeout
+	_check(hud.get_sleep_extreme_strength() > 0.99, "the extreme sleep effect is on at 90%")
+	_check(material.get_shader_parameter(&"edge_alpha") > hud.style.sleep_tint_edge_alpha + 0.2, "darker vignette at 90%")
+	var eyelids_extreme: float = await _eyelid_average(hud, material)
+	_check(eyelids_extreme > eyelids_normal * 1.1, "heavier eyelids at extreme sleep (%.3f > %.3f)" % [eyelids_extreme, eyelids_normal])
+	hud.set_bar_value(&"sleep", 0.5)
+	await create_timer(0.3).timeout
+	_check(is_zero_approx(hud.get_sleep_extreme_strength()), "the extreme effect goes away below 90%")
+	hud.free()
+
+
+func _eyelid_average(hud: Control, material: ShaderMaterial) -> float:
+	var total: float = 0.0
+	var frames: int = 0
+	var end: float = Time.get_ticks_msec() + hud.style.sleep_blink_period * 1600.0
+	while Time.get_ticks_msec() < end:
+		await process_frame
+		total += material.get_shader_parameter(&"eyelid")
+		frames += 1
+	return total / maxf(frames, 1.0)
+
+
+## #179: dopamine at 100 % plays a brief flash of the aura once per reach.
+func _test_dopamine_full_flash() -> void:
+	var hud: Control = _make_hud(0.0)
+	hud.style.dopamine_fade_speed = 100.0
+	hud.style.dopamine_full_flash_seconds = 0.4
+	root.add_child(hud)
+	await process_frame
+	var material := (hud.get_node("DopamineAura") as ColorRect).material as ShaderMaterial
+	hud.set_bar_value(&"dopamine", 0.99)
+	await create_timer(0.2).timeout
+	_check(hud.get_dopamine_full_count() == 0 and is_zero_approx(hud.get_dopamine_full_flash()), "no dopamine flash at 99%")
+	var normal_alpha: float = material.get_shader_parameter(&"edge_alpha")
+	hud.set_bar_value(&"dopamine", 1.0)
+	var peak: float = 0.0
+	var peak_alpha: float = 0.0
+	for i in 12:
+		await process_frame
+		peak = maxf(peak, hud.get_dopamine_full_flash())
+		peak_alpha = maxf(peak_alpha, material.get_shader_parameter(&"edge_alpha"))
+	_check(hud.get_dopamine_full_count() == 1 and peak > 0.3, "dopamine flashes at 100%% (%.2f)" % peak)
+	_check(peak_alpha > normal_alpha, "the flash brightens the aura (%.2f > %.2f)" % [peak_alpha, normal_alpha])
+	await create_timer(0.5).timeout
+	_check(is_zero_approx(hud.get_dopamine_full_flash()), "the flash is brief")
+	_check(hud.get_dopamine_effect_strength() > 0.99, "the growing dopamine effect stays at 100%")
+	hud.set_bar_value(&"dopamine", 1.2)
+	_check(hud.get_dopamine_full_count() == 1, "no new flash while it stays at 100%")
+	hud.set_bar_value(&"dopamine", 0.8)
+	hud.set_bar_value(&"dopamine", 1.0)
+	_check(hud.get_dopamine_full_count() == 2, "the flash comes back after dropping and reaching 100% again")
+	hud.free()
+
+
+## #179: from stress_zone_penalty_start (70 %, the rule of R2 #122) a thin tick on the
+## stress bar is lit; the bar keeps its colors and the icon does not change.
+func _test_stress_zone_tick() -> void:
+	var hud: Control = _make_hud(0.0)
+	root.add_child(hud)
+	await process_frame
+	var row: Node = _row(hud, "StressRow")
+	_check(is_equal_approx(row.get_marker(), 0.7) and is_equal_approx(_param(row, &"tick_pos"), 0.7), "the stress bar has a tick at 70%")
+	for other: String in ["DopamineRow", "SleepRow", "RuminationRow"]:
+		_check(_row(hud, other).get_marker() < 0.0, "%s has no tick" % other)
+	hud.set_bar_value(&"stress", 0.69)
+	_check(not hud.is_stress_zone_marked(), "the tick is faint at 69%")
+	_check(is_equal_approx(_param(row, &"tick_alpha"), hud.style.stress_zone_tick_dim_alpha), "faint tick alpha at 69%")
+	hud.set_bar_value(&"stress", 0.7)
+	_check(hud.is_stress_zone_marked(), "the tick is lit at 70%")
+	_check(is_equal_approx(_param(row, &"tick_alpha"), hud.style.stress_zone_tick_lit_alpha), "lit tick alpha at 70%")
+	_check(row.get_current_fill_color().is_equal_approx(ORIGINAL_FILL[&"stress"]), "the stress bar keeps its color at 70%")
+	_check((row.get_node("Icon") as Control).color.is_equal_approx(ORIGINAL_FILL[&"stress"]), "the stress icon keeps its color at 70%")
+	hud.set_bar_value(&"stress", 0.4)
+	_check(not hud.is_stress_zone_marked(), "the tick goes faint again below 70%")
+	hud.free()
+
+
+## #179: reduce_motion stops every moving part of the screen effects and keeps still
+## tints, so the information stays.
+func _test_reduce_motion_lowers_every_effect() -> void:
+	var hud: Control = _make_hud(0.0)
+	hud.style.reduce_motion = true
+	hud.style.sleep_fade_speed = 10.0
+	hud.style.stress_edge_fade_speed = 10.0
+	hud.style.dopamine_fade_speed = 100.0
+	root.add_child(hud)
+	await process_frame
+	for bar_id in BAR_IDS:
+		hud.set_bar_value(bar_id, 1.0)
+	var sleep_material := (hud.get_node("SleepTint") as ColorRect).material as ShaderMaterial
+	var stress_material := (hud.get_node("StressTint") as ColorRect).material as ShaderMaterial
+	var biggest: float = 1.0
+	var flash: float = 0.0
+	var eyelid: float = 0.0
+	var pulse: float = 0.0
+	for i in 40:
+		await process_frame
+		biggest = maxf(biggest, (_row(hud, "StressRow").get_node("Bar") as Control).scale.x)
+		flash = maxf(flash, hud.get_dopamine_full_flash())
+		eyelid = maxf(eyelid, sleep_material.get_shader_parameter(&"eyelid"))
+		pulse = maxf(pulse, stress_material.get_shader_parameter(&"pulse"))
+	_check(is_zero_approx(eyelid), "reduce_motion: no eyelids")
+	_check(is_zero_approx(pulse) and is_equal_approx(biggest, 1.0), "reduce_motion: no stress throb")
+	_check(is_zero_approx(flash) and hud.get_dopamine_full_count() == 1, "reduce_motion: no dopamine flash")
+	_check(not hud.get_node("SparkleBurst").emitting, "reduce_motion: no sparkles")
+	_check(hud.get_sleep_effect_strength() > 0.9 and hud.get_sleep_extreme_strength() > 0.9, "reduce_motion keeps the still sleep tint and vignette")
+	_check(hud.is_stress_tint_active() and hud.get_dopamine_effect_strength() > 0.9, "reduce_motion keeps the still stress and dopamine tints")
+	hud.free()
+
+
+## #179: no effect hides the vibecoding timing bar. The computer screen (#134) is a
+## 1600x1000 monitor centered on the screen with the bar in its bottom dock, about
+## 77 %-90 % of the height. Every full-screen overlay gets that band, caps its opacity
+## inside it, and the lower eyelid never enters it.
+func _test_timing_band_stays_clear() -> void:
+	var hud: Control = _make_hud(0.0)
+	root.add_child(hud)
+	await process_frame
+	var style: HudStyle = hud.style
+	_check(style.timing_band_top <= 0.77 and style.timing_band_bottom >= 0.90, "the band covers the estimated timing bar (77%-90%)")
+	_check(style.timing_band_max_alpha <= 0.5, "overlays stay see-through in the band")
+	for overlay: String in ["SleepTint", "StressTint", "DopamineAura"]:
+		var material := (hud.get_node(overlay) as ColorRect).material as ShaderMaterial
+		_check(is_equal_approx(material.get_shader_parameter(&"band_top"), style.timing_band_top)
+			and is_equal_approx(material.get_shader_parameter(&"band_bottom"), style.timing_band_bottom)
+			and is_equal_approx(material.get_shader_parameter(&"band_max_alpha"), style.timing_band_max_alpha),
+			"%s knows the timing bar band" % overlay)
+	var code: String = ((hud.get_node("SleepTint") as ColorRect).material as ShaderMaterial).shader.code
+	_check(code.contains("below_band"), "the lower eyelid is kept below the band")
+	hud.free()
+
+
+func _param(row: Node, param: StringName) -> Variant:
+	var material := (row.get_node("Bar") as ColorRect).material as ShaderMaterial
+	var value: Variant = material.get_shader_parameter(param)
+	return 0.0 if value == null else value
+
+
+## HUD with its own style copy, so tests never modify the shared default .tres.
+func _make_hud(transition: float) -> Control:
+	var hud: Control = HudScene.instantiate()
+	var style: HudStyle = hud.style.duplicate()
+	style.transition_duration = transition
+	hud.style = style
+	return hud
+
+
+func _row(hud: Control, row: String) -> Node:
+	return hud.get_node("Margin/Rows/%s" % row)
+
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("FAIL: ", label)
