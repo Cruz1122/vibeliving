@@ -19,6 +19,7 @@ a parameter and client data is injected per contract.
 | `accept(contract_id, current_day) -> bool` | `true` when the offer became active | Fixes `deadline_day = current_day + deadline_days`. |
 | `add_work(contract_id, units) -> float` | units actually applied | Caps at the missing work and moves the contract to ready. |
 | `apply_quality_delta(contract_id, delta) -> bool` | `true` when quality changed | Active or ready only, clamped to 0..100. |
+| `apply_negotiated_change(contract_id, condition, delta) -> bool` | `true` when accepted | Active, ready or late. `condition`: `price` (lucas), `deadline` (hours, whole days), `work_units` or `quality`. |
 | `deliver(contract_id, economy) -> bool` | `true` when the price was credited | Ready or late only; pays by quality and lateness and updates esteem. |
 | `advance_day(current_day) -> int` | contracts flipped to late | The deadline day itself is still on time. |
 | `cancel(contract_id) -> bool` | `true` when cancelled | Offer, active or ready only; costs esteem. |
@@ -118,6 +119,7 @@ delivered contract comes back delivered, so it cannot pay again.
 | `contract_status_changed` | `contract_id`, `status` | Every accepted status change. |
 | `work_added` | `contract_id`, `applied`, `remaining` | After work is applied. |
 | `quality_changed` | `contract_id`, `quality` | After an accepted quality delta. |
+| `conditions_changed` | `contract_id` | After a negotiated price, deadline or work-required change. |
 | `meeting_requested` | `contract_id` | Accepting from `sawing_unlock_day` on. |
 | `delivered` | `contract_id`, `payout` | After the economy credited the price. |
 
@@ -136,7 +138,10 @@ delivered contract comes back delivered, so it cannot pay again.
 6. Payout and esteem follow the #123 table; a rejected credit changes neither.
 7. Accepting opens a meeting only from `sawing_unlock_day` on. The intro contract
    accepted on day 1 opens none.
-8. Instances are independent: no static mutable state.
+8. `apply_negotiated_change` keeps the save invariants: positive price and work,
+   deadline `accepted_day + deadline_days`, quality in 0..100. Because the record
+   stores days, a deadline delta in hours moves whole days in the delta direction.
+9. Instances are independent: no static mutable state.
 
 ## Pending
 
