@@ -1,0 +1,390 @@
+class_name DailyMeetings
+extends RefCounted
+## Daily project meetings for one save game (#162, ASE-023..ASE-025).
+##
+## From Startup, the 09:00 clock reading publishes one pending meeting per active
+## project and the 13:00 reading expires the ones still pending. Freelancer
+## publishes none. Each meeting belongs to exactly one project.
+##
+## The player can attend or skip a pending meeting. In Enterprise it can also be
+## delegated to a coordination employee: each phrase hits with a probability
+## equal to that employee's social skill, read from
+## `employee["attributes"].get(&"social", 0.5)`. A skipped or expired meeting
+## lowers the project quality by 3 and the client esteem by 1, once, and never
+## improves anything.
+##
+## The module owns the schedule and the attendance state. It does not read input,
+## draw the meeting, or own the contract catalog. Attending only marks the
+## meeting; the app runs the normal meeting with [AserradorMeeting]. Delegation
+## resolves that meeting here, so its daily phrase deltas commit without the
+## player.
+
+## Emitted at the 09:00 reading with the meetings of [param day] still pending.
+signal meetings_generated(day: int, meetings: Array)
+
+## Emitted after an accepted attendance state change.
+signal meeting_changed(meeting_id: StringName, state: StringName)
+
+## Emitted after a delegated meeting resolved and its phrase deltas were applied.
+signal meeting_delegated(
+	meeting_id: StringName,
+	employee_id: StringName,
+	result: StringName,
+	hits: int,
+	misses: int,
+)
+
+const STAGE_FREELANCER: StringName = &"freelancer"
+const STAGE_STARTUP: StringName = &"startup"
+const STAGE_ENTERPRISE: StringName = &"enterprise"
+const STAGES: Array[StringName] = [STAGE_FREELANCER, STAGE_STARTUP, STAGE_ENTERPRISE]
+
+const STATE_PENDING: StringName = &"pending"
+const STATE_ATTENDED: StringName = &"attended"
+const STATE_SKIPPED: StringName = &"skipped"
+const STATE_DELEGATED: StringName = &"delegated"
+const STATE_EXPIRED: StringName = &"expired"
+
+const DEFAULT_PHRASE_BANK: AserradorPhraseBankData = preload(
+	"res://game/content/aserrador/aserrador_phrases.tres"
+)
+const DEFAULT_CONFIG: Dictionary = {
+	"open_hour": 9,
+	"due_hour": 13,
+	"skip_quality_delta": -3.0,
+	"skip_esteem_delta": -1.0,
+}
+const WARNING_PREFIX: String = "DailyMeetings"
+const EMPTY_ID: StringName = &""
+const FIRST_DAY: int = 1
+const LAST_HOUR: int = 23
+const DEFAULT_SOCIAL: float = 0.5
+const DELEGATED_CONTEXT: StringName = AserradorRules.CONTEXT_DAILY
+const QUALITY_CONDITION: StringName = &"quality"
+
+var _contracts: ContractsState = null
+var _company: Object = null
+var _phrase_bank: AserradorPhraseBankData = null
+var _config: Dictionary = {}
+var _is_configured: bool = false
+var _stage: StringName = STAGE_FREELANCER
+var _meetings: Dictionary[StringName, DailyMeeting] = {}
+var _order: Array[StringName] = []
+var _generated_day: int = 0
+var _expired_day: int = 0
+
+
+## [param company] is the injected `CompanyState` (or a test double exposing
+## `get_employees()`). [param phrase_bank] defaults to the approved content bank.
+func _init(
+	contracts: ContractsState,
+	company: Object,
+	phrase_bank: AserradorPhraseBankData = DEFAULT_PHRASE_BANK,
+	config: Dictionary = {},
+) -> void:
+	_contracts = contracts
+	_company = company
+	_phrase_bank = phrase_bank
+	_config = DEFAULT_CONFIG.duplicate(true)
+	_config.merge(config, true)
+	_is_configured = _validate_config()
+
+
+## True when the injected config passed validation.
+func is_configured() -> bool:
+	return _is_configured
+
+
+func get_stage() -> StringName:
+	return _stage
+
+
+## Moves the board to one of the three stages. Delegation needs Enterprise;
+## Freelancer publishes no daily meetings.
+func set_stage(stage: StringName) -> bool:
+	if not STAGES.has(stage):
+		push_warning("%s: unknown stage '%s'" % [WARNING_PREFIX, stage])
+		return false
+	_stage = stage
+	return true
+
+
+## Processes the clock reading of [param hour] on [param day].
+##
+## At 09:00 it publishes one pending meeting per active project (none in
+## Freelancer) and at 13:00 it expires the pending ones. Repeating an hour
+## changes nothing, and a jump past both readings does both once. Starting a new
+## day expires any pending meeting left from the previous one first.
+func advance_hour(day: int, hour: int) -> void:
+	if not _is_configured:
+		push_warning("%s: cannot schedule with an invalid config" % WARNING_PREFIX)
+		return
+	if day < FIRST_DAY or hour < 0 or hour > LAST_HOUR:
+		push_warning("%s: invalid clock reading day %d hour %d" % [WARNING_PREFIX, day, hour])
+		return
+	if hour >= int(_config["open_hour"]) and _generated_day != day:
+		if _generated_day > 0:
+			expire_pending()
+		_meetings.clear()
+		_order.clear()
+		_generated_day = day
+		_expired_day = 0
+		if _stage == STAGE_STARTUP or _stage == STAGE_ENTERPRISE:
+			_publish_day(day)
+		meetings_generated.emit(day, get_pending_meetings())
+	if hour >= int(_config["due_hour"]) and _expired_day != day:
+		_expired_day = day
+		expire_pending()
+
+
+## Meetings published for the current day, in project order.
+func get_meetings() -> Array[DailyMeeting]:
+	var result: Array[DailyMeeting] = []
+	for meeting_id: StringName in _order:
+		result.append(_meetings[meeting_id])
+	return result
+
+
+## Pending meetings in project order.
+func get_pending_meetings() -> Array[DailyMeeting]:
+	var result: Array[DailyMeeting] = []
+	for meeting_id: StringName in _order:
+		var meeting: DailyMeeting = _meetings[meeting_id]
+		if meeting.get_state() == STATE_PENDING:
+			result.append(meeting)
+	return result
+
+
+func get_meeting(meeting_id: StringName) -> DailyMeeting:
+	return _meetings.get(meeting_id)
+
+
+## Marks a pending meeting as attended. Returns false when the meeting does not
+## exist or is no longer pending: with no pending event, no meeting starts.
+func attend(meeting_id: StringName) -> bool:
+	var meeting: DailyMeeting = _require_pending(meeting_id)
+	if meeting == null:
+		return false
+	_set_state(meeting, STATE_ATTENDED)
+	return true
+
+
+## Skips a pending meeting: the project loses [code]skip_quality_delta[/code] and
+## its client loses [code]skip_esteem_delta[/code], once. Nothing improves.
+func skip(meeting_id: StringName) -> bool:
+	var meeting: DailyMeeting = _require_pending(meeting_id)
+	if meeting == null:
+		return false
+	_apply_absence(meeting)
+	_set_state(meeting, STATE_SKIPPED)
+	return true
+
+
+## Expires every pending meeting once, applying the skip consequences. Returns
+## how many meetings expired.
+func expire_pending() -> int:
+	var expired: int = 0
+	for meeting_id: StringName in _order:
+		var meeting: DailyMeeting = _meetings[meeting_id]
+		if meeting.get_state() != STATE_PENDING:
+			continue
+		_apply_absence(meeting)
+		_set_state(meeting, STATE_EXPIRED)
+		expired += 1
+	return expired
+
+
+## Delegates a pending meeting to [param employee_id] in Enterprise.
+##
+## Each daily phrase hits with a probability equal to the employee social skill
+## (`attributes.social`, default 0.5, clamped to 0..1). The delegated meeting is
+## resolved through [AserradorMeeting], so its phrase deltas commit to that one
+## project. Returns the typed outcome, or null when the stage is not Enterprise,
+## the meeting is not pending, the employee is unknown, or the daily bank cannot
+## run the meeting.
+func delegate(meeting_id: StringName, employee_id: StringName, seed: int = 0) -> DelegateOutcome:
+	var meeting: DailyMeeting = _require_pending(meeting_id)
+	if meeting == null:
+		return null
+	if _stage != STAGE_ENTERPRISE:
+		push_warning("%s: only Enterprise delegates daily meetings" % WARNING_PREFIX)
+		return null
+	var employee: Dictionary = _find_employee(employee_id)
+	if employee.is_empty():
+		push_warning("%s: unknown employee '%s'" % [WARNING_PREFIX, employee_id])
+		return null
+	if _phrase_bank == null:
+		push_warning("%s: delegation needs the daily phrase bank" % WARNING_PREFIX)
+		return null
+	var session: AserradorMeeting = AserradorMeeting.new(_contracts, _phrase_bank)
+	var session_id: StringName = StringName("delegated:%s" % meeting_id)
+	if not session.start(session_id, meeting.get_project_id(), DELEGATED_CONTEXT, seed):
+		return null
+	var social: float = _social_of(employee)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = int(seed) * 1000003 + meeting.get_day() * 7919 + String(meeting_id).hash()
+	var hits: int = 0
+	for index: int in session.get_phrase_count():
+		var hit: bool = rng.randf() < social
+		session.resolve_phrase(index, hit)
+		if hit:
+			hits += 1
+	var result: StringName = session.close()
+	var misses: int = session.get_phrase_count() - hits
+	_set_state(meeting, STATE_DELEGATED)
+	meeting_delegated.emit(meeting_id, employee_id, result, hits, misses)
+	return DelegateOutcome.new(meeting_id, employee_id, result, hits, misses)
+
+
+func _publish_day(day: int) -> void:
+	for project_id: StringName in _contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE):
+		var meeting_id: StringName = StringName("daily_%d_%s" % [day, project_id])
+		var meeting: DailyMeeting = DailyMeeting.new(
+			meeting_id,
+			project_id,
+			_contracts.get_client_id(project_id),
+			day,
+		)
+		_meetings[meeting_id] = meeting
+		_order.append(meeting_id)
+
+
+func _require_pending(meeting_id: StringName) -> DailyMeeting:
+	var meeting: DailyMeeting = _meetings.get(meeting_id)
+	if meeting == null:
+		return null
+	if meeting.get_state() != STATE_PENDING:
+		return null
+	return meeting
+
+
+func _apply_absence(meeting: DailyMeeting) -> void:
+	var project_id: StringName = meeting.get_project_id()
+	if project_id == EMPTY_ID:
+		return
+	_contracts.apply_negotiated_change(
+		project_id, QUALITY_CONDITION, float(_config["skip_quality_delta"])
+	)
+	var client_id: StringName = _contracts.get_client_id(project_id)
+	if client_id != EMPTY_ID:
+		_contracts.get_clients().adjust_esteem(client_id, float(_config["skip_esteem_delta"]))
+
+
+func _set_state(meeting: DailyMeeting, state: StringName) -> void:
+	meeting._set_state(state)
+	meeting_changed.emit(meeting.get_id(), state)
+
+
+func _find_employee(employee_id: StringName) -> Dictionary:
+	if _company == null or not _company.has_method(&"get_employees"):
+		return {}
+	for entry: Variant in _company.get_employees():
+		if entry is Dictionary and StringName(entry.get("id", EMPTY_ID)) == employee_id:
+			return entry
+	return {}
+
+
+## Reads the card's social field exactly: `attributes.social`, default 0.5.
+static func _social_of(employee: Dictionary) -> float:
+	var attributes: Dictionary = employee.get("attributes", {})
+	var value: Variant = attributes.get(&"social", attributes.get("social", DEFAULT_SOCIAL))
+	if typeof(value) != TYPE_FLOAT and typeof(value) != TYPE_INT:
+		return DEFAULT_SOCIAL
+	return clampf(float(value), 0.0, 1.0)
+
+
+func _validate_config() -> bool:
+	if _contracts == null:
+		push_warning("%s: the board needs contracts" % WARNING_PREFIX)
+		return false
+	var open_hour: int = int(_config["open_hour"])
+	var due_hour: int = int(_config["due_hour"])
+	if open_hour < 0 or due_hour > LAST_HOUR or open_hour >= due_hour:
+		push_warning("%s: open and due hours must be a valid range" % WARNING_PREFIX)
+		return false
+	if float(_config["skip_quality_delta"]) > 0.0:
+		push_warning("%s: skip_quality_delta cannot be positive" % WARNING_PREFIX)
+		return false
+	if float(_config["skip_esteem_delta"]) > 0.0:
+		push_warning("%s: skip_esteem_delta cannot be positive" % WARNING_PREFIX)
+		return false
+	return true
+
+
+## One daily meeting of one project.
+class DailyMeeting extends RefCounted:
+	var _id: StringName
+	var _project_id: StringName
+	var _client_id: StringName
+	var _day: int
+	var _state: StringName
+
+	func _init(
+		meeting_id: StringName,
+		project_id: StringName,
+		client_id: StringName,
+		day: int,
+	) -> void:
+		_id = meeting_id
+		_project_id = project_id
+		_client_id = client_id
+		_day = day
+		_state = STATE_PENDING
+
+	func get_id() -> StringName:
+		return _id
+
+	func get_project_id() -> StringName:
+		return _project_id
+
+	func get_client_id() -> StringName:
+		return _client_id
+
+	func get_day() -> int:
+		return _day
+
+	func get_state() -> StringName:
+		return _state
+
+	func is_pending() -> bool:
+		return _state == STATE_PENDING
+
+	func _set_state(state: StringName) -> void:
+		_state = state
+
+
+## Result of a delegated meeting.
+class DelegateOutcome extends RefCounted:
+	var _meeting_id: StringName
+	var _employee_id: StringName
+	var _result: StringName
+	var _hits: int
+	var _misses: int
+
+	func _init(
+		meeting_id: StringName,
+		employee_id: StringName,
+		result: StringName,
+		hits: int,
+		misses: int,
+	) -> void:
+		_meeting_id = meeting_id
+		_employee_id = employee_id
+		_result = result
+		_hits = hits
+		_misses = misses
+
+	func get_meeting_id() -> StringName:
+		return _meeting_id
+
+	func get_employee_id() -> StringName:
+		return _employee_id
+
+	func get_result() -> StringName:
+		return _result
+
+	func get_hits() -> int:
+		return _hits
+
+	func get_misses() -> int:
+		return _misses

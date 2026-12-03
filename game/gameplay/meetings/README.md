@@ -66,6 +66,45 @@ meeting.close()                  # applies every consequence once
 - Deadline deltas arrive in hours; the contract record tracks days, so
   `ContractsState` moves whole days in the delta direction (provisional).
 
+## Daily meetings (#162)
+
+`DailyMeetings` publishes the meetings of the active projects:
+
+| Clock reading | Behavior |
+|---|---|
+| 09:00 | One `pending` meeting per `ContractsState` active project. Freelancer publishes none; Startup and Enterprise publish one each. Repeating the hour adds no duplicate. |
+| 13:00 | Every still-pending meeting becomes `expired`, once. A jump from before 09:00 to after 13:00 publishes and expires in the same call. |
+
+The app forwards the clock (`advance_hour(day, hour)`) and chooses per meeting:
+
+```gdscript
+var board := DailyMeetings.new(contracts, company)  # company is the injected CompanyState
+board.set_stage(progression.get_stage())
+board.advance_hour(day, hour)                        # publishes at 09, expires at 13
+
+board.get_pending_meetings()                         # Array[DailyMeetings.DailyMeeting]
+board.attend(meeting_id)                             # Startup/Enterprise: the app runs AserradorMeeting
+board.skip(meeting_id)                               # quality -3, client esteem -1, once
+board.delegate(meeting_id, employee_id)              # Enterprise only
+```
+
+- Attending only changes the state to `&"attended"`. With no pending meeting,
+  `attend`, `skip` and `delegate` return false: no pending event starts no
+  meeting.
+- Skipping or expiring applies `skip_quality_delta` (-3) and
+  `skip_esteem_delta` (-1) to that meeting's project and client, never to
+  another project, and changes no other condition. A skipped meeting never
+  improves anything.
+- Delegation needs Enterprise and an employee returned by the injected
+  company's `get_employees()`. Each of the 3 daily phrases hits with
+  probability `employee["attributes"].get(&"social", 0.5)`, clamped to 0..1.
+  The board resolves the daily meeting through `AserradorMeeting`, so the daily
+  phrase deltas commit to that one project. The typed outcome carries result,
+  hits and misses; the `meeting_delegated` signal announces it.
+- The board does not edit `company/` or the core schemas; it reads employees
+  through the injected collaborator only.
+- A new day first expires whatever stayed pending from the previous day.
+
 ## Public API
 
 | Method | Returns | Notes |
@@ -81,12 +120,22 @@ meeting.close()                  # applies every consequence once
 | `AserradorMeeting.resolve_phrase(index, hit)` | `bool` | Once per line. |
 | `AserradorMeeting.close()` | `StringName` | Applies once; repeated calls return the result. |
 | `AserradorMeeting.cancel()` | `bool` | Applies nothing. |
+| `DailyMeetings.set_stage(stage)` | `bool` | `freelancer`, `startup` or `enterprise`. |
+| `DailyMeetings.advance_hour(day, hour)` | `void` | Publishes at 09:00 and expires at 13:00, once each. |
+| `DailyMeetings.get_pending_meetings()` | `Array[DailyMeeting]` | Typed records with id, project, client, day and state. |
+| `DailyMeetings.attend(meeting_id)` | `bool` | Pending only; marks `attended`. |
+| `DailyMeetings.skip(meeting_id)` | `bool` | Pending only; quality -3 and esteem -1. |
+| `DailyMeetings.expire_pending()` | `int` | Expires pending meetings with the same cost. |
+| `DailyMeetings.delegate(meeting_id, employee_id, seed)` | `DelegateOutcome` | Enterprise only; social skill decides each phrase. |
 
-Signals: `meeting_resolved(meeting_id, result, hits, misses)` once per close.
+Signals: `meeting_resolved(meeting_id, result, hits, misses)` once per close;
+`meetings_generated(day, meetings)` at 09:00; `meeting_changed(meeting_id, state)`;
+`meeting_delegated(meeting_id, employee_id, result, hits, misses)`.
 
 ## Tests
 
 ```bash
 godot --headless --path . -s res://game/gameplay/meetings/tests/test_aserrador_rules.gd
 godot --headless --path . -s res://game/gameplay/meetings/tests/test_aserrador_meeting.gd
+godot --headless --path . -s res://game/gameplay/meetings/tests/test_daily_meetings.gd
 ```
