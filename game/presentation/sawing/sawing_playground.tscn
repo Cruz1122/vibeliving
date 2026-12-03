@@ -1,0 +1,110 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/sawing/scripts/sawing_playground.gd" id="2_play"]
+[ext_resource type="PackedScene" path="res://game/presentation/sawing/sawing_minigame.tscn" id="3_saw"]
+
+[node name="SawingPlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_play")
+
+[node name="Background" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"ScreenBackground"
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 0
+offset_left = 48.0
+offset_top = 32.0
+offset_right = 900.0
+offset_bottom = 90.0
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 40
+text = "El Aserrador · playground"
+
+[node name="Help" type="Label" parent="."]
+layout_mode = 0
+offset_left = 48.0
+offset_top = 92.0
+offset_right = 900.0
+offset_bottom = 180.0
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 20
+text = "Frases y tiempos de prueba (las frases son de R5 y los tiempos de R2). Las letras de la palabra van apareciendo por la pantalla: escríbelas antes de que se acabe el tiempo. Durante la reunión el formulario se oculta. Esc: salir · F11: pantalla completa."
+autowrap_mode = 3
+
+[node name="PlayHint" type="Label" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -560.0
+offset_top = 20.0
+offset_right = -32.0
+offset_bottom = 56.0
+grow_horizontal = 0
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 20
+text = "Esc: salir de la reunión · F11: pantalla completa"
+horizontal_alignment = 2
+
+[node name="Controls" type="PanelContainer" parent="."]
+layout_mode = 0
+offset_left = 48.0
+offset_top = 190.0
+offset_right = 1010.0
+offset_bottom = 600.0
+
+[node name="List" type="GridContainer" parent="Controls"]
+layout_mode = 2
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 10
+columns = 4
+
+[node name="Buttons" type="VBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 1060.0
+offset_top = 190.0
+offset_right = 1860.0
+offset_bottom = 600.0
+theme_override_constants/separation = 14
+
+[node name="Start" type="Button" parent="Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Empezar reunión (start_meeting)"
+
+[node name="Cancel" type="Button" parent="Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "R1 cancela (cancel_meeting)"
+
+[node name="LogTitle" type="Label" parent="Buttons"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Señales"
+
+[node name="ResultLog" type="Label" parent="Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 20
+autowrap_mode = 3
+
+[node name="SawingMinigame" parent="." instance=ExtResource("3_saw")]
+unique_name_in_owner = true
+layout_mode = 1
