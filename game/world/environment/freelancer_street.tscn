@@ -1,0 +1,1004 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/modules/box_block.gd" id="1_box_block"]
+
+[ext_resource type="Material" path="res://game/world/materials/grass.tres" id="2_grass"]
+
+[ext_resource type="Material" path="res://game/world/materials/asphalt.tres" id="3_asphalt"]
+
+[ext_resource type="Material" path="res://game/world/materials/sidewalk.tres" id="4_sidewalk"]
+
+[ext_resource type="Material" path="res://game/world/materials/paint_yellow.tres" id="5_paint_yellow"]
+
+[ext_resource type="Material" path="res://game/world/materials/paint_white.tres" id="6_paint_white"]
+
+[ext_resource type="Material" path="res://game/world/materials/floor_wood.tres" id="7_floor_wood"]
+
+[ext_resource type="Material" path="res://game/world/materials/wall_brick.tres" id="8_wall_brick"]
+
+[ext_resource type="Material" path="res://game/world/materials/roof.tres" id="9_roof"]
+
+[ext_resource type="Material" path="res://game/world/materials/glass.tres" id="10_glass"]
+
+[ext_resource type="Material" path="res://game/world/materials/door_wood.tres" id="11_door_wood"]
+
+[ext_resource type="Material" path="res://game/world/materials/metal.tres" id="12_metal"]
+
+[ext_resource type="Material" path="res://game/world/materials/screen.tres" id="13_screen"]
+
+[ext_resource type="Material" path="res://game/world/materials/lamp.tres" id="14_lamp"]
+
+[ext_resource type="Material" path="res://game/world/materials/fabric_white.tres" id="15_fabric_white"]
+
+[ext_resource type="Material" path="res://game/world/materials/fabric_bed.tres" id="16_fabric_bed"]
+
+[ext_resource type="Material" path="res://game/world/materials/plant.tres" id="17_plant"]
+
+[ext_resource type="Material" path="res://game/world/materials/brand_startup.tres" id="18_brand_startup"]
+
+[ext_resource type="Material" path="res://game/world/materials/wall_plaster.tres" id="19_wall_plaster"]
+
+[ext_resource type="Material" path="res://game/world/materials/brand_d2.tres" id="20_brand_d2"]
+
+[ext_resource type="Material" path="res://game/world/materials/brand_ntronix.tres" id="21_brand_ntronix"]
+
+[ext_resource type="Material" path="res://game/world/materials/brand_shop.tres" id="22_brand_shop"]
+
+[ext_resource type="PackedScene" path="res://game/world/buildings/startup_office.tscn" id="23_startup_office"]
+
+[ext_resource type="PackedScene" path="res://game/world/buildings/enterprise_office.tscn" id="24_enterprise_office"]
+
+[ext_resource type="Script" path="res://game/world/modules/sliding_door.gd" id="25_sliding_door"]
+
+[ext_resource type="Material" path="res://game/world/materials/barrier.tres" id="26_barrier"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
+sky_top_color = Color(0.32, 0.55, 0.85, 1)
+sky_horizon_color = Color(0.75, 0.82, 0.9, 1)
+ground_bottom_color = Color(0.3, 0.28, 0.25, 1)
+ground_horizon_color = Color(0.75, 0.82, 0.9, 1)
+
+[sub_resource type="Sky" id="Sky_2"]
+sky_material = SubResource("ProceduralSkyMaterial_1")
+
+[sub_resource type="Environment" id="Environment_3"]
+background_mode = 2
+sky = SubResource("Sky_2")
+ambient_light_source = 3
+ambient_light_energy = 0.7
+tonemap_mode = 2
+
+[node name="FreelancerStreet" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_3")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8192, 0, -0.5736, -0.4698, 0.5736, -0.671, 0.329, 0.8192, 0.4698, 0, 20, 0)
+light_energy = 1.1
+shadow_enabled = true
+
+[node name="Spawn" type="Marker3D" parent="." groups=["world_spawn"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 0, 11)
+metadata/spawn_id = &"house"
+
+[node name="Ground" type="Node3D" parent="."]
+
+[node name="Terrain" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, -2)
+script = ExtResource("1_box_block")
+size = Vector3(90, 1, 60)
+material = ExtResource("2_grass")
+
+[node name="Road" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+script = ExtResource("1_box_block")
+size = Vector3(90, 0.02, 8)
+material = ExtResource("3_asphalt")
+solid = false
+
+[node name="SidewalkSouth" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 5.5)
+script = ExtResource("1_box_block")
+size = Vector3(90, 0.03, 3)
+material = ExtResource("4_sidewalk")
+solid = false
+
+[node name="SidewalkNorth" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, -5.5)
+script = ExtResource("1_box_block")
+size = Vector3(90, 0.03, 3)
+material = ExtResource("4_sidewalk")
+solid = false
+
+[node name="Lane0" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -40, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane1" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -36, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane2" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -32, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane3" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -28, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane4" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane5" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane6" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane7" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane8" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane9" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane10" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane11" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane12" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane13" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane14" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane15" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane16" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane17" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane18" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane19" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 36, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Lane20" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.02, 0.15)
+material = ExtResource("5_paint_yellow")
+solid = false
+
+[node name="Crosswalk0" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.5, 0.025, -3)
+script = ExtResource("1_box_block")
+size = Vector3(2.5, 0.02, 0.5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Crosswalk1" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.5, 0.025, -2)
+script = ExtResource("1_box_block")
+size = Vector3(2.5, 0.02, 0.5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Crosswalk2" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.5, 0.025, -1)
+script = ExtResource("1_box_block")
+size = Vector3(2.5, 0.02, 0.5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Crosswalk3" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.5, 0.025, 0)
+script = ExtResource("1_box_block")
+size = Vector3(2.5, 0.02, 0.5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Crosswalk4" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.5, 0.025, 1)
+script = ExtResource("1_box_block")
+size = Vector3(2.5, 0.02, 0.5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Crosswalk5" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.5, 0.025, 2)
+script = ExtResource("1_box_block")
+size = Vector3(2.5, 0.02, 0.5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Crosswalk6" type="StaticBody3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.5, 0.025, 3)
+script = ExtResource("1_box_block")
+size = Vector3(2.5, 0.02, 0.5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="House" type="Node3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -22, 0, 7)
+
+[node name="Floor" type="StaticBody3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, -4)
+script = ExtResource("1_box_block")
+size = Vector3(8, 0.1, 8)
+material = ExtResource("7_floor_wood")
+
+[node name="WallFrontLeft" type="StaticBody3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 1.5, -0.1)
+script = ExtResource("1_box_block")
+size = Vector3(5.6, 3, 0.2)
+material = ExtResource("8_wall_brick")
+
+[node name="WallFrontRight" type="StaticBody3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.4, 1.5, -0.1)
+script = ExtResource("1_box_block")
+size = Vector3(1.2, 3, 0.2)
+material = ExtResource("8_wall_brick")
+
+[node name="DoorLintel" type="StaticBody3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 2.65, -0.1)
+script = ExtResource("1_box_block")
+size = Vector3(1.2, 0.7, 0.2)
+material = ExtResource("8_wall_brick")
+
+[node name="WallBack" type="StaticBody3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -7.9)
+script = ExtResource("1_box_block")
+size = Vector3(8, 3, 0.2)
+material = ExtResource("8_wall_brick")
+
+[node name="WallLeft" type="StaticBody3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.9, 1.5, -4)
+script = ExtResource("1_box_block")
+size = Vector3(0.2, 3, 7.6)
+material = ExtResource("8_wall_brick")
+
+[node name="WallRight" type="StaticBody3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.9, 1.5, -4)
+script = ExtResource("1_box_block")
+size = Vector3(0.2, 3, 7.6)
+material = ExtResource("8_wall_brick")
+
+[node name="Roof" type="StaticBody3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.1, -4)
+script = ExtResource("1_box_block")
+size = Vector3(8.4, 0.2, 8.4)
+material = ExtResource("9_roof")
+
+[node name="Window" type="StaticBody3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1.6, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 1, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="DoorFrame" type="StaticBody3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 2.33, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(1.4, 0.06, 0.06)
+material = ExtResource("11_door_wood")
+solid = false
+
+[node name="Sign" type="Label3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 2.65, 0.12)
+pixel_size = 0.01
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.08, 0.08, 0.1, 1)
+text = "CASA"
+font_size = 48
+outline_size = 8
+
+[node name="CeilingLight" type="OmniLight3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, -4)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1.2
+omni_range = 7
+
+[node name="Furniture" type="Node3D" parent="House"]
+
+[node name="Desk" type="StaticBody3D" parent="House/Furniture" groups=["world_interaction_target"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.45, 0.375, -5)
+script = ExtResource("1_box_block")
+size = Vector3(0.7, 0.75, 1.4)
+material = ExtResource("11_door_wood")
+metadata/interactable_id = &"computer"
+metadata/interaction_kind = &"workstation"
+metadata/prompt_text = "Usar el computador"
+
+[node name="LaptopBase" type="StaticBody3D" parent="House/Furniture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.35, 0.765, -5)
+script = ExtResource("1_box_block")
+size = Vector3(0.25, 0.03, 0.36)
+material = ExtResource("12_metal")
+solid = false
+
+[node name="LaptopScreen" type="StaticBody3D" parent="House/Furniture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.55, 0.9, -5)
+script = ExtResource("1_box_block")
+size = Vector3(0.02, 0.24, 0.36)
+material = ExtResource("13_screen")
+solid = false
+
+[node name="DeskLamp" type="StaticBody3D" parent="House/Furniture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.55, 0.9, -5.55)
+script = ExtResource("1_box_block")
+size = Vector3(0.12, 0.3, 0.12)
+material = ExtResource("14_lamp")
+solid = false
+
+[node name="Bed" type="StaticBody3D" parent="House/Furniture" groups=["world_interaction_target"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.3, 0.25, -6.7)
+script = ExtResource("1_box_block")
+size = Vector3(1, 0.5, 2)
+material = ExtResource("15_fabric_white")
+metadata/interactable_id = &"bed"
+metadata/interaction_kind = &"sleep"
+metadata/prompt_text = "Dormir"
+
+[node name="Blanket" type="StaticBody3D" parent="House/Furniture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.3, 0.52, -6.35)
+script = ExtResource("1_box_block")
+size = Vector3(1.04, 0.06, 1.3)
+material = ExtResource("16_fabric_bed")
+solid = false
+
+[node name="Pillow" type="StaticBody3D" parent="House/Furniture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.3, 0.56, -7.4)
+script = ExtResource("1_box_block")
+size = Vector3(0.6, 0.12, 0.35)
+material = ExtResource("15_fabric_white")
+solid = false
+
+[node name="Headboard" type="StaticBody3D" parent="House/Furniture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.3, 0.5, -7.75)
+script = ExtResource("1_box_block")
+size = Vector3(1, 1, 0.1)
+material = ExtResource("11_door_wood")
+
+[node name="Rug" type="StaticBody3D" parent="House/Furniture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.005, -4)
+script = ExtResource("1_box_block")
+size = Vector3(2, 0.01, 2.6)
+material = ExtResource("16_fabric_bed")
+solid = false
+
+[node name="Plant" type="StaticBody3D" parent="House/Furniture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.4, 0.4, -0.6)
+script = ExtResource("1_box_block")
+size = Vector3(0.4, 0.8, 0.4)
+material = ExtResource("17_plant")
+
+[node name="Poster" type="StaticBody3D" parent="House/Furniture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, -7.78)
+script = ExtResource("1_box_block")
+size = Vector3(1, 0.7, 0.02)
+material = ExtResource("18_brand_startup")
+solid = false
+
+[node name="ShowerSlot" type="Marker3D" parent="House"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -1.6)
+
+[node name="D2" type="Node3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -9, 0, 7)
+
+[node name="Shell" type="StaticBody3D" parent="D2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, -4)
+script = ExtResource("1_box_block")
+size = Vector3(10, 4.5, 8)
+material = ExtResource("19_wall_plaster")
+
+[node name="Roof" type="StaticBody3D" parent="D2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.6, -4)
+script = ExtResource("1_box_block")
+size = Vector3(10.3, 0.2, 8.3)
+material = ExtResource("9_roof")
+
+[node name="Storefront" type="StaticBody3D" parent="D2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(7, 1.8, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="Awning" type="StaticBody3D" parent="D2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0.5)
+script = ExtResource("1_box_block")
+size = Vector3(9, 0.08, 1)
+material = ExtResource("20_brand_d2")
+solid = false
+
+[node name="SignBoard" type="StaticBody3D" parent="D2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.8, 0.08)
+script = ExtResource("1_box_block")
+size = Vector3(9, 0.9, 0.15)
+material = ExtResource("20_brand_d2")
+solid = false
+
+[node name="Sign" type="Label3D" parent="D2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.8, 0.17)
+pixel_size = 0.01
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.08, 0.08, 0.1, 1)
+text = "D2"
+font_size = 96
+outline_size = 16
+
+[node name="Door" type="StaticBody3D" parent="D2" groups=["world_interaction_target"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0.05)
+script = ExtResource("1_box_block")
+size = Vector3(1.4, 2.3, 0.1)
+material = ExtResource("10_glass")
+metadata/interactable_id = &"shop_d2"
+metadata/interaction_kind = &"shop"
+metadata/prompt_text = "Comprar en D2"
+
+[node name="Ntronix" type="Node3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 5, 0, 7)
+
+[node name="Shell" type="StaticBody3D" parent="Ntronix"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, -4)
+script = ExtResource("1_box_block")
+size = Vector3(10, 5, 8)
+material = ExtResource("19_wall_plaster")
+
+[node name="Roof" type="StaticBody3D" parent="Ntronix"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.1, -4)
+script = ExtResource("1_box_block")
+size = Vector3(10.3, 0.2, 8.3)
+material = ExtResource("9_roof")
+
+[node name="Storefront" type="StaticBody3D" parent="Ntronix"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(7, 1.8, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="Awning" type="StaticBody3D" parent="Ntronix"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0.5)
+script = ExtResource("1_box_block")
+size = Vector3(9, 0.08, 1)
+material = ExtResource("21_brand_ntronix")
+solid = false
+
+[node name="SignBoard" type="StaticBody3D" parent="Ntronix"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.3, 0.08)
+script = ExtResource("1_box_block")
+size = Vector3(9, 0.9, 0.15)
+material = ExtResource("21_brand_ntronix")
+solid = false
+
+[node name="Sign" type="Label3D" parent="Ntronix"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.3, 0.17)
+pixel_size = 0.01
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.08, 0.08, 0.1, 1)
+text = "NTRONIX"
+font_size = 96
+outline_size = 16
+
+[node name="Door" type="StaticBody3D" parent="Ntronix" groups=["world_interaction_target"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0.05)
+script = ExtResource("1_box_block")
+size = Vector3(1.4, 2.3, 0.1)
+material = ExtResource("10_glass")
+metadata/interactable_id = &"shop_ntronix"
+metadata/interaction_kind = &"shop"
+metadata/prompt_text = "Comprar en Ntronix"
+
+[node name="NeighborhoodShop" type="Node3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 17, 0, 7)
+
+[node name="Shell" type="StaticBody3D" parent="NeighborhoodShop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -3)
+script = ExtResource("1_box_block")
+size = Vector3(6, 4, 6)
+material = ExtResource("19_wall_plaster")
+
+[node name="Roof" type="StaticBody3D" parent="NeighborhoodShop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.1, -3)
+script = ExtResource("1_box_block")
+size = Vector3(6.3, 0.2, 6.3)
+material = ExtResource("9_roof")
+
+[node name="Storefront" type="StaticBody3D" parent="NeighborhoodShop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(3, 1.8, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="Awning" type="StaticBody3D" parent="NeighborhoodShop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0.5)
+script = ExtResource("1_box_block")
+size = Vector3(5, 0.08, 1)
+material = ExtResource("22_brand_shop")
+solid = false
+
+[node name="SignBoard" type="StaticBody3D" parent="NeighborhoodShop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0.08)
+script = ExtResource("1_box_block")
+size = Vector3(5, 0.9, 0.15)
+material = ExtResource("22_brand_shop")
+solid = false
+
+[node name="Sign" type="Label3D" parent="NeighborhoodShop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0.17)
+pixel_size = 0.01
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.08, 0.08, 0.1, 1)
+text = "LA ESQUINA"
+font_size = 96
+outline_size = 16
+
+[node name="Door" type="StaticBody3D" parent="NeighborhoodShop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0.05)
+script = ExtResource("1_box_block")
+size = Vector3(1.4, 2.3, 0.1)
+material = ExtResource("11_door_wood")
+
+[node name="StartupOffice" parent="." instance=ExtResource("23_startup_office")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19, 0, -7)
+
+[node name="EnterpriseOffice" parent="." instance=ExtResource("24_enterprise_office")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -7)
+
+[node name="CompanyDoors" type="Node3D" parent="."]
+
+[node name="StartupDoor" type="StaticBody3D" parent="CompanyDoors" groups=["world_interaction_target"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19, 1.3, -6.94)
+script = ExtResource("25_sliding_door")
+size = Vector3(2, 2.6, 0.08)
+material = ExtResource("10_glass")
+metadata/interactable_id = &"door_startup"
+metadata/interaction_kind = &"portal"
+metadata/prompt_text = "Entrar a Startup"
+
+[node name="EnterpriseDoor" type="StaticBody3D" parent="CompanyDoors" groups=["world_interaction_target"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1.4, -6.94)
+script = ExtResource("25_sliding_door")
+size = Vector3(2.2, 2.8, 0.08)
+material = ExtResource("10_glass")
+metadata/interactable_id = &"door_enterprise"
+metadata/interaction_kind = &"portal"
+metadata/prompt_text = "Entrar a Enterprise"
+
+[node name="Parking" type="Node3D" parent="."]
+
+[node name="Lot" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0.012, -13)
+script = ExtResource("1_box_block")
+size = Vector3(12, 0.02, 12)
+material = ExtResource("3_asphalt")
+solid = false
+
+[node name="Line0" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 0.03, -15.5)
+script = ExtResource("1_box_block")
+size = Vector3(0.1, 0.02, 5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Line1" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19.5, 0.03, -15.5)
+script = ExtResource("1_box_block")
+size = Vector3(0.1, 0.02, 5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Line2" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0.03, -15.5)
+script = ExtResource("1_box_block")
+size = Vector3(0.1, 0.02, 5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Line3" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.5, 0.03, -15.5)
+script = ExtResource("1_box_block")
+size = Vector3(0.1, 0.02, 5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Line4" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27, 0.03, -15.5)
+script = ExtResource("1_box_block")
+size = Vector3(0.1, 0.02, 5)
+material = ExtResource("6_paint_white")
+solid = false
+
+[node name="Car0Body" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.25, 0.45, -15.5)
+script = ExtResource("1_box_block")
+size = Vector3(1.9, 0.7, 4.2)
+material = ExtResource("20_brand_d2")
+
+[node name="Car0Cabin" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.25, 1.1, -15.7)
+script = ExtResource("1_box_block")
+size = Vector3(1.7, 0.6, 2.2)
+material = ExtResource("10_glass")
+
+[node name="Car1Body" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23.25, 0.45, -15.5)
+script = ExtResource("1_box_block")
+size = Vector3(1.9, 0.7, 4.2)
+material = ExtResource("21_brand_ntronix")
+
+[node name="Car1Cabin" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23.25, 1.1, -15.7)
+script = ExtResource("1_box_block")
+size = Vector3(1.7, 0.6, 2.2)
+material = ExtResource("10_glass")
+
+[node name="SignPost" type="StaticBody3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.5, 1.2, -7.6)
+script = ExtResource("1_box_block")
+size = Vector3(0.12, 2.4, 0.12)
+material = ExtResource("12_metal")
+
+[node name="Sign" type="Label3D" parent="Parking"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.5, 2.6, -7.5)
+pixel_size = 0.01
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.08, 0.08, 0.1, 1)
+text = "PARQUEADERO"
+font_size = 40
+outline_size = 8
+
+[node name="StreetProps" type="Node3D" parent="."]
+
+[node name="Tree0Trunk" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 1, 6.2)
+script = ExtResource("1_box_block")
+size = Vector3(0.3, 2, 0.3)
+material = ExtResource("11_door_wood")
+
+[node name="Tree0Crown" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 2.6, 6.2)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 1.6, 1.6)
+material = ExtResource("17_plant")
+solid = false
+
+[node name="Tree1Trunk" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1, 6.2)
+script = ExtResource("1_box_block")
+size = Vector3(0.3, 2, 0.3)
+material = ExtResource("11_door_wood")
+
+[node name="Tree1Crown" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 2.6, 6.2)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 1.6, 1.6)
+material = ExtResource("17_plant")
+solid = false
+
+[node name="Tree2Trunk" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 1, 6.2)
+script = ExtResource("1_box_block")
+size = Vector3(0.3, 2, 0.3)
+material = ExtResource("11_door_wood")
+
+[node name="Tree2Crown" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 2.6, 6.2)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 1.6, 1.6)
+material = ExtResource("17_plant")
+solid = false
+
+[node name="Tree3Trunk" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 1, 6.2)
+script = ExtResource("1_box_block")
+size = Vector3(0.3, 2, 0.3)
+material = ExtResource("11_door_wood")
+
+[node name="Tree3Crown" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 2.6, 6.2)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 1.6, 1.6)
+material = ExtResource("17_plant")
+solid = false
+
+[node name="Tree4Trunk" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 1, -6.2)
+script = ExtResource("1_box_block")
+size = Vector3(0.3, 2, 0.3)
+material = ExtResource("11_door_wood")
+
+[node name="Tree4Crown" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 2.6, -6.2)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 1.6, 1.6)
+material = ExtResource("17_plant")
+solid = false
+
+[node name="Tree5Trunk" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1, -6.2)
+script = ExtResource("1_box_block")
+size = Vector3(0.3, 2, 0.3)
+material = ExtResource("11_door_wood")
+
+[node name="Tree5Crown" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 2.6, -6.2)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 1.6, 1.6)
+material = ExtResource("17_plant")
+solid = false
+
+[node name="Tree6Trunk" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 1, -6.2)
+script = ExtResource("1_box_block")
+size = Vector3(0.3, 2, 0.3)
+material = ExtResource("11_door_wood")
+
+[node name="Tree6Crown" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 2.6, -6.2)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 1.6, 1.6)
+material = ExtResource("17_plant")
+solid = false
+
+[node name="Tree7Trunk" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 1, 6.2)
+script = ExtResource("1_box_block")
+size = Vector3(0.3, 2, 0.3)
+material = ExtResource("11_door_wood")
+
+[node name="Tree7Crown" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 2.6, 6.2)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 1.6, 1.6)
+material = ExtResource("17_plant")
+solid = false
+
+[node name="Lamp0Pole" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 2, 4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.15, 4, 0.15)
+material = ExtResource("12_metal")
+
+[node name="Lamp0Head" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 4.05, 4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.5, 0.12, 0.3)
+material = ExtResource("14_lamp")
+solid = false
+
+[node name="Lamp1Pole" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 2, 4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.15, 4, 0.15)
+material = ExtResource("12_metal")
+
+[node name="Lamp1Head" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 4.05, 4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.5, 0.12, 0.3)
+material = ExtResource("14_lamp")
+solid = false
+
+[node name="Lamp2Pole" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 2, -4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.15, 4, 0.15)
+material = ExtResource("12_metal")
+
+[node name="Lamp2Head" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 4.05, -4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.5, 0.12, 0.3)
+material = ExtResource("14_lamp")
+solid = false
+
+[node name="Lamp3Pole" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 2, -4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.15, 4, 0.15)
+material = ExtResource("12_metal")
+
+[node name="Lamp3Head" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 4.05, -4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.5, 0.12, 0.3)
+material = ExtResource("14_lamp")
+solid = false
+
+[node name="Lamp4Pole" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 2, -4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.15, 4, 0.15)
+material = ExtResource("12_metal")
+
+[node name="Lamp4Head" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 4.05, -4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.5, 0.12, 0.3)
+material = ExtResource("14_lamp")
+solid = false
+
+[node name="Lamp5Pole" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 2, 4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.15, 4, 0.15)
+material = ExtResource("12_metal")
+
+[node name="Lamp5Head" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 4.05, 4.3)
+script = ExtResource("1_box_block")
+size = Vector3(0.5, 0.12, 0.3)
+material = ExtResource("14_lamp")
+solid = false
+
+[node name="Bench" type="StaticBody3D" parent="StreetProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 0.23, 6.3)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 0.45, 0.5)
+material = ExtResource("11_door_wood")
+
+[node name="Boundary" type="Node3D" parent="."]
+
+[node name="EastBarrier" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32, 0.55, 0)
+script = ExtResource("1_box_block")
+size = Vector3(0.4, 1.1, 14)
+material = ExtResource("26_barrier")
+
+[node name="EastMessage" type="Label3D" parent="Boundary"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 31.75, 1.9, 0)
+pixel_size = 0.01
+modulate = Color(1, 0.95, 0.75, 1)
+outline_modulate = Color(0.08, 0.08, 0.1, 1)
+text = "VÍA CERRADA\nEl resto de la ciudad\nsigue en beta."
+font_size = 48
+outline_size = 8
+
+[node name="WestBarrier" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -32, 0.55, 0)
+script = ExtResource("1_box_block")
+size = Vector3(0.4, 1.1, 14)
+material = ExtResource("26_barrier")
+
+[node name="WestMessage" type="Label3D" parent="Boundary"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -31.75, 1.9, 0)
+pixel_size = 0.01
+modulate = Color(1, 0.95, 0.75, 1)
+outline_modulate = Color(0.08, 0.08, 0.1, 1)
+text = "DESVÍO\nMás allá solo hay reuniones\nque pudieron ser un correo."
+font_size = 48
+outline_size = 8
+
+[node name="LimitEast" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32.5, 2, -2)
+visible = false
+script = ExtResource("1_box_block")
+size = Vector3(1, 4, 60)
+material = ExtResource("17_plant")
+
+[node name="LimitWest" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -32.5, 2, -2)
+visible = false
+script = ExtResource("1_box_block")
+size = Vector3(1, 4, 60)
+material = ExtResource("17_plant")
+
+[node name="LimitSouth" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 18.5)
+visible = false
+script = ExtResource("1_box_block")
+size = Vector3(66, 4, 1)
+material = ExtResource("17_plant")
+
+[node name="LimitNorth" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -24.5)
+visible = false
+script = ExtResource("1_box_block")
+size = Vector3(66, 4, 1)
+material = ExtResource("17_plant")
+
+[node name="HedgeSouth" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 17.6)
+script = ExtResource("1_box_block")
+size = Vector3(64, 1.2, 0.8)
+material = ExtResource("17_plant")
+solid = false
+
+[node name="HedgeNorth" type="StaticBody3D" parent="Boundary"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, -23.6)
+script = ExtResource("1_box_block")
+size = Vector3(64, 1.2, 0.8)
+material = ExtResource("17_plant")
+solid = false
