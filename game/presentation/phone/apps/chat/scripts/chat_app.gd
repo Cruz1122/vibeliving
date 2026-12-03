@@ -11,7 +11,8 @@ extends Control
 ## Accept / reject only emit intents and the card waits pending.
 ## Either app can host the contracts view (#135): the phone calls [method set_contracts]
 ## on the one that does (Chateo until R5 decides in #144). The team view (#138) is
-## hosted the same way, through [method set_team] (Crews, OQ-14).
+## hosted the same way, through [method set_team] (Crews, OQ-14), and so are the daily
+## meetings (#203), through [method set_meetings].
 
 ## The player opened a conversation that holds this unread message.
 signal message_opened(message_id: StringName)
@@ -29,11 +30,19 @@ signal hire_requested(candidate_id: StringName)
 signal assign_requested(employee_id: StringName, project_id: StringName)
 signal fire_requested(employee_id: StringName)
 signal tool_change_requested(station_id: StringName, tool_level: int)
+## Enterprise policies and daily meetings (#203), forwarded as they come.
+signal policy_value_requested(policy_id: StringName, value: int)
+signal policy_toggle_requested(policy_id: StringName, enabled: bool)
+signal meeting_attend_requested(meeting_id: StringName)
+signal meeting_skip_requested(meeting_id: StringName)
+signal meeting_delegate_requested(meeting_id: StringName)
 
 const ContractCard = preload("res://game/presentation/phone/apps/contracts/scripts/contract_card.gd")
 const CONTRACTS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/contracts/contracts_view.tscn")
 const TEAM_VIEW: PackedScene = preload("res://game/presentation/phone/apps/team/team_view.tscn")
 const TeamView = preload("res://game/presentation/phone/apps/team/scripts/team_view.gd")
+const MEETINGS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/meetings/meetings_view.tscn")
+const MeetingsView = preload("res://game/presentation/phone/apps/meetings/scripts/meetings_view.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CREWS := Color(0.357, 0.373, 0.78)        # 5B5FC7, the Crews icon
 const CHATEO := Color(0.13, 0.72, 0.79)         # 22B8C9, the Chateo icon
@@ -92,6 +101,11 @@ var _has_team: bool = false
 var _team_open: bool = false
 var _team_state: Dictionary = {}
 var _team_summary: Label = null
+var _meetings_view: Control = null   # only in the app that hosts the daily meetings
+var _has_meetings: bool = false
+var _meetings_open: bool = false
+var _meetings_state: Dictionary = {}
+var _meetings_summary: Label = null
 
 var _title: Label
 var _subtitle: Label
@@ -117,6 +131,8 @@ func _ready() -> void:
 		set_contracts(_contract_offers, _contract_projects)
 	if _has_team:
 		set_team(_team_state)
+	if _has_meetings:
+		set_meetings(_meetings_state)
 
 
 ## Called by the phone before the app enters the tree.
@@ -181,6 +197,7 @@ func open_contracts() -> void:
 		return
 	_open_sender = ""
 	_team_open = false
+	_meetings_open = false
 	_contracts_open = true
 	_rebuild()
 	_contracts_view.scroll_to_top()
@@ -223,6 +240,7 @@ func open_team() -> void:
 		return
 	_open_sender = ""
 	_contracts_open = false
+	_meetings_open = false
 	_team_open = true
 	_rebuild()
 	_team_view.scroll_to_top()
@@ -241,9 +259,58 @@ func is_team_open() -> bool:
 	return _team_open
 
 
+## Makes this app the host of the daily meetings (#203) and shows [param state] in them.
+func set_meetings(state: Dictionary) -> void:
+	_meetings_state = state
+	var first: bool = not _has_meetings or _meetings_view == null
+	_has_meetings = true
+	if not is_node_ready():
+		return
+	var had_row: bool = _list.get_node_or_null("MeetingsRow") != null
+	if first:
+		_build_meetings_view()
+	_meetings_view.set_meetings(state)
+	var wants_row: bool = not state.get("meetings", []).is_empty()
+	if first or had_row != wants_row:
+		_rebuild()   # adds or removes the way in
+	if _meetings_summary != null:
+		_meetings_summary.text = MeetingsView.summary_text(state)
+	if _meetings_open:
+		_subtitle.text = MeetingsView.summary_text(state)
+
+
+## Opens the daily meetings (does nothing if this app does not host them).
+func open_meetings() -> void:
+	if _meetings_view == null:
+		return
+	_open_sender = ""
+	_contracts_open = false
+	_team_open = false
+	_meetings_open = true
+	_rebuild()
+	_meetings_view.scroll_to_top()
+	_focus_later.call_deferred(_back)
+
+
+func close_meetings() -> void:
+	_meetings_open = false
+	_rebuild()
+	var row: Control = _list.get_node_or_null("MeetingsRow")
+	if row != null:
+		_focus_later.call_deferred(row)
+
+
+func is_meetings_open() -> bool:
+	return _meetings_open
+
+
 ## Back inside the app: from a conversation or the contracts view to the list. false
 ## on the list.
 func handle_back() -> bool:
+	if _meetings_open:
+		if not _meetings_view.handle_back():
+			close_meetings()
+		return true
 	if _team_open:
 		if not _team_view.handle_back():
 			close_team()
@@ -262,6 +329,7 @@ func handle_back() -> bool:
 func open_conversation(sender: String) -> void:
 	_contracts_open = false
 	_team_open = false
+	_meetings_open = false
 	_open_sender = sender
 	_rebuild()
 	var unread: Array[Dictionary] = []
@@ -609,13 +677,15 @@ func _rebuild() -> void:
 	var in_chat: bool = not _open_sender.is_empty() and _has_sender(_open_sender)
 	if not in_chat:
 		_open_sender = ""
-	var hosted: bool = _contracts_open or _team_open   # a hosted view covers the list
+	var hosted: bool = _contracts_open or _team_open or _meetings_open   # a hosted view covers the list
 	_back.visible = in_chat or hosted
 	_scroll.visible = not in_chat and not hosted
 	if _contracts_view != null:
 		_contracts_view.visible = _contracts_open
 	if _team_view != null:
 		_team_view.visible = _team_open
+	if _meetings_view != null:
+		_meetings_view.visible = _meetings_open
 	_chat_scroll.visible = in_chat
 	if _wallpaper != null:
 		_wallpaper.visible = in_chat
@@ -643,6 +713,9 @@ func _rebuild() -> void:
 	if _team_open:
 		_title.text = "Equipo"
 		_subtitle.text = TeamView.summary_text(_team_state)
+	if _meetings_open:
+		_title.text = "Reuniones de hoy"
+		_subtitle.text = MeetingsView.summary_text(_meetings_state)
 	_logo.queue_redraw()
 	_clear(_list)
 	_clear(_chat)
@@ -650,6 +723,7 @@ func _rebuild() -> void:
 	_contracts_summary = null
 	_contracts_near = null
 	_team_summary = null
+	_meetings_summary = null
 	if in_chat:
 		_build_chat()
 	else:
@@ -669,6 +743,8 @@ func _set_header_height(h: float) -> void:
 		_contracts_view.offset_top = h
 	if _team_view != null:
 		_team_view.offset_top = h
+	if _meetings_view != null:
+		_meetings_view.offset_top = h
 
 
 # --- Contracts view (hosted) ------------------------------------------------------
@@ -698,6 +774,78 @@ func _build_team_view() -> void:
 	_team_view.assign_requested.connect(func(id: StringName, project: StringName) -> void: assign_requested.emit(id, project))
 	_team_view.fire_requested.connect(func(id: StringName) -> void: fire_requested.emit(id))
 	_team_view.tool_change_requested.connect(func(id: StringName, level: int) -> void: tool_change_requested.emit(id, level))
+	_team_view.policy_value_requested.connect(func(id: StringName, value: int) -> void: policy_value_requested.emit(id, value))
+	_team_view.policy_toggle_requested.connect(func(id: StringName, on: bool) -> void: policy_toggle_requested.emit(id, on))
+
+
+## The daily meetings, hosted like the contracts and the team views (#203).
+func _build_meetings_view() -> void:
+	_meetings_view = MEETINGS_VIEW.instantiate()
+	_meetings_view.focus_fallback = _back
+	_meetings_view.hide()
+	add_child(_meetings_view)
+	_meetings_view.offset_top = _header.offset_bottom
+	_meetings_view.attend_requested.connect(func(id: StringName) -> void: meeting_attend_requested.emit(id))
+	_meetings_view.skip_requested.connect(func(id: StringName) -> void: meeting_skip_requested.emit(id))
+	_meetings_view.delegate_requested.connect(func(id: StringName) -> void: meeting_delegate_requested.emit(id))
+
+
+## Pinned row with the meetings of the day, only while there are some.
+func _meetings_row() -> Button:
+	var crews: bool = mode == &"crews"
+	var row := Button.new()
+	row.name = "MeetingsRow"
+	row.custom_minimum_size = Vector2(0, 76)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.clip_contents = true
+	row.tooltip_text = "Atender, saltar o delegar las reuniones diarias"
+	for state in [&"normal", &"hover", &"pressed"]:
+		var bg := Color(1, 1, 1)
+		if state == &"hover":
+			bg = Color(0.93, 0.93, 1.0)
+		elif state == &"pressed":
+			bg = Color(0.86, 0.86, 0.98)
+		var style := _box(bg, 3, Palette.OUTLINE, 14 if crews else 0, 0, 0)
+		style.border_width_left = 10
+		row.add_theme_stylebox_override(state, style)
+	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14 if crews else 0, 0, 0))
+	row.pressed.connect(open_meetings)
+	var hbox := HBoxContainer.new()
+	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hbox.offset_left = 22
+	hbox.offset_right = -16
+	hbox.add_theme_constant_override(&"separation", 14)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(hbox)
+	var icon := Control.new()
+	icon.custom_minimum_size = Vector2(44, 48)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.draw.connect(_draw_calendar_icon.bind(icon))
+	hbox.add_child(icon)
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.add_theme_constant_override(&"separation", -2)
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(texts)
+	texts.add_child(_label("Reuniones de hoy", 22, _t["text"], true))
+	_meetings_summary = _label(MeetingsView.summary_text(_meetings_state), 17, _t["muted"], false)
+	_meetings_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	texts.add_child(_meetings_summary)
+	return row
+
+
+## A calendar page with a red header and a dot on today.
+func _draw_calendar_icon(icon: Control) -> void:
+	var page := Rect2(3, 4, 38, 40)
+	icon.draw_style_box(_box(Color.WHITE, 3, Palette.OUTLINE, 7, 0, 0), page)
+	icon.draw_rect(Rect2(page.position + Vector2(3, 3), Vector2(page.size.x - 6, 9)), Palette.STRESS_CRITICAL)
+	for i in 2:
+		icon.draw_line(Vector2(14 + i * 16, 1), Vector2(14 + i * 16, 9), Palette.OUTLINE, 3.0)
+	for r in 2:
+		for c in 3:
+			icon.draw_rect(Rect2(10 + c * 9, 20 + r * 9, 6, 6), CREWS if (r == 1 and c == 1) else Color(0.75, 0.74, 0.82))
 
 
 ## Pinned row on top of the chats: the way in to the team view (Crews violet).
@@ -830,6 +978,8 @@ func _draw_contract_icon(icon: Control) -> void:
 
 
 func _build_list() -> void:
+	if _has_meetings and not _meetings_state.get("meetings", []).is_empty():
+		_list.add_child(_meetings_row())
 	if _has_team:
 		_list.add_child(_team_row())
 	if _has_contracts:

@@ -49,6 +49,7 @@ var _state_box: StyleBoxFlat
 var _summary: Label
 var _payment: Label
 var _near_chip: PanelContainer
+var _policy_chip: PanelContainer
 var _fields: Dictionary[StringName, Label] = {}
 var _actions_row: HBoxContainer
 var _confirm_box: VBoxContainer
@@ -79,6 +80,7 @@ func show_entry(kind: StringName, entry: Dictionary, currency_prefix: String) ->
 	_state_label.text = STATE_TEXT.get(state, String(state))
 	_state_box.bg_color = STATE_COLORS.get(state, FINISHED_COLOR)
 	_near_chip.visible = entry.get("near", false)
+	_policy_chip.visible = _kind == OFFER and entry.get("policy_match", false)
 	if not _allows(&"cancel"):
 		_confirming = false
 	_refresh_actions()
@@ -248,6 +250,12 @@ func _build() -> void:
 	_near_chip.name = "NearDeadline"
 	_near_chip.hide()
 	chips.add_child(_near_chip)
+	# Enterprise (#203): the domain says the active policies would take this offer.
+	var policy_label := _label("Tus políticas la aceptarían", 17, Palette.OUTLINE, true)
+	_policy_chip = _chip(policy_label, Color(0.45, 0.72, 1.0), &"policy")
+	_policy_chip.name = "PolicyMatch"
+	_policy_chip.hide()
+	chips.add_child(_policy_chip)
 
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -348,6 +356,9 @@ func _draw_icon(glyph: Control, icon: StringName) -> void:
 		glyph.draw_circle(c, 9.0, Palette.OUTLINE, true, -1.0, true)
 		glyph.draw_circle(c, 7.0, Palette.BRAND_YELLOW, true, -1.0, true)
 		glyph.draw_rect(Rect2(c + Vector2(-1.5, -4), Vector2(3, 8)), Palette.OUTLINE)
+	elif icon == &"policy":   # a check inside a gear-like badge
+		glyph.draw_circle(c, 9.0, Palette.OUTLINE, true, -1.0, true)
+		glyph.draw_polyline(PackedVector2Array([c + Vector2(-5, 0), c + Vector2(-1, 4), c + Vector2(5, -4)]), Color.WHITE, 2.6, true)
 	else:
 		glyph.draw_arc(c, 8.0, 0, TAU, 24, Palette.OUTLINE, 2.5, true)
 		glyph.draw_line(c, c + Vector2(0, -5), Palette.OUTLINE, 2.5)

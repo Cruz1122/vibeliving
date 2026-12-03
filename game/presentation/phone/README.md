@@ -13,6 +13,8 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 | `apps/contracts/contracts_view.tscn` | Interna y reutilizable: lista de ofertas y proyectos (#135). `contract_card.gd` es la tarjeta, también usada en la conversación de Chateo. |
 | `scripts/phone_contracts_stub.gd` | Solo playground y pruebas: contratos simulados (#116). |
 | `apps/team/team_view.tscn` | Interna: vista de equipo (#138) dentro de Crews. `team_member_card.gd` (candidato o empleado), `station_card.gd` (estación y selector de herramienta), `tool_icon.gd` (icono dibujado de cada herramienta), `team_style.gd` (textos y colores). |
+| `apps/meetings/meetings_view.tscn` | Interna: reuniones diarias (#203) dentro de Crews; `meeting_card.gd` es cada reunión. `apps/team/scripts/policy_card.gd`: cada política de Enterprise. |
+| `scripts/phone_enterprise_stub.gd` | Solo playground y pruebas: políticas y reuniones simuladas (#124, #162). |
 | `scripts/phone_team_stub.gd` | Solo playground y pruebas: equipo y herramientas simulados (#118, #119). |
 | `scripts/phone_notification_banner.gd` | Interno: aviso emergente que baja desde arriba al llegar un mensaje u oferta. |
 | `apps/scrolltok/scrolltok_app.tscn` | Interna: feed de ScrollTok (#16), clips dibujados de relleno. |
@@ -84,6 +86,13 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 - **Iconos dibujados** (sin arte externo): I ojo, II terminal «>_», III destello, IV puntero con zarpazos; sin herramienta, un enchufe suelto. Fondos claro, oscuro, degradado y degradado intenso como los dashboards (GDD p. 14). No copian logotipos reales.
 - Toda acción emite su intención y queda «Enviando…» hasta que el dominio responde (`remove_candidate`, `show_employee`, `remove_employee`, `show_station`). La vista no contrata, no asigna ni cobra.
 
+## Políticas y reuniones diarias (#203)
+
+- **Políticas** al final de la vista de equipo: rentabilidad mínima, plazo viable, dificultad máxima y reserva de estaciones. Cada una dice «Activa» (con visto) o «Inactiva», muestra «Fijado: …», un selector − / + (`policy_ranges` `# PROVISIONAL`) y «Fijar» / «Activar»-«Desactivar». Antes de Enterprise la sección dice «Bloqueadas hasta Enterprise.» con candado y no emite nada.
+- **Oferta que las políticas tomarían:** `set_offer_policy_match` pone «Tus políticas la aceptarían» en la tarjeta; «Rechazar» sigue disponible.
+- **Reuniones de hoy:** fila fija en Crews mientras haya reuniones; cada una con su proyecto, «Abre 09:00 · Vence 13:00» (`# PROVISIONAL`, OQ-25) y su estado escrito. Pendiente → Atender, Saltar y, solo en Enterprise con alguien de coordinación en la nómina, Delegar. Una reunión nueva saca un aviso.
+- Todo espera al dominio (`set_policy`, `set_daily_meeting_state`).
+
 ## ScrollTok y Stopify (#16)
 
 - **ScrollTok:** parado muestra un clip atenuado y el botón amarillo «Empezar a scrollear» → `scrolltok_start_requested` (queda «Cargando…» hasta `set_scrolltok_active(true)`). En marcha: barra de progreso del clip, avance solo cada `clip_seconds` (5 s `# PROVISIONAL (R5)`), rueda / flecha abajo / deslizar hacia arriba pasan al siguiente, columna lateral como la del feed real (avatar, me gusta, comentarios, guardar y compartir con su cantidad, disco de música). No hay botón «Parar»: salir de la app (Atrás / Inicio / Cerrar) emite `scrolltok_stop_requested` (una sola vez por sesión). Los clips son relleno satírico original dibujado con formas `# PROVISIONAL (R5: contenido de ScrollTok)`. Sin efectos: la dopamina es de R2.
@@ -103,6 +112,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_chat_apps.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_contracts_view.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_team_view.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_policies_meetings.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_scrolltok_stopify.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/_stubs/tests/test_phone_state_stub.gd
 ```

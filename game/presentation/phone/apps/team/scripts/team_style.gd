@@ -38,6 +38,27 @@ const ATTRIBUTES: Array[StringName] = [&"productivity", &"social", &"discipline"
 const ATTRIBUTE_TEXT: Dictionary[StringName, String] = {
 	&"productivity": "Productividad", &"social": "Social", &"discipline": "Disciplina", &"scrolltok": "ScrollTok",
 }
+## Enterprise policies (GDD p. 23, AUT-002), in screen order.
+const POLICIES: Array[StringName] = [&"min_profit", &"viable_deadline", &"max_difficulty", &"station_reserve"]
+const POLICY_TEXT: Dictionary[StringName, String] = {
+	&"min_profit": "Rentabilidad mínima", &"viable_deadline": "Plazo viable",
+	&"max_difficulty": "Dificultad máxima", &"station_reserve": "Reserva de estaciones",
+}
+const POLICY_HELP: Dictionary[StringName, String] = {
+	&"min_profit": "Solo ofertas que paguen al menos esto.",
+	&"viable_deadline": "Solo ofertas con al menos este plazo.",
+	&"max_difficulty": "Solo ofertas hasta esta dificultad.",
+	&"station_reserve": "Estaciones que las políticas no ocupan.",
+}
+## Daily meeting states (#203). Unknown states are shown as received, with no actions.
+const MEETING_STATE_TEXT: Dictionary[StringName, String] = {
+	&"pending": "Pendiente", &"attended": "Atendida", &"skipped": "Saltada",
+	&"delegated": "Delegada", &"expired": "Vencida",
+}
+const MEETING_STATE_COLORS: Dictionary[StringName, Color] = {
+	&"pending": Color(1.0, 0.776, 0.161), &"attended": Color(0.298, 0.765, 0.353),
+	&"delegated": Color(0.45, 0.72, 1.0), &"skipped": Color(0.86, 0.85, 0.9), &"expired": Color(1.0, 0.55, 0.5),
+}
 const AVATAR_COLORS: Array[Color] = [
 	Color(0.357, 0.373, 0.78), Color(0.961, 0.635, 0.039), Color(0.298, 0.765, 0.353),
 	Color(0.184, 0.502, 0.929), Color(1.0, 0.435, 0.682), Color(0.635, 0.349, 0.969),
@@ -54,6 +75,23 @@ static func tool_name(level: int) -> String:
 	if level < 0 or level >= TOOL_NAMES.size():
 		return NO_TOOL_TEXT
 	return "%s · %s" % [TOOL_NUMERALS[level], TOOL_NAMES[level]]
+
+
+## A policy value with its unit ("2.000 lucas", "3 días", "hasta 3", "1 estación").
+## [param value] < 0 means it did not arrive.
+static func policy_value(policy: StringName, value: int, currency_suffix: String) -> String:
+	if value < 0:
+		return DASH
+	match policy:
+		&"min_profit":
+			return "%s%s" % [thousands(value), currency_suffix]
+		&"viable_deadline":
+			return "%d %s" % [value, "día" if value == 1 else "días"]
+		&"max_difficulty":
+			return "hasta %d" % value
+		&"station_reserve":
+			return "%d %s" % [value, "estación" if value == 1 else "estaciones"]
+	return str(value)
 
 
 ## Whole number with the Spanish thousands separator.

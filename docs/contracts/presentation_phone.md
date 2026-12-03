@@ -5,7 +5,7 @@
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (mounts the phone, forwards state, connects intents). State sources: R2 (`@joseDanielRestrepoOrozco`) contracts, messages and notifications; R5 (`@altamayo02`) content (song titles, message texts) — always through R1.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R2 (`@joseDanielRestrepoOrozco`); functional validation R5 (`@altamayo02`)**
 - Design reference: **`docs/sources/vibeliving_game_concept.md` ("Interaction and world": Crews, LinkedOut, ScrollTok, Stopify; "silencing a phone before a deadline"; "each Crews notification raises stress and reduces dopamine"). Team decision of 2026-11-23 (R5 + R3): client conversations and contract offers move to a generic messaging app (**Chateo**, provisional name); Crews keeps only messages from the player's own team, as a satirical mechanic that interrupts and annoys the player — it does not carry tasks.**
-- Issue: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`). Implementation: [#13](https://github.com/Cruz1122/vibeliving/issues/13) (`R4-09`, shell and home), #14 / #15 / #18 (apps), #135 (contracts view), #138 (team view).
+- Issue: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`). Implementation: [#13](https://github.com/Cruz1122/vibeliving/issues/13) (`R4-09`, shell and home), #14 / #15 / #18 (apps), #135 (contracts view), #138 (team view), #203 (policies and daily meetings).
 - Sibling contract: [`presentation_computer.md`](presentation_computer.md).
 
 ## Single responsibility
@@ -87,7 +87,22 @@ A view inside the app of `team_app` (Crews, OQ-14), opened from a pinned "Equipo
 | `show_station(station_id: StringName, label: String, tool_level: int, free: bool) -> void` | R1 (from R2, #119) | Shows or replaces a station. `tool_level` 0-3 as in `presentation_computer.md` (I Optical Studio con Copassanger, II OpenVibe, III Vibex, IV Pointer con Clawd; -1 = no paid tool). `free`: the domain says whether a new hire can take it (the player's own station is never free). **It ends a pending tool change.** |
 | `remove_station(station_id: StringName) -> void` | R1 | Takes a station off (sold). |
 | `open_team() -> void` | R1, tests | Opens the team view in `team_app`. |
-| `get_team() -> Dictionary` | Tests | Read-only copy of what the view shows: `{stage, candidates, employees, stations, projects, tools, free_stations, hire_slots}`. `projects` are the projects in state `&"active"` (GDD tabla 13: "asignar empleado"); `tools` carry name, price and `locked`; `hire_slots` = free stations minus the hires already requested. |
+| `get_team() -> Dictionary` | Tests | Read-only copy of what the view shows: `{stage, candidates, employees, stations, projects, tools, free_stations, hire_slots, policies, policies_locked}`. `projects` are the projects in state `&"active"` (GDD tabla 13: "asignar empleado"); `tools` carry name, price and `locked`; `hire_slots` = free stations minus the hires already requested. `policies`: `{id, value, known, enabled, pending, min, max, step}`; `policies_locked` = stage is not Enterprise. |
+
+#### Enterprise policies and daily meetings (#203, AUT-002, AUT-004, ASE-023, ASE-024)
+
+The four policies are a section at the end of the team view, **locked before Enterprise** (text "Bloqueadas hasta Enterprise." and a lock). The daily meetings are a view of the same app, opened from a pinned "Reuniones de hoy" row that shows only while there are meetings.
+
+| Method signature | Caller | Description |
+|---|---|---|
+| `set_policy(policy_id: StringName, value: int, enabled: bool) -> void` | R1 (from R2, #124) | Whole policy as the domain has it: `&"min_profit"` (lucas), `&"viable_deadline"` (days), `&"max_difficulty"`, `&"station_reserve"` (stations). It is the answer to a value or toggle request. Unknown id: warning, ignored. Until it arrives the value shows "—". |
+| `set_offer_policy_match(offer_id: StringName, matches: bool) -> void` | R1 (from R2) | The active policies would take this offer: its card (Chateo and contracts view) says "Tus políticas la aceptarían". "Rechazar" stays available (AUT-004). The mark survives a `show_contract_offer` for the same id. |
+| `show_daily_meeting(meeting_id: StringName, project_id: StringName, due_label: String = "", state: StringName = &"pending") -> void` | R1 (from R2, #162) | Shows or replaces a daily meeting of a project (`show_contract` id; unknown shows "—"). Empty `due_label` uses `meeting_due_label`. `state`: `&"pending"`, `&"attended"`, `&"skipped"`, `&"delegated"`, `&"expired"` (others: shown, no actions). A new pending meeting shows one banner in `team_app` (not while muted, hidden or with that app open); tapping it opens the meetings. Ends a pending request. |
+| `set_daily_meeting_state(meeting_id: StringName, state: StringName) -> void` | R1 (from R2) | Changes the state; it is the answer to Atender / Saltar / Delegar, even with the same state (refused). |
+| `remove_daily_meeting(meeting_id: StringName) -> void` | R1 | Takes a meeting off (new day). |
+| `open_meetings() -> void` | R1, tests | Opens the daily meetings in `team_app`. |
+| `get_daily_meetings() -> Array[Dictionary]` | Tests | `{id, project_id, project_label, opens, due, state, pending}` in arrival order. |
+| `can_delegate_meetings() -> bool` | Tests | Enterprise and at least one employee with role `&"coordination"` (OQ-25, OQ-37). Only then is "Delegar" shown. |
 
 ## Outputs, events, and signals (intents)
 
@@ -113,6 +128,11 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `hire_requested(candidate_id: StringName)` | The player presses "Contratar". Disabled, with the text "Sin estación libre" and a lock, while no free station is left (also counting hires already requested). | The candidate waits "Enviando…" until `remove_candidate` (hired) or a new `show_candidate` (refused). |
 | `assign_requested(employee_id: StringName, project_id: StringName)` | The player chooses one of the active projects for an employee, or "Sin proyecto" (`project_id = &""`). | The employee waits pending until `show_employee` or `remove_employee`. One request at a time per employee. |
 | `fire_requested(employee_id: StringName)` | The player presses "Despedir" **and confirms it**. | Same pending rule. |
+| `policy_value_requested(policy_id: StringName, value: int)` | The player prepares a value with − / + (inside `policy_ranges`) and presses "Fijar". Enterprise only. | The policy waits "Enviando…" until `set_policy`. The stepper is presentation only. |
+| `policy_toggle_requested(policy_id: StringName, enabled: bool)` | The player presses "Activar" / "Desactivar". Enterprise only. | Same pending rule. |
+| `meeting_attend_requested(meeting_id: StringName)` | "Atender" on a pending meeting. | The meeting waits until `set_daily_meeting_state`, `show_daily_meeting` or `remove_daily_meeting`. One request per meeting. |
+| `meeting_skip_requested(meeting_id: StringName)` | "Saltar" on a pending meeting. | Same. The phone shows no cost; R2 applies it (OQ-25). |
+| `meeting_delegate_requested(meeting_id: StringName)` | "Delegar" on a pending meeting; shown only when `can_delegate_meetings()`. Without a coordinator in Enterprise the view says "Para delegar necesitas a alguien de coordinación en la nómina." | Same. The domain picks who resolves it. |
 | `tool_change_requested(station_id: StringName, tool_level: int)` | The player chooses another tool level for a station. Locked levels (a future stage), the current level and a station already waiting cannot be chosen. | The station keeps showing its tool until `show_station`. The phone does not charge or check the balance. |
 
 Navigation inside the phone (home, open app, back) emits **no** signals: it is presentation-only state.
@@ -126,7 +146,8 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 5. The contracts view enables only what the received `state` allows (GDD table 13): offer → accept, reject; `active` → cancel; `ready` → deliver, cancel; `late` → cancel; any other or unknown state → nothing. It never infers a state from work, hours or payment. Late penalty / recovery, negotiation and assignment are not part of this view yet.
 6. A contract card always shows the eight data of UIX-005: client, brief (`summary`), price (`payment`), deadline, work, expected quality, difficulty and state. Work and quality are separate values.
 7. The team view never adds, moves or removes an employee, a candidate or a tool: each change waits for its setter. Hiring is disabled only from the received `free` flags; tool locks only from the received stage and `tool_unlock_stage`. Every locked or disabled thing says so in text and with an icon, not only with a color (GDD p. 40-42).
-8. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
+8. Policies, offers and meetings change only through their setters: "Fijar", "Activar", "Atender", "Saltar" and "Delegar" only emit. The phone never accepts an offer for the policies; it only shows the domain's `set_offer_policy_match`.
+9. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
 
 ## Allowed dependencies
 
@@ -152,6 +173,8 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | `payment < 0` | Shown as received (the phone does not validate economy). | Fix the source in R2. |
 | Unknown `contract_id` in `set_contract_state`, `set_contract_hours_left`, `remove_contract` | Ignored with `push_warning`. | Send `show_contract` first. |
 | Unknown id in `remove_candidate`, `set_employee_status`, `remove_employee`, `remove_station` | Ignored with `push_warning`. | Send the `show_*` call first. |
+| Unknown id in `set_policy`, `set_offer_policy_match`, `set_daily_meeting_state`, `remove_daily_meeting` | Ignored with `push_warning`. | Use the four policy ids; send the offer or meeting first. |
+| Unknown meeting `state` | `push_warning`; shown as received with no actions. | Use the five states. |
 | Unknown `stage` | `push_warning`; kept as received; tools locked as in Freelancer. | Use the three stage ids. |
 | Employee on an unknown station or project | Shown with "—". | Send the station or project first. |
 | Unknown `state` | `push_warning`; shown as received with no actions. | Use the states above. |
@@ -174,6 +197,8 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | App that hosts the team view | R5 (OQ-14) | `team_app = &"crews"` `# PROVISIONAL`. |
 | Stage that unlocks each tool level | R5 (OQ-20) | `tool_unlock_stage = [freelancer, freelancer, startup, enterprise]` `# PROVISIONAL`. The prices 80 / 150 / 300 / 1.000 lucas every 5 days are fixed by the GDD. |
 | Payroll period written after a salary and attribute scale | R5 (OQ-04) / R2 | "/día" and bars on 0-100, display only `# PROVISIONAL`. The team view writes "lucas" (GDD); the contracts view still writes `currency_prefix = "$ "`. |
+| Range and step of each policy (units: lucas, days, difficulty, stations) | R5 / R2 (#124) | `policy_ranges`: 0-20.000 step 500, 1-10, 1-5, 0-10 `# PROVISIONAL`. |
+| Daily meeting hours | R5 (OQ-25) | `meeting_open_label = "09:00"`, `meeting_due_label = "13:00"` `# PROVISIONAL`; a `due_label` from the domain wins. |
 | Typed data (`Resource` schemas in `game/core/schemas/`, ADR-0002) instead of method parameters for messages and offers | R1 / R2 | Plain typed parameters while the fields are few. Revisit when R2 defines the contract data schema. |
 
 ## Acceptance tests
@@ -183,6 +208,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 - [ ] **Normal case:** `set_reply_options(&"m1", ["A", "B", "C"])` → opening that conversation shows three reply buttons; pressing the second emits `crews_reply_chosen(&"m1", 1)` and the buttons wait disabled until `add_crews_message(&"r1", "Tu jefe", "B", false, true)` and `set_reply_options(&"m1", [])`.
 - [ ] **Normal case:** `show_contract(&"c1", ..., &"active")` → "Entregar" disabled; `set_contract_state(&"c1", &"ready")` → pressing it emits `delivery_requested(&"c1")` once and waits; `set_contract_state(&"c1", &"delivered")` shows "Entregado". "Cancelar" emits `contract_cancel_requested` only after confirming. `set_contract_hours_left(&"c1", 1.0)` shows one banner.
 - [ ] **Normal case (#138):** with one station `free`, "Contratar" emits `hire_requested(&"k1")` once and the other candidates show "Sin estación libre" with a lock; choosing a project emits `assign_requested(&"e1", &"c1")`; "Despedir" asks first and then emits `fire_requested(&"e1")`; in Startup the tool level IV shows "Bloqueado · Enterprise" and choosing III emits `tool_change_requested(&"s1", 2)`. Nothing changes until the matching setter.
+- [ ] **Normal case (#203):** in Enterprise `set_policy(&"min_profit", 2000, true)` shows "Fijado: 2.000 lucas"; "+" then "Fijar" emits `policy_value_requested(&"min_profit", 2500)` once; before Enterprise the section is locked and emits nothing. `show_daily_meeting(&"m1", &"c1")` shows the project and "Abre 09:00 · Vence 13:00"; "Atender" emits `meeting_attend_requested(&"m1")`; "Delegar" exists only in Enterprise with a coordination employee. An offer marked with `set_offer_policy_match` can still be rejected.
 - [ ] **Edge case:** pressing "silenciar" emits `mute_requested(true)` but the icon only changes after `set_muted(true)`. Closing the phone while ScrollTok is active emits `scrolltok_stop_requested` before `phone_close_requested`. Unknown ids only warn.
 - [ ] **Module can be reused without the main scene:** `phone.tscn` and `phone_playground.tscn` open with `--headless --quit-after 60` without errors.
 - [ ] **Compatible with current consumers:** R1 can drive the phone only with the methods and signals above.
@@ -203,5 +229,6 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |
 | 2026-11-24 | Reply options: `set_reply_options` (up to 3, no free typing), `crews_reply_chosen` / `chat_reply_chosen`, and `from_player` in `add_crews_message` / `add_chat_message` for the player's confirmed replies. | _this PR_ | Pending R1, R2, R5 |
+| 2026-12-02 | Policies and daily meetings (#203): `set_policy`, `set_offer_policy_match`, `show_daily_meeting`, `set_daily_meeting_state`, `remove_daily_meeting`, `open_meetings`, `get_daily_meetings`, `can_delegate_meetings`; signals `policy_value_requested`, `policy_toggle_requested`, `meeting_attend_requested`, `meeting_skip_requested`, `meeting_delegate_requested`; `get_team()` adds `policies` and `policies_locked`; exports `policy_ranges`, `meeting_open_label`, `meeting_due_label`. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-02 | Team view (#138): `set_company_stage`, `show_candidate`, `remove_candidate`, `show_employee`, `set_employee_status`, `remove_employee`, `show_station`, `remove_station`, `open_team`, `get_team`; signals `hire_requested`, `assign_requested`, `fire_requested`, `tool_change_requested`; exports `team_app` and `tool_unlock_stage`. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-01 | Contracts view (#135): `show_contract`, `set_contract_state`, `set_contract_hours_left`, `remove_contract`, `open_contracts`, `get_contracts`, `delivery_requested`, `contract_cancel_requested`; three optional parameters in `show_contract_offer` (existing calls keep working); exports `contracts_app` and `deadline_warning_hours`. | _this PR_ | Pending R1, R2, R5 |

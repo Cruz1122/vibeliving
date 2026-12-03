@@ -1,6 +1,7 @@
 extends Control
 ## Team view (#138, UIX-006): the candidates of the day, the hired employees with their
-## station, project and state, and the stations with their tool. It lives inside Crews
+## station, project and state, the stations with their tool and, at the end, the four
+## Enterprise policies (#203), locked before Enterprise. It lives inside Crews
 ## (OQ-14) and does not know its host: the host gives it the phone's get_team() state
 ## with [method set_team] and forwards its intents. Nothing is decided here: no hires,
 ## no assignments, no payments.
@@ -11,10 +12,15 @@ signal assign_requested(employee_id: StringName, project_id: StringName)
 ## Only after the player confirmed it.
 signal fire_requested(employee_id: StringName)
 signal tool_change_requested(station_id: StringName, tool_level: int)
+## "Fijar" on a policy with the value prepared in its stepper (#203).
+signal policy_value_requested(policy_id: StringName, value: int)
+signal policy_toggle_requested(policy_id: StringName, enabled: bool)
 
 const Style = preload("res://game/presentation/phone/apps/team/scripts/team_style.gd")
 const MemberCard = preload("res://game/presentation/phone/apps/team/scripts/team_member_card.gd")
 const StationCard = preload("res://game/presentation/phone/apps/team/scripts/station_card.gd")
+const PolicyCard = preload("res://game/presentation/phone/apps/team/scripts/policy_card.gd")
+const KINDS: Array[StringName] = [&"candidate", &"employee", &"station", &"policy"]
 
 ## Currency after an amount. The GDD names it (p. 15: "80 lucas").
 @export var currency_suffix: String = " lucas"
@@ -34,6 +40,7 @@ var _stage_label: Label
 var _sections: Dictionary[StringName, VBoxContainer] = {}
 var _titles: Dictionary[StringName, Label] = {}
 var _empties: Dictionary[StringName, Label] = {}
+var _policies_lock: Control
 
 
 func _ready() -> void:
@@ -62,6 +69,8 @@ func set_team(state: Dictionary) -> void:
 	_update(MemberCard.CANDIDATE, candidates, member_context, alive)
 	_update(MemberCard.EMPLOYEE, employees, member_context, alive)
 	_update(&"station", stations, station_context, alive)
+	var locked: bool = state.get("policies_locked", true)
+	_update(&"policy", state.get("policies", []), {"locked": locked, "currency_suffix": currency_suffix}, alive)
 	var lost_focus: bool = false
 	for key in _cards.keys():
 		if alive.has(key):
@@ -74,6 +83,10 @@ func set_team(state: Dictionary) -> void:
 	_titles[&"candidate"].text = "Candidatos de hoy (%d)" % candidates.size()
 	_titles[&"employee"].text = "Equipo (%d)" % employees.size()
 	_titles[&"station"].text = "Estaciones y herramientas (%d)" % stations.size()
+	_titles[&"policy"].text = "Políticas · solo Enterprise"
+	_policies_lock.visible = locked
+	_empties[&"policy"].text = "Bloqueadas hasta Enterprise." if locked else "Las ofertas que cumplan las políticas activas se aceptan solas. Siempre puedes rechazar una a mano."
+	_empties[&"policy"].add_theme_color_override(&"font_color", Style.MUTED)
 	_empties[&"candidate"].text = "Sin candidatos hoy." + (" Podrás contratar desde Startup." if stage == &"freelancer" else "")
 	_empties[&"candidate"].visible = candidates.is_empty()
 	_empties[&"employee"].visible = employees.is_empty()
@@ -116,7 +129,7 @@ static func summary_text(state: Dictionary) -> String:
 func focus_first() -> void:
 	if not is_visible_in_tree():
 		return
-	for kind in [&"candidate", &"employee", &"station"]:
+	for kind in KINDS:
 		for card in _sections[kind].get_children():
 			var button: Button = card.get_first_button()
 			if button != null:
@@ -133,9 +146,12 @@ func _update(kind: StringName, entries: Array, context: Dictionary, alive: Dicti
 		alive[key] = true
 		var card: PanelContainer = _cards.get(key, null)
 		if card == null:
-			card = StationCard.new() if kind == &"station" else MemberCard.new()
+			card = StationCard.new() if kind == &"station" else (PolicyCard.new() if kind == &"policy" else MemberCard.new())
 			card.name = "%s_%s" % [String(kind).capitalize(), entries[i]["id"]]
-			if kind == &"station":
+			if kind == &"policy":
+				card.value_chosen.connect(func(id: StringName, value: int) -> void: policy_value_requested.emit(id, value))
+				card.toggle_chosen.connect(func(id: StringName, on: bool) -> void: policy_toggle_requested.emit(id, on))
+			elif kind == &"station":
 				card.tool_chosen.connect(func(id: StringName, level: int) -> void: tool_change_requested.emit(id, level))
 			else:
 				card.hire_pressed.connect(func(id: StringName) -> void: hire_requested.emit(id))
@@ -143,7 +159,7 @@ func _update(kind: StringName, entries: Array, context: Dictionary, alive: Dicti
 				card.fire_confirmed.connect(func(id: StringName) -> void: fire_requested.emit(id))
 			column.add_child(card)
 			_cards[key] = card
-		if kind == &"station":
+		if kind == &"station" or kind == &"policy":
 			card.show_entry(entries[i], context)
 		else:
 			card.show_entry(kind, entries[i], context)
@@ -185,9 +201,18 @@ func _build() -> void:
 	_summary = Style.wrapped("", 18, Style.INK, true)
 	_summary.name = "Summary"
 	lines.add_child(_summary)
-	for kind in [&"candidate", &"employee", &"station"]:
+	for kind in KINDS:
 		var title := Style.label("", 21, Style.INK, true)
-		column.add_child(title)
+		if kind == &"policy":   # title with a lock while the section is locked
+			var header := HBoxContainer.new()
+			header.name = "PoliciesHeader"
+			header.add_theme_constant_override(&"separation", 8)
+			column.add_child(header)
+			_policies_lock = Style.lock_icon(Style.INK)
+			header.add_child(_policies_lock)
+			header.add_child(title)
+		else:
+			column.add_child(title)
 		_titles[kind] = title
 		var empty := Style.wrapped("", 18, Style.MUTED, false)
 		empty.name = "Empty_%s" % kind
