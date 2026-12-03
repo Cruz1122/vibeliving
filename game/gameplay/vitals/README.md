@@ -22,6 +22,19 @@ nothing in this module hardcodes them.
 Canonical ids are exported as `BAR_IDS` and `ATTRIBUTE_IDS` and must stay identical to the
 HUD contract (`presentation_hud.md`).
 
+## Save section (#207)
+
+`VitalsState` is a `SaveService` provider (`docs/contracts/core_save.md`).
+
+| Method | Notes |
+|---|---|
+| `to_save() -> Dictionary` | `{"bars", "capacities", "attributes"}`, each a `Dictionary[StringName, float]` keyed by every canonical id. No side effects. |
+| `from_save(data: Dictionary) -> bool` | Replaces all three maps. Rejects, changing nothing, missing or extra keys or ids, non-float or non-finite values, a capacity or attribute outside `[0.0, 1.0]`, a bar above its capacity, and a call from a `value_changed` handler. |
+
+`from_save()` emits no `value_changed`. Whoever shows the bars reads them again
+after a load: `AppRoot.bind_vitals_to_hud()` pushes the current values when it
+binds.
+
 ## Signals
 
 | Signal | Payload | Meaning |
@@ -55,6 +68,7 @@ rejected with a warning; defer dependent mutations instead.
 
 ```bash
 godot --headless --path . -s res://game/gameplay/vitals/tests/test_vitals_state.gd
+godot --headless --path . -s res://game/gameplay/vitals/tests/test_vitals_save.gd
 ```
 
 Unit tests are not executed by CI; the command above must stay green locally before opening

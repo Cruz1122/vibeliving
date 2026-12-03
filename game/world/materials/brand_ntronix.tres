@@ -1,0 +1,5 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "brand_ntronix"
+albedo_color = Color(0.1, 0.35, 0.75, 1)

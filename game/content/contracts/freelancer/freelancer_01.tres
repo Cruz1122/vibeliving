@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"freelancer_01_pedidos_contradictorios"
+client_id = &"client_gladys_bermudez"
+stage = &"freelancer"
+is_intro = false
+title = "Dashboard de pedidos con requisitos imposibles"
+description = "Gladys quiere un dashboard de pedidos para la bodega que sea 100 % automático pero le pida confirmación manual en cada paso, que no guarde historial pero muestre las ventas desde 2018 y que funcione sin internet pero se actualice en vivo por Chateo."
+difficulty = 1
+base_price = 180
+deadline_days = 2
+work_units = 30
+eligibility = &"none"
+is_provisional = true

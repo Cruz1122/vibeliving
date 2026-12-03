@@ -1,0 +1,119 @@
+# Company (R2)
+
+Stations, tool subscriptions and staff for one save game. Implements the parts
+of issues [#118](https://github.com/Cruz1122/vibeliving/issues/118) and
+[#119](https://github.com/Cruz1122/vibeliving/issues/119) that the Startup
+integration [#112](https://github.com/Cruz1122/vibeliving/issues/112) needs.
+
+`CompanyState` is a `RefCounted` created by `game/app/` at a new game. One
+object owns the whole day settlement, so payroll is always charged before the
+renewals (OQ-01), whatever order the app connects signals in.
+
+```gdscript
+CompanyState.new(economy: EconomyState, progression: CompanyProgression,
+		contracts: ContractsState, distraction_roll: Callable = Callable())
+```
+
+`distraction_roll` is `func(chance: float) -> bool`. Tests inject it. The game
+leaves it empty and the state rolls its own `RandomNumberGenerator`.
+
+## Public API
+
+| Member | Returns | Notes |
+|---|---|---|
+| `add_player_station(station_id, room_id) -> bool` | `true` when placed | The player's station: level I, first renewal 5 days later (day 6 in a new game), never free for a hire. |
+| `add_station(station_id, room_id) -> bool` | `true` when placed | A bought and placed staff station. No tool (contingency) until `change_tool`. |
+| `change_tool(station_id, tier: int) -> bool` | `true` when bought | `tier` 1 to 4 is level I to IV. Charges the full price and restarts the 5 days. Rejects the current tier and tiers locked by the stage. |
+| `get_tool_tier(station_id) -> int` | 0 to 4, or -1 | 0 is contingency. Vibecoding reads the player's station here. |
+| `get_stations() -> Array[Dictionary]` | `{id, room, tier, free}` | Placement order. |
+| `get_candidates() -> Array[Dictionary]` | `{id, display_name, role, level, salary, attributes}` | Up to 3 a day from the content presets. None before Startup. |
+| `hire(candidate_id, station_id = &"") -> StringName` | New employee id, or `&""` | An empty station takes the first free one. No up-front cost. |
+| `assign(employee_id, project_id) -> bool` | `true` when applied | Only active contracts. `&""` leaves the employee without a project. |
+| `fire(employee_id) -> bool` | `true` when fired | Frees the station. No salary from the next settlement. |
+| `get_employees() -> Array[Dictionary]` | `{id, display_name, role, level, salary, station_id, project_id, status, attributes}` | Hire order. `status` is `&"working"`, `&"distracted"`, `&"idle"` or `&"off_shift"`. |
+| `set_player_room(room_id) -> void` | | Distracted employees in that room return to work. |
+| `advance_hour(hour: int) -> void` | | Connect to `GameClock.hour_changed`. |
+| `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. |
+| `to_save() -> Dictionary` / `from_save(data) -> bool` | | Save provider (`docs/contracts/core_save.md`). Deep copies both ways. A restore emits nothing and charges nothing. |
+
+`attributes` holds `productivity`, `discipline` and `scrolltok` on 0 to 100.
+The presets have no social value, so the phone shows "—" for it.
+
+## Signals
+
+| Signal | Meaning |
+|---|---|
+| `team_changed` | Anything the team view shows changed. Read the `get_*` methods again. |
+| `employee_resigned(employee_id)` | The last hire left after a second negative day in a row. |
+
+## Rules
+
+1. **Renewals (#118).** A station with a tool renews every 5 days, only while
+   the balance covers it (`try_purchase`). Pass 1 pays level I for every due
+   station. Pass 2 pays the difference to keep each higher level, in placement
+   order. A station pass 1 cannot pay drops to contingency. With 2,240 lucas
+   and 5 level IV stations due, 2 keep level IV, 3 drop to level I, and the
+   balance ends at 0.
+2. **Prices and stages** come from `game/content/balance/tools/`: 80, 150,
+   300 and 1,000 lucas. Levels I and II from Freelancer, III from Startup, IV
+   from Enterprise.
+3. **Day change.** `advance_day(day)` runs once per day: payroll with
+   `charge_obligation` (it may leave the balance negative), then renewals, then
+   resignations. A day already settled, also after a load, changes nothing.
+4. **Hiring (#119).** Needs Startup and a free staff station. Startup offers
+   juniors and intermediates; seniors appear in Enterprise (OQ-36).
+5. **Work.** An employee works from 09:00 to a departure between 17:00 and
+   19:00 set by discipline, in 30-minute steps. Each hour adds
+   `rate × tool factor × state factor` to the assigned project, only with an
+   active project and a station that has a tool (EMP-009, OQ-03). State
+   factors: 1.1 observed, 1.0 unobserved, 0.1 distracted.
+6. **Distraction.** Each unobserved working hour rolls
+   `0.2 + 0.6 × (ScrollTok dependence − discipline)`. The player entering the
+   room ends it (EMP-015).
+7. **Resignation.** From the second day in a row that ends with a negative
+   balance, the last hire resigns, one per day. The project keeps its work and
+   the station is free.
+
+## Wiring for `game/app/` (#112)
+
+```gdscript
+var company := CompanyState.new(economy, progression, contracts)
+company.add_player_station(&"apartment_desk", &"apartment")   # new game only
+session.save_service.register_provider(&"company", company)
+session.clock.hour_changed.connect(company.advance_hour)
+session.clock.day_changed.connect(company.advance_day)
+company.team_changed.connect(_push_team_to_phone)
+
+phone.hire_requested.connect(func(id): company.hire(id))
+phone.assign_requested.connect(company.assign)
+phone.fire_requested.connect(company.fire)
+# The phone counts tools 0 to 3 with -1 for none; the domain counts tiers 1 to 4.
+phone.tool_change_requested.connect(func(id, level): company.change_tool(id, level + 1))
+# For the phone's show_station: tool_level = station["tier"] - 1.
+```
+
+Call `company.add_station(id, room)` once a bought station is placed (#128,
+#137), and `company.set_player_room(room)` when the player changes room.
+
+## Limitations
+
+- Computers per station are not modeled: the equipment factor is 1.0.
+- Employee bars, experience, quality effects, stress resignations and the
+  dopamine term of the distraction chance wait for EMP-011, EMP-012 and EMP-020.
+- Coordination and acquisition roles wait for #124. Every candidate is a
+  developer.
+- Stations cannot be sold or moved yet.
+- Sleeping early skips the rest of the day: `GameClock.sleep()` emits no
+  `hour_changed` for the skipped hours, so the staff produce nothing in them
+  and the payroll is still charged in full.
+- No `docs/contracts/` page yet: this README is the contract until R1 adds one.
+
+## Tests
+
+```bash
+godot --headless --path . -s res://game/gameplay/company/tests/test_company_state.gd
+```
+
+The script uses the real `EconomyState`, `CompanyProgression` and
+`ContractsState`. It covers the three #118 cases, the #119 cases, the #112 path
+of a hire finishing a project alone, and binary and hand-built saves.

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EmployeeArchetypeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/employee_archetype_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+id = &"experto_parecer_productivo"
+display_name = "Experto en parecer productivo"
+level = &"intermediate"
+work_units_per_hour = 6.0
+productivity = 0.5
+discipline = 0.25
+scrolltok_dependency = 0.85
+daily_salary = 300
+description = "Siempre tiene tableros abiertos a la vista, pero sin supervisión pasa gran parte del turno en ScrollTok."
+is_provisional = true

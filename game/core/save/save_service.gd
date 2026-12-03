@@ -1,0 +1,406 @@
+class_name SaveService
+extends Node
+## The single save file of the game (#111, SAV-001 to SAV-012).
+##
+## Stateful modules register as providers. The service asks each one for its
+## state with `to_save()` and hands it back with `from_save()`. It owns the file,
+## its version and its integrity, and never interprets a section.
+##
+## `game/app/` composes it (ADR-0001: no autoload) and decides when to save.
+## Contract: `docs/contracts/core_save.md`.
+
+## Emitted after a save is complete on disk.
+signal saved()
+## Emitted when [method save_now] returns anything but OK. The previous save is
+## still on disk.
+signal save_failed(error: Error)
+
+## What the title menu needs to know about the save on disk.
+enum Status {
+	NO_SAVE,  ## No file. The menu shows no Continue entry.
+	READY,  ## Loadable. The menu shows Continue.
+	FINISHED,  ## Valid, but the run already ended (OQ-35). No Continue entry.
+	CORRUPT,  ## Damaged. The menu warns and offers a new game.
+	INCOMPATIBLE,  ## Another save version or module set. Same menu response as CORRUPT.
+}
+
+## Bump on any change to the file layout, to the set of sections, or to the
+## shape of one section. Older files are then rejected as INCOMPATIBLE.
+const SAVE_VERSION: int = 1
+const FORMAT_ID: String = "vibeliving.save"
+const DEFAULT_SAVE_PATH: String = "user://save_game.save"
+const TEMP_SUFFIX: String = ".tmp"
+const BACKUP_SUFFIX: String = ".bak"
+
+const _WARNING_PREFIX: String = "SaveService"
+const _PROVIDER_METHODS: Array[StringName] = [&"to_save", &"from_save"]
+## Values the binary Variant encoding cannot restore: it would write an instance
+## id or an empty value in their place without reporting it.
+const _UNSAVABLE_TYPES: Array[int] = [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID]
+## Far above any real game state, far below the depth at which the encoder
+## gives up and returns nothing.
+const _MAX_NESTING: int = 32
+const _LOAD_ERRORS: Dictionary[Status, Error] = {
+	Status.NO_SAVE: ERR_FILE_NOT_FOUND,
+	Status.FINISHED: ERR_UNAVAILABLE,
+	Status.CORRUPT: ERR_FILE_CORRUPT,
+	Status.INCOMPATIBLE: ERR_FILE_UNRECOGNIZED,
+}
+
+## Where the save lives. Tests inject their own path; the default is the only
+## path the game uses.
+@export var save_path: String = DEFAULT_SAVE_PATH
+
+## Optional `func() -> bool` that reports whether the run has ended. The save
+## header copies its answer so the menu can hide Continue without loading the
+## modules. The module that owns the ending stays the only source of truth.
+var finished_source: Callable = Callable()
+
+var _providers: Dictionary[StringName, Object] = {}
+var _busy: bool = false
+
+
+## One parsed save file: the verdict, and the sections when the verdict allows
+## reading them.
+class _Snapshot extends RefCounted:
+	var status: Status
+	var reason: String
+	var sections: Dictionary
+
+	func _init(new_status: Status, new_reason: String, new_sections: Dictionary = {}) -> void:
+		status = new_status
+		reason = new_reason
+		sections = new_sections
+
+
+## Adds a module to the save. [param provider] must implement
+## `to_save() -> Dictionary` and `from_save(data: Dictionary) -> bool`.
+## Providers are restored in registration order. Returns false, with a warning,
+## for an empty or duplicate id or a provider without both methods.
+func register_provider(section_id: StringName, provider: Object) -> bool:
+	if section_id.is_empty():
+		_warn("a provider needs a non-empty section id.")
+		return false
+	if _providers.has(section_id):
+		_warn("section '%s' is already registered." % section_id)
+		return false
+	if not is_instance_valid(provider):
+		_warn("the provider of section '%s' is not a live object." % section_id)
+		return false
+	for method: StringName in _PROVIDER_METHODS:
+		if not provider.has_method(method):
+			_warn("the provider of section '%s' lacks %s()." % [section_id, method])
+			return false
+	_providers[section_id] = provider
+	return true
+
+
+## Verdict on the save on disk for the modules registered now. Register every
+## provider first: a file whose sections differ from them is INCOMPATIBLE.
+## [method load_game] refuses every status but READY.
+func get_status() -> Status:
+	var snapshot: _Snapshot = _read()
+	if snapshot.status == Status.CORRUPT or snapshot.status == Status.INCOMPATIBLE:
+		_warn(snapshot.reason)
+	return snapshot.status
+
+
+## True when the menu must show Continue.
+func can_continue() -> bool:
+	return get_status() == Status.READY
+
+
+## Writes the state of every provider as one transaction. The file on disk is
+## replaced only after the new one is complete, so a failed or interrupted save
+## leaves the previous save loadable (SAV-001).
+func save_now() -> Error:
+	var error: Error = _save()
+	if error == OK:
+		saved.emit()
+	else:
+		save_failed.emit(error)
+	return error
+
+
+## Restores every provider from the save. Nothing is restored unless the whole
+## file is valid, and loading never writes: any number of loads leaves the same
+## state and the same file (SAV-010). If a provider rejects its section, every
+## provider gets back the state it had before the load.
+func load_game() -> Error:
+	if _busy:
+		_warn("load refused while another save or load is running.")
+		return ERR_BUSY
+	var freed: StringName = _first_freed_provider()
+	if not freed.is_empty():
+		_warn("load refused: the provider of section '%s' was freed." % freed)
+		return ERR_INVALID_DATA
+	var snapshot: _Snapshot = _read()
+	if snapshot.status != Status.READY:
+		_warn("load refused: %s" % snapshot.reason)
+		return _LOAD_ERRORS[snapshot.status]
+	_busy = true
+	var error: Error = _restore(snapshot.sections)
+	_busy = false
+	return error
+
+
+func _restore(sections: Dictionary) -> Error:
+	# from_save() cannot be undone, so the state before the load is kept to put
+	# back. A game restored by halves would be saved as such at the next sleep.
+	var previous: Dictionary[StringName, Dictionary] = {}
+	for section_id: StringName in _providers:
+		var state: Variant = _providers[section_id].call(&"to_save")
+		if not state is Dictionary:
+			_warn("load refused: section '%s' returned no Dictionary." % section_id)
+			return ERR_INVALID_DATA
+		# A copy: a provider may hand out its live containers and restore into them.
+		previous[section_id] = state.duplicate(true)
+	var touched: Array[StringName] = []
+	for section_id: StringName in _providers:
+		touched.append(section_id)
+		if _apply(section_id, sections[section_id]):
+			continue
+		_warn("load failed: section '%s' was not restored. Undoing the load." % section_id)
+		for touched_id: StringName in touched:
+			if not _apply(touched_id, previous[touched_id]):
+				_warn("section '%s' could not be put back." % touched_id)
+		return ERR_INVALID_DATA
+	return OK
+
+
+## True only when the provider is alive and answered `true`. A script error, a
+## missing return value and a coroutine all count as a section not restored.
+func _apply(section_id: StringName, data: Dictionary) -> bool:
+	var provider: Variant = _providers[section_id]
+	if not is_instance_valid(provider):
+		return false
+	var applied: Variant = provider.call(&"from_save", data)
+	return applied is bool and applied
+
+
+func _save() -> Error:
+	# A module that reacts to its own restore by ending the day would otherwise
+	# save a half-restored game over the file being loaded.
+	if _busy:
+		_warn("save refused while another save or load is running.")
+		return ERR_BUSY
+	# An unwired service must not replace a real save with an empty one.
+	if _providers.is_empty():
+		_warn("save refused: no provider is registered.")
+		return ERR_UNCONFIGURED
+	var freed: StringName = _first_freed_provider()
+	if not freed.is_empty():
+		_warn("save refused: the provider of section '%s' was freed." % freed)
+		return ERR_INVALID_DATA
+	_busy = true
+	var error: Error = _collect_and_write()
+	_busy = false
+	return error
+
+
+func _collect_and_write() -> Error:
+	var sections: Dictionary[StringName, Dictionary] = {}
+	for section_id: StringName in _providers:
+		var state: Variant = _providers[section_id].call(&"to_save")
+		if not state is Dictionary:
+			_warn("save refused: section '%s' returned no Dictionary." % section_id)
+			return ERR_INVALID_DATA
+		var unsavable: String = _find_unsavable(state, String(section_id), 0)
+		if not unsavable.is_empty():
+			_warn(
+				"save refused: '%s' is an object, callable, signal or RID, or nests deeper than %d levels."
+				% [unsavable, _MAX_NESTING]
+			)
+			return ERR_INVALID_DATA
+		sections[section_id] = state
+	var finished: bool = finished_source.is_valid() and bool(finished_source.call())
+	var text: String = _encode(sections, finished)
+	# Nothing replaces the previous save unless this build reads it back equal.
+	var encoded: _Snapshot = _parse(text)
+	if encoded.status == Status.CORRUPT or var_to_bytes(encoded.sections) != var_to_bytes(sections):
+		_warn("save refused: the encoded state does not read back equal.")
+		return ERR_INVALID_DATA
+	return _replace_file(text)
+
+
+## Leaves a complete save in `save_path` or in its backup at every instant:
+## the new file is written apart, checked, and only then swapped in.
+func _replace_file(text: String) -> Error:
+	var temp_path: String = save_path + TEMP_SUFFIX
+	var directory: String = save_path.get_base_dir()
+	if not DirAccess.dir_exists_absolute(directory):
+		if DirAccess.make_dir_recursive_absolute(directory) != OK:
+			_warn("save failed: cannot create %s." % directory)
+			return ERR_FILE_CANT_WRITE
+	var file: FileAccess = FileAccess.open(temp_path, FileAccess.WRITE)
+	if file == null:
+		_warn("save failed: cannot open %s (error %d)." % [temp_path, FileAccess.get_open_error()])
+		return ERR_FILE_CANT_WRITE
+	var stored: bool = file.store_string(text)
+	file.close()
+	# Reading it back catches a full disk or a short write before the swap.
+	if not stored or FileAccess.get_file_as_string(temp_path) != text:
+		DirAccess.remove_absolute(temp_path)
+		_warn("save failed: %s was not written completely." % temp_path)
+		return ERR_FILE_CANT_WRITE
+	if FileAccess.file_exists(save_path) and not _retire_previous_save():
+		DirAccess.remove_absolute(temp_path)
+		_warn("save failed: cannot move the previous save aside.")
+		return ERR_FILE_CANT_WRITE
+	if DirAccess.rename_absolute(temp_path, save_path) != OK:
+		_warn("save failed: cannot move the new save into place.")
+		return ERR_FILE_CANT_WRITE
+	return OK
+
+
+## Frees `save_path` for the new file without ever leaving the disk with no
+## valid save. No rename targets an existing file, because rename does not
+## replace one atomically on every platform. If the game dies before the new
+## file is in place, the backup is the previous save and _read() falls back to
+## it.
+func _retire_previous_save() -> bool:
+	var backup_path: String = save_path + BACKUP_SUFFIX
+	var previous: Status = _parse(FileAccess.get_file_as_string(save_path)).status
+	# A damaged save must not take the place of a backup that is still valid.
+	if previous != Status.READY and previous != Status.FINISHED:
+		return DirAccess.remove_absolute(save_path) == OK
+	if FileAccess.file_exists(backup_path) and DirAccess.remove_absolute(backup_path) != OK:
+		return false
+	return DirAccess.rename_absolute(save_path, backup_path) == OK
+
+
+func _read() -> _Snapshot:
+	var path: String = save_path
+	if not FileAccess.file_exists(path):
+		path = save_path + BACKUP_SUFFIX
+		if not FileAccess.file_exists(path):
+			return _Snapshot.new(Status.NO_SAVE, "there is no save at %s." % save_path)
+	var snapshot: _Snapshot = _parse(FileAccess.get_file_as_string(path))
+	if snapshot.status != Status.READY and snapshot.status != Status.FINISHED:
+		return snapshot
+	if not _has_registered_sections(snapshot.sections):
+		return _Snapshot.new(
+			Status.INCOMPATIBLE,
+			"the save holds sections %s but this build registers %s." % [
+				snapshot.sections.keys(), _providers.keys(),
+			]
+		)
+	return snapshot
+
+
+func _has_registered_sections(sections: Dictionary) -> bool:
+	return sections.size() == _providers.size() and sections.has_all(_providers.keys())
+
+
+func _first_freed_provider() -> StringName:
+	for section_id: StringName in _providers:
+		if not is_instance_valid(_providers[section_id]):
+			return section_id
+	return &""
+
+
+## File layout, version 1: two lines of UTF-8 text ending in "\n".
+##   1. Header, a JSON object: format, version, finished, checksum.
+##   2. Payload: Base64 of the binary Variant encoding of the section map.
+## The payload is binary because it restores every value with its exact type
+## (int stays int, floats keep all their digits, typed containers stay typed).
+## JSON does not. The header is JSON so the version and the finished flag can be
+## read before trusting the payload.
+static func _encode(sections: Dictionary, finished: bool) -> String:
+	var payload: String = Marshalls.raw_to_base64(var_to_bytes(sections))
+	var header: Dictionary = {
+		"format": FORMAT_ID,
+		"version": SAVE_VERSION,
+		"finished": finished,
+		"checksum": _checksum(finished, payload),
+	}
+	return "%s\n%s\n" % [JSON.stringify(header, "", true), payload]
+
+
+static func _parse(text: String) -> _Snapshot:
+	var normalized: String = text.replace("\r\n", "\n")
+	var header_end: int = normalized.find("\n")
+	if header_end < 0:
+		return _corrupt("it has no header line.")
+	var json: JSON = JSON.new()
+	if json.parse(normalized.left(header_end)) != OK or not json.data is Dictionary:
+		return _corrupt("its header is not a JSON object.")
+	var header: Dictionary = json.data
+	var format: Variant = header.get("format")
+	if typeof(format) != TYPE_STRING or format != FORMAT_ID:
+		return _corrupt("it is not a VibeLiving save.")
+	# JSON numbers parse as float; the version must still be a whole number.
+	var version: Variant = header.get("version")
+	if typeof(version) != TYPE_FLOAT or version != floorf(version):
+		return _corrupt("its version is not a whole number.")
+	# Checked before anything else in the file: another version may lay out or
+	# sign the rest differently.
+	if int(version) != SAVE_VERSION:
+		return _Snapshot.new(
+			Status.INCOMPATIBLE,
+			"the save has version %d but this build reads version %d." % [version, SAVE_VERSION]
+		)
+	var finished: Variant = header.get("finished")
+	var checksum: Variant = header.get("checksum")
+	if typeof(finished) != TYPE_BOOL or typeof(checksum) != TYPE_STRING:
+		return _corrupt("its header lacks the finished flag or the checksum.")
+	var payload: String = normalized.substr(header_end + 1).strip_edges()
+	# The checksum is the gate to the decoder: bytes_to_var() returns zeros and
+	# nulls for damaged input instead of failing.
+	if checksum != _checksum(finished, payload):
+		return _corrupt("its checksum does not match its content.")
+	var sections: Variant = bytes_to_var(Marshalls.base64_to_raw(payload))
+	if not _is_section_map(sections):
+		return _corrupt("its payload is not a map of sections.")
+	if finished:
+		return _Snapshot.new(Status.FINISHED, "the saved run already ended.", sections)
+	return _Snapshot.new(Status.READY, "", sections)
+
+
+static func _corrupt(detail: String) -> _Snapshot:
+	return _Snapshot.new(Status.CORRUPT, "the save file is damaged: %s" % detail)
+
+
+## Covers the version and the finished flag as well as the payload, so a
+## damaged header cannot turn a finished run into one that continues.
+static func _checksum(finished: bool, payload: String) -> String:
+	return ("%d:%d:%s" % [SAVE_VERSION, int(finished), payload]).sha256_text()
+
+
+static func _is_section_map(value: Variant) -> bool:
+	if not value is Dictionary:
+		return false
+	for section_id: Variant in value:
+		if typeof(section_id) != TYPE_STRING_NAME or not value[section_id] is Dictionary:
+			return false
+	return true
+
+
+## Path of the first value under [param value] that cannot be saved, or "".
+## Keys are walked like values, and a typed container is judged by its declared
+## type, since an empty `Array[Node]` holds no object and still cannot be saved.
+static func _find_unsavable(value: Variant, path: String, depth: int) -> String:
+	if typeof(value) in _UNSAVABLE_TYPES or depth > _MAX_NESTING:
+		return path
+	# Pairs of [path, child].
+	var children: Array[Array] = []
+	if value is Dictionary:
+		if value.get_typed_key_builtin() in _UNSAVABLE_TYPES or value.get_typed_value_builtin() in _UNSAVABLE_TYPES:
+			return path
+		for key: Variant in value:
+			children.append(["%s/<key>" % path, key])
+			children.append(["%s/%s" % [path, key], value[key]])
+	elif value is Array:
+		if value.get_typed_builtin() in _UNSAVABLE_TYPES:
+			return path
+		for index: int in value.size():
+			children.append(["%s/%d" % [path, index], value[index]])
+	for child: Array in children:
+		var found: String = _find_unsavable(child[1], child[0], depth + 1)
+		if not found.is_empty():
+			return found
+	return ""
+
+
+func _warn(message: String) -> void:
+	push_warning("%s: %s" % [_WARNING_PREFIX, message])

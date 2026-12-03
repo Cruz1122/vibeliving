@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_05_combos_saborexpress"
+client_id = &"client_marcela_duarte"
+stage = &"startup"
+is_intro = false
+title = "Dashboard de cocinas y combos para SaborExpress"
+description = "Marcela necesita un dashboard unificado para vigilar las doce cocinas de SaborExpress Franquicias: tiempos de despacho, salsas extraviadas y reseñas furiosas cuando las papas llegan tibias en hora pico."
+difficulty = 3
+base_price = 5520
+deadline_days = 4
+work_units = 460
+eligibility = &"none"
+is_provisional = true

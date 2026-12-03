@@ -1,6 +1,6 @@
 # Sprint NN — YYYY-MM-DD to YYYY-MM-DD
 
-**Duration:** one week. **POs:** R5 (`@altamayo02`) & R3 (`@juanDiegoR63`). **SM:** R4 (`@GuzGuz0208`).
+**Duration:** one week. **POs:** R5 (`@altamayo02` & `@Cruz1122`) & R3 (`@juanDiegoR63`). **SM:** R4 (`@GuzGuz0208`).
 
 ## Related Product Goal
 
@@ -10,7 +10,7 @@
 
 | Contributor | Role & Scrum Accountability | Estimated available hours | Time reserved for Scrum/other commitments |
 |---|---|---:|---:|
-| `@Cruz1122` | R1 — Developer (Arch/Integration) | | |
+| `@Cruz1122` | R1 + R5 (co-owner) — **Product Owner** + Developer (Arch/Integration + Design/Content/QA) | | |
 | `@joseDanielRestrepoOrozco` | R2 — Developer (Gameplay) | | |
 | `@juanDiegoR63` | R3 — **Product Owner** + Developer (3D World/Tech Art) | | |
 | `@GuzGuz0208` | R4 — **Scrum Master** + Developer (UI/UX) | | |

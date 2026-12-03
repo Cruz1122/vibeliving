@@ -6,6 +6,9 @@ shader_type canvas_item;
 //  3. draws a cool iridescent aurora flowing around the screen border;
 //  4. rolls soft, blurred waves of iridescent light around the screen border;
 //  5. breathes slowly (driven by the script).
+// Inside the band of the vibecoding timing bar (band_top..band_bottom, fraction of
+// the screen height) the aurora and the waves are capped at band_max_alpha and
+// there is no red/blue split, so the bar stays readable (#179).
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D aura_gradient : source_color, repeat_enable, filter_linear;
@@ -22,6 +25,9 @@ uniform float wave_count = 3.0;      // wave crests around the whole border
 uniform float wave_width = 0.14;     // how far a crest reaches into the screen
 uniform float wave_softness = 0.85;  // 0 = crisp edge, 1 = very blurred
 uniform float wave_glow = 0.8;
+uniform float band_top : hint_range(0.0, 1.0) = 0.72;
+uniform float band_bottom : hint_range(0.0, 1.0) = 0.94;
+uniform float band_max_alpha : hint_range(0.0, 1.0) = 0.45;
 
 // Position of a pixel along the screen border, 0..1 clockwise from the top-left
 // corner, using aspect-corrected units (screen is 1.78 x 1).
@@ -56,8 +62,9 @@ void fragment() {
 	vec2 p = (UV - 0.5) * vec2(1.78, 1.0);
 	float r = length(p);
 	float edge = smoothstep(0.45, 1.05, r);
+	float band = smoothstep(band_top - 0.03, band_top, UV.y) * (1.0 - smoothstep(band_bottom, band_bottom + 0.03, UV.y));
 
-	vec2 dir = normalize(p + vec2(1e-5)) * chromatic_px * strength * edge * SCREEN_PIXEL_SIZE;
+	vec2 dir = normalize(p + vec2(1e-5)) * chromatic_px * strength * edge * (1.0 - band) * SCREEN_PIXEL_SIZE;
 	vec3 scene;
 	scene.r = texture(screen_tex, SCREEN_UV + dir).r;
 	scene.g = texture(screen_tex, SCREEN_UV).g;
@@ -72,6 +79,7 @@ void fragment() {
 	float border_d = min(min(UV.x, 1.0 - UV.x) * 1.78, min(UV.y, 1.0 - UV.y));
 	float frame = pow(1.0 - smoothstep(0.0, 0.32 + 0.04 * sin(angle * 25.0 + anim_time), border_d), 1.6);
 	float alpha = clamp(strength * max(frame, edge) * edge_alpha * ribbons * (0.75 + 0.25 * breath), 0.0, 1.0);
+	alpha = mix(alpha, min(alpha, band_max_alpha), band);
 
 	// Half paint, half light: the aurora tints the world and also glows over it.
 	vec3 col = mix(scene, aura, alpha * 0.6) + aura * alpha * 0.45;
@@ -86,6 +94,7 @@ void fragment() {
 	float reach = max(wave_width * (0.25 + 0.75 * swell), 0.002);
 	float falloff = exp(-pow(border_d / reach, mix(2.5, 1.0, wave_softness)) * 2.5);
 	float wave = falloff * (0.35 + 0.65 * swell) * wave_glow * strength;
+	wave = mix(wave, min(wave, band_max_alpha), band);
 	vec3 hue = texture(aura_gradient, vec2(fract(s_n * 1.5 + anim_time * 0.05), 0.5)).rgb;
 	col = 1.0 - (1.0 - col) * (1.0 - clamp(hue * wave, 0.0, 1.0));  // screen blend: light, not paint
 	col += vec3(0.04, 0.05, 0.09) * strength * (0.5 + 0.5 * breath);

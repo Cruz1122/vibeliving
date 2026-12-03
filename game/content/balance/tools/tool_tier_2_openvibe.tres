@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ToolTierData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/tool_tier_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+id = &"tool_tier_2"
+tier = 2
+display_name = "OpenVibe desde la terminal"
+price_per_5_days = 150
+work_factor = 1.5
+min_stage = &"freelancer"
+is_contingency = false
+is_provisional = false

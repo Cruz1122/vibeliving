@@ -1,0 +1,35 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/presentation/sawing/scripts/sawing_strip_playground.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://game/presentation/sawing/sawing_strip.tscn" id="2_strip"]
+
+[node name="SawingStripPlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.11, 0.105, 0.15, 1)
+
+[node name="Info" type="Label" parent="."]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 24.0
+offset_right = 1400.0
+offset_bottom = 60.0
+theme_override_font_sizes/font_size = 24
+text = "Pose fija de comparación (43 %, 0/5) · M: modo interactivo"
+
+[node name="SawingStrip" parent="." instance=ExtResource("2_strip")]
+layout_mode = 1

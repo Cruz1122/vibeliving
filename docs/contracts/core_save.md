@@ -1,0 +1,201 @@
+# Module contract: core_save
+
+- Status: **proposed**
+- Implementation owner: **R1 (`@Cruz1122`) — `game/core/save/`**
+- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/session/` and the clock in `game/core/clock/` as the first provider; R2 (`@joseDanielRestrepoOrozco`) gameplay modules as providers (#207); R4 (`@GuzGuz0208`) title menu (#208), always through R1**
+- Technical approval: **R1 (`@Cruz1122`) + R2 (`@joseDanielRestrepoOrozco`) + R4 (`@GuzGuz0208`); functional validation R5 (`@altamayo02`)**
+- Design reference: **`docs/design/requirements/07_time_and_save.md` (SAV-001 to SAV-012), `12_interface_controls_tutorial.md` (UIX-002), `16_resolved_questions.md` (OQ-35)**
+- Issue: [#111](https://github.com/Cruz1122/vibeliving/issues/111) (`R1-16`)
+
+## Single responsibility
+
+`SaveService` owns the single save file of the game: where it lives, its version, its integrity, and the order in which modules are saved and restored. It asks each registered module for its state and hands that state back on load.
+
+Out of scope:
+
+- What a module saves. Each module owns the content and the shape of its section.
+- When to save. `game/app/` connects the trigger (see [Lifecycle](#lifecycle)).
+- The state of the gameplay modules (#207) and the Continue entry of the title menu (#208).
+- Several save slots.
+- Preferences such as volume and sensitivity. They go in another file (#153, SAV-011).
+- Migrating a file from one version to the next. Version 1 rejects every other version.
+
+## Inputs
+
+| Input | Type | Owner | Required |
+|---|---|---|---|
+| `save_path` | `String`, exported. Default `user://save_game.save`. | R1 | No. Only tests change it. |
+| Providers | `register_provider(section_id: StringName, provider: Object) -> bool` | Module owners, registered by R1 | At least one before saving. |
+| `finished_source` | `Callable`, `func() -> bool` | The module that owns the ending, injected by R1 | No. Without it no save is marked finished. |
+
+### Provider protocol
+
+A provider is any object with these two methods. R1 registers it under a section id that is unique in the game.
+
+```gdscript
+func to_save() -> Dictionary
+func from_save(data: Dictionary) -> bool
+```
+
+- `from_save()` receives a value equal to what `to_save()` returned, with the same types. An `int` stays an `int`, a `float` keeps every digit, and `StringName`, `Vector3` and typed arrays and dictionaries keep their type.
+- The state may hold any Variant except objects, callables, signals and RIDs, as values or as keys. A typed container of objects, such as `Array[Node]`, is refused even when empty. Save an id, never a node or a resource. Nesting stops at 32 levels.
+- `from_save()` replaces the state of the module. It must not replay events, charge, pay, or emit a signal that ends the day. A state restored this way is what keeps a load from repeating a charge (SAV-010): the list of obligations already processed is part of the saved state (SAV-002).
+- `from_save()` validates its own section and returns `true` once the state is applied. The service does not know the shape of a section. Any other answer rejects the section: `false`, no return value, a script error, or a coroutine. `from_save()` must not use `await`.
+- `from_save()` must accept any state that its own `to_save()` returned. The service relies on it to undo a rejected load.
+- `to_save()` has no side effects. The service also calls it at the start of a load.
+- Providers are restored in registration order.
+
+`register_provider()` returns `false` and warns for an empty id, an id already registered, or an object without both methods.
+
+## Outputs, events, and signals
+
+| Member | Returns | Meaning |
+|---|---|---|
+| `get_status() -> SaveService.Status` | See the table below. | Verdict on the file on disk for the providers registered now. |
+| `can_continue() -> bool` | `get_status() == Status.READY` | The menu shows Continue exactly when this is `true`. |
+| `save_now() -> Error` | `OK`, or an error from the [errors table](#errors-and-failures). | Saves every section as one transaction. |
+| `load_game() -> Error` | `OK`, or an error from the errors table. | Restores every section. It refuses every status but `READY`. |
+| `signal saved()` | | Emitted after `save_now()` returned `OK` and the file is on disk. |
+| `signal save_failed(error: Error)` | | Emitted whenever `save_now()` returns anything else. The previous save is still on disk. |
+
+Both signals are emitted synchronously, before `save_now()` returns. They exist because `save_now()` usually runs from a signal connection, where nobody reads its return value.
+
+### Status and what the title menu does with it
+
+| `Status` | Condition | Continue entry | Menu response |
+|---|---|---|---|
+| `NO_SAVE` | No file. | Hidden | None. |
+| `READY` | Valid file of this version with a section for every provider. | Shown | Continue calls `load_game()`. |
+| `FINISHED` | Valid file whose run already ended (OQ-35). | Hidden | New game asks for confirmation, then replaces it. |
+| `CORRUPT` | The file exists and is damaged. | Hidden | Warn and offer a new game. |
+| `INCOMPATIBLE` | Another version, or sections that differ from the registered providers. | Hidden | Warn that the save belongs to another version and offer a new game. |
+
+`get_status()` warns in the log with the cause for `CORRUPT` and `INCOMPATIBLE`. The text the player reads belongs to R4 and R5.
+
+The service never deletes a save. A new game replaces the file at its first save.
+
+## Invariants
+
+1. There is one save file. The service is the only code that reads or writes it.
+2. At every instant either `save_path` or `save_path + ".bak"` holds a complete, valid save, once the first save succeeded. A save that fails or is interrupted leaves the previous one loadable (SAV-001).
+3. A save writes all sections or none. If one provider returns invalid state, nothing is written. Nothing replaces the previous save unless the service reads the new one back equal.
+4. A load restores all sections or none. The whole file is validated before the first `from_save()`. If a provider then rejects its section, every provider gets back the state it had before the load.
+5. Loading never writes. Any number of loads leaves the same state and the same bytes on disk (SAV-010).
+6. A `FINISHED` save cannot be loaded (OQ-35).
+7. The payload of a file of another version is never decoded (SAV-009).
+8. A save has no platform-dependent content (SAV-012). The same provider output, with its keys in the same order, produces the same bytes.
+
+A save replaces the previous one in this order, so that no step leaves the disk without a valid save and no rename has to replace an existing file:
+
+1. Write `save_path + ".tmp"` and read it back.
+2. If the save in place is valid, delete the old backup and rename the save to `.bak`. If it is damaged, delete it and keep the backup.
+3. Rename `.tmp` to `save_path`.
+
+The reader uses the backup only when `save_path` does not exist. It never reads `.tmp`.
+
+### File format, version 1
+
+Two lines of UTF-8 text, each ending in `\n`:
+
+```text
+{"checksum":"<sha256>","finished":false,"format":"vibeliving.save","version":1}
+<Base64 of var_to_bytes(sections)>
+```
+
+- `sections` is a `Dictionary` from section id (`StringName`) to the `Dictionary` that the provider returned.
+- `checksum` is the SHA-256 of `"<version>:<finished as 0 or 1>:<payload line>"`. It covers the finished flag, so a damaged header cannot make a finished run loadable.
+- The payload uses Godot's binary Variant encoding because it restores exact types and values. JSON turns every `int` into a `float`, and `JSON.from_native()` rounds floats to 14 decimals in Godot 4.7.2. Objects are never decoded.
+- The reader accepts CRLF line endings and a byte order mark.
+
+Bump `SaveService.SAVE_VERSION` on any change to this layout, to the set of sections, or to the shape of one section.
+
+## Allowed dependencies
+
+None. `SaveService` knows no module, no clock and no menu. It refers to no SceneTree path and needs no autoload (ADR-0001).
+
+## Lifecycle
+
+`GameSession` (`game/app/session/game_session.gd`) is the composition of one game session. It creates the clock and the service, registers the clock under the section `clock`, and connects the autosave.
+
+1. **Creation.** `game/app/` creates one `GameSession` per game session. A new game or a Continue uses a new instance. The service also works outside the tree.
+2. **Injection.** `game/app/` registers every other provider through `session.save_service.register_provider()` and sets `finished_source`, before the title menu asks for the status.
+3. **Title menu.** `game/app/` reads `get_status()` and tells the menu what to show.
+4. **Continue.** `game/app/` calls `load_game()` and starts the game on `OK`.
+5. **Autosave.** `GameSession` saves on every day change of the clock, which is every `sleep()`:
+
+   ```gdscript
+   clock.day_changed.connect(save_service.save_now.unbind(1), CONNECT_DEFERRED)
+   ```
+
+   The connection is deferred, so the save runs at the end of the frame, after every listener has processed the day change (SAV-001), in whatever order the listeners were connected. A listener must therefore process its day change synchronously inside its `day_changed` handler. A session that is freed in the same frame as the `sleep()` does not save that day.
+6. **Ending.** After the module that owns the ending reports the run as finished, `game/app/` calls `save_now()` once more. From then on the status is `FINISHED`.
+7. **Release.** Free the session. The service holds no file handle between calls.
+
+`save_now()` and `load_game()` return `ERR_BUSY` while another save or load is running. A provider that ends the day from inside `from_save()` therefore cannot save a half-restored game.
+
+One running game owns the file. Two instances of the game saving to the same path at once are not supported.
+
+## Errors and failures
+
+The service warns with `push_warning()` and reports the failure in its return value. A file damaged by accident never reaches the decoder, because its checksum no longer matches, so it raises no engine error.
+
+| Call | Returns | Cause | State afterwards |
+|---|---|---|---|
+| `save_now()` | `ERR_UNCONFIGURED` | No provider is registered. | No file is written. |
+| `save_now()` | `ERR_INVALID_DATA` | A provider was freed, returned no `Dictionary`, or returned state that cannot be saved (see the provider protocol). | Previous save untouched. |
+| `save_now()` | `ERR_FILE_CANT_WRITE` | The directory or the file cannot be written, or the written file does not read back equal. | Previous save untouched or kept as backup. |
+| `save_now()`, `load_game()` | `ERR_BUSY` | Called from inside another save or load. | Nothing changes. |
+| `load_game()` | `ERR_FILE_NOT_FOUND` | Status `NO_SAVE`. | No provider is touched. |
+| `load_game()` | `ERR_FILE_CORRUPT` | Status `CORRUPT`. | No provider is touched. |
+| `load_game()` | `ERR_FILE_UNRECOGNIZED` | Status `INCOMPATIBLE`. | No provider is touched. |
+| `load_game()` | `ERR_UNAVAILABLE` | Status `FINISHED`. | No provider is touched. |
+| `load_game()` | `ERR_INVALID_DATA` | A provider was freed, or rejected its section. | Every provider is put back to its state before the load. |
+
+Consumers respond to a failed load as they do to `CORRUPT`: stay in the menu, warn, and offer a new game. They respond to `save_failed` by telling the player that the game was not saved.
+
+`get_status()` judges the file. It cannot foresee a provider that rejects its section or that was freed, so `load_game()` can still fail on a `READY` save.
+
+Known limits:
+
+- When the save is missing and the backup stands in for it, the game continues from the previous save without telling the player.
+- When the save is damaged, the status is `CORRUPT` even if the backup is valid. The backup stays on disk until the next save moves a valid save over it, and the service does not load it by itself. Whether the menu should offer it is an open decision for R5.
+- The service does not force the operating system to flush the file to the disk. A power cut right after a save can lose that save.
+- Undoing a rejected load depends on each provider accepting its own earlier state. A provider that was freed during the load cannot be put back.
+
+## Acceptance tests
+
+Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
+
+- [x] Normal case: save, free the service and its providers, load with new instances, and every section is equal.
+- [x] Three loads of one save give the same balance and the same processed obligations, and replaying the saved day charges nothing.
+- [x] Damaged, truncated, binary and foreign files give `CORRUPT`, restore nothing, and print no engine error.
+- [x] Another version and another set of sections give `INCOMPATIBLE`.
+- [x] A failed save and an interrupted save leave the previous save loadable, and a damaged save never replaces the backup.
+- [x] A rejected section undoes the load and reports it.
+- [x] A finished run gives `FINISHED` and cannot be loaded.
+- [x] A clock stub that emits `day_changed(day)` saves the day after it was processed.
+- [x] With the real `GameClock` and `GameSession`: sleeping writes the save, a new session restores the day, the hour, the minute and the 04:00 lock, and loading repeats no day change and no charge (`tests/integration/test_game_session_autosave.gd`).
+- [x] Module can be reused without the main scene.
+- [x] The committed version 1 file loads, and this build writes it byte for byte. Run on Linux, and with the Windows build of Godot 4.7.2 under Wine.
+- [ ] The same file loads on a real Windows machine. That check belongs to #114.
+- [x] The main scene saves after sleeping, restores the HUD and contracts through Continue, and lets a new game replace a corrupt save (`tests/integration/test_freelancer_run.gd`).
+
+## Main scene providers
+
+`SessionFlow` registers the economy, vitals, contracts, client relations,
+protagonist attributes, progression, company, inventory, and run milestones.
+`GameSession` registers the clock. These providers agree on the exact sections
+of a playable save. Continue refreshes the phone, HUD, doors, and placed
+stations after all providers restore successfully.
+
+If the player quits during the ending, Continue resumes the sequence. When the
+credits end, the session saves with the finished flag and returns to the title.
+The title hides Continue for finished saves.
+
+## Change history
+
+| Date | Change | PR | Approver |
+|---|---|---|---|
+| 2026-11-28 | Initial contract with the implementation of `SaveService` (#111). | #206 | Pending R2, R4, R5 |
+| 2026-11-28 | The real clock is the first provider, and `GameSession` connects the autosave with a deferred connection. | #206 | Pending R2, R4, R5 |
+| 2026-11-28 | The integration of the save (mounting the session, the providers of #207, the menu of #208) belongs to #209. | #206 | Pending R2, R4, R5 |

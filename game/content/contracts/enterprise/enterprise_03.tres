@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"enterprise_03_trafico_telered"
+client_id = &"client_hector_cardenas"
+stage = &"enterprise"
+is_intro = false
+title = "Dashboard de cobertura y tráfico para TeleRed Nacional"
+description = "Héctor necesita un dashboard de red para vigilar caídas de servicio, picos nocturnos de consumo y tickets abiertos en TeleRed Nacional. Exige que el porcentaje de estabilidad nunca baje del 99 % sin una nota tranquilizadora al pie."
+difficulty = 3
+base_price = 25600
+deadline_days = 5
+work_units = 1600
+eligibility = &"none"
+is_provisional = true

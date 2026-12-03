@@ -1,0 +1,99 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/shop/scripts/shop.gd" id="2_shop"]
+[ext_resource type="FontVariation" path="res://game/presentation/menus/assets/fonts/fredoka_bold.tres" id="3_font"]
+[ext_resource type="PackedScene" path="res://game/presentation/shop/scenes/hold_button.tscn" id="4_hold"]
+[ext_resource type="Script" path="res://game/presentation/shop/scripts/shop_icon.gd" id="5_icon"]
+
+[sub_resource type="Theme" id="world_text"]
+BoldLabel/fonts/font = ExtResource("3_font")
+Label/colors/font_shadow_color = Color(0.106, 0.078, 0.176, 0.6)
+Label/constants/shadow_offset_x = 0
+Label/constants/shadow_offset_y = 2
+Label/constants/shadow_outline_size = 6
+
+[node name="Shop" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_shop")
+
+[node name="Prompt" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(480, 0)
+layout_mode = 0
+mouse_filter = 2
+theme = SubResource("world_text")
+theme_override_constants/separation = 2
+
+[node name="PromptName" type="Label" parent="Prompt"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="PriceLine" type="HBoxContainer" parent="Prompt"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="PromptCurrency" type="Control" parent="Prompt/PriceLine"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+script = ExtResource("5_icon")
+kind = &"dollar"
+color = Color(0.792, 0.765, 0.851, 1)
+glyph_color = Color(0.106, 0.106, 0.141, 1)
+shadow_color = Color(0.106, 0.078, 0.176, 0.6)
+
+[node name="PromptPrice" type="Label" parent="Prompt/PriceLine"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 1
+
+[node name="PromptStatus" type="Label" parent="Prompt"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Gap" type="Control" parent="Prompt"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PromptAction" parent="Prompt" instance=ExtResource("4_hold")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="Notice" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+theme = SubResource("world_text")
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 1
+
+[node name="NoticeTimer" type="Timer" parent="."]
+unique_name_in_owner = true
+one_shot = true

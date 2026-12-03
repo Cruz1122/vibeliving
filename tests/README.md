@@ -50,6 +50,15 @@ func _initialize() -> void:
 	quit(0)
 ```
 
+## Running a single integration test
+
+`tools/validate_godot.py` already runs every `test_*.gd` script. To iterate on one test, run it directly:
+
+- **World interaction & FPS controller (`#44`):**
+  ```bash
+  godot --headless --path . -s res://tests/integration/test_world_interaction.gd
+  ```
+
 ## Excluding a scene under construction
 
 If a specific `.tscn` scene is actively under construction and cannot yet open standalone, exclude only that scene with a mandatory non-empty issue/reason. Exclusions never suppress errors in other scenes and never skip `test_*.gd` scripts.
@@ -66,6 +75,15 @@ If a specific `.tscn` scene is actively under construction and cannot yet open s
    ```
 
 Every excluded scene is explicitly reported as `SKIP [scene] <res_path> (<reason>)`. An exclusion with an empty reason fails validation, and an `--exclude-scene` (or `EXCLUDED_SCENES`) target that does not match an existing `res://game/**/*.tscn` scene is an error (exit code `2`).
+
+## Integration tests
+
+`tools/validate_godot.py` runs every script below as part of step 3. To run one on its own:
+
+- **HUD mounting and vitals wiring (#45):** `main.tscn` mounts R4's HUD in `PresentationMount` and a `VitalsState` change shows up in it (values, stress tint, rebinding, teardown). Contract doubles cover the effective capacity and the `bar_changed` stub signal.
+  ```bash
+  godot --headless --path . -s res://tests/integration/test_hud_vitals_composition.gd
+  ```
 
 ## Runner regression tests
 

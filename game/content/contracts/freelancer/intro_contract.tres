@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"intro_dashboard_chispazo"
+client_id = &"client_camila_tellez"
+stage = &"freelancer"
+is_intro = true
+title = "Dashboard de gastos de tinto y fotocopias"
+description = "Camila necesita un dashboard sencillo para ver cuántas lucas se le van en tinta, fotocopias y tintos del taller antes de cerrar el mes. Promete no pedir 'IA revolucionaria', solo tres gráficas que se vean serias cuando llegue el contador."
+difficulty = 1
+base_price = 200
+deadline_days = 3
+work_units = 20
+eligibility = &"none"
+is_provisional = true

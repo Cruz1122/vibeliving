@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"freelancer_09_fiados_omnicanal"
+client_id = &"client_gladys_bermudez"
+stage = &"freelancer"
+is_intro = false
+title = "Dashboard omnicanal de fiados, domicilios y promociones"
+description = "Gladys decidió digitalizar el cuaderno sagrado de los fiados y pide un dashboard omnicanal con alertas de cobro, mapa de domicilios a tres cuadras y ranking de vecinos que prometen pagar 'apenas les consignen'."
+difficulty = 5
+base_price = 810
+deadline_days = 4
+work_units = 135
+eligibility = &"none"
+is_provisional = true

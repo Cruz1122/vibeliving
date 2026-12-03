@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EmployeeCharacterRecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/employee_character_recipe_data.gd" id="1_employee"]
+
+[resource]
+script = ExtResource("1_employee")
+archetype_id = &"experto_parecer_productivo"
+display_name = "Experto en Parecer Productivo"
+level = &"intermediate"
+speech_style = "Elocuente en excusas corporativas; publica frases inspiradoras en LinkedOut, siempre dice estar destrabando bloqueos y deja abierta una gráfica llamativa en pantalla."
+behavior_note = "Alta dependencia de ScrollTok y baja disciplina sin supervisión: apenas el jefe sale de la habitación se encorva a ver el celular bajo el escritorio, pero al volver finge teclear con fervor."
+base_model_id = &"npc_base_feminine_01"
+outfit_id = &"outfit_smart_casual_glasses"
+color_palette_id = &"palette_pretend_teal"
+hair_id = &"hair_layered_lob"
+is_provisional = true

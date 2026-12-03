@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="VaperTierData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/vaper_tier_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+id = &"vaper_level_1"
+level = 1
+display_name = "Vaper nivel 1"
+price = 100
+stress_delta = -4.0
+dopamine_delta = 15.0
+rumination_delta = 2.0
+effect_duration_game_minutes = 30.0
+shop_item_id = &"vaper_nivel_1"
+min_stage = &"freelancer"
+is_provisional = true

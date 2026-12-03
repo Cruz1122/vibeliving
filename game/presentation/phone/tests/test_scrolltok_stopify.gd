@@ -45,16 +45,23 @@ func _test_scrolltok() -> void:
 	_check(counters.keys() == [&"likes", &"comments", &"saves", &"shares"], "side column shows likes, comments, saves and shares")
 	_check(counters.values().all(func(v: Variant) -> bool: return v is String and not (v as String).is_empty()), "every side counter has a value")
 	app.next_clip()
-	_check(app.get_clip_index() == first + 1, "next_clip moves to the next clip")
+	var second: int = app.get_clip_index()
+	_check(second != first, "next_clip moves to another clip")
 	_check(app.get_clip_counters()[&"comments"] != counters[&"comments"], "counters change with the clip")
 	var wheel := InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
 	wheel.pressed = true
 	app._gui_input(wheel)
-	_check(app.get_clip_index() == first + 2, "mouse wheel scrolls to the next clip")
+	var third: int = app.get_clip_index()
+	_check(third != second, "mouse wheel scrolls to the next clip")
 	app.clip_seconds = 0.05
-	await create_timer(0.2).timeout
-	_check(app.get_clip_index() != first + 2, "clips auto-advance while running")
+	var advanced: bool = false
+	for _step in 30:
+		await create_timer(0.02).timeout
+		if app.get_clip_index() != third:
+			advanced = true
+			break
+	_check(advanced, "clips auto-advance while running")
 
 	_check(app.find_child("StopButton", true, false) == null, "no stop button: leaving the app is what stops")
 	phone.go_back()

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ClientProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="1_client"]
+
+[resource]
+script = ExtResource("1_client")
+id = &"client_valeria_montoya"
+display_name = "Valeria Montoya"
+role_title = "Directora de Operaciones"
+company_name = "NubeRápida Logística"
+stage_min = &"startup"
+initial_esteem = 50
+speech_style = "Acelerada y práctica; mezcla métricas de despachos con expresiones cotidianas y siempre remata pidiendo que el tablero cargue en tiempo real sin gastar de más."
+availability_note = "Escribe por Crews desde temprano entre despachos de bodega y solicita reuniones breves de El Aserrador al mediodía."
+conditions_note = "Exige dashboards de rutas y tiempos de entrega sin adornos innecesarios; castiga los retrasos, pero vuelve con proyectos mayores si se entrega cumplido."
+contract_ids = Array[StringName]([&"startup_01_rutas_en_vivo", &"startup_06_bodegas_sin_cuellos", &"startup_11_flota_predictiva"])
+base_model_id = &"npc_base_feminine_01"
+outfit_id = &"outfit_utility_jacket"
+color_palette_id = &"palette_logistics_cobalt"
+hair_id = &"hair_high_ponytail"
+is_provisional = true

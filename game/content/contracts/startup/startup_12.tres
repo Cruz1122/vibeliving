@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_12_ronda_finmagica"
+client_id = &"client_sergio_benavides"
+stage = &"startup"
+is_intro = false
+title = "Dashboard ejecutivo Serie A para FinMágica Pagos"
+description = "Sergio prepara su ronda Serie A y exige el dashboard definitivo de FinMágica Pagos: margen por transacción, crecimiento mensual y proyecciones tan ambiciosas que hasta la junta de Admiria las aplaudiría."
+difficulty = 5
+base_price = 10800
+deadline_days = 6
+work_units = 900
+eligibility = &"none"
+is_provisional = true

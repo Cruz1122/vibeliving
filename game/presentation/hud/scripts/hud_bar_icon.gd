@@ -3,7 +3,7 @@ extends Control
 ## brain (dopamine), "Zz" (sleep), lightning (stress), thought cloud (rumination).
 ## PROVISIONAL (R5: bar icons) — replace with final icon art when it exists.
 
-enum Kind { BRAIN, SLEEP, LIGHTNING, CLOUD }
+enum Kind { BRAIN, SLEEP, LIGHTNING, CLOUD, STAR }  # STAR: employee experience (#189)
 
 @export var kind: Kind = Kind.BRAIN:
 	set(value):
@@ -27,6 +27,17 @@ func _draw() -> void:
 			_draw_lightning(o, s)
 		Kind.CLOUD:
 			_draw_cloud(o, s)
+		Kind.STAR:
+			_draw_star(o, s)
+
+
+func _draw_star(o: Vector2, s: float) -> void:
+	var points := PackedVector2Array()
+	for i in 10:
+		var r: float = 0.48 if i % 2 == 0 else 0.2
+		var a: float = -PI * 0.5 + i * PI / 5.0
+		points.append(o + (Vector2(0.5, 0.52) + Vector2(cos(a), sin(a)) * r) * s)
+	draw_colored_polygon(points, color)
 
 
 func _draw_brain(o: Vector2, s: float) -> void:

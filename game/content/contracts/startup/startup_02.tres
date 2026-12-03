@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_02_pagos_finmagica"
+client_id = &"client_sergio_benavides"
+stage = &"startup"
+is_intro = false
+title = "Dashboard de transacciones sin fricción de FinMágica"
+description = "Sergio quiere un dashboard fintech para presumir frente a inversionistas cuántas lucas se mueven en FinMágica Pagos. Exige números grandes en verde neón y que las transferencias rechazadas aparezcan bajo el título elegante de 'ahorro preventivo'."
+difficulty = 1
+base_price = 3000
+deadline_days = 3
+work_units = 250
+eligibility = &"none"
+is_provisional = true
