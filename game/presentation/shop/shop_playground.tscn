@@ -1,0 +1,242 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/shop/scripts/shop_playground.gd" id="2_playground"]
+[ext_resource type="Script" path="res://game/presentation/shop/scripts/shop_stub.gd" id="3_stub"]
+[ext_resource type="PackedScene" path="res://game/presentation/shop/shop.tscn" id="4_shop"]
+[ext_resource type="PackedScene" path="res://game/presentation/shop/sell_panel.tscn" id="5_sell"]
+
+[node name="ShopPlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_playground")
+
+[node name="Stub" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("3_stub")
+
+[node name="FakeGame" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"ScreenBackground"
+
+[node name="Help" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 24.0
+offset_top = 24.0
+offset_right = -24.0
+offset_bottom = 64.0
+grow_horizontal = 2
+theme_type_variation = &"MutedLabel"
+text = "Tienda simulada: acerca el cursor a un exhibidor o pulsa 1-4 · mantén E para comprar · 5 abre el mostrador · Esc"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Floor" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 220
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 250
+
+[node name="Center" type="CenterContainer" parent="Floor"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Row" type="HBoxContainer" parent="Floor/Center"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 72
+
+[node name="Exhibitor1" type="ColorRect" parent="Floor/Center/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 300)
+layout_mode = 2
+size_flags_vertical = 8
+color = Color(0.18, 0.62, 0.6, 1)
+
+[node name="Number" type="Label" parent="Floor/Center/Row/Exhibitor1"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -56.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 32
+text = "1"
+horizontal_alignment = 1
+
+[node name="Exhibitor2" type="ColorRect" parent="Floor/Center/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 300)
+layout_mode = 2
+size_flags_vertical = 8
+color = Color(0.25, 0.45, 0.85, 1)
+
+[node name="Number" type="Label" parent="Floor/Center/Row/Exhibitor2"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -56.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 32
+text = "2"
+horizontal_alignment = 1
+
+[node name="Exhibitor3" type="ColorRect" parent="Floor/Center/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 300)
+layout_mode = 2
+size_flags_vertical = 8
+color = Color(0.55, 0.35, 0.8, 1)
+
+[node name="Number" type="Label" parent="Floor/Center/Row/Exhibitor3"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -56.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 32
+text = "3"
+horizontal_alignment = 1
+
+[node name="Exhibitor4" type="ColorRect" parent="Floor/Center/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 300)
+layout_mode = 2
+size_flags_vertical = 8
+color = Color(0.85, 0.35, 0.55, 1)
+
+[node name="Number" type="Label" parent="Floor/Center/Row/Exhibitor4"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -56.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 32
+text = "4"
+horizontal_alignment = 1
+
+[node name="Counter" type="ColorRect" parent="Floor/Center/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 150)
+layout_mode = 2
+size_flags_vertical = 8
+color = Color(0.45, 0.32, 0.16, 1)
+
+[node name="Caption" type="Label" parent="Floor/Center/Row/Counter"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 28
+text = "5 · Mostrador
+de recompra"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Tools" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -220.0
+offset_right = -24.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="Stack" type="VBoxContainer" parent="Tools"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Buttons" type="HBoxContainer" parent="Tools/Stack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="BalanceText" type="Label" parent="Tools/Stack/Buttons"]
+custom_minimum_size = Vector2(240, 0)
+size_flags_vertical = 4
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+
+[node name="NextStage" type="Button" parent="Tools/Stack/Buttons"]
+custom_minimum_size = Vector2(220, 0)
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Etapa"
+
+[node name="Poor" type="Button" parent="Tools/Stack/Buttons"]
+custom_minimum_size = Vector2(220, 0)
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Saldo 10"
+
+[node name="Rich" type="Button" parent="Tools/Stack/Buttons"]
+custom_minimum_size = Vector2(220, 0)
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Saldo 10.000"
+
+[node name="Log" type="Label" parent="Tools/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+theme_type_variation = &"MutedLabel"
+autowrap_mode = 1
+
+[node name="Shop" parent="." instance=ExtResource("4_shop")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="SellPanel" parent="." instance=ExtResource("5_sell")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
