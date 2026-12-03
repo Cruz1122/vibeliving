@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"freelancer_08_reuniones_crews"
+client_id = &"client_damian_orjuela"
+stage = &"freelancer"
+is_intro = false
+title = "Dashboard ejecutivo de reuniones sobre reuniones"
+description = "Damián quiere un dashboard de nivel directivo para auditar cuántas reuniones en Crews se agendan para preparar la reunión del viernes. Insiste en incluir un indicador de 'calor colaborativo' que jamás baje del 95 % para no alarmar a socios imaginarios."
+difficulty = 4
+base_price = 750
+deadline_days = 4
+work_units = 125
+eligibility = &"none"
+is_provisional = true

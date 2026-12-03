@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"freelancer_06_prediccion_ia_sin_datos"
+client_id = &"client_fabio_rincon"
+stage = &"freelancer"
+is_intro = false
+title = "Dashboard predictivo con IA sin una sola base de datos"
+description = "Fabio duplicó el presupuesto para un dashboard que 'prediga el futuro del mercado con IA de última generación'. Aclara por Chateo que no tiene histórico, ni tablas, ni clientes registrados todavía, pero confía en que el algoritmo 'le ponga intuición'."
+difficulty = 3
+base_price = 570
+deadline_days = 3
+work_units = 95
+eligibility = &"none"
+is_provisional = true
