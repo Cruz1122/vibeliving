@@ -208,7 +208,8 @@ func _test_no_sound_without_action() -> void:
 	director.notify_walked(director.step_distance * 0.9)
 	_check(director.get_play_count(&"step") == 4, "reset_steps drops the partial step")
 
-	_check(not director.play_interaction(&"portal"), "a kind without sound is silent")
+	_check(not director.play_interaction(&"inspect"), "a kind without sound is silent")
+	_check(director.play_interaction(&"portal") and director.get_last_cue() == &"door", "a portal sounds like a door")
 	_check(director.play_interaction(&"workstation") and director.get_last_cue() == &"sit", "workstation sits")
 	_check(director.play_interaction(&"consumable") and director.get_last_cue() == &"use_object", "consumable uses")
 	director.play_purchase_result(true)
@@ -264,8 +265,8 @@ func _test_bindings() -> void:
 
 	avatar.interaction_triggered.emit(&"desk", &"workstation", avatar)
 	_check(director.get_play_count(&"sit") == 1, "avatar sits")
-	avatar.interaction_triggered.emit(&"door", &"portal", avatar)
-	_check(director.get_last_cue() == &"sit", "portal makes no SFX here")
+	avatar.interaction_triggered.emit(&"poster", &"inspect", avatar)
+	_check(director.get_last_cue() == &"sit", "a kind without sound stays silent")
 
 	b1.pressed.emit()
 	b2.pressed.emit()

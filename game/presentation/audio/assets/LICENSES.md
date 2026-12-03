@@ -42,3 +42,41 @@ Formato: WAV PCM de 16 bits, mono, 22 050 Hz. Godot los importa con compresión 
 | `sfx/saw_jam.wav` | El Aserrador: fallo (sierra trabada) | Sintetizado por script propio | `make_sounds.py` (`sfx_saw_jam`) | 2026-12-02 | Del proyecto |
 | `sfx/saw_victory.wav` | El Aserrador: reunión ganada | Sintetizado por script propio | `make_sounds.py` (`sfx_saw_victory`) | 2026-12-02 | Del proyecto |
 | `sfx/saw_defeat.wav` | El Aserrador: reunión perdida | Sintetizado por script propio | `make_sounds.py` (`sfx_saw_defeat`) | 2026-12-02 | Del proyecto |
+| `sfx/door.wav` | Puerta que se abre (#186) | Sintetizado por script propio | `make_sounds.py` (`sfx_door`) | 2026-12-02 | Del proyecto |
+
+## Ambiente (#186) · bus `Ambience` · bucles de 8 s con bloque `smpl`
+
+| Archivo | Qué es | Origen | Script | Fecha | Licencia |
+|---|---|---|---|---|---|
+| `ambience/amb_home.wav` | Casa: nevera, cuarto, reloj, un carro lejos | Sintetizado por script propio | `make_sounds.py` (`amb_home`) | 2026-12-02 | Del proyecto |
+| `ambience/amb_street.wav` | Calle: tráfico, dos carros, pito lejano, pájaros | Sintetizado por script propio | `make_sounds.py` (`amb_street`) | 2026-12-02 | Del proyecto |
+| `ambience/amb_office.wav` | Oficina: aire acondicionado y luces | Sintetizado por script propio | `make_sounds.py` (`amb_office`) | 2026-12-02 | Del proyecto |
+| `ambience/amb_keys_a.wav`, `ambience/amb_keys_b.wav` | Teclados (dos capas según empleados) | Sintetizado por script propio | `make_sounds.py` (`amb_keys`) | 2026-12-02 | Del proyecto |
+| `ambience/amb_fan.wav` | Computadores: ventiladores | Sintetizado por script propio | `make_sounds.py` (`amb_fan`) | 2026-12-02 | Del proyecto |
+| `ambience/amb_corporate.wav` | Enterprise: teléfono, impresora, murmullo | Sintetizado por script propio | `make_sounds.py` (`amb_corporate`) | 2026-12-02 | Del proyecto |
+| `ambience/amb_shop.wav` | D2 y Ntronix: neveras y lector de caja | Sintetizado por script propio | `make_sounds.py` (`amb_shop`) | 2026-12-02 | Del proyecto |
+| `ambience/amb_ending.wav` | Desenlace: el mostrador vacío de noche | Sintetizado por script propio | `make_sounds.py` (`amb_ending`) | 2026-12-02 | Del proyecto |
+
+## Música (#186) · bus `Music`
+
+Composiciones propias generadas por el secuenciador del script (acordes, bajo, melodía con
+semilla y batería). Las cinco canciones de referencia del GDD son música hecha con IA que R5
+no aprobó (#150, «Requiere reemplazo»): estas las sustituyen. Títulos provisionales (R5).
+
+| Archivo | Qué es | Origen | Script | Fecha | Licencia |
+|---|---|---|---|---|---|
+| `music/mus_d2.wav` | Bucle: jingle de D2 | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
+| `music/mus_ntronix.wav` | Bucle: música de Ntronix | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
+| `music/mus_startup.wav` | Bucle: oficina Startup (lo-fi) | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
+| `music/mus_enterprise.wav` | Bucle: oficina Enterprise (corporativa, mayor, sin amenaza) | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
+| `music/mus_ending.wav` | Bucle: cierre del desenlace | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
+| `music/song_1.wav` | Stopify: «Lo-fi para no entregar» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
+| `music/song_2.wav` | Stopify: «Sinergia en do mayor» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
+| `music/song_3.wav` | Stopify: «Daily de las ocho» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
+| `music/song_4.wav` | Stopify: «Deploy un viernes» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
+| `music/song_5.wav` | Stopify: «Ascensor al piso tres» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
+| `music/song_6.wav` | Stopify, celular nivel 2: «Reunión que pudo ser correo» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
+| `music/song_7.wav` | Stopify, celular nivel 3: «Cafeína y sprint» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
+
+Términos de uso: propios del proyecto, sin restricción de terceros; se pueden redistribuir con
+el juego (itch.io, `REL-001`).

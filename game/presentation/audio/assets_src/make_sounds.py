@@ -439,6 +439,20 @@ def sfx_saw_defeat() -> list[float]:
     return out
 
 
+def sfx_door() -> list[float]:
+    """A door opens: latch click, short hinge creak and the soft thud of the frame."""
+    rng = random.Random(140)
+    out = buffer(0.75)
+    mix(out, envelope(bandpass(noise(0.03, rng), 2200.0, 3.0), 0.0005, 0.006), 0.0, 0.9)
+    mix(out, tone(0.05, 1400.0, decay=0.01), 0.0, 0.3)
+    creak = tone(0.38, 240.0, wave="saw", freq_end=320.0, vibrato_hz=23.0, vibrato_depth=0.1,
+                 attack=0.04, release=0.1)
+    mix(out, bandpass(creak, 1100.0, 5.0), 0.06, 0.8)
+    mix(out, envelope(lowpass(noise(0.2, rng), 260.0), 0.003, 0.06), 0.46, 1.0)
+    mix(out, tone(0.15, 70.0, decay=0.05), 0.46, 0.6)
+    return out
+
+
 SFX = {
     "sfx/ui_click.wav": sfx_ui_click,
     "sfx/button_press.wav": sfx_button_press,
@@ -461,11 +475,424 @@ SFX = {
     "sfx/saw_jam.wav": sfx_saw_jam,
     "sfx/saw_victory.wav": sfx_saw_victory,
     "sfx/saw_defeat.wav": sfx_saw_defeat,
+    "sfx/door.wav": sfx_door,
 }
+
+
+# ---------------------------------------------------------------- ambience (#186)
+# Loops of a few seconds. Continuous beds are cross-faded at the seam (make_loop); short
+# events are folded (fold_loop), so a sound crossing the end continues at the start.
+
+AMB_SECONDS = 8.0
+
+
+def fold_loop(samples: list[float], body_seconds: float) -> list[float]:
+    body = n_samples(body_seconds)
+    out = samples[:body] + [0.0] * max(0, body - len(samples))
+    for i in range(body, len(samples)):
+        out[i - body] += samples[i]
+    return out
+
+
+def bed(rng: random.Random, seconds: float, low: float, high: float | None = None,
+        swell_hz: float = 0.0, swell_depth: float = 0.0) -> list[float]:
+    """Filtered noise bed, seamless over `seconds`, with an optional slow swell whose
+    period divides the loop."""
+    raw = noise(seconds + 1.0, rng)
+    shaped = lowpass(raw, low)
+    if high:
+        shaped = highpass(shaped, high)
+    if swell_hz:
+        shaped = [s * (1.0 - swell_depth + swell_depth * math.sin(TAU * swell_hz * i / SR) ** 2)
+                  for i, s in enumerate(shaped)]
+    return make_loop(shaped, 1.0)
+
+
+def hum(seconds: float, freq: float, harmonics: tuple = ((2, 0.5), (3, 0.2))) -> list[float]:
+    """A mains or motor hum; the frequency is rounded so whole cycles fit the loop."""
+    cycles = round(freq * seconds)
+    f = cycles / seconds
+    n = n_samples(seconds)
+    return [math.sin(TAU * f * i / SR) + sum(a * math.sin(TAU * f * k * i / SR) for k, a in harmonics)
+            for i in range(n)]
+
+
+def amb_home() -> list[float]:
+    """Freelancer home: fridge hum, quiet room, a wall clock and a car far away."""
+    rng = random.Random(201)
+    out = buffer(AMB_SECONDS + 3.0)
+    mix(out, bed(rng, AMB_SECONDS, 300.0), 0.0, 0.25)
+    mix(out, hum(AMB_SECONDS, 50.0, ((2, 0.6), (3, 0.15))), 0.0, 0.12)
+    for k in range(int(AMB_SECONDS)):
+        mix(out, tone(0.03, 3200.0 if k % 2 else 2900.0, decay=0.004, attack=0.0005), k + 0.5, 0.15)
+    car = bandpass(noise(2.6, rng), 300.0, 0.8, 520.0)
+    car = [s * math.sin(math.pi * i / len(car)) ** 2 for i, s in enumerate(car)]
+    mix(out, car, 3.0, 0.5)
+    return fold_loop(out, AMB_SECONDS)
+
+
+def amb_street() -> list[float]:
+    """Street: traffic rumble, two cars passing, a distant horn and a few birds."""
+    rng = random.Random(202)
+    out = buffer(AMB_SECONDS + 3.0)
+    mix(out, bed(rng, AMB_SECONDS, 420.0, 40.0, swell_hz=1.0 / AMB_SECONDS, swell_depth=0.4), 0.0, 0.6)
+    for at, (f0, f1), length in ((0.6, (380.0, 900.0), 2.4), (4.4, (900.0, 420.0), 2.8)):
+        car = bandpass(noise(length, rng), f0, 0.9, f1)
+        car = [s * math.sin(math.pi * i / len(car)) ** 3 for i, s in enumerate(car)]
+        mix(out, car, at, 0.9)
+    for at in (2.9, 3.15):
+        mix(out, lowpass(tone(0.18, 415.0, wave="square", attack=0.01, release=0.04), 1400.0), at, 0.12)
+    for at in (1.7, 1.85, 6.2, 6.32, 6.45):
+        mix(out, tone(0.07, 3600.0 + rng.uniform(-300, 300), freq_end=4300.0, attack=0.005, release=0.03), at, 0.06)
+    return fold_loop(out, AMB_SECONDS)
+
+
+def amb_office() -> list[float]:
+    """Office room tone: air conditioning and lights."""
+    rng = random.Random(203)
+    out = buffer(AMB_SECONDS)
+    mix(out, bed(rng, AMB_SECONDS, 240.0, 30.0), 0.0, 0.7)
+    mix(out, hum(AMB_SECONDS, 60.0, ((2, 0.4), (4, 0.1))), 0.0, 0.08)
+    return out
+
+
+def amb_keys(seed: int) -> list[float]:
+    """Keyboard typing in bursts, as heard across the room."""
+    rng = random.Random(seed)
+    out = buffer(AMB_SECONDS + 1.0)
+    t = rng.uniform(0.0, 0.4)
+    while t < AMB_SECONDS:
+        burst = rng.randint(4, 14)
+        for _ in range(burst):
+            key = envelope(bandpass(noise(0.03, rng), rng.uniform(1800.0, 3600.0), 2.0), 0.0005, 0.006)
+            mix(out, key, t, rng.uniform(0.4, 0.9))
+            if rng.random() < 0.08:  # space bar: lower and longer
+                mix(out, envelope(bandpass(noise(0.05, rng), 900.0, 1.5), 0.001, 0.012), t + 0.03, 0.6)
+            t += rng.uniform(0.07, 0.16)
+        t += rng.uniform(0.3, 1.1)
+    return fold_loop(out, AMB_SECONDS)
+
+
+def amb_fan() -> list[float]:
+    """Computers: fan noise and a faint electronic whine."""
+    rng = random.Random(205)
+    out = buffer(AMB_SECONDS)
+    whoosh = make_loop(bandpass(noise(AMB_SECONDS + 1.0, rng), 520.0, 0.7), 1.0)
+    mix(out, whoosh, 0.0, 1.0)
+    mix(out, hum(AMB_SECONDS, 1150.0, ()), 0.0, 0.015)
+    mix(out, hum(AMB_SECONDS, 120.0, ((2, 0.3),)), 0.0, 0.05)
+    return out
+
+
+def amb_corporate() -> list[float]:
+    """Enterprise: a phone ringing in another room, a printer and the murmur of a big
+    floor. No tension: no low drones, no rising pitch."""
+    rng = random.Random(206)
+    out = buffer(AMB_SECONDS + 2.0)
+    murmur = bandpass(noise(AMB_SECONDS + 1.0, rng), 450.0, 1.2)
+    murmur = [s * (0.55 + 0.45 * abs(math.sin(TAU * 2.0 * i / SR + 2.0 * math.sin(TAU * 0.5 * i / SR))))
+              for i, s in enumerate(murmur)]
+    mix(out, make_loop(murmur, 1.0), 0.0, 0.5)
+    for k in range(2):
+        ring = [math.sin(TAU * 1300.0 * i / SR) * (1.0 if (i // int(SR / 40)) % 2 == 0 else 0.4)
+                for i in range(n_samples(0.6))]
+        mix(out, envelope(ring, 0.01, None, 0.05), 1.2 + 0.9 * k, 0.05)
+    for k in range(5):
+        chunk = envelope(bandpass(noise(0.18, rng), 1500.0, 1.5), 0.01, None, 0.05)
+        mix(out, chunk, 4.6 + 0.24 * k, 0.25)
+    return fold_loop(out, AMB_SECONDS)
+
+
+def amb_shop() -> list[float]:
+    """D2 / Ntronix: fridges and the beep of the scanner at the counter."""
+    rng = random.Random(207)
+    out = buffer(AMB_SECONDS + 1.0)
+    mix(out, bed(rng, AMB_SECONDS, 260.0), 0.0, 0.35)
+    mix(out, hum(AMB_SECONDS, 100.0, ((2, 0.5), (3, 0.3))), 0.0, 0.1)
+    for at in (1.4, 2.3, 5.9):
+        mix(out, tone(0.09, 2750.0, attack=0.002, release=0.01), at, 0.12)
+    return fold_loop(out, AMB_SECONDS)
+
+
+def amb_ending() -> list[float]:
+    """The ending: the same counter at night, empty. A buzzing sign and one slow beep."""
+    rng = random.Random(208)
+    out = buffer(AMB_SECONDS + 1.0)
+    mix(out, bed(rng, AMB_SECONDS, 180.0, None, swell_hz=1.0 / AMB_SECONDS, swell_depth=0.5), 0.0, 0.4)
+    neon = hum(AMB_SECONDS, 120.0, ((2, 0.7), (3, 0.5), (5, 0.3), (7, 0.2)))
+    neon = [s * (0.8 + 0.2 * math.sin(TAU * 0.25 * i / SR)) for i, s in enumerate(neon)]
+    mix(out, neon, 0.0, 0.06)
+    mix(out, tone(0.11, 2750.0, attack=0.002, release=0.02), 5.0, 0.08)
+    return fold_loop(out, AMB_SECONDS)
+
+
+AMBIENCE = {
+    "ambience/amb_home.wav": amb_home,
+    "ambience/amb_street.wav": amb_street,
+    "ambience/amb_office.wav": amb_office,
+    "ambience/amb_keys_a.wav": lambda: amb_keys(204),
+    "ambience/amb_keys_b.wav": lambda: amb_keys(214),
+    "ambience/amb_fan.wav": amb_fan,
+    "ambience/amb_corporate.wav": amb_corporate,
+    "ambience/amb_shop.wav": amb_shop,
+    "ambience/amb_ending.wav": amb_ending,
+}
+
+
+# ---------------------------------------------------------------- music (#186)
+# A tiny sequencer: chords, bass, a seeded melody and drums from 16-step patterns.
+
+SCALES = {
+    "major": (0, 2, 4, 5, 7, 9, 11),
+    "minor": (0, 2, 3, 5, 7, 8, 10),
+    "dorian": (0, 2, 3, 5, 7, 9, 10),
+    "mixolydian": (0, 2, 4, 5, 7, 9, 10),
+}
+
+
+def scale_note(root: int, scale: str, degree: int) -> int:
+    steps = SCALES[scale]
+    octave, index = divmod(degree, 7)
+    return root + 12 * octave + steps[index]
+
+
+def inst(name: str, note: float, seconds: float) -> list[float]:
+    f = midi(note)
+    if name == "keys":  # electric piano, slightly wobbly (lo-fi)
+        return tone(seconds, f, decay=0.9, release=0.08, vibrato_hz=0.6, vibrato_depth=0.002,
+                    harmonics=((2, 0.25), (3, 0.05)))
+    if name == "pad":
+        return lowpass(tone(seconds, f, wave="triangle", attack=0.12, release=0.25), 1600.0)
+    if name == "saw_pad":
+        return lowpass(tone(seconds, f, wave="saw", attack=0.18, release=0.3, vibrato_hz=0.3, vibrato_depth=0.003), 1100.0)
+    if name == "marimba":
+        return tone(min(seconds, 0.5), f, decay=0.16, attack=0.002, harmonics=((4, 0.3),))
+    if name == "pluck":  # ukulele-ish
+        return lowpass(tone(min(seconds, 0.6), f, wave="saw", decay=0.13, attack=0.002), 2600.0)
+    if name == "organ":
+        return tone(seconds, f, attack=0.01, release=0.05, harmonics=((2, 0.5), (3, 0.3), (4, 0.15)))
+    if name == "glock":
+        return tone(min(seconds, 0.9), f, decay=0.3, attack=0.001, harmonics=((2.76, 0.25), (5.4, 0.1)))
+    if name == "musicbox":
+        return tone(min(seconds, 1.2), f, decay=0.45, attack=0.001, harmonics=((3, 0.2),))
+    if name == "square":
+        return lowpass(tone(seconds, f, wave="pulse25", attack=0.003, release=0.03, vibrato_hz=5.5, vibrato_depth=0.004), 5000.0)
+    if name == "chip_tri":
+        return tone(seconds, f, wave="triangle", attack=0.002, release=0.02)
+    if name == "whistle":
+        return tone(seconds, f, attack=0.04, release=0.06, vibrato_hz=5.0, vibrato_depth=0.008)
+    if name == "bass":
+        return lowpass(tone(seconds, f, wave="triangle", attack=0.005, release=0.04, harmonics=((2, 0.2),)), 900.0)
+    if name == "synth_bass":
+        return lowpass(tone(seconds, f, wave="saw", attack=0.004, decay=0.25, release=0.03), 600.0)
+    raise ValueError(name)
+
+
+def drum(name: str, rng: random.Random) -> list[float]:
+    if name == "kick":
+        return tone(0.22, 125.0, freq_end=42.0, decay=0.09, attack=0.001)
+    if name == "snare":
+        out = envelope(bandpass(noise(0.18, rng), 1900.0, 0.8), 0.001, 0.05)
+        mix(out, tone(0.1, 190.0, decay=0.03), 0.0, 0.5)
+        return out
+    if name == "hat":
+        return envelope(highpass(noise(0.05, rng), 6000.0), 0.0005, 0.012)
+    if name == "clap":
+        out = buffer(0.2)
+        for k in range(3):
+            mix(out, envelope(bandpass(noise(0.05, rng), 1500.0, 1.0), 0.0005, 0.01), 0.011 * k, 0.7)
+        mix(out, envelope(bandpass(noise(0.15, rng), 1500.0, 1.0), 0.001, 0.04), 0.033, 0.8)
+        return out
+    if name == "rim":
+        return tone(0.05, 1700.0, decay=0.008, attack=0.0005, harmonics=((1.6, 0.4),))
+    if name == "shaker":
+        return envelope(bandpass(noise(0.07, rng), 7000.0, 1.0), 0.01, 0.02)
+    if name == "chip_noise":
+        return envelope(noise(0.06, rng), 0.0005, 0.015)
+    raise ValueError(name)
+
+
+def pattern_hits(pattern: str) -> list[tuple[int, int]]:
+    """'x' starts a hit, '-' holds it, '.' is a rest. Returns (step, length)."""
+    hits = []
+    for i, c in enumerate(pattern):
+        if c == "x":
+            length = 1
+            while i + length < len(pattern) and pattern[i + length] == "-":
+                length += 1
+            hits.append((i, length))
+    return hits
+
+
+def melody(rng: random.Random, scale_len: int, bars: int, density: float, low: int, high: int) -> list[tuple[int, int, int]]:
+    """A seeded walk over scale degrees in eighth notes: (bar, eighth, degree, eighths)."""
+    notes = []
+    degree = rng.randint(low + 2, high - 2)
+    for bar in range(bars):
+        e = 0
+        while e < 8:
+            if rng.random() < density:
+                degree += rng.choice((-2, -1, -1, 0, 1, 1, 2))
+                degree = max(low, min(high, degree))
+                length = rng.choice((1, 1, 2, 2, 3)) if e < 7 else 1
+                length = min(length, 8 - e)
+                notes.append((bar, e, degree, length))
+                e += length
+            else:
+                e += 1
+    return notes
+
+
+def compose(spec: dict) -> tuple[list[float], float]:
+    """Renders a piece; returns (samples with tail, body seconds)."""
+    rng = random.Random(spec["seed"])
+    beat = 60.0 / spec["bpm"]
+    bar = 4.0 * beat
+    step = beat / 4.0
+    bars = spec["bars"]
+    body = bars * bar
+    out = buffer(body + 2.5)
+    swing = spec.get("swing", 0.0)
+    root, scale = spec["root"], spec["scale"]
+    prog = spec["progression"]
+
+    def at(b: int, s: float) -> float:
+        whole = int(s)
+        return b * bar + s * step + (swing * step if whole % 2 == 1 else 0.0)
+
+    for b in range(bars):
+        degree = prog[b % len(prog)]
+        chord = [scale_note(root, scale, degree + 2 * k) for k in range(spec.get("chord_size", 3))]
+        name, pattern, gain = spec["chords"]
+        for s, length in pattern_hits(pattern):
+            for note in chord:
+                mix(out, inst(name, note, length * step), at(b, s), gain / len(chord))
+        name, pattern, gain = spec["bass"]
+        bass_root = scale_note(root - 24, scale, degree)
+        for k, (s, length) in enumerate(pattern_hits(pattern)):
+            note = bass_root + (7 if spec.get("bass_fifths") and k % 2 else 0)
+            mix(out, inst(name, note, length * step), at(b, s), gain)
+        for name, pattern, gain in spec.get("drums", ()):
+            for s, _length in pattern_hits(pattern):
+                mix(out, drum(name, rng), at(b, s), gain * rng.uniform(0.85, 1.0))
+
+    lead = spec.get("lead")
+    if lead:
+        name, gain, density, first_bar = lead
+        motif = melody(rng, 7, 2, density, 4, 12)
+        answer = melody(rng, 7, 2, density, 3, 11)
+        for b in range(first_bar, bars):
+            phrase = motif if ((b - first_bar) // 2) % 2 == 0 else answer
+            for pb, e, degree, length in phrase:
+                if pb != (b - first_bar) % 2:
+                    continue
+                note = scale_note(root + 12, scale, degree - 7)
+                mix(out, inst(name, note, length * step * 2 * 0.95), at(b, e * 2), gain)
+        if spec.get("final_root"):
+            mix(out, inst(name, root + 12, bar), body - bar, gain * 0.8)
+
+    if spec.get("lofi"):
+        out = lowpass(out, 3200.0)
+        crackle = random.Random(spec["seed"] + 1)
+        for i in range(0, len(out), 1):
+            if crackle.random() < 0.0009:
+                out[i] += crackle.uniform(-0.25, 0.25)
+    return out, body
+
+
+def music_loop(spec: dict) -> list[float]:
+    samples, body = compose(spec)
+    return fold_loop(samples, body)
+
+
+def music_song(spec: dict) -> list[float]:
+    """A song that ends: its tail rings out and the last two seconds fade."""
+    samples, body = compose(spec)
+    samples = samples[: n_samples(body + 1.5)]
+    fade = n_samples(2.0)
+    n = len(samples)
+    return [s * (min(1.0, (n - i) / fade)) for i, s in enumerate(samples)]
+
+
+FOUR = "x...x...x...x..."
+BACKBEAT = "....x.......x..."
+EIGHTS = "x.x.x.x.x.x.x.x."
+
+SONGS = {
+    # Stopify: five reference songs (the GDD's concept list is AI music, not approved: these
+    # are own compositions with placeholder titles) and two extras for better phones.
+    "music/song_1.wav": dict(seed=301, bpm=78, bars=8, root=62, scale="dorian", progression=(0, 5, 3, 4),
+                             chord_size=4, chords=("keys", "x-------..x-----", 0.5),
+                             bass=("bass", "x.....x...x.....", 0.55), swing=0.18, lofi=True,
+                             drums=(("kick", "x......x..x.....", 0.6), ("snare", BACKBEAT, 0.35), ("hat", EIGHTS, 0.12)),
+                             lead=("keys", 0.35, 0.45, 2), final_root=True),
+    "music/song_2.wav": dict(seed=302, bpm=116, bars=8, root=60, scale="major", progression=(0, 4, 5, 3),
+                             chords=("marimba", "x..x..x...x..x..", 0.6), bass=("bass", "x...x.x.x...x.x.", 0.5),
+                             drums=(("kick", FOUR, 0.55), ("clap", BACKBEAT, 0.35), ("shaker", "x.xxx.xxx.xxx.xx", 0.12)),
+                             lead=("square", 0.22, 0.6, 2), final_root=True),
+    "music/song_3.wav": dict(seed=303, bpm=132, bars=8, root=57, scale="minor", progression=(0, 5, 2, 6),
+                             chords=("square", "x.x.x.x.x.x.x.x.", 0.25), bass=("chip_tri", "x.x.x.x.x.x.x.x.", 0.55),
+                             bass_fifths=True,
+                             drums=(("kick", "x.......x.x.....", 0.5), ("chip_noise", "....x.......x...", 0.4), ("chip_noise", "..x...x...x...x.", 0.12)),
+                             lead=("square", 0.3, 0.7, 2), final_root=True),
+    "music/song_4.wav": dict(seed=304, bpm=100, bars=8, root=52, scale="minor", progression=(0, 5, 2, 6),
+                             chords=("saw_pad", "x---------------", 0.5), bass=("synth_bass", "x.x.x.x.x.x.x.x.", 0.5),
+                             drums=(("kick", FOUR, 0.55), ("snare", BACKBEAT, 0.45), ("hat", "..x...x...x...x.", 0.15)),
+                             lead=("whistle", 0.25, 0.4, 2), final_root=True),
+    "music/song_5.wav": dict(seed=305, bpm=92, bars=8, root=65, scale="major", progression=(1, 4, 0, 5),
+                             chord_size=4, chords=("organ", "x..x..x...x..x..", 0.35), bass=("bass", "x..x....x..x....", 0.5),
+                             bass_fifths=True,
+                             drums=(("rim", "x..x..x...x..x..", 0.2), ("shaker", EIGHTS, 0.12), ("kick", "x.......x.......", 0.35)),
+                             lead=("glock", 0.3, 0.45, 2), final_root=True),
+    "music/song_6.wav": dict(seed=306, bpm=84, bars=8, root=60, scale="major", progression=(0, 5, 3, 4),
+                             chord_size=4, chords=("keys", "x-----x---------", 0.5), bass=("bass", "x.....x...x.....", 0.55),
+                             swing=0.15, lofi=True,
+                             drums=(("kick", "x.....x...x.....", 0.55), ("snare", BACKBEAT, 0.3), ("hat", EIGHTS, 0.1)),
+                             lead=("musicbox", 0.35, 0.4, 2), final_root=True),
+    "music/song_7.wav": dict(seed=307, bpm=120, bars=8, root=55, scale="mixolydian", progression=(0, 6, 3, 0),
+                             chords=("pluck", "x.xx.x.xx.x.x.xx", 0.45), bass=("synth_bass", "x..x..x.x..x..x.", 0.5),
+                             drums=(("kick", FOUR, 0.55), ("clap", BACKBEAT, 0.35), ("hat", "..x...x...x...x.", 0.15)),
+                             lead=("whistle", 0.22, 0.55, 2), final_root=True),
+}
+
+PLACE_MUSIC = {
+    # D2: a cheerful corner-shop jingle (organ and glockenspiel).
+    "music/mus_d2.wav": dict(seed=401, bpm=104, bars=4, root=67, scale="major", progression=(0, 3, 4, 0),
+                             chords=("organ", "..x...x...x...x.", 0.3), bass=("bass", "x...x...x...x...", 0.5),
+                             bass_fifths=True, drums=(("rim", BACKBEAT, 0.2), ("shaker", EIGHTS, 0.1)),
+                             lead=("glock", 0.35, 0.5, 0)),
+    # Ntronix: shiny electronics-store synth.
+    "music/mus_ntronix.wav": dict(seed=402, bpm=124, bars=8, root=57, scale="dorian", progression=(0, 3, 6, 4),
+                                  chords=("pluck", "x.x.x.x.x.x.x.x.", 0.35), bass=("synth_bass", "x.x.x.x.x.x.x.x.", 0.45),
+                                  drums=(("kick", FOUR, 0.5), ("hat", "..x...x...x...x.", 0.15), ("clap", BACKBEAT, 0.25)),
+                                  lead=("square", 0.18, 0.5, 0)),
+    # Startup office: upbeat lo-fi.
+    "music/mus_startup.wav": dict(seed=403, bpm=90, bars=4, root=64, scale="dorian", progression=(0, 3, 5, 4),
+                                  chord_size=4, chords=("keys", "x-----x---------", 0.45), bass=("bass", "x.....x...x.....", 0.5),
+                                  swing=0.15, lofi=True,
+                                  drums=(("kick", "x.....x...x.....", 0.5), ("snare", BACKBEAT, 0.3), ("hat", EIGHTS, 0.1)),
+                                  lead=("keys", 0.3, 0.4, 0)),
+    # Enterprise: deliberately absurd corporate music. Major key, bright, no tension:
+    # it never hints at the ending (ART-015).
+    "music/mus_enterprise.wav": dict(seed=404, bpm=112, bars=8, root=62, scale="major", progression=(0, 4, 5, 3),
+                                     chords=("pluck", "x.xx.x.xx.x.x.xx", 0.4), bass=("bass", "x...x.x.x...x.x.", 0.5),
+                                     drums=(("kick", FOUR, 0.45), ("clap", BACKBEAT, 0.3), ("shaker", EIGHTS, 0.1)),
+                                     lead=("marimba", 0.4, 0.6, 0)),
+    # Ending: slow music box over a soft pad, a triumphant cadence for a defeat (irony).
+    "music/mus_ending.wav": dict(seed=405, bpm=76, bars=8, root=60, scale="major", progression=(0, 3, 0, 4, 5, 3, 4, 0),
+                                 chords=("pad", "x---------------", 0.45), bass=("bass", "x-------x-------", 0.4),
+                                 lead=("musicbox", 0.4, 0.4, 0), final_root=True),
+}
+
+MUSIC_LOOPS = {name: (lambda spec=spec: music_loop(spec)) for name, spec in PLACE_MUSIC.items()}
+MUSIC_SONGS = {name: (lambda spec=spec: music_song(spec)) for name, spec in SONGS.items()}
 
 # name -> (function, is_loop, peak)
 GROUPS: dict[str, dict[str, tuple]] = {
     "sfx": {name: (fn, False, 0.85) for name, fn in SFX.items()},
+    "ambience": {name: (fn, True, 0.7) for name, fn in AMBIENCE.items()},
+    "music": {**{name: (fn, True, 0.8) for name, fn in MUSIC_LOOPS.items()},
+              **{name: (fn, False, 0.8) for name, fn in MUSIC_SONGS.items()}},
 }
 
 
