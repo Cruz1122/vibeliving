@@ -229,7 +229,7 @@ func _test_log_break_on_hit() -> void:
 	_check(strip.get_log_state() == &"entering", "acierto: después entra un tronco nuevo")
 	_check(dome.visible and cut.visible and not left.visible and not right.visible, "acierto: el tronco nuevo reemplaza a las mitades")
 	_check(dome.position != Vector2.ZERO, "acierto: el tronco nuevo todavía está entrando")
-	# Usuario, 3/12: sube desde abajo, por detrás de la sierra, entero y sin fundido; nunca
+	# Usuario, 2/12: sube desde abajo, por detrás de la sierra, entero y sin fundido; nunca
 	# baja desde arriba ni flota por encima de su sitio más que el pequeño rebote.
 	var start: float = d * (HIT_SPLIT_SHARE + 0.01)
 	strip.seek_reaction(start)

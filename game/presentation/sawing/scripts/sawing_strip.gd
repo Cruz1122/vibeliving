@@ -72,7 +72,7 @@ enum Fx { NONE, BREAK, JAM }
 const SPLIT_SHARE := 0.55
 ## Parte de la secuencia de acierto en que el tronco nuevo ya llegó y descansa.
 const ENTER_SHARE := 0.3
-## El tronco nuevo sube desde abajo (usuario, 3/12: bajando desde arriba se veía
+## El tronco nuevo sube desde abajo (usuario, 2/12: bajando desde arriba se veía
 ## mocho). Empieza ENTER_DEPTH pixeles nativos más abajo, escondido tras la sierra (la
 ## parte de arriba del tronco ocupa y 16-38 y la sierra la tapa de y 30 a 59), sube
 ## entero, se pasa ENTER_OVERSHOOT pixeles y se acomoda en su sitio.
@@ -456,7 +456,7 @@ func _apply_fx() -> void:
 				whole = false
 				_pose_halves(u / SPLIT_SHARE)
 			elif not reduce_motion:
-				# The new log rises whole from behind the saw and settles (user, 3/12).
+				# The new log rises whole from behind the saw and settles (user, 2/12).
 				var w: float = clampf((u - SPLIT_SHARE) / ENTER_SHARE, 0.0, 1.0)
 				log_offset = Vector2(0.0, roundf(_enter_offset(w)))
 		Fx.JAM:
