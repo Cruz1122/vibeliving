@@ -20,6 +20,9 @@ signal attempt_resolved(hit: bool, work_added: float)
 ## Emitted once when the session stops, with the documented reason.
 signal session_finished(reason: StringName)
 
+## Emitted when a full streak reaches the configured threshold (#161).
+signal streak_reached(streak: int, dopamine_added: float)
+
 const REASON_COMPLETED: StringName = &"completed"
 const REASON_LEFT: StringName = &"left"
 
@@ -30,6 +33,7 @@ const NO_CROSSING: int = -1
 
 const WARNING_PREFIX: String = "VibecodingSession"
 const STRESS_BAR_ID: StringName = &"stress"
+const DOPAMINE_BAR_ID: StringName = &"dopamine"
 
 ## Collaborator methods required from the contract (#116 while it lands).
 const CONTRACT_METHODS: Array[StringName] = [
@@ -38,6 +42,7 @@ const CONTRACT_METHODS: Array[StringName] = [
 
 var _config: Dictionary = {}
 var _vitals: Object = null
+var _attributes: Object = null
 var _is_configured: bool = false
 
 var _is_active: bool = false
@@ -50,14 +55,18 @@ var _stress: float = 0.0
 var _zone_center: float = 0.5
 var _last_crossing: int = NO_CROSSING
 var _has_last_crossing: bool = false
+var _streak: int = 0
 
 
 ## Builds a session from balance data. [param vitals] is optional: when it
-## exposes `adjust_bar_value(bar_id, delta)`, a miss moves the stress bar
-## through it; when it is null the session only reports the verdict.
-func _init(config: Dictionary, vitals: Object = null) -> void:
+## exposes `adjust_bar_value(bar_id, delta)`, a miss moves the stress bar and a
+## full streak moves the dopamine bar through it. [param attributes] is optional:
+## when it exposes `get_work_multiplier()`, the protagonist work capacity scales
+## every hit (#161).
+func _init(config: Dictionary, vitals: Object = null, attributes: Object = null) -> void:
 	_config = config
 	_vitals = vitals
+	_attributes = attributes
 	_is_configured = _validate_config()
 
 
@@ -116,6 +125,11 @@ func get_stress() -> float:
 	return _stress
 
 
+## Consecutive hits since the last miss, leave or award.
+func get_streak() -> int:
+	return _streak
+
+
 ## Opens a session for [param contract_id] at [param station_id].
 ##
 ## [param contract] is the contract state (#116); the four methods listed in
@@ -156,6 +170,7 @@ func start(
 	_team_factor = float(_config["team_factors"][team_level])
 	_last_crossing = NO_CROSSING
 	_has_last_crossing = false
+	_streak = 0
 	_is_active = true
 	return true
 
@@ -185,7 +200,9 @@ func attempt(position: float, crossing_index: int = NO_CROSSING) -> bool:
 
 	if hit:
 		work_added = _award_work()
+		_register_hit()
 	else:
+		_streak = 0
 		_apply_miss()
 
 	attempt_resolved.emit(hit, work_added)
@@ -205,12 +222,33 @@ func finish(reason: StringName = REASON_LEFT) -> bool:
 
 func _award_work() -> float:
 	var remaining: float = float(_contract.get_remaining_work())
-	var requested: float = float(_config["hit_work_units"]) * _tool_factor * _team_factor
+	var requested: float = float(_config["hit_work_units"]) * _tool_factor * _team_factor * _work_multiplier()
 	var capped: float = minf(requested, remaining)
 	if capped <= 0.0:
 		return 0.0
 	var applied: float = float(_contract.add_work(capped))
 	return maxf(applied, 0.0)
+
+
+## Counts one hit; at the configured threshold it awards dopamine and restarts
+## the streak. A threshold of 0 disables the award but still counts hits.
+func _register_hit() -> void:
+	_streak += 1
+	var threshold: int = int(_config.get("streak_threshold", 0))
+	if threshold <= 0 or _streak < threshold:
+		return
+	var bonus: float = float(_config.get("streak_dopamine_bonus", 0.0))
+	var reached: int = _streak
+	_streak = 0
+	if bonus > 0.0 and _vitals != null and _vitals.has_method(&"adjust_bar_value"):
+		_vitals.adjust_bar_value(DOPAMINE_BAR_ID, bonus)
+	streak_reached.emit(reached, bonus)
+
+
+func _work_multiplier() -> float:
+	if _attributes == null or not _attributes.has_method(&"get_work_multiplier"):
+		return 1.0
+	return maxf(float(_attributes.get_work_multiplier()), 0.0)
 
 
 func _apply_miss() -> void:
@@ -221,6 +259,7 @@ func _apply_miss() -> void:
 
 func _finish(reason: StringName) -> void:
 	_is_active = false
+	_streak = 0
 	session_finished.emit(reason)
 
 
@@ -277,5 +316,11 @@ func _validate_config() -> bool:
 		return false
 	if float(_config["miss_stress_delta"]) < 0.0:
 		push_warning("%s: miss_stress_delta must not be negative" % WARNING_PREFIX)
+		return false
+	if _config.has("streak_threshold") and int(_config["streak_threshold"]) < 0:
+		push_warning("%s: streak_threshold cannot be negative" % WARNING_PREFIX)
+		return false
+	if _config.has("streak_dopamine_bonus") and float(_config["streak_dopamine_bonus"]) < 0.0:
+		push_warning("%s: streak_dopamine_bonus cannot be negative" % WARNING_PREFIX)
 		return false
 	return true

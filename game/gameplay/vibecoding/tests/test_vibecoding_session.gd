@@ -49,12 +49,27 @@ class StubContract extends RefCounted:
 ## Stand-in for the vitals state owned by #35.
 class StubVitals extends RefCounted:
 	var stress_deltas: Array[float] = []
+	var dopamine_deltas: Array[float] = []
 
 	func adjust_bar_value(bar_id: StringName, delta: float) -> bool:
-		if bar_id != &"stress":
-			return false
-		stress_deltas.append(delta)
-		return true
+		if bar_id == &"stress":
+			stress_deltas.append(delta)
+			return true
+		if bar_id == &"dopamine":
+			dopamine_deltas.append(delta)
+			return true
+		return false
+
+
+## Stand-in for the protagonist attributes owned by #161.
+class StubAttributes extends RefCounted:
+	var multiplier: float = 1.0
+
+	func _init(work_multiplier: float) -> void:
+		multiplier = work_multiplier
+
+	func get_work_multiplier() -> float:
+		return multiplier
 
 
 ## Contract double missing the required API.
@@ -66,6 +81,7 @@ class IncompleteContract extends RefCounted:
 var _failures: int = 0
 var _attempts: Array = []
 var _finished: Array[StringName] = []
+var _streak_events: Array = []
 var _vitals: StubVitals
 
 
@@ -83,6 +99,12 @@ func _initialize() -> void:
 	_test_stress_shrinks_zone()
 	_test_invalid_attempts()
 	_test_miss_without_vitals()
+	_test_streak_awards_dopamine_at_threshold()
+	_test_miss_resets_streak()
+	_test_leaving_resets_streak()
+	_test_streak_award_repeats()
+	_test_attributes_scale_hit_work()
+	_test_streak_is_disabled_by_default()
 
 	if _failures == 0:
 		print("PASS test_vibecoding_session")
@@ -113,18 +135,32 @@ func _config() -> Dictionary:
 	}
 
 
-func _new_session(overrides: Dictionary = {}, with_vitals: bool = true) -> VibecodingSession:
+func _new_session(overrides: Dictionary = {}, with_vitals: bool = true, attributes: Object = null) -> VibecodingSession:
 	var config: Dictionary = _config()
 	for key: Variant in overrides:
 		config[key] = overrides[key]
 	_attempts.clear()
 	_finished.clear()
+	_streak_events.clear()
 	_vitals = StubVitals.new()
 	var vitals: Object = _vitals if with_vitals else null
-	var session: VibecodingSession = VibecodingSessionScript.new(config, vitals)
+	var session: VibecodingSession = VibecodingSessionScript.new(config, vitals, attributes)
 	session.attempt_resolved.connect(_on_attempt)
 	session.session_finished.connect(_on_finished)
+	session.streak_reached.connect(_on_streak_reached)
 	return session
+
+
+## Builds the session config with the #161 streak rules enabled.
+func _streak_config() -> Dictionary:
+	return {
+		"streak_threshold": 3,
+		"streak_dopamine_bonus": 5.0,
+	}
+
+
+func _on_streak_reached(streak: int, dopamine_added: float) -> void:
+	_streak_events.append([streak, dopamine_added])
 
 
 func _on_attempt(hit: bool, work_added: float) -> void:
@@ -395,6 +431,90 @@ func _test_miss_without_vitals() -> void:
 
 	_check(session.attempt(0.0), "a miss resolves without a vitals collaborator")
 	_check(is_equal_approx(contract.quality, 79.5), "the quality penalty still applies without vitals")
+
+
+func _test_streak_awards_dopamine_at_threshold() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session(_streak_config())
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+
+	session.attempt(0.5)
+	_check(session.get_streak() == 1, "one hit starts a streak")
+	session.attempt(0.5)
+	_check(session.get_streak() == 2, "two hits keep the streak growing")
+	_check(_vitals.dopamine_deltas.is_empty(), "no dopamine arrives before the threshold")
+
+	session.attempt(0.5)
+	_check(_streak_events == [[3, 5.0]], "the third hit reaches the threshold and reports the streak")
+	_check(_vitals.dopamine_deltas == [5.0], "the threshold adds dopamine through the injected vitals")
+	_check(session.get_streak() == 0, "the streak restarts after the award")
+
+
+func _test_miss_resets_streak() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session(_streak_config())
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+
+	session.attempt(0.5)
+	session.attempt(0.5)
+	_check(session.attempt(0.0), "an attempt outside the zone is accepted")
+	_check(session.get_streak() == 0, "a miss resets the streak")
+
+	session.attempt(0.5)
+	session.attempt(0.5)
+	_check(_streak_events.is_empty(), "a reset streak does not reach the threshold")
+	_check(_vitals.dopamine_deltas.is_empty(), "a reset streak adds no dopamine")
+
+
+func _test_leaving_resets_streak() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session(_streak_config())
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	session.attempt(0.5)
+	session.attempt(0.5)
+
+	_check(session.finish(), "leaving the session is accepted")
+	_check(session.get_streak() == 0, "leaving with E resets the streak")
+
+
+func _test_streak_award_repeats() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session({
+		"streak_threshold": 2,
+		"streak_dopamine_bonus": 4.0,
+	})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+
+	for attempt: int in range(4):
+		session.attempt(0.5)
+
+	_check(_streak_events == [[2, 4.0], [2, 4.0]], "every full streak reports once")
+	_check(_vitals.dopamine_deltas == [4.0, 4.0], "every full streak adds dopamine")
+
+
+func _test_attributes_scale_hit_work() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var attributes: StubAttributes = StubAttributes.new(1.5)
+	var session: VibecodingSession = _new_session({}, true, attributes)
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+
+	session.attempt(0.5)
+
+	_check(_attempts == [[true, 1.5]], "the protagonist work bonus scales the hit")
+	_check(is_equal_approx(contract.work_done, 1.5), "the scaled work reaches the contract")
+
+
+func _test_streak_is_disabled_by_default() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session()
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+
+	for attempt: int in range(3):
+		session.attempt(0.5)
+
+	_check(session.get_streak() == 3, "hits still count when no threshold is configured")
+	_check(_streak_events.is_empty(), "no streak award without a configured threshold")
+	_check(_vitals.dopamine_deltas.is_empty(), "no dopamine without a configured threshold")
 
 
 func _check(condition: bool, label: String) -> void:

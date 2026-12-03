@@ -1,7 +1,8 @@
 # Vibecoding (R2)
 
-Domain rules for one vibecoding session. Implements issue
-[#117](https://github.com/Cruz1122/vibeliving/issues/117).
+Domain rules for one vibecoding session and the protagonist attributes built on
+it. Implements issues [#117](https://github.com/Cruz1122/vibeliving/issues/117)
+and [#161](https://github.com/Cruz1122/vibeliving/issues/161).
 
 A session turns the timing bar into a verdict. Each Enter resolves as a hit or a
 miss: a hit adds work to the contract, a miss lowers the contract quality and
@@ -28,6 +29,7 @@ the values are provisional until R5 signs the balance data.
 | `set_zone_center(center: float) -> bool` | accepted | Rejects values outside the bar. |
 | `set_stress(stress: float) -> bool` | accepted | GDD 0-100 scale; the config maps it to the zone multiplier. |
 | `get_stress() -> float` | current stress | |
+| `get_streak() -> int` | consecutive hits | Reset by a miss, by leaving, by completion or by an award. |
 | `REASON_COMPLETED` / `REASON_LEFT` | `StringName` | Documented finish reasons. |
 
 ## Signals
@@ -36,6 +38,7 @@ the values are provisional until R5 signs the balance data.
 |---|---|---|
 | `attempt_resolved(hit, work_added)` | Verdict and the work actually applied. | Emitted once per resolved attempt. Rejected attempts (duplicate crossing, invalid position, inactive session) emit nothing. |
 | `session_finished(reason)` | `REASON_COMPLETED` or `REASON_LEFT`. | Emitted once when the session stops. |
+| `streak_reached(streak, dopamine_added)` | The reached streak and the bonus applied. | Emitted when a full streak hits `streak_threshold`. |
 
 ## Rules
 
@@ -54,6 +57,29 @@ the values are provisional until R5 signs the balance data.
 6. **Leaving.** `finish()` closes the session without touching work or quality.
 7. **Stress.** The highest matching threshold from the config applies; the zone
    never drops below `min_zone_ratio`.
+8. **Streaks (#161).** Every hit grows the streak; a miss, leaving, completing or
+   an award resets it. When it reaches `streak_threshold`, the session adds
+   `streak_dopamine_bonus` to the dopamine bar through the vitals collaborator and
+   emits `streak_reached`, then restarts the count. A threshold of 0 disables the
+   award but still counts hits.
+9. **Work capacity (#161).** When the injected attributes expose
+   `get_work_multiplier()`, every hit is multiplied by it.
+
+## Protagonist attributes (#161)
+
+`ProtagonistAttributes` counts delivered contracts and won meetings and derives
+two levels from the injected config:
+
+| Attribute | Range | Effect | Level cost |
+|---|---|---|---|
+| Work capacity | 1..`work_capacity_levels` (5) | `+work_bonus_per_level` (5 %) per level over 1 | `deliveries_per_level` (5) deliveries |
+| Communication | 1..`communication_levels` (3) | `+communication_bonus_seconds` (0.5 s) per phrase per level over 1 | `meetings_per_level` (5) won meetings |
+
+API: `register_delivery()`, `register_meeting_won()`, `get_work_capacity_level()`,
+`get_communication_level()`, `get_work_multiplier()`,
+`get_phrase_bonus_seconds()`, `get_delivered_contracts()`, `get_won_meetings()`.
+Every threshold and bonus is read from config; the session receives the attributes
+as an optional collaborator.
 
 ## Injected collaborators
 
@@ -69,22 +95,27 @@ the values are provisional until R5 signs the balance data.
 `vitals` (optional, `VitalsState` from #35 already matches) must expose
 `adjust_bar_value(bar_id, delta)`.
 
+`attributes` (optional, `ProtagonistAttributes` from #161) must expose
+`get_work_multiplier()`.
+
 ## Pending
 
 - Contract state (#116) and its quality scale: this module only forwards deltas.
 - Balance data in `game/content/` (#146) with R5's signed values.
 - Per-sweep limit in the view: while R4 keeps its own limit, `NO_CROSSING` is
   compatible; passing the sweep index moves the rule into the domain.
-- Streaks (#161) and consumables (#158) build on top of this card.
+- Consumables (#158) build on top of this card and wait for the balance data.
 
 ## Tests
 
 ```bash
 godot --headless --path . -s res://game/gameplay/vibecoding/tests/test_vibecoding_session.gd
+godot --headless --path . -s res://game/gameplay/vibecoding/tests/test_protagonist_attributes.gd
 ```
 
 Covers the accepted and failure paths: config validation, start rules, factors
 read from data, work capped at the remaining amount, hits that never change
 quality, miss penalties, completion and closing, leaving with state preserved,
 one attempt per crossing, clipped zone edges, stress shrinking the zone, invalid
-positions, and a miss without a vitals collaborator.
+positions, a miss without a vitals collaborator, streak awards and resets, the
+attributes multiplier, and the attribute levels read from data.
