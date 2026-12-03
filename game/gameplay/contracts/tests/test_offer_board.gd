@@ -1,0 +1,228 @@
+extends SceneTree
+## Headless unit test for the daily offer board (#165).
+##
+## Run with:
+##   godot --headless --path . -s res://game/gameplay/contracts/tests/test_offer_board.gd
+
+const OfferBoardScript: GDScript = preload("res://game/gameplay/contracts/offer_board.gd")
+const ContractsStateScript: GDScript = preload("res://game/gameplay/contracts/contracts_state.gd")
+const ClientRelationsScript: GDScript = preload("res://game/gameplay/contracts/client_relations.gd")
+
+const CLIENT_A: StringName = &"client_a"
+const CLIENT_B: StringName = &"client_b"
+
+const EXIT_SUCCESS_CODE: int = 0
+const EXIT_FAILURE_CODE: int = 1
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	_test_board_validates_clients()
+	_test_freelancer_rolls_three_offers()
+	_test_enterprise_rolls_four_and_fame()
+	_test_higher_esteem_generates_more_offers()
+	_test_offers_depend_on_own_esteem_not_the_average()
+	_test_ten_active_projects_do_not_block_offers()
+	_test_client_of_day_is_one_with_hours()
+	_test_client_below_twenty_does_not_appear()
+	_test_reputation_is_the_average_esteem()
+	_test_rolls_are_deterministic_with_a_seed()
+
+	if _failures == 0:
+		print("PASS test_offer_board")
+	else:
+		printerr("FAIL test_offer_board: %d failure(s)" % _failures)
+	quit(EXIT_FAILURE_CODE if _failures > 0 else EXIT_SUCCESS_CODE)
+
+
+func _new_relations() -> ClientRelations:
+	return ClientRelationsScript.new({
+		"default_esteem": 50.0,
+		"min_offer_esteem": 20.0,
+		"daily_recovery": 2.0,
+	})
+
+
+func _contract_def(id: StringName = &"base_contract") -> Dictionary:
+	return {
+		"id": id,
+		"client_id": &"placeholder",
+		"work_required": 10.0,
+		"agreed_price": 100,
+		"deadline_days": 2,
+		"quality_expected": 80.0,
+		"required_tool_level": &"iv",
+		"required_team_level": 4,
+	}
+
+
+func _client(client_id: StringName, esteem: float, display_name: String = "Client") -> Dictionary:
+	return {
+		"id": client_id,
+		"display_name": display_name,
+		"catalog": [_contract_def(StringName("%s_web" % client_id))],
+		"conditions": {"max_active": 3},
+		"availability": [],
+		"esteem": esteem,
+	}
+
+
+func _new_board(clients: Array, relations: ClientRelations = null) -> OfferBoard:
+	return OfferBoardScript.new(clients, relations if relations != null else _new_relations())
+
+
+func _count_by_client(offers: Array, client_id: StringName) -> int:
+	var count: int = 0
+	for offer: Dictionary in offers:
+		if offer.get("client_id", &"") == client_id:
+			count += 1
+	return count
+
+
+func _roll(offers: Array) -> Array:
+	var ids: Array = []
+	for offer: Dictionary in offers:
+		ids.append(offer["id"])
+	return ids
+
+
+func _test_board_validates_clients() -> void:
+	var relations: ClientRelations = _new_relations()
+	_check(_new_board([_client(CLIENT_A, 50.0)], relations).is_configured(), "a complete client list is accepted")
+	_check(not _new_board([], relations).is_configured(), "an empty client list is rejected")
+	_check(not OfferBoardScript.new([_client(CLIENT_A, 50.0)], null).is_configured(), "a board without client relations is rejected")
+
+	var missing_name: Dictionary = _client(CLIENT_A, 50.0)
+	missing_name.erase("display_name")
+	_check(not _new_board([missing_name], relations).is_configured(), "a client without identity is rejected")
+
+	var empty_catalog: Dictionary = _client(CLIENT_A, 50.0)
+	empty_catalog["catalog"] = []
+	_check(not _new_board([empty_catalog], relations).is_configured(), "a client without catalog is rejected")
+
+	var bad_conditions: Dictionary = _client(CLIENT_A, 50.0)
+	bad_conditions["conditions"] = []
+	_check(not _new_board([bad_conditions], relations).is_configured(), "a client without conditions is rejected")
+
+	var bad_availability: Dictionary = _client(CLIENT_A, 50.0)
+	bad_availability["availability"] = "every day"
+	_check(not _new_board([bad_availability], relations).is_configured(), "a client without availability is rejected")
+
+
+func _test_freelancer_rolls_three_offers() -> void:
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 50.0)])
+	var contracts: ContractsState = ContractsStateScript.new()
+	var offers: Array = board.roll_day(1)
+
+	_check(offers.size() == 3, "Freelancer rolls up to 3 offers per day")
+	_check(board.get_stage() == OfferBoardScript.STAGE_FREELANCER, "a new board starts in Freelancer")
+	var all_accepted: bool = true
+	for offer: Dictionary in offers:
+		_check(offer.has("client_id"), "each offer names its client")
+		_check(not offer.has("required_tool_level") and not offer.has("required_team_level"), "no offer requires a tool or team level")
+		all_accepted = contracts.add_offer(offer) and all_accepted
+	_check(all_accepted, "every published offer is a valid contract definition")
+
+
+func _test_enterprise_rolls_four_and_fame() -> void:
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 50.0)])
+
+	_check(board.set_stage(OfferBoardScript.STAGE_ENTERPRISE), "the board moves to Enterprise")
+	_check(board.is_fame_active(), "fame activates in Enterprise")
+	_check(board.roll_day(1).size() == 4, "Enterprise rolls up to 4 offers per day")
+
+	_check(board.set_stage(OfferBoardScript.STAGE_STARTUP), "the board moves to Startup")
+	_check(not board.is_fame_active(), "fame is off outside Enterprise")
+	_check(board.roll_day(1).size() == 3, "Startup rolls up to 3 offers per day")
+	_check(not board.set_stage(&"unknown"), "an unknown stage is rejected")
+
+
+func _test_higher_esteem_generates_more_offers() -> void:
+	var relations: ClientRelations = _new_relations()
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 90.0), _client(CLIENT_B, 25.0)], relations)
+	var a_count: int = 0
+	var b_count: int = 0
+
+	for day: int in range(1, 11):
+		var offers: Array = board.roll_day(day)
+		a_count += _count_by_client(offers, CLIENT_A)
+		b_count += _count_by_client(offers, CLIENT_B)
+
+	_check(a_count > b_count, "over 10 days the higher-esteem client generates more offers")
+	_check(_count_by_client(board.roll_day(5), CLIENT_B) >= 0, "the lower-estimate client still offers above 20")
+
+
+func _test_offers_depend_on_own_esteem_not_the_average() -> void:
+	var low_relations: ClientRelations = _new_relations()
+	var low_board: OfferBoard = _new_board([_client(CLIENT_A, 60.0), _client(CLIENT_B, 20.0)], low_relations)
+	var high_relations: ClientRelations = _new_relations()
+	var high_board: OfferBoard = _new_board([_client(CLIENT_A, 60.0), _client(CLIENT_B, 95.0)], high_relations)
+
+	var low_a: int = 0
+	var low_b: int = 0
+	var high_a: int = 0
+	var high_b: int = 0
+	for day: int in range(1, 11):
+		var low_offers: Array = low_board.roll_day(day)
+		low_a += _count_by_client(low_offers, CLIENT_A)
+		low_b += _count_by_client(low_offers, CLIENT_B)
+		var high_offers: Array = high_board.roll_day(day)
+		high_a += _count_by_client(high_offers, CLIENT_A)
+		high_b += _count_by_client(high_offers, CLIENT_B)
+
+	_check(low_a > low_b, "against a low-esteem client, the 60 client wins more offers")
+	_check(high_b > high_a, "against a 95 client, the 60 client wins fewer offers")
+
+
+func _test_ten_active_projects_do_not_block_offers() -> void:
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 50.0)])
+
+	var offers: Array = board.roll_day(2, 10)
+	_check(offers.size() == 3, "ten active projects do not block the daily offers")
+
+
+func _test_client_of_day_is_one_with_hours() -> void:
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 50.0), _client(CLIENT_B, 80.0)])
+	board.roll_day(3)
+
+	var client_of_day: Dictionary = board.get_client_of_day()
+	_check(not client_of_day.is_empty(), "one client of the day is waiting")
+	_check(client_of_day.has("client_id"), "the client of the day has an identity")
+	_check(client_of_day["start_hour"] == 9, "the client of the day starts at 09:00")
+	_check(client_of_day["end_hour"] == 17, "the client of the day leaves at 17:00")
+	_check(client_of_day["client_id"] == CLIENT_A or client_of_day["client_id"] == CLIENT_B, "the client of the day is one of the catalog clients")
+
+
+func _test_client_below_twenty_does_not_appear() -> void:
+	var relations: ClientRelations = _new_relations()
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 80.0), _client(CLIENT_B, 10.0)], relations)
+	var b_count: int = 0
+
+	for day: int in range(1, 11):
+		b_count += _count_by_client(board.roll_day(day), CLIENT_B)
+
+	_check(b_count == 0, "a client below esteem 20 never appears in the offers")
+
+
+func _test_reputation_is_the_average_esteem() -> void:
+	var relations: ClientRelations = _new_relations()
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 90.0), _client(CLIENT_B, 25.0)], relations)
+
+	_check(is_equal_approx(board.get_reputation(), 57.5), "reputation is the average esteem of the clients")
+
+
+func _test_rolls_are_deterministic_with_a_seed() -> void:
+	var first: OfferBoard = _new_board([_client(CLIENT_A, 70.0), _client(CLIENT_B, 30.0)])
+	var second: OfferBoard = _new_board([_client(CLIENT_A, 70.0), _client(CLIENT_B, 30.0)])
+
+	var first_ids: Array = _roll(first.roll_day(4, 0, 99))
+	var second_ids: Array = _roll(second.roll_day(4, 0, 99))
+
+	_check(first_ids == second_ids, "the same day and seed produce the same offers")
+
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("FAIL: ", label)

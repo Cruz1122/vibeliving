@@ -1,9 +1,9 @@
 # Contracts (R2)
 
 Contract lifecycle for one save game. Implements issues
-[#116](https://github.com/Cruz1122/vibeliving/issues/116) and
-[#123](https://github.com/Cruz1122/vibeliving/issues/123); daily offers (#165)
-extend this module.
+[#116](https://github.com/Cruz1122/vibeliving/issues/116),
+[#123](https://github.com/Cruz1122/vibeliving/issues/123) and
+[#165](https://github.com/Cruz1122/vibeliving/issues/165).
 
 One `ContractsState` instance represents exactly one save. There is no autoload.
 The module owns the contract records, the work arithmetic, the money hand-off and
@@ -68,6 +68,34 @@ consumer can reach it through `get_clients()`.
 A client below esteem 20 cannot offer and recovers 2 points per day. A later good
 delivery raises a damaged relationship again. Payouts round half up.
 
+## Offers (#165)
+
+`OfferBoard` publishes the daily contract offers. It needs the client catalog
+(#193, stubbed until it lands), the `ClientRelations` registry and an optional
+config:
+
+```gdscript
+var board := OfferBoard.new(clients, contracts.get_clients(), {})
+board.roll_day(day, active_projects, seed)
+```
+
+| Method | Returns | Notes |
+|---|---|---|
+| `roll_day(day, active_projects = 0, seed = 0) -> Array` | published offers | 3 per day in Freelancer and Startup, 4 in Enterprise. Active projects never block an offer. Same day and seed reproduce the same board. |
+| `set_stage(stage) -> bool` | accepted | `freelancer`, `startup` or `enterprise`. |
+| `is_fame_active() -> bool` | fame flag | On only in Enterprise. |
+| `get_client_of_day() -> Dictionary` | the waiting client | At most one, 09:00 to 17:00. |
+| `get_reputation() -> float` | average esteem | Display only. |
+| `get_clients() -> Array` | client catalog copy | Each client has identity, catalog, conditions, availability and esteem. |
+
+Each client entry has `id`, `display_name`, `catalog` (contract definitions),
+`conditions`, `availability` (empty means every day) and an optional initial
+`esteem`. Offers are weighted by the client's own esteem; the aggregate
+reputation is not used for the weight. `required_tool_level` and
+`required_team_level` are stripped from every published offer.
+
+Signals: `offers_rolled(day, offers)` and `client_of_day_changed(client)`.
+
 ## Signals
 
 | Signal | Payload | Meaning |
@@ -97,16 +125,21 @@ delivery raises a damaged relationship again. Payouts round half up.
 
 ## Pending
 
-- Offers by esteem, client of the day and reputation: #165.
+- Client catalog data (#193) and contract catalog data (#145): this module only
+  consumes the injected dictionaries.
 - Persistence: #207.
 
 ## Tests
 
 ```bash
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_contracts_state.gd
+godot --headless --path . -s res://game/gameplay/contracts/tests/test_client_esteem.gd
+godot --headless --path . -s res://game/gameplay/contracts/tests/test_offer_board.gd
 ```
 
-The script covers the full intro loop (offer → active → ready → delivered, balance
+The scripts cover the full intro loop (offer → active → ready → delivered, balance
 −80 → 120), double delivery, the work cap, 100 % work with low quality, deadline
-flips, late delivery, the meeting unlock day, invalid transitions, cancel/lost and
-the collaborator view. `tools/validate_godot.py` also runs it.
+flips, late delivery, the meeting unlock day, invalid transitions, cancel/lost,
+the collaborator view, the esteem and payout table, low-esteem recovery, the offer
+counts per stage, esteem weighting, the ten active projects, the client of the day
+and seeded determinism. `tools/validate_godot.py` also runs them.
