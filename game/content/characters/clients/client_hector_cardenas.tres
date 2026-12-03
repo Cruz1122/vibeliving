@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ClientProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="1_client"]
+
+[resource]
+script = ExtResource("1_client")
+id = &"client_hector_cardenas"
+display_name = "Héctor Cárdenas"
+role_title = "Gerente Nacional de Infraestructura"
+company_name = "TeleRed Nacional"
+stage_min = &"enterprise"
+initial_esteem = 50
+speech_style = "Seco, técnico y escéptico; desconfía de las promesas de vibecoding y siempre pregunta qué pasa cuando el tablero recibe millones de eventos."
+availability_note = "Manda tickets urgentes por Crews cuando hay picos de tráfico y aparece en negociaciones para poner a prueba el plazo y el precio."
+conditions_note = "Demanda alta exigencia técnica y plazos ajustados para su tamaño; si se falla la entrega, la penalización en estima y pago es severa."
+contract_ids = Array[StringName]([&"enterprise_03_trafico_nacional", &"enterprise_06_incidentes_red"])
+base_model_id = &"npc_base_masculine_01"
+outfit_id = &"outfit_smart_cardigan"
+color_palette_id = &"palette_telecom_steel"
+hair_id = &"hair_short_salt_pepper"
+is_provisional = true

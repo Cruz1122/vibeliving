@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="VendorProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/vendor_profile_data.gd" id="1_vendor"]
+
+[resource]
+script = ExtResource("1_vendor")
+id = &"vendor_ntronix"
+display_name = "Mateo Galindo"
+shop_id = &"ntronix"
+shop_name = "Ntronix"
+role_title = "Asesor de Tecnología y Equipamiento"
+speech_style = "Entusiasta y vendedor nato; te ofrece computadores, celulares, muebles y hasta una WasteStation como si cada compra te acercara al club de los fundadores exitosos."
+availability_note = "Permanece en el mostrador de Ntronix durante la jornada comercial y amplía el catálogo visible conforme desbloqueas las etapas de Startup y Enterprise."
+base_model_id = &"npc_base_masculine_01"
+outfit_id = &"outfit_ntronix_polo"
+color_palette_id = &"palette_ntronix_cyan_dark"
+hair_id = &"hair_spiky_short"
+is_provisional = true

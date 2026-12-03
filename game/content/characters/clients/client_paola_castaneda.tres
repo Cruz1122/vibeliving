@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ClientProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="1_client"]
+
+[resource]
+script = ExtResource("1_client")
+id = &"client_paola_castaneda"
+display_name = "Paola Castañeda"
+role_title = "Jefa de Experiencia Digital"
+company_name = "SaludClick Bienestar"
+stage_min = &"startup"
+initial_esteem = 50
+speech_style = "Amable y serena en el trato, aunque empaqueta cambios enormes de alcance como pequeños ajustes de bienestar para el tablero."
+availability_note = "Coordina entregas por Crews durante la mañana y agenda reuniones puntuales de seguimiento cuando el proyecto supera la mitad del plazo."
+conditions_note = "Prioriza claridad visual, etiquetas amables y cero errores evidentes en pantalla; valora la buena calidad final por encima de las promesas grandilocuentes."
+contract_ids = Array[StringName]([&"startup_03_agenda_bienestar", &"startup_07_adherencia_habitos", &"startup_12_panel_teleorientacion"])
+base_model_id = &"npc_base_feminine_02"
+outfit_id = &"outfit_soft_blazer"
+color_palette_id = &"palette_wellness_sage"
+hair_id = &"hair_shoulder_waves"
+is_provisional = true

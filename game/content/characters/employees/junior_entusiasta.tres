@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EmployeeCharacterRecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/employee_character_recipe_data.gd" id="1_employee"]
+
+[resource]
+script = ExtResource("1_employee")
+archetype_id = &"junior_entusiasta"
+display_name = "Junior Entusiasta"
+level = &"junior"
+speech_style = "Energético y optimista; llama increíble oportunidad a cualquier tablero repetitivo, celebra cada prompt en Crews y pregunta si ya somos unicornio."
+behavior_note = "Arranca el turno con mucho impulso y disciplina moderada, pero se distrae rápido con ScrollTok cuando el jefe sale de la sala; al escucharlo entrar se sobreactúa frente al monitor."
+base_model_id = &"npc_base_masculine_01"
+outfit_id = &"outfit_hoodie_lanyard"
+color_palette_id = &"palette_junior_cobalt"
+hair_id = &"hair_messy_curls"
+is_provisional = true
