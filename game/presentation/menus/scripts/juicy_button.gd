@@ -1,16 +1,17 @@
 extends Button
-## Menu button with feedback: grows and gets a light sweep when selected, squashes
-## when pressed and shows the yellow pointer cursor. Mouse and keyboard share ONE
-## selection: hovering a button gives it the focus (yellow border), and moving the
-## focus with the keyboard un-highlights the button under the mouse.
+## Menu button with feedback: when pressed it squashes and a light sweep crosses
+## it; that sweep only plays on a real press, never when the button is selected
+## again (for example coming back from a submenu). Mouse and keyboard share ONE
+## selection: hovering a button gives it the focus, and moving the focus with the
+## keyboard un-highlights the button under the mouse. The selected button shows
+## the lighter "hover" fill and a thin light ring (menu_style.gd), without growing.
 
 const SHINE_SHADER: Shader = preload("res://game/presentation/menus/assets/shaders/button_shine.gdshader")
+const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
 
-## Scale while hovered or focused. # PROVISIONAL (R5: menu feel)
-@export var hover_scale: float = 1.06
 ## Scale while pressed. # PROVISIONAL (R5: menu feel)
 @export var press_scale: float = 0.94
-## Turns off scaling and the light sweep.
+## Turns off the squash and the light sweep.
 @export var reduce_motion: bool = false
 
 var _scale_tween: Tween
@@ -34,15 +35,16 @@ func _ready() -> void:
 	add_child(_shine, false, Node.INTERNAL_MODE_FRONT)
 	_shine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_on_resized)
+	var boxes: Array[StyleBox] = MenuStyle.soften_button(self)
 	# The theme's hover look would highlight a second button; selection = focus.
-	_normal_box = get_theme_stylebox(&"normal")
-	_selected_box = get_theme_stylebox(&"hover")
+	_normal_box = boxes[0]
+	_selected_box = boxes[1]
 	add_theme_stylebox_override(&"hover", _normal_box)
 	mouse_entered.connect(_on_mouse_entered)
 	focus_entered.connect(_set_hot.bind(true))
 	focus_exited.connect(_set_hot.bind(false))
-	button_down.connect(func() -> void: _scale_to(press_scale, 0.06))
-	button_up.connect(func() -> void: _scale_to(hover_scale if _hot else 1.0, 0.18))
+	button_down.connect(_on_button_down)
+	button_up.connect(func() -> void: _scale_to(1.0, 0.18))
 	_on_resized()
 
 
@@ -51,9 +53,19 @@ func is_hot() -> bool:
 	return _hot
 
 
+## True while the light sweep crosses the button.
+func is_shining() -> bool:
+	return _shine_tween != null and _shine_tween.is_running()
+
+
 func _on_mouse_entered() -> void:
 	if focus_mode != Control.FOCUS_NONE and not disabled and is_visible_in_tree():
 		grab_focus()  # steal the selection from the keyboard-focused button
+
+
+func _on_button_down() -> void:
+	_scale_to(press_scale, 0.06)
+	_sweep()
 
 
 func _set_hot(hot: bool) -> void:
@@ -63,9 +75,8 @@ func _set_hot(hot: bool) -> void:
 	# The selected button uses the lighter "hover" color; the rest look normal.
 	add_theme_stylebox_override(&"normal", _selected_box if hot else _normal_box)
 	add_theme_stylebox_override(&"hover", _selected_box if hot else _normal_box)
-	_scale_to(hover_scale if hot else 1.0, 0.18)
 	if hot:
-		_sweep()
+		_stop_sweep()  # a sweep left over from the press that opened a submenu
 
 
 func _scale_to(target: float, duration: float) -> void:
@@ -81,11 +92,18 @@ func _scale_to(target: float, duration: float) -> void:
 func _sweep() -> void:
 	if reduce_motion or not is_inside_tree():
 		return
-	if _shine_tween != null:
-		_shine_tween.kill()
+	_stop_sweep()
 	var mat := _shine.material as ShaderMaterial
 	_shine_tween = create_tween()
 	_shine_tween.tween_method(func(v: float) -> void: mat.set_shader_parameter(&"progress", v), -0.25, 1.25, 0.45)
+	_shine_tween.tween_callback(mat.set_shader_parameter.bind(&"progress", -1.0))
+
+
+func _stop_sweep() -> void:
+	if _shine_tween != null:
+		_shine_tween.kill()
+		_shine_tween = null
+	(_shine.material as ShaderMaterial).set_shader_parameter(&"progress", -1.0)
 
 
 func _on_resized() -> void:

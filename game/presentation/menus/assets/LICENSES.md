@@ -5,6 +5,7 @@
 | `fonts/fredoka_variable.ttf` (Fredoka, variable `wght` 300-700, `wdth` 75-125) | [google/fonts — ofl/fredoka](https://github.com/google/fonts/tree/main/ofl/fredoka) | SIL Open Font License 1.1 (`fonts/OFL.txt`) |
 | `fonts/fredoka_bold.tres` | Variación de Fredoka con `wght = 700` (hecha aquí) | Igual que la fuente |
 | `shaders/title_vignette.gdshader`, `shaders/button_shine.gdshader`, `shaders/logo_shine.gdshader` | Escritos para este proyecto | Del proyecto |
+| `styles/menu_panel.tres` | Escrito para este proyecto (marco de los paneles de menú) | Del proyecto |
 | Cuarto 3D del título (`scripts/title_room.gd`) | Generado por código con primitivas de Godot (sin modelos externos) | Del proyecto |
 | Fichas del logo (`scripts/title_icon.gd`) | Dibujadas por código; íconos genéricos de parodia | Del proyecto |
 
