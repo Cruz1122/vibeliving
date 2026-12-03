@@ -5,8 +5,8 @@ extends Resource
 ## Hud.style (for example a "reduced motion" preset) without touching code.
 ## All values are PROVISIONAL (R5: HUD feel) unless stated otherwise.
 ## Bar effects: dopamine grows with the value (team, 1/12); sleep and stress grow with
-## the value as they did before 1/12 (user, 3/12); rumination shines for a while when
-## it reaches 100 % (user, 3/12). R5 must record them against the GDD.
+## the value as they did before 1/12 (user, 2/12); rumination shines for a while when
+## it reaches 100 % (user, 2/12). R5 must record them against the GDD.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
@@ -154,7 +154,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
 @export_group("Rumination at 100 %")
 ## Seconds the shine of the full bar lasts each time it reaches 100 % (then it fades;
-## user, 3/12: it shows for a while, like the sparkles). # PROVISIONAL (R5)
+## user, 2/12: it shows for a while, like the sparkles). # PROVISIONAL (R5)
 @export_range(0.5, 20.0, 0.1) var rumination_full_seconds: float = 5.0
 ## Seconds of the fade at the end of the shine.
 @export_range(0.0, 5.0, 0.05) var rumination_full_fade: float = 1.0
