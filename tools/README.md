@@ -133,3 +133,15 @@ Unit tests for the Linux target: `python3 -m unittest tools/test_export_demo.py 
 The manual workflow [`.github/workflows/export_linux.yml`](../.github/workflows/export_linux.yml) (`Linux desktop export`, `workflow_dispatch`) builds and uploads the `VibeLiving-linux-x86_64-<mode>` artifact.
 
 - [Exporting for Linux — Godot Stable Docs](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_linux.html)
+
+## 4. Requirements catalog scripts (`#108`)
+
+[`tools/requirements/`](requirements/README.md) holds the three scripts that write and check the generated parts of the requirements catalog in `docs/design/requirements/`:
+
+```bash
+python3 -I tools/requirements/decisions.py docs/design/requirements
+python3 -I tools/requirements/trace.py <gdd.txt> docs/design/requirements --write
+python3 -I tools/requirements/balance.py docs/design/requirements/18_balance_baseline.md
+```
+
+`<gdd.txt>` is the GDD v1.1.0 as plain text, which is not in the repository. See [`requirements/README.md`](requirements/README.md) for inputs, run order, and failure modes.
