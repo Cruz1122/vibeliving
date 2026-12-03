@@ -10,7 +10,8 @@ extends Control
 ## Opening a conversation reports its unread messages; nothing is marked read here.
 ## Accept / reject only emit intents and the card waits pending.
 ## Either app can host the contracts view (#135): the phone calls [method set_contracts]
-## on the one that does (Chateo until R5 decides in #144).
+## on the one that does (Chateo until R5 decides in #144). The team view (#138) is
+## hosted the same way, through [method set_team] (Crews, OQ-14).
 
 ## The player opened a conversation that holds this unread message.
 signal message_opened(message_id: StringName)
@@ -23,9 +24,16 @@ signal reply_requested(message_id: StringName, option_index: int)
 ## The player pressed "Entregar" on a ready project, or confirmed "Cancelar" (#135).
 signal delivery_requested(contract_id: StringName)
 signal cancel_requested(contract_id: StringName)
+## Team view intents (#138), forwarded as they come from the view.
+signal hire_requested(candidate_id: StringName)
+signal assign_requested(employee_id: StringName, project_id: StringName)
+signal fire_requested(employee_id: StringName)
+signal tool_change_requested(station_id: StringName, tool_level: int)
 
 const ContractCard = preload("res://game/presentation/phone/apps/contracts/scripts/contract_card.gd")
 const CONTRACTS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/contracts/contracts_view.tscn")
+const TEAM_VIEW: PackedScene = preload("res://game/presentation/phone/apps/team/team_view.tscn")
+const TeamView = preload("res://game/presentation/phone/apps/team/scripts/team_view.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CREWS := Color(0.357, 0.373, 0.78)        # 5B5FC7, the Crews icon
 const CHATEO := Color(0.13, 0.72, 0.79)         # 22B8C9, the Chateo icon
@@ -79,6 +87,11 @@ var _contract_offers: Array = []
 var _contract_projects: Array = []
 var _contracts_summary: Label = null
 var _contracts_near: Control = null
+var _team_view: Control = null   # only in the app that hosts the team view
+var _has_team: bool = false
+var _team_open: bool = false
+var _team_state: Dictionary = {}
+var _team_summary: Label = null
 
 var _title: Label
 var _subtitle: Label
@@ -102,6 +115,8 @@ func _ready() -> void:
 	_rebuild()
 	if _has_contracts:
 		set_contracts(_contract_offers, _contract_projects)
+	if _has_team:
+		set_team(_team_state)
 
 
 ## Called by the phone before the app enters the tree.
@@ -165,6 +180,7 @@ func open_contracts() -> void:
 	if _contracts_view == null:
 		return
 	_open_sender = ""
+	_team_open = false
 	_contracts_open = true
 	_rebuild()
 	_contracts_view.scroll_to_top()
@@ -183,9 +199,55 @@ func is_contracts_open() -> bool:
 	return _contracts_open
 
 
+## Makes this app the host of the team view (#138) and shows [param state] (the phone's
+## get_team()) in it. Only the host app receives this call.
+func set_team(state: Dictionary) -> void:
+	_team_state = state
+	var first: bool = not _has_team or _team_view == null
+	_has_team = true
+	if not is_node_ready():
+		return
+	if first:
+		_build_team_view()
+		_rebuild()   # adds the way in to the list
+	_team_view.set_team(state)
+	if _team_summary != null:
+		_team_summary.text = TeamView.summary_text(state)
+	if _team_open:
+		_subtitle.text = TeamView.summary_text(state)
+
+
+## Opens the team view (does nothing if this app does not host it).
+func open_team() -> void:
+	if _team_view == null:
+		return
+	_open_sender = ""
+	_contracts_open = false
+	_team_open = true
+	_rebuild()
+	_team_view.scroll_to_top()
+	_focus_later.call_deferred(_back)
+
+
+func close_team() -> void:
+	_team_open = false
+	_rebuild()
+	var row: Control = _list.get_node_or_null("TeamRow")
+	if row != null:
+		_focus_later.call_deferred(row)
+
+
+func is_team_open() -> bool:
+	return _team_open
+
+
 ## Back inside the app: from a conversation or the contracts view to the list. false
 ## on the list.
 func handle_back() -> bool:
+	if _team_open:
+		if not _team_view.handle_back():
+			close_team()
+		return true
 	if _contracts_open:
 		if not _contracts_view.handle_back():
 			close_contracts()
@@ -199,6 +261,7 @@ func handle_back() -> bool:
 ## Opens the conversation with [param sender]; reports its unread messages.
 func open_conversation(sender: String) -> void:
 	_contracts_open = false
+	_team_open = false
 	_open_sender = sender
 	_rebuild()
 	var unread: Array[Dictionary] = []
@@ -546,15 +609,18 @@ func _rebuild() -> void:
 	var in_chat: bool = not _open_sender.is_empty() and _has_sender(_open_sender)
 	if not in_chat:
 		_open_sender = ""
-	_back.visible = in_chat or _contracts_open
-	_scroll.visible = not in_chat and not _contracts_open
+	var hosted: bool = _contracts_open or _team_open   # a hosted view covers the list
+	_back.visible = in_chat or hosted
+	_scroll.visible = not in_chat and not hosted
 	if _contracts_view != null:
 		_contracts_view.visible = _contracts_open
+	if _team_view != null:
+		_team_view.visible = _team_open
 	_chat_scroll.visible = in_chat
 	if _wallpaper != null:
 		_wallpaper.visible = in_chat
 	var unread: int = get_unread_total()
-	_badge.visible = unread > 0 and not in_chat and not _contracts_open
+	_badge.visible = unread > 0 and not in_chat and not hosted
 	_badge_label.text = str(unread)
 	var chats: int = get_conversations().size()
 	var noun: String = "chat" if chats == 1 else "chats"
@@ -566,20 +632,24 @@ func _rebuild() -> void:
 			_title.text = "Crews"
 			_subtitle.text = "Estado: No molestar (nadie lo respeta)"
 		if _tabs != null:
-			_tabs.visible = not in_chat and not _contracts_open
-		_set_header_height(92.0 if in_chat or _contracts_open else float(_t["header_h"]))   # no empty band without tabs
+			_tabs.visible = not in_chat and not hosted
+		_set_header_height(92.0 if in_chat or hosted else float(_t["header_h"]))   # no empty band without tabs
 	else:
 		_title.text = _open_sender if in_chat else "Chateo"
 		_subtitle.text = "en línea" if in_chat else "Clientes · %d %s" % [chats, noun]
 	if _contracts_open:
 		_title.text = "Contratos"
 		_subtitle.text = _contracts_text()
+	if _team_open:
+		_title.text = "Equipo"
+		_subtitle.text = TeamView.summary_text(_team_state)
 	_logo.queue_redraw()
 	_clear(_list)
 	_clear(_chat)
 	_rows.clear()
 	_contracts_summary = null
 	_contracts_near = null
+	_team_summary = null
 	if in_chat:
 		_build_chat()
 	else:
@@ -597,6 +667,8 @@ func _set_header_height(h: float) -> void:
 		_wallpaper.offset_top = h
 	if _contracts_view != null:
 		_contracts_view.offset_top = h
+	if _team_view != null:
+		_team_view.offset_top = h
 
 
 # --- Contracts view (hosted) ------------------------------------------------------
@@ -613,6 +685,74 @@ func _build_contracts_view() -> void:
 	_contracts_view.reject_requested.connect(func(id: StringName) -> void: offer_reject_requested.emit(id))
 	_contracts_view.delivery_requested.connect(func(id: StringName) -> void: delivery_requested.emit(id))
 	_contracts_view.cancel_requested.connect(func(id: StringName) -> void: cancel_requested.emit(id))
+
+
+## The team view, hosted like the contracts view (#138).
+func _build_team_view() -> void:
+	_team_view = TEAM_VIEW.instantiate()
+	_team_view.focus_fallback = _back
+	_team_view.hide()
+	add_child(_team_view)
+	_team_view.offset_top = _header.offset_bottom
+	_team_view.hire_requested.connect(func(id: StringName) -> void: hire_requested.emit(id))
+	_team_view.assign_requested.connect(func(id: StringName, project: StringName) -> void: assign_requested.emit(id, project))
+	_team_view.fire_requested.connect(func(id: StringName) -> void: fire_requested.emit(id))
+	_team_view.tool_change_requested.connect(func(id: StringName, level: int) -> void: tool_change_requested.emit(id, level))
+
+
+## Pinned row on top of the chats: the way in to the team view (Crews violet).
+func _team_row() -> Button:
+	var crews: bool = mode == &"crews"
+	var row := Button.new()
+	row.name = "TeamRow"
+	row.custom_minimum_size = Vector2(0, 76)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.clip_contents = true
+	row.tooltip_text = "Candidatos, empleados y herramientas"
+	for state in [&"normal", &"hover", &"pressed"]:
+		var bg: Color = CREWS
+		if state == &"hover":
+			bg = bg.lightened(0.15)
+		elif state == &"pressed":
+			bg = bg.darkened(0.15)
+		row.add_theme_stylebox_override(state, _box(bg, 3, Palette.OUTLINE, 14 if crews else 0, 0, 0))
+	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14 if crews else 0, 0, 0))
+	row.pressed.connect(open_team)
+	var hbox := HBoxContainer.new()
+	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hbox.offset_left = 18
+	hbox.offset_right = -16
+	hbox.add_theme_constant_override(&"separation", 14)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(hbox)
+	var icon := Control.new()
+	icon.custom_minimum_size = Vector2(44, 48)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.draw.connect(_draw_team_icon.bind(icon))
+	hbox.add_child(icon)
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.add_theme_constant_override(&"separation", -2)
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(texts)
+	texts.add_child(_label("Equipo", 22, Color.WHITE, true))
+	_team_summary = _label(TeamView.summary_text(_team_state), 17, Color.WHITE, false)
+	_team_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	texts.add_child(_team_summary)
+	return row
+
+
+## Three heads, the one in front larger.
+func _draw_team_icon(icon: Control) -> void:
+	for k in [[Vector2(10, 18), 7.0], [Vector2(34, 18), 7.0], [Vector2(22, 16), 9.0]]:
+		var at: Vector2 = k[0]
+		var r: float = k[1]
+		var body := Rect2(at + Vector2(-r - 3, r + 4), Vector2(r * 2 + 6, r + 6))
+		icon.draw_style_box(_box(Color.WHITE, 3, Palette.OUTLINE, int(r), 0, 0), body)
+		icon.draw_circle(at, r + 2.5, Palette.OUTLINE, true, -1.0, true)
+		icon.draw_circle(at, r, Color.WHITE, true, -1.0, true)
 
 
 func _contracts_text() -> String:
@@ -690,6 +830,8 @@ func _draw_contract_icon(icon: Control) -> void:
 
 
 func _build_list() -> void:
+	if _has_team:
+		_list.add_child(_team_row())
 	if _has_contracts:
 		_list.add_child(_contracts_row())
 	var conversations: Array[Dictionary] = get_conversations()

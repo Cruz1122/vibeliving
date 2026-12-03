@@ -5,7 +5,7 @@
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (mounts the phone, forwards state, connects intents). State sources: R2 (`@joseDanielRestrepoOrozco`) contracts, messages and notifications; R5 (`@altamayo02`) content (song titles, message texts) — always through R1.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R2 (`@joseDanielRestrepoOrozco`); functional validation R5 (`@altamayo02`)**
 - Design reference: **`docs/sources/vibeliving_game_concept.md` ("Interaction and world": Crews, LinkedOut, ScrollTok, Stopify; "silencing a phone before a deadline"; "each Crews notification raises stress and reduces dopamine"). Team decision of 2026-11-23 (R5 + R3): client conversations and contract offers move to a generic messaging app (**Chateo**, provisional name); Crews keeps only messages from the player's own team, as a satirical mechanic that interrupts and annoys the player — it does not carry tasks.**
-- Issue: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`). Implementation: [#13](https://github.com/Cruz1122/vibeliving/issues/13) (`R4-09`, shell and home), #14 / #15 / #18 (apps).
+- Issue: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`). Implementation: [#13](https://github.com/Cruz1122/vibeliving/issues/13) (`R4-09`, shell and home), #14 / #15 / #18 (apps), #135 (contracts view), #138 (team view).
 - Sibling contract: [`presentation_computer.md`](presentation_computer.md).
 
 ## Single responsibility
@@ -72,6 +72,23 @@ All methods only change what is shown. They may be called before the node is in 
 | `get_chat_unread_count() -> int` | Tests | Unread Chateo messages shown in its badge. |
 | `set_reply_options(message_id: StringName, options: PackedStringArray) -> void` | R1 (texts from R5, availability from R2) | Offers the player **up to 3 reply options** to a Crews or Chateo message. The player cannot type freely. They show at the bottom of that conversation while it is open. More than 3 are cut to 3 with a warning; an empty array removes them. |
 
+#### Team view (#138, UIX-006)
+
+A view inside the app of `team_app` (Crews, OQ-14), opened from a pinned "Equipo" row on top of its chats. No new home-screen icon.
+
+| Method signature | Caller | Description |
+|---|---|---|
+| `set_company_stage(stage: StringName) -> void` | R1 (from R2) | `&"freelancer"`, `&"startup"` or `&"enterprise"`. Only decides which tool levels show locked (`tool_unlock_stage`). Unknown stage: warning, kept as received, unlocks nothing beyond Freelancer. |
+| `show_candidate(candidate_id: StringName, display_name: String, role: StringName, level: StringName, salary: int, attributes: Dictionary) -> void` | R1 (from R2, #118) | Shows or replaces a candidate of the day (OQ-36: 3 per day). `role`: `&"development"`, `&"coordination"`, `&"acquisition"`; `level`: `&"junior"`, `&"intermediate"`, `&"senior"`; `attributes`: `productivity`, `social`, `discipline`, `scrolltok` (GDD tabla 20, shown on a 0-100 bar). Missing or negative values show "—". A new call for a candidate waiting on a hire is the answer "refused". |
+| `remove_candidate(candidate_id: StringName) -> void` | R1 | Takes the candidate off (hired or new day). It is the answer "hired". |
+| `show_employee(employee_id: StringName, display_name: String, role: StringName, level: StringName, salary: int, station_id: StringName, project_id: StringName, status: StringName, attributes: Dictionary) -> void` | R1 (from R2, #118) | Shows or replaces a hired employee. `station_id` refers to `show_station`, `project_id` to `show_contract` (`&""` = none; an unknown id shows "—"). `status`: `&"working"`, `&"distracted"`, `&"idle"`, `&"off_shift"`, `&"in_meeting"`; others are shown as received. **It ends a pending assign or fire request** (the domain's answer). |
+| `set_employee_status(employee_id: StringName, status: StringName) -> void` | R1 (from R2) | Changes only the state shown. A pending request stays pending. |
+| `remove_employee(employee_id: StringName) -> void` | R1 | Takes the employee off (fired, resigned). |
+| `show_station(station_id: StringName, label: String, tool_level: int, free: bool) -> void` | R1 (from R2, #119) | Shows or replaces a station. `tool_level` 0-3 as in `presentation_computer.md` (I Optical Studio con Copassanger, II OpenVibe, III Vibex, IV Pointer con Clawd; -1 = no paid tool). `free`: the domain says whether a new hire can take it (the player's own station is never free). **It ends a pending tool change.** |
+| `remove_station(station_id: StringName) -> void` | R1 | Takes a station off (sold). |
+| `open_team() -> void` | R1, tests | Opens the team view in `team_app`. |
+| `get_team() -> Dictionary` | Tests | Read-only copy of what the view shows: `{stage, candidates, employees, stations, projects, tools, free_stations, hire_slots}`. `projects` are the projects in state `&"active"` (GDD tabla 13: "asignar empleado"); `tools` carry name, price and `locked`; `hire_slots` = free stations minus the hires already requested. |
+
 ## Outputs, events, and signals (intents)
 
 Every signal is emitted by the root node. Signals describe **what the player asked for**; the phone never assumes the request succeeded.
@@ -93,6 +110,10 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `scrolltok_stop_requested()` | The player stops scrolling, leaves the app, or the phone is closed while the feed is active. | Emitted at most once per active session, before `phone_close_requested` when both apply. |
 | `stopify_play_requested(track_index: int)` | The player presses play on a song. | |
 | `stopify_pause_requested()` | The player presses pause. | |
+| `hire_requested(candidate_id: StringName)` | The player presses "Contratar". Disabled, with the text "Sin estación libre" and a lock, while no free station is left (also counting hires already requested). | The candidate waits "Enviando…" until `remove_candidate` (hired) or a new `show_candidate` (refused). |
+| `assign_requested(employee_id: StringName, project_id: StringName)` | The player chooses one of the active projects for an employee, or "Sin proyecto" (`project_id = &""`). | The employee waits pending until `show_employee` or `remove_employee`. One request at a time per employee. |
+| `fire_requested(employee_id: StringName)` | The player presses "Despedir" **and confirms it**. | Same pending rule. |
+| `tool_change_requested(station_id: StringName, tool_level: int)` | The player chooses another tool level for a station. Locked levels (a future stage), the current level and a station already waiting cannot be chosen. | The station keeps showing its tool until `show_station`. The phone does not charge or check the balance. |
 
 Navigation inside the phone (home, open app, back) emits **no** signals: it is presentation-only state.
 
@@ -104,7 +125,8 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 4. Apps are child scenes of the phone, swapped by the phone itself. No app references a scene outside `game/presentation/phone/`.
 5. The contracts view enables only what the received `state` allows (GDD table 13): offer → accept, reject; `active` → cancel; `ready` → deliver, cancel; `late` → cancel; any other or unknown state → nothing. It never infers a state from work, hours or payment. Late penalty / recovery, negotiation and assignment are not part of this view yet.
 6. A contract card always shows the eight data of UIX-005: client, brief (`summary`), price (`payment`), deadline, work, expected quality, difficulty and state. Work and quality are separate values.
-7. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
+7. The team view never adds, moves or removes an employee, a candidate or a tool: each change waits for its setter. Hiring is disabled only from the received `free` flags; tool locks only from the received stage and `tool_unlock_stage`. Every locked or disabled thing says so in text and with an icon, not only with a color (GDD p. 40-42).
+8. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
 
 ## Allowed dependencies
 
@@ -129,6 +151,9 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | `track_index` outside the track list (other than `-1`) | Treated as `-1` (nothing selected) with `push_warning`. | Send the track list first. |
 | `payment < 0` | Shown as received (the phone does not validate economy). | Fix the source in R2. |
 | Unknown `contract_id` in `set_contract_state`, `set_contract_hours_left`, `remove_contract` | Ignored with `push_warning`. | Send `show_contract` first. |
+| Unknown id in `remove_candidate`, `set_employee_status`, `remove_employee`, `remove_station` | Ignored with `push_warning`. | Send the `show_*` call first. |
+| Unknown `stage` | `push_warning`; kept as received; tools locked as in Freelancer. | Use the three stage ids. |
+| Employee on an unknown station or project | Shown with "—". | Send the station or project first. |
 | Unknown `state` | `push_warning`; shown as received with no actions. | Use the states above. |
 | Near-deadline warning while muted or hidden | It waits and shows once when the phone is visible and unmuted (exception to "replayed state never pops up"). | None. |
 | Empty `sender`, `client_name` or `body` | Shown with a placeholder (`"—"`). | None. |
@@ -146,6 +171,9 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | Final name and icon of the generic messaging app | R5 | "Chateo", speech-bubble icon. `# PROVISIONAL (R5: name)` |
 | Reply option texts and which messages get options | R5 (texts) / R2 (when and what each option does) | The phone shows whatever it receives, up to 3. |
 | Whether Chateo notifications also affect stress / dopamine (the GCD only mentions Crews) | R2 / R5 | The phone shows banners for both apps; effects are R2's. |
+| App that hosts the team view | R5 (OQ-14) | `team_app = &"crews"` `# PROVISIONAL`. |
+| Stage that unlocks each tool level | R5 (OQ-20) | `tool_unlock_stage = [freelancer, freelancer, startup, enterprise]` `# PROVISIONAL`. The prices 80 / 150 / 300 / 1.000 lucas every 5 days are fixed by the GDD. |
+| Payroll period written after a salary and attribute scale | R5 (OQ-04) / R2 | "/día" and bars on 0-100, display only `# PROVISIONAL`. The team view writes "lucas" (GDD); the contracts view still writes `currency_prefix = "$ "`. |
 | Typed data (`Resource` schemas in `game/core/schemas/`, ADR-0002) instead of method parameters for messages and offers | R1 / R2 | Plain typed parameters while the fields are few. Revisit when R2 defines the contract data schema. |
 
 ## Acceptance tests
@@ -154,6 +182,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 - [ ] **Normal case:** `add_chat_message(&"c1", "Cliente S.A.", "Hola")` and `show_contract_offer(&"o1", "Cliente S.A.", ...)` → Chateo shows one conversation with the message and, below it, the offer card; pressing "Aceptar" emits `contract_accept_requested(&"o1")` and the card stays until `remove_contract_offer(&"o1")`. Crews never shows offers.
 - [ ] **Normal case:** `set_reply_options(&"m1", ["A", "B", "C"])` → opening that conversation shows three reply buttons; pressing the second emits `crews_reply_chosen(&"m1", 1)` and the buttons wait disabled until `add_crews_message(&"r1", "Tu jefe", "B", false, true)` and `set_reply_options(&"m1", [])`.
 - [ ] **Normal case:** `show_contract(&"c1", ..., &"active")` → "Entregar" disabled; `set_contract_state(&"c1", &"ready")` → pressing it emits `delivery_requested(&"c1")` once and waits; `set_contract_state(&"c1", &"delivered")` shows "Entregado". "Cancelar" emits `contract_cancel_requested` only after confirming. `set_contract_hours_left(&"c1", 1.0)` shows one banner.
+- [ ] **Normal case (#138):** with one station `free`, "Contratar" emits `hire_requested(&"k1")` once and the other candidates show "Sin estación libre" with a lock; choosing a project emits `assign_requested(&"e1", &"c1")`; "Despedir" asks first and then emits `fire_requested(&"e1")`; in Startup the tool level IV shows "Bloqueado · Enterprise" and choosing III emits `tool_change_requested(&"s1", 2)`. Nothing changes until the matching setter.
 - [ ] **Edge case:** pressing "silenciar" emits `mute_requested(true)` but the icon only changes after `set_muted(true)`. Closing the phone while ScrollTok is active emits `scrolltok_stop_requested` before `phone_close_requested`. Unknown ids only warn.
 - [ ] **Module can be reused without the main scene:** `phone.tscn` and `phone_playground.tscn` open with `--headless --quit-after 60` without errors.
 - [ ] **Compatible with current consumers:** R1 can drive the phone only with the methods and signals above.
@@ -174,4 +203,5 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |
 | 2026-11-24 | Reply options: `set_reply_options` (up to 3, no free typing), `crews_reply_chosen` / `chat_reply_chosen`, and `from_player` in `add_crews_message` / `add_chat_message` for the player's confirmed replies. | _this PR_ | Pending R1, R2, R5 |
+| 2026-12-02 | Team view (#138): `set_company_stage`, `show_candidate`, `remove_candidate`, `show_employee`, `set_employee_status`, `remove_employee`, `show_station`, `remove_station`, `open_team`, `get_team`; signals `hire_requested`, `assign_requested`, `fire_requested`, `tool_change_requested`; exports `team_app` and `tool_unlock_stage`. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-01 | Contracts view (#135): `show_contract`, `set_contract_state`, `set_contract_hours_left`, `remove_contract`, `open_contracts`, `get_contracts`, `delivery_requested`, `contract_cancel_requested`; three optional parameters in `show_contract_offer` (existing calls keep working); exports `contracts_app` and `deadline_warning_hours`. | _this PR_ | Pending R1, R2, R5 |
