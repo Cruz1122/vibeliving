@@ -24,6 +24,15 @@ const BAR_SLEEP: StringName = &"sleep"
 const BAR_STRESS: StringName = &"stress"
 const BAR_RUMINATION: StringName = &"rumination"
 
+## Vaper tiers approved in `game/content/balance/leisure/vapers/` (OQ-31).
+const VAPER_TIERS: Array[VaperTierData] = [
+	preload("res://game/content/balance/leisure/vapers/vaper_level_1.tres"),
+	preload("res://game/content/balance/leisure/vapers/vaper_level_2.tres"),
+	preload("res://game/content/balance/leisure/vapers/vaper_level_3.tres"),
+]
+const VAPER_SOURCE: StringName = &"vaper"
+const VAPER_SCALE: float = 100.0
+
 ## New-game values in the GDD 0-100 scale, normalized for VitalsState.
 const START_DOPAMINE: float = 0.50
 const START_SLEEP: float = 0.0
@@ -55,6 +64,7 @@ const BUFF_EXPIRY_EPSILON: float = 0.0001
 const WARNING_PREFIX: String = "WellbeingCycle"
 
 var _vitals: VitalsState
+var _resistance: DopamineResistance = DopamineResistance.new()
 var _scrolltok_seconds: float = 0.0
 var _buff_active: bool = false
 var _buff_remaining_seconds: float = 0.0
@@ -74,6 +84,8 @@ func begin_new_game() -> void:
 	_buff_active = false
 	_buff_remaining_seconds = 0.0
 	_psychosis_active = false
+	_scrolltok_seconds = 0.0
+	_resistance.reset()
 
 
 ## Applies one elapsed awake hour (OQ-26).
@@ -116,6 +128,8 @@ func sleep_until(hour: int, minute: int, wake_hour: int) -> void:
 	_shift(BAR_SLEEP, hours_slept * SLEEP_HOUR_LOSS)
 	_shift(BAR_STRESS, STRESS_SLEEP_DROP)
 	_update_psychosis()
+	_resistance.reset()
+	_clear_buff()
 
 
 ## Advances the real-time buff timer. The caller drives this from its own
@@ -161,6 +175,33 @@ func get_phrase_time_bonus_seconds() -> float:
 	return BUFF_PHRASE_TIME_BONUS_SECONDS if _buff_active else 0.0
 
 
+## Uses one vaper tier and returns the dopamine gain before clamping.
+## Consecutive uses share the OQ-29 resistance; sleeping resets it.
+func use_vaper(level: int) -> float:
+	var base: float = _vaper_dopamine(level)
+	if base <= 0.0:
+		return 0.0
+	var gain: float = _resistance.apply(VAPER_SOURCE, base)
+	_shift(BAR_DOPAMINE, gain)
+	return gain
+
+
+## Forces the elucubración buff once per cycle (WEL-011). A shower while the
+## buff is active changes neither its remaining time nor its multipliers.
+func shower() -> bool:
+	if _buff_active:
+		return false
+	_vitals.set_bar_value(BAR_RUMINATION, _vitals.get_bar_capacity(BAR_RUMINATION))
+	_vitals.set_bar_value(BAR_RUMINATION, 0.0)
+	_start_buff()
+	return true
+
+
+## Consecutive uses recorded for a dopamine source since the last sleep.
+func get_consecutive_uses(source: StringName) -> int:
+	return _resistance.get_consecutive_uses(source)
+
+
 ## True while tiredness is at or above the fictional psychosis threshold (OQ-28).
 func is_psychotic() -> bool:
 	return _vitals.get_bar_value(BAR_SLEEP) >= PSYCHOSIS_SLEEP_THRESHOLD
@@ -179,6 +220,14 @@ func scrolltok_tick(delta: float) -> float:
 
 func stop_scrolltok() -> void:
 	_scrolltok_seconds = 0.0
+
+
+func _vaper_dopamine(level: int) -> float:
+	for tier: VaperTierData in VAPER_TIERS:
+		if tier.level == level:
+			return tier.dopamine_delta / VAPER_SCALE
+	push_warning("%s: unknown vaper level %d." % [WARNING_PREFIX, level])
+	return 0.0
 
 
 func _shift(id: StringName, amount: float) -> void:
@@ -205,6 +254,14 @@ func _start_buff() -> void:
 	_buff_active = true
 	_buff_remaining_seconds = BUFF_DURATION_SECONDS
 	buff_activated.emit()
+
+
+func _clear_buff() -> void:
+	if not _buff_active:
+		return
+	_buff_active = false
+	_buff_remaining_seconds = 0.0
+	buff_ended.emit()
 
 
 func _update_psychosis() -> void:

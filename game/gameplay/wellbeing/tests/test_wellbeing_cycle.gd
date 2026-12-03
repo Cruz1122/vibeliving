@@ -1,11 +1,12 @@
 extends SceneTree
-## Headless unit test for the well-being rates and elucubración cycle (#122).
+## Headless unit test for the well-being rates, elucubración cycle and consumables (#122, #159).
 ##
 ## Run with:
 ##   godot --headless --path . -s res://game/gameplay/wellbeing/tests/test_wellbeing_cycle.gd
 
 const VitalsStateScript: GDScript = preload("res://game/gameplay/vitals/vitals_state.gd")
 const WellbeingCycleScript: GDScript = preload("res://game/gameplay/wellbeing/wellbeing_cycle.gd")
+const VibecodingSessionScript: GDScript = preload("res://game/gameplay/vibecoding/vibecoding_session.gd")
 
 const BAR_DOPAMINE: StringName = &"dopamine"
 const BAR_SLEEP: StringName = &"sleep"
@@ -23,6 +24,25 @@ var _psychosis_starts: int = 0
 var _psychosis_ends: int = 0
 
 
+## Minimal contract double for the vibecoding integration test.
+class StubContract extends RefCounted:
+	var work_done: float = 0.0
+
+	func get_remaining_work() -> float:
+		return maxf(100.0 - work_done, 0.0)
+
+	func add_work(units: float) -> float:
+		var applied: float = minf(units, get_remaining_work())
+		work_done += applied
+		return applied
+
+	func apply_quality_delta(_delta: float) -> void:
+		pass
+
+	func is_ready() -> bool:
+		return false
+
+
 func _initialize() -> void:
 	_test_initial_values()
 	_test_hourly_rates()
@@ -31,6 +51,12 @@ func _initialize() -> void:
 	_test_rumination_fills_and_activates_buff()
 	_test_buff_expires_after_thirty_real_seconds()
 	_test_psychosis_threshold()
+	_test_vaper_levels()
+	_test_vaper_resistance()
+	_test_sleep_resets_vaper_resistance()
+	_test_sleep_ends_the_buff()
+	_test_shower_activates_once_per_cycle()
+	_test_buff_multiplies_a_vibecoding_hit()
 
 	if _failures == 0:
 		print("PASS test_wellbeing_cycle")
@@ -178,6 +204,118 @@ func _test_psychosis_threshold() -> void:
 	_check(_psychosis_ends == 1, "psychosis end emits once")
 
 	_check_bars_in_range("after the psychosis transitions")
+
+
+func _test_vaper_levels() -> void:
+	var gains: Array[float] = []
+	for level: int in [1, 2, 3]:
+		var cycle: WellbeingCycle = _new_cycle()
+		gains.append(cycle.use_vaper(level))
+
+	_check(is_equal_approx(gains[0], 0.15), "vaper level 1 adds 15 dopamine")
+	_check(is_equal_approx(gains[1], 0.25), "vaper level 2 adds 25 dopamine")
+	_check(is_equal_approx(gains[2], 0.40), "vaper level 3 adds 40 dopamine")
+	_check(gains[2] > gains[1] and gains[1] > gains[0], "a higher vaper level adds more dopamine")
+
+
+func _test_vaper_resistance() -> void:
+	var cycle: WellbeingCycle = _new_cycle()
+	var gains: Array[float] = []
+
+	for _use: int in range(5):
+		_vitals.set_bar_value(BAR_DOPAMINE, 0.0)
+		gains.append(cycle.use_vaper(1))
+
+	_check(is_equal_approx(gains[0], 0.15), "the first vaper use gives the full gain")
+	_check(is_equal_approx(gains[1], 0.12), "the second use gives 20 percent less")
+	_check(is_equal_approx(gains[2], 0.096), "the third use compounds the 20 percent loss")
+	_check(is_equal_approx(gains[4], 0.06144), "the fifth use keeps diminishing")
+	_check(gains[4] < gains[0], "the fifth consecutive use gives less than the first")
+	_check(cycle.get_consecutive_uses(&"vaper") == 5, "the source counts five consecutive uses")
+
+	var floored: WellbeingCycle = _new_cycle()
+	var last_gain: float = 0.0
+	for _use: int in range(12):
+		_vitals.set_bar_value(BAR_DOPAMINE, 0.0)
+		last_gain = floored.use_vaper(3)
+	_check(is_equal_approx(last_gain, 0.08), "the gain never drops below 20 percent of the base")
+
+
+func _test_sleep_resets_vaper_resistance() -> void:
+	var cycle: WellbeingCycle = _new_cycle()
+	_vitals.set_bar_value(BAR_DOPAMINE, 0.0)
+	cycle.use_vaper(1)
+	cycle.use_vaper(1)
+	_check(cycle.get_consecutive_uses(&"vaper") == 2, "two uses are recorded before sleeping")
+
+	cycle.sleep_until(23, 0, 8)
+	_check(cycle.get_consecutive_uses(&"vaper") == 0, "sleep clears the resistance counters")
+
+	_vitals.set_bar_value(BAR_DOPAMINE, 0.0)
+	_check(is_equal_approx(cycle.use_vaper(1), 0.15), "after sleeping the vaper gives the full gain again")
+
+
+func _test_sleep_ends_the_buff() -> void:
+	var cycle: WellbeingCycle = _new_cycle()
+	cycle.shower()
+	_check(cycle.is_buff_active(), "the shower starts a buff before sleeping")
+
+	cycle.sleep_until(23, 0, 8)
+	_check(not cycle.is_buff_active(), "sleeping ends the buff")
+	_check(_buff_ends == 1, "sleeping emits the buff end once")
+
+
+func _test_shower_activates_once_per_cycle() -> void:
+	var cycle: WellbeingCycle = _new_cycle()
+	_vitals.set_bar_value(BAR_RUMINATION, 0.5)
+
+	_check(cycle.shower(), "the first shower activates the buff")
+	_check(cycle.is_buff_active(), "the shower leaves the buff active")
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_RUMINATION), 0.0), "the shower empties rumination")
+	_check(is_equal_approx(cycle.get_buff_remaining_seconds(), 30.0), "the shower starts the 30 second timer")
+	_check(is_equal_approx(cycle.get_work_multiplier(), 1.5), "the shower exposes the work multiplier")
+	_check(is_equal_approx(cycle.get_zone_multiplier(), 1.25), "the shower exposes the zone multiplier")
+	_check(is_equal_approx(cycle.get_phrase_time_bonus_seconds(), 2.0), "the shower exposes the phrase bonus")
+
+	cycle.advance_real_time(5.0)
+	_check(is_equal_approx(cycle.get_buff_remaining_seconds(), 25.0), "five seconds pass")
+
+	var work_before: float = cycle.get_work_multiplier()
+	var zone_before: float = cycle.get_zone_multiplier()
+	_check(not cycle.shower(), "a second shower during the buff is a no-op")
+	_check(is_equal_approx(cycle.get_buff_remaining_seconds(), 25.0), "the second shower keeps the remaining time")
+	_check(is_equal_approx(cycle.get_work_multiplier(), work_before), "the second shower keeps the work multiplier")
+	_check(is_equal_approx(cycle.get_zone_multiplier(), zone_before), "the second shower keeps the zone multiplier")
+	_check(is_equal_approx(cycle.get_phrase_time_bonus_seconds(), 2.0), "the phrase bonus stays while the buff is active")
+
+
+func _test_buff_multiplies_a_vibecoding_hit() -> void:
+	var cycle: WellbeingCycle = _new_cycle()
+	var config: Dictionary = {
+		"zone_ratio": 1.0,
+		"min_zone_ratio": 1.0,
+		"hit_work_units": 10.0,
+		"tool_factors": {&"i": 1.0},
+		"team_factors": {1: 1.0},
+		"stress_zone_multipliers": [],
+		"miss_quality_delta": 0.0,
+		"miss_stress_delta": 0.0,
+	}
+	var session: VibecodingSession = VibecodingSessionScript.new(config, null, cycle)
+	var contract := StubContract.new()
+
+	_check(session.start(&"contract", &"station", contract, &"i", 1), "the vibecoding session starts")
+	_check(session.attempt(0.5, 0), "the first hit resolves")
+	var plain_work: float = contract.work_done
+	_check(is_equal_approx(plain_work, 10.0), "a normal hit adds the configured work")
+
+	cycle.shower()
+	_check(session.attempt(0.5, 1), "the buffed hit resolves")
+	var buffed_work: float = contract.work_done - plain_work
+	_check(
+		is_equal_approx(buffed_work, plain_work * 1.5),
+		"a hit during the buff adds 1.5 times the work"
+	)
 
 
 func _check_bars_in_range(context: String) -> void:
