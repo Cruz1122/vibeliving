@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_10_cartera_rentafacil"
+client_id = &"client_esteban_quintero"
+stage = &"startup"
+is_intro = false
+title = "Dashboard integral de cartera e inventario RentaFácil"
+description = "Esteban encarga un dashboard avanzado que conecte cánones de arriendo, mantenimientos urgentes y propiedades desocupadas. Promete recomendar tu empresa en LinkedOut si las barras de recaudo se ven suficientemente serias."
+difficulty = 4
+base_price = 9120
+deadline_days = 5
+work_units = 760
+eligibility = &"none"
+is_provisional = true

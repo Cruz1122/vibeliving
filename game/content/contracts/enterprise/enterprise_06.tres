@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"enterprise_06_abonados_telered"
+client_id = &"client_hector_cardenas"
+stage = &"enterprise"
+is_intro = false
+title = "Dashboard de retención de abonados TeleRed Nacional"
+description = "Héctor pide un dashboard de gran escala para analizar bajas de planes, reclamos de facturación y migraciones a fibra en TeleRed Nacional. Promete visibilidad de alto perfil si el tablero convence al comité comercial."
+difficulty = 4
+base_price = 51200
+deadline_days = 7
+work_units = 3200
+eligibility = &"none"
+is_provisional = true

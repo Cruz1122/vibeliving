@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"enterprise_08_directorio_vertice"
+client_id = &"client_elena_villalobos"
+stage = &"enterprise"
+is_intro = false
+title = "Dashboard corporativo total de Grupo Industrial Vértice"
+description = "Elena solicita el dashboard maestro para toda la junta directiva de Grupo Industrial Vértice: energía, producción, logística y márgenes consolidados en una sola pantalla digna de portada de revista empresarial."
+difficulty = 5
+base_price = 64000
+deadline_days = 8
+work_units = 4000
+eligibility = &"none"
+is_provisional = true

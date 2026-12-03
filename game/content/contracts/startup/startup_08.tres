@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_08_antifraude_finmagica"
+client_id = &"client_sergio_benavides"
+stage = &"startup"
+is_intro = false
+title = "Dashboard antifraude en vivo para FinMágica Pagos"
+description = "Sergio duplicó el presupuesto para un dashboard que detecte movimientos sospechosos antes de que lleguen los reclamos por Chateo. Aclara que el comité de riesgo quiere semáforos impecables y cero pantallas rojas durante las demos."
+difficulty = 4
+base_price = 7680
+deadline_days = 5
+work_units = 640
+eligibility = &"none"
+is_provisional = true

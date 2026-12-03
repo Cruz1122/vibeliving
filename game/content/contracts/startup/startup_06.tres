@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_06_bodegas_nuberapida"
+client_id = &"client_valeria_montoya"
+stage = &"startup"
+is_intro = false
+title = "Dashboard predictivo de bodegas de NubeRápida"
+description = "Tras crecer a seis bodegas, Valeria pide un dashboard con alertas tempranas de saturación, rotación de cajas y un termómetro visual que avise cuándo el equipo de despacho empieza a improvisar."
+difficulty = 3
+base_price = 6240
+deadline_days = 4
+work_units = 520
+eligibility = &"none"
+is_provisional = true

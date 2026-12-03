@@ -1,0 +1,315 @@
+[gd_resource type="Resource" script_class="AserradorPhraseBankData" load_steps=21 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/aserrador/aserrador_phrase_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/aserrador/aserrador_phrase_data.gd" id="2_phrase"]
+
+[sub_resource type="Resource" id="Resource_acq_01"]
+script = ExtResource("2_phrase")
+id = &"acq_01_cinco_dias"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Cliente"
+text = "El software estará listo dentro de cinco"
+keyword = "días"
+blurt = "mañana"
+vocabulary_level = 1
+affected_condition = &"deadline"
+favorable_delta = 12.0
+favorable_effect_label = "+12 horas al plazo de entrega"
+unfavorable_delta = -12.0
+unfavorable_effect_label = "-12 horas al plazo de entrega"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_02"]
+script = ExtResource("2_phrase")
+id = &"acq_02_funcion_extra_precio"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Directora Comercial"
+text = "Lo barato sale caro; si añadimos esa función extra al tablero, pactamos un mejor"
+keyword = "precio"
+blurt = "¡Se las regalo con envío gratis!"
+vocabulary_level = 1
+affected_condition = &"price"
+favorable_delta = 180.0
+favorable_effect_label = "+180 lucas al precio del contrato sin trabajo extra"
+unfavorable_delta = -180.0
+unfavorable_effect_label = "-180 lucas efectivas por asumir alcance extra sin cobro"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_03"]
+script = ExtResource("2_phrase")
+id = &"acq_03_modulo_ia_codigo"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Gerente de Innovación"
+text = "Con el módulo de inteligencia artificial ya integrado, ahorramos horas escribiendo"
+keyword = "código"
+blurt = "¡Poemas en verso libre!"
+vocabulary_level = 2
+affected_condition = &"work_units"
+favorable_delta = -35.0
+favorable_effect_label = "-35 unidades de trabajo requeridas"
+unfavorable_delta = 35.0
+unfavorable_effect_label = "+35 unidades de trabajo requeridas"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_04"]
+script = ExtResource("2_phrase")
+id = &"acq_04_fecha_calendario"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Socio Mayoritario"
+text = "Para no correr a última hora, dejemos la fecha de entrega marcada en el"
+keyword = "calendario"
+blurt = "¡Servilleta del almuerzo!"
+vocabulary_level = 2
+affected_condition = &"deadline"
+favorable_delta = 10.0
+favorable_effect_label = "+10 horas de margen en el plazo"
+unfavorable_delta = -10.0
+unfavorable_effect_label = "-10 horas en el plazo de entrega"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_05"]
+script = ExtResource("2_phrase")
+id = &"acq_05_tablero_datos"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Directora de Operaciones"
+text = "Las gráficas del tablero solo sirven si las alimentamos con buenos"
+keyword = "datos"
+blurt = "¡Chismes de pasillo!"
+vocabulary_level = 3
+affected_condition = &"quality"
+favorable_delta = 6.0
+favorable_effect_label = "+6 puntos de calidad del proyecto"
+unfavorable_delta = -6.0
+unfavorable_effect_label = "-6 puntos de calidad del proyecto"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_rec_01"]
+script = ExtResource("2_phrase")
+id = &"rec_01_pedir_disculpa"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"recovery"
+speaker = "Interlocutor Comercial"
+text = "Sabemos que llegamos tarde con el tablero y lo primero es pedirles una"
+keyword = "disculpa"
+blurt = "¡Propina por el susto!"
+vocabulary_level = 1
+affected_condition = &"quality"
+favorable_delta = 5.0
+favorable_effect_label = "+5 puntos de calidad percibida"
+unfavorable_delta = -5.0
+unfavorable_effect_label = "-5 puntos de calidad percibida"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_rec_02"]
+script = ExtResource("2_phrase")
+id = &"rec_02_lista_entrega"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"recovery"
+speaker = "Gerente de Cuenta"
+text = "El equipo ya cerró los pendientes; mañana a primera hora tienen lista la"
+keyword = "entrega"
+blurt = "¡Renuncia irrevocable!"
+vocabulary_level = 2
+affected_condition = &"deadline"
+favorable_delta = 16.0
+favorable_effect_label = "+16 horas de prórroga para entregar"
+unfavorable_delta = -12.0
+unfavorable_effect_label = "-12 horas en la ventana de recuperación"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_rec_03"]
+script = ExtResource("2_phrase")
+id = &"rec_03_pruebas_calidad"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"recovery"
+speaker = "Líder de Auditoría"
+text = "El dashboard se demoró porque no quisimos saltarnos las pruebas de"
+keyword = "calidad"
+blurt = "¡Equilibrio en patineta!"
+vocabulary_level = 3
+affected_condition = &"quality"
+favorable_delta = 8.0
+favorable_effect_label = "+8 puntos de calidad recuperada"
+unfavorable_delta = -8.0
+unfavorable_effect_label = "-8 puntos de calidad por desconfianza"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_rec_04"]
+script = ExtResource("2_phrase")
+id = &"rec_04_clausula_contrato"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"recovery"
+speaker = "Director Financiero"
+text = "Entregamos el tablero corregido hoy mismo para honrar cada cláusula del"
+keyword = "contrato"
+blurt = "¡Horóscopo del martes!"
+vocabulary_level = 3
+affected_condition = &"price"
+favorable_delta = 200.0
+favorable_effect_label = "+200 lucas rescatadas del pago original"
+unfavorable_delta = -200.0
+unfavorable_effect_label = "-200 lucas descontadas por penalidad"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_rec_05"]
+script = ExtResource("2_phrase")
+id = &"rec_05_aplicar_solucion"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"recovery"
+speaker = "Vicepresidente de Tecnología"
+text = "Identificamos la causa del atraso en el servidor y ya aplicamos la"
+keyword = "solución"
+blurt = "¡Cinta aislante negra!"
+vocabulary_level = 4
+affected_condition = &"work_units"
+favorable_delta = -40.0
+favorable_effect_label = "-40 unidades de retrabajo evitadas"
+unfavorable_delta = 40.0
+unfavorable_effect_label = "+40 unidades de retrabajo exigidas"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_chg_01"]
+script = ExtResource("2_phrase")
+id = &"chg_01_ampliar_plazo"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"scope_change"
+speaker = "Patrocinador del Proyecto"
+text = "Con esos filtros nuevos no alcanzan las horas y necesitamos ampliar el"
+keyword = "plazo"
+blurt = "¡Horario del almuerzo!"
+vocabulary_level = 2
+affected_condition = &"deadline"
+favorable_delta = 14.0
+favorable_effect_label = "+14 horas adicionales por el cambio de alcance"
+unfavorable_delta = -10.0
+unfavorable_effect_label = "-10 horas de plazo tras aceptar sin margen"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_chg_02"]
+script = ExtResource("2_phrase")
+id = &"chg_02_proxima_version"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"scope_change"
+speaker = "Gerente de Producto"
+text = "Primero publicamos la v1 estable y dejamos esos botones extra para la próxima"
+keyword = "versión"
+blurt = "¡Reencarnación cósmica!"
+vocabulary_level = 3
+affected_condition = &"work_units"
+favorable_delta = -45.0
+favorable_effect_label = "-45 unidades al diferir funciones secundarias"
+unfavorable_delta = 45.0
+unfavorable_effect_label = "+45 unidades por absorber cambios inmediatos"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_chg_03"]
+script = ExtResource("2_phrase")
+id = &"chg_03_cada_grafica"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"scope_change"
+speaker = "Jefa de Analítica"
+text = "Un buen dashboard entra por los ojos: los ejes y barras deben leerse bien en cada"
+keyword = "gráfica"
+blurt = "¡Servilleta arrugada!"
+vocabulary_level = 4
+affected_condition = &"quality"
+favorable_delta = 7.0
+favorable_effect_label = "+7 puntos de calidad por alcance enfocado"
+unfavorable_delta = -7.0
+unfavorable_effect_label = "-7 puntos de calidad por tablero sobrecargado"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_chg_04"]
+script = ExtResource("2_phrase")
+id = &"chg_04_recargo_factura"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"scope_change"
+speaker = "Comité de Compras"
+text = "El ajuste de requisitos se aprueba hoy mismo si sumamos el recargo a la"
+keyword = "factura"
+blurt = "¡Lista de mercado!"
+vocabulary_level = 4
+affected_condition = &"price"
+favorable_delta = 240.0
+favorable_effect_label = "+240 lucas adicionales por el cambio de alcance"
+unfavorable_delta = -160.0
+unfavorable_effect_label = "-160 lucas por asumir el cambio sin recargo"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_day_01"]
+script = ExtResource("2_phrase")
+id = &"day_01_ayuda_equipo"
+meeting_type = &"daily"
+meeting_subcontext = &"daily"
+speaker = "Desarrollador Junior"
+text = "Ayer avancé con las tablas del tablero, pero hoy necesito ayuda del"
+keyword = "equipo"
+blurt = "¡Vecino del quinto piso!"
+vocabulary_level = 1
+affected_condition = &"work_units"
+favorable_delta = -25.0
+favorable_effect_label = "-25 unidades al destrabar al equipo temprano"
+unfavorable_delta = 25.0
+unfavorable_effect_label = "+25 unidades por bloqueo sin resolver"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_day_02"]
+script = ExtResource("2_phrase")
+id = &"day_02_nuestra_reunion"
+meeting_type = &"daily"
+meeting_subcontext = &"daily"
+speaker = "Coordinadora de Daily"
+text = "Son las nueve en punto en la mesa del equipo: arrancamos puntuales nuestra"
+keyword = "reunión"
+blurt = "¡Siesta colectiva!"
+vocabulary_level = 2
+affected_condition = &"quality"
+favorable_delta = 5.0
+favorable_effect_label = "+5 puntos de calidad por alineación diaria"
+unfavorable_delta = -5.0
+unfavorable_effect_label = "-5 puntos de calidad por descoordinación"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_day_03"]
+script = ExtResource("2_phrase")
+id = &"day_03_final_dia"
+meeting_type = &"daily"
+meeting_subcontext = &"daily"
+speaker = "Desarrolladora Intermedia"
+text = "Son apenas las nueve de la mañana; si avanzamos sin pausas, terminamos al final del"
+keyword = "día"
+blurt = "¡Próximo milenio!"
+vocabulary_level = 3
+affected_condition = &"deadline"
+favorable_delta = 8.0
+favorable_effect_label = "+8 horas ganadas por buena coordinación diaria"
+unfavorable_delta = -8.0
+unfavorable_effect_label = "-8 horas perdidas por desorden del equipo"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_day_04"]
+script = ExtResource("2_phrase")
+id = &"day_04_revision_tecnica"
+meeting_type = &"daily"
+meeting_subcontext = &"daily"
+speaker = "Desarrollador Senior"
+text = "Antes de enviar el tablero al cliente, todo cambio pasa por una"
+keyword = "revisión"
+blurt = "¡Rifa con los ojos cerrados!"
+vocabulary_level = 4
+affected_condition = &"quality"
+favorable_delta = 7.0
+favorable_effect_label = "+7 puntos de calidad por revisión técnica"
+unfavorable_delta = -7.0
+unfavorable_effect_label = "-7 puntos de calidad por errores sin revisar"
+is_provisional = true
+
+[resource]
+script = ExtResource("1_bank")
+phrases = Array[ExtResource("2_phrase")]([SubResource("Resource_acq_01"), SubResource("Resource_acq_02"), SubResource("Resource_acq_03"), SubResource("Resource_acq_04"), SubResource("Resource_acq_05"), SubResource("Resource_rec_01"), SubResource("Resource_rec_02"), SubResource("Resource_rec_03"), SubResource("Resource_rec_04"), SubResource("Resource_rec_05"), SubResource("Resource_chg_01"), SubResource("Resource_chg_02"), SubResource("Resource_chg_03"), SubResource("Resource_chg_04"), SubResource("Resource_day_01"), SubResource("Resource_day_02"), SubResource("Resource_day_03"), SubResource("Resource_day_04")])
+is_provisional = true
