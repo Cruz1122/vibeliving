@@ -6,7 +6,7 @@ extends Control
 ## Look and feel comes from [member style]. Team decisions of 1/12 (R5 must record them
 ## against the GDD): dopamine effect grows with the value, only the hour is shown, the
 ## balance has its own pill, the HUD can be scaled, and slots can show 3D models.
-## User decisions of 3/12: sleep and stress keep their effects of before 1/12, growing
+## User decisions of 2/12: sleep and stress keep their effects of before 1/12, growing
 ## with the value (dark blue screen and eyelids; red edge glow, bar pulse and red tint
 ## at 100 %), and rumination shines only at 100 %, for a while.
 
@@ -358,7 +358,7 @@ func _refresh_level(bar_id: StringName) -> void:
 
 ## The sparkles follow the rumination row: they burst when the bar shows 100 % and leave
 ## the screen at once when it drops (comment of 2/12: no effect below 100 %). While it
-## stays full they live their lifetime once, like the shine of the bar (user, 3/12).
+## stays full they live their lifetime once, like the shine of the bar (user, 2/12).
 func _on_rumination_full_shown(on: bool) -> void:
 	if not on:
 		_sparkles.emitting = false
