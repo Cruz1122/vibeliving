@@ -1,0 +1,15 @@
+# Manos y objetos en primera persona
+
+Abre [`preview.tscn`](preview.tscn) en Godot y ejecuta la escena con **F6**. Pulsa **0** para las manos vacías, **1** para SpeedMin, **2** para las papas, **3–5** para los celulares y **6–8** para los vapeadores. Pulsa **F** para usar lo equipado, **L** para alternar la manga larga y **M** para mirar con el ratón.
+
+Con un celular equipado, **F** lo acerca a la cara y abre ScrollTok. Mueve la rueda **hacia abajo** para pasar al siguiente video y **hacia arriba** para volver al anterior. El clip y su propio audio se repiten hasta que cambies de video. Vuelve a pulsar **F** para bajar el celular. Cada tanda barajada incluye todos los clips una vez. Al avanzar a contenido nuevo, pasan al menos diez videos entre dos apariciones del mismo clip. Consulta sus [fuentes y créditos](scrolltok/CREDITS.md).
+
+Mantén pulsada **F** con SpeedMin o un vapeador para prolongar el gesto. Al soltarla, el objeto baja. Una inhalación más larga produce una nube más grande al exhalar.
+
+La primera vez que usas las papas, la bolsa se deforma al tirar del sello y se abre al desprenderse la tira. La mano derecha recoge tres papas desde arriba y se las lleva a la boca. Si cambias de objeto y vuelves a las papas, la bolsa sigue abierta durante la sesión de prueba.
+
+Instancia [`viewmodel.tscn`](viewmodel.tscn) bajo la cámara del jugador. Desde el controlador de inventario, llama a `equip(&"phone_tier2")` y a `use_equipped()` desde la acción que corresponda. `equip(&"hands")` vuelve a las manos vacías. Configura `long_sleeves` según el atuendo del jugador. Los identificadores de los objetos coinciden con los nombres de los archivos en [`models/`](models/).
+
+Para el uso sostenido, llama a `use_equipped(true)` al presionar la acción y a `release_use()` al soltarla. Con el celular levantado, llama a `scroll_phone()` para avanzar el feed, a `scroll_phone(false)` para volver al video anterior y a `use_equipped()` para cerrarlo.
+
+Cada `.blend` incluye una cámara y las pistas `equip`, `idle` y `use`. En el Editor NLA, activa la pista correspondiente en ambas muñecas y en los elementos animados del objeto para previsualizarla. Los `.glb` contienen los mismos clips para Godot. El visor usa su propio búfer de profundidad para que una pared cercana no atraviese las manos.
