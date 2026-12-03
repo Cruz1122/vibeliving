@@ -32,12 +32,20 @@ var _chat_count: int = 0
 
 @onready var _phone: Control = %Phone
 @onready var _stub: Node = $PhoneStateStub
+@onready var _contracts: Node = $ContractsStub
 @onready var _log: Label = %IntentLog
 
 
 func _ready() -> void:
 	_stub.intent_received.connect(_log_intent)
 	_stub.bind_phone(_phone)
+	_contracts.logged.connect(_log_intent)
+	_contracts.bind_phone(_phone)
+	%OpenContracts.pressed.connect(func() -> void: _phone.open_contracts())
+	%FinishWork.pressed.connect(func() -> void: _contracts.finish_work())
+	%FewHours.pressed.connect(func() -> void: _contracts.few_hours(_phone.deadline_warning_hours))
+	%MakeLate.pressed.connect(func() -> void: _contracts.make_late())
+	%ClearFinished.pressed.connect(func() -> void: _contracts.clear_finished())
 	%NewMessage.pressed.connect(_on_new_message)
 	%NewOffer.pressed.connect(_on_new_offer)
 	%DomainStop.pressed.connect(_on_domain_stop)
@@ -67,6 +75,7 @@ func _on_new_offer() -> void:
 	var offer: Array = FAKE_OFFERS[_offer_count % FAKE_OFFERS.size()]
 	_offer_count += 1
 	var offer_id: StringName = _stub.push_offer(offer[0], offer[1], offer[2], offer[3])
+	_contracts.complete_offers()
 	_log_intent("(stub) show_contract_offer(&\"%s\")" % offer_id)
 
 

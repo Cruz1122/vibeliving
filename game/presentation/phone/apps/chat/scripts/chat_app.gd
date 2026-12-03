@@ -9,6 +9,8 @@ extends Control
 ##   tail; contract offers appear inside the client's conversation.
 ## Opening a conversation reports its unread messages; nothing is marked read here.
 ## Accept / reject only emit intents and the card waits pending.
+## Either app can host the contracts view (#135): the phone calls [method set_contracts]
+## on the one that does (Chateo until R5 decides in #144).
 
 ## The player opened a conversation that holds this unread message.
 signal message_opened(message_id: StringName)
@@ -18,7 +20,12 @@ signal offer_reject_requested(offer_id: StringName)
 ## The player picked reply option [param option_index] for [param message_id]. The
 ## options wait disabled until the domain sends the reply (no free typing).
 signal reply_requested(message_id: StringName, option_index: int)
+## The player pressed "Entregar" on a ready project, or confirmed "Cancelar" (#135).
+signal delivery_requested(contract_id: StringName)
+signal cancel_requested(contract_id: StringName)
 
+const ContractCard = preload("res://game/presentation/phone/apps/contracts/scripts/contract_card.gd")
+const CONTRACTS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/contracts/contracts_view.tscn")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CREWS := Color(0.357, 0.373, 0.78)        # 5B5FC7, the Crews icon
 const CHATEO := Color(0.13, 0.72, 0.79)         # 22B8C9, the Chateo icon
@@ -65,6 +72,13 @@ var _reply_panel: PanelContainer
 var _reply_title: Label
 var _reply_buttons: VBoxContainer
 var _t: Dictionary = THEMES[&"crews"]
+var _contracts_view: Control = null   # only in the app that hosts the contracts
+var _has_contracts: bool = false
+var _contracts_open: bool = false
+var _contract_offers: Array = []
+var _contract_projects: Array = []
+var _contracts_summary: Label = null
+var _contracts_near: Control = null
 
 var _title: Label
 var _subtitle: Label
@@ -86,6 +100,8 @@ func _ready() -> void:
 	_t = THEMES.get(mode, THEMES[&"crews"])
 	_build()
 	_rebuild()
+	if _has_contracts:
+		set_contracts(_contract_offers, _contract_projects)
 
 
 ## Called by the phone before the app enters the tree.
@@ -126,8 +142,54 @@ func get_reply_buttons() -> Array[Button]:
 	return list
 
 
-## Back inside the app: from a conversation to the list. false on the list.
+## Makes this app the host of the contracts view and shows these [param offers] and
+## [param contracts] in it (#135). Only the host app receives this call.
+func set_contracts(offers: Array, contracts: Array) -> void:
+	_contract_offers = offers
+	_contract_projects = contracts
+	var first: bool = not _has_contracts or _contracts_view == null
+	_has_contracts = true
+	if not is_node_ready():
+		return
+	if first:
+		_build_contracts_view()
+		_rebuild()   # adds the way in to the list
+	_contracts_view.set_entries(offers, contracts)
+	_refresh_contracts_row()
+	if _contracts_open:
+		_subtitle.text = _contracts_text()
+
+
+## Opens the contracts view (does nothing if this app does not host it).
+func open_contracts() -> void:
+	if _contracts_view == null:
+		return
+	_open_sender = ""
+	_contracts_open = true
+	_rebuild()
+	_contracts_view.scroll_to_top()
+	_focus_later.call_deferred(_back)
+
+
+func close_contracts() -> void:
+	_contracts_open = false
+	_rebuild()
+	var row: Control = _list.get_node_or_null("ContractsRow")
+	if row != null:
+		_focus_later.call_deferred(row)
+
+
+func is_contracts_open() -> bool:
+	return _contracts_open
+
+
+## Back inside the app: from a conversation or the contracts view to the list. false
+## on the list.
 func handle_back() -> bool:
+	if _contracts_open:
+		if not _contracts_view.handle_back():
+			close_contracts()
+		return true
 	if _open_sender.is_empty():
 		return false
 	close_conversation()
@@ -136,6 +198,7 @@ func handle_back() -> bool:
 
 ## Opens the conversation with [param sender]; reports its unread messages.
 func open_conversation(sender: String) -> void:
+	_contracts_open = false
 	_open_sender = sender
 	_rebuild()
 	var unread: Array[Dictionary] = []
@@ -283,7 +346,7 @@ func _build() -> void:
 			Palette.BRAND_YELLOW if state == &"focus" else (Palette.OUTLINE if mode == &"crews" else Color(1, 1, 1, 0.35)), 26, 0, 0)
 		_back.add_theme_stylebox_override(state, style)
 	_back.draw.connect(_draw_back_chevron)   # drawn, so it is exactly centered
-	_back.pressed.connect(close_conversation)
+	_back.pressed.connect(handle_back)
 	row.add_child(_back)
 	_logo = Control.new()
 	_logo.name = "HeaderLogo"
@@ -483,13 +546,15 @@ func _rebuild() -> void:
 	var in_chat: bool = not _open_sender.is_empty() and _has_sender(_open_sender)
 	if not in_chat:
 		_open_sender = ""
-	_back.visible = in_chat
-	_scroll.visible = not in_chat
+	_back.visible = in_chat or _contracts_open
+	_scroll.visible = not in_chat and not _contracts_open
+	if _contracts_view != null:
+		_contracts_view.visible = _contracts_open
 	_chat_scroll.visible = in_chat
 	if _wallpaper != null:
 		_wallpaper.visible = in_chat
 	var unread: int = get_unread_total()
-	_badge.visible = unread > 0 and not in_chat
+	_badge.visible = unread > 0 and not in_chat and not _contracts_open
 	_badge_label.text = str(unread)
 	var chats: int = get_conversations().size()
 	var noun: String = "chat" if chats == 1 else "chats"
@@ -501,15 +566,20 @@ func _rebuild() -> void:
 			_title.text = "Crews"
 			_subtitle.text = "Estado: No molestar (nadie lo respeta)"
 		if _tabs != null:
-			_tabs.visible = not in_chat
-		_set_header_height(92.0 if in_chat else float(_t["header_h"]))   # no empty band without tabs
+			_tabs.visible = not in_chat and not _contracts_open
+		_set_header_height(92.0 if in_chat or _contracts_open else float(_t["header_h"]))   # no empty band without tabs
 	else:
 		_title.text = _open_sender if in_chat else "Chateo"
 		_subtitle.text = "en línea" if in_chat else "Clientes · %d %s" % [chats, noun]
+	if _contracts_open:
+		_title.text = "Contratos"
+		_subtitle.text = _contracts_text()
 	_logo.queue_redraw()
 	_clear(_list)
 	_clear(_chat)
 	_rows.clear()
+	_contracts_summary = null
+	_contracts_near = null
 	if in_chat:
 		_build_chat()
 	else:
@@ -525,9 +595,103 @@ func _set_header_height(h: float) -> void:
 	_chat_scroll.offset_top = h
 	if _wallpaper != null:
 		_wallpaper.offset_top = h
+	if _contracts_view != null:
+		_contracts_view.offset_top = h
+
+
+# --- Contracts view (hosted) ------------------------------------------------------
+
+func _build_contracts_view() -> void:
+	_contracts_view = CONTRACTS_VIEW.instantiate()
+	_contracts_view.currency_prefix = currency_prefix
+	_contracts_view.ink = _t["text"]
+	_contracts_view.focus_fallback = _back
+	_contracts_view.hide()
+	add_child(_contracts_view)
+	_contracts_view.offset_top = _t["header_h"]
+	_contracts_view.accept_requested.connect(func(id: StringName) -> void: offer_accept_requested.emit(id))
+	_contracts_view.reject_requested.connect(func(id: StringName) -> void: offer_reject_requested.emit(id))
+	_contracts_view.delivery_requested.connect(func(id: StringName) -> void: delivery_requested.emit(id))
+	_contracts_view.cancel_requested.connect(func(id: StringName) -> void: cancel_requested.emit(id))
+
+
+func _contracts_text() -> String:
+	var projects: int = _contract_projects.size()
+	var offers: int = _contract_offers.size()
+	return "%d %s · %d %s" % [projects, "proyecto" if projects == 1 else "proyectos", offers, "oferta" if offers == 1 else "ofertas"]
+
+
+## Pinned row on top of the chats: the way in to the contracts view.
+func _contracts_row() -> Button:
+	var crews: bool = mode == &"crews"
+	var row := Button.new()
+	row.name = "ContractsRow"
+	row.custom_minimum_size = Vector2(0, 76)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.clip_contents = true
+	row.tooltip_text = "Ver ofertas y proyectos"
+	for state in [&"normal", &"hover", &"pressed"]:
+		var bg: Color = Palette.BRAND_YELLOW
+		if state == &"hover":
+			bg = bg.lightened(0.25)
+		elif state == &"pressed":
+			bg = bg.darkened(0.12)
+		row.add_theme_stylebox_override(state, _box(bg, 3, Palette.OUTLINE, 14 if crews else 0, 0, 0))
+	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Color.WHITE if not crews else CREWS, 14 if crews else 0, 0, 0))
+	row.pressed.connect(open_contracts)
+	var hbox := HBoxContainer.new()
+	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hbox.offset_left = 18
+	hbox.offset_right = -16
+	hbox.add_theme_constant_override(&"separation", 14)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(hbox)
+	var icon := Control.new()
+	icon.custom_minimum_size = Vector2(44, 48)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.draw.connect(_draw_contract_icon.bind(icon))
+	hbox.add_child(icon)
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.alignment = BoxContainer.ALIGNMENT_CENTER
+	texts.add_theme_constant_override(&"separation", -2)
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(texts)
+	texts.add_child(_label("Contratos", 22, Palette.OUTLINE, true))
+	_contracts_summary = _label("", 17, Palette.OUTLINE, false)
+	_contracts_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	texts.add_child(_contracts_summary)
+	var near := PanelContainer.new()
+	near.name = "NearTag"
+	near.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	near.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	near.add_theme_stylebox_override(&"panel", _box(Palette.OUTLINE, 0, Palette.OUTLINE, 12, 2, 10))
+	near.add_child(_label("Vence pronto", 16, Palette.BRAND_YELLOW, true))
+	hbox.add_child(near)
+	_contracts_near = near
+	_refresh_contracts_row()
+	return row
+
+
+func _refresh_contracts_row() -> void:
+	if _contracts_summary == null:
+		return
+	_contracts_summary.text = _contracts_text()
+	_contracts_near.visible = _contract_projects.any(func(entry: Dictionary) -> bool: return entry.get("near", false))
+
+
+## A sheet of paper with a signature.
+func _draw_contract_icon(icon: Control) -> void:
+	icon.draw_style_box(_box(Color.WHITE, 3, Palette.OUTLINE, 6, 0, 0), Rect2(4, 1, 36, 46))
+	for i in 3:
+		icon.draw_line(Vector2(11, 12 + i * 8), Vector2(33 if i < 2 else 24, 12 + i * 8), Color(0.55, 0.53, 0.62), 3.0)
+	icon.draw_polyline(PackedVector2Array([Vector2(12, 40), Vector2(17, 34), Vector2(20, 40), Vector2(26, 33), Vector2(32, 39)]), CREWS, 2.5, true)
 
 
 func _build_list() -> void:
+	if _has_contracts:
+		_list.add_child(_contracts_row())
 	var conversations: Array[Dictionary] = get_conversations()
 	if conversations.is_empty():
 		var art := Control.new()
@@ -861,56 +1025,12 @@ func _conversation_row(conversation: Dictionary) -> Button:
 
 ## Offer card shown inside the client's conversation (Chateo).
 func _offer_card(offer: Dictionary) -> PanelContainer:
-	var pending: bool = offer.get("pending", false)
-	var card := PanelContainer.new()
+	var card := ContractCard.new()
+	card.show_entry(ContractCard.OFFER, offer, currency_prefix)
 	card.name = "Offer_%s" % offer["id"]
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.set_meta(&"anim_key", "offer:%s" % offer["id"])
-	var card_style := _box(Color(0.106, 0.106, 0.141, 0.97), 4, Palette.BRAND_YELLOW, 20, 14, 16)
-	card_style.shadow_color = Color(0, 0, 0, 0.4)
-	card_style.shadow_size = 8
-	card_style.shadow_offset = Vector2(0, 4)
-	card.add_theme_stylebox_override(&"panel", card_style)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override(&"separation", 8)
-	card.add_child(box)
-	box.add_child(_label("OFERTA DE CONTRATO", 16, Palette.BRAND_YELLOW, true))
-	var summary := _label(offer["summary"], 20, Palette.TEXT, false)
-	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(summary)
-	var terms := HFlowContainer.new()   # chips wrap instead of widening the card
-	terms.add_theme_constant_override(&"h_separation", 8)
-	terms.add_theme_constant_override(&"v_separation", 6)
-	box.add_child(terms)
-	terms.add_child(_chip("Pago %s%s" % [currency_prefix, _thousands(offer["payment"])], Palette.BUTTON, Palette.OUTLINE, &"coin"))
-	terms.add_child(_chip("Entrega: %s" % offer["deadline"], Color(1, 1, 1, 0.12), Palette.TEXT, &"clock"))
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override(&"separation", 10)
-	box.add_child(buttons)
-	var reject := Button.new()
-	reject.name = "Reject"
-	reject.text = "Espera" if pending else "Rechazar"
-	reject.custom_minimum_size = Vector2(0, 54)
-	reject.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	reject.clip_text = true
-	reject.add_theme_stylebox_override(&"normal", _box(Color(0.24, 0.2, 0.3), 3, Palette.OUTLINE, 14))
-	reject.add_theme_stylebox_override(&"hover", _box(Color(0.42, 0.2, 0.26), 3, Palette.STRESS_CRITICAL, 14))
-	reject.add_theme_stylebox_override(&"pressed", _box(Color(0.3, 0.14, 0.18), 3, Palette.STRESS_CRITICAL, 14))
-	reject.add_theme_stylebox_override(&"disabled", _box(Color(0.2, 0.18, 0.25, 0.6), 3, Palette.OUTLINE, 14))
-	reject.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14))
-	var accept := Button.new()
-	accept.name = "Accept"
-	accept.text = "Enviando…" if pending else "Aceptar"
-	accept.custom_minimum_size = Vector2(0, 54)
-	accept.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	accept.clip_text = true
-	reject.disabled = pending
-	accept.disabled = pending
-	var offer_id: StringName = offer["id"]
-	accept.pressed.connect(_on_offer_pressed.bind(offer_id, true))
-	reject.pressed.connect(_on_offer_pressed.bind(offer_id, false))
-	buttons.add_child(reject)
-	buttons.add_child(accept)
+	card.accept_pressed.connect(_on_offer_pressed.bind(true))
+	card.reject_pressed.connect(_on_offer_pressed.bind(false))
 	return card
 
 
@@ -939,21 +1059,6 @@ func _label(text: String, font_size: int, color: Color, bold: bool) -> Label:
 	return label
 
 
-func _chip(text: String, bg: Color, fg: Color, icon: StringName) -> PanelContainer:
-	var chip := PanelContainer.new()
-	chip.add_theme_stylebox_override(&"panel", _box(bg, 2, Palette.OUTLINE, 12, 2, 10))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 6)
-	chip.add_child(row)
-	var glyph := Control.new()
-	glyph.custom_minimum_size = Vector2(20, 20)
-	glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	glyph.draw.connect(_draw_chip_icon.bind(glyph, icon, fg))
-	row.add_child(glyph)
-	row.add_child(_label(text, 17, fg, true))
-	return chip
-
-
 ## Round avatar with the initial; [param presence] adds the Crews status dot.
 func _avatar(sender: String, diameter: int, presence: bool = false) -> PanelContainer:
 	var avatar := PanelContainer.new()
@@ -979,18 +1084,6 @@ func _draw_back_chevron() -> void:
 	var c: Vector2 = _back.size * 0.5 + Vector2(-2, 0)
 	var ink: Color = Palette.OUTLINE if mode == &"crews" else Palette.TEXT
 	_back.draw_polyline(PackedVector2Array([c + Vector2(6, -11), c + Vector2(-6, 0), c + Vector2(6, 11)]), ink, 5.0, true)
-
-
-func _draw_chip_icon(glyph: Control, icon: StringName, ink: Color) -> void:
-	var c: Vector2 = glyph.size * 0.5
-	if icon == &"coin":
-		glyph.draw_circle(c, 9.0, Palette.OUTLINE, true, -1.0, true)
-		glyph.draw_circle(c, 7.0, Palette.BRAND_YELLOW, true, -1.0, true)
-		glyph.draw_rect(Rect2(c + Vector2(-1.5, -4), Vector2(3, 8)), Palette.OUTLINE)
-	else:
-		glyph.draw_arc(c, 8.0, 0, TAU, 24, ink, 2.5, true)
-		glyph.draw_line(c, c + Vector2(0, -5), ink, 2.5)
-		glyph.draw_line(c, c + Vector2(4, 2), ink, 2.5)
 
 
 ## App logo on the list; the contact's face inside a conversation.
@@ -1092,15 +1185,6 @@ func _box(bg: Color, border: int, border_color: Color, radius: int = 16, pad_v: 
 
 func _one_line(text: String) -> String:
 	return text.replace("\n", " ")
-
-
-func _thousands(value: int) -> String:
-	var digits: String = str(absi(value))
-	var out: String = ""
-	while digits.length() > 3:
-		out = "." + digits.right(3) + out
-		digits = digits.left(digits.length() - 3)
-	return ("-" if value < 0 else "") + digits + out
 
 
 func _focus_later(control: Variant) -> void:

@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_playground.gd" id="2_play"]
 [ext_resource type="PackedScene" path="res://game/presentation/phone/phone.tscn" id="3_phone"]
 [ext_resource type="PackedScene" path="res://game/presentation/_stubs/phone_state_stub.tscn" id="4_stub"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_contracts_stub.gd" id="5_contracts"]
 
 [node name="PhonePlayground" type="Control"]
 layout_mode = 3
@@ -34,14 +35,14 @@ grow_vertical = 2
 
 [node name="Row" type="HBoxContainer" parent="Center"]
 layout_mode = 2
-theme_override_constants/separation = 72
+theme_override_constants/separation = 40
 
 [node name="Phone" parent="Center/Row" instance=ExtResource("3_phone")]
 unique_name_in_owner = true
 layout_mode = 2
 
 [node name="Controls" type="PanelContainer" parent="Center/Row"]
-custom_minimum_size = Vector2(620, 0)
+custom_minimum_size = Vector2(560, 0)
 layout_mode = 2
 size_flags_vertical = 4
 
@@ -110,18 +111,81 @@ custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 text = "Simular: leer todo"
 
-[node name="LogTitle" type="Label" parent="Center/Row/Controls/Margin/List"]
+[node name="Contracts" type="PanelContainer" parent="Center/Row"]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Margin" type="MarginContainer" parent="Center/Row/Contracts"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
+
+[node name="List" type="VBoxContainer" parent="Center/Row/Contracts/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Center/Row/Contracts/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 36
+text = "Contratos (#135)"
+
+[node name="OpenContracts" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "Abrir la vista de contratos"
+
+[node name="FinishWork" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "Dominio: termina el trabajo"
+
+[node name="FewHours" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "Dominio: queda poco plazo"
+
+[node name="MakeLate" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "Dominio: vence el plazo"
+
+[node name="ClearFinished" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "Dominio: quitar terminados"
+
+[node name="LogTitle" type="Label" parent="Center/Row/Contracts/Margin/List"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 text = "Intenciones y llamadas"
 
-[node name="IntentLog" type="Label" parent="Center/Row/Controls/Margin/List"]
+[node name="IntentLog" type="Label" parent="Center/Row/Contracts/Margin/List"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 260)
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 18
 autowrap_mode = 3
+clip_text = true
+max_lines_visible = 10
 
 [node name="PhoneStateStub" parent="." instance=ExtResource("4_stub")]
+answer_delay = 0.8
+
+[node name="ContractsStub" type="Node" parent="."]
+script = ExtResource("5_contracts")
 answer_delay = 0.8

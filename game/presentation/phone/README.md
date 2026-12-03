@@ -10,6 +10,8 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 | `apps/crews/crews_app.tscn` | Interna: Crews (#14), mensajes del equipo. |
 | `apps/chateo/chateo_app.tscn` | Interna: Chateo (#14), conversaciones con clientes y ofertas dentro. |
 | `apps/chat/scripts/chat_app.gd` | Script común de Crews y Chateo. |
+| `apps/contracts/contracts_view.tscn` | Interna y reutilizable: lista de ofertas y proyectos (#135). `contract_card.gd` es la tarjeta, también usada en la conversación de Chateo. |
+| `scripts/phone_contracts_stub.gd` | Solo playground y pruebas: contratos simulados (#116). |
 | `scripts/phone_notification_banner.gd` | Interno: aviso emergente que baja desde arriba al llegar un mensaje u oferta. |
 | `apps/scrolltok/scrolltok_app.tscn` | Interna: feed de ScrollTok (#16), clips dibujados de relleno. |
 | `apps/stopify/stopify_app.tscn` | Interna: reproductor Stopify (#16), solo interfaz, sin audio. |
@@ -63,6 +65,14 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 - **Sonido:** `notification_sound` sigue **vacío a propósito** hasta que R5 cierre la licencia de audio (#16 / #25).
 - **Moneda:** `currency_prefix = "$ "` `# PROVISIONAL (R5: nombre de la moneda)`.
 
+## Contratos (#135)
+
+- **Vista reutilizable** `apps/contracts/contracts_view.tscn`: recibe `set_entries(ofertas, proyectos)` y emite `accept_requested`, `reject_requested`, `delivery_requested`, `cancel_requested`. No sabe qué app la contiene. El celular la coloca en la app de `contracts_app` (`&"chateo"` `# PROVISIONAL (R5: #144)`): una fila fija «Contratos» arriba de la lista. Para moverla a Crews, como pide el GDD, basta `contracts_app = &"crews"`.
+- **Ocho datos** en cada tarjeta: cliente, brief, pago, entrega, trabajo, calidad esperada, dificultad y estado. Lo que no llega se ve como «—». La oferta dentro de la conversación usa la misma tarjeta.
+- **Acciones según el estado recibido** (GDD, tabla 13): oferta → Aceptar / Rechazar; activo → Cancelar; listo → Entregar y Cancelar; atrasado → Cancelar; los demás, ninguna. Cancelar pide confirmación (Atrás la cierra). Toda petición queda en «Enviando…» hasta `set_contract_state`, un `show_contract` con otro estado o `remove_contract`.
+- **Aviso de plazo:** `set_contract_hours_left` por debajo de `deadline_warning_hours` (6 h `# PROVISIONAL (R5)`) saca un aviso una sola vez y marca «Vence pronto». Si el celular está silenciado u oculto, espera. Al pulsarlo se abre la vista.
+- Fuera de alcance: negociar, asignar, y la penalización o recuperación de un proyecto atrasado.
+
 ## ScrollTok y Stopify (#16)
 
 - **ScrollTok:** parado muestra un clip atenuado y el botón amarillo «Empezar a scrollear» → `scrolltok_start_requested` (queda «Cargando…» hasta `set_scrolltok_active(true)`). En marcha: barra de progreso del clip, avance solo cada `clip_seconds` (5 s `# PROVISIONAL (R5)`), rueda / flecha abajo / deslizar hacia arriba pasan al siguiente, columna lateral como la del feed real (avatar, me gusta, comentarios, guardar y compartir con su cantidad, disco de música). No hay botón «Parar»: salir de la app (Atrás / Inicio / Cerrar) emite `scrolltok_stop_requested` (una sola vez por sesión). Los clips son relleno satírico original dibujado con formas `# PROVISIONAL (R5: contenido de ScrollTok)`. Sin efectos: la dopamina es de R2.
@@ -80,6 +90,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 ```bash
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_phone.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_chat_apps.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_contracts_view.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/phone/tests/test_scrolltok_stopify.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/_stubs/tests/test_phone_state_stub.gd
 ```
