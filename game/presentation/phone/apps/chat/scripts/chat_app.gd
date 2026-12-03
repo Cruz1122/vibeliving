@@ -63,6 +63,7 @@ const TeamView = preload("res://game/presentation/phone/apps/team/scripts/team_v
 const MEETINGS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/meetings/meetings_view.tscn")
 const MeetingsView = preload("res://game/presentation/phone/apps/meetings/scripts/meetings_view.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const ChangeRequestCard = preload("res://game/presentation/phone/apps/crews/scripts/change_request_card.gd")
 const CREWS := Color(0.357, 0.373, 0.78)        # 5B5FC7, the Crews icon
 const CHATEO := Color(0.13, 0.72, 0.79)         # 22B8C9, the Chateo icon
@@ -663,8 +664,8 @@ func _build() -> void:
 	for state in [&"normal", &"hover", &"pressed", &"focus"]:
 		var style: StyleBoxFlat
 		if mode == &"crews":
-			style = _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), 3 if state != &"focus" else 4,
-				Palette.BRAND_YELLOW if state == &"focus" else Palette.OUTLINE, 26, 0, 0)
+			style = FocusRing.ring(26, true) if state == &"focus" else _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), 3,
+				Palette.OUTLINE, 26, 0, 0)
 		elif state == &"focus":
 			style = _focus_box(26)
 		else:
@@ -988,7 +989,7 @@ func _refresh_replies(in_chat: bool) -> void:
 			elif state == &"disabled" and not chosen:
 				bg = Color(fill, fill.a * 0.5)
 			button.add_theme_stylebox_override(state, _box(bg, 3 if crews else 1, Palette.OUTLINE if crews else Palette.PANEL_BORDER, radius, 6, 14))
-		button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, radius, 6, 14) if crews else _focus_box(radius, 6, 14))
+		button.add_theme_stylebox_override(&"focus", FocusRing.ring(radius, true) if crews else _focus_box(radius, 6, 14))
 		for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
 			button.add_theme_color_override(color_name, ink if not (color_name == &"font_disabled_color" and not chosen) else Color(ink, 0.5))
 		button.add_theme_font_size_override(&"font_size", 19)
@@ -1218,7 +1219,7 @@ func _meetings_row() -> Button:
 		var style := _box(bg, 3, Palette.OUTLINE, 14 if crews else 0, 0, 0)
 		style.border_width_left = 10
 		row.add_theme_stylebox_override(state, style)
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14 if crews else 0, 0, 0))
+	row.add_theme_stylebox_override(&"focus", FocusRing.inside(row.get_theme_stylebox(&"normal") as StyleBoxFlat))
 	row.pressed.connect(open_meetings)
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1274,7 +1275,7 @@ func _team_row() -> Button:
 		elif state == &"pressed":
 			bg = bg.darkened(0.15)
 		row.add_theme_stylebox_override(state, _box(bg, 3, Palette.OUTLINE, 14 if crews else 0, 0, 0))
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14 if crews else 0, 0, 0))
+	row.add_theme_stylebox_override(&"focus", FocusRing.inside(row.get_theme_stylebox(&"normal") as StyleBoxFlat) if crews else _focus_box(0))
 	row.pressed.connect(open_team)
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1335,7 +1336,7 @@ func _contracts_row() -> Button:
 		elif state == &"pressed":
 			bg = bg.darkened(0.12)
 		row.add_theme_stylebox_override(state, _box(bg, 3, Palette.OUTLINE, 14 if crews else 0, 0, 0))
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Color.WHITE if not crews else CREWS, 14 if crews else 0, 0, 0))
+	row.add_theme_stylebox_override(&"focus", FocusRing.inside(row.get_theme_stylebox(&"normal") as StyleBoxFlat))
 	row.pressed.connect(open_contracts)
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1919,7 +1920,7 @@ func _conversation_row(conversation: Dictionary) -> Button:
 			style.border_width_bottom = 2
 			style.border_color = _t["row_border"]
 		row.add_theme_stylebox_override(state, style)
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14, 0, 0) if crews else _focus_box(0))
+	row.add_theme_stylebox_override(&"focus", FocusRing.inside(row.get_theme_stylebox(&"normal") as StyleBoxFlat) if crews else _focus_box(0))
 	row.pressed.connect(open_conversation.bind(sender))
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

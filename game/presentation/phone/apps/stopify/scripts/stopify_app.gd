@@ -11,6 +11,7 @@ signal play_requested(track_index: int)
 signal pause_requested()
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const GREEN := Color(0.298, 0.765, 0.353)   # 4CC35A, the Stopify icon
 const ROW_HEIGHT := 76.0
 
@@ -218,10 +219,7 @@ func _track_row(i: int) -> Button:
 		row.add_theme_stylebox_override(state, _row_box(fill, current))
 	row.add_theme_stylebox_override(&"hover", _row_box(Color(1, 1, 1, 0.12), current))
 	row.add_theme_stylebox_override(&"pressed", _row_box(Color(1, 1, 1, 0.18), current))
-	var focus := _row_box(Color(0, 0, 0, 0), false)
-	focus.border_color = Palette.BRAND_YELLOW
-	focus.set_border_width_all(4)
-	row.add_theme_stylebox_override(&"focus", focus)
+	row.add_theme_stylebox_override(&"focus", FocusRing.ring(16))
 	row.pressed.connect(_on_row_pressed.bind(i))
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -323,12 +321,13 @@ func _row_box(fill: Color, current: bool) -> StyleBoxFlat:
 
 
 func _style_round(button: Button, color: Color, radius: int) -> void:
-	for state in [&"normal", &"hover", &"pressed", &"disabled", &"focus"]:
+	for state in [&"normal", &"hover", &"pressed", &"disabled"]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = color.lightened(0.12) if state == &"hover" else (color.darkened(0.15) if state == &"pressed" else color)
 		if state == &"disabled":
 			box.bg_color = color.darkened(0.45)
 		box.set_corner_radius_all(radius)
 		box.set_border_width_all(4)
-		box.border_color = Palette.BRAND_YELLOW if state == &"focus" else Palette.OUTLINE
+		box.border_color = Palette.OUTLINE
 		button.add_theme_stylebox_override(state, box)
+	button.add_theme_stylebox_override(&"focus", FocusRing.ring(radius))

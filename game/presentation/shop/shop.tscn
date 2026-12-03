@@ -1,13 +1,11 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/shop/scripts/shop.gd" id="2_shop"]
-[ext_resource type="FontVariation" path="res://game/presentation/menus/assets/fonts/fredoka_bold.tres" id="3_font"]
 [ext_resource type="PackedScene" path="res://game/presentation/shop/scenes/hold_button.tscn" id="4_hold"]
 [ext_resource type="Script" path="res://game/presentation/shop/scripts/shop_icon.gd" id="5_icon"]
 
 [sub_resource type="Theme" id="world_text"]
-BoldLabel/fonts/font = ExtResource("3_font")
 Label/colors/font_shadow_color = Color(0.106, 0.078, 0.176, 0.6)
 Label/constants/shadow_offset_x = 0
 Label/constants/shadow_offset_y = 2

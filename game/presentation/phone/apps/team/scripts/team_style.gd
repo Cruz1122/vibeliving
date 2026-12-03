@@ -3,6 +3,7 @@ extends RefCounted
 ## ids come from the phone contract; nothing here is a game rule.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const DASH := "—"
 
 ## Crews look (light corporate), the app that hosts the team view (OQ-14).
@@ -153,7 +154,7 @@ static func button(node_name: String, text: String, kind: StringName, parent: Co
 	node.add_theme_stylebox_override(&"hover", box(fill.lightened(0.12), 3, edge, 12, 4, 10))
 	node.add_theme_stylebox_override(&"pressed", box(fill.darkened(0.12), 3, edge, 12, 4, 10))
 	node.add_theme_stylebox_override(&"disabled", box(LOCKED, 3, Color(Palette.OUTLINE, 0.45), 12, 4, 10))
-	node.add_theme_stylebox_override(&"focus", box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 12, 4, 10))
+	node.add_theme_stylebox_override(&"focus", FocusRing.ring(12, true))   # white Crews cards
 	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_hover_pressed_color"]:
 		node.add_theme_color_override(color_name, ink)
 	node.add_theme_color_override(&"font_disabled_color", MUTED)
