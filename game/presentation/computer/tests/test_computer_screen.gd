@@ -4,7 +4,12 @@ extends SceneTree
 
 const ScreenScene: PackedScene = preload("res://game/presentation/computer/computer_screen.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/computer/computer_playground.tscn")
+const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
+const TowerApp = preload("res://game/presentation/computer/scripts/control_tower_app.gd")
+const ToolIconScript = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 const SCREEN := Vector2(1600, 1000)
+const LEVEL_NAMES: PackedStringArray = ["I", "II", "III", "IV"]
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
 var _failures: int = 0
 
@@ -26,9 +31,19 @@ func _initialize() -> void:
 	await _test_reduce_motion()
 	await _test_close()
 	await _test_tool_level()
+	await _test_tool_styles_palette()
+	await _test_zone_flat_green()
 	await _test_layout()
 	await _test_contrast()
+	await _test_dashboard_contrast()
 	await _test_playground_ten_attempts()
+	await _test_playground_level_selector()
+	await _test_zone_resize_animated()
+	await _test_zone_resize_reduce_motion()
+	await _test_elucubration()
+	await _test_elucubration_styles()
+	await _test_playground_zone_rule()
+	await _test_playground_elucubration()
 	if _failures == 0:
 		print("PASS test_computer_screen")
 	quit(1 if _failures > 0 else 0)
@@ -515,30 +530,265 @@ func _test_tool_level() -> void:
 	var screen: Control = await _session()
 	var app: Control = screen.get_node("%ControlTowerApp")
 	screen.set_progress(0.5)
+	screen.set_quality(0.7)
+	var bar: Control = screen.get_node("%TimingBar")
+	bar.advance(0.6)
+	_press(KEY_ENTER)
+	screen.show_attempt_result(true)
+	bar.advance(0.3)
+	await process_frame
 	var parts: int = app.get_part_count()
 	var shown: int = app.get_revealed_count()
+	var nodes: Array[Node] = screen.find_children("*", "", true, false)
+	var frame: StyleBox = screen.get_node("Center/Monitor/Frame").get_theme_stylebox(&"panel")
+	var monitor_size: Vector2 = screen.get_node("%Monitor").size
+	var state: Array = _session_state(screen)
 	var names: Array[String] = []
 	var texts: Array[String] = []
-	for level in 4:
+	var icons: Array[int] = []
+	for level in [1, 2, 3, 0]:
 		screen.set_tool_level(level)
 		await process_frame
 		names.append(screen.get_node("%ToolLabel").text)
 		texts.append(_all_text(app))
+		icons.append(screen.get_node("%ToolIcon").level)
 		_check(app.get_part_count() == parts and app.get_revealed_count() == shown, "level %d keeps structure and progress" % level)
+		_check(screen.find_children("*", "", true, false) == nodes, "level %d: same nodes, the scene is not rebuilt" % level)
+		_check(screen.get_node("Center/Monitor/Frame").get_theme_stylebox(&"panel") == frame, "level %d: the computer (frame) does not change" % level)
+		_check(screen.get_node("%Monitor").size == monitor_size, "level %d: same monitor size" % level)
+		_check(_session_state(screen) == state, "level %d: the vibecoding session is untouched %s vs %s" % [level, _session_state(screen), state])
 	_check(names[0] != names[1] and names[1] != names[2] and names[2] != names[3], "each tool shows its name")
+	_check(icons == [1, 2, 3, 0], "each tool shows its own icon, got %s" % [icons])
 	_check(texts[0] == texts[1] and texts[1] == texts[2] and texts[2] == texts[3], "the content is the same in the four tools")
 	screen.set_tool_level(9)
 	_check(screen.get_tool_level() == 3, "level clamped")
 	_check(screen.is_session_running(), "changing the tool does not stop the session")
+	_check(ToolStyles.CONTINGENCY_LEVEL == 0, "contingency uses the level I look")
 	screen.free()
 
 
+## Everything of the session that a tool change must keep.
+func _session_state(screen: Control) -> Array:
+	var bar: Control = screen.get_node("%TimingBar")
+	return [screen.get_progress(), screen.get_quality(), screen.get_zone(), screen.is_session_running(),
+		screen.get_feedback(), screen.get_contract_id(), bar.get_indicator_position(), bar.get_crossing_index(),
+		bar.get_mark_state(), bar.get_mark_position(), bar.is_attempt_spent(), screen.get_node("%HintLabel").text]
+
+
+## Team comment of 2/12 ("spam de colores", "mucho contraste"): the four styles use
+## only the short palette of the theme. Each tool keeps one identity that is not a
+## color (font, badge, sparkles, corners), so they still differ at a glance.
+func _test_tool_styles_palette() -> void:
+	_check(ToolStyles.LEVELS.size() == 4, "four tool styles")
+	for level in 4:
+		var tool: Dictionary = ToolStyles.LEVELS[level]
+		var name: String = LEVEL_NAMES[level]
+		var colors: Dictionary = tool["dashboard"]
+		var off: Array = []
+		for key: StringName in colors:
+			if not _in_palette(colors[key]):
+				off.append(key)
+		for stop: Color in tool["look"]["background"]:
+			if not _in_palette(stop):
+				off.append("background %s" % stop)
+		if not _in_palette(tool["look"]["sidebar"]):
+			off.append("sidebar")
+		for key in ["chrome", "dock", "dock_line"]:
+			if not _in_palette(tool[key]):
+				off.append(key)
+		_check(off.is_empty(), "%s: every interface color is from the palette, off: %s" % [name, off])
+		_check(tool["look"]["sidebar"] is Color, "%s: plain sidebar" % name)
+		_check(tool["timing"] == ToolStyles.LEVELS[0]["timing"], "%s: the timing bar is the same at every level" % name)
+	# GDD table 10 / VIB-020, sober: I light, II dark, III and IV soft purple gradients.
+	var backgrounds: Array = []
+	for level in 4:
+		backgrounds.append(ToolStyles.LEVELS[level]["look"]["background"])
+	_check(backgrounds[0].size() == 1 and _luminance(backgrounds[0][0]) > 0.75, "I is light and plain (GDD table 10)")
+	_check(backgrounds[1].size() == 1 and _luminance(backgrounds[1][0]) < 0.03, "II is dark and plain (GDD table 10)")
+	_check(backgrounds[2].size() >= 2 and backgrounds[3].size() >= 2, "III and IV have a gradient (GDD table 10)")
+	_check(_spread(backgrounds[3]) > _spread(backgrounds[2]), "the gradient of IV is more intense than the one of III")
+	for level in [2, 3]:
+		for stop: Color in backgrounds[level]:
+			_check(stop.h > 0.68 and stop.h < 0.80 and stop.s < 0.5, "%s: gradient stop %s is a soft purple (h %.2f s %.2f), no rainbow" % [LEVEL_NAMES[level], stop, stop.h, stop.s])
+	_check(ToolStyles.LEVELS[1]["mono"] and not ToolStyles.LEVELS[0]["mono"] and not ToolStyles.LEVELS[2]["mono"] and not ToolStyles.LEVELS[3]["mono"], "only II uses the terminal font")
+	_check(ToolStyles.LEVELS[3]["look"]["sparkles"] and not ToolStyles.LEVELS[2]["look"]["sparkles"], "only IV looks over-generated")
+	var badges: Array[bool] = []
+	var identities: Array = []
+	for level in 4:
+		var tool: Dictionary = ToolStyles.LEVELS[level]
+		badges.append(tool["look"]["badge"])
+		identities.append([tool["mono"], tool["look"]["badge"], tool["look"]["sparkles"], tool["look"]["radius"]])
+	_check(badges == [false, false, true, true], "the AI-Powered badge from level III on (VIB-020)")
+	for a in 4:
+		for b in range(a + 1, 4):
+			_check(identities[a] != identities[b], "%s and %s differ by something else than color" % [LEVEL_NAMES[a], LEVEL_NAMES[b]])
+
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	var app: Control = screen.get_node("%ControlTowerApp")
+	var bar: Control = screen.get_node("%TimingBar")
+	for level in 4:
+		screen.set_tool_level(level)
+		await process_frame
+		var name: String = LEVEL_NAMES[level]
+		var gradient: bool = backgrounds[level].size() > 1
+		_check((app.get_theme_stylebox(&"panel") is StyleBoxTexture) == gradient, "level %s paints its background %s" % [name, "with a gradient" if gradient else "plain"])
+		_check((screen.get_node("%Monitor").theme != null) == ToolStyles.LEVELS[level]["mono"], "level %s font" % name)
+		_check(app.find_child("Badge", true, false).visible == badges[level], "level %s badge shown: %s" % [name, badges[level]])
+		var off: Array = _off_palette(screen.get_node("%Monitor"))
+		_check(off.is_empty(), "level %s: every color painted on the monitor is from the palette, off: %s" % [name, off])
+	for cue: StringName in bar.MARK_COLORS:
+		_check(_in_palette(bar.MARK_COLORS[cue]), "mark %s is from the palette" % cue)
+	for state: StringName in screen.RESULT_COLORS:
+		_check(_in_palette(screen.RESULT_COLORS[state]), "result text '%s' is from the palette" % state)
+	for color in [ToolIconScript.INK, ToolIconScript.INK_MUTED, ToolIconScript.INK_DARK]:
+		_check(_in_palette(color), "tool icon ink %s is from the palette" % color)
+	# The flash of both results.
+	bar.advance(0.2)
+	_press(KEY_ENTER)
+	screen.show_attempt_result(true)
+	var flash: Panel = screen.get_node("%Flash")
+	_check(_off_palette(flash).is_empty(), "the hit flash is from the palette: %s" % [_off_palette(flash)])
+	bar.advance(2.0)
+	_press(KEY_ENTER)
+	screen.show_attempt_result(false)
+	_check(_off_palette(flash).is_empty(), "the miss flash is from the palette: %s" % [_off_palette(flash)])
+	screen.free()
+
+
+## Short palette of the interface (theme/scripts/palette.gd, decision of 2/12), plus
+## TRACK and OUTLINE of the bars. Alpha does not count: a palette color made
+## translucent is still that color.
+func _in_palette(color: Color) -> bool:
+	if color.a <= 0.0:
+		return true
+	for allowed: Color in [Palette.BACKGROUND, Palette.PANEL, Palette.PANEL_BORDER, Palette.BUTTON,
+			Palette.BUTTON_HOVER, Palette.BUTTON_PRESSED, Palette.ACCENT, Palette.TEXT, Palette.TEXT_MUTED,
+			Palette.TRACK, Palette.OUTLINE] + ToolStyles.SURFACES:
+		if absf(color.r - allowed.r) < 0.003 and absf(color.g - allowed.g) < 0.003 and absf(color.b - allowed.b) < 0.003:
+			return true
+	return false
+
+
+## Colors under [param node] that are not from the palette: style boxes, text colors,
+## the fills of the GradientPanels and the title. A StyleBoxTexture (a gradient) is
+## reported as well.
+func _off_palette(node: Node) -> Array:
+	var off: Array = []
+	for item in [node] + node.find_children("*", "Control", true, false):
+		var control: Control = item
+		if not control.is_visible_in_tree():
+			continue
+		for box_name in [&"panel", &"normal", &"hover", &"pressed", &"fill", &"background"]:
+			if not control.has_theme_stylebox_override(box_name):
+				continue
+			var box: StyleBox = control.get_theme_stylebox(box_name)
+			if box is StyleBoxTexture:
+				# Only the dashboard background of III and IV may be a gradient.
+				var texture: GradientTexture2D = (box as StyleBoxTexture).texture as GradientTexture2D
+				if not control.name.begins_with("ControlTowerApp") or texture == null:
+					off.append("%s/%s gradient" % [control.name, box_name])
+				else:
+					for color: Color in texture.gradient.colors:
+						if not _in_palette(color):
+							off.append("%s/%s gradient %s" % [control.name, box_name, color])
+			elif box is StyleBoxFlat:
+				var flat: StyleBoxFlat = box
+				if flat.draw_center and not _in_palette(flat.bg_color):
+					off.append("%s/%s %s" % [control.name, box_name, flat.bg_color])
+				if flat.get_border_width_min() > 0 or flat.border_width_top > 0 or flat.border_width_right > 0:
+					if not _in_palette(flat.border_color):
+						off.append("%s/%s border %s" % [control.name, box_name, flat.border_color])
+		if control.has_theme_color_override(&"font_color") and not _in_palette(control.get_theme_color(&"font_color")):
+			off.append("%s text %s" % [control.name, control.get_theme_color(&"font_color")])
+		if control.has_method(&"get_fill"):
+			for color: Color in control.get_fill():
+				if not _in_palette(color):
+					off.append("%s fill %s" % [control.name, color])
+			if control.get_fill().size() > 1:
+				off.append("%s gradient fill" % control.name)
+		if control.get(&"color_start") is Color:
+			for color: Color in [control.get(&"color_start"), control.get(&"color_end")]:
+				if not _in_palette(color):
+					off.append("%s title %s" % [control.name, color])
+	return off
+
+
+## The zone is plain green at every level (comment of 2/12): one flat color, the
+## action green of the palette. No stripes, no gradient, no shader, no shimmer: the
+## color does not change with time nor while the width slides. Only its edges and its
+## label mark it besides the color. The diagonal hatch exists only under elucubration
+## (violet RUMINATION, decision of the team), covering the whole bar.
+func _test_zone_flat_green() -> void:
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	await process_frame
+	var bar: Control = screen.get_node("%TimingBar")
+	_check(bar.get_zone_hatch().is_empty(), "the normal zone has no hatch pattern")
+	for level in 4:
+		screen.set_tool_level(level)
+		var name: String = LEVEL_NAMES[level]
+		var style: Dictionary = ToolStyles.LEVELS[level]["timing"]
+		_check(style[&"zone"] == Palette.BUTTON, "%s: the zone is the action green of the palette, got %s" % [name, style[&"zone"]])
+		_check(not style.has(&"hatch"), "%s: the zone style has no hatch color" % name)
+		_check(bar.get_zone_hatch().is_empty(), "%s: no hatch on the normal zone" % name)
+		_check(bar.get_zone_color() == Palette.BUTTON, "%s: the painted zone is Palette.BUTTON" % name)
+		_check(_shaders_in(bar).is_empty() and bar.material == null, "%s: no material or shader on the bar" % name)
+		# The color is the same along time and while the width slides.
+		var colors: Array[Color] = []
+		for step in 4:
+			bar.advance(0.37)
+			await process_frame
+			colors.append(bar.get_zone_color())
+		screen.set_zone(0.17 if level % 2 == 0 else 0.2)
+		_check(bar.is_zone_animating(), "%s: the width slides" % name)
+		for step in 3:
+			await create_timer(0.05).timeout
+			colors.append(bar.get_zone_color())
+		var same: bool = true
+		for color in colors:
+			same = same and color == Palette.BUTTON
+		_check(same, "%s: no shimmer, the zone stays %s over time and while sliding" % [name, Palette.BUTTON])
+		_check(bar.get_zone_hatch().is_empty(), "%s: no hatch after the slide either" % name)
+		# Elucubration: violet with its hatch; back to flat green when it ends.
+		screen.set_elucubration_active(true)
+		var hatch: PackedVector2Array = bar.get_zone_hatch()
+		_check(bar.get_zone_color() == Palette.RUMINATION and hatch.size() >= 40, "%s: elucubration is violet with a hatch (%d points)" % [name, hatch.size()])
+		var track: Rect2 = bar.get_track_rect().grow(0.5)
+		var inside: bool = true
+		for point in hatch:
+			inside = inside and track.has_point(point)
+		_check(inside, "%s: the elucubration hatch stays inside the bar" % name)
+		screen.set_elucubration_active(false)
+		_check(bar.get_zone_color() == Palette.BUTTON and bar.get_zone_hatch().is_empty(), "%s: after elucubration the zone is flat green again" % name)
+	_check(_shaders_in(screen).is_empty(), "no shader anywhere on the computer screen")
+	screen.free()
+
+
+## Every CanvasItem under [param node] (itself included) that has a ShaderMaterial.
+func _shaders_in(node: Node) -> Array[Node]:
+	var found: Array[Node] = []
+	for item in [node] + node.find_children("*", "CanvasItem", true, false):
+		if item is CanvasItem and (item as CanvasItem).material is ShaderMaterial:
+			found.append(item)
+	return found
+
+
 func _test_layout() -> void:
+	var cases: Array = []
 	for host_size: Vector2 in [Vector2(1600, 1000), Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
+		cases.append([host_size, 0])
+	for level in [1, 2, 3]:
+		cases.append([Vector2(1920, 1080), level])
+	cases.append([Vector2(2520, 1080), 1])
+	cases.append([Vector2(1920, 1200), 3])
+	for case: Array in cases:
+		var host_size: Vector2 = case[0]
 		var host := Control.new()
 		host.size = host_size
 		root.add_child(host)
 		var screen: Control = _make()
+		screen.set_tool_level(case[1])
 		host.add_child(screen)
 		screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		screen.set_contract(&"c1", "INVERSIONES Y COBRANZAS DEL CARIBE S.A.S.", "Portal de recobros con un nombre larguísimo que no acaba nunca", "viernes 18:00")
@@ -570,18 +820,65 @@ func _test_layout() -> void:
 
 
 func _test_contrast() -> void:
+	# WCAG 2.1: 3:1 for graphics (1.4.11), 4.5:1 for text (1.4.3). The figures are printed.
 	var screen: Control = await _session()
 	var bar: Control = screen.get_node("%TimingBar")
-	var dock: StyleBoxFlat = screen.get_node("%Dock").get_theme_stylebox(&"panel")
-	_check(is_equal_approx(dock.bg_color.a, 1.0), "the bar sits on an opaque dock, whatever the dashboard shows")
-	_check(_contrast(bar.ZONE_COLOR, bar.TRACK_COLOR) >= 3.0, "zone over track")
-	_check(_contrast(bar.INDICATOR_COLOR, bar.TRACK_COLOR) >= 4.5, "indicator over track")
-	_check(_contrast(bar.INDICATOR_OUTLINE, bar.ZONE_COLOR) >= 4.5, "indicator outline over zone")
-	_check(_contrast(bar.INDICATOR_SPENT_COLOR, bar.TRACK_COLOR) >= 3.0, "spent indicator over track")
-	_check(_contrast(bar.BORDER_COLOR, dock.bg_color) >= 3.0, "bar border over dock")
-	var app_bg: StyleBoxFlat = screen.get_node("%ControlTowerApp").get_theme_stylebox(&"panel")
-	_check(_contrast(app_bg.bg_color, dock.bg_color) >= 3.0, "dock over dashboard")
+	for level in 4:
+		screen.set_tool_level(level)
+		var name: String = LEVEL_NAMES[level]
+		var dock: StyleBoxFlat = screen.get_node("%Dock").get_theme_stylebox(&"panel")
+		var s: Dictionary = bar.get_style()
+		_check(is_equal_approx(dock.bg_color.a, 1.0) and is_equal_approx(s[&"track"].a, 1.0), "%s: the bar sits on an opaque dock, whatever the dashboard shows" % name)
+		var figures: Dictionary = {
+			"zona/pista": [_contrast(s[&"zone"], s[&"track"]), 3.0],
+			"borde de zona/pista": [_contrast(s[&"zone_edge"], s[&"track"]), 3.0],
+			"cursor/pista": [_contrast(s[&"indicator"], s[&"track"]), 4.5],
+			"contorno del cursor/zona": [_contrast(s[&"indicator_outline"], s[&"zone"]), 4.5],
+			"contorno/cursor": [_contrast(s[&"indicator_outline"], s[&"indicator"]), 4.5],
+			"cursor gastado/pista": [_contrast(s[&"indicator_spent"], s[&"track"]), 3.0],
+			"marco de la barra/dock": [_contrast(s[&"border"], dock.bg_color), 3.0],
+			"texto de la zona/dock": [_contrast(s[&"label"], dock.bg_color), 4.5],
+		}
+		for cue: StringName in bar.MARK_COLORS:
+			figures["marca %s/dock" % cue] = [_contrast(bar.MARK_COLORS[cue], dock.bg_color), 3.0]
+		var line: PackedStringArray = []
+		for key: String in figures:
+			var pair: Array = figures[key]
+			line.append("%s %.1f" % [key, pair[0]])
+			_check(pair[0] >= pair[1], "%s: %s %.2f < %.1f" % [name, key, pair[0], pair[1]])
+		print("contraste barra %s: %s" % [name, ", ".join(line)])
 	screen.free()
+
+
+## Texts of the dashboard over their real surface, translucent cards composed over
+## every stop of the background gradient.
+func _test_dashboard_contrast() -> void:
+	for level in 4:
+		var name: String = LEVEL_NAMES[level]
+		var c: Dictionary = ToolStyles.LEVELS[level]["dashboard"]
+		var look: Dictionary = ToolStyles.LEVELS[level]["look"]
+		var worst: Dictionary = {}
+		for stop: Color in look["background"]:
+			var card: Color = _over(c[&"card"], stop)
+			_worst(worst, "texto/tarjeta", _contrast(c[&"ink"], card))
+			_worst(worst, "texto tenue/tarjeta", _contrast(c[&"ink_muted"], card))
+			_worst(worst, "positivo/tarjeta", _contrast(c[&"positive"], card))
+			_worst(worst, "texto/fondo", _contrast(c[&"bg_ink"], stop))
+			_worst(worst, "título/fondo", minf(_contrast(c[&"title_start"], stop), _contrast(c[&"title_end"], stop)))
+			var side: Color = _over(look["sidebar"], stop)
+			_worst(worst, "menú/lateral", _contrast(c[&"side_ink"], side))
+			_worst(worst, "menú tenue/lateral", _contrast(c[&"side_muted"], side))
+			_worst(worst, "menú elegido", _contrast(c[&"side_accent"], side))
+			_worst(worst, "borde del menú elegido", _contrast(c[&"side_selected"], side))
+		_worst(worst, "letra del logo", _contrast(c[&"logo_ink"], c[&"brand"]))
+		_worst(worst, "insignia", _contrast(c[&"badge_ink"], c[&"badge"]))
+		_worst(worst, "botón Ver", _contrast(c[&"on_button"], c[&"button"]))
+		var limits: Dictionary = {"positivo/tarjeta": 3.0, "título/fondo": 3.0, "letra del logo": 3.0, "borde del menú elegido": 3.0}
+		var line: PackedStringArray = []
+		for key: String in worst:
+			line.append("%s %.1f" % [key, worst[key]])
+			_check(worst[key] >= limits.get(key, 4.5), "%s: %s %.2f" % [name, key, worst[key]])
+		print("contraste tablero %s: %s" % [name, ", ".join(line)])
 
 
 func _test_playground_ten_attempts() -> void:
@@ -617,7 +914,292 @@ func _test_playground_ten_attempts() -> void:
 	playground.free()
 
 
+## Level selector I-IV, and the texture of the monitor is the same object at every
+## level (diegetic_screens.md invariant 2: R3 keeps it in its material).
+func _test_playground_level_selector() -> void:
+	var playground: Control = PlaygroundScene.instantiate()
+	root.add_child(playground)
+	await process_frame
+	var screen: Control = playground.get_node("%ComputerScreen")
+	var texture: Texture2D = playground.get_screen_texture()
+	_check(texture is ViewportTexture, "the monitor texture comes from its SubViewport")
+	var buttons: Array[Node] = playground.get_node("%LevelButtons").get_children()
+	_check(buttons.size() == 4, "one button per tool level")
+	var captions: Array[String] = []
+	for button: Button in buttons:
+		captions.append(button.text)
+	_check(captions == ["I", "II", "III", "IV"], "the selector reads I-IV, got %s" % [captions])
+	var progress: float = screen.get_progress()
+	var contract: StringName = screen.get_contract_id()
+	for level in [3, 1, 2, 0]:
+		(buttons[level] as Button).pressed.emit()
+		await process_frame
+		_check(screen.get_tool_level() == level, "button %s selects level %d" % [captions[level], level])
+		_check((buttons[level] as Button).button_pressed, "button %s shows the selected level" % captions[level])
+		_check(playground.get_screen_texture() == texture, "level %d: the screen texture is the same instance" % level)
+		_check(playground.get_node("%ToolName").text == ToolStyles.LEVELS[level]["name"], "the playground names the tool")
+	_check(is_equal_approx(screen.get_progress(), progress) and screen.get_contract_id() == contract, "the selector only changes the look")
+	playground.free()
+
+
+## A new width slides from the old one to the received one; the place stays.
+func _test_zone_resize_animated() -> void:
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	await process_frame
+	var bar: Control = screen.get_node("%TimingBar")
+	_check(screen.zone_resize_seconds > 0.0 and screen.zone_resize_seconds <= 0.5, "the resize is short (%.2f s)" % screen.zone_resize_seconds)
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.2), "the first zone is painted at once")
+	screen.zone_resize_seconds = 0.4
+	screen.set_zone(0.17)
+	_check(is_equal_approx(_width(screen.get_zone()), 0.17), "the received width is accepted at once")
+	_check(bar.get_zone_text() == "Zona de acierto: 17 %", "the label reads the new width at once, got '%s'" % bar.get_zone_text())
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.2) and bar.is_zone_animating(), "the painted width starts from the old one")
+	await create_timer(0.15).timeout
+	var mid: Vector2 = bar.get_painted_zone()
+	_check(_width(mid) < 0.2 - 0.001 and _width(mid) > 0.17 + 0.001, "half way the painted width is between 20 and 17 %%, got %.4f" % _width(mid))
+	_check(is_equal_approx((mid.x + mid.y) * 0.5, 0.5), "the zone shrinks around its place, center %.4f" % ((mid.x + mid.y) * 0.5))
+	await create_timer(0.4).timeout
+	var track: Rect2 = bar.get_track_rect()
+	_check(not bar.is_zone_animating(), "the resize ends")
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.17), "the painted width ends on the received one, got %.4f" % _width(bar.get_painted_zone()))
+	_check(absf(bar.get_zone_rect().size.x / track.size.x - 0.17) < 0.001, "the rectangle ends on 17 %% of the bar")
+	_check(is_equal_approx(bar.get_zone_rect().get_center().x, track.get_center().x), "the rectangle keeps its place")
+	# Wider after a miss.
+	screen.set_zone(0.204)
+	_check(bar.get_zone_text() == "Zona de acierto: 20 %", "a wider zone is read in the label")
+	await create_timer(0.5).timeout
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.204), "grows to the received width")
+	# Several widths in a row: the last one wins, from wherever the slide was.
+	screen.set_zone(0.3)
+	await create_timer(0.1).timeout
+	screen.set_zone(0.1)
+	await create_timer(0.5).timeout
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.1), "the last width wins, got %.4f" % _width(bar.get_painted_zone()))
+	# Near the end of the bar the zone is still cut, never moved.
+	screen.set_zone_center(0.95)
+	screen.set_zone(0.2)
+	await create_timer(0.5).timeout
+	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.85, 1.0)), "cut at the end after a resize, got %s" % bar.get_painted_zone())
+	# No zone (0) and the first zone are not animated.
+	screen.set_zone(0.0)
+	_check(bar.get_zone_rect().size.x <= 0.0 and not bar.is_zone_animating(), "no zone is shown at once")
+	screen.set_zone(0.2)
+	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.85, 1.0)) and not bar.is_zone_animating(), "a zone after none appears at once")
+	# The slide is display only: it touches neither the session nor the indicator.
+	var at: float = bar.get_indicator_position()
+	screen.set_zone(0.12)
+	_check(screen.is_session_running() and is_equal_approx(bar.get_indicator_position(), at), "resizing keeps the session and the indicator")
+	screen.free()
+
+
+func _test_zone_resize_reduce_motion() -> void:
+	var screen: Control = await _session()
+	var bar: Control = screen.get_node("%TimingBar")
+	screen.reduce_motion = true
+	screen.set_zone(0.17)
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.17) and not bar.is_zone_animating(), "reduced motion: the width jumps")
+	screen.reduce_motion = false
+	screen.zone_resize_seconds = 0.0
+	screen.set_zone(0.3)
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.3), "0 s: the width jumps")
+	screen.zone_resize_seconds = 0.4
+	screen.hide()
+	screen.set_zone(0.25)
+	_check(is_equal_approx(_width(bar.get_painted_zone()), 0.25), "hidden: the width jumps, nobody sees the slide")
+	screen.free()
+
+
+## Elucubration paints the whole bar as valid, with its own color and label. The
+## result is still decided by R2: Enter keeps emitting the position.
+func _test_elucubration() -> void:
+	var early: Control = ScreenScene.instantiate()
+	early.set_elucubration_active(true)
+	root.add_child(early)
+	await process_frame
+	_check(early.is_elucubration_active() and early.get_node("%TimingBar").is_elucubration(), "elucubration kept before ready")
+	early.free()
+
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	await process_frame
+	var bar: Control = screen.get_node("%TimingBar")
+	var hint: Label = screen.get_node("%HintLabel")
+	var normal_hint: String = hint.text
+	var received: Vector2 = screen.get_zone()
+	var attempts: Array[float] = _record(screen)
+	_check(not screen.is_elucubration_active(), "no elucubration by default")
+	screen.set_elucubration_active(true)
+	var track: Rect2 = bar.get_track_rect()
+	_check(bar.get_zone_rect().is_equal_approx(track), "elucubration: the whole bar is the zone, got %s of %s" % [bar.get_zone_rect(), track])
+	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.0, 1.0)), "elucubration: painted 0-1")
+	_check(bar.get_zone_color() == Palette.RUMINATION, "elucubration: the color of the HUD bar (Palette.RUMINATION)")
+	_check(bar.get_zone_text() == "Elucubración: toda la barra vale", "elucubration is named, not only colored: '%s'" % bar.get_zone_text())
+	_check(hint.text != normal_hint and hint.text.contains("toda la barra"), "the hint says that the whole bar counts: '%s'" % hint.text)
+	_check(screen.get_zone().is_equal_approx(received), "the received zone is kept for later")
+	var hatch: PackedVector2Array = bar.get_zone_hatch()
+	var low: float = INF
+	var high: float = -INF
+	for point in hatch:
+		low = minf(low, point.x)
+		high = maxf(high, point.x)
+	_check(hatch.size() >= 40 and low <= track.position.x + 1.0 and high >= track.end.x - 1.0, "the hatch covers the whole bar (%d points, %.0f-%.0f)" % [hatch.size(), low, high])
+	# Outside the received zone Enter still only emits the position.
+	bar.advance(0.1)
+	_press(KEY_ENTER)
+	_check(attempts.size() == 1 and is_equal_approx(attempts[0], 0.05), "Enter emits the position, got %s" % [attempts])
+	_check(screen.get_feedback() == &"pending", "the screen does not decide the hit, R2 does")
+	screen.show_attempt_result(false)
+	_check(screen.get_feedback() == &"miss", "and paints what R2 answers")
+	# The received width keeps arriving and is used when it ends.
+	screen.set_zone(0.15)
+	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.0, 1.0)), "a new width does not cut the elucubration")
+	screen.set_tool_level(3)
+	_check(bar.is_elucubration() and bar.get_zone_color() == Palette.RUMINATION, "a tool change keeps the elucubration")
+	screen.set_elucubration_active(false)
+	_check(not bar.is_elucubration() and is_equal_approx(_width(bar.get_painted_zone()), 0.15), "off: back to the received zone, got %s" % bar.get_painted_zone())
+	_check(bar.get_zone_text() == "Zona de acierto: 15 %" and hint.text == normal_hint, "off: the normal texts are back")
+	_check(bar.get_zone_color() == Palette.BUTTON, "off: the green of the zone is back")
+	screen.free()
+
+
+## Elucubration reads well at the four levels: figures printed like _test_contrast.
+func _test_elucubration_styles() -> void:
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	await process_frame
+	var bar: Control = screen.get_node("%TimingBar")
+	screen.set_elucubration_active(true)
+	var e: Dictionary = ToolStyles.TIMING_ELUCUBRATION
+	_check(e[&"zone"] == Palette.RUMINATION, "the elucubration color is the one of the theme palette")
+	for level in 4:
+		screen.set_tool_level(level)
+		var name: String = LEVEL_NAMES[level]
+		var s: Dictionary = bar.get_style()
+		var outline: Color = bar.get_outline_color()
+		var dock: StyleBoxFlat = screen.get_node("%Dock").get_theme_stylebox(&"panel")
+		_check(bar.is_elucubration() and bar.get_zone_rect().is_equal_approx(bar.get_track_rect()), "%s: whole bar valid" % name)
+		var figures: Dictionary = {
+			"elucubración/dock": [_contrast(e[&"zone"], dock.bg_color), 3.0],
+			"trama/elucubración": [_contrast(e[&"hatch"], e[&"zone"]), 1.8],
+			"cursor/elucubración (con contorno)": [maxf(_contrast(s[&"indicator"], e[&"zone"]), _contrast(outline, e[&"zone"])), 4.5],
+			"contorno/cursor": [_contrast(outline, s[&"indicator"]), 4.5],
+			"cursor gastado/contorno": [_contrast(s[&"indicator_spent"], outline), 3.0],
+			"texto de elucubración/dock": [_contrast(e[&"label"], dock.bg_color), 4.5],
+		}
+		var line: PackedStringArray = []
+		for key: String in figures:
+			var pair: Array = figures[key]
+			line.append("%s %.1f" % [key, pair[0]])
+			_check(pair[0] >= pair[1], "%s: %s %.2f < %.1f" % [name, key, pair[0], pair[1]])
+		print("contraste elucubración %s: %s" % [name, ", ".join(line)])
+	screen.free()
+
+
+## The playground stands in for R2: hits narrow the zone, misses widen it and a
+## wider zone gives less work. Every factor is a PROVISIONAL export of the stub.
+func _test_playground_zone_rule() -> void:
+	var playground: Control = PlaygroundScene.instantiate()
+	root.add_child(playground)
+	await process_frame
+	var screen: Control = playground.get_node("%ComputerScreen")
+	var stub: Node = playground.get_node("%VibecodingStub")
+	var bar: Control = screen.get_node("%TimingBar")
+	screen.set_process(false)
+	screen.reduce_motion = true
+	_check(is_equal_approx(stub.zone_width, 0.2), "the stub starts at 20 % (GDD p. 17)")
+	_check(stub.zone_hit_factor < 1.0 and stub.zone_miss_factor > 1.0, "hit narrows, miss widens")
+	stub.work_required = 1000.0  # Long enough not to finish during the test.
+	var center: Vector2 = screen.get_zone()
+	var middle: float = (center.x + center.y) * 0.5
+	# Indicator on the center of the zone: hit.
+	bar.advance(middle * 2.0)
+	_press(KEY_ENTER)
+	_check(is_equal_approx(stub.zone_width, 0.2 * stub.zone_hit_factor), "a hit narrows the zone, got %.4f" % stub.zone_width)
+	_check(is_equal_approx(_width(screen.get_zone()), stub.zone_width), "the screen receives the new width")
+	_check(is_equal_approx((screen.get_zone().x + screen.get_zone().y) * 0.5, middle), "the zone keeps its place")
+	_check(is_equal_approx((playground.get_node("%ZoneWidth") as HSlider).value, stub.zone_width), "the slider follows the zone")
+	var log_text: String = playground.get_node("%IntentLog").text
+	_check(log_text.contains("zona 20 % → 17 %"), "the log shows the width change: %s" % log_text)
+	# Many hits: never under the minimum.
+	for i in 30:
+		stub.attempt(middle)
+	_check(is_equal_approx(stub.zone_width, stub.zone_min), "hits stop at the minimum %.2f, got %.4f" % [stub.zone_min, stub.zone_width])
+	var work_narrow: float = _work_of(stub, middle)
+	# Misses widen it up to the maximum, and then a hit gives less work.
+	for i in 30:
+		stub.attempt(0.0 if middle > 0.5 else 1.0)
+	_check(is_equal_approx(stub.zone_width, stub.zone_max), "misses stop at the maximum %.2f, got %.4f" % [stub.zone_max, stub.zone_width])
+	_check(is_equal_approx(_width(screen.get_zone()), stub.zone_max), "the screen shows the widest zone")
+	var work_wide: float = _work_of(stub, middle)
+	_check(work_wide > 0.0 and work_wide < work_narrow, "a wide zone gives less work: %.3f < %.3f" % [work_wide, work_narrow])
+	playground.free()
+
+
+func _test_playground_elucubration() -> void:
+	var playground: Control = PlaygroundScene.instantiate()
+	root.add_child(playground)
+	await process_frame
+	var screen: Control = playground.get_node("%ComputerScreen")
+	var stub: Node = playground.get_node("%VibecodingStub")
+	var bar: Control = screen.get_node("%TimingBar")
+	var toggle: CheckButton = playground.get_node("%Elucubration")
+	screen.set_process(false)
+	toggle.button_pressed = true
+	_check(screen.is_elucubration_active() and stub.elucubration_active, "the switch turns elucubration on in the screen and the stub")
+	var results: Array[bool] = []
+	stub.attempt_resolved.connect(func(hit: bool, _work: float) -> void: results.append(hit))
+	bar.advance(0.04)
+	_press(KEY_ENTER)
+	_check(results == [true], "the stub counts a press at the left end as a hit: %s" % [results])
+	_check(screen.get_feedback() == &"hit", "the screen paints the hit of the stub")
+	toggle.button_pressed = false
+	_check(not screen.is_elucubration_active() and not stub.elucubration_active, "the switch turns it off")
+	playground.free()
+
+
 # --- Helpers -----------------------------------------------------------------
+
+func _width(zone: Vector2) -> float:
+	return zone.y - zone.x
+
+
+## Work one hit gives with the current width of the stub.
+func _work_of(stub: Node, _at: float) -> float:
+	return stub.get_work_per_hit()
+
+
+func _average(colors: Array) -> Color:
+	var sum := Color(0, 0, 0, 0)
+	for color: Color in colors:
+		sum += color
+	return sum / float(maxi(colors.size(), 1))
+
+
+## Largest luminance difference between the stops of a gradient.
+func _spread(colors: Array) -> float:
+	var low: float = INF
+	var high: float = -INF
+	for color: Color in colors:
+		low = minf(low, _luminance(color))
+		high = maxf(high, _luminance(color))
+	return high - low
+
+
+func _saturation(colors: Array) -> float:
+	var sum: float = 0.0
+	for color: Color in colors:
+		sum += color.s
+	return sum / float(maxi(colors.size(), 1))
+
+
+## [param top] (maybe translucent) composed over the opaque [param bottom].
+func _over(top: Color, bottom: Color) -> Color:
+	return Color(bottom.lerp(Color(top, 1.0), top.a), 1.0)
+
+
+func _worst(table: Dictionary, key: String, value: float) -> void:
+	table[key] = minf(table.get(key, INF), value)
 
 func _make() -> Control:
 	var screen: Control = ScreenScene.instantiate()

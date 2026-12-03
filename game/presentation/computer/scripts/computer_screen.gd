@@ -6,6 +6,8 @@ extends Control
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
+const GradientPanel = preload("res://game/presentation/computer/scripts/gradient_panel.gd")
+const ToolIcon = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 
 ## The player pressed Enter with the indicator at [param indicator_position] (0.0 left
 ## end, 1.0 right end). At most one per crossing.
@@ -20,6 +22,7 @@ signal feedback_cue_requested(cue: StringName)
 const SCREEN_SIZE := Vector2(1600, 1000)
 const UNKNOWN_TEXT := "—"
 const HINT_RUNNING := "cuando el indicador cruce la zona de acierto"
+const HINT_ELUCUBRATION := "en cualquier punto: con la elucubración toda la barra vale"
 const HINT_STOPPED := "Sesión detenida"
 const HINT_NO_ZONE := "Preparando la sesión…"
 const HINT_NO_CONTRACT := "No hay ningún proyecto activo: acepta uno en el celular"
@@ -30,17 +33,23 @@ const RESULT_TEXTS: Dictionary[StringName, String] = {
 	&"hit": "¡Acierto!",
 	&"miss": "Fallo",
 }
+## Fonts tried, in order, for the terminal look of level II. System fonts: nothing is
+## shipped; if none is installed the default font is used.
+const TERMINAL_FONTS: PackedStringArray = ["Consolas", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "Courier New", "monospace"]
 const RESULT_COLORS: Dictionary[StringName, Color] = {
 	&"": Palette.TEXT_MUTED,
 	&"pending": Palette.TEXT_MUTED,
-	&"hit": Palette.BRAND_YELLOW,
-	&"miss": Color(1.0, 0.478, 0.478),
+	&"hit": Palette.ACCENT,
+	&"miss": Palette.TEXT,
 }
 
 ## Seconds of the progress and quality animation. # PROVISIONAL (R5: progress animation)
 @export var progress_duration: float = 0.35
 ## Seconds the flash of a result stays. # PROVISIONAL (R5: feedback duration)
 @export var flash_seconds: float = 0.35
+## Seconds a new zone width takes to slide from the old one. Off with reduce_motion.
+## # PROVISIONAL (R5: zone resize animation)
+@export var zone_resize_seconds: float = 0.25
 ## Accessibility: no fades, no screen tint and no sliding bars. The indicator still
 ## moves because it is the game, and every result keeps its frame, text and mark.
 @export var reduce_motion: bool = false
@@ -52,6 +61,7 @@ var _quality: float = -1.0
 var _zone_width: float = 0.0
 ## Until R2 sends one. # PROVISIONAL (R5: zone position)
 var _zone_center: float = 0.5
+var _elucubration: bool = false
 var _contract_id: StringName = &""
 var _client_name: String = ""
 var _contract_title: String = ""
@@ -65,9 +75,13 @@ var _feedback: StringName = &""
 var _shown_frame: int = -1
 var _bars_tween: Tween
 var _flash_tween: Tween
+var _terminal_theme: Theme
 
-@onready var _title_bar: PanelContainer = %TitleBar
+@onready var _monitor: Control = %Monitor
+@onready var _title_bar: GradientPanel = %TitleBar
+@onready var _tool_icon: ToolIcon = %ToolIcon
 @onready var _tool_name: Label = %ToolLabel
+@onready var _dock: PanelContainer = %Dock
 @onready var _contract_header: Label = %ContractLabel
 @onready var _close_button: Button = %CloseButton
 @onready var _app: PanelContainer = %ControlTowerApp
@@ -86,8 +100,10 @@ func _ready() -> void:
 	_shown_frame = Engine.get_process_frames()
 	_close_button.pressed.connect(func() -> void: computer_close_requested.emit())
 	_flash.hide()
+	_title_bar.set_content_margins(18, 0, 12, 0)
 	_apply_tool()
 	_bar.set_zone(_zone_width, _zone_center)
+	_bar.set_elucubration(_elucubration)
 	_apply_contract()
 	_apply_values(true)
 	_apply_session()
@@ -133,7 +149,8 @@ func set_zone(width: float) -> void:
 		return
 	_zone_width = clampf(width, 0.0, 1.0)
 	if is_node_ready():
-		_bar.set_zone(_zone_width, _zone_center)
+		var slide: bool = not reduce_motion and is_visible_in_tree()
+		_bar.set_zone(_zone_width, _zone_center, zone_resize_seconds if slide else 0.0)
 		_apply_session()
 
 
@@ -147,9 +164,24 @@ func set_zone_center(center: float) -> void:
 		_bar.set_zone(_zone_width, _zone_center)
 
 
-## Start and end of the painted zone, 0.0-1.0.
+## Start and end of the received zone, 0.0-1.0 (the painted one may still be
+## sliding, or be the whole bar while elucubration is active).
 func get_zone() -> Vector2:
 	return _bar.get_zone() if is_node_ready() else Vector2.ZERO
+
+
+## Elucubration of the player (from R2): while active the whole bar is painted as
+## valid, with the elucubration color and its own label. Only a look: Enter keeps
+## emitting the position and R2 decides the hit. The received zone is kept.
+func set_elucubration_active(active: bool) -> void:
+	_elucubration = active
+	if is_node_ready():
+		_bar.set_elucubration(active)
+		_apply_session()
+
+
+func is_elucubration_active() -> bool:
+	return _elucubration
 
 
 ## Opens or closes the session. Opening puts the indicator at the left end and needs an
@@ -270,7 +302,8 @@ func get_contract_id() -> StringName:
 	return _contract_id
 
 
-## Tool look 0-3 (clamped with a warning). Changes only the look, see tool_styles.gd.
+## Tool look 0-3 (clamped with a warning). Repaints the same nodes: the session, the
+## values, the monitor frame and the layout stay as they were. See tool_styles.gd.
 func set_tool_level(level: int) -> void:
 	if level < 0 or level >= ToolStyles.LEVELS.size():
 		push_warning("ComputerScreen.set_tool_level: %d clamped to 0-3." % level)
@@ -331,14 +364,39 @@ func _drop_pending() -> void:
 func _apply_tool() -> void:
 	var tool: Dictionary = ToolStyles.LEVELS[_tool_level]
 	_tool_name.text = tool["name"]
-	var box := StyleBoxFlat.new()
-	box.bg_color = tool["bar"]
-	box.corner_radius_top_left = 14
-	box.corner_radius_top_right = 14
-	box.content_margin_left = 24
-	box.content_margin_right = 12
-	_title_bar.add_theme_stylebox_override(&"panel", box)
-	_app.set_style(tool["dashboard"])
+	_tool_icon.level = _tool_level
+	_title_bar.set_fill(PackedColorArray([tool["chrome"]]))
+	var dock := StyleBoxFlat.new()
+	dock.bg_color = tool["dock"]
+	dock.content_margin_left = 32
+	dock.content_margin_right = 32
+	dock.content_margin_top = 16
+	dock.content_margin_bottom = 20
+	dock.corner_radius_bottom_left = 14
+	dock.corner_radius_bottom_right = 14
+	var line: Color = tool["dock_line"]
+	if line.a > 0.0:
+		dock.border_color = line
+		dock.border_width_top = 2
+	_dock.add_theme_stylebox_override(&"panel", dock)
+	_bar.set_style(tool["timing"])
+	_app.set_style(tool["dashboard"], tool["look"])
+	_monitor.theme = _get_terminal_theme() if tool["mono"] else null
+
+
+## Monospaced fonts for the whole monitor (terminal look). Built once.
+func _get_terminal_theme() -> Theme:
+	if _terminal_theme == null:
+		var mono := SystemFont.new()
+		mono.font_names = TERMINAL_FONTS
+		var bold := FontVariation.new()
+		bold.base_font = mono
+		bold.variation_embolden = 0.7
+		_terminal_theme = Theme.new()
+		_terminal_theme.default_font = mono
+		for type in [&"BoldLabel", &"Button"]:
+			_terminal_theme.set_font(&"font", type, bold)
+	return _terminal_theme
 
 
 func _apply_contract() -> void:
@@ -390,7 +448,7 @@ func _apply_session() -> void:
 	if _blocked:
 		_hint.text = _block_message if not _block_message.is_empty() else HINT_BLOCKED
 	elif is_session_running():
-		_hint.text = HINT_RUNNING
+		_hint.text = HINT_ELUCUBRATION if _elucubration else HINT_RUNNING
 	elif _contract_id == &"":
 		_hint.text = HINT_NO_CONTRACT
 	elif _session_active:
@@ -404,11 +462,12 @@ func _apply_feedback() -> void:
 	_result.add_theme_color_override(&"font_color", RESULT_COLORS[_feedback])
 
 
-## Hit: thin yellow frame and a soft tint. Miss: thick red frame, no tint. The result
-## text and the mark (check or cross) tell them apart without color.
+## Hit: thin green frame (the action green) and a soft tint. Miss: thick frame of the
+## muted text color, no tint. The result text and the mark (check or cross) tell them
+## apart without color.
 func _play_flash() -> void:
 	var hit: bool = _feedback == &"hit"
-	var color: Color = Palette.BRAND_YELLOW if hit else Palette.STRESS_CRITICAL
+	var color: Color = Palette.ACCENT if hit else Palette.TEXT_MUTED
 	var box := StyleBoxFlat.new()
 	box.draw_center = hit and not reduce_motion
 	box.bg_color = Color(color, 0.14)  # PROVISIONAL (R5: flash intensity)

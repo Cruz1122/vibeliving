@@ -4,6 +4,8 @@
 [ext_resource type="Script" path="res://game/presentation/computer/scripts/computer_screen.gd" id="2_screen"]
 [ext_resource type="Script" path="res://game/presentation/computer/scripts/control_tower_app.gd" id="3_app"]
 [ext_resource type="Script" path="res://game/presentation/computer/scripts/timing_bar.gd" id="4_bar"]
+[ext_resource type="Script" path="res://game/presentation/computer/scripts/gradient_panel.gd" id="5_chrome"]
+[ext_resource type="Script" path="res://game/presentation/computer/scripts/tool_icon.gd" id="6_icon"]
 
 [sub_resource type="StyleBoxFlat" id="frame"]
 bg_color = Color(0.082, 0.082, 0.11, 1)
@@ -11,7 +13,7 @@ border_width_left = 4
 border_width_top = 4
 border_width_right = 4
 border_width_bottom = 4
-border_color = Color(0.122, 0.098, 0.165, 1)
+border_color = Color(0.235, 0.204, 0.302, 1)
 corner_radius_top_left = 18
 corner_radius_top_right = 18
 corner_radius_bottom_right = 18
@@ -26,19 +28,15 @@ bg_color = Color(0.106, 0.106, 0.141, 1)
 corner_radius_bottom_right = 14
 corner_radius_bottom_left = 14
 
-[sub_resource type="Gradient" id="tower_gradient"]
-colors = PackedColorArray(0.839, 0.227, 0.976, 1, 0.133, 0.827, 0.933, 1)
-
-[sub_resource type="GradientTexture2D" id="tower_texture"]
-gradient = SubResource("tower_gradient")
-width = 256
-height = 8
-
-[sub_resource type="StyleBoxTexture" id="progress_fill"]
-texture = SubResource("tower_texture")
+[sub_resource type="StyleBoxFlat" id="progress_fill"]
+bg_color = Color(0.298, 0.765, 0.353, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
 
 [sub_resource type="StyleBoxFlat" id="quality_fill"]
-bg_color = Color(1, 0.776, 0.161, 1)
+bg_color = Color(0.792, 0.765, 0.851, 1)
 corner_radius_top_left = 6
 corner_radius_top_right = 6
 corner_radius_bottom_right = 6
@@ -50,7 +48,7 @@ border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.478, 0.451, 0.549, 1)
+border_color = Color(0.235, 0.204, 0.302, 1)
 corner_radius_top_left = 6
 corner_radius_top_right = 6
 corner_radius_bottom_right = 6
@@ -61,12 +59,12 @@ content_margin_left = 22.0
 content_margin_top = 4.0
 content_margin_right = 22.0
 content_margin_bottom = 4.0
-bg_color = Color(0.153, 0.31, 0.62, 1)
+bg_color = Color(0.235, 0.204, 0.302, 1)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
-border_width_bottom = 5
-border_color = Color(0.788, 0.788, 0.827, 1)
+border_width_bottom = 2
+border_color = Color(0.792, 0.765, 0.851, 1)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
@@ -75,7 +73,7 @@ corner_radius_bottom_left = 10
 [sub_resource type="StyleBoxFlat" id="close_normal"]
 content_margin_left = 18.0
 content_margin_right = 18.0
-bg_color = Color(0, 0, 0, 0.35)
+bg_color = Color(0.235, 0.204, 0.302, 1)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
@@ -84,7 +82,7 @@ corner_radius_bottom_left = 10
 [sub_resource type="StyleBoxFlat" id="close_hover"]
 content_margin_left = 18.0
 content_margin_right = 18.0
-bg_color = Color(0.72, 0.13, 0.13, 1)
+bg_color = Color(0.408, 0.835, 0.459, 1)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
@@ -150,16 +148,26 @@ theme_override_constants/separation = 0
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
+script = ExtResource("5_chrome")
+radius_top = 14.0
 
 [node name="Row" type="HBoxContainer" parent="Center/Monitor/Layout/TitleBar"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
+[node name="ToolIcon" type="Control" parent="Center/Monitor/Layout/TitleBar/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+script = ExtResource("6_icon")
+
 [node name="ToolLabel" type="Label" parent="Center/Monitor/Layout/TitleBar/Row"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-text = "Optical Studio · Copassanger"
+text = "Optical Studio con Copassanger"
 vertical_alignment = 1
 
 [node name="ContractLabel" type="Label" parent="Center/Monitor/Layout/TitleBar/Row"]

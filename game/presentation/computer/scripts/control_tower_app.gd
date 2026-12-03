@@ -2,8 +2,11 @@ extends PanelContainer
 ## The "Torre de control" dashboard the player is building (GDD 1.1.0 figure 2):
 ## sidebar, title, four metric cards and seven status cards. It is assembled part by
 ## part from the received progress. The structure and the texts are the same at every
-## tool level; [method set_style] only changes colors.
+## tool level; [method set_style] repaints the same nodes (background, corners, badge,
+## sparkles).
+## Every color comes from the theme palette (team comment of 2/12).
 
+const GradientPanel = preload("res://game/presentation/computer/scripts/gradient_panel.gd")
 const GradientTitle = preload("res://game/presentation/computer/scripts/gradient_title.gd")
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
 
@@ -16,23 +19,25 @@ const METRICS: Array = [
 ]
 ## Metric whose value uses the "positive" color.
 const POSITIVE_METRIC := 2
-## [label, color] of the status cards.
-const CASES: Array = [
-	["C1", Color(0.298, 0.765, 0.353)],
-	["C2", Color(0.31, 0.482, 0.871)],
-	["C3", Color(0.961, 0.635, 0.039)],
-	["C4", Color(0.941, 0.227, 0.227)],
-	["ILOC", Color(0.38, 0.39, 0.45)],
-	["NUEVO", Color(0.62, 0.64, 0.7)],
-	["RECUPERADO", Color(0.18, 0.64, 0.45)],
-]
+## Labels of the status cards. They are told apart by their label, not by color.
+const CASES: PackedStringArray = ["C1", "C2", "C3", "C4", "ILOC", "NUEVO", "RECUPERADO"]
 const MENU: PackedStringArray = ["Resumen", "Cartera", "Cargas de base", "ACMIA"]
+## Badge next to the title from level III on (GDD VIB-020, figure 2).
+const BADGE_TEXT := "AI-Powered"
 
-var _style: Dictionary[StringName, Color] = ToolStyles.DASHBOARD_I
+var _colors: Dictionary[StringName, Color] = ToolStyles.DASHBOARD
+var _look: Dictionary = ToolStyles.LOOK_I
 ## Parts in building order, and whether only the node itself fades (its children
 ## are parts of their own).
 var _parts: Array[Control] = []
 var _part_is_frame: Array[bool] = []
+## Every styled node and how to paint it: [node, kind].
+var _styled: Array = []
+## Stacked texts and their base gap: [box, separation]. Some fonts need more air.
+var _stacks: Array = []
+var _sidebar: PanelContainer
+var _title: GradientTitle
+var _badge: PanelContainer
 var _client_label: Label
 var _client_name: String = ""
 var _reveal: float = 0.0
@@ -40,13 +45,16 @@ var _reveal: float = 0.0
 
 func _ready() -> void:
 	_build()
+	_apply_style()
 
 
-## Changes the colors of the dashboard (tool level). Same structure and content.
-func set_style(style: Dictionary[StringName, Color]) -> void:
-	_style = style
+## Repaints the dashboard with the colors and fills of a tool level (see
+## tool_styles.gd). The nodes, texts and built parts stay the same.
+func set_style(colors: Dictionary[StringName, Color], look: Dictionary) -> void:
+	_colors = colors
+	_look = look
 	if is_node_ready():
-		_build()
+		_apply_style()
 
 
 ## Shows the share of the dashboard that corresponds to [param progress] (0.0-1.0).
@@ -99,13 +107,15 @@ func _add_part(node: Control, is_frame: bool = false) -> Control:
 	return node
 
 
+## Remembers how [param node] is painted. [param kind] is a key of _apply_style.
+func _styled_node(node: Node, kind: StringName) -> Node:
+	_styled.append([node, kind])
+	return node
+
+
+# --- Building (once) ------------------------------------------------------------
+
 func _build() -> void:
-	for child in get_children():
-		remove_child(child)
-		child.queue_free()
-	_parts.clear()
-	_part_is_frame.clear()
-	add_theme_stylebox_override(&"panel", _box(_style[&"background"], 0))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 0)
 	add_child(row)
@@ -121,7 +131,7 @@ func _build() -> void:
 	main.add_theme_constant_override(&"separation", 12)
 	margin.add_child(main)
 	var crumbs := HBoxContainer.new()
-	var path := _label("ACME Recobros / Resumen", 18, _style[&"ink_muted"])
+	var path := _label("ACME Recobros / Resumen", 18, &"bg_ink")
 	path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	crumbs.add_child(_add_part(path))
 	_chip(crumbs, "Acreedor")
@@ -131,30 +141,26 @@ func _build() -> void:
 	metrics.add_theme_constant_override(&"separation", 16)
 	main.add_child(metrics)
 	for i in METRICS.size():
-		metrics.add_child(_metric_card(METRICS[i], _style[&"positive"] if i == POSITIVE_METRIC else _style[&"ink"]))
+		metrics.add_child(_metric_card(METRICS[i], &"positive" if i == POSITIVE_METRIC else &"ink"))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override(&"h_separation", 16)
 	grid.add_theme_constant_override(&"v_separation", 12)
 	main.add_child(grid)
-	for c in CASES:
-		grid.add_child(_case_card(c[0], c[1]))
+	for title in CASES:
+		grid.add_child(_case_card(title))
 	set_client(_client_name)
 	set_reveal(_reveal)
 
 
 func _build_sidebar() -> Control:
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(250, 0)
-	var box := _box(_style[&"card"], 0)
-	box.border_color = _style[&"line"]
-	box.border_width_right = 2
-	panel.add_theme_stylebox_override(&"panel", box)
+	_sidebar = PanelContainer.new()
+	_sidebar.custom_minimum_size = Vector2(250, 0)
 	var margin := MarginContainer.new()
 	for side in [&"margin_left", &"margin_right", &"margin_top"]:
 		margin.add_theme_constant_override(side, 20)
-	panel.add_child(margin)
+	_sidebar.add_child(margin)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override(&"separation", 14)
 	margin.add_child(list)
@@ -163,15 +169,14 @@ func _build_sidebar() -> Control:
 	var logo := PanelContainer.new()
 	logo.custom_minimum_size = Vector2(44, 44)
 	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	logo.add_theme_stylebox_override(&"panel", _box(_style[&"brand"], 8))
-	var letter := _label("A", 24, Color.WHITE, true)
+	_styled_node(logo, &"logo")
+	var letter := _label("A", 24, &"logo_ink", true)
 	letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	logo.add_child(letter)
 	brand.add_child(logo)
-	var names := VBoxContainer.new()
-	names.add_theme_constant_override(&"separation", -4)
-	names.add_child(_label("ACME GROUP", 20, _style[&"brand"], true))
-	names.add_child(_label("RECOBROS", 16, _style[&"ink_muted"], true))
+	var names := _stack(-4)
+	names.add_child(_label("ACME GROUP", 20, &"side_accent", true))
+	names.add_child(_label("RECOBROS", 16, &"side_muted", true))
 	brand.add_child(names)
 	list.add_child(_add_part(brand))
 	var spacer := Control.new()
@@ -179,29 +184,31 @@ func _build_sidebar() -> Control:
 	list.add_child(spacer)
 	for i in MENU.size():
 		var item := PanelContainer.new()
-		var style := _box(_style[&"selected"] if i == 0 else Color(0, 0, 0, 0), 10)
-		style.content_margin_left = 14
-		style.content_margin_top = 8
-		style.content_margin_bottom = 8
-		item.add_theme_stylebox_override(&"panel", style)
-		item.add_child(_label(MENU[i], 22, _style[&"brand"] if i == 0 else _style[&"ink"], i == 0))
+		_styled_node(item, &"menu_selected" if i == 0 else &"menu_item")
+		item.add_child(_label(MENU[i], 22, &"side_accent" if i == 0 else &"side_ink", i == 0))
 		list.add_child(_add_part(item))
-	return panel
+	return _sidebar
 
 
 func _build_header() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 16)
-	var titles := VBoxContainer.new()
-	titles.add_theme_constant_override(&"separation", -4)
+	var titles := _stack(-4)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titles.add_child(_add_part(_label("Portal de acreedores", 18, _style[&"ink_muted"])))
-	var title := GradientTitle.new()
-	title.name = "TowerTitle"
-	title.font_size = 42
-	title.color_start = _style[&"title_start"]
-	title.color_end = _style[&"title_end"]
-	titles.add_child(_add_part(title))
+	titles.add_child(_add_part(_label("Portal de acreedores", 18, &"bg_ink")))
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override(&"separation", 14)
+	_title = GradientTitle.new()
+	_title.name = "TowerTitle"
+	_title.font_size = 42
+	title_row.add_child(_title)
+	_badge = PanelContainer.new()
+	_badge.name = "Badge"
+	_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_styled_node(_badge, &"badge")
+	_badge.add_child(_label(BADGE_TEXT, 16, &"badge_ink", true))
+	title_row.add_child(_badge)
+	titles.add_child(_add_part(title_row))
 	row.add_child(titles)
 	_client_label = _chip(row, "")
 	# A long client name is cut with an ellipsis instead of pushing the layout.
@@ -212,32 +219,29 @@ func _build_header() -> Control:
 	return row
 
 
-func _metric_card(texts: Array, value_color: Color) -> Control:
-	var card := _card(_style[&"card"], _style[&"line"])
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override(&"separation", -2)
+func _metric_card(texts: Array, value_role: StringName) -> Control:
+	var card := _card(&"card")
+	var list := _stack(-2)
 	card.add_child(list)
-	list.add_child(_add_part(_label(texts[0], 18, _style[&"ink_muted"])))
-	list.add_child(_add_part(_label(texts[1], 32, value_color, true)))
-	list.add_child(_add_part(_label(texts[2], 18, _style[&"ink_muted"])))
+	list.add_child(_add_part(_label(texts[0], 18, &"ink_muted")))
+	list.add_child(_add_part(_label(texts[1], 32, value_role, true)))
+	list.add_child(_add_part(_label(texts[2], 18, &"ink_muted")))
 	return _ghosted(card)
 
 
-func _case_card(title: String, color: Color) -> Control:
-	var card := _card(color.lerp(_style[&"card"], 0.85), color)
+func _case_card(title: String) -> Control:
+	var card := _card(&"card")
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override(&"separation", 2)
 	list.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.add_child(list)
-	list.add_child(_add_part(_label(title, 18, _style[&"ink"], true)))
-	list.add_child(_add_part(_label("0", 28, _style[&"ink"], true)))
-	list.add_child(_add_part(_label("No hay datos", 18, _style[&"ink_muted"])))
-	var button := PanelContainer.new()
-	var style := _box(color.darkened(0.45), 6)
-	style.content_margin_top = 1
-	style.content_margin_bottom = 1
-	button.add_theme_stylebox_override(&"panel", style)
-	var caption := _label("Ver %s" % title, 18, Color.WHITE, true)
+	list.add_child(_add_part(_label(title, 18, &"ink", true)))
+	list.add_child(_add_part(_label("0", 28, &"ink", true)))
+	list.add_child(_add_part(_label("No hay datos", 18, &"ink_muted")))
+	var button: GradientPanel = GradientPanel.new()
+	button.set_content_margins(0, 1, 0, 1)
+	_styled_node(button, &"case_button")
+	var caption := _label("Ver %s" % title, 18, &"on_button", true)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.add_child(caption)
 	list.add_child(_add_part(button))
@@ -249,25 +253,15 @@ func _case_card(title: String, color: Color) -> Control:
 ## Wraps a card in an empty outline: what is still missing from the dashboard.
 func _ghosted(card: Control) -> Control:
 	var ghost := PanelContainer.new()
-	var style := _box(Color(0, 0, 0, 0), 12)
-	style.border_color = _style[&"ghost"]
-	style.set_border_width_all(2)
-	ghost.add_theme_stylebox_override(&"panel", style)
+	_styled_node(ghost, &"ghost")
 	ghost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ghost.add_child(card)
 	return ghost
 
 
-func _card(bg: Color, border: Color) -> PanelContainer:
+func _card(kind: StringName) -> PanelContainer:
 	var card := PanelContainer.new()
-	var style := _box(bg, 12)
-	style.border_color = border
-	style.set_border_width_all(2)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 6
-	style.content_margin_bottom = 8
-	card.add_theme_stylebox_override(&"panel", style)
+	_styled_node(card, kind)
 	_add_part(card, true)
 	return card
 
@@ -275,29 +269,123 @@ func _card(bg: Color, border: Color) -> PanelContainer:
 func _chip(parent: Control, text: String) -> Label:
 	var chip := PanelContainer.new()
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var style := _box(_style[&"card"], 18)
-	style.border_color = _style[&"line"]
-	style.set_border_width_all(2)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 3
-	style.content_margin_bottom = 3
-	chip.add_theme_stylebox_override(&"panel", style)
-	var label := _label(text, 18, _style[&"ink"])
+	_styled_node(chip, &"chip")
+	var label := _label(text, 18, &"ink")
 	chip.add_child(label)
 	parent.add_child(_add_part(chip))
 	return label
 
 
-func _label(text: String, size_px: int, color: Color, bold: bool = false) -> Label:
+func _stack(separation: int) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	_stacks.append([box, separation])
+	return box
+
+
+## [param role] is the key of the text color in the level colors.
+func _label(text: String, size_px: int, role: StringName, bold: bool = false) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override(&"font_size", size_px)
-	label.add_theme_color_override(&"font_color", color)
 	label.add_theme_constant_override(&"outline_size", 0)
 	if bold:
 		label.theme_type_variation = &"BoldLabel"
+	label.set_meta(&"role", role)
+	_styled_node(label, &"text")
 	return label
+
+
+# --- Painting (every level change) ----------------------------------------------
+
+func _apply_style() -> void:
+	add_theme_stylebox_override(&"panel", _fill_box(_look["background"]))
+	var side_box: StyleBoxFlat = _box(_look["sidebar"], 0)
+	side_box.border_color = _colors[&"sidebar_line"]
+	side_box.border_width_right = 1
+	_sidebar.add_theme_stylebox_override(&"panel", side_box)
+	_title.color_start = _colors[&"title_start"]
+	_title.color_end = _colors[&"title_end"]
+	_title.sparkles = _look["sparkles"]
+	for stack: Array in _stacks:
+		(stack[0] as VBoxContainer).add_theme_constant_override(&"separation", stack[1] + int(_look["line_gap"]))
+	var radius: int = _look["radius"]
+	for entry: Array in _styled:
+		var node: Control = entry[0]
+		match entry[1]:
+			&"text":
+				node.add_theme_color_override(&"font_color", _colors[node.get_meta(&"role")])
+			&"badge":
+				node.visible = _look["badge"]
+				var badge := _box(_colors[&"badge"], 6)
+				badge.content_margin_left = 10
+				badge.content_margin_right = 10
+				node.add_theme_stylebox_override(&"panel", badge)
+			&"logo":
+				node.add_theme_stylebox_override(&"panel", _box(_colors[&"brand"], mini(radius, 10)))
+			&"menu_selected", &"menu_item":
+				# Selection: a thin light border, no fill (theme rule of 2/12).
+				var item := _box(Color(0, 0, 0, 0), mini(radius, 10))
+				if entry[1] == &"menu_selected":
+					item.border_color = _colors[&"side_selected"]
+					item.set_border_width_all(2)
+				item.content_margin_left = 14
+				item.content_margin_top = 8
+				item.content_margin_bottom = 8
+				node.add_theme_stylebox_override(&"panel", item)
+			&"ghost":
+				var ghost := _box(Color(0, 0, 0, 0), radius)
+				ghost.border_color = _colors[&"ghost"]
+				ghost.set_border_width_all(2)
+				node.add_theme_stylebox_override(&"panel", ghost)
+			&"card":
+				node.add_theme_stylebox_override(&"panel", _card_box(_colors[&"card"], _colors[&"line"]))
+			&"case_button":
+				# Pill buttons from level III on (the radius is cut at half the height).
+				var button: GradientPanel = node
+				button.radius_top = 99.0 if radius >= 12 else float(mini(radius, 6))
+				button.radius_bottom = button.radius_top
+				button.set_fill(PackedColorArray([_colors[&"button"]]))
+			&"chip":
+				var chip := _box(_colors[&"card"], 18 if radius >= 8 else radius)
+				chip.border_color = _colors[&"line"]
+				chip.set_border_width_all(1)
+				chip.content_margin_left = 16
+				chip.content_margin_right = 16
+				chip.content_margin_top = 3
+				chip.content_margin_bottom = 3
+				node.add_theme_stylebox_override(&"panel", chip)
+
+
+func _card_box(bg: Color, border: Color) -> StyleBoxFlat:
+	var style := _box(bg, _look["radius"])
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 6
+	style.content_margin_bottom = 8
+	return style
+
+
+## Plain color for one stop; a soft diagonal gradient texture for more (III, IV).
+func _fill_box(stops: Array) -> StyleBox:
+	if stops.size() <= 1:
+		return _box(stops[0] if not stops.is_empty() else Color.WHITE, 0)
+	var gradient := Gradient.new()
+	var offsets := PackedFloat32Array()
+	for i in stops.size():
+		offsets.append(float(i) / float(stops.size() - 1))
+	gradient.offsets = offsets
+	gradient.colors = PackedColorArray(stops)
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 256
+	texture.height = 256
+	texture.fill_from = Vector2.ZERO
+	texture.fill_to = Vector2.ONE
+	var box := StyleBoxTexture.new()
+	box.texture = texture
+	return box
 
 
 func _box(color: Color, radius: int) -> StyleBoxFlat:
