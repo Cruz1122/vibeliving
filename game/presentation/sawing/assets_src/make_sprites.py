@@ -20,6 +20,11 @@ Salida en `game/presentation/sawing/assets/`:
     sawdust.png      particula de aserrin 2x2
     loose_log.png    tronco suelto que aparece al completar una madera
     icon_log.png     icono de tronco de los paneles
+    log_half_left.png / log_half_right.png
+                     mitades del tronco partido al acertar (capas 480x72; salen
+                     de log_dome + log_cut, cortadas por una linea en zigzag)
+    log_crack.png    grieta que deja el atasco al fallar (capa 480x72)
+    splinter.png     astilla 3x2 que salta al partirse el tronco
 """
 from pathlib import Path
 
@@ -331,6 +336,70 @@ def make_sawdust_pose() -> Image.Image:
     return im
 
 
+# ---------------------------------------------------------------- reacciones (1/12)
+# Comentario del equipo sobre la demo: al acertar el tronco se parte y entra otro;
+# al fallar la sierra se atasca y queda una grieta. Se construyen a partir de las
+# capas aprobadas (make_dome + make_cut), que no cambian.
+SPLIT_X = 239  # eje del tronco: por aqui se parte
+
+
+def split_x(y: int) -> int:
+    """Linea de rotura en zigzag (madera astillada), igual para las dos mitades."""
+    return SPLIT_X + (0, 1, 1, 0, -1, -1)[(y // 2) % 6]
+
+
+def whole_log() -> Image.Image:
+    log = make_dome()
+    log.alpha_composite(make_cut())
+    return log
+
+
+def make_log_half(left: bool) -> Image.Image:
+    """Una mitad del tronco partido a lo largo: la capa del tronco entero recortada
+    por la linea de rotura, con borde oscuro y la madera clara de dentro al aire."""
+    src = whole_log()
+    im = new_layer()
+    sp, dp = src.load(), im.load()
+    for y in range(H):
+        cut_at = split_x(y)
+        xs = range(0, cut_at) if left else range(cut_at, W)
+        for x in xs:
+            if sp[x, y][3]:
+                dp[x, y] = sp[x, y]
+        edge = cut_at - 1 if left else cut_at
+        inner = edge - 1 if left else edge + 1
+        if sp[edge, y][3] and sp[edge, y] != P["outline"]:
+            dp[edge, y] = P["outline"]
+            if sp[inner, y][3] and sp[inner, y] != P["outline"]:
+                dp[inner, y] = P["ring"] if y % 3 else P["ring_lo"]
+    return im
+
+
+def make_crack() -> Image.Image:
+    """Grieta que deja el atasco: baja desde la ranura del corte por la madera y la
+    cara de anillos, con una rama; otra pequena sube por la parte lejana."""
+    im = new_layer()
+    d = ImageDraw.Draw(im)
+    near = [(238, 52), (240, 55), (237, 58), (239, 61), (236, 64), (238, 67), (236, 71)]
+    branch = [(239, 61), (242, 63), (244, 66), (247, 67)]
+    far = [(239, 37), (241, 34), (238, 31), (240, 28), (239, 25)]
+    for path in (near, branch, far):
+        d.line(path, fill=P["outline"])
+        d.line([(x + 1, y) for x, y in path], fill=P["dome_shadow"])
+    # solo sobre la madera: la grieta no se sale del tronco
+    mask = whole_log().getchannel("A")
+    im.putalpha(Image.composite(im.getchannel("A"), Image.new("L", (W, H), 0), mask))
+    return im
+
+
+def draw_splinter(d):
+    d.point((0, 0), fill=P["ring"])
+    d.point((1, 0), fill=P["ring"])
+    d.point((2, 0), fill=P["wood_hi"])
+    d.point((1, 1), fill=P["wood_lo"])
+    d.point((2, 1), fill=P["wood_edge"])
+
+
 def make_small(size, draw_fn) -> Image.Image:
     im = Image.new("RGBA", size, (0, 0, 0, 0))
     draw_fn(ImageDraw.Draw(im))
@@ -389,6 +458,11 @@ def main() -> None:
         "sawdust.png": make_small((2, 2), draw_sawdust),
         "loose_log.png": make_small((23, 10), draw_loose_log),
         "icon_log.png": make_small((12, 10), draw_icon_log),
+        # reacciones del tronco (comentario del equipo del 1/12)
+        "log_half_left.png": make_log_half(left=True),
+        "log_half_right.png": make_log_half(left=False),
+        "log_crack.png": make_crack(),
+        "splinter.png": make_small((3, 2), draw_splinter),
     }
     for name, im in images.items():
         im.save(OUT / name)

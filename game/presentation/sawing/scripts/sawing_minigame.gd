@@ -14,9 +14,21 @@ extends Control
 ## Contract: docs/contracts/presentation_sawing.md (#23, proposed).
 ## Every value the design leaves open is an @export marked PROVISIONAL.
 ##
+## Screen (#180, GDD 1.1.0 ASE-005/006 with the team decision of 1/12: no letter
+## boxes, the letters stay scattered). Minimal on purpose (user decision of 2/12:
+## the less information on screen, the better): above the strip only the subtitle of
+## every spoken line (who speaks and the unfinished sentence, completed with the
+## letters as they are typed; later the interlocutors' reaction) with one thin time
+## bar under it, plus the scattered letters. The people at the table are the 3D
+## characters, which already show who speaks and react. After each answer there is a
+## pause and the view asks for a reaction (#173).
+##
 ## The bottom strip is the pixel-art view `sawing_strip.tscn` (mockup art, #107):
 ## every correct letter is a saw stroke, the bar shows how much of the word is typed
-## and every hit adds a wood to the pile. This script only feeds it state.
+## and every hit adds a wood to the pile. During the pause the log shows the answer
+## (team feedback of 1/12): a hit splits it and a new log comes in; a miss jams the
+## saw (red blade, bounce) and leaves a crack. This script only feeds it state and
+## drives those reactions with its own clock (advance), so they never decide anything.
 
 ## A word ended: typed (hit), wrong letter or timeout (miss). In line order.
 signal word_resolved(meeting_id: StringName, line_index: int, hit: bool)
@@ -24,6 +36,10 @@ signal word_resolved(meeting_id: StringName, line_index: int, hit: bool)
 signal meeting_finished(meeting_id: StringName, hits: int, misses: int)
 ## The player left (&"player") or R1 cancelled / restarted the meeting (&"system").
 signal meeting_cancelled(meeting_id: StringName, reason: StringName)
+## After each answer, right after word_resolved: asks for the interlocutors'
+## reaction. R1 plays it on the 3D characters (#173, play_reaction) and may send its
+## subtitle back with show_reaction(). The pause lasts feedback_seconds either way.
+signal reaction_requested(meeting_id: StringName, line_index: int, hit: bool)
 
 enum Phase { IDLE, INTRO, SPEAK, TYPING, FEEDBACK, SUMMARY }
 
@@ -31,9 +47,10 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const StripScene = preload("res://game/presentation/sawing/sawing_strip.tscn")
 const CONTEXTS: Array[StringName] = [&"project_meeting", &"daily"]
 const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
-## What the player says on a miss when the line brings no blurt. Placeholder, not
-## content. # PROVISIONAL (R5: blurts)
-const BLURTS: PackedStringArray = ["¿Papaya?", "¡Calcetín!", "¿Pingüino?", "¡Mermelada!", "¿Trombón?", "¡Croqueta!", "¿Helicóptero?", "¡Lentejas!"]
+## What the player says on a miss when the line brings no blurt: a word unrelated to
+## software that any Spanish speaker understands (no regional words, team feedback of
+## 1/12). Placeholder, not content. # PROVISIONAL (R5: blurts)
+const BLURTS: PackedStringArray = ["¿Pingüino?", "¡Paraguas!", "¿Trombón?", "¡Bufanda!", "¿Helicóptero?", "¡Jirafa!", "¿Cactus?", "¡Tostadora!"]
 ## Where letters may appear, as fractions of the screen. The bottom limit is set
 ## above the bubbles (see _letter_bottom). The top-left corner is kept free for the
 ## four-bar HUD. # PROVISIONAL (R5: letter layout)
@@ -43,6 +60,32 @@ const LETTER_TOP := 0.07
 const HUD_CORNER := Vector2(0.34, 0.26)
 ## Minimum gap between letters of the same word (fractions of the screen).
 const LETTER_GAP := Vector2(0.09, 0.12)
+## Space kept free above the strip for the dialogue (subtitle and time bar), as a
+## fraction of the screen height. # PROVISIONAL (R5: letter layout)
+const LETTER_ABOVE_STRIP := 0.30
+## Name of the player in the subtitles and among the interlocutors.
+const PLAYER_NAME := "Tú"
+## Subtitle of a reaction that comes without words (ids of #173). Placeholder text,
+## not content. # PROVISIONAL (R5: reaction captions)
+const REACTION_CAPTIONS: Dictionary[StringName, String] = {
+	&"awkward_silence": "(Silencio incómodo)",
+	&"looks": "(Se miran entre ellos)",
+	&"question": "(Te miran esperando una explicación)",
+	&"indifferent": "(Sigue como si nada)",
+}
+## Text sizes. At 1280x720 (the layout at 2/3) the smallest is 18.7 px.
+## # PROVISIONAL (R5: minimum text size)
+const FONT_SMALL := 28
+const FONT_SENTENCE := 36
+## Height of the thin time bar under the subtitle, in px at 1080p. # PROVISIONAL (R5)
+const TIME_BAR_HEIGHT := 10
+## Typed letters and the completed word in the subtitle: dark green (5:1 on white),
+## bold and underlined, so they do not depend on colour alone.
+## Typed letters in the subtitle: the one green of the UI (Palette.ACCENT).
+const TYPED_INK := "#4cc35a"
+## Part of the pause the log reaction may take, so it ends (new log / saw free) a moment
+## before the next sentence.
+const STRIP_REACTION_SHARE := 0.9
 
 ## Fraction of the screen height used by the strip: 240/901 as in the mockup, which
 ## gives the pixel art an exact x4 scale at 1080p. # PROVISIONAL (R5: strip height)
@@ -55,18 +98,23 @@ const LETTER_GAP := Vector2(0.09, 0.12)
 @export_range(0.0, 1.0, 0.01) var letter_fade_seconds: float = 0.3
 ## Seconds a typed letter takes to fade out and disappear. # PROVISIONAL (R5)
 @export_range(0.0, 2.0, 0.01) var letter_erase_seconds: float = 0.6
-## Seconds the hit / miss reaction stays before the next line. # PROVISIONAL (R5)
-@export var feedback_seconds: float = 1.2
+## Pause after each answer, before the next line: the completed sentence and the interlocutors'
+## reaction are shown. # PROVISIONAL (R5: pacing)
+@export var feedback_seconds: float = 2.0
+## Moment of the pause when the reaction's subtitle replaces the completed sentence.
+## A reaction never shows if this is not below feedback_seconds. # PROVISIONAL (R5)
+@export var reaction_delay_seconds: float = 0.8
 ## Seconds of the summary before meeting_finished. # PROVISIONAL (R5)
 @export var summary_seconds: float = 2.0
 ## Turns off the saw strokes, sawdust, letter fades and the typing-in of sentences.
+## The log still shows hits (split) and misses (red blade, crack), without motion.
 @export var reduce_motion: bool = false
 
 var _phase: Phase = Phase.IDLE
 var _phase_time: float = 0.0
 var _meeting_id: StringName = &""
 var _context: StringName = &"project_meeting"
-var _lines: Array[Dictionary] = []     # {speaker, text, word, target, display, blurt}
+var _lines: Array[Dictionary] = []     # {speaker, text, word, target, letters, display, blurt}
 var _seconds_per_phrase: float = 0.0   # set by start_meeting (R2 via R1)
 var _index: int = 0
 var _typed: int = 0
@@ -75,6 +123,9 @@ var _misses: int = 0
 var _last_hit: bool = false
 var _saw_side: int = 1
 var _cut: float = 0.0
+var _interlocutors := PackedStringArray()   # speakers at the table, once, and the player
+var _reaction: Dictionary = {}             # {speaker, text} of the reaction to this answer
+var _answer: String = ""                   # what the player said in the last answer (not shown)
 
 var _strip: Control   # sawing_strip.tscn
 var _ui: Dictionary = {}
@@ -124,6 +175,7 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 			"text": _or_dash(String(line.get("text", "")).strip_edges().trim_suffix("…").trim_suffix("...")),
 			"word": word,
 			"target": target,
+			"letters": _word_letters(word),
 			"display": _display_letters(word),
 			"blurt": String(line.get("blurt", "")).strip_edges(),
 		})
@@ -141,10 +193,19 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 	_meeting_id = meeting_id
 	_context = context
 	_lines = valid
+	_reaction = {}
+	_interlocutors = PackedStringArray()
+	for line in valid:
+		var who: String = line["speaker"]
+		if who != "—" and not _interlocutors.has(who):
+			_interlocutors.append(who)
+	_interlocutors.append(PLAYER_NAME)
+	_answer = ""
 	_index = 0
 	_typed = 0
 	_hits = 0
 	_misses = 0
+	_strip.reset_log()
 	_set_phase(Phase.INTRO)
 	_settle()
 
@@ -152,6 +213,20 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 ## Stops the running meeting: meeting_cancelled(id, &"system"). No effect when idle.
 func cancel_meeting() -> void:
 	_cancel(&"system")
+
+
+## Subtitle of the interlocutors' reaction to answer [param line_index] (#173 plays
+## the animation): [param text] if given, else a caption for [param reaction_id]. It
+## shows during the pause, after reaction_delay_seconds. Ignored unless it is about
+## the answer on screen.
+func show_reaction(meeting_id: StringName, line_index: int, reaction_id: StringName, text: String = "") -> void:
+	if _phase != Phase.FEEDBACK or meeting_id != _meeting_id or line_index != _index:
+		return
+	var caption: String = text.strip_edges()
+	if caption.is_empty():
+		caption = REACTION_CAPTIONS.get(reaction_id, "(Reacciona)")
+	_reaction = {"speaker": _lines[_index]["speaker"], "text": caption}
+	_refresh_ui()
 
 
 func is_running() -> bool:
@@ -208,13 +283,21 @@ static func normalize(text: String) -> String:
 	return out
 
 
-## The word's letters as shown on screen (upper case, accents kept), one per letter
-## that counts for typing, so index i matches normalize(word)[i].
-static func _display_letters(word: String) -> PackedStringArray:
+## The word's letters as written, one per letter that counts for typing, so index i
+## matches normalize(word)[i].
+static func _word_letters(word: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	for ch in word:
 		if not normalize(ch).is_empty():
-			out.append(ch.to_upper())
+			out.append(ch)
+	return out
+
+
+## The scattered letters: upper case, accents kept.
+static func _display_letters(word: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for ch in _word_letters(word):
+		out.append(ch.to_upper())
 	return out
 
 
@@ -252,9 +335,40 @@ func get_time_left() -> float:
 	return get_word_seconds()
 
 
-## What the player said in the last reaction ("¡Deploy!" or the blurt).
+## What the player said in the last answer ("¡Deploy!" or the blurt). Data only: the
+## answer is no longer shown on screen (minimal screen, 2/12); the 3D characters react.
 func get_reaction_text() -> String:
-	return (_ui["reaction_label"] as Label).text
+	return _answer
+
+
+## Who says the player's answer ("Tú"). Data only, like get_reaction_text().
+func get_reaction_speaker() -> String:
+	return PLAYER_NAME
+
+
+## Subtitle on screen: who speaks and what (plain text, without markup).
+func get_subtitle_speaker() -> String:
+	return (_ui["speaker"] as Label).text
+
+
+func get_subtitle_text() -> String:
+	return (_ui["sentence"] as RichTextLabel).get_parsed_text()
+
+
+## Everyone at the table, once, in order of appearance, and the player last. Data
+## for R1 (who sits at the table); the view no longer shows them as chips.
+func get_interlocutors() -> PackedStringArray:
+	return _interlocutors.duplicate()
+
+
+## Who is speaking now (R1 makes that 3D character speak); "" when nobody is.
+func get_active_speaker() -> String:
+	match _phase:
+		Phase.SPEAK, Phase.TYPING:
+			return _lines[_index]["speaker"]
+		Phase.FEEDBACK:
+			return _reaction["speaker"] if _reaction_showing() else PLAYER_NAME
+	return ""
 
 
 ## Wood counter text and cut progress shown in the strip HUD (tests, R1 checks).
@@ -314,6 +428,7 @@ func _end_phase() -> void:
 		Phase.TYPING:
 			_resolve(false)   # time is up
 		Phase.FEEDBACK:
+			_strip.finish_reaction()
 			_index += 1
 			_typed = 0
 			_set_phase(Phase.SPEAK if _index < _lines.size() else Phase.SUMMARY)
@@ -330,15 +445,22 @@ func _settle() -> void:
 
 func _resolve(hit: bool) -> void:
 	_last_hit = hit
+	_strip.reduce_motion = reduce_motion
 	if hit:
 		_hits += 1   # the strip adds a wood to the pile in _refresh_ui
+		_strip.play_log_break(feedback_seconds * STRIP_REACTION_SHARE)   # the log splits, a new one comes in
 	else:
 		_misses += 1
-		_strip.show_still_pose()   # the saw stops: the cut is lost
+		_strip.play_jam(feedback_seconds * STRIP_REACTION_SHARE)   # the saw jams: the cut is lost
 	var line: Dictionary = _lines[_index]
-	(_ui["reaction_label"] as Label).text = ("¡%s!" % String(line["word"]).capitalize()) if hit else _blurt(line)
+	_answer = ("¡%s!" % String(line["word"]).capitalize()) if hit else _blurt(line)
+	_reaction = {}
 	_set_phase(Phase.FEEDBACK)
-	word_resolved.emit(_meeting_id, _index, hit)
+	var id: StringName = _meeting_id
+	var index: int = _index
+	word_resolved.emit(id, index, hit)
+	if _phase == Phase.FEEDBACK and _meeting_id == id and _index == index:
+		reaction_requested.emit(id, index, hit)
 
 
 func _blurt(line: Dictionary) -> String:
@@ -351,6 +473,7 @@ func _cancel(reason: StringName) -> void:
 	if _phase == Phase.IDLE:
 		return
 	var id: StringName = _meeting_id
+	_strip.finish_reaction()
 	_set_phase(Phase.IDLE)
 	meeting_cancelled.emit(id, reason)
 
@@ -390,6 +513,7 @@ func _build() -> void:
 	_strip.read_keyboard = false
 	_strip.cancel_with_escape = false
 	_strip.reduce_motion = reduce_motion
+	_strip.reaction_self_timed = false   # advance() drives the log reactions (seek_reaction)
 	add_child(_strip)
 	_strip.set_title("El Aserrador")
 
@@ -401,60 +525,64 @@ func _build() -> void:
 	add_child(field)
 	_ui["letters"] = field
 
-	# Bubbles above the strip, over the 3D view.
-	_ui["speech"] = _bubble("SpeechBubble", Color(1, 1, 1, 0.97), Palette.OUTLINE)
+	# Dialogue above the strip, bottom left: the subtitle of the line being said and,
+	# under it, the phrase's thin time bar. Nothing else (minimal screen, 2/12).
+	var dialogue := VBoxContainer.new()
+	dialogue.name = "Dialogue"
+	dialogue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue.anchor_left = 0.04
+	dialogue.anchor_right = 0.62
+	dialogue.alignment = BoxContainer.ALIGNMENT_END
+	dialogue.add_theme_constant_override(&"separation", 10)
+	add_child(dialogue)
+	_ui["dialogue"] = dialogue
+
+	_ui["speech"] = _bubble("SpeechBubble", Palette.PANEL, Palette.PANEL_BORDER, dialogue)
 	var speech: PanelContainer = _ui["speech"]
-	speech.anchor_left = 0.05
-	speech.anchor_right = 0.62
 	var speech_box := VBoxContainer.new()
 	speech_box.add_theme_constant_override(&"separation", 2)
 	speech.add_child(speech_box)
-	_ui["speaker"] = _text_label(22, Palette.OUTLINE, true)
+	_ui["speaker"] = _text_label(FONT_SMALL, Palette.TEXT_MUTED, true)
 	speech_box.add_child(_ui["speaker"])
-	_ui["sentence"] = _text_label(30, Palette.OUTLINE, false)
-	(_ui["sentence"] as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	speech_box.add_child(_ui["sentence"])
+	var sentence := RichTextLabel.new()
+	sentence.name = "Sentence"
+	sentence.bbcode_enabled = true
+	sentence.fit_content = true
+	sentence.scroll_active = false
+	sentence.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sentence.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sentence.add_theme_font_size_override(&"normal_font_size", FONT_SENTENCE)
+	sentence.add_theme_font_size_override(&"bold_font_size", FONT_SENTENCE)
+	sentence.add_theme_color_override(&"default_color", Palette.TEXT)
+	sentence.add_theme_font_override(&"bold_font", get_theme_font(&"font", &"BoldLabel"))
+	speech_box.add_child(sentence)
+	_ui["sentence"] = sentence
 
-	# Compact hint with the word's timer, where the reaction appears afterwards.
-	_ui["hint"] = _bubble("InterruptHint", Color(0.96, 0.94, 1.0, 0.98), Palette.OUTLINE)
-	var hint_panel: PanelContainer = _ui["hint"]
-	hint_panel.anchor_left = 0.64
-	hint_panel.anchor_right = 0.95
-	var hint_box := VBoxContainer.new()
-	hint_box.add_theme_constant_override(&"separation", 8)
-	hint_panel.add_child(hint_box)
-	var hint := _text_label(24, Color(0.36, 0.3, 0.5), true)
-	hint.text = "¡Interrumpe! Escribe las letras que aparecen"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint_box.add_child(hint)
+	# Under the subtitle, the phrase's thin time bar: the one green on the dark rail.
+	# Its slot keeps its height while the bar is hidden, so the subtitle never jumps.
+	var slot := Control.new()
+	slot.name = "TimeSlot"
+	slot.custom_minimum_size = Vector2(0, TIME_BAR_HEIGHT)
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue.add_child(slot)
 	var timer := ProgressBar.new()
 	timer.name = "WordTimer"
-	timer.custom_minimum_size = Vector2(0, 16)
+	timer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	timer.show_percentage = false
 	timer.max_value = 1.0
+	timer.step = 0.0
 	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	timer.add_theme_stylebox_override(&"background", _round_box(Color(0.82, 0.78, 0.9), 3, Palette.OUTLINE, 8))
-	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.BRAND_YELLOW, 3, Palette.OUTLINE, 8))
-	hint_box.add_child(timer)
+	timer.add_theme_stylebox_override(&"background", _round_box(Palette.BACKGROUND, 1, Palette.PANEL_BORDER, TIME_BAR_HEIGHT / 2))
+	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.ACCENT, 1, Palette.ACCENT, TIME_BAR_HEIGHT / 2))
+	slot.add_child(timer)
 	_ui["timer"] = timer
 
-	_ui["reaction"] = _bubble("ReactionBubble", Palette.BUTTON, Palette.OUTLINE)
-	var reaction: PanelContainer = _ui["reaction"]
-	reaction.anchor_left = 0.64
-	reaction.anchor_right = 0.95
-	_ui["reaction_label"] = _text_label(44, Palette.TEXT, true)
-	var reaction_label: Label = _ui["reaction_label"]
-	reaction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	reaction_label.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	reaction_label.add_theme_constant_override(&"outline_size", 12)
-	reaction.add_child(reaction_label)
-
-	_ui["banner"] = _text_label(64, Palette.BRAND_YELLOW, true)
+	_ui["banner"] = _text_label(64, Palette.TEXT, true)
 	var banner: Label = _ui["banner"]
 	banner.name = "Banner"
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
-	banner.add_theme_constant_override(&"outline_size", 16)
+	banner.add_theme_constant_override(&"outline_size", 4)
 	banner.anchor_left = 0.2
 	banner.anchor_right = 0.8
 	add_child(banner)
@@ -462,16 +590,16 @@ func _build() -> void:
 	resized.connect(_layout_overlays)
 
 
-## Bubbles sit just above the strip; their vertical anchors follow the strip height.
+## The dialogue sits just above the strip and grows upwards; its vertical anchors
+## follow the strip height.
 func _layout_overlays() -> void:
 	var top: float = 1.0 - strip_height_ratio
-	for key in ["speech", "hint", "reaction"]:
-		var bubble: Control = _ui[key]
-		bubble.anchor_top = top
-		bubble.anchor_bottom = top
-		bubble.offset_bottom = -26
-		bubble.offset_top = -26
-		bubble.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var panel: Control = _ui["dialogue"]
+	panel.anchor_top = top
+	panel.anchor_bottom = top
+	panel.offset_bottom = -26
+	panel.offset_top = -26
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var banner: Label = _ui["banner"]
 	banner.anchor_top = top
 	banner.anchor_bottom = top
@@ -490,37 +618,62 @@ func _refresh_ui() -> void:
 	_cut = float(_typed) / target_len if target_len > 0 and _phase == Phase.TYPING else (1.0 if _phase == Phase.FEEDBACK and _last_hit else 0.0)
 	_strip.set_woods(_hits, total)   # total 0 (idle, no meeting yet) keeps the strip's goal
 	_strip.set_progress(_cut)
-	var speech: Control = _ui["speech"]
-	var hint: Control = _ui["hint"]
-	var reaction: PanelContainer = _ui["reaction"]
+	if _phase == Phase.FEEDBACK:
+		_strip.seek_reaction(_phase_time)
+	var dialogue: Control = _ui["dialogue"]
+	var timer: ProgressBar = _ui["timer"]
 	var banner: Label = _ui["banner"]
-	speech.visible = _phase in [Phase.SPEAK, Phase.TYPING, Phase.FEEDBACK]
-	hint.visible = _phase == Phase.TYPING
-	reaction.visible = _phase == Phase.FEEDBACK
+	dialogue.visible = _phase in [Phase.SPEAK, Phase.TYPING, Phase.FEEDBACK]
+	timer.visible = _phase == Phase.TYPING
 	_sync_letters()
-	banner.visible = _phase == Phase.INTRO or _phase == Phase.SUMMARY or _phase == Phase.IDLE
-	match _phase:
-		Phase.IDLE:
-			banner.text = ""
-		Phase.INTRO:
-			banner.text = "¡Reunión! Prepárate para interrumpir"
-		Phase.SUMMARY:
-			banner.text = "Aciertos: %d · Fallos: %d" % [_hits, _misses]
-	if speech.visible:
-		var line: Dictionary = _lines[_index]
-		(_ui["speaker"] as Label).text = line["speaker"]
-		var sentence: String = line["text"] + "…"
-		var label: Label = _ui["sentence"]
-		label.text = sentence
-		if _phase == Phase.SPEAK and not reduce_motion and speak_seconds > 0.0:
-			label.visible_ratio = clampf(_phase_time / (speak_seconds * 0.8), 0.0, 1.0)
-		else:
-			label.visible_ratio = 1.0
-	if hint.visible:
-		var timer: ProgressBar = _ui["timer"]
-		timer.value = 1.0 - clampf(_phase_time / maxf(get_word_seconds(), 0.001), 0.0, 1.0)
-	if reaction.visible:
-		reaction.add_theme_stylebox_override(&"panel", _round_box(Palette.BUTTON if _last_hit else Palette.STRESS_CRITICAL, 5, Palette.OUTLINE, 26, 14, 22))
+	# Minimal screen (user, 2/12): no "get ready" banner and no summary text. The intro
+	# phase keeps its pause before the first line; the 3D room is the only thing shown.
+	banner.visible = false
+	banner.text = ""
+	if dialogue.visible:
+		_refresh_subtitle()
+	if timer.visible:
+		timer.value = clampf(get_time_left() / maxf(get_word_seconds(), 0.001), 0.0, 1.0)
+
+
+## The subtitle shows the line being said: the sentence (completed with the typed
+## letters, or with the word on a hit) and, later in the pause, the reaction.
+func _refresh_subtitle() -> void:
+	var line: Dictionary = _lines[_index]
+	var speaker: String = line["speaker"]
+	var bbcode: String
+	if _reaction_showing():
+		speaker = _reaction["speaker"]
+		bbcode = _bb(_reaction["text"])
+	else:
+		var said: String = ""
+		var ending: String = "…"
+		if _phase == Phase.FEEDBACK and _last_hit:
+			said = String(line["word"])
+			ending = ""
+		elif _phase != Phase.SPEAK:
+			said = "".join((line["letters"] as PackedStringArray).slice(0, _typed))
+		bbcode = _bb(line["text"])
+		if not said.is_empty():
+			bbcode += " [b][u][color=%s]%s[/color][/u][/b]" % [TYPED_INK, _bb(said)]
+		bbcode += ending
+	(_ui["speaker"] as Label).text = speaker
+	var label: RichTextLabel = _ui["sentence"]
+	if label.text != bbcode:
+		label.text = bbcode
+	if _phase == Phase.SPEAK and not reduce_motion and speak_seconds > 0.0:
+		label.visible_ratio = clampf(_phase_time / (speak_seconds * 0.8), 0.0, 1.0)
+	else:
+		label.visible_ratio = 1.0
+
+
+func _reaction_showing() -> bool:
+	return _phase == Phase.FEEDBACK and not _reaction.is_empty() and _phase_time >= reaction_delay_seconds
+
+
+## Escapes BBCode in received text (R5 lines may contain "[").
+static func _bb(text: String) -> String:
+	return text.replace("[", "[lb]")
 
 
 # --- Scattered letters ------------------------------------------------------------
@@ -620,9 +773,10 @@ func _letter_spot(i: int) -> Vector2:
 	return fallback
 
 
-## Lowest center for a letter: above the speech bubble and the hint.
+## Lowest center for a letter: above the dialogue (subtitle and time bar). Kept as
+## decided on 1/12, so the letters keep their area.
 func _letter_bottom() -> float:
-	return maxf(LETTER_TOP + 0.1, 1.0 - strip_height_ratio - 0.22)
+	return maxf(LETTER_TOP + 0.1, 1.0 - strip_height_ratio - LETTER_ABOVE_STRIP)
 
 
 func _set_letter_state(token: PanelContainer, state: StringName) -> void:
@@ -660,16 +814,13 @@ func _clear_letters() -> void:
 
 # --- Widgets --------------------------------------------------------------------
 
-func _bubble(node_name: String, bg: Color, border: Color) -> PanelContainer:
+func _bubble(node_name: String, bg: Color, border: Color, parent: Node = null) -> PanelContainer:
 	var bubble := PanelContainer.new()
 	bubble.name = node_name
 	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := _round_box(bg, 5, border, 26, 14, 22)
-	style.shadow_color = Color(0, 0, 0, 0.35)
-	style.shadow_size = 8
-	style.shadow_offset = Vector2(0, 5)
+	var style := _round_box(bg, 2, border, 26, 14, 22)
 	bubble.add_theme_stylebox_override(&"panel", style)
-	add_child(bubble)
+	(parent if parent else self).add_child(bubble)
 	return bubble
 
 
