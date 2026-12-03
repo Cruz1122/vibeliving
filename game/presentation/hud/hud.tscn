@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud.gd" id="2_hud"]
@@ -11,6 +11,9 @@
 [ext_resource type="PackedScene" path="res://game/presentation/hud/scenes/hud_lock_notice.tscn" id="9_notice"]
 [ext_resource type="PackedScene" path="res://game/presentation/hud/scenes/hud_quick_access.tscn" id="10_quick"]
 [ext_resource type="PackedScene" path="res://game/presentation/hud/scenes/hud_balance.tscn" id="11_balance"]
+[ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_event_chips.gd" id="12_chips"]
+[ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_event_notice.gd" id="13_event"]
+[ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_employee_panel.gd" id="14_employee"]
 
 [sub_resource type="ShaderMaterial" id="stress_material"]
 shader = ExtResource("4_tint")
@@ -145,6 +148,12 @@ effect = 2
 [node name="Status" parent="Margin/Rows" instance=ExtResource("8_status")]
 layout_mode = 2
 
+[node name="EventChips" type="VBoxContainer" parent="Margin/Rows"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("12_chips")
+
 [node name="BalancePill" parent="." instance=ExtResource("11_balance")]
 layout_mode = 1
 
@@ -154,3 +163,32 @@ layout_mode = 1
 
 [node name="QuickAccess" parent="." instance=ExtResource("10_quick")]
 layout_mode = 1
+
+[node name="EventNotice" type="PanelContainer" parent="."]
+visible = false
+z_index = 1
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -330.0
+offset_top = 24.0
+offset_right = 330.0
+offset_bottom = 124.0
+grow_horizontal = 2
+mouse_filter = 2
+script = ExtResource("13_event")
+
+[node name="EmployeePanel" type="PanelContainer" parent="."]
+visible = false
+custom_minimum_size = Vector2(620, 0)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -644.0
+offset_top = 104.0
+offset_right = -24.0
+offset_bottom = 204.0
+grow_horizontal = 0
+script = ExtResource("14_employee")

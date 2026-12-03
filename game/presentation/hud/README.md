@@ -5,7 +5,7 @@
 - **API:** `set_bar_value(bar_id: StringName, value: float)` y `get_bar_value(bar_id)`. Hora, saldo y acceso rápido (#136): `set_balance`, `set_day`, `set_time`, `set_day_locked`, `set_quick_slot_count`, `set_selected_quick_slot`, `set_quick_access_visible`, `set_quick_access_input_enabled`. Desde el 1/12: `set_ui_scale(ui_scale)` / `get_ui_scale()` y `set_slot_preview(slot_id, model)` / `has_slot_preview(slot_id)`. Única señal: `quick_slot_select_requested(slot_id)`. Para tests: `is_stress_tint_active()`, `get_stress_edge_strength()`, `get_sleep_effect_strength()` y, desde #179, `get_sleep_extreme_strength()`, `is_stress_zone_marked()`, `get_dopamine_full_flash()` y `get_dopamine_full_count()`.
 - **IDs:** `dopamine`, `sleep`, `stress`, `rumination`.
 - **Playground:** `hud_playground.tscn` (con un fondo de bloques de colores que hace de «mundo» para que se noten los efectos de pantalla). Cuatro deslizadores mueven el stub `_stubs/bar_state_stub.tscn`, que alimenta el HUD igual que lo hará `AppRoot`. El panel de arriba a la derecha mueve saldo, hora y unidades, y trae la **escala de la interfaz** y el interruptor de **modelos 3D** (mallas primitivas de marcador).
-- **Tests:** `"$GODOT_PATH" --headless --path . -s res://game/presentation/hud/tests/test_hud.gd`, y lo mismo con `test_hud_status.gd`, `test_hud_scale.gd`, `test_hud_quick_preview.gd` y `test_hud_effects.gd` (#179).
+- **Tests:** `"$GODOT_PATH" --headless --path . -s res://game/presentation/hud/tests/test_hud.gd`, y lo mismo con `test_hud_status.gd`, `test_hud_scale.gd`, `test_hud_quick_preview.gd`, `test_hud_events.gd` y `test_hud_effects.gd` (#179).
 
 ## Decisiones del equipo del 1/12 (R5 debe registrarlas)
 
@@ -28,6 +28,12 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 - **El Aserrador** ocupa el 26,7 % inferior de la pantalla, la misma zona que las ranuras: en reuniones se llama a `set_quick_access_visible(false)`. Con el celular u otra pantalla abierta, `set_quick_access_input_enabled(false)` le cede la rueda.
 - `scripts/hud_quick_input.gd` lee la rueda y las teclas 1-5. Es **PROVISIONAL (R1)** hasta que existan acciones en `project.godot`.
 - `scripts/hud_state_stub.gd` es el stub del playground (saldo, reloj, unidades); se borra cuando lleguen #109 y #115.
+
+## Eventos inesperados y panel de empleado (#189)
+
+- **Eventos** (CON-026, OQ-13): `show_event_started(id, detalle)` muestra un aviso arriba al centro (título, una línea y el detalle del dominio) durante `event_notice_seconds` y deja un chip «<título> · en curso» bajo la hora hasta `show_event_ended(id)`, que avisa «Se acabó: …». Ids propuestos, pendientes de R2 (#164): `ai_outage`, `employee_absence`, `requirements_change`, `connectivity`; uno desconocido avisa y se muestra como «Suceso inesperado». El HUD no decide efectos.
+- **Panel de empleado** (EMP-007): E sobre un empleado → `show_employee_panel(id, estado)` abre arriba a la derecha, bajo el saldo, con tres pestañas: Estado (las cuatro barras con los colores e íconos del HUD, experiencia, estación, proyecto, salario en lucas/día y el último efecto en la calidad), Asignar tarea y Despedir (pide confirmación). Solo emite intenciones (`employee_assign_requested`, `employee_fire_requested`, `employee_panel_closed`) y espera «Enviando…» hasta la respuesta. Esc o «Cerrar» lo cierran. Abierto es el único control del HUD que toma el ratón.
+- **Playground:** `hud_events_playground.tscn`, con el stub `scripts/hud_events_stub.gd` (dos empleados, dos proyectos, los cuatro eventos, que terminan solos).
 
 ## Modelos 3D en las ranuras
 

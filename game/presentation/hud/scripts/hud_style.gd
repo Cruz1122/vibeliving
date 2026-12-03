@@ -42,6 +42,34 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Seconds of the notice fade-in (0 = instant). # PROVISIONAL (R5: notice animation)
 @export_range(0.0, 2.0, 0.05) var lock_notice_fade: float = 0.25
 
+@export_group("Unexpected events (#189)")
+## Title and line of the notice when each event starts (CON-026, OQ-13). The domain may
+## add a detail ("Ana Torres", "hasta las 15:00"). # PROVISIONAL (R5: event texts)
+@export var event_titles: Dictionary[StringName, String] = {
+	&"ai_outage": "Se cayó la IA",
+	&"employee_absence": "Falta alguien del equipo",
+	&"requirements_change": "Cambio de requisitos",
+	&"connectivity": "Problemas de conexión",
+}
+@export var event_bodies: Dictionary[StringName, String] = {
+	&"ai_outage": "Las herramientas de IA no responden por un rato.",
+	&"employee_absence": "Hoy no vino a trabajar (y cobra igual).",
+	&"requirements_change": "Un cliente quiere cambiar su proyecto. Revisa Crews.",
+	&"connectivity": "Crews y ScrollTok no cargan por un rato.",
+}
+## Title used for an event id the HUD does not know.
+@export var event_unknown_title: String = "Suceso inesperado"
+## Title of the short notice when an event ends; {title} is the event's title.
+@export var event_end_title: String = "Se acabó: {title}"
+@export var event_end_body: String = "Todo vuelve a la normalidad."
+## Seconds the start and end notices stay on screen. The chip under the clock stays
+## while the event lasts. # PROVISIONAL (R5: notice duration)
+@export_range(1.0, 30.0, 0.5) var event_notice_seconds: float = 6.0
+@export_range(0.5, 30.0, 0.5) var event_end_seconds: float = 3.0
+## Payroll period written after the salary in the employee panel, as in the phone's team
+## view. # PROVISIONAL (R5: OQ-04)
+@export var salary_period: String = "/día"
+
 @export_group("Quick access models")
 ## Pixels of the small SubViewport each occupied slot renders its model into.
 ## # PROVISIONAL (R5: preview resolution)
