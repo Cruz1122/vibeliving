@@ -58,6 +58,9 @@ func _initialize() -> void:
 	await _test_no_sound_without_action()
 	await _test_bindings()
 	await _test_playground()
+	# Let the audio thread drop the playbacks of the freed players before quitting; quitting
+	# right away sometimes reports "resources still in use at exit" (headless dummy driver).
+	await create_timer(0.5).timeout
 	if _failures == 0:
 		print("PASS test_audio_sfx")
 	quit(1 if _failures > 0 else 0)
