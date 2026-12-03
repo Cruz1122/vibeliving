@@ -4,19 +4,21 @@
 - Responsable de la implementación: **R4 (`@GuzGuz0208`): `game/presentation/audio/`**
 - Consumidores conocidos: **R1 (`@Cruz1122`), composición en `game/app/` (instancia el director, conecta las escenas y aplica las preferencias de #153). Emisores enlazados por duck typing: pantalla del computador (#141), El Aserrador (#180), controlador FPS (#44), menús (#177).**
 - Aprobación técnica: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`); R5 (`@altamayo02`) para la mezcla, los valores provisionales y el registro de derechos (#150)**
-- Referencia de diseño: **GDD 1.1.0 §2.8, §4.1, §4.5, §4.6 (Tabla 35), §4.8, §5.2, Tabla 34, p. 40-42. Requisitos AUD-001 a AUD-004, AST-039, AST-040, AST-042, ART-005, ART-008, ART-009, ART-014, ART-015, ART-016.**
-- Issues: [#185](https://github.com/Cruz1122/vibeliving/issues/185) (`R4-45`), la parte de sonido de [#25](https://github.com/Cruz1122/vibeliving/issues/25) y [#186](https://github.com/Cruz1122/vibeliving/issues/186) (`R4-46`).
+- Referencia de diseño: **GDD 1.1.0 §2.8, §4.1, §4.5, §4.6 (Tabla 35), §4.8, §5.2, Tabla 34, p. 40-42. Requisitos AUD-001 a AUD-004, AST-039, AST-040, AST-042, ART-005, ART-007, ART-008, ART-009, ART-014, ART-015, ART-016, AST-041, ASE-005.**
+- Issues: [#185](https://github.com/Cruz1122/vibeliving/issues/185) (`R4-45`), la parte de sonido de [#25](https://github.com/Cruz1122/vibeliving/issues/25), [#186](https://github.com/Cruz1122/vibeliving/issues/186) (`R4-46`) y [#187](https://github.com/Cruz1122/vibeliving/issues/187) (`R4-47`).
 
 ## Responsabilidad única
 
-`audio_director.tscn` **reproduce** los sonidos del juego cuando se lo piden: una llamada a un método o una señal de una escena enlazada. También mantiene el ambiente y la música del lugar y la etapa que R1 le indica, y reproduce Stopify. No decide nada: no sabe si un intento acierta, si una compra se acepta, quién gana una reunión, dónde está el jugador ni cuántos empleados trabajan. Todo el audio es propio, sintetizado por `assets_src/make_sounds.py` (determinista, sin muestras de terceros ni IA), y está registrado en `assets/LICENSES.md`.
+`audio_director.tscn` **reproduce** los sonidos del juego cuando se lo piden: una llamada a un método o una señal de una escena enlazada. También mantiene el ambiente y la música del lugar y la etapa que R1 le indica, reproduce Stopify y da voz a cada línea hablada (vocalizaciones no inteligibles) y pide su subtítulo. `subtitle_bar.tscn` muestra ese subtítulo. No decide nada: no sabe si un intento acierta, si una compra se acepta, quién gana una reunión, dónde está el jugador ni cuántos empleados trabajan. Todo el audio es propio, sintetizado por `assets_src/make_sounds.py` (determinista, sin muestras de terceros ni IA), y está registrado en `assets/LICENSES.md`.
 
 **Fuera de alcance:**
 - Guardar y cargar las preferencias de volumen (R1, #153). Aquí solo se aplican.
 - Decidir aciertos, compras o resultados de reuniones (R2).
 - Saber el lugar, la etapa, los empleados trabajando o el nivel del celular (R1/R2 los mandan).
 - La lista visible de Stopify en el celular (#16): R1 le pasa los títulos de aquí.
-- Voces y subtítulos (#187).
+- El texto de los diálogos (R5) y guardar el ajuste de subtítulos (R1, #153/#177).
+- Los subtítulos de El Aserrador: esa pantalla muestra los suyos (#180); aquí solo suena la voz.
+- Doblaje con actores.
 
 ## Entradas
 
@@ -80,6 +82,30 @@ Todo efecto sale por `SFX`; la notificación de Crews va por `Crews`, que envía
 
 Los bucles de ambiente van por `Ambience` y la música (lugar y Stopify) por `Music`. Cada cambio de lugar, etapa o música se funde en `fade_seconds`.
 
+### Voces y subtítulos (#187)
+
+| Firma | Quién llama | Descripción |
+|---|---|---|
+| `speak(speaker: String, text: String, show_subtitle: bool = true) -> float` | R1 (compras, diálogos), `bind_sawing` | Una vocalización por línea: una sílaba cada `chars_per_syllable` caracteres (entre `min_syllables` y `max_syllables`), en orden pseudoaleatorio con semilla `speaker + text` y sin repetir sílaba seguida; la misma línea suena siempre igual. Emite `line_spoken` y, si los subtítulos están activos y `show_subtitle`, `subtitle_requested`. Una línea nueva corta la anterior. Sin hablante: aviso y `0.0`. Devuelve los segundos de la línea. |
+| `get_speaker_voice(speaker: String) -> StringName` | R1, pruebas | `jugador` para «Tú»; los demás, `grave`, `media` o `aguda` por un hash estable del nombre, salvo que se asigne otra. |
+| `set_speaker_voice(speaker: String, voice: StringName) -> bool` | R1 (con datos de R5) | Fija la voz de un personaje. Voz desconocida: aviso y `false`. |
+| `set_subtitles_enabled(enabled: bool) -> void` / `is_subtitles_enabled() -> bool` | R1 (reenvía `subtitles_change_requested` de #177) | Apagado: no se piden subtítulos y se borra el visible (`subtitle_requested("", "", 0.0)`); las voces siguen. Por defecto, activados. |
+| `advance_voices(seconds: float) -> void` | El propio director cada frame; pruebas | Reloj de las sílabas. |
+| `stop_voices() -> void` | R1 | Calla la línea en curso. |
+| `get_pending_syllables`, `get_syllables_played`, `get_last_syllables`, `get_voice_players` | Pruebas | Lectura. |
+
+`bind_sawing(node)` además observa el estado de solo lectura de El Aserrador (`get_phase_name`, `get_line_index`, `get_active_speaker`, `get_subtitle_text`, `get_reaction_text`), porque no tiene señal de inicio de línea: cada frase nueva hace hablar a quien la dice, la respuesta hace hablar al jugador y la reacción a quien reacciona. Lo hace con `show_subtitle = false`. Guarda una referencia débil: una reunión liberada se ignora.
+
+### Escena `subtitle_bar.tscn`
+
+| Elemento | Valor |
+|---|---|
+| Escena | `res://game/presentation/audio/subtitle_bar.tscn`: `Control` a pantalla completa que ignora el ratón, con el tema compartido. |
+| Montaje | R1 la añade a `PresentationMount` y conecta `director.subtitle_requested` a `show_line`. |
+| `show_line(speaker: String, text: String, seconds: float) -> void` | Muestra quién habla (texto en negrita, no solo color) y qué dice, abajo al centro, sobre un panel oscuro con borde. Se oculta sola tras `seconds + hold_seconds`. Texto vacío: borra. |
+| `clear()`, `is_showing()`, `get_speaker_text()`, `get_line_text()`, `get_panel_rect()` | Borrar y lectura (pruebas). |
+| Exports `# PROVISIONAL (R5)` | `hold_seconds = 1.5`, `max_width = 1200`, `font_size = 30`. |
+
 Los `bind_*` conectan por nombre de señal (duck typing): no precargan escenas de otras carpetas.
 
 ### Cues
@@ -107,6 +133,8 @@ Los cinco tipos de AUD-002 existen: calle (`amb_street`), pasos (`step`), puerta
 
 `step_distance = 0.75` (R5: largo del paso), `max_polyphony = 4` (R5: mezcla), `sawing_result_by_majority = true` (R2: quién gana una reunión; el GDD fija 2 de 3 y 3 de 5, es decir, mayoría). La ganancia de cada cue y de cada bucle (`gain_db`) está en `scripts/audio_catalog.gd` (R5: mezcla).
 
+De #187 (R5): `syllable_interval = 0.12`, `chars_per_syllable = 6`, `min_syllables = 2`, `max_syllables = 14`.
+
 De #186 (R5): `fade_seconds = 1.5`, `full_density_employees = 12`, `second_keys_layer_from = 4`, `keys_quiet_db = -18`, `keys_full_db = 0`, `fans_quiet_db = -6`, `fans_full_db = 4`.
 
 ## Salidas, eventos y señales
@@ -115,6 +143,8 @@ De #186 (R5): `fade_seconds = 1.5`, `full_density_employees = 12`, `second_keys_
 |---|---|---|
 | `cue_played(cue: StringName)` | Un cue acaba de sonar. | Registros y pruebas. No se emite si el cue no sonó. |
 | `stopify_state_changed(track_index: int, playing: bool)` | Stopify empezó, pausó, cambió o detuvo una canción (`-1` = ninguna). | R1 la reenvía a `phone.set_stopify_state(track_index, playing)`. |
+| `line_spoken(speaker: String, text: String, seconds: float)` | Empezó una línea con su vocalización. | Se emite con subtítulos activos o no. |
+| `subtitle_requested(speaker: String, text: String, seconds: float)` | Una línea pide subtítulo y los subtítulos están activos; o se apagaron (texto vacío = borrar). | R1 la conecta a `subtitle_bar.show_line`. |
 
 ## Invariantes
 
@@ -126,6 +156,7 @@ De #186 (R5): `fade_seconds = 1.5`, `full_density_employees = 12`, `second_keys_
 6. Sin lugar no hay ambiente ni música: el paisaje sonoro solo cambia con `set_place`, `set_stage`, `set_working_employees` y Stopify.
 7. La música de Enterprise es siempre la misma pista brillante en modo mayor: ningún estado del juego la cambia antes del desenlace (ART-015). El desenlace tiene ambiente y música propios (ART-016).
 8. Las canciones de Stopify son composiciones propias; las cinco de referencia del GDD (música hecha con IA) no están aprobadas por R5 (#150) y no se incluyen.
+9. **Voces no inteligibles (ASE-005).** Cada archivo de voz es una sola sílaba de 0.3 s o menos, sin grabación ni sintetizador de habla, y se encadenan sin repetir seguidas en orden pseudoaleatorio: ninguna secuencia está escrita para formar palabras. Toda línea con voz puede llevar su subtítulo.
 
 ## Dependencias permitidas
 
@@ -149,10 +180,14 @@ De #186 (R5): `fade_seconds = 1.5`, `full_density_employees = 12`, `second_keys_
 | Notificación con Crews silenciado | `false`, silencio (es lo esperado). | — |
 | Lugar o etapa desconocidos | `push_warning`, `false`, el paisaje sonoro no cambia. | Revisar el id. |
 | Canción fuera de la lista del celular actual | `push_warning`, `false`, sigue lo que sonaba. | Usar `get_stopify_titles()`. |
+| `speak` sin hablante | `push_warning`, `0.0`, sin voz ni subtítulo. | Mandar el nombre del personaje. |
+| Voz desconocida en `set_speaker_voice` | `push_warning`, `false`, se mantiene la anterior. | Usar `grave`, `media`, `aguda` o `jugador`. |
 
 ## Pruebas de aceptación
 
-`game/presentation/audio/tests/test_audio_sfx.gd`, `test_audio_ambience_music.gd` y `test_audio_assets.gd`:
+`game/presentation/audio/tests/test_audio_sfx.gd`, `test_audio_ambience_music.gd`, `test_audio_voices.gd` y `test_audio_assets.gd`:
+
+- [x] **Voces y subtítulos (#187):** cada sílaba dura 0.3 s o menos y sale por `Voices`; una línea suena con las sílabas previstas, igual cada vez y sin repetir seguidas; las cortas y las largas se acotan; subtítulos activos piden el subtítulo con su hablante, apagados lo borran y la voz sigue; la barra se ve dentro de 1920×1080, 2520×1080 y 1920×1200 y se oculta sola; El Aserrador hace hablar una vez a cada frase, a la respuesta y a la reacción, y una reunión liberada se ignora.
 
 - [x] **Ambiente y música (#186):** cada lugar tiene su bucle; D2 y Ntronix suenan distinto; la oficina se hace más densa con cada empleado; Enterprise no cambia de música con ningún conteo; el desenlace tiene lo suyo en cualquier lugar; Stopify lista 5, 6 o 7 canciones según el celular, la música del lugar cede y vuelve, un celular menor detiene una canción extra; los bucles se repiten solos y las canciones terminan; las fundidas llegan a su nivel y detienen lo que sale.
 
@@ -169,6 +204,7 @@ De #186 (R5): `fade_seconds = 1.5`, `full_density_employees = 12`, `second_keys_
 - Llamar a `notify_walked` con la distancia del controlador, a `play_purchase_result` con la respuesta de la tienda, a `play_cue(&"notification")` al llegar un aviso de Crews y a `set_notifications_muted` con el silencio del celular.
 - Llamar a `set_place` al cruzar una puerta, a `set_stage` al ascender y al empezar el desenlace, a `set_working_employees` cuando cambie el conteo y a `set_phone_level` al comprar un celular.
 - Pasar `get_stopify_titles()` a `phone.set_stopify_tracks`, llamar a `bind_phone(phone)` y reenviar `stopify_state_changed` a `phone.set_stopify_state`.
+- Añadir `subtitle_bar.tscn` a `PresentationMount`, conectar `subtitle_requested` a `show_line`, reenviar `subtitles_change_requested` (opciones, pausa, título) a `set_subtitles_enabled` y llamar a `speak` en las compras y los diálogos fuera de El Aserrador.
 
 ## Revisión y firma de consumidores
 

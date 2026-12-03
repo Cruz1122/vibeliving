@@ -80,3 +80,16 @@ no aprobó (#150, «Requiere reemplazo»): estas las sustituyen. Títulos provis
 
 Términos de uso: propios del proyecto, sin restricción de terceros; se pueden redistribuir con
 el juego (itch.io, `REL-001`).
+
+## Voces estilizadas (#187) · bus `Voices`
+
+Una sílaba por archivo (pulso glotal sintético filtrado por formantes de vocal, con o sin un
+ataque de ruido). No hay voz grabada ni sintetizador de habla. El juego encadena las sílabas en
+un orden pseudoaleatorio con semilla del texto, así que ninguna secuencia forma palabras.
+
+| Archivo | Qué es | Origen | Script | Fecha | Licencia |
+|---|---|---|---|---|---|
+| `voices/grave_1.wav`, `voices/grave_2.wav`, `voices/grave_3.wav`, `voices/grave_4.wav`, `voices/grave_5.wav`, `voices/grave_6.wav` | Voz grave (personajes) | Sintetizado por script propio | `make_sounds.py` (`syllable`) | 2026-12-02 | Del proyecto |
+| `voices/media_1.wav`, `voices/media_2.wav`, `voices/media_3.wav`, `voices/media_4.wav`, `voices/media_5.wav`, `voices/media_6.wav` | Voz media (personajes) | Sintetizado por script propio | `make_sounds.py` (`syllable`) | 2026-12-02 | Del proyecto |
+| `voices/aguda_1.wav`, `voices/aguda_2.wav`, `voices/aguda_3.wav`, `voices/aguda_4.wav`, `voices/aguda_5.wav`, `voices/aguda_6.wav` | Voz aguda (personajes) | Sintetizado por script propio | `make_sounds.py` (`syllable`) | 2026-12-02 | Del proyecto |
+| `voices/jugador_1.wav`, `voices/jugador_2.wav`, `voices/jugador_3.wav`, `voices/jugador_4.wav`, `voices/jugador_5.wav`, `voices/jugador_6.wav` | Voz del jugador | Sintetizado por script propio | `make_sounds.py` (`syllable`) | 2026-12-02 | Del proyecto |
