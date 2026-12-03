@@ -15,6 +15,7 @@ func _initialize() -> void:
 	await _test_title()
 	await _test_options()
 	await _test_pause()
+	await _test_hidden_pause_keeps_title_focus()
 	await _test_playground()
 	if _failures == 0:
 		print("test_menus: all checks passed")
@@ -190,6 +191,37 @@ func _test_pause() -> void:
 	cursor.apply()
 	cursor.clear()
 	_check(true, "custom cursor installs and clears without errors")
+
+
+## Regression (integrated game): R1 mounts the title, then the pause menu, and hides
+## the pause in the same frame. The hidden pause must not steal the focus, so the
+## first Enter on the title starts the game.
+func _test_hidden_pause_keeps_title_focus() -> void:
+	var title: Control = _spawn(TITLE_PATH)
+	var pause: Control = _spawn(PAUSE_PATH)
+	pause.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
+	pause.hide()
+	var starts: Array[int] = [0]
+	title.start_requested.connect(func() -> void: starts[0] += 1)
+	await process_frame
+	await process_frame
+	var focused: Control = root.gui_get_focus_owner()
+	_check(focused != null and title.is_ancestor_of(focused), "a pause menu hidden in the same frame leaves the focus on the title")
+	_check(not pause.get_node("%ResumeButton").has_focus(), "the hidden Reanudar does not hold the focus")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	root.push_input(enter)
+	await process_frame
+	_check(starts[0] == 1, "the first Enter on the title starts the game")
+	pause.show()
+	await process_frame
+	await process_frame
+	_check(pause.get_node("%ResumeButton").has_focus(), "showing the pause later still selects Reanudar")
+	pause.free()
+	title.free()
+	await process_frame
 
 
 func _test_playground() -> void:
