@@ -23,8 +23,11 @@ const SIDES: Array[StringName] = [&"below", &"above", &"left", &"right"]
 
 @export_group("Texts")
 ## Key that closes the help. # PROVISIONAL (R5: tecla para cerrar las ayudas)
-## Tab is not used by any game control (GDD, tabla 31), not even by El Aserrador.
-@export var dismiss_key: Key = KEY_TAB
+## It must be a key no input action of the project uses: R1 maps Tab to open_phone and
+## reads it in SessionFlow._input, which runs before this view (it is later in the tree),
+## so Tab opened the phone instead of closing the help. Letters belong to El Aserrador
+## (CTL-008) and LinkedOut's text fields, Enter to vibecoding (CTL-007). F1 is free.
+@export var dismiss_key: Key = KEY_F1
 ## Text of the close button; {key} is the key name. # PROVISIONAL (R5: texto del botón)
 @export var dismiss_text: String = "Entendido · {key}"
 ## Badge of a numbered step. # PROVISIONAL (R5: texto del contador de pasos)

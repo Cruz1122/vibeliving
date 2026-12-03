@@ -1,11 +1,13 @@
 # Tutorial: ayudas contextuales (R4-34 #142, R4-41 #181, R4-42 #182)
 
-Ayudas tipo Driver.js (TUT-001): resaltan uno o varios elementos, muestran una instrucción corta y esperan. Se cierran con **Tab** o con el botón «Entendido» y **no bloquean el juego** (no pausan, no capturan el ratón ni las teclas del juego). Contrato: [`docs/contracts/presentation_tutorial.md`](../../../docs/contracts/presentation_tutorial.md).
+Ayudas tipo Driver.js (TUT-001): resaltan uno o varios elementos, muestran una instrucción corta y esperan. Se cierran con **F1** o con el botón «Entendido» y **no bloquean el juego** (no pausan, no capturan el ratón ni las teclas del juego). Contrato: [`docs/contracts/presentation_tutorial.md`](../../../docs/contracts/presentation_tutorial.md).
+
+La tecla era **Tab** (R5), pero R1 asignó Tab a `open_phone` y `SessionFlow._input` la recibe antes que la ayuda: con una ayuda visible, Tab abría el celular. La tecla de cierre no puede pertenecer a ninguna acción del proyecto (lo comprueba una prueba); las letras son de El Aserrador y de los campos de LinkedOut, y Enter es del vibecoding. `# PROVISIONAL (R5)`.
 
 | Archivo | Uso |
 |---|---|
 | `tutorial_help.tscn` | **Pública.** `Control` a pantalla completa que R1 monta encima del HUD. |
-| `tutorial_playground.tscn` | Prueba aislada: cuarto low-poly del título, HUD, celular y sustitutos del acceso rápido y del aviso «E · Interactuar». Botones con los eventos del juego y «Recorrido automático» (para grabar la demo). F1 oculta el panel. |
+| `tutorial_playground.tscn` | Prueba aislada: cuarto low-poly del título, HUD, celular y sustitutos del acceso rápido y del aviso «E · Interactuar». Botones con los eventos del juego y «Recorrido automático» (para grabar la demo). F2 oculta el panel (F1 cierra la ayuda). |
 | `stubs/tutorial_texts_stub.gd` | **COPIA** de los textos del catálogo de R5 (#195, PR #212). Solo playground y pruebas. Se borra cuando R1 inyecte el catálogo real. |
 | `stubs/tutorial_flow_stub.gd` | Sustituto de R1 (#110, #154): cuándo sale cada ayuda, cuándo se completa y el registro guardado. Se borra al integrar. |
 | `assets/shaders/spotlight.gdshader` | Oscurece todo menos los elementos resaltados. |

@@ -22,6 +22,7 @@ func _initialize() -> void:
 	await _test_texts_and_badges()
 	await _test_resource_like_entries()
 	await _test_dismiss_with_key_once()
+	_test_dismiss_key_is_free()
 	await _test_dismiss_with_button()
 	await _test_done_from_save()
 	await _test_complete()
@@ -97,7 +98,7 @@ func _test_texts_and_badges() -> void:
 	_check(shown.title == "Muévete y abre el teléfono", "title comes from the injected text")
 	_check(String(shown.body).begins_with("Muévete con WASD."), "body comes from the injected text")
 	_check(shown.badge == "Paso 1 de 9", "a step shows its number (%s)" % shown.badge)
-	_check(String(shown.dismiss).contains("Tab"), "the close key is written on the card (%s)" % shown.dismiss)
+	_check(String(shown.dismiss).contains("F1"), "the close key is written on the card (%s)" % shown.dismiss)
 	_check(_log == ["shown:%s" % STEP_1], "help_shown is emitted once (%s)" % [_log])
 	_check(help.show_help(TIP_PAUSE), "another help replaces the current one")
 	await _frames(2)
@@ -143,6 +144,21 @@ func _test_dismiss_with_key_once() -> void:
 	await _frames(1)
 	_check(_log.count("dismissed:%s" % STEP_1) == 1, "the close key does nothing with no help")
 	made[0].free()
+
+
+## Regression (integrated game): R1 maps Tab to open_phone and reads it in its own
+## _input before this view, so the close key must not belong to any project action.
+func _test_dismiss_key_is_free() -> void:
+	var help: Control = HelpScene.instantiate()
+	var key: Key = help.dismiss_key
+	help.free()
+	_check(key != KEY_TAB, "the close key is not Tab (R1's open_phone)")
+	for action: StringName in InputMap.get_actions():
+		for event: InputEvent in InputMap.action_get_events(action):
+			var mapped := event as InputEventKey
+			if mapped != null:
+				_check(mapped.keycode != key and mapped.physical_keycode != key, "the close key is not used by the action %s" % action)
+	_check(not (key >= KEY_A and key <= KEY_Z), "the close key is not a letter (El Aserrador, LinkedOut)")
 
 
 func _test_dismiss_with_button() -> void:
