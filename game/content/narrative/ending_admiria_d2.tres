@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="EndingScriptData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/narrative/ending_script_data.gd" id="1_ending_schema"]
+
+[resource]
+script = ExtResource("1_ending_schema")
+id = &"ending_admiria_d2"
+news_headline = "Admiria destituye a su CEO tras una infidelidad; la burbuja de la inteligencia artificial se desploma"
+news_lines = PackedStringArray("Última hora: la junta de Admiria destituyó a su CEO tras destaparse una infidelidad conyugal.", "Un chisme de alcoba bastó para desatar el pánico bursátil y reventar la burbuja de la IA.", "En cuestión de horas caen los servidores, cierran los agentes y toda la industria se apaga.")
+montage_lines = PackedStringArray("En los tres pisos de tu empresa, las pantallas muestran el mismo error y nadie toca un teclado.", "Sin las herramientas de IA, ni tú ni tu equipo saben programar una sola línea a mano.", "Los clientes cuelgan, los contratos se esfuman y el edificio corporativo queda en silencio.", "Poco después, cambias el edificio de tres pisos por el delantal del D2 del barrio.", "Cobras el mercado donde antes comprabas café; al menos la caja registradora no pide prompts.")
+epilogue_location = "D2"
+credits_entries = Array[Dictionary]([{
+"area": "Arquitectura, motor, contratos técnicos, CI y co-propiedad de diseño/contenido",
+"handle": "@Cruz1122",
+"role": "R1 — Líder técnico e integración"
+}, {
+"area": "Reglas de dominio, estado del juego, APIs de sistemas y pruebas unitarias",
+"handle": "@joseDanielRestrepoOrozco",
+"role": "R2 — Ingeniería de jugabilidad"
+}, {
+"area": "Escenas de entorno, modelos, materiales, iluminación y animación 3D",
+"handle": "@juanDiegoR63",
+"role": "R3 — Mundo 3D y arte técnico"
+}, {
+"area": "Interfaces, retroalimentación visual, escenas de menú y minijuegos",
+"handle": "@GuzGuz0208",
+"role": "R4 — UI/UX y minijuegos"
+}, {
+"area": "Diseño de juego, narrativa, balance, criterios de aceptación y pruebas",
+"handle": "@altamayo02",
+"role": "R5 — Diseño de juego, contenido y QA"
+}])
+disclaimer = "Admiria, su CEO y los hechos de este final son completamente ficticios; no representan ni predicen nada sobre personas ni empresas reales."
+estimated_duration_seconds = 65
+is_provisional = true
