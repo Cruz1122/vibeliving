@@ -1,0 +1,474 @@
+class_name ContractsState
+extends RefCounted
+## Contract lifecycle for one save game (#116).
+##
+## A contract moves through offer, active, ready, late, delivered, cancelled and
+## lost. The module owns the contract records, the work arithmetic and the money
+## hand-off: delivery asks the injected [code]EconomyState[/code] to credit the
+## agreed price with a deterministic movement id, so a replayed delivery can never
+## pay twice.
+##
+## It does not read input, draw the contract view, own the clock or the client
+## catalog. The current day arrives as a parameter, and client data is injected
+## per contract. Every provisional number (starting quality, the day El Aserrador
+## unlocks, the default client esteem) comes from the injected config.
+
+## Emitted after any accepted status change. Rejected calls never emit.
+signal contract_status_changed(contract_id: StringName, status: StringName)
+
+## Emitted after work is actually applied to an active contract.
+signal work_added(contract_id: StringName, applied: float, remaining: float)
+
+## Emitted after an accepted quality change.
+signal quality_changed(contract_id: StringName, quality: float)
+
+## Emitted when accepting a contract must open an El Aserrador meeting.
+signal meeting_requested(contract_id: StringName)
+
+## Emitted after a delivery is paid, with the amount actually credited.
+signal delivered(contract_id: StringName, payout: int)
+
+const STATUS_NONE: StringName = &""
+const STATUS_OFFER: StringName = &"offer"
+const STATUS_ACTIVE: StringName = &"active"
+const STATUS_READY: StringName = &"ready"
+const STATUS_LATE: StringName = &"late"
+const STATUS_DELIVERED: StringName = &"delivered"
+const STATUS_CANCELLED: StringName = &"cancelled"
+const STATUS_LOST: StringName = &"lost"
+
+const WARNING_PREFIX: String = "ContractsState"
+const EMPTY_ID: StringName = &""
+const QUALITY_MIN: float = 0.0
+const QUALITY_MAX: float = 100.0
+
+const DEFAULT_CONFIG: Dictionary = {
+	"sawing_unlock_day": 3,
+	"starting_quality": 80.0,
+	"default_client_esteem": 50.0,
+	"late_payout_ratio": 0.6,
+	"poor_quality_payout_ratio": 0.5,
+	"quality_tolerance": 25.0,
+	"esteem_reward": 8.0,
+	"esteem_minor_penalty": -3.0,
+	"esteem_major_penalty": -10.0,
+	"esteem_late_penalty": -8.0,
+	"esteem_cancel_penalty": -12.0,
+}
+
+## Client esteem registry used by this state (#123).
+const ClientRelationsScript: GDScript = preload("res://game/gameplay/contracts/client_relations.gd")
+
+## Collaborator method required from the money module (#115).
+const ECONOMY_CREDIT_METHOD: StringName = &"credit"
+
+var _config: Dictionary = {}
+var _is_configured: bool = false
+var _contracts: Dictionary[StringName, Dictionary] = {}
+var _clients: ClientRelations
+
+
+## Builds the registry from balance data. Missing config keys fall back to
+## [constant DEFAULT_CONFIG]. [param clients] is optional: when omitted the state
+## creates its own [ClientRelations] with the configured default esteem.
+func _init(config: Dictionary = {}, clients: ClientRelations = null) -> void:
+	_config = DEFAULT_CONFIG.duplicate(true)
+	_config.merge(config, true)
+	_is_configured = _validate_config()
+	if clients != null:
+		_clients = clients
+	else:
+		_clients = ClientRelationsScript.new({
+			"default_esteem": float(_config["default_client_esteem"]),
+		})
+
+
+## Client esteem registry owned by this state, shared with offers and consumers.
+func get_clients() -> ClientRelations:
+	return _clients
+
+
+## True when the injected config passed validation.
+func is_configured() -> bool:
+	return _is_configured
+
+
+## Registers a contract offer from its definition. Returns false, without
+## creating anything, for a duplicate id or an incomplete/invalid definition.
+func add_offer(definition: Dictionary) -> bool:
+	if not _is_configured:
+		push_warning("%s: cannot add an offer with an invalid config" % WARNING_PREFIX)
+		return false
+	var record: Dictionary = _build_record(definition)
+	if record.is_empty():
+		return false
+	var contract_id: StringName = record["id"]
+	if _contracts.has(contract_id):
+		push_warning("%s: contract '%s' already exists" % [WARNING_PREFIX, contract_id])
+		return false
+	var client_id: StringName = record["client_id"]
+	if not _clients.has_client(client_id):
+		_clients.register_client(client_id, float(record["client_esteem"]))
+	record["client_esteem"] = _clients.get_esteem(client_id)
+	_contracts[contract_id] = record
+	contract_status_changed.emit(contract_id, STATUS_OFFER)
+	return true
+
+
+## Moves an offer to active and fixes its absolute deadline.
+## [param current_day] is the game day of the acceptance. Returns false for an
+## unknown contract, a contract that is not an offer, or a negative day.
+func accept(contract_id: StringName, current_day: int) -> bool:
+	var record: Dictionary = _require_status(contract_id, STATUS_OFFER)
+	if record.is_empty() or current_day < 0:
+		return false
+	record["accepted_day"] = current_day
+	record["deadline_day"] = current_day + int(record["deadline_days"])
+	_set_status(contract_id, record, STATUS_ACTIVE)
+	if current_day >= int(_config["sawing_unlock_day"]):
+		meeting_requested.emit(contract_id)
+	return true
+
+
+## Adds up to the missing work and moves the contract to ready when it is done.
+## Returns the amount actually applied. Only active contracts accept work.
+func add_work(contract_id: StringName, units: float) -> float:
+	var record: Dictionary = _require_status(contract_id, STATUS_ACTIVE)
+	if record.is_empty() or units <= 0.0:
+		return 0.0
+	var remaining: float = get_remaining_work(contract_id)
+	var applied: float = minf(units, remaining)
+	if applied <= 0.0:
+		return 0.0
+	record["work_done"] = float(record["work_done"]) + applied
+	var left: float = get_remaining_work(contract_id)
+	work_added.emit(contract_id, applied, left)
+	if left <= 0.0:
+		_set_status(contract_id, record, STATUS_READY)
+	return applied
+
+
+## Applies a quality delta to an active or ready contract, clamped to 0..100.
+## Returns false for any other status.
+func apply_quality_delta(contract_id: StringName, delta: float) -> bool:
+	var record: Dictionary = _record(contract_id)
+	if record.is_empty():
+		return false
+	var status: StringName = record["status"]
+	if status != STATUS_ACTIVE and status != STATUS_READY:
+		return false
+	var quality: float = clampf(float(record["quality"]) + delta, QUALITY_MIN, QUALITY_MAX)
+	record["quality"] = quality
+	quality_changed.emit(contract_id, quality)
+	return true
+
+
+## Pays a ready or late contract through [param economy] and marks it delivered.
+##
+## The movement id is derived from the contract id, so even a replay that reached
+## the money module cannot credit the price twice. Returns false, without changing
+## the status, when the economy rejects the credit.
+func deliver(contract_id: StringName, economy: Object) -> bool:
+	var record: Dictionary = _record(contract_id)
+	if record.is_empty():
+		return false
+	var status: StringName = record["status"]
+	if status != STATUS_READY and status != STATUS_LATE:
+		return false
+	if economy == null or not economy.has_method(ECONOMY_CREDIT_METHOD):
+		push_warning("%s: delivery needs an economy collaborator" % WARNING_PREFIX)
+		return false
+	var payout: int = _payout_for(record)
+	var movement_id: StringName = StringName("contract_delivery:%s" % contract_id)
+	if not economy.credit(payout, movement_id):
+		push_warning("%s: the economy rejected the delivery of '%s'" % [WARNING_PREFIX, contract_id])
+		return false
+	var was_late: bool = status == STATUS_LATE
+	_set_status(contract_id, record, STATUS_DELIVERED)
+	var client_id: StringName = StringName(record["client_id"])
+	record["client_esteem"] = _clients.adjust_esteem(client_id, _esteem_delta_for(record, was_late))
+	delivered.emit(contract_id, payout)
+	return true
+
+
+## Marks every active or ready contract whose deadline already passed as late.
+## Returns how many contracts changed. The deadline day itself is still on time.
+func advance_day(current_day: int) -> int:
+	if current_day < 0:
+		return 0
+	var flipped: int = 0
+	for contract_id: StringName in _contracts:
+		var record: Dictionary = _contracts[contract_id]
+		var status: StringName = record["status"]
+		if status != STATUS_ACTIVE and status != STATUS_READY:
+			continue
+		if current_day > int(record["deadline_day"]):
+			_set_status(contract_id, record, STATUS_LATE)
+			flipped += 1
+	return flipped
+
+
+## Cancels an offer, an active contract or a ready one.
+func cancel(contract_id: StringName) -> bool:
+	var record: Dictionary = _record(contract_id)
+	if record.is_empty():
+		return false
+	var status: StringName = record["status"]
+	if status != STATUS_OFFER and status != STATUS_ACTIVE and status != STATUS_READY:
+		return false
+	_set_status(contract_id, record, STATUS_CANCELLED)
+	var client_id: StringName = StringName(record["client_id"])
+	record["client_esteem"] = _clients.adjust_esteem(client_id, float(_config["esteem_cancel_penalty"]))
+	return true
+
+
+## Marks an active, ready or late contract as lost.
+func mark_lost(contract_id: StringName) -> bool:
+	var record: Dictionary = _record(contract_id)
+	if record.is_empty():
+		return false
+	var status: StringName = record["status"]
+	if status != STATUS_ACTIVE and status != STATUS_READY and status != STATUS_LATE:
+		return false
+	_set_status(contract_id, record, STATUS_LOST)
+	return true
+
+
+func has_contract(contract_id: StringName) -> bool:
+	return _contracts.has(contract_id)
+
+
+func get_status(contract_id: StringName) -> StringName:
+	var record: Dictionary = _record(contract_id)
+	return STATUS_NONE if record.is_empty() else StringName(record["status"])
+
+
+func is_ready(contract_id: StringName) -> bool:
+	return get_status(contract_id) == STATUS_READY
+
+
+func get_work_required(contract_id: StringName) -> float:
+	var record: Dictionary = _record(contract_id)
+	return 0.0 if record.is_empty() else float(record["work_required"])
+
+
+func get_work_done(contract_id: StringName) -> float:
+	var record: Dictionary = _record(contract_id)
+	return 0.0 if record.is_empty() else float(record["work_done"])
+
+
+func get_remaining_work(contract_id: StringName) -> float:
+	return maxf(get_work_required(contract_id) - get_work_done(contract_id), 0.0)
+
+
+func get_quality(contract_id: StringName) -> float:
+	var record: Dictionary = _record(contract_id)
+	return 0.0 if record.is_empty() else float(record["quality"])
+
+
+## Quality the client expects. Kept separate from progress: 100% work with low
+## quality is a valid state.
+func get_quality_expected(contract_id: StringName) -> float:
+	var record: Dictionary = _record(contract_id)
+	return 0.0 if record.is_empty() else float(record["quality_expected"])
+
+
+func get_agreed_price(contract_id: StringName) -> int:
+	var record: Dictionary = _record(contract_id)
+	return 0 if record.is_empty() else int(record["agreed_price"])
+
+
+func get_client_id(contract_id: StringName) -> StringName:
+	var record: Dictionary = _record(contract_id)
+	return EMPTY_ID if record.is_empty() else StringName(record["client_id"])
+
+
+func get_client_esteem(contract_id: StringName) -> float:
+	var record: Dictionary = _record(contract_id)
+	if record.is_empty():
+		return 0.0
+	return _clients.get_esteem(StringName(record["client_id"]))
+
+
+func get_accepted_day(contract_id: StringName) -> int:
+	var record: Dictionary = _record(contract_id)
+	return -1 if record.is_empty() else int(record["accepted_day"])
+
+
+func get_deadline_day(contract_id: StringName) -> int:
+	var record: Dictionary = _record(contract_id)
+	return -1 if record.is_empty() else int(record["deadline_day"])
+
+
+## Returns a detached copy of the contract record, or an empty dictionary.
+func get_contract(contract_id: StringName) -> Dictionary:
+	var record: Dictionary = _record(contract_id)
+	return {} if record.is_empty() else record.duplicate(true)
+
+
+func get_contract_ids() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	ids.assign(_contracts.keys())
+	ids.sort()
+	return ids
+
+
+func get_ids_with_status(status: StringName) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for contract_id: StringName in get_contract_ids():
+		if get_status(contract_id) == status:
+			ids.append(contract_id)
+	return ids
+
+
+## Returns a per-contract collaborator exposing the four methods the vibecoding
+## session (#117) requires, or null for an unknown contract.
+func create_view(contract_id: StringName) -> Object:
+	if not _contracts.has(contract_id):
+		return null
+	return ContractView.new(self, contract_id)
+
+
+## Payout rule: late deliveries pay the late ratio; on-time deliveries pay the
+## agreed price unless quality fell more than the tolerance below the expected
+## value, which halves the price. These are the provisional #123 numbers.
+func _payout_for(record: Dictionary) -> int:
+	var price: int = int(record["agreed_price"])
+	if StringName(record["status"]) == STATUS_LATE:
+		return roundi(float(price) * float(_config["late_payout_ratio"]))
+	var expected: float = float(record["quality_expected"])
+	var quality: float = float(record["quality"])
+	if quality >= expected - float(_config["quality_tolerance"]):
+		return price
+	return roundi(float(price) * float(_config["poor_quality_payout_ratio"]))
+
+
+## Esteem change applied once, at delivery or cancellation.
+func _esteem_delta_for(record: Dictionary, was_late: bool) -> float:
+	if was_late:
+		return float(_config["esteem_late_penalty"])
+	var gap: float = float(record["quality_expected"]) - float(record["quality"])
+	if gap <= 0.0:
+		return float(_config["esteem_reward"])
+	if gap <= float(_config["quality_tolerance"]):
+		return float(_config["esteem_minor_penalty"])
+	return float(_config["esteem_major_penalty"])
+
+
+func _record(contract_id: StringName) -> Dictionary:
+	return _contracts.get(contract_id, {})
+
+
+func _require_status(contract_id: StringName, expected: StringName) -> Dictionary:
+	var record: Dictionary = _record(contract_id)
+	if record.is_empty():
+		return {}
+	if StringName(record["status"]) != expected:
+		return {}
+	return record
+
+
+func _set_status(contract_id: StringName, record: Dictionary, status: StringName) -> void:
+	record["status"] = status
+	contract_status_changed.emit(contract_id, status)
+
+
+func _build_record(definition: Dictionary) -> Dictionary:
+	var required: Array[StringName] = [
+		&"id", &"client_id", &"work_required", &"agreed_price", &"deadline_days",
+	]
+	if not definition.has_all(required):
+		push_warning("%s: contract definition is missing required fields" % WARNING_PREFIX)
+		return {}
+	var contract_id: StringName = StringName(definition["id"])
+	var client_id: StringName = StringName(definition["client_id"])
+	if contract_id == EMPTY_ID or client_id == EMPTY_ID:
+		push_warning("%s: contract and client ids cannot be empty" % WARNING_PREFIX)
+		return {}
+	if float(definition["work_required"]) <= 0.0:
+		push_warning("%s: work_required must be positive" % WARNING_PREFIX)
+		return {}
+	if int(definition["agreed_price"]) <= 0:
+		push_warning("%s: agreed_price must be positive" % WARNING_PREFIX)
+		return {}
+	if int(definition["deadline_days"]) < 1:
+		push_warning("%s: deadline_days must be at least 1" % WARNING_PREFIX)
+		return {}
+	var quality_expected: float = float(definition.get("quality_expected", _config["starting_quality"]))
+	if quality_expected < QUALITY_MIN or quality_expected > QUALITY_MAX:
+		push_warning("%s: quality_expected must be within [0, 100]" % WARNING_PREFIX)
+		return {}
+	var client_esteem: float = float(definition.get("client_esteem", _config["default_client_esteem"]))
+	if client_esteem < QUALITY_MIN or client_esteem > QUALITY_MAX:
+		push_warning("%s: client_esteem must be within [0, 100]" % WARNING_PREFIX)
+		return {}
+	return {
+		"id": contract_id,
+		"client_id": client_id,
+		"work_required": float(definition["work_required"]),
+		"work_done": 0.0,
+		"agreed_price": int(definition["agreed_price"]),
+		"deadline_days": int(definition["deadline_days"]),
+		"deadline_day": -1,
+		"accepted_day": -1,
+		"quality": float(_config["starting_quality"]),
+		"quality_expected": quality_expected,
+		"client_esteem": client_esteem,
+		"status": STATUS_OFFER,
+	}
+
+
+func _validate_config() -> bool:
+	if float(_config["sawing_unlock_day"]) < 1.0:
+		push_warning("%s: sawing_unlock_day must be at least 1" % WARNING_PREFIX)
+		return false
+	var starting_quality: float = float(_config["starting_quality"])
+	if starting_quality < QUALITY_MIN or starting_quality > QUALITY_MAX:
+		push_warning("%s: starting_quality must be within [0, 100]" % WARNING_PREFIX)
+		return false
+	var default_esteem: float = float(_config["default_client_esteem"])
+	if default_esteem < QUALITY_MIN or default_esteem > QUALITY_MAX:
+		push_warning("%s: default_client_esteem must be within [0, 100]" % WARNING_PREFIX)
+		return false
+	if float(_config["late_payout_ratio"]) < 0.0 or float(_config["late_payout_ratio"]) > 1.0:
+		push_warning("%s: late_payout_ratio must be within [0, 1]" % WARNING_PREFIX)
+		return false
+	if float(_config["poor_quality_payout_ratio"]) < 0.0 or float(_config["poor_quality_payout_ratio"]) > 1.0:
+		push_warning("%s: poor_quality_payout_ratio must be within [0, 1]" % WARNING_PREFIX)
+		return false
+	if float(_config["quality_tolerance"]) < 0.0:
+		push_warning("%s: quality_tolerance cannot be negative" % WARNING_PREFIX)
+		return false
+	if float(_config["esteem_reward"]) < 0.0:
+		push_warning("%s: esteem_reward cannot be negative" % WARNING_PREFIX)
+		return false
+	for penalty_key: String in ["esteem_minor_penalty", "esteem_major_penalty", "esteem_late_penalty", "esteem_cancel_penalty"]:
+		if float(_config[penalty_key]) > 0.0:
+			push_warning("%s: %s cannot be positive" % [WARNING_PREFIX, penalty_key])
+			return false
+	return true
+
+
+## Minimal collaborator the vibecoding session can hold for one contract.
+class ContractView extends RefCounted:
+	var _state: Object
+	var _contract_id: StringName
+
+	func _init(state: Object, contract_id: StringName) -> void:
+		_state = state
+		_contract_id = contract_id
+
+	func get_remaining_work() -> float:
+		return _state.get_remaining_work(_contract_id)
+
+	func add_work(units: float) -> float:
+		return _state.add_work(_contract_id, units)
+
+	func apply_quality_delta(delta: float) -> bool:
+		return _state.apply_quality_delta(_contract_id, delta)
+
+	func get_quality() -> float:
+		return _state.get_quality(_contract_id)
+
+	func is_ready() -> bool:
+		return _state.is_ready(_contract_id)

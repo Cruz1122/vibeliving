@@ -1,0 +1,145 @@
+# Contracts (R2)
+
+Contract lifecycle for one save game. Implements issues
+[#116](https://github.com/Cruz1122/vibeliving/issues/116),
+[#123](https://github.com/Cruz1122/vibeliving/issues/123) and
+[#165](https://github.com/Cruz1122/vibeliving/issues/165).
+
+One `ContractsState` instance represents exactly one save. There is no autoload.
+The module owns the contract records, the work arithmetic, the money hand-off and
+the client esteem that decides payouts and offers; it does not draw the contract
+view, read input, own the clock or the client catalog. The current day arrives as
+a parameter and client data is injected per contract.
+
+## Public API
+
+| Method | Returns | Notes |
+|---|---|---|
+| `add_offer(definition) -> bool` | `true` when the offer was registered | Rejects duplicate ids and incomplete definitions. |
+| `accept(contract_id, current_day) -> bool` | `true` when the offer became active | Fixes `deadline_day = current_day + deadline_days`. |
+| `add_work(contract_id, units) -> float` | units actually applied | Caps at the missing work and moves the contract to ready. |
+| `apply_quality_delta(contract_id, delta) -> bool` | `true` when quality changed | Active or ready only, clamped to 0..100. |
+| `deliver(contract_id, economy) -> bool` | `true` when the price was credited | Ready or late only; pays by quality and lateness and updates esteem. |
+| `advance_day(current_day) -> int` | contracts flipped to late | The deadline day itself is still on time. |
+| `cancel(contract_id) -> bool` | `true` when cancelled | Offer, active or ready only; costs esteem. |
+| `mark_lost(contract_id) -> bool` | `true` when lost | Active, ready or late only. |
+| `create_view(contract_id) -> Object` | per-contract collaborator view | Exposes the four methods the vibecoding session (#117) requires. |
+| `get_clients() -> ClientRelations` | client esteem registry | Shared by offers and consumers. |
+
+Read-only helpers: `get_status`, `is_ready`, `get_work_required`, `get_work_done`,
+`get_remaining_work`, `get_quality`, `get_quality_expected`, `get_agreed_price`,
+`get_client_id`, `get_client_esteem`, `get_accepted_day`, `get_deadline_day`,
+`get_contract`, `get_contract_ids`, `get_ids_with_status`, `has_contract`.
+
+## Contract definition
+
+`add_offer` expects a dictionary; the values come from the contract catalog
+(#145, stubbed until it lands):
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `StringName` | yes | Unique per save. |
+| `client_id` | `StringName` | yes | Non-empty. |
+| `work_required` | `float` | yes | Positive. |
+| `agreed_price` | `int` | yes | Positive; paid on delivery. |
+| `deadline_days` | `int` | yes | At least 1. |
+| `quality_expected` | `float` | no | 0..100, defaults to `starting_quality`. |
+| `client_esteem` | `float` | no | 0..100, defaults to `default_client_esteem`. |
+
+Config keys (all optional): `sawing_unlock_day` (default 3), `starting_quality`
+(default 80), `default_client_esteem` (default 50), `late_payout_ratio` (0.6),
+`poor_quality_payout_ratio` (0.5), `quality_tolerance` (25), `esteem_reward` (8),
+`esteem_minor_penalty` (-3), `esteem_major_penalty` (-10),
+`esteem_late_penalty` (-8), `esteem_cancel_penalty` (-12).
+
+## Client esteem (#123)
+
+`ClientRelations` owns one esteem value per client, 0..100, starting at 50. Any
+consumer can reach it through `get_clients()`.
+
+| Situation | Payout | Esteem |
+|---|---|---|
+| On time, quality >= expected | 100 % | +8 |
+| On time, quality up to 25 below expected | 100 % | -3 |
+| On time, quality more than 25 below expected | 50 % | -10 |
+| Late (with or without quality) | 60 % | -8 |
+| Cancelled | 0 | -12 |
+
+A client below esteem 20 cannot offer and recovers 2 points per day. A later good
+delivery raises a damaged relationship again. Payouts round half up.
+
+## Offers (#165)
+
+`OfferBoard` publishes the daily contract offers. It needs the client catalog
+(#193, stubbed until it lands), the `ClientRelations` registry and an optional
+config:
+
+```gdscript
+var board := OfferBoard.new(clients, contracts.get_clients(), {})
+board.roll_day(day, active_projects, seed)
+```
+
+| Method | Returns | Notes |
+|---|---|---|
+| `roll_day(day, active_projects = 0, seed = 0) -> Array` | published offers | 3 per day in Freelancer and Startup, 4 in Enterprise. Active projects never block an offer. Same day and seed reproduce the same board. |
+| `set_stage(stage) -> bool` | accepted | `freelancer`, `startup` or `enterprise`. |
+| `is_fame_active() -> bool` | fame flag | On only in Enterprise. |
+| `get_client_of_day() -> Dictionary` | the waiting client | At most one, 09:00 to 17:00. |
+| `get_reputation() -> float` | average esteem | Display only. |
+| `get_clients() -> Array` | client catalog copy | Each client has identity, catalog, conditions, availability and esteem. |
+
+Each client entry has `id`, `display_name`, `catalog` (contract definitions),
+`conditions`, `availability` (empty means every day) and an optional initial
+`esteem`. Offers are weighted by the client's own esteem; the aggregate
+reputation is not used for the weight. `required_tool_level` and
+`required_team_level` are stripped from every published offer.
+
+Signals: `offers_rolled(day, offers)` and `client_of_day_changed(client)`.
+
+## Signals
+
+| Signal | Payload | Meaning |
+|---|---|---|
+| `contract_status_changed` | `contract_id`, `status` | Every accepted status change. |
+| `work_added` | `contract_id`, `applied`, `remaining` | After work is applied. |
+| `quality_changed` | `contract_id`, `quality` | After an accepted quality delta. |
+| `meeting_requested` | `contract_id` | Accepting from `sawing_unlock_day` on. |
+| `delivered` | `contract_id`, `payout` | After the economy credited the price. |
+
+## Rules
+
+1. States: offer, active, ready, late, delivered, cancelled, lost. Transitions
+   outside the ones above are rejected without emitting.
+2. Quality starts at `starting_quality` and is independent of progress: 100 % work
+   with quality below 50 is a valid ready contract.
+3. `add_work` never exceeds `work_required`; reaching it moves the contract to
+   ready.
+4. A deadline is absolute: accepted on day `D` with `deadline_days = N` it stays on
+   time through day `D + N` and flips to late afterwards.
+5. Delivery pays once. The movement id `contract_delivery:<contract_id>` is
+   deterministic, and the delivered status blocks a second call.
+6. Payout and esteem follow the #123 table; a rejected credit changes neither.
+7. Accepting opens a meeting only from `sawing_unlock_day` on. The intro contract
+   accepted on day 1 opens none.
+8. Instances are independent: no static mutable state.
+
+## Pending
+
+- Client catalog data (#193) and contract catalog data (#145): this module only
+  consumes the injected dictionaries.
+- Persistence: #207.
+
+## Tests
+
+```bash
+godot --headless --path . -s res://game/gameplay/contracts/tests/test_contracts_state.gd
+godot --headless --path . -s res://game/gameplay/contracts/tests/test_client_esteem.gd
+godot --headless --path . -s res://game/gameplay/contracts/tests/test_offer_board.gd
+```
+
+The scripts cover the full intro loop (offer → active → ready → delivered, balance
+−80 → 120), double delivery, the work cap, 100 % work with low quality, deadline
+flips, late delivery, the meeting unlock day, invalid transitions, cancel/lost,
+the collaborator view, the esteem and payout table, low-esteem recovery, the offer
+counts per stage, esteem weighting, the ten active projects, the client of the day
+and seeded determinism. `tools/validate_godot.py` also runs them.

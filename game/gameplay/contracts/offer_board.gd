@@ -1,0 +1,227 @@
+class_name OfferBoard
+extends RefCounted
+## Daily contract offers weighted by client esteem (#165).
+##
+## The board publishes up to 3 offers per day in Freelancer and Startup and up to
+## 4 in Enterprise, picking clients by their own esteem: a happier client offers
+## more often. It also publishes at most one client of the day, available from
+## 09:00 to 17:00, and reports the aggregate reputation for display.
+##
+## The module does not own the client catalog (#193, stubbed until it lands), the
+## contract catalog (#145) or the esteem values (they live in [ClientRelations]).
+## It never gates offers by tool level, team level or the number of active
+## projects. Client data is injected; every number comes from the config.
+
+## Emitted after a day rolls, with the published offers.
+signal offers_rolled(day: int, offers: Array)
+
+## Emitted when the client of the day is published.
+signal client_of_day_changed(client: Dictionary)
+
+const STAGE_FREELANCER: StringName = &"freelancer"
+const STAGE_STARTUP: StringName = &"startup"
+const STAGE_ENTERPRISE: StringName = &"enterprise"
+
+const WARNING_PREFIX: String = "OfferBoard"
+const EMPTY_ID: StringName = &""
+
+## Catalog fields that would gate an offer by equipment. The board never
+## publishes them, because no card allows a tool or team requirement.
+const STRIPPED_REQUIREMENTS: Array[StringName] = [
+	&"required_tool_level", &"required_team_level",
+]
+
+const DEFAULT_CONFIG: Dictionary = {
+	"offers_per_day": {
+		STAGE_FREELANCER: 3,
+		STAGE_STARTUP: 3,
+		STAGE_ENTERPRISE: 4,
+	},
+	"client_of_day_start_hour": 9,
+	"client_of_day_end_hour": 17,
+}
+
+var _clients: Array[Dictionary] = []
+var _relations: ClientRelations
+var _config: Dictionary = {}
+var _is_configured: bool = false
+var _stage: StringName = STAGE_FREELANCER
+var _client_of_day: Dictionary = {}
+var _expected_client_count: int = 0
+
+
+## [param clients] is the client catalog: each entry needs `id`, `display_name`,
+## `catalog`, `conditions`, `availability` and may carry an initial `esteem`.
+func _init(clients: Array, relations: ClientRelations, config: Dictionary = {}) -> void:
+	_config = DEFAULT_CONFIG.duplicate(true)
+	_config.merge(config, true)
+	_relations = relations
+	_expected_client_count = clients.size()
+	_clients = _parse_clients(clients)
+	_is_configured = _validate()
+
+
+func is_configured() -> bool:
+	return _is_configured
+
+
+## Moves the board to one of the three documented stages.
+func set_stage(stage: StringName) -> bool:
+	if stage != STAGE_FREELANCER and stage != STAGE_STARTUP and stage != STAGE_ENTERPRISE:
+		push_warning("%s: unknown stage '%s'" % [WARNING_PREFIX, stage])
+		return false
+	_stage = stage
+	return true
+
+
+func get_stage() -> StringName:
+	return _stage
+
+
+## Fame is a display flag that turns on with Enterprise.
+func is_fame_active() -> bool:
+	return _stage == STAGE_ENTERPRISE
+
+
+## Rolls one game day. [param active_projects] is accepted for the caller's
+## convenience and never blocks an offer: ten active projects still receive the
+## full daily board. [param seed] makes the roll reproducible in tests.
+func roll_day(day: int, active_projects: int = 0, seed: int = 0) -> Array[Dictionary]:
+	if not _is_configured or day < 1:
+		return []
+	var candidates: Array[Dictionary] = []
+	for client: Dictionary in _clients:
+		if _relations.can_offer(client["id"]) and _is_available(client, day):
+			candidates.append(client)
+
+	var offers: Array[Dictionary] = []
+	var limit: int = int(_config["offers_per_day"][_stage])
+	if not candidates.is_empty():
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = int(seed) * 1000003 + day
+		for index: int in range(limit):
+			var client: Dictionary = _pick_weighted(candidates, rng)
+			offers.append(_make_offer(client, day, index, rng))
+		_client_of_day = _choose_client_of_day(candidates, rng, day)
+		client_of_day_changed.emit(_client_of_day)
+
+	offers_rolled.emit(day, offers)
+	return offers
+
+
+func get_clients() -> Array[Dictionary]:
+	var copy: Array[Dictionary] = []
+	for client: Dictionary in _clients:
+		copy.append(client.duplicate(true))
+	return copy
+
+
+func get_client_of_day() -> Dictionary:
+	return {} if _client_of_day.is_empty() else _client_of_day.duplicate(true)
+
+
+## Aggregate reputation for display only; the offer weight is per client.
+func get_reputation() -> float:
+	return _relations.get_reputation()
+
+
+func _parse_clients(clients: Array) -> Array[Dictionary]:
+	var parsed: Array[Dictionary] = []
+	for entry: Variant in clients:
+		if not (entry is Dictionary) or not _is_valid_client(entry):
+			continue
+		var client: Dictionary = entry.duplicate(true)
+		if _relations != null and not _relations.has_client(client["id"]):
+			_relations.register_client(client["id"], float(client.get("esteem", -1.0)))
+		parsed.append(client)
+	return parsed
+
+
+func _is_valid_client(entry: Dictionary) -> bool:
+	if not entry.has_all(["id", "display_name", "catalog", "conditions", "availability"]):
+		return false
+	if StringName(entry["id"]) == EMPTY_ID:
+		return false
+	if String(entry["display_name"]).is_empty():
+		return false
+	if not (entry["catalog"] is Array) or entry["catalog"].is_empty():
+		return false
+	for item: Variant in entry["catalog"]:
+		if not (item is Dictionary):
+			return false
+	if not (entry["conditions"] is Dictionary):
+		return false
+	if not (entry["availability"] is Array):
+		return false
+	return true
+
+
+func _validate() -> bool:
+	if _relations == null:
+		push_warning("%s: the board needs client relations" % WARNING_PREFIX)
+		return false
+	if _clients.is_empty() or _clients.size() != _expected_client_count:
+		push_warning("%s: every client needs identity, catalog, conditions and availability" % WARNING_PREFIX)
+		return false
+	var seen: Dictionary[StringName, bool] = {}
+	for client: Dictionary in _clients:
+		var client_id: StringName = client["id"]
+		if seen.has(client_id):
+			push_warning("%s: duplicate client '%s'" % [WARNING_PREFIX, client_id])
+			return false
+		seen[client_id] = true
+	for stage: StringName in [STAGE_FREELANCER, STAGE_STARTUP, STAGE_ENTERPRISE]:
+		if not _config["offers_per_day"].has(stage) or int(_config["offers_per_day"][stage]) < 0:
+			push_warning("%s: offers_per_day needs a non-negative count for '%s'" % [WARNING_PREFIX, stage])
+			return false
+	var start_hour: int = int(_config["client_of_day_start_hour"])
+	var end_hour: int = int(_config["client_of_day_end_hour"])
+	if start_hour < 0 or end_hour > 23 or start_hour >= end_hour:
+		push_warning("%s: client of the day hours must be a valid range" % WARNING_PREFIX)
+		return false
+	return true
+
+
+func _is_available(client: Dictionary, day: int) -> bool:
+	var availability: Array = client["availability"]
+	if availability.is_empty():
+		return true
+	return availability.has(day)
+
+
+func _pick_weighted(candidates: Array[Dictionary], rng: RandomNumberGenerator) -> Dictionary:
+	var total: float = 0.0
+	for client: Dictionary in candidates:
+		total += maxf(_relations.get_esteem(client["id"]), 0.0)
+	if total <= 0.0:
+		return candidates[rng.randi_range(0, candidates.size() - 1)]
+	var roll: float = rng.randf_range(0.0, total)
+	for client: Dictionary in candidates:
+		roll -= maxf(_relations.get_esteem(client["id"]), 0.0)
+		if roll <= 0.0:
+			return client
+	return candidates[candidates.size() - 1]
+
+
+func _make_offer(client: Dictionary, day: int, index: int, rng: RandomNumberGenerator) -> Dictionary:
+	var catalog: Array = client["catalog"]
+	var base: Dictionary = catalog[rng.randi_range(0, catalog.size() - 1)]
+	var offer: Dictionary = base.duplicate(true)
+	for key: StringName in STRIPPED_REQUIREMENTS:
+		offer.erase(key)
+	var client_id: StringName = client["id"]
+	offer["client_id"] = client_id
+	offer["source_day"] = day
+	offer["id"] = StringName("%s:%s:%d:%d" % [client_id, StringName(base.get("id", &"contract")), day, index])
+	return offer
+
+
+func _choose_client_of_day(candidates: Array[Dictionary], rng: RandomNumberGenerator, day: int) -> Dictionary:
+	var client: Dictionary = _pick_weighted(candidates, rng)
+	return {
+		"client_id": client["id"],
+		"display_name": client["display_name"],
+		"day": day,
+		"start_hour": int(_config["client_of_day_start_hour"]),
+		"end_hour": int(_config["client_of_day_end_hour"]),
+	}
