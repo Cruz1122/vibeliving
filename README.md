@@ -47,6 +47,6 @@ The game concept includes:
 
 ## Status
 
-The project is in its early foundation stage. The technical base and design documentation are in place; the gameplay systems described above are planned and remain to be implemented.
+The integration build opens at the title menu. Start a Freelancer run, take an offer on the phone, work on the laptop, deliver the project, and sleep to save. The build also includes the Startup and Enterprise progression paths. See the [session controls and integration test](game/app/README.md).
 
 See the [game concept](docs/sources/vibeliving_game_concept.md) for more detail.

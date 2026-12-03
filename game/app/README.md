@@ -15,7 +15,7 @@
 1. **What `main.tscn` assembles**:
    - `@export var hud_scene: PackedScene` points to R4's public scene `res://game/presentation/hud/hud.tscn`. `_ready()` instantiates it, mounts it, and binds it to the player's state.
    - `AppRoot` owns one `VitalsState` for the player's worker and exposes it through `get_player_vitals() -> VitalsState`. The vitals module publishes a class, not a scene, so there is nothing to instance from a `PackedScene`.
-   - No initial bar values are set here. They are R5 balance data that the vitals module does not load yet, so every bar starts at the module default (`0.0`).
+   - `SessionFlow` asks `WellbeingCycle` to initialize the bars for a new game. Continue refreshes the same HUD from the restored providers.
 
 2. **Mounting (`mount_hud(hud_node: Node) -> Node`)**:
    - Attaches the HUD root node as a child of `PresentationMount` (`$PresentationMount`).
@@ -31,3 +31,26 @@
 4. **Zero internal SceneTree path rule**:
    - `AppRoot` interacts only with the root contract of `vitals_source` and `hud_target`.
    - Neither `AppRoot`, `R2`, nor `R4` may call `get_node()` into another module's internal children.
+
+
+## Playable session
+
+`SessionFlow` mounts the Freelancer street, the FPS player, and the title,
+phone, timing, shop, and cinematic scenes. `GameSession` owns the clock and
+autosave. The domain owns the rules for contracts, balance, staff, tools, and
+progression.
+
+Use WASD and the mouse to explore, Shift to run, Space to jump, and E to
+interact. Open the phone with Tab or P. Accept and deliver contracts in
+Mensajes. Use the laptop and press Enter inside the timing zone to add work.
+Sleep in the bed to save. Esc opens the pause menu in exploration.
+
+Startup and Enterprise unlock at their street doors. Buy a computer in
+Ntronix, place it at a marked office position with E, and configure the tool and
+employee in Crews. The office positions come from the world scenes.
+
+Run the integrated path with:
+
+```bash
+godot --headless --path . -s res://tests/integration/test_freelancer_run.gd
+```

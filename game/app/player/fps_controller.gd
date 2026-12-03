@@ -9,6 +9,7 @@ extends CharacterBody3D
 signal interactable_focused(interactable_id: StringName, interaction_kind: StringName, prompt_text: String)
 signal interactable_unfocused(interactable_id: StringName)
 signal interaction_triggered(interactable_id: StringName, interaction_kind: StringName, target: Node)
+signal walked(distance: float)
 
 const DEFAULT_MOVE_SPEED: float = 4.5
 const DEFAULT_MOUSE_SENSITIVITY: float = 0.001
@@ -37,6 +38,8 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 # PROVISIONAL feel values (contract defaults where defined); pending R5 approval in docs/design/.
 ## PROVISIONAL horizontal walking speed (m/s).
 @export var move_speed: float = DEFAULT_MOVE_SPEED
+@export var run_speed: float = 7.0
+@export var jump_speed: float = 4.5
 ## PROVISIONAL mouse look sensitivity (rad/px).
 @export var mouse_sensitivity: float = DEFAULT_MOUSE_SENSITIVITY
 ## PROVISIONAL look speed for the secondary look_* key actions (rad/s).
@@ -81,6 +84,10 @@ func _exit_tree() -> void:
 ## Called by R1 when R4 modal UI opens (false) or closes (true).
 func set_input_enabled(enabled: bool) -> void:
 	input_enabled = enabled
+
+
+func set_field_of_view(degrees: float) -> void:
+	($Head/Camera3D as Camera3D).fov = degrees
 
 
 ## Activates the focused WorldInteractable, as pressing `interact` does.
@@ -130,6 +137,8 @@ func _physics_process(delta: float) -> void:
 			ACTION_MOVE_FORWARD,
 			ACTION_MOVE_BACKWARD
 		)
+		if is_on_floor() and Input.is_action_just_pressed(&"jump"):
+			velocity.y = jump_speed
 		var look_input := Input.get_vector(
 			ACTION_LOOK_LEFT,
 			ACTION_LOOK_RIGHT,
@@ -138,9 +147,13 @@ func _physics_process(delta: float) -> void:
 		)
 		_rotate_view(look_input * key_look_speed * delta)
 	var direction := transform.basis * Vector3(move_input.x, ZERO_AXIS_SPEED, move_input.y)
-	velocity.x = direction.x * move_speed
-	velocity.z = direction.z * move_speed
+	var speed := run_speed if input_enabled and Input.is_action_pressed(&"run") else move_speed
+	velocity.x = direction.x * speed
+	velocity.z = direction.z * speed
 	move_and_slide()
+	if not move_input.is_zero_approx() and is_on_floor():
+		var travel := get_position_delta()
+		walked.emit(Vector2(travel.x, travel.z).length())
 	_update_focus()
 
 

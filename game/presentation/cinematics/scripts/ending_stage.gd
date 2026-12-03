@@ -2179,4 +2179,3 @@ func _light(pos: Vector3, color: Color, energy: float, light_range: float) -> Om
 	light.omni_attenuation = 1.3
 	_into.add_child(light)
 	return light
-

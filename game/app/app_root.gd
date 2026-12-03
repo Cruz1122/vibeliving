@@ -8,6 +8,8 @@ extends Node
 ## signals, with zero internal SceneTree path coupling.
 ## Contracts: `docs/contracts/presentation_hud.md`, `docs/contracts/gameplay_vitals.md`.
 
+const SessionFlow = preload("res://game/app/session/session_flow.gd")
+
 const BAR_DOPAMINE: StringName = &"dopamine"
 const BAR_SLEEP: StringName = &"sleep"
 const BAR_STRESS: StringName = &"stress"
@@ -38,10 +40,9 @@ const SIGNAL_VITAL_CHANGED: StringName = &"vital_changed"
 const EMPTY_NAME: StringName = &""
 
 @export var hud_scene: PackedScene = null
+@export var world_scene: PackedScene
+@export var save_path: String = SaveService.DEFAULT_SAVE_PATH
 
-# Created here because the vitals module publishes a class, not a scene. Bars
-# keep the module's own defaults: initial values are R5 balance data that the
-# module does not load yet, so none are set from the composition root.
 var _player_vitals: VitalsState = VitalsState.new()
 
 var _bound_vitals_source: Object = null
@@ -59,6 +60,14 @@ func _ready() -> void:
 	var hud: Node = mount_hud(hud_scene.instantiate())
 	if hud != null:
 		bind_vitals_to_hud(_player_vitals, hud)
+		if world_scene != null:
+			var flow := SessionFlow.new()
+			flow.name = "SessionFlow"
+			flow.app = self
+			flow.hud = hud
+			flow.world_scene = world_scene
+			flow.save_path = save_path
+			add_child(flow)
 
 
 func _exit_tree() -> void:

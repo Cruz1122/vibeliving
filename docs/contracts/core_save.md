@@ -178,22 +178,19 @@ Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
 - [x] Module can be reused without the main scene.
 - [x] The committed version 1 file loads, and this build writes it byte for byte. Run on Linux, and with the Windows build of Godot 4.7.2 under Wine.
 - [ ] The same file loads on a real Windows machine. That check belongs to #114.
-- [ ] Compatible with the gameplay modules (#207) and the title menu (#208). Neither is connected yet.
+- [x] The main scene saves after sleeping, restores the HUD and contracts through Continue, and lets a new game replace a corrupt save (`tests/integration/test_freelancer_run.gd`).
 
-## Pending for consumers
+## Main scene providers
 
-**R2, gameplay modules (#207).** Implement `to_save()` and `from_save()` in economy, contracts, tools, employees, progression and well-being (SAV-002 to SAV-008), following the provider protocol above. `from_save()` returns `true`.
+`SessionFlow` registers the economy, vitals, contracts, client relations,
+protagonist attributes, progression, company, inventory, and run milestones.
+`GameSession` registers the clock. These providers agree on the exact sections
+of a playable save. Continue refreshes the phone, HUD, doors, and placed
+stations after all providers restore successfully.
 
-**R4, title menu (#208).** The menu emits only `start_requested()` today. For UIX-002 it needs:
-
-1. A Continue entry that R1 can show or hide, for example `set_continue_available(available: bool)`, hidden by default.
-2. A `continue_requested()` signal.
-3. A notice for a damaged save and one for a save of another version, both offering a new game.
-4. A confirmation before a new game when a save exists, including a finished one (OQ-35).
-
-**R1, save integration (#209).** Mount `GameSession` in the root scene, register the providers of #207, and connect the menu of #208. `GameSession` is not mounted in `main.tscn` yet: #78 rewrites that scene and `app_root.gd`, and mounting it there is one `add_child()` once #78 lands.
-
-**R1, Windows (#114).** Load a save on a real Windows machine.
+If the player quits during the ending, Continue resumes the sequence. When the
+credits end, the session saves with the finished flag and returns to the title.
+The title hides Continue for finished saves.
 
 ## Change history
 
