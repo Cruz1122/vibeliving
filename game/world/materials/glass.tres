@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "glass"
+transparency = 1
+albedo_color = Color(0.55, 0.76, 0.86, 0.38)
+metallic = 0.2
+roughness = 0.05
