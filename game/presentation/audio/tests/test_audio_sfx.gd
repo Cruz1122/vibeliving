@@ -14,9 +14,20 @@ const REQUIRED_CUES: Array[StringName] = [
 	&"hit", &"miss", &"purchase", &"notification", &"ui_click", &"ui_error",
 	&"step", &"use_object", &"sit", &"button_press",
 	&"saw_cut", &"saw_jam", &"saw_victory", &"saw_defeat",
+	&"message_sent", &"message_received", &"linkedout_notification", &"scrolltok_swipe",
 ]
 ## Short interface sounds (AUD-003): longest SFX in seconds. # PROVISIONAL (R5)
 const MAX_SFX_SECONDS := 1.5
+## Phone-app cues (parodies of the real apps' sounds) -> longest length in seconds.
+const PHONE_APP_CUES: Dictionary[StringName, float] = {
+	&"message_sent": 0.3,
+	&"message_received": 0.4,
+	&"linkedout_notification": 0.7,
+	&"scrolltok_swipe": 0.2,
+}
+## How far (dB) a phone-app cue may sit from the Crews notification once its gain_db is
+## applied, measured on the loudest 50 ms. # PROVISIONAL (R5: mix)
+const PHONE_LOUDNESS_TOLERANCE_DB := 3.0
 
 
 class FakeComputer:
@@ -43,9 +54,13 @@ func _initialize() -> void:
 	await _test_buses_and_volumes()
 	await _test_every_cue_has_a_sound()
 	_test_distinct_sounds()
+	_test_phone_app_cues()
 	await _test_no_sound_without_action()
 	await _test_bindings()
 	await _test_playground()
+	# Let the audio thread drop the playbacks of the freed players before quitting; quitting
+	# right away sometimes reports "resources still in use at exit" (headless dummy driver).
+	await create_timer(0.5).timeout
 	if _failures == 0:
 		print("PASS test_audio_sfx")
 	quit(1 if _failures > 0 else 0)
@@ -124,6 +139,38 @@ func _test_distinct_sounds() -> void:
 			var d_len: float = absf(a.seconds - b.seconds)
 			var d_zcr: float = absf(a.zero_crossings_per_second - b.zero_crossings_per_second) / maxf(a.zero_crossings_per_second, b.zero_crossings_per_second)
 			_check(d_len > 0.08 or d_zcr > 0.15, "%s and %s differ (Δt %.2f s, Δzcr %.0f %%)" % [cues[i], cues[j], d_len, d_zcr * 100.0])
+
+
+## Mensajes, LinkedOut and ScrollTok cues: short, not clipped, through SFX, about as loud
+## as the Crews notification, and different from it and from each other.
+func _test_phone_app_cues() -> void:
+	var reference: WavInfo = WavInfo.read(AudioCatalog.cue_paths(&"notification")[0], true)
+	var reference_db: float = reference.loudest_window_db + float(AudioCatalog.CUES[&"notification"]["gain_db"])
+	var infos: Dictionary = {&"notification": reference}
+	for cue: StringName in PHONE_APP_CUES:
+		_check(AudioCatalog.CUES.has(cue), "%s is in the catalog" % cue)
+		if not AudioCatalog.CUES.has(cue):
+			continue
+		_check(AudioCatalog.CUES[cue]["bus"] == &"SFX", "%s goes through SFX (not the Crews channel)" % cue)
+		var paths: PackedStringArray = AudioCatalog.cue_paths(cue)
+		_check(paths.size() == 1 and FileAccess.file_exists(paths[0]), "%s has its file" % cue)
+		if paths.is_empty():
+			continue
+		var info: WavInfo = WavInfo.read(paths[0], true)
+		_check(info.ok, "%s parses as 16-bit PCM WAV" % cue)
+		_check(info.seconds >= 0.05 and info.seconds <= PHONE_APP_CUES[cue], "%s lasts %.2f s (at most %.2f)" % [cue, info.seconds, PHONE_APP_CUES[cue]])
+		_check(info.peak > 0.5 and info.peak <= 0.9, "%s peaks at %.2f, without clipping" % [cue, info.peak])
+		var level: float = info.loudest_window_db + float(AudioCatalog.CUES[cue]["gain_db"])
+		_check(absf(level - reference_db) <= PHONE_LOUDNESS_TOLERANCE_DB, "%s plays at %.1f dB, like the Crews notification (%.1f dB)" % [cue, level, reference_db])
+		infos[cue] = info
+	var ids: Array = infos.keys()
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			var a: WavInfo = infos[ids[i]]
+			var b: WavInfo = infos[ids[j]]
+			var d_len: float = absf(a.seconds - b.seconds)
+			var d_zcr: float = absf(a.zero_crossings_per_second - b.zero_crossings_per_second) / maxf(a.zero_crossings_per_second, b.zero_crossings_per_second)
+			_check(d_len > 0.08 or d_zcr > 0.15, "%s and %s differ (Δt %.2f s, Δzcr %.0f %%)" % [ids[i], ids[j], d_len, d_zcr * 100.0])
 
 
 func _test_no_sound_without_action() -> void:

@@ -89,6 +89,23 @@ carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-0
 `button_press`, `step` (cuatro variantes en rotación), `use_object`, `sit`, `saw_cut`,
 `saw_jam`, `saw_victory`, `saw_defeat`.
 
+### Apps del celular
+
+Parodias del sonido de la app real (mismo tipo de ritmo, contorno, timbre y duración),
+sintetizadas aquí con tonos y tiempos propios. Van por `SFX` (solo Crews tiene canal propio)
+y `set_notifications_muted` no las calla. Conectarlas al celular es de R1:
+`play_cue(&"<cue>")` cuando ocurra el evento; esta carpeta no toca `phone/`.
+
+| Cue | App (parodia de) | Evento del celular | Suena como |
+|---|---|---|---|
+| `message_sent` | Mensajes (WhatsApp) | El jugador envía un mensaje. | Soplo que sube y un «pop» suave, 0,2 s. |
+| `message_received` | Mensajes (WhatsApp) | Llega un mensaje al chat abierto. | Dos «blups» de burbuja, el segundo más agudo, 0,3 s. |
+| `linkedout_notification` | LinkedOut (LinkedIn) | Llega un aviso de LinkedOut. | Campanita suave de dos notas, 0,5 s. |
+| `scrolltok_swipe` | ScrollTok (TikTok) | Cambia el clip del feed. | Barrido corto con un «pop» final, 0,13 s. |
+
+Stopify no tiene cue: Spotify no tiene un sonido de interfaz característico que parodiar,
+y lo que suena en Stopify son sus canciones.
+
 ## Pendiente para R1
 
 - Instanciar `audio_director.tscn`, llamar a los `bind_*` y conectar

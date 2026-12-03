@@ -116,6 +116,10 @@ Los `bind_*` conectan por nombre de señal (duck typing): no precargan escenas d
 | `ui_error` | `SFX` | Acción rechazada (compra sin saldo, bloqueada). |
 | `purchase` | `SFX` | Compra aceptada. |
 | `notification` | `Crews` | Llega un aviso de Crews. |
+| `message_sent` | `SFX` | Mensajes: el jugador envía un mensaje (parodia del envío de WhatsApp). R1 lo llama desde el celular. |
+| `message_received` | `SFX` | Mensajes: llega un mensaje al chat abierto (parodia del tono de WhatsApp). R1 lo llama desde el celular. |
+| `linkedout_notification` | `SFX` | Llega un aviso de LinkedOut (parodia del de LinkedIn). R1 lo llama desde el celular; `set_notifications_muted` no lo calla. |
+| `scrolltok_swipe` | `SFX` | ScrollTok cambia de clip (parodia del deslizar de TikTok). R1 lo llama desde el celular. Stopify no tiene cue: Spotify no tiene sonido de interfaz característico. |
 | `hit`, `miss` | `SFX` | Resultado de vibecoding. |
 | `button_press` | `SFX` | El avatar pulsa el botón (Enter en el computador). |
 | `step` (4 variantes) | `SFX` | Pasos. |

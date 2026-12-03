@@ -81,6 +81,7 @@ func _ready() -> void:
 	stack.add_child(_columns)
 
 	_columns.add_child(_build_sfx_column())
+	_compact_buttons(_columns.get_node("SfxPanel"))
 	_columns.add_child(_build_soundscape_column())
 	_columns.add_child(_build_stopify_column())
 
@@ -112,11 +113,12 @@ func get_log_text() -> String:
 
 func _build_sfx_column() -> Control:
 	var body := _panel_column("Efectos", 1.2, "SfxPanel")
+	body.add_theme_constant_override("separation", 8)  # every effect fits in 1920x1080
 	for group in AudioCatalog.GROUPS:
 		body.add_child(_label(group, false, true))
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 10)
-		flow.add_theme_constant_override("v_separation", 10)
+		flow.add_theme_constant_override("v_separation", 6)
 		body.add_child(flow)
 		for cue: StringName in AudioCatalog.CUES:
 			if AudioCatalog.CUES[cue]["group"] != group:
@@ -261,6 +263,23 @@ func _flow(parent: Control) -> HFlowContainer:
 	flow.add_theme_constant_override("v_separation", 10)
 	parent.add_child(flow)
 	return flow
+
+
+## Slimmer padding for the buttons under [param root] (the effects column holds the most
+## buttons). Call it once [param root] is in the tree, so it copies the theme's styles.
+func _compact_buttons(root: Node) -> void:
+	const STATES: PackedStringArray = ["normal", "hover", "pressed", "disabled", "hover_pressed", "focus"]
+	for button: Button in root.find_children("*", "Button", true, false):
+		for state in STATES:
+			var style: StyleBox = button.get_theme_stylebox(state)
+			if style == null:
+				continue
+			style = style.duplicate()
+			style.content_margin_left = 16.0
+			style.content_margin_right = 16.0
+			style.content_margin_top = 8.0
+			style.content_margin_bottom = 8.0
+			button.add_theme_stylebox_override(state, style)
 
 
 func _refresh_soundscape_ui() -> void:
