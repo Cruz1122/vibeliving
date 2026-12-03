@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"freelancer_02_entregas_papeleria"
+client_id = &"client_camila_tellez"
+stage = &"freelancer"
+is_intro = false
+title = "Dashboard de entregas de papelería sin excusas"
+description = "Tras el primer éxito, Camila pide un dashboard para rastrear afiches, carnés y volantes que siempre salen 'en diez minuticos'. Quiere un semáforo en rojo chillón que le avise cuándo ya es tarde para prometer entregas el mismo día."
+difficulty = 1
+base_price = 270
+deadline_days = 2
+work_units = 45
+eligibility = &"none"
+is_provisional = true

@@ -28,18 +28,21 @@ const HUD_PANEL := Color(0.106, 0.106, 0.141, 0.85)  # 1B1B24 at 85 %
 const TRACK := Color(0.082, 0.082, 0.11)             # 15151C
 const BAR_BORDER := Color(0.788, 0.788, 0.827)       # C9C9D3
 
-# Screens and controls (title screen, menus).
+# Screens and controls (title screen, menus). Calm UI rule (team feedback 2/12): the interface
+# uses brand purple + one green; HUD bars and logos keep their own colors. These are the approved
+# values: the calm look comes from thin borders and no yellow focus, not from changing them.
 const BACKGROUND := Color(0.18, 0.137, 0.251)      # 2E2340, purple room
 const PANEL := Color(0.106, 0.106, 0.141, 0.92)    # dark charcoal panel
 const PANEL_BORDER := Color(0.235, 0.204, 0.302)   # 3C344D
 const TEXT := Color(1.0, 1.0, 1.0)                 # FFFFFF
 const TEXT_MUTED := Color(0.792, 0.765, 0.851)     # CAC3D9
-const OUTLINE := Color(0.122, 0.098, 0.165)        # 1F192A, dark outline of title/buttons
+const OUTLINE := Color(0.122, 0.098, 0.165)        # 1F192A, logo ink and thin text outline; no thick UI borders
 const BUTTON := Color(0.298, 0.765, 0.353)         # 4CC35A, "Haz click para comenzar"
 const BUTTON_HOVER := Color(0.408, 0.835, 0.459)   # 68D575
 const BUTTON_PRESSED := Color(0.204, 0.608, 0.255) # 349B41
 const BRAND_YELLOW := Color(1.0, 0.776, 0.161)     # FFC629, "Living" / ACME logo
 const ACCENT := BUTTON
+const FOCUS := TEXT_MUTED                          # CAC3D9, thin light focus ring (2 px), no yellow
 
 # "Torre de control" gradient (computer screen, R4 later cards).
 const CONTROL_TOWER_START := Color(0.839, 0.227, 0.976)  # D63AF9

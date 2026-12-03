@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"enterprise_05_cadena_vertice"
+client_id = &"client_elena_villalobos"
+stage = &"enterprise"
+is_intro = false
+title = "Dashboard de cadena de suministro Grupo Vértice"
+description = "Elena amplía el contrato con un dashboard integral que siga materias primas, proveedores certificados y despachos entre plantas de Grupo Industrial Vértice. Aclara que cualquier retraso debe verse 'estratégicamente gestionado'."
+difficulty = 4
+base_price = 41600
+deadline_days = 6
+work_units = 2600
+eligibility = &"none"
+is_provisional = true

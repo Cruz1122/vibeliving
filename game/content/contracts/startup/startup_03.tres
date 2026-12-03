@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_03_habitos_saludclick"
+client_id = &"client_paola_castaneda"
+stage = &"startup"
+is_intro = false
+title = "Dashboard de bienestar corporativo para SaludClick"
+description = "Paola encarga un dashboard para medir pausas activas, vasos de agua y niveles de calma de sus suscriptores. Quiere que la gráfica felicite a los usuarios con confeti digital aunque apenas hayan abierto la aplicación por error."
+difficulty = 2
+base_price = 3840
+deadline_days = 4
+work_units = 320
+eligibility = &"none"
+is_provisional = true

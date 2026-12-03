@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ClientProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="1_client"]
+
+[resource]
+script = ExtResource("1_client")
+id = &"client_ricardo_salazar"
+display_name = "Ricardo Salazar"
+role_title = "Vicepresidente de Transformación Digital"
+company_name = "Banco Horizonte S.A."
+stage_min = &"enterprise"
+initial_esteem = 50
+speech_style = "Solemnemente burocrático; habla de gobierno del dato, comités de riesgo y sinergia estratégica para describir el mismo tablero con otra paleta."
+availability_note = "Solo se comunica mediante mensajes formales en Crews y exige reuniones de El Aserrador con agenda cerrada y puntualidad estricta."
+conditions_note = "Pide entregables voluminosos, auditoría impecable y cero tolerancia a retrasos; sus presupuestos son los más altos si se mantiene la estima en verde."
+contract_ids = Array[StringName]([&"enterprise_01_riesgo_consolidado", &"enterprise_04_cumplimiento_junta", &"enterprise_07_tesoreria_global"])
+base_model_id = &"npc_base_masculine_02"
+outfit_id = &"outfit_tailored_suit"
+color_palette_id = &"palette_bank_navy"
+hair_id = &"hair_silver_combover"
+is_provisional = true

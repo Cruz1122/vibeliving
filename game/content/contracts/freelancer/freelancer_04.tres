@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"freelancer_04_productividad_sin_metas"
+client_id = &"client_damian_orjuela"
+stage = &"freelancer"
+is_intro = false
+title = "Dashboard de productividad para empresa sin metas"
+description = "La consultora de Damián no mide entregas, ventas ni horas reales, pero urge un dashboard ejecutivo que demuestre 'sinergia del 140 %'. Pide barras de colores sobrios basadas en la cantidad de veces que la gente dice 'vamos alineados' en Crews."
+difficulty = 2
+base_price = 420
+deadline_days = 3
+work_units = 70
+eligibility = &"none"
+is_provisional = true

@@ -1,0 +1,248 @@
+[gd_scene load_steps=19 format=3]
+
+[ext_resource type="Script" path="res://game/presentation/sawing/scripts/sawing_strip.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/bg.png" id="2_bg"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/loose_log.png" id="3_loose"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/log_pile.png" id="4_pile"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/log_dome.png" id="5_dome"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/log_cut.png" id="6_cut"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/sawdust_pose.png" id="7_pose_dust"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/saw.png" id="8_saw"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/arm_left.png" id="9_arm_l"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/arm_right.png" id="10_arm_r"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/sawdust.png" id="11_dust"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/icon_log.png" id="12_icon"]
+[ext_resource type="FontFile" path="res://game/presentation/sawing/assets/fonts/jersey10_regular.ttf" id="13_font"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/log_half_left.png" id="14_half_l"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/log_half_right.png" id="15_half_r"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/log_crack.png" id="16_crack"]
+[ext_resource type="Texture2D" path="res://game/presentation/sawing/assets/splinter.png" id="17_splinter"]
+
+[sub_resource type="Gradient" id="Gradient_dust"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[node name="SawingStrip" type="Control"]
+layout_mode = 3
+anchor_top = 0.733
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 0
+script = ExtResource("1_script")
+
+[node name="PixelView" type="TextureRect" parent="."]
+texture_filter = 1
+layout_mode = 0
+offset_right = 1920.0
+offset_bottom = 288.0
+mouse_filter = 2
+expand_mode = 1
+
+[node name="PixelViewport" type="SubViewport" parent="."]
+disable_3d = true
+snap_2d_transforms_to_pixel = true
+snap_2d_vertices_to_pixel = true
+canvas_item_default_texture_filter = 0
+size = Vector2i(480, 72)
+render_target_update_mode = 4
+
+[node name="BackgroundFill" type="Sprite2D" parent="PixelViewport"]
+texture_repeat = 3
+texture = ExtResource("2_bg")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 0, 480, 72)
+
+[node name="Background" type="Sprite2D" parent="PixelViewport"]
+texture = ExtResource("2_bg")
+centered = false
+
+[node name="LooseLogs" type="Node2D" parent="PixelViewport"]
+
+[node name="Log1" type="Sprite2D" parent="PixelViewport/LooseLogs"]
+visible = false
+position = Vector2(349, 62)
+texture = ExtResource("3_loose")
+centered = false
+
+[node name="Log2" type="Sprite2D" parent="PixelViewport/LooseLogs"]
+visible = false
+position = Vector2(368, 62)
+texture = ExtResource("3_loose")
+centered = false
+
+[node name="Log3" type="Sprite2D" parent="PixelViewport/LooseLogs"]
+visible = false
+position = Vector2(358, 53)
+texture = ExtResource("3_loose")
+centered = false
+
+[node name="Log4" type="Sprite2D" parent="PixelViewport/LooseLogs"]
+visible = false
+position = Vector2(377, 53)
+texture = ExtResource("3_loose")
+centered = false
+
+[node name="Log5" type="Sprite2D" parent="PixelViewport/LooseLogs"]
+visible = false
+position = Vector2(367, 44)
+texture = ExtResource("3_loose")
+centered = false
+
+[node name="LogPile" type="Sprite2D" parent="PixelViewport"]
+texture = ExtResource("4_pile")
+centered = false
+
+[node name="LogDome" type="Sprite2D" parent="PixelViewport"]
+texture = ExtResource("5_dome")
+centered = false
+
+[node name="PoseDust" type="Sprite2D" parent="PixelViewport"]
+texture = ExtResource("7_pose_dust")
+centered = false
+
+[node name="SawRig" type="Node2D" parent="PixelViewport"]
+z_index = 1
+
+[node name="Saw" type="Sprite2D" parent="PixelViewport/SawRig"]
+texture = ExtResource("8_saw")
+centered = false
+
+[node name="ArmLeft" type="Sprite2D" parent="PixelViewport/SawRig"]
+texture = ExtResource("9_arm_l")
+centered = false
+
+[node name="ArmRight" type="Sprite2D" parent="PixelViewport/SawRig"]
+texture = ExtResource("10_arm_r")
+centered = false
+
+[node name="LogCut" type="Sprite2D" parent="PixelViewport"]
+texture = ExtResource("6_cut")
+centered = false
+
+[node name="LogCrack" type="Sprite2D" parent="PixelViewport"]
+visible = false
+texture = ExtResource("16_crack")
+centered = false
+
+[node name="LogHalves" type="Node2D" parent="PixelViewport"]
+
+[node name="HalfLeft" type="Sprite2D" parent="PixelViewport/LogHalves"]
+visible = false
+position = Vector2(224, 72)
+texture = ExtResource("14_half_l")
+centered = false
+offset = Vector2(-224, -72)
+
+[node name="HalfRight" type="Sprite2D" parent="PixelViewport/LogHalves"]
+visible = false
+position = Vector2(254, 72)
+texture = ExtResource("15_half_r")
+centered = false
+offset = Vector2(-254, -72)
+
+[node name="DustParticles" type="CPUParticles2D" parent="PixelViewport"]
+position = Vector2(240, 40)
+emitting = false
+amount = 20
+lifetime = 0.7
+one_shot = true
+explosiveness = 0.9
+texture = ExtResource("11_dust")
+emission_shape = 3
+emission_rect_extents = Vector2(18, 2)
+direction = Vector2(0, -1)
+spread = 55.0
+gravity = Vector2(0, 140)
+initial_velocity_min = 45.0
+initial_velocity_max = 90.0
+color_ramp = SubResource("Gradient_dust")
+
+[node name="Splinters" type="CPUParticles2D" parent="PixelViewport"]
+position = Vector2(239, 46)
+emitting = false
+amount = 16
+lifetime = 0.8
+one_shot = true
+explosiveness = 1.0
+texture = ExtResource("17_splinter")
+emission_shape = 3
+emission_rect_extents = Vector2(3, 10)
+direction = Vector2(0, -1)
+spread = 75.0
+gravity = Vector2(0, 260)
+initial_velocity_min = 55.0
+initial_velocity_max = 105.0
+angular_velocity_min = -540.0
+angular_velocity_max = 540.0
+angle_min = -180.0
+angle_max = 180.0
+color_ramp = SubResource("Gradient_dust")
+
+[node name="Overlay" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="LeftOutline" type="Panel" parent="Overlay"]
+layout_mode = 0
+mouse_filter = 2
+
+[node name="RightOutline" type="Panel" parent="Overlay"]
+layout_mode = 0
+mouse_filter = 2
+
+[node name="LeftPanel" type="Panel" parent="Overlay"]
+layout_mode = 0
+mouse_filter = 2
+
+[node name="Icon" type="TextureRect" parent="Overlay/LeftPanel"]
+texture_filter = 1
+layout_mode = 0
+mouse_filter = 2
+texture = ExtResource("12_icon")
+expand_mode = 1
+
+[node name="TitleLabel" type="Label" parent="Overlay/LeftPanel"]
+layout_mode = 0
+theme_override_fonts/font = ExtResource("13_font")
+text = "Minijuego:"
+
+[node name="NameLabel" type="Label" parent="Overlay/LeftPanel"]
+layout_mode = 0
+theme_override_fonts/font = ExtResource("13_font")
+text = "Aserrar maderas"
+
+[node name="BarFrame" type="Panel" parent="Overlay"]
+layout_mode = 0
+mouse_filter = 2
+
+[node name="Inner" type="Panel" parent="Overlay/BarFrame"]
+layout_mode = 0
+mouse_filter = 2
+
+[node name="Bar" type="ProgressBar" parent="Overlay/BarFrame/Inner"]
+layout_mode = 0
+mouse_filter = 2
+step = 0.0
+show_percentage = false
+
+[node name="RightPanel" type="Panel" parent="Overlay"]
+layout_mode = 0
+mouse_filter = 2
+
+[node name="Icon" type="TextureRect" parent="Overlay/RightPanel"]
+texture_filter = 1
+layout_mode = 0
+mouse_filter = 2
+texture = ExtResource("12_icon")
+expand_mode = 1
+
+[node name="WoodLabel" type="Label" parent="Overlay/RightPanel"]
+layout_mode = 0
+theme_override_fonts/font = ExtResource("13_font")
+text = "Maderas: 0/5"

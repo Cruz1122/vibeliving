@@ -14,18 +14,33 @@ var _log_lines: PackedStringArray = []
 @onready var _pause: Control = $PauseMenu
 @onready var _log: Label = %IntentLog
 @onready var _live: CheckButton = %LiveGameToggle
+@onready var _save_status: OptionButton = %SaveStatusSelector
 
 
 func _ready() -> void:
 	GameCursor.apply()  # What R1 would do once at startup.
-	_title.start_requested.connect(_on_start)
+	_title.start_requested.connect(_on_start.bind("start_requested()"))
+	_title.new_game_requested.connect(_on_start.bind("new_game_requested()"))
+	_title.continue_requested.connect(_on_start.bind("continue_requested()"))
 	_title.exit_transition_finished.connect(_on_exit_finished)
 	_pause.resume_requested.connect(_on_resume)
 	_pause.quit_requested.connect(_on_quit)
-	_pause.volume_change_requested.connect(func(c: StringName, v: float) -> void:
-		_log_intent("volume_change_requested(&\"%s\", %.2f)" % [c, v]))
-	_pause.reduce_motion_change_requested.connect(_on_reduce_motion)
+	_title.quit_requested.connect(_log_intent.bind("quit_requested() [título]"))
+	for menu: Control in [_title, _pause]:
+		menu.volume_change_requested.connect(_on_volume)
+		menu.mouse_sensitivity_change_requested.connect(_on_setting.bind("mouse_sensitivity"))
+		menu.fov_change_requested.connect(_on_setting.bind("fov"))
+		menu.subtitles_change_requested.connect(_on_setting.bind("subtitles"))
+		menu.ui_scale_change_requested.connect(_on_setting.bind("ui_scale"))
+		menu.reduce_motion_change_requested.connect(_on_reduce_motion)
 	_live.toggled.connect(_on_live_toggled)
+	_save_status.add_item("Guardado: sin estado (R1 no conectado)")
+	_save_status.set_item_disabled(0, true)  # The public API cannot go back to it.
+	for status: StringName in _title.SAVE_STATUSES:
+		_save_status.add_item("Guardado: %s" % status)
+	_save_status.select(0)
+	_save_status.item_selected.connect(func(index: int) -> void:
+		_title.set_save_status(_title.SAVE_STATUSES[index - 1]))
 	_show_title()
 
 
@@ -45,9 +60,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pause.show()
 
 
-func _on_start() -> void:
-	_log_intent("start_requested()")
+func _on_start(intent: String) -> void:
+	_log_intent(intent)
 	_live.hide()
+	_save_status.hide()
 	_game.show()  # What R1 would do: the game is (already) behind the title.
 
 
@@ -66,6 +82,19 @@ func _on_quit() -> void:
 	_show_title()
 
 
+## What R1 would do (#153): apply the value and show it in both options screens.
+func _on_volume(channel: StringName, value: float) -> void:
+	_log_intent("volume_change_requested(&\"%s\", %.2f)" % [channel, value])
+	for menu: Control in [_title, _pause]:
+		menu.set_volume(channel, value)
+
+
+func _on_setting(value: Variant, setting: String) -> void:
+	_log_intent("%s_change_requested(%s)" % [setting, value])
+	for menu: Control in [_title, _pause]:
+		menu.call("set_%s" % setting, value)
+
+
 func _on_reduce_motion(enabled: bool) -> void:
 	_log_intent("reduce_motion_change_requested(%s)" % enabled)
 	# What R1 would do: forward to every scene with motion (HudStyle.reduce_motion, title...).
@@ -82,6 +111,7 @@ func _show_title() -> void:
 	_pause.hide()
 	_game.visible = _live.button_pressed
 	_live.show()
+	_save_status.show()
 	_title.reset_title()
 
 

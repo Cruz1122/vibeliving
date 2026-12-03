@@ -1,0 +1,585 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/modules/box_block.gd" id="1_box_block"]
+
+[ext_resource type="Material" path="res://game/world/materials/floor_tile.tres" id="2_floor_tile"]
+
+[ext_resource type="Material" path="res://game/world/materials/metal.tres" id="3_metal"]
+
+[ext_resource type="Material" path="res://game/world/materials/roof.tres" id="4_roof"]
+
+[ext_resource type="Material" path="res://game/world/materials/wall_concrete.tres" id="5_wall_concrete"]
+
+[ext_resource type="Script" path="res://game/world/modules/stairs_block.gd" id="6_stairs_block"]
+
+[ext_resource type="Material" path="res://game/world/materials/floor_wood.tres" id="7_floor_wood"]
+
+[ext_resource type="Material" path="res://game/world/materials/wall_plaster.tres" id="8_wall_plaster"]
+
+[ext_resource type="Script" path="res://game/world/buildings/building_room.gd" id="9_building_room"]
+
+[ext_resource type="Material" path="res://game/world/materials/glass.tres" id="10_glass"]
+
+[ext_resource type="Material" path="res://game/world/materials/brand_enterprise.tres" id="11_brand_enterprise"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(17.4, 3, 6.7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2"]
+size = Vector3(8.7, 3, 6.7)
+
+[node name="EnterpriseOffice" type="Node3D"]
+
+[node name="Shell" type="Node3D" parent="."]
+
+[node name="GroundSlab" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, -6.925)
+script = ExtResource("1_box_block")
+size = Vector3(17.7, 0.2, 13.85)
+material = ExtResource("2_floor_tile")
+
+[node name="Slab1" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.825, 3.1, -7)
+script = ExtResource("1_box_block")
+size = Vector3(16.05, 0.2, 13.7)
+material = ExtResource("2_floor_tile")
+
+[node name="Slab1Landing" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.025, 3.1, -10.475)
+script = ExtResource("1_box_block")
+size = Vector3(1.65, 0.2, 6.75)
+material = ExtResource("2_floor_tile")
+
+[node name="Rail1" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.15, 3.7, -3.7)
+script = ExtResource("1_box_block")
+size = Vector3(0.1, 1, 6.8)
+material = ExtResource("3_metal")
+
+[node name="Slab2" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.825, 6.3, -7)
+script = ExtResource("1_box_block")
+size = Vector3(16.05, 0.2, 13.7)
+material = ExtResource("2_floor_tile")
+
+[node name="Slab2Landing" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.025, 6.3, -10.475)
+script = ExtResource("1_box_block")
+size = Vector3(1.65, 0.2, 6.75)
+material = ExtResource("2_floor_tile")
+
+[node name="Rail2" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.15, 6.9, -3.7)
+script = ExtResource("1_box_block")
+size = Vector3(0.1, 1, 6.8)
+material = ExtResource("3_metal")
+
+[node name="Roof" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.7, -7)
+script = ExtResource("1_box_block")
+size = Vector3(17.7, 0.2, 13.7)
+material = ExtResource("4_roof")
+
+[node name="WallBack" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.1, -13.85)
+script = ExtResource("1_box_block")
+size = Vector3(18, 10.2, 0.3)
+material = ExtResource("5_wall_concrete")
+
+[node name="WallWest" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.85, 5.1, -7)
+script = ExtResource("1_box_block")
+size = Vector3(0.3, 10.2, 14)
+material = ExtResource("5_wall_concrete")
+
+[node name="WallEast" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.85, 5.1, -7)
+script = ExtResource("1_box_block")
+size = Vector3(0.3, 10.2, 14)
+material = ExtResource("5_wall_concrete")
+
+[node name="WallFrontLeft" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 5.1, -0.15)
+script = ExtResource("1_box_block")
+size = Vector3(8, 10.2, 0.3)
+material = ExtResource("5_wall_concrete")
+
+[node name="WallFrontRight" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 5.1, -0.15)
+script = ExtResource("1_box_block")
+size = Vector3(8, 10.2, 0.3)
+material = ExtResource("5_wall_concrete")
+
+[node name="EntranceLintel" type="StaticBody3D" parent="Shell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.5, -0.15)
+script = ExtResource("1_box_block")
+size = Vector3(2, 7.4, 0.3)
+material = ExtResource("5_wall_concrete")
+
+[node name="Stairs" type="Node3D" parent="."]
+
+[node name="Flight0" type="StaticBody3D" parent="Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.95, 0, -1.5)
+script = ExtResource("6_stairs_block")
+width = 1.4
+rise = 3.2
+run = 5.6
+step_count = 16
+material = ExtResource("7_floor_wood")
+
+[node name="Flight1" type="StaticBody3D" parent="Stairs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.95, 3.2, -1.5)
+script = ExtResource("6_stairs_block")
+width = 1.4
+rise = 3.2
+run = 5.6
+step_count = 16
+material = ExtResource("7_floor_wood")
+
+[node name="Partitions" type="Node3D" parent="."]
+
+[node name="Rooms" type="Node3D" parent="."]
+
+[node name="Lights" type="Node3D" parent="."]
+
+[node name="StationSlots" type="Node3D" parent="."]
+
+[node name="F0Wall0" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.95, 1.5, -7)
+script = ExtResource("1_box_block")
+size = Vector3(2.3, 3, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F0Wall1" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -7)
+script = ExtResource("1_box_block")
+size = Vector3(6.4, 3, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F0Wall2" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.75, 1.5, -7)
+script = ExtResource("1_box_block")
+size = Vector3(3.9, 3, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F0Lintel0" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 2.65, -7)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 0.7, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F0Lintel1" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 2.65, -7)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 0.7, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F0Split" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -10.35)
+script = ExtResource("1_box_block")
+size = Vector3(0.15, 3, 6.7)
+material = ExtResource("8_wall_plaster")
+
+[node name="F0Front" type="Area3D" parent="Rooms" groups=["world_room"]]
+script = ExtResource("9_building_room")
+room_id = &"enterprise_f0_front"
+
+[node name="Volume" type="CollisionShape3D" parent="Rooms/F0Front"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -3.65)
+shape = SubResource("BoxShape3D_1")
+
+[node name="F0Front" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, -3.65)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1
+omni_range = 8
+
+[node name="F0FrontSlot0" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -4)
+metadata/room_id = &"enterprise_f0_front"
+
+[node name="F0FrontSlot1" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -4)
+metadata/room_id = &"enterprise_f0_front"
+
+[node name="F0BackWest" type="Area3D" parent="Rooms" groups=["world_room"]]
+script = ExtResource("9_building_room")
+room_id = &"enterprise_f0_back_west"
+
+[node name="Volume" type="CollisionShape3D" parent="Rooms/F0BackWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.35, 1.5, -10.35)
+shape = SubResource("BoxShape3D_2")
+
+[node name="F0BackWest" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.35, 2.7, -10.35)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1
+omni_range = 8
+
+[node name="F0BackWestSlot0" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 0, -10.5)
+metadata/room_id = &"enterprise_f0_back_west"
+
+[node name="F0BackWestSlot1" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -10.5)
+metadata/room_id = &"enterprise_f0_back_west"
+
+[node name="F0BackEast" type="Area3D" parent="Rooms" groups=["world_room"]]
+script = ExtResource("9_building_room")
+room_id = &"enterprise_f0_back_east"
+
+[node name="Volume" type="CollisionShape3D" parent="Rooms/F0BackEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.35, 1.5, -10.35)
+shape = SubResource("BoxShape3D_2")
+
+[node name="F0BackEast" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.35, 2.7, -10.35)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1
+omni_range = 8
+
+[node name="F0BackEastSlot0" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -10.5)
+metadata/room_id = &"enterprise_f0_back_east"
+
+[node name="F0BackEastSlot1" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 0, -10.5)
+metadata/room_id = &"enterprise_f0_back_east"
+
+[node name="F1Wall0" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.95, 4.7, -7)
+script = ExtResource("1_box_block")
+size = Vector3(2.3, 3, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F1Wall1" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.7, -7)
+script = ExtResource("1_box_block")
+size = Vector3(6.4, 3, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F1Wall2" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.95, 4.7, -7)
+script = ExtResource("1_box_block")
+size = Vector3(2.3, 3, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F1Lintel0" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 5.85, -7)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 0.7, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F1Lintel1" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 5.85, -7)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 0.7, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F1Split" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.7, -10.35)
+script = ExtResource("1_box_block")
+size = Vector3(0.15, 3, 6.7)
+material = ExtResource("8_wall_plaster")
+
+[node name="F1Front" type="Area3D" parent="Rooms" groups=["world_room"]]
+script = ExtResource("9_building_room")
+room_id = &"enterprise_f1_front"
+
+[node name="Volume" type="CollisionShape3D" parent="Rooms/F1Front"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.7, -3.65)
+shape = SubResource("BoxShape3D_1")
+
+[node name="F1Front" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.9, -3.65)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1
+omni_range = 8
+
+[node name="F1FrontSlot0" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 3.2, -4)
+metadata/room_id = &"enterprise_f1_front"
+
+[node name="F1FrontSlot1" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 3.2, -4)
+metadata/room_id = &"enterprise_f1_front"
+
+[node name="F1BackWest" type="Area3D" parent="Rooms" groups=["world_room"]]
+script = ExtResource("9_building_room")
+room_id = &"enterprise_f1_back_west"
+
+[node name="Volume" type="CollisionShape3D" parent="Rooms/F1BackWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.35, 4.7, -10.35)
+shape = SubResource("BoxShape3D_2")
+
+[node name="F1BackWest" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.35, 5.9, -10.35)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1
+omni_range = 8
+
+[node name="F1BackWestSlot0" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 3.2, -10.5)
+metadata/room_id = &"enterprise_f1_back_west"
+
+[node name="F1BackWestSlot1" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 3.2, -10.5)
+metadata/room_id = &"enterprise_f1_back_west"
+
+[node name="F1BackEast" type="Area3D" parent="Rooms" groups=["world_room"]]
+script = ExtResource("9_building_room")
+room_id = &"enterprise_f1_back_east"
+
+[node name="Volume" type="CollisionShape3D" parent="Rooms/F1BackEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.35, 4.7, -10.35)
+shape = SubResource("BoxShape3D_2")
+
+[node name="F1BackEast" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.35, 5.9, -10.35)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1
+omni_range = 8
+
+[node name="F1BackEastSlot0" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3.2, -10.5)
+metadata/room_id = &"enterprise_f1_back_east"
+
+[node name="F1BackEastSlot1" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 3.2, -10.5)
+metadata/room_id = &"enterprise_f1_back_east"
+
+[node name="F2Wall0" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.75, 8, -7)
+script = ExtResource("1_box_block")
+size = Vector3(3.9, 3.2, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F2Wall1" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, -7)
+script = ExtResource("1_box_block")
+size = Vector3(6.4, 3.2, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F2Wall2" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.95, 8, -7)
+script = ExtResource("1_box_block")
+size = Vector3(2.3, 3.2, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F2Lintel0" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 9.15, -7)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 0.9, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F2Lintel1" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 9.15, -7)
+script = ExtResource("1_box_block")
+size = Vector3(1.6, 0.9, 0.15)
+material = ExtResource("8_wall_plaster")
+
+[node name="F2Split" type="StaticBody3D" parent="Partitions"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, -10.35)
+script = ExtResource("1_box_block")
+size = Vector3(0.15, 3.2, 6.7)
+material = ExtResource("8_wall_plaster")
+
+[node name="F2Front" type="Area3D" parent="Rooms" groups=["world_room"]]
+script = ExtResource("9_building_room")
+room_id = &"enterprise_f2_front"
+
+[node name="Volume" type="CollisionShape3D" parent="Rooms/F2Front"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.9, -3.65)
+shape = SubResource("BoxShape3D_1")
+
+[node name="F2Front" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9.1, -3.65)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1
+omni_range = 8
+
+[node name="F2FrontSlot0" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 6.4, -4)
+metadata/room_id = &"enterprise_f2_front"
+
+[node name="F2FrontSlot1" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 6.4, -4)
+metadata/room_id = &"enterprise_f2_front"
+
+[node name="F2BackWest" type="Area3D" parent="Rooms" groups=["world_room"]]
+script = ExtResource("9_building_room")
+room_id = &"enterprise_f2_back_west"
+
+[node name="Volume" type="CollisionShape3D" parent="Rooms/F2BackWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.35, 7.9, -10.35)
+shape = SubResource("BoxShape3D_2")
+
+[node name="F2BackWest" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.35, 9.1, -10.35)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1
+omni_range = 8
+
+[node name="F2BackWestSlot0" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 6.4, -10.5)
+metadata/room_id = &"enterprise_f2_back_west"
+
+[node name="F2BackWestSlot1" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 6.4, -10.5)
+metadata/room_id = &"enterprise_f2_back_west"
+
+[node name="F2BackEast" type="Area3D" parent="Rooms" groups=["world_room"]]
+script = ExtResource("9_building_room")
+room_id = &"enterprise_f2_back_east"
+
+[node name="Volume" type="CollisionShape3D" parent="Rooms/F2BackEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.35, 7.9, -10.35)
+shape = SubResource("BoxShape3D_2")
+
+[node name="F2BackEast" type="OmniLight3D" parent="Lights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.35, 9.1, -10.35)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1
+omni_range = 8
+
+[node name="F2BackEastSlot0" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 6.4, -10.5)
+metadata/room_id = &"enterprise_f2_back_east"
+
+[node name="F2BackEastSlot1" type="Marker3D" parent="StationSlots" groups=["world_station_slot"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 6.4, -10.5)
+metadata/room_id = &"enterprise_f2_back_east"
+
+[node name="Facade" type="Node3D" parent="."]
+
+[node name="F0Window0" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 1.6, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(2.2, 1.4, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F0Window1" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 1.6, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(2.2, 1.4, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F0SideWindow0" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.02, 1.6, -7)
+script = ExtResource("1_box_block")
+size = Vector3(0.04, 1.4, 3)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F0SideWindow1" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.02, 1.6, -7)
+script = ExtResource("1_box_block")
+size = Vector3(0.04, 1.4, 3)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F1Window0" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 4.8, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(2.2, 1.4, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F1Window1" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 4.8, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(2.2, 1.4, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F1Window2" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 4.8, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(2.2, 1.4, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F1Window3" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 4.8, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(2.2, 1.4, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F1SideWindow0" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.02, 4.8, -7)
+script = ExtResource("1_box_block")
+size = Vector3(0.04, 1.4, 3)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F1SideWindow1" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.02, 4.8, -7)
+script = ExtResource("1_box_block")
+size = Vector3(0.04, 1.4, 3)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F2Window0" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 8, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(2.2, 1.4, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F2Window1" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 8, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(2.2, 1.4, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F2Window2" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 8, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(2.2, 1.4, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F2Window3" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 8, 0.02)
+script = ExtResource("1_box_block")
+size = Vector3(2.2, 1.4, 0.04)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F2SideWindow0" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.02, 8, -7)
+script = ExtResource("1_box_block")
+size = Vector3(0.04, 1.4, 3)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="F2SideWindow1" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.02, 8, -7)
+script = ExtResource("1_box_block")
+size = Vector3(0.04, 1.4, 3)
+material = ExtResource("10_glass")
+solid = false
+
+[node name="SignBand" type="StaticBody3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.55, 0.05)
+script = ExtResource("1_box_block")
+size = Vector3(9, 0.9, 0.1)
+material = ExtResource("11_brand_enterprise")
+solid = false
+
+[node name="Sign" type="Label3D" parent="Facade"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.55, 0.11)
+pixel_size = 0.01
+modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.08, 0.08, 0.1, 1)
+text = "ENTERPRISE"
+font_size = 72
+outline_size = 12
+
+[node name="Spawn" type="Marker3D" parent="." groups=["world_spawn"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2)
+metadata/spawn_id = &"enterprise"

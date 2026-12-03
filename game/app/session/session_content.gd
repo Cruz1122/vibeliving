@@ -1,0 +1,107 @@
+extends RefCounted
+
+const INTRO: ContractData = preload("res://game/content/contracts/freelancer/intro_contract.tres")
+const CHARACTERS: CharactersCatalogData = preload("res://game/content/characters/characters_catalog.tres")
+const LAPTOP: ComputerTierData = preload("res://game/content/balance/computers/computer_tier_1_basic_laptop.tres")
+const STREAK: StreakConfigData = preload("res://game/content/balance/leisure/streak_config.tres")
+const STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise"]
+const TOOLS: Array[ToolTierData] = [
+	preload("res://game/content/balance/tools/tool_tier_0_contingency.tres"),
+	preload("res://game/content/balance/tools/tool_tier_1_optical_studio.tres"),
+	preload("res://game/content/balance/tools/tool_tier_2_openvibe.tres"),
+	preload("res://game/content/balance/tools/tool_tier_3_vibex.tres"),
+	preload("res://game/content/balance/tools/tool_tier_4_pointer_clawd.tres"),
+]
+
+var _contracts: Dictionary[StringName, ContractData] = {}
+var _clients: Dictionary[StringName, ClientProfileData] = {}
+
+
+func _init() -> void:
+	for stage: StringName in STAGES:
+		var directory := "res://game/content/contracts/%s/" % stage
+		var files := ResourceLoader.list_directory(directory)
+		files.sort()
+		for file: String in files:
+			if file.ends_with(".tres"):
+				var data := load(directory + file) as ContractData
+				_contracts[data.id] = data
+	for client: ClientProfileData in CHARACTERS.clients:
+		_clients[client.id] = client
+
+
+func get_contract(id: StringName) -> ContractData:
+	# OfferBoard embeds the original catalog id in each generated id.
+	var fields := String(id).split(":")
+	var template_id := StringName(fields[1]) if fields.size() == 4 else id
+	return _contracts.get(template_id)
+
+
+func client_name(id: StringName) -> String:
+	return _clients[id].display_name
+
+
+func clients_for_stage(stage: StringName) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for client: ClientProfileData in CHARACTERS.clients:
+		if STAGES.find(client.stage_min) > STAGES.find(stage):
+			continue
+		var catalog: Array[Dictionary] = []
+		for id: StringName in client.contract_ids:
+			var data := get_contract(id)
+			if data != null and not data.is_intro and STAGES.find(data.stage) <= STAGES.find(stage):
+				catalog.append(offer_definition(data))
+		if not catalog.is_empty():
+			entries.append({
+				"id": client.id,
+				"display_name": client.display_name,
+				"esteem": client.initial_esteem,
+				"conditions": {"note": client.conditions_note},
+				"availability": [],
+				"catalog": catalog,
+			})
+	return entries
+
+
+func offer_definition(data: ContractData) -> Dictionary:
+	return {
+		"id": data.id,
+		"client_id": data.client_id,
+		"agreed_price": data.base_price,
+		"deadline_days": data.deadline_days,
+		"work_required": float(data.work_units),
+		"client_esteem": float(_clients[data.client_id].initial_esteem),
+	}
+
+
+func vibecoding_config() -> Dictionary:
+	var factors: Dictionary[StringName, float] = {}
+	for tool: ToolTierData in TOOLS:
+		factors[StringName(str(tool.tier))] = tool.work_factor
+	# OQ-18, OQ-26 and OQ-52. Values still provisional in the GDD catalog.
+	return {
+		"zone_ratio": 0.20,
+		"min_zone_ratio": 0.08,
+		"hit_work_units": 1.0,
+		"tool_factors": factors,
+		"team_factors": {1: LAPTOP.equipment_factor},
+		"stress_zone_multipliers": [
+			{"threshold": 70.0, "multiplier": 0.85},
+			{"threshold": 90.0, "multiplier": 0.70},
+		],
+		"miss_quality_delta": -0.5,
+		"miss_stress_delta": 0.02,
+		"streak_threshold": STREAK.consecutive_hits_threshold,
+		"streak_dopamine_bonus": STREAK.dopamine_bonus / 100.0,
+	}
+
+
+func shop_catalog() -> Array[ShopItemData]:
+	var items: Array[ShopItemData] = []
+	var directory := "res://game/content/balance/shop/"
+	var files := ResourceLoader.list_directory(directory)
+	files.sort()
+	for file: String in files:
+		if file.ends_with(".tres"):
+			items.append(load(directory + file) as ShopItemData)
+	return items

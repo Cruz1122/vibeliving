@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="VendorProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/vendor_profile_data.gd" id="1_vendor"]
+
+[resource]
+script = ExtResource("1_vendor")
+id = &"vendor_d2"
+display_name = "Rosaura Prieto"
+shop_id = &"d2"
+shop_name = "D2"
+role_title = "Cajera y Encargada de Turno"
+speech_style = "Práctica, cálida y con ironía cotidiana; atiende sin perder el ritmo, recomienda Papas y Speedmin para sobrevivir la jornada y no se deja impresionar por los títulos de fundador."
+availability_note = "Atiende detrás de la caja de D2 durante el horario del barrio y recuerda qué tan seguido pasas por comida barata o energizantes."
+base_model_id = &"npc_base_feminine_01"
+outfit_id = &"outfit_d2_vest"
+color_palette_id = &"palette_d2_crimson_navy"
+hair_id = &"hair_tied_braid"
+is_provisional = true

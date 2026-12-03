@@ -70,9 +70,8 @@ XDG_DATA_HOME=/tmp/vibeliving-godot-data python3 tools/export_windows.py --packa
 
 ### Blender (`.blend`) asset dependency note
 
-- Currently, the repository contains **zero `.blend` files**, so headless imports and exports require **only** Godot `4.7.2-stable` and its export templates.
-- When 3D world assets (`game/world/`) are committed as `.blend` source files in future tasks, Godot 4.7's native `.blend` importer invokes **`blender --background --python ...`** whenever a `.blend` file has not yet been imported into `.godot/imported/` (such as in a clean checkout or CI runner).
-- `tools/export_windows.py` automatically checks `game/` for `.blend` files and fails fast with a clear diagnostic if `.blend` files are present without `blender` (Blender `>= 3.0`) on `PATH`. If the workflow in `.github/workflows/export_windows.yml` is run after `.blend` files are added, install `blender` in the runner step before invoking `tools/export_windows.py`.
+- The world directory keeps the `.blend` authoring sources. The game uses Godot scenes and imported runtime assets, and `project.godot` disables direct Blender import.
+- The export runner requires Blender on `PATH` when the project imports `.blend` files. If direct import is enabled, install Blender 3.0 or later on every export host, including CI.
 
 ### Manual GitHub Actions build workflow
 
@@ -133,3 +132,15 @@ Unit tests for the Linux target: `python3 -m unittest tools/test_export_demo.py 
 The manual workflow [`.github/workflows/export_linux.yml`](../.github/workflows/export_linux.yml) (`Linux desktop export`, `workflow_dispatch`) builds and uploads the `VibeLiving-linux-x86_64-<mode>` artifact.
 
 - [Exporting for Linux — Godot Stable Docs](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_linux.html)
+
+## 4. Requirements catalog scripts (`#108`)
+
+[`tools/requirements/`](requirements/README.md) holds the three scripts that write and check the generated parts of the requirements catalog in `docs/design/requirements/`:
+
+```bash
+python3 -I tools/requirements/decisions.py docs/design/requirements
+python3 -I tools/requirements/trace.py <gdd.txt> docs/design/requirements --write
+python3 -I tools/requirements/balance.py docs/design/requirements/18_balance_baseline.md
+```
+
+`<gdd.txt>` is the GDD v1.1.0 as plain text, which is not in the repository. See [`requirements/README.md`](requirements/README.md) for inputs, run order, and failure modes.

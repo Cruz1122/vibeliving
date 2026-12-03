@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ClientProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="1_client"]
+
+[resource]
+script = ExtResource("1_client")
+id = &"client_esteban_quintero"
+display_name = "Esteban Quintero"
+role_title = "Gerente Comercial"
+company_name = "RentaFácil Inmobiliaria"
+stage_min = &"startup"
+initial_esteem = 50
+speech_style = "Hablador, confianzudo y optimista; todo le parece un negocio redondo y presume sus resultados en Crews mientras pide rebajas."
+availability_note = "Aparece en Crews después de cerrar visitas comerciales y prefiere negociar cara a cara en reuniones rápidas cuando quiere apretar el precio."
+conditions_note = "Quiere dashboards con mapas de ocupación y comparativas llamativas para convencer propietarios; si el tablero luce vacío o improvisado, su estima cae rápido."
+contract_ids = Array[StringName]([&"startup_04_ocupacion_barrio", &"startup_09_valorizacion_dinamica"])
+base_model_id = &"npc_base_masculine_02"
+outfit_id = &"outfit_polo_chinos"
+color_palette_id = &"palette_realty_ochre"
+hair_id = &"hair_short_crop"
+is_provisional = true

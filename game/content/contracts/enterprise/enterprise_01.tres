@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"enterprise_01_sucursales_horizonte"
+client_id = &"client_ricardo_salazar"
+stage = &"enterprise"
+is_intro = false
+title = "Dashboard de atención en sucursales de Banco Horizonte"
+description = "Ricardo solicita un dashboard corporativo para medir filas, turnos y quejas formales en las sucursales de Banco Horizonte S.A. Pide tipografía sobria, azul institucional y un filtro que esconda los lunes de quincena."
+difficulty = 2
+base_price = 12800
+deadline_days = 4
+work_units = 800
+eligibility = &"none"
+is_provisional = true

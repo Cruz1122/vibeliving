@@ -1,0 +1,662 @@
+extends "res://game/presentation/cinematics/scripts/ending_stage.gd"
+## Low-poly 3D sets of the intro cinematic, S01 "la renuncia" (#183). It reuses
+## the ending stage (ending_stage.gd): same camera, environment, lights, R3's
+## injected people on Rig_Humano with per-bone gestures, primitive fallbacks and
+## helpers; it only adds its own sets, models and gestures through the hooks of
+## that script. No particles.
+##
+## Sets: the protagonist's desk at BuroSoft (diploma, AI chat, the moment he
+## stops), the BuroSoft floor (overtime under the "somos familia" banner, the
+## former boss, the night alone, three more clients), the boss's office (the
+## resignation), the street outside BuroSoft (walking out with a box) and the
+## protagonist's home with the balance in red. BuroSoft and its former boss are
+## fictional; the former boss appears only here (NAR-016).
+
+## Every set of the intro, in the order it first appears.
+const INTRO_SETS: Array[StringName] = [
+	&"burosoft_desk",   # 0 diploma and badge, 1 the AI chat answers for him, 2 he stops typing
+	&"burosoft_floor",  # 0 overtime under the banner, 1 the boss at his desk, 2 alone at night, 3 three more clients
+	&"boss_office",     # the protagonist leaves his badge on the boss's desk
+	&"burosoft_street", # he walks out of BuroSoft carrying a box
+	&"home_start",      # at home, the laptop shows the balance in red
+]
+## Model ids the intro uses. `former_boss` is the fictional former boss (no R3
+## model of his own yet: the playground maps it to exec_m2.glb).
+const INTRO_MODEL_IDS: PackedStringArray = [
+	"protagonist", "former_boss", "employee_m1", "employee_m2", "employee_f1", "employee_f2",
+	"computer_desk", "office_chair", "monitor", "laptop", "desk_lamp", "floor_lamp", "small_plant",
+	"tall_plant", "coffee_table", "phone_tier1",
+]
+## Fallback look of the former boss (white shirt, grey trousers, red tie).
+const BOSS_LOOK := {
+	"skin": Color(0.78, 0.6, 0.47), "hair": Color(0.32, 0.3, 0.3), "shirt": Color(0.9, 0.91, 0.94),
+	"pants": Color(0.33, 0.35, 0.38), "shoes": Color(0.1, 0.1, 0.12), "hair_style": 0,
+	"tie": Color(0.8, 0.12, 0.16), "collar": true,
+}
+const BOSS_TIE := Color(0.8, 0.12, 0.16)
+const BUROSOFT_BLUE := Color(0.16, 0.45, 0.85)
+const BUROSOFT_DARK := Color(0.1, 0.16, 0.32)
+const MANILA := Color(0.93, 0.78, 0.45)
+const CARDBOARD := Color(0.72, 0.53, 0.33)
+const CODE_BLUE := Color(0.1, 0.16, 0.36)
+
+## Balance the protagonist starts with (GDD 1.1.0 p. 15 and 38: fixed at -80).
+@export var opening_balance: int = -80
+## Name of the fictional company of the intro (painted on its signs).
+@export var company_name: String = "BuroSoft"
+
+
+func _knows_set(id: StringName) -> bool:
+	return INTRO_SETS.has(id)
+
+
+func _model_ids() -> PackedStringArray:
+	return INTRO_MODEL_IDS
+
+
+## Shows set `id` and stages shot `shot` (who is where, which props show).
+func play_set(id: StringName, shot: int = 0, seconds: float = 6.0) -> void:
+	super.play_set(id, shot, seconds)
+	if _set_id == id:
+		_stage_shot()
+		_update(0.0)
+
+
+## Balance text painted on the laptop: "−80 lucas" (signed, never only by color).
+func get_balance_text() -> String:
+	return "%s%d lucas" % ["−" if opening_balance < 0 else "", absi(opening_balance)]
+
+
+func _build_extra_set(id: StringName) -> void:
+	match id:
+		&"burosoft_desk":
+			_build_desk()
+		&"burosoft_floor":
+			_build_floor()
+		&"boss_office":
+			_build_boss_office()
+		&"burosoft_street":
+			_build_street_exit()
+		&"home_start":
+			_build_home()
+
+
+func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
+	match _set_id:
+		&"burosoft_desk":
+			_animate_desk(d)
+		&"burosoft_floor":
+			_animate_floor(d, p)
+		&"boss_office":
+			_animate_boss_office(d)
+		&"burosoft_street":
+			_animate_street_exit(d, p, delta)
+		&"home_start":
+			_animate_home(d)
+
+
+# --- Sets -------------------------------------------------------------------------
+
+## The protagonist's cubicle on his first job: this year's diploma on the partition, badge on the chest, the
+## monitor with code (0), the AI chat that writes for him (1) or turned off (2).
+func _build_desk() -> void:
+	_d["env"] = _env_of(Color(0.07, 0.07, 0.15), Color(0.5, 0.48, 0.72), 0.55, Color(0.2, 0.2, 0.4), 0.02)
+	_d["shots"] = [
+		_shot_of(Vector3(1.45, 1.5, -0.3), Vector3(1.15, 1.42, -0.12), Vector3(-0.4, 1.12, 0.15), Vector3(-0.35, 1.15, 0.2), 46.0),
+		_shot_of(Vector3(0.62, 1.52, 1.25), Vector3(0.42, 1.4, 0.95), Vector3(0.0, 1.0, -0.2), Vector3(0.0, 0.98, -0.2), 44.0),
+		_shot_of(Vector3(0.95, 1.4, -0.3), Vector3(0.82, 1.38, -0.2), Vector3(-0.1, 1.2, 0.45), Vector3(-0.1, 1.2, 0.45), 40.0),
+	]
+	_office_room(Color(0.33, 0.33, 0.5))
+	for mat: StandardMaterial3D in _into.get_meta(&"ceiling_mats"):
+		mat.emission_energy_multiplier = 1.6
+	# Cubicle partitions: one behind the monitor, one on the protagonist's left with the diploma.
+	var panel := Color(0.42, 0.45, 0.6)
+	_box(Vector3(1.9, 1.3, 0.06), Vector3(0, 0.65, -0.48), panel)
+	_box(Vector3(1.94, 0.05, 0.09), Vector3(0, 1.31, -0.48), GRAPHITE)
+	_box(Vector3(0.06, 1.5, 1.7), Vector3(-0.85, 0.75, 0.35), panel.darkened(0.08))
+	_box(Vector3(0.09, 0.05, 1.74), Vector3(-0.85, 1.51, 0.35), GRAPHITE)
+	var diploma := _node(_into, Vector3(-0.81, 1.2, -0.05), Vector3(0, 90, 0))
+	diploma.name = "Diploma"
+	_box(Vector3(0.52, 0.38, 0.03), Vector3.ZERO, Color(0.36, 0.24, 0.16), Vector3.ZERO, diploma)
+	_box(Vector3(0.46, 0.32, 0.01), Vector3(0, 0, 0.02), Color(0.97, 0.94, 0.86), Vector3.ZERO, diploma)
+	_text("DIPLOMA", Vector3(0, 0.09, 0.03), 0.055, Color(0.3, 0.2, 0.12), Vector3.ZERO, diploma, false)
+	_text("Ingeniería de Sistemas", Vector3(0, 0.0, 0.03), 0.04, BUROSOFT_DARK, Vector3.ZERO, diploma, false)
+	# Freshly graduated: this year's class, on his first job.
+	_text("Promoción 2026", Vector3(-0.05, -0.085, 0.03), 0.03, Color(0.3, 0.2, 0.12), Vector3.ZERO, diploma, false)
+	_glow_cyl(0.035, 0.01, Vector3(0.15, -0.09, 0.03), Palette.BRAND_YELLOW, 1.2, 10, Vector3(90, 0, 0), diploma)
+	# Sticky notes with tasks on the back partition.
+	for i in 5:
+		var note := Color(1.0, 0.88, 0.35) if i % 2 == 0 else Color(1.0, 0.6, 0.7)
+		_box(Vector3(0.1, 0.1, 0.005), Vector3(-0.75 + i * 0.13, 1.1 + (i % 2) * 0.08, -0.447), note, Vector3(0, 0, -6 + i * 4))
+	# Desk, monitor, keyboard, the algorithms books and a mug.
+	var top := 0.76
+	var screen: MeshInstance3D
+	var desk := _spawn("computer_desk", Vector3.ZERO)
+	if desk != null:
+		top = _box_in_set(desk).end.y
+	else:
+		_box(Vector3(1.25, 0.05, 0.67), Vector3(0, 0.735, 0), Color(0.93, 0.9, 0.96))
+		for x: float in [-0.58, 0.58]:
+			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, 0), GRAPHITE)
+	screen = _monitor(Vector3(0, top, -0.16), _glow_mat(CODE_BLUE, 1.2), false)
+	_d["screen_mat"] = screen.material_override
+	var size := (screen.mesh as BoxMesh).size
+	var c := screen.position + Vector3(0, 0, 0.006)
+	_d["code"] = _code_lines(c, size)
+	_d["chat"] = _chat(c, size)
+	_box(Vector3(0.44, 0.02, 0.15), Vector3(0, top + 0.01, 0.12), Color(0.16, 0.17, 0.19))
+	for row in 3:
+		for col in 9:
+			_box(Vector3(0.036, 0.012, 0.03), Vector3(-0.17 + col * 0.0425, top + 0.024, 0.08 + row * 0.04), Color(0.694, 0.722, 0.741))
+	for i in 3:
+		var book: Color = [Color(0.2, 0.42, 0.7), Color(0.75, 0.3, 0.3), Color(0.3, 0.6, 0.45)][i]
+		_box(Vector3(0.24, 0.045, 0.17), Vector3(0.44, top + 0.023 + i * 0.046, -0.14), book, Vector3(0, -8 + i * 7, 0))
+	_text("ALGORITMOS", Vector3(0.44, top + 0.141, -0.14), 0.028, Palette.TEXT, Vector3(-90, -6, 0), null, false)
+	_cyl(0.042, 0.038, 0.1, Vector3(0.36, top + 0.05, 0.12), BUROSOFT_BLUE)
+	if _spawn("small_plant", Vector3(-0.48, top, -0.2)) == null:
+		_cyl(0.08, 0.06, 0.12, Vector3(-0.48, top + 0.06, -0.2), Color(0.75, 0.45, 0.3))
+	_d["lamp"] = _light(Vector3(-0.4, top + 0.45, -0.05), LAMP, 1.0, 2.6)
+	_d["screen_light"] = _light(Vector3(0, top + 0.3, 0.15), Color(0.45, 0.55, 1.0), 1.1, 2.2)
+	_light(Vector3(1.0, 1.75, -0.15), Color(1.0, 0.9, 0.8), 1.2, 3.5)
+	var hero := _seated("protagonist", Vector3(0, 0, 0.25), 180.0, &"type")
+	_badge(hero)
+	_d["hero"] = hero
+	# A colleague behind, still typing.
+	_work_desk(Vector3(1.6, 0, -2.8), _glow_mat(CODE_BLUE, 1.0), false)
+	_seated("employee_f1", Vector3(1.6, 0, -2.55), 180.0, &"type")
+
+
+## The BuroSoft floor: rows of desks, the banner, the clock, the boss.
+func _build_floor() -> void:
+	_d["env"] = _env_of(Color(0.07, 0.07, 0.15), Color(0.5, 0.5, 0.72), 0.55, Color(0.22, 0.22, 0.42), 0.018)
+	_d["shots"] = [
+		_shot_of(Vector3(-4.2, 2.5, 5.6), Vector3(-2.4, 2.25, 5.0), Vector3(0.2, 1.4, -3.0), Vector3(0.4, 1.5, -3.0), 52.0),
+		_shot_of(Vector3(-1.05, 1.62, 2.15), Vector3(-0.75, 1.56, 1.85), Vector3(0.55, 1.35, -0.05), Vector3(0.55, 1.35, -0.05), 46.0),
+		_shot_of(Vector3(-2.6, 2.7, 4.6), Vector3(-1.4, 2.1, 3.2), Vector3(0.0, 1.0, -0.4), Vector3(0.0, 1.0, -0.5), 50.0),
+		_shot_of(Vector3(-1.6, 1.72, -0.65), Vector3(-1.35, 1.66, -0.45), Vector3(0.35, 1.08, 0.05), Vector3(0.35, 1.12, 0.05), 50.0),
+	]
+	_office_room(Color(0.35, 0.35, 0.52))
+	_d["ceiling_mats"] = _into.get_meta(&"ceiling_mats")
+	# Company sign, the "somos familia" banner and the wall clock.
+	_box(Vector3(2.3, 0.9, 0.05), Vector3(-4.6, 2.75, -4.86), BUROSOFT_DARK)
+	_box(Vector3(0.5, 0.5, 0.03), Vector3(-5.35, 2.75, -4.82), BUROSOFT_BLUE, Vector3(0, 0, 45))
+	_text(company_name, Vector3(-4.3, 2.75, -4.81), 0.32, Palette.TEXT)
+	var banner := Color(0.86, 0.26, 0.47)
+	_box(Vector3(4.6, 0.62, 0.04), Vector3(2.6, 3.62, -4.85), banner)
+	_text("¡AQUÍ SOMOS FAMILIA!", Vector3(2.6, 3.62, -4.82), 0.34, Palette.TEXT)
+	_d["clock"] = _clock(Vector3(-2.6, 2.75, -4.84))
+	# Desks: a back row and the front row with the protagonist in the middle.
+	var code := _glow_mat(CODE_BLUE, 1.3)
+	_d["code_mat"] = code
+	var people: Array[Dictionary] = []
+	var cast := [["employee_m1", Vector3(-3.2, 0, -2.6)], ["employee_f1", Vector3(0.0, 0, -2.6)],
+		["employee_m2", Vector3(3.2, 0, -2.6)], ["employee_f2", Vector3(-3.2, 0, 0.0)]]
+	for entry: Array in cast:
+		var at: Vector3 = entry[1]
+		_work_desk(at, code, false)
+		people.append(_seated(entry[0], at + Vector3(0, 0, 0.25), 180.0, &"type"))
+	_work_desk(Vector3(3.2, 0, 0.0), code, true)
+	_d["people"] = people
+	_work_desk(Vector3.ZERO, code, false)
+	var top := 0.76
+	var desk_node := _node_with_model(_into, "computer_desk")
+	if desk_node != null:
+		top = _box_in_set(desk_node).end.y
+	var hero := _seated("protagonist", Vector3(0, 0, 0.25), 180.0, &"type")
+	_badge(hero)
+	_d["hero"] = hero
+	# His own lamp (the only light left at night) and the three new client folders.
+	_d["night_lamp"] = _light(Vector3(0.4, top + 0.5, 0.1), LAMP, 1.4, 3.2)
+	var folders: Array[Node3D] = []
+	for i in 3:
+		var folder := _node(_into, Vector3(-0.38, top + 0.012 + i * 0.026, 0.0), Vector3(0, -12 + i * 9, 0))
+		_box(Vector3(0.32, 0.022, 0.24), Vector3.ZERO, MANILA, Vector3.ZERO, folder)
+		_box(Vector3(0.1, 0.024, 0.04), Vector3(-0.08, 0.001, -0.13), MANILA.darkened(0.12), Vector3.ZERO, folder)
+		_box(Vector3(0.2, 0.004, 0.03), Vector3(0.0, 0.013, 0.02), Color(0.85, 0.2, 0.2), Vector3.ZERO, folder)
+		folder.set_meta(&"rest_y", folder.position.y)
+		folders.append(folder)
+	_d["folders"] = folders
+	# The former boss (fictional): white shirt and red tie.
+	var boss := _person("former_boss", Vector3(-1.6, 0, -4.1), 0.0, &"crossed", false, BOSS_LOOK)
+	_tie(boss)
+	_d["boss"] = boss
+	_d["lights"] = [_light(Vector3(-2.0, 3.4, -1.0), Color(0.95, 0.95, 1.0), 1.2, 9.0),
+		_light(Vector3(2.5, 3.4, -1.0), Color(0.95, 0.95, 1.0), 1.2, 9.0),
+		_light(Vector3(0.5, 2.6, 3.0), Color(1.0, 0.9, 0.8), 0.9, 7.0)]
+
+
+## The boss's office: the protagonist leaves his badge on the desk.
+func _build_boss_office() -> void:
+	_d["env"] = _env_of(Color(0.08, 0.06, 0.12), Color(0.62, 0.52, 0.62), 0.55, Color(0.3, 0.2, 0.3), 0.015)
+	_d["shots"] = [_shot_of(Vector3(2.0, 1.7, 0.55), Vector3(1.7, 1.65, 0.3), Vector3(-0.1, 1.2, -0.7), Vector3(-0.1, 1.22, -0.7), 50.0)]
+	var wall := Color(0.45, 0.36, 0.42)
+	_box(Vector3(9, 0.2, 9), Vector3(0, -0.1, 0), Color(0.36, 0.26, 0.22))
+	_box(Vector3(4.2, 0.012, 3.0), Vector3(0, 0.006, -0.6), Color(0.55, 0.16, 0.2))
+	_box(Vector3(9, 3.6, 0.2), Vector3(0, 1.8, -3.0), wall)
+	_box(Vector3(0.2, 3.6, 9), Vector3(-3.6, 1.8, 0), wall.darkened(0.1))
+	_box(Vector3(0.2, 3.6, 9), Vector3(3.6, 1.8, 0), wall.darkened(0.1))
+	_box(Vector3(9, 0.2, 9), Vector3(0, 3.6, 0), wall.darkened(0.4))
+	# Big window with the city at night behind the boss.
+	_box(Vector3(3.4, 1.9, 0.08), Vector3(0, 1.95, -2.88), GRAPHITE)
+	_glow(Vector3(3.2, 1.7, 0.02), Vector3(0, 1.95, -2.83), Color(0.12, 0.16, 0.42), 0.9)
+	for k in 7:
+		var h := 0.3 + _rng.randf() * 0.9
+		_box(Vector3(0.38, h, 0.01), Vector3(-1.4 + k * 0.47, 1.1 + h * 0.5, -2.815), Color(0.06, 0.06, 0.16))
+		_glow(Vector3(0.05, 0.06, 0.005), Vector3(-1.4 + k * 0.47, 1.2 + h * 0.6, -2.808), LAMP, 2.0 if k % 2 == 0 else 0.0)
+	_box(Vector3(0.05, 1.7, 0.03), Vector3(0, 1.95, -2.82), GRAPHITE)
+	# Company sign and a framed "N.º 1" award on the wall.
+	_box(Vector3(1.5, 0.5, 0.04), Vector3(-2.5, 2.6, -2.88), BUROSOFT_DARK)
+	_text(company_name, Vector3(-2.5, 2.6, -2.85), 0.22, Palette.TEXT)
+	_box(Vector3(0.6, 0.7, 0.04), Vector3(2.4, 2.1, -2.88), Color(0.55, 0.42, 0.18))
+	_box(Vector3(0.5, 0.6, 0.01), Vector3(2.4, 2.1, -2.855), Color(0.97, 0.94, 0.86))
+	_text("JEFE\nN.º 1", Vector3(2.4, 2.1, -2.845), 0.12, Color(0.45, 0.3, 0.1), Vector3.ZERO, null, false)
+	_spawn("tall_plant", Vector3(-2.9, 0, -2.3))
+	# The boss's desk with his mug, a monitor and the badge the protagonist leaves.
+	var top := 0.76
+	var desk := _spawn("computer_desk", Vector3(0, 0, -0.95))
+	if desk != null:
+		top = _box_in_set(desk).end.y
+	else:
+		_box(Vector3(1.25, 0.05, 0.67), Vector3(0, 0.735, -0.95), Color(0.36, 0.26, 0.2))
+		_box(Vector3(1.2, 0.7, 0.05), Vector3(0, 0.36, -1.25), Color(0.3, 0.22, 0.17))
+	_monitor(Vector3(-0.35, top, -1.15), _glow_mat(CODE_BLUE, 1.0), false)
+	_cyl(0.045, 0.04, 0.11, Vector3(0.42, top + 0.055, -0.9), BOSS_TIE)
+	_text("JEFE", Vector3(0.42, top + 0.06, -0.855), 0.03, Palette.TEXT, Vector3.ZERO, null, false)
+	_box(Vector3(0.22, 0.02, 0.16), Vector3(-0.05, top + 0.01, -0.85), MANILA, Vector3(0, 10, 0))
+	var badge := _node(_into, Vector3(0.18, top + 0.004, -0.74), Vector3(0, -15, 0))
+	_badge_card(badge, true)
+	_d["desk_badge"] = badge
+	if _spawn("office_chair", Vector3(0, 0, -1.75), 0.0) == null:
+		_box(Vector3(0.55, 0.9, 0.12), Vector3(0, 0.9, -1.85), Color(0.15, 0.12, 0.18))
+	# The boss behind the desk; the protagonist in front, giving back his badge.
+	var boss := _person("former_boss", Vector3(-0.05, 0, -1.45), 0.0, &"shock", false, BOSS_LOOK)
+	_tie(boss)
+	_d["boss"] = boss
+	var hero := _person("protagonist", Vector3(0.38, 0, 0.12), 180.0, &"resign")
+	var hand_badge: Node3D
+	if hero.get("rig", false):
+		hand_badge = _node(_bone_mount(hero, "hand.R"), Vector3(-0.35, 0.83, 0.05), Vector3(0, 0, 0))
+	else:
+		hand_badge = _node(hero["hand_r"], Vector3(0, -0.06, 0.04))
+	_badge_card(hand_badge, false)
+	_d["hand_badge"] = hand_badge
+	_d["hero"] = hero
+	_light(Vector3(0.6, 2.6, 0.8), LAMP, 1.5, 6.0)
+	_light(Vector3(-0.3, 2.2, -0.2), Color(1.0, 0.92, 0.85), 1.0, 4.0)
+	_light(Vector3(0, 2.0, -2.4), Color(0.5, 0.55, 1.0), 0.8, 4.0)
+
+
+## The street outside BuroSoft at dusk: the protagonist walks out with a box.
+func _build_street_exit() -> void:
+	_d["env"] = _env_of(Color(0.96, 0.6, 0.5), Color(0.85, 0.66, 0.66), 0.62, Color(0.92, 0.6, 0.55), 0.005, 0.7)
+	_d["shots"] = [_shot_of(Vector3(-4.6, 1.7, 8.2), Vector3(2.0, 1.8, 8.2), Vector3(-3.9, 1.55, 0.0), Vector3(2.6, 1.65, 0.0), 54.0)]
+	_street_ground(Color(0.36, 0.34, 0.4), CONCRETE)
+	_sky(false)
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.75, 0.6)
+	sun.light_energy = 0.85
+	sun.rotation_degrees = Vector3(-25, -50, 0)
+	_into.add_child(sun)
+	# The BuroSoft tower: glass grid, entrance with a canopy and the company sign.
+	var tower := Color(0.42, 0.5, 0.62)
+	_box(Vector3(13.0, 16.0, 8.0), Vector3(0, 8.0, -4.1), tower)
+	for row in 9:
+		for col in 8:
+			var lit := _rng.randf() < 0.6
+			_glow(Vector3(1.3, 1.1, 0.04), Vector3(-5.6 + col * 1.6, 4.0 + row * 1.35, -0.08),
+				Color(0.95, 0.9, 0.7) if lit else Color(0.3, 0.38, 0.55), 1.1 if lit else 0.35)
+	_box(Vector3(13.2, 0.25, 8.2), Vector3(0, 3.3, -4.1), BUROSOFT_DARK)
+	_box(Vector3(4.6, 0.9, 0.12), Vector3(0, 2.85, 0.0), BUROSOFT_DARK)
+	_text(company_name, Vector3(0.25, 2.85, 0.08), 0.6, Palette.TEXT)
+	_box(Vector3(0.6, 0.6, 0.05), Vector3(-1.45, 2.85, 0.08), BUROSOFT_BLUE, Vector3(0, 0, 45))
+	_glow(Vector3(2.4, 2.3, 0.05), Vector3(0, 1.15, -0.06), Color(0.6, 0.75, 0.9), 0.6)
+	_box(Vector3(0.06, 2.3, 0.08), Vector3(0, 1.15, -0.02), GRAPHITE)
+	for x: float in [-4.5, -2.6, 2.6, 4.5]:
+		_glow(Vector3(1.5, 2.2, 0.05), Vector3(x, 1.2, -0.06), Color(0.55, 0.7, 0.85), 0.5)
+	# Street furniture.
+	for x: float in [-7.0, 6.0]:
+		_street_lamp(Vector3(x, 0, 3.0), false)
+	_tree(Vector3(-5.6, 0, 2.9), Color(0.32, 0.55, 0.3))
+	_tree(Vector3(7.6, 0, 2.9), Color(0.3, 0.5, 0.28))
+	_car(Vector3(5.0, 0, 6.0), Color(0.3, 0.55, 0.85))
+	# The protagonist walking along the sidewalk (on top of it) with his things in a box.
+	var hero := _person("protagonist", Vector3(-4.0, _street_y(1.7), 1.7), 90.0, &"walk_carry")
+	if hero.get("rig", false):
+		hero["clip"] = ANIM_WALK
+		var carry := _bone_mount(hero, "chest")
+		_carry_box(carry, Vector3(0, 1.02, 0.34))
+	else:
+		_carry_box(hero["chest"], Vector3(0, 0.12, 0.34))
+	_d["hero"] = hero
+
+
+## Home, at night: the laptop shows the balance in red, a fresh start.
+func _build_home() -> void:
+	_d["env"] = _env_of(Color(0.06, 0.05, 0.12), Color(0.55, 0.45, 0.65), 0.5, Color(0.2, 0.15, 0.3), 0.02)
+	_d["shots"] = [_shot_of(Vector3(1.7, 1.75, 0.9), Vector3(1.0, 1.28, -1.05), Vector3(0.0, 1.0, -1.9), Vector3(0.35, 0.98, -2.1), 48.0)]
+	var wall := Color(0.4, 0.34, 0.52)
+	_box(Vector3(9, 0.2, 8), Vector3(0, -0.1, 0), Color(0.5, 0.36, 0.26))
+	for i in 9:
+		_box(Vector3(0.02, 0.012, 8), Vector3(-4.0 + i * 1.0, 0.006, 0), Color(0.42, 0.3, 0.22))
+	_box(Vector3(9, 3.0, 0.2), Vector3(0, 1.5, -2.6), wall)
+	_box(Vector3(0.2, 3.0, 8), Vector3(-3.2, 1.5, 0), wall.darkened(0.1))
+	_box(Vector3(9, 0.2, 8), Vector3(0, 3.0, 0), wall.darkened(0.4))
+	# Window with the neighborhood at night.
+	_box(Vector3(1.5, 1.2, 0.08), Vector3(-1.75, 1.75, -2.48), Color(0.9, 0.88, 0.85))
+	_glow(Vector3(1.36, 1.06, 0.02), Vector3(-1.75, 1.75, -2.43), Color(0.12, 0.15, 0.4), 0.9)
+	for k in 4:
+		var h := 0.25 + _rng.randf() * 0.4
+		_box(Vector3(0.3, h, 0.01), Vector3(-2.25 + k * 0.33, 1.22 + h * 0.5, -2.415), Color(0.06, 0.06, 0.14))
+		_glow(Vector3(0.04, 0.05, 0.005), Vector3(-2.25 + k * 0.33, 1.3 + h * 0.6, -2.41), LAMP, 2.0 if k % 2 == 1 else 0.0)
+	_box(Vector3(0.04, 1.06, 0.03), Vector3(-1.75, 1.75, -2.42), Color(0.9, 0.88, 0.85))
+	# Desk with the laptop, lamp, plant and phone; the box from the office on the floor.
+	var top := 0.76
+	var desk := _spawn("computer_desk", Vector3(0.3, 0, -2.1))
+	if desk != null:
+		top = _box_in_set(desk).end.y
+	else:
+		_box(Vector3(1.25, 0.05, 0.67), Vector3(0.3, 0.735, -2.1), Color(0.6, 0.45, 0.32))
+		for x: float in [-0.28, 0.88]:
+			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, -2.1), Color(0.3, 0.25, 0.22))
+	_laptop_balance(Vector3(0.3, top, -2.12))
+	if _spawn("desk_lamp", Vector3(0.82, top, -2.25), -30.0) == null:
+		_cyl(0.06, 0.15, 0.16, Vector3(0.82, top + 0.5, -2.25), Palette.STRESS, 8, Vector3(0, 0, 30))
+	if _spawn("small_plant", Vector3(-0.18, top, -2.25)) == null:
+		_cyl(0.08, 0.06, 0.12, Vector3(-0.18, top + 0.06, -2.25), Color(0.75, 0.45, 0.3))
+	if _spawn("phone_tier1", Vector3(0.68, top, -1.92), 0.0, null, true) == null:
+		_box(Vector3(0.07, 0.01, 0.14), Vector3(0.68, top + 0.005, -1.92), Color(0.12, 0.12, 0.15))
+	_box(Vector3(0.12, 0.12, 0.005), Vector3(0.95, 1.38, -2.49), Palette.BRAND_YELLOW, Vector3(0, 0, -5))
+	_text("Ser mi\npropio jefe", Vector3(0.95, 1.38, -2.484), 0.022, OUTLINE, Vector3(0, 0, -5), null, false)
+	var box_at := Vector3(-1.1, 0, -1.6)
+	_box(Vector3(0.5, 0.34, 0.38), box_at + Vector3(0, 0.17, 0), CARDBOARD, Vector3(0, 20, 0))
+	_box(Vector3(0.2, 0.26, 0.03), box_at + Vector3(0.05, 0.42, 0.0), Color(0.36, 0.24, 0.16), Vector3(-10, 20, 0))
+	_box(Vector3(0.26, 0.05, 0.2), box_at + Vector3(-0.08, 0.36, 0.05), Color(0.2, 0.42, 0.7), Vector3(0, 30, 0))
+	if _spawn("floor_lamp", Vector3(-2.5, 0, -2.0)) == null:
+		_cyl(0.03, 0.03, 1.6, Vector3(-2.5, 0.8, -2.0), GRAPHITE)
+		_cyl(0.12, 0.2, 0.25, Vector3(-2.5, 1.65, -2.0), Color(0.95, 0.9, 0.8))
+	_light(Vector3(-2.5, 1.5, -1.8), LAMP, 1.2, 4.0)
+	# A plain bed on the right (R3's beds were not converted).
+	_box(Vector3(1.4, 0.3, 2.1), Vector3(2.6, 0.15, -1.4), Color(0.35, 0.28, 0.24))
+	_box(Vector3(1.36, 0.18, 2.0), Vector3(2.6, 0.39, -1.4), Color(0.88, 0.88, 0.92))
+	_box(Vector3(1.38, 0.08, 1.3), Vector3(2.6, 0.5, -1.0), Color(0.32, 0.45, 0.7))
+	_box(Vector3(0.6, 0.12, 0.35), Vector3(2.6, 0.54, -2.15), Color(0.95, 0.95, 0.98))
+	_spawn("coffee_table", Vector3(-1.6, 0, 0.6))
+	var hero := _seated("protagonist", Vector3(0.3, 0, -1.85), 180.0, &"type")
+	_d["hero"] = hero
+	_d["lamp"] = _light(Vector3(0.7, top + 0.45, -1.95), LAMP, 1.3, 2.8)
+	_light(Vector3(0.3, top + 0.3, -1.7), Color(0.6, 0.55, 1.0), 0.9, 2.0)
+	_light(Vector3(1.4, 2.3, 0.4), Color(0.9, 0.85, 1.0), 0.7, 5.0)
+
+
+# --- Pieces -----------------------------------------------------------------------
+
+## A seated person with a chair under them (R3's office_chair or a primitive seat).
+func _seated(id: String, pos: Vector3, rot_y: float, mode: StringName, extra: Dictionary = {}) -> Dictionary:
+	var actor := _person(id, pos, rot_y, mode, true, extra)
+	if actor.get("rig", false):
+		_seat(actor)
+	else:
+		var root: Node3D = actor["root"]
+		_box(Vector3(0.52, 0.07, 0.52), Vector3(root.position.x, 0.44, root.position.z), Color(0.2, 0.18, 0.26))
+	return actor
+
+
+## The first holder under `parent` of model `id` (null if it was not spawned).
+func _node_with_model(parent: Node, id: String) -> Node3D:
+	for child in parent.get_children():
+		if child.has_meta(&"model_id") and child.get_meta(&"model_id") == id:
+			return child as Node3D
+	return null
+
+
+## The BuroSoft badge on a lanyard, on the protagonist's chest.
+func _badge(actor: Dictionary) -> void:
+	var at: Node3D
+	var base: Vector3
+	if actor.get("rig", false):
+		at = _bone_mount(actor, "chest")
+		base = Vector3(0, 1.17, 0.15)
+	else:
+		at = actor["chest"]
+		base = Vector3(0, 0.3, 0.17)
+	for x: float in [-0.07, 0.07]:
+		_box(Vector3(0.012, 0.24, 0.006), base + Vector3(x * 0.6, 0.13, -0.01), BUROSOFT_BLUE, Vector3(0, 0, x * 160.0), at)
+	_badge_card(_node(at, base), false)
+
+
+## The badge card itself; lying on a desk when `flat`.
+func _badge_card(at: Node3D, flat: bool) -> void:
+	var rot := Vector3(-90, 0, 0) if flat else Vector3.ZERO
+	var card := _node(at, Vector3.ZERO, rot)
+	_box(Vector3(0.075, 0.105, 0.006), Vector3.ZERO, Palette.TEXT, Vector3.ZERO, card)
+	_box(Vector3(0.075, 0.025, 0.007), Vector3(0, 0.04, 0), BUROSOFT_BLUE, Vector3.ZERO, card)
+	_box(Vector3(0.03, 0.035, 0.007), Vector3(0, 0.0, 0), Color(0.6, 0.62, 0.7), Vector3.ZERO, card)
+
+
+## The former boss's red tie, over the shirt of the model.
+func _tie(actor: Dictionary) -> void:
+	if not actor.get("rig", false):
+		return  # the primitive figure already wears it (BOSS_LOOK)
+	var at := _bone_mount(actor, "chest")
+	_box(Vector3(0.07, 0.34, 0.012), Vector3(0, 1.24, 0.15), BOSS_TIE, Vector3(-6, 0, 0), at)
+	_box(Vector3(0.06, 0.05, 0.02), Vector3(0, 1.41, 0.135), BOSS_TIE.darkened(0.2), Vector3.ZERO, at)
+
+
+## A cardboard box with a plant and a frame sticking out, held in front.
+func _carry_box(at: Node3D, pos: Vector3) -> void:
+	_box(Vector3(0.46, 0.3, 0.34), pos, CARDBOARD, Vector3.ZERO, at)
+	_box(Vector3(0.18, 0.24, 0.03), pos + Vector3(-0.08, 0.2, -0.04), Color(0.36, 0.24, 0.16), Vector3(-12, 0, 0), at)
+	_cyl(0.05, 0.04, 0.1, pos + Vector3(0.12, 0.18, 0.04), Color(0.75, 0.45, 0.3), 8, Vector3.ZERO, at)
+	_ball(0.08, pos + Vector3(0.12, 0.28, 0.04), Color(0.35, 0.62, 0.3), Vector3.ONE, at)
+
+
+## Wall clock facing +z; returns the hands {"hour", "minute"} to turn them.
+func _clock(at: Vector3) -> Dictionary:
+	_cyl(0.36, 0.36, 0.05, at, GRAPHITE, 16, Vector3(90, 0, 0))
+	_cyl(0.32, 0.32, 0.052, at + Vector3(0, 0, 0.005), Palette.TEXT, 16, Vector3(90, 0, 0))
+	for i in 12:
+		var angle := i * TAU / 12.0
+		_box(Vector3(0.02, 0.05, 0.01), at + Vector3(sin(angle) * 0.27, cos(angle) * 0.27, 0.035), OUTLINE, Vector3(0, 0, -rad_to_deg(angle)))
+	var hour := _node(_into, at + Vector3(0, 0, 0.04))
+	_box(Vector3(0.035, 0.17, 0.01), Vector3(0, 0.075, 0), OUTLINE, Vector3.ZERO, hour)
+	var minute := _node(_into, at + Vector3(0, 0, 0.05))
+	_box(Vector3(0.022, 0.26, 0.01), Vector3(0, 0.12, 0), ERROR_RED.darkened(0.2), Vector3.ZERO, minute)
+	return {"hour": hour, "minute": minute}
+
+
+## Lines of code on a screen centered at `c` (`size`): visible in the first shot.
+func _code_lines(c: Vector3, size: Vector3) -> Node3D:
+	var group := _node(_into, c)
+	var w := size.x
+	var h := size.y
+	_glow(Vector3(w, h * 0.09, 0.003), Vector3(0, h * 0.45, 0), BUROSOFT_BLUE, 1.4, Vector3.ZERO, group)
+	var widths := [0.5, 0.7, 0.35, 0.62, 0.45, 0.75, 0.3, 0.55]
+	for i in widths.size():
+		var lw: float = widths[i] * w * 0.8
+		var color := Palette.CONTROL_TOWER_END if i % 3 == 0 else (Palette.BRAND_YELLOW if i % 3 == 1 else Palette.TEXT_MUTED)
+		_glow(Vector3(lw, h * 0.035, 0.003), Vector3(-w * 0.42 + lw * 0.5 + (0.04 * w if i % 2 == 1 else 0.0), h * 0.3 - i * h * 0.085, 0.001), color, 1.2, Vector3.ZERO, group)
+	return group
+
+
+## An AI chat on the same screen: his short question, long answers that appear.
+func _chat(c: Vector3, size: Vector3) -> Node3D:
+	var group := _node(_into, c)
+	var w := size.x
+	var h := size.y
+	_glow(Vector3(w, h * 0.09, 0.003), Vector3(0, h * 0.45, 0), Palette.CONTROL_TOWER_START, 1.4, Vector3.ZERO, group)
+	_text("Asistente IA", Vector3(0, h * 0.45, 0.004), h * 0.06, Palette.TEXT, Vector3.ZERO, group, false)
+	var bubbles: Array[Node3D] = []
+	var specs := [[true, 0.3, 1], [false, 0.75, 3], [true, 0.22, 1], [false, 0.8, 3]]
+	var y := h * 0.32
+	for spec: Array in specs:
+		var mine: bool = spec[0]
+		var bw: float = spec[1] * w
+		var lines: int = spec[2]
+		var bh := h * (0.05 + 0.055 * lines)
+		var bubble := _node(group, Vector3((w * 0.45 - bw * 0.5) if mine else (-w * 0.45 + bw * 0.5), y - bh * 0.5, 0.001))
+		_glow(Vector3(bw, bh, 0.003), Vector3.ZERO, Palette.BUTTON if mine else Color(0.22, 0.2, 0.36), 1.3, Vector3.ZERO, bubble)
+		for k in lines:
+			_glow(Vector3(bw * (0.8 - 0.15 * (k % 2)), h * 0.025, 0.003), Vector3(-bw * 0.05, bh * 0.5 - h * 0.05 - k * h * 0.055, 0.001), Palette.TEXT, 1.1, Vector3.ZERO, bubble)
+		bubbles.append(bubble)
+		y -= bh + h * 0.04
+	group.set_meta(&"bubbles", bubbles)
+	return group
+
+
+## The laptop on the home desk, its screen showing the in-game app with the balance.
+func _laptop_balance(at: Vector3) -> void:
+	var holder := _spawn("laptop", at)
+	var glass := _mesh_named(holder, "Vidrio frontal") if holder != null else null
+	var center: Vector3
+	var w := 0.34
+	var h := 0.2
+	var tilt := Vector3.ZERO
+	if glass != null:
+		# The open lid leans back: its box in the set gives the angle and the height.
+		var box := _box_in_set(glass)
+		var lean := atan2(box.size.z, maxf(box.size.y, 0.01))
+		tilt = Vector3(-rad_to_deg(lean), 0, 0)
+		var normal := Vector3(0, sin(lean), cos(lean))
+		center = box.get_center() + normal * 0.006
+		w = box.size.x * 0.92
+		h = Vector2(box.size.y, box.size.z).length() * 0.9
+	else:
+		_box(Vector3(0.34, 0.015, 0.24), at + Vector3(0, 0.008, 0.02), Color(0.85, 0.86, 0.9))
+		_box(Vector3(0.34, 0.22, 0.012), at + Vector3(0, 0.12, -0.1), Color(0.85, 0.86, 0.9), Vector3(-12, 0, 0))
+		center = at + Vector3(0, 0.12, -0.092)
+		tilt = Vector3(-12, 0, 0)
+	var screen := _node(_into, center, tilt)
+	_glow(Vector3(w, h, 0.003), Vector3.ZERO, Color(0.08, 0.06, 0.18), 1.2, Vector3.ZERO, screen)
+	_glow(Vector3(w, h * 0.12, 0.003), Vector3(0, h * 0.44, 0.001), Palette.CONTROL_TOWER_START, 1.4, Vector3.ZERO, screen)
+	_text("Torre de control", Vector3(0, h * 0.44, 0.004), h * 0.08, Palette.TEXT, Vector3.ZERO, screen, false)
+	_text("Saldo", Vector3(0, h * 0.18, 0.004), h * 0.1, Palette.TEXT_MUTED, Vector3.ZERO, screen, false)
+	var balance := _text(get_balance_text(), Vector3(0, -h * 0.05, 0.004), h * 0.2, ERROR_RED if opening_balance < 0 else Palette.TEXT, Vector3.ZERO, screen, false)
+	_d["balance"] = balance
+	_glow(Vector3(w * 0.6, h * 0.05, 0.003), Vector3(0, -h * 0.3, 0.001), Palette.TEXT_MUTED, 0.8, Vector3.ZERO, screen)
+
+
+# --- Shot staging and animation ------------------------------------------------
+
+## Who is where and what shows in the current shot of the current set.
+func _stage_shot() -> void:
+	var d: Dictionary = _data[_set_id]
+	match _set_id:
+		&"burosoft_desk":
+			(d["code"] as Node3D).visible = _shot == 0
+			(d["chat"] as Node3D).visible = _shot == 1
+			(d["screen_mat"] as StandardMaterial3D).emission_energy_multiplier = 0.15 if _shot == 2 else 1.2
+			(d["hero"] as Dictionary)["mode"] = &"quit_typing" if _shot == 2 else &"type"
+		&"burosoft_floor":
+			var night := _shot == 2
+			for person: Dictionary in d["people"]:
+				_set_actor_visible(person, not night)
+			var boss: Dictionary = d["boss"]
+			_set_actor_visible(boss, not night)
+			var root: Node3D = boss["root"]
+			if _shot == 0:
+				root.position = Vector3(-1.6, 0, -4.1)
+				root.rotation_degrees.y = 0.0
+				boss["mode"] = &"crossed"
+			else:
+				root.position = Vector3(0.95, 0, -0.15)
+				root.rotation_degrees.y = -45.0
+				boss["mode"] = &"give" if _shot == 3 else &"talk"
+			for folder: Node3D in d["folders"]:
+				folder.visible = _shot == 3
+			for mat: StandardMaterial3D in d["ceiling_mats"]:
+				mat.emission_energy_multiplier = 0.0 if night else 2.2
+			for light: OmniLight3D in d["lights"]:
+				light.light_energy = 0.15 if night else 1.1
+			(d["night_lamp"] as OmniLight3D).light_energy = 1.6 if night else 0.5
+
+
+func _set_actor_visible(actor: Dictionary, shown: bool) -> void:
+	(actor["root"] as Node3D).visible = shown
+
+
+func _animate_desk(d: Dictionary) -> void:
+	var chat: Node3D = d["chat"]
+	if chat.visible:
+		var bubbles: Array = chat.get_meta(&"bubbles")
+		for i in bubbles.size():
+			(bubbles[i] as Node3D).visible = reduce_motion or _t >= 0.3 + i * 1.1
+	(d["lamp"] as OmniLight3D).light_energy = 1.0 * (0.92 + 0.08 * _pulse)
+
+
+func _animate_floor(d: Dictionary, p: float) -> void:
+	# The clock: past seven in the evening, near midnight when he is alone.
+	var hours := 23.6 if _shot == 2 else 19.2
+	hours += 0.0 if reduce_motion else p * 0.4
+	var clock: Dictionary = d["clock"]
+	(clock["hour"] as Node3D).rotation_degrees.z = -fposmod(hours, 12.0) * 30.0
+	(clock["minute"] as Node3D).rotation_degrees.z = -fposmod(hours * 60.0, 60.0) * 6.0
+	(d["code_mat"] as StandardMaterial3D).emission_energy_multiplier = 1.3 * (0.94 + 0.06 * _pulse)
+	if _shot == 3:
+		# The three folders drop on his desk one after the other.
+		var folders: Array = d["folders"]
+		for i in folders.size():
+			var folder: Node3D = folders[i]
+			var k := 1.0 if reduce_motion else smoothstep(0.6 + i * 0.7, 0.9 + i * 0.7, _t)
+			folder.visible = k > 0.0
+			folder.position.y = float(folder.get_meta(&"rest_y")) + (1.0 - k) * 0.35
+
+
+func _animate_boss_office(d: Dictionary) -> void:
+	var placed := reduce_motion or _t >= 1.2
+	(d["desk_badge"] as Node3D).visible = placed
+	(d["hand_badge"] as Node3D).visible = not placed
+
+
+func _animate_street_exit(d: Dictionary, p: float, delta: float) -> void:
+	var hero: Dictionary = d["hero"]
+	var x := lerpf(-4.0, 3.2, 0.5 if reduce_motion else p)
+	(hero["root"] as Node3D).position.x = x
+	if d.has("clouds") and not reduce_motion:
+		for cloud: Node3D in d["clouds"]:
+			cloud.position.x = fposmod(cloud.position.x + delta * 0.6 + 35.0, 70.0) - 35.0
+
+
+func _animate_home(d: Dictionary) -> void:
+	(d["lamp"] as OmniLight3D).light_energy = 1.3 * (0.94 + 0.06 * _pulse)
+	var balance: Label3D = d["balance"]
+	balance.modulate.a = 1.0 if reduce_motion else 0.8 + 0.2 * absf(sin(_t * 2.2))
+
+
+## Gestures of the intro on R3's skeleton.
+func _animate_extra_rig(a: Dictionary, t: float) -> void:
+	match a["mode"]:
+		&"type":
+			var tap := 0.0 if reduce_motion else 1.0
+			for side: String in ["L", "R"]:
+				var ph := 0.0 if side == "L" else 1.7
+				_limb(a, side, 16.0 + 2.5 * sin(t * 11.0 + ph) * tap, -4.0, 18.0 + 5.0 * sin(t * 13.0 + ph) * tap, 16.0)
+			_look(a, 4.0 * sin(t * 0.5), 10.0)
+		&"quit_typing":
+			# The hands leave the keyboard and fall; he looks up and aside: enough.
+			var off := smoothstep(0.3, 1.4, _t)
+			for side: String in ["L", "R"]:
+				_limb(a, side, lerpf(16.0, 0.0, off), -4.0, lerpf(18.0, 4.0, off), lerpf(16.0, 4.0, off))
+			_look(a, lerpf(0.0, 28.0, smoothstep(1.6, 2.6, _t)), lerpf(10.0, -6.0, off))
+		&"give":
+			# The boss holds the folders out and lets them drop on the desk.
+			var out := smoothstep(0.2, 0.7, _t) * (1.0 - smoothstep(2.6, 3.4, _t))
+			for side: String in ["L", "R"]:
+				_limb(a, side, lerpf(6.0, 55.0, out), -4.0, lerpf(10.0, 35.0, out), 14.0)
+			_look(a, 6.0 * sin(t * 0.8), 8.0 + 4.0 * sin(t * 3.0))
+		&"shock":
+			# The boss leans back with open hands when he sees the badge.
+			var k := smoothstep(0.9, 1.6, _t)
+			for side: String in ["L", "R"]:
+				_limb(a, side, lerpf(8.0, 34.0, k), lerpf(-4.0, 18.0, k), lerpf(10.0, 70.0, k), 0.0)
+			_turn(a, "spine", Vector3.RIGHT, -6.0 * k)
+			_look(a, 0.0, lerpf(6.0, -10.0, k), 4.0 * sin(t * 0.7))
+		&"resign":
+			# The protagonist reaches over the desk, leaves the badge and steps back.
+			var reach := smoothstep(0.2, 1.0, _t) * (1.0 - smoothstep(1.6, 2.4, _t))
+			_limb(a, "R", lerpf(8.0, 62.0, reach), -4.0, lerpf(10.0, 12.0, reach), 6.0)
+			_limb(a, "L", 4.0, -3.0, 6.0, 4.0)
+			_look(a, 0.0, lerpf(0.0, 14.0, reach))
+		&"walk_carry":
+			for side: String in ["L", "R"]:
+				_limb(a, side, 44.0, -2.0, 62.0, 30.0)
+			_look(a, -10.0 + 6.0 * sin(t * 0.6), -2.0)

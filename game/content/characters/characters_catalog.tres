@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="CharactersCatalogData" load_steps=23 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/characters_catalog_data.gd" id="1_catalog"]
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="2_client_schema"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/vendor_profile_data.gd" id="3_vendor_schema"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/employee_character_recipe_data.gd" id="4_employee_schema"]
+[ext_resource type="Resource" path="res://game/content/contracts/freelancer/clients/client_camila_tellez.tres" id="5_camila"]
+[ext_resource type="Resource" path="res://game/content/contracts/freelancer/clients/client_damian_orjuela.tres" id="6_damian"]
+[ext_resource type="Resource" path="res://game/content/contracts/freelancer/clients/client_fabio_rincon.tres" id="7_fabio"]
+[ext_resource type="Resource" path="res://game/content/contracts/freelancer/clients/client_gladys_bermudez.tres" id="8_gladys"]
+[ext_resource type="Resource" path="res://game/content/characters/clients/client_valeria_montoya.tres" id="9_valeria"]
+[ext_resource type="Resource" path="res://game/content/characters/clients/client_sergio_benavides.tres" id="10_sergio"]
+[ext_resource type="Resource" path="res://game/content/characters/clients/client_paola_castaneda.tres" id="11_paola"]
+[ext_resource type="Resource" path="res://game/content/characters/clients/client_esteban_quintero.tres" id="12_esteban"]
+[ext_resource type="Resource" path="res://game/content/characters/clients/client_marcela_duarte.tres" id="13_marcela"]
+[ext_resource type="Resource" path="res://game/content/characters/clients/client_ricardo_salazar.tres" id="14_ricardo"]
+[ext_resource type="Resource" path="res://game/content/characters/clients/client_elena_villalobos.tres" id="15_elena"]
+[ext_resource type="Resource" path="res://game/content/characters/clients/client_hector_cardenas.tres" id="16_hector"]
+[ext_resource type="Resource" path="res://game/content/characters/vendors/vendor_d2.tres" id="17_d2"]
+[ext_resource type="Resource" path="res://game/content/characters/vendors/vendor_ntronix.tres" id="18_ntronix"]
+[ext_resource type="Resource" path="res://game/content/characters/employees/junior_entusiasta.tres" id="19_junior"]
+[ext_resource type="Resource" path="res://game/content/characters/employees/senior_agotado.tres" id="20_senior"]
+[ext_resource type="Resource" path="res://game/content/characters/employees/experto_parecer_productivo.tres" id="21_experto"]
+[ext_resource type="Resource" path="res://game/content/characters/employees/coordinador_reuniones.tres" id="22_coordinador"]
+
+[resource]
+script = ExtResource("1_catalog")
+clients = Array[ExtResource("2_client_schema")]([ExtResource("5_camila"), ExtResource("6_damian"), ExtResource("7_fabio"), ExtResource("8_gladys"), ExtResource("9_valeria"), ExtResource("10_sergio"), ExtResource("11_paola"), ExtResource("12_esteban"), ExtResource("13_marcela"), ExtResource("14_ricardo"), ExtResource("15_elena"), ExtResource("16_hector")])
+vendors = Array[ExtResource("3_vendor_schema")]([ExtResource("17_d2"), ExtResource("18_ntronix")])
+employee_recipes = Array[ExtResource("4_employee_schema")]([ExtResource("19_junior"), ExtResource("20_senior"), ExtResource("21_experto"), ExtResource("22_coordinador")])
+is_provisional = true

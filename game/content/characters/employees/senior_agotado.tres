@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EmployeeCharacterRecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/employee_character_recipe_data.gd" id="1_employee"]
+
+[resource]
+script = ExtResource("1_employee")
+archetype_id = &"senior_agotado"
+display_name = "Senior Agotado"
+level = &"senior"
+speech_style = "Lacónico, cansado y sarcástico; suspira antes de responder en Crews, advierte que eso ya se rompió tres veces y toma café como si fuera salario emocional."
+behavior_note = "Mantiene alta productividad y disciplina estable incluso sin supervisión, pero acumula estrés con entregas tardías o interrupciones constantes y puede renunciar si rebasa el límite."
+base_model_id = &"npc_base_masculine_02"
+outfit_id = &"outfit_wrinkled_flannel"
+color_palette_id = &"palette_senior_charcoal"
+hair_id = &"hair_tired_part"
+is_provisional = true

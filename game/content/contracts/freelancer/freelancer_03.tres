@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"freelancer_03_curso_de_cursos"
+client_id = &"client_fabio_rincon"
+stage = &"freelancer"
+is_intro = false
+title = "Dashboard de métricas del curso para vender cursos"
+description = "Fabio necesita un dashboard de alto impacto para su masterclass 'Cómo vender cursos enseñando a vender cursos'. Exige curvas siempre ascendentes, un contador de 'mentes desbloqueadas' y capturas listas para presumir en LinkedOut."
+difficulty = 2
+base_price = 330
+deadline_days = 2
+work_units = 55
+eligibility = &"none"
+is_provisional = true

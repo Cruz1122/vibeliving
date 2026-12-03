@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_09_telemedicina_saludclick"
+client_id = &"client_paola_castaneda"
+stage = &"startup"
+is_intro = false
+title = "Dashboard de agenda y retención para SaludClick"
+description = "Paola necesita un dashboard completo para monitorear citas virtuales, tiempos de espera y planes renovados en SaludClick Bienestar. Pide reportes descargables listos para la junta mensual sin tener que explicar fórmulas raras."
+difficulty = 4
+base_price = 8400
+deadline_days = 5
+work_units = 700
+eligibility = &"none"
+is_provisional = true

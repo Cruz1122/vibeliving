@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="DifficultyVocabularyTableData" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/aserrador/difficulty_vocabulary_table_data.gd" id="1_table"]
+[ext_resource type="Script" path="res://game/core/schemas/aserrador/difficulty_vocabulary_tier_data.gd" id="2_tier"]
+
+[sub_resource type="Resource" id="Resource_tier_1"]
+script = ExtResource("2_tier")
+contract_difficulty = 1
+min_vocabulary_level = 1
+max_vocabulary_level = 1
+min_word_length = 3
+max_word_length = 6
+notes = "Provisional (ASE-014): Encargos de dificultad 1 usan vocabulario cotidiano y palabras cortas (nivel 1)."
+
+[sub_resource type="Resource" id="Resource_tier_2"]
+script = ExtResource("2_tier")
+contract_difficulty = 2
+min_vocabulary_level = 1
+max_vocabulary_level = 2
+min_word_length = 3
+max_word_length = 7
+notes = "Provisional (ASE-014): Encargos de dificultad 2 mezclan vocabulario cotidiano y laboral básico (niveles 1..2)."
+
+[sub_resource type="Resource" id="Resource_tier_3"]
+script = ExtResource("2_tier")
+contract_difficulty = 3
+min_vocabulary_level = 2
+max_vocabulary_level = 3
+min_word_length = 5
+max_word_length = 8
+notes = "Provisional (ASE-014): Encargos de dificultad 3 pasan a terminología de proyecto, calidad y entregas (niveles 2..3)."
+
+[sub_resource type="Resource" id="Resource_tier_4"]
+script = ExtResource("2_tier")
+contract_difficulty = 4
+min_vocabulary_level = 3
+max_vocabulary_level = 4
+min_word_length = 7
+max_word_length = 8
+notes = "Provisional (ASE-014): Encargos de dificultad 4 exigen vocabulario contractual, analítico y técnico medio-alto (niveles 3..4)."
+
+[sub_resource type="Resource" id="Resource_tier_5"]
+script = ExtResource("2_tier")
+contract_difficulty = 5
+min_vocabulary_level = 4
+max_vocabulary_level = 5
+min_word_length = 7
+max_word_length = 10
+notes = "Provisional (ASE-014): Encargos de dificultad 5 seleccionan el vocabulario más avanzado y palabras más largas (niveles 4..5)."
+
+[resource]
+script = ExtResource("1_table")
+tiers = Array[ExtResource("2_tier")]([SubResource("Resource_tier_1"), SubResource("Resource_tier_2"), SubResource("Resource_tier_3"), SubResource("Resource_tier_4"), SubResource("Resource_tier_5")])
+is_provisional = true
