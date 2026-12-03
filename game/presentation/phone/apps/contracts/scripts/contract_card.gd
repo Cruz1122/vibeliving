@@ -45,6 +45,11 @@ const FINISHED_COLOR := Palette.PANEL
 ## Thin light border of the focused button (shared palette of 2/12).
 const FOCUS_BORDER := 2
 
+## Set by the Mensajes chat before the first [method show_entry] (comment of 2/12):
+## a request that waits keeps the buttons' own text and only disables them, with no
+## "Enviando…". The contracts view (#135) leaves it off.
+var quiet_pending: bool = false
+
 var _entry: Dictionary = {}
 var _kind: StringName = OFFER
 var _confirming: bool = false
@@ -156,7 +161,7 @@ func _pending() -> StringName:
 
 
 func _refresh_actions() -> void:
-	var pending: StringName = _pending()
+	var pending: StringName = &"" if quiet_pending else _pending()
 	if _kind == OFFER:
 		_accept.disabled = not _allows(&"accept")
 		_reject.disabled = not _allows(&"reject")

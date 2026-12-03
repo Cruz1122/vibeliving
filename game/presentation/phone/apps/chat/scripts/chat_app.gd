@@ -1902,6 +1902,7 @@ func _conversation_row(conversation: Dictionary) -> Button:
 ## Offer card shown inside the client's conversation (Chateo).
 func _offer_card(offer: Dictionary) -> PanelContainer:
 	var card := ContractCard.new()
+	card.quiet_pending = true   # disabled while it waits, no "Enviando…" (comment of 2/12)
 	card.show_entry(ContractCard.OFFER, offer, currency_suffix)
 	card.name = "Offer_%s" % offer["id"]
 	card.set_meta(&"anim_key", "offer:%s" % offer["id"])

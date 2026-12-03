@@ -110,7 +110,7 @@ Team decision of 2026-12-01: the client app is called **Mensajes** on screen (ic
 
 Comments of 2026-12-02 (R5, the organization above stays):
 - **Answers at any moment.** A client's answer, offer or request can arrive at any time after the outreach (minutes of game time later, several in a row or interleaved). The view never assumes an immediate reply; nothing waits on screen.
-- **No visible waiting state.** No "Enviando…", "Esperando…" or "esperando respuesta" in Mensajes: a chosen reply option leaves at once and the outreach only shows the player's message in the thread ("Ofrecer servicios" stays disabled while the client has not answered).
+- **No visible waiting state.** No "Enviando…", "Esperando…" or "esperando respuesta" in Mensajes: a chosen reply option leaves at once, the outreach only shows the player's message in the thread ("Ofrecer servicios" stays disabled while the client has not answered), and an accepted or rejected offer card in the chat keeps "Aceptar" / "Rechazar" disabled until `remove_contract_offer`.
 - **Redactar** lists only the clients from `show_client` you have no conversation with (no messages, offers or projects). Clients you already talk to are reached with "Ofrecer servicios" in their chat.
 - **Solicitudes** lists only clients who wrote first with no earlier conversation; a request from a client you already talk to joins its chat in Chats.
 - **No "Contratos" item** in the Chats list; nested projects still open their card in the contracts view.
@@ -141,7 +141,7 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `chat_message_opened(message_id: StringName)` | The player opens a Chateo conversation that holds this unread message. | Same rule: the phone waits for `set_chat_message_read`. |
 | `crews_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Crews message. | The options stay disabled ("Enviando…") until the domain answers: usually `add_crews_message(..., from_player = true)` with the reply and `set_reply_options(message_id, [])`. R2 decides any effect. |
 | `chat_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Mensajes message. | The options leave at once, with no "Enviando…" (comment of 2026-12-02); the domain answers with `add_chat_message(..., from_player = true)` and `set_reply_options(message_id, [])` whenever it wants. |
-| `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`. |
+| `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`: in the Mensajes chat both buttons only stay disabled, with their own text (no "Enviando…", comment of 2026-12-02); the contracts view (#135) shows "Enviando…". |
 | `contract_reject_requested(offer_id: StringName)` | The player presses "Rechazar". | Same as above. |
 | `delivery_requested(contract_id: StringName)` | The player presses "Entregar" on a project whose state is `ready`. | Same name and meaning as in `presentation_computer.md`. Emitted once; the project waits pending until `set_contract_state`, a `show_contract` with another state, or `remove_contract`. |
 | `contract_cancel_requested(contract_id: StringName)` | The player presses "Cancelar" on an `active`, `ready` or `late` project **and confirms it**. | Same pending rule. |
