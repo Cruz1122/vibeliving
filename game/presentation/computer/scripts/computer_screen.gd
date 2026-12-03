@@ -1,0 +1,428 @@
+extends Control
+## Vibecoding screen: the "Torre de control" dashboard, the timing bar, and the progress
+## and quality of the active contract. It paints the state it receives and emits intents;
+## it never decides if an attempt is a hit nor computes work or quality.
+## Contract: docs/contracts/presentation_computer.md (status: proposed).
+
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
+
+## The player pressed Enter with the indicator at [param indicator_position] (0.0 left
+## end, 1.0 right end). At most one per crossing.
+signal attempt_requested(indicator_position: float)
+## The player wants to leave the station (E, Escape or the button).
+signal computer_close_requested()
+## Sound hook: a result was shown. [param cue] is &"hit" or &"miss". No audio is
+## approved yet, so the screen plays nothing by itself.
+signal feedback_cue_requested(cue: StringName)
+
+## Logical size of the monitor (16:10). # PROVISIONAL (R5: screen size)
+const SCREEN_SIZE := Vector2(1600, 1000)
+const UNKNOWN_TEXT := "—"
+const HINT_RUNNING := "cuando el indicador cruce la zona de acierto"
+const HINT_STOPPED := "Sesión detenida"
+const HINT_NO_ZONE := "Preparando la sesión…"
+const HINT_NO_CONTRACT := "No hay ningún proyecto activo: acepta uno en el celular"
+const HINT_BLOCKED := "Son las 04:00: debes dormir para seguir trabajando"
+const RESULT_TEXTS: Dictionary[StringName, String] = {
+	&"": "",
+	&"pending": "…",
+	&"hit": "¡Acierto!",
+	&"miss": "Fallo",
+}
+const RESULT_COLORS: Dictionary[StringName, Color] = {
+	&"": Palette.TEXT_MUTED,
+	&"pending": Palette.TEXT_MUTED,
+	&"hit": Palette.BRAND_YELLOW,
+	&"miss": Color(1.0, 0.478, 0.478),
+}
+
+## Seconds of the progress and quality animation. # PROVISIONAL (R5: progress animation)
+@export var progress_duration: float = 0.35
+## Seconds the flash of a result stays. # PROVISIONAL (R5: feedback duration)
+@export var flash_seconds: float = 0.35
+## Accessibility: no fades, no screen tint and no sliding bars. The indicator still
+## moves because it is the game, and every result keeps its frame, text and mark.
+@export var reduce_motion: bool = false
+
+var _tool_level: int = 0
+var _progress: float = 0.0
+## Negative while no quality was received.
+var _quality: float = -1.0
+var _zone_width: float = 0.0
+## Until R2 sends one. # PROVISIONAL (R5: zone position)
+var _zone_center: float = 0.5
+var _contract_id: StringName = &""
+var _client_name: String = ""
+var _contract_title: String = ""
+var _deadline_label: String = ""
+var _session_active: bool = false
+var _stop_reason: String = ""
+var _blocked: bool = false
+var _block_message: String = ""
+var _feedback: StringName = &""
+## Frame in which the screen was shown: the key that opened it must not close it.
+var _shown_frame: int = -1
+var _bars_tween: Tween
+var _flash_tween: Tween
+
+@onready var _title_bar: PanelContainer = %TitleBar
+@onready var _tool_name: Label = %ToolLabel
+@onready var _contract_header: Label = %ContractLabel
+@onready var _close_button: Button = %CloseButton
+@onready var _app: PanelContainer = %ControlTowerApp
+@onready var _progress_bar: ProgressBar = %ProgressBar
+@onready var _progress_value: Label = %ProgressValue
+@onready var _quality_bar: ProgressBar = %QualityBar
+@onready var _quality_value: Label = %QualityValue
+@onready var _enter_key: Control = %EnterKey
+@onready var _hint: Label = %HintLabel
+@onready var _result: Label = %ResultLabel
+@onready var _bar: Control = %TimingBar
+@onready var _flash: Panel = %Flash
+
+
+func _ready() -> void:
+	_shown_frame = Engine.get_process_frames()
+	_close_button.pressed.connect(func() -> void: computer_close_requested.emit())
+	_flash.hide()
+	_apply_tool()
+	_bar.set_zone(_zone_width, _zone_center)
+	_apply_contract()
+	_apply_values(true)
+	_apply_session()
+	_apply_feedback()
+	if _session_active:
+		_release_focus()
+
+
+func _process(delta: float) -> void:
+	if is_session_running() and is_visible_in_tree():
+		_bar.advance(delta)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and is_inside_tree() and is_visible_in_tree():
+		_shown_frame = Engine.get_process_frames()
+		if _session_active:
+			_release_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if _is_enter(event):
+		if not is_session_running():
+			return
+		get_viewport().set_input_as_handled()
+		if not event.is_echo():
+			_attempt()
+	elif _is_leave(event):
+		get_viewport().set_input_as_handled()
+		if Engine.get_process_frames() != _shown_frame:
+			computer_close_requested.emit()
+
+
+# --- State in ----------------------------------------------------------------
+
+## Width of the target zone as a share of the bar (0.0-1.0). Received, never computed:
+## difficulty, stress and tool already applied. Until the first call no session runs.
+func set_zone(width: float) -> void:
+	if is_nan(width):
+		push_warning("ComputerScreen.set_zone: NaN ignored.")
+		return
+	_zone_width = clampf(width, 0.0, 1.0)
+	if is_node_ready():
+		_bar.set_zone(_zone_width, _zone_center)
+		_apply_session()
+
+
+## Middle of the target zone (0.0-1.0). It stays there until the next call.
+func set_zone_center(center: float) -> void:
+	if is_nan(center):
+		push_warning("ComputerScreen.set_zone_center: NaN ignored.")
+		return
+	_zone_center = clampf(center, 0.0, 1.0)
+	if is_node_ready():
+		_bar.set_zone(_zone_width, _zone_center)
+
+
+## Start and end of the painted zone, 0.0-1.0.
+func get_zone() -> Vector2:
+	return _bar.get_zone() if is_node_ready() else Vector2.ZERO
+
+
+## Opens or closes the session. Opening puts the indicator at the left end and needs an
+## active contract. [param reason] is shown while it is closed ("" = generic text).
+## Repeating the current value changes nothing.
+func set_session_active(active: bool, reason: String = "") -> void:
+	var starting: bool = active and not _session_active and _contract_id != &""
+	_stop_reason = reason
+	_session_active = starting or (active and _session_active)
+	if not is_node_ready():
+		return
+	if starting:
+		_feedback = &""
+		_bar.reset()
+		_apply_feedback()
+		_release_focus()
+	elif not _session_active:
+		_drop_pending()
+	_apply_session()
+
+
+## The 04:00 limit (GDD table 14): while blocked the indicator stops, Enter does nothing
+## and the screen asks to sleep. The session stays as it was. [param message] replaces
+## the default text.
+func set_progress_blocked(blocked: bool, message: String = "") -> void:
+	_blocked = blocked
+	_block_message = message
+	if is_node_ready():
+		if blocked:
+			_drop_pending()
+		_apply_session()
+
+
+## True while the 04:00 limit is shown.
+func is_progress_blocked() -> bool:
+	return _blocked
+
+
+## True while the indicator moves and Enter counts (session, contract, zone, no block).
+func is_session_running() -> bool:
+	return _session_active and _zone_width > 0.0 and not _blocked
+
+
+## Result of the last attempt, decided by R2. Paints it and emits the sound hook.
+func show_attempt_result(hit: bool) -> void:
+	if not is_node_ready() or not is_visible_in_tree():
+		return
+	_feedback = &"hit" if hit else &"miss"
+	_bar.show_result(hit)
+	_apply_feedback()
+	_play_flash()
+	feedback_cue_requested.emit(_feedback)
+
+
+## &"" (none), &"pending" (attempt without result yet), &"hit" or &"miss".
+func get_feedback() -> StringName:
+	return _feedback
+
+
+## Work done on the active contract, 0.0-1.0. NaN is ignored with a warning.
+func set_progress(value: float) -> void:
+	if is_nan(value):
+		push_warning("ComputerScreen.set_progress: NaN ignored.")
+		return
+	_progress = clampf(value, 0.0, 1.0)
+	if is_node_ready():
+		_apply_values()
+
+
+func get_progress() -> float:
+	return _progress
+
+
+## Quality of the active contract, 0.0-1.0. NaN is ignored with a warning.
+func set_quality(value: float) -> void:
+	if is_nan(value):
+		push_warning("ComputerScreen.set_quality: NaN ignored.")
+		return
+	_quality = clampf(value, 0.0, 1.0)
+	if is_node_ready():
+		_apply_values()
+
+
+## Last accepted quality, or -1.0 before the first one.
+func get_quality() -> float:
+	return _quality
+
+
+## Active contract, shown in the header. [param deadline_label] comes formatted.
+func set_contract(contract_id: StringName, client_name: String, title: String, deadline_label: String) -> void:
+	if contract_id == &"":
+		clear_contract()
+		return
+	_contract_id = contract_id
+	_client_name = client_name
+	_contract_title = title
+	_deadline_label = deadline_label
+	if is_node_ready():
+		_apply_contract()
+		_apply_values()
+		_apply_session()
+
+
+## No active contract: values hidden, empty dashboard and session closed.
+func clear_contract() -> void:
+	_contract_id = &""
+	_client_name = ""
+	_session_active = false
+	_stop_reason = ""
+	if is_node_ready():
+		_drop_pending()
+		_apply_contract()
+		_apply_values()
+		_apply_session()
+
+
+func get_contract_id() -> StringName:
+	return _contract_id
+
+
+## Tool look 0-3 (clamped with a warning). Changes only the look, see tool_styles.gd.
+func set_tool_level(level: int) -> void:
+	if level < 0 or level >= ToolStyles.LEVELS.size():
+		push_warning("ComputerScreen.set_tool_level: %d clamped to 0-3." % level)
+	_tool_level = clampi(level, 0, ToolStyles.LEVELS.size() - 1)
+	if is_node_ready():
+		_apply_tool()
+
+
+func get_tool_level() -> int:
+	return _tool_level
+
+
+# --- Internals ---------------------------------------------------------------
+
+func _attempt() -> void:
+	if not _bar.try_attempt():
+		return
+	_feedback = &"pending"
+	_apply_feedback()
+	# Last statement: the consumer may answer or close the session inside the signal.
+	attempt_requested.emit(_bar.get_indicator_position())
+
+
+## Enter is the only input of the minigame (VIB-003), so "ui_accept" and "ui_confirm"
+## do not work here: they also accept Space.
+func _is_enter(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.alt_pressed or key.ctrl_pressed or key.meta_pressed:
+		return false
+	return key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER
+
+
+## E (# PROVISIONAL (R5: leave key, OQ-16)) or Escape. Keyboard only: the "interact"
+## action also holds the left click.
+func _is_leave(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	if key != null and key.pressed and not key.echo:
+		if InputMap.has_action(&"interact") and key.is_action_pressed(&"interact"):
+			return true
+	if InputMap.has_action(&"ui_back") and event.is_action_pressed(&"ui_back"):
+		return true
+	return event.is_action_pressed(&"ui_cancel")
+
+
+## A focused control elsewhere would receive Enter before this screen.
+func _release_focus() -> void:
+	if is_inside_tree() and is_visible_in_tree():
+		get_viewport().gui_release_focus()
+
+
+func _drop_pending() -> void:
+	_bar.drop_pending()
+	if _feedback == &"pending":
+		_feedback = &""
+		_apply_feedback()
+
+
+func _apply_tool() -> void:
+	var tool: Dictionary = ToolStyles.LEVELS[_tool_level]
+	_tool_name.text = tool["name"]
+	var box := StyleBoxFlat.new()
+	box.bg_color = tool["bar"]
+	box.corner_radius_top_left = 14
+	box.corner_radius_top_right = 14
+	box.content_margin_left = 24
+	box.content_margin_right = 12
+	_title_bar.add_theme_stylebox_override(&"panel", box)
+	_app.set_style(tool["dashboard"])
+
+
+func _apply_contract() -> void:
+	_app.set_client(_client_name)
+	if _contract_id == &"":
+		_contract_header.text = "Sin proyecto activo"
+		return
+	var parts: PackedStringArray = []
+	for text in [_client_name, _contract_title, "" if _deadline_label.is_empty() else "Entrega: %s" % _deadline_label]:
+		if not text.is_empty():
+			parts.append(text)
+	_contract_header.text = " — ".join(parts)
+
+
+func _apply_values(instant: bool = false) -> void:
+	var known: bool = _contract_id != &""
+	var progress: float = _progress if known else 0.0
+	var quality: float = maxf(_quality, 0.0) if known else 0.0
+	_progress_value.text = _progress_text(_progress) if known else UNKNOWN_TEXT
+	_quality_value.text = _quality_text(_quality) if known and _quality >= 0.0 else UNKNOWN_TEXT
+	_app.set_reveal(progress)
+	if _bars_tween != null:
+		_bars_tween.kill()
+	if instant or reduce_motion or progress_duration <= 0.0 or not is_inside_tree():
+		_progress_bar.value = progress
+		_quality_bar.value = quality
+		return
+	_bars_tween = create_tween().set_parallel()
+	_bars_tween.tween_property(_progress_bar, "value", progress, progress_duration)
+	_bars_tween.tween_property(_quality_bar, "value", quality, progress_duration)
+
+
+## Whole percent. "100%" only when the work is complete.
+func _progress_text(value: float) -> String:
+	return "%d%%" % (100 if value >= 1.0 else mini(roundi(value * 100.0), 99))
+
+
+## One decimal when needed: a single miss can change less than one point.
+func _quality_text(value: float) -> String:
+	var tenths: int = roundi(value * 1000.0)
+	if tenths % 10 == 0:
+		return "%d%%" % floori(tenths / 10.0)
+	return "%d,%d%%" % [floori(tenths / 10.0), tenths % 10]
+
+
+func _apply_session() -> void:
+	_bar.set_running(is_session_running())
+	_enter_key.visible = is_session_running()
+	if _blocked:
+		_hint.text = _block_message if not _block_message.is_empty() else HINT_BLOCKED
+	elif is_session_running():
+		_hint.text = HINT_RUNNING
+	elif _contract_id == &"":
+		_hint.text = HINT_NO_CONTRACT
+	elif _session_active:
+		_hint.text = HINT_NO_ZONE
+	else:
+		_hint.text = _stop_reason if not _stop_reason.is_empty() else HINT_STOPPED
+
+
+func _apply_feedback() -> void:
+	_result.text = RESULT_TEXTS[_feedback]
+	_result.add_theme_color_override(&"font_color", RESULT_COLORS[_feedback])
+
+
+## Hit: thin yellow frame and a soft tint. Miss: thick red frame, no tint. The result
+## text and the mark (check or cross) tell them apart without color.
+func _play_flash() -> void:
+	var hit: bool = _feedback == &"hit"
+	var color: Color = Palette.BRAND_YELLOW if hit else Palette.STRESS_CRITICAL
+	var box := StyleBoxFlat.new()
+	box.draw_center = hit and not reduce_motion
+	box.bg_color = Color(color, 0.14)  # PROVISIONAL (R5: flash intensity)
+	box.border_color = color
+	box.set_border_width_all(8 if hit else 18)
+	box.set_corner_radius_all(18)
+	_flash.add_theme_stylebox_override(&"panel", box)
+	_flash.modulate.a = 1.0
+	_flash.show()
+	if _flash_tween != null:
+		_flash_tween.kill()
+	_flash_tween = create_tween()
+	if reduce_motion:
+		_flash_tween.tween_interval(maxf(flash_seconds, 0.01))
+	else:
+		_flash_tween.tween_property(_flash, "modulate:a", 0.0, maxf(flash_seconds, 0.01))
+	_flash_tween.tween_callback(_flash.hide)

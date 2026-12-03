@@ -1,21 +1,23 @@
 # Module contract: presentation_computer
 
-- Status: **proposed**
+- Status: **proposed** (rewritten for the GDD 1.1.0 timing bar in #134; pending approval of R1 and R2)
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/computer/`**
-- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (shows the screen when the player uses the computer, forwards state, connects intents). State source: R2 (`@joseDanielRestrepoOrozco`) contracts, progress and tool level — always through R1. Diegetic use on 3D monitors: R3 (`@juanDiegoR63`) through the separate `diegetic_screens.md` contract (#20).**
+- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (#110: shows the screen when the player uses a station, forwards state, connects intents). State source: R2 (`@joseDanielRestrepoOrozco`) vibecoding rules (#117), always through R1. Diegetic use on 3D monitors: R3 (`@juanDiegoR63`) through the separate `diegetic_screens.md` contract (#20).**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R2 (`@joseDanielRestrepoOrozco`); functional validation R5 (`@altamayo02`)**
-- Design reference: **`docs/sources/vibeliving_game_concept.md` ("vibecoding at a computer"; tools "Optical Studio with Copassanger → OpenVibe → Vibex → Pointer with Clawd" that "change the app interface, but not the app's essential content"; open question "whether prompting uses free text, choices, button/key actions, or a hybrid"). GCD mockup: Figure 2a, "Torre de control".**
-- Issue: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`). Implementation: [#17](https://github.com/Cruz1122/vibeliving/issues/17) (`R4-13`).
+- Design reference: **GDD 1.1.0 p. 14 (table 10, figure 2), p. 17-18 (2.3.1, figure 4, table 14) and p. 35 (table 30). Requirements VIB-001, VIB-002, VIB-003, VIB-004, VIB-005, VIB-008, VIB-012, VIB-013, VIB-020, VIB-025, CTL-007, APP-013, AST-030.**
+- Issues: [#12](https://github.com/Cruz1122/vibeliving/issues/12) (`R4-08`, first version), [#134](https://github.com/Cruz1122/vibeliving/issues/134) (`R4-26`, this version). Tool styles: [#141](https://github.com/Cruz1122/vibeliving/issues/141).
 - Sibling contract: [`presentation_phone.md`](presentation_phone.md).
 
 ## Single responsibility
 
-The computer screen **displays** the app the player is building ("Torre de control"), the delivery progress of the active contract and the current tool's look, and **emits intents** when the player writes a prompt or asks to deliver. It never computes progress, quality, productivity or whether a delivery is on time.
+The vibecoding screen **displays** the dashboard the player is building ("Torre de control"), the timing bar, and the progress and quality of the active contract, and **emits an intent** each time the player presses Enter. It never decides whether an attempt is a hit, and never computes work, quality, stress or the size of the zone.
 
 **Out of scope:**
-- Prompt productivity, delivery quality, late penalties and reputation (R2 domain, R5 balance; open in the GCD).
-- Sitting down at / leaving the computer in the 3D world (R1 / R3 interaction, `world_interaction.md`).
-- The texture shown on 3D monitors (`diegetic_screens.md`, #20).
+- Hit or miss, work per hit, quality cost, stress, streaks and the effective zone (R2, #117 and #161; balance R5).
+- Delivering the contract: it happens on the phone (#135). The computer is only a vibecoding station, not a navigable system (GDD p. 35, APP-013).
+- Sitting down at / leaving the station in the 3D world and the hands animation (R1 / R3).
+- The look of tool levels II-IV (#141) and the texture shown on 3D monitors (`diegetic_screens.md`, #20).
+- Audio: none is approved. The screen only exposes the hook.
 
 ## Inputs
 
@@ -24,118 +26,127 @@ The computer screen **displays** the app the player is building ("Torre de contr
 | Item | Value |
 |---|---|
 | Public scene | `res://game/presentation/computer/computer_screen.tscn` |
-| Root node type | `Control`, landscape, fixed logical size **1600 × 1000 px** (16:10 monitor, as in the GCD mockup) `# PROVISIONAL (R5: screen size)` |
-| Placement | Shown as a 2D overlay by R1 while the player uses the computer. Designed to render unchanged inside a `SubViewport` of the same size (#20). |
-| Dependencies required to open | None. Opens standalone with tool level `0`, progress `0.0`, no contract and delivery disabled. |
+| Root node type | `Control`, full rect. The monitor inside keeps a logical size of **1600 × 1000 px** (16:10), centered over a dimmed backdrop. `# PROVISIONAL (R5: screen size)` |
+| Placement | 2D overlay shown by R1 while the player uses the station. In a 1600 × 1000 `SubViewport` the monitor fills it (#20). |
+| Dependencies required to open | None. Opens standalone with tool level `0`, no contract, no zone and no session. |
+| Player input | **Enter** (main or numpad, without Alt/Ctrl/Meta) is the attempt. **E** or **Escape** asks to leave. `# PROVISIONAL (R5: leave key, OQ-16)` |
 
 ### Tool levels (canonical)
 
-| `tool_level` | Tool (GCD) | What changes |
+| `tool_level` | Tool (GDD table 10) | What changes |
 |---|---|---|
-| `0` | Optical Studio with Copassanger | Window chrome, colors, assistant name and clutter only. |
-| `1` | OpenVibe (terminal) | Same. |
-| `2` | Vibex | Same. |
-| `3` | Pointer with Clawd | Same. |
+| `0` | I — Optical Studio con Copassanger (also the contingency look) | Colors and tool name only. |
+| `1` | II — OpenVibe desde la terminal | Same. |
+| `2` | III — Vibex | Same. |
+| `3` | IV — Pointer con Clawd | Same. |
 
-The "Torre de control" content (title, metric cards, progress) is the same at every level, as required by the GCD.
+The dashboard has the same parts and texts at every level (GDD figure 2). Until #141 the four levels share the level I dashboard colors and only differ in the title bar.
 
 ### Public methods (root node)
 
-All methods only change what is shown and may be called before the node is in the tree.
+All methods only change what is shown. Setters may be called before the node is in the tree.
 
 | Method signature | Caller | Description |
 |---|---|---|
-| `set_tool_level(level: int) -> void` | R1 (from R2) | Changes the tool look. Clamped to `0`–`3`. |
-| `set_progress(value: float) -> void` | R1 (from R2) | Delivery progress of the active contract, normalized `0.0`–`1.0`, display only. Animates to the new value. |
-| `set_contract(contract_id: StringName, client_name: String, title: String, deadline_label: String) -> void` | R1 (from R2) | Active contract shown in the header. `deadline_label` comes already formatted (day length is open in the GCD). |
-| `clear_contract() -> void` | R1 | No active contract: progress hidden, prompt input disabled, an idle message is shown. |
-| `set_delivery_available(available: bool) -> void` | R1 (from R2) | Enables the "Entregar" button. **R2 decides when delivery is allowed** (for example, partial or late delivery). |
-| `set_prompt_enabled(enabled: bool) -> void` | R1 (from R2) | Enables or disables the prompt input (for example, while the AI "is thinking"). |
-| `set_prompt_mode(mode: StringName) -> void` | R1 | Selects the prompt input mode (see below). |
-| `set_prompt_choices(choices: PackedStringArray) -> void` | R1 (from R5 content) | Options shown in `choices` and `hybrid` modes. |
-| `get_progress() -> float` | Tests | Last accepted target value. |
-| `get_tool_level() -> int` | Tests | Current tool level. |
+| `set_zone(width: float) -> void` | R1 (from R2) | Width of the target zone as a share of the bar, `0.0`–`1.0`, with difficulty, stress and tool **already applied**. No session runs before the first call. |
+| `set_zone_center(center: float) -> void` | R1 (from R2) | Middle of the zone, `0.0`–`1.0`. Stays until the next call; default `0.5` `# PROVISIONAL (R5: zone position)`. R1 sends it once, before the session: the zone does not move during a session (GDD). The painted zone is `[center - width/2, center + width/2]`, **cut** (not shifted) at the ends of the bar; R2 must compare with the same interval. |
+| `set_session_active(active: bool, reason: String = "") -> void` | R1 (from R2 `start` / `session_finished`) | Opens or closes the session. Opening needs a contract and starts the indicator at the left end. `reason` is the text shown while closed. Repeating the current value changes nothing. |
+| `set_progress_blocked(blocked: bool, message: String = "") -> void` | R1 (from the clock) | The 04:00 limit: the indicator stops, Enter does nothing and the screen asks to sleep. `message` replaces the default text. The session is kept. |
+| `show_attempt_result(hit: bool) -> void` | R1 (from R2 `attempt_resolved`) | Paints the result of the last attempt (text, mark, flash) and emits the sound hook. Ignored while hidden. May be called inside `attempt_requested`. |
+| `set_progress(value: float) -> void` | R1 (from R2) | Work done on the contract, `0.0`–`1.0`. Also assembles the dashboard. |
+| `set_quality(value: float) -> void` | R1 (from R2) | Quality of the contract, `0.0`–`1.0` (R1 divides the 0–100 value). Independent of progress. |
+| `set_contract(contract_id: StringName, client_name: String, title: String, deadline_label: String) -> void` | R1 (from R2) | Active contract shown in the header. `deadline_label` comes formatted. |
+| `clear_contract() -> void` | R1 | No active contract: values hidden, empty dashboard, session closed, and the screen explains that there is no project. |
+| `set_tool_level(level: int) -> void` | R1 (from R2) | Changes the look. Clamped to `0`–`3`. |
+| `get_zone() -> Vector2`, `get_progress()`, `get_quality()` (`-1.0` before the first value), `get_contract_id()`, `get_tool_level()`, `get_feedback()` (`&""`, `&"pending"`, `&"hit"`, `&"miss"`), `is_session_running()`, `is_progress_blocked()` | Tests, R1 diagnostics | Last accepted values. |
 
-### Prompt mode (open GCD decision)
+### Configuration (display only)
 
-The GCD leaves open whether prompting uses free text, choices, button/key actions or a hybrid. The screen implements all of them behind one parameter so R5 can decide later without changing this contract.
-
-| `prompt_mode` | What the player does | `prompt_submitted` arguments |
+| Export | Default | Status |
 |---|---|---|
-| `&"free_text"` | Types a prompt and presses Enter / "Enviar". | `(text, -1)` |
-| `&"choices"` | Picks one of the provided options. | `(choice_text, choice_index)` |
-| `&"button"` | Presses a "Promptear" button or key; nothing is typed. | `("", -1)` |
-| `&"hybrid"` | Types freely; option chips fill the text field and can be edited before sending. | `(text, index_of_chip_or_-1)` |
-
-**Provisional default: `&"hybrid"`** `# PROVISIONAL (R5: prompt mode)`. It keeps the GCD's "writing prompts" fantasy while giving quick options. R5 decides the final mode in a design issue; R1 then sets it with `set_prompt_mode` (or the scene export).
+| `reduce_motion` (root) | `false` | No fades, tint or sliding bars. The indicator still moves and every result keeps frame, text and mark. |
+| `progress_duration`, `flash_seconds` (root) | `0.35` s | `# PROVISIONAL (R5)` |
+| `crossing_seconds` (`%TimingBar`) | `2.0` s | GDD p. 17, approved. |
+| `back_and_forth` (`%TimingBar`) | `true` | Proposed in the GDD. `# PROVISIONAL (R5)` |
+| `attempts_per_crossing` (`%TimingBar`) | `1` | Proposed in the GDD. `# PROVISIONAL (R5)` |
 
 ## Outputs, events, and signals (intents)
 
 | Signal | Emitted when | Notes |
 |---|---|---|
-| `prompt_submitted(text: String, choice_index: int)` | The player sends a prompt in the current mode and the input is enabled. | Empty text is not sent in `free_text` / `hybrid`. The field is cleared after sending. The screen does **not** change progress; R2 answers with `set_progress`. |
-| `delivery_requested(contract_id: StringName)` | The player presses "Entregar" while delivery is available. | The button shows a pending state until R1 calls `clear_contract` or `set_delivery_available(false)`. |
-| `computer_close_requested()` | The player presses the close button or `ui_cancel` / `ui_back` (when the text field is not focused). | R1 returns control to the FPS controller. |
+| `attempt_requested(indicator_position: float)` | Enter is pressed while the session runs. `0.0` is the left end and `1.0` the right end, in both directions. | **At most one per crossing**; key repeat (echo) never emits. Also the hook for the button click sound. Changes no value by itself. |
+| `feedback_cue_requested(cue: StringName)` | A result is shown. `cue` is `&"hit"` or `&"miss"`. | Sound hook. The screen plays no audio. |
+| `computer_close_requested()` | E, Escape or the "Levantarse" button. | R1 ends the session (R2 keeps work and quality) and returns control to the FPS controller. The key event that opened the screen does not close it. |
 
 ## Invariants
 
-1. Every displayed progress value is within `[0.0, 1.0]`; the label shows `round(value * 100)` followed by `%`.
-2. Progress, delivery availability, tool level and contract are **never changed by the screen itself**.
-3. The tool level changes only the look, never the app's content or the intents.
-4. The scene opens and runs without `gameplay/`, `world/`, `content/`, or `main.tscn`, and works the same inside a `SubViewport`.
-5. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
+1. Progress and quality are two separate values, bars and labels. Both are within `[0.0, 1.0]`. Progress reads `100%` only at `1.0`; quality shows one decimal when needed.
+2. Progress, quality, zone, session, block, contract and tool level are **never changed by the screen itself** (`clear_contract` closes the session).
+3. The position of the indicator depends only on the total time of the session, not on how it is split into frames.
+4. The dashboard shows more at every increase of progress and is complete only at `1.0`.
+5. No signal depends on color alone: the zone is named and edged, hit and miss differ in text, mark shape and frame, and a spent indicator is explained by the mark.
+6. While the session runs, Enter is consumed by the screen and does not reach the world. The screen has no focusable control and releases the focus of others in its viewport.
+7. The scene opens and runs without `gameplay/`, `world/`, `content/`, or `main.tscn`, and works the same inside a `SubViewport`.
+8. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
 
 ## Allowed dependencies
 
 - `res://game/presentation/...` (own scenes, scripts, theme) and Godot built-ins.
-- Stubs in `game/presentation/_stubs/` for playgrounds and tests only, **never** in `computer_screen.tscn`.
+- `scripts/vibecoding_stub.gd` stands in for #117 in the playground and the tests only, **never** in `computer_screen.tscn`.
 
 ## Lifecycle
 
-1. **Creation:** R1 instantiates `computer_screen.tscn` once and keeps it hidden until the player uses the computer.
-2. **Configuration / injection:** R1 calls `set_prompt_mode`, `set_tool_level`, `set_contract` (or `clear_contract`), `set_progress` and `set_delivery_available`, then connects the intents.
-3. **Use:** setters may arrive at any time (also while hidden). Intents are emitted only while the screen is visible.
-4. **Release:** hiding keeps the state. Freeing it drops it; R1 replays it.
-5. **Reset:** a new game frees and recreates the scene.
+1. **Creation:** R1 instantiates `computer_screen.tscn` once and keeps it hidden until the player uses a station.
+2. **Opening:** `set_tool_level`, `set_contract`, `set_zone`, `set_zone_center`, `set_progress`, `set_quality`, show, `set_session_active(true)`.
+3. **Use:** `attempt_requested` → R2 `attempt(position)` → `set_progress` / `set_quality` / `show_attempt_result`. `set_zone` may change the width at any time.
+4. **End:** R2 `session_finished(reason)` → `set_session_active(false, text)`. At 04:00, `set_progress_blocked(true)`; after sleeping, `set_progress_blocked(false)`.
+5. **Release:** hiding keeps the state and stops the indicator. Freeing it drops it; R1 replays it.
 
 ## Errors and failures
 
 | Failure condition | Screen behavior | Consumer response |
 |---|---|---|
-| `value` outside `[0.0, 1.0]` | Clamped silently. | None. |
-| `value` is NaN | Ignored with `push_warning`; previous value kept. | Fix the source in R2. |
+| A value outside `[0.0, 1.0]` | Clamped silently. | None. |
+| A value is NaN | Ignored with `push_warning`; previous value kept. | Fix the source in R2. |
 | `level` outside `0`–`3` | Clamped with `push_warning`. | Check R2's tool data. |
-| Unknown `prompt_mode` | Ignored with `push_warning`; mode unchanged. | Use the canonical modes. |
-| `choices` mode with no choices | Shows a disabled "Sin opciones" state; nothing can be sent. | Send choices first. |
+| `set_session_active(true)` without contract | No session; explains that there is no project. | Send `set_contract` first. |
+| Session open without zone | Enter does nothing until `set_zone`. | Send `set_zone`. |
+| No answer to an attempt | Its mark stays pending until the next attempt or the end of the session. | Answer with `show_attempt_result`. |
 
 ## Pending decisions
 
 | Topic | Owner | Provisional default |
 |---|---|---|
-| Prompt mode | R5 | `&"hybrid"`. `# PROVISIONAL (R5: prompt mode)` |
-| Screen size | R5 / R3 | 1600 × 1000 px (16:10). `# PROVISIONAL (R5: screen size)` |
-| Whether delivery is allowed before 100 % | R2 / R5 | Not decided by the UI: `set_delivery_available`. |
-| Prompt options text | R5 | Placeholder texts in the playground only. |
+| Approval of this version | R1 / R2 | Proposed. |
+| Who guards "one attempt per crossing": #117 also lists it, but R2 only receives a position | R1 / R2 | The screen guards it. If R2 needs it, add a crossing index to `attempt_requested`. |
+| Back-and-forth movement and one attempt per crossing | R5 | Both on (proposed in the GDD). |
+| Position of the zone | R5 / R2 | `0.5` until R2 sends one. |
+| Session during the pause of the phone or other overlays | R1 | Hiding the screen stops the indicator. |
+| Screen size | R5 / R3 | 1600 × 1000 px (16:10). |
 
 ## Acceptance tests
 
-- [ ] **Normal case:** `set_progress(0.42)` → the bar animates to 42 % and the label reads `42%`. Sending "haz el login" in `hybrid` mode emits `prompt_submitted("haz el login", -1)` and does not change progress.
-- [ ] **Normal case:** `set_delivery_available(true)` then pressing "Entregar" emits `delivery_requested(contract_id)`.
-- [ ] **Edge case:** `set_progress(1.7)` shows `100%`; NaN only warns. Empty text is not sent. "Entregar" does nothing while unavailable. `set_tool_level(2)` changes the chrome but not the "Torre de control" content.
-- [ ] **Module can be reused without the main scene:** `computer_screen.tscn` and `computer_playground.tscn` open with `--headless --quit-after 60` without errors.
-- [ ] **Compatible with current consumers:** R1 can drive the screen only with the methods and signals above; R3 can render it in a `SubViewport` (#20).
+`game/presentation/computer/tests/test_computer_screen.gd`.
+
+- [x] **Normal case:** the indicator crosses in 2 s and reverses at each end; the position is the same for 60 fps, 7 ms, 2.5 s, 4.1 s, uneven and single deltas.
+- [x] **Normal case:** Enter at 0.5 s emits `attempt_requested(0.25)` and changes neither progress nor quality; `show_attempt_result` paints what it receives and emits one cue.
+- [x] **Edge case:** holding Enter 10 s emits 1 attempt; hammering it 10 s emits 5, one per crossing; a 7 s hitch does not bank attempts.
+- [x] **Edge case:** no contract, no zone, closed session, 04:00 block or hidden screen emit no attempts.
+- [x] **Module can be reused without the main scene:** `computer_screen.tscn` and `computer_playground.tscn` open with `--headless --quit-after 60` without errors; 10 attempts against the stub give 10 matching results.
+- [ ] **Compatible with current consumers:** R1 drives the screen only with the methods and signals above (#110); R3 renders it in a `SubViewport` (#20).
 
 ## Review and consumer sign-off
 
 | Role | Stakeholder | Responsibility | Status |
 |---|---|---|---|
 | R1 (Tech Lead) | `@Cruz1122` | Technical approval; composition consumer | Pending PR review |
-| R2 (Gameplay) | `@joseDanielRestrepoOrozco` | Owner of progress, tool level, contract and delivery rules | Pending PR review |
-| R5 (Design / QA) | `@altamayo02` | Decides the prompt mode; validates provisional values | Pending PR review |
-| R4 (UI) | `@GuzGuz0208` | Author and implementer (#17) | Proposed by author |
+| R2 (Gameplay) | `@joseDanielRestrepoOrozco` | Owner of the attempt result, zone, progress and quality | Pending PR review |
+| R5 (Design / QA) | `@altamayo02` | Validates provisional values | Pending PR review |
+| R4 (UI) | `@GuzGuz0208` | Author and implementer (#134) | Proposed by author |
 
 ## Change history
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
 | 2026-11-17 | Initial proposal (#12). | _this PR_ | Pending R1, R2, R5 |
+| 2026-12-01 | Timing bar of the GDD 1.1.0 (#134). Added `attempt_requested`, `feedback_cue_requested`, `set_zone`, `set_zone_center`, `set_session_active`, `set_progress_blocked`, `show_attempt_result`, `set_quality`. Removed the prompt input (`prompt_submitted`, `set_prompt_*`) and delivery (`delivery_requested`, `set_delivery_available`), which moves to the phone (#135). | _this PR_ | Pending R1, R2, R5 |
