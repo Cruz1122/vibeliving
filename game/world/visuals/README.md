@@ -75,7 +75,9 @@ sun/moon disk direction and all colour uniforms. A 60 Hz step moves the sun
 0.0083 deg at dawn/dusk, well under the 0.05 deg a rendered frame may jump. The
 directional-light aim stays at 0.5 Hz; its 0.0083 deg step is invisible and keeps
 the expensive shadow-map re-render bounded. At a 240 Hz render rate the visible
-sky still updates 60 times per second, not 240.
+sky still updates 60 times per second, not 240. `play_sunrise_transition()` is a
+deliberate three-second time-lapse over 4-14 game hours, so its 60 Hz step is
+larger than the ambient budget; it is still frame-smooth, not a 2 Hz jump.
 
 ## Using it
 
