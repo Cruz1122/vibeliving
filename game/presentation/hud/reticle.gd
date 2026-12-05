@@ -1,0 +1,132 @@
+extends Control
+## First-person adaptive reticle (SECTION F). The composition root mounts it on the HUD
+## and drives two states from the interaction raycast:
+## [br]- NEUTRAL: a small dot with a faint ring when no [WorldInteractable] is focused.
+## [br]- FOCUSED: an expanded ring plus the short prompt text of the focused object.
+## The reticle is hidden outside [code]View.WORLD[/code]; it only renders the state it
+## receives and keeps the existing [code]interactable_focused[/code]/[code]unfocused[/code]
+## signals and the center prompt untouched.
+## Drawing uses fixed primitives and the label text only changes when the focus changes,
+## so a steady frame allocates nothing in this script.
+
+## State of the reticle. Tests read it through [method get_state].
+enum State { NEUTRAL, FOCUSED }
+
+## Radius of the dot at the center, and of the rings around it, in pixels.
+const DOT_RADIUS: float = 2.5
+const NEUTRAL_RING_RADIUS: float = 5.5
+const FOCUSED_RING_RADIUS: float = 14.0
+const RING_WIDTH: float = 2.5
+const NEUTRAL_RING_WIDTH: float = 1.5
+## Segments of the ring: fixed, so drawing never grows an array per frame.
+const RING_SEGMENTS: int = 48
+## How fast the ring grows or shrinks between states, in pixels per second.
+const TRANSITION_SPEED: float = 90.0
+
+const NEUTRAL_COLOR := Color(1.0, 1.0, 1.0, 0.72)
+const FOCUSED_COLOR := Color(0.72, 0.93, 1.0, 0.98)
+
+@onready var _label: Label = $FocusLabel
+
+var _state: State = State.NEUTRAL
+var _ring_radius: float = NEUTRAL_RING_RADIUS
+var _target_radius: float = NEUTRAL_RING_RADIUS
+var _prompt_text: String = ""
+var _redraws: int = 0
+
+
+func _ready() -> void:
+	_label.text = ""
+	_label.hide()
+	resized.connect(_request_redraw)
+	_request_redraw()
+
+
+func _process(delta: float) -> void:
+	if not visible or is_equal_approx(_ring_radius, _target_radius):
+		return
+	_ring_radius = move_toward(_ring_radius, _target_radius, TRANSITION_SPEED * delta)
+	_request_redraw()
+
+
+## Shows the neutral state: a dot with a faint ring and no label.
+func show_neutral() -> void:
+	_apply_state(State.NEUTRAL, "")
+
+
+## Shows the focused state with the short prompt [param prompt_text] above the ring.
+func show_focused(prompt_text: String) -> void:
+	_apply_state(State.FOCUSED, prompt_text)
+
+
+func get_state() -> State:
+	return _state
+
+
+func is_focused() -> bool:
+	return _state == State.FOCUSED
+
+
+## Short text shown above the ring while focused; empty when neutral.
+func get_prompt_text() -> String:
+	return _prompt_text
+
+
+func get_ring_radius() -> float:
+	return _ring_radius
+
+
+## Radius the ring is growing or shrinking towards.
+func get_target_ring_radius() -> float:
+	return _target_radius
+
+
+## True when the label above the ring is visible.
+func is_label_visible() -> bool:
+	return _label.visible
+
+
+## How many times the reticle asked for a redraw. A steady state stops redrawing, so
+## tests use a delta of 0 across frames as the no-per-frame-work proxy.
+func get_redraw_count() -> int:
+	return _redraws
+
+
+func _request_redraw() -> void:
+	_redraws += 1
+	queue_redraw()
+
+
+func _apply_state(state: State, prompt_text: String) -> void:
+	var state_changed := state != _state
+	_state = state
+	_target_radius = FOCUSED_RING_RADIUS if state == State.FOCUSED else NEUTRAL_RING_RADIUS
+	# A hidden reticle does not animate: snap the ring so coming back never flashes the
+	# previous state's radius before the new one is drawn.
+	if not visible:
+		_ring_radius = _target_radius
+	if state == State.FOCUSED:
+		if _prompt_text != prompt_text:
+			_prompt_text = prompt_text
+			_label.text = prompt_text
+		_label.show()
+	else:
+		_prompt_text = ""
+		_label.text = ""
+		_label.hide()
+	if state_changed:
+		_request_redraw()
+
+
+func _draw() -> void:
+	var center: Vector2 = size * 0.5
+	var focused := _state == State.FOCUSED
+	var color: Color = FOCUSED_COLOR if focused else NEUTRAL_COLOR
+	if focused:
+		draw_circle(center, DOT_RADIUS, color)
+		draw_arc(center, _ring_radius, 0.0, TAU, RING_SEGMENTS, color, RING_WIDTH, true)
+		return
+	var faint := color
+	faint.a = color.a * 0.45
+	draw_circle(center, DOT_RADIUS, color)
+	draw_arc(center, _ring_radius, 0.0, TAU, RING_SEGMENTS, faint, NEUTRAL_RING_WIDTH, true)
