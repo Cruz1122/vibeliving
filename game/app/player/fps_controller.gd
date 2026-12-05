@@ -19,6 +19,10 @@ const MIN_PITCH_LIMIT_DEGREES: float = 0.0
 const MAX_PITCH_LIMIT_DEGREES: float = 89.0
 const DEFAULT_INTERACTION_DISTANCE: float = 2.5
 const DEFAULT_INPUT_ENABLED: bool = true
+## Sprint widens the configured FOV by this factor while the run key is held.
+const RUN_FOV_MULTIPLIER: float = 1.10
+const RUN_FOV_RESPONSE: float = 9.0
+const FOV_SNAP_EPSILON: float = 0.0005
 
 const ACTION_MOVE_LEFT: StringName = &"move_left"
 const ACTION_MOVE_RIGHT: StringName = &"move_right"
@@ -64,8 +68,13 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 var _focused: WorldInteractable = null
 var _focused_id: StringName = EMPTY_INTERACTABLE_ID
 var _has_focus: bool = false
+## Configured FOV coming from the options; the run multiplier is applied on top.
+var _base_fov: float = 0.0
+var _run_fov_active := false
+var _fov_initialized := false
 
 @onready var _head: Node3D = $Head
+@onready var _camera: Camera3D = $Head/Camera3D
 @onready var _interaction_ray: RayCast3D = $Head/Camera3D/InteractionRay
 
 
@@ -74,6 +83,10 @@ func _ready() -> void:
 	_interaction_ray.collide_with_areas = true
 	_interaction_ray.collide_with_bodies = true
 	_interaction_ray.target_position = FORWARD_RAY_DIRECTION * interaction_distance
+	if _base_fov <= 0.0:
+		_base_fov = _camera.fov
+	_camera.fov = _target_field_of_view()
+	_fov_initialized = true
 	_apply_input_enabled()
 
 
@@ -96,7 +109,55 @@ func is_running() -> bool:
 
 
 func set_field_of_view(degrees: float) -> void:
-	($Head/Camera3D as Camera3D).fov = degrees
+	_base_fov = clampf(degrees, 1.0, 179.0)
+	# Options changes happen while the world is paused, so the new base applies
+	# at once; a change mid-run keeps the smooth multiplier approach.
+	if not _run_fov_active and is_instance_valid(_camera):
+		_camera.fov = _target_field_of_view()
+		_fov_initialized = true
+
+
+## Configured FOV without the run multiplier (options value).
+func get_configured_field_of_view() -> float:
+	return _base_fov
+
+
+## Effective camera FOV; after the lerp settles while running it equals
+## `RUN_FOV_MULTIPLIER * get_configured_field_of_view()`.
+func get_field_of_view() -> float:
+	return _camera.fov if is_instance_valid(_camera) else _base_fov
+
+
+## Session-driven run state. Kept separate from `is_running()` so the FOV and
+## the viewmodel share the exact same decision, and so tests can drive it.
+func set_run_fov_active(active: bool) -> void:
+	_run_fov_active = active
+
+
+func is_run_fov_active() -> bool:
+	return _run_fov_active
+
+
+func _target_field_of_view() -> float:
+	return _base_fov * (RUN_FOV_MULTIPLIER if _run_fov_active else 1.0)
+
+
+func _update_fov(delta: float) -> void:
+	if not is_instance_valid(_camera):
+		return
+	if not _fov_initialized:
+		_camera.fov = _target_field_of_view()
+		_fov_initialized = true
+		return
+	var target := _target_field_of_view()
+	var next := lerpf(_camera.fov, target, 1.0 - exp(-RUN_FOV_RESPONSE * maxf(delta, 0.0)))
+	if absf(next - target) <= FOV_SNAP_EPSILON:
+		next = target
+	_camera.fov = next
+
+
+func _process(delta: float) -> void:
+	_update_fov(delta)
 
 
 ## Inverts (or restores) the vertical look direction without changing the limits.
