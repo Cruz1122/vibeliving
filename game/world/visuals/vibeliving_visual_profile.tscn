@@ -59,7 +59,6 @@ environment = SubResource("Environment_1")
 
 [node name="DayNightCycle" type="Node3D" parent="."]
 script = ExtResource("2_day_night")
-shadow_max_distance = 100.0
 
 [node name="Sun" type="DirectionalLight3D" parent="DayNightCycle"]
 transform = Transform3D(0.7071, -0.4407, 0.5529, 0, 0.7819, 0.6233, -0.7071, -0.4407, 0.5529, 0, 20, 0)

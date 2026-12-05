@@ -18,11 +18,18 @@ const SUNRISE_HOUR: float = 6.0
 ## ~0.0083 deg at dawn/dusk, well below the 0.05 deg a rendered frame may jump.
 const SKY_UPDATE_HERTZ: float = 60.0
 const SKY_UPDATE_SECONDS: float = 1.0 / SKY_UPDATE_HERTZ
-## The sun moves 15 deg per game hour, so at 0.5 Hz the shadow aim steps
-## 0.0083 deg at dawn/dusk: far below the visibility threshold. The expensive
-## shadow-map re-render stays off the 1% low while the visible disk is smooth.
+## The sun moves 15 deg per game hour, so at 0.5 Hz the shadow aim steps 1 deg
+## every two real seconds at dawn/dusk; the shadow-edge shift stays small at the
+## street scale, and the 60 Hz visible disk carries the motion. A directional
+## shadow re-render is the expensive part of the cycle, so the aim stays bounded.
 const LIGHT_UPDATE_HERTZ: float = 0.5
 const LIGHT_UPDATE_SECONDS: float = 1.0 / LIGHT_UPDATE_HERTZ
+## The sleep sunrise is a three-second time-lapse over 3-4 game hours. At 0.5 Hz
+## the light would snap tens of degrees, so the aim runs at 20 Hz during the
+## transition (about 1.5 deg per step) and is forced onto the final hour at the
+## end. The burst is bounded to the transition.
+const TRANSITION_LIGHT_UPDATE_HERTZ: float = 20.0
+const TRANSITION_LIGHT_UPDATE_SECONDS: float = 1.0 / TRANSITION_LIGHT_UPDATE_HERTZ
 const MIN_TRANSITION_SECONDS: float = 0.001
 const DEFAULT_HOUR: float = 12.0
 
@@ -114,10 +121,11 @@ func _process(delta: float) -> void:
 func advance(delta: float) -> void:
 	if not is_finite(delta) or delta < 0.0:
 		return
+	var light_period := TRANSITION_LIGHT_UPDATE_SECONDS if _transition_active else LIGHT_UPDATE_SECONDS
 	_light_accumulator += delta
-	var apply_lights := _light_accumulator >= LIGHT_UPDATE_SECONDS
+	var apply_lights := _light_accumulator >= light_period
 	if apply_lights:
-		_light_accumulator = fposmod(_light_accumulator, LIGHT_UPDATE_SECONDS)
+		_light_accumulator = fposmod(_light_accumulator, light_period)
 	_sky_accumulator += delta
 	var apply_sky := _sky_accumulator >= SKY_UPDATE_SECONDS or apply_lights
 	if apply_sky:
@@ -131,8 +139,13 @@ func advance(delta: float) -> void:
 		if t >= 1.0:
 			_transition_active = false
 			_override_active = false
+			var final_hour := _transition_to
 			if is_instance_valid(_clock):
-				_apply_time(_clock.get_hour_float(), true, apply_lights)
+				final_hour = _clock.get_hour_float()
+			# The last transition frame may not have aimed the lights; force the
+			# final hour so the world never wakes with stale shadows.
+			_apply_time(final_hour, true, true)
+			_light_accumulator = 0.0
 		return
 	if _override_active or not is_instance_valid(_clock) or not apply_sky:
 		return

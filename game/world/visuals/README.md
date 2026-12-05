@@ -10,7 +10,7 @@ day/night cycle, so every mounted world gets the same palette.
 |---|---|
 | `vibeliving_visual_profile.tscn` | WorldEnvironment (custom sky, ACES, adjustments, fog) + the `DayNightCycle` with the sun and moon. Instance it once per active scene tree. |
 | `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments, two suns or two moons. |
-| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. The visible sun/moon disk and sky colours update at 60 Hz; the shadow-casting light aim updates at 0.5 Hz, because a directional shadow re-render is the expensive part of the cycle. It also exposes `shadow_max_distance` (default 100 m, clamped to 40-160 m) for both directional lights. |
+| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. The visible sun/moon disk and sky colours update at 60 Hz; the shadow-casting light aim updates at 0.5 Hz (20 Hz during the sleep sunrise), because a directional shadow re-render is the expensive part of the cycle. It also exposes `shadow_max_distance` (default 100 m, clamped to 40-160 m) for both directional lights. |
 | `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent and two procedural star layers. No `TIME`, so it does not force a per-frame radiance rebuild. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |
@@ -73,11 +73,17 @@ from the sleep hour to 08:00, so the player sees 06:00 in gameplay. The static
 The visible sky follows 60 Hz: every rendered frame up to that cap refreshes the
 sun/moon disk direction and all colour uniforms. A 60 Hz step moves the sun
 0.0083 deg at dawn/dusk, well under the 0.05 deg a rendered frame may jump. The
-directional-light aim stays at 0.5 Hz; its 0.0083 deg step is invisible and keeps
-the expensive shadow-map re-render bounded. At a 240 Hz render rate the visible
-sky still updates 60 times per second, not 240. `play_sunrise_transition()` is a
-deliberate three-second time-lapse over 4-14 game hours, so its 60 Hz step is
-larger than the ambient budget; it is still frame-smooth, not a 2 Hz jump.
+directional-light aim stays at 0.5 Hz: 1 deg every two real seconds at
+dawn/dusk, small at the street scale, and it keeps the expensive shadow-map
+re-render bounded. At a 240 Hz render rate the visible sky still updates 60
+times per second, not 240. `play_sunrise_transition()` is a deliberate
+three-second time-lapse over 3-4 game hours, so its 60 Hz step is larger than
+the ambient budget; it is still frame-smooth, not a 2 Hz jump. During the
+transition the light aim rises to 20 Hz (about 1.5 deg per step) and the final
+hour is forced, so shadows follow the time-lapse and never wake stale. A
+headless probe of the 4-8 h transition measured 60 aim updates, a max 0.99 deg
+aim step and a 0.00 deg end error; a 0.5 Hz aim during the same transition
+stepped 39.65 deg and ended 19.2 deg stale.
 
 ## Using it
 

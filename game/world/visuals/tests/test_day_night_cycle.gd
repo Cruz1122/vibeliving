@@ -77,7 +77,7 @@ func _run() -> void:
 	_check_phase_contrast(cycle, sun, moon, environment, sky_material)
 	_check_continuous_motion(cycle, sun, moon, sky_material)
 	_check_clock_binding(cycle, sun, profile)
-	_check_sunrise_transition(cycle)
+	_check_sunrise_transition(cycle, sun)
 
 	profile.queue_free()
 	await process_frame
@@ -340,11 +340,11 @@ func _check_clock_binding(cycle: DayNightCycle, sun: DirectionalLight3D, profile
 	cycle.set_time_of_day(25.0)
 	_assert(is_equal_approx(cycle.get_time_of_day(), 1.0), "the cycle wraps a 25:00 preview to 01:00")
 	cycle.release_time_override()
-	cycle.bind_clock(null)
 	clock.free()
 	cycle.advance(FRAME_SECONDS)
 	_assert(is_equal_approx(cycle.get_time_of_day(), MIDNIGHT_HOUR),
-		"an unbound clock leaves the last reading without an error")
+		"a freed clock leaves the last reading without an error")
+	cycle.bind_clock(null)
 
 
 func _snapshot(
@@ -399,14 +399,29 @@ func _report() -> void:
 	quit(1)
 
 
-func _check_sunrise_transition(cycle: DayNightCycle) -> void:
+func _check_sunrise_transition(cycle: DayNightCycle, sun: DirectionalLight3D) -> void:
+	# The accelerated sunrise must not leave stale shadows: the aim runs at 20 Hz
+	# during the transition and is forced onto the final hour at the end.
+	cycle.set_time_of_day(8.0)
+	var expected_rotation := sun.rotation
 	cycle.set_time_of_day(4.0)
 	cycle.play_sunrise_transition(4.0, 8.0, 2.0)
-	cycle.advance(0.5)
-	var halfway := cycle.get_time_of_day()
-	_assert(halfway > 4.0 and halfway < 8.0, "the sunrise advances between frames")
-	_assert(cycle.is_transition_active(), "the sunrise is still running halfway through")
-	for i in 3:
-		cycle.advance(0.5)
+	var previous_axis := sun.global_transform.basis.z.normalized()
+	var max_light_step := 0.0
+	var halfway_checked := false
+	for frame in 180:
+		cycle.advance(FRAME_SECONDS)
+		var axis := sun.global_transform.basis.z.normalized()
+		max_light_step = maxf(max_light_step, rad_to_deg(previous_axis.angle_to(axis)))
+		previous_axis = axis
+		if not halfway_checked and frame == 29:
+			var halfway := cycle.get_time_of_day()
+			_assert(halfway > 4.0 and halfway < 8.0, "the sunrise advances between frames")
+			_assert(cycle.is_transition_active(), "the sunrise is still running halfway through")
+			halfway_checked = true
+	_assert(max_light_step < 2.5,
+		"the shadow aim follows the accelerated sunrise in bounded steps (max %.2f deg)" % max_light_step)
+	_assert(sun.rotation.is_equal_approx(expected_rotation),
+		"the sunrise leaves the shadow aim on the final hour")
 	_assert(absf(cycle.get_time_of_day() - 8.0) < 0.02, "the sleep transition reaches 08:00")
 	_assert(not cycle.is_transition_active(), "the sleep transition ends")
