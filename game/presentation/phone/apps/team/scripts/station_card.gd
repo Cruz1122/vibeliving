@@ -10,6 +10,7 @@ signal tool_chosen(id: StringName, level: int)
 const Style = preload("res://game/presentation/phone/apps/team/scripts/team_style.gd")
 const ToolIcon = preload("res://game/presentation/phone/apps/team/scripts/tool_icon.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const NO_PENDING := -99
 
 var _entry: Dictionary = {}
@@ -119,16 +120,16 @@ func _on_toggle() -> void:
 
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := Style.box(Style.CARD, 3, Palette.OUTLINE, 16, 12, 14)
+	var style := Style.box(Style.CARD, UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_4)
 	style.shadow_color = Color(0.12, 0.1, 0.17, 0.18)
 	style.shadow_size = 4
 	style.shadow_offset = Vector2(0, 3)
 	add_theme_stylebox_override(&"panel", style)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 6)
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	add_child(column)
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override(&"separation", 12)
+	top.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	column.add_child(top)
 	_icon = ToolIcon.new()
 	_icon.custom_minimum_size = Vector2(54, 54)
@@ -149,7 +150,7 @@ func _build() -> void:
 	_toggle.pressed.connect(_on_toggle)
 	_list = VBoxContainer.new()
 	_list.name = "Tools"
-	_list.add_theme_constant_override(&"separation", 6)
+	_list.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	_list.hide()
 	column.add_child(_list)
 	for level in Style.TOOL_NAMES.size():
@@ -160,21 +161,21 @@ func _build() -> void:
 ## Enviando… / Elegir). The button grows with its content, so long names wrap.
 func _option(level: int) -> Button:
 	var option: Button = Style.button("Tool%d" % level, "", &"plain", null)
-	option.custom_minimum_size = Vector2(0, 76)
+	option.custom_minimum_size = Vector2(0, UiTokens.SPACE_6 * 2 + UiTokens.SPACE_3)
 	option.pressed.connect(_on_option.bind(level))
 	var inner := MarginContainer.new()
 	inner.name = "Inner"
 	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for side in ["left", "right"]:
-		inner.add_theme_constant_override("margin_" + side, 10)
+		inner.add_theme_constant_override("margin_" + side, UiTokens.SPACE_3)
 	for side in ["top", "bottom"]:
-		inner.add_theme_constant_override("margin_" + side, 6)
+		inner.add_theme_constant_override("margin_" + side, UiTokens.SPACE_2)
 	option.add_child(inner)
 	inner.minimum_size_changed.connect(func() -> void:
 		option.custom_minimum_size.y = maxf(76.0, inner.get_combined_minimum_size().y))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 10)
+	row.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_child(row)
 	var icon: Control = ToolIcon.new()
@@ -190,7 +191,7 @@ func _option(level: int) -> Button:
 	texts.add_child(price)
 	_prices.append(price)
 	var state_row := HBoxContainer.new()
-	state_row.add_theme_constant_override(&"separation", 4)
+	state_row.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	state_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texts.add_child(state_row)
 	var check: Control = Style.check_icon(Style.ACCENT)

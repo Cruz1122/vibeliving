@@ -14,6 +14,7 @@ signal reject_pressed(id: StringName)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 ## Text of each state. Unknown states are shown as received, with no actions.
 const STATE_TEXT: Dictionary[StringName, String] = {
 	&"pending": "Por responder", &"negotiating": "En negociación",
@@ -111,17 +112,17 @@ func _press(which: Signal) -> void:
 
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := _box(Color(Palette.PANEL, 0.97), 2, Palette.PANEL_BORDER, 20, 14, 16)
+	var style := _box(Color(Palette.PANEL, 0.97), UiTokens.BORDER, Palette.PANEL_BORDER, UiTokens.RADIUS_L, UiTokens.SPACE_4, UiTokens.SPACE_4)
 	style.shadow_color = Color(0, 0, 0, 0.2)
 	style.shadow_size = 4
 	style.shadow_offset = Vector2(0, 2)
 	add_theme_stylebox_override(&"panel", style)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override(&"separation", 8)
+	box.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	add_child(box)
 
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override(&"separation", 8)
+	top.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	box.add_child(top)
 	var icon := Control.new()
 	icon.name = "Icon"
@@ -130,41 +131,41 @@ func _build() -> void:
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.draw.connect(_draw_icon.bind(icon))
 	top.add_child(icon)
-	var kicker := _label("CAMBIO DE ALCANCE", 16, ACCENT, true)
+	var kicker := _label("CAMBIO DE ALCANCE", UiTokens.CAPTION, ACCENT, true)
 	kicker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kicker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(kicker)
 	var state_pill := PanelContainer.new()
 	state_pill.name = "State"
 	state_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_state_box = _box(Palette.PANEL_BORDER, 0, Palette.PANEL_BORDER, 12, 1, 10)
+	_state_box = _box(Palette.PANEL_BORDER, UiTokens.BORDER_THIN, Palette.PANEL_BORDER, UiTokens.RADIUS_S, UiTokens.SPACE_1, UiTokens.SPACE_2)
 	state_pill.add_theme_stylebox_override(&"panel", _state_box)
-	_state_label = _label("", 16, Palette.TEXT, true)
+	_state_label = _label("", UiTokens.CAPTION, Palette.TEXT, true)
 	state_pill.add_child(_state_label)
 	top.add_child(state_pill)
 
-	_project = _wrapped("", 19, Palette.TEXT_MUTED, true)
+	_project = _wrapped("", UiTokens.CAPTION, Palette.TEXT_MUTED, true)
 	_project.name = "Project"
 	box.add_child(_project)
-	_body = _wrapped("", 20, Palette.TEXT, false)
+	_body = _wrapped("", UiTokens.BODY, Palette.TEXT, false)
 	_body.name = "Body"
 	box.add_child(_body)
 	var terms := VBoxContainer.new()
 	terms.name = "Terms"
-	terms.add_theme_constant_override(&"separation", 2)
+	terms.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	box.add_child(terms)
 	for key in [&"work", &"price", &"esteem"]:
-		var line := _wrapped("", 17, Palette.TEXT_MUTED, false)
+		var line := _wrapped("", UiTokens.CAPTION, Palette.TEXT_MUTED, false)
 		line.name = "Term_%s" % key
 		terms.add_child(line)
 		_terms[key] = line
-	_note = _wrapped("", 17, Palette.TEXT, true)
+	_note = _wrapped("", UiTokens.CAPTION, Palette.TEXT, true)
 	_note.name = "Note"
 	box.add_child(_note)
 
 	_actions = VBoxContainer.new()   # one answer per line: three never fit side by side
 	_actions.name = "Actions"
-	_actions.add_theme_constant_override(&"separation", 8)
+	_actions.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	box.add_child(_actions)
 	_accept = _button("Accept", "Aceptar", false)
 	_negotiate = _button("Negotiate", "Negociar", false)
@@ -178,23 +179,23 @@ func _button(node_name: String, text: String, danger: bool) -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.text = text
-	button.custom_minimum_size = Vector2(0, 48)
+	button.custom_minimum_size = Vector2(0, UiTokens.SPACE_6 + UiTokens.SPACE_5)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.clip_text = true
-	button.add_theme_font_size_override(&"font_size", 20)
+	button.add_theme_font_size_override(&"font_size", UiTokens.BODY)
 	if danger:   # quiet secondary button: the text says what it does, no red
-		button.add_theme_stylebox_override(&"normal", _box(Palette.PANEL_BORDER, 1, Palette.PANEL_BORDER, 14, 6, 6))
-		button.add_theme_stylebox_override(&"hover", _box(Palette.PANEL_BORDER.lightened(0.12), 1, Palette.TEXT_MUTED, 14, 6, 6))
-		button.add_theme_stylebox_override(&"pressed", _box(Palette.PANEL_BORDER.darkened(0.15), 1, Palette.TEXT_MUTED, 14, 6, 6))
-		button.add_theme_stylebox_override(&"disabled", _box(Color(Palette.PANEL_BORDER, 0.5), 1, Palette.PANEL_BORDER, 14, 6, 6))
-	button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), FOCUS_BORDER, Palette.TEXT_MUTED, 14, 6, 6))
+		button.add_theme_stylebox_override(&"normal", _box(Palette.PANEL_BORDER, UiTokens.BORDER_THIN, Palette.PANEL_BORDER, UiTokens.RADIUS_L, UiTokens.SPACE_2, UiTokens.SPACE_2))
+		button.add_theme_stylebox_override(&"hover", _box(Palette.PANEL_BORDER.lightened(0.12), UiTokens.BORDER_THIN, Palette.TEXT_MUTED, UiTokens.RADIUS_L, UiTokens.SPACE_2, UiTokens.SPACE_2))
+		button.add_theme_stylebox_override(&"pressed", _box(Palette.PANEL_BORDER.darkened(0.15), UiTokens.BORDER_THIN, Palette.TEXT_MUTED, UiTokens.RADIUS_L, UiTokens.SPACE_2, UiTokens.SPACE_2))
+		button.add_theme_stylebox_override(&"disabled", _box(Color(Palette.PANEL_BORDER, 0.5), UiTokens.BORDER_THIN, Palette.PANEL_BORDER, UiTokens.RADIUS_L, UiTokens.SPACE_2, UiTokens.SPACE_2))
+	button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), FOCUS_BORDER, Palette.TEXT_MUTED, UiTokens.RADIUS_L, UiTokens.SPACE_2, UiTokens.SPACE_2))
 	_actions.add_child(button)
 	return button
 
 
 ## A sheet with a "+" badge: more work on the same project.
 func _draw_icon(icon: Control) -> void:
-	icon.draw_style_box(_box(Color(0, 0, 0, 0), 2, ACCENT, 4, 0, 0), Rect2(2, 1, 17, 22))
+	icon.draw_style_box(_box(Color(0, 0, 0, 0), UiTokens.BORDER, ACCENT, UiTokens.RADIUS_S, 0, 0), Rect2(2, 1, 17, 22))
 	for i in 3:
 		icon.draw_line(Vector2(6, 7 + i * 5), Vector2(15, 7 + i * 5), ACCENT, 2.0)
 	icon.draw_circle(Vector2(19, 19), 6.5, Palette.PANEL, true, -1.0, true)
