@@ -22,6 +22,7 @@ func _initialize() -> void:
 	await _test_palette()
 	if _failures == 0:
 		print("PASS test_waste_station")
+	await create_timer(0.25).timeout
 	quit(0 if _failures == 0 else 1)
 
 
