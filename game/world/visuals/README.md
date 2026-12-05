@@ -10,7 +10,7 @@ day/night cycle, so every mounted world gets the same palette.
 |---|---|
 | `vibeliving_visual_profile.tscn` | WorldEnvironment (custom sky, ACES, adjustments, fog) + the `DayNightCycle` with the sun and moon. Instance it once per active scene tree. |
 | `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments, two suns or two moons. |
-| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. Sky colours update at 2 Hz; sun/moon shadow transforms update at 0.5 Hz, because a directional shadow re-render is the expensive part of the cycle. |
+| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. The visible sun/moon disk and sky colours update at 60 Hz; the shadow-casting light aim updates at 0.5 Hz, because a directional shadow re-render is the expensive part of the cycle. It also exposes `shadow_max_distance` (default 100 m, clamped to 40-160 m) for both directional lights. |
 | `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent and two procedural star layers. No `TIME`, so it does not force a per-frame radiance rebuild. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |
@@ -45,10 +45,12 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
   and the stars, and drops ambient energy to `0.12` and exposure to `0.68`.
 - Neutral-cool ambient so shadowed sides keep a blue cast, warm sun with
   `shadow_opacity 0.9`. The sun keeps `directional_shadow_mode = 1` (two splits),
-  `max_distance = 40 m`, `split_1 = 0.2`. The moon uses the same two-split
-  setting and is only visible while the sun is down.
-- The sky's radiance cubemap is 32 px and the cycle updates at 2 Hz, so the
-  sky's uniform changes never become a per-frame cost.
+  `max_distance = 100 m` (the profile default; callers may choose 40-160 m),
+  `split_1 = 0.2`. The moon uses the same two-split setting and distance, and is
+  only visible while the sun is down.
+- The sky's radiance cubemap is 32 px and visible uniform updates are capped at
+  60 Hz, so the disk and colours read as continuous without rebuilding the
+  radiance map at the full render rate.
 - Six lamp heads share one additive halo batch and one contact-blob batch; each
   batch is a single draw call. Both live under `StreetProps`, so the model
   playtest map that removes the street props removes them with the props.
@@ -68,6 +70,13 @@ skipped). Sleeping calls `play_sunrise_transition()`, a three-second sunrise
 from the sleep hour to 08:00, so the player sees 06:00 in gameplay. The static
 06:00 contact-sheet shot is still a pinned preview of the same cycle.
 
+The visible sky follows 60 Hz: every rendered frame up to that cap refreshes the
+sun/moon disk direction and all colour uniforms. A 60 Hz step moves the sun
+0.0083 deg at dawn/dusk, well under the 0.05 deg a rendered frame may jump. The
+directional-light aim stays at 0.5 Hz; its 0.0083 deg step is invisible and keeps
+the expensive shadow-map re-render bounded. At a 240 Hz render rate the visible
+sky still updates 60 times per second, not 240.
+
 ## Using it
 
 Instance `vibeliving_visual_profile.tscn` in the scene that owns the world (the
@@ -76,6 +85,12 @@ any later one frees itself in `_ready()`. Do not add a second WorldEnvironment,
 sun or moon by hand. `Environment`, `Sky` and the sky `ShaderMaterial` are
 `resource_local_to_scene`, so a duplicate profile cannot mutate the winner's
 palette before it frees itself.
+
+`VisualProfile.set_shadow_distance(m)` forwards to
+`DayNightCycle.shadow_max_distance`; the cycle clamps the value to 40-160 m and
+writes it to both the sun and the moon. The profile default is 100 m, which
+reaches the far side of the street map. Graphics presets should call it on the
+live profile (group `vibeliving_visual_profile`).
 
 ## Verification
 
@@ -117,10 +132,39 @@ reason glow is off; the additive lamp halos are the cheap substitute.
 
 ## Day/night budget
 
-The cycle runs at 2 Hz and the sky radiance cubemap stays at 32 px, so a uniform
-change costs a small six-face pass instead of a full-resolution one. Two 20 s
-runs at 1920x1080 on the final head gave **354.20 avg / 174.92 1% low** and
-**323.93 / 137.99**, with **309 draw calls** each. The base commit on the same
-host gave **301.14 / 117.52**, **227.61 / 110.82** and **177.70 / 38.59**, so
-the cycle does not regress the benchmark; the tail remains host-load sensitive,
-as noted above.
+The visible sky is capped at 60 Hz and the radiance cubemap stays at 32 px, so a
+uniform change costs a small six-face pass, not a full-resolution rebuild. A
+sky-only probe (profile + camera, 1920x1080, VSync off, GTX 1650, 4 s warmup,
+12 s sample) compared the 2 Hz baseline with this branch:
+
+| Run | Sky updates | avg FPS | p50 ms | p95 ms | p99 ms |
+|---|---|---|---|---|---|
+| base (2 Hz) | 2.0 Hz | 561.2 | 1.54 | 3.74 | 5.18 |
+| this branch (60 Hz) | 60.0 Hz | 568.1 | 1.59 | 3.58 | 4.48 |
+| this branch (60 Hz) | 59.8 Hz | 539.6 | 1.55 | 3.81 | 5.22 |
+| base (2 Hz) | 2.0 Hz | 522.6 | 1.53 | 4.05 | 6.65 |
+
+The 60 Hz cap stays within run-to-run noise of the 2 Hz baseline. The same probe
+with the visible path uncapped (sky updates at the 455-480 FPS render rate)
+averaged 455-480 FPS and pushed p99 to ~10.3 ms, so this branch caps the visible
+path instead of rebuilding the radiance map every frame.
+
+The integrated `model_playtest` benchmark is host-load sensitive: five parallel
+agent suites on this host kept the load average at 7-9 while it ran. Interleaved
+12 s pairs (`taskset -c 4-7`, 4 s warmup, 1920x1080) gave:
+
+| Run | avg FPS | 1% low FPS |
+|---|---|---|
+| base 5 | 190.8 | 83.8 |
+| this branch 5 | 195.2 | 79.2 |
+| this branch 6 | 224.7 | 101.1 |
+| base 6 | 153.6 | 52.0 |
+| base 7 | 208.8 | 101.0 |
+| this branch 7 | 151.4 | 57.2 |
+| median base | 190.8 | 83.8 |
+| median this branch | 195.2 | 79.2 |
+
+The medians are inside host-load noise (avg +2%, 1% low -5%); the spread is the
+busy host, not the cycle. A quieter-host 10 s pair (same scene, `prime-run`)
+gave base **275.0 avg / 98.7 1% low** and this branch **303.8 / 121.1**. The
+144/120 target needs a quiet desktop; report the pair, not a single peak.
