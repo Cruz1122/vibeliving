@@ -19,7 +19,7 @@ const JERSEY: FontFile = preload("res://game/presentation/sawing/assets/fonts/je
 
 const COUNT: int = 5
 const TITLES: Array[String] = ["Taco Express", "Pulso Verde", "Órbita Neón", "Paso de Niebla", "Infernal Resources"]
-const KICKERS: Array[String] = ["LÍNEA 3 · SUBWAY SURFERS", "ARENA ISO 3D", "PLATAFORMAS 3D", "AVENTURA DE NIEBLA", "FPS CORPORATIVO"]
+const KICKERS: Array[String] = ["LÍNEA 3 · RUNNER 3D", "ARENA ISO 3D", "PLATAFORMAS 3D", "AVENTURA DE NIEBLA", "FPS CORPORATIVO"]
 const HINTS: Array[String] = [
 	"A/D o ←/→: carril · Espacio: saltar · S/↓: deslizar",
 	"WASD: mover · El pulso ataca solo · Espacio: impulso",

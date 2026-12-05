@@ -17,7 +17,7 @@ Cada cartucho tiene su propia identidad. El catálogo, el menú y el HUD de jueg
 - Elegir una tarjeta **no** inicia la partida: abre el menú de esa cabina.
 - `Jugar` emite `session_start_requested` y espera `set_session_active(true)` como antes. Mientras espera, Play, Créditos y Volver quedan deshabilitados: la petición ya se emitió y solo la respuesta del dominio la resuelve (`true` inicia, `false` devuelve el menú usable).
 - `Créditos` muestra tres líneas satíricas cortas por cabina; `Volver al menú` regresa.
-- La cabina 0 es `Taco Express` (`taco_subway_runner.gd`): tres carriles, salto y deslizamiento. La cabina 4 es `Infernal Resources` (`waste_doom_game.gd`): FPS con HUD propio dentro del viewport y su propio sol; el sol del showroom se apaga mientras corre y se restaura al salir.
+- La cabina 0 es `Taco Express` (`taco_subway_runner.gd`): tres carriles, salto y deslizamiento. La cabina 4 es `Infernal Resources` (`waste_doom_game.gd`): FPS con HUD propio dentro del viewport y su propio sol; el sol del showroom se apaga mientras corre y se restaura al salir. El nivel usa tres siluetas de enemigo (imp, bruto, jefe) en cuatro instancias; el brief habla de tres tipos, no de tres enemigos totales.
 - `Volver` en el menú regresa al catálogo. En el catálogo, `Esc` o `Salir` cierran la actividad.
 - Terminar una sesión (`set_session_active(false)`) vuelve al menú de la misma cabina para repetir o leer créditos.
 - Sin `enable_tv_catalog()` (playgrounds o montajes antiguos) el menú de la primera cabina es la pantalla inicial; `Jugar` sigue a un clic.
