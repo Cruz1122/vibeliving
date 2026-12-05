@@ -1,19 +1,22 @@
 # World visuals
 
 The shared look for the 3D world. One profile scene owns the sky, ambient light,
-tonemap, environment adjustments and the shadow-casting sun, so every mounted
-world gets the same palette.
+tonemap, environment adjustments, the shadow-casting sun and a continuous
+day/night cycle, so every mounted world gets the same palette.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `vibeliving_visual_profile.tscn` | WorldEnvironment (sky, ACES, adjustments, fog) + shadow-casting sun. Instance it once per active scene tree. |
-| `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments or two suns. |
+| `vibeliving_visual_profile.tscn` | WorldEnvironment (custom sky, ACES, adjustments, fog) + the `DayNightCycle` with the sun and moon. Instance it once per active scene tree. |
+| `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments, two suns or two moons. |
+| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. At most five updates per second. |
+| `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent and two procedural star layers. No `TIME`, so it does not force a per-frame radiance rebuild. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |
 | `positioned_multimesh.gd` | Fills a MultiMesh from world-space positions. Used by the street lamp blobs and halos (one draw call each). |
 | `tests/test_visual_profile.gd` | Headless structure, budget-guard and singleton checks. |
+| `tests/test_day_night_cycle.gd` | Headless phase, continuity, clock-binding and resource-isolation checks. |
 
 ## Renderer contract
 
@@ -34,28 +37,50 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
 
 ## Look
 
-- Golden-hour `ProceduralSkyMaterial`, ACES tonemap at exposure `0.86`, and
-  adjustments `+8%` contrast, `+30%` saturation.
-- Neutral-cool ambient so shadowed sides keep a blue cast, warm sun `1.25` with
-  `shadow_opacity 0.9`.
-- Sun: `directional_shadow_mode = 1` (two splits), `max_distance = 40 m`,
-  `split_1 = 0.2`. Shadow casters fall roughly from 1141 to 1086 draw calls on
-  the benchmark versus the old four-split, 100 m setup.
+- Custom `sky.gdshader`: a zenith-to-horizon gradient, a warm band low on the
+  sun side at dawn/dusk, a sun disk with a tight halo, a moon crescent and two
+  layers of stars. ACES tonemap, adjustments `+8%` contrast, `+30%` saturation.
+- Dawn (06:00) and dusk (18:00) keep the sun near the horizon with warm light;
+  noon raises a white-warm sun to `1.25`; night hides the sun, raises the moon
+  and the stars, and drops ambient energy to `0.12` and exposure to `0.68`.
+- Neutral-cool ambient so shadowed sides keep a blue cast, warm sun with
+  `shadow_opacity 0.9`. The sun keeps `directional_shadow_mode = 1` (two splits),
+  `max_distance = 40 m`, `split_1 = 0.2`. The moon uses the same two-split
+  setting and is only visible while the sun is down.
+- The sky's radiance cubemap is 32 px and the cycle updates at 5 Hz, so the
+  sky's uniform changes never become a per-frame cost.
 - Six lamp heads share one additive halo batch and one contact-blob batch; each
   batch is a single draw call. Both live under `StreetProps`, so the model
   playtest map that removes the street props removes them with the props.
+
+## Day/night cycle
+
+`GameClock.get_hour_float()` returns the continuous wall-clock hour in
+`[0.0, 24.0)`. `session_flow.gd` finds the live profile (group
+`vibeliving_visual_profile`) and calls `bind_clock(session.clock)` once the world
+is mounted, so the cycle follows sleep, `time_scale` and the 04:00 lock without
+a second clock.
+
+`DayNightCycle.set_time_of_day(hour)` pins a reading for tests, screenshots and
+the model viewer; `release_time_override()` returns to the bound clock. The
+`GameClock` contract only visits 08:00 through 04:00 (the 04:00-08:00 span is
+skipped), so a gameplay session never reads 06:00. The 06:00 dawn shot is a
+pinned preview of the same cycle.
 
 ## Using it
 
 Instance `vibeliving_visual_profile.tscn` in the scene that owns the world (the
 street does it). Wrapper scenes may instance it too: the first instance stays and
-any later one frees itself in `_ready()`. Do not add a second WorldEnvironment or
-sun by hand.
+any later one frees itself in `_ready()`. Do not add a second WorldEnvironment,
+sun or moon by hand. `Environment`, `Sky` and the sky `ShaderMaterial` are
+`resource_local_to_scene`, so a duplicate profile cannot mutate the winner's
+palette before it frees itself.
 
 ## Verification
 
 ```sh
 godot --headless --path . -s res://game/world/visuals/tests/test_visual_profile.gd
+godot --headless --path . -s res://game/world/visuals/tests/test_day_night_cycle.gd
 python3 tools/validate_structure.py
 python3 tools/validate_godot.py
 ```
@@ -88,3 +113,12 @@ changes) also favoured this branch: `avg 214.6 / p50 3.83 / p95 8.35` versus
 Glow probe on the same benchmark: enabled at intensity 0.5 it raised draw calls
 `1462 -> 1979` and dropped `avg_fps` to `136.6` (`p50 7.01 ms`). That is the
 reason glow is off; the additive lamp halos are the cheap substitute.
+
+## Day/night budget
+
+The cycle runs at 5 Hz and the sky radiance cubemap stays at 32 px, so a uniform
+change costs a small six-face pass instead of a full-resolution one. One clean
+20 s run at 1920x1080 gave **265.12 avg / 180.93 1% low** with **307 draw calls**;
+a second under load gave **239.85 / 114.34**. The base commit on the same host
+gave **227.61 / 110.82** and **177.70 / 38.59**, so the cycle does not regress
+the benchmark; the tail remains host-load sensitive, as noted above.

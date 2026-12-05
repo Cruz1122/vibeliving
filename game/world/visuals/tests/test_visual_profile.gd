@@ -36,14 +36,29 @@ func _check_profile() -> void:
 	_assert(environment.fog_enabled, "the profile layers cheap depth fog")
 	_assert(not environment.ssao_enabled, "SSAO stays off to protect the frame budget")
 	_assert(not environment.glow_enabled, "the glow pass stays off to protect the frame budget")
-	var sun := profile.get_node_or_null("Sun") as DirectionalLight3D
-	_assert(sun != null, "the profile carries the sun")
+	var sun := profile.get_node_or_null("DayNightCycle/Sun") as DirectionalLight3D
+	_assert(sun != null, "the profile carries the sun under the day/night cycle")
 	if sun != null:
 		_assert(sun.shadow_enabled, "the sun casts real shadows")
 		_assert(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 			"the sun uses two shadow splits instead of four")
 		_assert(sun.directional_shadow_max_distance <= 60.0, "the shadow range is bounded")
 		_assert(sun.light_energy > 1.0, "the sun is strong enough to read")
+	var moon := profile.get_node_or_null("DayNightCycle/Moon") as DirectionalLight3D
+	_assert(moon != null, "the profile carries a moon")
+	if moon != null:
+		_assert(moon.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
+			"the moon also uses two shadow splits")
+	var sky := environment.sky
+	_assert(sky != null, "the environment carries a sky")
+	if sky != null:
+		var sky_material := sky.sky_material as ShaderMaterial
+		_assert(sky_material != null, "the sky uses the custom shader instead of the procedural sky")
+		_assert(sky_material != null and sky_material.shader != null
+			and sky_material.shader.resource_path == "res://game/world/visuals/sky.gdshader",
+			"the sky shader is the shared day/night shader")
+		_assert(sky_material != null and sky_material.get_shader_parameter(&"star_energy") != null,
+			"the sky shader exposes the day/night uniforms")
 	profile.free()
 
 
@@ -52,7 +67,7 @@ func _check_street() -> void:
 	var profile := street.get_node_or_null("VisualProfile")
 	_assert(profile != null, "the street instances the visual profile")
 	_assert(street.get_node_or_null("VisualProfile/WorldEnvironment") != null, "the street gets the profile environment")
-	_assert(street.get_node_or_null("VisualProfile/Sun") != null, "the street gets the profile sun")
+	_assert(street.get_node_or_null("VisualProfile/DayNightCycle/Sun") != null, "the street gets the profile sun")
 	var blobs := street.get_node_or_null("StreetProps/LampContactShadows") as MultiMeshInstance3D
 	_assert(blobs != null, "the street grounds the lamp posts with contact blobs")
 	if blobs != null:

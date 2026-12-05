@@ -1,6 +1,6 @@
 extends Node3D
 ## Mounts the shared VibeLiving look: sky, ambient light, tonemap and the
-## shadow-casting sun.
+## day/night cycle that owns the shadow-casting sun and the moon.
 ##
 ## The profile is deliberately a singleton: a scene may instance it more than once
 ## (for example a world scene that already carries it plus a wrapper scene that

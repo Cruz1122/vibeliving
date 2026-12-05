@@ -1,0 +1,199 @@
+class_name DayNightCycle
+extends Node3D
+## Continuous dawn, day, dusk and night for the shared visual profile.
+##
+## The cycle reads the continuous game hour from [GameClock] and writes the sun,
+## the moon, the ambient light, the fog and the sky shader uniforms. It owns no
+## state that the clock already has: binding a clock makes the session the only
+## source of time (#132).
+##
+## The profile stays cheap: at most ten updates per second, each one scalar math
+## and uniform writes. No array, dictionary or resource is created per update.
+
+const HOURS_PER_DAY: float = 24.0
+const SUNRISE_HOUR: float = 6.0
+const UPDATE_HERTZ: float = 5.0
+const SECONDS_PER_UPDATE: float = 1.0 / UPDATE_HERTZ
+const HOUR_EPSILON: float = 0.0005
+const DEFAULT_HOUR: float = 12.0
+
+const NIGHT_ZENITH := Color(0.04, 0.06, 0.17, 1.0)
+const DAY_ZENITH := Color(0.10, 0.30, 0.68, 1.0)
+const TWILIGHT_ZENITH := Color(0.14, 0.13, 0.32, 1.0)
+
+const NIGHT_HORIZON := Color(0.075, 0.105, 0.21, 1.0)
+const DAY_HORIZON := Color(0.60, 0.76, 0.94, 1.0)
+
+const NIGHT_GROUND := Color(0.03, 0.035, 0.055, 1.0)
+const DAY_GROUND := Color(0.22, 0.20, 0.22, 1.0)
+
+const NIGHT_AMBIENT := Color(0.24, 0.30, 0.52, 1.0)
+const DAY_AMBIENT := Color(0.62, 0.65, 0.74, 1.0)
+const TWILIGHT_AMBIENT := Color(0.96, 0.58, 0.42, 1.0)
+
+const NIGHT_FOG := Color(0.04, 0.065, 0.15, 1.0)
+const DAY_FOG := Color(0.58, 0.68, 0.88, 1.0)
+const TWILIGHT_FOG := Color(0.82, 0.52, 0.42, 1.0)
+
+const SUNRISE_COLOR := Color(1.0, 0.50, 0.30, 1.0)
+const NOON_SUN_COLOR := Color(1.0, 0.94, 0.82, 1.0)
+const MOON_LIGHT_COLOR := Color(0.62, 0.74, 1.0, 1.0)
+const DAWN_TWILIGHT := Color(1.0, 0.55, 0.48, 1.0)
+const DUSK_TWILIGHT := Color(1.0, 0.36, 0.12, 1.0)
+
+const MIN_SUN_ENERGY: float = 0.0
+const PEAK_SUN_ENERGY: float = 1.25
+const PEAK_MOON_ENERGY: float = 0.26
+const NIGHT_AMBIENT_ENERGY: float = 0.12
+const DAY_AMBIENT_ENERGY: float = 0.48
+const NIGHT_EXPOSURE: float = 0.68
+const DAY_EXPOSURE: float = 0.86
+const NIGHT_FOG_DENSITY: float = 0.0026
+const DAY_FOG_DENSITY: float = 0.001
+
+const UP_FALLBACK: Vector3 = Vector3.BACK
+
+@export_range(0.0, 24.0, 0.25) var initial_hour: float = DEFAULT_HOUR
+
+var _clock: GameClock = null
+var _hour: float = DEFAULT_HOUR
+var _accumulator: float = 0.0
+var _override_active: bool = false
+
+@onready var _sun: DirectionalLight3D = get_node_or_null(^"Sun") as DirectionalLight3D
+@onready var _moon: DirectionalLight3D = get_node_or_null(^"Moon") as DirectionalLight3D
+@onready var _environment: Environment = _find_environment()
+@onready var _sky_material: ShaderMaterial = _find_sky_material()
+
+
+func _ready() -> void:
+	_hour = fposmod(initial_hour, HOURS_PER_DAY)
+	_apply_time(_hour, true)
+
+
+func _process(delta: float) -> void:
+	advance(delta)
+
+
+## Advances the bounded update accumulator without waiting for a frame. Tests and
+## screenshot tools use it to move the cycle at a deterministic rate.
+func advance(delta: float) -> void:
+	if not is_finite(delta) or delta < 0.0:
+		return
+	_accumulator += delta
+	if _accumulator < SECONDS_PER_UPDATE:
+		return
+	_accumulator = fposmod(_accumulator, SECONDS_PER_UPDATE)
+	if _override_active or _clock == null:
+		return
+	_apply_time(_clock.get_hour_float())
+
+
+## Makes the cycle follow [param clock]. A null clock keeps the current reading.
+func bind_clock(clock: GameClock) -> void:
+	_clock = clock
+	_override_active = false
+	if _clock != null:
+		_apply_time(_clock.get_hour_float(), true)
+
+
+## Pins a reading for tests and screenshots. [method bind_clock] resumes live
+## time and is the normal path used by the session.
+func set_time_of_day(hour: float) -> void:
+	_override_active = true
+	_apply_time(hour, true)
+
+
+## Drops the pinned reading and returns to the bound clock, if any.
+func release_time_override() -> void:
+	_override_active = false
+	if _clock != null:
+		_apply_time(_clock.get_hour_float(), true)
+
+
+## Current wall-clock hour the cycle is displaying, in [0.0, 24.0).
+func get_time_of_day() -> float:
+	return _hour
+
+
+func _apply_time(hour: float, force: bool = false) -> void:
+	if not is_finite(hour):
+		return
+	var wrapped := fposmod(hour, HOURS_PER_DAY)
+	if not force and absf(wrapped - _hour) < HOUR_EPSILON:
+		return
+	_hour = wrapped
+
+	var sun_phase := (_hour - SUNRISE_HOUR) / HOURS_PER_DAY * TAU
+	var elevation := sin(sun_phase)
+	var sun_direction := Vector3(cos(sun_phase) * 0.94, elevation, 0.36).normalized()
+	var moon_direction := Vector3(-cos(sun_phase) * 0.90, -elevation, 0.45).normalized()
+
+	# 0 at night, 1 in full day. The twilight band peaks at sunrise/sunset and
+	# vanishes after dark, so midnight keeps no warm glow.
+	var day := smoothstep(-0.06, 0.28, elevation)
+	var twilight := exp(-absf(elevation) * 6.5) * smoothstep(-0.50, -0.08, elevation)
+	var star_energy := 1.0 - smoothstep(-0.18, 0.02, elevation)
+	var moon_energy := PEAK_MOON_ENERGY * (1.0 - smoothstep(-0.12, 0.06, elevation))
+
+	var warmth := smoothstep(0.0, 0.55, elevation)
+	var sun_energy := PEAK_SUN_ENERGY * smoothstep(-0.12, 0.18, elevation)
+	var sun_color := SUNRISE_COLOR.lerp(NOON_SUN_COLOR, warmth)
+	var twilight_color := DUSK_TWILIGHT.lerp(DAWN_TWILIGHT, smoothstep(-0.25, 0.25, sun_direction.x))
+
+	var zenith := NIGHT_ZENITH.lerp(DAY_ZENITH, day).lerp(TWILIGHT_ZENITH, twilight * 0.18)
+	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON, day).lerp(twilight_color, twilight * 0.55)
+	var ground := NIGHT_GROUND.lerp(DAY_GROUND, day)
+	var ambient := NIGHT_AMBIENT.lerp(DAY_AMBIENT, day).lerp(TWILIGHT_AMBIENT, twilight * 0.30)
+	var fog_color := NIGHT_FOG.lerp(DAY_FOG, day).lerp(TWILIGHT_FOG, twilight * 0.40)
+
+	if _sun != null:
+		_sun.visible = sun_energy > 0.005
+		_aim_light(_sun, sun_direction)
+		_sun.light_color = sun_color
+		_sun.light_energy = maxf(sun_energy, MIN_SUN_ENERGY)
+
+	if _moon != null:
+		_moon.visible = moon_energy > 0.01
+		_aim_light(_moon, moon_direction)
+		_moon.light_color = MOON_LIGHT_COLOR
+		_moon.light_energy = moon_energy
+
+	if _environment != null:
+		_environment.ambient_light_color = ambient
+		_environment.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, DAY_AMBIENT_ENERGY, day) + twilight * 0.10
+		_environment.fog_light_color = fog_color
+		_environment.fog_density = lerpf(NIGHT_FOG_DENSITY, DAY_FOG_DENSITY, day) + twilight * 0.0006
+		_environment.fog_sky_affect = lerpf(0.08, 0.40, day)
+		_environment.tonemap_exposure = lerpf(NIGHT_EXPOSURE, DAY_EXPOSURE, day)
+
+	if _sky_material != null:
+		_sky_material.set_shader_parameter(&"zenith_color", zenith)
+		_sky_material.set_shader_parameter(&"horizon_color", horizon)
+		_sky_material.set_shader_parameter(&"ground_color", ground)
+		_sky_material.set_shader_parameter(&"sun_direction", sun_direction)
+		_sky_material.set_shader_parameter(&"sun_color", sun_color)
+		_sky_material.set_shader_parameter(&"sun_energy", sun_energy)
+		_sky_material.set_shader_parameter(&"moon_direction", moon_direction)
+		_sky_material.set_shader_parameter(&"moon_energy", moon_energy)
+		_sky_material.set_shader_parameter(&"star_energy", star_energy)
+		_sky_material.set_shader_parameter(&"twilight_color", twilight_color)
+		_sky_material.set_shader_parameter(&"twilight_energy", twilight)
+
+
+## Points a directional light along [param direction], the unit vector from the
+## scene toward the light. Godot lights emit along their local -Z axis.
+func _aim_light(light: DirectionalLight3D, direction: Vector3) -> void:
+	var up := Vector3.UP if absf(direction.dot(Vector3.UP)) < 0.99 else UP_FALLBACK
+	light.look_at(light.global_position - direction, up)
+
+
+func _find_environment() -> Environment:
+	var world_environment := get_parent().get_node_or_null(^"WorldEnvironment") as WorldEnvironment
+	return world_environment.environment if world_environment != null else null
+
+
+func _find_sky_material() -> ShaderMaterial:
+	if _environment == null or _environment.sky == null:
+		return null
+	return _environment.sky.sky_material as ShaderMaterial

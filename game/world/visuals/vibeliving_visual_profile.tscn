@@ -1,21 +1,36 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://game/world/visuals/visual_profile.gd" id="1_profile"]
+[ext_resource type="Script" path="res://game/world/visuals/day_night_cycle.gd" id="2_day_night"]
+[ext_resource type="Shader" path="res://game/world/visuals/sky.gdshader" id="3_sky"]
 
-[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
-sky_top_color = Color(0.16, 0.36, 0.72, 1)
-sky_horizon_color = Color(1, 0.72, 0.48, 1)
-sky_curve = 0.18
-ground_bottom_color = Color(0.18, 0.14, 0.18, 1)
-ground_horizon_color = Color(0.9, 0.62, 0.45, 1)
-ground_curve = 0.08
-sun_angle_max = 22.0
-sun_curve = 0.12
+[sub_resource type="ShaderMaterial" id="SkyMaterial_1"]
+resource_local_to_scene = true
+shader = ExtResource("3_sky")
+shader_parameter/zenith_color = Color(0.1, 0.3, 0.68, 1)
+shader_parameter/horizon_color = Color(0.6, 0.76, 0.94, 1)
+shader_parameter/ground_color = Color(0.22, 0.2, 0.22, 1)
+shader_parameter/gradient_curve = 0.3
+shader_parameter/sun_direction = Vector3(0, 0.9407, 0.3387)
+shader_parameter/sun_color = Color(1, 0.94, 0.82, 1)
+shader_parameter/sun_energy = 1.25
+shader_parameter/moon_direction = Vector3(0, -0.9119, 0.4103)
+shader_parameter/moon_color = Color(0.92, 0.95, 1, 1)
+shader_parameter/moon_energy = 0.0
+shader_parameter/moon_phase = 0.32
+shader_parameter/star_energy = 0.0
+shader_parameter/twilight_color = Color(1, 0.36, 0.12, 1)
+shader_parameter/twilight_energy = 0.0015
+shader_parameter/horizon_glow = 1.0
 
 [sub_resource type="Sky" id="Sky_1"]
+resource_local_to_scene = true
+process_mode = 2
+radiance_size = 0
 sky_material = SubResource("SkyMaterial_1")
 
 [sub_resource type="Environment" id="Environment_1"]
+resource_local_to_scene = true
 background_mode = 2
 sky = SubResource("Sky_1")
 ambient_light_source = 2
@@ -42,9 +57,12 @@ script = ExtResource("1_profile")
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_1")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="DayNightCycle" type="Node3D" parent="."]
+script = ExtResource("2_day_night")
+
+[node name="Sun" type="DirectionalLight3D" parent="DayNightCycle"]
 transform = Transform3D(0.7071, -0.4407, 0.5529, 0, 0.7819, 0.6233, -0.7071, -0.4407, 0.5529, 0, 20, 0)
-light_color = Color(1, 0.86, 0.62, 1)
+light_color = Color(1, 0.94, 0.82, 1)
 light_energy = 1.25
 shadow_enabled = true
 shadow_bias = 0.04
@@ -54,3 +72,17 @@ directional_shadow_mode = 1
 directional_shadow_split_1 = 0.2
 directional_shadow_blend_splits = false
 directional_shadow_max_distance = 40.0
+
+[node name="Moon" type="DirectionalLight3D" parent="DayNightCycle"]
+transform = Transform3D(1, 0, 0, 0, 0.574, 0.819, 0, -0.819, 0.574, 0, 20, 0)
+light_color = Color(0.62, 0.74, 1, 1)
+light_energy = 0.0
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 2.0
+shadow_opacity = 0.55
+directional_shadow_mode = 1
+directional_shadow_split_1 = 0.2
+directional_shadow_blend_splits = false
+directional_shadow_max_distance = 40.0
+visible = false
