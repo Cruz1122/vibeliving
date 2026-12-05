@@ -153,10 +153,14 @@ func _ready() -> void:
 		menu.invert_y_change_requested.connect(_save_preference.bind(&"invert_y"))
 		menu.fullscreen_change_requested.connect(_save_preference.bind(&"fullscreen"))
 		menu.vsync_change_requested.connect(_save_preference.bind(&"vsync"))
-		menu.quality_preset_change_requested.connect(_save_quality_preset)
-		menu.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
-		menu.shadow_distance_change_requested.connect(_save_graphics_preference.bind(&"shadow_distance"))
-		menu.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
+		# The graphics intents belong to the options screen; wire them straight to
+		# the embedded OptionsMenu instead of widening the title/pause contract.
+		var options := _embedded_options(menu)
+		if options != null:
+			options.quality_preset_change_requested.connect(_save_quality_preset)
+			options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
+			options.shadow_distance_change_requested.connect(_save_graphics_preference.bind(&"shadow_distance"))
+			options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
 
 	if physical_displays:
 		_phone_viewport = _device_viewport(Vector2i(480, 960))
@@ -219,6 +223,12 @@ func _mount(scene: PackedScene) -> Control:
 	var ui := scene.instantiate() as Control
 	app.presentation_mount.add_child(ui)
 	return ui
+
+
+## The OptionsMenu each menu scene embeds. The title and the pause only forward the
+## pre-existing options signals; the graphics intents come straight from here.
+func _embedded_options(menu: Control) -> Control:
+	return menu.find_child("OptionsMenu", true, false) as Control
 
 
 func _device_viewport(resolution: Vector2i) -> SubViewport:
@@ -536,10 +546,13 @@ func _apply_preferences() -> void:
 		menu.set_invert_y(invert_y)
 		menu.set_fullscreen(fullscreen)
 		menu.set_vsync(vsync)
-		menu.set_quality_preset(preset)
-		menu.set_msaa(clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X))
-		menu.set_shadow_distance(clampf(shadow_distance, 20.0, 120.0))
-		menu.set_shadow_quality(clampi(shadow_quality, 0, 2))
+		var options := _embedded_options(menu)
+		if options == null:
+			continue
+		options.set_quality_preset(preset)
+		options.set_msaa(clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X))
+		options.set_shadow_distance(clampf(shadow_distance, 20.0, 120.0))
+		options.set_shadow_quality(clampi(shadow_quality, 0, 2))
 	hud.set_ui_scale(scale)
 	_audio.set_subtitles_enabled(subtitles)
 	_phone.reduce_motion = reduced
