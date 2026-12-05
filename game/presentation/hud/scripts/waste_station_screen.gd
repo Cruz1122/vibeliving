@@ -587,7 +587,9 @@ func _update_score() -> void:
 	if _score_label == null:
 		return
 	match _cartridge:
-		0: _score_label.text = _compact_status(_taco.status(), 46)
+		# 56 keeps the three real crash lines and their "R reintentar" segment;
+		# the HUD auto-fit then handles the actual pixel width.
+		0: _score_label.text = _compact_status(_taco.status(), 56)
 		2: _score_label.text = _compact_status(_orbit_game.status(), 46)
 		3: _score_label.text = _compact_status(_fog_game.status(), 32)
 		4: _score_label.text = ""
