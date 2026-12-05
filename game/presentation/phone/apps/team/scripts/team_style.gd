@@ -152,14 +152,15 @@ static func button(node_name: String, text: String, kind: StringName, parent: Co
 	var fill: Color = ACCENT if kind == &"primary" else CARD_SOFT
 	var ink: Color = Color.WHITE if kind == &"primary" else INK
 	var edge: Color = Palette.STRESS_CRITICAL if kind == &"danger" else Palette.OUTLINE
-	node.add_theme_stylebox_override(&"normal", box(fill, UiTokens.BORDER, edge if kind == &"danger" else Palette.OUTLINE, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
-	node.add_theme_stylebox_override(&"hover", box(fill.lightened(0.12), UiTokens.BORDER, edge, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
-	node.add_theme_stylebox_override(&"pressed", box(fill.darkened(0.12), UiTokens.BORDER, edge, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
-	node.add_theme_stylebox_override(&"disabled", box(LOCKED, UiTokens.BORDER, Color(Palette.OUTLINE, 0.45), UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
+	node.add_theme_stylebox_override(&"normal", box(fill, UiTokens.BORDER_THIN, edge if kind == &"danger" else Palette.OUTLINE, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
+	node.add_theme_stylebox_override(&"hover", box(fill.lightened(0.12), UiTokens.BORDER_THIN, edge, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
+	node.add_theme_stylebox_override(&"pressed", box(fill.darkened(0.12), UiTokens.BORDER_THIN, edge, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
+	node.add_theme_stylebox_override(&"disabled", box(LOCKED, UiTokens.BORDER_THIN, Color(Palette.OUTLINE, 0.45), UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
 	node.add_theme_stylebox_override(&"focus", FocusRing.ring(12, true))   # white Crews cards
 	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_hover_pressed_color"]:
 		node.add_theme_color_override(color_name, ink)
 	node.add_theme_color_override(&"font_disabled_color", MUTED)
+	node.add_theme_constant_override(&"outline_size", 1)
 	if parent != null:
 		parent.add_child(node)
 	return node

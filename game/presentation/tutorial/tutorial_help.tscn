@@ -105,3 +105,4 @@ layout_mode = 2
 focus_mode = 0
 mouse_default_cursor_shape = 2
 text = "Entendido · F1"
+theme_override_font_sizes/font_size = 24
