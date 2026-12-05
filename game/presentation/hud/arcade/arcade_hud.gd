@@ -29,6 +29,8 @@ var _status_base: int = 0
 var _score_base: int = 0
 var _hint_base: int = 0
 var _exit_base: int = 0
+var _fit_rects: Dictionary = {}
+var _fit_scale: float = 1.0
 
 
 func _ready() -> void:
@@ -205,58 +207,109 @@ func _layout() -> void:
 	if _cartridge == 4:
 		_hint_base = maxi(int(15.0 * s), 10)
 	_exit_base = maxi(int(float(data.body_size - 4) * s), 9)
+	_fit_rects = _design_rects()
+	_fit_scale = s
+	# Apply the scaled design sizes before placing. Otherwise the first placement
+	# uses the unscaled sizes left by _apply_skin(), grows every control to the
+	# larger minimum, and only a later resize gets it back: the title then sat on
+	# the status line and Órbita's Exit pill left the 960x540 frame.
+	_apply_scaled_sizes()
+	_place_controls(_fit_rects, s)
+	_fit_labels()
+	# Second placement with the fitted sizes: a long status no longer keeps the
+	# label at the width its design-size minimum forced on the first pass.
+	_place_controls(_fit_rects, s)
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _cartridge >= 2 else HORIZONTAL_ALIGNMENT_LEFT
+
+
+func _apply_scaled_sizes() -> void:
+	title_label.add_theme_font_size_override(&"font_size", _title_base)
+	status_label.add_theme_font_size_override(&"font_size", _status_base)
+	score_label.add_theme_font_size_override(&"font_size", _score_base)
+	hint_label.add_theme_font_size_override(&"font_size", _hint_base)
+	exit_button.add_theme_font_size_override(&"font_size", _exit_base)
+
+
+## Design-space frames, one per cabinet. The Fog title's glyphs reach below its
+## 38 px frame, so its status band sits at y=96 instead of y=66 to keep both
+## lines readable.
+func _design_rects() -> Dictionary:
 	match _cartridge:
 		0:
-			_place(title_label, Rect2(48, 42, 540, 62), s)
-			_place(status_label, Rect2(54, 104, 560, 34), s)
-			_place(score_label, Rect2(748, 34, 470, 54), s)
-			_place(hint_label, Rect2(220, 646, 840, 44), s)
-			_place(exit_button, Rect2(1156, 642, 72, 46), s)
+			return {
+				&"title": Rect2(48, 42, 540, 62),
+				&"status": Rect2(54, 104, 560, 34),
+				&"score": Rect2(748, 34, 470, 54),
+				&"hint": Rect2(220, 646, 840, 44),
+				&"exit": Rect2(1156, 642, 72, 46),
+			}
 		1:
-			_place(title_label, Rect2(34, 22, 600, 58), s)
-			_place(status_label, Rect2(36, 86, 320, 34), s)
-			# The live wave line is long: it owns the top strip to the Exit button.
-			_place(score_label, Rect2(360, 86, 860, 34), s)
-			_place(hint_label, Rect2(34, 660, 940, 36), s)
-			_place(exit_button, Rect2(1152, 24, 92, 44), s)
+			return {
+				&"title": Rect2(34, 22, 600, 58),
+				&"status": Rect2(36, 86, 320, 34),
+				# The live wave line is long: it owns the top strip to the Exit button.
+				&"score": Rect2(360, 86, 860, 34),
+				&"hint": Rect2(34, 660, 940, 36),
+				&"exit": Rect2(1152, 24, 92, 44),
+			}
 		2:
-			_place(title_label, Rect2(340, 22, 600, 46), s)
-			_place(status_label, Rect2(340, 72, 600, 30), s)
-			_place(score_label, Rect2(240, 116, 1000, 36), s)
-			# Bottom-right corner, clear of the score line in the top strip.
-			_place(hint_label, Rect2(540, 652, 700, 34), s)
-			_place(exit_button, Rect2(1178, 24, 66, 40), s)
+			return {
+				&"title": Rect2(340, 22, 600, 46),
+				&"status": Rect2(340, 72, 600, 30),
+				&"score": Rect2(240, 116, 1000, 36),
+				# Bottom-right corner, clear of the score line in the top strip.
+				&"hint": Rect2(540, 652, 700, 34),
+				&"exit": Rect2(1178, 24, 66, 40),
+			}
 		3:
-			_place(title_label, Rect2(392, 24, 496, 38), s)
-			_place(status_label, Rect2(392, 66, 496, 28), s)
-			_place(score_label, Rect2(840, 648, 400, 34), s)
-			_place(hint_label, Rect2(140, 650, 700, 34), s)
-			_place(exit_button, Rect2(1158, 22, 84, 38), s)
+			return {
+				&"title": Rect2(392, 24, 496, 38),
+				&"status": Rect2(392, 96, 496, 28),
+				&"score": Rect2(840, 648, 400, 34),
+				&"hint": Rect2(140, 650, 700, 34),
+				&"exit": Rect2(1158, 22, 84, 38),
+			}
 		_:
 			# The Doom HUD lives inside the viewport and owns the top-left room
 			# readout, the top-right counters and the whole bottom bar. The generic
 			# chrome sits in the empty top-centre band, between those columns.
-			_place(title_label, Rect2(392, 0, 560, 58), s)
-			_place(status_label, Rect2(392, 62, 430, 20), s)
-			_place(score_label, Rect2(392, 62, 430, 20), s)
-			_place(hint_label, Rect2(392, 64, 540, 22), s)
-			_place(exit_button, Rect2(1020, 4, 100, 32), s)
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _cartridge >= 2 else HORIZONTAL_ALIGNMENT_LEFT
-	_fit_labels()
+			return {
+				&"title": Rect2(392, 0, 560, 58),
+				&"status": Rect2(392, 62, 430, 20),
+				&"score": Rect2(392, 62, 430, 20),
+				&"hint": Rect2(392, 64, 540, 22),
+				&"exit": Rect2(1020, 4, 100, 32),
+			}
 
 
-## Restores every design size and shrinks the labels whose live text would be
-## clipped by its frame. Called on resize and whenever the score/hint text
-## changes, so long status lines stay readable at 960x540.
+func _place_controls(rects: Dictionary, s: float) -> void:
+	_place(title_label, rects[&"title"], s)
+	_place(status_label, rects[&"status"], s)
+	_place(score_label, rects[&"score"], s)
+	_place(hint_label, rects[&"hint"], s)
+	_place(exit_button, rects[&"exit"], s)
+
+
+## Restores every scaled design size and shrinks the labels whose live text would
+## be clipped. Widths are the intended design frames, not the possibly grown
+## Control.size, so a long status cannot keep a label oversized.
 func _fit_labels() -> void:
-	_fit_label(title_label, _title_base)
-	_fit_label(status_label, _status_base)
-	_fit_label(score_label, _score_base)
-	_fit_label(hint_label, _hint_base)
-	_fit_label(exit_button, _exit_base)
+	_fit_label(title_label, _title_base, _intended_width(&"title", title_label))
+	_fit_label(status_label, _status_base, _intended_width(&"status", status_label))
+	_fit_label(score_label, _score_base, _intended_width(&"score", score_label))
+	_fit_label(hint_label, _hint_base, _intended_width(&"hint", hint_label))
+	# "Salir" is short. Let the button keep the intrinsic width its stylebox
+	# needs; the screen-edge test guards that it stays inside the TV.
+	_fit_label(exit_button, _exit_base, exit_button.size.x)
 
 
-func _fit_label(label: Control, max_size: int) -> void:
+func _intended_width(key: StringName, control: Control) -> float:
+	if _fit_rects.has(key) and _fit_scale > 0.0:
+		return (_fit_rects[key] as Rect2).size.x * _fit_scale
+	return control.size.x
+
+
+func _fit_label(label: Control, max_size: int, available_width: float) -> void:
 	if max_size <= 0:
 		return
 	var text := str(label.get("text"))
@@ -265,11 +318,11 @@ func _fit_label(label: Control, max_size: int) -> void:
 			label.add_theme_font_size_override(&"font_size", max_size)
 		return
 	var font := label.get_theme_font(&"font")
-	if font == null or label.size.x <= 1.0:
+	if font == null or available_width <= 1.0:
 		return
 	var fitted := max_size
 	while fitted > 9 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			fitted).x > label.size.x:
+			fitted).x > available_width:
 		fitted -= 1
 	if label.get_theme_font_size(&"font_size") != fitted:
 		label.add_theme_font_size_override(&"font_size", fitted)
