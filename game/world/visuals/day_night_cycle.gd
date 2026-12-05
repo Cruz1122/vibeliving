@@ -7,20 +7,31 @@ extends Node3D
 ## state that the clock already has: binding a clock makes the session the only
 ## source of time (#132).
 ##
-## The profile stays cheap: sky colours update twice per second and the sun/moon
-## shadow transforms every two seconds; no array, dictionary or resource is
-## created per update. The split keeps the shadow-map re-render off the 1% low.
+## The visible sky (sun/moon disk and colours) updates at 60 Hz so dawn and dusk
+## read as continuous; only the directional-light aim, which re-renders the
+## shadow map, stays on a bounded cadence. No array, dictionary or resource is
+## created per update.
 
 const HOURS_PER_DAY: float = 24.0
 const SUNRISE_HOUR: float = 6.0
-const UPDATE_HERTZ: float = 2.0
-const SECONDS_PER_UPDATE: float = 1.0 / UPDATE_HERTZ
-## The sun/moon transform and its shadow map update less often than the sky
-## colours; a directional shadow re-render is the expensive part of the cycle.
+## 60 Hz is the smooth end of the 30-60 Hz target. One step moves the sun
+## ~0.0083 deg at dawn/dusk, well below the 0.05 deg a rendered frame may jump.
+const SKY_UPDATE_HERTZ: float = 60.0
+const SKY_UPDATE_SECONDS: float = 1.0 / SKY_UPDATE_HERTZ
+## The sun moves 15 deg per game hour, so at 0.5 Hz the shadow aim steps
+## 0.0083 deg at dawn/dusk: far below the visibility threshold. The expensive
+## shadow-map re-render stays off the 1% low while the visible disk is smooth.
 const LIGHT_UPDATE_HERTZ: float = 0.5
 const LIGHT_UPDATE_SECONDS: float = 1.0 / LIGHT_UPDATE_HERTZ
-const HOUR_EPSILON: float = 0.0005
+const MIN_TRANSITION_SECONDS: float = 0.001
 const DEFAULT_HOUR: float = 12.0
+
+## Directional shadow draw distance shared by the sun and the moon. The profile
+## default reaches the far side of the street map; graphics presets choose the
+## actual value within the documented bounds.
+const DEFAULT_SHADOW_MAX_DISTANCE: float = 100.0
+const MIN_SHADOW_MAX_DISTANCE: float = 40.0
+const MAX_SHADOW_MAX_DISTANCE: float = 160.0
 
 const NIGHT_ZENITH := Color(0.04, 0.06, 0.17, 1.0)
 const DAY_ZENITH := Color(0.10, 0.30, 0.68, 1.0)
@@ -62,16 +73,23 @@ const DAY_FOG_DENSITY: float = 0.001
 const UP_FALLBACK: Vector3 = Vector3.BACK
 
 @export_range(0.0, 24.0, 0.25) var initial_hour: float = DEFAULT_HOUR
+## Draw distance for both directional shadows. Assigning it applies the value to
+## the sun and the moon; out-of-range values are clamped, not rejected, so a
+## graphics preset can never disable shadows by passing a negative number.
+@export_range(40.0, 160.0, 1.0) var shadow_max_distance: float = DEFAULT_SHADOW_MAX_DISTANCE:
+	set(value):
+		shadow_max_distance = clampf(value, MIN_SHADOW_MAX_DISTANCE, MAX_SHADOW_MAX_DISTANCE)
+		_apply_shadow_distance()
 
 var _clock: GameClock = null
 var _hour: float = DEFAULT_HOUR
-var _accumulator: float = 0.0
 var _override_active: bool = false
 var _transition_active: bool = false
 var _transition_elapsed: float = 0.0
 var _transition_duration: float = 0.0
 var _transition_from: float = 0.0
 var _transition_to: float = 0.0
+var _sky_accumulator: float = 0.0
 var _light_accumulator: float = 0.0
 
 @onready var _sun: DirectionalLight3D = get_node_or_null(^"Sun") as DirectionalLight3D
@@ -82,6 +100,7 @@ var _light_accumulator: float = 0.0
 
 func _ready() -> void:
 	_hour = fposmod(initial_hour, HOURS_PER_DAY)
+	_apply_shadow_distance()
 	_apply_time(_hour, true)
 
 
@@ -89,31 +108,34 @@ func _process(delta: float) -> void:
 	advance(delta)
 
 
-## Advances the bounded update accumulator without waiting for a frame. Tests and
-## screenshot tools use it to move the cycle at a deterministic rate.
+## Applies the visible sky at 60 Hz and the shadow aim on a bounded cadence.
+## Tests and screenshot tools call it to move the cycle at a deterministic rate;
+## [method _process] calls it once per rendered frame.
 func advance(delta: float) -> void:
 	if not is_finite(delta) or delta < 0.0:
 		return
-	_accumulator += delta
-	if _accumulator < SECONDS_PER_UPDATE:
-		return
-	_accumulator = fposmod(_accumulator, SECONDS_PER_UPDATE)
+	_light_accumulator += delta
+	var apply_lights := _light_accumulator >= LIGHT_UPDATE_SECONDS
+	if apply_lights:
+		_light_accumulator = fposmod(_light_accumulator, LIGHT_UPDATE_SECONDS)
+	_sky_accumulator += delta
+	var apply_sky := _sky_accumulator >= SKY_UPDATE_SECONDS or apply_lights
+	if apply_sky:
+		_sky_accumulator = fposmod(_sky_accumulator, SKY_UPDATE_SECONDS)
 	if _transition_active:
-		_transition_elapsed += SECONDS_PER_UPDATE
-		var t := clampf(_transition_elapsed / maxf(_transition_duration, SECONDS_PER_UPDATE), 0.0, 1.0)
-		_apply_time(lerpf(_transition_from, _transition_to, t), true, true)
+		_transition_elapsed += delta
+		if not apply_sky:
+			return
+		var t := clampf(_transition_elapsed / maxf(_transition_duration, MIN_TRANSITION_SECONDS), 0.0, 1.0)
+		_apply_time(lerpf(_transition_from, _transition_to, t), true, apply_lights)
 		if t >= 1.0:
 			_transition_active = false
 			_override_active = false
 			if is_instance_valid(_clock):
-				_apply_time(_clock.get_hour_float(), true)
+				_apply_time(_clock.get_hour_float(), true, apply_lights)
 		return
-	if _override_active or not is_instance_valid(_clock):
+	if _override_active or not is_instance_valid(_clock) or not apply_sky:
 		return
-	_light_accumulator += SECONDS_PER_UPDATE
-	var apply_lights := _light_accumulator >= LIGHT_UPDATE_SECONDS
-	if apply_lights:
-		_light_accumulator = fposmod(_light_accumulator, LIGHT_UPDATE_SECONDS)
 	_apply_time(_clock.get_hour_float(), false, apply_lights)
 
 
@@ -134,8 +156,8 @@ func set_time_of_day(hour: float) -> void:
 
 ## Plays a short sunrise over the sky while the clock is already at the new day.
 ## The session calls it after sleep so the player actually sees dawn at 06:00,
-## even though the workday clock wakes at 08:00. The geometry and sky uniforms
-## update at the cycle rate; the transition is over in a few seconds.
+## even though the workday clock wakes at 08:00. The transition follows the
+## frame rate so the sunrise is smooth; it is over in a few seconds.
 func play_sunrise_transition(from_hour: float, to_hour: float, duration: float = 3.0) -> void:
 	if not is_finite(from_hour) or not is_finite(to_hour) or duration <= 0.0:
 		return
@@ -145,7 +167,7 @@ func play_sunrise_transition(from_hour: float, to_hour: float, duration: float =
 		finish += HOURS_PER_DAY
 	_transition_from = start
 	_transition_to = finish
-	_transition_duration = maxf(duration, SECONDS_PER_UPDATE)
+	_transition_duration = maxf(duration, MIN_TRANSITION_SECONDS)
 	_transition_elapsed = 0.0
 	_transition_active = true
 	_override_active = true
@@ -174,7 +196,7 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true) ->
 	if not is_finite(hour):
 		return
 	var wrapped := fposmod(hour, HOURS_PER_DAY)
-	if not force and absf(wrapped - _hour) < HOUR_EPSILON:
+	if not force and wrapped == _hour:
 		return
 	_hour = wrapped
 
@@ -246,6 +268,16 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true) ->
 func _aim_light(light: DirectionalLight3D, direction: Vector3) -> void:
 	var up := Vector3.UP if absf(direction.dot(Vector3.UP)) < 0.99 else UP_FALLBACK
 	light.look_at(light.global_position - direction, up)
+
+
+## Applies [member shadow_max_distance] to both directional lights. Safe before
+## the lights are ready; [method _ready] applies it again after they exist.
+func _apply_shadow_distance() -> void:
+	var distance := clampf(shadow_max_distance, MIN_SHADOW_MAX_DISTANCE, MAX_SHADOW_MAX_DISTANCE)
+	if is_instance_valid(_sun):
+		_sun.directional_shadow_max_distance = distance
+	if is_instance_valid(_moon):
+		_moon.directional_shadow_max_distance = distance
 
 
 func _find_environment() -> Environment:

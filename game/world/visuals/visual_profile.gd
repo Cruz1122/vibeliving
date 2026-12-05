@@ -39,6 +39,15 @@ func bind_clock(clock: GameClock) -> void:
 		cycle.bind_clock(clock)
 
 
+## Sets the shared directional shadow draw distance on the cycle. The cycle
+## clamps it to its documented range and applies it to both the sun and moon, so
+## graphics presets can scale shadow range from one call.
+func set_shadow_distance(distance: float) -> void:
+	var cycle := get_node_or_null(^"DayNightCycle") as DayNightCycle
+	if cycle != null:
+		cycle.shadow_max_distance = distance
+
+
 ## The oldest live profile owns the look. Creation order is stable even when two
 ## profiles enter the tree in the same frame, and queued nodes are skipped so a
 ## replacement in the same frame is not left without a profile.
