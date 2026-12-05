@@ -62,9 +62,23 @@ python3 tools/validate_godot.py
 ```
 
 Frame-budget note: nested SubViewports (title room, waste-station display,
-viewmodel display) make the shared benchmark fluctuate by hundreds of draw calls
-between runs. A controlled A/B that disables those viewports is the reliable
-signal for this profile; it showed the after build at `avg 214.6 FPS / p50
-3.83 ms / p95 8.35 ms` versus `avg 175.1 / p50 4.91 / p95 9.88` before, with the
-same scene content. The full benchmark's p95 moved `8.55 -> 8.88 ms` (+3.9%,
-inside the 5% budget) and the 1% low moved `88.7 -> 94.1 FPS` (+6%).
+viewmodel display) make a single benchmark run fluctuate by hundreds of draw
+calls and by 100+ FPS. Interleaved A/B runs (three pairs, base commit then this
+branch, 20 s sample, 6 s warmup, the shared `tools/benchmark_fps.gd` command)
+gave these medians:
+
+| Metric | Base 4eb9307 | This branch |
+|---|---|---|
+| `avg_fps` | 217.6 | **263.8** |
+| `1% low FPS` | 92.5 | **114.0** |
+| `p50_frame_ms` | 3.77 | **3.38** |
+| `p95_frame_ms` | 9.03 | **6.03** |
+| `avg_draw_calls` | 1183.7 | **1088.0** |
+
+The after build is lower on every metric. A controlled A/B that disables the
+nested viewports (so only the world profile changes) also favoured this branch:
+`avg 214.6 / p50 3.83 / p95 8.35` versus `175.1 / 4.91 / 9.88`.
+
+Glow probe on the same benchmark: enabled at intensity 0.5 it raised draw calls
+`1462 -> 1979` and dropped `avg_fps` to `136.6` (`p50 7.01 ms`). That is the
+reason glow is off; the additive lamp halos are the cheap substitute.
