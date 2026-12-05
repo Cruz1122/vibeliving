@@ -45,6 +45,7 @@ var _open_tween: Tween
 @onready var _options_button: Button = %OptionsButton
 @onready var _quit: Button = %QuitButton
 @onready var _quit_warning: Label = %QuitWarning
+@onready var _hints: Control = $Hints
 
 
 func _ready() -> void:
@@ -67,6 +68,7 @@ func _ready() -> void:
 	_options.vsync_change_requested.connect(vsync_change_requested.emit)
 	visibility_changed.connect(_on_visibility_changed)
 	show_main()
+	_wire_focus_row()
 	if visible:
 		_play_entrance()
 
@@ -76,6 +78,7 @@ func show_main() -> void:
 	var from_options: bool = _options.visible
 	_options.hide()
 	_main.show()
+	_hints.show()
 	if is_visible_in_tree():
 		var target: Button = _options_button if from_options else _resume
 		target.grab_focus.call_deferred()
@@ -84,6 +87,7 @@ func show_main() -> void:
 ## Opens the embedded options screen.
 func show_options() -> void:
 	_main.hide()
+	_hints.hide()
 	_options.show()
 
 
@@ -152,6 +156,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if wants_back:
 		get_viewport().set_input_as_handled()
 		resume_requested.emit()
+
+
+## The three actions form one horizontal row; left/right wrap at both ends.
+func _wire_focus_row() -> void:
+	var row: Array[Button] = [_resume, _options_button, _quit]
+	for i in row.size():
+		row[i].focus_neighbor_left = row[i].get_path_to(row[(i - 1 + row.size()) % row.size()])
+		row[i].focus_neighbor_right = row[i].get_path_to(row[(i + 1) % row.size()])
+		row[i].focus_neighbor_top = NodePath()
+		row[i].focus_neighbor_bottom = NodePath()
 
 
 ## The warning is always on screen (muted); selecting Salir brightens it.

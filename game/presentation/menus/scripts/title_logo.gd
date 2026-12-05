@@ -1,14 +1,15 @@
 extends Control
-## "VibeLiving" logo: letters laid on a gentle arch, with a chunky extruded shadow,
-## thick dark outline, a bevel highlight, a per-letter wave, a shine sweep and
-## pulsing yellow sparks (GCD title mockup, with more life). Decorative only.
+## "VibeLiving" wordmark: a clean, near-white word with a single brand-yellow
+## accent on "Living". It can still arch, extrude and sweep, but every heavy
+## effect is optional and off for the PS5-like start/pause chrome: flat letters,
+## no outline, no sparks, no shine. Decorative only.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const FONT_FILE: FontFile = preload("res://game/presentation/menus/assets/fonts/fredoka_variable.ttf")
 const SHINE_SHADER: Shader = preload("res://game/presentation/menus/assets/shaders/logo_shine.gdshader")
 
-const VIBE_COLOR := Color(1.0, 0.973, 0.925)   # cream white
-const LIVING_COLOR := Palette.BRAND_YELLOW      # FFC629
+const VIBE_COLOR := Color(0.949, 0.961, 0.98)   # near-white
+const LIVING_COLOR := Palette.BRAND_YELLOW      # FFC629, single warm accent
 const INK := Palette.OUTLINE                     # 1F192A
 
 @export var first_word: String = "Vibe"
@@ -61,6 +62,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if reduce_motion:
 		return
+	if wave_height <= 0.0 and shine_period <= 0.0 and not show_sparks:
+		return  # Fully static wordmark: no per-frame redraw.
 	_t += delta
 	queue_redraw()
 
@@ -131,31 +134,37 @@ func _draw() -> void:
 			var local := Vector2(-g["width"] * 0.5, 0.0)
 			match pass_index:
 				0:
-					for step in range(int(depth), 0, -2):
-						draw_set_transform(pos + Vector2(0, step), tilt)
-						draw_char_outline(_font, local, g["char"], font_size, outline_size, INK)
+					if depth > 0.0:
+						for step in range(int(depth), 0, -2):
+							draw_set_transform(pos + Vector2(0, step), tilt)
+							draw_char_outline(_font, local, g["char"], font_size, maxi(outline_size, 2), INK)
 				1:
-					draw_set_transform(pos, tilt)
-					var glow: float = _shine_amount(u, shine)
-					if glow > 0.0:
-						# Warm halo around the letters the light is passing over.
-						draw_char_outline(_font, local, g["char"], font_size, outline_size + 26, Color(1.0, 0.95, 0.7, 0.45 * glow))
-					draw_char_outline(_font, local, g["char"], font_size, outline_size, INK)
+					if outline_size > 0:
+						draw_set_transform(pos, tilt)
+						var glow: float = _shine_amount(u, shine)
+						if glow > 0.0:
+							# Warm halo around the letters the light is passing over.
+							draw_char_outline(_font, local, g["char"], font_size, outline_size + 26, Color(1.0, 0.95, 0.7, 0.45 * glow))
+						draw_char_outline(_font, local, g["char"], font_size, outline_size, INK)
 				2:
 					var fill: Color = g["color"]
 					fill = fill.lerp(Color.WHITE, _shine_amount(u, shine) * 0.25)
 					draw_set_transform(pos, tilt)
-					draw_char(_font, local + Vector2(0, 5), g["char"], font_size, fill.darkened(0.22))
+					if depth > 0.0:
+						draw_char(_font, local + Vector2(0, 5), g["char"], font_size, fill.darkened(0.22))
 					draw_char(_font, local, g["char"], font_size, fill)
 	draw_set_transform(Vector2.ZERO)
 
 
-## [position, tilt] of glyph [param i] on the arch, including the wave.
+## [position, tilt] of glyph [param i] on the arch, including the wave. The
+## horizontal position is linear, so a straight logo (arc_degrees = 0) still
+## lays its letters side by side instead of stacking them.
 func _glyph_pose(i: int, origin: Vector2, radius: float, arc: float) -> Array:
 	var u: float = _glyphs[i]["center_x"] / _text_width
 	var theta: float = (u - 0.5) * arc
+	var sag: float = radius * (1.0 - cos(theta)) if arc > 0.0001 else 0.0
 	var bob: float = 0.0 if reduce_motion else sin(_t * 2.4 - i * 0.55) * wave_height
-	var pos := origin + Vector2(radius * sin(theta), radius * (1.0 - cos(theta)) + bob)
+	var pos := origin + Vector2((u - 0.5) * _text_width, sag + bob)
 	var tilt: float = theta + (0.0 if reduce_motion else sin(_t * 1.7 + i) * 0.015)
 	return [pos, tilt]
 
