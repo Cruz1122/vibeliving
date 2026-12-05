@@ -230,7 +230,7 @@ func _draw_game_over() -> void:
 	_text_center(Vector2(480, 306), "Motivo: bajo rendimiento existencial.", 12, MUTED)
 	_text_center(Vector2(480, 360), "BAJAS %d/%d · SECRETO %s" % [
 		game.get_kills(), game.get_enemy_count(), "SÍ" if game.is_secret_found() else "NO"], 13, GOLD)
-	_text_center(Vector2(480, 396), "R: reintentar   ·   C/Enter: créditos", 18, INK)
+	_text_center(Vector2(480, 396), "R: reintentar   ·   C/Enter/clic: créditos", 18, INK)
 	_text_center(Vector2(480, 424), "El sindicato no responde.", 10, MUTED)
 
 

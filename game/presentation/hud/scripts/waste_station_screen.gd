@@ -315,11 +315,17 @@ func _process(delta: float) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if _view != VIEW_PLAYING:
 		return
-	if _cartridge == 4 and _doom.is_credits_visible() and event is InputEventMouseButton:
+	if _cartridge == 4 and event is InputEventMouseButton:
 		var modal_click := event as InputEventMouseButton
 		if modal_click.button_index == MOUSE_BUTTON_LEFT and modal_click.pressed:
-			# Mouse players need a way back from the diegetic credits screen.
-			_doom.show_credits(false)
+			if _doom.is_credits_visible():
+				# Mouse players need a way back from the diegetic credits screen.
+				_doom.show_credits(false)
+			elif _doom.is_victory() or _doom.is_game_over():
+				# The victory/game-over text advertises "clic: créditos".
+				_doom.show_credits(true)
+			else:
+				_doom.shoot()
 			accept_event()
 			return
 	if _cartridge == 4 and event is InputEventMouseMotion and _mouse_look:
@@ -473,7 +479,7 @@ func _hint_text() -> String:
 		if _doom.is_credits_visible():
 			return "Enter/C/clic: volver · Esc: cerrar créditos"
 		if _doom.is_victory() or _doom.is_game_over():
-			return "R: reiniciar · C/Enter: créditos · Esc: salir"
+			return "R: reiniciar · C/Enter/clic: créditos · Esc: salir"
 	return Cabinet.hint(_cartridge)
 
 
