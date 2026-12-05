@@ -14,10 +14,10 @@ border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.235, 0.204, 0.302, 1)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
 
 [node name="HudLockNotice" type="PanelContainer"]
 anchors_preset = 5
@@ -35,7 +35,7 @@ script = ExtResource("1_notice")
 [node name="Row" type="HBoxContainer" parent="."]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 16
 
 [node name="Icon" type="Control" parent="Row"]
 custom_minimum_size = Vector2(64, 64)
@@ -50,6 +50,7 @@ color = Color(0.792, 0.765, 0.851, 1)
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
+theme_override_constants/separation = 4
 
 [node name="Title" type="Label" parent="Row/Texts"]
 layout_mode = 2

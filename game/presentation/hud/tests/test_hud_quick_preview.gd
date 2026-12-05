@@ -143,7 +143,7 @@ func _test_framing_any_scale() -> void:
 		var depth: float = (-camera.global_position).dot(-camera.global_transform.basis.z)
 		_check(camera.near < depth - radius and camera.far > depth + radius, "%s: not clipped by the near or far plane" % label)
 		radii.append(radius)
-		_check(not slot.is_selected() and slot.size.y <= 140.5, "%s: the preview does not grow the slot (%s)" % [label, slot.size])
+		_check(not slot.is_selected() and slot.size.y <= 152.5, "%s: the preview does not grow the slot (%s)" % [label, slot.size])
 	_check(is_equal_approx(radii[0], radii[1]), "both models are shown the same size (%s)" % [radii])
 	hud.free()
 

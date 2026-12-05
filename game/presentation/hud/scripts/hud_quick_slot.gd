@@ -8,10 +8,11 @@ extends PanelContainer
 ## and no SubViewport exists, so only occupied slots render.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
-const SIZE := Vector2(140, 140)
-const CORNER: int = 14
-const PADDING: float = 8.0
+const SIZE := Vector2(152, 152)
+const CORNER: int = UiTokens.RADIUS_L
+const PADDING: float = UiTokens.SPACE_3
 const BORDER: int = 2
 const EMPTY_ALPHA: float = 0.45
 ## Fallbacks used until the HUD applies its style.

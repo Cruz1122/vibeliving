@@ -14,7 +14,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Seconds a bar takes to animate to a new value.
 @export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
 ## Size of the percentage drawn inside each bar.
-@export_range(10, 40, 1) var percent_font_size: int = 20
+@export_range(10, 40, 1) var percent_font_size: int = 24
 ## Turns off every moving effect (dopamine iridescence, aurora flow, waves, chromatic
 ## aberration, stress pulse, eyelids, dopamine flash at 100 %, rumination shine,
 ## sparkles, spinning models).
