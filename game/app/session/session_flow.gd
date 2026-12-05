@@ -418,6 +418,7 @@ func _mount_world() -> void:
 	_player_camera.add_child(_viewmodel)
 	_viewmodel.hide()
 	_viewmodel.action_finished.connect(_on_viewmodel_action)
+	_viewmodel.throw_finished.connect(_on_viewmodel_throw_finished)
 	_audio.bind_avatar(_player)
 	_player.global_transform = (_world.get_node("Spawn") as Marker3D).global_transform
 	_player.velocity = Vector3.ZERO
@@ -575,6 +576,13 @@ func _set_view(view: View) -> void:
 		if view == View.WORLD:
 			_sync_quick_viewmodel()
 		elif view != View.CONSOLE_GESTURE and not (physical_displays and view in [View.PHONE, View.WASTE_STATION]):
+			# Equipping hands frees the model that would emit throw_finished,
+			# so an in-flight throw is completed before the view changes.
+			if _viewmodel.is_throwing():
+				_finish_consumable()
+			elif _inventory.discard_empty_consumables():
+				_refresh_quick_inventory()
+				hud.set_selected_quick_slot(&"")
 			_viewmodel.equip(&"hands")
 			_viewmodel.hide()
 	session.clock.set_process(hud.visible or view in [View.PHONE, View.WASTE_STATION])
@@ -587,6 +595,10 @@ func _resume() -> void:
 
 func _open_phone() -> void:
 	_set_view(View.PHONE)
+	# Physical displays keep the viewmodel when entering PHONE, so the guard
+	# inside _set_view does not run for them.
+	if _viewmodel.is_throwing():
+		_finish_consumable()
 	if physical_displays:
 		var equipped: StringName = _viewmodel.get_equipped_item()
 		if equipped.begins_with("phone_"):
@@ -761,6 +773,12 @@ func _sell_item(asset_id: StringName) -> void:
 func _on_quick_slot(slot: StringName) -> void:
 	if _view != View.WORLD:
 		return
+	# A throw interrupted by switching slots must still discard its empty
+	# instance; finish it before equipping whatever the player selected.
+	if _viewmodel.is_throwing():
+		_finish_consumable()
+	elif _inventory.discard_empty_consumables():
+		_refresh_quick_inventory()
 	hud.set_selected_quick_slot(slot)
 	if not is_instance_valid(_placing_station):
 		_sync_quick_viewmodel()
@@ -808,11 +826,30 @@ func _on_viewmodel_action(item: StringName) -> void:
 			if _view == View.CONSOLE_GESTURE:
 				_open_waste_station()
 		&"potato_chips", &"speedmin":
-			_inventory.use_consumable(&"papas" if item == &"potato_chips" else &"speedmin")
-			if item == &"potato_chips":
-				_viewmodel.reset_chips_bag()
-			_refresh_quick_inventory()
-			_sync_quick_viewmodel()
+			var product: StringName = &"papas" if item == &"potato_chips" else &"speedmin"
+			var left := _inventory.use_consumable(product)
+			if left > 0:
+				# The packet still has bites: keep it equipped and open.
+				return
+			if left == 0 and _viewmodel.play_throw():
+				# The instance leaves the inventory when the throw ends.
+				return
+			_finish_consumable()
+
+
+func _on_viewmodel_throw_finished(_item: StringName) -> void:
+	_finish_consumable()
+
+
+## Removes the empty consumable once, then returns the viewmodel to hands.
+func _finish_consumable() -> void:
+	_inventory.discard_empty_consumables()
+	_refresh_quick_inventory()
+	hud.set_selected_quick_slot(&"")
+	if is_instance_valid(_viewmodel):
+		_viewmodel.equip(&"hands")
+		if _view == View.WORLD:
+			_viewmodel.show()
 
 
 func assign_waste_display(panel: MeshInstance3D) -> void:

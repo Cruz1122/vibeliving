@@ -2,10 +2,16 @@ class_name ShopInventory
 extends RefCounted
 
 const STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise"]
+## Uses one instance of each consumable allows before it is thrown away.
+## Products missing here fall back to a single use.
+const CONSUMABLE_USES: Dictionary[StringName, int] = {&"papas": 5, &"speedmin": 1}
 
 var _economy: EconomyState
 var _products: Dictionary[StringName, ShopItemData] = {}
 var _items: Dictionary[int, StringName] = {}
+## Uses left per owned instance. An instance at 0 is empty but stays owned
+## until [method discard_empty_consumables] removes it after its throw.
+var _uses: Dictionary[int, int] = {}
 var _next_item := 1
 var _installed: Dictionary[int, StringName] = {}
 
@@ -50,6 +56,7 @@ func purchase(shop: StringName, id: StringName, stage: StringName) -> StringName
 	if not _economy.try_purchase(product.price, StringName("inventory_buy:%d" % _next_item)):
 		return &"insufficient_balance"
 	_items[_next_item] = id
+	_uses[_next_item] = max_uses(id)
 	_next_item += 1
 	return &""
 
@@ -62,6 +69,7 @@ func sell(asset_id: StringName) -> StringName:
 	if not product.resellable or not _economy.credit(_resale_price(product), StringName("inventory_sale:%d" % item)):
 		return &"unavailable"
 	_items.erase(item)
+	_uses.erase(item)
 	return &""
 
 
@@ -76,14 +84,43 @@ func count_owned(product: StringName) -> int:
 	return _items.values().count(product)
 
 
-func use_consumable(product: StringName) -> bool:
+## Uses one instance of a consumable still allows. 0 when the player owns none.
+func max_uses(product: StringName) -> int:
+	return CONSUMABLE_USES.get(product, 1)
+
+
+## Uses left in the first owned instance of [param product], or 0 when none is owned.
+## An empty instance keeps its place in the inventory until it is thrown away.
+func get_remaining_uses(product: StringName) -> int:
+	var item := _first_item(product)
+	return _remaining(item) if item != 0 else 0
+
+
+## Spends one use of [param product] and returns the uses left afterwards.
+## Returns -1 when the player owns no such consumable. The instance is not
+## removed here: a packet with 0 uses stays owned until the throw animation
+## finishes and the caller invokes [method discard_empty_consumables].
+func use_consumable(product: StringName) -> int:
 	if not _products.has(product) or _products[product].category != &"consumable":
-		return false
+		return -1
+	var item := _first_item(product)
+	if item == 0:
+		return -1
+	var left := maxi(_remaining(item) - 1, 0)
+	_uses[item] = left
+	return left
+
+
+## Removes every owned consumable instance with no uses left. Returns true when
+## at least one empty instance was removed. Called once, after the throw.
+func discard_empty_consumables() -> bool:
+	var discarded := false
 	for item: int in _items.keys():
-		if _items[item] == product:
+		if _remaining(item) <= 0:
 			_items.erase(item)
-			return true
-	return false
+			_uses.erase(item)
+			discarded = true
+	return discarded
 
 
 func install_computer(item: int, station: StringName) -> void:
@@ -115,7 +152,22 @@ func from_save(data: Dictionary) -> bool:
 	_items = restored
 	_installed = restored_installed
 	_next_item = next
+	# Uses are runtime-only state: a loaded instance starts full again.
+	_uses.clear()
+	for item: int in _items:
+		_uses[item] = max_uses(_items[item])
 	return true
+
+
+func _first_item(product: StringName) -> int:
+	for item: int in _items.keys():
+		if _items[item] == product:
+			return item
+	return 0
+
+
+func _remaining(item: int) -> int:
+	return _uses.get(item, max_uses(_items[item]))
 
 
 func _is_locked(product: ShopItemData, stage: StringName) -> bool:

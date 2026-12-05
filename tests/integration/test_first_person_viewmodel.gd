@@ -117,13 +117,51 @@ func _run() -> void:
 	assert(not viewmodel.equip(&"unknown"))
 	assert(viewmodel.equip(&"potato_chips"))
 	var reopened := mount.get_child(0)
-	assert(not reopened.find_child("bag_seal").visible)
+	# A new packet is a new instance: it starts sealed again.
+	assert(reopened.find_child("bag_seal").visible)
 	var open_bag := reopened.find_child("held_item") as MeshInstance3D
-	assert(is_zero_approx(open_bag.get_blend_shape_value(open_bag.find_blend_shape_by_name(&"seal_pinch"))))
+	assert(is_equal_approx(open_bag.get_blend_shape_value(open_bag.find_blend_shape_by_name(&"seal_pinch")), 1.0))
 	var chips_animation := reopened.find_child("AnimationPlayer") as AnimationPlayer
 	chips_animation.advance(chips_animation.get_animation(&"equip").length + 0.03)
 	assert(viewmodel.use_equipped())
+	assert(chips_animation.current_animation == &"open")
+	chips_animation.advance(chips_animation.get_animation(&"open").length + 0.03)
 	assert(chips_animation.current_animation == &"use")
+	chips_animation.advance(chips_animation.get_animation(&"use").length + 0.03)
+	assert(chips_animation.current_animation == &"idle")
+
+	var thrown: Array[StringName] = []
+	viewmodel.throw_finished.connect(func(item: StringName) -> void: thrown.append(item))
+	assert(viewmodel.play_throw())
+	assert(chips_animation.current_animation == viewmodel.THROW_CLIP)
+	assert(chips_animation.get_animation(viewmodel.THROW_CLIP).length == viewmodel.THROW_LENGTH)
+	var chips_paths: Array[String] = []
+	var chips_throw := chips_animation.get_animation(viewmodel.THROW_CLIP)
+	for track in chips_throw.get_track_count():
+		chips_paths.append(String(chips_throw.track_get_path(track)))
+	assert(chips_paths.has("viewmodel/left_wrist/item_socket/held_item"))
+	chips_animation.advance(chips_throw.length + 0.03)
+	assert(thrown == [&"potato_chips"])
+	assert(open_bag.scale.x < 0.01)
+
+	assert(viewmodel.equip(&"speedmin"))
+	var can := mount.get_child(0)
+	var can_animation := can.find_child("AnimationPlayer") as AnimationPlayer
+	can_animation.advance(can_animation.get_animation(&"equip").length + 0.03)
+	assert(can_animation.current_animation == &"idle")
+	thrown.clear()
+	assert(viewmodel.play_throw())
+	assert(can_animation.current_animation == viewmodel.THROW_CLIP)
+	var can_paths: Array[String] = []
+	var can_throw := can_animation.get_animation(viewmodel.THROW_CLIP)
+	for track in can_throw.get_track_count():
+		can_paths.append(String(can_throw.track_get_path(track)))
+	assert(can_paths.has("viewmodel/right_wrist/item_socket/held_item"))
+	can_animation.advance(can_throw.length + 0.03)
+	assert(thrown == [&"speedmin"])
+	var can_held := can.find_child("held_item") as Node3D
+	assert(can_held.scale.x < 0.01)
+	assert(viewmodel.equip(&"hands"))
 	# Stop the foley players and process-driven sync before quitting; an active
 	# AudioStreamPlayback keeps its stream alive past the SceneTree shutdown and
 	# the headless runner reports it as a leaked resource. Give the audio server
