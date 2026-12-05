@@ -4,10 +4,11 @@ Cada cartucho tiene su propia identidad. El catálogo, el menú y el HUD de jueg
 
 | Cartucho | Identidad | Tipografía | Menú | HUD |
 |---|---|---|---|---|
-| Taco Runner | Taquería de carretera cálida | Fredoka pesada, marquesina festoneada | Columna izquierda con póster y mural del taco | Ticket de racha arriba a la derecha y franja inferior |
+| Taco Express | Taquería de carretera cálida en la Línea 3 | Fredoka pesada, marquesina festoneada | Columna izquierda con póster y mural del taco corredor | Ticket de distancia/monedas arriba a la derecha y franja inferior |
 | Pulso Verde | Terminal de laboratorio neón | Jersey 10, mayúsculas de marcador | Tarjeta central con esquinas y rejilla | Barra de comando superior y brackets |
 | Órbita Neón | Flyer synthwave | Fredoka ligera con tracking amplio | Columna derecha, portal y planeta | Esquinas mínimas, título centrado y puntitos |
 | Paso de Niebla | Página de fábula con farol | Fredoka pesada y apretada | Fila inferior, columna de texto y niebla | Barra de niebla, árboles y farol |
+| Infernal Resources | Oficina corporativa del piso 13 | Jersey 10 condensada, mayúsculas de contrato | Fila de botones con cinta de peligro y CRT cornudo | Barra de peligro perimetral, sin duplicar el HUD diegético del FPS |
 
 ## Flujo
 
@@ -15,14 +16,15 @@ Cada cartucho tiene su propia identidad. El catálogo, el menú y el HUD de jueg
 
 - Elegir una tarjeta **no** inicia la partida: abre el menú de esa cabina.
 - `Jugar` emite `session_start_requested` y espera `set_session_active(true)` como antes. Mientras espera, Play, Créditos y Volver quedan deshabilitados: la petición ya se emitió y solo la respuesta del dominio la resuelve (`true` inicia, `false` devuelve el menú usable).
-- `Créditos` muestra tres líneas satíricas cortas; `Volver al menú` regresa.
+- `Créditos` muestra tres líneas satíricas cortas por cabina; `Volver al menú` regresa.
+- La cabina 0 es `Taco Express` (`taco_subway_runner.gd`): tres carriles, salto y deslizamiento. La cabina 4 es `Infernal Resources` (`waste_doom_game.gd`): FPS con HUD propio dentro del viewport y su propio sol; el sol del showroom se apaga mientras corre y se restaura al salir.
 - `Volver` en el menú regresa al catálogo. En el catálogo, `Esc` o `Salir` cierran la actividad.
 - Terminar una sesión (`set_session_active(false)`) vuelve al menú de la misma cabina para repetir o leer créditos.
 - Sin `enable_tv_catalog()` (playgrounds o montajes antiguos) el menú de la primera cabina es la pantalla inicial; `Jugar` sigue a un clic.
 
 ## API
 
-Se conservan `set_model_library`, `set_session_active`, `is_session_active`, `is_start_pending`, `step`, `jump`, `get_score`, `get_bumps`, `get_runner_height`, `enable_tv_catalog` y las señales `session_start_requested`, `session_end_requested`, `close_requested`.
+Se conservan `set_model_library`, `set_session_active`, `is_session_active`, `is_start_pending`, `step`, `jump`, `get_score`, `get_bumps`, `get_runner_height`, `enable_tv_catalog` y las señales `session_start_requested`, `session_end_requested`, `close_requested`. Se añaden `slide()`, `change_lane(direction)` y `get_cartridge_module()`.
 
 Para inspección y pruebas se añaden:
 
@@ -42,7 +44,9 @@ Las etiquetas del HUD conservan sus nombres `Title`, `Status`, `Score`, `Hint` y
 - `arcade_art.gd`: pintor común de las primitivas de los iconos.
 - `arcade_menu.gd`: menú y créditos por cabina.
 - `arcade_hud.gd`: HUD en partida por cabina.
-- `tv_catalog.gd`: catálogo con los cuatro iconos ilustrados.
+- `tv_catalog.gd`: catálogo con los cinco iconos ilustrados, todos dentro del espacio de diseño 1280x720.
+- `taco_subway_runner.gd`: módulo autocontenido de Taco Express.
+- `waste_doom_game.gd`: módulo autocontenido de Infernal Resources (incluye su HUD diegético).
 
 Los iconos son recetas de 20+ primitivas (polígonos convexos, líneas, círculos, arcos y rectángulos), no círculos de color. Las pruebas las inspeccionan sin píxeles.
 
@@ -54,4 +58,4 @@ godot --headless --path . -s res://game/presentation/hud/tests/test_waste_statio
 godot --headless --path . -s res://game/presentation/hud/tests/test_arcade_levels.gd
 ```
 
-`test_arcade_menus.gd` recorre las cuatro cabinas: catálogo → menú → Jugar → sesión → menú → Créditos → Volver → catálogo, además de ratón, teclado, paletas, tipografías, marcos, layouts, iconos y compatibilidad sin catálogo.
+`test_arcade_menus.gd` recorre las cinco cabinas: catálogo → menú → Jugar → sesión → menú → Créditos → Volver → catálogo, además de ratón, teclado, paletas, tipografías, marcos, layouts, iconos, geometría de las cinco tarjetas y compatibilidad sin catálogo. `test_waste_station.gd` cubre el enrutado de Taco Express y de Infernal Resources, el sol único y la ausencia del runner embebido.
