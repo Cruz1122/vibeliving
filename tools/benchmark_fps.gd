@@ -34,6 +34,9 @@ var _primitives: PackedInt64Array = []
 var _objects: PackedInt64Array = []
 var _locked_camera: Camera3D = null
 var _locked_transform := Transform3D()
+var _locked_player: Node = null
+var _max_camera_drift := 0.0
+var _benchmark_ok := true
 
 
 func _initialize() -> void:
@@ -101,6 +104,7 @@ func _run() -> void:
 		printerr("benchmark: requested %dx%d but the render viewport is %dx%d" % [
 			_width, _height, _render_size.x, _render_size.y,
 		])
+		_benchmark_ok = false
 	if _lock_view and is_instance_valid(_locked_camera):
 		_locked_camera.global_transform = _locked_transform
 	var started := Time.get_ticks_usec()
@@ -119,7 +123,12 @@ func _run() -> void:
 			continue
 		if sampling:
 			if _lock_view and is_instance_valid(_locked_camera):
+				var served := _locked_camera.global_transform
+				_max_camera_drift = maxf(_max_camera_drift, served.origin.distance_to(_locked_transform.origin))
+				_max_camera_drift = maxf(_max_camera_drift, served.basis.z.angle_to(_locked_transform.basis.z))
 				_locked_camera.global_transform = _locked_transform
+				if _locked_player != null and _locked_player.get(&"input_enabled") == true:
+					_locked_player.call(&"set_input_enabled", false)
 			_frame_us.append(now - previous)
 			_draw_calls.append(int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 			_primitives.append(int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
@@ -128,7 +137,7 @@ func _run() -> void:
 		if elapsed >= _warmup + _seconds:
 			break
 	_report(now - sampled_start)
-	quit(0)
+	quit(0 if _benchmark_ok else 1)
 
 
 ## Keeps input from rotating the first-person camera between runs: the benchmark
@@ -136,6 +145,7 @@ func _run() -> void:
 func _lock_scene_view(instance: Node) -> void:
 	for node in instance.find_children("*", "CharacterBody3D", true, false):
 		if node.has_method(&"set_input_enabled"):
+			_locked_player = node
 			node.call(&"set_input_enabled", false)
 			break
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -163,8 +173,15 @@ func _report(total_us: int) -> void:
 	for value in _frame_us:
 		mean_us += value
 	mean_us /= _frame_us.size()
-	var camera_position := _locked_transform.origin if _locked_camera != null else Vector3.ZERO
-	var camera_forward := -_locked_transform.basis.z if _locked_camera != null else Vector3.ZERO
+	var served := _locked_camera.global_transform if is_instance_valid(_locked_camera) else _locked_transform
+	var camera_position := served.origin
+	var camera_forward := -served.basis.z
+	var verified := not _lock_view
+	if _lock_view and is_instance_valid(_locked_camera):
+		verified = _max_camera_drift < 0.01
+	if _lock_view and not verified:
+		printerr("benchmark: camera drifted %.4f from the locked view" % _max_camera_drift)
+		_benchmark_ok = false
 	var report := {
 		"scene": _scene_path,
 		"engine": Engine.get_version_info().get("string", "unknown"),
@@ -174,6 +191,8 @@ func _report(total_us: int) -> void:
 		"fullscreen": _fullscreen,
 		"vsync": DisplayServer.window_get_vsync_mode(),
 		"lock_view": _lock_view and _locked_camera != null,
+		"lock_view_verified": verified,
+		"camera_drift": snappedf(_max_camera_drift, 0.0001),
 		"camera_position": [snappedf(camera_position.x, 0.01), snappedf(camera_position.y, 0.01), snappedf(camera_position.z, 0.01)],
 		"camera_forward": [snappedf(camera_forward.x, 0.01), snappedf(camera_forward.y, 0.01), snappedf(camera_forward.z, 0.01)],
 		"warmup_seconds": _warmup,
