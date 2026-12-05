@@ -72,6 +72,20 @@ func available_computer() -> int:
 	return 0
 
 
+func count_owned(product: StringName) -> int:
+	return _items.values().count(product)
+
+
+func use_consumable(product: StringName) -> bool:
+	if not _products.has(product) or _products[product].category != &"consumable":
+		return false
+	for item: int in _items.keys():
+		if _items[item] == product:
+			_items.erase(item)
+			return true
+	return false
+
+
 func install_computer(item: int, station: StringName) -> void:
 	_installed[item] = station
 

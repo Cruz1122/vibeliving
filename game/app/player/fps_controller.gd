@@ -86,6 +86,13 @@ func set_input_enabled(enabled: bool) -> void:
 	input_enabled = enabled
 
 
+func is_running() -> bool:
+	if not input_enabled or not is_on_floor() or not Input.is_action_pressed(&"run"):
+		return false
+	var motion := get_real_velocity()
+	return Vector2(motion.x, motion.z).length() > move_speed * 0.5
+
+
 func set_field_of_view(degrees: float) -> void:
 	($Head/Camera3D as Camera3D).fov = degrees
 

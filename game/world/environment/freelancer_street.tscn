@@ -398,6 +398,15 @@ omni_range = 7
 
 [node name="Furniture" type="Node3D" parent="House"]
 
+[node name="ConsoleStand" type="StaticBody3D" parent="House/Furniture"]
+position = Vector3(3.39, 0.36, -3.54)
+script = ExtResource("1_box_block")
+size = Vector3(0.72, 0.72, 0.83)
+material = ExtResource("11_door_wood")
+
+[node name="WasteStationSpot" type="Marker3D" parent="House/Furniture/ConsoleStand" groups=["waste_station_spot"]]
+position = Vector3(0, 0.36, 0)
+
 [node name="Desk" type="StaticBody3D" parent="House/Furniture" groups=["world_interaction_target"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.45, 0.375, -5)
 script = ExtResource("1_box_block")

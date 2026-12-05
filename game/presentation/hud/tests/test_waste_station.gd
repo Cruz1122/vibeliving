@@ -15,6 +15,7 @@ func _initialize() -> void:
 	await _test_model_injection()
 	await _test_session_intents()
 	await _test_game_runs()
+	await _test_cartridges()
 	await _test_leave_gives_control_back()
 	await _test_playground()
 	_test_no_2d_art()
@@ -120,6 +121,41 @@ func _test_leave_gives_control_back() -> void:
 	_check(screen.is_session_active(), "the screen waits for the domain to end the session")
 	screen.set_session_active(false)
 	_check(not screen.is_session_active(), "set_session_active(false) ends it")
+	screen.get_parent().free()
+
+
+func _test_cartridges() -> void:
+	var screen: Control = await _screen()
+	var picker := screen.find_child("Cartridges", true, false) as OptionButton
+	_check(picker.item_count == 4, "three new cartridges and the original runner are selectable")
+	picker.select(1)
+	screen.set_session_active(true)
+	var field = screen._arcade_2d
+	var start: Vector2 = field.position_2d
+	for tick in 39:
+		field.step(0.018, Vector2.RIGHT if tick < 20 else Vector2.ZERO)
+	_check(field.visible and field.position_2d.x > start.x and not field._enemies.is_empty(), "Pulso Verde moves and spawns attackers")
+	screen.set_session_active(false)
+	_check(not field.visible, "ending the session hides the 2D game")
+	picker.select(2)
+	screen.set_session_active(true)
+	var orbit = screen._orbit_game
+	orbit.step(0.02, Vector2.ZERO)
+	_check(orbit._collected == 1 and not orbit._pieces[0].visible, "Órbita Neón picks up yellow fragments")
+	var ball_start: Vector3 = orbit._ball.position
+	screen.jump()
+	orbit.step(0.02, Vector2(1, -1).normalized())
+	_check(orbit.visible and not field.visible and orbit._ball.position.y > ball_start.y and orbit._ball.position.x > ball_start.x and orbit._ball.position.z < ball_start.z, "Órbita Neón jumps and rolls across a 3D field")
+	screen.set_session_active(false)
+	picker.select(3)
+	screen.set_session_active(true)
+	var fog = screen._fog_game
+	var start_z: float = fog._woman.position.z
+	for tick in 25:
+		fog.step(0.02, Vector2.UP)
+	_check(fog.visible and fog._woman.position.z < start_z and fog._child.position.z < 0.7, "Paso de Niebla moves both characters")
+	screen.set_session_active(false)
+	_check(not fog.visible and not fog._air.playing and screen._camera.environment == null, "leaving Paso de Niebla clears fog and ambience")
 	screen.get_parent().free()
 
 

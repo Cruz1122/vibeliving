@@ -1,9 +1,7 @@
 extends Control
 ## WasteStation (#188, GDD tabla 17 "WasteStation · Consola adquirida · Actividad
 ## recreativa", A12): the full-screen leisure activity that opens when the player uses
-## the placed console. Animated low-poly 3D built at runtime (style of
-## menus/scripts/title_room.gd): first the console on its stand, then "Taco Runner", a
-## small endless runner (Espacio, clic or Enter jump). The score is only for fun: the
+## the placed console. The showroom lets the player select a cartridge. The score is only for fun: the
 ## dopamine and the faster clock of a session are R2's rules (#160). The screen only
 ## asks: "Jugar" emits session_start_requested and waits for set_session_active(true);
 ## "Salir" or Esc emits session_end_requested (when a session is on) and then
@@ -28,6 +26,14 @@ const ROOM := Color(0.2, 0.145, 0.31)
 const OBSTACLE_COLORS: Array[Color] = [Color(0.86, 0.24, 0.2), Color(0.298, 0.765, 0.353), Color(0.635, 0.349, 0.969)]
 const RUNNER_X: float = -1.6
 const OBSTACLE_COUNT: int = 3
+const Arcade2D := preload("res://game/presentation/hud/arcade/waste_arcade_2d.gd")
+const OrbitGame := preload("res://game/presentation/hud/arcade/waste_orbit_game.gd")
+const FogGame := preload("res://game/presentation/hud/arcade/waste_fog_game.gd")
+const GAME_NAMES := ["Taco Runner", "Pulso Verde", "Órbita Neón", "Paso de Niebla"]
+const GAME_HINTS := ["Salta con Espacio, clic o Enter.",
+	"Muévete con WASD o flechas. El pulso dispara solo.",
+	"WASD o flechas · Rodar   |   Espacio · Saltar   |   Recoge los fragmentos amarillos",
+	"Guía a los dos con WASD o flechas. Esquiva las sombras y llega al farol."]
 
 ## Speed of the obstacles, in units per second. # PROVISIONAL (R5: WasteStation game)
 @export var game_speed: float = 4.2
@@ -64,6 +70,26 @@ var _score_label: Label
 var _hint: Label
 var _play: Button
 var _exit: Button
+var _cartridges: OptionButton
+var _cartridge := 0
+var _arcade_2d := Arcade2D.new()
+var _orbit_game := OrbitGame.new()
+var _fog_game := FogGame.new()
+var _tv_catalog: Control
+
+
+func enable_tv_catalog() -> void:
+	if is_instance_valid(_tv_catalog):
+		return
+	_tv_catalog = preload("res://game/presentation/hud/arcade/tv_catalog.gd").new()
+	add_child(_tv_catalog)
+	_tv_catalog.selected.connect(_play_tv_game)
+	_refresh()
+
+
+func _play_tv_game(index: int) -> void:
+	_cartridges.select(index)
+	_on_play_pressed()
 
 
 func _ready() -> void:
@@ -72,6 +98,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP   # a full-screen activity: it takes the input
 	focus_mode = Control.FOCUS_ALL
 	_build_view()
+	_viewport.add_child(_fog_game)
+	_viewport.add_child(_orbit_game)
+	add_child(_arcade_2d)
+	_arcade_2d.hide()
 	_build_ui()
 	_place_console()
 	_reset_game()
@@ -94,12 +124,20 @@ func has_console_model() -> bool:
 
 ## The domain's answer: a session is on (true) or off (false). Ends the "Cargando…" wait.
 func set_session_active(active: bool) -> void:
-	if active and not _session_active:
+	var starting := active and not _session_active
+	if starting:
+		_cartridge = _cartridges.selected if is_instance_valid(_cartridges) else 0
 		_reset_game()
+	if not active and _session_active:
+		_arcade_2d.stop()
+		_orbit_game.stop()
+		_fog_game.stop()
 	_session_active = active
 	_start_pending = false
 	if is_node_ready():
 		_refresh()
+		if starting:
+			_start_cartridge()
 
 
 func is_session_active() -> bool:
@@ -125,7 +163,12 @@ func get_runner_height() -> float:
 
 ## Makes the runner jump (only while a session is on and the runner is on the road).
 func jump() -> void:
-	if not _session_active or _runner_y > 0.001:
+	if not _session_active:
+		return
+	if _cartridge == 2:
+		_orbit_game.jump()
+		return
+	if _cartridge != 0 or _runner_y > 0.001:
 		return
 	_runner_speed = jump_speed
 
@@ -136,6 +179,17 @@ func step(delta: float) -> void:
 	if not reduce_motion and _console_holder != null:
 		_console_holder.rotation.y = _time * 0.5
 	if not _session_active:
+		return
+	if _cartridge != 0:
+		var direction := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+		direction += Input.get_vector(&"ui_left", &"ui_right", &"ui_up", &"ui_down")
+		if _cartridge == 3:
+			_fog_game.step(delta, direction.limit_length())
+		elif _cartridge == 2:
+			_orbit_game.step(delta, direction.limit_length())
+		else:
+			_arcade_2d.step(delta, direction.limit_length())
+		_update_score()
 		return
 	_runner_speed -= gravity * delta
 	_runner_y = maxf(_runner_y + _runner_speed * delta, 0.0)
@@ -172,8 +226,10 @@ func step(delta: float) -> void:
 # --- Input and buttons ------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	step(delta)
-	if not reduce_motion and _camera != null:
+	if not reduce_motion and _camera != null and (not _session_active or _cartridge == 0):
 		_camera.position.y = _camera_height() + sin(_time * 0.8) * 0.03
 
 
@@ -186,9 +242,15 @@ func _gui_input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	if is_instance_valid(_tv_catalog) and not _session_active and _tv_catalog.navigate(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"ui_cancel") or (InputMap.has_action(&"ui_back") and event.is_action_pressed(&"ui_back")):
 		get_viewport().set_input_as_handled()
 		_on_exit_pressed()
+	elif _session_active and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R and _cartridge != 0:
+		get_viewport().set_input_as_handled()
+		_start_cartridge()
 	elif _session_active and (event.is_action_pressed(&"ui_accept") or (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_SPACE)):
 		get_viewport().set_input_as_handled()
 		jump()
@@ -205,21 +267,31 @@ func _on_play_pressed() -> void:
 func _on_exit_pressed() -> void:
 	if _session_active:
 		session_end_requested.emit()
+		if is_instance_valid(_tv_catalog):
+			return
+	elif _start_pending:
+		_start_pending = false
+		_refresh()
 	close_requested.emit()
 
 
 func _refresh() -> void:
+	if is_instance_valid(_tv_catalog):
+		_tv_catalog.visible = not _session_active
+		get_node("Overlay").visible = _session_active
 	_showroom.visible = not _session_active
-	_game.visible = _session_active
+	_game.visible = _session_active and _cartridge == 0
 	_camera.position = Vector3(0, _camera_height(), 5.2 if _session_active else 4.2)
 	_camera.look_at(Vector3(0, 0.7 if _session_active else 0.9, 0))
 	_title.visible = not _session_active
 	_play.visible = not _session_active
+	_cartridges.visible = not _session_active
+	_cartridges.disabled = _start_pending
 	_play.disabled = _start_pending
 	_play.text = "Cargando…" if _start_pending else "Jugar"
-	_hint.text = "Salta con Espacio, clic o Enter." if _session_active else "Taco Runner: salta los bichos del código."
+	_hint.text = GAME_HINTS[_cartridge if _session_active else _cartridges.selected]
 	_score_label.visible = _session_active
-	_status.text = "Sesión en curso" if _session_active else ""
+	_status.text = GAME_NAMES[_cartridge] if _session_active else ""
 	_status.visible = _session_active
 	_update_score()
 	if is_visible_in_tree():
@@ -228,7 +300,21 @@ func _refresh() -> void:
 
 func _update_score() -> void:
 	if _score_label != null:
-		_score_label.text = "Racha: %d · Mejor: %d" % [_score, _best]
+		match _cartridge:
+			0: _score_label.text = "Racha: %d · Mejor: %d" % [_score, _best]
+			2: _score_label.text = _orbit_game.status()
+			3: _score_label.text = _fog_game.status()
+			_: _score_label.text = _arcade_2d.status()
+
+
+func _start_cartridge() -> void:
+	if _cartridge == 3:
+		_fog_game.start(_camera)
+	elif _cartridge == 2:
+		_orbit_game.start(_camera)
+	elif _cartridge != 0:
+		_arcade_2d.start()
+	_update_score()
 
 
 func _focus_later() -> void:
@@ -514,6 +600,15 @@ func _build_ui() -> void:
 	_hint.name = "Hint"
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bottom.add_child(_hint)
+	_cartridges = OptionButton.new()
+	_cartridges.name = "Cartridges"
+	_cartridges.custom_minimum_size = Vector2(360, 54)
+	_cartridges.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_cartridges.add_theme_font_size_override(&"font_size", 25)
+	for title: String in GAME_NAMES:
+		_cartridges.add_item(title)
+	_cartridges.item_selected.connect(func(index: int) -> void: _hint.text = GAME_HINTS[index])
+	bottom.add_child(_cartridges)
 	_play = _button("Play", "Jugar", Palette.BUTTON, Palette.TEXT)
 	_play.custom_minimum_size = Vector2(320, 76)
 	_play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
