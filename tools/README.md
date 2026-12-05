@@ -10,6 +10,16 @@ Run before opening any Pull Request:
 python3 tools/validate_structure.py
 ```
 
+## 1b. Frame benchmark (NVIDIA GPU, 1920x1080, VSync off)
+
+```bash
+prime-run godot --path . -s res://tools/benchmark_fps.gd -- \
+  --scene res://game/app/model_playtest.tscn --seconds 15 --warmup 4 \
+  --width 1920 --height 1080 --out /tmp/bench.json
+```
+
+The benchmark forces fullscreen: a tiling compositor is allowed to shrink a windowed 1920x1080 request, and the reported `resolution` is the real render viewport, not the requested size. It also locks the spawn camera and releases player input, so two runs measure the same view (`--no-lock-view` opts out, `--windowed` keeps a window). `--trace-out /tmp/frames.csv` writes per-frame timings. The JSON reports `avg_fps`, `one_percent_low_fps`, `avg_draw_calls`, `avg_primitives`, the adapter and the real camera pose.
+
 ## 2. Reproducible Windows Desktop export (`#60`)
 
 The root [`export_presets.cfg`](../export_presets.cfg) defines a single reproducible preset:
