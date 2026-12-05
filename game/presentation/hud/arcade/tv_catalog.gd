@@ -1,10 +1,10 @@
 extends Control
 ## Cabinet catalog of the WasteStation TV (#188, R4).
 ##
-## Four cards, four cabinets: each one has its own frame geometry, marquee texture
-## and a code-drawn illustration (taco runner, isometric arena, orb and planet,
-## foggy forest). Selecting a card no longer starts a game: it emits `selected`
-## and the screen opens that cabinet's main menu.
+## Five cards, five cabinets: each one has its own frame geometry, marquee texture
+## and a code-drawn illustration (taco commuter, isometric arena, orb and planet,
+## foggy forest, horned CRT). Selecting a card no longer starts a game: it emits
+## `selected` and the screen opens that cabinet's main menu.
 ##
 ## Design space is 1280x720; input and drawing share the same mapping.
 
@@ -15,13 +15,13 @@ const Art = preload("res://game/presentation/hud/arcade/arcade_art.gd")
 const TITLES: Array[String] = Cabinet.TITLES
 const TYPES: Array[String] = Cabinet.KICKERS
 const DESIGN := Vector2(1280, 720)
-const CARD_SIZE := Vector2(267, 248)
-const CARD_Y := 149.0
-const CARD_STEP := 289.0
-const CARD_X := 72.0
+const CARD_SIZE := Vector2(208, 260)
+const CARD_Y := 136.0
+const CARD_STEP := 228.0
+const CARD_X := 80.0
 
 var index: int = 0
-var _icon_parts_drawn: Array[int] = [0, 0, 0, 0]
+var _icon_parts_drawn: Array[int] = [0, 0, 0, 0, 0]
 
 
 func _ready() -> void:
@@ -92,7 +92,7 @@ func design_offset() -> Vector2:
 ## Number of primitives the latest draw used for a card icon. Tests use it to prove
 ## the catalog actually renders the detailed recipes, not just stores them.
 func get_icon_parts_drawn(card: int) -> int:
-	return _icon_parts_drawn[clampi(card, 0, 3)]
+	return _icon_parts_drawn[clampi(card, 0, Cabinet.count() - 1)]
 
 
 func _draw() -> void:
@@ -112,7 +112,7 @@ func _draw() -> void:
 	draw_line(Vector2(58, 122), Vector2(1222, 122), Color("232b49"), 1.0)
 	draw_string(ThemeDB.fallback_font, Vector2(72, 82), "Waste Station   /   Juegos",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 38, Color("eff3ff"))
-	draw_string(ThemeDB.fallback_font, Vector2(74, 110), "Cuatro cabinas. Cuatro maneras de perder la tarde.",
+	draw_string(ThemeDB.fallback_font, Vector2(74, 110), "Cinco cabinas. Cinco maneras de perder la tarde.",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("8f9dc4"))
 	for card in TITLES.size():
 		var rect := card_rect(card)
@@ -123,7 +123,7 @@ func _draw() -> void:
 		# selected title below still uses the full display recipe.
 		var title_font := Cabinet.font(card, &"body")
 		draw_string(title_font, Vector2(rect.position.x + 16, rect.end.y - 34), TITLES[card],
-			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 24, 22, Color("f7f9ff"))
+			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 24, 19, Color("f7f9ff"))
 		draw_string(ThemeDB.fallback_font, Vector2(rect.position.x + 16, rect.end.y - 13), Cabinet.kicker(card),
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 24, 13, data.accent)
 		if card == index:
@@ -137,8 +137,9 @@ func _draw() -> void:
 	draw_rect(Rect2(72, 424, 1136, 2), Color(chosen.accent, 0.5))
 	draw_string(ThemeDB.fallback_font, Vector2(72, 462), Cabinet.kicker(index),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 20, chosen.accent)
+	var chosen_size := 58 if index != 4 else 44
 	draw_string(Cabinet.font(index, &"title"), Vector2(72, 534), TITLES[index],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 58, Color("eff3ff"))
+		HORIZONTAL_ALIGNMENT_LEFT, -1, chosen_size, Color("eff3ff"))
 	draw_string(ThemeDB.fallback_font, Vector2(74, 574), Cabinet.credits(index)[0],
 		HORIZONTAL_ALIGNMENT_LEFT, 900, 19, Color("b7c2dc"))
 	# A small live badge with the cabinet's primary colors.
@@ -218,6 +219,24 @@ func _draw_card(card: int, rect: Rect2) -> void:
 					Vector2(x + 5, rect.size.y * 0.8 + rect.position.y),
 				]), Color(data.ink, 0.6))
 			draw_circle(rect.position + Vector2(rect.size.x - 44, 38), 14.0, Color(data.text, 0.5), true, -1.0, true)
+		_:
+			# Corporate hell: a CRT room with hazard chevrons and scanlines.
+			for i in 6:
+				Art.horizontal_band(self, Rect2(rect.position.x, rect.position.y + 20 + float(i) * 28, rect.size.x, 22),
+					Color(data.accent2, 0.05), 8)
+			for row in 2:
+				for col in 8:
+					if (row + col) % 2 == 0:
+						draw_colored_polygon(PackedVector2Array([
+							rect.position + Vector2(col * 26, rect.end.y - 16 + row * 8),
+							rect.position + Vector2(col * 26 + 14, rect.end.y - 16 + row * 8),
+							rect.position + Vector2(col * 26 + 8, rect.end.y - 8 + row * 8),
+							rect.position + Vector2(col * 26 - 6, rect.end.y - 8 + row * 8),
+						]), data.accent if row == 0 else data.accent2)
+			for i in 9:
+				draw_line(rect.position + Vector2(14, 24 + float(i) * 20), rect.position + Vector2(rect.size.x - 14, 24 + float(i) * 20),
+					Color(data.text, 0.035), 1.0)
+			draw_arc(rect.position + Vector2(rect.size.x * 0.5, 92), 58.0, 0.0, TAU, 32, Color(data.accent2, 0.16), 1.0, true)
 	_draw_frame(card, rect, data)
 
 
@@ -251,7 +270,7 @@ func _draw_frame(card: int, rect: Rect2, data: Dictionary) -> void:
 			draw_style_box(style, rect)
 			draw_arc(rect.position + Vector2(rect.size.x * 0.5, rect.size.y + 6), 60.0, PI, TAU, 32,
 				Color(data.accent, 0.35 if active else 0.2), 1.0, true)
-		_:
+		3:
 			draw_rect(rect, data.accent if active else Color(data.muted, 0.55), false, width)
 			var tear := PackedVector2Array()
 			tear.append(Vector2(rect.position.x, rect.end.y))
@@ -259,6 +278,15 @@ func _draw_frame(card: int, rect: Rect2, data: Dictionary) -> void:
 				tear.append(Vector2(rect.position.x + float(i) * rect.size.x / 8.0,
 					rect.end.y + (4.0 if i % 2 == 0 else -2.0)))
 			draw_polyline(tear, Color(data.muted, 0.4), 1.0, true)
+		_:
+			# Hazard frame: square corners, diagonal warning tape and a red seal.
+			draw_rect(rect, data.accent if active else Color(data.accent2, 0.65), false, width + 1)
+			draw_rect(rect.grow(-4), Color(data.accent2, 0.35 if active else 0.18), false, 1.0)
+			for i in 5:
+				var corner := rect.position + Vector2(0 if i % 2 == 0 else rect.size.x - 18, 0)
+				draw_line(corner, corner + Vector2(18, 18), data.accent if active else Color(data.accent, 0.5), 2.0)
+			draw_circle(rect.position + Vector2(rect.size.x - 22, rect.size.y - 22), 9.0,
+				data.accent2 if active else Color(data.accent2, 0.7), true, -1.0, true)
 
 
 func _draw_icon(card: int, rect: Rect2) -> void:

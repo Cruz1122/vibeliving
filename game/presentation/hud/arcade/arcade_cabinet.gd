@@ -1,10 +1,10 @@
 extends RefCounted
-## Identity of the four WasteStation cartridges (#188, R4).
+## Identity of the five WasteStation cartridges (#188, R4).
 ##
 ## One place holds what makes each cabinet different: palette, typography recipe,
 ## frame and layout ids, satirical credits and the primitives of its catalog icon.
 ## The catalog, the per-game menu and the in-game HUD read this file, and the
-## headless tests assert that the four identities never collapse into the same
+## headless tests assert that the five identities never collapse into the same
 ## template with swapped colors.
 ##
 ## Typography uses the two fonts already shipped by the project. Distinctness comes
@@ -17,29 +17,31 @@ extends RefCounted
 const FREDOKA: FontFile = preload("res://game/presentation/menus/assets/fonts/fredoka_variable.ttf")
 const JERSEY: FontFile = preload("res://game/presentation/sawing/assets/fonts/jersey10_regular.ttf")
 
-const COUNT: int = 4
-const TITLES: Array[String] = ["Taco Runner", "Pulso Verde", "Órbita Neón", "Paso de Niebla"]
-const KICKERS: Array[String] = ["CORREDOR DE CALLE", "ARENA ISO 3D", "PLATAFORMAS 3D", "AVENTURA DE NIEBLA"]
+const COUNT: int = 5
+const TITLES: Array[String] = ["Taco Express", "Pulso Verde", "Órbita Neón", "Paso de Niebla", "Infernal Resources"]
+const KICKERS: Array[String] = ["LÍNEA 3 · SUBWAY SURFERS", "ARENA ISO 3D", "PLATAFORMAS 3D", "AVENTURA DE NIEBLA", "FPS CORPORATIVO"]
 const HINTS: Array[String] = [
-	"Espacio, clic o Enter: saltar · R: reiniciar",
+	"A/D o ←/→: carril · Espacio: saltar · S/↓: deslizar",
 	"WASD: mover · El pulso ataca solo · Espacio: impulso",
 	"WASD: rodar · Espacio: saltar · R: reiniciar",
 	"WASD: avanzar · La linterna guía · R: reiniciar",
+	"WASD: mover · Espacio: disparar · E: usar · 1/2: arma · R: reiniciar",
 ]
 
 ## One-line cabinet tagline for the menu. The satire lives in the credits.
 const TAGLINES: Array[String] = [
-	"Salsa, velocidad y cero remordimientos.",
+	"Lunes, 7:58. La línea 3 no espera a nadie.",
 	"Tu aura hace daño. Úsala.",
 	"Cinco saltos para convertirte en hada.",
 	"La luz está al final. O eso dicen.",
+	"El infierno también tiene departamento de bienestar.",
 ]
 
 ## Short, light satire. Three lines per cabinet, no forced joke density.
 const CREDITS := [
 	[
-		"Un taco corre para no ser comido. Los bugs, en cambio, no corren lo suficiente.",
-		"Ningún taco fue lastimado. Varios bugs, sí, y todos firmaron su renuncia.",
+		"Un taco con piernas, prisa y un contrato temporal. La línea 3 no espera a nadie.",
+		"Ningún taco fue rebanado durante el rodaje. Varios bugs, sí, y todos firmaron su renuncia.",
 		"Inspirado en la meritocracia: siempre hay alguien más rápido con más salsa.",
 	],
 	[
@@ -56,6 +58,11 @@ const CREDITS := [
 		"La niebla no oculta monstruos. Solo oculta el organigrama.",
 		"Una madre, una niña y siete sombras con objetivos trimestrales.",
 		"La linterna funciona. La dirección estratégica, según los testigos, no tanto.",
+	],
+	[
+		"Dirección creativa: Comité de Sinergia (sin agenda). El infierno tiene departamento de bienestar.",
+		"Diseño de niveles: Recursos Humanos, sin supervisión.",
+		"Ningún demonio fue sindicalizado en esta producción.",
 	],
 ]
 
@@ -146,6 +153,27 @@ const STYLES: Array[Dictionary] = [
 		"uppercase": false,
 		"embolden": 0.34,
 	},
+	{
+		"id": &"doom_corporate",
+		"type_id": &"jersey_hell_condensed",
+		"frame": &"hazard",
+		"layout": &"hazard_row",
+		"hud_layout": &"hell_bar",
+		"accent": Color(1.0, 0.706, 0.235),
+		"accent2": Color(0.878, 0.278, 0.184),
+		"bg": Color(0.043, 0.027, 0.063),
+		"bg2": Color(0.086, 0.063, 0.11),
+		"panel": Color(0.086, 0.063, 0.11, 0.94),
+		"ink": Color(0.043, 0.027, 0.063),
+		"text": Color(0.965, 0.937, 0.875),
+		"muted": Color(0.616, 0.561, 0.533),
+		"glow": Color(0.878, 0.278, 0.184),
+		"title_size": 68,
+		"body_size": 24,
+		"tracking": 1,
+		"uppercase": true,
+		"embolden": 0.0,
+	},
 ]
 
 static var _font_cache: Dictionary = {}
@@ -190,11 +218,12 @@ static func font(index: int, role: StringName = &"body") -> Font:
 		return _font_cache[key]
 	var style_data: Dictionary = STYLES[clampi(index, 0, COUNT - 1)]
 	var variation := FontVariation.new()
-	variation.base_font = JERSEY if style_data.type_id == &"jersey_mono_neon" else FREDOKA
+	var is_jersey := String(style_data.type_id).begins_with("jersey")
+	variation.base_font = JERSEY if is_jersey else FREDOKA
 	# Titles can breathe; body text keeps a smaller, readable tracking.
 	variation.spacing_glyph = int(style_data.tracking) if role == &"title" else mini(int(style_data.tracking), 4)
 	variation.variation_embolden = float(style_data.embolden)
-	if variation.base_font == FREDOKA:
+	if not is_jersey:
 		# The variable Fredoka file loads as Light (300). Heavy cabinets ask for the
 		# real weight, not only an embolden post-process. Tag "wght" = 2003265652.
 		var weight := 300 if index == 2 else (700 if index == 0 else 600)
@@ -235,8 +264,10 @@ static func icon_parts(index: int) -> Array[Dictionary]:
 			return _pulse_icon()
 		2:
 			return _orbit_icon()
-		_:
+		3:
 			return _fog_icon()
+		_:
+			return _doom_icon()
 
 
 static func _poly(points: Array[Vector2], color: Color) -> Dictionary:
@@ -317,6 +348,11 @@ static func _taco_icon() -> Array[Dictionary]:
 		_poly(_star(Vector2(171, 28), 10, 4), cheese),
 		_poly(_star(Vector2(153, 44), 5, 4), cream),
 		_line([Vector2(24, 30), Vector2(38, 26)], red, 3.0),
+		# Three-lane road marks under the running legs.
+		_line([Vector2(8, 112), Vector2(44, 112)], cream.lerp(red, 0.2), 3.0),
+		_line([Vector2(56, 112), Vector2(92, 112)], cream.lerp(red, 0.35), 3.0),
+		_line([Vector2(104, 112), Vector2(140, 112)], cream.lerp(red, 0.5), 3.0),
+		_line([Vector2(152, 112), Vector2(188, 112)], cream.lerp(red, 0.65), 3.0),
 	]
 	return parts
 
@@ -465,6 +501,61 @@ static func _fog_icon() -> Array[Dictionary]:
 		_line([Vector2(52, 112), Vector2(56, 105)], moss, 1.0),
 		_line([Vector2(148, 112), Vector2(151, 105)], moss, 1.0),
 		_line([Vector2(158, 112), Vector2(163, 106)], moss, 1.0),
+	]
+	return parts
+
+
+## Infernal Resources: a horned CRT with a corporate smile, lanyard and pitchfork.
+static func _doom_icon() -> Array[Dictionary]:
+	var ink := Color(0.043, 0.027, 0.063)
+	var shell := Color(0.141, 0.106, 0.161)
+	var border := Color(0.42, 0.357, 0.408)
+	var screen := Color(0.063, 0.114, 0.11)
+	var amber := Color(1.0, 0.706, 0.235)
+	var red := Color(0.878, 0.278, 0.184)
+	var cream := Color(0.965, 0.937, 0.875)
+	var parts: Array[Dictionary] = [
+		_circle(Vector2(100, 58), 46.0, Color(red, 0.10), false, 2.0),
+		_circle(Vector2(100, 58), 38.0, Color(amber, 0.16), false, 1.0),
+		# Lanyard and badge.
+		_line([Vector2(92, 100), Vector2(92, 116)], red, 2.0),
+		_line([Vector2(108, 100), Vector2(108, 116)], red, 2.0),
+		_rect(Rect2(84, 112, 32, 8), amber),
+		_line([Vector2(90, 116), Vector2(110, 116)], ink, 1.0),
+		_rect(Rect2(64, 118, 72, 4), ink),
+		# CRT shell with horns, screen and face.
+		_rect(Rect2(56, 34, 88, 72), shell),
+		_rect(Rect2(56, 34, 88, 72), border, false, 2.0),
+		_rect(Rect2(62, 40, 76, 58), screen),
+		_poly([Vector2(60, 36), Vector2(30, 12), Vector2(52, 52)], red),
+		_poly([Vector2(140, 36), Vector2(170, 12), Vector2(148, 52)], red),
+		_rect(Rect2(74, 54, 14, 4), amber),
+		_rect(Rect2(112, 54, 14, 4), amber),
+		_rect(Rect2(78, 58, 6, 3), cream),
+		_rect(Rect2(116, 58, 6, 3), cream),
+		_rect(Rect2(80, 70, 5, 5), cream),
+		_rect(Rect2(88, 70, 5, 5), cream),
+		_rect(Rect2(96, 70, 5, 5), cream),
+		_rect(Rect2(104, 70, 5, 5), cream),
+		_rect(Rect2(112, 70, 5, 5), cream),
+		_rect(Rect2(97, 78, 6, 14), amber),
+		_poly([Vector2(97, 84), Vector2(88, 92), Vector2(97, 90)], red),
+		_poly([Vector2(103, 84), Vector2(112, 92), Vector2(103, 90)], red),
+		_line([Vector2(62, 44), Vector2(138, 44)], Color(cream, 0.10), 1.0),
+		_line([Vector2(62, 56), Vector2(138, 56)], Color(cream, 0.08), 1.0),
+		_line([Vector2(62, 88), Vector2(138, 88)], Color(cream, 0.08), 1.0),
+		_rect(Rect2(58, 30, 34, 9), red),
+		_line([Vector2(62, 34), Vector2(88, 34)], ink, 1.0),
+		# Hazard chevrons and a pitchfork.
+		_poly([Vector2(4, 116), Vector2(14, 116), Vector2(10, 120), Vector2(0, 120)], amber),
+		_poly([Vector2(16, 116), Vector2(26, 116), Vector2(22, 120), Vector2(12, 120)], ink),
+		_poly([Vector2(28, 116), Vector2(38, 116), Vector2(34, 120), Vector2(24, 120)], amber),
+		_poly([Vector2(40, 116), Vector2(50, 116), Vector2(46, 120), Vector2(36, 120)], ink),
+		_line([Vector2(22, 34), Vector2(22, 92)], border, 3.0),
+		_line([Vector2(14, 34), Vector2(30, 34)], border, 2.0),
+		_line([Vector2(14, 34), Vector2(14, 26)], border, 2.0),
+		_line([Vector2(22, 34), Vector2(22, 24)], border, 2.0),
+		_line([Vector2(30, 34), Vector2(30, 26)], border, 2.0),
 	]
 	return parts
 
