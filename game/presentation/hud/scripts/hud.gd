@@ -90,6 +90,9 @@ var _dopamine_armed: bool = true
 var _dopamine_flash_left: float = 0.0
 var _dopamine_flash: float = 0.0
 var _dopamine_flashes: int = 0
+var _reticle: Control = null
+var _reticle_view_active: bool = false
+var _reticle_focus_text: String = ""
 
 @onready var _stress_tint: ColorRect = $StressTint
 @onready var _sleep_tint: ColorRect = $SleepTint
@@ -111,6 +114,8 @@ func _init() -> void:
 func _ready() -> void:
 	_sparkles.texture = _make_sparkle_texture()
 	_sparkles.visible = false
+	_reticle = get_node_or_null("Reticle") as Control
+	_apply_reticle_state()
 	_rows[RUMINATION_ID].full_shown_changed.connect(_on_rumination_full_shown)
 	resized.connect(_place_sparkles)
 	_place_sparkles()
@@ -214,6 +219,55 @@ func set_ui_scale(ui_scale: float) -> void:
 
 func get_ui_scale() -> float:
 	return _ui_scale
+
+
+## Shows the reticle only while the world view owns the mouse and the interaction
+## raycast. Outside [code]View.WORLD[/code] (phone, computer, shop, waste station or any
+## menu) it is hidden and reset to neutral, so no stale prompt comes back.
+func set_reticle_view_active(active: bool) -> void:
+	_reticle_view_active = active
+	if not active:
+		_reticle_focus_text = ""
+	_apply_reticle_state()
+
+
+## Shows the expanded ring and the short prompt of the focused [WorldInteractable].
+## Hidden views keep it neutral and ignore the text, so no ghost focus comes back.
+func set_reticle_focus(prompt_text: String) -> void:
+	_reticle_focus_text = prompt_text if _reticle_view_active else ""
+	_apply_reticle_state()
+
+
+## Returns the reticle to its neutral dot and ring (no focused object).
+func clear_reticle_focus() -> void:
+	_reticle_focus_text = ""
+	_apply_reticle_state()
+
+
+## True while the reticle is allowed to show (only [code]View.WORLD[/code]).
+func is_reticle_visible() -> bool:
+	return _reticle_view_active
+
+
+## Last focus text received while the world view was active; empty while neutral or
+## hidden.
+func get_reticle_focus_text() -> String:
+	return _reticle_focus_text
+
+
+## The mounted reticle (game/presentation/hud/reticle.tscn), or null before ready.
+func get_reticle() -> Control:
+	return _reticle
+
+
+func _apply_reticle_state() -> void:
+	if not is_instance_valid(_reticle):
+		return
+	_reticle.visible = _reticle_view_active
+	if _reticle_view_active and not _reticle_focus_text.is_empty():
+		_reticle.show_focused(_reticle_focus_text)
+	else:
+		_reticle.show_neutral()
 
 
 ## Shows the balance in lucas. A negative balance always carries a minus sign.

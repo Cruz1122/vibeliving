@@ -567,6 +567,7 @@ func _set_view(view: View) -> void:
 	_shop.visible = view == View.SHOP
 	_waste_screen.visible = view == View.WASTE_STATION
 	_prompt.hide()
+	hud.set_reticle_view_active(view == View.WORLD)
 	hud.visible = view == View.WORLD or (view == View.PHONE and not physical_displays) or view == View.COMPUTER or view == View.SHOP
 	hud.set_quick_access_input_enabled(view == View.WORLD)
 	if is_instance_valid(_player):
@@ -616,11 +617,13 @@ func _close_overlay() -> void:
 
 
 func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
+	hud.set_reticle_focus(text)
 	_prompt.text = text if id == &"waste_display" else "E · %s" % text
 	_prompt.visible = _view == View.WORLD
 
 
 func _on_unfocus(_id: StringName) -> void:
+	hud.clear_reticle_focus()
 	_prompt.hide()
 
 
