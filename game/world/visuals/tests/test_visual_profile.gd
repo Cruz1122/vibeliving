@@ -29,6 +29,7 @@ func _check_profile() -> void:
 		profile.free()
 		return
 	var environment := environment_node.environment
+	_assert(profile.has_method(&"bind_clock"), "the profile binds the session clock")
 	_assert(environment.tonemap_mode == Environment.TONE_MAPPER_ACES, "the environment uses ACES tonemapping")
 	_assert(environment.adjustment_enabled, "the environment enables adjustments")
 	_assert(environment.adjustment_saturation > 1.0, "the environment raises saturation")
@@ -36,14 +37,31 @@ func _check_profile() -> void:
 	_assert(environment.fog_enabled, "the profile layers cheap depth fog")
 	_assert(not environment.ssao_enabled, "SSAO stays off to protect the frame budget")
 	_assert(not environment.glow_enabled, "the glow pass stays off to protect the frame budget")
-	var sun := profile.get_node_or_null("Sun") as DirectionalLight3D
-	_assert(sun != null, "the profile carries the sun")
+	var sun := profile.get_node_or_null("DayNightCycle/Sun") as DirectionalLight3D
+	_assert(sun != null, "the profile carries the sun under the day/night cycle")
 	if sun != null:
 		_assert(sun.shadow_enabled, "the sun casts real shadows")
 		_assert(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 			"the sun uses two shadow splits instead of four")
 		_assert(sun.directional_shadow_max_distance <= 60.0, "the shadow range is bounded")
 		_assert(sun.light_energy > 1.0, "the sun is strong enough to read")
+	var moon := profile.get_node_or_null("DayNightCycle/Moon") as DirectionalLight3D
+	_assert(moon != null, "the profile carries a moon")
+	if moon != null:
+		_assert(moon.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
+			"the moon also uses two shadow splits")
+	var sky := environment.sky
+	_assert(sky != null, "the environment carries a sky")
+	if sky != null:
+		_assert(sky.radiance_size == Sky.RADIANCE_SIZE_32, "the sky radiance cubemap stays at 32 px")
+		_assert(sky.process_mode == Sky.PROCESS_MODE_INCREMENTAL, "the sky radiance updates incrementally")
+		var sky_material := sky.sky_material as ShaderMaterial
+		_assert(sky_material != null, "the sky uses the custom shader instead of the procedural sky")
+		_assert(sky_material != null and sky_material.shader != null
+			and sky_material.shader.resource_path == "res://game/world/visuals/sky.gdshader",
+			"the sky shader is the shared day/night shader")
+		_assert(sky_material != null and sky_material.get_shader_parameter(&"star_energy") != null,
+			"the sky shader exposes the day/night uniforms")
 	profile.free()
 
 
@@ -52,7 +70,7 @@ func _check_street() -> void:
 	var profile := street.get_node_or_null("VisualProfile")
 	_assert(profile != null, "the street instances the visual profile")
 	_assert(street.get_node_or_null("VisualProfile/WorldEnvironment") != null, "the street gets the profile environment")
-	_assert(street.get_node_or_null("VisualProfile/Sun") != null, "the street gets the profile sun")
+	_assert(street.get_node_or_null("VisualProfile/DayNightCycle/Sun") != null, "the street gets the profile sun")
 	var blobs := street.get_node_or_null("StreetProps/LampContactShadows") as MultiMeshInstance3D
 	_assert(blobs != null, "the street grounds the lamp posts with contact blobs")
 	if blobs != null:
@@ -81,6 +99,7 @@ func _check_singleton() -> void:
 	await process_frame
 	await _check_same_frame()
 	await _check_queued_replacement()
+	await _check_late_older()
 	_report()
 
 
@@ -116,6 +135,24 @@ func _check_queued_replacement() -> void:
 	_assert(is_instance_valid(replacement), "the replacement survives a queued profile")
 	_assert(get_nodes_in_group(GROUP).size() == 1, "the queued replacement leaves one profile")
 	replacement.queue_free()
+	await process_frame
+
+
+## An older profile added after a newer one must still win: the tree ends with
+## one profile and it is the first created.
+func _check_late_older() -> void:
+	var older := PROFILE.instantiate()
+	var newer := PROFILE.instantiate()
+	root.add_child(newer)
+	await process_frame
+	await process_frame
+	root.add_child(older)
+	await process_frame
+	await process_frame
+	_assert(get_nodes_in_group(GROUP).size() == 1, "a late older profile leaves one survivor")
+	_assert(is_instance_valid(older), "the older profile is the survivor")
+	_assert(not is_instance_valid(newer), "the newer profile is retired")
+	older.queue_free()
 	await process_frame
 
 

@@ -421,7 +421,20 @@ func _mount_world() -> void:
 	_player.global_transform = (_world.get_node("Spawn") as Marker3D).global_transform
 	_player.velocity = Vector3.ZERO
 	_audio.set_place(&"home")
+	_bind_day_night_clock()
 	_apply_camera_preferences()
+
+
+## The shared visual profile mounts the day/night cycle. It follows the session
+## clock, and the profile is a singleton, so bind the live instance instead of a
+## duplicate a wrapper scene may have queued for deletion.
+func _bind_day_night_clock() -> void:
+	for node: Node in get_tree().get_nodes_in_group(&"vibeliving_visual_profile"):
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if node.has_method(&"bind_clock"):
+			node.bind_clock(session.clock)
+			return
 
 
 func _save_volume(channel: StringName, value: float) -> void:
