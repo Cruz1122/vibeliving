@@ -42,6 +42,14 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 - **Playground:** `waste_station_playground.tscn`, con el stub `scripts/waste_station_stub.gd` y el modelo de `_models/products/waste_station.glb`.
 - La tarjeta pide la carpeta `game/presentation/wastestation/`; está en `hud/` porque este encargo solo podía tocar `phone/` y `hud/`. R1 puede moverla sin cambiar la API.
 
+## Resplandor solar
+
+- `sun_glare.tscn` es una capa de pantalla aditiva (`layer = -1`) que no recibe ratón. La sesión la monta en `PresentationMount` y solo la muestra en `View.WORLD`.
+- `update_from_profile(camera, profile, indoors, delta)` lee `sun_direction`, `sun_color` y `sun_energy` del shader del cielo (los mismos valores que dibujan el disco solar); si faltan, cae al nodo `Sun` del perfil. `update_sun(...)` acepta los valores directos para tests. `get_strength()`, `is_occluded()` e `is_indoor()` son la superficie de prueba.
+- La intensidad cae con el ángulo (de 3° a 42°), se apaga con `sun_energy` bajo y con el interior (`rooms` de las oficinas). Un `intersect_ray` contra la capa 1 cada 0,12 s detecta paredes, techos y props; el rayo excluye el cuerpo del jugador.
+- Se mezcla con una exponencial (10/s), así que encender, apagar u ocultarse tras una pared no salta. Shader `assets/shaders/sun_glare.gdshader`.
+- Tests: `test_sun_glare.gd` (ángulo, pared, interior, energía) y `tests/integration/test_sun_glare_profile.gd` (sol real a las 08:00 y medianoche).
+
 ## Modelos 3D en las ranuras
 
 - `set_slot_preview(&"papas", modelo)` acepta un `Mesh` o un `PackedScene` cuya raíz sea `Node3D`; `null` devuelve el ícono. El modelo se centra y se encuadra solo con cualquier escala u origen (su caja se centra y se escala a la ranura con margen). Empieza con su cara +Z hacia la cámara; si está acostado (bolsa de papas), se pone de pie con su cara de arriba hacia la cámara. La luz deja el color del modelo tal cual (tonemap lineal, cara frontal a ~1x, brillos suaves y un contraluz para los modelos oscuros).
