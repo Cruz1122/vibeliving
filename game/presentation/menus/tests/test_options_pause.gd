@@ -19,6 +19,10 @@ const INTENTS: Array[StringName] = [
 	&"invert_y_change_requested",
 	&"fullscreen_change_requested",
 	&"vsync_change_requested",
+	&"quality_preset_change_requested",
+	&"msaa_change_requested",
+	&"shadow_distance_change_requested",
+	&"shadow_quality_change_requested",
 ]
 const HEADER_TEXTS: Dictionary[String, String] = {
 	PAUSE_PATH: "Pausa",
@@ -32,6 +36,8 @@ var _events: Array = []
 
 func _initialize() -> void:
 	await _test_settings()
+	await _test_pages()
+	await _test_graphics()
 	await _test_setters()
 	await _test_crews()
 	await _test_keyboard()
@@ -51,14 +57,25 @@ func _initialize() -> void:
 func _test_settings() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
-	var grid: Control = options.get_node("%ControlsGrid")
-	for title: String in ["Sonido", "Controles", "Gráficos", "Accesibilidad"]:
-		_check(_has_label(options, title), "the options show the «%s» group" % title)
+	_check(options.current_page() == &"hub", "the options open on the hub, not on a long page")
+	for entry: String in ["SoundButton", "ControlsButton", "GraphicsButton", "AccessibilityButton"]:
+		_check(options.get_node("%" + entry).is_visible_in_tree(), "the hub shows the %s entry" % entry)
+	for page: StringName in [&"hub", &"sound", &"controls", &"graphics", &"accessibility"]:
+		options.open_page(page)
+		await process_frame
+		_check(options.is_page_visible(page), "open_page shows «%s»" % page)
+	for page: StringName in [&"sound", &"controls", &"graphics", &"accessibility"]:
+		options.open_page(page)
+		var title := {"sound": "Sonido", "controls": "Controles", "graphics": "Gráficos", "accessibility": "Accesibilidad"}[String(page)] as String
+		_check(_has_label(options, title), "the «%s» page shows its title" % title)
+	options.open_page(&"accessibility")
+	await process_frame
 	_check(not _visible_text(options).contains("reducir movimiento"), "no visible option text says «reducir movimiento»")
-	_check(_visible_text(options).contains("animaciones"), "the accessibility group exposes «Animaciones»")
+	_check(_visible_text(options).contains("animaciones"), "the accessibility page exposes «Animaciones»")
 	for slider_name: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider"]:
 		_check(options.get_node("%VolumeGrid").has_node(slider_name), "the options have %s" % slider_name)
-	_check(_events.is_empty(), "opening the options emits nothing")
+	_check(_events.is_empty(), "opening the options and changing page emits nothing")
+	var grid: Control = options.get_node("%ControlsGrid")
 	grid.get_node("MouseSensitivitySlider").value = 1.5
 	_check(_events == [[&"mouse_sensitivity_change_requested", 1.5]], "moving the sensitivity emits its intent once")
 	_events.clear()
@@ -87,6 +104,77 @@ func _test_settings() -> void:
 		slider.value = 0.35
 		_check(_events.size() == 1 and _events[0][1] == channel and is_equal_approx(_events[0][2], 0.35), "volume %s emits only its own channel" % channel)
 		_events.clear()
+	options.free()
+
+
+## Hub and submenus: one page at a time, back inside the menu, ui_cancel leaves the hub.
+func _test_pages() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	_listen(options)
+	var backs: Array[int] = [0]
+	options.back_requested.connect(func() -> void: backs[0] += 1)
+	_check(options.current_page() == &"hub" and options.is_page_visible(&"hub"), "the hub is the first page")
+	options.get_node("%GraphicsButton").pressed.emit()
+	await process_frame
+	_check(options.current_page() == &"graphics" and not options.is_page_visible(&"hub"), "Gráficos opens its submenu")
+	_check(_events.is_empty() and backs[0] == 0, "opening a submenu emits no option intent")
+	options.get_node("%GraphicsBack").pressed.emit()
+	await process_frame
+	_check(options.current_page() == &"hub" and backs[0] == 0, "the submenu Volver returns to the hub without leaving")
+	options.open_page(&"sound")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(options.current_page() == &"hub" and backs[0] == 0, "ui_cancel in a submenu returns to the hub first")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(backs[0] == 1, "ui_cancel on the hub leaves the options once")
+	for page: StringName in [&"sound", &"controls", &"graphics", &"accessibility"]:
+		options.open_page(page)
+		await process_frame
+		_check(options.is_page_visible(page), "each submenu can be opened directly (%s)" % page)
+		for other: StringName in [&"hub", &"sound", &"controls", &"graphics", &"accessibility"]:
+			if other != page:
+				_check(not options.is_page_visible(other), "%s hides every other page" % page)
+	options.get_node("%BackButton").pressed.emit()
+	_check(backs[0] == 2, "the hub Volver emits back_requested")
+	options.free()
+
+
+## Every graphics control emits its own intent and a preset moves the visible knobs.
+func _test_graphics() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	_listen(options)
+	options.open_page(&"graphics")
+	await process_frame
+	_check(options.get_node("%PresetLow").is_visible_in_tree(), "the graphics page shows the preset buttons")
+	_check(options.get_quality_preset() == &"high" and options.get_msaa() == 2, "the default preset is Alto with 4× MSAA")
+	options.get_node("%PresetEpic").button_pressed = true
+	_check(_events == [[&"quality_preset_change_requested", &"epic"]], "choosing Épico emits one preset intent")
+	_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), 100.0) and options.get_shadow_quality() == 2, "Épico moves MSAA, shadow distance and shadow quality")
+	_events.clear()
+	options.get_node("%PresetLow").button_pressed = true
+	_check(_events == [[&"quality_preset_change_requested", &"low"]], "choosing Bajo emits one preset intent")
+	_check(options.get_msaa() == 0 and is_equal_approx(options.get_shadow_distance(), 40.0) and options.get_shadow_quality() == 0, "Bajo moves the three knobs down")
+	_events.clear()
+	options.get_node("%Msaa8x").button_pressed = true
+	_check(_events == [[&"msaa_change_requested", 3]] and options.get_msaa() == 3, "the MSAA control emits its level")
+	_check(options.get_quality_preset() == PlayerPreferences.CUSTOM_PRESET, "touching a knob marks the preset as custom")
+	_events.clear()
+	options.get_node("%SettingsGrid").get_node("ShadowDistanceSlider").value = 95.0
+	_check(_events.size() == 1 and _events[0][0] == &"shadow_distance_change_requested" and is_equal_approx(_events[0][1], 95.0), "the shadow distance slider emits meters")
+	_check(options.get_node("%SettingsGrid").get_node("ShadowDistanceValue").text == "95 m", "the shadow distance is shown in meters")
+	_events.clear()
+	options.get_node("%ShadowQualityHigh").button_pressed = true
+	_check(_events == [[&"shadow_quality_change_requested", 2]], "the shadow quality control emits its level")
+	_check(options.get_node("%ShadowQualityHigh").button_pressed, "the chosen shadow quality stays selected")
+	_events.clear()
+	options.set_quality_preset(&"medium")
+	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1 and is_equal_approx(options.get_shadow_distance(), 60.0), "set_quality_preset shows the preset knobs")
+	_check(_events.is_empty(), "set_quality_preset emits nothing")
+	options.set_msaa(9)
+	options.set_shadow_distance(-10.0)
+	options.set_shadow_quality(9)
+	_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), options.shadow_distance_min) and options.get_shadow_quality() == 2, "new graphics setters clamp to their range")
 	options.free()
 
 
@@ -129,23 +217,46 @@ func _test_crews() -> void:
 func _test_keyboard() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
+	await process_frame
+	var hub := _walk_focus(options)
+	for expected: String in ["SoundButton", "ControlsButton", "GraphicsButton", "AccessibilityButton", "BackButton"]:
+		_check(hub.has(expected), "the keyboard reaches the hub entry %s" % expected)
+	var pages: Dictionary[StringName, Array] = {
+		&"sound": ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "SoundBack"],
+		&"controls": ["MouseSensitivitySlider", "InvertY", "ControlsBack"],
+		&"graphics": ["PresetLow", "PresetMedium", "PresetHigh", "PresetEpic", "MsaaOff", "Msaa2x", "Msaa4x", "Msaa8x", "ShadowQualityLow", "ShadowQualityMedium", "ShadowQualityHigh", "FovSlider", "UiScaleSlider", "ShadowDistanceSlider", "Fullscreen", "Vsync", "GraphicsBack"],
+		&"accessibility": ["Subtitles", "ReduceMotion", "AccessibilityBack"],
+	}
+	for page: StringName in pages:
+		options.open_page(page)
+		await process_frame
+		var visited := _walk_focus(options)
+		for expected: String in pages[page]:
+			_check(visited.has(expected), "the keyboard reaches %s on the %s page" % [expected, page])
+	_check(_events.is_empty(), "walking through the options emits nothing")
+	options.free()
+
+
+## Tab through the visible controls of the current page once; returns the names seen.
+func _walk_focus(options: Control) -> Array[String]:
 	var visited: Array[String] = []
-	for i in 20:
+	for i in 24:
 		var focused: Control = root.gui_get_focus_owner()
 		if focused == null or visited.has(String(focused.name)):
 			break
+		if not options.is_ancestor_of(focused):
+			break
 		visited.append(String(focused.name))
 		_push_key(KEY_TAB)
-	for expected: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "MouseSensitivitySlider", "InvertY", "FovSlider", "UiScaleSlider", "Fullscreen", "Vsync", "Subtitles", "ReduceMotion", "BackButton"]:
-		_check(visited.has(expected), "the keyboard reaches %s" % expected)
-	_check(_events.is_empty(), "walking through the options emits nothing")
-	options.free()
+	return visited
 
 
 ## "Escala de la interfaz": slider with the value written as text, keyboard and pad.
 func _test_ui_scale() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
+	options.open_page(&"graphics")
+	await process_frame
 	var grid: Control = options.get_node("%SettingsGrid")
 	_check(grid.has_node("UiScaleSlider") and grid.has_node("UiScaleValue"), "the options have the interface scale row")
 	var slider: HSlider = grid.get_node("UiScaleSlider")
@@ -169,7 +280,7 @@ func _test_ui_scale() -> void:
 	_push_action(&"ui_down")
 	await process_frame
 	var below: Control = root.gui_get_focus_owner()
-	_check(below != null and below.name in [&"Fullscreen", &"Vsync"], "ui_down leaves the scale towards the graphics toggles")
+	_check(below != null and below.name in [&"ShadowDistanceSlider", &"Fullscreen", &"Vsync"], "ui_down leaves the scale towards the shadow slider or the graphics toggles")
 	_check(_events.is_empty(), "moving the focus emits nothing")
 	slider.grab_focus()
 	_push_action(&"ui_right")
@@ -252,11 +363,15 @@ func _test_title_entries() -> void:
 	await process_frame
 	_check(title.is_options_open() and starts[0] == 0, "Enter inside the options starts nothing behind")
 	_check(title.get_node("%ContinueButton").get_focus_mode_with_override() == Control.FOCUS_NONE, "the entries behind the options cannot take the focus")
+	_check(title.get_node("OptionsMenu").current_page() == &"sound", "Enter on the hub opens the first submenu")
 	_events.clear()
 	await _check_forwarding(title, "title")
 	_push_action(&"ui_cancel")
 	await process_frame
-	_check(not title.is_options_open() and options_button.has_focus(), "ui_cancel goes back to the Opciones entry")
+	_check(title.is_options_open() and title.get_node("OptionsMenu").current_page() == &"hub", "ui_cancel in a submenu returns to the options hub")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(not title.is_options_open() and options_button.has_focus(), "ui_cancel on the hub goes back to the Opciones entry")
 	title.get_node("%QuitButton").pressed.emit()
 	_check(quits[0] == 1 and starts[0] == 0 and not title.is_exiting(), "Salir emits quit_requested and nothing else")
 	title.get_node("%ContinueButton").pressed.emit()
@@ -336,13 +451,20 @@ func _test_layout() -> void:
 			menu.hide()
 			menu.show()  # replayed with reduce motion: no entrance scale
 			await process_frame
-			var panel: Control = menu.get_node("%Panel")
-			_check(Rect2(Vector2.ZERO, container_size).encloses(panel.get_global_rect()), "%s fits in %s (%s)" % [path.get_file(), container_size, panel.size])
-			for node: Node in menu.find_children("*", "Button", true, false):
-				var button := node as Button
-				if button.is_visible_in_tree():
-					var text_width: float = button.get_theme_font(&"font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size(&"font_size")).x
-					_check(text_width <= button.size.x - 24.0, "%s: the text of %s is not cut in %s" % [path.get_file(), button.name, container_size])
+			var pages: Array[StringName] = [&"hub"]
+			if path == OPTIONS_PATH:
+				pages = [&"hub", &"sound", &"controls", &"graphics", &"accessibility"]
+			for page: StringName in pages:
+				if menu.has_method(&"open_page"):
+					menu.open_page(page)
+					await process_frame
+				var panel: Control = menu.get_node("%Panel")
+				_check(Rect2(Vector2.ZERO, container_size).encloses(panel.get_global_rect()), "%s/%s fits in %s (%s)" % [path.get_file(), page, container_size, panel.size])
+				for node: Node in menu.find_children("*", "Button", true, false):
+					var button := node as Button
+					if button.is_visible_in_tree():
+						var text_width: float = button.get_theme_font(&"font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size(&"font_size")).x
+						_check(text_width <= button.size.x - 24.0, "%s/%s: the text of %s is not cut in %s" % [path.get_file(), page, button.name, container_size])
 			holder.free()
 
 

@@ -153,6 +153,10 @@ func _ready() -> void:
 		menu.invert_y_change_requested.connect(_save_preference.bind(&"invert_y"))
 		menu.fullscreen_change_requested.connect(_save_preference.bind(&"fullscreen"))
 		menu.vsync_change_requested.connect(_save_preference.bind(&"vsync"))
+		menu.quality_preset_change_requested.connect(_save_quality_preset)
+		menu.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
+		menu.shadow_distance_change_requested.connect(_save_graphics_preference.bind(&"shadow_distance"))
+		menu.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
 
 	if physical_displays:
 		_phone_viewport = _device_viewport(Vector2i(480, 960))
@@ -437,6 +441,7 @@ func _mount_world() -> void:
 	_audio.set_place(&"home")
 	_bind_day_night_clock()
 	_apply_camera_preferences()
+	_apply_graphics_preferences()
 
 
 ## The shared visual profile mounts the day/night cycle. It follows the session
@@ -491,6 +496,19 @@ func _save_preference(value: Variant, key: StringName) -> void:
 	_apply_preferences()
 
 
+## A quality preset writes every knob it owns, so the file and the screen agree.
+func _save_quality_preset(preset: StringName) -> void:
+	if _preferences.write_preset(preset):
+		_apply_preferences()
+
+
+## One graphics knob moved: it no longer matches a preset, so mark the rest custom.
+func _save_graphics_preference(value: Variant, key: StringName) -> void:
+	_preferences.write(key, value)
+	_preferences.write(&"quality_preset", PlayerPreferences.CUSTOM_PRESET)
+	_apply_preferences()
+
+
 func _apply_preferences() -> void:
 	for channel: StringName in [&"master", &"music", &"sfx", &"crews"]:
 		var volume := clampf(_preferences.read(channel), 0.0, 1.0)
@@ -505,6 +523,10 @@ func _apply_preferences() -> void:
 	var invert_y: bool = _preferences.read(&"invert_y")
 	var fullscreen: bool = _preferences.read(&"fullscreen")
 	var vsync: bool = _preferences.read(&"vsync")
+	var preset := StringName(_preferences.read(&"quality_preset"))
+	var msaa := int(_preferences.read(&"msaa"))
+	var shadow_distance := float(_preferences.read(&"shadow_distance"))
+	var shadow_quality := int(_preferences.read(&"shadow_quality"))
 	for menu: Control in [_title, _pause]:
 		menu.set_mouse_sensitivity(sensitivity)
 		menu.set_fov(fov)
@@ -514,6 +536,10 @@ func _apply_preferences() -> void:
 		menu.set_invert_y(invert_y)
 		menu.set_fullscreen(fullscreen)
 		menu.set_vsync(vsync)
+		menu.set_quality_preset(preset)
+		menu.set_msaa(clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X))
+		menu.set_shadow_distance(clampf(shadow_distance, 20.0, 120.0))
+		menu.set_shadow_quality(clampi(shadow_quality, 0, 2))
 	hud.set_ui_scale(scale)
 	_audio.set_subtitles_enabled(subtitles)
 	_phone.reduce_motion = reduced
@@ -522,6 +548,7 @@ func _apply_preferences() -> void:
 	_help.set_reduce_motion(reduced)
 	_help.set_ui_scale(scale)
 	_apply_camera_preferences()
+	_apply_graphics_preferences()
 
 
 func _apply_camera_preferences() -> void:
@@ -530,6 +557,39 @@ func _apply_camera_preferences() -> void:
 		_player.mouse_sensitivity = FpsController.DEFAULT_MOUSE_SENSITIVITY * sensitivity
 		_player.set_field_of_view(clampf(_preferences.read(&"fov"), 60.0, 100.0))
 		_player.set_invert_look_y(_preferences.read(&"invert_y"))
+
+
+## Applies MSAA, render scale and the sun/moon shadow profile. The world profile is
+## mounted after the options are created (see _mount_world), so this runs again there.
+func _apply_graphics_preferences() -> void:
+	var viewport := get_viewport()
+	if viewport == null:
+		return
+	PlayerPreferences.apply_graphics(
+		viewport,
+		_shadow_lights(),
+		int(_preferences.read(&"msaa")),
+		float(_preferences.read(&"shadow_distance")),
+		int(_preferences.read(&"shadow_quality")),
+		float(_preferences.read(&"render_scale")))
+
+
+## The profile's shadow-casting sun and moon, wherever the world mounted it.
+func _shadow_lights() -> Array[DirectionalLight3D]:
+	var lights: Array[DirectionalLight3D] = []
+	for profile: Node in get_tree().get_nodes_in_group(&"vibeliving_visual_profile"):
+		if not is_instance_valid(profile) or profile.is_queued_for_deletion():
+			continue
+		for child: Node in profile.find_children("*", "DirectionalLight3D", true, false):
+			var light := child as DirectionalLight3D
+			if light != null and not lights.has(light):
+				lights.append(light)
+	if lights.is_empty() and is_instance_valid(_day_night):
+		for child: Node in _day_night.find_children("*", "DirectionalLight3D", true, false):
+			var fallback_light := child as DirectionalLight3D
+			if fallback_light != null and not lights.has(fallback_light):
+				lights.append(fallback_light)
+	return lights
 
 
 ## True when the driver has a real window: the headless driver must never receive
