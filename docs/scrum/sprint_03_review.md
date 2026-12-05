@@ -28,7 +28,7 @@ Importante: el issue pide que cada función verificada cite su prueba del inform
 
 ## 2. Tarjetas de R4
 
-Tablero 6, etiqueta `role:R4-ui`, al 5/12: **43 tarjetas: 36 Hecho, 2 En revisión (#178 y #184), 3 Bloqueado (#137, #176 y #190), 1 En progreso (#143, este acta) y 1 Listo (#133).**
+Tablero 6, etiqueta `role:R4-ui`, al 5/12: **43 tarjetas: 36 Hecho, 2 En revisión (#178 y #184), 3 Bloqueado (#137, #176 y #190), 1 En revisión más (#143, este acta) y #133 cerrada sin hacer.**
 
 ### 2.1 Sprints 1 y 2 (cerradas en noviembre)
 
@@ -81,7 +81,7 @@ Las PR 222-248 se fusionaron el 3/12 a las 10:51 dentro de la PR de integración
 | #190 | Portada y promoción | **Bloqueado** por R1 #114 y R3 (empleados 3D); la portada está | 248 | — | — |
 | #203 | Políticas y dailies | Hecho | 232 | `test_policies_meetings` | politicas |
 | #208 | Continuar y guardado dañado | Hecho | 226 | `test_title_save` | menus |
-| #133 | [SM] Acuerdo de revisión en 12 h | Publicado tarde, el 5/12 (venció el 4/12 sin usarse) | — | — | — |
+| #133 | [SM] Acuerdo de revisión en 12 h | Cerrada sin hacer el 5/12 (no se publicó; venció el 4/12) | — | — | — |
 | #143 | [SM] Este acta | **En revisión** | esta PR | — | — |
 | #178 | Revisión de estilo y diseño refinado | **En revisión** | 254, 262 | `test_one_style`, `test_ui_tokens`, `test_tutorial_on_screen` | diseno |
 
@@ -203,7 +203,7 @@ Nota: la prueba de cada tarjeta se asignó por el nombre del archivo de prueba; 
 ## 9. Cierre del tablero
 
 Pendiente antes de cerrar #143 (criterio: ninguna tarjeta en «En progreso»):
-- #133: publicado el 5/12, tarde; se cierra con este acta.
+- #133: cerrada sin hacer; la mejora de revisión queda en la retro.
 - #137 y #176: quedan en Bloqueado, con comentario, hasta R1 #112 y R5 #144.
 - #178 y #184: en revisión (PR #254, #262 y #251). #190: Bloqueado por R1 #114 y R3.
 - #143: cerrar con la PR de este acta.
