@@ -3,6 +3,7 @@ extends PanelContainer
 ## paints what it receives. Internal to the shop feature.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 ## The player held the button until it was full (never emitted while locked).
 signal action_pressed()
@@ -24,6 +25,7 @@ var _locked: bool = false
 
 
 func _ready() -> void:
+	_apply_tokens()
 	_action.completed.connect(func() -> void:
 		if not _locked:
 			action_pressed.emit())
@@ -105,3 +107,30 @@ func set_reduce_motion(_enabled: bool) -> void:
 
 func _set_highlighted(on: bool) -> void:
 	add_theme_stylebox_override(&"panel", highlighted_style if on else normal_style)
+
+
+## Design guide (#178): one padding, one radius, the spacing scale and the type sizes. Price
+## and button sit at the top of the line, next to the name, so every row aligns them the
+## same way whatever the length of the effect text.
+func _apply_tokens() -> void:
+	for style: StyleBox in [normal_style, highlighted_style]:
+		var flat := style as StyleBoxFlat
+		if flat == null:
+			continue
+		flat.set_corner_radius_all(UiTokens.RADIUS_L)
+		flat.set_border_width_all(UiTokens.BORDER)
+		flat.content_margin_left = UiTokens.SPACE_5
+		flat.content_margin_right = UiTokens.SPACE_4
+		flat.content_margin_top = UiTokens.SPACE_3
+		flat.content_margin_bottom = UiTokens.SPACE_3
+	$Line.add_theme_constant_override(&"separation", UiTokens.SPACE_5)
+	for box: Control in [$Line/Texts, $Line/Numbers]:
+		box.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
+	$Line/Texts/LockLine.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
+	_name.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
+	_price.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
+	for box: Control in [$Line/Numbers, _action]:
+		box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	# The price is centred on the button's height, so both share one baseline row.
+	$Line/Numbers.custom_minimum_size.y = _action.custom_minimum_size.y
+	$Line/Numbers.alignment = BoxContainer.ALIGNMENT_CENTER

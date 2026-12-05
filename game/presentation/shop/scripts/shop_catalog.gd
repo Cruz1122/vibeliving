@@ -28,6 +28,7 @@ var _slot_height: float = 0.0  # reserved height of the slot, from the scene
 
 
 func _ready() -> void:
+	_title.theme_type_variation = &"SubtitleLabel"  # design guide (#178): panel title size
 	_list.item_selected.connect(_select)
 	_buy.purchase_requested.connect(purchase_requested.emit)
 	_sell.sale_requested.connect(sale_requested.emit)
