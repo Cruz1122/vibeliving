@@ -276,7 +276,8 @@ func step(delta: float) -> void:
 	if not _session_active:
 		return
 	var direction := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
-	direction += Input.get_vector(&"ui_left", &"ui_right", &"ui_up", &"ui_down")
+	if _cartridge != 4:
+		direction += Input.get_vector(&"ui_left", &"ui_right", &"ui_up", &"ui_down")
 	direction = direction.limit_length()
 	match _cartridge:
 		0:
@@ -288,6 +289,12 @@ func step(delta: float) -> void:
 		1:
 			_arena.step(delta, direction)
 		_:
+			var turn := Input.get_axis(&"ui_right", &"ui_left")
+			var pitch := Input.get_axis(&"ui_down", &"ui_up")
+			if not is_zero_approx(turn):
+				_doom.turn(turn * 2.6 * delta)
+			if not is_zero_approx(pitch):
+				_doom.look(0.0, pitch * 1.4 * delta)
 			_doom.step(delta, direction)
 	_hud_timer += delta
 	if _hud_timer >= 0.15:
@@ -377,7 +384,7 @@ func _handle_play_key(key: int) -> bool:
 	match _cartridge:
 		0:
 			match key:
-				KEY_SPACE:
+				KEY_SPACE, KEY_UP, KEY_W:
 					_taco.jump()
 				KEY_S, KEY_DOWN:
 					_taco.slide()
@@ -389,8 +396,18 @@ func _handle_play_key(key: int) -> bool:
 					return false
 		4:
 			match key:
-				KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
+				KEY_SPACE:
 					_doom.shoot()
+				KEY_ENTER, KEY_KP_ENTER:
+					if _doom.is_victory():
+						_doom.show_credits(not _doom.is_credits_visible())
+					else:
+						_doom.shoot()
+				KEY_C:
+					if _doom.is_victory() or _doom.is_game_over():
+						_doom.show_credits(not _doom.is_credits_visible())
+					else:
+						return false
 				KEY_E:
 					_doom.use()
 				KEY_1:
@@ -409,7 +426,10 @@ func _accept_in_play() -> void:
 	if _cartridge == 0:
 		_taco.jump()
 	elif _cartridge == 4:
-		_doom.shoot()
+		if _doom.is_victory():
+			_doom.show_credits(not _doom.is_credits_visible())
+		else:
+			_doom.shoot()
 	else:
 		jump()
 

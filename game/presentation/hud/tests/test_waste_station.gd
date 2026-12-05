@@ -119,6 +119,15 @@ func _test_game_runs() -> void:
 	for k in 20:
 		screen.step(1.0 / 60.0)
 	_check(screen._taco.get_lane() == 0, "A changes to the left lane")
+	screen._taco.restart()
+	for k in 200:
+		screen.step(1.0 / 60.0)
+	var up_w := InputEventKey.new()
+	up_w.physical_keycode = KEY_W
+	up_w.pressed = true
+	screen._unhandled_input(up_w)
+	screen.step(0.05)
+	_check(screen.get_runner_height() > 0.0, "W jumps the Taco Express runner")
 	var score: Label = screen.find_child("Score", true, false)
 	_check(score.text != "", "the Taco Express status is shown in the HUD: %s" % score.text)
 	# R restarts the Taco run.
@@ -225,6 +234,16 @@ func _test_cartridges() -> void:
 	_check(not is_equal_approx(doom._yaw, yaw_before), "right-mouse drag turns the Doom camera (%.3f -> %.3f)" % [yaw_before, doom._yaw])
 	right_click.pressed = false
 	screen._gui_input(right_click)
+	var yaw_turn: float = doom._yaw
+	Input.action_press(&"ui_left")
+	screen.step(0.2)
+	Input.action_release(&"ui_left")
+	_check(not is_equal_approx(doom._yaw, yaw_turn), "left arrow turns the Doom camera")
+	var pitch_turn: float = doom._pitch
+	Input.action_press(&"ui_up")
+	screen.step(0.2)
+	Input.action_release(&"ui_up")
+	_check(not is_equal_approx(doom._pitch, pitch_turn), "up arrow pitches the Doom camera")
 	var visible_suns := 0
 	for node in screen._viewport.find_children("*", "DirectionalLight3D", true, false):
 		if (node as DirectionalLight3D).is_visible_in_tree():
@@ -275,6 +294,21 @@ func _test_cartridges() -> void:
 	restart_key.pressed = true
 	screen._unhandled_input(restart_key)
 	_check(doom.get_health() == 100.0 and doom.get_kills() == 0, "R restarts the Doom run")
+	doom._victory = true
+	var credits_key := InputEventKey.new()
+	credits_key.physical_keycode = KEY_C
+	credits_key.pressed = true
+	screen._unhandled_input(credits_key)
+	_check(doom.is_credits_visible(), "C opens Doom credits on victory")
+	screen._unhandled_input(credits_key)
+	_check(not doom.is_credits_visible(), "C closes Doom credits")
+	doom._victory = true
+	var victory_enter := InputEventKey.new()
+	victory_enter.physical_keycode = KEY_ENTER
+	victory_enter.pressed = true
+	screen._unhandled_input(victory_enter)
+	_check(doom.is_credits_visible(), "Enter toggles Doom credits on victory")
+	doom._victory = false
 	screen.set_session_active(false)
 	_check(not doom.is_started() and not doom.visible, "ending the session stops and hides Doom")
 	_check(screen._sun.visible, "the shared showroom sun is restored after Doom")

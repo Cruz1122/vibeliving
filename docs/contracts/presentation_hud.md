@@ -141,7 +141,7 @@ A separate scene, `game/presentation/hud/waste_station_screen.tscn`, that R1 sho
 | signal `session_end_requested()` | — | The player leaves (Salir or Esc) while a session is on; emitted before `close_requested`. R2 ends the session with `set_session_active(false)`. |
 | signal `close_requested()` | — | The player leaves the activity. R1 hides the screen and gives the control back. |
 
-Exports: `reduce_motion` only. Unlike the HUD, this screen takes the mouse and the keys while it is shown (it is a full-screen activity). Taco Express uses A/D or arrows for lanes, Space to jump and S/Down to slide; Infernal Resources uses WASD/arrows to move, Space/Enter to shoot, E to use, 1/2 for weapons, R to restart, and right-mouse drag to look. Esc/Salir always asks the domain to end the session.
+Exports: `reduce_motion` only. Unlike the HUD, this screen takes the mouse and the keys while it is shown (it is a full-screen activity). Taco Express uses A/D or arrows for lanes, Space to jump and S/Down to slide; Infernal Resources uses WASD to move, arrows to turn/pitch, Space/Enter to shoot, E to use, 1/2 for weapons, R to restart, and right-mouse drag to look; C or Enter on the victory screen toggles the credits. Esc/Salir always asks the domain to end the session.
 
 ## Outputs, events, and signals
 

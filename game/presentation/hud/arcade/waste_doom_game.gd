@@ -1528,8 +1528,10 @@ func _spawn_tracer(from: Vector3, to: Vector3) -> void:
 		if _tracer_active[i]:
 			continue
 		var node := _tracer_nodes[i]
-		var distance := from.distance_to(to)
-		node.position = from.lerp(to, 0.5)
+		var direction := (to - from).normalized()
+		var start := from + direction * 0.9
+		var distance := start.distance_to(to)
+		node.position = start.lerp(to, 0.5)
 		node.look_at(to, Vector3.UP)
 		node.scale = Vector3(1.0, 1.0, maxf(distance, 0.1))
 		node.visible = true
