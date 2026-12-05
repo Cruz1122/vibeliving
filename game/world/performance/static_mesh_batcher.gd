@@ -221,6 +221,10 @@ static func _is_eligible(mesh: MeshInstance3D) -> bool:
 		return false
 	if mesh.material_overlay != null or mesh.transparency > 0.0:
 		return false
+	if mesh.visibility_range_begin > 0.0 or mesh.visibility_range_end > 0.0:
+		return false
+	if mesh.extra_cull_margin > 0.0 or mesh.custom_aabb.has_volume():
+		return false
 	if mesh.mesh is ArrayMesh and (mesh.mesh as ArrayMesh).get_blend_shape_count() > 0:
 		return false
 	if not mesh.skeleton.is_empty():
