@@ -39,14 +39,6 @@ signal invert_y_change_requested(enabled: bool)
 signal fullscreen_change_requested(enabled: bool)
 ## Forwarded from the embedded options screen.
 signal vsync_change_requested(enabled: bool)
-## Forwarded from the embedded options screen.
-signal quality_preset_change_requested(preset: StringName)
-## Forwarded from the embedded options screen.
-signal msaa_change_requested(level: int)
-## Forwarded from the embedded options screen.
-signal shadow_distance_change_requested(meters: float)
-## Forwarded from the embedded options screen.
-signal shadow_quality_change_requested(level: int)
 ## The exit transition ended; R1 can hide or free the title now.
 signal exit_transition_finished()
 
@@ -151,10 +143,6 @@ func _ready() -> void:
 	_options.invert_y_change_requested.connect(invert_y_change_requested.emit)
 	_options.fullscreen_change_requested.connect(fullscreen_change_requested.emit)
 	_options.vsync_change_requested.connect(vsync_change_requested.emit)
-	_options.quality_preset_change_requested.connect(quality_preset_change_requested.emit)
-	_options.msaa_change_requested.connect(msaa_change_requested.emit)
-	_options.shadow_distance_change_requested.connect(shadow_distance_change_requested.emit)
-	_options.shadow_quality_change_requested.connect(shadow_quality_change_requested.emit)
 	_confirm.accepted.connect(_on_confirm_accepted)
 	_confirm.cancelled.connect(_on_confirm_cancelled)
 	_start_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -266,26 +254,6 @@ func set_fullscreen(enabled: bool) -> void:
 ## Forwarded to the options screen (no intent emitted).
 func set_vsync(enabled: bool) -> void:
 	_options.set_vsync(enabled)
-
-
-## Forwarded to the options screen (no intent emitted).
-func set_quality_preset(preset: StringName) -> void:
-	_options.set_quality_preset(preset)
-
-
-## Forwarded to the options screen (no intent emitted).
-func set_msaa(level: int) -> void:
-	_options.set_msaa(level)
-
-
-## Forwarded to the options screen (no intent emitted).
-func set_shadow_distance(meters: float) -> void:
-	_options.set_shadow_distance(meters)
-
-
-## Forwarded to the options screen (no intent emitted).
-func set_shadow_quality(level: int) -> void:
-	_options.set_shadow_quality(level)
 
 
 ## True while the exit transition runs (and after it, until reset_title()).
