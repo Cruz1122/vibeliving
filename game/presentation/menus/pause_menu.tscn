@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/pause_menu.gd" id="2_pause"]
@@ -15,6 +15,12 @@ BoldLabel/fonts/font = ExtResource("4_font")
 
 [sub_resource type="ShaderMaterial" id="blur"]
 shader = ExtResource("5_blur")
+shader_parameter/tint = Color(0.025, 0.03, 0.04, 1)
+shader_parameter/tint_amount = 0.72
+shader_parameter/blur_px = 8.0
+
+[sub_resource type="FontVariation" id="hint_font"]
+base_font = ExtResource("4_font")
 
 [node name="PauseMenu" type="Control"]
 process_mode = 3
@@ -48,20 +54,20 @@ mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(680, 0)
+custom_minimum_size = Vector2(960, 0)
 layout_mode = 2
 theme_override_styles/panel = ExtResource("8_panel")
 
 [node name="Margin" type="MarginContainer" parent="Center/Panel"]
 layout_mode = 2
-theme_override_constants/margin_left = 60
-theme_override_constants/margin_top = 26
-theme_override_constants/margin_right = 60
-theme_override_constants/margin_bottom = 52
+theme_override_constants/margin_left = 56
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 56
+theme_override_constants/margin_bottom = 36
 
 [node name="Stack" type="VBoxContainer" parent="Center/Panel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 22
 
 [node name="Header" type="Control" parent="Center/Panel/Margin/Stack"]
 unique_name_in_owner = true
@@ -72,46 +78,74 @@ script = ExtResource("6_logo")
 first_word = "Pausa"
 second_word = ""
 first_color = Color(1, 1, 1, 1)
-font_size = 110
-arc_degrees = 10.0
-outline_size = 8
-depth = 4.0
-wave_height = 5.0
+font_size = 76
+arc_degrees = 0.0
+outline_size = 0
+depth = 0.0
+wave_height = 0.0
 show_sparks = false
 shine_period = 0.0
 
-[node name="ResumeButton" type="Button" parent="Center/Panel/Margin/Stack"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 84)
+[node name="Buttons" type="HBoxContainer" parent="Center/Panel/Margin/Stack"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 36
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="ResumeButton" type="Button" parent="Center/Panel/Margin/Stack/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(250, 120)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
 text = "Reanudar"
 script = ExtResource("7_button")
 
-[node name="OptionsButton" type="Button" parent="Center/Panel/Margin/Stack"]
+[node name="OptionsButton" type="Button" parent="Center/Panel/Margin/Stack/Buttons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 84)
+custom_minimum_size = Vector2(250, 120)
 layout_mode = 2
-theme_override_font_sizes/font_size = 36
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
 text = "Opciones"
 script = ExtResource("7_button")
 
-[node name="QuitButton" type="Button" parent="Center/Panel/Margin/Stack"]
+[node name="QuitButton" type="Button" parent="Center/Panel/Margin/Stack/Buttons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 84)
+custom_minimum_size = Vector2(250, 120)
 layout_mode = 2
-theme_override_font_sizes/font_size = 36
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
 text = "Salir"
 script = ExtResource("7_button")
 
 [node name="QuitWarning" type="Label" parent="Center/Panel/Margin/Stack"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(560, 0)
+custom_minimum_size = Vector2(760, 0)
 layout_mode = 2
 theme_override_fonts/font = ExtResource("4_font")
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 22
 horizontal_alignment = 1
 autowrap_mode = 3
+
+[node name="Hints" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -380.0
+offset_top = -52.0
+offset_right = -32.0
+offset_bottom = -24.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
+theme_override_fonts/font = SubResource("hint_font")
+theme_override_font_sizes/font_size = 18
+text = "ESC   Reanudar"
+horizontal_alignment = 2
 
 [node name="OptionsMenu" parent="." instance=ExtResource("3_options")]
 visible = false

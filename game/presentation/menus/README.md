@@ -4,8 +4,8 @@ Pantalla de título, menú de pausa y opciones mínimas. **Solo emiten intencion
 
 | Escena pública | Qué muestra |
 |---|---|
-| `title_menu.tscn` | Cuarto low-poly **en 3D y en movimiento** detrás de la interfaz (cámara que se mece y sigue un poco al ratón, lámpara que respira, monitor que cambia de color, ventanas de la ciudad que parpadean, polvo flotando). Encima, el logo «VibeLiving» **curvo, con relieve, ola por letra y un brillo que lo recorre**, las cuatro fichas flotando con un «pop» de entrada, el botón verde con pulso y destello, y el eslogan. Fuente Fredoka (OFL). |
-| `pause_menu.tscn` | El juego de fondo se **desenfoca y tiñe de morado** (sin partículas: solo la pantalla de inicio las tiene), el panel entra con un rebote y el título «Pausa» (palabra entera, en el color del texto) ondea como el logo, con contorno fino y sin brillo. Bajo «Salir» está siempre el aviso (texto atenuado) de que el juego guarda al dormir y se pierde el día actual; al seleccionar «Salir» se aclara. Botones «Reanudar», «Opciones» y «Salir» con reacción: el seleccionado (ratón o teclado) se aclara y lleva un borde fino claro, sin crecer; al pulsar se aplasta y lo cruza un destello. Al volver de un submenú el botón queda seleccionado **sin** destello. Paleta corta y bordes de 2 px (`scripts/menu_style.gd`). Incluye `options_menu.tscn`. `process_mode = ALWAYS`. |
+| `title_menu.tscn` | Pantalla de inicio tipo PS5: el cuarto 3D sigue detrás como ambiente, **atenuado por un velo casi negro** (sin fichas de arcoíris), el wordmark «VibeLiving» **plano** (blanco + un solo acento amarillo en «Living»), una tarjeta clara «Haz click para comenzar» y las entradas de guardado en **una fila horizontal de tarjetas** («Continuar», «Nueva partida», «Opciones», «Salir»). La tarjeta seleccionada se aclara, lleva una barra corta a la izquierda y un anillo claro de 2 px; no crece. Sin saturación de fondo. Fuente Fredoka (OFL). |
+| `pause_menu.tscn` | El juego de fondo se **desenfoca y oscurece con un tinte neutro**, el panel compacto entra con un rebote y el título «Pausa» es plano (sin brillo, sin chispas, color del texto). «Reanudar», «Opciones» y «Salir» van en **una fila horizontal de tarjetas** con el mismo foco claro y la misma barra de selección. Bajo las tarjetas sigue el aviso de que el juego guarda al dormir; al seleccionar «Salir» se aclara. Botones con reacción al pulsar (sin crecer al enfocar). Paleta corta y bordes de 2 px (`scripts/menu_style.gd`). Incluye `options_menu.tscn` sin cambios. `process_mode = ALWAYS`. |
 | `options_menu.tscn` | Mismo tratamiento que la pausa (fondo desenfocado, entrada con rebote, título animado, botones con reacción) y **cuatro grupos visibles**: **Sonido** (volumen general, música, efectos y avisos de Crews), **Controles** (sensibilidad del ratón e «Invertir eje Y»), **Gráficos** (campo de visión, escala de la interfaz, pantalla completa y V-Sync) y **Accesibilidad** (subtítulos y «Animaciones»). El valor de cada deslizador «salta» al moverlo. Sin modos de dificultad (GDD 1.1.0, p. 37). |
 | `menus_playground.tscn` | Prueba aislada: título → juego simulado → Esc para pausar; muestra cada intención emitida. El selector «Guardado» cambia el estado que recibe el título. |
 
@@ -137,8 +137,19 @@ La idea es que detrás del título se vea **el juego ya cargado**, en el lugar d
 "$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_title_save.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_options_pause.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_options_persistence.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_menu_feedback.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_ps5_ui.gd
 "$GODOT_PATH" --headless --path . -s res://game/app/session/tests/test_display_and_look.gd
 ```
+
+`test_ps5_ui.gd` cubre la fila horizontal, el estado seleccionado, el foco con flechas (con vuelta en los extremos), el ancho a 1280x720 y 1920x1080 y la API de señales. La captura de evidencia usa un `SubViewport` del tamaño exacto y necesita ventana, no `--headless`:
+
+```bash
+"$GODOT_PATH" --path . -s res://game/presentation/menus/tests/capture_ps5_ui.gd \
+  -- --out-dir=/tmp/opencode/vibeliving-immersion/ps5-ui
+```
+
+Escribe `01-start-1080.png`, `02-entries-1080.png`, `03-options-entry-1080.png`, `04-options-screen-1080.png`, `05-pause-1080.png`, `06-pause-options-1080.png`, `07-entries-720.png`, `08-pause-720.png` y `09-start-720.png`.
 
 ## Fuera de alcance
 
