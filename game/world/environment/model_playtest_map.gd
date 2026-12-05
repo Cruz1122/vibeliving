@@ -28,24 +28,21 @@ func _ready() -> void:
 	floor_shape.position.y = -0.27
 	terrain.add_child(floor_shape)
 	var roundabout := _model(self, "roundabout", Vector3.ZERO)
-	var plaza := StandardMaterial3D.new()
-	plaza.albedo_color = Color("666863")
-	plaza.roughness = 0.95
-	var paving := StandardMaterial3D.new()
-	paving.albedo_color = Color("8d8780")
-	paving.roughness = 0.93
+	var lawn := load("res://game/world/materials/grass.tres") as Material
 	for mesh: MeshInstance3D in roundabout.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
 		for surface in mesh.mesh.get_surface_count():
 			var material := mesh.get_active_material(surface)
 			if material == null:
 				continue
-			if material.resource_name.contains("Césped"):
-				mesh.set_surface_override_material(surface, paving)
-			elif material.resource_name.contains("Pasto"):
-				mesh.set_surface_override_material(surface, plaza)
+			if material.resource_name.contains("Césped") or material.resource_name.contains("Pasto") \
+					or material.resource_name.contains("Terreno") or label.begins_with("Terreno"):
+				mesh.set_surface_override_material(surface, lawn)
 		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") or label.contains("Calzada en pendiente"):
 			mesh.create_trimesh_collision()
+		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") \
+				or label.contains("Calzada") or label.begins_with("Césped") or label.begins_with("Pasto"):
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_home()
 	_shop($D2, "d2", Vector3(-18, 0, -17), 12.0)
 	_shop($Ntronix, "ntronix", Vector3(18, 0, -17), 12.0)

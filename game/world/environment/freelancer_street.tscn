@@ -98,6 +98,7 @@ visible = false
 script = ExtResource("1_box_block")
 size = Vector3(90, 1, 60)
 material = ExtResource("2_grass")
+cast_shadow = false
 
 [node name="Grass" type="StaticBody3D" parent="Ground"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.13, -2)
@@ -105,6 +106,7 @@ script = ExtResource("1_box_block")
 size = Vector3(90, 0.2, 60)
 material = ExtResource("2_grass")
 solid = false
+cast_shadow = false
 
 [node name="Road" type="StaticBody3D" parent="Ground"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
@@ -112,6 +114,7 @@ script = ExtResource("1_box_block")
 size = Vector3(90, 0.02, 8)
 material = ExtResource("3_asphalt")
 solid = false
+cast_shadow = false
 
 [node name="SidewalkSouth" type="StaticBody3D" parent="Ground"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 5.5)
