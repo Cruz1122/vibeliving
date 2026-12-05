@@ -312,7 +312,7 @@ text = "Tutorial · playground"
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
 theme_override_font_sizes/font_size = 18
-text = "Eventos del juego (stub de R1). Tab cierra la ayuda. F1 oculta este panel."
+text = "Eventos del juego (stub de R1). F1 cierra la ayuda. F2 oculta este panel."
 autowrap_mode = 3
 
 [node name="Tour" type="Button" parent="Controls/Margin/List"]

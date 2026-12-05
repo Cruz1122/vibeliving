@@ -69,7 +69,7 @@ func show_main() -> void:
 	_main.show()
 	if is_visible_in_tree():
 		var target: Button = _options_button if from_options else _resume
-		target.grab_focus.call_deferred()
+		_focus_if_shown.call_deferred(target)
 
 
 ## Opens the embedded options screen.
@@ -128,6 +128,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if wants_back:
 		get_viewport().set_input_as_handled()
 		resume_requested.emit()
+
+
+## Deferred focus: the host may hide the menu (or free it) in the same frame it was
+## shown or added, e.g. R1 mounts it and hides it at once on the title. Grabbing focus
+## then would steal it from the visible title (its first Enter did nothing).
+func _focus_if_shown(target: Control) -> void:
+	if is_instance_valid(target) and target.is_visible_in_tree():
+		target.grab_focus()
 
 
 ## The warning is always on screen (muted); selecting Salir brightens it.
