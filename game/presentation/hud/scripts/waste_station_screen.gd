@@ -306,7 +306,14 @@ func _process(delta: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if _view == VIEW_PLAYING and event is InputEventMouseButton:
+	if _view != VIEW_PLAYING:
+		return
+	if _cartridge == 4 and event is InputEventMouseMotion and _mouse_look:
+		var motion := event as InputEventMouseMotion
+		_doom.look(motion.relative.x * 0.0026, -motion.relative.y * 0.0022)
+		accept_event()
+		return
+	if event is InputEventMouseButton:
 		var click := event as InputEventMouseButton
 		if click.button_index == MOUSE_BUTTON_RIGHT and _cartridge == 4:
 			_mouse_look = click.pressed
@@ -352,11 +359,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			if back:
 				get_viewport().set_input_as_handled()
 				_on_exit_pressed()
-				return
-			if event is InputEventMouseMotion and _cartridge == 4 and _mouse_look:
-				var motion := event as InputEventMouseMotion
-				_doom.look(motion.relative.x * 0.0026, -motion.relative.y * 0.0022)
-				get_viewport().set_input_as_handled()
 				return
 			if event is InputEventKey and event.pressed and not event.echo:
 				if _handle_play_key((event as InputEventKey).physical_keycode):
