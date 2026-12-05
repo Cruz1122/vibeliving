@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=23 format=3]
+[gd_resource type="Theme" load_steps=25 format=3]
 
 [ext_resource type="FontFile" path="res://game/presentation/menus/assets/fonts/fredoka_variable.ttf" id="1_fredoka"]
 
@@ -33,21 +33,21 @@ border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.235, 0.204, 0.302, 1.0)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
 
 [sub_resource type="StyleBoxFlat" id="hud_row"]
-content_margin_left = 14.0
+content_margin_left = 16.0
 content_margin_top = 8.0
 content_margin_right = 16.0
 content_margin_bottom = 8.0
 bg_color = Color(0.106, 0.106, 0.141, 0.85)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
 
 [sub_resource type="StyleBoxFlat" id="button_normal"]
 content_margin_left = 28.0
@@ -55,10 +55,10 @@ content_margin_top = 12.0
 content_margin_right = 28.0
 content_margin_bottom = 12.0
 bg_color = Color(0.298, 0.765, 0.353, 1.0)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
 
 [sub_resource type="StyleBoxFlat" id="button_hover"]
 content_margin_left = 28.0
@@ -66,10 +66,10 @@ content_margin_top = 12.0
 content_margin_right = 28.0
 content_margin_bottom = 12.0
 bg_color = Color(0.408, 0.835, 0.459, 1.0)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
 
 [sub_resource type="StyleBoxFlat" id="button_pressed"]
 content_margin_left = 28.0
@@ -77,21 +77,21 @@ content_margin_top = 12.0
 content_margin_right = 28.0
 content_margin_bottom = 12.0
 bg_color = Color(0.204, 0.608, 0.255, 1.0)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
 
 [sub_resource type="StyleBoxFlat" id="button_disabled"]
 content_margin_left = 28.0
 content_margin_top = 12.0
 content_margin_right = 28.0
 content_margin_bottom = 12.0
-bg_color = Color(0.235, 0.204, 0.302, 1.0)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
+bg_color = Color(0.298, 0.765, 0.353, 0.4)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
 
 [sub_resource type="StyleBoxFlat" id="button_focus"]
 bg_color = Color(1, 1, 1, 0)
@@ -100,10 +100,10 @@ border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.792, 0.765, 0.851, 1.0)
-corner_radius_top_left = 21
-corner_radius_top_right = 21
-corner_radius_bottom_right = 21
-corner_radius_bottom_left = 21
+corner_radius_top_left = 19
+corner_radius_top_right = 19
+corner_radius_bottom_right = 19
+corner_radius_bottom_left = 19
 draw_center = false
 expand_margin_left = 3.0
 expand_margin_top = 3.0
@@ -111,9 +111,9 @@ expand_margin_right = 3.0
 expand_margin_bottom = 3.0
 
 [sub_resource type="StyleBoxFlat" id="line_edit_normal"]
-content_margin_left = 14.0
+content_margin_left = 12.0
 content_margin_top = 8.0
-content_margin_right = 14.0
+content_margin_right = 12.0
 content_margin_bottom = 8.0
 bg_color = Color(0.082, 0.082, 0.110, 1.0)
 border_width_left = 2
@@ -197,6 +197,41 @@ corner_radius_top_right = 0
 corner_radius_bottom_right = 0
 corner_radius_bottom_left = 0
 
+[sub_resource type="StyleBoxFlat" id="card_panel"]
+content_margin_left = 24.0
+content_margin_top = 24.0
+content_margin_right = 24.0
+content_margin_bottom = 24.0
+bg_color = Color(0.106, 0.106, 0.141, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.235, 0.204, 0.302, 1.0)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+shadow_color = Color(0.122, 0.098, 0.165, 0.35)
+shadow_size = 4
+shadow_offset = Vector2(0, 2)
+
+[sub_resource type="StyleBoxFlat" id="chip"]
+content_margin_left = 12.0
+content_margin_top = 4.0
+content_margin_right = 12.0
+content_margin_bottom = 4.0
+bg_color = Color(0.235, 0.204, 0.302, 1.0)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.235, 0.204, 0.302, 1.0)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
 [resource]
 default_font = SubResource("regular")
 default_font_size = 24
@@ -256,3 +291,16 @@ BrandLabel/base_type = &"HeaderLabel"
 BrandLabel/colors/font_color = Color(1.000, 0.776, 0.161, 1.0)
 MutedLabel/base_type = &"Label"
 MutedLabel/colors/font_color = Color(0.792, 0.765, 0.851, 1.0)
+TitleLabel/base_type = &"Label"
+TitleLabel/font_sizes/font_size = 40
+TitleLabel/fonts/font = SubResource("bold")
+SubtitleLabel/base_type = &"Label"
+SubtitleLabel/font_sizes/font_size = 28
+SubtitleLabel/fonts/font = SubResource("bold")
+CaptionLabel/base_type = &"Label"
+CaptionLabel/colors/font_color = Color(0.792, 0.765, 0.851, 1.0)
+CaptionLabel/font_sizes/font_size = 18
+CardPanel/base_type = &"PanelContainer"
+CardPanel/styles/panel = SubResource("card_panel")
+Chip/base_type = &"PanelContainer"
+Chip/styles/panel = SubResource("chip")
