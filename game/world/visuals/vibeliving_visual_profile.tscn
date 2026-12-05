@@ -72,7 +72,7 @@ shadow_blur = 0.0
 directional_shadow_mode = 1
 directional_shadow_split_1 = 0.2
 directional_shadow_blend_splits = false
-directional_shadow_max_distance = 40.0
+directional_shadow_max_distance = 100.0
 
 [node name="Moon" type="DirectionalLight3D" parent="DayNightCycle"]
 transform = Transform3D(1, 0, 0, 0, 0.574, 0.819, 0, -0.819, 0.574, 0, 20, 0)
@@ -86,5 +86,5 @@ shadow_blur = 0.0
 directional_shadow_mode = 1
 directional_shadow_split_1 = 0.2
 directional_shadow_blend_splits = false
-directional_shadow_max_distance = 40.0
+directional_shadow_max_distance = 100.0
 visible = false

@@ -6,8 +6,10 @@ extends SceneTree
 ##
 ## The four phases must differ in sun direction, sun energy, ambient light,
 ## exposure and sky uniforms. Night must show the moon and stars; dawn and dusk
-## must keep the warm horizon band. The cycle follows the clock, but never more
-## than once per bounded update window.
+## must keep the warm horizon band. The visible sun/moon disk follows every
+## rendered frame (<= 0.05 deg per frame at 60 Hz) while the expensive
+## directional-light aim stays on its bounded cadence. The default shadow draw
+## distance is 100 m, at least 80 m, and shared by the sun and the moon.
 
 const PROFILE: PackedScene = preload("res://game/world/visuals/vibeliving_visual_profile.tscn")
 const GameClockScript: GDScript = preload("res://game/core/clock/game_clock.gd")
@@ -18,7 +20,18 @@ const DUSK_HOUR: float = 18.0
 const MIDNIGHT_HOUR: float = 0.0
 const NOON_ELAPSED: float = 120.0
 const MIDNIGHT_ELAPSED: float = 480.0
-const UPDATE_WINDOW: float = 1.0 / 2.0
+
+## One rendered frame at 60 Hz, three seconds of samples. The sun moves
+## 14.9 deg per game hour and one game hour is 30 real seconds, so a 60 Hz
+## frame moves it ~0.0083 deg: six times inside the 0.05 deg budget.
+const FRAME_SECONDS: float = 1.0 / 60.0
+const SAMPLE_FRAMES: int = 180
+const MAX_FRAME_STEP_DEG: float = 0.05
+const MIN_CHANGED_FRAME_RATIO: float = 0.95
+const MAX_SHADOW_AIM_STEPS: int = 2
+const SHADOW_MIN_DISTANCE: float = 40.0
+const SHADOW_MAX_DISTANCE: float = 160.0
+const SHADOW_DEFAULT_DISTANCE: float = 100.0
 
 var _failures: Array[String] = []
 
@@ -58,24 +71,33 @@ func _run() -> void:
 		_report()
 		return
 
-	_check_structure(sun, moon)
+	_check_structure(cycle, sun, moon)
 	_check_local_resources()
+	_check_shadow_distance(cycle, sun, moon, profile)
 	_check_phase_contrast(cycle, sun, moon, environment, sky_material)
-	_check_continuous_motion(cycle, sky_material)
+	_check_continuous_motion(cycle, sun, moon, sky_material)
 	_check_clock_binding(cycle, sun, profile)
-	_check_sunrise_transition(cycle)
+	_check_sunrise_transition(cycle, sun)
 
 	profile.queue_free()
 	await process_frame
 	_report()
 
 
-func _check_structure(sun: DirectionalLight3D, moon: DirectionalLight3D) -> void:
+func _check_structure(cycle: DayNightCycle, sun: DirectionalLight3D, moon: DirectionalLight3D) -> void:
 	_assert(sun.shadow_enabled, "the sun keeps casting shadows")
 	_assert(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 		"the sun keeps two shadow splits")
 	_assert(moon.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 		"the moon also uses two shadow splits")
+	_assert(moon.shadow_enabled, "the moon keeps casting shadows")
+	_assert(is_equal_approx(cycle.shadow_max_distance, SHADOW_DEFAULT_DISTANCE),
+		"the profile defaults to a 100 m shadow range")
+	_assert(is_equal_approx(sun.directional_shadow_max_distance, cycle.shadow_max_distance),
+		"the sun follows the profile shadow range")
+	_assert(is_equal_approx(moon.directional_shadow_max_distance, cycle.shadow_max_distance),
+		"the moon follows the profile shadow range")
+	_assert(sun.directional_shadow_max_distance >= 80.0, "the default shadow range reaches 80 m")
 
 
 func _check_local_resources() -> void:
@@ -92,6 +114,32 @@ func _check_local_resources() -> void:
 		"mutating one profile does not change the other")
 	first.free()
 	second.free()
+
+
+func _check_shadow_distance(
+	cycle: DayNightCycle,
+	sun: DirectionalLight3D,
+	moon: DirectionalLight3D,
+	profile: Node,
+) -> void:
+	_assert(profile.has_method(&"set_shadow_distance"),
+		"the profile exposes the shadow-distance setting")
+	profile.set_shadow_distance(120.0)
+	_assert(is_equal_approx(sun.directional_shadow_max_distance, 120.0)
+		and is_equal_approx(moon.directional_shadow_max_distance, 120.0),
+		"the profile setter moves both directional shadows")
+	cycle.shadow_max_distance = 999.0
+	_assert(is_equal_approx(sun.directional_shadow_max_distance, SHADOW_MAX_DISTANCE)
+		and is_equal_approx(moon.directional_shadow_max_distance, SHADOW_MAX_DISTANCE),
+		"the profile clamps an oversized shadow range")
+	cycle.shadow_max_distance = -10.0
+	_assert(is_equal_approx(sun.directional_shadow_max_distance, SHADOW_MIN_DISTANCE)
+		and is_equal_approx(moon.directional_shadow_max_distance, SHADOW_MIN_DISTANCE),
+		"the profile clamps a negative shadow range to the minimum")
+	cycle.shadow_max_distance = SHADOW_DEFAULT_DISTANCE
+	_assert(is_equal_approx(sun.directional_shadow_max_distance, SHADOW_DEFAULT_DISTANCE)
+		and is_equal_approx(moon.directional_shadow_max_distance, SHADOW_DEFAULT_DISTANCE),
+		"the profile restores the default shadow range")
 
 
 func _check_phase_contrast(
@@ -145,16 +193,134 @@ func _check_phase_contrast(
 	_assert(light_axis.dot(noon_direction) > 0.999, "the sun light axis matches the sky sun direction")
 
 
-func _check_continuous_motion(cycle: DayNightCycle, sky_material: ShaderMaterial) -> void:
-	cycle.set_time_of_day(NOON_HOUR)
-	var before: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
-	cycle.set_time_of_day(NOON_HOUR + 0.05)
-	var after: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
-	var step := before.angle_to(after)
-	_assert(step > 0.00001, "a five-minute step still moves the sun")
-	_assert(step < 0.02, "a five-minute step moves the sun smoothly")
-	_assert(is_equal_approx(cycle.get_time_of_day(), NOON_HOUR + 0.05),
-		"the cycle stores the continuous hour")
+func _check_continuous_motion(
+	cycle: DayNightCycle,
+	sun: DirectionalLight3D,
+	moon: DirectionalLight3D,
+	sky_material: ShaderMaterial,
+) -> void:
+	# GameClock only visits 08:00-04:00, so 06:00 is a pinned preview: step the
+	# same hour math one 60 Hz game frame at a time. The live path is sampled at
+	# dusk and midnight with the bound clock.
+	_check_pinned_dawn(cycle, sky_material)
+	var clock: GameClock = GameClockScript.new()
+	_assert(clock.from_save({"day": 1, "elapsed": _elapsed_at_hour(DUSK_HOUR)}),
+		"the test clock reaches dusk")
+	cycle.bind_clock(clock)
+	var dusk_samples := _sample_live_motion(cycle, clock, sun, sky_material, &"sun_direction")
+	_assert(dusk_samples["changed"] >= int(SAMPLE_FRAMES * MIN_CHANGED_FRAME_RATIO),
+		"the visible sun moves on at least 30 frames per second at dusk")
+	_assert(dusk_samples["max_step_deg"] > 0.0 and dusk_samples["max_step_deg"] < MAX_FRAME_STEP_DEG,
+		"the visible sun never jumps more than 0.05 deg per frame at dusk (max %.5f)" % dusk_samples["max_step_deg"])
+	_assert(dusk_samples["light_changes"] >= 1 and dusk_samples["light_changes"] <= MAX_SHADOW_AIM_STEPS,
+		"the shadow aim stays on its bounded cadence at dusk")
+
+	var fast_updates := _count_sky_updates(cycle, clock, sky_material, 1.0 / 240.0, 240)
+	_assert(fast_updates >= 55 and fast_updates <= 65,
+		"a 240 Hz renderer caps the visible sky at 60 Hz instead of rebuilding radiance every frame")
+
+	_assert(clock.from_save({"day": 1, "elapsed": _elapsed_at_hour(MIDNIGHT_HOUR)}),
+		"the test clock reaches midnight")
+	cycle.bind_clock(clock)
+	var moon_samples := _sample_live_motion(cycle, clock, moon, sky_material, &"moon_direction")
+	_assert(moon_samples["changed"] >= int(SAMPLE_FRAMES * MIN_CHANGED_FRAME_RATIO),
+		"the visible moon moves on at least 30 frames per second at midnight")
+	_assert(moon_samples["max_step_deg"] > 0.0 and moon_samples["max_step_deg"] < MAX_FRAME_STEP_DEG,
+		"the visible moon never jumps more than 0.05 deg per frame (max %.5f)" % moon_samples["max_step_deg"])
+	_assert(moon_samples["light_changes"] >= 1 and moon_samples["light_changes"] <= MAX_SHADOW_AIM_STEPS,
+		"the moon shadow aim stays on its bounded cadence")
+
+	cycle.bind_clock(null)
+	clock.free()
+
+
+## Steps a pinned 06:00 preview one 60 Hz game frame at a time. This is the
+## same direction math the live cycle runs; at 06:00 the bound clock cannot
+## reach (the contract skips 04:00-08:00) and sleep plays it as a transition.
+func _check_pinned_dawn(cycle: DayNightCycle, sky_material: ShaderMaterial) -> void:
+	var hour := DAWN_HOUR
+	var hours_per_frame := FRAME_SECONDS / GameClock.REAL_SECONDS_PER_GAME_HOUR
+	cycle.set_time_of_day(hour)
+	var previous_direction: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+	var previous_horizon: Color = sky_material.get_shader_parameter(&"horizon_color")
+	var max_step := 0.0
+	var moved := 0
+	var colours_moved := 0
+	for frame in SAMPLE_FRAMES:
+		hour += hours_per_frame
+		cycle.set_time_of_day(hour)
+		var direction: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+		var horizon: Color = sky_material.get_shader_parameter(&"horizon_color")
+		max_step = maxf(max_step, rad_to_deg(previous_direction.angle_to(direction)))
+		if direction != previous_direction:
+			moved += 1
+		if horizon != previous_horizon:
+			colours_moved += 1
+		previous_direction = direction
+		previous_horizon = horizon
+	_assert(moved >= int(SAMPLE_FRAMES * MIN_CHANGED_FRAME_RATIO),
+		"the 06:00 sun moves on at least 30 frames per second")
+	_assert(colours_moved >= int(SAMPLE_FRAMES * MIN_CHANGED_FRAME_RATIO),
+		"the 06:00 sky colours move on at least 30 frames per second")
+	_assert(max_step > 0.0 and max_step < MAX_FRAME_STEP_DEG,
+		"the 06:00 sun never jumps more than 0.05 deg per frame (max %.5f)" % max_step)
+
+
+## Counts visible-sky updates over [param frames] rendered at [param delta].
+## A renderer faster than the 60 Hz cap must not rebuild the radiance map on
+## every frame; a slower one updates on every frame it has.
+func _count_sky_updates(
+	cycle: DayNightCycle,
+	clock: GameClock,
+	sky_material: ShaderMaterial,
+	delta: float,
+	frames: int,
+) -> int:
+	var previous: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+	var updates := 0
+	for frame in frames:
+		clock.advance(delta)
+		cycle.advance(delta)
+		var current: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+		if current != previous:
+			updates += 1
+		previous = current
+	return updates
+
+
+## Advances the bound clock and the cycle one rendered frame at a time and
+## measures how far the shader direction moves and how often the light aim is
+## rewritten. The shadow aim is the expensive branch, so it must stay capped.
+func _sample_live_motion(
+	cycle: DayNightCycle,
+	clock: GameClock,
+	light: DirectionalLight3D,
+	sky_material: ShaderMaterial,
+	uniform: StringName,
+) -> Dictionary:
+	var previous: Vector3 = sky_material.get_shader_parameter(uniform)
+	var previous_rotation := light.rotation
+	var max_step := 0.0
+	var changed := 0
+	var light_changes := 0
+	for frame in SAMPLE_FRAMES:
+		clock.advance(FRAME_SECONDS)
+		cycle.advance(FRAME_SECONDS)
+		var current: Vector3 = sky_material.get_shader_parameter(uniform)
+		max_step = maxf(max_step, rad_to_deg(previous.angle_to(current)))
+		if current != previous:
+			changed += 1
+		if light.rotation != previous_rotation:
+			light_changes += 1
+			previous_rotation = light.rotation
+		previous = current
+	return {"max_step_deg": max_step, "changed": changed, "light_changes": light_changes}
+
+
+## Real seconds after WAKE_HOUR that make GameClock read [param hour].
+func _elapsed_at_hour(hour: float) -> float:
+	return fposmod(hour - float(GameClock.WAKE_HOUR), float(GameClock.HOURS_PER_DAY)) \
+		* GameClock.REAL_SECONDS_PER_GAME_HOUR
 
 
 func _check_clock_binding(cycle: DayNightCycle, sun: DirectionalLight3D, profile: Node) -> void:
@@ -166,21 +332,19 @@ func _check_clock_binding(cycle: DayNightCycle, sun: DirectionalLight3D, profile
 	var noon_energy := sun.light_energy
 
 	_assert(clock.from_save({"day": 1, "elapsed": MIDNIGHT_ELAPSED}), "the test clock reads midnight")
-	cycle.advance(UPDATE_WINDOW * 0.5)
-	_assert(is_equal_approx(cycle.get_time_of_day(), NOON_HOUR),
-		"a half-window frame does not update the cycle")
-	cycle.advance(UPDATE_WINDOW * 0.6)
+	cycle.advance(FRAME_SECONDS)
 	_assert(is_equal_approx(cycle.get_time_of_day(), MIDNIGHT_HOUR),
-		"the next update window reads the new clock hour")
+		"the next rendered frame reads the new clock hour")
 	_assert(sun.light_energy < noon_energy, "the clock drives the sun energy down at night")
 
 	cycle.set_time_of_day(25.0)
 	_assert(is_equal_approx(cycle.get_time_of_day(), 1.0), "the cycle wraps a 25:00 preview to 01:00")
 	cycle.release_time_override()
 	clock.free()
-	cycle.advance(UPDATE_WINDOW * 1.1)
+	cycle.advance(FRAME_SECONDS)
 	_assert(is_equal_approx(cycle.get_time_of_day(), MIDNIGHT_HOUR),
 		"a freed clock leaves the last reading without an error")
+	cycle.bind_clock(null)
 
 
 func _snapshot(
@@ -226,7 +390,7 @@ func _assert(condition: bool, message: String) -> void:
 
 func _report() -> void:
 	if _failures.is_empty():
-		print("OK: dawn, day, dusk and night differ; the cycle follows the clock at a bounded rate.")
+		print("OK: dawn, day, dusk and night differ; the visible sky moves every frame while shadow aim and distance stay bounded.")
 		quit(0)
 		return
 	printerr("FAIL: day/night checks failed:")
@@ -234,9 +398,30 @@ func _report() -> void:
 		printerr(" - ", failure)
 	quit(1)
 
-func _check_sunrise_transition(cycle: DayNightCycle) -> void:
+
+func _check_sunrise_transition(cycle: DayNightCycle, sun: DirectionalLight3D) -> void:
+	# The accelerated sunrise must not leave stale shadows: the aim runs at 20 Hz
+	# during the transition and is forced onto the final hour at the end.
+	cycle.set_time_of_day(8.0)
+	var expected_rotation := sun.rotation
+	cycle.set_time_of_day(4.0)
 	cycle.play_sunrise_transition(4.0, 8.0, 2.0)
-	for i in 6:
-		cycle.advance(0.5)
+	var previous_axis := sun.global_transform.basis.z.normalized()
+	var max_light_step := 0.0
+	var halfway_checked := false
+	for frame in 180:
+		cycle.advance(FRAME_SECONDS)
+		var axis := sun.global_transform.basis.z.normalized()
+		max_light_step = maxf(max_light_step, rad_to_deg(previous_axis.angle_to(axis)))
+		previous_axis = axis
+		if not halfway_checked and frame == 29:
+			var halfway := cycle.get_time_of_day()
+			_assert(halfway > 4.0 and halfway < 8.0, "the sunrise advances between frames")
+			_assert(cycle.is_transition_active(), "the sunrise is still running halfway through")
+			halfway_checked = true
+	_assert(max_light_step < 2.5,
+		"the shadow aim follows the accelerated sunrise in bounded steps (max %.2f deg)" % max_light_step)
+	_assert(sun.rotation.is_equal_approx(expected_rotation),
+		"the sunrise leaves the shadow aim on the final hour")
 	_assert(absf(cycle.get_time_of_day() - 8.0) < 0.02, "the sleep transition reaches 08:00")
 	_assert(not cycle.is_transition_active(), "the sleep transition ends")

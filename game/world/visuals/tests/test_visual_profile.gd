@@ -43,7 +43,8 @@ func _check_profile() -> void:
 		_assert(sun.shadow_enabled, "the sun casts real shadows")
 		_assert(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 			"the sun uses two shadow splits instead of four")
-		_assert(sun.directional_shadow_max_distance <= 60.0, "the shadow range is bounded")
+		_assert(sun.directional_shadow_max_distance >= 80.0, "the shadow range reaches at least 80 m")
+		_assert(sun.directional_shadow_max_distance <= 160.0, "the shadow range stays bounded")
 		_assert(sun.light_energy > 1.0, "the sun is strong enough to read")
 	var moon := profile.get_node_or_null("DayNightCycle/Moon") as DirectionalLight3D
 	_assert(moon != null, "the profile carries a moon")
