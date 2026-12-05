@@ -76,6 +76,7 @@ var _room: StringName
 var _team: TeamBinding
 var _audio: Node
 var _viewmodel: CanvasLayer
+var _day_night: Node = null
 var _waste_screen: Control
 var _waste_console: WorldInteractable
 var _placing_station: WorldInteractable
@@ -146,6 +147,9 @@ func _ready() -> void:
 		menu.ui_scale_change_requested.connect(_save_preference.bind(&"ui_scale"))
 		menu.subtitles_change_requested.connect(_save_preference.bind(&"subtitles"))
 		menu.reduce_motion_change_requested.connect(_save_preference.bind(&"reduce_motion"))
+		menu.invert_y_change_requested.connect(_save_preference.bind(&"invert_y"))
+		menu.fullscreen_change_requested.connect(_save_preference.bind(&"fullscreen"))
+		menu.vsync_change_requested.connect(_save_preference.bind(&"vsync"))
 
 	if physical_displays:
 		_phone_viewport = _device_viewport(Vector2i(480, 960))
@@ -194,6 +198,10 @@ func _ready() -> void:
 	_help.help_dismissed.connect(_milestones.mark_help)
 	_help.help_completed.connect(_milestones.mark_help)
 	_apply_preferences()
+	# Benchmarks and tools run the game from a script and own the window: do not
+	# undo the mode/VSync they set before mounting the scene.
+	if not startup_display_is_script_owned():
+		apply_display_preferences(_preferences.read(&"fullscreen"), _preferences.read(&"vsync"))
 
 	hud.quick_slot_select_requested.connect(_on_quick_slot)
 	hud.set_balance(economy.get_balance())
@@ -414,7 +422,21 @@ func _mount_world() -> void:
 	_player.global_transform = (_world.get_node("Spawn") as Marker3D).global_transform
 	_player.velocity = Vector3.ZERO
 	_audio.set_place(&"home")
+	_bind_day_night_clock()
 	_apply_camera_preferences()
+
+
+## The shared visual profile mounts the day/night cycle. It follows the session
+## clock, and the profile is a singleton, so bind the live instance instead of a
+## duplicate a wrapper scene may have queued for deletion.
+func _bind_day_night_clock() -> void:
+	for node: Node in get_tree().get_nodes_in_group(&"vibeliving_visual_profile"):
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if node.has_method(&"bind_clock"):
+			_day_night = node
+			node.bind_clock(session.clock)
+			return
 
 
 func _save_volume(channel: StringName, value: float) -> void:
@@ -423,6 +445,12 @@ func _save_volume(channel: StringName, value: float) -> void:
 
 func _save_preference(value: Variant, key: StringName) -> void:
 	_preferences.write(key, value)
+	# The window mode and VSync are display-wide: only touch the one that changed,
+	# never on every slider tick and never one setting from the other's control.
+	if key == &"fullscreen":
+		apply_fullscreen(_preferences.read(&"fullscreen"))
+	elif key == &"vsync":
+		apply_vsync(_preferences.read(&"vsync"))
 	_apply_preferences()
 
 
@@ -437,12 +465,18 @@ func _apply_preferences() -> void:
 	var scale := clampf(_preferences.read(&"ui_scale"), 0.6, 1.25)
 	var subtitles: bool = _preferences.read(&"subtitles")
 	var reduced: bool = _preferences.read(&"reduce_motion")
+	var invert_y: bool = _preferences.read(&"invert_y")
+	var fullscreen: bool = _preferences.read(&"fullscreen")
+	var vsync: bool = _preferences.read(&"vsync")
 	for menu: Control in [_title, _pause]:
 		menu.set_mouse_sensitivity(sensitivity)
 		menu.set_fov(fov)
 		menu.set_ui_scale(scale)
 		menu.set_subtitles(subtitles)
 		menu.set_reduce_motion(reduced)
+		menu.set_invert_y(invert_y)
+		menu.set_fullscreen(fullscreen)
+		menu.set_vsync(vsync)
 	hud.set_ui_scale(scale)
 	_audio.set_subtitles_enabled(subtitles)
 	_phone.reduce_motion = reduced
@@ -458,6 +492,49 @@ func _apply_camera_preferences() -> void:
 		var sensitivity := clampf(_preferences.read(&"sensitivity"), 0.25, 2.0)
 		_player.mouse_sensitivity = FpsController.DEFAULT_MOUSE_SENSITIVITY * sensitivity
 		_player.set_field_of_view(clampf(_preferences.read(&"fov"), 60.0, 100.0))
+		_player.set_invert_look_y(_preferences.read(&"invert_y"))
+
+
+## True when the driver has a real window: the headless driver must never receive
+## window-mode or VSync calls (they would error and fail the smoke test).
+static func display_applies(driver_name: String) -> bool:
+	return driver_name != "headless"
+
+
+## True when a script launched the game (`-s`/`--script`, as the FPS benchmark
+## does). Those runs set the window themselves before mounting the scene.
+static func startup_display_is_script_owned(args: PackedStringArray = PackedStringArray()) -> bool:
+	var effective := args if not args.is_empty() else OS.get_cmdline_args()
+	return effective.has("-s") or effective.has("--script")
+
+
+## Applies both display options (startup); each one only touches its own setting.
+static func apply_display_preferences(fullscreen: bool, vsync: bool, driver_name: String = "") -> void:
+	apply_fullscreen(fullscreen, driver_name)
+	apply_vsync(vsync, driver_name)
+
+
+## Windowed/fullscreen through DisplayServer, only when the mode actually changes.
+static func apply_fullscreen(fullscreen: bool, driver_name: String = "") -> void:
+	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
+	if not display_applies(driver):
+		return
+	var mode := DisplayServer.window_get_mode()
+	var is_fullscreen := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	if fullscreen and not is_fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	elif not fullscreen and mode != DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## Vertical sync through DisplayServer, only when it actually changes.
+static func apply_vsync(vsync: bool, driver_name: String = "") -> void:
+	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
+	if not display_applies(driver):
+		return
+	var desired_vsync := DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED
+	if DisplayServer.window_get_vsync_mode() != desired_vsync:
+		DisplayServer.window_set_vsync_mode(desired_vsync)
 
 
 func _set_view(view: View) -> void:
@@ -552,8 +629,15 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"bed":
 			_help.complete_help(&"step_06_sleep_days")
 			var clock := session.clock
+			var sleep_hour := clock.get_hour_float()
 			_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
 			clock.sleep()
+			# The workday wakes at 08:00. If the player sleeps at night, show a
+			# short 04:00-08:00 sunrise so 06:00 is visible; sleeping during the
+			# day just wakes into the existing morning sky.
+			if (sleep_hour < 6.0 or sleep_hour >= 18.0) and is_instance_valid(_day_night) 					and _day_night.has_method(&"play_sunrise_transition"):
+				var dawn_from := minf(sleep_hour, 5.0) if sleep_hour < 6.0 else 4.0
+				_day_night.play_sunrise_transition(dawn_from, GameClock.WAKE_HOUR, 3.0)
 		&"computer":
 			_open_computer()
 		&"shop_d2":

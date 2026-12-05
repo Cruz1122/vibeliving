@@ -126,19 +126,22 @@ The rumination threshold is not a field: the decision of 1/12 fixes it at 100 % 
 
 ### WasteStation screen (#188, GDD tabla 17, A12)
 
-A separate scene, `game/presentation/hud/waste_station_screen.tscn`, that R1 shows full screen when the player uses the placed console and hides on `close_requested`. It is an animated low-poly 3D activity (the console on its stand, then the "Taco Runner" game: Espacio, clic or Enter jump the bugs). The streak is display only; the dopamine and the faster clock of a session are R2's rules (#160).
+A separate scene, `game/presentation/hud/waste_station_screen.tscn`, that R1 shows full screen when the player uses the placed console and hides on `close_requested`. It is an animated low-poly 3D activity with five arcade cartridges behind a TV catalog: Taco Express (`taco_subway_runner.gd`), Pulso Verde, Órbita Neón, Paso de Niebla and Infernal Resources (`waste_doom_game.gd`). With the catalog the flow is catalog -> cabinet menu -> credits/menu -> catalog; without it the first cabinet menu is the first screen. The score is display only; the dopamine and the faster clock of a session are R2's rules (#160).
 
 | Method or signal | Caller | Description |
 |---|---|---|
 | `set_model_library(models: Dictionary) -> void` | R1, with R3's model | `models[&"waste_station"]`: `PackedScene` of the console. Fitted to the stand whatever its scale or origin. Missing or `null`: a primitive stand-in. Can be called before `_ready`. The screen never loads models by itself. |
 | `has_console_model() -> bool` | Tests | `true` while an injected model is shown. |
-| `set_session_active(active: bool) -> void`, `is_session_active() -> bool` | R1 (from R2, #160) | The domain's answer: the game runs only while a session is on. Ends the "Cargando…" wait of "Jugar". |
-| `get_score() -> int`, `get_bumps() -> int`, `is_start_pending() -> bool` | Tests | Display state. |
+| `set_session_active(active: bool) -> void`, `is_session_active() -> bool` | R1 (from R2, #160) | The domain's answer: the game runs only while a session is on. Ends the "Cargando…" wait of "Jugar". On `false` the active cartridge stops, Doom restores the shared sun, and the same cabinet menu returns. |
+| `step(delta: float) -> void`, `jump() -> void`, `slide() -> void`, `change_lane(direction: int) -> void` | Tests / debug | Forward to the active cartridge. `jump` is Taco Express and Pulso Verde/Órbita Neón; `slide` and `change_lane` are Taco Express only. |
+| `get_score() -> int`, `get_bumps() -> int`, `get_runner_height() -> float`, `is_start_pending() -> bool` | Tests | Display state. For Taco Express they read the module (score, combo, height); other cartridges report zero. |
+| `get_cartridge_module() -> Node3D` | Tests / debug | The active cartridge module (`TacoRunner`, arena, orbit, fog or Doom). |
+| `get_screen_state()`, `get_menu_cartridge()`, `open_menu(index)`, `open_credits()`, `back()` | Tests / UI | Catalog, menu, credits and playing navigation. |
 | signal `session_start_requested()` | — | "Jugar" pressed; emitted once until the answer. |
 | signal `session_end_requested()` | — | The player leaves (Salir or Esc) while a session is on; emitted before `close_requested`. R2 ends the session with `set_session_active(false)`. |
 | signal `close_requested()` | — | The player leaves the activity. R1 hides the screen and gives the control back. |
 
-Exports: `game_speed`, `jump_speed`, `gravity` (`# PROVISIONAL (R5: WasteStation game)`), `reduce_motion`. Unlike the HUD, this screen takes the mouse and the keys while it is shown (it is a full-screen activity).
+Exports: `reduce_motion` only. Unlike the HUD, this screen takes the mouse and the keys while it is shown (it is a full-screen activity). Taco Express uses A/D or arrows for lanes, Space to jump and S/Down to slide; Infernal Resources uses WASD to move, arrows to turn/pitch, Space/Enter to shoot, E to use, 1/2 for weapons, R to restart, and right-mouse drag to look; C or Enter on the victory screen toggles the credits. Esc/Salir always asks the domain to end the session.
 
 ## Outputs, events, and signals
 
@@ -273,3 +276,4 @@ Both are covered by `game/presentation/hud/tests/test_hud_status.gd`.
 | 2026-12-02 | User decision of 2/12: sleep and stress get back their effects of before 1/12, growing with the value (sleep tint and eyelids; stress edge glow, bar pulse, red tint and red bar at 100 %); the rumination shine lasts a while at 100 % and fades. `is_stress_tint_active()` works again; `get_stress_edge_strength()` and `get_sleep_effect_strength()` are back. | #222 | Pending R1, R5 |
 | 2026-12-02 | Screen effects by well-being (#179, 2/12): extreme sleep from 90 %, a brief flash at 100 % dopamine, a tick on the stress bar at 70 % (vibecoding zone, R2 #122), and a band kept readable for the vibecoding timing bar (overlays capped, no lower eyelid there). New test getters `get_sleep_extreme_strength()`, `is_stress_zone_marked()`, `get_dopamine_full_flash()`, `get_dopamine_full_count()`; no existing method changed. | #222 (closes #179) | Pending R1, R2, R5 |
 | 2026-12-05 | Dopamine aura reduced to an additive border glow with no screen read; saturation and contrast moved to the world visual profile. `dopamine_saturation_boost` and `dopamine_chromatic_px` retired. | perf/144fps branch | Pending R1, R2, R5 |
+| 2026-12-05 | WasteStation five-cartridge integration (#188): TV catalog of five cards, Taco Express replaces the embedded runner, Infernal Resources joins with its diegetic HUD, and the shared showroom sun is disabled while Doom runs. The obsolete `game_speed`, `jump_speed` and `gravity` exports are retired; `slide`, `change_lane`, `get_cartridge_module` and `get_runner_height` are documented. | five-cartridge integration | Pending R1, R2, R5 |

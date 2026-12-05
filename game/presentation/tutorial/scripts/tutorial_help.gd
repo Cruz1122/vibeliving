@@ -252,7 +252,7 @@ func get_ui_scale() -> float:
 	return _ui_scale
 
 
-## Turns off the slide/fade and the ring pulse (option "Reducir movimiento").
+## Turns off the slide/fade and the ring pulse (option "Animaciones").
 func set_reduce_motion(enabled: bool) -> void:
 	_reduce_motion = enabled
 	if enabled:

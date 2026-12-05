@@ -46,6 +46,8 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 @export var key_look_speed: float = DEFAULT_KEYBOARD_LOOK_SPEED
 ## PROVISIONAL pitch limit above/below the horizon (degrees).
 @export_range(MIN_PITCH_LIMIT_DEGREES, MAX_PITCH_LIMIT_DEGREES) var max_pitch_degrees: float = DEFAULT_MAX_PITCH_DEGREES
+## Inverts vertical mouse look (options: Controles > Invertir eje Y).
+@export var invert_look_y: bool = false
 ## PROVISIONAL interaction reach along the camera forward axis (m).
 @export var interaction_distance: float = DEFAULT_INTERACTION_DISTANCE:
 	set(value):
@@ -95,6 +97,11 @@ func is_running() -> bool:
 
 func set_field_of_view(degrees: float) -> void:
 	($Head/Camera3D as Camera3D).fov = degrees
+
+
+## Inverts (or restores) the vertical look direction without changing the limits.
+func set_invert_look_y(enabled: bool) -> void:
+	invert_look_y = enabled
 
 
 ## Activates the focused WorldInteractable, as pressing `interact` does.
@@ -170,7 +177,8 @@ func _rotate_view(amount: Vector2) -> void:
 		return
 	rotate_y(-amount.x)
 	var limit := deg_to_rad(max_pitch_degrees)
-	_head.rotation.x = clampf(_head.rotation.x - amount.y, -limit, limit)
+	var pitch := amount.y if invert_look_y else -amount.y
+	_head.rotation.x = clampf(_head.rotation.x + pitch, -limit, limit)
 
 
 func _update_focus() -> void:

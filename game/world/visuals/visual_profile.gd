@@ -1,6 +1,6 @@
 extends Node3D
 ## Mounts the shared VibeLiving look: sky, ambient light, tonemap and the
-## shadow-casting sun.
+## day/night cycle that owns the shadow-casting sun and the moon.
 ##
 ## The profile is deliberately a singleton: a scene may instance it more than once
 ## (for example a world scene that already carries it plus a wrapper scene that
@@ -22,6 +22,21 @@ func _init() -> void:
 func _ready() -> void:
 	if _winner() != self:
 		queue_free()
+		return
+	# A profile created earlier can enter the tree after a newer one. Keep the
+	# documented rule (the oldest creation wins) by retiring the duplicates that
+	# already passed their own _ready().
+	for node in get_tree().get_nodes_in_group(GROUP):
+		if node != self and is_instance_valid(node) and not node.is_queued_for_deletion():
+			node.queue_free()
+
+
+## Makes the profile's day/night cycle follow [param clock]. The composition
+## root binds the live profile; a duplicate profile frees itself in `_ready()`.
+func bind_clock(clock: GameClock) -> void:
+	var cycle := get_node_or_null(^"DayNightCycle")
+	if cycle != null:
+		cycle.bind_clock(clock)
 
 
 ## The oldest live profile owns the look. Creation order is stable even when two

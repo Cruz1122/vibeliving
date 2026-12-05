@@ -13,12 +13,12 @@ python3 tools/validate_structure.py
 ## 1b. Frame benchmark (NVIDIA GPU, 1920x1080, VSync off)
 
 ```bash
-prime-run godot --path . -s res://tools/benchmark_fps.gd -- \
+taskset -c 4-7 prime-run godot --path . -s res://tools/benchmark_fps.gd -- \
   --scene res://game/app/model_playtest.tscn --seconds 20 --warmup 5 \
   --width 1920 --height 1080 --out /tmp/bench.json
 ```
 
-The benchmark forces fullscreen: a tiling compositor is allowed to shrink a windowed 1920x1080 request, and the reported `resolution` is the real render viewport, not the requested size. It also locks the spawn camera and releases player input, so two runs measure the same view (`--no-lock-view` opts out, `--windowed` keeps a window). `--trace-out /tmp/frames.csv` writes per-frame timings. The JSON reports `avg_fps`, `one_percent_low_fps`, `avg_draw_calls`, `avg_primitives`, the adapter and the real camera pose. Acceptance for the 144 FPS target is `avg_fps >= 144` and `one_percent_low_fps >= 120`; run it at least twice and report both, because compositor load moves the 1% low by ~10 FPS.
+On an 8+ core Linux desktop the command pins the renderer to cores 4-7 so background apps cannot steal the frame that sets the 1% low; drop `taskset -c 4-7` on smaller machines. The benchmark forces fullscreen: a tiling compositor is allowed to shrink a windowed 1920x1080 request, and the reported `resolution` is the real render viewport, not the requested size. It also locks the spawn camera and releases player input, so two runs measure the same view (`--no-lock-view` opts out, `--windowed` keeps a window). `--trace-out /tmp/frames.csv` writes per-frame timings. The JSON reports `avg_fps`, `one_percent_low_fps`, `avg_draw_calls`, `avg_primitives`, the adapter and the real camera pose. Acceptance for the 144 FPS target is `avg_fps >= 144` and `one_percent_low_fps >= 120`; run it at least three times and report all three, because a busy desktop moves the 1% low by ~10 FPS. `tools/run_game.sh` uses the same 4-7 affinity by default on 8+ core Linux; set `VIBELIVING_CPU_SET=` to disable it.
 
 ## 2. Reproducible Windows Desktop export (`#60`)
 
