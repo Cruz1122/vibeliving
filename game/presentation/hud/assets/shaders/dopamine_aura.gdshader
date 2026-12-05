@@ -1,5 +1,5 @@
 shader_type canvas_item;
-render_mode blend_mix, unshaded;
+render_mode blend_add, unshaded;
 // Full-screen "mystical lucidity" border glow for high dopamine. It no longer
 // reads the screen texture: the environment grade owns saturation/contrast, so
 // this pass only adds the animated aurora and the rolling waves. That keeps one
@@ -66,7 +66,10 @@ void fragment() {
 	float wave = falloff * (0.35 + 0.65 * swell) * wave_glow * strength * 0.55;
 	wave = mix(wave, min(wave, band_max_alpha), band);
 	vec3 hue = texture(aura_gradient, vec2(fract(s_n * 1.5 + anim_time * 0.05), 0.5)).rgb;
-	float glow = clamp(alpha + wave, 0.0, 0.22);
-	vec3 tint = mix(aura, hue, 0.35) * vec3(0.55, 0.65, 0.95) * 0.75;
-	COLOR = vec4(tint, glow);
+	float glow = clamp(alpha + wave, 0.0, 0.26);
+	vec3 tint = mix(aura, hue, 0.35) * vec3(0.55, 0.65, 0.95);
+	if (glow <= 0.001) {
+		discard;
+	}
+	COLOR = vec4(tint * glow, 1.0);
 }
