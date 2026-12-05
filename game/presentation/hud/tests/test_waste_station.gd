@@ -22,6 +22,7 @@ func _initialize() -> void:
 	await _test_palette()
 	if _failures == 0:
 		print("PASS test_waste_station")
+	await create_timer(0.25).timeout
 	quit(0 if _failures == 0 else 1)
 
 
@@ -130,13 +131,13 @@ func _test_cartridges() -> void:
 	_check(picker.item_count == 4, "three new cartridges and the original runner are selectable")
 	picker.select(1)
 	screen.set_session_active(true)
-	var field = screen._arcade_2d
-	var start: Vector2 = field.position_2d
-	for tick in 39:
-		field.step(0.018, Vector2.RIGHT if tick < 20 else Vector2.ZERO)
-	_check(field.visible and field.position_2d.x > start.x and not field._enemies.is_empty(), "Pulso Verde moves and spawns attackers")
+	var arena = screen._arena
+	for tick in 90:
+		arena.step(0.016, Vector2.RIGHT if tick < 60 else Vector2.ZERO)
+	_check(arena.visible and arena._hero.position.x > 0.2 and arena.get_spawned_enemies() > 0, "Pulso Verde is an isometric 3D arena with attackers")
+	_check(arena.get_level() == 1 and arena.status().contains("Nivel 1/5"), "the arena shows its wave and level")
 	screen.set_session_active(false)
-	_check(not field.visible, "ending the session hides the 2D game")
+	_check(not arena.visible, "ending the session hides the arena")
 	picker.select(2)
 	screen.set_session_active(true)
 	var orbit = screen._orbit_game
@@ -145,7 +146,7 @@ func _test_cartridges() -> void:
 	var ball_start: Vector3 = orbit._ball.position
 	screen.jump()
 	orbit.step(0.02, Vector2(1, -1).normalized())
-	_check(orbit.visible and not field.visible and orbit._ball.position.y > ball_start.y and orbit._ball.position.x > ball_start.x and orbit._ball.position.z < ball_start.z, "Órbita Neón jumps and rolls across a 3D field")
+	_check(orbit.visible and not arena.visible and orbit._ball.position.y > ball_start.y and orbit._ball.position.x > ball_start.x and orbit._ball.position.z < ball_start.z, "Órbita Neón jumps and rolls across a 3D field")
 	screen.set_session_active(false)
 	picker.select(3)
 	screen.set_session_active(true)
@@ -154,6 +155,7 @@ func _test_cartridges() -> void:
 	for tick in 25:
 		fog.step(0.02, Vector2.UP)
 	_check(fog.visible and fog._woman.position.z < start_z and fog._child.position.z < 0.7, "Paso de Niebla moves both characters")
+	_check(fog.get_level() == 1 and fog.get_active_shadows() == 3, "Paso de Niebla starts with its first level and 3 shadows")
 	screen.set_session_active(false)
 	_check(not fog.visible and not fog._air.playing and screen._camera.environment == null, "leaving Paso de Niebla clears fog and ambience")
 	screen.get_parent().free()

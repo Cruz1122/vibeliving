@@ -972,6 +972,7 @@ func _open_computer() -> void:
 	_computer.set_tool_level(maxi(tool - 1, 0))
 	if _vibecoding.start(_current_project, &"computer", contracts.create_view(_current_project), StringName(str(tool)), 1):
 		_computer.set_zone(_vibecoding.get_effective_zone_ratio())
+		_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
 		_refresh_computer()
 		_computer.set_session_active(true)
 		_help.show_help(&"step_03_contract_laptop")
@@ -991,6 +992,7 @@ func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
 	_computer.show_attempt_result(hit)
 	_vibecoding.set_stress(app.get_player_vitals().get_bar_value(&"stress") * 100.0)
 	_computer.set_zone(_vibecoding.get_effective_zone_ratio())
+	_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
 
 
 func _refresh_computer() -> void:

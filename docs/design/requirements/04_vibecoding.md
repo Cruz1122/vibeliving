@@ -39,6 +39,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Description: The zone keeps the same position for the whole session. The indicator moves back and forth across the bar. Difficulty adjusts the bar. These three points are proposed reference specifications.
 - Acceptance: During one session the zone position does not change, and the indicator reverses direction at each end of the bar.
 - Resolution [OQ-17](16_resolved_questions.md#oq-17-indicator-movement-and-difficulty): Back-and-forth movement with a fixed zone. Difficulty 1 to 5 narrows the zone from x1.0 to x0.8 and leaves the speed alone. Provisional.
+- Resolution [product decision 2026-12-05]: Hits now shorten the sweep per contract; this ramp is not the difficulty setting above. The GDD acceptance remains the historical baseline.
 
 ### VIB-006 A hit adds work
 
@@ -62,6 +63,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Description: Repeated presses outside the zone register as errors and never as free progress. The proposal is one valid attempt per crossing of the bar, so that extra presses in the same crossing do nothing. Enter registers valid attempts only.
 - Acceptance: T02. Holding or hammering Enter for 10 seconds yields at most one attempt per crossing and no duplicate hit. The Tabla 37 test of 10 timing attempts shows no reproducible registration error.
 - Resolution [OQ-17](16_resolved_questions.md#oq-17-indicator-movement-and-difficulty): One attempt per crossing is final. Provisional.
+- Resolution [product decision 2026-12-05]: The one-attempt-per-crossing limit is superseded. Every press counts; a hit accelerates the sweep and narrows the zone, a miss only resets the streak and keeps the ramp. The GDD acceptance above remains the historical baseline.
 
 ### VIB-009 Hit streaks raise dopamine
 

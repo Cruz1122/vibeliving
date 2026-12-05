@@ -737,7 +737,6 @@ func _process_dopamine(delta: float) -> void:
 	material.set_shader_parameter(&"wave_phase", _wave_phase)
 	# reduce_motion is read every frame, so the options menu can toggle it live.
 	material.set_shader_parameter(&"aura_speed", 0.0 if still else style.dopamine_aura_speed)
-	material.set_shader_parameter(&"chromatic_px", 0.0 if still else style.dopamine_chromatic_px)
 	var boost: float = 1.0 + style.dopamine_full_flash_boost * _dopamine_flash
 	material.set_shader_parameter(&"edge_alpha", minf(style.dopamine_aura_alpha * boost, 1.0))
 	material.set_shader_parameter(&"wave_glow", 0.0 if still else style.dopamine_wave_glow * boost)
@@ -755,7 +754,6 @@ func _apply_style() -> void:
 	var dopamine_material := _dopamine_aura.material as ShaderMaterial
 	dopamine_material.set_shader_parameter(&"aura_gradient", style.make_iridescent_texture())
 	dopamine_material.set_shader_parameter(&"edge_alpha", style.dopamine_aura_alpha)
-	dopamine_material.set_shader_parameter(&"saturation_boost", style.dopamine_saturation_boost)
 	dopamine_material.set_shader_parameter(&"wave_count", style.dopamine_wave_count)
 	dopamine_material.set_shader_parameter(&"wave_width", style.dopamine_wave_width)
 	dopamine_material.set_shader_parameter(&"wave_softness", style.dopamine_wave_softness)
