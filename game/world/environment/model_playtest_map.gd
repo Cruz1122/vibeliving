@@ -36,7 +36,7 @@ func _ready() -> void:
 	floor_shape.position.y = -0.27
 	terrain.add_child(floor_shape)
 	var roundabout := _model(self, "roundabout", Vector3.ZERO)
-	var lawn := load("res://game/world/materials/grass.tres") as Material
+	var lawn := load("res://game/world/visuals/lawn_ground.tres") as Material
 	for mesh: MeshInstance3D in roundabout.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
 		for surface in mesh.mesh.get_surface_count():

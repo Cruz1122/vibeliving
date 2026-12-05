@@ -33,9 +33,9 @@ const BLADE_ROW_WIDTHS := [1.0, 0.80, 0.48, 0.0]
 ## Deterministic placement seed. Two fields with the same seed and patches match.
 @export var tuft_seed := DEFAULT_TUFT_SEED
 ## Camera distance where the fade starts, in metres.
-@export var fade_start := 28.0
+@export var fade_start := 60.0
 ## Camera distance where tufts have shrunk to nothing, in metres.
-@export var fade_end := 48.0
+@export var fade_end := 180.0
 
 var _patches: Array[Dictionary] = []
 var _exclusions: Array[Rect2] = []

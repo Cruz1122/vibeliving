@@ -16,8 +16,8 @@ uniform float wind_strength : hint_range(0.0, 0.4) = 0.085;
 uniform float wind_speed : hint_range(0.0, 6.0) = 1.55;
 uniform float wind_phase_scale : hint_range(0.0, 2.0) = 0.32;
 uniform float dry_amount : hint_range(0.0, 1.0) = 0.28;
-uniform float fade_start : hint_range(0.0, 200.0) = 28.0;
-uniform float fade_end : hint_range(0.01, 200.0) = 48.0;
+uniform float fade_start : hint_range(0.0, 240.0) = 60.0;
+uniform float fade_end : hint_range(0.01, 240.0) = 180.0;
 
 varying float blade_height;
 varying vec3 tuft_color;

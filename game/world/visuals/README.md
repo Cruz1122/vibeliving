@@ -116,7 +116,7 @@ the shops, offices, house, displays and parking lot.
 `grass_blade.gdshader` is a lit spatial shader: the scene sun/moon lights it,
 two overlapping sine waves bend the tips with `TIME`, and camera distance fades
 a tuft by shrinking it into its root instead of alpha-blending it. The fade
-range defaults to 28–48 m. The whole field uses three blades per tuft, a
+range defaults to 60–180 m; the textured ground carries the lawn beyond it. The whole field uses three blades per tuft, a
 deterministic `tuft_seed`, and `cull_disabled` so blades read from both sides.
 
 `MultiMesh.get_instance_transform()` reads through the RenderingServer and
