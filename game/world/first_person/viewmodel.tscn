@@ -6,10 +6,14 @@
 [ext_resource type="Shader" path="res://game/world/first_person/scrolltok/focus_mask.gdshader" id="4_focus"]
 
 [sub_resource type="Environment" id="Environment_hands"]
-ambient_light_source = 3
+resource_local_to_scene = true
+ambient_light_source = 2
 ambient_light_color = Color(0.86, 0.9, 1, 1)
 ambient_light_energy = 0.62
 reflected_light_source = 2
+tonemap_mode = 3
+tonemap_exposure = 0.86
+tonemap_white = 6.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_focus"]
 resource_local_to_scene = true
