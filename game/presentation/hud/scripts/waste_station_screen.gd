@@ -26,14 +26,14 @@ const ROOM := Color(0.2, 0.145, 0.31)
 const OBSTACLE_COLORS: Array[Color] = [Color(0.86, 0.24, 0.2), Color(0.298, 0.765, 0.353), Color(0.635, 0.349, 0.969)]
 const RUNNER_X: float = -1.6
 const OBSTACLE_COUNT: int = 3
-const Arcade2D := preload("res://game/presentation/hud/arcade/waste_arcade_2d.gd")
+const Arena := preload("res://game/presentation/hud/arcade/waste_arena_iso.gd")
 const OrbitGame := preload("res://game/presentation/hud/arcade/waste_orbit_game.gd")
 const FogGame := preload("res://game/presentation/hud/arcade/waste_fog_game.gd")
 const GAME_NAMES := ["Taco Runner", "Pulso Verde", "Órbita Neón", "Paso de Niebla"]
 const GAME_HINTS := ["Salta con Espacio, clic o Enter.",
-	"Muévete con WASD o flechas. El pulso dispara solo.",
-	"WASD o flechas · Rodar   |   Espacio · Saltar   |   Recoge los fragmentos amarillos",
-	"Guía a los dos con WASD o flechas. Esquiva las sombras y llega al farol."]
+	"WASD o flechas · El pulso ataca solo · Espacio: impulso · R: reiniciar",
+	"WASD o flechas · Espacio: saltar · Fragmentos y portal · R: reiniciar",
+	"WASD o flechas · 5 niveles de niebla y sombras · R: reiniciar"]
 
 ## Speed of the obstacles, in units per second. # PROVISIONAL (R5: WasteStation game)
 @export var game_speed: float = 4.2
@@ -49,6 +49,7 @@ var _score: int = 0
 var _best: int = 0
 var _bumps: int = 0
 var _time: float = 0.0
+var _hud_timer: float = 0.0
 var _runner_y: float = 0.0
 var _runner_speed: float = 0.0
 var _hit_flash: float = 0.0
@@ -72,7 +73,7 @@ var _play: Button
 var _exit: Button
 var _cartridges: OptionButton
 var _cartridge := 0
-var _arcade_2d := Arcade2D.new()
+var _arena := Arena.new()
 var _orbit_game := OrbitGame.new()
 var _fog_game := FogGame.new()
 var _tv_catalog: Control
@@ -100,8 +101,8 @@ func _ready() -> void:
 	_build_view()
 	_viewport.add_child(_fog_game)
 	_viewport.add_child(_orbit_game)
-	add_child(_arcade_2d)
-	_arcade_2d.hide()
+	_viewport.add_child(_arena)
+	_arena.hide()
 	_build_ui()
 	_place_console()
 	_reset_game()
@@ -129,7 +130,7 @@ func set_session_active(active: bool) -> void:
 		_cartridge = _cartridges.selected if is_instance_valid(_cartridges) else 0
 		_reset_game()
 	if not active and _session_active:
-		_arcade_2d.stop()
+		_arena.stop()
 		_orbit_game.stop()
 		_fog_game.stop()
 	_session_active = active
@@ -165,6 +166,9 @@ func get_runner_height() -> float:
 func jump() -> void:
 	if not _session_active:
 		return
+	if _cartridge == 1:
+		_arena.jump()
+		return
 	if _cartridge == 2:
 		_orbit_game.jump()
 		return
@@ -188,8 +192,11 @@ func step(delta: float) -> void:
 		elif _cartridge == 2:
 			_orbit_game.step(delta, direction.limit_length())
 		else:
-			_arcade_2d.step(delta, direction.limit_length())
-		_update_score()
+			_arena.step(delta, direction.limit_length())
+		_hud_timer += delta
+		if _hud_timer >= 0.15:
+			_hud_timer = 0.0
+			_update_score()   # the 3D status line does not reformat every frame
 		return
 	_runner_speed -= gravity * delta
 	_runner_y = maxf(_runner_y + _runner_speed * delta, 0.0)
@@ -281,6 +288,8 @@ func _refresh() -> void:
 		get_node("Overlay").visible = _session_active
 	_showroom.visible = not _session_active
 	_game.visible = _session_active and _cartridge == 0
+	_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	_camera.fov = 50.0
 	_camera.position = Vector3(0, _camera_height(), 5.2 if _session_active else 4.2)
 	_camera.look_at(Vector3(0, 0.7 if _session_active else 0.9, 0))
 	_title.visible = not _session_active
@@ -304,16 +313,17 @@ func _update_score() -> void:
 			0: _score_label.text = "Racha: %d · Mejor: %d" % [_score, _best]
 			2: _score_label.text = _orbit_game.status()
 			3: _score_label.text = _fog_game.status()
-			_: _score_label.text = _arcade_2d.status()
+			_: _score_label.text = _arena.status()
 
 
 func _start_cartridge() -> void:
+	_hud_timer = 0.0
 	if _cartridge == 3:
 		_fog_game.start(_camera)
 	elif _cartridge == 2:
 		_orbit_game.start(_camera)
-	elif _cartridge != 0:
-		_arcade_2d.start()
+	elif _cartridge == 1:
+		_arena.start(_camera)
 	_update_score()
 
 
@@ -580,13 +590,15 @@ func _build_ui() -> void:
 	_status.name = "Status"
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_status)
-	_score_label = _label("", 30, Color.WHITE, true)
-	_score_label.name = "Score"
-	top.add_child(_score_label)
 	_exit = _button("Exit", "Salir", Palette.BUTTON, Palette.TEXT)
 	_exit.tooltip_text = "Salir (Esc)"
 	_exit.pressed.connect(_on_exit_pressed)
 	top.add_child(_exit)
+	_score_label = _label("", 28, Color.WHITE, true)
+	_score_label.name = "Score"
+	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_score_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(_score_label)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
