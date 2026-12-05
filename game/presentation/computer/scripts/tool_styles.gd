@@ -16,6 +16,7 @@ extends RefCounted
 ## carries information and that every color comes from the palette.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 ## Contingency (manual work without a paid tool) uses the level I look.
 const CONTINGENCY_LEVEL := 0
@@ -97,7 +98,7 @@ const DASHBOARD_LIGHT: Dictionary[StringName, Color] = {
 const LOOK_I: Dictionary = {
 	"background": [LIGHT_BACKGROUND],
 	"sidebar": LIGHT_PANEL,
-	"radius": 10,
+	"radius": UiTokens.RADIUS_M,
 	"badge": false,
 	"sparkles": false,
 	"line_gap": 0,
@@ -109,13 +110,13 @@ const LOOK_II: Dictionary = {
 	"radius": 2,
 	"badge": false,
 	"sparkles": false,
-	"line_gap": 4,
+	"line_gap": UiTokens.SPACE_1,
 }
 
 const LOOK_III: Dictionary = {
 	"background": [Palette.BACKGROUND, PURPLE_SOFT],
 	"sidebar": Palette.PANEL,
-	"radius": 16,
+	"radius": UiTokens.RADIUS_L,
 	"badge": true,
 	"sparkles": false,
 	"line_gap": 0,
@@ -124,7 +125,7 @@ const LOOK_III: Dictionary = {
 const LOOK_IV: Dictionary = {
 	"background": [PURPLE_DEEP, Palette.BACKGROUND, PURPLE_BRIGHT],
 	"sidebar": Palette.PANEL,
-	"radius": 16,
+	"radius": UiTokens.RADIUS_L,
 	"badge": true,
 	"sparkles": true,
 	"line_gap": 0,
