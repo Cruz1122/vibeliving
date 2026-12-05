@@ -18,6 +18,11 @@ signal credits_back_pressed()
 const Cabinet = preload("res://game/presentation/hud/arcade/arcade_cabinet.gd")
 const Art = preload("res://game/presentation/hud/arcade/arcade_art.gd")
 const DESIGN := Vector2(1280, 720)
+## Side flourishes of the Pulso Verde title band. A full-width sine used to cut
+## through "PULSO VERDE" at both 720p and 540p; the wave now stays off the title.
+const PULSE_WAVE_Y := 116.0
+const PULSE_WAVE_SIDE := 216.0
+const PULSE_WAVE_HEIGHT := 18.0
 
 var title_label: Label
 var kicker_label: Label
@@ -163,6 +168,41 @@ func get_credits_lines() -> PackedStringArray:
 	return Cabinet.credits(_cartridge)
 
 
+## Bounding boxes (local screen space) of the decorative horizontal bands that
+## must never cross the visible title glyphs. Tests use it for the Pulso Verde
+## wave that used to strike through its own title.
+func get_decor_bands() -> Array[Rect2]:
+	var bands: Array[Rect2] = []
+	if _cartridge != 1:
+		return bands
+	var s := get_design_scale()
+	var origin := get_design_offset()
+	bands.append(Rect2(origin + Vector2(0, PULSE_WAVE_Y - PULSE_WAVE_HEIGHT * 0.5) * s,
+		Vector2(PULSE_WAVE_SIDE, PULSE_WAVE_HEIGHT) * s))
+	bands.append(Rect2(origin + Vector2(DESIGN.x - PULSE_WAVE_SIDE, PULSE_WAVE_Y - PULSE_WAVE_HEIGHT * 0.5) * s,
+		Vector2(PULSE_WAVE_SIDE, PULSE_WAVE_HEIGHT) * s))
+	bands.append(Rect2(origin + Vector2(0, 683) * s, Vector2(DESIGN.x, 14) * s))
+	return bands
+
+
+## Rect actually covered by the title glyphs (not the label frame), in local
+## screen space.
+func get_title_text_rect() -> Rect2:
+	var font := title_label.get_theme_font(&"font")
+	var font_size := title_label.get_theme_font_size(&"font_size")
+	if font == null or title_label.text.is_empty():
+		return Rect2()
+	var text_size := font.get_string_size(title_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var x := title_label.position.x
+	match title_label.horizontal_alignment:
+		HORIZONTAL_ALIGNMENT_CENTER:
+			x += (title_label.size.x - text_size.x) * 0.5
+		HORIZONTAL_ALIGNMENT_RIGHT:
+			x += title_label.size.x - text_size.x
+	var y := title_label.position.y + (title_label.size.y - text_size.y) * 0.5
+	return Rect2(Vector2(x, y), text_size)
+
+
 ## Keyboard routing. The screen calls it first for menu events; GUI buttons keep
 ## their own mouse and focus behavior.
 func navigate(event: InputEvent) -> bool:
@@ -296,10 +336,19 @@ func _style_button(button: Button, data: Dictionary) -> void:
 				box.content_margin_left = 26
 				box.content_margin_right = 26
 			3:
-				box.draw_center = primary
-				box.bg_color = Color(data.accent, 0.10)
-				box.border_color = data.accent2 if primary else Color(data.muted, 0.55)
-				box.set_border_width_all(0)
+				# A visible outline marks every option as a button: the fog
+				# page used to draw Créditos/Volver as bare text.
+				box.draw_center = true
+				box.bg_color = Color(data.accent, 0.10) if primary else Color(data.panel, 0.42)
+				if state == &"hover":
+					box.bg_color = Color(data.accent2, 0.18)
+				elif state == &"pressed":
+					box.bg_color = Color(data.accent2, 0.28)
+				elif state == &"disabled":
+					box.bg_color.a *= 0.5
+				box.border_color = data.accent2 if primary else Color(data.muted, 0.75)
+				box.set_border_width_all(1)
+				box.border_width_left = 3 if primary else 0
 				box.border_width_bottom = 2 if primary else 1
 				box.content_margin_left = 12
 				box.content_margin_right = 12
@@ -543,12 +592,15 @@ func _draw_pulse(data: Dictionary) -> void:
 	_bracket(Vector2(1240, 650), Vector2(-1, -1), data.accent)
 	draw_rect(Rect2(352, 214, 576, 356), Color(data.panel, 0.55))
 	draw_rect(Rect2(352, 214, 576, 356), Color(data.accent, 0.55), false, 1.0)
-	# Waveform along the top and bottom.
-	var wave := PackedVector2Array()
-	for i in 64:
-		var x := float(i) * 20.0
-		wave.append(Vector2(x, 150.0 + sin(float(i) * 0.7) * 9.0))
-	draw_polyline(wave, Color(data.accent, 0.45), 2.0, true)
+	# Waveform flourishes at the sides of the title band. A full-width top wave
+	# read as a strikethrough across "PULSO VERDE" on both supported TV sizes.
+	for side in [-1.0, 1.0]:
+		var wave := PackedVector2Array()
+		var start := 0.0 if side < 0.0 else DESIGN.x - PULSE_WAVE_SIDE
+		for i in 19:
+			var x := start + float(i) * PULSE_WAVE_SIDE / 18.0
+			wave.append(Vector2(x, PULSE_WAVE_Y + sin(float(i) * 0.7) * 9.0))
+		draw_polyline(wave, Color(data.accent, 0.45), 2.0, true)
 	var wave_bottom := PackedVector2Array()
 	for i in 64:
 		var x := float(i) * 20.0

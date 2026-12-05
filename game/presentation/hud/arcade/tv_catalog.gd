@@ -19,15 +19,25 @@ const CARD_SIZE := Vector2(208, 260)
 const CARD_Y := 136.0
 const CARD_STEP := 228.0
 const CARD_X := 80.0
+## The "ABRIR MENÚ" badge is a real button, not a painted label.
+const OPEN_RECT := Rect2(1012, 548, 196, 42)
 
 var index: int = 0
 var _icon_parts_drawn: Array[int] = [0, 0, 0, 0, 0]
+var _open_hover: bool = false
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	resized.connect(queue_redraw)
 	mouse_filter = MOUSE_FILTER_STOP
+	mouse_exited.connect(_clear_open_hover)
+
+
+func _clear_open_hover() -> void:
+	if _open_hover:
+		_open_hover = false
+		queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -36,18 +46,29 @@ func _gui_input(event: InputEvent) -> void:
 	var point := design_point((event as InputEventMouse).position)
 	if point == Vector2.INF:
 		return
-	for card in TITLES.size():
-		if not card_rect(card).has_point(point):
-			continue
-		if event is InputEventMouseMotion:
-			if index != card:
-				index = card
-				queue_redraw()
-		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			index = card
+	if event is InputEventMouseMotion:
+		var hovering := OPEN_RECT.has_point(point)
+		if hovering != _open_hover:
+			_open_hover = hovering
+			queue_redraw()
+		for card in TITLES.size():
+			if card_rect(card).has_point(point):
+				if index != card:
+					index = card
+					queue_redraw()
+				return
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if OPEN_RECT.has_point(point):
 			selected.emit(index)
 			accept_event()
-		return
+			return
+		for card in TITLES.size():
+			if card_rect(card).has_point(point):
+				index = card
+				selected.emit(index)
+				accept_event()
+				return
 
 
 func navigate(event: InputEvent) -> bool:
@@ -152,9 +173,11 @@ func _draw() -> void:
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 17, chosen.text)
 	draw_string(ThemeDB.fallback_font, badge.position + Vector2(64, 58), "Pulsa Enter",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 15, chosen.muted)
-	draw_rect(Rect2(1012, 548, 196, 42), Color(chosen.accent, 0.12))
+	draw_rect(OPEN_RECT, Color(chosen.accent, 0.24 if _open_hover else 0.12))
+	if _open_hover:
+		draw_rect(OPEN_RECT, chosen.accent, false, 1.0)
 	draw_string(ThemeDB.fallback_font, Vector2(1028, 576), "ABRIR MENÚ  →",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, chosen.accent)
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, chosen.text if _open_hover else chosen.accent)
 	draw_string(ThemeDB.fallback_font, Vector2(72, 658), "← →   Elegir       Enter   Abrir menú       Esc   Salir",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("bdc9e5"))
 
