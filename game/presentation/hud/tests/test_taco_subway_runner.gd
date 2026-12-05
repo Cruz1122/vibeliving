@@ -135,9 +135,12 @@ func _test_slide_under_high_barrier() -> void:
 func _test_full_blocker_collision() -> void:
 	_restart_running()
 	_runner.clear_world()
-	_runner.spawn_obstacle(Runner.KIND_FULL, 1, -4.0)
+	_runner.jump()
+	_advance(0.12)
+	_runner.spawn_obstacle(Runner.KIND_FULL, 1, -3.0)
 	_advance(0.7)
 	_check(bool(_runner.is_game_over()), "a full blocker in the current lane ends the run")
+	_check(float(_runner.get_height()) == 0.0, "a mid-air crash puts the taco back on the ground")
 	_check(str(_runner.status()).contains("R reintentar"), "game over status offers restart")
 	_check(int(_runner.get_best()) >= int(_runner.get_score()), "game over stores the best score")
 
@@ -201,11 +204,17 @@ func _test_camera() -> void:
 	var position: Vector3 = _camera.global_position
 	_check(position.z > 6.0, "the camera stays behind the taco (z=%.2f)" % position.z)
 	_check(position.y > 3.0, "the camera stays above the track (y=%.2f)" % position.y)
-	_check(absf(position.x) < 0.9, "the camera follows the lane without leaving the track (x=%.2f)" % position.x)
+	_check(position.x < -0.35, "the camera follows the taco into the left lane (x=%.2f)" % position.x)
 	_check(position.is_finite(), "camera position is finite")
 	_check(position.distance_to(Vector3(_runner.get_player_x(), 0.0, 0.0)) > 6.0,
 		"the camera keeps a safe distance from the taco")
-	var previous := position
+	_runner.change_lane(1)
+	_advance(0.35)
+	_runner.change_lane(1)
+	_advance(1.0)
+	var right_position: Vector3 = _camera.global_position
+	_check(right_position.x > 0.35, "the camera follows the taco into the right lane (x=%.2f)" % right_position.x)
+	var previous := right_position
 	var max_step := 0.0
 	for index in 40:
 		_runner.change_lane(1 if index == 5 else -1)

@@ -161,6 +161,7 @@ var _shield: bool = false
 var _invulnerable: float = 0.0
 
 var _camera: Camera3D
+var _camera_owned: bool = false
 var _camera_x: float = 0.0
 var _look_x: float = 0.0
 
@@ -221,8 +222,6 @@ func _ready() -> void:
 	_build_lighting()
 	_reset_run()
 	_phase = Phase.IDLE
-	_find_camera()
-	_update_camera(0.0, true)
 
 
 # --- Public API -------------------------------------------------------------------
@@ -234,6 +233,7 @@ func start(camera: Camera3D = null) -> void:
 	if camera != null:
 		_camera = camera
 	_find_camera()
+	_camera_owned = true
 	_reset_run()
 	_phase = Phase.COUNTDOWN
 	_countdown = COUNTDOWN_SECONDS
@@ -250,6 +250,8 @@ func start(camera: Camera3D = null) -> void:
 func stop() -> void:
 	_phase = Phase.IDLE
 	_clear_dynamic()
+	_lane = START_LANE
+	_player_x = 0.0
 	_reset_player_pose()
 	_shield = false
 	_invulnerable = 0.0
@@ -259,6 +261,7 @@ func stop() -> void:
 	_last_event = ""
 	_event_timer = 0.0
 	_update_camera(0.0, true)
+	_camera_owned = false
 
 
 ## One short Spanish line for the TV status strip or a debug overlay.
@@ -655,6 +658,9 @@ func _hit_obstacle(index: int, kind: int) -> void:
 	_phase = Phase.GAME_OVER
 	result = _crash_line(kind)
 	_best = maxi(_best, get_score())
+	_height = 0.0
+	_jump_velocity = 0.0
+	_grounded = true
 	_slide_timer = 0.0
 	_slide_blend = 0.0
 	_go_timer = 0.0
@@ -759,13 +765,14 @@ func _crash_line(kind: int) -> String:
 
 func _update_track(dt: float, speed: float) -> void:
 	var travel := speed * dt
-	for index in _dash_z.size():
+	for index in DASH_PER_SIDE:
 		_dash_z[index] += travel
 		if _dash_z[index] > 12.0:
 			_dash_z[index] -= 96.0
-		var side := -1.0 if index < DASH_PER_SIDE else 1.0
 		_dash_multimesh.set_instance_transform(index,
-			Transform3D(Basis.IDENTITY, Vector3(side * LANE_SPACING * 0.5, 0.02, _dash_z[index])))
+			Transform3D(Basis.IDENTITY, Vector3(-LANE_SPACING * 0.5, 0.02, _dash_z[index])))
+		_dash_multimesh.set_instance_transform(index + DASH_PER_SIDE,
+			Transform3D(Basis.IDENTITY, Vector3(LANE_SPACING * 0.5, 0.02, _dash_z[index])))
 	for index in _arch_z.size():
 		_arch_z[index] += travel
 		if _arch_z[index] > 12.0:
@@ -823,6 +830,8 @@ func _animate_game_over(dt: float) -> void:
 
 
 func _update_camera(dt: float, snap: bool) -> void:
+	if not _camera_owned:
+		return
 	if _camera == null or not is_instance_valid(_camera):
 		_find_camera()
 		if _camera == null:

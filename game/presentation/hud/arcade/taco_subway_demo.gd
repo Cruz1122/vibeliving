@@ -104,6 +104,8 @@ func _build_view() -> void:
 	_runner = Runner.new()
 	_runner.name = "TacoRunner"
 	_viewport.add_child(_runner)
+	_runner.start(_camera)
+	_runner.stop()
 
 
 func _build_overlay() -> void:
@@ -116,7 +118,7 @@ func _build_overlay() -> void:
 
 
 func _process(delta: float) -> void:
-	if capture_mode:
+	if capture_mode or not is_visible_in_tree():
 		return
 	if _autopilot and _runner.get_phase() == Runner.PHASE_RUNNING:
 		_autopilot_decide(delta)
@@ -243,22 +245,25 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _key_pressed(event, KEY_ESCAPE):
 		get_viewport().set_input_as_handled()
 		show_menu()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+
+
+func _input(event: InputEvent) -> void:
+	if capture_mode or credits_open or menu_open or _runner.is_game_over():
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_touch_active = true
 			_touch_start = event.position
-		else:
+		elif _touch_active:
 			_touch_active = false
 			_apply_swipe(event.position - _touch_start)
 	elif event is InputEventScreenTouch:
 		if event.pressed:
 			_touch_active = true
 			_touch_start = event.position
-		else:
+		elif _touch_active:
 			_touch_active = false
 			_apply_swipe(event.position - _touch_start)
-	elif event is InputEventScreenDrag:
-		pass
 
 
 func _key_pressed(event: InputEvent, keycode: Key) -> bool:
@@ -527,8 +532,8 @@ func _draw_clock(canvas: CanvasItem, center: Vector2, radius: float) -> void:
 		var inner := center + Vector2(cos(angle), sin(angle)) * (radius - 14.0)
 		var outer := center + Vector2(cos(angle), sin(angle)) * radius
 		canvas.draw_line(inner, outer, MUTED, 2.0, true)
-	var hour_angle := (7.0 + 58.0 / 60.0) / 12.0 * TAU
-	var minute_angle := 58.0 / 60.0 * TAU
+	var hour_angle := -PI * 0.5 + (7.0 + 58.0 / 60.0) / 12.0 * TAU
+	var minute_angle := -PI * 0.5 + 58.0 / 60.0 * TAU
 	canvas.draw_line(center, center + Vector2(cos(hour_angle), sin(hour_angle)) * (radius * 0.5), TEXT, 5.0, true)
 	canvas.draw_line(center, center + Vector2(cos(minute_angle), sin(minute_angle)) * (radius * 0.72), GOLD, 3.0, true)
 	canvas.draw_circle(center, 5.0, TEXT)

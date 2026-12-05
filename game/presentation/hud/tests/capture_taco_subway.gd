@@ -12,6 +12,7 @@ const Runner := preload("res://game/presentation/hud/arcade/taco_subway_runner.g
 const DEFAULT_OUT := "/tmp/opencode/vibeliving-extra/taco-subway"
 
 var _out_dir: String = DEFAULT_OUT
+var _failed: bool = false
 
 
 func _initialize() -> void:
@@ -70,10 +71,6 @@ func _run() -> void:
 	demo.refresh()
 	await _snap("03-midrun.png")
 	runner.clear_world()
-	runner.set("_height", 0.0)
-	runner.set("_jump_velocity", 0.0)
-	runner.set("_grounded", true)
-	runner.set("_slide_timer", 0.0)
 	runner.set("_shield", false)
 	runner.set("_invulnerable", 0.0)
 	runner.spawn_obstacle(Runner.KIND_FULL, int(runner.get_lane()), -2.0)
@@ -84,7 +81,7 @@ func _run() -> void:
 	await _snap("05-credits.png")
 	demo.queue_free()
 	await process_frame
-	quit(0)
+	quit(1 if _failed else 0)
 
 
 func _snap(file_name: String) -> void:
@@ -93,13 +90,13 @@ func _snap(file_name: String) -> void:
 	var texture := root.get_texture()
 	if texture == null:
 		printerr("capture: no root texture (run with a rendering driver)")
-		quit(1)
+		_failed = true
 		return
 	var image := texture.get_image()
 	var path := _out_dir.path_join(file_name)
 	var error := image.save_png(path)
 	if error != OK:
 		printerr("capture: cannot save %s (error %d)" % [path, error])
-		quit(1)
+		_failed = true
 		return
 	print("capture: %s (%dx%d)" % [path, image.get_width(), image.get_height()])
