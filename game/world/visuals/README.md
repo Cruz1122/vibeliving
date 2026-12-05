@@ -47,7 +47,10 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
   `shadow_opacity 0.9`. The sun keeps `directional_shadow_mode = 1` (two splits),
   `max_distance = 100 m` (the profile default; callers may choose 40-160 m),
   `split_1 = 0.2`. The moon uses the same two-split setting and distance, and is
-  only visible while the sun is down.
+  only visible while the sun is down. At the same 2048 shadow atlas the 100 m
+  range is ~2.5x coarser per texel than the old 40 m: the 08:30 close-up A/B
+  shows slightly coarser edges but no acne or detached shadows. Graphics presets
+  own any shadow-map-size increase.
 - The sky's radiance cubemap is 32 px and visible uniform updates are capped at
   60 Hz, so the disk and colours read as continuous without rebuilding the
   radiance map at the full render rate.
