@@ -2,8 +2,6 @@
 
 [ext_resource type="Script" path="res://game/presentation/shop/scripts/shop_catalog.gd" id="1_catalog"]
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="2_theme"]
-[ext_resource type="PackedScene" path="res://game/presentation/shop/shop.tscn" id="3_buy"]
-[ext_resource type="PackedScene" path="res://game/presentation/shop/sell_panel.tscn" id="4_sell"]
 
 [node name="ShopCatalog" type="Control"]
 layout_mode = 3
@@ -12,79 +10,25 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 theme = ExtResource("2_theme")
 script = ExtResource("1_catalog")
 
-[node name="Panel" type="PanelContainer" parent="."]
-unique_name_in_owner = true
-layout_mode = 1
-anchor_left = 0.39
-anchor_top = 0.13
-anchor_right = 1.0
-anchor_bottom = 0.76
-offset_right = -24.0
-grow_horizontal = 0
-
-[node name="Layout" type="VBoxContainer" parent="Panel"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="ShopName" type="Label" parent="Panel/Layout"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Tienda"
-horizontal_alignment = 1
-
-[node name="Body" type="HBoxContainer" parent="Panel/Layout"]
-layout_mode = 2
-size_flags_vertical = 3
-theme_override_constants/separation = 32
-
-[node name="ListColumn" type="VBoxContainer" parent="Panel/Layout/Body"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 12
-
-[node name="Products" type="ItemList" parent="Panel/Layout/Body/ListColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="Sell" type="Button" parent="Panel/Layout/Body/ListColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Vender"
-
-[node name="Close" type="Button" parent="Panel/Layout/Body/ListColumn"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Volver"
-
-[node name="Details" type="VBoxContainer" parent="Panel/Layout/Body"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(580, 0)
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="Description" type="Label" parent="Panel/Layout/Body/Details"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 3
-horizontal_alignment = 1
-autowrap_mode = 3
-clip_text = true
-
-[node name="PromptSlot" type="Control" parent="Panel/Layout/Body/Details"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 260)
-layout_mode = 2
-mouse_filter = 2
-
-[node name="Shop" parent="." instance=ExtResource("3_buy")]
-unique_name_in_owner = true
-layout_mode = 1
-
-[node name="SellPanel" parent="." instance=ExtResource("4_sell")]
+[node name="Notice" type="Label" parent="."]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -420.0
+offset_top = 24.0
+offset_right = 420.0
+offset_bottom = 58.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/outline_size = 5
+horizontal_alignment = 1
+vertical_alignment = 1
