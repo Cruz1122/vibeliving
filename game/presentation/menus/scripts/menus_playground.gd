@@ -35,10 +35,6 @@ func _ready() -> void:
 		menu.invert_y_change_requested.connect(_on_setting.bind("invert_y"))
 		menu.fullscreen_change_requested.connect(_on_setting.bind("fullscreen"))
 		menu.vsync_change_requested.connect(_on_setting.bind("vsync"))
-		menu.quality_preset_change_requested.connect(_on_graphics.bind("quality_preset"))
-		menu.msaa_change_requested.connect(_on_graphics.bind("msaa"))
-		menu.shadow_distance_change_requested.connect(_on_graphics.bind("shadow_distance"))
-		menu.shadow_quality_change_requested.connect(_on_graphics.bind("shadow_quality"))
 		menu.reduce_motion_change_requested.connect(_on_reduce_motion)
 	_live.toggled.connect(_on_live_toggled)
 	_save_status.add_item("Guardado: sin estado (R1 no conectado)")
@@ -97,13 +93,6 @@ func _on_volume(channel: StringName, value: float) -> void:
 
 
 func _on_setting(value: Variant, setting: String) -> void:
-	_log_intent("%s_change_requested(%s)" % [setting, value])
-	for menu: Control in [_title, _pause]:
-		menu.call("set_%s" % setting, value)
-
-
-## Graphics quality intents: same echo pattern, with numeric or preset payloads.
-func _on_graphics(value: Variant, setting: String) -> void:
 	_log_intent("%s_change_requested(%s)" % [setting, value])
 	for menu: Control in [_title, _pause]:
 		menu.call("set_%s" % setting, value)

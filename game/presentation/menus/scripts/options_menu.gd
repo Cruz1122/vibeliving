@@ -156,6 +156,7 @@ func _ready() -> void:
 	_shadow_distance = _add_slider_row(_settings_grid, &"shadow_distance", "Distancia de sombras", Vector2(shadow_distance_min, shadow_distance_max), 5.0, default_shadow_distance, _meters)
 	_shadow_distance.value_changed.connect(func(v: float) -> void: _on_shadow_distance_moved(v))
 	_setup_selectors()
+	_restore_classic_toggle_style()
 	_subtitles.set_pressed_no_signal(default_subtitles)
 	_refresh_subtitles_text()
 	_subtitles.toggled.connect(func(on: bool) -> void:
@@ -370,6 +371,43 @@ func set_animations(enabled: bool) -> void:
 ## True when the «Animaciones» toggle is on.
 func is_animations() -> bool:
 	return _animations.button_pressed
+
+
+## The toggle controls keep the 8df60b3 thin-border style instead of the PS5 card
+## the shared juicy_button paints now. The hub and the page-back buttons are new
+## and reuse the shared component as is.
+func _restore_classic_toggle_style() -> void:
+	for node: Node in find_children("*", "Button", true, false):
+		var button := node as Button
+		if button != null and button.toggle_mode:
+			_apply_classic_toggle(button)
+
+
+func _apply_classic_toggle(button: Button) -> void:
+	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
+		button.remove_theme_stylebox_override(state)
+	var normal := MenuStyle.thin(button.get_theme_stylebox(&"normal"))
+	var selected := MenuStyle.thin(button.get_theme_stylebox(&"hover"))
+	var pressed := MenuStyle.thin(button.get_theme_stylebox(&"pressed"))
+	var disabled := MenuStyle.thin(button.get_theme_stylebox(&"disabled"))
+	button.add_theme_stylebox_override(&"normal", normal)
+	button.add_theme_stylebox_override(&"hover", normal)
+	button.add_theme_stylebox_override(&"pressed", pressed)
+	button.add_theme_stylebox_override(&"disabled", disabled)
+	button.add_theme_stylebox_override(&"focus", MenuStyle.focus_ring(20))
+	for color: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
+		button.remove_theme_color_override(color)
+	button.remove_theme_constant_override(&"outline_size")
+	# juicy_button keeps the two boxes it swaps on focus; hand it the originals.
+	button.set(&"_normal_box", normal)
+	button.set(&"_selected_box", selected)
+	button.set(&"press_scale", 0.94)
+	var bar := button.get_node_or_null(^"SelectionBar") as ColorRect
+	if bar != null:
+		bar.color = Color(bar.color.r, bar.color.g, bar.color.b, 0.0)
+	var shine := button.get_node_or_null(^"Shine") as ColorRect
+	if shine != null:
+		(shine.material as ShaderMaterial).set_shader_parameter(&"corner_radius", 18.0)
 
 
 func _setup_selectors() -> void:
