@@ -194,6 +194,8 @@ func _layout() -> void:
 	status_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - 2) * s), 10))
 	score_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size + (-4 if _cartridge == 3 else (-3 if _cartridge == 2 else 8))) * s), 12))
 	hint_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - (5 if _cartridge == 3 else 2)) * s), 10))
+	if _cartridge == 4:
+		hint_label.add_theme_font_size_override(&"font_size", maxi(int(15.0 * s), 10))
 	exit_button.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - 4) * s), 9))
 	match _cartridge:
 		0:
@@ -221,13 +223,14 @@ func _layout() -> void:
 			_place(hint_label, Rect2(140, 650, 780, 34), s)
 			_place(exit_button, Rect2(1158, 22, 84, 38), s)
 		_:
-			# The Doom HUD lives inside the viewport; the generic chrome hugs the
-			# edges so it never covers the diegetic status bar.
-			_place(title_label, Rect2(404, 8, 536, 34), s)
-			_place(status_label, Rect2(404, 42, 536, 24), s)
-			_place(score_label, Rect2(404, 64, 536, 24), s)
-			_place(hint_label, Rect2(170, 688, 900, 26), s)
-			_place(exit_button, Rect2(1168, 684, 84, 30), s)
+			# The Doom HUD lives inside the viewport and owns the top-left room
+			# readout, the top-right counters and the whole bottom bar. The generic
+			# chrome sits in the empty top-centre band, between those columns.
+			_place(title_label, Rect2(392, 0, 560, 58), s)
+			_place(status_label, Rect2(392, 62, 430, 20), s)
+			_place(score_label, Rect2(392, 62, 430, 20), s)
+			_place(hint_label, Rect2(392, 64, 540, 22), s)
+			_place(exit_button, Rect2(1020, 4, 100, 32), s)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _cartridge >= 2 else HORIZONTAL_ALIGNMENT_LEFT
 
 
@@ -362,8 +365,8 @@ func _draw_doom(data: Dictionary) -> void:
 			Vector2(float(i) * 54.0, 710), Vector2(float(i) * 54.0 + 30.0, 710),
 			Vector2(float(i) * 54.0 + 22.0, 720), Vector2(float(i) * 54.0 - 8.0, 720),
 		]), color)
-	draw_rect(Rect2(392, 2, 560, 42), Color(data.ink, 0.72))
-	draw_rect(Rect2(392, 2, 560, 42), Color(data.accent2, 0.55), false, 1.0)
+	draw_rect(Rect2(384, 0, 568, 90), Color(data.ink, 0.72))
+	draw_rect(Rect2(384, 0, 568, 90), Color(data.accent2, 0.55), false, 1.0)
 	for i in 5:
 		draw_rect(Rect2(48 + i * 18, 690, 10, 4), Color(data.accent, 0.7))
 		draw_rect(Rect2(1222 - i * 18, 690, 10, 4), Color(data.accent2, 0.7))
@@ -373,8 +376,6 @@ func _draw_doom(data: Dictionary) -> void:
 		draw_line(Vector2(1252, 90.0 + float(i) * 64.0), Vector2(1262, 90.0 + float(i) * 64.0),
 			Color(data.accent, 0.25), 1.0)
 	draw_circle(Vector2(1264, 66), 8.0, Color(data.accent2, 0.5), true, -1.0, true)
-	draw_rect(Rect2(168, 684, 904, 34), Color(data.ink, 0.55))
-	draw_line(Vector2(168, 684), Vector2(1072, 684), Color(data.accent2, 0.4), 1.0)
 
 
 func _bracket(corner: Vector2, direction: Vector2, color: Color) -> void:
