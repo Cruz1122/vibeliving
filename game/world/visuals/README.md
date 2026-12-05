@@ -10,7 +10,7 @@ day/night cycle, so every mounted world gets the same palette.
 |---|---|
 | `vibeliving_visual_profile.tscn` | WorldEnvironment (custom sky, ACES, adjustments, fog) + the `DayNightCycle` with the sun and moon. Instance it once per active scene tree. |
 | `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments, two suns or two moons. |
-| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. At most five updates per second. |
+| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. At most two updates per second. |
 | `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent and two procedural star layers. No `TIME`, so it does not force a per-frame radiance rebuild. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |
@@ -47,7 +47,7 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
   `shadow_opacity 0.9`. The sun keeps `directional_shadow_mode = 1` (two splits),
   `max_distance = 40 m`, `split_1 = 0.2`. The moon uses the same two-split
   setting and is only visible while the sun is down.
-- The sky's radiance cubemap is 32 px and the cycle updates at 5 Hz, so the
+- The sky's radiance cubemap is 32 px and the cycle updates at 2 Hz, so the
   sky's uniform changes never become a per-frame cost.
 - Six lamp heads share one additive halo batch and one contact-blob batch; each
   batch is a single draw call. Both live under `StreetProps`, so the model
@@ -64,8 +64,9 @@ a second clock.
 `DayNightCycle.set_time_of_day(hour)` pins a reading for tests, screenshots and
 the model viewer; `release_time_override()` returns to the bound clock. The
 `GameClock` contract only visits 08:00 through 04:00 (the 04:00-08:00 span is
-skipped), so a gameplay session never reads 06:00. The 06:00 dawn shot is a
-pinned preview of the same cycle.
+skipped). Sleeping calls `play_sunrise_transition()`, a three-second sunrise
+from the sleep hour to 08:00, so the player sees 06:00 in gameplay. The static
+06:00 contact-sheet shot is still a pinned preview of the same cycle.
 
 ## Using it
 
@@ -116,7 +117,7 @@ reason glow is off; the additive lamp halos are the cheap substitute.
 
 ## Day/night budget
 
-The cycle runs at 5 Hz and the sky radiance cubemap stays at 32 px, so a uniform
+The cycle runs at 2 Hz and the sky radiance cubemap stays at 32 px, so a uniform
 change costs a small six-face pass instead of a full-resolution one. Two 20 s
 runs at 1920x1080 on the final head gave **354.20 avg / 174.92 1% low** and
 **323.93 / 137.99**, with **309 draw calls** each. The base commit on the same

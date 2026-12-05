@@ -7,12 +7,12 @@ extends Node3D
 ## state that the clock already has: binding a clock makes the session the only
 ## source of time (#132).
 ##
-## The profile stays cheap: at most five updates per second, each one scalar math
+## The profile stays cheap: two updates per second, each one scalar math
 ## and uniform writes. No array, dictionary or resource is created per update.
 
 const HOURS_PER_DAY: float = 24.0
 const SUNRISE_HOUR: float = 6.0
-const UPDATE_HERTZ: float = 5.0
+const UPDATE_HERTZ: float = 2.0
 const SECONDS_PER_UPDATE: float = 1.0 / UPDATE_HERTZ
 const HOUR_EPSILON: float = 0.0005
 const DEFAULT_HOUR: float = 12.0
@@ -62,6 +62,11 @@ var _clock: GameClock = null
 var _hour: float = DEFAULT_HOUR
 var _accumulator: float = 0.0
 var _override_active: bool = false
+var _transition_active: bool = false
+var _transition_elapsed: float = 0.0
+var _transition_duration: float = 0.0
+var _transition_from: float = 0.0
+var _transition_to: float = 0.0
 
 @onready var _sun: DirectionalLight3D = get_node_or_null(^"Sun") as DirectionalLight3D
 @onready var _moon: DirectionalLight3D = get_node_or_null(^"Moon") as DirectionalLight3D
@@ -87,6 +92,16 @@ func advance(delta: float) -> void:
 	if _accumulator < SECONDS_PER_UPDATE:
 		return
 	_accumulator = fposmod(_accumulator, SECONDS_PER_UPDATE)
+	if _transition_active:
+		_transition_elapsed += SECONDS_PER_UPDATE
+		var t := clampf(_transition_elapsed / maxf(_transition_duration, SECONDS_PER_UPDATE), 0.0, 1.0)
+		_apply_time(lerpf(_transition_from, _transition_to, t), true)
+		if t >= 1.0:
+			_transition_active = false
+			_override_active = false
+			if is_instance_valid(_clock):
+				_apply_time(_clock.get_hour_float(), true)
+		return
 	if _override_active or not is_instance_valid(_clock):
 		return
 	_apply_time(_clock.get_hour_float())
@@ -107,8 +122,29 @@ func set_time_of_day(hour: float) -> void:
 	_apply_time(hour, true)
 
 
+## Plays a short sunrise over the sky while the clock is already at the new day.
+## The session calls it after sleep so the player actually sees dawn at 06:00,
+## even though the workday clock wakes at 08:00. The geometry and sky uniforms
+## update at the cycle rate; the transition is over in a few seconds.
+func play_sunrise_transition(from_hour: float, to_hour: float, duration: float = 3.0) -> void:
+	if not is_finite(from_hour) or not is_finite(to_hour) or duration <= 0.0:
+		return
+	var start := fposmod(from_hour, HOURS_PER_DAY)
+	var finish := fposmod(to_hour, HOURS_PER_DAY)
+	if finish <= start:
+		finish += HOURS_PER_DAY
+	_transition_from = start
+	_transition_to = finish
+	_transition_duration = maxf(duration, SECONDS_PER_UPDATE)
+	_transition_elapsed = 0.0
+	_transition_active = true
+	_override_active = true
+	_apply_time(start, true)
+
+
 ## Drops the pinned reading and returns to the bound clock, if any.
 func release_time_override() -> void:
+	_transition_active = false
 	_override_active = false
 	if is_instance_valid(_clock):
 		_apply_time(_clock.get_hour_float(), true)
@@ -117,6 +153,11 @@ func release_time_override() -> void:
 ## Current wall-clock hour the cycle is displaying, in [0.0, 24.0).
 func get_time_of_day() -> float:
 	return _hour
+
+
+## True while the short sleep sunrise is playing.
+func is_transition_active() -> bool:
+	return _transition_active
 
 
 func _apply_time(hour: float, force: bool = false) -> void:

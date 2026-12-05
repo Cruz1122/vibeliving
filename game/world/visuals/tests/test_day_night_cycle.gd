@@ -18,7 +18,7 @@ const DUSK_HOUR: float = 18.0
 const MIDNIGHT_HOUR: float = 0.0
 const NOON_ELAPSED: float = 120.0
 const MIDNIGHT_ELAPSED: float = 480.0
-const UPDATE_WINDOW: float = 1.0 / 5.0
+const UPDATE_WINDOW: float = 1.0 / 2.0
 
 var _failures: Array[String] = []
 
@@ -63,6 +63,7 @@ func _run() -> void:
 	_check_phase_contrast(cycle, sun, moon, environment, sky_material)
 	_check_continuous_motion(cycle, sky_material)
 	_check_clock_binding(cycle, sun, profile)
+	_check_sunrise_transition(cycle)
 
 	profile.queue_free()
 	await process_frame
@@ -232,3 +233,10 @@ func _report() -> void:
 	for failure in _failures:
 		printerr(" - ", failure)
 	quit(1)
+
+func _check_sunrise_transition(cycle: DayNightCycle) -> void:
+	cycle.play_sunrise_transition(4.0, 8.0, 2.0)
+	for i in 6:
+		cycle.advance(0.5)
+	_assert(absf(cycle.get_time_of_day() - 8.0) < 0.02, "the sleep transition reaches 08:00")
+	_assert(not cycle.is_transition_active(), "the sleep transition ends")

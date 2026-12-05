@@ -4,7 +4,7 @@ shader_type sky;
 //
 // day_night_cycle.gd writes every uniform from the continuous game hour, so the
 // shader only interpolates colors. It never reads TIME, so a uniform change
-// dirties the 32 px radiance cubemap at the cycle's 5 Hz rate instead of
+// dirties the 32 px radiance cubemap at the cycle's 2 Hz rate instead of
 // rebuilding it every frame. Ambient light comes from a color; reflections use
 // this sky.
 //

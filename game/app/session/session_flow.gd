@@ -76,6 +76,7 @@ var _room: StringName
 var _team: TeamBinding
 var _audio: Node
 var _viewmodel: CanvasLayer
+var _day_night: Node = null
 var _waste_screen: Control
 var _waste_console: WorldInteractable
 var _placing_station: WorldInteractable
@@ -433,6 +434,7 @@ func _bind_day_night_clock() -> void:
 		if not is_instance_valid(node) or node.is_queued_for_deletion():
 			continue
 		if node.has_method(&"bind_clock"):
+			_day_night = node
 			node.bind_clock(session.clock)
 			return
 
@@ -627,8 +629,15 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"bed":
 			_help.complete_help(&"step_06_sleep_days")
 			var clock := session.clock
+			var sleep_hour := clock.get_hour_float()
 			_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
 			clock.sleep()
+			# The workday wakes at 08:00. If the player sleeps at night, show a
+			# short 04:00-08:00 sunrise so 06:00 is visible; sleeping during the
+			# day just wakes into the existing morning sky.
+			if (sleep_hour < 6.0 or sleep_hour >= 18.0) and is_instance_valid(_day_night) 					and _day_night.has_method(&"play_sunrise_transition"):
+				var dawn_from := minf(sleep_hour, 5.0) if sleep_hour < 6.0 else 4.0
+				_day_night.play_sunrise_transition(dawn_from, GameClock.WAKE_HOUR, 3.0)
 		&"computer":
 			_open_computer()
 		&"shop_d2":
