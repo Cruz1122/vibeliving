@@ -10,7 +10,7 @@ day/night cycle, so every mounted world gets the same palette.
 |---|---|
 | `vibeliving_visual_profile.tscn` | WorldEnvironment (custom sky, ACES, adjustments, fog) + the `DayNightCycle` with the sun and moon. Instance it once per active scene tree. |
 | `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments, two suns or two moons. |
-| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. At most two updates per second. |
+| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. Sky colours update at 2 Hz; sun/moon shadow transforms update at 0.5 Hz, because a directional shadow re-render is the expensive part of the cycle. |
 | `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent and two procedural star layers. No `TIME`, so it does not force a per-frame radiance rebuild. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |

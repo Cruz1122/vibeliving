@@ -7,13 +7,18 @@ extends Node3D
 ## state that the clock already has: binding a clock makes the session the only
 ## source of time (#132).
 ##
-## The profile stays cheap: two updates per second, each one scalar math
-## and uniform writes. No array, dictionary or resource is created per update.
+## The profile stays cheap: sky colours update twice per second and the sun/moon
+## shadow transforms every two seconds; no array, dictionary or resource is
+## created per update. The split keeps the shadow-map re-render off the 1% low.
 
 const HOURS_PER_DAY: float = 24.0
 const SUNRISE_HOUR: float = 6.0
 const UPDATE_HERTZ: float = 2.0
 const SECONDS_PER_UPDATE: float = 1.0 / UPDATE_HERTZ
+## The sun/moon transform and its shadow map update less often than the sky
+## colours; a directional shadow re-render is the expensive part of the cycle.
+const LIGHT_UPDATE_HERTZ: float = 0.5
+const LIGHT_UPDATE_SECONDS: float = 1.0 / LIGHT_UPDATE_HERTZ
 const HOUR_EPSILON: float = 0.0005
 const DEFAULT_HOUR: float = 12.0
 
@@ -67,6 +72,7 @@ var _transition_elapsed: float = 0.0
 var _transition_duration: float = 0.0
 var _transition_from: float = 0.0
 var _transition_to: float = 0.0
+var _light_accumulator: float = 0.0
 
 @onready var _sun: DirectionalLight3D = get_node_or_null(^"Sun") as DirectionalLight3D
 @onready var _moon: DirectionalLight3D = get_node_or_null(^"Moon") as DirectionalLight3D
@@ -95,7 +101,7 @@ func advance(delta: float) -> void:
 	if _transition_active:
 		_transition_elapsed += SECONDS_PER_UPDATE
 		var t := clampf(_transition_elapsed / maxf(_transition_duration, SECONDS_PER_UPDATE), 0.0, 1.0)
-		_apply_time(lerpf(_transition_from, _transition_to, t), true)
+		_apply_time(lerpf(_transition_from, _transition_to, t), true, true)
 		if t >= 1.0:
 			_transition_active = false
 			_override_active = false
@@ -104,7 +110,11 @@ func advance(delta: float) -> void:
 		return
 	if _override_active or not is_instance_valid(_clock):
 		return
-	_apply_time(_clock.get_hour_float())
+	_light_accumulator += SECONDS_PER_UPDATE
+	var apply_lights := _light_accumulator >= LIGHT_UPDATE_SECONDS
+	if apply_lights:
+		_light_accumulator = fposmod(_light_accumulator, LIGHT_UPDATE_SECONDS)
+	_apply_time(_clock.get_hour_float(), false, apply_lights)
 
 
 ## Makes the cycle follow [param clock]. A null clock keeps the current reading.
@@ -160,7 +170,7 @@ func is_transition_active() -> bool:
 	return _transition_active
 
 
-func _apply_time(hour: float, force: bool = false) -> void:
+func _apply_time(hour: float, force: bool = false, apply_lights: bool = true) -> void:
 	if not is_finite(hour):
 		return
 	var wrapped := fposmod(hour, HOURS_PER_DAY)
@@ -197,13 +207,15 @@ func _apply_time(hour: float, force: bool = false) -> void:
 
 	if _sun != null:
 		_sun.visible = sun_energy > 0.005
-		_aim_light(_sun, sun_direction)
+		if apply_lights:
+			_aim_light(_sun, sun_direction)
 		_sun.light_color = sun_color
 		_sun.light_energy = maxf(sun_energy, MIN_SUN_ENERGY)
 
 	if _moon != null:
 		_moon.visible = moon_energy > 0.01
-		_aim_light(_moon, moon_direction)
+		if apply_lights:
+			_aim_light(_moon, moon_direction)
 		_moon.light_color = MOON_LIGHT_COLOR
 		_moon.light_energy = moon_energy
 
