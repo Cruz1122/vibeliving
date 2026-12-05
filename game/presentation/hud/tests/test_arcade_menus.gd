@@ -1,8 +1,8 @@
 extends SceneTree
-## Headless tests for the four arcade cabinet identities (#188, R4).
+## Headless tests for the five arcade cabinet identities (#188, R4).
 ##
 ## Proves: catalog card -> cabinet menu -> Play -> session -> menu -> credits ->
-## back -> catalog for all four cartridges; distinct palettes, typography, frames and
+## back -> catalog for all five cartridges; distinct palettes, typography, frames and
 ## layouts; detailed code-drawn icons; mouse and keyboard routing; legacy APIs.
 ##
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_arcade_menus.gd
@@ -41,15 +41,15 @@ func _test_identity_data() -> void:
 		accents["%s/%s" % [data.accent.to_html(), data.bg.to_html()]] = true
 		_check(Cabinet.credits(i).size() == 3, "cabinet %d has three credit lines" % i)
 		_check(Cabinet.credits_text(i).length() > 100, "cabinet %d credits are not a placeholder" % i)
-	_check(layouts.size() == 4, "four different menu layouts (%s)" % str(layouts.keys()))
-	_check(frames.size() == 4, "four different frames (%s)" % str(frames.keys()))
-	_check(types.size() == 4, "four different typography recipes")
-	_check(hud_layouts.size() == 4, "four different in-game HUD layouts")
-	_check(accents.size() == 4, "four different palettes")
+	_check(layouts.size() == Cabinet.count(), "five different menu layouts (%s)" % str(layouts.keys()))
+	_check(frames.size() == Cabinet.count(), "five different frames (%s)" % str(frames.keys()))
+	_check(types.size() == Cabinet.count(), "five different typography recipes")
+	_check(hud_layouts.size() == Cabinet.count(), "five different in-game HUD layouts")
+	_check(accents.size() == Cabinet.count(), "five different palettes")
 	var credit_texts: Dictionary = {}
 	for i in Cabinet.count():
 		credit_texts[Cabinet.credits_text(i)] = true
-	_check(credit_texts.size() == 4, "credits are unique per cabinet")
+	_check(credit_texts.size() == Cabinet.count(), "credits are unique per cabinet")
 	var icon_signatures: Dictionary = {}
 	for i in Cabinet.count():
 		var parts: Array[Dictionary] = Cabinet.icon_parts(i)
@@ -69,7 +69,7 @@ func _test_identity_data() -> void:
 		for part in parts:
 			signature += String(part.kind)
 		icon_signatures[signature] = true
-	_check(icon_signatures.size() == 4, "the four icons have different primitive recipes")
+	_check(icon_signatures.size() == Cabinet.count(), "the five icons have different primitive recipes")
 
 
 func _test_flow_all_cabinets() -> void:
@@ -132,7 +132,13 @@ func _test_flow_all_cabinets() -> void:
 			"cabinet %d HUD uses its title size" % i)
 		_check(screen._exit.is_visible_in_tree() and screen._hud.hint_label.is_visible_in_tree(),
 			"cabinet %d HUD has Exit and Hint" % i)
-		_check(screen._hud.score_label.text != "", "cabinet %d HUD shows a live score/status" % i)
+		if i == 4:
+			_check(screen._hud.score_label.text == "" and not screen._hud.score_label.visible,
+				"cabinet 4 hides the generic score")
+			_check(screen._hud.status_label.text == "" and not screen._hud.status_label.visible,
+				"cabinet 4 hides the generic status")
+		else:
+			_check(screen._hud.score_label.text != "", "cabinet %d HUD shows a live score/status" % i)
 		_check(_button_signature(screen._exit) != _button_signature(screen._menu.play_button),
 			"cabinet %d HUD Exit is not the menu Play clone" % i)
 		hud_styles[_button_signature(screen._exit)] = true
@@ -163,8 +169,8 @@ func _test_flow_all_cabinets() -> void:
 		screen.session_start_requested.disconnect(start_cb)
 		screen.get_parent().free()
 		await process_frame
-	_check(menu_styles.size() == 4, "the four menu Play buttons have different geometry (%d)" % menu_styles.size())
-	_check(hud_styles.size() == 4, "the four HUD Exit buttons have different geometry (%d)" % hud_styles.size())
+	_check(menu_styles.size() == Cabinet.count(), "the five menu Play buttons have different geometry (%d)" % menu_styles.size())
+	_check(hud_styles.size() == Cabinet.count(), "the five HUD Exit buttons have different geometry (%d)" % hud_styles.size())
 
 
 func _test_mouse_and_keyboard_routing() -> void:
@@ -177,6 +183,12 @@ func _test_mouse_and_keyboard_routing() -> void:
 	for card in Cabinet.count():
 		_check(catalog.get_icon_parts_drawn(card) >= 20,
 			"card %d actually draws its %d-part icon" % [card, catalog.get_icon_parts_drawn(card)])
+		var card_rect: Rect2 = catalog.card_rect(card)
+		_check(Rect2(Vector2.ZERO, catalog.DESIGN).encloses(card_rect),
+			"card %d stays inside the 1280x720 design space (%s)" % [card, card_rect])
+		if card > 0:
+			_check(not card_rect.intersects(catalog.card_rect(card - 1)),
+				"card %d does not overlap card %d" % [card, card - 1])
 	# Mouse click on card 2.
 	var point: Vector2 = catalog.card_rect(2).get_center() * catalog.get_zoom() + catalog.design_offset()
 	var click := InputEventMouseButton.new()
@@ -188,6 +200,17 @@ func _test_mouse_and_keyboard_routing() -> void:
 		"mouse click on card 3 opens its menu")
 	screen._menu.back_button.pressed.emit()
 	_check(screen.get_screen_state() == &"catalog", "mouse flow returns to catalog")
+	# The fifth card is a real hit target, not a clipped decoration.
+	var point4: Vector2 = catalog.card_rect(4).get_center() * catalog.get_zoom() + catalog.design_offset()
+	var click4 := InputEventMouseButton.new()
+	click4.position = point4
+	click4.button_index = MOUSE_BUTTON_LEFT
+	click4.pressed = true
+	catalog._gui_input(click4)
+	_check(screen.get_screen_state() == &"menu" and screen.get_menu_cartridge() == 4,
+		"mouse click on card 5 opens the Doom menu")
+	screen._menu.back_button.pressed.emit()
+	_check(screen.get_screen_state() == &"catalog", "the fifth card returns to the catalog")
 	# Keyboard: two rights then Enter open card 3.
 	catalog.index = 0
 	screen._unhandled_input(_action(&"ui_right"))
@@ -210,12 +233,15 @@ func _test_mouse_and_keyboard_routing() -> void:
 	screen.open_menu(0)
 	screen._menu.play_button.pressed.emit()
 	screen.set_session_active(true)
+	for tick in 200:
+		screen.step(1.0 / 60.0)
+	_check(screen._taco.get_phase() == screen._taco.PHASE_RUNNING, "Taco Express leaves its countdown")
 	var click_jump := InputEventMouseButton.new()
 	click_jump.button_index = MOUSE_BUTTON_LEFT
 	click_jump.pressed = true
 	screen._gui_input(click_jump)
 	screen.step(0.05)
-	_check(screen.get_runner_height() > 0.05, "left click in play jumps the runner")
+	_check(screen.get_runner_height() > 0.05, "left click in play jumps the Taco Express runner")
 	screen.set_session_active(false)
 	screen.get_parent().free()
 	await process_frame
@@ -261,8 +287,8 @@ func _test_menu_reflow_across_cartridges() -> void:
 	var screen: Control = await _screen()
 	screen.enable_tv_catalog()
 	await process_frame
-	var expected_widths := {0: 690.0, 1: 840.0, 2: 800.0, 3: 820.0}
-	for i in [0, 3, 1, 2, 3, 0]:
+	var expected_widths := {0: 690.0, 1: 840.0, 2: 800.0, 3: 820.0, 4: 900.0}
+	for i in [0, 3, 1, 2, 4, 3, 0]:
 		screen.open_menu(i)
 		await process_frame
 		var label: Label = screen._menu.title_label

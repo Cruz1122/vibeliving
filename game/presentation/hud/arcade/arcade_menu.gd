@@ -295,7 +295,7 @@ func _style_button(button: Button, data: Dictionary) -> void:
 				box.set_corner_radius_all(34)
 				box.content_margin_left = 26
 				box.content_margin_right = 26
-			_:
+			3:
 				box.draw_center = primary
 				box.bg_color = Color(data.accent, 0.10)
 				box.border_color = data.accent2 if primary else Color(data.muted, 0.55)
@@ -305,6 +305,21 @@ func _style_button(button: Button, data: Dictionary) -> void:
 				box.content_margin_right = 12
 				box.content_margin_top = 8
 				box.content_margin_bottom = 8
+			_:
+				# Corporate hell: square hazard buttons, no rounding, no skew.
+				box.bg_color = data.accent2 if primary else Color(data.panel, 0.92)
+				if state == &"hover":
+					box.bg_color = data.accent if primary else Color(data.accent2, 0.24)
+				elif state == &"pressed":
+					box.bg_color = data.accent2.darkened(0.22) if primary else Color(data.accent2, 0.34)
+				elif state == &"disabled":
+					box.bg_color = Color(data.panel, 0.55) if not primary else Color(data.accent2, 0.5)
+				box.border_color = data.accent
+				box.set_border_width_all(2)
+				box.content_margin_left = 16
+				box.content_margin_right = 16
+				box.content_margin_top = 6
+				box.content_margin_bottom = 6
 		button.add_theme_stylebox_override(state, box)
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false
@@ -320,6 +335,8 @@ func _style_button(button: Button, data: Dictionary) -> void:
 		font_color = data.accent2
 	if _cartridge == 2 and primary:
 		font_color = data.accent
+	if _cartridge == 4:
+		font_color = data.ink if primary else data.text
 	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
 		button.add_theme_color_override(color_name, font_color)
 	button.add_theme_font_size_override(&"font_size", int(data.body_size) + (4 if primary else 0))
@@ -405,7 +422,7 @@ func _layout() -> void:
 			_place(credits_body, Rect2(386, 282, 690, 180), s)
 			_place(credits_footer, Rect2(386, 486, 690, 30), s)
 			_place(credits_back_button, Rect2(720, 528, 356, 56), s)
-		_:
+		3:
 			_place(title_label, Rect2(230, 108, 820, 100), s)
 			_place(kicker_label, Rect2(330, 208, 620, 36), s)
 			_place(tagline_label, Rect2(290, 470, 700, 56), s)
@@ -416,6 +433,17 @@ func _layout() -> void:
 			_place(credits_body, Rect2(244, 262, 700, 190), s)
 			_place(credits_footer, Rect2(244, 462, 700, 30), s)
 			_place(credits_back_button, Rect2(244, 512, 300, 52), s)
+		4:
+			_place(title_label, Rect2(96, 128, 900, 92), s)
+			_place(kicker_label, Rect2(100, 222, 760, 34), s)
+			_place(tagline_label, Rect2(100, 388, 760, 60), s)
+			_place(play_button, Rect2(96, 470, 300, 64), s)
+			_place(credits_button, Rect2(420, 470, 300, 64), s)
+			_place(back_button, Rect2(744, 470, 300, 64), s)
+			_place(credits_title, Rect2(150, 148, 900, 64), s)
+			_place(credits_body, Rect2(150, 232, 880, 220), s)
+			_place(credits_footer, Rect2(150, 484, 600, 30), s)
+			_place(credits_back_button, Rect2(764, 476, 300, 54), s)
 
 
 func _place(control: Control, rect: Rect2, s: float) -> void:
@@ -446,8 +474,10 @@ func _draw() -> void:
 			_draw_pulse(data)
 		2:
 			_draw_orbit(data)
-		_:
+		3:
 			_draw_fog(data)
+		_:
+			_draw_doom(data)
 	if _credits_shown:
 		_draw_credits_frame(data)
 
@@ -599,6 +629,53 @@ func _draw_fog(data: Dictionary) -> void:
 	Art.draw_parts(self, Cabinet.icon_parts(3), Vector2(806, 92), 1.55)
 
 
+## Corporate hell: a hazard-taped control room with a horned CRT poster.
+func _draw_doom(data: Dictionary) -> void:
+	draw_rect(Rect2(0, 0, 1280, 720), data.bg)
+	# Vertical rusty girders and a red floor glow.
+	for i in 9:
+		var x := 30.0 + float(i) * 150.0
+		draw_rect(Rect2(x, 0, 10, 720), Color(data.bg2, 0.85))
+		draw_line(Vector2(x, 0), Vector2(x - 24, 720), Color(data.accent2, 0.06), 2.0)
+	draw_circle(Vector2(640, 760), 520.0, Color(data.accent2, 0.10), true, -1.0, true)
+	draw_circle(Vector2(640, 780), 380.0, Color(data.accent2, 0.08), true, -1.0, true)
+	# Hazard tapes on the top and bottom edges.
+	for i in 26:
+		var color: Color = data.accent if i % 2 == 0 else data.ink
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(float(i) * 52.0, 0), Vector2(float(i) * 52.0 + 30.0, 0),
+			Vector2(float(i) * 52.0 + 20.0, 16.0), Vector2(float(i) * 52.0 - 10.0, 16.0),
+		]), color)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(float(i) * 52.0, 704), Vector2(float(i) * 52.0 + 30.0, 704),
+			Vector2(float(i) * 52.0 + 20.0, 720), Vector2(float(i) * 52.0 - 10.0, 720),
+		]), color)
+	# Scanlines and a CRT glow behind the poster.
+	for i in 60:
+		draw_line(Vector2(0, float(i) * 12.0), Vector2(1280, float(i) * 12.0), Color(0.0, 0.0, 0.0, 0.055), 1.0)
+	draw_circle(Vector2(928, 232), 210.0, Color(data.accent2, 0.05), true, -1.0, true)
+	draw_circle(Vector2(928, 232), 150.0, Color(data.accent, 0.05), true, -1.0, true)
+	# A contract slab behind the title with a blood seal.
+	draw_rect(Rect2(60, 96, 980, 340), Color(data.panel, 0.86))
+	draw_rect(Rect2(60, 96, 980, 340), Color(data.accent, 0.4), false, 1.0)
+	draw_rect(Rect2(60, 96, 8, 340), data.accent2)
+	for i in 6:
+		draw_line(Vector2(96, 330.0 + float(i) * 22.0), Vector2(760, 330.0 + float(i) * 22.0),
+			Color(data.text, 0.05), 1.0)
+	# Focus lines around the CRT and its "FIN DE CONTRATO" stamp.
+	var icon_origin := Vector2(812, 138)
+	for i in 4:
+		draw_arc(icon_origin + Vector2(88, 90), 120.0 + float(i) * 26.0, -1.1, 1.1,
+			32, Color(data.accent2, 0.18 - float(i) * 0.03), 1.0, true)
+	draw_rect(Rect2(792, 330, 216, 34), Color(data.accent2, 0.85))
+	draw_string(ThemeDB.fallback_font, Vector2(806, 354), "FIN DE CONTRATO", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, data.text)
+	Art.draw_parts(self, Cabinet.icon_parts(4), icon_origin, 1.85)
+	# Radioactive coffee cup and the exit line.
+	draw_rect(Rect2(96, 368, 22, 28), Color(data.text, 0.16))
+	draw_arc(Vector2(118, 380), 10.0, -PI * 0.5, PI * 0.5, 12, Color(data.text, 0.2), 2.0, true)
+	draw_line(Vector2(96, 398), Vector2(140, 398), Color(data.accent2, 0.35), 1.0)
+
+
 func _draw_credits_frame(data: Dictionary) -> void:
 	match _cartridge:
 		0:
@@ -631,7 +708,7 @@ func _draw_credits_frame(data: Dictionary) -> void:
 				var y := 176.0 + fmod(float(i) * 83.0, 400.0)
 				draw_circle(Vector2(x, y), 1.4, Color(data.text, 0.5), true, -1.0, true)
 			draw_line(Vector2(386, 258), Vector2(1066, 258), Color(data.accent, 0.35), 1.0)
-		_:
+		3:
 			draw_rect(Rect2(212, 148, 880, 470), Color(data.bg, 0.72))
 			draw_rect(Rect2(212, 148, 880, 470), Color(data.muted, 0.32), false, 1.0)
 			draw_line(Vector2(212, 148), Vector2(212, 618), data.accent2, 2.0)
@@ -639,6 +716,23 @@ func _draw_credits_frame(data: Dictionary) -> void:
 			draw_circle(Vector2(1030, 196), 34.0, Color(data.accent2, 0.12), true, -1.0, true)
 			draw_circle(Vector2(1030, 196), 20.0, Color(data.accent2, 0.2), true, -1.0, true)
 			draw_rect(Rect2(150, 132, 2, 500), Color(data.muted, 0.25), false, 1.0)
+		_:
+			# CRT bezel: dark glass, hazard tape, scanlines and a red seal.
+			draw_rect(Rect2(132, 132, 1016, 500), Color(data.ink, 0.6))
+			draw_rect(Rect2(140, 140, 1000, 484), Color(data.bg, 0.97))
+			draw_rect(Rect2(140, 140, 1000, 484), data.accent, false, 2.0)
+			for i in 24:
+				var color: Color = data.accent if i % 2 == 0 else data.ink
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(140.0 + float(i) * 42.0, 140), Vector2(140.0 + float(i) * 42.0 + 26.0, 140),
+					Vector2(140.0 + float(i) * 42.0 + 16.0, 154), Vector2(140.0 + float(i) * 42.0 - 10.0, 154),
+				]), color)
+			for i in 28:
+				draw_line(Vector2(150, 168.0 + float(i) * 15.0), Vector2(1130, 168.0 + float(i) * 15.0),
+					Color(1, 1, 1, 0.025), 1.0)
+			draw_circle(Vector2(1058, 566), 26.0, Color(data.accent2, 0.85), true, -1.0, true)
+			draw_circle(Vector2(1058, 566), 40.0, Color(data.accent2, 0.12), true, -1.0, true)
+			draw_line(Vector2(160, 206), Vector2(1120, 206), Color(data.accent2, 0.5), 1.0)
 
 
 func _bracket(corner: Vector2, direction: Vector2, color: Color) -> void:

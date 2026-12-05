@@ -1,10 +1,10 @@
 extends Control
-## In-game HUD chrome for the four WasteStation cartridges (#188, R4).
+## In-game HUD chrome for the five WasteStation cartridges (#188, R4).
 ##
 ## The game state still lives in the 3D games; this Control only paints each
 ## cabinet's own frame and places Title, Status, Score, Hint and Exit differently.
 ## Positions, alignment, typography and frame geometry change per cartridge, so the
-## four sessions do not look like one template.
+## five sessions do not look like one template.
 ##
 ## Node names are part of the screen's public tree: tests and the screen look for
 ## Title, Status, Score, Hint and Exit.
@@ -108,10 +108,15 @@ func _apply_skin() -> void:
 			title_label.add_theme_color_override(&"font_color", data.text)
 			score_label.add_theme_color_override(&"font_color", data.accent)
 			primary_color = data.accent
-		_:
+		3:
 			title_label.add_theme_color_override(&"font_color", data.text)
 			status_label.add_theme_color_override(&"font_color", data.muted)
 			hint_label.add_theme_color_override(&"font_color", data.muted)
+		_:
+			title_label.add_theme_color_override(&"font_color", data.accent)
+			status_label.add_theme_color_override(&"font_color", data.muted)
+			hint_label.add_theme_color_override(&"font_color", data.accent2)
+			primary_color = data.text
 	var hover: Color = data.accent2
 	var base: Color = data.panel
 	var border: Color = data.accent
@@ -130,11 +135,17 @@ func _apply_skin() -> void:
 			base = Color(data.panel, 0.55)
 			hover = Color(data.accent2, 0.25)
 			radius = 20
-		_:
+		3:
 			base = Color(data.panel, 0.0)
 			hover = Color(data.muted, 0.12)
 			border = data.muted
 			draw_center = false
+		_:
+			# Corporate hell: opaque red seal, square, hazard border.
+			base = data.accent2
+			hover = data.accent
+			border = data.accent
+			radius = 0
 	for state in [&"normal", &"hover", &"pressed"]:
 		var box := StyleBoxFlat.new()
 		box.draw_center = draw_center if state == &"normal" else true
@@ -183,11 +194,13 @@ func _layout() -> void:
 	status_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - 2) * s), 10))
 	score_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size + (-4 if _cartridge == 3 else (-3 if _cartridge == 2 else 8))) * s), 12))
 	hint_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - (5 if _cartridge == 3 else 2)) * s), 10))
+	if _cartridge == 4:
+		hint_label.add_theme_font_size_override(&"font_size", maxi(int(15.0 * s), 10))
 	exit_button.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - 4) * s), 9))
 	match _cartridge:
 		0:
-			_place(title_label, Rect2(48, 30, 540, 68), s)
-			_place(status_label, Rect2(54, 100, 560, 38), s)
+			_place(title_label, Rect2(48, 42, 540, 62), s)
+			_place(status_label, Rect2(54, 104, 560, 34), s)
 			_place(score_label, Rect2(748, 34, 470, 54), s)
 			_place(hint_label, Rect2(220, 646, 840, 44), s)
 			_place(exit_button, Rect2(1156, 642, 72, 46), s)
@@ -203,14 +216,22 @@ func _layout() -> void:
 			_place(score_label, Rect2(380, 116, 860, 36), s)
 			_place(hint_label, Rect2(680, 652, 560, 34), s)
 			_place(exit_button, Rect2(1178, 24, 66, 40), s)
-		_:
+		3:
 			_place(title_label, Rect2(392, 24, 496, 38), s)
 			_place(status_label, Rect2(392, 66, 496, 28), s)
 			_place(score_label, Rect2(900, 648, 340, 34), s)
 			_place(hint_label, Rect2(140, 650, 780, 34), s)
 			_place(exit_button, Rect2(1158, 22, 84, 38), s)
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _cartridge == 2 else (
-		HORIZONTAL_ALIGNMENT_CENTER if _cartridge == 3 else HORIZONTAL_ALIGNMENT_LEFT)
+		_:
+			# The Doom HUD lives inside the viewport and owns the top-left room
+			# readout, the top-right counters and the whole bottom bar. The generic
+			# chrome sits in the empty top-centre band, between those columns.
+			_place(title_label, Rect2(392, 0, 560, 58), s)
+			_place(status_label, Rect2(392, 62, 430, 20), s)
+			_place(score_label, Rect2(392, 62, 430, 20), s)
+			_place(hint_label, Rect2(392, 64, 540, 22), s)
+			_place(exit_button, Rect2(1020, 4, 100, 32), s)
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _cartridge >= 2 else HORIZONTAL_ALIGNMENT_LEFT
 
 
 func _place(control: Control, rect: Rect2, s: float) -> void:
@@ -240,8 +261,10 @@ func _draw() -> void:
 			_draw_pulse(data)
 		2:
 			_draw_orbit(data)
-		_:
+		3:
 			_draw_fog(data)
+		_:
+			_draw_doom(data)
 
 
 func _draw_taco(data: Dictionary) -> void:
@@ -327,6 +350,32 @@ func _draw_fog(data: Dictionary) -> void:
 	for i in 8:
 		draw_dashed_line(Vector2(620.0 - float(i) * 10.0, 700), Vector2(620.0 - float(i) * 10.0, 662.0),
 			Color(data.text, 0.12), 1.0, 6.0, true, true)
+
+
+## Corporate hell chrome: a thin hazard rule and scanner ticks around the
+## diegetic Doom HUD, never a second status bar.
+func _draw_doom(data: Dictionary) -> void:
+	for i in 24:
+		var color: Color = data.accent if i % 2 == 0 else data.ink
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(float(i) * 54.0, 0), Vector2(float(i) * 54.0 + 30.0, 0),
+			Vector2(float(i) * 54.0 + 22.0, 10.0), Vector2(float(i) * 54.0 - 8.0, 10.0),
+		]), color)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(float(i) * 54.0, 710), Vector2(float(i) * 54.0 + 30.0, 710),
+			Vector2(float(i) * 54.0 + 22.0, 720), Vector2(float(i) * 54.0 - 8.0, 720),
+		]), color)
+	draw_rect(Rect2(384, 0, 568, 90), Color(data.ink, 0.72))
+	draw_rect(Rect2(384, 0, 568, 90), Color(data.accent2, 0.55), false, 1.0)
+	for i in 5:
+		draw_rect(Rect2(48 + i * 18, 690, 10, 4), Color(data.accent, 0.7))
+		draw_rect(Rect2(1222 - i * 18, 690, 10, 4), Color(data.accent2, 0.7))
+	for i in 9:
+		draw_line(Vector2(18, 90.0 + float(i) * 64.0), Vector2(28, 90.0 + float(i) * 64.0),
+			Color(data.accent, 0.25), 1.0)
+		draw_line(Vector2(1252, 90.0 + float(i) * 64.0), Vector2(1262, 90.0 + float(i) * 64.0),
+			Color(data.accent, 0.25), 1.0)
+	draw_circle(Vector2(1264, 66), 8.0, Color(data.accent2, 0.5), true, -1.0, true)
 
 
 func _bracket(corner: Vector2, direction: Vector2, color: Color) -> void:

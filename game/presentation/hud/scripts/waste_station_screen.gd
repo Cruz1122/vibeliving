@@ -23,60 +23,37 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const Cabinet = preload("res://game/presentation/hud/arcade/arcade_cabinet.gd")
 const ArcadeMenu = preload("res://game/presentation/hud/arcade/arcade_menu.gd")
 const ArcadeHud = preload("res://game/presentation/hud/arcade/arcade_hud.gd")
+const TacoRunner = preload("res://game/presentation/hud/arcade/taco_subway_runner.gd")
+const DoomGame = preload("res://game/presentation/hud/arcade/waste_doom_game.gd")
 const MODEL_ID: StringName = &"waste_station"
 const VIEW_CATALOG := &"catalog"
 const VIEW_MENU := &"menu"
 const VIEW_CREDITS := &"credits"
 const VIEW_PLAYING := &"playing"
 const CONSOLE_WHITE := Color(0.93, 0.93, 0.96)
-const TORTILLA := Color(0.95, 0.74, 0.32)
-const ROAD := Color(0.24, 0.2, 0.32)
-const LINE := Color(1.0, 0.776, 0.161)
 const ROOM := Color(0.2, 0.145, 0.31)
-const OBSTACLE_COLORS: Array[Color] = [Color(0.86, 0.24, 0.2), Color(0.298, 0.765, 0.353), Color(0.635, 0.349, 0.969)]
-const RUNNER_X: float = -1.6
-const OBSTACLE_COUNT: int = 3
 const Arena := preload("res://game/presentation/hud/arcade/waste_arena_iso.gd")
 const OrbitGame := preload("res://game/presentation/hud/arcade/waste_orbit_game.gd")
 const FogGame := preload("res://game/presentation/hud/arcade/waste_fog_game.gd")
-const GAME_NAMES := ["Taco Runner", "Pulso Verde", "Órbita Neón", "Paso de Niebla"]
-const GAME_HINTS := ["Espacio, clic o Enter: saltar · R: reiniciar",
-	"WASD: mover · El pulso ataca solo · Espacio: impulso",
-	"WASD: rodar · Espacio: saltar · R: reiniciar",
-	"WASD: avanzar · La linterna guía · R: reiniciar"]
+const GAME_NAMES: Array[String] = Cabinet.TITLES
 
-## Speed of the obstacles, in units per second. # PROVISIONAL (R5: WasteStation game)
-@export var game_speed: float = 4.2
-## Jump impulse and gravity of the runner. # PROVISIONAL (R5: WasteStation game)
-@export var jump_speed: float = 6.4
-@export var gravity: float = 18.0
-## Turns off the console spin and the camera bob (the game still runs: it is the activity).
+## Turns off the console spin and the camera bob (the games still run: it is the activity).
 @export var reduce_motion: bool = false
 
 var _session_active: bool = false
 var _start_pending: bool = false
-var _score: int = 0
-var _best: int = 0
-var _bumps: int = 0
 var _time: float = 0.0
 var _hud_timer: float = 0.0
-var _runner_y: float = 0.0
-var _runner_speed: float = 0.0
-var _hit_flash: float = 0.0
-var _rng := RandomNumberGenerator.new()
 var _models: Dictionary = {}
 var _view: StringName = VIEW_CATALOG
 var _menu_cartridge: int = -1
+var _mouse_look: bool = false
 
 var _viewport: SubViewport
 var _camera: Camera3D
+var _sun: DirectionalLight3D
 var _showroom: Node3D
 var _console_holder: Node3D
-var _game: Node3D
-var _runner: Node3D
-var _obstacles: Array[Node3D] = []
-var _passed: Array[bool] = []
-var _stripes: Array[Node3D] = []
 var _hud
 var _menu
 var _status: Label
@@ -88,6 +65,8 @@ var _cartridge := 0
 var _arena := Arena.new()
 var _orbit_game := OrbitGame.new()
 var _fog_game := FogGame.new()
+var _taco := TacoRunner.new()
+var _doom := DoomGame.new()
 var _tv_catalog: Control
 
 
@@ -109,7 +88,6 @@ func enable_tv_catalog() -> void:
 
 
 func _ready() -> void:
-	_rng.seed = 188
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP   # a full-screen activity: it takes the input
 	focus_mode = Control.FOCUS_ALL
@@ -117,10 +95,15 @@ func _ready() -> void:
 	_viewport.add_child(_fog_game)
 	_viewport.add_child(_orbit_game)
 	_viewport.add_child(_arena)
+	_taco.name = "TacoExpress"
+	_taco.hide()
+	_viewport.add_child(_taco)
+	_doom.name = "InfernalResources"
+	_doom.hide()
+	_viewport.add_child(_doom)
 	_arena.hide()
 	_build_ui()
 	_place_console()
-	_reset_game()
 	# Without the TV catalog (playgrounds, legacy mounts) the cabinet menu is the
 	# first screen, so Jugar is still one click away.
 	if not is_instance_valid(_tv_catalog):
@@ -151,11 +134,15 @@ func set_session_active(active: bool) -> void:
 		_cartridge = _cartridges.selected
 		_cartridges.select(_cartridge)
 		_menu_cartridge = _cartridge
-		_reset_game()
 	if not active and _session_active:
 		_arena.stop()
 		_orbit_game.stop()
 		_fog_game.stop()
+		_taco.stop()
+		_taco.hide()
+		_doom.stop()
+		_mouse_look = false
+		_restore_sun()
 		_menu_cartridge = _cartridge
 		if is_instance_valid(_menu):
 			_menu.set_cartridge(_cartridge)
@@ -220,30 +207,65 @@ func back() -> void:
 
 ## Obstacles jumped in this session (display only).
 func get_score() -> int:
-	return _score
+	if _cartridge == 0:
+		return _taco.get_score()
+	return 0
 
 
 func get_bumps() -> int:
-	return _bumps
+	if _cartridge == 0:
+		return 1 if _taco.is_game_over() else 0
+	return 0
 
 
 func get_runner_height() -> float:
-	return _runner_y
+	if _cartridge == 0:
+		return _taco.get_height()
+	return 0.0
+
+
+## Cartridge module under the shared screen (tests and debug tooling).
+func get_cartridge_module() -> Node3D:
+	match _cartridge:
+		0:
+			return _taco
+		1:
+			return _arena
+		2:
+			return _orbit_game
+		3:
+			return _fog_game
+		_:
+			return _doom
 
 
 ## Makes the runner jump (only while a session is on and the runner is on the road).
 func jump() -> void:
 	if not _session_active:
 		return
-	if _cartridge == 1:
-		_arena.jump()
+	match _cartridge:
+		0:
+			_taco.jump()
+		1:
+			_arena.jump()
+		2:
+			_orbit_game.jump()
+
+
+## Starts the Taco Express slide (cartridge 0).
+func slide() -> void:
+	if not _session_active:
 		return
-	if _cartridge == 2:
-		_orbit_game.jump()
+	if _cartridge == 0:
+		_taco.slide()
+
+
+## Changes the Taco Express lane (cartridge 0): -1 left, +1 right.
+func change_lane(direction: int) -> void:
+	if not _session_active:
 		return
-	if _cartridge != 0 or _runner_y > 0.001:
-		return
-	_runner_speed = jump_speed
+	if _cartridge == 0:
+		_taco.change_lane(direction)
 
 
 ## Advances the game by [param delta] seconds. Called every frame; tests call it too.
@@ -253,50 +275,24 @@ func step(delta: float) -> void:
 		_console_holder.rotation.y = _time * 0.5
 	if not _session_active:
 		return
-	if _cartridge != 0:
-		var direction := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
-		direction += Input.get_vector(&"ui_left", &"ui_right", &"ui_up", &"ui_down")
-		if _cartridge == 3:
-			_fog_game.step(delta, direction.limit_length())
-		elif _cartridge == 2:
-			_orbit_game.step(delta, direction.limit_length())
-		else:
-			_arena.step(delta, direction.limit_length())
-		_hud_timer += delta
-		if _hud_timer >= 0.15:
-			_hud_timer = 0.0
-			_update_score()   # the 3D status line does not reformat every frame
-		return
-	_runner_speed -= gravity * delta
-	_runner_y = maxf(_runner_y + _runner_speed * delta, 0.0)
-	if _runner_y <= 0.0:
-		_runner_speed = 0.0
-	_runner.position.y = _runner_y
-	_runner.rotation.z = -_runner_speed * 0.04
-	_runner.get_child(0).rotation.y = _time * 6.0   # the taco spins as it runs
-	for k in _obstacles.size():
-		var obstacle: Node3D = _obstacles[k]
-		obstacle.position.x -= game_speed * delta
-		var dx: float = absf(obstacle.position.x - RUNNER_X)
-		if not _passed[k] and dx < 0.45 and _runner_y < 0.5:
-			_passed[k] = true
-			_bumps += 1
-			_hit_flash = 0.4
-			_best = maxi(_best, _score)
-			_score = 0
-		elif not _passed[k] and obstacle.position.x < RUNNER_X - 0.45:
-			_passed[k] = true
-			_score += 1
-			_best = maxi(_best, _score)
-		if obstacle.position.x < -5.0:
-			_respawn(k, _farthest_x() + _rng.randf_range(3.0, 5.5))
-	for stripe in _stripes:
-		stripe.position.x -= game_speed * delta
-		if stripe.position.x < -6.0:
-			stripe.position.x += 14.0
-	_hit_flash = maxf(_hit_flash - delta, 0.0)
-	_runner.scale = Vector3.ONE * (1.0 + 0.25 * _hit_flash)
-	_update_score()
+	var direction := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+	direction += Input.get_vector(&"ui_left", &"ui_right", &"ui_up", &"ui_down")
+	direction = direction.limit_length()
+	match _cartridge:
+		0:
+			_taco.step(delta, direction)
+		3:
+			_fog_game.step(delta, direction)
+		2:
+			_orbit_game.step(delta, direction)
+		1:
+			_arena.step(delta, direction)
+		_:
+			_doom.step(delta, direction)
+	_hud_timer += delta
+	if _hud_timer >= 0.15:
+		_hud_timer = 0.0
+		_update_score()   # the 3D status line does not reformat every frame
 
 
 # --- Input and buttons ------------------------------------------------------------
@@ -305,14 +301,30 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	step(delta)
-	if not reduce_motion and _camera != null and (_view != VIEW_PLAYING or _cartridge == 0):
+	if not reduce_motion and _camera != null and _view != VIEW_PLAYING:
 		_camera.position.y = _camera_height() + sin(_time * 0.8) * 0.03
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _view == VIEW_PLAYING:
-		jump()
+	if _view != VIEW_PLAYING:
+		return
+	if _cartridge == 4 and event is InputEventMouseMotion and _mouse_look:
+		var motion := event as InputEventMouseMotion
+		_doom.look(motion.relative.x * 0.0026, -motion.relative.y * 0.0022)
 		accept_event()
+		return
+	if event is InputEventMouseButton:
+		var click := event as InputEventMouseButton
+		if click.button_index == MOUSE_BUTTON_RIGHT and _cartridge == 4:
+			_mouse_look = click.pressed
+			accept_event()
+			return
+		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
+			if _cartridge == 0:
+				jump()
+			elif _cartridge == 4:
+				_doom.shoot()
+			accept_event()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -347,12 +359,69 @@ func _unhandled_input(event: InputEvent) -> void:
 			if back:
 				get_viewport().set_input_as_handled()
 				_on_exit_pressed()
-			elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R and _cartridge != 0:
+				return
+			if event is InputEventKey and event.pressed and not event.echo:
+				if _handle_play_key((event as InputEventKey).physical_keycode):
+					get_viewport().set_input_as_handled()
+					return
+			if event.is_action_pressed(&"ui_accept"):
 				get_viewport().set_input_as_handled()
-				_start_cartridge()
-			elif event.is_action_pressed(&"ui_accept") or (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_SPACE):
-				get_viewport().set_input_as_handled()
-				jump()
+				_accept_in_play()
+
+
+## Keyboard routing per cartridge while a session runs. Returns true when used.
+func _handle_play_key(key: int) -> bool:
+	if key == KEY_R:
+		_restart_cartridge()
+		return true
+	match _cartridge:
+		0:
+			match key:
+				KEY_SPACE:
+					_taco.jump()
+				KEY_S, KEY_DOWN:
+					_taco.slide()
+				KEY_A, KEY_LEFT:
+					_taco.change_lane(-1)
+				KEY_D, KEY_RIGHT:
+					_taco.change_lane(1)
+				_:
+					return false
+		4:
+			match key:
+				KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
+					_doom.shoot()
+				KEY_E:
+					_doom.use()
+				KEY_1:
+					_doom.set_weapon(0)
+				KEY_2:
+					_doom.set_weapon(1)
+				_:
+					return false
+		_:
+			return false
+	return true
+
+
+## Enter/space fallback for mouse-less test harnesses and gamepads.
+func _accept_in_play() -> void:
+	if _cartridge == 0:
+		_taco.jump()
+	elif _cartridge == 4:
+		_doom.shoot()
+	else:
+		jump()
+
+
+func _restart_cartridge() -> void:
+	match _cartridge:
+		0:
+			_taco.restart()
+		4:
+			_doom.restart()
+		_:
+			_start_cartridge()
 
 
 func _is_back_event(event: InputEvent) -> bool:
@@ -437,15 +506,22 @@ func _refresh() -> void:
 	_menu.visible = _view == VIEW_MENU or _view == VIEW_CREDITS
 	_hud.visible = _view == VIEW_PLAYING
 	_showroom.visible = _view != VIEW_PLAYING
-	_game.visible = _view == VIEW_PLAYING and _cartridge == 0
+	_taco.visible = _view == VIEW_PLAYING and _cartridge == 0
+	if _view != VIEW_PLAYING:
+		_doom.hide()
 	_cartridges.visible = false
-	_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-	_camera.fov = 50.0
-	_camera.position = Vector3(0, _camera_height(), 5.2 if _view == VIEW_PLAYING else 4.2)
-	_camera.look_at(Vector3(0, 0.7 if _view == VIEW_PLAYING else 0.9, 0))
+	if _view != VIEW_PLAYING:
+		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+		_camera.fov = 50.0
+		_camera.position = Vector3(0, _camera_height(), 4.2)
+		_camera.look_at(Vector3(0, 0.9, 0))
 	_hud.set_cartridge(_cartridge)
-	_status.text = Cabinet.kicker(_cartridge) if _view == VIEW_PLAYING else ""
-	_hint.text = GAME_HINTS[_cartridge]
+	_status.text = Cabinet.kicker(_cartridge) if _view == VIEW_PLAYING and _cartridge != 4 else ""
+	_hint.text = Cabinet.hint(_cartridge)
+	# The Doom HUD is diegetic: the generic chrome only keeps title/hint/exit.
+	var doom_hud := _cartridge == 4
+	_hud.status_label.visible = not doom_hud
+	_hud.score_label.visible = not doom_hud
 	_hud.set_texts(Cabinet.styled_title(_cartridge), _status.text, "", _hint.text)
 	_update_score()
 	if is_visible_in_tree():
@@ -456,9 +532,10 @@ func _update_score() -> void:
 	if _score_label == null:
 		return
 	match _cartridge:
-		0: _score_label.text = "Racha: %d · Mejor: %d" % [_score, _best]
+		0: _score_label.text = _compact_status(_taco.status(), 46)
 		2: _score_label.text = _compact_status(_orbit_game.status(), 46)
 		3: _score_label.text = _compact_status(_fog_game.status(), 32)
+		4: _score_label.text = ""
 		_: _score_label.text = _arena.status()
 	_hud.set_texts(Cabinet.styled_title(_cartridge), _status.text, _score_label.text, _hint.text)
 
@@ -480,13 +557,32 @@ func _compact_status(status: String, max_chars: int) -> String:
 
 func _start_cartridge() -> void:
 	_hud_timer = 0.0
-	if _cartridge == 3:
-		_fog_game.start(_camera)
-	elif _cartridge == 2:
-		_orbit_game.start(_camera)
-	elif _cartridge == 1:
-		_arena.start(_camera)
+	match _cartridge:
+		0:
+			_sun.visible = true
+			_taco.show()
+			_taco.start(_camera)
+		1:
+			_sun.visible = true
+			_arena.start(_camera)
+		2:
+			_sun.visible = true
+			_orbit_game.start(_camera)
+		3:
+			_sun.visible = true
+			_fog_game.start(_camera)
+		_:
+			# Doom brings its own hell sun and room lights; the showroom sun would
+			# double every shadow.
+			_sun.visible = false
+			_doom.start(_camera)
 	_update_score()
+
+
+## Restores the shared showroom directional light after a Doom session.
+func _restore_sun() -> void:
+	if _sun != null:
+		_sun.visible = true
 
 
 func _focus_later() -> void:
@@ -531,14 +627,15 @@ func _build_view() -> void:
 	world_env.environment = env
 	_viewport.add_child(world_env)
 	var sun := DirectionalLight3D.new()
+	sun.name = "ShowroomSun"
 	sun.rotation_degrees = Vector3(-50, 25, 0)
 	sun.light_energy = 1.0
 	_viewport.add_child(sun)
+	_sun = sun
 	_camera = Camera3D.new()
 	_camera.fov = 50.0
 	_viewport.add_child(_camera)
 	_build_showroom()
-	_build_game()
 
 
 func _build_showroom() -> void:
@@ -611,81 +708,6 @@ func _stand_in_console() -> Node3D:
 	_box(Vector3(1.5, 0.12, 0.6), Vector3(0, 0.06, 0), CONSOLE_WHITE.darkened(0.1), console)
 	_box(Vector3(0.3, 0.06, 0.02), Vector3(0, 0.75, 0.26), Palette.BRAND_YELLOW, console)
 	return console
-
-
-func _build_game() -> void:
-	_game = Node3D.new()
-	_game.name = "Game"
-	_viewport.add_child(_game)
-	_box(Vector3(16, 0.2, 2.2), Vector3(0, -0.1, 0), ROAD, _game)
-	_box(Vector3(16, 0.2, 10), Vector3(0, -0.32, 3.0), Color(0.17, 0.13, 0.27), _game)   # ground up to the camera
-	_box(Vector3(16, 6, 0.1), Vector3(0, 2.5, -2.5), Color(0.165, 0.227, 0.478), _game)
-	for k in 7:
-		var stripe := _box(Vector3(0.9, 0.02, 0.12), Vector3(-6.0 + k * 2.0, 0.01, 0.6), LINE, _game)
-		_stripes.append(stripe)
-	_runner = Node3D.new()
-	_runner.name = "Runner"
-	_runner.position = Vector3(RUNNER_X, 0, 0)
-	_game.add_child(_runner)
-	var taco := Node3D.new()
-	_runner.add_child(taco)
-	var shell := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.32
-	mesh.bottom_radius = 0.32
-	mesh.height = 0.3
-	mesh.radial_segments = 8
-	shell.mesh = mesh
-	shell.rotation.x = PI * 0.5
-	shell.position = Vector3(0, 0.34, 0)
-	shell.material_override = _material(TORTILLA)
-	taco.add_child(shell)
-	for k in 3:
-		var filling := _box(Vector3(0.12, 0.12, 0.2), Vector3(-0.15 + k * 0.15, 0.62, 0), [Color(0.298, 0.765, 0.353), Color(0.86, 0.24, 0.2), LINE][k], taco)
-		filling.rotation.y = k * 0.6
-	for k in OBSTACLE_COUNT:
-		var obstacle := Node3D.new()
-		obstacle.name = "Obstacle%d" % k
-		_game.add_child(obstacle)
-		var color: Color = OBSTACLE_COLORS[k % OBSTACLE_COLORS.size()]
-		var body := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
-		sphere.radius = 0.28
-		sphere.height = 0.5
-		sphere.radial_segments = 8
-		sphere.rings = 4
-		body.mesh = sphere
-		body.position = Vector3(0, 0.25, 0)
-		body.material_override = _material(color)
-		obstacle.add_child(body)
-		for side in [-1.0, 1.0]:
-			_box(Vector3(0.5, 0.04, 0.04), Vector3(0, 0.15, side * 0.12), Color(0.1, 0.1, 0.12), obstacle)
-		_obstacles.append(obstacle)
-		_passed.append(false)
-
-
-func _reset_game() -> void:
-	_score = 0
-	_bumps = 0
-	_runner_y = 0.0
-	_runner_speed = 0.0
-	_hit_flash = 0.0
-	var x: float = 4.0
-	for k in _obstacles.size():
-		_respawn(k, x)
-		x += _rng.randf_range(3.0, 5.5)
-
-
-func _respawn(index: int, x: float) -> void:
-	_obstacles[index].position = Vector3(x, 0, 0)
-	_passed[index] = false
-
-
-func _farthest_x() -> float:
-	var x: float = 0.0
-	for obstacle in _obstacles:
-		x = maxf(x, obstacle.position.x)
-	return x
 
 
 func _bounds(node: Node3D) -> AABB:
