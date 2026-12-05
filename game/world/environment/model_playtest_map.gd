@@ -1,9 +1,14 @@
 extends Node3D
 
+const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const ASSETS := "res://game/world/environment/playtest_assets/"
 const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
+const BATCH_CELL_SIZE := 32.0
+## Metres of sun shadow reach keep the street grounded; beyond this the 1080p
+## frame cannot resolve a meaningful shadow edge anyway.
+const SUN_SHADOW_DISTANCE := 60.0
 var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
 var _wardrobe_items: Node3D
@@ -49,6 +54,32 @@ func _ready() -> void:
 	_model(self, "parking_lot", Vector3(-24, 0.23, -34), 17.0)
 	_showcase()
 	_wardrobe()
+	_tune_sun_shadows()
+	# Deferred so the session mounts the waste station model (added after
+	# _mount_world) before the static pass runs.
+	_batch_static_scene.call_deferred()
+
+
+func _batch_static_scene() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	StaticMeshBatcher.batch(self, {
+		"cell_size": BATCH_CELL_SIZE,
+		"excluded_names": [&"WardrobeItems"],
+	})
+
+
+## The playtest camera sees the whole street from inside the house. Two shadow
+## splits over 60 m keep every nearby shadow while halving the directional
+## shadow submissions of the default four splits over 100 m.
+func _tune_sun_shadows() -> void:
+	var sun := get_node_or_null(^"Sun") as DirectionalLight3D
+	if sun == null:
+		return
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = SUN_SHADOW_DISTANCE
+	sun.directional_shadow_fade_start = 0.85
+	sun.directional_shadow_blend_splits = true
 
 
 func _home() -> void:
@@ -230,6 +261,7 @@ func _wardrobe() -> void:
 	for z in [0.0, 1.70]:
 		_model(stand, "display_table", Vector3(0, 0, z), 5.2)
 	_wardrobe_items = Node3D.new()
+	_wardrobe_items.name = "WardrobeItems"
 	stand.add_child(_wardrobe_items)
 	_wardrobe_label = Label3D.new()
 	_wardrobe_label.position = Vector3(0, 2.7, -0.25)
@@ -266,6 +298,7 @@ func cycle_wardrobe(step: int) -> void:
 		tag.rotation.y = PI
 		tag.position = position_on_stand + Vector3(0, -0.14, -0.45)
 		_wardrobe_items.add_child(tag)
+	StaticMeshBatcher.batch(_wardrobe_items, {"cell_size": 0.0})
 
 
 func _model(parent: Node3D, model: String, at: Vector3, width: float = 0.0, angle: float = 0.0) -> Node3D:
