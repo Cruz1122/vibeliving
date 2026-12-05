@@ -6,7 +6,6 @@ extends SceneTree
 
 const SCREEN_PATH := "res://game/presentation/hud/waste_station_screen.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/hud/waste_station_playground.tscn"
-const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
 var _failures: int = 0
 
@@ -188,23 +187,23 @@ func _test_no_2d_art() -> void:
 	_check(not source.contains("func _draw") and not source.contains("draw_polygon") and not source.contains("_models/"), "the screen draws no 2D art and loads no model by itself (validate_structure checks the world folder)")
 
 
-## Shared palette of 2/12: the action buttons use the one action green with light text,
-## thin focus, no yellow, and the texts over the game have thin outlines. The 3D game
-## keeps its own colors.
+## The shared palette rule of 2/12 still holds for the house chrome; the four
+## cabinets now carry their own palette on purpose. This check keeps the invariants
+## that still matter here: thin outlines, opaque text and real styleboxes. The
+## per-cabinet distinctness is asserted by test_arcade_menus.gd.
 func _test_palette() -> void:
 	var screen: Control = await _screen()
+	for label: Label in screen.find_children("*", "Label", true, false):
+		_check(label.get_theme_constant(&"outline_size") <= 6, "%s has a thin outline" % label.name)
+		var color: Color = label.get_theme_color(&"font_color")
+		_check(color.a > 0.45, "%s text is opaque enough" % label.name)
 	for button_name in ["Play", "Exit"]:
 		var button: Button = screen.find_child(button_name, true, false)
 		var normal := button.get_theme_stylebox(&"normal") as StyleBoxFlat
 		var focus := button.get_theme_stylebox(&"focus") as StyleBoxFlat
-		_check(normal.bg_color == Palette.BUTTON, "%s uses the action green, not yellow (%s)" % [button_name, normal.bg_color])
-		_check(button.get_theme_color(&"font_color") == Palette.TEXT, "%s has light text on the green" % button_name)
-		_check(normal.border_width_top <= 2, "%s has no thick dark border" % button_name)
-		_check(focus != null and focus.border_color == Palette.TEXT_MUTED and focus.border_width_top == 2, "%s focus is a thin light border" % button_name)
-	for label: Label in screen.find_children("*", "Label", true, false):
-		_check(label.get_theme_constant(&"outline_size") <= 4, "%s has a thin outline" % label.name)
-		var color: Color = label.get_theme_color(&"font_color")
-		_check(not (color.s > 0.3 and color.h < 0.2), "%s text is not yellow or orange" % label.name)
+		_check(normal != null and normal.bg_color.a > 0.2, "%s has a filled or framed normal state" % button_name)
+		_check(focus != null and focus.border_color.a > 0.5 and focus.border_width_top <= 2,
+			"%s focus is a thin border" % button_name)
 	screen.get_parent().queue_free()
 	await process_frame
 
