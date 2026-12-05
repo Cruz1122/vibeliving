@@ -13,6 +13,8 @@ var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
 var _wardrobe_items: Node3D
 var _wardrobe_label: Label3D
+var _waste_spot: Marker3D
+var _waste_rebatch_queued := false
 
 
 func _ready() -> void:
@@ -65,8 +67,50 @@ func _batch_static_scene() -> void:
 		return
 	StaticMeshBatcher.batch(self, {
 		"cell_size": BATCH_CELL_SIZE,
-		"excluded_names": [&"WardrobeItems"],
+		# The wardrobe pages and the session-mounted waste station are rebuilt at
+		# runtime; bake them in their own subtrees so a replacement cannot leave
+		# ghost geometry behind.
+		"excluded_names": [&"WardrobeItems", &"WasteStationSpot"],
 	})
+	_watch_waste_station()
+
+
+## The session mounts this console after the map is built and may replace it on a
+## company-stage change. Bake it separately and rebuild that batch whenever the
+## spot's children change.
+func _watch_waste_station() -> void:
+	_waste_spot = find_child("WasteStationSpot", true, false) as Marker3D
+	if _waste_spot == null:
+		return
+	_waste_spot.child_entered_tree.connect(_on_waste_spot_child_changed)
+	_waste_spot.child_exiting_tree.connect(_on_waste_spot_child_changed)
+	_queue_waste_rebatch()
+
+
+func _on_waste_spot_child_changed(child: Node) -> void:
+	# Only the session's WorldInteractable console (an Area3D) changes what the
+	# spot holds. The batch holder and the meshes the batch frees are not.
+	if not (child is Area3D):
+		return
+	_queue_waste_rebatch()
+
+
+func _queue_waste_rebatch() -> void:
+	if _waste_rebatch_queued:
+		return
+	_waste_rebatch_queued = true
+	_rebatch_waste_station.call_deferred()
+
+
+func _rebatch_waste_station() -> void:
+	_waste_rebatch_queued = false
+	if not is_inside_tree() or not is_instance_valid(_waste_spot):
+		return
+	for child in _waste_spot.get_children():
+		if String(child.name).begins_with("StaticBatches"):
+			_waste_spot.remove_child(child)
+			child.queue_free()
+	StaticMeshBatcher.batch(_waste_spot, {"cell_size": 0.0})
 
 
 ## The playtest camera sees the whole street from inside the house. Two shadow

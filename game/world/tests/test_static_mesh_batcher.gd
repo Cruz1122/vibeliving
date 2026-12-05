@@ -183,6 +183,26 @@ func _test_playtest_map_survives_batching() -> void:
 		await process_frame
 	var wardrobe_batch := map.get_node_or_null(^"WardrobeDisplay/WardrobeItems/StaticBatches")
 	_check(wardrobe_batch != null and wardrobe_batch.get_child_count() > 0, "the wardrobe rebuilds its batch on a page change")
+
+	var spot := map.get_node(^"House/Furniture/ConsoleStand/WasteStationSpot") as Marker3D
+	var console := Area3D.new()
+	console.name = "TestWasteConsole"
+	var console_mesh := MeshInstance3D.new()
+	console_mesh.name = "ConsoleMesh"
+	var box := BoxMesh.new()
+	box.material = _material()
+	console_mesh.mesh = box
+	console.add_child(console_mesh)
+	spot.add_child(console)
+	for _frame in 3:
+		await process_frame
+	_check(spot.get_node_or_null(^"StaticBatches") != null, "a session-mounted console gets its own batch")
+	_check(not is_instance_valid(console_mesh), "the console geometry is baked into that batch")
+	console.queue_free()
+	for _frame in 3:
+		await process_frame
+	_check(spot.get_node_or_null(^"StaticBatches") == null, "removing the console removes its batch, with no ghost geometry")
+
 	map.queue_free()
 	await process_frame
 
