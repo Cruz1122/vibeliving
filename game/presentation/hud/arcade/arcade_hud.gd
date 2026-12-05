@@ -1,10 +1,10 @@
 extends Control
-## In-game HUD chrome for the four WasteStation cartridges (#188, R4).
+## In-game HUD chrome for the five WasteStation cartridges (#188, R4).
 ##
 ## The game state still lives in the 3D games; this Control only paints each
 ## cabinet's own frame and places Title, Status, Score, Hint and Exit differently.
 ## Positions, alignment, typography and frame geometry change per cartridge, so the
-## four sessions do not look like one template.
+## five sessions do not look like one template.
 ##
 ## Node names are part of the screen's public tree: tests and the screen look for
 ## Title, Status, Score, Hint and Exit.

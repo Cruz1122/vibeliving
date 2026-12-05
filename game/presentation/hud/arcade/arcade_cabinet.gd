@@ -67,7 +67,7 @@ const CREDITS := [
 ]
 
 ## `type_id` is the typography recipe, `frame` and `layout` are drawn differently
-## by every screen (catalog, menu, HUD). Tests compare all four ids.
+## by every screen (catalog, menu, HUD). Tests compare all five ids.
 const STYLES: Array[Dictionary] = [
 	{
 		"id": &"taco_carnival",
