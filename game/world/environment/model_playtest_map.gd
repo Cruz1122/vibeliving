@@ -1,11 +1,19 @@
 extends Node3D
 
 const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
+const GrassFieldScript := preload("res://game/world/visuals/grass_field.gd")
 const ASSETS := "res://game/world/environment/playtest_assets/"
 const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
 const BATCH_CELL_SIZE := 32.0
+const GRASS_ISLAND_RADIUS := 6.9
+const GRASS_ISLAND_Y := 0.386
+const GRASS_LOT_Y := 0.226
+const GRASS_BAND_DEPTH := 2.5
+const GRASS_ISLAND_DENSITY := 14.0
+const GRASS_BAND_DENSITY := 9.0
+const GRASS_LOT_DENSITY := 2.2
 var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
 var _wardrobe_items: Node3D
@@ -43,6 +51,7 @@ func _ready() -> void:
 		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") \
 				or label.contains("Calzada") or label.begins_with("Césped") or label.begins_with("Pasto"):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_grass()
 	_home()
 	_shop($D2, "d2", Vector3(-18, 0, -17), 12.0)
 	_shop($Ntronix, "ntronix", Vector3(18, 0, -17), 12.0)
@@ -138,6 +147,58 @@ func _rebatch_waste_station() -> void:
 		return
 	StaticMeshBatcher.batch(_waste_spot, {"cell_size": 0.0})
 	_waste_batched_console_id = console_id
+
+
+func _grass() -> void:
+	# A real volume on the flat lawn planes: the rounded roundabout island is
+	# dense, the four corner lots get a dense band along the inner sidewalks and
+	# a sparse cover inland. Exclusion rectangles keep blades out of buildings,
+	# displays and the parking lot.
+	var grass := GrassFieldScript.new()
+	grass.name = "GrassField"
+	grass.add_to_group(&"grass_field")
+	grass.add_disc(Vector2.ZERO, GRASS_ISLAND_RADIUS, GRASS_ISLAND_Y, GRASS_ISLAND_DENSITY)
+	var lots: Array[Rect2] = [
+		Rect2(-39.0, 7.0, 32.0, 27.5),
+		Rect2(-39.0, -34.5, 32.0, 27.5),
+		Rect2(7.0, 7.0, 32.0, 27.5),
+		Rect2(7.0, -34.5, 32.0, 27.5),
+	]
+	for lot in lots:
+		grass.add_patch(lot.grow(-0.6), GRASS_LOT_Y, GRASS_LOT_DENSITY)
+		var west := lot.get_center().x < 0.0
+		var north := lot.get_center().y < 0.0
+		var band_x := Rect2(
+			lot.end.x - GRASS_BAND_DEPTH if west else lot.position.x,
+			lot.position.y,
+			GRASS_BAND_DEPTH,
+			lot.size.y
+		)
+		var band_z := Rect2(
+			lot.position.x,
+			lot.end.y - GRASS_BAND_DEPTH if north else lot.position.y,
+			lot.size.x,
+			GRASS_BAND_DEPTH
+		)
+		grass.add_patch(band_x, GRASS_LOT_Y, GRASS_BAND_DENSITY)
+		grass.add_patch(band_z, GRASS_LOT_Y, GRASS_BAND_DENSITY)
+	for footprint in [
+		Rect2(-24.8, -27.0, 13.6, 10.2),
+		Rect2(11.2, -27.0, 13.6, 10.2),
+		Rect2(-24.8, 14.5, 7.6, 7.3),
+		Rect2(12.5, 8.8, 9.0, 8.4),
+		Rect2(26.5, 26.2, 11.0, 8.3),
+		Rect2(15.5, -11.5, 7.0, 4.3),
+		Rect2(-23.2, -11.2, 7.2, 4.0),
+		Rect2(-30.6, 25.4, 8.0, 5.4),
+		Rect2(-33.0, -35.0, 18.0, 9.6),
+	]:
+		grass.add_exclusion(footprint)
+	# The ring road cuts the inner corner of every lawn lot; only grow outside
+	# its outer edge (measured at r = 16.6 on the roundabout mesh) while keeping
+	# the island inside the ring.
+	grass.add_exclusion_ring(Vector2.ZERO, 7.4, 16.6)
+	add_child(grass)
 
 
 func _home() -> void:
