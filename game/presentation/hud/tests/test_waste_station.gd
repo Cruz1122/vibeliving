@@ -15,6 +15,7 @@ func _initialize() -> void:
 	await _test_session_intents()
 	await _test_game_runs()
 	await _test_cartridges()
+	await _test_integration_sources()
 	await _test_leave_gives_control_back()
 	await _test_playground()
 	_test_no_2d_art()
@@ -63,7 +64,9 @@ func _test_session_intents() -> void:
 	_check(not screen.is_session_active(), "no session until the domain says so")
 	screen.set_session_active(true)
 	_check(screen.is_session_active() and not play.is_visible_in_tree(), "set_session_active(true) starts the game")
-	_check(screen.find_child("Game", true, false).visible and not screen.find_child("Showroom", true, false).visible, "the 3D game replaces the showroom")
+	_check(screen._taco.visible and not screen.find_child("Showroom", true, false).visible,
+		"the Taco Express module replaces the showroom")
+	_check(screen._taco.get_phase() == screen._taco.PHASE_COUNTDOWN, "cartridge 0 starts the Taco Express run")
 	screen.get_parent().free()
 
 
@@ -72,36 +75,78 @@ func _test_game_runs() -> void:
 	screen.jump()
 	_check(screen.get_runner_height() == 0.0, "no jumping before a session")
 	screen.set_session_active(true)
+	for tick in 200:
+		screen.step(1.0 / 60.0)
+	_check(screen._taco.get_phase() == screen._taco.PHASE_RUNNING, "the Taco Express countdown ends")
+	screen._taco.clear_world()
 	screen.jump()
 	screen.step(0.1)
-	_check(screen.get_runner_height() > 0.2, "jump lifts the runner")
+	_check(screen.get_runner_height() > 0.2, "jump lifts the Taco Express runner")
 	for k in 120:
 		screen.step(1.0 / 60.0)
-	_check(screen.get_runner_height() == 0.0, "the runner lands")
-	# Never jumping: the first bug bumps the runner.
-	for k in 120:
+	_check(screen.get_runner_height() == 0.0, "the Taco Express runner lands")
+	# Lane and slide routing.
+	var lane_before: int = screen._taco.get_lane()
+	screen.change_lane(-1)
+	for k in 30:
 		screen.step(1.0 / 60.0)
-	_check(screen.get_bumps() >= 1, "a bug that is not jumped bumps the runner")
-	# Jumping in time: the score grows.
-	var before: int = screen.get_score()
-	for k in 900:
-		for obstacle in screen._obstacles:
-			if absf(obstacle.position.x - screen.RUNNER_X) < 1.1:
-				screen.jump()
-		screen.step(1.0 / 60.0)
-	_check(screen.get_score() > before, "jumping bugs adds to the streak (%d)" % screen.get_score())
-	var score: Label = screen.find_child("Score", true, false)
-	_check(score.text.begins_with("Racha: %d" % screen.get_score()), "the streak is shown in text: %s" % score.text)
+	_check(screen._taco.get_lane() == lane_before - 1, "change_lane(-1) reaches the left lane")
+	screen.slide()
+	_check(screen._taco.is_sliding(), "slide() starts the Taco Express slide")
+	# Space jumps; S slides; A/D change lanes through the shared input router.
 	var space := InputEventKey.new()
-	space.keycode = KEY_SPACE
+	space.physical_keycode = KEY_SPACE
 	space.pressed = true
-	screen.step(0.5)
-	for k in 60:
-		screen.step(1.0 / 60.0)
 	screen._unhandled_input(space)
 	screen.step(0.05)
-	_check(screen.get_runner_height() > 0.0, "Espacio jumps")
+	_check(screen.get_runner_height() > 0.0, "Espacio jumps the Taco Express runner")
+	var down := InputEventKey.new()
+	down.physical_keycode = KEY_DOWN
+	down.pressed = true
+	screen._unhandled_input(down)
+	_check(screen._taco.is_sliding(), "Flecha abajo slides the Taco Express runner")
+	var right := InputEventKey.new()
+	right.physical_keycode = KEY_D
+	right.pressed = true
+	screen._unhandled_input(right)
+	for k in 20:
+		screen.step(1.0 / 60.0)
+	_check(screen._taco.get_lane() == 1, "D changes to the right lane")
+	var left := InputEventKey.new()
+	left.physical_keycode = KEY_A
+	left.pressed = true
+	screen._unhandled_input(left)
+	for k in 20:
+		screen.step(1.0 / 60.0)
+	_check(screen._taco.get_lane() == 0, "A changes to the left lane")
+	var score: Label = screen.find_child("Score", true, false)
+	_check(score.text != "", "the Taco Express status is shown in the HUD: %s" % score.text)
+	# R restarts the Taco run.
+	var restart_key := InputEventKey.new()
+	restart_key.physical_keycode = KEY_R
+	restart_key.pressed = true
+	screen._unhandled_input(restart_key)
+	_check(screen._taco.get_phase() == screen._taco.PHASE_COUNTDOWN, "R restarts the Taco Express run")
+	screen.set_session_active(false)
 	screen.get_parent().free()
+	await process_frame
+
+
+func _test_integration_sources() -> void:
+	var source: String = FileAccess.get_file_as_string("res://game/presentation/hud/scripts/waste_station_screen.gd")
+	for token in ["_obstacles", "_passed", "_stripes", "_respawn(", "_farthest_x(", "RUNNER_X",
+			"OBSTACLE_COUNT", "jump_speed", "game_speed", "func _build_game(", "func _reset_game("]:
+		_check(not source.contains(token), "the old embedded Taco runner is gone (%s)" % token)
+	var screen: Control = await _screen()
+	_check(screen.find_child("Game", true, false) == null, "the screen no longer builds a second Taco track")
+	_check(screen._taco.get_menu_data()["title"] == "Taco Express", "cartridge 0 is the Taco Express module")
+	_check(screen._doom.get_menu_data()["icon_draw_key"] == "horned_crt", "cartridge 4 is the Infernal Resources module")
+	screen.open_menu(4)
+	_check(screen.get_cartridge_module() == screen._doom, "the Doom menu exposes its module")
+	screen.open_menu(0)
+	_check(screen.get_cartridge_module() == screen._taco, "the Taco menu exposes its module")
+	screen.get_parent().free()
+	await process_frame
 
 
 func _test_leave_gives_control_back() -> void:
@@ -127,7 +172,7 @@ func _test_leave_gives_control_back() -> void:
 func _test_cartridges() -> void:
 	var screen: Control = await _screen()
 	var picker := screen.find_child("Cartridges", true, false) as OptionButton
-	_check(picker.item_count == 4, "three new cartridges and the original runner are selectable")
+	_check(picker.item_count == 5, "five cartridges are selectable")
 	picker.select(1)
 	screen.set_session_active(true)
 	var arena = screen._arena
@@ -157,6 +202,39 @@ func _test_cartridges() -> void:
 	_check(fog.get_level() == 1 and fog.get_active_shadows() == 3, "Paso de Niebla starts with its first level and 3 shadows")
 	screen.set_session_active(false)
 	_check(not fog.visible and not fog._air.playing and screen._camera.environment == null, "leaving Paso de Niebla clears fog and ambience")
+	# Cartridge 4: the Doom adapter.
+	picker.select(4)
+	screen.set_session_active(true)
+	var doom = screen._doom
+	_check(doom.is_started() and doom.visible, "cartridge 4 starts the Infernal Resources module")
+	_check(doom._hud_layer.visible and screen._hud.title_label.visible and screen._exit.visible,
+		"the Doom HUD and the shared title/exit chrome are visible")
+	_check(not screen._hud.score_label.visible and not screen._hud.status_label.visible,
+		"the generic score/status are hidden for Doom")
+	_check(not screen._sun.visible, "the shared showroom sun is disabled while Doom runs")
+	_check(doom._sun.visible, "Doom keeps its own hell sun")
+	var visible_suns := 0
+	for node in screen._viewport.find_children("*", "DirectionalLight3D", true, false):
+		if (node as DirectionalLight3D).is_visible_in_tree():
+			visible_suns += 1
+	_check(visible_suns == 1, "exactly one directional light is visible in the TV viewport (%d)" % visible_suns)
+	var ammo_before: int = doom.get_ammo()
+	doom._fire_cooldown = 0.0
+	screen._doom.shoot()
+	_check(doom.get_ammo() == ammo_before - 1, "the Doom shot reaches the module (%d -> %d)" % [ammo_before, doom.get_ammo()])
+	var used: bool = doom.use()
+	_check(typeof(used) == TYPE_BOOL, "Doom use() returns a boolean through the adapter")
+	_check(doom.set_weapon(0), "Doom weapon selection reaches the module")
+	screen.step(0.016)
+	_check(doom.get_room_name() == "Recepción del Piso 13", "Doom steps in its first room")
+	var restart_key := InputEventKey.new()
+	restart_key.physical_keycode = KEY_R
+	restart_key.pressed = true
+	screen._unhandled_input(restart_key)
+	_check(doom.get_health() == 100.0 and doom.get_kills() == 0, "R restarts the Doom run")
+	screen.set_session_active(false)
+	_check(not doom.is_started() and not doom.visible, "ending the session stops and hides Doom")
+	_check(screen._sun.visible, "the shared showroom sun is restored after Doom")
 	screen.get_parent().free()
 
 
