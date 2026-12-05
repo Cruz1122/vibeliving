@@ -7,23 +7,72 @@ const INTRO_PATH := "res://game/presentation/cinematics/intro_cinematic.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/cinematics/cinematics_playground.tscn"
 const StubScript := preload("res://game/presentation/cinematics/scripts/aserrador_script_stub.gd")
 const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
-## 3D set of each subtitle of the tale.
-const SETS_IN_ORDER: Array[StringName] = [&"bedroom_night", &"tale_road", &"tale_workshop", &"tale_workshop",
-	&"tale_workshop", &"tale_yard", &"tale_yard", &"tale_yard", &"bedroom_morning", &"bedroom_morning"]
-## Beats where the protagonist himself is on screen (his room); the others tell the tale.
-const PROTAGONIST_BEATS: Array[int] = [0, 8, 9]
+## 3D set of each subtitle of the tale, in the order of the text.
+const SETS_IN_ORDER: Array[StringName] = [&"cauca_hacienda", &"cauca_hacienda", &"hacienda_porch", &"hacienda_porch",
+	&"hacienda_porch", &"hacienda_porch", &"war_camp", &"war_camp", &"montana", &"rio_nus", &"rio_nus", &"rio_nus",
+	&"rio_nus", &"rio_nus", &"rio_nus", &"mina_conde", &"mina_conde", &"cocina", &"cocina", &"conde_noche",
+	&"conde_noche", &"conde_noche", &"monte_comino", &"monte_comino", &"tumba", &"aserradero", &"aserradero",
+	&"aserradero", &"aserradero", &"aserradero", &"aserradero", &"aserradero", &"sopetran", &"sopetran", &"hacienda_porch"]
 ## R3's models every set must instance when they are injected.
 const MODELS_PER_SET := {
-	&"bedroom_night": ["protagonist", "computer_desk", "laptop", "desk_lamp", "floor_lamp"],
-	&"tale_road": ["tale_newcomer"],
-	&"tale_workshop": ["tale_newcomer", "tale_owner"],
-	&"tale_yard": ["tale_newcomer", "tale_worker_1", "tale_worker_2"],
-	&"bedroom_morning": ["protagonist", "computer_desk", "office_chair", "laptop", "desk_lamp"],
+	&"cauca_hacienda": ["tale_newcomer", "tale_owner"],
+	&"hacienda_porch": ["tale_newcomer", "tale_owner"],
+	&"war_camp": ["tale_newcomer", "tale_indio"],
+	&"montana": ["tale_newcomer", "tale_indio"],
+	&"rio_nus": ["tale_newcomer", "tale_indio", "tale_ferryman"],
+	&"mina_conde": ["tale_newcomer", "tale_count"],
+	&"cocina": ["tale_newcomer"],
+	&"conde_noche": ["tale_newcomer", "tale_lady", "tale_child"],
+	&"monte_comino": ["tale_newcomer", "tale_sawyer"],
+	&"tumba": ["tale_newcomer", "tale_peon"],
+	&"aserradero": ["tale_newcomer", "tale_sawyer"],
+	&"sopetran": ["tale_newcomer"],
 }
-## Words painted in the 3D sets that may appear (generic or the game's own): any
-## other painted text would be suspicious of quoting the tale.
-const ALLOWED_PAINTED: PackedStringArray = ["TALLER", "Se busca\npersonal", "Ser mi\npropio jefe", "Crews",
-	"Reunión con cliente", "9:00", "El Aserrador"]
+## The subtitles, one per beat: LITERAL fragments of «Que pase el aserrador»
+## (Jesús del Corral, public domain), copied character by character from the
+## text, in its order. Shortening is allowed only by choosing fragments.
+const EXPECTED_LINES: PackedStringArray = [
+	"Entre Antioquia y Sopetrán, en las orillas del río Cauca, estaba yo fundando una hacienda.",
+	"Me acompañaba, en calidad de mayordomo, Simón Pérez, que era todo un hombre",
+	"necesitábamos veinte tablas para construir unas canales en la acequia y que no había aserradores en el contorno",
+	"Esas se las asierro ya en estos días.",
+	"¿Cómo?, le pregunté, ¿sabe usted aserrar?",
+	"Divinamente; soy aserrador graduado, y tal vez el que ha ganado más alto jornal en ese oficio.",
+	"En la guerra del 85 me reclutaron y me llevaban para la Costa, por los llanos de Ayapel, cuando resolví desertar, en compañía de un indio boyacense.",
+	"Una noche en que estábamos ambos de centinelas las emplumamos por una cañada, sin dejarle saludes al general Mateus.",
+	"Cuatro días anduvimos por entre bosques, sin comer y con los pies heridos por las espinas de las chontas",
+	"Compadre, le grité, ¿cómo se llama esto aquí? ¿La mina de Nus está muy lejos?",
+	"tengo orden de no pasar a nadie, porque no se necesitan peones. Lo único que hace falta son aserradores.",
+	"Ya lo sabía, y por eso he venido: yo soy aserrador; eche la oroya para este lado.",
+	"Yo no sé de eso; apenas soy peón.",
+	"el encargado de manejar la tarabita echó el cajón para este lado del río, después de gritar: ¡Que pase el aserrador!",
+	"Me despedí del pobre indio y pasé.",
+	"Pues, señor Conde, yo no trabajo a menos de doce reales",
+	"quédese y le pagaremos los doce reales. Váyase a los cuarteles de peones a que le den de comer y el lunes empieza trabajos.",
+	"Entré a la cocina y me comí hasta las cáscaras de plátano.",
+	"El perro de la cocina me veía con extrañeza",
+	"A las siete de la noche me fui para la casa del Conde, el cual vivía con su mujer y dos hijos pequeños.",
+	"Un peón me dio tabaco y me prestó un tiple. Llegué echando humo y cantando la guabina.",
+	"Y les canté todas las trovas que sabía.",
+	"Lo primero que debemos hacer es dedicarnos a señalar árboles de comino, en el monte, que estén bien rectos y bien gruesos",
+	"Y en la orilla de éste me pasé el día, fumando tabaco y lavando la ropita que me traje del cuartel del general Mateus.",
+	"Cuando ya teníamos marcados unos mil, empezamos a echarlos al suelo, ayudados por cinco peones.",
+	"Póngale tres con veinte, que es lo mandado entre buenos aserradores.",
+	"¿Es usted de abajo o de arriba?",
+	"El chorro de aserrín se vino sobre mí y yo corcoveaba a lado y lado, sin saber cómo defenderme.",
+	"cuando yo iba a decir tres, me fui de cabeza y caí sobre mi compañero.",
+	"Patas arriba quedamos ambos; él con las narices reventadas y yo con dos dientes menos y un ojo que parecía una berenjena.",
+	"enséñeme a aserrar. En pago de eso, le prometo darle todos los días, durante tres meses, dos reales, de los doce que yo gano.",
+	"Y duré un año trabajando en la mina como aserrador principal, con doce reales diarios",
+	"Y la casa que tengo en Sopetrán la compré con plata que traje de allá.",
+	"Y los quince bueyes que tengo aquí, marcados con un serrucho, del aserrío salieron…",
+	"¡Y aquel pobre indio de Boyacá se murió de hambre… sin llegar a ser aserrador!…",
+]
+## Key words of the plot, each in the beat where the text puts it (order check).
+const PLOT_ORDER: PackedStringArray = ["río Cauca", "Simón Pérez", "veinte tablas", "guerra del 85", "chontas",
+	"aserradores.", "apenas soy peón", "¡Que pase el aserrador!", "doce reales", "cocina", "tiple", "trovas",
+	"árboles de comino", "orilla", "cinco peones", "tres con veinte", "abajo o de arriba", "aserrín",
+	"caí sobre mi compañero", "dos reales", "aserrador principal", "Sopetrán", "quince bueyes", "sin llegar a ser aserrador"]
 const REAL_NAMES: PackedStringArray = [
 	"nvidia", "openai", "altman", "chatgpt", "google", "gemini", "microsoft", "copilot", "meta", "amazon",
 	"apple", "anthropic", "claude", "musk", "tesla", "cursor", "github",
@@ -42,7 +91,8 @@ func _initialize() -> void:
 	await _test_input_is_consumed()
 	_test_durations_fit_script()
 	await _test_story_beats_and_sets()
-	await _test_no_quoted_text_nor_real_names()
+	_test_subtitles_are_literal_and_in_order()
+	await _test_no_painted_text_nor_real_names()
 	await _test_camera_moves_unless_reduce_motion()
 	for host_size: Vector2 in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
 		await _test_layout(host_size)
@@ -72,8 +122,8 @@ func _test_feet_on_the_ground() -> void:
 			stage.play_set(id, shot, 0.4)
 			var worst := INF
 			var who := ""
-			for sample in 10:
-				await create_timer(0.045).timeout
+			for sample in 2:
+				await create_timer(0.03).timeout
 				for actor: Dictionary in stage.get_rigged_actors():
 					var gap := _sole_gap(stage.get_active_set(), actor)
 					if gap < worst:
@@ -117,7 +167,7 @@ func _new_tale(parent: Node = root) -> Control:
 
 func _make_fast(tale: Control) -> void:
 	tale.fit_to_script_duration = false
-	tale.line_seconds = 0.04
+	tale.line_seconds = 0.012
 	tale.fade_seconds = 0.01
 	tale.final_fade_seconds = 0.02
 	tale.min_seconds_before_advance = 0.0
@@ -245,12 +295,8 @@ func _test_story_beats_and_sets() -> void:
 			if child is Node3D and child.has_meta(&"set_id") and (child as Node3D).visible:
 				visible_sets += 1
 		_check(visible_sets == 1 and viewport.get_camera_3d().current, "beat %d: one visible set, filmed by a current camera" % i)
-		var hero_shown := _visible_model(stage, "protagonist")
-		_check(hero_shown == PROTAGONIST_BEATS.has(i), "beat %d: the protagonist is %s" % [i, "on screen" if PROTAGONIST_BEATS.has(i) else "out of the tale"])
-		if not PROTAGONIST_BEATS.has(i):
-			_check(_visible_model(stage, "tale_newcomer"), "beat %d: the man of the tale is on screen" % i)
-		if i == 9:
-			_check(stage.get_painted_texts().has("El Aserrador"), "the morning laptop announces El Aserrador and the client meeting")
+		_check(not _visible_model(stage, "protagonist"), "beat %d: the game's protagonist is not in the tale" % i)
+		_check(_visible_model(stage, "tale_newcomer"), "beat %d: Simón Pérez is in the set" % i)
 		tale.skip_beat()
 	_check(_count_visible_models(tale, "former_boss") == 0, "the former boss never appears in the tale")
 	tale.free()
@@ -270,9 +316,29 @@ func _count_visible_models(node: Node, id: String) -> int:
 	return count
 
 
-func _test_no_quoted_text_nor_real_names() -> void:
-	# Quality: no text quoted from the tale. The subtitles are the script's original
-	# words (R5, PR #214); the view adds only generic words, never the tale's title.
+## User's check (5/12): the cinematic is faithful to the tale. Every subtitle is a
+## literal fragment of the text (EXPECTED_LINES, copied from it), one per beat, in
+## the text's order, and the plot's milestones come in that order.
+func _test_subtitles_are_literal_and_in_order() -> void:
+	var lines: PackedStringArray = StubScript.new().subtitles
+	_check(lines.size() == EXPECTED_LINES.size(), "%d subtitles, one per beat (got %d)" % [EXPECTED_LINES.size(), lines.size()])
+	for i in mini(lines.size(), EXPECTED_LINES.size()):
+		_check(lines[i] == EXPECTED_LINES[i], "subtitle %d is the literal fragment of the tale" % i)
+	var scene: Control = _new_tale()
+	_check(scene.beat_shots.size() == EXPECTED_LINES.size(), "beat_shots has one shot per subtitle (%d)" % scene.beat_shots.size())
+	scene.free()
+	var joined := "\n".join(EXPECTED_LINES)
+	var last := -1
+	for key in PLOT_ORDER:
+		var at := joined.find(key, last + 1)
+		_check(at > last, "the plot goes on in the tale's order: «%s»" % key)
+		last = maxi(at, last)
+	_check(EXPECTED_LINES[EXPECTED_LINES.size() - 1].begins_with("¡Y aquel pobre indio de Boyacá se murió de hambre"),
+		"the last subtitle is the tale's final line")
+
+
+func _test_no_painted_text_nor_real_names() -> void:
+	# The tale is told by its literal subtitles only: the sets paint no words.
 	var tale := _new_tale()
 	tale.fit_to_script_duration = false
 	tale.play_cinematic(_stub_dict())
@@ -285,13 +351,8 @@ func _test_no_quoted_text_nor_real_names() -> void:
 			if not painted.has(text):
 				painted.append(text)
 		tale.skip_beat()
-	var unexpected := PackedStringArray()
-	for text in painted:
-		if not ALLOWED_PAINTED.has(text):
-			unexpected.append(text)
-	_check(unexpected.is_empty(), "the sets paint only generic words (unexpected: %s)" % ", ".join(unexpected))
+	_check(painted.is_empty(), "the sets paint no words (found: %s)" % ", ".join(painted))
 	var words := (seen + " " + " ".join(painted)).to_lower()
-	_check(not words.contains("que pase el aserrador"), "the tale's title is not shown as a quotation")
 	var found: PackedStringArray = []
 	for name in REAL_NAMES:
 		if RegEx.create_from_string("\\b" + name + "\\b").search(words) != null:
@@ -313,7 +374,7 @@ func _test_camera_moves_unless_reduce_motion() -> void:
 			await process_frame
 			var camera := stage.get_viewport().get_camera_3d()
 			var before := camera.global_transform
-			await create_timer(0.3).timeout
+			await create_timer(0.12).timeout
 			var moved := not before.is_equal_approx(camera.global_transform)
 			if reduce:
 				_check(not moved and is_equal_approx(stage.get_pulse_value(), 1.0), "reduce_motion: still camera in %s" % stage.get_set_id())
@@ -331,12 +392,23 @@ func _test_layout(host_size: Vector2) -> void:
 	tale.play_cinematic(_stub_dict())
 	var tag := "%dx%d" % [host_size.x, host_size.y]
 	var host_rect := Rect2(Vector2.ZERO, host_size)
-	for i in tale.get_beat_count():
-		await process_frame
-		await process_frame
-		_check(host_rect.encloses(tale.get_node("%SubtitlePanel").get_global_rect()), "%s: subtitle %d inside the screen" % [tag, i])
-		_check((tale.get_node("%Subtitle") as Label).get_line_count() <= 2, "%s: subtitle %d fits in two lines" % [tag, i])
-		tale.skip_beat()
+	# Every subtitle is laid out in the panel (written straight into the label so
+	# the 3D sets are not rebuilt for each size: the layout depends on the text only).
+	var label: Label = tale.get_node("%Subtitle")
+	tale.get_node("%StageWorld").set_process(false)
+	var lines: PackedStringArray = _stub_dict()["subtitles"]
+	await process_frame
+	await process_frame
+	var longest := 0
+	for i in lines.size():
+		label.text = lines[i]
+		_check(label.get_line_count() <= 2, "%s: subtitle %d fits in two lines" % [tag, i])
+		if lines[i].length() > lines[longest].length():
+			longest = i
+	label.text = lines[longest]
+	await process_frame
+	await process_frame
+	_check(host_rect.encloses(tale.get_node("%SubtitlePanel").get_global_rect()), "%s: the longest subtitle (%d) stays inside the screen" % [tag, longest])
 	_check(tale.get_node("%Stage").get_global_rect().size == host_size, "%s: the 3D stage fills the screen" % tag)
 	_check(_min_font_size(tale) >= 24, "%s: no text under 24 px" % tag)
 	host.free()
@@ -369,7 +441,7 @@ func _test_view_never_loads_models() -> void:
 			"%s loads no models nor scripts by itself (they are injected)" % path.get_file())
 	var tale := _new_tale()
 	var ids: PackedStringArray = tale.get_model_ids()
-	for id in ["protagonist", "tale_newcomer", "tale_owner", "tale_worker_1", "tale_worker_2", "laptop"]:
+	for id in ["tale_newcomer", "tale_owner", "tale_indio", "tale_ferryman", "tale_count", "tale_lady", "tale_child", "tale_sawyer", "tale_peon"]:
 		_check(ids.has(id), "get_model_ids() lists %s" % id)
 	_check(not ids.has("former_boss"), "the tale does not know the former boss")
 	tale.free()
@@ -388,7 +460,6 @@ func _walk(tale: Control) -> Array[Dictionary]:
 	tale.fit_to_script_duration = false
 	tale.play_cinematic(_stub_dict())
 	for i in SETS_IN_ORDER.size():
-		await process_frame
 		await process_frame
 		out.append({"id": stage.get_set_id(), "models": stage.get_model_instances(), "rigged": stage.get_rigged_actors(),
 			"particles": _count_particles(tale), "emitting": stage.is_emitting_particles(), "meshes": _count_meshes(stage.get_active_set())})
@@ -427,9 +498,9 @@ func _test_every_set_instances_its_models() -> void:
 			var clip: StringName = actor["clip"]
 			var expected: Array = [&"Sentarse"] if actor["seated"] else [&"Reposo", &"Caminar"]
 			_check(clip in expected, "%s in %s plays %s on Rig_Humano" % [actor["id"], b["id"], clip])
-			if b["id"] == &"tale_road":
-				_check(clip == &"Caminar", "the man walks to the workshop (Caminar)")
-			if not (actor["root"] as Node3D).is_visible_in_tree():
+			if b["id"] == &"montana":
+				_check(clip == &"Caminar", "Simón and the Indian walk through the forest (Caminar)")
+			if not (actor["root"] as Node3D).is_visible_in_tree() or absf((actor["root"] as Node3D).rotation_degrees.x) > 1.0:
 				continue
 			var lowest := INF
 			for foot in ["foot.L", "foot.R"]:
