@@ -180,6 +180,16 @@ func _check_hud_layout(index: int, tag: String) -> void:
 	_check(_screen._exit.is_visible_in_tree(), "%s: cabinet %d HUD has Exit" % [tag, index])
 	_check(_design_rect(_screen._exit).intersects(Rect2(Vector2.ZERO, DESIGN)),
 		"%s: cabinet %d Exit stays inside the design space" % [tag, index])
+	var exit_rect: Rect2 = _screen._exit.get_global_rect()
+	_check(exit_rect.position.x >= -0.5 and exit_rect.end.x <= _screen.size.x + 0.5
+		and exit_rect.end.y <= _screen.size.y + 0.5,
+		"%s: cabinet %d Exit stays inside the screen (%s in %s)" % [tag, index, exit_rect, _screen.size])
+	if index == 3:
+		# Fog's title glyphs are taller than its design frame; the status band
+		# must sit fully below the title control (it used to cross the glyphs).
+		_check(hud.status_label.position.y >= hud.title_label.position.y + hud.title_label.size.y + 4.0,
+			"%s: cabinet %d status clears the Fog title band" % [tag, index])
+	_check_hud_layout_idempotent(index, tag)
 	if index == 4:
 		_check(not hud.score_label.visible and not hud.status_label.visible,
 			"%s: the fifth cabinet hides the generic score/status" % tag)
@@ -198,6 +208,24 @@ func _check_long_hud_score(index: int, tag: String) -> void:
 	var hud: Control = _screen._hud
 	hud.set_texts(hud.title_label.text, hud.status_label.text, long_scores[index], hud.hint_label.text)
 	_check_label_fits(hud.score_label, "%s: cabinet %d long HUD score fits" % [tag, index])
+
+
+## The first layout must equal a later one. Before the two-pass fix, the first
+## pass used the design font, grew the title/Exit to their unscaled minimum, and
+## only a second _layout() snapped them back.
+func _check_hud_layout_idempotent(index: int, tag: String) -> void:
+	var hud: Control = _screen._hud
+	var controls: Array[Control] = [hud.title_label, hud.status_label, hud.score_label,
+		hud.hint_label, _screen._exit]
+	var before: Array[Rect2] = []
+	for control in controls:
+		before.append(control.get_rect())
+	hud._layout()
+	for i in controls.size():
+		var after := controls[i].get_rect()
+		_check(before[i].position.is_equal_approx(after.position) and before[i].size.is_equal_approx(after.size),
+			"%s: cabinet %d first HUD layout equals a later one for %s (%s vs %s)" % [
+				tag, index, controls[i].name, before[i], after])
 
 
 func _check_pulse_decor(tag: String) -> void:
@@ -221,6 +249,13 @@ func _test_doom_credits_paths() -> void:
 	doom._victory = true
 	doom._game_over = false
 	doom._credits = false
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	_screen._gui_input(click)
+	_check(doom.is_credits_visible(), "Doom: a click opens the credits on victory")
+	_screen._gui_input(click)
+	_check(not doom.is_credits_visible(), "Doom: a second click closes the credits on victory")
 	_screen._unhandled_input(_key(KEY_ENTER))
 	_check(doom.is_credits_visible(), "Doom: Enter opens the credits on victory")
 	_screen.step(0.2)
@@ -248,12 +283,10 @@ func _test_doom_credits_paths() -> void:
 	_check(doom.is_credits_visible(), "Doom: Enter opens the credits on game over")
 	_screen._unhandled_input(_key(KEY_ENTER))
 	_check(not doom.is_credits_visible(), "Doom: Enter closes the credits on game over")
-	doom.show_credits(true)
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
 	_screen._gui_input(click)
-	_check(not doom.is_credits_visible(), "Doom: a left click closes the in-game credits")
+	_check(doom.is_credits_visible(), "Doom: a click opens the credits on game over")
+	_screen._gui_input(click)
+	_check(not doom.is_credits_visible(), "Doom: a click closes the credits on game over")
 	_screen.set_session_active(false)
 	await process_frame
 	_screen.session_end_requested.disconnect(end_cb)
