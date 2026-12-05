@@ -1,7 +1,8 @@
 extends Control
-## Options of the GDD 1.1.0 (p. 37): one volume slider per audio channel, mouse
-## sensitivity, field of view, interface scale, subtitles and the "reducir movimiento" toggle. It only
-## emits intents; R1 applies and stores them (#153). Public API: menus/README.md.
+## Options of the GDD 1.1.0 (p. 37), grouped into Sonido, Controles, Gráficos and
+## Accesibilidad. It only emits intents; R1 applies and stores them (#153).
+## The accessibility toggle is shown as «Animaciones» and keeps the reduce_motion
+## state/signal for compatibility. Public API: menus/README.md.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
@@ -18,8 +19,15 @@ signal fov_change_requested(degrees: float)
 signal ui_scale_change_requested(scale: float)
 ## The player turned the subtitles on or off.
 signal subtitles_change_requested(enabled: bool)
-## The player toggled "reducir movimiento".
+## The player turned the «Animaciones» toggle on (true) or off (false). The signal
+## name is kept for compatibility: on = reduce_motion false, off = reduce_motion true.
 signal reduce_motion_change_requested(enabled: bool)
+## The player wants to invert the vertical look axis.
+signal invert_y_change_requested(enabled: bool)
+## The player wants the window in fullscreen (true) or windowed (false).
+signal fullscreen_change_requested(enabled: bool)
+## The player wants vertical sync on (true) or off (false).
+signal vsync_change_requested(enabled: bool)
 ## The player wants to leave the options screen (button, ui_cancel or ui_back).
 signal back_requested()
 
@@ -51,6 +59,14 @@ const CHANNEL_LABELS: Dictionary[StringName, String] = {
 @export var default_ui_scale: float = 1.0
 ## Subtitles until R1 calls set_subtitles. # PROVISIONAL (R5: default)
 @export var default_subtitles: bool = true
+## Vertical look until R1 calls set_invert_y. # PROVISIONAL (R5: default)
+@export var default_invert_y: bool = false
+## Window mode until R1 calls set_fullscreen. # PROVISIONAL (R5: default)
+@export var default_fullscreen: bool = false
+## Vertical sync until R1 calls set_vsync. # PROVISIONAL (R5: default)
+@export var default_vsync: bool = true
+## Animations (reduce_motion false) until R1 calls set_reduce_motion.
+@export var default_reduce_motion: bool = false
 ## Draws the frosted backdrop (off when embedded in the
 ## pause menu, which has its own).
 @export var show_backdrop: bool = true:
@@ -71,9 +87,13 @@ var _ui_scale: HSlider
 @onready var _panel: Control = %Panel
 @onready var _header: Control = %Header
 @onready var _grid: GridContainer = %VolumeGrid
+@onready var _controls_grid: GridContainer = %ControlsGrid
 @onready var _settings_grid: GridContainer = %SettingsGrid
 @onready var _subtitles: Button = %Subtitles
-@onready var _reduce_motion: Button = %ReduceMotion
+@onready var _animations: Button = %ReduceMotion
+@onready var _invert_y: Button = %InvertY
+@onready var _fullscreen: Button = %Fullscreen
+@onready var _vsync: Button = %Vsync
 @onready var _back: Button = %BackButton
 
 
@@ -83,7 +103,7 @@ func _ready() -> void:
 		var slider: HSlider = _add_slider_row(_grid, channel, CHANNEL_LABELS[channel], Vector2(0.0, 1.0), 0.05, default_volume, _percent)
 		slider.value_changed.connect(func(v: float) -> void: volume_change_requested.emit(channel, v))
 		_sliders[channel] = slider
-	_sensitivity = _add_slider_row(_settings_grid, &"mouse_sensitivity", "Sensibilidad del ratón", Vector2(mouse_sensitivity_min, mouse_sensitivity_max), 0.05, default_mouse_sensitivity, _percent)
+	_sensitivity = _add_slider_row(_controls_grid, &"mouse_sensitivity", "Sensibilidad del ratón", Vector2(mouse_sensitivity_min, mouse_sensitivity_max), 0.05, default_mouse_sensitivity, _percent)
 	_sensitivity.value_changed.connect(func(v: float) -> void: mouse_sensitivity_change_requested.emit(v))
 	_fov = _add_slider_row(_settings_grid, &"fov", "Campo de visión", Vector2(fov_min, fov_max), 1.0, default_fov, _degrees)
 	_fov.value_changed.connect(func(v: float) -> void: fov_change_requested.emit(v))
@@ -94,10 +114,22 @@ func _ready() -> void:
 	_subtitles.toggled.connect(func(on: bool) -> void:
 		_refresh_subtitles_text()
 		subtitles_change_requested.emit(on))
-	_reduce_motion.toggled.connect(func(on: bool) -> void:
-		_refresh_reduce_motion_text()
-		reduce_motion_change_requested.emit(on))
-	_refresh_reduce_motion_text()
+	_animations.toggled.connect(func(on: bool) -> void:
+		_refresh_animations_text()
+		reduce_motion_change_requested.emit(not on))
+	_invert_y.toggled.connect(func(on: bool) -> void:
+		_refresh_invert_y_text()
+		invert_y_change_requested.emit(on))
+	_fullscreen.toggled.connect(func(on: bool) -> void:
+		_refresh_fullscreen_text()
+		fullscreen_change_requested.emit(on))
+	_vsync.toggled.connect(func(on: bool) -> void:
+		_refresh_vsync_text()
+		vsync_change_requested.emit(on))
+	set_invert_y(default_invert_y)
+	set_fullscreen(default_fullscreen)
+	set_vsync(default_vsync)
+	set_reduce_motion(default_reduce_motion)
 	_back.pressed.connect(func() -> void: back_requested.emit())
 	visibility_changed.connect(_on_visibility_changed)
 	_on_visibility_changed()
@@ -153,15 +185,59 @@ func is_subtitles() -> bool:
 	return _subtitles.button_pressed
 
 
+## Shows the vertical-look inversion without emitting an intent.
+func set_invert_y(enabled: bool) -> void:
+	_invert_y.set_pressed_no_signal(enabled)
+	_refresh_invert_y_text()
+
+
+func is_invert_y() -> bool:
+	return _invert_y.button_pressed
+
+
+## Shows the window mode without emitting an intent.
+func set_fullscreen(enabled: bool) -> void:
+	_fullscreen.set_pressed_no_signal(enabled)
+	_refresh_fullscreen_text()
+
+
+func is_fullscreen() -> bool:
+	return _fullscreen.button_pressed
+
+
+## Shows the vertical sync without emitting an intent.
+func set_vsync(enabled: bool) -> void:
+	_vsync.set_pressed_no_signal(enabled)
+	_refresh_vsync_text()
+
+
+func is_vsync() -> bool:
+	return _vsync.button_pressed
+
+
 ## Shows the accessibility toggle state (no intent emitted) and turns this
 ## screen's own animations off or on (entrance, header wave, button juice).
 func set_reduce_motion(enabled: bool) -> void:
-	_reduce_motion.set_pressed_no_signal(enabled)
-	_refresh_reduce_motion_text()
+	_animations.set_pressed_no_signal(not enabled)
+	_refresh_animations_text()
 	_motion_off = enabled
 	_header.reduce_motion = enabled
-	for button in [_subtitles, _reduce_motion, _back]:
+	for button in [_subtitles, _animations, _invert_y, _fullscreen, _vsync, _back]:
 		button.reduce_motion = enabled
+
+
+func is_reduce_motion() -> bool:
+	return not _animations.button_pressed
+
+
+## Alias of set_reduce_motion(!enabled): true shows and allows animations.
+func set_animations(enabled: bool) -> void:
+	set_reduce_motion(not enabled)
+
+
+## True when the «Animaciones» toggle is on.
+func is_animations() -> bool:
+	return _animations.button_pressed
 
 
 func _on_visibility_changed() -> void:
@@ -186,16 +262,24 @@ func _on_visibility_changed() -> void:
 	_open_tween.tween_method(func(v: float) -> void: blur.set_shader_parameter(&"fade", v), 0.0, 1.0, 0.25)
 
 
-func is_reduce_motion() -> bool:
-	return _reduce_motion.button_pressed
-
-
 func _refresh_subtitles_text() -> void:
 	_subtitles.text = "Subtítulos: %s" % ("Sí" if _subtitles.button_pressed else "No")
 
 
-func _refresh_reduce_motion_text() -> void:
-	_reduce_motion.text = "Reducir movimiento: %s" % ("Sí" if _reduce_motion.button_pressed else "No")
+func _refresh_animations_text() -> void:
+	_animations.text = "Animaciones: %s" % ("Sí" if _animations.button_pressed else "No")
+
+
+func _refresh_invert_y_text() -> void:
+	_invert_y.text = "Invertir eje Y: %s" % ("Sí" if _invert_y.button_pressed else "No")
+
+
+func _refresh_fullscreen_text() -> void:
+	_fullscreen.text = "Pantalla completa: %s" % ("Sí" if _fullscreen.button_pressed else "No")
+
+
+func _refresh_vsync_text() -> void:
+	_vsync.text = "V-Sync: %s" % ("Sí" if _vsync.button_pressed else "No")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -211,15 +295,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _add_slider_row(grid: GridContainer, id: StringName, text: String, limits: Vector2, step: float, initial: float, format: Callable) -> HSlider:
 	var caption := Label.new()
 	caption.text = text
-	caption.custom_minimum_size = Vector2(340, 0)  # same column in both grids
+	caption.custom_minimum_size = Vector2(340, 0)  # same column in every grid
 	caption.theme_type_variation = &"BoldLabel"
-	caption.add_theme_font_size_override(&"font_size", 26)
+	caption.add_theme_font_size_override(&"font_size", 24)
 	var slider := HSlider.new()
 	slider.name = "%sSlider" % String(id).to_pascal_case()
 	slider.min_value = limits.x
 	slider.max_value = limits.y
 	slider.step = step
-	slider.custom_minimum_size = Vector2(340, 48)
+	slider.custom_minimum_size = Vector2(340, 44)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.value = initial
@@ -229,7 +313,7 @@ func _add_slider_row(grid: GridContainer, id: StringName, text: String, limits: 
 	value_label.custom_minimum_size = Vector2(96, 0)
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	value_label.theme_type_variation = &"BoldLabel"
-	value_label.add_theme_font_size_override(&"font_size", 28)
+	value_label.add_theme_font_size_override(&"font_size", 26)
 	value_label.add_theme_color_override(&"font_color", Palette.TEXT)
 	value_label.add_theme_constant_override(&"outline_size", 0)
 	grid.add_child(caption)
@@ -267,8 +351,8 @@ func _track_box() -> StyleBoxFlat:
 	box.border_color = Palette.PANEL_BORDER  # same rim as the menu panel
 	box.set_border_width_all(MenuStyle.BORDER)
 	box.set_corner_radius_all(16)
-	box.content_margin_top = 14.0
-	box.content_margin_bottom = 14.0
+	box.content_margin_top = 12.0
+	box.content_margin_bottom = 12.0
 	return box
 
 
@@ -278,8 +362,8 @@ func _fill_box(color: Color) -> StyleBoxFlat:
 	box.border_color = color.darkened(0.3)  # bevel at the bottom
 	box.border_width_bottom = MenuStyle.BORDER
 	box.set_corner_radius_all(16)
-	box.content_margin_top = 14.0
-	box.content_margin_bottom = 14.0
+	box.content_margin_top = 12.0
+	box.content_margin_bottom = 12.0
 	return box
 
 

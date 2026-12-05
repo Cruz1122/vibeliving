@@ -16,6 +16,9 @@ const INTENTS: Array[StringName] = [
 	&"subtitles_change_requested",
 	&"reduce_motion_change_requested",
 	&"ui_scale_change_requested",
+	&"invert_y_change_requested",
+	&"fullscreen_change_requested",
+	&"vsync_change_requested",
 ]
 const HEADER_TEXTS: Dictionary[String, String] = {
 	PAUSE_PATH: "Pausa",
@@ -48,14 +51,18 @@ func _initialize() -> void:
 func _test_settings() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
-	var grid: Control = options.get_node("%SettingsGrid")
+	var grid: Control = options.get_node("%ControlsGrid")
+	for title: String in ["Sonido", "Controles", "Gráficos", "Accesibilidad"]:
+		_check(_has_label(options, title), "the options show the «%s» group" % title)
+	_check(not _visible_text(options).contains("reducir movimiento"), "no visible option text says «reducir movimiento»")
+	_check(_visible_text(options).contains("animaciones"), "the accessibility group exposes «Animaciones»")
 	for slider_name: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider"]:
 		_check(options.get_node("%VolumeGrid").has_node(slider_name), "the options have %s" % slider_name)
 	_check(_events.is_empty(), "opening the options emits nothing")
 	grid.get_node("MouseSensitivitySlider").value = 1.5
 	_check(_events == [[&"mouse_sensitivity_change_requested", 1.5]], "moving the sensitivity emits its intent once")
 	_events.clear()
-	grid.get_node("FovSlider").value = 90.0
+	options.get_node("%SettingsGrid").get_node("FovSlider").value = 90.0
 	_check(_events == [[&"fov_change_requested", 90.0]], "moving the field of view emits its intent once, in degrees")
 	_events.clear()
 	var subtitles: Button = options.get_node("%Subtitles")
@@ -63,8 +70,17 @@ func _test_settings() -> void:
 	subtitles.button_pressed = false
 	_check(_events == [[&"subtitles_change_requested", false]] and subtitles.text == "Subtítulos: No", "toggling subtitles emits its intent")
 	_events.clear()
-	options.get_node("%ReduceMotion").button_pressed = true
-	_check(_events == [[&"reduce_motion_change_requested", true]], "the reduction of effects still emits its intent")
+	options.get_node("%ReduceMotion").button_pressed = false
+	_check(_events == [[&"reduce_motion_change_requested", true]], "turning animations off still emits the reduce_motion intent")
+	_events.clear()
+	options.get_node("%InvertY").button_pressed = true
+	_check(_events == [[&"invert_y_change_requested", true]], "the invert-Y control emits its intent")
+	_events.clear()
+	options.get_node("%Fullscreen").button_pressed = true
+	_check(_events == [[&"fullscreen_change_requested", true]], "the fullscreen control emits its intent")
+	_events.clear()
+	options.get_node("%Vsync").button_pressed = false
+	_check(_events == [[&"vsync_change_requested", false]], "the VSync control emits its intent")
 	_events.clear()
 	for channel: StringName in options.CHANNELS:
 		var slider: HSlider = options.get_node("%VolumeGrid").get_node("%sSlider" % String(channel).capitalize())
@@ -80,7 +96,11 @@ func _test_setters() -> void:
 	options.set_mouse_sensitivity(0.5)
 	options.set_fov(80.0)
 	options.set_subtitles(false)
+	options.set_invert_y(true)
+	options.set_fullscreen(true)
+	options.set_vsync(false)
 	_check(is_equal_approx(options.get_mouse_sensitivity(), 0.5) and is_equal_approx(options.get_fov(), 80.0) and not options.is_subtitles(), "the setters show the values")
+	_check(options.is_invert_y() and options.is_fullscreen() and not options.is_vsync(), "the new graphics and control setters show their values")
 	options.set_mouse_sensitivity(99.0)
 	options.set_fov(-5.0)
 	_check(is_equal_approx(options.get_mouse_sensitivity(), options.mouse_sensitivity_max) and is_equal_approx(options.get_fov(), options.fov_min), "out of range values are clamped")
@@ -110,13 +130,13 @@ func _test_keyboard() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
 	var visited: Array[String] = []
-	for i in 12:
+	for i in 20:
 		var focused: Control = root.gui_get_focus_owner()
 		if focused == null or visited.has(String(focused.name)):
 			break
 		visited.append(String(focused.name))
 		_push_key(KEY_TAB)
-	for expected: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "MouseSensitivitySlider", "FovSlider", "UiScaleSlider", "Subtitles", "ReduceMotion", "BackButton"]:
+	for expected: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "MouseSensitivitySlider", "InvertY", "FovSlider", "UiScaleSlider", "Fullscreen", "Vsync", "Subtitles", "ReduceMotion", "BackButton"]:
 		_check(visited.has(expected), "the keyboard reaches %s" % expected)
 	_check(_events.is_empty(), "walking through the options emits nothing")
 	options.free()
@@ -149,7 +169,7 @@ func _test_ui_scale() -> void:
 	_push_action(&"ui_down")
 	await process_frame
 	var below: Control = root.gui_get_focus_owner()
-	_check(below != null and below.name in [&"Subtitles", &"ReduceMotion"], "ui_down leaves the scale towards the toggles")
+	_check(below != null and below.name in [&"Fullscreen", &"Vsync"], "ui_down leaves the scale towards the graphics toggles")
 	_check(_events.is_empty(), "moving the focus emits nothing")
 	slider.grab_focus()
 	_push_action(&"ui_right")
@@ -253,22 +273,32 @@ func _check_forwarding(menu: Control, label: String) -> void:
 	menu.set_subtitles(true)
 	menu.set_volume(&"crews", 0.4)
 	menu.set_ui_scale(0.9)
+	menu.set_invert_y(false)
+	menu.set_fullscreen(false)
+	menu.set_vsync(true)
 	_check(is_equal_approx(options.get_mouse_sensitivity(), 0.5) and is_equal_approx(options.get_fov(), 80.0) and options.is_subtitles() and is_equal_approx(options.get_volume(&"crews"), 0.4), "%s passes the values to its options" % label)
 	_check(is_equal_approx(options.get_ui_scale(), 0.9), "%s passes the interface scale to its options" % label)
+	_check(not options.is_invert_y() and not options.is_fullscreen() and options.is_vsync(), "%s passes the display and control values" % label)
 	_check(_events.is_empty(), "%s: passing values emits nothing" % label)
 	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
-	options.get_node("%SettingsGrid").get_node("MouseSensitivitySlider").value = 1.5
+	options.get_node("%ControlsGrid").get_node("MouseSensitivitySlider").value = 1.5
 	options.get_node("%SettingsGrid").get_node("FovSlider").value = 90.0
 	options.get_node("%Subtitles").button_pressed = false
-	options.get_node("%ReduceMotion").button_pressed = true
+	options.get_node("%ReduceMotion").button_pressed = false
+	options.get_node("%InvertY").button_pressed = true
+	options.get_node("%Fullscreen").button_pressed = true
+	options.get_node("%Vsync").button_pressed = false
 	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 1.2
-	var scale_event: Array = _events.pop_back() if _events.size() == 6 else []
+	var scale_event: Array = _events.pop_back() if _events.size() == 9 else []
 	_check(_events == [
 		[&"volume_change_requested", &"crews", 0.0],
 		[&"mouse_sensitivity_change_requested", 1.5],
 		[&"fov_change_requested", 90.0],
 		[&"subtitles_change_requested", false],
 		[&"reduce_motion_change_requested", true],
+		[&"invert_y_change_requested", true],
+		[&"fullscreen_change_requested", true],
+		[&"vsync_change_requested", false],
 	], "%s forwards every intent once" % label)
 	# The slider snaps 1.2 to min + n * step, so compare the float approximately.
 	_check(scale_event.size() == 2 and scale_event[0] == &"ui_scale_change_requested" and is_equal_approx(scale_event[1], 1.2), "%s forwards the interface scale once" % label)
@@ -323,7 +353,7 @@ func _test_playground() -> void:
 	var log_label: Label = playground.get_node("%IntentLog")
 	options.get_node("%SettingsGrid").get_node("FovSlider").value = 95.0
 	_check(log_label.text.contains("fov_change_requested(95"), "the playground logs the field of view")
-	options.get_node("%SettingsGrid").get_node("MouseSensitivitySlider").value = 1.25
+	options.get_node("%ControlsGrid").get_node("MouseSensitivitySlider").value = 1.25
 	_check(log_label.text.contains("mouse_sensitivity_change_requested(1.25"), "the playground logs the sensitivity")
 	options.get_node("%Subtitles").button_pressed = false
 	_check(log_label.text.contains("subtitles_change_requested(false"), "the playground logs the subtitles")
@@ -331,9 +361,16 @@ func _test_playground() -> void:
 	_check(log_label.text.contains("volume_change_requested(&\"crews\", 0.00"), "the playground logs the Crews volume")
 	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 0.75
 	_check(log_label.text.contains("ui_scale_change_requested(0.75"), "the playground logs the interface scale")
+	options.get_node("%InvertY").button_pressed = true
+	_check(log_label.text.contains("invert_y_change_requested(true"), "the playground logs invert-Y")
+	options.get_node("%Fullscreen").button_pressed = true
+	_check(log_label.text.contains("fullscreen_change_requested(true"), "the playground logs fullscreen")
+	options.get_node("%Vsync").button_pressed = false
+	_check(log_label.text.contains("vsync_change_requested(false"), "the playground logs VSync")
 	var title_options: Control = playground.get_node("TitleMenu/OptionsMenu")
 	_check(is_equal_approx(title_options.get_fov(), 95.0) and is_zero_approx(title_options.get_volume(&"crews")), "the playground keeps the options of the title and the pause in sync")
 	_check(is_equal_approx(title_options.get_ui_scale(), 0.75), "the playground keeps the interface scale in sync")
+	_check(title_options.is_invert_y() and title_options.is_fullscreen() and not title_options.is_vsync(), "the playground keeps the display and control options in sync")
 	playground.free()
 
 
@@ -379,6 +416,25 @@ func _push_action(action: StringName) -> void:
 	event.action = action
 	event.pressed = true
 	root.push_input(event)
+
+
+## True when a visible Label of the options shows exactly [param text].
+func _has_label(root: Node, text: String) -> bool:
+	for node: Node in root.find_children("*", "Label", true, false):
+		if (node as Label).text == text:
+			return true
+	return false
+
+
+## Lowercased text of every label and button on screen, for the copy checks.
+func _visible_text(root: Node) -> String:
+	var parts := PackedStringArray()
+	for node: Node in root.find_children("*", "Control", true, false):
+		if node is Label:
+			parts.append((node as Label).text)
+		elif node is Button:
+			parts.append((node as Button).text)
+	return "\n".join(parts).to_lower()
 
 
 func _check(condition: bool, label: String) -> void:
