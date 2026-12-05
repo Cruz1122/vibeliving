@@ -17,6 +17,20 @@ const BAND := Rect2(-9.5, 7.0, 2.5, 27.5)
 const EXCLUSION := Rect2(-30.0, 12.0, 5.0, 5.0)
 const EXCLUSION_DISC_CENTER := Vector2(20.0, 20.0)
 const EXCLUSION_DISC_RADIUS := 2.0
+## Measured post-_ready world footprints (with a small margin) that the map must
+## keep clear. Kept slightly larger than the map's own exclusion rects so this
+## test fails if an exclusion is ever shrunk until grass pierces a prop.
+const BUILDING_FOOTPRINTS := [
+	Rect2(-24.8, -27.0, 13.6, 10.2),
+	Rect2(11.2, -27.0, 13.6, 10.2),
+	Rect2(-24.8, 14.5, 7.6, 7.3),
+	Rect2(12.5, 8.8, 9.0, 8.4),
+	Rect2(26.3, 26.2, 11.2, 8.3),
+	Rect2(15.5, -11.5, 7.0, 4.3),
+	Rect2(-23.2, -11.2, 7.2, 4.0),
+	Rect2(-31.75, 25.0, 9.2, 6.6),
+	Rect2(-33.0, -35.0, 18.0, 9.6),
+]
 
 var _failures: Array[String] = []
 
@@ -72,16 +86,11 @@ func _check_volume(field: GrassField) -> void:
 	_assert(field.get_blade_count() == multi.instance_count * 3, "blade count matches the instance count")
 
 	var heights := 0
-	var min_y := INF
-	var max_y := -INF
 	for index in mini(multi.instance_count, 500):
 		var tuft := field.get_tuft_transform(index)
-		min_y = minf(min_y, tuft.origin.y)
-		max_y = maxf(max_y, tuft.origin.y)
 		if tuft.basis.y.length() > 0.2:
 			heights += 1
 	_assert(heights == mini(multi.instance_count, 500), "every sampled tuft keeps a visible vertical scale")
-	_assert(max_y - min_y < 1.0, "all tufts sit on the lawn plane instead of floating")
 	_assert(field.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 		"grass does not enter the expensive shadow pass")
 
@@ -148,6 +157,21 @@ func _check_map_placement() -> void:
 		_assert(on_road == 0, "no map tuft grows on the roundabout ring road (%d found)" % on_road)
 		_assert(outside == 0, "every map tuft grows on the island or a corner lot (%d outside)" % outside)
 		_assert(island_tufts > 0 and lot_tufts > 0, "the map covers both the island and the corner lots")
+		var off_plane := 0
+		var in_building := 0
+		for index in grass.get_tuft_count():
+			var origin := grass.get_tuft_transform(index).origin
+			var island_seat := absf(origin.y - 0.390)
+			var lot_seat := absf(origin.y - 0.230)
+			if minf(island_seat, lot_seat) > 0.02:
+				off_plane += 1
+			var xz := Vector2(origin.x, origin.z)
+			for footprint in BUILDING_FOOTPRINTS:
+				if footprint.has_point(xz):
+					in_building += 1
+					break
+		_assert(off_plane == 0, "every map tuft root sits on a measured lawn top (%d floating)" % off_plane)
+		_assert(in_building == 0, "no map tuft pierces a building or display footprint (%d found)" % in_building)
 	map.queue_free()
 	await process_frame
 
@@ -166,6 +190,11 @@ func _check_shader(field: GrassField) -> void:
 	_assert(not unshaded, "grass is lit by the scene sun/moon")
 	_assert(shader.code.contains("TIME"), "the vertex shader animates with TIME")
 	_assert(shader.code.contains("smoothstep(fade_start, fade_end"), "the shader fades with camera distance")
+	var uniform_names := {}
+	for uniform in shader.get_shader_uniform_list():
+		uniform_names[String(uniform["name"])] = true
+	for required in ["wind_strength", "wind_speed", "fade_start", "fade_end", "root_color", "tip_color"]:
+		_assert(uniform_names.has(required), "the shader exposes the %s uniform" % required)
 	_assert(float(material.get_shader_parameter(&"wind_strength")) > 0.0, "wind strength is enabled")
 	_assert(float(material.get_shader_parameter(&"fade_end")) > float(material.get_shader_parameter(&"fade_start")),
 		"the distance fade has a real range")
