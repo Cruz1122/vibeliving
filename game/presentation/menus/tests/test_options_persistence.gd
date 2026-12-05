@@ -13,6 +13,8 @@ const VALUES := {
 	&"sensitivity": 1.6, &"fov": 88.0, &"ui_scale": 1.15,
 	&"subtitles": false, &"reduce_motion": true,
 	&"invert_y": true, &"fullscreen": true, &"vsync": false,
+	&"quality_preset": &"epic", &"msaa": 3, &"shadow_distance": 95.0,
+	&"shadow_quality": 2, &"render_scale": 0.88,
 }
 
 var _failures: int = 0
@@ -64,6 +66,16 @@ func _test_options_reach_preferences() -> void:
 	options.invert_y_change_requested.connect(func(v: bool) -> void: prefs.write(&"invert_y", v))
 	options.fullscreen_change_requested.connect(func(v: bool) -> void: prefs.write(&"fullscreen", v))
 	options.vsync_change_requested.connect(func(v: bool) -> void: prefs.write(&"vsync", v))
+	options.quality_preset_change_requested.connect(func(preset: StringName) -> void: prefs.write_preset(preset))
+	options.msaa_change_requested.connect(func(level: int) -> void:
+		prefs.write(&"msaa", level)
+		prefs.write(&"quality_preset", PlayerPreferences.CUSTOM_PRESET))
+	options.shadow_distance_change_requested.connect(func(meters: float) -> void:
+		prefs.write(&"shadow_distance", meters)
+		prefs.write(&"quality_preset", PlayerPreferences.CUSTOM_PRESET))
+	options.shadow_quality_change_requested.connect(func(level: int) -> void:
+		prefs.write(&"shadow_quality", level)
+		prefs.write(&"quality_preset", PlayerPreferences.CUSTOM_PRESET))
 	options.get_node("%VolumeGrid/MasterSlider").value = 0.25
 	options.get_node("%VolumeGrid/MusicSlider").value = 0.45
 	options.get_node("%VolumeGrid/SfxSlider").value = 0.65
@@ -76,6 +88,11 @@ func _test_options_reach_preferences() -> void:
 	options.get_node("%InvertY").button_pressed = true
 	options.get_node("%Fullscreen").button_pressed = true
 	options.get_node("%Vsync").button_pressed = false
+	options.get_node("%PresetEpic").button_pressed = true
+	await process_frame
+	options.get_node("%Msaa8x").button_pressed = true
+	options.get_node("%ShadowQualityHigh").button_pressed = true
+	options.get_node("%SettingsGrid").get_node("ShadowDistanceSlider").value = 95.0
 	options.free()
 	await process_frame
 	var reloaded := PlayerPreferences.new(_wiring_path)
@@ -91,6 +108,11 @@ func _test_options_reach_preferences() -> void:
 	_check(reloaded.read(&"vsync") == false, "Gráficos stores vsync off")
 	_check(reloaded.read(&"subtitles") == false, "Accesibilidad stores the subtitles")
 	_check(reloaded.read(&"reduce_motion") == true, "Accesibilidad stores Animaciones off as reduce_motion true")
+	_check(reloaded.read(&"msaa") == 3, "Gráficos stores the MSAA level")
+	_check(is_equal_approx(reloaded.read(&"shadow_distance"), 95.0), "Gráficos stores the shadow distance")
+	_check(reloaded.read(&"shadow_quality") == 2, "Gráficos stores the shadow quality")
+	_check(reloaded.read(&"quality_preset") == PlayerPreferences.CUSTOM_PRESET, "moving a knob stores the custom preset")
+	_check(reloaded.read(&"render_scale") is float, "Gráficos keeps the render scale as a float")
 
 
 func _remove(path: String) -> void:
