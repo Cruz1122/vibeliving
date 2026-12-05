@@ -12,6 +12,7 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_arena_levels_and_caps()
+	await _test_arena_dressing_and_effects()
 	await _test_orbit_levels_and_evolution()
 	await _test_fog_levels_and_caps()
 	await create_timer(0.2).timeout
@@ -85,6 +86,65 @@ func _test_arena_levels_and_caps() -> void:
 	arena._invincible = 0.0
 	arena.step(0.016, Vector2.ZERO)
 	_check(not arena.result.is_empty() and arena.get_active_enemies() == 0 and arena.get_active_shots() == 0, "defeat freezes a cleared arena, not frozen attackers")
+	screen.set_session_active(false)
+	screen.get_parent().free()
+	await process_frame
+
+
+func _test_arena_dressing_and_effects() -> void:
+	var screen: Control = await _screen()
+	var picker := screen.find_child("Cartridges", true, false) as OptionButton
+	picker.select(1)
+	screen.set_session_active(true)
+	var arena = screen._arena
+	var arena_nodes: int = arena.get_child_count()
+	_check(arena.get_banner_text().contains("OLEADA 1"), "wave 1 shows its banner: %s" % arena.get_banner_text())
+	var hero_parts := 0
+	for child in arena._hero_body.get_children():
+		if child is MeshInstance3D:
+			hero_parts += 1
+	_check(hero_parts >= 12 and arena._cape.visible and arena._staff_crystal.visible and arena._aura_ring.visible,
+		"the hero silhouette has shoulders, cape, focus and a team ring (%d parts)" % hero_parts)
+	arena._spawn_timer = 1.0e9
+	arena._clear_pools()
+	# 0 = grunt, 1 = caster, 2 = brute.
+	var grunt: int = arena._spawn_enemy(Vector3(-1.0, 0, 0), 2, 0.0, 0)
+	var caster: int = arena._spawn_enemy(Vector3(0.0, 0, 2.0), 2, 0.0, 1)
+	var brute: int = arena._spawn_enemy(Vector3(2.0, 0, 0), 2, 0.0, 2)
+	_check(arena.get_enemy_kind(grunt) == 0 and arena.get_enemy_kind(caster) == 1 and arena.get_enemy_kind(brute) == 2,
+		"grunt, caster and brute spawn as different silhouettes")
+	_check(arena._enemy_kind_groups[grunt * 3].visible and not arena._enemy_kind_groups[grunt * 3 + 1].visible,
+		"each enemy shows only its own silhouette")
+	_check(arena._enemy_bars[brute].visible and absf(arena._enemy_bar_fills[brute].scale.x - 1.0) < 0.01,
+		"enemy health bars start full")
+	arena._attack_timer = 0.0
+	arena._auto_attack(0.0)
+	arena.step(0.04, Vector2.ZERO)
+	arena.step(0.04, Vector2.ZERO)
+	_check(arena._enemy_hp[grunt] == 1, "a pulse hit damages the grunt (%d hp)" % arena._enemy_hp[grunt])
+	_check(absf(arena._enemy_bar_fills[grunt].scale.x - 0.5) < 0.02,
+		"the grunt health bar shrinks with the hit (%.2f)" % arena._enemy_bar_fills[grunt].scale.x)
+	_check(_active_count(arena._trail_active) > 0, "the pulse leaves a pooled trail")
+	_check(_active_count(arena._flash_active) > 0, "the impact leaves a pooled flash")
+	arena._enemy_hp[grunt] = 1
+	arena._update_bar(grunt)
+	arena._attack_timer = 0.0
+	arena._auto_attack(0.0)
+	arena.step(0.04, Vector2.ZERO)
+	arena.step(0.04, Vector2.ZERO)
+	_check(arena.get_enemy_kind(grunt) == -1 and _active_count(arena._pop_active) > 0,
+		"a kill pops into a pooled burst")
+	arena._level_kills = arena.quota()
+	arena.step(0.016, Vector2.ZERO)
+	_check(arena.get_level() == 2, "clearing wave 1 reaches level 2")
+	_check(arena.get_banner_text().contains("NIVEL 2") and arena.get_banner_text().contains(arena._last_power_up),
+		"the level-up banner names the random power-up: %s" % arena.get_banner_text())
+	arena._level = 5
+	arena._level_kills = arena.quota()
+	arena.step(0.016, Vector2.ZERO)
+	_check(arena.is_victory() and arena.get_banner_text().contains("ARENA CONQUISTADA"),
+		"level 5 ends on a clear victory banner: %s" % arena.get_banner_text())
+	_check(arena.get_child_count() == arena_nodes, "dressing and effects create no nodes (%d)" % arena.get_child_count())
 	screen.set_session_active(false)
 	screen.get_parent().free()
 	await process_frame
@@ -190,3 +250,10 @@ func _check(condition: bool, label: String) -> void:
 	if not condition:
 		_failures += 1
 		print("  FAIL ", label)
+
+
+func _active_count(flags: PackedByteArray) -> int:
+	var total := 0
+	for i in flags.size():
+		total += flags[i]
+	return total
