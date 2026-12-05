@@ -29,6 +29,7 @@ func _check_profile() -> void:
 		profile.free()
 		return
 	var environment := environment_node.environment
+	_assert(profile.has_method(&"bind_clock"), "the profile binds the session clock")
 	_assert(environment.tonemap_mode == Environment.TONE_MAPPER_ACES, "the environment uses ACES tonemapping")
 	_assert(environment.adjustment_enabled, "the environment enables adjustments")
 	_assert(environment.adjustment_saturation > 1.0, "the environment raises saturation")

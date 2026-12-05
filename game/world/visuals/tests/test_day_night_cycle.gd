@@ -62,7 +62,7 @@ func _run() -> void:
 	_check_local_resources()
 	_check_phase_contrast(cycle, sun, moon, environment, sky_material)
 	_check_continuous_motion(cycle, sky_material)
-	_check_clock_binding(cycle, sun)
+	_check_clock_binding(cycle, sun, profile)
 
 	profile.queue_free()
 	await process_frame
@@ -156,10 +156,11 @@ func _check_continuous_motion(cycle: DayNightCycle, sky_material: ShaderMaterial
 		"the cycle stores the continuous hour")
 
 
-func _check_clock_binding(cycle: DayNightCycle, sun: DirectionalLight3D) -> void:
+func _check_clock_binding(cycle: DayNightCycle, sun: DirectionalLight3D, profile: Node) -> void:
 	var clock: GameClock = GameClockScript.new()
 	_assert(clock.from_save({"day": 1, "elapsed": NOON_ELAPSED}), "the test clock reads noon")
-	cycle.bind_clock(clock)
+	_assert(profile.has_method(&"bind_clock"), "the profile exposes the clock binding")
+	profile.bind_clock(clock)
 	_assert(is_equal_approx(cycle.get_time_of_day(), NOON_HOUR), "binding applies the clock hour")
 	var noon_energy := sun.light_energy
 

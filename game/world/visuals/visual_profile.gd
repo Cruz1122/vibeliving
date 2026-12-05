@@ -24,6 +24,14 @@ func _ready() -> void:
 		queue_free()
 
 
+## Makes the profile's day/night cycle follow [param clock]. The composition
+## root binds the live profile; a duplicate profile frees itself in `_ready()`.
+func bind_clock(clock: GameClock) -> void:
+	var cycle := get_node_or_null(^"DayNightCycle")
+	if cycle != null:
+		cycle.bind_clock(clock)
+
+
 ## The oldest live profile owns the look. Creation order is stable even when two
 ## profiles enter the tree in the same frame, and queued nodes are skipped so a
 ## replacement in the same frame is not left without a profile.
