@@ -14,9 +14,12 @@ day/night cycle, so every mounted world gets the same palette.
 | `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent and two procedural star layers. The visible uniforms follow every rendered frame; the radiance cubemap is 32 px. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |
+| `grass_blade.gdshader` | Lit, wind-animated grass blade: tapered geometry bends with `TIME`, fades by shrinking into its root, and reads an upward normal so both ribbon faces stay green. |
+| `grass_field.gd` | Deterministic `MultiMeshInstance3D` grass field built from procedural 3-blade tufts, rectangular/disc patches and rectangle/disc/ring exclusions. One draw call for the whole lawn. |
 | `positioned_multimesh.gd` | Fills a MultiMesh from world-space positions. Used by the street lamp blobs and halos (one draw call each). |
 | `tests/test_visual_profile.gd` | Headless structure, budget-guard and singleton checks. |
 | `tests/test_day_night_cycle.gd` | Headless phase, continuity, clock-binding and resource-isolation checks. |
+| `tests/test_grass_field.gd` | Headless blade count, volume, placement/exclusion, shader, determinism and map-integration checks. |
 
 ## Renderer contract
 
@@ -99,11 +102,34 @@ writes it to both the sun and the moon. The profile default is 100 m, which
 reaches the far side of the street map. Graphics presets should call it on the
 live profile (group `vibeliving_visual_profile`).
 
+## Volumetric grass
+
+The playtest map adds one `GrassField` over the lawn planes: the roundabout
+island (disc `r = 6.9 m`, 14 tufts/m²), the four corner lots (2.2/m²) and a
+2.5 m band along every inner sidewalk (9/m²). That is **14,578 tufts /
+43,734 blades in one MultiMesh and one draw call**; grass does not enter the
+shadow pass (`cast_shadow = OFF`). The roundabout roadway is an annulus
+exclusion (`7.4 m < r < 16.6 m`), so the island keeps its grass, the lots start
+outside the ring, and no blade grows on the road. Rectangular exclusions cover
+the shops, offices, house, displays and parking lot.
+
+`grass_blade.gdshader` is a lit spatial shader: the scene sun/moon lights it,
+two overlapping sine waves bend the tips with `TIME`, and camera distance fades
+a tuft by shrinking it into its root instead of alpha-blending it. The fade
+range defaults to 28–48 m. The whole field uses three blades per tuft, a
+deterministic `tuft_seed`, and `cull_disabled` so blades read from both sides.
+
+`MultiMesh.get_instance_transform()` reads through the RenderingServer and
+returns identity under the headless dummy renderer, so `GrassField` keeps a
+CPU-side copy (`get_tuft_transform()` / `get_tuft_color()`) for tests and
+capture tools.
+
 ## Verification
 
 ```sh
 godot --headless --path . -s res://game/world/visuals/tests/test_visual_profile.gd
 godot --headless --path . -s res://game/world/visuals/tests/test_day_night_cycle.gd
+godot --headless --path . -s res://game/world/visuals/tests/test_grass_field.gd
 python3 tools/validate_structure.py
 python3 tools/validate_godot.py
 ```
