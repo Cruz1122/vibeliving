@@ -14,6 +14,8 @@ var _wardrobe_page := 0
 var _wardrobe_items: Node3D
 var _wardrobe_label: Label3D
 var _waste_spot: Marker3D
+var _waste_console_id := 0
+var _waste_batched_console_id := 0
 var _waste_rebatch_queued := false
 
 
@@ -82,17 +84,42 @@ func _watch_waste_station() -> void:
 	_waste_spot = find_child("WasteStationSpot", true, false) as Marker3D
 	if _waste_spot == null:
 		return
-	_waste_spot.child_entered_tree.connect(_on_waste_spot_child_changed)
-	_waste_spot.child_exiting_tree.connect(_on_waste_spot_child_changed)
+	_waste_spot.child_entered_tree.connect(_on_waste_spot_child_added)
+	_waste_spot.child_exiting_tree.connect(_on_waste_spot_child_removed)
+	_waste_console_id = _find_waste_console_id()
 	_queue_waste_rebatch()
 
 
-func _on_waste_spot_child_changed(child: Node) -> void:
-	# Only the session's WorldInteractable console (an Area3D) changes what the
-	# spot holds. The batch holder and the meshes the batch frees are not.
+func _on_waste_spot_child_added(child: Node) -> void:
 	if not (child is Area3D):
 		return
+	_waste_console_id = child.get_instance_id()
 	_queue_waste_rebatch()
+
+
+func _on_waste_spot_child_removed(child: Node) -> void:
+	if not (child is Area3D) or child.get_instance_id() != _waste_console_id:
+		return
+	_waste_console_id = 0
+	_queue_waste_rebatch()
+
+
+func _find_waste_console_id() -> int:
+	if not is_instance_valid(_waste_spot):
+		return 0
+	for child in _waste_spot.get_children():
+		if child is Area3D:
+			return child.get_instance_id()
+	return 0
+
+
+func _waste_batch() -> Node:
+	if not is_instance_valid(_waste_spot):
+		return null
+	for child in _waste_spot.get_children():
+		if String(child.name).begins_with("StaticBatches"):
+			return child
+	return null
 
 
 func _queue_waste_rebatch() -> void:
@@ -106,11 +133,18 @@ func _rebatch_waste_station() -> void:
 	_waste_rebatch_queued = false
 	if not is_inside_tree() or not is_instance_valid(_waste_spot):
 		return
-	for child in _waste_spot.get_children():
-		if String(child.name).begins_with("StaticBatches"):
-			_waste_spot.remove_child(child)
-			child.queue_free()
+	var console_id := _find_waste_console_id()
+	if console_id == _waste_batched_console_id and _waste_batch() != null:
+		return
+	var old_batch := _waste_batch()
+	if old_batch != null:
+		_waste_spot.remove_child(old_batch)
+		old_batch.queue_free()
+	_waste_batched_console_id = 0
+	if console_id == 0:
+		return
 	StaticMeshBatcher.batch(_waste_spot, {"cell_size": 0.0})
+	_waste_batched_console_id = console_id
 
 
 ## The playtest camera sees the whole street from inside the house. Two shadow

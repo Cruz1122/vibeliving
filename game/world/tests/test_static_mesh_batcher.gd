@@ -154,9 +154,9 @@ func _mesh_named(parent: Node, prefix: String) -> MeshInstance3D:
 	return null
 
 
-func _node_script() -> GDScript:
+func _node_script(base: String = "Node3D") -> GDScript:
 	var script := GDScript.new()
-	script.source_code = "extends Node3D\n"
+	script.source_code = "extends %s\n" % base
 	script.reload()
 	return script
 
@@ -187,12 +187,16 @@ func _test_playtest_map_survives_batching() -> void:
 	var spot := map.get_node(^"House/Furniture/ConsoleStand/WasteStationSpot") as Marker3D
 	var console := Area3D.new()
 	console.name = "TestWasteConsole"
+	console.set_script(_node_script("Area3D"))
+	var console_holder := Node3D.new()
+	console_holder.name = "ConsoleModel"
+	console.add_child(console_holder)
 	var console_mesh := MeshInstance3D.new()
 	console_mesh.name = "ConsoleMesh"
 	var box := BoxMesh.new()
 	box.material = _material()
 	console_mesh.mesh = box
-	console.add_child(console_mesh)
+	console_holder.add_child(console_mesh)
 	spot.add_child(console)
 	for _frame in 3:
 		await process_frame

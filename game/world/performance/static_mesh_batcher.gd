@@ -22,7 +22,8 @@ extends RefCounted
 ## children (for example a desk that owns a laptop): those are merged unless the
 ## scripted node's name is in [code]excluded_names[/code].
 ##
-## Call it once, after the scene has finished assembling itself:
+## Call it once with a container (not a [MeshInstance3D]), after the scene has
+## finished assembling itself:
 ## [codeblock]
 ## var stats := StaticMeshBatcher.batch(map_root, {"excluded_names": [&"WardrobeItems"]})
 ## [/codeblock]
@@ -51,7 +52,7 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 		STAT_SHADOW_BATCHES: 0,
 		STAT_COLLISIONS_MOVED: 0,
 	}
-	if root == null or not root.is_inside_tree():
+	if root == null or not root.is_inside_tree() or root is MeshInstance3D:
 		return stats
 
 	var cell_size := float(options.get("cell_size", DEFAULT_CELL_SIZE))
@@ -237,6 +238,10 @@ static func _is_eligible(mesh: MeshInstance3D) -> bool:
 	if mesh.global_transform.basis.determinant() <= 0.0:
 		return false
 	for child in mesh.get_children():
+		# A scripted child (a WorldInteractable Area3D, a moving collider) relies on
+		# its parent/path; never reparent it into a batch.
+		if child.get_script() != null:
+			return false
 		if not (child is CollisionObject3D or child is MeshInstance3D):
 			return false
 	for surface in mesh.mesh.get_surface_count():
