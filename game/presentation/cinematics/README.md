@@ -21,7 +21,7 @@ GDD 1.1.0: §3.2.1, §3.2.3, Tabla 25 (S10, S11), fig. 8 (p. 29-30), arte p. 40-
 | `tests/test_intro_cinematic.gd` | Pruebas headless de la introducción. |
 | `aserrador_cinematic.tscn` | **Pública.** Cuento S04 «Que pase el aserrador» (#184). Ver abajo. |
 | `scripts/aserrador_stage.gd` | Interno: decorados 3D del cuento. **Extiende `intro_stage.gd`** por los mismos ganchos. |
-| `scripts/aserrador_script_stub.gd` | **Stub** con una **copia** del texto de `aserrador_story_script.tres` de la PR #214. Solo playground y pruebas. |
+| `scripts/aserrador_script_stub.gd` | **Stub** con las 35 frases literales del cuento, una por plano. Solo playground y pruebas. |
 | `tests/test_aserrador_cinematic.gd` | Pruebas headless del cuento. |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/cinematics/cinematics_playground.tscn`
@@ -136,11 +136,9 @@ Parámetros provisionales: `line_seconds = 6.0`, `fade_seconds = 0.35`, `final_f
 
 ## Cuento S04 «Que pase el aserrador» (#184, `aserrador_cinematic.tscn`)
 
-GDD 1.1.0: Tabla 25 (S04), §3.2.1. Requisito: NAR-007. Guion: `game/content/narrative/aserrador_story_script.tres` (#194, PR #214, ya en `dev`), copiado en `scripts/aserrador_script_stub.gd` para el playground y las pruebas (la copia es idéntica al guion real a 3/12; `presentation/` no puede referenciar `content/`, así que si R5 cambia el texto hay que actualizar la copia a mano); R1 le pasa el real a `play_cinematic()`.
+GDD 1.1.0: Tabla 25 (S04), §3.2.1. Requisito: NAR-007. La cinemática es **fiel al cuento de Jesús del Corral** (dominio público; el usuario confirmó el permiso para uso interno, 5/12): la trama, los personajes y el orden son los del texto, y cada subtítulo es un **fragmento literal** del cuento (se acorta solo eligiendo fragmentos, sin reescribir). Las 35 frases están en `scripts/aserrador_script_stub.gd` (playground y pruebas); la prueba las lleva embebidas y comprueba orden y número. **Pendiente (R5):** `game/content/narrative/aserrador_story_script.tres` aún tiene el guion anterior de 10 frases originales; para que el juego muestre esta versión, R5 debe copiar las 35 frases del stub (una por plano de `beat_shots`) y `estimated_duration_seconds = 165`. `presentation/` no puede referenciar `content/`.
 
-**Derechos del cuento (#150, OQ-49 / REL-007).** El cuento es de Jesús del Corral. #150 lo dejó registrado en `docs/qa/rights_and_licenses_registry.md` (§5) como **«Pendiente de verificación»**: el año de primera publicación y el estado de derechos siguen abiertos hasta que una persona los verifique. La regla obligatoria es contar solo el motivo (alguien afirma dominar un oficio, recibe la oportunidad y aprende sobre la marcha) con palabras 100 % originales del equipo, sin citar ni reproducir el texto del cuento ni las ilustraciones de la edición del Ministerio de Cultura. Esta escena la cumple: los diez subtítulos son palabras originales de R5 (revisadas el 3/12 contra el texto de la edición: ninguna frase compartida, ni el escenario ni los personajes del cuento), no se muestra el título como cita y los decorados son 3D low poly propios. **No distribuir el juego públicamente con esta escena hasta que #150 cierre la verificación de derechos.**
-
-Mismo script que la introducción (`story_cinematic.gd`) y la misma técnica 3D low poly, sin partículas (el aserrín son montoncitos estáticos). Los subtítulos son las palabras **originales** del guion de R5: la vista no cita el cuento ni pinta su título; en los decorados solo hay palabras genéricas («TALLER», «Se busca personal», «Ser mi propio jefe») y la reunión de la mañana («Crews · Reunión con cliente · 9:00 · El Aserrador»).
+Mismo script que la introducción (`story_cinematic.gd`) y la misma técnica 3D low poly, sin partículas (el aserrín y el humo son cajitas low poly animadas). Los decorados no pintan ninguna palabra: el cuento lo cuentan solo los subtítulos.
 
 Novedades de `story_cinematic.gd` (la introducción no las usa y no cambia):
 
@@ -151,27 +149,23 @@ Novedades de `story_cinematic.gd` (la introducción no las usa y no cambia):
 | Export | `play_once: bool` | `true` en el cuento: un segundo `play_cinematic` devuelve `false`. |
 | Métodos | `has_played()`, `set_already_played(value)` | R1 restaura el estado al cargar una partida (#154: la escena sale una sola vez por partida). |
 
-Planos (`beat_shots`):
+Decorados y planos (`beat_shots`, en el orden del cuento):
 
-1. `bedroom_night:0` — de noche, sentado al borde de la cama, mira la luna: recuerda la historia.
-2. `tale_road:0` — el hombre del cuento (sombrero de paja) camina (`Caminar`) hacia un taller con un cartel «Se busca personal».
-3. `tale_workshop:0` — dentro del taller, el dueño le habla; él escucha.
-4. `tale_workshop:1` — él responde muy seguro; el dueño se cruza de brazos.
-5. `tale_workshop:2` — el dueño lo manda al patio con el brazo; él asiente.
-6. `tale_yard:0` — en el patio mira cómo serruchan los demás.
-7. `tale_yard:1` — serrucha torpe, a golpes irregulares, corrigiendo el ritmo.
-8. `tale_yard:2` — al atardecer ya serrucha parejo y crece su pila de tablas.
-9. `bedroom_morning:0` — despierta y se estira en la cama.
-10. `bedroom_morning:1` — en el escritorio, el portátil con la reunión con el cliente y El Aserrador.
+| Decorado | Planos | Qué pasa | Modelos (id) |
+|---|---|---|---|
+| `cauca_hacienda` | 0-1 | El narrador funda la hacienda junto al Cauca; Simón Pérez, su mayordomo | `tale_owner`, `tale_newcomer` |
+| `hacienda_porch` | 0-1 (y 2 al final) | Sábado en la noche en el corredor: las veinte tablas, «Esas se las asierro…», «Divinamente…»; al final Simón fuma y mira al techo | `tale_owner`, `tale_newcomer` |
+| `war_camp` | 0-1 | Guerra del 85, llanos de Ayapel: los dos centinelas desertan por la cañada (`Caminar`) | `tale_newcomer`, `tale_indio` |
+| `montana` | 0 | Cuatro días entre bosques y chontas (`Caminar`) | `tale_newcomer`, `tale_indio` |
+| `rio_nus` | 0-5 | La tarabita del Nus: «Compadre…», el encargado, «yo soy aserrador», «apenas soy peón», el cajón y «¡Que pase el aserrador!», la despedida del indio | `tale_newcomer`, `tale_indio`, `tale_ferryman` |
+| `mina_conde` | 0-1 | El trato de los doce reales con el Conde | `tale_newcomer`, `tale_count` |
+| `cocina` | 0-1 | La cocina de peones y su perro | `tale_newcomer` |
+| `conde_noche` | 0-2 | La casa del Conde de noche: tabaco, tiple, trovas, la señora y los dos niños | `tale_newcomer`, `tale_lady`, `tale_child` |
+| `monte_comino` | 0-1 | Señalar árboles de comino; Simón pasa el día en el río fumando y lavando | `tale_newcomer`, `tale_sawyer` |
+| `tumba` | 0 | La tumba de árboles con cinco peones | `tale_newcomer`, `tale_peon` |
+| `aserradero` | 0-6 | El andamio de tres con veinte, «¿abajo o de arriba?», el aserrín, la caída, «patas arriba», el trato de los dos reales, el año de aserrador principal | `tale_newcomer`, `tale_sawyer` |
+| `sopetran` | 0-1 | La casa en Sopetrán y los quince bueyes marcados con un serrucho | `tale_newcomer` |
 
-| Plano | Modelos (id) | Animación |
-|---|---|---|
-| `bedroom_night` | `protagonist` (sentado), `computer_desk`, `laptop`, `desk_lamp`, `floor_lamp`, `small_plant` | Mirar arriba |
-| `tale_road` | `tale_newcomer` | `Caminar` |
-| `tale_workshop` | `tale_newcomer`, `tale_owner` | Hablar, escuchar, brazos cruzados, señalar, asentir |
-| `tale_yard` | `tale_newcomer`, `tale_worker_1`, `tale_worker_2` | Mirar, serruchar torpe, serruchar |
-| `bedroom_morning` | `protagonist`, `computer_desk`, `office_chair`, `laptop`, `desk_lamp`, `floor_lamp`, `small_plant` | Estirarse, teclear |
+La gente del cuento no tiene modelos propios de R3: el playground inyecta personajes de R3 (ver `scripts/model_library_stub.gd`) y la escena añade sombreros, la ruana del indio y los objetos (fusiles, machete, hachas, tiple, tabaco, serrucho grande). El protagonista del juego no aparece: el marco es el del propio cuento (Simón le cuenta al narrador).
 
-La gente del cuento no tiene modelos propios de R3: el playground inyecta `employee_m1` (el hombre), `employee_m2` (el dueño), `employee_f2` y `employee_f1` (los aserradores) con sus colores; la escena solo añade el sombrero de paja del hombre y los serruchos. **Pendiente (R1/R3/R5):** si se quieren personajes propios del cuento, R3 da modelos con esos ids. El exjefe no aparece.
-
-Parámetros provisionales: los mismos que la introducción; el guion dura 58 s (10 × 6 + 1 = 61 s escalados).
+Parámetros provisionales: los mismos que la introducción; el guion dura 165 s (35 planos de unos 4,7 s; Enter/Espacio avanza).
