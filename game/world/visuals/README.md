@@ -74,12 +74,16 @@ gave these medians:
 | `p95_frame_ms` | 9.03 | **6.03** |
 | `avg_draw_calls` | 1183.7 | **1088.0** |
 
-On the final integrated branch (visual profile + static batcher + the HUD aura
-without its screen read), the final 20 s run was **249.7 avg / 122.5 1% low /
-316 draw calls**. Three runs ranged 226-341 avg and 115.8-145.8 1% low; report
-the pair, not a single peak. A controlled A/B that disables the
-nested viewports (so only the world profile changes) also favoured this branch:
-`avg 214.6 / p50 3.83 / p95 8.35` versus `175.1 / 4.91 / 9.88`.
+The table above is the profile-only A/B. On the final integrated branch
+(visual profile + static batcher + the HUD aura with a discarded transparent
+center, grade overlay removed), two 20 s runs at 1920x1080 gave **345.12 avg /
+132.26 1% low** and **321.46 / 137.76**, with **315 draw calls** each. The
+target is `avg >= 144` and `1% low >= 120`; report the pair, not a single peak.
+The p99 tail is still ~7.3-7.6 ms, so a 143.88 Hz VSync frame can occasionally
+miss its 6.95 ms budget; that is a non-blocking tail, not the chosen metric.
+A controlled A/B that disables the nested viewports (so only the world profile
+changes) also favoured this branch: `avg 214.6 / p50 3.83 / p95 8.35` versus
+`175.1 / 4.91 / 9.88`.
 
 Glow probe on the same benchmark: enabled at intensity 0.5 it raised draw calls
 `1462 -> 1979` and dropped `avg_fps` to `136.6` (`p50 7.01 ms`). That is the
