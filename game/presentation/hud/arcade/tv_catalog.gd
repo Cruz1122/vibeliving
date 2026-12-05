@@ -3,7 +3,7 @@ extends Control
 signal selected(index: int)
 
 const TITLES := ["Taco Runner", "Pulso Verde", "Órbita Neón", "Paso de Niebla"]
-const TYPES := ["CORREDOR", "SUPERVIVENCIA", "PLATAFORMAS 3D", "AVENTURA"]
+const TYPES := ["CORREDOR", "ARENA ISO 3D", "PLATAFORMAS 3D", "AVENTURA"]
 const COLORS := [Color("f2ad53"), Color("8de771"), Color("61cbff"), Color("aeb5e8")]
 var index := 0
 
