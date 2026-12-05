@@ -9,6 +9,7 @@ extends Button
 signal opened(app_id: StringName)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const CREWS := Color(0.357, 0.373, 0.78)  # 5B5FC7, the Crews icon violet
 const CHATEO := Color(0.13, 0.72, 0.79)   # 22B8C9, the Mensajes icon
 const HEIGHT := 96.0
@@ -43,7 +44,7 @@ func _ready() -> void:
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 14
 	row.offset_right = -14
-	row.add_theme_constant_override(&"separation", 12)
+	row.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
 	var icon := PanelContainer.new()
@@ -53,15 +54,15 @@ func _ready() -> void:
 	var icon_box := StyleBoxFlat.new()
 	_icon_box = icon_box
 	icon_box.bg_color = CREWS
-	icon_box.set_corner_radius_all(14)
-	icon_box.set_border_width_all(3)
+	icon_box.set_corner_radius_all(UiTokens.RADIUS_L)
+	icon_box.set_border_width_all(UiTokens.BORDER)
 	icon_box.border_color = Palette.OUTLINE
 	icon.add_theme_stylebox_override(&"panel", icon_box)
 	var letter := Label.new()
 	_letter = letter
 	letter.text = "C"
 	letter.theme_type_variation = &"BoldLabel"
-	letter.add_theme_font_size_override(&"font_size", 28)
+	letter.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
 	letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	icon.add_child(letter)
@@ -74,11 +75,11 @@ func _ready() -> void:
 	row.add_child(texts)
 	_title = Label.new()
 	_title.theme_type_variation = &"BoldLabel"
-	_title.add_theme_font_size_override(&"font_size", 22)
+	_title.add_theme_font_size_override(&"font_size", UiTokens.BODY)
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	texts.add_child(_title)
 	_body = Label.new()
-	_body.add_theme_font_size_override(&"font_size", 19)
+	_body.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
 	_body.add_theme_color_override(&"font_color", Palette.TEXT_MUTED)
 	_body.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	texts.add_child(_body)
@@ -151,9 +152,9 @@ func _on_pressed() -> void:
 func _box(bg: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = bg
-	box.set_corner_radius_all(20)
+	box.set_corner_radius_all(UiTokens.RADIUS_L)
 	# Shared palette of 2/12: panel border, no yellow, a soft shadow.
-	box.set_border_width_all(2)
+	box.set_border_width_all(UiTokens.BORDER)
 	box.border_color = Palette.PANEL_BORDER
 	box.shadow_color = Color(0, 0, 0, 0.25)
 	box.shadow_size = 6
