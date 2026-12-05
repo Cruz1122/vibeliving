@@ -11,17 +11,17 @@ shader = ExtResource("3_spot")
 content_margin_left = 24.0
 content_margin_top = 16.0
 content_margin_right = 24.0
-content_margin_bottom = 18.0
+content_margin_bottom = 16.0
 bg_color = Color(0.106, 0.106, 0.141, 0.92)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.235, 0.204, 0.302, 1)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_right = 14
-corner_radius_bottom_left = 14
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
 
 [node name="TutorialHelp" type="Control"]
 layout_mode = 3
@@ -65,21 +65,27 @@ theme_override_styles/panel = SubResource("card")
 [node name="Stack" type="VBoxContainer" parent="Card"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
-[node name="Badge" type="Label" parent="Card/Stack"]
+[node name="BadgeChip" type="PanelContainer" parent="Card/Stack"]
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_type_variation = &"Chip"
+
+[node name="Badge" type="Label" parent="Card/Stack/BadgeChip"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 text = "Paso 1 de 9"
 
 [node name="Title" type="Label" parent="Card/Stack"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 28
 autowrap_mode = 3
 
 [node name="Body" type="Label" parent="Card/Stack"]

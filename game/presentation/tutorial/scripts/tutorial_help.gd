@@ -463,7 +463,7 @@ func _place_card() -> void:
 	var bounds := Rect2(Vector2.ZERO, size).grow(-screen_margin)
 	_arrow.clear()
 	if _holes.is_empty():
-		_card.position = _default_position(card_size, bounds) + Vector2(0, _slide)
+		_card.position = _clamp_into(_default_position(card_size, bounds) + Vector2(0, _slide), card_size, bounds)
 		return
 	var gap: float = (arrow_size + 6.0) * _ui_scale + pulse_px * _ui_scale
 	# First around all the highlighted elements together (with their labels), then
@@ -495,7 +495,9 @@ func _place_card() -> void:
 			anchor = anchors[anchors.size() - 1]
 			chosen = _sides_by_space(anchor, bounds)[0]
 			pos = _clamp_into(_side_position(chosen, anchor, card_size, gap), card_size, bounds)
-	_card.position = pos + _slide_vector(chosen)
+	# Never outside the screen (pasos 3, 4 y 8 se cortaban por la izquierda): the
+	# final position, slide included, is clamped into the margins.
+	_card.position = _clamp_into(pos + _slide_vector(chosen), card_size, bounds)
 	if chosen != &"":
 		# The arrow points at the first element (the main one).
 		_arrow = _arrow_points(chosen, Rect2(_card.position, card_size), _holes[0])
