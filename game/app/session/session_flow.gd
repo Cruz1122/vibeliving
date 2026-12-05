@@ -12,6 +12,7 @@ const COMPUTER := preload("res://game/presentation/computer/computer_screen.tscn
 const STATION := preload("res://game/world/placement/office_station.tscn")
 const PLAYER := preload("res://game/app/player/fps_controller.tscn")
 const VIEWMODEL := preload("res://game/world/first_person/viewmodel.tscn")
+const SUN_GLARE := preload("res://game/presentation/hud/sun_glare.tscn")
 const WASTE_SCREEN := preload("res://game/presentation/hud/waste_station_screen.tscn")
 const WASTE_MODEL := preload("res://game/presentation/_models/products/waste_station.glb")
 const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
@@ -76,7 +77,9 @@ var _room: StringName
 var _team: TeamBinding
 var _audio: Node
 var _viewmodel: CanvasLayer
+var _sun_glare: CanvasLayer
 var _day_night: Node = null
+var _day_night_cycle: Node = null
 var _waste_screen: Control
 var _waste_console: WorldInteractable
 var _placing_station: WorldInteractable
@@ -224,8 +227,14 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 
 func _process(delta: float) -> void:
+	var running := _view == View.WORLD and is_instance_valid(_player) \
+		and _player.is_running() and not is_instance_valid(_placing_station)
 	if is_instance_valid(_viewmodel):
-		_viewmodel.set_running(_view == View.WORLD and _player.is_running() and not is_instance_valid(_placing_station))
+		_viewmodel.set_running(running)
+	if is_instance_valid(_player):
+		_player.set_run_fov_active(running)
+	_sync_player_lighting()
+	_sync_sun_glare(delta)
 	if _scrolltok:
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta)
 	if physical_displays and _view == View.PHONE and (_scrolltok or _scrolltok_focus > 0.0):
@@ -419,6 +428,9 @@ func _mount_world() -> void:
 	_viewmodel.hide()
 	_viewmodel.action_finished.connect(_on_viewmodel_action)
 	_viewmodel.throw_finished.connect(_on_viewmodel_throw_finished)
+	_sun_glare = SUN_GLARE.instantiate()
+	app.presentation_mount.add_child(_sun_glare)
+	_sun_glare.hide()
 	_audio.bind_avatar(_player)
 	_player.global_transform = (_world.get_node("Spawn") as Marker3D).global_transform
 	_player.velocity = Vector3.ZERO
@@ -436,8 +448,32 @@ func _bind_day_night_clock() -> void:
 			continue
 		if node.has_method(&"bind_clock"):
 			_day_night = node
+			_day_night_cycle = node.get_node_or_null(^"DayNightCycle")
+			if _day_night_cycle == null and node.has_method(&"play_sunrise_transition"):
+				_day_night_cycle = node
 			node.bind_clock(session.clock)
 			return
+
+
+## The viewmodel renders in its own World3D, so it cannot see the world sun or
+## ambient. Copy them every frame; the viewmodel blends the 2 Hz sky steps.
+func _sync_player_lighting() -> void:
+	if not is_instance_valid(_viewmodel) or not is_instance_valid(_day_night):
+		return
+	_viewmodel.follow_visual_profile(_day_night)
+
+
+## The glare reads the same sky uniforms that draw the sun disk, so its screen
+## position matches the visible sun. It only runs in the world view, and the
+## room state hard-gates interiors before the physics ray does the rest.
+func _sync_sun_glare(delta: float) -> void:
+	if not is_instance_valid(_sun_glare):
+		return
+	var active := _view == View.WORLD and is_instance_valid(_player_camera) and is_instance_valid(_day_night)
+	_sun_glare.visible = active
+	if not active:
+		return
+	_sun_glare.update_from_profile(_player_camera, _day_night, _room != &"", delta)
 
 
 func _save_volume(channel: StringName, value: float) -> void:
@@ -542,6 +578,15 @@ func _set_view(view: View) -> void:
 	if view != View.WORLD and is_instance_valid(_placing_station):
 		_finish_station_install()
 	_view = view
+	if view != View.WORLD and is_instance_valid(_player):
+		# A pause during a sprint must show the base FOV and let the options
+		# slider preview the configured value instead of the 1.10x boost.
+		_player.set_run_fov_active(false)
+		_player.set_field_of_view(clampf(_preferences.read(&"fov"), 60.0, 100.0))
+	if is_instance_valid(_sun_glare):
+		_sun_glare.visible = view == View.WORLD
+		if view != View.WORLD:
+			_sun_glare.reset()
 	if physical_displays:
 		_phone_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if view == View.PHONE else SubViewport.UPDATE_DISABLED
 		_tv_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if view == View.WASTE_STATION else SubViewport.UPDATE_DISABLED
@@ -650,9 +695,10 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			# The workday wakes at 08:00. If the player sleeps at night, show a
 			# short 04:00-08:00 sunrise so 06:00 is visible; sleeping during the
 			# day just wakes into the existing morning sky.
-			if (sleep_hour < 6.0 or sleep_hour >= 18.0) and is_instance_valid(_day_night) 					and _day_night.has_method(&"play_sunrise_transition"):
+			if (sleep_hour < 6.0 or sleep_hour >= 18.0) and is_instance_valid(_day_night_cycle) \
+					and _day_night_cycle.has_method(&"play_sunrise_transition"):
 				var dawn_from := minf(sleep_hour, 5.0) if sleep_hour < 6.0 else 4.0
-				_day_night.play_sunrise_transition(dawn_from, GameClock.WAKE_HOUR, 3.0)
+				_day_night_cycle.play_sunrise_transition(dawn_from, GameClock.WAKE_HOUR, 4.0)
 		&"computer":
 			_open_computer()
 		&"shop_d2":

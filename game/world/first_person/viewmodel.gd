@@ -28,6 +28,27 @@ const THROW_KEYS: Array[float] = [0.0, 0.14, 0.26, 0.42, THROW_LENGTH]
 ## the default one would leak it into every other instance of the model.
 const THROW_LIBRARY := &"throw"
 const THROW_CLIP := &"throw/throw"
+## The viewmodel lives in its own World3D, so the session copies the world
+## sun/moon and ambient here. The blend keeps the 2 Hz sky steps from popping.
+const LIGHTING_BLEND_RATE := 14.0
+const LIGHTING_SNAP_EPSILON := 0.0005
+const LIGHT_UP_FALLBACK := Vector3.BACK
+## Run cycle: 12 segments keep the wrist curves smooth at any refresh rate.
+## The loop seam repeats the first key so both value and slope are continuous.
+const RUN_LENGTH := 0.58
+const RUN_SEGMENTS := 12
+const RUN_SWING := 0.056
+const RUN_LIFT := 0.012
+const RUN_ALTERNATING_LIFT := 0.008
+const RUN_SWAY := 0.010
+const RUN_ROLL := 0.16
+const RUN_ENTER_FADE := 0.18
+const RUN_EXIT_FADE := 0.20
+## Critically damped-ish spring for the hand/item mount: no snap on a run toggle.
+const BOB_STIFFNESS := 120.0
+const BOB_DAMPING := 18.0
+const BOB_ITEM := Vector3(0.006, 0.007, 0.0)
+const BOB_HANDS := Vector3(0.0035, 0.0042, 0.0)
 
 @export var long_sleeves := false:
 	set(value):
@@ -38,6 +59,8 @@ const THROW_CLIP := &"throw/throw"
 @onready var _feed := $ScrollTok
 @onready var _foley := $Foley
 @onready var _focus_mask: ColorRect = $PhoneFocusMask
+@onready var _key_light: DirectionalLight3D = $Display/Viewport/KeyLight
+@onready var _environment: Environment = ($Display/Viewport/Lighting as WorldEnvironment).environment
 
 var _model: Node3D
 var _animation: AnimationPlayer
@@ -50,6 +73,29 @@ var _phone_ui := false
 var _running := false
 var _run_phase := 0.0
 var _throwing := false
+var _bob_offset := Vector3.ZERO
+var _bob_velocity := Vector3.ZERO
+var _world_lighting_active := false
+var _light_direction := Vector3.UP
+var _light_color := Color.WHITE
+var _light_energy := 1.0
+var _light_ambient := Color.WHITE
+var _light_ambient_energy := 1.0
+var _light_exposure := 1.0
+var _light_tonemap_mode := Environment.TONE_MAPPER_ACES
+var _light_tonemap_white := 6.0
+var _target_direction := Vector3.UP
+var _target_color := Color.WHITE
+var _target_energy := 1.0
+var _target_ambient := Color.WHITE
+var _target_ambient_energy := 1.0
+var _target_exposure := 1.0
+var _target_tonemap_mode := Environment.TONE_MAPPER_ACES
+var _target_tonemap_white := 6.0
+var _profile: Node = null
+var _profile_sun: DirectionalLight3D = null
+var _profile_moon: DirectionalLight3D = null
+var _profile_environment: Environment = null
 
 
 func _ready() -> void:
@@ -105,6 +151,8 @@ func show_phone_ui(item: StringName, texture: Texture2D) -> MeshInstance3D:
 	_animation.play(&"phone_read")
 	_animation.advance(0.0)
 	var screen := _model.find_child("phone_screen", true, false) as MeshInstance3D
+	# The display is a UI texture, not a lit surface: unshaded keeps it readable
+	# at night. The body and the hands still take the world light.
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_texture = texture
@@ -228,7 +276,7 @@ func set_running(running: bool) -> void:
 func _prepare_run() -> void:
 	var idle := _animation.get_animation(&"idle")
 	var run := Animation.new()
-	run.length = 0.54
+	run.length = RUN_LENGTH
 	run.loop_mode = Animation.LOOP_LINEAR
 	for track in idle.get_track_count():
 		var path := idle.track_get_path(track)
@@ -242,15 +290,27 @@ func _prepare_run() -> void:
 		run.track_set_path(target, path)
 		run.track_set_interpolation_type(target, Animation.INTERPOLATION_CUBIC)
 		var side := -1.0 if joint.contains("left_wrist") else 1.0
-		for key in 9:
-			var time := key * run.length / 8.0
-			var stride := sin(TAU * key / 8.0) * side
+		for key in RUN_SEGMENTS + 1:
+			var time := key * run.length / RUN_SEGMENTS
+			var phase := TAU * key / RUN_SEGMENTS
+			var stride := sin(phase) * side
+			var lift := cos(phase * 2.0)
+			var ease := signf(stride) * pow(absf(stride), 0.85)
 			if kind == Animation.TYPE_POSITION_3D:
 				var rest := idle.position_track_interpolate(track, 0.045)
-				run.position_track_insert_key(target, time, rest + Vector3(-side * 0.025, 0.038 + stride * 0.036, -stride * 0.064))
+				# Forward/back swing, an alternating lift plus a small shared
+				# double-frequency bob, and lateral drift read as a run instead of
+				# a metronome. The alternating term is what makes one hand lead.
+				var offset := Vector3(
+					-side * RUN_SWAY * (0.55 + 0.45 * cos(phase)),
+					RUN_LIFT * (0.30 + 0.35 * lift + 0.35 * absf(stride)) + stride * RUN_ALTERNATING_LIFT,
+					-ease * RUN_SWING)
+				run.position_track_insert_key(target, time, rest + offset)
 			else:
 				var rest := idle.rotation_track_interpolate(track, 0.045)
-				run.rotation_track_insert_key(target, time, rest * Quaternion.from_euler(Vector3(stride * 0.23, 0, -side * 0.09)))
+				var roll := -side * (0.05 + 0.11 * absf(stride))
+				var swing := Quaternion.from_euler(Vector3(ease * RUN_ROLL, -side * 0.04, roll))
+				run.rotation_track_insert_key(target, time, rest * swing)
 	var library := AnimationLibrary.new()
 	library.add_animation(&"run", run)
 	_animation.add_animation_library(&"locomotion", library)
@@ -348,16 +408,168 @@ func _throw_item_tracks(throw: Animation, held: Node3D, path: String) -> void:
 
 func _update_run(delta: float) -> void:
 	var animation := _animation.current_animation
-	var offset := Vector3.ZERO
 	if _item == &"hands":
 		if _running and animation == &"idle":
-			_animation.play(&"locomotion/run", 0.14)
+			_run_phase = 0.0
+			_animation.play(&"locomotion/run", RUN_ENTER_FADE)
 		elif not _running and animation == &"locomotion/run":
-			_animation.play(&"idle", 0.16)
-	elif _running and animation == &"idle" and not _phone_ui:
-		_run_phase = fposmod(_run_phase + delta * TAU / 0.54, TAU)
-		offset = Vector3(sin(_run_phase) * 0.011, -cos(2.0 * _run_phase) * 0.010, 0)
-	_mount.position = _mount.position.lerp(offset, 1.0 - exp(-15.0 * delta))
+			_animation.play(&"idle", RUN_EXIT_FADE)
+	var target := Vector3.ZERO
+	if _running and not _phone_ui and animation in [&"idle", &"locomotion/run"]:
+		_run_phase = fposmod(_run_phase + delta * TAU / RUN_LENGTH, TAU)
+		var amplitude := BOB_HANDS if _item == &"hands" else BOB_ITEM
+		target = Vector3(sin(_run_phase) * amplitude.x, -cos(2.0 * _run_phase) * amplitude.y, 0.0)
+	# A damped spring replaces the direct lerp: a run toggle cannot produce a
+	# single-frame jump and the settle has a natural little overshoot. The step
+	# is clamped so a loading spike cannot make the explicit spring explode.
+	var step := minf(delta, 0.05)
+	_bob_velocity += (target - _bob_offset) * BOB_STIFFNESS * step
+	_bob_velocity *= exp(-BOB_DAMPING * step)
+	_bob_offset += _bob_velocity * step
+	_mount.position = _bob_offset
+
+
+## Copies the world sun/moon and ambient into the private viewmodel world.
+## [param exposure] matches the world tonemapper so hands and items darken at
+## night. The camera keeps the same filmic look as the world.
+func set_world_lighting(
+		direction: Vector3,
+		color: Color,
+		energy: float,
+		ambient_color: Color,
+		ambient_energy: float,
+		exposure: float = 1.0,
+		tonemap_mode: int = Environment.TONE_MAPPER_ACES,
+		tonemap_white: float = 6.0,
+		immediate: bool = false) -> void:
+	if direction.length_squared() < 0.000001:
+		direction = Vector3.UP
+	_target_direction = direction.normalized()
+	_target_color = color
+	_target_energy = maxf(energy, 0.0)
+	_target_ambient = ambient_color
+	_target_ambient_energy = maxf(ambient_energy, 0.0)
+	_target_exposure = maxf(exposure, 0.01)
+	_target_tonemap_mode = tonemap_mode
+	_target_tonemap_white = maxf(tonemap_white, 0.01)
+	var first := not _world_lighting_active
+	_world_lighting_active = true
+	if first or immediate:
+		_light_direction = _target_direction
+		_light_color = _target_color
+		_light_energy = _target_energy
+		_light_ambient = _target_ambient
+		_light_ambient_energy = _target_ambient_energy
+		_light_exposure = _target_exposure
+		_light_tonemap_mode = _target_tonemap_mode
+		_light_tonemap_white = _target_tonemap_white
+		_apply_lighting()
+
+
+## Reads the live visual profile (Sun, Moon, WorldEnvironment) and applies the
+## brightest active light plus its ambient. Caches the profile nodes so the
+## per-frame sync costs three property reads. Returns false when the profile is
+## not available yet.
+func follow_visual_profile(profile: Node, immediate: bool = false) -> bool:
+	if not is_instance_valid(profile):
+		return false
+	if _profile != profile or not is_instance_valid(_profile):
+		_profile = profile
+		_profile_sun = profile.find_child("Sun", true, false) as DirectionalLight3D
+		_profile_moon = profile.find_child("Moon", true, false) as DirectionalLight3D
+		var world_environment := profile.find_child("WorldEnvironment", true, false) as WorldEnvironment
+		_profile_environment = world_environment.environment if world_environment != null else null
+	if _profile_environment == null:
+		return false
+	var light := _active_profile_light()
+	var direction := _profile_sun.global_basis.z if _profile_sun != null else Vector3.UP
+	var color := Color.BLACK
+	var energy := 0.0
+	if light != null:
+		direction = light.global_basis.z
+		color = light.light_color
+		energy = light.light_energy
+	set_world_lighting(
+		direction,
+		color,
+		energy,
+		_profile_environment.ambient_light_color,
+		_profile_environment.ambient_light_energy,
+		_profile_environment.tonemap_exposure,
+		_profile_environment.tonemap_mode,
+		_profile_environment.tonemap_white,
+		immediate)
+	return true
+
+
+## Snapshot used by the lighting tests, in effective (already blended) values.
+func get_lighting_state() -> Dictionary:
+	return {
+		&"direction": _light_direction,
+		&"color": _light_color,
+		&"energy": _light_energy,
+		&"ambient_color": _light_ambient,
+		&"ambient_energy": _light_ambient_energy,
+		&"exposure": _light_exposure,
+		&"tonemap_mode": _light_tonemap_mode,
+		&"tonemap_white": _light_tonemap_white,
+		&"blended": _world_lighting_active,
+	}
+
+
+func _active_profile_light() -> DirectionalLight3D:
+	var sun_energy := _profile_sun.light_energy if _profile_sun != null and _profile_sun.visible else -1.0
+	var moon_energy := _profile_moon.light_energy if _profile_moon != null and _profile_moon.visible else -1.0
+	if moon_energy > sun_energy:
+		return _profile_moon
+	if sun_energy >= 0.0:
+		return _profile_sun
+	return null
+
+
+func _update_lighting(delta: float) -> void:
+	if not _world_lighting_active:
+		return
+	var t := 1.0 - exp(-LIGHTING_BLEND_RATE * maxf(delta, 0.0))
+	_light_direction = _light_direction.lerp(_target_direction, t)
+	if _light_direction.length_squared() < 0.000001:
+		# Sun and moon point opposite ways; never hand look_at a zero vector.
+		_light_direction = _target_direction
+	_light_direction = _light_direction.normalized()
+	_light_color = _light_color.lerp(_target_color, t)
+	_light_energy = lerpf(_light_energy, _target_energy, t)
+	_light_ambient = _light_ambient.lerp(_target_ambient, t)
+	_light_ambient_energy = lerpf(_light_ambient_energy, _target_ambient_energy, t)
+	_light_exposure = lerpf(_light_exposure, _target_exposure, t)
+	if absf(_light_energy - _target_energy) < LIGHTING_SNAP_EPSILON \
+			and absf(_light_ambient_energy - _target_ambient_energy) < LIGHTING_SNAP_EPSILON \
+			and absf(_light_exposure - _target_exposure) < LIGHTING_SNAP_EPSILON \
+			and _light_color.is_equal_approx(_target_color):
+		_light_direction = _target_direction
+		_light_color = _target_color
+		_light_energy = _target_energy
+		_light_ambient = _target_ambient
+		_light_ambient_energy = _target_ambient_energy
+		_light_exposure = _target_exposure
+	_light_tonemap_mode = _target_tonemap_mode
+	_light_tonemap_white = _target_tonemap_white
+	_apply_lighting()
+
+
+func _apply_lighting() -> void:
+	_key_light.visible = _light_energy > 0.0005
+	_key_light.light_color = _light_color
+	_key_light.light_energy = _light_energy
+	if _light_energy > 0.0005 and _light_direction.length_squared() > 0.000001:
+		var direction := _light_direction.normalized()
+		var up := Vector3.UP if absf(direction.dot(Vector3.UP)) < 0.99 else LIGHT_UP_FALLBACK
+		_key_light.look_at(_key_light.global_position - direction, up)
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_environment.ambient_light_color = _light_ambient
+	_environment.ambient_light_energy = _light_ambient_energy
+	_environment.tonemap_mode = _light_tonemap_mode
+	_environment.tonemap_white = _light_tonemap_white
+	_environment.tonemap_exposure = _light_exposure
 
 
 func reset_chips_bag() -> void:
@@ -439,6 +651,7 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_animation):
 		return
+	_update_lighting(delta)
 	_update_run(delta)
 	if _animation.current_animation == &"phone_scroll" and not _phone_ui:
 		var progress := _animation.current_animation_position / _animation.current_animation_length
