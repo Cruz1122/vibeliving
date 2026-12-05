@@ -24,7 +24,7 @@ extends RefCounted
 ##
 ## Call it once, after the scene has finished assembling itself:
 ## [codeblock]
-## var stats := StaticMeshBatcher.batch(map_root, {"excluded_names": [&"WardrobeDisplay"]})
+## var stats := StaticMeshBatcher.batch(map_root, {"excluded_names": [&"WardrobeItems"]})
 ## [/codeblock]
 
 ## Side of the square culling cell, in metres. 0 merges the whole scene.
