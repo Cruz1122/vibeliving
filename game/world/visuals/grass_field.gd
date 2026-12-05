@@ -30,8 +30,6 @@ const BLADE_LEANS := [0.055, 0.075, 0.045]
 const BLADE_ROW_HEIGHTS := [0.0, 0.33, 0.67, 1.0]
 const BLADE_ROW_WIDTHS := [1.0, 0.80, 0.48, 0.0]
 
-static var _shared_mesh: ArrayMesh = null
-
 ## Deterministic placement seed. Two fields with the same seed and patches match.
 @export var tuft_seed := DEFAULT_TUFT_SEED
 ## Camera distance where the fade starts, in metres.
@@ -45,6 +43,7 @@ var _exclusion_discs: Array[Dictionary] = []
 var _exclusion_rings: Array[Dictionary] = []
 var _instance_transforms: Array[Transform3D] = []
 var _instance_colors := PackedColorArray()
+var _blade_mesh_cache: ArrayMesh = null
 var _built := false
 
 
@@ -262,19 +261,20 @@ func _make_material() -> ShaderMaterial:
 	return material
 
 
-## Builds (once) a tuft of three tapered, slightly bent blades. The shared mesh
-## keeps every grass field in the project on the same buffer and material.
+## Builds (once per field) a tuft of three tapered, slightly bent blades. The
+## mesh is owned by the field so it is released with the scene; a static cache
+## would keep the resource alive at process exit.
 func _blade_mesh() -> ArrayMesh:
-	if _shared_mesh != null:
-		return _shared_mesh
+	if _blade_mesh_cache != null:
+		return _blade_mesh_cache
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for blade in BLADES_PER_TUFT:
 		_append_blade(surface, blade)
 	surface.generate_normals()
-	_shared_mesh = surface.commit()
-	_shared_mesh.resource_name = "grass_blade_tuft"
-	return _shared_mesh
+	_blade_mesh_cache = surface.commit()
+	_blade_mesh_cache.resource_name = "grass_blade_tuft"
+	return _blade_mesh_cache
 
 
 func _append_blade(surface: SurfaceTool, blade: int) -> void:
