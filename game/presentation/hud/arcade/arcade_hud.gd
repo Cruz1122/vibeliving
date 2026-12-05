@@ -22,6 +22,13 @@ var hint_label: Label
 var exit_button: Button
 
 var _cartridge: int = 0
+# Design font sizes for the current cabinet. _fit_labels() shrinks a label from
+# its design size when the live text would not fit its frame (960x540 TV mode).
+var _title_base: int = 0
+var _status_base: int = 0
+var _score_base: int = 0
+var _hint_base: int = 0
+var _exit_base: int = 0
 
 
 func _ready() -> void:
@@ -73,6 +80,7 @@ func set_texts(title: String, status: String, score: String, hint: String) -> vo
 	status_label.text = status
 	score_label.text = score
 	hint_label.text = hint
+	_fit_labels()
 
 
 func get_cartridge() -> int:
@@ -92,7 +100,7 @@ func _apply_skin() -> void:
 	Cabinet.style_label(title_label, _cartridge, int(data.title_size), &"title", data.text)
 	Cabinet.style_label(status_label, _cartridge, maxi(int(data.body_size) - 2, 12), &"body", data.accent)
 	var score_size := int(data.body_size) + (-4 if _cartridge == 3 else (-3 if _cartridge == 2 else 8))
-	Cabinet.style_label(score_label, _cartridge, maxi(score_size, 14), &"title", data.accent2)
+	Cabinet.style_label(score_label, _cartridge, maxi(score_size, 14), &"score", data.accent2)
 	Cabinet.style_label(hint_label, _cartridge, maxi(int(data.body_size) - 2, 12), &"body", data.muted)
 	var primary_color: Color = data.text
 	match _cartridge:
@@ -190,13 +198,13 @@ func _layout() -> void:
 	var s := get_design_scale()
 	if s <= 0.0:
 		return
-	title_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.title_size) * s), 12))
-	status_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - 2) * s), 10))
-	score_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size + (-4 if _cartridge == 3 else (-3 if _cartridge == 2 else 8))) * s), 12))
-	hint_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - (5 if _cartridge == 3 else 2)) * s), 10))
+	_title_base = maxi(int(float(data.title_size) * s), 12)
+	_status_base = maxi(int(float(data.body_size - 2) * s), 10)
+	_score_base = maxi(int(float(data.body_size + (-4 if _cartridge == 3 else (-3 if _cartridge == 2 else 8))) * s), 12)
+	_hint_base = maxi(int(float(data.body_size - (5 if _cartridge == 3 else 2)) * s), 10)
 	if _cartridge == 4:
-		hint_label.add_theme_font_size_override(&"font_size", maxi(int(15.0 * s), 10))
-	exit_button.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - 4) * s), 9))
+		_hint_base = maxi(int(15.0 * s), 10)
+	_exit_base = maxi(int(float(data.body_size - 4) * s), 9)
 	match _cartridge:
 		0:
 			_place(title_label, Rect2(48, 42, 540, 62), s)
@@ -206,21 +214,23 @@ func _layout() -> void:
 			_place(exit_button, Rect2(1156, 642, 72, 46), s)
 		1:
 			_place(title_label, Rect2(34, 22, 600, 58), s)
-			_place(status_label, Rect2(36, 86, 600, 34), s)
-			_place(score_label, Rect2(600, 86, 580, 34), s)
+			_place(status_label, Rect2(36, 86, 320, 34), s)
+			# The live wave line is long: it owns the top strip to the Exit button.
+			_place(score_label, Rect2(360, 86, 860, 34), s)
 			_place(hint_label, Rect2(34, 660, 940, 36), s)
 			_place(exit_button, Rect2(1152, 24, 92, 44), s)
 		2:
 			_place(title_label, Rect2(340, 22, 600, 46), s)
 			_place(status_label, Rect2(340, 72, 600, 30), s)
-			_place(score_label, Rect2(380, 116, 860, 36), s)
-			_place(hint_label, Rect2(680, 652, 560, 34), s)
+			_place(score_label, Rect2(240, 116, 1000, 36), s)
+			# Bottom-right corner, clear of the score line in the top strip.
+			_place(hint_label, Rect2(540, 652, 700, 34), s)
 			_place(exit_button, Rect2(1178, 24, 66, 40), s)
 		3:
 			_place(title_label, Rect2(392, 24, 496, 38), s)
 			_place(status_label, Rect2(392, 66, 496, 28), s)
-			_place(score_label, Rect2(900, 648, 340, 34), s)
-			_place(hint_label, Rect2(140, 650, 780, 34), s)
+			_place(score_label, Rect2(840, 648, 400, 34), s)
+			_place(hint_label, Rect2(140, 650, 700, 34), s)
 			_place(exit_button, Rect2(1158, 22, 84, 38), s)
 		_:
 			# The Doom HUD lives inside the viewport and owns the top-left room
@@ -232,6 +242,37 @@ func _layout() -> void:
 			_place(hint_label, Rect2(392, 64, 540, 22), s)
 			_place(exit_button, Rect2(1020, 4, 100, 32), s)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _cartridge >= 2 else HORIZONTAL_ALIGNMENT_LEFT
+	_fit_labels()
+
+
+## Restores every design size and shrinks the labels whose live text would be
+## clipped by its frame. Called on resize and whenever the score/hint text
+## changes, so long status lines stay readable at 960x540.
+func _fit_labels() -> void:
+	_fit_label(title_label, _title_base)
+	_fit_label(status_label, _status_base)
+	_fit_label(score_label, _score_base)
+	_fit_label(hint_label, _hint_base)
+	_fit_label(exit_button, _exit_base)
+
+
+func _fit_label(label: Control, max_size: int) -> void:
+	if max_size <= 0:
+		return
+	var text := str(label.get("text"))
+	if text.is_empty():
+		if label.get_theme_font_size(&"font_size") != max_size:
+			label.add_theme_font_size_override(&"font_size", max_size)
+		return
+	var font := label.get_theme_font(&"font")
+	if font == null or label.size.x <= 1.0:
+		return
+	var fitted := max_size
+	while fitted > 9 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			fitted).x > label.size.x:
+		fitted -= 1
+	if label.get_theme_font_size(&"font_size") != fitted:
+		label.add_theme_font_size_override(&"font_size", fitted)
 
 
 func _place(control: Control, rect: Rect2, s: float) -> void:

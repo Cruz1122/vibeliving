@@ -220,8 +220,13 @@ static func font(index: int, role: StringName = &"body") -> Font:
 	var variation := FontVariation.new()
 	var is_jersey := String(style_data.type_id).begins_with("jersey")
 	variation.base_font = JERSEY if is_jersey else FREDOKA
-	# Titles can breathe; body text keeps a smaller, readable tracking.
-	variation.spacing_glyph = int(style_data.tracking) if role == &"title" else mini(int(style_data.tracking), 4)
+	# Titles can breathe; body text and HUD score lines keep a smaller, readable
+	# tracking. The live score uses this role: the wide synthwave tracking of
+	# Órbita Neón clipped its long status line on a 960x540 screen.
+	var spacing_glyph := mini(int(style_data.tracking), 4)
+	if role == &"title":
+		spacing_glyph = int(style_data.tracking)
+	variation.spacing_glyph = spacing_glyph
 	variation.variation_embolden = float(style_data.embolden)
 	if not is_jersey:
 		# The variable Fredoka file loads as Light (300). Heavy cabinets ask for the
