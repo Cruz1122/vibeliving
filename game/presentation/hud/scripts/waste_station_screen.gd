@@ -315,6 +315,13 @@ func _process(delta: float) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if _view != VIEW_PLAYING:
 		return
+	if _cartridge == 4 and _doom.is_credits_visible() and event is InputEventMouseButton:
+		var modal_click := event as InputEventMouseButton
+		if modal_click.button_index == MOUSE_BUTTON_LEFT and modal_click.pressed:
+			# Mouse players need a way back from the diegetic credits screen.
+			_doom.show_credits(false)
+			accept_event()
+			return
 	if _cartridge == 4 and event is InputEventMouseMotion and _mouse_look:
 		var motion := event as InputEventMouseMotion
 		_doom.look(motion.relative.x * 0.0026, -motion.relative.y * 0.0022)
@@ -350,6 +357,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			if back:
 				get_viewport().set_input_as_handled()
 				_close_credits()
+				return
+			# Keep Enter/Space working even if a mouse click released the focus
+			# from "Volver al menú": the credits back path must never be dead.
+			if is_instance_valid(_menu) and _menu.navigate(event):
+				get_viewport().set_input_as_handled()
 		VIEW_MENU:
 			if back:
 				get_viewport().set_input_as_handled()
@@ -365,6 +377,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		VIEW_PLAYING:
 			if back:
 				get_viewport().set_input_as_handled()
+				if _cartridge == 4 and _doom.is_credits_visible():
+					# Back closes the in-game credits before it leaves the session.
+					_doom.show_credits(false)
+					return
 				_on_exit_pressed()
 				return
 			if event is InputEventKey and event.pressed and not event.echo:
@@ -399,7 +415,7 @@ func _handle_play_key(key: int) -> bool:
 				KEY_SPACE:
 					_doom.shoot()
 				KEY_ENTER, KEY_KP_ENTER:
-					if _doom.is_victory():
+					if _doom.is_victory() or _doom.is_game_over():
 						_doom.show_credits(not _doom.is_credits_visible())
 					else:
 						_doom.shoot()
@@ -426,7 +442,9 @@ func _accept_in_play() -> void:
 	if _cartridge == 0:
 		_taco.jump()
 	elif _cartridge == 4:
-		if _doom.is_victory():
+		# Victory and game over both expose the satirical credits; Enter/Space
+		# toggles them instead of firing a weapon that cannot shoot.
+		if _doom.is_victory() or _doom.is_game_over():
 			_doom.show_credits(not _doom.is_credits_visible())
 		else:
 			_doom.shoot()
@@ -446,6 +464,17 @@ func _restart_cartridge() -> void:
 
 func _is_back_event(event: InputEvent) -> bool:
 	return event.is_action_pressed(&"ui_cancel") or (InputMap.has_action(&"ui_back") and event.is_action_pressed(&"ui_back"))
+
+
+## Bottom hint line. Doom swaps it for the modal actions so the shared chrome
+## never says "disparar" while the credits or the contract screens are open.
+func _hint_text() -> String:
+	if _session_active and _cartridge == 4:
+		if _doom.is_credits_visible():
+			return "Enter/C/clic: volver · Esc: cerrar créditos"
+		if _doom.is_victory() or _doom.is_game_over():
+			return "R: reiniciar · C/Enter: créditos · Esc: salir"
+	return Cabinet.hint(_cartridge)
 
 
 func _on_play_pressed() -> void:
@@ -537,7 +566,7 @@ func _refresh() -> void:
 		_camera.look_at(Vector3(0, 0.9, 0))
 	_hud.set_cartridge(_cartridge)
 	_status.text = Cabinet.kicker(_cartridge) if _view == VIEW_PLAYING and _cartridge != 4 else ""
-	_hint.text = Cabinet.hint(_cartridge)
+	_hint.text = _hint_text()
 	# The Doom HUD is diegetic: the generic chrome only keeps title/hint/exit.
 	var doom_hud := _cartridge == 4
 	_hud.status_label.visible = not doom_hud
@@ -557,6 +586,7 @@ func _update_score() -> void:
 		3: _score_label.text = _compact_status(_fog_game.status(), 32)
 		4: _score_label.text = ""
 		_: _score_label.text = _arena.status()
+	_hint.text = _hint_text()
 	_hud.set_texts(Cabinet.styled_title(_cartridge), _status.text, _score_label.text, _hint.text)
 
 

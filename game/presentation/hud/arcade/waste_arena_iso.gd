@@ -532,6 +532,10 @@ func _advance_enemies(delta: float) -> void:
 			if health <= 0:
 				result = "El pulso se apagó"
 				_clear_pools()
+				# A wave/level banner must not freeze over the defeat screen.
+				if is_instance_valid(_banner):
+					_banner.visible = false
+					_banner_life = 0.0
 				return
 
 
