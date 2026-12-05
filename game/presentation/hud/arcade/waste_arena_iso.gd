@@ -203,7 +203,7 @@ func status() -> String:
 		return "Arena conquistada · Nivel %d/%d · R para reiniciar" % [_level, LEVELS]
 	if not result.is_empty():
 		return "%s · Nivel %d/%d · R para reintentar" % [result, _level, LEVELS]
-	var line := "Nivel %d/%d · Oleada %d/%d · Vida %d · Mejoras %d" % [
+	var line := "Nivel %d/%d · Bajas %d/%d · Vida %d · Mejoras %d" % [
 		_level, LEVELS, mini(_level_kills, quota()), quota(), health, _power_ups]
 	if not _last_power_up.is_empty():
 		line += " · %s" % _last_power_up
