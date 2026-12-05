@@ -1,13 +1,22 @@
 extends Node3D
 
+const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const ASSETS := "res://game/world/environment/playtest_assets/"
 const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
+const BATCH_CELL_SIZE := 32.0
+## Metres of sun shadow reach keep the street grounded; beyond this the 1080p
+## frame cannot resolve a meaningful shadow edge anyway.
+const SUN_SHADOW_DISTANCE := 60.0
 var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
 var _wardrobe_items: Node3D
 var _wardrobe_label: Label3D
+var _waste_spot: Marker3D
+var _waste_console_id := 0
+var _waste_batched_console_id := 0
+var _waste_rebatch_queued := false
 
 
 func _ready() -> void:
@@ -49,6 +58,106 @@ func _ready() -> void:
 	_model(self, "parking_lot", Vector3(-24, 0.23, -34), 17.0)
 	_showcase()
 	_wardrobe()
+	_tune_sun_shadows()
+	# Deferred so the session mounts the waste station model (added after
+	# _mount_world) before the static pass runs.
+	_batch_static_scene.call_deferred()
+
+
+func _batch_static_scene() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	StaticMeshBatcher.batch(self, {
+		"cell_size": BATCH_CELL_SIZE,
+		# The wardrobe pages and the session-mounted waste station are rebuilt at
+		# runtime; bake them in their own subtrees so a replacement cannot leave
+		# ghost geometry behind.
+		"excluded_names": [&"WardrobeItems", &"WasteStationSpot"],
+	})
+	_watch_waste_station()
+
+
+## The session mounts this console after the map is built and may replace it on a
+## company-stage change. Bake it separately and rebuild that batch whenever the
+## spot's children change.
+func _watch_waste_station() -> void:
+	_waste_spot = find_child("WasteStationSpot", true, false) as Marker3D
+	if _waste_spot == null:
+		return
+	_waste_spot.child_entered_tree.connect(_on_waste_spot_child_added)
+	_waste_spot.child_exiting_tree.connect(_on_waste_spot_child_removed)
+	_waste_console_id = _find_waste_console_id()
+	_queue_waste_rebatch()
+
+
+func _on_waste_spot_child_added(child: Node) -> void:
+	if not (child is Area3D):
+		return
+	_waste_console_id = child.get_instance_id()
+	_queue_waste_rebatch()
+
+
+func _on_waste_spot_child_removed(child: Node) -> void:
+	if not (child is Area3D) or child.get_instance_id() != _waste_console_id:
+		return
+	_waste_console_id = 0
+	_queue_waste_rebatch()
+
+
+func _find_waste_console_id() -> int:
+	if not is_instance_valid(_waste_spot):
+		return 0
+	for child in _waste_spot.get_children():
+		if child is Area3D:
+			return child.get_instance_id()
+	return 0
+
+
+func _waste_batch() -> Node:
+	if not is_instance_valid(_waste_spot):
+		return null
+	for child in _waste_spot.get_children():
+		if String(child.name).begins_with("StaticBatches"):
+			return child
+	return null
+
+
+func _queue_waste_rebatch() -> void:
+	if _waste_rebatch_queued:
+		return
+	_waste_rebatch_queued = true
+	_rebatch_waste_station.call_deferred()
+
+
+func _rebatch_waste_station() -> void:
+	_waste_rebatch_queued = false
+	if not is_inside_tree() or not is_instance_valid(_waste_spot):
+		return
+	var console_id := _find_waste_console_id()
+	if console_id == _waste_batched_console_id and _waste_batch() != null:
+		return
+	var old_batch := _waste_batch()
+	if old_batch != null:
+		_waste_spot.remove_child(old_batch)
+		old_batch.queue_free()
+	_waste_batched_console_id = 0
+	if console_id == 0:
+		return
+	StaticMeshBatcher.batch(_waste_spot, {"cell_size": 0.0})
+	_waste_batched_console_id = console_id
+
+
+## The playtest camera sees the whole street from inside the house. Two shadow
+## splits over 60 m keep every nearby shadow while halving the directional
+## shadow submissions of the default four splits over 100 m.
+func _tune_sun_shadows() -> void:
+	var sun := get_node_or_null(^"Sun") as DirectionalLight3D
+	if sun == null:
+		return
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = SUN_SHADOW_DISTANCE
+	sun.directional_shadow_fade_start = 0.85
+	sun.directional_shadow_blend_splits = true
 
 
 func _home() -> void:
@@ -230,6 +339,7 @@ func _wardrobe() -> void:
 	for z in [0.0, 1.70]:
 		_model(stand, "display_table", Vector3(0, 0, z), 5.2)
 	_wardrobe_items = Node3D.new()
+	_wardrobe_items.name = "WardrobeItems"
 	stand.add_child(_wardrobe_items)
 	_wardrobe_label = Label3D.new()
 	_wardrobe_label.position = Vector3(0, 2.7, -0.25)
@@ -266,6 +376,7 @@ func cycle_wardrobe(step: int) -> void:
 		tag.rotation.y = PI
 		tag.position = position_on_stand + Vector3(0, -0.14, -0.45)
 		_wardrobe_items.add_child(tag)
+	StaticMeshBatcher.batch(_wardrobe_items, {"cell_size": 0.0})
 
 
 func _model(parent: Node3D, model: String, at: Vector3, width: float = 0.0, angle: float = 0.0) -> Node3D:
