@@ -29,10 +29,10 @@ func _check_profile() -> void:
 		profile.free()
 		return
 	var environment := environment_node.environment
-	_assert(environment.tonemap_mode == Environment.TONE_MAPPER_ACES, "the grade uses ACES tonemapping")
-	_assert(environment.adjustment_enabled, "the grade enables adjustments")
-	_assert(environment.adjustment_saturation > 1.0, "the grade raises saturation")
-	_assert(environment.adjustment_contrast > 1.0, "the grade raises contrast")
+	_assert(environment.tonemap_mode == Environment.TONE_MAPPER_ACES, "the environment uses ACES tonemapping")
+	_assert(environment.adjustment_enabled, "the environment enables adjustments")
+	_assert(environment.adjustment_saturation > 1.0, "the environment raises saturation")
+	_assert(environment.adjustment_contrast > 1.0, "the environment raises contrast")
 	_assert(environment.fog_enabled, "the profile layers cheap depth fog")
 	_assert(not environment.ssao_enabled, "SSAO stays off to protect the frame budget")
 	_assert(not environment.glow_enabled, "the glow pass stays off to protect the frame budget")
@@ -44,11 +44,6 @@ func _check_profile() -> void:
 			"the sun uses two shadow splits instead of four")
 		_assert(sun.directional_shadow_max_distance <= 60.0, "the shadow range is bounded")
 		_assert(sun.light_energy > 1.0, "the sun is strong enough to read")
-	var overlay := profile.get_node_or_null("GradeOverlay") as CanvasLayer
-	_assert(overlay != null, "the profile carries the grade overlay")
-	if overlay != null:
-		_assert(overlay.layer < 1, "the grade overlay draws under the HUD canvas layer")
-		_assert(overlay.get_node_or_null("Vignette") is ColorRect, "the grade overlay has a full-screen quad")
 	profile.free()
 
 
@@ -83,7 +78,45 @@ func _check_singleton() -> void:
 	_assert(is_instance_valid(first), "the first profile stays in the tree")
 	_assert(not is_instance_valid(second), "the second profile is gone")
 	first.queue_free()
+	await process_frame
+	await _check_same_frame()
+	await _check_queued_replacement()
 	_report()
+
+
+## Two profiles added under one wrapper before it enters the tree must leave one
+## survivor, not two profiles that free each other.
+func _check_same_frame() -> void:
+	var wrapper := Node3D.new()
+	var first := PROFILE.instantiate()
+	var second := PROFILE.instantiate()
+	wrapper.add_child(first)
+	wrapper.add_child(second)
+	root.add_child(wrapper)
+	await process_frame
+	await process_frame
+	_assert(get_nodes_in_group(GROUP).size() == 1, "same-frame profiles leave one survivor")
+	var live: Node = get_nodes_in_group(GROUP)[0] if get_nodes_in_group(GROUP).size() == 1 else null
+	_assert(live != null and live.get_parent() == wrapper, "the survivor is the wrapper profile")
+	_assert(live != null and live.get_node_or_null("WorldEnvironment") != null,
+		"the survivor keeps its environment")
+	wrapper.queue_free()
+	await process_frame
+
+
+## A profile queued for deletion must not make its replacement free itself.
+func _check_queued_replacement() -> void:
+	var old := PROFILE.instantiate()
+	root.add_child(old)
+	old.queue_free()
+	var replacement := PROFILE.instantiate()
+	root.add_child(replacement)
+	await process_frame
+	await process_frame
+	_assert(is_instance_valid(replacement), "the replacement survives a queued profile")
+	_assert(get_nodes_in_group(GROUP).size() == 1, "the queued replacement leaves one profile")
+	replacement.queue_free()
+	await process_frame
 
 
 func _assert(condition: bool, message: String) -> void:

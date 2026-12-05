@@ -6,9 +6,6 @@ const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
 const BATCH_CELL_SIZE := 32.0
-## Metres of sun shadow reach keep the street grounded; beyond this the 1080p
-## frame cannot resolve a meaningful shadow edge anyway.
-const SUN_SHADOW_DISTANCE := 60.0
 var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
 var _wardrobe_items: Node3D
@@ -58,7 +55,6 @@ func _ready() -> void:
 	_model(self, "parking_lot", Vector3(-24, 0.23, -34), 17.0)
 	_showcase()
 	_wardrobe()
-	_tune_sun_shadows()
 	# Deferred so the session mounts the waste station model (added after
 	# _mount_world) before the static pass runs.
 	_batch_static_scene.call_deferred()
@@ -145,19 +141,6 @@ func _rebatch_waste_station() -> void:
 		return
 	StaticMeshBatcher.batch(_waste_spot, {"cell_size": 0.0})
 	_waste_batched_console_id = console_id
-
-
-## The playtest camera sees the whole street from inside the house. Two shadow
-## splits over 60 m keep every nearby shadow while halving the directional
-## shadow submissions of the default four splits over 100 m.
-func _tune_sun_shadows() -> void:
-	var sun := get_node_or_null(^"Sun") as DirectionalLight3D
-	if sun == null:
-		return
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = SUN_SHADOW_DISTANCE
-	sun.directional_shadow_fade_start = 0.85
-	sun.directional_shadow_blend_splits = true
 
 
 func _home() -> void:

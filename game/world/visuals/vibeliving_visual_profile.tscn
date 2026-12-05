@@ -1,8 +1,6 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://game/world/visuals/visual_profile.gd" id="1_profile"]
-
-[ext_resource type="Shader" path="res://game/world/visuals/grade_vignette.gdshader" id="2_grade"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
 sky_top_color = Color(0.16, 0.36, 0.72, 1)
@@ -38,9 +36,6 @@ adjustment_brightness = 1.02
 adjustment_contrast = 1.12
 adjustment_saturation = 1.3
 
-[sub_resource type="ShaderMaterial" id="GradeMaterial_1"]
-shader = ExtResource("2_grade")
-
 [node name="VisualProfile" type="Node3D" groups=["vibeliving_visual_profile"]]
 script = ExtResource("1_profile")
 
@@ -59,17 +54,3 @@ directional_shadow_mode = 1
 directional_shadow_split_1 = 0.2
 directional_shadow_blend_splits = false
 directional_shadow_max_distance = 40.0
-
-[node name="GradeOverlay" type="CanvasLayer" parent="."]
-layer = -1
-
-[node name="Vignette" type="ColorRect" parent="GradeOverlay"]
-material = SubResource("GradeMaterial_1")
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-color = Color(1, 1, 1, 1)

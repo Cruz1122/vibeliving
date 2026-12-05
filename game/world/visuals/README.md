@@ -1,16 +1,15 @@
 # World visuals
 
 The shared look for the 3D world. One profile scene owns the sky, ambient light,
-tonemap/grade, the grade overlay and the shadow-casting sun, so every mounted
+tonemap, environment adjustments and the shadow-casting sun, so every mounted
 world gets the same palette.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `vibeliving_visual_profile.tscn` | WorldEnvironment + sun + full-screen grade overlay. Instance it once per active scene tree. |
+| `vibeliving_visual_profile.tscn` | WorldEnvironment (sky, ACES, adjustments, fog) + shadow-casting sun. Instance it once per active scene tree. |
 | `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments or two suns. |
-| `grade_vignette.gdshader` | Cheap grade quad: edge vignette + a faint warm lift. No screen texture. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |
 | `positioned_multimesh.gd` | Fills a MultiMesh from world-space positions. Used by the street lamp blobs and halos (one draw call each). |
@@ -27,7 +26,7 @@ features the official renderer table lists for Compatibility:
 - SSAO: supported (simplified since 4.6), but a second full-screen pass; off.
 - Contact shadows / PCSS: **not supported**. The street uses real directional
   shadows for geometry and a batch of flat blob quads under the lamps.
-- Custom post-processing with a fullscreen quad: supported; the grade overlay is
+- Custom post-processing with a fullscreen quad: supported; the HUD aura uses it
   one transparent quad and reads no screen texture.
 
 Docs: <https://docs.godotengine.org/en/latest/tutorials/rendering/renderers.html>
@@ -75,7 +74,10 @@ gave these medians:
 | `p95_frame_ms` | 9.03 | **6.03** |
 | `avg_draw_calls` | 1183.7 | **1088.0** |
 
-The after build is lower on every metric. A controlled A/B that disables the
+On the final integrated branch (visual profile + static batcher + the HUD aura
+without its screen read), the final 20 s run was **249.7 avg / 122.5 1% low /
+316 draw calls**. Three runs ranged 226-341 avg and 115.8-145.8 1% low; report
+the pair, not a single peak. A controlled A/B that disables the
 nested viewports (so only the world profile changes) also favoured this branch:
 `avg 214.6 / p50 3.83 / p95 8.35` versus `175.1 / 4.91 / 9.88`.
 
