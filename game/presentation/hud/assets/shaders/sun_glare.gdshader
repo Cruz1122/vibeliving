@@ -13,7 +13,7 @@ uniform float aspect = 1.7777;
 void fragment() {
 	vec2 delta = (SCREEN_UV - sun_uv) * vec2(aspect, 1.0);
 	float distance = length(delta);
-	float core = smoothstep(0.06, 0.0, distance);
+	float core = 1.0 - smoothstep(0.0, 0.06, distance);
 	float halo = pow(max(1.0 - distance * 1.05, 0.0), 3.0);
 	float streak = exp(-abs(delta.y) * 70.0) * pow(max(1.0 - abs(delta.x) * 0.62, 0.0), 2.0);
 	float glow = clamp(core * 1.45 + halo * 0.55 + streak * 0.42, 0.0, 1.6);
