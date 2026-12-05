@@ -29,17 +29,20 @@ const DAY_GROUND := Color(0.22, 0.20, 0.22, 1.0)
 
 const NIGHT_AMBIENT := Color(0.24, 0.30, 0.52, 1.0)
 const DAY_AMBIENT := Color(0.62, 0.65, 0.74, 1.0)
-const TWILIGHT_AMBIENT := Color(0.96, 0.58, 0.42, 1.0)
+const DAWN_AMBIENT := Color(0.88, 0.58, 0.68, 1.0)
+const DUSK_AMBIENT := Color(0.96, 0.50, 0.30, 1.0)
 
 const NIGHT_FOG := Color(0.04, 0.065, 0.15, 1.0)
 const DAY_FOG := Color(0.58, 0.68, 0.88, 1.0)
-const TWILIGHT_FOG := Color(0.82, 0.52, 0.42, 1.0)
+const DAWN_FOG := Color(0.70, 0.50, 0.58, 1.0)
+const DUSK_FOG := Color(0.86, 0.42, 0.24, 1.0)
 
-const SUNRISE_COLOR := Color(1.0, 0.50, 0.30, 1.0)
+const DAWN_SUN_COLOR := Color(1.0, 0.62, 0.46, 1.0)
+const DUSK_SUN_COLOR := Color(1.0, 0.38, 0.16, 1.0)
 const NOON_SUN_COLOR := Color(1.0, 0.94, 0.82, 1.0)
 const MOON_LIGHT_COLOR := Color(0.62, 0.74, 1.0, 1.0)
-const DAWN_TWILIGHT := Color(1.0, 0.55, 0.48, 1.0)
-const DUSK_TWILIGHT := Color(1.0, 0.36, 0.12, 1.0)
+const DAWN_TWILIGHT := Color(1.0, 0.50, 0.62, 1.0)
+const DUSK_TWILIGHT := Color(1.0, 0.30, 0.08, 1.0)
 
 const MIN_SUN_ENERGY: float = 0.0
 const PEAK_SUN_ENERGY: float = 1.25
@@ -138,14 +141,18 @@ func _apply_time(hour: float, force: bool = false) -> void:
 
 	var warmth := smoothstep(0.0, 0.55, elevation)
 	var sun_energy := PEAK_SUN_ENERGY * smoothstep(-0.12, 0.18, elevation)
-	var sun_color := SUNRISE_COLOR.lerp(NOON_SUN_COLOR, warmth)
-	var twilight_color := DUSK_TWILIGHT.lerp(DAWN_TWILIGHT, smoothstep(-0.25, 0.25, sun_direction.x))
+	var east := smoothstep(-0.25, 0.25, sun_direction.x)
+	var twilight_sun := DUSK_SUN_COLOR.lerp(DAWN_SUN_COLOR, east)
+	var twilight_color := DUSK_TWILIGHT.lerp(DAWN_TWILIGHT, east)
+	var twilight_ambient := DUSK_AMBIENT.lerp(DAWN_AMBIENT, east)
+	var twilight_fog := DUSK_FOG.lerp(DAWN_FOG, east)
+	var sun_color := twilight_sun.lerp(NOON_SUN_COLOR, warmth)
 
 	var zenith := NIGHT_ZENITH.lerp(DAY_ZENITH, day).lerp(TWILIGHT_ZENITH, twilight * 0.18)
 	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON, day).lerp(twilight_color, twilight * 0.55)
 	var ground := NIGHT_GROUND.lerp(DAY_GROUND, day)
-	var ambient := NIGHT_AMBIENT.lerp(DAY_AMBIENT, day).lerp(TWILIGHT_AMBIENT, twilight * 0.30)
-	var fog_color := NIGHT_FOG.lerp(DAY_FOG, day).lerp(TWILIGHT_FOG, twilight * 0.40)
+	var ambient := NIGHT_AMBIENT.lerp(DAY_AMBIENT, day).lerp(twilight_ambient, twilight * 0.30)
+	var fog_color := NIGHT_FOG.lerp(DAY_FOG, day).lerp(twilight_fog, twilight * 0.40)
 
 	if _sun != null:
 		_sun.visible = sun_energy > 0.005

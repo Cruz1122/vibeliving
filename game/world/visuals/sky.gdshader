@@ -88,8 +88,9 @@ void sky() {
 	}
 
 	// Sun disk plus a tight halo. It disappears once the sun is below the
-	// horizon so the night sky does not keep a bright dot.
-	if (sun_energy > 0.001 && sun_dir.y > -0.12) {
+	// horizon so the night sky does not keep a bright dot. The dot-product test
+	// keeps the expensive pow() off the rest of the sky.
+	if (sun_energy > 0.001 && sun_dir.y > -0.12 && sun_dot > 0.85) {
 		float disk = smoothstep(0.99972, 0.99993, sun_dot);
 		float halo = pow(sun_dot, 420.0);
 		color += sun_color * (disk * 7.0 + halo * 0.55) * sun_energy;
