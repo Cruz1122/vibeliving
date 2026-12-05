@@ -7,6 +7,7 @@ const DEFAULTS := {
 	&"master": 0.8, &"music": 0.8, &"sfx": 0.8, &"crews": 0.8,
 	&"sensitivity": 1.0, &"fov": 75.0, &"ui_scale": 1.0,
 	&"subtitles": true, &"reduce_motion": false,
+	&"invert_y": false, &"fullscreen": false, &"vsync": true,
 }
 
 var _path: String

@@ -1,0 +1,101 @@
+extends SceneTree
+## Headless proof that every option survives save/reload in PlayerPreferences and
+## that the grouped options controls reach that storage (#153, options groups).
+## Run: godot --headless --path . -s res://game/presentation/menus/tests/test_options_persistence.gd
+##
+## The display calls stay inside game/app/session (guarded for headless), so here we
+## test the stored values on both sides of the contract: the options intents and the file.
+
+const OPTIONS_PATH := "res://game/presentation/menus/options_menu.tscn"
+
+const VALUES := {
+	&"master": 0.35, &"music": 0.4, &"sfx": 0.55, &"crews": 0.2,
+	&"sensitivity": 1.6, &"fov": 88.0, &"ui_scale": 1.15,
+	&"subtitles": false, &"reduce_motion": true,
+	&"invert_y": true, &"fullscreen": true, &"vsync": false,
+}
+
+var _failures: int = 0
+var _roundtrip_path: String
+var _wiring_path: String
+
+
+func _initialize() -> void:
+	var stamp := Time.get_ticks_usec()
+	_roundtrip_path = "user://test_options_roundtrip_%d.cfg" % stamp
+	_wiring_path = "user://test_options_wiring_%d.cfg" % stamp
+	_remove(_roundtrip_path)
+	_remove(_wiring_path)
+	_test_preference_roundtrip()
+	await _test_options_reach_preferences()
+	_remove(_roundtrip_path)
+	_remove(_wiring_path)
+	if _failures == 0:
+		print("test_options_persistence: all checks passed")
+	quit(0 if _failures == 0 else 1)
+
+
+## Every default and every stored key survives a fresh PlayerPreferences.
+func _test_preference_roundtrip() -> void:
+	var defaults := PlayerPreferences.new(_roundtrip_path)
+	for key: StringName in PlayerPreferences.DEFAULTS:
+		_check(defaults.read(key) == PlayerPreferences.DEFAULTS[key], "default %s is %s" % [key, PlayerPreferences.DEFAULTS[key]])
+	for key: StringName in VALUES:
+		defaults.write(key, VALUES[key])
+	var reloaded := PlayerPreferences.new(_roundtrip_path)
+	for key: StringName in VALUES:
+		_check(reloaded.read(key) == VALUES[key], "%s survives save/reload (%s)" % [key, VALUES[key]])
+
+
+## Every visible control of the four groups reaches PlayerPreferences and survives.
+func _test_options_reach_preferences() -> void:
+	var prefs := PlayerPreferences.new(_wiring_path)
+	var options: Control = (load(OPTIONS_PATH) as PackedScene).instantiate()
+	root.add_child(options)
+	await process_frame
+	await process_frame
+	options.volume_change_requested.connect(func(channel: StringName, v: float) -> void:
+		if channel == &"master":
+			prefs.write(&"master", v))
+	options.mouse_sensitivity_change_requested.connect(func(v: float) -> void: prefs.write(&"sensitivity", v))
+	options.fov_change_requested.connect(func(v: float) -> void: prefs.write(&"fov", v))
+	options.ui_scale_change_requested.connect(func(v: float) -> void: prefs.write(&"ui_scale", v))
+	options.subtitles_change_requested.connect(func(v: bool) -> void: prefs.write(&"subtitles", v))
+	options.reduce_motion_change_requested.connect(func(v: bool) -> void: prefs.write(&"reduce_motion", v))
+	options.invert_y_change_requested.connect(func(v: bool) -> void: prefs.write(&"invert_y", v))
+	options.fullscreen_change_requested.connect(func(v: bool) -> void: prefs.write(&"fullscreen", v))
+	options.vsync_change_requested.connect(func(v: bool) -> void: prefs.write(&"vsync", v))
+	options.get_node("%VolumeGrid/MasterSlider").value = 0.25
+	options.get_node("%ControlsGrid/MouseSensitivitySlider").value = 1.5
+	options.get_node("%SettingsGrid/FovSlider").value = 90.0
+	options.get_node("%SettingsGrid/UiScaleSlider").value = 1.1
+	options.get_node("%Subtitles").button_pressed = false
+	options.get_node("%ReduceMotion").button_pressed = false
+	options.get_node("%InvertY").button_pressed = true
+	options.get_node("%Fullscreen").button_pressed = true
+	options.get_node("%Vsync").button_pressed = false
+	options.free()
+	await process_frame
+	var reloaded := PlayerPreferences.new(_wiring_path)
+	_check(is_equal_approx(reloaded.read(&"master"), 0.25), "Sonido stores the volume")
+	_check(is_equal_approx(reloaded.read(&"sensitivity"), 1.5), "Controles stores the sensitivity")
+	_check(reloaded.read(&"invert_y") == true, "Controles stores invert_y")
+	_check(is_equal_approx(reloaded.read(&"fov"), 90.0), "Gráficos stores the field of view")
+	_check(is_equal_approx(reloaded.read(&"ui_scale"), 1.1), "Gráficos stores the interface scale")
+	_check(reloaded.read(&"fullscreen") == true, "Gráficos stores fullscreen")
+	_check(reloaded.read(&"vsync") == false, "Gráficos stores vsync off")
+	_check(reloaded.read(&"subtitles") == false, "Accesibilidad stores the subtitles")
+	_check(reloaded.read(&"reduce_motion") == true, "Accesibilidad stores Animaciones off as reduce_motion true")
+
+
+func _remove(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _check(condition: bool, label: String) -> void:
+	if condition:
+		print("  ok  ", label)
+	else:
+		_failures += 1
+		printerr("  FAIL ", label)
