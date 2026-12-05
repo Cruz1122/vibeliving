@@ -53,6 +53,8 @@ func _check_profile() -> void:
 	var sky := environment.sky
 	_assert(sky != null, "the environment carries a sky")
 	if sky != null:
+		_assert(sky.radiance_size == Sky.RADIANCE_SIZE_32, "the sky radiance cubemap stays at 32 px")
+		_assert(sky.process_mode == Sky.PROCESS_MODE_INCREMENTAL, "the sky radiance updates incrementally")
 		var sky_material := sky.sky_material as ShaderMaterial
 		_assert(sky_material != null, "the sky uses the custom shader instead of the procedural sky")
 		_assert(sky_material != null and sky_material.shader != null
