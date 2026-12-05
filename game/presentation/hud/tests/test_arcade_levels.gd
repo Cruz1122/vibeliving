@@ -81,11 +81,14 @@ func _test_arena_levels_and_caps() -> void:
 	_check(arena.get_child_count() == arena_nodes, "the arena step loop creates no nodes (%d)" % arena.get_child_count())
 	arena.start(screen._camera)
 	_check(arena.get_level() == 1 and arena.get_power_ups() == 0 and not arena.is_victory(), "restarting the arena returns to level 1")
+	arena._show_banner("OLEADA 5", 5.0)
+	_check(arena.get_banner_text().contains("OLEADA 5"), "a live wave banner is shown before defeat")
 	arena.health = 1
 	arena._spawn_enemy(Vector3.ZERO, 1, 0.0)
 	arena._invincible = 0.0
 	arena.step(0.016, Vector2.ZERO)
 	_check(not arena.result.is_empty() and arena.get_active_enemies() == 0 and arena.get_active_shots() == 0, "defeat freezes a cleared arena, not frozen attackers")
+	_check(arena.get_banner_text().is_empty(), "defeat hides the stale wave banner")
 	screen.set_session_active(false)
 	screen.get_parent().free()
 	await process_frame
