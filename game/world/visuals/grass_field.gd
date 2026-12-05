@@ -295,11 +295,15 @@ func _append_blade(surface: SurfaceTool, blade: int) -> void:
 		surface.add_vertex(offset + rotation * (point + Vector3(-half_width, 0.0, 0.0)))
 		surface.set_uv(Vector2(1.0, row_height))
 		surface.add_vertex(offset + rotation * (point + Vector3(half_width, 0.0, 0.0)))
-	for segment in BLADE_ROW_HEIGHTS.size() - 1:
+	var segments := BLADE_ROW_HEIGHTS.size() - 1
+	for segment in segments:
 		var first := base_index + segment * 2
 		surface.add_index(first)
 		surface.add_index(first + 1)
 		surface.add_index(first + 3)
-		surface.add_index(first)
-		surface.add_index(first + 3)
-		surface.add_index(first + 2)
+		# The tip row collapses to a point; its second triangle would be
+		# degenerate, so skip it instead of submitting zero-area primitives.
+		if segment < segments - 1:
+			surface.add_index(first)
+			surface.add_index(first + 3)
+			surface.add_index(first + 2)

@@ -81,8 +81,11 @@ func _check_volume(field: GrassField) -> void:
 	var aabb := blade_mesh.get_aabb()
 	_assert(aabb.size.y > 0.2, "the blade tuft has real height, not a flat plane (%.3f m)" % aabb.size.y)
 	_assert(aabb.size.x > 0.02 and aabb.size.z > 0.02, "the tuft has width and depth")
-	var vertices: PackedVector3Array = blade_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	_assert(vertices.size() == 24, "three blades per tuft (8 vertices each, got %d)" % vertices.size())
+	var arrays := blade_mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	_assert(vertices.size() == 21, "three blades per tuft (7 vertices each, got %d)" % vertices.size())
+	_assert(indices.size() == 45, "three blades of five non-degenerate triangles (got %d indices)" % indices.size())
 	_assert(field.get_blade_count() == multi.instance_count * 3, "blade count matches the instance count")
 
 	var heights := 0
