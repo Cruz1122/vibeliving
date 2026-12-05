@@ -98,9 +98,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Turns per second of the aurora flowing around the border.
 @export_range(0.0, 1.0, 0.005) var dopamine_aura_speed: float = 0.05
 ## Extra color saturation of the world behind the HUD (at 100 %).
-@export_range(0.0, 2.0, 0.05) var dopamine_saturation_boost: float = 0.45
 ## Red/blue split toward the edges, in pixels (at 100 %). 0 disables it.
-@export_range(0.0, 20.0, 0.5) var dopamine_chromatic_px: float = 4.0
 ## Number of soft wave crests rolling around the screen border (0 disables them).
 @export_range(0.0, 8.0, 0.5) var dopamine_wave_count: float = 3.0
 ## Laps per second of the waves when the effect starts and at 100 %.

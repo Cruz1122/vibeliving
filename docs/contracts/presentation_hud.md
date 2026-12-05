@@ -109,7 +109,7 @@ All look-and-feel parameters live in one module-private `Resource`: `HudStyle` (
 | `rumination_full_glow`, `rumination_shine_speed` | `0.45`, `1.0` | `# PROVISIONAL (R5: rumination at 100 %)` |
 | `rumination_sparkle_amount`, `rumination_sparkle_lifetime`, `rumination_sparkle_alpha`, `rumination_sparkle_scale_*`, `rumination_sparkle_colors` | `50`, `5` s, `0.7`, `0.4`-`1.0`, lavender / pink / gold / aqua | `# PROVISIONAL (R5: rumination sparkles)` |
 | `rainbow_*` | cool iridescent colors, motion from `0.0` | `# PROVISIONAL (R5: dopamine iridescence)` |
-| `dopamine_screen_start`, `dopamine_aura_*`, `dopamine_saturation_boost`, `dopamine_chromatic_px`, `dopamine_wave_*`, `dopamine_breath_period`, `dopamine_fade_speed` | `0.0` (grows with the value), alpha `0.7`, `+0.45`, `4` px, `5` s, `1.0`/s | `# PROVISIONAL (R5: dopamine screen effect)` |
+| `dopamine_screen_start`, `dopamine_aura_*`, `dopamine_wave_*`, `dopamine_breath_period`, `dopamine_fade_speed` | `0.0` (grows with the value), alpha `0.7`, `5` s, `1.0`/s | `# PROVISIONAL (R5: dopamine border glow; the world grade owns saturation)` |
 | `sleep_extreme_start`, `sleep_extreme_edge_boost`, `sleep_extreme_slowdown` | `0.9`, `+0.3`, `+50 %` | `# PROVISIONAL (R5/R2: fictional psychosis at sleep 90, #179)` |
 | `dopamine_full_flash_seconds`, `dopamine_full_flash_boost` | `1.2` s, `+60 %` | `# PROVISIONAL (R5: dopamine at 100 %, #179)` |
 | `stress_zone_penalty_start`, `stress_zone_tick_dim_alpha`, `stress_zone_tick_lit_alpha` | `0.7`, `0.35`, `0.95` | `# PROVISIONAL (R2 #122: stress from which the vibecoding zone shrinks; R5)` |
