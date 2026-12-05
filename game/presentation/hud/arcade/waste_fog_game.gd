@@ -199,7 +199,7 @@ func _apply_level() -> void:
 
 
 func _shadow_z(index: int) -> float:
-	return -5.1 - index * 4.1
+	return -5.1 - index * 3.55
 
 
 func _reset_positions() -> void:

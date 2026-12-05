@@ -123,12 +123,7 @@ func start(camera: Camera3D) -> void:
 	_hit_flash = 0.0
 	_dash_timer = 0.0
 	_dash_cooldown = 0.0
-	for i in ENEMY_CAP:
-		_enemy_active[i] = 0
-		_enemy_nodes[i].hide()
-	for i in SHOT_CAP:
-		_shot_active[i] = 0
-		_shot_nodes[i].hide()
+	_clear_pools()
 	_reset_wave()
 	show()
 
@@ -400,25 +395,30 @@ func _advance_enemies(delta: float) -> void:
 			_play(HIT)
 			if health <= 0:
 				result = "El pulso se apagó"
+				_clear_pools()
 				return
 
 
 func _complete_level() -> void:
 	_gain_power_up()
 	_play(CLEAR, 1.0)
+	_clear_pools()
 	if _level >= LEVELS:
 		_victory = true
 		return
 	_level += 1
 	_level_kills = 0
+	_hero.position = Vector3.ZERO
+	_reset_wave()
+
+
+func _clear_pools() -> void:
 	for i in ENEMY_CAP:
 		_enemy_active[i] = 0
 		_enemy_nodes[i].hide()
 	for i in SHOT_CAP:
 		_shot_active[i] = 0
 		_shot_nodes[i].hide()
-	_hero.position = Vector3.ZERO
-	_reset_wave()
 
 
 func _gain_power_up() -> void:

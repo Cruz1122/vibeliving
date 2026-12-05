@@ -82,6 +82,7 @@ func start(camera: Camera3D) -> void:
 		_camera.environment = _environment
 		_camera.fov = 50.0
 	_level = 1
+	_checkpoint = 0
 	_collected = 0
 	_falls = 0
 	_time = 0.0
@@ -278,6 +279,8 @@ func _respawn() -> void:
 
 
 func _follow(weight: float) -> void:
+	if not is_instance_valid(_camera):
+		return
 	var at := _ball.position + Vector3(3.7, 5.8, 7.0)
 	_camera.position = _camera.position.lerp(at, weight)
 	_camera.look_at(_ball.position + Vector3(0, 0, -2.5))
