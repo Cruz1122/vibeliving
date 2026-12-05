@@ -97,6 +97,7 @@ func _check_singleton() -> void:
 	await process_frame
 	await _check_same_frame()
 	await _check_queued_replacement()
+	await _check_late_older()
 	_report()
 
 
@@ -132,6 +133,24 @@ func _check_queued_replacement() -> void:
 	_assert(is_instance_valid(replacement), "the replacement survives a queued profile")
 	_assert(get_nodes_in_group(GROUP).size() == 1, "the queued replacement leaves one profile")
 	replacement.queue_free()
+	await process_frame
+
+
+## An older profile added after a newer one must still win: the tree ends with
+## one profile and it is the first created.
+func _check_late_older() -> void:
+	var older := PROFILE.instantiate()
+	var newer := PROFILE.instantiate()
+	root.add_child(newer)
+	await process_frame
+	await process_frame
+	root.add_child(older)
+	await process_frame
+	await process_frame
+	_assert(get_nodes_in_group(GROUP).size() == 1, "a late older profile leaves one survivor")
+	_assert(is_instance_valid(older), "the older profile is the survivor")
+	_assert(not is_instance_valid(newer), "the newer profile is retired")
+	older.queue_free()
 	await process_frame
 
 

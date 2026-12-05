@@ -22,6 +22,13 @@ func _init() -> void:
 func _ready() -> void:
 	if _winner() != self:
 		queue_free()
+		return
+	# A profile created earlier can enter the tree after a newer one. Keep the
+	# documented rule (the oldest creation wins) by retiring the duplicates that
+	# already passed their own _ready().
+	for node in get_tree().get_nodes_in_group(GROUP):
+		if node != self and is_instance_valid(node) and not node.is_queued_for_deletion():
+			node.queue_free()
 
 
 ## Makes the profile's day/night cycle follow [param clock]. The composition
