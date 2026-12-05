@@ -124,4 +124,12 @@ func _run() -> void:
 	chips_animation.advance(chips_animation.get_animation(&"equip").length + 0.03)
 	assert(viewmodel.use_equipped())
 	assert(chips_animation.current_animation == &"use")
+	# Stop the foley players and process-driven sync before quitting; an active
+	# AudioStreamPlayback keeps its stream alive past the SceneTree shutdown and
+	# the headless runner reports it as a leaked resource. Give the audio server
+	# one mix tick to release the playbacks.
+	viewmodel.set_process(false)
+	(viewmodel.get_node("Foley") as Node).reset()
+	demo.queue_free()
+	await create_timer(0.25).timeout
 	quit()
