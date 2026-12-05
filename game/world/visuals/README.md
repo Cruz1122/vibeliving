@@ -10,8 +10,8 @@ day/night cycle, so every mounted world gets the same palette.
 |---|---|
 | `vibeliving_visual_profile.tscn` | WorldEnvironment (custom sky, ACES, adjustments, fog) + the `DayNightCycle` with the sun and moon. Instance it once per active scene tree. |
 | `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments, two suns or two moons. |
-| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. The visible sun/moon disk and sky colours update at 60 Hz; the shadow-casting light aim updates at 0.5 Hz (20 Hz during the sleep sunrise), because a directional shadow re-render is the expensive part of the cycle. It also exposes `shadow_max_distance` (default 100 m, clamped to 40-160 m) for both directional lights. |
-| `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent and two procedural star layers. No `TIME`, so it does not force a per-frame radiance rebuild. |
+| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. The visible sun/moon disk and sky colours update every rendered frame; the shadow-casting light aim updates at 0.5 Hz (20 Hz during the sleep sunrise), because a directional shadow re-render is the expensive part of the cycle. It also exposes `shadow_max_distance` (default 100 m, clamped to 40-160 m) for both directional lights. |
+| `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent and two procedural star layers. The visible uniforms follow every rendered frame; the radiance cubemap is 32 px. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |
 | `positioned_multimesh.gd` | Fills a MultiMesh from world-space positions. Used by the street lamp blobs and halos (one draw call each). |
@@ -51,9 +51,9 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
   range is ~2.5x coarser per texel than the old 40 m: the 08:30 close-up A/B
   shows slightly coarser edges but no acne or detached shadows. Graphics presets
   own any shadow-map-size increase.
-- The sky's radiance cubemap is 32 px and visible uniform updates are capped at
-  60 Hz, so the disk and colours read as continuous without rebuilding the
-  radiance map at the full render rate.
+- The sky's radiance cubemap is 32 px. The visible disk/colour uniforms now
+  follow every rendered frame; this is deliberate after the user asked for the
+  sun and moon to move at the assigned FPS.
 - Six lamp heads share one additive halo batch and one contact-blob batch; each
   batch is a single draw call. Both live under `StreetProps`, so the model
   playtest map that removes the street props removes them with the props.
@@ -73,20 +73,16 @@ skipped). Sleeping calls `play_sunrise_transition()`, a three-second sunrise
 from the sleep hour to 08:00, so the player sees 06:00 in gameplay. The static
 06:00 contact-sheet shot is still a pinned preview of the same cycle.
 
-The visible sky follows 60 Hz: every rendered frame up to that cap refreshes the
-sun/moon disk direction and all colour uniforms. A 60 Hz step moves the sun
-0.0083 deg at dawn/dusk, well under the 0.05 deg a rendered frame may jump. The
-directional-light aim stays at 0.5 Hz: 1 deg every two real seconds at
-dawn/dusk, small at the street scale, and it keeps the expensive shadow-map
-re-render bounded. At a 240 Hz render rate the visible sky still updates 60
-times per second, not 240. `play_sunrise_transition()` is a deliberate
-three-second time-lapse over 3-4 game hours, so its 60 Hz step is larger than
-the ambient budget; it is still frame-smooth, not a 2 Hz jump. During the
-transition the light aim rises to 20 Hz (about 1.5 deg per step) and the final
-hour is forced, so shadows follow the time-lapse and never wake stale. A
-headless probe of the 4-8 h transition measured 60 aim updates, a max 0.99 deg
-aim step and a 0.00 deg end error; a 0.5 Hz aim during the same transition
-stepped 39.65 deg and ended 19.2 deg stale.
+The visible sky follows the renderer: every rendered frame refreshes the
+sun/moon disk direction and all colour uniforms. The directional-light aim stays
+at 0.5 Hz because moving it re-renders the shadow map; the disk moves smoothly,
+the shadow edges step about 1 deg every two real seconds at dawn/dusk. At 240 Hz
+the visible sky updates 240 times per second. `play_sunrise_transition()` is a
+deliberate three-second time-lapse over 3-4 game hours; during it the light aim
+rises to 20 Hz (about 1.5 deg per step) and the final hour is forced. A headless
+probe of the 4-8 h transition measured 60 aim updates, a max 0.99 deg aim step
+and a 0.00 deg end error; a 0.5 Hz aim during the same transition stepped 39.65
+deg and ended 19.2 deg stale.
 
 ## Using it
 
@@ -143,22 +139,26 @@ reason glow is off; the additive lamp halos are the cheap substitute.
 
 ## Day/night budget
 
-The visible sky is capped at 60 Hz and the radiance cubemap stays at 32 px, so a
-uniform change costs a small six-face pass, not a full-resolution rebuild. A
+The earlier 60 Hz cap was a performance compromise. After the user asked the
+sun and moon to move at the assigned FPS, the visible path is uncapped; the
+radiance cubemap stays at 32 px, but the uniform changes refresh every frame. A
 sky-only probe (profile + camera, 1920x1080, VSync off, GTX 1650, 4 s warmup,
-12 s sample) compared the 2 Hz baseline with this branch:
+12 s sample) compared the 2 Hz baseline with the previous cap and the uncapped
+path:
 
 | Run | Sky updates | avg FPS | p50 ms | p95 ms | p99 ms |
 |---|---|---|---|---|---|
 | base (2 Hz) | 2.0 Hz | 561.2 | 1.54 | 3.74 | 5.18 |
-| this branch (60 Hz) | 60.0 Hz | 568.1 | 1.59 | 3.58 | 4.48 |
-| this branch (60 Hz) | 59.8 Hz | 539.6 | 1.55 | 3.81 | 5.22 |
+| previous cap (60 Hz) | 60.0 Hz | 568.1 | 1.59 | 3.58 | 4.48 |
+| previous cap (60 Hz) | 59.8 Hz | 539.6 | 1.55 | 3.81 | 5.22 |
 | base (2 Hz) | 2.0 Hz | 522.6 | 1.53 | 4.05 | 6.65 |
 
-The 60 Hz cap stays within run-to-run noise of the 2 Hz baseline. The same probe
-with the visible path uncapped (sky updates at the 455-480 FPS render rate)
-averaged 455-480 FPS and pushed p99 to ~10.3 ms, so this branch caps the visible
-path instead of rebuilding the radiance map every frame.
+The uncapped path (sky updates at the 455-480 FPS render rate) averaged 455-480
+FPS but pushed p99 to ~10.3 ms. That is the performance cost of per-frame
+sun/moon motion; an integrated run on a loaded host measured 242.49 avg /
+107.99 1% low, while quieter runs were above 120. If the 144/120 target must win
+over smoothness, the next optimisation is a separate cheap sun/moon disk that
+does not dirty the sky radiance every frame.
 
 The integrated `model_playtest` benchmark is host-load sensitive: five parallel
 agent suites on this host kept the load average at 7-9 while it ran. Interleaved

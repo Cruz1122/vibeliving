@@ -7,20 +7,16 @@ extends Node3D
 ## state that the clock already has: binding a clock makes the session the only
 ## source of time (#132).
 ##
-## The visible sky (sun/moon disk and colours) updates at 60 Hz so dawn and dusk
-## read as continuous; only the directional-light aim, which re-renders the
+## The visible sky (sun/moon disk and colours) follows the actual rendered frame
+## (144 Hz on this display); only the directional-light aim, which re-renders the
 ## shadow map, stays on a bounded cadence. No array, dictionary or resource is
 ## created per update.
 
 const HOURS_PER_DAY: float = 24.0
 const SUNRISE_HOUR: float = 6.0
-## 60 Hz is the smooth end of the 30-60 Hz target. One step moves the sun
-## ~0.0083 deg at dawn/dusk, well below the 0.05 deg a rendered frame may jump.
-const SKY_UPDATE_HERTZ: float = 60.0
-const SKY_UPDATE_SECONDS: float = 1.0 / SKY_UPDATE_HERTZ
 ## The sun moves 15 deg per game hour, so at 0.5 Hz the shadow aim steps 1 deg
 ## every two real seconds at dawn/dusk; the shadow-edge shift stays small at the
-## street scale, and the 60 Hz visible disk carries the motion. A directional
+## street scale, and the visible disk follows every rendered frame, while the shadow aim is bounded. A directional
 ## shadow re-render is the expensive part of the cycle, so the aim stays bounded.
 const LIGHT_UPDATE_HERTZ: float = 0.5
 const LIGHT_UPDATE_SECONDS: float = 1.0 / LIGHT_UPDATE_HERTZ
@@ -96,7 +92,6 @@ var _transition_elapsed: float = 0.0
 var _transition_duration: float = 0.0
 var _transition_from: float = 0.0
 var _transition_to: float = 0.0
-var _sky_accumulator: float = 0.0
 var _light_accumulator: float = 0.0
 
 @onready var _sun: DirectionalLight3D = get_node_or_null(^"Sun") as DirectionalLight3D
@@ -115,9 +110,9 @@ func _process(delta: float) -> void:
 	advance(delta)
 
 
-## Applies the visible sky at 60 Hz and the shadow aim on a bounded cadence.
-## Tests and screenshot tools call it to move the cycle at a deterministic rate;
-## [method _process] calls it once per rendered frame.
+## Applies the visible sky every rendered frame and the shadow aim on a bounded
+## cadence. Tests and screenshot tools call it to move the cycle at a
+## deterministic rate; [method _process] calls it once per rendered frame.
 func advance(delta: float) -> void:
 	if not is_finite(delta) or delta < 0.0:
 		return
@@ -126,14 +121,8 @@ func advance(delta: float) -> void:
 	var apply_lights := _light_accumulator >= light_period
 	if apply_lights:
 		_light_accumulator = fposmod(_light_accumulator, light_period)
-	_sky_accumulator += delta
-	var apply_sky := _sky_accumulator >= SKY_UPDATE_SECONDS or apply_lights
-	if apply_sky:
-		_sky_accumulator = fposmod(_sky_accumulator, SKY_UPDATE_SECONDS)
 	if _transition_active:
 		_transition_elapsed += delta
-		if not apply_sky:
-			return
 		var t := clampf(_transition_elapsed / maxf(_transition_duration, MIN_TRANSITION_SECONDS), 0.0, 1.0)
 		_apply_time(lerpf(_transition_from, _transition_to, t), true, apply_lights)
 		if t >= 1.0:
@@ -147,7 +136,7 @@ func advance(delta: float) -> void:
 			_apply_time(final_hour, true, true)
 			_light_accumulator = 0.0
 		return
-	if _override_active or not is_instance_valid(_clock) or not apply_sky:
+	if _override_active or not is_instance_valid(_clock):
 		return
 	_apply_time(_clock.get_hour_float(), false, apply_lights)
 

@@ -7,7 +7,7 @@ extends SceneTree
 ## The four phases must differ in sun direction, sun energy, ambient light,
 ## exposure and sky uniforms. Night must show the moon and stars; dawn and dusk
 ## must keep the warm horizon band. The visible sun/moon disk follows every
-## rendered frame (<= 0.05 deg per frame at 60 Hz) while the expensive
+## rendered frame (every rendered frame) while the expensive
 ## directional-light aim stays on its bounded cadence. The default shadow draw
 ## distance is 100 m, at least 80 m, and shared by the sun and the moon.
 
@@ -216,8 +216,8 @@ func _check_continuous_motion(
 		"the shadow aim stays on its bounded cadence at dusk")
 
 	var fast_updates := _count_sky_updates(cycle, clock, sky_material, 1.0 / 240.0, 240)
-	_assert(fast_updates >= 55 and fast_updates <= 65,
-		"a 240 Hz renderer caps the visible sky at 60 Hz instead of rebuilding radiance every frame")
+	_assert(fast_updates >= 240,
+		"a 240 Hz renderer moves the visible sky every rendered frame")
 
 	_assert(clock.from_save({"day": 1, "elapsed": _elapsed_at_hour(MIDNIGHT_HOUR)}),
 		"the test clock reaches midnight")
@@ -267,8 +267,8 @@ func _check_pinned_dawn(cycle: DayNightCycle, sky_material: ShaderMaterial) -> v
 
 
 ## Counts visible-sky updates over [param frames] rendered at [param delta].
-## A renderer faster than the 60 Hz cap must not rebuild the radiance map on
-## every frame; a slower one updates on every frame it has.
+## The visible sun/moon follows the renderer every frame; only the shadow aim
+## stays on its bounded cadence.
 func _count_sky_updates(
 	cycle: DayNightCycle,
 	clock: GameClock,
