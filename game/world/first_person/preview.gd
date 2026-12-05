@@ -4,7 +4,9 @@ const ITEMS: Array[StringName] = [
 	&"hands", &"speedmin", &"potato_chips",
 	&"phone_tier1", &"phone_tier2", &"phone_tier3",
 	&"vape_tier1", &"vape_tier2", &"vape_tier3",
+	&"furniture_box",
 ]
+const INSTRUCTIONS := "0 Manos · 1 SpeedMin · 2 Papas · 3–5 Celulares · 6–8 Vapeadores · 9 Caja · G Mando\nF Usar o cerrar · Rueda ↓ Siguiente ↑ Anterior · L Manga larga · M Mirar"
 
 @onready var _camera: Camera3D = $PlayerCamera
 @onready var _viewmodel := $PlayerCamera/FirstPersonViewmodel
@@ -24,19 +26,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		_camera.rotation.y -= event.relative.x * 0.002
 		_camera.rotation.x = clampf(_camera.rotation.x - event.relative.y * 0.002, -1.35, 1.35)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode >= KEY_0 and event.physical_keycode <= KEY_8:
+		if event.physical_keycode >= KEY_0 and event.physical_keycode <= KEY_9:
 			var index: int = event.physical_keycode - KEY_0
 			_viewmodel.equip(ITEMS[index])
-			_label.text = "%s\n0 Manos · 1 SpeedMin · 2 Papas · 3–5 Celulares · 6–8 Vapeadores\nF Usar o cerrar · Rueda ↓ Siguiente ↑ Anterior · L Manga larga · M Mirar" % ITEMS[index]
+			_label.text = "%s\n%s" % ["Caja de muebles" if index == 9 else ITEMS[index], INSTRUCTIONS]
+		elif event.physical_keycode == KEY_G:
+			_viewmodel.equip(&"waste_station_controller")
+			_label.text = "Mando Waste Station\n" + INSTRUCTIONS
 		elif event.physical_keycode == KEY_L:
 			_viewmodel.long_sleeves = not _viewmodel.long_sleeves
 		elif event.physical_keycode == KEY_M:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
-		_viewmodel.release_use()
 
 
 func _exit_tree() -> void:

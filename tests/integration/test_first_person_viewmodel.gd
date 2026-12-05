@@ -55,6 +55,15 @@ func _run() -> void:
 		assert(animation.current_animation == &"use")
 		assert(is_equal_approx(animation.get_playing_speed(), 1.3 if item == &"hands" else 1.0))
 		assert(not viewmodel.use_equipped())
+		if item in [&"furniture_box", &"waste_station_controller", &"potato_chips"]:
+			var time := 1.01 if item == &"potato_chips" else 0.69
+			animation.seek(time, true)
+			viewmodel._process(0.0)
+			var sound := viewmodel.get_node("Foley/OneShot") as AudioStreamPlayer
+			assert(sound.playing and sound.stream != null)
+			if item != &"potato_chips":
+				var prop := model.find_child("HeldProp", true, false) as Node3D
+				assert(prop != null and prop.find_children("*", "MeshInstance3D", true, false).size() > 2)
 		animation.advance(animation.get_animation(&"use").length + 0.03)
 		if item.begins_with("phone_"):
 			var feed := viewmodel.get_node("ScrollTok") as VideoStreamPlayer

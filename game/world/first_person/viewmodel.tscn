@@ -2,12 +2,18 @@
 
 [ext_resource type="Script" path="res://game/world/first_person/viewmodel.gd" id="1"]
 [ext_resource type="Script" path="res://game/world/first_person/scrolltok/scrolltok_feed.gd" id="2"]
+[ext_resource type="Script" path="res://game/world/first_person/action_foley.gd" id="3_foley"]
+[ext_resource type="Shader" path="res://game/world/first_person/scrolltok/focus_mask.gdshader" id="4_focus"]
 
 [sub_resource type="Environment" id="Environment_hands"]
 ambient_light_source = 3
 ambient_light_color = Color(0.86, 0.9, 1, 1)
 ambient_light_energy = 0.62
 reflected_light_source = 2
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_focus"]
+resource_local_to_scene = true
+shader = ExtResource("4_focus")
 
 [node name="FirstPersonViewmodel" type="CanvasLayer"]
 layer = 0
@@ -45,6 +51,16 @@ far = 5.0
 
 [node name="ModelMount" type="Node3D" parent="Display/Viewport"]
 
+[node name="PhoneFocusMask" type="ColorRect" parent="."]
+visible = false
+material = SubResource("ShaderMaterial_focus")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
 [node name="ScrollTok" type="VideoStreamPlayer" parent="."]
 modulate = Color(1, 1, 1, 0)
 offset_right = 1.0
@@ -53,3 +69,6 @@ mouse_filter = 2
 buffering_msec = 180
 volume_db = -12.0
 script = ExtResource("2")
+
+[node name="Foley" type="Node" parent="."]
+script = ExtResource("3_foley")

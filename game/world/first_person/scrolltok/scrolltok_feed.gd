@@ -19,9 +19,29 @@ const CLIPS: Array[VideoStream] = [
 	preload("res://game/world/first_person/scrolltok/tiktok_08.ogv"),
 	preload("res://game/world/first_person/scrolltok/tiktok_09.ogv"),
 	preload("res://game/world/first_person/scrolltok/tiktok_10.ogv"),
+	preload("res://game/world/first_person/scrolltok/tiktok_11.ogv"),
+	preload("res://game/world/first_person/scrolltok/tiktok_12.ogv"),
+	preload("res://game/world/first_person/scrolltok/tiktok_13.ogv"),
+	preload("res://game/world/first_person/scrolltok/tiktok_14.ogv"),
 ]
 const SCREEN_SHADER := preload("res://game/world/first_person/scrolltok/phone_screen.gdshader")
 const REPEAT_GAP := 10
+const SHARED_POSTS := {
+	"tiktok_01": ["@bufon_en_buffer", "Se me acabó el guion · #IdeasEnCola"],
+	"tiktok_02": ["@mono_de_modem", "Grabado con una tostadora · #TostadoraHD"],
+	"tiktok_03": ["@giro_de_pan", "El baile del router · #PasoSinSenal"],
+	"tiktok_04": ["@pasillo_infinito", "Por la salida de atrás · #MapaPrestado"],
+	"tiktok_05": ["@pixel_con_fiebre", "Se cortó el contexto · #CeroContextoHD"],
+	"tiktok_06": ["@paloma_de_plomo", "Informe del aire · #AlaEnBeta"],
+	"tiktok_07": ["@nube_desvelada", "Mensaje recibido a medias · #EcoDeBolsillo"],
+	"tiktok_08": ["@chorro_de_bits", "Mi algoritmo del lunes · #ModoTorcido"],
+	"tiktok_09": ["@pico_de_estatica", "Avistamiento sospechoso · #PajaroConLag"],
+	"tiktok_10": ["@potro_en_pausa", "El galope de emergencia · #RelinchoEnRAM"],
+	"tiktok_11": ["@wifi_de_la_abuela", "La reunión se salió de control · #FiestaEnModoAvion"],
+	"tiktok_12": ["@casete_tostado", "El archivo que nadie pidió · #SubidoPorAccidente"],
+	"tiktok_13": ["@duende_sin_senal", "Reporte de otro planeta · #SenalDelMicroondas"],
+	"tiktok_14": ["@cocodrilo_de_cache", "Se escapó del servidor · #PantanoEnBuffer"],
+}
 
 var _screen: MeshInstance3D
 var _screen_material := ShaderMaterial.new()
@@ -30,6 +50,14 @@ var _history: Array[VideoStream]
 var _post_index := 0
 var _scroll_step := 1
 var _swapped := false
+
+
+static func shared_streams() -> Array[VideoStream]:
+	var streams: Array[VideoStream] = []
+	for clip in CLIPS:
+		if SHARED_POSTS.has(clip.resource_path.get_file().get_basename()):
+			streams.append(clip)
+	return streams
 
 
 func _ready() -> void:

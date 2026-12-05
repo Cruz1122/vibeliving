@@ -11,6 +11,11 @@ const PHONE := preload("res://game/presentation/phone/phone.tscn")
 const COMPUTER := preload("res://game/presentation/computer/computer_screen.tscn")
 const STATION := preload("res://game/world/placement/office_station.tscn")
 const PLAYER := preload("res://game/app/player/fps_controller.tscn")
+const VIEWMODEL := preload("res://game/world/first_person/viewmodel.tscn")
+const WASTE_SCREEN := preload("res://game/presentation/hud/waste_station_screen.tscn")
+const WASTE_MODEL := preload("res://game/presentation/_models/products/waste_station.glb")
+const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
+const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scrolltok_feed.gd")
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
@@ -18,13 +23,21 @@ const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn"
 const INTRO_SCRIPT := preload("res://game/content/narrative/intro_script.tres")
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
+const SCROLLTOK_FOCUS_SECONDS := 16.0
+const SCROLLTOK_RELEASE_SECONDS := 0.35
 
-enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE }
+enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION }
 
 var app: AppRoot
 var hud: Control
 var world_scene: PackedScene
 var save_path: String = SaveService.DEFAULT_SAVE_PATH
+var physical_displays := false
+var waste_station_model: PackedScene = WASTE_MODEL:
+	set(value):
+		waste_station_model = value
+		if is_instance_valid(_waste_screen):
+			_waste_screen.set_model_library({&"waste_station": value})
 
 var session := GameSession.new()
 var economy := EconomyState.new()
@@ -62,6 +75,21 @@ var _station_slots: Dictionary[StringName, WorldInteractable] = {}
 var _room: StringName
 var _team: TeamBinding
 var _audio: Node
+var _viewmodel: CanvasLayer
+var _waste_screen: Control
+var _waste_console: WorldInteractable
+var _placing_station: WorldInteractable
+var _phone_viewport: SubViewport
+var _tv_viewport: SubViewport
+var _tv_surface: MeshInstance3D
+var _tv_off: Material
+var _physical_phone_mesh: MeshInstance3D
+var _player_camera: Camera3D
+var _saved_camera_pose := Transform3D.IDENTITY
+var _tv_camera_active := false
+var _physical_phone_item := &"phone_tier1"
+var _phone_press_uv := Vector2(-2, -2)
+var _scrolltok_focus := 0.0
 
 
 func _ready() -> void:
@@ -119,7 +147,15 @@ func _ready() -> void:
 		menu.subtitles_change_requested.connect(_save_preference.bind(&"subtitles"))
 		menu.reduce_motion_change_requested.connect(_save_preference.bind(&"reduce_motion"))
 
-	_phone = _mount(PHONE)
+	if physical_displays:
+		_phone_viewport = _device_viewport(Vector2i(480, 960))
+		_phone = PHONE.instantiate()
+		_phone_viewport.add_child(_phone)
+		_phone.set_scrolltok_streams(SCROLLTOK_MEDIA.shared_streams(), SCROLLTOK_MEDIA.SHARED_POSTS)
+		_phone.use_physical_screen_layout()
+		_phone.scrolltok_swiped.connect(_on_phone_swiped)
+	else:
+		_phone = _mount(PHONE)
 	_phone.phone_close_requested.connect(_close_overlay)
 	_phone.contract_accept_requested.connect(_accept_contract)
 	_phone.contract_reject_requested.connect(_reject_contract)
@@ -141,6 +177,17 @@ func _ready() -> void:
 	_shop.purchase_requested.connect(_buy_item)
 	_shop.sale_requested.connect(_sell_item)
 	_shop.close_requested.connect(_close_overlay)
+	if physical_displays:
+		_tv_viewport = _device_viewport(Vector2i(1280, 720))
+		_waste_screen = WASTE_SCREEN.instantiate()
+		_tv_viewport.add_child(_waste_screen)
+		_waste_screen.enable_tv_catalog()
+	else:
+		_waste_screen = _mount(WASTE_SCREEN)
+	_waste_screen.set_model_library({&"waste_station": waste_station_model})
+	_waste_screen.session_start_requested.connect(_waste_screen.set_session_active.bind(true))
+	_waste_screen.session_end_requested.connect(_waste_screen.set_session_active.bind(false))
+	_waste_screen.close_requested.connect(_close_overlay)
 	_prompt = _mount(PROMPT) as Label
 	_help = _mount(HELP)
 	_help.set_help_texts(TUTORIAL.steps + TUTORIAL.contextual_tips)
@@ -148,7 +195,7 @@ func _ready() -> void:
 	_help.help_completed.connect(_milestones.mark_help)
 	_apply_preferences()
 
-	hud.quick_slot_select_requested.connect(hud.set_selected_quick_slot)
+	hud.quick_slot_select_requested.connect(_on_quick_slot)
 	hud.set_balance(economy.get_balance())
 	_set_view(View.TITLE)
 
@@ -159,14 +206,60 @@ func _mount(scene: PackedScene) -> Control:
 	return ui
 
 
+func _device_viewport(resolution: Vector2i) -> SubViewport:
+	var viewport := SubViewport.new()
+	viewport.size = resolution
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(viewport)
+	return viewport
+
+
 func _process(delta: float) -> void:
+	if is_instance_valid(_viewmodel):
+		_viewmodel.set_running(_view == View.WORLD and _player.is_running() and not is_instance_valid(_placing_station))
 	if _scrolltok:
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta)
-	if _view == View.WORLD or _view == View.PHONE or _view == View.COMPUTER or _view == View.SHOP:
+	if physical_displays and _view == View.PHONE and (_scrolltok or _scrolltok_focus > 0.0):
+		var duration := SCROLLTOK_FOCUS_SECONDS if _scrolltok else SCROLLTOK_RELEASE_SECONDS
+		_scrolltok_focus = move_toward(_scrolltok_focus, 1.0 if _scrolltok else 0.0, delta / duration)
+		var focus := smoothstep(0.0, 1.0, _scrolltok_focus)
+		_phone.set_scrolltok_focus(focus)
+		_viewmodel.set_phone_focus(_physical_phone_mesh, focus, _preferences.read(&"reduce_motion"))
+	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION]:
 		_refresh_clock()
 
 
 func _input(event: InputEvent) -> void:
+	if _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_0, KEY_KP_0]:
+		_on_quick_slot(&"")
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if _view == View.PHONE and event.pressed:
+			_phone.scroll_feed(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
+		if _view in [View.WORLD, View.PHONE, View.WASTE_STATION]:
+			get_viewport().set_input_as_handled()
+			return
+	if physical_displays and _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
+		var ray := _player_camera.get_node("InteractionRay") as RayCast3D
+		ray.force_raycast_update()
+		var target := ray.get_collider() as WorldInteractable
+		if target != null and target.interactable_id == &"waste_display":
+			assign_waste_display(target.get_parent() as MeshInstance3D)
+			get_viewport().set_input_as_handled()
+			return
+	if _view == View.WORLD and event is InputEventKey and event.physical_keycode == KEY_F and not event.echo and is_instance_valid(_viewmodel):
+		if event.pressed and _viewmodel.visible and not is_instance_valid(_placing_station):
+			var item: StringName = _viewmodel.get_equipped_item()
+			if physical_displays and item.begins_with("phone_"):
+				_physical_phone_item = item
+				_open_phone()
+			else:
+				_viewmodel.use_equipped(true)
+		elif not event.pressed:
+			_viewmodel.release_use()
+		get_viewport().set_input_as_handled()
 	if _view == View.WORLD and event is InputEventMouseButton:
 		if event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 			if hud.get_selected_quick_slot() == &"phone":
@@ -179,6 +272,18 @@ func _input(event: InputEvent) -> void:
 		elif _view == View.PHONE:
 			_phone.request_close()
 			get_viewport().set_input_as_handled()
+		return
+	if _view == View.PHONE and event is InputEventKey:
+		var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+		var quick_key := (key >= KEY_0 and key <= KEY_5) or (key >= KEY_KP_0 and key <= KEY_KP_5)
+		if quick_key:
+			var focus_owner := _phone.get_viewport().gui_get_focus_owner()
+			if not (focus_owner is LineEdit or focus_owner is TextEdit):
+				get_viewport().set_input_as_handled()
+				return
+	if physical_displays and _view in [View.PHONE, View.WASTE_STATION]:
+		_route_screen_input(event)
+		return
 	if _view == View.WORLD and event.is_action_pressed(&"pause") and not event.is_echo():
 		_pause.show_main()
 		_set_view(View.PAUSE)
@@ -213,6 +318,8 @@ func _begin_play() -> void:
 			_refresh_contract(id, contracts.get_status(id))
 
 	_restore_stations()
+	_sync_waste_console()
+	_refresh_quick_inventory()
 	_team.refresh()
 	app.bind_vitals_to_hud(app.get_player_vitals(), hud)
 	hud.set_balance(economy.get_balance())
@@ -264,6 +371,11 @@ func _finish_ending() -> void:
 func _mount_world() -> void:
 	_world = world_scene.instantiate() as Node3D
 	app.world_mount.add_child(_world)
+	if physical_displays:
+		for panel: Node in get_tree().get_nodes_in_group(&"waste_display_surface"):
+			if _world.is_ancestor_of(panel) and panel.get_meta(&"default_waste_display", false):
+				assign_waste_display(panel as MeshInstance3D)
+				break
 	for target: Node3D in get_tree().get_nodes_in_group(&"world_interaction_target"):
 		if not _world.is_ancestor_of(target):
 			continue
@@ -293,6 +405,11 @@ func _mount_world() -> void:
 	_player.interactable_focused.connect(_on_focus)
 	_player.interactable_unfocused.connect(_on_unfocus)
 	_player.walked.connect(_audio.notify_walked)
+	_viewmodel = VIEWMODEL.instantiate()
+	_player_camera = _player.get_node("Head/Camera3D")
+	_player_camera.add_child(_viewmodel)
+	_viewmodel.hide()
+	_viewmodel.action_finished.connect(_on_viewmodel_action)
 	_audio.bind_avatar(_player)
 	_player.global_transform = (_world.get_node("Spawn") as Marker3D).global_transform
 	_player.velocity = Vector3.ZERO
@@ -330,6 +447,7 @@ func _apply_preferences() -> void:
 	_audio.set_subtitles_enabled(subtitles)
 	_phone.reduce_motion = reduced
 	_computer.reduce_motion = reduced
+	_waste_screen.reduce_motion = reduced
 	_help.set_reduce_motion(reduced)
 	_help.set_ui_scale(scale)
 	_apply_camera_preferences()
@@ -343,19 +461,46 @@ func _apply_camera_preferences() -> void:
 
 
 func _set_view(view: View) -> void:
+	if view != View.WORLD and is_instance_valid(_placing_station):
+		_finish_station_install()
 	_view = view
+	if physical_displays:
+		_phone_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if view == View.PHONE else SubViewport.UPDATE_DISABLED
+		_tv_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if view == View.WASTE_STATION else SubViewport.UPDATE_DISABLED
+		if view != View.PHONE:
+			if is_instance_valid(_physical_phone_mesh):
+				_viewmodel.lower_phone_ui(_physical_phone_mesh)
+				_viewmodel.set_phone_focus(null, 0.0, false)
+				_phone.set_scrolltok_focus(0.0)
+			_scrolltok_focus = 0.0
+			_physical_phone_mesh = null
+			_phone_press_uv = Vector2(-2, -2)
+			if is_instance_valid(_viewmodel):
+				_viewmodel.get_display_camera().fov = 49.5
+		if view != View.WASTE_STATION and _tv_camera_active:
+			_player_camera.transform = _saved_camera_pose
+			_tv_camera_active = false
+			if is_instance_valid(_tv_surface):
+				_tv_surface.material_override = _tv_off
 	_help.hide_help()
 	_title.visible = view == View.TITLE
 	_pause.visible = view == View.PAUSE
 	_phone.visible = view == View.PHONE
 	_computer.visible = view == View.COMPUTER
 	_shop.visible = view == View.SHOP
+	_waste_screen.visible = view == View.WASTE_STATION
 	_prompt.hide()
-	hud.visible = view == View.WORLD or view == View.PHONE or view == View.COMPUTER or view == View.SHOP
+	hud.visible = view == View.WORLD or (view == View.PHONE and not physical_displays) or view == View.COMPUTER or view == View.SHOP
 	hud.set_quick_access_input_enabled(view == View.WORLD)
 	if is_instance_valid(_player):
 		_player.set_input_enabled(view == View.WORLD)
-	session.clock.set_process(hud.visible)
+	if is_instance_valid(_viewmodel):
+		if view == View.WORLD:
+			_sync_quick_viewmodel()
+		elif view != View.CONSOLE_GESTURE and not (physical_displays and view in [View.PHONE, View.WASTE_STATION]):
+			_viewmodel.equip(&"hands")
+			_viewmodel.hide()
+	session.clock.set_process(hud.visible or view in [View.PHONE, View.WASTE_STATION])
 
 
 func _resume() -> void:
@@ -365,6 +510,15 @@ func _resume() -> void:
 
 func _open_phone() -> void:
 	_set_view(View.PHONE)
+	if physical_displays:
+		var equipped: StringName = _viewmodel.get_equipped_item()
+		if equipped.begins_with("phone_"):
+			_physical_phone_item = equipped
+		_physical_phone_mesh = _viewmodel.show_phone_ui(_physical_phone_item, _phone_viewport.get_texture())
+		_viewmodel.get_display_camera().fov = 40.0
+		if _phone.get_current_app() == &"scrolltok":
+			_set_scrolltok(true)
+		return
 	_help.complete_help(&"step_01_movement_phone")
 	if not contracts.get_ids_with_status(ContractsState.STATUS_READY).is_empty():
 		_help.show_help(&"step_04_complete_deliver")
@@ -384,8 +538,8 @@ func _close_overlay() -> void:
 		_help.show_help(&"step_06_sleep_days")
 
 
-func _on_focus(_id: StringName, _kind: StringName, text: String) -> void:
-	_prompt.text = "E · %s" % text
+func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
+	_prompt.text = text if id == &"waste_display" else "E · %s" % text
 	_prompt.visible = _view == View.WORLD
 
 
@@ -412,6 +566,15 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_office(&"enterprise")
 		&"station_slot":
 			_install_station(target as WorldInteractable)
+		&"wastestation":
+			if _view == View.WORLD and not is_instance_valid(_placing_station):
+				if physical_displays and (not is_instance_valid(_tv_surface) or not is_instance_valid(_waste_console)):
+					_prompt.text = "Compra la consola y asigna una pantalla con T"
+					return
+				_set_view(View.CONSOLE_GESTURE)
+				_viewmodel.show()
+				if not _viewmodel.play_gesture(&"waste_station_controller"):
+					_open_waste_station()
 
 
 func _enter_room(id: StringName) -> void:
@@ -449,6 +612,8 @@ func _mount_station_slot(marker: Marker3D) -> void:
 
 
 func _install_station(target: WorldInteractable) -> void:
+	if is_instance_valid(_placing_station):
+		return
 	var item := _inventory.available_computer()
 	if item == 0:
 		_prompt.text = "Compra un computador en Ntronix"
@@ -457,7 +622,18 @@ func _install_station(target: WorldInteractable) -> void:
 	var room: StringName = target.get_meta(&"room_id")
 	if company.add_station(id, room):
 		_inventory.install_computer(item, id)
-		_show_station(target)
+		target.interaction_enabled = false
+		target.collision_layer = 0
+		_placing_station = target
+		_viewmodel.show()
+		if not _viewmodel.play_gesture(&"furniture_box"):
+			_finish_station_install()
+			_sync_quick_viewmodel()
+
+
+func _finish_station_install() -> void:
+	_show_station(_placing_station)
+	_placing_station = null
 
 
 func _show_station(target: WorldInteractable) -> void:
@@ -484,13 +660,171 @@ func _buy_item(item_id: StringName) -> void:
 	var result := _inventory.purchase(_shop_id, item_id, progression.get_stage())
 	_shop.show_purchase_result(item_id, result)
 	_audio.play_purchase_result(result == &"")
+	_refresh_quick_inventory()
+	if item_id == &"wastestation":
+		_sync_waste_console()
 	_refresh_shop()
 
 
 func _sell_item(asset_id: StringName) -> void:
 	var result := _inventory.sell(asset_id)
 	_shop.show_sale_result(asset_id, result)
+	_refresh_quick_inventory()
+	_sync_waste_console()
 	_refresh_shop()
+
+
+func _on_quick_slot(slot: StringName) -> void:
+	if _view != View.WORLD:
+		return
+	hud.set_selected_quick_slot(slot)
+	if not is_instance_valid(_placing_station):
+		_sync_quick_viewmodel()
+
+
+func _refresh_quick_inventory() -> void:
+	hud.set_quick_slot_count(&"papas", _inventory.count_owned(&"papas"))
+	hud.set_quick_slot_count(&"speedmin", _inventory.count_owned(&"speedmin"))
+	var vapers := 0
+	for tier in range(1, 4):
+		vapers += _inventory.count_owned(StringName("vaper_nivel_%d" % tier))
+	hud.set_quick_slot_count(&"vaper", vapers)
+
+
+func _sync_quick_viewmodel() -> void:
+	if not is_instance_valid(_viewmodel):
+		return
+	var item := &"hands"
+	match hud.get_selected_quick_slot():
+		&"phone":
+			if physical_displays:
+				item = _physical_phone_item
+		&"papas":
+			if _inventory.count_owned(&"papas") > 0:
+				item = &"potato_chips"
+		&"speedmin":
+			if _inventory.count_owned(&"speedmin") > 0:
+				item = &"speedmin"
+		&"vaper":
+			for tier in range(3, 0, -1):
+				if _inventory.count_owned(StringName("vaper_nivel_%d" % tier)) > 0:
+					item = StringName("vape_tier%d" % tier)
+					break
+	_viewmodel.equip(item)
+	_viewmodel.show()
+
+
+func _on_viewmodel_action(item: StringName) -> void:
+	match item:
+		&"furniture_box":
+			if is_instance_valid(_placing_station):
+				_finish_station_install()
+				_sync_quick_viewmodel()
+		&"waste_station_controller":
+			if _view == View.CONSOLE_GESTURE:
+				_open_waste_station()
+		&"potato_chips", &"speedmin":
+			_inventory.use_consumable(&"papas" if item == &"potato_chips" else &"speedmin")
+			if item == &"potato_chips":
+				_viewmodel.reset_chips_bag()
+			_refresh_quick_inventory()
+			_sync_quick_viewmodel()
+
+
+func assign_waste_display(panel: MeshInstance3D) -> void:
+	if not is_instance_valid(panel) or panel == _tv_surface:
+		return
+	if is_instance_valid(_tv_surface):
+		_tv_surface.material_override = _tv_off
+	_tv_surface = panel
+	_tv_off = panel.material_override
+	_prompt.text = "Pantalla asignada a la Waste Station"
+	_prompt.show()
+
+
+func _open_waste_station() -> void:
+	_set_view(View.WASTE_STATION)
+	if not physical_displays or not is_instance_valid(_tv_surface):
+		return
+	var unlit := StandardMaterial3D.new()
+	unlit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	unlit.albedo_texture = _tv_viewport.get_texture()
+	_tv_surface.material_override = unlit
+	_viewmodel.get_display_camera().fov = 55.0
+	_saved_camera_pose = _player_camera.transform
+	_tv_camera_active = true
+	var target := _tv_surface.global_position
+	var panel_width: float = _tv_surface.get_aabb().size.x
+	_player_camera.global_position = target + _tv_surface.global_basis.z.normalized() * panel_width * 0.81
+	_player_camera.look_at(target - Vector3.UP * panel_width * 0.075)
+
+
+func _route_screen_input(event: InputEvent) -> void:
+	var phone_active := _view == View.PHONE
+	var viewport := _phone_viewport if phone_active else _tv_viewport
+	var panel := _physical_phone_mesh if phone_active else _tv_surface
+	if not is_instance_valid(panel):
+		return
+	if event is InputEventMouse:
+		var camera: Camera3D = _viewmodel.get_display_camera() if phone_active else _player_camera
+		var point: Vector2 = event.position * camera.get_viewport().get_visible_rect().size / get_viewport().get_visible_rect().size
+		var uv := ScreenPointer.uv_at(camera, panel, point)
+		var local_event := event.duplicate() as InputEventMouse
+		local_event.position = uv * Vector2(viewport.size)
+		local_event.global_position = local_event.position
+		viewport.push_input(local_event, true)
+		if phone_active and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_phone_press_uv = uv if Rect2(Vector2.ZERO, Vector2.ONE).has_point(uv) else Vector2(-2, -2)
+			elif _view == View.PHONE and uv.distance_to(_phone_press_uv) < 0.06:
+				_viewmodel.play_phone_tap()
+	else:
+		viewport.push_input(event, true)
+	get_viewport().set_input_as_handled()
+
+
+func _on_phone_swiped(forward: bool) -> void:
+	if _view == View.PHONE and is_instance_valid(_physical_phone_mesh):
+		_viewmodel.play_phone_swipe(forward)
+
+
+func _sync_waste_console() -> void:
+	if not is_instance_valid(_world):
+		return
+	if _inventory.count_owned(&"wastestation") == 0:
+		if is_instance_valid(_waste_console):
+			_waste_console.interaction_enabled = false
+			_waste_console.queue_free()
+			_waste_console = null
+		return
+	if is_instance_valid(_waste_console):
+		return
+	var spot := _world.find_child("WasteStationSpot", true, false) as Marker3D
+	if spot == null:
+		return
+	_waste_console = WorldInteractable.new()
+	_waste_console.interactable_id = &"wastestation"
+	_waste_console.prompt_text = "Jugar en la Waste Station"
+	_waste_console.collision_mask = 0
+	_waste_console.monitoring = false
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.66, 0.58, 0.64)
+	var volume := CollisionShape3D.new()
+	volume.shape = shape
+	volume.position.y = 0.29
+	_waste_console.add_child(volume)
+	spot.add_child(_waste_console)
+	var model := waste_station_model.instantiate() as Node3D
+	_waste_console.add_child(model)
+	var bounds := AABB()
+	var inverse := model.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var box := inverse * mesh.global_transform * mesh.get_aabb()
+		bounds = box if not bounds.has_volume() else bounds.merge(box)
+	if bounds.has_volume():
+		var fit := 0.52 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+		model.scale = Vector3.ONE * fit
+		model.position = -Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * fit
 
 
 func _refresh_shop() -> void:
