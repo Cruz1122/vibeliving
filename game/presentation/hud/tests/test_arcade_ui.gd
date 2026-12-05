@@ -49,9 +49,10 @@ func _test_size(size_px: Vector2i, tag: String) -> void:
 			<= rect.size.x - 24.0 + 0.5, "%s: card %d title fits" % [tag, i])
 		_check(ThemeDB.fallback_font.get_string_size(Cabinet.credits(i)[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
 			<= 900.0 + 0.5, "%s: card %d detail line fits" % [tag, i])
-	# The painted "ABRIR MENÚ" badge must be a real click target.
+	# The painted "ABRIR MENÚ" badge must open the card actually selected.
+	catalog.index = 4
 	await _click(catalog.design_offset() + catalog.OPEN_RECT.get_center() * catalog.get_zoom())
-	_check(_screen.get_screen_state() == &"menu" and _screen.get_menu_cartridge() == 0,
+	_check(_screen.get_screen_state() == &"menu" and _screen.get_menu_cartridge() == 4,
 		"%s: the ABRIR MENÚ badge opens the selected cabinet" % tag)
 	_screen._menu.back_button.pressed.emit()
 	await process_frame
@@ -104,13 +105,20 @@ func _test_size(size_px: Vector2i, tag: String) -> void:
 			_screen.step(1.0 / 60.0)
 		_check_hud_layout(i, tag)
 		_check_long_hud_score(i, tag)
-		# Esc only asks the domain; the shared screen waits for the answer.
+		if i == 0:
+			_check_taco_terminal_status(tag)
+		# Exit only asks the domain; the shared screen waits for the answer.
+		# Cabinet 0 proves the HUD Salir button with a real mouse click; the rest
+		# use Esc so both paths are covered at each size.
 		var ends: Array[String] = []
 		var end_cb := func() -> void: ends.append("end")
 		_screen.session_end_requested.connect(end_cb)
-		_screen._unhandled_input(_action(&"ui_cancel"))
+		if i == 0:
+			await _click(_screen._exit.get_global_rect().get_center())
+		else:
+			_screen._unhandled_input(_action(&"ui_cancel"))
 		_check(ends.size() == 1 and _screen.get_screen_state() == &"playing",
-			"%s: cabinet %d Esc asks the domain and stays" % [tag, i])
+			"%s: cabinet %d Exit asks the domain and stays" % [tag, i])
 		_screen.set_session_active(false)
 		await process_frame
 		_check(_screen.get_screen_state() == &"menu", "%s: cabinet %d returns to its menu" % [tag, i])
@@ -146,8 +154,16 @@ func _check_menu_layout(index: int, tag: String) -> void:
 	_check_label_fits(menu.title_label, "%s: cabinet %d title fits" % [tag, index])
 	_check_label_fits(menu.kicker_label, "%s: cabinet %d kicker fits" % [tag, index])
 	_check_label_fits(menu.tagline_label, "%s: cabinet %d tagline fits" % [tag, index])
+	var visible_buttons: Array[Rect2] = []
 	for button: Button in [menu.play_button, menu.credits_button, menu.back_button]:
 		_check_button_fits(button, "%s: cabinet %d button %s" % [tag, index, button.name])
+		var rect := _menu_design_rect(button)
+		_check(Rect2(Vector2.ZERO, DESIGN).encloses(rect),
+			"%s: cabinet %d button %s stays inside the design" % [tag, index, button.name])
+		for other in visible_buttons:
+			_check(not rect.intersects(other),
+				"%s: cabinet %d button %s does not overlap another option" % [tag, index, button.name])
+		visible_buttons.append(rect)
 	_check(menu.play_button.text == "Jugar" and menu.credits_button.text == "Créditos"
 		and menu.back_button.text == "Volver", "%s: cabinet %d menu labels are Spanish" % [tag, index])
 	_check(menu.get_layout_id() == data.layout and menu.get_frame_id() == data.frame,
@@ -176,6 +192,13 @@ func _check_hud_layout(index: int, tag: String) -> void:
 		if not label.is_visible_in_tree() or label.text.is_empty():
 			continue
 		_check_label_fits(label, "%s: cabinet %d HUD %s fits" % [tag, index, label.name])
+	# A first pass with the design font inflates the title box past its font
+	# height; the second layout then shrinks it. Both passes must be equal.
+	var title_font: Font = hud.title_label.get_theme_font(&"font")
+	var title_size: int = hud.title_label.get_theme_font_size(&"font_size")
+	_check(hud.title_label.size.y <= title_font.get_height(title_size) + 1.5,
+		"%s: cabinet %d title box matches its font (%.1f vs %.1f)" % [
+			tag, index, hud.title_label.size.y, title_font.get_height(title_size)])
 	# The Exit button is inside the visible game chrome and never under a label.
 	_check(_screen._exit.is_visible_in_tree(), "%s: cabinet %d HUD has Exit" % [tag, index])
 	_check(_design_rect(_screen._exit).intersects(Rect2(Vector2.ZERO, DESIGN)),
@@ -194,6 +217,22 @@ func _check_hud_layout(index: int, tag: String) -> void:
 		_check(not hud.score_label.visible and not hud.status_label.visible,
 			"%s: the fifth cabinet hides the generic score/status" % tag)
 		_check(not _screen._hint.text.is_empty(), "%s: the fifth cabinet keeps a control hint" % tag)
+
+
+## The three real Taco crash lines must keep the "R reintentar" action even at a
+## four-digit distance; the old 46-character cap silently dropped it.
+func _check_taco_terminal_status(tag: String) -> void:
+	var taco = _screen._taco
+	taco._phase = taco.PHASE_GAME_OVER
+	taco.distance = 1234.0
+	for result: String in ["Tropezaste con el trámite", "Te noqueó la reunión de las 8",
+			"RRHH bloqueó el carril"]:
+		taco.result = result
+		_screen._update_score()
+		_check(_screen._score_label.text.contains("R reintentar"),
+			"%s: Taco game-over line keeps R reintentar (%s)" % [tag, result])
+		_check_label_fits(_screen._score_label, "%s: Taco game-over line fits (%s)" % [tag, result])
+	_check(_screen._hint.text.contains("R: reiniciar"), "%s: Taco hint explains R" % tag)
 
 
 func _check_long_hud_score(index: int, tag: String) -> void:
@@ -341,6 +380,14 @@ func _glyph_rect(label: Label) -> Rect2:
 func _design_rect(control: Control) -> Rect2:
 	var scale: float = _screen._hud.get_design_scale()
 	var origin: Vector2 = _screen._hud.get_design_offset()
+	return Rect2((control.get_global_rect().position - origin) / scale,
+		control.get_global_rect().size / scale)
+
+
+func _menu_design_rect(control: Control) -> Rect2:
+	var menu: Control = _screen._menu
+	var scale: float = menu.get_design_scale()
+	var origin: Vector2 = menu.get_design_offset()
 	return Rect2((control.get_global_rect().position - origin) / scale,
 		control.get_global_rect().size / scale)
 
