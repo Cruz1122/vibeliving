@@ -8,6 +8,8 @@ const PAUSE_PATH := "res://game/presentation/menus/pause_menu.tscn"
 const OPTIONS_PATH := "res://game/presentation/menus/options_menu.tscn"
 const CONFIRM_PATH := "res://game/presentation/menus/confirm_panel.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/menus/menus_playground.tscn"
+const JUICE_PATH := "res://game/presentation/menus/scripts/juicy_button.gd"
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const LAYOUT_SIZES: Array[Vector2] = [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]
 const INTENTS: Array[StringName] = [
 	&"volume_change_requested",
@@ -19,10 +21,18 @@ const INTENTS: Array[StringName] = [
 	&"invert_y_change_requested",
 	&"fullscreen_change_requested",
 	&"vsync_change_requested",
+]
+const GRAPHICS_INTENTS: Array[StringName] = [
 	&"quality_preset_change_requested",
 	&"msaa_change_requested",
 	&"shadow_distance_change_requested",
 	&"shadow_quality_change_requested",
+]
+const GRAPHICS_SETTERS: Array[StringName] = [
+	&"set_quality_preset",
+	&"set_msaa",
+	&"set_shadow_distance",
+	&"set_shadow_quality",
 ]
 const HEADER_TEXTS: Dictionary[String, String] = {
 	PAUSE_PATH: "Pausa",
@@ -45,6 +55,8 @@ func _initialize() -> void:
 	await _test_headers()
 	await _test_quit_warning()
 	await _test_pause_forwarding()
+	await _test_direct_options_wiring()
+	await _test_classic_option_controls()
 	await _test_title_entries()
 	await _test_shared_style()
 	await _test_layout()
@@ -339,6 +351,75 @@ func _test_pause_forwarding() -> void:
 	pause.free()
 
 
+## R1 (session_flow) wires the graphics intents straight to the embedded
+## OptionsMenu, so the title and the pause must not grow that contract.
+func _test_direct_options_wiring() -> void:
+	for path: String in [TITLE_PATH, PAUSE_PATH]:
+		var menu: Control = await _spawn(path)
+		var options: Control = menu.get_node("OptionsMenu")
+		var label := path.get_file()
+		for intent: StringName in GRAPHICS_INTENTS:
+			_check(options.has_signal(intent), "%s exposes %s on its embedded options" % [label, intent])
+			_check(not menu.has_signal(intent), "%s does not forward %s" % [label, intent])
+		for setter: StringName in GRAPHICS_SETTERS:
+			_check(options.has_method(setter), "%s exposes %s on its embedded options" % [label, setter])
+			_check(not menu.has_method(setter), "%s does not forward %s" % [label, setter])
+		var events: Array = []
+		options.quality_preset_change_requested.connect(func(preset: StringName) -> void: events.append([&"quality_preset", preset]))
+		options.msaa_change_requested.connect(func(level: int) -> void: events.append([&"msaa", level]))
+		options.shadow_distance_change_requested.connect(func(meters: float) -> void: events.append([&"distance", meters]))
+		options.shadow_quality_change_requested.connect(func(level: int) -> void: events.append([&"quality", level]))
+		options.get_node("%PresetLow").button_pressed = true
+		options.get_node("%Msaa8x").button_pressed = true
+		options.get_node("%SettingsGrid").get_node("ShadowDistanceSlider").value = 95.0
+		options.get_node("%ShadowQualityHigh").button_pressed = true
+		_check(events.size() == 4, "%s: the embedded options emit the four graphics intents" % label)
+		_check(events == [
+			[&"quality_preset", &"low"], [&"msaa", 3], [&"distance", 95.0], [&"quality", 2],
+		], "%s: the graphics intents keep their payloads" % label)
+		options.set_quality_preset(&"low")
+		_check(options.get_msaa() == 0 and is_equal_approx(options.get_shadow_distance(), 40.0) and options.get_shadow_quality() == 0, "%s applies a preset through the embedded options" % label)
+		options.set_msaa(3)
+		options.set_shadow_distance(100.0)
+		options.set_shadow_quality(2)
+		_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), 100.0) and options.get_shadow_quality() == 2, "%s applies the graphics setters through the embedded options" % label)
+		menu.free()
+
+
+## The 8df60b3 component sizes and the old toggle styling survive the hub split.
+func _test_classic_option_controls() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	var grid: GridContainer = options.get_node("%VolumeGrid")
+	var caption: Label = null
+	for child: Node in grid.get_children():
+		if child is Label and (child as Label).text == "Volumen general":
+			caption = child as Label
+	var slider: HSlider = grid.get_node("MasterSlider")
+	var value: Label = grid.get_node("MasterValue")
+	_check(caption != null and caption.custom_minimum_size == Vector2(340, 0) and caption.get_theme_font_size(&"font_size") == 24, "slider captions keep the 340 px column and 24 px type")
+	_check(slider.custom_minimum_size == Vector2(340, 44), "sliders keep the 340x44 size")
+	var track := slider.get_theme_stylebox(&"slider") as StyleBoxFlat
+	_check(track != null and is_equal_approx(track.content_margin_top, 12.0) and is_equal_approx(track.content_margin_bottom, 12.0) and track.corner_radius_top_left == 16 and track.border_width_left == 2, "the slider track keeps its 12 px margins, 16 px radius and 2 px rim")
+	var fill := slider.get_theme_stylebox(&"grabber_area") as StyleBoxFlat
+	_check(fill != null and fill.bg_color == Palette.BUTTON and is_equal_approx(fill.content_margin_top, 12.0), "the filled track keeps the original green and 12 px margins")
+	_check(value.custom_minimum_size == Vector2(96, 0) and value.get_theme_font_size(&"font_size") == 26 and value.get_theme_color(&"font_color") == Palette.TEXT and value.get_theme_constant(&"outline_size") == 0, "the value labels keep the 96 px column, 26 px type and plain text")
+	var toggles: Array[Button] = []
+	for node: Node in options.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button != null and button.toggle_mode:
+			toggles.append(button)
+	_check(toggles.size() >= 16, "the options keep every toggle: five on/off and the graphics selectors")
+	for toggle: Button in toggles:
+		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
+		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat
+		_check(toggle.has_method(&"is_hot") and toggle.get_script() == load(JUICE_PATH), "%s still uses the shared juicy_button" % toggle.name)
+		_check(normal != null and normal.border_width_left == 2 and normal.border_width_top == 2 and normal.border_width_right == 2 and normal.border_width_bottom == 2 and normal.border_color == normal.bg_color.darkened(0.25), "%s keeps the original thin border" % toggle.name)
+		_check(focus != null and not focus.draw_center and focus.border_width_left == 2 and focus.corner_radius_top_left == 20, "%s keeps the original focus ring" % toggle.name)
+		var bar := toggle.get_node_or_null(^"SelectionBar") as ColorRect
+		_check(bar == null or is_zero_approx(bar.color.a), "%s does not paint the PS5 selection bar" % toggle.name)
+	options.free()
+
+
 ## GDD 1.1.0 p. 35, UIX-002: new game, continue, options and exit.
 func _test_title_entries() -> void:
 	var title: Control = await _spawn(TITLE_PATH)
@@ -506,7 +587,9 @@ func _spawn(path: String) -> Control:
 
 func _listen(menu: Control) -> void:
 	_events.clear()
-	for intent in INTENTS:
+	for intent: StringName in INTENTS + GRAPHICS_INTENTS:
+		if not menu.has_signal(intent):
+			continue
 		if intent == &"volume_change_requested":
 			menu.connect(intent, func(c: StringName, v: float) -> void: _events.append([intent, c, v]))
 		else:
