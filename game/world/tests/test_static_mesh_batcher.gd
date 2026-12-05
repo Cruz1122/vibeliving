@@ -214,4 +214,3 @@ func _test_playtest_map_survives_batching() -> void:
 func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures.append(message)
-
