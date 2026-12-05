@@ -117,8 +117,9 @@ reason glow is off; the additive lamp halos are the cheap substitute.
 ## Day/night budget
 
 The cycle runs at 5 Hz and the sky radiance cubemap stays at 32 px, so a uniform
-change costs a small six-face pass instead of a full-resolution one. One clean
-20 s run at 1920x1080 gave **265.12 avg / 180.93 1% low** with **307 draw calls**;
-a second under load gave **239.85 / 114.34**. The base commit on the same host
-gave **227.61 / 110.82** and **177.70 / 38.59**, so the cycle does not regress
-the benchmark; the tail remains host-load sensitive, as noted above.
+change costs a small six-face pass instead of a full-resolution one. Two 20 s
+runs at 1920x1080 on the final head gave **354.20 avg / 174.92 1% low** and
+**323.93 / 137.99**, with **309 draw calls** each. The base commit on the same
+host gave **301.14 / 117.52**, **227.61 / 110.82** and **177.70 / 38.59**, so
+the cycle does not regress the benchmark; the tail remains host-load sensitive,
+as noted above.
