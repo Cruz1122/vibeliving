@@ -55,8 +55,7 @@ func _test_options_reach_preferences() -> void:
 	await process_frame
 	await process_frame
 	options.volume_change_requested.connect(func(channel: StringName, v: float) -> void:
-		if channel == &"master":
-			prefs.write(&"master", v))
+		prefs.write(channel, v))
 	options.mouse_sensitivity_change_requested.connect(func(v: float) -> void: prefs.write(&"sensitivity", v))
 	options.fov_change_requested.connect(func(v: float) -> void: prefs.write(&"fov", v))
 	options.ui_scale_change_requested.connect(func(v: float) -> void: prefs.write(&"ui_scale", v))
@@ -66,6 +65,9 @@ func _test_options_reach_preferences() -> void:
 	options.fullscreen_change_requested.connect(func(v: bool) -> void: prefs.write(&"fullscreen", v))
 	options.vsync_change_requested.connect(func(v: bool) -> void: prefs.write(&"vsync", v))
 	options.get_node("%VolumeGrid/MasterSlider").value = 0.25
+	options.get_node("%VolumeGrid/MusicSlider").value = 0.45
+	options.get_node("%VolumeGrid/SfxSlider").value = 0.65
+	options.get_node("%VolumeGrid/CrewsSlider").value = 0.15
 	options.get_node("%ControlsGrid/MouseSensitivitySlider").value = 1.5
 	options.get_node("%SettingsGrid/FovSlider").value = 90.0
 	options.get_node("%SettingsGrid/UiScaleSlider").value = 1.1
@@ -77,7 +79,10 @@ func _test_options_reach_preferences() -> void:
 	options.free()
 	await process_frame
 	var reloaded := PlayerPreferences.new(_wiring_path)
-	_check(is_equal_approx(reloaded.read(&"master"), 0.25), "Sonido stores the volume")
+	_check(is_equal_approx(reloaded.read(&"master"), 0.25), "Sonido stores the master volume")
+	_check(is_equal_approx(reloaded.read(&"music"), 0.45), "Sonido stores the music volume")
+	_check(is_equal_approx(reloaded.read(&"sfx"), 0.65), "Sonido stores the effects volume")
+	_check(is_equal_approx(reloaded.read(&"crews"), 0.15), "Sonido stores the Crews volume")
 	_check(is_equal_approx(reloaded.read(&"sensitivity"), 1.5), "Controles stores the sensitivity")
 	_check(reloaded.read(&"invert_y") == true, "Controles stores invert_y")
 	_check(is_equal_approx(reloaded.read(&"fov"), 90.0), "Gráficos stores the field of view")
