@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Attach to the player Camera3D. The separate depth buffer keeps hands out of world geometry.
 
 signal action_finished(item: StringName)
+## Emitted when the throw animation of an empty consumable ends.
+signal throw_finished(item: StringName)
 
 const MODELS := {
 	&"hands": preload("res://game/world/first_person/models/hands.glb"),
@@ -19,6 +21,13 @@ const MODELS := {
 ## Time range of the matching poses at Blender frames 14 and 19, at 24 fps.
 const HOLD_START := 13.0 / 24.0
 const HOLD_END := 18.0 / 24.0
+## Code-built throw: wind-up, release, follow-through and settle.
+const THROW_LENGTH := 0.62
+const THROW_KEYS: Array[float] = [0.0, 0.14, 0.26, 0.42, THROW_LENGTH]
+## Instance-local library. Imported libraries are shared, so adding the clip to
+## the default one would leak it into every other instance of the model.
+const THROW_LIBRARY := &"throw"
+const THROW_CLIP := &"throw/throw"
 
 @export var long_sleeves := false:
 	set(value):
@@ -40,6 +49,7 @@ var _use_on_equip := false
 var _phone_ui := false
 var _running := false
 var _run_phase := 0.0
+var _throwing := false
 
 
 func _ready() -> void:
@@ -52,6 +62,7 @@ func equip(item_id: StringName) -> bool:
 	_holding = false
 	_phone_ui = false
 	_use_on_equip = false
+	_throwing = false
 	_foley.reset()
 	_feed.close_feed()
 	if is_instance_valid(_model):
@@ -63,6 +74,9 @@ func equip(item_id: StringName) -> bool:
 	_mount.add_child(_model)
 	_apply_sleeves()
 	if _item == &"potato_chips":
+		# Every packet is a new instance: it starts sealed even if the previous
+		# one was already open.
+		_chips_open = false
 		_apply_bag_state()
 	_animation = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _item == &"hands":
@@ -202,6 +216,11 @@ func get_equipped_item() -> StringName:
 	return _item
 
 
+## True while the empty consumable throw clip is playing.
+func is_throwing() -> bool:
+	return _throwing
+
+
 func set_running(running: bool) -> void:
 	_running = running
 
@@ -235,6 +254,96 @@ func _prepare_run() -> void:
 	var library := AnimationLibrary.new()
 	library.add_animation(&"run", run)
 	_animation.add_animation_library(&"locomotion", library)
+
+
+## Builds the throw clip from the idle pose and caches it on the item's player.
+## Imported models have no throw clip, so it is synthesized like the run loop.
+func _prepare_throw() -> void:
+	if _animation.has_animation(THROW_CLIP):
+		return
+	var idle := _animation.get_animation(&"idle")
+	if idle == null:
+		return
+	var throw := Animation.new()
+	throw.length = THROW_LENGTH
+	var left_hand := _item == &"potato_chips"
+	var wrist_path := ""
+	for track in idle.get_track_count():
+		var path := idle.track_get_path(track)
+		var joint := String(path)
+		# Idle also carries tracks for descendants of the wrist (bag seal,
+		# chip). Only the hand root is a throw track.
+		if not (joint.ends_with("left_wrist") or joint.ends_with("right_wrist")):
+			continue
+		var kind := idle.track_get_type(track)
+		if kind not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
+			continue
+		var throwing := joint.ends_with("left_wrist") == left_hand
+		if throwing and kind == Animation.TYPE_POSITION_3D:
+			wrist_path = joint
+		var target := throw.add_track(kind)
+		throw.track_set_path(target, path)
+		throw.track_set_interpolation_type(target, Animation.INTERPOLATION_CUBIC)
+		for index in THROW_KEYS.size():
+			var time := THROW_KEYS[index]
+			if kind == Animation.TYPE_POSITION_3D:
+				var rest := idle.position_track_interpolate(track, 0.045)
+				throw.position_track_insert_key(target, time, rest + _throw_offset(index, throwing))
+			else:
+				var rest := idle.rotation_track_interpolate(track, 0.045)
+				throw.rotation_track_insert_key(
+					target, time, rest * Quaternion.from_euler(_throw_tilt(index, throwing))
+				)
+	var held := _model.find_child("held_item", true, false) as Node3D
+	if held != null and not wrist_path.is_empty():
+		_throw_item_tracks(throw, held, wrist_path + "/item_socket/held_item")
+	var library := AnimationLibrary.new()
+	library.add_animation(&"throw", throw)
+	_animation.add_animation_library(THROW_LIBRARY, library)
+
+
+## Hand offset at key [param index]: 0 rest, 1 wind-up, 2 release, 3 follow, 4 settle.
+func _throw_offset(index: int, throwing: bool) -> Vector3:
+	var arm: Array[Vector3] = [
+		Vector3.ZERO, Vector3(0.03, 0.07, 0.10), Vector3(-0.02, -0.01, -0.26),
+		Vector3(0.0, -0.05, -0.12), Vector3.ZERO,
+	]
+	var support: Array[Vector3] = [
+		Vector3.ZERO, Vector3(0, 0, 0.02), Vector3(0, 0, -0.03), Vector3(0, 0, -0.01), Vector3.ZERO,
+	]
+	return arm[index] if throwing else support[index]
+
+
+func _throw_tilt(index: int, throwing: bool) -> Vector3:
+	var arm: Array[Vector3] = [
+		Vector3.ZERO, Vector3(0.55, 0.15, 0), Vector3(-0.65, -0.12, 0),
+		Vector3(-0.35, 0, 0), Vector3.ZERO,
+	]
+	var support: Array[Vector3] = [
+		Vector3.ZERO, Vector3(0.10, 0, 0), Vector3(-0.12, 0, 0), Vector3.ZERO, Vector3.ZERO,
+	]
+	return arm[index] if throwing else support[index]
+
+
+## Sends the packet or can out of the hand and hides it at the release frame.
+func _throw_item_tracks(throw: Animation, held: Node3D, path: String) -> void:
+	var position := throw.add_track(Animation.TYPE_POSITION_3D)
+	throw.track_set_path(position, path)
+	throw.track_set_interpolation_type(position, Animation.INTERPOLATION_CUBIC)
+	var rest := held.position
+	throw.position_track_insert_key(position, 0.0, rest)
+	throw.position_track_insert_key(position, 0.14, rest + Vector3(0, 0, 0.08))
+	throw.position_track_insert_key(position, 0.26, rest + Vector3(0, 0, -0.55))
+	throw.position_track_insert_key(position, 0.33, rest + Vector3(0, 0, -0.90))
+	throw.position_track_insert_key(position, THROW_LENGTH, rest + Vector3(0, 0, -0.90))
+	var scale := throw.add_track(Animation.TYPE_SCALE_3D)
+	throw.track_set_path(scale, path)
+	throw.track_set_interpolation_type(scale, Animation.INTERPOLATION_CUBIC)
+	var size := held.scale
+	throw.scale_track_insert_key(scale, 0.0, size)
+	throw.scale_track_insert_key(scale, 0.26, size)
+	throw.scale_track_insert_key(scale, 0.33, size * 0.001)
+	throw.scale_track_insert_key(scale, THROW_LENGTH, size * 0.001)
 
 
 func _update_run(delta: float) -> void:
@@ -293,6 +402,25 @@ func scroll_phone(forward: bool = true) -> bool:
 	return true
 
 
+## Plays the throw of an empty consumable packet or can. The owner removes the
+## inventory instance when [signal throw_finished] arrives, so the count does
+## not drop while the animation is still visible.
+func play_throw() -> bool:
+	if not is_instance_valid(_animation) or _throwing:
+		return false
+	if _item not in [&"potato_chips", &"speedmin"]:
+		return false
+	_holding = false
+	_throwing = true
+	_feed.close_feed()
+	_prepare_throw()
+	if not _animation.has_animation(THROW_CLIP):
+		_throwing = false
+		return false
+	_animation.play(THROW_CLIP, 0.05)
+	return true
+
+
 func release_use() -> void:
 	if not _holding:
 		return
@@ -345,7 +473,11 @@ func _apply_bag_state() -> void:
 
 
 func _on_animation_finished(animation_name: StringName) -> void:
-	if animation_name == &"open":
+	if animation_name == THROW_CLIP:
+		# The owner removes the inventory instance and equips hands.
+		_throwing = false
+		throw_finished.emit(_item)
+	elif animation_name == &"open":
 		_chips_open = true
 		_apply_bag_state()
 		_animation.play(&"use", 0.06)
