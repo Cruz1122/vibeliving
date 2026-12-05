@@ -3,8 +3,8 @@ extends MultiMeshInstance3D
 ## Volumetric grass built from one MultiMesh of procedural blade tufts.
 ##
 ## [b]One draw call.[/b] Every instance is a small tuft of three tapered blades
-## (see [code]grass_blade.gdshader[/code]); the whole field shares one mesh and
-## one [ShaderMaterial]. The shader bends the tips with wind, fades tufts out by
+## (see [code]grass_blade.gdshader[/code]); the whole field uses one mesh and one
+## [ShaderMaterial]. The shader bends the tips with wind, fades tufts out by
 ## distance and lets the scene sun/moon light the grass, so the lawn gets real
 ## volume and parallax instead of a flat textured plane.
 ##
@@ -12,8 +12,8 @@ extends MultiMeshInstance3D
 ## the node enters the tree:
 ## [codeblock]
 ## var grass := GrassField.new()
-## grass.add_disc(Vector2.ZERO, 6.9, 0.386, 12.0)
-## grass.add_patch(Rect2(-39, 7, 32, 27.5), 0.226, 0.55)
+## grass.add_disc(Vector2.ZERO, 6.9, 0.386, 14.0)
+## grass.add_patch(Rect2(-39, 7, 32, 27.5), 0.226, 2.2)
 ## grass.add_exclusion(Rect2(-25, 14, 8, 8))
 ## add_child(grass)
 ## [/codeblock]
@@ -284,7 +284,7 @@ func _append_blade(surface: SurfaceTool, blade: int) -> void:
 	var height := float(BLADE_HEIGHTS[blade])
 	var width := float(BLADE_WIDTHS[blade])
 	var lean := float(BLADE_LEANS[blade])
-	var base_index := blade * 8
+	var base_index := blade * BLADE_ROW_HEIGHTS.size() * 2
 	for row in BLADE_ROW_HEIGHTS.size():
 		var row_height := float(BLADE_ROW_HEIGHTS[row])
 		var row_width := float(BLADE_ROW_WIDTHS[row])
@@ -295,7 +295,7 @@ func _append_blade(surface: SurfaceTool, blade: int) -> void:
 		surface.add_vertex(offset + rotation * (point + Vector3(-half_width, 0.0, 0.0)))
 		surface.set_uv(Vector2(1.0, row_height))
 		surface.add_vertex(offset + rotation * (point + Vector3(half_width, 0.0, 0.0)))
-	for segment in 3:
+	for segment in BLADE_ROW_HEIGHTS.size() - 1:
 		var first := base_index + segment * 2
 		surface.add_index(first)
 		surface.add_index(first + 1)
