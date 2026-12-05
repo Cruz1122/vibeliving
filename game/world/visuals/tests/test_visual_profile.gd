@@ -1,0 +1,102 @@
+extends SceneTree
+## Headless checks for the shared visual profile.
+##
+## Run with:
+##   godot --headless --path . -s res://game/world/visuals/tests/test_visual_profile.gd
+##
+## The profile ships one WorldEnvironment and one shadow-casting sun, keeps the
+## GL Compatibility feature set (no SSAO, no glow pass), and stays a singleton
+## even when two scenes in the same tree both instance it.
+
+const PROFILE: PackedScene = preload("res://game/world/visuals/vibeliving_visual_profile.tscn")
+const STREET: PackedScene = preload("res://game/world/environment/freelancer_street.tscn")
+const GROUP: StringName = &"vibeliving_visual_profile"
+
+var _failures: Array[String] = []
+
+
+func _initialize() -> void:
+	_check_profile()
+	_check_street()
+	_check_singleton.call_deferred()
+
+
+func _check_profile() -> void:
+	var profile := PROFILE.instantiate()
+	var environment_node := profile.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	_assert(environment_node != null, "the profile carries a WorldEnvironment")
+	if environment_node == null or environment_node.environment == null:
+		profile.free()
+		return
+	var environment := environment_node.environment
+	_assert(environment.tonemap_mode == Environment.TONE_MAPPER_ACES, "the grade uses ACES tonemapping")
+	_assert(environment.adjustment_enabled, "the grade enables adjustments")
+	_assert(environment.adjustment_saturation > 1.0, "the grade raises saturation")
+	_assert(environment.adjustment_contrast > 1.0, "the grade raises contrast")
+	_assert(environment.fog_enabled, "the profile layers cheap depth fog")
+	_assert(not environment.ssao_enabled, "SSAO stays off to protect the frame budget")
+	_assert(not environment.glow_enabled, "the glow pass stays off to protect the frame budget")
+	var sun := profile.get_node_or_null("Sun") as DirectionalLight3D
+	_assert(sun != null, "the profile carries the sun")
+	if sun != null:
+		_assert(sun.shadow_enabled, "the sun casts real shadows")
+		_assert(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
+			"the sun uses two shadow splits instead of four")
+		_assert(sun.directional_shadow_max_distance <= 60.0, "the shadow range is bounded")
+		_assert(sun.light_energy > 1.0, "the sun is strong enough to read")
+	var overlay := profile.get_node_or_null("GradeOverlay") as CanvasLayer
+	_assert(overlay != null, "the profile carries the grade overlay")
+	if overlay != null:
+		_assert(overlay.layer < 1, "the grade overlay draws under the HUD canvas layer")
+		_assert(overlay.get_node_or_null("Vignette") is ColorRect, "the grade overlay has a full-screen quad")
+	profile.free()
+
+
+func _check_street() -> void:
+	var street := STREET.instantiate()
+	var profile := street.get_node_or_null("VisualProfile")
+	_assert(profile != null, "the street instances the visual profile")
+	_assert(street.get_node_or_null("VisualProfile/WorldEnvironment") != null, "the street gets the profile environment")
+	_assert(street.get_node_or_null("VisualProfile/Sun") != null, "the street gets the profile sun")
+	var blobs := street.get_node_or_null("StreetProps/LampContactShadows") as MultiMeshInstance3D
+	_assert(blobs != null, "the street grounds the lamp posts with contact blobs")
+	if blobs != null:
+		_assert(blobs.multimesh != null and blobs.multimesh.instance_count == 6,
+			"one MultiMesh holds six lamp blobs")
+	var halos := street.get_node_or_null("StreetProps/LampHalos") as MultiMeshInstance3D
+	_assert(halos != null, "the street accents the lamps with additive halos")
+	if halos != null:
+		_assert(halos.multimesh != null and halos.multimesh.instance_count == 6,
+			"one MultiMesh holds six lamp halos")
+		_assert(halos.material_override is ShaderMaterial, "the halos share one additive shader")
+	street.free()
+
+
+func _check_singleton() -> void:
+	var first := PROFILE.instantiate()
+	root.add_child(first)
+	var second := PROFILE.instantiate()
+	root.add_child(second)
+	await process_frame
+	await process_frame
+	_assert(get_nodes_in_group(GROUP).size() == 1, "a duplicate profile frees itself")
+	_assert(is_instance_valid(first), "the first profile stays in the tree")
+	_assert(not is_instance_valid(second), "the second profile is gone")
+	first.queue_free()
+	_report()
+
+
+func _assert(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append(message)
+
+
+func _report() -> void:
+	if _failures.is_empty():
+		print("OK: visual profile structure, budget guards and singleton behaviour validated.")
+		quit(0)
+		return
+	printerr("FAIL: visual profile checks failed:")
+	for failure in _failures:
+		printerr(" - ", failure)
+	quit(1)
