@@ -230,8 +230,8 @@ func _draw_game_over() -> void:
 	_text_center(Vector2(480, 306), "Motivo: bajo rendimiento existencial.", 12, MUTED)
 	_text_center(Vector2(480, 360), "BAJAS %d/%d · SECRETO %s" % [
 		game.get_kills(), game.get_enemy_count(), "SÍ" if game.is_secret_found() else "NO"], 13, GOLD)
-	_text_center(Vector2(480, 402), "R: reintentar el contrato", 18, INK)
-	_text_center(Vector2(480, 426), "El sindicato no responde.", 10, MUTED)
+	_text_center(Vector2(480, 396), "R: reintentar   ·   C/Enter/clic: créditos", 18, INK)
+	_text_center(Vector2(480, 424), "El sindicato no responde.", 10, MUTED)
 
 
 func _draw_victory() -> void:
@@ -243,7 +243,7 @@ func _draw_victory() -> void:
 	_text_center(Vector2(480, 350), "BAJAS %d/%d · SECRETO %s · HP %d%%" % [
 		game.get_kills(), game.get_enemy_count(), "SÍ" if game.is_secret_found() else "NO",
 		int(game.get_health())], 13, GOLD)
-	_text_center(Vector2(480, 394), "R: reiniciar   ·   Enter/C: créditos", 18, INK)
+	_text_center(Vector2(480, 394), "R: reiniciar   ·   Enter/C/clic: créditos", 18, INK)
 	_text_center(Vector2(480, 420), "No se pagaron horas extra a ningún demonio.", 10, MUTED)
 
 
@@ -263,7 +263,7 @@ func _draw_credits() -> void:
 		draw_string(ThemeDB.fallback_font, Vector2(212, y), line,
 			HORIZONTAL_ALIGNMENT_LEFT, 620, 16, INK)
 		y += 30.0
-	_text_center(Vector2(480, 470), "Enter/C: volver   ·   R: reiniciar el infierno", 14, GOLD)
+	_text_center(Vector2(480, 470), "Enter/C/clic: volver   ·   R: reiniciar el infierno", 14, GOLD)
 	_text_center(Vector2(480, 492), "© 20XX Sinergia Infernal S.A. · Todos los pecados reservados.", 9, MUTED)
 
 

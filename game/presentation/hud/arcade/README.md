@@ -14,12 +14,13 @@ Cada cartucho tiene su propia identidad. El catálogo, el menú y el HUD de jueg
 
 `catálogo -> menú -> créditos -> menú -> catálogo`, y desde el menú `Jugar -> sesión -> menú de la misma cabina`.
 
-- Elegir una tarjeta **no** inicia la partida: abre el menú de esa cabina.
+- Elegir una tarjeta **no** inicia la partida: abre el menú de esa cabina. La tarjeta y la placa dibujada `ABRIR MENÚ` son el mismo objetivo de ratón.
 - `Jugar` emite `session_start_requested` y espera `set_session_active(true)` como antes. Mientras espera, Play, Créditos y Volver quedan deshabilitados: la petición ya se emitió y solo la respuesta del dominio la resuelve (`true` inicia, `false` devuelve el menú usable).
-- `Créditos` muestra tres líneas satíricas cortas por cabina; `Volver al menú` regresa.
+- `Créditos` muestra tres líneas satíricas cortas por cabina; `Volver al menú` y Enter/Espacio regresan, incluso si el foco se perdió.
 - La cabina 0 es `Taco Express` (`taco_subway_runner.gd`): tres carriles, salto y deslizamiento. La cabina 4 es `Infernal Resources` (`waste_doom_game.gd`): FPS con HUD propio dentro del viewport y su propio sol; el sol del showroom se apaga mientras corre y se restaura al salir. El nivel usa tres siluetas de enemigo (imp, bruto, jefe) en cuatro instancias; el brief habla de tres tipos, no de tres enemigos totales.
 - `Volver` en el menú regresa al catálogo. En el catálogo, `Esc` o `Salir` cierran la actividad.
 - Terminar una sesión (`set_session_active(false)`) vuelve al menú de la misma cabina para repetir o leer créditos.
+- Infernal Resources conserva sus créditos diegéticos tras victoria o game over: `C`, `Enter` o un clic izquierdo los alternan, y `Esc` los cierra antes de salir de la sesión.
 - Sin `enable_tv_catalog()` (playgrounds o montajes antiguos) el menú de la primera cabina es la pantalla inicial; `Jugar` sigue a un clic.
 
 ## API
@@ -54,8 +55,9 @@ Los iconos son recetas de 20+ primitivas (polígonos convexos, líneas, círculo
 
 ```bash
 godot --headless --path . -s res://game/presentation/hud/tests/test_arcade_menus.gd
+godot --headless --path . -s res://game/presentation/hud/tests/test_arcade_ui.gd
 godot --headless --path . -s res://game/presentation/hud/tests/test_waste_station.gd
 godot --headless --path . -s res://game/presentation/hud/tests/test_arcade_levels.gd
 ```
 
-`test_arcade_menus.gd` recorre las cinco cabinas: catálogo → menú → Jugar → sesión → menú → Créditos → Volver → catálogo, además de ratón, teclado, paletas, tipografías, marcos, layouts, iconos, geometría de las cinco tarjetas y compatibilidad sin catálogo. `test_waste_station.gd` cubre el enrutado de Taco Express y de Infernal Resources, el sol único y la ausencia del runner embebido.
+`test_arcade_menus.gd` recorre las cinco cabinas: catálogo → menú → Jugar → sesión → menú → Créditos → Volver → catálogo, además de ratón, teclado, paletas, tipografías, marcos, layouts, iconos, geometría de las cinco tarjetas y compatibilidad sin catálogo. `test_arcade_ui.gd` repite la matriz a 1280x720 y 960x540 con clics reales en un SubViewport, comprueba que ningún texto de menú, créditos o HUD desborda su marco, que la placa `ABRIR MENÚ` y los créditos sin foco responden, y que los créditos diegéticos de Infernal Resources tienen vuelta con teclado y ratón. `test_waste_station.gd` cubre el enrutado de Taco Express y de Infernal Resources, el sol único y la ausencia del runner embebido.
