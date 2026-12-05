@@ -1,8 +1,11 @@
 extends Control
-## Options of the GDD 1.1.0 (p. 37), grouped into Sonido, Controles, Gráficos and
-## Accesibilidad. It only emits intents; R1 applies and stores them (#153).
-## The accessibility toggle is shown as «Animaciones» and keeps the reduce_motion
-## state/signal for compatibility. Public API: menus/README.md.
+## Options hub of the GDD 1.1.0 (p. 37): a hub with Sonido, Controles, Gráficos and
+## Accesibilidad, each one a submenu instead of one long page. It only emits
+## intents; R1 applies and stores them (#153).
+## Gráficos exposes the quality presets, MSAA, shadow distance/quality, the field of
+## view, the interface scale, fullscreen and VSync. The accessibility toggle is
+## shown as «Animaciones» and keeps the reduce_motion state/signal for compatibility.
+## Public API: menus/README.md.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
@@ -28,7 +31,15 @@ signal invert_y_change_requested(enabled: bool)
 signal fullscreen_change_requested(enabled: bool)
 ## The player wants vertical sync on (true) or off (false).
 signal vsync_change_requested(enabled: bool)
-## The player wants to leave the options screen (button, ui_cancel or ui_back).
+## The player chose a quality preset (PlayerPreferences.QUALITY_PRESETS).
+signal quality_preset_change_requested(preset: StringName)
+## The player chose an MSAA level (Viewport.MSAA_DISABLED .. MSAA_8X).
+signal msaa_change_requested(level: int)
+## The player moved the shadow draw distance, in meters.
+signal shadow_distance_change_requested(meters: float)
+## The player chose a shadow quality level (0 low, 1 medium, 2 high).
+signal shadow_quality_change_requested(level: int)
+## The player wants to leave the options screen (hub Volver, ui_cancel or ui_back).
 signal back_requested()
 
 ## Audio channels shown, in order. # PROVISIONAL (R1: audio buses of #153)
@@ -39,6 +50,12 @@ const CHANNEL_LABELS: Dictionary[StringName, String] = {
 	&"sfx": "Efectos",
 	&"crews": "Avisos de Crews",
 }
+const HUB: StringName = &"hub"
+const PRESET_LABELS: Dictionary[StringName, String] = {
+	&"low": "Bajo", &"medium": "Medio", &"high": "Alto", &"epic": "Épico",
+}
+const MSAA_LABELS: Array[String] = ["Desactivado", "2×", "4×", "8×"]
+const SHADOW_QUALITY_LABELS: Array[String] = ["Baja", "Media", "Alta"]
 
 ## Starting value of every slider until R1 calls set_volume. # PROVISIONAL (R5: default volume)
 @export_range(0.0, 1.0, 0.05) var default_volume: float = 0.8
@@ -57,6 +74,11 @@ const CHANNEL_LABELS: Dictionary[StringName, String] = {
 @export var ui_scale_max: float = 1.25
 ## Interface scale until R1 calls set_ui_scale. # PROVISIONAL (R5: default)
 @export var default_ui_scale: float = 1.0
+## Shadow draw distance range, in meters. # PROVISIONAL (R5: the GDD fixes no range)
+@export var shadow_distance_min: float = 20.0
+@export var shadow_distance_max: float = 120.0
+## Shadow draw distance until R1 calls set_shadow_distance.
+@export var default_shadow_distance: float = 80.0
 ## Subtitles until R1 calls set_subtitles. # PROVISIONAL (R5: default)
 @export var default_subtitles: bool = true
 ## Vertical look until R1 calls set_invert_y. # PROVISIONAL (R5: default)
@@ -65,6 +87,12 @@ const CHANNEL_LABELS: Dictionary[StringName, String] = {
 @export var default_fullscreen: bool = false
 ## Vertical sync until R1 calls set_vsync. # PROVISIONAL (R5: default)
 @export var default_vsync: bool = true
+## Quality preset until R1 calls set_quality_preset.
+@export var default_quality_preset: StringName = &"high"
+## MSAA level until R1 calls set_msaa.
+@export var default_msaa: int = 2
+## Shadow quality until R1 calls set_shadow_quality.
+@export var default_shadow_quality: int = 1
 ## Animations (reduce_motion false) until R1 calls set_reduce_motion.
 @export var default_reduce_motion: bool = false
 ## Draws the frosted backdrop (off when embedded in the
@@ -77,15 +105,27 @@ const CHANNEL_LABELS: Dictionary[StringName, String] = {
 
 var _motion_off: bool = false
 var _open_tween: Tween
+var _current_page: StringName = HUB
+var _current_preset: StringName = &"high"
 
+var _pages: Dictionary[StringName, Control] = {}
 var _sliders: Dictionary[StringName, HSlider] = {}
+var _preset_buttons: Dictionary[StringName, Button] = {}
+var _msaa_buttons: Array[Button] = []
+var _shadow_quality_buttons: Array[Button] = []
 var _sensitivity: HSlider
 var _fov: HSlider
 var _ui_scale: HSlider
+var _shadow_distance: HSlider
 
 @onready var _backdrop: ColorRect = $Backdrop
 @onready var _panel: Control = %Panel
 @onready var _header: Control = %Header
+@onready var _hub_page: Control = %HubPage
+@onready var _sound_page: Control = %SoundPage
+@onready var _controls_page: Control = %ControlsPage
+@onready var _graphics_page: Control = %GraphicsPage
+@onready var _accessibility_page: Control = %AccessibilityPage
 @onready var _grid: GridContainer = %VolumeGrid
 @onready var _controls_grid: GridContainer = %ControlsGrid
 @onready var _settings_grid: GridContainer = %SettingsGrid
@@ -99,6 +139,10 @@ var _ui_scale: HSlider
 
 func _ready() -> void:
 	_backdrop.visible = show_backdrop
+	_pages = {
+		HUB: _hub_page, &"sound": _sound_page, &"controls": _controls_page,
+		&"graphics": _graphics_page, &"accessibility": _accessibility_page,
+	}
 	for channel in CHANNELS:
 		var slider: HSlider = _add_slider_row(_grid, channel, CHANNEL_LABELS[channel], Vector2(0.0, 1.0), 0.05, default_volume, _percent)
 		slider.value_changed.connect(func(v: float) -> void: volume_change_requested.emit(channel, v))
@@ -109,6 +153,9 @@ func _ready() -> void:
 	_fov.value_changed.connect(func(v: float) -> void: fov_change_requested.emit(v))
 	_ui_scale = _add_slider_row(_settings_grid, &"ui_scale", "Escala de la interfaz", Vector2(ui_scale_min, ui_scale_max), 0.05, default_ui_scale, _percent)
 	_ui_scale.value_changed.connect(func(v: float) -> void: ui_scale_change_requested.emit(v))
+	_shadow_distance = _add_slider_row(_settings_grid, &"shadow_distance", "Distancia de sombras", Vector2(shadow_distance_min, shadow_distance_max), 5.0, default_shadow_distance, _meters)
+	_shadow_distance.value_changed.connect(func(v: float) -> void: _on_shadow_distance_moved(v))
+	_setup_selectors()
 	_subtitles.set_pressed_no_signal(default_subtitles)
 	_refresh_subtitles_text()
 	_subtitles.toggled.connect(func(on: bool) -> void:
@@ -126,13 +173,39 @@ func _ready() -> void:
 	_vsync.toggled.connect(func(on: bool) -> void:
 		_refresh_vsync_text()
 		vsync_change_requested.emit(on))
+	_connect_page_navigation()
 	set_invert_y(default_invert_y)
 	set_fullscreen(default_fullscreen)
 	set_vsync(default_vsync)
 	set_reduce_motion(default_reduce_motion)
+	set_msaa(default_msaa)
+	set_shadow_distance(default_shadow_distance)
+	set_shadow_quality(default_shadow_quality)
+	set_quality_preset(default_quality_preset)
 	_back.pressed.connect(func() -> void: back_requested.emit())
 	visibility_changed.connect(_on_visibility_changed)
+	open_page(HUB)
 	_on_visibility_changed()
+
+
+## Shows a page: &"hub", &"sound", &"controls", &"graphics" or &"accessibility".
+func open_page(page: StringName) -> void:
+	if not _pages.has(page):
+		push_warning("OptionsMenu.open_page: unknown page '%s'." % page)
+		return
+	_current_page = page
+	for id: StringName in _pages:
+		_pages[id].visible = id == page
+	_focus_page_first.call_deferred()
+
+
+## Page currently shown, by the names of open_page().
+func current_page() -> StringName:
+	return _current_page
+
+
+func is_page_visible(page: StringName) -> bool:
+	return _pages.has(page) and _pages[page].visible
 
 
 ## Shows [param value] for [param channel] without emitting an intent.
@@ -173,6 +246,64 @@ func set_ui_scale(factor: float) -> void:
 
 func get_ui_scale() -> float:
 	return _ui_scale.value
+
+
+## Shows the shadow draw distance (meters) without emitting an intent.
+func set_shadow_distance(meters: float) -> void:
+	_show_value(_shadow_distance, meters, "set_shadow_distance")
+
+
+func get_shadow_distance() -> float:
+	return _shadow_distance.value
+
+
+## Shows the MSAA level (0-3) without emitting an intent.
+func set_msaa(level: int) -> void:
+	var clamped := clampi(level, 0, _msaa_buttons.size() - 1)
+	for index in _msaa_buttons.size():
+		_msaa_buttons[index].set_pressed_no_signal(index == clamped)
+
+
+func get_msaa() -> int:
+	for index in _msaa_buttons.size():
+		if _msaa_buttons[index].button_pressed:
+			return index
+	return clampi(default_msaa, 0, _msaa_buttons.size() - 1)
+
+
+## Shows the shadow quality level (0 low, 1 medium, 2 high) without emitting.
+func set_shadow_quality(level: int) -> void:
+	var clamped := clampi(level, 0, _shadow_quality_buttons.size() - 1)
+	for index in _shadow_quality_buttons.size():
+		_shadow_quality_buttons[index].set_pressed_no_signal(index == clamped)
+
+
+func get_shadow_quality() -> int:
+	for index in _shadow_quality_buttons.size():
+		if _shadow_quality_buttons[index].button_pressed:
+			return index
+	return clampi(default_shadow_quality, 0, _shadow_quality_buttons.size() - 1)
+
+
+## Shows a quality preset and the knobs it sets, without emitting. &"custom" leaves
+## the current knobs and only clears the preset selection.
+func set_quality_preset(preset: StringName) -> void:
+	var values := PlayerPreferences.preset_values(preset)
+	if values.is_empty() and preset != PlayerPreferences.CUSTOM_PRESET:
+		push_warning("OptionsMenu.set_quality_preset: unknown preset '%s'." % preset)
+		return
+	_current_preset = preset
+	for id: StringName in _preset_buttons:
+		_preset_buttons[id].set_pressed_no_signal(id == preset)
+	if values.is_empty():
+		return
+	set_msaa(values[&"msaa"])
+	set_shadow_quality(values[&"shadow_quality"])
+	_show_value(_shadow_distance, values[&"shadow_distance"], "set_quality_preset")
+
+
+func get_quality_preset() -> StringName:
+	return _current_preset
 
 
 ## Shows the state of the subtitles without emitting an intent.
@@ -222,8 +353,9 @@ func set_reduce_motion(enabled: bool) -> void:
 	_refresh_animations_text()
 	_motion_off = enabled
 	_header.reduce_motion = enabled
-	for button in [_subtitles, _animations, _invert_y, _fullscreen, _vsync, _back]:
-		button.reduce_motion = enabled
+	for button: Node in find_children("*", "Button", true, false):
+		if button.has_method(&"is_hot"):
+			button.set(&"reduce_motion", enabled)
 
 
 func is_reduce_motion() -> bool:
@@ -240,10 +372,81 @@ func is_animations() -> bool:
 	return _animations.button_pressed
 
 
+func _setup_selectors() -> void:
+	for preset: StringName in PlayerPreferences.PRESET_ORDER:
+		var button: Button = get_node_or_null("%%Preset%s" % String(preset).capitalize()) as Button
+		if button == null:
+			continue
+		_preset_buttons[preset] = button
+		button.toggled.connect(func(on: bool) -> void:
+			if on:
+				_on_preset_pressed(preset))
+	_msaa_buttons = []
+	_msaa_buttons.assign([%MsaaOff, %Msaa2x, %Msaa4x, %Msaa8x])
+	for level in _msaa_buttons.size():
+		_msaa_buttons[level].toggled.connect(func(on: bool) -> void:
+			if on:
+				_on_msaa_pressed(level))
+	_shadow_quality_buttons = []
+	_shadow_quality_buttons.assign([%ShadowQualityLow, %ShadowQualityMedium, %ShadowQualityHigh])
+	for level in _shadow_quality_buttons.size():
+		_shadow_quality_buttons[level].toggled.connect(func(on: bool) -> void:
+			if on:
+				_on_shadow_quality_pressed(level))
+
+
+func _connect_page_navigation() -> void:
+	(%SoundButton as Button).pressed.connect(open_page.bind(&"sound"))
+	(%ControlsButton as Button).pressed.connect(open_page.bind(&"controls"))
+	(%GraphicsButton as Button).pressed.connect(open_page.bind(&"graphics"))
+	(%AccessibilityButton as Button).pressed.connect(open_page.bind(&"accessibility"))
+	(%SoundBack as Button).pressed.connect(open_page.bind(HUB))
+	(%ControlsBack as Button).pressed.connect(open_page.bind(HUB))
+	(%GraphicsBack as Button).pressed.connect(open_page.bind(HUB))
+	(%AccessibilityBack as Button).pressed.connect(open_page.bind(HUB))
+
+
+func _on_preset_pressed(preset: StringName) -> void:
+	set_quality_preset(preset)
+	quality_preset_change_requested.emit(preset)
+
+
+func _on_msaa_pressed(level: int) -> void:
+	_mark_custom_preset()
+	for index in _msaa_buttons.size():
+		_msaa_buttons[index].set_pressed_no_signal(index == level)
+	msaa_change_requested.emit(level)
+
+
+func _on_shadow_quality_pressed(level: int) -> void:
+	_mark_custom_preset()
+	for index in _shadow_quality_buttons.size():
+		_shadow_quality_buttons[index].set_pressed_no_signal(index == level)
+	shadow_quality_change_requested.emit(level)
+
+
+func _on_shadow_distance_moved(meters: float) -> void:
+	_mark_custom_preset()
+	shadow_distance_change_requested.emit(meters)
+
+
+## A knob no longer matches its preset: clear the preset buttons and remember it.
+func _mark_custom_preset() -> void:
+	_current_preset = PlayerPreferences.CUSTOM_PRESET
+	for id: StringName in _preset_buttons:
+		_preset_buttons[id].set_pressed_no_signal(false)
+
+
+## Drops the two static knob textures so a headless quit does not report cached
+## resources still in use. Live sliders keep their own reference.
+func _exit_tree() -> void:
+	_knob_cache.clear()
+
+
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		return
-	_focus_first()
+	open_page(HUB)
 	# Entrance: the panel pops in with a small bounce and the backdrop fades in.
 	if _open_tween != null:
 		_open_tween.kill()
@@ -287,6 +490,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"ui_cancel") or (InputMap.has_action(&"ui_back") and event.is_action_pressed(&"ui_back")):
 		get_viewport().set_input_as_handled()
+		if _current_page != HUB:
+			open_page(HUB)
+			return
 		back_requested.emit()
 
 
@@ -425,6 +631,26 @@ func _degrees(value: float) -> String:
 	return "%d°" % roundi(value)
 
 
-func _focus_first() -> void:
-	if is_visible_in_tree() and not _sliders.is_empty():
-		_sliders[CHANNELS[0]].grab_focus.call_deferred()
+func _meters(value: float) -> String:
+	return "%d m" % roundi(value)
+
+
+## Focuses the first interactive control of the current page.
+func _focus_page_first() -> void:
+	if not is_visible_in_tree():
+		return
+	var target: Control = null
+	match _current_page:
+		&"hub":
+			target = %SoundButton as Control
+		&"sound":
+			target = _sliders[CHANNELS[0]]
+		&"controls":
+			target = _sensitivity
+		&"graphics":
+			var preset_button: Button = _preset_buttons.get(_current_preset) as Button
+			target = preset_button if preset_button != null else _preset_buttons.get(&"low") as Control
+		&"accessibility":
+			target = _subtitles
+	if target != null and target.is_visible_in_tree():
+		target.grab_focus.call_deferred()
