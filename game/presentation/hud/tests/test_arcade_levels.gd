@@ -1,0 +1,172 @@
+extends SceneTree
+## Headless tests for the arcade upgrades of the WasteStation TV:
+## Pulso Verde is an isometric 3D arena with 5 waves and capped power-ups;
+## Órbita Neón has 5 levels and evolves the orb into a fairy;
+## Paso de Niebla has 5 levels with 3..7 shadows and denser fog.
+## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_arcade_levels.gd
+
+const SCREEN_PATH := "res://game/presentation/hud/waste_station_screen.tscn"
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	await _test_arena_levels_and_caps()
+	await _test_orbit_levels_and_evolution()
+	await _test_fog_levels_and_caps()
+	await create_timer(0.2).timeout
+	if _failures == 0:
+		print("PASS test_arcade_levels")
+	quit(0 if _failures == 0 else 1)
+
+
+func _test_arena_levels_and_caps() -> void:
+	var screen: Control = await _screen()
+	var picker := screen.find_child("Cartridges", true, false) as OptionButton
+	picker.select(1)
+	screen.set_session_active(true)
+	var arena = screen._arena
+	var label: Label = screen.find_child("Score", true, false)
+	var arena_nodes: int = arena.get_child_count()
+	_check(arena.get_level() == 1 and label.text.contains("Nivel 1/5"), "Pulso Verde starts at level 1 and shows it")
+	var camera: Camera3D = screen._camera
+	screen.set_session_active(true)
+	arena.step(0.016, Vector2.ZERO)
+	_check(camera.position.is_equal_approx(Vector3(8.0, 9.0, 8.0)), "the arena restores its fixed camera after a refresh: %s" % camera.position)
+	_check(camera.projection == Camera3D.PROJECTION_ORTHOGONAL, "the arena uses an orthographic isometric camera")
+	arena._spawn_timer = 1.0e9
+	var objects := int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	for i in 120:
+		arena.step(1.0 / 60.0, Vector2.ZERO)
+	_check(int(Performance.get_monitor(Performance.OBJECT_COUNT)) == objects, "the arena step creates no objects")
+	for cleared in range(1, 6):
+		arena._level_kills = arena.quota()
+		arena.step(0.016, Vector2.ZERO)
+		if cleared < 5:
+			_check(arena.get_level() == cleared + 1, "wave %d advances to level %d" % [cleared, cleared + 1])
+			_check(arena.get_power_ups() == cleared, "one power-up after wave %d" % cleared)
+		else:
+			_check(arena.get_level() == 5 and arena.is_victory(), "wave 5 wins without a level 6")
+			_check(arena.get_power_ups() == 5, "one power-up after each of the 5 waves")
+	arena._level_kills = arena.quota()
+	arena.step(0.016, Vector2.ZERO)
+	_check(arena.get_power_ups() == 5 and arena.get_level() == 5, "the victory does not advance or grant extra power-ups")
+	_check(arena.status().contains("Arena conquistada"), "victory text is shown: %s" % arena.status())
+	for i in 40:
+		arena._gain_power_up()
+	_check(arena.get_damage() <= 3, "damage is capped (%d)" % arena.get_damage())
+	_check(arena.get_fire_cooldown() >= 0.16, "fire cooldown is capped (%.2f s)" % arena.get_fire_cooldown())
+	_check(arena.get_move_speed() <= 5.4, "move speed is capped (%.2f)" % arena.get_move_speed())
+	_check(arena.get_health() <= 5, "health is capped (%d)" % arena.get_health())
+	for i in 60:
+		arena._spawn_enemy(Vector3(1, 0, 0), 1, 1.0)
+	_check(arena.get_active_enemies() == arena.get_enemy_cap(), "enemy pool stops at its cap (%d)" % arena.get_active_enemies())
+	for i in 40:
+		arena._attack_timer = 0.0
+		arena._auto_attack(0.0)
+	_check(arena.get_active_shots() <= arena.get_shot_cap(), "shot pool stops at its cap (%d)" % arena.get_active_shots())
+	_check(arena.get_child_count() == arena_nodes, "the arena step loop creates no nodes (%d)" % arena.get_child_count())
+	arena.start(screen._camera)
+	_check(arena.get_level() == 1 and arena.get_power_ups() == 0 and not arena.is_victory(), "restarting the arena returns to level 1")
+	screen.set_session_active(false)
+	screen.get_parent().free()
+	await process_frame
+
+
+func _test_orbit_levels_and_evolution() -> void:
+	var screen: Control = await _screen()
+	var picker := screen.find_child("Cartridges", true, false) as OptionButton
+	picker.select(2)
+	screen.set_session_active(true)
+	var orbit = screen._orbit_game
+	var label: Label = screen.find_child("Score", true, false)
+	var orbit_nodes: int = orbit.get_child_count()
+	_check(orbit.get_level() == 1 and label.text.contains("Nivel 1/5"), "Órbita Neón starts at level 1 and shows it")
+	_check(not orbit._wings.visible and not orbit._body_parts.visible and not orbit._halo.visible, "level 1 shows only the core")
+	_check(not orbit._trail_nodes[0].visible, "level 1 has no trail")
+	for cleared in range(1, 5):
+		_clear_orbit(orbit)
+		_check(orbit.get_level() == cleared + 1, "clearing level %d advances to level %d" % [cleared, cleared + 1])
+		_check(orbit.get_fragment_count() == 5 + cleared, "level %d is longer (%d fragments)" % [cleared + 1, orbit.get_fragment_count()])
+		_check(orbit._wings.visible, "wings are visible from level 2")
+		if cleared >= 2:
+			_check(orbit._body_parts.visible, "body is visible from level 3")
+		if cleared >= 3:
+			_check(orbit._trail_nodes[0].visible, "trail is visible from level 4")
+		if cleared >= 4:
+			_check(orbit._halo.visible and orbit.get_stage_name() == "Hada", "level 5 is the full fairy")
+	_clear_orbit(orbit)
+	_check(orbit.get_level() == 5 and orbit.is_finished(), "clearing level 5 finishes the course without a level 6")
+	_check(orbit.status().contains("Hada completa"), "the final status names the fairy: %s" % orbit.status())
+	_clear_orbit(orbit)
+	_check(orbit.get_level() == 5, "a finished course stays at level 5")
+	_check(orbit.get_child_count() == orbit_nodes, "the orbit levels reuse their nodes (%d)" % orbit.get_child_count())
+	orbit.start(screen._camera)
+	_check(orbit.get_level() == 1 and not orbit.is_finished() and not orbit._wings.visible, "restarting Órbita Neón returns to the core")
+	screen.set_session_active(false)
+	screen.get_parent().free()
+	await process_frame
+
+
+func _test_fog_levels_and_caps() -> void:
+	var screen: Control = await _screen()
+	var picker := screen.find_child("Cartridges", true, false) as OptionButton
+	picker.select(3)
+	screen.set_session_active(true)
+	var fog = screen._fog_game
+	var label: Label = screen.find_child("Score", true, false)
+	_check(fog.get_level() == 1 and label.text.contains("Nivel 1/5"), "Paso de Niebla starts at level 1 and shows it")
+	_check(fog._shadows.size() == 7 and fog.get_active_shadows() == 3, "7 shadow slots exist and level 1 uses 3")
+	var fog_nodes: int = fog.get_child_count()
+	var density: float = fog.get_fog_density()
+	for expected in range(2, 6):
+		_force_fog_exit(fog)
+		_check(fog.get_level() == expected, "reaching the lamp advances to level %d" % expected)
+		_check(fog.get_active_shadows() == expected + 2, "level %d adds a shadow (%d)" % [expected, fog.get_active_shadows()])
+		_check(fog.get_fog_density() > density, "level %d is denser (%.3f)" % [expected, fog.get_fog_density()])
+		density = fog.get_fog_density()
+	_check(fog._shadows[6].visible and fog.get_active_shadows() == 7, "level 5 uses all 7 shadows")
+	_force_fog_exit(fog)
+	_check(fog.get_level() == 5 and fog.result.contains("Salieron"), "clearing level 5 escapes without a level 6")
+	_check(fog.status().contains("Nivel 5/5"), "the final status shows 5/5: %s" % fog.status())
+	_force_fog_exit(fog)
+	_check(fog.get_level() == 5, "a cleared fog stays at level 5")
+	_check(fog.get_child_count() == fog_nodes, "the fog levels reuse their nodes (%d)" % fog.get_child_count())
+	fog.start(screen._camera)
+	_check(fog.get_level() == 1 and fog.result.is_empty() and fog.get_active_shadows() == 3, "restarting Paso de Niebla returns to level 1")
+	screen.set_session_active(false)
+	screen.get_parent().free()
+	await process_frame
+
+
+## Puts the fairy ball on the open portal of the current level so step() clears it.
+func _clear_orbit(orbit: Node3D) -> void:
+	for i in orbit.get_fragment_count():
+		orbit._pieces[i].hide()
+	orbit._collected = orbit.get_fragment_count()
+	orbit._set_portal(true)
+	orbit._ball.position = orbit._portal.position + Vector3(0, -0.45, 0.45)
+	orbit._velocity = Vector3.ZERO
+	orbit.step(0.016, Vector2.ZERO)
+
+
+func _force_fog_exit(fog: Node3D) -> void:
+	fog._woman.position = Vector3(0, 0, -26.9)
+	fog._child.position = Vector3(0.4, 0, -25.9)
+	fog.step(0.016, Vector2.ZERO)
+
+
+func _screen() -> Control:
+	var holder := Control.new()
+	holder.size = Vector2(1920, 1080)
+	root.add_child(holder)
+	var screen: Control = (load(SCREEN_PATH) as PackedScene).instantiate()
+	holder.add_child(screen)
+	await process_frame
+	return screen
+
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		_failures += 1
+		print("  FAIL ", label)
