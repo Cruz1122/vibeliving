@@ -112,6 +112,10 @@ const DEADLINE_STATES: Array[StringName] = [&"active", &"ready"]
 const CONTRACT_STATES: Array[StringName] = [&"negotiation", &"active", &"ready", &"late", &"delivered", &"cancelled", &"lost"]
 const BannerScript = preload("res://game/presentation/phone/scripts/phone_notification_banner.gd")
 const TeamStyle = preload("res://game/presentation/phone/apps/team/scripts/team_style.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+## Bottom bar (Atrás / Inicio / Cerrar) height: SPACE_6 + SPACE_5, the phone's largest target.
+const NAV_BUTTON_H := UiTokens.SPACE_6 + UiTokens.SPACE_5
 ## Project states an employee can be assigned to (GDD tabla 13: "Activo: trabajar o
 ## asignar empleado").
 const ASSIGNABLE_STATES: Array[StringName] = [&"active"]
@@ -254,6 +258,7 @@ var _sound: AudioStreamPlayer = null
 func _ready() -> void:
 	custom_minimum_size = PHONE_SIZE
 	size = PHONE_SIZE
+	_style_shell()
 	_home.build(APP_IDS, APP_NAMES)
 	_home.app_pressed.connect(open_app)
 	_mute_button.mute_toggled.connect(func(on: bool) -> void: mute_requested.emit(on))
@@ -266,6 +271,42 @@ func _ready() -> void:
 	_home.focus_first()
 	visibility_changed.connect(_flush_deadlines)
 	_flush_deadlines.call_deferred()
+
+
+## Design guide (#178): status bar and bottom bar spacing, and the three bottom buttons
+## with every state (normal, hover, pressed, disabled and a clear focus ring).
+func _style_shell() -> void:
+	var status := get_node("ScreenMargin/Screen/Layout/StatusBar") as MarginContainer
+	status.add_theme_constant_override(&"margin_left", UiTokens.SPACE_6)
+	status.add_theme_constant_override(&"margin_right", UiTokens.SPACE_6)
+	status.add_theme_constant_override(&"margin_top", UiTokens.SPACE_3)
+	status.add_theme_constant_override(&"margin_bottom", UiTokens.SPACE_1)
+	(status.get_node("Row") as HBoxContainer).add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+	var nav := get_node("ScreenMargin/Screen/Layout/NavBar") as MarginContainer
+	nav.add_theme_constant_override(&"margin_left", UiTokens.SPACE_5)
+	nav.add_theme_constant_override(&"margin_right", UiTokens.SPACE_5)
+	nav.add_theme_constant_override(&"margin_top", UiTokens.SPACE_3)
+	nav.add_theme_constant_override(&"margin_bottom", UiTokens.SPACE_5)
+	(nav.get_node("Row") as HBoxContainer).add_theme_constant_override(&"separation", UiTokens.SPACE_2)
+	for button: Button in [_back_button, _home_button, _close_button]:
+		button.custom_minimum_size.y = NAV_BUTTON_H
+		button.add_theme_font_size_override(&"font_size", UiTokens.BODY)
+		button.add_theme_color_override(&"font_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_hover_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_pressed_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_focus_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_disabled_color", Palette.TEXT_MUTED)
+		var normal := UiTokens.box(Palette.PANEL_BORDER, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_2)
+		var hover := UiTokens.box(Palette.PANEL_BORDER.lightened(0.18), UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_2)
+		var pressed := UiTokens.box(Palette.OUTLINE, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_2)
+		var disabled := UiTokens.box(Color(Palette.PANEL_BORDER, UiTokens.DISABLED_ALPHA), UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_2)
+		var focus := UiTokens.box(Color(0, 0, 0, 0), UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_2)
+		focus.draw_center = false
+		focus.set_border_width_all(UiTokens.BORDER)
+		focus.border_color = Palette.FOCUS
+		focus.set_expand_margin_all(UiTokens.SPACE_1)
+		for pair: Array in [[&"normal", normal], [&"hover", hover], [&"pressed", pressed], [&"hover_pressed", pressed], [&"disabled", disabled], [&"focus", focus]]:
+			button.add_theme_stylebox_override(pair[0], pair[1])
 
 
 # --- State in (contract #12) -------------------------------------------------
