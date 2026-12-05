@@ -7,7 +7,7 @@ extends Node3D
 ## state that the clock already has: binding a clock makes the session the only
 ## source of time (#132).
 ##
-## The profile stays cheap: at most ten updates per second, each one scalar math
+## The profile stays cheap: at most five updates per second, each one scalar math
 ## and uniform writes. No array, dictionary or resource is created per update.
 
 const HOURS_PER_DAY: float = 24.0
@@ -87,7 +87,7 @@ func advance(delta: float) -> void:
 	if _accumulator < SECONDS_PER_UPDATE:
 		return
 	_accumulator = fposmod(_accumulator, SECONDS_PER_UPDATE)
-	if _override_active or _clock == null:
+	if _override_active or not is_instance_valid(_clock):
 		return
 	_apply_time(_clock.get_hour_float())
 
@@ -96,7 +96,7 @@ func advance(delta: float) -> void:
 func bind_clock(clock: GameClock) -> void:
 	_clock = clock
 	_override_active = false
-	if _clock != null:
+	if is_instance_valid(_clock):
 		_apply_time(_clock.get_hour_float(), true)
 
 
@@ -110,7 +110,7 @@ func set_time_of_day(hour: float) -> void:
 ## Drops the pinned reading and returns to the bound clock, if any.
 func release_time_override() -> void:
 	_override_active = false
-	if _clock != null:
+	if is_instance_valid(_clock):
 		_apply_time(_clock.get_hour_float(), true)
 
 

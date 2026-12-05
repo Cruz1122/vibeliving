@@ -3,9 +3,10 @@ shader_type sky;
 // Gradient sky, sun disk, moon and stars for the shared VibeLiving profile.
 //
 // day_night_cycle.gd writes every uniform from the continuous game hour, so the
-// shader only interpolates colors. It never reads TIME: the radiance cubemap is
-// not used for lighting (the environment takes ambient and reflections from
-// colors), and a static shader avoids a per-frame cubemap rebuild.
+// shader only interpolates colors. It never reads TIME, so a uniform change
+// dirties the 32 px radiance cubemap at the cycle's 5 Hz rate instead of
+// rebuilding it every frame. Ambient light comes from a color; reflections use
+// this sky.
 //
 // The sky is drawn in linear HDR and tonemapped by the profile environment.
 
@@ -55,13 +56,13 @@ void add_stars(inout vec3 color, vec3 dir) {
 	vec2 cell_a = floor(uv_a);
 	vec2 offset_a = hash32(cell_a).xy - 0.5;
 	vec2 local_a = fract(uv_a) - 0.5 - offset_a * 0.62;
-	float star_a = smoothstep(0.11, 0.0, length(local_a)) * step(0.984, hash12(cell_a + 7.31));
+	float star_a = (1.0 - smoothstep(0.0, 0.11, length(local_a))) * step(0.984, hash12(cell_a + 7.31));
 
 	vec2 uv_b = sky_uv * 96.0;
 	vec2 cell_b = floor(uv_b);
 	vec2 offset_b = hash32(cell_b + 13.7).xy - 0.5;
 	vec2 local_b = fract(uv_b) - 0.5 - offset_b * 0.55;
-	float star_b = smoothstep(0.07, 0.0, length(local_b)) * step(0.991, hash12(cell_b + 19.7));
+	float star_b = (1.0 - smoothstep(0.0, 0.07, length(local_b))) * step(0.991, hash12(cell_b + 19.7));
 
 	color += star_tint * (star_a + star_b * 1.6) * star_energy * sky_mask;
 }

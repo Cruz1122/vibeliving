@@ -175,7 +175,11 @@ func _check_clock_binding(cycle: DayNightCycle, sun: DirectionalLight3D, profile
 
 	cycle.set_time_of_day(25.0)
 	_assert(is_equal_approx(cycle.get_time_of_day(), 1.0), "the cycle wraps a 25:00 preview to 01:00")
+	cycle.release_time_override()
 	clock.free()
+	cycle.advance(UPDATE_WINDOW * 1.1)
+	_assert(is_equal_approx(cycle.get_time_of_day(), MIDNIGHT_HOUR),
+		"a freed clock leaves the last reading without an error")
 
 
 func _snapshot(
