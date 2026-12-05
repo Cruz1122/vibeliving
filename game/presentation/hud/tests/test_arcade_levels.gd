@@ -39,7 +39,18 @@ func _test_arena_levels_and_caps() -> void:
 	for i in 120:
 		arena.step(1.0 / 60.0, Vector2.ZERO)
 	_check(int(Performance.get_monitor(Performance.OBJECT_COUNT)) == objects, "the arena step creates no objects")
+	arena._spawn_enemy(Vector3(1.4, 0, 0), 1, 0.0)
+	arena._attack_timer = 0.0
+	arena._auto_attack(0.0)
+	_check(arena._shot_dir[0].x > 0.9, "auto-attack aims at the nearest enemy")
+	for i in 3:
+		arena.step(0.04, Vector2.ZERO)
+	_check(arena._level_kills == 1, "a pulse shot kills a real enemy")
 	for cleared in range(1, 6):
+		if cleared == 5:
+			arena._spawn_enemy(Vector3(2, 0, 0), 3, 0.0)
+			arena._attack_timer = 0.0
+			arena._auto_attack(0.0)
 		arena._level_kills = arena.quota()
 		arena.step(0.016, Vector2.ZERO)
 		if cleared < 5:
@@ -51,6 +62,7 @@ func _test_arena_levels_and_caps() -> void:
 	arena._level_kills = arena.quota()
 	arena.step(0.016, Vector2.ZERO)
 	_check(arena.get_power_ups() == 5 and arena.get_level() == 5, "the victory does not advance or grant extra power-ups")
+	_check(arena.get_active_enemies() == 0 and arena.get_active_shots() == 0, "victory clears the enemy and shot pools")
 	_check(arena.status().contains("Arena conquistada"), "victory text is shown: %s" % arena.status())
 	for i in 40:
 		arena._gain_power_up()
@@ -68,6 +80,11 @@ func _test_arena_levels_and_caps() -> void:
 	_check(arena.get_child_count() == arena_nodes, "the arena step loop creates no nodes (%d)" % arena.get_child_count())
 	arena.start(screen._camera)
 	_check(arena.get_level() == 1 and arena.get_power_ups() == 0 and not arena.is_victory(), "restarting the arena returns to level 1")
+	arena.health = 1
+	arena._spawn_enemy(Vector3.ZERO, 1, 0.0)
+	arena._invincible = 0.0
+	arena.step(0.016, Vector2.ZERO)
+	_check(not arena.result.is_empty() and arena.get_active_enemies() == 0 and arena.get_active_shots() == 0, "defeat freezes a cleared arena, not frozen attackers")
 	screen.set_session_active(false)
 	screen.get_parent().free()
 	await process_frame
@@ -100,9 +117,11 @@ func _test_orbit_levels_and_evolution() -> void:
 	_check(orbit.status().contains("Hada completa"), "the final status names the fairy: %s" % orbit.status())
 	_clear_orbit(orbit)
 	_check(orbit.get_level() == 5, "a finished course stays at level 5")
+	_check(orbit._checkpoint == 9, "the last level checkpoint is on the final platform (%d)" % orbit._checkpoint)
 	_check(orbit.get_child_count() == orbit_nodes, "the orbit levels reuse their nodes (%d)" % orbit.get_child_count())
 	orbit.start(screen._camera)
 	_check(orbit.get_level() == 1 and not orbit.is_finished() and not orbit._wings.visible, "restarting Órbita Neón returns to the core")
+	_check(orbit._checkpoint == 0 and orbit._ball.position.is_equal_approx(Vector3(0, 0.35, 0)), "restarting the orbit clears the old level-5 checkpoint")
 	screen.set_session_active(false)
 	screen.get_parent().free()
 	await process_frame
@@ -126,6 +145,7 @@ func _test_fog_levels_and_caps() -> void:
 		_check(fog.get_fog_density() > density, "level %d is denser (%.3f)" % [expected, fog.get_fog_density()])
 		density = fog.get_fog_density()
 	_check(fog._shadows[6].visible and fog.get_active_shadows() == 7, "level 5 uses all 7 shadows")
+	_check(fog._shadow_z(6) >= -27.7, "the seventh shadow still reaches the walkable path (z=%.2f)" % fog._shadow_z(6))
 	_force_fog_exit(fog)
 	_check(fog.get_level() == 5 and fog.result.contains("Salieron"), "clearing level 5 escapes without a level 6")
 	_check(fog.status().contains("Nivel 5/5"), "the final status shows 5/5: %s" % fog.status())
