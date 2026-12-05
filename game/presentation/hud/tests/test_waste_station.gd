@@ -213,6 +213,18 @@ func _test_cartridges() -> void:
 		"the generic score/status are hidden for Doom")
 	_check(not screen._sun.visible, "the shared showroom sun is disabled while Doom runs")
 	_check(doom._sun.visible, "Doom keeps its own hell sun")
+	# Real mouse dispatch: right-drag must turn the Doom camera through the screen.
+	var yaw_before: float = doom._yaw
+	var right_click := InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	right_click.pressed = true
+	screen._gui_input(right_click)
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(120.0, 0.0)
+	screen._gui_input(motion)
+	_check(not is_equal_approx(doom._yaw, yaw_before), "right-mouse drag turns the Doom camera (%.3f -> %.3f)" % [yaw_before, doom._yaw])
+	right_click.pressed = false
+	screen._gui_input(right_click)
 	var visible_suns := 0
 	for node in screen._viewport.find_children("*", "DirectionalLight3D", true, false):
 		if (node as DirectionalLight3D).is_visible_in_tree():
@@ -220,11 +232,42 @@ func _test_cartridges() -> void:
 	_check(visible_suns == 1, "exactly one directional light is visible in the TV viewport (%d)" % visible_suns)
 	var ammo_before: int = doom.get_ammo()
 	doom._fire_cooldown = 0.0
-	screen._doom.shoot()
-	_check(doom.get_ammo() == ammo_before - 1, "the Doom shot reaches the module (%d -> %d)" % [ammo_before, doom.get_ammo()])
-	var used: bool = doom.use()
-	_check(typeof(used) == TYPE_BOOL, "Doom use() returns a boolean through the adapter")
-	_check(doom.set_weapon(0), "Doom weapon selection reaches the module")
+	var space_key := InputEventKey.new()
+	space_key.physical_keycode = KEY_SPACE
+	space_key.pressed = true
+	screen._unhandled_input(space_key)
+	_check(doom.get_ammo() == ammo_before - 1, "Space shoots through the shared input router (%d -> %d)" % [ammo_before, doom.get_ammo()])
+	doom._fire_cooldown = 0.0
+	var enter_key := InputEventKey.new()
+	enter_key.physical_keycode = KEY_ENTER
+	enter_key.pressed = true
+	screen._unhandled_input(enter_key)
+	_check(doom.get_ammo() == ammo_before - 2, "Enter also shoots through the shared input router")
+	doom._owned[1] = true
+	var weapon_two := InputEventKey.new()
+	weapon_two.physical_keycode = KEY_2
+	weapon_two.pressed = true
+	screen._unhandled_input(weapon_two)
+	_check(doom.get_weapon() == 1, "2 selects the shotgun through the shared input router")
+	var weapon_one := InputEventKey.new()
+	weapon_one.physical_keycode = KEY_1
+	weapon_one.pressed = true
+	screen._unhandled_input(weapon_one)
+	_check(doom.get_weapon() == 0, "1 selects the pistol through the shared input router")
+	var use_key := InputEventKey.new()
+	use_key.physical_keycode = KEY_E
+	use_key.pressed = true
+	doom._player = Vector3(0.6, 0, 0.0)
+	doom._keys[0] = true
+	screen._unhandled_input(use_key)
+	_check(doom.is_door_open(0), "E opens the blue door through the shared input router")
+	doom._fire_cooldown = 0.0
+	ammo_before = doom.get_ammo()
+	var shoot_click := InputEventMouseButton.new()
+	shoot_click.button_index = MOUSE_BUTTON_LEFT
+	shoot_click.pressed = true
+	screen._gui_input(shoot_click)
+	_check(doom.get_ammo() == ammo_before - 1, "left click shoots through the shared input router")
 	screen.step(0.016)
 	_check(doom.get_room_name() == "Recepción del Piso 13", "Doom steps in its first room")
 	var restart_key := InputEventKey.new()
