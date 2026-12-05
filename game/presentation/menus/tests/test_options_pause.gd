@@ -10,6 +10,7 @@ const CONFIRM_PATH := "res://game/presentation/menus/confirm_panel.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/menus/menus_playground.tscn"
 const JUICE_PATH := "res://game/presentation/menus/scripts/juicy_button.gd"
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
 const LAYOUT_SIZES: Array[Vector2] = [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]
 const INTENTS: Array[StringName] = [
 	&"volume_change_requested",
@@ -383,6 +384,12 @@ func _test_direct_options_wiring() -> void:
 		options.set_shadow_distance(100.0)
 		options.set_shadow_quality(2)
 		_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), 100.0) and options.get_shadow_quality() == 2, "%s applies the graphics setters through the embedded options" % label)
+		events.clear()
+		options.set_quality_preset(&"high")
+		options.set_msaa(2)
+		options.set_shadow_distance(80.0)
+		options.set_shadow_quality(1)
+		_check(events.is_empty(), "%s: the graphics setters emit nothing" % label)
 		menu.free()
 
 
@@ -408,15 +415,29 @@ func _test_classic_option_controls() -> void:
 		var button := node as Button
 		if button != null and button.toggle_mode:
 			toggles.append(button)
-	_check(toggles.size() >= 16, "the options keep every toggle: five on/off and the graphics selectors")
+	_check(toggles.size() == 16, "the options keep the five on/off toggles and the eleven graphics selectors")
 	for toggle: Button in toggles:
 		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
 		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat
 		_check(toggle.has_method(&"is_hot") and toggle.get_script() == load(JUICE_PATH), "%s still uses the shared juicy_button" % toggle.name)
+		_check(normal != null and normal.bg_color == Palette.BUTTON and normal.corner_radius_top_left == 18 and is_equal_approx(normal.content_margin_left, 28.0) and is_equal_approx(normal.content_margin_top, 12.0), "%s keeps the original green card" % toggle.name)
 		_check(normal != null and normal.border_width_left == 2 and normal.border_width_top == 2 and normal.border_width_right == 2 and normal.border_width_bottom == 2 and normal.border_color == normal.bg_color.darkened(0.25), "%s keeps the original thin border" % toggle.name)
 		_check(focus != null and not focus.draw_center and focus.border_width_left == 2 and focus.corner_radius_top_left == 20, "%s keeps the original focus ring" % toggle.name)
 		var bar := toggle.get_node_or_null(^"SelectionBar") as ColorRect
 		_check(bar == null or is_zero_approx(bar.color.a), "%s does not paint the PS5 selection bar" % toggle.name)
+	options.open_page(&"graphics")
+	await process_frame
+	var focused_toggle: Button = options.get_node("%Fullscreen")
+	focused_toggle.grab_focus()
+	await process_frame
+	var hot := focused_toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
+	_check(focused_toggle.is_hot() and hot != null and hot.bg_color == Palette.BUTTON_HOVER, "a focused toggle uses the original lighter green")
+	var hot_bar := focused_toggle.get_node_or_null(^"SelectionBar") as ColorRect
+	_check(hot_bar == null or is_zero_approx(hot_bar.color.a), "a focused toggle still hides the PS5 selection bar")
+	for hub_name: String in ["SoundButton", "SoundBack", "GraphicsBack", "BackButton"]:
+		var hub_button: Button = options.get_node("%" + hub_name)
+		var hub_normal := hub_button.get_theme_stylebox(&"normal") as StyleBoxFlat
+		_check(hub_normal != null and hub_normal.bg_color == MenuStyle.CARD and hub_normal.border_width_left == 1, "%s keeps the shared PS5 card" % hub_name)
 	options.free()
 
 
