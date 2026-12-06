@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MAIN := preload("res://game/app/main.tscn")
+const Milestones := preload("res://game/app/session/run_milestones.gd")
 const INTRO_ID := &"intro_dashboard_chispazo"
 const MEETING_HELP := &"step_07_first_meeting"
 
@@ -13,6 +14,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	_test_legacy_milestones()
 	var app := _open_game()
 	var flow := app.get_node("SessionFlow")
 	var ui := app.presentation_mount
@@ -32,7 +34,10 @@ func _run() -> void:
 	_check(phone.visible, "open_phone opens the real phone")
 	_check(phone.get_contract_offers()[0]["id"] == INTRO_ID, "the intro offer appears on the phone")
 	phone.linkedout_profile_submitted.emit()
+	var day_one_meetings: Array[StringName] = []
+	flow.contracts.meeting_requested.connect(day_one_meetings.append)
 	phone.contract_accept_requested.emit(INTRO_ID)
+	_check(day_one_meetings.is_empty(), "accepting on day one does not request a client meeting")
 	_check(not ui.has_node("AserradorCinematic"), "accepting on day one does not start S04")
 	_check(phone.get_contracts()[0]["state"] == &"active", "accepting makes the intro project active")
 	phone.request_close()
@@ -126,6 +131,18 @@ func _run() -> void:
 	if _failures == 0:
 		print("PASS test_freelancer_run: freelancer, sleep and Continue, first meeting, Startup, Enterprise ending")
 	quit(0 if _failures == 0 else 1)
+
+
+func _test_legacy_milestones() -> void:
+	var milestones := Milestones.new()
+	var restored := milestones.from_save({
+		"profile_submitted": true,
+		"completed_help": [&"step_02_linkedout_crews"],
+	})
+	_check(restored and milestones.profile_submitted, "a version 1 milestone section loads its profile")
+	_check(milestones.completed_help.has(&"step_02_linkedout_crews"), "a version 1 milestone section loads tutorial progress")
+	_check(milestones.has_scene(Milestones.SCENE_RESIGNATION), "a version 1 save infers the introduction was seen")
+	_check(not milestones.is_aserrador_unlocked(), "a version 1 save leaves S04 available")
 
 
 func _test_first_meeting(app: AppRoot) -> void:

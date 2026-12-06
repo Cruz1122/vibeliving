@@ -76,9 +76,6 @@ func offer_definition(data: ContractData) -> Dictionary:
 	}
 
 
-## Lines of an acquisition meeting for a contract of [param difficulty], in
-## catalog order, as `start_meeting` reads them (presentation_sawing.md). Only the
-## phrases inside the vocabulary band of that difficulty qualify (ASE-014).
 func acquisition_lines(difficulty: int) -> Array[Dictionary]:
 	var band: DifficultyVocabularyTierData = null
 	for tier: DifficultyVocabularyTierData in VOCABULARY.tiers:

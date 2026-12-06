@@ -24,8 +24,8 @@ enum Status {
 	INCOMPATIBLE,  ## Another save version or module set. Same menu response as CORRUPT.
 }
 
-## Bump when a change to the layout, sections, or provider data makes previous
-## saves incompatible. Optional provider fields can keep the same version.
+## Bump when a change to the layout or provider data breaks compatibility in
+## either direction.
 const SAVE_VERSION: int = 1
 const FORMAT_ID: String = "vibeliving.save"
 const DEFAULT_SAVE_PATH: String = "user://save_game.save"

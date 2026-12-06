@@ -18,7 +18,7 @@ This table specifies the behavior for [#154](https://github.com/Cruz1122/vibeliv
 
 ## S04 decision
 
-S04 plays only at the start of the first client meeting. The player must have slept on the preceding in-game day. Sleep establishes that prerequisite. The meeting starts the cinematic before negotiation begins. This decision supersedes the fixed day 3 proposal in [NAR-007](../../../docs/design/requirements/11_narrative.md#nar-007-scene-s04-que-pase-el-aserrador) and [OQ-21](../../../docs/design/requirements/16_resolved_questions.md#oq-21-unlock-day-of-el-aserrador).
+S04 plays only at the start of the first client meeting. The player must have slept on the preceding in-game day. Sleep establishes that prerequisite. The meeting starts the cinematic before negotiation begins. This decision supersedes the original fixed day 3 proposal and is recorded in [NAR-007](../../../docs/design/requirements/11_narrative.md#nar-007-scene-s04-que-pase-el-aserrador) and [OQ-21](../../../docs/design/requirements/16_resolved_questions.md#oq-21-unlock-day-of-el-aserrador).
 
 ## Playback and save rules
 

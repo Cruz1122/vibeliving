@@ -26,7 +26,6 @@ const ASERRADOR_SCRIPT := preload("res://game/content/narrative/aserrador_story_
 # S04 uses the home shot until its dedicated cinematic is integrated (#184).
 const ASERRADOR_SHOTS: PackedStringArray = ["home_start:0"]
 const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
-# GDD Table 15 sets the duration and phrase count for a normal meeting.
 const NEGOTIATION_PHRASES := 3
 const NEGOTIATION_SECONDS := 8.0
 const NEGOTIATION_HELP := &"step_07_first_meeting"
@@ -51,8 +50,7 @@ var waste_station_model: PackedScene = WASTE_MODEL:
 var session := GameSession.new()
 var economy := EconomyState.new()
 var progression := CompanyProgression.new(economy)
-# Request meetings from day one. The narrative gates the first meeting on sleep.
-var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY})
+var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY + 1})
 var company := CompanyState.new(economy, progression, contracts)
 var attributes := ProtagonistAttributes.new()
 
@@ -76,11 +74,9 @@ var _shop: Control
 var _shop_id: StringName
 var _computer: Control
 var _pause: Control
-## The story cinematic (S01, S04) or the ending on screen. One sequence at a time.
 var _cinematic: Control
 var _cinematic_scene: StringName
 var _ending: Control
-## Contract of the meeting that S04 opened or the negotiation is running for.
 var _meeting_contract: StringName
 var _sawing: Control
 var _prompt: Label
@@ -358,9 +354,6 @@ func _begin_play() -> void:
 		company.add_player_station(&"computer", &"home")
 		contracts.add_offer(_content.offer_definition(SessionContent.INTRO))
 	else:
-		# Saves are only written after the introduction (on sleep), so a loaded run
-		# has seen S01 even when its section predates the scene record.
-		_milestones.mark_scene(RunMilestones.SCENE_RESIGNATION)
 		_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
 		_help.set_done_helps(_milestones.completed_help)
 		for id: StringName in contracts.get_contract_ids():
@@ -377,19 +370,11 @@ func _begin_play() -> void:
 	if _new_game:
 		_play_story(RunMilestones.SCENE_RESIGNATION, INTRO_SCRIPT, "IntroCinematic")
 	elif progression.is_ending_triggered():
-		# Only an unfinished ending reaches here: a finished run saves as FINISHED,
-		# which cannot be continued.
 		_play_ending()
 	else:
 		_set_view(View.WORLD)
 
 
-func _sequence_active() -> bool:
-	return is_instance_valid(_cinematic) or is_instance_valid(_ending) or _meeting_contract != &""
-
-
-## Plays the story cinematic of [param scene] and blocks control until it ends.
-## [param shots] replaces the scene's own shots. Callers check _sequence_active().
 func _play_story(scene: StringName, script: CinematicScriptData, node_name: String,
 		shots := PackedStringArray()) -> void:
 	var story := INTRO.instantiate() as Control
@@ -430,17 +415,13 @@ func _finish_story(_id: StringName) -> void:
 			_start_negotiation()
 
 
-## ContractsState asks for a meeting on every acceptance. The first one after a
-## night's sleep opens with S04 and continues into the first negotiation, S05.
-## Meetings after S05 have no presentation yet.
 func _on_meeting_requested(contract_id: StringName) -> void:
-	if _sequence_active() or _milestones.has_scene(RunMilestones.SCENE_FIRST_NEGOTIATION):
+	if _view in [View.CINEMATIC, View.MEETING] or _milestones.has_scene(RunMilestones.SCENE_FIRST_NEGOTIATION):
 		return
+	_meeting_contract = contract_id
 	if _milestones.is_aserrador_unlocked():
-		_meeting_contract = contract_id
 		_start_negotiation()
-	elif session.clock.get_day() > GameClock.FIRST_DAY:
-		_meeting_contract = contract_id
+	else:
 		_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", ASERRADOR_SHOTS)
 
 
@@ -453,8 +434,7 @@ func _start_negotiation() -> void:
 		return
 	_sawing = SAWING.instantiate() as Control
 	app.presentation_mount.add_child(_sawing)
-	# The help card explains the minigame, so it draws over the strip.
-	app.presentation_mount.move_child(_help, -1)
+	app.presentation_mount.move_child(_sawing, _help.get_index())
 	_sawing.reduce_motion = _preferences.read(&"reduce_motion")
 	_audio.bind_sawing(_sawing)
 	_sawing.meeting_finished.connect(_finish_negotiation)
@@ -473,8 +453,6 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	_end_meeting()
 
 
-## A negotiation the player leaves is not resolved: S05 and its help wait for the
-## next acceptance. S04 stays seen.
 func _cancel_negotiation(_meeting_id: StringName, _reason: StringName) -> void:
 	if is_instance_valid(_sawing):
 		_end_meeting()
@@ -846,14 +824,11 @@ func _submit_profile() -> void:
 	_complete_profile_scene()
 
 
-## S02 ends once the LinkedOut profile is sent and Crews holds a first offer.
 func _complete_profile_scene() -> void:
 	if _milestones.profile_submitted and not contracts.get_contract_ids().is_empty():
 		_milestones.mark_scene(RunMilestones.SCENE_PROFILE)
 
 
-## A late close from a screen that is no longer on top (e.g. during a cinematic
-## or a meeting) must not hand control back.
 func _close_overlay() -> void:
 	if _view not in [View.PHONE, View.SHOP, View.WASTE_STATION]:
 		return

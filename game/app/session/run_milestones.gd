@@ -1,5 +1,4 @@
 extends RefCounted
-## Records narrative progress that has no other save provider.
 
 const SCENE_RESIGNATION: StringName = &"S01"
 const SCENE_PROFILE: StringName = &"S02"
@@ -9,8 +8,6 @@ const SCENE_OFFICE_PRETENDS: StringName = &"S07"
 const RECORDED_SCENES: Array[StringName] = [
 	SCENE_RESIGNATION, SCENE_PROFILE, SCENE_ASERRADOR, SCENE_FIRST_NEGOTIATION, SCENE_OFFICE_PRETENDS,
 ]
-
-const ANY_ID: Array[StringName] = []
 
 const KEY_PROFILE: String = "profile_submitted"
 const KEY_HELP: String = "completed_help"
@@ -38,7 +35,6 @@ func has_scene(scene: StringName) -> bool:
 	return completed_scenes.has(scene)
 
 
-## El Aserrador unlocks when S04 ends (NAR-007), so the scene is the record.
 func is_aserrador_unlocked() -> bool:
 	return has_scene(SCENE_ASERRADOR)
 
@@ -55,9 +51,9 @@ func from_save(data: Dictionary) -> bool:
 	var profile: Variant = data.get(KEY_PROFILE)
 	if not (profile is bool):
 		return false
-	var help_ids: Variant = _unique_ids(data.get(KEY_HELP), ANY_ID)
-	# Absent in sections saved before #154.
-	var scenes: Variant = _unique_ids(data.get(KEY_SCENES, ANY_ID), RECORDED_SCENES)
+	var help_ids: Variant = _unique_ids(data.get(KEY_HELP))
+	# Saves before #154 predate the scene list and can only exist after S01.
+	var scenes: Variant = _unique_ids(data.get(KEY_SCENES, [SCENE_RESIGNATION]), RECORDED_SCENES)
 	if help_ids == null or scenes == null:
 		return false
 	profile_submitted = profile
@@ -66,9 +62,7 @@ func from_save(data: Dictionary) -> bool:
 	return true
 
 
-## The ids in [param value] as a typed array, or null when it is not an array of
-## distinct non-empty StringNames (limited to [param allowed] when it has any).
-static func _unique_ids(value: Variant, allowed: Array[StringName]) -> Variant:
+static func _unique_ids(value: Variant, allowed: Array[StringName] = []) -> Variant:
 	if not (value is Array):
 		return null
 	var ids: Array[StringName] = []

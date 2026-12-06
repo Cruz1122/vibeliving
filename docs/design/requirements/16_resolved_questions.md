@@ -45,7 +45,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 | [OQ-19](#oq-19-computer-levels) | Computer levels | Catalog decision | Closed |
 | [OQ-50](#oq-50-protagonist-attributes) | Protagonist attributes | Catalog decision | Closed |
 | [OQ-20](#oq-20-changing-the-tool-of-a-station) | Changing the tool of a station | Catalog decision | Closed |
-| [OQ-21](#oq-21-unlock-day-of-el-aserrador) | Unlock day of El Aserrador | GDD proposal | Closed |
+| [OQ-21](#oq-21-unlock-day-of-el-aserrador) | Unlock day of El Aserrador | Catalog decision | Closed |
 | [OQ-22](#oq-22-hint-letter) | Hint letter | GDD proposal | Closed |
 | [OQ-23](#oq-23-perfect-victory-in-a-normal-meeting) | Perfect victory in a normal meeting | Catalog decision | Closed |
 | [OQ-24](#oq-24-elucubración-in-el-aserrador) | Elucubración in El Aserrador | Catalog decision | Closed |
@@ -314,12 +314,12 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 ### OQ-21 Unlock day of El Aserrador
 
 - State: Closed
-- Basis: GDD proposal
-- Source: Tabla 25
-- Question: On which day does El Aserrador unlock?
-- Resolution: The sleep that ends day 3.
-- Reason: The GDD proposes day 3.
-- Affects: ASE-001
+- Basis: Catalog decision
+- Source: Tabla 25, [#154](https://github.com/Cruz1122/vibeliving/issues/154)
+- Question: When does El Aserrador unlock?
+- Resolution: S04 starts at the first client meeting after the player slept on the previous game day. Finishing S04 unlocks El Aserrador and starts negotiation in that meeting.
+- Reason: Sleep satisfies the prerequisite. The first client meeting determines when S04 plays.
+- Affects: ASE-001, NAR-007, NAR-008
 
 ### OQ-22 Hint letter
 
