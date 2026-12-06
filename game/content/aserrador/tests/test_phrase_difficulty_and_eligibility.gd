@@ -5,6 +5,7 @@ extends SceneTree
 ## - ASE-014: every phrase records exact `word_length` (`keyword.length()`) and `vocabulary_level` (1..5),
 ##   and `difficulty_vocabulary_table.tres` binds contract difficulty 1..5 to monotonically non-decreasing
 ##   vocabulary bands where difficulty 5 selects strictly harder phrases than difficulty 1.
+##   Every difficulty band also matches at least one acquisition phrase for contract negotiations.
 ## - CON-012: all 31 contracts across `freelancer/`, `startup/`, and `enterprise/` explicitly declare
 ##   `eligibility = &"none"`.
 ##
@@ -227,6 +228,11 @@ func _validate_difficulty_table(bank: AserradorPhraseBankData) -> Dictionary:
 				matched_full.size() >= 1,
 				"difficulty %d matches at least 1 phrase in aserrador_phrases.tres (found %d)"
 					% [tier.contract_difficulty, matched_full.size()]
+			)
+			_check(
+				has_acquisition,
+				"difficulty %d matches at least 1 acquisition phrase in aserrador_phrases.tres"
+					% tier.contract_difficulty
 			)
 			_check(
 				matched_full.size() == matched_by_vocab.size(),
