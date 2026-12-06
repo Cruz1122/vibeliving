@@ -198,10 +198,14 @@ func _build_floor() -> void:
 	_work_desk(Vector3(3.2, 0, 0.0), code, true)
 	_d["people"] = people
 	_work_desk(Vector3.ZERO, code, false)
-	var top := 0.76
+	# The primitive desk's top surface is at 0.795 (a 0.07 slab centered at 0.76);
+	# its keyboard reaches x = +-0.3, so the folders land right of it, in view of shot 3.
+	var top := 0.795
+	var folder_at := Vector2(0.5, 0.28)
 	var desk_node := _node_with_model(_into, "computer_desk")
 	if desk_node != null:
 		top = _box_in_set(desk_node).end.y
+		folder_at = Vector2(-0.38, 0.0)
 	var hero := _seated("protagonist", Vector3(0, 0, 0.25), 180.0, &"type")
 	_badge(hero)
 	_d["hero"] = hero
@@ -209,7 +213,7 @@ func _build_floor() -> void:
 	_d["night_lamp"] = _light(Vector3(0.4, top + 0.5, 0.1), LAMP, 1.4, 3.2)
 	var folders: Array[Node3D] = []
 	for i in 3:
-		var folder := _node(_into, Vector3(-0.38, top + 0.012 + i * 0.026, 0.0), Vector3(0, -12 + i * 9, 0))
+		var folder := _node(_into, Vector3(folder_at.x, top + 0.012 + i * 0.026, folder_at.y), Vector3(0, -12 + i * 9, 0))
 		_box(Vector3(0.32, 0.022, 0.24), Vector3.ZERO, MANILA, Vector3.ZERO, folder)
 		_box(Vector3(0.1, 0.024, 0.04), Vector3(-0.08, 0.001, -0.13), MANILA.darkened(0.12), Vector3.ZERO, folder)
 		_box(Vector3(0.2, 0.004, 0.03), Vector3(0.0, 0.013, 0.02), Color(0.85, 0.2, 0.2), Vector3.ZERO, folder)
@@ -326,7 +330,8 @@ func _build_street_exit() -> void:
 		var carry := _bone_mount(hero, "chest")
 		_carry_box(carry, Vector3(0, 1.02, 0.34))
 	else:
-		_carry_box(hero["chest"], Vector3(0, 0.12, 0.34))
+		# Resting on the forearms of the walk_carry pose (_animate_extra_figure).
+		_carry_box(hero["chest"], Vector3(0, 0.37, 0.3))
 	_d["hero"] = hero
 
 
@@ -360,7 +365,7 @@ func _build_home() -> void:
 			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, -2.1), Color(0.3, 0.25, 0.22))
 	_laptop_balance(Vector3(0.3, top, -2.12))
 	if _spawn("desk_lamp", Vector3(0.82, top, -2.25), -30.0) == null:
-		_cyl(0.06, 0.15, 0.16, Vector3(0.82, top + 0.5, -2.25), Palette.STRESS, 8, Vector3(0, 0, 30))
+		_primitive_desk_lamp(Vector3(0.82, top, -2.25))
 	if _spawn("small_plant", Vector3(-0.18, top, -2.25)) == null:
 		_cyl(0.08, 0.06, 0.12, Vector3(-0.18, top + 0.06, -2.25), Color(0.75, 0.45, 0.3))
 	if _spawn("phone_tier1", Vector3(0.68, top, -1.92), 0.0, null, true) == null:
@@ -431,6 +436,18 @@ func _badge_card(at: Node3D, flat: bool) -> void:
 	_box(Vector3(0.075, 0.105, 0.006), Vector3.ZERO, Palette.TEXT, Vector3.ZERO, card)
 	_box(Vector3(0.075, 0.025, 0.007), Vector3(0, 0.04, 0), BUROSOFT_BLUE, Vector3.ZERO, card)
 	_box(Vector3(0.03, 0.035, 0.007), Vector3(0, 0.0, 0), Color(0.6, 0.62, 0.7), Vector3.ZERO, card)
+
+
+## A desk lamp from primitives standing on the desk at `at`: base, two arm
+## segments and the shade, whose mouth is near top + 0.5.
+func _primitive_desk_lamp(at: Vector3) -> void:
+	var lamp := _node(_into, at, Vector3(0, -30, 0))
+	lamp.name = "PrimitiveDeskLamp"
+	_cyl(0.075, 0.085, 0.025, Vector3(0, 0.0125, 0), GRAPHITE, 10, Vector3.ZERO, lamp)
+	_cyl(0.014, 0.014, 0.3, Vector3(0.04, 0.16, 0), GRAPHITE, 6, Vector3(0, 0, -15), lamp)
+	_ball(0.022, Vector3(0.078, 0.305, 0), GRAPHITE, Vector3.ONE, lamp)
+	_cyl(0.012, 0.012, 0.26, Vector3(-0.04, 0.36, 0), GRAPHITE, 6, Vector3(0, 0, 65), lamp)
+	_cyl(0.06, 0.15, 0.16, Vector3(-0.17, 0.44, 0), Palette.STRESS, 8, Vector3(0, 0, 30), lamp)
 
 
 ## The former boss's red tie, over the shirt of the model.
@@ -558,8 +575,10 @@ func _stage_shot() -> void:
 				root.rotation_degrees.y = 0.0
 				boss["mode"] = &"crossed"
 			else:
-				root.position = Vector3(0.95, 0, -0.15)
-				root.rotation_degrees.y = -45.0
+				# In front of the desk's right end: from shot 3's low camera behind the
+				# desk the monitor no longer stands between the lens and his body.
+				root.position = Vector3(1.2, 0, 0.6)
+				root.rotation_degrees.y = -100.0
 				boss["mode"] = &"give" if _shot == 3 else &"talk"
 			for folder: Node3D in d["folders"]:
 				folder.visible = _shot == 3
@@ -660,3 +679,29 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			for side: String in ["L", "R"]:
 				_limb(a, side, 44.0, -2.0, 62.0, 30.0)
 			_look(a, -10.0 + 6.0 * sin(t * 0.6), -2.0)
+
+
+## Gestures of the intro on the primitive figures (the game injects no models).
+func _animate_extra_figure(a: Dictionary, t: float) -> void:
+	match a["mode"]:
+		&"walk_carry":
+			# Forearms forward under the box the whole walk.
+			_arm(a, 1.0, Vector3(-12.0, 0, -8.0), Vector3(-72.0, 0, 0))
+			_arm(a, -1.0, Vector3(-12.0, 0, -8.0), Vector3(-72.0, 0, 0))
+			(a["head"] as Node3D).rotation_degrees = Vector3(-2.0, -10.0 + 6.0 * sin(t * 0.6), 0)
+		&"give":
+			# The boss holds the folders out and lets them drop on the desk.
+			var out := smoothstep(0.2, 0.7, _t) * (1.0 - smoothstep(2.6, 3.4, _t))
+			for side: float in [-1.0, 1.0]:
+				_arm(a, side, Vector3(lerpf(-8.0, -62.0, out), 0, lerpf(6.0, -6.0, out)), Vector3(lerpf(-10.0, -28.0, out), 0, 0))
+			(a["head"] as Node3D).rotation_degrees = Vector3(8.0, 6.0 * sin(t * 0.8), 0)
+			(a["mouth"] as Node3D).scale.y = 1.0 + 1.6 * absf(sin(t * 7.0))
+		&"shock":
+			# The boss leans back with open hands when he sees the badge.
+			var k := smoothstep(0.9, 1.6, _t)
+			for side: float in [-1.0, 1.0]:
+				_arm(a, side, Vector3(lerpf(-6.0, -30.0, k), 0, lerpf(6.0, 28.0, k)), Vector3(lerpf(-6.0, -70.0, k), 0, 0))
+			(a["head"] as Node3D).rotation_degrees = Vector3(lerpf(0.0, -10.0, k), 0, 4.0 * sin(t * 0.7))
+			(a["mouth"] as Node3D).scale.y = lerpf(1.0, 2.6, k)
+		_:
+			super(a, t)
