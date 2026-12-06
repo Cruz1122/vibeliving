@@ -28,6 +28,8 @@ func _initialize() -> void:
 	await _test_stopify()
 	await _test_fades()
 	await _test_playground()
+	# Let the audio thread release playbacks after the final scene frees its director.
+	await create_timer(0.5).timeout
 	if _failures == 0:
 		print("PASS test_audio_ambience_music")
 	quit(1 if _failures > 0 else 0)
