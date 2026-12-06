@@ -31,20 +31,16 @@ const HATCH_WIDTH := 3.0
 ## Label of the bar while elucubration makes the whole bar valid.
 const ELUCUBRATION_TEXT := "Elucubración: toda la barra vale"
 
-## Seconds the indicator takes to cross the bar once (GDD, approved).
+## Seconds the indicator takes to cross the bar once (GDD, approved). The session
+## shortens it through set_crossing_seconds(): the value here is only the start.
 @export_range(0.1, 10.0, 0.05, "or_greater") var crossing_seconds: float = 2.0
 ## The indicator bounces at each end; false starts every crossing at the left.
 ## # PROVISIONAL (R5: back-and-forth movement, proposed in the GDD)
 @export var back_and_forth: bool = true
-## Extra presses in the same crossing do nothing.
-## # PROVISIONAL (R5: one attempt per crossing, proposed in the GDD)
-@export_range(1, 10) var attempts_per_crossing: int = 1
 
 ## Crossings travelled since the session started. One absolute number, so the
 ## movement does not depend on how the time is split into deltas.
 var _travel: float = 0.0
-var _attempt_crossing: int = -1
-var _attempts_used: int = 0
 var _running: bool = false
 var _zone_width: float = 0.0
 var _zone_center: float = 0.5
@@ -69,12 +65,20 @@ func get_style() -> Dictionary[StringName, Color]:
 	return _style
 
 
-## Starts over: indicator at the left end, no mark, attempt available.
+## Starts over: indicator at the left end, no mark, no attempt used.
 func reset() -> void:
 	_travel = 0.0
-	_attempt_crossing = -1
-	_attempts_used = 0
 	_mark_state = &""
+	queue_redraw()
+
+
+## Sweep speed received from the session. Every hit shortens it; the domain owns
+## the ramp and its floor, so the bar only paints. Invalid values are ignored.
+func set_crossing_seconds(seconds: float) -> void:
+	if not is_finite(seconds) or seconds <= 0.0:
+		push_warning("TimingBar.set_crossing_seconds: invalid value %s ignored." % seconds)
+		return
+	crossing_seconds = seconds
 	queue_redraw()
 
 
@@ -92,23 +96,13 @@ func advance(delta: float) -> void:
 	queue_redraw()
 
 
-## Uses an attempt of the current crossing. [code]false[/code] if none is left.
+## Uses an attempt wherever the indicator is. Every press counts: the session has
+## no one-attempt-per-crossing limit, so this always returns true.
 func try_attempt() -> bool:
-	if is_attempt_spent():
-		return false
-	if get_crossing_index() != _attempt_crossing:
-		_attempt_crossing = get_crossing_index()
-		_attempts_used = 0
-	_attempts_used += 1
 	_mark_position = get_indicator_position()
 	_mark_state = &"pending"
 	queue_redraw()
 	return true
-
-
-## True when the current crossing has no attempts left.
-func is_attempt_spent() -> bool:
-	return get_crossing_index() == _attempt_crossing and _attempts_used >= attempts_per_crossing
 
 
 ## Paints the received result on the mark of the last attempt.
@@ -298,7 +292,7 @@ func _draw_zone(track: Rect2) -> void:
 
 func _draw_indicator(track: Rect2) -> void:
 	var x: float = track.position.x + get_indicator_position() * track.size.x
-	var spent: bool = not _running or is_attempt_spent()
+	var spent: bool = not _running
 	var body := Rect2(x - INDICATOR_WIDTH * 0.5, track.position.y, INDICATOR_WIDTH, track.size.y)
 	body = body.grow_individual(0.0, INDICATOR_OVERHANG, 0.0, INDICATOR_OVERHANG)
 	draw_rect(body.grow_individual(3.0, 2.0, 3.0, 2.0), get_outline_color())

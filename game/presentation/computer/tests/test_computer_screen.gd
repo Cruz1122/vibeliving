@@ -19,7 +19,7 @@ func _initialize() -> void:
 	await _test_indicator_bounces()
 	await _test_delta_partitions()
 	await _test_attempt_key()
-	await _test_one_attempt_per_crossing()
+	await _test_multiple_attempts_per_crossing()
 	await _test_session_gates()
 	await _test_block_0400()
 	await _test_proposed_parameters()
@@ -54,6 +54,7 @@ func _test_standalone_and_before_ready() -> void:
 	screen.set_tool_level(2)
 	screen.set_zone(0.3)
 	screen.set_zone_center(0.4)
+	screen.set_crossing_seconds(1.5)
 	screen.set_progress(0.5)
 	screen.set_quality(0.8)
 	screen.set_contract(&"c1", "CLIENTE", "Portal", "viernes")
@@ -62,6 +63,7 @@ func _test_standalone_and_before_ready() -> void:
 	await process_frame
 	_check(screen.get_tool_level() == 2, "tool level kept before ready")
 	_check(is_equal_approx(screen.get_zone().x, 0.25) and is_equal_approx(screen.get_zone().y, 0.55), "zone kept before ready")
+	_check(is_equal_approx(screen.get_node("%TimingBar").crossing_seconds, 1.5), "sweep time kept before ready")
 	_check(screen.get_node("%ProgressValue").text == "50%", "progress kept before ready")
 	_check(screen.get_node("%QualityValue").text == "80%", "quality kept before ready")
 	_check(screen.is_session_running(), "session running when started before ready")
@@ -184,8 +186,8 @@ func _test_attempt_key() -> void:
 	outside.free()
 
 
-func _test_one_attempt_per_crossing() -> void:
-	# Held for 10 s: the key repeats as echo on every frame.
+func _test_multiple_attempts_per_crossing() -> void:
+	# Held for 10 s: the key repeats as echo on every frame. Echo is not a press.
 	var screen: Control = await _session()
 	var bar: Control = screen.get_node("%TimingBar")
 	var attempts: Array[float] = _record(screen)
@@ -196,18 +198,18 @@ func _test_one_attempt_per_crossing() -> void:
 	_check(attempts.size() == 1, "holding Enter 10 s emits 1 attempt, got %d" % attempts.size())
 	screen.free()
 
-	# Hammered for 10 s (fresh press and release on every frame): one per crossing.
+	# Hammered for 10 s (fresh press and release on every frame): every press counts.
 	screen = await _session()
 	bar = screen.get_node("%TimingBar")
-	var crossings: Array[int] = []
-	screen.attempt_requested.connect(func(_p: float) -> void: crossings.append(bar.get_crossing_index()))
+	attempts = _record(screen)
 	for i in 600:
 		_press(KEY_ENTER)
 		bar.advance(1.0 / 60.0)
-	_check(crossings == [0, 1, 2, 3, 4], "hammering 10 s emits one attempt per crossing, got %s" % [crossings])
+	_check(attempts.size() == 600, "every Enter press counts inside one crossing, got %d" % attempts.size())
+	_check(bar.get_crossing_index() >= 4, "the hammering spans several crossings, got %d" % bar.get_crossing_index())
 	screen.free()
 
-	# A hitch longer than a crossing gives one attempt, not the skipped ones.
+	# A hitch longer than a crossing does not gate the presses that follow it.
 	screen = await _session()
 	bar = screen.get_node("%TimingBar")
 	attempts = _record(screen)
@@ -215,15 +217,15 @@ func _test_one_attempt_per_crossing() -> void:
 	bar.advance(7.0)
 	for i in 5:
 		_press(KEY_ENTER)
-	_check(attempts.size() == 2, "a 7 s hitch does not bank attempts, got %d" % attempts.size())
-	# Repeating the same state in the middle of a crossing is not a way around the limit.
+	_check(attempts.size() == 6, "a 7 s hitch does not stop later attempts, got %d" % attempts.size())
+	# Repeating the same state in the middle of a crossing does not close the gate either.
 	screen.set_session_active(true)
 	screen.set_contract(&"c1", "CLIENTE", "Portal", "hoy")
 	screen.set_zone(0.15)
 	screen.hide()
 	screen.show()
 	_press(KEY_ENTER)
-	_check(attempts.size() == 2, "replayed state keeps the limit of the crossing")
+	_check(attempts.size() == 7, "replayed state still accepts the attempt, got %d" % attempts.size())
 	screen.free()
 
 
@@ -313,22 +315,28 @@ func _test_block_0400() -> void:
 	screen.set_progress_blocked(true)
 	screen.set_progress_blocked(false)
 	_press(KEY_ENTER)
-	_check(attempts.size() == 2, "the block does not give a second attempt in the crossing")
+	_check(attempts.size() == 3, "unblocking opens attempts again, got %d" % attempts.size())
 	screen.free()
 
 
 func _test_proposed_parameters() -> void:
 	var screen: Control = await _session()
 	var bar: Control = screen.get_node("%TimingBar")
-	_check(bar.back_and_forth and bar.attempts_per_crossing == 1, "proposed values of the GDD are the default")
+	_check(bar.back_and_forth and is_equal_approx(bar.crossing_seconds, 2.0), "proposed values of the GDD are the default")
 	bar.back_and_forth = false
 	bar.advance(2.5)
 	_check(is_equal_approx(bar.get_indicator_position(), 0.25), "without bounce every crossing starts at the left")
-	bar.attempts_per_crossing = 2
 	var attempts: Array[float] = _record(screen)
 	for i in 5:
 		_press(KEY_ENTER)
-	_check(attempts.size() == 2, "attempts per crossing is a parameter")
+	_check(attempts.size() == 5, "every press counts, there is no per-crossing limit")
+	screen.set_crossing_seconds(1.0)
+	_check(is_equal_approx(bar.crossing_seconds, 1.0), "the screen forwards the received sweep time")
+	bar.advance(0.5)
+	_check(is_equal_approx(bar.get_indicator_position(), 0.75), "the new sweep time applies at once, got %.4f" % bar.get_indicator_position())
+	for bad in [NAN, INF, 0.0, -1.0]:
+		screen.set_crossing_seconds(bad)
+	_check(is_equal_approx(bar.crossing_seconds, 1.0), "invalid sweep times are ignored")
 	screen.free()
 
 
@@ -572,7 +580,7 @@ func _session_state(screen: Control) -> Array:
 	var bar: Control = screen.get_node("%TimingBar")
 	return [screen.get_progress(), screen.get_quality(), screen.get_zone(), screen.is_session_running(),
 		screen.get_feedback(), screen.get_contract_id(), bar.get_indicator_position(), bar.get_crossing_index(),
-		bar.get_mark_state(), bar.get_mark_position(), bar.is_attempt_spent(), screen.get_node("%HintLabel").text]
+		bar.get_mark_state(), bar.get_mark_position(), bar.crossing_seconds, screen.get_node("%HintLabel").text]
 
 
 ## Team comment of 2/12 ("spam de colores", "mucho contraste"): the four styles use
@@ -905,8 +913,12 @@ func _test_playground_ten_attempts() -> void:
 		_press(KEY_ENTER, true)
 		_press(KEY_ENTER)
 		bar.advance(2.0 - at)
-	_check(positions.size() == 10 and results.size() == 10 and cues.size() == 10, "10 attempts, 10 results, 10 cues: %d/%d/%d" % [positions.size(), results.size(), cues.size()])
-	_check(results == [true, false, true, false, true, false, true, false, true, false], "each result belongs to its attempt: %s" % [results])
+	_check(positions.size() == 20 and results.size() == 20 and cues.size() == 20, "20 attempts, 20 results, 20 cues: %d/%d/%d" % [positions.size(), results.size(), cues.size()])
+	var expected: Array[bool] = []
+	for i in 10:
+		expected.append(i % 2 == 0)
+		expected.append(i % 2 == 0)
+	_check(results == expected, "each result belongs to its attempt: %s" % [results])
 	for i in mini(results.size(), cues.size()):
 		_check(cues[i] == (&"hit" if results[i] else &"miss"), "cue %d matches its result" % i)
 	_check(is_equal_approx(screen.get_progress(), stub.get_progress()), "screen paints the stub progress")
