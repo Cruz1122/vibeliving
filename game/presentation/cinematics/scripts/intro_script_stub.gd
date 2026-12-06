@@ -13,7 +13,7 @@ extends Resource
 @export var title: String = "Introducción: la renuncia"
 @export var scene_code: StringName = &"S01"
 @export var subtitles: PackedStringArray = PackedStringArray([
-	"Recién graduado de Ingeniería de Sistemas, veinteañero,\ny con tres meses de experiencia laboral: mi primer empleo.",
+	"Recién graduado de Ingeniería de Sistemas,\nveinteañero y sin experiencia laboral.",
 	"En BuroSoft llamaban familia a la explotación laboral:\nhoras extras sin pago y un sueldo de recién graduado.",
 	"Exjefe: «Aquí somos familia y agradezca la oportunidad.\nEl reporte es para ayer; nada de desconectarse del chat».",
 	"Cinco años estudiando algoritmos para terminar\npidiéndole cada solución a una herramienta de IA.",
