@@ -241,7 +241,8 @@ func _test_walk_to_the_count() -> void:
 			worst_turn = maxf(worst_turn, absf(wrapf(heading - root.rotation_degrees.y, -180.0, 180.0)))
 			fastest = maxf(fastest, step.length() / 0.15)
 		last = root.position
-	_check(worst_turn < 35.0, "the walker faces where he walks (worst %.0f°)" % worst_turn)
+	# At a corner he turns while walking: at most half the corner (78° at the steps).
+	_check(worst_turn < 45.0, "the walker faces where he walks (worst %.0f°)" % worst_turn)
 	_check(fastest <= stage.WALK_SPEED + 0.05, "the walker keeps the Caminar pace (%.2f m/s)" % fastest)
 	_check(walker["clip"] == stage.ANIM_IDLE and is_equal_approx(root.position.y, stage.PORCH_TOP),
 		"he arrives on the porch and stops in Reposo")
