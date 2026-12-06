@@ -54,8 +54,25 @@ const TILE := Color(0.66, 0.3, 0.2)
 const IRON := Color(0.16, 0.15, 0.15)
 const BLADE := Color(0.78, 0.8, 0.84)
 const NIGHT_SKY := Color(0.04, 0.05, 0.12)
+const CIGAR := Color(0.45, 0.3, 0.18)
+const EMBER := Color(1.0, 0.42, 0.12)
+const CIGAR_LENGTH := 0.11
+## The lips of R3's head in the head bone's space (the bone sits at the jaw).
+const CIGAR_MOUTH_Y := 0.05
+const CIGAR_MOUTH_Z := 0.12
+## Ground speed (m/s) at which R3's Caminar clip plants its feet: walkers advance
+## its clock by the distance they cover, so their feet never skate.
+const WALK_SPEED := 1.1
+## Walls, roof rise and eave overhang of the houses (_house).
+const HOUSE_WALL := 2.6
+const HOUSE_RISE := 1.3
+const HOUSE_EAVE := 0.35
 ## Height of the saw pit scaffold: «tres con veinte».
 const SCAFFOLD_TOP := 3.2
+## The Count's house (front wall) and Simón's way to its porch at seven at night:
+## along the yard, to the foot of the steps, up onto the porch.
+const CONDE_FRONT_Z := -1.0
+const CONDE_WALK: PackedVector3Array = [Vector3(-2.6, 0, 3.4), Vector3(0, 0, 2.85), Vector3(0, 0, 1.15), Vector3(0.45, 0, 0.8)]
 ## Top of the porch floors (people stand on them, not inside them).
 const PORCH_TOP := 0.4
 const CAJON_FLOOR := 0.62
@@ -147,9 +164,59 @@ func _cast(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: boo
 		"tale_owner":
 			_hat(a, FELT, Color(0.1, 0.08, 0.06))
 		"tale_indio":
-			_hat(a, FELT.darkened(0.2), FELT)
+			_hat(a, STRAW.darkened(0.12), Color(0.15, 0.12, 0.1))
 			_ruana(a)
+	if a.get("rig", false):
+		_restyle(a, id)
 	return a
+
+
+## Mesh pieces of R3's models that a person of the 1880s does not wear (glasses).
+const NOT_OF_THE_TALE: PackedStringArray = ["lente", "Patilla", "Curva sobre oreja", "glass", "Glass"]
+## Colors the stand-in models are repainted with (by duplicated materials): the
+## Indian from Boyacá is indigenous (copper skin, straight black hair, plain manta
+## shirt and rolled-up trousers); the Count's boys take their mother's skin.
+const RESTYLE := {
+	"tale_indio": {"skin": Color(0.45, 0.29, 0.19), "hair": Color(0.05, 0.045, 0.045),
+		"shirt": Color(0.8, 0.76, 0.64), "pants": Color(0.62, 0.56, 0.44)},
+	"tale_child": {"skin": Color(0.84, 0.68, 0.56), "hair": Color(0.35, 0.22, 0.12)},
+	"tale_peon": {"skin": Color(0.55, 0.38, 0.26), "hair": Color(0.08, 0.06, 0.05)},
+}
+
+
+## Hides the glasses of R3's model and repaints skin, hair and clothes (RESTYLE).
+func _restyle(a: Dictionary, id: String) -> void:
+	var colors: Dictionary = RESTYLE.get(id, {})
+	for node in (a["model"] as Node).find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		var what := String(mesh.name)
+		var mat := mesh.get_active_material(0)
+		var mat_name := mat.resource_name if mat != null else ""
+		var glasses := false
+		for part in NOT_OF_THE_TALE:
+			glasses = glasses or what.contains(part) or mat_name.contains(part)
+		if glasses:
+			mesh.visible = false
+			continue
+		var key := ""
+		if mat_name.contains("Piel") or what.contains("Maniquí"):
+			key = "skin"
+		elif mat_name.contains("Cabello") or what.contains("Cabello"):
+			key = "hair"
+		elif what.contains("Superior"):
+			key = "shirt"
+		elif what.contains("Pantalón"):
+			key = "pants"
+		if key == "" or not colors.has(key) or mat == null:
+			continue
+		var paint := mat.duplicate() as Material
+		if paint is BaseMaterial3D:
+			(paint as BaseMaterial3D).albedo_texture = null
+			(paint as BaseMaterial3D).albedo_color = colors[key]
+		else:
+			paint = _mat(colors[key])
+		mesh.material_override = paint
+	a["restyled"] = true
 
 
 ## A wooden stool whose seat is under a seated person (scaled for the children).
@@ -190,15 +257,20 @@ func _hat(a: Dictionary, color: Color, band: Color) -> void:
 	_cyl(0.135, 0.135, 0.028, base + Vector3(0, 0.025, 0), band, 12, Vector3.ZERO, at)
 
 
-## The Boyacá ruana: a woollen square over the shoulders, with stripes.
+## The Boyacá ruana, folded and thrown over the left shoulder (terciada): a
+## woollen band across the chest and the back, with two stripes.
 func _ruana(a: Dictionary) -> void:
 	var m := _mount(a, "chest")
 	var at: Node3D = m[0]
 	var base: Vector3 = m[1]
-	var wool := Color(0.36, 0.3, 0.26)
-	_box(Vector3(0.56, 0.42, 0.28), base + Vector3(0, 0.04, 0.0), wool, Vector3.ZERO, at)
-	for y: float in [-0.12, 0.1]:
-		_box(Vector3(0.57, 0.035, 0.29), base + Vector3(0, y, 0.0), Color(0.62, 0.52, 0.34), Vector3.ZERO, at)
+	var wool := Color(0.42, 0.33, 0.26)
+	var stripe := Color(0.72, 0.6, 0.4)
+	_box(Vector3(0.17, 0.05, 0.34), base + Vector3(0.12, 0.19, 0), wool, Vector3(0, 0, -12), at)
+	for s: float in [1.0, -1.0]:  # front and back
+		var band := _node(at, base + Vector3(0.0, -0.06, 0.14 * s), Vector3(0, 0, -34))
+		_box(Vector3(0.16, 0.62, 0.04), Vector3.ZERO, wool, Vector3.ZERO, band)
+		for x: float in [-0.045, 0.045]:
+			_box(Vector3(0.022, 0.625, 0.045), Vector3(x, 0, 0), stripe, Vector3.ZERO, band)
 
 
 ## A prop in the right hand, along the hanging arm (rest pose: pointing down).
@@ -220,17 +292,29 @@ func _in_hand(a: Dictionary, kind: StringName, side: String = "R") -> Node3D:
 		&"cloth":
 			_box(Vector3(0.22, 0.03, 0.28), base + Vector3(0, -0.04, 0.05), Color(0.8, 0.78, 0.7), Vector3.ZERO, at)
 		&"cigar":
-			_box(Vector3(0.02, 0.02, 0.1), base + Vector3(0, -0.02, 0.05), Color(0.45, 0.3, 0.18), Vector3.ZERO, at)
+			# Held between the fingers, pointing forward, the ember at its far end.
+			var cigar := _node(at, base + Vector3(0, 0.0, 0.03))
+			_box(Vector3(0.022, 0.022, 0.1), Vector3(0, 0, 0.05), CIGAR, Vector3.ZERO, cigar)
+			_glow(Vector3(0.026, 0.026, 0.02), Vector3(0, 0, 0.105), EMBER, 3.0, Vector3.ZERO, cigar)
+			return cigar
 	return at
 
 
-## A cigar in the mouth with its glowing tip; returns the tip node (for the smoke).
+## A cigar in the mouth: a straight body from the lips forward (tilted a little
+## down), the glowing ember on its far end and, just past it, the tip node the
+## smoke rises from. All of it is one rigid piece on the head, so the ember never
+## drifts off the cigar.
 func _cigar(a: Dictionary) -> Node3D:
 	var m := _mount(a, "head")
 	var at: Node3D = m[0]
-	var mouth: Vector3 = m[1] + Vector3(-0.03, 0.06 if a.get("rig", false) else 0.08, 0.13)
-	_cyl(0.012, 0.012, 0.12, mouth + Vector3(0, -0.01, 0.05), Color(0.45, 0.3, 0.18), 6, Vector3(80, 0, 0), at)
-	var tip := _glow_cyl(0.014, 0.02, mouth + Vector3(0, -0.02, 0.11), Color(1.0, 0.45, 0.15), 3.0, 6, Vector3(80, 0, 0), at)
+	var mouth: Vector3 = m[1] + Vector3(-0.025, CIGAR_MOUTH_Y if a.get("rig", false) else 0.0, CIGAR_MOUTH_Z)
+	var cigar := _node(at, mouth, Vector3(12, -14, 0))
+	cigar.name = "Cigar"
+	_box(Vector3(0.022, 0.022, CIGAR_LENGTH), Vector3(0, 0, CIGAR_LENGTH * 0.5), CIGAR, Vector3.ZERO, cigar)
+	var ember := _glow(Vector3(0.026, 0.026, 0.02), Vector3(0, 0, CIGAR_LENGTH + 0.005), EMBER, 3.0, Vector3.ZERO, cigar)
+	ember.name = "Ember"
+	var tip := _node(cigar, Vector3(0, 0, CIGAR_LENGTH + 0.02))
+	tip.name = "Tip"
 	return tip
 
 
@@ -287,6 +371,11 @@ func _ground(color: Color, size: Vector2 = Vector2(90, 70), center: Vector3 = Ve
 	_box(Vector3(size.x, 0.2, size.y), center + Vector3(0, -0.1, 0), color)
 
 
+## Pale blue moonlight, so the night sets read without going black.
+func _moon() -> void:
+	_sun(Color(0.62, 0.68, 1.0), 0.45, Vector3(-50, 35, 0))
+
+
 func _sun(color: Color, energy: float, rot: Vector3) -> DirectionalLight3D:
 	var sun := DirectionalLight3D.new()
 	sun.light_color = color
@@ -322,44 +411,72 @@ func _rock(at: Vector3, size: Vector3) -> MeshInstance3D:
 	return _ball(1.0, at, ROCK, size)
 
 
-## A low house of the region: whitewashed walls, tile roof, a porch (corredor) in
-## front with posts. `porch` is the porch floor's top (0 = no raised floor).
+## A low house of the region: whitewashed walls, a gable tile roof (a closed
+## prism: no open ends, no faces inside out), a porch (corredor) in front with
+## posts that reach the roof. `porch` is the porch floor's top (0 = no raised
+## floor). Unbuilt (being founded): a frame of posts, half a wall and the bare
+## rafters, no tiles yet.
 func _house(at: Vector3, width: float, depth: float, porch: float, night: bool, built: bool = true) -> void:
-	var wall_h := 2.6
+	var front := depth * 0.5
 	_box(Vector3(width, 0.35, depth), at + Vector3(0, 0.175, 0), Color(0.62, 0.42, 0.3))
 	if built:
-		_box(Vector3(width, wall_h, depth), at + Vector3(0, wall_h * 0.5, 0), WHITEWASH)
+		_box(Vector3(width, HOUSE_WALL, depth), at + Vector3(0, HOUSE_WALL * 0.5, 0), WHITEWASH)
 	else:
-		# Being founded: a frame of posts and half the walls.
 		for x: float in [-width * 0.5, 0.0, width * 0.5]:
-			for z: float in [-depth * 0.5, depth * 0.5]:
-				_box(Vector3(0.14, wall_h, 0.14), at + Vector3(x, wall_h * 0.5, z), WOOD)
-		_box(Vector3(width * 0.5, wall_h, 0.16), at + Vector3(-width * 0.25, wall_h * 0.5, -depth * 0.5), WHITEWASH)
-		_box(Vector3(width, 0.12, 0.14), at + Vector3(0, wall_h, depth * 0.5), WOOD)
+			for z: float in [-front, front]:
+				_box(Vector3(0.14, HOUSE_WALL, 0.14), at + Vector3(x, HOUSE_WALL * 0.5, z), WOOD)
+		_box(Vector3(width * 0.5, HOUSE_WALL, 0.16), at + Vector3(-width * 0.25, HOUSE_WALL * 0.5, -front), WHITEWASH)
+		_box(Vector3(width + 0.14, 0.12, 0.14), at + Vector3(0, HOUSE_WALL - 0.06, front), WOOD)
+		_box(Vector3(width + 0.14, 0.12, 0.14), at + Vector3(0, HOUSE_WALL - 0.06, -front), WOOD)
 	var window := Color(1.0, 0.78, 0.45) if night else Color(0.18, 0.13, 0.1)
 	if built:
-		_box(Vector3(0.9, 2.0, 0.06), at + Vector3(0, 1.0 + 0.2, depth * 0.5 + 0.02), WOOD_DARK)
+		_box(Vector3(0.9, 2.0, 0.06), at + Vector3(0, 0.35 + 1.0, front + 0.03), WOOD_DARK)
 		for x: float in [-width * 0.3, width * 0.3]:
 			if night:
-				_glow(Vector3(0.7, 0.8, 0.04), at + Vector3(x, 1.5, depth * 0.5 + 0.03), window, 1.4)
+				_glow(Vector3(0.7, 0.8, 0.04), at + Vector3(x, 1.5, front + 0.03), window, 1.4)
 			else:
-				_box(Vector3(0.7, 0.8, 0.04), at + Vector3(x, 1.5, depth * 0.5 + 0.03), window)
-			_box(Vector3(0.8, 0.06, 0.08), at + Vector3(x, 1.08, depth * 0.5 + 0.05), WOOD_DARK)
-	# Roof over the house and its porch (a squashed triangular prism).
-	var roof_depth := depth + 2.6
-	var roof := _cyl(roof_depth * 0.6, roof_depth * 0.6, width + 0.8, at + Vector3(0, wall_h + 0.45, 1.2),
-		TILE if built else Color(0.62, 0.5, 0.3), 3, Vector3(0, 0, 90))
-	roof.rotation_degrees = Vector3(-90, 90, 0)
-	roof.scale = Vector3(1.0, 1.0, 0.32)
-	if not built:
-		roof.scale = Vector3(1.0, 0.55, 0.32)
-	# Porch floor and posts.
+				_box(Vector3(0.7, 0.8, 0.04), at + Vector3(x, 1.5, front + 0.03), window)
+			_box(Vector3(0.8, 0.06, 0.08), at + Vector3(x, 1.08, front + 0.05), WOOD_DARK)
+	# Roof over the house and its porch: from the back eave to the front eave.
+	var back := -front - HOUSE_EAVE
+	var fore := front + 2.4 + HOUSE_EAVE
+	var ridge_z := (back + fore) * 0.5
+	var half := (fore - back) * 0.5
+	if built:
+		var roof := PrismMesh.new()
+		roof.size = Vector3(fore - back, HOUSE_RISE, width + 0.8)
+		_add_mesh(roof, at + Vector3(0, HOUSE_WALL + HOUSE_RISE * 0.5, ridge_z), _mat(TILE), Vector3(0, 90, 0), null)
+	else:
+		var slope := sqrt(half * half + HOUSE_RISE * HOUSE_RISE)
+		var tilt := rad_to_deg(atan2(HOUSE_RISE, half))
+		_box(Vector3(width + 0.6, 0.12, 0.12), at + Vector3(0, HOUSE_WALL + HOUSE_RISE, ridge_z), WOOD_DARK)
+		for i in 6:
+			var x := -width * 0.5 + i * width / 5.0
+			for sgn: float in [1.0, -1.0]:
+				_box(Vector3(0.08, 0.08, slope), at + Vector3(x, HOUSE_WALL + HOUSE_RISE * 0.5, ridge_z + half * 0.5 * sgn),
+					WOOD, Vector3(tilt * sgn, 0, 0))
+	# Porch floor and its steps (solid blocks from the ground, even rises).
 	if porch > 0.0:
-		_box(Vector3(width, porch, 2.4), at + Vector3(0, porch * 0.5, depth * 0.5 + 1.2), Color(0.6, 0.38, 0.26))
+		_box(Vector3(width, porch, 2.4), at + Vector3(0, porch * 0.5, front + 1.2), Color(0.6, 0.38, 0.26))
 		for i in 3:
-			_box(Vector3(0.6, 0.12, 0.3), at + Vector3(0, porch * (i + 0.5) / 3.0 - 0.06, depth * 0.5 + 2.55 + (2 - i) * 0.3), Color(0.55, 0.36, 0.25))
+			var top := porch * (3 - i) / 4.0
+			_box(Vector3(0.9, top, 0.3), at + Vector3(0, top * 0.5, front + 2.4 + 0.15 + 0.3 * i), Color(0.55, 0.36, 0.25))
+	# Posts from the porch floor up to the underside of the roof.
+	var post_z := front + 2.25
+	var roof_y := HOUSE_WALL + HOUSE_RISE * (1.0 - absf(post_z - ridge_z) / half)
 	for x: float in [-width * 0.5 + 0.15, -width * 0.17, width * 0.17, width * 0.5 - 0.15]:
-		_box(Vector3(0.14, wall_h + 0.2 - porch, 0.14), at + Vector3(x, porch + (wall_h + 0.2 - porch) * 0.5, depth * 0.5 + 2.3), WOOD)
+		if absf(x) < 0.6 and porch > 0.0:
+			continue  # keep the steps clear
+		_box(Vector3(0.14, roof_y - porch, 0.14), at + Vector3(x, porch + (roof_y - porch) * 0.5, post_z), WOOD)
+
+
+## Steps up a porch: height of the stair/porch surface at `z` (house front at `front_z`).
+func _porch_height(z: float, front_z: float, porch: float) -> float:
+	var out := front_z + 2.4  # the porch's edge
+	if z <= out:
+		return porch
+	var i := int((z - out) / 0.3)
+	return porch * (3 - i) / 4.0 if i < 3 else 0.0
 
 
 func _lantern(at: Vector3, energy: float = 1.6) -> OmniLight3D:
@@ -450,7 +567,7 @@ func _build_hacienda_porch() -> void:
 	_d["shots"] = [
 		_shot_of(Vector3(0.1, 1.6, 3.6), Vector3(0.0, 1.55, 3.3), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 1.0, 0.0), 46.0),
 		_shot_of(Vector3(-1.4, 1.35, 2.2), Vector3(-1.25, 1.35, 2.0), Vector3(0.75, 1.15, 0.0), Vector3(0.75, 1.15, 0.0), 40.0),
-		_shot_of(Vector3(-1.5, 1.2, 2.4), Vector3(-1.0, 1.15, 1.8), Vector3(0.75, 1.5, 0.0), Vector3(0.75, 1.65, 0.0), 44.0),
+		_shot_of(Vector3(-1.5, 1.2, 2.4), Vector3(-1.0, 1.15, 1.8), Vector3(0.75, 1.2, 0.0), Vector3(0.75, 1.4, 0.0), 44.0),
 	]
 	_ground(DIRT.darkened(0.3))
 	_box(Vector3(7.0, PORCH_TOP, 3.4), Vector3(0, PORCH_TOP * 0.5, 0.0), Color(0.55, 0.35, 0.24))
@@ -464,6 +581,7 @@ func _build_hacienda_porch() -> void:
 	for x: float in [-3.3, 3.3]:
 		_box(Vector3(0.14, 2.8, 0.14), Vector3(x, PORCH_TOP + 1.4, 1.6), WOOD)
 	_sky(true)
+	_moon()
 	_lantern(Vector3(0.0, PORCH_TOP + 2.2, -1.62), 1.8)
 	_light(Vector3(0, PORCH_TOP + 1.6, 1.8), Color(0.55, 0.6, 1.0), 0.5, 5.0)
 	_d["owner"] = _cast("tale_owner", Vector3(-0.8, PORCH_TOP, 0.0), 75.0, &"seated_talk", true)
@@ -474,7 +592,8 @@ func _build_hacienda_porch() -> void:
 
 ## The war of 85, the plains of Ayapel at night: a camp, a fire, two sentries.
 func _build_war_camp() -> void:
-	_d["env"] = _env_of(NIGHT_SKY, Color(0.3, 0.3, 0.5), 0.45, Color(0.08, 0.08, 0.18), 0.025)
+	_d["env"] = _env_of(NIGHT_SKY, Color(0.4, 0.42, 0.62), 0.8, Color(0.08, 0.08, 0.18), 0.02)
+	_moon()
 	_d["shots"] = [
 		_shot_of(Vector3(2.5, 1.7, 5.2), Vector3(2.0, 1.6, 4.6), Vector3(-0.2, 1.2, 0.0), Vector3(-0.4, 1.2, 0.0), 46.0),
 		_shot_of(Vector3(3.0, 1.9, 5.6), Vector3(2.0, 1.8, 5.2), Vector3(-1.0, 1.0, -0.5), Vector3(-4.0, 0.9, -1.5), 50.0),
@@ -591,9 +710,9 @@ func _build_conde_house(night: bool) -> void:
 	for i in 3:
 		var at := Vector3(-11.0 + i * 4.2, 0, -9.0)
 		_box(Vector3(3.6, 2.0, 2.2), at + Vector3(0, 1.0, 0), Color(0.6, 0.45, 0.3).darkened(0.3 if night else 0.0))
-		var roof := _cyl(1.6, 1.6, 3.9, at + Vector3(0, 2.4, 0), Color(0.62, 0.55, 0.32).darkened(0.3 if night else 0.0), 3, Vector3(0, 0, 90))
-		roof.rotation_degrees = Vector3(-90, 90, 0)
-		roof.scale = Vector3(1.0, 1.0, 0.45)
+		var roof := PrismMesh.new()
+		roof.size = Vector3(2.7, 0.9, 3.9)
+		_add_mesh(roof, at + Vector3(0, 2.45, 0), _mat(Color(0.62, 0.55, 0.32).darkened(0.3 if night else 0.0)), Vector3(0, 90, 0), null)
 	for x: float in [7.5, 10.5]:
 		_jungle_tree(Vector3(x, 0, -6.0), 5.0, 0.25, JUNGLE.darkened(0.3 if night else 0.0))
 	if not night:
@@ -609,19 +728,21 @@ func _build_conde_house(night: bool) -> void:
 		return
 	_d["env"] = _env_of(NIGHT_SKY, Color(0.35, 0.33, 0.55), 0.5, Color(0.1, 0.1, 0.22), 0.02)
 	_d["shots"] = [
-		_shot_of(Vector3(3.6, 1.7, 5.0), Vector3(3.0, 1.6, 4.4), Vector3(0.0, 0.9, -0.6), Vector3(-0.6, 0.9, -0.6), 48.0),
+		_shot_of(Vector3(3.4, 1.8, 6.8), Vector3(2.7, 1.7, 6.0), Vector3(-1.4, 1.0, 1.4), Vector3(-0.4, 1.1, 0.6), 50.0),
 		_shot_of(Vector3(1.3, 1.5, 2.8), Vector3(1.1, 1.45, 2.5), Vector3(-0.8, 1.0, -0.3), Vector3(-0.8, 1.0, -0.3), 42.0),
 		_shot_of(Vector3(-2.6, 1.4, 2.6), Vector3(-2.3, 1.35, 2.3), Vector3(0.6, 0.95, -0.6), Vector3(0.6, 0.95, -0.6), 44.0),
 	]
+	_moon()
 	_lantern(Vector3(0.0, PORCH_TOP + 2.0, -0.95), 2.2)
 	_light(Vector3(0, 2.2, 2.8), Color(0.55, 0.6, 1.0), 0.6, 6.0)
 	# The family on the porch: the lady in a chair, the boys on stools.
 	_d["lady"] = _cast("tale_lady", Vector3(1.4, PORCH_TOP, -0.5), -60.0, &"seated_listen", true)
 	_d["boy1"] = _cast("tale_child", Vector3(0.5, PORCH_TOP, 0.2), -30.0, &"seated_listen", true)
 	_d["boy2"] = _cast("tale_child", Vector3(1.6, PORCH_TOP, 0.55), -80.0, &"seated_listen", true)
-	var walker := _cast("tale_newcomer", Vector3(-4.5, 0, 3.0), 60.0, &"walk_tiple")
+	var walker := _cast("tale_newcomer", CONDE_WALK[0], 103.0, &"walk_tiple")
 	if walker.get("rig", false):
 		walker["clip"] = ANIM_WALK
+	_tiple(walker)
 	_d["walker"] = walker
 	_d["walker_tip"] = _cigar(walker)
 	var singer := _cast("tale_newcomer", Vector3(-0.8, PORCH_TOP, -0.2), 70.0, &"tiple", true)
@@ -745,7 +866,7 @@ func _build_aserradero() -> void:
 		_shot_of(Vector3(-3.6, 2.6, 5.4), Vector3(-3.2, 2.4, 5.0), Vector3(0.4, 2.6, 0.0), Vector3(0.4, 0.8, 0.6), 54.0),
 		_shot_of(Vector3(0.6, 3.6, 4.8), Vector3(0.5, 3.5, 4.6), Vector3(0.2, 0.1, 1.7), Vector3(0.2, 0.1, 1.7), 50.0),
 		_shot_of(Vector3(-2.2, 1.65, 3.8), Vector3(-1.9, 1.62, 3.5), Vector3(0.0, 1.35, 1.6), Vector3(0.0, 1.35, 1.6), 42.0),
-		_shot_of(Vector3(4.2, 2.6, 3.6), Vector3(3.9, 2.7, 3.1), Vector3(0.5, 2.3, 0.2), Vector3(0.5, 2.3, 0.2), 58.0),
+		_shot_of(Vector3(-3.8, 2.0, 5.0), Vector3(-3.4, 2.1, 4.6), Vector3(0.4, 2.4, 0.0), Vector3(0.4, 2.5, 0.0), 56.0),
 	]
 	_ground(DIRT)
 	_sky(false)
@@ -927,18 +1048,17 @@ func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
 			(d["fire_light"] as OmniLight3D).light_energy = 2.0 * _pulse
 			if _shot == 1:
 				var k := 0.5 if still else p
-				(d["simon"]["root"] as Node3D).position = Vector3(-0.1, 0, 0.3).lerp(Vector3(-4.6, 0, -0.6), k)
-				(d["indio"]["root"] as Node3D).position = Vector3(0.9, 0, -0.1).lerp(Vector3(-3.4, 0, -1.0), k)
+				_walk_line(d["simon"], Vector3(-0.1, 0, 0.3), Vector3(-4.6, 0, -0.6), k)
+				_walk_line(d["indio"], Vector3(0.9, 0, -0.1), Vector3(-3.4, 0, -1.0), k)
 		&"montana":
 			var k := 0.5 if still else p
-			(d["simon"]["root"] as Node3D).position.x = lerpf(-5.0, 1.8, k)
-			(d["indio"]["root"] as Node3D).position.x = lerpf(-6.2, 0.6, k)
+			_walk_line(d["simon"], Vector3(-5.0, 0.02, 0.1), Vector3(1.8, 0.02, 0.1), k)
+			_walk_line(d["indio"], Vector3(-6.2, 0.02, -0.1), Vector3(0.6, 0.02, -0.1), k)
 		&"rio_nus":
 			_animate_tarabita(d, p)
 		&"conde_noche":
 			if _shot == 0:
-				var k := 0.5 if still else p
-				(d["walker"]["root"] as Node3D).position = Vector3(-4.5, 0, 3.0).lerp(Vector3(-1.6, 0, 2.2), k)
+				_walk_path(d["walker"], CONDE_WALK, 1.6 if still else _t, &"listen", CONDE_FRONT_Z)
 				_animate_smoke(d["smoke"], d["walker_tip"], 0.7)
 			else:
 				_animate_smoke(d["smoke"], d["tip"], 0.7)
@@ -962,6 +1082,67 @@ func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
 			for i in oxen.size():
 				var head: Node3D = (oxen[i] as Node3D).get_meta(&"head")
 				head.rotation_degrees.x = 0.0 if still else 12.0 * maxf(sin(_t * 0.7 + i * 1.3), 0.0)
+
+
+## Walks actor `a` from `from` to `to` (fraction `k`), facing the way it goes, with
+## the Caminar clip's clock tied to the distance covered (no skating feet).
+func _walk_line(a: Dictionary, from: Vector3, to: Vector3, k: float) -> void:
+	var root: Node3D = a["root"]
+	root.position = from.lerp(to, k)
+	var way := to - from
+	root.rotation_degrees.y = rad_to_deg(atan2(way.x, way.z))
+	if a.get("rig", false):
+		a["clip"] = ANIM_WALK
+		a["clip_t"] = k * from.distance_to(to) / WALK_SPEED + float(a["phase"])
+
+
+## Walks actor `a` along the points of `path` at WALK_SPEED for `time` seconds:
+## it turns smoothly at the corners, climbs the porch steps (house front at
+## `front_z`; the porch top is PORCH_TOP) and, once there, stops in Reposo with
+## gesture `arrive_mode`.
+func _walk_path(a: Dictionary, path: PackedVector3Array, time: float, arrive_mode: StringName, front_z: float) -> void:
+	var root: Node3D = a["root"]
+	if not a.has("walk_mode"):
+		a["walk_mode"] = a["mode"]
+	var s := time * WALK_SPEED
+	var pos := path[path.size() - 1]
+	var yaw := 0.0
+	var arrived := true
+	for i in path.size() - 1:
+		var seg := path[i + 1] - path[i]
+		seg.y = 0.0
+		var length := seg.length()
+		yaw = rad_to_deg(atan2(seg.x, seg.z))
+		if s <= length:
+			arrived = false
+			pos = path[i] + seg * (s / length)
+			# Ease into the next leg's heading over the last 0.6 m of this one.
+			if i + 2 < path.size() and length - s < 0.6:
+				var next := path[i + 2] - path[i + 1]
+				var next_yaw := rad_to_deg(atan2(next.x, next.z))
+				yaw = rad_to_deg(lerp_angle(deg_to_rad(yaw), deg_to_rad(next_yaw), 0.5 * (1.0 - (length - s) / 0.6)))
+			elif i > 0 and s < 0.6:
+				var prev := path[i] - path[i - 1]
+				var prev_yaw := rad_to_deg(atan2(prev.x, prev.z))
+				yaw = rad_to_deg(lerp_angle(deg_to_rad(prev_yaw), deg_to_rad(yaw), 0.5 + 0.5 * s / 0.6))
+			break
+		s -= length
+	pos.y = _porch_height(pos.z, front_z, PORCH_TOP)
+	root.position = pos
+	root.rotation_degrees.y = yaw
+	if not a.get("rig", false):
+		a["mode"] = arrive_mode if arrived else a["walk_mode"]
+		return
+	a["clip"] = ANIM_IDLE if arrived else ANIM_WALK
+	a["mode"] = arrive_mode if arrived else a["walk_mode"]
+	a["clip_t"] = time + float(a["phase"])
+
+
+## Walkers drive their Caminar clock by the ground they cover (a["clip_t"]).
+func _pose_clip(a: Dictionary, t: float) -> void:
+	if a.get("clip", &"") == ANIM_WALK and a.has("clip_t"):
+		t = a["clip_t"]
+	super._pose_clip(a, t)
 
 
 func _drift_clouds(d: Dictionary, delta: float) -> void:

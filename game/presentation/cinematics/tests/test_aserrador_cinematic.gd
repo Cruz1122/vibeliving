@@ -103,6 +103,9 @@ func _initialize() -> void:
 	await _test_every_set_instances_its_models()
 	await _test_interface_palette()
 	await _test_feet_on_the_ground()
+	await _test_people_of_the_tale()
+	await _test_cigar_ember_at_the_tip()
+	await _test_walk_to_the_count()
 	if _failures == 0:
 		print("test_aserrador_cinematic: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -157,6 +160,92 @@ static func _sole_gap(set_root: Node3D, actor: Dictionary) -> float:
 		if ground > -INF:
 			worst = minf(worst, sole.y - ground)
 	return worst
+
+
+## User's check (5/12): the Indian from Boyacá is indigenous (copper skin, black
+## hair, no glasses) and nobody in the tale wears R3's glasses.
+func _test_people_of_the_tale() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	for id: StringName in stage.TALE_SETS:
+		stage.play_set(id, 0, 0.4)
+		await process_frame
+		for actor: Dictionary in stage._data[id]["actors"]:
+			if not actor.get("rig", false):
+				continue
+			var glasses := 0
+			for node in (actor["model"] as Node).find_children("*", "MeshInstance3D", true, false):
+				if String(node.name).contains("lente") and (node as MeshInstance3D).visible:
+					glasses += 1
+			_check(glasses == 0, "%s in %s wears no glasses" % [actor["model_id"], id])
+			if actor["model_id"] != "tale_indio":
+				continue
+			for node in (actor["model"] as Node).find_children("*", "MeshInstance3D", true, false):
+				var mesh := node as MeshInstance3D
+				var mat := mesh.material_override as BaseMaterial3D
+				if String(mesh.name).contains("Maniquí"):
+					_check(mat != null and mat.albedo_color.get_luminance() < 0.4 and mat.albedo_color.r > mat.albedo_color.b,
+						"the Indian in %s has copper skin" % id)
+				elif String(mesh.name).contains("Cabello"):
+					_check(mat != null and mat.albedo_color.get_luminance() < 0.1, "the Indian in %s has black hair" % id)
+	tale.free()
+
+
+## User's check (5/12): the ember sits on the far end of the cigar, on its axis,
+## and the smoke starts at that end.
+func _test_cigar_ember_at_the_tip() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	for id: StringName in [&"hacienda_porch", &"conde_noche", &"monte_comino"]:
+		stage.play_set(id, 1 if id != &"hacienda_porch" else 2, 2.0)
+		await create_timer(0.1).timeout
+		var cigars: Array = (stage.get_active_set() as Node).find_children("Cigar", "Node3D", true, false)
+		_check(not cigars.is_empty(), "%s has Simón's cigar" % id)
+		for cigar: Node3D in cigars:
+			var ember := cigar.get_node("Ember") as Node3D
+			var tip := cigar.get_node("Tip") as Node3D
+			var length: float = stage.get("CIGAR_LENGTH")
+			_check(is_zero_approx(ember.position.x) and is_zero_approx(ember.position.y) and absf(ember.position.z - length) < 0.01,
+				"%s: the ember is on the cigar's far end (%s)" % [id, ember.position])
+			_check(tip.position.z > ember.position.z, "%s: the smoke rises from past the ember" % id)
+		var smoke: Array = stage._data[id]["smoke"]
+		var source: Node3D = stage._data[id]["tip"]
+		var nearest := INF
+		for puff: MeshInstance3D in smoke:
+			nearest = minf(nearest, puff.global_position.distance_to(source.global_position))
+		_check(nearest < 0.25, "%s: the smoke starts at the cigar's tip (%.2f m)" % [id, nearest])
+	tale.free()
+
+
+## User's check (5/12): Simón walks to the Count's porch facing where he goes, at
+## the speed of the Caminar clip, climbs the steps and stops in Reposo.
+func _test_walk_to_the_count() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	stage.play_set(&"conde_noche", 0, 8.0)
+	var walker: Dictionary = stage._data[&"conde_noche"]["walker"]
+	var root: Node3D = walker["root"]
+	var last := root.position
+	var worst_turn := 0.0
+	var fastest := 0.0
+	for i in 40:
+		stage._t = i * 0.15
+		stage._update(0.0)
+		var step := root.position - last
+		step.y = 0.0
+		if step.length() > 0.02:
+			var heading := rad_to_deg(atan2(step.x, step.z))
+			worst_turn = maxf(worst_turn, absf(wrapf(heading - root.rotation_degrees.y, -180.0, 180.0)))
+			fastest = maxf(fastest, step.length() / 0.15)
+		last = root.position
+	_check(worst_turn < 35.0, "the walker faces where he walks (worst %.0f°)" % worst_turn)
+	_check(fastest <= stage.WALK_SPEED + 0.05, "the walker keeps the Caminar pace (%.2f m/s)" % fastest)
+	_check(walker["clip"] == stage.ANIM_IDLE and is_equal_approx(root.position.y, stage.PORCH_TOP),
+		"he arrives on the porch and stops in Reposo")
+	tale.free()
 
 
 func _new_tale(parent: Node = root) -> Control:
