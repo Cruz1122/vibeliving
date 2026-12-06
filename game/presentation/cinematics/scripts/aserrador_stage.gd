@@ -167,7 +167,20 @@ func _cast(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: boo
 			_hat(a, STRAW.darkened(0.12), Color(0.15, 0.12, 0.1))
 	if a.get("rig", false):
 		_restyle(a, id)
+		_eyes(a)
 	return a
+
+
+## R3's stand-in heads have no face: two dark eyes and brows on the head bone,
+## so the audience reads where each person looks.
+func _eyes(a: Dictionary) -> void:
+	var m := _mount(a, "head")
+	var at: Node3D = m[0]
+	var base: Vector3 = m[1]
+	for x: float in [-0.045, 0.045]:
+		var eye := _box(Vector3(0.024, 0.016, 0.012), base + Vector3(x, 0.125, 0.108), Color(0.06, 0.04, 0.03), Vector3.ZERO, at)
+		eye.name = "Eye"
+		_box(Vector3(0.036, 0.008, 0.012), base + Vector3(x, 0.148, 0.106), Color(0.08, 0.06, 0.05), Vector3.ZERO, at)
 
 
 ## Mesh pieces of R3's models that a person of the 1880s does not wear (glasses).
@@ -355,13 +368,17 @@ func _animate_smoke(puffs: Array, source: Node3D, rate: float = 1.0) -> void:
 	if source == null or not source.is_inside_tree():
 		return
 	var origin := _into.to_local(source.global_position)
+	# Drift on along the cigar (away from the face), then up.
+	var away := _into.global_transform.basis.inverse() * source.global_transform.basis.z
+	away.y = 0.0
+	away = away.normalized() if away.length() > 0.001 else Vector3.RIGHT
 	for i in puffs.size():
 		var puff: MeshInstance3D = puffs[i]
 		var k := fposmod(_t * 0.45 * rate + float(i) / puffs.size(), 1.0)
 		puff.visible = source.is_visible_in_tree()
-		puff.position = origin + Vector3(0.08 * k + 0.03 * sin(k * 9.0 + i), 0.45 * k, 0.04 * k)
+		puff.position = origin + away * (0.06 * k) + Vector3(0.03 * sin(k * 9.0 + i), 0.04 + 0.5 * k, 0.0)
 		puff.scale = Vector3.ONE * lerpf(0.5, 1.8, k)
-		(puff.material_override as StandardMaterial3D).albedo_color.a = 0.55 * (1.0 - k)
+		(puff.material_override as StandardMaterial3D).albedo_color.a = 0.55 * (1.0 - k) * smoothstep(0.0, 0.3, k)
 
 
 # --- Pieces of the sets -----------------------------------------------------------
@@ -565,7 +582,7 @@ func _build_hacienda_porch() -> void:
 	_d["env"] = _env_of(NIGHT_SKY, Color(0.35, 0.33, 0.55), 0.5, Color(0.1, 0.1, 0.22), 0.02)
 	_d["shots"] = [
 		_shot_of(Vector3(0.1, 1.6, 3.6), Vector3(0.0, 1.55, 3.3), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 1.0, 0.0), 46.0),
-		_shot_of(Vector3(-0.55, 1.5, 1.5), Vector3(-0.45, 1.5, 1.4), Vector3(0.75, 1.45, 0.05), Vector3(0.75, 1.45, 0.05), 36.0),
+		_shot_of(Vector3(-0.25, 1.45, 1.8), Vector3(-0.2, 1.45, 1.7), Vector3(0.75, 1.3, 0.05), Vector3(0.75, 1.3, 0.05), 42.0),
 		_shot_of(Vector3(-1.5, 1.2, 2.4), Vector3(-1.0, 1.15, 1.8), Vector3(0.75, 1.2, 0.0), Vector3(0.75, 1.4, 0.0), 44.0),
 	]
 	_ground(DIRT.darkened(0.3))
@@ -677,7 +694,8 @@ func _build_rio_nus() -> void:
 		for x: float in [-0.7, 0.7]:
 			_box(Vector3(0.16, high + 0.3, 0.16), Vector3(x, (high + 0.3) * 0.5, z), WOOD_DARK)
 		_box(Vector3(1.6, 0.16, 0.18), Vector3(0, high, z), WOOD_DARK)
-		_box(Vector3(1.4, 0.08, 1.2), Vector3(0, CAJON_FLOOR - 0.04, z + (0.9 if z > 0 else -0.9)), WOOD)
+		# The landing decks stand on the river side of each frame (nobody stands in them).
+		_box(Vector3(1.4, 0.08, 1.2), Vector3(0, CAJON_FLOOR - 0.04, z + (-0.9 if z > 0 else 0.9)), WOOD)
 	var length := 10.2
 	_cyl(0.015, 0.015, length, Vector3(0, high - 0.05, -1.9), Color(0.2, 0.2, 0.22), 6, Vector3(90, 0, 0))
 	_cyl(0.02, 0.02, length + 1.0, Vector3(0.35, 1.2, -1.9), Color(0.55, 0.45, 0.3), 5, Vector3(90, 0, 0))  # the pull rope
@@ -860,11 +878,11 @@ func _build_aserradero() -> void:
 	_d["env"] = _env_of(Color(0.72, 0.82, 0.88), Color(0.9, 0.86, 0.76), 0.75, Color(0.8, 0.84, 0.86), 0.008, 0.6)
 	_d["shots"] = [
 		_shot_of(Vector3(-4.0, 2.4, 6.4), Vector3(-3.4, 2.6, 5.8), Vector3(0.3, 2.0, 0.0), Vector3(0.3, 2.3, 0.0), 54.0),
-		_shot_of(Vector3(2.4, 1.6, 3.6), Vector3(2.2, 1.6, 3.3), Vector3(0.0, 1.35, 0.9), Vector3(0.0, 1.35, 0.9), 42.0),
+		_shot_of(Vector3(-2.4, 1.6, 3.4), Vector3(-2.2, 1.6, 3.1), Vector3(0.1, 1.35, 0.9), Vector3(0.1, 1.35, 0.9), 42.0),
 		_shot_of(Vector3(4.0, 2.4, 3.2), Vector3(3.8, 2.4, 3.0), Vector3(0.5, 2.1, 0.2), Vector3(0.5, 2.1, 0.2), 58.0),
 		_shot_of(Vector3(-3.6, 2.6, 5.4), Vector3(-3.2, 2.4, 5.0), Vector3(0.4, 2.6, 0.0), Vector3(0.4, 0.8, 0.6), 54.0),
 		_shot_of(Vector3(0.6, 3.6, 4.8), Vector3(0.5, 3.5, 4.6), Vector3(0.2, 0.1, 1.7), Vector3(0.2, 0.1, 1.7), 50.0),
-		_shot_of(Vector3(-2.2, 1.65, 3.8), Vector3(-1.9, 1.62, 3.5), Vector3(0.0, 1.35, 1.6), Vector3(0.0, 1.35, 1.6), 42.0),
+		_shot_of(Vector3(2.3, 1.65, 3.8), Vector3(2.0, 1.62, 3.5), Vector3(-0.1, 1.35, 1.6), Vector3(-0.1, 1.35, 1.6), 42.0),
 		_shot_of(Vector3(-3.8, 2.0, 5.0), Vector3(-3.4, 2.1, 4.6), Vector3(0.4, 2.4, 0.0), Vector3(0.4, 2.5, 0.0), 56.0),
 	]
 	_ground(DIRT)
