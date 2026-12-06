@@ -2,19 +2,24 @@ class_name VibecodingSession
 extends RefCounted
 ## Domain rules for one vibecoding session (#117).
 ##
-## A session resolves one attempt per sweep of the timing bar: a hit adds work
-## to the contract, a miss lowers the contract quality and raises stress. The
-## module owns the verdict, the work arithmetic and the session lifecycle. It
+## A session accepts every attempt, with no limit per sweep of the timing bar. A
+## hit adds work to the contract and ramps the minigame: the bar sweeps faster
+## and the target zone narrows. A miss only resets the streak and applies the
+## quality and stress penalties; it keeps the ramp. The ramp lasts the session
+## and the contract: leaving and returning to the same contract keeps it, and only
+## a different contract resets it. The module owns the verdict, the work
+## arithmetic, the sweep speed, the effective zone and the session lifecycle. It
 ## does not draw the bar, read input, or own health: the presentation layer
 ## reports the indicator position, and the contract and vitals collaborators are
 ## injected.
 ##
-## Every rule number (zone width, work per hit, tool and team factors, stress
-## thresholds, miss penalties) comes from the injected config. Nothing here is
-## hardcoded, because the values are provisional until R5 signs the balance data.
+## Every rule number (zone width, sweep speed, ramp factors, work per hit, tool
+## and team factors, stress thresholds, miss penalties) comes from the injected
+## config. Nothing here is hardcoded, because the values are provisional until R5
+## signs the balance data.
 
-## Emitted for every resolved attempt. A rejected attempt (duplicate crossing,
-## invalid position, inactive session) emits nothing.
+## Emitted for every resolved attempt. A rejected attempt (invalid position or
+## inactive session) emits nothing.
 signal attempt_resolved(hit: bool, work_added: float)
 
 ## Emitted once when the session stops, with the documented reason.
@@ -28,7 +33,7 @@ const REASON_LEFT: StringName = &"left"
 
 const BAR_MIN: float = 0.0
 const BAR_MAX: float = 1.0
-## Sentinel for callers that cannot provide a sweep id yet (see attempt()).
+## Legacy sentinel of attempt(). Kept so older callers compile; it gates nothing.
 const NO_CROSSING: int = -1
 
 const WARNING_PREFIX: String = "VibecodingSession"
@@ -53,9 +58,13 @@ var _tool_factor: float = 1.0
 var _team_factor: float = 1.0
 var _stress: float = 0.0
 var _zone_center: float = 0.5
-var _last_crossing: int = NO_CROSSING
-var _has_last_crossing: bool = false
 var _streak: int = 0
+## Current working width after the ramp, before stress.
+var _zone_ratio: float = 0.0
+## Seconds one sweep of the bar takes now; a hit shortens it.
+var _crossing_seconds: float = 0.0
+## Contract that owns the current ramp. Returning to it keeps the ramp.
+var _ramp_contract_id: StringName = &""
 
 
 ## Builds a session from balance data. [param vitals] is optional: when it
@@ -68,6 +77,8 @@ func _init(config: Dictionary, vitals: Object = null, attributes: Object = null)
 	_vitals = vitals
 	_attributes = attributes
 	_is_configured = _validate_config()
+	if _is_configured:
+		_reset_ramp()
 
 
 ## True when the injected config passed validation.
@@ -88,12 +99,18 @@ func get_station_id() -> StringName:
 	return _station_id
 
 
-## Current effective zone width as a ratio of the bar, after stress.
+## Current effective zone width as a ratio of the bar, after the ramp and stress.
 func get_effective_zone_ratio() -> float:
 	if not _is_configured:
 		return BAR_MIN
-	var ratio: float = _config["zone_ratio"] * _stress_multiplier()
+	var ratio: float = _zone_ratio * _stress_multiplier()
 	return maxf(ratio, float(_config["min_zone_ratio"]))
+
+
+## Seconds the indicator takes to cross the bar once with the ramp of this
+## session. The presentation layer applies it to the timing bar.
+func get_crossing_seconds() -> float:
+	return _crossing_seconds if _is_configured else 0.0
 
 
 ## Inclusive [start, end] bounds of the effective zone, clipped to the bar.
@@ -168,31 +185,26 @@ func start(
 	_station_id = station_id
 	_tool_factor = float(_config["tool_factors"][tool_level])
 	_team_factor = float(_config["team_factors"][team_level])
-	_last_crossing = NO_CROSSING
-	_has_last_crossing = false
 	_streak = 0
+	if _ramp_contract_id != contract_id:
+		_reset_ramp()
+		_ramp_contract_id = contract_id
 	_is_active = true
 	return true
 
 
 ## Resolves one attempt at [param position] (0.0-1.0 along the bar).
 ##
-## [param crossing_index] identifies the sweep of the indicator. Several
-## attempts with the same index count once: the extra ones return false and
-## emit nothing. Callers that cannot supply a sweep id yet pass NO_CROSSING and
-## every call resolves, which keeps the view's own per-sweep limit working.
-func attempt(position: float, crossing_index: int = NO_CROSSING) -> bool:
+## Every call resolves while the session is active: Enter can be spammed, with no
+## one-attempt-per-sweep limit. [param crossing_index] is kept for compatibility
+## with older callers and ignored; it no longer gates the attempt.
+func attempt(position: float, _crossing_index: int = NO_CROSSING) -> bool:
 	if not _is_active:
 		push_warning("%s: no active session" % WARNING_PREFIX)
 		return false
 	if position < BAR_MIN or position > BAR_MAX:
 		push_warning("%s: indicator position must be within [0, 1], got %s" % [WARNING_PREFIX, position])
 		return false
-	if crossing_index != NO_CROSSING:
-		if _has_last_crossing and crossing_index == _last_crossing:
-			return false
-		_last_crossing = crossing_index
-		_has_last_crossing = true
 
 	var bounds: Vector2 = get_zone_bounds()
 	var hit: bool = position >= bounds.x and position <= bounds.y
@@ -201,6 +213,7 @@ func attempt(position: float, crossing_index: int = NO_CROSSING) -> bool:
 	if hit:
 		work_added = _award_work()
 		_register_hit()
+		_ramp_up()
 	else:
 		_streak = 0
 		_apply_miss()
@@ -251,6 +264,27 @@ func _work_multiplier() -> float:
 	return maxf(float(_attributes.get_work_multiplier()), 0.0)
 
 
+## Back to the values of the first attempt of a contract. start() calls it when
+## the contract changes, so leaving and returning to the same contract keeps the
+## ramp the whole contract. Misses and streak awards never call it.
+func _reset_ramp() -> void:
+	_zone_ratio = maxf(float(_config["zone_ratio"]), float(_config["min_zone_ratio"]))
+	_crossing_seconds = float(_config["base_crossing_seconds"])
+
+
+## One hit: the bar sweeps faster and the zone narrows, both clamped by the
+## injected floors. The ramp is session state, never presentation state.
+func _ramp_up() -> void:
+	_crossing_seconds = maxf(
+		float(_config["min_crossing_seconds"]),
+		_crossing_seconds * float(_config["speed_factor"])
+	)
+	_zone_ratio = maxf(
+		float(_config["min_zone_ratio"]),
+		_zone_ratio * float(_config["zone_shrink_factor"])
+	)
+
+
 func _apply_miss() -> void:
 	_contract.apply_quality_delta(float(_config["miss_quality_delta"]))
 	if _vitals != null and _vitals.has_method(&"adjust_bar_value"):
@@ -282,7 +316,8 @@ func _validate_config() -> bool:
 	if not _config.has_all([
 		"zone_ratio", "min_zone_ratio", "hit_work_units", "tool_factors",
 		"team_factors", "stress_zone_multipliers", "miss_quality_delta",
-		"miss_stress_delta",
+		"miss_stress_delta", "base_crossing_seconds", "speed_factor",
+		"min_crossing_seconds", "zone_shrink_factor",
 	]):
 		push_warning("%s: config is missing required keys" % WARNING_PREFIX)
 		return false
@@ -291,6 +326,21 @@ func _validate_config() -> bool:
 		return false
 	if float(_config["min_zone_ratio"]) <= 0.0 or float(_config["min_zone_ratio"]) > 1.0:
 		push_warning("%s: min_zone_ratio must be within (0, 1]" % WARNING_PREFIX)
+		return false
+	if float(_config["base_crossing_seconds"]) <= 0.0:
+		push_warning("%s: base_crossing_seconds must be positive" % WARNING_PREFIX)
+		return false
+	if float(_config["speed_factor"]) <= 0.0 or float(_config["speed_factor"]) > 1.0:
+		push_warning("%s: speed_factor must be within (0, 1]" % WARNING_PREFIX)
+		return false
+	if float(_config["min_crossing_seconds"]) <= 0.0:
+		push_warning("%s: min_crossing_seconds must be positive" % WARNING_PREFIX)
+		return false
+	if float(_config["min_crossing_seconds"]) > float(_config["base_crossing_seconds"]):
+		push_warning("%s: min_crossing_seconds cannot exceed base_crossing_seconds" % WARNING_PREFIX)
+		return false
+	if float(_config["zone_shrink_factor"]) <= 0.0 or float(_config["zone_shrink_factor"]) > 1.0:
+		push_warning("%s: zone_shrink_factor must be within (0, 1]" % WARNING_PREFIX)
 		return false
 	if float(_config["hit_work_units"]) <= 0.0:
 		push_warning("%s: hit_work_units must be positive" % WARNING_PREFIX)

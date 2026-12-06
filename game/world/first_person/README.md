@@ -1,0 +1,23 @@
+# Manos y objetos en primera persona
+
+Abre [`preview.tscn`](preview.tscn) en Godot y ejecuta la escena con **F6**. Pulsa **0** para las manos vacías, **1** para SpeedMin, **2** para las papas, **3–5** para los celulares, **6–8** para los vapeadores, **9** para la caja de muebles y **G** para el mando de Waste Station. Pulsa **F** para usar lo equipado, **L** para alternar la manga larga y **M** para mirar con el ratón.
+
+Con un celular equipado, **F** lo acerca a la cara y abre ScrollTok. Mueve la rueda **hacia abajo** para pasar al siguiente video y **hacia arriba** para volver al anterior. El clip y su propio audio se repiten hasta que cambies de video. Vuelve a pulsar **F** para bajar el celular. Cada tanda barajada incluye todos los clips una vez. Al avanzar a contenido nuevo, pasan al menos diez videos entre dos apariciones del mismo clip. Consulta sus [fuentes y créditos](scrolltok/CREDITS.md).
+
+Mantén pulsada **F** con SpeedMin o un vapeador para prolongar el gesto. Al soltarla, el objeto baja. Una inhalación más larga produce una nube más grande al exhalar.
+
+Los sonidos de las papas, la lata, el vapeo, la caja y el mando se sintetizaron para el proyecto. En la partida, **F** usa las papas, SpeedMin o el vapeador comprado que tengas seleccionado en la barra rápida. Colocar una estación en una ranura de oficina reproduce la animación de la caja. Al comprar la Waste Station en Ntronix, aparece sobre el mueble de la casa. Acércate y pulsa **E** para tomar el mando y elegir un juego.
+
+La primera vez que usas las papas, la bolsa se deforma al tirar del sello y se abre al desprenderse la tira. La mano derecha recoge tres papas desde arriba y se las lleva a la boca. Si cambias de objeto y vuelves a las papas, la bolsa sigue abierta durante la sesión de prueba.
+
+Instancia [`viewmodel.tscn`](viewmodel.tscn) bajo la cámara del jugador. Desde el controlador de inventario, llama a `equip(&"phone_tier2")` y a `use_equipped()` desde la acción que corresponda. `equip(&"hands")` vuelve a las manos vacías. Configura `long_sleeves` según el atuendo del jugador. Los identificadores de los objetos coinciden con los nombres de los archivos en [`models/`](models/).
+
+El `Rig` sigue a la cámara del jugador. Las manos y los objetos se dibujan en el mismo `World3D` que el escenario y reciben sus luces, sombras y ambiente. Las copias de los materiales usan `fov_override` para conservar el encuadre en primera persona y `z_clip_scale = 0.3` para mantener las manos delante de las paredes cercanas. El visor recibe sombras y deja la proyección de sombras al escenario y a los personajes del mundo.
+
+Al correr, `fps_controller.gd` interpola el FOV configurado hasta `1.10×` y vuelve al soltar la tecla; `set_run_fov_active()` recibe la misma decisión que `set_running()` del visor. Las manos reproducen `locomotion/run`, un clip generado desde `idle` con 13 claves, vaivén alterno y un muelle amortiguado en el montaje para que el arranque y la parada no salten. Los objetos que no son manos solo balancean el montaje.
+
+El resplandor solar de [`../../presentation/hud/sun_glare.tscn`](../../presentation/hud/sun_glare.tscn) se dibuja en pantalla cuando la cámara mira al sol. Se apaga de inmediato con paredes, techos o interiores mediante un rayo físico, y su intensidad sigue el ángulo y la energía del sol del shader del cielo.
+
+Para el uso sostenido, llama a `use_equipped(true)` al presionar la acción y a `release_use()` al soltarla. Con el celular levantado, llama a `scroll_phone()` para avanzar el feed, a `scroll_phone(false)` para volver al video anterior y a `use_equipped()` para cerrarlo.
+
+Cada `.blend` incluye una cámara y las pistas `equip`, `idle` y `use`. En el Editor NLA, activa la pista correspondiente en ambas muñecas y en los elementos animados del objeto para previsualizarla. Los `.glb` contienen los mismos clips para Godot.

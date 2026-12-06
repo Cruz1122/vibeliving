@@ -80,6 +80,29 @@ var _sawing: WeakRef
 var _saw_key: String = ""
 
 
+func _exit_tree() -> void:
+	# Release playbacks before the AudioServer tears down; an active playback can
+	# outlive the scene and the headless validator reports its stream as leaked.
+	for list: Array in _players.values():
+		_release_players(list)
+	for list: Array in _voice_players.values():
+		_release_players(list)
+	for player: AudioStreamPlayer in _loop_players.values():
+		_release_player(player)
+	_release_player(_stopify)
+
+
+func _release_players(list: Array) -> void:
+	for player: AudioStreamPlayer in list:
+		_release_player(player)
+
+
+func _release_player(player: AudioStreamPlayer) -> void:
+	if is_instance_valid(player):
+		player.stop()
+		player.stream = null
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # clicks in the pause menu still sound
 	AudioBuses.ensure_buses()

@@ -13,6 +13,8 @@ const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
 @export var press_scale: float = 0.94
 ## Turns off the squash and the light sweep.
 @export var reduce_motion: bool = false
+## Navigation and secondary actions use the menu's purple palette.
+@export var secondary: bool = false
 
 var _scale_tween: Tween
 var _shine_tween: Tween
@@ -35,7 +37,7 @@ func _ready() -> void:
 	add_child(_shine, false, Node.INTERNAL_MODE_FRONT)
 	_shine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_on_resized)
-	var boxes: Array[StyleBox] = MenuStyle.soften_button(self)
+	var boxes: Array[StyleBox] = MenuStyle.soften_button(self, secondary)
 	# The theme's hover look would highlight a second button; selection = focus.
 	_normal_box = boxes[0]
 	_selected_box = boxes[1]
