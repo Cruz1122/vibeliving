@@ -6,6 +6,8 @@ extends SceneTree
 ## their Controls.
 ## Documented exceptions: the El Aserrador pixel strip (Jersey 10, sawing/STRIP.md) and
 ## the terminal look of the level II computer (system monospace, computer_screen.gd).
+## The WasteStation cabinets (Menu and Overlay of each game, R1 #264) draw their own
+## arcade focus on purpose: the font is checked there, the focus look is not.
 ## Run: godot --headless --path . -s res://game/presentation/theme/tests/test_one_style.gd
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
@@ -86,16 +88,18 @@ func _open(path: String) -> Control:
 	return scene
 
 
-func _walk(node: Node, where: String, exception := false) -> void:
+func _walk(node: Node, where: String, exception := false, arcade := false) -> void:
 	if node.scene_file_path == STRIP_SCENE:
 		exception = true   # pixel-art strip: its own pixel font (approved art style)
+	if node.get_parent() != null and node.get_parent().name == &"WasteStation" and node.name in [&"Menu", &"Overlay"]:
+		arcade = true   # arcade cabinet menus: their own focus (R1 #264)
 	if node is Control:
-		_check_control(node as Control, where, exception)
+		_check_control(node as Control, where, exception, arcade)
 	for child in node.get_children():
-		_walk(child, where, exception)
+		_walk(child, where, exception, arcade)
 
 
-func _check_control(control: Control, where: String, exception: bool) -> void:
+func _check_control(control: Control, where: String, exception: bool, arcade := false) -> void:
 	var has_text: bool = control is Label or control is Button or control is LineEdit or control is RichTextLabel or control is TextEdit
 	if has_text and not exception:
 		var font_item: StringName = &"normal_font" if control is RichTextLabel else &"font"
@@ -106,7 +110,7 @@ func _check_control(control: Control, where: String, exception: bool) -> void:
 	elif has_text and exception:
 		var strip_font: Font = control.get_theme_font(&"font")
 		_check(strip_font == null or strip_font.resource_path == STRIP_FONT or strip_font.get_font_name().begins_with(FAMILY), "%s: %s in the strip uses its pixel font or the theme font" % [where, control.get_path()])
-	if control is BaseButton and control.focus_mode != Control.FOCUS_NONE:
+	if control is BaseButton and control.focus_mode != Control.FOCUS_NONE and not arcade:
 		_focus_checked += 1
 		var focus: StyleBox = control.get_theme_stylebox(&"focus")
 		_check(_is_one_focus(focus), "%s: %s has its own focus look" % [where, control.get_path()])
