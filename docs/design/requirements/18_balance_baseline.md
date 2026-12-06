@@ -59,7 +59,6 @@ The introduction contract has 20 work units, pays 200 lucas, and has a deadline 
 |---|---|
 | Papas | 15 |
 | Speedmin | 40 |
-| Human | 60 |
 | Escritorio | 120 |
 | Silla | 40 |
 | Mesa de reuniones | 300 |

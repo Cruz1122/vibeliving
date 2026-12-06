@@ -1,6 +1,6 @@
 # Phone and applications (APP)
 
-This file lists the requirements for the phone and its four applications. See [the README](README.md) for field meanings.
+This file lists the requirements for the phone and its applications. See [the README](README.md) for field meanings.
 
 ### APP-001 Opening the phone
 
@@ -13,7 +13,7 @@ This file lists the requirements for the phone and its four applications. See [t
 
 - Status: Confirmed
 - Source: §3.4, Figura 13, §4.4, Tabla 8
-- Description: The phone shows the time and four applications: Crews, LinkedOut, ScrollTok, and Stopify. Each application has a limited function and works independently of the others. The phone has parody icons and simple navigation.
+- Description: The phone shows the time and five applications: Mensajes (Chateo), Crews, LinkedOut, ScrollTok, and Stopify. Each application has a limited function and works independently of the others. The phone has parody icons and simple navigation.
 - Acceptance: The home screen shows the clock and four icons, and each icon opens its application.
 
 ### APP-003 Time runs while the phone is open
@@ -23,14 +23,18 @@ This file lists the requirements for the phone and its four applications. See [t
 - Description: The world clock keeps running while the player uses the phone. It stops during explicit pause and at the [04:00 limit](07_time_and_save.md#tim-004-the-0400-limit).
 - Acceptance: One real minute in LinkedOut advances the world clock as much as one real minute of exploration.
 
+## Mensajes (Chateo)
+
+Phone offers appear as cards in client conversations. On day 1, the tutorial client sends the first offer through Mensajes before the player hires employees. See [CON-007](03_contracts.md#con-007-offer-channels-and-conditions).
+
 ## Crews
 
 ### APP-004 Crews is the real work channel
 
 - Status: Confirmed
 - Source: §2.3, §2.8, §3.2.1, §3.4, Tabla 30
-- Description: Crews shows messages and alerts about the team, the contracts, and the deadlines. It is the communication channel for contract offers, warnings of contracts that are about to expire, and meetings. The first offer of the tutorial arrives through Crews from the client, with no employees hired.
-- Acceptance: A contract that is close to its deadline produces a Crews alert, and the tutorial offer appears in Crews on day 1.
+- Description: Crews shows messages and alerts about the team, the contracts, and the deadlines. It carries deadline warnings and meetings.
+- Acceptance: A contract close to its deadline produces a Crews alert.
 - Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The contracts screen and the personnel screen are views inside Crews. Provisional.
 
 ### APP-005 Each Crews notification raises stress

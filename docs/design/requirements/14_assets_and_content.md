@@ -113,11 +113,11 @@ The GDD marks the logo as provided, the four dashboard styles as a concept refer
 - Description: The 3D phones and vapers, with one variant per level. Owner R3.
 - Acceptance: Each level has a model that shows in the hand of the avatar.
 
-### AST-016 Papas, Speedmin, and Human (A14)
+### AST-016 Papas and Speedmin (A14)
 
 - Status: Confirmed
 - Source: Tabla 24, A14
-- Description: The 3D models and icons of the three consumables. Owners R3 and R4.
+- Description: The 3D models and icons of the two consumables. Owners R3 and R4.
 - Acceptance: Each consumable has a model and a quick access icon.
 
 ## Characters and animation
@@ -229,11 +229,11 @@ The GDD marks the logo as provided, the four dashboard styles as a concept refer
 - Description: The letter boxes and the phrase timer of El Aserrador. Owner R4.
 - Acceptance: The elements match ASE-006.
 
-### AST-032 Crews, LinkedOut, ScrollTok, and Stopify (A30)
+### AST-032 Phone application interfaces (A30)
 
 - Status: Confirmed
 - Source: Tabla 24, A30
-- Description: The interfaces of the four phone applications. Owner R4.
+- Description: The interfaces of Mensajes (Chateo), Crews, LinkedOut, ScrollTok, and Stopify. Owner R4.
 - Acceptance: Each application opens from the phone home screen.
 
 ### AST-033 Menu, options, pause, and credits (A35)
