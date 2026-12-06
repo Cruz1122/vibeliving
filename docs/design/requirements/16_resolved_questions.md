@@ -370,7 +370,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Source: §2.2, §2.3.1
 - Question: What are the starting values, the rates, and the thresholds of the four bars?
 - Resolution: The scale of 0 to 100 is final. A new game starts with dopamina 50, sueño 0, estrés 20, and elucubración 0. Per game hour awake: dopamina -3, or -5 while working. Sueño +4. Elucubración +3, plus 6 more while vibecoding. Sleep lowers sueño by 10 per hour slept and lowers estrés by 30. A vibecoding miss gives estrés +2, a Crews notification +1, a failed phrase +5, and each hour with a late project +3. Leisure lowers estrés by 4 per game hour. The elucubración buff lasts 30 real seconds and multiplies work per hit by 1.5 and the zone by 1.25.
-- Reason: Sueño at +4 per hour reaches 80 at 04:00 after a full night, so only a short night pushes it into the danger range. The GDD fixes the buff at about 30 real seconds.
+- Revision #152: At 04:00, sueño reaches its effective capacity. See [TIM-004](07_time_and_save.md#tim-004-the-0400-limit).
+- Reason: The GDD fixes the buff at about 30 real seconds.
 - Affects: WEL-002, WEL-003, WEL-004, WEL-009
 
 ### OQ-27 Effect of low dopamina
@@ -429,8 +430,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 19
 - Question: What are the time multipliers of ScrollTok and the WasteStation?
-- Resolution: ScrollTok starts at x2 and adds 1 every 10 real seconds, up to x8 after 60 seconds. It gives dopamina +15 per 30 real seconds, times the phone factor. The WasteStation runs at a fixed x4 and gives dopamina +20 per 30 real seconds.
-- Reason: At x8 a full game day passes in 75 real seconds, so the player can cross the 14 final days in about 20 minutes. The 04:00 limit still stops each day.
+- Resolution, revised by #152: ScrollTok ramps smoothly from 1× to 2.5× over 75 real seconds. Leaving ScrollTok restores 1×. ScrollTok grants 15 dopamina per 30 real seconds, subject to the phone factor in OQ-31. The WasteStation's provisional values are a fixed 4× and 20 dopamina per 30 real seconds. The 04:00 clock limit applies to both activities.
 - Affects: TIM-008, APP-009, WEL-017
 
 ## Time

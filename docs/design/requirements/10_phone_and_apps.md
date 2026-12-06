@@ -20,7 +20,7 @@ This file lists the requirements for the phone and its four applications. See [t
 
 - Status: Confirmed
 - Source: §2.3.1
-- Description: The world clock keeps running while the player uses the phone. Only the explicit pause stops it.
+- Description: The world clock keeps running while the player uses the phone. It stops during explicit pause and at the [04:00 limit](07_time_and_save.md#tim-004-the-0400-limit).
 - Acceptance: One real minute in LinkedOut advances the world clock as much as one real minute of exploration.
 
 ## Crews
@@ -71,7 +71,7 @@ This file lists the requirements for the phone and its four applications. See [t
 - Source: §2.8, Tabla 18, Tabla 19, Tabla 30, Tabla 31, Figura 13
 - Description: The player changes the clip with the mouse wheel. ScrollTok raises dopamina and accelerates the clock, and the acceleration grows while the player stays. The acceleration respects deadlines and the 04:00 limit.
 - Acceptance: A ScrollTok session raises dopamina, the clock speed after 30 seconds is higher than at the start, and the clock stops at 04:00.
-- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure): ScrollTok runs from x2 to x8 over 60 seconds. The WasteStation runs at a fixed x4. Provisional.
+- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure) records the ScrollTok speed curve.
 
 ## Stopify
 
