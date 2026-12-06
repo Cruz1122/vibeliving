@@ -4,13 +4,13 @@ This file lists the requirements for the word-completion negotiation minigame an
 
 ## Unlock and start
 
-### ASE-001 Unlock after the first days
+### ASE-001 Unlock at the first client meeting
 
 - Status: Confirmed
 - Source: §2.3.1, §3.2.1, Tabla 25, Tabla 43, S04
-- Description: The protagonist learns El Aserrador after sleeping during the first days of Freelancer. A narrative animation and a contextual tutorial introduce it. The proposed unlock is the sleep that ends day 3. Before the unlock, the game uses simple acceptance and starts no negotiation meeting.
-- Acceptance: With the proposed value, the cinematic plays on the third sleep, and the next acceptance opens a meeting.
-- Resolution [OQ-21](16_resolved_questions.md#oq-21-unlock-day-of-el-aserrador): El Aserrador unlocks with the sleep that ends day 3. Provisional.
+- Description: After sleeping on the previous game day, the first client meeting opens with S04. The cinematic unlocks El Aserrador, and the contextual tutorial starts with the negotiation in that meeting. Accepting a contract before the first sleep starts no meeting.
+- Acceptance: Sleep alone does not start S04. The first client meeting after sleep plays S04 once, then starts negotiation.
+- Resolution [OQ-21](16_resolved_questions.md#oq-21-unlock-day-of-el-aserrador): El Aserrador unlocks at the end of S04.
 
 ### ASE-002 Starting a meeting
 
