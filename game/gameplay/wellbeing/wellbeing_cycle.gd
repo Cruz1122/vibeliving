@@ -36,12 +36,12 @@ func sleep_until(hour: int, minute: int, wake_hour: int) -> void:
 	_shift(&"stress", -0.30)
 
 
-func scrolltok_tick(delta: float) -> float:
+func scrolltok_tick(delta: float, dopamine_factor: float = 1.0) -> float:
 	var previous_pulses := floori(_scrolltok_seconds / 30.0)
 	_scrolltok_seconds += delta
 	var pulses := floori(_scrolltok_seconds / 30.0) - previous_pulses
 	if pulses > 0:
-		_shift(&"dopamine", pulses * 0.15)
+		_shift(&"dopamine", pulses * 0.15 * dopamine_factor)
 	return lerpf(1.0, SCROLLTOK_MAX_TIME_SCALE, smoothstep(0.0, SCROLLTOK_RAMP_SECONDS, _scrolltok_seconds))
 
 
