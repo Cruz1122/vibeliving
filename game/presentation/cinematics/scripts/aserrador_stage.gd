@@ -54,12 +54,12 @@ const TILE := Color(0.66, 0.3, 0.2)
 const IRON := Color(0.16, 0.15, 0.15)
 const BLADE := Color(0.78, 0.8, 0.84)
 const NIGHT_SKY := Color(0.04, 0.05, 0.12)
-const CIGAR := Color(0.45, 0.3, 0.18)
+const CIGAR := Color(0.6, 0.4, 0.22)
 const EMBER := Color(1.0, 0.42, 0.12)
-const CIGAR_LENGTH := 0.11
+const CIGAR_LENGTH := 0.12
 ## The lips of R3's head in the head bone's space (the bone sits at the jaw).
 const CIGAR_MOUTH_Y := 0.05
-const CIGAR_MOUTH_Z := 0.12
+const CIGAR_MOUTH_Z := 0.105
 ## Ground speed (m/s) at which R3's Caminar clip plants its feet: walkers advance
 ## its clock by the distance they cover, so their feet never skate.
 const WALK_SPEED := 1.1
@@ -165,7 +165,6 @@ func _cast(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: boo
 			_hat(a, FELT, Color(0.1, 0.08, 0.06))
 		"tale_indio":
 			_hat(a, STRAW.darkened(0.12), Color(0.15, 0.12, 0.1))
-			_ruana(a)
 	if a.get("rig", false):
 		_restyle(a, id)
 	return a
@@ -308,9 +307,9 @@ func _cigar(a: Dictionary) -> Node3D:
 	var m := _mount(a, "head")
 	var at: Node3D = m[0]
 	var mouth: Vector3 = m[1] + Vector3(-0.025, CIGAR_MOUTH_Y if a.get("rig", false) else 0.0, CIGAR_MOUTH_Z)
-	var cigar := _node(at, mouth, Vector3(12, -14, 0))
+	var cigar := _node(at, mouth, Vector3(10, -6, 0))
 	cigar.name = "Cigar"
-	_box(Vector3(0.022, 0.022, CIGAR_LENGTH), Vector3(0, 0, CIGAR_LENGTH * 0.5), CIGAR, Vector3.ZERO, cigar)
+	_cyl(0.014, 0.014, CIGAR_LENGTH, Vector3(0, 0, CIGAR_LENGTH * 0.5), CIGAR, 6, Vector3(90, 0, 0), cigar)
 	var ember := _glow(Vector3(0.026, 0.026, 0.02), Vector3(0, 0, CIGAR_LENGTH + 0.005), EMBER, 3.0, Vector3.ZERO, cigar)
 	ember.name = "Ember"
 	var tip := _node(cigar, Vector3(0, 0, CIGAR_LENGTH + 0.02))
@@ -566,7 +565,7 @@ func _build_hacienda_porch() -> void:
 	_d["env"] = _env_of(NIGHT_SKY, Color(0.35, 0.33, 0.55), 0.5, Color(0.1, 0.1, 0.22), 0.02)
 	_d["shots"] = [
 		_shot_of(Vector3(0.1, 1.6, 3.6), Vector3(0.0, 1.55, 3.3), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 1.0, 0.0), 46.0),
-		_shot_of(Vector3(-1.4, 1.35, 2.2), Vector3(-1.25, 1.35, 2.0), Vector3(0.75, 1.15, 0.0), Vector3(0.75, 1.15, 0.0), 40.0),
+		_shot_of(Vector3(-0.55, 1.5, 1.5), Vector3(-0.45, 1.5, 1.4), Vector3(0.75, 1.45, 0.05), Vector3(0.75, 1.45, 0.05), 36.0),
 		_shot_of(Vector3(-1.5, 1.2, 2.4), Vector3(-1.0, 1.15, 1.8), Vector3(0.75, 1.2, 0.0), Vector3(0.75, 1.4, 0.0), 44.0),
 	]
 	_ground(DIRT.darkened(0.3))
@@ -650,7 +649,7 @@ func _build_rio_nus() -> void:
 		_shot_of(Vector3(-2.6, 1.8, 6.8), Vector3(-2.4, 1.8, 6.5), Vector3(0.0, 1.0, -5.0), Vector3(0.0, 1.0, -5.0), 50.0),
 		_shot_of(Vector3(-1.0, 1.6, -3.4), Vector3(-1.1, 1.6, -3.6), Vector3(-2.6, 1.2, -7.4), Vector3(-2.6, 1.2, -7.4), 42.0),
 		_shot_of(Vector3(-1.4, 1.6, 6.6), Vector3(-1.3, 1.6, 6.3), Vector3(0.0, 1.35, 3.6), Vector3(0.0, 1.35, 3.6), 40.0),
-		_shot_of(Vector3(2.4, 1.6, 6.4), Vector3(2.3, 1.6, 6.1), Vector3(0.9, 1.35, 3.6), Vector3(0.9, 1.35, 3.6), 40.0),
+		_shot_of(Vector3(2.3, 1.6, 7.4), Vector3(2.2, 1.6, 7.1), Vector3(0.6, 1.3, 4.1), Vector3(0.6, 1.3, 4.1), 40.0),
 		_shot_of(Vector3(5.5, 3.0, 2.0), Vector3(5.2, 2.9, 1.6), Vector3(0.0, 1.2, -2.0), Vector3(0.0, 1.2, 0.5), 52.0),
 		_shot_of(Vector3(7.0, 2.3, 0.0), Vector3(7.2, 2.4, -1.0), Vector3(0.3, 1.2, 1.2), Vector3(0.0, 1.2, -1.5), 60.0),
 	]
@@ -982,7 +981,8 @@ func _stage_tale_shot() -> void:
 			else:
 				_put(simon, Vector3(0, CAJON_FLOOR, 3.2), 20.0, &"wave")
 			indio["mode"] = [&"listen", &"listen", &"listen", &"seated_shrug", &"listen", &"wave"][_shot]
-			(indio["root"] as Node3D).rotation_degrees.y = 160.0 if _shot == 3 else 190.0
+			# He answers facing the camera so his face is seen («apenas soy peón»).
+			(indio["root"] as Node3D).rotation_degrees.y = 25.0 if _shot == 3 else 190.0
 			keeper["mode"] = [&"look", &"talk", &"listen", &"crossed", &"pull_rope", &"pull_rope"][_shot]
 			(keeper["root"] as Node3D).position = Vector3(-2.6, 0, -7.0) if _shot < 4 else Vector3(1.25, 0, -7.2)
 		&"mina_conde":
