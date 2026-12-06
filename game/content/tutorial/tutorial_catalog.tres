@@ -69,7 +69,7 @@ step_index = 7
 id = &"step_07_first_meeting"
 trigger_context = &"el_aserrador"
 title = "Primera reunión: El Aserrador"
-body = "Teclea la palabra antes de que acabe el reloj. Cada frase lograda mejora una condición del contrato."
+body = "Teclea la palabra antes de que acabe el reloj para completar cada frase."
 is_contextual_help = false
 is_provisional = true
 

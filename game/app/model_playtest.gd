@@ -20,8 +20,10 @@ func _ready() -> void:
 		for package in 4:
 			_playtest_flow._inventory.purchase(&"d2", item, &"freelancer")
 	_playtest_flow._begin_play()
-	if is_instance_valid(_playtest_flow._intro):
-		_playtest_flow._finish_intro(&"")
+	var intro := presentation_mount.get_node_or_null("IntroCinematic")
+	if intro != null:
+		for beat: int in range(intro.get_beat_count() + 1):
+			intro.skip_beat()
 	_playtest_flow._help.hide_help()
 	_controls = Label.new()
 	_controls.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

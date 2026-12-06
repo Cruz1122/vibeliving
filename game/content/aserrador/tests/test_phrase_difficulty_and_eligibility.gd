@@ -35,7 +35,7 @@ const CONTRACT_STAGE_DIRS: Dictionary = {
 	},
 }
 
-const EXPECTED_PHRASE_COUNT: int = 18
+const EXPECTED_PHRASE_COUNT: int = 19
 const EXPECTED_TOTAL_CONTRACTS: int = 31
 const EXPECTED_DIFFICULTY_TIERS: int = 5
 const MIN_VOCAB_LEVEL: int = 1
@@ -209,6 +209,7 @@ func _validate_difficulty_table(bank: AserradorPhraseBankData) -> Dictionary:
 		if bank != null:
 			var matched_by_vocab: Array[AserradorPhraseData] = []
 			var matched_full: Array[AserradorPhraseData] = []
+			var has_acquisition := false
 			for phrase: AserradorPhraseData in bank.phrases:
 				if phrase == null:
 					continue
@@ -220,6 +221,7 @@ func _validate_difficulty_table(bank: AserradorPhraseBankData) -> Dictionary:
 					matched_by_vocab.append(phrase)
 					if phrase.word_length >= tier.min_word_length and phrase.word_length <= tier.max_word_length:
 						matched_full.append(phrase)
+						has_acquisition = has_acquisition or phrase.meeting_subcontext == &"acquisition"
 
 			_check(
 				matched_full.size() >= 1,

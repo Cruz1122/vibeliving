@@ -107,7 +107,7 @@ Two lines of UTF-8 text, each ending in `\n`:
 - The payload uses Godot's binary Variant encoding because it restores exact types and values. JSON turns every `int` into a `float`, and `JSON.from_native()` rounds floats to 14 decimals in Godot 4.7.2. Objects are never decoded.
 - The reader accepts CRLF line endings and a byte order mark.
 
-Bump `SaveService.SAVE_VERSION` on any change to this layout, to the set of sections, or to the shape of one section.
+Bump `SaveService.SAVE_VERSION` when this layout, the set of sections, or a section change makes old files incompatible. A provider can add an optional field with a default for existing files.
 
 ## Allowed dependencies
 
@@ -187,6 +187,14 @@ protagonist attributes, progression, company, inventory, and run milestones.
 `GameSession` registers the clock. These providers agree on the exact sections
 of a playable save. Continue refreshes the phone, HUD, doors, and placed
 stations after all providers restore successfully.
+
+The `milestones` provider stores `profile_submitted`, `completed_help`, and
+`completed_scenes`. The scene array contains unique `StringName` IDs for S01,
+S02, S04, S05, and S07. S04 completion also records the El Aserrador unlock.
+Version 1 saves created before the scene array was added load with an empty
+array. Continue then restores S01 and any S02 completion it can infer from the
+saved profile and offers. See the
+[narrative trigger table](../../game/content/narrative/scene_triggers.md).
 
 If the player quits during the ending, Continue resumes the sequence. When the
 credits end, the session saves with the finished flag and returns to the title.
