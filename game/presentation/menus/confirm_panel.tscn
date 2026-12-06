@@ -103,3 +103,4 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 36
 text = "Aceptar"
 script = ExtResource("6_button")
+secondary = true

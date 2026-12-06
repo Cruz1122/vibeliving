@@ -6,8 +6,8 @@ Pantalla de título, menú de pausa y opciones mínimas. **Solo emiten intencion
 |---|---|
 | `title_menu.tscn` | Cuarto low-poly **en 3D y en movimiento** detrás de la interfaz (cámara que se mece y sigue un poco al ratón, lámpara que respira, monitor que cambia de color, ventanas de la ciudad que parpadean, polvo flotando). Encima, el logo «VibeLiving» **curvo, con relieve, ola por letra y un brillo que lo recorre**, las cuatro fichas flotando con un «pop» de entrada, el botón verde con pulso y destello, y el eslogan. Fuente Fredoka (OFL). |
 | `pause_menu.tscn` | El juego de fondo se **desenfoca y tiñe de morado** (sin partículas: solo la pantalla de inicio las tiene), el panel entra con un rebote y el título «Pausa» (palabra entera, en el color del texto) ondea como el logo, con contorno fino y sin brillo. Bajo «Salir» está siempre el aviso (texto atenuado) de que el juego guarda al dormir y se pierde el día actual; al seleccionar «Salir» se aclara. Botones «Reanudar», «Opciones» y «Salir» con reacción: el seleccionado (ratón o teclado) se aclara y lleva un borde fino claro, sin crecer; al pulsar se aplasta y lo cruza un destello. Al volver de un submenú el botón queda seleccionado **sin** destello. Paleta corta y bordes de 2 px (`scripts/menu_style.gd`). Incluye `options_menu.tscn`. `process_mode = ALWAYS`. |
-| `options_menu.tscn` | Mismo tratamiento que la pausa (fondo desenfocado, entrada con rebote, título animado, botones con reacción). Volumen general, música, efectos y avisos de Crews, sensibilidad del ratón, campo de visión, escala de la interfaz, subtítulos y «Reducir movimiento» (el valor «salta» al moverlo). Sin modos de dificultad (GDD 1.1.0, p. 37). |
-| `menus_playground.tscn` | Prueba aislada: título → juego simulado → Esc para pausar; muestra cada intención emitida. El selector «Guardado» cambia el estado que recibe el título. |
+| `options_menu.tscn` | Mismo tratamiento que la pausa (fondo desenfocado, entrada con rebote, título animado, botones con reacción) y un **hub con cuatro submenús**: **Sonido** (volumen general, música, efectos y avisos de Crews), **Controles** (sensibilidad del ratón e «Invertir eje Y»), **Gráficos** (presets Bajo/Medio/Alto/Épico, MSAA, calidad y distancia de sombras, campo de visión, escala de la interfaz, pantalla completa y V-Sync) y **Accesibilidad** (subtítulos y «Animaciones»). «Volver» ocupa la misma posición en todas las páginas. El botón y `ui_cancel` regresan primero a las categorías y luego cierran Opciones. El valor de cada deslizador «salta» al moverlo. Sin modos de dificultad (GDD 1.1.0, p. 37). |
+| `menus_playground.tscn` | Prueba aislada: título → juego simulado → Esc para pausar; muestra las intenciones de opciones anteriores. Las de gráficos las conecta `session_flow.gd` directamente al `OptionsMenu` incluido. El selector «Guardado» cambia el estado que recibe el título. |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/menus/menus_playground.tscn`
 
@@ -22,8 +22,8 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/menus/menus_playground.ts
 | Señal | `continue_requested()` | «Continuar». Una sola vez por sesión del título (doble clic y Enter repetido incluidos). |
 | Señal | `exit_transition_finished()` | Al terminar la transición de salida: el menú se acerca a la cámara y se desvanece. R1 puede ocultar o liberar el título. |
 | Señal | `quit_requested()` | «Salir» del título: R1 cierra el juego. |
-| Señal | `volume_change_requested(channel, value)`, `mouse_sensitivity_change_requested(value)`, `fov_change_requested(degrees)`, `ui_scale_change_requested(scale)`, `subtitles_change_requested(enabled)`, `reduce_motion_change_requested(enabled)` | Reenviadas desde las opciones incluidas. |
-| Método | `set_volume(channel, value)`, `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)`, `is_options_open() -> bool` | Pasan el valor a las opciones incluidas sin emitir. |
+| Señal | `volume_change_requested(channel, value)`, `mouse_sensitivity_change_requested(value)`, `fov_change_requested(degrees)`, `ui_scale_change_requested(scale)`, `subtitles_change_requested(enabled)`, `reduce_motion_change_requested(enabled)`, `invert_y_change_requested(enabled)`, `fullscreen_change_requested(enabled)`, `vsync_change_requested(enabled)` | Reenviadas desde las opciones incluidas. Las cuatro señales de gráficos se conectan directamente al nodo `OptionsMenu` incluido. |
+| Método | `set_volume(channel, value)`, `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)`, `set_invert_y(enabled)`, `set_fullscreen(enabled)`, `set_vsync(enabled)`, `is_options_open() -> bool` | Pasan el valor a las opciones incluidas sin emitir. Los setters de gráficos viven en el `OptionsMenu` incluido. |
 | Método | `set_save_status(status: StringName) -> void` | Pinta las entradas según el guardado (tabla de abajo). No emite. Estado desconocido: aviso y se ignora. Se puede llamar antes de entrar al árbol. |
 | Método | `get_save_status() -> StringName`, `is_confirm_open() -> bool` | Estado mostrado (`&""` si R1 no ha pasado ninguno) y si la pregunta de confirmación está abierta. |
 | Método | `reset_title()` | Vuelve a mostrar el título desde cero (por ejemplo tras «Salir» en la pausa). |
@@ -66,8 +66,8 @@ Tras los créditos: volver a llamar `set_save_status(...)` (será `FINISHED`) y 
 |---|---|---|
 | Señal | `resume_requested()` | «Reanudar», `pause`, `ui_cancel` o `ui_back` (con las opciones cerradas). |
 | Señal | `quit_requested()` | «Salir». R1 decide si vuelve al título. El aviso (`QUIT_WARNING`, `# PROVISIONAL (R5: copy)`) está en pantalla desde que se abre la pausa y se resalta al seleccionar «Salir». |
-| Señal | `volume_change_requested(channel, value)`, `mouse_sensitivity_change_requested(value)`, `fov_change_requested(degrees)`, `subtitles_change_requested(enabled)`, `reduce_motion_change_requested(enabled)` | Reenviadas desde las opciones incluidas. |
-| Método | `set_volume(channel, value)`, `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)`, `set_reduce_motion(enabled)` | Muestran el estado sin emitir. `set_reduce_motion` además apaga las animaciones de la pausa y de las opciones. |
+| Señal | `volume_change_requested(channel, value)`, `mouse_sensitivity_change_requested(value)`, `fov_change_requested(degrees)`, `subtitles_change_requested(enabled)`, `reduce_motion_change_requested(enabled)`, `invert_y_change_requested(enabled)`, `fullscreen_change_requested(enabled)`, `vsync_change_requested(enabled)` | Reenviadas desde las opciones incluidas. Las cuatro señales de gráficos se conectan directamente al nodo `OptionsMenu` incluido. |
+| Método | `set_volume(channel, value)`, `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)`, `set_invert_y(enabled)`, `set_fullscreen(enabled)`, `set_vsync(enabled)`, `set_reduce_motion(enabled)` | Muestran el estado sin emitir. `set_reduce_motion` además apaga las animaciones de la pausa y de las opciones. Los setters de gráficos viven en el `OptionsMenu` incluido. |
 | Método | `show_main()`, `show_options()`, `is_options_open() -> bool` | Navegación interna. |
 
 ### `options_menu.tscn`
@@ -79,15 +79,36 @@ Tras los créditos: volver a llamar `set_save_status(...)` (será `FINISHED`) y 
 | Señal | `fov_change_requested(degrees: float)` | Al mover el campo de visión, en grados. |
 | Señal | `ui_scale_change_requested(scale: float)` | Al mover «Escala de la interfaz». Factor: `1.0` = 100 %. R1 lo pasa al HUD con `hud.set_ui_scale(scale)`. |
 | Señal | `subtitles_change_requested(enabled: bool)` | Al pulsar «Subtítulos». |
-| Señal | `reduce_motion_change_requested(enabled: bool)` | Al pulsar «Reducir movimiento» (efectos de cámara y animaciones). |
-| Señal | `back_requested()` | «Volver», `ui_cancel` o `ui_back`. |
+| Señal | `reduce_motion_change_requested(enabled: bool)` | Al apagar (true) o encender (false) «Animaciones». El nombre se conserva por compatibilidad: `true` = efectos de cámara y animaciones reducidos. |
+| Señal | `invert_y_change_requested(enabled: bool)` | Al pulsar «Invertir eje Y». R1 lo pasa al `FpsController` con `set_invert_look_y(enabled)`. |
+| Señal | `fullscreen_change_requested(enabled: bool)` | Al pulsar «Pantalla completa». R1 llama a `DisplayServer.window_set_mode(...)`. |
+| Señal | `vsync_change_requested(enabled: bool)` | Al pulsar «V-Sync». R1 llama a `DisplayServer.window_set_vsync_mode(...)`. |
+| Señal | `quality_preset_change_requested(preset: StringName)` | Al pulsar Bajo, Medio, Alto o Épico. El preset mueve MSAA, distancia y calidad de sombras y escala de render; R1 guarda el preset con `PlayerPreferences.write_preset`. |
+| Señal | `msaa_change_requested(level: int)` | Al elegir MSAA (`0` Desactivado, `1` 2×, `2` 4×, `3` 8×). Marca el preset como `&"custom"`. |
+| Señal | `shadow_distance_change_requested(meters: float)` | Al mover «Distancia de sombras» (20-120 m). |
+| Señal | `shadow_quality_change_requested(level: int)` | Al elegir la calidad de sombras (`0` Baja, `1` Media, `2` Alta). Cambia los splits y el desenfoque de la sombra direccional. |
+| Señal | `back_requested()` | «Volver» del hub, `ui_cancel` o `ui_back`. En un submenú, `ui_cancel` vuelve al hub primero. |
+| Método | `open_page(page: StringName)`, `current_page() -> StringName`, `is_page_visible(page) -> bool` | Navegación del hub. Páginas: `&"hub"`, `&"sound"`, `&"controls"`, `&"graphics"`, `&"accessibility"`. |
 | Método | `set_volume(channel: StringName, value: float) -> void` | Muestra el valor (recortado a 0-1) sin emitir. Canal desconocido o NaN: aviso y se ignora. |
-| Método | `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)` | Muestran el valor (recortado al rango) sin emitir. NaN: aviso y se ignora. |
-| Método | `get_mouse_sensitivity() -> float`, `get_fov() -> float`, `get_ui_scale() -> float`, `is_subtitles() -> bool` | Estado mostrado. |
-| Export | `mouse_sensitivity_min/max` (0.25-2.0), `default_mouse_sensitivity` (1.0), `fov_min/max` (60-100), `default_fov` (75), `ui_scale_min/max` (0.6-1.25), `default_ui_scale` (1.0), `default_subtitles` (sí) | `# PROVISIONAL (R5: el GDD no fija rangos ni valores iniciales)` |
-| Método | `get_volume(channel) -> float`, `set_reduce_motion(enabled)`, `is_reduce_motion() -> bool` | Estado mostrado. |
+| Método | `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)`, `set_invert_y(enabled)`, `set_fullscreen(enabled)`, `set_vsync(enabled)`, `set_shadow_distance(meters)`, `set_msaa(level)`, `set_shadow_quality(level)`, `set_quality_preset(preset)` | Muestran el valor (recortado al rango) sin emitir. `set_quality_preset` mueve además los controles que el preset define; un preset desconocido avisa y se ignora. NaN: aviso y se ignora. |
+| Método | `get_mouse_sensitivity() -> float`, `get_fov() -> float`, `get_ui_scale() -> float`, `get_shadow_distance() -> float`, `get_msaa() -> int`, `get_shadow_quality() -> int`, `get_quality_preset() -> StringName`, `is_subtitles() -> bool`, `is_invert_y() -> bool`, `is_fullscreen() -> bool`, `is_vsync() -> bool` | Estado mostrado. |
+| Export | `mouse_sensitivity_min/max` (0.25-2.0), `default_mouse_sensitivity` (1.0), `fov_min/max` (60-100), `default_fov` (75), `ui_scale_min/max` (0.6-1.25), `default_ui_scale` (1.0), `shadow_distance_min/max` (20-120), `default_shadow_distance` (80), `default_quality_preset` (Alto), `default_msaa` (4×), `default_shadow_quality` (Media), `default_subtitles` (sí), `default_invert_y` (no), `default_fullscreen` (no), `default_vsync` (sí) | `# PROVISIONAL (R5: el GDD no fija rangos ni valores iniciales)` |
+| Método | `get_volume(channel) -> float`, `set_reduce_motion(enabled)`, `is_reduce_motion() -> bool`, `set_animations(enabled)`, `is_animations() -> bool` | Estado mostrado. `Animaciones` enciende/apaga el mismo estado `reduce_motion`. |
 
 Canales: `&"master"`, `&"music"`, `&"sfx"`, `&"crews"`. `# PROVISIONAL (R1: buses de audio de #153)`. Bajar `crews` a 0 silencia sus avisos y no toca los demás canales (UIX-015). Volumen inicial `0.8`: `# PROVISIONAL (R5: volumen por defecto)`.
+
+## Presets de calidad y arranque
+
+La tabla de presets vive en `game/core/settings/player_preferences.gd` (`QUALITY_PRESETS`). El menú solo emite `quality_preset_change_requested(preset)`; R1 guarda el preset y sus cuatro valores con `PlayerPreferences.write_preset(preset)` y aplica el perfil con `PlayerPreferences.apply_graphics(viewport, luces, ...)`.
+
+| Preset | MSAA | Distancia de sombras | Calidad de sombras | Escala de render |
+|---|---|---|---|---|
+| Bajo | Desactivado | 40 m | Baja (1 split, sin desenfoque) | 0.85 |
+| Medio | 2× | 60 m | Media (2 splits, 0.8) | 0.92 |
+| Alto (inicial) | 4× | 80 m | Media (2 splits, 0.8) | 1.0 |
+| Épico | 8× | 100 m | Alta (4 splits, 1.5) | 1.0 |
+
+Mover MSAA, la distancia o la calidad a mano marca el preset como `&"custom"` y guarda solo ese control. `session_flow.gd` aplica los valores al viewport raíz y a las luces direccionales del perfil al arrancar (`_apply_preferences`) y otra vez al montar el mundo, porque el perfil 3D se crea después de las opciones. El MSAA del viewport manda sobre `project.godot` en tiempo de ejecución. Las cuatro señales de gráficos se conectan directamente al nodo `OptionsMenu` incluido en el título y en la pausa; esas dos pantallas solo reenvían las señales de opciones anteriores. Los deslizadores, los textos y los interruptores conservan las medidas y el estilo de `8df60b3`; las categorías y los selectores gráficos usan el botón verde de borde fino. «Volver» y las acciones secundarias usan el mismo estilo en morado.
 
 ## «Escala de la interfaz» sin acoplar módulos
 
@@ -100,9 +121,9 @@ pause_menu.ui_scale_change_requested.connect(func(scale: float) -> void:
 	title_menu.set_ui_scale(scale))  # mantener las dos pantallas de opciones iguales
 ```
 
-## «Reducir movimiento» sin acoplar módulos
+## «Animaciones» sin acoplar módulos
 
-Las opciones solo emiten `reduce_motion_change_requested(enabled)`. R1 lo conecta a cada escena con movimiento, por ejemplo:
+Las opciones solo emiten `reduce_motion_change_requested(enabled)` (el nombre se conserva; `true` = animaciones reducidas). R1 lo conecta a cada escena con movimiento, por ejemplo:
 
 ```gdscript
 # En game/app/ (R1), no en presentation:
@@ -145,7 +166,21 @@ La idea es que detrás del título se vea **el juego ya cargado**, en el lugar d
 "$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_menus.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_title_save.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_options_pause.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_options_persistence.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_menu_feedback.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_classic_menu_ui.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_graphics_quality.gd
+"$GODOT_PATH" --headless --path . -s res://game/app/session/tests/test_display_and_look.gd
 ```
+
+`test_classic_menu_ui.gd` cubre la disposición clásica, el foco con flechas, el ajuste en las resoluciones lógicas del juego y la API de señales. La captura aplica el escalado del juego a 1280×720 y 1920×1080 y necesita una ventana (sin `--headless`):
+
+```bash
+"$GODOT_PATH" --path . -s res://game/presentation/menus/tests/capture_menu_ui.gd \
+  -- --out-dir=/tmp/vibeliving-menu-ui
+```
+
+Escribe `01-start-1080.png`, `02-entries-1080.png`, `03-options-entry-1080.png`, `04-options-screen-1080.png`, `05-pause-1080.png`, `06-pause-options-1080.png`, `07-entries-720.png`, `08-pause-720.png` y `09-start-720.png`.
 
 ## Fuera de alcance
 

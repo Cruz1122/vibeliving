@@ -198,6 +198,11 @@ var _app_node: Control = null
 var _muted: bool = false
 var _status_time: String = ""
 var _scrolltok_active: bool = false
+var _scrolltok_focus := 0.0
+var _scrolltok_streams: Array[VideoStream] = []
+var _scrolltok_posts: Dictionary = {}
+var _scrolltok_reactions: Dictionary = {}
+signal scrolltok_swiped(forward: bool)
 var _scrolltok_stop_sent: bool = false
 var _stopify_tracks: PackedStringArray = []
 var _stopify_track: int = -1
@@ -1130,6 +1135,10 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"meeting_skip_requested", _on_meeting_requested.bind(&"skip"))
 		_app_node.connect(&"meeting_delegate_requested", _on_meeting_requested.bind(&"delegate"))
 	if app_id == &"scrolltok" and _app_node.has_signal(&"start_requested"):
+		if _app_node.has_method(&"set_clip_streams"):
+			_app_node.set_clip_streams(_scrolltok_streams, _scrolltok_posts, _scrolltok_reactions)
+		if _app_node.has_signal(&"clip_swiped"):
+			_app_node.clip_swiped.connect(scrolltok_swiped.emit)
 		_app_node.connect(&"start_requested", func() -> void: scrolltok_start_requested.emit())
 	if app_id == &"stopify" and _app_node.has_signal(&"play_requested"):
 		_app_node.connect(&"play_requested", func(index: int) -> void: stopify_play_requested.emit(index))
@@ -1151,6 +1160,47 @@ func open_app(app_id: StringName) -> void:
 	_home.hide()
 	_animate_in(_app_node)
 	_focus_later.call_deferred(_back_button)
+	if app_id == &"scrolltok" and not _scrolltok_streams.is_empty():
+		scrolltok_start_requested.emit()
+
+
+func set_scrolltok_streams(streams: Array[VideoStream], posts: Dictionary = {}) -> void:
+	_scrolltok_streams = streams.duplicate()
+	_scrolltok_posts = posts
+
+
+func use_physical_screen_layout() -> void:
+	$Case.hide()
+	var margin := $ScreenMargin as MarginContainer
+	for side in [&"margin_left", &"margin_top", &"margin_right", &"margin_bottom"]:
+		margin.add_theme_constant_override(side, 0)
+	var panel := $ScreenMargin/Screen as Panel
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color("261d39")
+	panel.add_theme_stylebox_override(&"panel", background)
+	($ScreenMargin/Screen/Wallpaper as Control).set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var navbar := $ScreenMargin/Screen/Layout/NavBar as MarginContainer
+	navbar.add_theme_constant_override(&"margin_bottom", 9)
+	navbar.add_theme_constant_override(&"margin_top", 5)
+
+
+func set_scrolltok_focus(amount: float) -> void:
+	_scrolltok_focus = amount
+	var opacity := 1.0 - smoothstep(0.2, 0.86, amount)
+	for bar: Control in [$ScreenMargin/Screen/Layout/StatusBar, $ScreenMargin/Screen/Layout/NavBar]:
+		bar.modulate.a = opacity
+		bar.visible = opacity > 0.0
+	if amount >= 0.65 and is_instance_valid(_banner) and _banner.visible:
+		_banner.dismiss()
+
+
+func scroll_feed(forward: bool) -> void:
+	if _current_app != &"scrolltok" or not _scrolltok_active or not is_instance_valid(_app_node):
+		return
+	if forward:
+		_app_node.next_clip()
+	elif _app_node.has_method(&"previous_clip"):
+		_app_node.previous_clip()
 
 
 ## Opens the contracts view, in the app that hosts it ([member contracts_app]).
@@ -1554,6 +1604,8 @@ func _notify(app_id: StringName, title: String, body: String) -> void:
 
 
 func _show_banner(app_id: StringName, title: String, body: String) -> void:
+	if _scrolltok_focus >= 0.65:
+		return
 	_banner_opens_contracts = false
 	_banner_opens_meetings = false
 	_banner.duration = banner_duration

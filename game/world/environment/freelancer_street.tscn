@@ -52,32 +52,39 @@
 
 [ext_resource type="Material" path="res://game/world/materials/barrier.tres" id="26_barrier"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
-sky_top_color = Color(0.32, 0.55, 0.85, 1)
-sky_horizon_color = Color(0.75, 0.82, 0.9, 1)
-ground_bottom_color = Color(0.3, 0.28, 0.25, 1)
-ground_horizon_color = Color(0.75, 0.82, 0.9, 1)
+[ext_resource type="PackedScene" path="res://game/world/visuals/vibeliving_visual_profile.tscn" id="27_visual_profile"]
 
-[sub_resource type="Sky" id="Sky_2"]
-sky_material = SubResource("ProceduralSkyMaterial_1")
+[ext_resource type="Shader" path="res://game/world/visuals/blob_shadow.gdshader" id="28_blob_shadow"]
 
-[sub_resource type="Environment" id="Environment_3"]
-background_mode = 2
-sky = SubResource("Sky_2")
-ambient_light_source = 2
-ambient_light_color = Color(0.82, 0.8, 0.78, 1)
-ambient_light_energy = 0.55
-tonemap_mode = 2
+[ext_resource type="Script" path="res://game/world/visuals/positioned_multimesh.gd" id="29_positioned_multimesh"]
+
+[ext_resource type="Shader" path="res://game/world/visuals/emissive_halo.gdshader" id="30_halo"]
+
+[sub_resource type="PlaneMesh" id="BlobQuad_1"]
+size = Vector2(1.5, 1.5)
+
+[sub_resource type="ShaderMaterial" id="BlobMaterial_1"]
+shader = ExtResource("28_blob_shadow")
+
+[sub_resource type="MultiMesh" id="BlobMultiMesh_1"]
+transform_format = 1
+instance_count = 6
+mesh = SubResource("BlobQuad_1")
+
+[sub_resource type="QuadMesh" id="HaloQuad_1"]
+size = Vector2(1.3, 1.3)
+
+[sub_resource type="ShaderMaterial" id="HaloMaterial_1"]
+shader = ExtResource("30_halo")
+
+[sub_resource type="MultiMesh" id="HaloMultiMesh_1"]
+transform_format = 1
+instance_count = 6
+mesh = SubResource("HaloQuad_1")
 
 [node name="FreelancerStreet" type="Node3D"]
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
-environment = SubResource("Environment_3")
-
-[node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.8192, 0, -0.5736, -0.4698, 0.5736, -0.671, 0.329, 0.8192, 0.4698, 0, 20, 0)
-light_energy = 1.1
-shadow_enabled = true
+[node name="VisualProfile" parent="." instance=ExtResource("27_visual_profile")]
 
 [node name="Spawn" type="Marker3D" parent="." groups=["world_spawn"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 0, 11)
@@ -91,6 +98,7 @@ visible = false
 script = ExtResource("1_box_block")
 size = Vector3(90, 1, 60)
 material = ExtResource("2_grass")
+cast_shadow = false
 
 [node name="Grass" type="StaticBody3D" parent="Ground"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.13, -2)
@@ -98,6 +106,7 @@ script = ExtResource("1_box_block")
 size = Vector3(90, 0.2, 60)
 material = ExtResource("2_grass")
 solid = false
+cast_shadow = false
 
 [node name="Road" type="StaticBody3D" parent="Ground"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
@@ -105,6 +114,7 @@ script = ExtResource("1_box_block")
 size = Vector3(90, 0.02, 8)
 material = ExtResource("3_asphalt")
 solid = false
+cast_shadow = false
 
 [node name="SidewalkSouth" type="StaticBody3D" parent="Ground"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 5.5)
@@ -397,6 +407,15 @@ light_energy = 1.2
 omni_range = 7
 
 [node name="Furniture" type="Node3D" parent="House"]
+
+[node name="ConsoleStand" type="StaticBody3D" parent="House/Furniture"]
+position = Vector3(3.39, 0.36, -3.54)
+script = ExtResource("1_box_block")
+size = Vector3(0.72, 0.72, 0.83)
+material = ExtResource("11_door_wood")
+
+[node name="WasteStationSpot" type="Marker3D" parent="House/Furniture/ConsoleStand" groups=["waste_station_spot"]]
+position = Vector3(0, 0.36, 0)
 
 [node name="Desk" type="StaticBody3D" parent="House/Furniture" groups=["world_interaction_target"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.45, 0.375, -5)
@@ -749,6 +768,20 @@ font_size = 40
 outline_size = 8
 
 [node name="StreetProps" type="Node3D" parent="."]
+
+[node name="LampContactShadows" type="MultiMeshInstance3D" parent="StreetProps"]
+material_override = SubResource("BlobMaterial_1")
+cast_shadow = 0
+multimesh = SubResource("BlobMultiMesh_1")
+script = ExtResource("29_positioned_multimesh")
+positions = PackedVector3Array(-16, 0.035, 4.3, 12, 0.035, 4.3, -9, 0.035, -4.3, 14, 0.035, -4.3, -29, 0.035, -4.3, 24, 0.035, 4.3)
+
+[node name="LampHalos" type="MultiMeshInstance3D" parent="StreetProps"]
+material_override = SubResource("HaloMaterial_1")
+cast_shadow = 0
+multimesh = SubResource("HaloMultiMesh_1")
+script = ExtResource("29_positioned_multimesh")
+positions = PackedVector3Array(-16, 4.05, 4.3, 12, 4.05, 4.3, -9, 4.05, -4.3, 14, 4.05, -4.3, -29, 4.05, -4.3, 24, 4.05, 4.3)
 
 [node name="Tree0Trunk" type="StaticBody3D" parent="StreetProps"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 1, 6.2)

@@ -13,7 +13,7 @@ const GradientPanel = preload("res://game/presentation/computer/scripts/gradient
 const ToolIcon = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 
 ## The player pressed Enter with the indicator at [param indicator_position] (0.0 left
-## end, 1.0 right end). At most one per crossing.
+## end, 1.0 right end). Every press counts: there is no limit per crossing.
 signal attempt_requested(indicator_position: float)
 ## The player wants to leave the station (E, Escape or the button).
 signal computer_close_requested()
@@ -64,6 +64,8 @@ var _quality: float = -1.0
 var _zone_width: float = 0.0
 ## Until R2 sends one. # PROVISIONAL (R5: zone position)
 var _zone_center: float = 0.5
+## 0.0 while no sweep time was received; the bar keeps its own default then.
+var _crossing_seconds: float = 0.0
 var _elucubration: bool = false
 var _contract_id: StringName = &""
 var _client_name: String = ""
@@ -119,6 +121,8 @@ func _ready() -> void:
 	_apply_layout()
 	_apply_tool()
 	_bar.set_zone(_zone_width, _zone_center)
+	if _crossing_seconds > 0.0:
+		_bar.set_crossing_seconds(_crossing_seconds)
 	_bar.set_elucubration(_elucubration)
 	_apply_contract()
 	_apply_values(true)
@@ -178,6 +182,17 @@ func set_zone_center(center: float) -> void:
 	_zone_center = clampf(center, 0.0, 1.0)
 	if is_node_ready():
 		_bar.set_zone(_zone_width, _zone_center)
+
+
+## Seconds one sweep of the bar takes now, received from the session after each
+## attempt. The domain owns the ramp and its floor; the screen only forwards it.
+func set_crossing_seconds(seconds: float) -> void:
+	if is_nan(seconds):
+		push_warning("ComputerScreen.set_crossing_seconds: NaN ignored.")
+		return
+	_crossing_seconds = seconds
+	if is_node_ready():
+		_bar.set_crossing_seconds(seconds)
 
 
 ## Start and end of the received zone, 0.0-1.0 (the painted one may still be

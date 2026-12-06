@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud.gd" id="2_hud"]
@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_event_chips.gd" id="12_chips"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_event_notice.gd" id="13_event"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_employee_panel.gd" id="14_employee"]
+[ext_resource type="PackedScene" path="res://game/presentation/hud/reticle.tscn" id="15_reticle"]
 
 [sub_resource type="ShaderMaterial" id="stress_material"]
 shader = ExtResource("4_tint")
@@ -192,3 +193,7 @@ offset_right = -24.0
 offset_bottom = 204.0
 grow_horizontal = 0
 script = ExtResource("14_employee")
+
+[node name="Reticle" parent="." instance=ExtResource("15_reticle")]
+layout_mode = 1
+show_focus_label = false

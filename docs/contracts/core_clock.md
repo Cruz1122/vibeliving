@@ -64,6 +64,7 @@ The clock emits nothing when it is created. A consumer reads the initial state w
 | `get_day() -> int` | Day number. The first day is `1`. |
 | `get_hour() -> int` | Wall-clock hour from 0 to 23. |
 | `get_minute() -> int` | Minute from 0 to 59. |
+| `get_hour_float() -> float` | Continuous wall-clock hour in `[0.0, 24.0)`, e.g. `8.5` at 08:30. The sky and sun animate from this reading; the integer getters stay the HUD reading. |
 | `is_locked() -> bool` | `true` from 04:00 until the next `sleep()`. |
 
 ### Save provider
