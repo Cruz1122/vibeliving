@@ -287,9 +287,9 @@ func _test_story_beats_and_sets() -> void:
 			var line: String = intro.get_subtitle_text()
 			_check(line.contains("Ingeniería de Sistemas") and line.contains("veinteañero") and line.contains("experiencia laboral"),
 				"the first subtitle presents the three facts: Systems Engineering graduate, twenties, work experience")
-			# Camilo (2/12): a brand-new graduate, a few months into his first job.
-			_check(line.contains("Recién graduado") and line.contains("tres meses") and line.contains("primer empleo"),
-				"the first subtitle says he just graduated and is a few months into his first job")
+			# Camilo (2/12) asked for a brand-new graduate; user 6/12: no work experience, BuroSoft is his first job.
+			_check(line.contains("Recién graduado") and line.contains("sin experiencia laboral"),
+				"the first subtitle says he just graduated and has no work experience")
 			_check(texts.has("Ingeniería de Sistemas") and texts.has("Promoción 2026"), "the desk shows this year's Systems Engineering diploma")
 		if i == 1:
 			_check(texts.has("¡AQUÍ SOMOS FAMILIA!") and texts.has("BuroSoft"), "the floor shows the fictional BuroSoft and its 'familia' banner")
