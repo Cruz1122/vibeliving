@@ -50,6 +50,7 @@ func _initialize() -> void:
 	_test_view_never_loads_models()
 	_test_former_boss_only_in_the_intro()
 	await _test_fallback_without_models()
+	await _test_fallback_props_in_place()
 	await _test_every_set_instances_its_models()
 	await _test_interface_palette()
 	await _test_feet_on_the_ground()
@@ -460,6 +461,43 @@ func _test_fallback_without_models() -> void:
 		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s uses primitives only" % b["id"])
 		_check(int(b["meshes"]) >= 40, "fallback %s is still a full scene (%d meshes)" % [b["id"], b["meshes"]])
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (primitives)" % b["id"])
+	intro.free()
+
+
+## User's report (6/12) on the primitive sets the game shows: the three new
+## folders lie on (not inside) the desk top, the walk out of BuroSoft holds the
+## box with the forearms forward, and the home desk lamp stands on a base.
+func _test_fallback_props_in_place() -> void:
+	var intro := _new_intro()
+	intro.set_model_library({})
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"burosoft_floor", 3, 6.0)
+	await create_timer(4.0).timeout
+	var folders: Array = stage._data[&"burosoft_floor"]["folders"]
+	_check(folders.size() == 3, "three client folders")
+	for folder: Node3D in folders:
+		var bottom := folder.global_position.y - 0.011
+		_check(folder.visible and bottom >= 0.795 - 0.002, "a folder rests on the desk top (bottom %.3f m)" % bottom)
+	stage.play_set(&"burosoft_street", 0, 6.0)
+	for sample in 3:
+		await create_timer(0.5).timeout
+		var hero: Dictionary = stage._data[&"burosoft_street"]["hero"]
+		for key: String in ["elbow_l", "elbow_r"]:
+			var fore := (hero[key] as Node3D).global_basis * Vector3.DOWN
+			var forward := (hero["root"] as Node3D).global_basis.z
+			_check(fore.dot(forward) > 0.7, "the forearm (%s) holds the box in front (%.2f)" % [key, fore.dot(forward)])
+	stage.play_set(&"home_start", 0, 6.0)
+	await create_timer(0.2).timeout
+	var lamp := stage.get_active_set().find_child("PrimitiveDeskLamp", true, false) as Node3D
+	_check(lamp != null, "the home desk lamp is built from primitives")
+	if lamp != null:
+		var lowest := INF
+		var highest := -INF
+		for mesh: MeshInstance3D in lamp.find_children("*", "MeshInstance3D", true, false):
+			lowest = minf(lowest, mesh.global_position.y)
+			highest = maxf(highest, mesh.global_position.y)
+		_check(lamp.get_child_count() >= 4 and lowest - lamp.global_position.y < 0.03 and highest - lowest > 0.35,
+			"the desk lamp has a base on the desk under its shade")
 	intro.free()
 
 
