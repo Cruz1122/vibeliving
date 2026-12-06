@@ -10,43 +10,43 @@ min_vocabulary_level = 1
 max_vocabulary_level = 1
 min_word_length = 3
 max_word_length = 6
-notes = "Provisional (ASE-014): Encargos de dificultad 1 usan vocabulario cotidiano y palabras cortas (nivel 1)."
+notes = "Provisional (ASE-014): Dificultad 1 usa solo vocabulario cotidiano (nivel 1) y palabras cortas de 3 a 6 letras."
 
 [sub_resource type="Resource" id="Resource_tier_2"]
 script = ExtResource("2_tier")
 contract_difficulty = 2
-min_vocabulary_level = 1
+min_vocabulary_level = 2
 max_vocabulary_level = 2
-min_word_length = 3
-max_word_length = 7
-notes = "Provisional (ASE-014): Encargos de dificultad 2 mezclan vocabulario cotidiano y laboral básico (niveles 1..2)."
+min_word_length = 5
+max_word_length = 9
+notes = "Provisional (ASE-014): Dificultad 2 usa solo términos laborales y de software básicos (nivel 2), de 5 a 9 letras, sin colar palabras del nivel 1."
 
 [sub_resource type="Resource" id="Resource_tier_3"]
 script = ExtResource("2_tier")
 contract_difficulty = 3
-min_vocabulary_level = 2
+min_vocabulary_level = 3
 max_vocabulary_level = 3
-min_word_length = 5
-max_word_length = 8
-notes = "Provisional (ASE-014): Encargos de dificultad 3 pasan a terminología de proyecto, calidad y entregas (niveles 2..3)."
+min_word_length = 7
+max_word_length = 12
+notes = "Provisional (ASE-014): Dificultad 3 usa solo términos de gestión, comercio y arquitectura de software (nivel 3), de 7 a 12 letras."
 
 [sub_resource type="Resource" id="Resource_tier_4"]
 script = ExtResource("2_tier")
 contract_difficulty = 4
-min_vocabulary_level = 3
+min_vocabulary_level = 4
 max_vocabulary_level = 4
-min_word_length = 7
-max_word_length = 8
-notes = "Provisional (ASE-014): Encargos de dificultad 4 exigen vocabulario contractual, analítico y técnico medio-alto (niveles 3..4)."
+min_word_length = 11
+max_word_length = 15
+notes = "Provisional (ASE-014): Dificultad 4 exige términos corporativos, legales y de ingeniería (nivel 4), de 11 a 15 letras."
 
 [sub_resource type="Resource" id="Resource_tier_5"]
 script = ExtResource("2_tier")
 contract_difficulty = 5
-min_vocabulary_level = 4
+min_vocabulary_level = 5
 max_vocabulary_level = 5
-min_word_length = 7
-max_word_length = 10
-notes = "Provisional (ASE-014): Encargos de dificultad 5 seleccionan el vocabulario más avanzado y palabras más largas (niveles 4..5)."
+min_word_length = 15
+max_word_length = 20
+notes = "Provisional (ASE-014): Dificultad 5 exige términos enterprise, de dirección y de arquitectura profunda (nivel 5), de 15 a 20 letras."
 
 [resource]
 script = ExtResource("1_table")
