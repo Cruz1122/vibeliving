@@ -12,6 +12,7 @@ const PhraseBankDataScript: GDScript = preload("res://game/core/schemas/aserrado
 const PHRASE_BANK_PATH: String = "res://game/content/aserrador/aserrador_phrases.tres"
 const DIFFICULTY_TABLE_PATH: String = "res://game/content/aserrador/difficulty_vocabulary_table.tres"
 const MIN_ACQUISITION_PHRASES_PER_DIFFICULTY: int = 3
+const EXPECTED_PHRASE_COUNT: int = 42
 const STARTUP_DIR: String = "res://game/content/contracts/startup"
 const ENTERPRISE_DIR: String = "res://game/content/contracts/enterprise"
 const FREELANCER_DIR: String = "res://game/content/contracts/freelancer"
@@ -147,6 +148,10 @@ func _validate_phrase_bank() -> void:
 
 	_check(bank.is_provisional, "phrase bank is marked provisional")
 	_check(not bank.phrases.is_empty(), "phrase bank has phrases")
+	_check(
+		bank.phrases.size() == EXPECTED_PHRASE_COUNT,
+		"phrase bank has %d phrases (found %d)" % [EXPECTED_PHRASE_COUNT, bank.phrases.size()]
+	)
 
 	# Explicit ASE-013 accent/case normalization smoke checks.
 	var norm_ref: String = _normalize_keyword("días")
@@ -322,23 +327,78 @@ func _validate_acquisition_coverage() -> void:
 	if bank == null or table == null:
 		return
 	_check(table.tiers.size() == 5, "difficulty table has 5 tiers for acquisition coverage (found %d)" % table.tiers.size())
+	var mean_length_by_difficulty: Dictionary = {}
 	for tier: DifficultyVocabularyTierData in table.tiers:
 		if tier == null:
 			_check(false, "difficulty tier is non-null")
 			continue
+		_check(
+			tier.min_vocabulary_level == tier.contract_difficulty
+				and tier.max_vocabulary_level == tier.contract_difficulty,
+			"difficulty %d vocabulary band is exactly level %d (found %d..%d)"
+				% [
+					tier.contract_difficulty,
+					tier.contract_difficulty,
+					tier.min_vocabulary_level,
+					tier.max_vocabulary_level,
+				]
+		)
+		if tier.contract_difficulty == 4:
+			_check(
+				tier.min_word_length >= 11,
+				"difficulty 4 min_word_length >= 11 (found %d)" % tier.min_word_length
+			)
+		if tier.contract_difficulty == 5:
+			_check(
+				tier.min_word_length >= 15,
+				"difficulty 5 min_word_length >= 15 (found %d)" % tier.min_word_length
+			)
+			_check(
+				tier.max_word_length >= 18,
+				"difficulty 5 max_word_length >= 18 (found %d)" % tier.max_word_length
+			)
 		var count: int = 0
+		var matched: int = 0
+		var sum_len: float = 0.0
 		for phrase: AserradorPhraseData in bank.phrases:
-			if phrase == null or phrase.meeting_subcontext != &"acquisition":
+			if phrase == null:
 				continue
 			if phrase.vocabulary_level < tier.min_vocabulary_level or phrase.vocabulary_level > tier.max_vocabulary_level:
 				continue
-			if phrase.word_length < tier.min_word_length or phrase.word_length > tier.max_word_length:
+			var in_length: bool = (
+				phrase.word_length >= tier.min_word_length and phrase.word_length <= tier.max_word_length
+			)
+			_check(
+				in_length,
+				"difficulty %d phrase '%s' length %d fits %d..%d"
+					% [
+						tier.contract_difficulty,
+						phrase.id,
+						phrase.word_length,
+						tier.min_word_length,
+						tier.max_word_length,
+					]
+			)
+			if not in_length:
 				continue
-			count += 1
+			matched += 1
+			sum_len += float(phrase.word_length)
+			if phrase.meeting_subcontext == &"acquisition":
+				count += 1
+		if matched > 0:
+			mean_length_by_difficulty[tier.contract_difficulty] = sum_len / float(matched)
 		_check(
 			count >= MIN_ACQUISITION_PHRASES_PER_DIFFICULTY,
 			"difficulty %d matches at least %d acquisition phrases (found %d)"
 				% [tier.contract_difficulty, MIN_ACQUISITION_PHRASES_PER_DIFFICULTY, count]
+		)
+	if mean_length_by_difficulty.has(1) and mean_length_by_difficulty.has(5):
+		var avg_l1: float = float(mean_length_by_difficulty[1])
+		var avg_l5: float = float(mean_length_by_difficulty[5])
+		_check(avg_l5 >= 15.0, "difficulty 5 average word_length (%.2f) >= 15.0" % avg_l5)
+		_check(
+			avg_l5 >= avg_l1 * 2.5,
+			"difficulty 5 average word_length (%.2f) >= 2.5 * difficulty 1 (%.2f)" % [avg_l5, avg_l1]
 		)
 
 

@@ -3,8 +3,9 @@ extends SceneTree
 ##
 ## Covers:
 ## - ASE-014: every phrase records exact `word_length` (`keyword.length()`) and `vocabulary_level` (1..5),
-##   and `difficulty_vocabulary_table.tres` binds contract difficulty 1..5 to monotonically non-decreasing
-##   vocabulary bands where difficulty 5 selects strictly harder phrases than difficulty 1.
+##   and `difficulty_vocabulary_table.tres` binds each contract difficulty to that same vocabulary level
+##   (strict, non-overlapping) with a monotonically non-decreasing word-length ramp.
+##   Difficulty 5 averages at least 15 letters and at least 2.5 times difficulty 1.
 ## - ASE-015: every difficulty tier 1..5 matches at least 3 acquisition phrases.
 ## - CON-012: all 31 contracts across `freelancer/`, `startup/`, and `enterprise/` explicitly declare
 ##   `eligibility = &"none"`.
@@ -36,7 +37,7 @@ const CONTRACT_STAGE_DIRS: Dictionary = {
 	},
 }
 
-const EXPECTED_PHRASE_COUNT: int = 23
+const EXPECTED_PHRASE_COUNT: int = 42
 const MIN_ACQUISITION_PHRASES_PER_DIFFICULTY: int = 3
 const EXPECTED_TOTAL_CONTRACTS: int = 31
 const EXPECTED_DIFFICULTY_TIERS: int = 5
@@ -156,10 +157,35 @@ func _validate_difficulty_table(bank: AserradorPhraseBankData) -> Dictionary:
 				% [tier.contract_difficulty, tier.min_vocabulary_level, tier.max_vocabulary_level]
 		)
 		_check(
+			tier.min_vocabulary_level == tier.contract_difficulty
+				and tier.max_vocabulary_level == tier.contract_difficulty,
+			"tier %d vocabulary band is exactly level %d (found %d..%d)"
+				% [
+					tier.contract_difficulty,
+					tier.contract_difficulty,
+					tier.min_vocabulary_level,
+					tier.max_vocabulary_level,
+				]
+		)
+		_check(
 			tier.min_word_length >= 1 and tier.min_word_length <= tier.max_word_length,
 			"tier %d word_length bounds valid (%d..%d)"
 				% [tier.contract_difficulty, tier.min_word_length, tier.max_word_length]
 		)
+		if tier.contract_difficulty == 4:
+			_check(
+				tier.min_word_length >= 11,
+				"difficulty 4 min_word_length >= 11 (found %d)" % tier.min_word_length
+			)
+		if tier.contract_difficulty == 5:
+			_check(
+				tier.min_word_length >= 15,
+				"difficulty 5 min_word_length >= 15 (found %d)" % tier.min_word_length
+			)
+			_check(
+				tier.max_word_length >= 18,
+				"difficulty 5 max_word_length >= 18 (found %d)" % tier.max_word_length
+			)
 		_check(
 			not tier.notes.strip_edges().is_empty(),
 			"tier %d has explanatory notes" % tier.contract_difficulty
@@ -282,8 +308,12 @@ func _validate_difficulty_table(bank: AserradorPhraseBankData) -> Dictionary:
 		var avg_l1: float = float(mean_length_by_difficulty[1])
 		var avg_l5: float = float(mean_length_by_difficulty[5])
 		_check(
-			avg_l5 > avg_l1,
-			"difficulty 5 average word_length (%.2f) > difficulty 1 (%.2f)" % [avg_l5, avg_l1]
+			avg_l5 >= 15.0,
+			"difficulty 5 average word_length (%.2f) >= 15.0" % avg_l5
+		)
+		_check(
+			avg_l5 >= avg_l1 * 2.5,
+			"difficulty 5 average word_length (%.2f) >= 2.5 * difficulty 1 (%.2f)" % [avg_l5, avg_l1]
 		)
 
 	return tiers_by_difficulty
