@@ -5,16 +5,13 @@ extends CanvasLayer
 ## interior blocks the sun.
 ##
 ## The node owns no clock: the session (or a test) calls [method update_sun]
-## every frame with the live sun direction and energy. Occlusion uses one
-## physics ray at [constant OCCLUSION_INTERVAL], never one per frame, and the
-## visible strength is smoothed so a toggle cannot pop.
+## with the live sun direction and energy. The ray hides the effect as soon as
+## the sun is blocked, and the effect fades back in when the sun is visible.
 
 const DEFAULT_MAX_ANGLE_DEGREES := 42.0
 const DEFAULT_FULL_ANGLE_DEGREES := 3.0
 const ANGLE_LIMIT_EPSILON := 0.0001
-const OCCLUSION_INTERVAL := 0.12
-const OCCLUSION_DISTANCE := 140.0
-const WORLD_COLLISION_MASK := 1
+const SUN_OCCLUSION_MASK := 1 | (1 << 1)
 const FADE_RATE := 10.0
 const STRENGTH_EPSILON := 0.002
 const MIN_SUN_ENERGY := 0.02
@@ -31,7 +28,6 @@ var _target := 0.0
 var _sun_direction := Vector3.UP
 var _sun_energy := 0.0
 var _sun_color := Color.WHITE
-var _occlusion_clock := 0.0
 var _occluded := false
 var _indoor := false
 var _profile: Node = null
@@ -95,10 +91,11 @@ func update_sun(
 	_sun_energy = maxf(energy, 0.0)
 	_indoor = indoors
 	_target = 0.0
+	_occluded = false
 	if is_instance_valid(camera) and not indoors:
 		_target = _angle_fade(camera) * smoothstep(MIN_SUN_ENERGY, FULL_SUN_ENERGY, _sun_energy)
 		if _target > 0.0:
-			_update_occlusion(camera, delta)
+			_update_occlusion(camera)
 			if _occluded:
 				_target = 0.0
 	var viewport_size := camera.get_viewport().get_visible_rect().size if is_instance_valid(camera) else Vector2.ZERO
@@ -109,8 +106,10 @@ func update_sun(
 		if not camera.is_position_behind(world_point):
 			_material.set_shader_parameter(&"sun_uv", camera.unproject_position(world_point) / viewport_size)
 		_material.set_shader_parameter(&"aspect", viewport_size.x / viewport_size.y)
-	_material.set_shader_parameter(&"glare_color", _sun_color)
-	if immediate:
+		_material.set_shader_parameter(&"glare_color", _sun_color)
+		var facing := -camera.global_basis.z.dot(_sun_direction)
+		_material.set_shader_parameter(&"focus", smoothstep(0.98, 0.999, facing))
+	if immediate or indoors or _occluded:
 		_strength = _target
 	else:
 		_strength = lerpf(_strength, _target, 1.0 - exp(-FADE_RATE * maxf(delta, 0.0)))
@@ -131,7 +130,6 @@ func reset() -> void:
 	_strength = 0.0
 	_target = 0.0
 	_occluded = false
-	_occlusion_clock = 0.0
 	if is_node_ready():
 		_material.set_shader_parameter(&"intensity", 0.0)
 		_glow.visible = false
@@ -161,11 +159,7 @@ func _angle_fade(camera: Camera3D) -> float:
 	return smoothstep(outer, inner, facing)
 
 
-func _update_occlusion(camera: Camera3D, delta: float) -> void:
-	_occlusion_clock -= delta
-	if _occlusion_clock > 0.0:
-		return
-	_occlusion_clock = OCCLUSION_INTERVAL
+func _update_occlusion(camera: Camera3D) -> void:
 	var world := camera.get_world_3d()
 	if world == null:
 		_occluded = false
@@ -173,11 +167,11 @@ func _update_occlusion(camera: Camera3D, delta: float) -> void:
 	var from := camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(
 		from,
-		from + _sun_direction * OCCLUSION_DISTANCE,
-		WORLD_COLLISION_MASK)
+		from + _sun_direction * camera.far,
+		SUN_OCCLUSION_MASK)
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
-	query.hit_from_inside = false
+	query.hit_from_inside = true
 	query.exclude = _camera_ancestor_rids(camera)
 	_occluded = not world.direct_space_state.intersect_ray(query).is_empty()
 

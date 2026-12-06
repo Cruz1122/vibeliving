@@ -95,8 +95,8 @@ const SHADOW_QUALITY_LABELS: Array[String] = ["Baja", "Media", "Alta"]
 @export var default_shadow_quality: int = 1
 ## Animations (reduce_motion false) until R1 calls set_reduce_motion.
 @export var default_reduce_motion: bool = false
-## Draws the frosted backdrop (off when embedded in the
-## pause menu, which has its own).
+## Draws the frosted backdrop and plays the entrance transition. The pause menu
+## supplies both when it embeds these options.
 @export var show_backdrop: bool = true:
 	set(value):
 		show_backdrop = value
@@ -135,6 +135,12 @@ var _shadow_distance: HSlider
 @onready var _fullscreen: Button = %Fullscreen
 @onready var _vsync: Button = %Vsync
 @onready var _back: Button = %BackButton
+@onready var _category_buttons: Dictionary[StringName, Button] = {
+	&"sound": %SoundButton,
+	&"controls": %ControlsButton,
+	&"graphics": %GraphicsButton,
+	&"accessibility": %AccessibilityButton,
+}
 
 
 func _ready() -> void:
@@ -156,7 +162,6 @@ func _ready() -> void:
 	_shadow_distance = _add_slider_row(_settings_grid, &"shadow_distance", "Distancia de sombras", Vector2(shadow_distance_min, shadow_distance_max), 5.0, default_shadow_distance, _meters)
 	_shadow_distance.value_changed.connect(func(v: float) -> void: _on_shadow_distance_moved(v))
 	_setup_selectors()
-	_restore_classic_toggle_style()
 	_subtitles.set_pressed_no_signal(default_subtitles)
 	_refresh_subtitles_text()
 	_subtitles.toggled.connect(func(on: bool) -> void:
@@ -183,7 +188,7 @@ func _ready() -> void:
 	set_shadow_distance(default_shadow_distance)
 	set_shadow_quality(default_shadow_quality)
 	set_quality_preset(default_quality_preset)
-	_back.pressed.connect(func() -> void: back_requested.emit())
+	_back.pressed.connect(_go_back)
 	visibility_changed.connect(_on_visibility_changed)
 	open_page(HUB)
 	_on_visibility_changed()
@@ -194,10 +199,11 @@ func open_page(page: StringName) -> void:
 	if not _pages.has(page):
 		push_warning("OptionsMenu.open_page: unknown page '%s'." % page)
 		return
+	var previous_page := _current_page
 	_current_page = page
 	for id: StringName in _pages:
 		_pages[id].visible = id == page
-	_focus_page_first.call_deferred()
+	_focus_page_first.call_deferred(previous_page)
 
 
 ## Page currently shown, by the names of open_page().
@@ -373,43 +379,6 @@ func is_animations() -> bool:
 	return _animations.button_pressed
 
 
-## The toggle controls keep the 8df60b3 thin-border style instead of the PS5 card
-## the shared juicy_button paints now. The hub and the page-back buttons are new
-## and reuse the shared component as is.
-func _restore_classic_toggle_style() -> void:
-	for node: Node in find_children("*", "Button", true, false):
-		var button := node as Button
-		if button != null and button.toggle_mode:
-			_apply_classic_toggle(button)
-
-
-func _apply_classic_toggle(button: Button) -> void:
-	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
-		button.remove_theme_stylebox_override(state)
-	var normal := MenuStyle.thin(button.get_theme_stylebox(&"normal"))
-	var selected := MenuStyle.thin(button.get_theme_stylebox(&"hover"))
-	var pressed := MenuStyle.thin(button.get_theme_stylebox(&"pressed"))
-	var disabled := MenuStyle.thin(button.get_theme_stylebox(&"disabled"))
-	button.add_theme_stylebox_override(&"normal", normal)
-	button.add_theme_stylebox_override(&"hover", normal)
-	button.add_theme_stylebox_override(&"pressed", pressed)
-	button.add_theme_stylebox_override(&"disabled", disabled)
-	button.add_theme_stylebox_override(&"focus", MenuStyle.focus_ring(20))
-	for color: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
-		button.remove_theme_color_override(color)
-	button.remove_theme_constant_override(&"outline_size")
-	# juicy_button keeps the two boxes it swaps on focus; hand it the originals.
-	button.set(&"_normal_box", normal)
-	button.set(&"_selected_box", selected)
-	button.set(&"press_scale", 0.94)
-	var bar := button.get_node_or_null(^"SelectionBar") as ColorRect
-	if bar != null:
-		bar.color = Color(bar.color.r, bar.color.g, bar.color.b, 0.0)
-	var shine := button.get_node_or_null(^"Shine") as ColorRect
-	if shine != null:
-		(shine.material as ShaderMaterial).set_shader_parameter(&"corner_radius", 18.0)
-
-
 func _setup_selectors() -> void:
 	for preset: StringName in PlayerPreferences.PRESET_ORDER:
 		var button: Button = get_node_or_null("%%Preset%s" % String(preset).capitalize()) as Button
@@ -434,14 +403,15 @@ func _setup_selectors() -> void:
 
 
 func _connect_page_navigation() -> void:
-	(%SoundButton as Button).pressed.connect(open_page.bind(&"sound"))
-	(%ControlsButton as Button).pressed.connect(open_page.bind(&"controls"))
-	(%GraphicsButton as Button).pressed.connect(open_page.bind(&"graphics"))
-	(%AccessibilityButton as Button).pressed.connect(open_page.bind(&"accessibility"))
-	(%SoundBack as Button).pressed.connect(open_page.bind(HUB))
-	(%ControlsBack as Button).pressed.connect(open_page.bind(HUB))
-	(%GraphicsBack as Button).pressed.connect(open_page.bind(HUB))
-	(%AccessibilityBack as Button).pressed.connect(open_page.bind(HUB))
+	for page: StringName in _category_buttons:
+		_category_buttons[page].pressed.connect(open_page.bind(page))
+
+
+func _go_back() -> void:
+	if _current_page == HUB:
+		back_requested.emit()
+	else:
+		open_page(HUB)
 
 
 func _on_preset_pressed(preset: StringName) -> void:
@@ -490,7 +460,7 @@ func _on_visibility_changed() -> void:
 		_open_tween.kill()
 	_panel.pivot_offset = _panel.size * 0.5
 	var blur := _backdrop.material as ShaderMaterial
-	if _motion_off:
+	if _motion_off or not show_backdrop:
 		_panel.scale = Vector2.ONE
 		_panel.modulate.a = 1.0
 		blur.set_shader_parameter(&"fade", 1.0)
@@ -528,10 +498,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"ui_cancel") or (InputMap.has_action(&"ui_back") and event.is_action_pressed(&"ui_back")):
 		get_viewport().set_input_as_handled()
-		if _current_page != HUB:
-			open_page(HUB)
-			return
-		back_requested.emit()
+		_go_back()
 
 
 ## Adds "caption | slider | value" to [param grid] and returns the slider. The nodes
@@ -674,13 +641,13 @@ func _meters(value: float) -> String:
 
 
 ## Focuses the first interactive control of the current page.
-func _focus_page_first() -> void:
+func _focus_page_first(previous_page: StringName) -> void:
 	if not is_visible_in_tree():
 		return
 	var target: Control = null
 	match _current_page:
 		&"hub":
-			target = %SoundButton as Control
+			target = _category_buttons.get(previous_page, _category_buttons[&"sound"])
 		&"sound":
 			target = _sliders[CHANNELS[0]]
 		&"controls":
@@ -691,4 +658,4 @@ func _focus_page_first() -> void:
 		&"accessibility":
 			target = _subtitles
 	if target != null and target.is_visible_in_tree():
-		target.grab_focus.call_deferred()
+		target.grab_focus()

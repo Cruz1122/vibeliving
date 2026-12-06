@@ -26,6 +26,8 @@ const TRANSITION_SPEED: float = 90.0
 const NEUTRAL_COLOR := Color(1.0, 1.0, 1.0, 0.72)
 const FOCUSED_COLOR := Color(0.72, 0.93, 1.0, 0.98)
 
+@export var show_focus_label := true
+
 @onready var _label: Label = $FocusLabel
 
 var _state: State = State.NEUTRAL
@@ -109,7 +111,7 @@ func _apply_state(state: State, prompt_text: String) -> void:
 		if _prompt_text != prompt_text:
 			_prompt_text = prompt_text
 			_label.text = prompt_text
-		_label.show()
+		_label.visible = show_focus_label
 	else:
 		_prompt_text = ""
 		_label.text = ""

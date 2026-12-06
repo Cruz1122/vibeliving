@@ -23,6 +23,10 @@ const DEFAULT_INPUT_ENABLED: bool = true
 const RUN_FOV_MULTIPLIER: float = 1.10
 const RUN_FOV_RESPONSE: float = 9.0
 const FOV_SNAP_EPSILON: float = 0.0005
+const STEP_HEIGHT := 0.30
+const STEP_EDGE_INSET := 0.02
+const STEP_CAMERA_MIN_DROP := 0.06
+const STEP_CAMERA_RESPONSE := 18.0
 
 const ACTION_MOVE_LEFT: StringName = &"move_left"
 const ACTION_MOVE_RIGHT: StringName = &"move_right"
@@ -72,8 +76,10 @@ var _has_focus: bool = false
 var _base_fov: float = 0.0
 var _run_fov_active := false
 var _fov_initialized := false
+var _step_supported := false
 
 @onready var _head: Node3D = $Head
+@onready var _head_height: float = _head.position.y
 @onready var _camera: Camera3D = $Head/Camera3D
 @onready var _interaction_ray: RayCast3D = $Head/Camera3D/InteractionRay
 
@@ -87,6 +93,7 @@ func _ready() -> void:
 		_base_fov = _camera.fov
 	_camera.fov = _target_field_of_view()
 	_fov_initialized = true
+	floor_snap_length = STEP_HEIGHT
 	_apply_input_enabled()
 
 
@@ -102,7 +109,7 @@ func set_input_enabled(enabled: bool) -> void:
 
 
 func is_running() -> bool:
-	if not input_enabled or not is_on_floor() or not Input.is_action_pressed(&"run"):
+	if not input_enabled or not _is_supported() or not Input.is_action_pressed(&"run"):
 		return false
 	var motion := get_real_velocity()
 	return Vector2(motion.x, motion.z).length() > move_speed * 0.5
@@ -158,6 +165,7 @@ func _update_fov(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_fov(delta)
+	_head.position.y = lerpf(_head.position.y, _head_height, 1.0 - exp(-STEP_CAMERA_RESPONSE * delta))
 
 
 ## Inverts (or restores) the vertical look direction without changing the limits.
@@ -202,7 +210,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not is_on_floor():
+	var was_supported := _is_supported()
+	if not was_supported:
 		velocity += get_gravity() * delta
 	var move_input := Vector2.ZERO
 	if input_enabled:
@@ -212,7 +221,7 @@ func _physics_process(delta: float) -> void:
 			ACTION_MOVE_FORWARD,
 			ACTION_MOVE_BACKWARD
 		)
-		if is_on_floor() and Input.is_action_just_pressed(&"jump"):
+		if was_supported and Input.is_action_just_pressed(&"jump"):
 			velocity.y = jump_speed
 		var look_input := Input.get_vector(
 			ACTION_LOOK_LEFT,
@@ -225,11 +234,71 @@ func _physics_process(delta: float) -> void:
 	var speed := run_speed if input_enabled and Input.is_action_pressed(&"run") else move_speed
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
+	var start := global_position
+	var grounded := was_supported and velocity.y <= 0.0
+	if grounded and not move_input.is_zero_approx():
+		_try_step_up(Vector3(velocity.x, 0.0, velocity.z) * delta)
+	var stepped_up := global_position.y > start.y
 	move_and_slide()
-	if not move_input.is_zero_approx() and is_on_floor():
-		var travel := get_position_delta()
+	_step_supported = false
+	if grounded and not is_on_floor():
+		_step_supported = stepped_up or _try_step_down()
+		if _step_supported:
+			velocity.y = 0.0
+	var travel := global_position - start
+	var stepped_down := _step_supported and travel.y < -STEP_CAMERA_MIN_DROP
+	if grounded and is_on_floor() and travel.y < -STEP_CAMERA_MIN_DROP:
+		var floor_normal := get_floor_normal()
+		var slope_travel := -(floor_normal.x * travel.x + floor_normal.z * travel.z) / floor_normal.y
+		stepped_down = travel.y < slope_travel - STEP_CAMERA_MIN_DROP
+	if stepped_up or stepped_down:
+		_head.position.y = clampf(_head.position.y - travel.y, _head_height - STEP_HEIGHT, _head_height + STEP_HEIGHT)
+	if not move_input.is_zero_approx() and _is_supported():
 		walked.emit(Vector2(travel.x, travel.z).length())
 	_update_focus()
+
+
+func _is_supported() -> bool:
+	return is_on_floor() or _step_supported
+
+
+func _try_step_down() -> bool:
+	var query := PhysicsRayQueryParameters3D.create(
+		global_position + Vector3.UP * safe_margin,
+		global_position - Vector3.UP * STEP_HEIGHT,
+		collision_mask,
+		[get_rid()])
+	var surface := get_world_3d().direct_space_state.intersect_ray(query)
+	if surface.is_empty() or Vector3(surface.normal).dot(Vector3.UP) < cos(floor_max_angle):
+		return false
+	# The foot ray finds the next tread. The full body sweep stops at the edge
+	# while the rounded capsule still overlaps the previous tread.
+	var contact := move_and_collide(Vector3.DOWN * STEP_HEIGHT)
+	return contact != null and contact.get_normal().y > 0.0
+
+
+func _try_step_up(motion: Vector3) -> void:
+	var contact := KinematicCollision3D.new()
+	if not test_move(global_transform, motion, contact, safe_margin):
+		return
+	var floor_dot := cos(floor_max_angle)
+	var normal := contact.get_normal()
+	if normal.dot(Vector3.UP) >= floor_dot:
+		return
+	var edge := contact.get_position() - Vector3(normal.x, 0.0, normal.z).normalized() * STEP_EDGE_INSET
+	var probe := Vector3(edge.x, global_position.y + STEP_HEIGHT, edge.z)
+	var query := PhysicsRayQueryParameters3D.create(
+		probe, probe - Vector3.UP * STEP_HEIGHT, collision_mask, [get_rid()])
+	var surface := get_world_3d().direct_space_state.intersect_ray(query)
+	if surface.is_empty() or Vector3(surface.normal).dot(Vector3.UP) < floor_dot:
+		return
+	var rise := Vector3(surface.position).y - global_position.y
+	if rise <= safe_margin:
+		return
+	var lift := Vector3.UP * (rise + 2.0 * safe_margin)
+	if not test_move(global_transform, lift, null, safe_margin) \
+			and not test_move(global_transform.translated(lift), motion, null, safe_margin):
+		global_position += lift
 
 
 ## Yaw on the body, clamped pitch on the head. `amount` is in radians (x = yaw, y = pitch).

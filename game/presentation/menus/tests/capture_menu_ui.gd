@@ -1,14 +1,14 @@
 extends SceneTree
-## Captures the PS5-like title/start screen and pause chrome evidence at exact
+## Captures the title, pause and options menus at exact
 ## 1920x1080 and 1280x720 sizes, independent of the desktop window size. Needs a
 ## real rendering driver (no --headless) because the title has a 3D SubViewport.
 ## Run:
-##   godot --path . -s res://game/presentation/menus/tests/capture_ps5_ui.gd \
-##     -- --out-dir=/tmp/opencode/vibeliving-immersion/ps5-ui
+##   godot --path . -s res://game/presentation/menus/tests/capture_menu_ui.gd \
+##     -- --out-dir=/tmp/vibeliving-menu-ui
 
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
-const DEFAULT_OUT := "/tmp/opencode/vibeliving-immersion/ps5-ui"
+const DEFAULT_OUT := "/tmp/vibeliving-menu-ui"
 
 var _out_dir: String = DEFAULT_OUT
 var _failed: bool = false
@@ -31,7 +31,7 @@ func _run() -> void:
 	var stage: Array = await _stage(1920, 1080)
 	var title: Control = TITLE.instantiate()
 	stage[1].add_child(title)
-	await _settle(20)
+	await create_timer(1.2).timeout
 	await _snap(stage[0], "01-start-1080.png")
 
 	title.set_save_status(&"READY")
@@ -45,6 +45,11 @@ func _run() -> void:
 	title.get_node("%OptionsButton").pressed.emit()
 	await _settle(8)
 	await _snap(stage[0], "04-options-screen-1080.png")
+	var options: Control = title.get_node("OptionsMenu")
+	for page: StringName in [&"sound", &"controls", &"graphics", &"accessibility"]:
+		options.open_page(page)
+		await _settle(4)
+		await _snap(stage[0], "options-%s-1080.png" % page)
 	await _free_stage(stage)
 
 	var pause_stage: Array = await _stage(1920, 1080)
@@ -80,24 +85,29 @@ func _run() -> void:
 	var small_start: Array = await _stage(1280, 720)
 	var start_title: Control = TITLE.instantiate()
 	small_start[1].add_child(start_title)
-	await _settle(30)
+	await create_timer(1.2).timeout
 	await _snap(small_start[0], "09-start-720.png")
 	await _free_stage(small_start)
 
 	quit(1 if _failed else 0)
 
 
-## A SubViewport of the requested size with a full-rect holder. Rendering into the
-## SubViewport gives evidence at exactly 1920x1080 and 1280x720 even when the
-## desktop window is smaller.
+## Render at the requested output size with the same logical canvas as the game.
+## Both capture sizes match the aspect ratio configured in project.godot.
 func _stage(width: int, height: int) -> Array:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(width, height)
+	var canvas_size := Vector2i(
+		int(ProjectSettings.get_setting("display/window/size/viewport_width")),
+		int(ProjectSettings.get_setting("display/window/size/viewport_height")),
+	)
+	viewport.size_2d_override = canvas_size
+	viewport.size_2d_override_stretch = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport.transparent_bg = false
 	root.add_child(viewport)
 	var holder := Control.new()
-	holder.size = Vector2(width, height)
+	holder.size = Vector2(canvas_size)
 	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	viewport.add_child(holder)
 	await process_frame

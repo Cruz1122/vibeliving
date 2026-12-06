@@ -1,8 +1,7 @@
 extends Control
-## Title screen (PS5-like): the living 3D room as a muted backdrop behind a
-## near-black scrim, the flat "VibeLiving" wordmark, the light "Haz click para
-## comenzar" start card, and the save entries as one horizontal row of cards with
-## a crisp focus ring and a clear selected state.
+## Title screen (GCD mockup, with life): a living 3D background, the curved
+## animated "VibeLiving" logo with floating tool tiles, the green "Haz click para
+## comenzar" button with a pulse and a shine, and the slogan.
 ## Once R1 passes the state of the save (set_save_status), the start button gives way
 ## to the entries "Continuar", "Nueva partida", "Opciones" and "Salir" (UIX-002). The menu never reads files.
 ## On start it emits the intent and plays an exit transition: the menu flies
@@ -85,12 +84,11 @@ const CONFIRM_ACCEPT_TEXT := "Empezar de nuevo"  # PROVISIONAL (R5: copy)
 		if is_node_ready():
 			_apply_reduce_motion()
 ## Seconds per pulse of the start button. # PROVISIONAL (R5: title animation)
-@export var pulse_period: float = 2.6
+@export var pulse_period: float = 1.8
 ## Extra scale at the top of the pulse. # PROVISIONAL (R5: title animation)
-@export var pulse_amount: float = 0.012
-## Seconds between shine sweeps on the button (0 = static). The start card is light,
-## so the sweep is off by default to keep the PS5-like screen calm.
-@export var button_shine_period: float = 0.0
+@export var pulse_amount: float = 0.035
+## Seconds between shine sweeps on the button. # PROVISIONAL (R5: title animation)
+@export var button_shine_period: float = 3.2
 ## Pixels the UI leans away from the mouse (the 3D room leans toward it).
 @export var parallax_pixels: float = 10.0
 ## Seconds of the exit transition (zoom toward the camera + fade). # PROVISIONAL (R5)
@@ -107,7 +105,6 @@ var _save_status: StringName = &""  # &"" = R1 has not passed one
 @onready var _start_button: Button = %StartButton
 @onready var _room: Node3D = %TitleRoom
 @onready var _scene3d: Control = $Scene3D
-@onready var _scrim: ColorRect = $Scrim
 @onready var _vignette: Control = $Vignette
 @onready var _logo: Control = %Logo
 @onready var _center: Control = $Center
@@ -123,7 +120,6 @@ var _save_status: StringName = &""  # &"" = R1 has not passed one
 @onready var _quit_button: Button = %QuitButton
 @onready var _options: Control = $OptionsMenu
 @onready var _confirm: Control = %Confirm
-@onready var _hints: Control = $Hints
 @onready var _icons: Array[Node] = $Center/Stack/Icons.get_children()
 
 
@@ -146,9 +142,8 @@ func _ready() -> void:
 	_confirm.accepted.connect(_on_confirm_accepted)
 	_confirm.cancelled.connect(_on_confirm_cancelled)
 	_start_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	MenuStyle.primary_button(_start_button)
+	MenuStyle.soften_button(_start_button)
 	_start_button.resized.connect(_on_button_resized)
-	_entries.resized.connect(_fit_slogan_to_reference)
 	_on_button_resized()
 	_apply_background_mode()
 	_apply_reduce_motion()
@@ -269,13 +264,10 @@ func reset_title() -> void:
 	_center.scale = Vector2.ONE
 	_center.modulate.a = 1.0
 	_vignette.modulate.a = 1.0
-	_scrim.modulate.a = 1.0
-	_hints.modulate.a = 1.0
 	_scene3d.modulate.a = 1.0
 	_room.push = 0.0
 	_close_confirm()
 	_options.hide()
-	_hints.show()
 	show()
 	_focus_default.call_deferred()
 	if not reduce_motion:
@@ -339,13 +331,11 @@ func _show_options() -> void:
 	if _exiting:
 		return
 	_lock_entries(true)
-	_hints.hide()
 	_options.show()
 
 
 func _on_options_back() -> void:
 	_options.hide()
-	_hints.show()
 	_lock_entries(false)
 	_options_button.grab_focus()
 
@@ -383,28 +373,12 @@ func _apply_save_status() -> void:
 	_notice.visible = NOTICES.has(_save_status)
 	_notice_gap.visible = _notice.visible
 	_notice_text.text = NOTICES.get(_save_status, "")
-	_wire_focus_row()
-	_fit_slogan_to_reference.call_deferred()
 	_focus_default.call_deferred()
 
 
 func _owns_focus() -> bool:
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	return focused != null and is_ancestor_of(focused)
-
-
-## The save entries form one horizontal row: left/right always move along it and
-## wrap at both ends, whether Continuar is shown or not.
-func _wire_focus_row() -> void:
-	var row: Array[Button] = []
-	for button: Button in [_continue_button, _new_game_button, _options_button, _quit_button]:
-		if button.visible:
-			row.append(button)
-	for i in row.size():
-		row[i].focus_neighbor_left = row[i].get_path_to(row[(i - 1 + row.size()) % row.size()])
-		row[i].focus_neighbor_right = row[i].get_path_to(row[(i + 1) % row.size()])
-		row[i].focus_neighbor_top = NodePath()
-		row[i].focus_neighbor_bottom = NodePath()
 
 
 func _focus_default() -> void:
@@ -426,15 +400,11 @@ func _play_exit() -> void:
 	if reduce_motion:
 		_exit.tween_property(_center, "modulate:a", 0.0, 0.25)
 		_exit.tween_property(_vignette, "modulate:a", 0.0, 0.25)
-		_exit.tween_property(_scrim, "modulate:a", 0.0, 0.25)
-		_exit.tween_property(_hints, "modulate:a", 0.0, 0.25)
 	else:
 		# The menu flies toward the camera and fades; the background pushes in.
 		_exit.tween_property(_center, "scale", Vector2(exit_zoom, exit_zoom), exit_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		_exit.tween_property(_center, "modulate:a", 0.0, exit_duration * 0.8).set_delay(exit_duration * 0.2)
 		_exit.tween_property(_vignette, "modulate:a", 0.0, exit_duration)
-		_exit.tween_property(_scrim, "modulate:a", 0.0, exit_duration)
-		_exit.tween_property(_hints, "modulate:a", 0.0, exit_duration)
 		if background_mode == "builtin_room":
 			_room.push_in(exit_duration)
 	if background_mode == "builtin_room":
@@ -450,8 +420,7 @@ func _apply_background_mode() -> void:
 	var builtin: bool = background_mode == "builtin_room"
 	_scene3d.visible = builtin
 	_room.process_mode = Node.PROCESS_MODE_INHERIT if builtin else Node.PROCESS_MODE_DISABLED
-	# Over the live game the scrim and vignette are lighter so the real place reads through.
-	_scrim.color.a = 0.8 if builtin else 0.55
+	# Over the live game the vignette is lighter so the real place reads through.
 	(_vignette.material as ShaderMaterial).set_shader_parameter(&"strength", 0.75 if builtin else 0.55)
 
 
@@ -478,8 +447,7 @@ func _apply_reduce_motion() -> void:
 
 
 func _play_intro() -> void:
-	# The wordmark drops in with a small bounce; the old decorative tiles keep their
-	# pop state for the reduce-motion API but stay hidden in the PS5-like scene.
+	# Logo drops in with a bounce, tiles pop one by one.
 	_center.modulate.a = 0.0
 	_logo.pivot_offset = _logo.size * 0.5
 	_logo.scale = Vector2(0.7, 0.7)
@@ -495,19 +463,15 @@ func _play_intro() -> void:
 func _on_button_resized() -> void:
 	_start_button.pivot_offset = _start_button.size * 0.5
 	(_shine.material as ShaderMaterial).set_shader_parameter(&"rect_size", _start_button.size)
-	_fit_slogan_to_reference()
+	_fit_slogan_to_button()
 
 
-## The slogan is as wide as the widest visible entry row: the save entries when
-## they are shown, the start card otherwise.
-func _fit_slogan_to_reference() -> void:
-	var reference: float = _entries.size.x if _entries.visible else _start_button.size.x
-	if reference <= 0.0:
-		return
+## The slogan is as wide as the start button.
+func _fit_slogan_to_button() -> void:
 	var font: Font = _slogan.get_theme_font(&"font")
 	var base_size: int = 40
 	var width: float = font.get_string_size(_slogan.text, HORIZONTAL_ALIGNMENT_LEFT, -1, base_size).x
-	if width <= 0.0:
+	if width <= 0.0 or _start_button.size.x <= 0.0:
 		return
-	var fitted: int = int(floor(base_size * reference / width))
+	var fitted: int = int(floor(base_size * _start_button.size.x / width))
 	_slogan.add_theme_font_size_override(&"font_size", clampi(fitted, 18, 64))

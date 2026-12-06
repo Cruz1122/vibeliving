@@ -1,12 +1,11 @@
 shader_type canvas_item;
 // Frosted backdrop for the pause/options menus: blurs whatever is behind (the
-// game) and dims it with a neutral near-black tint, so the menu floats over the
-// world without adding colour.
+// game) and tints it purple, so the menu feels like it floats over the world.
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
-uniform vec4 tint : source_color = vec4(0.025, 0.03, 0.04, 1.0);
-uniform float tint_amount = 0.72;
-uniform float blur_px = 8.0;
+uniform vec4 tint : source_color = vec4(0.11, 0.07, 0.19, 1.0);
+uniform float tint_amount = 0.62;
+uniform float blur_px = 6.0;
 uniform float fade = 1.0;  // 0..1, animated on open
 
 void fragment() {

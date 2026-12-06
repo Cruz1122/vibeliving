@@ -10,7 +10,6 @@ const CONFIRM_PATH := "res://game/presentation/menus/confirm_panel.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/menus/menus_playground.tscn"
 const JUICE_PATH := "res://game/presentation/menus/scripts/juicy_button.gd"
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
-const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
 const LAYOUT_SIZES: Array[Vector2] = [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]
 const INTENTS: Array[StringName] = [
 	&"volume_change_requested",
@@ -131,9 +130,10 @@ func _test_pages() -> void:
 	await process_frame
 	_check(options.current_page() == &"graphics" and not options.is_page_visible(&"hub"), "Gráficos opens its submenu")
 	_check(_events.is_empty() and backs[0] == 0, "opening a submenu emits no option intent")
-	options.get_node("%GraphicsBack").pressed.emit()
+	options.get_node("%BackButton").pressed.emit()
 	await process_frame
 	_check(options.current_page() == &"hub" and backs[0] == 0, "the submenu Volver returns to the hub without leaving")
+	_check(options.get_node("%GraphicsButton").has_focus(), "Volver restores focus to the category that was open")
 	options.open_page(&"sound")
 	_push_action(&"ui_cancel")
 	await process_frame
@@ -148,6 +148,8 @@ func _test_pages() -> void:
 		for other: StringName in [&"hub", &"sound", &"controls", &"graphics", &"accessibility"]:
 			if other != page:
 				_check(not options.is_page_visible(other), "%s hides every other page" % page)
+	options.get_node("%BackButton").pressed.emit()
+	_check(options.current_page() == &"hub" and backs[0] == 1, "Volver on the last submenu returns to the hub")
 	options.get_node("%BackButton").pressed.emit()
 	_check(backs[0] == 2, "the hub Volver emits back_requested")
 	options.free()
@@ -235,10 +237,10 @@ func _test_keyboard() -> void:
 	for expected: String in ["SoundButton", "ControlsButton", "GraphicsButton", "AccessibilityButton", "BackButton"]:
 		_check(hub.has(expected), "the keyboard reaches the hub entry %s" % expected)
 	var pages: Dictionary[StringName, Array] = {
-		&"sound": ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "SoundBack"],
-		&"controls": ["MouseSensitivitySlider", "InvertY", "ControlsBack"],
-		&"graphics": ["PresetLow", "PresetMedium", "PresetHigh", "PresetEpic", "MsaaOff", "Msaa2x", "Msaa4x", "Msaa8x", "ShadowQualityLow", "ShadowQualityMedium", "ShadowQualityHigh", "FovSlider", "UiScaleSlider", "ShadowDistanceSlider", "Fullscreen", "Vsync", "GraphicsBack"],
-		&"accessibility": ["Subtitles", "ReduceMotion", "AccessibilityBack"],
+		&"sound": ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "BackButton"],
+		&"controls": ["MouseSensitivitySlider", "InvertY", "BackButton"],
+		&"graphics": ["PresetLow", "PresetMedium", "PresetHigh", "PresetEpic", "MsaaOff", "Msaa2x", "Msaa4x", "Msaa8x", "ShadowQualityLow", "ShadowQualityMedium", "ShadowQualityHigh", "FovSlider", "UiScaleSlider", "ShadowDistanceSlider", "Fullscreen", "Vsync", "BackButton"],
+		&"accessibility": ["Subtitles", "ReduceMotion", "BackButton"],
 	}
 	for page: StringName in pages:
 		options.open_page(page)
@@ -423,8 +425,6 @@ func _test_classic_option_controls() -> void:
 		_check(normal != null and normal.bg_color == Palette.BUTTON and normal.corner_radius_top_left == 18 and is_equal_approx(normal.content_margin_left, 28.0) and is_equal_approx(normal.content_margin_top, 12.0), "%s keeps the original green card" % toggle.name)
 		_check(normal != null and normal.border_width_left == 2 and normal.border_width_top == 2 and normal.border_width_right == 2 and normal.border_width_bottom == 2 and normal.border_color == normal.bg_color.darkened(0.25), "%s keeps the original thin border" % toggle.name)
 		_check(focus != null and not focus.draw_center and focus.border_width_left == 2 and focus.corner_radius_top_left == 20, "%s keeps the original focus ring" % toggle.name)
-		var bar := toggle.get_node_or_null(^"SelectionBar") as ColorRect
-		_check(bar == null or is_zero_approx(bar.color.a), "%s does not paint the PS5 selection bar" % toggle.name)
 	options.open_page(&"graphics")
 	await process_frame
 	var focused_toggle: Button = options.get_node("%Fullscreen")
@@ -432,12 +432,11 @@ func _test_classic_option_controls() -> void:
 	await process_frame
 	var hot := focused_toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
 	_check(focused_toggle.is_hot() and hot != null and hot.bg_color == Palette.BUTTON_HOVER, "a focused toggle uses the original lighter green")
-	var hot_bar := focused_toggle.get_node_or_null(^"SelectionBar") as ColorRect
-	_check(hot_bar == null or is_zero_approx(hot_bar.color.a), "a focused toggle still hides the PS5 selection bar")
-	for hub_name: String in ["SoundButton", "SoundBack", "GraphicsBack", "BackButton"]:
-		var hub_button: Button = options.get_node("%" + hub_name)
-		var hub_normal := hub_button.get_theme_stylebox(&"normal") as StyleBoxFlat
-		_check(hub_normal != null and hub_normal.bg_color == MenuStyle.CARD and hub_normal.border_width_left == 1, "%s keeps the shared PS5 card" % hub_name)
+	var category: Button = options.get_node("%SoundButton")
+	var category_style := category.get_theme_stylebox(&"normal") as StyleBoxFlat
+	var back: Button = options.get_node("%BackButton")
+	var back_style := back.get_theme_stylebox(&"normal") as StyleBoxFlat
+	_check(category_style.bg_color == Palette.BUTTON and back_style.bg_color == Palette.PANEL_BORDER, "Volver is visually secondary to the categories")
 	options.free()
 
 

@@ -1,25 +1,24 @@
 extends Button
-## Menu card with feedback: the selected card uses the lighter "selected" fill and
-## a short light bar at its left edge, plus the crisp 2 px focus ring from
-## menu_style.gd. It never grows on focus. Mouse and keyboard share ONE selection:
-## hovering a card gives it the focus, and moving the focus with the keyboard
-## un-highlights the card under the mouse. Pressing squashes it slightly and a
-## light sweep crosses it; neither plays when the card is merely selected again
-## (for example coming back from a submenu).
+## Menu button with feedback: when pressed it squashes and a light sweep crosses
+## it; that sweep only plays on a real press, never when the button is selected
+## again (for example coming back from a submenu). Mouse and keyboard share ONE
+## selection: hovering a button gives it the focus, and moving the focus with the
+## keyboard un-highlights the button under the mouse. The selected button shows
+## the lighter "hover" fill and a thin light ring (menu_style.gd), without growing.
 
 const SHINE_SHADER: Shader = preload("res://game/presentation/menus/assets/shaders/button_shine.gdshader")
 const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
-const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
 ## Scale while pressed. # PROVISIONAL (R5: menu feel)
-@export var press_scale: float = 0.97
+@export var press_scale: float = 0.94
 ## Turns off the squash and the light sweep.
 @export var reduce_motion: bool = false
+## Navigation and secondary actions use the menu's purple palette.
+@export var secondary: bool = false
 
 var _scale_tween: Tween
 var _shine_tween: Tween
 var _shine: ColorRect
-var _bar: ColorRect
 var _hot: bool = false
 var _normal_box: StyleBox
 var _selected_box: StyleBox
@@ -27,29 +26,18 @@ var _selected_box: StyleBox
 
 func _ready() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_bar = ColorRect.new()
-	_bar.name = "SelectionBar"
-	_bar.color = Color(Palette.TEXT, 0.92)
-	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bar.visible = false
-	add_child(_bar, false, Node.INTERNAL_MODE_FRONT)
-	_bar.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	_bar.offset_left = 8.0
-	_bar.offset_right = 12.0
-	_bar.offset_top = 14.0
-	_bar.offset_bottom = -14.0
 	_shine = ColorRect.new()
 	_shine.name = "Shine"
 	_shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var mat := ShaderMaterial.new()
 	mat.shader = SHINE_SHADER
 	mat.set_shader_parameter(&"progress", -1.0)
-	mat.set_shader_parameter(&"corner_radius", 16.0)
+	mat.set_shader_parameter(&"corner_radius", 18.0)
 	_shine.material = mat
 	add_child(_shine, false, Node.INTERNAL_MODE_FRONT)
 	_shine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_on_resized)
-	var boxes: Array[StyleBox] = MenuStyle.soften_button(self)
+	var boxes: Array[StyleBox] = MenuStyle.soften_button(self, secondary)
 	# The theme's hover look would highlight a second button; selection = focus.
 	_normal_box = boxes[0]
 	_selected_box = boxes[1]
@@ -58,7 +46,7 @@ func _ready() -> void:
 	focus_entered.connect(_set_hot.bind(true))
 	focus_exited.connect(_set_hot.bind(false))
 	button_down.connect(_on_button_down)
-	button_up.connect(func() -> void: _scale_to(1.0, 0.16))
+	button_up.connect(func() -> void: _scale_to(1.0, 0.18))
 	_on_resized()
 
 
@@ -84,13 +72,11 @@ func _on_button_down() -> void:
 
 func _set_hot(hot: bool) -> void:
 	if hot == _hot:
-		_bar.visible = hot
 		return
 	_hot = hot
-	# The selected card uses the lighter fill; the rest look normal.
+	# The selected button uses the lighter "hover" color; the rest look normal.
 	add_theme_stylebox_override(&"normal", _selected_box if hot else _normal_box)
 	add_theme_stylebox_override(&"hover", _selected_box if hot else _normal_box)
-	_bar.visible = hot
 	if hot:
 		_stop_sweep()  # a sweep left over from the press that opened a submenu
 

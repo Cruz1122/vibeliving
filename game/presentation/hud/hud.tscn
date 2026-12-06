@@ -196,3 +196,4 @@ script = ExtResource("14_employee")
 
 [node name="Reticle" parent="." instance=ExtResource("15_reticle")]
 layout_mode = 1
+show_focus_label = false

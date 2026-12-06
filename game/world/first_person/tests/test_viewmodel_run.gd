@@ -26,7 +26,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var viewmodel := demo.get_node("PlayerCamera/FirstPersonViewmodel")
-	var mount := viewmodel.get_node("Display/Viewport/ModelMount") as Node3D
+	var mount := viewmodel.get_node("Rig/ModelMount") as Node3D
 	var animation := (mount.get_child(0) as Node3D).find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var clip := animation.get_animation(&"locomotion/run")
 	_check(clip != null, "the hands build a locomotion/run clip")

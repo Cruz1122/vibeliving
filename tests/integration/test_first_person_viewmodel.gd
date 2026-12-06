@@ -13,7 +13,7 @@ func _run() -> void:
 	var viewmodel := demo.get_node("PlayerCamera/FirstPersonViewmodel")
 	await process_frame
 	assert(viewmodel != null)
-	var mount := viewmodel.get_node("Display/Viewport/ModelMount")
+	var mount := viewmodel.get_node("Rig/ModelMount")
 	for item in viewmodel.MODELS:
 		if item != &"hands":
 			assert(viewmodel.equip(item))
@@ -135,14 +135,10 @@ func _run() -> void:
 	assert(viewmodel.play_throw())
 	assert(chips_animation.current_animation == viewmodel.THROW_CLIP)
 	assert(chips_animation.get_animation(viewmodel.THROW_CLIP).length == viewmodel.THROW_LENGTH)
-	var chips_paths: Array[String] = []
 	var chips_throw := chips_animation.get_animation(viewmodel.THROW_CLIP)
-	for track in chips_throw.get_track_count():
-		chips_paths.append(String(chips_throw.track_get_path(track)))
-	assert(chips_paths.has("viewmodel/left_wrist/item_socket/held_item"))
 	chips_animation.advance(chips_throw.length + 0.03)
 	assert(thrown == [&"potato_chips"])
-	assert(open_bag.scale.x < 0.01)
+	assert(not open_bag.visible)
 
 	assert(viewmodel.equip(&"speedmin"))
 	var can := mount.get_child(0)
@@ -152,15 +148,11 @@ func _run() -> void:
 	thrown.clear()
 	assert(viewmodel.play_throw())
 	assert(can_animation.current_animation == viewmodel.THROW_CLIP)
-	var can_paths: Array[String] = []
 	var can_throw := can_animation.get_animation(viewmodel.THROW_CLIP)
-	for track in can_throw.get_track_count():
-		can_paths.append(String(can_throw.track_get_path(track)))
-	assert(can_paths.has("viewmodel/right_wrist/item_socket/held_item"))
 	can_animation.advance(can_throw.length + 0.03)
 	assert(thrown == [&"speedmin"])
 	var can_held := can.find_child("held_item") as Node3D
-	assert(can_held.scale.x < 0.01)
+	assert(not can_held.visible)
 	assert(viewmodel.equip(&"hands"))
 	# Stop the foley players and process-driven sync before quitting; an active
 	# AudioStreamPlayback keeps its stream alive past the SceneTree shutdown and

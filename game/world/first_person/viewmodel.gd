@@ -1,5 +1,8 @@
 extends CanvasLayer
-## Attach to the player Camera3D. The separate depth buffer keeps hands out of world geometry.
+## Attach to the player Camera3D. The hands and held items render in the world
+## pass, so world lights and shadows reach them like any other mesh. `Rig`
+## follows the host camera every frame; its `Camera` never renders and only
+## defines the viewmodel projection for the phone focus mask and screen picking.
 
 signal action_finished(item: StringName)
 ## Emitted when the throw animation of an empty consumable ends.
@@ -22,17 +25,17 @@ const MODELS := {
 const HOLD_START := 13.0 / 24.0
 const HOLD_END := 18.0 / 24.0
 ## Code-built throw: wind-up, release, follow-through and settle.
-const THROW_LENGTH := 0.62
-const THROW_KEYS: Array[float] = [0.0, 0.14, 0.26, 0.42, THROW_LENGTH]
+const THROW_LENGTH := 0.88
+const THROW_RELEASE := 0.33
+const THROW_KEYS: Array[float] = [0.0, 0.20, THROW_RELEASE, 0.46, THROW_LENGTH]
 ## Instance-local library. Imported libraries are shared, so adding the clip to
 ## the default one would leak it into every other instance of the model.
 const THROW_LIBRARY := &"throw"
 const THROW_CLIP := &"throw/throw"
-## The viewmodel lives in its own World3D, so the session copies the world
-## sun/moon and ambient here. The blend keeps the 2 Hz sky steps from popping.
-const LIGHTING_BLEND_RATE := 14.0
-const LIGHTING_SNAP_EPSILON := 0.0005
-const LIGHT_UP_FALLBACK := Vector3.BACK
+## Viewmodel materials squeeze their clip depth toward the near plane: any
+## distance lands closer than near / (1 - DEPTH_SCALE), about 7 cm, so a wall the
+## 0.35 m player capsule touches cannot cut through the hands.
+const DEPTH_SCALE := 0.3
 ## Run cycle: 12 segments keep the wrist curves smooth at any refresh rate.
 ## The loop seam repeats the first key so both value and slope are continuous.
 const RUN_LENGTH := 0.58
@@ -55,12 +58,12 @@ const BOB_HANDS := Vector3(0.0035, 0.0042, 0.0)
 		long_sleeves = value
 		_apply_sleeves()
 
-@onready var _mount: Node3D = $Display/Viewport/ModelMount
+@onready var _rig: Node3D = $Rig
+@onready var _camera: Camera3D = $Rig/Camera
+@onready var _mount: Node3D = $Rig/ModelMount
 @onready var _feed := $ScrollTok
 @onready var _foley := $Foley
 @onready var _focus_mask: ColorRect = $PhoneFocusMask
-@onready var _key_light: DirectionalLight3D = $Display/Viewport/KeyLight
-@onready var _environment: Environment = ($Display/Viewport/Lighting as WorldEnvironment).environment
 
 var _model: Node3D
 var _animation: AnimationPlayer
@@ -73,32 +76,24 @@ var _phone_ui := false
 var _running := false
 var _run_phase := 0.0
 var _throwing := false
+var _released_item: Node3D
+var _release_pose := Transform3D.IDENTITY
+var _release_velocity := Vector3.ZERO
 var _bob_offset := Vector3.ZERO
 var _bob_velocity := Vector3.ZERO
-var _world_lighting_active := false
-var _light_direction := Vector3.UP
-var _light_color := Color.WHITE
-var _light_energy := 1.0
-var _light_ambient := Color.WHITE
-var _light_ambient_energy := 1.0
-var _light_exposure := 1.0
-var _light_tonemap_mode := Environment.TONE_MAPPER_ACES
-var _light_tonemap_white := 6.0
-var _target_direction := Vector3.UP
-var _target_color := Color.WHITE
-var _target_energy := 1.0
-var _target_ambient := Color.WHITE
-var _target_ambient_energy := 1.0
-var _target_exposure := 1.0
-var _target_tonemap_mode := Environment.TONE_MAPPER_ACES
-var _target_tonemap_white := 6.0
-var _profile: Node = null
-var _profile_sun: DirectionalLight3D = null
-var _profile_moon: DirectionalLight3D = null
-var _profile_environment: Environment = null
+## Where the phone focus would put the eye, in rig space. The eye is the host
+## camera and cannot move, so the mount moves by the inverse instead.
+var _focus_pose := Transform3D.IDENTITY
+var _projected_fov := 0.0
+var _projections: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
 
 
 func _ready() -> void:
+	# Run after the player controller so the rig copies this frame's camera pose.
+	process_priority = 100
+	visibility_changed.connect(_sync_rig_visibility)
+	_sync_rig_visibility()
+	_follow_host()
 	equip(&"hands")
 
 
@@ -109,6 +104,7 @@ func equip(item_id: StringName) -> bool:
 	_phone_ui = false
 	_use_on_equip = false
 	_throwing = false
+	_released_item = null
 	_foley.reset()
 	_feed.close_feed()
 	if is_instance_valid(_model):
@@ -124,6 +120,7 @@ func equip(item_id: StringName) -> bool:
 		# one was already open.
 		_chips_open = false
 		_apply_bag_state()
+	_project_model()
 	_animation = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _item == &"hands":
 		_prepare_run()
@@ -156,7 +153,7 @@ func show_phone_ui(item: StringName, texture: Texture2D) -> MeshInstance3D:
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_texture = texture
-	screen.material_override = material
+	screen.material_override = _projected(_with_projection(material))
 	show()
 	return screen
 
@@ -174,18 +171,23 @@ func set_phone_focus(screen: MeshInstance3D, amount: float, reduce_motion: bool)
 	var camera := get_display_camera()
 	_focus_mask.visible = is_instance_valid(screen) and amount > 0.0
 	if not _focus_mask.visible:
-		camera.transform = Transform3D.IDENTITY
+		_focus_pose = Transform3D.IDENTITY
+		_place_mount()
 		return
 
+	# Rig-space pose of the screen as the unfocused mount holds it, so the
+	# focus never feeds back into its own target.
+	var held := _bob_transform() * _mount.global_transform.affine_inverse() * screen.global_transform
 	var face := screen.get_aabb()
-	var center := screen.global_transform * face.get_center()
-	var basis := screen.global_basis.orthonormalized()
-	var height := (screen.global_basis.y * face.size.y).length()
+	var basis := held.basis.orthonormalized()
+	var height := (held.basis.y * face.size.y).length()
 	var distance := height / (2.0 * tan(deg_to_rad(camera.fov * 0.5)) * 1.015)
-	var focused := Transform3D(basis, center + basis.z * distance)
+	var focused := Transform3D(basis, held * face.get_center() + basis.z * distance)
 	var zoom := (1.0 if amount >= 0.9 else 0.0) if reduce_motion else amount
-	camera.transform = Transform3D.IDENTITY.interpolate_with(focused, zoom)
+	_focus_pose = Transform3D.IDENTITY.interpolate_with(focused, zoom)
+	_place_mount()
 
+	var center := screen.global_transform * face.get_center()
 	var viewport_size := camera.get_viewport().get_visible_rect().size
 	var aperture := Rect2(camera.unproject_position(center), Vector2.ZERO)
 	for x in [face.position.x, face.end.x]:
@@ -256,8 +258,10 @@ func _prepare_phone_tap() -> void:
 	_animation.add_animation_library(&"touch", library)
 
 
+## Viewmodel projection: same pose as the host camera, its own FOV. Writing its
+## `fov` reaches every viewmodel material on the next frame.
 func get_display_camera() -> Camera3D:
-	return $Display/Viewport/Camera
+	return $Rig/Camera
 
 
 func get_equipped_item() -> StringName:
@@ -327,7 +331,7 @@ func _prepare_throw() -> void:
 	var throw := Animation.new()
 	throw.length = THROW_LENGTH
 	var left_hand := _item == &"potato_chips"
-	var wrist_path := ""
+	var side := -1.0 if left_hand else 1.0
 	for track in idle.get_track_count():
 		var path := idle.track_get_path(track)
 		var joint := String(path)
@@ -339,8 +343,6 @@ func _prepare_throw() -> void:
 		if kind not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
 			continue
 		var throwing := joint.ends_with("left_wrist") == left_hand
-		if throwing and kind == Animation.TYPE_POSITION_3D:
-			wrist_path = joint
 		var target := throw.add_track(kind)
 		throw.track_set_path(target, path)
 		throw.track_set_interpolation_type(target, Animation.INTERPOLATION_CUBIC)
@@ -348,15 +350,15 @@ func _prepare_throw() -> void:
 			var time := THROW_KEYS[index]
 			if kind == Animation.TYPE_POSITION_3D:
 				var rest := idle.position_track_interpolate(track, 0.045)
-				throw.position_track_insert_key(target, time, rest + _throw_offset(index, throwing))
+				var offset := _throw_offset(index, throwing)
+				offset.x *= side
+				throw.position_track_insert_key(target, time, rest + offset)
 			else:
 				var rest := idle.rotation_track_interpolate(track, 0.045)
-				throw.rotation_track_insert_key(
-					target, time, rest * Quaternion.from_euler(_throw_tilt(index, throwing))
-				)
-	var held := _model.find_child("held_item", true, false) as Node3D
-	if held != null and not wrist_path.is_empty():
-		_throw_item_tracks(throw, held, wrist_path + "/item_socket/held_item")
+				var tilt := _throw_tilt(index, throwing)
+				tilt.y *= side
+				tilt.z *= side
+				throw.rotation_track_insert_key(target, time, rest * Quaternion.from_euler(tilt))
 	var library := AnimationLibrary.new()
 	library.add_animation(&"throw", throw)
 	_animation.add_animation_library(THROW_LIBRARY, library)
@@ -365,19 +367,20 @@ func _prepare_throw() -> void:
 ## Hand offset at key [param index]: 0 rest, 1 wind-up, 2 release, 3 follow, 4 settle.
 func _throw_offset(index: int, throwing: bool) -> Vector3:
 	var arm: Array[Vector3] = [
-		Vector3.ZERO, Vector3(0.03, 0.07, 0.10), Vector3(-0.02, -0.01, -0.26),
-		Vector3(0.0, -0.05, -0.12), Vector3.ZERO,
+		Vector3.ZERO, Vector3(0.075, 0.04, 0.10), Vector3(-0.055, 0.055, -0.17),
+		Vector3(-0.07, -0.06, -0.15), Vector3(0, -0.20, 0.03),
 	]
 	var support: Array[Vector3] = [
-		Vector3.ZERO, Vector3(0, 0, 0.02), Vector3(0, 0, -0.03), Vector3(0, 0, -0.01), Vector3.ZERO,
+		Vector3.ZERO, Vector3(0.04, -0.02, 0.025), Vector3(0.03, -0.08, 0.04),
+		Vector3(0.02, -0.10, 0.04), Vector3(0, -0.20, 0.03),
 	]
 	return arm[index] if throwing else support[index]
 
 
 func _throw_tilt(index: int, throwing: bool) -> Vector3:
 	var arm: Array[Vector3] = [
-		Vector3.ZERO, Vector3(0.55, 0.15, 0), Vector3(-0.65, -0.12, 0),
-		Vector3(-0.35, 0, 0), Vector3.ZERO,
+		Vector3.ZERO, Vector3(0.30, 0.12, 0.20), Vector3(-0.30, -0.08, -0.20),
+		Vector3(-0.43, -0.12, -0.25), Vector3(-0.08, 0, 0),
 	]
 	var support: Array[Vector3] = [
 		Vector3.ZERO, Vector3(0.10, 0, 0), Vector3(-0.12, 0, 0), Vector3.ZERO, Vector3.ZERO,
@@ -385,25 +388,23 @@ func _throw_tilt(index: int, throwing: bool) -> Vector3:
 	return arm[index] if throwing else support[index]
 
 
-## Sends the packet or can out of the hand and hides it at the release frame.
-func _throw_item_tracks(throw: Animation, held: Node3D, path: String) -> void:
-	var position := throw.add_track(Animation.TYPE_POSITION_3D)
-	throw.track_set_path(position, path)
-	throw.track_set_interpolation_type(position, Animation.INTERPOLATION_CUBIC)
-	var rest := held.position
-	throw.position_track_insert_key(position, 0.0, rest)
-	throw.position_track_insert_key(position, 0.14, rest + Vector3(0, 0, 0.08))
-	throw.position_track_insert_key(position, 0.26, rest + Vector3(0, 0, -0.55))
-	throw.position_track_insert_key(position, 0.33, rest + Vector3(0, 0, -0.90))
-	throw.position_track_insert_key(position, THROW_LENGTH, rest + Vector3(0, 0, -0.90))
-	var scale := throw.add_track(Animation.TYPE_SCALE_3D)
-	throw.track_set_path(scale, path)
-	throw.track_set_interpolation_type(scale, Animation.INTERPOLATION_CUBIC)
-	var size := held.scale
-	throw.scale_track_insert_key(scale, 0.0, size)
-	throw.scale_track_insert_key(scale, 0.26, size)
-	throw.scale_track_insert_key(scale, 0.33, size * 0.001)
-	throw.scale_track_insert_key(scale, THROW_LENGTH, size * 0.001)
+func _update_throw() -> void:
+	var flight_time := _animation.current_animation_position - THROW_RELEASE
+	if flight_time < 0.0:
+		return
+	var side := -1.0 if _item == &"potato_chips" else 1.0
+	if _released_item == null:
+		_released_item = _model.find_child("held_item", true, false) as Node3D
+		if _released_item == null:
+			return
+		_release_pose = _released_item.global_transform
+		_release_velocity = _rig.global_basis * Vector3(-side * 0.65, 0.65, -2.6)
+		_released_item.top_level = true
+	# Keep the item in world space during the follow-through. It leaves with
+	# the model when the session finishes or interrupts the throw.
+	var spin := Basis(Vector3(1.0, side, 0.45).normalized(), 10.0 * flight_time)
+	var movement := _release_velocity * flight_time + Vector3.DOWN * (5.0 * flight_time * flight_time)
+	_released_item.global_transform = Transform3D(_release_pose.basis * spin, _release_pose.origin + movement)
 
 
 func _update_run(delta: float) -> void:
@@ -426,150 +427,80 @@ func _update_run(delta: float) -> void:
 	_bob_velocity += (target - _bob_offset) * BOB_STIFFNESS * step
 	_bob_velocity *= exp(-BOB_DAMPING * step)
 	_bob_offset += _bob_velocity * step
-	_mount.position = _bob_offset
+	_place_mount()
 
 
-## Copies the world sun/moon and ambient into the private viewmodel world.
-## [param exposure] matches the world tonemapper so hands and items darken at
-## night. The camera keeps the same filmic look as the world.
-func set_world_lighting(
-		direction: Vector3,
-		color: Color,
-		energy: float,
-		ambient_color: Color,
-		ambient_energy: float,
-		exposure: float = 1.0,
-		tonemap_mode: int = Environment.TONE_MAPPER_ACES,
-		tonemap_white: float = 6.0,
-		immediate: bool = false) -> void:
-	if direction.length_squared() < 0.000001:
-		direction = Vector3.UP
-	_target_direction = direction.normalized()
-	_target_color = color
-	_target_energy = maxf(energy, 0.0)
-	_target_ambient = ambient_color
-	_target_ambient_energy = maxf(ambient_energy, 0.0)
-	_target_exposure = maxf(exposure, 0.01)
-	_target_tonemap_mode = tonemap_mode
-	_target_tonemap_white = maxf(tonemap_white, 0.01)
-	var first := not _world_lighting_active
-	_world_lighting_active = true
-	if first or immediate:
-		_light_direction = _target_direction
-		_light_color = _target_color
-		_light_energy = _target_energy
-		_light_ambient = _target_ambient
-		_light_ambient_energy = _target_ambient_energy
-		_light_exposure = _target_exposure
-		_light_tonemap_mode = _target_tonemap_mode
-		_light_tonemap_white = _target_tonemap_white
-		_apply_lighting()
+## Copies the host camera pose. The rig is a Node3D under a CanvasLayer, so its
+## transform is already global and does not inherit the camera by itself.
+func _follow_host() -> void:
+	var host := get_parent() as Node3D
+	if host != null and host.is_inside_tree():
+		_rig.global_transform = host.global_transform.orthonormalized()
 
 
-## Reads the live visual profile (Sun, Moon, WorldEnvironment) and applies the
-## brightest active light plus its ambient. Caches the profile nodes so the
-## per-frame sync costs three property reads. Returns false when the profile is
-## not available yet.
-func follow_visual_profile(profile: Node, immediate: bool = false) -> bool:
-	if not is_instance_valid(profile):
-		return false
-	if _profile != profile or not is_instance_valid(_profile):
-		_profile = profile
-		_profile_sun = profile.find_child("Sun", true, false) as DirectionalLight3D
-		_profile_moon = profile.find_child("Moon", true, false) as DirectionalLight3D
-		var world_environment := profile.find_child("WorldEnvironment", true, false) as WorldEnvironment
-		_profile_environment = world_environment.environment if world_environment != null else null
-	if _profile_environment == null:
-		return false
-	var light := _active_profile_light()
-	var direction := _profile_sun.global_basis.z if _profile_sun != null else Vector3.UP
-	var color := Color.BLACK
-	var energy := 0.0
-	if light != null:
-		direction = light.global_basis.z
-		color = light.light_color
-		energy = light.light_energy
-	set_world_lighting(
-		direction,
-		color,
-		energy,
-		_profile_environment.ambient_light_color,
-		_profile_environment.ambient_light_energy,
-		_profile_environment.tonemap_exposure,
-		_profile_environment.tonemap_mode,
-		_profile_environment.tonemap_white,
-		immediate)
-	return true
+## CanvasLayer visibility does not reach 3D children: hidden hands must leave
+## the world pass too.
+func _sync_rig_visibility() -> void:
+	_rig.visible = visible
 
 
-## Snapshot used by the lighting tests, in effective (already blended) values.
-func get_lighting_state() -> Dictionary:
-	return {
-		&"direction": _light_direction,
-		&"color": _light_color,
-		&"energy": _light_energy,
-		&"ambient_color": _light_ambient,
-		&"ambient_energy": _light_ambient_energy,
-		&"exposure": _light_exposure,
-		&"tonemap_mode": _light_tonemap_mode,
-		&"tonemap_white": _light_tonemap_white,
-		&"blended": _world_lighting_active,
-	}
+func _bob_transform() -> Transform3D:
+	return Transform3D(Basis.IDENTITY, _bob_offset)
 
 
-func _active_profile_light() -> DirectionalLight3D:
-	var sun_energy := _profile_sun.light_energy if _profile_sun != null and _profile_sun.visible else -1.0
-	var moon_energy := _profile_moon.light_energy if _profile_moon != null and _profile_moon.visible else -1.0
-	if moon_energy > sun_energy:
-		return _profile_moon
-	if sun_energy >= 0.0:
-		return _profile_sun
-	return null
+func _place_mount() -> void:
+	_mount.transform = _focus_pose.affine_inverse() * _bob_transform()
 
 
-func _update_lighting(delta: float) -> void:
-	if not _world_lighting_active:
+## Gives every surface of the equipped model the viewmodel projection, and keeps
+## the hands out of the world shadow map: their pose is framed for the viewmodel
+## FOV, so a cast shadow would not match where they are drawn.
+func _project_model() -> void:
+	if not is_instance_valid(_model):
 		return
-	var t := 1.0 - exp(-LIGHTING_BLEND_RATE * maxf(delta, 0.0))
-	_light_direction = _light_direction.lerp(_target_direction, t)
-	if _light_direction.length_squared() < 0.000001:
-		# Sun and moon point opposite ways; never hand look_at a zero vector.
-		_light_direction = _target_direction
-	_light_direction = _light_direction.normalized()
-	_light_color = _light_color.lerp(_target_color, t)
-	_light_energy = lerpf(_light_energy, _target_energy, t)
-	_light_ambient = _light_ambient.lerp(_target_ambient, t)
-	_light_ambient_energy = lerpf(_light_ambient_energy, _target_ambient_energy, t)
-	_light_exposure = lerpf(_light_exposure, _target_exposure, t)
-	if absf(_light_energy - _target_energy) < LIGHTING_SNAP_EPSILON \
-			and absf(_light_ambient_energy - _target_ambient_energy) < LIGHTING_SNAP_EPSILON \
-			and absf(_light_exposure - _target_exposure) < LIGHTING_SNAP_EPSILON \
-			and _light_color.is_equal_approx(_target_color):
-		_light_direction = _target_direction
-		_light_color = _target_color
-		_light_energy = _target_energy
-		_light_ambient = _target_ambient
-		_light_ambient_energy = _target_ambient_energy
-		_light_exposure = _target_exposure
-	_light_tonemap_mode = _target_tonemap_mode
-	_light_tonemap_white = _target_tonemap_white
-	_apply_lighting()
+	_projected_fov = _camera.fov
+	for geometry: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
+		geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if geometry.material_override != null:
+			geometry.material_override = _projected(geometry.material_override)
+		var mesh := geometry as MeshInstance3D
+		if mesh == null or mesh.mesh == null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.get_surface_override_material(surface)
+			if material == null:
+				material = mesh.mesh.surface_get_material(surface)
+			if material != null:
+				mesh.set_surface_override_material(surface, _projected(material))
 
 
-func _apply_lighting() -> void:
-	_key_light.visible = _light_energy > 0.0005
-	_key_light.light_color = _light_color
-	_key_light.light_energy = _light_energy
-	if _light_energy > 0.0005 and _light_direction.length_squared() > 0.000001:
-		var direction := _light_direction.normalized()
-		var up := Vector3.UP if absf(direction.dot(Vector3.UP)) < 0.99 else LIGHT_UP_FALLBACK
-		_key_light.look_at(_key_light.global_position - direction, up)
-	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_environment.ambient_light_color = _light_ambient
-	_environment.ambient_light_energy = _light_ambient_energy
-	_environment.tonemap_mode = _light_tonemap_mode
-	_environment.tonemap_white = _light_tonemap_white
-	_environment.tonemap_exposure = _light_exposure
+## Imported materials are shared with every other instance of the model, so
+## they get a projected copy. The copy is cached on the viewmodel: re-equipping
+## reuses it, and it outlives the freed model node, whose render instance would
+## otherwise briefly point at a freed material (headless renderer error).
+func _projected(material: Material) -> Material:
+	var shader := material as ShaderMaterial
+	if shader != null:
+		# Custom viewmodel shaders declare the same two uniforms.
+		shader.set_shader_parameter(&"fov_override", _camera.fov)
+		shader.set_shader_parameter(&"z_clip_scale", DEPTH_SCALE)
+		return material
+	var base := material as BaseMaterial3D
+	if base == null:
+		return material
+	if not base.use_fov_override:
+		if not _projections.has(base):
+			_projections[base] = _with_projection(base.duplicate() as BaseMaterial3D)
+		base = _projections[base]
+	base.fov_override = _camera.fov
+	return base
+
+
+func _with_projection(material: BaseMaterial3D) -> BaseMaterial3D:
+	material.use_fov_override = true
+	material.use_z_clip_scale = true
+	material.z_clip_scale = DEPTH_SCALE
+	return material
 
 
 func reset_chips_bag() -> void:
@@ -651,8 +582,12 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_animation):
 		return
-	_update_lighting(delta)
+	_follow_host()
+	if _camera.fov != _projected_fov:
+		_project_model()
 	_update_run(delta)
+	if _throwing:
+		_update_throw()
 	if _animation.current_animation == &"phone_scroll" and not _phone_ui:
 		var progress := _animation.current_animation_position / _animation.current_animation_length
 		if _animation.get_playing_speed() < 0.0:
@@ -687,7 +622,9 @@ func _apply_bag_state() -> void:
 
 func _on_animation_finished(animation_name: StringName) -> void:
 	if animation_name == THROW_CLIP:
-		# The owner removes the inventory instance and equips hands.
+		var held_item := _model.find_child("held_item", true, false) as Node3D
+		if held_item != null:
+			held_item.hide()
 		_throwing = false
 		throw_finished.emit(_item)
 	elif animation_name == &"open":
@@ -696,6 +633,8 @@ func _on_animation_finished(animation_name: StringName) -> void:
 		_animation.play(&"use", 0.06)
 	elif animation_name == &"use" and _item.begins_with("phone_"):
 		_feed.open_on(_model.find_child("phone_screen", true, false))
+		# The feed swaps in its own screen shader.
+		_project_model()
 		_animation.play(&"phone_read", 0.08)
 	elif animation_name in [&"phone_scroll", &"touch/swipe", &"touch/tap"]:
 		if not _phone_ui:

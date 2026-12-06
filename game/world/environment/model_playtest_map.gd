@@ -6,6 +6,7 @@ const ASSETS := "res://game/world/environment/playtest_assets/"
 const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
+const SUN_OCCLUDER_LAYER := 1 << 1
 const BATCH_CELL_SIZE := 32.0
 const GRASS_ISLAND_RADIUS := 6.9
 const GRASS_ISLAND_Y := 0.386
@@ -214,6 +215,8 @@ func _home() -> void:
 			mesh.hide()
 		elif label.begins_with("Piso") or label.begins_with("Fachada") or label.begins_with("Muro") or label.begins_with("Escalón"):
 			mesh.create_trimesh_collision()
+		elif label.begins_with("Cubierta"):
+			_add_sun_occluder(mesh)
 	var furniture := $House/Furniture as Node3D
 	for child in furniture.get_children():
 		if child.name not in [&"Desk", &"Bed", &"ConsoleStand"]:
@@ -256,6 +259,10 @@ func _shop(shop: Node3D, model: String, at: Vector3, width: float) -> void:
 		if child is Label3D:
 			child.hide()
 	var facade := _model(shop, model, Vector3(0, 0, -4.78), width)
+	for mesh: MeshInstance3D in facade.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if label.begins_with("Cubierta") or label.begins_with("Fachada") or label.begins_with("Muro"):
+			_add_sun_occluder(mesh)
 	var door := shop.get_node("Door") as Node3D
 	door.position.z = facade.position.z + 4.5
 
@@ -294,6 +301,8 @@ func _office(office: Node3D, model: String, at: Vector3, angle: float, enterpris
 				stair_faces.append_array(_stair_quad(stairs, stairs.end.z, stairs.end.z + STAIR_FLOOR_GAP, edge, edge))
 		elif label.begins_with("Piso") or label.begins_with("Entrepiso") or label.begins_with("Losa") or label.begins_with("Muro") or label.begins_with("Fachada") or label.begins_with("Vidrio") or label.begins_with("Baranda") or label.begins_with("Paneles de vidrio") or label.begins_with("Rellano") or label.begins_with("Voladizo") or label.contains("Vidrio móvil"):
 			mesh.create_trimesh_collision()
+		elif label.begins_with("Cubierta") or label.begins_with("Techo desmontable"):
+			_add_sun_occluder(mesh)
 	var collision := CollisionShape3D.new()
 	var surface := ConcavePolygonShape3D.new()
 	surface.set_faces(stair_faces)
@@ -303,6 +312,18 @@ func _office(office: Node3D, model: String, at: Vector3, angle: float, enterpris
 	stairs_body.add_child(collision)
 	building.add_child(stairs_body)
 	_align_office_gameplay(office, enterprise)
+
+
+func _add_sun_occluder(mesh: MeshInstance3D) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = SUN_OCCLUDER_LAYER
+	body.collision_mask = 0
+	var collision := CollisionShape3D.new()
+	var surface := mesh.mesh.create_trimesh_shape()
+	surface.backface_collision = true
+	collision.shape = surface
+	body.add_child(collision)
+	mesh.add_child(body)
 
 
 func _stair_quad(bounds: AABB, z0: float, z1: float, y0: float, y1: float) -> PackedVector3Array:

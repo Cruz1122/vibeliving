@@ -37,6 +37,8 @@ The game concept includes:
 
 ## Development workflow
 
+On Linux, run `tools/run_game.sh` for the main scene or `tools/run_game.sh res://game/app/model_playtest.tscn` for the 3D test yard. The launcher selects the discrete NVIDIA GPU by default. Set `VIBELIVING_GPU=intel` to let Godot use the system's default graphics adapter.
+
 - **Default working and integration branch:** `dev`. Stable release integration branch: `main`.
 - Always create short-lived branches off `dev` (for example `feat/<issue>-description` or `fix/<issue>-description`) and open Pull Requests targeting **`dev`** for Code Owner review and CI checks.
 - Run local structure validation before opening a Pull Request:

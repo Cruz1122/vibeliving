@@ -72,6 +72,7 @@ func _test_chips(flow: Node, ui: Node) -> void:
 			_check(flow._inventory.count_owned(&"papas") == 1, "the packet stays owned during the throw")
 			_check(hud.get_quick_slot_count(&"papas") == 1, "the HUD count stays one during the throw")
 	_check(animation.get_animation(view.THROW_CLIP).length > 0.3, "the throw clip has a visible duration")
+	_check_item_flight(view, animation)
 	animation.advance(animation.get_animation(view.THROW_CLIP).length + 0.03)
 	_check(flow._inventory.count_owned(&"papas") == 0, "the empty packet leaves the inventory after the throw")
 	_check(hud.get_quick_slot_count(&"papas") == 0, "the HUD count drops after the throw")
@@ -92,10 +93,28 @@ func _test_speedmin(flow: Node, ui: Node) -> void:
 	_check(animation.current_animation == view.THROW_CLIP, "finishing the can starts the throw")
 	_check(flow._inventory.count_owned(&"speedmin") == 1, "the can stays owned during the throw")
 	_check(hud.get_quick_slot_count(&"speedmin") == 1, "the HUD keeps the can during the throw")
+	_check_item_flight(view, animation)
 	animation.advance(animation.get_animation(view.THROW_CLIP).length + 0.03)
 	_check(flow._inventory.count_owned(&"speedmin") == 0, "the empty can leaves the inventory after the throw")
 	_check(hud.get_quick_slot_count(&"speedmin") == 0, "the HUD drops the can after the throw")
 	_check(view.get_equipped_item() == &"hands", "the viewmodel returns to hands after the can")
+
+
+func _check_item_flight(view: CanvasLayer, animation: AnimationPlayer) -> void:
+	var item := view.find_child("held_item", true, false) as Node3D
+	animation.seek(view.THROW_RELEASE - 0.02, true)
+	view._process(0.0)
+	_check(not item.top_level, "the item stays in the hand through the wind-up")
+	animation.seek(view.THROW_RELEASE, true)
+	view._process(0.0)
+	var released := item.global_transform
+	_check(item.top_level, "the item leaves the wrist at release")
+	animation.seek(view.THROW_RELEASE + 0.25, true)
+	view._process(0.0)
+	_check(item.global_position.distance_to(released.origin) > 0.5, "the item travels after release")
+	_check(not item.global_basis.is_equal_approx(released.basis), "the item tumbles after release")
+	_check(item.global_basis.get_scale().is_equal_approx(released.basis.get_scale()),
+		"the item keeps its size in flight")
 
 
 func _test_pause_during_throw(flow: Node, ui: Node) -> void:
@@ -131,7 +150,7 @@ func _test_slot_switch_during_throw(flow: Node, ui: Node) -> void:
 	_check(not view.is_throwing(), "selecting a slot ends the throw")
 	_check(flow._inventory.count_owned(&"papas") == 1, "only the empty packet is discarded")
 	_check(view.get_equipped_item() == &"potato_chips", "the second packet is equipped")
-	var model := view.get_node("Display/Viewport/ModelMount").get_child(0)
+	var model := view.get_node("Rig/ModelMount").get_child(0)
 	_check(model.find_child("bag_seal").visible, "the second packet is sealed")
 
 
@@ -148,7 +167,7 @@ func _reach_empty_chips_throw(hud: Control, view: CanvasLayer) -> AnimationPlaye
 
 
 func _animation(view: CanvasLayer) -> AnimationPlayer:
-	var mount := view.get_node("Display/Viewport/ModelMount")
+	var mount := view.get_node("Rig/ModelMount")
 	return mount.get_child(0).find_child("AnimationPlayer", true, false) as AnimationPlayer
 
 

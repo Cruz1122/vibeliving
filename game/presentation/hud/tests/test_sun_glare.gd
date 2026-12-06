@@ -78,9 +78,11 @@ func _run() -> void:
 	stage.add_child(wall)
 	await physics_frame
 	await physics_frame
-	glare.update_sun(camera, sun, warm, 1.25, false, 0.2, true)
+	glare.update_sun(camera, sun, warm, 1.25, false, 1.0 / 60.0)
 	_check(glare.is_occluded(), "a wall in front of the sun is detected")
 	_check(glare.get_target_strength() == 0.0, "the glare is off behind a wall")
+	_check(not (glare.get_node("Glow") as ColorRect).visible,
+		"crossing behind a wall hides an already visible flash in one update")
 
 	# Interior gate: a room blocks the glare even if the ray would escape.
 	glare.update_sun(camera, sun, warm, 1.25, true, 0.2, true)

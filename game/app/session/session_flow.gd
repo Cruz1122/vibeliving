@@ -247,7 +247,6 @@ func _process(delta: float) -> void:
 		_viewmodel.set_running(running)
 	if is_instance_valid(_player):
 		_player.set_run_fov_active(running)
-	_sync_player_lighting()
 	_sync_sun_glare(delta)
 	if _scrolltok:
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta)
@@ -468,14 +467,6 @@ func _bind_day_night_clock() -> void:
 				_day_night_cycle = node
 			node.bind_clock(session.clock)
 			return
-
-
-## The viewmodel renders in its own World3D, so it cannot see the world sun or
-## ambient. Copy them every frame; the viewmodel blends the 2 Hz sky steps.
-func _sync_player_lighting() -> void:
-	if not is_instance_valid(_viewmodel) or not is_instance_valid(_day_night):
-		return
-	_viewmodel.follow_visual_profile(_day_night)
 
 
 ## The glare reads the same sky uniforms that draw the sun disk, so its screen

@@ -1,14 +1,13 @@
 extends SceneTree
-## Moves the first-person hands/items with the world sun, moon and ambient.
-## The viewmodel renders in a private World3D (transparent SubViewport), so it
-## cannot inherit the shared profile's lighting by itself. This test proves the
-## values are copied and that a night frame is at least 30 % darker.
+## The hands and held items are world meshes: they live in the host camera's
+## World3D with no private light, environment or viewport, so the renderer
+## lights and shadows them like any other mesh. Their materials carry the
+## viewmodel projection (own FOV, squeezed depth) instead of a separate depth
+## buffer. Rendered proof: res://tests/integration/capture_viewmodel_lighting.gd.
 ## Run: godot --headless --path . -s res://game/world/first_person/tests/test_viewmodel_lighting.gd
 
-const PROFILE_PATH := "res://game/world/visuals/vibeliving_visual_profile.tscn"
 const VIEWMODEL_PATH := "res://game/world/first_person/viewmodel.tscn"
-const LUMINANCE_DROP := 0.30
-const BLEND_FRAMES := 240
+const PHONE_FOV := 40.0
 
 var _failures: Array[String] = []
 
@@ -18,119 +17,123 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var profile := (load(PROFILE_PATH) as PackedScene).instantiate()
-	root.add_child(profile)
-	var host := Node3D.new()
+	var host := Camera3D.new()
+	host.current = true
 	root.add_child(host)
-	var viewmodel := (load(VIEWMODEL_PATH) as PackedScene).instantiate()
+	host.position = Vector3(3.0, 1.6, -2.0)
+	host.rotation = Vector3(-0.2, 0.7, 0.0)
+	var viewmodel := (load(VIEWMODEL_PATH) as PackedScene).instantiate() as CanvasLayer
 	host.add_child(viewmodel)
 	await process_frame
 	await process_frame
 
-	var cycle := profile.get_node("DayNightCycle")
-	_check(viewmodel.follow_visual_profile(profile, true), "the viewmodel follows the visual profile")
-	cycle.set_time_of_day(12.0)
-	_check(viewmodel.follow_visual_profile(profile, true), "the noon profile is readable")
-	var noon: Dictionary = viewmodel.get_lighting_state()
-	var noon_sun := profile.get_node("DayNightCycle/Sun") as DirectionalLight3D
-	var noon_sun_energy := noon_sun.light_energy
-	var noon_sun_visible := noon_sun.visible
-	cycle.set_time_of_day(0.0)
-	_check(viewmodel.follow_visual_profile(profile, true), "the night profile is readable")
-	var night: Dictionary = viewmodel.get_lighting_state()
+	_check(viewmodel.find_children("*", "Viewport", true, false).is_empty(),
+		"no private viewport: the viewmodel draws in the world pass")
+	_check(viewmodel.find_children("*", "Light3D", true, false).is_empty(),
+		"no private light: only world lights reach the hands")
+	_check(viewmodel.find_children("*", "WorldEnvironment", true, false).is_empty(),
+		"no private environment competes with the world one")
+	var camera: Camera3D = viewmodel.get_display_camera()
+	_check(host.is_current() and not camera.is_current(), "the display camera never takes over rendering")
 
-	var night_moon := profile.get_node("DayNightCycle/Moon") as DirectionalLight3D
-	_check(noon_sun_visible and noon_sun_energy >= 1.0,
-		"noon keeps the sun on (energy %.2f)" % noon_sun_energy)
-	_check(night_moon.visible and night_moon.light_energy > 0.0,
-		"night turns the moon on (energy %.2f)" % night_moon.light_energy)
-
-	_check(float(noon[&"energy"]) > 1.0,
-		"noon light is the warm sun (energy %.2f)" % noon[&"energy"])
-	_check(float(night[&"energy"]) <= 0.35,
-		"night light is the dim moon (energy %.2f)" % night[&"energy"])
-	_check((night[&"color"] as Color).b > (night[&"color"] as Color).r,
-		"night light is moon blue")
-	_check(float(night[&"ambient_energy"]) <= float(noon[&"ambient_energy"]) * 0.5,
-		"night ambient is darker (%.2f vs %.2f)" % [night[&"ambient_energy"], noon[&"ambient_energy"]])
-	_check(float(night[&"exposure"]) < float(noon[&"exposure"]),
-		"the world exposure is copied (%.2f vS %.2f)" % [night[&"exposure"], noon[&"exposure"]])
-
-	var key := viewmodel.get_node("Display/Viewport/KeyLight") as DirectionalLight3D
-	var environment := (viewmodel.get_node("Display/Viewport/Lighting") as WorldEnvironment).environment
-	_check(is_equal_approx(key.light_energy, float(night[&"energy"])),
-		"the viewmodel KeyLight is written")
-	_check(environment.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR,
-		"the viewmodel ambient is an explicit color")
-	_check(is_equal_approx(environment.ambient_light_energy, float(night[&"ambient_energy"])),
-		"the viewmodel ambient energy is written")
-	_check(is_equal_approx(environment.tonemap_exposure, float(night[&"exposure"])),
-		"the viewmodel exposure is written")
-
-	var normal := Vector3(0.25, 1.0, 0.25).normalized()
-	var noon_luminance := _illumination(noon, normal)
-	var night_luminance := _illumination(night, normal)
-	_check(noon_luminance > 0.2, "the noon hands receive real light (%.3f)" % noon_luminance)
-	_check(night_luminance <= noon_luminance * (1.0 - LUMINANCE_DROP),
-		"the night hands are at least %.0f%% darker (%.3f vs %.3f)" % [
-			LUMINANCE_DROP * 100.0, night_luminance, noon_luminance])
-
-	# A live sky step must not pop: one process frame moves partway, and the
-	# blend settles exactly on the target after the smoothing window.
-	cycle.set_time_of_day(12.0)
-	viewmodel.follow_visual_profile(profile, true)
-	cycle.set_time_of_day(0.0)
-	viewmodel.follow_visual_profile(profile)
+	var mount := viewmodel.get_node("Rig/ModelMount") as Node3D
+	_check(mount.global_transform.is_equal_approx(host.global_transform),
+		"the mount starts at the host camera pose")
+	host.position += Vector3(-1.5, 0.2, 4.0)
+	host.rotation.y += 1.1
 	viewmodel._process(1.0 / 60.0)
-	var mid: Dictionary = viewmodel.get_lighting_state()
-	_check(float(mid[&"energy"]) < float(noon[&"energy"]) and float(mid[&"energy"]) > float(night[&"energy"]),
-		"the first frame blends instead of snapping (energy %.2f)" % mid[&"energy"])
-	for index in BLEND_FRAMES:
-		viewmodel._process(1.0 / 60.0)
-	var settled: Dictionary = viewmodel.get_lighting_state()
-	_check(absf(float(settled[&"energy"]) - float(night[&"energy"])) < 0.0005,
-		"the blend settles on the night energy (%.4f)" % settled[&"energy"])
+	_check(mount.global_transform.is_equal_approx(host.global_transform),
+		"the mount follows the moving host camera")
 
-	_audit_items_are_lit(viewmodel)
+	for item: StringName in viewmodel.MODELS:
+		viewmodel.equip(item)
+		_audit_projection(viewmodel, item, camera.fov)
+	var source := _first_material(viewmodel.MODELS[&"hands"].instantiate())
+	_check(source != null and not source.use_fov_override,
+		"the imported hand material is not mutated")
+
+	camera.fov = PHONE_FOV
+	viewmodel._process(1.0 / 60.0)
+	_audit_projection(viewmodel, viewmodel.get_equipped_item(), PHONE_FOV)
+
+	viewmodel.hide()
+	_check(not mount.is_visible_in_tree(), "a hidden viewmodel leaves the world pass")
+	viewmodel.show()
+	_check(mount.is_visible_in_tree(), "a shown viewmodel returns to the world pass")
+
+	await _check_phone_focus(viewmodel, host)
 
 	if _failures.is_empty():
-		print("[test_viewmodel_lighting] PASS: sun/moon/ambient reach the hands and items; night is >=30% darker.")
+		print("[test_viewmodel_lighting] PASS: world meshes in the host World3D with the viewmodel projection.")
 		quit(0)
 		return
 	for failure in _failures:
-		print("[test_viewmodel_lighting] FAIL: %s" % failure)
+		printerr("[test_viewmodel_lighting] FAIL: %s" % failure)
+	quit(1)
 
 
-## Same Lambert+ambient term the renderer uses for a lit surface, so the test
-## can prove a relative luminance drop without reading headless pixels.
-func _illumination(state: Dictionary, normal: Vector3) -> float:
-	var direction: Vector3 = state[&"direction"]
-	var color: Color = state[&"color"]
-	var ambient: Color = state[&"ambient_color"]
-	var direct := color.get_luminance() * float(state[&"energy"]) * maxf(normal.dot(direction), 0.0)
-	var bounce := ambient.get_luminance() * float(state[&"ambient_energy"])
-	return (direct + bounce) * float(state[&"exposure"])
+func _audit_projection(viewmodel: CanvasLayer, item: StringName, fov: float) -> void:
+	var mount := viewmodel.get_node("Rig/ModelMount") as Node3D
+	var model := mount.get_child(0) as Node3D
+	_check(model.get_world_3d() == (viewmodel.get_parent() as Node3D).get_world_3d(),
+		"%s lives in the host World3D" % item)
+	var surfaces := 0
+	for geometry: GeometryInstance3D in model.find_children("*", "GeometryInstance3D", true, false):
+		_check(geometry.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			"%s/%s casts no world shadow" % [item, geometry.name])
+		var mesh := geometry as MeshInstance3D
+		if mesh == null or mesh.mesh == null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			surfaces += 1
+			var material := mesh.get_active_material(surface) as BaseMaterial3D
+			_check(material != null and material.use_fov_override and is_equal_approx(material.fov_override, fov)
+				and material.use_z_clip_scale and material.z_clip_scale < 1.0,
+				"%s/%s surface %d uses the viewmodel projection at %.1f deg" % [item, mesh.name, surface, fov])
+	_check(surfaces > 0, "%s has projected surfaces" % item)
 
 
-func _audit_items_are_lit(viewmodel: Node) -> void:
-	var models: Dictionary = viewmodel.MODELS
-	_check(models.size() >= 10, "the audit covers every viewmodel item (got %d)" % models.size())
-	for item: StringName in models:
-		var model := (models[item] as PackedScene).instantiate()
-		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-			# The phone display is a UI texture by design; its body must be lit.
-			if mesh.name == &"phone_screen":
-				continue
-			if mesh.mesh == null:
-				continue
-			for surface in mesh.mesh.get_surface_count():
-				var material: Material = mesh.get_active_material(surface)
-				if material == null:
-					material = mesh.mesh.surface_get_material(surface)
-				if material is BaseMaterial3D:
-					_check((material as BaseMaterial3D).shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED,
-						"%s surface %s is lit" % [item, mesh.name])
-		model.free()
+func _check_phone_focus(viewmodel: CanvasLayer, host: Camera3D) -> void:
+	var texture := ImageTexture.create_from_image(Image.create(4, 8, false, Image.FORMAT_RGB8))
+	var screen: MeshInstance3D = viewmodel.show_phone_ui(&"phone_tier2", texture)
+	var ui := screen.material_override as BaseMaterial3D
+	_check(ui != null and ui.use_fov_override and ui.use_z_clip_scale, "the phone UI display keeps the viewmodel projection")
+	var camera: Camera3D = viewmodel.get_display_camera()
+	var mount := viewmodel.get_node("Rig/ModelMount") as Node3D
+	var held := mount.global_transform.affine_inverse() * screen.global_transform
+	viewmodel.set_phone_focus(screen, 1.0, false)
+	_check(camera.global_transform.is_equal_approx(host.global_transform),
+		"the eye stays at the host camera while the phone comes closer")
+	_check((mount.global_transform.affine_inverse() * screen.global_transform).is_equal_approx(held),
+		"the focus moves the whole mount, not the phone inside it")
+	var size := camera.get_viewport().get_visible_rect().size
+	var center := camera.unproject_position(screen.global_transform * screen.get_aabb().get_center())
+	_check(center.distance_to(size * 0.5) < size.y * 0.02,
+		"the focused screen sits at the view center (%.1f px off)" % center.distance_to(size * 0.5))
+	var to_screen := (screen.global_transform * screen.get_aabb().get_center()).distance_to(host.global_position)
+	_check(to_screen > 0.05, "the focused screen stays beyond the world near plane (%.3f m)" % to_screen)
+	var mask := viewmodel.get_node("PhoneFocusMask") as ColorRect
+	var parameters := mask.material as ShaderMaterial
+	var aperture := Rect2(parameters.get_shader_parameter(&"screen_min"),
+		(parameters.get_shader_parameter(&"screen_max") as Vector2) - (parameters.get_shader_parameter(&"screen_min") as Vector2))
+	_check(mask.visible and aperture.has_point(Vector2(0.5, 0.5)) and aperture.size.y > 0.8,
+		"the focus mask opens around the screen (%s)" % aperture)
+	viewmodel.set_phone_focus(null, 0.0, false)
+	_check(not mask.visible, "releasing the focus hides the mask")
+	_check((host.global_transform.affine_inverse() * mount.global_transform).origin.length() < 0.02,
+		"releasing the focus returns the mount to the hands pose")
+	viewmodel.lower_phone_ui(screen)
+	await process_frame
+
+
+func _first_material(model: Node) -> BaseMaterial3D:
+	var material: BaseMaterial3D = null
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh != null and mesh.mesh.get_surface_count() > 0:
+			material = mesh.mesh.surface_get_material(0) as BaseMaterial3D
+			break
+	model.free()
+	return material
 
 
 func _check(condition: bool, label: String) -> void:

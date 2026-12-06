@@ -12,7 +12,7 @@ La primera vez que usas las papas, la bolsa se deforma al tirar del sello y se a
 
 Instancia [`viewmodel.tscn`](viewmodel.tscn) bajo la cámara del jugador. Desde el controlador de inventario, llama a `equip(&"phone_tier2")` y a `use_equipped()` desde la acción que corresponda. `equip(&"hands")` vuelve a las manos vacías. Configura `long_sleeves` según el atuendo del jugador. Los identificadores de los objetos coinciden con los nombres de los archivos en [`models/`](models/).
 
-El visor vive en su propio `World3D` transparente, así que no hereda la luz del mundo. En la partida, `session_flow.gd` llama cada frame a `follow_visual_profile(profile)`: el visor copia la dirección, el color y la energía del sol o de la luna activos, además del ambiente y la exposición del `WorldEnvironment`. El cambio se mezcla con una exponencial para que los pasos de 2 Hz del cielo no se noten; una llamada con `immediate = true` fija los valores de golpe (tests y capturas). `get_lighting_state()` devuelve los valores efectivos para verificar la respuesta.
+El `Rig` sigue a la cámara del jugador. Las manos y los objetos se dibujan en el mismo `World3D` que el escenario y reciben sus luces, sombras y ambiente. Las copias de los materiales usan `fov_override` para conservar el encuadre en primera persona y `z_clip_scale = 0.3` para mantener las manos delante de las paredes cercanas. El visor recibe sombras y deja la proyección de sombras al escenario y a los personajes del mundo.
 
 Al correr, `fps_controller.gd` interpola el FOV configurado hasta `1.10×` y vuelve al soltar la tecla; `set_run_fov_active()` recibe la misma decisión que `set_running()` del visor. Las manos reproducen `locomotion/run`, un clip generado desde `idle` con 13 claves, vaivén alterno y un muelle amortiguado en el montaje para que el arranque y la parada no salten. Los objetos que no son manos solo balancean el montaje.
 
@@ -20,4 +20,4 @@ El resplandor solar de [`../../presentation/hud/sun_glare.tscn`](../../presentat
 
 Para el uso sostenido, llama a `use_equipped(true)` al presionar la acción y a `release_use()` al soltarla. Con el celular levantado, llama a `scroll_phone()` para avanzar el feed, a `scroll_phone(false)` para volver al video anterior y a `use_equipped()` para cerrarlo.
 
-Cada `.blend` incluye una cámara y las pistas `equip`, `idle` y `use`. En el Editor NLA, activa la pista correspondiente en ambas muñecas y en los elementos animados del objeto para previsualizarla. Los `.glb` contienen los mismos clips para Godot. El visor usa su propio búfer de profundidad para que una pared cercana no atraviese las manos.
+Cada `.blend` incluye una cámara y las pistas `equip`, `idle` y `use`. En el Editor NLA, activa la pista correspondiente en ambas muñecas y en los elementos animados del objeto para previsualizarla. Los `.glb` contienen los mismos clips para Godot.

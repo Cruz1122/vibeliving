@@ -33,10 +33,9 @@ func _run() -> void:
 
 	var expected: String = await _aim(app, &"computer")
 	_check(reticle.is_focused(), "aiming at the computer focuses the reticle")
-	_check(reticle.get_prompt_text() == expected, "the reticle shows the focused prompt text")
-	_check(reticle.is_label_visible(), "the focused prompt label is visible")
+	_check(not reticle.is_label_visible(), "the focus ring hides the duplicate upper prompt")
 	var prompt: Label = ui.get_node("InteractionPrompt")
-	_check(prompt.visible and prompt.text == "E · %s" % expected, "the existing center prompt keeps working")
+	_check(prompt.visible and prompt.text == "E · %s" % expected, "the lower prompt keeps the interaction key")
 
 	var player: CharacterBody3D = app.world_mount.get_node("FpsController")
 	_check(player.try_interact(), "the focused computer opens its screen")
