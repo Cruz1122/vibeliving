@@ -6,10 +6,12 @@ import contextlib
 import io
 import os
 from pathlib import Path
+import re
 import stat
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -347,6 +349,264 @@ class ValidateGodotRegressionTests(unittest.TestCase):
                 "String formatting error",
                 by_target["res://game/mod/tests/test_false_green.gd"].reason,
             )
+
+    def test_dummy_audio_driver_leak_is_ignored_when_exit_code_is_zero(self) -> None:
+        leak_lines = [
+            "ERROR: 3 resources still in use at exit (run with --verbose for details).",
+            "ERROR: 1 resources still in use at exit.",
+        ]
+        for leak in leak_lines:
+            with self.subTest(leak=leak), tempfile.TemporaryDirectory() as tmp:
+                project = _scaffold_temp_project(Path(tmp))
+                fake_godot = _make_executable(
+                    Path(tmp) / "fake_godot.py",
+                    f"""
+                    #!/usr/bin/env python3
+                    print({leak!r})
+                    raise SystemExit(0)
+                    """,
+                )
+                passed, results = validate_godot.validate_project(
+                    godot_bin=str(fake_godot),
+                    project_root=project,
+                )
+                self.assertTrue(passed, [r.reason for r in results if not r.passed])
+                test_result = next(r for r in results if r.kind == "test")
+                self.assertIn("ignored headless dummy-audio leak", test_result.reason)
+                self.assertIn(leak, test_result.reason)
+
+    def test_audio_leak_does_not_hide_a_real_error_or_a_nonzero_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys
+                print("ERROR: 3 resources still in use at exit (run with --verbose for details).")
+                if "-s" in sys.argv:
+                    print("ERROR: String formatting error: unsupported format character.")
+                    sys.exit(0)
+                sys.exit(1)
+                """,
+            )
+            passed, results = validate_godot.validate_project(
+                godot_bin=str(fake_godot),
+                project_root=project,
+            )
+            self.assertFalse(passed)
+            by_kind = {r.kind: r for r in results}
+            self.assertIn("exit code 1", by_kind["import"].reason)
+            self.assertIn("exit code 1", by_kind["scene"].reason)
+            self.assertIn("String formatting error", by_kind["test"].reason)
+            self.assertNotIn("dummy-audio", by_kind["test"].reason)
+
+    def test_unrelated_resource_wording_still_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys
+                if "-s" in sys.argv:
+                    print("ERROR: resources still in use at exit while saving the player.")
+                sys.exit(0)
+                """,
+            )
+            passed, results = validate_godot.validate_project(
+                godot_bin=str(fake_godot),
+                project_root=project,
+            )
+            self.assertFalse(passed)
+            test_result = next(r for r in results if r.kind == "test")
+            self.assertIn("resources still in use at exit while saving", test_result.reason)
+
+    def test_shards_partition_scenes_and_tests_without_overlap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            (project / "game" / "mod" / "extra_scene.tscn").write_text(
+                '[gd_scene format=3]\n\n[node name="Root" type="Node"]\n',
+                encoding="utf-8",
+            )
+            tests_dir = project / "game" / "mod" / "tests"
+            for name in ("test_a.gd", "test_b.gd"):
+                (tests_dir / name).write_text(
+                    "extends SceneTree\nfunc _initialize() -> void:\n\tquit(0)\n",
+                    encoding="utf-8",
+                )
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys
+                sys.exit(0)
+                """,
+            )
+
+            def targets(part: int) -> list[str]:
+                _passed, results = validate_godot.validate_project(
+                    godot_bin=str(fake_godot),
+                    project_root=project,
+                    shard=(part, 2),
+                    skip_import=True,
+                )
+                return [r.target for r in results]
+
+            first = targets(0)
+            second = targets(1)
+            self.assertEqual(set(first) & set(second), set())
+            self.assertEqual(
+                set(first + second),
+                {
+                    "res://game/mod/extra_scene.tscn",
+                    "res://game/mod/ok_scene.tscn",
+                    "res://game/mod/tests/test_a.gd",
+                    "res://game/mod/tests/test_b.gd",
+                    "res://game/mod/tests/test_ok.gd",
+                },
+            )
+            self.assertTrue(all(not target.endswith("project.godot") for target in first + second))
+
+    def test_parallel_jobs_overlap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            tests_dir = project / "game" / "mod" / "tests"
+            for name in ("test_a.gd", "test_b.gd", "test_c.gd"):
+                (tests_dir / name).write_text("extends SceneTree\n", encoding="utf-8")
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys, time
+                if "-s" in sys.argv:
+                    time.sleep(0.4)
+                sys.exit(0)
+                """,
+            )
+            started = time.perf_counter()
+            passed, results = validate_godot.validate_project(
+                godot_bin=str(fake_godot),
+                project_root=project,
+                jobs=4,
+                skip_import=True,
+            )
+            elapsed = time.perf_counter() - started
+            self.assertTrue(passed, [r.reason for r in results if not r.passed])
+            self.assertEqual(sum(1 for r in results if r.kind == "test"), 4)
+            # Four 0.4s tests in series take more than 1.6s. Overlapping them must not.
+            self.assertLess(elapsed, 1.2, f"parallel run took {elapsed:.2f}s")
+
+    def test_parallel_jobs_honor_the_timeout_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            tests_dir = project / "game" / "mod" / "tests"
+            for name in ("test_hang_a.gd", "test_hang_b.gd", "test_hang_c.gd"):
+                (tests_dir / name).write_text("extends SceneTree\n", encoding="utf-8")
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import time
+                time.sleep(5.0)
+                raise SystemExit(0)
+                """,
+            )
+            passed, results = validate_godot.validate_project(
+                godot_bin=str(fake_godot),
+                project_root=project,
+                jobs=2,
+                test_timeout=0.3,
+                scene_timeout=0.3,
+                max_timeouts=1,
+                skip_import=True,
+            )
+            self.assertFalse(passed)
+            timeouts = [r for r in results if r.reason.startswith("TIMEOUT")]
+            not_run = [r for r in results if r.reason.startswith("NOT RUN")]
+            # Two workers start two processes, then the budget stops the rest.
+            self.assertEqual(len(timeouts), 2, [r.reason for r in results])
+            self.assertEqual(len(not_run), len(results) - 2)
+
+    def test_shard_flag_rejects_out_of_range(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys
+                sys.exit(0)
+                """,
+            )
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                code = validate_godot.main(
+                    ["--godot", str(fake_godot), "--project-root", str(project), "--shard", "4/4"]
+                )
+            self.assertEqual(code, 2)
+            self.assertIn("out of range", err.getvalue())
+
+    def test_kind_and_under_select_a_slice_and_reject_an_empty_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            (project / "game" / "mod" / "extra_scene.tscn").write_text(
+                '[gd_scene format=3]\n\n[node name="Root" type="Node"]\n',
+                encoding="utf-8",
+            )
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys
+                sys.exit(0)
+                """,
+            )
+            passed, results = validate_godot.validate_project(
+                godot_bin=str(fake_godot),
+                project_root=project,
+                kinds=frozenset({"test"}),
+                under=("game/mod/tests",),
+                skip_import=True,
+            )
+            self.assertTrue(passed, [r.reason for r in results if not r.passed])
+            self.assertEqual([r.kind for r in results], ["test"])
+            self.assertEqual(results[0].target, "res://game/mod/tests/test_ok.gd")
+
+            missed, missed_results = validate_godot.validate_project(
+                godot_bin=str(fake_godot),
+                project_root=project,
+                kinds=frozenset({"scene"}),
+                under=("game/does-not-exist",),
+                skip_import=True,
+            )
+            self.assertFalse(missed)
+            self.assertIn("No scene matched the selection", missed_results[0].reason)
+
+    def test_ci_jobs_cover_every_scene_and_test_once(self) -> None:
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        slices = re.findall(r"^\s+- name: (.+)\n\s+args: (.+)$", workflow, re.MULTILINE)
+        self.assertGreaterEqual(len(slices), 4, slices)
+        parsed = []
+        for name, args in slices:
+            namespace = validate_godot.build_arg_parser().parse_args(args.split())
+            kinds = {"scene", "test"} if namespace.kind == "all" else {namespace.kind}
+            parsed.append((name, kinds, tuple(namespace.under), tuple(namespace.exclude_under)))
+
+        def owners(kind: str, res_path: str) -> list[str]:
+            return [
+                name
+                for name, kinds, under, exclude in parsed
+                if kind in kinds and validate_godot.path_is_selected(res_path, under, exclude)
+            ]
+
+        project = ROOT
+        for scene in validate_godot.find_scenes(project):
+            res_path = validate_godot.to_res_path(scene, project)
+            self.assertEqual(owners("scene", res_path), ["Scene smokes"], res_path)
+        for test in validate_godot.find_test_scripts(project):
+            res_path = validate_godot.to_res_path(test, project)
+            found = owners("test", res_path)
+            self.assertEqual(len(found), 1, f"{res_path} -> {found}")
 
 
 if __name__ == "__main__":
