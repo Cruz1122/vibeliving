@@ -5,6 +5,7 @@ extends SceneTree
 ## - ASE-014: every phrase records exact `word_length` (`keyword.length()`) and `vocabulary_level` (1..5),
 ##   and `difficulty_vocabulary_table.tres` binds contract difficulty 1..5 to monotonically non-decreasing
 ##   vocabulary bands where difficulty 5 selects strictly harder phrases than difficulty 1.
+## - ASE-015: every difficulty tier 1..5 matches at least 3 acquisition phrases.
 ## - CON-012: all 31 contracts across `freelancer/`, `startup/`, and `enterprise/` explicitly declare
 ##   `eligibility = &"none"`.
 ##
@@ -35,7 +36,8 @@ const CONTRACT_STAGE_DIRS: Dictionary = {
 	},
 }
 
-const EXPECTED_PHRASE_COUNT: int = 19
+const EXPECTED_PHRASE_COUNT: int = 23
+const MIN_ACQUISITION_PHRASES_PER_DIFFICULTY: int = 3
 const EXPECTED_TOTAL_CONTRACTS: int = 31
 const EXPECTED_DIFFICULTY_TIERS: int = 5
 const MIN_VOCAB_LEVEL: int = 1
@@ -73,7 +75,7 @@ func _validate_phrases() -> AserradorPhraseBankData:
 
 	_check(
 		bank.phrases.size() == EXPECTED_PHRASE_COUNT,
-		"phrase bank preserves exact count (%d phrases, no new phrases added; found %d)"
+		"phrase bank has the expanded count (%d phrases; found %d)"
 			% [EXPECTED_PHRASE_COUNT, bank.phrases.size()]
 	)
 
@@ -209,7 +211,7 @@ func _validate_difficulty_table(bank: AserradorPhraseBankData) -> Dictionary:
 		if bank != null:
 			var matched_by_vocab: Array[AserradorPhraseData] = []
 			var matched_full: Array[AserradorPhraseData] = []
-			var has_acquisition := false
+			var acquisition_count: int = 0
 			for phrase: AserradorPhraseData in bank.phrases:
 				if phrase == null:
 					continue
@@ -221,7 +223,13 @@ func _validate_difficulty_table(bank: AserradorPhraseBankData) -> Dictionary:
 					matched_by_vocab.append(phrase)
 					if phrase.word_length >= tier.min_word_length and phrase.word_length <= tier.max_word_length:
 						matched_full.append(phrase)
-						has_acquisition = has_acquisition or phrase.meeting_subcontext == &"acquisition"
+						if phrase.meeting_subcontext == &"acquisition":
+							acquisition_count += 1
+			_check(
+				acquisition_count >= MIN_ACQUISITION_PHRASES_PER_DIFFICULTY,
+				"difficulty %d matches at least %d acquisition phrases (found %d)"
+					% [tier.contract_difficulty, MIN_ACQUISITION_PHRASES_PER_DIFFICULTY, acquisition_count]
+			)
 
 			_check(
 				matched_full.size() >= 1,

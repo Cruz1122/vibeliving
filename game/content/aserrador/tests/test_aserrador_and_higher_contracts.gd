@@ -1,5 +1,6 @@
 extends SceneTree
 ## Headless data validation test for El Aserrador phrases and Startup/Enterprise contracts (#147).
+## Every contract difficulty 1..5 must match at least 3 acquisition phrases (ASE-015).
 ##
 ## Run with:
 ##   godot --headless --path . -s res://game/content/aserrador/tests/test_aserrador_and_higher_contracts.gd
@@ -9,6 +10,8 @@ const PhraseDataScript: GDScript = preload("res://game/core/schemas/aserrador/as
 const PhraseBankDataScript: GDScript = preload("res://game/core/schemas/aserrador/aserrador_phrase_bank_data.gd")
 
 const PHRASE_BANK_PATH: String = "res://game/content/aserrador/aserrador_phrases.tres"
+const DIFFICULTY_TABLE_PATH: String = "res://game/content/aserrador/difficulty_vocabulary_table.tres"
+const MIN_ACQUISITION_PHRASES_PER_DIFFICULTY: int = 3
 const STARTUP_DIR: String = "res://game/content/contracts/startup"
 const ENTERPRISE_DIR: String = "res://game/content/contracts/enterprise"
 const FREELANCER_DIR: String = "res://game/content/contracts/freelancer"
@@ -83,6 +86,7 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	_validate_phrase_bank()
+	_validate_acquisition_coverage()
 
 	var global_contract_ids: Dictionary = _collect_existing_freelancer_ids()
 	_validate_stage_contracts(
@@ -304,6 +308,38 @@ func _validate_phrase_bank() -> void:
 	_check(has_gdd_five_days_reference, "phrase bank includes ASE-022 reference phrase ('cinco días' / 'mañana')")
 	_check(has_extra_feature_price_reference, "phrase bank includes ASE-022 extra-feature price phrase")
 	_check(has_ai_module_work_reference, "phrase bank includes ASE-022 AI-module work-reduction phrase")
+
+
+## Every contract difficulty in the vocabulary table must supply a full normal
+## meeting (ASE-015: 3 phrases) of acquisition lines. Same filter as
+## SessionContent.acquisition_lines.
+func _validate_acquisition_coverage() -> void:
+	var bank_res: Resource = ResourceLoader.load(PHRASE_BANK_PATH)
+	var table_res: Resource = ResourceLoader.load(DIFFICULTY_TABLE_PATH)
+	var bank: AserradorPhraseBankData = bank_res as AserradorPhraseBankData
+	var table: DifficultyVocabularyTableData = table_res as DifficultyVocabularyTableData
+	_check(bank != null and table != null, "phrase bank and difficulty table load for acquisition coverage")
+	if bank == null or table == null:
+		return
+	_check(table.tiers.size() == 5, "difficulty table has 5 tiers for acquisition coverage (found %d)" % table.tiers.size())
+	for tier: DifficultyVocabularyTierData in table.tiers:
+		if tier == null:
+			_check(false, "difficulty tier is non-null")
+			continue
+		var count: int = 0
+		for phrase: AserradorPhraseData in bank.phrases:
+			if phrase == null or phrase.meeting_subcontext != &"acquisition":
+				continue
+			if phrase.vocabulary_level < tier.min_vocabulary_level or phrase.vocabulary_level > tier.max_vocabulary_level:
+				continue
+			if phrase.word_length < tier.min_word_length or phrase.word_length > tier.max_word_length:
+				continue
+			count += 1
+		_check(
+			count >= MIN_ACQUISITION_PHRASES_PER_DIFFICULTY,
+			"difficulty %d matches at least %d acquisition phrases (found %d)"
+				% [tier.contract_difficulty, MIN_ACQUISITION_PHRASES_PER_DIFFICULTY, count]
+		)
 
 
 func _collect_existing_freelancer_ids() -> Dictionary:

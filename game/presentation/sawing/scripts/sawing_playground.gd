@@ -17,6 +17,8 @@ extends Control
 
 const MAX_LOG_LINES := 8
 const ReactionStub = preload("res://game/presentation/sawing/scripts/sawing_reaction_stub.gd")
+const PhraseBankData = preload("res://game/core/schemas/aserrador/aserrador_phrase_bank_data.gd")
+const PhraseData = preload("res://game/core/schemas/aserrador/aserrador_phrase_data.gd")
 ## Placeholder lines, not content. # PROVISIONAL (R5: meeting lines)
 ## The missing word is always a software word and the blurts are unrelated words;
 ## all in neutral Spanish, no regional words (team feedback of 1/12). The recovery
@@ -62,6 +64,15 @@ const MEETING_TYPES: Array = [
 	["Recuperación de retraso", &"project_meeting", RECOVERY_LINES, 5, 5.0, 3],
 	["Daily · normal", &"daily", DAILY_LINES, 3, 8.0, 2],
 ]
+## Authored presets filled by set_phrase_bank. Same tuple as MEETING_TYPES, but the
+## bank is grouped by meeting_subcontext. Counts follow Tabla 15 (normal 3×8, win 2;
+## recovery 5×5, win 3) plus the scope-change meeting, which uses the normal timing.
+const AUTHORED_PRESETS: Array = [
+	["Tomar proyecto · adquisición", &"project_meeting", &"acquisition", 3, 8.0, 2],
+	["Recuperación de retraso", &"project_meeting", &"recovery", 5, 5.0, 3],
+	["Cambio de alcance", &"project_meeting", &"scope_change", 3, 8.0, 2],
+	["Daily · normal", &"daily", &"daily", 3, 8.0, 2],
+]
 ## [node name, label, min, max, step, default]
 const FIELDS: Array = [
 	["Phrases", "Frases", 1.0, 12.0, 1.0, 3.0],
@@ -87,6 +98,9 @@ const STAND_IN_MODELS: Dictionary = {
 var _log_lines: PackedStringArray = []
 var _count: int = 0
 var _reactions: Node   # stand-in for #173
+## Active presets. Starts as the placeholder MEETING_TYPES so the playground still
+## opens alone; set_phrase_bank replaces this with the injected phrase bank.
+var _meeting_types: Array = MEETING_TYPES
 
 @onready var _game: Control = %SawingMinigame
 @onready var _backdrop: Control = %MeetingBackdrop
@@ -102,7 +116,7 @@ func _ready() -> void:
 	_list.add_child(kind_label)
 	var kind := OptionButton.new()
 	kind.name = "MeetingType"
-	for meeting_type in MEETING_TYPES:
+	for meeting_type in _meeting_types:
 		kind.add_item(meeting_type[0])
 	_list.add_child(kind)
 	for field in FIELDS:
@@ -131,11 +145,73 @@ func _ready() -> void:
 	_game.reaction_requested.connect(_on_reaction_requested)
 
 
-## Starts a meeting of the chosen type with the form values. The placeholder lines are
+## Replaces the placeholder meeting lines with an injected phrase bank (R5 content,
+## passed in by R1). Safe before or after [method _ready]: before, [method _ready]
+## builds the option list from the result; after, the option list and the current
+## preset are rebuilt. The content path stays in the composition root.
+func set_phrase_bank(bank: AserradorPhraseBankData) -> void:
+	if bank == null or not is_instance_of(bank, PhraseBankData):
+		push_warning("SawingPlayground.set_phrase_bank: expected an AserradorPhraseBankData; keeping the current lines.")
+		return
+	var built: Array = []
+	for spec in AUTHORED_PRESETS:
+		built.append([
+			spec[0],
+			spec[1],
+			_lines_for_subcontext(bank, spec[2]),
+			spec[3],
+			spec[4],
+			spec[5],
+		])
+	_meeting_types = built
+	if is_node_ready():
+		_rebuild_meeting_type_options()
+
+
+## Lines of [param subcontext], in bank order, as the dictionaries start_meeting reads.
+func _lines_for_subcontext(bank: AserradorPhraseBankData, subcontext: StringName) -> Array[Dictionary]:
+	var lines: Array[Dictionary] = []
+	for phrase in bank.phrases:
+		if phrase == null or not is_instance_of(phrase, PhraseData):
+			continue
+		var entry: AserradorPhraseData = phrase
+		if entry.meeting_subcontext != subcontext:
+			continue
+		lines.append({
+			"speaker": entry.speaker,
+			"text": entry.text,
+			"word": entry.keyword,
+			"blurt": entry.blurt,
+		})
+	return lines
+
+
+func _rebuild_meeting_type_options() -> void:
+	if _list == null:
+		return
+	var kind := _list.get_node_or_null("MeetingType") as OptionButton
+	if kind == null or _meeting_types.is_empty():
+		return
+	var was_connected := kind.item_selected.is_connected(_apply_preset)
+	if was_connected:
+		kind.item_selected.disconnect(_apply_preset)
+	kind.clear()
+	for meeting_type in _meeting_types:
+		kind.add_item(String(meeting_type[0]))
+	kind.select(0)
+	if was_connected:
+		kind.item_selected.connect(_apply_preset)
+	_apply_preset(0)
+
+
+## Starts a meeting of the chosen type with the form values. The active lines are
 ## shuffled differently every meeting; the view plays the first [code]Phrases[/code].
 func start() -> void:
 	_count += 1
-	var meeting_type: Array = MEETING_TYPES[($Controls/List/MeetingType as OptionButton).selected]
+	var selected: int = ($Controls/List/MeetingType as OptionButton).selected
+	if selected < 0 or selected >= _meeting_types.size():
+		selected = 0
+	var meeting_type: Array = _meeting_types[selected]
 	var context: StringName = meeting_type[1]
 	var bank: Array[Dictionary] = meeting_type[2]
 	var lines: Array = pick_lines(bank, bank.size(), _count)
@@ -199,7 +275,9 @@ func sync_backdrop() -> void:
 ## Fills the form with the GDD values of meeting type [param index] and shows its room
 ## with the speakers of its bank.
 func _apply_preset(index: int) -> void:
-	var meeting_type: Array = MEETING_TYPES[index]
+	if index < 0 or index >= _meeting_types.size():
+		return
+	var meeting_type: Array = _meeting_types[index]
 	_backdrop.set_context(meeting_type[1])
 	var people := PackedStringArray()
 	for line in meeting_type[2]:

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="AserradorPhraseBankData" load_steps=22 format=3]
+[gd_resource type="Resource" script_class="AserradorPhraseBankData" load_steps=26 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/aserrador/aserrador_phrase_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/aserrador/aserrador_phrase_data.gd" id="2_phrase"]
@@ -59,20 +59,20 @@ is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_04"]
 script = ExtResource("2_phrase")
-id = &"acq_04_fecha_calendario"
+id = &"acq_04_efectivo_liquidez"
 meeting_type = &"project_meeting"
 meeting_subcontext = &"acquisition"
-speaker = "Socio Mayoritario"
-text = "Para no correr a última hora, dejemos la fecha de entrega marcada en el"
-keyword = "calendario"
-blurt = "¡Servilleta del almuerzo!"
-word_length = 10
+speaker = "Directora Financiera"
+text = "En finanzas, poder pagar de inmediato con el efectivo que ya está en caja se llama"
+keyword = "liquidez"
+blurt = "¡Helado de menta!"
+word_length = 8
 vocabulary_level = 5
-affected_condition = &"deadline"
-favorable_delta = 10.0
-favorable_effect_label = "+10 horas de margen en el plazo"
-unfavorable_delta = -10.0
-unfavorable_effect_label = "-10 horas en el plazo de entrega"
+affected_condition = &"price"
+favorable_delta = 260.0
+favorable_effect_label = "+260 lucas al acreditar liquidez para el anticipo"
+unfavorable_delta = -260.0
+unfavorable_effect_label = "-260 lucas por no acreditar liquidez"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_05"]
@@ -109,6 +109,78 @@ favorable_delta = -25.0
 favorable_effect_label = "-25 unidades de trabajo al acotar el alcance"
 unfavorable_delta = 25.0
 unfavorable_effect_label = "+25 unidades de trabajo por alcance ambiguo"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_07"]
+script = ExtResource("2_phrase")
+id = &"acq_07_cierre_firma"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Cliente"
+text = "El encargo queda en firme solo cuando usted estampa la"
+keyword = "firma"
+blurt = "¡Cometa de papel!"
+word_length = 5
+vocabulary_level = 1
+affected_condition = &"deadline"
+favorable_delta = 8.0
+favorable_effect_label = "+8 horas al dejar la fecha cerrada con firma"
+unfavorable_delta = -8.0
+unfavorable_effect_label = "-8 horas al cerrar el encargo sin firma"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_08"]
+script = ExtResource("2_phrase")
+id = &"acq_08_obligacion_clausula"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Asesora Jurídica"
+text = "El renglón numerado del contrato que impone una obligación se llama"
+keyword = "cláusula"
+blurt = "¡Receta de galletas!"
+word_length = 8
+vocabulary_level = 4
+affected_condition = &"work_units"
+favorable_delta = -30.0
+favorable_effect_label = "-30 unidades de trabajo al dejar cada obligación por escrito"
+unfavorable_delta = 30.0
+unfavorable_effect_label = "+30 unidades de trabajo por obligaciones sin cláusula"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_09"]
+script = ExtResource("2_phrase")
+id = &"acq_09_fallo_garantia"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Gerente de Servicio"
+text = "Si el tablero falla durante el primer mes, el arreglo sin costo extra es la"
+keyword = "garantía"
+blurt = "¡Sombrero de mago!"
+word_length = 8
+vocabulary_level = 4
+affected_condition = &"quality"
+favorable_delta = 8.0
+favorable_effect_label = "+8 puntos de calidad al pactar la garantía del primer mes"
+unfavorable_delta = -8.0
+unfavorable_effect_label = "-8 puntos de calidad por entregar sin garantía"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_10"]
+script = ExtResource("2_phrase")
+id = &"acq_10_dictamen_auditoria"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Comité de Auditoría"
+text = "La revisión externa de las cuentas, cerrada con un dictamen firmado, se llama"
+keyword = "auditoría"
+blurt = "¡Concurso de disfraces!"
+word_length = 9
+vocabulary_level = 5
+affected_condition = &"quality"
+favorable_delta = 9.0
+favorable_effect_label = "+9 puntos de calidad al aceptar la auditoría"
+unfavorable_delta = -9.0
+unfavorable_effect_label = "-9 puntos de calidad por rechazar la auditoría"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_rec_01"]
@@ -347,5 +419,5 @@ is_provisional = true
 
 [resource]
 script = ExtResource("1_bank")
-phrases = Array[ExtResource("2_phrase")]([SubResource("Resource_acq_01"), SubResource("Resource_acq_02"), SubResource("Resource_acq_03"), SubResource("Resource_acq_04"), SubResource("Resource_acq_05"), SubResource("Resource_acq_06"), SubResource("Resource_rec_01"), SubResource("Resource_rec_02"), SubResource("Resource_rec_03"), SubResource("Resource_rec_04"), SubResource("Resource_rec_05"), SubResource("Resource_chg_01"), SubResource("Resource_chg_02"), SubResource("Resource_chg_03"), SubResource("Resource_chg_04"), SubResource("Resource_day_01"), SubResource("Resource_day_02"), SubResource("Resource_day_03"), SubResource("Resource_day_04")])
+phrases = Array[ExtResource("2_phrase")]([SubResource("Resource_acq_01"), SubResource("Resource_acq_02"), SubResource("Resource_acq_03"), SubResource("Resource_acq_04"), SubResource("Resource_acq_05"), SubResource("Resource_acq_06"), SubResource("Resource_acq_07"), SubResource("Resource_acq_08"), SubResource("Resource_acq_09"), SubResource("Resource_acq_10"), SubResource("Resource_rec_01"), SubResource("Resource_rec_02"), SubResource("Resource_rec_03"), SubResource("Resource_rec_04"), SubResource("Resource_rec_05"), SubResource("Resource_chg_01"), SubResource("Resource_chg_02"), SubResource("Resource_chg_03"), SubResource("Resource_chg_04"), SubResource("Resource_day_01"), SubResource("Resource_day_02"), SubResource("Resource_day_03"), SubResource("Resource_day_04")])
 is_provisional = true
