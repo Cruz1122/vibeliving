@@ -187,7 +187,7 @@ This file lists the requirements for the start of a game, the three stages, stag
 
 - Status: Confirmed
 - Source: §3.3.5, Tabla 27, §3.3.7
-- Description: The route of Freelancer goes from the one-room house to the street, to the shops and clients, and back to the computer and the bed. The flow is introduction, LinkedOut, first Crews message, dashboard, delivery, sleep, unlock of El Aserrador, repeat and save money, and the Startup door. The challenges are the negative initial balance, individual work, the first negotiation, sleep, and deadlines. The special zones are the bed and the shower in the house, D2, Ntronix, and the street. The experience is discovery, gradual learning, direct control, and a tolerant difficulty, with an immediate understanding of the loop and satisfaction from the first income.
+- Description: The route of Freelancer goes from the one-room house to the street, to the shops and clients, and back to the computer and the bed. The flow is introduction, LinkedOut, first offer in Mensajes (Chateo), dashboard, delivery, sleep, unlock of El Aserrador, repeat and save money, and the Startup door. The challenges are the negative initial balance, individual work, the first negotiation, sleep, and deadlines. The special zones are the bed and the shower in the house, D2, Ntronix, and the street. The experience is discovery, gradual learning, direct control, and a tolerant difficulty, with an immediate understanding of the loop and satisfaction from the first income.
 - Acceptance: A tester follows the flow in order from a new game to the Startup door.
 
 ### PRG-026 Startup chapter flow

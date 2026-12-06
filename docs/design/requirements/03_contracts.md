@@ -54,9 +54,9 @@ This file lists the requirements for offers, projects, quality, esteem, contract
 
 - Status: Confirmed
 - Source: §2.3, §2.3.2, Tabla 21
-- Description: Offers reach the player through contacts, the phone, and physical encounters. Clients generate offers from the catalog according to their esteem, the stage, and the fame of the company. A client with good esteem has a higher probability of offering a contract and offers better or recurring contracts.
+- Description: Phone offers appear in client conversations in Mensajes (Chateo). Clients can also make offers in person. Clients generate offers from the catalog according to their esteem, the stage, and the fame of the company. A client with good esteem has a higher probability of offering a contract and offers better or recurring contracts.
 - Acceptance: In a test with two clients, the client with higher esteem produces more offers over 10 game days.
-- Resolution [OQ-08](16_resolved_questions.md#oq-08-contacts-and-physical-encounters): A contact is a client with esteem of 50 or more who writes through Crews. One client per day waits on the street and offers a contract with E. Provisional.
+- Resolution [OQ-08](16_resolved_questions.md#oq-08-contacts-and-physical-encounters): Recurring phone offers appear in Mensajes (Chateo). The provisional contact threshold is 50 esteem and one delivered contract. Up to one client per day offers a contract on the street with E.
 
 ### CON-008 Full offer details before acceptance
 

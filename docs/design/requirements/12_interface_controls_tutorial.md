@@ -30,9 +30,9 @@ This file lists the requirements for the screens, the input, the options, and th
 
 - Status: Confirmed
 - Source: Tabla 30, Tabla 8, Figura 12, A25
-- Description: The quick access holds the phone, the vaper, the consumables, and the other available objects. The player can select, use, consume, or place an object. The wireframe shows five slots: phone, vaper, papas, Speedmin, and Human. The GDD does not define the capacity of the inventory.
+- Description: The quick access holds the phone, the vaper, the consumables, and the other available objects. The player can select, use, consume, or place an object. The four fixed slots hold the phone, vaper, papas, and Speedmin.
 - Acceptance: Each object type in the quick access supports its listed action, and consumables show their count.
-- Resolution [OQ-44](16_resolved_questions.md#oq-44-quick-access-and-inventory): Five fixed slots, 9 units per consumable, and a sixth slot for furniture waiting to be placed. Provisional.
+- Resolution [OQ-44](16_resolved_questions.md#oq-44-quick-access-and-inventory): Four fixed slots and a temporary fifth slot for furniture waiting to be placed. The provisional capacity is 9 units per consumable.
 
 ### UIX-005 Contracts screen
 
@@ -159,7 +159,7 @@ This file lists the requirements for the screens, the input, the options, and th
 - Status: Proposed
 - Source: Tabla 31, Figura 12
 - Description: The player selects a quick access slot with the mouse wheel or with the number keys. The assignment of wheel and number keys is a proposal.
-- Acceptance: The wheel and the keys 1 to 5 change the selected slot.
+- Acceptance: The wheel and keys 1 through 4 select fixed slots. Key 5 selects the temporary furniture slot when it is visible.
 - Resolution [OQ-45](16_resolved_questions.md#oq-45-final-input-bindings): The proposed bindings are final: wheel and number keys, click to confirm, Esc to close. Provisional.
 
 ### CTL-006 Use the selected object
