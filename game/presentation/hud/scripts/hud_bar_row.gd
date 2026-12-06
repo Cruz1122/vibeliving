@@ -5,7 +5,9 @@ extends HBoxContainer
 ## Effects: RAINBOW grows with the value (dopamine, team 1/12); PULSE throbs more and
 ## faster as the value grows and the bar turns red at 100 % (stress, as before 1/12,
 ## user 2/12); FULL_SHINE plays for a while when the HUD turns it on and the bar shows
-## 100 % (rumination; nothing of it below 100 %, not even while climbing). Sleep has no
+## 100 % (rumination; glow and sparkles only at 100 %). The rumination bar is always
+## drawn as a liquid with a wavy surface that sloshes when the level changes (its design
+## since #10, user 6/12). Sleep has no
 ## bar effect (its effect is on the screen). The icons keep their first colors.
 ## A row can also draw a thin tick at a threshold, lit once the shown value reaches it
 ## (stress: where the vibecoding zone starts shrinking, #179). Colors do not change.
@@ -43,6 +45,7 @@ var _phase: float = 0.0
 var _intensity: float = 0.0
 var _marker: float = -1.0
 var _marker_reached: bool = false
+var _slosh: float = 0.0
 
 @onready var _icon: Control = $Icon
 @onready var _name_label: Label = $Name
@@ -57,8 +60,6 @@ func _ready() -> void:
 	_material.shader = PillBarShader
 	_material.set_shader_parameter(&"track_color", Palette.TRACK)
 	_material.set_shader_parameter(&"border_color", Palette.BAR_BORDER)
-	# The full shine keeps the liquid inner light, but never a moving surface.
-	_material.set_shader_parameter(&"liquid_amp_px", 0.0)
 	_bar.material = _material
 	_bar.resized.connect(_on_bar_resized)
 	_on_bar_resized()
@@ -78,6 +79,8 @@ func apply_style(style: HudStyle) -> void:
 
 ## Moves the shown value to [param target] over [param duration] seconds (0 = instant).
 func show_value(target: float, duration: float) -> void:
+	if effect == Effect.FULL_SHINE and absf(target - _shown) > 0.001:
+		_slosh = 1.0  # the liquid sloshes when the level changes
 	if _tween != null:
 		_tween.kill()
 		_tween = null
@@ -175,6 +178,7 @@ func _process(delta: float) -> void:
 		Effect.RAINBOW:
 			_process_rainbow(delta)
 		Effect.FULL_SHINE:
+			_process_liquid(delta)
 			_process_full_shine(delta)
 		Effect.PULSE:
 			_process_pulse(delta)
@@ -228,11 +232,19 @@ func _process_full_shine(delta: float) -> void:
 		# A still glow: the information stays, nothing moves.
 		_material.set_shader_parameter(&"glow", _style.rumination_full_glow * 0.6 * _intensity)
 		return
-	_time += delta * _style.rumination_shine_speed
 	_phase += delta * _style.rumination_shine_speed * 0.5
 	var shine: float = 0.5 + 0.5 * sin(_phase * TAU)
-	_material.set_shader_parameter(&"liquid_time", _time)
 	_material.set_shader_parameter(&"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine) * _intensity)
+
+
+## Liquid surface of the rumination bar at every level. With reduce motion the wavy
+## surface stays, it just does not move.
+func _process_liquid(delta: float) -> void:
+	if not _style.reduce_motion:
+		_time += delta * _style.liquid_wave_speed
+		_slosh = move_toward(_slosh, 0.0, delta * 1.2)
+	_material.set_shader_parameter(&"liquid_time", _time)
+	_material.set_shader_parameter(&"liquid_amp_px", _style.liquid_wave_px + _style.liquid_slosh_px * _slosh)
 
 
 func _full_seconds() -> float:
@@ -281,7 +293,7 @@ func _refresh_fill() -> void:
 	var color: Color = critical_color if _critical else fill_color
 	_material.set_shader_parameter(&"fill_color", color)
 	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW)
-	_material.set_shader_parameter(&"liquid", 1.0 if _full and _intensity > 0.0 else 0.0)
+	_material.set_shader_parameter(&"liquid", 1.0 if effect == Effect.FULL_SHINE else 0.0)
 	_icon.color = fill_color
 
 
