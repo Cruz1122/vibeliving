@@ -17,8 +17,6 @@ extends Control
 
 const MAX_LOG_LINES := 8
 const ReactionStub = preload("res://game/presentation/sawing/scripts/sawing_reaction_stub.gd")
-const PhraseBankData = preload("res://game/core/schemas/aserrador/aserrador_phrase_bank_data.gd")
-const PhraseData = preload("res://game/core/schemas/aserrador/aserrador_phrase_data.gd")
 ## Placeholder lines, not content. # PROVISIONAL (R5: meeting lines)
 ## The missing word is always a software word and the blurts are unrelated words;
 ## all in neutral Spanish, no regional words (team feedback of 1/12). The recovery
@@ -64,7 +62,7 @@ const MEETING_TYPES: Array = [
 	["Recuperación de retraso", &"project_meeting", RECOVERY_LINES, 5, 5.0, 3],
 	["Daily · normal", &"daily", DAILY_LINES, 3, 8.0, 2],
 ]
-## Authored presets filled by set_phrase_bank. Same tuple as MEETING_TYPES, but the
+## Authored presets filled by set_phrase_banks. Same tuple as MEETING_TYPES, but the
 ## bank is grouped by meeting_subcontext. Counts follow Tabla 15 (normal 3×8, win 2;
 ## recovery 5×5, win 3) plus the scope-change meeting, which uses the normal timing.
 const AUTHORED_PRESETS: Array = [
@@ -99,7 +97,7 @@ var _log_lines: PackedStringArray = []
 var _count: int = 0
 var _reactions: Node   # stand-in for #173
 ## Active presets. Starts as the placeholder MEETING_TYPES so the playground still
-## opens alone; set_phrase_bank replaces this with the injected phrase bank.
+## opens alone; set_phrase_banks replaces this with the injected phrase bank.
 var _meeting_types: Array = MEETING_TYPES
 
 @onready var _game: Control = %SawingMinigame
@@ -145,20 +143,21 @@ func _ready() -> void:
 	_game.reaction_requested.connect(_on_reaction_requested)
 
 
-## Replaces the placeholder meeting lines with an injected phrase bank (R5 content,
-## passed in by R1). Safe before or after [method _ready]: before, [method _ready]
-## builds the option list from the result; after, the option list and the current
-## preset are rebuilt. The content path stays in the composition root.
-func set_phrase_bank(bank: AserradorPhraseBankData) -> void:
-	if bank == null or not is_instance_of(bank, PhraseBankData):
-		push_warning("SawingPlayground.set_phrase_bank: expected an AserradorPhraseBankData; keeping the current lines.")
+## Replaces the placeholder meeting lines with injected line banks grouped by
+## subcontext (`&"acquisition"`, `&"recovery"`, `&"scope_change"`, `&"daily"`),
+## each value an Array of `{speaker, text, word, blurt}` dictionaries built by R1.
+## Safe before or after [method _ready]: keeps presentation free of `core`/`content`
+## references (presentation_sawing.md invariant 5).
+func set_phrase_banks(banks: Dictionary) -> void:
+	if banks.is_empty():
+		push_warning("SawingPlayground.set_phrase_banks: received an empty dictionary; keeping the current lines.")
 		return
 	var built: Array = []
 	for spec in AUTHORED_PRESETS:
 		built.append([
 			spec[0],
 			spec[1],
-			_lines_for_subcontext(bank, spec[2]),
+			_sanitize_lines(banks.get(spec[2], [])),
 			spec[3],
 			spec[4],
 			spec[5],
@@ -168,21 +167,14 @@ func set_phrase_bank(bank: AserradorPhraseBankData) -> void:
 		_rebuild_meeting_type_options()
 
 
-## Lines of [param subcontext], in bank order, as the dictionaries start_meeting reads.
-func _lines_for_subcontext(bank: AserradorPhraseBankData, subcontext: StringName) -> Array[Dictionary]:
+## Copies valid `{speaker, text, word, blurt}` entries from [param raw] into a typed array.
+func _sanitize_lines(raw: Variant) -> Array[Dictionary]:
 	var lines: Array[Dictionary] = []
-	for phrase in bank.phrases:
-		if phrase == null or not is_instance_of(phrase, PhraseData):
-			continue
-		var entry: AserradorPhraseData = phrase
-		if entry.meeting_subcontext != subcontext:
-			continue
-		lines.append({
-			"speaker": entry.speaker,
-			"text": entry.text,
-			"word": entry.keyword,
-			"blurt": entry.blurt,
-		})
+	if not (raw is Array):
+		return lines
+	for item in raw:
+		if item is Dictionary:
+			lines.append(item)
 	return lines
 
 

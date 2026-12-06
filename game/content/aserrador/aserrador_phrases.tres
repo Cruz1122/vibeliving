@@ -59,20 +59,20 @@ is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_04"]
 script = ExtResource("2_phrase")
-id = &"acq_04_efectivo_liquidez"
+id = &"acq_04_sellos_burocracia"
 meeting_type = &"project_meeting"
 meeting_subcontext = &"acquisition"
-speaker = "Directora Financiera"
-text = "En finanzas, poder pagar de inmediato con el efectivo que ya está en caja se llama"
-keyword = "liquidez"
+speaker = "Vicepresidente Administrativo"
+text = "Cinco formularios y tres sellos solo para aprobar un botón; firmemos hoy para saltarnos toda esa"
+keyword = "burocracia"
 blurt = "¡Helado de menta!"
-word_length = 8
+word_length = 10
 vocabulary_level = 5
-affected_condition = &"price"
-favorable_delta = 260.0
-favorable_effect_label = "+260 lucas al acreditar liquidez para el anticipo"
-unfavorable_delta = -260.0
-unfavorable_effect_label = "-260 lucas por no acreditar liquidez"
+affected_condition = &"deadline"
+favorable_delta = 12.0
+favorable_effect_label = "+12 horas al saltarse trámites y sellos innecesarios"
+unfavorable_delta = -12.0
+unfavorable_effect_label = "-12 horas perdidas entre formularios y comités"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_05"]
@@ -124,27 +124,27 @@ word_length = 5
 vocabulary_level = 1
 affected_condition = &"deadline"
 favorable_delta = 8.0
-favorable_effect_label = "+8 horas al dejar la fecha cerrada con firma"
+favorable_effect_label = "+8 horas de plazo al cerrar la firma a tiempo"
 unfavorable_delta = -8.0
-unfavorable_effect_label = "-8 horas al cerrar el encargo sin firma"
+unfavorable_effect_label = "-8 horas de plazo por retrasar la firma"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_08"]
 script = ExtResource("2_phrase")
-id = &"acq_08_obligacion_clausula"
+id = &"acq_08_software_licencia"
 meeting_type = &"project_meeting"
 meeting_subcontext = &"acquisition"
 speaker = "Asesora Jurídica"
-text = "El renglón numerado del contrato que impone una obligación se llama"
-keyword = "cláusula"
-blurt = "¡Receta de galletas!"
+text = "No podemos entregar el tablero usando programas piratas; cada computador debe tener su propia"
+keyword = "licencia"
+blurt = "¡Calcomanía brillante!"
 word_length = 8
 vocabulary_level = 4
-affected_condition = &"work_units"
-favorable_delta = -30.0
-favorable_effect_label = "-30 unidades de trabajo al dejar cada obligación por escrito"
-unfavorable_delta = 30.0
-unfavorable_effect_label = "+30 unidades de trabajo por obligaciones sin cláusula"
+affected_condition = &"price"
+favorable_delta = 220.0
+favorable_effect_label = "+220 lucas para cubrir licencias oficiales"
+unfavorable_delta = -220.0
+unfavorable_effect_label = "-220 lucas asumidas por licencias sin presupuestar"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_09"]
@@ -167,20 +167,20 @@ is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_10"]
 script = ExtResource("2_phrase")
-id = &"acq_10_dictamen_auditoria"
+id = &"acq_10_cuentas_auditoria"
 meeting_type = &"project_meeting"
 meeting_subcontext = &"acquisition"
-speaker = "Comité de Auditoría"
-text = "La revisión externa de las cuentas, cerrada con un dictamen firmado, se llama"
+speaker = "Socio de Cumplimiento"
+text = "Antes de cerrar el año fiscal, una firma contable externa someterá nuestras cuentas a una estricta"
 keyword = "auditoría"
 blurt = "¡Concurso de disfraces!"
 word_length = 9
 vocabulary_level = 5
 affected_condition = &"quality"
 favorable_delta = 9.0
-favorable_effect_label = "+9 puntos de calidad al aceptar la auditoría"
+favorable_effect_label = "+9 puntos de calidad al aprobar la auditoría externa"
 unfavorable_delta = -9.0
-unfavorable_effect_label = "-9 puntos de calidad por rechazar la auditoría"
+unfavorable_effect_label = "-9 puntos de calidad por tropiezos en la auditoría"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_rec_01"]

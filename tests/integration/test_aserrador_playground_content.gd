@@ -7,6 +7,7 @@ extends SceneTree
 
 const LAUNCHER_PATH: String = "res://game/app/aserrador_playground.tscn"
 const PLAYGROUND_PATH: String = "res://game/presentation/sawing/sawing_playground.tscn"
+const LAUNCHER_SCRIPT: GDScript = preload("res://game/app/aserrador_playground.gd")
 const BANK_PATH: String = "res://game/content/aserrador/aserrador_phrases.tres"
 const MINIGAME_SCRIPT: GDScript = preload("res://game/presentation/sawing/scripts/sawing_minigame.gd")
 
@@ -75,14 +76,22 @@ func _test_bank_applied_after_ready() -> void:
 	var kind: OptionButton = playground.get_node("Controls/List/MeetingType")
 	_check(kind.get_item_text(0) == "Tomar proyecto · normal", "playground still opens on the placeholder preset")
 	_check(kind.item_count == 3, "placeholder list has the three fallback meetings (found %d)" % kind.item_count)
+	playground.set_phrase_banks({})
+	_check(kind.item_count == 3 and kind.get_item_text(0) == "Tomar proyecto · normal", "set_phrase_banks({}) keeps the current placeholder presets")
+
 	var bank: AserradorPhraseBankData = load(BANK_PATH) as AserradorPhraseBankData
-	playground.set_phrase_bank(bank)
-	_check(kind.item_count == EXPECTED_LABELS.size(), "set_phrase_bank after _ready rebuilds the meeting list")
-	_check(kind.get_item_text(0) == EXPECTED_LABELS[0], "set_phrase_bank after _ready selects acquisition")
-	_check(kind.get_item_text(2) == "Cambio de alcance", "set_phrase_bank after _ready adds scope change")
+	playground.set_phrase_banks(LAUNCHER_SCRIPT.build_phrase_banks(bank))
+	_check(kind.item_count == EXPECTED_LABELS.size(), "set_phrase_banks after _ready rebuilds the meeting list")
+	_check(kind.get_item_text(0) == EXPECTED_LABELS[0], "set_phrase_banks after _ready selects acquisition")
+	_check(kind.get_item_text(2) == "Cambio de alcance", "set_phrase_banks after _ready adds scope change")
 	var phrases: SpinBox = playground.get_node("Controls/List/Phrases")
 	var seconds: SpinBox = playground.get_node("Controls/List/SecondsPerPhrase")
 	_check(is_equal_approx(phrases.value, 3.0) and is_equal_approx(seconds.value, 8.0), "current preset refreshes to the acquisition timing")
+
+	playground.set_phrase_banks({&"acquisition": []})
+	var game: Control = playground.get_node("%SawingMinigame")
+	playground.start()
+	_check(not game.is_running(), "empty authored subcontext does not start a broken meeting")
 	playground.free()
 
 
