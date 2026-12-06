@@ -307,7 +307,7 @@ func _test_layout(container_size: Vector2) -> void:
 	var balance: Rect2 = _rect(hud, "BalancePill")
 	for part: Rect2 in [bars, status, notice, quick, balance]:
 		_check(screen.encloses(part), tag + "%s inside the screen" % part)
-	_check(status.position.y >= bars.end.y, tag + "the time sits below the bars")
+	_check(not hud.get_node("Margin/Rows/Status").visible, tag + "no clock on the HUD (team 6/12: the hour is on the phone)")
 	_check(absf(balance.end.x - (container_size.x - EDGE_MARGIN)) < 1.0 and absf(balance.position.y - EDGE_MARGIN) < 1.0, tag + "the balance pill sits in the top right corner (%s)" % balance)
 	_check(not balance.intersects(bars.merge(status)) and not balance.intersects(notice) and not balance.intersects(quick), tag + "the balance touches nothing else")
 	_check(not notice.intersects(bars.merge(status)), tag + "the notice does not touch the bars or the status")

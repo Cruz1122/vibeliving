@@ -295,7 +295,8 @@ func get_day() -> int:
 	return _status().get_day()
 
 
-## Shows the wall-clock time. [param minute] is optional, so GameClock.hour_changed can
+## Stores the wall-clock time; the HUD no longer shows a clock (team 6/12: the hour is
+## read on the phone). The 04:00 notice still uses it. [param minute] is optional, so GameClock.hour_changed can
 ## connect here directly. Times outside 00:00-23:59 are ignored with a warning.
 func set_time(hour: int, minute: int = 0) -> void:
 	if hour < 0 or hour > LAST_HOUR or minute < 0 or minute > LAST_MINUTE:

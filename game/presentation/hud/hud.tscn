@@ -147,6 +147,7 @@ fill_color = Color(0.635, 0.349, 0.969, 1)
 effect = 2
 
 [node name="Status" parent="Margin/Rows" instance=ExtResource("8_status")]
+visible = false
 layout_mode = 2
 
 [node name="EventChips" type="VBoxContainer" parent="Margin/Rows"]
