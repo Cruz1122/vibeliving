@@ -50,7 +50,9 @@ const OFFICE_DESK := Vector3(0.0, 0, -0.95)
 const OFFICE_MONITOR := Vector3(-0.4, 0, -1.13)
 const OFFICE_BOSS := Vector3(0.18, 0, -1.62)
 const RESIGN_FROM := Vector3(0.3, 0, 1.45)
-const RESIGN_AT := Vector3(0.3, 0, -0.3)
+## He stops at the middle of the desk: off-centre (x 0.3) the desk's front leg
+## lined up with his hanging right hand in the shot and read as a black stick in it.
+const RESIGN_AT := Vector3(0.0, 0, -0.3)
 const RESIGN_EXIT := Vector3(-0.3, 0, 2.5)
 const RESIGN_ARRIVE := 1.6
 const RESIGN_REACH := Vector2(1.8, 2.5)

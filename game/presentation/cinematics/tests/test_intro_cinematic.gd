@@ -55,6 +55,7 @@ func _initialize() -> void:
 	await _test_interface_palette()
 	await _test_feet_on_the_ground()
 	await _test_people_on_rigs()
+	await _test_everyone_wears_shoes()
 	await _test_resignation_badge_on_the_desk()
 	await _test_boss_hands_clear_of_the_monitor()
 	await _test_walk_out_with_the_box()
@@ -157,6 +158,37 @@ func _at(stage: Node3D, t: float) -> void:
 	stage._update(0.0)
 
 
+## User's check (6/12): nobody of the intro walks barefoot, in any set.
+func _test_everyone_wears_shoes() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	for id: StringName in stage.INTRO_SETS:
+		stage.play_set(id, 0, 4.0)
+		await process_frame
+		for actor: Dictionary in stage._data[id]["actors"]:
+			if actor.get("rig", false):
+				_check_shod(actor, "%s in %s" % [actor.get("model_id", "?"), id])
+	intro.free()
+## Everybody on a rig wears visible shoes (shoes_N shown, the bare skin feet
+## hidden) and the sneakers' off-white canvas is tinted, so it never reads as
+## bare feet under the warm lights (user's check 6/12: barefoot protagonist).
+func _check_shod(actor: Dictionary, label: String) -> void:
+	var shod := false
+	for node in (actor["model"] as Node).find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		var name := String(mesh.name)
+		if name == "skin_shoes":
+			_check(not mesh.visible, "%s: no bare skin feet" % label)
+		elif name.begins_with("shoes_") and mesh.visible:
+			shod = true
+			for s in mesh.mesh.get_surface_count():
+				var mat := mesh.get_active_material(s) as BaseMaterial3D
+				if mat != null and mat.resource_name.begins_with("Lona"):
+					_check(mat.albedo_color.get_luminance() < 0.9, "%s: the sneakers' canvas is tinted" % label)
+	_check(shod, "%s wears visible shoes" % label)
+
+
 ## User's check (6/12, a + b): the protagonist walks to the boss's desk, his palm
 ## reaches its top and leaves the badge there, he turns and walks out.
 func _test_resignation_badge_on_the_desk() -> void:
@@ -180,6 +212,14 @@ func _test_resignation_badge_on_the_desk() -> void:
 	_at(stage, stage.RESIGN_RELEASE + 0.1)
 	var badge: Node3D = d["desk_badge"]
 	_check(badge.visible and not (d["hand_badge"] as Node3D).is_visible_in_tree(), "the badge stays on the desk")
+	var held := 0
+	for mount in (hero["skeleton"] as Node).find_children("*", "BoneAttachment3D", true, false):
+		if String((mount as BoneAttachment3D).bone_name).begins_with("hand."):
+			for node in mount.find_children("*", "MeshInstance3D", true, false):
+				held += 1 if (node as MeshInstance3D).is_visible_in_tree() else 0
+	_check(held == 0, "his hands are empty once the badge is on the desk (%d meshes)" % held)
+	# Off-centre, the desk's front leg lined up with his hanging hand in the shot.
+	_check(absf(stage.RESIGN_AT.x - stage.OFFICE_DESK.x) < 0.1, "he stops at the middle of the desk, clear of its legs")
 	_check(Vector2(badge.position.x - palm.x, badge.position.z - palm.z).length() < 0.12 and absf(badge.position.y - top) < 0.02,
 		"the badge lies on the desk top where his palm left it")
 	_at(stage, stage.RESIGN_TURN.y + 0.8)

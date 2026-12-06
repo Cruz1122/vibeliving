@@ -47,7 +47,8 @@ const DEFAULT_PROTAGONIST_LOOK := {"sex": "male", "top": 4, "bottom": 1, "hair":
 ## Outfit of every person on the modular rig: sex, top (1-8 male, 1-2 female),
 ## bottom (1-8 trousers, 9-10 female skirts), hair (1-4 male, 1-2 female), glasses
 ## (0 none, 1-3), shoes (0 barefoot, 1 sneakers = default, 2 dress shoes), skin (1-5)
-## and optionally hair_color / top_color / bottom_color (a plain color instead of the print). The intro and the tale add
+## and optionally hair_color / top_color / bottom_color (a plain color instead of the print)
+## and shoes_color (tint of the sneakers' canvas, SNEAKER_CANVAS by default). The intro and the tale add
 ## their people through _cast_table().
 const CAST := {
 	"anchor": {"sex": "male", "top": 6, "bottom": 6, "hair": 2, "glasses": 0, "shoes": 2, "skin": 4},
@@ -57,6 +58,9 @@ const CAST := {
 	"employee_f2": {"sex": "female", "top": 2, "bottom": 9, "hair": 2, "glasses": 0, "skin": 5},
 	"customer_f": {"sex": "female", "top": 2, "bottom": 3, "hair": 2, "glasses": 0, "skin": 3},
 }
+## Default tint of the sneakers' off-white canvas (multiplies its print): dark
+## slate, so the shoes never read as bare feet.
+const SNEAKER_CANVAS := Color(0.24, 0.27, 0.34)
 ## Clips of the Rig_Humano characters and the seated stretch of Sentarse
 ## (frames 18-36 at 24 fps).
 const ANIM_IDLE := &"Reposo"
@@ -1678,6 +1682,10 @@ func _dress(holder: Node3D, outfit: Dictionary) -> void:
 			mesh.material_override = skin
 		elif worn.has(parts[0]) and parts.size() == 2:
 			mesh.visible = int(parts[1]) == int(worn[parts[0]])
+			if parts[0] == "shoes":
+				if mesh.visible:
+					_paint_shoes(mesh, outfit.get("shoes_color", SNEAKER_CANVAS))
+				continue
 			var paint_key := parts[0] + "_color"
 			if mesh.visible and outfit.has(paint_key):
 				# A plain color instead of the print (hair, or a plain top / trousers).
@@ -1685,6 +1693,19 @@ func _dress(holder: Node3D, outfit: Dictionary) -> void:
 				paint.albedo_color = outfit[paint_key]
 				paint.roughness = 0.9
 				mesh.material_override = paint
+
+
+## Tints the canvas of the sneakers (shoes_1, "Lona y cordones"): its print is
+## off-white (E0DBCF), which under the warm cinematic lights read as bare skin
+## feet. The rubber sole and the leather of the dress shoes keep their material.
+func _paint_shoes(mesh: MeshInstance3D, canvas: Color) -> void:
+	for s in mesh.mesh.get_surface_count():
+		var mat := mesh.get_active_material(s) as BaseMaterial3D
+		if mat == null or not mat.resource_name.begins_with("Lona"):
+			continue
+		var tinted := mat.duplicate() as BaseMaterial3D
+		tinted.albedo_color = canvas
+		mesh.set_surface_override_material(s, tinted)
 
 
 ## sRGB color of skin tone `tone` (1-5).

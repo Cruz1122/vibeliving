@@ -43,13 +43,17 @@ const TALE_MODEL_IDS: PackedStringArray = [
 	"tale_sawyer",    # the real sawyer of the mine, Simón's partner
 	"tale_peon",      # workers of the mine
 ]
+## Light canvas of the alpargatas (the sneakers' canvas tinted) of the ferryman and
+## the peons: everybody but the Indian wears shoes.
+const ALPARGATA := Color(0.82, 0.76, 0.64)
 ## Outfits on R3's modular rig (see CAST in ending_stage.gd).
 const TALE_CAST := {
 	"tale_newcomer": {"sex": "male", "top": 3, "bottom": 8, "hair": 1, "glasses": 0, "shoes": 2, "skin": 2},
 	"tale_owner": {"sex": "male", "top": 6, "bottom": 6, "hair": 2, "glasses": 0, "shoes": 2, "skin": 1},
 	"tale_indio": {"sex": "male", "top": 1, "bottom": 3, "hair": 1, "glasses": 0, "shoes": 0, "skin": 4,
 		"hair_color": Color(0.04, 0.035, 0.035), "top_color": Color(0.86, 0.82, 0.7), "bottom_color": Color(0.74, 0.68, 0.55)},
-	"tale_ferryman": {"sex": "male", "top": 5, "bottom": 4, "hair": 3, "glasses": 0, "shoes": 0, "skin": 5},
+	"tale_ferryman": {"sex": "male", "top": 5, "bottom": 4, "hair": 3, "glasses": 0, "shoes": 1, "skin": 5,
+		"shoes_color": ALPARGATA},
 	"tale_count": {"sex": "male", "top": 7, "bottom": 7, "hair": 2, "glasses": 0, "shoes": 2, "skin": 1,
 		"hair_color": Color(0.62, 0.6, 0.58)},
 	"tale_lady": {"sex": "female", "top": 2, "bottom": 10, "hair": 2, "glasses": 0, "shoes": 2, "skin": 1},
@@ -57,8 +61,9 @@ const TALE_CAST := {
 		"top_color": Color(0.92, 0.92, 0.94), "bottom_color": Color(0.25, 0.3, 0.45)},
 	"tale_girl": {"sex": "female", "top": 1, "bottom": 9, "hair": 1, "glasses": 0, "shoes": 2, "skin": 1,
 		"top_color": Color(0.95, 0.8, 0.85)},
-	"tale_sawyer": {"sex": "male", "top": 5, "bottom": 4, "hair": 3, "glasses": 0, "shoes": 0, "skin": 3},
-	"tale_peon": {"sex": "male", "top": 1, "bottom": 8, "hair": 1, "glasses": 0, "shoes": 0, "skin": 4,
+	"tale_sawyer": {"sex": "male", "top": 5, "bottom": 4, "hair": 3, "glasses": 0, "shoes": 2, "skin": 3},
+	"tale_peon": {"sex": "male", "top": 1, "bottom": 8, "hair": 1, "glasses": 0, "shoes": 1, "skin": 4,
+		"shoes_color": ALPARGATA,
 		"top_color": Color(0.82, 0.78, 0.66)},
 }
 const STRAW := Color(0.86, 0.72, 0.42)
@@ -70,7 +75,10 @@ const SAWDUST := Color(0.93, 0.8, 0.58)
 const DIRT := Color(0.66, 0.52, 0.36)
 const GRASS := Color(0.42, 0.6, 0.3)
 const JUNGLE := Color(0.24, 0.45, 0.22)
-const WATER := Color(0.36, 0.5, 0.5)
+const WATER := Color(0.16, 0.42, 0.5)
+const WATER_CREST := Color(0.42, 0.68, 0.72)
+const MUD := Color(0.45, 0.36, 0.26)
+const WATER_SHADER := preload("res://game/presentation/cinematics/assets/shaders/river_water.gdshader")
 const ROCK := Color(0.52, 0.5, 0.47)
 const WHITEWASH := Color(0.93, 0.9, 0.82)
 const TILE := Color(0.66, 0.3, 0.2)
@@ -374,6 +382,25 @@ func _chonta(at: Vector3, height: float) -> void:
 			JUNGLE.lightened(0.1), Vector3(25, rad_to_deg(i * TAU / 7.0), 0))
 
 
+## A water surface `size` wide (x, z) whose top is at `pos`: a subdivided plane
+## with the low-poly water shader (blue-teal, faceted slow ripples running along
+## `flow`, frozen with reduce_motion). Never a road: no lines on it.
+func _water(size: Vector2, pos: Vector3, flow: Vector2, darken: float = 0.0) -> MeshInstance3D:
+	var mesh := PlaneMesh.new()
+	mesh.size = size
+	mesh.subdivide_width = clampi(int(size.x / 0.6), 1, 120)
+	mesh.subdivide_depth = clampi(int(size.y / 0.6), 1, 120)
+	var mat := ShaderMaterial.new()
+	mat.shader = WATER_SHADER
+	mat.set_shader_parameter(&"water_color", WATER.darkened(darken))
+	mat.set_shader_parameter(&"crest_color", WATER_CREST.darkened(darken))
+	mat.set_shader_parameter(&"flow", flow)
+	mat.set_shader_parameter(&"speed", 0.0 if reduce_motion else 1.0)
+	var node := _add_mesh(mesh, pos, mat, Vector3.ZERO, null)
+	node.name = "Water"
+	return node
+
+
 func _rock(at: Vector3, size: Vector3) -> MeshInstance3D:
 	return _ball(1.0, at, ROCK, size)
 
@@ -509,7 +536,7 @@ func _build_cauca_hacienda() -> void:
 	]
 	_ground(GRASS, Vector2(90, 44), Vector3(0, 0, 13.0))
 	_ground(GRASS, Vector2(90, 30), Vector3(0, 0, -34.0))
-	_box(Vector3(90, 0.2, 10), Vector3(0, -0.35, -14), WATER)  # the Cauca, below its banks
+	_water(Vector2(90, 10), Vector3(0, -0.25, -14), Vector2(1, 0))  # the Cauca, below its banks
 	_box(Vector3(90, 0.6, 0.8), Vector3(0, -0.3, -9.0), DIRT, Vector3(-30, 0, 0))
 	_hills(GRASS.darkened(0.15), -32.0)
 	_sky(false)
@@ -593,11 +620,14 @@ func _river(dusk: bool) -> void:
 	var grass := Color(0.45, 0.5, 0.3).darkened(0.25 if dusk else 0.0)
 	_ground(grass, Vector2(90, 30), Vector3(0, 0, 17.2))
 	_ground(grass, Vector2(90, 30), Vector3(0, 0, -21.2))
-	_box(Vector3(90, 0.2, 8.4), Vector3(0, -0.5, -2.0), WATER.darkened(0.2 if dusk else 0.0))
-	var flow: Array[Node3D] = []
-	for i in 10:
-		flow.append(_box(Vector3(1.6, 0.02, 0.1), Vector3(-12.0 + i * 2.7, -0.39, -5.0 + (i % 5) * 1.5), WATER.lightened(0.25)))
-	_d["flow"] = flow
+	_water(Vector2(90, 8.4), Vector3(0, -0.4, -2.0), Vector2(1, 0), 0.25 if dusk else 0.0)
+	# Muddy banks sloping from the grass down into the water, a few stones on them.
+	var mud := MUD.darkened(0.25 if dusk else 0.0)
+	_box(Vector3(90, 0.3, 1.1), Vector3(0, -0.38, 1.75), mud, Vector3(-28, 0, 0))
+	_box(Vector3(90, 0.3, 1.1), Vector3(0, -0.38, -5.75), mud, Vector3(28, 0, 0))
+	for x: float in [-7.5, -4.2, 3.4, 8.1, 11.5]:
+		_rock(Vector3(x, -0.3, 1.5), Vector3(0.35, 0.18, 0.3))
+		_rock(Vector3(x - 1.7, -0.3, -5.5), Vector3(0.3, 0.16, 0.28))
 	_hills(JUNGLE.darkened(0.4 if dusk else 0.1), -26.0)
 	for x: float in [-9.0, -6.0, 6.5, 9.5]:
 		_jungle_tree(Vector3(x, 0, -9.0), 5.0, 0.25, JUNGLE.darkened(0.3 if dusk else 0.0))
@@ -718,9 +748,9 @@ func _build_monte_comino() -> void:
 	_ground(Color(0.34, 0.42, 0.24), Vector2(40, 70), Vector3(-18.5, 0, 0))
 	_ground(Color(0.34, 0.42, 0.24), Vector2(40, 70), Vector3(25.0, 0, 0))
 	_sun(Color(0.95, 1.0, 0.85), 0.75, Vector3(-55, 15, 0))
-	_box(Vector3(3.5, 0.2, 70), Vector3(3.25, -0.3, 0.0), WATER)  # the creek
-	for i in 4:
-		_box(Vector3(0.08, 0.02, 1.2), Vector3(2.2 + i * 0.7, -0.19, -6.0 + i * 3.0), WATER.lightened(0.25))
+	_water(Vector2(3.5, 70), Vector3(3.25, -0.2, 0.0), Vector2(0, 1))  # the creek
+	_box(Vector3(0.7, 0.2, 70), Vector3(1.65, -0.22, 0.0), MUD, Vector3(0, 0, -24))  # its banks
+	_box(Vector3(0.7, 0.2, 70), Vector3(4.85, -0.22, 0.0), MUD, Vector3(0, 0, 24))
 	# Comino trees, tall and straight, with the white blazes Simón cut on them.
 	var marks: Array[Node3D] = []
 	for i in 7:
@@ -958,11 +988,6 @@ func _drift_clouds(d: Dictionary, delta: float) -> void:
 ## The river flows; in rio_nus:1 Simón shouts, then the Indian answers; in
 ## rio_nus:2 the box carries Simón from the near deck to the far one.
 func _animate_tarabita(d: Dictionary, p: float) -> void:
-	var flow: Array = d["flow"]
-	if not reduce_motion:
-		for i in flow.size():
-			var strip: Node3D = flow[i]
-			strip.position.x = fposmod(-12.0 + i * 2.7 + _t * 1.4 + 14.0, 28.0) - 14.0
 	var cajon: Node3D = d["cajon"]
 	var near := TARABITA_NEAR - 0.9
 	var far := TARABITA_FAR + 0.9

@@ -78,6 +78,7 @@ func _initialize() -> void:
 	await _test_interface_palette()
 	await _test_feet_on_the_ground()
 	await _test_people_of_the_tale()
+	await _test_rivers_are_water()
 	await _test_cigar_ember_at_the_tip()
 	await _test_walkers_walk()
 	await _test_handshake()
@@ -164,6 +165,7 @@ func _test_people_of_the_tale() -> void:
 				if String(node.name).begins_with("glasses_"):
 					_check(not (node as MeshInstance3D).visible, "%s in %s wears no glasses" % [who, id])
 			if who != "tale_indio":
+				_check_shod(actor, "%s in %s" % [who, id])
 				continue
 			for node in (actor["model"] as Node).find_children("*", "MeshInstance3D", true, false):
 				var mesh := node as MeshInstance3D
@@ -175,6 +177,39 @@ func _test_people_of_the_tale() -> void:
 					_check(mat != null and mat.albedo_color.get_luminance() < 0.1, "the Indian in %s has black hair" % id)
 				elif name.begins_with("shoes_"):
 					_check(not mesh.visible, "the Indian in %s goes barefoot" % id)
+	tale.free()
+
+
+## User's check (6/12): the rivers (the Cauca, the Nus, the creek) read as water,
+## not as a road: the river shader's blue-teal surface, nothing thin and light
+## lying on it like lane markings, and muddy banks.
+func _test_rivers_are_water() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	for id: StringName in [&"cauca_hacienda", &"rio_nus", &"monte_comino", &"indio_solo"]:
+		stage.play_set(id, 0, 4.0)
+		await process_frame
+		var set_root: Node3D = stage.get_active_set()
+		var waters := set_root.find_children("Water", "MeshInstance3D", true, false)
+		_check(not waters.is_empty(), "%s has a water surface" % id)
+		for node in waters:
+			var mat := (node as MeshInstance3D).material_override as ShaderMaterial
+			_check(mat != null and mat.shader == stage.WATER_SHADER, "%s: the water uses the river shader" % id)
+			if mat == null:
+				continue
+			var color: Color = mat.get_shader_parameter(&"water_color")
+			_check(color.b > color.r + 0.15 and color.g > color.r + 0.1, "%s: the water is blue-teal (%s)" % [id, color])
+			var surface := (node as MeshInstance3D).global_position.y
+			var strips := 0
+			for other in set_root.find_children("*", "MeshInstance3D", true, false):
+				var box := other as MeshInstance3D
+				if box == node or not (box.mesh is BoxMesh):
+					continue
+				var size: Vector3 = (box.mesh as BoxMesh).size
+				if size.y < 0.05 and minf(size.x, size.z) < 0.2 and absf(box.global_position.y - surface) < 0.1:
+					strips += 1
+			_check(strips == 0, "%s: no lane-like strips on the water (%d)" % [id, strips])
 	tale.free()
 
 
@@ -761,6 +796,25 @@ func _min_font_size(node: Node) -> int:
 	for child in node.get_children():
 		smallest = mini(smallest, _min_font_size(child))
 	return smallest
+
+
+## Everybody on a rig wears visible shoes (shoes_N shown, the bare skin feet
+## hidden) and the sneakers' off-white canvas is tinted, so it never reads as
+## bare feet under the warm lights (user's check 6/12: barefoot protagonist).
+func _check_shod(actor: Dictionary, label: String) -> void:
+	var shod := false
+	for node in (actor["model"] as Node).find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		var name := String(mesh.name)
+		if name == "skin_shoes":
+			_check(not mesh.visible, "%s: no bare skin feet" % label)
+		elif name.begins_with("shoes_") and mesh.visible:
+			shod = true
+			for s in mesh.mesh.get_surface_count():
+				var mat := mesh.get_active_material(s) as BaseMaterial3D
+				if mat != null and mat.resource_name.begins_with("Lona"):
+					_check(mat.albedo_color.get_luminance() < 0.9, "%s: the sneakers' canvas is tinted" % label)
+	_check(shod, "%s wears visible shoes" % label)
 
 
 func _check(condition: bool, label: String) -> void:

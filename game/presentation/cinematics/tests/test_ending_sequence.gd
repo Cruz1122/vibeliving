@@ -52,6 +52,7 @@ func _initialize() -> void:
 	await _test_admiria_logo()
 	await _test_brand_logos()
 	await _test_feet_on_the_ground()
+	await _test_everyone_wears_shoes()
 	await _test_interface_palette()
 	if _failures == 0:
 		print("test_ending_sequence: all checks passed")
@@ -758,6 +759,34 @@ func _test_feet_on_the_ground() -> void:
 					worst = gap
 					who = actor["id"]
 		_check(worst == INF or worst >= -0.02, "%s: feet never below the ground (worst %s %.3f m)" % [id, who, worst])
+	seq.free()
+
+
+## User's check (6/12): nobody of the ending walks barefoot: the shoes_N mesh is
+## shown, the bare skin feet hidden and the sneakers' off-white canvas tinted.
+func _test_everyone_wears_shoes() -> void:
+	var seq := _new_sequence()
+	seq.set_model_library(ModelLibraryStub.load_all())
+	var stage: Node3D = seq.get_node("%StageWorld")
+	for id: StringName in [&"news_studio", &"office_error", &"office_no_code", &"building_silent",
+			&"d2_storefront", &"d2_register", &"credits_night"]:
+		stage.play_set(id, 0, 2.0)
+		await process_frame
+		for actor: Dictionary in stage.get_rigged_actors():
+			var label := "%s in %s" % [actor.get("id", "?"), id]
+			var shod := false
+			for node in (actor["root"] as Node).find_children("*", "MeshInstance3D", true, false):
+				var mesh := node as MeshInstance3D
+				var name := String(mesh.name)
+				if name == "skin_shoes":
+					_check(not mesh.visible, "%s: no bare skin feet" % label)
+				elif name.begins_with("shoes_") and mesh.visible:
+					shod = true
+					for s in mesh.mesh.get_surface_count():
+						var mat := mesh.get_active_material(s) as BaseMaterial3D
+						if mat != null and mat.resource_name.begins_with("Lona"):
+							_check(mat.albedo_color.get_luminance() < 0.9, "%s: the sneakers' canvas is tinted" % label)
+			_check(shod, "%s wears visible shoes" % label)
 	seq.free()
 
 
