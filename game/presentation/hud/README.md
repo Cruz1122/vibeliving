@@ -37,10 +37,18 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 
 ## WasteStation (#188)
 
-- `waste_station_screen.tscn`: la actividad de ocio de la consola colocada, a pantalla completa y en 3D low poly. Primero la consola en su soporte (modelo de R3 inyectado con `set_model_library`, o una consola de primitivas), luego **Taco Runner**: un taco salta bichos (Espacio, clic o Enter) y la racha se muestra solo como texto.
+- `waste_station_screen.tscn`: la actividad de ocio de la consola colocada, a pantalla completa y en 3D low poly. Primero la consola en su soporte (modelo de R3 inyectado con `set_model_library`, o una consola de primitivas), luego cinco cartuchos: **Taco Express** (runner 3D de 3 carriles), **Pulso Verde** (arena isométrica 3D), **Órbita Neón** (plataformas 3D con evolución de orbe a hada), **Paso de Niebla** (aventura con sombras) e **Infernal Resources** (FPS Doom-like). Esc o Salir vuelven al menú de la cabina.
 - «Jugar» emite `session_start_requested` y espera `set_session_active(true)`; «Salir» o Esc emiten `session_end_requested` (si hay sesión) y `close_requested`, y R1 devuelve el control. Las reglas de dopamina y tiempo son de R2 (#160).
 - **Playground:** `waste_station_playground.tscn`, con el stub `scripts/waste_station_stub.gd` y el modelo de `_models/products/waste_station.glb`.
 - La tarjeta pide la carpeta `game/presentation/wastestation/`; está en `hud/` porque este encargo solo podía tocar `phone/` y `hud/`. R1 puede moverla sin cambiar la API.
+
+## Resplandor solar
+
+- `sun_glare.tscn` es una capa de pantalla aditiva (`layer = -1`) que no recibe ratón. La sesión la monta en `PresentationMount` y solo la muestra en `View.WORLD`.
+- `update_from_profile(camera, profile, indoors, delta)` lee `sun_direction`, `sun_color` y `sun_energy` del shader del cielo (los mismos valores que dibujan el disco solar); si faltan, cae al nodo `Sun` del perfil. `update_sun(...)` acepta los valores directos para tests. `get_strength()`, `is_occluded()` e `is_indoor()` son la superficie de prueba.
+- La intensidad cae con el ángulo (de 3° a 42°), se apaga con `sun_energy` bajo y con el interior (`rooms` de las oficinas). Un `intersect_ray` contra la capa 1 cada 0,12 s detecta paredes, techos y props; el rayo excluye el cuerpo del jugador.
+- Se mezcla con una exponencial (10/s), así que encender, apagar u ocultarse tras una pared no salta. Shader `assets/shaders/sun_glare.gdshader`.
+- Tests: `test_sun_glare.gd` (ángulo, pared, interior, energía) y `tests/integration/test_sun_glare_profile.gd` (sol real a las 08:00 y medianoche).
 
 ## Modelos 3D en las ranuras
 
@@ -54,7 +62,7 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 ## Aspecto y efectos
 
 - Filas sin fondo: ícono, nombre en blanco con contorno oscuro y barra redondeada con el porcentaje (pequeño) **dentro** de la barra.
-- **Dopamina:** iridiscencia fría (violeta, azul, cian, aguamarina, lavanda) que se mueve y brilla más cuanto más alta. El efecto de pantalla («lucidez mística») **crece con el valor** desde valores bajos: aurora iridiscente alrededor del borde, más saturación del mundo detrás del HUD, aberración cromática suave hacia los bordes, ondas de luz difuminadas que recorren el borde (más rápidas cuanta más dopamina) y una respiración lenta. Shader `assets/shaders/dopamine_aura.gdshader`, que lee la pantalla de fondo.
+- **Dopamina:** iridiscencia fría (violeta, azul, cian, aguamarina, lavanda) que se mueve y brilla más cuanto más alta. El efecto de pantalla («lucidez mística») **crece con el valor** desde valores bajos: aurora iridiscente alrededor del borde, ondas de luz difuminadas que recorren el borde (más rápidas cuanta más dopamina) y una respiración lenta. El brillo es aditivo y no lee la pantalla; la saturación y el contraste los da el grade del perfil visual del mundo. Shader `assets/shaders/dopamine_aura.gdshader`.
 - **Elucubración:** por debajo del 100 % es un relleno liso y quieto. **Al 100 %** la barra brilla (luz interior, burbujitas y un brillo lento) **durante un rato** (`rumination_full_seconds`, 5 s, PROVISIONAL) y se apaga aunque siga llena; a la vez aparecen **una sola vez** brillitos etéreos por la pantalla. Los dos vuelven solo si baja y vuelve a llegar al 100 % (decisión del usuario del 2/12).
 - **Sueño y estrés** (decisión del usuario del 2/12: vuelven los efectos de antes del 1/12, que crecen con el valor; los íconos y colores de las barras no cambian):
   - **Sueño:** desde el 60 % (`sleep_effect_start`) la pantalla se oscurece en azul y los párpados caen despacio, cada vez más hasta el 100 %. Shader `assets/shaders/sleep_tint.gdshader`.
@@ -64,7 +72,7 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
   - **Sueño extremo** («psicosis ficticia», desde el 90 %, `sleep_extreme_start`, PROVISIONAL R5/R2): encima del efecto de sueño, los párpados caen más lento y quedan más bajos, y la viñeta azul oscura se oscurece (`sleep_extreme_edge_boost`, `sleep_extreme_slowdown`).
   - **Dopamina llena:** cada vez que llega al 100 % la aurora y sus ondas brillan un momento (`dopamine_full_flash_seconds`, 1,2 s; `dopamine_full_flash_boost`). Vuelve solo si baja del 100 % y llega otra vez, como los brillitos de la elucubración. Sin partículas.
   - **Estrés que achica la zona de vibecoding:** una marca fina en la pista de la barra de estrés, en el 70 % (`stress_zone_penalty_start`, PROVISIONAL: la regla es de R2, #122). Está tenue por debajo y se enciende cuando la barra llega a ella. La barra no cambia de color ni de ícono.
-  - **Barra de timing siempre legible:** se supone que la pantalla del computador (#134, monitor de 1600x1000 centrado, con la barra en el dock de abajo) deja la barra de timing entre el 77 % y el 90 % del alto. En la franja `timing_band_top`-`timing_band_bottom` (72 %-94 %, PROVISIONAL R4/R1) los tintes de sueño, estrés y dopamina no pasan de `timing_band_max_alpha` (0,45), la aberración cromática se apaga y el párpado de abajo nunca entra (solo cae el de arriba). Si cambia el diseño de la pantalla del computador, se mueve la franja.
+  - **Barra de timing siempre legible:** se supone que la pantalla del computador (#134, monitor de 1600x1000 centrado, con la barra en el dock de abajo) deja la barra de timing entre el 77 % y el 90 % del alto. En la franja `timing_band_top`-`timing_band_bottom` (72 %-94 %, PROVISIONAL R4/R1) los tintes de sueño, estrés y dopamina no pasan de `timing_band_max_alpha` (0,45), el brillo de dopamina se limita y el párpado de abajo nunca entra (solo cae el de arriba). Si cambia el diseño de la pantalla del computador, se mueve la franja.
   - **Elucubración activa** y **estrés alto** ya tenían su efecto (brillo al 100 % y brillo rojo de bordes).
 - Los íconos (cerebro, Zz, rayo, nube, reloj, billete y los de las ranuras) se dibujan por código y son provisionales hasta que exista el arte final.
 

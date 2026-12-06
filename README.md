@@ -37,6 +37,8 @@ The game concept includes:
 
 ## Development workflow
 
+On Linux, run `tools/run_game.sh` for the main scene or `tools/run_game.sh res://game/app/model_playtest.tscn` for the 3D test yard. On Windows, run `tools\run_game.cmd` (or `tools\run_game.ps1`, or `tools/run_game.sh` from Git Bash). Both launchers auto-select the discrete GPU on hybrid systems (NVIDIA Optimus or Mesa `DRI_PRIME` on Linux, leaving single-GPU systems untouched; Windows per-user High Performance graphics preference restored on exit on Windows). Set `VIBELIVING_GPU=igpu` to prefer the integrated GPU, or `VIBELIVING_GPU=default` to leave OS defaults untouched.
+
 - **Default working and integration branch:** `dev`. Stable release integration branch: `main`.
 - Always create short-lived branches off `dev` (for example `feat/<issue>-description` or `fix/<issue>-description`) and open Pull Requests targeting **`dev`** for Code Owner review and CI checks.
 - Run local structure validation before opening a Pull Request:

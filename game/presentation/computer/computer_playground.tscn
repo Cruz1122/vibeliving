@@ -165,7 +165,7 @@ text = "Bloqueo de las 04:00"
 unique_name_in_owner = true
 layout_mode = 2
 focus_mode = 0
-text = "Reducir movimiento"
+text = "Animaciones"
 
 [node name="Elucubration" type="CheckButton" parent="Controls/List"]
 unique_name_in_owner = true

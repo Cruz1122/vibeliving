@@ -518,30 +518,19 @@ def hum(seconds: float, freq: float, harmonics: tuple = ((2, 0.5), (3, 0.2))) ->
 
 
 def amb_home() -> list[float]:
-    """Freelancer home: fridge hum, quiet room, a wall clock and a car far away."""
-    rng = random.Random(201)
-    out = buffer(AMB_SECONDS + 3.0)
-    mix(out, bed(rng, AMB_SECONDS, 300.0), 0.0, 0.25)
+    """Quiet room with a steady fridge hum and a wall clock."""
+    out = buffer(AMB_SECONDS)
     mix(out, hum(AMB_SECONDS, 50.0, ((2, 0.6), (3, 0.15))), 0.0, 0.12)
     for k in range(int(AMB_SECONDS)):
         mix(out, tone(0.03, 3200.0 if k % 2 else 2900.0, decay=0.004, attack=0.0005), k + 0.5, 0.15)
-    car = bandpass(noise(2.6, rng), 300.0, 0.8, 520.0)
-    car = [s * math.sin(math.pi * i / len(car)) ** 2 for i, s in enumerate(car)]
-    mix(out, car, 3.0, 0.5)
-    return fold_loop(out, AMB_SECONDS)
+    return out
 
 
 def amb_street() -> list[float]:
-    """Street: traffic rumble, two cars passing, a distant horn and a few birds."""
+    """Distant traffic bed and intermittent birds."""
     rng = random.Random(202)
     out = buffer(AMB_SECONDS + 3.0)
-    mix(out, bed(rng, AMB_SECONDS, 420.0, 40.0, swell_hz=1.0 / AMB_SECONDS, swell_depth=0.4), 0.0, 0.6)
-    for at, (f0, f1), length in ((0.6, (380.0, 900.0), 2.4), (4.4, (900.0, 420.0), 2.8)):
-        car = bandpass(noise(length, rng), f0, 0.9, f1)
-        car = [s * math.sin(math.pi * i / len(car)) ** 3 for i, s in enumerate(car)]
-        mix(out, car, at, 0.9)
-    for at in (2.9, 3.15):
-        mix(out, lowpass(tone(0.18, 415.0, wave="square", attack=0.01, release=0.04), 1400.0), at, 0.12)
+    mix(out, bed(rng, AMB_SECONDS, 250.0, 55.0, swell_depth=0.0), 0.0, 0.13)
     for at in (1.7, 1.85, 6.2, 6.32, 6.45):
         mix(out, tone(0.07, 3600.0 + rng.uniform(-300, 300), freq_end=4300.0, attack=0.005, release=0.03), at, 0.06)
     return fold_loop(out, AMB_SECONDS)
@@ -574,12 +563,8 @@ def amb_keys(seed: int) -> list[float]:
 
 
 def amb_fan() -> list[float]:
-    """Computers: fan noise and a faint electronic whine."""
-    rng = random.Random(205)
+    """Steady computer motor tone."""
     out = buffer(AMB_SECONDS)
-    whoosh = make_loop(bandpass(noise(AMB_SECONDS + 1.0, rng), 520.0, 0.7), 1.0)
-    mix(out, whoosh, 0.0, 1.0)
-    mix(out, hum(AMB_SECONDS, 1150.0, ()), 0.0, 0.015)
     mix(out, hum(AMB_SECONDS, 120.0, ((2, 0.3),)), 0.0, 0.05)
     return out
 

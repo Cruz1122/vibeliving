@@ -8,6 +8,8 @@ const PAUSE_PATH := "res://game/presentation/menus/pause_menu.tscn"
 const OPTIONS_PATH := "res://game/presentation/menus/options_menu.tscn"
 const CONFIRM_PATH := "res://game/presentation/menus/confirm_panel.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/menus/menus_playground.tscn"
+const JUICE_PATH := "res://game/presentation/menus/scripts/juicy_button.gd"
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const LAYOUT_SIZES: Array[Vector2] = [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]
 const INTENTS: Array[StringName] = [
 	&"volume_change_requested",
@@ -16,6 +18,21 @@ const INTENTS: Array[StringName] = [
 	&"subtitles_change_requested",
 	&"reduce_motion_change_requested",
 	&"ui_scale_change_requested",
+	&"invert_y_change_requested",
+	&"fullscreen_change_requested",
+	&"vsync_change_requested",
+]
+const GRAPHICS_INTENTS: Array[StringName] = [
+	&"quality_preset_change_requested",
+	&"msaa_change_requested",
+	&"shadow_distance_change_requested",
+	&"shadow_quality_change_requested",
+]
+const GRAPHICS_SETTERS: Array[StringName] = [
+	&"set_quality_preset",
+	&"set_msaa",
+	&"set_shadow_distance",
+	&"set_shadow_quality",
 ]
 const HEADER_TEXTS: Dictionary[String, String] = {
 	PAUSE_PATH: "Pausa",
@@ -29,6 +46,8 @@ var _events: Array = []
 
 func _initialize() -> void:
 	await _test_settings()
+	await _test_pages()
+	await _test_graphics()
 	await _test_setters()
 	await _test_crews()
 	await _test_keyboard()
@@ -36,6 +55,8 @@ func _initialize() -> void:
 	await _test_headers()
 	await _test_quit_warning()
 	await _test_pause_forwarding()
+	await _test_direct_options_wiring()
+	await _test_classic_option_controls()
 	await _test_title_entries()
 	await _test_shared_style()
 	await _test_layout()
@@ -48,14 +69,29 @@ func _initialize() -> void:
 func _test_settings() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
-	var grid: Control = options.get_node("%SettingsGrid")
+	_check(options.current_page() == &"hub", "the options open on the hub, not on a long page")
+	for entry: String in ["SoundButton", "ControlsButton", "GraphicsButton", "AccessibilityButton"]:
+		_check(options.get_node("%" + entry).is_visible_in_tree(), "the hub shows the %s entry" % entry)
+	for page: StringName in [&"hub", &"sound", &"controls", &"graphics", &"accessibility"]:
+		options.open_page(page)
+		await process_frame
+		_check(options.is_page_visible(page), "open_page shows «%s»" % page)
+	for page: StringName in [&"sound", &"controls", &"graphics", &"accessibility"]:
+		options.open_page(page)
+		var title := {"sound": "Sonido", "controls": "Controles", "graphics": "Gráficos", "accessibility": "Accesibilidad"}[String(page)] as String
+		_check(_has_label(options, title), "the «%s» page shows its title" % title)
+	options.open_page(&"accessibility")
+	await process_frame
+	_check(not _visible_text(options).contains("reducir movimiento"), "no visible option text says «reducir movimiento»")
+	_check(_visible_text(options).contains("animaciones"), "the accessibility page exposes «Animaciones»")
 	for slider_name: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider"]:
 		_check(options.get_node("%VolumeGrid").has_node(slider_name), "the options have %s" % slider_name)
-	_check(_events.is_empty(), "opening the options emits nothing")
+	_check(_events.is_empty(), "opening the options and changing page emits nothing")
+	var grid: Control = options.get_node("%ControlsGrid")
 	grid.get_node("MouseSensitivitySlider").value = 1.5
 	_check(_events == [[&"mouse_sensitivity_change_requested", 1.5]], "moving the sensitivity emits its intent once")
 	_events.clear()
-	grid.get_node("FovSlider").value = 90.0
+	options.get_node("%SettingsGrid").get_node("FovSlider").value = 90.0
 	_check(_events == [[&"fov_change_requested", 90.0]], "moving the field of view emits its intent once, in degrees")
 	_events.clear()
 	var subtitles: Button = options.get_node("%Subtitles")
@@ -63,8 +99,17 @@ func _test_settings() -> void:
 	subtitles.button_pressed = false
 	_check(_events == [[&"subtitles_change_requested", false]] and subtitles.text == "Subtítulos: No", "toggling subtitles emits its intent")
 	_events.clear()
-	options.get_node("%ReduceMotion").button_pressed = true
-	_check(_events == [[&"reduce_motion_change_requested", true]], "the reduction of effects still emits its intent")
+	options.get_node("%ReduceMotion").button_pressed = false
+	_check(_events == [[&"reduce_motion_change_requested", true]], "turning animations off still emits the reduce_motion intent")
+	_events.clear()
+	options.get_node("%InvertY").button_pressed = true
+	_check(_events == [[&"invert_y_change_requested", true]], "the invert-Y control emits its intent")
+	_events.clear()
+	options.get_node("%Fullscreen").button_pressed = true
+	_check(_events == [[&"fullscreen_change_requested", true]], "the fullscreen control emits its intent")
+	_events.clear()
+	options.get_node("%Vsync").button_pressed = false
+	_check(_events == [[&"vsync_change_requested", false]], "the VSync control emits its intent")
 	_events.clear()
 	for channel: StringName in options.CHANNELS:
 		var slider: HSlider = options.get_node("%VolumeGrid").get_node("%sSlider" % String(channel).capitalize())
@@ -74,13 +119,91 @@ func _test_settings() -> void:
 	options.free()
 
 
+## Hub and submenus: one page at a time, back inside the menu, ui_cancel leaves the hub.
+func _test_pages() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	_listen(options)
+	var backs: Array[int] = [0]
+	options.back_requested.connect(func() -> void: backs[0] += 1)
+	_check(options.current_page() == &"hub" and options.is_page_visible(&"hub"), "the hub is the first page")
+	options.get_node("%GraphicsButton").pressed.emit()
+	await process_frame
+	_check(options.current_page() == &"graphics" and not options.is_page_visible(&"hub"), "Gráficos opens its submenu")
+	_check(_events.is_empty() and backs[0] == 0, "opening a submenu emits no option intent")
+	options.get_node("%BackButton").pressed.emit()
+	await process_frame
+	_check(options.current_page() == &"hub" and backs[0] == 0, "the submenu Volver returns to the hub without leaving")
+	_check(options.get_node("%GraphicsButton").has_focus(), "Volver restores focus to the category that was open")
+	options.open_page(&"sound")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(options.current_page() == &"hub" and backs[0] == 0, "ui_cancel in a submenu returns to the hub first")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(backs[0] == 1, "ui_cancel on the hub leaves the options once")
+	for page: StringName in [&"sound", &"controls", &"graphics", &"accessibility"]:
+		options.open_page(page)
+		await process_frame
+		_check(options.is_page_visible(page), "each submenu can be opened directly (%s)" % page)
+		for other: StringName in [&"hub", &"sound", &"controls", &"graphics", &"accessibility"]:
+			if other != page:
+				_check(not options.is_page_visible(other), "%s hides every other page" % page)
+	options.get_node("%BackButton").pressed.emit()
+	_check(options.current_page() == &"hub" and backs[0] == 1, "Volver on the last submenu returns to the hub")
+	options.get_node("%BackButton").pressed.emit()
+	_check(backs[0] == 2, "the hub Volver emits back_requested")
+	options.free()
+
+
+## Every graphics control emits its own intent and a preset moves the visible knobs.
+func _test_graphics() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	_listen(options)
+	options.open_page(&"graphics")
+	await process_frame
+	_check(options.get_node("%PresetLow").is_visible_in_tree(), "the graphics page shows the preset buttons")
+	_check(options.get_quality_preset() == &"high" and options.get_msaa() == 2, "the default preset is Alto with 4× MSAA")
+	options.get_node("%PresetEpic").button_pressed = true
+	_check(_events == [[&"quality_preset_change_requested", &"epic"]], "choosing Épico emits one preset intent")
+	_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), 100.0) and options.get_shadow_quality() == 2, "Épico moves MSAA, shadow distance and shadow quality")
+	_events.clear()
+	options.get_node("%PresetLow").button_pressed = true
+	_check(_events == [[&"quality_preset_change_requested", &"low"]], "choosing Bajo emits one preset intent")
+	_check(options.get_msaa() == 0 and is_equal_approx(options.get_shadow_distance(), 40.0) and options.get_shadow_quality() == 0, "Bajo moves the three knobs down")
+	_events.clear()
+	options.get_node("%Msaa8x").button_pressed = true
+	_check(_events == [[&"msaa_change_requested", 3]] and options.get_msaa() == 3, "the MSAA control emits its level")
+	_check(options.get_quality_preset() == PlayerPreferences.CUSTOM_PRESET, "touching a knob marks the preset as custom")
+	_events.clear()
+	options.get_node("%SettingsGrid").get_node("ShadowDistanceSlider").value = 95.0
+	_check(_events.size() == 1 and _events[0][0] == &"shadow_distance_change_requested" and is_equal_approx(_events[0][1], 95.0), "the shadow distance slider emits meters")
+	_check(options.get_node("%SettingsGrid").get_node("ShadowDistanceValue").text == "95 m", "the shadow distance is shown in meters")
+	_events.clear()
+	options.get_node("%ShadowQualityHigh").button_pressed = true
+	_check(_events == [[&"shadow_quality_change_requested", 2]], "the shadow quality control emits its level")
+	_check(options.get_node("%ShadowQualityHigh").button_pressed, "the chosen shadow quality stays selected")
+	_events.clear()
+	options.set_quality_preset(&"medium")
+	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1 and is_equal_approx(options.get_shadow_distance(), 60.0), "set_quality_preset shows the preset knobs")
+	_check(_events.is_empty(), "set_quality_preset emits nothing")
+	options.set_msaa(9)
+	options.set_shadow_distance(-10.0)
+	options.set_shadow_quality(9)
+	_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), options.shadow_distance_min) and options.get_shadow_quality() == 2, "new graphics setters clamp to their range")
+	options.free()
+
+
 func _test_setters() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
 	options.set_mouse_sensitivity(0.5)
 	options.set_fov(80.0)
 	options.set_subtitles(false)
+	options.set_invert_y(true)
+	options.set_fullscreen(true)
+	options.set_vsync(false)
 	_check(is_equal_approx(options.get_mouse_sensitivity(), 0.5) and is_equal_approx(options.get_fov(), 80.0) and not options.is_subtitles(), "the setters show the values")
+	_check(options.is_invert_y() and options.is_fullscreen() and not options.is_vsync(), "the new graphics and control setters show their values")
 	options.set_mouse_sensitivity(99.0)
 	options.set_fov(-5.0)
 	_check(is_equal_approx(options.get_mouse_sensitivity(), options.mouse_sensitivity_max) and is_equal_approx(options.get_fov(), options.fov_min), "out of range values are clamped")
@@ -109,23 +232,46 @@ func _test_crews() -> void:
 func _test_keyboard() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
+	await process_frame
+	var hub := _walk_focus(options)
+	for expected: String in ["SoundButton", "ControlsButton", "GraphicsButton", "AccessibilityButton", "BackButton"]:
+		_check(hub.has(expected), "the keyboard reaches the hub entry %s" % expected)
+	var pages: Dictionary[StringName, Array] = {
+		&"sound": ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "BackButton"],
+		&"controls": ["MouseSensitivitySlider", "InvertY", "BackButton"],
+		&"graphics": ["PresetLow", "PresetMedium", "PresetHigh", "PresetEpic", "MsaaOff", "Msaa2x", "Msaa4x", "Msaa8x", "ShadowQualityLow", "ShadowQualityMedium", "ShadowQualityHigh", "FovSlider", "UiScaleSlider", "ShadowDistanceSlider", "Fullscreen", "Vsync", "BackButton"],
+		&"accessibility": ["Subtitles", "ReduceMotion", "BackButton"],
+	}
+	for page: StringName in pages:
+		options.open_page(page)
+		await process_frame
+		var visited := _walk_focus(options)
+		for expected: String in pages[page]:
+			_check(visited.has(expected), "the keyboard reaches %s on the %s page" % [expected, page])
+	_check(_events.is_empty(), "walking through the options emits nothing")
+	options.free()
+
+
+## Tab through the visible controls of the current page once; returns the names seen.
+func _walk_focus(options: Control) -> Array[String]:
 	var visited: Array[String] = []
-	for i in 12:
+	for i in 24:
 		var focused: Control = root.gui_get_focus_owner()
 		if focused == null or visited.has(String(focused.name)):
 			break
+		if not options.is_ancestor_of(focused):
+			break
 		visited.append(String(focused.name))
 		_push_key(KEY_TAB)
-	for expected: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "MouseSensitivitySlider", "FovSlider", "UiScaleSlider", "Subtitles", "ReduceMotion", "BackButton"]:
-		_check(visited.has(expected), "the keyboard reaches %s" % expected)
-	_check(_events.is_empty(), "walking through the options emits nothing")
-	options.free()
+	return visited
 
 
 ## "Escala de la interfaz": slider with the value written as text, keyboard and pad.
 func _test_ui_scale() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
+	options.open_page(&"graphics")
+	await process_frame
 	var grid: Control = options.get_node("%SettingsGrid")
 	_check(grid.has_node("UiScaleSlider") and grid.has_node("UiScaleValue"), "the options have the interface scale row")
 	var slider: HSlider = grid.get_node("UiScaleSlider")
@@ -149,7 +295,7 @@ func _test_ui_scale() -> void:
 	_push_action(&"ui_down")
 	await process_frame
 	var below: Control = root.gui_get_focus_owner()
-	_check(below != null and below.name in [&"Subtitles", &"ReduceMotion"], "ui_down leaves the scale towards the toggles")
+	_check(below != null and below.name in [&"ShadowDistanceSlider", &"Fullscreen", &"Vsync"], "ui_down leaves the scale towards the shadow slider or the graphics toggles")
 	_check(_events.is_empty(), "moving the focus emits nothing")
 	slider.grab_focus()
 	_push_action(&"ui_right")
@@ -208,6 +354,92 @@ func _test_pause_forwarding() -> void:
 	pause.free()
 
 
+## R1 (session_flow) wires the graphics intents straight to the embedded
+## OptionsMenu, so the title and the pause must not grow that contract.
+func _test_direct_options_wiring() -> void:
+	for path: String in [TITLE_PATH, PAUSE_PATH]:
+		var menu: Control = await _spawn(path)
+		var options: Control = menu.get_node("OptionsMenu")
+		var label := path.get_file()
+		for intent: StringName in GRAPHICS_INTENTS:
+			_check(options.has_signal(intent), "%s exposes %s on its embedded options" % [label, intent])
+			_check(not menu.has_signal(intent), "%s does not forward %s" % [label, intent])
+		for setter: StringName in GRAPHICS_SETTERS:
+			_check(options.has_method(setter), "%s exposes %s on its embedded options" % [label, setter])
+			_check(not menu.has_method(setter), "%s does not forward %s" % [label, setter])
+		var events: Array = []
+		options.quality_preset_change_requested.connect(func(preset: StringName) -> void: events.append([&"quality_preset", preset]))
+		options.msaa_change_requested.connect(func(level: int) -> void: events.append([&"msaa", level]))
+		options.shadow_distance_change_requested.connect(func(meters: float) -> void: events.append([&"distance", meters]))
+		options.shadow_quality_change_requested.connect(func(level: int) -> void: events.append([&"quality", level]))
+		options.get_node("%PresetLow").button_pressed = true
+		options.get_node("%Msaa8x").button_pressed = true
+		options.get_node("%SettingsGrid").get_node("ShadowDistanceSlider").value = 95.0
+		options.get_node("%ShadowQualityHigh").button_pressed = true
+		_check(events.size() == 4, "%s: the embedded options emit the four graphics intents" % label)
+		_check(events == [
+			[&"quality_preset", &"low"], [&"msaa", 3], [&"distance", 95.0], [&"quality", 2],
+		], "%s: the graphics intents keep their payloads" % label)
+		options.set_quality_preset(&"low")
+		_check(options.get_msaa() == 0 and is_equal_approx(options.get_shadow_distance(), 40.0) and options.get_shadow_quality() == 0, "%s applies a preset through the embedded options" % label)
+		options.set_msaa(3)
+		options.set_shadow_distance(100.0)
+		options.set_shadow_quality(2)
+		_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), 100.0) and options.get_shadow_quality() == 2, "%s applies the graphics setters through the embedded options" % label)
+		events.clear()
+		options.set_quality_preset(&"high")
+		options.set_msaa(2)
+		options.set_shadow_distance(80.0)
+		options.set_shadow_quality(1)
+		_check(events.is_empty(), "%s: the graphics setters emit nothing" % label)
+		menu.free()
+
+
+## The 8df60b3 component sizes and the old toggle styling survive the hub split.
+func _test_classic_option_controls() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	var grid: GridContainer = options.get_node("%VolumeGrid")
+	var caption: Label = null
+	for child: Node in grid.get_children():
+		if child is Label and (child as Label).text == "Volumen general":
+			caption = child as Label
+	var slider: HSlider = grid.get_node("MasterSlider")
+	var value: Label = grid.get_node("MasterValue")
+	_check(caption != null and caption.custom_minimum_size == Vector2(340, 0) and caption.get_theme_font_size(&"font_size") == 24, "slider captions keep the 340 px column and 24 px type")
+	_check(slider.custom_minimum_size == Vector2(340, 44), "sliders keep the 340x44 size")
+	var track := slider.get_theme_stylebox(&"slider") as StyleBoxFlat
+	_check(track != null and is_equal_approx(track.content_margin_top, 12.0) and is_equal_approx(track.content_margin_bottom, 12.0) and track.corner_radius_top_left == 16 and track.border_width_left == 2, "the slider track keeps its 12 px margins, 16 px radius and 2 px rim")
+	var fill := slider.get_theme_stylebox(&"grabber_area") as StyleBoxFlat
+	_check(fill != null and fill.bg_color == Palette.BUTTON and is_equal_approx(fill.content_margin_top, 12.0), "the filled track keeps the original green and 12 px margins")
+	_check(value.custom_minimum_size == Vector2(96, 0) and value.get_theme_font_size(&"font_size") == 26 and value.get_theme_color(&"font_color") == Palette.TEXT and value.get_theme_constant(&"outline_size") == 0, "the value labels keep the 96 px column, 26 px type and plain text")
+	var toggles: Array[Button] = []
+	for node: Node in options.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button != null and button.toggle_mode:
+			toggles.append(button)
+	_check(toggles.size() == 16, "the options keep the five on/off toggles and the eleven graphics selectors")
+	for toggle: Button in toggles:
+		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
+		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat
+		_check(toggle.has_method(&"is_hot") and toggle.get_script() == load(JUICE_PATH), "%s still uses the shared juicy_button" % toggle.name)
+		_check(normal != null and normal.bg_color == Palette.BUTTON and normal.corner_radius_top_left == 18 and is_equal_approx(normal.content_margin_left, 28.0) and is_equal_approx(normal.content_margin_top, 12.0), "%s keeps the original green card" % toggle.name)
+		_check(normal != null and normal.border_width_left == 2 and normal.border_width_top == 2 and normal.border_width_right == 2 and normal.border_width_bottom == 2 and normal.border_color == normal.bg_color.darkened(0.25), "%s keeps the original thin border" % toggle.name)
+		_check(focus != null and not focus.draw_center and focus.border_width_left == 2 and focus.corner_radius_top_left == 20, "%s keeps the original focus ring" % toggle.name)
+	options.open_page(&"graphics")
+	await process_frame
+	var focused_toggle: Button = options.get_node("%Fullscreen")
+	focused_toggle.grab_focus()
+	await process_frame
+	var hot := focused_toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
+	_check(focused_toggle.is_hot() and hot != null and hot.bg_color == Palette.BUTTON_HOVER, "a focused toggle uses the original lighter green")
+	var category: Button = options.get_node("%SoundButton")
+	var category_style := category.get_theme_stylebox(&"normal") as StyleBoxFlat
+	var back: Button = options.get_node("%BackButton")
+	var back_style := back.get_theme_stylebox(&"normal") as StyleBoxFlat
+	_check(category_style.bg_color == Palette.BUTTON and back_style.bg_color == Palette.PANEL_BORDER, "Volver is visually secondary to the categories")
+	options.free()
+
+
 ## GDD 1.1.0 p. 35, UIX-002: new game, continue, options and exit.
 func _test_title_entries() -> void:
 	var title: Control = await _spawn(TITLE_PATH)
@@ -232,11 +464,15 @@ func _test_title_entries() -> void:
 	await process_frame
 	_check(title.is_options_open() and starts[0] == 0, "Enter inside the options starts nothing behind")
 	_check(title.get_node("%ContinueButton").get_focus_mode_with_override() == Control.FOCUS_NONE, "the entries behind the options cannot take the focus")
+	_check(title.get_node("OptionsMenu").current_page() == &"sound", "Enter on the hub opens the first submenu")
 	_events.clear()
 	await _check_forwarding(title, "title")
 	_push_action(&"ui_cancel")
 	await process_frame
-	_check(not title.is_options_open() and options_button.has_focus(), "ui_cancel goes back to the Opciones entry")
+	_check(title.is_options_open() and title.get_node("OptionsMenu").current_page() == &"hub", "ui_cancel in a submenu returns to the options hub")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(not title.is_options_open() and options_button.has_focus(), "ui_cancel on the hub goes back to the Opciones entry")
 	title.get_node("%QuitButton").pressed.emit()
 	_check(quits[0] == 1 and starts[0] == 0 and not title.is_exiting(), "Salir emits quit_requested and nothing else")
 	title.get_node("%ContinueButton").pressed.emit()
@@ -253,22 +489,32 @@ func _check_forwarding(menu: Control, label: String) -> void:
 	menu.set_subtitles(true)
 	menu.set_volume(&"crews", 0.4)
 	menu.set_ui_scale(0.9)
+	menu.set_invert_y(false)
+	menu.set_fullscreen(false)
+	menu.set_vsync(true)
 	_check(is_equal_approx(options.get_mouse_sensitivity(), 0.5) and is_equal_approx(options.get_fov(), 80.0) and options.is_subtitles() and is_equal_approx(options.get_volume(&"crews"), 0.4), "%s passes the values to its options" % label)
 	_check(is_equal_approx(options.get_ui_scale(), 0.9), "%s passes the interface scale to its options" % label)
+	_check(not options.is_invert_y() and not options.is_fullscreen() and options.is_vsync(), "%s passes the display and control values" % label)
 	_check(_events.is_empty(), "%s: passing values emits nothing" % label)
 	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
-	options.get_node("%SettingsGrid").get_node("MouseSensitivitySlider").value = 1.5
+	options.get_node("%ControlsGrid").get_node("MouseSensitivitySlider").value = 1.5
 	options.get_node("%SettingsGrid").get_node("FovSlider").value = 90.0
 	options.get_node("%Subtitles").button_pressed = false
-	options.get_node("%ReduceMotion").button_pressed = true
+	options.get_node("%ReduceMotion").button_pressed = false
+	options.get_node("%InvertY").button_pressed = true
+	options.get_node("%Fullscreen").button_pressed = true
+	options.get_node("%Vsync").button_pressed = false
 	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 1.2
-	var scale_event: Array = _events.pop_back() if _events.size() == 6 else []
+	var scale_event: Array = _events.pop_back() if _events.size() == 9 else []
 	_check(_events == [
 		[&"volume_change_requested", &"crews", 0.0],
 		[&"mouse_sensitivity_change_requested", 1.5],
 		[&"fov_change_requested", 90.0],
 		[&"subtitles_change_requested", false],
 		[&"reduce_motion_change_requested", true],
+		[&"invert_y_change_requested", true],
+		[&"fullscreen_change_requested", true],
+		[&"vsync_change_requested", false],
 	], "%s forwards every intent once" % label)
 	# The slider snaps 1.2 to min + n * step, so compare the float approximately.
 	_check(scale_event.size() == 2 and scale_event[0] == &"ui_scale_change_requested" and is_equal_approx(scale_event[1], 1.2), "%s forwards the interface scale once" % label)
@@ -306,13 +552,20 @@ func _test_layout() -> void:
 			menu.hide()
 			menu.show()  # replayed with reduce motion: no entrance scale
 			await process_frame
-			var panel: Control = menu.get_node("%Panel")
-			_check(Rect2(Vector2.ZERO, container_size).encloses(panel.get_global_rect()), "%s fits in %s (%s)" % [path.get_file(), container_size, panel.size])
-			for node: Node in menu.find_children("*", "Button", true, false):
-				var button := node as Button
-				if button.is_visible_in_tree():
-					var text_width: float = button.get_theme_font(&"font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size(&"font_size")).x
-					_check(text_width <= button.size.x - 24.0, "%s: the text of %s is not cut in %s" % [path.get_file(), button.name, container_size])
+			var pages: Array[StringName] = [&"hub"]
+			if path == OPTIONS_PATH:
+				pages = [&"hub", &"sound", &"controls", &"graphics", &"accessibility"]
+			for page: StringName in pages:
+				if menu.has_method(&"open_page"):
+					menu.open_page(page)
+					await process_frame
+				var panel: Control = menu.get_node("%Panel")
+				_check(Rect2(Vector2.ZERO, container_size).encloses(panel.get_global_rect()), "%s/%s fits in %s (%s)" % [path.get_file(), page, container_size, panel.size])
+				for node: Node in menu.find_children("*", "Button", true, false):
+					var button := node as Button
+					if button.is_visible_in_tree():
+						var text_width: float = button.get_theme_font(&"font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size(&"font_size")).x
+						_check(text_width <= button.size.x - 24.0, "%s/%s: the text of %s is not cut in %s" % [path.get_file(), page, button.name, container_size])
 			holder.free()
 
 
@@ -323,7 +576,7 @@ func _test_playground() -> void:
 	var log_label: Label = playground.get_node("%IntentLog")
 	options.get_node("%SettingsGrid").get_node("FovSlider").value = 95.0
 	_check(log_label.text.contains("fov_change_requested(95"), "the playground logs the field of view")
-	options.get_node("%SettingsGrid").get_node("MouseSensitivitySlider").value = 1.25
+	options.get_node("%ControlsGrid").get_node("MouseSensitivitySlider").value = 1.25
 	_check(log_label.text.contains("mouse_sensitivity_change_requested(1.25"), "the playground logs the sensitivity")
 	options.get_node("%Subtitles").button_pressed = false
 	_check(log_label.text.contains("subtitles_change_requested(false"), "the playground logs the subtitles")
@@ -331,9 +584,16 @@ func _test_playground() -> void:
 	_check(log_label.text.contains("volume_change_requested(&\"crews\", 0.00"), "the playground logs the Crews volume")
 	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 0.75
 	_check(log_label.text.contains("ui_scale_change_requested(0.75"), "the playground logs the interface scale")
+	options.get_node("%InvertY").button_pressed = true
+	_check(log_label.text.contains("invert_y_change_requested(true"), "the playground logs invert-Y")
+	options.get_node("%Fullscreen").button_pressed = true
+	_check(log_label.text.contains("fullscreen_change_requested(true"), "the playground logs fullscreen")
+	options.get_node("%Vsync").button_pressed = false
+	_check(log_label.text.contains("vsync_change_requested(false"), "the playground logs VSync")
 	var title_options: Control = playground.get_node("TitleMenu/OptionsMenu")
 	_check(is_equal_approx(title_options.get_fov(), 95.0) and is_zero_approx(title_options.get_volume(&"crews")), "the playground keeps the options of the title and the pause in sync")
 	_check(is_equal_approx(title_options.get_ui_scale(), 0.75), "the playground keeps the interface scale in sync")
+	_check(title_options.is_invert_y() and title_options.is_fullscreen() and not title_options.is_vsync(), "the playground keeps the display and control options in sync")
 	playground.free()
 
 
@@ -347,7 +607,9 @@ func _spawn(path: String) -> Control:
 
 func _listen(menu: Control) -> void:
 	_events.clear()
-	for intent in INTENTS:
+	for intent: StringName in INTENTS + GRAPHICS_INTENTS:
+		if not menu.has_signal(intent):
+			continue
 		if intent == &"volume_change_requested":
 			menu.connect(intent, func(c: StringName, v: float) -> void: _events.append([intent, c, v]))
 		else:
@@ -379,6 +641,25 @@ func _push_action(action: StringName) -> void:
 	event.action = action
 	event.pressed = true
 	root.push_input(event)
+
+
+## True when a visible Label of the options shows exactly [param text].
+func _has_label(root: Node, text: String) -> bool:
+	for node: Node in root.find_children("*", "Label", true, false):
+		if (node as Label).text == text:
+			return true
+	return false
+
+
+## Lowercased text of every label and button on screen, for the copy checks.
+func _visible_text(root: Node) -> String:
+	var parts := PackedStringArray()
+	for node: Node in root.find_children("*", "Control", true, false):
+		if node is Label:
+			parts.append((node as Label).text)
+		elif node is Button:
+			parts.append((node as Button).text)
+	return "\n".join(parts).to_lower()
 
 
 func _check(condition: bool, label: String) -> void:

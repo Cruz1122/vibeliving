@@ -120,11 +120,12 @@ func _test_options() -> void:
 	_check(volumes.size() == 1 and volumes[0][0] == &"master" and is_equal_approx(volumes[0][1], 0.45), "moving a slider emits volume_change_requested")
 
 	var toggle: Button = options.get_node("%ReduceMotion")
-	toggle.button_pressed = true
-	_check(motion == [true], "toggling reduce motion emits the intent")
-	_check(toggle.text.ends_with("Sí"), "reduce motion toggle shows its state as text")
+	_check(toggle.text.begins_with("Animaciones"), "the accessibility toggle is labelled Animaciones")
+	toggle.button_pressed = false
+	_check(motion == [true], "turning animations off emits the reduce_motion intent")
+	_check(toggle.text.ends_with("No"), "the animations toggle shows its state as text")
 	options.set_reduce_motion(false)
-	_check(motion == [true] and not options.is_reduce_motion(), "set_reduce_motion does not emit")
+	_check(motion == [true] and not options.is_reduce_motion() and options.is_animations(), "set_reduce_motion does not emit")
 
 	options.get_node("%BackButton").pressed.emit()
 	_push_action(&"ui_cancel")
@@ -157,7 +158,7 @@ func _test_pause() -> void:
 
 	pause.get_node("%OptionsButton").pressed.emit()
 	_check(pause.is_options_open(), "Opciones opens the embedded options")
-	pause.get_node("OptionsMenu/%ReduceMotion").button_pressed = true
+	pause.get_node("OptionsMenu/%ReduceMotion").button_pressed = false
 	_check(motion == [true], "pause forwards reduce_motion_change_requested")
 	_push_action(&"ui_cancel")
 	await process_frame
