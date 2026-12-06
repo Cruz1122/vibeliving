@@ -12,7 +12,7 @@ restores the previous registry state when Godot exits.
 .EXAMPLE
 .\tools\run_game.ps1
 .\tools\run_game.ps1 res://game/app/model_playtest.tscn
-$env:VIBELIVING_GPU = "intel"; .\tools\run_game.ps1
+$env:VIBELIVING_GPU = "igpu"; .\tools\run_game.ps1
 $env:VIBELIVING_GPU = "default"; .\tools\run_game.ps1
 #>
 Set-StrictMode -Version Latest
@@ -25,6 +25,8 @@ function Resolve-GodotExecutable {
     $candidates += @(
         "godot",
         "godot4",
+        "godot_console",
+        "godot4_console",
         "Godot_v4.7.2-stable_win64.exe",
         "Godot_v4.7.2-stable_win64_console.exe"
     )
@@ -52,10 +54,10 @@ function Resolve-GpuPreference {
     $normalized = if ([string]::IsNullOrWhiteSpace($Mode)) { "discrete" } else { $Mode.Trim().ToLowerInvariant() }
     switch ($normalized) {
         { $_ -in @("discrete", "nvidia", "amd", "high", "high_performance") } { return "GpuPreference=2;" }
-        { $_ -in @("intel", "igpu", "integrated", "power_saving") } { return "GpuPreference=1;" }
+        { $_ -in @("igpu", "integrated", "intel", "power_saving") } { return "GpuPreference=1;" }
         { $_ -in @("default", "auto", "system") } { return $null }
         default {
-            throw "Unknown VIBELIVING_GPU value '$Mode'. Use 'discrete' (default), 'intel', or 'default'."
+            throw "Unknown VIBELIVING_GPU value '$Mode'. Use 'discrete' (default), 'igpu', or 'default'."
         }
     }
 }
