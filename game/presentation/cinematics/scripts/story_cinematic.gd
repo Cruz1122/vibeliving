@@ -232,6 +232,15 @@ func set_model_library(models: Dictionary) -> void:
 	_stage.set_model_library(models)
 
 
+## The protagonist's outfit on R3's modular rig (no character creator yet: R1
+## passes the player's choice here). Keys: sex ("male" / "female"), top, bottom,
+## hair, glasses (0 = none), shoes (0 barefoot, 1 sneakers, 2 dress shoes), skin (1-5),
+## optional hair_color / top_color / bottom_color; missing keys keep the default (hoodie, blue jeans, curly
+## hair, glasses, sneakers, skin 3). Call it before playing.
+func set_protagonist_look(look: Dictionary) -> void:
+	_stage.set_protagonist_look(look)
+
+
 ## Model ids the sets of this cinematic know how to use.
 func get_model_ids() -> PackedStringArray:
 	return _stage.get_model_ids()

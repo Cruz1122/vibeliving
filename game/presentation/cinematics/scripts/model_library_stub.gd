@@ -33,11 +33,16 @@ const PATHS: Dictionary[String, String] = {
 	"floor_lamp": "decor/floor_lamp.glb",
 	"coffee_table": "furniture/coffee_table.glb",
 	"phone_tier1": "products/phone_tier1.glb",
+	# R3's rigged modular characters (copies of game/world/characters/rigged/): every
+	# person with an outfit in the stage's cast is dressed on them; the per-person
+	# stand-ins below are only used when the rigs are missing.
+	"rig_male": "characters/rigged_male.glb",
+	"rig_female": "characters/rigged_female.glb",
 	# The intro's fictional former boss has no R3 model of his own yet: the stand-in
 	# is the formal-shirt executive (the intro adds his red tie).
 	"former_boss": "characters/exec_m2.glb",
 	# The people of the tale (#184) have no R3 models of their own yet: stand-ins
-	# (the tale adds hats, the Indian's ruana and the props).
+	# (the tale adds hats and the props).
 	"tale_newcomer": "characters/employee_m1.glb",
 	"tale_owner": "characters/employee_m2.glb",
 	"tale_indio": "characters/employee_m2.glb",
@@ -46,6 +51,7 @@ const PATHS: Dictionary[String, String] = {
 	"tale_lady": "characters/customer_f.glb",
 	"tale_child": "characters/employee_m1.glb",
 	"tale_sawyer": "characters/exec_m2.glb",
+	"tale_girl": "characters/customer_f.glb",
 	"tale_peon": "characters/employee_m2.glb",
 }
 

@@ -7,72 +7,46 @@ const INTRO_PATH := "res://game/presentation/cinematics/intro_cinematic.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/cinematics/cinematics_playground.tscn"
 const StubScript := preload("res://game/presentation/cinematics/scripts/aserrador_script_stub.gd")
 const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
-## 3D set of each subtitle of the tale, in the order of the text.
-const SETS_IN_ORDER: Array[StringName] = [&"cauca_hacienda", &"cauca_hacienda", &"hacienda_porch", &"hacienda_porch",
-	&"hacienda_porch", &"hacienda_porch", &"war_camp", &"war_camp", &"montana", &"rio_nus", &"rio_nus", &"rio_nus",
-	&"rio_nus", &"rio_nus", &"rio_nus", &"mina_conde", &"mina_conde", &"cocina", &"cocina", &"conde_noche",
-	&"conde_noche", &"conde_noche", &"monte_comino", &"monte_comino", &"tumba", &"aserradero", &"aserradero",
-	&"aserradero", &"aserradero", &"aserradero", &"aserradero", &"aserradero", &"sopetran", &"sopetran", &"hacienda_porch"]
-## R3's models every set must instance when they are injected.
+## 3D set of each subtitle of the tale (beat_shots), in the order of the text.
+const SETS_IN_ORDER: Array[StringName] = [&"cauca_hacienda", &"cauca_hacienda", &"war_camp", &"montana",
+	&"rio_nus", &"rio_nus", &"rio_nus", &"mina_conde", &"conde_noche", &"monte_comino", &"aserradero",
+	&"aserradero", &"aserradero", &"sopetran", &"indio_solo"]
+## The people every set must dress on R3's rigs when the models are injected.
 const MODELS_PER_SET := {
 	&"cauca_hacienda": ["tale_newcomer", "tale_owner"],
-	&"hacienda_porch": ["tale_newcomer", "tale_owner"],
 	&"war_camp": ["tale_newcomer", "tale_indio"],
 	&"montana": ["tale_newcomer", "tale_indio"],
 	&"rio_nus": ["tale_newcomer", "tale_indio", "tale_ferryman"],
-	&"mina_conde": ["tale_newcomer", "tale_count"],
-	&"cocina": ["tale_newcomer"],
-	&"conde_noche": ["tale_newcomer", "tale_lady", "tale_child"],
-	&"monte_comino": ["tale_newcomer", "tale_sawyer"],
-	&"tumba": ["tale_newcomer", "tale_peon"],
+	&"mina_conde": ["tale_newcomer", "tale_count", "tale_peon"],
+	&"conde_noche": ["tale_newcomer", "tale_count", "tale_lady", "tale_child", "tale_girl"],
+	&"monte_comino": ["tale_newcomer"],
 	&"aserradero": ["tale_newcomer", "tale_sawyer"],
 	&"sopetran": ["tale_newcomer"],
+	&"indio_solo": ["tale_indio"],
 }
-## The subtitles, one per beat: LITERAL fragments of «Que pase el aserrador»
-## (Jesús del Corral, public domain), copied character by character from the
-## text, in its order. Shortening is allowed only by choosing fragments.
+## The 15 subtitles given by the team (6/12): a short, simple retelling of «Que
+## pase el aserrador» (Jesús del Corral, public domain), one per beat, ~70 s.
 const EXPECTED_LINES: PackedStringArray = [
-	"Entre Antioquia y Sopetrán, en las orillas del río Cauca, estaba yo fundando una hacienda.",
-	"Me acompañaba, en calidad de mayordomo, Simón Pérez, que era todo un hombre",
-	"necesitábamos veinte tablas para construir unas canales en la acequia y que no había aserradores en el contorno",
-	"Esas se las asierro ya en estos días.",
-	"¿Cómo?, le pregunté, ¿sabe usted aserrar?",
-	"Divinamente; soy aserrador graduado, y tal vez el que ha ganado más alto jornal en ese oficio.",
-	"En la guerra del 85 me reclutaron y me llevaban para la Costa, por los llanos de Ayapel, cuando resolví desertar, en compañía de un indio boyacense.",
-	"Una noche en que estábamos ambos de centinelas las emplumamos por una cañada, sin dejarle saludes al general Mateus.",
-	"Cuatro días anduvimos por entre bosques, sin comer y con los pies heridos por las espinas de las chontas",
-	"Compadre, le grité, ¿cómo se llama esto aquí? ¿La mina de Nus está muy lejos?",
-	"tengo orden de no pasar a nadie, porque no se necesitan peones. Lo único que hace falta son aserradores.",
-	"Ya lo sabía, y por eso he venido: yo soy aserrador; eche la oroya para este lado.",
-	"Yo no sé de eso; apenas soy peón.",
-	"el encargado de manejar la tarabita echó el cajón para este lado del río, después de gritar: ¡Que pase el aserrador!",
-	"Me despedí del pobre indio y pasé.",
-	"Pues, señor Conde, yo no trabajo a menos de doce reales",
-	"quédese y le pagaremos los doce reales. Váyase a los cuarteles de peones a que le den de comer y el lunes empieza trabajos.",
-	"Entré a la cocina y me comí hasta las cáscaras de plátano.",
-	"El perro de la cocina me veía con extrañeza",
-	"A las siete de la noche me fui para la casa del Conde, el cual vivía con su mujer y dos hijos pequeños.",
-	"Un peón me dio tabaco y me prestó un tiple. Llegué echando humo y cantando la guabina.",
-	"Y les canté todas las trovas que sabía.",
-	"Lo primero que debemos hacer es dedicarnos a señalar árboles de comino, en el monte, que estén bien rectos y bien gruesos",
-	"Y en la orilla de éste me pasé el día, fumando tabaco y lavando la ropita que me traje del cuartel del general Mateus.",
-	"Cuando ya teníamos marcados unos mil, empezamos a echarlos al suelo, ayudados por cinco peones.",
-	"Póngale tres con veinte, que es lo mandado entre buenos aserradores.",
-	"¿Es usted de abajo o de arriba?",
-	"El chorro de aserrín se vino sobre mí y yo corcoveaba a lado y lado, sin saber cómo defenderme.",
-	"cuando yo iba a decir tres, me fui de cabeza y caí sobre mi compañero.",
-	"Patas arriba quedamos ambos; él con las narices reventadas y yo con dos dientes menos y un ojo que parecía una berenjena.",
-	"enséñeme a aserrar. En pago de eso, le prometo darle todos los días, durante tres meses, dos reales, de los doce que yo gano.",
-	"Y duré un año trabajando en la mina como aserrador principal, con doce reales diarios",
-	"Y la casa que tengo en Sopetrán la compré con plata que traje de allá.",
-	"Y los quince bueyes que tengo aquí, marcados con un serrucho, del aserrío salieron…",
-	"¡Y aquel pobre indio de Boyacá se murió de hambre… sin llegar a ser aserrador!…",
+	"En una hacienda a orillas del río Cauca necesitábamos veinte tablas, y no había aserradores.",
+	"Simón, el mayordomo, dijo: \"Yo se las asierro. Soy aserrador graduado\".",
+	"Le pregunté cómo aprendió. En la guerra del 85 desertó con un indio de Boyacá.",
+	"Anduvieron cuatro días por el monte, sin comer, hasta el río de la mina de Nus.",
+	"Desde la otra orilla les gritaron: \"Aquí no se necesitan peones, solo aserradores\".",
+	"Simón gritó: \"¡Yo soy aserrador!\". El indio, honrado, dijo: \"Yo apenas soy peón\".",
+	"Y el de la tarabita gritó: \"¡Que pase el aserrador!\". Simón pasó; el indio se quedó.",
+	"El Conde, dueño de la mina, aceptó pagarle doce reales diarios.",
+	"Simón comió como nunca y esa noche les cantó guabinas al Conde y a su familia.",
+	"Pasó los días marcando árboles, fumando tabaco y lavando su ropa en la quebrada.",
+	"Hasta que tocó aserrar. \"¿Es usted de abajo o de arriba?\", le preguntó el compañero.",
+	"Le cayó todo el aserrín encima y terminaron los dos en el suelo, golpeados.",
+	"Entonces Simón le propuso: \"Enséñeme a aserrar y le doy dos reales diarios de mi sueldo\".",
+	"Así duró un año como aserrador principal, y con esa plata compró casa y quince bueyes.",
+	"¡Y aquel pobre indio de Boyacá se murió de hambre… sin llegar a ser aserrador!",
 ]
-## Key words of the plot, each in the beat where the text puts it (order check).
-const PLOT_ORDER: PackedStringArray = ["río Cauca", "Simón Pérez", "veinte tablas", "guerra del 85", "chontas",
-	"aserradores.", "apenas soy peón", "¡Que pase el aserrador!", "doce reales", "cocina", "tiple", "trovas",
-	"árboles de comino", "orilla", "cinco peones", "tres con veinte", "abajo o de arriba", "aserrín",
-	"caí sobre mi compañero", "dos reales", "aserrador principal", "Sopetrán", "quince bueyes", "sin llegar a ser aserrador"]
+## Key words of the plot, each in the beat where the story puts it (order check).
+const PLOT_ORDER: PackedStringArray = ["río Cauca", "Simón", "guerra del 85", "cuatro días", "solo aserradores",
+	"apenas soy peón", "¡Que pase el aserrador!", "doce reales", "guabinas", "marcando árboles", "abajo o de arriba",
+	"aserrín", "dos reales", "quince bueyes", "sin llegar a ser aserrador"]
 const REAL_NAMES: PackedStringArray = [
 	"nvidia", "openai", "altman", "chatgpt", "google", "gemini", "microsoft", "copilot", "meta", "amazon",
 	"apple", "anthropic", "claude", "musk", "tesla", "cursor", "github",
@@ -105,7 +79,13 @@ func _initialize() -> void:
 	await _test_feet_on_the_ground()
 	await _test_people_of_the_tale()
 	await _test_cigar_ember_at_the_tip()
-	await _test_walk_to_the_count()
+	await _test_walkers_walk()
+	await _test_handshake()
+	await _test_tarabita_crossing()
+	await _test_supper_and_song()
+	await _test_marking_and_washing()
+	await _test_saw_pit_fall()
+	await _test_house_oxen_and_the_indian_alone()
 	if _failures == 0:
 		print("test_aserrador_cinematic: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -162,8 +142,9 @@ static func _sole_gap(set_root: Node3D, actor: Dictionary) -> float:
 	return worst
 
 
-## User's check (5/12): the Indian from Boyacá is indigenous (copper skin, black
-## hair, no glasses) and nobody in the tale wears R3's glasses.
+## User's check (5/12, 6/12): with R3's models every person of the tale is one of
+## R3's rigged modular characters; nobody wears glasses nor a ruana; the Indian
+## from Boyacá is indigenous (copper skin, tone 4 of 5; black hair; barefoot).
 func _test_people_of_the_tale() -> void:
 	var tale := _new_tale()
 	tale.set_model_library(_models)
@@ -171,38 +152,44 @@ func _test_people_of_the_tale() -> void:
 	for id: StringName in stage.TALE_SETS:
 		stage.play_set(id, 0, 0.4)
 		await process_frame
+		_check(stage.get_active_set().find_children("Ruana*", "Node3D", true, false).is_empty(), "%s: nobody wears a ruana" % id)
 		for actor: Dictionary in stage._data[id]["actors"]:
+			var who: String = actor.get("model_id", "?")
+			_check(actor.get("rig", false), "%s in %s is one of R3's rigs" % [who, id])
 			if not actor.get("rig", false):
 				continue
-			var glasses := 0
+			_check(not (actor["model"] as Node).find_children("*", "MeshInstance3D", true, false).filter(
+				func(m: Node) -> bool: return String(m.name).begins_with("top_")).is_empty(), "%s in %s is the modular rig" % [who, id])
 			for node in (actor["model"] as Node).find_children("*", "MeshInstance3D", true, false):
-				if String(node.name).contains("lente") and (node as MeshInstance3D).visible:
-					glasses += 1
-			_check(glasses == 0, "%s in %s wears no glasses" % [actor["model_id"], id])
-			if actor["model_id"] != "tale_indio":
+				if String(node.name).begins_with("glasses_"):
+					_check(not (node as MeshInstance3D).visible, "%s in %s wears no glasses" % [who, id])
+			if who != "tale_indio":
 				continue
 			for node in (actor["model"] as Node).find_children("*", "MeshInstance3D", true, false):
 				var mesh := node as MeshInstance3D
 				var mat := mesh.material_override as BaseMaterial3D
-				if String(mesh.name).contains("Maniquí"):
-					_check(mat != null and mat.albedo_color.get_luminance() < 0.4 and mat.albedo_color.r > mat.albedo_color.b,
-						"the Indian in %s has copper skin" % id)
-				elif String(mesh.name).contains("Cabello"):
+				var name := String(mesh.name)
+				if name == "skin":
+					_check(mat != null and mat.albedo_color.is_equal_approx(stage._skin_color(4)), "the Indian in %s has copper skin (tone 4)" % id)
+				elif name.begins_with("hair_") and mesh.visible:
 					_check(mat != null and mat.albedo_color.get_luminance() < 0.1, "the Indian in %s has black hair" % id)
+				elif name.begins_with("shoes_"):
+					_check(not mesh.visible, "the Indian in %s goes barefoot" % id)
 	tale.free()
 
 
 ## User's check (5/12): the ember sits on the far end of the cigar, on its axis,
-## and the smoke starts at that end.
+## and the smoke starts at the tip of the cigar being smoked.
 func _test_cigar_ember_at_the_tip() -> void:
 	var tale := _new_tale()
 	tale.set_model_library(_models)
 	var stage: Node3D = tale.get_node("%StageWorld")
-	for id: StringName in [&"hacienda_porch", &"conde_noche", &"monte_comino"]:
-		stage.play_set(id, 1 if id != &"hacienda_porch" else 2, 2.0)
+	for id: StringName in [&"conde_noche", &"monte_comino"]:
+		stage.play_set(id, 0, 4.6)
 		await create_timer(0.1).timeout
 		var cigars: Array = (stage.get_active_set() as Node).find_children("Cigar", "Node3D", true, false)
 		_check(not cigars.is_empty(), "%s has Simón's cigar" % id)
+		var nearest := INF
 		for cigar: Node3D in cigars:
 			var ember := cigar.get_node("Ember") as Node3D
 			var tip := cigar.get_node("Tip") as Node3D
@@ -210,42 +197,157 @@ func _test_cigar_ember_at_the_tip() -> void:
 			_check(is_zero_approx(ember.position.x) and is_zero_approx(ember.position.y) and absf(ember.position.z - length) < 0.01,
 				"%s: the ember is on the cigar's far end (%s)" % [id, ember.position])
 			_check(tip.position.z > ember.position.z, "%s: the smoke rises from past the ember" % id)
-		var smoke: Array = stage._data[id]["smoke"]
-		var source: Node3D = stage._data[id]["tip"]
-		var nearest := INF
-		for puff: MeshInstance3D in smoke:
-			nearest = minf(nearest, puff.global_position.distance_to(source.global_position))
+			if not tip.is_visible_in_tree():
+				continue
+			for puff: MeshInstance3D in stage._data[id]["smoke"]:
+				nearest = minf(nearest, puff.global_position.distance_to(tip.global_position))
 		_check(nearest < 0.25, "%s: the smoke starts at the cigar's tip (%.2f m)" % [id, nearest])
 	tale.free()
 
 
-## User's check (5/12): Simón walks to the Count's porch facing where he goes, at
-## the speed of the Caminar clip, climbs the steps and stops in Reposo.
-func _test_walk_to_the_count() -> void:
+## Samples set `id`, shot `shot` (seconds long) at `times` and returns, per time,
+## the copy of the given actors' root positions, yaw, clip and mode.
+func _sample(stage: Node3D, id: StringName, shot: int, seconds: float, keys: Array, times: Array) -> Array:
+	stage.play_set(id, shot, seconds)
+	var out := []
+	for t: float in times:
+		stage._t = t
+		stage._update(0.0)
+		var row := {}
+		for key: String in keys:
+			var a: Dictionary = stage._data[id][key]
+			var root: Node3D = a["root"]
+			row[key] = {"pos": root.global_position, "yaw": root.rotation_degrees.y, "clip": a.get("clip", &""), "mode": a["mode"],
+				"visible": root.is_visible_in_tree()}
+		out.append(row)
+	return out
+
+
+## User's check (6/12): whoever walks in a beat walks with R3's Caminar clip,
+## really moves along the ground and faces where he goes.
+func _test_walkers_walk() -> void:
 	var tale := _new_tale()
 	tale.set_model_library(_models)
 	var stage: Node3D = tale.get_node("%StageWorld")
-	stage.play_set(&"conde_noche", 0, 8.0)
-	var walker: Dictionary = stage._data[&"conde_noche"]["walker"]
-	var root: Node3D = walker["root"]
-	var last := root.position
-	var worst_turn := 0.0
-	var fastest := 0.0
-	for i in 40:
-		stage._t = i * 0.15
-		stage._update(0.0)
-		var step := root.position - last
-		step.y = 0.0
-		if step.length() > 0.02:
-			var heading := rad_to_deg(atan2(step.x, step.z))
-			worst_turn = maxf(worst_turn, absf(wrapf(heading - root.rotation_degrees.y, -180.0, 180.0)))
-			fastest = maxf(fastest, step.length() / 0.15)
-		last = root.position
-	# At a corner he turns while walking: at most half the corner (78° at the steps).
-	_check(worst_turn < 45.0, "the walker faces where he walks (worst %.0f°)" % worst_turn)
-	_check(fastest <= stage.WALK_SPEED + 0.05, "the walker keeps the Caminar pace (%.2f m/s)" % fastest)
-	_check(walker["clip"] == stage.ANIM_IDLE and is_equal_approx(root.position.y, stage.PORCH_TOP),
-		"he arrives on the porch and stops in Reposo")
+	for spec: Array in [[&"war_camp", ["simon", "indio"]], [&"montana", ["simon", "indio"]]]:
+		var rows := _sample(stage, spec[0], 0, 4.6, spec[1], [0.2, 2.3, 4.4])
+		for key: String in spec[1]:
+			var a: Dictionary = rows[0][key]
+			var z: Dictionary = rows[2][key]
+			var way: Vector3 = z["pos"] - a["pos"]
+			way.y = 0.0
+			_check(way.length() > 2.0, "%s: %s walks a good stretch (%.1f m)" % [spec[0], key, way.length()])
+			_check(z["clip"] == stage.ANIM_WALK, "%s: %s walks with Caminar" % [spec[0], key])
+			var heading := rad_to_deg(atan2(way.x, way.z))
+			_check(absf(wrapf(heading - float(z["yaw"]), -180.0, 180.0)) < 10.0, "%s: %s faces where he walks" % [spec[0], key])
+	stage.play_set(&"mina_conde", 0, 4.6)
+	var peons: Array = stage._data[&"mina_conde"]["peons"]
+	var froms := peons.map(func(peon: Dictionary) -> Vector3: return (peon["root"] as Node3D).position)
+	stage._t = 4.0
+	stage._update(0.0)
+	for i in peons.size():
+		var peon: Dictionary = peons[i]
+		var from: Vector3 = froms[i]
+		_check(peon["clip"] == stage.ANIM_WALK and (peon["root"] as Node3D).position.distance_to(from) > 1.5, "mina_conde: the peones walk by with Caminar")
+	tale.free()
+
+
+## The deal with the Count (mina_conde): the two right hands meet in a handshake.
+func _test_handshake() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	stage.play_set(&"mina_conde", 0, 4.6)
+	stage._t = 1.0
+	stage._update(0.0)
+	var d: Dictionary = stage._data[&"mina_conde"]
+	var gap: float = stage._palm(d["simon"], "R").distance_to(stage._palm(d["count"], "R"))
+	_check(gap < 0.25, "Simón and the Count shake hands (palms %.2f m apart)" % gap)
+	tale.free()
+
+
+## The tarabita (rio_nus:1-2): Simón shouts, then the Indian answers; the box
+## carries Simón from the near deck to the far bank while the Indian stays.
+func _test_tarabita_crossing() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	var rows := _sample(stage, &"rio_nus", 1, 4.6, ["simon", "indio"], [0.5, 3.5])
+	_check(rows[0]["simon"]["mode"] == &"shout" and rows[0]["indio"]["mode"] == &"listen", "rio_nus:1 Simón shouts first")
+	_check(rows[1]["indio"]["mode"] == &"shrug" and rows[1]["simon"]["mode"] != &"shout", "rio_nus:1 then the Indian answers")
+	stage.play_set(&"rio_nus", 2, 4.6)
+	var cajon: Node3D = stage._data[&"rio_nus"]["cajon"]
+	rows = _sample(stage, &"rio_nus", 2, 4.6, ["simon", "indio"], [0.1, 4.5])
+	var start: Vector3 = rows[0]["simon"]["pos"]
+	var end: Vector3 = rows[1]["simon"]["pos"]
+	_check(start.z > stage.TARABITA_NEAR - 1.2 and end.z < stage.TARABITA_FAR + 1.2, "Simón crosses the Nus (z %.1f -> %.1f)" % [start.z, end.z])
+	_check(end.distance_to(cajon.global_position) < 0.05, "Simón rides in the box of the tarabita")
+	_check(float(rows[1]["indio"]["pos"].z) > stage.TARABITA_NEAR, "the Indian stays on the near bank")
+	tale.free()
+
+
+## conde_noche: Simón eats until SUPPER_SECONDS, then sings with the tiple.
+func _test_supper_and_song() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	var rows := _sample(stage, &"conde_noche", 0, 4.6, ["singer"], [0.5])
+	var d: Dictionary = stage._data[&"conde_noche"]
+	_check(rows[0]["singer"]["mode"] == &"eat" and (d["food"][0] as Node3D).visible and not (d["tiple"] as Node3D).visible, "Simón eats first")
+	rows = _sample(stage, &"conde_noche", 0, 4.6, ["singer"], [stage.SUPPER_SECONDS + 1.0])
+	_check(rows[0]["singer"]["mode"] == &"tiple" and not (d["food"][0] as Node3D).visible and (d["tiple"] as Node3D).is_visible_in_tree(),
+		"then he sings with the tiple")
+	_check(d.has("count") and d.has("lady") and d.has("boy") and d.has("girl"), "the Count, his wife and their two children listen")
+	tale.free()
+
+
+## monte_comino: Simón marks a comino with his machete, then washes in the creek.
+func _test_marking_and_washing() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	var rows := _sample(stage, &"monte_comino", 0, 4.6, ["marker", "washer"], [0.4, 3.6])
+	var marks: Array = stage._data[&"monte_comino"]["marks"]
+	_check(rows[0]["marker"]["visible"] and rows[0]["marker"]["mode"] == &"chop_one" and not rows[0]["washer"]["visible"], "Simón first marks trees")
+	_check(rows[1]["washer"]["visible"] and rows[1]["washer"]["mode"] == &"wash" and not rows[1]["marker"]["visible"], "then he washes his clothes")
+	_check((marks[2] as Node3D).visible and marks.size() >= 5, "the comino trees carry their blazes")
+	tale.free()
+
+
+## aserradero:1: the sawdust pours on Simón under the scaffold, then the partner
+## falls from it and both end up lying on the ground, bruised.
+func _test_saw_pit_fall() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	var rows := _sample(stage, &"aserradero", 1, 4.6, ["simon", "sawyer"], [0.6])
+	var d: Dictionary = stage._data[&"aserradero"]
+	var falling := 0
+	for box: Node3D in d["dust"]:
+		if box.visible and box.position.y > 0.2 and box.position.y < stage.SCAFFOLD_TOP:
+			falling += 1
+	_check(falling >= 6, "the sawdust falls from the log (%d boxes in the air)" % falling)
+	_check(rows[0]["sawyer"]["pos"].y >= stage.SCAFFOLD_TOP - 0.05 and rows[0]["simon"]["pos"].y < 0.05, "the partner saws on top, Simón below")
+	_check(rows[0]["simon"]["mode"] == &"flail", "Simón bucks under the stream")
+	rows = _sample(stage, &"aserradero", 1, 4.6, ["simon", "sawyer"], [stage.FALL.y + 0.5])
+	for key: String in ["simon", "sawyer"]:
+		_check(rows[0][key]["mode"] == &"lie" and rows[0][key]["pos"].y < 0.3, "both end up on the ground (%s)" % key)
+	_check((d["eye"] as Node3D).visible and (d["nose"] as Node3D).visible, "the black eye and the broken nose show")
+	stage.play_set(&"aserradero", 2, 4.6)
+	_check((d["coins"] as Node3D).visible and (d["simon"] as Dictionary)["mode"] == &"offer", "aserradero:2 Simón offers the two reales")
+	tale.free()
+
+
+## The end: the house and the fifteen oxen; the Indian alone by the river.
+func _test_house_oxen_and_the_indian_alone() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	stage.play_set(&"sopetran", 0, 4.6)
+	_check((stage._data[&"sopetran"]["oxen"] as Array).size() == 15, "Sopetrán: fifteen oxen")
+	stage.play_set(&"indio_solo", 0, 4.6)
+	var actors: Array = stage._data[&"indio_solo"]["actors"]
+	_check(actors.size() == 1 and actors[0]["model_id"] == "tale_indio" and actors[0]["seated"], "the Indian sits alone at the end")
 	tale.free()
 
 
@@ -386,7 +488,8 @@ func _test_story_beats_and_sets() -> void:
 				visible_sets += 1
 		_check(visible_sets == 1 and viewport.get_camera_3d().current, "beat %d: one visible set, filmed by a current camera" % i)
 		_check(not _visible_model(stage, "protagonist"), "beat %d: the game's protagonist is not in the tale" % i)
-		_check(_visible_model(stage, "tale_newcomer"), "beat %d: Simón Pérez is in the set" % i)
+		var lead := "tale_indio" if id == &"indio_solo" else "tale_newcomer"
+		_check(_visible_model(stage, lead), "beat %d: %s is in the set" % [i, lead])
 		tale.skip_beat()
 	_check(_count_visible_models(tale, "former_boss") == 0, "the former boss never appears in the tale")
 	tale.free()
@@ -406,14 +509,14 @@ func _count_visible_models(node: Node, id: String) -> int:
 	return count
 
 
-## User's check (5/12): the cinematic is faithful to the tale. Every subtitle is a
-## literal fragment of the text (EXPECTED_LINES, copied from it), one per beat, in
-## the text's order, and the plot's milestones come in that order.
+## Team decision (6/12): exactly the 15 given subtitles (EXPECTED_LINES), one per
+## beat, ~70 s in all, and the plot's milestones come in the tale's order.
 func _test_subtitles_are_literal_and_in_order() -> void:
 	var lines: PackedStringArray = StubScript.new().subtitles
 	_check(lines.size() == EXPECTED_LINES.size(), "%d subtitles, one per beat (got %d)" % [EXPECTED_LINES.size(), lines.size()])
 	for i in mini(lines.size(), EXPECTED_LINES.size()):
-		_check(lines[i] == EXPECTED_LINES[i], "subtitle %d is the literal fragment of the tale" % i)
+		_check(lines[i] == EXPECTED_LINES[i], "subtitle %d is the given line" % i)
+	_check(StubScript.new().estimated_duration_seconds == 70, "the tale is estimated at 70 s")
 	var scene: Control = _new_tale()
 	_check(scene.beat_shots.size() == EXPECTED_LINES.size(), "beat_shots has one shot per subtitle (%d)" % scene.beat_shots.size())
 	scene.free()
@@ -428,7 +531,7 @@ func _test_subtitles_are_literal_and_in_order() -> void:
 
 
 func _test_no_painted_text_nor_real_names() -> void:
-	# The tale is told by its literal subtitles only: the sets paint no words.
+	# The tale is told by its subtitles only: the sets paint no words.
 	var tale := _new_tale()
 	tale.fit_to_script_duration = false
 	tale.play_cinematic(_stub_dict())
@@ -531,7 +634,7 @@ func _test_view_never_loads_models() -> void:
 			"%s loads no models nor scripts by itself (they are injected)" % path.get_file())
 	var tale := _new_tale()
 	var ids: PackedStringArray = tale.get_model_ids()
-	for id in ["tale_newcomer", "tale_owner", "tale_indio", "tale_ferryman", "tale_count", "tale_lady", "tale_child", "tale_sawyer", "tale_peon"]:
+	for id in ["tale_newcomer", "tale_owner", "tale_indio", "tale_ferryman", "tale_count", "tale_lady", "tale_child", "tale_girl", "tale_sawyer", "tale_peon", "rig_male", "rig_female"]:
 		_check(ids.has(id), "get_model_ids() lists %s" % id)
 	_check(not ids.has("former_boss"), "the tale does not know the former boss")
 	tale.free()

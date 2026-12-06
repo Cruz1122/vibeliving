@@ -1,43 +1,66 @@
 extends "res://game/presentation/cinematics/scripts/intro_stage.gd"
-## Low-poly 3D sets of the tale cinematic, S04 «Que pase el aserrador» (#184),
-## faithful to Jesús del Corral's text: Simón Pérez tells the narrator, on the
-## porch of the hacienda by the Cauca, how he became a sawyer. It reuses the
-## ending/intro stage (camera, people on R3's Rig_Humano, helpers) through the same
-## hooks. No particles: the sawdust and the smoke are a few animated low-poly boxes.
-## No words are painted in the sets: the tale is told by the subtitles only.
+## Low-poly 3D sets of the tale cinematic, S04 «Que pase el aserrador» (#184), after
+## Jesús del Corral's tale, retold in 15 short beats (~70 s): Simón, the steward of a
+## hacienda by the Cauca, says he is a sawyer; in the war of 85 he deserted with an
+## Indian from Boyacá; at the Nus river the cable ferry (tarabita) only takes sawyers,
+## so Simón crosses and the honest Indian stays; the Count hires him, Simón eats,
+## sings, idles, fails at the saw pit, pays his partner to teach him and ends up rich,
+## while the Indian starves. It reuses the ending/intro stage (camera, R3's rigged
+## people, helpers) through the same hooks. No particles: the sawdust and the smoke
+## are a few animated low-poly boxes. No words are painted in the sets.
 ##
-## Sets, in the order of the tale:
-##   cauca_hacienda  the narrator founding the hacienda by the Cauca, Simón his steward
-##   hacienda_porch  Saturday night on the porch: the twenty planks, Simón's story (and its end)
-##   war_camp        the war of 85: two sentries desert by night (Simón and the Indian from Boyacá)
-##   montana         four days through the forest, among chonta palms
-##   rio_nus         the Nus river: the cable ferry (tarabita), its keeper, «¡Que pase el aserrador!»
-##   mina_conde      the deal of the twelve reales with the Count
-##   cocina          the workers' kitchen and its dog
-##   conde_noche     the Count's porch at night: the tiple, the songs, his wife and two boys
-##   monte_comino    marking comino trees; Simón spends the day by the river
-##   tumba           felling the trees with five workers
-##   aserradero      the 3.20 m scaffold: above or below, the sawdust, the fall, the deal
-##   sopetran        the house in Sopetrán and the fifteen oxen branded with a saw
+## Sets, in the order of the tale (one beat per subtitle):
+##   cauca_hacienda  0 the hacienda needs twenty planks; 1 Simón: «yo se las asierro»
+##   war_camp        the two sentries desert by night, walking off with their rifles
+##   montana         four days walking through the forest
+##   rio_nus         0 the ferryman shouts from the far bank; 1 «¡yo soy aserrador!» /
+##                   «apenas soy peón»; 2 the box of the tarabita takes Simón across
+##   mina_conde      the deal of the twelve reales with the Count (handshake)
+##   conde_noche     Simón eats, then sings with the tiple to the Count's family
+##   monte_comino    marked trees; Simón smokes and washes his clothes in the creek
+##   aserradero      0 «¿de abajo o de arriba?»; 1 the sawdust and the fall; 2 the deal
+##   sopetran        his house and the fifteen oxen
+##   indio_solo      the Indian alone by the river at dusk
+## The tale's people are R3's modular rigs dressed by TALE_CAST (Simón in a white
+## shirt and straw hat; the Indian with copper skin, black hair, a plain manta shirt,
+## barefoot, no glasses and no ruana).
 
 const TALE_SETS: Array[StringName] = [
-	&"cauca_hacienda", &"hacienda_porch", &"war_camp", &"montana", &"rio_nus", &"mina_conde",
-	&"cocina", &"conde_noche", &"monte_comino", &"tumba", &"aserradero", &"sopetran",
+	&"cauca_hacienda", &"war_camp", &"montana", &"rio_nus", &"mina_conde", &"conde_noche",
+	&"monte_comino", &"aserradero", &"sopetran", &"indio_solo",
 ]
-## Model ids the tale uses. The people of the tale have no R3 models of their own:
-## the playground maps them to R3's characters and the scene adds hats, a ruana and
-## props (their colors stay the models').
+## Model ids the tale uses: its people (dressed on the modular rigs through
+## TALE_CAST) and the furniture it borrows.
 const TALE_MODEL_IDS: PackedStringArray = [
 	"tale_newcomer",  # Simón Pérez, the steward who became a sawyer (straw hat)
-	"tale_owner",     # the narrator, who is founding the hacienda (felt hat)
-	"tale_indio",     # the Indian from Boyacá who deserts with Simón (ruana)
+	"tale_owner",     # the narrator, owner of the hacienda (felt hat)
+	"tale_indio",     # the Indian from Boyacá who deserts with Simón
 	"tale_ferryman",  # the keeper of the tarabita on the Nus
-	"tale_count",     # the Count of Nadal
+	"tale_count",     # the Count, owner of the mine
 	"tale_lady",      # the Count's wife
-	"tale_child",     # the Count's two small sons
-	"tale_sawyer",    # the real sawyer of the mine
-	"tale_peon",      # the five workers who fell the trees
+	"tale_child",     # the Count's small son
+	"tale_girl",      # the Count's small daughter
+	"tale_sawyer",    # the real sawyer of the mine, Simón's partner
+	"tale_peon",      # workers of the mine
 ]
+## Outfits on R3's modular rig (see CAST in ending_stage.gd).
+const TALE_CAST := {
+	"tale_newcomer": {"sex": "male", "top": 3, "bottom": 8, "hair": 1, "glasses": 0, "shoes": 2, "skin": 2},
+	"tale_owner": {"sex": "male", "top": 6, "bottom": 6, "hair": 2, "glasses": 0, "shoes": 2, "skin": 1},
+	"tale_indio": {"sex": "male", "top": 1, "bottom": 3, "hair": 1, "glasses": 0, "shoes": 0, "skin": 4,
+		"hair_color": Color(0.04, 0.035, 0.035), "top_color": Color(0.86, 0.82, 0.7), "bottom_color": Color(0.74, 0.68, 0.55)},
+	"tale_ferryman": {"sex": "male", "top": 5, "bottom": 4, "hair": 3, "glasses": 0, "shoes": 0, "skin": 5},
+	"tale_count": {"sex": "male", "top": 7, "bottom": 7, "hair": 2, "glasses": 0, "shoes": 2, "skin": 1,
+		"hair_color": Color(0.62, 0.6, 0.58)},
+	"tale_lady": {"sex": "female", "top": 2, "bottom": 10, "hair": 2, "glasses": 0, "shoes": 2, "skin": 1},
+	"tale_child": {"sex": "male", "top": 1, "bottom": 3, "hair": 1, "glasses": 0, "shoes": 2, "skin": 1,
+		"top_color": Color(0.92, 0.92, 0.94), "bottom_color": Color(0.25, 0.3, 0.45)},
+	"tale_girl": {"sex": "female", "top": 1, "bottom": 9, "hair": 1, "glasses": 0, "shoes": 2, "skin": 1,
+		"top_color": Color(0.95, 0.8, 0.85)},
+	"tale_sawyer": {"sex": "male", "top": 5, "bottom": 4, "hair": 3, "glasses": 0, "shoes": 0, "skin": 3},
+	"tale_peon": {"sex": "male", "top": 1, "bottom": 8, "hair": 1, "glasses": 0, "shoes": 0, "skin": 4,
+		"top_color": Color(0.82, 0.78, 0.66)},
+}
 const STRAW := Color(0.86, 0.72, 0.42)
 const FELT := Color(0.28, 0.2, 0.15)
 const WOOD := Color(0.62, 0.42, 0.25)
@@ -56,47 +79,51 @@ const BLADE := Color(0.78, 0.8, 0.84)
 const NIGHT_SKY := Color(0.04, 0.05, 0.12)
 const CIGAR := Color(0.6, 0.4, 0.22)
 const EMBER := Color(1.0, 0.42, 0.12)
+const COIN := Color(0.85, 0.82, 0.72)
 const CIGAR_LENGTH := 0.12
 ## The lips of R3's head in the head bone's space (the bone sits at the jaw).
 const CIGAR_MOUTH_Y := 0.05
 const CIGAR_MOUTH_Z := 0.105
-## Ground speed (m/s) at which R3's Caminar clip plants its feet: walkers advance
-## its clock by the distance they cover, so their feet never skate.
-const WALK_SPEED := 1.1
 ## Walls, roof rise and eave overhang of the houses (_house).
 const HOUSE_WALL := 2.6
 const HOUSE_RISE := 1.3
 const HOUSE_EAVE := 0.35
 ## Height of the saw pit scaffold: «tres con veinte».
 const SCAFFOLD_TOP := 3.2
-## The Count's house (front wall) and Simón's way to its porch at seven at night:
-## along the yard, to the foot of the steps, up onto the porch.
-const CONDE_FRONT_Z := -1.0
-const CONDE_WALK: PackedVector3Array = [Vector3(-2.6, 0, 3.4), Vector3(0, 0, 2.85), Vector3(0, 0, 1.15), Vector3(0.45, 0, 0.8)]
 ## Top of the porch floors (people stand on them, not inside them).
 const PORCH_TOP := 0.4
 const CAJON_FLOOR := 0.62
+## The two frames of the tarabita (near bank, far bank) along z.
+const TARABITA_NEAR := 3.2
+const TARABITA_FAR := -7.0
 const CHILD_SCALE := 0.62
-## Fallback looks of the people of the tale (plain work clothes of the time).
+## The conde_noche beat: Simón eats until this second, then plays and sings.
+const SUPPER_SECONDS := 1.7
+## The saw pit beat (aserradero:1): the sawdust falls on Simón until FALL.x, the
+## partner falls from the scaffold until FALL.y and both lie on the ground.
+const FALL := Vector2(2.0, 2.7)
+## Fallback looks of the people of the tale (primitive figures, no models injected).
 const TALE_LOOKS := {
-	"tale_newcomer": {"skin": Color(0.62, 0.45, 0.33), "hair": Color(0.2, 0.14, 0.1), "shirt": Color(0.88, 0.85, 0.76),
-		"pants": Color(0.42, 0.36, 0.28), "hair_style": 0},
-	"tale_owner": {"skin": Color(0.74, 0.56, 0.42), "hair": Color(0.3, 0.22, 0.16), "shirt": Color(0.55, 0.3, 0.26),
-		"pants": Color(0.3, 0.3, 0.34), "hair_style": 0},
-	"tale_indio": {"skin": Color(0.5, 0.34, 0.24), "hair": Color(0.06, 0.05, 0.05), "shirt": Color(0.6, 0.58, 0.5),
-		"pants": Color(0.35, 0.32, 0.26), "hair_style": 0},
-	"tale_ferryman": {"skin": Color(0.48, 0.33, 0.24), "hair": Color(0.1, 0.07, 0.05), "shirt": Color(0.4, 0.5, 0.36),
-		"pants": Color(0.3, 0.28, 0.26), "hair_style": 0},
-	"tale_count": {"skin": Color(0.86, 0.7, 0.58), "hair": Color(0.45, 0.42, 0.4), "shirt": Color(0.2, 0.2, 0.24),
-		"pants": Color(0.22, 0.22, 0.26), "hair_style": 0, "collar": true},
-	"tale_lady": {"skin": Color(0.88, 0.72, 0.6), "hair": Color(0.3, 0.18, 0.1), "shirt": Color(0.56, 0.59, 0.76),
+	"tale_newcomer": {"skin": Color(0.62, 0.45, 0.33), "hair": Color(0.2, 0.14, 0.1), "shirt": Color(0.92, 0.9, 0.86),
+		"pants": Color(0.42, 0.3, 0.2), "hair_style": 0},
+	"tale_owner": {"skin": Color(0.86, 0.7, 0.58), "hair": Color(0.3, 0.22, 0.16), "shirt": Color(0.3, 0.33, 0.38),
+		"pants": Color(0.33, 0.35, 0.38), "hair_style": 0},
+	"tale_indio": {"skin": Color(0.5, 0.34, 0.24), "hair": Color(0.04, 0.035, 0.035), "shirt": Color(0.86, 0.82, 0.7),
+		"pants": Color(0.74, 0.68, 0.55), "hair_style": 0},
+	"tale_ferryman": {"skin": Color(0.32, 0.2, 0.14), "hair": Color(0.1, 0.07, 0.05), "shirt": Color(0.58, 0.29, 0.26),
+		"pants": Color(0.29, 0.35, 0.22), "hair_style": 0},
+	"tale_count": {"skin": Color(0.9, 0.75, 0.62), "hair": Color(0.62, 0.6, 0.58), "shirt": Color(0.12, 0.12, 0.14),
+		"pants": Color(0.12, 0.12, 0.14), "hair_style": 0, "collar": true},
+	"tale_lady": {"skin": Color(0.9, 0.75, 0.62), "hair": Color(0.3, 0.18, 0.1), "shirt": Color(0.56, 0.59, 0.76),
 		"pants": Color(0.4, 0.3, 0.42), "hair_style": 1},
-	"tale_child": {"skin": Color(0.84, 0.68, 0.56), "hair": Color(0.35, 0.22, 0.12), "shirt": Color(0.9, 0.9, 0.92),
+	"tale_child": {"skin": Color(0.9, 0.75, 0.62), "hair": Color(0.35, 0.22, 0.12), "shirt": Color(0.92, 0.92, 0.94),
 		"pants": Color(0.25, 0.3, 0.45), "hair_style": 0, "scale": CHILD_SCALE},
-	"tale_sawyer": {"skin": Color(0.55, 0.38, 0.26), "hair": Color(0.1, 0.07, 0.05), "shirt": Color(0.36, 0.42, 0.58),
-		"pants": Color(0.32, 0.28, 0.24), "hair_style": 0},
-	"tale_peon": {"skin": Color(0.5, 0.35, 0.25), "hair": Color(0.1, 0.07, 0.05), "shirt": Color(0.78, 0.74, 0.64),
-		"pants": Color(0.36, 0.32, 0.26), "hair_style": 0},
+	"tale_girl": {"skin": Color(0.9, 0.75, 0.62), "hair": Color(0.35, 0.22, 0.12), "shirt": Color(0.95, 0.8, 0.85),
+		"pants": Color(0.5, 0.35, 0.5), "hair_style": 1, "scale": CHILD_SCALE},
+	"tale_sawyer": {"skin": Color(0.67, 0.51, 0.39), "hair": Color(0.1, 0.07, 0.05), "shirt": Color(0.58, 0.29, 0.26),
+		"pants": Color(0.29, 0.35, 0.22), "hair_style": 0},
+	"tale_peon": {"skin": Color(0.5, 0.35, 0.25), "hair": Color(0.1, 0.07, 0.05), "shirt": Color(0.82, 0.78, 0.66),
+		"pants": Color(0.42, 0.3, 0.2), "hair_style": 0},
 }
 
 
@@ -106,6 +133,10 @@ func _knows_set(id: StringName) -> bool:
 
 func _model_ids() -> PackedStringArray:
 	return TALE_MODEL_IDS
+
+
+func _cast_table() -> Dictionary:
+	return CAST.merged(TALE_CAST)
 
 
 func play_set(id: StringName, shot: int = 0, seconds: float = 6.0) -> void:
@@ -119,8 +150,6 @@ func _build_extra_set(id: StringName) -> void:
 	match id:
 		&"cauca_hacienda":
 			_build_cauca_hacienda()
-		&"hacienda_porch":
-			_build_hacienda_porch()
 		&"war_camp":
 			_build_war_camp()
 		&"montana":
@@ -129,26 +158,24 @@ func _build_extra_set(id: StringName) -> void:
 			_build_rio_nus()
 		&"mina_conde":
 			_build_conde_house(false)
-		&"cocina":
-			_build_cocina()
 		&"conde_noche":
 			_build_conde_house(true)
 		&"monte_comino":
 			_build_monte_comino()
-		&"tumba":
-			_build_tumba()
 		&"aserradero":
 			_build_aserradero()
 		&"sopetran":
 			_build_sopetran()
+		&"indio_solo":
+			_build_indio_solo()
 
 
 # --- People and props ---------------------------------------------------------------
 
-## A person of the tale with their look, hat or ruana; seated ones get a stool.
-func _cast(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: bool = false) -> Dictionary:
+## A person of the tale with their hat; seated ones get a stool (or a rock).
+func _cast(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: bool = false, on_rock: bool = false) -> Dictionary:
 	var a := _person(id, pos, rot_y, mode, seated, TALE_LOOKS.get(id, {}))
-	var small := id == "tale_child"
+	var small := id == "tale_child" or id == "tale_girl"
 	if small and a.get("rig", false):
 		(a["root"] as Node3D).scale = Vector3.ONE * CHILD_SCALE
 	if seated:
@@ -157,78 +184,16 @@ func _cast(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: boo
 		if a.get("rig", false):
 			var seat: Vector3 = a["seat"]
 			at = at + (seat - at) * k
-		_stool(Vector3(at.x, pos.y, at.z), k)
+		if on_rock:
+			_rock(Vector3(at.x, pos.y + 0.2, at.z), Vector3(0.34, 0.24, 0.3))
+		else:
+			_stool(Vector3(at.x, pos.y, at.z), k)
 	match id:
 		"tale_newcomer", "tale_ferryman", "tale_peon", "tale_sawyer":
 			_hat(a, STRAW, Color(0.15, 0.12, 0.1))
-		"tale_owner":
+		"tale_owner", "tale_count":
 			_hat(a, FELT, Color(0.1, 0.08, 0.06))
-		"tale_indio":
-			_hat(a, STRAW.darkened(0.12), Color(0.15, 0.12, 0.1))
-	if a.get("rig", false):
-		_restyle(a, id)
-		_eyes(a)
 	return a
-
-
-## R3's stand-in heads have no face: two dark eyes and brows on the head bone,
-## so the audience reads where each person looks.
-func _eyes(a: Dictionary) -> void:
-	var m := _mount(a, "head")
-	var at: Node3D = m[0]
-	var base: Vector3 = m[1]
-	for x: float in [-0.045, 0.045]:
-		var eye := _box(Vector3(0.024, 0.016, 0.012), base + Vector3(x, 0.125, 0.108), Color(0.06, 0.04, 0.03), Vector3.ZERO, at)
-		eye.name = "Eye"
-		_box(Vector3(0.036, 0.008, 0.012), base + Vector3(x, 0.148, 0.106), Color(0.08, 0.06, 0.05), Vector3.ZERO, at)
-
-
-## Mesh pieces of R3's models that a person of the 1880s does not wear (glasses).
-const NOT_OF_THE_TALE: PackedStringArray = ["lente", "Patilla", "Curva sobre oreja", "glass", "Glass"]
-## Colors the stand-in models are repainted with (by duplicated materials): the
-## Indian from Boyacá is indigenous (copper skin, straight black hair, plain manta
-## shirt and rolled-up trousers); the Count's boys take their mother's skin.
-const RESTYLE := {
-	"tale_indio": {"skin": Color(0.45, 0.29, 0.19), "hair": Color(0.05, 0.045, 0.045),
-		"shirt": Color(0.8, 0.76, 0.64), "pants": Color(0.62, 0.56, 0.44)},
-	"tale_child": {"skin": Color(0.84, 0.68, 0.56), "hair": Color(0.35, 0.22, 0.12)},
-	"tale_peon": {"skin": Color(0.55, 0.38, 0.26), "hair": Color(0.08, 0.06, 0.05)},
-}
-
-
-## Hides the glasses of R3's model and repaints skin, hair and clothes (RESTYLE).
-func _restyle(a: Dictionary, id: String) -> void:
-	var colors: Dictionary = RESTYLE.get(id, {})
-	for node in (a["model"] as Node).find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		var what := String(mesh.name)
-		var mat := mesh.get_active_material(0)
-		var mat_name := mat.resource_name if mat != null else ""
-		var glasses := false
-		for part in NOT_OF_THE_TALE:
-			glasses = glasses or what.contains(part) or mat_name.contains(part)
-		if glasses:
-			mesh.visible = false
-			continue
-		var key := ""
-		if mat_name.contains("Piel") or what.contains("Maniquí"):
-			key = "skin"
-		elif mat_name.contains("Cabello") or what.contains("Cabello"):
-			key = "hair"
-		elif what.contains("Superior"):
-			key = "shirt"
-		elif what.contains("Pantalón"):
-			key = "pants"
-		if key == "" or not colors.has(key) or mat == null:
-			continue
-		var paint := mat.duplicate() as Material
-		if paint is BaseMaterial3D:
-			(paint as BaseMaterial3D).albedo_texture = null
-			(paint as BaseMaterial3D).albedo_color = colors[key]
-		else:
-			paint = _mat(colors[key])
-		mesh.material_override = paint
-	a["restyled"] = true
 
 
 ## A wooden stool whose seat is under a seated person (scaled for the children).
@@ -267,22 +232,6 @@ func _hat(a: Dictionary, color: Color, band: Color) -> void:
 	_cyl(0.25, 0.25, 0.02, base, color, 14, Vector3.ZERO, at)
 	_cyl(0.11, 0.13, 0.12, base + Vector3(0, 0.065, 0), color, 12, Vector3.ZERO, at)
 	_cyl(0.135, 0.135, 0.028, base + Vector3(0, 0.025, 0), band, 12, Vector3.ZERO, at)
-
-
-## The Boyacá ruana, folded and thrown over the left shoulder (terciada): a
-## woollen band across the chest and the back, with two stripes.
-func _ruana(a: Dictionary) -> void:
-	var m := _mount(a, "chest")
-	var at: Node3D = m[0]
-	var base: Vector3 = m[1]
-	var wool := Color(0.42, 0.33, 0.26)
-	var stripe := Color(0.72, 0.6, 0.4)
-	_box(Vector3(0.17, 0.05, 0.34), base + Vector3(0.12, 0.19, 0), wool, Vector3(0, 0, -12), at)
-	for s: float in [1.0, -1.0]:  # front and back
-		var band := _node(at, base + Vector3(0.0, -0.06, 0.14 * s), Vector3(0, 0, -34))
-		_box(Vector3(0.16, 0.62, 0.04), Vector3.ZERO, wool, Vector3.ZERO, band)
-		for x: float in [-0.045, 0.045]:
-			_box(Vector3(0.022, 0.625, 0.045), Vector3(x, 0, 0), stripe, Vector3.ZERO, band)
 
 
 ## A prop in the right hand, along the hanging arm (rest pose: pointing down).
@@ -338,16 +287,18 @@ func _face_mark(a: Dictionary, offset: Vector3, color: Color, radius: float) -> 
 	return mark
 
 
-## The tiple (a small Colombian guitar) held across the chest.
-func _tiple(a: Dictionary) -> void:
+## The tiple (a small Colombian guitar) held across the chest; returns it.
+func _tiple(a: Dictionary) -> Node3D:
 	var m := _mount(a, "chest")
-	var at: Node3D = m[0]
+	var at: Node3D = _node(m[0], Vector3.ZERO)
+	at.name = "Tiple"
 	var base: Vector3 = m[1] + Vector3(0.02, -0.22, 0.2)
 	var body := _cyl(0.15, 0.15, 0.08, base, Color(0.7, 0.45, 0.22), 10, Vector3(90, 0, 25), at)
 	body.scale = Vector3(1.0, 1.0, 1.3)
 	_cyl(0.045, 0.045, 0.085, base + Vector3(0, 0, 0.003), Color(0.18, 0.1, 0.05), 8, Vector3(90, 0, 0), at)
 	_box(Vector3(0.05, 0.42, 0.03), base + Vector3(0.2, 0.2, 0.0), WOOD_DARK, Vector3(0, 0, -50), at)
 	_box(Vector3(0.07, 0.1, 0.035), base + Vector3(0.38, 0.35, 0.0), WOOD_DARK, Vector3(0, 0, -50), at)
+	return at
 
 
 ## Smoke: a few grey boxes that rise from `source`, grow and fade out (no particles).
@@ -545,15 +496,16 @@ func _dog(at: Vector3, rot_y: float) -> Dictionary:
 	return {"root": dog, "head": head, "tail": tail}
 
 
-# --- Sets ---------------------------------------------------------------------------
+# --- Sets -------------------------------------------------------------------------
 
-## «Entre Antioquia y Sopetrán, en las orillas del río Cauca»: the hacienda being
-## founded, the river behind, the narrator and Simón, his steward.
+## The hacienda being founded by the Cauca: the frame of the house waits for planks
+## (only two on the trestles), the narrator shrugs, Simón his steward listens (0);
+## then Simón, proud, offers to saw them (1).
 func _build_cauca_hacienda() -> void:
 	_d["env"] = _env_of(Color(0.62, 0.78, 0.92), Color(0.9, 0.86, 0.78), 0.75, Color(0.78, 0.84, 0.9), 0.006, 0.6)
 	_d["shots"] = [
-		_shot_of(Vector3(-6.5, 2.6, 8.5), Vector3(-4.5, 2.2, 7.5), Vector3(0.0, 1.2, -2.0), Vector3(0.4, 1.2, -2.0), 50.0),
-		_shot_of(Vector3(1.9, 1.6, 3.4), Vector3(1.6, 1.55, 3.0), Vector3(0.45, 1.45, 0.4), Vector3(0.45, 1.45, 0.4), 42.0),
+		_shot_of(Vector3(-4.6, 2.3, 6.6), Vector3(-3.6, 2.1, 5.9), Vector3(0.0, 1.2, -0.8), Vector3(0.3, 1.2, -0.8), 48.0),
+		_shot_of(Vector3(1.1, 1.62, 3.1), Vector3(1.0, 1.6, 2.85), Vector3(-0.05, 1.45, 0.6), Vector3(0.0, 1.45, 0.6), 44.0),
 	]
 	_ground(GRASS, Vector2(90, 44), Vector3(0, 0, 13.0))
 	_ground(GRASS, Vector2(90, 30), Vector3(0, 0, -34.0))
@@ -573,47 +525,21 @@ func _build_cauca_hacienda() -> void:
 	_box(Vector3(15.0, 0.05, 0.04), Vector3(-0.8, 0.62, 2.8), WOOD)
 	for x: float in [-10.0, -7.0, 8.0, 11.0]:
 		_tree(Vector3(x, 0, -6.0), Color(0.32, 0.52, 0.26))
-	_d["owner"] = _cast("tale_owner", Vector3(-0.45, 0, 0.35), 50.0, &"point")
-	_d["simon"] = _cast("tale_newcomer", Vector3(0.85, 0, 0.7), -60.0, &"listen")
+	# Two trestles with only two planks: there are no sawyers around.
+	for x: float in [-2.6, -1.4]:
+		_box(Vector3(0.08, 0.7, 0.5), Vector3(x, 0.35, 1.1), WOOD_DARK)
+	for i in 2:
+		_box(Vector3(1.8, 0.05, 0.3), Vector3(-2.0, 0.725 + i * 0.05, 1.0 + i * 0.12), PLANK)
+	_d["owner"] = _cast("tale_owner", Vector3(-0.6, 0, 0.6), 60.0, &"shrug")
+	_d["simon"] = _cast("tale_newcomer", Vector3(0.6, 0, 0.75), -70.0, &"listen")
 
 
-## The porch of the hacienda on a Saturday night, with a lantern; Simón tells his story.
-func _build_hacienda_porch() -> void:
-	_d["env"] = _env_of(NIGHT_SKY, Color(0.35, 0.33, 0.55), 0.5, Color(0.1, 0.1, 0.22), 0.02)
-	_d["shots"] = [
-		_shot_of(Vector3(0.1, 1.6, 3.6), Vector3(0.0, 1.55, 3.3), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 1.0, 0.0), 46.0),
-		_shot_of(Vector3(-0.25, 1.45, 1.8), Vector3(-0.2, 1.45, 1.7), Vector3(0.75, 1.3, 0.05), Vector3(0.75, 1.3, 0.05), 42.0),
-		_shot_of(Vector3(-1.5, 1.2, 2.4), Vector3(-1.0, 1.15, 1.8), Vector3(0.75, 1.2, 0.0), Vector3(0.75, 1.4, 0.0), 44.0),
-	]
-	_ground(DIRT.darkened(0.3))
-	_box(Vector3(7.0, PORCH_TOP, 3.4), Vector3(0, PORCH_TOP * 0.5, 0.0), Color(0.55, 0.35, 0.24))
-	for i in 9:
-		_box(Vector3(0.02, 0.012, 3.4), Vector3(-3.2 + i * 0.8, PORCH_TOP + 0.006, 0.0), Color(0.42, 0.27, 0.18))
-	_box(Vector3(7.0, 2.8, 0.2), Vector3(0, PORCH_TOP + 1.4, -1.8), WHITEWASH.darkened(0.25))
-	_box(Vector3(1.0, 2.0, 0.05), Vector3(-1.6, PORCH_TOP + 1.0, -1.68), WOOD_DARK)
-	_box(Vector3(7.4, 0.12, 4.2), Vector3(0, PORCH_TOP + 2.9, 0.2), WOOD_DARK)
-	for i in 6:
-		_box(Vector3(0.1, 0.1, 4.2), Vector3(-3.0 + i * 1.2, PORCH_TOP + 2.8, 0.2), WOOD_DARK.darkened(0.2))
-	for x: float in [-3.3, 3.3]:
-		_box(Vector3(0.14, 2.8, 0.14), Vector3(x, PORCH_TOP + 1.4, 1.6), WOOD)
-	_sky(true)
-	_moon()
-	_lantern(Vector3(0.0, PORCH_TOP + 2.2, -1.62), 1.8)
-	_light(Vector3(0, PORCH_TOP + 1.6, 1.8), Color(0.55, 0.6, 1.0), 0.5, 5.0)
-	_d["owner"] = _cast("tale_owner", Vector3(-0.8, PORCH_TOP, 0.0), 75.0, &"seated_talk", true)
-	_d["simon"] = _cast("tale_newcomer", Vector3(0.8, PORCH_TOP, 0.0), -75.0, &"seated_listen", true)
-	_d["tip"] = _cigar(_d["simon"])
-	_d["smoke"] = _smoke(6)
-
-
-## The war of 85, the plains of Ayapel at night: a camp, a fire, two sentries.
+## The war of 85 at night: the camp and its fire; the two sentries (Simón and the
+## Indian) desert, walking off with their rifles towards the dark gully.
 func _build_war_camp() -> void:
-	_d["env"] = _env_of(NIGHT_SKY, Color(0.4, 0.42, 0.62), 0.8, Color(0.08, 0.08, 0.18), 0.02)
+	_d["env"] = _env_of(NIGHT_SKY, Color(0.45, 0.47, 0.68), 0.95, Color(0.08, 0.08, 0.18), 0.02)
 	_moon()
-	_d["shots"] = [
-		_shot_of(Vector3(2.5, 1.7, 5.2), Vector3(2.0, 1.6, 4.6), Vector3(-0.2, 1.2, 0.0), Vector3(-0.4, 1.2, 0.0), 46.0),
-		_shot_of(Vector3(3.0, 1.9, 5.6), Vector3(2.0, 1.8, 5.2), Vector3(-1.0, 1.0, -0.5), Vector3(-4.0, 0.9, -1.5), 50.0),
-	]
+	_d["shots"] = [_shot_of(Vector3(3.4, 1.8, 5.4), Vector3(2.4, 1.75, 5.0), Vector3(-0.6, 1.0, -0.2), Vector3(-3.2, 0.95, -0.9), 48.0)]
 	_ground(GRASS.darkened(0.5))
 	_sky(true)
 	for i in 4:
@@ -627,15 +553,16 @@ func _build_war_camp() -> void:
 	# The cañada they slip away through: a dark gully of brush on the left.
 	for i in 8:
 		_ball(1.0, Vector3(-4.0 - i * 0.9, 0.3, -1.5 + (i % 3) * 1.2), JUNGLE.darkened(0.4), Vector3(0.9, 0.7, 0.9))
-	var simon := _cast("tale_newcomer", Vector3(-0.1, 0, 0.3), 0.0, &"sentry")
-	var indio := _cast("tale_indio", Vector3(0.9, 0, -0.1), 0.0, &"sentry")
+	var simon := _cast("tale_newcomer", Vector3(-0.1, 0, 0.3), -100.0, &"walk_rifle")
+	var indio := _cast("tale_indio", Vector3(0.9, 0, -0.1), -100.0, &"walk_rifle")
+	_light(Vector3(-1.5, 2.2, 1.6), Color(0.6, 0.65, 1.0), 0.9, 7.0)
 	_in_hand(simon, &"rifle")
 	_in_hand(indio, &"rifle")
 	_d["simon"] = simon
 	_d["indio"] = indio
 
 
-## Four days through the forest among chonta palms, gurríes and monkeys.
+## Four days walking through the forest among chonta palms, tired and hungry.
 func _build_montana() -> void:
 	_d["env"] = _env_of(Color(0.55, 0.7, 0.6), Color(0.6, 0.78, 0.6), 0.65, Color(0.5, 0.66, 0.52), 0.03, 0.5)
 	_d["shots"] = [_shot_of(Vector3(-3.5, 1.6, 4.0), Vector3(1.5, 1.6, 4.0), Vector3(-3.0, 1.1, 0.0), Vector3(2.0, 1.1, 0.0), 48.0)]
@@ -658,48 +585,44 @@ func _build_montana() -> void:
 	_d["indio"] = indio
 
 
-## The mouth of the creek on the Nus: the cable ferry (tarabita) with its box
-## (cajón), the keeper sitting among the rocks on the far bank.
-func _build_rio_nus() -> void:
-	_d["env"] = _env_of(Color(0.7, 0.82, 0.88), Color(0.85, 0.85, 0.8), 0.7, Color(0.75, 0.82, 0.85), 0.012, 0.6)
-	_d["shots"] = [
-		_shot_of(Vector3(-2.6, 1.8, 6.8), Vector3(-2.4, 1.8, 6.5), Vector3(0.0, 1.0, -5.0), Vector3(0.0, 1.0, -5.0), 50.0),
-		_shot_of(Vector3(-1.0, 1.6, -3.4), Vector3(-1.1, 1.6, -3.6), Vector3(-2.6, 1.2, -7.4), Vector3(-2.6, 1.2, -7.4), 42.0),
-		_shot_of(Vector3(-1.4, 1.6, 6.6), Vector3(-1.3, 1.6, 6.3), Vector3(0.0, 1.35, 3.6), Vector3(0.0, 1.35, 3.6), 40.0),
-		_shot_of(Vector3(2.3, 1.6, 7.4), Vector3(2.2, 1.6, 7.1), Vector3(0.6, 1.3, 4.1), Vector3(0.6, 1.3, 4.1), 40.0),
-		_shot_of(Vector3(5.5, 3.0, 2.0), Vector3(5.2, 2.9, 1.6), Vector3(0.0, 1.2, -2.0), Vector3(0.0, 1.2, 0.5), 52.0),
-		_shot_of(Vector3(7.0, 2.3, 0.0), Vector3(7.2, 2.4, -1.0), Vector3(0.3, 1.2, 1.2), Vector3(0.0, 1.2, -1.5), 60.0),
-	]
+## The Nus river and its tarabita: both banks, the water, one cable between two
+## frames, the landing decks on legs and the box (cajón) hanging from its pulley.
+## `dusk` for the last beat (the Indian alone).
+func _river(dusk: bool) -> void:
 	# Near bank (z > 2.2), the river, the far bank (z < -6.2).
-	_ground(Color(0.45, 0.5, 0.3), Vector2(90, 30), Vector3(0, 0, 17.2))
-	_ground(Color(0.45, 0.5, 0.3), Vector2(90, 30), Vector3(0, 0, -21.2))
-	_box(Vector3(90, 0.2, 8.4), Vector3(0, -0.5, -2.0), WATER)
+	var grass := Color(0.45, 0.5, 0.3).darkened(0.25 if dusk else 0.0)
+	_ground(grass, Vector2(90, 30), Vector3(0, 0, 17.2))
+	_ground(grass, Vector2(90, 30), Vector3(0, 0, -21.2))
+	_box(Vector3(90, 0.2, 8.4), Vector3(0, -0.5, -2.0), WATER.darkened(0.2 if dusk else 0.0))
 	var flow: Array[Node3D] = []
 	for i in 10:
 		flow.append(_box(Vector3(1.6, 0.02, 0.1), Vector3(-12.0 + i * 2.7, -0.39, -5.0 + (i % 5) * 1.5), WATER.lightened(0.25)))
 	_d["flow"] = flow
-	_sky(false)
-	_sun(Color(1.0, 0.95, 0.85), 0.9, Vector3(-45, 30, 0))
-	_hills(JUNGLE.darkened(0.1), -26.0)
+	_hills(JUNGLE.darkened(0.4 if dusk else 0.1), -26.0)
 	for x: float in [-9.0, -6.0, 6.5, 9.5]:
-		_jungle_tree(Vector3(x, 0, -9.0), 5.0, 0.25, JUNGLE)
-		_jungle_tree(Vector3(x + 1.0, 0, 7.5), 4.5, 0.25, JUNGLE)
+		_jungle_tree(Vector3(x, 0, -9.0), 5.0, 0.25, JUNGLE.darkened(0.3 if dusk else 0.0))
+		_jungle_tree(Vector3(x + 1.0, 0, 7.5), 4.5, 0.25, JUNGLE.darkened(0.3 if dusk else 0.0))
 	# Rocks (peñas) on the far bank.
 	for spec: Array in [[Vector3(-1.8, 0.3, -7.3), Vector3(0.9, 0.6, 0.8)], [Vector3(-0.2, 0.25, -8.2), Vector3(0.7, 0.5, 0.7)],
-			[Vector3(-3.0, 0.4, -8.0), Vector3(1.2, 0.8, 1.0)], [Vector3(2.2, 0.3, -7.6), Vector3(1.0, 0.6, 0.8)]]:
+			[Vector3(-3.6, 0.4, -8.0), Vector3(1.2, 0.8, 1.0)], [Vector3(2.2, 0.3, -7.9), Vector3(1.0, 0.6, 0.8)]]:
 		_rock(spec[0], spec[1])
 	# The tarabita: two frames of posts, one cable, a pulley and the cajón.
 	var high := 3.5
-	for z: float in [3.2, -7.0]:
+	for z: float in [TARABITA_NEAR, TARABITA_FAR]:
 		for x: float in [-0.7, 0.7]:
 			_box(Vector3(0.16, high + 0.3, 0.16), Vector3(x, (high + 0.3) * 0.5, z), WOOD_DARK)
 		_box(Vector3(1.6, 0.16, 0.18), Vector3(0, high, z), WOOD_DARK)
-		# The landing decks stand on the river side of each frame (nobody stands in them).
-		_box(Vector3(1.4, 0.08, 1.2), Vector3(0, CAJON_FLOOR - 0.04, z + (-0.9 if z > 0 else 0.9)), WOOD)
-	var length := 10.2
-	_cyl(0.015, 0.015, length, Vector3(0, high - 0.05, -1.9), Color(0.2, 0.2, 0.22), 6, Vector3(90, 0, 0))
-	_cyl(0.02, 0.02, length + 1.0, Vector3(0.35, 1.2, -1.9), Color(0.55, 0.45, 0.3), 5, Vector3(90, 0, 0))  # the pull rope
-	var cajon := _node(_into, Vector3(0, CAJON_FLOOR, -7.0))
+		# The landing decks stand on the river side of each frame, on four legs.
+		var deck_z := z + (-0.9 if z > 0 else 0.9)
+		_box(Vector3(1.4, 0.08, 1.2), Vector3(0, CAJON_FLOOR - 0.04, deck_z), WOOD)
+		for x: float in [-0.62, 0.62]:
+			for dz: float in [-0.52, 0.52]:
+				_box(Vector3(0.08, CAJON_FLOOR + 0.5, 0.08), Vector3(x, (CAJON_FLOOR - 0.5) * 0.5, deck_z + dz), WOOD_DARK)
+	var length := TARABITA_NEAR - TARABITA_FAR
+	var mid := (TARABITA_NEAR + TARABITA_FAR) * 0.5
+	_cyl(0.015, 0.015, length, Vector3(0, high - 0.05, mid), Color(0.2, 0.2, 0.22), 6, Vector3(90, 0, 0))
+	_cyl(0.02, 0.02, length, Vector3(0.35, 1.25, mid), Color(0.55, 0.45, 0.3), 5, Vector3(90, 0, 0))  # the pull rope
+	var cajon := _node(_into, Vector3(0, CAJON_FLOOR, TARABITA_FAR))
 	_box(Vector3(1.0, 0.05, 0.9), Vector3(0, -0.025, 0), WOOD, Vector3.ZERO, cajon)
 	for x: float in [-0.5, 0.5]:
 		_box(Vector3(0.04, 0.55, 0.9), Vector3(x, 0.27, 0), WOOD, Vector3.ZERO, cajon)
@@ -709,15 +632,29 @@ func _build_rio_nus() -> void:
 		_cyl(0.01, 0.01, high - CAJON_FLOOR - 0.6, Vector3(x * 0.5, (high - CAJON_FLOOR) * 0.5 + 0.2, 0), Color(0.55, 0.45, 0.3), 4, Vector3(0, 0, -15 * sign(x)), cajon)
 	_cyl(0.08, 0.08, 0.06, Vector3(0, high - CAJON_FLOOR - 0.05, 0), IRON, 10, Vector3(0, 0, 90), cajon)
 	_d["cajon"] = cajon
-	var simon := _cast("tale_newcomer", Vector3(-0.2, 0, 4.0), 180.0, &"shout")
-	var indio := _cast("tale_indio", Vector3(0.9, 0, 4.15), 190.0, &"listen")
-	_d["simon"] = simon
-	_d["indio"] = indio
-	_d["keeper"] = _cast("tale_ferryman", Vector3(-2.6, 0, -7.0), 20.0, &"talk")
 
 
-## The Count's house at the mine: by day, the deal of the twelve reales; by night
-## the porch with the tiple, his wife and the two boys.
+## The Nus: the ferryman shouts from the far bank (0); Simón shouts that he is a
+## sawyer and the Indian, honest, says he is only a peón (1); the box takes Simón
+## across while the Indian stays on the bank (2).
+func _build_rio_nus() -> void:
+	_d["env"] = _env_of(Color(0.7, 0.82, 0.88), Color(0.85, 0.85, 0.8), 0.7, Color(0.75, 0.82, 0.85), 0.01, 0.6)
+	_d["shots"] = [
+		_shot_of(Vector3(3.3, 1.8, 6.6), Vector3(3.2, 1.78, 6.4), Vector3(-2.3, 1.0, -6.9), Vector3(-2.3, 1.0, -6.9), 30.0),
+		_shot_of(Vector3(1.95, 1.58, 1.6), Vector3(1.93, 1.56, 1.85), Vector3(1.9, 1.4, 4.15), Vector3(1.9, 1.4, 4.15), 46.0),
+		_shot_of(Vector3(6.4, 2.6, 0.8), Vector3(6.0, 2.5, 0.2), Vector3(0.6, 1.3, 1.4), Vector3(0.0, 1.4, -3.2), 56.0),
+	]
+	_river(false)
+	_sky(false)
+	_sun(Color(1.0, 0.95, 0.85), 0.9, Vector3(-45, 30, 0))
+	_d["simon"] = _cast("tale_newcomer", Vector3(1.4, 0, 4.1), 180.0, &"listen")
+	_d["indio"] = _cast("tale_indio", Vector3(2.4, 0, 4.2), 190.0, &"listen")
+	_d["keeper"] = _cast("tale_ferryman", Vector3(-2.6, 0, -6.9), 18.0, &"shout")
+
+
+## The Count's house at the mine: by day, the deal of the twelve reales (a
+## handshake on the porch, two peones carrying axes across the yard); by night the
+## porch with the lantern where Simón eats and then sings to the Count's family.
 func _build_conde_house(night: bool) -> void:
 	_sky(night)
 	_ground(DIRT if not night else DIRT.darkened(0.45))
@@ -734,156 +671,93 @@ func _build_conde_house(night: bool) -> void:
 		_jungle_tree(Vector3(x, 0, -6.0), 5.0, 0.25, JUNGLE.darkened(0.3 if night else 0.0))
 	if not night:
 		_d["env"] = _env_of(Color(0.66, 0.8, 0.9), Color(0.9, 0.86, 0.78), 0.75, Color(0.8, 0.85, 0.9), 0.006, 0.6)
-		_d["shots"] = [
-			_shot_of(Vector3(-0.5, 2.05, 3.5), Vector3(-0.35, 2.02, 3.2), Vector3(0.0, 1.75, 0.2), Vector3(0.0, 1.75, 0.2), 44.0),
-			_shot_of(Vector3(0.7, 2.05, 3.3), Vector3(0.55, 2.02, 3.0), Vector3(-0.3, 1.75, 0.2), Vector3(-0.5, 1.75, 0.2), 40.0),
-		]
+		_d["shots"] = [_shot_of(Vector3(-1.7, 2.05, 5.6), Vector3(-1.3, 2.0, 5.1), Vector3(-0.4, 1.4, 0.3), Vector3(-0.3, 1.45, 0.3), 50.0)]
 		_sun(Color(1.0, 0.93, 0.8), 0.9, Vector3(-40, -25, 0))
-		# The wall he leans on to talk: the corner post of the porch.
-		_d["count"] = _cast("tale_count", Vector3(0.75, PORCH_TOP, 0.3), -105.0, &"crossed")
-		_d["simon"] = _cast("tale_newcomer", Vector3(-0.85, PORCH_TOP, 0.2), 80.0, &"talk")
+		_d["count"] = _cast("tale_count", Vector3(0.47, PORCH_TOP, 0.61), -90.0, &"shake")
+		_d["simon"] = _cast("tale_newcomer", Vector3(-0.47, PORCH_TOP, 0.08), 90.0, &"shake")
+		var peons: Array[Dictionary] = []
+		for i in 2:
+			var peon := _cast("tale_peon", Vector3(-4.6 + i * 0.7, 0, 2.3 + i * 0.5), 90.0, &"walk")
+			_in_hand(peon, &"axe", "R")
+			peons.append(peon)
+		_d["peons"] = peons
 		return
-	_d["env"] = _env_of(NIGHT_SKY, Color(0.35, 0.33, 0.55), 0.5, Color(0.1, 0.1, 0.22), 0.02)
-	_d["shots"] = [
-		_shot_of(Vector3(3.4, 1.8, 6.8), Vector3(2.7, 1.7, 6.0), Vector3(-1.4, 1.0, 1.4), Vector3(-0.4, 1.1, 0.6), 50.0),
-		_shot_of(Vector3(1.3, 1.5, 2.8), Vector3(1.1, 1.45, 2.5), Vector3(-0.8, 1.0, -0.3), Vector3(-0.8, 1.0, -0.3), 42.0),
-		_shot_of(Vector3(-2.6, 1.4, 2.6), Vector3(-2.3, 1.35, 2.3), Vector3(0.6, 0.95, -0.6), Vector3(0.6, 0.95, -0.6), 44.0),
-	]
+	_d["env"] = _env_of(NIGHT_SKY, Color(0.4, 0.37, 0.6), 0.6, Color(0.1, 0.1, 0.22), 0.018)
+	_d["shots"] = [_shot_of(Vector3(1.7, 1.75, 3.5), Vector3(1.4, 1.7, 3.15), Vector3(-0.3, 0.95, -0.25), Vector3(-0.3, 0.95, -0.3), 50.0)]
 	_moon()
-	_lantern(Vector3(0.0, PORCH_TOP + 2.0, -0.95), 2.2)
-	_light(Vector3(0, 2.2, 2.8), Color(0.55, 0.6, 1.0), 0.6, 6.0)
-	# The family on the porch: the lady in a chair, the boys on stools.
-	_d["lady"] = _cast("tale_lady", Vector3(1.4, PORCH_TOP, -0.5), -60.0, &"seated_listen", true)
-	_d["boy1"] = _cast("tale_child", Vector3(0.5, PORCH_TOP, 0.2), -30.0, &"seated_listen", true)
-	_d["boy2"] = _cast("tale_child", Vector3(1.6, PORCH_TOP, 0.55), -80.0, &"seated_listen", true)
-	var walker := _cast("tale_newcomer", CONDE_WALK[0], 103.0, &"walk_tiple")
-	if walker.get("rig", false):
-		walker["clip"] = ANIM_WALK
-	_tiple(walker)
-	_d["walker"] = walker
-	_d["walker_tip"] = _cigar(walker)
-	var singer := _cast("tale_newcomer", Vector3(-0.8, PORCH_TOP, -0.2), 70.0, &"tiple", true)
-	_tiple(singer)
+	_lantern(Vector3(-0.4, PORCH_TOP + 2.0, -0.95), 2.2)
+	_light(Vector3(0.6, 2.2, 2.8), Color(0.55, 0.6, 1.0), 0.7, 6.0)
+	# The family on the porch, facing Simón: the Count and the lady on stools, the children.
+	_d["count"] = _cast("tale_count", Vector3(1.55, PORCH_TOP, -0.35), -75.0, &"seated_listen", true)
+	_d["lady"] = _cast("tale_lady", Vector3(1.35, PORCH_TOP, 0.55), -100.0, &"seated_listen", true)
+	_d["boy"] = _cast("tale_child", Vector3(0.75, PORCH_TOP, 0.85), -125.0, &"seated_listen", true)
+	_d["girl"] = _cast("tale_girl", Vector3(0.45, PORCH_TOP, -0.65), -40.0, &"seated_listen", true)
+	# Simón on a stool by a small table with his plate (empty once he ate).
+	var singer := _cast("tale_newcomer", Vector3(-1.05, PORCH_TOP, -0.15), 80.0, &"eat", true)
 	_d["singer"] = singer
+	_d["tiple"] = _tiple(singer)
 	_d["tip"] = _cigar(singer)
 	_d["smoke"] = _smoke(6)
-
-
-## The workers' kitchen: an adobe stove, iron pots with lard, plantains and yuca;
-## Simón eats everything, the kitchen dog watches him.
-func _build_cocina() -> void:
-	_d["env"] = _env_of(Color(0.2, 0.15, 0.1), Color(0.75, 0.6, 0.45), 0.55, Color(0.3, 0.22, 0.16), 0.01, 0.7)
-	_d["shots"] = [
-		_shot_of(Vector3(-2.3, 1.6, -1.3), Vector3(-2.15, 1.55, -1.15), Vector3(-0.2, 1.0, 0.2), Vector3(-0.2, 1.0, 0.2), 46.0),
-		_shot_of(Vector3(-0.35, 0.8, 1.9), Vector3(-0.3, 0.8, 1.75), Vector3(0.55, 0.6, 0.2), Vector3(0.45, 0.7, 0.2), 48.0),
-	]
-	_ground(DIRT.darkened(0.15), Vector2(12, 10))
-	_box(Vector3(8, 3.0, 0.2), Vector3(0, 1.5, -2.6), Color(0.7, 0.55, 0.4))
-	_box(Vector3(0.2, 3.0, 6), Vector3(-3.4, 1.5, 0), Color(0.66, 0.5, 0.36))
-	_box(Vector3(0.2, 3.0, 6), Vector3(3.4, 1.5, 0), Color(0.66, 0.5, 0.36))
-	_box(Vector3(8, 0.15, 6), Vector3(0, 3.0, 0), Color(0.3, 0.2, 0.14))
-	# The stove (fogón) with embers and the iron pots.
-	_box(Vector3(2.2, 0.8, 0.9), Vector3(-1.6, 0.4, -2.0), Color(0.62, 0.46, 0.34))
-	_glow(Vector3(1.6, 0.06, 0.5), Vector3(-1.6, 0.83, -2.0), Color(1.0, 0.45, 0.15), 2.2)
-	for i in 3:
-		_cyl(0.2, 0.17, 0.3, Vector3(-2.3 + i * 0.7, 1.0, -2.0), IRON, 10)
-		_cyl(0.19, 0.19, 0.01, Vector3(-2.3 + i * 0.7, 1.15, -2.0), Color(0.95, 0.92, 0.8), 10)  # lard
-	_light(Vector3(-1.6, 1.4, -1.4), Color(1.0, 0.6, 0.3), 1.8, 5.0)
-	_light(Vector3(0.6, 2.4, 0.8), LAMP, 0.9, 6.0)
-	# A bunch of plantains hanging from a beam.
-	for i in 8:
-		_cyl(0.035, 0.03, 0.25, Vector3(2.4 + (i % 4) * 0.08, 2.0 - int(i / 4) * 0.2, -2.3), Color(0.4, 0.55, 0.2) if i % 3 else Palette.BRAND_YELLOW, 6, Vector3(0, 0, 25))
-	_cyl(0.02, 0.02, 0.6, Vector3(2.5, 2.4, -2.3), Color(0.4, 0.3, 0.2), 5)
-	# The table with plates, peels and yucas.
-	_box(Vector3(1.6, 0.06, 0.8), Vector3(-0.3, 0.76, -0.45), WOOD)
-	for x: float in [-1.0, 0.4]:
-		for z: float in [-0.75, -0.15]:
-			_box(Vector3(0.06, 0.73, 0.06), Vector3(x, 0.365, z), WOOD_DARK)
-	_cyl(0.15, 0.12, 0.04, Vector3(-0.25, 0.81, -0.3), Color(0.9, 0.88, 0.82), 10)
+	var table := Vector3(-0.85, PORCH_TOP, -0.85)
+	_box(Vector3(0.5, 0.04, 0.4), table + Vector3(0, 0.6, 0), WOOD)
+	for x: float in [-0.21, 0.21]:
+		for z: float in [-0.16, 0.16]:
+			_box(Vector3(0.04, 0.58, 0.04), table + Vector3(x, 0.29, z), WOOD_DARK)
+	_cyl(0.12, 0.1, 0.025, table + Vector3(0, 0.633, 0), Color(0.92, 0.9, 0.84), 10)
+	var food: Array[Node3D] = []
 	for i in 4:
-		_box(Vector3(0.16, 0.015, 0.04), Vector3(-0.75 + i * 0.12, 0.8, -0.6 + (i % 2) * 0.1), Color(0.35, 0.3, 0.12), Vector3(0, 30 * i, 0))
-	for i in 3:
-		_cyl(0.04, 0.035, 0.2, Vector3(0.1 + i * 0.08, 0.83, -0.65), Color(0.9, 0.85, 0.75), 6, Vector3(0, 0, 90))
-	_d["simon"] = _cast("tale_newcomer", Vector3(-0.3, 0, 0.3), 180.0, &"eat", true)
-	_d["dog"] = _dog(Vector3(0.75, 0, 0.2), -110.0)
+		food.append(_cyl(0.025, 0.022, 0.1, table + Vector3(-0.05 + i * 0.03, 0.66, -0.02 + (i % 2) * 0.04), Palette.BRAND_YELLOW if i % 2 else Color(0.9, 0.85, 0.7), 6, Vector3(0, 30 * i, 90)))
+	_d["food"] = food
 
 
-## Marking comino trees on the hill; down by the river Simón smokes and washes.
+## In the forest by the creek: comino trees marked with white blazes; Simón smokes
+## his cigar and washes his clothes on a flat rock in the creek.
 func _build_monte_comino() -> void:
-	_d["env"] = _env_of(Color(0.6, 0.75, 0.62), Color(0.7, 0.8, 0.65), 0.7, Color(0.55, 0.7, 0.55), 0.022, 0.5)
-	_d["shots"] = [
-		_shot_of(Vector3(-2.6, 1.6, 4.4), Vector3(-2.0, 1.7, 4.0), Vector3(0.2, 1.6, -0.5), Vector3(0.2, 2.3, -0.5), 50.0),
-		_shot_of(Vector3(10.2, 1.5, 3.2), Vector3(10.0, 1.45, 2.9), Vector3(8.4, 0.8, 0.2), Vector3(8.4, 0.8, 0.2), 46.0),
-	]
-	_ground(Color(0.34, 0.42, 0.24), Vector2(51, 70), Vector3(-17.5, 0, 0))
-	_ground(Color(0.34, 0.42, 0.24), Vector2(30, 70), Vector3(28.0, 0, 0))
-	_sun(Color(0.95, 1.0, 0.85), 0.7, Vector3(-55, 15, 0))
-	_box(Vector3(5.0, 0.2, 70), Vector3(10.5, -0.35, 0.0), WATER)  # the river down the creek
+	_d["env"] = _env_of(Color(0.6, 0.75, 0.62), Color(0.72, 0.82, 0.66), 0.75, Color(0.55, 0.7, 0.55), 0.018, 0.5)
+	_d["shots"] = [_shot_of(Vector3(-1.4, 1.55, 4.4), Vector3(-1.1, 1.5, 4.1), Vector3(0.9, 0.95, 0.4), Vector3(1.0, 1.0, 0.3), 50.0)]
+	_ground(Color(0.34, 0.42, 0.24), Vector2(40, 70), Vector3(-18.5, 0, 0))
+	_ground(Color(0.34, 0.42, 0.24), Vector2(40, 70), Vector3(25.0, 0, 0))
+	_sun(Color(0.95, 1.0, 0.85), 0.75, Vector3(-55, 15, 0))
+	_box(Vector3(3.5, 0.2, 70), Vector3(3.25, -0.3, 0.0), WATER)  # the creek
 	for i in 4:
-		_box(Vector3(0.08, 0.02, 1.2), Vector3(9.4 + i * 0.7, -0.24, -6.0 + i * 3.0), WATER.lightened(0.25))
+		_box(Vector3(0.08, 0.02, 1.2), Vector3(2.2 + i * 0.7, -0.19, -6.0 + i * 3.0), WATER.lightened(0.25))
+	# Comino trees, tall and straight, with the white blazes Simón cut on them.
 	var marks: Array[Node3D] = []
-	for i in 9:
-		var at := Vector3(-4.5 + (i % 5) * 1.9, 0, -1.2 - int(i / 5) * 2.6 - (i % 2) * 0.5)
+	for i in 7:
+		var at := Vector3(-3.6 + (i % 4) * 1.5, 0, -1.4 - int(i / 4) * 2.2 - (i % 2) * 0.4)
 		_jungle_tree(at, 8.5, 0.32, JUNGLE.darkened(0.05))
-		if i % 2 == 1:
-			marks.append(_box(Vector3(0.22, 0.3, 0.06), at + Vector3(0, 1.3, 0.3), PLANK.lightened(0.25)))
+		var mark := _box(Vector3(0.24, 0.32, 0.06), at + Vector3(0, 1.35, 0.3), PLANK.lightened(0.3))
+		if i == 2:
+			mark.position = at + Vector3(0.3, 1.35, 0.05)
+			mark.rotation_degrees.y = 90.0
+		marks.append(mark)
 	_d["marks"] = marks
-	# Simón's riverside: a flat rock, his clothes drying on the stones.
-	_box(Vector3(1.4, 0.12, 1.2), Vector3(8.2, 0.06, 0.2), ROCK)
+	# Simón's flat rock in the creek and his clothes drying on the stones.
+	_box(Vector3(1.2, 0.3, 1.0), Vector3(2.2, -0.05, 0.4), ROCK)
 	for i in 3:
-		_box(Vector3(0.4, 0.03, 0.3), Vector3(6.6 + i * 0.1, 0.13 + i * 0.03, -0.6 + i * 0.45), [Color(0.85, 0.83, 0.75), Color(0.55, 0.5, 0.42), Color(0.75, 0.7, 0.6)][i], Vector3(0, 20 * i, 0))
-		_rock(Vector3(6.6 + i * 0.1, 0.05, -0.6 + i * 0.45), Vector3(0.3, 0.1, 0.25))
-	_d["count"] = null
-	_d["sawyer"] = _cast("tale_sawyer", Vector3(1.0, 0, 0.0), -160.0, &"chop_one")
-	_in_hand(_d["sawyer"], &"machete")
-	_d["simon"] = _cast("tale_newcomer", Vector3(-0.6, 0, 0.6), 30.0, &"point_up")
-	var washer := _cast("tale_newcomer", Vector3(8.3, 0.12, 0.25), 90.0, &"wash")
+		_rock(Vector3(0.6 + i * 0.35, 0.05, -0.3 + i * 0.4), Vector3(0.3, 0.1, 0.25))
+		_box(Vector3(0.4, 0.03, 0.3), Vector3(0.6 + i * 0.35, 0.16, -0.3 + i * 0.4), [Color(0.85, 0.83, 0.75), Color(0.55, 0.5, 0.42), Color(0.75, 0.7, 0.6)][i], Vector3(0, 20 * i, 0))
+	# First he marks a comino with his machete, then he washes on the flat rock
+	# (the beat cuts from one to the other: the days go by).
+	var marker := _cast("tale_newcomer", Vector3(-0.05, 0, -1.15), -90.0, &"chop_one")
+	_in_hand(marker, &"machete")
+	_d["marker"] = marker
+	_d["marker_tip"] = _cigar(marker)
+	var washer := _cast("tale_newcomer", Vector3(2.55, 0.1, 0.55), -120.0, &"wash")
 	_in_hand(washer, &"cloth")
 	_d["washer"] = washer
 	_d["tip"] = _cigar(washer)
 	_d["smoke"] = _smoke(5)
 
 
-## Felling the marked trees with five workers; one comino falls.
-func _build_tumba() -> void:
-	_d["env"] = _env_of(Color(0.62, 0.76, 0.64), Color(0.75, 0.82, 0.68), 0.7, Color(0.6, 0.72, 0.58), 0.018, 0.5)
-	_d["shots"] = [_shot_of(Vector3(-5.5, 2.4, 6.0), Vector3(-4.6, 2.6, 5.4), Vector3(0.5, 2.0, -1.0), Vector3(1.5, 1.4, -1.0), 54.0)]
-	_ground(Color(0.36, 0.42, 0.24))
-	_sun(Color(0.95, 1.0, 0.85), 0.8, Vector3(-50, 20, 0))
-	for i in 7:
-		_jungle_tree(Vector3(-8.0 + i * 3.0, 0, -6.0 - (i % 2) * 2.0), 8.0, 0.3, JUNGLE)
-	# Logs already down and stumps.
-	for i in 3:
-		_cyl(0.3, 0.3, 6.0, Vector3(-3.5 + i * 0.75, 0.3, 2.2 + i * 0.2), Color(0.45, 0.32, 0.22), 8, Vector3(0, 10 * i, 90))
-	for x: float in [-5.0, 4.5, 6.0]:
-		_cyl(0.3, 0.34, 0.5, Vector3(x, 0.25, -1.8), Color(0.45, 0.32, 0.22), 8)
-	# The tree that falls: a pivot at its foot.
-	var pivot := _node(_into, Vector3(0.6, 0, -1.4))
-	_jungle_tree(Vector3.ZERO, 8.0, 0.32, JUNGLE.lightened(0.05), pivot)
-	_box(Vector3(0.3, 0.25, 0.08), Vector3(0, 0.6, 0.3), PLANK.lightened(0.2), Vector3.ZERO, pivot)
-	_d["pivot"] = pivot
-	var peons: Array[Dictionary] = []
-	for i in 5:
-		var angle := -150.0 + i * 50.0
-		var at := Vector3(0.6, 0, -1.4) + Basis(Vector3.UP, deg_to_rad(angle)) * Vector3(0, 0, 1.15)
-		var peon := _cast("tale_peon", at, angle + 180.0, &"chop")
-		_in_hand(peon, &"axe")
-		peons.append(peon)
-	_d["peons"] = peons
-	_d["simon"] = _cast("tale_newcomer", Vector3(-2.2, 0, 1.0), 60.0, &"point")
-
-
 ## The saw pit: a scaffold three meters twenty high, the log on top, the big saw.
+## 0 «¿de abajo o de arriba?»; 1 the sawdust on Simón and the fall of both; 2 the deal.
 func _build_aserradero() -> void:
 	_d["env"] = _env_of(Color(0.72, 0.82, 0.88), Color(0.9, 0.86, 0.76), 0.75, Color(0.8, 0.84, 0.86), 0.008, 0.6)
 	_d["shots"] = [
-		_shot_of(Vector3(-4.0, 2.4, 6.4), Vector3(-3.4, 2.6, 5.8), Vector3(0.3, 2.0, 0.0), Vector3(0.3, 2.3, 0.0), 54.0),
-		_shot_of(Vector3(-2.4, 1.6, 3.4), Vector3(-2.2, 1.6, 3.1), Vector3(0.1, 1.35, 0.9), Vector3(0.1, 1.35, 0.9), 42.0),
-		_shot_of(Vector3(4.0, 2.4, 3.2), Vector3(3.8, 2.4, 3.0), Vector3(0.5, 2.1, 0.2), Vector3(0.5, 2.1, 0.2), 58.0),
-		_shot_of(Vector3(-3.6, 2.6, 5.4), Vector3(-3.2, 2.4, 5.0), Vector3(0.4, 2.6, 0.0), Vector3(0.4, 0.8, 0.6), 54.0),
-		_shot_of(Vector3(0.6, 3.6, 4.8), Vector3(0.5, 3.5, 4.6), Vector3(0.2, 0.1, 1.7), Vector3(0.2, 0.1, 1.7), 50.0),
-		_shot_of(Vector3(2.3, 1.65, 3.8), Vector3(2.0, 1.62, 3.5), Vector3(-0.1, 1.35, 1.6), Vector3(-0.1, 1.35, 1.6), 42.0),
-		_shot_of(Vector3(-3.8, 2.0, 5.0), Vector3(-3.4, 2.1, 4.6), Vector3(0.4, 2.4, 0.0), Vector3(0.4, 2.5, 0.0), 56.0),
+		_shot_of(Vector3(0.0, 1.62, 3.9), Vector3(0.0, 1.6, 3.6), Vector3(0.0, 1.35, 1.0), Vector3(0.0, 1.38, 1.0), 44.0),
+		_shot_of(Vector3(-4.4, 2.3, 6.8), Vector3(-3.9, 2.2, 6.3), Vector3(0.4, 2.1, 0.2), Vector3(0.4, 1.0, 0.9), 52.0),
+		_shot_of(Vector3(0.1, 1.6, 4.3), Vector3(0.1, 1.58, 4.0), Vector3(0.0, 1.35, 1.55), Vector3(0.0, 1.35, 1.55), 42.0),
 	]
 	_ground(DIRT)
 	_sky(false)
@@ -924,23 +798,21 @@ func _build_aserradero() -> void:
 		dust.append(_box(Vector3(0.05, 0.05, 0.05), Vector3(0.5, 3.0, 0.3), SAWDUST, Vector3(30 * i, 45 * i, 0)))
 	_d["dust"] = dust
 	_d["dust_pile"] = _cyl(0.0, 0.38, 0.16, Vector3(0.35, 0.08, 1.05), SAWDUST, 8)
-	_d["sawyer"] = _cast("tale_sawyer", Vector3(0.9, 0, 1.2), -120.0, &"talk")
-	_d["simon"] = _cast("tale_newcomer", Vector3(-0.6, 0, 1.3), 110.0, &"listen")
-	_d["eye"] = _face_mark(_d["simon"], Vector3(-0.045, 0.12, 0.11), Color(0.36, 0.18, 0.42), 0.035)
-	_d["nose"] = _face_mark(_d["sawyer"], Vector3(0, 0.08, 0.13), Color(0.8, 0.15, 0.15), 0.03)
-	var m := _mount(_d["sawyer"], "head")
-	_d["kerchief"] = _box(Vector3(0.2, 0.1, 0.04), (m[1] as Vector3) + Vector3(0, 0.06, 0.12), Color(0.75, 0.15, 0.15), Vector3.ZERO, m[0])
-	(_d["kerchief"] as Node3D).visible = false
-	_d["cigar_hand"] = _in_hand(_d["simon"], &"cigar")
+	_d["sawyer"] = _cast("tale_sawyer", Vector3(0.75, 0, 1.0), -110.0, &"updown")
+	_d["simon"] = _cast("tale_newcomer", Vector3(-0.75, 0, 1.0), 110.0, &"scratch")
+	_d["eye"] = _face_mark(_d["simon"], Vector3(-0.042, 0.115, 0.1), Color(0.36, 0.18, 0.42), 0.032)
+	_d["nose"] = _face_mark(_d["sawyer"], Vector3(0, 0.085, 0.12), Color(0.8, 0.15, 0.15), 0.028)
+	# The two reales on Simón's open right palm for the deal (placed each frame).
+	var coins := _node(_into, Vector3.ZERO)
+	for i in 2:
+		_cyl(0.032, 0.032, 0.008, Vector3(0.03 * i, 0.012 * i, 0.004 * i), COIN, 10, Vector3(90, 0, 0), coins)
+	_d["coins"] = coins
 
 
-## Sopetrán: Simón's house in town and his fifteen oxen branded with a saw.
+## Sopetrán: Simón's house and his fifteen oxen, after a year as head sawyer.
 func _build_sopetran() -> void:
 	_d["env"] = _env_of(Color(0.68, 0.82, 0.94), Color(0.92, 0.88, 0.8), 0.75, Color(0.82, 0.86, 0.9), 0.006, 0.6)
-	_d["shots"] = [
-		_shot_of(Vector3(-4.5, 2.0, 7.0), Vector3(-3.6, 2.0, 6.4), Vector3(0.5, 1.5, -1.5), Vector3(0.5, 1.5, -1.5), 50.0),
-		_shot_of(Vector3(12.0, 3.2, 8.5), Vector3(10.8, 3.0, 8.0), Vector3(8.8, 0.9, -1.0), Vector3(8.2, 0.9, -1.0), 54.0),
-	]
+	_d["shots"] = [_shot_of(Vector3(-3.2, 3.4, 11.0), Vector3(-2.2, 3.2, 10.4), Vector3(3.6, 1.0, -0.4), Vector3(3.8, 1.1, -0.4), 54.0)]
 	_ground(GRASS)
 	_box(Vector3(40, 0.02, 3.0), Vector3(-6.0, 0.01, 1.6), DIRT)
 	_sky(false)
@@ -960,7 +832,18 @@ func _build_sopetran() -> void:
 		var at := Vector3(4.4 + (i % 5) * 2.3, 0, 1.3 - int(i / 5) * 2.2 + (i % 2) * 0.3)
 		oxen.append(_ox(at, 85.0 + (i % 3) * 8.0, [Color(0.92, 0.9, 0.84), Color(0.55, 0.38, 0.26), Color(0.82, 0.78, 0.7)][i % 3]))
 	_d["oxen"] = oxen
-	_d["simon"] = _cast("tale_newcomer", Vector3(1.4, 0, 1.2), -20.0, &"crossed")
+	_d["simon"] = _cast("tale_newcomer", Vector3(1.6, 0, 2.2), 15.0, &"crossed")
+
+
+## Dusk by the Nus: the Indian alone on a rock of the near bank, head down, the
+## empty box of the tarabita on the far side.
+func _build_indio_solo() -> void:
+	_d["env"] = _env_of(Color(0.86, 0.52, 0.42), Color(0.7, 0.52, 0.58), 0.6, Color(0.7, 0.45, 0.45), 0.014, 0.7)
+	_d["shots"] = [_shot_of(Vector3(4.7, 1.3, 2.0), Vector3(4.5, 1.28, 2.2), Vector3(2.3, 0.75, 4.4), Vector3(2.3, 0.75, 4.4), 46.0)]
+	_river(true)
+	_glow_ball(2.2, Vector3(-18, 3.0, -38), Color(1.0, 0.6, 0.3), 2.2)
+	_sun(Color(1.0, 0.62, 0.42), 0.7, Vector3(-12, -120, 0))
+	_d["indio"] = _cast("tale_indio", Vector3(2.5, 0, 4.4), 215.0, &"sad_seated", true, true)
 
 
 # --- Shot staging and animation ------------------------------------------------
@@ -974,47 +857,24 @@ func _put(a: Dictionary, pos: Vector3, rot_y: float, mode: StringName, rot_x: fl
 		a["clip"] = ANIM_IDLE
 
 
+## Puts the people of the set where shot `_shot` starts (sets are cached and
+## replayed, so every shot restates who stands where and what they do).
 func _stage_tale_shot() -> void:
 	var d: Dictionary = _data[_set_id]
 	match _set_id:
 		&"cauca_hacienda":
-			(d["owner"] as Dictionary)["mode"] = [&"point", &"talk"][mini(_shot, 1)]
-			(d["simon"] as Dictionary)["mode"] = [&"listen", &"nod"][mini(_shot, 1)]
-		&"hacienda_porch":
-			(d["owner"] as Dictionary)["mode"] = [&"seated_talk", &"seated_listen", &"seated_listen"][_shot]
-			(d["simon"] as Dictionary)["mode"] = [&"seated_listen", &"seated_talk", &"smoke_up"][_shot]
-		&"war_camp":
-			for key: String in ["simon", "indio"]:
-				var a: Dictionary = d[key]
-				a["mode"] = &"sentry" if _shot == 0 else &"walk_rifle"
-				if a.get("rig", false):
-					a["clip"] = ANIM_IDLE if _shot == 0 else ANIM_WALK
-				(a["root"] as Node3D).rotation_degrees.y = 0.0 if _shot == 0 else -100.0
+			(d["owner"] as Dictionary)["mode"] = [&"shrug", &"listen"][mini(_shot, 1)]
+			(d["simon"] as Dictionary)["mode"] = [&"listen", &"boast"][mini(_shot, 1)]
 		&"rio_nus":
 			var simon: Dictionary = d["simon"]
 			var indio: Dictionary = d["indio"]
 			var keeper: Dictionary = d["keeper"]
-			if _shot < 5:
-				_put(simon, Vector3(-0.2, 0, 4.0), 180.0, [&"shout", &"listen", &"talk", &"look_back", &"wave"][_shot])
+			_put(simon, Vector3(1.4, 0, 4.1), 180.0, [&"listen", &"shout", &"ride"][mini(_shot, 2)])
+			_put(indio, Vector3(1.3, 0, 4.6) if _shot == 2 else Vector3(2.4, 0, 4.2), 200.0 if _shot == 2 else 190.0, [&"listen", &"listen", &"sad"][mini(_shot, 2)])
+			if _shot < 2:
+				_put(keeper, Vector3(-2.6, 0, -6.9), 18.0, &"shout" if _shot == 0 else &"listen")
 			else:
-				_put(simon, Vector3(0, CAJON_FLOOR, 3.2), 20.0, &"wave")
-			indio["mode"] = [&"listen", &"listen", &"listen", &"seated_shrug", &"listen", &"wave"][_shot]
-			# He answers facing the camera so his face is seen («apenas soy peón»).
-			(indio["root"] as Node3D).rotation_degrees.y = 25.0 if _shot == 3 else 190.0
-			keeper["mode"] = [&"look", &"talk", &"listen", &"crossed", &"pull_rope", &"pull_rope"][_shot]
-			(keeper["root"] as Node3D).position = Vector3(-2.6, 0, -7.0) if _shot < 4 else Vector3(1.25, 0, -7.2)
-		&"mina_conde":
-			(d["count"] as Dictionary)["mode"] = &"crossed" if _shot == 0 else &"point"
-			(d["simon"] as Dictionary)["mode"] = &"talk" if _shot == 0 else &"nod"
-		&"conde_noche":
-			_set_actor_visible(d["walker"], _shot == 0)
-			_set_actor_visible(d["singer"], _shot > 0)
-			for key: String in ["lady", "boy1", "boy2"]:
-				(d[key] as Dictionary)["mode"] = &"seated_listen" if _shot < 2 else &"clap"
-		&"monte_comino":
-			for key: String in ["sawyer", "simon"]:
-				_set_actor_visible(d[key], _shot == 0)
-			_set_actor_visible(d["washer"], _shot == 1)
+				_put(keeper, Vector3(1.25, 0, -7.4), 0.0, &"pull_rope")
 		&"aserradero":
 			_stage_saw_pit(d)
 
@@ -1022,77 +882,62 @@ func _stage_tale_shot() -> void:
 func _stage_saw_pit(d: Dictionary) -> void:
 	var simon: Dictionary = d["simon"]
 	var sawyer: Dictionary = d["sawyer"]
-	var top := Vector3(0.5, SCAFFOLD_TOP, -0.62)
-	var below := Vector3(0.5, 0, 0.62)
 	match _shot:
 		0:
-			_put(sawyer, Vector3(1.0, 0, 1.4), -130.0, &"point_up")
-			_put(simon, Vector3(-0.5, 0, 1.6), 120.0, &"talk")
+			_put(sawyer, Vector3(0.7, 0, 1.0), -62.0, &"updown")
+			_put(simon, Vector3(-0.7, 0, 1.0), 62.0, &"scratch")
 		1:
-			_put(sawyer, Vector3(0.75, 0, 1.0), -110.0, &"talk")
-			_put(simon, Vector3(-0.75, 0, 1.0), 110.0, &"scratch")
-		2:
-			_put(sawyer, top, 0.0, &"pit_top")
-			_put(simon, below, 180.0, &"flail")
-		3:
-			_put(simon, top, 0.0, &"pit_top")
-			_put(sawyer, below, 180.0, &"pit_bottom")
-		4:
-			_put(sawyer, Vector3(-0.3, 0.16, 1.6), 100.0, &"lie", -90.0)
-			_put(simon, Vector3(0.7, 0.16, 2.2), -80.0, &"lie", -90.0)
-		5:
-			_put(sawyer, Vector3(0.75, 0, 1.6), -100.0, &"nod")
-			_put(simon, Vector3(-0.75, 0, 1.6), 100.0, &"offer")
-		6:
-			_put(simon, top, 0.0, &"pit_top")
-			_put(sawyer, below, 180.0, &"pit_bottom")
-	(d["eye"] as Node3D).visible = _shot >= 4
-	(d["nose"] as Node3D).visible = _shot == 4 or _shot == 5
-	(d["kerchief"] as Node3D).visible = _shot == 6
-	(d["cigar_hand"] as Node3D).visible = true
+			_put(sawyer, Vector3(0.5, SCAFFOLD_TOP, -0.62), 0.0, &"pit_top")
+			_put(simon, Vector3(0.5, 0, 0.62), 180.0, &"flail")
+		_:
+			_put(sawyer, Vector3(0.6, 0, 1.6), -100.0, &"nod")
+			_put(simon, Vector3(-0.6, 0, 1.6), 100.0, &"offer")
+	(d["eye"] as Node3D).visible = _shot == 2
+	(d["nose"] as Node3D).visible = _shot == 2
+	(d["coins"] as Node3D).visible = _shot == 2
 	var planks: Array = d["planks"]
 	for i in planks.size():
-		(planks[i] as Node3D).visible = i < (6 if _shot == 6 else 1)
-	(d["dust_pile"] as Node3D).visible = _shot >= 2
+		(planks[i] as Node3D).visible = i < 2
+	(d["dust_pile"] as Node3D).visible = _shot >= 1
 
 
 func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
 	_drift_clouds(d, delta)
 	var still := reduce_motion
 	match _set_id:
-		&"hacienda_porch":
-			_animate_smoke(d["smoke"], d["tip"], 1.0 if _shot == 2 else 0.5)
 		&"war_camp":
 			(d["fire_light"] as OmniLight3D).light_energy = 2.0 * _pulse
-			if _shot == 1:
-				var k := 0.5 if still else p
-				_walk_line(d["simon"], Vector3(-0.1, 0, 0.3), Vector3(-4.6, 0, -0.6), k)
-				_walk_line(d["indio"], Vector3(0.9, 0, -0.1), Vector3(-3.4, 0, -1.0), k)
+			var k := 0.5 if still else p
+			_walk_line(d["simon"], Vector3(-0.1, 0, 0.3), Vector3(-4.4, 0, -0.6), k)
+			_walk_line(d["indio"], Vector3(0.9, 0, -0.1), Vector3(-3.3, 0, -1.0), k)
 		&"montana":
 			var k := 0.5 if still else p
-			_walk_line(d["simon"], Vector3(-5.0, 0.02, 0.1), Vector3(1.8, 0.02, 0.1), k)
-			_walk_line(d["indio"], Vector3(-6.2, 0.02, -0.1), Vector3(0.6, 0.02, -0.1), k)
+			_walk_line(d["simon"], Vector3(-4.0, 0.02, 0.1), Vector3(1.6, 0.02, 0.1), k)
+			_walk_line(d["indio"], Vector3(-5.2, 0.02, -0.1), Vector3(0.4, 0.02, -0.1), k)
 		&"rio_nus":
 			_animate_tarabita(d, p)
+		&"mina_conde":
+			var peons: Array = d["peons"]
+			for i in peons.size():
+				var from := Vector3(-4.6 + i * 0.7, 0, 2.3 + i * 0.5)
+				_walk_line(peons[i], from, from + Vector3(2.5, 0, 0), 0.5 if still else p)
 		&"conde_noche":
-			if _shot == 0:
-				_walk_path(d["walker"], CONDE_WALK, 1.6 if still else _t, &"listen", CONDE_FRONT_Z)
-				_animate_smoke(d["smoke"], d["walker_tip"], 0.7)
-			else:
-				_animate_smoke(d["smoke"], d["tip"], 0.7)
-		&"cocina":
-			var dog: Dictionary = d["dog"]
-			(dog["tail"] as Node3D).rotation_degrees.y = 0.0 if still else 30.0 * sin(_t * 9.0)
-			(dog["head"] as Node3D).rotation_degrees = Vector3(0, 0, (0.0 if still else 14.0 * sin(_t * 0.9)))
+			# «comió como nunca» and then «les cantó guabinas» with the tiple.
+			var singing := still or _t >= SUPPER_SECONDS
+			var singer: Dictionary = d["singer"]
+			singer["mode"] = &"tiple" if singing else &"eat"
+			(d["tiple"] as Node3D).visible = singing
+			for food: Node3D in d["food"]:
+				food.visible = not singing
+			_animate_smoke(d["smoke"], d["tip"], 0.7)
 		&"monte_comino":
-			if _shot == 1:
-				_animate_smoke(d["smoke"], d["tip"], 0.6)
-		&"tumba":
-			# The axes bite for a while, then the comino falls (ease-in) and settles.
-			var k := smoothstep(0.15, 0.6, 0.0 if still else p)
-			(d["pivot"] as Node3D).rotation_degrees.z = -86.0 * k * k
-			for peon: Dictionary in d["peons"]:
-				peon["mode"] = &"chop" if k < 0.05 else &"look_up"
+			# The blazes appear one by one: the days go by marking trees.
+			var washing := not still and p >= 0.5
+			_set_actor_visible(d["marker"], not washing)
+			_set_actor_visible(d["washer"], washing)
+			var marks: Array = d["marks"]
+			(marks[2] as Node3D).visible = still or p >= 0.3
+			_animate_smoke(d["smoke"], d["tip"] if washing else d["marker_tip"], 0.6)
 		&"aserradero":
 			_animate_saw_pit(d, p)
 		&"sopetran":
@@ -1100,67 +945,8 @@ func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
 			for i in oxen.size():
 				var head: Node3D = (oxen[i] as Node3D).get_meta(&"head")
 				head.rotation_degrees.x = 0.0 if still else 12.0 * maxf(sin(_t * 0.7 + i * 1.3), 0.0)
-
-
-## Walks actor `a` from `from` to `to` (fraction `k`), facing the way it goes, with
-## the Caminar clip's clock tied to the distance covered (no skating feet).
-func _walk_line(a: Dictionary, from: Vector3, to: Vector3, k: float) -> void:
-	var root: Node3D = a["root"]
-	root.position = from.lerp(to, k)
-	var way := to - from
-	root.rotation_degrees.y = rad_to_deg(atan2(way.x, way.z))
-	if a.get("rig", false):
-		a["clip"] = ANIM_WALK
-		a["clip_t"] = k * from.distance_to(to) / WALK_SPEED + float(a["phase"])
-
-
-## Walks actor `a` along the points of `path` at WALK_SPEED for `time` seconds:
-## it turns smoothly at the corners, climbs the porch steps (house front at
-## `front_z`; the porch top is PORCH_TOP) and, once there, stops in Reposo with
-## gesture `arrive_mode`.
-func _walk_path(a: Dictionary, path: PackedVector3Array, time: float, arrive_mode: StringName, front_z: float) -> void:
-	var root: Node3D = a["root"]
-	if not a.has("walk_mode"):
-		a["walk_mode"] = a["mode"]
-	var s := time * WALK_SPEED
-	var pos := path[path.size() - 1]
-	var yaw := 0.0
-	var arrived := true
-	for i in path.size() - 1:
-		var seg := path[i + 1] - path[i]
-		seg.y = 0.0
-		var length := seg.length()
-		yaw = rad_to_deg(atan2(seg.x, seg.z))
-		if s <= length:
-			arrived = false
-			pos = path[i] + seg * (s / length)
-			# Ease into the next leg's heading over the last 0.6 m of this one.
-			if i + 2 < path.size() and length - s < 0.6:
-				var next := path[i + 2] - path[i + 1]
-				var next_yaw := rad_to_deg(atan2(next.x, next.z))
-				yaw = rad_to_deg(lerp_angle(deg_to_rad(yaw), deg_to_rad(next_yaw), 0.5 * (1.0 - (length - s) / 0.6)))
-			elif i > 0 and s < 0.6:
-				var prev := path[i] - path[i - 1]
-				var prev_yaw := rad_to_deg(atan2(prev.x, prev.z))
-				yaw = rad_to_deg(lerp_angle(deg_to_rad(prev_yaw), deg_to_rad(yaw), 0.5 + 0.5 * s / 0.6))
-			break
-		s -= length
-	pos.y = _porch_height(pos.z, front_z, PORCH_TOP)
-	root.position = pos
-	root.rotation_degrees.y = yaw
-	if not a.get("rig", false):
-		a["mode"] = arrive_mode if arrived else a["walk_mode"]
-		return
-	a["clip"] = ANIM_IDLE if arrived else ANIM_WALK
-	a["mode"] = arrive_mode if arrived else a["walk_mode"]
-	a["clip_t"] = time + float(a["phase"])
-
-
-## Walkers drive their Caminar clock by the ground they cover (a["clip_t"]).
-func _pose_clip(a: Dictionary, t: float) -> void:
-	if a.get("clip", &"") == ANIM_WALK and a.has("clip_t"):
-		t = a["clip_t"]
-	super._pose_clip(a, t)
+		&"indio_solo":
+			_animate_tarabita(d, p)
 
 
 func _drift_clouds(d: Dictionary, delta: float) -> void:
@@ -1169,6 +955,8 @@ func _drift_clouds(d: Dictionary, delta: float) -> void:
 			cloud.position.x = fposmod(cloud.position.x + delta * 0.6 + 35.0, 70.0) - 35.0
 
 
+## The river flows; in rio_nus:1 Simón shouts, then the Indian answers; in
+## rio_nus:2 the box carries Simón from the near deck to the far one.
 func _animate_tarabita(d: Dictionary, p: float) -> void:
 	var flow: Array = d["flow"]
 	if not reduce_motion:
@@ -1176,60 +964,68 @@ func _animate_tarabita(d: Dictionary, p: float) -> void:
 			var strip: Node3D = flow[i]
 			strip.position.x = fposmod(-12.0 + i * 2.7 + _t * 1.4 + 14.0, 28.0) - 14.0
 	var cajon: Node3D = d["cajon"]
-	var k := 0.5 if reduce_motion else smoothstep(0.1, 0.9, p)
-	var z := -7.0
-	if _shot == 4:
-		z = lerpf(-7.0, 3.2, k)
-	elif _shot == 5:
-		z = lerpf(3.2, -7.0, k)
-	cajon.position.z = z
-	if _shot == 5:
-		var simon: Dictionary = d["simon"]
-		(simon["root"] as Node3D).position = Vector3(0, CAJON_FLOOR, z)
+	var near := TARABITA_NEAR - 0.9
+	var far := TARABITA_FAR + 0.9
+	cajon.position.z = far
+	if _set_id != &"rio_nus":
+		return
+	match _shot:
+		1:
+			var answer := not reduce_motion and _t >= 2.0
+			(d["simon"] as Dictionary)["mode"] = &"listen" if answer else &"shout"
+			(d["indio"] as Dictionary)["mode"] = &"shrug" if answer else &"listen"
+		2:
+			var k := 0.45 if reduce_motion else smoothstep(0.08, 0.92, p)
+			cajon.position.z = lerpf(near, far, k)
+			(d["simon"]["root"] as Node3D).position = Vector3(0, CAJON_FLOOR, cajon.position.z)
 
 
+## aserradero:1: the partner saws on top, the sawdust pours on Simón, who bucks
+## from side to side; at FALL.x the partner loses his footing and falls, and both
+## end up lying on the ground, bruised (the black eye and the broken nose).
 func _animate_saw_pit(d: Dictionary, p: float) -> void:
 	var saw: Node3D = d["saw"]
-	var sawing := _shot == 2 or _shot == 6 or (_shot == 3 and _t < 1.6)
-	var stroke := 0.0 if reduce_motion or not sawing else sin(_t * (5.0 if _shot == 6 else 3.6))
-	saw.visible = _shot >= 2 and _shot != 4 and _shot != 5
-	saw.position.y = SCAFFOLD_TOP - 3.2 + 0.28 * stroke if saw.visible else 0.0
-	# A crooked cut while Simón flails below.
-	saw.rotation_degrees.x = (8.0 * sin(_t * 1.3)) if _shot == 2 and not reduce_motion else 0.0
+	var tt := FALL.y + 1.0 if reduce_motion else _t
+	var sawing := _shot == 1 and tt < FALL.x
+	var stroke := sin(tt * 3.6) if sawing and not reduce_motion else 0.0
+	saw.position.y = 0.28 * stroke
+	saw.rotation_degrees.x = 8.0 * sin(tt * 1.3) if sawing and not reduce_motion else 0.0
 	var dust: Array = d["dust"]
-	var flowing := _shot == 2 or _shot == 6
 	for i in dust.size():
 		var box: Node3D = dust[i]
-		box.visible = flowing
-		if not flowing:
+		box.visible = sawing
+		if not sawing:
 			continue
-		var k := fposmod((0.0 if reduce_motion else _t) * 1.4 + float(i) / dust.size(), 1.0)
-		var fall := (SCAFFOLD_TOP - 0.1) * k
-		box.position = Vector3(0.5 + 0.12 * sin(i * 2.3) * k, SCAFFOLD_TOP - 0.15 - fall, 0.15 + 0.55 * k + 0.06 * cos(i * 1.7))
+		var k := fposmod(tt * 1.4 + float(i) / dust.size(), 1.0)
+		var drop := (SCAFFOLD_TOP - 0.1) * k
+		box.position = Vector3(0.5 + 0.12 * sin(i * 2.3) * k, SCAFFOLD_TOP - 0.15 - drop, 0.15 + 0.45 * k + 0.06 * cos(i * 1.7))
 	var pile: Node3D = d["dust_pile"]
-	pile.scale = Vector3.ONE * (lerpf(0.5, 1.0, p) if _shot == 2 else 1.0)
+	pile.scale = Vector3.ONE * (lerpf(0.4, 1.0, clampf(tt / FALL.x, 0.0, 1.0)) if _shot == 1 else 1.0)
+	if _shot == 2 and (d["simon"] as Dictionary).get("rig", false):
+		(d["coins"] as Node3D).position = _palm(d["simon"], "R") + Vector3(0, 0.05, 0.03)
+	if _shot != 1:
+		return
 	var simon: Dictionary = d["simon"]
 	var sawyer: Dictionary = d["sawyer"]
-	var root: Node3D = simon["root"]
-	match _shot:
-		2:
-			# «yo corcoveaba a lado y lado»: he bucks from side to side under the stream.
-			root.position.x = 0.5 + (0.0 if reduce_motion else 0.18 * sin(_t * 5.0))
-		3:
-			# «una… dos…» and before three he falls head first onto his companion.
-			var k := 0.0 if reduce_motion else smoothstep(1.6, 2.5, _t)
-			var top := Vector3(0.5, SCAFFOLD_TOP, -0.62)
-			var land := Vector3(0.55, 0.16, 0.85)
-			var arc := top.lerp(land, k * k)
-			arc.z = lerpf(top.z, land.z, k)
-			root.position = arc
-			root.rotation_degrees = Vector3(lerpf(0.0, 90.0, k), lerpf(0.0, -20.0, k), 0)
-			simon["mode"] = &"pit_top" if k <= 0.0 else &"lie"
-			var hit := smoothstep(2.3, 2.7, 0.0 if reduce_motion else _t)
-			var sroot: Node3D = sawyer["root"]
-			sroot.rotation_degrees = Vector3(-90.0 * hit, 180.0, 0)
-			sroot.position = Vector3(0.5, 0.16 * hit, 0.62 + 0.4 * hit)
-			sawyer["mode"] = &"pit_bottom" if hit <= 0.0 else &"lie"
+	var sroot: Node3D = simon["root"]
+	var proot: Node3D = sawyer["root"]
+	var fall := smoothstep(FALL.x, FALL.y, tt)
+	var lying := tt >= FALL.y
+	# The partner: from the plank on top, over the log, down onto the ground.
+	var top := Vector3(0.5, SCAFFOLD_TOP, -0.62)
+	var land := Vector3(0.95, 0.14, 1.15)
+	var at := top.lerp(land, fall)
+	at.y = lerpf(top.y, land.y, fall * fall) + 0.5 * sin(fall * PI) * (1.0 - fall)
+	proot.position = at
+	proot.rotation_degrees = Vector3(90.0 * fall * fall, 70.0 * fall * fall, 0)
+	sawyer["mode"] = &"lie" if lying else &"pit_top"
+	# Simón: bucking under the stream, knocked flat when the partner lands.
+	var hit := smoothstep(FALL.y - 0.25, FALL.y, tt)
+	sroot.position = Vector3(0.5 + (0.0 if reduce_motion or hit > 0.0 else 0.18 * sin(tt * 5.0)), 0.14 * hit, 0.62 + 0.3 * hit)
+	sroot.rotation_degrees = Vector3(-90.0 * hit, lerpf(180.0, 110.0, hit), 0)
+	simon["mode"] = &"lie" if hit > 0.5 else &"flail"
+	(d["eye"] as Node3D).visible = lying
+	(d["nose"] as Node3D).visible = lying
 
 
 ## Gestures of the tale on R3's skeleton; the intro's and the ending's are inherited.
@@ -1326,11 +1122,11 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			_look(a, 0.0, -25.0)
 		&"wash":
 			var rub := sin(t * 5.0) * still
-			_turn(a, "spine", Vector3.RIGHT, 35.0)
-			_turn(a, "chest", Vector3.RIGHT, 15.0)
-			_limb(a, "R", 45.0 + 15.0 * rub, -6.0, 25.0, 25.0)
-			_limb(a, "L", 45.0 - 15.0 * rub, -6.0, 25.0, 25.0)
-			_look(a, 0.0, 15.0)
+			_turn(a, "spine", Vector3.RIGHT, 28.0)
+			_turn(a, "chest", Vector3.RIGHT, 10.0)
+			_limb(a, "R", 50.0 + 15.0 * rub, -6.0, 25.0, 25.0)
+			_limb(a, "L", 50.0 - 15.0 * rub, -6.0, 25.0, 25.0)
+			_look(a, 0.0, -12.0)
 		&"scratch":
 			# «fingí que me rascaba una pierna»
 			_turn(a, "spine", Vector3.RIGHT, 40.0)
@@ -1360,5 +1156,45 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			_limb(a, "R", 60.0, -6.0, 15.0, 6.0)
 			_limb(a, "L", 6.0, -4.0, 8.0, 4.0)
 			_look(a, 0.0, 4.0)
+		&"shrug":
+			# «no había aserradores»: a slow shrug with the palms up.
+			var k := 1.0 if reduce_motion else smoothstep(0.15, 0.6, sin(t * 1.4) * 0.5 + 0.5)
+			for side: String in ["L", "R"]:
+				_limb(a, side, 8.0 + 12.0 * k, 4.0 + 10.0 * k, 20.0 + 55.0 * k, 25.0 * k)
+			_look(a, 0.0, -4.0 * k, 10.0 * k)
+		&"boast":
+			# «Soy aserrador graduado»: a hand on his chest, chin up, the other hand out.
+			_limb(a, "R", 30.0, -8.0, 112.0, 72.0)
+			_limb(a, "L", 12.0 + 6.0 * sin(t * 1.8) * still, -6.0, 36.0, 10.0)
+			_look(a, 0.0, -10.0 + 3.0 * sin(t * 2.0) * still)
+		&"shake":
+			# The deal: the right hands meet and shake.
+			_limb(a, "R", 42.0 + 6.0 * sin(t * 7.0) * still, -6.0, 26.0, 12.0)
+			_limb(a, "L", 6.0, -4.0, 8.0, 4.0)
+			_look(a, 0.0, 2.0)
+		&"updown":
+			# «¿Es usted de abajo o de arriba?»: up to the scaffold, down to the pit.
+			var k := 0.0 if reduce_motion else smoothstep(-0.3, 0.3, sin(t * 2.2))
+			_limb(a, "R", lerpf(150.0, 20.0, k), -10.0, 8.0, 0.0)
+			_limb(a, "L", 6.0, -4.0, 8.0, 4.0)
+			_look(a, 0.0, lerpf(-28.0, 18.0, k))
+		&"sad":
+			for side: String in ["L", "R"]:
+				_limb(a, side, 4.0, -3.0, 6.0, 4.0)
+			_turn(a, "spine", Vector3.RIGHT, 8.0)
+			_look(a, 0.0, 22.0)
+		&"sad_seated":
+			# Elbows on the knees, head down.
+			_turn(a, "spine", Vector3.RIGHT, 18.0)
+			for side: String in ["L", "R"]:
+				_limb(a, side, 34.0, -4.0, 70.0, 34.0)
+			_look(a, 0.0, 26.0 + 2.0 * sin(t * 0.6) * still)
+		&"ride":
+			# Hands on the rim of the box of the tarabita.
+			for side: String in ["L", "R"]:
+				_limb(a, side, 12.0, 24.0, 18.0, 0.0)
+			_look(a, -15.0, 6.0)
+		&"walk":
+			pass
 		_:
 			super._animate_extra_rig(a, t)

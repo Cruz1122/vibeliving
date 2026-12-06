@@ -21,7 +21,7 @@ GDD 1.1.0: §3.2.1, §3.2.3, Tabla 25 (S10, S11), fig. 8 (p. 29-30), arte p. 40-
 | `tests/test_intro_cinematic.gd` | Pruebas headless de la introducción. |
 | `aserrador_cinematic.tscn` | **Pública.** Cuento S04 «Que pase el aserrador» (#184). Ver abajo. |
 | `scripts/aserrador_stage.gd` | Interno: decorados 3D del cuento. **Extiende `intro_stage.gd`** por los mismos ganchos. |
-| `scripts/aserrador_script_stub.gd` | **Stub** con las 35 frases literales del cuento, una por plano. Solo playground y pruebas. |
+| `scripts/aserrador_script_stub.gd` | **Stub** con las 15 frases del cuento (versión breve, ~70 s), una por plano. Solo playground y pruebas. |
 | `tests/test_aserrador_cinematic.gd` | Pruebas headless del cuento. |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/cinematics/cinematics_playground.tscn`
@@ -72,6 +72,17 @@ El protagonista se reconoce en todos los planos: es `protagonist.glb` (buzo mora
 
 Los personajes usan el `AnimationPlayer` del modelo en modo manual (Reposo en bucle, Sentarse fijo en su tramo sentado) y, después del clip, gestos por hueso con `Skeleton3D.set_bone_pose_rotation`. El delantal y la escoba van en `BoneAttachment3D` (`chest`, `pelvis`). Los muebles se apoyan en el suelo midiendo su caja (algunos traen el origen en el centro).
 
+### Personajes modulares con esqueleto (`rig_male`, `rig_female`)
+
+Desde el 6/12 la gente de las tres cinemáticas se viste sobre **los personajes modulares con esqueleto de R3** (`game/world/characters/rigged/rigged_{male,female}.glb`, ver su README): un solo `.glb` por sexo con el esqueleto `Rig_Humano` (20 huesos), las animaciones `Caminar`, `Reposo` y `Sentarse` y **todas** las prendas como mallas `top_N`, `bottom_N`, `hair_N`, `glasses_N`, `shoes_N`, más la piel partida en `skin[_shirt][_sleeve][_pants][_skirt][_shoes]` (se ve si ninguna de sus máscaras está activa). Si se inyectan los ids `rig_male` y `rig_female`, cada persona con atuendo en el reparto (`CAST` en `ending_stage.gd`, `INTRO_CAST`, `TALE_CAST`) se arma con el rig de su sexo y se viste con su atuendo: `{"sex", "top", "bottom", "hair", "glasses", "shoes", "skin"}` (piel 1-5, los 5 tonos del rig) y, opcional, `hair_color` / `top_color` / `bottom_color` (color liso en vez del estampado). Sin los rigs se usa el modelo por id de antes y, si tampoco está, primitivas. `get_model_ids()` incluye `rig_male` y `rig_female`. En el juego, `game/app/session/cinematic_models.gd` arma el diccionario con los `.glb` reales de `game/world/` y `session_flow.gd` lo inyecta en la introducción; el playground y las pruebas usan copias en `_models/characters/`.
+
+| Tipo | Firma | Cuándo |
+|---|---|---|
+| Método | `set_protagonist_look(look: Dictionary)` | En `EndingSequence` y en las cinemáticas de historia. El atuendo del protagonista con las claves de arriba; las que falten salen del atuendo por defecto. Llamarlo antes de reproducir. |
+| Consulta | `get_protagonist_outfit() -> Dictionary` (en el escenario) | El atuendo efectivo. |
+
+Atuendo por defecto del protagonista (`DEFAULT_PROTAGONIST_LOOK`): hombre, buzo con capucha (`top 4`), jean (`bottom 1`), pelo rizado (`hair 4`), lentes (`glasses 1`), tenis (`shoes 1`), piel 3. **Pendiente (R1):** cuando exista la creación de personaje, pasar aquí lo que el jugador eligió.
+
 Cada pantalla tiene subtítulo. Ningún texto fijo nombra personas ni empresas reales: lo dibujado son marcas ficticias del GDD (D2, SPEEDMIN, Human) y rótulos genéricos.
 
 ## Bloqueo de la entrada
@@ -118,7 +129,7 @@ Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa
 5. `burosoft_floor:2` — casi medianoche: el piso vacío, solo él y su lámpara.
 6. `burosoft_floor:3` — el exjefe le deja caer tres carpetas de clientes en el escritorio.
 7. `burosoft_desk:2` — suelta el teclado, apaga la pantalla y mira hacia otro lado.
-8. `boss_office:0` — en la oficina del exjefe deja el carné sobre el escritorio; el exjefe se echa atrás.
+8. `boss_office:0` — entra a la oficina del exjefe, deja el carné sobre el escritorio, se da vuelta y sale; el exjefe se lleva las manos a la cabeza.
 9. `burosoft_street:0` — sale caminando (clip `Caminar`) con una caja de cartón frente a la torre de BuroSoft al atardecer.
 10. `home_start:0` — en su casa, sentado ante el portátil, que muestra «Torre de control · Saldo · −80 lucas» en rojo y con signo.
 
@@ -126,17 +137,17 @@ Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa
 |---|---|---|
 | `burosoft_desk` | `protagonist` (sentado), `computer_desk`, `monitor` (×0,1), `office_chair`, `small_plant`, `employee_f1` | Teclear; soltar el teclado y mirar a un lado |
 | `burosoft_floor` | `protagonist`, `former_boss`, `employee_m1/m2/f1/f2` (sentados), `computer_desk`, `monitor`, `office_chair` | Teclear, brazos cruzados, hablar, ofrecer las carpetas |
-| `boss_office` | `protagonist`, `former_boss`, `computer_desk`, `monitor`, `office_chair`, `tall_plant` | Estirar el brazo con el carné; el jefe se echa atrás |
-| `burosoft_street` | `protagonist` | `Caminar` con la caja en las manos |
+| `boss_office` | `protagonist`, `former_boss`, `computer_desk`, `monitor` (en el extremo lejano del escritorio), `office_chair`, `tall_plant` | Entra caminando (`Caminar`), se inclina hasta que la palma toca la tabla y deja el carné, se da vuelta y sale caminando; el jefe, de brazos cruzados, se lleva las manos a la cabeza (nunca entran en el monitor: una prueba lo mide) |
+| `burosoft_street` | `protagonist` | `Caminar` por el andén (pies sobre él) con la caja apoyada en los dos antebrazos |
 | `home_start` | `protagonist`, `computer_desk`, `office_chair`, `laptop` (×0,1), `desk_lamp`, `floor_lamp`, `small_plant`, `phone_tier1`, `coffee_table` | Teclear |
 
-**El exjefe (`former_boss`, NAR-016) solo aparece aquí**: ni el final ni otra escena de `presentation/` lo usan (una prueba lo comprueba). R3 no tiene un modelo propio para él: el playground le inyecta `exec_m2.glb` y la escena le pone una corbata roja encima. **Decisión pendiente (R1/R3/R5):** el mismo `exec_m2` es un accionista en la sala de El Aserrador; si se quiere que el exjefe no se confunda con él, R3 debería dar un modelo o una variante propia con el id `former_boss`. BuroSoft es ficticia.
+**El exjefe (`former_boss`, NAR-016) solo aparece aquí**: ni el final ni otra escena de `presentation/` lo usan (una prueba lo comprueba). Con los rigs se viste como `INTRO_CAST["former_boss"]` (camisa formal, pantalón de vestir, pelo canoso, zapatos) y la escena le pone una corbata roja; sin ellos, el sustituto es `exec_m2.glb`. BuroSoft es ficticia.
 
 Parámetros provisionales: `line_seconds = 6.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0`, `fit_to_script_duration = true` (10 × 6 + 1 = 61 s, escalado a los 60 s del guion), `allow_advance = true`, `min_seconds_before_advance = 0.6`, `beat_shots`. El saldo inicial (`opening_balance = -80`) es el fijo del GDD (p. 15 y 38).
 
 ## Cuento S04 «Que pase el aserrador» (#184, `aserrador_cinematic.tscn`)
 
-GDD 1.1.0: Tabla 25 (S04), §3.2.1. Requisito: NAR-007. La cinemática es **fiel al cuento de Jesús del Corral** (dominio público; el usuario confirmó el permiso para uso interno, 5/12): la trama, los personajes y el orden son los del texto, y cada subtítulo es un **fragmento literal** del cuento (se acorta solo eligiendo fragmentos, sin reescribir). Las 35 frases están en `scripts/aserrador_script_stub.gd` (playground y pruebas); la prueba las lleva embebidas y comprueba orden y número. **Pendiente (R5):** `game/content/narrative/aserrador_story_script.tres` aún tiene el guion anterior de 10 frases originales; para que el juego muestre esta versión, R5 debe copiar las 35 frases del stub (una por plano de `beat_shots`) y `estimated_duration_seconds = 165`. `presentation/` no puede referenciar `content/`.
+GDD 1.1.0: Tabla 25 (S04), §3.2.1. Requisito: NAR-007. Versión breve del cuento de Jesús del Corral (dominio público; el usuario confirmó el permiso para uso interno, 5/12): **15 frases dadas por el equipo (6/12), una por plano, unos 70 s** (las 35 frases literales de 165 s eran demasiado largas). Están en `scripts/aserrador_script_stub.gd` (playground y pruebas); la prueba las lleva embebidas y comprueba texto, orden y número, y que cada una cabe en dos líneas. **Pendiente (R5):** `game/content/narrative/aserrador_story_script.tres` debe llevar estas mismas 15 frases y `estimated_duration_seconds = 70` para que los planos coincidan. `presentation/` no puede referenciar `content/`.
 
 Mismo script que la introducción (`story_cinematic.gd`) y la misma técnica 3D low poly, sin partículas (el aserrín y el humo son cajitas low poly animadas). Los decorados no pintan ninguna palabra: el cuento lo cuentan solo los subtítulos.
 
@@ -149,23 +160,26 @@ Novedades de `story_cinematic.gd` (la introducción no las usa y no cambia):
 | Export | `play_once: bool` | `true` en el cuento: un segundo `play_cinematic` devuelve `false`. |
 | Métodos | `has_played()`, `set_already_played(value)` | R1 restaura el estado al cargar una partida (#154: la escena sale una sola vez por partida). |
 
-Decorados y planos (`beat_shots`, en el orden del cuento):
+Planos (`beat_shots`, uno por frase):
 
-| Decorado | Planos | Qué pasa | Modelos (id) |
+| # | Plano | Qué se ve | Gente (id) |
 |---|---|---|---|
-| `cauca_hacienda` | 0-1 | El narrador funda la hacienda junto al Cauca; Simón Pérez, su mayordomo | `tale_owner`, `tale_newcomer` |
-| `hacienda_porch` | 0-1 (y 2 al final) | Sábado en la noche en el corredor: las veinte tablas, «Esas se las asierro…», «Divinamente…»; al final Simón fuma y mira al techo | `tale_owner`, `tale_newcomer` |
-| `war_camp` | 0-1 | Guerra del 85, llanos de Ayapel: los dos centinelas desertan por la cañada (`Caminar`) | `tale_newcomer`, `tale_indio` |
-| `montana` | 0 | Cuatro días entre bosques y chontas (`Caminar`) | `tale_newcomer`, `tale_indio` |
-| `rio_nus` | 0-5 | La tarabita del Nus: «Compadre…», el encargado, «yo soy aserrador», «apenas soy peón», el cajón y «¡Que pase el aserrador!», la despedida del indio | `tale_newcomer`, `tale_indio`, `tale_ferryman` |
-| `mina_conde` | 0-1 | El trato de los doce reales con el Conde | `tale_newcomer`, `tale_count` |
-| `cocina` | 0-1 | La cocina de peones y su perro | `tale_newcomer` |
-| `conde_noche` | 0-2 | La casa del Conde de noche: tabaco, tiple, trovas, la señora y los dos niños | `tale_newcomer`, `tale_lady`, `tale_child` |
-| `monte_comino` | 0-1 | Señalar árboles de comino; Simón pasa el día en el río fumando y lavando | `tale_newcomer`, `tale_sawyer` |
-| `tumba` | 0 | La tumba de árboles con cinco peones | `tale_newcomer`, `tale_peon` |
-| `aserradero` | 0-6 | El andamio de tres con veinte, «¿abajo o de arriba?», el aserrín, la caída, «patas arriba», el trato de los dos reales, el año de aserrador principal | `tale_newcomer`, `tale_sawyer` |
-| `sopetran` | 0-1 | La casa en Sopetrán y los quince bueyes marcados con un serrucho | `tale_newcomer` |
+| 1 | `cauca_hacienda:0` | La hacienda a medio hacer junto al Cauca, solo dos tablas en los caballetes; el narrador se encoge de hombros | `tale_owner`, `tale_newcomer` |
+| 2 | `cauca_hacienda:1` | Simón, mano en el pecho: «Yo se las asierro» | `tale_owner`, `tale_newcomer` |
+| 3 | `war_camp:0` | Guerra del 85, de noche: Simón y el indio desertan caminando (`Caminar`) con sus fusiles | `tale_newcomer`, `tale_indio` |
+| 4 | `montana:0` | Cuatro días por el monte entre chontas, cansados (`Caminar`) | `tale_newcomer`, `tale_indio` |
+| 5 | `rio_nus:0` | Desde la otra orilla el de la tarabita les grita | `tale_ferryman`, `tale_newcomer`, `tale_indio` |
+| 6 | `rio_nus:1` | Simón grita «¡Yo soy aserrador!»; después el indio, honrado, se encoge de hombros | `tale_newcomer`, `tale_indio` |
+| 7 | `rio_nus:2` | El cajón de la tarabita lleva a Simón a la otra orilla; el barquero hala la cuerda; el indio se queda | los tres |
+| 8 | `mina_conde:0` | El trato con el Conde: apretón de manos en el corredor; dos peones pasan con hachas (`Caminar`) | `tale_count`, `tale_newcomer`, `tale_peon` |
+| 9 | `conde_noche:0` | De noche: Simón come (hasta `SUPPER_SECONDS`) y luego canta con el tiple y el tabaco al Conde, su señora y sus dos hijos | `tale_newcomer`, `tale_count`, `tale_lady`, `tale_child`, `tale_girl` |
+| 10 | `monte_comino:0` | Marca un comino con el machete; luego fuma y lava su ropa en la quebrada | `tale_newcomer` |
+| 11 | `aserradero:0` | Al pie del andamio, el compañero señala arriba y abajo: «¿de abajo o de arriba?»; Simón se rasca la pierna | `tale_sawyer`, `tale_newcomer` |
+| 12 | `aserradero:1` | El chorro de aserrín cae sobre Simón, que corcovea; el compañero cae del andamio (`FALL`) y los dos quedan en el suelo, golpeados (ojo morado, nariz roja) | `tale_sawyer`, `tale_newcomer` |
+| 13 | `aserradero:2` | Simón le ofrece los dos reales | `tale_sawyer`, `tale_newcomer` |
+| 14 | `sopetran:0` | Su casa (techo a dos aguas) y los quince bueyes en el corral | `tale_newcomer` |
+| 15 | `indio_solo:0` | Al atardecer, junto al Nus, el indio solo sentado en una piedra, cabizbajo | `tale_indio` |
 
-La gente del cuento no tiene modelos propios de R3: el playground inyecta personajes de R3 (ver `scripts/model_library_stub.gd`) y la escena añade sombreros, la ruana del indio y los objetos (fusiles, machete, hachas, tiple, tabaco, serrucho grande). El protagonista del juego no aparece: el marco es el del propio cuento (Simón le cuenta al narrador).
+La gente del cuento se viste sobre los rigs de R3 con `TALE_CAST`: Simón (camisa blanca y sombrero de paja), el indio de Boyacá, compañero de deserción de Simón (piel cobriza, tono 4 de 5; pelo negro; camisa y pantalón de manta lisos; descalzo; **sin lentes y sin ruana**), el barquero, el Conde (pelo canoso, sombrero de fieltro), su señora, el niño, la niña (`CHILD_SCALE`), los peones y el aserrador compañero. La escena añade sombreros y objetos (fusiles, machete, hachas, tiple, tabaco con la brasa en la punta, serrucho grande, monedas). El protagonista del juego no aparece.
 
-Parámetros provisionales: los mismos que la introducción; el guion dura 165 s (35 planos de unos 4,7 s; Enter/Espacio avanza).
+Parámetros provisionales: los mismos que la introducción, `line_seconds = 4.6`; el guion dura 70 s (15 planos de unos 4,7 s; Enter/Espacio avanza).

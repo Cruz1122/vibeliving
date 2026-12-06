@@ -3,6 +3,7 @@ extends Node
 const TeamBinding = preload("res://game/app/session/team_binding.gd")
 const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 const SessionContent = preload("res://game/app/session/session_content.gd")
+const CinematicModels = preload("res://game/app/session/cinematic_models.gd")
 const HELP := preload("res://game/presentation/tutorial/tutorial_help.tscn")
 const TUTORIAL: TutorialCatalogData = preload("res://game/content/tutorial/tutorial_catalog.tres")
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
@@ -357,6 +358,8 @@ func _begin_play() -> void:
 	if _new_game:
 		_intro = _mount(INTRO)
 		_intro.set_reduce_motion(_preferences.read(&"reduce_motion"))
+		# R3's real models (rigged people, furniture); without them the intro shows block figures.
+		_intro.set_model_library(CinematicModels.build(_intro.get_model_ids()))
 		_intro.beat_changed.connect(_speak_intro)
 		_intro.cinematic_finished.connect(_finish_intro)
 		_set_view(View.CINEMATIC)

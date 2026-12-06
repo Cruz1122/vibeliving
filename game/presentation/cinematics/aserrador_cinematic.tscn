@@ -52,7 +52,8 @@ grow_vertical = 2
 theme = ExtResource("1_theme")
 script = ExtResource("2_story")
 cinematic_id = &"aserrador_story"
-beat_shots = PackedStringArray("cauca_hacienda:0", "cauca_hacienda:1", "hacienda_porch:0", "hacienda_porch:1", "hacienda_porch:0", "hacienda_porch:1", "war_camp:0", "war_camp:1", "montana:0", "rio_nus:0", "rio_nus:1", "rio_nus:2", "rio_nus:3", "rio_nus:4", "rio_nus:5", "mina_conde:0", "mina_conde:1", "cocina:0", "cocina:1", "conde_noche:0", "conde_noche:1", "conde_noche:2", "monte_comino:0", "monte_comino:1", "tumba:0", "aserradero:0", "aserradero:1", "aserradero:2", "aserradero:3", "aserradero:4", "aserradero:5", "aserradero:6", "sopetran:0", "sopetran:1", "hacienda_porch:2")
+beat_shots = PackedStringArray("cauca_hacienda:0", "cauca_hacienda:1", "war_camp:0", "montana:0", "rio_nus:0", "rio_nus:1", "rio_nus:2", "mina_conde:0", "conde_noche:0", "monte_comino:0", "aserradero:0", "aserradero:1", "aserradero:2", "sopetran:0", "indio_solo:0")
+line_seconds = 4.6
 unlocks_feature = &"aserrador"
 play_once = true
 

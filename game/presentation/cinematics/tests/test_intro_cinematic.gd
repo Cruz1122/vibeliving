@@ -54,6 +54,11 @@ func _initialize() -> void:
 	await _test_every_set_instances_its_models()
 	await _test_interface_palette()
 	await _test_feet_on_the_ground()
+	await _test_people_on_rigs()
+	await _test_resignation_badge_on_the_desk()
+	await _test_boss_hands_clear_of_the_monitor()
+	await _test_walk_out_with_the_box()
+	await _test_props_in_place()
 	if _failures == 0:
 		print("test_intro_cinematic: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -108,6 +113,155 @@ static func _sole_gap(set_root: Node3D, actor: Dictionary) -> float:
 		if ground > -INF:
 			worst = minf(worst, sole.y - ground)
 	return worst
+
+
+## With R3's models every person of the intro is one of R3's rigged modular
+## characters; the protagonist wears the default look (hoodie, jeans, curly hair,
+## glasses) unless set_protagonist_look() changes it.
+func _test_people_on_rigs() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	for id: StringName in stage.INTRO_SETS:
+		stage.play_set(id, 0, 4.0)
+		await process_frame
+		for actor: Dictionary in stage._data[id]["actors"]:
+			_check(actor.get("rig", false), "%s in %s is one of R3's rigs" % [actor.get("model_id", "?"), id])
+	stage.play_set(&"burosoft_desk", 0, 4.0)
+	var hero: Dictionary = stage._data[&"burosoft_desk"]["hero"]
+	var shown := PackedStringArray()
+	for node in (hero["model"] as Node).find_children("*", "MeshInstance3D", true, false):
+		var n := String(node.name)
+		var outfit_part := RegEx.create_from_string("^(top|bottom|hair|glasses|shoes)_[0-9]+$").search(n) != null
+		if (node as MeshInstance3D).visible and outfit_part:
+			shown.append(n)
+	shown.sort()
+	_check(shown == PackedStringArray(["bottom_1", "glasses_1", "hair_4", "shoes_1", "top_4"]),
+		"the protagonist wears the default look (%s)" % ", ".join(shown))
+	intro.free()
+	var other := _new_intro()
+	other.set_model_library(_models)
+	other.set_protagonist_look({"sex": "female", "top": 2, "bottom": 9, "hair": 1, "glasses": 0, "skin": 2})
+	var other_stage: Node3D = other.get_node("%StageWorld")
+	other_stage.play_set(&"burosoft_desk", 0, 4.0)
+	var her: Dictionary = other_stage._data[&"burosoft_desk"]["hero"]
+	var top_2 := (her["model"] as Node).find_children("top_2", "MeshInstance3D", true, false)
+	_check(her.get("rig", false) and not top_2.is_empty() and (top_2[0] as MeshInstance3D).visible
+		and other_stage.get_protagonist_outfit()["sex"] == "female", "set_protagonist_look() dresses the protagonist's rig")
+	other.free()
+
+
+## Samples set `id` (shot 0, `seconds` long) at time `t`.
+func _at(stage: Node3D, t: float) -> void:
+	stage._t = t
+	stage._update(0.0)
+
+
+## User's check (6/12, a + b): the protagonist walks to the boss's desk, his palm
+## reaches its top and leaves the badge there, he turns and walks out.
+func _test_resignation_badge_on_the_desk() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"boss_office", 0, 5.0)
+	var d: Dictionary = stage._data[&"boss_office"]
+	var hero: Dictionary = d["hero"]
+	var root: Node3D = hero["root"]
+	_at(stage, 0.2)
+	var start := root.position
+	_check(hero["clip"] == stage.ANIM_WALK, "he walks in with Caminar")
+	_at(stage, stage.RESIGN_ARRIVE)
+	_check(root.position.distance_to(stage.RESIGN_AT) < 0.05 and start.distance_to(stage.RESIGN_AT) > 1.0, "he walks up to the desk")
+	_at(stage, stage.RESIGN_REACH.y)
+	var palm: Vector3 = stage._palm(hero, "R")
+	var top: float = d["desk_top"]
+	_check(absf(palm.y - top) < 0.08, "his palm reaches the desk top (%.2f m off)" % (palm.y - top))
+	_check((d["hand_badge"] as Node3D).is_visible_in_tree() and not (d["desk_badge"] as Node3D).visible, "the badge is in his hand before he lets go")
+	_at(stage, stage.RESIGN_RELEASE + 0.1)
+	var badge: Node3D = d["desk_badge"]
+	_check(badge.visible and not (d["hand_badge"] as Node3D).is_visible_in_tree(), "the badge stays on the desk")
+	_check(Vector2(badge.position.x - palm.x, badge.position.z - palm.z).length() < 0.12 and absf(badge.position.y - top) < 0.02,
+		"the badge lies on the desk top where his palm left it")
+	_at(stage, stage.RESIGN_TURN.y + 0.8)
+	var way: Vector3 = root.position - stage.RESIGN_AT
+	_check(hero["clip"] == stage.ANIM_WALK and way.z > 0.3, "he turns and walks out (%.2f m)" % way.length())
+	_check(absf(wrapf(rad_to_deg(atan2(way.x, way.z)) - root.rotation_degrees.y, -180.0, 180.0)) < 15.0, "he faces the way out")
+	intro.free()
+
+
+## User's check (6/12, a): the boss's hands never go through his monitor.
+func _test_boss_hands_clear_of_the_monitor() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"boss_office", 0, 5.0)
+	var d: Dictionary = stage._data[&"boss_office"]
+	var boss: Dictionary = d["boss"]
+	var monitor: AABB = (d["monitor_box"] as AABB).grow(0.02)
+	var skeleton: Skeleton3D = boss["skeleton"]
+	var hits := PackedStringArray()
+	for i in 50:
+		_at(stage, i * 0.1)
+		for bone in ["hand.L", "hand.R", "forearm.L", "forearm.R"]:
+			var at: Vector3 = stage.get_active_set().to_local(skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin)
+			if monitor.has_point(at):
+				hits.append("%s@%.1f" % [bone, i * 0.1])
+		for side in ["L", "R"]:
+			if monitor.has_point(stage._palm(boss, side)):
+				hits.append("palm.%s@%.1f" % [side, i * 0.1])
+	_check(hits.is_empty(), "the boss's hands stay out of the monitor (%s)" % ", ".join(hits))
+	intro.free()
+
+
+## User's check (6/12, c): he walks along the sidewalk with Caminar, feet on it,
+## the box held on both forearms.
+func _test_walk_out_with_the_box() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"burosoft_street", 0, 5.0)
+	var hero: Dictionary = stage._data[&"burosoft_street"]["hero"]
+	var root: Node3D = hero["root"]
+	var skeleton: Skeleton3D = hero["skeleton"]
+	var box := (root as Node).find_children("CarryBox", "MeshInstance3D", true, false)
+	_check(box.size() == 1, "he carries the box")
+	var xs: Array[float] = []
+	for t: float in [0.5, 2.5, 4.5]:
+		_at(stage, t)
+		xs.append(root.position.x)
+		_check(hero["clip"] == stage.ANIM_WALK, "he walks with Caminar (%.1f s)" % t)
+		var rest := skeleton.get_bone_global_rest(skeleton.find_bone("foot.L")).origin.y
+		var lowest := INF
+		for foot in ["foot.L", "foot.R"]:
+			lowest = minf(lowest, (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(foot))).origin.y - rest)
+		_check(absf(lowest - stage.SIDEWALK_TOP) < 0.05, "his feet are on the sidewalk (%.2f m)" % (lowest - stage.SIDEWALK_TOP))
+		if box.size() == 1:
+			var cube: MeshInstance3D = box[0]
+			var bounds := cube.global_transform * cube.mesh.get_aabb()
+			for side in ["L", "R"]:
+				var hand := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("hand." + side)).origin
+				var arm := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("forearm." + side)).origin
+				var under := absf(hand.y - bounds.position.y) < 0.12 and absf(((hand + arm) * 0.5).y - bounds.position.y) < 0.15
+				_check(under, "the box rests on his %s forearm (%.2f m)" % [side, hand.y - bounds.position.y])
+	_check(xs[2] - xs[0] > 3.0 and xs[1] > xs[0], "he really walks along the sidewalk (%.1f m)" % (xs[2] - xs[0]))
+	intro.free()
+
+
+## Props: three folders on the desk; the home desk lamp stands on the desk top.
+func _test_props_in_place() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"burosoft_floor", 0, 4.0)
+	_check((stage._data[&"burosoft_floor"]["folders"] as Array).size() == 3, "three folders for the overtime")
+	stage.play_set(&"home_start", 0, 4.0)
+	var lamp: Node3D = stage._node_with_model(stage.get_active_set(), "desk_lamp")
+	var top: float = stage._data[&"home_start"].get("desk_top", 0.76)
+	_check(lamp != null, "the home desk lamp is R3's model")
+	if lamp != null:
+		var bounds: AABB = stage._box_in_set(lamp)
+		_check(absf(bounds.position.y - top) < 0.03 and bounds.size.y > 0.2, "the lamp stands with its base on the desk (%.3f m)" % (bounds.position.y - top))
+	intro.free()
 
 
 func _new_intro(parent: Node = root) -> Control:
