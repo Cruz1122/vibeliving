@@ -22,6 +22,13 @@ extends StaticBody3D
 	set(value):
 		solid = value
 		_rebuild()
+## Large ground/road slabs can skip the shadow pass: self-shadow acne on a
+## flat, low-sun receiver is visible as a diagonal grain. Receivers still keep
+## the shadows cast by trees and buildings.
+@export var cast_shadow: bool = true:
+	set(value):
+		cast_shadow = value
+		_rebuild()
 
 var _mesh_instance: MeshInstance3D
 var _collision: CollisionShape3D
@@ -44,6 +51,7 @@ func _rebuild() -> void:
 	mesh.size = size
 	mesh.material = material
 	_mesh_instance.mesh = mesh
+	_mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var shape := BoxShape3D.new()
 	shape.size = size
 	_collision.shape = shape

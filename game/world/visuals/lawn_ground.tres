@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://game/world/visuals/lawn_ground.gdshader" id="1_lawn"]
+
+[resource]
+resource_name = "lawn_ground"
+shader = ExtResource("1_lawn")
+shader_parameter/deep_color = Color(0.08, 0.25, 0.06, 1)
+shader_parameter/mid_color = Color(0.22, 0.46, 0.13, 1)
+shader_parameter/tip_color = Color(0.38, 0.64, 0.22, 1)
+shader_parameter/pattern_scale = 0.38
+shader_parameter/dry_amount = 0.1

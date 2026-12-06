@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/first_person/models/carry_prop.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/world/first_person/models/hands.glb" id="2"]
+
+[node name="FurnitureBox" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Hands" parent="." instance=ExtResource("2")]

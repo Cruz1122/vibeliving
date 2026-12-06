@@ -51,12 +51,12 @@ const INTERACTION_CUES: Dictionary[StringName, StringName] = {
 ## Loops of ambience and music (#186). id -> {file, bus, gain_db, label}.
 ## gain_db: # PROVISIONAL (R5: mix of each loop)
 const LOOPS: Dictionary[StringName, Dictionary] = {
-	&"amb_home": {"file": "ambience/amb_home.wav", "bus": &"Ambience", "gain_db": -10.0, "label": "Casa"},
-	&"amb_street": {"file": "ambience/amb_street.wav", "bus": &"Ambience", "gain_db": -6.0, "label": "Calle"},
+	&"amb_home": {"file": "ambience/amb_home.wav", "bus": &"Ambience", "gain_db": -23.0, "label": "Casa"},
+	&"amb_street": {"file": "ambience/amb_street.wav", "bus": &"Ambience", "gain_db": -17.0, "label": "Calle"},
 	&"amb_office": {"file": "ambience/amb_office.wav", "bus": &"Ambience", "gain_db": -12.0, "label": "Oficina"},
 	&"amb_keys_a": {"file": "ambience/amb_keys_a.wav", "bus": &"Ambience", "gain_db": -6.0, "label": "Teclados"},
 	&"amb_keys_b": {"file": "ambience/amb_keys_b.wav", "bus": &"Ambience", "gain_db": -6.0, "label": "Más teclados"},
-	&"amb_fan": {"file": "ambience/amb_fan.wav", "bus": &"Ambience", "gain_db": -14.0, "label": "Computadores"},
+	&"amb_fan": {"file": "ambience/amb_fan.wav", "bus": &"Ambience", "gain_db": -29.0, "label": "Computadores"},
 	&"amb_corporate": {"file": "ambience/amb_corporate.wav", "bus": &"Ambience", "gain_db": -12.0, "label": "Corporativo"},
 	&"amb_shop": {"file": "ambience/amb_shop.wav", "bus": &"Ambience", "gain_db": -10.0, "label": "Local"},
 	&"amb_ending": {"file": "ambience/amb_ending.wav", "bus": &"Ambience", "gain_db": -8.0, "label": "Desenlace"},

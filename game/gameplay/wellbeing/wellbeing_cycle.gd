@@ -2,6 +2,9 @@ class_name WellbeingCycle
 extends RefCounted
 ## Normalizes the GDD's 0–100 values (OQ-26, OQ-32) for VitalsState.
 
+const SCROLLTOK_RAMP_SECONDS := 75.0
+const SCROLLTOK_MAX_TIME_SCALE := 1.5
+
 var _vitals: VitalsState
 var _scrolltok_seconds := 0.0
 
@@ -39,7 +42,7 @@ func scrolltok_tick(delta: float) -> float:
 	var pulses := floori(_scrolltok_seconds / 30.0) - previous_pulses
 	if pulses > 0:
 		_shift(&"dopamine", pulses * 0.15)
-	return minf(2.0 + floorf(_scrolltok_seconds / 10.0), 8.0)
+	return lerpf(1.0, SCROLLTOK_MAX_TIME_SCALE, smoothstep(0.0, SCROLLTOK_RAMP_SECONDS, _scrolltok_seconds))
 
 
 func stop_scrolltok() -> void:

@@ -21,6 +21,8 @@ func bind_screen(screen: Control) -> void:
 func _on_start() -> void:
 	logged.emit("session_start_requested()")
 	await _wait()
+	if not is_instance_valid(_screen) or not _screen.is_visible_in_tree() or not _screen.is_start_pending():
+		return
 	_screen.set_session_active(true)
 	logged.emit("(stub) set_session_active(true)")
 

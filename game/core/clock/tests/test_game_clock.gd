@@ -56,6 +56,7 @@ func _initialize() -> void:
 	_test_saved_state_restores_the_reading_without_signals()
 	_test_restore_is_not_a_day_change()
 	_test_invalid_saved_state_is_rejected()
+	_test_continuous_hour_is_exact()
 	_test_contract_documents_every_signal()
 	await _test_tree_pause_stops_the_clock()
 
@@ -323,6 +324,22 @@ func _test_invalid_saved_state_is_rejected() -> void:
 		_check(not clock.from_save(data), "from_save(%s) is rejected" % [data])
 		_check(_reading(clock) == [2, 9, 0], "from_save(%s) leaves the clock untouched" % [data])
 	_check(_events.is_empty(), "rejected state emits no signal")
+
+
+func _test_continuous_hour_is_exact() -> void:
+	var clock: GameClock = _new_clock()
+	_check(is_equal_approx(clock.get_hour_float(), 8.0), "a new clock reads 08:00 as 8.0 hours")
+	clock.advance(0.5)
+	_check(is_equal_approx(clock.get_hour_float(), 8.0 + 0.5 / REAL_SECONDS_PER_GAME_HOUR),
+		"half a real second is one game minute in the continuous reading")
+	clock.advance(REAL_SECONDS_PER_GAME_HOUR * 4.0 - 0.5)
+	_check(is_equal_approx(clock.get_hour_float(), 12.0), "120 real seconds read noon as 12.0 hours")
+	_check(int(clock.get_hour_float()) == clock.get_hour(), "the integer part matches get_hour()")
+	clock.advance(REAL_SECONDS_PER_GAME_HOUR * 12.0)
+	_check(is_equal_approx(clock.get_hour_float(), 0.0), "midnight wraps the continuous reading to 0.0")
+	clock.advance(REAL_SECONDS_PER_GAME_HOUR * 4.0)
+	_check(is_equal_approx(clock.get_hour_float(), 4.0), "the 04:00 lock reads 4.0 hours")
+	_check(clock.is_locked(), "the continuous reading does not unlock the clock")
 
 
 func _test_contract_documents_every_signal() -> void:

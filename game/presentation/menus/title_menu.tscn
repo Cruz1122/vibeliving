@@ -232,6 +232,7 @@ theme_override_fonts/font = SubResource("button_font")
 theme_override_font_sizes/font_size = 34
 text = "Opciones"
 script = ExtResource("9_button")
+secondary = true
 
 [node name="QuitButton" type="Button" parent="Center/Stack/Entries/SmallEntries"]
 unique_name_in_owner = true
@@ -242,6 +243,7 @@ theme_override_fonts/font = SubResource("button_font")
 theme_override_font_sizes/font_size = 34
 text = "Salir"
 script = ExtResource("9_button")
+secondary = true
 
 [node name="Gap2" type="Control" parent="Center/Stack"]
 custom_minimum_size = Vector2(0, 26)
