@@ -21,7 +21,7 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 
 ## Hora, saldo y acceso rápido (#136)
 
-- Debajo de las barras, solo la hora («13:20»). Hasta recibirla muestra `--:--`.
+- **Sin reloj (equipo, 6/12):** la hora se ve en el celular. `set_time` la sigue guardando (la usa el aviso de las 04:00), pero la fila del reloj está oculta.
 - Arriba a la derecha, el saldo en lucas con punto de miles y el billete. El negativo lleva signo menos (−80); el color solo lo refuerza. Hasta recibir datos muestra `-- lucas`.
 - Aviso del límite de las 04:00 arriba al centro, solo mientras R1 lo indique con `set_day_locked`. Si una escala grande lo hace tocar las barras o el saldo, baja por debajo de ellas.
 - Cinco ranuras abajo: celular, vaper, papas, Speedmin y Human. La elegida es más alta, con borde grueso y una flecha. El HUD **pide** la ranura y R1 la confirma.

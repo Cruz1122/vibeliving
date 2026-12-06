@@ -12,13 +12,14 @@ const MAX_CHARS_PER_SUBTITLE: int = 110
 const MAX_CHARS_PER_LINE: int = 60
 const MAX_DURATION_SECONDS: int = 90
 const MAX_WORDS_FOR_READ_ALOUD: int = 220
-## The tale (S04) is the literal text of «Que pase el aserrador» by Jesús del Corral
-## (public domain; decision of the user on 2026-12-05, replaces the NAR-007 rule of not
-## quoting it). It runs longer and keeps the tale's own words. # PROVISIONAL (R5: NAR-007)
-const TALE_MAX_LINES_PER_SUBTITLE: int = 3
-const TALE_MAX_CHARS_PER_SUBTITLE: int = 180
-const TALE_MAX_DURATION_SECONDS: int = 180
-const TALE_MAX_WORDS_FOR_READ_ALOUD: int = 800
+## The tale (S04) retells «Que pase el aserrador» by Jesús del Corral (public domain;
+## user 2026-12-05) in a short, simple version: the team found 2+ minutes far too long
+## (2026-12-06). It keeps the tale's key moments and its literal last line, within the
+## normal 90 s cap. # PROVISIONAL (R5: NAR-007)
+const TALE_MAX_LINES_PER_SUBTITLE: int = 2
+const TALE_MAX_CHARS_PER_SUBTITLE: int = 110
+const TALE_MAX_DURATION_SECONDS: int = 90
+const TALE_MAX_WORDS_FOR_READ_ALOUD: int = 260
 
 const FORBIDDEN_REAL_ENTITIES: PackedStringArray = [
 	"nvidia",
@@ -172,9 +173,10 @@ func _validate_intro_content(intro: CinematicScriptData) -> void:
 func _validate_aserrador_content(aserrador: CinematicScriptData) -> void:
 	var text: String = _join_subtitles_lower(aserrador.subtitles).replace("\n", " ")
 	var rights_lower: String = aserrador.rights_note.to_lower()
-	# Literal tale (user decision 2026-12-05): its key lines must be there, in order.
+	# Short version (team 2026-12-06): the tale's key moments, in order.
 	var key_lines: PackedStringArray = [
-		"estaba yo fundando una hacienda",
+		"río cauca",
+		"aserrador graduado",
 		"apenas soy peón",
 		"¡que pase el aserrador!",
 		"¿es usted de abajo o de arriba?",
@@ -183,7 +185,7 @@ func _validate_aserrador_content(aserrador: CinematicScriptData) -> void:
 	var last: int = -1
 	for key: String in key_lines:
 		var at: int = text.find(key)
-		_check(at > last, "aserrador keeps the literal tale line «%s» in order" % key)
+		_check(at > last, "aserrador keeps the tale moment «%s» in order" % key)
 		last = maxi(at, last)
 	_check(
 		rights_lower.contains("jesús del corral"),
