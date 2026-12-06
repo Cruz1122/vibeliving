@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="AserradorPhraseBankData" load_steps=21 format=3]
+[gd_resource type="Resource" script_class="AserradorPhraseBankData" load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/aserrador/aserrador_phrase_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/aserrador/aserrador_phrase_data.gd" id="2_phrase"]
@@ -91,6 +91,24 @@ favorable_delta = 6.0
 favorable_effect_label = "+6 puntos de calidad del proyecto"
 unfavorable_delta = -6.0
 unfavorable_effect_label = "-6 puntos de calidad del proyecto"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_06"]
+script = ExtResource("2_phrase")
+id = &"acq_06_acotar_alcance"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Cliente"
+text = "Antes de fijar el precio, pongamos por escrito el"
+keyword = "alcance"
+blurt = "¡Menú del almuerzo!"
+word_length = 7
+vocabulary_level = 3
+affected_condition = &"work_units"
+favorable_delta = -25.0
+favorable_effect_label = "-25 unidades de trabajo al acotar el alcance"
+unfavorable_delta = 25.0
+unfavorable_effect_label = "+25 unidades de trabajo por alcance ambiguo"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_rec_01"]
@@ -329,5 +347,5 @@ is_provisional = true
 
 [resource]
 script = ExtResource("1_bank")
-phrases = Array[ExtResource("2_phrase")]([SubResource("Resource_acq_01"), SubResource("Resource_acq_02"), SubResource("Resource_acq_03"), SubResource("Resource_acq_04"), SubResource("Resource_acq_05"), SubResource("Resource_rec_01"), SubResource("Resource_rec_02"), SubResource("Resource_rec_03"), SubResource("Resource_rec_04"), SubResource("Resource_rec_05"), SubResource("Resource_chg_01"), SubResource("Resource_chg_02"), SubResource("Resource_chg_03"), SubResource("Resource_chg_04"), SubResource("Resource_day_01"), SubResource("Resource_day_02"), SubResource("Resource_day_03"), SubResource("Resource_day_04")])
+phrases = Array[ExtResource("2_phrase")]([SubResource("Resource_acq_01"), SubResource("Resource_acq_02"), SubResource("Resource_acq_03"), SubResource("Resource_acq_04"), SubResource("Resource_acq_05"), SubResource("Resource_acq_06"), SubResource("Resource_rec_01"), SubResource("Resource_rec_02"), SubResource("Resource_rec_03"), SubResource("Resource_rec_04"), SubResource("Resource_rec_05"), SubResource("Resource_chg_01"), SubResource("Resource_chg_02"), SubResource("Resource_chg_03"), SubResource("Resource_chg_04"), SubResource("Resource_day_01"), SubResource("Resource_day_02"), SubResource("Resource_day_03"), SubResource("Resource_day_04")])
 is_provisional = true

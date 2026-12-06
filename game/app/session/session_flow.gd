@@ -22,12 +22,19 @@ const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
 const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn")
 const INTRO_SCRIPT := preload("res://game/content/narrative/intro_script.tres")
+const ASERRADOR_SCRIPT := preload("res://game/content/narrative/aserrador_story_script.tres")
+# S04 uses the home shot until its dedicated cinematic is integrated (#184).
+const ASERRADOR_SHOTS: PackedStringArray = ["home_start:0"]
+const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
+const NEGOTIATION_PHRASES := 3
+const NEGOTIATION_SECONDS := 8.0
+const NEGOTIATION_HELP := &"step_07_first_meeting"
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
 const SCROLLTOK_FOCUS_SECONDS := 16.0
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
-enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION }
+enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING }
 
 var app: AppRoot
 var hud: Control
@@ -43,7 +50,7 @@ var waste_station_model: PackedScene = WASTE_MODEL:
 var session := GameSession.new()
 var economy := EconomyState.new()
 var progression := CompanyProgression.new(economy)
-var contracts := ContractsState.new()
+var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY + 1})
 var company := CompanyState.new(economy, progression, contracts)
 var attributes := ProtagonistAttributes.new()
 
@@ -67,7 +74,11 @@ var _shop: Control
 var _shop_id: StringName
 var _computer: Control
 var _pause: Control
-var _intro: Control
+var _cinematic: Control
+var _cinematic_scene: StringName
+var _ending: Control
+var _meeting_contract: StringName
+var _sawing: Control
 var _prompt: Label
 var _player: FpsController
 var _world: Node3D
@@ -128,6 +139,7 @@ func _ready() -> void:
 	contracts.contract_status_changed.connect(_refresh_contract)
 	contracts.work_added.connect(_on_work_added)
 	contracts.delivered.connect(_on_delivered)
+	contracts.meeting_requested.connect(_on_meeting_requested)
 
 	_audio = AUDIO.instantiate()
 	add_child(_audio)
@@ -185,7 +197,7 @@ func _ready() -> void:
 	_audio.bind_phone(_phone)
 	_audio.stopify_state_changed.connect(_phone.set_stopify_state)
 	_computer = _mount(COMPUTER)
-	_computer.attempt_requested.connect(_attempt_work)
+	_computer.attempt_requested.connect(_vibecoding.attempt)
 	_computer.computer_close_requested.connect(_close_computer)
 	_audio.bind_computer(_computer)
 	_shop = _mount(SHOP)
@@ -256,7 +268,7 @@ func _process(delta: float) -> void:
 		var focus := smoothstep(0.0, 1.0, _scrolltok_focus)
 		_phone.set_scrolltok_focus(focus)
 		_viewmodel.set_phone_focus(_physical_phone_mesh, focus, _preferences.read(&"reduce_motion"))
-	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION]:
+	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING]:
 		_refresh_clock()
 
 
@@ -346,6 +358,9 @@ func _begin_play() -> void:
 		_help.set_done_helps(_milestones.completed_help)
 		for id: StringName in contracts.get_contract_ids():
 			_refresh_contract(id, contracts.get_status(id))
+		_complete_profile_scene()
+		if session.clock.is_locked():
+			_on_day_locked()
 
 	_restore_stations()
 	_sync_waste_console()
@@ -355,43 +370,120 @@ func _begin_play() -> void:
 	hud.set_balance(economy.get_balance())
 	_refresh_clock()
 	if _new_game:
-		_intro = _mount(INTRO)
-		_intro.set_reduce_motion(_preferences.read(&"reduce_motion"))
-		_intro.beat_changed.connect(_speak_intro)
-		_intro.cinematic_finished.connect(_finish_intro)
-		_set_view(View.CINEMATIC)
-		if _intro.play_cinematic(INTRO_SCRIPT):
-			return
-		_finish_intro(&"")
+		_play_story(RunMilestones.SCENE_RESIGNATION, INTRO_SCRIPT, "IntroCinematic")
 	elif progression.is_ending_triggered():
 		_play_ending()
 	else:
 		_set_view(View.WORLD)
 
 
-func _speak_intro(_beat: int) -> void:
-	_audio.speak("Protagonista", _intro.get_subtitle_text(), false)
+func _play_story(scene: StringName, script: CinematicScriptData, node_name: String,
+		shots := PackedStringArray()) -> void:
+	var story := INTRO.instantiate() as Control
+	story.name = node_name
+	if not shots.is_empty():
+		story.cinematic_id = script.id
+		story.beat_shots = shots
+	app.presentation_mount.add_child(story)
+	story.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	story.beat_changed.connect(_speak_story)
+	story.cinematic_finished.connect(_finish_story)
+	_cinematic = story
+	_cinematic_scene = scene
+	_set_view(View.CINEMATIC)
+	if not story.play_cinematic(script):
+		_finish_story(&"")
 
 
-func _finish_intro(_id: StringName) -> void:
+func _speak_story(_beat: int) -> void:
+	_audio.speak("Protagonista", _cinematic.get_subtitle_text(), false)
+
+
+func _finish_story(_id: StringName) -> void:
+	if not is_instance_valid(_cinematic):
+		return
+	var scene := _cinematic_scene
 	_audio.stop_voices()
-	_intro.hide()
-	_intro.queue_free()
-	_intro = null
+	_cinematic.hide()
+	_cinematic.queue_free()
+	_cinematic = null
+	_cinematic_scene = &""
+	_milestones.mark_scene(scene)
+	match scene:
+		RunMilestones.SCENE_RESIGNATION:
+			_set_view(View.WORLD)
+			_help.show_help(&"step_01_movement_phone")
+		RunMilestones.SCENE_ASERRADOR:
+			_start_negotiation()
+
+
+func _on_meeting_requested(contract_id: StringName) -> void:
+	if _view in [View.CINEMATIC, View.MEETING] or _milestones.has_scene(RunMilestones.SCENE_FIRST_NEGOTIATION):
+		return
+	_meeting_contract = contract_id
+	if _milestones.is_aserrador_unlocked():
+		_start_negotiation()
+	else:
+		_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", ASERRADOR_SHOTS)
+
+
+func _start_negotiation() -> void:
+	var data := _content.get_contract(_meeting_contract)
+	var lines := _content.acquisition_lines(data.difficulty if data != null else 1)
+	if lines.is_empty():
+		push_warning("SessionFlow: no meeting lines for contract '%s'" % _meeting_contract)
+		_end_meeting()
+		return
+	_sawing = SAWING.instantiate() as Control
+	app.presentation_mount.add_child(_sawing)
+	app.presentation_mount.move_child(_sawing, _help.get_index())
+	_sawing.reduce_motion = _preferences.read(&"reduce_motion")
+	_audio.bind_sawing(_sawing)
+	_sawing.meeting_finished.connect(_finish_negotiation)
+	_sawing.meeting_cancelled.connect(_cancel_negotiation)
+	_set_view(View.MEETING)
+	_sawing.start_meeting(StringName("negotiation:%s" % _meeting_contract), &"project_meeting", lines,
+		mini(NEGOTIATION_PHRASES, lines.size()), NEGOTIATION_SECONDS)
+	_help.show_help(NEGOTIATION_HELP)
+
+
+func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> void:
+	if not is_instance_valid(_sawing):
+		return
+	_help.complete_help(NEGOTIATION_HELP)
+	_milestones.mark_scene(RunMilestones.SCENE_FIRST_NEGOTIATION)
+	_end_meeting()
+
+
+func _cancel_negotiation(_meeting_id: StringName, _reason: StringName) -> void:
+	if is_instance_valid(_sawing):
+		_end_meeting()
+
+
+func _end_meeting() -> void:
+	_audio.stop_voices()
+	if is_instance_valid(_sawing):
+		_sawing.hide()
+		_sawing.queue_free()
+	_sawing = null
+	_meeting_contract = &""
 	_set_view(View.WORLD)
-	_help.show_help(&"step_01_movement_phone")
 
 
 func _play_ending() -> void:
-	var ending := _mount(ENDING)
-	ending.set_reduce_motion(_preferences.read(&"reduce_motion"))
-	ending.ending_finished.connect(_finish_ending)
+	if is_instance_valid(_ending) or _ending_complete:
+		return
+	_ending = _mount(ENDING)
+	_ending.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
 	_set_view(View.CINEMATIC)
-	ending.play_ending(ENDING_SCRIPT)
+	_ending.play_ending(ENDING_SCRIPT)
 
 
 func _finish_ending() -> void:
+	if _ending_complete:
+		return
 	_ending_complete = true
 	if session.save_service.save_now() != OK:
 		push_error("Unable to save the finished VibeLiving run.")
@@ -678,7 +770,7 @@ func _set_view(view: View) -> void:
 	_waste_screen.visible = view == View.WASTE_STATION
 	_prompt.hide()
 	hud.set_reticle_view_active(view == View.WORLD)
-	hud.visible = view == View.WORLD or (view == View.PHONE and not physical_displays) or view == View.COMPUTER or view == View.SHOP
+	hud.visible = view in [View.WORLD, View.COMPUTER, View.SHOP, View.MEETING] or (view == View.PHONE and not physical_displays)
 	hud.set_quick_access_input_enabled(view == View.WORLD)
 	if is_instance_valid(_player):
 		_player.set_input_enabled(view == View.WORLD)
@@ -699,6 +791,8 @@ func _set_view(view: View) -> void:
 
 
 func _resume() -> void:
+	if _view != View.PAUSE:
+		return
 	get_tree().paused = false
 	_set_view(View.WORLD)
 
@@ -729,9 +823,17 @@ func _submit_profile() -> void:
 	_milestones.profile_submitted = true
 	_phone.set_linkedout_profile_sent(true)
 	_help.complete_help(&"step_02_linkedout_crews")
+	_complete_profile_scene()
+
+
+func _complete_profile_scene() -> void:
+	if _milestones.profile_submitted and not contracts.get_contract_ids().is_empty():
+		_milestones.mark_scene(RunMilestones.SCENE_PROFILE)
 
 
 func _close_overlay() -> void:
+	if _view not in [View.PHONE, View.SHOP, View.WASTE_STATION]:
+		return
 	_set_view(View.WORLD)
 	if attributes.get_delivered_contracts() > 0:
 		_help.show_help(&"step_06_sleep_days")
@@ -788,8 +890,21 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 
 func _enter_room(id: StringName) -> void:
 	_room = id
+	var seen := _milestones.has_scene(RunMilestones.SCENE_OFFICE_PRETENDS)
+	var distracted := 0 if seen else _distracted_employees()
 	company.set_player_room(id)
+	if distracted > 0 and _distracted_employees() < distracted:
+		_milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS)
+		_audio.speak("Equipo", "¡Ah! Ya volvemos al trabajo.")
 	_audio.set_place(&"office")
+
+
+func _distracted_employees() -> int:
+	var count := 0
+	for employee: Dictionary in company.get_employees():
+		if employee["status"] == CompanyState.STATUS_DISTRACTED:
+			count += 1
+	return count
 
 
 func _leave_room(id: StringName) -> void:
@@ -1108,9 +1223,10 @@ func _on_hour_changed(hour: int) -> void:
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
 
 
+# Restoring a locked clock emits no day_locked signal.
 func _on_day_locked() -> void:
-	_vibecoding.finish()
-	_computer.set_progress_blocked(true, "Son las 04:00. Ve a dormir.")
+	var vitals := app.get_player_vitals()
+	vitals.set_bar_value(&"sleep", vitals.get_bar_capacity(&"sleep"))
 	_refresh_clock()
 
 
@@ -1161,6 +1277,7 @@ func _refresh_contract(id: StringName, state: StringName) -> void:
 	var expected := roundi(contracts.get_quality_expected(id))
 	var payment := contracts.get_agreed_price(id)
 	if state == ContractsState.STATUS_OFFER:
+		_complete_profile_scene()
 		_phone.show_contract_offer(id, client, data.description, payment, "%d días" % data.deadline_days, data.work_units, expected, data.difficulty)
 		return
 	for offer: Dictionary in _phone.get_contract_offers():
@@ -1189,10 +1306,6 @@ func _deadline(id: StringName) -> String:
 
 func _open_computer() -> void:
 	_set_view(View.COMPUTER)
-	_computer.set_progress_blocked(session.clock.is_locked(), "Son las 04:00. Ve a dormir.")
-	if session.clock.is_locked():
-		_computer.clear_contract()
-		return
 	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	if active.is_empty():
 		_computer.clear_contract()
@@ -1210,11 +1323,6 @@ func _open_computer() -> void:
 		_refresh_computer()
 		_computer.set_session_active(true)
 		_help.show_help(&"step_03_contract_laptop")
-
-
-func _attempt_work(position: float) -> void:
-	if not session.clock.is_locked():
-		_vibecoding.attempt(position)
 
 
 func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:
@@ -1244,4 +1352,5 @@ func _on_work_finished(reason: StringName) -> void:
 
 func _close_computer() -> void:
 	_vibecoding.finish()
-	_set_view(View.WORLD)
+	if _view == View.COMPUTER:
+		_set_view(View.WORLD)

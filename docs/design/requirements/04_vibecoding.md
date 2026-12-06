@@ -8,7 +8,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 
 - Status: Confirmed
 - Source: §2.2, §2.3.1, Tabla 17
-- Description: The player starts vibecoding by interacting with a station and selecting an active project. The session needs an active project and a workday that is not blocked by the 04:00 limit. The protagonist sits down, and the camera stays in first person.
+- Description: The player starts vibecoding by interacting with a station and selecting an active project. The session needs an active project. The protagonist sits down, and the camera stays in first person.
 - Acceptance: With no active project, the station explains that no project is available and starts no session.
 
 ### VIB-002 Button press and progressive dashboard
@@ -95,12 +95,12 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Acceptance: The hit that completes the work sets the project to ready and returns control to the player.
 - Resolution [OQ-16](16_resolved_questions.md#oq-16-leaving-a-session-early): The E key leaves the session and keeps all work and quality. Provisional.
 
-### VIB-013 The 04:00 limit blocks progress
+### VIB-013 Work at the 04:00 limit
 
 - Status: Confirmed
 - Source: Tabla 14, §2.3.1, §5.2, T06
-- Description: At 04:00 of the game day the session stops producing progress. The player must sleep to resume. No minigame can advance work after the limit.
-- Acceptance: T06. A hit at 04:00 or later adds no work and the game tells the player to sleep.
+- Description: At 04:00 the clock stops and sueño reaches its capacity. The player can keep adding work or start a new vibecoding session (#152). The HUD tells the player that sleeping starts the next day.
+- Acceptance: T06, revised by #152. A hit at 04:00 or later adds work, and the HUD shows the 04:00 notice.
 
 ### VIB-014 The clock runs during a session
 

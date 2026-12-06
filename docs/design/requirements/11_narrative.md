@@ -52,7 +52,7 @@ This file lists the requirements for the story, its eleven scenes, the character
 
 - Status: Confirmed
 - Source: Tabla 25, S04, §2.3.1, §3.2.1, §8.2
-- Description: The scene plays when the protagonist sleeps after the first days, with day 3 as the proposal. A short animation tells the motif of the Colombian tale "Que pase el aserrador": a person claims to know a trade, gets the chance, and learns. The scene does not reproduce the tale literally. It unlocks the minigame and its tutorial.
+- Description: The scene begins at the first client meeting after the protagonist slept on the previous game day. A short animation tells the motif of the Colombian tale "Que pase el aserrador": a person claims to know a trade, gets the chance, and learns. The scene does not reproduce the tale literally. It unlocks the minigame and its tutorial.
 - Acceptance: The cinematic plays once, contains no quoted text of the tale, and sets the unlock.
 - Resolution [OQ-49](16_resolved_questions.md#oq-49-the-tale-and-its-rights): The author is Jesús del Corral. The year of first publication and the rights status stay open.
 
@@ -60,7 +60,7 @@ This file lists the requirements for the story, its eleven scenes, the character
 
 - Status: Confirmed
 - Source: Tabla 25, S05, Tabla 32
-- Description: The scene is the next meeting after the unlock. The interlocutors speak, the protagonist completes words, and the interlocutors react. The scene ends with negotiated conditions.
+- Description: The negotiation starts in the same client meeting, after S04 unlocks El Aserrador. The interlocutors speak, the protagonist completes words, and the interlocutors react. The scene ends with negotiated conditions.
 - Acceptance: The first meeting after the unlock runs with the tutorial hints and changes the contract conditions.
 
 ### NAR-009 Scene S06, Startup
