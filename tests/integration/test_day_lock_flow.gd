@@ -106,6 +106,7 @@ func _run() -> void:
 	_check(clock.get_day() == 2 and clock.get_hour() == 8 and not clock.is_locked(), "sleeping at 04:00 wakes at 08:00 on day 2")
 	_check(not hud.is_lock_notice_visible(), "waking up hides the 04:00 notice")
 	_check(vitals.get_bar_value(&"sleep") < vitals.get_bar_capacity(&"sleep"), "sleeping lowers the full sleep bar")
+	_test_scrolltok_phone_factor(app, flow, ui.get_node("Phone"))
 	app.free()
 	# Let the audio server release the session's playbacks before quitting.
 	await create_timer(0.5).timeout
@@ -114,13 +115,14 @@ func _run() -> void:
 		if FileAccess.file_exists(_save_path + suffix):
 			DirAccess.remove_absolute(_save_path + suffix)
 	if _failures == 0:
-		print("PASS test_day_lock_flow: 04:00 sleep at capacity, work continues, locked Continue, ScrollTok speed")
+		print("PASS test_day_lock_flow: 04:00 sleep at capacity, work continues, locked Continue, ScrollTok speed & phone factor")
 	quit(0 if _failures == 0 else 1)
 
 
 ## The ScrollTok speed curve: 1x to 2.5x with a smoothstep over 75 real seconds.
 func _test_scrolltok_curve() -> void:
-	var cycle := WellbeingCycle.new(VitalsState.new())
+	var vitals := VitalsState.new()
+	var cycle := WellbeingCycle.new(vitals)
 	var expected := {0.0: 1.0, 37.5: 1.75, 75.0: 2.5, 150.0: 2.5}
 	var elapsed := 0.0
 	for at: float in expected:
@@ -129,6 +131,46 @@ func _test_scrolltok_curve() -> void:
 		_check(is_equal_approx(scale, expected[at]), "ScrollTok runs at %sx after %ss, got %s" % [expected[at], at, scale])
 	cycle.stop_scrolltok()
 	_check(is_equal_approx(cycle.scrolltok_tick(0.0), 1.0), "leaving ScrollTok restarts the curve at 1x")
+	vitals.set_bar_value(&"dopamine", 0.0)
+	cycle.scrolltok_tick(30.0, 1.5)
+	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.225), "ScrollTok multiplies dopamine pulse by phone factor")
+
+
+## Buying a higher phone applies PhoneTierData.dopamine_factor during ScrollTok (#191).
+func _test_scrolltok_phone_factor(app: AppRoot, flow: Node, phone: Control) -> void:
+	var vitals: VitalsState = app.get_player_vitals()
+	vitals.set_bar_value(&"dopamine", 0.0)
+	_press_action(&"open_phone")
+	phone.open_app(&"scrolltok")
+	phone.scrolltok_start_requested.emit()
+	flow._process(30.0)
+	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.15), "level 1 phone grants 0.15 dopamine per 30s of ScrollTok")
+	phone.request_close()
+
+	flow.economy.credit(1000, &"phone_upgrade_fixture")
+	_check(flow._inventory.purchase(&"ntronix", &"celular_nivel_2", &"freelancer") == &"", "buy level 2 phone at Ntronix")
+	vitals.set_bar_value(&"dopamine", 0.0)
+	_press_action(&"open_phone")
+	phone.open_app(&"scrolltok")
+	phone.scrolltok_start_requested.emit()
+	flow._process(30.0)
+	var tier2: PhoneTierData = flow._active_phone_tier()
+	_check(tier2 != null and tier2.level == 2, "active phone tier upgrades to level 2 after purchase")
+	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.15 * tier2.dopamine_factor),
+		"level 2 phone multiplies ScrollTok dopamine by phone_level_2.tres dopamine_factor")
+	phone.request_close()
+
+	var original_factor: float = tier2.dopamine_factor
+	tier2.dopamine_factor = 2.0
+	vitals.set_bar_value(&"dopamine", 0.0)
+	_press_action(&"open_phone")
+	phone.open_app(&"scrolltok")
+	phone.scrolltok_start_requested.emit()
+	flow._process(30.0)
+	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.30),
+		"changing level 2 PhoneTierData.dopamine_factor changes ScrollTok dopamine immediately")
+	tier2.dopamine_factor = original_factor
+	phone.request_close()
 
 
 ## The main scene applies the curve to the clock and resets it on exit.

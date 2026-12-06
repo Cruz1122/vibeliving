@@ -56,6 +56,7 @@ var attributes := ProtagonistAttributes.new()
 
 var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
+var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
@@ -261,7 +262,9 @@ func _process(delta: float) -> void:
 		_player.set_run_fov_active(running)
 	_sync_sun_glare(delta)
 	if _scrolltok:
-		session.clock.time_scale = _wellbeing.scrolltok_tick(delta)
+		var phone_tier := _active_phone_tier()
+		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
+		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor)
 	if physical_displays and _view == View.PHONE and (_scrolltok or _scrolltok_focus > 0.0):
 		var duration := SCROLLTOK_FOCUS_SECONDS if _scrolltok else SCROLLTOK_RELEASE_SECONDS
 		_scrolltok_focus = move_toward(_scrolltok_focus, 1.0 if _scrolltok else 0.0, delta / duration)
@@ -364,6 +367,7 @@ func _begin_play() -> void:
 
 	_restore_stations()
 	_sync_waste_console()
+	_sync_phone_appearance()
 	_refresh_quick_inventory()
 	_team.refresh()
 	app.bind_vitals_to_hud(app.get_player_vitals(), hud)
@@ -985,6 +989,7 @@ func _buy_item(item_id: StringName) -> void:
 	_shop.show_purchase_result(item_id, result)
 	_audio.play_purchase_result(result == &"")
 	_refresh_quick_inventory()
+	_sync_phone_appearance()
 	if item_id == &"wastestation":
 		_sync_waste_console()
 	_refresh_shop()
@@ -994,8 +999,28 @@ func _sell_item(asset_id: StringName) -> void:
 	var result := _inventory.sell(asset_id)
 	_shop.show_sale_result(asset_id, result)
 	_refresh_quick_inventory()
+	_sync_phone_appearance()
 	_sync_waste_console()
 	_refresh_shop()
+
+
+func _active_phone_tier() -> PhoneTierData:
+	var best: PhoneTierData = null
+	for tier: PhoneTierData in _phone_tiers:
+		if tier.shop_item_id == &"" or _inventory.count_owned(tier.shop_item_id) > 0:
+			if best == null or tier.level > best.level:
+				best = tier
+	return best
+
+
+func _sync_phone_appearance() -> void:
+	var tier := _active_phone_tier()
+	if tier == null:
+		return
+	for feature: String in tier.unlocked_features:
+		if feature.begins_with("phone_tier"):
+			_physical_phone_item = StringName(feature)
+			return
 
 
 func _on_quick_slot(slot: StringName) -> void:
