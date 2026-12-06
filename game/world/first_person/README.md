@@ -16,7 +16,7 @@ El `Rig` sigue a la cámara del jugador. Las manos y los objetos se dibujan en e
 
 Al correr, `fps_controller.gd` interpola el FOV configurado hasta `1.10×` y vuelve al soltar la tecla; `set_run_fov_active()` recibe la misma decisión que `set_running()` del visor. Las manos reproducen `locomotion/run`, un clip generado desde `idle` con 13 claves, vaivén alterno y un muelle amortiguado en el montaje para que el arranque y la parada no salten. Los objetos que no son manos solo balancean el montaje.
 
-El resplandor solar de [`../../presentation/hud/sun_glare.tscn`](../../presentation/hud/sun_glare.tscn) se dibuja en pantalla cuando la cámara mira al sol. Se apaga con paredes, techos o interiores mediante un rayo físico cada 0.12 s, y su intensidad sigue el ángulo y la energía del sol del shader del cielo.
+El resplandor solar de [`../../presentation/hud/sun_glare.tscn`](../../presentation/hud/sun_glare.tscn) se dibuja en pantalla cuando la cámara mira al sol. Se apaga de inmediato con paredes, techos o interiores mediante un rayo físico, y su intensidad sigue el ángulo y la energía del sol del shader del cielo.
 
 Para el uso sostenido, llama a `use_equipped(true)` al presionar la acción y a `release_use()` al soltarla. Con el celular levantado, llama a `scroll_phone()` para avanzar el feed, a `scroll_phone(false)` para volver al video anterior y a `use_equipped()` para cerrarlo.
 

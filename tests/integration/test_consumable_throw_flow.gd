@@ -37,8 +37,12 @@ func _run() -> void:
 	_test_pause_during_throw(flow, ui)
 	_test_slot_switch_during_throw(flow, ui)
 
+	# Let the audio director release active loops and one-shot playbacks before teardown.
+	_stop_audio(app)
+	await process_frame
+	await process_frame
+	await create_timer(0.1).timeout
 	app.free()
-	await create_timer(0.3).timeout
 	for suffix: String in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(_save_path + suffix):
 			DirAccess.remove_absolute(_save_path + suffix)
@@ -169,6 +173,13 @@ func _reach_empty_chips_throw(hud: Control, view: CanvasLayer) -> AnimationPlaye
 func _animation(view: CanvasLayer) -> AnimationPlayer:
 	var mount := view.get_node("Rig/ModelMount")
 	return mount.get_child(0).find_child("AnimationPlayer", true, false) as AnimationPlayer
+
+
+func _stop_audio(app: AppRoot) -> void:
+	for player: Node in app.find_children("*", "AudioStreamPlayer", true, false):
+		(player as AudioStreamPlayer).stop()
+	for player: Node in app.find_children("*", "AudioStreamPlayer3D", true, false):
+		(player as AudioStreamPlayer3D).stop()
 
 
 func _check(condition: bool, message: String) -> void:

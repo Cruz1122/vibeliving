@@ -231,8 +231,8 @@ func set_reticle_view_active(active: bool) -> void:
 	_apply_reticle_state()
 
 
-## Shows the expanded ring and the short prompt of the focused [WorldInteractable].
-## Hidden views keep it neutral and ignore the text, so no ghost focus comes back.
+## Expands the ring for the focused [WorldInteractable].
+## The session displays the interaction text below the ring.
 func set_reticle_focus(prompt_text: String) -> void:
 	_reticle_focus_text = prompt_text if _reticle_view_active else ""
 	_apply_reticle_state()

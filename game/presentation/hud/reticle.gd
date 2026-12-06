@@ -2,7 +2,7 @@ extends Control
 ## First-person adaptive reticle (SECTION F). The composition root mounts it on the HUD
 ## and drives two states from the interaction raycast:
 ## [br]- NEUTRAL: a small dot with a faint ring when no [WorldInteractable] is focused.
-## [br]- FOCUSED: an expanded ring plus the short prompt text of the focused object.
+## [br]- FOCUSED: an expanded ring with an optional focus label.
 ## The reticle is hidden outside [code]View.WORLD[/code]; it only renders the state it
 ## receives and keeps the existing [code]interactable_focused[/code]/[code]unfocused[/code]
 ## signals and the center prompt untouched.
@@ -56,7 +56,7 @@ func show_neutral() -> void:
 	_apply_state(State.NEUTRAL, "")
 
 
-## Shows the focused state with the short prompt [param prompt_text] above the ring.
+## Expands the ring and stores [param prompt_text] for the optional label.
 func show_focused(prompt_text: String) -> void:
 	_apply_state(State.FOCUSED, prompt_text)
 
@@ -69,7 +69,7 @@ func is_focused() -> bool:
 	return _state == State.FOCUSED
 
 
-## Short text shown above the ring while focused; empty when neutral.
+## Focus text, or an empty string while neutral.
 func get_prompt_text() -> String:
 	return _prompt_text
 
