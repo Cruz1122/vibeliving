@@ -55,10 +55,10 @@ content_margin_top = 12.0
 content_margin_right = 28.0
 content_margin_bottom = 12.0
 bg_color = Color(0.298, 0.765, 0.353, 1.0)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
 
 [sub_resource type="StyleBoxFlat" id="button_hover"]
 content_margin_left = 28.0
@@ -66,10 +66,10 @@ content_margin_top = 12.0
 content_margin_right = 28.0
 content_margin_bottom = 12.0
 bg_color = Color(0.408, 0.835, 0.459, 1.0)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
 
 [sub_resource type="StyleBoxFlat" id="button_pressed"]
 content_margin_left = 28.0
@@ -77,10 +77,10 @@ content_margin_top = 12.0
 content_margin_right = 28.0
 content_margin_bottom = 12.0
 bg_color = Color(0.204, 0.608, 0.255, 1.0)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
 
 [sub_resource type="StyleBoxFlat" id="button_disabled"]
 content_margin_left = 28.0
@@ -88,10 +88,10 @@ content_margin_top = 12.0
 content_margin_right = 28.0
 content_margin_bottom = 12.0
 bg_color = Color(0.298, 0.765, 0.353, 0.4)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
 
 [sub_resource type="StyleBoxFlat" id="button_focus"]
 bg_color = Color(1, 1, 1, 0)
@@ -100,10 +100,10 @@ border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.792, 0.765, 0.851, 1.0)
-corner_radius_top_left = 19
-corner_radius_top_right = 19
-corner_radius_bottom_right = 19
-corner_radius_bottom_left = 19
+corner_radius_top_left = 21
+corner_radius_top_right = 21
+corner_radius_bottom_right = 21
+corner_radius_bottom_left = 21
 draw_center = false
 expand_margin_left = 3.0
 expand_margin_top = 3.0

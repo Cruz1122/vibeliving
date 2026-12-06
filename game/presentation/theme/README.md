@@ -27,7 +27,7 @@ Valores en `scripts/ui_tokens.gd` (`preload`, sin `class_name`); el tema los usa
 - **Radios:** `RADIUS_S` 6 (chips, insignias), `RADIUS_M` 10 (campos, ranuras), `RADIUS_L` 16 (paneles, botones, barras, píldoras del HUD).
 - **Texto:** `TitleLabel` 40, `SubtitleLabel` 28, cuerpo 24 (`Label`), `CaptionLabel` 18 en `TEXT_MUTED` (mínimo legible a 1920x1080). `HeaderLabel` (56) queda para portadas.
 - **Bordes:** 1 px (separadores, chips) y 2 px (paneles, foco). **Sombra:** una sola, sutil (4 px, tinta al 35 %), solo en `CardPanel`.
-- **Botones:** padding 28 x 12 (como en `dev`; las pruebas de opciones de R1 lo fijan), radio 16; normal / hover / pulsado en los tres verdes; deshabilitado = el verde al 40 % con texto `TEXT_MUTED`; foco = el anillo único de 2 px.
+- **Botones:** padding 28 x 12 (como en `dev`; las pruebas de opciones de R1 lo fijan), radio 18; normal / hover / pulsado en los tres verdes; deshabilitado = el verde al 40 % con texto `TEXT_MUTED`; foco = el anillo único de 2 px.
 - **Variaciones nuevas:** `TitleLabel`, `SubtitleLabel`, `CaptionLabel`, `CardPanel` (panel con padding 24 y la sombra) y `Chip` (insignia de alto único: padding 4 x 12, radio 6).
 - Helpers: `UiTokens.panel_style(pad, shadow)`, `UiTokens.chip_style(bg)`, `UiTokens.margin(container, n)`. No añaden colores: todo sale de `palette.gd`.
 

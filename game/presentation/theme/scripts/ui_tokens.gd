@@ -40,7 +40,7 @@ const SHADOW_COLOR := Color(0.122, 0.098, 0.165, 0.35)  # Palette.OUTLINE at 35 
 # Buttons. Horizontal padding is SPACE_5 (24), vertical SPACE_3 (12).
 const BUTTON_PAD_H := 28
 const BUTTON_PAD_V := SPACE_3
-const BUTTON_RADIUS := RADIUS_L
+const BUTTON_RADIUS := 18  # as in dev: R1 options tests lock it
 const DISABLED_ALPHA := 0.4
 const BUTTON_STATES: Dictionary = {
 	&"normal": Palette.BUTTON,
