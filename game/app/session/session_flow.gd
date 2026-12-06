@@ -185,7 +185,7 @@ func _ready() -> void:
 	_audio.bind_phone(_phone)
 	_audio.stopify_state_changed.connect(_phone.set_stopify_state)
 	_computer = _mount(COMPUTER)
-	_computer.attempt_requested.connect(_attempt_work)
+	_computer.attempt_requested.connect(_vibecoding.attempt)
 	_computer.computer_close_requested.connect(_close_computer)
 	_audio.bind_computer(_computer)
 	_shop = _mount(SHOP)
@@ -346,6 +346,8 @@ func _begin_play() -> void:
 		_help.set_done_helps(_milestones.completed_help)
 		for id: StringName in contracts.get_contract_ids():
 			_refresh_contract(id, contracts.get_status(id))
+		if session.clock.is_locked():
+			_on_day_locked()
 
 	_restore_stations()
 	_sync_waste_console()
@@ -1108,9 +1110,10 @@ func _on_hour_changed(hour: int) -> void:
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
 
 
+# Restoring a locked clock emits no day_locked signal.
 func _on_day_locked() -> void:
-	_vibecoding.finish()
-	_computer.set_progress_blocked(true, "Son las 04:00. Ve a dormir.")
+	var vitals := app.get_player_vitals()
+	vitals.set_bar_value(&"sleep", vitals.get_bar_capacity(&"sleep"))
 	_refresh_clock()
 
 
@@ -1189,10 +1192,6 @@ func _deadline(id: StringName) -> String:
 
 func _open_computer() -> void:
 	_set_view(View.COMPUTER)
-	_computer.set_progress_blocked(session.clock.is_locked(), "Son las 04:00. Ve a dormir.")
-	if session.clock.is_locked():
-		_computer.clear_contract()
-		return
 	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	if active.is_empty():
 		_computer.clear_contract()
@@ -1210,11 +1209,6 @@ func _open_computer() -> void:
 		_refresh_computer()
 		_computer.set_session_active(true)
 		_help.show_help(&"step_03_contract_laptop")
-
-
-func _attempt_work(position: float) -> void:
-	if not session.clock.is_locked():
-		_vibecoding.attempt(position)
 
 
 func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:

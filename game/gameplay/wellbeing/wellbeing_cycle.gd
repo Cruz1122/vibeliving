@@ -3,7 +3,7 @@ extends RefCounted
 ## Normalizes the GDD's 0–100 values (OQ-26, OQ-32) for VitalsState.
 
 const SCROLLTOK_RAMP_SECONDS := 75.0
-const SCROLLTOK_MAX_TIME_SCALE := 1.5
+const SCROLLTOK_MAX_TIME_SCALE := 2.5
 
 var _vitals: VitalsState
 var _scrolltok_seconds := 0.0

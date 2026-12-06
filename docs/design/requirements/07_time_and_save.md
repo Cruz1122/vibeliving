@@ -30,8 +30,8 @@ This file lists the requirements for the world clock, the workday, the day chang
 
 - Status: Confirmed
 - Source: §2.3.1, Tabla 14, Tabla 19, Tabla 33, Tabla 43, §5.2, T06
-- Description: At 04:00 the clock freezes. The player can no longer generate work. The player cannot use distractions to advance the day. No minigame and no leisure acceleration passes the limit. Sleeping is the only way to resume.
-- Acceptance: T06. At 04:00 the clock stops, vibecoding adds no work, and ScrollTok and the WasteStation do not move the clock.
+- Description: At 04:00 the clock stays at 04:00 until the player sleeps. Sueño reaches its effective capacity. The player can continue an active vibecoding session or start a new one (#152).
+- Acceptance: T06, revised by #152. At 04:00 the clock stops, sueño reaches its capacity, vibecoding still adds work, and ScrollTok and the WasteStation do not move the clock.
 
 ### TIM-005 Sleeping ends the day
 
@@ -61,7 +61,7 @@ This file lists the requirements for the world clock, the workday, the day chang
 - Source: Tabla 19, §2.8, Tabla 30, Tabla 33
 - Description: ScrollTok and the WasteStation accelerate time. ScrollTok accelerates it progressively the longer the player stays. The acceleration respects contract deadlines and the 04:00 limit. The leisure multiplier is a balance value.
 - Acceptance: A contract whose deadline falls inside an accelerated ScrollTok session becomes late at its deadline hour.
-- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure): ScrollTok runs from x2 to x8 over 60 seconds. The WasteStation runs at a fixed x4. Provisional.
+- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure) records the leisure multipliers.
 
 ### TIM-009 Pause
 

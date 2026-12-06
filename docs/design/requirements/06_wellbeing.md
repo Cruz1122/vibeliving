@@ -132,7 +132,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: Tabla 17, §2.8, Tabla 19, §3.3.6
 - Description: The WasteStation is a console that the player buys at Ntronix. It offers a leisure activity with an effect similar to ScrollTok: it raises dopamina and accelerates time. The acceleration respects deadlines and the 04:00 limit.
 - Acceptance: A WasteStation session raises dopamina, advances the clock faster than normal, and stops at 04:00.
-- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure): ScrollTok runs from x2 to x8 over 60 seconds. The WasteStation runs at a fixed x4. Provisional.
+- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure) records the provisional WasteStation multiplier.
 
 ### WEL-018 Consumables
 
