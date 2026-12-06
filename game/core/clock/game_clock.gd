@@ -140,6 +140,14 @@ func get_minute() -> int:
 	return floori(seconds_into_hour / REAL_SECONDS_PER_GAME_HOUR * MINUTES_PER_HOUR)
 
 
+## Continuous wall-clock time as a float hour in [0.0, 24.0): 08:30 reads 8.5.
+## Consumers that animate something every frame (the sky, the sun) read this so
+## the look moves between hour_changed signals. The integer getters stay the
+## reading for the HUD and the contract; this is derived from the same state.
+func get_hour_float() -> float:
+	return fposmod(WAKE_HOUR + _elapsed / REAL_SECONDS_PER_GAME_HOUR, float(HOURS_PER_DAY))
+
+
 func is_locked() -> bool:
 	return _elapsed >= REAL_SECONDS_PER_DAY
 

@@ -12,6 +12,7 @@ const TOOL_IV: StringName = &"iv"
 const TOOL_UNKNOWN: StringName = &"vi"
 const STATION: StringName = &"station_desk"
 const CONTRACT_ID: StringName = &"contract_intro"
+const CONTRACT_OTHER: StringName = &"contract_other"
 
 const EXIT_SUCCESS_CODE: int = 0
 const EXIT_FAILURE_CODE: int = 1
@@ -94,7 +95,7 @@ func _initialize() -> void:
 	_test_miss_applies_penalties()
 	_test_completion_closes_session()
 	_test_leaving_preserves_state()
-	_test_duplicate_crossing_counts_once()
+	_test_multiple_attempts_in_one_crossing()
 	_test_zone_bounds_and_edges()
 	_test_stress_shrinks_zone()
 	_test_invalid_attempts()
@@ -105,6 +106,12 @@ func _initialize() -> void:
 	_test_streak_award_repeats()
 	_test_attributes_scale_hit_work()
 	_test_streak_is_disabled_by_default()
+	_test_hits_speed_up_the_sweep_with_clamp()
+	_test_hits_shrink_the_zone_with_clamp()
+	_test_miss_keeps_the_ramp()
+	_test_streak_award_keeps_the_ramp()
+	_test_ramp_persists_for_the_contract()
+	_test_base_zone_below_floor_never_widens()
 
 	if _failures == 0:
 		print("PASS test_vibecoding_session")
@@ -117,6 +124,10 @@ func _config() -> Dictionary:
 	return {
 		"zone_ratio": 0.2,
 		"min_zone_ratio": 0.08,
+		"base_crossing_seconds": 2.0,
+		"speed_factor": 0.9,
+		"min_crossing_seconds": 0.7,
+		"zone_shrink_factor": 0.85,
 		"hit_work_units": 1.0,
 		"tool_factors": {
 			&"contingency": 0.5,
@@ -186,6 +197,39 @@ func _test_config_validation() -> void:
 		"a zero minimum zone ratio is rejected"
 	)
 	_check(
+		not VibecodingSessionScript.new(_config_with("base_crossing_seconds", 0.0)).is_configured(),
+		"a zero base crossing time is rejected"
+	)
+	_check(
+		not VibecodingSessionScript.new(_config_with("speed_factor", 0.0)).is_configured(),
+		"a zero speed factor is rejected"
+	)
+	_check(
+		not VibecodingSessionScript.new(_config_with("speed_factor", 1.5)).is_configured(),
+		"a speed factor above one is rejected"
+	)
+	_check(
+		not VibecodingSessionScript.new(_config_with("min_crossing_seconds", 0.0)).is_configured(),
+		"a zero minimum crossing time is rejected"
+	)
+	_check(
+		not VibecodingSessionScript.new(_config_with("min_crossing_seconds", 3.0)).is_configured(),
+		"a minimum crossing time above the base is rejected"
+	)
+	_check(
+		not VibecodingSessionScript.new(_config_with("zone_shrink_factor", 0.0)).is_configured(),
+		"a zero zone shrink factor is rejected"
+	)
+	_check(
+		not VibecodingSessionScript.new(_config_with("zone_shrink_factor", 1.5)).is_configured(),
+		"a zone shrink factor above one is rejected"
+	)
+	for key: String in ["base_crossing_seconds", "speed_factor", "min_crossing_seconds", "zone_shrink_factor"]:
+		_check(
+			not VibecodingSessionScript.new(_config_without(key)).is_configured(),
+			"a config without %s is rejected" % key
+		)
+	_check(
 		not VibecodingSessionScript.new(_config_with("hit_work_units", 0.0)).is_configured(),
 		"zero work per hit is rejected"
 	)
@@ -210,6 +254,12 @@ func _test_config_validation() -> void:
 func _config_with(key: String, value: Variant) -> Dictionary:
 	var config: Dictionary = _config()
 	config[key] = value
+	return config
+
+
+func _config_without(key: String) -> Dictionary:
+	var config: Dictionary = _config()
+	config.erase(key)
 	return config
 
 
@@ -348,32 +398,34 @@ func _test_leaving_preserves_state() -> void:
 	_check(not session.finish(), "leaving twice is rejected")
 
 
-func _test_duplicate_crossing_counts_once() -> void:
-	var contract: StubContract = StubContract.new(10.0)
+func _test_multiple_attempts_in_one_crossing() -> void:
+	var contract: StubContract = StubContract.new(100.0)
 	var session: VibecodingSession = _new_session()
 	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
 
 	_check(session.attempt(0.5, 1), "the first attempt of a crossing resolves")
-	_check(not session.attempt(0.5, 1), "a second Enter in the same crossing is rejected")
-	_check(not session.attempt(0.2, 1), "a miss in the same crossing is also rejected")
-	_check(_attempts.size() == 1, "the crossing counts as one attempt")
-	_check(is_equal_approx(contract.work_done, 1.0), "the duplicate Enter adds no work")
-	_check(is_equal_approx(contract.quality, 80.0), "the duplicate Enter applies no penalty")
+	_check(session.attempt(0.5, 1), "a second Enter in the same crossing resolves")
+	_check(session.attempt(0.5, 1), "a third Enter in the same crossing also resolves")
+	_check(_attempts.size() == 3, "every Enter of the crossing is reported")
+	_check(is_equal_approx(contract.work_done, 3.0), "each Enter of the crossing adds work")
+	_check(session.get_streak() == 3, "every hit of the crossing grows the streak")
 
-	_check(session.attempt(0.0, 2), "a new crossing resolves as a miss")
-	_check(_attempts.size() == 2, "the new crossing resolves")
+	_check(session.attempt(0.0, 1), "a miss in the same crossing resolves too")
+	_check(_attempts.size() == 4 and _attempts[3][0] == false, "the miss is reported")
+	_check(is_equal_approx(contract.quality, 79.5), "the miss applies its penalty once")
 
-	var legacy: StubContract = StubContract.new(10.0)
+	var legacy: StubContract = StubContract.new(100.0)
 	var legacy_session: VibecodingSession = _new_session()
 	legacy_session.start(CONTRACT_ID, STATION, legacy, TOOL_I, 1)
 	_check(legacy_session.attempt(0.5), "an attempt without a crossing id resolves")
 	_check(legacy_session.attempt(0.5), "a second attempt without a crossing id also resolves")
-	_check(_attempts.size() == 2, "callers without a sweep id keep the view's own limit")
+	_check(_attempts.size() == 2, "callers without a sweep id are not limited either")
 
 
 func _test_zone_bounds_and_edges() -> void:
 	var contract: StubContract = StubContract.new(100.0)
-	var session: VibecodingSession = _new_session()
+	# A flat ramp keeps the width fixed, so this test stays about the edges.
+	var session: VibecodingSession = _new_session({"speed_factor": 1.0, "zone_shrink_factor": 1.0})
 	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
 
 	_check(session.get_zone_bounds() == Vector2(0.4, 0.6), "the default zone is centred and 20% wide")
@@ -515,6 +567,109 @@ func _test_streak_is_disabled_by_default() -> void:
 	_check(session.get_streak() == 3, "hits still count when no threshold is configured")
 	_check(_streak_events.is_empty(), "no streak award without a configured threshold")
 	_check(_vitals.dopamine_deltas.is_empty(), "no dopamine without a configured threshold")
+
+
+func _test_hits_speed_up_the_sweep_with_clamp() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session()
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+
+	_check(is_equal_approx(session.get_crossing_seconds(), 2.0), "a fresh session sweeps in 2 s")
+	_check(session.attempt(0.5), "the first hit resolves")
+	_check(is_equal_approx(session.get_crossing_seconds(), 1.8), "a hit applies the speed factor")
+	var previous: float = session.get_crossing_seconds()
+	for i in 20:
+		_check(session.attempt(0.5), "hit %d resolves" % (i + 2))
+		var now: float = session.get_crossing_seconds()
+		_check(now <= previous, "hit %d never slows the sweep down (%.4f > %.4f)" % [i + 2, now, previous])
+		_check(now > 0.0, "hit %d keeps a positive sweep time" % (i + 2))
+		previous = now
+	_check(is_equal_approx(session.get_crossing_seconds(), 0.7), "the sweep stops at the minimum crossing time")
+
+
+func _test_hits_shrink_the_zone_with_clamp() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session()
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2), "a fresh session keeps the base zone")
+	_check(session.attempt(0.5), "the first hit resolves")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.17), "a hit applies the shrink factor")
+	_check(session.attempt(0.5), "the second hit resolves")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.1445), "each hit narrows the zone again")
+	var previous: float = session.get_effective_zone_ratio()
+	for i in 20:
+		_check(session.attempt(0.5), "hit %d resolves" % (i + 3))
+		var now: float = session.get_effective_zone_ratio()
+		_check(now <= previous, "hit %d never widens the zone (%.4f > %.4f)" % [i + 3, now, previous])
+		previous = now
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "the zone stops at the minimum zone ratio")
+	var bounds: Vector2 = session.get_zone_bounds()
+	_check(is_equal_approx(bounds.y - bounds.x, 0.08), "the clamped bounds match the clamped ratio")
+	_check(session.attempt(0.46), "the clamped lower edge is still a hit")
+
+
+func _test_miss_keeps_the_ramp() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session()
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+
+	session.attempt(0.5)
+	var speed: float = session.get_crossing_seconds()
+	var width: float = session.get_effective_zone_ratio()
+	_check(session.attempt(0.0), "an attempt outside the zone is accepted")
+	_check(session.get_streak() == 0, "the miss resets the streak")
+	_check(is_equal_approx(contract.quality, 79.5), "the miss keeps the existing quality penalty")
+	_check(_vitals.stress_deltas == [0.02], "the miss keeps the existing stress penalty")
+	_check(is_equal_approx(session.get_crossing_seconds(), speed), "the miss does not slow the sweep back down")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), width), "the miss does not widen the zone back")
+	_check(session.attempt(0.5), "the next hit resolves")
+	_check(session.get_crossing_seconds() < speed, "the ramp continues from where the miss left it")
+	_check(session.get_effective_zone_ratio() < width, "the zone keeps narrowing after the miss")
+
+
+func _test_streak_award_keeps_the_ramp() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session({
+		"streak_threshold": 2,
+		"streak_dopamine_bonus": 4.0,
+	})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+
+	session.attempt(0.5)
+	session.attempt(0.5)
+	_check(session.get_streak() == 0, "the award restarts the streak")
+	_check(is_equal_approx(session.get_crossing_seconds(), 1.62), "the award itself does not reset the speed ramp")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.1445), "the award itself does not reset the zone ramp")
+
+
+func _test_ramp_persists_for_the_contract() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session()
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+
+	session.attempt(0.5)
+	session.attempt(0.5)
+	var speed: float = session.get_crossing_seconds()
+	var width: float = session.get_effective_zone_ratio()
+	_check(session.finish(), "the session can be left")
+	_check(session.get_crossing_seconds() < 2.0 and session.get_effective_zone_ratio() < 0.2, "leaving keeps the ramp state")
+	_check(session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1), "the same contract can be reopened")
+	_check(is_equal_approx(session.get_crossing_seconds(), speed), "returning to the contract keeps the speed ramp")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), width), "returning to the contract keeps the zone ramp")
+	_check(session.finish(), "the session can be left again")
+	_check(session.start(CONTRACT_OTHER, STATION, contract, TOOL_I, 1), "another contract starts")
+	_check(is_equal_approx(session.get_crossing_seconds(), 2.0), "a different contract resets the speed ramp")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2), "a different contract resets the zone ramp")
+
+
+func _test_base_zone_below_floor_never_widens() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session({"zone_ratio": 0.05})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "a base zone below the floor starts at the floor")
+	_check(session.attempt(0.5), "the first hit resolves")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "the first hit never widens the zone")
 
 
 func _check(condition: bool, label: String) -> void:

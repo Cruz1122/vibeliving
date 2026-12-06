@@ -1,0 +1,477 @@
+extends Control
+## In-game HUD chrome for the five WasteStation cartridges (#188, R4).
+##
+## The game state still lives in the 3D games; this Control only paints each
+## cabinet's own frame and places Title, Status, Score, Hint and Exit differently.
+## Positions, alignment, typography and frame geometry change per cartridge, so the
+## five sessions do not look like one template.
+##
+## Node names are part of the screen's public tree: tests and the screen look for
+## Title, Status, Score, Hint and Exit.
+
+signal exit_pressed()
+
+const Cabinet = preload("res://game/presentation/hud/arcade/arcade_cabinet.gd")
+const Art = preload("res://game/presentation/hud/arcade/arcade_art.gd")
+const DESIGN := Vector2(1280, 720)
+
+var title_label: Label
+var status_label: Label
+var score_label: Label
+var hint_label: Label
+var exit_button: Button
+
+var _cartridge: int = 0
+# Design font sizes for the current cabinet. _fit_labels() shrinks a label from
+# its design size when the live text would not fit its frame (960x540 TV mode).
+var _title_base: int = 0
+var _status_base: int = 0
+var _score_base: int = 0
+var _hint_base: int = 0
+var _exit_base: int = 0
+var _fit_rects: Dictionary = {}
+var _fit_scale: float = 1.0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resized.connect(_layout)
+	title_label = _label("Title", HORIZONTAL_ALIGNMENT_LEFT)
+	status_label = _label("Status", HORIZONTAL_ALIGNMENT_LEFT)
+	score_label = _label("Score", HORIZONTAL_ALIGNMENT_RIGHT)
+	hint_label = _label("Hint", HORIZONTAL_ALIGNMENT_CENTER)
+	exit_button = _button()
+	exit_button.pressed.connect(func() -> void: exit_pressed.emit())
+	set_cartridge(0)
+
+
+func _label(node_name: String, alignment: HorizontalAlignment) -> Label:
+	var label := Label.new()
+	label.name = node_name
+	label.horizontal_alignment = alignment
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.clip_text = true
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(label)
+	return label
+
+
+func _button() -> Button:
+	var button := Button.new()
+	button.name = "Exit"
+	button.text = "Salir"
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(button)
+	return button
+
+
+# --- Public API -------------------------------------------------------------------
+
+func set_cartridge(index: int) -> void:
+	_cartridge = clampi(index, 0, Cabinet.count() - 1)
+	title_label.text = Cabinet.styled_title(_cartridge)
+	_apply_skin()
+	_layout()
+	queue_redraw()
+
+
+func set_texts(title: String, status: String, score: String, hint: String) -> void:
+	title_label.text = title
+	status_label.text = status
+	score_label.text = score
+	hint_label.text = hint
+	_fit_labels()
+
+
+func get_cartridge() -> int:
+	return _cartridge
+
+
+func get_layout_id() -> StringName:
+	return Cabinet.style(_cartridge).hud_layout
+
+
+func get_frame_id() -> StringName:
+	return Cabinet.style(_cartridge).frame
+
+
+func _apply_skin() -> void:
+	var data := Cabinet.style(_cartridge)
+	Cabinet.style_label(title_label, _cartridge, int(data.title_size), &"title", data.text)
+	Cabinet.style_label(status_label, _cartridge, maxi(int(data.body_size) - 2, 12), &"body", data.accent)
+	var score_size := int(data.body_size) + (-4 if _cartridge == 3 else (-3 if _cartridge == 2 else 8))
+	Cabinet.style_label(score_label, _cartridge, maxi(score_size, 14), &"score", data.accent2)
+	Cabinet.style_label(hint_label, _cartridge, maxi(int(data.body_size) - 2, 12), &"body", data.muted)
+	var primary_color: Color = data.text
+	match _cartridge:
+		0:
+			status_label.add_theme_color_override(&"font_color", data.muted)
+			score_label.add_theme_color_override(&"font_color", data.ink)
+			hint_label.add_theme_color_override(&"font_color", data.text)
+			primary_color = data.ink
+		1:
+			title_label.add_theme_color_override(&"font_color", data.accent)
+			score_label.add_theme_color_override(&"font_color", data.accent2)
+		2:
+			title_label.add_theme_color_override(&"font_color", data.text)
+			score_label.add_theme_color_override(&"font_color", data.accent)
+			primary_color = data.accent
+		3:
+			title_label.add_theme_color_override(&"font_color", data.text)
+			status_label.add_theme_color_override(&"font_color", data.muted)
+			hint_label.add_theme_color_override(&"font_color", data.muted)
+		_:
+			title_label.add_theme_color_override(&"font_color", data.accent)
+			status_label.add_theme_color_override(&"font_color", data.muted)
+			hint_label.add_theme_color_override(&"font_color", data.accent2)
+			primary_color = data.text
+	var hover: Color = data.accent2
+	var base: Color = data.panel
+	var border: Color = data.accent
+	var radius := 0
+	var draw_center := true
+	match _cartridge:
+		0:
+			base = data.text
+			border = data.accent2
+			hover = data.accent
+			radius = 18
+		1:
+			base = Color(data.accent, 0.10)
+			hover = Color(data.accent, 0.25)
+		2:
+			base = Color(data.panel, 0.55)
+			hover = Color(data.accent2, 0.25)
+			radius = 20
+		3:
+			base = Color(data.panel, 0.0)
+			hover = Color(data.muted, 0.12)
+			border = data.muted
+			draw_center = false
+		_:
+			# Corporate hell: opaque red seal, square, hazard border.
+			base = data.accent2
+			hover = data.accent
+			border = data.accent
+			radius = 0
+	for state in [&"normal", &"hover", &"pressed"]:
+		var box := StyleBoxFlat.new()
+		box.draw_center = draw_center if state == &"normal" else true
+		box.bg_color = base if state == &"normal" else hover
+		box.border_color = border
+		box.set_border_width_all(0)
+		if _cartridge == 0:
+			box.set_border_width_all(2)
+		elif _cartridge == 3:
+			box.border_width_bottom = 1
+		else:
+			box.set_border_width_all(1)
+		box.set_corner_radius_all(radius)
+		box.skew = Vector2(0.16, 0) if _cartridge == 1 else Vector2.ZERO
+		box.content_margin_left = 14
+		box.content_margin_right = 14
+		exit_button.add_theme_stylebox_override(state, box)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = data.accent2
+	focus.set_border_width_all(2)
+	focus.set_corner_radius_all(radius)
+	exit_button.add_theme_stylebox_override(&"focus", focus)
+	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
+		exit_button.add_theme_color_override(color_name, primary_color if _cartridge != 3 else data.accent2)
+	exit_button.add_theme_font_override(&"font", Cabinet.font(_cartridge, &"body"))
+	exit_button.add_theme_font_size_override(&"font_size", maxi(int(data.body_size) - 4, 10))
+
+
+func get_design_scale() -> float:
+	if size.x <= 0.0 or size.y <= 0.0:
+		return 1.0
+	return minf(size.x / DESIGN.x, size.y / DESIGN.y)
+
+
+func get_design_offset() -> Vector2:
+	return (size - DESIGN * get_design_scale()) * 0.5
+
+
+func _layout() -> void:
+	var data := Cabinet.style(_cartridge)
+	var s := get_design_scale()
+	if s <= 0.0:
+		return
+	_title_base = maxi(int(float(data.title_size) * s), 12)
+	_status_base = maxi(int(float(data.body_size - 2) * s), 10)
+	_score_base = maxi(int(float(data.body_size + (-4 if _cartridge == 3 else (-3 if _cartridge == 2 else 8))) * s), 12)
+	_hint_base = maxi(int(float(data.body_size - (5 if _cartridge == 3 else 2)) * s), 10)
+	if _cartridge == 4:
+		_hint_base = maxi(int(15.0 * s), 10)
+	_exit_base = maxi(int(float(data.body_size - 4) * s), 9)
+	_fit_rects = _design_rects()
+	_fit_scale = s
+	# Apply the scaled design sizes before placing. Otherwise the first placement
+	# uses the unscaled sizes left by _apply_skin(), grows every control to the
+	# larger minimum, and only a later resize gets it back: the title then sat on
+	# the status line and Órbita's Exit pill left the 960x540 frame.
+	_apply_scaled_sizes()
+	_place_controls(_fit_rects, s)
+	_fit_labels()
+	# Second placement with the fitted sizes: a long status no longer keeps the
+	# label at the width its design-size minimum forced on the first pass.
+	_place_controls(_fit_rects, s)
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _cartridge >= 2 else HORIZONTAL_ALIGNMENT_LEFT
+
+
+func _apply_scaled_sizes() -> void:
+	title_label.add_theme_font_size_override(&"font_size", _title_base)
+	status_label.add_theme_font_size_override(&"font_size", _status_base)
+	score_label.add_theme_font_size_override(&"font_size", _score_base)
+	hint_label.add_theme_font_size_override(&"font_size", _hint_base)
+	exit_button.add_theme_font_size_override(&"font_size", _exit_base)
+
+
+## Design-space frames, one per cabinet. The Fog title's glyphs reach below its
+## 38 px frame, so its status band sits at y=96 instead of y=66 to keep both
+## lines readable.
+func _design_rects() -> Dictionary:
+	match _cartridge:
+		0:
+			return {
+				&"title": Rect2(48, 42, 540, 62),
+				&"status": Rect2(54, 104, 560, 34),
+				&"score": Rect2(748, 34, 470, 54),
+				&"hint": Rect2(220, 646, 840, 44),
+				&"exit": Rect2(1156, 642, 72, 46),
+			}
+		1:
+			return {
+				&"title": Rect2(34, 22, 600, 58),
+				&"status": Rect2(36, 86, 320, 34),
+				# The live wave line is long: it owns the top strip to the Exit button.
+				&"score": Rect2(360, 86, 860, 34),
+				&"hint": Rect2(34, 660, 940, 36),
+				&"exit": Rect2(1152, 24, 92, 44),
+			}
+		2:
+			return {
+				&"title": Rect2(340, 22, 600, 46),
+				&"status": Rect2(340, 72, 600, 30),
+				&"score": Rect2(240, 116, 1000, 36),
+				# Bottom-right corner, clear of the score line in the top strip.
+				&"hint": Rect2(540, 652, 700, 34),
+				&"exit": Rect2(1178, 24, 66, 40),
+			}
+		3:
+			return {
+				&"title": Rect2(392, 24, 496, 38),
+				&"status": Rect2(392, 96, 496, 28),
+				&"score": Rect2(840, 648, 400, 34),
+				&"hint": Rect2(140, 650, 700, 34),
+				&"exit": Rect2(1158, 22, 84, 38),
+			}
+		_:
+			# The Doom HUD lives inside the viewport and owns the top-left room
+			# readout, the top-right counters and the whole bottom bar. The generic
+			# chrome sits in the empty top-centre band, between those columns.
+			return {
+				&"title": Rect2(392, 0, 560, 58),
+				&"status": Rect2(392, 62, 430, 20),
+				&"score": Rect2(392, 62, 430, 20),
+				&"hint": Rect2(392, 64, 540, 22),
+				&"exit": Rect2(1020, 4, 100, 32),
+			}
+
+
+func _place_controls(rects: Dictionary, s: float) -> void:
+	_place(title_label, rects[&"title"], s)
+	_place(status_label, rects[&"status"], s)
+	_place(score_label, rects[&"score"], s)
+	_place(hint_label, rects[&"hint"], s)
+	_place(exit_button, rects[&"exit"], s)
+
+
+## Restores every scaled design size and shrinks the labels whose live text would
+## be clipped. Widths are the intended design frames, not the possibly grown
+## Control.size, so a long status cannot keep a label oversized.
+func _fit_labels() -> void:
+	_fit_label(title_label, _title_base, _intended_width(&"title", title_label))
+	_fit_label(status_label, _status_base, _intended_width(&"status", status_label))
+	_fit_label(score_label, _score_base, _intended_width(&"score", score_label))
+	_fit_label(hint_label, _hint_base, _intended_width(&"hint", hint_label))
+	# "Salir" is short. Let the button keep the intrinsic width its stylebox
+	# needs; the screen-edge test guards that it stays inside the TV.
+	_fit_label(exit_button, _exit_base, exit_button.size.x)
+
+
+func _intended_width(key: StringName, control: Control) -> float:
+	if _fit_rects.has(key) and _fit_scale > 0.0:
+		return (_fit_rects[key] as Rect2).size.x * _fit_scale
+	return control.size.x
+
+
+func _fit_label(label: Control, max_size: int, available_width: float) -> void:
+	if max_size <= 0:
+		return
+	var text := str(label.get("text"))
+	if text.is_empty():
+		if label.get_theme_font_size(&"font_size") != max_size:
+			label.add_theme_font_size_override(&"font_size", max_size)
+		return
+	var font := label.get_theme_font(&"font")
+	if font == null or available_width <= 1.0:
+		return
+	var fitted := max_size
+	while fitted > 9 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			fitted).x > available_width:
+		fitted -= 1
+	if label.get_theme_font_size(&"font_size") != fitted:
+		label.add_theme_font_size_override(&"font_size", fitted)
+
+
+func _place(control: Control, rect: Rect2, s: float) -> void:
+	var origin := get_design_offset()
+	if control is Label:
+		# Clear the old minimum before shrinking: a wider previous cabinet must not
+		# keep the label at its old size (that is how titles got clipped).
+		(control as Label).custom_minimum_size = Vector2.ZERO
+	control.position = origin + rect.position * s
+	control.size = rect.size * s
+	if control is Label:
+		(control as Label).custom_minimum_size = rect.size * s
+
+
+# --- Drawing ----------------------------------------------------------------------
+
+func _draw() -> void:
+	var data := Cabinet.style(_cartridge)
+	var s := get_design_scale()
+	if s <= 0.0:
+		return
+	draw_set_transform(get_design_offset(), 0, Vector2(s, s))
+	match _cartridge:
+		0:
+			_draw_taco(data)
+		1:
+			_draw_pulse(data)
+		2:
+			_draw_orbit(data)
+		3:
+			_draw_fog(data)
+		_:
+			_draw_doom(data)
+
+
+func _draw_taco(data: Dictionary) -> void:
+	# Awning at the top, checker band at the bottom and a paper ticket for the score.
+	for i in 20:
+		var color: Color = data.accent if i % 2 == 0 else data.accent2
+		draw_rect(Rect2(i * 64, 0, 64, 14), color)
+		draw_circle(Vector2(i * 64 + 32, 14), 20.0, color, true, -1.0, true)
+	draw_line(Vector2(0, 36), Vector2(1280, 36), Color(data.ink, 0.35), 2.0)
+	draw_rect(Rect2(732, 20, 500, 88), Color(data.ink, 0.35))
+	draw_rect(Rect2(726, 14, 500, 88), Color(1.0, 0.945, 0.808, 0.96))
+	draw_rect(Rect2(732, 20, 488, 76), Color(data.accent2, 0.7), false, 2.0)
+	for i in 7:
+		draw_circle(Vector2(882 + i * 58, 20), 5.0, data.accent2, true, -1.0, true)
+	draw_line(Vector2(742, 92), Vector2(1214, 92), Color(data.ink, 0.2), 1.0)
+	for i in 18:
+		draw_line(Vector2(28, 380.0 + float(i) * 12.0), Vector2(250, 384.0 + float(i) * 12.0),
+			Color(data.text, 0.05), 1.0)
+	draw_rect(Rect2(0, 686, 1280, 34), Color(data.ink, 0.55))
+	for row in 2:
+		for col in 22:
+			if (row + col) % 2 == 0:
+				draw_rect(Rect2(col * 58, 690 + row * 16, 58, 16), Color(data.text, 0.24))
+	draw_rect(Rect2(212, 638, 856, 50), Color(data.bg, 0.72))
+	draw_rect(Rect2(212, 638, 856, 50), Color(data.accent, 0.35), false, 1.0)
+	# Chili pepper seal.
+	draw_circle(Vector2(58, 180), 24.0, Color(data.accent2, 0.9), true, -1.0, true)
+	draw_colored_polygon(PackedVector2Array([Vector2(50, 168), Vector2(62, 160), Vector2(70, 170),
+		Vector2(62, 192), Vector2(54, 180)]), data.ink)
+	draw_line(Vector2(64, 160), Vector2(70, 152), data.accent, 3.0)
+
+
+func _draw_pulse(data: Dictionary) -> void:
+	draw_rect(Rect2(0, 0, 1280, 132), Color(data.panel, 0.72))
+	draw_line(Vector2(0, 132), Vector2(1280, 132), data.accent, 2.0)
+	draw_line(Vector2(0, 136), Vector2(1280, 136), Color(data.accent, 0.25), 1.0)
+	_bracket(Vector2(16, 150), Vector2(1, 1), data.accent)
+	_bracket(Vector2(1264, 150), Vector2(-1, 1), data.accent)
+	_bracket(Vector2(16, 652), Vector2(1, -1), data.accent)
+	_bracket(Vector2(1264, 652), Vector2(-1, -1), data.accent)
+	var wave := PackedVector2Array()
+	for i in 64:
+		wave.append(Vector2(float(i) * 20.0, 116.0 + sin(float(i) * 0.8) * 7.0))
+	draw_polyline(wave, Color(data.accent, 0.35), 1.0, true)
+	for i in 45:
+		draw_line(Vector2(0, float(i) * 16.0), Vector2(1280, float(i) * 16.0), Color(0.0, 0.0, 0.0, 0.10), 1.0)
+	for i in 4:
+		draw_rect(Rect2(20 + i * 24, 676, 16, 8), Color(data.accent, 0.8 if i < 3 else 0.3))
+	draw_line(Vector2(0, 700), Vector2(1280, 700), Color(data.accent, 0.35), 1.0)
+	draw_arc(Vector2(900, 300), 210.0, -0.5, 1.6, 40, Color(data.accent, 0.05), 2.0, true)
+
+
+func _draw_orbit(data: Dictionary) -> void:
+	for i in 24:
+		var x := fmod(float(i) * 241.0 + 33.0, 1280.0)
+		var y := fmod(float(i) * 131.0 + 57.0, 720.0)
+		draw_circle(Vector2(x, y), 1.0 + float(i % 3) * 0.5, Color(data.text, 0.32), true, -1.0, true)
+	draw_arc(Vector2(640, -190), 300.0, 0.35, PI - 0.35, 64, Color(data.accent, 0.22), 1.0, true)
+	draw_arc(Vector2(640, -230), 360.0, 0.5, PI - 0.5, 64, Color(data.accent2, 0.14), 1.0, true)
+	for i in 13:
+		var y := 150.0 + float(i) * 34.0
+		draw_line(Vector2(14, y), Vector2(14 + (6 if i % 2 == 0 else 3), y), Color(data.accent, 0.3), 1.0)
+		draw_line(Vector2(1266, y), Vector2(1266 - (6 if i % 2 == 0 else 3), y), Color(data.accent, 0.3), 1.0)
+	draw_line(Vector2(596, 700), Vector2(684, 700), Color(data.accent, 0.35), 1.0)
+	draw_arc(Vector2(96, 670), 54.0, -0.4, 2.2, 32, Color(data.accent, 0.18), 1.0, true)
+
+
+func _draw_fog(data: Dictionary) -> void:
+	Art.horizontal_band(self, Rect2(0, 0, 1280, 90), Color(data.muted, 0.10), 14)
+	Art.horizontal_band(self, Rect2(0, 630, 1280, 90), Color(data.muted, 0.10), 14)
+	for i in 12:
+		var shade := Color(data.ink, 0.10 + float(i) * 0.018)
+		draw_rect(Rect2(0, float(i) * 60, 26, 64), shade)
+		draw_rect(Rect2(1254, float(i) * 60, 26, 64), shade)
+	for x in [38.0, 92.0, 1192.0, 1244.0]:
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 8, 720), Vector2(x - 4, 380), Vector2(x + 4, 380), Vector2(x + 8, 720)]),
+			Color(data.ink, 0.55))
+		draw_line(Vector2(x, 460), Vector2(x - 24, 410), Color(data.ink, 0.45), 3.0)
+	draw_circle(Vector2(1136, 96), 40.0, Color(data.accent2, 0.06), true, -1.0, true)
+	draw_circle(Vector2(1136, 96), 20.0, Color(data.accent2, 0.10), true, -1.0, true)
+	draw_circle(Vector2(1136, 96), 6.0, Color(data.accent2, 0.5), true, -1.0, true)
+	draw_line(Vector2(0, 700), Vector2(1280, 700), Color(data.muted, 0.18), 1.0)
+	for i in 8:
+		draw_dashed_line(Vector2(620.0 - float(i) * 10.0, 700), Vector2(620.0 - float(i) * 10.0, 662.0),
+			Color(data.text, 0.12), 1.0, 6.0, true, true)
+
+
+## Corporate hell chrome: a thin hazard rule and scanner ticks around the
+## diegetic Doom HUD, never a second status bar.
+func _draw_doom(data: Dictionary) -> void:
+	for i in 24:
+		var color: Color = data.accent if i % 2 == 0 else data.ink
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(float(i) * 54.0, 0), Vector2(float(i) * 54.0 + 30.0, 0),
+			Vector2(float(i) * 54.0 + 22.0, 10.0), Vector2(float(i) * 54.0 - 8.0, 10.0),
+		]), color)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(float(i) * 54.0, 710), Vector2(float(i) * 54.0 + 30.0, 710),
+			Vector2(float(i) * 54.0 + 22.0, 720), Vector2(float(i) * 54.0 - 8.0, 720),
+		]), color)
+	draw_rect(Rect2(384, 0, 568, 90), Color(data.ink, 0.72))
+	draw_rect(Rect2(384, 0, 568, 90), Color(data.accent2, 0.55), false, 1.0)
+	for i in 5:
+		draw_rect(Rect2(48 + i * 18, 690, 10, 4), Color(data.accent, 0.7))
+		draw_rect(Rect2(1222 - i * 18, 690, 10, 4), Color(data.accent2, 0.7))
+	for i in 9:
+		draw_line(Vector2(18, 90.0 + float(i) * 64.0), Vector2(28, 90.0 + float(i) * 64.0),
+			Color(data.accent, 0.25), 1.0)
+		draw_line(Vector2(1252, 90.0 + float(i) * 64.0), Vector2(1262, 90.0 + float(i) * 64.0),
+			Color(data.accent, 0.25), 1.0)
+	draw_circle(Vector2(1264, 66), 8.0, Color(data.accent2, 0.5), true, -1.0, true)
+
+
+func _bracket(corner: Vector2, direction: Vector2, color: Color) -> void:
+	draw_line(corner, corner + Vector2(26 * direction.x, 0), color, 2.0)
+	draw_line(corner, corner + Vector2(0, 26 * direction.y), color, 2.0)

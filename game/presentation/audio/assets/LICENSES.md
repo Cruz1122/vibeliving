@@ -48,8 +48,8 @@ Formato: WAV PCM de 16 bits, mono, 22 050 Hz. Godot los importa con compresión 
 
 | Archivo | Qué es | Origen | Script | Fecha | Licencia |
 |---|---|---|---|---|---|
-| `ambience/amb_home.wav` | Casa: nevera, cuarto, reloj, un carro lejos | Sintetizado por script propio | `make_sounds.py` (`amb_home`) | 2026-12-02 | Del proyecto |
-| `ambience/amb_street.wav` | Calle: tráfico, dos carros, pito lejano, pájaros | Sintetizado por script propio | `make_sounds.py` (`amb_street`) | 2026-12-02 | Del proyecto |
+| `ambience/amb_home.wav` | Casa: nevera y reloj | Sintetizado por script propio | `make_sounds.py` (`amb_home`) | 2026-12-02 | Del proyecto |
+| `ambience/amb_street.wav` | Calle: tráfico lejano y pájaros | Sintetizado por script propio | `make_sounds.py` (`amb_street`) | 2026-12-02 | Del proyecto |
 | `ambience/amb_office.wav` | Oficina: aire acondicionado y luces | Sintetizado por script propio | `make_sounds.py` (`amb_office`) | 2026-12-02 | Del proyecto |
 | `ambience/amb_keys_a.wav`, `ambience/amb_keys_b.wav` | Teclados (dos capas según empleados) | Sintetizado por script propio | `make_sounds.py` (`amb_keys`) | 2026-12-02 | Del proyecto |
 | `ambience/amb_fan.wav` | Computadores: ventiladores | Sintetizado por script propio | `make_sounds.py` (`amb_fan`) | 2026-12-02 | Del proyecto |

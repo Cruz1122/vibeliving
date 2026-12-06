@@ -7,6 +7,11 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
 ## Border width of buttons, panels and tracks, in pixels.
 const BORDER := 2
+const SECONDARY_FILL: Dictionary[StringName, Color] = {
+	&"normal": Palette.PANEL_BORDER,
+	&"hover": Color(0.327, 0.300, 0.386),
+	&"pressed": Palette.OUTLINE,
+}
 
 
 ## Thin light ring drawn around the selected control.
@@ -33,8 +38,13 @@ static func thin(box: StyleBox) -> StyleBox:
 
 ## Gives [param button] thin borders and the light focus ring. Returns the
 ## thinned "normal" and "hover" boxes, in that order.
-static func soften_button(button: Button) -> Array[StyleBox]:
+static func soften_button(button: Button, secondary: bool = false) -> Array[StyleBox]:
 	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
-		button.add_theme_stylebox_override(state, thin(button.get_theme_stylebox(state)))
+		var style := thin(button.get_theme_stylebox(state))
+		if secondary and style is StyleBoxFlat and SECONDARY_FILL.has(state):
+			var box := style as StyleBoxFlat
+			box.bg_color = SECONDARY_FILL[state]
+			box.border_color = Palette.PANEL_BORDER.lightened(0.22)
+		button.add_theme_stylebox_override(state, style)
 	button.add_theme_stylebox_override(&"focus", focus_ring())
 	return [button.get_theme_stylebox(&"normal"), button.get_theme_stylebox(&"hover")]
