@@ -1,4 +1,4 @@
-# Cinemáticas (R4-31 #139, R4-43 #183)
+# Cinemáticas (R4-31 #139, R4-43 #183, #184)
 
 Secuencia final del juego: **noticiero ficticio de Admiria (S10) → montaje con subtítulos, de la oficina parada al protagonista con delantal en el D2 (S11) → créditos** con los cinco integrantes y el aviso de ficción. Solo **muestra** el guion que recibe y avisa cuándo empieza y termina; R1 decide qué hacer (bloquear al jugador, volver al menú de título, marcar la partida como terminada).
 
@@ -8,7 +8,7 @@ GDD 1.1.0: §3.2.1, §3.2.3, Tabla 25 (S10, S11), fig. 8 (p. 29-30), arte p. 40-
 | Escena / archivo | Uso |
 |---|---|
 | `ending_sequence.tscn` | **Pública.** `Control` a pantalla completa, oculto mientras no se usa, `process_mode = ALWAYS`. |
-| `cinematics_playground.tscn` | Prueba aislada: un menú de título **de prueba** con los botones «Reproducir la secuencia final» y «Reproducir la introducción»; al llegar `ending_finished` vuelve a ese menú y cuenta las teclas que llegaron al «mundo» durante el final (debe ser 0). |
+| `cinematics_playground.tscn` | Prueba aislada: un menú de título **de prueba** con los botones «Reproducir la secuencia final», «Reproducir la introducción» y «Reproducir el cuento del aserrador» (este último muestra «Desbloqueado: El Aserrador» al terminar); al llegar `ending_finished` vuelve a ese menú y cuenta las teclas que llegaron al «mundo» durante el final (debe ser 0). |
 | `scripts/ending_stage.gd` | Interno: los decorados 3D low poly animados, construidos en tiempo de ejecución con los modelos de R3 que recibe por `set_model_library` y, donde falte un modelo, con primitivas de Godot (mismo estilo que el cuarto del menú de título). Vive en un `SubViewport` con `own_world_3d`. |
 | `scripts/model_library_stub.gd` | **Stub** del playground y las pruebas: carga las copias de `game/presentation/_models/` y las devuelve como `id → PackedScene`. La escena pública nunca lo carga. |
 | `assets/shaders/ending_vignette.gdshader` | Interno: viñeta morada suave sobre el 3D, como la del menú de título. |
@@ -19,9 +19,13 @@ GDD 1.1.0: §3.2.1, §3.2.3, Tabla 25 (S10, S11), fig. 8 (p. 29-30), arte p. 40-
 | `scripts/intro_stage.gd` | Interno: decorados 3D de la introducción. **Extiende `ending_stage.gd`** (misma cámara, luces, personajes con `Rig_Humano`, primitivas de respaldo) y añade sus decorados por los ganchos `_knows_set`, `_model_ids`, `_build_extra_set`, `_animate_extra_set`, `_animate_extra_rig`, que el final nunca usa. |
 | `scripts/intro_script_stub.gd` | **Stub** con una **copia** del texto de `intro_script.tres` de la PR #214 (#194, R5). Solo playground y pruebas. Se borra cuando #194 se fusione y R1 inyecte el recurso real. |
 | `tests/test_intro_cinematic.gd` | Pruebas headless de la introducción. |
+| `aserrador_cinematic.tscn` | **Pública.** Cuento S04 «Que pase el aserrador» (#184). Ver abajo. |
+| `scripts/aserrador_stage.gd` | Interno: decorados 3D del cuento. **Extiende `intro_stage.gd`** por los mismos ganchos. |
+| `scripts/aserrador_script_stub.gd` | **Stub** con las 35 frases literales del cuento, una por plano. Solo playground y pruebas. |
+| `tests/test_aserrador_cinematic.gd` | Pruebas headless del cuento. |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/cinematics/cinematics_playground.tscn`
-Pruebas: `"$GODOT_PATH" --headless --path . -s res://game/presentation/cinematics/tests/test_ending_sequence.gd` y `.../tests/test_intro_cinematic.gd`
+Pruebas: `"$GODOT_PATH" --headless --path . -s res://game/presentation/cinematics/tests/test_ending_sequence.gd` y `.../tests/test_intro_cinematic.gd` y `.../tests/test_aserrador_cinematic.gd`
 
 ## API pública (`ending_sequence.tscn`)
 
@@ -129,3 +133,39 @@ Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa
 **El exjefe (`former_boss`, NAR-016) solo aparece aquí**: ni el final ni otra escena de `presentation/` lo usan (una prueba lo comprueba). R3 no tiene un modelo propio para él: el playground le inyecta `exec_m2.glb` y la escena le pone una corbata roja encima. **Decisión pendiente (R1/R3/R5):** el mismo `exec_m2` es un accionista en la sala de El Aserrador; si se quiere que el exjefe no se confunda con él, R3 debería dar un modelo o una variante propia con el id `former_boss`. BuroSoft es ficticia.
 
 Parámetros provisionales: `line_seconds = 6.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0`, `fit_to_script_duration = true` (10 × 6 + 1 = 61 s, escalado a los 60 s del guion), `allow_advance = true`, `min_seconds_before_advance = 0.6`, `beat_shots`. El saldo inicial (`opening_balance = -80`) es el fijo del GDD (p. 15 y 38).
+
+## Cuento S04 «Que pase el aserrador» (#184, `aserrador_cinematic.tscn`)
+
+GDD 1.1.0: Tabla 25 (S04), §3.2.1. Requisito: NAR-007. La cinemática es **fiel al cuento de Jesús del Corral** (dominio público; el usuario confirmó el permiso para uso interno, 5/12): la trama, los personajes y el orden son los del texto, y cada subtítulo es un **fragmento literal** del cuento (se acorta solo eligiendo fragmentos, sin reescribir). Las 35 frases están en `scripts/aserrador_script_stub.gd` (playground y pruebas); la prueba las lleva embebidas y comprueba orden y número. **Pendiente (R5):** `game/content/narrative/aserrador_story_script.tres` aún tiene el guion anterior de 10 frases originales; para que el juego muestre esta versión, R5 debe copiar las 35 frases del stub (una por plano de `beat_shots`) y `estimated_duration_seconds = 165`. `presentation/` no puede referenciar `content/`.
+
+Mismo script que la introducción (`story_cinematic.gd`) y la misma técnica 3D low poly, sin partículas (el aserrín y el humo son cajitas low poly animadas). Los decorados no pintan ninguna palabra: el cuento lo cuentan solo los subtítulos.
+
+Novedades de `story_cinematic.gd` (la introducción no las usa y no cambia):
+
+| Tipo | Firma | Cuándo |
+|---|---|---|
+| Señal | `unlock_requested(feature_id: StringName)` | Al terminar, justo antes de `cinematic_finished`, si `unlocks_feature` no está vacío. En el cuento: `&"aserrador"`. **R1 desbloquea El Aserrador** (lo registra #154). |
+| Export | `unlocks_feature: StringName` | `&"aserrador"` en el cuento, vacío en la introducción. |
+| Export | `play_once: bool` | `true` en el cuento: un segundo `play_cinematic` devuelve `false`. |
+| Métodos | `has_played()`, `set_already_played(value)` | R1 restaura el estado al cargar una partida (#154: la escena sale una sola vez por partida). |
+
+Decorados y planos (`beat_shots`, en el orden del cuento):
+
+| Decorado | Planos | Qué pasa | Modelos (id) |
+|---|---|---|---|
+| `cauca_hacienda` | 0-1 | El narrador funda la hacienda junto al Cauca; Simón Pérez, su mayordomo | `tale_owner`, `tale_newcomer` |
+| `hacienda_porch` | 0-1 (y 2 al final) | Sábado en la noche en el corredor: las veinte tablas, «Esas se las asierro…», «Divinamente…»; al final Simón fuma y mira al techo | `tale_owner`, `tale_newcomer` |
+| `war_camp` | 0-1 | Guerra del 85, llanos de Ayapel: los dos centinelas desertan por la cañada (`Caminar`) | `tale_newcomer`, `tale_indio` |
+| `montana` | 0 | Cuatro días entre bosques y chontas (`Caminar`) | `tale_newcomer`, `tale_indio` |
+| `rio_nus` | 0-5 | La tarabita del Nus: «Compadre…», el encargado, «yo soy aserrador», «apenas soy peón», el cajón y «¡Que pase el aserrador!», la despedida del indio | `tale_newcomer`, `tale_indio`, `tale_ferryman` |
+| `mina_conde` | 0-1 | El trato de los doce reales con el Conde | `tale_newcomer`, `tale_count` |
+| `cocina` | 0-1 | La cocina de peones y su perro | `tale_newcomer` |
+| `conde_noche` | 0-2 | La casa del Conde de noche: tabaco, tiple, trovas, la señora y los dos niños | `tale_newcomer`, `tale_lady`, `tale_child` |
+| `monte_comino` | 0-1 | Señalar árboles de comino; Simón pasa el día en el río fumando y lavando | `tale_newcomer`, `tale_sawyer` |
+| `tumba` | 0 | La tumba de árboles con cinco peones | `tale_newcomer`, `tale_peon` |
+| `aserradero` | 0-6 | El andamio de tres con veinte, «¿abajo o de arriba?», el aserrín, la caída, «patas arriba», el trato de los dos reales, el año de aserrador principal | `tale_newcomer`, `tale_sawyer` |
+| `sopetran` | 0-1 | La casa en Sopetrán y los quince bueyes marcados con un serrucho | `tale_newcomer` |
+
+La gente del cuento no tiene modelos propios de R3: el playground inyecta personajes de R3 (ver `scripts/model_library_stub.gd`) y la escena añade sombreros, la ruana del indio y los objetos (fusiles, machete, hachas, tiple, tabaco, serrucho grande). El protagonista del juego no aparece: el marco es el del propio cuento (Simón le cuenta al narrador).
+
+Parámetros provisionales: los mismos que la introducción; el guion dura 165 s (35 planos de unos 4,7 s; Enter/Espacio avanza).

@@ -5,7 +5,7 @@
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (ending orchestration, return to the title menu, #113). Script data: R5 (`@altamayo02`) `EndingScriptData` / `ending_admiria_d2.tres` (#148, PR #211), always passed in by R1.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R5 (`@altamayo02`) for the script fields**
 - Design reference: **GDD 1.1.0 §3.2.1, §3.2.3, Tabla 25 (S10, S11), Figura 8, p. 29-30; art p. 40-42. Requirements NAR-003, NAR-013, NAR-014, NAR-020, UIX-008, PRG-023, AST-044.**
-- Issues: [#139](https://github.com/Cruz1122/vibeliving/issues/139) (`R4-31`, ending), [#183](https://github.com/Cruz1122/vibeliving/issues/183) (`R4-43`, intro S01; NAR-004, NAR-015, NAR-016, AST-043).
+- Issues: [#139](https://github.com/Cruz1122/vibeliving/issues/139) (`R4-31`, ending), [#183](https://github.com/Cruz1122/vibeliving/issues/183) (`R4-43`, intro S01; NAR-004, NAR-015, NAR-016, AST-043), [#184](https://github.com/Cruz1122/vibeliving/issues/184) (tale S04; NAR-007; tale rights recorded by #150 as pending verification).
 
 ## Single responsibility
 
@@ -79,6 +79,25 @@ Exports (`# PROVISIONAL (R5)`): `cinematic_id = &"intro_resignation"`, `beat_sho
 
 `former_boss` is a new model id with no R3 model yet: R1 injects one (the playground uses `exec_m2.glb` plus a red tie drawn by the scene). The former boss appears in this scene only (NAR-016). BuroSoft is fictional.
 
+## Tale cinematic (#184): `aserrador_cinematic.tscn`
+
+`aserrador_cinematic.tscn` plays S04, the tale "Que pase el aserrador" by Jesús del Corral (NAR-007), faithful to the text: its plot, characters and order, and each subtitle a literal fragment of the tale (public domain; the user confirmed the permission for internal use on 2026-12-05). Same script, stage technique, input lock, model injection and fallbacks as the intro; no particles; the sets paint no words. **R5:** `aserrador_story_script.tres` still holds the former 10 original lines; it must take the 35 literal lines of `scripts/aserrador_script_stub.gd` (one per beat) and `estimated_duration_seconds = 165`.
+
+**Rights (#150, OQ-49 / REL-007).** The tale is treated as public domain with the user's confirmation (internal use); #150 / `docs/qa/rights_and_licenses_registry.md` §5 should record it before a public release.
+
+New in `story_cinematic.gd` (the intro does not use them and is unchanged):
+
+| Method / signal / export | Caller | Description |
+|---|---|---|
+| `unlock_requested(feature_id: StringName)` | → R1 | Emitted once at the end, right before `cinematic_finished`, when `unlocks_feature` is set. The tale emits `&"aserrador"`: **R1 unlocks El Aserrador** and records it (#154). |
+| `unlocks_feature: StringName` (export) | Scene | `&"aserrador"` in the tale, empty in the intro. |
+| `play_once: bool` (export) | Scene | `true` in the tale: once seen, `play_cinematic` returns `false` (with a warning). |
+| `has_played() -> bool`, `set_already_played(value: bool)` | R1, tests | R1 restores the flag when loading a save (#154: the scene plays once per playthrough); `false` allows it again for a new game. |
+
+R1 wiring (not done yet in `game/app/session/session_flow.gd`, which only mounts the intro and the ending): when the player sleeps at the end of day 3, mount `aserrador_cinematic.tscn`, call `set_reduce_motion()`, `set_model_library()` and `set_already_played(<saved flag>)`, connect `unlock_requested` (unlock and save El Aserrador, #154), `beat_changed` (optional voice, as the intro) and `cinematic_finished` (hide, free, back to the world), then `play_cinematic(preload("res://game/content/narrative/aserrador_story_script.tres"))`; if it returns `false` (already seen), continue as if it had finished.
+
+Exports (`# PROVISIONAL (R5)`): `cinematic_id = &"aserrador_story"`, `beat_shots` (35 shots over the sets `cauca_hacienda`, `hacienda_porch`, `war_camp`, `montana`, `rio_nus`, `mina_conde`, `cocina`, `conde_noche`, `monte_comino`, `tumba`, `aserradero`, `sopetran`, ending back on `hacienda_porch:2`), the rest as in the intro (165 s). Model ids: `tale_newcomer` (Simón), `tale_owner` (the narrator), `tale_indio`, `tale_ferryman`, `tale_count`, `tale_lady`, `tale_child`, `tale_sawyer`, `tale_peon`; none has an R3 model yet (the playground injects R3 characters, see `model_library_stub.gd`). Signals and methods unchanged.
+
 ## Outputs, events, and signals
 
 | Signal | Emitted when | Notes |
@@ -146,3 +165,5 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 | 2026-12-02 | New `set_model_library(models)` and `get_model_ids()`: the sets use R3's models (characters animated on `Rig_Humano`, D2, building, furniture, products) with primitives as fallback. Particles removed from the ending. Existing signals and methods unchanged. | #227 | Pending R1, R5 |
 | 2026-12-02 | Brand logos follow R3's references: the D2 logo of `d2.blend` (the model's own logo, or its traced outlines in primitives), Speedmin as its can (lemon yellow, condensed "SPEEDMIN", the bolt), and the credits title is the title menu's VibeLiving logo. No API change. | #227 | Pending R1, R5 |
 | 2026-12-02 | New `intro_cinematic.tscn` (#183): `play_cinematic`, `cinematic_started`, `beat_changed(beat_index)`, `cinematic_finished`, same input lock and model injection as the ending (new id `former_boss`). The ending's API and behavior are unchanged. | Pending | Pending R1, R5 |
+| 2026-12-02 | New `aserrador_cinematic.tscn` (#184). `story_cinematic.gd` adds `unlock_requested(feature_id)`, exports `unlocks_feature` and `play_once`, and `has_played()` / `set_already_played(value)`; new model ids `tale_newcomer`, `tale_owner`, `tale_worker_1`, `tale_worker_2`. Intro and ending unchanged. Tale rights recorded by #150 as pending verification; subtitles reviewed as original. | #184 | Pending R1, R5 |
+| 2026-12-05 | The tale cinematic is remade faithful to Jesús del Corral's text: 35 literal subtitles, 12 new low-poly 3D sets, the game's protagonist frame removed. Model ids now `tale_newcomer`, `tale_owner`, `tale_indio`, `tale_ferryman`, `tale_count`, `tale_lady`, `tale_child`, `tale_sawyer`, `tale_peon` (`tale_worker_1/2`, `protagonist` and the bedroom props dropped). No signal or method changes. R5 must update `aserrador_story_script.tres`. | #184 | Pending R1, R5 |
