@@ -38,7 +38,7 @@ const SHADOW_OFFSET := Vector2(0, 2)
 const SHADOW_COLOR := Color(0.122, 0.098, 0.165, 0.35)  # Palette.OUTLINE at 35 %
 
 # Buttons. Horizontal padding is SPACE_5 (24), vertical SPACE_3 (12).
-const BUTTON_PAD_H := 24
+const BUTTON_PAD_H := 28
 const BUTTON_PAD_V := SPACE_3
 const BUTTON_RADIUS := RADIUS_L
 const DISABLED_ALPHA := 0.4

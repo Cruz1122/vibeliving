@@ -9,9 +9,6 @@ extends Control
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
-const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
-## Width of the label column shared by the volume and settings grids (design guide #178).
-const LABEL_COLUMN: float = 360.0
 
 ## The player moved a volume slider. [param value] is normalized 0.0-1.0.
 signal volume_change_requested(channel: StringName, value: float)
@@ -509,10 +506,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _add_slider_row(grid: GridContainer, id: StringName, text: String, limits: Vector2, step: float, initial: float, format: Callable) -> HSlider:
 	var caption := Label.new()
 	caption.text = text
-	caption.custom_minimum_size = Vector2(LABEL_COLUMN, 0)  # fixed column in both grids
+	caption.custom_minimum_size = Vector2(340, 0)  # same column in every grid
 	caption.theme_type_variation = &"BoldLabel"
-	caption.add_theme_font_size_override(&"font_size", UiTokens.BODY)
-	caption.clip_text = true
+	caption.add_theme_font_size_override(&"font_size", 24)
 	var slider := HSlider.new()
 	slider.name = "%sSlider" % String(id).to_pascal_case()
 	slider.min_value = limits.x
@@ -528,7 +524,7 @@ func _add_slider_row(grid: GridContainer, id: StringName, text: String, limits: 
 	value_label.custom_minimum_size = Vector2(96, 0)
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	value_label.theme_type_variation = &"BoldLabel"
-	value_label.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
+	value_label.add_theme_font_size_override(&"font_size", 26)
 	value_label.add_theme_color_override(&"font_color", Palette.TEXT)
 	value_label.add_theme_constant_override(&"outline_size", 0)
 	grid.add_child(caption)

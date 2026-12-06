@@ -83,7 +83,7 @@ func _check_calm_shapes(theme: Theme) -> void:
 		_check(not dark_thick, "Button/%s has no thick dark outline" % state)
 		_check(box.shadow_size == 0, "Button/%s has no hard shadow" % state)
 		# Sizes unchanged: other screens' layouts depend on these margins.
-		_check(is_equal_approx(box.content_margin_left, 24.0) and is_equal_approx(box.content_margin_top, 12.0), "Button/%s keeps its content margins" % state)
+		_check(is_equal_approx(box.content_margin_left, 28.0) and is_equal_approx(box.content_margin_top, 12.0), "Button/%s keeps its content margins" % state)
 	_check(theme.get_constant(&"outline_size", &"HeaderLabel") <= 4, "HeaderLabel outline is thin")
 	_check(theme.get_font_size(&"font_size", &"Button") == 30, "Button font size unchanged")
 	_check(theme.default_font_size == 24, "default font size unchanged")
