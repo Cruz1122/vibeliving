@@ -119,7 +119,7 @@ All look-and-feel parameters live in one module-private `Resource`: `HudStyle` (
 | `stress_zone_penalty_start`, `stress_zone_tick_dim_alpha`, `stress_zone_tick_lit_alpha` | `0.7`, `0.35`, `0.95` | `# PROVISIONAL (R2 #122: stress from which the vibecoding zone shrinks; R5)` |
 | `timing_band_top`, `timing_band_bottom`, `timing_band_max_alpha` | `0.72`, `0.94`, `0.45` | `# PROVISIONAL (R4/R1: band of the vibecoding timing bar, #179)`; see the visual rules |
 | `debt_color` | `TEXT_MUTED` (`#CAC3D9`) | `# PROVISIONAL (R5: debt color)`; it only reinforces the sign (shared palette of 2/12: no red) |
-| `lock_notice_title`, `lock_notice_body` | `Son las {time}: se acabó el día`, `El reloj se detuvo. Duerme para continuar.` | `# PROVISIONAL (R5: notice texts)`; `{time}` is the hour received |
+| `lock_notice_title`, `lock_notice_body` | `Son las {time}: se acabó el día`, `Puedes seguir trabajando, pero el reloj no avanza. Duerme para empezar otro día.` | `# PROVISIONAL (R5: notice texts)`; `{time}` is the hour received |
 | `lock_notice_fade` | `0.25` s | `# PROVISIONAL (R5: notice animation)`; `reduce_motion` skips it |
 | `event_titles`, `event_bodies`, `event_unknown_title`, `event_end_title`, `event_end_body` | Spanish texts of the four events (`Se cayó la IA`, `Falta alguien del equipo`, `Cambio de requisitos`, `Problemas de conexión`) | `# PROVISIONAL (R5: event texts)` |
 | `event_notice_seconds`, `event_end_seconds` | `6.0` s, `3.0` s | `# PROVISIONAL (R5: event notice duration)` |

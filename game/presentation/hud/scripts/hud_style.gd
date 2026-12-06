@@ -38,7 +38,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export var debt_color: Color = Palette.TEXT_MUTED
 ## Texts of the 04:00 notice; {time} is the hour received. # PROVISIONAL (R5: notice texts)
 @export var lock_notice_title: String = "Son las {time}: se acabó el día"
-@export var lock_notice_body: String = "El reloj se detuvo. Duerme para continuar."
+@export var lock_notice_body: String = "Puedes seguir trabajando, pero el reloj no avanza. Duerme para empezar otro día."
 ## Seconds of the notice fade-in (0 = instant). # PROVISIONAL (R5: notice animation)
 @export_range(0.0, 2.0, 0.05) var lock_notice_fade: float = 0.25
 
