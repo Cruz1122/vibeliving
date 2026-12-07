@@ -141,6 +141,7 @@ A separate scene, `game/presentation/hud/waste_station_screen.tscn`, that R1 sho
 | `get_score() -> int`, `get_bumps() -> int`, `get_runner_height() -> float`, `is_start_pending() -> bool` | Tests | Display state. For Taco Express they read the module (score, combo, height); other cartridges report zero. |
 | `get_cartridge_module() -> Node3D` | Tests / debug | The active cartridge module (`TacoRunner`, arena, orbit, fog or Doom). |
 | `get_screen_state()`, `get_menu_cartridge()`, `open_menu(index)`, `open_credits()`, `back()` | Tests / UI | Catalog, menu, credits and playing navigation. |
+| `ArcadeMenu.get_credits_panel_color()`, `get_credits_text_color()`, `get_credits_footer_color()`; static `ArcadeCabinet.contrast_ratio(a, b) -> float` | Tests | Credits readability: each cabinet's opaque panel and its body/footer colours, checked at AA contrast (≥ 4.5:1) at 1920x1080. |
 | signal `session_start_requested()` | — | "Jugar" pressed; emitted once until the answer. |
 | signal `session_end_requested()` | — | The player leaves (Salir or Esc) while a session is on; emitted before `close_requested`. R2 ends the session with `set_session_active(false)`. |
 | signal `close_requested()` | — | The player leaves the activity. R1 hides the screen and gives the control back. |
