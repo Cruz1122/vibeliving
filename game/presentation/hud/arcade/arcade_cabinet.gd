@@ -23,7 +23,7 @@ const KICKERS: Array[String] = ["LÍNEA 3 · RUNNER 3D", "ARENA ISO 3D", "PLATAF
 const HINTS: Array[String] = [
 	"A/D o ←/→: carril · Espacio: saltar · S/↓: deslizar · R: reiniciar",
 	"WASD: mover · El pulso ataca solo · Espacio: impulso",
-	"WASD: rodar · Espacio: saltar · R: reiniciar",
+	"WASD: rodar · Espacio: salto/doble · Mayús: dash · R: reiniciar",
 	"WASD: avanzar · La linterna guía · R: reiniciar",
 	"WASD: mover · flechas: girar · Espacio: disparar · E: usar · 1/2: arma · R: reiniciar",
 ]
