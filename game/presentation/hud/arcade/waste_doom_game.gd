@@ -7,8 +7,8 @@ extends Node3D
 ## primitives and code: no copied Doom or external assets.
 ##
 ## Public API used by the TV adapter:
-##   start(camera), stop(), status(), step(delta, direction), shoot(), use(),
-##   is_victory(), is_game_over(), restart(), get_menu_data().
+##   start(camera), stop(), status(), step(delta, direction), shoot(), jump(),
+##   use(), look(), is_victory(), is_game_over(), restart(), get_menu_data().
 ##
 ## step() only mutates preallocated state. All nodes, materials and pools are
 ## built in _ready(); _tick_* helpers never allocate nodes or arrays. The
@@ -53,6 +53,8 @@ const PROJECTILE_COUNT := 12
 const TRACER_COUNT := 8
 
 const EYE_HEIGHT := 1.62
+const JUMP_SPEED := 5.6
+const GRAVITY := 16.0
 const PLAYER_RADIUS := 0.34
 const MAX_HEALTH := 100.0
 const MAX_ARMOR := 100.0
@@ -152,6 +154,7 @@ var _secret_found := false
 var _player := START_POS
 var _yaw := START_YAW
 var _pitch := 0.0
+var _vertical_speed := 0.0
 var _health := MAX_HEALTH
 var _armor := 0.0
 var _bullets := 48
@@ -202,6 +205,10 @@ var _exit_ring: Node3D
 var _exit_core: MeshInstance3D
 var _exit_mat: StandardMaterial3D
 var _exit_label: Label3D
+var _weapon_root: Node3D
+var _pistol: Node3D
+var _shotgun: Node3D
+var _muzzle_flash: MeshInstance3D
 
 var _floor_texture: ImageTexture
 
@@ -222,6 +229,7 @@ func _ready() -> void:
 	_build_tracers()
 	_build_exit()
 	_build_muzzle_light()
+	_build_view_weapons()
 	_build_hud()
 	_reset_run()
 	if _hud_layer != null:
@@ -473,7 +481,7 @@ func is_exit_active() -> bool:
 	return _exit_active
 
 
-## Turns the first-person view. The demo calls this for arrows and mouse look.
+## Turns the first-person view. The screen calls this from mouse motion.
 func turn(amount: float) -> void:
 	_yaw += amount
 
@@ -490,6 +498,17 @@ func set_weapon(index: int) -> bool:
 	_weapon = index
 	_fire_cooldown = minf(_fire_cooldown, 0.18)
 	_hit_marker = 0.0
+	return true
+
+
+## Jumps when the player is on the floor. Returns false in the air or when
+## the run is not being played.
+func jump() -> bool:
+	if not _started or _game_over or _victory or _credits:
+		return false
+	if _player.y > 0.04:
+		return false
+	_vertical_speed = JUMP_SPEED
 	return true
 
 
@@ -518,6 +537,11 @@ func _tick_player(delta: float, direction: Vector2) -> void:
 		if not _blocked(_player.x, nz):
 			_player.z = nz
 	_bob += delta * (10.0 if moving else 2.4)
+	_vertical_speed -= GRAVITY * delta
+	_player.y += _vertical_speed * delta
+	if _player.y <= 0.0:
+		_player.y = 0.0
+		_vertical_speed = 0.0
 	_player.x = clampf(_player.x, -7.5, 33.5)
 	_player.z = clampf(_player.z, -10.6, 21.6)
 	_room = _room_from_position(_player.x, _player.z, _room)
@@ -662,6 +686,7 @@ func _tick_camera(delta: float) -> void:
 	var bob_y := sin(_bob) * 0.035
 	_camera.position = _player + Vector3(0, EYE_HEIGHT + bob_y, 0)
 	_camera.rotation = Vector3(_pitch, _yaw, 0)
+	_place_view_weapon()
 	var aim := Vector3(-sin(_yaw) * cos(_pitch), sin(_pitch), -cos(_yaw) * cos(_pitch))
 	_muzzle_light.global_position = _player + Vector3(0, EYE_HEIGHT, 0) + aim * 0.7
 
@@ -806,6 +831,7 @@ func _reset_run() -> void:
 	_player = START_POS
 	_yaw = START_YAW
 	_pitch = 0.0
+	_vertical_speed = 0.0
 	_health = MAX_HEALTH
 	_armor = 0.0
 	_bullets = 48
@@ -1321,8 +1347,8 @@ func _build_exit() -> void:
 
 
 func _build_muzzle_light() -> void:
-	## Doom-style weapons are drawn as a crisp 2D overlay by the HUD. The only
-	## 3D piece is this light, which lets a shot flash across the room.
+	## Flash that lights the room when a shot is fired. The weapon itself is a
+	## 3D model parented in front of the camera.
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.name = "MuzzleLight"
 	_muzzle_light.position = Vector3(0.3, -0.1, -0.72)
@@ -1330,6 +1356,63 @@ func _build_muzzle_light() -> void:
 	_muzzle_light.light_energy = 0.0
 	_muzzle_light.omni_range = 4.5
 	add_child(_muzzle_light)
+
+
+## Pistol and shotgun held in front of the camera. Built once; step() only
+## moves the existing nodes.
+func _build_view_weapons() -> void:
+	_weapon_root = Node3D.new()
+	_weapon_root.name = "ViewWeapons"
+	add_child(_weapon_root)
+	_pistol = Node3D.new()
+	_pistol.name = "Pistol"
+	_weapon_root.add_child(_pistol)
+	_box(_pistol, Vector3(0.08, 0.1, 0.32), Vector3(0.0, 0.06, -0.12), Color("2c2a35"), false, false)
+	_box(_pistol, Vector3(0.045, 0.045, 0.24), Vector3(0.0, 0.1, -0.36), Color("8a8496"), false, false)
+	_box(_pistol, Vector3(0.07, 0.18, 0.08), Vector3(0.0, -0.08, 0.02), Color("1a1720"), false, false)
+	_box(_pistol, Vector3(0.14, 0.06, 0.12), Vector3(0.0, -0.01, 0.0), Color("c78d67"), false, false)
+	_shotgun = Node3D.new()
+	_shotgun.name = "Shotgun"
+	_weapon_root.add_child(_shotgun)
+	_box(_shotgun, Vector3(0.04, 0.04, 0.5), Vector3(-0.032, 0.07, -0.22), Color("3b3844"), false, false)
+	_box(_shotgun, Vector3(0.04, 0.04, 0.5), Vector3(0.032, 0.07, -0.22), Color("8a8496"), false, false)
+	_box(_shotgun, Vector3(0.13, 0.08, 0.18), Vector3(0.0, 0.03, 0.02), Color("2a2630"), false, false)
+	_box(_shotgun, Vector3(0.1, 0.055, 0.16), Vector3(0.0, 0.0, -0.16), Color("8a6244"), false, false)
+	_box(_shotgun, Vector3(0.08, 0.1, 0.26), Vector3(0.0, -0.03, 0.16), Color("5a3e2c"), false, false)
+	_box(_shotgun, Vector3(0.13, 0.06, 0.1), Vector3(0.0, -0.01, -0.06), Color("c78d67"), false, false)
+	_muzzle_flash = _sphere(_weapon_root, Vector3(0.08, 0.08, 0.08), Vector3(0.0, 0.1, -0.5), Color("ffd27a"), true)
+	var fill := OmniLight3D.new()
+	fill.name = "WeaponFill"
+	fill.position = Vector3(0.0, 0.2, 0.15)
+	fill.light_color = Color("ffe2c4")
+	fill.light_energy = 0.55
+	fill.omni_range = 1.3
+	fill.shadow_enabled = false
+	_weapon_root.add_child(fill)
+	_muzzle_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_muzzle_flash.visible = false
+	_weapon_root.visible = false
+
+
+## Keeps the equipped 3D weapon in the lower right of the view, aimed forward.
+func _place_view_weapon() -> void:
+	if _weapon_root == null:
+		return
+	var show: bool = _started and not _credits and is_instance_valid(_camera)
+	_weapon_root.visible = show
+	if not show:
+		return
+	var bob: float = sin(_bob) * 0.012
+	var sway: float = cos(_bob * 0.5) * 0.008
+	var kick: float = _recoil * 0.08
+	var basis: Basis = _camera.global_transform.basis
+	var offset := Vector3(0.22 + sway, -0.2 + bob, -0.48 + kick)
+	_weapon_root.global_position = _camera.global_position + basis * offset
+	_weapon_root.global_basis = basis
+	_pistol.visible = _weapon == 0
+	_shotgun.visible = _weapon == 1
+	_muzzle_flash.visible = _muzzle > 0.0
+	_muzzle_flash.position = Vector3(0.0, 0.1, -0.5 if _weapon == 0 else -0.64)
 
 
 func _build_hud() -> void:

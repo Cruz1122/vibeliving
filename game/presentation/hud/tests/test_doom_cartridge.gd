@@ -24,6 +24,7 @@ const AUDITED := [
 	"_tick_doors",
 	"_tick_effects",
 	"_tick_camera",
+	"_place_view_weapon",
 	"_tick_hud",
 	"_set_message",
 	"_grant_pickup",

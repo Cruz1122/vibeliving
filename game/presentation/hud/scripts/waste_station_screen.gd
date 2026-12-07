@@ -47,7 +47,7 @@ var _hud_timer: float = 0.0
 var _models: Dictionary = {}
 var _view: StringName = VIEW_CATALOG
 var _menu_cartridge: int = -1
-var _mouse_look: bool = false
+var _doom_mouse_captured: bool = false
 
 var _viewport: SubViewport
 var _camera: Camera3D
@@ -141,7 +141,7 @@ func set_session_active(active: bool) -> void:
 		_taco.stop()
 		_taco.hide()
 		_doom.stop()
-		_mouse_look = false
+		_release_doom_mouse()
 		_restore_sun()
 		_menu_cartridge = _cartridge
 		if is_instance_valid(_menu):
@@ -156,6 +156,7 @@ func set_session_active(active: bool) -> void:
 		_refresh()
 		if starting:
 			_start_cartridge()
+		_sync_doom_mouse()
 
 
 func is_session_active() -> bool:
@@ -289,12 +290,6 @@ func step(delta: float) -> void:
 		1:
 			_arena.step(delta, direction)
 		_:
-			var turn := Input.get_axis(&"ui_right", &"ui_left")
-			var pitch := Input.get_axis(&"ui_down", &"ui_up")
-			if not is_zero_approx(turn):
-				_doom.turn(turn * 2.6 * delta)
-			if not is_zero_approx(pitch):
-				_doom.look(0.0, pitch * 1.4 * delta)
 			_doom.step(delta, direction)
 	_hud_timer += delta
 	if _hud_timer >= 0.15:
@@ -307,17 +302,34 @@ func step(delta: float) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	_sync_doom_mouse()
 	step(delta)
 	if not reduce_motion and _camera != null and _view != VIEW_PLAYING:
 		_camera.position.y = _camera_height() + sin(_time * 0.8) * 0.03
 
 
+## Mouse look for Infernal Resources. `_input` receives every motion, including
+## motion with no button held. `_gui_input` only receives a drag.
+func _input(event: InputEvent) -> void:
+	if _view != VIEW_PLAYING or _cartridge != 4 or not _doom_look_active():
+		return
+	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		_doom.look(motion.relative.x * 0.0026, -motion.relative.y * 0.0022)
+		get_viewport().set_input_as_handled()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if _view != VIEW_PLAYING:
 		return
-	if _cartridge == 4 and event is InputEventMouseButton:
-		var modal_click := event as InputEventMouseButton
-		if modal_click.button_index == MOUSE_BUTTON_LEFT and modal_click.pressed:
+	if event is InputEventMouseButton:
+		var click := event as InputEventMouseButton
+		if click.button_index == MOUSE_BUTTON_RIGHT and click.pressed and _cartridge == 4:
+			if _doom_look_active():
+				_doom.use()
+			accept_event()
+			return
+		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed and _cartridge == 4:
 			if _doom.is_credits_visible():
 				# Mouse players need a way back from the diegetic credits screen.
 				_doom.show_credits(false)
@@ -328,23 +340,42 @@ func _gui_input(event: InputEvent) -> void:
 				_doom.shoot()
 			accept_event()
 			return
-	if _cartridge == 4 and event is InputEventMouseMotion and _mouse_look:
-		var motion := event as InputEventMouseMotion
-		_doom.look(motion.relative.x * 0.0026, -motion.relative.y * 0.0022)
-		accept_event()
-		return
-	if event is InputEventMouseButton:
-		var click := event as InputEventMouseButton
-		if click.button_index == MOUSE_BUTTON_RIGHT and _cartridge == 4:
-			_mouse_look = click.pressed
+		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed and _cartridge == 0:
+			jump()
 			accept_event()
-			return
-		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
-			if _cartridge == 0:
-				jump()
-			elif _cartridge == 4:
-				_doom.shoot()
-			accept_event()
+
+
+## True while Infernal Resources is being played, not on its end screens.
+func _doom_look_active() -> bool:
+	return (
+		is_instance_valid(_doom)
+		and _doom.is_started()
+		and not _doom.is_credits_visible()
+		and not _doom.is_victory()
+		and not _doom.is_game_over()
+	)
+
+
+## Captures the mouse for the whole Infernal Resources run, and gives it back
+## on the end screens and when the session closes.
+func _sync_doom_mouse() -> void:
+	var capture := _session_active and _view == VIEW_PLAYING and _cartridge == 4 and _doom_look_active()
+	if capture:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_doom_mouse_captured = true
+	elif _doom_mouse_captured:
+		_release_doom_mouse()
+
+
+func _release_doom_mouse() -> void:
+	if _doom_mouse_captured and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_doom_mouse_captured = false
+
+
+func _exit_tree() -> void:
+	_release_doom_mouse()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -419,7 +450,7 @@ func _handle_play_key(key: int) -> bool:
 		4:
 			match key:
 				KEY_SPACE:
-					_doom.shoot()
+					_doom.jump()
 				KEY_ENTER, KEY_KP_ENTER:
 					if _doom.is_victory() or _doom.is_game_over():
 						_doom.show_credits(not _doom.is_credits_visible())
@@ -448,7 +479,7 @@ func _accept_in_play() -> void:
 	if _cartridge == 0:
 		_taco.jump()
 	elif _cartridge == 4:
-		# Victory and game over both expose the satirical credits; Enter/Space
+		# Victory and game over both expose the satirical credits; Enter
 		# toggles them instead of firing a weapon that cannot shoot.
 		if _doom.is_victory() or _doom.is_game_over():
 			_doom.show_credits(not _doom.is_credits_visible())
