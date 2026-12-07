@@ -72,12 +72,17 @@ void add_stars(inout vec3 color, vec3 dir) {
 void sky() {
 	vec3 dir = normalize(EYEDIR);
 	float up = clamp(dir.y, 0.0, 1.0);
-	vec3 color = mix(horizon_color, zenith_color, pow(up, gradient_curve));
+	// pow(up, curve) with curve < 1 has an infinite slope at the horizon, which
+	// reads as a hard seam. Squaring through smoothstep flattens the slope at 0
+	// while keeping the same fast rise a little above it.
+	float t = pow(smoothstep(0.0, 1.0, up), gradient_curve * 2.0);
+	vec3 color = mix(horizon_color, zenith_color, t);
 
-	// Below the horizon the gradient falls into a dark ground band. Geometry
-	// covers most of it, but it fills gaps at the map edges.
+	// Below the horizon the sky continues the horizon haze and only darkens
+	// gently toward the ground tint, so a gap at the map edge never shows a
+	// navy band.
 	float down = clamp(-dir.y, 0.0, 1.0);
-	color = mix(color, ground_color, smoothstep(0.0, 0.45, down));
+	color = mix(color, mix(horizon_color, ground_color, 0.35), smoothstep(0.0, 0.6, down));
 
 	vec3 sun_dir = normalize(sun_direction);
 	float sun_dot = clamp(dot(dir, sun_dir), 0.0, 1.0);
