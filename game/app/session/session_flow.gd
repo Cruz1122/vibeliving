@@ -71,7 +71,10 @@ var waste_station_model: PackedScene = WASTE_MODEL:
 var session := GameSession.new()
 var economy := EconomyState.new()
 var progression := CompanyProgression.new(economy)
-var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY + 1})
+# Every acceptance asks for a meeting; the narrative decides which meetings play
+# (#154): El Aserrador stays locked until S04, which needs a night's sleep, not a
+# fixed day.
+var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY})
 var company := CompanyState.new(economy, progression, contracts)
 var attributes := ProtagonistAttributes.new()
 var aserrador_rules := AserradorRules.new({"unlock_day": GameClock.FIRST_DAY})
@@ -104,10 +107,12 @@ var _shop: Control
 var _shop_id: StringName
 var _computer: Control
 var _pause: Control
+## The story cinematic (S01, S04) or the ending on screen. One sequence at a time.
 var _cinematic: Control
 var _cinematic_scene: StringName
 var _creator: Control
 var _ending: Control
+## Contract of the meeting that S04 opened or the negotiation is running for.
 var _meeting_contract: StringName
 var _active_meeting_mode: StringName = &""
 var _active_scope_request_id: StringName = &""
@@ -440,6 +445,9 @@ func _begin_play() -> void:
 		company.add_player_station(&"computer", &"home")
 		contracts.add_offer(_content.offer_definition(SessionContent.INTRO))
 	else:
+		# Saves are only written after the introduction (on sleep), so a loaded run
+		# has seen S01 even when its section predates the scene record.
+		_milestones.mark_scene(RunMilestones.SCENE_RESIGNATION)
 		_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
 		_help.set_done_helps(_milestones.completed_help)
 		for id: StringName in contracts.get_contract_ids():
@@ -466,11 +474,37 @@ func _begin_play() -> void:
 	if _new_game:
 		_create_character()
 	elif progression.is_ending_triggered():
+		# Only an unfinished ending reaches here: a finished run saves as FINISHED,
+		# which cannot be continued.
 		_play_ending()
 	else:
 		_set_view(View.WORLD)
 
 
+## Whether narrative scene [param scene] (`&"S01"` to `&"S11"`) is complete in this
+## run. Scenes another provider already records are read from it.
+func is_scene_completed(scene: StringName) -> bool:
+	match scene:
+		&"S03":
+			return attributes.get_delivered_contracts() > 0
+		&"S08":
+			return progression.has_reached(CompanyProgression.STAGE_ENTERPRISE)
+		&"S09":
+			return progression.is_ending_triggered()
+		&"S10", &"S11":
+			# One ending sequence plays both; the finished save records it.
+			return _ending_complete
+	return _milestones.has_scene(scene)
+
+
+func _sequence_active() -> bool:
+	return is_instance_valid(_creator) or is_instance_valid(_cinematic) or is_instance_valid(_ending) \
+			or is_instance_valid(_sawing) or _meeting_contract != &""
+
+
+## Plays the story cinematic of [param scene] and blocks control until it ends.
+## [param shots] replaces the scene's own shots, [param packed] its scene.
+## Callers check _sequence_active().
 ## New game only: «Crea tu personaje» before the intro. The look is stored in the
 ## run milestones (saved with the run) and handed to every cinematic with the
 ## protagonist (intro, ending). «Atrás» reloads the scene: back to the title, and
@@ -538,16 +572,27 @@ func _finish_story(_id: StringName) -> void:
 			_start_negotiation()
 
 
+## ContractsState asks for a meeting on every acceptance. The first one after a
+## night's sleep opens with S04 and continues into the first negotiation, S05.
+## Meetings after S05 have no presentation yet.
 func _on_meeting_requested(contract_id: StringName) -> void:
-	if _view in [View.CINEMATIC, View.MEETING] or _milestones.has_scene(RunMilestones.SCENE_FIRST_NEGOTIATION):
+	if _sequence_active() or _milestones.has_scene(RunMilestones.SCENE_FIRST_NEGOTIATION):
 		return
-	_meeting_contract = contract_id
 	if _milestones.is_aserrador_unlocked():
+		_meeting_contract = contract_id
 		_start_negotiation()
-	else:
+	elif _slept_before_today():
+		_meeting_contract = contract_id
 		_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", PackedStringArray(), ASERRADOR)
 
 
+## sleep() is the only way the day advances, so every day after the first began
+## with the player sleeping on the day before.
+func _slept_before_today() -> bool:
+	return session.clock.get_day() > GameClock.FIRST_DAY
+
+
+## S05: the negotiation of the meeting S04 opened (acquisition context).
 func _start_negotiation() -> void:
 	if not _begin_sawing_meeting(
 		StringName("negotiation:%s" % _meeting_contract),
@@ -612,6 +657,8 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	_end_meeting()
 
 
+## A negotiation the player leaves is not resolved: S05 and its help wait for the
+## next acceptance. S04 stays seen.
 func _cancel_negotiation(_meeting_id: StringName, _reason: StringName) -> void:
 	if is_instance_valid(_sawing):
 		var mode := _active_meeting_mode
@@ -992,11 +1039,14 @@ func _submit_profile() -> void:
 	_complete_profile_scene()
 
 
+## S02 ends once the LinkedOut profile is sent and Crews holds a first offer.
 func _complete_profile_scene() -> void:
 	if _milestones.profile_submitted and not contracts.get_contract_ids().is_empty():
 		_milestones.mark_scene(RunMilestones.SCENE_PROFILE)
 
 
+## A late close from a screen that is no longer on top (e.g. during a cinematic
+## or a meeting) must not hand control back.
 func _close_overlay() -> void:
 	if _view not in [View.PHONE, View.SHOP, View.WASTE_STATION]:
 		return
@@ -1060,11 +1110,11 @@ func _enter_room(id: StringName) -> void:
 	_rooms.erase(id)
 	_rooms.append(id)
 	_room = id
-	var seen := _milestones.has_scene(RunMilestones.SCENE_OFFICE_PRETENDS)
-	var distracted := 0 if seen else _distracted_employees()
+	var distracted := _distracted_employees()
 	company.set_player_room(id)
-	if distracted > 0 and _distracted_employees() < distracted:
-		_milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS)
+	# S07 (NAR-010): the first startle of the run is the full reaction. Later
+	# entries still startle employees, they record nothing.
+	if _distracted_employees() < distracted and _milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS):
 		_audio.speak("Equipo", "¡Ah! Ya volvemos al trabajo.")
 	_audio.set_place(&"office")
 
@@ -1454,7 +1504,9 @@ func _on_hour_changed(hour: int) -> void:
 	_sync_computer_zone()
 
 
-# Restoring a locked clock emits no day_locked signal.
+## The clock stays at 04:00 until sleep; work goes on, but the protagonist is
+## as sleepy as the bar allows. Also called on Continue, because restoring a
+## locked clock emits no day_locked.
 func _on_day_locked() -> void:
 	var vitals := app.get_player_vitals()
 	vitals.set_bar_value(&"sleep", vitals.get_bar_capacity(&"sleep"))

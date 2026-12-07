@@ -20,7 +20,8 @@ func _ready() -> void:
 		for package in 4:
 			_playtest_flow._inventory.purchase(&"d2", item, &"freelancer")
 	_playtest_flow._begin_play()
-	_playtest_flow._finish_story(&"")
+	if is_instance_valid(_playtest_flow._cinematic):
+		_playtest_flow._finish_story(&"")
 	_playtest_flow._help.hide_help()
 	_controls = Label.new()
 	_controls.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

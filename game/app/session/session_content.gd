@@ -77,25 +77,33 @@ func offer_definition(data: ContractData) -> Dictionary:
 	}
 
 
+## Lines of an acquisition meeting for a contract of [param difficulty], in
+## catalog order, as `start_meeting` reads them (presentation_sawing.md). The
+## phrases inside the vocabulary band of that difficulty come first (ASE-014).
+## The provisional bank has no acquisition phrase for some bands (difficulty 4),
+## so an empty band falls back to every acquisition phrase.
 func acquisition_lines(difficulty: int) -> Array[Dictionary]:
 	var band: DifficultyVocabularyTierData = null
 	for tier: DifficultyVocabularyTierData in VOCABULARY.tiers:
 		if tier.contract_difficulty == difficulty:
 			band = tier
-			break
-	var lines: Array[Dictionary] = []
-	if band == null:
-		push_warning("SessionContent: no vocabulary band for difficulty %d" % difficulty)
-		return lines
+	var all_lines: Array[Dictionary] = []
+	var band_lines: Array[Dictionary] = []
 	for phrase: AserradorPhraseData in PHRASES.phrases:
 		if phrase.meeting_subcontext != &"acquisition":
 			continue
-		if phrase.vocabulary_level < band.min_vocabulary_level or phrase.vocabulary_level > band.max_vocabulary_level:
-			continue
-		if phrase.word_length < band.min_word_length or phrase.word_length > band.max_word_length:
-			continue
-		lines.append({"speaker": phrase.speaker, "text": phrase.text, "word": phrase.keyword, "blurt": phrase.blurt})
-	return lines
+		var line := {"speaker": phrase.speaker, "text": phrase.text, "word": phrase.keyword, "blurt": phrase.blurt}
+		all_lines.append(line)
+		if band != null and _in_band(phrase, band):
+			band_lines.append(line)
+	return band_lines if not band_lines.is_empty() else all_lines
+
+
+static func _in_band(phrase: AserradorPhraseData, band: DifficultyVocabularyTierData) -> bool:
+	return phrase.vocabulary_level >= band.min_vocabulary_level \
+		and phrase.vocabulary_level <= band.max_vocabulary_level \
+		and phrase.word_length >= band.min_word_length \
+		and phrase.word_length <= band.max_word_length
 
 
 func vibecoding_config() -> Dictionary:

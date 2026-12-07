@@ -99,6 +99,11 @@ Every excluded scene is explicitly reported as `SKIP [scene] <res_path> (<reason
   godot --headless --path . -s res://tests/integration/test_hud_vitals_composition.gd
   ```
 
+- **Narrative scene triggers (#154):** S01 to S05 and S07 through the main scene, duplicated and late events (cinematic ends, meeting requests, phone closes, ending triggers), the sleep before S04, the scene and help records across the sleep save and Continue, an unfinished ending that resumes, and a `milestones` section saved before #154.
+  ```bash
+  godot --headless --path . -s res://tests/integration/test_narrative_scene_triggers.gd
+  ```
+
 ## Runner regression tests
 
 Run the deterministic regression suite for `tools/validate_godot.py` (false-green `ERROR:`/`SCRIPT ERROR:` detection, warning tolerance, `FAIL`/`FAILED` line detection, timeout enforcement and budget, and scene exclusion validation):

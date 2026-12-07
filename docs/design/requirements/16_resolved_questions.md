@@ -305,7 +305,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 
 ### OQ-20 Changing the tool of a station
 
-- State: Closed
+- State: Partly closed
 - Basis: Catalog decision
 - Source: §2.2, §3.3.2.2
 - Question: How does the player change the tool level of a station, and does the stage gate the tool levels?
