@@ -73,6 +73,7 @@ const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_d
 
 var _placing_event_notice: bool = false
 var _values: Dictionary[StringName, float] = {}
+var _debuffs: Dictionary[StringName, float] = {}
 var _ui_scale: float = 1.0
 var _dopamine_strength: float = 0.0
 var _dopamine_time: float = 0.0
@@ -127,6 +128,8 @@ func _ready() -> void:
 	_apply_style()
 	for bar_id in BAR_IDS:
 		_rows[bar_id].show_value(_values[bar_id], 0.0)
+		if _debuffs.get(bar_id, 0.0) > 0.0:
+			_rows[bar_id].set_debuff(true, _debuffs[bar_id])
 		_refresh_level(bar_id)
 	# Keep every group on its corner when a size changes (text, screen, scale).
 	for group: Control in [self, _margin(), _balance(), _notice(), _quick(), _event_notice(), _employee_panel()]:
@@ -157,6 +160,24 @@ func set_bar_value(bar_id: StringName, value: float) -> void:
 ## Last accepted (target) value for [param bar_id]; 0.0 for unknown ids.
 func get_bar_value(bar_id: StringName) -> float:
 	return _values.get(bar_id, 0.0)
+
+
+## Marks a debuff on [param bar_id] (a negative modifier is active): the bar shows dark
+## stripes and chevrons flowing backwards over the fill and a red-purple pulse on its
+## border, and its icon a small down-arrow badge. [param strength] (0-1) scales the
+## look. Display only; unknown ids are ignored with a warning.
+func set_bar_debuff(bar_id: StringName, active: bool, strength: float = 1.0) -> void:
+	if not _values.has(bar_id):
+		push_warning("Hud.set_bar_debuff: unknown bar id '%s'." % bar_id)
+		return
+	_debuffs[bar_id] = clampf(strength, 0.0, 1.0) if active else 0.0
+	if is_node_ready():
+		_rows[bar_id].set_debuff(active, strength)
+
+
+## True while [param bar_id] shows a debuff.
+func is_bar_debuffed(bar_id: StringName) -> bool:
+	return _debuffs.get(bar_id, 0.0) > 0.0
 
 
 ## True at full stress (style.stress_tint_threshold): red cast and red bar.
@@ -356,6 +377,23 @@ func set_slot_preview(slot_id: StringName, model: Resource) -> void:
 		push_warning("Hud.set_slot_preview: '%s' is not a Mesh or a 3D scene." % model)
 		return
 	slot.set_preview(model)
+
+
+## Tints the glass figure of [param slot_id] with [param color] (the item's colour). By
+## default the tint comes from the model's main material, or from the drawn icon; a
+## transparent colour goes back to that. Unknown ids are ignored with a warning.
+func set_quick_slot_color(slot_id: StringName, color: Color) -> void:
+	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
+	if slot == null:
+		push_warning("Hud.set_quick_slot_color: unknown slot id '%s'." % slot_id)
+		return
+	slot.set_tint(color)
+
+
+## Tint of the figure of [param slot_id] right now; transparent for unknown ids.
+func get_quick_slot_color(slot_id: StringName) -> Color:
+	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
+	return slot.get_tint() if slot != null else Color(0, 0, 0, 0)
 
 
 ## True while [param slot_id] shows a 3D model instead of its icon.

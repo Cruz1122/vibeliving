@@ -1,13 +1,16 @@
 extends SceneTree
 ## Headless test for the inventory screen (Minecraft / Roblox style, request of 7/12):
-## items, empty slots, 3D previews, details, actions, hotbar requests (drag, keys 1-5,
-## click, right click), name tip, keyboard focus and the playground wiring
+## items, empty slots, 3D previews, details, actions (buttons and keys F / G), hotbar
+## requests (drag, keys 1-5, click, right click), the hotbar in the HUD quick access
+## format (figures by distance, item tint, keycaps), name tip, keyboard focus and the
+## playground wiring
 ## (docs/contracts/presentation_inventory.md).
 ## Run: godot --headless --path . -s res://game/presentation/inventory/tests/test_inventory.gd
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
+const K = QuickShape.Kind
 const InventoryScene: PackedScene = preload("res://game/presentation/inventory/inventory.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/inventory/inventory_playground.tscn")
 
@@ -116,8 +119,21 @@ func _test_hotbar_requests() -> void:
 	var kinds: Array[int] = []
 	for i in 5:
 		kinds.append(inv.get_hotbar_slot(i).get_shape_kind())
-	_check(kinds == [QuickShape.Kind.DIAMOND, QuickShape.Kind.HEXAGON, QuickShape.Kind.CIRCLE, QuickShape.Kind.TRIANGLE, QuickShape.Kind.PENTAGON], "the hotbar mirrors the HUD figures")
+	_check(kinds == [K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON], "no marked slot: neutral hexagons, as in the HUD (%s)" % [kinds])
 	inv.set_hotbar([&"phone", &"", &"papas"])
+	kinds.clear()
+	for i in 5:
+		kinds.append(inv.get_hotbar_slot(i).get_shape_kind())
+	_check(kinds == [K.CIRCLE, K.HEPTAGON, K.HEXAGON, K.PENTAGON, K.RHOMBUS], "figures by distance to the marked slot, as in the HUD (%s)" % [kinds])
+	await create_timer(0.3).timeout
+	_check(is_equal_approx(inv.get_hotbar_slot(0).get_shape_scale(), 1.2), "the marked slot grows to 120 %% like the HUD selection (%.2f)" % inv.get_hotbar_slot(0).get_shape_scale())
+	_check(inv.get_hotbar_slot(1).get_tint().is_equal_approx(QuickShape.NEUTRAL), "an empty slot has the neutral glass")
+	_check(inv.get_hotbar_slot(2).get_tint().s > 0.3, "an item tints its glass (%s)" % inv.get_hotbar_slot(2).get_tint())
+	for i in 5:
+		_check(inv.get_hotbar_slot(i).get_key_cap().get_glyph() == str(i + 1), "hotbar slot %d shows its keycap" % (i + 1))
+	inv.select_item(&"papas")
+	_check(inv.get_hotbar_slot(2).get_shape_kind() == K.CIRCLE and inv.get_hotbar_slot(0).get_shape_kind() == K.HEXAGON, "the figures follow the marked slot")
+	inv.select_item(&"phone")
 	_check(inv.get_hotbar() == [&"phone", &"", &"papas", &"", &""], "missing hotbar entries are empty")
 	_check(inv.get_hotbar_slot(0).get_name_text() == "Celular" and inv.get_hotbar_slot(1).get_name_text() == "Vacío", "hotbar shows names, Vacío when empty")
 	_check(inv.get_hotbar_slot(0).get_preview().has_model(), "the hotbar shows the item model")
@@ -166,13 +182,38 @@ func _test_close_and_keys() -> void:
 	_key(KEY_ESCAPE)
 	_check(closes[0] == 2, "Esc (ui_cancel) asks to close")
 	inv.get_node("Center/Panel/Layout/Header/CloseButton").pressed.emit()
-	_check(closes[0] == 3, "Cerrar [I] asks to close")
-	_check(inv.get_node("Center/Panel/Layout/Header/CloseButton").text == "Cerrar [I]" and inv.get_node("Center/Panel/Layout/Header/Title").text == "Inventario", "title and close texts")
+	_check(closes[0] == 3, "Cerrar asks to close")
+	var close: Button = inv.get_node("Center/Panel/Layout/Header/CloseButton")
+	_check(close.text == "Cerrar" and inv.get_node("Center/Panel/Layout/Header/Title").text == "Inventario", "title and close texts")
+	_check(_glyphs(close) == ["I", "Esc"], "Cerrar shows the I and Esc keycaps (%s)" % [_glyphs(close)])
+	_check(_glyphs(inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton")) == ["F"], "Colocar en el mundo shows the F keycap")
+	_check(_glyphs(inv.get_node("Center/Panel/Layout/Body/Details/List/StoreButton")) == ["G"], "Guardar en inventario shows the G keycap")
+	_check(_glyphs(inv.get_node("Center/Panel/Layout/HotbarHeader/HotbarHint")) == ["1", "2", "3", "4", "5"], "the hotbar hint shows the 1-5 keycaps")
+	var places: Array[StringName] = []
+	var stores: Array[StringName] = []
+	inv.place_requested.connect(func(id: StringName) -> void: places.append(id))
+	inv.store_requested.connect(func(id: StringName) -> void: stores.append(id))
+	inv.select_item(&"waste_station")
+	_key(KEY_F)
+	_key(KEY_G)
+	_check(places == [&"waste_station"] and stores.is_empty(), "F places the selected item; G does nothing when it cannot be stored")
+	inv.select_item(&"laptop")
+	_key(KEY_G)
+	_key(KEY_F)
+	_check(stores == [&"laptop"] and places.size() == 1, "G stores an item out in the world; F does nothing when it cannot be placed")
 	inv.visible = false
 	_key(KEY_I)
 	_key(KEY_1)
 	_check(closes[0] == 3 and requests.size() == 1, "a hidden inventory ignores keys")
 	inv.free()
+
+
+func _glyphs(node: Node) -> Array[String]:
+	var glyphs: Array[String] = []
+	for child in node.find_children("*", "Control", true, false):
+		if child.has_method(&"get_glyph"):
+			glyphs.append(child.get_glyph())
+	return glyphs
 
 
 func _test_focus_and_tip() -> void:

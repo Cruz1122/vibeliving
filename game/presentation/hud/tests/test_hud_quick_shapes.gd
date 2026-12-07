@@ -1,7 +1,9 @@
 extends SceneTree
-## Headless test for the shaped quick access slots (design of the user, 7/12): each slot
-## has its own figure (diamond, hexagon, circle, triangle, pentagon), the icon or model
-## stays inside it, the name goes below it, the key and the units are badges on its edge,
+## Headless test for the shaped quick access slots (redesign of the team, 12/12): the
+## figure depends on the distance to the selected slot (circle, heptagon, hexagon,
+## pentagon, rhombus) and morphs when it changes, the glass is tinted with the item's
+## colour and turns very slowly (not with reduce_motion), the icon or model stays inside
+## it, the name goes below it, the key (a keycap) and the units are badges on its edge,
 ## and the selected figure grows to 120 % from its center without moving the others or
 ## overlapping anything (docs/contracts/presentation_hud.md).
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_quick_shapes.gd
@@ -9,7 +11,7 @@ extends SceneTree
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin", &"human"]
-const SHAPES: Array[int] = [QuickShape.Kind.DIAMOND, QuickShape.Kind.HEXAGON, QuickShape.Kind.CIRCLE, QuickShape.Kind.TRIANGLE, QuickShape.Kind.PENTAGON]
+const K = QuickShape.Kind
 const SELECTED_SCALE: float = 1.2
 
 var _failures: int = 0
@@ -17,6 +19,8 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_shapes()
+	await _test_shapes_by_distance()
+	await _test_tint_and_spin()
 	await _test_layout_inside_slot()
 	await _test_growth()
 	await _test_growth_tween_and_reduce_motion()
@@ -30,26 +34,104 @@ func _initialize() -> void:
 
 func _test_shapes() -> void:
 	var hud: Control = await _make_hud()
+	hud.style.reduce_motion = true
+	for selected in [&"phone", &"human"]:
+		hud.set_selected_quick_slot(selected)
+		for slot_id in SLOT_IDS:
+			_check_figure(hud, slot_id)
+	hud.free()
+
+
+func _check_figure(hud: Control, slot_id: StringName) -> void:
+	var shape: Control = _slot(hud, slot_id).get_shape_node()
+	var outline: PackedVector2Array = shape.get_outline()
+	_check(outline.size() >= 12, "%s: the figure has a smooth outline (%d points)" % [slot_id, outline.size()])
+	var bounds := Rect2(outline[0], Vector2.ZERO)
+	for point in outline:
+		bounds = bounds.expand(point)
+	_check(Rect2(Vector2.ZERO, shape.size).encloses(bounds), "%s: the outline stays inside its control" % slot_id)
+	_check(maxf(bounds.size.x, bounds.size.y) > shape.size.x * 0.85 and minf(bounds.size.x, bounds.size.y) > shape.size.x * 0.7, "%s: the figure fills its box (%s)" % [slot_id, bounds.size])
+	var content: Rect2 = shape.get_content_rect()
+	_check(Geometry2D.is_point_in_polygon(content.get_center(), outline), "%s: the icon center is inside the figure" % slot_id)
+	var inner := content.grow(-content.size.x * 0.2)
+	var inside := true
+	for corner: Vector2 in [inner.position, Vector2(inner.end.x, inner.position.y), inner.end, Vector2(inner.position.x, inner.end.y)]:
+		inside = inside and Geometry2D.is_point_in_polygon(corner, outline)
+	_check(inside, "%s: the icon area lies inside the figure" % slot_id)
+
+
+func _kinds(hud: Control) -> Array[int]:
 	var kinds: Array[int] = []
 	for slot_id in SLOT_IDS:
 		kinds.append(_slot(hud, slot_id).get_shape_kind())
-	_check(kinds == SHAPES, "keys 1-5 are diamond, hexagon, circle, triangle, pentagon (%s)" % [kinds])
-	for slot_id in SLOT_IDS:
-		var shape: Control = _slot(hud, slot_id).get_shape_node()
-		var outline: PackedVector2Array = shape.get_outline()
-		_check(outline.size() >= 12, "%s: the figure has a smooth outline (%d points)" % [slot_id, outline.size()])
-		var bounds := Rect2(outline[0], Vector2.ZERO)
-		for point in outline:
-			bounds = bounds.expand(point)
-		_check(Rect2(Vector2.ZERO, shape.size).encloses(bounds), "%s: the outline stays inside its control" % slot_id)
-		_check(bounds.size.x > shape.size.x * 0.85 and bounds.size.y > shape.size.y * 0.85, "%s: the figure fills its box (%s)" % [slot_id, bounds.size])
-		var content: Rect2 = shape.get_content_rect()
-		_check(Geometry2D.is_point_in_polygon(content.get_center(), outline), "%s: the icon center is inside the figure" % slot_id)
-		var inner := content.grow(-content.size.x * 0.2)
-		var inside := true
-		for corner: Vector2 in [inner.position, Vector2(inner.end.x, inner.position.y), inner.end, Vector2(inner.position.x, inner.end.y)]:
-			inside = inside and Geometry2D.is_point_in_polygon(corner, outline)
-		_check(inside, "%s: the icon area lies inside the figure" % slot_id)
+	return kinds
+
+
+func _test_shapes_by_distance() -> void:
+	var hud: Control = await _make_hud()
+	_check(_kinds(hud) == [K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON], "no selection: every figure is the neutral hexagon (%s)" % [_kinds(hud)])
+	var expected: Dictionary = {
+		&"phone": [K.CIRCLE, K.HEPTAGON, K.HEXAGON, K.PENTAGON, K.RHOMBUS],
+		&"vaper": [K.HEPTAGON, K.CIRCLE, K.HEPTAGON, K.HEXAGON, K.PENTAGON],
+		&"papas": [K.HEXAGON, K.HEPTAGON, K.CIRCLE, K.HEPTAGON, K.HEXAGON],
+		&"speedmin": [K.PENTAGON, K.HEXAGON, K.HEPTAGON, K.CIRCLE, K.HEPTAGON],
+		&"human": [K.RHOMBUS, K.PENTAGON, K.HEXAGON, K.HEPTAGON, K.CIRCLE],
+	}
+	for selected: StringName in expected:
+		hud.set_selected_quick_slot(selected)
+		_check(_kinds(hud) == expected[selected], "%s selected: figures by distance %s (got %s)" % [selected, expected[selected], _kinds(hud)])
+	var shape: Control = _slot(hud, &"phone").get_shape_node()
+	hud.set_selected_quick_slot(&"phone")
+	await create_timer(0.5).timeout
+	var circle: PackedVector2Array = shape.get_outline()
+	hud.set_selected_quick_slot(&"human")
+	await process_frame
+	await process_frame
+	_check(shape.get_morph() > 0.0 and shape.get_morph() < 1.0, "the figure morphs into its new type (%.2f)" % shape.get_morph())
+	await create_timer(0.5).timeout
+	_check(shape.get_morph() == 1.0 and _slot(hud, &"phone").get_shape_kind() == K.RHOMBUS, "the morph ends on the rhombus")
+	var radius_spread: float = 0.0
+	var center: Vector2 = shape.size * 0.5
+	var rhombus: PackedVector2Array = shape.get_outline()
+	for i in rhombus.size():
+		radius_spread = maxf(radius_spread, absf(rhombus[i].distance_to(center) - circle[i].distance_to(center)))
+	_check(radius_spread > shape.size.x * 0.1, "the rhombus is not the circle (spread %.1f px)" % radius_spread)
+	hud.style.reduce_motion = true
+	hud.set_selected_quick_slot(&"papas")
+	_check(shape.get_morph() == 1.0 and _slot(hud, &"phone").get_shape_kind() == K.HEXAGON, "reduce_motion changes the figure at once")
+	hud.free()
+
+
+func _test_tint_and_spin() -> void:
+	var hud: Control = await _make_hud()
+	var papas: Control = _slot(hud, &"papas")
+	var tint: Color = papas.get_tint()
+	_check(tint.a > 0.0 and tint.s > 0.3, "a drawn icon tints its glass with its colour (%s)" % tint)
+	_check(papas.get_fill_color().a <= 0.35, "the glass is see-through (fill alpha %.2f)" % papas.get_fill_color().a)
+	var mesh := BoxMesh.new()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.1, 0.8, 0.2)
+	mesh.material = material
+	hud.set_slot_preview(&"papas", mesh)
+	var model_tint: Color = papas.get_tint()
+	_check(model_tint.g > model_tint.r and model_tint.g > model_tint.b, "a model tints the glass with its main material (%s)" % model_tint)
+	hud.set_quick_slot_color(&"papas", Color(0.9, 0.2, 0.9))
+	_check(hud.get_quick_slot_color(&"papas").is_equal_approx(Color(0.9, 0.2, 0.9)), "set_quick_slot_color forces the tint")
+	hud.set_quick_slot_color(&"papas", Color(0, 0, 0, 0))
+	_check(papas.get_tint().is_equal_approx(model_tint), "a transparent colour goes back to the automatic tint")
+	var shape: Control = papas.get_shape_node()
+	var vaper_shape: Control = _slot(hud, &"vaper").get_shape_node()
+	var before: float = shape.spin_angle
+	var vaper_before: float = vaper_shape.spin_angle
+	await create_timer(0.5).timeout
+	var turned: float = angle_difference(before, shape.spin_angle)
+	_check(turned != 0.0 and absf(turned) < TAU * 0.5 / 50.0, "the figure turns extremely slowly (%.4f rad in 0.5 s)" % turned)
+	_check(signf(angle_difference(vaper_before, vaper_shape.spin_angle)) == -signf(turned), "neighbouring figures turn in opposite directions")
+	hud.style = hud.style.duplicate()
+	hud.style.reduce_motion = true
+	before = shape.spin_angle
+	await create_timer(0.3).timeout
+	_check(shape.spin_angle == before, "reduce_motion stops the turn")
 	hud.free()
 
 
@@ -66,15 +148,15 @@ func _test_layout_inside_slot() -> void:
 		_check(name_label.text == slot.get_name_text() and not shape.is_ancestor_of(name_label), "%s: the name is not inside the figure" % slot_id)
 		var icon: Control = shape.get_node("Icon")
 		_check(shape.is_ancestor_of(icon) and shape.is_ancestor_of(shape.get_node("Preview")), "%s: icon and model stay inside the figure" % slot_id)
-		var number: Label = slot.get_node("Number")
-		_check(number.visible and number.text == slot.get_number_text(), "%s: the key badge is shown" % slot_id)
-		var edge: Vector2 = shape.get_global_transform() * shape.get_edge_point(Vector2(-1, -1))
-		_check(number.get_global_rect().grow(0.5).has_point(edge), "%s: the key badge sits on the edge of the figure" % slot_id)
+		var number: Control = slot.get_node("Number")
+		_check(number.visible and number.glyph == slot.get_number_text() and number.glyph == str(SLOT_IDS.find(slot_id) + 1), "%s: the key keycap is shown" % slot_id)
+		var edge: Vector2 = shape.get_global_transform() * (shape.size * 0.5 + Vector2(-1, -1).normalized() * shape.size.x * 0.5 * 0.86)
+		_check(number.get_global_rect().grow(0.5).has_point(edge), "%s: the key keycap sits on the edge of the figure" % slot_id)
 		var count: Label = slot.get_node("Count")
 		var consumable: bool = slot_id in [&"papas", &"speedmin", &"human"]
 		_check(count.visible == consumable, "%s: the units badge only for consumables" % slot_id)
-		for label: Label in [number, count, name_label]:
-			_check(label.size.x + 0.5 >= label.get_minimum_size().x and label.size.y + 0.5 >= label.get_minimum_size().y, "%s: '%s' is not cut" % [slot_id, label.text])
+		for label: Control in [number, count, name_label]:
+			_check(label.size.x + 0.5 >= label.get_minimum_size().x and label.size.y + 0.5 >= label.get_minimum_size().y, "%s: '%s' is not cut" % [slot_id, label.name])
 		_check(Rect2(Vector2.ZERO, slot.size).encloses(Rect2(name_label.position, name_label.size)), "%s: the name fits in the cell" % slot_id)
 	hud.free()
 

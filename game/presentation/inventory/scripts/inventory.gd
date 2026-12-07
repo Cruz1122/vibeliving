@@ -4,17 +4,22 @@ extends Control
 ## pane, a hotbar that mirrors the five HUD quick access slots, and the actions
 ## "Colocar en el mundo" / "Guardar en inventario". It only shows what it receives and
 ## emits intents; R1 owns the inventory, the hotbar and the placing.
+## Keys (team, 12/12), each shown as a keycap (theme/scripts/key_cap.gd): F "Colocar en
+## el mundo", G "Guardar en inventario", I or Esc "Cerrar", 1-5 assign the selected item
+## to a hotbar slot. The hotbar has the exact format of the HUD quick access (figure by
+## distance to the slot holding the selected item, item tint, slow turn).
 ## Public API: docs/contracts/presentation_inventory.md.
 
 ## The player asked to put [param item_id] on hotbar slot [param slot] (0-4, key 1-5) by
 ## dragging it, by pressing 1-5 with it selected or by clicking the slot. &"" clears the
 ## slot (right click). The view does not change its hotbar: R1 answers with set_hotbar.
 signal hotbar_assign_requested(slot: int, item_id: StringName)
-## "Colocar en el mundo" for the selected item.
+## "Colocar en el mundo" for the selected item (button or the F key).
 signal place_requested(item_id: StringName)
-## "Guardar en inventario" for the selected item (an item placed in the world).
+## "Guardar en inventario" for the selected item (an item placed in the world; button or
+## the G key).
 signal store_requested(item_id: StringName)
-## "Cerrar [I]", the I key or ui_cancel.
+## "Cerrar" button, the I key or ui_cancel (Esc).
 signal close_requested
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
@@ -24,10 +29,13 @@ const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.
 const ItemPreview = preload("res://game/presentation/inventory/scripts/item_preview.gd")
 const InventorySlot = preload("res://game/presentation/inventory/scripts/inventory_slot.gd")
 const HotbarSlot = preload("res://game/presentation/inventory/scripts/inventory_hotbar_slot.gd")
+const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
 
 const HOTBAR_SIZE: int = 5
-## Same figures as the HUD quick access, in key order.
-const HOTBAR_SHAPES: Array[int] = [QuickShape.Kind.DIAMOND, QuickShape.Kind.HEXAGON, QuickShape.Kind.CIRCLE, QuickShape.Kind.TRIANGLE, QuickShape.Kind.PENTAGON]
+## Keys of the actions (shown as keycaps).
+const PLACE_KEY: Key = KEY_F
+const STORE_KEY: Key = KEY_G
+const CLOSE_KEY: Key = KEY_I
 const COLUMNS: int = 6
 ## Rows always shown; more items add rows and the grid scrolls.
 const MIN_ROWS: int = 4
@@ -38,11 +46,12 @@ const BIG_PREVIEW: float = 160.0
 const DESCRIPTION_LINES: int = 3
 const DESCRIPTION_LINE_HEIGHT: float = 30.0
 const TITLE: String = "Inventario"
-const CLOSE_TEXT: String = "Cerrar [I]"
+const CLOSE_TEXT: String = "Cerrar"
 const PLACE_TEXT: String = "Colocar en el mundo"
 const STORE_TEXT: String = "Guardar en inventario"
 const HOTBAR_TITLE: String = "Acceso rápido"
-const HOTBAR_HINT: String = "Arrastra un objeto aquí, o elígelo y pulsa 1-5. Clic derecho vacía la ranura."
+const HOTBAR_HINT: String = "Arrastra un objeto aquí, o elígelo y pulsa"
+const HOTBAR_HINT_TAIL: String = "· Clic derecho vacía la ranura."
 const EMPTY_NAME: String = "Ranura vacía"
 const EMPTY_DESCRIPTION: String = "Elige un objeto para ver sus detalles."
 const NO_ITEMS: String = "No tienes objetos."
@@ -78,6 +87,9 @@ func _init() -> void:
 
 func _ready() -> void:
 	_build()
+	KeyCap.attach(_close_button, ["I", "Esc"])
+	KeyCap.attach(_place_button, [OS.get_keycode_string(PLACE_KEY)])
+	KeyCap.attach(_store_button, [OS.get_keycode_string(STORE_KEY)])
 	_rebuild_grid()
 	_refresh_hotbar()
 	_refresh_details()
@@ -91,7 +103,8 @@ func _ready() -> void:
 ## display_name (String), description (String), count (int), placeable (bool), placed
 ## (bool, the item is out in the world), model (a Mesh or a PackedScene with a Node3D
 ## root, or null) and icon_kind (a hud_icon.gd Kind, or -1 for none: then the first
-## letter of the name is drawn). Entries without id, or repeating one, are skipped with a
+## letter of the name is drawn) and color (optional Color that tints its hotbar figure;
+## by default it comes from the model's main material, else its icon). Entries without id, or repeating one, are skipped with a
 ## warning. The selection is kept while its item is still there.
 func set_items(items: Array) -> void:
 	_items.clear()
@@ -213,8 +226,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo:
-		if key.keycode == KEY_I:
+		if key.keycode == CLOSE_KEY:
 			close_requested.emit()
+			get_viewport().set_input_as_handled()
+			return
+		if key.keycode == PLACE_KEY:
+			if is_place_enabled():
+				place_requested.emit(_selected)
+			get_viewport().set_input_as_handled()
+			return
+		if key.keycode == STORE_KEY:
+			if is_store_enabled():
+				store_requested.emit(_selected)
 			get_viewport().set_input_as_handled()
 			return
 		if key.keycode >= KEY_1 and key.keycode < KEY_1 + HOTBAR_SIZE:
@@ -299,12 +322,18 @@ func _build() -> void:
 	hotbar_title.text = HOTBAR_TITLE
 	hotbar_title.theme_type_variation = &"BoldLabel"
 	hotbar_header.add_child(hotbar_title)
-	var hint := Label.new()
+	var hint: HBoxContainer = KeyCap.hint([], HOTBAR_HINT, UiTokens.CAPTION)
 	hint.name = "HotbarHint"
-	hint.text = HOTBAR_HINT
-	hint.theme_type_variation = &"MutedLabel"
-	hint.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for i in HOTBAR_SIZE:
+		hint.add_child(KeyCap.make(str(i + 1), UiTokens.CAPTION))
+	var tail := Label.new()
+	tail.name = "Tail"
+	tail.text = HOTBAR_HINT_TAIL
+	tail.theme_type_variation = &"MutedLabel"
+	tail.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
+	tail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hint.add_child(tail)
 	hotbar_header.add_child(hint)
 	var hotbar_row := HBoxContainer.new()
 	hotbar_row.name = "Hotbar"
@@ -314,7 +343,7 @@ func _build() -> void:
 	for i in HOTBAR_SIZE:
 		var slot := HotbarSlot.new()
 		slot.name = "HotbarSlot%d" % (i + 1)
-		slot.setup(i, HOTBAR_SHAPES[i])
+		slot.setup(i, QuickShape.kind_for_distance(-1))
 		slot.set_reduce_motion(_reduce_motion)
 		slot.pressed.connect(func() -> void: _assign(i, _selected))
 		slot.item_dropped.connect(func(item_id: StringName) -> void: _assign(i, item_id))
@@ -446,6 +475,7 @@ func _refresh_selection() -> void:
 		slot.set_selected(_selected != NONE and slot.get_item_id() == _selected)
 	for slot in _hotbar:
 		slot.set_marked(_selected != NONE and slot.get_item_id() == _selected)
+	_refresh_hotbar_shapes()
 	_refresh_details()
 	_refresh_tip()
 
@@ -473,6 +503,18 @@ func _refresh_hotbar() -> void:
 	for i in _hotbar.size():
 		_hotbar[i].set_item(_find(_hotbar_ids[i]))
 		_hotbar[i].set_marked(_selected != NONE and _hotbar_ids[i] == _selected)
+	_refresh_hotbar_shapes()
+
+
+## Figures by distance to the marked slot, as in the HUD quick access.
+func _refresh_hotbar_shapes() -> void:
+	var marked: int = -1
+	for i in _hotbar.size():
+		if _hotbar[i].is_marked():
+			marked = i
+	var kinds: Array[int] = QuickShape.kinds_for_selection(marked, _hotbar.size())
+	for i in _hotbar.size():
+		_hotbar[i].set_shape_kind(kinds[i], is_inside_tree())
 
 
 ## The name tip floats above the hovered slot, or above the focused one.
@@ -570,4 +612,5 @@ static func _normalize(raw: Dictionary) -> Dictionary:
 		"placed": bool(raw.get("placed", false)),
 		"model": model,
 		"icon_kind": int(raw.get("icon_kind", -1)),
+		"color": raw.get("color", Color(0, 0, 0, 0)) if raw.get("color") is Color else Color(0, 0, 0, 0),
 	}

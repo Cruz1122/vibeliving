@@ -65,7 +65,7 @@ func _test_mesh_preview() -> void:
 	_check(preview.visible and not _icon(hud, &"papas").visible, "the model replaces the drawn icon")
 	_check(preview.texture != null, "the preview shows the viewport texture")
 	_check(slot.get_number_text() == "3" and slot.get_count_text() == "x3" and slot.get_name_text() == "Papas", "number, units and name stay")
-	_check(slot.is_selected() and slot.get_outline_color() == Palette.TEXT_MUTED, "the selection outline stays")
+	_check(slot.is_selected() and slot.get_outline_color().a == 1.0, "the selection rim stays")
 	_check(Rect2(Vector2.ZERO, slot.get_shape_node().size).encloses(preview.get_rect()), "the model stays inside the figure")
 	hud.set_quick_slot_count(&"papas", 0)
 	_check(preview.modulate.a < 1.0, "an empty consumable dims its model too")

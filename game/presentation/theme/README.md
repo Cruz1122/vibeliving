@@ -91,3 +91,9 @@ Sobre superficies claras (las tarjetas blancas de Crews, la fila amarilla de con
 | «?» del ícono de evento del HUD (`hud/scripts/hud_event_notice.gd`) | Fuente del motor | Es parte de un ícono dibujado; los íconos no se tocan. |
 
 `tests/test_one_style.gd` abre la galería y cada *playground* (y cada app del celular) y falla si un texto no usa Fredoka o si un botón enfocable tiene otro foco, salvo estas excepciones.
+
+## Tecla dibujada (12/12)
+
+- `scripts/key_cap.gd`: la **única** tecla de VibeLiving. Donde la interfaz nombra una tecla (acceso rápido 1-5, acciones del inventario, pistas) se dibuja esta tecla low poly en vez de la letra sola: tapa de ocho lados (esquinas biseladas), lado oscuro para la profundidad, cara más clara con bisel facetado arriba, borde fino claro y el glifo en Fredoka. Se ajusta al ancho del glifo («Esc» es más ancha).
+- Uso: `KeyCap.make("E")`, `KeyCap.hint(["1", "2"], "Elegir")` (teclas y texto atenuado) y `KeyCap.attach(boton, ["F"])` (teclas dentro de un `Button`, a la izquierda del texto; llamar con el botón ya en el árbol).
+- `tests/test_one_style.gd` revisa que cada tecla use Fredoka.

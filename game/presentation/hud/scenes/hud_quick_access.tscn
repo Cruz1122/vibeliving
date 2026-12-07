@@ -29,21 +29,18 @@ theme_override_constants/separation = 8
 
 [node name="Phone" parent="Slots" instance=ExtResource("3_slot")]
 layout_mode = 2
-shape = 0
 slot_id = &"phone"
 display_name = "Celular"
 icon_kind = 2
 
 [node name="Vaper" parent="Slots" instance=ExtResource("3_slot")]
 layout_mode = 2
-shape = 1
 slot_id = &"vaper"
 display_name = "Vaper"
 icon_kind = 3
 
 [node name="Papas" parent="Slots" instance=ExtResource("3_slot")]
 layout_mode = 2
-shape = 2
 slot_id = &"papas"
 display_name = "Papas"
 icon_kind = 4
@@ -51,7 +48,6 @@ consumable = true
 
 [node name="Speedmin" parent="Slots" instance=ExtResource("3_slot")]
 layout_mode = 2
-shape = 3
 slot_id = &"speedmin"
 display_name = "Speedmin"
 icon_kind = 5
@@ -59,7 +55,6 @@ consumable = true
 
 [node name="Human" parent="Slots" instance=ExtResource("3_slot")]
 layout_mode = 2
-shape = 4
 slot_id = &"human"
 display_name = "Human"
 icon_kind = 6

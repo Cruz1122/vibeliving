@@ -35,6 +35,17 @@ uniform vec4 tick_color : source_color = vec4(0.788, 0.788, 0.827, 1.0);
 uniform float tick_alpha : hint_range(0.0, 1.0) = 0.0;
 uniform float tick_px = 2.0;
 
+// Room at the left end covered by the stat icon (HUD rows): the fill starts after it,
+// so a low value is never hidden under the icon.
+uniform float lead_px = 0.0;
+
+// Debuff (a negative modifier is active, team 12/12): dark diagonal stripes over the
+// fill, light chevrons flowing backwards (right to left) and a red-purple pulse on the
+// border. debuff is the 0..1 strength; debuff_time is driven by the script.
+uniform float debuff = 0.0;
+uniform float debuff_time = 0.0;
+uniform vec4 debuff_color : source_color = vec4(0.89, 0.24, 0.52, 1.0);
+
 float sd_round_box(vec2 p, vec2 half_size, float r) {
 	vec2 q = abs(p) - half_size + r;
 	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -48,12 +59,13 @@ void fragment() {
 	float outer_d = sd_round_box(px - center, center, radius);
 	float outer = 1.0 - smoothstep(-1.0, 0.0, outer_d);
 	float inside_border = 1.0 - smoothstep(-1.0, 0.0, outer_d + border_px);
-	vec4 col = mix(border_color, track_color, inside_border);
+	float debuff_pulse = debuff * (0.55 + 0.45 * sin(debuff_time * 4.0));
+	vec4 col = mix(mix(border_color, debuff_color, debuff_pulse * 0.85), track_color, inside_border);
 
 	float pad = border_px + inset_px;
 	float fill_d = sd_round_box(px - center, center - vec2(pad), max(radius - pad, 0.0));
-	float fill_width = rect_size.x - 2.0 * pad;
-	float fill_end = pad + value * fill_width;
+	float fill_width = rect_size.x - 2.0 * pad - lead_px;
+	float fill_end = pad + lead_px + value * fill_width;
 	float vy_l = (px.y - pad) / max(rect_size.y - 2.0 * pad, 1.0);
 	float surface = 0.0;
 	if (liquid > 0.0) {
@@ -65,7 +77,7 @@ void fragment() {
 	float fill_mask = (1.0 - smoothstep(-1.0, 0.0, fill_d)) * (1.0 - smoothstep(fill_end - 1.0, fill_end, px.x));
 	fill_mask *= step(0.0001, value);
 
-	float u = (px.x - pad) / fill_width;
+	float u = (px.x - pad - lead_px) / fill_width;
 	vec4 fill = fill_color;
 	if (use_gradient) {
 		// Two drifting layers of the cool gradient blend into each other, like
@@ -104,9 +116,21 @@ void fragment() {
 		fill.rgb += vec3(1.0) * (caustic * 0.16 + sheen * 0.22 + foam * 0.45 + bubbles * 0.5) * liquid;
 	}
 	fill.rgb = mix(fill.rgb, vec3(1.0), glow * 0.35);
+	if (debuff > 0.0) {
+		// Dark stripes leaning back, sliding left with the chevrons.
+		float stripes = step(0.5, fract((px.x + px.y * 0.9 + debuff_time * 14.0) / 10.0));
+		fill.rgb = mix(fill.rgb, fill.rgb * 0.45 + debuff_color.rgb * 0.12, stripes * 0.55 * debuff);
+		// Chevrons "<" every 22 px flowing right to left over the fill.
+		float h = rect_size.y - 2.0 * pad;
+		float vy_c = abs((px.y - pad) / max(h, 1.0) - 0.5);
+		float cx = fract((px.x + debuff_time * 26.0 - vy_c * h * 0.7) / 22.0);
+		float chevron = smoothstep(0.0, 0.08, cx) * (1.0 - smoothstep(0.16, 0.26, cx)) * step(vy_c, 0.36);
+		fill.rgb = mix(fill.rgb, vec3(1.0, 0.86, 0.95), chevron * 0.55 * debuff);
+		fill.rgb = mix(fill.rgb, debuff_color.rgb, debuff_pulse * 0.18);
+	}
 	col = mix(col, fill, fill_mask);
 	if (tick_pos >= 0.0) {
-		float tick_x = pad + tick_pos * fill_width;
+		float tick_x = pad + lead_px + tick_pos * fill_width;
 		float line = 1.0 - smoothstep(tick_px * 0.5 - 0.5, tick_px * 0.5 + 0.5, abs(px.x - tick_x));
 		float inner = 1.0 - smoothstep(-1.0, 0.0, fill_d);
 		col.rgb = mix(col.rgb, tick_color.rgb, line * inner * tick_alpha);

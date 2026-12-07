@@ -1,10 +1,13 @@
 extends Control
-## One quick access slot (new design of the user, 7/12): a figure of its own (diamond,
-## hexagon, circle, triangle or pentagon, see hud_quick_shape.gd) holds the drawn icon or
-## the spinning 3D model; the name sits below the figure; the key number and, for
-## consumables, the units left are small badges on the edge of the figure.
+## One quick access slot (redesign of the team, 12/12): a glass figure (hud_quick_shape.gd)
+## holds the drawn icon or the spinning 3D model. The figure depends on the distance to
+## the selected slot (circle, heptagon, hexagon, pentagon, rhombus; the quick access
+## sets it with [method set_shape_kind] and it morphs), it is tinted with the colour of
+## the item inside (hud_item_tint.gd) and it turns very slowly. The name sits below the
+## figure; the key is a keycap (theme/scripts/key_cap.gd) and, for consumables, the units
+## left a small badge, both on the edge of the figure.
 ## The selected slot grows its figure to SELECTED_SCALE (120 %) from its center with a
-## short tween, and its outline turns to the thin light line (TEXT_MUTED, 2 px). The
+## short tween, and its rim and glass get stronger. The
 ## slot itself keeps its size: room for the growth is reserved around the figure, so the
 ## other slots never move and nothing overlaps. Badges follow the grown edge without
 ## scaling, so their text stays crisp. Internal to hud_quick_access.tscn.
@@ -16,6 +19,8 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
+const ItemTint = preload("res://game/presentation/hud/scripts/hud_item_tint.gd")
+const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
 ## Slot cell: figure side, room above it for the growth and the name row below.
 const SIZE := Vector2(148, 188)
 const SHAPE_SIDE: float = 120.0
@@ -27,9 +32,11 @@ const GROW_TIME: float = 0.16
 const BORDER: int = UiTokens.BORDER
 const BADGE_BORDER: int = UiTokens.BORDER_THIN
 const BADGE_PAD_H: int = UiTokens.SPACE_2
-## Badges sit where a ray from the content center meets the outline.
+## Badges sit on the circle around the figure, at these directions (fixed, so they do
+## not follow the slow turn of the outline), at BADGE_RADIUS of its half side.
 const NUMBER_DIRECTION := Vector2(-1.0, -1.0)
 const COUNT_DIRECTION := Vector2(1.0, 1.0)
+const BADGE_RADIUS: float = 0.86
 const EMPTY_ALPHA: float = 0.45
 ## Fallbacks used until the HUD applies its style.
 const DEFAULT_RESOLUTION: int = 96
@@ -65,9 +72,6 @@ const REFLECTION := Color(0.72, 0.72, 0.76)
 @export var slot_id: StringName = &""
 @export var display_name: String = ""
 @export var icon_kind: HudIcon.Kind = HudIcon.Kind.PHONE
-## Figure of the slot (sketch of 7/12: keys 1-5 are diamond, hexagon, circle, triangle,
-## pentagon).
-@export var shape: QuickShape.Kind = QuickShape.Kind.DIAMOND
 ## Consumables show how many units are left.
 @export var consumable: bool = false
 
@@ -83,9 +87,10 @@ var _spin: Node3D = null
 var _camera: Camera3D = null
 var _fit: Node3D = null
 var _model_bounds: AABB = AABB()
+var _tint_override: Color = Color(0, 0, 0, 0)
 
 @onready var _shape: QuickShape = $Shape
-@onready var _number_label: Label = $Number
+@onready var _number_label: Control = $Number
 @onready var _count_label: Label = $Count
 @onready var _icon: Control = $Shape/Icon
 @onready var _preview: TextureRect = $Shape/Preview
@@ -94,11 +99,8 @@ var _model_bounds: AABB = AABB()
 
 func _ready() -> void:
 	_icon.kind = icon_kind
-	_shape.kind = shape
 	_name_label.text = display_name
-	_shape.fill_color = Palette.HUD_PANEL
 	_shape.border_width = BORDER
-	_number_label.add_theme_stylebox_override(&"normal", _make_badge())
 	_count_label.add_theme_stylebox_override(&"normal", _make_badge())
 	resized.connect(_layout)
 	if _model != null:
@@ -109,6 +111,7 @@ func _ready() -> void:
 
 func apply_style(style: HudStyle) -> void:
 	_style = style
+	_shape.reduce_motion = style.reduce_motion
 	if _viewport != null:
 		_viewport.size = Vector2i.ONE * _resolution()
 
@@ -151,7 +154,7 @@ func is_selected() -> bool:
 
 
 func get_number_text() -> String:
-	return _number_label.text
+	return _number_label.glyph
 
 
 func get_name_text() -> String:
@@ -164,7 +167,30 @@ func get_count_text() -> String:
 
 ## Figure of the slot (tests and R5 review).
 func get_shape_kind() -> QuickShape.Kind:
-	return shape
+	return _shape.kind
+
+
+## Sets the figure (the quick access does it by distance to the selected slot); it
+## morphs unless [param animate] is false.
+func set_shape_kind(kind: QuickShape.Kind, animate: bool = true) -> void:
+	_shape.set_kind(kind, animate and not (_style != null and _style.reduce_motion))
+
+
+## +1 or -1: the direction of the slow turn of the figure.
+func set_spin_direction(direction: float) -> void:
+	_shape.spin_direction = signf(direction) if direction != 0.0 else 1.0
+
+
+## Forces the tint of the figure; a transparent colour goes back to the automatic one
+## (from the model, else from the icon).
+func set_tint(color: Color) -> void:
+	_tint_override = color
+	_refresh()
+
+
+## Tint of the figure right now (tests).
+func get_tint() -> Color:
+	return _shape.tint
 
 
 ## Current scale of the figure: 1.0, SELECTED_SCALE once selected, or in between while
@@ -173,9 +199,9 @@ func get_shape_scale() -> float:
 	return _grow
 
 
-## Outline color of the figure: TEXT_MUTED when selected, PANEL_BORDER otherwise (tests).
+## Rim colour of the figure: the tint, lighter and opaque when selected (tests).
 func get_outline_color() -> Color:
-	return _shape.border_color
+	return _shape.get_border_color()
 
 
 ## Outline width of the figure on screen, in pixels (tests).
@@ -185,7 +211,7 @@ func get_outline_width() -> float:
 
 ## Fill color of the figure (tests).
 func get_fill_color() -> Color:
-	return _shape.fill_color
+	return _shape.get_fill_color()
 
 
 ## The figure node, for tests that measure where the icon and badges go.
@@ -243,6 +269,8 @@ func get_preview_model_center() -> Vector3:
 
 
 func _process(delta: float) -> void:
+	if _style != null:
+		_shape.reduce_motion = _style.reduce_motion
 	if _spin == null or (_style != null and _style.reduce_motion):
 		return
 	_spin.rotate_y(delta * (_style.quick_preview_spin_speed if _style != null else DEFAULT_SPIN))
@@ -374,7 +402,7 @@ func _resolution() -> int:
 func _refresh() -> void:
 	if not is_node_ready():
 		return
-	_number_label.text = str(_number)
+	_number_label.glyph = str(_number)
 	_count_label.text = "x%d" % _count if consumable else ""
 	_count_label.visible = consumable
 	var shown: bool = _model != null
@@ -384,9 +412,9 @@ func _refresh() -> void:
 	_icon.modulate.a = alpha
 	_preview.modulate.a = alpha
 	custom_minimum_size = SIZE
-	_shape.border_color = Palette.TEXT_MUTED if _selected else Palette.PANEL_BORDER
-	(_number_label.get_theme_stylebox(&"normal") as StyleBoxFlat).border_color = _shape.border_color
-	(_count_label.get_theme_stylebox(&"normal") as StyleBoxFlat).border_color = _shape.border_color
+	_shape.selected = _selected
+	_shape.tint = ItemTint.resolve(_tint_override, _model, icon_kind)
+	(_count_label.get_theme_stylebox(&"normal") as StyleBoxFlat).border_color = _shape.get_border_color()
 	_layout()
 
 
@@ -417,12 +445,12 @@ func _layout() -> void:
 
 
 ## Centers [param badge] on the edge of the grown figure, unscaled.
-func _place_badge(badge: Label, direction: Vector2) -> void:
+func _place_badge(badge: Control, direction: Vector2) -> void:
 	var badge_size: Vector2 = badge.get_combined_minimum_size()
 	badge_size.x = maxf(badge_size.x, badge_size.y)
 	badge.size = badge_size
 	var pivot: Vector2 = _shape.pivot_offset
-	var edge: Vector2 = pivot + (_shape.get_edge_point(direction) - pivot) * _grow
+	var edge: Vector2 = pivot + direction.normalized() * SHAPE_SIDE * 0.5 * BADGE_RADIUS * _grow
 	badge.position = (_shape.position + edge - badge_size * 0.5).round()
 
 

@@ -1,5 +1,8 @@
 extends HBoxContainer
 ## One HUD row: icon, outlined name and a pill bar with the percentage inside.
+## Compact rows (show_labels off: the HUD since 12/12) drop the name and the percentage:
+## the reactive icon (hud_bar_icon.gd) sits on a disc over the left end of the bar and
+## the bar starts right after it. Any row can show a debuff ([method set_debuff]).
 ## Internal to hud.tscn; the HUD root is the only public API
 ## (docs/contracts/presentation_hud.md). Effect parameters come from HudStyle.
 ## Effects: RAINBOW grows with the value (dopamine, team 1/12); PULSE throbs more and
@@ -23,6 +26,15 @@ signal full_shown_changed(on: bool)
 ## Animated effect of this bar. Its parameters live in HudStyle.
 enum Effect { NONE, RAINBOW, FULL_SHINE, PULSE }
 
+## Compact row: icon disc side, how much it overlaps the bar, the bar size and the room
+## at the left end of the bar that the fill skips (under the icon).
+const COMPACT_ICON: float = 58.0
+const COMPACT_OVERLAP: int = 24
+const COMPACT_BAR := Vector2(420, 30)
+const COMPACT_LEAD: float = 24.0
+## Seconds for a debuff to fade in or out.
+const DEBUFF_FADE: float = 0.35
+
 @export var display_name: String = ""
 @export var icon_kind: BarIcon.Kind = BarIcon.Kind.BRAIN
 @export var fill_color: Color = Color.WHITE
@@ -30,6 +42,8 @@ enum Effect { NONE, RAINBOW, FULL_SHINE, PULSE }
 ## Bar color while the row is critical (stress at 100 %; transparent = no change).
 ## The icon keeps fill_color.
 @export var critical_color: Color = Color(0, 0, 0, 0)
+## Name and percentage (employee panel). Off: compact HUD row, icon on the bar's end.
+@export var show_labels: bool = true
 
 var _style: HudStyle
 var _shown: float = 0.0
@@ -46,6 +60,9 @@ var _intensity: float = 0.0
 var _marker: float = -1.0
 var _marker_reached: bool = false
 var _slosh: float = 0.0
+var _debuff_target: float = 0.0
+var _debuff: float = 0.0
+var _debuff_time: float = 0.0
 
 @onready var _icon: Control = $Icon
 @onready var _name_label: Label = $Name
@@ -61,6 +78,15 @@ func _ready() -> void:
 	_material.set_shader_parameter(&"track_color", Palette.TRACK)
 	_material.set_shader_parameter(&"border_color", Palette.BAR_BORDER)
 	_bar.material = _material
+	if not show_labels:
+		_name_label.visible = false
+		_percent_label.visible = false
+		add_theme_constant_override(&"separation", -COMPACT_OVERLAP)
+		_icon.custom_minimum_size = Vector2.ONE * COMPACT_ICON
+		_icon.z_index = 1
+		_icon.badge = true
+		_bar.custom_minimum_size = COMPACT_BAR
+		_material.set_shader_parameter(&"lead_px", COMPACT_LEAD)
 	_bar.resized.connect(_on_bar_resized)
 	_on_bar_resized()
 	_refresh_fill()
@@ -71,6 +97,7 @@ func _ready() -> void:
 func apply_style(style: HudStyle) -> void:
 	_style = style
 	if is_node_ready():
+		_icon.reduce_motion = style.reduce_motion
 		_percent_label.add_theme_font_size_override(&"font_size", style.percent_font_size)
 		if effect == Effect.RAINBOW:
 			_material.set_shader_parameter(&"fill_gradient", style.make_iridescent_texture())
@@ -109,6 +136,33 @@ func is_critical() -> bool:
 
 func is_alert() -> bool:
 	return _alert
+
+
+## Shows (or hides) a debuff on this bar: dark stripes and chevrons flowing backwards
+## over the fill, a red-purple pulse on the border and a down-arrow badge on the icon.
+## [param strength] 0-1 scales it; it fades in and out over DEBUFF_FADE.
+func set_debuff(active: bool, strength: float = 1.0) -> void:
+	_debuff_target = clampf(strength, 0.0, 1.0) if active else 0.0
+	if not is_inside_tree() or (_style != null and _style.reduce_motion):
+		_debuff = _debuff_target
+		_refresh_debuff()
+
+
+func is_debuffed() -> bool:
+	return _debuff_target > 0.0
+
+
+## Debuff strength drawn right now (tests).
+func get_debuff_strength() -> float:
+	return _debuff
+
+
+func _refresh_debuff() -> void:
+	if _material == null:
+		return
+	_material.set_shader_parameter(&"debuff", _debuff)
+	_material.set_shader_parameter(&"debuff_time", _debuff_time)
+	_icon.debuff = _debuff
 
 
 ## Draws a thin tick across the track at [param at] (0-1); a negative value removes it.
@@ -172,6 +226,11 @@ func get_current_fill_color() -> Color:
 
 
 func _process(delta: float) -> void:
+	if _debuff != _debuff_target or _debuff > 0.0:
+		_debuff = move_toward(_debuff, _debuff_target, delta / DEBUFF_FADE)
+		if _style == null or not _style.reduce_motion:
+			_debuff_time += delta
+		_refresh_debuff()
 	if _style == null:
 		return
 	match effect:
@@ -272,6 +331,7 @@ func _apply(value: float) -> void:
 		return
 	_material.set_shader_parameter(&"value", value)
 	_percent_label.text = "%d%%" % roundi(value * 100.0)
+	_icon.level = value
 	_update_full()
 	_refresh_marker()
 
@@ -295,6 +355,7 @@ func _refresh_fill() -> void:
 	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW)
 	_material.set_shader_parameter(&"liquid", 1.0 if effect == Effect.FULL_SHINE else 0.0)
 	_icon.color = fill_color
+	_refresh_debuff()
 
 
 func _on_bar_resized() -> void:
