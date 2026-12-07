@@ -22,7 +22,7 @@ extends Resource
 	"Hasta aquí llegué. Si voy a vivir pegado a la IA,\nal menos que las ganancias sean mías.",
 	"Protagonista: «Renuncio. Quédese con su oficina,\nsus reuniones eternas y su título de familia».",
 	"Salí sin liquidación ni ahorros, fiando una suscripción de IA\ny dependiendo de esa tecnología para arrancar.",
-	"Ahora estoy en mi casa con ochenta lucas en rojo,\nmi computador y la promesa de ser mi propio jefe.",
+	"Ahora estoy en mi casa con ochenta lukas en rojo,\nmi computador y la promesa de ser mi propio jefe.",
 ])
 @export var estimated_duration_seconds: int = 60
 @export_multiline var rights_note: String = "Guion original creado para VibeLiving (escena S01, NAR-004/NAR-015/NAR-016). Empresa y personajes estrictamente ficticios; sin personas ni marcas reales. Provisional hasta firma de R5."

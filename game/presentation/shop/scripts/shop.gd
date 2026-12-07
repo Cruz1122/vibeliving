@@ -8,8 +8,6 @@ extends Control
 ## buy it); R5 records the change against table 30 of the GDD.
 ## Public API: docs/contracts/presentation_shop.md.
 
-const ShopRow = preload("res://game/presentation/shop/scripts/shop_row.gd")
-
 ## The player held the button until it was full: buy [param item_id].
 signal purchase_requested(item_id: StringName)
 
@@ -214,7 +212,7 @@ func _refresh_prompt() -> void:
 	if showing:
 		var state: StringName = get_prompt_state()
 		_name.text = _titles[_prompt_id]
-		_price.text = ShopRow.format_amount(_prompt_entry["price"])  # the "$" badge says it is money
+		_price.text = CurrencyFormat.format(_prompt_entry["price"])
 		# A locked item writes no line (team review of 2/12): only its button is dimmed.
 		_status.visible = state == STATE_INSUFFICIENT
 		_status.text = "Saldo insuficiente"

@@ -62,9 +62,9 @@ func play_set(id: StringName, shot: int = 0, seconds: float = 6.0) -> void:
 		_update(0.0)
 
 
-## Balance text painted on the laptop: "−80 lucas" (signed, never only by color).
+## Balance text painted on the laptop: "−80 lukas" (signed, never only by color).
 func get_balance_text() -> String:
-	return "%s%d lucas" % ["−" if opening_balance < 0 else "", absi(opening_balance)]
+	return CurrencyFormat.format(opening_balance)
 
 
 func _build_extra_set(id: StringName) -> void:

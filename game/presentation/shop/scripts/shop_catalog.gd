@@ -38,7 +38,7 @@ func set_products(products: Array[Dictionary]) -> void:
 	_products = products
 	_list.clear()
 	for entry: Dictionary in products:
-		_list.add_item("%s · %d lucas" % [entry["display_name"], entry["price"]])
+		_list.add_item("%s · %s" % [entry["display_name"], CurrencyFormat.format(int(entry["price"]))])
 	if not products.is_empty():
 		selected = mini(selected, products.size() - 1)
 		_list.select(selected)

@@ -37,10 +37,10 @@ func _test_lists() -> void:
 	for id in [&"k1", &"k2", &"k3"]:
 		_check(view.get_card(&"candidate", id) != null, "candidate %s is listed" % id)
 	var candidate: Node = view.get_card(&"candidate", &"k1")
-	for text in ["Valentina Ríos", "Desarrollo · Junior", "Salario: 150 lucas/día", "Productividad 70", "Social 40", "Disciplina 55", "ScrollTok 80"]:
+	for text in ["Valentina Ríos", "Desarrollo · Junior", "Salario: 150 lukas/día", "Productividad 70", "Social 40", "Disciplina 55", "ScrollTok 80"]:
 		_check(_has_text(candidate, text), "the candidate shows '%s'" % text)
 	var employee: Node = view.get_card(&"employee", &"e1")
-	for text in ["Ana Torres", "Desarrollo · Intermedio", "Estación: Estación 2", "Proyecto: Camila · Tablero de ventas", "Trabajando", "Salario: 300 lucas/día"]:
+	for text in ["Ana Torres", "Desarrollo · Intermedio", "Estación: Estación 2", "Proyecto: Camila · Tablero de ventas", "Trabajando", "Salario: 300 lukas/día"]:
 		_check(_has_text(employee, text), "the employee shows '%s'" % text)
 	var idle: Node = view.get_card(&"employee", &"e2")
 	_check(_has_text(idle, "Estación: Estación 3") and _has_text(idle, "Proyecto: Sin proyecto"), "an employee with no project says so, and still shows the station")
@@ -150,7 +150,7 @@ func _test_tool_levels() -> void:
 	_check(_has_text(station, "Herramienta: I · Optical Studio con Copassanger"), "the station shows its tool")
 	_button(view, &"station", &"s1", "ChangeTool").pressed.emit()
 	var names: Array = ["I · Optical Studio con Copassanger", "II · OpenVibe", "III · Vibex", "IV · Pointer con Clawd"]
-	var prices: Array = ["80 lucas / 5 días", "150 lucas / 5 días", "300 lucas / 5 días", "1.000 lucas / 5 días"]
+	var prices: Array = ["80 lukas / 5 días", "150 lukas / 5 días", "300 lukas / 5 días", "1 palo / 5 días"]
 	for level in 4:
 		var option: Button = station.find_child("Tool%d" % level, true, false)
 		_check(option != null and _has_text(option, names[level]) and _has_text(option, prices[level]), "level %d shows its name and the GDD price (%s)" % [level, prices[level]])

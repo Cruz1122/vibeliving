@@ -12,8 +12,6 @@ signal cancel_requested(contract_id: StringName)
 
 const CardScript = preload("res://game/presentation/phone/apps/contracts/scripts/contract_card.gd")
 
-## Currency written after every amount. The GDD names it (p. 15: "80 lucas"), as the team view.
-@export var currency_suffix: String = " lucas"
 ## Color of the section titles, to match the host app's background.
 @export var ink: Color = Color.WHITE
 
@@ -129,7 +127,7 @@ func _update_section(kind: StringName, entries: Array, column: VBoxContainer, al
 			card.cancel_confirmed.connect(func(id: StringName) -> void: cancel_requested.emit(id))
 			column.add_child(card)
 			_cards[key] = card
-		card.show_entry(kind, entries[i], currency_suffix)
+		card.show_entry(kind, entries[i])
 		if card.get_index() != i:
 			column.move_child(card, i)
 
