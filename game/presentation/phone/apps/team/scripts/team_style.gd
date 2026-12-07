@@ -5,6 +5,7 @@ extends RefCounted
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
 const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const DASH := "—"
 
 ## Crews look (light corporate), the app that hosts the team view (OQ-14).
@@ -144,21 +145,22 @@ static func button(node_name: String, text: String, kind: StringName, parent: Co
 	var node := Button.new()
 	node.name = node_name
 	node.text = text
-	node.custom_minimum_size = Vector2(0, 52)
+	node.custom_minimum_size = Vector2(0, UiTokens.SPACE_6 + UiTokens.SPACE_5)
 	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	node.clip_text = true
-	node.add_theme_font_size_override(&"font_size", 21)
+	node.add_theme_font_size_override(&"font_size", UiTokens.BODY)
 	var fill: Color = ACCENT if kind == &"primary" else CARD_SOFT
 	var ink: Color = Color.WHITE if kind == &"primary" else INK
 	var edge: Color = Palette.STRESS_CRITICAL if kind == &"danger" else Palette.OUTLINE
-	node.add_theme_stylebox_override(&"normal", box(fill, 3, edge if kind == &"danger" else Palette.OUTLINE, 12, 4, 10))
-	node.add_theme_stylebox_override(&"hover", box(fill.lightened(0.12), 3, edge, 12, 4, 10))
-	node.add_theme_stylebox_override(&"pressed", box(fill.darkened(0.12), 3, edge, 12, 4, 10))
-	node.add_theme_stylebox_override(&"disabled", box(LOCKED, 3, Color(Palette.OUTLINE, 0.45), 12, 4, 10))
+	node.add_theme_stylebox_override(&"normal", box(fill, UiTokens.BORDER_THIN, edge if kind == &"danger" else Palette.OUTLINE, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
+	node.add_theme_stylebox_override(&"hover", box(fill.lightened(0.12), UiTokens.BORDER_THIN, edge, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
+	node.add_theme_stylebox_override(&"pressed", box(fill.darkened(0.12), UiTokens.BORDER_THIN, edge, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
+	node.add_theme_stylebox_override(&"disabled", box(LOCKED, UiTokens.BORDER_THIN, Color(Palette.OUTLINE, 0.45), UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_3))
 	node.add_theme_stylebox_override(&"focus", FocusRing.ring(12, true))   # white Crews cards
 	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_hover_pressed_color"]:
 		node.add_theme_color_override(color_name, ink)
 	node.add_theme_color_override(&"font_disabled_color", MUTED)
+	node.add_theme_constant_override(&"outline_size", 1)
 	if parent != null:
 		parent.add_child(node)
 	return node
@@ -171,7 +173,7 @@ static func avatar(display_name: String, diameter: int) -> PanelContainer:
 	node.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var color: Color = AVATAR_COLORS[absi(display_name.hash()) % AVATAR_COLORS.size()]
-	node.add_theme_stylebox_override(&"panel", box(color, 3, Palette.OUTLINE, diameter >> 1, 0, 0))
+	node.add_theme_stylebox_override(&"panel", box(color, UiTokens.BORDER, Palette.OUTLINE, diameter >> 1, 0, 0))
 	var letter := label(display_name.left(1).to_upper(), int(diameter * 0.46), Palette.TEXT, true)
 	letter.name = "Initial"
 	letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -190,7 +192,7 @@ static func lock_icon(ink: Color = Palette.OUTLINE) -> Control:
 	node.draw.connect(func() -> void:
 		var c: Vector2 = node.size * 0.5
 		node.draw_arc(c + Vector2(0, -3), 5.5, PI, TAU, 12, ink, 2.6, true)
-		node.draw_style_box(box(ink, 0, ink, 3, 0, 0), Rect2(c + Vector2(-8, -2), Vector2(16, 12)))
+		node.draw_style_box(box(ink, 0, ink, UiTokens.RADIUS_S, 0, 0), Rect2(c + Vector2(-8, -2), Vector2(16, 12)))
 		node.draw_circle(c + Vector2(0, 3.5), 1.8, Color.WHITE, true, -1.0, true))
 	return node
 

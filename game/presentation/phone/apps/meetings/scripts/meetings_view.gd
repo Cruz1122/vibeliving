@@ -10,6 +10,7 @@ signal delegate_requested(meeting_id: StringName)
 
 const Style = preload("res://game/presentation/phone/apps/team/scripts/team_style.gd")
 const MeetingCard = preload("res://game/presentation/phone/apps/meetings/scripts/meeting_card.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 ## Control that takes the focus when the focused card goes away (the host's back button).
 var focus_fallback: Control = null
@@ -111,18 +112,19 @@ func _build() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
 	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scroll.offset_top = UiTokens.SPACE_2   # a gap under the header: cards never scroll flush with it (#178)
 	add_child(_scroll)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 14)
+		margin.add_theme_constant_override("margin_" + side, UiTokens.SPACE_4)
 	_scroll.add_child(margin)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 12)
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	margin.add_child(column)
 	var strip := PanelContainer.new()
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	strip.add_theme_stylebox_override(&"panel", Style.box(Style.CARD_SOFT, 2, Color(Style.ACCENT, 0.6), 12, 6, 12))
+	strip.add_theme_stylebox_override(&"panel", Style.box(Style.CARD_SOFT, UiTokens.BORDER, Color(Style.ACCENT, 0.6), UiTokens.RADIUS_M, UiTokens.SPACE_2, UiTokens.SPACE_3))
 	column.add_child(strip)
 	_intro = Style.wrapped("", 17, Style.INK, true)
 	_intro.name = "Intro"
@@ -136,5 +138,5 @@ func _build() -> void:
 	column.add_child(_empty)
 	_list = VBoxContainer.new()
 	_list.name = "Meetings"
-	_list.add_theme_constant_override(&"separation", 12)
+	_list.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	column.add_child(_list)

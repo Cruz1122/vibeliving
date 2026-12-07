@@ -1,6 +1,7 @@
 extends Control
 ## Short story cinematic: one animated low-poly 3D shot per subtitle of a
-## CinematicScriptData (#194). Used by intro_cinematic.tscn (S01, #183). Same
+## CinematicScriptData (#194). Used by intro_cinematic.tscn (S01, #183) and
+## aserrador_cinematic.tscn (S04, the tale that unlocks El Aserrador, #184). Same
 ## technique and look as the ending (ending_sequence.gd): the 3D sets live in a
 ## SubViewport (a stage script that extends ending_stage.gd), the subtitles and
 ## the advance hint are a 2D layer on top, a new set fades in from black and
@@ -21,6 +22,10 @@ signal beat_changed(beat_index: int)
 ## The last subtitle and the final fade to black ended. The view stays on a black
 ## frame and stops consuming input; R1 hides it and hands control back.
 signal cinematic_finished(cinematic_id: StringName)
+## Emitted once at the end, right before cinematic_finished, when the scene
+## unlocks a feature (unlocks_feature, e.g. &"aserrador"). R1 / #154 records the
+## unlock; the view decides nothing.
+signal unlock_requested(feature_id: StringName)
 
 const EndingSequence := preload("res://game/presentation/cinematics/scripts/ending_sequence.gd")
 const INTRO_CINEMATIC_ID: StringName = &"intro_resignation"
@@ -35,6 +40,12 @@ enum State { IDLE, PLAYING, FINISHING }
 ## takes the last shot (the end of the story), whatever the number of subtitles.
 ## # PROVISIONAL (R5: planos de la cinemática)
 @export var beat_shots: PackedStringArray = PackedStringArray()
+## Feature this cinematic unlocks when it ends (unlock_requested); &"" for none.
+@export var unlocks_feature: StringName = &""
+## The cinematic plays once: after it finished, play_cinematic() refuses it until
+## set_already_played(false). R1 restores the flag from the save with
+## set_already_played() (#154 keeps the record per playthrough).
+@export var play_once: bool = false
 
 @export_group("Durations")
 ## Seconds each subtitle stays on screen. # PROVISIONAL (R5: ritmo de la cinemática)
@@ -78,6 +89,7 @@ var _beat_elapsed: float = 0.0
 var _finish_elapsed: float = 0.0
 var _beat_fades: bool = true
 var _playing_id: StringName = &""
+var _already_played: bool = false
 var _advance_down: bool = false
 var _advance_held_for: float = 0.0
 
@@ -125,6 +137,9 @@ func _apply_interface_palette() -> void:
 func play_cinematic(script: Variant) -> bool:
 	if _state != State.IDLE:
 		push_warning("StoryCinematic: play_cinematic() ignored, it is already playing.")
+		return false
+	if play_once and _already_played:
+		push_warning("StoryCinematic: play_cinematic() ignored, this cinematic plays once and was already seen.")
 		return false
 	var lines := EndingSequence._strings(EndingSequence._field(script, "subtitles", []))
 	if lines.is_empty():
@@ -174,6 +189,17 @@ func skip_beat() -> void:
 			_finish()
 
 
+## True once the cinematic finished (or R1 restored it from the save).
+func has_played() -> bool:
+	return _already_played
+
+
+## Restores the "already seen" flag (R1, from the save). With play_once on, a
+## seen cinematic does not play again.
+func set_already_played(value: bool) -> void:
+	_already_played = value
+
+
 ## Index of the subtitle on screen (-1 before the first play).
 func get_beat_index() -> int:
 	return _beat_index
@@ -221,6 +247,15 @@ func set_reduce_motion(enabled: bool) -> void:
 ## models by itself (R1 injects game/world/'s; the playground, the stand-ins).
 func set_model_library(models: Dictionary) -> void:
 	_stage.set_model_library(models)
+
+
+## The protagonist's outfit on R3's modular rig (no character creator yet: R1
+## passes the player's choice here). Keys: sex ("male" / "female"), top, bottom,
+## hair, glasses (0 = none), shoes (0 barefoot, 1 sneakers, 2 dress shoes), skin (1-5),
+## optional hair_color / top_color / bottom_color; missing keys keep the default (hoodie, blue jeans, curly
+## hair, glasses, sneakers, skin 3). Call it before playing.
+func set_protagonist_look(look: Dictionary) -> void:
+	_stage.set_protagonist_look(look)
 
 
 ## Model ids the sets of this cinematic know how to use.
@@ -289,6 +324,9 @@ func _finish() -> void:
 	_release_advance()
 	_fade.color.a = 1.0
 	_stage.stop()
+	_already_played = true
+	if unlocks_feature != &"":
+		unlock_requested.emit(unlocks_feature)
 	cinematic_finished.emit(_playing_id)
 
 

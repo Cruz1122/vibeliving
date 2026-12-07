@@ -35,6 +35,8 @@ func _run() -> void:
 	var title: Control = ui.get_node("TitleMenu")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
+	# New games show «Crea tu personaje» before the intro (default look).
+	(ui.get_node("CharacterCreator") as Control).confirm()
 	(ui.get_node("IntroCinematic") as Control).cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	await process_frame

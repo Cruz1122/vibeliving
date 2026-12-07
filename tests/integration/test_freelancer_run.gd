@@ -23,8 +23,17 @@ func _run() -> void:
 	_check(title.get_save_status() == &"NO_SAVE", "fresh title shows no Continue")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
+	var creator: Control = ui.get_node("CharacterCreator")
+	_check(creator.is_visible_in_tree() and not ui.has_node("IntroCinematic") and not title.visible,
+		"a new game shows «Crea tu personaje» before the intro")
+	creator.select_sex("female")
+	creator.select_hair(1)
+	creator.confirm()
+	_check(creator.is_queued_for_deletion(), "confirming the look closes the creator")
 	var intro: Control = ui.get_node("IntroCinematic")
 	_check(intro.is_playing(), "new game plays the intro")
+	var outfit: Dictionary = intro.get_node("%StageWorld").get_protagonist_outfit()
+	_check(outfit["sex"] == "female" and outfit["hair"] == 1 and outfit["glasses"] == 1, "the chosen look reaches the intro")
 	intro.cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	flow.events.from_save({"last_day": 999, "active": []})
@@ -80,6 +89,9 @@ func _run() -> void:
 	for id: StringName in VitalsState.BAR_IDS:
 		_check(is_equal_approx(hud.get_bar_value(id), saved_bars[id]), "Continue restores HUD bar %s" % id)
 	_check(not ui.has_node("IntroCinematic"), "Continue does not replay the intro")
+	_check(not ui.has_node("CharacterCreator"), "Continue does not show «Crea tu personaje»")
+	_check(flow._milestones.protagonist_look.get("sex") == "female" and flow._milestones.protagonist_look.get("hair") == 1,
+		"Continue restores the chosen protagonist look")
 	_check(flow.contracts.get_status(INTRO_ID) == &"delivered", "Continue preserves delivery")
 	_check(not flow.contracts.deliver(INTRO_ID, flow.economy), "Continue cannot pay for an old delivery")
 	await _test_first_meeting(app)
@@ -120,6 +132,8 @@ func _run() -> void:
 	_check(title.get_save_status() == &"CORRUPT", "the title identifies a corrupt save")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
+	# New games show «Crea tu personaje» before the intro (default look).
+	(app.presentation_mount.get_node("CharacterCreator") as Control).confirm()
 	intro = app.presentation_mount.get_node("IntroCinematic")
 	_check(intro.is_playing(), "a new run after the previous one still opens with S01")
 	intro.cinematic_finished.emit(&"intro_resignation")
@@ -153,6 +167,7 @@ func _test_legacy_milestones() -> void:
 	_check(milestones.completed_help.has(&"step_02_linkedout_crews"), "a version 1 milestone section loads tutorial progress")
 	_check(milestones.has_scene(Milestones.SCENE_RESIGNATION), "a version 1 save infers the introduction was seen")
 	_check(not milestones.is_aserrador_unlocked(), "a version 1 save leaves S04 available")
+	_check(milestones.protagonist_look.is_empty(), "a save without a chosen look keeps the default protagonist")
 
 
 func _test_first_meeting(app: AppRoot) -> void:

@@ -5,6 +5,7 @@ extends PanelContainer
 ## shop feature.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 ## The fill reached the end. The fill is already empty again when this is emitted.
 signal completed()
@@ -23,7 +24,7 @@ signal selected()
 
 ## Keys that hold an interactive button (besides the left mouse button).
 const HOLD_ACTIONS: Array[StringName] = [&"ui_accept", &"interact"]
-const DISABLED_ALPHA := 0.45
+const DISABLED_ALPHA := UiTokens.DISABLED_ALPHA
 
 var _progress: float = 0.0
 var _holding: bool = false
@@ -31,6 +32,7 @@ var _watch_action: StringName = &""  # released when Input says this action is u
 var _enabled: bool = true
 var _fill := StyleBoxFlat.new()
 var _track := StyleBoxFlat.new()
+var _cap := UiTokens.chip_style()  # the key: a chip with the same outline as the button
 
 @onready var _before: Label = $Line/Before
 @onready var _key_cap: Control = $Line/KeyCap
@@ -40,14 +42,21 @@ var _track := StyleBoxFlat.new()
 
 func _ready() -> void:
 	for box: StyleBoxFlat in [_track, _fill]:
-		box.set_corner_radius_all(14)
-	_track.bg_color = Color(Palette.PANEL, 0.3)
-	_track.set_border_width_all(2)
-	_track.set_content_margin_all(0.0)
-	_track.content_margin_left = 18.0
-	_track.content_margin_right = 18.0
-	_track.content_margin_top = 6.0
-	_track.content_margin_bottom = 6.0
+		box.set_corner_radius_all(UiTokens.RADIUS_L)
+	# No background (the label floats next to the object): only the outline and the fill.
+	_track.draw_center = false
+	_track.set_border_width_all(UiTokens.BORDER)
+	_track.content_margin_left = UiTokens.SPACE_4
+	_track.content_margin_right = UiTokens.SPACE_4
+	_track.content_margin_top = UiTokens.SPACE_1
+	_track.content_margin_bottom = UiTokens.SPACE_1
+	_cap.draw_center = false
+	_cap.content_margin_left = UiTokens.SPACE_2
+	_cap.content_margin_right = UiTokens.SPACE_2
+	_cap.content_margin_top = 0
+	_cap.content_margin_bottom = 0
+	_key_cap.add_theme_stylebox_override(&"panel", _cap)
+	($Line as HBoxContainer).add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	_fill.bg_color = Color(Palette.ACCENT, fill_alpha)
 	add_theme_stylebox_override(&"panel", _track)
 	focus_mode = Control.FOCUS_ALL if interactive else Control.FOCUS_NONE
@@ -197,3 +206,4 @@ func _draw() -> void:
 func _refresh_border() -> void:
 	var focused: bool = interactive and has_focus()
 	_track.border_color = Color(Palette.TEXT_MUTED, 1.0 if focused else idle_border_alpha)
+	_cap.border_color = _track.border_color

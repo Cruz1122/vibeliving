@@ -3,6 +3,7 @@ extends Node
 const TeamBinding = preload("res://game/app/session/team_binding.gd")
 const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 const SessionContent = preload("res://game/app/session/session_content.gd")
+const CinematicModels = preload("res://game/app/session/cinematic_models.gd")
 const HELP := preload("res://game/presentation/tutorial/tutorial_help.tscn")
 const TUTORIAL: TutorialCatalogData = preload("res://game/content/tutorial/tutorial_catalog.tres")
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
@@ -21,10 +22,12 @@ const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
 const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn")
+# «Crea tu personaje» (R4): a new game picks the protagonist's sex and hair before S01.
+const CHARACTER_CREATOR := preload("res://game/presentation/character_creator/character_creator.tscn")
 const INTRO_SCRIPT := preload("res://game/content/narrative/intro_script.tres")
 const ASERRADOR_SCRIPT := preload("res://game/content/narrative/aserrador_story_script.tres")
-# S04 uses the home shot until its dedicated cinematic is integrated (#184).
-const ASERRADOR_SHOTS: PackedStringArray = ["home_start:0"]
+# S04 has its own cinematic (#184): «Que pase el aserrador» with its own sets.
+const ASERRADOR := preload("res://game/presentation/cinematics/aserrador_cinematic.tscn")
 const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
 const NEGOTIATION_HELP := &"step_07_first_meeting"
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
@@ -103,6 +106,7 @@ var _computer: Control
 var _pause: Control
 var _cinematic: Control
 var _cinematic_scene: StringName
+var _creator: Control
 var _ending: Control
 var _meeting_contract: StringName
 var _active_meeting_mode: StringName = &""
@@ -460,22 +464,49 @@ func _begin_play() -> void:
 	hud.set_balance(economy.get_balance())
 	_refresh_clock()
 	if _new_game:
-		_play_story(RunMilestones.SCENE_RESIGNATION, INTRO_SCRIPT, "IntroCinematic")
+		_create_character()
 	elif progression.is_ending_triggered():
 		_play_ending()
 	else:
 		_set_view(View.WORLD)
 
 
+## New game only: «Crea tu personaje» before the intro. The look is stored in the
+## run milestones (saved with the run) and handed to every cinematic with the
+## protagonist (intro, ending). «Atrás» reloads the scene: back to the title, and
+## nothing of the new run was saved yet.
+func _create_character() -> void:
+	_creator = CHARACTER_CREATOR.instantiate() as Control
+	_creator.name = "CharacterCreator"
+	app.presentation_mount.add_child(_creator)
+	_creator.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	_creator.set_model_library(CinematicModels.build(_creator.get_model_ids()))
+	_creator.look_confirmed.connect(_confirm_look)
+	_creator.back_requested.connect(get_tree().reload_current_scene, CONNECT_DEFERRED)
+	_set_view(View.CINEMATIC)
+
+
+func _confirm_look(look: Dictionary) -> void:
+	_milestones.protagonist_look = look.duplicate()
+	if is_instance_valid(_creator):
+		_creator.queue_free()
+		_creator = null
+	_play_story(RunMilestones.SCENE_RESIGNATION, INTRO_SCRIPT, "IntroCinematic")
+
+
 func _play_story(scene: StringName, script: CinematicScriptData, node_name: String,
-		shots := PackedStringArray()) -> void:
-	var story := INTRO.instantiate() as Control
+		shots := PackedStringArray(), packed: PackedScene = INTRO) -> void:
+	var story := packed.instantiate() as Control
 	story.name = node_name
 	if not shots.is_empty():
 		story.cinematic_id = script.id
 		story.beat_shots = shots
 	app.presentation_mount.add_child(story)
 	story.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	# R3's real models (rigged people, furniture); without them the story shows block figures.
+	story.set_model_library(CinematicModels.build(story.get_model_ids()))
+	if not _milestones.protagonist_look.is_empty():
+		story.set_protagonist_look(_milestones.protagonist_look)
 	story.beat_changed.connect(_speak_story)
 	story.cinematic_finished.connect(_finish_story)
 	_cinematic = story
@@ -514,7 +545,7 @@ func _on_meeting_requested(contract_id: StringName) -> void:
 	if _milestones.is_aserrador_unlocked():
 		_start_negotiation()
 	else:
-		_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", ASERRADOR_SHOTS)
+		_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", PackedStringArray(), ASERRADOR)
 
 
 func _start_negotiation() -> void:
@@ -608,6 +639,8 @@ func _play_ending() -> void:
 		return
 	_ending = _mount(ENDING)
 	_ending.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	if not _milestones.protagonist_look.is_empty():
+		_ending.set_protagonist_look(_milestones.protagonist_look)
 	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
 	_set_view(View.CINEMATIC)

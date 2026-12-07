@@ -17,7 +17,19 @@ Se asigna en la propiedad **Theme** del nodo raíz `Control` de cada escena de U
 | `ProgressBar` | pista oscura y relleno de acento; las variaciones colorean cada barra |
 | `LineEdit` | fondo oscuro con borde `PANEL_BORDER`, borde fino de acento al enfocar, placeholder atenuado |
 
-**Variaciones de tipo** (`theme_type_variation`): `DopamineBar`, `SleepBar`, `StressBar`, `StressCriticalBar`, `RuminationBar`, `ScreenBackground`, `HudRow`, `BoldLabel`, `HeaderLabel`, `BrandLabel` y `MutedLabel`.
+**Variaciones de tipo** (`theme_type_variation`): `DopamineBar`, `SleepBar`, `StressBar`, `StressCriticalBar`, `RuminationBar`, `ScreenBackground`, `HudRow`, `BoldLabel`, `HeaderLabel`, `BrandLabel`, `MutedLabel`, `TitleLabel`, `SubtitleLabel`, `CaptionLabel`, `CardPanel` y `Chip`.
+
+## Guía de diseño (#178)
+
+Valores en `scripts/ui_tokens.gd` (`preload`, sin `class_name`); el tema los usa y `tests/test_ui_tokens.gd` lo comprueba. La galería muestra la escala.
+
+- **Espaciado:** solo `SPACE_1..SPACE_6` = 4 / 8 / 12 / 16 / 24 / 32 px (huecos, paddings y márgenes).
+- **Radios:** `RADIUS_S` 6 (chips, insignias), `RADIUS_M` 10 (campos, ranuras), `RADIUS_L` 16 (paneles, botones, barras, píldoras del HUD).
+- **Texto:** `TitleLabel` 40, `SubtitleLabel` 28, cuerpo 24 (`Label`), `CaptionLabel` 18 en `TEXT_MUTED` (mínimo legible a 1920x1080). `HeaderLabel` (56) queda para portadas.
+- **Bordes:** 1 px (separadores, chips) y 2 px (paneles, foco). **Sombra:** una sola, sutil (4 px, tinta al 35 %), solo en `CardPanel`.
+- **Botones:** padding 28 x 12 (como en `dev`; las pruebas de opciones de R1 lo fijan), radio 18; normal / hover / pulsado en los tres verdes; deshabilitado = el verde al 40 % con texto `TEXT_MUTED`; foco = el anillo único de 2 px.
+- **Variaciones nuevas:** `TitleLabel`, `SubtitleLabel`, `CaptionLabel`, `CardPanel` (panel con padding 24 y la sombra) y `Chip` (insignia de alto único: padding 4 x 12, radio 6).
+- Helpers: `UiTokens.panel_style(pad, shadow)`, `UiTokens.chip_style(bg)`, `UiTokens.margin(container, n)`. No añaden colores: todo sale de `palette.gd`.
 
 ## Paleta corta de la interfaz
 
@@ -79,3 +91,9 @@ Sobre superficies claras (las tarjetas blancas de Crews, la fila amarilla de con
 | «?» del ícono de evento del HUD (`hud/scripts/hud_event_notice.gd`) | Fuente del motor | Es parte de un ícono dibujado; los íconos no se tocan. |
 
 `tests/test_one_style.gd` abre la galería y cada *playground* (y cada app del celular) y falla si un texto no usa Fredoka o si un botón enfocable tiene otro foco, salvo estas excepciones.
+
+## Tecla dibujada (12/12)
+
+- `scripts/key_cap.gd`: la **única** tecla de VibeLiving. Donde la interfaz nombra una tecla (acceso rápido 1-5, acciones del inventario, pistas) se dibuja esta tecla low poly en vez de la letra sola: tapa de ocho lados (esquinas biseladas), lado oscuro para la profundidad, cara más clara con bisel facetado arriba, borde fino claro y el glifo en Fredoka. Se ajusta al ancho del glifo («Esc» es más ancha).
+- Uso: `KeyCap.make("E")`, `KeyCap.hint(["1", "2"], "Elegir")` (teclas y texto atenuado) y `KeyCap.attach(boton, ["F"])` (teclas dentro de un `Button`, a la izquierda del texto; llamar con el botón ya en el árbol).
+- `tests/test_one_style.gd` revisa que cada tecla use Fredoka.

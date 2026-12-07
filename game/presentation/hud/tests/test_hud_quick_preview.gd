@@ -61,11 +61,12 @@ func _test_mesh_preview() -> void:
 		_check(not viewport.find_children("*", "Camera3D", true, false).is_empty(), "the preview has its own camera")
 		_check(not viewport.find_children("*", "Light3D", true, false).is_empty(), "the preview has its own light")
 		_check(not viewport.find_children("*", "MeshInstance3D", true, false).is_empty(), "the model is inside the preview")
-	var preview: Control = slot.get_node("List/Preview")
+	var preview: Control = slot.get_node("Shape/Preview")
 	_check(preview.visible and not _icon(hud, &"papas").visible, "the model replaces the drawn icon")
 	_check(preview.texture != null, "the preview shows the viewport texture")
 	_check(slot.get_number_text() == "3" and slot.get_count_text() == "x3" and slot.get_name_text() == "Papas", "number, units and name stay")
-	_check(slot.is_selected() and (slot.get_theme_stylebox(&"panel") as StyleBoxFlat).border_color == Palette.TEXT_MUTED, "the selection border stays")
+	_check(slot.is_selected() and slot.get_outline_color().a == 1.0, "the selection rim stays")
+	_check(Rect2(Vector2.ZERO, slot.get_shape_node().size).encloses(preview.get_rect()), "the model stays inside the figure")
 	hud.set_quick_slot_count(&"papas", 0)
 	_check(preview.modulate.a < 1.0, "an empty consumable dims its model too")
 	for other in SLOT_IDS:
@@ -143,7 +144,7 @@ func _test_framing_any_scale() -> void:
 		var depth: float = (-camera.global_position).dot(-camera.global_transform.basis.z)
 		_check(camera.near < depth - radius and camera.far > depth + radius, "%s: not clipped by the near or far plane" % label)
 		radii.append(radius)
-		_check(not slot.is_selected() and slot.size.y <= 140.5, "%s: the preview does not grow the slot (%s)" % [label, slot.size])
+		_check(not slot.is_selected() and slot.size.y <= 188.5, "%s: the preview does not grow the slot (%s)" % [label, slot.size])
 	_check(is_equal_approx(radii[0], radii[1]), "both models are shown the same size (%s)" % [radii])
 	hud.free()
 
@@ -278,7 +279,7 @@ func _slot(hud: Control, slot_id: StringName) -> Node:
 
 
 func _icon(hud: Control, slot_id: StringName) -> Control:
-	return _slot(hud, slot_id).get_node("List/Icon")
+	return _slot(hud, slot_id).get_node("Shape/Icon")
 
 
 func _check(condition: bool, label: String) -> void:

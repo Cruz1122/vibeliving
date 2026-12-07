@@ -23,6 +23,20 @@ const DESIGN := Vector2(1280, 720)
 const PULSE_WAVE_Y := 116.0
 const PULSE_WAVE_SIDE := 216.0
 const PULSE_WAVE_HEIGHT := 18.0
+## Credits typography, in design pixels (x1.5 at 1920x1080): body >= 30 px and
+## footer >= 24 px on a full-HD TV.
+const CREDITS_BODY_SIZE: Array[int] = [21, 24, 20, 20, 25]
+const CREDITS_FOOTER_SIZE: Array[int] = [16, 22, 16, 16, 22]
+const CREDITS_LINE_SPACING := 6
+const CREDITS_PARAGRAPH_SPACING := 14
+## Opaque credits panels: the text color tests measure contrast against these.
+const CREDITS_PANELS: Array[Color] = [
+	Color(1.0, 0.945, 0.808),
+	Color(0.024, 0.067, 0.043),
+	Color(0.035, 0.051, 0.16),
+	Color(0.035, 0.055, 0.058),
+	Color(0.043, 0.027, 0.063),
+]
 
 var title_label: Label
 var kicker_label: Label
@@ -168,6 +182,21 @@ func get_credits_lines() -> PackedStringArray:
 	return Cabinet.credits(_cartridge)
 
 
+## Opaque fill behind the credits text of the current cabinet.
+func get_credits_panel_color() -> Color:
+	return CREDITS_PANELS[_cartridge]
+
+
+func get_credits_text_color() -> Color:
+	var data := Cabinet.style(_cartridge)
+	return data.ink if _cartridge == 0 else data.text
+
+
+func get_credits_footer_color() -> Color:
+	var data := Cabinet.style(_cartridge)
+	return Color(0.42, 0.22, 0.12) if _cartridge == 0 else data.muted
+
+
 ## Bounding boxes (local screen space) of the decorative horizontal bands that
 ## must never cross the visible title glyphs. Tests use it for the Pulso Verde
 ## wave that used to strike through its own title.
@@ -266,15 +295,26 @@ func _apply_skin(data: Dictionary) -> void:
 	Cabinet.style_label(title_label, _cartridge, int(data.title_size), &"title", data.text)
 	Cabinet.style_label(kicker_label, _cartridge, int(data.body_size), &"body", data.accent)
 	Cabinet.style_label(tagline_label, _cartridge, maxi(int(data.body_size) - 3, 14), &"body", data.muted)
-	var credit_text_color: Color = data.ink if _cartridge == 0 else data.text
-	var credit_title_color: Color = data.accent2 if _cartridge == 0 else data.accent
-	Cabinet.style_label(credits_title, _cartridge, int(data.title_size) * 3 / 5, &"title", credit_title_color)
-	Cabinet.style_label(credits_body, _cartridge, maxi(int(data.body_size) - 5, 14), &"body", credit_text_color)
-	Cabinet.style_label(credits_footer, _cartridge, maxi(int(data.body_size) - 6, 12), &"body",
-		credit_text_color.lerp(Color.TRANSPARENT, 0.35))
+	# Credits: the title keeps the cabinet's display recipe; body and footer use
+	# the plain `reading` recipe, opaque colors and no outline on an opaque panel.
+	# The Taco ticket used to paint ink text with an ink outline and a faux-bold:
+	# the glyphs merged into an unreadable smudge.
+	var title_color: Color = data.text if _cartridge == 0 else data.accent
+	Cabinet.style_label(credits_title, _cartridge, int(data.title_size) * 3 / 5, &"title", title_color)
+	Cabinet.style_label(credits_body, _cartridge, CREDITS_BODY_SIZE[_cartridge], &"reading", get_credits_text_color())
+	Cabinet.style_label(credits_footer, _cartridge, CREDITS_FOOTER_SIZE[_cartridge], &"reading",
+		get_credits_footer_color())
+	for label: Label in [credits_body, credits_footer]:
+		label.add_theme_constant_override(&"outline_size", 0)
+	credits_body.add_theme_constant_override(&"line_spacing", CREDITS_LINE_SPACING)
+	credits_body.add_theme_constant_override(&"paragraph_spacing", CREDITS_PARAGRAPH_SPACING)
+	credits_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	credits_title.add_theme_constant_override(&"outline_size", 6 if _cartridge == 0 else 0)
 	credits_title.horizontal_alignment = _credits_alignment()
-	credits_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _cartridge == 2 else _credits_alignment()
-	credits_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _cartridge == 2 else _credits_alignment()
+	# Body paragraphs read left-aligned everywhere: centered and right-aligned
+	# multi-line text left one-word orphans ("mismo.", "3D.").
+	credits_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	credits_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _cartridge == 1 else HORIZONTAL_ALIGNMENT_LEFT
 	title_label.horizontal_alignment = _title_alignment()
 	kicker_label.horizontal_alignment = _title_alignment()
 	tagline_label.horizontal_alignment = _title_alignment()
@@ -432,8 +472,10 @@ func _layout() -> void:
 	kicker_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size) * s), 10))
 	tagline_label.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - 3) * s), 10))
 	credits_title.add_theme_font_size_override(&"font_size", maxi(int(float(data.title_size) * 0.6 * s), 12))
-	credits_body.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - 5) * s), 10))
-	credits_footer.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size - 6) * s), 9))
+	credits_body.add_theme_font_size_override(&"font_size", maxi(int(float(CREDITS_BODY_SIZE[_cartridge]) * s), 10))
+	credits_footer.add_theme_font_size_override(&"font_size", maxi(int(float(CREDITS_FOOTER_SIZE[_cartridge]) * s), 9))
+	credits_body.add_theme_constant_override(&"line_spacing", maxi(int(float(CREDITS_LINE_SPACING) * s), 2))
+	credits_body.add_theme_constant_override(&"paragraph_spacing", maxi(int(float(CREDITS_PARAGRAPH_SPACING) * s), 4))
 	for button: Button in [play_button, credits_button, back_button, credits_back_button]:
 		var boost := 4 if button == play_button else 0
 		button.add_theme_font_size_override(&"font_size", maxi(int(float(data.body_size + boost) * s), 10))
@@ -445,10 +487,10 @@ func _layout() -> void:
 			_place(credits_button, Rect2(76, 452, 372, 66), s)
 			_place(back_button, Rect2(76, 538, 372, 62), s)
 			_place(tagline_label, Rect2(76, 624, 620, 66), s)
-			_place(credits_title, Rect2(268, 208, 744, 78), s)
-			_place(credits_body, Rect2(268, 300, 744, 190), s)
-			_place(credits_footer, Rect2(268, 532, 520, 36), s)
-			_place(credits_back_button, Rect2(762, 522, 250, 58), s)
+			_place(credits_title, Rect2(244, 146, 792, 70), s)
+			_place(credits_body, Rect2(248, 246, 784, 220), s)
+			_place(credits_footer, Rect2(248, 510, 500, 40), s)
+			_place(credits_back_button, Rect2(776, 498, 260, 62), s)
 		1:
 			_place(kicker_label, Rect2(290, 56, 700, 38), s)
 			_place(title_label, Rect2(220, 92, 840, 110), s)
@@ -456,10 +498,10 @@ func _layout() -> void:
 			_place(credits_button, Rect2(396, 346, 488, 68), s)
 			_place(back_button, Rect2(396, 434, 488, 62), s)
 			_place(tagline_label, Rect2(320, 580, 640, 44), s)
-			_place(credits_title, Rect2(320, 196, 640, 70), s)
-			_place(credits_body, Rect2(320, 286, 640, 190), s)
-			_place(credits_footer, Rect2(320, 512, 640, 30), s)
-			_place(credits_back_button, Rect2(432, 548, 416, 56), s)
+			_place(credits_title, Rect2(290, 160, 700, 64), s)
+			_place(credits_body, Rect2(300, 250, 680, 216), s)
+			_place(credits_footer, Rect2(290, 472, 700, 32), s)
+			_place(credits_back_button, Rect2(440, 520, 400, 56), s)
 		2:
 			_place(kicker_label, Rect2(540, 118, 660, 36), s)
 			_place(title_label, Rect2(430, 150, 800, 130), s)
@@ -467,32 +509,32 @@ func _layout() -> void:
 			_place(credits_button, Rect2(742, 418, 458, 64), s)
 			_place(back_button, Rect2(742, 500, 458, 58), s)
 			_place(tagline_label, Rect2(600, 578, 600, 50), s)
-			_place(credits_title, Rect2(386, 190, 690, 72), s)
-			_place(credits_body, Rect2(386, 282, 690, 180), s)
-			_place(credits_footer, Rect2(386, 486, 690, 30), s)
-			_place(credits_back_button, Rect2(720, 528, 356, 56), s)
+			_place(credits_title, Rect2(370, 160, 720, 64), s)
+			_place(credits_body, Rect2(372, 252, 716, 240), s)
+			_place(credits_footer, Rect2(372, 506, 380, 34), s)
+			_place(credits_back_button, Rect2(780, 494, 310, 58), s)
 		3:
 			_place(title_label, Rect2(230, 108, 820, 100), s)
-			_place(kicker_label, Rect2(330, 208, 620, 36), s)
-			_place(tagline_label, Rect2(290, 470, 700, 56), s)
+			_place(kicker_label, Rect2(232, 208, 620, 36), s)
+			_place(tagline_label, Rect2(232, 254, 620, 56), s)
 			_place(play_button, Rect2(226, 556, 250, 64), s)
 			_place(credits_button, Rect2(496, 556, 250, 64), s)
 			_place(back_button, Rect2(766, 556, 250, 64), s)
-			_place(credits_title, Rect2(244, 176, 760, 66), s)
-			_place(credits_body, Rect2(244, 262, 700, 190), s)
-			_place(credits_footer, Rect2(244, 462, 700, 30), s)
-			_place(credits_back_button, Rect2(244, 512, 300, 52), s)
+			_place(credits_title, Rect2(240, 150, 800, 64), s)
+			_place(credits_body, Rect2(240, 244, 800, 190), s)
+			_place(credits_footer, Rect2(240, 448, 800, 34), s)
+			_place(credits_back_button, Rect2(240, 500, 320, 58), s)
 		4:
 			_place(title_label, Rect2(96, 128, 900, 92), s)
 			_place(kicker_label, Rect2(100, 222, 760, 34), s)
-			_place(tagline_label, Rect2(100, 388, 760, 60), s)
+			_place(tagline_label, Rect2(100, 270, 660, 52), s)
 			_place(play_button, Rect2(96, 470, 300, 64), s)
 			_place(credits_button, Rect2(420, 470, 300, 64), s)
 			_place(back_button, Rect2(744, 470, 300, 64), s)
-			_place(credits_title, Rect2(150, 148, 900, 64), s)
-			_place(credits_body, Rect2(150, 232, 880, 220), s)
-			_place(credits_footer, Rect2(150, 484, 600, 30), s)
-			_place(credits_back_button, Rect2(764, 476, 300, 54), s)
+			_place(credits_title, Rect2(168, 166, 860, 64), s)
+			_place(credits_body, Rect2(172, 260, 920, 180), s)
+			_place(credits_footer, Rect2(172, 480, 560, 34), s)
+			_place(credits_back_button, Rect2(780, 468, 300, 60), s)
 
 
 func _place(control: Control, rect: Rect2, s: float) -> void:
@@ -532,8 +574,9 @@ func _draw() -> void:
 
 
 func _draw_taco(data: Dictionary) -> void:
-	draw_rect(Rect2(0, 0, 1280, 720), data.bg)
-	draw_rect(Rect2(0, 0, 810, 720), data.panel)
+	var vis := _visible_design_rect()
+	draw_rect(vis, data.bg)
+	draw_rect(Rect2(vis.position.x, vis.position.y, 810 - vis.position.x, vis.size.y), data.panel)
 	draw_colored_polygon(PackedVector2Array([Vector2(742, 0), Vector2(910, 0), Vector2(760, 720), Vector2(600, 720)]), data.bg2)
 	# Sunburst behind the title.
 	var center := Vector2(300, 250)
@@ -549,12 +592,12 @@ func _draw_taco(data: Dictionary) -> void:
 	draw_rect(Rect2(56, 104, 690, 236), Color(data.bg, 0.22))
 	draw_rect(Rect2(56, 104, 690, 236), Color(data.accent, 0.55), false, 2.0)
 	draw_rect(Rect2(64, 112, 674, 220), Color(data.ink, 0.18), false, 1.0)
-	# Scalloped awning.
-	for i in 20:
-		var color: Color = data.accent if i % 2 == 0 else data.accent2
-		draw_rect(Rect2(i * 64, 0, 64, 24), color)
+	# Scalloped awning, full-bleed on wide and tall screens.
+	for i in range(floori(vis.position.x / 64.0) - 1, ceili(vis.end.x / 64.0) + 1):
+		var color: Color = data.accent if posmod(i, 2) == 0 else data.accent2
+		draw_rect(Rect2(i * 64, vis.position.y, 64, 24 - vis.position.y), color)
 		draw_circle(Vector2(i * 64 + 32, 24), 32.0, color, true, -1.0, true)
-	draw_line(Vector2(0, 56), Vector2(1280, 56), data.ink, 3.0)
+	draw_line(Vector2(vis.position.x, 56), Vector2(vis.end.x, 56), data.ink, 3.0)
 	# Chili lights.
 	draw_polyline(PackedVector2Array([Vector2(600, 56), Vector2(700, 96), Vector2(800, 70), Vector2(920, 106),
 		Vector2(1040, 78), Vector2(1160, 112), Vector2(1280, 86)]), Color(data.ink, 0.7), 2.0, true)
@@ -570,7 +613,8 @@ func _draw_taco(data: Dictionary) -> void:
 
 
 func _draw_pulse(data: Dictionary) -> void:
-	draw_rect(Rect2(0, 0, 1280, 720), data.bg)
+	var vis := _visible_design_rect()
+	draw_rect(vis, data.bg)
 	# Perspective grid.
 	for i in 17:
 		var x := float(i) * 80.0
@@ -583,9 +627,9 @@ func _draw_pulse(data: Dictionary) -> void:
 		var radius := 250.0 + float(i) * 62.0
 		draw_arc(Vector2(640, 340), radius, -PI * 0.92, PI * 0.92, 64, Color(data.accent, 0.10 - float(i) * 0.02), 2.0, true)
 	# Header and corner brackets.
-	draw_rect(Rect2(0, 0, 1280, 96), Color(data.panel, 0.72))
-	draw_line(Vector2(0, 96), Vector2(1280, 96), data.accent, 2.0)
-	draw_line(Vector2(0, 100), Vector2(1280, 100), Color(data.accent, 0.28), 1.0)
+	draw_rect(Rect2(vis.position.x, vis.position.y, vis.size.x, 96 - vis.position.y), Color(data.panel, 0.72))
+	draw_line(Vector2(vis.position.x, 96), Vector2(vis.end.x, 96), data.accent, 2.0)
+	draw_line(Vector2(vis.position.x, 100), Vector2(vis.end.x, 100), Color(data.accent, 0.28), 1.0)
 	_bracket(Vector2(40, 126), Vector2(1, 1), data.accent)
 	_bracket(Vector2(1240, 126), Vector2(-1, 1), data.accent)
 	_bracket(Vector2(40, 650), Vector2(1, -1), data.accent)
@@ -602,14 +646,15 @@ func _draw_pulse(data: Dictionary) -> void:
 			wave.append(Vector2(x, PULSE_WAVE_Y + sin(float(i) * 0.7) * 9.0))
 		draw_polyline(wave, Color(data.accent, 0.45), 2.0, true)
 	var wave_bottom := PackedVector2Array()
-	for i in 64:
+	for i in range(floori(vis.position.x / 20.0), ceili(vis.end.x / 20.0) + 1):
 		var x := float(i) * 20.0
 		wave_bottom.append(Vector2(x, 690.0 + sin(float(i) * 0.55 + 1.2) * 7.0))
 	draw_polyline(wave_bottom, Color(data.accent, 0.28), 2.0, true)
 	# Scanlines.
-	for i in 45:
-		draw_line(Vector2(0, float(i) * 16.0), Vector2(1280, float(i) * 16.0), Color(0.0, 0.0, 0.0, 0.08), 1.0)
-	Art.draw_parts(self, Cabinet.icon_parts(1), Vector2(64, 386), 1.62)
+	for i in range(floori(vis.position.y / 16.0), ceili(vis.end.y / 16.0)):
+		draw_line(Vector2(vis.position.x, float(i) * 16.0), Vector2(vis.end.x, float(i) * 16.0), Color(0.0, 0.0, 0.0, 0.08), 1.0)
+	# The arena mural stays left of the button card (it used to slide under it).
+	Art.draw_parts(self, Cabinet.icon_parts(1), Vector2(36, 400), 1.5)
 	# A different decoration on the right: a hex cluster and a vertical pulse trace.
 	for i in 3:
 		draw_colored_polygon(_hexagon(Vector2(1082 + i * 34, 430 + (i % 2) * 28), 16.0 + float(i) * 4.0),
@@ -620,7 +665,7 @@ func _draw_pulse(data: Dictionary) -> void:
 
 
 func _draw_orbit(data: Dictionary) -> void:
-	Art.vertical_gradient(self, Rect2(0, 0, 1280, 720), data.bg, data.bg2.darkened(0.25), 28)
+	Art.vertical_gradient(self, _visible_design_rect(), data.bg, data.bg2.darkened(0.25), 28)
 	# Starfield, deterministic so tests and screenshots are stable.
 	for i in 54:
 		var x := fmod(float(i) * 173.0 + 19.0, 1280.0)
@@ -648,15 +693,16 @@ func _draw_orbit(data: Dictionary) -> void:
 
 
 func _draw_fog(data: Dictionary) -> void:
-	Art.vertical_gradient(self, Rect2(0, 0, 1280, 720), data.bg2.darkened(0.55), data.bg, 30)
+	var vis := _visible_design_rect()
+	Art.vertical_gradient(self, vis, data.bg2.darkened(0.55), data.bg, 30)
 	# Moon.
 	draw_circle(Vector2(1080, 128), 54.0, Color(data.text, 0.82), true, -1.0, true)
 	draw_circle(Vector2(1102, 116), 50.0, data.bg2.darkened(0.62), true, -1.0, true)
 	draw_circle(Vector2(1080, 128), 78.0, Color(data.text, 0.05), true, -1.0, true)
 	# Fog bands.
-	Art.horizontal_band(self, Rect2(0, 84, 1280, 120), Color(data.muted, 0.09), 18)
-	Art.horizontal_band(self, Rect2(0, 300, 1280, 110), Color(data.muted, 0.07), 18)
-	Art.horizontal_band(self, Rect2(0, 520, 1280, 160), Color(data.muted, 0.10), 20)
+	Art.horizontal_band(self, Rect2(vis.position.x, 84, vis.size.x, 120), Color(data.muted, 0.09), 18)
+	Art.horizontal_band(self, Rect2(vis.position.x, 300, vis.size.x, 110), Color(data.muted, 0.07), 18)
+	Art.horizontal_band(self, Rect2(vis.position.x, 520, vis.size.x, 160), Color(data.muted, 0.10), 20)
 	# Trees and path.
 	for x in [72.0, 150.0, 1140.0, 1216.0]:
 		draw_colored_polygon(PackedVector2Array([Vector2(x - 10, 720), Vector2(x - 5, 300),
@@ -678,12 +724,16 @@ func _draw_fog(data: Dictionary) -> void:
 		Color(data.accent2, 0.055))
 	# Text column rule and the mural.
 	draw_line(Vector2(196, 150), Vector2(196, 600), Color(data.muted, 0.45), 1.0)
-	Art.draw_parts(self, Cabinet.icon_parts(3), Vector2(806, 92), 1.55)
+	# The mural walks below the big moon; its own small moon (first three parts)
+	# is skipped, it used to draw a second crescent on top of this one.
+	var mural := Cabinet.icon_parts(3)
+	Art.draw_parts(self, mural.slice(3), Vector2(800, 236), 1.55)
 
 
 ## Corporate hell: a hazard-taped control room with a horned CRT poster.
 func _draw_doom(data: Dictionary) -> void:
-	draw_rect(Rect2(0, 0, 1280, 720), data.bg)
+	var vis := _visible_design_rect()
+	draw_rect(vis, data.bg)
 	# Vertical rusty girders and a red floor glow.
 	for i in 9:
 		var x := 30.0 + float(i) * 150.0
@@ -692,19 +742,21 @@ func _draw_doom(data: Dictionary) -> void:
 	draw_circle(Vector2(640, 760), 520.0, Color(data.accent2, 0.10), true, -1.0, true)
 	draw_circle(Vector2(640, 780), 380.0, Color(data.accent2, 0.08), true, -1.0, true)
 	# Hazard tapes on the top and bottom edges.
-	for i in 26:
-		var color: Color = data.accent if i % 2 == 0 else data.ink
+	var top := vis.position.y
+	var bottom := vis.end.y
+	for i in range(floori(vis.position.x / 52.0) - 1, ceili(vis.end.x / 52.0) + 1):
+		var color: Color = data.accent if posmod(i, 2) == 0 else data.ink
 		draw_colored_polygon(PackedVector2Array([
-			Vector2(float(i) * 52.0, 0), Vector2(float(i) * 52.0 + 30.0, 0),
-			Vector2(float(i) * 52.0 + 20.0, 16.0), Vector2(float(i) * 52.0 - 10.0, 16.0),
+			Vector2(float(i) * 52.0, top), Vector2(float(i) * 52.0 + 30.0, top),
+			Vector2(float(i) * 52.0 + 20.0, top + 16.0), Vector2(float(i) * 52.0 - 10.0, top + 16.0),
 		]), color)
 		draw_colored_polygon(PackedVector2Array([
-			Vector2(float(i) * 52.0, 704), Vector2(float(i) * 52.0 + 30.0, 704),
-			Vector2(float(i) * 52.0 + 20.0, 720), Vector2(float(i) * 52.0 - 10.0, 720),
+			Vector2(float(i) * 52.0, bottom - 16.0), Vector2(float(i) * 52.0 + 30.0, bottom - 16.0),
+			Vector2(float(i) * 52.0 + 20.0, bottom), Vector2(float(i) * 52.0 - 10.0, bottom),
 		]), color)
 	# Scanlines and a CRT glow behind the poster.
-	for i in 60:
-		draw_line(Vector2(0, float(i) * 12.0), Vector2(1280, float(i) * 12.0), Color(0.0, 0.0, 0.0, 0.055), 1.0)
+	for i in range(floori(vis.position.y / 12.0), ceili(vis.end.y / 12.0)):
+		draw_line(Vector2(vis.position.x, float(i) * 12.0), Vector2(vis.end.x, float(i) * 12.0), Color(0.0, 0.0, 0.0, 0.055), 1.0)
 	draw_circle(Vector2(928, 232), 210.0, Color(data.accent2, 0.05), true, -1.0, true)
 	draw_circle(Vector2(928, 232), 150.0, Color(data.accent, 0.05), true, -1.0, true)
 	# A contract slab behind the title with a blood seal.
@@ -719,72 +771,110 @@ func _draw_doom(data: Dictionary) -> void:
 	for i in 4:
 		draw_arc(icon_origin + Vector2(88, 90), 120.0 + float(i) * 26.0, -1.1, 1.1,
 			32, Color(data.accent2, 0.18 - float(i) * 0.03), 1.0, true)
-	draw_rect(Rect2(792, 330, 216, 34), Color(data.accent2, 0.85))
-	draw_string(ThemeDB.fallback_font, Vector2(806, 354), "FIN DE CONTRATO", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, data.text)
 	Art.draw_parts(self, Cabinet.icon_parts(4), icon_origin, 1.85)
-	# Radioactive coffee cup and the exit line.
-	draw_rect(Rect2(96, 368, 22, 28), Color(data.text, 0.16))
-	draw_arc(Vector2(118, 380), 10.0, -PI * 0.5, PI * 0.5, 12, Color(data.text, 0.2), 2.0, true)
-	draw_line(Vector2(96, 398), Vector2(140, 398), Color(data.accent2, 0.35), 1.0)
+	# The stamp sits under the CRT stand (the icon used to paint over it) and
+	# speaks the cabinet's own pixel font.
+	draw_rect(Rect2(804, 376, 220, 36), Color(data.accent2, 0.9))
+	draw_rect(Rect2(804, 376, 220, 36), data.accent, false, 1.0)
+	draw_string(Cabinet.font(4, &"body"), Vector2(804, 402), "FIN DE CONTRATO", HORIZONTAL_ALIGNMENT_CENTER, 220, 22, data.text)
+	# Radioactive coffee cup and the exit line, clear of the tagline.
+	draw_rect(Rect2(100, 368, 22, 28), Color(data.text, 0.16))
+	draw_arc(Vector2(122, 380), 10.0, -PI * 0.5, PI * 0.5, 12, Color(data.text, 0.2), 2.0, true)
+	draw_line(Vector2(100, 398), Vector2(144, 398), Color(data.accent2, 0.35), 1.0)
 
 
 func _draw_credits_frame(data: Dictionary) -> void:
+	# Dim the menu art first: the title box, the contract slab and the murals
+	# used to show through and around the credits panel.
+	var vis := _visible_design_rect()
+	draw_rect(vis, Color(data.bg, 0.78))
+	var panel: Color = CREDITS_PANELS[_cartridge]
 	match _cartridge:
 		0:
-			var paper := Color(1.0, 0.945, 0.808)
-			draw_rect(Rect2(228, 170, 824, 432), Color(data.ink, 0.5))
-			draw_rect(Rect2(220, 162, 824, 432), paper)
-			draw_rect(Rect2(232, 174, 800, 408), Color(data.accent2, 0.55), false, 2.0)
-			draw_rect(Rect2(220, 162, 824, 52), data.accent2)
-			for i in 32:
-				draw_circle(Vector2(236 + i * 25, 162), 8.0, paper if i % 2 == 0 else data.accent2, true, -1.0, true)
-			draw_line(Vector2(268, 470), Vector2(1010, 470), Color(data.ink, 0.22), 1.0)
+			# Street-food menu ticket: red header with the title, cream paper.
+			var frame := Rect2(212, 126, 856, 472)
+			draw_rect(Rect2(frame.position + Vector2(10, 10), frame.size), Color(data.ink, 0.6))
+			draw_rect(frame, panel)
+			draw_rect(Rect2(frame.position, Vector2(frame.size.x, 96)), data.accent2)
+			for i in 35:
+				draw_circle(Vector2(frame.position.x + 12 + i * 24.0, frame.position.y), 7.0,
+					panel if i % 2 == 0 else data.accent, true, -1.0, true)
+			draw_line(Vector2(frame.position.x, frame.position.y + 96), Vector2(frame.end.x, frame.position.y + 96),
+				data.ink, 3.0)
+			draw_rect(frame.grow(-10), Color(data.accent2, 0.45), false, 2.0)
+			# Hand-drawn price-board rule between the lines and the footer.
+			draw_dashed_line(Vector2(248, 482), Vector2(1032, 482), Color(data.ink, 0.35), 2.0, 10.0, true, true)
 		1:
-			draw_rect(Rect2(288, 154, 704, 468), Color(data.bg, 0.96))
-			draw_rect(Rect2(288, 154, 704, 468), data.accent, false, 1.0)
-			_bracket(Vector2(304, 174), Vector2(1, 1), data.accent)
-			_bracket(Vector2(976, 174), Vector2(-1, 1), data.accent)
-			_bracket(Vector2(304, 602), Vector2(1, -1), data.accent)
-			_bracket(Vector2(976, 602), Vector2(-1, -1), data.accent)
-			draw_line(Vector2(320, 248), Vector2(960, 248), Color(data.accent, 0.45), 1.0)
-			for i in 18:
-				draw_line(Vector2(320, 168.0 + float(i) * 24.0), Vector2(960, 168.0 + float(i) * 24.0),
-					Color(data.accent, 0.035), 1.0)
+			var frame := Rect2(256, 136, 768, 456)
+			draw_rect(frame, panel)
+			draw_rect(frame, data.accent, false, 2.0)
+			draw_rect(frame.grow(-6), Color(data.accent, 0.25), false, 1.0)
+			_bracket(frame.position + Vector2(16, 16), Vector2(1, 1), data.accent)
+			_bracket(Vector2(frame.end.x - 16, frame.position.y + 16), Vector2(-1, 1), data.accent)
+			_bracket(Vector2(frame.position.x + 16, frame.end.y - 16), Vector2(1, -1), data.accent)
+			_bracket(frame.end - Vector2(16, 16), Vector2(-1, -1), data.accent)
+			draw_line(Vector2(296, 234), Vector2(984, 234), Color(data.accent, 0.6), 2.0)
+			draw_line(Vector2(296, 510), Vector2(984, 510), Color(data.accent, 0.25), 1.0)
+			for i in 4:
+				draw_rect(Rect2(296 + i * 22, 240, 14, 5), Color(data.accent, 0.8 if i < 3 else 0.3))
 		2:
-			draw_rect(Rect2(356, 154, 740, 452), Color(data.bg, 0.9))
-			draw_rect(Rect2(356, 154, 740, 452), Color(data.accent, 0.55), false, 2.0)
-			draw_arc(Vector2(356, 154), 90.0, 0.0, PI * 0.5, 32, Color(data.accent2, 0.55), 2.0, true)
-			draw_arc(Vector2(1096, 606), 90.0, PI, PI * 1.5, 32, Color(data.accent, 0.45), 2.0, true)
-			for i in 16:
-				var x := 380.0 + fmod(float(i) * 127.0, 690.0)
-				var y := 176.0 + fmod(float(i) * 83.0, 400.0)
-				draw_circle(Vector2(x, y), 1.4, Color(data.text, 0.5), true, -1.0, true)
-			draw_line(Vector2(386, 258), Vector2(1066, 258), Color(data.accent, 0.35), 1.0)
+			var frame := Rect2(340, 140, 780, 440)
+			var style := StyleBoxFlat.new()
+			style.bg_color = panel
+			style.border_color = Color(data.accent, 0.7)
+			style.set_border_width_all(2)
+			style.set_corner_radius_all(28)
+			draw_style_box(style, frame)
+			draw_arc(frame.position + Vector2(28, 28), 54.0, PI, PI * 1.5, 24, Color(data.accent2, 0.7), 2.0, true)
+			draw_arc(frame.end - Vector2(28, 28), 54.0, 0.0, PI * 0.5, 24, Color(data.accent, 0.6), 2.0, true)
+			draw_line(Vector2(372, 236), Vector2(1088, 236), Color(data.accent, 0.45), 1.0)
+			draw_line(Vector2(372, 238), Vector2(700, 238), Color(data.accent2, 0.5), 1.0)
+			for i in 6:
+				draw_colored_polygon(Art.star_points(Vector2(380 + i * 140.0, 566 - (i % 2) * 5.0), 3.0, 4),
+					Color(data.text, 0.4))
 		3:
-			draw_rect(Rect2(212, 148, 880, 470), Color(data.bg, 0.72))
-			draw_rect(Rect2(212, 148, 880, 470), Color(data.muted, 0.32), false, 1.0)
-			draw_line(Vector2(212, 148), Vector2(212, 618), data.accent2, 2.0)
-			Art.horizontal_band(self, Rect2(212, 148, 880, 80), Color(data.muted, 0.12), 16)
-			draw_circle(Vector2(1030, 196), 34.0, Color(data.accent2, 0.12), true, -1.0, true)
-			draw_circle(Vector2(1030, 196), 20.0, Color(data.accent2, 0.2), true, -1.0, true)
-			draw_rect(Rect2(150, 132, 2, 500), Color(data.muted, 0.25), false, 1.0)
+			var frame := Rect2(196, 132, 888, 456)
+			draw_rect(frame, panel)
+			Art.horizontal_band(self, Rect2(frame.position.x, frame.position.y, frame.size.x, 96), Color(data.muted, 0.10), 16)
+			draw_rect(frame, Color(data.muted, 0.4), false, 1.0)
+			draw_line(frame.position, Vector2(frame.position.x, frame.end.y), data.accent2, 3.0)
+			draw_line(Vector2(240, 228), Vector2(1040, 228), Color(data.muted, 0.35), 1.0)
+			# Lantern hanging in the panel corner.
+			draw_circle(Vector2(1040, 178), 30.0, Color(data.accent2, 0.10), true, -1.0, true)
+			draw_circle(Vector2(1040, 178), 16.0, Color(data.accent2, 0.18), true, -1.0, true)
+			draw_rect(Rect2(1034, 170, 12, 16), Color(data.accent2, 0.9))
+			draw_line(Vector2(1040, 133), Vector2(1040, 170), Color(data.muted, 0.6), 2.0)
 		_:
 			# CRT bezel: dark glass, hazard tape, scanlines and a red seal.
-			draw_rect(Rect2(132, 132, 1016, 500), Color(data.ink, 0.6))
-			draw_rect(Rect2(140, 140, 1000, 484), Color(data.bg, 0.97))
-			draw_rect(Rect2(140, 140, 1000, 484), data.accent, false, 2.0)
-			for i in 24:
+			var frame := Rect2(130, 140, 1020, 420)
+			draw_rect(Rect2(frame.position - Vector2(8, 8), frame.size + Vector2(16, 16)), Color(data.ink, 0.8))
+			draw_rect(frame, panel)
+			draw_rect(frame, data.accent, false, 2.0)
+			for i in 25:
+				var x := frame.position.x + float(i) * 42.0
 				var color: Color = data.accent if i % 2 == 0 else data.ink
 				draw_colored_polygon(PackedVector2Array([
-					Vector2(140.0 + float(i) * 42.0, 140), Vector2(140.0 + float(i) * 42.0 + 26.0, 140),
-					Vector2(140.0 + float(i) * 42.0 + 16.0, 154), Vector2(140.0 + float(i) * 42.0 - 10.0, 154),
+					Vector2(x, frame.position.y), Vector2(minf(x + 26.0, frame.end.x), frame.position.y),
+					Vector2(minf(x + 16.0, frame.end.x), frame.position.y + 14), Vector2(maxf(x - 10.0, frame.position.x), frame.position.y + 14),
 				]), color)
-			for i in 28:
-				draw_line(Vector2(150, 168.0 + float(i) * 15.0), Vector2(1130, 168.0 + float(i) * 15.0),
-					Color(1, 1, 1, 0.025), 1.0)
-			draw_circle(Vector2(1058, 566), 26.0, Color(data.accent2, 0.85), true, -1.0, true)
-			draw_circle(Vector2(1058, 566), 40.0, Color(data.accent2, 0.12), true, -1.0, true)
-			draw_line(Vector2(160, 206), Vector2(1120, 206), Color(data.accent2, 0.5), 1.0)
+			for i in 25:
+				draw_line(Vector2(frame.position.x + 8, 162.0 + float(i) * 16.0), Vector2(frame.end.x - 8, 150.0 + float(i) * 16.0),
+					Color(1, 1, 1, 0.02), 1.0)
+			draw_rect(Rect2(frame.position.x, frame.position.y + 14, 8, frame.size.y - 14), data.accent2)
+			draw_line(Vector2(172, 242), Vector2(1108, 242), Color(data.accent2, 0.6), 2.0)
+			draw_line(Vector2(172, 456), Vector2(1108, 456), Color(data.accent, 0.18), 1.0)
+			# Blood seal beside the title, clear of the button.
+			draw_circle(Vector2(1092, 198), 18.0, Color(data.accent2, 0.9), true, -1.0, true)
+			draw_circle(Vector2(1092, 198), 28.0, Color(data.accent2, 0.18), true, -1.0, true)
+
+
+## The screen area in design coordinates, letterbox included: full-bleed art
+## (backgrounds, awnings, tapes) uses it on 2520x1080 and 1920x1200.
+func _visible_design_rect() -> Rect2:
+	var s := get_design_scale()
+	if s <= 0.0:
+		return Rect2(Vector2.ZERO, DESIGN)
+	return Rect2(-get_design_offset() / s, size / s)
 
 
 func _bracket(corner: Vector2, direction: Vector2, color: Color) -> void:

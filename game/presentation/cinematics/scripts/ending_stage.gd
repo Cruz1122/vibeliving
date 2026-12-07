@@ -22,6 +22,8 @@ extends Node3D
 ## bronze, graphite furniture).
 
 const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
+## Dressing of the modular rigs, shared with the character creator.
+const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfit.gd")
 
 ## Model ids the sets use (set_model_library ignores any other id).
 const MODEL_IDS: PackedStringArray = [
@@ -32,6 +34,34 @@ const MODEL_IDS: PackedStringArray = [
 ]
 ## Models drawn at x10 by R3 (see _models/README.md): they are placed at scale 0.1.
 const TENTH_SCALE: PackedStringArray = ["monitor", "laptop", "potato_chips", "speedmin"]
+## R3's modular rigged characters (game/world/characters/rigged/): ONE scene per sex
+## with every outfit option as a mesh named <selector>_<value> (top_N, bottom_N,
+## hair_N, glasses_N) and the body split into skin parts named after the clothes
+## that cover them (skin, skin_shirt, skin_shirt_sleeve, skin_pants, ...). With one of
+## these injected, every person of the cast table is that rig dressed with its outfit.
+const RIG_IDS: PackedStringArray = ["rig_male", "rig_female"]
+## The 5 skin tones of the rig ('Tono de piel' 1-5, linear RGB of its driver).
+const SKIN_TONES: Array[Color] = RigOutfit.SKIN_TONES
+## The protagonist's default look (the intro's: hoodie, blue jeans, curly hair,
+## rectangular glasses). set_protagonist_look() overrides it (character creator).
+const DEFAULT_PROTAGONIST_LOOK: Dictionary = RigOutfit.DEFAULT_LOOKS["male"]
+## Outfit of every person on the modular rig: sex, top (1-8 male, 1-2 female),
+## bottom (1-8 trousers, 9-10 female skirts), hair (1-4 male, 1-2 female), glasses
+## (0 none, 1-3), shoes (0 barefoot, 1 sneakers = default, 2 dress shoes), skin (1-5)
+## and optionally hair_color / top_color / bottom_color (a plain color instead of the print)
+## and shoes_color (tint of the sneakers' canvas, SNEAKER_CANVAS by default). The intro and the tale add
+## their people through _cast_table().
+const CAST := {
+	"anchor": {"sex": "male", "top": 6, "bottom": 6, "hair": 2, "glasses": 0, "shoes": 2, "skin": 4},
+	"employee_m1": {"sex": "male", "top": 1, "bottom": 4, "hair": 1, "glasses": 0, "skin": 2},
+	"employee_m2": {"sex": "male", "top": 5, "bottom": 3, "hair": 3, "glasses": 3, "skin": 4},
+	"employee_f1": {"sex": "female", "top": 1, "bottom": 1, "hair": 1, "glasses": 2, "skin": 1},
+	"employee_f2": {"sex": "female", "top": 2, "bottom": 9, "hair": 2, "glasses": 0, "skin": 5},
+	"customer_f": {"sex": "female", "top": 2, "bottom": 3, "hair": 2, "glasses": 0, "skin": 3},
+}
+## Default tint of the sneakers' off-white canvas (multiplies its print): dark
+## slate, so the shoes never read as bare feet.
+const SNEAKER_CANVAS := RigOutfit.SNEAKER_CANVAS
 ## Clips of the Rig_Humano characters and the seated stretch of Sentarse
 ## (frames 18-36 at 24 fps).
 const ANIM_IDLE := &"Reposo"
@@ -173,6 +203,7 @@ var _d: Dictionary = {}
 var _sign_labels: Array[Label3D] = []
 var _bold: FontVariation
 var _models: Dictionary = {}  # String id -> PackedScene
+var _protagonist_look: Dictionary = DEFAULT_PROTAGONIST_LOOK.duplicate()
 
 
 func _ready() -> void:
@@ -228,8 +259,27 @@ func set_model_library(models: Dictionary) -> void:
 	_models.clear()
 	for key: Variant in models:
 		var id := String(key)
-		if _model_ids().has(id) and models[key] is PackedScene:
+		if (_model_ids().has(id) or RIG_IDS.has(id)) and models[key] is PackedScene:
 			_models[id] = models[key]
+	_drop_hidden_sets()
+
+
+## The protagonist's outfit on the modular rig: sex ("male"/"female"), top,
+## bottom, hair, glasses (0 = none), skin (1-5), optional hair_color. Missing keys
+## keep the default look of that sex (RigOutfit.DEFAULT_LOOKS; male =
+## DEFAULT_PROTAGONIST_LOOK). The character creator sends its look_confirmed look
+## here. Sets already built and not on screen are rebuilt.
+func set_protagonist_look(look: Dictionary) -> void:
+	_protagonist_look = RigOutfit.default_look(String(look.get("sex", "male"))).merged(look, true)
+	_drop_hidden_sets()
+
+
+## The protagonist's outfit in use (DEFAULT_PROTAGONIST_LOOK merged with set_protagonist_look()).
+func get_protagonist_outfit() -> Dictionary:
+	return _protagonist_look.duplicate()
+
+
+func _drop_hidden_sets() -> void:
 	for key: StringName in _sets.keys():
 		if key == _set_id:
 			continue
@@ -238,9 +288,11 @@ func set_model_library(models: Dictionary) -> void:
 		_data.erase(key)
 
 
-## Model ids the sets can use.
+## Model ids the sets can use (the modular rigs included).
 func get_model_ids() -> PackedStringArray:
-	return _model_ids()
+	var out := _model_ids().duplicate()
+	out.append_array(RIG_IDS)
+	return out
 
 
 ## Ids of the injected models (sorted).
@@ -299,6 +351,11 @@ func _knows_set(id: StringName) -> bool:
 ## Model ids this stage accepts in set_model_library().
 func _model_ids() -> PackedStringArray:
 	return MODEL_IDS
+
+
+## Outfits of the people of this stage on the modular rig (id -> outfit).
+func _cast_table() -> Dictionary:
+	return CAST
 
 
 ## Builds a set that is not one of SETS (into `_into`, filling `_d`).
@@ -1426,10 +1483,15 @@ func _has(id: String) -> bool:
 func _spawn(id: String, pos: Vector3, rot_y: float = 0.0, parent: Node3D = null, ground: bool = true, extra_scale: float = 1.0) -> Node3D:
 	if not _models.has(id):
 		return null
+	return _spawn_scene(_models[id], id, pos, rot_y, parent, ground, extra_scale)
+
+
+## Instances `scene` like _spawn() does, recorded as model `id`.
+func _spawn_scene(scene: PackedScene, id: String, pos: Vector3, rot_y: float = 0.0, parent: Node3D = null, ground: bool = true, extra_scale: float = 1.0) -> Node3D:
 	var holder := _node(parent if parent != null else _into, pos, Vector3(0, rot_y, 0))
 	holder.name = id.to_pascal_case()
 	holder.set_meta(&"model_id", id)
-	var model := (_models[id] as PackedScene).instantiate() as Node3D
+	var model := scene.instantiate() as Node3D
 	model.name = "Model"
 	model.scale = Vector3.ONE * extra_scale * (0.1 if TENTH_SCALE.has(id) else 1.0)
 	holder.add_child(model)
@@ -1539,7 +1601,17 @@ func _pane_glow(box: AABB, color: Color, energy: float, inset: float = 0.0, pare
 ## primitive figure with the same clothes when `id` was not injected.
 func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: bool = false, extra: Dictionary = {}) -> Dictionary:
 	var look: Dictionary = (HERO_LOOK if id == "protagonist" else LOOKS.get(id, LOOKS["employee_m1"])).merged(extra, true)
-	var holder := _spawn(id, pos, rot_y, null, false)
+	var outfit := get_outfit(id)
+	var rig_id := "rig_" + String(outfit.get("sex", "")) if not outfit.is_empty() else ""
+	var holder: Node3D
+	if _models.has(rig_id):
+		holder = _spawn_scene(_models[rig_id], id, pos, rot_y, null, false)
+		_dress(holder, outfit)
+		look["skin"] = _skin_color(int(outfit.get("skin", 3)))
+		look["glasses"] = int(outfit.get("glasses", 0)) > 0
+		look["outfit"] = outfit
+	else:
+		holder = _spawn(id, pos, rot_y, null, false)
 	var skeletons: Array = holder.find_children("*", "Skeleton3D", true, false) if holder != null else []
 	if skeletons.is_empty():
 		if holder != null:
@@ -1574,6 +1646,25 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 		_apron(actor)
 	(_d["actors"] as Array).append(actor)
 	return actor
+
+
+## Outfit of person `id` on the modular rig ({} if it has none).
+func get_outfit(id: String) -> Dictionary:
+	if id == "protagonist":
+		return _protagonist_look.duplicate()
+	var table := _cast_table()
+	return (table[id] as Dictionary).duplicate() if table.has(id) else {}
+
+
+## Shows only the outfit's meshes of a modular rig instance and paints its skin
+## (RigOutfit.dress, shared with the character creator).
+func _dress(holder: Node3D, outfit: Dictionary) -> void:
+	RigOutfit.dress(holder, outfit)
+
+
+## sRGB color of skin tone `tone` (1-5).
+func _skin_color(tone: int) -> Color:
+	return RigOutfit.skin_color(tone)
 
 
 ## A node that follows bone `bone` of a rigged actor; its children are placed in

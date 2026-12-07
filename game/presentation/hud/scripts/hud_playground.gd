@@ -47,9 +47,21 @@ func _ready() -> void:
 		_hud.set_bar_value(bar_id, _stub.get_bar_value(bar_id))
 	_wire_status()
 	_wire_quick_access()
+	_add_debuff_toggles()
 	_scale_slider.value_changed.connect(_hud.set_ui_scale)
 	_preview_toggle.toggled.connect(_show_models)
 	_show_models(_preview_toggle.button_pressed)
+
+
+## One "Debuff" toggle per bar (set_bar_debuff, team 12/12).
+func _add_debuff_toggles() -> void:
+	var names: Dictionary[StringName, String] = {&"dopamine": "Dopamina", &"sleep": "Sueño", &"stress": "Estrés", &"rumination": "Elucubración"}
+	for bar_id: StringName in names:
+		var toggle := CheckButton.new()
+		toggle.name = "Debuff" + String(bar_id).capitalize()
+		toggle.text = "Debuff: " + names[bar_id]
+		toggle.toggled.connect(func(on: bool) -> void: _hud.set_bar_debuff(bar_id, on))
+		$Controls/List.add_child(toggle)
 
 
 func _wire_status() -> void:

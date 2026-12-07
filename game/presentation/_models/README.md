@@ -25,6 +25,7 @@ Copias en `.glb` de los modelos de R3 (`@juanDiegoR63`), convertidas desde sus `
 | `exec_m1.glb`, `exec_m2.glb`, `exec_f1.glb`, `exec_f2.glb` | Accionistas de la sala de juntas | Esmoquin, camisa formal, blusa con falda o jean |
 | `employee_m1.glb`, `employee_m2.glb`, `employee_f1.glb`, `employee_f2.glb` | Empleados del daily y de la oficina | Camiseta, suéter, cargo, chino, falda |
 | `customer_f.glb` | Clienta del D2 | Blusa, chino |
+| `rigged_male.glb`, `rigged_female.glb` | Todas las personas de las cinemáticas (ids `rig_male`, `rig_female`) | Todas las prendas; cada escena viste el suyo. Copias de `game/world/characters/rigged/` (ver su README) |
 
 ## Escala y origen (medidos en Godot)
 

@@ -14,10 +14,14 @@ const RECORDED_SCENES: Array[StringName] = [
 const KEY_PROFILE: String = "profile_submitted"
 const KEY_HELP: String = "completed_help"
 const KEY_SCENES: String = "completed_scenes"
+## The protagonist chosen in «Crea tu personaje» (outfit keys of the cinematics).
+## Optional: saves without it keep the cinematics' default protagonist.
+const KEY_LOOK: String = "protagonist_look"
 
 var profile_submitted := false
 var completed_help: Array[StringName] = []
 var completed_scenes: Array[StringName] = []
+var protagonist_look: Dictionary = {}
 
 
 func mark_help(id: StringName) -> void:
@@ -46,6 +50,7 @@ func to_save() -> Dictionary:
 		KEY_PROFILE: profile_submitted,
 		KEY_HELP: completed_help.duplicate(),
 		KEY_SCENES: completed_scenes.duplicate(),
+		KEY_LOOK: protagonist_look.duplicate(),
 	}
 
 
@@ -56,11 +61,13 @@ func from_save(data: Dictionary) -> bool:
 	var help_ids: Variant = _unique_ids(data.get(KEY_HELP))
 	# Saves before #154 predate the scene list and can only exist after S01.
 	var scenes: Variant = _unique_ids(data.get(KEY_SCENES, [SCENE_RESIGNATION]), RECORDED_SCENES)
-	if help_ids == null or scenes == null:
+	var look: Variant = data.get(KEY_LOOK, {})
+	if help_ids == null or scenes == null or not (look is Dictionary):
 		return false
 	profile_submitted = profile
 	completed_help = help_ids
 	completed_scenes = scenes
+	protagonist_look = (look as Dictionary).duplicate()
 	return true
 
 

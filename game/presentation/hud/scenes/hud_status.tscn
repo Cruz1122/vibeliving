@@ -19,7 +19,7 @@ mouse_filter = 2
 theme_override_constants/separation = 12
 
 [node name="Icon" type="Control" parent="Clock/Row"]
-custom_minimum_size = Vector2(34, 34)
+custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2

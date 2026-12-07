@@ -5,6 +5,9 @@ extends Control
 ## Contract: docs/contracts/presentation_computer.md (status: proposed).
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
+const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
+const TimingBar = preload("res://game/presentation/computer/scripts/timing_bar.gd")
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
 const GradientPanel = preload("res://game/presentation/computer/scripts/gradient_panel.gd")
 const ToolIcon = preload("res://game/presentation/computer/scripts/tool_icon.gd")
@@ -96,13 +99,26 @@ var _terminal_theme: Theme
 @onready var _result: Label = %ResultLabel
 @onready var _bar: Control = %TimingBar
 @onready var _flash: Panel = %Flash
+@onready var _stack: VBoxContainer = %MetersInset.get_parent()
+@onready var _meters: HBoxContainer = %Meters
+@onready var _texts: HBoxContainer = %Texts
+
+## Height of the row under the bar (ENTER, hint, result): the same with or without the
+## ENTER key, so the dock never jumps. (#178)
+const TEXT_ROW_HEIGHT := UiTokens.SPACE_6 + UiTokens.SPACE_3
+const METER_HEIGHT := UiTokens.SPACE_5
+const VALUE_WIDTH := 112
+const RESULT_WIDTH := 220
+## Inner corner of the dock: the monitor frame radius minus its border.
+const DOCK_RADIUS := UiTokens.RADIUS_L - UiTokens.BORDER
 
 
 func _ready() -> void:
 	_shown_frame = Engine.get_process_frames()
 	_close_button.pressed.connect(func() -> void: computer_close_requested.emit())
 	_flash.hide()
-	_title_bar.set_content_margins(18, 0, 12, 0)
+	_title_bar.set_content_margins(UiTokens.SPACE_4, 0, UiTokens.SPACE_3, 0)
+	_apply_layout()
 	_apply_tool()
 	_bar.set_zone(_zone_width, _zone_center)
 	if _crossing_seconds > 0.0:
@@ -383,20 +399,61 @@ func _apply_tool() -> void:
 	_title_bar.set_fill(PackedColorArray([tool["chrome"]]))
 	var dock := StyleBoxFlat.new()
 	dock.bg_color = tool["dock"]
-	dock.content_margin_left = 32
-	dock.content_margin_right = 32
-	dock.content_margin_top = 16
-	dock.content_margin_bottom = 20
-	dock.corner_radius_bottom_left = 14
-	dock.corner_radius_bottom_right = 14
+	dock.content_margin_left = UiTokens.SPACE_5
+	dock.content_margin_right = UiTokens.SPACE_5
+	dock.content_margin_top = UiTokens.SPACE_4
+	dock.content_margin_bottom = UiTokens.SPACE_4
+	dock.corner_radius_bottom_left = DOCK_RADIUS
+	dock.corner_radius_bottom_right = DOCK_RADIUS
 	var line: Color = tool["dock_line"]
 	if line.a > 0.0:
 		dock.border_color = line
-		dock.border_width_top = 2
+		dock.border_width_top = UiTokens.BORDER
 	_dock.add_theme_stylebox_override(&"panel", dock)
 	_bar.set_style(tool["timing"])
 	_app.set_style(tool["dashboard"], tool["look"])
 	_monitor.theme = _get_terminal_theme() if tool["mono"] else null
+
+
+## Bottom strip (#178): one gap scale, the meters and the text row aligned with the
+## track of the timing bar, every row the same height on its own.
+func _apply_layout() -> void:
+	_stack.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
+	_meters.add_theme_constant_override(&"separation", UiTokens.SPACE_6)
+	_texts.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+	_texts.custom_minimum_size.y = TEXT_ROW_HEIGHT
+	for inset: MarginContainer in [%MetersInset, %TextsInset]:
+		inset.add_theme_constant_override(&"margin_left", int(TimingBar.SIDE_ROOM))
+		inset.add_theme_constant_override(&"margin_right", int(TimingBar.SIDE_ROOM))
+	for bar: ProgressBar in [_progress_bar, _quality_bar]:
+		bar.custom_minimum_size.y = METER_HEIGHT
+		(bar.get_parent() as HBoxContainer).add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+		bar.add_theme_stylebox_override(&"background", _meter_box(Palette.TRACK, true))
+		bar.add_theme_stylebox_override(&"fill", _meter_box(Palette.ACCENT if bar == _progress_bar else Palette.TEXT_MUTED, false))
+	for value: Label in [_progress_value, _quality_value]:
+		value.custom_minimum_size.x = VALUE_WIDTH
+		value.add_theme_font_size_override(&"font_size", FontSizes.bold(UiTokens.SUBTITLE))
+		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for title: Label in [_progress_bar.get_parent().get_child(0), _quality_bar.get_parent().get_child(0)]:
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var key := UiTokens.box(Palette.PANEL_BORDER, UiTokens.RADIUS_M, UiTokens.SPACE_4, UiTokens.SPACE_1)
+	key.set_border_width_all(UiTokens.BORDER)
+	key.border_color = Palette.TEXT_MUTED
+	_enter_key.add_theme_stylebox_override(&"panel", key)
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# The result sits in the row, same height and center line as ENTER and the hint.
+	_result.custom_minimum_size = Vector2(RESULT_WIDTH, 0)
+	_result.size_flags_vertical = Control.SIZE_FILL
+	_result.add_theme_font_size_override(&"font_size", FontSizes.bold(UiTokens.SUBTITLE))
+
+
+## Plain meter: track with the hairline panel border, flat fill, the bar radius.
+func _meter_box(color: Color, track: bool) -> StyleBoxFlat:
+	var box := UiTokens.box(color, UiTokens.RADIUS_L, 0, 0)
+	if track:
+		box.set_border_width_all(UiTokens.BORDER)
+		box.border_color = Palette.PANEL_BORDER
+	return box
 
 
 ## Monospaced fonts for the whole monitor (terminal look). Built once.
@@ -487,8 +544,8 @@ func _play_flash() -> void:
 	box.draw_center = hit and not reduce_motion
 	box.bg_color = Color(color, 0.14)  # PROVISIONAL (R5: flash intensity)
 	box.border_color = color
-	box.set_border_width_all(8 if hit else 18)
-	box.set_corner_radius_all(18)
+	box.set_border_width_all(UiTokens.SPACE_2 if hit else UiTokens.SPACE_4)
+	box.set_corner_radius_all(UiTokens.RADIUS_L + UiTokens.BORDER)
 	_flash.add_theme_stylebox_override(&"panel", box)
 	_flash.modulate.a = 1.0
 	_flash.show()

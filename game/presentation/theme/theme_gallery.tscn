@@ -167,3 +167,12 @@ text = "Paleta"
 layout_mode = 2
 theme_override_constants/h_separation = 12
 theme_override_constants/v_separation = 12
+
+[node name="ScaleTitle" type="Label" parent="Margin/Columns"]
+layout_mode = 2
+theme_type_variation = &"SubtitleLabel"
+text = "Guía de diseño: espaciado, radios y texto"
+
+[node name="Scale" type="HBoxContainer" parent="Margin/Columns"]
+layout_mode = 2
+theme_override_constants/separation = 24

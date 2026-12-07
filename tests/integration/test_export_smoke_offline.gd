@@ -50,6 +50,8 @@ func _play_day_one_and_save(save_path: String) -> void:
 
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
+	# New games show «Crea tu personaje» before the intro (default look).
+	(ui.get_node("CharacterCreator") as Control).confirm()
 	var intro: Control = ui.get_node("IntroCinematic")
 	_check(intro.is_playing(), "new game starts the intro sequence")
 	intro.cinematic_finished.emit(&"intro_resignation")

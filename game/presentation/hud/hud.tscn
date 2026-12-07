@@ -116,11 +116,12 @@ layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 0
 mouse_filter = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 
 [node name="DopamineRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Dopamina"
+show_labels = false
 icon_kind = 0
 fill_color = Color(1, 0.435, 0.682, 1)
 effect = 1
@@ -128,12 +129,14 @@ effect = 1
 [node name="SleepRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Sueño"
+show_labels = false
 icon_kind = 1
 fill_color = Color(0.184, 0.502, 0.929, 1)
 
 [node name="StressRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Estrés"
+show_labels = false
 icon_kind = 2
 fill_color = Color(0.961, 0.635, 0.039, 1)
 effect = 3
@@ -142,11 +145,13 @@ critical_color = Color(0.941, 0.227, 0.227, 1)
 [node name="RuminationRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Elucubración"
+show_labels = false
 icon_kind = 3
 fill_color = Color(0.635, 0.349, 0.969, 1)
 effect = 2
 
 [node name="Status" parent="Margin/Rows" instance=ExtResource("8_status")]
+visible = false
 layout_mode = 2
 
 [node name="EventChips" type="VBoxContainer" parent="Margin/Rows"]

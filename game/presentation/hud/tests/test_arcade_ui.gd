@@ -4,7 +4,7 @@ extends SceneTree
 ## Drives the five WasteStation cartridges through catalog -> cabinet menu ->
 ## credits -> menu -> play -> menu at 1280x720 and 960x540. It uses real mouse
 ## input through a SubViewport (not pressed.emit()) for the menu buttons and the
-## catalog "ABRIR MENÚ" badge, and asserts that no menu, credits or in-game text
+## catalog "Jugar"/"Créditos" buttons, and asserts that no menu, credits or in-game text
 ## overflows its frame at either TV size.
 ##
 ## Also locks the bugs fixed in this pass:
@@ -44,18 +44,37 @@ func _test_size(size_px: Vector2i, tag: String) -> void:
 	for i in Cabinet.count():
 		var rect: Rect2 = catalog.card_rect(i)
 		_check(Rect2(Vector2.ZERO, catalog.DESIGN).encloses(rect), "%s: card %d is inside the design space" % [tag, i])
-		var card_title := Cabinet.font(i, &"body")
-		_check(card_title.get_string_size(Cabinet.title(i), HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
-			<= rect.size.x - 24.0 + 0.5, "%s: card %d title fits" % [tag, i])
-		_check(ThemeDB.fallback_font.get_string_size(Cabinet.credits(i)[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
-			<= 900.0 + 0.5, "%s: card %d detail line fits" % [tag, i])
-	# The painted "ABRIR MENÚ" badge must open the card actually selected.
+		_check(catalog.CHROME_FONT.get_string_size(Cabinet.title(i), HORIZONTAL_ALIGNMENT_LEFT, -1, catalog.NAME_SIZE).x
+			<= catalog.NAME_W - 30.0 + 0.5, "%s: card %d name fits beside its tile" % [tag, i])
+		_check(catalog.CHROME_FONT.get_string_size(Cabinet.credits(i)[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			<= catalog.DESC_W * 2.0 - 40.0, "%s: card %d detail fits in two lines" % [tag, i])
+	# The "Jugar" button must open the card actually selected; there is no CABINA badge.
 	catalog.index = 4
 	await _click(catalog.design_offset() + catalog.OPEN_RECT.get_center() * catalog.get_zoom())
 	_check(_screen.get_screen_state() == &"menu" and _screen.get_menu_cartridge() == 4,
-		"%s: the ABRIR MENÚ badge opens the selected cabinet" % tag)
+		"%s: the Jugar button opens the selected cabinet" % tag)
 	_screen._menu.back_button.pressed.emit()
 	await process_frame
+	# The secondary "Créditos" button opens that cabinet's credits.
+	catalog.index = 1
+	await _click(catalog.design_offset() + catalog.CREDITS_RECT.get_center() * catalog.get_zoom())
+	_check(_screen.get_screen_state() == &"credits" and _screen.get_menu_cartridge() == 1,
+		"%s: the Créditos button opens the selected cabinet credits" % tag)
+	_screen.back()
+	_screen._menu.back_button.pressed.emit()
+	await process_frame
+	_check(_screen.get_screen_state() == &"catalog", "%s: credits path returns to the catalog" % tag)
+	# Keyboard: down focuses Créditos, Enter opens them.
+	_screen._unhandled_input(_action(&"ui_down"))
+	_check(catalog.get_focused_button() == 1, "%s: ui_down focuses Créditos" % tag)
+	_screen._unhandled_input(_action(&"ui_accept"))
+	_check(_screen.get_screen_state() == &"credits", "%s: Enter on Créditos opens the credits" % tag)
+	_screen.back()
+	_screen._menu.back_button.pressed.emit()
+	await process_frame
+	_screen._unhandled_input(_action(&"ui_up"))
+	var catalog_source := FileAccess.get_file_as_string("res://game/presentation/hud/arcade/tv_catalog.gd")
+	_check(not catalog_source.contains("CABINA"), "%s: the CABINA badge is gone" % tag)
 	# A card click still works at both sizes.
 	var card_point: Vector2 = catalog.card_rect(2).get_center() * catalog.get_zoom() + catalog.design_offset()
 	await _click(card_point)
@@ -348,9 +367,14 @@ func _check_label_fits(label: Label, message: String) -> void:
 			label.size.x, font_size)
 		var line_height := font.get_height(font_size)
 		var lines := maxi(1, int(round(measured.y / maxf(line_height, 1.0))))
-		var total := measured.y + label.get_theme_constant(&"line_spacing") * float(lines - 1)
+		var paragraphs := label.text.count("
+")
+		var total := measured.y + label.get_theme_constant(&"line_spacing") * float(lines - 1) 			+ label.get_theme_constant(&"paragraph_spacing") * float(paragraphs)
 		_check(total <= label.size.y + 1.5,
 			"%s (wrapped height %.1f in %.1f)" % [message, total, label.size.y])
+		# The label's own layout is the ground truth: no line may be clipped.
+		_check(label.get_line_count() <= label.get_visible_line_count(),
+			"%s (%d lines, %d visible)" % [message, label.get_line_count(), label.get_visible_line_count()])
 	else:
 		var width := font.get_string_size(label.text, label.horizontal_alignment, -1, font_size).x
 		_check(width <= label.size.x + 1.0, "%s (width %.1f in %.1f)" % [message, width, label.size.x])

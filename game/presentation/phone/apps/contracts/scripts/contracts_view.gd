@@ -12,6 +12,7 @@ signal cancel_requested(contract_id: StringName)
 
 const CardScript = preload("res://game/presentation/phone/apps/contracts/scripts/contract_card.gd")
 const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 ## Color of the section titles, to match the host app's background.
 @export var ink: Color = Color.WHITE
@@ -144,26 +145,27 @@ func _build() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
 	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scroll.offset_top = UiTokens.SPACE_2   # a gap under the header: cards never scroll flush with it (#178)
 	add_child(_scroll)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 14)
+		margin.add_theme_constant_override("margin_" + side, UiTokens.SPACE_4)
 	_scroll.add_child(margin)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 10)
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	margin.add_child(column)
-	_empty = _label("Sin contratos por ahora. Los clientes escriben por aquí.", 20)
+	_empty = _label("Sin contratos por ahora. Los clientes escriben por aquí.", UiTokens.BODY)
 	_empty.name = "NoContracts"
 	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty.custom_minimum_size = Vector2(0, 120)
 	_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	column.add_child(_empty)
-	_projects_title = _label("", 20)
+	_projects_title = _label("", UiTokens.BODY)
 	column.add_child(_projects_title)
 	_projects = _section("Projects", column)
-	_offers_title = _label("", 20)
+	_offers_title = _label("", UiTokens.BODY)
 	column.add_child(_offers_title)
 	_offers = _section("Offers", column)
 	for node in [_projects_title, _projects, _offers_title, _offers]:
@@ -173,7 +175,7 @@ func _build() -> void:
 func _section(node_name: String, parent: Control) -> VBoxContainer:
 	var section := VBoxContainer.new()
 	section.name = node_name
-	section.add_theme_constant_override(&"separation", 14)
+	section.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
 	parent.add_child(section)
 	return section
 

@@ -27,6 +27,8 @@ func _run() -> void:
 
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
+	# New games show «Crea tu personaje» before the intro (default look).
+	(ui.get_node("CharacterCreator") as Control).confirm()
 	(ui.get_node("IntroCinematic") as Control).cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	_check(hud.is_reticle_visible() and reticle.is_visible_in_tree(), "the world view shows the reticle")

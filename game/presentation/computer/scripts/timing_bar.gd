@@ -6,6 +6,7 @@ extends Control
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 ## Result marks: same at every tool level, they sit on the dark dock. Palette only:
 ## the action green for a hit, plain text for a miss (the shape tells them apart).
@@ -19,12 +20,12 @@ const BORDER := 4.0
 const INDICATOR_WIDTH := 10.0
 ## How much the indicator sticks out of the bar, above and below.
 const INDICATOR_OVERHANG := 8.0
-const LABEL_FONT_SIZE := 24
+const LABEL_FONT_SIZE := UiTokens.BODY
 ## Room above the bar for the name of the zone, and below for the mark.
-const LABEL_ROOM := 44.0
-const MARK_ROOM := 40.0
+const LABEL_ROOM := UiTokens.SPACE_6 + UiTokens.SPACE_3 + 0.0
+const MARK_ROOM := UiTokens.SPACE_6 + UiTokens.SPACE_2 + 0.0
 ## Space at each side so the indicator is whole at positions 0 and 1.
-const SIDE_ROOM := 14.0
+const SIDE_ROOM := UiTokens.SPACE_4 + 0.0
 ## Elucubration only: distance between the diagonal stripes of the bar, and their width.
 const HATCH_SPACING := 14.0
 const HATCH_WIDTH := 3.0
@@ -287,7 +288,7 @@ func _draw_zone(track: Rect2) -> void:
 	var text: String = get_zone_text()
 	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE).x
 	var x: float = clampf(zone.get_center().x - width * 0.5, 0.0, maxf(size.x - width, 0.0))
-	draw_string(font, Vector2(x, LABEL_ROOM - 16.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, colors[&"label"])
+	draw_string(font, Vector2(x, LABEL_ROOM - UiTokens.SPACE_4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, colors[&"label"])
 
 
 func _draw_indicator(track: Rect2) -> void:

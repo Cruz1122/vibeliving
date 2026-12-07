@@ -42,6 +42,7 @@ func _ready() -> void:
 	_normal_box = boxes[0]
 	_selected_box = boxes[1]
 	add_theme_stylebox_override(&"hover", _normal_box)
+	_sync_toggle_boxes()
 	mouse_entered.connect(_on_mouse_entered)
 	focus_entered.connect(_set_hot.bind(true))
 	focus_exited.connect(_set_hot.bind(false))
@@ -77,6 +78,7 @@ func _set_hot(hot: bool) -> void:
 	# The selected button uses the lighter "hover" color; the rest look normal.
 	add_theme_stylebox_override(&"normal", _selected_box if hot else _normal_box)
 	add_theme_stylebox_override(&"hover", _selected_box if hot else _normal_box)
+	_sync_toggle_boxes()
 	if hot:
 		_stop_sweep()  # a sweep left over from the press that opened a submenu
 
@@ -111,3 +113,13 @@ func _stop_sweep() -> void:
 func _on_resized() -> void:
 	pivot_offset = size * 0.5
 	(_shine.material as ShaderMaterial).set_shader_parameter(&"rect_size", size)
+
+
+# Design guide (#178): a toggle shows its state in the text ("Sí"/"No"), not with the
+# dark "pressed" green, so an on toggle looks like any other button (one green).
+func _sync_toggle_boxes() -> void:
+	if not toggle_mode:
+		return
+	var box: StyleBox = _selected_box if _hot else _normal_box
+	add_theme_stylebox_override(&"pressed", box)
+	add_theme_stylebox_override(&"hover_pressed", box)

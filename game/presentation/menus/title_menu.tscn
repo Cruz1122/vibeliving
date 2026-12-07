@@ -165,24 +165,24 @@ theme_override_styles/panel = ExtResource("10_panel")
 [node name="Margin" type="MarginContainer" parent="Center/Stack/Notice"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 36
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 36
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 16
 
 [node name="NoticeText" type="Label" parent="Center/Stack/Notice/Margin"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 28
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="NoticeGap" type="Control" parent="Center/Stack"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 26)
+custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
 mouse_filter = 2
 
@@ -192,7 +192,7 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 4
 mouse_filter = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 16
 
 [node name="ContinueButton" type="Button" parent="Center/Stack/Entries"]
 unique_name_in_owner = true
@@ -214,30 +214,30 @@ script = ExtResource("9_button")
 [node name="SmallEntries" type="HBoxContainer" parent="Center/Stack/Entries"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 16
 
 [node name="OptionsButton" type="Button" parent="Center/Stack/Entries/SmallEntries"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 76)
+custom_minimum_size = Vector2(0, 84)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 34
+theme_override_font_sizes/font_size = 36
 text = "Opciones"
 script = ExtResource("9_button")
 secondary = true
 
 [node name="QuitButton" type="Button" parent="Center/Stack/Entries/SmallEntries"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 76)
+custom_minimum_size = Vector2(0, 84)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 34
+theme_override_font_sizes/font_size = 36
 text = "Salir"
 script = ExtResource("9_button")
 secondary = true
 
 [node name="Gap2" type="Control" parent="Center/Stack"]
-custom_minimum_size = Vector2(0, 26)
+custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
 mouse_filter = 2
 

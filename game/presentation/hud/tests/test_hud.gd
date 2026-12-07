@@ -203,10 +203,9 @@ func _test_rumination_only_at_full() -> void:
 	var sparkles: CPUParticles2D = hud.get_node("SparkleBurst")
 	for value: float in [0.0, 0.5, 0.99]:
 		hud.set_bar_value(&"rumination", value)
-		var snapshot: Dictionary = _motion_snapshot(row)
 		for i in 15:
 			await process_frame
-		_check(_motion_snapshot(row) == snapshot, "rumination does not move at %d%%" % roundi(value * 100))
+		_check(_param(row, &"liquid") > 0.5, "rumination is drawn as liquid at %d%%" % roundi(value * 100))
 		_check(is_zero_approx(row.get_effect_intensity()) and is_zero_approx(_param(row, &"glow")), "rumination has no glow at %d%%" % roundi(value * 100))
 		_check(hud.get_sparkle_burst_count() == 0 and not sparkles.emitting, "no sparkles at %d%%" % roundi(value * 100))
 
@@ -247,8 +246,8 @@ func _test_rumination_only_at_full() -> void:
 	calm.free()
 
 
-## Comment of 2/12 (Camilo): nothing of the rumination effect may show below 100 %, not
-## even right after it was full or while the bar is still climbing to 100 %.
+## Comment of 2/12 (Camilo): no shine, glow or sparkles below 100 %, not even right after
+## it was full or while the bar is still climbing. The liquid design stays (user 6/12).
 func _test_rumination_nothing_below_full() -> void:
 	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)
@@ -266,7 +265,8 @@ func _test_rumination_nothing_below_full() -> void:
 			for i in 5:
 				await process_frame
 			var label: String = "%d%%%s" % [roundi(value * 100), " after 100%" if from_full else ""]
-			_check(_no_rumination_effect(row), "no shine, liquid or glow at %s" % label)
+			_check(_no_rumination_effect(row), "no shine or glow at %s" % label)
+			_check(_param(row, &"liquid") > 0.5, "the liquid design stays at %s" % label)
 			_check(not sparkles.is_visible_in_tree(), "no sparkles on screen at %s" % label)
 	hud.set_bar_value(&"rumination", 1.0)
 	for i in 5:
@@ -319,7 +319,7 @@ func _test_rumination_shine_lasts_a_while() -> void:
 
 
 func _no_rumination_effect(row: Node) -> bool:
-	return is_zero_approx(row.get_effect_intensity()) and is_zero_approx(_param(row, &"glow")) and is_zero_approx(_param(row, &"liquid"))
+	return is_zero_approx(row.get_effect_intensity()) and is_zero_approx(_param(row, &"glow"))
 
 
 ## Whether rumination may be full with high stress or sleep is an R2 rule: the view
