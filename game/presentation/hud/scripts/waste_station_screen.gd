@@ -81,6 +81,8 @@ func enable_tv_catalog() -> void:
 	_tv_catalog.name = "TVCatalog"
 	add_child(_tv_catalog)
 	_tv_catalog.selected.connect(_open_menu)
+	_tv_catalog.credits_requested.connect(_open_catalog_credits)
+	_tv_catalog.reduce_motion = reduce_motion
 	_tv_catalog.index = _cartridge
 	_menu_cartridge = -1
 	_view = VIEW_CATALOG
@@ -525,6 +527,12 @@ func _open_menu(index: int) -> void:
 		_tv_catalog.index = _cartridge
 		_tv_catalog.queue_redraw()
 	_refresh()
+
+
+## Catalog "Créditos" button: opens that cabinet's menu and shows its credits.
+func _open_catalog_credits(index: int) -> void:
+	_open_menu(index)
+	_on_credits_pressed()
 
 
 func _back_to_catalog() -> void:
