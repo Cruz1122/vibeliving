@@ -19,6 +19,9 @@ const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
 const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scrolltok_feed.gd")
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
+const INVENTORY_UI := preload("res://game/presentation/inventory/furniture_inventory.gd")
+const FURNITURE_PLACEMENT := preload("res://game/world/placement/furniture_placement.gd")
+const HudIcon := preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
 const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn")
 const INTRO_SCRIPT := preload("res://game/content/narrative/intro_script.tres")
@@ -34,7 +37,7 @@ const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.t
 const SCROLLTOK_FOCUS_SECONDS := 16.0
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
-enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING }
+enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY }
 
 var app: AppRoot
 var hud: Control
@@ -98,6 +101,10 @@ var _day_night_cycle: Node = null
 var _waste_screen: Control
 var _waste_console: WorldInteractable
 var _placing_station: WorldInteractable
+var _inventory_ui: Control
+var _furniture_placement: Node3D
+var _furniture_hint: Label
+var _placed_furniture: Dictionary[int, Node3D] = {}
 var _phone_viewport: SubViewport
 var _tv_viewport: SubViewport
 var _tv_surface: MeshInstance3D
@@ -210,6 +217,7 @@ func _ready() -> void:
 	_shop.close_requested.connect(_close_overlay)
 	if physical_displays:
 		_tv_viewport = _device_viewport(Vector2i(1280, 720))
+		get_viewport().size_changed.connect(_frame_waste_display)
 		_waste_screen = WASTE_SCREEN.instantiate()
 		_tv_viewport.add_child(_waste_screen)
 		_waste_screen.enable_tv_catalog()
@@ -257,6 +265,9 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 
 func _process(delta: float) -> void:
+	if _is_furnishing():
+		_furniture_hint.text = "Clic o E · Colocar   |   Q · Girar   |   Esc · Cancelar" if _furniture_placement.valid \
+			else "Busca un espacio libre   |   Q · Girar   |   Esc · Cancelar"
 	var running := _view == View.WORLD and is_instance_valid(_player) \
 		and _player.is_running() and not is_instance_valid(_placing_station)
 	if is_instance_valid(_viewmodel):
@@ -279,6 +290,19 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_inventory_ui) and event is InputEventKey and event.pressed and not event.echo:
+		if _view == View.INVENTORY and (event.physical_keycode == KEY_I or event.is_action_pressed(&"ui_cancel")):
+			_set_view(View.WORLD)
+			get_viewport().set_input_as_handled()
+			return
+		if _view == View.WORLD and event.physical_keycode == KEY_I:
+			_configure_inventory()
+			_set_view(View.INVENTORY)
+			get_viewport().set_input_as_handled()
+			return
+	if _view == View.WORLD and _is_furnishing() and _handle_furniture_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_0, KEY_KP_0]:
 		_on_quick_slot(&"")
 		get_viewport().set_input_as_handled()
@@ -343,7 +367,11 @@ func _use_selected_item(pressed: bool) -> void:
 		return
 	if is_instance_valid(_placing_station):
 		return
-	if hud.get_selected_quick_slot() == &"phone":
+	var product := _selected_quick_product()
+	if _is_placeable(product):
+		_start_furnishing(product)
+		return
+	if product == &"phone":
 		_open_phone()
 		return
 	if is_instance_valid(_viewmodel) and _viewmodel.visible:
@@ -569,8 +597,9 @@ func _mount_world() -> void:
 	_sun_glare.hide()
 	_viewmodel.phone_raised.connect(_on_phone_raised)
 	_audio.bind_avatar(_player)
-	_player.global_transform = (_world.get_node("Spawn") as Marker3D).global_transform
-	_player.velocity = Vector3.ZERO
+	reset_player_position()
+	if _world.has_method(&"make_furniture"):
+		_mount_furnishing()
 	_audio.set_place(&"home")
 	_bind_day_night_clock()
 	_apply_camera_preferences()
@@ -763,6 +792,8 @@ static func apply_vsync(vsync: bool, driver_name: String = "") -> void:
 
 
 func _set_view(view: View) -> void:
+	if view != View.WORLD and _is_furnishing():
+		_cancel_furnishing()
 	if view != View.WORLD and is_instance_valid(_placing_station):
 		_finish_station_install()
 	_view = view
@@ -800,6 +831,8 @@ func _set_view(view: View) -> void:
 	_computer.visible = view == View.COMPUTER
 	_shop.visible = view == View.SHOP
 	_waste_screen.visible = view == View.WASTE_STATION
+	if is_instance_valid(_inventory_ui):
+		_inventory_ui.visible = view == View.INVENTORY
 	_prompt.hide()
 	if is_instance_valid(_purchase_notice) and view != View.WORLD:
 		_purchase_notice.hide()
@@ -877,6 +910,8 @@ func _close_overlay() -> void:
 
 
 func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
+	if _is_furnishing():
+		return
 	hud.set_reticle_focus(text)
 	_prompt.text = text if id == &"waste_display" else "E · %s" % text
 	_prompt.visible = _view == View.WORLD
@@ -887,8 +922,153 @@ func _on_unfocus(_id: StringName) -> void:
 	_prompt.hide()
 
 
+func reset_player_position(at_center := false) -> void:
+	if _is_furnishing():
+		_cancel_furnishing()
+	var marker := _world.get_node("PlayerReset" if at_center else "Spawn") as Marker3D
+	_player.reset_pose(marker.global_transform)
+
+
+func _mount_furnishing() -> void:
+	_furniture_placement = FURNITURE_PLACEMENT.new()
+	_world.add_child(_furniture_placement)
+	_furniture_placement.setup(_world, _player, _player_camera)
+	_furniture_placement.confirmed.connect(_confirm_furniture)
+	_furniture_hint = _mount(PROMPT) as Label
+	_furniture_hint.offset_top += 36
+	_furniture_hint.offset_bottom += 36
+	_furniture_hint.hide()
+	_inventory_ui = INVENTORY_UI.new()
+	_inventory_ui.theme = hud.theme
+	_inventory_ui.hide()
+	app.presentation_mount.add_child(_inventory_ui)
+	_inventory_ui.closed.connect(_set_view.bind(View.WORLD))
+	_inventory_ui.quick_item_changed.connect(_assign_quick_item)
+	_inventory_ui.place_requested.connect(_start_furnishing)
+	_inventory_ui.store_requested.connect(_store_furniture)
+	var placements := _inventory.placed_furniture()
+	for unit: int in placements:
+		var product := _inventory.item_product(unit)
+		if _is_placeable(product):
+			_placed_furniture[unit] = _world.mount_furniture(product, placements[unit])
+
+
+func _is_placeable(product: StringName) -> bool:
+	return is_instance_valid(_furniture_placement) and _world.can_furnish(product)
+
+
+func _is_furnishing() -> bool:
+	return is_instance_valid(_furniture_placement) and _furniture_placement.item != 0
+
+
+func _quick_item_name(product: StringName) -> String:
+	match product:
+		&"":
+			return "Vacío"
+		&"phone":
+			return "Celular"
+		&"vaper":
+			return "Vapeador"
+		_:
+			return _inventory.product_name(product)
+
+
+func _configure_inventory() -> void:
+	var entries: Array[Dictionary] = [{"text": "Celular", "product": &"phone", "details": "Se usa desde el acceso rápido o con Tab."}]
+	var choices: Array[Dictionary] = []
+	var equipped := _inventory.quick_items()
+	for product in [&"", &"phone", &"vaper"]:
+		choices.append({"text": _quick_item_name(product), "product": product})
+	for product in _inventory.owned_products():
+		var available := _inventory.available_units(product).size()
+		var placeable := _is_placeable(product)
+		var owned := _inventory.count_owned(product)
+		var title := _quick_item_name(product)
+		entries.append({"text": "%s  ×%d" % [title, owned], "product": product,
+			"placeable": placeable and available > 0, "details": "%d disponible(s) en el inventario" % available})
+		if placeable or product in [&"papas", &"speedmin"] or product.begins_with("celular_nivel_") or product.begins_with("vaper_nivel_"):
+			choices.append({"text": title, "product": product})
+	for unit: int in _placed_furniture:
+		entries.append({"text": "%s · colocado" % _quick_item_name(_inventory.item_product(unit)),
+			"unit": unit, "details": "Puedes guardar este mueble y volver a colocarlo."})
+	for product in equipped:
+		if product != &"" and product not in [&"phone", &"vaper"] and _inventory.count_owned(product) == 0:
+			var entry := {"text": _quick_item_name(product) + " · agotado", "product": product}
+			if entry not in choices:
+				choices.append(entry)
+	_inventory_ui.configure(entries, choices, equipped)
+
+
+func _assign_quick_item(index: int, product: StringName) -> void:
+	_inventory.assign_quick_item(index, product)
+	_refresh_quick_inventory()
+
+
+func _start_furnishing(product: StringName) -> void:
+	if not _is_placeable(product):
+		return
+	var units := _inventory.available_units(product)
+	if units.is_empty():
+		return
+	_set_view(View.WORLD)
+	_prompt.hide()
+	_viewmodel.equip(&"furniture_box")
+	_furniture_placement.start(units[0], product)
+	_furniture_hint.show()
+
+
+func _handle_furniture_input(event: InputEvent) -> bool:
+	if event.is_action_pressed(&"ui_cancel"):
+		_cancel_furnishing()
+		_sync_quick_viewmodel()
+		return true
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Q:
+		_furniture_placement.rotate_preview()
+		return true
+	if event.is_action_pressed(&"interact") and not event.is_echo():
+		_furniture_placement.request_confirmation()
+		return true
+	return false
+
+
+func _cancel_furnishing() -> void:
+	_furniture_placement.cancel()
+	_furniture_hint.hide()
+
+
+func _confirm_furniture(unit: int, pose: Transform3D) -> void:
+	if _inventory.place_furniture(unit, pose):
+		_placed_furniture[unit] = _world.mount_furniture(_inventory.item_product(unit), pose)
+	_cancel_furnishing()
+	_refresh_quick_inventory()
+	_sync_quick_viewmodel()
+
+
+func _store_furniture(unit: int) -> void:
+	var model: Node3D = _placed_furniture.get(unit)
+	if not is_instance_valid(model):
+		return
+	var support: AABB = model.global_transform * _world._bounds(model)
+	for other: Node3D in _placed_furniture.values():
+		var foot := other.global_position
+		if other != model and absf(foot.y - support.end.y) < 0.07 \
+				and foot.x > support.position.x and foot.x < support.end.x \
+				and foot.z > support.position.z and foot.z < support.end.z:
+			_inventory_ui.show_status("Guarda primero los objetos que están encima.")
+			return
+	if _inventory.store_furniture(unit):
+		_placed_furniture.erase(unit)
+		model.get_parent().remove_child(model)
+		model.queue_free()
+		_refresh_quick_inventory()
+		_configure_inventory()
+
+
 func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 	match id:
+		&"use_furniture_shower":
+			var vitals := app.get_player_vitals()
+			vitals.set_bar_value(&"rumination", vitals.get_bar_capacity(&"rumination"))
 		&"bed":
 			_help.complete_help(&"step_06_sleep_days")
 			var clock := session.clock
@@ -1115,6 +1295,8 @@ func _sync_phone_appearance() -> void:
 func _on_quick_slot(slot: StringName) -> void:
 	if _view != View.WORLD:
 		return
+	if _is_furnishing():
+		_cancel_furnishing()
 	# A throw interrupted by switching slots must still discard its empty
 	# instance; finish it before equipping whatever the player selected.
 	if _viewmodel.is_throwing():
@@ -1127,22 +1309,54 @@ func _on_quick_slot(slot: StringName) -> void:
 
 
 func _refresh_quick_inventory() -> void:
-	hud.set_quick_slot_count(&"papas", _inventory.count_owned(&"papas"))
-	hud.set_quick_slot_count(&"speedmin", _inventory.count_owned(&"speedmin"))
 	var vapers := 0
 	for tier in range(1, 4):
 		vapers += _inventory.count_owned(StringName("vaper_nivel_%d" % tier))
-	hud.set_quick_slot_count(&"vaper", vapers)
+	var slots: Array[StringName] = hud.get_quick_slot_ids()
+	var items := _inventory.quick_items()
+	for index in slots.size():
+		var product := items[index]
+		var count := _inventory.available_units(product).size()
+		var show_count := true
+		var icon := HudIcon.Kind.FURNITURE
+		match product:
+			&"":
+				icon = HudIcon.Kind.EMPTY
+				show_count = false
+			&"papas":
+				icon = HudIcon.Kind.PAPAS
+			&"speedmin":
+				icon = HudIcon.Kind.SPEEDMIN
+			&"phone", &"celular_nivel_2", &"celular_nivel_3":
+				icon = HudIcon.Kind.PHONE
+				count = 1 if product == &"phone" else count
+				show_count = false
+			&"vaper", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3":
+				icon = HudIcon.Kind.VAPER
+				count = vapers if product == &"vaper" else count
+				show_count = false
+		hud.configure_quick_slot(slots[index], _quick_item_name(product), icon, show_count)
+		hud.set_quick_slot_count(slots[index], count)
+
+
+func _selected_quick_product() -> StringName:
+	var slots: Array[StringName] = hud.get_quick_slot_ids()
+	var index := slots.find(hud.get_selected_quick_slot())
+	return _inventory.quick_items()[index] if index >= 0 else &""
 
 
 func _sync_quick_viewmodel() -> void:
 	if not is_instance_valid(_viewmodel):
 		return
 	var item := &"hands"
-	match hud.get_selected_quick_slot():
+	var product := _selected_quick_product()
+	match product:
 		&"phone":
 			if physical_displays:
 				item = _physical_phone_item
+		&"celular_nivel_2", &"celular_nivel_3":
+			if physical_displays and _inventory.count_owned(product) > 0:
+				item = StringName("phone_tier" + String(product).get_slice("_", 2))
 		&"papas":
 			if _inventory.count_owned(&"papas") > 0:
 				item = &"potato_chips"
@@ -1154,6 +1368,12 @@ func _sync_quick_viewmodel() -> void:
 				if _inventory.count_owned(StringName("vaper_nivel_%d" % tier)) > 0:
 					item = StringName("vape_tier%d" % tier)
 					break
+		&"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3":
+			if _inventory.count_owned(product) > 0:
+				item = StringName("vape_tier" + String(product).get_slice("_", 2))
+		_:
+			if _is_placeable(product) and not _inventory.available_units(product).is_empty():
+				item = &"furniture_box"
 	_viewmodel.equip(item)
 	_viewmodel.show()
 
@@ -1207,6 +1427,7 @@ func assign_waste_display(panel: MeshInstance3D) -> void:
 
 func _open_waste_station() -> void:
 	_set_view(View.WASTE_STATION)
+	_viewmodel.hide()
 	if not physical_displays or not is_instance_valid(_tv_surface):
 		return
 	var unlit := StandardMaterial3D.new()
@@ -1216,10 +1437,20 @@ func _open_waste_station() -> void:
 	_viewmodel.get_display_camera().fov = 55.0
 	_saved_camera_pose = _player_camera.transform
 	_tv_camera_active = true
-	var target := _tv_surface.global_position
-	var panel_width: float = _tv_surface.get_aabb().size.x
-	_player_camera.global_position = target + _tv_surface.global_basis.z.normalized() * panel_width * 0.81
-	_player_camera.look_at(target - Vector3.UP * panel_width * 0.075)
+	_frame_waste_display()
+
+
+func _frame_waste_display() -> void:
+	if not _tv_camera_active or not is_instance_valid(_tv_surface):
+		return
+	var bounds := _tv_surface.get_aabb()
+	var aspect := _player_camera.get_viewport().get_visible_rect().size.aspect()
+	var height := maxf(bounds.size.y * _tv_surface.global_basis.y.length(),
+		bounds.size.x * _tv_surface.global_basis.x.length() / aspect)
+	var distance := height * 0.5 / (0.94 * tan(deg_to_rad(_player_camera.fov) * 0.5))
+	var target := _tv_surface.to_global(bounds.get_center())
+	_player_camera.global_position = target + _tv_surface.global_basis.z.normalized() * distance
+	_player_camera.look_at(target, _tv_surface.global_basis.y.normalized())
 
 
 func _route_screen_input(event: InputEvent) -> void:

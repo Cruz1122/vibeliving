@@ -326,6 +326,12 @@ func get_quick_slot_ids() -> Array[StringName]:
 	return _quick().get_slot_ids()
 
 
+func configure_quick_slot(slot_id: StringName, title: String, icon: int, show_count: bool) -> void:
+	var slot := _quick().get_slot(slot_id)
+	if slot != null:
+		slot.configure_item(title, icon, show_count)
+
+
 ## Shows how many units of a consumable are left. Slots that are not consumables keep the
 ## value but do not show it. Negative counts are shown as 0; unknown ids are ignored.
 func set_quick_slot_count(slot_id: StringName, count: int) -> void:

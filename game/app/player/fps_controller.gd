@@ -109,10 +109,25 @@ func set_input_enabled(enabled: bool) -> void:
 
 
 func is_running() -> bool:
-	if not input_enabled or not _is_supported() or not Input.is_action_pressed(&"run"):
+	if not _is_supported() or not _wants_to_run():
 		return false
 	var motion := get_real_velocity()
 	return Vector2(motion.x, motion.z).length() > move_speed * 0.5
+
+
+func _wants_to_run() -> bool:
+	return input_enabled and Input.is_action_pressed(&"run") \
+		and Input.get_axis(ACTION_MOVE_FORWARD, ACTION_MOVE_BACKWARD) <= 0.0
+
+
+func reset_pose(spawn: Transform3D) -> void:
+	global_transform = spawn
+	reset_physics_interpolation()
+	velocity = Vector3.ZERO
+	_step_supported = false
+	_head.position.y = _head_height
+	_head.rotation.x = 0.0
+	_clear_focus()
 
 
 func set_field_of_view(degrees: float) -> void:
@@ -231,7 +246,7 @@ func _physics_process(delta: float) -> void:
 		)
 		_rotate_view(look_input * key_look_speed * delta)
 	var direction := transform.basis * Vector3(move_input.x, ZERO_AXIS_SPEED, move_input.y)
-	var speed := run_speed if input_enabled and Input.is_action_pressed(&"run") else move_speed
+	var speed := run_speed if _wants_to_run() else move_speed
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
 	var start := global_position

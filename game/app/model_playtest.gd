@@ -34,7 +34,7 @@ func _ready() -> void:
 	_controls.add_theme_color_override(&"font_outline_color", Color("182126"))
 	_controls.add_theme_constant_override(&"outline_size", 6)
 	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\nTab · Celular  |  0 · Manos libres  |  F · Usar\n6–8 · Celulares  |  B · Caja  |  T · Pantalla  |  J/K · Vestuario"
+	_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\nTab · Celular  |  I · Inventario  |  0 · Manos libres  |  F · Usar\n6–8 · Celulares  |  B · Caja  |  T · Pantalla  |  J/K · Vestuario\nR · Volver a la rotonda"
 	presentation_mount.add_child(_controls)
 
 
@@ -47,6 +47,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_instance_valid(_playtest_flow) or _playtest_flow._view != Flow.View.WORLD:
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.physical_keycode == KEY_R:
+		_playtest_flow.reset_player_position(true)
+		get_viewport().set_input_as_handled()
 		return
 	if event.physical_keycode in [KEY_J, KEY_K]:
 		_playtest_flow._world.cycle_wardrobe(1 if event.physical_keycode == KEY_K else -1)

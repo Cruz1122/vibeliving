@@ -5,6 +5,7 @@ const STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise"]
 ## Uses one instance of each consumable allows before it is thrown away.
 ## Products missing here fall back to a single use.
 const CONSUMABLE_USES: Dictionary[StringName, int] = {&"papas": 5, &"speedmin": 1}
+const DEFAULT_QUICK_ITEMS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
 
 var _economy: EconomyState
 var _products: Dictionary[StringName, ShopItemData] = {}
@@ -14,6 +15,8 @@ var _items: Dictionary[int, StringName] = {}
 var _uses: Dictionary[int, int] = {}
 var _next_item := 1
 var _installed: Dictionary[int, StringName] = {}
+var _placed: Dictionary[int, Transform3D] = {}
+var _quick_items: Array[StringName] = DEFAULT_QUICK_ITEMS.duplicate()
 
 
 func _init(economy: EconomyState, catalog: Array[ShopItemData]) -> void:
@@ -39,7 +42,7 @@ func get_sellable_assets() -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	for item: int in _items:
 		var product := _products[_items[item]]
-		if product.resellable and not _installed.has(item):
+		if product.resellable and not _installed.has(item) and not _placed.has(item):
 			entries.append({
 				"asset_id": StringName(str(item)), "display_name": product.display_name,
 				"description": product.description, "resale_price": _resale_price(product),
@@ -63,7 +66,7 @@ func purchase(shop: StringName, id: StringName, stage: StringName) -> StringName
 
 func sell(asset_id: StringName) -> StringName:
 	var item := String(asset_id).to_int()
-	if not _items.has(item) or _installed.has(item):
+	if not _items.has(item) or _installed.has(item) or _placed.has(item):
 		return &"unknown_asset"
 	var product := _products[_items[item]]
 	if not product.resellable or not _economy.credit(_resale_price(product), StringName("inventory_sale:%d" % item)):
@@ -82,6 +85,65 @@ func available_computer() -> int:
 
 func count_owned(product: StringName) -> int:
 	return _items.values().count(product)
+
+
+func product_name(product: StringName) -> String:
+	var data: ShopItemData = _products.get(product)
+	return data.display_name if data != null else String(product)
+
+
+func owned_products() -> Array[StringName]:
+	var products: Array[StringName] = []
+	for product: StringName in _items.values():
+		if product not in products:
+			products.append(product)
+	return products
+
+
+func available_units(product: StringName) -> Array[int]:
+	var units: Array[int] = []
+	for item: int in _items:
+		if _items[item] == product and not _placed.has(item) and not _installed.has(item):
+			units.append(item)
+	return units
+
+
+func placed_furniture() -> Dictionary[int, Transform3D]:
+	return _placed.duplicate()
+
+
+func item_product(item: int) -> StringName:
+	return _items.get(item, &"")
+
+
+func place_furniture(item: int, pose: Transform3D) -> bool:
+	if not _can_place(item_product(item)) or _placed.has(item) or not pose.is_finite():
+		return false
+	_placed[item] = pose
+	return true
+
+
+func store_furniture(item: int) -> bool:
+	return _placed.erase(item)
+
+
+func quick_items() -> Array[StringName]:
+	return _quick_items.duplicate()
+
+
+func assign_quick_item(index: int, product: StringName) -> void:
+	if index >= 0 and index < _quick_items.size() and _is_quick_item(product):
+		_quick_items[index] = product
+
+
+func _can_place(product: StringName) -> bool:
+	return _products.has(product) and _products[product].category in [&"furniture", &"decoration"]
+
+
+func _is_quick_item(product: StringName) -> bool:
+	if product in [&"", &"phone", &"vaper"]:
+		return true
+	return _products.has(product) and (_can_place(product) or _products[product].category in [&"consumable", &"phone", &"vaper"])
 
 
 ## Uses one instance of a consumable still allows. 0 when the player owns none.
@@ -128,7 +190,8 @@ func install_computer(item: int, station: StringName) -> void:
 
 
 func to_save() -> Dictionary:
-	return {"next_item": _next_item, "items": _items.duplicate(), "installed": _installed.duplicate()}
+	return {"next_item": _next_item, "items": _items.duplicate(), "installed": _installed.duplicate(),
+		"placed": _placed.duplicate(), "quick_items": _quick_items.duplicate()}
 
 
 func from_save(data: Dictionary) -> bool:
@@ -154,8 +217,27 @@ func from_save(data: Dictionary) -> bool:
 		if not (installed[item] is StringName) or installed[item].is_empty() or restored_installed.values().has(installed[item]):
 			return false
 		restored_installed[item] = installed[item]
+	var placed: Variant = data.get("placed", {})
+	var quick: Variant = data.get("quick_items", DEFAULT_QUICK_ITEMS)
+	if not placed is Dictionary or not quick is Array or quick.size() != DEFAULT_QUICK_ITEMS.size():
+		return false
+	var restored_placed: Dictionary[int, Transform3D] = {}
+	for item: Variant in placed:
+		if not restored.has(item) or not _can_place(restored[item]):
+			return false
+		var pose: Variant = placed[item]
+		if not pose is Transform3D or not pose.is_finite():
+			return false
+		restored_placed[item] = pose
+	var restored_quick: Array[StringName] = []
+	for product: Variant in quick:
+		if not product is StringName or not _is_quick_item(product):
+			return false
+		restored_quick.append(product)
 	_items = restored
 	_installed = restored_installed
+	_placed = restored_placed
+	_quick_items = restored_quick
 	_next_item = next
 	# Uses are runtime-only state: a loaded instance starts full again.
 	_uses.clear()

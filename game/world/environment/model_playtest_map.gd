@@ -20,6 +20,15 @@ const LAWN_HEIGHT := 0.23
 const BUILDING_FLOOR_HEIGHT := 0.255
 const D2_RESTOCK_INTERVAL_DAYS := 3
 const D2_UNITS_PER_ROW := 6
+const FURNITURE := {
+	&"mesa_reuniones": ["oval_conference_table", 0.0],
+	&"escritorio": ["computer_desk", 1.42],
+	&"silla": ["office_chair", 0.64],
+	&"ducha": ["prefab_bathroom", 2.32],
+	&"decoracion_lampara": ["desk_lamp", 0.33],
+	&"decoracion_planta": ["small_plant", 0.25],
+	&"decoracion_cuadro": ["robot_workflow_poster", 0.59],
+}
 var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
 var _wardrobe_items: Node3D
@@ -27,6 +36,7 @@ var _wardrobe_label: Label3D
 var _wardrobe_surface_y := 0.0
 var _d2_stock: Array[WorldInteractable] = []
 var _next_d2_restock := 0
+var _furnished_items: Node3D
 var _waste_spot: Marker3D
 var _waste_console_id := 0
 var _waste_batched_console_id := 0
@@ -55,7 +65,7 @@ func _ready() -> void:
 			if material.resource_name.contains("Césped") or material.resource_name.contains("Pasto") \
 					or material.resource_name.contains("Terreno") or label.begins_with("Terreno"):
 				mesh.set_surface_override_material(surface, lawn)
-		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Lote de esquina") or label.begins_with("Terreno") or label.contains("Calzada en pendiente"):
+		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Lote de esquina") or label.begins_with("Isla de césped") or label.begins_with("Terreno") or label.contains("Calzada en pendiente"):
 			mesh.create_trimesh_collision()
 		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") \
 				or label.contains("Calzada") or label.begins_with("Césped") or label.begins_with("Pasto"):
@@ -67,10 +77,17 @@ func _ready() -> void:
 	_office($StartupOffice, "two_story_house", Vector3(21, BUILDING_FLOOR_HEIGHT - 0.115, -18), 0.0, false)
 	_office($EnterpriseOffice, "three_story_luxury_building", Vector3(21.5, BUILDING_FLOOR_HEIGHT - 0.115, 24.6), PI, true)
 	_remove($Parking)
-	_parking()
+	_parking(roundabout)
+	var reset := Marker3D.new()
+	reset.name = "PlayerReset"
+	reset.position = Vector3(0, 0.48, 0)
+	add_child(reset)
 	_showcase()
 	_wardrobe()
 	_grass()
+	_furnished_items = Node3D.new()
+	_furnished_items.name = "FurnishedItems"
+	add_child(_furnished_items)
 	_batch_static_scene.call_deferred()
 
 
@@ -81,7 +98,7 @@ func _batch_static_scene() -> void:
 		"cell_size": BATCH_CELL_SIZE,
 		# The wardrobe pages and the console are batched separately when rebuilt.
 		# Stock must stay attached to the individual units so sold items vanish.
-		"excluded_names": [&"WardrobeItems", &"WasteStationSpot", &"empty_shelf_d2"],
+		"excluded_names": [&"WardrobeItems", &"WasteStationSpot", &"empty_shelf_d2", &"FurnishedItems"],
 	})
 	_watch_waste_station()
 
@@ -192,7 +209,7 @@ func _grass() -> void:
 	for site: Node3D in [
 		$House/single_story_house, $D2/d2, $Ntronix/ntronix,
 		$StartupOffice/two_story_house, $EnterpriseOffice/three_story_luxury_building,
-		$parking_lot, $FurnitureDisplay, $WardrobeDisplay,
+		$parking_lot, $ParkingAccess, $FurnitureDisplay, $WardrobeDisplay,
 	]:
 		var bounds := site.global_transform * _bounds(site)
 		var footprint := Rect2(Vector2(bounds.position.x, bounds.position.z), Vector2(bounds.size.x, bounds.size.z))
@@ -288,6 +305,9 @@ func _office(office: Node3D, model: String, at: Vector3, angle: float, enterpris
 	if enterprise:
 		_open_stair_landing(building)
 	_building_shell(building)
+	var guards := StaticBody3D.new()
+	guards.name = "StairGuards"
+	building.add_child(guards)
 	_door(building, "EntranceDoor", "Entrada del edificio" if enterprise else "Puerta de entrada")
 	_entry_ramp(building, 0.0, 1.0 if enterprise else 0.69, 4.53 if enterprise else 3.45, 0.115)
 	if enterprise:
@@ -308,14 +328,22 @@ func _office(office: Node3D, model: String, at: Vector3, angle: float, enterpris
 			if label.contains("Descansillo"):
 				stair_faces.append_array(_stair_quad(stairs, stairs.position.z, stairs.end.z, stairs.end.y, stairs.end.y))
 				_add_landing_rail(building, stairs)
+				_stair_guard(guards, stairs.end.x - 0.028, stairs.position.z, stairs.end.z, stairs.end.y, stairs.end.y)
 			elif label.contains("Losa inclinada"):
 				var returning := label.ends_with("_001") or label.ends_with("_003")
 				var bottom := stairs.position.y + STAIR_SLAB_DEPTH
 				var top := stairs.end.y
-				stair_faces.append_array(_stair_quad(stairs, stairs.position.z, stairs.end.z, bottom if returning else top, top if returning else bottom))
+				var near_y := bottom if returning else top
+				var far_y := top if returning else bottom
+				stair_faces.append_array(_stair_quad(stairs, stairs.position.z, stairs.end.z, near_y, far_y))
+				for x in [stairs.position.x, stairs.end.x]:
+					_stair_guard(guards, x, stairs.position.z, stairs.end.z, near_y, far_y)
 				# Bridge the gap between the authored flight and the floor slab.
 				var edge := top if returning else bottom
 				stair_faces.append_array(_stair_quad(stairs, stairs.end.z, stairs.end.z + STAIR_FLOOR_GAP, edge, edge))
+		elif _is_stair_rail(label):
+			if not label.begins_with("Escalera"):
+				_flat_stair_guard(guards, building_inverse * mesh.global_transform * mesh.get_aabb())
 	_walk_surface(building, stair_faces, "AuthoredStairCollision")
 	_align_office_gameplay(office, enterprise)
 
@@ -335,17 +363,47 @@ func _add_landing_rail(building: Node3D, landing: AABB) -> void:
 	var floor_y := landing.end.y
 	var steel := Color("40494e")
 	for height in [0.50, 1.0]:
-		var rail := _sample_box(building, Vector3(0.054, 0.054, landing.size.z - 0.04),
+		_sample_box(building, Vector3(0.054, 0.054, landing.size.z - 0.04),
 			Vector3(x, floor_y + height, z), steel)
-		rail.create_trimesh_collision()
-	var post := _sample_box(building, Vector3(0.044, 1.0, 0.044), Vector3(x, floor_y + 0.50, z), steel)
-	post.create_trimesh_collision()
+	_sample_box(building, Vector3(0.044, 1.0, 0.044), Vector3(x, floor_y + 0.50, z), steel)
+
+
+func _is_stair_rail(label: String) -> bool:
+	return label.begins_with("Escalera · Pasamanos") or label.begins_with("Descansillo · Baranda") \
+		or label.begins_with("Descansillo · Pasamanos") or label.begins_with("Hueco · Baranda") \
+		or label.begins_with("Hueco · Frente protegido")
+
+
+func _flat_stair_guard(parent: StaticBody3D, rail: AABB) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(rail.size.x, 1.12, rail.size.z)
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	collision.position = rail.get_center() - Vector3.UP * 0.45
+	parent.add_child(collision)
+
+
+func _stair_guard(parent: StaticBody3D, x: float, z0: float, z1: float, y0: float, y1: float) -> void:
+	# A continuous side prevents the capsule entering between the rails and treads.
+	var points := PackedVector3Array()
+	for side in [x - 0.027, x + 0.027]:
+		points.append_array(PackedVector3Array([
+			Vector3(side, y0 - 0.03, z0), Vector3(side, y1 - 0.03, z1),
+			Vector3(side, y1 + 1.10, z1), Vector3(side, y0 + 1.10, z0),
+		]))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	parent.add_child(collision)
 
 
 func _building_shell(building: Node3D) -> void:
 	var prefixes := ["Piso", "Entrepiso", "Losa", "Fachada", "Muro", "Vidrio", "Baranda", "Paneles de vidrio", "Rellano", "Voladizo", "Cristal lateral", "Cierre lateral", "Pasamanos", "Hueco", "Jambas", "Cubierta", "Cielorraso", "Techo"]
 	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
+		if _is_stair_rail(label):
+			continue
 		if label.begins_with("Cubierta") or label.begins_with("Techo") or label.begins_with("Fachada") or label.begins_with("Muro"):
 			_add_sun_occluder(mesh)
 		if label.contains("Pasamanos") or label.contains("Baranda"):
@@ -408,16 +466,21 @@ func _crosswalk_ramps(roundabout: Node3D) -> void:
 		roundabout.add_child(ramp_root)
 		var faces := _stair_quad(crossing, 4.75, 5.79, -0.02, 0.213)
 		faces.append_array(_stair_quad(crossing, -5.79, -4.75, 0.213, -0.02))
-		_walk_surface(ramp_root, faces, "CurbRamps")
-		var surface := SurfaceTool.new()
-		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for vertex in faces:
-			surface.add_vertex(vertex)
-		surface.generate_normals()
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = surface.commit()
-		mesh.material_override = material
-		ramp_root.add_child(mesh)
+		_paved_surface(ramp_root, faces, material)
+
+
+func _paved_surface(parent: Node3D, faces: PackedVector3Array, material: Material) -> void:
+	_walk_surface(parent, faces, "PavementCollision")
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for vertex in faces:
+		surface.add_vertex(vertex)
+	surface.generate_normals()
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = surface.commit()
+	mesh.material_override = material
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mesh)
 
 
 func _stair_quad(bounds: AABB, z0: float, z1: float, y0: float, y1: float) -> PackedVector3Array:
@@ -444,8 +507,19 @@ func _align_office_gameplay(office: Node3D, enterprise: bool) -> void:
 				node.shape = room_shape
 
 
-func _parking() -> void:
+func _parking(roundabout: Node3D) -> void:
 	var lot := _model(self, "parking_lot", Vector3(32.4, LAWN_HEIGHT, 19.7), 9.8, PI)
+	var entrance := lot.find_child("Entrada ensanchada*", true, false) as MeshInstance3D
+	var apron := entrance.global_transform * entrance.get_aabb()
+	var pavement := roundabout.find_child("Plataforma vial", true, false) as MeshInstance3D
+	var curb := roundabout.find_child("Andén de esquina_002", true, false) as MeshInstance3D
+	var curb_edge := (curb.global_transform * curb.get_aabb()).position.z
+	var access := Node3D.new()
+	access.name = "ParkingAccess"
+	add_child(access)
+	var faces := _stair_quad(apron, curb_edge - 1.2, curb_edge, 0.004, 0.236)
+	faces.append_array(_stair_quad(apron, curb_edge, apron.position.z + 0.06, 0.236, apron.position.y + 0.006))
+	_paved_surface(access, faces, pavement.get_active_material(0))
 	for mesh: MeshInstance3D in lot.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
 		if label.begins_with("Plataforma") or label.begins_with("Entrada ensanchada") or label.begins_with("Bordillo") or label.begins_with("Cerramiento"):
@@ -513,7 +587,7 @@ func _stock_ntronix(interior: Node3D) -> void:
 			[&"computer_basic_laptop", "laptop", 0.43], [&"computer_desktop", "desktop", 0.32],
 			[&"computer_workstation", "workstation", 0.35], [&"computer_high_end_tower", "tower", 0.38]]],
 		[Vector3(-0.85, 0, -2.85), false, [
-			[&"wastestation", "waste_station", 0.36], [&"decoracion_planta", "small_plant", 0.30],
+			[&"wastestation", "waste_station", 0.36], [&"decoracion_planta", "small_plant", 0.25],
 			[&"decoracion_escultura", "small_sculpture", 0.24]]],
 	]
 	for row in rows:
@@ -529,15 +603,17 @@ func _stock_ntronix(interior: Node3D) -> void:
 			if item[1] in ["desktop", "workstation", "tower", "small_sculpture"]:
 				_tech_sample(interior, item[0], item[1], location)
 			else:
-				var sample := _product(interior, &"ntronix", item[0], item[1], location, item[2])
+				var sample := _model(interior, item[1], location, item[2])
+				_display_product(sample, &"ntronix", item[0])
 				if item[1].begins_with("phone_"):
 					sample.rotation.y = PI - 0.22
-	var desk := _product(interior, &"ntronix", &"escritorio", "computer_desk", Vector3(3.4, 0, 0.24), 1.45, true)
-	_product(interior, &"ntronix", &"decoracion_lampara", "desk_lamp", Vector3(3.85, _bounds(desk).end.y, 0.37), 0.15)
-	_product(interior, &"ntronix", &"silla", "office_chair", Vector3(4.72, 0, 0.78), 0.55, true)
-	_product(interior, &"ntronix", &"mesa_reuniones", "oval_conference_table", Vector3(0.0, 0, -0.65), 1.68, true)
-	_product(interior, &"ntronix", &"decoracion_cuadro", "robot_workflow_poster", Vector3(-1.6, 1.28, -3.97), 0.65)
-	_bathroom(interior, Vector3(3.48, 0, -2.6), 2.10)
+	var desk := _display_furniture(interior, &"escritorio", Vector3(3.4, 0, 0.38))
+	_display_furniture(interior, &"decoracion_lampara", Vector3(3.85, _bounds(desk).end.y, 0.49))
+	_display_furniture(interior, &"silla", Vector3(4.74, 0, 0.38))
+	_display_furniture(interior, &"mesa_reuniones", Vector3(-0.10, 0, 0.10))
+	_display_furniture(interior, &"decoracion_cuadro", Vector3(-1.6, 1.28, -3.97))
+	var bathroom := make_furniture(interior, &"ducha", Vector3(3.48, 0, -2.6))
+	_activate_bathroom(bathroom)
 	var sample := Node3D.new()
 	sample.name = "BathroomPrice"
 	sample.position = Vector3(2.83, 1.02, -1.52)
@@ -551,10 +627,62 @@ func _stock_ntronix(interior: Node3D) -> void:
 	_checkout(interior, Vector3(3.5, 0, 2.83))
 
 
-func _product(parent: Node3D, shop: StringName, id: StringName, model: String, at: Vector3, width: float, solid := false) -> Node3D:
-	var display := _fixture(parent, model, at, width) if solid else _model(parent, model, at, width)
-	_display_product(display, shop, id)
+func _display_furniture(parent: Node3D, product: StringName, at: Vector3) -> Node3D:
+	var display := make_furniture(parent, product, at)
+	_display_product(display, &"ntronix", product)
+	if product in [&"escritorio", &"silla", &"mesa_reuniones"]:
+		_solid_furniture(display, product)
 	return display
+
+
+func can_furnish(product: StringName) -> bool:
+	return FURNITURE.has(product) or product == &"decoracion_escultura"
+
+
+func make_furniture(parent: Node3D, product: StringName, at: Vector3) -> Node3D:
+	if product == &"decoracion_escultura":
+		var sample := Node3D.new()
+		parent.add_child(sample)
+		sample.position = at
+		_add_sculpture(sample)
+		return sample
+	var asset: Array = FURNITURE[product]
+	var model := _model(parent, asset[0], at, asset[1])
+	if product == &"mesa_reuniones":
+		# Four 64 cm chairs per side, with a normal 75 cm tabletop height.
+		model.get_child(0).scale = Vector3(3.60 / 2.80, 1.0, 1.18 / 1.10)
+	return model
+
+
+func mount_furniture(product: StringName, pose: Transform3D) -> Node3D:
+	var model := make_furniture(_furnished_items, product, Vector3.ZERO)
+	model.global_transform = pose
+	if product == &"ducha":
+		_activate_bathroom(model)
+		var tray := model.find_child("shower_tray*", true, false) as MeshInstance3D
+		if tray != null:
+			var tray_bounds := model.global_transform.affine_inverse() * tray.global_transform * tray.get_aabb()
+			var volume := AABB(tray_bounds.position + Vector3.UP * 0.72,
+				Vector3(tray_bounds.size.x, 0.60, tray_bounds.size.z))
+			_target(model, volume, &"use_furniture_shower", "Usar ducha", Vector3.ZERO)
+	else:
+		_solid_furniture(model, product)
+	return model
+
+
+func _solid_furniture(model: Node3D, product: StringName) -> void:
+	if product == &"decoracion_cuadro":
+		return
+	var bounds := _bounds(model)
+	var body := StaticBody3D.new()
+	body.set_meta(&"furniture_surface", product)
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = bounds.size
+	collider.position = bounds.get_center()
+	collider.shape = shape
+	body.add_child(collider)
+	model.add_child(body)
 
 
 func _display_product(display: Node3D, shop: StringName, id: StringName, show_price := true) -> WorldInteractable:
@@ -624,15 +752,7 @@ func _tech_sample(interior: Node3D, id: StringName, model: String, at: Vector3) 
 	sample.position = at
 	interior.add_child(sample)
 	if model == "small_sculpture":
-		var sculpture := SphereMesh.new()
-		sculpture.radius = 0.115
-		sculpture.height = 0.25
-		sculpture.radial_segments = 5
-		sculpture.rings = 2
-		var mesh := MeshInstance3D.new()
-		_materialize(mesh, sculpture, Color("aa713e"))
-		mesh.position.y = 0.125
-		sample.add_child(mesh)
+		_add_sculpture(sample)
 	else:
 		var width := 0.37 if model == "tower" else 0.29
 		var height := 0.53 if model == "tower" else (0.45 if model == "workstation" else 0.35)
@@ -662,8 +782,23 @@ func _materialize(mesh: MeshInstance3D, geometry: Mesh, color: Color) -> void:
 	mesh.material_override = material
 
 
+func _add_sculpture(parent: Node3D) -> void:
+	var sculpture := SphereMesh.new()
+	sculpture.radius = 0.115
+	sculpture.height = 0.25
+	sculpture.radial_segments = 5
+	sculpture.rings = 2
+	var mesh := MeshInstance3D.new()
+	_materialize(mesh, sculpture, Color("aa713e"))
+	mesh.position.y = 0.125
+	parent.add_child(mesh)
+
+
 func _bathroom(parent: Node3D, at: Vector3, width: float) -> void:
-	var bathroom := _model(parent, "prefab_bathroom", at, width)
+	_activate_bathroom(_model(parent, "prefab_bathroom", at, width))
+
+
+func _activate_bathroom(bathroom: Node3D) -> void:
 	for mesh: MeshInstance3D in bathroom.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
 		if label.begins_with("wall_") or label.begins_with("entry_") or label.begins_with("floor_pan") or label.begins_with("shower_tray") or label.begins_with("screen_glass") or label.begins_with("vanity_cabinet") or label.begins_with("toilet_bowl"):
@@ -682,9 +817,14 @@ func _showcase() -> void:
 	add_child(furniture)
 	_bathroom(furniture, Vector3(-3.3, 0, -1.6), 2.50)
 	for entry in [["double_bed", 0.1, -0.6, 1.67],
-		["one_seat_sofa", 2.15, -0.6, 0.86], ["pouf", 3.10, -0.6, 0.58], ["office_chair", 4.1, -0.6, 0.55],
-		["oval_conference_table", 1.1, 2.0, 2.10], ["tall_plant", 3.5, 2.0, 0.57]]:
+		["one_seat_sofa", 2.15, -0.6, 0.86], ["pouf", 3.10, -0.6, 0.58],
+		["tall_plant", 3.8, 2.25, 0.57]]:
 		_model(furniture, entry[0], Vector3(entry[1], 0, entry[2]), entry[3])
+	make_furniture(furniture, &"mesa_reuniones", Vector3(1.2, 0, 2.2))
+	for side in [-1.0, 1.0]:
+		for seat in 4:
+			var chair := make_furniture(furniture, &"silla", Vector3(1.2 + (seat - 1.5) * 0.82, 0, 2.2 + side))
+			chair.rotation.y = PI if side > 0.0 else 0.0
 	_model(furniture, "female_character", Vector3(-1.0, 0, 2.2))
 	_model(furniture, "male_character", Vector3(-2.0, 0, 2.2))
 	_model(furniture, "robot_workflow_poster", Vector3(-1.0, 0.3, 3.5), 0.70)
