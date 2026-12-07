@@ -9,6 +9,7 @@ extends SceneTree
 ## corresponding check fails and the record must be updated with the new result.
 
 const SessionContentScript := preload("res://game/app/session/session_content.gd")
+const SessionFlowScript := preload("res://game/app/session/session_flow.gd")
 const TOOL_LEVEL_II := &"2"
 const TOOL_LEVEL_IV := &"4"
 const ENTER_SPAM_ATTEMPTS := 120
@@ -73,7 +74,14 @@ func _test_showers(content: RefCounted) -> void:
 		"absent",
 	])
 	_check(result.is_empty() and inventory.count_owned(&"ducha") == 1 and economy.get_balance() == 500, "the shower is a real 500-luca purchase")
-	_check(not has_method(&"use_shower"), "the current build exposes no shower interaction to spam")
+	var flow_probe: Node = SessionFlowScript.new()
+	var script: Script = flow_probe.get_script()
+	var shower_methods: Array[String] = []
+	for method: Dictionary in script.get_script_method_list():
+		if "shower" in String(method["name"]).to_lower():
+			shower_methods.append(String(method["name"]))
+	flow_probe.free()
+	_check(shower_methods.is_empty(), "SessionFlow exposes no shower interaction to spam")
 
 
 ## Abuse 3: debt never blocks the run and never earns free money. A voluntary
