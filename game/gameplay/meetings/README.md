@@ -1,0 +1,141 @@
+# Meetings (R2)
+
+El Aserrador rules and meeting consequences for one save game. Implements
+[#121](https://github.com/Cruz1122/vibeliving/issues/121) (`R2-17`), and the
+daily meetings of [#162](https://github.com/Cruz1122/vibeliving/issues/162)
+(`R2-25`).
+
+One instance of each module represents exactly one save. There are no autoloads
+and no reads of presentation or world nodes. The view receives the lines and
+reports one hit or miss per phrase; it computes no result.
+
+## El Aserrador rules (#121)
+
+`AserradorRules` owns the unlock and the fixed GDD 1.1.0 parameters:
+
+| Context | Phrases | Seconds per phrase | Win | Perfect |
+|---|---|---|---|---|
+| `&"acquisition"` | 3 | 8 | 2 hits | 3 hits |
+| `&"scope_change"` | 3 | 8 | 2 hits | 3 hits |
+| `&"daily"` | 3 | 8 | 2 hits | 3 hits |
+| `&"recovery"` | 5 | 5 | 3 hits | 5 hits |
+
+Results are `&"perfect"`, `&"partial"` (won below perfect) or `&"failed"`.
+
+El Aserrador unlocks with the sleep that ends day 3 (`ASE-001`, `OQ-21`). The
+app forwards the sleep day and checks the state:
+
+```gdscript
+var rules := AserradorRules.new({"unlock_day": 3})
+rules.on_sleep(day)              # true only on the unlocking sleep
+rules.is_aserrador_unlocked()    # false before that sleep
+rules.get_phrase_count(&"recovery")
+rules.get_result(&"recovery", 3) # partial
+```
+
+`ContractsState` already opens no meeting before its own
+`sawing_unlock_day` (default 3), so both modules agree on the same day.
+
+### One meeting
+
+`AserradorMeeting` receives the approved typed phrase bank (default:
+`game/content/aserrador/aserrador_phrases.tres`) and one contract:
+
+```gdscript
+var meeting := AserradorMeeting.new(contracts)
+meeting.start(&"meeting_1", contract_id, &"acquisition")
+meeting.get_lines()              # [{speaker, text, word, blurt}, ...] for R1
+meeting.get_seconds_per_phrase() # 8.0
+meeting.resolve_phrase(0, true)  # one call per line, in any order
+meeting.close()                  # applies every consequence once
+```
+
+- The module selects `phrase_count` typed `AserradorPhraseData` entries by
+  `meeting_subcontext`; `seed` rotates the starting entry deterministically.
+  Content is never hardcoded in gameplay.
+- A hit applies `favorable_delta`; a miss applies `unfavorable_delta`. Deltas
+  are applied to the meeting's contract and no other contract. A repeated index
+  is rejected; unresolved phrases count as misses at close.
+- Closing twice applies nothing the second time and returns the same result.
+  `cancel()` stops without applying anything.
+- Acquisition and recovery failures mark the contract lost (`ASE-019`,
+  `OQ-51`); a failed recovery therefore pays 0. A daily meeting never loses the
+  contract. A scope change negotiation reports its result but leaves the +25 %
+  price to the contracts module (`#163`), so this module applies no bank deltas
+  in that context.
+- Deadline deltas arrive in hours; the contract record tracks days, so
+  `ContractsState` moves whole days in the delta direction (provisional).
+
+## Daily meetings (#162)
+
+`DailyMeetings` publishes the meetings of the active projects:
+
+| Clock reading | Behavior |
+|---|---|
+| 09:00 | One `pending` meeting per `ContractsState` active project. Freelancer publishes none; Startup and Enterprise publish one each. Repeating the hour adds no duplicate. |
+| 13:00 | Every still-pending meeting becomes `expired`, once. A jump from before 09:00 to after 13:00 publishes and expires in the same call. |
+
+The app forwards the clock (`advance_hour(day, hour)`) and chooses per meeting:
+
+```gdscript
+var board := DailyMeetings.new(contracts, company)  # company is the injected CompanyState
+board.set_stage(progression.get_stage())
+board.advance_hour(day, hour)                        # publishes at 09, expires at 13
+
+board.get_pending_meetings()                         # Array[DailyMeetings.DailyMeeting]
+board.attend(meeting_id)                             # Startup/Enterprise: the app runs AserradorMeeting
+board.skip(meeting_id)                               # quality -3, client esteem -1, once
+board.delegate(meeting_id, employee_id)              # Enterprise only
+```
+
+- Attending only changes the state to `&"attended"`. With no pending meeting,
+  `attend`, `skip` and `delegate` return false: no pending event starts no
+  meeting.
+- Skipping or expiring applies `skip_quality_delta` (-3) and
+  `skip_esteem_delta` (-1) to that meeting's project and client, never to
+  another project, and changes no other condition. A skipped meeting never
+  improves anything.
+- Delegation needs Enterprise and an employee returned by the injected
+  company's `get_employees()`. Each of the 3 daily phrases hits with
+  probability `employee["attributes"].get(&"social", 0.5)`, clamped to 0..1.
+  The board resolves the daily meeting through `AserradorMeeting`, so the daily
+  phrase deltas commit to that one project. The typed outcome carries result,
+  hits and misses; the `meeting_delegated` signal announces it.
+- The board does not edit `company/` or the core schemas; it reads employees
+  through the injected collaborator only.
+- A new day first expires whatever stayed pending from the previous day.
+
+## Public API
+
+| Method | Returns | Notes |
+|---|---|---|
+| `AserradorRules.on_sleep(day)` | `true` on the unlocking sleep | Idempotent; later sleeps do nothing. |
+| `AserradorRules.is_aserrador_unlocked()` | `bool` | In-memory state; this module does not save it. |
+| `AserradorRules.get_phrase_count(context)` | `int` | 5 for recovery, 3 otherwise. |
+| `AserradorRules.get_seconds_per_phrase(context)` | `float` | 5 for recovery, 8 otherwise. |
+| `AserradorRules.get_min_hits(context)` | `int` | 3 for recovery, 2 otherwise. |
+| `AserradorRules.get_result(context, hits)` | `StringName` | `perfect` / `partial` / `failed`. |
+| `AserradorMeeting.start(id, contract, context, seed)` | `bool` | Only accepted contracts (active, ready or late). |
+| `AserradorMeeting.get_lines()` | `Array[Dictionary]` | The `presentation_sawing` line format. |
+| `AserradorMeeting.resolve_phrase(index, hit)` | `bool` | Once per line. |
+| `AserradorMeeting.close()` | `StringName` | Applies once; repeated calls return the result. |
+| `AserradorMeeting.cancel()` | `bool` | Applies nothing. |
+| `DailyMeetings.set_stage(stage)` | `bool` | `freelancer`, `startup` or `enterprise`. |
+| `DailyMeetings.advance_hour(day, hour)` | `void` | Publishes at 09:00 and expires at 13:00, once each. |
+| `DailyMeetings.get_pending_meetings()` | `Array[DailyMeeting]` | Typed records with id, project, client, day and state. |
+| `DailyMeetings.attend(meeting_id)` | `bool` | Pending only; marks `attended`. |
+| `DailyMeetings.skip(meeting_id)` | `bool` | Pending only; quality -3 and esteem -1. |
+| `DailyMeetings.expire_pending()` | `int` | Expires pending meetings with the same cost. |
+| `DailyMeetings.delegate(meeting_id, employee_id, seed)` | `DelegateOutcome` | Enterprise only; social skill decides each phrase. |
+
+Signals: `meeting_resolved(meeting_id, result, hits, misses)` once per close;
+`meetings_generated(day, meetings)` at 09:00; `meeting_changed(meeting_id, state)`;
+`meeting_delegated(meeting_id, employee_id, result, hits, misses)`.
+
+## Tests
+
+```bash
+godot --headless --path . -s res://game/gameplay/meetings/tests/test_aserrador_rules.gd
+godot --headless --path . -s res://game/gameplay/meetings/tests/test_aserrador_meeting.gd
+godot --headless --path . -s res://game/gameplay/meetings/tests/test_daily_meetings.gd
+```

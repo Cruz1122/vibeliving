@@ -9,6 +9,7 @@ display_name = "Experto en parecer productivo"
 level = &"intermediate"
 work_units_per_hour = 6.0
 productivity = 0.5
+social = 0.75
 discipline = 0.25
 scrolltok_dependency = 0.85
 daily_salary = 300
