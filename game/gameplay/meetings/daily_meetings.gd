@@ -284,13 +284,19 @@ func _find_employee(employee_id: StringName) -> Dictionary:
 	return {}
 
 
-## Reads the card's social field exactly: `attributes.social`, default 0.5.
+## Reads `attributes.social`. CompanyState publishes it on the 0–100 scale;
+## a value already inside 0–1 is a probability and stays as it is.
 static func _social_of(employee: Dictionary) -> float:
 	var attributes: Dictionary = employee.get("attributes", {})
 	var value: Variant = attributes.get(&"social", attributes.get("social", DEFAULT_SOCIAL))
 	if typeof(value) != TYPE_FLOAT and typeof(value) != TYPE_INT:
 		return DEFAULT_SOCIAL
-	return clampf(float(value), 0.0, 1.0)
+	var social: float = float(value)
+	if not is_finite(social):
+		return DEFAULT_SOCIAL
+	if social > 1.0:
+		social /= 100.0
+	return clampf(social, 0.0, 1.0)
 
 
 func _validate_config() -> bool:

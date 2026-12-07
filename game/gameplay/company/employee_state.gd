@@ -34,6 +34,20 @@ const SAVE_FIELDS: Dictionary[String, int] = {
 	"vitals": TYPE_DICTIONARY,
 }
 
+## Employee record written by CompanyState before roles, social and vitals.
+const LEGACY_SAVE_FIELDS: Dictionary[String, int] = {
+	"name": TYPE_STRING,
+	"level": TYPE_STRING_NAME,
+	"salary": TYPE_INT,
+	"rate": TYPE_FLOAT,
+	"productivity": TYPE_FLOAT,
+	"discipline": TYPE_FLOAT,
+	"scrolltok": TYPE_FLOAT,
+	"station": TYPE_STRING_NAME,
+	"project": TYPE_STRING_NAME,
+	"distracted": TYPE_BOOL,
+}
+
 var display_name: String = ""
 var level: StringName = &"junior"
 var role: StringName = ROLE_DEVELOPMENT
@@ -228,42 +242,56 @@ func to_save() -> Dictionary:
 
 
 ## Replaces this state with a save record. Returns false, changing nothing, for
-## a record that [method to_save] could not have produced.
+## a record that [method to_save] could not have produced. A company employee
+## record from before roles and vitals is accepted: the role is development,
+## social is 0.5, experience and the workday counters are 0, and the bars stay
+## at the values this instance was constructed with.
 func from_save(data: Dictionary) -> bool:
-	if not _has_fields(data, SAVE_FIELDS):
-		return _reject("wrong fields")
-	if data["salary"] < 0 or data["rumination_buff_hours"] < 0:
+	var record: Dictionary = data
+	var legacy: bool = not _has_fields(data, SAVE_FIELDS)
+	if legacy:
+		if not _has_fields(data, LEGACY_SAVE_FIELDS):
+			return _reject("wrong fields")
+		record = data.duplicate()
+		record["role"] = ROLE_DEVELOPMENT
+		record["social"] = 0.5
+		record["experience"] = 0.0
+		record["distracted_hours"] = 0.0
+		record["shift_hours"] = 0.0
+		record["rumination_buff_hours"] = 0
+	if record["salary"] < 0 or record["rumination_buff_hours"] < 0:
 		return _reject("salary and buff hours cannot be negative")
 	for field: String in ["rate", "productivity", "social", "discipline", "scrolltok", "experience", "distracted_hours", "shift_hours"]:
-		var value: float = data[field]
+		var value: float = record[field]
 		if not is_finite(value) or value < 0.0:
 			return _reject("field '%s' must be finite and non-negative" % field)
 	for field: String in ["productivity", "social", "discipline", "scrolltok"]:
-		if float(data[field]) > 1.0:
+		if float(record[field]) > 1.0:
 			return _reject("field '%s' must be within [0, 1]" % field)
-	if not EmployeeArchetypeData.VALID_LEVELS.has(data["level"]):
-		return _reject("unknown level '%s'" % [data["level"]])
-	if not ROLES.has(data["role"]):
-		return _reject("unknown role '%s'" % [data["role"]])
+	if not EmployeeArchetypeData.VALID_LEVELS.has(record["level"]):
+		return _reject("unknown level '%s'" % [record["level"]])
+	if not ROLES.has(record["role"]):
+		return _reject("unknown role '%s'" % [record["role"]])
 	var restored_vitals: VitalsState = VitalsState.new()
-	if not restored_vitals.from_save(data["vitals"]):
+	var vitals_data: Dictionary = vitals.to_save() if legacy else record["vitals"]
+	if not restored_vitals.from_save(vitals_data):
 		return _reject("invalid vitals")
-	display_name = data["name"]
-	level = data["level"]
-	role = data["role"]
-	salary = data["salary"]
-	work_units_per_hour = data["rate"]
-	productivity = data["productivity"]
-	social = data["social"]
-	discipline = data["discipline"]
-	scrolltok = data["scrolltok"]
-	station_id = data["station"]
-	project_id = data["project"]
-	distracted = data["distracted"]
-	experience = data["experience"]
-	distracted_hours = data["distracted_hours"]
-	shift_hours = data["shift_hours"]
-	rumination_buff_hours = data["rumination_buff_hours"]
+	display_name = record["name"]
+	level = record["level"]
+	role = record["role"]
+	salary = record["salary"]
+	work_units_per_hour = record["rate"]
+	productivity = record["productivity"]
+	social = record["social"]
+	discipline = record["discipline"]
+	scrolltok = record["scrolltok"]
+	station_id = record["station"]
+	project_id = record["project"]
+	distracted = record["distracted"]
+	experience = record["experience"]
+	distracted_hours = record["distracted_hours"]
+	shift_hours = record["shift_hours"]
+	rumination_buff_hours = record["rumination_buff_hours"]
 	vitals = restored_vitals
 	return true
 

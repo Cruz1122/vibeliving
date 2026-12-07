@@ -180,18 +180,25 @@ func begin_negotiation(request_id: StringName) -> bool:
 	return true
 
 
-## Resolves a negotiating request. A won meeting adds +25 % price to the project
-## and accepts the request; a lost meeting changes no condition and rejects it.
-## A lost negotiation is not a player rejection, so it costs no esteem.
+## Resolves a negotiating request. A won meeting applies the scope change
+## (+20 % work) and adds +25 % price (OQ-12); a lost meeting changes no
+## condition and rejects it. A lost negotiation is not a player rejection, so
+## it costs no esteem.
 func resolve_negotiation(request_id: StringName, won: bool) -> bool:
 	var request: ScopeChangeRequest = _requests.get(request_id)
 	if request == null or request.get_state() != STATE_NEGOTIATING:
 		return false
 	if won:
-		var price: int = _contracts.get_agreed_price(request.get_contract_id())
+		var contract_id: StringName = request.get_contract_id()
+		var required: float = _contracts.get_work_required(contract_id)
+		var work_delta: float = required * float(WORK_PERCENT) / 100.0
+		if not _contracts.apply_negotiated_change(contract_id, WORK_CONDITION, work_delta):
+			return false
+		var price: int = _contracts.get_agreed_price(contract_id)
 		if not _contracts.apply_negotiated_change(
-			request.get_contract_id(), PRICE_CONDITION, float(price) * float(PRICE_PERCENT) / 100.0
+			contract_id, PRICE_CONDITION, float(price) * float(PRICE_PERCENT) / 100.0
 		):
+			_contracts.apply_negotiated_change(contract_id, WORK_CONDITION, -work_delta)
 			return false
 		_answer(request, STATE_ACCEPTED)
 	else:

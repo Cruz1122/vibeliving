@@ -200,10 +200,11 @@ func _test_winning_negotiation_adds_twenty_five_percent_price() -> void:
 	_check(not scope.accept(request.get_id()), "a negotiating request cannot be accepted directly")
 	_check(scope.resolve_negotiation(request.get_id(), true), "the won negotiation resolves")
 	_check(contracts.get_agreed_price(PROJECT_A) == 1250, "winning adds 25 % price to the project")
-	_check(contracts.get_work_required(PROJECT_A) == 100.0, "winning changes no work")
+	_check(contracts.get_work_required(PROJECT_A) == 120.0, "winning adds 20 % work to the project")
 	_check(request.get_state() == ScopeChanges.STATE_ACCEPTED, "a won negotiation accepts the request")
 	_check(not scope.resolve_negotiation(request.get_id(), true), "the negotiation resolves only once")
 	_check(contracts.get_agreed_price(PROJECT_A) == 1250, "a second resolution adds no price")
+	_check(contracts.get_work_required(PROJECT_A) == 120.0, "a second resolution adds no work")
 
 
 func _test_reject_keeps_conditions_and_costs_esteem() -> void:

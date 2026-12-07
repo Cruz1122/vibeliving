@@ -248,6 +248,10 @@ func _test_delegation_resolves_with_the_social_skill() -> void:
 
 	var missed: DailyMeetings.DelegateOutcome = board.delegate(missed_id, &"employee_absent", 0)
 	_check(missed != null, "the second meeting is also delegated")
+	_check(is_equal_approx(DailyMeetingsScript._social_of({"attributes": {&"social": 85}}), 0.85),
+		"a social attribute on the 0-100 scale is a probability")
+	_check(is_equal_approx(DailyMeetingsScript._social_of({"attributes": {&"social": 1.0}}), 1.0),
+		"a social probability already in range stays")
 	_check(missed.get_result() == AserradorRules.RESULT_FAILED, "social 0.0 misses every phrase")
 	_check(missed.get_hits() == 0 and missed.get_misses() == 3, "the delegated meeting reports 3 misses")
 	_check(contracts.get_work_required(PROJECT_B) == 125.0, "the missed work phrase applies to that project")

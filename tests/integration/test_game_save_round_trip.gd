@@ -177,7 +177,13 @@ func _play_one_day(world: GameWorld) -> void:
 	_check(world.company.change_tool(STATION_ID, 4), "the staff station subscribes to tier IV")
 	var candidates: Array[Dictionary] = world.company.get_candidates()
 	_check(not candidates.is_empty(), "Enterprise offers candidates")
-	var employee_id: StringName = world.company.hire(candidates[0]["id"], STATION_ID)
+	var candidate_id: StringName = &""
+	for candidate: Dictionary in candidates:
+		if candidate["role"] == &"development":
+			candidate_id = candidate["id"]
+			break
+	_check(not candidate_id.is_empty(), "Enterprise offers a development candidate")
+	var employee_id: StringName = world.company.hire(candidate_id, STATION_ID)
 	_check(not employee_id.is_empty(), "an employee is hired")
 	_check(world.company.assign(employee_id, ACTIVE_ID), "the employee is assigned to the active project")
 

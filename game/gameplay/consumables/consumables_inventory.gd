@@ -9,9 +9,10 @@ extends RefCounted
 ## deterministic and never depend on OS time.
 ##
 ## The catalog (ids, display names and prices) is injected as [ShopItemData]
-## resources loaded from `game/content/balance/shop/`. The work, zone, duration
-## and stress values below are the provisional rule set of this card until R5
-## publishes them as balance data.
+## resources loaded from `game/content/balance/shop/`. Work, duration and the
+## end-of-effect stress come from [ConsumableEffectData] in
+## `game/content/balance/leisure/consumables/`. The approved data has no zone
+## multiplier, so an active effect leaves the zone at [constant BASE_ZONE_FACTOR].
 
 ## Emitted after a successful [method use], with the units left for that item.
 signal item_used(item_id: StringName, remaining_units: int)
@@ -32,33 +33,14 @@ const BASE_ZONE_FACTOR: float = 1.0
 
 const WARNING_PREFIX: String = "ConsumablesInventory"
 const TIME_EPSILON: float = 0.000001
+const MINUTES_PER_GAME_HOUR: float = 60.0
+const STRESS_SCALE: float = 100.0
 
-## Effect definitions keyed by [member ShopItemData.id]. Durations are game
-## hours. `work_factor` multiplies the work of every vibecoding hit and
-## `zone_factor` multiplies the effective zone width. `stress_penalty_on_end`
-## applies only when the effect reaches its duration; a replacement cancels it.
-## The constructor accepts overrides, so R5 balance data can replace these values
-## without touching this module.
-const DEFAULT_EFFECTS: Dictionary = {
-	&"papas": {
-		"work_factor": 1.10,
-		"zone_factor": 1.0,
-		"duration_game_hours": 2.0,
-		"stress_penalty_on_end": 0.0,
-	},
-	&"speedmin": {
-		"work_factor": 1.25,
-		"zone_factor": 1.0,
-		"duration_game_hours": 2.0,
-		"stress_penalty_on_end": 0.10,
-	},
-	&"human": {
-		"work_factor": 1.15,
-		"zone_factor": 1.10,
-		"duration_game_hours": 4.0,
-		"stress_penalty_on_end": 0.0,
-	},
-}
+## Approved consumable effects (OQ-30). Human was removed from this catalog.
+const APPROVED_EFFECTS: Array[ConsumableEffectData] = [
+	preload("res://game/content/balance/leisure/consumables/consumable_papas.tres"),
+	preload("res://game/content/balance/leisure/consumables/consumable_speedmin.tres"),
+]
 
 var _items: Dictionary[StringName, ShopItemData] = {}
 var _effects: Dictionary = {}
@@ -72,18 +54,31 @@ var _active_stress_penalty: float = 0.0
 
 
 ## Builds an inventory from the approved [param catalog]. Only entries whose
-## category is `&"consumable"` are kept. [param effect_overrides] replaces whole
-## entries of [constant DEFAULT_EFFECTS] by item id; invalid entries are dropped
-## with a warning.
+## category is `&"consumable"` are kept. Effects come from
+## [constant APPROVED_EFFECTS]. [param effect_overrides] replaces a whole entry
+## by shop item id; invalid entries are dropped with a warning.
 func _init(catalog: Array[ShopItemData], effect_overrides: Dictionary = {}) -> void:
 	for entry: ShopItemData in catalog:
 		if entry == null or entry.category != &"consumable":
 			continue
 		_items[entry.id] = entry
 
-	_effects = DEFAULT_EFFECTS.duplicate(true)
-	_effects.merge(effect_overrides, true)
-	_effects = _valid_effects(_effects)
+	var source: Dictionary = {}
+	for effect: ConsumableEffectData in APPROVED_EFFECTS:
+		if effect == null or effect.shop_item_id == &"":
+			continue
+		source[effect.shop_item_id] = _effect_from_data(effect)
+	source.merge(effect_overrides, true)
+	_effects = _valid_effects(source)
+
+
+static func _effect_from_data(effect: ConsumableEffectData) -> Dictionary:
+	return {
+		"work_factor": effect.work_multiplier,
+		"zone_factor": BASE_ZONE_FACTOR,
+		"duration_game_hours": effect.duration_game_minutes / MINUTES_PER_GAME_HOUR,
+		"stress_penalty_on_end": maxf(effect.end_stress_delta, 0.0) / STRESS_SCALE,
+	}
 
 
 ## Adds up to [param units] units of [param item_id], capped per type. Returns

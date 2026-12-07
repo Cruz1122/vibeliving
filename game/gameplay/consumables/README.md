@@ -1,7 +1,7 @@
 # Consumables (R2)
 
-Inventory and timed modifiers for the D2 consumables (Papas, Speedmin and
-Human). Implements issue
+Inventory and timed modifiers for the D2 consumables published in OQ-30
+(Papas and Speedmin). Implements issue
 [#158](https://github.com/Cruz1122/vibeliving/issues/158).
 
 The module owns the unit counts and the single active modifier. It does not
@@ -14,14 +14,14 @@ duration is deterministic and no rule reads OS time.
 
 The catalog is injected as `Array[ShopItemData]`; only entries whose `category`
 is `&"consumable"` are kept. Prices and ids therefore come from
-`game/content/balance/shop/` (`d2_papas.tres`, `d2_speedmin.tres`,
-`d2_human.tres`), never from literals in this module. `game/app/` already loads
-that directory for the shop catalog.
+`game/content/balance/shop/` (`d2_papas.tres`, `d2_speedmin.tres`), never from
+literals in this module. `game/app/` already loads that directory for the shop
+catalog.
 
-The modifier values (work, zone, duration and the Speedmin end penalty) are the
-provisional rule set of this card until R5 publishes them as balance data. They
-live in `DEFAULT_EFFECTS` and can be replaced wholesale by item id through the
-constructor:
+Work, duration and the Speedmin end penalty come from `ConsumableEffectData`
+in `game/content/balance/leisure/consumables/`. The approved resources have no
+zone multiplier, so an active effect leaves the zone at `1.0`. A constructor
+override still replaces a whole entry by shop item id:
 
 ```gdscript
 var inventory := ConsumablesInventory.new(shop_catalog, {
@@ -51,9 +51,9 @@ with a warning, so the rest of the catalog keeps working.
 | `is_effect_active() -> bool` | modifier running | |
 | `get_active_item_id() -> StringName` | active id or `&""` | |
 | `get_remaining_game_hours() -> float` | hours left | `0.0` with no active effect. |
-| `get_work_factor() -> float` | hit-work multiplier | `1.0` with no effect; `1.10`, `1.25` or `1.15` while active. |
+| `get_work_factor() -> float` | hit-work multiplier | `1.0` with no effect; the active `ConsumableEffectData.work_multiplier` otherwise. |
 | `get_work_multiplier() -> float` | alias of `get_work_factor()` | Matches the optional `attributes` collaborator of `VibecodingSession` (#117). |
-| `get_zone_factor() -> float` | zone-width multiplier | `1.0` with no effect; `1.10` while Human is active. |
+| `get_zone_factor() -> float` | zone-width multiplier | `1.0`. The approved effects do not change it. |
 | `BASE_WORK_FACTOR` / `BASE_ZONE_FACTOR` | `1.0` | Factors after an effect ends. |
 
 ## Signals
@@ -74,14 +74,15 @@ with a warning, so the rest of the catalog keeps working.
    the active effect and its remaining time.
 3. **One active effect.** A new consumable replaces the previous one. The card
    allows only one modifier at a time, so work and zone factors never stack.
-4. **Papas.** `work_factor` 1.10 for 2 game hours.
-5. **Speedmin.** `work_factor` 1.25 for 2 game hours. When the effect reaches
-   its duration it emits `stress_penalty_requested(0.10)`. Replacing it before
-   the duration cancels the effect without that penalty.
-6. **Human.** `work_factor` 1.15 and `zone_factor` 1.10 for 4 game hours.
-7. **Expiry.** At the duration the effect ends, `effect_ended` fires and the
+4. **Papas.** `work_multiplier` and `duration_game_minutes` from
+   `consumable_papas.tres` (1.10 for 120 game minutes).
+5. **Speedmin.** `work_multiplier` 1.25 for 120 game minutes, from
+   `consumable_speedmin.tres`. When the effect reaches its duration it emits
+   `stress_penalty_requested` with `end_stress_delta / 100` (0.10). Replacing
+   it before the duration cancels the effect without that penalty.
+6. **Expiry.** At the duration the effect ends, `effect_ended` fires and the
    base factors apply again. Advancing past the duration never charges twice.
-8. **No food pressure.** The module has no purchase, hunger, daily charge or
+7. **No food pressure.** The module has no purchase, hunger, daily charge or
    punishment rule. Advancing any number of days without buying or using food
    changes no unit, no factor and emits no stress.
 
@@ -106,13 +107,15 @@ godot --headless --path . -s res://game/gameplay/consumables/tests/test_consumab
 Covers all acceptance bullets: prices read from the content resources, the
 9-unit cap, use subtracting one unit and applying the modifier, a real
 vibecoding hit after expiry using the base factor, replacement of the active
-consumable, the Speedmin end stress, the Human zone factor, ten days without
-buying food causing no charge or punishment, invalid inputs, and instance
-independence.
+consumable, the Speedmin end stress read from `ConsumableEffectData`, ten days
+without buying food causing no charge or punishment, invalid inputs, and
+instance independence.
 
 ## Pending
 
-- R5 must publish the modifier values as balance data; today they are
-  provisional constants in `DEFAULT_EFFECTS`.
+- This module keeps its own stack of up to 9 units. `ShopInventory` separately
+  counts owned instances and remaining uses (Papas has 5 uses per instance).
+  Composition has to spend one of those stocks. Calling both `add()` and
+  `ShopInventory.use_consumable()` for the same use would count it twice.
 - Shop purchase wiring: composition calls `add()` after a successful purchase;
   the shop module does not know about this inventory yet.

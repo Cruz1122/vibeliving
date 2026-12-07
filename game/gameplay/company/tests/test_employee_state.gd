@@ -36,6 +36,7 @@ func _initialize() -> void:
 	_test_mostly_distracted_day_lowers_quality()
 	_test_calm_senior_day_raises_quality()
 	_test_bars_and_experience_survive_a_save()
+	_test_legacy_employee_record_loads()
 
 	if _failures == 0:
 		print("PASS test_employee_state")
@@ -267,6 +268,33 @@ func _test_bars_and_experience_survive_a_save() -> void:
 		"the save keeps the experience")
 	_check(restored.get_employee_bars(&"employee_1") == company.get_employee_bars(&"employee_1"),
 		"the save keeps every bar")
+
+
+func _test_legacy_employee_record_loads() -> void:
+	var company: CompanyState = _staffed_company()
+	var saved: Dictionary = company.to_save()
+	var current: Dictionary = saved["employees"][&"employee_1"]
+	saved["employees"][&"employee_1"] = {
+		"name": current["name"],
+		"level": current["level"],
+		"salary": current["salary"],
+		"rate": current["rate"],
+		"productivity": current["productivity"],
+		"discipline": current["discipline"],
+		"scrolltok": current["scrolltok"],
+		"station": current["station"],
+		"project": current["project"],
+		"distracted": current["distracted"],
+	}
+	var restored: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	_check(restored.from_save(saved), "a pre-role employee record loads")
+	var employee: Dictionary = {}
+	for entry in restored.get_employees():
+		if entry["id"] == &"employee_1":
+			employee = entry
+	_check(employee.get("role") == &"development", "a legacy employee is a developer")
+	_check(is_equal_approx(float(employee["attributes"]["social"]), 50.0), "a legacy employee keeps the default social")
+	_check(is_equal_approx(restored.get_employee_experience(&"employee_1"), 0.0), "a legacy employee starts with no experience")
 
 
 func _employee_status(company: CompanyState) -> StringName:

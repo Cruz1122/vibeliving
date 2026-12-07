@@ -120,9 +120,9 @@ scope.get_pending_requests()   # typed records: id, contract, client, day, state
 - Accept: `+20 %` work required on that project only.
 - Negotiate: `begin_negotiation(request_id)` publishes `negotiation_requested`;
   the app runs `AserradorMeeting` with context `&"scope_change"` (3 phrases of
-  8 s) and calls `resolve_negotiation(request_id, won)`. A win adds `+25 %`
-  price; a loss changes nothing. A lost negotiation is not a player rejection,
-  so it costs no esteem.
+  8 s) and calls `resolve_negotiation(request_id, won)`. A win applies the
+  scope change (`+20 %` work) and adds `+25 %` price; a loss changes nothing.
+  A lost negotiation is not a player rejection, so it costs no esteem.
 - Reject: the conditions stay unchanged and the client loses 3 esteem, once.
 - Every answer is guarded by the request state and applies once.
 

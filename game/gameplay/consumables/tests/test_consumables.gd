@@ -13,7 +13,8 @@ const ConsumablesInventoryScript: GDScript = preload("res://game/gameplay/consum
 
 const PAPAS: ShopItemData = preload("res://game/content/balance/shop/d2_papas.tres")
 const SPEEDMIN: ShopItemData = preload("res://game/content/balance/shop/d2_speedmin.tres")
-const HUMAN: ShopItemData = preload("res://game/content/balance/shop/d2_human.tres")
+const PAPAS_EFFECT: ConsumableEffectData = preload("res://game/content/balance/leisure/consumables/consumable_papas.tres")
+const SPEEDMIN_EFFECT: ConsumableEffectData = preload("res://game/content/balance/leisure/consumables/consumable_speedmin.tres")
 
 const EXIT_SUCCESS_CODE: int = 0
 const EXIT_FAILURE_CODE: int = 1
@@ -50,7 +51,7 @@ func _initialize() -> void:
 	_test_speedmin_applies_stress_when_it_naturally_ends()
 	_test_ten_days_without_food_charge_nothing()
 	_test_work_factor_reaches_vibecoding_rules()
-	_test_human_widens_the_zone()
+	_test_approved_effects_leave_the_zone_unchanged()
 	_test_invalid_inputs_change_nothing()
 	_test_instances_are_independent()
 
@@ -66,7 +67,7 @@ func _new_inventory() -> ConsumablesInventory:
 
 
 func _catalog() -> Array[ShopItemData]:
-	var catalog: Array[ShopItemData] = [PAPAS, SPEEDMIN, HUMAN]
+	var catalog: Array[ShopItemData] = [PAPAS, SPEEDMIN]
 	return catalog
 
 
@@ -74,6 +75,10 @@ func _vibecoding_config() -> Dictionary:
 	return {
 		"zone_ratio": 0.20,
 		"min_zone_ratio": 0.08,
+		"base_crossing_seconds": 2.0,
+		"speed_factor": 1.0,
+		"min_crossing_seconds": 1.0,
+		"zone_shrink_factor": 1.0,
 		"hit_work_units": 10.0,
 		"tool_factors": {&"1": 1.0},
 		"team_factors": {1: 1.0},
@@ -88,12 +93,10 @@ func _vibecoding_config() -> Dictionary:
 func _test_prices_come_from_content() -> void:
 	_check(PAPAS.id == &"papas" and PAPAS.price == 15, "content defines papas at 15 lucas")
 	_check(SPEEDMIN.id == &"speedmin" and SPEEDMIN.price == 40, "content defines speedmin at 40 lucas")
-	_check(HUMAN.id == &"human" and HUMAN.price == 60, "content defines human at 60 lucas")
 
 	var inventory: ConsumablesInventory = _new_inventory()
 	_check(inventory.get_price(&"papas") == PAPAS.price, "papas price is read from the injected content catalog")
 	_check(inventory.get_price(&"speedmin") == SPEEDMIN.price, "speedmin price is read from the injected content catalog")
-	_check(inventory.get_price(&"human") == HUMAN.price, "human price is read from the injected content catalog")
 
 
 func _test_inventory_caps_at_nine_units_per_type() -> void:
@@ -102,9 +105,9 @@ func _test_inventory_caps_at_nine_units_per_type() -> void:
 	_check(inventory.add(&"papas", 12) == 9, "a stack accepts at most nine units")
 	_check(inventory.get_count(&"papas") == 9, "the papas stack holds nine units")
 	_check(inventory.add(&"papas", 1) == 0, "a full stack accepts no more units")
-	_check(inventory.add(&"human", 9) == 9, "each type has its own stack limit")
-	_check(inventory.get_count(&"papas") == 9, "filling human does not touch papas")
-	_check(inventory.get_count(&"human") == 9, "the human stack holds nine units")
+	_check(inventory.add(&"speedmin", 9) == 9, "each type has its own stack limit")
+	_check(inventory.get_count(&"papas") == 9, "filling speedmin does not touch papas")
+	_check(inventory.get_count(&"speedmin") == 9, "the speedmin stack holds nine units")
 
 
 func _test_use_subtracts_one_unit_and_activates_the_effect() -> void:
@@ -120,10 +123,10 @@ func _test_use_subtracts_one_unit_and_activates_the_effect() -> void:
 	_check(inventory.get_count(&"papas") == 1, "use subtracts exactly one unit")
 	_check(inventory.get_active_item_id() == &"papas", "papas becomes the active consumable")
 	_check(inventory.is_effect_active(), "the effect is active")
-	_check(is_equal_approx(inventory.get_work_factor(), 1.10), "papas adds ten percent work")
+	_check(is_equal_approx(inventory.get_work_factor(), PAPAS_EFFECT.work_multiplier), "papas work comes from ConsumableEffectData")
 	_check(is_equal_approx(inventory.get_work_multiplier(), 1.10), "the vibecoding multiplier matches the work factor")
 	_check(is_equal_approx(inventory.get_zone_factor(), 1.0), "papas does not widen the zone")
-	_check(is_equal_approx(inventory.get_remaining_game_hours(), 2.0), "papas lasts two game hours")
+	_check(is_equal_approx(inventory.get_remaining_game_hours(), PAPAS_EFFECT.duration_game_minutes / 60.0), "papas duration comes from ConsumableEffectData")
 	_check(used_events.size() == 1, "one use emits one item_used event")
 	if used_events.size() == 1:
 		_check(used_events[0]["id"] == &"papas" and used_events[0]["remaining"] == 1, "item_used reports the remaining unit")
@@ -158,28 +161,19 @@ func _test_effect_expires_after_its_duration() -> void:
 func _test_new_consumable_replaces_the_active_one() -> void:
 	var inventory: ConsumablesInventory = _new_inventory()
 	inventory.add(&"papas", 1)
-	inventory.add(&"human", 1)
 	inventory.add(&"speedmin", 1)
 	var ended: Array[StringName] = []
 	inventory.effect_ended.connect(func(item_id: StringName) -> void: ended.append(item_id))
 
 	inventory.use(&"papas")
-	_check(inventory.use(&"human"), "human can replace papas")
-	_check(inventory.get_active_item_id() == &"human", "human is the only active consumable")
-	_check(ended == [&"papas"], "the replaced effect ends")
-	_check(is_equal_approx(inventory.get_work_factor(), 1.15), "human applies its own work factor")
-	_check(is_equal_approx(inventory.get_zone_factor(), 1.10), "human widens the zone")
-	_check(is_equal_approx(inventory.get_remaining_game_hours(), 4.0), "human lasts four game hours")
-	_check(inventory.get_count(&"papas") == 0, "the replaced consumable stays consumed")
-	_check(inventory.get_count(&"human") == 0, "the replacement consumes its own unit")
-
-	inventory.advance_game_hours(1.0)
-	_check(inventory.use(&"speedmin"), "speedmin can replace human")
+	_check(inventory.use(&"speedmin"), "speedmin can replace papas")
 	_check(inventory.get_active_item_id() == &"speedmin", "speedmin is the only active consumable")
-	_check(ended == [&"papas", &"human"], "each replacement ends exactly one effect")
-	_check(is_equal_approx(inventory.get_work_factor(), 1.25), "speedmin applies its own work factor")
+	_check(ended == [&"papas"], "the replaced effect ends")
+	_check(is_equal_approx(inventory.get_work_factor(), SPEEDMIN_EFFECT.work_multiplier), "speedmin work comes from ConsumableEffectData")
 	_check(is_equal_approx(inventory.get_zone_factor(), 1.0), "speedmin does not widen the zone")
-	_check(is_equal_approx(inventory.get_remaining_game_hours(), 2.0), "speedmin lasts two game hours")
+	_check(is_equal_approx(inventory.get_remaining_game_hours(), SPEEDMIN_EFFECT.duration_game_minutes / 60.0), "speedmin duration comes from ConsumableEffectData")
+	_check(inventory.get_count(&"papas") == 0, "the replaced consumable stays consumed")
+	_check(inventory.get_count(&"speedmin") == 0, "the replacement consumes its own unit")
 
 
 func _test_speedmin_applies_stress_when_it_naturally_ends() -> void:
@@ -198,7 +192,7 @@ func _test_speedmin_applies_stress_when_it_naturally_ends() -> void:
 	inventory.advance_game_hours(0.1)
 	_check(penalties.size() == 1, "speedmin emits one stress penalty when it ends")
 	if penalties.size() == 1:
-		_check(is_equal_approx(penalties[0], 0.10), "the penalty is 10 GDD points in the normalized scale")
+		_check(is_equal_approx(penalties[0], SPEEDMIN_EFFECT.end_stress_delta / 100.0), "the end penalty comes from ConsumableEffectData")
 
 	inventory.advance_game_hours(10.0)
 	_check(penalties.size() == 1, "an ended speedmin never charges stress again")
@@ -221,7 +215,6 @@ func _test_ten_days_without_food_charge_nothing() -> void:
 	var inventory: ConsumablesInventory = _new_inventory()
 	inventory.add(&"papas", 9)
 	inventory.add(&"speedmin", 9)
-	inventory.add(&"human", 9)
 	var events: Array[String] = []
 	inventory.item_used.connect(
 		func(_item_id: StringName, _remaining: int) -> void:
@@ -245,7 +238,6 @@ func _test_ten_days_without_food_charge_nothing() -> void:
 
 	_check(inventory.get_count(&"papas") == 9, "ten days do not consume papas")
 	_check(inventory.get_count(&"speedmin") == 9, "ten days do not consume speedmin")
-	_check(inventory.get_count(&"human") == 9, "ten days do not consume human")
 	_check(not inventory.is_effect_active(), "ten idle days activate no effect")
 	_check(is_equal_approx(inventory.get_work_factor(), 1.0), "ten idle days apply no work bonus")
 	_check(is_equal_approx(inventory.get_zone_factor(), 1.0), "ten idle days apply no zone bonus")
@@ -270,24 +262,14 @@ func _test_work_factor_reaches_vibecoding_rules() -> void:
 	_check(is_equal_approx(before - contract.remaining, 10.0), "a hit after the duration uses the base work factor")
 	_check(session.finish(), "the session closes")
 
-	var human_inventory: ConsumablesInventory = _new_inventory()
-	var human_contract: FakeContract = FakeContract.new()
-	var human_session: VibecodingSession = VibecodingSession.new(_vibecoding_config(), null, human_inventory)
-	human_inventory.add(&"human", 1)
-	human_inventory.use(&"human")
-	_check(human_session.start(&"contract", &"station", human_contract, &"1", 1), "a second session starts")
-	before = human_contract.remaining
-	_check(human_session.attempt(0.5, 0), "a hit with human resolves")
-	_check(is_equal_approx(before - human_contract.remaining, 11.5), "human adds fifteen percent work")
 
-
-func _test_human_widens_the_zone() -> void:
+func _test_approved_effects_leave_the_zone_unchanged() -> void:
 	var inventory: ConsumablesInventory = _new_inventory()
-	inventory.add(&"human", 1)
-	inventory.use(&"human")
-	_check(is_equal_approx(inventory.get_zone_factor(), 1.10), "human widens the zone by ten percent")
-	inventory.advance_game_hours(4.0)
-	_check(is_equal_approx(inventory.get_zone_factor(), 1.0), "the base zone factor returns after four hours")
+	inventory.add(&"speedmin", 1)
+	inventory.use(&"speedmin")
+	_check(is_equal_approx(inventory.get_zone_factor(), 1.0), "speedmin leaves the zone at its base width")
+	inventory.advance_game_hours(SPEEDMIN_EFFECT.duration_game_minutes / 60.0)
+	_check(is_equal_approx(inventory.get_zone_factor(), 1.0), "the base zone factor remains after the effect")
 
 
 func _test_invalid_inputs_change_nothing() -> void:
