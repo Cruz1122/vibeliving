@@ -330,6 +330,10 @@ func _test_buff_multiplies_a_vibecoding_hit() -> void:
 	var config: Dictionary = {
 		"zone_ratio": 1.0,
 		"min_zone_ratio": 1.0,
+		"base_crossing_seconds": 2.0,
+		"speed_factor": 0.9,
+		"min_crossing_seconds": 0.7,
+		"zone_shrink_factor": 0.85,
 		"hit_work_units": 10.0,
 		"tool_factors": {&"i": 1.0},
 		"team_factors": {1: 1.0},
