@@ -9,6 +9,7 @@ Physical scenes represent objects and emit interactions through a contract; they
 | Scene | What it is |
 |---|---|
 | `environment/freelancer_street.tscn` | The playable street (WLD-001): the house, D2, Ntronix and the neighborhood shop on one side; Startup, Enterprise and the parking lot on the other. Mount this one. |
+| `environment/model_playtest_map.tscn` | Standalone model-playtest map with the procedural, collision-closed canyon rim, distant mesa layers, a closure at the end of every road (`road_works.gd`: north work zone, south landslide, east bridge with a missing chunk, west broken-down moving truck, each with its own Spanish sign and solid collision) and a deterministic meadow forest (`meadow_forest.gd`, ~370 batched trees with trunk colliders that avoid roads, buildings, spawn, targets and door paths). |
 | `buildings/startup_office.tscn` | Empty two-floor office (#127), instanced by the street and openable alone. |
 | `buildings/enterprise_office.tscn` | Empty three-floor office (#130), instanced by the street and openable alone. |
 
@@ -47,6 +48,12 @@ Primitive geometry stands in until the Blender sources (#234) are exported to ru
 
 ```sh
 godot --headless --path . -s res://game/world/tests/test_world_scenes.gd
+godot --headless --path . -s res://game/world/tests/test_canyon_rim.gd
+godot --headless --path . -s res://game/world/tests/test_road_works.gd
+godot --headless --path . -s res://game/world/tests/test_meadow_forest.gd
 ```
 
 The test walks a capsule of the player's size from `Spawn` to every target, casts the 2.5 m interaction ray, pushes into walls, locked doors and the map edge, climbs every staircase, and checks the room signals.
+The flat canyon meadow uses the shared lawn palette. Volumetric grass covers the walkable apron, which slopes from 22 to 42 degrees. The rock face exceeds the controller's 45-degree climbing limit.
+The canyon test checks apron slopes, closed collision, deterministic terrain and forest, and both mesa layers. It also checks push-and-jump behavior at eight octants and collision coverage at 192 angles.
+Procedural meshes must wind triangles clockwise around their outward normal, because Godot draws clockwise triangles as front faces. With the opposite winding, the terrain renders its back faces: it is lit from below, and the slope blend reads flat meadow as dark rock. Both tests enforce this rule.

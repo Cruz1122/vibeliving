@@ -25,6 +25,8 @@ func _check_profile() -> void:
 	var profile := PROFILE.instantiate()
 	var environment_node := profile.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	_assert(environment_node != null, "the profile carries a WorldEnvironment")
+	_assert(profile.find_children("*", "WorldEnvironment", true, false).size() == 1,
+		"the shared profile owns exactly one WorldEnvironment")
 	if environment_node == null or environment_node.environment == null:
 		profile.free()
 		return
@@ -39,10 +41,22 @@ func _check_profile() -> void:
 	_assert(not environment.glow_enabled, "the glow pass stays off to protect the frame budget")
 	var sun := profile.get_node_or_null("DayNightCycle/Sun") as DirectionalLight3D
 	_assert(sun != null, "the profile carries the sun under the day/night cycle")
+	_assert(profile.find_children("*", "DirectionalLight3D", true, false).size() == 2,
+		"the shared profile keeps exactly one sun and one moon")
 	if sun != null:
 		_assert(sun.shadow_enabled, "the sun casts real shadows")
 		_assert(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 			"the sun uses two shadow splits instead of four")
+		_assert(sun.shadow_bias >= 0.08, "the sun bias is high enough to avoid shadow acne")
+		_assert(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size")) >= 4096,
+			"the directional shadow atlas is at least 4096")
+		var sky_code := (load("res://game/world/visuals/sky.gdshader") as Shader).code
+		var stars_start := sky_code.find("void add_stars(")
+		var stars_end := sky_code.find("\n}\n", stars_start)
+		_assert(stars_start >= 0 and stars_end > stars_start
+				and not sky_code.substr(stars_start, stars_end - stars_start).contains("atan("),
+			"stars use no pole-pinching equirectangular map")
+		_assert(sky_code.contains("AT_CUBEMAP_PASS"), "sub-pixel sky detail stays out of the radiance cubemap")
 		_assert(sun.directional_shadow_max_distance >= 80.0, "the shadow range reaches at least 80 m")
 		_assert(sun.directional_shadow_max_distance <= 160.0, "the shadow range stays bounded")
 		_assert(sun.light_energy > 1.0, "the sun is strong enough to read")
@@ -63,6 +77,11 @@ func _check_profile() -> void:
 			"the sky shader is the shared day/night shader")
 		_assert(sky_material != null and sky_material.get_shader_parameter(&"star_energy") != null,
 			"the sky shader exposes the day/night uniforms")
+		_assert(sky_material != null and sky_material.get_shader_parameter(&"cloud_noise") != null,
+			"the shared sky samples its seamless procedural cloud texture")
+		_assert(sky_material != null and sky_material.get_shader_parameter(&"cloud_coverage") != null
+			and sky_material.get_shader_parameter(&"event_kind") != null,
+			"the shared sky exposes weather and signature-event uniforms")
 	profile.free()
 
 

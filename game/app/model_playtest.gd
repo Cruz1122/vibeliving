@@ -34,7 +34,7 @@ func _ready() -> void:
 	_controls.add_theme_color_override(&"font_outline_color", Color("182126"))
 	_controls.add_theme_constant_override(&"outline_size", 6)
 	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\n0 · Manos libres  |  6–8 · Celulares  |  F · Usar  |  B · Caja\nT · Asignar pantalla  |  J/K · Vestuario"
+	_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\n0 · Manos libres  |  6–8 · Celulares  |  F · Usar  |  B · Caja\nT · Asignar pantalla  |  J/K · Vestuario  |  | · Consola"
 	presentation_mount.add_child(_controls)
 
 
@@ -45,6 +45,9 @@ func _process(_delta: float) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_instance_valid(_playtest_flow) or _playtest_flow._view != Flow.View.WORLD:
+		return
+	var console: DebugConsole = _playtest_flow.get_debug_console()
+	if is_instance_valid(console) and console.is_open():
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return

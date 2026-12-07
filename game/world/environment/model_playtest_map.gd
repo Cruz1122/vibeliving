@@ -2,6 +2,10 @@ extends Node3D
 
 const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const GrassFieldScript := preload("res://game/world/visuals/grass_field.gd")
+const HillsideTerrain := preload("res://game/world/environment/hillside_terrain.gd")
+const CanyonRimScene := preload("res://game/world/environment/canyon_rim.tscn")
+const RoadWorksScript := preload("res://game/world/environment/road_works.gd")
+const MeadowForestScript := preload("res://game/world/environment/meadow_forest.gd")
 const ASSETS := "res://game/world/environment/playtest_assets/"
 const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
@@ -15,6 +19,43 @@ const GRASS_BAND_DEPTH := 2.5
 const GRASS_ISLAND_DENSITY := 14.0
 const GRASS_BAND_DENSITY := 9.0
 const GRASS_LOT_DENSITY := 2.2
+## Roundabout meshes the player can stand on; each gets trimesh collision so the
+## visible surface and the walkable one are the same height.
+const WALKABLE_PREFIXES: Array[String] = [
+	"Andén", "Bordillo circular", "Terreno", "Ladera", "Lote", "Isla", "Transición",
+	"Enlace", "Remate", "Plataforma", "Salida norte · Andén", "Salida norte · Calzada",
+]
+## How far a trunk base sinks into the slope so no gap shows on the uphill side.
+const TREE_BURY := 0.12
+## Plan-view footprints of every building, display and the parking lot: grass and trees keep out.
+const FOOTPRINTS: Array[Rect2] = [
+	Rect2(-24.8, -27.0, 13.6, 10.2),
+	Rect2(11.2, -27.0, 13.6, 10.2),
+	Rect2(-24.8, 14.5, 7.6, 7.3),
+	Rect2(12.5, 8.8, 9.0, 8.4),
+	Rect2(26.3, 26.2, 11.2, 8.3),
+	Rect2(15.5, -11.5, 7.0, 4.3),
+	Rect2(-23.2, -11.2, 7.2, 4.0),
+	Rect2(-31.75, 25.0, 9.2, 6.6),
+	Rect2(-33.0, -35.0, 18.0, 9.6),
+]
+## Trees stay this far from roads, sidewalks included, and from every footprint.
+## The wardrobe stand sits below the lawn lots, so the grass never needed to avoid it.
+const BUILDING_MODELS: Array[String] = [
+	"single_story_house", "two_story_house", "three_story_luxury_building", "parking_lot", "d2", "ntronix",
+]
+const WARDROBE_FOOTPRINT := Rect2(-28.0, 34.0, 6.0, 5.0)
+const TREE_ROAD_MARGIN := 3.0
+const TREE_BUILDING_MARGIN := 4.0
+const ROAD_HALF_WIDTH_WITH_SIDEWALK := 7.0
+const ROAD_ARM_END := 34.5
+const ROUNDABOUT_TREE_RADIUS := 16.6 + 3.4
+const TREE_SPAWN_RADIUS := 6.0
+const TREE_TARGET_RADIUS := 5.0
+const TREE_DOOR_PATH_HALF_WIDTH := 3.0
+const SLAB_TOP := -1.52
+const SLAB_CENTER_Y := -1.77
+const TREE_SEAM_MARGIN := 2.0
 var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
 var _wardrobe_items: Node3D
@@ -29,17 +70,29 @@ func _ready() -> void:
 	for path in [^"Ground", ^"StreetProps", ^"Boundary", ^"NeighborhoodShop", ^"CompanyDoors"]:
 		_remove(get_node(path))
 	var terrain := StaticBody3D.new()
+	terrain.name = "PlaytestGround"
 	add_child(terrain)
 	var slab := BoxShape3D.new()
-	slab.size = Vector3(125, 0.5, 124)
+	slab.size = Vector3(280, 0.5, 300)
 	var floor_shape := CollisionShape3D.new()
 	floor_shape.shape = slab
-	floor_shape.position.y = -0.27
+	# Below the deepest meadow hollow, so the invisible safety slab never shows as a floor over relief.
+	floor_shape.position.y = SLAB_CENTER_Y
 	terrain.add_child(floor_shape)
 	var roundabout := _model(self, "roundabout", Vector3.ZERO)
+	HillsideTerrain.reshape(roundabout, Rect2(CanyonRim.CENTER - CanyonRim.CONTENT_HALF_SIZE, CanyonRim.CONTENT_HALF_SIZE * 2.0))
 	var lawn := load("res://game/world/visuals/lawn_ground.tres") as Material
+	var ground := _ground_meshes(roundabout)
+	var hill_tree_sites := PackedVector3Array()
 	for mesh: MeshInstance3D in roundabout.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
+		if label.begins_with("Tronco"):
+			var tree_bounds := mesh.global_transform * mesh.get_aabb()
+			if tree_bounds.position.y > 1.0 and tree_bounds.get_center().z < -36.0:
+				hill_tree_sites.append(Vector3(tree_bounds.get_center().x, tree_bounds.position.y, tree_bounds.get_center().z))
+		if label.begins_with("Tronco") or label.begins_with("Copa facetada") or label.begins_with("Mata baja"):
+			_remove(mesh)
+			continue
 		for surface in mesh.mesh.get_surface_count():
 			var material := mesh.get_active_material(surface)
 			if material == null:
@@ -47,11 +100,18 @@ func _ready() -> void:
 			if material.resource_name.contains("Césped") or material.resource_name.contains("Pasto") \
 					or material.resource_name.contains("Terreno") or label.begins_with("Terreno"):
 				mesh.set_surface_override_material(surface, lawn)
-		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") or label.contains("Calzada en pendiente"):
+		if _is_walkable(label):
 			mesh.create_trimesh_collision()
 		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") \
 				or label.contains("Calzada") or label.begins_with("Césped") or label.begins_with("Pasto"):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var canyon := CanyonRimScene.instantiate()
+	canyon.name = "CanyonRim"
+	canyon.call("set_hill_tree_sites", _ground_sites(ground, hill_tree_sites))
+	add_child(canyon)
+	var road_works := RoadWorksScript.new() as Node3D
+	road_works.name = "RoadWorks"
+	add_child(road_works)
 	_grass()
 	_home()
 	_shop($D2, "d2", Vector3(-18, 0, -17), 12.0)
@@ -62,9 +122,106 @@ func _ready() -> void:
 	_model(self, "parking_lot", Vector3(-24, 0.23, -34), 17.0)
 	_showcase()
 	_wardrobe()
+	_meadow_forest(ground, canyon as CanyonRim)
 	# Deferred so the session mounts the waste station model (added after
 	# _mount_world) before the static pass runs.
 	_batch_static_scene.call_deferred()
+
+
+func _is_walkable(label: String) -> bool:
+	for prefix in WALKABLE_PREFIXES:
+		if label.begins_with(prefix):
+			return true
+	return label.contains("Calzada en pendiente")
+
+
+## Re-seats the hillside tree sites on the rebuilt ground: the reshaped hillside
+## no longer matches the heights the exported trunks stood on. Sites are consumed
+## by the canyon forest, which plants a tree 0.03 m above each site.
+func _ground_sites(ground: Array[TriangleMesh], sites: PackedVector3Array) -> PackedVector3Array:
+	var grounded := PackedVector3Array()
+	for site in sites:
+		var top := _ground_height(ground, Vector2(site.x, site.z))
+		if top != -INF:
+			grounded.append(Vector3(site.x, top - TREE_BURY, site.z))
+	return grounded
+
+
+## Triangle meshes of every surface the player can stand on, taken before static batching merges them.
+func _ground_meshes(roundabout: Node3D) -> Array[TriangleMesh]:
+	var ground: Array[TriangleMesh] = []
+	for mesh: MeshInstance3D in roundabout.find_children("*", "MeshInstance3D", true, false):
+		if _is_walkable(String(mesh.name)):
+			ground.append(mesh.mesh.generate_triangle_mesh())
+	return ground
+
+
+## Plants the meadow forest once the buildings, spawn and targets are in place.
+func _meadow_forest(ground: Array[TriangleMesh], canyon: CanyonRim) -> void:
+	var rects: Array[Rect2] = []
+	var reach := ROAD_HALF_WIDTH_WITH_SIDEWALK + TREE_ROAD_MARGIN
+	var length := ROAD_ARM_END + reach + 2.0
+	rects.append(Rect2(-reach, -length, reach * 2.0, length * 2.0))
+	rects.append(Rect2(-length, -reach, length * 2.0, reach * 2.0))
+	for footprint in FOOTPRINTS:
+		rects.append(footprint.grow(TREE_BUILDING_MARGIN))
+	rects.append(WARDROBE_FOOTPRINT.grow(TREE_BUILDING_MARGIN))
+	# The grass footprints are hand-measured and the enterprise tower is taller than its entry;
+	# measure the placed models so trees never rely on that list being complete.
+	for model in BUILDING_MODELS:
+		var holder := find_child(model, true, false) as Node3D
+		if holder != null:
+			rects.append(_world_footprint(holder).grow(TREE_BUILDING_MARGIN))
+	var discs := PackedVector3Array([Vector3(0.0, 0.0, ROUNDABOUT_TREE_RADIUS)])
+	var spawn := get_node_or_null("Spawn") as Node3D
+	if spawn != null:
+		discs.append(Vector3(spawn.global_position.x, spawn.global_position.z, TREE_SPAWN_RADIUS))
+	for target in get_tree().get_nodes_in_group(&"world_interaction_target"):
+		var at := (target as Node3D).global_position
+		discs.append(Vector3(at.x, at.z, TREE_TARGET_RADIUS))
+		var kind := String(target.get_meta(&"interactable_id", &""))
+		if kind.begins_with("door_") or kind.begins_with("shop_"):
+			# Keep the walk from a door to the nearest road clear.
+			var to_horizontal_road := absf(at.z) < absf(at.x)
+			var path := Rect2(at.x - TREE_DOOR_PATH_HALF_WIDTH, minf(at.z, 0.0), TREE_DOOR_PATH_HALF_WIDTH * 2.0, absf(at.z)) \
+				if to_horizontal_road else Rect2(minf(at.x, 0.0), at.z - TREE_DOOR_PATH_HALF_WIDTH, absf(at.x), TREE_DOOR_PATH_HALF_WIDTH * 2.0)
+			rects.append(path)
+	var forest := MeadowForestScript.new() as Node3D
+	forest.name = "MeadowForest"
+	add_child(forest)
+	forest.call("plant", rects, discs, func(point: Vector2) -> float: return _meadow_height(ground, canyon, point))
+
+
+func _world_footprint(node: Node3D) -> Rect2:
+	var box := AABB()
+	var first := true
+	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var piece := mesh.global_transform * mesh.get_aabb()
+		box = piece if first else box.merge(piece)
+		first = false
+	return Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+
+
+## Walkable height, else the canyon meadow's, else the safety slab under the content rectangle.
+func _meadow_height(ground: Array[TriangleMesh], canyon: CanyonRim, point: Vector2) -> float:
+	var content := Rect2(CanyonRim.CENTER - CanyonRim.CONTENT_HALF_SIZE, CanyonRim.CONTENT_HALF_SIZE * 2.0)
+	# The seam where the map meets the canyon meadow stays clear so its flushness stays checkable.
+	if content.grow(TREE_SEAM_MARGIN).has_point(point) and not content.grow(-TREE_SEAM_MARGIN).has_point(point):
+		return NAN
+	var top := _ground_height(ground, point)
+	if top != -INF:
+		return top
+	var rim := canyon.sample_surface_height(point)
+	return SLAB_TOP if is_nan(rim) and content.has_point(point) else rim
+
+
+func _ground_height(ground: Array[TriangleMesh], point: Vector2) -> float:
+	var top := -INF
+	for triangles in ground:
+		var hit := triangles.intersect_ray(Vector3(point.x, 1000.0, point.y), Vector3.DOWN)
+		if not hit.is_empty():
+			top = maxf(top, hit["position"].y)
+	return top
 
 
 func _batch_static_scene() -> void:
@@ -75,7 +232,7 @@ func _batch_static_scene() -> void:
 		# The wardrobe pages and the session-mounted waste station are rebuilt at
 		# runtime; bake them in their own subtrees so a replacement cannot leave
 		# ghost geometry behind.
-		"excluded_names": [&"WardrobeItems", &"WasteStationSpot"],
+		"excluded_names": [&"WardrobeItems", &"WasteStationSpot", &"CanyonRim", &"RoadWorks", &"MeadowForest"],
 	})
 	_watch_waste_station()
 
@@ -183,17 +340,7 @@ func _grass() -> void:
 		)
 		grass.add_patch(band_x, GRASS_LOT_Y, GRASS_BAND_DENSITY)
 		grass.add_patch(band_z, GRASS_LOT_Y, GRASS_BAND_DENSITY)
-	for footprint in [
-		Rect2(-24.8, -27.0, 13.6, 10.2),
-		Rect2(11.2, -27.0, 13.6, 10.2),
-		Rect2(-24.8, 14.5, 7.6, 7.3),
-		Rect2(12.5, 8.8, 9.0, 8.4),
-		Rect2(26.3, 26.2, 11.2, 8.3),
-		Rect2(15.5, -11.5, 7.0, 4.3),
-		Rect2(-23.2, -11.2, 7.2, 4.0),
-		Rect2(-31.75, 25.0, 9.2, 6.6),
-		Rect2(-33.0, -35.0, 18.0, 9.6),
-	]:
+	for footprint in FOOTPRINTS:
 		grass.add_exclusion(footprint)
 	# The ring road cuts the inner corner of every lawn lot; only grow outside
 	# its outer edge (measured at r = 16.6 on the roundabout mesh) while keeping

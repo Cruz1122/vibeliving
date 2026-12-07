@@ -73,6 +73,31 @@ const DAY_EXPOSURE: float = 0.86
 const NIGHT_FOG_DENSITY: float = 0.0026
 const DAY_FOG_DENSITY: float = 0.001
 
+## Shadow bias grows and shadow opacity fades as a light nears the horizon. At
+## grazing angles the depth slope across a texel explodes, so a fixed bias gives
+## acne and long stripes on one side and peter-panning on the other; hiding part
+## of the shadow there is cheaper than a bias that is right at every elevation.
+const SHADOW_BIAS_HIGH: float = 0.1
+const SHADOW_BIAS_GRAZING: float = 0.35
+const GRAZING_FADE_START: float = 0.03
+const GRAZING_FADE_END: float = 0.30
+const GRAZING_MIN_OPACITY_SCALE: float = 0.3
+const SUN_SHADOW_OPACITY: float = 0.9
+const MOON_SHADOW_OPACITY: float = 0.55
+
+const SKY_QUALITY_LOW: int = 0
+const SKY_QUALITY_MEDIUM: int = 1
+const SKY_QUALITY_HIGH: int = 2
+const SKY_QUALITY_EPIC: int = 3
+
+const SkyWeatherScript: GDScript = preload("res://game/world/visuals/sky_weather.gd")
+
+## Scene light added at the peak of a lightning flash (ambient energy, and the
+## moon's directional energy) so the ground lights up with the sky.
+const LIGHTNING_AMBIENT_ENERGY: float = 1.1
+const LIGHTNING_MOON_ENERGY: float = 1.4
+const LIGHTNING_AMBIENT_COLOR := Color(0.62, 0.72, 1.0, 1.0)
+
 const UP_FALLBACK: Vector3 = Vector3.BACK
 
 @export_range(0.0, 24.0, 0.25) var initial_hour: float = DEFAULT_HOUR
@@ -93,6 +118,8 @@ var _transition_duration: float = 0.0
 var _transition_from: float = 0.0
 var _transition_to: float = 0.0
 var _light_accumulator: float = 0.0
+var _sky_quality: int = SKY_QUALITY_HIGH
+var _weather = SkyWeatherScript.new()
 
 @onready var _sun: DirectionalLight3D = get_node_or_null(^"Sun") as DirectionalLight3D
 @onready var _moon: DirectionalLight3D = get_node_or_null(^"Moon") as DirectionalLight3D
@@ -103,6 +130,7 @@ var _light_accumulator: float = 0.0
 func _ready() -> void:
 	_hour = fposmod(initial_hour, HOURS_PER_DAY)
 	_apply_shadow_distance()
+	_apply_sky_quality()
 	_apply_time(_hour, true)
 
 
@@ -124,7 +152,7 @@ func advance(delta: float) -> void:
 	if _transition_active:
 		_transition_elapsed += delta
 		var t := clampf(_transition_elapsed / maxf(_transition_duration, MIN_TRANSITION_SECONDS), 0.0, 1.0)
-		_apply_time(lerpf(_transition_from, _transition_to, t), true, apply_lights)
+		_apply_time(lerpf(_transition_from, _transition_to, t), true, apply_lights, delta)
 		if t >= 1.0:
 			_transition_active = false
 			_override_active = false
@@ -137,8 +165,9 @@ func advance(delta: float) -> void:
 			_light_accumulator = 0.0
 		return
 	if _override_active or not is_instance_valid(_clock):
+		_apply_time(_hour, false, false, delta)
 		return
-	_apply_time(_clock.get_hour_float(), false, apply_lights)
+	_apply_time(_clock.get_hour_float(), false, apply_lights, delta)
 
 
 ## Makes the cycle follow [param clock]. A null clock keeps the current reading.
@@ -194,11 +223,47 @@ func is_transition_active() -> bool:
 	return _transition_active
 
 
-func _apply_time(hour: float, force: bool = false, apply_lights: bool = true) -> void:
+## Applies one of the four authored sky costs. Weather, cloud colors and
+## signature events do not change when only the quality level changes.
+func set_sky_quality(level: int) -> void:
+	_sky_quality = clampi(level, SKY_QUALITY_LOW, SKY_QUALITY_EPIC)
+	_apply_sky_quality()
+
+
+func _apply_sky_quality() -> void:
+	if _sky_material == null:
+		return
+	var layer_count := 3
+	var ray_taps := 5
+	var detail := false
+	var fx_quality := _sky_quality
+	match _sky_quality:
+		SKY_QUALITY_LOW:
+			layer_count = 1
+			ray_taps = 0
+		SKY_QUALITY_MEDIUM:
+			layer_count = 2
+			ray_taps = 3
+		SKY_QUALITY_HIGH:
+			layer_count = 3
+			ray_taps = 5
+		SKY_QUALITY_EPIC:
+			layer_count = 3
+			ray_taps = 6
+			detail = true
+	_sky_material.set_shader_parameter(&"cloud_layer_count", layer_count)
+	_sky_material.set_shader_parameter(&"ray_taps", ray_taps)
+	_sky_material.set_shader_parameter(&"cloud_detail", detail)
+	_sky_material.set_shader_parameter(&"fx_quality", fx_quality)
+
+
+func _apply_time(hour: float, force: bool = false, apply_lights: bool = true, delta: float = 0.0) -> void:
 	if not is_finite(hour):
 		return
 	var wrapped := fposmod(hour, HOURS_PER_DAY)
-	if not force and wrapped == _hour:
+	var weather_day := _clock.get_day() if is_instance_valid(_clock) else 1
+	var weather_changed: bool = _weather.update(weather_day, wrapped, delta)
+	if not force and wrapped == _hour and not weather_changed:
 		return
 	_hour = wrapped
 
@@ -228,28 +293,52 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true) ->
 	var ground := NIGHT_GROUND.lerp(DAY_GROUND, day)
 	var ambient := NIGHT_AMBIENT.lerp(DAY_AMBIENT, day).lerp(twilight_ambient, twilight * 0.30)
 	var fog_color := NIGHT_FOG.lerp(DAY_FOG, day).lerp(twilight_fog, twilight * 0.40)
+	var weather_ambient := Color(
+		ambient.r * _weather.ambient_tint.r,
+		ambient.g * _weather.ambient_tint.g,
+		ambient.b * _weather.ambient_tint.b,
+		ambient.a,
+	)
+	var weather_fog := Color(
+		fog_color.r * _weather.fog_tint.r,
+		fog_color.g * _weather.fog_tint.g,
+		fog_color.b * _weather.fog_tint.b,
+		fog_color.a,
+	)
+	var weather_ambient_energy_multiplier: float = _weather.ambient_energy_multiplier
+	if _weather.weather_type == SkyWeatherScript.WeatherType.STORM:
+		weather_ambient_energy_multiplier = lerpf(
+			1.0,
+			_weather.ambient_energy_multiplier,
+			1.0 - day,
+		)
 
 	if _sun != null:
 		_sun.visible = sun_energy > 0.005
 		if apply_lights:
 			_aim_light(_sun, sun_direction)
+		_apply_grazing_shadow(_sun, elevation, SUN_SHADOW_OPACITY)
 		_sun.light_color = sun_color
 		_sun.light_energy = maxf(sun_energy, MIN_SUN_ENERGY)
 
+	var flash: float = _weather.lightning_flash
 	if _moon != null:
-		_moon.visible = moon_energy > 0.01
+		var moon_light_energy := moon_energy + LIGHTNING_MOON_ENERGY * flash
+		_moon.visible = moon_light_energy > 0.01
 		if apply_lights:
 			_aim_light(_moon, moon_direction)
+		_apply_grazing_shadow(_moon, -elevation, MOON_SHADOW_OPACITY)
 		_moon.light_color = MOON_LIGHT_COLOR
-		_moon.light_energy = moon_energy
+		_moon.light_energy = moon_light_energy
 
 	if _environment != null:
-		_environment.ambient_light_color = ambient
-		_environment.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, DAY_AMBIENT_ENERGY, day) + twilight * 0.10
-		_environment.fog_light_color = fog_color
-		_environment.fog_density = lerpf(NIGHT_FOG_DENSITY, DAY_FOG_DENSITY, day) + twilight * 0.0006
+		_environment.ambient_light_color = weather_ambient.lerp(LIGHTNING_AMBIENT_COLOR, clampf(flash, 0.0, 1.0) * 0.6)
+		_environment.ambient_light_energy = (lerpf(NIGHT_AMBIENT_ENERGY, DAY_AMBIENT_ENERGY, day) + twilight * 0.10) * weather_ambient_energy_multiplier \
+			+ LIGHTNING_AMBIENT_ENERGY * flash
+		_environment.fog_light_color = weather_fog
+		_environment.fog_density = (lerpf(NIGHT_FOG_DENSITY, DAY_FOG_DENSITY, day) + twilight * 0.0006) * _weather.fog_density_multiplier
 		_environment.fog_sky_affect = lerpf(0.08, 0.40, day)
-		_environment.tonemap_exposure = lerpf(NIGHT_EXPOSURE, DAY_EXPOSURE, day)
+		_environment.tonemap_exposure = lerpf(NIGHT_EXPOSURE, DAY_EXPOSURE, day) + _weather.exposure_offset
 
 	if _sky_material != null:
 		_sky_material.set_shader_parameter(&"zenith_color", zenith)
@@ -263,6 +352,23 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true) ->
 		_sky_material.set_shader_parameter(&"star_energy", star_energy)
 		_sky_material.set_shader_parameter(&"twilight_color", twilight_color)
 		_sky_material.set_shader_parameter(&"twilight_energy", twilight)
+		_sky_material.set_shader_parameter(&"cloud_coverage", _weather.coverage)
+		_sky_material.set_shader_parameter(&"weather_type", _weather.weather_type)
+		_sky_material.set_shader_parameter(&"cloud_offset", _weather.wind_offset)
+		_sky_material.set_shader_parameter(&"cloud_tint", _weather.cloud_tint)
+		_sky_material.set_shader_parameter(&"event_kind", _weather.event_type)
+		_sky_material.set_shader_parameter(&"event_energy", _weather.event_energy)
+		_sky_material.set_shader_parameter(&"event_progress", _weather.event_progress)
+		_sky_material.set_shader_parameter(&"lightning_flash", flash)
+		_sky_material.set_shader_parameter(&"lightning_bolt", _weather.lightning_bolt)
+		_sky_material.set_shader_parameter(&"lightning_bolt_seed", _weather.lightning_bolt_seed)
+		_sky_material.set_shader_parameter(&"fx_time", _weather.fx_time)
+		_sky_material.set_shader_parameter(&"meteor_start_a", _weather.meteor_start[0])
+		_sky_material.set_shader_parameter(&"meteor_end_a", _weather.meteor_end[0])
+		_sky_material.set_shader_parameter(&"meteor_state_a", _weather.meteor_state[0])
+		_sky_material.set_shader_parameter(&"meteor_start_b", _weather.meteor_start[1])
+		_sky_material.set_shader_parameter(&"meteor_end_b", _weather.meteor_end[1])
+		_sky_material.set_shader_parameter(&"meteor_state_b", _weather.meteor_state[1])
 
 
 ## Points a directional light along [param direction], the unit vector from the
@@ -270,6 +376,14 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true) ->
 func _aim_light(light: DirectionalLight3D, direction: Vector3) -> void:
 	var up := Vector3.UP if absf(direction.dot(Vector3.UP)) < 0.99 else UP_FALLBACK
 	light.look_at(light.global_position - direction, up)
+
+
+## Scales bias and opacity of [param light] by how close it is to the horizon.
+## [param light_elevation] is the sine of the light's elevation angle.
+func _apply_grazing_shadow(light: DirectionalLight3D, light_elevation: float, base_opacity: float) -> void:
+	var high := smoothstep(GRAZING_FADE_START, GRAZING_FADE_END, light_elevation)
+	light.shadow_bias = lerpf(SHADOW_BIAS_GRAZING, SHADOW_BIAS_HIGH, high)
+	light.shadow_opacity = base_opacity * lerpf(GRAZING_MIN_OPACITY_SCALE, 1.0, high)
 
 
 ## Applies [member shadow_max_distance] to both directional lights. Safe before
