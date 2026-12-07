@@ -15,6 +15,8 @@ extends RefCounted
 ## provider, and every method here writes through it. `_scrolltok_seconds` only
 ## accumulates the pulses of a feed that is active right now; closing the feed
 ## resets it and a load never resumes a feed, so saving it would invent state.
+## The buff and the vaper resistance are empty at every save: `sleep_until()`
+## clears both before the day change that triggers the autosave.
 
 
 ## Emitted when rumination fills and the elucubración buff starts.

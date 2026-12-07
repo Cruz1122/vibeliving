@@ -10,6 +10,11 @@ extends RefCounted
 ## The real-time accumulator is driven by `tick(delta)`. The composition layer
 ## calls it from its process loop (or a test calls it with explicit seconds), so
 ## nothing here depends on `OS.sleep` or a running SceneTree.
+##
+## Save (#207): no section. The day change that triggers the autosave stops any
+## session and resets the resistance counters first, so both are empty at every
+## save. The phone level is not owned here: composition sets it from the phone
+## in the inventory.
 
 ## Emitted when a session starts with a valid source.
 signal session_started(source: StringName)

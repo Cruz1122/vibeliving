@@ -59,6 +59,16 @@ const FIRST_DAY: int = 1
 const WORK_CONDITION: StringName = &"work_units"
 const PRICE_CONDITION: StringName = &"price"
 
+const SAVE_KEY_REQUESTS: String = "requests"
+const SAVE_REQUEST_FIELDS: Dictionary[String, int] = {
+	"id": TYPE_STRING_NAME,
+	"contract_id": TYPE_STRING_NAME,
+	"client_id": TYPE_STRING_NAME,
+	"day": TYPE_INT,
+	"state": TYPE_STRING_NAME,
+}
+const SAVE_STATES: Array[StringName] = [STATE_PENDING, STATE_NEGOTIATING, STATE_ACCEPTED, STATE_REJECTED]
+
 var _contracts: ContractsState = null
 var _config: Dictionary = {}
 var _is_configured: bool = false
@@ -217,6 +227,78 @@ func reject(request_id: StringName) -> bool:
 		_contracts.get_clients().adjust_esteem(client_id, -float(ESTEEM_COST))
 	_answer(request, STATE_REJECTED)
 	return true
+
+
+# --- Save (core_save.md) ---
+
+
+## Save provider: every request in arrival order. The projects that used their
+## one request and the id counter are rebuilt from this list.
+func to_save() -> Dictionary:
+	var requests: Array[Dictionary] = []
+	for request_id: StringName in _order:
+		var request: ScopeChangeRequest = _requests[request_id]
+		requests.append({
+			"id": request.get_id(),
+			"contract_id": request.get_contract_id(),
+			"client_id": request.get_client_id(),
+			"day": request.get_day(),
+			"state": request.get_state(),
+		})
+	return {SAVE_KEY_REQUESTS: requests}
+
+
+## Replaces every request with [param data] from `to_save()`. Applies no answer
+## and emits nothing. A request saved during its negotiation comes back pending,
+## because the meeting that would resolve it is not part of the save. Returns
+## false and changes nothing for a malformed request, a repeated id or a second
+## request for the same project.
+func from_save(data: Dictionary) -> bool:
+	var saved: Variant = data.get(SAVE_KEY_REQUESTS)
+	if data.size() != 1 or not (saved is Array):
+		return _reject_save("expected only the array '%s'" % SAVE_KEY_REQUESTS)
+	var requests: Dictionary[StringName, ScopeChangeRequest] = {}
+	var order: Array[StringName] = []
+	var claimed: Dictionary[StringName, bool] = {}
+	for record: Variant in saved:
+		if not _is_valid_request_record(record):
+			return _reject_save("invalid request %s" % [record])
+		var request_id: StringName = record["id"]
+		var contract_id: StringName = record["contract_id"]
+		if requests.has(request_id) or claimed.has(contract_id):
+			return _reject_save("request '%s' repeats an id or a project" % request_id)
+		var request: ScopeChangeRequest = ScopeChangeRequest.new(
+			request_id, contract_id, record["client_id"], record["day"]
+		)
+		var state: StringName = record["state"]
+		request._set_state(STATE_PENDING if state == STATE_NEGOTIATING else state)
+		requests[request_id] = request
+		order.append(request_id)
+		claimed[contract_id] = true
+	_requests = requests
+	_order = order
+	_claimed = claimed
+	_request_count = order.size()
+	return true
+
+
+static func _is_valid_request_record(record: Variant) -> bool:
+	if not (record is Dictionary) or record.size() != SAVE_REQUEST_FIELDS.size():
+		return false
+	for key: String in SAVE_REQUEST_FIELDS:
+		if not record.has(key) or typeof(record[key]) != SAVE_REQUEST_FIELDS[key]:
+			return false
+	return (
+		record["id"] != EMPTY_ID
+		and record["contract_id"] != EMPTY_ID
+		and record["day"] >= FIRST_DAY
+		and SAVE_STATES.has(record["state"])
+	)
+
+
+func _reject_save(reason: String) -> bool:
+	push_warning("%s: save section rejected: %s" % [WARNING_PREFIX, reason])
+	return false
 
 
 ## True when [param contract_id] is inside the configured progress window.

@@ -49,6 +49,18 @@ const KEY_DETAIL: String = "detail"
 const KEY_START_DAY: String = "start_day"
 const KEY_START_HOUR: String = "start_hour"
 
+const SAVE_KEY_LAST_DAY: String = "last_day"
+const SAVE_KEY_ACTIVE: String = "active"
+const SAVE_EVENT_FIELDS: Dictionary[String, int] = {
+	"id": TYPE_STRING_NAME,
+	KEY_REMAINING_HOURS: TYPE_INT,
+	KEY_REMAINING_DAYS: TYPE_INT,
+	KEY_TARGET: TYPE_STRING_NAME,
+	KEY_DETAIL: TYPE_STRING,
+	KEY_START_DAY: TYPE_INT,
+	KEY_START_HOUR: TYPE_INT,
+}
+
 var _config: EventsConfigData = null
 var _clock: GameClock = null
 var _progression: CompanyProgression = null
@@ -279,6 +291,94 @@ func trigger_event(event_id: StringName) -> bool:
 	}
 	event_started.emit(event_id)
 	return true
+
+
+# --- Save (core_save.md) ---
+
+
+## Save provider: the last day processed and every active event in start order.
+## Each event is saved by id; its effect values come back from the config.
+func to_save() -> Dictionary:
+	var active: Array[Dictionary] = []
+	for event_id: StringName in _active:
+		var record: Dictionary = _active[event_id]
+		active.append({
+			"id": event_id,
+			KEY_REMAINING_HOURS: record[KEY_REMAINING_HOURS],
+			KEY_REMAINING_DAYS: record[KEY_REMAINING_DAYS],
+			KEY_TARGET: record[KEY_TARGET],
+			KEY_DETAIL: record[KEY_DETAIL],
+			KEY_START_DAY: record[KEY_START_DAY],
+			KEY_START_HOUR: record[KEY_START_HOUR],
+		})
+	return {SAVE_KEY_LAST_DAY: _last_day, SAVE_KEY_ACTIVE: active}
+
+
+## Replaces the schedule with [param data] from `to_save()`. Emits neither
+## start nor end, and the restored last day keeps the saved day from rolling
+## again. Returns false and changes nothing for an invalid config, an unknown or
+## repeated event, a time left outside its duration or a missing target.
+func from_save(data: Dictionary) -> bool:
+	if not _is_configured:
+		return _warn("save rejected, the module has an invalid config")
+	var last_day: Variant = data.get(SAVE_KEY_LAST_DAY)
+	var saved: Variant = data.get(SAVE_KEY_ACTIVE)
+	if data.size() != 2 or typeof(last_day) != TYPE_INT or last_day < 0 or not (saved is Array):
+		return _warn("save rejected, wrong fields")
+	var active: Dictionary[StringName, Dictionary] = {}
+	for record: Variant in saved:
+		if not _has_save_fields(record):
+			return _warn("save rejected, invalid event %s" % [record])
+		var event_id: StringName = record["id"]
+		var data_entry: UnexpectedEventData = _event_data(event_id)
+		if data_entry == null or active.has(event_id):
+			return _warn("save rejected, unknown or repeated event '%s'" % event_id)
+		if not _is_valid_saved_event(record, data_entry):
+			return _warn("save rejected, event '%s' does not match its config" % event_id)
+		active[event_id] = {
+			KEY_DATA: data_entry,
+			KEY_REMAINING_HOURS: record[KEY_REMAINING_HOURS],
+			KEY_REMAINING_DAYS: record[KEY_REMAINING_DAYS],
+			KEY_TARGET: record[KEY_TARGET],
+			KEY_DETAIL: record[KEY_DETAIL],
+			KEY_START_DAY: record[KEY_START_DAY],
+			KEY_START_HOUR: record[KEY_START_HOUR],
+		}
+	_last_day = last_day
+	_active = active
+	return true
+
+
+static func _has_save_fields(record: Variant) -> bool:
+	if not (record is Dictionary) or record.size() != SAVE_EVENT_FIELDS.size():
+		return false
+	for key: String in SAVE_EVENT_FIELDS:
+		if not record.has(key) or typeof(record[key]) != SAVE_EVENT_FIELDS[key]:
+			return false
+	return true
+
+
+## An event still active has time left in every dimension it lasts, at most its
+## duration, and a target exactly when it affects an employee or a project.
+static func _is_valid_saved_event(record: Dictionary, data: UnexpectedEventData) -> bool:
+	if not _is_valid_time_left(record[KEY_REMAINING_HOURS], data.duration_hours):
+		return false
+	if not _is_valid_time_left(record[KEY_REMAINING_DAYS], data.duration_days):
+		return false
+	var needs_target: bool = data.id in [EVENT_EMPLOYEE_ABSENCE, EVENT_REQUIREMENTS_CHANGE]
+	if needs_target == (record[KEY_TARGET] == NO_ID):
+		return false
+	return (
+		record[KEY_START_DAY] >= FIRST_DAY
+		and record[KEY_START_HOUR] >= 0
+		and record[KEY_START_HOUR] < HOURS_PER_DAY
+	)
+
+
+static func _is_valid_time_left(remaining: int, duration: int) -> bool:
+	if duration == 0:
+		return remaining == 0
+	return remaining >= 1 and remaining <= duration
 
 
 # --- Rules ---

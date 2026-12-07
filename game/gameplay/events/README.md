@@ -113,8 +113,18 @@ events.event_started.connect(func(id: StringName) -> void:
 events.event_ended.connect(hud.show_event_ended)
 ```
 
-Zero-based state should be registered with `SaveService` only when a save
-contract for the active event exists; this module has no save provider yet.
+## Save section (#207)
+
+`UnexpectedEvents` is a `SaveService` provider (`docs/contracts/core_save.md`).
+`to_save()` returns `{"last_day": int, "active": Array[Dictionary]}`. Each
+active event keeps its `id`, `remaining_hours`, `remaining_days`, `target`,
+`detail`, `start_day` and `start_hour`; its effect values come back from the
+config by id. The restored `last_day` keeps the saved day from rolling again.
+
+`from_save()` emits neither start nor end. It rejects, changing nothing, an
+invalid config, other keys, an unknown or repeated event, time left outside the
+configured duration, and a target on an event that has none, or a missing one on
+the absence and the requirements change.
 
 ### Integration gap (cross-owner)
 
@@ -135,6 +145,7 @@ Editing `company/` or `contracts/` is out of scope for #164.
 
 ```bash
 godot --headless --path . -s res://game/gameplay/events/tests/test_events.gd
+godot --headless --path . -s res://game/gameplay/events/tests/test_events_save.gd
 ```
 
 The headless script forces each of the four events, asserts both signals for

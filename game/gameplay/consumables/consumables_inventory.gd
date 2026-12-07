@@ -36,6 +36,11 @@ const TIME_EPSILON: float = 0.000001
 const MINUTES_PER_GAME_HOUR: float = 60.0
 const STRESS_SCALE: float = 100.0
 
+const SAVE_KEY_UNITS: String = "units"
+const SAVE_KEY_ACTIVE_ITEM: String = "active_item"
+const SAVE_KEY_REMAINING_HOURS: String = "remaining_game_hours"
+const SAVE_KEYS: Array[String] = [SAVE_KEY_UNITS, SAVE_KEY_ACTIVE_ITEM, SAVE_KEY_REMAINING_HOURS]
+
 ## Approved consumable effects (OQ-30). Human was removed from this catalog.
 const APPROVED_EFFECTS: Array[ConsumableEffectData] = [
 	preload("res://game/content/balance/leisure/consumables/consumable_papas.tres"),
@@ -177,6 +182,60 @@ func get_zone_factor() -> float:
 	return _active_zone_factor
 
 
+# --- Save (core_save.md) ---
+
+
+## Save provider: units per item and the active effect with its time left. The
+## factors and the end penalty come back from the content data on load.
+func to_save() -> Dictionary:
+	return {
+		SAVE_KEY_UNITS: _units.duplicate(),
+		SAVE_KEY_ACTIVE_ITEM: _active_item_id,
+		SAVE_KEY_REMAINING_HOURS: _remaining_game_hours,
+	}
+
+
+## Replaces the inventory and the active effect with [param data] from
+## `to_save()`. Emits nothing, so a load neither starts nor ends an effect.
+## Returns false and changes nothing for an unknown item, a count outside
+## 0..[constant MAX_UNITS_PER_TYPE] or a time left outside the item duration.
+func from_save(data: Dictionary) -> bool:
+	if data.size() != SAVE_KEYS.size() or not data.has_all(SAVE_KEYS):
+		return _reject_save("expected exactly the keys %s" % [SAVE_KEYS])
+	var saved_units: Variant = data[SAVE_KEY_UNITS]
+	var active_id: Variant = data[SAVE_KEY_ACTIVE_ITEM]
+	var remaining: Variant = data[SAVE_KEY_REMAINING_HOURS]
+	if not (saved_units is Dictionary) or typeof(active_id) != TYPE_STRING_NAME or typeof(remaining) != TYPE_FLOAT:
+		return _reject_save("wrong field types")
+	var units: Dictionary[StringName, int] = {}
+	for item_id: Variant in saved_units:
+		var count: Variant = saved_units[item_id]
+		if typeof(item_id) != TYPE_STRING_NAME or not _has_effect(item_id):
+			return _reject_save("unknown consumable '%s'" % [item_id])
+		if typeof(count) != TYPE_INT or count < 0 or count > MAX_UNITS_PER_TYPE:
+			return _reject_save("invalid count for '%s'" % [item_id])
+		units[item_id] = count
+	if active_id == &"":
+		if remaining != 0.0:
+			return _reject_save("no active effect needs no time left")
+	elif not _has_effect(active_id):
+		return _reject_save("unknown active consumable '%s'" % [active_id])
+	elif not is_finite(remaining) or remaining <= TIME_EPSILON or remaining > float(_effects[active_id]["duration_game_hours"]):
+		return _reject_save("time left of '%s' is outside its duration" % [active_id])
+	_units = units
+	if active_id == &"":
+		_clear_active()
+	else:
+		_activate(active_id)
+		_remaining_game_hours = remaining
+	return true
+
+
+func _reject_save(reason: String) -> bool:
+	push_warning("%s: save section rejected: %s" % [WARNING_PREFIX, reason])
+	return false
+
+
 func _activate(item_id: StringName) -> void:
 	var effect: Dictionary = _effects[item_id]
 	_active_item_id = item_id
@@ -193,14 +252,18 @@ func _end_active_effect(apply_end_penalty: bool) -> void:
 		return
 	var ended_id: StringName = _active_item_id
 	var penalty: float = _active_stress_penalty
+	_clear_active()
+	effect_ended.emit(ended_id)
+	if apply_end_penalty and penalty > 0.0:
+		stress_penalty_requested.emit(penalty)
+
+
+func _clear_active() -> void:
 	_active_item_id = &""
 	_remaining_game_hours = 0.0
 	_active_work_factor = BASE_WORK_FACTOR
 	_active_zone_factor = BASE_ZONE_FACTOR
 	_active_stress_penalty = 0.0
-	effect_ended.emit(ended_id)
-	if apply_end_penalty and penalty > 0.0:
-		stress_penalty_requested.emit(penalty)
 
 
 func _has_effect(item_id: StringName) -> bool:
