@@ -515,7 +515,10 @@ func _press_action(action: StringName) -> void:
 
 
 func _interact(app: AppRoot, id: StringName) -> void:
-	var player: CharacterBody3D = app.world_mount.get_node("FpsController")
+	var player := app.world_mount.get_node("FpsController") as FpsController
+	# The clock advances at bedtime. Wait for the visual wake-up before aiming again.
+	while player.is_lying():
+		await process_frame
 	for target: Node3D in get_nodes_in_group(&"world_interaction_target"):
 		if target.get_meta(&"interactable_id") != id:
 			continue

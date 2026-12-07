@@ -1,7 +1,71 @@
-[gd_resource type="Resource" script_class="TutorialCatalogData" load_steps=20 format=3]
+[gd_resource type="Resource" script_class="TutorialCatalogData" format=3 uid="uid://c8vj54jgwe7q8"]
 
-[ext_resource type="Script" path="res://game/core/schemas/tutorial/tutorial_catalog_data.gd" id="1_catalog"]
-[ext_resource type="Script" path="res://game/core/schemas/tutorial/tutorial_step_data.gd" id="2_step"]
+[ext_resource type="Script" uid="uid://dgt57uwrppj4v" path="res://game/core/schemas/tutorial/tutorial_catalog_data.gd" id="1_catalog"]
+[ext_resource type="Script" uid="uid://cr6yvg6833v72" path="res://game/core/schemas/tutorial/tutorial_step_data.gd" id="2_step"]
+
+[sub_resource type="Resource" id="Resource_tip_interact"]
+script = ExtResource("2_step")
+id = &"tip_world_interact"
+trigger_context = &"world_interact"
+title = "Interactuar en el entorno"
+body = "Cuando aparezca el aviso en pantalla, pulsa E para usar puertas, mesas, cama, ducha o hablar con personas."
+is_contextual_help = true
+
+[sub_resource type="Resource" id="Resource_tip_quick_access"]
+script = ExtResource("2_step")
+id = &"tip_quick_access_use"
+trigger_context = &"quick_access_use"
+title = "Acceso rápido y uso"
+body = "Cambia de ranura con las teclas 1 a 4. Pulsa 0 para dejar las manos vacías y F para usar el objeto que llevas."
+is_contextual_help = true
+
+[sub_resource type="Resource" id="Resource_tip_pause_close"]
+script = ExtResource("2_step")
+id = &"tip_pause_and_close"
+trigger_context = &"pause_close"
+title = "Cerrar pantallas y pausa"
+body = "Pulsa Esc para cerrar ventanas o pausar al explorar. Recuerda: tu partida se guarda solo al dormir."
+is_contextual_help = true
+
+[sub_resource type="Resource" id="Resource_tip_bars_polarity"]
+script = ExtResource("2_step")
+id = &"tip_bars_polarity"
+trigger_context = &"hud_bars_detail"
+title = "Lectura de las cuatro barras"
+body = "Dopamina y Elucubración impulsan tu ritmo al subir; Sueño y Estrés penalizan tu rendimiento al llenarse."
+is_contextual_help = true
+
+[sub_resource type="Resource" id="Resource_tip_shower"]
+script = ExtResource("2_step")
+id = &"tip_shower_elucubracion"
+trigger_context = &"shower"
+title = "Ducha y ciclo de Elucubración"
+body = "Usar la ducha llena Elucubración y activa un impulso temporal. No se acumula hasta vaciarse la barra."
+is_contextual_help = true
+
+[sub_resource type="Resource" id="Resource_tip_leisure_time"]
+script = ExtResource("2_step")
+id = &"tip_leisure_time"
+trigger_context = &"scrolltok_feed"
+title = "Ocio y paso del reloj"
+body = "Desplaza con la rueda en ScrollTok. Las actividades de ocio suben Dopamina y aceleran el reloj del día."
+is_contextual_help = true
+
+[sub_resource type="Resource" id="Resource_tip_contracts_balance"]
+script = ExtResource("2_step")
+id = &"tip_contracts_balance"
+trigger_context = &"contracts_view"
+title = "Encargos y saldo"
+body = "Revisa plazo, pago y dificultad antes de aceptar un encargo. El signo menos marca saldo en deuda."
+is_contextual_help = true
+
+[sub_resource type="Resource" id="Resource_tip_team_supervision"]
+script = ExtResource("2_step")
+id = &"tip_team_supervision"
+trigger_context = &"personnel_view"
+title = "Supervisión y personal"
+body = "Asigna empleados a encargos desde la oficina. Supervisar sus puestos mejora el ritmo pero ocupa tu tiempo."
+is_contextual_help = true
 
 [sub_resource type="Resource" id="Resource_step_01"]
 script = ExtResource("2_step")
@@ -9,9 +73,7 @@ step_index = 1
 id = &"step_01_movement_phone"
 trigger_context = &"quick_access"
 title = "Muévete y abre el teléfono"
-body = "Muévete con WASD. Elige el teléfono en el acceso rápido (rueda o 1-5) y ábrelo con clic derecho."
-is_contextual_help = false
-is_provisional = true
+body = "Muévete con WASD y pulsa Tab para abrir o cerrar el teléfono."
 
 [sub_resource type="Resource" id="Resource_step_02"]
 script = ExtResource("2_step")
@@ -20,8 +82,6 @@ id = &"step_02_linkedout_crews"
 trigger_context = &"phone_home"
 title = "Perfil en LinkedOut y Crews"
 body = "Crea tu perfil en LinkedOut, aunque no dé encargos, y luego abre Crews para revisar tus mensajes."
-is_contextual_help = false
-is_provisional = true
 
 [sub_resource type="Resource" id="Resource_step_03"]
 script = ExtResource("2_step")
@@ -30,8 +90,6 @@ id = &"step_03_contract_laptop"
 trigger_context = &"laptop_vibecoding"
 title = "Primer encargo en el portátil"
 body = "Acepta el encargo, revisa requisitos y plazo, y pulsa Enter en el portátil dentro de la zona activa."
-is_contextual_help = false
-is_provisional = true
 
 [sub_resource type="Resource" id="Resource_step_04"]
 script = ExtResource("2_step")
@@ -40,8 +98,6 @@ id = &"step_04_complete_deliver"
 trigger_context = &"contract_delivery"
 title = "Completa y entrega el panel"
 body = "Llena el avance y entrega el encargo. El pago y la relación con el cliente dependen de tu calidad."
-is_contextual_help = false
-is_provisional = true
 
 [sub_resource type="Resource" id="Resource_step_05"]
 script = ExtResource("2_step")
@@ -50,8 +106,6 @@ id = &"step_05_bars_shop_rest"
 trigger_context = &"hud_bars"
 title = "Barras, compras y descanso"
 body = "Observa tus cuatro barras. Comprar o descansar altera tus indicadores y tiene coste de dinero o tiempo."
-is_contextual_help = false
-is_provisional = true
 
 [sub_resource type="Resource" id="Resource_step_06"]
 script = ExtResource("2_step")
@@ -60,8 +114,6 @@ id = &"step_06_sleep_days"
 trigger_context = &"bed"
 title = "Cierra la jornada en la cama"
 body = "Acércate a la cama y pulsa E para dormir. Dormir guarda tu avance diario y abre nuevas jornadas."
-is_contextual_help = false
-is_provisional = true
 
 [sub_resource type="Resource" id="Resource_step_07"]
 script = ExtResource("2_step")
@@ -80,8 +132,6 @@ id = &"step_08_startup_hiring"
 trigger_context = &"startup_office"
 title = "Etapa Startup y equipo"
 body = "Compra Startup, coloca un puesto de trabajo y contrata. Solo puedes asignar personal con puesto libre."
-is_contextual_help = false
-is_provisional = true
 
 [sub_resource type="Resource" id="Resource_step_09"]
 script = ExtResource("2_step")
@@ -90,91 +140,8 @@ id = &"step_09_enterprise_policies"
 trigger_context = &"enterprise_policies"
 title = "Etapa Enterprise y políticas"
 body = "Al adquirir Enterprise desbloqueas políticas y delegación para dirigir varios encargos desde tu oficina."
-is_contextual_help = false
-is_provisional = true
-
-[sub_resource type="Resource" id="Resource_tip_interact"]
-script = ExtResource("2_step")
-step_index = 0
-id = &"tip_world_interact"
-trigger_context = &"world_interact"
-title = "Interactuar en el entorno"
-body = "Cuando aparezca el aviso en pantalla, pulsa E para usar puertas, mesas, cama, ducha o hablar con personas."
-is_contextual_help = true
-is_provisional = true
-
-[sub_resource type="Resource" id="Resource_tip_quick_access"]
-script = ExtResource("2_step")
-step_index = 0
-id = &"tip_quick_access_use"
-trigger_context = &"quick_access_use"
-title = "Acceso rápido y uso"
-body = "Cambia de ranura con la rueda o teclas 1 a 5. Usa el objeto elegido con clic derecho o coloca muebles."
-is_contextual_help = true
-is_provisional = true
-
-[sub_resource type="Resource" id="Resource_tip_pause_close"]
-script = ExtResource("2_step")
-step_index = 0
-id = &"tip_pause_and_close"
-trigger_context = &"pause_close"
-title = "Cerrar pantallas y pausa"
-body = "Pulsa Esc para cerrar ventanas o pausar al explorar. Recuerda: tu partida se guarda solo al dormir."
-is_contextual_help = true
-is_provisional = true
-
-[sub_resource type="Resource" id="Resource_tip_bars_polarity"]
-script = ExtResource("2_step")
-step_index = 0
-id = &"tip_bars_polarity"
-trigger_context = &"hud_bars_detail"
-title = "Lectura de las cuatro barras"
-body = "Dopamina y Elucubración impulsan tu ritmo al subir; Sueño y Estrés penalizan tu rendimiento al llenarse."
-is_contextual_help = true
-is_provisional = true
-
-[sub_resource type="Resource" id="Resource_tip_shower"]
-script = ExtResource("2_step")
-step_index = 0
-id = &"tip_shower_elucubracion"
-trigger_context = &"shower"
-title = "Ducha y ciclo de Elucubración"
-body = "Usar la ducha llena Elucubración y activa un impulso temporal. No se acumula hasta vaciarse la barra."
-is_contextual_help = true
-is_provisional = true
-
-[sub_resource type="Resource" id="Resource_tip_leisure_time"]
-script = ExtResource("2_step")
-step_index = 0
-id = &"tip_leisure_time"
-trigger_context = &"scrolltok_feed"
-title = "Ocio y paso del reloj"
-body = "Desplaza con la rueda en ScrollTok. Las actividades de ocio suben Dopamina y aceleran el reloj del día."
-is_contextual_help = true
-is_provisional = true
-
-[sub_resource type="Resource" id="Resource_tip_contracts_balance"]
-script = ExtResource("2_step")
-step_index = 0
-id = &"tip_contracts_balance"
-trigger_context = &"contracts_view"
-title = "Encargos y saldo"
-body = "Revisa plazo, pago y dificultad antes de aceptar un encargo. El signo menos marca saldo en deuda."
-is_contextual_help = true
-is_provisional = true
-
-[sub_resource type="Resource" id="Resource_tip_team_supervision"]
-script = ExtResource("2_step")
-step_index = 0
-id = &"tip_team_supervision"
-trigger_context = &"personnel_view"
-title = "Supervisión y personal"
-body = "Asigna empleados a encargos desde la oficina. Supervisar sus puestos mejora el ritmo pero ocupa tu tiempo."
-is_contextual_help = true
-is_provisional = true
 
 [resource]
 script = ExtResource("1_catalog")
 steps = Array[ExtResource("2_step")]([SubResource("Resource_step_01"), SubResource("Resource_step_02"), SubResource("Resource_step_03"), SubResource("Resource_step_04"), SubResource("Resource_step_05"), SubResource("Resource_step_06"), SubResource("Resource_step_07"), SubResource("Resource_step_08"), SubResource("Resource_step_09")])
 contextual_tips = Array[ExtResource("2_step")]([SubResource("Resource_tip_interact"), SubResource("Resource_tip_quick_access"), SubResource("Resource_tip_pause_close"), SubResource("Resource_tip_bars_polarity"), SubResource("Resource_tip_shower"), SubResource("Resource_tip_leisure_time"), SubResource("Resource_tip_contracts_balance"), SubResource("Resource_tip_team_supervision")])
-is_provisional = true

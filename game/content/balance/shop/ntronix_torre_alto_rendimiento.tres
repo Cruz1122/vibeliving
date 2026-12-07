@@ -5,12 +5,12 @@
 [resource]
 script = ExtResource("1_schema")
 id = &"computer_high_end_tower"
-display_name = "Torre de alto rendimiento"
+display_name = "Portátil Behemoth"
 shop_id = &"ntronix"
 category = &"computer"
 price = 9000
 min_stage = &"enterprise"
 resellable = true
 resell_ratio = 0.5
-description = "Torre de alto rendimiento de Ntronix desbloqueada en etapa Enterprise."
+description = "Portátil de alto rendimiento Behemoth de Ntronix, desbloqueado en Enterprise."
 is_provisional = true

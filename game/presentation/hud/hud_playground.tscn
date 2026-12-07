@@ -168,7 +168,7 @@ text = "Dormir"
 [node name="CountsLabel" type="Label" parent="StatusControls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Unidades (rueda o 1-5 = elegir)"
+text = "Unidades (rueda o 1-4 = elegir)"
 
 [node name="Counts" type="HFlowContainer" parent="StatusControls/List"]
 layout_mode = 2
@@ -196,18 +196,6 @@ layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 20
 text = "Speedmin +"
-
-[node name="HumanMinus" type="Button" parent="StatusControls/List/Counts"]
-layout_mode = 2
-focus_mode = 0
-theme_override_font_sizes/font_size = 20
-text = "Human −"
-
-[node name="HumanPlus" type="Button" parent="StatusControls/List/Counts"]
-layout_mode = 2
-focus_mode = 0
-theme_override_font_sizes/font_size = 20
-text = "Human +"
 
 [node name="QuickToggle" type="CheckButton" parent="StatusControls/List"]
 layout_mode = 2

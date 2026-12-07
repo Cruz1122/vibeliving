@@ -3,7 +3,7 @@ extends Control
 ## Each one has its own silhouette, so it reads without color.
 ## PROVISIONAL (R5: HUD icons): replace with final icon art when it exists.
 
-enum Kind { CLOCK, COIN, PHONE, VAPER, PAPAS, SPEEDMIN, HUMAN, SLEEP_LOCK, BILL }
+enum Kind { CLOCK, COIN, PHONE, VAPER, PAPAS, SPEEDMIN, HUMAN, SLEEP_LOCK, BILL, FURNITURE, EMPTY }
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CIRCLE_POINTS: int = 40
@@ -45,6 +45,10 @@ func _draw() -> void:
 			_draw_sleep_lock()
 		Kind.BILL:
 			_draw_bill()
+		Kind.FURNITURE:
+			draw_rect(Rect2(0.12, 0.24, 0.76, 0.55), color, false, 0.06)
+			draw_line(Vector2(0.12, 0.40), Vector2(0.88, 0.40), color, 0.06)
+			draw_line(Vector2(0.46, 0.41), Vector2(0.54, 0.41), color, 0.12)
 
 
 func _draw_clock() -> void:

@@ -17,20 +17,12 @@ const BAND := Rect2(-9.5, 7.0, 2.5, 27.5)
 const EXCLUSION := Rect2(-30.0, 12.0, 5.0, 5.0)
 const EXCLUSION_DISC_CENTER := Vector2(20.0, 20.0)
 const EXCLUSION_DISC_RADIUS := 2.0
-## Measured post-_ready world footprints (with a small margin) that the map must
-## keep clear. Kept slightly larger than the map's own exclusion rects so this
-## test fails if an exclusion is ever shrunk until grass pierces a prop.
-const BUILDING_FOOTPRINTS := [
-	Rect2(-24.8, -27.0, 13.6, 10.2),
-	Rect2(11.2, -27.0, 13.6, 10.2),
-	Rect2(-24.8, 14.5, 7.6, 7.3),
-	Rect2(12.5, 8.8, 9.0, 8.4),
-	Rect2(26.3, 26.2, 11.2, 8.3),
-	Rect2(15.5, -11.5, 7.0, 4.3),
-	Rect2(-23.2, -11.2, 7.2, 4.0),
-	Rect2(-31.75, 25.0, 9.2, 6.6),
-	Rect2(-33.0, -35.0, 18.0, 9.6),
+const FOOTPRINT_PATHS: Array[NodePath] = [
+	^"House/single_story_house", ^"D2/d2", ^"Ntronix/ntronix",
+	^"StartupOffice/two_story_house", ^"EnterpriseOffice/three_story_luxury_building",
+	^"parking_lot", ^"FurnitureDisplay", ^"WardrobeDisplay",
 ]
+
 
 var _failures: Array[String] = []
 
@@ -127,6 +119,19 @@ func _check_placement(field: GrassField) -> void:
 func _check_map_placement() -> void:
 	var map := MAP_SCENE.instantiate()
 	root.add_child(map)
+	# Read the installed models before batching removes the original meshes.
+	var footprints: Array[Rect2] = []
+	for path in FOOTPRINT_PATHS:
+		var site := map.get_node_or_null(path) as Node3D
+		_assert(site != null, "the scene keeps %s" % path)
+		if site == null:
+			continue
+		var bounds := AABB()
+		for mesh: MeshInstance3D in site.find_children("*", "MeshInstance3D", true, false):
+			var piece := mesh.global_transform * mesh.get_aabb()
+			bounds = bounds.merge(piece) if bounds.has_volume() else piece
+		_assert(bounds.has_volume(), "%s has a model footprint" % path)
+		footprints.append(Rect2(Vector2(bounds.position.x, bounds.position.z), Vector2(bounds.size.x, bounds.size.z)).grow(0.5))
 	await process_frame
 	await process_frame
 	var grass := map.get_node_or_null("GrassField") as GrassField
@@ -135,7 +140,7 @@ func _check_map_placement() -> void:
 		_assert(grass.get_tuft_count() >= 2_000, "the map field keeps at least 2,000 tufts (got %d)" % grass.get_tuft_count())
 		_assert(grass.get_blade_count() >= 6_000, "the map field keeps at least 6,000 blades (got %d)" % grass.get_blade_count())
 		_assert(grass.get_patch_count() == 13, "the map declares the island, four lots and eight edge bands")
-		_assert(grass.get_exclusion_count() >= 10, "the map excludes its buildings, displays, parking and ring road")
+		_assert(grass.get_exclusion_count() >= FOOTPRINT_PATHS.size() + 1, "the map excludes its buildings, displays, parking and ring road")
 		_assert(grass.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 			"the map field stays out of the shadow pass")
 		_assert(grass.get_tuft_count() <= 16_000, "the map keeps the grass instance budget bounded")
@@ -169,7 +174,7 @@ func _check_map_placement() -> void:
 			if minf(island_seat, lot_seat) > 0.02:
 				off_plane += 1
 			var xz := Vector2(origin.x, origin.z)
-			for footprint in BUILDING_FOOTPRINTS:
+			for footprint in footprints:
 				if footprint.has_point(xz):
 					in_building += 1
 					break

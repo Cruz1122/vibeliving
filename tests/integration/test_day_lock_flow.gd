@@ -104,6 +104,9 @@ func _run() -> void:
 	computer.computer_close_requested.emit()
 	await _interact(app, &"bed")
 	await process_frame
+	# The lying animation freezes look/interaction until the fade wakes the
+	# player. The domain transition is already done, so a test can wake early.
+	flow._player.wake_up()
 	clock = flow.session.clock
 	_check(clock.get_day() == 2 and clock.get_hour() == 8 and not clock.is_locked(), "sleeping at 04:00 wakes at 08:00 on day 2")
 	_check(not hud.is_lock_notice_visible(), "waking up hides the 04:00 notice")

@@ -151,3 +151,16 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 | Date | Change | PR | Approver |
 |---|---|---|---|
 | 2026-11-16 | Initial contract proposal for FPS controller and generic 3D world interaction (`#32`). | TBD (branch `docs/32-fps-controller-and-interaction-contract`) | Pending `@juanDiegoR63` (R3), `@GuzGuz0208` (R4) |
+
+## Hold interactions
+
+Owned furniture, including the starting house furniture, exposes an optional `hold_seconds` metadata entry. When the focused `WorldInteractable` carries `hold_seconds > 0`, pressing the interaction key starts a hold. Releasing early runs the normal tap interaction. Holding until completion stores the furniture. The mouse click uses the normal tap interaction, as do shop displays.
+
+| Signal | Payload | Meaning |
+|---|---|---|
+| `hold_started` | `interactable_id: StringName` | The player pressed `interact` on a target with `hold_seconds > 0`. |
+| `hold_progress` | `interactable_id: StringName`, `progress: float` | Emitted every frame while holding; `progress` is clamped to `0..1`. |
+| `hold_completed` | `interactable_id: StringName`, `interaction_kind: StringName`, `target: Node` | Emitted once when `progress` reaches `1.0`. No `interaction_triggered` follows. |
+| `hold_cancelled` | `interactable_id: StringName` | The target lost focus, was disabled, or was removed before completion. |
+
+`is_holding()` and `get_hold_progress()` report the current state. The session composition in `game/app/` tags mounted inventory units with `furniture_unit` and `hold_seconds`.

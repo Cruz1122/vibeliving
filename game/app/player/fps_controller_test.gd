@@ -1,7 +1,7 @@
 extends Node3D
 ## Isolated test harness for FpsController (#44).
 ## The overlay is a debug aid for this scene only; it is NOT the HUD (owned by R4).
-## `open_phone` (Tab/P) toggles set_input_enabled() to simulate an R4 modal opening/closing.
+## `open_phone` (Tab) toggles set_input_enabled() to simulate an R4 modal opening/closing.
 ## `[` / `]` (or `-` / `+`) adjusts mouse_sensitivity live.
 
 const MAX_LOG_LINES: int = 8
@@ -31,7 +31,7 @@ const CROSSHAIR_FOCUSED_COLOR: Color = Color(0.25, 1.0, 0.45, 1.0)
 const CROSSHAIR_TRIGGERED_COLOR: Color = Color(1.0, 0.85, 0.2, 1.0)
 
 const HEADER_TITLE: String = "FpsController test (debug overlay, not the HUD)"
-const HEADER_CONTROLS: String = "WASD move | mouse/arrows look | E/LMB interact | Esc release mouse, click capture | Tab/P toggle input | [ / ] sensitivity"
+const HEADER_CONTROLS: String = "WASD move | mouse/arrows look | E/LMB interact | Esc release mouse, click capture | Tab toggle input | [ / ] sensitivity"
 const INTENTS_DIVIDER: String = "--- intents ---"
 const LOG_PREFIX: String = "[fps_controller_test] "
 

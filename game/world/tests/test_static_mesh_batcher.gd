@@ -170,8 +170,10 @@ func _test_playtest_map_survives_batching() -> void:
 	var stats: Dictionary = map.get_meta(&"static_batch_stats", {})
 	_check(not stats.is_empty(), "the playtest map records its batch stats")
 	_check(stats.get(Batcher.STAT_MERGED_MESHES, 0) > 1500, "the playtest map merges its static props")
+	# The Ntronix upper showroom and the transparent office panels add meshes
+	# to the map's budget.
 	var meshes := map.find_children("*", "MeshInstance3D", true, false).size()
-	_check(meshes < 700, "the playtest map keeps fewer than 700 mesh instances after batching (got %d)" % meshes)
+	_check(meshes < 950, "the playtest map keeps fewer than 950 mesh instances after batching (got %d)" % meshes)
 	var bodies := map.find_children("*", "CollisionObject3D", true, false).size()
 	_check(bodies > 100, "the playtest map keeps its collision bodies (got %d)" % bodies)
 	var query := PhysicsRayQueryParameters3D.create(Vector3(-22.0, 2.0, 17.5), Vector3(-22.0, -2.0, 17.5))

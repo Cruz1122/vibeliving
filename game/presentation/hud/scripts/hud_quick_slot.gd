@@ -121,6 +121,13 @@ func set_number(number: int) -> void:
 	_refresh()
 
 
+func configure_item(title: String, icon: HudIcon.Kind, show_count: bool) -> void:
+	_name_label.text = title
+	_icon.kind = icon
+	consumable = show_count
+	_refresh()
+
+
 func set_count(count: int) -> void:
 	_count = maxi(count, 0)
 	_refresh()

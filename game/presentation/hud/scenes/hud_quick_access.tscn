@@ -52,10 +52,3 @@ slot_id = &"speedmin"
 display_name = "Speedmin"
 icon_kind = 5
 consumable = true
-
-[node name="Human" parent="Slots" instance=ExtResource("3_slot")]
-layout_mode = 2
-slot_id = &"human"
-display_name = "Human"
-icon_kind = 6
-consumable = true
