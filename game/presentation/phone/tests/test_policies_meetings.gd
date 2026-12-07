@@ -32,7 +32,7 @@ func _test_four_policies() -> void:
 	var phone: Control = await _enterprise_phone()
 	var view: Control = _team_view(phone)
 	var names: Dictionary = {&"min_profit": "Rentabilidad mínima", &"viable_deadline": "Plazo viable", &"max_difficulty": "Dificultad máxima", &"station_reserve": "Reserva de estaciones"}
-	var fixed: Dictionary = {&"min_profit": "Fijado: 2.000 lucas", &"viable_deadline": "Fijado: 3 días", &"max_difficulty": "Fijado: hasta 3", &"station_reserve": "Fijado: 1 estación"}
+	var fixed: Dictionary = {&"min_profit": "Fijado: 2 palos", &"viable_deadline": "Fijado: 3 días", &"max_difficulty": "Fijado: hasta 3", &"station_reserve": "Fijado: 1 estación"}
 	var asked: Array = []
 	phone.policy_value_requested.connect(func(id: StringName, value: int) -> void: asked.append([id, value]))
 	for policy in POLICIES:
@@ -53,7 +53,7 @@ func _test_four_policies() -> void:
 		phone.set_policy(policy, before + step, true)
 		_check(not _has_text(card, fixed[policy]) and _button(card, "SetValue").text == "Fijar" and _button(card, "SetValue").disabled, "%s: set_policy is the answer; Fijar rests until the next change" % policy)
 	_check(asked.size() == 4, "the four policies can be set: %s" % [asked])
-	_check(_has_text(view.get_card(&"policy", &"min_profit"), "Fijado: 2.500 lucas"), "the new value is shown when the domain says so")
+	_check(_has_text(view.get_card(&"policy", &"min_profit"), "Fijado: 2,5 palos"), "the new value is shown when the domain says so")
 	# The stepper stops at the provisional limits.
 	var difficulty: Node = view.get_card(&"policy", &"max_difficulty")
 	for i in 20:

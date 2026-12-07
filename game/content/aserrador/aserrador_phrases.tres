@@ -34,9 +34,9 @@ word_length = 6
 vocabulary_level = 1
 affected_condition = &"price"
 favorable_delta = 180.0
-favorable_effect_label = "+180 lucas al precio del contrato sin trabajo extra"
+favorable_effect_label = "+180 lukas al precio del contrato sin trabajo extra"
 unfavorable_delta = -180.0
-unfavorable_effect_label = "-180 lucas efectivas por asumir alcance extra sin cobro"
+unfavorable_effect_label = "-180 lukas efectivas por asumir alcance extra sin cobro"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_03"]
@@ -142,9 +142,9 @@ word_length = 8
 vocabulary_level = 2
 affected_condition = &"price"
 favorable_delta = 220.0
-favorable_effect_label = "+220 lucas para cubrir licencias oficiales"
+favorable_effect_label = "+220 lukas para cubrir licencias oficiales"
 unfavorable_delta = -220.0
-unfavorable_effect_label = "-220 lucas asumidas por licencias sin presupuestar"
+unfavorable_effect_label = "-220 lukas asumidas por licencias sin presupuestar"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_09"]
@@ -250,9 +250,9 @@ word_length = 8
 vocabulary_level = 3
 affected_condition = &"price"
 favorable_delta = 200.0
-favorable_effect_label = "+200 lucas rescatadas del pago original"
+favorable_effect_label = "+200 lukas rescatadas del pago original"
 unfavorable_delta = -200.0
-unfavorable_effect_label = "-200 lucas descontadas por penalidad"
+unfavorable_effect_label = "-200 lukas descontadas por penalidad"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_rec_05"]
@@ -340,9 +340,9 @@ word_length = 7
 vocabulary_level = 2
 affected_condition = &"price"
 favorable_delta = 240.0
-favorable_effect_label = "+240 lucas adicionales por el cambio de alcance"
+favorable_effect_label = "+240 lukas adicionales por el cambio de alcance"
 unfavorable_delta = -160.0
-unfavorable_effect_label = "-160 lucas por asumir el cambio sin recargo"
+unfavorable_effect_label = "-160 lukas por asumir el cambio sin recargo"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_day_01"]
@@ -430,9 +430,9 @@ word_length = 8
 vocabulary_level = 2
 affected_condition = &"price"
 favorable_delta = 200.0
-favorable_effect_label = "+200 lucas para el alojamiento donde queda publicado el tablero"
+favorable_effect_label = "+200 lukas para el alojamiento donde queda publicado el tablero"
 unfavorable_delta = -200.0
-unfavorable_effect_label = "-200 lucas por dejar ese alojamiento fuera del precio"
+unfavorable_effect_label = "-200 lukas por dejar ese alojamiento fuera del precio"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_12"]
@@ -466,9 +466,9 @@ word_length = 11
 vocabulary_level = 3
 affected_condition = &"price"
 favorable_delta = 220.0
-favorable_effect_label = "+220 lucas para no salirse del presupuesto"
+favorable_effect_label = "+220 lukas para no salirse del presupuesto"
 unfavorable_delta = -220.0
-unfavorable_effect_label = "-220 lucas por pasarse del presupuesto sin cobro"
+unfavorable_effect_label = "-220 lukas por pasarse del presupuesto sin cobro"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_14"]
@@ -556,9 +556,9 @@ word_length = 14
 vocabulary_level = 4
 affected_condition = &"price"
 favorable_delta = 240.0
-favorable_effect_label = "+240 lucas por la etapa que sigue a los dibujos firmados"
+favorable_effect_label = "+240 lukas por la etapa que sigue a los dibujos firmados"
 unfavorable_delta = -240.0
-unfavorable_effect_label = "-240 lucas por construir esa etapa sin cobrarla"
+unfavorable_effect_label = "-240 lukas por construir esa etapa sin cobrarla"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_19"]
@@ -574,9 +574,9 @@ word_length = 15
 vocabulary_level = 4
 affected_condition = &"price"
 favorable_delta = 260.0
-favorable_effect_label = "+260 lucas de la partida de máquinas, red y respaldos"
+favorable_effect_label = "+260 lukas de la partida de máquinas, red y respaldos"
 unfavorable_delta = -260.0
-unfavorable_effect_label = "-260 lucas por incluir máquinas y red sin cobrarlas"
+unfavorable_effect_label = "-260 lukas por incluir máquinas y red sin cobrarlas"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_20"]
@@ -628,9 +628,9 @@ word_length = 17
 vocabulary_level = 5
 affected_condition = &"price"
 favorable_delta = 240.0
-favorable_effect_label = "+240 lucas por operar una copia del tablero en cada filial"
+favorable_effect_label = "+240 lukas por operar una copia del tablero en cada filial"
 unfavorable_delta = -240.0
-unfavorable_effect_label = "-240 lucas por dejar esas copias fuera del precio"
+unfavorable_effect_label = "-240 lukas por dejar esas copias fuera del precio"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_23"]
@@ -646,9 +646,9 @@ word_length = 20
 vocabulary_level = 5
 affected_condition = &"price"
 favorable_delta = 280.0
-favorable_effect_label = "+280 lucas por llevar el tablero a seis países, más allá de los rótulos"
+favorable_effect_label = "+280 lukas por llevar el tablero a seis países, más allá de los rótulos"
 unfavorable_delta = -280.0
-unfavorable_effect_label = "-280 lucas por absorber seis países sin cobrarlos"
+unfavorable_effect_label = "-280 lukas por absorber seis países sin cobrarlos"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_rec_06"]
@@ -700,9 +700,9 @@ word_length = 15
 vocabulary_level = 4
 affected_condition = &"price"
 favorable_delta = 240.0
-favorable_effect_label = "+240 lucas de recargo por colores, filtros y logos de cada área"
+favorable_effect_label = "+240 lukas de recargo por colores, filtros y logos de cada área"
 unfavorable_delta = -160.0
-unfavorable_effect_label = "-160 lucas por absorber colores y logos sin recargo"
+unfavorable_effect_label = "-160 lukas por absorber colores y logos sin recargo"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_chg_06"]

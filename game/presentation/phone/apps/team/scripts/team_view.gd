@@ -22,8 +22,6 @@ const StationCard = preload("res://game/presentation/phone/apps/team/scripts/sta
 const PolicyCard = preload("res://game/presentation/phone/apps/team/scripts/policy_card.gd")
 const KINDS: Array[StringName] = [&"candidate", &"employee", &"station", &"policy"]
 
-## Currency after an amount. The GDD names it (p. 15: "80 lucas").
-@export var currency_suffix: String = " lucas"
 ## Period written after a salary. # PROVISIONAL (R5: payroll period, OQ-04 "per day")
 @export var salary_period: String = "/día"
 ## Value of a full attribute bar. # PROVISIONAL (R5: attribute scale; the GDD proposes 0-100 for the bars)
@@ -60,9 +58,9 @@ func set_team(state: Dictionary) -> void:
 	_summary.text = "Estaciones libres: %d de %d" % [free, stations.size()]
 	var member_context: Dictionary = {
 		"projects": state.get("projects", []), "can_hire": state.get("hire_slots", 0) > 0,
-		"currency_suffix": currency_suffix, "salary_period": salary_period, "attribute_scale": attribute_scale,
+		"salary_period": salary_period, "attribute_scale": attribute_scale,
 	}
-	var station_context: Dictionary = {"tools": state.get("tools", []), "currency_suffix": currency_suffix}
+	var station_context: Dictionary = {"tools": state.get("tools", [])}
 	var alive: Dictionary[String, bool] = {}
 	var candidates: Array = state.get("candidates", [])
 	var employees: Array = state.get("employees", [])
@@ -70,7 +68,7 @@ func set_team(state: Dictionary) -> void:
 	_update(MemberCard.EMPLOYEE, employees, member_context, alive)
 	_update(&"station", stations, station_context, alive)
 	var locked: bool = state.get("policies_locked", true)
-	_update(&"policy", state.get("policies", []), {"locked": locked, "currency_suffix": currency_suffix}, alive)
+	_update(&"policy", state.get("policies", []), {"locked": locked}, alive)
 	var lost_focus: bool = false
 	for key in _cards.keys():
 		if alive.has(key):

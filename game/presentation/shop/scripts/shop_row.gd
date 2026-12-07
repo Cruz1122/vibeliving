@@ -34,19 +34,9 @@ func _ready() -> void:
 	_set_highlighted(false)
 
 
-## Amount with a dot for thousands and the currency name ("9.000 lucas").
-static func format_lucas(amount: int) -> String:
-	return format_amount(amount) + " lucas"
-
-
-## Amount with a dot for thousands, no currency name ("9.000").
-static func format_amount(amount: int) -> String:
-	var digits: String = str(absi(amount))
-	var grouped: String = ""
-	while digits.length() > 3:
-		grouped = "." + digits.right(3) + grouped
-		digits = digits.left(-3)
-	return "%s%s%s" % ["−" if amount < 0 else "", digits, grouped]
+## Amount formatted with CurrencyFormat ("200 lukas", "9 palos").
+static func format_currency(amount: int) -> String:
+	return CurrencyFormat.format(amount)
 
 
 ## Paints the row. An empty [param tag], [param effect] or [param lock_text] is hidden.
@@ -60,7 +50,7 @@ func show_entry(title: String, effect: String, tag: String, price: int, key: Str
 	_tag.visible = not tag.is_empty()
 	_lock.text = lock_text
 	_lock_line.visible = locked and not lock_text.is_empty()
-	_price.text = format_lucas(price)
+	_price.text = CurrencyFormat.format(price)
 	_action.set_texts("Mantén", key, action_text)
 	_action.set_enabled(not locked)
 	_name.add_theme_color_override(&"font_color", Palette.TEXT_MUTED if locked else Palette.TEXT)

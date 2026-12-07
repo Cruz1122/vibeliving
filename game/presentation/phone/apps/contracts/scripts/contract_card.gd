@@ -75,14 +75,14 @@ var _confirm: Button
 ## Shows [param entry]: {id, client, summary, payment, deadline, work_required,
 ## expected_quality, difficulty, pending} and, for projects, {work_done, state, near}.
 ## [param kind] is [constant OFFER] or [constant CONTRACT] and cannot change later.
-func show_entry(kind: StringName, entry: Dictionary, currency_suffix: String) -> void:
+func show_entry(kind: StringName, entry: Dictionary) -> void:
 	if _client == null:
 		_kind = kind
 		_build()
 	_entry = entry.duplicate()
 	_client.text = entry["client"]
 	_summary.text = entry["summary"]
-	_payment.text = "Pago %s%s" % [thousands(entry["payment"]), currency_suffix]
+	_payment.text = "Pago %s" % CurrencyFormat.format(int(entry["payment"]))
 	_fields[&"deadline"].text = "Entrega: %s" % entry["deadline"]
 	_fields[&"work"].text = "Trabajo: %s" % _work_text()
 	_fields[&"quality"].text = "Calidad esperada: %s" % _number(&"expected_quality")
