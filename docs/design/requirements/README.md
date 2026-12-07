@@ -37,7 +37,7 @@ Each requirement has an ID, a title, four fields, and zero or more `Resolution` 
 - **Source.** The GDD items that state the requirement. `§2.3` is a section. `Tabla 11` and `Figura 3` are a table and a figure. `A01` to `A42` are the resources of Tabla 24. `S01` to `S11` are the scenes of Tabla 25. `T01` to `T11` are the technical tests of Tabla 39.
 - **Description.** What the game or the team must do, with the values that the GDD gives.
 - **Acceptance.** An observable check. A check that starts with a `T` code or names Tabla 37 comes from the GDD. Every other check is derived from the description by this catalog and is not a GDD decision.
-- **Resolution.** One line per resolved question that affects the requirement, with a link to the question and a one-sentence summary. The line ends with "Provisional." when the resolution is a design decision that R5 has not signed. When a description says that the GDD does not define something, the linked resolution is the value to build. The full text in [16_resolved_questions.md](16_resolved_questions.md) governs when the summary leaves out a detail, and it also governs an `Acceptance` check that a resolution makes more precise.
+- **Resolution.** One line per resolved question that affects the requirement, with a link to the question and a one-sentence summary. All 52 catalog resolutions are signed by R5 in #144. When a description says that the GDD does not define something, the linked resolution is the value to build. The full text in [16_resolved_questions.md](16_resolved_questions.md) governs when the summary leaves out a detail, and it also governs an `Acceptance` check that a resolution makes more precise.
 
 ## Status values
 

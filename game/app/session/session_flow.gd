@@ -283,7 +283,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		if _view == View.PHONE and event.pressed:
 			_phone.scroll_feed(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
-		if _view in [View.WORLD, View.PHONE, View.WASTE_STATION]:
+		if _view in [View.PHONE, View.WASTE_STATION]:
 			get_viewport().set_input_as_handled()
 			return
 	if physical_displays and _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
@@ -295,21 +295,13 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if _view == View.WORLD and event is InputEventKey and event.physical_keycode == KEY_F and not event.echo and is_instance_valid(_viewmodel):
-		if event.pressed and _viewmodel.visible and not is_instance_valid(_placing_station):
-			var item: StringName = _viewmodel.get_equipped_item()
-			if physical_displays and item.begins_with("phone_"):
-				_physical_phone_item = item
-				_open_phone()
-			else:
-				_viewmodel.use_equipped(true)
-		elif not event.pressed:
-			_viewmodel.release_use()
+		_use_selected_item(event.pressed)
 		get_viewport().set_input_as_handled()
-	if _view == View.WORLD and event is InputEventMouseButton:
-		if event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			if hud.get_selected_quick_slot() == &"phone":
-				_open_phone()
-			get_viewport().set_input_as_handled()
+		return
+	if _view == View.WORLD and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		_use_selected_item(event.pressed)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"open_phone") and not event.is_echo():
 		if _view == View.WORLD:
 			_open_phone()
@@ -334,6 +326,25 @@ func _input(event: InputEvent) -> void:
 		_set_view(View.PAUSE)
 		get_tree().paused = true
 		get_viewport().set_input_as_handled()
+
+
+func _use_selected_item(pressed: bool) -> void:
+	if not pressed:
+		if is_instance_valid(_viewmodel):
+			_viewmodel.release_use()
+		return
+	if is_instance_valid(_placing_station):
+		return
+	if hud.get_selected_quick_slot() == &"phone":
+		_open_phone()
+		return
+	if is_instance_valid(_viewmodel) and _viewmodel.visible:
+		var item: StringName = _viewmodel.get_equipped_item()
+		if physical_displays and item.begins_with("phone_"):
+			_physical_phone_item = item
+			_open_phone()
+		else:
+			_viewmodel.use_equipped(true)
 
 
 func _prepare_new() -> void:

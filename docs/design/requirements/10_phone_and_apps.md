@@ -35,7 +35,7 @@ Phone offers appear as cards in client conversations. On day 1, the tutorial cli
 - Source: §2.3, §2.8, §3.2.1, §3.4, Tabla 30
 - Description: Crews shows messages and alerts about the team, the contracts, and the deadlines. It carries deadline warnings and meetings.
 - Acceptance: A contract close to its deadline produces a Crews alert.
-- Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The contracts screen and the personnel screen are views inside Crews. Provisional.
+- Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The contracts screen and the personnel screen are views inside Crews.
 
 ### APP-005 Each Crews notification raises stress
 
@@ -85,7 +85,7 @@ Phone offers appear as cards in client conversations. On day 1, the tutorial cli
 - Source: §2.8, §3.4, §4.5, Tabla 30, Figura 13, A39
 - Description: Stopify shows the available songs and plays the one that the player selects. The music is a local list included in the game: lo-fi, corporate, or ambient. The first catalog is the five AI-generated songs of the concept document, and it can grow according to licenses and availability.
 - Acceptance: The player selects and hears each available song with the network disabled.
-- Resolution [OQ-31](16_resolved_questions.md#oq-31-phone-and-vaper-levels): Each higher phone unlocks extra songs when the content exists. Provisional.
+- Resolution [OQ-31](16_resolved_questions.md#oq-31-phone-and-vaper-levels): Each higher phone unlocks extra songs when the content exists.
 
 ## Devices
 
@@ -95,7 +95,7 @@ Phone offers appear as cards in client conversations. On day 1, the tutorial cli
 - Source: §2.8, §3.4, §4.5
 - Description: A higher phone can recover more dopamina or unlock songs and appearances. The GDD does not list the phone levels or the unlocks of each.
 - Acceptance: The data files define each phone level with its dopamina factor and its unlocks, and buying a higher phone applies them.
-- Resolution [OQ-31](16_resolved_questions.md#oq-31-phone-and-vaper-levels): Three phone levels with ScrollTok dopamina x1.0, x1.5, and x2.0. Three vaper levels with +15, +25, and +40. Provisional.
+- Resolution [OQ-31](16_resolved_questions.md#oq-31-phone-and-vaper-levels): Three phone levels with ScrollTok dopamina x1.0, x1.5, and x2.0. Three vaper levels with +15, +25, and +40.
 
 ### APP-012 Upgrades never make a useless application useful
 
