@@ -60,9 +60,10 @@ enum State { IDLE, PLAYING, FINISHING }
 ## held does not skip it. # PROVISIONAL (R5)
 @export var min_seconds_before_advance: float = 0.6
 ## Holding Enter / Space this long skips the rest of the intro
-## (`intro_resignation`) at once. 0 disables it. Other stories keep one-beat
-## taps. # PROVISIONAL (R5)
-@export var hold_skip_seconds: float = 0.5
+## (`intro_resignation`) at once. The hint fills with a lighter color over the
+## same time. 0 disables it. Other stories keep one-beat taps.
+## # PROVISIONAL (R5)
+@export var hold_skip_seconds: float = 1.0
 ## Still camera, no strong flicker.
 @export var reduce_motion: bool = false:
 	set(value):
@@ -84,6 +85,12 @@ var _advance_held_for: float = 0.0
 @onready var _subtitle_panel: Control = %SubtitlePanel
 @onready var _subtitle: Label = %Subtitle
 @onready var _advance_hint: Control = %AdvanceHint
+@onready var _hold_clip: Control = get_node_or_null("%HoldClip")
+@onready var _hold_wipe: Control = get_node_or_null("%HoldWipe")
+@onready var _hold_fill: Panel = get_node_or_null("%HoldFill") as Panel
+@onready var _advance_label: Label = get_node_or_null("%AdvanceHint/LabelMargin/Label") as Label
+@onready var _dark_clip: Control = get_node_or_null("%DarkClip")
+@onready var _dark_label: Label = get_node_or_null("%LabelDark") as Label
 @onready var _fade: ColorRect = %Fade
 
 
@@ -92,6 +99,8 @@ func _ready() -> void:
 	_advance_hint.visible = allow_advance
 	_stage.reduce_motion = reduce_motion
 	_apply_interface_palette()
+	_style_hold_fill()
+	_set_hold_fill(0.0)
 
 
 ## The interface over the sets (subtitles, advance hint) takes its colors from the
@@ -289,6 +298,7 @@ func _tick_hold_skip(delta: float) -> void:
 	if hold_skip_seconds <= 0.0 or _playing_id != INTRO_CINEMATIC_ID:
 		return
 	_advance_held_for += delta
+	_set_hold_fill(_advance_held_for / hold_skip_seconds)
 	if _advance_held_for >= hold_skip_seconds:
 		_release_advance()
 		_finish()
@@ -297,6 +307,52 @@ func _tick_hold_skip(delta: float) -> void:
 func _release_advance() -> void:
 	_advance_down = false
 	_advance_held_for = 0.0
+	_set_hold_fill(0.0)
+
+
+## Width of the lighter fill across the whole advance hint, 0 to 1.
+func get_hold_fill_ratio() -> float:
+	if _hold_clip == null or _hold_wipe == null or _hold_clip.size.x <= 1.0:
+		return 0.0
+	return clampf(_hold_wipe.size.x / _hold_clip.size.x, 0.0, 1.0)
+
+
+func _style_hold_fill() -> void:
+	var source := _advance_hint.get_theme_stylebox(&"panel") as StyleBoxFlat
+	if source == null or _hold_fill == null:
+		return
+	var box := StyleBoxFlat.new()
+	var radius := maxi(source.get_corner_radius(CORNER_TOP_LEFT) - source.border_width_left, 0)
+	box.set_corner_radius_all(radius)
+	box.bg_color = EndingSequence.Palette.TEXT_MUTED
+	_hold_fill.add_theme_stylebox_override(&"panel", box)
+	if _dark_label != null:
+		_dark_label.add_theme_color_override(&"font_color", Color(source.bg_color.r, source.bg_color.g, source.bg_color.b))
+
+
+func _set_hold_fill(ratio: float) -> void:
+	if _hold_clip == null or _hold_wipe == null or _hold_fill == null:
+		return
+	var full := _hold_clip.size
+	var width := full.x * clampf(ratio, 0.0, 1.0)
+	_hold_wipe.position = Vector2.ZERO
+	_hold_wipe.size = Vector2(width, full.y)
+	_hold_fill.position = Vector2.ZERO
+	_hold_fill.size = full
+	_hold_wipe.visible = width >= 1.0
+	_sync_covered_text(width)
+
+
+func _sync_covered_text(fill_width: float) -> void:
+	if _dark_clip == null or _dark_label == null or _advance_label == null or _hold_clip == null:
+		return
+	_dark_label.text = _advance_label.text
+	_dark_label.position = Vector2.ZERO
+	_dark_label.size = _advance_label.size
+	var text_origin := _advance_label.global_position.x - _hold_clip.global_position.x
+	var covered := clampf(fill_width - text_origin, 0.0, _advance_label.size.x)
+	_dark_clip.position = Vector2.ZERO
+	_dark_clip.size = Vector2(covered, _advance_label.size.y)
 
 
 ## [set, shot] of subtitle `index` out of `count` (the last one takes the last shot).
