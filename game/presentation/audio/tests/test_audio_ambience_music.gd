@@ -29,9 +29,20 @@ func _initialize() -> void:
 	await _test_fades()
 	await _test_out_of_tree()
 	await _test_playground()
+	await _wait_for_audio_mix()
 	if _failures == 0:
 		print("PASS test_audio_ambience_music")
 	quit(1 if _failures > 0 else 0)
+
+
+func _wait_for_audio_mix() -> void:
+	var previous_time_to_mix := AudioServer.get_time_to_next_mix()
+	while true:
+		await process_frame
+		var time_to_mix := AudioServer.get_time_to_next_mix()
+		if time_to_mix > previous_time_to_mix:
+			return
+		previous_time_to_mix = time_to_mix
 
 
 func _make_director() -> Node:

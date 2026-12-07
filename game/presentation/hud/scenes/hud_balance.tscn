@@ -34,4 +34,4 @@ color = Color(0.298, 0.765, 0.353, 1)
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_font_sizes/font_size = 31
-text = "-- lucas"
+text = "-- lukas"

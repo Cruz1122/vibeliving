@@ -32,7 +32,7 @@ var _checks: Array[Control] = []
 
 
 ## [param entry]: {id, label, tool_level, free, occupant, pending_level}.
-## [param context]: {tools: [{level, name, price, locked, unlock_stage}], currency_suffix}.
+## [param context]: {tools: [{level, name, price, locked, unlock_stage}]}.
 func show_entry(entry: Dictionary, context: Dictionary) -> void:
 	if _label == null:
 		_build()
@@ -74,7 +74,7 @@ func _pending() -> int:
 
 
 func _price_text(level: int) -> String:
-	return "%s%s / 5 días" % [Style.thousands(Style.TOOL_PRICES[level]), _context.get("currency_suffix", "")]
+	return "%s / 5 días" % CurrencyFormat.format(Style.TOOL_PRICES[level])
 
 
 func _refresh() -> void:

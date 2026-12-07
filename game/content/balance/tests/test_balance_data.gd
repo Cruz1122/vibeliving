@@ -214,7 +214,8 @@ func _test_shop_items(shop_items: Array[ShopItemData], computers: Array[Computer
 			decoration_count += 1
 			_check(item.price >= 30 and item.price <= 200, "decoration price within 30..200: %s" % item.id)
 
-	_check(d2_count >= 3, "D2 catalog has at least 3 consumables")
+	_check(d2_count == 2, "D2 catalog has 2 consumables (papas and speedmin), got %d" % d2_count)
+	_check(not by_id.has(&"human"), "retired Human consumable is absent from D2 shop catalog")
 	_check(ntronix_stages.get(&"freelancer", 0) > 0, "Ntronix has freelancer items")
 	_check(ntronix_stages.get(&"startup", 0) > 0, "Ntronix unlocks additional items at startup (WLD-014/WLD-018)")
 	_check(ntronix_stages.get(&"enterprise", 0) > 0, "Ntronix unlocks additional items at enterprise (WLD-014/WLD-018)")
@@ -223,7 +224,6 @@ func _test_shop_items(shop_items: Array[ShopItemData], computers: Array[Computer
 	var expected_prices: Dictionary = {
 		&"papas": 15,
 		&"speedmin": 40,
-		&"human": 60,
 		&"escritorio": 120,
 		&"silla": 40,
 		&"mesa_reuniones": 300,

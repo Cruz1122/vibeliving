@@ -4,6 +4,8 @@ const INTRO: ContractData = preload("res://game/content/contracts/freelancer/int
 const CHARACTERS: CharactersCatalogData = preload("res://game/content/characters/characters_catalog.tres")
 const LAPTOP: ComputerTierData = preload("res://game/content/balance/computers/computer_tier_1_basic_laptop.tres")
 const STREAK: StreakConfigData = preload("res://game/content/balance/leisure/streak_config.tres")
+const PHRASES: AserradorPhraseBankData = preload("res://game/content/aserrador/aserrador_phrases.tres")
+const VOCABULARY: DifficultyVocabularyTableData = preload("res://game/content/aserrador/difficulty_vocabulary_table.tres")
 const STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise"]
 const TOOLS: Array[ToolTierData] = [
 	preload("res://game/content/balance/tools/tool_tier_0_contingency.tres"),
@@ -74,6 +76,27 @@ func offer_definition(data: ContractData) -> Dictionary:
 	}
 
 
+func acquisition_lines(difficulty: int) -> Array[Dictionary]:
+	var band: DifficultyVocabularyTierData = null
+	for tier: DifficultyVocabularyTierData in VOCABULARY.tiers:
+		if tier.contract_difficulty == difficulty:
+			band = tier
+			break
+	var lines: Array[Dictionary] = []
+	if band == null:
+		push_warning("SessionContent: no vocabulary band for difficulty %d" % difficulty)
+		return lines
+	for phrase: AserradorPhraseData in PHRASES.phrases:
+		if phrase.meeting_subcontext != &"acquisition":
+			continue
+		if phrase.vocabulary_level < band.min_vocabulary_level or phrase.vocabulary_level > band.max_vocabulary_level:
+			continue
+		if phrase.word_length < band.min_word_length or phrase.word_length > band.max_word_length:
+			continue
+		lines.append({"speaker": phrase.speaker, "text": phrase.text, "word": phrase.keyword, "blurt": phrase.blurt})
+	return lines
+
+
 func vibecoding_config() -> Dictionary:
 	var factors: Dictionary[StringName, float] = {}
 	for tool: ToolTierData in TOOLS:
@@ -111,3 +134,17 @@ func shop_catalog() -> Array[ShopItemData]:
 		if file.ends_with(".tres"):
 			items.append(load(directory + file) as ShopItemData)
 	return items
+
+
+func phone_tiers() -> Array[PhoneTierData]:
+	var tiers: Array[PhoneTierData] = []
+	var directory := "res://game/content/balance/leisure/phones/"
+	var files := ResourceLoader.list_directory(directory)
+	files.sort()
+	for file: String in files:
+		if file.ends_with(".tres"):
+			var tier := load(directory + file) as PhoneTierData
+			if tier != null:
+				tiers.append(tier)
+	tiers.sort_custom(func(a: PhoneTierData, b: PhoneTierData) -> bool: return a.level < b.level)
+	return tiers

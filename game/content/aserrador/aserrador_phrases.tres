@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="AserradorPhraseBankData" load_steps=21 format=3]
+[gd_resource type="Resource" script_class="AserradorPhraseBankData" load_steps=45 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/aserrador/aserrador_phrase_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/aserrador/aserrador_phrase_data.gd" id="2_phrase"]
@@ -34,9 +34,9 @@ word_length = 6
 vocabulary_level = 1
 affected_condition = &"price"
 favorable_delta = 180.0
-favorable_effect_label = "+180 lucas al precio del contrato sin trabajo extra"
+favorable_effect_label = "+180 lukas al precio del contrato sin trabajo extra"
 unfavorable_delta = -180.0
-unfavorable_effect_label = "-180 lucas efectivas por asumir alcance extra sin cobro"
+unfavorable_effect_label = "-180 lukas efectivas por asumir alcance extra sin cobro"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_03"]
@@ -59,20 +59,20 @@ is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_04"]
 script = ExtResource("2_phrase")
-id = &"acq_04_fecha_calendario"
+id = &"acq_04_sellos_burocracia"
 meeting_type = &"project_meeting"
 meeting_subcontext = &"acquisition"
-speaker = "Socio Mayoritario"
-text = "Para no correr a última hora, dejemos la fecha de entrega marcada en el"
-keyword = "calendario"
-blurt = "¡Servilleta del almuerzo!"
+speaker = "Vicepresidente Administrativo"
+text = "Cinco formularios y tres sellos solo para aprobar un botón; firmemos hoy para saltarnos toda esa"
+keyword = "burocracia"
+blurt = "¡Helado de menta!"
 word_length = 10
-vocabulary_level = 5
+vocabulary_level = 3
 affected_condition = &"deadline"
-favorable_delta = 10.0
-favorable_effect_label = "+10 horas de margen en el plazo"
-unfavorable_delta = -10.0
-unfavorable_effect_label = "-10 horas en el plazo de entrega"
+favorable_delta = 12.0
+favorable_effect_label = "+12 horas al saltarse trámites y sellos innecesarios"
+unfavorable_delta = -12.0
+unfavorable_effect_label = "-12 horas perdidas entre formularios y comités"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_acq_05"]
@@ -93,6 +93,96 @@ unfavorable_delta = -6.0
 unfavorable_effect_label = "-6 puntos de calidad del proyecto"
 is_provisional = true
 
+[sub_resource type="Resource" id="Resource_acq_06"]
+script = ExtResource("2_phrase")
+id = &"acq_06_acotar_alcance"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Cliente"
+text = "Antes de fijar el precio, pongamos por escrito el"
+keyword = "alcance"
+blurt = "¡Menú del almuerzo!"
+word_length = 7
+vocabulary_level = 3
+affected_condition = &"work_units"
+favorable_delta = -25.0
+favorable_effect_label = "-25 unidades de trabajo al acotar el alcance"
+unfavorable_delta = 25.0
+unfavorable_effect_label = "+25 unidades de trabajo por alcance ambiguo"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_07"]
+script = ExtResource("2_phrase")
+id = &"acq_07_cierre_firma"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Cliente"
+text = "El encargo queda en firme solo cuando usted estampa la"
+keyword = "firma"
+blurt = "¡Cometa de papel!"
+word_length = 5
+vocabulary_level = 1
+affected_condition = &"deadline"
+favorable_delta = 8.0
+favorable_effect_label = "+8 horas de plazo al cerrar la firma a tiempo"
+unfavorable_delta = -8.0
+unfavorable_effect_label = "-8 horas de plazo por retrasar la firma"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_08"]
+script = ExtResource("2_phrase")
+id = &"acq_08_software_licencia"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Asesora Jurídica"
+text = "No podemos entregar el tablero usando programas piratas; cada computador debe tener su propia"
+keyword = "licencia"
+blurt = "¡Calcomanía brillante!"
+word_length = 8
+vocabulary_level = 2
+affected_condition = &"price"
+favorable_delta = 220.0
+favorable_effect_label = "+220 lukas para cubrir licencias oficiales"
+unfavorable_delta = -220.0
+unfavorable_effect_label = "-220 lukas asumidas por licencias sin presupuestar"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_09"]
+script = ExtResource("2_phrase")
+id = &"acq_09_fallo_garantia"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Gerente de Servicio"
+text = "Si el tablero llega a fallar durante el primer mes, lo cubrimos sin costo extra porque tiene"
+keyword = "garantía"
+blurt = "¡Sombrero de mago!"
+word_length = 8
+vocabulary_level = 2
+affected_condition = &"quality"
+favorable_delta = 8.0
+favorable_effect_label = "+8 puntos de calidad al pactar la garantía del primer mes"
+unfavorable_delta = -8.0
+unfavorable_effect_label = "-8 puntos de calidad por entregar sin garantía"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_10"]
+script = ExtResource("2_phrase")
+id = &"acq_10_cuentas_auditoria"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Socio de Cumplimiento"
+text = "Antes de cerrar el año fiscal, una firma contable externa someterá nuestras cuentas a una estricta"
+keyword = "auditoría"
+blurt = "¡Concurso de disfraces!"
+word_length = 9
+vocabulary_level = 3
+affected_condition = &"quality"
+favorable_delta = 9.0
+favorable_effect_label = "+9 puntos de calidad al aprobar la auditoría externa"
+unfavorable_delta = -9.0
+unfavorable_effect_label = "-9 puntos de calidad por tropiezos en la auditoría"
+is_provisional = true
+
 [sub_resource type="Resource" id="Resource_rec_01"]
 script = ExtResource("2_phrase")
 id = &"rec_01_pedir_disculpa"
@@ -103,7 +193,7 @@ text = "Sabemos que llegamos tarde con el tablero y lo primero es pedirles una"
 keyword = "disculpa"
 blurt = "¡Propina por el susto!"
 word_length = 8
-vocabulary_level = 3
+vocabulary_level = 2
 affected_condition = &"quality"
 favorable_delta = 5.0
 favorable_effect_label = "+5 puntos de calidad percibida"
@@ -157,12 +247,12 @@ text = "Entregamos el tablero corregido hoy mismo para honrar cada cláusula del
 keyword = "contrato"
 blurt = "¡Horóscopo del martes!"
 word_length = 8
-vocabulary_level = 4
+vocabulary_level = 3
 affected_condition = &"price"
 favorable_delta = 200.0
-favorable_effect_label = "+200 lucas rescatadas del pago original"
+favorable_effect_label = "+200 lukas rescatadas del pago original"
 unfavorable_delta = -200.0
-unfavorable_effect_label = "-200 lucas descontadas por penalidad"
+unfavorable_effect_label = "-200 lukas descontadas por penalidad"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_rec_05"]
@@ -175,7 +265,7 @@ text = "Identificamos la causa del atraso en el servidor y ya aplicamos la"
 keyword = "solución"
 blurt = "¡Cinta aislante negra!"
 word_length = 8
-vocabulary_level = 4
+vocabulary_level = 3
 affected_condition = &"work_units"
 favorable_delta = -40.0
 favorable_effect_label = "-40 unidades de retrabajo evitadas"
@@ -211,7 +301,7 @@ text = "Primero publicamos la v1 estable y dejamos esos botones extra para la pr
 keyword = "versión"
 blurt = "¡Reencarnación cósmica!"
 word_length = 7
-vocabulary_level = 3
+vocabulary_level = 2
 affected_condition = &"work_units"
 favorable_delta = -45.0
 favorable_effect_label = "-45 unidades al diferir funciones secundarias"
@@ -229,7 +319,7 @@ text = "Un buen dashboard entra por los ojos: los ejes y barras deben leerse bie
 keyword = "gráfica"
 blurt = "¡Servilleta arrugada!"
 word_length = 7
-vocabulary_level = 4
+vocabulary_level = 2
 affected_condition = &"quality"
 favorable_delta = 7.0
 favorable_effect_label = "+7 puntos de calidad por alcance enfocado"
@@ -247,12 +337,12 @@ text = "El ajuste de requisitos se aprueba hoy mismo si sumamos el recargo a la"
 keyword = "factura"
 blurt = "¡Lista de mercado!"
 word_length = 7
-vocabulary_level = 3
+vocabulary_level = 2
 affected_condition = &"price"
 favorable_delta = 240.0
-favorable_effect_label = "+240 lucas adicionales por el cambio de alcance"
+favorable_effect_label = "+240 lukas adicionales por el cambio de alcance"
 unfavorable_delta = -160.0
-unfavorable_effect_label = "-160 lucas por asumir el cambio sin recargo"
+unfavorable_effect_label = "-160 lukas por asumir el cambio sin recargo"
 is_provisional = true
 
 [sub_resource type="Resource" id="Resource_day_01"]
@@ -319,7 +409,7 @@ text = "Antes de enviar el tablero al cliente, todo cambio pasa por una"
 keyword = "revisión"
 blurt = "¡Rifa con los ojos cerrados!"
 word_length = 8
-vocabulary_level = 5
+vocabulary_level = 3
 affected_condition = &"quality"
 favorable_delta = 7.0
 favorable_effect_label = "+7 puntos de calidad por revisión técnica"
@@ -327,7 +417,349 @@ unfavorable_delta = -7.0
 unfavorable_effect_label = "-7 puntos de calidad por errores sin revisar"
 is_provisional = true
 
+[sub_resource type="Resource" id="Resource_acq_11"]
+script = ExtResource("2_phrase")
+id = &"acq_11_publicado_servidor"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Administradora de Sala"
+text = "Contratamos alojamiento dedicado y el tablero queda publicado en un"
+keyword = "servidor"
+blurt = "¡Colchón inflable!"
+word_length = 8
+vocabulary_level = 2
+affected_condition = &"price"
+favorable_delta = 200.0
+favorable_effect_label = "+200 lukas para el alojamiento donde queda publicado el tablero"
+unfavorable_delta = -200.0
+unfavorable_effect_label = "-200 lukas por dejar ese alojamiento fuera del precio"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_12"]
+script = ExtResource("2_phrase")
+id = &"acq_12_probar_prototipo"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Líder de Diseño"
+text = "Esto todavía no es el producto final sino una maqueta navegable, un primer"
+keyword = "prototipo"
+blurt = "¡Sándwich de mermelada!"
+word_length = 9
+vocabulary_level = 2
+affected_condition = &"work_units"
+favorable_delta = -30.0
+favorable_effect_label = "-30 unidades al dejar el tablero entero para después de la prueba"
+unfavorable_delta = 30.0
+unfavorable_effect_label = "+30 unidades por comprometernos al tablero entero de una vez"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_13"]
+script = ExtResource("2_phrase")
+id = &"acq_13_cargo_presupuesto"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Tesorera del Proyecto"
+text = "Si sumamos más gráficas sin cobrarlas, este mes nos salimos del"
+keyword = "presupuesto"
+blurt = "¡Alcancía del cerdito!"
+word_length = 11
+vocabulary_level = 3
+affected_condition = &"price"
+favorable_delta = 220.0
+favorable_effect_label = "+220 lukas para no salirse del presupuesto"
+unfavorable_delta = -220.0
+unfavorable_effect_label = "-220 lukas por pasarse del presupuesto sin cobro"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_14"]
+script = ExtResource("2_phrase")
+id = &"acq_14_modulos_arquitectura"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Líder Técnico"
+text = "Los botones se cambian después; hoy el comité técnico tiene que aprobar el diagrama de"
+keyword = "arquitectura"
+blurt = "¡Receta de la abuela!"
+word_length = 12
+vocabulary_level = 3
+affected_condition = &"work_units"
+favorable_delta = -35.0
+favorable_effect_label = "-35 unidades al dejar las piezas definidas antes de pintar"
+unfavorable_delta = 35.0
+unfavorable_effect_label = "+35 unidades de retrabajo por pintar sin las piezas definidas"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_15"]
+script = ExtResource("2_phrase")
+id = &"acq_15_nomina_integracion"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Responsable de Nómina"
+text = "El cliente no quiere exportar archivos a mano; nos paga por conectar su nómina en una sola"
+keyword = "integración"
+blurt = "¡Flan de vainilla!"
+word_length = 11
+vocabulary_level = 3
+affected_condition = &"work_units"
+favorable_delta = -40.0
+favorable_effect_label = "-40 unidades al evitar copiar las cifras de nómina a mano"
+unfavorable_delta = 40.0
+unfavorable_effect_label = "+40 unidades por seguir copiando las cifras de nómina a mano"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_16"]
+script = ExtResource("2_phrase")
+id = &"acq_16_origen_trazabilidad"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Analista del Anexo"
+text = "Para auditar cualquier cifra desde la factura hasta la gráfica, el banco exige una completa"
+keyword = "trazabilidad"
+blurt = "¡Calcetín desparejado!"
+word_length = 12
+vocabulary_level = 4
+affected_condition = &"quality"
+favorable_delta = 9.0
+favorable_effect_label = "+9 puntos de calidad al poder seguir cada cifra hasta su origen"
+unfavorable_delta = -9.0
+unfavorable_effect_label = "-9 puntos de calidad si una cifra no se puede rastrear"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_17"]
+script = ExtResource("2_phrase")
+id = &"acq_17_lunes_automatizacion"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Coordinador de Procesos"
+text = "Cero clics repetitivos a mano cada lunes: el contrato incluye scripts propios para esa"
+keyword = "automatización"
+blurt = "¡Ardilla entrenada!"
+word_length = 14
+vocabulary_level = 4
+affected_condition = &"work_units"
+favorable_delta = -45.0
+favorable_effect_label = "-45 unidades al eliminar la copia manual de los lunes"
+unfavorable_delta = 45.0
+unfavorable_effect_label = "+45 unidades si la copia de los lunes sigue siendo manual"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_18"]
+script = ExtResource("2_phrase")
+id = &"acq_18_dibujos_implementacion"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Patrocinadora Técnica"
+text = "El diseño ya se aprobó sin más vueltas; ahora ejecutemos por fases toda la"
+keyword = "implementación"
+blurt = "¡Mesa de pícnic!"
+word_length = 14
+vocabulary_level = 4
+affected_condition = &"price"
+favorable_delta = 240.0
+favorable_effect_label = "+240 lukas por la etapa que sigue a los dibujos firmados"
+unfavorable_delta = -240.0
+unfavorable_effect_label = "-240 lukas por construir esa etapa sin cobrarla"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_19"]
+script = ExtResource("2_phrase")
+id = &"acq_19_partida_infraestructura"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Responsable de Plataforma"
+text = "El software puede correr impecable, pero si se caen los cables, la nube y las máquinas falla toda la"
+keyword = "infraestructura"
+blurt = "¡Tendedero de ropa!"
+word_length = 15
+vocabulary_level = 4
+affected_condition = &"price"
+favorable_delta = 260.0
+favorable_effect_label = "+260 lukas de la partida de máquinas, red y respaldos"
+unfavorable_delta = -260.0
+unfavorable_effect_label = "-260 lukas por incluir máquinas y red sin cobrarlas"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_20"]
+script = ExtResource("2_phrase")
+id = &"acq_20_clausula_confidencialidad"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Abogada Corporativa"
+text = "Antes de ver las cifras secretas de salarios del banco, todos en esta mesa firman un acuerdo de"
+keyword = "confidencialidad"
+blurt = "¡Globos de colores!"
+word_length = 16
+vocabulary_level = 5
+affected_condition = &"quality"
+favorable_delta = 10.0
+favorable_effect_label = "+10 puntos de calidad al proteger los salarios del tablero"
+unfavorable_delta = -10.0
+unfavorable_effect_label = "-10 puntos de calidad si los salarios quedan a la vista"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_21"]
+script = ExtResource("2_phrase")
+id = &"acq_21_cohete_sobreingenieria"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Director de Producto"
+text = "Solo pedimos tres gráficas sencillas, no un cohete con diez microservicios; evitemos caer en la"
+keyword = "sobreingeniería"
+blurt = "¡Helado de mango!"
+word_length = 15
+vocabulary_level = 5
+affected_condition = &"work_units"
+favorable_delta = -50.0
+favorable_effect_label = "-50 unidades al evitar sobreingeniería innecesaria"
+unfavorable_delta = 50.0
+unfavorable_effect_label = "+50 unidades por caer en sobreingeniería"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_22"]
+script = ExtResource("2_phrase")
+id = &"acq_22_filiales_descentralizacion"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Directora de Filiales"
+text = "La casa matriz ya no quiere centralizar todos los servidores en una sola oficina; la junta aprobó la"
+keyword = "descentralización"
+blurt = "¡Torta de chocolate!"
+word_length = 17
+vocabulary_level = 5
+affected_condition = &"price"
+favorable_delta = 240.0
+favorable_effect_label = "+240 lukas por operar una copia del tablero en cada filial"
+unfavorable_delta = -240.0
+unfavorable_effect_label = "-240 lukas por dejar esas copias fuera del precio"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_acq_23"]
+script = ExtResource("2_phrase")
+id = &"acq_23_paises_internacionalizacion"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"acquisition"
+speaker = "Directora Regional"
+text = "La empresa deja de operar solo en el mercado local: este tablero inaugura nuestra expansión y"
+keyword = "internacionalización"
+blurt = "¡Piñata de papel!"
+word_length = 20
+vocabulary_level = 5
+affected_condition = &"price"
+favorable_delta = 280.0
+favorable_effect_label = "+280 lukas por llevar el tablero a seis países, más allá de los rótulos"
+unfavorable_delta = -280.0
+unfavorable_effect_label = "-280 lukas por absorber seis países sin cobrarlos"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_rec_06"]
+script = ExtResource("2_phrase")
+id = &"rec_06_semana_estabilizacion"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"recovery"
+speaker = "Responsable de Incidencias"
+text = "El sistema ya volvió a encender, pero sigue inestable; antes de sumar funciones toca una fase de"
+keyword = "estabilización"
+blurt = "¡Yoga en la oficina!"
+word_length = 14
+vocabulary_level = 4
+affected_condition = &"quality"
+favorable_delta = 8.0
+favorable_effect_label = "+8 puntos de calidad al completar la fase de estabilización"
+unfavorable_delta = -8.0
+unfavorable_effect_label = "-8 puntos de calidad por saltar la estabilización"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_rec_07"]
+script = ExtResource("2_phrase")
+id = &"rec_07_rearmar_reestructuracion"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"recovery"
+speaker = "Presidenta del Comité"
+text = "Organizar mejor las reuniones ya no alcanza para salvar el proyecto; el comité decretó una profunda"
+keyword = "reestructuración"
+blurt = "¡Sopa de fideos!"
+word_length = 16
+vocabulary_level = 5
+affected_condition = &"deadline"
+favorable_delta = 20.0
+favorable_effect_label = "+20 horas al cambiar a la vez el equipo, el alcance y las fechas"
+unfavorable_delta = -14.0
+unfavorable_effect_label = "-14 horas si el atraso sigue con el mismo plan"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_chg_05"]
+script = ExtResource("2_phrase")
+id = &"chg_05_areas_personalizacion"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"scope_change"
+speaker = "Jefa de Cuentas Clave"
+text = "Adaptar las métricas viene incluido, pero poner los colores, filtros y logos propios de cada gerente se cobra como"
+keyword = "personalización"
+blurt = "¡Gorro de cumpleaños!"
+word_length = 15
+vocabulary_level = 4
+affected_condition = &"price"
+favorable_delta = 240.0
+favorable_effect_label = "+240 lukas de recargo por colores, filtros y logos de cada área"
+unfavorable_delta = -160.0
+unfavorable_effect_label = "-160 lukas por absorber colores y logos sin recargo"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_chg_06"]
+script = ExtResource("2_phrase")
+id = &"chg_06_hitos_replanificacion"
+meeting_type = &"project_meeting"
+meeting_subcontext = &"scope_change"
+speaker = "Líder de Entregas"
+text = "No basta con reprogramar una entrega suelta; mover todos los hitos y recursos exige una"
+keyword = "replanificación"
+blurt = "¡Siesta de tres horas!"
+word_length = 15
+vocabulary_level = 5
+affected_condition = &"deadline"
+favorable_delta = 18.0
+favorable_effect_label = "+18 horas al rehacer hitos y dependencias, no solo la fecha"
+unfavorable_delta = -12.0
+unfavorable_effect_label = "-12 horas por mover la fecha sin rehacer el resto"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_day_05"]
+script = ExtResource("2_phrase")
+id = &"day_05_ejes_documentacion"
+meeting_type = &"daily"
+meeting_subcontext = &"daily"
+speaker = "Desarrolladora de Guardia"
+text = "Para que cualquier desarrollador nuevo entienda la API sin adivinar, actualicemos hoy toda la"
+keyword = "documentación"
+blurt = "¡Cuchara de palo!"
+word_length = 13
+vocabulary_level = 4
+affected_condition = &"quality"
+favorable_delta = 6.0
+favorable_effect_label = "+6 puntos de calidad al dejar el cambio escrito fuera del chat"
+unfavorable_delta = -6.0
+unfavorable_effect_label = "-6 puntos de calidad si el cambio se queda solo en el chat"
+is_provisional = true
+
+[sub_resource type="Resource" id="Resource_day_06"]
+script = ExtResource("2_phrase")
+id = &"day_06_modulo_refactorizacion"
+meeting_type = &"daily"
+meeting_subcontext = &"daily"
+speaker = "Desarrolladora Senior"
+text = "Ese módulo todavía funciona, pero el código quedó tan enredado que sin cambiar lo que hace necesita una urgente"
+keyword = "refactorización"
+blurt = "¡Mandarina con pepitas!"
+word_length = 15
+vocabulary_level = 5
+affected_condition = &"quality"
+favorable_delta = 6.0
+favorable_effect_label = "+6 puntos de calidad al acordar la refactorización del módulo"
+unfavorable_delta = -6.0
+unfavorable_effect_label = "-6 puntos de calidad por dejar el código enredado"
+is_provisional = true
+
 [resource]
 script = ExtResource("1_bank")
-phrases = Array[ExtResource("2_phrase")]([SubResource("Resource_acq_01"), SubResource("Resource_acq_02"), SubResource("Resource_acq_03"), SubResource("Resource_acq_04"), SubResource("Resource_acq_05"), SubResource("Resource_rec_01"), SubResource("Resource_rec_02"), SubResource("Resource_rec_03"), SubResource("Resource_rec_04"), SubResource("Resource_rec_05"), SubResource("Resource_chg_01"), SubResource("Resource_chg_02"), SubResource("Resource_chg_03"), SubResource("Resource_chg_04"), SubResource("Resource_day_01"), SubResource("Resource_day_02"), SubResource("Resource_day_03"), SubResource("Resource_day_04")])
+phrases = Array[ExtResource("2_phrase")]([SubResource("Resource_acq_01"), SubResource("Resource_acq_02"), SubResource("Resource_acq_03"), SubResource("Resource_acq_04"), SubResource("Resource_acq_05"), SubResource("Resource_acq_06"), SubResource("Resource_acq_07"), SubResource("Resource_acq_08"), SubResource("Resource_acq_09"), SubResource("Resource_acq_10"), SubResource("Resource_rec_01"), SubResource("Resource_rec_02"), SubResource("Resource_rec_03"), SubResource("Resource_rec_04"), SubResource("Resource_rec_05"), SubResource("Resource_chg_01"), SubResource("Resource_chg_02"), SubResource("Resource_chg_03"), SubResource("Resource_chg_04"), SubResource("Resource_day_01"), SubResource("Resource_day_02"), SubResource("Resource_day_03"), SubResource("Resource_day_04"), SubResource("Resource_acq_11"), SubResource("Resource_acq_12"), SubResource("Resource_acq_13"), SubResource("Resource_acq_14"), SubResource("Resource_acq_15"), SubResource("Resource_acq_16"), SubResource("Resource_acq_17"), SubResource("Resource_acq_18"), SubResource("Resource_acq_19"), SubResource("Resource_acq_20"), SubResource("Resource_acq_21"), SubResource("Resource_acq_22"), SubResource("Resource_acq_23"), SubResource("Resource_rec_06"), SubResource("Resource_rec_07"), SubResource("Resource_chg_05"), SubResource("Resource_chg_06"), SubResource("Resource_day_05"), SubResource("Resource_day_06")])
 is_provisional = true

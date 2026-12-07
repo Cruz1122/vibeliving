@@ -89,7 +89,7 @@ func set_assets(assets: Array[Dictionary]) -> void:
 
 ## Shows the balance. It can be negative.
 func set_balance(balance: int) -> void:
-	_balance_text = ShopRow.format_lucas(balance)
+	_balance_text = CurrencyFormat.format(balance)
 	if is_node_ready():
 		_balance.text = _balance_text
 

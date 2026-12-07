@@ -187,7 +187,7 @@ func _refresh() -> void:
 	var project_label: String = _state.get("project_label", "")
 	_info[&"project"].text = "Proyecto: %s" % ("Sin proyecto" if project_id == &"" else (project_label if not project_label.is_empty() else DASH))
 	var salary: Variant = _state.get("salary", null)
-	_info[&"salary"].text = "Salario: %s" % (("%s lucas%s" % [_thousands(int(salary)), salary_period]) if (salary is int or salary is float) else DASH)
+	_info[&"salary"].text = "Salario: %s" % (("%s%s" % [CurrencyFormat.format(int(salary)), salary_period]) if (salary is int or salary is float) else DASH)
 	var effect: Variant = _state.get("quality_effect", null)
 	var effect_text: String = DASH
 	if effect is int or effect is float:
@@ -445,15 +445,6 @@ func _text_label(text: String, font_size: int, color: Color, bold: bool) -> Labe
 
 func _text(table: Dictionary, key: StringName) -> String:
 	return DASH if key == &"" else table.get(key, String(key))
-
-
-static func _thousands(value: int) -> String:
-	var digits: String = str(absi(value))
-	var out: String = ""
-	while digits.length() > 3:
-		out = "." + digits.right(3) + out
-		digits = digits.left(digits.length() - 3)
-	return ("−" if value < 0 else "") + digits + out
 
 
 func _focus_later(control: Variant) -> void:

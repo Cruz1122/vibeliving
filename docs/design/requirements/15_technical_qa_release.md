@@ -75,7 +75,7 @@ This file lists the non-gameplay requirements: platform, architecture, technical
 - Source: §7, §7.1, Tabla 38, Tabla 40
 - Description: The recommended integration order has four steps. First: start, contract, delivery, and rest. Second: ascents, employees, and tools. Third: wellbeing, applications, narrative, and ending. Fourth: tests, exports, and variety of content. The team integrates the loops and the narrative ending early, before polishing variety. The proposed split of 30 person-hours is 6 for R1, 8 for R2, 6 for R3, 6 for R4, and 4 for R5, and each figure doubles in the 60-hour case. The split is a planning limit and not a reliable estimate.
 - Acceptance: The first integrated build plays step one end to end before work on step three starts.
-- Resolution [OQ-48](16_resolved_questions.md#oq-48-scope-under-schedule-risk): The goal stays the whole game. If the date cannot be met, the core loop, both stage purchases, employees, tools, and the ending stay, and optional systems are cut in a fixed order. Provisional.
+- Resolution [OQ-48](16_resolved_questions.md#oq-48-scope-under-schedule-risk): The goal stays the whole game. If the date cannot be met, the core loop, both stage purchases, employees, tools, and the ending stay, and optional systems are cut in a fixed order.
 
 ### TEC-011 Measured response, stability, and save coherence
 
@@ -186,7 +186,7 @@ This file lists the non-gameplay requirements: platform, architecture, technical
 - Source: §1.7, Tabla 6, §7, §7.2, Tabla 43
 - Description: The declared goal is to implement the whole game for the academic delivery. The tentative delivery date is December 4, 2026. The estimated time is 30 person-hours, with a possible extension to 60. The GDD approves no reduced MVP. No function counts as implemented without verification. Public release can happen after the delivery.
 - Acceptance: The delivery report separates verified functions from designed functions.
-- Resolution [OQ-48](16_resolved_questions.md#oq-48-scope-under-schedule-risk): The goal stays the whole game. If the date cannot be met, the core loop, both stage purchases, employees, tools, and the ending stay, and optional systems are cut in a fixed order. Provisional.
+- Resolution [OQ-48](16_resolved_questions.md#oq-48-scope-under-schedule-risk): The goal stays the whole game. If the date cannot be met, the core loop, both stage purchases, employees, tools, and the ending stay, and optional systems are cut in a fixed order.
 
 ### REL-009 Out of scope
 

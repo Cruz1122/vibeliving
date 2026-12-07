@@ -80,14 +80,14 @@ static func tool_name(level: int) -> String:
 	return "%s · %s" % [TOOL_NUMERALS[level], TOOL_NAMES[level]]
 
 
-## A policy value with its unit ("2.000 lucas", "3 días", "hasta 3", "1 estación").
+## A policy value with its unit ("2 palos", "3 días", "hasta 3", "1 estación").
 ## [param value] < 0 means it did not arrive.
-static func policy_value(policy: StringName, value: int, currency_suffix: String) -> String:
+static func policy_value(policy: StringName, value: int) -> String:
 	if value < 0:
 		return DASH
 	match policy:
 		&"min_profit":
-			return "%s%s" % [thousands(value), currency_suffix]
+			return CurrencyFormat.format(value)
 		&"viable_deadline":
 			return "%d %s" % [value, "día" if value == 1 else "días"]
 		&"max_difficulty":

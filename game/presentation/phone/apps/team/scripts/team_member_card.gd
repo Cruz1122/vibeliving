@@ -46,7 +46,7 @@ var _keep: Button
 
 
 ## [param entry]: the phone's candidate or employee dictionary (see get_team()).
-## [param context]: {projects: [{id, label}], can_hire, currency_suffix, salary_period,
+## [param context]: {projects: [{id, label}], can_hire, salary_period,
 ## attribute_scale}.
 func show_entry(kind: StringName, entry: Dictionary, context: Dictionary) -> void:
 	_entry = entry.duplicate()
@@ -57,7 +57,7 @@ func show_entry(kind: StringName, entry: Dictionary, context: Dictionary) -> voi
 	_name.text = entry.get("name", Style.DASH)
 	_role.text = "%s · %s" % [Style.text_or_dash(Style.ROLE_TEXT, entry.get("role", &"")), Style.text_or_dash(Style.LEVEL_TEXT, entry.get("level", &""))]
 	var salary: int = entry.get("salary", -1)
-	_salary.text = "Salario: %s" % (Style.DASH if salary < 0 else "%s%s%s" % [Style.thousands(salary), context.get("currency_suffix", ""), context.get("salary_period", "")])
+	_salary.text = "Salario: %s" % (Style.DASH if salary < 0 else "%s%s" % [CurrencyFormat.format(salary), context.get("salary_period", "")])
 	var values: Dictionary = entry.get("attributes", {})
 	for attribute in Style.ATTRIBUTES:
 		var value: int = values.get(attribute, -1)

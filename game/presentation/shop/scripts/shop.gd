@@ -216,7 +216,7 @@ func _refresh_prompt() -> void:
 	if showing:
 		var state: StringName = get_prompt_state()
 		_name.text = _titles[_prompt_id]
-		_price.text = ShopRow.format_amount(_prompt_entry["price"])  # the "$" badge says it is money
+		_price.text = CurrencyFormat.format(_prompt_entry["price"])
 		# A locked item writes no line (team review of 2/12): only its button is dimmed.
 		_status.visible = state == STATE_INSUFFICIENT
 		_status.text = "Saldo insuficiente"
