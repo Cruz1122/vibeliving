@@ -1,7 +1,9 @@
 # Audio (R4) · `game/presentation/audio/`
 
-Sonidos de interfaz, vibecoding, avatar y El Aserrador (#185, #25); ambiente por lugar y etapa, música y Stopify (#186); voces estilizadas con subtítulos (#187). Todo el audio lo
-sintetiza `assets_src/make_sounds.py` (sin muestras externas); origen y licencia en
+Sonidos de interfaz, vibecoding, avatar y El Aserrador (#185, #25); ambiente por lugar y
+etapa, música y Stopify (#186); voces estilizadas con subtítulos (#187). El audio propio lo
+sintetiza `assets_src/make_sounds.py`; los SFX vendorizados son de Kenney y los nueve
+ambientes de Free SFX Library, todos **CC0 1.0**. Origen y licencia de cada archivo en
 `assets/LICENSES.md`.
 
 | Archivo | Qué es |
@@ -11,7 +13,7 @@ sintetiza `assets_src/make_sounds.py` (sin muestras externas); origen y licencia
 | `subtitle_bar.tscn` | Subtítulo de una línea hablada (quién y qué), abajo al centro. |
 | `scripts/audio_buses.gd` | Stub de los buses y volúmenes de R1 (#153). |
 | `scripts/audio_catalog.gd` | Qué sonidos existen, su archivo y su bus. |
-| `assets_src/make_sounds.py` | Generador determinista; `--check` verifica los bytes. |
+| `assets_src/make_sounds.py` | Generador determinista de los sonidos propios; `--check` verifica sus bytes (no cubre los vendorizados). |
 
 Abrir: `godot --path . res://game/presentation/audio/audio_playground.tscn`.
 Pruebas: `godot --headless --path . -s res://game/presentation/audio/tests/test_audio_sfx.gd`,
@@ -59,7 +61,8 @@ Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 
 `play_interaction(&"portal")` suena a puerta. Los cinco tipos de AUD-002 existen: calle
 (`amb_street`), pasos (`step`), puertas (`door`), computadores (`amb_fan`) y timbres
-(`notification`).
+(`notification`). Los ambientes son grabaciones CC0 de Free SFX Library, mezcladas bajas
+(≈ −31 a −37 dBFS) para no tapar la música ni los SFX.
 
 ### Voces y subtítulos (#187)
 
@@ -91,9 +94,10 @@ carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-0
 
 ### Apps del celular
 
-Parodias del sonido de la app real (mismo tipo de ritmo, contorno, timbre y duración),
-sintetizadas aquí con tonos y tiempos propios. Van por `SFX` (solo Crews tiene canal propio)
-y `set_notifications_muted` no las calla. Conectarlas al celular es de R1:
+Crews, Mensajes y LinkedOut son parodias del sonido de la app real (mismo tipo de ritmo,
+contorno, timbre y duración), sintetizadas aquí con tonos y tiempos propios. ScrollTok no
+tiene cue (cambiar de clip es solo visual). Van por `SFX` (solo Crews tiene canal propio) y
+`set_notifications_muted` no las calla. Conectarlas al celular es de R1:
 `play_cue(&"<cue>")` cuando ocurra el evento; esta carpeta no toca `phone/`.
 
 | Cue | App (parodia de) | Evento del celular | Suena como |
@@ -101,7 +105,6 @@ y `set_notifications_muted` no las calla. Conectarlas al celular es de R1:
 | `message_sent` | Mensajes (WhatsApp) | El jugador envía un mensaje. | Soplo que sube y un «pop» suave, 0,2 s. |
 | `message_received` | Mensajes (WhatsApp) | Llega un mensaje al chat abierto. | Dos «blups» de burbuja, el segundo más agudo, 0,3 s. |
 | `linkedout_notification` | LinkedOut (LinkedIn) | Llega un aviso de LinkedOut. | Campanita suave de dos notas, 0,5 s. |
-| `scrolltok_swipe` | ScrollTok (TikTok) | Cambia el clip del feed. | Barrido corto con un «pop» final, 0,13 s. |
 
 Stopify no tiene cue: Spotify no tiene un sonido de interfaz característico que parodiar,
 y lo que suena en Stopify son sus canciones.

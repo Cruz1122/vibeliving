@@ -41,8 +41,8 @@ const SILENT_DB := -60.0
 @export var keys_quiet_db: float = -18.0
 @export var keys_full_db: float = 0.0
 ## Computer fans with an empty and a full office, in dB over their catalog gain.
-@export var fans_quiet_db: float = -6.0
-@export var fans_full_db: float = 4.0
+@export var fans_quiet_db: float = -4.0
+@export var fans_full_db: float = 0.0
 ## Seconds between syllables of a line. # PROVISIONAL (R5: voice pacing)
 @export var syllable_interval: float = 0.12
 ## Characters of text per syllable, and the limits per line. # PROVISIONAL (R5)
