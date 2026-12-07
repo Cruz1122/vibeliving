@@ -76,6 +76,7 @@ func _run() -> void:
 	_check_local_resources()
 	_check_weather_and_quality(cycle, environment, sky_material)
 	_check_weather_readability(cycle, environment, sky_material)
+	_check_lightning_lights_the_scene(cycle, environment, sky_material, moon)
 	_check_shadow_distance(cycle, sun, moon, profile)
 	_check_phase_contrast(cycle, sun, moon, environment, sky_material)
 	_check_continuous_motion(cycle, sun, moon, sky_material)
@@ -278,6 +279,46 @@ func _check_weather_readability(
 		"leaving storm restores the baseline ambient source")
 	cycle.bind_clock(null)
 	clock.free()
+
+
+func _check_lightning_lights_the_scene(
+	cycle: DayNightCycle,
+	environment: Environment,
+	sky_material: ShaderMaterial,
+	moon: DirectionalLight3D,
+) -> void:
+	var weather_script: GDScript = load("res://game/world/visuals/sky_weather.gd")
+	var original_weather = cycle._weather
+	var storm = weather_script.new()
+	for day in range(1, 128):
+		storm._select_day(day)
+		if storm.weather_type == weather_script.WeatherType.STORM:
+			break
+	storm.day = 1
+	cycle._weather = storm
+	cycle.set_time_of_day(MIDNIGHT_HOUR)
+	var calm_ambient := INF
+	var flash_ambient := 0.0
+	var flash_uniform := 0.0
+	var moon_flash_energy := 0.0
+	var moon_calm_energy := INF
+	for frame in 60 * 30:
+		cycle.advance(FRAME_SECONDS)
+		calm_ambient = minf(calm_ambient, environment.ambient_light_energy)
+		flash_ambient = maxf(flash_ambient, environment.ambient_light_energy)
+		flash_uniform = maxf(flash_uniform, float(sky_material.get_shader_parameter(&"lightning_flash")))
+		moon_flash_energy = maxf(moon_flash_energy, moon.light_energy)
+		moon_calm_energy = minf(moon_calm_energy, moon.light_energy)
+	_assert(flash_uniform > 0.9, "a storm night feeds flashes to the sky shader (%.2f)" % flash_uniform)
+	_assert(flash_ambient > calm_ambient + 0.5, "a lightning flash lifts the ambient light so the ground lights up")
+	_assert(moon_flash_energy > moon_calm_energy + 0.5, "a lightning flash lifts the moon light")
+	cycle.set_sky_quality(0)
+	_assert(sky_material.get_shader_parameter(&"fx_quality") == 0, "low quality tells the sky to drop bolt and aurora detail")
+	cycle.set_sky_quality(2)
+	cycle.set_time_of_day(NOON_HOUR)
+	cycle.advance(FRAME_SECONDS)
+	_assert(is_equal_approx(sky_material.get_shader_parameter(&"lightning_flash"), 0.0), "noon storms do not flash")
+	cycle._weather = original_weather
 
 
 func _check_shadow_distance(

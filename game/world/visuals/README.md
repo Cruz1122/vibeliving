@@ -99,11 +99,39 @@ coverage transitions take 8-15 real seconds each. Cloud wind uses a separate
 
 | Weather | Signature event | Weather lighting |
 |---|---|---|
-| Clear | Sunrise sun pillar; shooting stars at night | Neutral daylight and low fog |
-| Cirrus | 22 degree halo near noon | Slightly warm ambient and thin high cloud |
+| Clear | Sunrise sun pillar; shooting stars at night; aurora on some nights | Neutral daylight and low fog |
+| Cirrus | 22 degree halo near noon; aurora on some nights | Slightly warm ambient and thin high cloud |
 | Cumulus | Crepuscular rays at sunset | Warm cloud edges and soft bases |
 | Overcast | Light break at sunset | Cool, dim ambient and denser fog |
-| Storm | Distant lightning at night | Blue ambient, darker cloud bases and higher fog |
+| Storm | Lightning flashes from dusk to dawn | Blue ambient, darker cloud bases and higher fog |
+
+### Night effects
+
+`SkyWeather.EventType` ends with `AURORA` (7); new events are only ever appended
+so stored or seeded values keep their meaning. Flashes, meteors and the aurora
+run on `fx_time`, real seconds that advance only while one of them is active
+(the shader never reads `TIME`), and are hashed from the day number without
+touching the weather RNG.
+
+- **Lightning** (storm, 18:00-06:00, strongest 20:00-04:00): every 5 s slot
+  has a 65% chance of a burst of 2-4 pulses that decays in about 0.15 s each,
+  so a flash reads as a 0.2-0.5 s flicker. The cloud deck lights from inside and
+  60% of bursts carry a forked bolt at a seeded azimuth. `DayNightCycle` also
+  adds `LIGHTNING_AMBIENT_ENERGY` to the ambient light and
+  `LIGHTNING_MOON_ENERGY` to the moon so the ground flashes with the sky. A
+  storm night is dark between flashes: the warm city glow is off for storms.
+- **Shooting stars**: two independent channels (12 s and 18 s slots), one streak
+  per slot, 0.5-1.2 s, with a bright head and a fading tail. About six per
+  minute during the `SHOOTING_STARS` event; other clear or cirrus nights keep
+  17% of that rate.
+- **Aurora**: 40% of clear and cirrus days have one, visible 21:00-04:30 (full
+  22:00-03:30). Slowly folding curtains over a seeded arc of sky, green at the
+  base through teal and violet to magenta, with vertical streaks and stars
+  visible through it. It is additive and fades toward the horizon and zenith.
+
+None of these draw in the radiance cubemap. Sky quality maps to `fx_quality`:
+Low drops the bolt and the aurora's streak noise; Medium adds both; High adds
+slow brightness patches; Epic adds a second streak layer.
 
 The shared `DayNightCycle.set_sky_quality(level)` accepts levels 0-3 from the
 session's `low`, `medium`, `high` and `epic` graphics presets. Low uses one cloud

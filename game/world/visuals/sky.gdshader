@@ -3,10 +3,11 @@ shader_type sky;
 // Gradient sky, sun disk, moon and stars for the shared VibeLiving profile.
 //
 // day_night_cycle.gd writes every uniform from the continuous game hour, so the
-// shader only interpolates colors. It never reads TIME, so a uniform change
-// dirties the 32 px radiance cubemap at the cycle's 2 Hz rate instead of
-// rebuilding it every frame. Ambient light comes from a color; reflections use
-// this sky.
+// shader only interpolates colors. It never reads TIME: animated effects
+// (lightning flashes, shooting stars, aurora) take their clock from the
+// fx_time uniform, which the cycle advances only while one of them is visible,
+// so a clear noon never dirties the 32 px radiance cubemap. Ambient light
+// comes from a color; reflections use this sky.
 //
 // The sky is drawn in linear HDR and tonemapped by the profile environment.
 
@@ -41,7 +42,20 @@ uniform int ray_taps : hint_range(0, 6) = 5;
 uniform int event_kind = 0;
 uniform float event_energy : hint_range(0.0, 1.0) = 0.0;
 uniform float event_progress : hint_range(0.0, 1.0) = 0.0;
-uniform float lightning_energy : hint_range(0.0, 1.0) = 0.0;
+// Current flash level and bolt strength; see SkyWeather._sample_lightning.
+uniform float lightning_flash : hint_range(0.0, 1.0) = 0.0;
+uniform float lightning_bolt : hint_range(0.0, 1.0) = 0.0;
+uniform float lightning_bolt_seed : hint_range(0.0, 1.0) = 0.0;
+// Real seconds, drives the aurora flow. 0 low, 1 medium, 2 high, 3 epic.
+uniform float fx_time = 0.0;
+uniform int fx_quality : hint_range(0, 3) = 2;
+// Two shooting stars: start/end unit directions and (progress, brightness).
+uniform vec3 meteor_start_a = vec3(0.0, 1.0, 0.0);
+uniform vec3 meteor_end_a = vec3(0.0, 1.0, 0.0);
+uniform vec2 meteor_state_a = vec2(-1.0, 0.0);
+uniform vec3 meteor_start_b = vec3(0.0, 1.0, 0.0);
+uniform vec3 meteor_end_b = vec3(0.0, 1.0, 0.0);
+uniform vec2 meteor_state_b = vec2(-1.0, 0.0);
 
 // Cheap 2D hash. Deterministic, so stars keep their place on every rebuild.
 float hash12(vec2 p) {
@@ -105,11 +119,128 @@ float cloud_density(vec3 dir, float altitude, float scale, float threshold_bias)
 	return smoothstep(threshold - softness, threshold + softness, noise_value) * horizon_fade * distance_fade;
 }
 
-float segment_distance(vec2 point, vec2 start, vec2 finish) {
-	vec2 segment = finish - start;
-	float length_squared = max(dot(segment, segment), 0.000001);
-	float along = clamp(dot(point - start, segment) / length_squared, 0.0, 1.0);
-	return length(point - (start + segment * along));
+// Lightning, in azimuth/elevation space around the bolt's azimuth. One jagged
+// main channel plus two forks that peel away below the cloud deck.
+float bolt_path(float y, float bolt_seed) {
+	float lean = sin(bolt_seed * 30.0) * 0.22;
+	return 0.05 * sin(y * 17.0 + bolt_seed * 40.0)
+		+ 0.025 * sin(y * 41.0 + bolt_seed * 13.0)
+		+ 0.010 * sin(y * 97.0 + bolt_seed * 7.0)
+		+ (y - 0.3) * lean;
+}
+
+float bolt_line(float x, float y, float path_x, float low, float high) {
+	float d = abs(x - path_x);
+	float span = smoothstep(low, low + 0.03, y) * (1.0 - smoothstep(high - 0.05, high, y));
+	float core = 1.0 - smoothstep(0.0015, 0.0048, d);
+	float glow = 0.35 * exp(-d * 45.0);
+	return (core + glow) * span;
+}
+
+void apply_lightning(inout vec3 color, vec3 dir) {
+	if (lightning_flash <= 0.001 && lightning_bolt <= 0.001) {
+		return;
+	}
+	// The sky itself brightens, strongest where the cloud deck is thinnest to
+	// the eye: low over the horizon.
+	float low_sky = 1.0 - smoothstep(0.05, 0.75, dir.y);
+	color += vec3(0.30, 0.40, 0.70) * lightning_flash * (0.05 + 0.13 * low_sky) * smoothstep(-0.02, 0.05, dir.y);
+
+	if (fx_quality < 1 || lightning_bolt <= 0.01 || dir.y < 0.03) {
+		return;
+	}
+	float azimuth = atan(dir.z, dir.x);
+	float elevation = asin(clamp(dir.y, -1.0, 1.0));
+	float delta = azimuth - lightning_bolt_seed * 6.2831853;
+	delta = delta - 6.2831853 * floor(delta / 6.2831853 + 0.5);
+	float x = delta * cos(elevation);
+	if (abs(x) > 0.45) {
+		return;
+	}
+	float seed = lightning_bolt_seed;
+	float main_x = bolt_path(elevation, seed);
+	float bolt = bolt_line(x, elevation, main_x, 0.04, 0.62);
+	float fork_a_top = 0.36 + fract(seed * 7.0) * 0.12;
+	float fork_a_x = bolt_path(fork_a_top, seed) + (fork_a_top - elevation) * 0.55
+		+ 0.012 * sin(elevation * 83.0 + seed * 9.0);
+	bolt = max(bolt, 0.75 * bolt_line(x, elevation, fork_a_x, 0.14, fork_a_top));
+	float fork_b_top = 0.26 + fract(seed * 13.0) * 0.10;
+	float fork_b_x = bolt_path(fork_b_top, seed) - (fork_b_top - elevation) * 0.45
+		+ 0.010 * sin(elevation * 71.0 + seed * 5.0);
+	bolt = max(bolt, 0.6 * bolt_line(x, elevation, fork_b_x, 0.08, fork_b_top));
+	color += mix(vec3(0.38, 0.52, 1.0), vec3(1.0, 1.0, 1.0), clamp(bolt - 0.3, 0.0, 1.0)) * bolt * lightning_bolt * 2.4;
+}
+
+// Northern lights: slow curtains that fold along an arc of sky. Each curtain is
+// brightest at its lower edge (green) and drifts to violet as it rises, with
+// vertical streaks from the cloud noise. Stars stay visible because it is
+// purely additive and fades toward the horizon and the zenith.
+void apply_aurora(inout vec3 color, vec3 dir) {
+	if (event_kind != 7 || event_energy <= 0.001 || dir.y < 0.03) {
+		return;
+	}
+	float azimuth = atan(dir.z, dir.x);
+	float delta = azimuth - event_progress * 6.2831853;
+	delta = delta - 6.2831853 * floor(delta / 6.2831853 + 0.5);
+	float arc = 1.0 - smoothstep(0.7, 1.7, abs(delta));
+	if (arc <= 0.0) {
+		return;
+	}
+	float t = fx_time;
+	float base = 0.17 + 0.09 * sin(delta * 2.0 + t * 0.07) + 0.04 * sin(delta * 5.3 - t * 0.11);
+	float above = dir.y - base;
+	float profile = smoothstep(-0.015, 0.045, above) * exp(-max(above, 0.0) * 4.2);
+	float turn = azimuth * 0.15915494;
+	float rays = 1.0;
+	float patches = 0.75 + 0.25 * sin(delta * 3.0 - t * 0.05);
+	if (fx_quality >= 1) {
+		float streak = textureLod(cloud_noise, vec2(turn * 16.0 + t * 0.012, 0.31 + above * 0.2), 0.0).r;
+		rays = mix(0.5, 1.2, smoothstep(0.30, 0.75, streak));
+	}
+	if (fx_quality >= 2) {
+		patches = mix(0.25, 1.15, smoothstep(0.35, 0.7, textureLod(cloud_noise, vec2(turn * 3.0 + t * 0.004, t * 0.006), 0.0).r));
+	}
+	if (fx_quality >= 3) {
+		rays *= 0.7 + 0.5 * textureLod(cloud_noise, vec2(turn * 41.0 - t * 0.02, 0.62 + above * 0.4), 0.0).r;
+	}
+	float sky_fade = smoothstep(0.03, 0.14, dir.y) * (1.0 - smoothstep(0.70, 0.97, dir.y));
+	vec3 low_color = vec3(0.12, 1.0, 0.42);
+	vec3 teal_color = vec3(0.10, 0.85, 0.80);
+	vec3 violet_color = vec3(0.60, 0.28, 1.0);
+	vec3 high_color = vec3(1.0, 0.22, 0.72);
+	vec3 curtain = mix(low_color, teal_color, smoothstep(0.02, 0.10, above));
+	curtain = mix(curtain, violet_color, smoothstep(0.08, 0.20, above));
+	curtain = mix(curtain, high_color, smoothstep(0.18, 0.32, above));
+	curtain += vec3(0.25, 0.25, 0.0) * exp(-abs(above) * 40.0);
+	color += curtain * profile * rays * patches * arc * sky_fade * event_energy * 0.8;
+}
+
+void draw_meteor(inout vec3 color, vec3 dir, vec3 start, vec3 finish, vec2 state) {
+	if (state.x < 0.0) {
+		return;
+	}
+	float progress = state.x;
+	vec3 head = normalize(mix(start, finish, progress));
+	vec3 tail = normalize(mix(start, finish, max(progress - 0.6, 0.0)));
+	if (dot(dir, normalize(head + tail)) < 0.93) {
+		return;
+	}
+	vec3 segment = head - tail;
+	float along = clamp(dot(dir - tail, segment) / max(dot(segment, segment), 0.0000001), 0.0, 1.0);
+	float distance_to_line = length(dir - (tail + segment * along));
+	float life = smoothstep(0.0, 0.12, progress) * (1.0 - smoothstep(0.72, 1.0, progress));
+	float width = mix(0.0016, 0.0040, along);
+	float streak = (1.0 - smoothstep(0.0, width, distance_to_line)) * pow(along, 0.55);
+	float glow = exp(-distance_to_line * 150.0) * along * 0.7;
+	float head_flare = exp(-length(dir - head) * 140.0);
+	vec3 tint = mix(vec3(0.70, 0.85, 1.0), vec3(1.0, 0.95, 0.85), along);
+	float sky_mask = smoothstep(0.02, 0.10, dir.y);
+	color += tint * (streak * 5.5 + glow + head_flare * 3.0) * life * state.y * sky_mask;
+}
+
+void apply_meteors(inout vec3 color, vec3 dir) {
+	draw_meteor(color, dir, meteor_start_a, meteor_end_a, meteor_state_a);
+	draw_meteor(color, dir, meteor_start_b, meteor_end_b, meteor_state_b);
 }
 
 void apply_clouds(inout vec3 color, vec3 dir, vec3 sun_dir) {
@@ -134,10 +265,14 @@ void apply_clouds(inout vec3 color, vec3 dir, vec3 sun_dir) {
 	float night_glow = 1.0 - smoothstep(-0.32, 0.10, sun_dir.y);
 	float city_horizon_mask = 1.0 - smoothstep(0.10, 0.55, dir.y);
 	float city_glow = night_glow * city_horizon_mask;
-	float city_glow_strength = weather_type == 4 ? 1.35 : 0.32;
-	vec3 city_glow_color = weather_type == 4 ? vec3(1.0, 0.38, 0.14) : vec3(0.52, 0.28, 0.14);
+	// A storm night is dark: the warm city glow stays on ordinary nights, while
+	// storm bases only pick up a faint cold sheen.
+	float city_glow_strength = weather_type == 4 ? 0.12 : 0.32;
+	vec3 city_glow_color = weather_type == 4 ? vec3(0.16, 0.22, 0.36) : vec3(0.52, 0.28, 0.14);
 	cloud_color += city_glow_color * city_glow * city_glow_strength;
-	cloud_color += vec3(0.28, 0.40, 0.68) * lightning_energy * city_horizon_mask * 0.60;
+	// Lightning lights the whole deck from inside: bases brightest, with the
+	// upper layers lifted too.
+	cloud_color += vec3(0.55, 0.68, 1.0) * lightning_flash * (0.30 + 0.55 * city_horizon_mask);
 
 	float main_opacity = weather_type == 1 ? 0.66 : 0.84;
 	color = mix(color, cloud_color, main_cloud * main_opacity);
@@ -192,24 +327,6 @@ void apply_signature_event(inout vec3 color, vec3 dir, vec3 sun_dir) {
 	} else if (event_kind == 4) {
 		float opening = pow(sun_dot, 44.0) * event_energy;
 		color += vec3(1.0, 0.70, 0.38) * opening * 1.35;
-	} else if (event_kind == 5) {
-		float horizon_flash = 1.0 - smoothstep(0.07, 0.34, dir.y);
-		float cloud_base_mask = smoothstep(0.28, 0.70, cloud_coverage);
-		float in_cloud_flash = lightning_energy * horizon_flash * cloud_base_mask;
-		color += vec3(0.18, 0.30, 0.56) * in_cloud_flash * 0.75;
-
-		float bolt_jag = 0.0012 * sin(uv.y * 118.0 + cloud_offset.x * 0.001);
-		bolt_jag += 0.0005 * sin(uv.y * 271.0 + cloud_offset.y * 0.001);
-		float bolt_center = sun_uv.x + 0.16 + bolt_jag;
-		float bolt_distance = abs(fract(uv.x - bolt_center + 0.5) - 0.5);
-		float bolt = 1.0 - smoothstep(0.00045, 0.0016, bolt_distance);
-		float bolt_height = smoothstep(0.002, 0.006, uv.y) * (1.0 - smoothstep(0.026, 0.035, uv.y));
-		color += vec3(0.66, 0.82, 1.0) * in_cloud_flash * bolt * bolt_height * 0.48;
-	} else if (event_kind == 6) {
-		vec2 start = vec2(0.18 + event_progress * 0.62, 0.30 + 0.18 * sin(event_progress * 6.28318));
-		vec2 finish = start + vec2(-0.045, 0.026);
-		float meteor = 1.0 - smoothstep(0.001, 0.006, segment_distance(uv, start, finish));
-		color += vec3(0.78, 0.88, 1.0) * meteor * event_energy * smoothstep(0.01, 0.08, dir.y) * 1.6;
 	}
 }
 
@@ -245,8 +362,11 @@ void sky() {
 	// reflections keep the existing cheap gradient while the visible sky carries
 	// the authored daily weather.
 	if (!AT_CUBEMAP_PASS) {
+		apply_aurora(color, dir);
 		apply_clouds(color, dir, sun_dir);
 		apply_signature_event(color, dir, sun_dir);
+		apply_meteors(color, dir);
+		apply_lightning(color, dir);
 	}
 
 	// Sun disk plus a tight halo. It disappears once the sun is below the

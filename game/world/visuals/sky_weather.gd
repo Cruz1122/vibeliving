@@ -7,13 +7,27 @@ extends RefCounted
 ## per-frame result object.
 
 enum WeatherType { CLEAR, CIRRUS, CUMULUS, OVERCAST, STORM }
-enum EventType { NONE, SUN_PILLAR, HALO_22, CREPUSCULAR_RAYS, LIGHT_BREAK, LIGHTNING, SHOOTING_STARS }
+enum EventType { NONE, SUN_PILLAR, HALO_22, CREPUSCULAR_RAYS, LIGHT_BREAK, LIGHTNING, SHOOTING_STARS, AURORA }
 
 const HOURS_PER_DAY: float = 24.0
 const REAL_SECONDS_PER_GAME_HOUR: float = 30.0
 const WIND_UPDATE_SECONDS: float = 0.1
 const RNG_SALT: int = 961748941
 const RNG_MULTIPLIER: int = 104729
+
+## Real-time effects. Flashes, meteors and the aurora are scheduled from a
+## per-day clock in real seconds ([member fx_time]) and hashed from the day, so
+## a given day replays the same sky without consuming the weather RNG.
+const FX_TIME_WRAP: float = 7200.0
+const AURORA_DAY_PROBABILITY: float = 0.4
+const LIGHTNING_SLOT_SECONDS: float = 5.0
+const LIGHTNING_SLOT_PROBABILITY: float = 0.65
+const LIGHTNING_BOLT_PROBABILITY: float = 0.6
+const METEOR_CHANNELS: int = 2
+const METEOR_SLOT_SECONDS: Array[float] = [12.0, 18.0]
+const METEOR_EVENT_PROBABILITY: Array[float] = [0.85, 0.6]
+## Share of the event rate an ordinary clear or cirrus night keeps.
+const METEOR_AMBIENT_RATE: float = 0.17
 
 var day: int = 0
 var weather_type: int = WeatherType.CLEAR
@@ -28,7 +42,21 @@ var exposure_offset: float = 0.0
 var event_type: int = EventType.NONE
 var event_energy: float = 0.0
 var event_progress: float = 0.0
+## Storm activity envelope (0 by day, 1 at night); flashes scale with it.
 var lightning_energy: float = 0.0
+## Current flash level (0..1) and the bolt it carries, if any.
+var lightning_flash: float = 0.0
+var lightning_bolt: float = 0.0
+var lightning_bolt_seed: float = 0.0
+## True when today's night has northern lights (clear or cirrus weather only).
+var aurora_night: bool = false
+## Real seconds since the day was selected, advanced only while an effect runs.
+var fx_time: float = 0.0
+## Up to two shooting stars: great-circle start/end directions and
+## (progress 0..1 or -1 when idle, brightness).
+var meteor_start := PackedVector3Array([Vector3.UP, Vector3.UP])
+var meteor_end := PackedVector3Array([Vector3.UP, Vector3.UP])
+var meteor_state := PackedVector2Array([Vector2(-1.0, 0.0), Vector2(-1.0, 0.0)])
 
 var _rng := RandomNumberGenerator.new()
 var _wind_accumulator: float = 0.0
@@ -67,6 +95,8 @@ func update(day_number: int, hour: float, delta: float) -> bool:
 	var previous_event_energy := event_energy
 	var previous_event_progress := event_progress
 	var previous_lightning_energy := lightning_energy
+	var previous_fx_time := fx_time
+	var previous_lightning_flash := lightning_flash
 
 	if day_number != day:
 		_select_day(day_number)
@@ -75,6 +105,7 @@ func update(day_number: int, hour: float, delta: float) -> bool:
 	coverage = _coverage_at_hour(wrapped_hour)
 	_update_weather_tints(wrapped_hour)
 	_update_event(wrapped_hour)
+	_update_fx(wrapped_hour, delta)
 	_advance_wind(delta)
 
 	return previous_day != day \
@@ -90,7 +121,9 @@ func update(day_number: int, hour: float, delta: float) -> bool:
 		or previous_event_type != event_type \
 		or previous_event_energy != event_energy \
 		or previous_event_progress != event_progress \
-		or previous_lightning_energy != lightning_energy
+		or previous_lightning_energy != lightning_energy \
+		or previous_fx_time != fx_time \
+		or previous_lightning_flash != lightning_flash
 
 
 func _select_day(day_number: int) -> void:
@@ -109,6 +142,9 @@ func _select_day(day_number: int) -> void:
 	_transition_target_b = _random_coverage_target(weather_type)
 	_transition_target_c = _random_coverage_target(weather_type)
 	_meteor_phase = _rng.randf()
+	aurora_night = _hash01(day_number, 0, 77) < AURORA_DAY_PROBABILITY \
+		and (weather_type == WeatherType.CLEAR or weather_type == WeatherType.CIRRUS)
+	fx_time = 0.0
 	_wind_accumulator = 0.0
 	wind_offset = Vector2(_rng.randf_range(0.0, 4096.0), _rng.randf_range(0.0, 4096.0))
 	_wind_velocity = _wind_velocity_for(weather_type)
@@ -253,9 +289,12 @@ func _update_event(hour: float) -> void:
 	match weather_type:
 		WeatherType.CLEAR:
 			var pillar := _window_energy(hour, 6.0, 0.75)
+			var aurora := _aurora_weight(hour)
 			if pillar > 0.01:
 				event_type = EventType.SUN_PILLAR
 				event_energy = pillar
+			elif aurora > 0.01:
+				_set_aurora_event(aurora)
 			else:
 				var night := _night_weight(hour)
 				if night > 0.01:
@@ -266,6 +305,10 @@ func _update_event(hour: float) -> void:
 			event_energy = _window_energy(hour, 12.0, 2.0)
 			if event_energy > 0.01:
 				event_type = EventType.HALO_22
+			else:
+				var aurora := _aurora_weight(hour)
+				if aurora > 0.01:
+					_set_aurora_event(aurora)
 		WeatherType.CUMULUS:
 			event_energy = _window_energy(hour, 18.0, 1.75)
 			if event_energy > 0.01:
@@ -275,7 +318,7 @@ func _update_event(hour: float) -> void:
 			if event_energy > 0.01:
 				event_type = EventType.LIGHT_BREAK
 		WeatherType.STORM:
-			lightning_energy = _window_energy(hour, 0.0, 0.8) * _night_weight(hour)
+			lightning_energy = _night_weight(hour)
 			if lightning_energy > 0.01:
 				event_type = EventType.LIGHTNING
 				event_energy = lightning_energy
@@ -295,3 +338,116 @@ func _night_weight(hour: float) -> float:
 	if hour > 18.0:
 		return smoothstep(18.0, 20.0, hour)
 	return 0.0
+
+
+## Aurora strength by hour: nothing by day, full from 22:00 to 03:30. Only nights
+## flagged by [member aurora_night] show it.
+func _aurora_weight(hour: float) -> float:
+	if not aurora_night:
+		return 0.0
+	if hour >= 20.0:
+		return smoothstep(20.0, 22.0, hour)
+	if hour <= 5.0:
+		return 1.0 - smoothstep(3.5, 5.0, hour)
+	return 0.0
+
+
+## The aurora owns [member event_progress] as its per-day azimuth seed.
+func _set_aurora_event(weight: float) -> void:
+	event_type = EventType.AURORA
+	event_energy = weight
+	event_progress = _hash01(day, 0, 91)
+
+
+func _update_fx(hour: float, delta: float) -> void:
+	var meteor_rate := _meteor_rate(hour)
+	var running := lightning_energy > 0.01 or meteor_rate > 0.0 or event_type == EventType.AURORA
+	if running and is_finite(delta) and delta > 0.0:
+		fx_time = fposmod(fx_time + delta, FX_TIME_WRAP)
+	if lightning_energy > 0.01:
+		_sample_lightning(fx_time)
+	else:
+		lightning_flash = 0.0
+		lightning_bolt = 0.0
+	for channel in METEOR_CHANNELS:
+		if meteor_rate > 0.0:
+			_sample_meteor(channel, fx_time, meteor_rate)
+		else:
+			meteor_state[channel] = Vector2(-1.0, 0.0)
+
+
+## Multiplier on the meteor schedule: full during the SHOOTING_STARS event, a
+## small share on any other clear or cirrus night, none otherwise.
+func _meteor_rate(hour: float) -> float:
+	if weather_type != WeatherType.CLEAR and weather_type != WeatherType.CIRRUS:
+		return 0.0
+	if _night_weight(hour) < 0.5:
+		return 0.0
+	return 1.0 if event_type == EventType.SHOOTING_STARS else METEOR_AMBIENT_RATE
+
+
+## Writes [member lightning_flash] and the bolt for real second [param t].
+## Each 5 s slot may hold one burst of 2-4 pulses that decay in about 0.15 s,
+## so a burst reads as a flicker of 0.2-0.5 s.
+func _sample_lightning(t: float) -> void:
+	var slot := floori(t / LIGHTNING_SLOT_SECONDS)
+	var local := t - float(slot) * LIGHTNING_SLOT_SECONDS
+	var flash := 0.0
+	var bolt := 0.0
+	var bolt_seed := _hash01(day, slot, 5)
+	if _hash01(day, slot, 1) < LIGHTNING_SLOT_PROBABILITY:
+		var start := _hash01(day, slot, 2) * 3.4
+		var pulses := 2 + int(_hash01(day, slot, 3) * 3.0)
+		var step := 0.07 + _hash01(day, slot, 4) * 0.05
+		var shows_bolt := _hash01(day, slot, 6) < LIGHTNING_BOLT_PROBABILITY
+		for pulse in pulses:
+			var elapsed := local - (start + float(pulse) * step)
+			if elapsed < 0.0:
+				continue
+			var amplitude := 1.0 if pulse % 2 == 0 else 0.55
+			var level := amplitude * exp(-elapsed * 14.0)
+			flash = maxf(flash, level)
+			if shows_bolt and pulse < 2:
+				bolt = maxf(bolt, level)
+		# A faint afterglow keeps the cloud deck lit between pulses.
+		var since_first := local - start
+		if since_first >= 0.0:
+			flash = maxf(flash, 0.22 * exp(-since_first * 3.5))
+	lightning_flash = flash * lightning_energy
+	lightning_bolt = bolt * lightning_energy
+	lightning_bolt_seed = bolt_seed
+
+
+## Writes meteor [param channel] for real second [param t]: one star per slot,
+## present with the channel's probability, lasting 0.5-1.2 s.
+func _sample_meteor(channel: int, t: float, rate: float) -> void:
+	var slot_seconds: float = METEOR_SLOT_SECONDS[channel]
+	var slot := floori(t / slot_seconds)
+	var local := t - float(slot) * slot_seconds
+	var key := slot * 2 + channel
+	var duration := 0.5 + _hash01(day, key, 11) * 0.7
+	var start := _hash01(day, key, 12) * (slot_seconds - duration - 0.2)
+	var progress := (local - start) / duration
+	var present := _hash01(day, key, 13) < float(METEOR_EVENT_PROBABILITY[channel]) * rate
+	if not present or progress < 0.0 or progress > 1.0:
+		meteor_state[channel] = Vector2(-1.0, 0.0)
+		return
+	var azimuth := _hash01(day, key, 14) * TAU
+	var elevation := 0.45 + _hash01(day, key, 15) * 0.8
+	var heading := _hash01(day, key, 16) * TAU
+	var arc := 0.45 + _hash01(day, key, 17) * 0.35
+	var from := Vector3(cos(elevation) * cos(azimuth), sin(elevation), cos(elevation) * sin(azimuth))
+	var east := Vector3(-sin(azimuth), 0.0, cos(azimuth))
+	var north := Vector3(-sin(elevation) * cos(azimuth), cos(elevation), -sin(elevation) * sin(azimuth))
+	var tangent := east * cos(heading) + north * sin(heading)
+	meteor_start[channel] = from
+	meteor_end[channel] = from * cos(arc) + tangent * sin(arc)
+	meteor_state[channel] = Vector2(progress, 0.7 + 0.3 * _hash01(day, key, 18))
+
+
+## Stateless integer hash of (a, b, salt) mapped to [0, 1).
+func _hash01(a: int, b: int, salt: int) -> float:
+	var x: int = (a * 73856093) ^ (b * 19349663) ^ (salt * 83492791)
+	x = ((x ^ (x >> 13)) * 1274126177) & 0x7fffffff
+	x = (x ^ (x >> 16)) & 0xffffff
+	return float(x) / 16777216.0

@@ -92,6 +92,12 @@ const SKY_QUALITY_EPIC: int = 3
 
 const SkyWeatherScript: GDScript = preload("res://game/world/visuals/sky_weather.gd")
 
+## Scene light added at the peak of a lightning flash (ambient energy, and the
+## moon's directional energy) so the ground lights up with the sky.
+const LIGHTNING_AMBIENT_ENERGY: float = 1.1
+const LIGHTNING_MOON_ENERGY: float = 1.4
+const LIGHTNING_AMBIENT_COLOR := Color(0.62, 0.72, 1.0, 1.0)
+
 const UP_FALLBACK: Vector3 = Vector3.BACK
 
 @export_range(0.0, 24.0, 0.25) var initial_hour: float = DEFAULT_HOUR
@@ -230,6 +236,7 @@ func _apply_sky_quality() -> void:
 	var layer_count := 3
 	var ray_taps := 5
 	var detail := false
+	var fx_quality := _sky_quality
 	match _sky_quality:
 		SKY_QUALITY_LOW:
 			layer_count = 1
@@ -247,6 +254,7 @@ func _apply_sky_quality() -> void:
 	_sky_material.set_shader_parameter(&"cloud_layer_count", layer_count)
 	_sky_material.set_shader_parameter(&"ray_taps", ray_taps)
 	_sky_material.set_shader_parameter(&"cloud_detail", detail)
+	_sky_material.set_shader_parameter(&"fx_quality", fx_quality)
 
 
 func _apply_time(hour: float, force: bool = false, apply_lights: bool = true, delta: float = 0.0) -> void:
@@ -313,17 +321,20 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true, de
 		_sun.light_color = sun_color
 		_sun.light_energy = maxf(sun_energy, MIN_SUN_ENERGY)
 
+	var flash: float = _weather.lightning_flash
 	if _moon != null:
-		_moon.visible = moon_energy > 0.01
+		var moon_light_energy := moon_energy + LIGHTNING_MOON_ENERGY * flash
+		_moon.visible = moon_light_energy > 0.01
 		if apply_lights:
 			_aim_light(_moon, moon_direction)
 		_apply_grazing_shadow(_moon, -elevation, MOON_SHADOW_OPACITY)
 		_moon.light_color = MOON_LIGHT_COLOR
-		_moon.light_energy = moon_energy
+		_moon.light_energy = moon_light_energy
 
 	if _environment != null:
-		_environment.ambient_light_color = weather_ambient
-		_environment.ambient_light_energy = (lerpf(NIGHT_AMBIENT_ENERGY, DAY_AMBIENT_ENERGY, day) + twilight * 0.10) * weather_ambient_energy_multiplier
+		_environment.ambient_light_color = weather_ambient.lerp(LIGHTNING_AMBIENT_COLOR, clampf(flash, 0.0, 1.0) * 0.6)
+		_environment.ambient_light_energy = (lerpf(NIGHT_AMBIENT_ENERGY, DAY_AMBIENT_ENERGY, day) + twilight * 0.10) * weather_ambient_energy_multiplier \
+			+ LIGHTNING_AMBIENT_ENERGY * flash
 		_environment.fog_light_color = weather_fog
 		_environment.fog_density = (lerpf(NIGHT_FOG_DENSITY, DAY_FOG_DENSITY, day) + twilight * 0.0006) * _weather.fog_density_multiplier
 		_environment.fog_sky_affect = lerpf(0.08, 0.40, day)
@@ -348,7 +359,16 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true, de
 		_sky_material.set_shader_parameter(&"event_kind", _weather.event_type)
 		_sky_material.set_shader_parameter(&"event_energy", _weather.event_energy)
 		_sky_material.set_shader_parameter(&"event_progress", _weather.event_progress)
-		_sky_material.set_shader_parameter(&"lightning_energy", _weather.lightning_energy)
+		_sky_material.set_shader_parameter(&"lightning_flash", flash)
+		_sky_material.set_shader_parameter(&"lightning_bolt", _weather.lightning_bolt)
+		_sky_material.set_shader_parameter(&"lightning_bolt_seed", _weather.lightning_bolt_seed)
+		_sky_material.set_shader_parameter(&"fx_time", _weather.fx_time)
+		_sky_material.set_shader_parameter(&"meteor_start_a", _weather.meteor_start[0])
+		_sky_material.set_shader_parameter(&"meteor_end_a", _weather.meteor_end[0])
+		_sky_material.set_shader_parameter(&"meteor_state_a", _weather.meteor_state[0])
+		_sky_material.set_shader_parameter(&"meteor_start_b", _weather.meteor_start[1])
+		_sky_material.set_shader_parameter(&"meteor_end_b", _weather.meteor_end[1])
+		_sky_material.set_shader_parameter(&"meteor_state_b", _weather.meteor_state[1])
 
 
 ## Points a directional light along [param direction], the unit vector from the
