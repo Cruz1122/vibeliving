@@ -40,23 +40,39 @@ func _test_arena_levels_and_caps() -> void:
 	for i in 120:
 		arena.step(1.0 / 60.0, Vector2.ZERO)
 	_check(int(Performance.get_monitor(Performance.OBJECT_COUNT)) == objects, "the arena step creates no objects")
-	arena._spawn_enemy(Vector3(1.4, 0, 0), 1, 0.0)
+	_check(arena.get_theme_name() == "Bosque", "level 1 starts on the forest theme")
+	arena._spawn_enemy(Vector3(0, 0, -1.2), 1, 0.0)
+	arena._facing = Vector3(0, 0, -1)
 	arena._attack_timer = 0.0
-	arena._auto_attack(0.0)
-	_check(arena._shot_dir[0].x > 0.9, "auto-attack aims at the nearest enemy")
-	for i in 3:
-		arena.step(0.04, Vector2.ZERO)
-	_check(arena._level_kills == 1, "a pulse shot kills a real enemy")
+	arena.attack()
+	var arc_start: Vector3 = arena._sword.to_global(Vector3(arena.BLADE_LENGTH, 0.0, 0.0))
+	var arc_span := 0.0
+	for i in 26:
+		arena.step(0.02, Vector2.ZERO)
+		var tip: Vector3 = arena._sword.to_global(Vector3(arena.BLADE_LENGTH, 0.0, 0.0))
+		arc_span = maxf(arc_span, tip.distance_to(arc_start))
+	_check(arena._swing_kind == -1 and arc_span > 2.2, "the blade tip travels a wide arc (%.2f)" % arc_span)
+	_check(arena._level_kills == 1, "a sword swing kills a real enemy")
 	for cleared in range(1, 6):
-		if cleared == 5:
-			arena._spawn_enemy(Vector3(2, 0, 0), 3, 0.0)
-			arena._attack_timer = 0.0
-			arena._auto_attack(0.0)
-		arena._level_kills = arena.quota()
-		arena.step(0.016, Vector2.ZERO)
+		if cleared == 1:
+			_open_arena_offer(arena)
+			_check(arena._relic_active and arena._relics[0].visible and not arena._relics[1].visible,
+				"the boss drops one relic on the floor")
+			_check(not arena.is_choosing() and arena.get_level() == 1 and arena.get_power_ups() == 0,
+				"the relic does not open a choice or apply itself")
+			var before: Vector3 = arena._hero.position
+			arena.step(0.05, Vector2(1, 0))
+			_check(arena._hero.position.distance_to(before) > 0.05 and arena._relic_active,
+				"the arena keeps running until the relic is picked up")
+			_pickup_relic(arena)
+			_check(not arena._relic_active and not arena._relics[0].visible and arena.get_power_ups() == 1,
+				"walking over the relic grants its random upgrade")
+		else:
+			_clear_arena_wave(arena)
 		if cleared < 5:
 			_check(arena.get_level() == cleared + 1, "wave %d advances to level %d" % [cleared, cleared + 1])
 			_check(arena.get_power_ups() == cleared, "one power-up after wave %d" % cleared)
+			_check(not arena.get_theme_name().is_empty(), "level %d names its theme (%s)" % [cleared + 1, arena.get_theme_name()])
 		else:
 			_check(arena.get_level() == 5 and arena.is_victory(), "wave 5 wins without a level 6")
 			_check(arena.get_power_ups() == 5, "one power-up after each of the 5 waves")
@@ -71,13 +87,14 @@ func _test_arena_levels_and_caps() -> void:
 	_check(arena.get_fire_cooldown() >= 0.16, "fire cooldown is capped (%.2f s)" % arena.get_fire_cooldown())
 	_check(arena.get_move_speed() <= 5.4, "move speed is capped (%.2f)" % arena.get_move_speed())
 	_check(arena.get_health() <= 5, "health is capped (%d)" % arena.get_health())
+	arena.start(screen._camera)
 	for i in 60:
 		arena._spawn_enemy(Vector3(1, 0, 0), 1, 1.0)
 	_check(arena.get_active_enemies() == arena.get_enemy_cap(), "enemy pool stops at its cap (%d)" % arena.get_active_enemies())
 	for i in 40:
 		arena._attack_timer = 0.0
-		arena._auto_attack(0.0)
-	_check(arena.get_active_shots() <= arena.get_shot_cap(), "shot pool stops at its cap (%d)" % arena.get_active_shots())
+		arena.attack()
+	_check(arena.get_active_shots() <= arena.get_shot_cap(), "slash spark pool stops at its cap (%d)" % arena.get_active_shots())
 	_check(arena.get_child_count() == arena_nodes, "the arena step loop creates no nodes (%d)" % arena.get_child_count())
 	arena.start(screen._camera)
 	_check(arena.get_level() == 1 and arena.get_power_ups() == 0 and not arena.is_victory(), "restarting the arena returns to level 1")
@@ -106,45 +123,60 @@ func _test_arena_dressing_and_effects() -> void:
 	for child in arena._hero_body.get_children():
 		if child is MeshInstance3D:
 			hero_parts += 1
-	_check(hero_parts >= 12 and arena._cape.visible and arena._staff_crystal.visible and arena._aura_ring.visible,
-		"the hero silhouette has shoulders, cape, focus and a team ring (%d parts)" % hero_parts)
+	_check(hero_parts >= 12 and arena._cape.visible and arena._sword_blade.visible and arena._aura_ring.visible,
+		"the hero silhouette has shoulders, cape, sword and a team ring (%d parts)" % hero_parts)
 	arena._spawn_timer = 1.0e9
 	arena._clear_pools()
 	# 0 = grunt, 1 = caster, 2 = brute.
-	var grunt: int = arena._spawn_enemy(Vector3(-1.0, 0, 0), 2, 0.0, 0)
+	var grunt: int = arena._spawn_enemy(Vector3(0.0, 0, -1.1), 2, 0.0, 0)
 	var caster: int = arena._spawn_enemy(Vector3(0.0, 0, 2.0), 2, 0.0, 1)
 	var brute: int = arena._spawn_enemy(Vector3(2.0, 0, 0), 2, 0.0, 2)
 	_check(arena.get_enemy_kind(grunt) == 0 and arena.get_enemy_kind(caster) == 1 and arena.get_enemy_kind(brute) == 2,
 		"grunt, caster and brute spawn as different silhouettes")
-	_check(arena._enemy_kind_groups[grunt * 3].visible and not arena._enemy_kind_groups[grunt * 3 + 1].visible,
+	_check(arena._enemy_kind_groups[grunt * 4].visible and not arena._enemy_kind_groups[grunt * 4 + 1].visible,
 		"each enemy shows only its own silhouette")
 	_check(arena._enemy_bars[brute].visible and absf(arena._enemy_bar_fills[brute].scale.x - 1.0) < 0.01,
 		"enemy health bars start full")
+	arena._facing = Vector3(0, 0, -1)
 	arena._attack_timer = 0.0
-	arena._auto_attack(0.0)
-	arena.step(0.04, Vector2.ZERO)
-	arena.step(0.04, Vector2.ZERO)
-	_check(arena._enemy_hp[grunt] == 1, "a pulse hit damages the grunt (%d hp)" % arena._enemy_hp[grunt])
+	arena.attack()
+	arena.step(0.02, Vector2.ZERO)
+	_check(_active_count(arena._trail_active) > 0, "the slash leaves a pooled trail on the blade")
+	var saw_flash := false
+	for i in 24:
+		arena.step(0.02, Vector2.ZERO)
+		if arena._enemy_hp[grunt] < 2 and _active_count(arena._flash_active) > 0:
+			saw_flash = true
+			break
+	_check(arena._enemy_hp[grunt] == 1, "a sword hit damages the grunt (%d hp)" % arena._enemy_hp[grunt])
 	_check(absf(arena._enemy_bar_fills[grunt].scale.x - 0.5) < 0.02,
 		"the grunt health bar shrinks with the hit (%.2f)" % arena._enemy_bar_fills[grunt].scale.x)
-	_check(_active_count(arena._trail_active) > 0, "the pulse leaves a pooled trail")
-	_check(_active_count(arena._flash_active) > 0, "the impact leaves a pooled flash")
+	_check(saw_flash, "the impact leaves a pooled flash")
 	arena._enemy_hp[grunt] = 1
 	arena._update_bar(grunt)
 	arena._attack_timer = 0.0
-	arena._auto_attack(0.0)
-	arena.step(0.04, Vector2.ZERO)
-	arena.step(0.04, Vector2.ZERO)
+	arena._swing_timer = 0.0
+	arena.attack()
+	for i in 16:
+		arena.step(0.02, Vector2.ZERO)
 	_check(arena.get_enemy_kind(grunt) == -1 and _active_count(arena._pop_active) > 0,
 		"a kill pops into a pooled burst")
-	arena._level_kills = arena.quota()
-	arena.step(0.016, Vector2.ZERO)
-	_check(arena.get_level() == 2, "clearing wave 1 reaches level 2")
+	_clear_arena_wave(arena)
+	_check(arena.get_level() == 2 and arena.get_theme_name() == "Lava", "clearing wave 1 reaches the lava theme")
 	_check(arena.get_banner_text().contains("NIVEL 2") and arena.get_banner_text().contains(arena._last_power_up),
 		"the level-up banner names the random power-up: %s" % arena.get_banner_text())
-	arena._level = 5
 	arena._level_kills = arena.quota()
 	arena.step(0.016, Vector2.ZERO)
+	_check(arena.is_boss_active() and arena.get_boss_name().contains("fuego"),
+		"lava wave ends with the fire boss: %s" % arena.get_boss_name())
+	arena._level = 5
+	arena._level_kills = 0
+	arena._boss_index = -1
+	arena._boss_pending = false
+	arena._boss_defeated = false
+	arena._spawning_enabled = true
+	arena._victory = false
+	_clear_arena_wave(arena)
 	_check(arena.is_victory() and arena.get_banner_text().contains("ARENA CONQUISTADA"),
 		"level 5 ends on a clear victory banner: %s" % arena.get_banner_text())
 	_check(arena.get_child_count() == arena_nodes, "dressing and effects create no nodes (%d)" % arena.get_child_count())
@@ -268,6 +300,32 @@ func _test_fog_levels_and_caps() -> void:
 	screen.set_session_active(false)
 	screen.get_parent().free()
 	await process_frame
+
+
+## Fills the wave quota, defeats the boss and walks onto the dropped relic.
+func _clear_arena_wave(arena: Node3D) -> void:
+	_open_arena_offer(arena)
+	_pickup_relic(arena)
+
+
+func _pickup_relic(arena: Node3D) -> void:
+	if not arena._relic_active:
+		return
+	arena._hero.position = arena._relics[0].position
+	for _i in 40:
+		arena.step(0.02, Vector2.ZERO)
+		if not arena._relic_active:
+			return
+
+
+func _open_arena_offer(arena: Node3D) -> void:
+	arena._spawn_timer = 1.0e9
+	arena._level_kills = arena.quota()
+	arena.step(0.016, Vector2.ZERO)
+	if arena._boss_index >= 0:
+		arena._enemy_hp[arena._boss_index] = 0
+		arena._kill_enemy(arena._boss_index)
+	arena.step(0.016, Vector2.ZERO)
 
 
 ## Puts the fairy ball on the open portal of the current level so step() clears it.

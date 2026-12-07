@@ -483,9 +483,9 @@ func _layout() -> void:
 			_place(credits_footer, Rect2(244, 462, 700, 30), s)
 			_place(credits_back_button, Rect2(244, 512, 300, 52), s)
 		4:
-			_place(title_label, Rect2(96, 128, 900, 92), s)
-			_place(kicker_label, Rect2(100, 222, 760, 34), s)
-			_place(tagline_label, Rect2(100, 388, 760, 60), s)
+			_place(title_label, Rect2(430, 128, 590, 92), s)
+			_place(kicker_label, Rect2(430, 228, 560, 34), s)
+			_place(tagline_label, Rect2(430, 286, 560, 90), s)
 			_place(play_button, Rect2(96, 470, 300, 64), s)
 			_place(credits_button, Rect2(420, 470, 300, 64), s)
 			_place(back_button, Rect2(744, 470, 300, 64), s)
@@ -705,23 +705,24 @@ func _draw_doom(data: Dictionary) -> void:
 	# Scanlines and a CRT glow behind the poster.
 	for i in 60:
 		draw_line(Vector2(0, float(i) * 12.0), Vector2(1280, float(i) * 12.0), Color(0.0, 0.0, 0.0, 0.055), 1.0)
-	draw_circle(Vector2(928, 232), 210.0, Color(data.accent2, 0.05), true, -1.0, true)
-	draw_circle(Vector2(928, 232), 150.0, Color(data.accent, 0.05), true, -1.0, true)
-	# A contract slab behind the title with a blood seal.
-	draw_rect(Rect2(60, 96, 980, 340), Color(data.panel, 0.86))
-	draw_rect(Rect2(60, 96, 980, 340), Color(data.accent, 0.4), false, 1.0)
+	# A contract slab. The horned CRT sits on its left, inside the frame.
+	var slab := Rect2(60, 96, 980, 340)
+	draw_rect(slab, Color(data.panel, 0.86))
+	draw_rect(slab, Color(data.accent, 0.4), false, 1.0)
 	draw_rect(Rect2(60, 96, 8, 340), data.accent2)
 	for i in 6:
-		draw_line(Vector2(96, 330.0 + float(i) * 22.0), Vector2(760, 330.0 + float(i) * 22.0),
+		draw_line(Vector2(430, 360.0 + float(i) * 12.0), Vector2(980, 360.0 + float(i) * 12.0),
 			Color(data.text, 0.05), 1.0)
-	# Focus lines around the CRT and its "FIN DE CONTRATO" stamp.
-	var icon_origin := Vector2(812, 138)
-	for i in 4:
-		draw_arc(icon_origin + Vector2(88, 90), 120.0 + float(i) * 26.0, -1.1, 1.1,
-			32, Color(data.accent2, 0.18 - float(i) * 0.03), 1.0, true)
-	draw_rect(Rect2(792, 330, 216, 34), Color(data.accent2, 0.85))
-	draw_string(ThemeDB.fallback_font, Vector2(806, 354), "FIN DE CONTRATO", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, data.text)
-	Art.draw_parts(self, Cabinet.icon_parts(4), icon_origin, 1.85)
+	var icon_origin := Vector2(92, 150)
+	var icon_center := icon_origin + Vector2(155, 108)
+	draw_circle(icon_center, 150.0, Color(data.accent2, 0.05), true, -1.0, true)
+	draw_circle(icon_center, 100.0, Color(data.accent, 0.05), true, -1.0, true)
+	for i in 3:
+		draw_arc(icon_center, 78.0 + float(i) * 22.0, -1.1, 1.1,
+			32, Color(data.accent2, 0.18 - float(i) * 0.04), 1.0, true)
+	draw_rect(Rect2(96, 372, 216, 34), Color(data.accent2, 0.85))
+	draw_string(ThemeDB.fallback_font, Vector2(110, 396), "FIN DE CONTRATO", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, data.text)
+	Art.draw_parts(self, Cabinet.icon_parts(4), icon_origin, 1.55)
 	# Radioactive coffee cup and the exit line.
 	draw_rect(Rect2(96, 368, 22, 28), Color(data.text, 0.16))
 	draw_arc(Vector2(118, 380), 10.0, -PI * 0.5, PI * 0.5, 12, Color(data.text, 0.2), 2.0, true)

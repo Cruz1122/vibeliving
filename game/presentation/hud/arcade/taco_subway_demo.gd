@@ -79,12 +79,12 @@ func _build_view() -> void:
 	container.add_child(_viewport)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("120f1e")
+	env.background_color = Color("6a90b0")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("8f7dff")
-	env.ambient_light_energy = 0.58
+	env.ambient_light_color = Color("8d8070")
+	env.ambient_light_energy = 0.28
 	env.fog_enabled = true
-	env.fog_light_color = Color("2a2140")
+	env.fog_light_color = Color("a89880")
 	env.fog_density = 0.012
 	env.fog_sky_affect = 0.35
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC

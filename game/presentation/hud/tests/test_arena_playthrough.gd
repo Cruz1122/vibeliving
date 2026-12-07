@@ -1,13 +1,19 @@
 extends SceneTree
 ## Public-behavior smoke test for Pulso Verde: a deterministic kiting bot must
-## clear the five waves. The bot uses the same public step/jump API the TV uses;
-## only the enemy positions are read to decide where to flee.
+## clear the five themed waves and their bosses. The bot uses the same public
+## step/jump/attack API the TV uses; only the enemy positions are read to decide
+## where to flee and when to swing.
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_arena_playthrough.gd
 
 const Arena := preload("res://game/presentation/hud/arcade/waste_arena_iso.gd")
 const SEED := 3
-const MAX_SIM_SECONDS := 120.0
+const MAX_SIM_SECONDS := 180.0
 const DT := 1.0 / 60.0
+const SWING_RANGE := 1.55
+const SWING_RANGE_SQ := SWING_RANGE * SWING_RANGE
+const DANGER_RANGE_SQ := 0.9 * 0.9
+const BOSS_DANGER_SQ := 1.2 * 1.2
+const BOSS_SWING_SQ := 1.75 * 1.75
 
 
 func _initialize() -> void:
@@ -27,9 +33,33 @@ func _run() -> void:
 	arena.start(camera)
 	var elapsed := 0.0
 	while elapsed < MAX_SIM_SECONDS:
-		var direction := _flee_direction(arena)
-		if arena.get_health() <= 3 and arena._dash_cooldown <= 0.0:
+		var nearest := _nearest_enemy(arena)
+		var distance := 1.0e9
+		if nearest >= 0:
+			distance = arena._enemy_pos[nearest].distance_squared_to(arena._hero.position)
+		var direction := _move_direction(arena, nearest, distance)
+		if distance <= DANGER_RANGE_SQ and arena._dash_cooldown <= 0.0:
 			arena.jump()
+		elif arena.get_health() <= 3 and arena._dash_cooldown <= 0.0 and nearest >= 0:
+			arena.jump()
+		var can_swing := distance <= SWING_RANGE_SQ
+		if nearest >= 0 and arena.get_enemy_kind(nearest) == 3:
+			can_swing = distance <= BOSS_SWING_SQ
+		if nearest >= 0 and can_swing and arena._attack_timer <= 0.0 and arena._swing_timer <= 0.0:
+			arena.attack()
+		# Keep backing away along the locked aim so the arc stays on the foe
+		# without standing still inside the pack.
+		if arena._swing_timer > 0.0 and nearest >= 0 and not arena._relic_active:
+			var away: Vector3 = arena._hero.position - arena._enemy_pos[nearest]
+			if away.length_squared() > 0.01:
+				away = away.normalized()
+				direction = Vector2(away.x, away.z)
+		if arena._relic_active:
+			var toward: Vector3 = arena._relics[0].position - arena._hero.position
+			toward.y = 0.0
+			if toward.length_squared() > 0.01:
+				toward = toward.normalized()
+				direction = Vector2(toward.x, toward.z)
 		arena.step(DT, direction)
 		elapsed += DT
 		if arena.is_victory():
@@ -37,27 +67,45 @@ func _run() -> void:
 		if not arena.result.is_empty():
 			break
 	var won := arena.is_victory() and arena.get_level() == 5 and arena.get_health() > 0
-	print("Pulso Verde playthrough: %s at %.1f s, level %d/5, health %d" % [
-		"VICTORY" if won else "FAILED", elapsed, arena.get_level(), arena.get_health()])
+	print("Pulso Verde playthrough: %s at %.1f s, level %d/5, health %d, theme %s" % [
+		"VICTORY" if won else "FAILED", elapsed, arena.get_level(), arena.get_health(), arena.get_theme_name()])
 	arena.stop()
 	viewport.queue_free()
 	await create_timer(0.25).timeout
 	quit(0 if won else 1)
 
 
-func _flee_direction(arena: Node3D) -> Vector2:
-	var nearest := 1.0e9
-	var away := Vector3.ZERO
+func _nearest_enemy(arena: Node3D) -> int:
+	var nearest := -1
+	var best := 1.0e9
 	for index in arena.get_enemy_cap():
 		if arena._enemy_active[index] == 0:
 			continue
 		var distance: float = arena._enemy_pos[index].distance_squared_to(arena._hero.position)
-		if distance < nearest:
-			nearest = distance
-			away = arena._hero.position - arena._enemy_pos[index]
-	if away.length_squared() <= 0.01:
+		if distance < best:
+			best = distance
+			nearest = index
+	return nearest
+
+
+func _move_direction(arena: Node3D, nearest: int, distance: float) -> Vector2:
+	if nearest < 0:
 		return Vector2.ZERO
+	var away: Vector3 = arena._hero.position - arena._enemy_pos[nearest]
+	if away.length_squared() <= 0.01:
+		return Vector2(1, 0)
 	away = away.normalized()
 	var tangent := Vector3(-away.z, 0.0, away.x)
-	var world := (away + tangent * 0.6).normalized()
+	var boss: bool = arena.get_enemy_kind(nearest) == 3
+	var danger: float = BOSS_DANGER_SQ if boss else DANGER_RANGE_SQ
+	var swing: float = BOSS_SWING_SQ if boss else SWING_RANGE_SQ
+	var ready: bool = arena._attack_timer <= 0.0 and arena._swing_timer <= 0.0
+	var world := Vector3.ZERO
+	if distance < danger or not ready:
+		world = (away + tangent * 0.45).normalized()
+	elif distance > swing:
+		var orbit := 0.7 if boss else 0.55
+		world = (-away + tangent * orbit).normalized()
+	else:
+		world = (tangent * 0.8).normalized()
 	return Vector2(world.x, world.z)
