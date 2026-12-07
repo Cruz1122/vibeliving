@@ -26,7 +26,7 @@ var _deadline_observed_hour: int = -1
 
 
 func _initialize() -> void:
-	_test_scrolltok_starts_at_x2_and_grows()
+	_test_scrolltok_starts_at_x1_and_ramps()
 	_test_scrolltok_is_faster_after_thirty_seconds()
 	_test_wastestation_runs_at_x4()
 	_test_dopamine_pulses_and_phone_factors()
@@ -62,22 +62,22 @@ func _free_state() -> void:
 	_vitals = null
 
 
-func _test_scrolltok_starts_at_x2_and_grows() -> void:
+func _test_scrolltok_starts_at_x1_and_ramps() -> void:
 	_new_state()
 	_check(_leisure.start(SOURCE_SCROLLTOK), "ScrollTok starts")
-	_check(is_equal_approx(_clock.time_scale, 2.0), "ScrollTok starts at x2")
+	_check(is_equal_approx(_clock.time_scale, 1.0), "ScrollTok starts at x1")
 
 	_leisure.tick(10.0)
-	_check(is_equal_approx(_clock.time_scale, 3.0), "after 10 seconds ScrollTok is x3")
+	_check(_clock.time_scale > 1.0 and _clock.time_scale < 2.5, "after 10 seconds ScrollTok accelerates")
 
 	_leisure.tick(20.0)
-	_check(is_equal_approx(_clock.time_scale, 5.0), "after 30 seconds ScrollTok is x5")
+	_check(_clock.time_scale > 1.0 and _clock.time_scale < 2.5, "after 30 seconds ScrollTok is still ramping")
+
+	_leisure.tick(45.0)
+	_check(is_equal_approx(_clock.time_scale, 2.5), "after 75 seconds ScrollTok reaches x2.5")
 
 	_leisure.tick(30.0)
-	_check(is_equal_approx(_clock.time_scale, 8.0), "after 60 seconds ScrollTok reaches x8")
-
-	_leisure.tick(30.0)
-	_check(is_equal_approx(_clock.time_scale, 8.0), "the multiplier never passes x8")
+	_check(is_equal_approx(_clock.time_scale, 2.5), "the multiplier never passes x2.5")
 
 
 func _test_scrolltok_is_faster_after_thirty_seconds() -> void:
@@ -141,7 +141,7 @@ func _test_stop_restores_time_scale() -> void:
 	_new_state()
 	_leisure.start(SOURCE_SCROLLTOK)
 	_leisure.tick(10.0)
-	_check(is_equal_approx(_clock.time_scale, 3.0), "the session raised the clock")
+	_check(_clock.time_scale > 1.0 and _clock.time_scale < 2.5, "the session raised the clock")
 
 	_check(_leisure.stop(), "stop returns true for an active session")
 	_check(not _leisure.is_active(), "the session is inactive after stop")
@@ -172,7 +172,7 @@ func _test_deadline_hour_is_not_skipped() -> void:
 	_clock.hour_changed.connect(_on_hour_changed)
 
 	_check(_leisure.start(SOURCE_SCROLLTOK), "the accelerated session starts")
-	for _step: int in range(200):
+	for _step: int in range(400):
 		_leisure.tick(1.0)
 		_clock.advance(1.0)
 		if _clock.is_locked():

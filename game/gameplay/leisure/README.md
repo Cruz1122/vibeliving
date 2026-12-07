@@ -9,7 +9,7 @@ does not use autoloads, absolute node paths or `OS.sleep`.
 
 | Source | Time multiplier | Dopamine per 30 real seconds |
 |---|---|---|
-| ScrollTok | starts at `x2`, adds `1` every `10` real seconds, caps at `x8` | `+15` times the phone factor |
+| ScrollTok | ramps smoothly from `x1` to `x2.5` over `75` real seconds | `+15` times the phone factor |
 | WasteStation | fixed `x4` | `+20` |
 
 Phone factors come from the approved `PhoneTierData` resources in

@@ -21,10 +21,10 @@ signal time_scale_changed(time_scale: float)
 const SOURCE_SCROLLTOK: StringName = &"scrolltok"
 const SOURCE_WASTESTATION: StringName = &"wastestation"
 
-## ScrollTok starts at x2, adds 1 every 10 real seconds and caps at x8 (OQ-32).
-const SCROLLTOK_BASE_SCALE: float = 2.0
-const SCROLLTOK_STEP_SECONDS: float = 10.0
-const SCROLLTOK_MAX_SCALE: float = 8.0
+## ScrollTok ramps smoothly from x1 to x2.5 over 75 real seconds (OQ-32).
+const SCROLLTOK_BASE_SCALE: float = 1.0
+const SCROLLTOK_RAMP_SECONDS: float = 75.0
+const SCROLLTOK_MAX_SCALE: float = 2.5
 ## WasteStation runs at a fixed x4 (OQ-32).
 const WASTESTATION_SCALE: float = 4.0
 
@@ -176,8 +176,11 @@ func _initial_scale() -> float:
 
 func _scale_for_elapsed(elapsed_seconds: float) -> float:
 	if _source == SOURCE_SCROLLTOK:
-		var steps: float = floorf(elapsed_seconds / SCROLLTOK_STEP_SECONDS)
-		return minf(SCROLLTOK_BASE_SCALE + steps, SCROLLTOK_MAX_SCALE)
+		return lerpf(
+			SCROLLTOK_BASE_SCALE,
+			SCROLLTOK_MAX_SCALE,
+			smoothstep(0.0, SCROLLTOK_RAMP_SECONDS, elapsed_seconds)
+		)
 	if _source == SOURCE_WASTESTATION:
 		return WASTESTATION_SCALE
 	return NORMAL_TIME_SCALE
