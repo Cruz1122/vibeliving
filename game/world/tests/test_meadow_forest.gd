@@ -42,7 +42,7 @@ func _run() -> void:
 	var sites: PackedVector3Array = forest.call("get_tree_sites")
 	var buildings := _building_rects(map)
 	var spawn := (map.get_node("Spawn") as Node3D).global_position
-	var targets := get_nodes_in_group(&"world_interaction_target")
+	var targets: Array[Dictionary] = map.call("interaction_points")
 	_check_count(forest, sites)
 	_check_exclusions(sites, buildings, spawn, targets)
 	_check_determinism()
@@ -91,7 +91,7 @@ func _check_count(forest: Node3D, sites: PackedVector3Array) -> void:
 	_check(variants.size() == 4, "all four tree styles appear (%d)" % variants.size())
 
 
-func _check_exclusions(sites: PackedVector3Array, buildings: Array[Rect2], spawn: Vector3, targets: Array[Node]) -> void:
+func _check_exclusions(sites: PackedVector3Array, buildings: Array[Rect2], spawn: Vector3, targets: Array[Dictionary]) -> void:
 	var bad := {"road": 0, "roundabout": 0, "building": 0, "spawn": 0, "target": 0, "path": 0}
 	for site in sites:
 		var point := Vector2(site.x, site.z)
@@ -104,11 +104,12 @@ func _check_exclusions(sites: PackedVector3Array, buildings: Array[Rect2], spawn
 				bad["building"] += 1
 		if point.distance_to(Vector2(spawn.x, spawn.z)) < SPAWN_CLEAR:
 			bad["spawn"] += 1
-		for target: Node3D in targets:
-			var at := Vector2(target.global_position.x, target.global_position.z)
+		for target: Dictionary in targets:
+			var target_at: Vector3 = target["at"]
+			var at := Vector2(target_at.x, target_at.z)
 			if point.distance_to(at) < TARGET_CLEAR:
 				bad["target"] += 1
-			var kind := String(target.get_meta(&"interactable_id", &""))
+			var kind := String(target["id"])
 			if kind.begins_with("door_") or kind.begins_with("shop_"):
 				var end := Vector2(at.x, 0.0) if absf(at.y) < absf(at.x) else Vector2(0.0, at.y)
 				var closest := Geometry2D.get_closest_point_to_segment(point, at, end)

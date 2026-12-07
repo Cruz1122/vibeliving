@@ -44,6 +44,10 @@ func _run() -> void:
 			var shape_node := node as CollisionShape3D
 			if shape_node == null or shape_node.disabled or shape_node.shape == null:
 				continue
+			# Floor decks and roofs are thinner than the walker's step height: they hold
+			# the player up but cannot stand in the way as an invisible wall.
+			if shape_node.shape is BoxShape3D and (shape_node.shape as BoxShape3D).size.y <= WALK_HEIGHT:
+				continue
 			var bounds := _local_bounds(shape_node.shape)
 			if bounds.size == Vector3.ZERO:
 				continue

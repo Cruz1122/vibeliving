@@ -84,8 +84,9 @@ func _check_flat_zones(map: Node3D, space: PhysicsDirectSpaceState3D, slab: RID)
 	for footprint in MapScript.FOOTPRINTS:
 		for corner in [footprint.position, footprint.end, footprint.get_center()]:
 			anchors.append(corner)
-	for target in get_nodes_in_group(&"world_interaction_target"):
-		anchors.append(Vector2((target as Node3D).global_position.x, (target as Node3D).global_position.z))
+	for target: Dictionary in map.call("interaction_points"):
+		var target_at: Vector3 = target["at"]
+		anchors.append(Vector2(target_at.x, target_at.z))
 	var raised := 0
 	for point in anchors:
 		if absf(MeadowRelief.height(point)) > FLAT_TOLERANCE:

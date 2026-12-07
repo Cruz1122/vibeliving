@@ -158,10 +158,10 @@ func _test_quick_slots() -> void:
 	_check(hud.get_selected_quick_slot() == &"papas", "selection shown as received")
 	_check(_selected_slots(hud) == [&"papas"], "exactly one slot is marked")
 	await process_frame
-	_check(_slot(hud, &"papas").size == _slot(hud, &"human").size, "the selected slot cell keeps its size (%s vs %s)" % [_slot(hud, &"papas").size, _slot(hud, &"human").size])
+	_check(_slot(hud, &"papas").size == _slot(hud, &"speedmin").size, "the selected slot cell keeps its size (%s vs %s)" % [_slot(hud, &"papas").size, _slot(hud, &"speedmin").size])
 	_check(_slot(hud, &"papas").scale == Vector2.ONE, "the slot cell itself is not scaled (only its figure grows)")
 	var picked: Node = _slot(hud, &"papas")
-	var plain: Node = _slot(hud, &"human")
+	var plain: Node = _slot(hud, &"speedmin")
 	_check(picked.get_outline_color().a > plain.get_outline_color().a and picked.get_outline_width() == 2.0, "the selection is a stronger thin rim (%s, %.1f px)" % [picked.get_outline_color(), picked.get_outline_width()])
 	_check(plain.get_outline_width() == picked.get_outline_width(), "the other slots keep an outline of the same width")
 	_check(picked.get_fill_color().a > plain.get_fill_color().a and plain.get_fill_color().a < 0.35, "every figure is see-through glass, the selected one a bit denser")

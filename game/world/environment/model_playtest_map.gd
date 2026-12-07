@@ -256,10 +256,10 @@ func _meadow_forest(ground: Array[TriangleMesh], canyon: CanyonRim) -> void:
 	var spawn := get_node_or_null("Spawn") as Node3D
 	if spawn != null:
 		discs.append(Vector3(spawn.global_position.x, spawn.global_position.z, TREE_SPAWN_RADIUS))
-	for target in get_tree().get_nodes_in_group(&"world_interaction_target"):
-		var at := (target as Node3D).global_position
+	for point in interaction_points():
+		var at: Vector3 = point["at"]
 		discs.append(Vector3(at.x, at.z, TREE_TARGET_RADIUS))
-		var kind := String(target.get_meta(&"interactable_id", &""))
+		var kind := String(point["id"])
 		if kind.begins_with("door_") or kind.begins_with("shop_"):
 			# Keep the walk from a door to the nearest road clear.
 			var to_horizontal_road := absf(at.z) < absf(at.x)
@@ -270,6 +270,23 @@ func _meadow_forest(ground: Array[TriangleMesh], canyon: CanyonRim) -> void:
 	forest.name = "MeadowForest"
 	add_child(forest)
 	forest.call("plant", rects, discs, func(point: Vector2) -> float: return _meadow_height(ground, canyon, point))
+
+
+## Where the player can interact: the group targets of the street scene plus the
+## WorldInteractable nodes the playground builds itself (doors, counters, furniture).
+## Each entry is {"at": Vector3, "id": StringName}.
+func interaction_points() -> Array[Dictionary]:
+	var points: Array[Dictionary] = []
+	for target in get_tree().get_nodes_in_group(&"world_interaction_target"):
+		points.append({"at": (target as Node3D).global_position, "id": StringName(target.get_meta(&"interactable_id", &""))})
+	for interactable: WorldInteractable in find_children("*", "WorldInteractable", true, false):
+		var at := interactable.global_position
+		for child in interactable.get_children():
+			if child is CollisionShape3D:
+				at = (child as CollisionShape3D).global_position
+				break
+		points.append({"at": at, "id": interactable.interactable_id})
+	return points
 
 
 func _world_footprint(node: Node3D) -> Rect2:
