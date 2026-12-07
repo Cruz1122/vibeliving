@@ -47,7 +47,7 @@ Useful flags:
 - `python3 tools/export_windows.py --templates-dir /tmp/vibeliving-godot-data/godot/export_templates/4.7.2.stable` (or `GODOT_TEMPLATES_DIR=...`): Linux/BSD only. The path must end with `godot/export_templates/4.7.2.stable`; the script derives `XDG_DATA_HOME` from it for the Godot process and rejects any other layout, because Godot has no flag to point at arbitrary template directories.
 - Template discovery checks exactly the one directory the spawned Godot will search for the given environment (`$XDG_DATA_HOME` when absolute, otherwise `~/.local/share`; `%APPDATA%\Godot` on Windows; `~/Library/Application Support/Godot` on macOS). Self-contained Godot installs (`._sc_`/`_sc_` next to the binary) are not supported.
 - Before exporting, previous `VibeLiving.exe`, `VibeLiving.pck`, and `VibeLiving.console.exe` at the output path are deleted, so artifact verification never passes on stale files.
-- The preset `exclude_filter` drops tests plus dev-only scenes not reachable from `res://game/app/main.tscn` (`game/presentation/_stubs/`, `menus_playground`, `theme_gallery`). Inspect the pack contents with `godot --headless --path . --export-pack "Windows Desktop" /tmp/check.pck` (no templates needed).
+- The preset `exclude_filter` drops tests, tools, docs, every `*_playground.tscn`/`*_playground.gd`, `*playtest*`, `playtest_assets/`, `playground_backdrop`, and `theme_gallery`. After every export, `export_demo.verify_exported_artifacts()` reads the pack directory and fails if a forbidden path slipped in (`verify_pck_excludes`). Inspect the pack contents with `godot --headless --path . --export-pack "Windows Desktop" /tmp/check.pck` (no templates needed).
 - `python3 -m unittest tools/test_export_windows.py -v`: runs unit tests for preset, version, path, and template validation.
 
 ### Installing Godot `4.7.2-stable` export templates
@@ -136,6 +136,33 @@ chmod +x build/linux/VibeLiving.x86_64   # only needed if the bit was lost (e.g.
 ```
 
 The `.zip` produced by `--package-zip` stores Unix permissions, so `unzip` restores the executable bit. Distribution packaging (AppImage, Flatpak, `.deb`) is out of scope without an ADR.
+
+### Offline Day 1 and cross-platform save (`#114`)
+
+`tests/integration/test_export_smoke_offline.gd` plays the whole Day 1 flow (title menu, intro, intro contract, laptop, delivery, sleep), writes the Day 2 save, reloads it through the title screen, and removes it. Run it inside an empty network namespace so any accidental network dependency fails:
+
+```bash
+# Unprivileged user+net namespace; use `sudo unshare --net` when the kernel forbids it.
+unshare --user --net godot --headless --path . \
+  --script res://tests/integration/test_export_smoke_offline.gd
+# Keep the save for a cross-platform check, then load it in a second process.
+unshare --user --net godot --headless --path . \
+  --script res://tests/integration/test_export_smoke_offline.gd -- --write-save=/tmp/vl_linux_day1.save
+unshare --user --net godot --headless --path . \
+  --script res://tests/integration/test_export_smoke_offline.gd -- --verify-save=/tmp/vl_linux_day1.save
+```
+
+The save is UTF-8 text (`vibeliving.save` JSON header plus a Base64 Variant payload) and never stores an absolute path, so the same file loads on Windows. To check it with the exported Windows build under Wine, copy it to the game's Windows user directory and start the build; the title screen shows **Continuar**:
+
+```bash
+WINEPREFIX=/tmp/vibeliving-wine-smoke wineboot --init
+mkdir -p "$WINEPREFIX/drive_c/users/$USER/AppData/Roaming/Godot/app_userdata/VibeLiving"
+cp /tmp/vl_linux_day1.save \
+  "$WINEPREFIX/drive_c/users/$USER/AppData/Roaming/Godot/app_userdata/VibeLiving/save_game.save"
+WINEPREFIX=/tmp/vibeliving-wine-smoke wine build/windows/VibeLiving.console.exe
+```
+
+The manual Linux workflow runs both offline passes and the exported binary, and uploads `vl_linux_day1.save` next to the demo zip. The manual Windows workflow audits the pack and uploads the Windows artifact; the cross-platform save check above is the manual acceptance step for `#114`.
 
 Unit tests for the Linux target: `python3 -m unittest tools/test_export_demo.py -v`.
 

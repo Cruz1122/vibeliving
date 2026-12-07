@@ -299,6 +299,17 @@ func set_player_room(room_id: StringName) -> void:
 		team_changed.emit()
 
 
+## Current room reported for the player, or `&""` when outside any office room.
+func get_player_room() -> StringName:
+	return _player_room
+
+
+## Replaces the distraction roll callback (used by deterministic integration tests).
+## Passing an invalid callable restores the default RNG roll.
+func set_distraction_roll(roll: Callable) -> void:
+	_distraction_roll = roll if roll.is_valid() else _roll
+
+
 # --- Time ---
 
 

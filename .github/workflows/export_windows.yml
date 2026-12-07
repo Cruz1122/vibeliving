@@ -29,7 +29,7 @@ jobs:
 
       - name: Run export helper unit tests and preset validation
         run: |
-          python3 -m unittest tools/test_export_windows.py -v
+          python3 -m unittest tools/test_export_windows.py tools/test_export_demo.py -v
           python3 tools/export_windows.py --check-preset
 
       - name: Download Godot 4.7.2-stable Linux binary
@@ -63,6 +63,16 @@ jobs:
             --godot /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 \
             --mode "${EXPORT_MODE}" \
             --package-zip build/windows/VibeLiving-windows-x86_64.zip
+
+      - name: Audit the exported pack
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from tools import export_demo
+
+          entries = export_demo.verify_pck_excludes(Path("build/windows/VibeLiving.pck"))
+          print(f"OK: {len(entries)} packed files; no tests, tools, docs, playgrounds or playtests")
+          PY
 
       - name: Upload Windows demo artifact
         uses: actions/upload-artifact@v4

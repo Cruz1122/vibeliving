@@ -294,8 +294,8 @@ func _test_story_beats_and_sets() -> void:
 		if i == 1:
 			_check(texts.has("¡AQUÍ SOMOS FAMILIA!") and texts.has("BuroSoft"), "the floor shows the fictional BuroSoft and its 'familia' banner")
 		if i == SETS_IN_ORDER.size() - 1:
-			# Quality: it ends in the house with -80 lucas, signed (never only by color).
-			_check(texts.has("−80 lucas"), "the house shows the balance −80 lucas with its sign")
+			# Quality: it ends in the house with -80 lukas, signed (never only by color).
+			_check(texts.has("−80 lukas"), "the house shows the balance −80 lukas with its sign")
 		intro.skip_beat()
 	for look in looks:
 		_check(look.get("hoodie") == looks[0].get("hoodie") and look.get("skin") == looks[0].get("skin") and not look.get("apron", true),

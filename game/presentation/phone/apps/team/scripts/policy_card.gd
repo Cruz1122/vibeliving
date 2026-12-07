@@ -35,7 +35,7 @@ var _toggle: Button
 
 
 ## [param entry]: {id, value, known, enabled, pending (&"", &"value", &"toggle"), min,
-## max, step}. [param context]: {locked, currency_suffix}.
+## max, step}. [param context]: {locked}.
 func show_entry(entry: Dictionary, context: Dictionary) -> void:
 	if _title == null:
 		_build()
@@ -46,7 +46,7 @@ func show_entry(entry: Dictionary, context: Dictionary) -> void:
 	_title.text = Style.POLICY_TEXT.get(id, String(id))
 	_help.text = Style.POLICY_HELP.get(id, "")
 	var value: int = entry.get("value", -1) if entry.get("known", false) else -1
-	_fixed.text = "Fijado: %s" % Style.policy_value(id, value, context.get("currency_suffix", ""))
+	_fixed.text = "Fijado: %s" % Style.policy_value(id, value)
 	# A new value from the domain, or its answer to "Fijar", resets the stepper to it.
 	if not _has_draft or value != _draft_from or (was_pending == &"value" and entry.get("pending", &"") == &""):
 		_draft = clampi(value if value >= 0 else entry.get("min", 0), entry.get("min", 0), entry.get("max", 0))
@@ -85,7 +85,7 @@ func _refresh() -> void:
 	_controls.modulate.a = LOCKED_ALPHA if locked else 1.0
 	var busy: bool = locked or pending != &""
 	var received: int = _entry.get("value", -1) if _entry.get("known", false) else -1
-	var label: String = Style.policy_value(id, _draft, _context.get("currency_suffix", ""))
+	var label: String = Style.policy_value(id, _draft)
 	_value.text = label.left(1).to_upper() + label.substr(1)
 	_minus.disabled = busy or _draft <= _entry.get("min", 0)
 	_plus.disabled = busy or _draft >= _entry.get("max", 0)

@@ -86,6 +86,7 @@ var _world: Node3D
 var _company_doors: Dictionary[StringName, Node3D] = {}
 var _station_slots: Dictionary[StringName, WorldInteractable] = {}
 var _room: StringName
+var _rooms: Array[StringName] = []
 var _team: TeamBinding
 var _audio: Node
 var _viewmodel: CanvasLayer
@@ -194,6 +195,7 @@ func _ready() -> void:
 	_phone.mute_requested.connect(_audio.set_notifications_muted)
 	_phone.linkedout_profile_submitted.connect(_submit_profile)
 	_team = TeamBinding.new(company, _phone, _audio)
+	_team.employee_assigned.connect(_on_employee_assigned)
 	_phone.set_stopify_tracks(_audio.get_stopify_titles())
 	_audio.bind_phone(_phone)
 	_audio.stopify_state_changed.connect(_phone.set_stopify_state)
@@ -373,6 +375,8 @@ func _begin_play() -> void:
 		for id: StringName in contracts.get_contract_ids():
 			_refresh_contract(id, contracts.get_status(id))
 		_complete_profile_scene()
+		if progression.has_reached(CompanyProgression.STAGE_STARTUP):
+			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
 		if session.clock.is_locked():
 			_on_day_locked()
 
@@ -904,6 +908,10 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 
 
 func _enter_room(id: StringName) -> void:
+	if not is_inside_tree():
+		return
+	_rooms.erase(id)
+	_rooms.append(id)
 	_room = id
 	var seen := _milestones.has_scene(RunMilestones.SCENE_OFFICE_PRETENDS)
 	var distracted := 0 if seen else _distracted_employees()
@@ -923,10 +931,15 @@ func _distracted_employees() -> int:
 
 
 func _leave_room(id: StringName) -> void:
-	if _room == id:
-		_room = &""
-		company.set_player_room(&"")
-		_audio.set_place(&"street")
+	if not is_inside_tree():
+		return
+	_rooms.erase(id)
+	var active: StringName = _rooms.back() if not _rooms.is_empty() else &""
+	if _room == active:
+		return
+	_room = active
+	company.set_player_room(active)
+	_audio.set_place(&"office" if active != &"" else &"street")
 
 
 func _mount_station_slot(marker: Marker3D) -> void:
@@ -953,12 +966,17 @@ func _mount_station_slot(marker: Marker3D) -> void:
 func _install_station(target: WorldInteractable) -> void:
 	if is_instance_valid(_placing_station):
 		return
+	var id: StringName = target.get_meta(&"slot_id")
+	var room: StringName = target.get_meta(&"room_id")
+	if String(room).begins_with("startup_") and not progression.has_reached(CompanyProgression.STAGE_STARTUP):
+		return
+	if String(room).begins_with("enterprise_") and not progression.has_reached(CompanyProgression.STAGE_ENTERPRISE):
+		return
 	var item := _inventory.available_computer()
 	if item == 0:
 		_prompt.text = "Compra un computador en Ntronix"
+		_prompt.show()
 		return
-	var id: StringName = target.get_meta(&"slot_id")
-	var room: StringName = target.get_meta(&"room_id")
 	if company.add_station(id, room):
 		_inventory.install_computer(item, id)
 		target.interaction_enabled = false
@@ -1221,12 +1239,21 @@ func _open_office(stage: StringName) -> void:
 	if not progression.has_reached(stage):
 		if progression.get_next_stage() != stage:
 			_prompt.text = "Compra primero la oficina de Startup"
+			_prompt.show()
 			return
 		if not progression.try_promote(stage, session.clock.get_day()):
-			_prompt.text = "Necesitas %d lucas" % progression.get_promotion_fee(stage)
+			_prompt.text = "Necesitas %s" % CurrencyFormat.format(progression.get_promotion_fee(stage))
+			_prompt.show()
 			return
+		if stage == CompanyProgression.STAGE_STARTUP and not _milestones.has_scene(RunMilestones.SCENE_STARTUP):
+			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
+			_help.show_help(&"step_08_startup_hiring")
 		_configure_stage()
 	_sync_doors()
+
+
+func _on_employee_assigned(_employee_id: StringName, _project_id: StringName) -> void:
+	_help.complete_help(&"step_08_startup_hiring")
 
 
 func _sync_doors() -> void:
@@ -1333,7 +1360,7 @@ func _on_delivered(id: StringName, amount: int) -> void:
 	_help.complete_help(&"step_04_complete_deliver")
 	_help.show_help(&"step_05_bars_shop_rest")
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
-	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %d lucas." % amount)
+	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount))
 
 
 func _deadline(id: StringName) -> String:
