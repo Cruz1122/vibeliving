@@ -42,6 +42,9 @@ const MAX_ERROR_CHANCE: float = 0.50
 
 const EMPTY_ID: StringName = &""
 const WARNING_PREFIX: String = "EnterprisePolicies"
+const SAVE_KEY_POLICIES: String = "policies"
+const SAVE_KEY_VALUE: String = "value"
+const SAVE_KEY_ENABLED: String = "enabled"
 
 var _company: CompanyState = null
 var _contracts: ContractsState = null
@@ -306,6 +309,45 @@ func assign_manually(project_id: StringName, employee_id: StringName) -> bool:
 ## The player cancels an offer, an active project or a ready one.
 func cancel_manually(contract_id: StringName) -> bool:
 	return _contracts.cancel(contract_id)
+
+
+# --- Save (core_save.md) ---
+
+
+## Save provider: the value and toggle of every policy. The decision log is a
+## view of the latest run and starts empty after a load.
+func to_save() -> Dictionary:
+	var policies: Dictionary[StringName, Dictionary] = {}
+	for policy_id: StringName in POLICY_IDS:
+		var spec: Dictionary = _policies[policy_id]
+		policies[policy_id] = {SAVE_KEY_VALUE: spec["value"], SAVE_KEY_ENABLED: spec["enabled"]}
+	return {SAVE_KEY_POLICIES: policies}
+
+
+## Replaces every policy with [param data] from `to_save()`. Emits nothing.
+## Returns false and changes nothing for a missing policy or a value outside its
+## range.
+func from_save(data: Dictionary) -> bool:
+	var saved: Variant = data.get(SAVE_KEY_POLICIES)
+	if data.size() != 1 or not (saved is Dictionary) or saved.size() != POLICY_IDS.size():
+		return _warn("save rejected, expected exactly the %d policies" % POLICY_IDS.size())
+	var restored: Dictionary[StringName, Dictionary] = _default_policies()
+	for policy_id: StringName in POLICY_IDS:
+		var entry: Variant = saved.get(policy_id)
+		if not (entry is Dictionary) or entry.size() != 2:
+			return _warn("save rejected, invalid policy '%s'" % policy_id)
+		var value: Variant = entry.get(SAVE_KEY_VALUE)
+		var enabled: Variant = entry.get(SAVE_KEY_ENABLED)
+		var spec: Dictionary = restored[policy_id]
+		if typeof(value) != TYPE_INT or typeof(enabled) != TYPE_BOOL:
+			return _warn("save rejected, invalid policy '%s'" % policy_id)
+		if value < int(spec["min"]) or value > int(spec["max"]):
+			return _warn("save rejected, policy '%s' out of range" % policy_id)
+		spec["value"] = value
+		spec["enabled"] = enabled
+	_policies = restored
+	_last_decisions.clear()
+	return true
 
 
 # --- Rules ---

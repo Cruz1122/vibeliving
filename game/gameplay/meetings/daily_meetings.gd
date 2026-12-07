@@ -62,6 +62,23 @@ const DEFAULT_SOCIAL: float = 0.5
 const DELEGATED_CONTEXT: StringName = AserradorRules.CONTEXT_DAILY
 const QUALITY_CONDITION: StringName = &"quality"
 
+const SAVE_FIELDS: Dictionary[String, int] = {
+	"stage": TYPE_STRING_NAME,
+	"generated_day": TYPE_INT,
+	"expired_day": TYPE_INT,
+	"meetings": TYPE_ARRAY,
+}
+const SAVE_MEETING_FIELDS: Dictionary[String, int] = {
+	"id": TYPE_STRING_NAME,
+	"project_id": TYPE_STRING_NAME,
+	"client_id": TYPE_STRING_NAME,
+	"day": TYPE_INT,
+	"state": TYPE_STRING_NAME,
+}
+const SAVE_STATES: Array[StringName] = [
+	STATE_PENDING, STATE_ATTENDED, STATE_SKIPPED, STATE_DELEGATED, STATE_EXPIRED,
+]
+
 var _contracts: ContractsState = null
 var _company: Object = null
 var _phrase_bank: AserradorPhraseBankData = null
@@ -234,6 +251,81 @@ func delegate(meeting_id: StringName, employee_id: StringName, seed: int = 0) ->
 	_set_state(meeting, STATE_DELEGATED)
 	meeting_delegated.emit(meeting_id, employee_id, result, hits, misses)
 	return DelegateOutcome.new(meeting_id, employee_id, result, hits, misses)
+
+
+# --- Save (core_save.md) ---
+
+
+## Save provider: the stage, the days already published and expired, and the
+## meetings of the current day with their state.
+func to_save() -> Dictionary:
+	var meetings: Array[Dictionary] = []
+	for meeting: DailyMeeting in get_meetings():
+		meetings.append({
+			"id": meeting.get_id(),
+			"project_id": meeting.get_project_id(),
+			"client_id": meeting.get_client_id(),
+			"day": meeting.get_day(),
+			"state": meeting.get_state(),
+		})
+	return {
+		"stage": _stage,
+		"generated_day": _generated_day,
+		"expired_day": _expired_day,
+		"meetings": meetings,
+	}
+
+
+## Replaces the board with [param data] from `to_save()`. Applies no absence and
+## emits nothing, so a load never charges a skipped meeting twice. A meeting left
+## pending is still expired by the next clock reading. Returns false and changes
+## nothing for malformed data.
+func from_save(data: Dictionary) -> bool:
+	if not _has_fields(data, SAVE_FIELDS):
+		return _reject_save("wrong fields")
+	var generated_day: int = data["generated_day"]
+	var expired_day: int = data["expired_day"]
+	if not STAGES.has(data["stage"]) or generated_day < 0 or (expired_day != 0 and expired_day != generated_day):
+		return _reject_save("stage or days out of range")
+	var meetings: Dictionary[StringName, DailyMeeting] = {}
+	var order: Array[StringName] = []
+	for record: Variant in data["meetings"]:
+		if not _has_fields(record, SAVE_MEETING_FIELDS):
+			return _reject_save("invalid meeting %s" % [record])
+		var meeting_id: StringName = record["id"]
+		var state: StringName = record["state"]
+		if meeting_id == EMPTY_ID or record["project_id"] == EMPTY_ID or meetings.has(meeting_id):
+			return _reject_save("meeting '%s' has no id, no project or a repeated id" % meeting_id)
+		if record["day"] != generated_day or not SAVE_STATES.has(state):
+			return _reject_save("meeting '%s' has another day or an unknown state" % meeting_id)
+		if state == STATE_PENDING and expired_day == generated_day:
+			return _reject_save("meeting '%s' is pending after its due hour" % meeting_id)
+		var meeting: DailyMeeting = DailyMeeting.new(
+			meeting_id, record["project_id"], record["client_id"], record["day"]
+		)
+		meeting._set_state(state)
+		meetings[meeting_id] = meeting
+		order.append(meeting_id)
+	_stage = data["stage"]
+	_generated_day = generated_day
+	_expired_day = expired_day
+	_meetings = meetings
+	_order = order
+	return true
+
+
+static func _has_fields(record: Variant, fields: Dictionary[String, int]) -> bool:
+	if not (record is Dictionary) or record.size() != fields.size():
+		return false
+	for key: String in fields:
+		if not record.has(key) or typeof(record[key]) != fields[key]:
+			return false
+	return true
+
+
+func _reject_save(reason: String) -> bool:
+	push_warning("%s: save section rejected: %s" % [WARNING_PREFIX, reason])
+	return false
 
 
 func _publish_day(day: int) -> void:

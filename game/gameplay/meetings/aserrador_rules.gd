@@ -40,6 +40,7 @@ const DEFAULT_CONFIG: Dictionary = {
 }
 
 const WARNING_PREFIX: String = "AserradorRules"
+const SAVE_KEY_UNLOCKED: String = "unlocked"
 
 var _config: Dictionary = {}
 var _is_configured: bool = false
@@ -82,6 +83,24 @@ func on_sleep(day: int) -> bool:
 	if _unlocked or day < int(_config["unlock_day"]):
 		return false
 	_unlocked = true
+	return true
+
+
+# --- Save (core_save.md) ---
+
+
+## Save provider. Only the unlock: the rest of the module is configuration.
+func to_save() -> Dictionary:
+	return {SAVE_KEY_UNLOCKED: _unlocked}
+
+
+## Restores the unlock without waiting for the next sleep. Returns false and
+## changes nothing for any other shape.
+func from_save(data: Dictionary) -> bool:
+	if data.size() != 1 or typeof(data.get(SAVE_KEY_UNLOCKED)) != TYPE_BOOL:
+		push_warning("%s: save rejected, expected only the bool '%s'" % [WARNING_PREFIX, SAVE_KEY_UNLOCKED])
+		return false
+	_unlocked = data[SAVE_KEY_UNLOCKED]
 	return true
 
 

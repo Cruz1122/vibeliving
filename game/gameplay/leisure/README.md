@@ -31,6 +31,11 @@ therefore still observed at its scheduled hour; nothing is skipped.
 clock rejects a new session. `day_changed` also stops the session and resets the
 dopamine resistance, because sleeping is the only way to start the next day.
 
+The module has no save section (#207). The autosave runs after that day change,
+so the session and the resistance counters are always empty when the game saves.
+The phone level comes from the phone in the inventory: composition sets it with
+`set_phone_level()`.
+
 ## Public API
 
 | Method | Returns | Notes |

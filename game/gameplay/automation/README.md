@@ -123,8 +123,14 @@ policies.run_day(day)
 # The phone can mark cards with policies.get_policy_match(offer).
 ```
 
-Register the module as a save provider only after the policy save section is
-defined; this card does not add one.
+## Save section (#207)
+
+`EnterprisePolicies` is a `SaveService` provider (`docs/contracts/core_save.md`).
+`to_save()` returns `{"policies": Dictionary[StringName, Dictionary]}` with the
+`value` (`int`) and `enabled` (`bool`) of each of the four policies. The ranges
+come from `DEFAULT_POLICIES`. `from_save()` emits no `policy_changed` and clears
+the decision log. It rejects, changing nothing, other keys, a missing policy, a
+value of another type and a value outside its range.
 
 ## Limitations
 
@@ -138,6 +144,7 @@ defined; this card does not add one.
 
 ```bash
 godot --headless --path . -s res://game/gameplay/automation/tests/test_enterprise_policies.gd
+godot --headless --path . -s res://game/gameplay/automation/tests/test_enterprise_policies_save.gd
 ```
 
 The script uses the real `EconomyState`, `CompanyProgression`, `CompanyState`

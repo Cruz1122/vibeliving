@@ -105,12 +105,27 @@ board.delegate(meeting_id, employee_id)              # Enterprise only
   through the injected collaborator only.
 - A new day first expires whatever stayed pending from the previous day.
 
+## Save sections (#207)
+
+`AserradorRules` and `DailyMeetings` are two `SaveService` providers
+(`docs/contracts/core_save.md`). Neither saves its config, and `from_save()`
+applies no penalty and emits nothing.
+
+| Provider | `to_save()` | `from_save()` rejects, changing nothing |
+|---|---|---|
+| `AserradorRules` | `{"unlocked": bool}`, so El Aserrador stays available right after Continue. | Other keys and a value that is not a `bool`. |
+| `DailyMeetings` | `{"stage": StringName, "generated_day": int, "expired_day": int, "meetings": Array[Dictionary]}`. Each meeting keeps its `id`, `project_id`, `client_id`, `day` and `state`. | Other keys or types, an unknown stage or state, an expiry day other than 0 or the published day, a meeting of another day, a repeated id, and a pending meeting after the due hour. |
+
+The restored days keep the saved 09:00 and 13:00 readings from running again, so
+a skipped or expired meeting never costs quality twice. A meeting still pending
+expires at the next reading, as before the save.
+
 ## Public API
 
 | Method | Returns | Notes |
 |---|---|---|
 | `AserradorRules.on_sleep(day)` | `true` on the unlocking sleep | Idempotent; later sleeps do nothing. |
-| `AserradorRules.is_aserrador_unlocked()` | `bool` | In-memory state; this module does not save it. |
+| `AserradorRules.is_aserrador_unlocked()` | `bool` | Saved; see [Save sections](#save-sections-207). |
 | `AserradorRules.get_phrase_count(context)` | `int` | 5 for recovery, 3 otherwise. |
 | `AserradorRules.get_seconds_per_phrase(context)` | `float` | 5 for recovery, 8 otherwise. |
 | `AserradorRules.get_min_hits(context)` | `int` | 3 for recovery, 2 otherwise. |
@@ -138,4 +153,5 @@ Signals: `meeting_resolved(meeting_id, result, hits, misses)` once per close;
 godot --headless --path . -s res://game/gameplay/meetings/tests/test_aserrador_rules.gd
 godot --headless --path . -s res://game/gameplay/meetings/tests/test_aserrador_meeting.gd
 godot --headless --path . -s res://game/gameplay/meetings/tests/test_daily_meetings.gd
+godot --headless --path . -s res://game/gameplay/meetings/tests/test_meetings_save.gd
 ```

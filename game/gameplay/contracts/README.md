@@ -144,6 +144,15 @@ Neither saves its config: balance data comes from the constructor. `from_save()`
 replaces every record or every client, emits no signal and pays nothing. A
 delivered contract comes back delivered, so it cannot pay again.
 
+`ScopeChanges` is a third provider. `to_save()` returns
+`{"requests": Array[Dictionary]}` in arrival order, each request with its `id`,
+`contract_id`, `client_id`, `day` and `state`. The projects that used their one
+request and the id counter are rebuilt from that list. `from_save()` applies no
+answer and emits nothing. A request saved during its negotiation comes back
+`pending`, because the meeting that would resolve it is not saved. It rejects,
+changing nothing, other keys or types, an unknown state, a day before 1, an
+empty project, a repeated id and a second request for the same project.
+
 ## Signals
 
 | Signal | Payload | Meaning |
@@ -189,6 +198,7 @@ godot --headless --path . -s res://game/gameplay/contracts/tests/test_client_est
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_offer_board.gd
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_contracts_save.gd
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_scope_changes.gd
+godot --headless --path . -s res://game/gameplay/contracts/tests/test_scope_changes_save.gd
 ```
 
 The scripts cover the full intro loop (offer → active → ready → delivered, balance

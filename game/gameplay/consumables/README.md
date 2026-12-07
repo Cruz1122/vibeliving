@@ -98,10 +98,22 @@ For the zone, R1/R4 multiply `VibecodingSession.get_effective_zone_ratio()` by
 `get_zone_factor()` and refresh it on `effect_started` / `effect_ended`. The
 session itself is not modified by this card.
 
+## Save section (#207)
+
+`ConsumablesInventory` is a `SaveService` provider
+(`docs/contracts/core_save.md`). `to_save()` returns
+`{"units": Dictionary[StringName, int], "active_item": StringName,
+"remaining_game_hours": float}`. The factors and the end penalty of the active
+effect come back from the content data. `from_save()` neither starts nor ends an
+effect, so a load never applies the Speedmin crash. It rejects, changing
+nothing, other keys or types, an unknown item, a count outside 0..9, and a time
+left outside the duration of the active item or with no active item.
+
 ## Tests
 
 ```bash
 godot --headless --path . -s res://game/gameplay/consumables/tests/test_consumables.gd
+godot --headless --path . -s res://game/gameplay/consumables/tests/test_consumables_save.gd
 ```
 
 Covers all acceptance bullets: prices read from the content resources, the
