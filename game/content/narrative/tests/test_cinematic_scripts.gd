@@ -151,7 +151,7 @@ func _validate_intro_content(intro: CinematicScriptData) -> void:
 		"intro mentions recent Systems Engineering graduate (NAR-015)"
 	)
 	_check(text.contains("veinteañero"), "intro mentions protagonist is in their twenties (NAR-015)")
-	_check(text.contains("experiencia laboral"), "intro says he had no work experience (NAR-015, user 6/12)")
+	_check(text.contains("experiencia laboral"), "intro mentions prior work experience (NAR-015)")
 	_check(text.contains("explotación laboral"), "intro explains labor exploitation (NAR-004)")
 	_check(text.contains("renuncio"), "intro shows protagonist resignation (NAR-004)")
 	_check(text.contains("exjefe"), "intro includes the former boss archetype (NAR-016)")
