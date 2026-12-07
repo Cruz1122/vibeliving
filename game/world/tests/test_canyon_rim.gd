@@ -142,7 +142,7 @@ func _check_geometry(rim: Node3D) -> void:
 	_assert(downward_faces == 0, "the ring's face winding keeps terrain normals upward (%d downward faces)" % downward_faces)
 	_assert(mismatched_normals == 0, "rendered face normals match Godot's clockwise front-face winding (%d mismatches)" % mismatched_normals)
 	_assert(highest_ridge - lowest_ridge >= 25.0, "the mountain skyline varies by at least 25 metres (%.1f m)" % (highest_ridge - lowest_ridge))
-	_assert(highest_ridge >= 95.0, "the highest ridge reads as a giant mountain (%.1f m)" % highest_ridge)
+	_assert(highest_ridge >= 95.0 * CanyonRim.MOUNTAIN_HEIGHT_SCALE, "the highest ridge reads as a giant mountain (%.1f m)" % highest_ridge)
 	_assert(apron_min_slope >= deg_to_rad(22.0) and apron_max_slope <= deg_to_rad(42.0),
 		"the grassy apron steepens gradually but stays walkable (%.1f–%.1f degrees)" % [rad_to_deg(apron_min_slope), rad_to_deg(apron_max_slope)])
 	_assert(shallowest_cliff_angle > deg_to_rad(45.0),

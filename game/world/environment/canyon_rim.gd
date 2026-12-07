@@ -16,6 +16,10 @@ const SADDLE_DEPTH := 100.0
 const MESA_COUNT := 8
 const MESA_SIDES := 6
 const PROFILE_CLIFF_TOE_INDEX := 6
+## Vertical scale of the rim summits and the distant mesas. Only rock above the
+## cliff base is compressed, so the walkable grass apron and the unclimbable
+## cliff step keep their slopes; the peak itself ends at this share of its height.
+const MOUNTAIN_HEIGHT_SCALE := 0.8
 const MESA_LAYERS := [
 	{
 		"seed": 20261208,
@@ -460,7 +464,7 @@ func _append_mesa_layer(surface: SurfaceTool, layer: Dictionary) -> void:
 		center += tangent * rng.randf_range(-side_jitter, side_jitter)
 		var half_width := rng.randf_range(width_range.x, width_range.y)
 		var half_depth := rng.randf_range(depth_range.x, depth_range.y)
-		var height := rng.randf_range(height_range.x, height_range.y)
+		var height := rng.randf_range(height_range.x, height_range.y) * MOUNTAIN_HEIGHT_SCALE
 		var orientation := rng.randf_range(0.0, TAU)
 		var ring_scales := [1.32, 1.12, 0.96, 0.80, 0.67, 0.61, 0.60, 0.59]
 		var ring_heights := [0.0, 0.07, 0.20, 0.46, 0.70, 0.82, 0.88, 1.0]
@@ -569,7 +573,7 @@ func _profile(angle: float) -> Array[Vector2]:
 	var cliff_offset := _ridge_noise(angle + 1.83) * 1.3
 	var ledge_offset := _ridge_noise(angle + 3.07) * 2.5
 	var crest_offset := _ridge_noise(angle + 4.41) * 3.0
-	return [
+	var points: Array[Vector2] = [
 		Vector2(0.0, 0.0),
 		Vector2(meadow, 0.0),
 		Vector2(meadow + 4.5, 2.1 * apron_factor),
@@ -585,6 +589,14 @@ func _profile(angle: float) -> Array[Vector2]:
 		Vector2(meadow + 55.0 + crest_offset, peak_height - 1.8),
 		Vector2(meadow + 71.0 + crest_offset, 0.0),
 	]
+	var cliff_base := points[PROFILE_CLIFF_TOE_INDEX + 1].y
+	var rock_span := peak_height - cliff_base
+	if rock_span > 0.0:
+		var target_span := maxf(peak_height * MOUNTAIN_HEIGHT_SCALE - cliff_base, 1.0)
+		var rock_scale := minf(target_span / rock_span, 1.0)
+		for index in range(PROFILE_CLIFF_TOE_INDEX + 2, points.size() - 1):
+			points[index].y = cliff_base + (points[index].y - cliff_base) * rock_scale
+	return points
 
 
 func _profile_peak_index(profile: Array[Vector2]) -> int:
