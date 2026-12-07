@@ -8,6 +8,7 @@ import io
 import os
 from pathlib import Path
 import stat
+import struct
 import sys
 import tempfile
 import unittest
@@ -221,6 +222,70 @@ class LinuxArtifactTests(unittest.TestCase):
         code, stdout, _ = self._run(["--platform", "linux", "--check-preset"])
         self.assertEqual(code, 0)
         self.assertIn("'Linux' (Linux, x86_64)", stdout)
+
+
+def _write_fake_pck(path: Path, entries: list[str], fmt_ver: int = 4) -> None:
+    """Build a minimal valid Godot 4 (v2 or v4) binary PCK directory table."""
+    dir_buf = bytearray(struct.pack("<I", len(entries)))
+    for entry in entries:
+        encoded = entry.encode("utf-8")
+        padded_len = (len(encoded) + 3) & ~3
+        dir_buf += struct.pack("<I", padded_len)
+        dir_buf += encoded.ljust(padded_len, b"\x00")
+        dir_buf += struct.pack("<QQ16sI", 0, 0, b"\x00" * 16, 0)
+
+    if fmt_ver >= 3:
+        dir_base = 112
+        header = struct.pack("<4sIIIIIQQ", b"GDPC", fmt_ver, 4, 7, 2, 0x2, dir_base, dir_base)
+        header = header.ljust(dir_base, b"\x00")
+    else:
+        header = struct.pack("<4sIIIIIQ", b"GDPC", 2, 4, 7, 2, 0, 96) + b"\x00" * 64
+    path.write_bytes(header + bytes(dir_buf))
+
+
+class PckAuditTests(unittest.TestCase):
+    def test_repo_presets_exclude_all_playgrounds_and_playtests(self) -> None:
+        cfg = export_demo.ROOT / "export_presets.cfg"
+        for target in ("linux", "windows"):
+            info = export_demo.validate_export_preset(cfg, repo_root=export_demo.ROOT, target=target)
+            for pattern in ("*_playground.tscn", "*_playground.gd", "*playtest*", "game/presentation/_stubs/*"):
+                self.assertIn(pattern, info["exclude_filter"], f"{target} missing {pattern}")
+
+    def test_list_and_verify_pck_entries_v4_and_v2(self) -> None:
+        clean_entries = [
+            "game/app/main.tscn.remap",
+            "game/content/balance/tools/tool_tier_1_optical_studio.tres.remap",
+            ".godot/exported/133200997/export-abc-hud.scn",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for fmt_ver in (2, 4):
+                pck = Path(tmp) / f"clean_v{fmt_ver}.pck"
+                _write_fake_pck(pck, clean_entries, fmt_ver=fmt_ver)
+                self.assertEqual(export_demo.verify_pck_excludes(pck), clean_entries)
+
+    def test_verify_pck_excludes_rejects_playgrounds_and_tests(self) -> None:
+        bad_entries = [
+            "game/app/main.tscn.remap",
+            "game/presentation/hud/hud_playground.tscn.remap",
+            ".godot/exported/133200997/export-abc-shop_playground.scn",
+            "game/app/model_playtest.tscn.remap",
+            "tests/integration/test_freelancer_run.gd",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            pck = Path(tmp) / "dirty.pck"
+            _write_fake_pck(pck, bad_entries, fmt_ver=4)
+            with self.assertRaisesRegex(export_demo.ExportConfigError, "4 forbidden dev-only entries"):
+                export_demo.verify_pck_excludes(pck)
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX executable bit check")
+    def test_verify_exported_artifacts_runs_pck_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "VibeLiving.x86_64"
+            pck = Path(tmp) / "VibeLiving.pck"
+            binary.write_bytes(ELF_HEADER)
+            _write_fake_pck(pck, ["game/presentation/menus/menus_playground.tscn.remap"], fmt_ver=4)
+            with self.assertRaisesRegex(export_demo.ExportConfigError, "menus_playground"):
+                export_demo.verify_exported_artifacts(binary, target="linux")
 
 
 if __name__ == "__main__":
