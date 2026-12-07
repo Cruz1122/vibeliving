@@ -591,7 +591,7 @@ func _update_score() -> void:
 		# the HUD auto-fit then handles the actual pixel width.
 		0: _score_label.text = _compact_status(_taco.status(), 56)
 		2: _score_label.text = _compact_status(_orbit_game.status(), 46)
-		3: _score_label.text = _compact_status(_fog_game.status(), 32)
+		3: _score_label.text = _compact_status(_fog_game.status(), 46)
 		4: _score_label.text = ""
 		_: _score_label.text = _arena.status()
 	_hint.text = _hint_text()

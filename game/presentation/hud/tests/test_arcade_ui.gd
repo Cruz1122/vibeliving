@@ -348,9 +348,14 @@ func _check_label_fits(label: Label, message: String) -> void:
 			label.size.x, font_size)
 		var line_height := font.get_height(font_size)
 		var lines := maxi(1, int(round(measured.y / maxf(line_height, 1.0))))
-		var total := measured.y + label.get_theme_constant(&"line_spacing") * float(lines - 1)
+		var paragraphs := label.text.count("
+")
+		var total := measured.y + label.get_theme_constant(&"line_spacing") * float(lines - 1) 			+ label.get_theme_constant(&"paragraph_spacing") * float(paragraphs)
 		_check(total <= label.size.y + 1.5,
 			"%s (wrapped height %.1f in %.1f)" % [message, total, label.size.y])
+		# The label's own layout is the ground truth: no line may be clipped.
+		_check(label.get_line_count() <= label.get_visible_line_count(),
+			"%s (%d lines, %d visible)" % [message, label.get_line_count(), label.get_visible_line_count()])
 	else:
 		var width := font.get_string_size(label.text, label.horizontal_alignment, -1, font_size).x
 		_check(width <= label.size.x + 1.0, "%s (width %.1f in %.1f)" % [message, width, label.size.x])

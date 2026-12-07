@@ -20,6 +20,7 @@ func _initialize() -> void:
 	await _test_exit_and_refusal()
 	await _test_menu_reflow_across_cartridges()
 	await _test_legacy_screen()
+	await _test_credits_readability()
 	await create_timer(0.2).timeout
 	if _failures == 0:
 		print("PASS test_arcade_menus")
@@ -317,6 +318,49 @@ func _test_legacy_screen() -> void:
 	screen.set_session_active(false)
 	_check(screen.get_screen_state() == &"menu", "legacy end returns to the menu")
 	screen.get_parent().free()
+	await process_frame
+
+
+## Credits must read on a full-HD TV: body >= 24 px and footer >= 22 px at
+## 1920x1080, opaque panel, WCAG AA (4.5:1) for body and footer, and a visible
+## "Volver al menú" button inside the screen.
+func _test_credits_readability() -> void:
+	var holder := Control.new()
+	holder.size = Vector2(1920, 1080)
+	root.add_child(holder)
+	var screen: Control = (load(SCREEN_PATH) as PackedScene).instantiate()
+	holder.add_child(screen)
+	await process_frame
+	screen.enable_tv_catalog()
+	await process_frame
+	for i in Cabinet.count():
+		screen.open_menu(i)
+		screen.open_credits()
+		await process_frame
+		var menu: Control = screen._menu
+		var body: Label = menu.credits_body
+		var footer: Label = menu.credits_footer
+		var panel: Color = menu.get_credits_panel_color()
+		_check(is_equal_approx(panel.a, 1.0), "cabinet %d credits panel is opaque" % i)
+		_check(body.get_theme_font_size(&"font_size") >= 24,
+			"cabinet %d credits body is >= 24 px at 1080p (%d)" % [i, body.get_theme_font_size(&"font_size")])
+		_check(footer.get_theme_font_size(&"font_size") >= 22,
+			"cabinet %d credits footer is >= 22 px at 1080p (%d)" % [i, footer.get_theme_font_size(&"font_size")])
+		var body_contrast := Cabinet.contrast_ratio(body.get_theme_color(&"font_color"), panel)
+		var footer_contrast := Cabinet.contrast_ratio(footer.get_theme_color(&"font_color"), panel)
+		_check(body_contrast >= 4.5, "cabinet %d credits body contrast %.1f >= 4.5" % [i, body_contrast])
+		_check(footer_contrast >= 4.5, "cabinet %d credits footer contrast %.1f >= 4.5" % [i, footer_contrast])
+		_check(body.get_theme_constant(&"outline_size") == 0, "cabinet %d credits body has no smudging outline" % i)
+		_check(body.get_line_count() <= body.get_visible_line_count(),
+			"cabinet %d credits body shows every line at 1080p (%d/%d)" % [i, body.get_visible_line_count(), body.get_line_count()])
+		var back: Button = menu.credits_back_button
+		_check(back.is_visible_in_tree() and back.text == "Volver al menú"
+			and Rect2(Vector2.ZERO, holder.size).encloses(back.get_global_rect()),
+			"cabinet %d credits show Volver al menú on screen" % i)
+		screen.back()
+		screen.back()
+		await process_frame
+	holder.free()
 	await process_frame
 
 
