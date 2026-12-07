@@ -136,6 +136,18 @@ pause_menu.reduce_motion_change_requested.connect(func(on: bool) -> void:
 
 El playground hace lo mismo con el título para demostrar el cableado. Ningún menú conoce al HUD.
 
+## Logo en archivo (#178, AST-003)
+
+`assets/vibeliving_logo.png` es el logo del menú (las cuatro fichas y «VibeLiving») en PNG de 1600 px de ancho con fondo transparente, para documentos, portada y lanzamiento. **El menú no lo usa:** la pantalla de título sigue dibujando el logo por código (`title_icon.gd` y `title_logo.gd`, con ola, brillo y chispas), así que lo que se ve no cambia. Si el logo del menú cambia, regenerar el PNG (sin `--headless`, porque el renderer dummy no dibuja):
+
+```bash
+timeout 180 "$GODOT_PATH" --path . --resolution 1920x1080 -s res://game/presentation/menus/tools/render_logo_png.gd -- game/presentation/menus/assets/vibeliving_logo.png 1600
+```
+
+## Tipografía y foco
+
+Toda la interfaz usa Fredoka desde el tema compartido (`theme/vibeliving_theme.tres`, #178): los menús ya no ponen su propia fuente (`fredoka_bold.tres` queda solo para `docs/release/tools/compose_cover.gd`). El eslogan del título conserva su variación inclinada de Fredoka. El foco es el anillo fino del tema (`scripts/menu_style.gd`).
+
 ## Cursor propio
 
 `theme/cursor/game_cursor.gd`: flecha crema con contorno oscuro y flecha amarilla sobre lo clicable (`CURSOR_POINTING_HAND`; los botones del menú ya la usan). **R1** debe llamar `GameCursor.apply()` una vez al arrancar y `GameCursor.clear()` al salir (si no, Godot avisa de texturas sin liberar). El playground ya lo hace.

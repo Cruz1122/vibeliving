@@ -139,6 +139,13 @@ func _ready() -> void:
 		_voice_players[voice] = list
 
 
+## Back in the tree after being taken out (R1 re-parenting it): the loops that were
+## skipped while outside start again.
+func _enter_tree() -> void:
+	if is_node_ready():
+		_refresh_soundscape.call_deferred()
+
+
 func _process(delta: float) -> void:
 	advance_voices(delta)
 	_poll_sawing()
@@ -210,7 +217,7 @@ func advance_voices(seconds: float) -> void:
 	_voice_clock += maxf(seconds, 0.0)
 	while not _voice_queue.is_empty() and _voice_queue[0][0] <= _voice_clock:
 		var entry: Array = _voice_queue.pop_front()
-		(_voice_players[entry[1]][entry[2]] as AudioStreamPlayer).play()
+		_play(_voice_players[entry[1]][entry[2]] as AudioStreamPlayer)
 		_syllables_played += 1
 
 
@@ -269,6 +276,8 @@ func play_cue(cue: StringName) -> bool:
 		return false
 	if cue == &"notification" and _notifications_muted:
 		return false
+	if not is_inside_tree():
+		return false  # Out of the tree (e.g. R1 is freeing the scene): nothing can sound.
 	var list: Array = _players[cue]
 	var index: int = _next_variant[cue]
 	_next_variant[cue] = (index + 1) % list.size()
@@ -459,7 +468,7 @@ func play_stopify(track_index: int) -> bool:
 	else:
 		_stopify.stream_paused = false
 		_stopify.stream = load(AudioCatalog.ASSETS_DIR + AudioCatalog.SONGS[track_index]["file"])
-		_stopify.play()
+		_play(_stopify)
 	_song = track_index
 	_song_playing = true
 	_apply_music()
@@ -565,6 +574,17 @@ func _loop_player(loop_id: StringName) -> AudioStreamPlayer:
 	return player
 
 
+## Starts [param player] only while it is inside the tree. R1 may still call set_place
+## while it frees the scene (a room's body_exited fires after this node left the
+## tree), and play() there logs "Playback can only happen when a node is inside the
+## scene tree". The state is kept; _enter_tree resumes the loops if it comes back.
+func _play(player: AudioStreamPlayer) -> bool:
+	if not is_instance_valid(player) or not player.is_inside_tree():
+		return false
+	player.play()
+	return true
+
+
 ## Fades [param player] to [param target_db]; keep = false fades out and stops it.
 func _fade(player: AudioStreamPlayer, target_db: float, keep: bool) -> void:
 	if player == null:
@@ -575,7 +595,7 @@ func _fade(player: AudioStreamPlayer, target_db: float, keep: bool) -> void:
 	var instant: bool = fade_seconds <= 0.0 or not is_inside_tree()
 	if keep and not player.playing:
 		player.volume_db = target_db if instant else SILENT_DB
-		player.play()
+		_play(player)
 	if instant:
 		player.volume_db = target_db if keep else SILENT_DB
 		if not keep:

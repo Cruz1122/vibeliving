@@ -27,6 +27,7 @@ func _initialize() -> void:
 	await _test_stages()
 	await _test_stopify()
 	await _test_fades()
+	await _test_out_of_tree()
 	await _test_playground()
 	await _wait_for_audio_mix()
 	if _failures == 0:
@@ -214,6 +215,38 @@ func _test_fades() -> void:
 	_check(not street.playing, "the street loop stops after fading out")
 	director.queue_free()
 	await process_frame
+
+
+## Regression (integrated game): R1 frees the world after this node left the tree, and
+## a room's body_exited still calls set_place. Nothing may call play() out of the tree
+## ("Playback can only happen when a node is inside the scene tree"); the soundscape
+## state is kept and resumes if the director comes back.
+func _test_out_of_tree() -> void:
+	var holder := Node.new()
+	root.add_child(holder)
+	var world := Node.new()  # Before the director, like WorldMount before SessionFlow.
+	holder.add_child(world)
+	var director: Node = DirectorScene.instantiate()
+	director.fade_seconds = 0.2
+	holder.add_child(director)
+	await process_frame
+	director.set_place(&"office")
+	holder.remove_child(director)
+	_check(director.set_place(&"street"), "set_place out of the tree is accepted")
+	_check(director.get_place() == &"street" and director.get_active_layers() == [&"amb_street"], "out of the tree the state still follows R1")
+	_check(not director.get_loop_player(&"amb_street").playing, "out of the tree no loop starts playing")
+	_check(not director.play_cue(&"door"), "out of the tree a cue does not play")
+	director.set_place(&"home")
+	holder.add_child(director)
+	await process_frame
+	await process_frame
+	_check(director.get_loop_player(&"amb_home").playing, "back in the tree the active loop plays")
+	# Freed while a room reports the player leaving (the order seen in the main scene).
+	world.tree_exiting.connect(func() -> void: director.set_place(&"street"))
+	holder.queue_free()
+	await process_frame
+	await process_frame
+	_check(not is_instance_valid(director), "the director is freed with its parent without errors")
 
 
 func _test_playground() -> void:

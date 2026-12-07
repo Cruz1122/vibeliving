@@ -17,6 +17,7 @@ signal deliver_pressed(id: StringName)
 signal cancel_confirmed(id: StringName)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
 const OFFER := &"offer"
 const CONTRACT := &"contract"
 const DASH := "—"
@@ -329,7 +330,7 @@ func _button(node_name: String, text: String, danger: bool, parent: Control) -> 
 func _label(text: String, font_size: int, color: Color, bold: bool) -> Label:
 	var label := Label.new()
 	label.theme_type_variation = &"BoldLabel" if bold else &""
-	label.add_theme_font_size_override(&"font_size", font_size)
+	label.add_theme_font_size_override(&"font_size", FontSizes.bold(font_size) if bold else font_size)
 	label.add_theme_color_override(&"font_color", color)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.text = text

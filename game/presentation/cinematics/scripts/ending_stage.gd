@@ -316,6 +316,12 @@ func _animate_extra_rig(_a: Dictionary, _t: float) -> void:
 	pass
 
 
+## Gestures of a primitive figure whose mode the ending does not know: arms at rest.
+func _animate_extra_figure(a: Dictionary, t: float) -> void:
+	_arm(a, 1.0, Vector3(2.0 * sin(t * 0.8), 0, 6.0), Vector3(-6.0, 0, 0))
+	_arm(a, -1.0, Vector3(2.0 * sin(t * 0.8), 0, 6.0), Vector3(-6.0, 0, 0))
+
+
 # --- Queries (tests and EndingSequence) ---------------------------------------
 
 ## The set on screen (&"" when stopped).
@@ -1899,8 +1905,7 @@ func _animate_actor(a: Dictionary) -> void:
 			_arm(a, -1.0, Vector3(-50.0, 0, 4.0), Vector3(-30.0, 0, 0))
 			head.rotation_degrees = Vector3(-18.0 + 3.0 * sin(t * 0.4), 10.0 * sin(t * 0.3), 0)
 		_:
-			_arm(a, 1.0, Vector3(2.0 * sin(t * 0.8), 0, 6.0), Vector3(-6.0, 0, 0))
-			_arm(a, -1.0, Vector3(2.0 * sin(t * 0.8), 0, 6.0), Vector3(-6.0, 0, 0))
+			_animate_extra_figure(a, t)
 
 
 ## The protagonist's hands go to the keyboard, hover trembling, stop and fall back.

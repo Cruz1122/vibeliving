@@ -1,17 +1,12 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/pause_menu.gd" id="2_pause"]
 [ext_resource type="PackedScene" path="res://game/presentation/menus/options_menu.tscn" id="3_options"]
-[ext_resource type="FontVariation" path="res://game/presentation/menus/assets/fonts/fredoka_bold.tres" id="4_font"]
 [ext_resource type="Shader" path="res://game/presentation/menus/assets/shaders/menu_blur.gdshader" id="5_blur"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_logo.gd" id="6_logo"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/juicy_button.gd" id="7_button"]
 [ext_resource type="StyleBox" path="res://game/presentation/menus/assets/styles/menu_panel.tres" id="8_panel"]
-
-[sub_resource type="Theme" id="menu_fonts"]
-Button/fonts/font = ExtResource("4_font")
-BoldLabel/fonts/font = ExtResource("4_font")
 
 [sub_resource type="ShaderMaterial" id="blur"]
 shader = ExtResource("5_blur")
@@ -37,7 +32,6 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Center" type="CenterContainer" parent="."]
-theme = SubResource("menu_fonts")
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -126,7 +120,7 @@ secondary = true
 unique_name_in_owner = true
 custom_minimum_size = Vector2(560, 0)
 layout_mode = 2
-theme_override_fonts/font = ExtResource("4_font")
+theme_type_variation = &"BoldLabel"
 theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
 autowrap_mode = 3

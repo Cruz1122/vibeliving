@@ -4,6 +4,7 @@ extends Control
 ## show_line) and hides by itself. Not shown by colour alone: the speaker's name is text.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
 
 ## Extra seconds the line stays after its voice ends. # PROVISIONAL (R5: reading time)
 @export var hold_seconds: float = 1.5
@@ -53,7 +54,7 @@ func _ready() -> void:
 	_speaker.name = "Speaker"
 	_speaker.theme_type_variation = &"BoldLabel"
 	_speaker.add_theme_color_override("font_color", Palette.BRAND_YELLOW)
-	_speaker.add_theme_font_size_override("font_size", font_size - 4)
+	_speaker.add_theme_font_size_override("font_size", FontSizes.bold(font_size - 4))  # bold Fredoka (#178)
 	lines.add_child(_speaker)
 	_text = Label.new()
 	_text.name = "Text"

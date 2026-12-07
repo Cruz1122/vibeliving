@@ -107,7 +107,7 @@ Misma técnica y aspecto que la secuencia final: decorados 3D low poly animados 
 
 Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa el último plano):
 
-1. `burosoft_desk:0` — el protagonista en el cubículo de su **primer empleo**, con el diploma «Ingeniería de Sistemas · Promoción 2026» (recién graduado) y el carné de BuroSoft (los tres datos de NAR-015 van en el subtítulo: recién graduado, veinteañero y su única experiencia laboral, tres meses en BuroSoft).
+1. `burosoft_desk:0` — el protagonista en el cubículo de su **primer empleo**, con el diploma «Ingeniería de Sistemas · Promoción 2026» (recién graduado) y el carné de BuroSoft (los tres datos de NAR-015 van en el subtítulo: recién graduado, veinteañero y sin experiencia laboral: BuroSoft es su primer empleo, decisión del usuario 6/12).
 2. `burosoft_floor:0` — la oficina de BuroSoft de noche: todos tecleando, el reloj pasadas las siete, el letrero «¡AQUÍ SOMOS FAMILIA!» y el exjefe vigilando de brazos cruzados.
 3. `burosoft_floor:1` — el exjefe junto al escritorio del protagonista, hablando.
 4. `burosoft_desk:1` — el monitor con un chat de «Asistente IA» que escribe las respuestas.
