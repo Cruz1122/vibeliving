@@ -8,7 +8,7 @@
 
 ## Single responsibility
 
-`inventory.tscn` is the **inventory screen**: a grid of chunky square slots (6 columns, at least 4 rows, empty slots shown) where each owned item turns slowly as a small 3D model, a count badge `×4` in the bottom right corner when there is more than one unit, the item name in a floating tip on hover or focus, a details pane (model, name, `Cantidad: ×N`, short description) with the actions **Colocar en el mundo** and **Guardar en inventario**, a hotbar row that mirrors the five HUD quick access slots (same figures and keys), and **Cerrar [I]**.
+`inventory.tscn` is the **inventory screen**: a grid of chunky square slots (6 columns, at least 4 rows, empty slots shown) where each owned item turns slowly as a small 3D model, a count badge `×4` in the bottom right corner when there is more than one unit, the item name in a floating tip on hover or focus, a details pane (model, name, `Cantidad: ×N`, short description) with the actions **Colocar en el mundo** and **Guardar en inventario**, a hotbar row in the exact format of the HUD quick access (glass figures by distance to the marked slot, item tint, slow turn, keycaps), and **Cerrar**. Every key is shown as a keycap (`theme/scripts/key_cap.gd`): **F** Colocar en el mundo, **G** Guardar en inventario, **I** / **Esc** Cerrar, **1**-**5** assign.
 
 It **displays** what it receives and **emits intents**. The selection inside the grid is local view state (which item the details show), not domain state.
 
@@ -26,7 +26,7 @@ Methods may be called before the node is in the tree; the state is shown on `_re
 
 | Method | Caller | Effect |
 |---|---|---|
-| `set_items(items: Array) -> void` | R1, from the inventory state | Items in display order. Each `Dictionary`: `id: StringName` (required), `display_name: String`, `description: String`, `count: int`, `placeable: bool`, `placed: bool` (the item is out in the world), `model: Resource` (a `Mesh` or a `PackedScene` whose root is a `Node3D`, or `null`), `icon_kind: int` (a `hud_icon.gd` `Kind`, or `-1`: the first letter of the name is drawn). Entries without id, repeated ids or non-dictionaries are skipped with a warning; an invalid model falls back to the icon. More than 24 items add whole rows and the grid scrolls. The selection is kept while its item is there, otherwise it moves to the first item. |
+| `set_items(items: Array) -> void` | R1, from the inventory state | Items in display order. Each `Dictionary`: `id: StringName` (required), `display_name: String`, `description: String`, `count: int`, `placeable: bool`, `placed: bool` (the item is out in the world), `model: Resource` (a `Mesh` or a `PackedScene` whose root is a `Node3D`, or `null`), `icon_kind: int` (a `hud_icon.gd` `Kind`, or `-1`: the first letter of the name is drawn), `color: Color` (optional: tints its hotbar glass; by default from the model or icon). Entries without id, repeated ids or non-dictionaries are skipped with a warning; an invalid model falls back to the icon. More than 24 items add whole rows and the grid scrolls. The selection is kept while its item is there, otherwise it moves to the first item. |
 | `set_hotbar(ids: Array) -> void` | R1 | Item ids of the five hotbar slots in key order; `&""` or a missing entry is an empty slot ("Vacío"). Ids not among the items show as empty. |
 | `select_item(item_id: StringName) -> void` | R1 (optional), tests | Selects an item, `&""` none. Unknown ids are ignored with a warning. |
 | `set_reduce_motion(on: bool) -> void` | R1, from the options | Stops the turning models. |
@@ -40,18 +40,18 @@ Methods may be called before the node is in the tree; the state is shown on `_re
 | Signal | When |
 |---|---|
 | `hotbar_assign_requested(slot: int, item_id: StringName)` | The player dragged an item onto hotbar slot `slot` (0-4), pressed `1`-`5` with an item selected, or clicked a hotbar slot with an item selected. Right click on a hotbar slot sends `item_id = &""` (clear). The view does not change its hotbar: R1 answers with `set_hotbar` (and, if it wants, the same in the HUD). Keeping an item on only one slot is R1's rule. |
-| `place_requested(item_id: StringName)` | "Colocar en el mundo" for the selected item. R1 places it and sends `set_items` again (`placed`, `count`). |
-| `store_requested(item_id: StringName)` | "Guardar en inventario" for the selected item. |
-| `close_requested()` | "Cerrar [I]", the `I` key or `ui_cancel`. R1 hides or frees the screen. |
+| `place_requested(item_id: StringName)` | "Colocar en el mundo" (button or `F`, only while it is enabled) for the selected item. R1 places it and sends `set_items` again (`placed`, `count`). |
+| `store_requested(item_id: StringName)` | "Guardar en inventario" (button or `G`, only while it is enabled) for the selected item. |
+| `close_requested()` | "Cerrar", the `I` key or `ui_cancel` (Esc). R1 hides or frees the screen. |
 
 ## Input and navigation
 
-- Keys `I`, `1`-`5` and `ui_cancel` are read in `_unhandled_input` only while the screen is visible. R1 should call `Hud.set_quick_access_input_enabled(false)` while it is open, so the HUD does not also change its slot. `# PROVISIONAL (R1: input actions)`.
+- Keys `I`, `F`, `G`, `1`-`5` and `ui_cancel` are read in `_unhandled_input` only while the screen is visible. R1 should call `Hud.set_quick_access_input_enabled(false)` while it is open, so the HUD does not also change its slot. `# PROVISIONAL (R1: input actions)`.
 - Keyboard and gamepad move the focus through the grid with the `ui_*` actions; focus selects. The selected item's slot takes the focus when the screen is shown. Every button uses the theme's single 2 px focus ring (`focus_ring.gd`).
 
 ## Look and performance
 
-- Palette only (`palette.gd`): slots `PANEL` with a `PANEL_BORDER` rim and a heavier bottom edge; empty slots dimmer; the selected slot and the hotbar slot that holds the selected item get the light outline (`TEXT_MUTED`, 2 px). The hotbar uses the HUD figures (`hud_quick_shape.gd`: diamond, hexagon, circle, triangle, pentagon).
+- Palette only (`palette.gd`): slots `PANEL` with a `PANEL_BORDER` rim and a heavier bottom edge; empty slots dimmer; the selected slot and the hotbar slot that holds the selected item get the light outline (`TEXT_MUTED`, 2 px). The hotbar uses the HUD glass figures (`hud_quick_shape.gd`): the slot holding the selected item is the circle and grows to 120 %, the others take the heptagon, hexagon, pentagon or rhombus of their distance to it (all neutral hexagons when none is marked), morphing when it changes; the glass is tinted with the item's `color` (optional item field), else its model's main material, else its icon; empty slots are neutral.
 - Each slot with a model renders it in its own small `SubViewport` (96 px in the grid, 80 px in the hotbar, 192 px in the details), with its own 3D world, camera and lights, updated only while visible: the HUD `set_slot_preview` technique (same framing for any scale or origin, flat models stood up, linear light). Slots without a model have no `SubViewport`; a closed (hidden) inventory renders nothing.
 - The screen keeps one size whatever the description (three lines, then an ellipsis) and fits centered at 1920x1080, 2520x1080 and 1920x1200.
 
@@ -76,4 +76,5 @@ inventory.close_requested.connect(func() -> void: inventory.visible = false)
 
 | Date | Change | PR / branch | Sign-off |
 |---|---|---|---|
+| 2026-12-12 | Hotbar in the new HUD quick access format (figures by distance, item tint, slow turn, keycaps); keycaps on every key; keys `F` (place) and `G` (store); "Cerrar [I]" becomes "Cerrar" with the I and Esc keycaps; optional item field `color`. | r4/hud2 | Pending R1, R5 |
 | 2026-12-07 | Initial proposal: Minecraft / Roblox style inventory with 3D items and hotbar. | r4/quickbar | Pending R1, R5 |

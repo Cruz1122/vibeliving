@@ -1,7 +1,8 @@
 extends SceneTree
 ## Headless test for the style review (#178): every R4 screen uses one font family
 ## (Fredoka, from vibeliving_theme.tres) and one focus look (the theme ring: at most
-## 2 px, FOCUS on dark surfaces or OUTLINE on light ones, never yellow or white).
+## 2 px, FOCUS on dark surfaces or OUTLINE on light ones, never yellow or white), and
+## every key is drawn with the one keycap (theme/scripts/key_cap.gd) in that font.
 ## Opens the theme gallery and every playground (and every phone app), then walks all
 ## their Controls.
 ## Documented exceptions: the El Aserrador pixel strip (Jersey 10, sawing/STRIP.md) and
@@ -37,6 +38,7 @@ const PHONE_APPS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scro
 var _failures: int = 0
 var _texts_checked: int = 0
 var _focus_checked: int = 0
+var _keycaps_checked: int = 0
 
 
 func _initialize() -> void:
@@ -49,6 +51,7 @@ func _initialize() -> void:
 		await _frames(1)
 	await _check_phone()
 	_check(_texts_checked > 300, "many text controls were checked (%d)" % _texts_checked)
+	_check(_keycaps_checked >= 10, "the keycaps (key_cap.gd) were checked (%d)" % _keycaps_checked)
 	_check(_focus_checked > 100, "many focusable buttons were checked (%d)" % _focus_checked)
 	if _failures == 0:
 		print("PASS test_one_style (%d texts, %d focus styles)" % [_texts_checked, _focus_checked])
@@ -111,6 +114,10 @@ func _check_control(control: Control, where: String, exception: bool, arcade := 
 	elif has_text and exception:
 		var strip_font: Font = control.get_theme_font(&"font")
 		_check(strip_font == null or strip_font.resource_path == STRIP_FONT or strip_font.get_font_name().begins_with(FAMILY), "%s: %s in the strip uses its pixel font or the theme font" % [where, control.get_path()])
+	if control.has_method(&"get_glyph_font"):
+		_keycaps_checked += 1
+		var cap_font: Font = control.call(&"get_glyph_font")
+		_check(cap_font != null and cap_font.get_font_name().begins_with(FAMILY), "%s: keycap %s uses %s" % [where, control.get_path(), FAMILY])
 	if control is BaseButton and control.focus_mode != Control.FOCUS_NONE and not arcade:
 		_focus_checked += 1
 		var focus: StyleBox = control.get_theme_stylebox(&"focus")

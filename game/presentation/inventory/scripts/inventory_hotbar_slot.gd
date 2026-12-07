@@ -1,10 +1,13 @@
 extends Button
-## One slot of the inventory hotbar, mirroring the HUD quick access: the same figure as
-## the HUD slot with the same key (diamond, hexagon, circle, triangle, pentagon), the
-## assigned item turning inside it, the key as a badge on its edge and the item name
-## below. It accepts items dragged from the grid; a click assigns the selected item and a
-## right click clears the slot (both through the inventory's request signal). The slot
-## holding the selected item, a hovered slot and a drop target get the light outline.
+## One slot of the inventory hotbar, in the exact format of the HUD quick access (team,
+## 12/12): the same glass figure (hud_quick_shape.gd) chosen by the distance to the
+## marked slot (circle, heptagon, hexagon, pentagon, rhombus; it morphs), tinted with
+## the colour of the item (hud_item_tint.gd), turning very slowly, the assigned item
+## turning inside it, the key as a keycap on its edge and the item name below. The slot
+## holding the selected item is the marked one: it grows to 120 % like the HUD
+## selection. It accepts items dragged from the grid; a click assigns the selected item
+## and a right click clears the slot (both through the inventory's request signal). A
+## hovered slot and a drop target get the strong rim.
 ## Internal to inventory.tscn.
 
 signal item_dropped(item_id: StringName)
@@ -17,11 +20,16 @@ const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const ItemPreview = preload("res://game/presentation/inventory/scripts/item_preview.gd")
 const InventorySlot = preload("res://game/presentation/inventory/scripts/inventory_slot.gd")
+const ItemTint = preload("res://game/presentation/hud/scripts/hud_item_tint.gd")
+const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
 
-const SIZE := Vector2(116, 132)
-const SHAPE_SIDE: float = 84.0
-const SHAPE_TOP: float = 6.0
-const NAME_TOP: float = 98.0
+const SIZE := Vector2(124, 146)
+const SHAPE_SIDE: float = 88.0
+const SHAPE_TOP: float = 12.0
+const NAME_TOP: float = 114.0
+const MARKED_SCALE: float = 1.2
+const GROW_TIME: float = 0.16
+const BADGE_RADIUS: float = 0.86
 const EMPTY_TEXT: String = "Vacío"
 
 var index: int = 0
@@ -31,8 +39,10 @@ var _marked: bool = false
 var _shape: QuickShape
 var _preview: ItemPreview
 var _icon: Control
-var _key: Label
+var _key: Control
 var _name: Label
+var _grow: float = 1.0
+var _grow_tween: Tween = null
 
 
 func _init() -> void:
@@ -41,7 +51,6 @@ func _init() -> void:
 	_shape = QuickShape.new()
 	_shape.name = "Shape"
 	_shape.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shape.fill_color = Palette.HUD_PANEL
 	add_child(_shape)
 	_preview = ItemPreview.new()
 	_preview.name = "Preview"
@@ -60,22 +69,8 @@ func _init() -> void:
 	_name.clip_text = true
 	_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name)
-	_key = Label.new()
+	_key = KeyCap.make("1", 16)
 	_key.name = "Key"
-	_key.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
-	_key.add_theme_color_override(&"font_color", Palette.TEXT_MUTED)
-	_key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_key.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var badge := StyleBoxFlat.new()
-	badge.bg_color = Palette.TRACK
-	badge.border_color = Palette.PANEL_BORDER
-	badge.set_border_width_all(UiTokens.BORDER_THIN)
-	badge.set_corner_radius_all(64)
-	badge.content_margin_left = UiTokens.SPACE_2
-	badge.content_margin_right = UiTokens.SPACE_2
-	badge.anti_aliasing = true
-	_key.add_theme_stylebox_override(&"normal", badge)
 	add_child(_key)
 	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled", &"hover_pressed"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
@@ -88,9 +83,15 @@ func _init() -> void:
 ## Key (0-based) and figure of the slot.
 func setup(slot_index: int, kind: int) -> void:
 	index = slot_index
-	_shape.kind = kind
-	_key.text = str(slot_index + 1)
+	_shape.set_kind(kind, false)
+	_shape.spin_direction = 1.0 if slot_index % 2 == 0 else -1.0
+	_key.glyph = str(slot_index + 1)
 	_refresh()
+
+
+## Figure by distance to the marked slot (the inventory sets it; it morphs).
+func set_shape_kind(kind: int, animate: bool = true) -> void:
+	_shape.set_kind(kind, animate and not _preview.reduce_motion)
 
 
 ## Shows the assigned [param item] (normalized, see inventory.gd) or an empty slot.
@@ -101,7 +102,20 @@ func set_item(item: Dictionary) -> void:
 
 ## Marks the slot that holds the selected item with the light outline.
 func set_marked(marked: bool) -> void:
+	if marked == _marked:
+		return
 	_marked = marked
+	var target: float = MARKED_SCALE if marked else 1.0
+	if _grow_tween != null:
+		_grow_tween.kill()
+		_grow_tween = null
+	if not is_inside_tree() or _preview.reduce_motion:
+		_grow = target
+	else:
+		_grow_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_grow_tween.tween_method(func(v: float) -> void:
+			_grow = v
+			_layout(), _grow, target, GROW_TIME)
 	_refresh()
 
 
@@ -121,12 +135,27 @@ func get_shape_kind() -> int:
 	return _shape.kind
 
 
+## Tint of the glass figure (tests).
+func get_tint() -> Color:
+	return _shape.tint
+
+
+func get_shape_scale() -> float:
+	return _grow
+
+
+## The keycap of the slot's key (tests).
+func get_key_cap() -> Control:
+	return _key
+
+
 func get_preview() -> ItemPreview:
 	return _preview
 
 
 func set_reduce_motion(on: bool) -> void:
 	_preview.reduce_motion = on
+	_shape.reduce_motion = on
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -167,7 +196,8 @@ func _refresh() -> void:
 	_name.text = EMPTY_TEXT if empty else String(_item.get("display_name", ""))
 	_name.add_theme_color_override(&"font_color", Palette.TEXT_MUTED if empty else Palette.TEXT)
 	var hot: bool = _marked or _drop_hover or (is_hovered() and not disabled)
-	_shape.border_color = Palette.TEXT_MUTED if hot else Palette.PANEL_BORDER
+	_shape.selected = hot
+	_shape.tint = ItemTint.NEUTRAL if empty else ItemTint.resolve(_item.get("color", Color(0, 0, 0, 0)), _item.get("model", null), icon_kind)
 	_shape.border_width = UiTokens.BORDER
 	_layout()
 
@@ -175,6 +205,8 @@ func _refresh() -> void:
 func _layout() -> void:
 	_shape.size = Vector2.ONE * SHAPE_SIDE
 	_shape.position = Vector2((size.x - SHAPE_SIDE) * 0.5, SHAPE_TOP)
+	_shape.pivot_offset = _shape.size * 0.5
+	_shape.scale = Vector2.ONE * _grow
 	var content: Rect2 = _shape.get_content_rect()
 	for node: Control in [_preview, _icon]:
 		node.position = content.position
@@ -184,5 +216,6 @@ func _layout() -> void:
 	var key_size: Vector2 = _key.get_combined_minimum_size()
 	key_size.x = maxf(key_size.x, key_size.y)
 	_key.size = key_size
-	var edge: Vector2 = _shape.position + _shape.get_edge_point(Vector2(-1, -1))
+	var pivot: Vector2 = _shape.pivot_offset
+	var edge: Vector2 = _shape.position + pivot + Vector2(-1, -1).normalized() * SHAPE_SIDE * 0.5 * BADGE_RADIUS * _grow
 	_key.position = (edge - key_size * 0.5).round()
