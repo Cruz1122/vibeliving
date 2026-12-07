@@ -1,0 +1,386 @@
+class_name EnterprisePolicies
+extends RefCounted
+## Enterprise acquisition and coordination policies (#124, AUT-001 to AUT-004).
+##
+## The module consumes only the public APIs of [CompanyState] and
+## [ContractsState]. An acquisition employee decides each offer against the
+## active policies and a coordination employee assigns accepted projects to free
+## developers. Each decision can be wrong with the provisional OQ-41 chance:
+## 5 % + 0.4 per stress point above 50 + 10 while distracted, capped at 50 %.
+##
+## No role means no automation: without an acquisition and a coordination
+## employee the policies do not run. The player keeps the manual API through
+## [method accept_manually], [method assign_manually] and
+## [method cancel_manually] (AUT-004).
+
+## Emitted after a policy value or toggle changes, with the whole policy.
+signal policy_changed(policy_id: StringName, value: int, enabled: bool)
+## Emitted for every evaluated offer, accepted or not.
+signal decision_made(decision: Dictionary)
+
+const POLICY_MIN_PROFIT: StringName = &"min_profit"
+const POLICY_VIABLE_DEADLINE: StringName = &"viable_deadline"
+const POLICY_MAX_DIFFICULTY: StringName = &"max_difficulty"
+const POLICY_STATION_RESERVE: StringName = &"station_reserve"
+const POLICY_IDS: Array[StringName] = [
+	POLICY_MIN_PROFIT, POLICY_VIABLE_DEADLINE, POLICY_MAX_DIFFICULTY, POLICY_STATION_RESERVE,
+]
+
+## Provisional ranges of the phone contract (`presentation_phone.md`, #203).
+const DEFAULT_POLICIES: Dictionary = {
+	POLICY_MIN_PROFIT: {"value": 0, "enabled": false, "min": 0, "max": 20000, "step": 500},
+	POLICY_VIABLE_DEADLINE: {"value": 1, "enabled": false, "min": 1, "max": 10, "step": 1},
+	POLICY_MAX_DIFFICULTY: {"value": 1, "enabled": false, "min": 1, "max": 5, "step": 1},
+	POLICY_STATION_RESERVE: {"value": 0, "enabled": false, "min": 0, "max": 10, "step": 1},
+}
+
+const BASE_ERROR_CHANCE: float = 0.05
+const STRESS_ERROR_PER_POINT: float = 0.004
+const STRESS_THRESHOLD: float = 50.0
+const DISTRACTED_ERROR_CHANCE: float = 0.10
+const MAX_ERROR_CHANCE: float = 0.50
+
+const EMPTY_ID: StringName = &""
+const WARNING_PREFIX: String = "EnterprisePolicies"
+
+var _company: CompanyState = null
+var _contracts: ContractsState = null
+var _policies: Dictionary[StringName, Dictionary] = {}
+var _error_roll: Callable = Callable()
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _last_decisions: Array[Dictionary] = []
+
+
+## [param error_roll] is `func(chance: float) -> bool` or a
+## [RandomNumberGenerator]. Tests inject either; the game leaves it empty and
+## the module rolls its own generator. [param initial] may hold
+## `id -> {value, enabled}` or `id -> [value, enabled]`.
+func _init(
+	company: CompanyState,
+	contracts: ContractsState,
+	error_roll: Variant = null,
+	initial: Dictionary = {}
+) -> void:
+	_company = company
+	_contracts = contracts
+	_policies = _default_policies()
+	for policy_id: Variant in initial:
+		if not (policy_id is StringName) or not (initial[policy_id] is Dictionary):
+			continue
+		var entry: Dictionary = initial[policy_id]
+		set_policy(policy_id, int(entry.get("value", 0)), bool(entry.get("enabled", false)))
+	if error_roll is Callable and error_roll.is_valid():
+		_error_roll = error_roll
+	elif error_roll is RandomNumberGenerator:
+		_rng = error_roll
+		_error_roll = _roll
+	else:
+		_rng.randomize()
+		_error_roll = _roll
+
+
+# --- Policies ---
+
+
+## Sets the value and enabled flag of [param policy_id]. Returns false, changing
+## nothing, for an unknown id or a value outside the provisional range.
+func set_policy(policy_id: StringName, value: int, enabled: bool) -> bool:
+	var spec: Dictionary = _policies.get(policy_id, {})
+	if spec.is_empty():
+		return _warn("unknown policy '%s'" % policy_id)
+	if value < int(spec["min"]) or value > int(spec["max"]):
+		return _warn(
+			"policy '%s' must be %d to %d, got %d" % [policy_id, spec["min"], spec["max"], value]
+		)
+	spec["value"] = value
+	spec["enabled"] = enabled
+	policy_changed.emit(policy_id, value, enabled)
+	return true
+
+
+## Whole policy `{id, value, enabled, min, max, step}`, or `{}` for an unknown id.
+func get_policy(policy_id: StringName) -> Dictionary:
+	var spec: Dictionary = _policies.get(policy_id, {})
+	if spec.is_empty():
+		return {}
+	return {
+		"id": policy_id,
+		"value": spec["value"],
+		"enabled": spec["enabled"],
+		"min": spec["min"],
+		"max": spec["max"],
+		"step": spec["step"],
+	}
+
+
+## Every policy in phone order.
+func get_policies() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for policy_id: StringName in POLICY_IDS:
+		result.append(get_policy(policy_id))
+	return result
+
+
+func is_policy_enabled(policy_id: StringName) -> bool:
+	return bool(_policies.get(policy_id, {}).get("enabled", false))
+
+
+func has_active_policies() -> bool:
+	for policy_id: StringName in POLICY_IDS:
+		if is_policy_enabled(policy_id):
+			return true
+	return false
+
+
+## True when at least one policy is enabled and the offer satisfies every active
+## one. With no active policy the automation takes nothing, so this returns false.
+## `station_reserve` keeps that many free developers unassigned.
+func matches_policies(offer: Dictionary) -> bool:
+	if not has_active_policies():
+		return false
+	for policy_id: StringName in POLICY_IDS:
+		if not is_policy_enabled(policy_id):
+			continue
+		var value: int = int(_policies[policy_id]["value"])
+		match policy_id:
+			POLICY_MIN_PROFIT:
+				if _offer_price(offer) < value:
+					return false
+			POLICY_VIABLE_DEADLINE:
+				if _offer_deadline(offer) < value:
+					return false
+			POLICY_MAX_DIFFICULTY:
+				var difficulty: int = _offer_difficulty(offer)
+				if difficulty >= 0 and difficulty > value:
+					return false
+			POLICY_STATION_RESERVE:
+				if _company.get_free_developers().size() <= value:
+					return false
+	return true
+
+
+## Alias used by the app when it marks an offer card.
+func get_policy_match(offer: Dictionary) -> bool:
+	return matches_policies(offer)
+
+
+# --- Decisions ---
+
+
+## Employee with the highest social skill in [param role], or `&""` when the
+## role is not on staff (OQ-41). Ties keep the earliest hire.
+func get_role_employee(role: StringName) -> StringName:
+	var best: StringName = EMPTY_ID
+	var best_social: float = -1.0
+	for employee: Dictionary in _company.get_employees_by_role(role):
+		var employee_id: StringName = employee["id"]
+		var social: float = _company.get_employee_social_skill(employee_id)
+		if social > best_social:
+			best = employee_id
+			best_social = social
+	return best
+
+
+func get_acquisition_employee() -> StringName:
+	return get_role_employee(CompanyState.ROLE_ACQUISITION)
+
+
+func get_coordination_employee() -> StringName:
+	return get_role_employee(CompanyState.ROLE_COORDINATION)
+
+
+## OQ-41 error chance of one decision, in [0.05, 0.50].
+func get_error_chance(employee_id: StringName) -> float:
+	var stress: float = _company.get_employee_stress_points(employee_id)
+	var chance: float = BASE_ERROR_CHANCE + STRESS_ERROR_PER_POINT * maxf(stress - STRESS_THRESHOLD, 0.0)
+	if _company.is_employee_distracted(employee_id):
+		chance += DISTRACTED_ERROR_CHANCE
+	return clampf(chance, 0.0, MAX_ERROR_CHANCE)
+
+
+## Evaluates one offer. The offer must exist in [ContractsState] or be a valid
+## definition from `add_offer`. Returns a decision dictionary and emits
+## [signal decision_made]. Without both roles the policy does not run and nothing
+## changes.
+func evaluate_offer(offer: Dictionary, current_day: int) -> Dictionary:
+	var contract_id: StringName = StringName(offer.get("id", EMPTY_ID))
+	if contract_id == EMPTY_ID:
+		return _blocked(contract_id, &"invalid_offer")
+	if current_day < 0:
+		return _blocked(contract_id, &"invalid_day")
+	if not has_active_policies():
+		return _blocked(contract_id, &"no_active_policies")
+	var acquisition: StringName = get_acquisition_employee()
+	var coordination: StringName = get_coordination_employee()
+	if acquisition == EMPTY_ID or coordination == EMPTY_ID:
+		return _blocked(contract_id, &"missing_roles")
+	if not _contracts.has_contract(contract_id):
+		if not _contracts.add_offer(offer):
+			return _blocked(contract_id, &"invalid_offer")
+	if _contracts.get_status(contract_id) != ContractsState.STATUS_OFFER:
+		return _blocked(contract_id, &"not_an_offer")
+
+	var matches: bool = matches_policies(offer)
+	var acquisition_error: bool = _roll_error(acquisition)
+	var accept: bool = matches != acquisition_error
+	var decision: Dictionary = {
+		"offer_id": contract_id,
+		"accepted": false,
+		"assigned_to": EMPTY_ID,
+		"matches_policies": matches,
+		"acquisition_employee": acquisition,
+		"acquisition_error": acquisition_error,
+		"coordination_employee": coordination,
+		"coordination_error": false,
+		"acquisition_error_chance": get_error_chance(acquisition),
+		"wrong": acquisition_error,
+		"reason": &"",
+	}
+	if not accept:
+		decision["reason"] = &"wrong_discard" if acquisition_error else &"policy_rejected"
+		return _record(decision)
+	if _company.get_free_developers().is_empty():
+		decision["reason"] = &"no_free_developer"
+		return _record(decision)
+	if not _contracts.accept(contract_id, current_day):
+		decision["reason"] = &"accept_failed"
+		return _record(decision)
+	decision["accepted"] = true
+	var coordination_error: bool = _roll_error(coordination)
+	decision["coordination_error"] = coordination_error
+	decision["coordination_error_chance"] = get_error_chance(coordination)
+	decision["wrong"] = acquisition_error or coordination_error
+	var developer: StringName = _pick_developer(coordination_error)
+	if developer == EMPTY_ID:
+		decision["reason"] = &"no_free_developer"
+	elif _company.assign(developer, contract_id):
+		decision["assigned_to"] = developer
+		decision["reason"] = &"assigned"
+	else:
+		decision["reason"] = &"assign_failed"
+	return _record(decision)
+
+
+## Evaluates every open offer of the day. [param offers] may hold raw offer
+## dictionaries (with `difficulty` for the max-difficulty policy); when empty the
+## module reads the current offers of [ContractsState]. Returns the decision log.
+## Without both roles or active policies it changes nothing and returns `[]`.
+func run_day(current_day: int, offers: Array = []) -> Array[Dictionary]:
+	var decisions: Array[Dictionary] = []
+	if current_day < 0 or not has_active_policies():
+		return decisions
+	if get_acquisition_employee() == EMPTY_ID or get_coordination_employee() == EMPTY_ID:
+		return decisions
+	if offers.is_empty():
+		for contract_id: StringName in _contracts.get_ids_with_status(ContractsState.STATUS_OFFER):
+			decisions.append(evaluate_offer(_contracts.get_contract(contract_id), current_day))
+		return decisions
+	for raw: Variant in offers:
+		if raw is Dictionary:
+			decisions.append(evaluate_offer(raw, current_day))
+	return decisions
+
+
+## Decisions of the latest [method run_day] or single evaluations, for the UI log.
+func get_last_decisions() -> Array[Dictionary]:
+	var copy: Array[Dictionary] = []
+	for decision: Dictionary in _last_decisions:
+		copy.append(decision.duplicate(true))
+	return copy
+
+
+# --- Manual path (AUT-004) ---
+
+
+## The player accepts an offer without the policies. Nothing in this module
+## blocks it.
+func accept_manually(offer_id: StringName, current_day: int) -> bool:
+	return _contracts.accept(offer_id, current_day)
+
+
+## The player assigns a project to any employee; the domain enforces the rest.
+func assign_manually(project_id: StringName, employee_id: StringName) -> bool:
+	return _company.assign(employee_id, project_id)
+
+
+## The player cancels an offer, an active project or a ready one.
+func cancel_manually(contract_id: StringName) -> bool:
+	return _contracts.cancel(contract_id)
+
+
+# --- Rules ---
+
+
+func _default_policies() -> Dictionary[StringName, Dictionary]:
+	var result: Dictionary[StringName, Dictionary] = {}
+	for policy_id: StringName in POLICY_IDS:
+		var spec: Dictionary = DEFAULT_POLICIES[policy_id]
+		result[policy_id] = spec.duplicate(true)
+	return result
+
+
+func _offer_price(offer: Dictionary) -> int:
+	if offer.has("agreed_price"):
+		return int(offer["agreed_price"])
+	return int(offer.get("base_price", 0))
+
+
+func _offer_deadline(offer: Dictionary) -> int:
+	return int(offer.get("deadline_days", -1))
+
+
+## Unknown difficulty (-1) passes the max-difficulty policy: the contract state
+## does not store it and the player still sees the offer.
+func _offer_difficulty(offer: Dictionary) -> int:
+	return int(offer.get("difficulty", -1))
+
+
+## Normal decisions assign the most productive free developer; a coordination
+## error assigns the least productive one (OQ-41).
+func _pick_developer(lowest: bool) -> StringName:
+	var free: Array[Dictionary] = _company.get_free_developers()
+	if free.is_empty():
+		return EMPTY_ID
+	var chosen: Dictionary = free[0]
+	var chosen_productivity: int = int(chosen["attributes"].get("productivity", 0))
+	for employee: Dictionary in free:
+		var productivity: int = int(employee["attributes"].get("productivity", 0))
+		if (lowest and productivity < chosen_productivity) or (not lowest and productivity > chosen_productivity):
+			chosen = employee
+			chosen_productivity = productivity
+	return chosen["id"]
+
+
+func _roll_error(employee_id: StringName) -> bool:
+	return _error_roll.call(get_error_chance(employee_id))
+
+
+func _roll(chance: float) -> bool:
+	return _rng.randf() < chance
+
+
+func _blocked(contract_id: StringName, reason: StringName) -> Dictionary:
+	return {
+		"offer_id": contract_id,
+		"accepted": false,
+		"assigned_to": EMPTY_ID,
+		"matches_policies": false,
+		"acquisition_employee": EMPTY_ID,
+		"acquisition_error": false,
+		"coordination_employee": EMPTY_ID,
+		"coordination_error": false,
+		"acquisition_error_chance": 0.0,
+		"wrong": false,
+		"reason": reason,
+	}
+
+
+func _record(decision: Dictionary) -> Dictionary:
+	_last_decisions.append(decision.duplicate(true))
+	decision_made.emit(decision.duplicate(true))
+	return decision
+
+
+func _warn(message: String) -> bool:
+	push_warning("%s: %s" % [WARNING_PREFIX, message])
+	return false

@@ -1,0 +1,283 @@
+extends SceneTree
+## Headless unit test for employee bars, experience and daily quality (#166).
+##
+## Run with:
+##   godot --headless --path . -s res://game/gameplay/company/tests/test_employee_state.gd
+
+const EconomyStateScript: GDScript = preload("res://game/gameplay/economy/economy_state.gd")
+const ProgressionScript: GDScript = preload("res://game/gameplay/progression/company_progression.gd")
+const ContractsStateScript: GDScript = preload("res://game/gameplay/contracts/contracts_state.gd")
+const CompanyStateScript: GDScript = preload("res://game/gameplay/company/company_state.gd")
+const EmployeeVitalsConfigScript: GDScript = preload("res://game/gameplay/company/employee_vitals_config.gd")
+
+const OFFICE: StringName = &"startup_office"
+const HALL: StringName = &"startup_hall"
+const PROJECT: StringName = &"project_landing"
+const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
+
+const EXIT_SUCCESS_CODE: int = 0
+const EXIT_FAILURE_CODE: int = 1
+const EPSILON: float = 0.0001
+
+var _failures: int = 0
+var _economy: EconomyState = null
+var _progression: CompanyProgression = null
+var _contracts: ContractsState = null
+var _distracted: bool = false
+
+
+func _initialize() -> void:
+	_test_each_employee_has_independent_bars()
+	_test_working_hour_rates_and_experience()
+	_test_late_project_adds_stress()
+	_test_startle_adds_stress()
+	_test_unpaid_day_and_night_stress()
+	_test_rumination_full_boosts_one_hour()
+	_test_mostly_distracted_day_lowers_quality()
+	_test_calm_senior_day_raises_quality()
+	_test_bars_and_experience_survive_a_save()
+
+	if _failures == 0:
+		print("PASS test_employee_state")
+	else:
+		printerr("FAIL test_employee_state: %d failure(s)" % _failures)
+	quit(EXIT_FAILURE_CODE if _failures > 0 else EXIT_SUCCESS_CODE)
+
+
+func _new_company(
+	balance: int,
+	stage: StringName = &"startup",
+	config: EmployeeVitalsConfig = null,
+	distracted: bool = false,
+) -> CompanyState:
+	var fees: int = 0
+	for paid in [&"startup", &"enterprise"]:
+		if CompanyProgression.STAGES.find(paid) <= CompanyProgression.STAGES.find(stage):
+			fees += CompanyProgression.STAGE_FEES[paid]
+	_economy = EconomyStateScript.new(balance + fees)
+	_progression = ProgressionScript.new(_economy)
+	for next in [&"startup", &"enterprise"]:
+		if fees > 0 and _progression.get_stage() != stage:
+			_progression.try_promote(next, 1)
+	_contracts = ContractsStateScript.new()
+	_distracted = distracted
+	return CompanyStateScript.new(_economy, _progression, _contracts, _roll, config)
+
+
+func _roll(_chance: float) -> bool:
+	return _distracted
+
+
+func _active_project(work: float = 10000.0, deadline_days: int = 30) -> StringName:
+	_contracts.add_offer({
+		"id": PROJECT, "client_id": &"client_a", "work_required": work,
+		"agreed_price": 2400, "deadline_days": deadline_days,
+	})
+	_contracts.accept(PROJECT, 1)
+	return PROJECT
+
+
+## A company with one tooled staff station and one junior on it.
+func _staffed_company(
+	balance: int = 100000,
+	stage: StringName = &"startup",
+	config: EmployeeVitalsConfig = null,
+	distracted: bool = false,
+) -> CompanyState:
+	var company: CompanyState = _new_company(balance, stage, config, distracted)
+	company.add_station(&"desk_1", OFFICE)
+	company.change_tool(&"desk_1", 1)
+	var candidate: StringName = _candidate(company, &"junior")
+	if candidate == &"":
+		candidate = company.get_candidates()[0]["id"]
+	_check(company.hire(candidate) == &"employee_1", "setup: one employee is hired")
+	return company
+
+
+func _candidate(company: CompanyState, level: StringName) -> StringName:
+	for candidate in company.get_candidates():
+		if candidate["level"] == level:
+			return candidate["id"]
+	return &""
+
+
+func _hours(company: CompanyState, hours: Array) -> void:
+	for hour in hours:
+		company.advance_hour(hour)
+
+
+func _test_each_employee_has_independent_bars() -> void:
+	var company: CompanyState = _new_company(100000)
+	company.add_station(&"desk_1", OFFICE)
+	company.add_station(&"desk_2", OFFICE)
+	company.change_tool(&"desk_1", 1)
+	company.change_tool(&"desk_2", 1)
+	var first: StringName = company.get_candidates()[0]["id"]
+	var second: StringName = company.get_candidates()[1]["id"]
+	_check(company.hire(first) == &"employee_1", "the first hire is seated")
+	_check(company.hire(second) == &"employee_2", "the second hire is seated")
+
+	var first_bars: Dictionary[StringName, float] = company.get_employee_bars(&"employee_1")
+	var second_bars: Dictionary[StringName, float] = company.get_employee_bars(&"employee_2")
+	_check(first_bars.size() == BAR_IDS.size(), "an employee exposes four bars")
+	for bar_id in BAR_IDS:
+		_check(first_bars.has(bar_id), "the employee exposes '%s'" % bar_id)
+	_check(is_equal_approx(first_bars[&"dopamine"], 0.50), "a hire starts with dopamine 50")
+	_check(is_equal_approx(first_bars[&"stress"], 0.20), "a hire starts with stress 20")
+	_check(first_bars == second_bars, "two hires start with the same bars")
+
+	_check(company.assign(&"employee_1", _active_project()), "the first employee takes a project")
+	company.set_player_room(OFFICE)
+	company.advance_hour(10)
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.21),
+		"only the working employee gains stress")
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_2", &"stress"), 0.20),
+		"the idle employee keeps its own stress")
+
+
+func _test_working_hour_rates_and_experience() -> void:
+	var company: CompanyState = _staffed_company()
+	company.assign(&"employee_1", _active_project())
+	company.set_player_room(OFFICE)
+	company.advance_hour(10)
+
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"dopamine"), 0.46),
+		"working lowers dopamine by 4 points")
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"sleep"), 0.04),
+		"the workday raises sleep by 4 points")
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.21),
+		"working raises stress by 1 point")
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"rumination"), 0.05),
+		"working raises rumination by 5 points")
+	_check(is_equal_approx(company.get_employee_experience(&"employee_1"), 1.0),
+		"one worked hour gives one experience point")
+
+	company.assign(&"employee_1", &"")
+	company.advance_hour(11)
+	_check(is_equal_approx(company.get_employee_experience(&"employee_1"), 1.0),
+		"an idle employee gains no experience (EMP-011)")
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.21),
+		"an idle employee does not tick the working rates")
+
+
+func _test_late_project_adds_stress() -> void:
+	var company: CompanyState = _staffed_company()
+	company.assign(&"employee_1", _active_project(1000.0, 1))
+	_check(_contracts.advance_day(3) == 1, "the project flips to late")
+	company.set_player_room(OFFICE)
+	company.advance_hour(10)
+
+	_check(_contracts.get_status(PROJECT) == ContractsState.STATUS_LATE, "the project stays late")
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.23),
+		"a late project raises stress by 3 points instead of 1")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 0.0), "a late contract receives no work")
+
+
+func _test_startle_adds_stress() -> void:
+	var company: CompanyState = _staffed_company(100000, &"startup", null, true)
+	company.assign(&"employee_1", _active_project())
+	company.set_player_room(HALL)
+	company.advance_hour(10)
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.18),
+		"a distracted hour lowers stress by 2 points")
+	_check(_employee_status(company) == CompanyState.STATUS_DISTRACTED, "the employee is distracted")
+
+	company.set_player_room(OFFICE)
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.21),
+		"the startle adds 3 stress points")
+	_check(_employee_status(company) == CompanyState.STATUS_WORKING, "the startle returns the employee to work")
+
+
+func _test_unpaid_day_and_night_stress() -> void:
+	var paid: CompanyState = _staffed_company()
+	paid.advance_day(2)
+	_check(is_equal_approx(paid.get_employee_bar_value(&"employee_1", &"stress"), 0.0),
+		"a paid night lowers stress by 20 points")
+	_check(is_equal_approx(paid.get_employee_bar_value(&"employee_1", &"sleep"), 0.0),
+		"the night resets sleep")
+
+	var unpaid: CompanyState = _staffed_company()
+	_economy.charge_obligation(_economy.get_balance() + 1, &"test_debt")
+	unpaid.advance_day(2)
+	_check(_economy.get_balance() < 0, "the day ends with a negative balance")
+	_check(is_equal_approx(unpaid.get_employee_bar_value(&"employee_1", &"stress"), 0.15),
+		"an unpaid day adds 15 and the night removes 20 stress points")
+
+
+func _test_rumination_full_boosts_one_hour() -> void:
+	var config: EmployeeVitalsConfig = EmployeeVitalsConfigScript.new()
+	config.rumination_per_hour_working = 0.6
+	var company: CompanyState = _staffed_company(100000, &"startup", config)
+	company.assign(&"employee_1", _active_project())
+	company.set_player_room(OFFICE)
+
+	company.advance_hour(10)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "the first hour is normal")
+	company.advance_hour(11)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 8.8), "the bar fills without a boost yet")
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"rumination"), 1.0),
+		"the rumination bar is full")
+	company.advance_hour(12)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 15.4),
+		"the next hour works at x1.5")
+	company.advance_hour(13)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 19.8),
+		"the boost lasts one game hour")
+
+
+func _test_mostly_distracted_day_lowers_quality() -> void:
+	var company: CompanyState = _staffed_company(100000, &"startup", null, true)
+	company.assign(&"employee_1", _active_project())
+	company.set_player_room(HALL)
+	_hours(company, range(10, 19))
+	_check(_employee_status(company) == CompanyState.STATUS_DISTRACTED, "the whole day is distracted")
+	company.advance_hour(19)
+	company.advance_day(2)
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), 78.0),
+		"a mostly distracted day lowers project quality by 2")
+
+
+func _test_calm_senior_day_raises_quality() -> void:
+	var company: CompanyState = _new_company(100000, &"enterprise")
+	company.advance_day(2)
+	company.add_station(&"desk_1", OFFICE)
+	company.change_tool(&"desk_1", 1)
+	var senior: StringName = _candidate(company, &"senior")
+	_check(senior != &"", "Enterprise offers a senior developer")
+	_check(company.hire(senior) == &"employee_1", "the senior is hired")
+	company.assign(&"employee_1", _active_project())
+	company.set_player_room(OFFICE)
+	_hours(company, range(10, 19))
+	company.advance_day(3)
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.09),
+		"the senior ends the day below the stress threshold")
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), 81.0),
+		"a calm senior raises project quality by 1")
+
+
+func _test_bars_and_experience_survive_a_save() -> void:
+	var company: CompanyState = _staffed_company()
+	company.assign(&"employee_1", _active_project())
+	company.set_player_room(OFFICE)
+	company.advance_hour(10)
+	var saved: Dictionary = bytes_to_var(var_to_bytes(company.to_save()))
+	var restored: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	_check(restored.from_save(saved), "the employee save loads")
+	_check(is_equal_approx(restored.get_employee_experience(&"employee_1"), 1.0),
+		"the save keeps the experience")
+	_check(restored.get_employee_bars(&"employee_1") == company.get_employee_bars(&"employee_1"),
+		"the save keeps every bar")
+
+
+func _employee_status(company: CompanyState) -> StringName:
+	for employee in company.get_employees():
+		if employee["id"] == &"employee_1":
+			return employee["status"]
+	return &""
+
+
+func _check(condition: bool, message: String) -> void:
+	if condition:
+		return
+	_failures += 1
+	printerr("  failed: %s" % message)
