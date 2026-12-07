@@ -23,6 +23,7 @@ signal beat_changed(beat_index: int)
 signal cinematic_finished(cinematic_id: StringName)
 
 const EndingSequence := preload("res://game/presentation/cinematics/scripts/ending_sequence.gd")
+const INTRO_CINEMATIC_ID: StringName = &"intro_resignation"
 
 enum State { IDLE, PLAYING, FINISHING }
 
@@ -55,9 +56,14 @@ enum State { IDLE, PLAYING, FINISHING }
 		allow_advance = value
 		if is_node_ready():
 			_advance_hint.visible = value
-## A beat ignores the advance keys during its first seconds, so a key that was
-## already held does not skip it. # PROVISIONAL (R5)
+## A beat ignores a tap during its first seconds, so a key that was already
+## held does not skip it. # PROVISIONAL (R5)
 @export var min_seconds_before_advance: float = 0.6
+## Holding Enter / Space this long skips the rest of the intro
+## (`intro_resignation`) at once. The hint fills with a lighter color over the
+## same time. 0 disables it. Other stories keep one-beat taps.
+## # PROVISIONAL (R5)
+@export var hold_skip_seconds: float = 1.0
 ## Still camera, no strong flicker.
 @export var reduce_motion: bool = false:
 	set(value):
@@ -72,11 +78,19 @@ var _beat_elapsed: float = 0.0
 var _finish_elapsed: float = 0.0
 var _beat_fades: bool = true
 var _playing_id: StringName = &""
+var _advance_down: bool = false
+var _advance_held_for: float = 0.0
 
 @onready var _stage: Node3D = %StageWorld
 @onready var _subtitle_panel: Control = %SubtitlePanel
 @onready var _subtitle: Label = %Subtitle
 @onready var _advance_hint: Control = %AdvanceHint
+@onready var _hold_clip: Control = get_node_or_null("%HoldClip")
+@onready var _hold_wipe: Control = get_node_or_null("%HoldWipe")
+@onready var _hold_fill: Panel = get_node_or_null("%HoldFill") as Panel
+@onready var _advance_label: Label = get_node_or_null("%AdvanceHint/LabelMargin/Label") as Label
+@onready var _dark_clip: Control = get_node_or_null("%DarkClip")
+@onready var _dark_label: Label = get_node_or_null("%LabelDark") as Label
 @onready var _fade: ColorRect = %Fade
 
 
@@ -85,6 +99,8 @@ func _ready() -> void:
 	_advance_hint.visible = allow_advance
 	_stage.reduce_motion = reduce_motion
 	_apply_interface_palette()
+	_style_hold_fill()
+	_set_hold_fill(0.0)
 
 
 ## The interface over the sets (subtitles, advance hint) takes its colors from the
@@ -134,6 +150,7 @@ func play_cinematic(script: Variant) -> bool:
 		for beat in _beats:
 			beat["seconds"] = float(beat["seconds"]) * factor
 	visible = true
+	_release_advance()
 	_state = State.PLAYING
 	_fade.color.a = 1.0
 	_enter_beat(0)
@@ -147,8 +164,8 @@ func is_playing() -> bool:
 	return _state != State.IDLE
 
 
-## Jumps to the next subtitle (what Enter / Space do when allow_advance is on).
-## On the last one it finishes and emits cinematic_finished.
+## Jumps to the next subtitle (what a tap of Enter / Space does when
+## allow_advance is on). On the last one it finishes and emits cinematic_finished.
 func skip_beat() -> void:
 	match _state:
 		State.PLAYING:
@@ -214,13 +231,22 @@ func get_model_ids() -> PackedStringArray:
 func _input(event: InputEvent) -> void:
 	if _state == State.IDLE:
 		return
-	if allow_advance and _is_advance(event) and (_state == State.FINISHING or _beat_elapsed >= min_seconds_before_advance):
-		skip_beat()
+	if allow_advance and _is_advance_key(event) and not event.is_echo():
+		if event.is_pressed():
+			_advance_down = true
+			_advance_held_for = 0.0
+			if _state == State.FINISHING or _beat_elapsed >= min_seconds_before_advance:
+				skip_beat()
+		else:
+			_release_advance()
 	get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
+	_tick_hold_skip(delta)
 	match _state:
+		State.IDLE:
+			pass
 		State.PLAYING:
 			_beat_elapsed += delta
 			_fade.color.a = 1.0 - clampf(_beat_elapsed / fade_seconds, 0.0, 1.0) if _beat_fades else 0.0
@@ -257,10 +283,76 @@ func _enter_beat(index: int) -> void:
 
 
 func _finish() -> void:
+	if _state == State.IDLE:
+		return
 	_state = State.IDLE
+	_release_advance()
 	_fade.color.a = 1.0
 	_stage.stop()
 	cinematic_finished.emit(_playing_id)
+
+
+func _tick_hold_skip(delta: float) -> void:
+	if not _advance_down or _state == State.IDLE or not allow_advance:
+		return
+	if hold_skip_seconds <= 0.0 or _playing_id != INTRO_CINEMATIC_ID:
+		return
+	_advance_held_for += delta
+	_set_hold_fill(_advance_held_for / hold_skip_seconds)
+	if _advance_held_for >= hold_skip_seconds:
+		_release_advance()
+		_finish()
+
+
+func _release_advance() -> void:
+	_advance_down = false
+	_advance_held_for = 0.0
+	_set_hold_fill(0.0)
+
+
+## Width of the lighter fill across the whole advance hint, 0 to 1.
+func get_hold_fill_ratio() -> float:
+	if _hold_clip == null or _hold_wipe == null or _hold_clip.size.x <= 1.0:
+		return 0.0
+	return clampf(_hold_wipe.size.x / _hold_clip.size.x, 0.0, 1.0)
+
+
+func _style_hold_fill() -> void:
+	var source := _advance_hint.get_theme_stylebox(&"panel") as StyleBoxFlat
+	if source == null or _hold_fill == null:
+		return
+	var box := StyleBoxFlat.new()
+	var radius := maxi(source.get_corner_radius(CORNER_TOP_LEFT) - source.border_width_left, 0)
+	box.set_corner_radius_all(radius)
+	box.bg_color = EndingSequence.Palette.TEXT_MUTED
+	_hold_fill.add_theme_stylebox_override(&"panel", box)
+	if _dark_label != null:
+		_dark_label.add_theme_color_override(&"font_color", Color(source.bg_color.r, source.bg_color.g, source.bg_color.b))
+
+
+func _set_hold_fill(ratio: float) -> void:
+	if _hold_clip == null or _hold_wipe == null or _hold_fill == null:
+		return
+	var full := _hold_clip.size
+	var width := full.x * clampf(ratio, 0.0, 1.0)
+	_hold_wipe.position = Vector2.ZERO
+	_hold_wipe.size = Vector2(width, full.y)
+	_hold_fill.position = Vector2.ZERO
+	_hold_fill.size = full
+	_hold_wipe.visible = width >= 1.0
+	_sync_covered_text(width)
+
+
+func _sync_covered_text(fill_width: float) -> void:
+	if _dark_clip == null or _dark_label == null or _advance_label == null or _hold_clip == null:
+		return
+	_dark_label.text = _advance_label.text
+	_dark_label.position = Vector2.ZERO
+	_dark_label.size = _advance_label.size
+	var text_origin := _advance_label.global_position.x - _hold_clip.global_position.x
+	var covered := clampf(fill_width - text_origin, 0.0, _advance_label.size.x)
+	_dark_clip.position = Vector2.ZERO
+	_dark_clip.size = Vector2(covered, _advance_label.size.y)
 
 
 ## [set, shot] of subtitle `index` out of `count` (the last one takes the last shot).
@@ -271,10 +363,8 @@ func _shot_for(index: int, count: int) -> Array:
 	return [StringName(parts[0].strip_edges()), int(parts[1]) if parts.size() > 1 else 0]
 
 
-func _is_advance(event: InputEvent) -> bool:
-	if not event.is_pressed() or event.is_echo():
-		return false
+func _is_advance_key(event: InputEvent) -> bool:
 	for action: StringName in [&"ui_confirm", &"ui_accept"]:
-		if InputMap.has_action(action) and event.is_action_pressed(action):
+		if InputMap.has_action(action) and event.is_action(action):
 			return true
 	return false

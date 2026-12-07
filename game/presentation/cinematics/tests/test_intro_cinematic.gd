@@ -40,6 +40,7 @@ func _initialize() -> void:
 	await _test_object_script_skip_and_replay()
 	await _test_input_is_consumed()
 	await _test_advance_rules()
+	await _test_hold_skips_the_rest_of_the_intro()
 	_test_durations_fit_script()
 	await _test_story_beats_and_sets()
 	await _test_no_real_names()
@@ -244,6 +245,56 @@ func _test_advance_rules() -> void:
 	_check(not intro.get_node("%AdvanceHint").visible, "the advance hint hides when advancing is off")
 	intro.allow_advance = true
 	_check(intro.get_node("%AdvanceHint").visible, "the advance hint shows when advancing is on")
+	intro.free()
+
+
+func _test_hold_skips_the_rest_of_the_intro() -> void:
+	var intro := _new_intro()
+	_check(is_equal_approx(intro.hold_skip_seconds, 1.0), "holding the key for about 1 second skips the intro")
+	intro.fit_to_script_duration = false
+	intro.min_seconds_before_advance = 0.0
+	intro.hold_skip_seconds = 1.0
+	var finished: Array[StringName] = []
+	intro.cinematic_finished.connect(func(id: StringName) -> void: finished.append(id))
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_SPACE))
+	_check(intro.get_beat_index() == 1, "a tap still advances one subtitle")
+	await create_timer(0.4).timeout
+	var filled: float = intro.get_hold_fill_ratio()
+	_check(filled > 0.25 and filled < 0.7, "the hint fills with a lighter bar while the key is held (%.2f)" % filled)
+	var hint_size: Vector2 = (intro.get_node("%AdvanceHint") as Control).size
+	var fill_size: Vector2 = (intro.get_node("%HoldFill") as Control).size
+	_check(absf(fill_size.y - hint_size.y) <= 2.0, "the fill covers the whole hint, not an inset bar (%.1f of %.1f)" % [fill_size.y, hint_size.y])
+	var fill: Panel = intro.get_node("%HoldFill")
+	var fill_box := fill.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var panel := (intro.get_node("%AdvanceHint") as PanelContainer).get_theme_stylebox(&"panel") as StyleBoxFlat
+	_check(fill_box.bg_color.r > panel.bg_color.r and fill_box.bg_color.g > panel.bg_color.g, "the fill is lighter than the hint")
+	_check(fill_box.get_corner_radius(CORNER_TOP_LEFT) > 0, "the fill keeps the hint's rounded corners")
+	var covered: Label = intro.get_node("%LabelDark")
+	_check(is_equal_approx(covered.get_theme_color(&"font_color").r, panel.bg_color.r), "covered letters use the hint background gray")
+	_check((intro.get_node("%DarkClip") as Control).size.x > 0.0, "the gray letters advance with the fill")
+	root.push_input(_key(KEY_SPACE, false))
+	await process_frame
+	_check(is_zero_approx(intro.get_hold_fill_ratio()), "releasing clears the hint fill")
+	_check(intro.is_playing() and intro.get_beat_index() == 1, "releasing before the hold keeps that subtitle")
+
+	intro.hold_skip_seconds = 0.05
+	root.push_input(_key(KEY_ENTER))
+	_check(intro.get_beat_index() == 2, "the hold still starts by advancing one subtitle")
+	await create_timer(0.12).timeout
+	_check(not intro.is_playing(), "holding Enter skips the rest of the intro")
+	_check(finished == [&"intro_resignation"], "holding finishes the intro once")
+	root.push_input(_key(KEY_ENTER, false))
+
+	finished.clear()
+	var other := _stub_dict()
+	other["id"] = &"aserrador_story"
+	_check(intro.play_cinematic(other), "another story can play after the intro")
+	root.push_input(_key(KEY_SPACE))
+	await create_timer(0.12).timeout
+	_check(intro.is_playing() and intro.get_beat_index() == 1, "holding Space does not skip a story that is not the intro")
+	root.push_input(_key(KEY_SPACE, false))
 	intro.free()
 
 
@@ -560,7 +611,7 @@ func _test_interface_palette() -> void:
 	var subtitle: Label = view.get_node("%Subtitle")
 	_check(subtitle.get_theme_constant(&"outline_size") == 0, "the subtitle has no dark outline")
 	_check(subtitle.get_theme_color(&"font_color") == palette.TEXT, "the subtitle text is TEXT")
-	var hint: Label = view.get_node("%AdvanceHint").get_child(0)
+	var hint: Label = view.get_node("%AdvanceHint/LabelMargin/Label")
 	_check(hint.get_theme_color(&"font_color") == palette.TEXT_MUTED, "the advance hint is TEXT_MUTED")
 	view.free()
 
