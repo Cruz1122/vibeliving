@@ -22,6 +22,8 @@ func _run() -> void:
 	var title: Control = ui.get_node("TitleMenu")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
+	# New games show «Crea tu personaje» before the intro (default look).
+	(ui.get_node("CharacterCreator") as Control).confirm()
 	var intro: Control = ui.get_node("IntroCinematic")
 	for beat: int in range(intro.get_beat_count() + 1):
 		intro.skip_beat()

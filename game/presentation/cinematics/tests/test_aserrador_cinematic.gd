@@ -78,6 +78,7 @@ func _initialize() -> void:
 	await _test_interface_palette()
 	await _test_feet_on_the_ground()
 	await _test_people_of_the_tale()
+	await _test_nothing_hides_the_faces()
 	await _test_rivers_are_water()
 	await _test_cigar_ember_at_the_tip()
 	await _test_walkers_walk()
@@ -256,6 +257,61 @@ func _sample(stage: Node3D, id: StringName, shot: int, seconds: float, keys: Arr
 				"visible": root.is_visible_in_tree()}
 		out.append(row)
 	return out
+
+
+## User's report (7/12): in cauca_hacienda the two men stood INSIDE the frame of
+## the unfinished house, among its posts, «as in a tube». In every dialogue beat
+## nothing of the set may stand between the camera and a face (segment camera ->
+## head against the bounding box of every prop that is not part of a person), and in
+## cauca_hacienda the men stand in front of the whole frame (rafters included).
+func _test_nothing_hides_the_faces() -> void:
+	var tale := _new_tale()
+	tale.set_model_library(_models)
+	var stage: Node3D = tale.get_node("%StageWorld")
+	for spec: Array in [[&"cauca_hacienda", 0], [&"cauca_hacienda", 1], [&"conde_noche", 0], [&"aserradero", 0], [&"aserradero", 2],
+			[&"mina_conde", 0]]:
+		var id: StringName = spec[0]
+		stage.play_set(id, spec[1], 4.6)
+		for t: float in [0.5, 2.3, 4.2]:
+			stage._t = t
+			stage._update(0.0)
+			var camera := stage.get_viewport().get_camera_3d()
+			var eye := camera.global_position
+			var people: Array[Node3D] = []
+			for actor: Dictionary in stage._data[id]["actors"]:
+				people.append(actor["root"])
+			for actor: Dictionary in stage._data[id]["actors"]:
+				if actor.get("model_id", "") == "tale_peon":
+					continue  # the peons walk across the foreground on purpose
+				var head: Vector3 = _head_of(actor)
+				for node in stage.get_active_set().find_children("*", "MeshInstance3D", true, false):
+					var mesh := node as MeshInstance3D
+					if not mesh.is_visible_in_tree() or _inside_any(mesh, people):
+						continue
+					var box := (mesh.global_transform * mesh.get_aabb()).abs()
+					if box.has_point(eye) or box.size.y < 0.05 or box.size.x < 0.03 or box.size.z < 0.03:
+						continue  # sky, ground, flat floors and wires
+					var hit: Variant = box.grow(-0.01).intersects_segment(eye, head)
+					_check(hit == null, "%s:%d t=%.1f: %s does not hide the face of %s" % [id, spec[1], t, mesh.name, actor.get("model_id", "?")])
+	var d: Dictionary = stage._data[&"cauca_hacienda"]
+	var frame_front: float = stage.HACIENDA_HOUSE_Z + 1.5 + 2.4 + stage.HOUSE_EAVE
+	for key: String in ["owner", "simon"]:
+		_check((d[key]["root"] as Node3D).global_position.z > frame_front + 1.0,
+			"cauca_hacienda: %s stands on open ground in front of the house frame" % key)
+	tale.free()
+
+
+func _head_of(actor: Dictionary) -> Vector3:
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var bone := skeleton.find_bone("head")
+	return skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin + Vector3(0, 0.1, 0)
+
+
+func _inside_any(node: Node, roots: Array[Node3D]) -> bool:
+	for r in roots:
+		if r == node or r.is_ancestor_of(node):
+			return true
+	return false
 
 
 ## User's check (6/12): whoever walks in a beat walks with R3's Caminar clip,

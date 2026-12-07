@@ -22,6 +22,8 @@ extends Node3D
 ## bronze, graphite furniture).
 
 const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
+## Dressing of the modular rigs, shared with the character creator.
+const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfit.gd")
 
 ## Model ids the sets use (set_model_library ignores any other id).
 const MODEL_IDS: PackedStringArray = [
@@ -39,11 +41,10 @@ const TENTH_SCALE: PackedStringArray = ["monitor", "laptop", "potato_chips", "sp
 ## these injected, every person of the cast table is that rig dressed with its outfit.
 const RIG_IDS: PackedStringArray = ["rig_male", "rig_female"]
 ## The 5 skin tones of the rig ('Tono de piel' 1-5, linear RGB of its driver).
-const SKIN_TONES: Array[Color] = [Color(0.9, 0.7, 0.55), Color(0.65, 0.425, 0.27), Color(0.4, 0.225, 0.125),
-	Color(0.215, 0.103, 0.052), Color(0.082, 0.035, 0.019)]
+const SKIN_TONES: Array[Color] = RigOutfit.SKIN_TONES
 ## The protagonist's default look (the intro's: hoodie, blue jeans, curly hair,
 ## rectangular glasses). set_protagonist_look() overrides it (character creator).
-const DEFAULT_PROTAGONIST_LOOK := {"sex": "male", "top": 4, "bottom": 1, "hair": 4, "glasses": 1, "shoes": 1, "skin": 3}
+const DEFAULT_PROTAGONIST_LOOK: Dictionary = RigOutfit.DEFAULT_LOOKS["male"]
 ## Outfit of every person on the modular rig: sex, top (1-8 male, 1-2 female),
 ## bottom (1-8 trousers, 9-10 female skirts), hair (1-4 male, 1-2 female), glasses
 ## (0 none, 1-3), shoes (0 barefoot, 1 sneakers = default, 2 dress shoes), skin (1-5)
@@ -60,7 +61,7 @@ const CAST := {
 }
 ## Default tint of the sneakers' off-white canvas (multiplies its print): dark
 ## slate, so the shoes never read as bare feet.
-const SNEAKER_CANVAS := Color(0.24, 0.27, 0.34)
+const SNEAKER_CANVAS := RigOutfit.SNEAKER_CANVAS
 ## Clips of the Rig_Humano characters and the seated stretch of Sentarse
 ## (frames 18-36 at 24 fps).
 const ANIM_IDLE := &"Reposo"
@@ -203,7 +204,6 @@ var _sign_labels: Array[Label3D] = []
 var _bold: FontVariation
 var _models: Dictionary = {}  # String id -> PackedScene
 var _protagonist_look: Dictionary = DEFAULT_PROTAGONIST_LOOK.duplicate()
-var _skin_mats: Dictionary = {}  # tone -> StandardMaterial3D
 
 
 func _ready() -> void:
@@ -266,9 +266,11 @@ func set_model_library(models: Dictionary) -> void:
 
 ## The protagonist's outfit on the modular rig: sex ("male"/"female"), top,
 ## bottom, hair, glasses (0 = none), skin (1-5), optional hair_color. Missing keys
-## keep DEFAULT_PROTAGONIST_LOOK. Sets already built and not on screen are rebuilt.
+## keep the default look of that sex (RigOutfit.DEFAULT_LOOKS; male =
+## DEFAULT_PROTAGONIST_LOOK). The character creator sends its look_confirmed look
+## here. Sets already built and not on screen are rebuilt.
 func set_protagonist_look(look: Dictionary) -> void:
-	_protagonist_look = DEFAULT_PROTAGONIST_LOOK.merged(look, true)
+	_protagonist_look = RigOutfit.default_look(String(look.get("sex", "male"))).merged(look, true)
 	_drop_hidden_sets()
 
 
@@ -1654,72 +1656,15 @@ func get_outfit(id: String) -> Dictionary:
 	return (table[id] as Dictionary).duplicate() if table.has(id) else {}
 
 
-## Shows only the outfit's meshes of a modular rig instance and paints its skin:
-## one top_N / bottom_N / hair_N / glasses_N each, and the skin parts whose
-## covering clothes are not worn (the body's MASK modifiers in the .blend).
+## Shows only the outfit's meshes of a modular rig instance and paints its skin
+## (RigOutfit.dress, shared with the character creator).
 func _dress(holder: Node3D, outfit: Dictionary) -> void:
-	var sex := String(outfit.get("sex", "male"))
-	var top := int(outfit.get("top", 1))
-	var bottom := int(outfit.get("bottom", 1))
-	var shoes := int(outfit.get("shoes", 1))
-	var worn := {"top": top, "bottom": bottom, "hair": int(outfit.get("hair", 1)), "glasses": int(outfit.get("glasses", 0)), "shoes": shoes}
-	var masks := {
-		"shirt": top > 0,
-		"sleeve": (top >= 3 and top <= 7) if sex == "male" else top == 2,
-		"pants": bottom > 0 and bottom <= 8,
-		"skirt": bottom > 8,
-		"shoes": shoes > 0,
-	}
-	var skin := _skin_material(int(outfit.get("skin", 3)))
-	for node in holder.find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		var parts := String(mesh.name).split("_")
-		if parts[0] == "skin":
-			var shown := true
-			for i in range(1, parts.size()):
-				shown = shown and not bool(masks.get(parts[i], false))
-			mesh.visible = shown
-			mesh.material_override = skin
-		elif worn.has(parts[0]) and parts.size() == 2:
-			mesh.visible = int(parts[1]) == int(worn[parts[0]])
-			if parts[0] == "shoes":
-				if mesh.visible:
-					_paint_shoes(mesh, outfit.get("shoes_color", SNEAKER_CANVAS))
-				continue
-			var paint_key := parts[0] + "_color"
-			if mesh.visible and outfit.has(paint_key):
-				# A plain color instead of the print (hair, or a plain top / trousers).
-				var paint := StandardMaterial3D.new()
-				paint.albedo_color = outfit[paint_key]
-				paint.roughness = 0.9
-				mesh.material_override = paint
-
-
-## Tints the canvas of the sneakers (shoes_1, "Lona y cordones"): its print is
-## off-white (E0DBCF), which under the warm cinematic lights read as bare skin
-## feet. The rubber sole and the leather of the dress shoes keep their material.
-func _paint_shoes(mesh: MeshInstance3D, canvas: Color) -> void:
-	for s in mesh.mesh.get_surface_count():
-		var mat := mesh.get_active_material(s) as BaseMaterial3D
-		if mat == null or not mat.resource_name.begins_with("Lona"):
-			continue
-		var tinted := mat.duplicate() as BaseMaterial3D
-		tinted.albedo_color = canvas
-		mesh.set_surface_override_material(s, tinted)
+	RigOutfit.dress(holder, outfit)
 
 
 ## sRGB color of skin tone `tone` (1-5).
 func _skin_color(tone: int) -> Color:
-	return SKIN_TONES[clampi(tone, 1, 5) - 1].linear_to_srgb()
-
-
-func _skin_material(tone: int) -> StandardMaterial3D:
-	if not _skin_mats.has(tone):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = _skin_color(tone)
-		mat.roughness = 0.8
-		_skin_mats[tone] = mat
-	return _skin_mats[tone]
+	return RigOutfit.skin_color(tone)
 
 
 ## A node that follows bone `bone` of a rigged actor; its children are placed in

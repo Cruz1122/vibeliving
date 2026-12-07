@@ -101,6 +101,9 @@ const SCAFFOLD_TOP := 3.2
 ## Top of the porch floors (people stand on them, not inside them).
 const PORCH_TOP := 0.4
 const CAJON_FLOOR := 0.62
+## Depth of the unfinished house of cauca_hacienda: far enough behind the two men
+## that its frame (posts, porch posts, rafters) never surrounds them.
+const HACIENDA_HOUSE_Z := -6.0
 ## The two frames of the tarabita (near bank, far bank) along z.
 const TARABITA_NEAR := 3.2
 const TARABITA_FAR := -7.0
@@ -110,6 +113,9 @@ const SUPPER_SECONDS := 1.7
 ## The saw pit beat (aserradero:1): the sawdust falls on Simón until FALL.x, the
 ## partner falls from the scaffold until FALL.y and both lie on the ground.
 const FALL := Vector2(2.0, 2.7)
+## Where the two men talk in aserradero:0 and :2: on open ground 1.4 m in front of
+## the scaffold's front posts (z = 0.4), not between its posts.
+const SAW_PIT_FRONT_Z := 1.8
 ## Fallback looks of the people of the tale (primitive figures, no models injected).
 const TALE_LOOKS := {
 	"tale_newcomer": {"skin": Color(0.62, 0.45, 0.33), "hair": Color(0.2, 0.14, 0.1), "shirt": Color(0.92, 0.9, 0.86),
@@ -541,7 +547,10 @@ func _build_cauca_hacienda() -> void:
 	_hills(GRASS.darkened(0.15), -32.0)
 	_sky(false)
 	_sun(Color(1.0, 0.92, 0.78), 0.9, Vector3(-40, -30, 0))
-	_house(Vector3(0.5, 0, -3.0), 6.0, 3.0, 0.0, false, false)
+	# The frame stands well behind the two men (its porch posts end at z = -2.25 and
+	# its bare rafters at z = -1.75): they talk on open ground in front of it, never
+	# between its posts, and nothing stands between the camera and their faces.
+	_house(Vector3(0.5, 0, HACIENDA_HOUSE_Z), 6.0, 3.0, 0.0, false, false)
 	# Timber and adobes waiting for the walls; the narrator's first fences.
 	for i in 4:
 		_box(Vector3(2.4, 0.16, 0.16), Vector3(-3.6, 0.08 + i * 0.16, -0.2 + (i % 2) * 0.05), WOOD)
@@ -713,22 +722,25 @@ func _build_conde_house(night: bool) -> void:
 		_d["peons"] = peons
 		return
 	_d["env"] = _env_of(NIGHT_SKY, Color(0.4, 0.37, 0.6), 0.6, Color(0.1, 0.1, 0.22), 0.018)
-	_d["shots"] = [_shot_of(Vector3(1.7, 1.75, 3.5), Vector3(1.4, 1.7, 3.15), Vector3(-0.3, 0.95, -0.25), Vector3(-0.3, 0.95, -0.3), 50.0)]
+	# The camera looks in between the two middle porch posts (x = ±1.19, z = 1.25),
+	# so no post crosses the people, and the family sits in an arc where nobody
+	# hides another's face (the children in front are short).
+	_d["shots"] = [_shot_of(Vector3(0.35, 1.85, 3.75), Vector3(0.25, 1.8, 3.45), Vector3(-0.15, 1.0, -0.2), Vector3(-0.15, 1.0, -0.25), 50.0)]
 	_moon()
 	_lantern(Vector3(-0.4, PORCH_TOP + 2.0, -0.95), 2.2)
 	_light(Vector3(0.6, 2.2, 2.8), Color(0.55, 0.6, 1.0), 0.7, 6.0)
 	# The family on the porch, facing Simón: the Count and the lady on stools, the children.
-	_d["count"] = _cast("tale_count", Vector3(1.55, PORCH_TOP, -0.35), -75.0, &"seated_listen", true)
-	_d["lady"] = _cast("tale_lady", Vector3(1.35, PORCH_TOP, 0.55), -100.0, &"seated_listen", true)
-	_d["boy"] = _cast("tale_child", Vector3(0.75, PORCH_TOP, 0.85), -125.0, &"seated_listen", true)
-	_d["girl"] = _cast("tale_girl", Vector3(0.45, PORCH_TOP, -0.65), -40.0, &"seated_listen", true)
+	_d["count"] = _cast("tale_count", Vector3(0.6, PORCH_TOP, -0.6), -79.0, &"seated_listen", true)
+	_d["lady"] = _cast("tale_lady", Vector3(1.0, PORCH_TOP, 0.0), -96.0, &"seated_listen", true)
+	_d["boy"] = _cast("tale_child", Vector3(0.82, PORCH_TOP, 0.8), -112.0, &"seated_listen", true)
+	_d["girl"] = _cast("tale_girl", Vector3(0.45, PORCH_TOP, 0.45), -113.0, &"seated_listen", true)
 	# Simón on a stool by a small table with his plate (empty once he ate).
-	var singer := _cast("tale_newcomer", Vector3(-1.05, PORCH_TOP, -0.15), 80.0, &"eat", true)
+	var singer := _cast("tale_newcomer", Vector3(-1.2, PORCH_TOP, -0.25), 80.0, &"eat", true)
 	_d["singer"] = singer
 	_d["tiple"] = _tiple(singer)
 	_d["tip"] = _cigar(singer)
 	_d["smoke"] = _smoke(6)
-	var table := Vector3(-0.85, PORCH_TOP, -0.85)
+	var table := Vector3(-1.0, PORCH_TOP, -0.78)
 	_box(Vector3(0.5, 0.04, 0.4), table + Vector3(0, 0.6, 0), WOOD)
 	for x: float in [-0.21, 0.21]:
 		for z: float in [-0.16, 0.16]:
@@ -785,9 +797,12 @@ func _build_monte_comino() -> void:
 func _build_aserradero() -> void:
 	_d["env"] = _env_of(Color(0.72, 0.82, 0.88), Color(0.9, 0.86, 0.76), 0.75, Color(0.8, 0.84, 0.86), 0.008, 0.6)
 	_d["shots"] = [
-		_shot_of(Vector3(0.0, 1.62, 3.9), Vector3(0.0, 1.6, 3.6), Vector3(0.0, 1.35, 1.0), Vector3(0.0, 1.38, 1.0), 44.0),
+		# Shots 0 and 2: the two men stand on open ground IN FRONT of the scaffold
+		# (its front posts are at z = 0.4) and the camera stays back far enough to show
+		# its top, so the posts read as behind them, never as a cage around them.
+		_shot_of(Vector3(0.0, 1.8, 5.6), Vector3(0.0, 1.76, 5.2), Vector3(0.0, 1.75, 0.8), Vector3(0.0, 1.72, 0.8), 48.0),
 		_shot_of(Vector3(-4.4, 2.3, 6.8), Vector3(-3.9, 2.2, 6.3), Vector3(0.4, 2.1, 0.2), Vector3(0.4, 1.0, 0.9), 52.0),
-		_shot_of(Vector3(0.1, 1.6, 4.3), Vector3(0.1, 1.58, 4.0), Vector3(0.0, 1.35, 1.55), Vector3(0.0, 1.35, 1.55), 42.0),
+		_shot_of(Vector3(0.1, 1.75, 5.8), Vector3(0.1, 1.72, 5.5), Vector3(0.0, 1.6, 1.4), Vector3(0.0, 1.6, 1.4), 44.0),
 	]
 	_ground(DIRT)
 	_sky(false)
@@ -828,8 +843,8 @@ func _build_aserradero() -> void:
 		dust.append(_box(Vector3(0.05, 0.05, 0.05), Vector3(0.5, 3.0, 0.3), SAWDUST, Vector3(30 * i, 45 * i, 0)))
 	_d["dust"] = dust
 	_d["dust_pile"] = _cyl(0.0, 0.38, 0.16, Vector3(0.35, 0.08, 1.05), SAWDUST, 8)
-	_d["sawyer"] = _cast("tale_sawyer", Vector3(0.75, 0, 1.0), -110.0, &"updown")
-	_d["simon"] = _cast("tale_newcomer", Vector3(-0.75, 0, 1.0), 110.0, &"scratch")
+	_d["sawyer"] = _cast("tale_sawyer", Vector3(0.75, 0, SAW_PIT_FRONT_Z), -110.0, &"updown")
+	_d["simon"] = _cast("tale_newcomer", Vector3(-0.75, 0, SAW_PIT_FRONT_Z), 110.0, &"scratch")
 	_d["eye"] = _face_mark(_d["simon"], Vector3(-0.042, 0.115, 0.1), Color(0.36, 0.18, 0.42), 0.032)
 	_d["nose"] = _face_mark(_d["sawyer"], Vector3(0, 0.085, 0.12), Color(0.8, 0.15, 0.15), 0.028)
 	# The two reales on Simón's open right palm for the deal (placed each frame).
@@ -914,14 +929,14 @@ func _stage_saw_pit(d: Dictionary) -> void:
 	var sawyer: Dictionary = d["sawyer"]
 	match _shot:
 		0:
-			_put(sawyer, Vector3(0.7, 0, 1.0), -62.0, &"updown")
-			_put(simon, Vector3(-0.7, 0, 1.0), 62.0, &"scratch")
+			_put(sawyer, Vector3(0.7, 0, SAW_PIT_FRONT_Z), -62.0, &"updown")
+			_put(simon, Vector3(-0.7, 0, SAW_PIT_FRONT_Z), 62.0, &"scratch")
 		1:
 			_put(sawyer, Vector3(0.5, SCAFFOLD_TOP, -0.62), 0.0, &"pit_top")
 			_put(simon, Vector3(0.5, 0, 0.62), 180.0, &"flail")
 		_:
-			_put(sawyer, Vector3(0.6, 0, 1.6), -100.0, &"nod")
-			_put(simon, Vector3(-0.6, 0, 1.6), 100.0, &"offer")
+			_put(sawyer, Vector3(0.6, 0, SAW_PIT_FRONT_Z + 0.4), -100.0, &"nod")
+			_put(simon, Vector3(-0.6, 0, SAW_PIT_FRONT_Z + 0.4), 100.0, &"offer")
 	(d["eye"] as Node3D).visible = _shot == 2
 	(d["nose"] as Node3D).visible = _shot == 2
 	(d["coins"] as Node3D).visible = _shot == 2
