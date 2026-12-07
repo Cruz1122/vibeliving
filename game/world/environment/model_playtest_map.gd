@@ -2,6 +2,7 @@ extends Node3D
 
 const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const GrassFieldScript := preload("res://game/world/visuals/grass_field.gd")
+const HillsideTerrain := preload("res://game/world/environment/hillside_terrain.gd")
 const ASSETS := "res://game/world/environment/playtest_assets/"
 const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
@@ -15,6 +16,21 @@ const GRASS_BAND_DEPTH := 2.5
 const GRASS_ISLAND_DENSITY := 14.0
 const GRASS_BAND_DENSITY := 9.0
 const GRASS_LOT_DENSITY := 2.2
+## Roundabout meshes the player can stand on; each gets trimesh collision so the
+## visible surface and the walkable one are the same height.
+const WALKABLE_PREFIXES: Array[String] = [
+	"Andén", "Bordillo circular", "Terreno", "Ladera", "Lote", "Isla", "Transición",
+	"Enlace", "Remate", "Plataforma", "Salida norte · Andén", "Salida norte · Calzada",
+]
+## How far a trunk base sinks into the slope so no gap shows on the uphill side.
+const TREE_BURY := 0.12
+const TREE_TRUNK_PREFIX := "Tronco"
+const TREE_CROWN_PREFIX := "Copa"
+const TREE_CROWN_RADIUS := 4.0
+const TREE_REGROUND_EPSILON := 0.02
+## Invisible walls on the rim of the playable ground (inner face on the mesh edge).
+const WALL_THICKNESS := 0.8
+const WALL_HEIGHT := 60.0
 var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
 var _wardrobe_items: Node3D
@@ -37,6 +53,7 @@ func _ready() -> void:
 	floor_shape.position.y = -0.27
 	terrain.add_child(floor_shape)
 	var roundabout := _model(self, "roundabout", Vector3.ZERO)
+	HillsideTerrain.reshape(roundabout)
 	var lawn := load("res://game/world/visuals/lawn_ground.tres") as Material
 	for mesh: MeshInstance3D in roundabout.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
@@ -47,11 +64,13 @@ func _ready() -> void:
 			if material.resource_name.contains("Césped") or material.resource_name.contains("Pasto") \
 					or material.resource_name.contains("Terreno") or label.begins_with("Terreno"):
 				mesh.set_surface_override_material(surface, lawn)
-		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") or label.contains("Calzada en pendiente"):
+		if _is_walkable(label):
 			mesh.create_trimesh_collision()
 		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") \
 				or label.contains("Calzada") or label.begins_with("Césped") or label.begins_with("Pasto"):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ground_trees(roundabout)
+	_add_boundary(terrain)
 	_grass()
 	_home()
 	_shop($D2, "d2", Vector3(-18, 0, -17), 12.0)
@@ -65,6 +84,86 @@ func _ready() -> void:
 	# Deferred so the session mounts the waste station model (added after
 	# _mount_world) before the static pass runs.
 	_batch_static_scene.call_deferred()
+
+
+func _is_walkable(label: String) -> bool:
+	for prefix in WALKABLE_PREFIXES:
+		if label.begins_with(prefix):
+			return true
+	return label.contains("Calzada en pendiente")
+
+
+## Re-seats every tree on the final ground: the reshaped hillside no longer
+## matches the heights the trees were exported against. A crown moves with the
+## trunk it is nearest to.
+func _ground_trees(roundabout: Node3D) -> void:
+	var ground: Array[TriangleMesh] = []
+	var trunks: Array[MeshInstance3D] = []
+	var crowns: Array[MeshInstance3D] = []
+	for mesh: MeshInstance3D in roundabout.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if label.begins_with(TREE_TRUNK_PREFIX):
+			trunks.append(mesh)
+		elif label.begins_with(TREE_CROWN_PREFIX):
+			crowns.append(mesh)
+		elif _is_walkable(label):
+			ground.append(mesh.mesh.generate_triangle_mesh())
+	var shift := {}
+	for trunk in trunks:
+		var box := trunk.mesh.get_aabb()
+		var center := Vector2(box.get_center().x, box.get_center().z)
+		var top := _ground_height(ground, center)
+		if top == -INF:
+			continue
+		var delta := top - TREE_BURY - box.position.y
+		shift[trunk] = delta
+		if absf(delta) > TREE_REGROUND_EPSILON:
+			trunk.position.y += delta
+	for crown in crowns:
+		var box := crown.mesh.get_aabb()
+		var at := Vector2(box.get_center().x, box.get_center().z)
+		var nearest: MeshInstance3D = null
+		var best := TREE_CROWN_RADIUS
+		for trunk in shift:
+			var trunk_box := (trunk as MeshInstance3D).mesh.get_aabb()
+			var distance := at.distance_to(Vector2(trunk_box.get_center().x, trunk_box.get_center().z))
+			if distance < best:
+				best = distance
+				nearest = trunk
+		if nearest != null and absf(shift[nearest]) > TREE_REGROUND_EPSILON:
+			crown.position.y += shift[nearest]
+
+
+func _ground_height(ground: Array[TriangleMesh], point: Vector2) -> float:
+	var top := -INF
+	for triangles in ground:
+		var hit := triangles.intersect_ray(Vector3(point.x, 1000.0, point.y), Vector3.DOWN)
+		if not hit.is_empty():
+			top = maxf(top, hit["position"].y)
+	return top
+
+
+## Four walls so nothing can walk off the ground rim into the void under the map.
+func _add_boundary(body: StaticBody3D) -> void:
+	# The hillside north of z = -36 is 2 m narrower than the street ground.
+	var north := Rect2(-62.0, -88.0, 124.0, 52.0)
+	var south := Rect2(-63.0, -36.0, 126.0, 98.0)
+	var segments: Array[Rect2] = [
+		Rect2(north.position.x - WALL_THICKNESS, north.position.y, WALL_THICKNESS, north.size.y),
+		Rect2(north.end.x, north.position.y, WALL_THICKNESS, north.size.y),
+		Rect2(south.position.x - WALL_THICKNESS, south.position.y, WALL_THICKNESS, south.size.y),
+		Rect2(south.end.x, south.position.y, WALL_THICKNESS, south.size.y),
+		Rect2(south.position.x - WALL_THICKNESS, north.position.y - WALL_THICKNESS, south.size.x + WALL_THICKNESS * 2.0, WALL_THICKNESS),
+		Rect2(south.position.x - WALL_THICKNESS, south.end.y, south.size.x + WALL_THICKNESS * 2.0, WALL_THICKNESS),
+	]
+	for segment in segments:
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(segment.size.x, WALL_HEIGHT, segment.size.y)
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		collision.name = "BoundaryWall"
+		collision.position = Vector3(segment.get_center().x, WALL_HEIGHT * 0.5 - 5.0, segment.get_center().y)
+		body.add_child(collision)
 
 
 func _batch_static_scene() -> void:
