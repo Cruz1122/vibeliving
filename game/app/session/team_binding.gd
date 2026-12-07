@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal employee_assigned(employee_id: StringName, project_id: StringName)
+
 var _company: CompanyState
 var _phone: Control
 var _audio: Node
@@ -54,7 +56,10 @@ func _fire(id: StringName) -> void:
 
 
 func _assign(id: StringName, project: StringName) -> void:
-	if not _company.assign(id, project):
+	if _company.assign(id, project):
+		if project != &"":
+			employee_assigned.emit(id, project)
+	else:
 		refresh()
 
 
