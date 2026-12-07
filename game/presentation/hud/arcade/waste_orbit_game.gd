@@ -26,9 +26,12 @@ const DASH_SPEED := 9.0
 const DASH_TIME := 0.14
 const DASH_COOLDOWN := 0.55
 const HOLE_HALF_X := 1.15
-const HOLE_HALF_Y := 1.35
-const WALL_HALF_X := 1.85
 const WALL_FACE := 0.18
+## Posts reach well below the hole so a fall cannot slip through the barrier.
+const POST_BOTTOM := -2.6
+const POST_TOP := 2.55
+const HEADER_BOTTOM := 1.46
+const HEADER_TOP := 1.82
 const PLATFORM_THICK := 0.32
 const PLATFORM_COUNTS: Array[int] = [6, 7, 8, 9, 10]
 const STAGE_NAMES: Array[String] = ["Núcleo", "Alas", "Cuerpo", "Estela", "Hada"]
@@ -66,6 +69,7 @@ var _time := 0.0
 var _finished := false
 var _sky: Node3D
 var _gates: Array[Node3D] = []
+var _gate_half := PackedFloat32Array()
 var _air_used := false
 var _dash_time := 0.0
 var _dash_cooldown := 0.0
@@ -87,6 +91,7 @@ func _ready() -> void:
 	_environment.fog_density = 0.035
 	_tops.resize(MAX_PLATFORMS)
 	_halves.resize(MAX_PLATFORMS)
+	_gate_half.resize(GATE_COUNT)
 	_build_platforms()
 	_build_fragments()
 	_build_ball()
@@ -709,11 +714,31 @@ func _gate_piece(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> vo
 	piece.reparent(parent, false)
 
 
-## Hole sits on the line leaving the previous platform, at rolling height.
+## The wall sits on the gap between the two platforms and spans both of them,
+## with the opening at rolling height on the platform you leave.
 func _place_gate(index: int, from: Vector3, to: Vector3) -> void:
 	var gate := _gates[index]
-	gate.position = Vector3(from.x, from.y + RADIUS, (from.z + to.z) * 0.5)
+	var half := maxf(absf(to.x - from.x) * 0.5 + 1.85, 2.2)
+	_gate_half[index] = half
+	gate.position = Vector3((from.x + to.x) * 0.5, from.y + RADIUS, (from.z + to.z) * 0.5)
+	_fit_gate(gate, half)
 	gate.show()
+
+
+func _fit_gate(gate: Node3D, half: float) -> void:
+	var post_w := maxf(half - HOLE_HALF_X, 0.45)
+	var post_h := POST_TOP - POST_BOTTOM
+	var post_y := (POST_TOP + POST_BOTTOM) * 0.5
+	_resize_gate_piece(gate.get_child(0), Vector3(post_w, post_h, 0.28), Vector3(-(HOLE_HALF_X + post_w * 0.5), post_y, 0.0))
+	_resize_gate_piece(gate.get_child(1), Vector3(post_w, post_h, 0.28), Vector3(HOLE_HALF_X + post_w * 0.5, post_y, 0.0))
+	_resize_gate_piece(gate.get_child(2), Vector3(half * 2.0, HEADER_TOP - HEADER_BOTTOM, 0.28), Vector3(0.0, (HEADER_TOP + HEADER_BOTTOM) * 0.5, 0.0))
+
+
+func _resize_gate_piece(node: Node, size: Vector3, at: Vector3) -> void:
+	var piece := node as MeshInstance3D
+	var mesh := piece.mesh as BoxMesh
+	mesh.size = size
+	piece.position = at
 
 
 ## Rising into a platform stops on its underside instead of passing through.
@@ -733,24 +758,24 @@ func _bonk_underside(before: Vector3) -> void:
 		return
 
 
-## The opening is tall so the next platform stays visible. Posts and the
-## header still stop a roll or a jump that misses that opening.
+## Posts and the lintel stop the orb. The opening is the only way through,
+## and a fall beside a post slides down the post instead of clipping through it.
 func _solve_gates(before: Vector3) -> void:
 	var after := _ball.position
-	for gate in _gates:
+	for i in _gates.size():
+		var gate := _gates[i]
 		if not gate.visible:
 			continue
 		var hole := gate.position
 		var dz := after.z - before.z
-		if absf(dz) < 0.0001:
+		var crossed := absf(dz) > 0.0001 and (before.z - hole.z) * (after.z - hole.z) <= 0.0
+		var touching := absf(after.z - hole.z) <= WALL_FACE + RADIUS
+		if not crossed and not touching:
 			continue
-		if (before.z - hole.z) * (after.z - hole.z) > 0.0:
-			continue
-		var cross := before.lerp(after, (hole.z - before.z) / dz)
-		var in_hole := absf(cross.x - hole.x) <= HOLE_HALF_X and absf(cross.y - hole.y) <= HOLE_HALF_Y
-		if in_hole or absf(cross.x - hole.x) > WALL_HALF_X:
-			continue
-		if cross.y < hole.y - 1.05 or cross.y > hole.y + 1.85:
+		var sample := after
+		if crossed:
+			sample = before.lerp(after, (hole.z - before.z) / dz)
+		if not _gate_hits(i, sample.x - hole.x, sample.y - hole.y):
 			continue
 		var side := 1.0 if before.z >= hole.z else -1.0
 		after.z = hole.z + side * (WALL_FACE + RADIUS)
@@ -758,6 +783,16 @@ func _solve_gates(before: Vector3) -> void:
 		_velocity.z = 0.0
 		_dash_time = 0.0
 		return
+
+
+func _gate_hits(index: int, x: float, y: float) -> bool:
+	var half := _gate_half[index] + RADIUS
+	var post_y0 := POST_BOTTOM - RADIUS
+	var post_y1 := POST_TOP + RADIUS
+	var left := x >= -half and x <= -HOLE_HALF_X + RADIUS and y >= post_y0 and y <= post_y1
+	var right := x >= HOLE_HALF_X - RADIUS and x <= half and y >= post_y0 and y <= post_y1
+	var header := absf(x) <= half and y >= HEADER_BOTTOM - RADIUS and y <= HEADER_TOP + RADIUS
+	return left or right or header
 
 
 ## Lumpy rock parented to this node. Used for the distant debris.

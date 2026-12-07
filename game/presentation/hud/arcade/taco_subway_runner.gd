@@ -1,6 +1,6 @@
 extends Node3D
 ## Taco Express: a self-contained third-person, three-lane endless runner in the
-## spirit of Subway Surfers, adapted to the VibeLiving low-poly corporate commute.
+## spirit of Subway Surfers, running down a low-poly Mexican street.
 ##
 ## The module owns the 3D world, the simulation, the camera follow and the pools.
 ## It never builds a Control: the caller overlays its own menu/HUD and calls
@@ -34,7 +34,7 @@ const GAME_META := {
 		"high": Color("22d3ee"),
 		"full": Color("f04e6a"),
 		"shield": Color("6fffe0"),
-		"background": Color("120f1e"),
+		"background": Color("7ec8ea"),
 	},
 	"credits": [
 		"Taco Express · VibeLiving Línea 3",
@@ -117,15 +117,15 @@ const EASY_PATTERNS: Array[int] = [1, 4, 16, 2, 8, 32, 3, 12, 48]
 ## Hard rows: two obstacles and one guaranteed free lane. Two bits per lane.
 const HARD_PATTERNS: Array[int] = [49, 35, 6, 28, 9, 14, 52, 7, 56]
 
-const FLOOR_COLOR := Color("1a1530")
-const SIDEWALK := Color("241d3a")
-const RAIL := Color("342a52")
-const LANE_LINE := Color("e6e0ff")
-const ARCH := Color("3a3057")
-const BUILDING_A := Color("241e39")
-const BUILDING_B := Color("2c2447")
-const WINDOW := Color("78ffea")
-const PORTAL := Color("2b2343")
+const FLOOR_COLOR := Color("c4a06a")
+const SIDEWALK := Color("f3e6cf")
+const RAIL := Color("8d5a3c")
+const LANE_LINE := Color("f6e2a4")
+const ARCH := Color("f4efe6")
+const BUILDING_A := Color("e07a4c")
+const BUILDING_B := Color("f2c14e")
+const WINDOW := Color("ffe08a")
+const PORTAL := Color("f7f1e6")
 
 var distance: float = 0.0
 var coins: int = 0
@@ -204,7 +204,14 @@ var _arch_z := PackedFloat32Array()
 var _buildings: Array[Node3D] = []
 var _building_z := PackedFloat32Array()
 
+var _scenery: Array[Node3D] = []
+var _scenery_z := PackedFloat32Array()
+var _scenery_rate := PackedFloat32Array()
+var _scenery_wrap := PackedFloat32Array()
+var _scenery_span := PackedFloat32Array()
+
 var _rng := RandomNumberGenerator.new()
+var _environment := Environment.new()
 var _materials: Dictionary = {}
 var _sun: DirectionalLight3D
 var _fill: DirectionalLight3D
@@ -220,6 +227,7 @@ func _ready() -> void:
 	_build_coin_pool()
 	_build_pickup_pool()
 	_build_lighting()
+	_build_sky()
 	_reset_run()
 	_phase = Phase.IDLE
 
@@ -240,9 +248,10 @@ func start(camera: Camera3D = null) -> void:
 	_go_timer = 0.0
 	_update_camera(0.0, true)
 	if _camera != null:
+		_camera.environment = _environment
 		_camera.fov = CAMERA_FOV
 		_camera.near = 0.05
-		_camera.far = 140.0
+		_camera.far = 180.0
 
 
 ## Freezes the runner and returns to the idle/menu pose. The caller keeps the
@@ -261,6 +270,8 @@ func stop() -> void:
 	_last_event = ""
 	_event_timer = 0.0
 	_update_camera(0.0, true)
+	if _camera != null and _camera_owned:
+		_camera.environment = null
 	_camera_owned = false
 
 
@@ -783,6 +794,11 @@ func _update_track(dt: float, speed: float) -> void:
 		if _building_z[index] > 14.0:
 			_building_z[index] -= 112.0
 		_buildings[index].position.z = _building_z[index]
+	for index in _scenery_z.size():
+		_scenery_z[index] += travel * _scenery_rate[index]
+		if _scenery_z[index] > _scenery_wrap[index]:
+			_scenery_z[index] -= _scenery_span[index]
+		_scenery[index].position.z = _scenery_z[index]
 
 
 func _animate_player(dt: float, speed_ratio: float) -> void:
@@ -923,12 +939,28 @@ func _build_materials() -> void:
 	_materials["floor"] = _material(FLOOR_COLOR, 0.95)
 	_materials["sidewalk"] = _material(SIDEWALK, 1.0)
 	_materials["rail"] = _material(RAIL, 0.8)
-	_materials["line"] = _emissive(LANE_LINE, 1.4)
+	_materials["line"] = _emissive(LANE_LINE, 0.28)
 	_materials["arch"] = _material(ARCH, 0.85)
-	_materials["window"] = _emissive(WINDOW, 1.2)
+	_materials["window"] = _emissive(WINDOW, 0.32)
 	_materials["building_a"] = _material(BUILDING_A, 1.0)
 	_materials["building_b"] = _material(BUILDING_B, 1.0)
 	_materials["portal"] = _material(PORTAL, 0.9)
+	_materials["adobe"] = _material(Color("e07a4c"), 0.95)
+	_materials["rosa"] = _material(Color("e4577a"), 0.92)
+	_materials["amarillo"] = _material(Color("f2c14e"), 0.9)
+	_materials["blanco"] = _material(Color("f7f1e6"), 0.85)
+	_materials["turquesa"] = _material(Color("1aa6a6"), 0.88)
+	_materials["earth"] = _material(Color("c4894a"), 1.0)
+	_materials["field"] = _material(Color("7dae55"), 1.0)
+	_materials["trunk"] = _material(Color("6b4423"), 0.95)
+	_materials["foliage"] = _material(Color("2f8f4e"), 0.9)
+	_materials["foliage_dark"] = _material(Color("1f6b38"), 0.92)
+	_materials["cactus"] = _material(Color("3d9a45"), 0.85)
+	_materials["volcano"] = _material(Color("6a5348"), 1.0)
+	_materials["snow"] = _material(Color("f4f7fb"), 0.7)
+	_materials["cloud"] = _material(Color("c9c3b6"), 0.8)
+	_materials["door"] = _material(Color("5c3317"), 0.9)
+	_materials["cornice"] = _material(Color("f4efe6"), 0.8)
 	_materials["tortilla"] = _material(Color("f2ad53"), 0.92)
 	_materials["tortilla_dark"] = _material(Color("c97a2b"), 0.95)
 	_materials["lettuce"] = _material(Color("4cc35a"), 0.9)
@@ -995,7 +1027,20 @@ func _build_track() -> void:
 		_box(arch, Vector3(0.24, 6.6, 0.28), Vector3(-4.55, 3.3, 0.0), _materials["arch"], false)
 		_box(arch, Vector3(0.24, 6.6, 0.28), Vector3(4.55, 3.3, 0.0), _materials["arch"], false)
 		_box(arch, Vector3(9.35, 0.36, 0.34), Vector3(0.0, 6.66, 0.0), _materials["arch"], false)
-		_box(arch, Vector3(8.8, 0.07, 0.2), Vector3(0.0, 6.46, 0.02), _materials["window"], false)
+		_box(arch, Vector3(8.8, 0.07, 0.2), Vector3(0.0, 6.46, 0.02), _materials["amarillo"], false)
+		for flag in 7:
+			var flag_key := "rosa"
+			match flag % 4:
+				0:
+					flag_key = "rosa"
+				1:
+					flag_key = "amarillo"
+				2:
+					flag_key = "turquesa"
+				_:
+					flag_key = "foliage"
+			_box(arch, Vector3(0.55, 0.7, 0.04), Vector3(-3.3 + float(flag) * 1.1, 5.85, 0.2),
+				_materials[flag_key], false)
 		_arches.append(arch)
 		_arch_z.append(-96.0 + index * 24.0)
 	for side in [-1.0, 1.0]:
@@ -1005,20 +1050,37 @@ func _build_track() -> void:
 			var height := 7.0 + float((index * 7 + (0 if side < 0.0 else 3)) % 9)
 			var depth := 9.0 + float((index * 3) % 5)
 			var width := 4.6 + float((index * 5) % 3)
-			var mat := _materials["building_a"] as StandardMaterial3D
-			if index % 2 != 0:
-				mat = _materials["building_b"] as StandardMaterial3D
-			_box(building, Vector3(width, height, depth), Vector3(side * (7.6 + width * 0.5), height * 0.5, 0.0), mat, false)
-			for floor_index in 2:
-				var window_y := 1.8 + float(floor_index) * (height * 0.3)
-				_box(building, Vector3(0.11, 0.18, depth * 0.68), Vector3(side * 7.56, window_y, 0.0),
+			var facade_key := "adobe"
+			match (index + (0 if side < 0.0 else 2)) % 5:
+				0:
+					facade_key = "adobe"
+				1:
+					facade_key = "rosa"
+				2:
+					facade_key = "amarillo"
+				3:
+					facade_key = "blanco"
+				_:
+					facade_key = "turquesa"
+			var mat := _materials[facade_key] as StandardMaterial3D
+			var center_x: float = side * (7.6 + width * 0.5)
+			_box(building, Vector3(width, height, depth), Vector3(center_x, height * 0.5, 0.0), mat, false)
+			_box(building, Vector3(width + 0.12, 0.28, depth + 0.08), Vector3(center_x, height - 0.14, 0.0),
+				_materials["cornice"], false)
+			_box(building, Vector3(0.16, 1.35, 0.7), Vector3(side * 7.52, 0.68, 0.0), _materials["door"], false)
+			for floor_index in 3:
+				var window_y := 1.7 + float(floor_index) * (height * 0.22)
+				_box(building, Vector3(0.12, 0.42, depth * 0.55), Vector3(side * 7.52, window_y, 0.0),
 					_materials["window"], false)
+			if index % 3 == 0:
+				_sphere(building, width * 0.28, width * 0.5, Vector3(center_x, height + width * 0.12, 0.0),
+					_materials["blanco"], false, 8, 5)
 			var start_z := -100.0 + index * 24.0 + (0.0 if side < 0.0 else 12.0)
 			building.position.z = start_z
 			_buildings.append(building)
 			_building_z.append(start_z)
 	_build_portal()
-	_build_skyline()
+	_build_horizon()
 
 
 func _build_portal() -> void:
@@ -1030,7 +1092,7 @@ func _build_portal() -> void:
 	_box(portal, Vector3(11.1, 0.8, 0.9), Vector3(0.0, 5.9, 0.0), _materials["portal"], false)
 	_box(portal, Vector3(4.2, 0.78, 0.16), Vector3(0.0, 5.05, 0.5), _materials["full_light"], false)
 	var sign := Label3D.new()
-	sign.text = "L3 · VIBELIVING"
+	sign.text = "TACO EXPRESS"
 	sign.font_size = 96
 	sign.pixel_size = 0.0045
 	sign.modulate = Color("e9e4ff")
@@ -1040,13 +1102,126 @@ func _build_portal() -> void:
 	portal.add_child(sign)
 
 
-func _build_skyline() -> void:
+func _build_horizon() -> void:
+	_box(self, Vector3(120.0, 0.4, 200.0), Vector3(0.0, -0.55, -60.0), _materials["earth"], false)
+	for side in [-1.0, 1.0]:
+		_box(self, Vector3(28.0, 0.25, 180.0), Vector3(side * 32.0, -0.28, -50.0), _materials["field"], false)
+	for index in 8:
+		var tree := Node3D.new()
+		add_child(tree)
+		var side := -1.0 if index % 2 == 0 else 1.0
+		var x := side * (5.85 + float(index % 3) * 0.35)
+		_cyl(tree, 0.14, 1.6, Vector3(x, 0.8, 0.0), _materials["trunk"], 6)
+		_sphere(tree, 0.78, 1.5, Vector3(x, 2.05, 0.0), _materials["foliage"], false, 8, 5)
+		_sphere(tree, 0.48, 0.9, Vector3(x + side * 0.42, 1.65, 0.15), _materials["foliage_dark"], false, 8, 4)
+		var z := -104.0 + float(index) * 14.0
+		_add_scenery(tree, z, 0.98, 16.0, 112.0)
+	for index in 6:
+		var cactus := Node3D.new()
+		add_child(cactus)
+		var side := -1.0 if index % 2 == 0 else 1.0
+		var x := side * 14.6
+		_box(cactus, Vector3(0.28, 1.8, 0.7), Vector3(x, 0.9, 0.0), _materials["cactus"], false)
+		_box(cactus, Vector3(0.7, 0.22, 0.55), Vector3(x + side * 0.35, 1.15, 0.0), _materials["cactus"], false)
+		_box(cactus, Vector3(0.22, 0.55, 0.5), Vector3(x + side * 0.62, 1.5, 0.0), _materials["cactus"], false)
+		var z := -96.0 + float(index) * 18.0
+		_add_scenery(cactus, z, 0.86, 18.0, 108.0)
+	for index in 10:
+		var block := Node3D.new()
+		add_child(block)
+		var height := 6.0 + float((index * 5) % 11)
+		var width := 4.2 + float((index * 3) % 4)
+		var side := -1.0 if index < 5 else 1.0
+		var slot := index % 5
+		var x := side * (20.0 + float(slot) * 6.5)
+		var key := "adobe"
+		match index % 5:
+			0:
+				key = "adobe"
+			1:
+				key = "rosa"
+			2:
+				key = "amarillo"
+			3:
+				key = "blanco"
+			_:
+				key = "turquesa"
+		_box(block, Vector3(width, height, 5.5), Vector3(x, height * 0.5, 0.0), _materials[key], false)
+		_box(block, Vector3(width * 0.7, 0.35, 0.12), Vector3(x, height * 0.45, 2.8), _materials["window"], false)
+		_box(block, Vector3(width * 0.7, 0.35, 0.12), Vector3(x, height * 0.72, 2.8), _materials["window"], false)
+		var z := -120.0 + float(slot) * 22.0 + (0.0 if side < 0.0 else 11.0)
+		_add_scenery(block, z, 0.42, 20.0, 110.0)
+	for index in 2:
+		var volcano := Node3D.new()
+		add_child(volcano)
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.4
+		cone.bottom_radius = 7.5
+		cone.height = 16.0
+		cone.radial_segments = 8
+		var cone_node := MeshInstance3D.new()
+		cone_node.mesh = cone
+		cone_node.position = Vector3(0.0, 8.0, 0.0)
+		cone_node.material_override = _materials["volcano"]
+		cone_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		volcano.add_child(cone_node)
+		_sphere(volcano, 1.3, 1.6, Vector3(0.0, 15.6, 0.0), _materials["snow"], false, 8, 4)
+		volcano.position.x = -28.0 if index == 0 else 34.0
+		var z := -150.0 - float(index) * 18.0
+		_add_scenery(volcano, z, 0.16, 30.0, 160.0)
+	var church := Node3D.new()
+	add_child(church)
+	_box(church, Vector3(5.2, 9.0, 4.4), Vector3(0.0, 4.5, 0.0), _materials["blanco"], false)
+	_sphere(church, 2.1, 3.2, Vector3(0.0, 9.6, 0.0), _materials["amarillo"], false, 10, 6)
+	_box(church, Vector3(0.22, 1.6, 0.22), Vector3(0.0, 12.2, 0.0), _materials["door"], false)
+	_box(church, Vector3(1.1, 0.18, 0.18), Vector3(0.0, 12.7, 0.0), _materials["door"], false)
+	church.position.x = 16.5
+	_add_scenery(church, -132.0, 0.28, 24.0, 140.0)
 	for index in 5:
-		var height := 9.0 + float((index * 11) % 13)
-		var width := 5.0 + float((index * 7) % 6)
-		var x := -26.0 + index * 13.0
-		_box(self, Vector3(width, height, 3.0), Vector3(x, height * 0.5, -92.0 - (index % 3) * 4.0),
-			_materials["building_b"], false)
+		var cloud := Node3D.new()
+		add_child(cloud)
+		_sphere(cloud, 2.4, 1.3, Vector3(0.0, 0.0, 0.0), _materials["cloud"], false, 8, 4)
+		_sphere(cloud, 1.7, 1.1, Vector3(2.2, 0.25, 0.2), _materials["cloud"], false, 8, 4)
+		_sphere(cloud, 1.5, 1.0, Vector3(-1.8, 0.15, -0.3), _materials["cloud"], false, 8, 4)
+		cloud.position.x = -24.0 + float(index) * 12.0
+		cloud.position.y = 16.5 + float(index % 3) * 1.4
+		var z := -70.0 - float(index) * 16.0
+		_add_scenery(cloud, z, 0.08, 24.0, 80.0)
+
+
+func _add_scenery(node: Node3D, z: float, rate: float, wrap_z: float, span: float) -> void:
+	node.position.z = z
+	_scenery.append(node)
+	_scenery_z.append(z)
+	_scenery_rate.append(rate)
+	_scenery_wrap.append(wrap_z)
+	_scenery_span.append(span)
+
+
+func _build_sky() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("3d6d90")
+	sky_mat.sky_horizon_color = Color("c4b090")
+	sky_mat.sky_curve = 0.16
+	sky_mat.ground_bottom_color = Color("6a4e36")
+	sky_mat.ground_horizon_color = Color("a08058")
+	sky_mat.sun_angle_max = 8.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	_environment.background_mode = Environment.BG_SKY
+	_environment.sky = sky
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_environment.ambient_light_color = Color("8d8070")
+	_environment.ambient_light_energy = 0.28
+	_environment.fog_enabled = true
+	_environment.fog_light_color = Color("a89880")
+	_environment.fog_density = 0.004
+	_environment.fog_sky_affect = 0.2
+	_environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_environment.tonemap_exposure = 0.72
+	_environment.glow_enabled = true
+	_environment.glow_intensity = 0.04
+	_environment.glow_bloom = 0.0
 
 
 func _build_player() -> void:
@@ -1227,8 +1402,8 @@ func _build_lighting() -> void:
 	_sun = DirectionalLight3D.new()
 	_sun.name = "TacoSun"
 	_sun.rotation_degrees = Vector3(-52.0, -32.0, 0.0)
-	_sun.light_color = Color("ffe3bd")
-	_sun.light_energy = 1.5
+	_sun.light_color = Color("ffe2b8")
+	_sun.light_energy = 0.85
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_max_distance = 42.0
 	_sun.shadow_bias = 0.03
@@ -1237,15 +1412,15 @@ func _build_lighting() -> void:
 	_fill = DirectionalLight3D.new()
 	_fill.name = "TacoFill"
 	_fill.rotation_degrees = Vector3(28.0, 145.0, 0.0)
-	_fill.light_color = Color("8f7dff")
-	_fill.light_energy = 0.45
+	_fill.light_color = Color("c4846a")
+	_fill.light_energy = 0.1
 	add_child(_fill)
 	_player_glow = OmniLight3D.new()
 	_player_glow.name = "TacoGlow"
 	_player_glow.position = Vector3(0.0, 3.6, 2.5)
-	_player_glow.light_color = Color("ffc629")
-	_player_glow.light_energy = 1.2
-	_player_glow.omni_range = 12.0
+	_player_glow.light_color = Color("e0b070")
+	_player_glow.light_energy = 0.22
+	_player_glow.omni_range = 6.0
 	add_child(_player_glow)
 
 

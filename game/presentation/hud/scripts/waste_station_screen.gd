@@ -68,6 +68,8 @@ var _fog_game := FogGame.new()
 var _taco := TacoRunner.new()
 var _doom := DoomGame.new()
 var _tv_catalog: Control
+var _loot: Control
+var _loot_buttons: Array[Button] = []
 
 
 
@@ -105,6 +107,7 @@ func _ready() -> void:
 	_viewport.add_child(_doom)
 	_arena.hide()
 	_build_ui()
+	_build_loot()
 	_place_console()
 	# Without the TV catalog (playgrounds, legacy mounts) the cabinet menu is the
 	# first screen, so Jugar is still one click away.
@@ -144,6 +147,8 @@ func set_session_active(active: bool) -> void:
 		_taco.hide()
 		_doom.stop()
 		_release_doom_mouse()
+		if is_instance_valid(_loot):
+			_loot.visible = false
 		_restore_sun()
 		_menu_cartridge = _cartridge
 		if is_instance_valid(_menu):
@@ -255,6 +260,14 @@ func jump() -> void:
 			_orbit_game.jump()
 
 
+## Pulso Verde melee swing (cartridge 1). No effect on other cabinets.
+func attack() -> void:
+	if not _session_active:
+		return
+	if _cartridge == 1:
+		_arena.attack()
+
+
 ## Starts an Órbita Neón dash (cartridge 2). No effect before level 3.
 func dash() -> void:
 	if not _session_active:
@@ -299,6 +312,7 @@ func step(delta: float) -> void:
 			_orbit_game.step(delta, direction)
 		1:
 			_arena.step(delta, direction)
+			_sync_loot()
 		_:
 			_doom.step(delta, direction)
 	_hud_timer += delta
@@ -350,8 +364,11 @@ func _gui_input(event: InputEvent) -> void:
 				_doom.shoot()
 			accept_event()
 			return
-		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed and _cartridge == 0:
-			jump()
+		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
+			if _cartridge == 0:
+				jump()
+			elif _cartridge == 1 and not _arena.is_choosing():
+				attack()
 			accept_event()
 
 
@@ -892,3 +909,50 @@ func _build_ui() -> void:
 	add_child(_cartridges)
 	_hud.visible = false
 	_menu.visible = false
+
+
+func _build_loot() -> void:
+	_loot = Control.new()
+	_loot.name = "LootChoice"
+	_loot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_loot.mouse_filter = Control.MOUSE_FILTER_STOP
+	_loot.visible = false
+	add_child(_loot)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.06, 0.04, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loot.add_child(dim)
+	var column := VBoxContainer.new()
+	column.set_anchors_preset(Control.PRESET_CENTER)
+	column.offset_left = -460
+	column.offset_top = -150
+	column.offset_right = 460
+	column.offset_bottom = 150
+	column.add_theme_constant_override(&"separation", 18)
+	_loot.add_child(column)
+	var title := Label.new()
+	title.text = "El jefe soltó reliquias"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override(&"font_size", 32)
+	title.add_theme_color_override(&"font_color", Color("d8ffe6"))
+	column.add_child(title)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override(&"separation", 16)
+	column.add_child(row)
+	for i in 3:
+		var button := Button.new()
+		button.name = "Offer%d" % i
+		button.custom_minimum_size = Vector2(280, 132)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.add_theme_font_size_override(&"font_size", 22)
+		var pick := i
+		button.pressed.connect(func() -> void: _arena.choose_upgrade(pick))
+		row.add_child(button)
+		_loot_buttons.append(button)
+
+
+func _sync_loot() -> void:
+	if is_instance_valid(_loot):
+		_loot.visible = false

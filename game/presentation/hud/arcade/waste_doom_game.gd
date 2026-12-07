@@ -68,7 +68,7 @@ const ENEMY_HOMES := [
 	Vector3(11.0, 0, 3.0),
 	Vector3(5.0, 0, -5.0),
 	Vector3(11.0, 0, 16.0),
-	Vector3(27.0, 0, 15.0),
+	Vector3(31.6, 0, 18.2),
 ]
 const ENEMY_HP := [32.0, 32.0, 95.0, 230.0]
 const ENEMY_SPEED := [2.1, 2.1, 1.3, 1.0]
@@ -971,32 +971,32 @@ func _build_level() -> void:
 	_pillar(-0.6, -4.5)
 	_pillar(-0.6, 4.5)
 	# Reception desk, benches and corporate dressing.
-	_box(_level, Vector3(4.2, 0.9, 1.1), Vector3(-3.0, 0.45, -4.9), Color("4a3844"))
-	_box(_level, Vector3(4.4, 0.12, 1.3), Vector3(-3.0, 0.96, -4.9), HAZARD)
-	_box(_level, Vector3(0.9, 0.45, 0.9), Vector3(-6.6, 0.23, 4.4), Color("5b4b57"))
-	_box(_level, Vector3(0.9, 0.45, 0.9), Vector3(0.6, 0.23, 4.4), Color("5b4b57"))
+	_prop(Vector3(4.2, 0.9, 1.1), Vector3(-3.0, 0.45, -4.9), Color("4a3844"))
+	_prop(Vector3(4.4, 0.12, 1.3), Vector3(-3.0, 0.96, -4.9), HAZARD)
+	_prop(Vector3(0.9, 0.45, 0.9), Vector3(-6.6, 0.23, 4.4), Color("5b4b57"))
+	_prop(Vector3(0.9, 0.45, 0.9), Vector3(0.6, 0.23, 4.4), Color("5b4b57"))
 	# Sinergy room: endless meeting table and two server racks.
-	_box(_level, Vector3(5.8, 0.12, 1.6), Vector3(8.0, 0.76, 0.0), Color("5e4b42"))
+	_prop(Vector3(5.8, 0.72, 1.6), Vector3(8.0, 0.36, 0.0), Color("5e4b42"))
 	for k in 4:
-		_box(_level, Vector3(0.12, 0.76, 0.12), Vector3(5.5 + k * 1.66, 0.38, 0.0), METAL)
+		_prop(Vector3(0.12, 0.76, 0.12), Vector3(5.5 + k * 1.66, 0.38, 0.0), METAL)
 	for k in 4:
-		_box(_level, Vector3(0.42, 0.56, 0.42), Vector3(5.5 + k * 1.66, 0.28, 1.2), Color("3d3441"))
-		_box(_level, Vector3(0.42, 0.56, 0.42), Vector3(5.5 + k * 1.66, 0.28, -1.2), Color("3d3441"))
-	_box(_level, Vector3(0.7, 2.4, 2.6), Vector3(15.1, 1.2, -5.4), Color("2d2a35"))
-	_box(_level, Vector3(0.7, 2.4, 2.6), Vector3(15.1, 1.2, 5.4), Color("2d2a35"))
+		_prop(Vector3(0.42, 0.56, 0.42), Vector3(5.5 + k * 1.66, 0.28, 1.2), Color("3d3441"))
+		_prop(Vector3(0.42, 0.56, 0.42), Vector3(5.5 + k * 1.66, 0.28, -1.2), Color("3d3441"))
+	_prop(Vector3(0.7, 2.4, 2.6), Vector3(15.1, 1.2, -5.4), Color("2d2a35"))
+	_prop(Vector3(0.7, 2.4, 2.6), Vector3(15.1, 1.2, 5.4), Color("2d2a35"))
 	for k in 5:
 		_box(_level, Vector3(0.06, 0.08, 1.9), Vector3(14.72, 0.55 + k * 0.34, -5.4), GREEN if k % 2 == 0 else BLUE)
 		_box(_level, Vector3(0.06, 0.08, 1.9), Vector3(14.72, 0.55 + k * 0.34, 5.4), HAZARD if k % 2 == 0 else RED)
-	# Archive: stacked files and a shredder.
+	# Archive: stepped file stacks and a shredder.
 	for k in 5:
-		_box(_level, Vector3(1.6, 0.5, 0.8), Vector3(3.4, 0.25 + k * 0.48, 9.7 + k * 1.85), Color("4a3d45"))
-	_box(_level, Vector3(1.2, 1.1, 1.0), Vector3(6.2, 0.55, 18.7), Color("3a323c"))
+		_prop(Vector3(1.6, 0.5 + k * 0.48, 0.8), Vector3(3.4, (0.5 + k * 0.48) * 0.5, 9.7 + k * 1.85), Color("4a3d45"))
+	_prop(Vector3(1.2, 1.1, 1.0), Vector3(6.2, 0.55, 18.7), Color("3a323c"))
 	_box(_level, Vector3(0.7, 0.16, 0.1), Vector3(6.2, 0.86, 18.16), RED, true)
 	# Boardroom: long table, chairs and a lava strip under the CEO chair.
-	_box(_level, Vector3(7.2, 0.14, 2.0), Vector3(27.0, 0.82, 15.0), Color("5a403c"))
+	_prop(Vector3(7.2, 0.78, 2.0), Vector3(27.0, 0.39, 15.0), Color("5a403c"))
 	for k in 5:
-		_box(_level, Vector3(0.5, 0.78, 0.5), Vector3(23.6 + k * 1.7, 0.39, 13.1), Color("382f3b"))
-		_box(_level, Vector3(0.5, 0.78, 0.5), Vector3(23.6 + k * 1.7, 0.39, 16.9), Color("382f3b"))
+		_prop(Vector3(0.5, 0.78, 0.5), Vector3(23.6 + k * 1.7, 0.39, 13.1), Color("382f3b"))
+		_prop(Vector3(0.5, 0.78, 0.5), Vector3(23.6 + k * 1.7, 0.39, 16.9), Color("382f3b"))
 	_box(_level, Vector3(2.8, 0.03, 1.2), Vector3(27.0, 0.02, 19.2), HELL, true)
 	_box(_level, Vector3(3.0, 0.1, 0.14), Vector3(27.0, 0.05, 20.2), HAZARD)
 	# Hazard thresholds at both key doors and the exit.
@@ -1026,7 +1026,7 @@ func _build_secret() -> void:
 	_box(_secret_panel, Vector3(0.12, 0.5, 0.26), Vector3(0.0, 1.7, 0.02), GOLD, true)
 	_secret_rect = Rect2(8.66, -8.34, 2.68, 0.68)
 	# The reward inside is the armor pickup at PICKUP_POSITIONS[3].
-	_box(_level, Vector3(1.6, 0.5, 0.8), Vector3(10.0, 0.25, -10.0), Color("3a303b"))
+	_prop(Vector3(1.6, 0.5, 0.8), Vector3(10.0, 0.25, -10.0), Color("3a303b"))
 	_box(_level, Vector3(0.8, 0.06, 0.5), Vector3(10.0, 0.52, -10.0), GOLD, true)
 
 
@@ -1067,12 +1067,12 @@ func _build_doors() -> void:
 			_door_rects.append(Rect2(1.62, -1.7, 0.76, 3.4))
 		# Frame posts and lintel stay in place.
 		if horizontal:
-			_box(_level, Vector3(0.3, 3.4, 0.4), Vector3(9.65, 1.7, 8.0), METAL)
-			_box(_level, Vector3(0.3, 3.4, 0.4), Vector3(13.35, 1.7, 8.0), METAL)
+			_prop(Vector3(0.3, 3.4, 0.4), Vector3(9.65, 1.7, 8.0), METAL)
+			_prop(Vector3(0.3, 3.4, 0.4), Vector3(13.35, 1.7, 8.0), METAL)
 			_box(_level, Vector3(4.0, 0.3, 0.4), Vector3(11.5, 3.35, 8.0), METAL)
 		else:
-			_box(_level, Vector3(0.4, 3.4, 0.3), Vector3(2.0, 1.7, -1.65), METAL)
-			_box(_level, Vector3(0.4, 3.4, 0.3), Vector3(2.0, 1.7, 1.65), METAL)
+			_prop(Vector3(0.4, 3.4, 0.3), Vector3(2.0, 1.7, -1.65), METAL)
+			_prop(Vector3(0.4, 3.4, 0.3), Vector3(2.0, 1.7, 1.65), METAL)
 			_box(_level, Vector3(0.4, 0.3, 3.6), Vector3(2.0, 3.35, 0.0), METAL)
 
 
@@ -1460,6 +1460,20 @@ func _wall(x0: float, z0: float, x1: float, z1: float, color: Color) -> void:
 		center.z - size.z * 0.5 - PLAYER_RADIUS,
 		size.x + PLAYER_RADIUS * 2.0,
 		size.z + PLAYER_RADIUS * 2.0))
+
+
+## Furniture and frames that rise into the body. Floor decals and ceiling pipes stay open.
+func _prop(size: Vector3, pos: Vector3, color: Color, glow: bool = false) -> MeshInstance3D:
+	var node := _box(_level, size, pos, color, glow)
+	var top := pos.y + size.y * 0.5
+	var bottom := pos.y - size.y * 0.5
+	if top >= 0.35 and bottom <= 1.75:
+		_solid_rects.append(Rect2(
+			pos.x - size.x * 0.5 - PLAYER_RADIUS,
+			pos.z - size.z * 0.5 - PLAYER_RADIUS,
+			size.x + PLAYER_RADIUS * 2.0,
+			size.z + PLAYER_RADIUS * 2.0))
+	return node
 
 
 func _pillar(x: float, z: float) -> void:
