@@ -26,15 +26,33 @@ const ASERRADOR_SCRIPT := preload("res://game/content/narrative/aserrador_story_
 # S04 uses the home shot until its dedicated cinematic is integrated (#184).
 const ASERRADOR_SHOTS: PackedStringArray = ["home_start:0"]
 const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
-const NEGOTIATION_PHRASES := 3
-const NEGOTIATION_SECONDS := 8.0
 const NEGOTIATION_HELP := &"step_07_first_meeting"
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
+const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
 const SCROLLTOK_FOCUS_SECONDS := 16.0
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
 enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING }
+
+
+class WorkMultiplierSource extends RefCounted:
+	var _attributes: ProtagonistAttributes
+	var _consumables: ConsumablesInventory
+	var _wellbeing: WellbeingCycle
+
+	func _init(
+		attributes_source: ProtagonistAttributes,
+		consumables_source: ConsumablesInventory,
+		wellbeing_source: WellbeingCycle
+	) -> void:
+		_attributes = attributes_source
+		_consumables = consumables_source
+		_wellbeing = wellbeing_source
+
+	func get_work_multiplier() -> float:
+		return _attributes.get_work_multiplier() * _consumables.get_work_multiplier() * _wellbeing.get_work_multiplier()
+
 
 var app: AppRoot
 var hud: Control
@@ -53,6 +71,13 @@ var progression := CompanyProgression.new(economy)
 var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY + 1})
 var company := CompanyState.new(economy, progression, contracts)
 var attributes := ProtagonistAttributes.new()
+var aserrador_rules := AserradorRules.new({"unlock_day": GameClock.FIRST_DAY})
+var aserrador_meeting: AserradorMeeting
+var events: UnexpectedEvents
+var daily_meetings: DailyMeetings
+var scope_changes: ScopeChanges
+var consumables: ConsumablesInventory
+var policies: EnterprisePolicies
 
 var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
@@ -60,6 +85,7 @@ var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
+var _work_source: WorkMultiplierSource
 var _scrolltok := false
 var _view := View.TITLE
 var _new_game := true
@@ -79,6 +105,8 @@ var _cinematic: Control
 var _cinematic_scene: StringName
 var _ending: Control
 var _meeting_contract: StringName
+var _active_meeting_mode: StringName = &""
+var _active_scope_request_id: StringName = &""
 var _sawing: Control
 var _prompt: Label
 var _player: FpsController
@@ -112,9 +140,30 @@ var _scrolltok_focus := 0.0
 func _ready() -> void:
 	var vitals := app.get_player_vitals()
 	_wellbeing = WellbeingCycle.new(vitals)
-	_vibecoding = VibecodingSession.new(_content.vibecoding_config(), vitals, attributes)
+	_wellbeing.buff_activated.connect(_sync_computer_zone)
+	_wellbeing.buff_ended.connect(_sync_computer_zone)
+	consumables = ConsumablesInventory.new(_content.shop_catalog())
+	consumables.stress_penalty_requested.connect(func(amount: float) -> void: vitals.adjust_bar_value(&"stress", amount))
+	consumables.effect_started.connect(_sync_computer_zone.unbind(2))
+	consumables.effect_ended.connect(_sync_computer_zone.unbind(1))
+	_work_source = WorkMultiplierSource.new(attributes, consumables, _wellbeing)
+	_vibecoding = VibecodingSession.new(_content.vibecoding_config(), vitals, _work_source)
 	_vibecoding.attempt_resolved.connect(_on_attempt_resolved)
 	_vibecoding.session_finished.connect(_on_work_finished)
+
+	events = UnexpectedEvents.new(EVENTS_CONFIG, session.clock, progression, company, contracts, RandomNumberGenerator.new())
+	events.event_started.connect(_on_event_started)
+	events.event_ended.connect(_on_event_ended)
+	aserrador_meeting = AserradorMeeting.new(contracts, SessionContent.PHRASES, aserrador_rules)
+	daily_meetings = DailyMeetings.new(contracts, company, SessionContent.PHRASES)
+	daily_meetings.meetings_generated.connect(_on_daily_meetings_generated)
+	daily_meetings.meeting_changed.connect(_on_daily_meeting_changed)
+	scope_changes = ScopeChanges.new(contracts, {"intro_contract_ids": [SessionContent.INTRO.id]})
+	scope_changes.scope_change_requested.connect(_on_scope_change_requested)
+	scope_changes.negotiation_requested.connect(_on_scope_negotiation_requested)
+	scope_changes.request_answered.connect(_on_scope_request_answered)
+	policies = EnterprisePolicies.new(company, contracts)
+	policies.policy_changed.connect(_on_policy_changed)
 
 	session.save_service.save_path = save_path
 	var providers := {
@@ -127,6 +176,12 @@ func _ready() -> void:
 		&"company": company,
 		&"inventory": _inventory,
 		&"milestones": _milestones,
+		&"events": events,
+		&"aserrador": aserrador_rules,
+		&"meetings": daily_meetings,
+		&"scope_changes": scope_changes,
+		&"consumables": consumables,
+		&"policies": policies,
 	}
 	for id: StringName in providers:
 		session.save_service.register_provider(id, providers[id])
@@ -139,9 +194,11 @@ func _ready() -> void:
 	session.clock.day_locked.connect(_on_day_locked)
 	economy.balance_changed.connect(hud.set_balance)
 	contracts.contract_status_changed.connect(_refresh_contract)
+	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
 	contracts.delivered.connect(_on_delivered)
 	contracts.meeting_requested.connect(_on_meeting_requested)
+	company.team_changed.connect(_sync_offer_policy_matches)
 
 	_audio = AUDIO.instantiate()
 	add_child(_audio)
@@ -194,7 +251,15 @@ func _ready() -> void:
 	_phone.scrolltok_stop_requested.connect(_set_scrolltok.bind(false))
 	_phone.mute_requested.connect(_audio.set_notifications_muted)
 	_phone.linkedout_profile_submitted.connect(_submit_profile)
-	_team = TeamBinding.new(company, _phone, _audio)
+	_phone.policy_value_requested.connect(_on_policy_value_requested)
+	_phone.policy_toggle_requested.connect(_on_policy_toggle_requested)
+	_phone.meeting_attend_requested.connect(_on_meeting_attend_requested)
+	_phone.meeting_skip_requested.connect(_on_meeting_skip_requested)
+	_phone.meeting_delegate_requested.connect(_on_meeting_delegate_requested)
+	_phone.change_request_accept_requested.connect(_on_change_accept_requested)
+	_phone.change_request_negotiate_requested.connect(_on_change_negotiate_requested)
+	_phone.change_request_reject_requested.connect(_on_change_reject_requested)
+	_team = TeamBinding.new(company, _phone, _audio, _crews_available)
 	_team.employee_assigned.connect(_on_employee_assigned)
 	_phone.set_stopify_tracks(_audio.get_stopify_titles())
 	_audio.bind_phone(_phone)
@@ -274,6 +339,7 @@ func _process(delta: float) -> void:
 		_phone.set_scrolltok_focus(focus)
 		_viewmodel.set_phone_focus(_physical_phone_mesh, focus, _preferences.read(&"reduce_motion"))
 	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING]:
+		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
 
 
@@ -374,6 +440,11 @@ func _begin_play() -> void:
 		_help.set_done_helps(_milestones.completed_help)
 		for id: StringName in contracts.get_contract_ids():
 			_refresh_contract(id, contracts.get_status(id))
+		_sync_daily_meetings()
+		_sync_scope_changes()
+		_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
+		for event_id: StringName in events.get_active_events():
+			hud.show_event_started(event_id, events.get_event_detail(event_id))
 		_complete_profile_scene()
 		if progression.has_reached(CompanyProgression.STAGE_STARTUP):
 			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
@@ -447,35 +518,76 @@ func _on_meeting_requested(contract_id: StringName) -> void:
 
 
 func _start_negotiation() -> void:
-	var data := _content.get_contract(_meeting_contract)
-	var lines := _content.acquisition_lines(data.difficulty if data != null else 1)
-	if lines.is_empty():
-		push_warning("SessionFlow: no meeting lines for contract '%s'" % _meeting_contract)
+	if not _begin_sawing_meeting(
+		StringName("negotiation:%s" % _meeting_contract),
+		_meeting_contract,
+		AserradorRules.CONTEXT_ACQUISITION,
+		true
+	):
 		_end_meeting()
-		return
+
+
+func _begin_sawing_meeting(
+	meeting_id: StringName,
+	contract_id: StringName,
+	context: StringName,
+	show_first_help: bool = false
+) -> bool:
+	if not aserrador_meeting.start(meeting_id, contract_id, context, session.clock.get_day()):
+		push_warning("SessionFlow: could not start meeting '%s' for '%s'" % [meeting_id, contract_id])
+		return false
+	var lines := aserrador_meeting.get_lines()
+	if lines.is_empty():
+		aserrador_meeting.cancel()
+		push_warning("SessionFlow: no meeting lines for contract '%s'" % contract_id)
+		return false
+	var seconds: float = aserrador_meeting.get_seconds_per_phrase() \
+		+ attributes.get_phrase_bonus_seconds() \
+		+ _wellbeing.get_phrase_time_bonus_seconds()
+	_active_meeting_mode = context
 	_sawing = SAWING.instantiate() as Control
 	app.presentation_mount.add_child(_sawing)
 	app.presentation_mount.move_child(_sawing, _help.get_index())
 	_sawing.reduce_motion = _preferences.read(&"reduce_motion")
 	_audio.bind_sawing(_sawing)
+	_sawing.word_resolved.connect(_on_sawing_word_resolved)
 	_sawing.meeting_finished.connect(_finish_negotiation)
 	_sawing.meeting_cancelled.connect(_cancel_negotiation)
 	_set_view(View.MEETING)
-	_sawing.start_meeting(StringName("negotiation:%s" % _meeting_contract), &"project_meeting", lines,
-		mini(NEGOTIATION_PHRASES, lines.size()), NEGOTIATION_SECONDS)
-	_help.show_help(NEGOTIATION_HELP)
+	var sawing_context := &"daily" if context == AserradorRules.CONTEXT_DAILY else &"project_meeting"
+	_sawing.start_meeting(meeting_id, sawing_context, lines, aserrador_meeting.get_phrase_count(), seconds)
+	if show_first_help:
+		_help.show_help(NEGOTIATION_HELP)
+	return true
+
+
+func _on_sawing_word_resolved(_meeting_id: StringName, line_index: int, hit: bool) -> void:
+	aserrador_meeting.resolve_phrase(line_index, hit)
 
 
 func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> void:
 	if not is_instance_valid(_sawing):
 		return
-	_help.complete_help(NEGOTIATION_HELP)
-	_milestones.mark_scene(RunMilestones.SCENE_FIRST_NEGOTIATION)
+	var mode := _active_meeting_mode
+	var scope_req_id := _active_scope_request_id
+	var result := aserrador_meeting.close()
+	if result in [AserradorRules.RESULT_PERFECT, AserradorRules.RESULT_PARTIAL]:
+		attributes.register_meeting_won()
+	if mode == AserradorRules.CONTEXT_ACQUISITION:
+		_help.complete_help(NEGOTIATION_HELP)
+		_milestones.mark_scene(RunMilestones.SCENE_FIRST_NEGOTIATION)
+	elif mode == AserradorRules.CONTEXT_SCOPE_CHANGE and scope_req_id != &"":
+		scope_changes.resolve_negotiation(scope_req_id, result != AserradorRules.RESULT_FAILED)
 	_end_meeting()
 
 
 func _cancel_negotiation(_meeting_id: StringName, _reason: StringName) -> void:
 	if is_instance_valid(_sawing):
+		var mode := _active_meeting_mode
+		var scope_req_id := _active_scope_request_id
+		aserrador_meeting.cancel()
+		if mode == AserradorRules.CONTEXT_SCOPE_CHANGE and scope_req_id != &"":
+			scope_changes.resolve_negotiation(scope_req_id, false)
 		_end_meeting()
 
 
@@ -486,6 +598,8 @@ func _end_meeting() -> void:
 		_sawing.queue_free()
 	_sawing = null
 	_meeting_contract = &""
+	_active_meeting_mode = &""
+	_active_scope_request_id = &""
 	_set_view(View.WORLD)
 
 
@@ -1015,6 +1129,8 @@ func _open_shop(shop_id: StringName, display_name: String) -> void:
 
 func _buy_item(item_id: StringName) -> void:
 	var result := _inventory.purchase(_shop_id, item_id, progression.get_stage())
+	if result == &"" and item_id in [&"papas", &"speedmin"]:
+		consumables.add(item_id, 1)
 	_shop.show_purchase_result(item_id, result)
 	_audio.play_purchase_result(result == &"")
 	_refresh_quick_inventory()
@@ -1110,6 +1226,10 @@ func _on_viewmodel_action(item: StringName) -> void:
 		&"potato_chips", &"speedmin":
 			var product: StringName = &"papas" if item == &"potato_chips" else &"speedmin"
 			var left := _inventory.use_consumable(product)
+			if left == _inventory.max_uses(product) - 1:
+				if consumables.get_count(product) <= 0:
+					consumables.add(product, 1)
+				consumables.use(product)
 			if left > 0:
 				# The packet still has bites: keep it equipped and open.
 				return
@@ -1265,25 +1385,40 @@ func _configure_stage() -> void:
 	var stage := progression.get_stage()
 	_offers = OfferBoard.new(_content.clients_for_stage(stage), contracts.get_clients())
 	_offers.set_stage(stage)
+	daily_meetings.set_stage(stage)
 	_phone.set_company_stage(stage)
 	_audio.set_stage(stage)
 	_team.refresh()
+	_sync_all_policies()
+	_sync_offer_policy_matches()
 
 
 func _on_day_changed(day: int) -> void:
+	if day > GameClock.FIRST_DAY:
+		aserrador_rules.on_sleep(day - 1)
+	daily_meetings.expire_pending()
 	contracts.advance_day(day)
 	contracts.get_clients().recover_day()
 	company.advance_day(day)
-	for offer: Dictionary in _offers.roll_day(day):
+	var rolled_offers := _offers.roll_day(day)
+	for offer: Dictionary in rolled_offers:
 		contracts.add_offer(offer)
+	if not rolled_offers.is_empty():
+		policies.run_day(day, rolled_offers)
+	scope_changes.roll_day(day, aserrador_rules.is_aserrador_unlocked(), day)
+	events.advance_day(day)
 	_refresh_clock()
 	progression.advance_day(day)
 
 
 func _on_hour_changed(hour: int) -> void:
 	company.advance_hour(hour)
+	daily_meetings.advance_hour(session.clock.get_day(), hour)
+	consumables.advance_game_hours(1.0)
+	events.advance_hour(hour)
 	var late := not contracts.get_ids_with_status(ContractsState.STATUS_LATE).is_empty()
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
+	_sync_computer_zone()
 
 
 # Restoring a locked clock emits no day_locked signal.
@@ -1294,6 +1429,12 @@ func _on_day_locked() -> void:
 
 
 func _set_scrolltok(active: bool) -> void:
+	if active and not events.is_service_available(UnexpectedEvents.SERVICE_SCROLLTOK):
+		_scrolltok = false
+		_phone.set_scrolltok_active(false)
+		_wellbeing.stop_scrolltok()
+		session.clock.time_scale = 1.0
+		return
 	_scrolltok = active
 	_phone.set_scrolltok_active(active)
 	if not active:
@@ -1342,6 +1483,7 @@ func _refresh_contract(id: StringName, state: StringName) -> void:
 	if state == ContractsState.STATUS_OFFER:
 		_complete_profile_scene()
 		_phone.show_contract_offer(id, client, data.description, payment, "%d días" % data.deadline_days, data.work_units, expected, data.difficulty)
+		_sync_offer_policy_match(id)
 		return
 	for offer: Dictionary in _phone.get_contract_offers():
 		if offer["id"] == id:
@@ -1350,9 +1492,14 @@ func _refresh_contract(id: StringName, state: StringName) -> void:
 	if state == ContractsState.STATUS_CANCELLED and contracts.get_accepted_day(id) < 0:
 		return
 	_phone.show_contract(
-		id, client, data.title, payment, _deadline(id), data.work_units,
+		id, client, data.title, payment, _deadline(id), roundi(contracts.get_work_required(id)),
 		roundi(contracts.get_work_done(id)), expected, data.difficulty, state
 	)
+
+
+func _on_contract_conditions_changed(id: StringName) -> void:
+	if contracts.has_contract(id):
+		_refresh_contract(id, contracts.get_status(id))
 
 
 func _on_delivered(id: StringName, amount: int) -> void:
@@ -1378,10 +1525,10 @@ func _open_computer() -> void:
 	var data := _content.get_contract(_current_project)
 	_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
 	_vibecoding.set_stress(app.get_player_vitals().get_bar_value(&"stress") * 100.0)
-	var tool := company.get_tool_tier(&"computer")
+	var tool := CompanyState.CONTINGENCY_TIER if events.is_ai_outage_active() else company.get_tool_tier(&"computer")
 	_computer.set_tool_level(maxi(tool - 1, 0))
 	if _vibecoding.start(_current_project, &"computer", contracts.create_view(_current_project), StringName(str(tool)), 1):
-		_computer.set_zone(_vibecoding.get_effective_zone_ratio())
+		_sync_computer_zone()
 		_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
 		_refresh_computer()
 		_computer.set_session_active(true)
@@ -1396,8 +1543,13 @@ func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
 	_refresh_computer()
 	_computer.show_attempt_result(hit)
 	_vibecoding.set_stress(app.get_player_vitals().get_bar_value(&"stress") * 100.0)
-	_computer.set_zone(_vibecoding.get_effective_zone_ratio())
+	_sync_computer_zone()
 	_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
+
+
+func _sync_computer_zone() -> void:
+	if _view == View.COMPUTER and _vibecoding.is_active():
+		_computer.set_zone(_vibecoding.get_effective_zone_ratio() * consumables.get_zone_factor() * _wellbeing.get_zone_multiplier())
 
 
 func _refresh_computer() -> void:
@@ -1417,3 +1569,223 @@ func _close_computer() -> void:
 	_vibecoding.finish()
 	if _view == View.COMPUTER:
 		_set_view(View.WORLD)
+
+
+func _crews_available() -> bool:
+	return events.is_service_available(UnexpectedEvents.SERVICE_CREWS)
+
+
+func _on_event_started(event_id: StringName) -> void:
+	hud.show_event_started(event_id, events.get_event_detail(event_id))
+	if _scrolltok and not events.is_service_available(UnexpectedEvents.SERVICE_SCROLLTOK):
+		_set_scrolltok(false)
+	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
+		_vibecoding.finish()
+		_open_computer()
+
+
+func _on_event_ended(event_id: StringName) -> void:
+	hud.show_event_ended(event_id)
+	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
+		_vibecoding.finish()
+		_open_computer()
+
+
+func _on_daily_meetings_generated(_day: int, _meetings: Array) -> void:
+	_sync_daily_meetings()
+
+
+func _sync_daily_meetings() -> void:
+	var current := daily_meetings.get_meetings()
+	var keep: Dictionary[StringName, bool] = {}
+	for meeting: DailyMeetings.DailyMeeting in current:
+		keep[meeting.get_id()] = true
+	for existing: Dictionary in _phone.get_daily_meetings():
+		if not keep.has(existing["id"]):
+			_phone.remove_daily_meeting(existing["id"])
+	for meeting: DailyMeetings.DailyMeeting in current:
+		_phone.show_daily_meeting(meeting.get_id(), meeting.get_project_id(), "", meeting.get_state())
+
+
+func _on_daily_meeting_changed(meeting_id: StringName, state: StringName) -> void:
+	if _has_phone_daily_meeting(meeting_id):
+		_phone.set_daily_meeting_state(meeting_id, state)
+	if state in [DailyMeetings.STATE_SKIPPED, DailyMeetings.STATE_EXPIRED, DailyMeetings.STATE_DELEGATED]:
+		_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
+
+
+func _has_phone_daily_meeting(meeting_id: StringName) -> bool:
+	for entry: Dictionary in _phone.get_daily_meetings():
+		if entry["id"] == meeting_id:
+			return true
+	return false
+
+
+func _sync_daily_meeting_state(meeting_id: StringName) -> void:
+	var meeting := daily_meetings.get_meeting(meeting_id)
+	if meeting != null and _has_phone_daily_meeting(meeting_id):
+		_phone.set_daily_meeting_state(meeting_id, meeting.get_state())
+
+
+func _on_meeting_attend_requested(meeting_id: StringName) -> void:
+	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING]:
+		_sync_daily_meeting_state(meeting_id)
+		return
+	var meeting := daily_meetings.get_meeting(meeting_id)
+	if meeting == null or not daily_meetings.attend(meeting_id):
+		_sync_daily_meeting_state(meeting_id)
+		return
+	if _view == View.PHONE:
+		_close_overlay()
+	if not _begin_sawing_meeting(meeting_id, meeting.get_project_id(), AserradorRules.CONTEXT_DAILY):
+		_end_meeting()
+
+
+func _on_meeting_skip_requested(meeting_id: StringName) -> void:
+	if not _crews_available() or not daily_meetings.skip(meeting_id):
+		_sync_daily_meeting_state(meeting_id)
+
+
+func _on_meeting_delegate_requested(meeting_id: StringName) -> void:
+	if not _crews_available():
+		_sync_daily_meeting_state(meeting_id)
+		return
+	var coordinator := policies.get_coordination_employee()
+	if coordinator == &"" or daily_meetings.delegate(meeting_id, coordinator, session.clock.get_day()) == null:
+		_sync_daily_meeting_state(meeting_id)
+
+
+func _on_scope_change_requested(
+	request_id: StringName,
+	contract_id: StringName,
+	work_percent: int,
+	price_percent: int,
+	esteem_cost: int
+) -> void:
+	_phone.show_change_request(
+		request_id,
+		contract_id,
+		"El cliente pide ampliar el alcance del proyecto.",
+		work_percent,
+		price_percent,
+		esteem_cost,
+		ScopeChanges.STATE_PENDING
+	)
+
+
+func _on_scope_negotiation_requested(request_id: StringName, contract_id: StringName) -> void:
+	if _view in [View.CINEMATIC, View.MEETING]:
+		scope_changes.resolve_negotiation(request_id, false)
+		return
+	if _view == View.PHONE:
+		_close_overlay()
+	_active_scope_request_id = request_id
+	if not _begin_sawing_meeting(
+		StringName("scope:%s" % request_id),
+		contract_id,
+		AserradorRules.CONTEXT_SCOPE_CHANGE
+	):
+		scope_changes.resolve_negotiation(request_id, false)
+		_end_meeting()
+
+
+func _on_scope_request_answered(request_id: StringName, state: StringName) -> void:
+	if _has_phone_change_request(request_id):
+		_phone.set_change_request_state(request_id, state)
+	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
+
+
+func _sync_scope_changes() -> void:
+	var current := scope_changes.get_requests()
+	var keep: Dictionary[StringName, bool] = {}
+	for req: ScopeChanges.ScopeChangeRequest in current:
+		keep[req.get_id()] = true
+	for existing: Dictionary in _phone.get_change_requests():
+		if not keep.has(existing["id"]):
+			_phone.remove_change_request(existing["id"])
+	for req: ScopeChanges.ScopeChangeRequest in current:
+		_phone.show_change_request(
+			req.get_id(),
+			req.get_contract_id(),
+			"El cliente pide ampliar el alcance del proyecto.",
+			ScopeChanges.WORK_PERCENT,
+			ScopeChanges.PRICE_PERCENT,
+			ScopeChanges.ESTEEM_COST,
+			req.get_state()
+		)
+
+
+func _has_phone_change_request(request_id: StringName) -> bool:
+	for entry: Dictionary in _phone.get_change_requests():
+		if entry["id"] == request_id:
+			return true
+	return false
+
+
+func _sync_change_request_state(request_id: StringName) -> void:
+	var req := scope_changes.get_request(request_id)
+	if req != null and _has_phone_change_request(request_id):
+		_phone.set_change_request_state(request_id, req.get_state())
+
+
+func _on_change_accept_requested(request_id: StringName) -> void:
+	if not _crews_available() or not scope_changes.accept(request_id):
+		_sync_change_request_state(request_id)
+
+
+func _on_change_negotiate_requested(request_id: StringName) -> void:
+	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING] or not scope_changes.begin_negotiation(request_id):
+		_sync_change_request_state(request_id)
+
+
+func _on_change_reject_requested(request_id: StringName) -> void:
+	if not _crews_available() or not scope_changes.reject(request_id):
+		_sync_change_request_state(request_id)
+
+
+func _on_policy_value_requested(policy_id: StringName, value: int) -> void:
+	if not _crews_available() or not policies.set_policy(policy_id, value, policies.is_policy_enabled(policy_id)):
+		_sync_policy(policy_id)
+
+
+func _on_policy_toggle_requested(policy_id: StringName, enabled: bool) -> void:
+	var current := policies.get_policy(policy_id)
+	if not _crews_available() or current.is_empty() or not policies.set_policy(policy_id, int(current["value"]), enabled):
+		_sync_policy(policy_id)
+
+
+func _on_policy_changed(policy_id: StringName, value: int, enabled: bool) -> void:
+	_phone.set_policy(policy_id, value, enabled)
+	_sync_offer_policy_matches()
+
+
+func _sync_policy(policy_id: StringName) -> void:
+	var current := policies.get_policy(policy_id)
+	if not current.is_empty():
+		_phone.set_policy(policy_id, int(current["value"]), bool(current["enabled"]))
+
+
+func _sync_all_policies() -> void:
+	for policy_id: StringName in EnterprisePolicies.POLICY_IDS:
+		_sync_policy(policy_id)
+
+
+func _sync_offer_policy_matches() -> void:
+	if not is_instance_valid(_phone):
+		return
+	for offer: Dictionary in _phone.get_contract_offers():
+		_sync_offer_policy_match(offer["id"])
+
+
+func _sync_offer_policy_match(offer_id: StringName) -> void:
+	var record := contracts.get_contract(offer_id)
+	if record.is_empty():
+		return
+	var data := _content.get_contract(offer_id)
+	var offer_dict := {
+		"id": offer_id,
+		"agreed_price": record.get("agreed_price", 0),
+		"deadline_days": record.get("deadline_days", 0),
+		"difficulty": data.difficulty if data != null else 1,
+	}
+	_phone.set_offer_policy_match(offer_id, policies.matches_policies(offer_dict))

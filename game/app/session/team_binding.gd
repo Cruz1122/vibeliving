@@ -5,12 +5,14 @@ signal employee_assigned(employee_id: StringName, project_id: StringName)
 var _company: CompanyState
 var _phone: Control
 var _audio: Node
+var _can_interact: Callable = Callable()
 
 
-func _init(company: CompanyState, phone: Control, audio: Node) -> void:
+func _init(company: CompanyState, phone: Control, audio: Node, can_interact: Callable = Callable()) -> void:
 	_company = company
 	_phone = phone
 	_audio = audio
+	_can_interact = can_interact
 	_phone.hire_requested.connect(_hire)
 	_phone.fire_requested.connect(_fire)
 	_phone.assign_requested.connect(_assign)
@@ -45,17 +47,24 @@ func refresh() -> void:
 	_audio.set_working_employees(working)
 
 
+func _is_available() -> bool:
+	return not _can_interact.is_valid() or bool(_can_interact.call())
+
+
 func _hire(id: StringName) -> void:
-	if _company.hire(id) == &"":
+	if not _is_available() or _company.hire(id) == &"":
 		refresh()
 
 
 func _fire(id: StringName) -> void:
-	if not _company.fire(id):
+	if not _is_available() or not _company.fire(id):
 		refresh()
 
 
 func _assign(id: StringName, project: StringName) -> void:
+	if not _is_available():
+		refresh()
+		return
 	if _company.assign(id, project):
 		if project != &"":
 			employee_assigned.emit(id, project)
@@ -64,7 +73,7 @@ func _assign(id: StringName, project: StringName) -> void:
 
 
 func _change_tool(station: StringName, level: int) -> void:
-	if not _company.change_tool(station, level + 1):
+	if not _is_available() or not _company.change_tool(station, level + 1):
 		refresh()
 
 

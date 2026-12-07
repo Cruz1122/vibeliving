@@ -13,7 +13,10 @@ extends SceneTree
 
 const GameSessionScript: GDScript = preload("res://game/app/session/game_session.gd")
 const RunMilestonesScript: GDScript = preload("res://game/app/session/run_milestones.gd")
+const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
+const PHRASES: AserradorPhraseBankData = preload("res://game/content/aserrador/aserrador_phrases.tres")
 const LAPTOP: ShopItemData = preload("res://game/content/balance/shop/ntronix_portatil_basico.tres")
+const PAPAS: ShopItemData = preload("res://game/content/balance/shop/d2_papas.tres")
 const SPEEDMIN: ShopItemData = preload("res://game/content/balance/shop/d2_speedmin.tres")
 
 const CLIENT_A: StringName = &"client_alpha"
@@ -39,6 +42,12 @@ const SECTION_IDS: Array[StringName] = [
 	&"company",
 	&"inventory",
 	&"milestones",
+	&"events",
+	&"aserrador",
+	&"meetings",
+	&"scope_changes",
+	&"consumables",
+	&"policies",
 ]
 
 const EXIT_SUCCESS_CODE: int = 0
@@ -63,15 +72,26 @@ class GameWorld extends RefCounted:
 	var vitals: VitalsState
 	var inventory: ShopInventory
 	var milestones: RefCounted
+	var events: UnexpectedEvents
+	var aserrador_rules: AserradorRules
+	var daily_meetings: DailyMeetings
+	var scope_changes: ScopeChanges
+	var consumables: ConsumablesInventory
+	var policies: EnterprisePolicies
 	var day_changes: int = 0
 
 	## The same synchronous work `SessionFlow._on_day_changed()` does. A save
 	## connected with CONNECT_DEFERRED sees every value after this handler.
 	func _on_day_changed(day: int) -> void:
 		day_changes += 1
+		if day > GameClock.FIRST_DAY:
+			aserrador_rules.on_sleep(day - 1)
+		daily_meetings.expire_pending()
 		contracts.advance_day(day)
 		contracts.get_clients().recover_day()
 		company.advance_day(day)
+		scope_changes.roll_day(day, aserrador_rules.is_aserrador_unlocked(), day)
+		events.advance_day(day)
 		progression.advance_day(day)
 
 
@@ -92,7 +112,7 @@ func _initialize() -> void:
 
 
 func _shop_catalog() -> Array[ShopItemData]:
-	var catalog: Array[ShopItemData] = [LAPTOP, SPEEDMIN]
+	var catalog: Array[ShopItemData] = [LAPTOP, PAPAS, SPEEDMIN]
 	return catalog
 
 
@@ -115,6 +135,29 @@ func _new_world(file_name: String) -> GameWorld:
 	world.vitals = VitalsState.new()
 	world.inventory = ShopInventory.new(world.economy, _shop_catalog())
 	world.milestones = RunMilestonesScript.new()
+	var events_rng := RandomNumberGenerator.new()
+	events_rng.seed = 42
+	world.events = UnexpectedEvents.new(
+		EVENTS_CONFIG,
+		world.session.clock,
+		world.progression,
+		world.company,
+		world.contracts,
+		events_rng
+	)
+	world.aserrador_rules = AserradorRules.new({"unlock_day": GameClock.FIRST_DAY})
+	world.daily_meetings = DailyMeetings.new(world.contracts, world.company, PHRASES)
+	world.scope_changes = ScopeChanges.new(
+		world.contracts,
+		{"min_progress": 0.0},
+		func(_chance: float) -> bool: return true
+	)
+	world.consumables = ConsumablesInventory.new(_shop_catalog())
+	world.policies = EnterprisePolicies.new(
+		world.company,
+		world.contracts,
+		func(_chance: float) -> bool: return false
+	)
 
 	var providers: Dictionary[StringName, Object] = {
 		&"economy": world.economy,
@@ -126,6 +169,12 @@ func _new_world(file_name: String) -> GameWorld:
 		&"company": world.company,
 		&"inventory": world.inventory,
 		&"milestones": world.milestones,
+		&"events": world.events,
+		&"aserrador": world.aserrador_rules,
+		&"meetings": world.daily_meetings,
+		&"scope_changes": world.scope_changes,
+		&"consumables": world.consumables,
+		&"policies": world.policies,
 	}
 	for id: StringName in providers:
 		_check(world.session.save_service.register_provider(id, providers[id]), "provider '%s' is registered" % id)
@@ -194,6 +243,14 @@ func _play_one_day(world: GameWorld) -> void:
 	world.milestones.profile_submitted = true
 	world.milestones.mark_help(PHONE_HELP_ID)
 
+	world.daily_meetings.set_stage(DailyMeetings.STAGE_ENTERPRISE)
+	world.daily_meetings.advance_hour(1, 9)
+	_check(world.events.trigger_event(UnexpectedEvents.EVENT_AI_OUTAGE), "ai_outage unexpected event triggers on day 1")
+	_check(world.consumables.add(&"speedmin", 2) == 2, "speedmin units are stocked in consumables inventory")
+	_check(world.consumables.use(&"speedmin"), "speedmin consumable is activated")
+	_check(world.policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 250, true), "min_profit policy is configured")
+	_check(world.policies.set_policy(EnterprisePolicies.POLICY_MAX_DIFFICULTY, 3, true), "max_difficulty policy is configured")
+
 	# Sleeping processes day 2 synchronously and then saves it deferred. The
 	# balance snapshot must already include payroll, and the day must be 2.
 	_saved_events = 0
@@ -240,7 +297,7 @@ func _test_round_trip_and_no_replay() -> void:
 	var loaded: GameWorld = _new_world("roundtrip")
 	_watch_load_signals(loaded)
 	_check(loaded.session.save_service.load_game() == OK, "the real save loads into fresh instances")
-	_check(_load_emissions == 0, "loading emits no balance, contract, team, ending, vital or esteem signal")
+	_check(_load_emissions == 0, "loading emits no balance, contract, team, ending, vital, esteem or R2 signal")
 	_check(_clock_signals.is_empty(), "loading emits no clock signal")
 	_check(FileAccess.get_file_as_bytes(save_path) == saved_bytes, "loading does not write the file")
 
@@ -261,6 +318,12 @@ func _test_round_trip_and_no_replay() -> void:
 	_check(loaded.session.clock.get_day() == 2 and loaded.session.clock.get_hour() == 8, "the clock comes back at day 2, 08:00")
 	_check(loaded.progression.to_save()[CompanyProgression.KEY_ENTERPRISE_DAY] == saved_enterprise_day, "the first Enterprise day does not change on load")
 	_check(not loaded.progression.is_ending_triggered(), "the load does not fire the ending")
+	_check(loaded.events.is_ai_outage_active() and loaded.events.get_remaining_hours(UnexpectedEvents.EVENT_AI_OUTAGE) == 2, "active unexpected event and hours left come back")
+	_check(loaded.aserrador_rules.is_aserrador_unlocked(), "El Aserrador unlock state comes back")
+	_check(loaded.daily_meetings.get_stage() == DailyMeetings.STAGE_ENTERPRISE and loaded.daily_meetings.get_meetings().size() == 1, "daily meetings stage and board come back")
+	_check(loaded.scope_changes.get_pending_requests().size() == 1, "pending scope change requests come back")
+	_check(loaded.consumables.get_count(&"speedmin") == 1 and loaded.consumables.get_active_item_id() == &"speedmin" and is_equal_approx(loaded.consumables.get_remaining_game_hours(), 2.0), "consumables inventory and active effect come back")
+	_check(loaded.policies.is_policy_enabled(EnterprisePolicies.POLICY_MIN_PROFIT) and int(loaded.policies.get_policy(EnterprisePolicies.POLICY_MIN_PROFIT)["value"]) == 250, "enterprise policies come back")
 	for id: StringName in VitalsState.BAR_IDS:
 		_check(
 			loaded.vitals.get_bar_value(id) == saved_sections[&"vitals"][VitalsState.SAVE_KEY_BARS][id],
@@ -278,6 +341,9 @@ func _test_round_trip_and_no_replay() -> void:
 	loaded.company.advance_day(2)
 	loaded.progression.advance_day(2)
 	loaded.progression.advance_day(saved_enterprise_day)
+	loaded.events.advance_day(2)
+	_check(not loaded.aserrador_rules.on_sleep(1), "replaying sleep for day 1 does not unlock twice")
+	_check(loaded.scope_changes.roll_day(2, true, 2).is_empty(), "replaying day 2 creates no duplicate scope request")
 	_check(loaded.economy.get_balance() == balance_after_load, "replaying day 2 charges no payroll or renewal")
 	_check(var_to_bytes(loaded.company.to_save()) == company_after_load, "replaying day 2 changes no company state")
 	_check(var_to_bytes(loaded.contracts.to_save()) == contracts_after_load, "replaying day 2 changes no contract")
@@ -378,6 +444,18 @@ func _section(world: GameWorld, id: StringName) -> Dictionary:
 			return world.inventory.to_save()
 		&"milestones":
 			return world.milestones.to_save()
+		&"events":
+			return world.events.to_save()
+		&"aserrador":
+			return world.aserrador_rules.to_save()
+		&"meetings":
+			return world.daily_meetings.to_save()
+		&"scope_changes":
+			return world.scope_changes.to_save()
+		&"consumables":
+			return world.consumables.to_save()
+		&"policies":
+			return world.policies.to_save()
 	return {}
 
 
@@ -403,6 +481,18 @@ func _provider(world: GameWorld, id: StringName) -> Object:
 			return world.inventory
 		&"milestones":
 			return world.milestones
+		&"events":
+			return world.events
+		&"aserrador":
+			return world.aserrador_rules
+		&"meetings":
+			return world.daily_meetings
+		&"scope_changes":
+			return world.scope_changes
+		&"consumables":
+			return world.consumables
+		&"policies":
+			return world.policies
 	return null
 
 
@@ -423,6 +513,20 @@ func _watch_load_signals(world: GameWorld) -> void:
 	world.company.employee_resigned.connect(_count_load_emission.unbind(1))
 	world.progression.ending_triggered.connect(_count_load_emission)
 	world.vitals.value_changed.connect(_count_load_emission.unbind(6))
+	world.events.event_started.connect(_count_load_emission.unbind(1))
+	world.events.event_ended.connect(_count_load_emission.unbind(1))
+	world.daily_meetings.meetings_generated.connect(_count_load_emission.unbind(2))
+	world.daily_meetings.meeting_changed.connect(_count_load_emission.unbind(2))
+	world.daily_meetings.meeting_delegated.connect(_count_load_emission.unbind(5))
+	world.scope_changes.scope_change_requested.connect(_count_load_emission.unbind(5))
+	world.scope_changes.negotiation_requested.connect(_count_load_emission.unbind(2))
+	world.scope_changes.request_answered.connect(_count_load_emission.unbind(2))
+	world.consumables.item_used.connect(_count_load_emission.unbind(2))
+	world.consumables.effect_started.connect(_count_load_emission.unbind(2))
+	world.consumables.effect_ended.connect(_count_load_emission.unbind(1))
+	world.consumables.stress_penalty_requested.connect(_count_load_emission.unbind(1))
+	world.policies.policy_changed.connect(_count_load_emission.unbind(3))
+	world.policies.decision_made.connect(_count_load_emission.unbind(1))
 	world.session.clock.hour_changed.connect(func(hour: int) -> void: _clock_signals.append([&"hour", hour]))
 	world.session.clock.day_changed.connect(func(day: int) -> void: _clock_signals.append([&"day", day]))
 	world.session.clock.day_locked.connect(func() -> void: _clock_signals.append([&"locked"]))

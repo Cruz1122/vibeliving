@@ -73,6 +73,7 @@ func offer_definition(data: ContractData) -> Dictionary:
 		"deadline_days": data.deadline_days,
 		"work_required": float(data.work_units),
 		"client_esteem": float(_clients[data.client_id].initial_esteem),
+		"difficulty": data.difficulty,
 	}
 
 
