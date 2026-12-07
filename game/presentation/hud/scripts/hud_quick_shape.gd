@@ -138,7 +138,9 @@ func _set_morph(value: float) -> void:
 
 func _draw() -> void:
 	var outline: PackedVector2Array = get_outline()
-	if outline.size() < 3:
+	# Before layout (size 0) or mid-morph the points can collapse; drawing them would
+	# log "triangulation failed", so skip the frame.
+	if outline.size() < 3 or size.x < 2.0 or Geometry2D.triangulate_polygon(outline).is_empty():
 		return
 	var fill := Color(tint, FILL_ALPHA_SELECTED if selected else FILL_ALPHA)
 	if selected:

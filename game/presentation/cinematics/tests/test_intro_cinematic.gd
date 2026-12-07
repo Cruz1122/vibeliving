@@ -30,11 +30,24 @@ const REAL_NAMES: PackedStringArray = [
 
 var _failures: int = 0
 var _models: Dictionary = {}
+## Which half runs: &"flow" (playback, input, layout) here, &"stage" (sets, rigs, props)
+## in test_intro_cinematic_stage.gd. Split so neither file nears the runner's 20 s timeout.
+var _part: StringName = &"flow"
 
 
 func _initialize() -> void:
 	await process_frame
 	_models = ModelLibraryStub.load_all()
+	if _part == &"stage":
+		await _run_stage_part()
+	else:
+		await _run_flow_part()
+	if _failures == 0:
+		print("test_intro_cinematic (%s): all checks passed" % _part)
+	quit(0 if _failures == 0 else 1)
+
+
+func _run_flow_part() -> void:
 	_test_idle_and_invalid()
 	await _test_full_play_from_dictionary()
 	await _test_object_script_skip_and_replay()
@@ -50,6 +63,9 @@ func _initialize() -> void:
 	await _test_playground_plays_the_intro()
 	_test_view_never_loads_models()
 	_test_former_boss_only_in_the_intro()
+
+
+func _run_stage_part() -> void:
 	await _test_fallback_without_models()
 	await _test_fallback_props_in_place()
 	await _test_every_set_instances_its_models()
@@ -61,9 +77,6 @@ func _initialize() -> void:
 	await _test_boss_hands_clear_of_the_monitor()
 	await _test_walk_out_with_the_box()
 	await _test_props_in_place()
-	if _failures == 0:
-		print("test_intro_cinematic: all checks passed")
-	quit(0 if _failures == 0 else 1)
 
 
 ## User's check (2/12): nobody stands or walks below the floor, road or
