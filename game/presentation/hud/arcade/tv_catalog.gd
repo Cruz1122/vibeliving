@@ -120,12 +120,14 @@ func _draw() -> void:
 	var zoom := get_zoom()
 	if zoom <= 0.0:
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0d1020"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("101426"))
 	draw_set_transform(design_offset(), 0, Vector2.ONE * zoom)
-	# House backdrop: deep room, light grid and a marquee rule.
-	draw_rect(Rect2(0, 0, 1280, 720), Color("101426"))
-	for row in 32:
-		draw_rect(Rect2(0, row * 22, 1280, 22), Color("121b34").lerp(Color("1a2440"), row / 46.0))
+	# House backdrop: deep room, light grid and a marquee rule. Full-bleed: on
+	# 2520x1080 and 1920x1200 the letterbox used to show darker bars.
+	var vis := Rect2(-design_offset() / zoom, size / zoom)
+	for row in range(floori(vis.position.y / 22.0), ceili(vis.end.y / 22.0)):
+		draw_rect(Rect2(vis.position.x, row * 22, vis.size.x, 22),
+			Color("121b34").lerp(Color("1a2440"), clampf(row / 46.0, 0.0, 1.0)))
 	for i in 13:
 		draw_line(Vector2(float(i) * 106.0, 0), Vector2(float(i) * 106.0 - 80.0, 720.0),
 			Color(0.35, 0.55, 0.95, 0.035), 1.0)
@@ -146,7 +148,7 @@ func _draw() -> void:
 		draw_string(title_font, Vector2(rect.position.x + 16, rect.end.y - 34), TITLES[card],
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 24, 19, Color("f7f9ff"))
 		draw_string(ThemeDB.fallback_font, Vector2(rect.position.x + 16, rect.end.y - 13), Cabinet.kicker(card),
-			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 24, 13, data.accent)
+			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 24, 15, data.accent)
 		if card == index:
 			draw_rect(rect.grow(5), Color(data.accent, 0.28), false, 2.0)
 			draw_colored_polygon(PackedVector2Array([
@@ -169,17 +171,38 @@ func _draw() -> void:
 	draw_rect(badge, chosen.accent, false, 2.0)
 	draw_circle(badge.position + Vector2(34, 36), 18.0, chosen.accent, true, -1.0, true)
 	draw_circle(badge.position + Vector2(34, 36), 9.0, chosen.bg, true, -1.0, true)
-	draw_string(ThemeDB.fallback_font, badge.position + Vector2(64, 32), "CABINA %02d" % [index + 1],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 17, chosen.text)
-	draw_string(ThemeDB.fallback_font, badge.position + Vector2(64, 58), "Pulsa Enter",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 15, chosen.muted)
-	draw_rect(OPEN_RECT, Color(chosen.accent, 0.24 if _open_hover else 0.12))
-	if _open_hover:
-		draw_rect(OPEN_RECT, chosen.accent, false, 1.0)
-	draw_string(ThemeDB.fallback_font, Vector2(1028, 576), "ABRIR MENÚ  →",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, chosen.text if _open_hover else chosen.accent)
-	draw_string(ThemeDB.fallback_font, Vector2(72, 658), "← →   Elegir       Enter   Abrir menú       Esc   Salir",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("bdc9e5"))
+	draw_string(ThemeDB.fallback_font, badge.position + Vector2(64, 36), "CABINA %02d" % [index + 1],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 20, chosen.text)
+	draw_string(ThemeDB.fallback_font, badge.position + Vector2(64, 64), "Pulsa Enter",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 17, chosen.muted)
+	draw_rect(OPEN_RECT, Color(chosen.accent, 0.30 if _open_hover else 0.16))
+	draw_rect(OPEN_RECT, Color(chosen.accent, 1.0 if _open_hover else 0.55), false, 1.0)
+	draw_string(ThemeDB.fallback_font, Vector2(OPEN_RECT.position.x, 576), "ABRIR MENÚ  →",
+		HORIZONTAL_ALIGNMENT_CENTER, OPEN_RECT.size.x, 18, chosen.text if _open_hover else chosen.accent)
+	_draw_key_hints(Vector2(72, 640))
+
+
+## Bottom legend as key caps + action: "← →  Elegir · Enter  Abrir menú · Esc  Salir".
+## It used to be one flat string where keys and actions had the same weight.
+func _draw_key_hints(origin: Vector2) -> void:
+	var font := ThemeDB.fallback_font
+	var x := origin.x
+	for pair: Array in [["← →", "Elegir"], ["Enter", "Abrir menú"], ["Esc", "Salir"]]:
+		var key: String = pair[0]
+		var key_w := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 24.0
+		var cap := Rect2(x, origin.y, key_w, 34)
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color("232d4d")
+		box.border_color = Color("5a6894")
+		box.set_border_width_all(1)
+		box.border_width_bottom = 3
+		box.set_corner_radius_all(6)
+		draw_style_box(box, cap)
+		draw_string(font, Vector2(x, origin.y + 24), key, HORIZONTAL_ALIGNMENT_CENTER, key_w, 20, Color("eff3ff"))
+		x += key_w + 12.0
+		var action: String = pair[1]
+		draw_string(font, Vector2(x, origin.y + 25), action, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("bdc9e5"))
+		x += font.get_string_size(action, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 40.0
 
 
 func _draw_card(card: int, rect: Rect2) -> void:
@@ -192,31 +215,33 @@ func _draw_card(card: int, rect: Rect2) -> void:
 			for i in 18:
 				var a0 := TAU * float(i) / 18.0
 				var a1 := a0 + TAU / 36.0
-				var center := rect.position + Vector2(rect.size.x * 0.5, 76)
+				# Rays end inside the card (they used to spill onto the neighbours).
+				var center := rect.position + Vector2(rect.size.x * 0.5, 96)
 				draw_colored_polygon(PackedVector2Array([center,
-					center + Vector2(cos(a0), sin(a0)) * 120.0,
-					center + Vector2(cos(a1), sin(a1)) * 120.0]), Color(data.accent, 0.07 if i % 2 == 0 else 0.03))
-			for i in 9:
-				draw_rect(Rect2(rect.position.x + float(i) * 30.0, rect.position.y, 30, 14),
+					center + Vector2(cos(a0), sin(a0)) * 94.0,
+					center + Vector2(cos(a1), sin(a1)) * 94.0]), Color(data.accent, 0.07 if i % 2 == 0 else 0.03))
+			# Awning: eight scallops that exactly span the 208 px card.
+			var scallop := rect.size.x / 8.0
+			for i in 8:
+				draw_rect(Rect2(rect.position.x + float(i) * scallop, rect.position.y, scallop, 14),
 					data.accent if i % 2 == 0 else data.accent2)
-			for i in 9:
-				draw_circle(Vector2(rect.position.x + 15 + float(i) * 30.0, rect.position.y + 14), 15.0,
+				draw_circle(Vector2(rect.position.x + scallop * (float(i) + 0.5), rect.position.y + 14), scallop * 0.5,
 					data.accent if i % 2 == 0 else data.accent2, true, -1.0, true)
 			for row in 2:
-				for col in 9:
+				for col in 8:
 					if (row + col) % 2 == 0:
-						draw_rect(Rect2(rect.position.x + col * 30, rect.end.y - 10 + row * 5, 30, 5),
+						draw_rect(Rect2(rect.position.x + col * scallop, rect.end.y - 10 + row * 5, scallop, 5),
 							Color(data.text, 0.2))
 		1:
 			# Terminal: grid, rings and corner brackets.
 			for i in 10:
-				draw_line(rect.position + Vector2(float(i) * 30, 20), rect.position + Vector2(rect.size.x * 0.5, rect.size.y),
+				draw_line(rect.position + Vector2(float(i) * rect.size.x / 9.0, 20), rect.position + Vector2(rect.size.x * 0.5, rect.size.y),
 					Color(data.accent, 0.06), 1.0)
 			for i in 8:
 				draw_line(rect.position + Vector2(0, 80 + float(i) * 20), rect.end - Vector2(0, 12),
 					Color(data.accent, 0.05), 1.0)
 			for i in 3:
-				draw_arc(rect.position + Vector2(rect.size.x * 0.5, 80), 40.0 + float(i) * 30.0, 0, TAU, 32,
+				draw_arc(rect.position + Vector2(rect.size.x * 0.5, 80), 32.0 + float(i) * 22.0, 0, TAU, 32,
 					Color(data.accent, 0.10), 1.0, true)
 			_draw_brackets(rect.grow(-10), data.accent)
 		2:
@@ -225,9 +250,9 @@ func _draw_card(card: int, rect: Rect2) -> void:
 				var x := rect.position.x + 12 + fmod(float(i) * 73.0, rect.size.x - 24)
 				var y := rect.position.y + 18 + fmod(float(i) * 47.0, rect.size.y - 60)
 				draw_circle(Vector2(x, y), 0.8 + float(i % 3) * 0.5, Color(data.text, 0.5), true, -1.0, true)
-			draw_polyline(_ellipse(rect.position + Vector2(rect.size.x * 0.5, 78), 130, 34),
+			draw_polyline(_ellipse(rect.position + Vector2(rect.size.x * 0.5, 78), 94, 30),
 				Color(data.accent, 0.22), 1.0, true)
-			draw_arc(rect.position + Vector2(rect.size.x * 0.78, 44), 34.0, 0, TAU, 32,
+			draw_arc(rect.position + Vector2(rect.size.x * 0.78, 44), 30.0, 0, TAU, 32,
 				Color(data.accent2, 0.25), 1.0, true)
 		3:
 			# Fog: stacked bands and tree silhouettes at the edges.
@@ -247,15 +272,13 @@ func _draw_card(card: int, rect: Rect2) -> void:
 			for i in 6:
 				Art.horizontal_band(self, Rect2(rect.position.x, rect.position.y + 20 + float(i) * 28, rect.size.x, 22),
 					Color(data.accent2, 0.05), 8)
-			for row in 2:
-				for col in 8:
-					if (row + col) % 2 == 0:
-						draw_colored_polygon(PackedVector2Array([
-							rect.position + Vector2(col * 26, rect.end.y - 16 + row * 8),
-							rect.position + Vector2(col * 26 + 14, rect.end.y - 16 + row * 8),
-							rect.position + Vector2(col * 26 + 8, rect.end.y - 8 + row * 8),
-							rect.position + Vector2(col * 26 - 6, rect.end.y - 8 + row * 8),
-						]), data.accent if row == 0 else data.accent2)
+			# Hazard strip along the card's bottom edge, under the kicker. It used
+			# to add rect.end.y to rect.position and land inside the "CABINA" badge.
+			for col in 8:
+				var base := Vector2(rect.position.x + 14 + col * 24, rect.end.y - 6)
+				draw_colored_polygon(PackedVector2Array([
+					base, base + Vector2(12, 0), base + Vector2(7, 5), base + Vector2(-5, 5),
+				]), data.accent if col % 2 == 0 else data.accent2)
 			for i in 9:
 				draw_line(rect.position + Vector2(14, 24 + float(i) * 20), rect.position + Vector2(rect.size.x - 14, 24 + float(i) * 20),
 					Color(data.text, 0.035), 1.0)

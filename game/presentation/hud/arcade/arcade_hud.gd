@@ -83,6 +83,8 @@ func set_texts(title: String, status: String, score: String, hint: String) -> vo
 	score_label.text = score
 	hint_label.text = hint
 	_fit_labels()
+	if _cartridge == 2 or _cartridge == 3:
+		queue_redraw()   # the readability plates follow the live text width
 
 
 func get_cartridge() -> int:
@@ -105,10 +107,14 @@ func _apply_skin() -> void:
 	Cabinet.style_label(score_label, _cartridge, maxi(score_size, 14), &"score", data.accent2)
 	Cabinet.style_label(hint_label, _cartridge, maxi(int(data.body_size) - 2, 12), &"body", data.muted)
 	var primary_color: Color = data.text
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _cartridge == 4 else TextServer.AUTOWRAP_OFF
+	hint_label.add_theme_constant_override(&"line_spacing", 0 if _cartridge == 4 else hint_label.get_theme_constant(&"line_spacing"))
 	match _cartridge:
 		0:
 			status_label.add_theme_color_override(&"font_color", data.muted)
 			score_label.add_theme_color_override(&"font_color", data.ink)
+			# Ink on the cream ticket: an ink outline merged the glyphs.
+			score_label.add_theme_constant_override(&"outline_size", 0)
 			hint_label.add_theme_color_override(&"font_color", data.text)
 			primary_color = data.ink
 		1:
@@ -125,7 +131,8 @@ func _apply_skin() -> void:
 		_:
 			title_label.add_theme_color_override(&"font_color", data.accent)
 			status_label.add_theme_color_override(&"font_color", data.muted)
-			hint_label.add_theme_color_override(&"font_color", data.accent2)
+			# Amber, not red: the red hint was ~4:1 on the black box and tiny.
+			hint_label.add_theme_color_override(&"font_color", data.accent)
 			primary_color = data.text
 	var hover: Color = data.accent2
 	var base: Color = data.panel
@@ -204,8 +211,10 @@ func _layout() -> void:
 	_status_base = maxi(int(float(data.body_size - 2) * s), 10)
 	_score_base = maxi(int(float(data.body_size + (-4 if _cartridge == 3 else (-3 if _cartridge == 2 else 8))) * s), 12)
 	_hint_base = maxi(int(float(data.body_size - (5 if _cartridge == 3 else 2)) * s), 10)
+	if _cartridge == 1:
+		_hint_base = maxi(int(float(data.body_size) * s), 10)   # Jersey: small x-height
 	if _cartridge == 4:
-		_hint_base = maxi(int(15.0 * s), 10)
+		_hint_base = maxi(int(21.0 * s), 10)   # Jersey has a small x-height
 	_exit_base = maxi(int(float(data.body_size - 4) * s), 9)
 	_fit_rects = _design_rects()
 	_fit_scale = s
@@ -220,6 +229,13 @@ func _layout() -> void:
 	# label at the width its design-size minimum forced on the first pass.
 	_place_controls(_fit_rects, s)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _cartridge >= 2 else HORIZONTAL_ALIGNMENT_LEFT
+	# Órbita and Niebla centre their title: the kicker under it follows, it used
+	# to hang off the title's left edge.
+	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _cartridge == 2 or _cartridge == 3 \
+		else HORIZONTAL_ALIGNMENT_LEFT
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _cartridge == 3 else HORIZONTAL_ALIGNMENT_CENTER
+	if _cartridge == 2:
+		hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
 func _apply_scaled_sizes() -> void:
@@ -238,8 +254,10 @@ func _design_rects() -> Dictionary:
 		0:
 			return {
 				&"title": Rect2(48, 42, 540, 62),
-				&"status": Rect2(54, 104, 560, 34),
-				&"score": Rect2(748, 34, 470, 54),
+				# Below the title's descenders ("Express" used to sit on it).
+				&"status": Rect2(54, 112, 560, 32),
+				# Inside the ticket border with breathing room on the right.
+				&"score": Rect2(752, 30, 444, 60),
 				&"hint": Rect2(220, 646, 840, 44),
 				&"exit": Rect2(1156, 642, 72, 46),
 			}
@@ -255,8 +273,9 @@ func _design_rects() -> Dictionary:
 		2:
 			return {
 				&"title": Rect2(340, 22, 600, 46),
-				&"status": Rect2(340, 72, 600, 30),
-				&"score": Rect2(240, 116, 1000, 36),
+				# A clear gap under the wide-tracked title (they used to touch).
+				&"status": Rect2(340, 80, 600, 28),
+				&"score": Rect2(240, 120, 1000, 36),
 				# Bottom-right corner, clear of the score line in the top strip.
 				&"hint": Rect2(540, 652, 700, 34),
 				&"exit": Rect2(1178, 24, 66, 40),
@@ -265,8 +284,8 @@ func _design_rects() -> Dictionary:
 			return {
 				&"title": Rect2(392, 24, 496, 38),
 				&"status": Rect2(392, 96, 496, 28),
-				&"score": Rect2(840, 648, 400, 34),
-				&"hint": Rect2(140, 650, 700, 34),
+				&"score": Rect2(752, 650, 488, 34),
+				&"hint": Rect2(48, 652, 680, 32),
 				&"exit": Rect2(1158, 22, 84, 38),
 			}
 		_:
@@ -277,8 +296,10 @@ func _design_rects() -> Dictionary:
 				&"title": Rect2(392, 0, 560, 58),
 				&"status": Rect2(392, 62, 430, 20),
 				&"score": Rect2(392, 62, 430, 20),
-				&"hint": Rect2(392, 64, 540, 22),
-				&"exit": Rect2(1020, 4, 100, 32),
+				# Two lines: on one line the 82-character control list shrank to ~16 px.
+				&"hint": Rect2(392, 58, 552, 48),
+				# Below the hazard tape (it used to cover the button's top edge).
+				&"exit": Rect2(1020, 16, 100, 32),
 			}
 
 
@@ -297,7 +318,9 @@ func _fit_labels() -> void:
 	_fit_label(title_label, _title_base, _intended_width(&"title", title_label))
 	_fit_label(status_label, _status_base, _intended_width(&"status", status_label))
 	_fit_label(score_label, _score_base, _intended_width(&"score", score_label))
-	_fit_label(hint_label, _hint_base, _intended_width(&"hint", hint_label))
+	# The Doom hint wraps on two lines inside its box.
+	var hint_lines := 2.0 if _cartridge == 4 else 1.0
+	_fit_label(hint_label, _hint_base, _intended_width(&"hint", hint_label) * hint_lines * 0.94)
 	# "Salir" is short. Let the button keep the intrinsic width its stylebox
 	# needs; the screen-edge test guards that it stays inside the TV.
 	_fit_label(exit_button, _exit_base, exit_button.size.x)
@@ -359,15 +382,58 @@ func _draw() -> void:
 			_draw_fog(data)
 		_:
 			_draw_doom(data)
+	if _cartridge == 2 or _cartridge == 3:
+		# Readability plates: the score and hint lines sat straight on bright 3D
+		# platforms / the lit fog road.
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+		var plate: Color = Color(data.ink, 0.72) if _cartridge == 2 else Color(data.ink, 0.78)
+		for label: Label in [score_label, hint_label]:
+			_draw_plate(label, plate, data, s)
+
+
+func _draw_plate(label: Label, color: Color, data: Dictionary, s: float) -> void:
+	if not label.visible or label.text.is_empty():
+		return
+	var font := label.get_theme_font(&"font")
+	var font_size := label.get_theme_font_size(&"font_size")
+	if font == null:
+		return
+	var width := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var x := label.position.x
+	match label.horizontal_alignment:
+		HORIZONTAL_ALIGNMENT_CENTER:
+			x += (label.size.x - width) * 0.5
+		HORIZONTAL_ALIGNMENT_RIGHT:
+			x += label.size.x - width
+	var pad := Vector2(14.0, 4.0) * s
+	var rect := Rect2(Vector2(x, label.position.y) - pad, Vector2(width, label.size.y) + pad * 2.0)
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(int(rect.size.y * 0.5) if _cartridge == 2 else 2)
+	if _cartridge == 2:
+		box.border_color = Color(data.accent, 0.35)
+		box.set_border_width_all(1)
+	else:
+		box.border_color = Color(data.accent2, 0.5)
+		box.border_width_bottom = 1
+	draw_style_box(box, rect)
+
+
+func _visible_design_rect() -> Rect2:
+	var s := get_design_scale()
+	if s <= 0.0:
+		return Rect2(Vector2.ZERO, DESIGN)
+	return Rect2(-get_design_offset() / s, size / s)
 
 
 func _draw_taco(data: Dictionary) -> void:
 	# Awning at the top, checker band at the bottom and a paper ticket for the score.
-	for i in 20:
-		var color: Color = data.accent if i % 2 == 0 else data.accent2
-		draw_rect(Rect2(i * 64, 0, 64, 14), color)
+	var vis := _visible_design_rect()
+	for i in range(floori(vis.position.x / 64.0) - 1, ceili(vis.end.x / 64.0) + 1):
+		var color: Color = data.accent if posmod(i, 2) == 0 else data.accent2
+		draw_rect(Rect2(i * 64, vis.position.y, 64, 14 - vis.position.y), color)
 		draw_circle(Vector2(i * 64 + 32, 14), 20.0, color, true, -1.0, true)
-	draw_line(Vector2(0, 36), Vector2(1280, 36), Color(data.ink, 0.35), 2.0)
+	draw_line(Vector2(vis.position.x, 36), Vector2(vis.end.x, 36), Color(data.ink, 0.35), 2.0)
 	draw_rect(Rect2(732, 20, 500, 88), Color(data.ink, 0.35))
 	draw_rect(Rect2(726, 14, 500, 88), Color(1.0, 0.945, 0.808, 0.96))
 	draw_rect(Rect2(732, 20, 488, 76), Color(data.accent2, 0.7), false, 2.0)
@@ -377,10 +443,10 @@ func _draw_taco(data: Dictionary) -> void:
 	for i in 18:
 		draw_line(Vector2(28, 380.0 + float(i) * 12.0), Vector2(250, 384.0 + float(i) * 12.0),
 			Color(data.text, 0.05), 1.0)
-	draw_rect(Rect2(0, 686, 1280, 34), Color(data.ink, 0.55))
+	draw_rect(Rect2(vis.position.x, 686, vis.size.x, vis.end.y - 686), Color(data.ink, 0.55))
 	for row in 2:
-		for col in 22:
-			if (row + col) % 2 == 0:
+		for col in range(floori(vis.position.x / 58.0) - 1, ceili(vis.end.x / 58.0) + 1):
+			if posmod(row + col, 2) == 0:
 				draw_rect(Rect2(col * 58, 690 + row * 16, 58, 16), Color(data.text, 0.24))
 	draw_rect(Rect2(212, 638, 856, 50), Color(data.bg, 0.72))
 	draw_rect(Rect2(212, 638, 856, 50), Color(data.accent, 0.35), false, 1.0)
@@ -392,9 +458,10 @@ func _draw_taco(data: Dictionary) -> void:
 
 
 func _draw_pulse(data: Dictionary) -> void:
-	draw_rect(Rect2(0, 0, 1280, 132), Color(data.panel, 0.72))
-	draw_line(Vector2(0, 132), Vector2(1280, 132), data.accent, 2.0)
-	draw_line(Vector2(0, 136), Vector2(1280, 136), Color(data.accent, 0.25), 1.0)
+	var vis := _visible_design_rect()
+	draw_rect(Rect2(vis.position.x, vis.position.y, vis.size.x, 132 - vis.position.y), Color(data.panel, 0.72))
+	draw_line(Vector2(vis.position.x, 132), Vector2(vis.end.x, 132), data.accent, 2.0)
+	draw_line(Vector2(vis.position.x, 136), Vector2(vis.end.x, 136), Color(data.accent, 0.25), 1.0)
 	_bracket(Vector2(16, 150), Vector2(1, 1), data.accent)
 	_bracket(Vector2(1264, 150), Vector2(-1, 1), data.accent)
 	_bracket(Vector2(16, 652), Vector2(1, -1), data.accent)
@@ -427,8 +494,9 @@ func _draw_orbit(data: Dictionary) -> void:
 
 
 func _draw_fog(data: Dictionary) -> void:
-	Art.horizontal_band(self, Rect2(0, 0, 1280, 90), Color(data.muted, 0.10), 14)
-	Art.horizontal_band(self, Rect2(0, 630, 1280, 90), Color(data.muted, 0.10), 14)
+	var vis := _visible_design_rect()
+	Art.horizontal_band(self, Rect2(vis.position.x, vis.position.y, vis.size.x, 90 - vis.position.y), Color(data.muted, 0.10), 14)
+	Art.horizontal_band(self, Rect2(vis.position.x, 630, vis.size.x, vis.end.y - 630), Color(data.muted, 0.10), 14)
 	for i in 12:
 		var shade := Color(data.ink, 0.10 + float(i) * 0.018)
 		draw_rect(Rect2(0, float(i) * 60, 26, 64), shade)
@@ -449,18 +517,19 @@ func _draw_fog(data: Dictionary) -> void:
 ## Corporate hell chrome: a thin hazard rule and scanner ticks around the
 ## diegetic Doom HUD, never a second status bar.
 func _draw_doom(data: Dictionary) -> void:
-	for i in 24:
-		var color: Color = data.accent if i % 2 == 0 else data.ink
+	var vis := _visible_design_rect()
+	for i in range(floori(vis.position.x / 54.0) - 1, ceili(vis.end.x / 54.0) + 1):
+		var color: Color = data.accent if posmod(i, 2) == 0 else data.ink
 		draw_colored_polygon(PackedVector2Array([
-			Vector2(float(i) * 54.0, 0), Vector2(float(i) * 54.0 + 30.0, 0),
-			Vector2(float(i) * 54.0 + 22.0, 10.0), Vector2(float(i) * 54.0 - 8.0, 10.0),
+			Vector2(float(i) * 54.0, vis.position.y), Vector2(float(i) * 54.0 + 30.0, vis.position.y),
+			Vector2(float(i) * 54.0 + 22.0, vis.position.y + 10.0), Vector2(float(i) * 54.0 - 8.0, vis.position.y + 10.0),
 		]), color)
 		draw_colored_polygon(PackedVector2Array([
-			Vector2(float(i) * 54.0, 710), Vector2(float(i) * 54.0 + 30.0, 710),
-			Vector2(float(i) * 54.0 + 22.0, 720), Vector2(float(i) * 54.0 - 8.0, 720),
+			Vector2(float(i) * 54.0, vis.end.y - 10.0), Vector2(float(i) * 54.0 + 30.0, vis.end.y - 10.0),
+			Vector2(float(i) * 54.0 + 22.0, vis.end.y), Vector2(float(i) * 54.0 - 8.0, vis.end.y),
 		]), color)
-	draw_rect(Rect2(384, 0, 568, 90), Color(data.ink, 0.72))
-	draw_rect(Rect2(384, 0, 568, 90), Color(data.accent2, 0.55), false, 1.0)
+	draw_rect(Rect2(384, 0, 568, 110), Color(data.ink, 0.8))
+	draw_rect(Rect2(384, 0, 568, 110), Color(data.accent2, 0.55), false, 1.0)
 	for i in 5:
 		draw_rect(Rect2(48 + i * 18, 690, 10, 4), Color(data.accent, 0.7))
 		draw_rect(Rect2(1222 - i * 18, 690, 10, 4), Color(data.accent2, 0.7))
@@ -469,7 +538,6 @@ func _draw_doom(data: Dictionary) -> void:
 			Color(data.accent, 0.25), 1.0)
 		draw_line(Vector2(1252, 90.0 + float(i) * 64.0), Vector2(1262, 90.0 + float(i) * 64.0),
 			Color(data.accent, 0.25), 1.0)
-	draw_circle(Vector2(1264, 66), 8.0, Color(data.accent2, 0.5), true, -1.0, true)
 
 
 func _bracket(corner: Vector2, direction: Vector2, color: Color) -> void:

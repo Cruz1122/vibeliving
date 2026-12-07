@@ -176,7 +176,25 @@ const STYLES: Array[Dictionary] = [
 	},
 ]
 
+## Fredoka weight of the `reading` role (credits paragraphs). Jersey ignores it.
+const READING_WEIGHTS: Array[int] = [600, 500, 450, 500, 500]
+
 static var _font_cache: Dictionary = {}
+
+
+## WCAG 2.x contrast ratio between two opaque colors (1.0 to 21.0). The credits
+## tests use it to keep body text at AA (4.5:1) on each cabinet's own panel.
+static func contrast_ratio(a: Color, b: Color) -> float:
+	var la := _luminance(a)
+	var lb := _luminance(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+static func _luminance(color: Color) -> float:
+	var channels: Array[float] = []
+	for c: float in [color.r, color.g, color.b]:
+		channels.append(c / 12.92 if c <= 0.03928 else pow((c + 0.055) / 1.055, 2.4))
+	return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
 
 
 static func count() -> int:
@@ -226,12 +244,18 @@ static func font(index: int, role: StringName = &"body") -> Font:
 	var spacing_glyph := mini(int(style_data.tracking), 4)
 	if role == &"title":
 		spacing_glyph = int(style_data.tracking)
+	elif role == &"reading":
+		# Long paragraphs (credits): the display tracking and the faux-bold made
+		# the Taco ticket a smudge and Órbita's light weight a hairline.
+		spacing_glyph = mini(int(style_data.tracking), 1)
 	variation.spacing_glyph = spacing_glyph
-	variation.variation_embolden = float(style_data.embolden)
+	variation.variation_embolden = 0.0 if role == &"reading" else float(style_data.embolden)
 	if not is_jersey:
 		# The variable Fredoka file loads as Light (300). Heavy cabinets ask for the
 		# real weight, not only an embolden post-process. Tag "wght" = 2003265652.
 		var weight := 300 if index == 2 else (700 if index == 0 else 600)
+		if role == &"reading":
+			weight = READING_WEIGHTS[clampi(index, 0, COUNT - 1)]
 		variation.variation_opentype = {2003265652: weight}
 	if role == &"title":
 		variation.spacing_glyph += 2 if index == 0 else 0
