@@ -1,0 +1,79 @@
+# Module contract: presentation_inventory
+
+- Status: **proposed**
+- Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/inventory/`**
+- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (the in-game inventory, today a local list in R1's work). State sources, always through R1: R2 (`@joseDanielRestrepoOrozco`) inventory and counts; R3 (`@juanDiegoR63`) item models.**
+- Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`); functional validation R5 (`@altamayo02`)**
+- Design reference: **request of the user of 7/12 (inventory in the style of Minecraft / Roblox, owned items in 3D); the quick access of `presentation_hud.md` (#136, OQ-44)**
+
+## Single responsibility
+
+`inventory.tscn` is the **inventory screen**: a grid of chunky square slots (6 columns, at least 4 rows, empty slots shown) where each owned item turns slowly as a small 3D model, a count badge `×4` in the bottom right corner when there is more than one unit, the item name in a floating tip on hover or focus, a details pane (model, name, `Cantidad: ×N`, short description) with the actions **Colocar en el mundo** and **Guardar en inventario**, a hotbar row that mirrors the five HUD quick access slots (same figures and keys), and **Cerrar [I]**.
+
+It **displays** what it receives and **emits intents**. The selection inside the grid is local view state (which item the details show), not domain state.
+
+**Out of scope:** owning the items, counts or hotbar; deciding whether an item can be placed; placing it in the world or picking it up (R1, R2, R3); opening the screen, the mouse mode, pausing, disabling the FPS controller.
+
+## Inputs
+
+| Item | Value |
+|---|---|
+| Public scene | `res://game/presentation/inventory/inventory.tscn` |
+| Root node type | `Control`, full-rect anchors, theme `vibeliving_theme.tres`. It dims the screen and blocks the mouse. |
+| Dependencies required to open | None. Opens standalone, empty ("No tienes objetos."). |
+
+Methods may be called before the node is in the tree; the state is shown on `_ready`.
+
+| Method | Caller | Effect |
+|---|---|---|
+| `set_items(items: Array) -> void` | R1, from the inventory state | Items in display order. Each `Dictionary`: `id: StringName` (required), `display_name: String`, `description: String`, `count: int`, `placeable: bool`, `placed: bool` (the item is out in the world), `model: Resource` (a `Mesh` or a `PackedScene` whose root is a `Node3D`, or `null`), `icon_kind: int` (a `hud_icon.gd` `Kind`, or `-1`: the first letter of the name is drawn). Entries without id, repeated ids or non-dictionaries are skipped with a warning; an invalid model falls back to the icon. More than 24 items add whole rows and the grid scrolls. The selection is kept while its item is there, otherwise it moves to the first item. |
+| `set_hotbar(ids: Array) -> void` | R1 | Item ids of the five hotbar slots in key order; `&""` or a missing entry is an empty slot ("Vacío"). Ids not among the items show as empty. |
+| `select_item(item_id: StringName) -> void` | R1 (optional), tests | Selects an item, `&""` none. Unknown ids are ignored with a warning. |
+| `set_reduce_motion(on: bool) -> void` | R1, from the options | Stops the turning models. |
+| `get_selected_item()`, `get_item_ids()`, `get_hotbar()` | Tests, R1 diagnostics | Current state. |
+| `get_slot(i)`, `get_slot_count()`, `get_hotbar_slot(i)`, `get_detail_name()`, `get_detail_count_text()`, `get_detail_description()`, `get_detail_preview()`, `is_place_enabled()`, `is_store_enabled()`, `get_tip_text()` | Tests | Visual state exposed for headless tests. |
+
+**Colocar en el mundo** is enabled when the selected item has `placeable`, is not `placed` and `count > 0`; **Guardar en inventario** when it is `placed`. Both are disabled with nothing selected.
+
+## Outputs (intent signals)
+
+| Signal | When |
+|---|---|
+| `hotbar_assign_requested(slot: int, item_id: StringName)` | The player dragged an item onto hotbar slot `slot` (0-4), pressed `1`-`5` with an item selected, or clicked a hotbar slot with an item selected. Right click on a hotbar slot sends `item_id = &""` (clear). The view does not change its hotbar: R1 answers with `set_hotbar` (and, if it wants, the same in the HUD). Keeping an item on only one slot is R1's rule. |
+| `place_requested(item_id: StringName)` | "Colocar en el mundo" for the selected item. R1 places it and sends `set_items` again (`placed`, `count`). |
+| `store_requested(item_id: StringName)` | "Guardar en inventario" for the selected item. |
+| `close_requested()` | "Cerrar [I]", the `I` key or `ui_cancel`. R1 hides or frees the screen. |
+
+## Input and navigation
+
+- Keys `I`, `1`-`5` and `ui_cancel` are read in `_unhandled_input` only while the screen is visible. R1 should call `Hud.set_quick_access_input_enabled(false)` while it is open, so the HUD does not also change its slot. `# PROVISIONAL (R1: input actions)`.
+- Keyboard and gamepad move the focus through the grid with the `ui_*` actions; focus selects. The selected item's slot takes the focus when the screen is shown. Every button uses the theme's single 2 px focus ring (`focus_ring.gd`).
+
+## Look and performance
+
+- Palette only (`palette.gd`): slots `PANEL` with a `PANEL_BORDER` rim and a heavier bottom edge; empty slots dimmer; the selected slot and the hotbar slot that holds the selected item get the light outline (`TEXT_MUTED`, 2 px). The hotbar uses the HUD figures (`hud_quick_shape.gd`: diamond, hexagon, circle, triangle, pentagon).
+- Each slot with a model renders it in its own small `SubViewport` (96 px in the grid, 80 px in the hotbar, 192 px in the details), with its own 3D world, camera and lights, updated only while visible: the HUD `set_slot_preview` technique (same framing for any scale or origin, flat models stood up, linear light). Slots without a model have no `SubViewport`; a closed (hidden) inventory renders nothing.
+- The screen keeps one size whatever the description (three lines, then an ellipsis) and fits centered at 1920x1080, 2520x1080 and 1920x1200.
+
+## Integration (R1)
+
+```gdscript
+var inventory: Control = preload("res://game/presentation/inventory/inventory.tscn").instantiate()
+presentation_mount.add_child(inventory)
+inventory.set_items(owner.items_for_view())      # models injected from game/world/
+inventory.set_hotbar(owner.hotbar_ids())
+inventory.hotbar_assign_requested.connect(owner.assign_hotbar)   # answers with set_hotbar
+inventory.place_requested.connect(owner.place_item)              # answers with set_items
+inventory.store_requested.connect(owner.store_item)
+inventory.close_requested.connect(func() -> void: inventory.visible = false)
+```
+
+## Tests
+
+`game/presentation/inventory/tests/test_inventory.gd` covers items and empty slots, invalid entries, count badge, selection, details, enabled actions, the four signals, drag and drop, keys `1`-`5`, `I` and `Esc`, right click, focus navigation and the ring, the name tip, the previews (only occupied slots render, slow turn, reduce motion), many items, layout at three sizes and the playground. `theme/tests/test_one_style.gd` also walks the playground.
+
+## Change log
+
+| Date | Change | PR / branch | Sign-off |
+|---|---|---|---|
+| 2026-12-07 | Initial proposal: Minecraft / Roblox style inventory with 3D items and hotbar. | r4/quickbar | Pending R1, R5 |
