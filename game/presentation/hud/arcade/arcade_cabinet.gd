@@ -25,7 +25,7 @@ const HINTS: Array[String] = [
 	"WASD: mover · El pulso ataca solo · Espacio: impulso",
 	"WASD: rodar · Espacio: salto/doble · Mayús: dash · R: reiniciar",
 	"WASD: avanzar · La linterna guía · R: reiniciar",
-	"WASD: mover · flechas: girar · Espacio: disparar · E: usar · 1/2: arma · R: reiniciar",
+	"WASD: mover · ratón: mirar · Espacio: saltar · clic: disparar · clic der.: usar · 1/2 · R",
 ]
 
 ## One-line cabinet tagline for the menu. The satire lives in the credits.

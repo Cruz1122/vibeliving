@@ -222,28 +222,20 @@ func _test_cartridges() -> void:
 		"the generic score/status are hidden for Doom")
 	_check(not screen._sun.visible, "the shared showroom sun is disabled while Doom runs")
 	_check(doom._sun.visible, "Doom keeps its own hell sun")
-	# Real mouse dispatch: right-drag must turn the Doom camera through the screen.
+	# Mouse motion looks; the arrows no longer turn the camera.
 	var yaw_before: float = doom._yaw
-	var right_click := InputEventMouseButton.new()
-	right_click.button_index = MOUSE_BUTTON_RIGHT
-	right_click.pressed = true
-	screen._gui_input(right_click)
 	var motion := InputEventMouseMotion.new()
 	motion.relative = Vector2(120.0, 0.0)
-	screen._gui_input(motion)
-	_check(not is_equal_approx(doom._yaw, yaw_before), "right-mouse drag turns the Doom camera (%.3f -> %.3f)" % [yaw_before, doom._yaw])
-	right_click.pressed = false
-	screen._gui_input(right_click)
+	screen._input(motion)
+	_check(not is_equal_approx(doom._yaw, yaw_before), "mouse motion turns the Doom camera (%.3f -> %.3f)" % [yaw_before, doom._yaw])
 	var yaw_turn: float = doom._yaw
-	Input.action_press(&"ui_left")
-	screen.step(0.2)
-	Input.action_release(&"ui_left")
-	_check(not is_equal_approx(doom._yaw, yaw_turn), "left arrow turns the Doom camera")
 	var pitch_turn: float = doom._pitch
+	Input.action_press(&"ui_left")
 	Input.action_press(&"ui_up")
 	screen.step(0.2)
+	Input.action_release(&"ui_left")
 	Input.action_release(&"ui_up")
-	_check(not is_equal_approx(doom._pitch, pitch_turn), "up arrow pitches the Doom camera")
+	_check(is_equal_approx(doom._yaw, yaw_turn) and is_equal_approx(doom._pitch, pitch_turn), "arrows do not turn the Doom camera")
 	var visible_suns := 0
 	for node in screen._viewport.find_children("*", "DirectionalLight3D", true, false):
 		if (node as DirectionalLight3D).is_visible_in_tree():
@@ -254,14 +246,18 @@ func _test_cartridges() -> void:
 	var space_key := InputEventKey.new()
 	space_key.physical_keycode = KEY_SPACE
 	space_key.pressed = true
+	var height_before: float = doom._player.y
 	screen._unhandled_input(space_key)
-	_check(doom.get_ammo() == ammo_before - 1, "Space shoots through the shared input router (%d -> %d)" % [ammo_before, doom.get_ammo()])
+	screen.step(0.05)
+	_check(doom._player.y > height_before and doom.get_ammo() == ammo_before, "Space jumps and does not shoot")
+	doom._player.y = 0.0
+	doom._vertical_speed = 0.0
 	doom._fire_cooldown = 0.0
 	var enter_key := InputEventKey.new()
 	enter_key.physical_keycode = KEY_ENTER
 	enter_key.pressed = true
 	screen._unhandled_input(enter_key)
-	_check(doom.get_ammo() == ammo_before - 2, "Enter also shoots through the shared input router")
+	_check(doom.get_ammo() == ammo_before - 1, "Enter shoots through the shared input router")
 	doom._owned[1] = true
 	var weapon_two := InputEventKey.new()
 	weapon_two.physical_keycode = KEY_2
@@ -289,6 +285,13 @@ func _test_cartridges() -> void:
 	_check(doom.get_ammo() == ammo_before - 1, "left click shoots through the shared input router")
 	screen.step(0.016)
 	_check(doom.get_room_name() == "Recepción del Piso 13", "Doom steps in its first room")
+	doom._player = Vector3(11.5, 0.0, 6.2)
+	doom._keys[1] = true
+	var use_click := InputEventMouseButton.new()
+	use_click.button_index = MOUSE_BUTTON_RIGHT
+	use_click.pressed = true
+	screen._gui_input(use_click)
+	_check(doom.is_door_open(1), "right click opens the red door")
 	var restart_key := InputEventKey.new()
 	restart_key.physical_keycode = KEY_R
 	restart_key.pressed = true
