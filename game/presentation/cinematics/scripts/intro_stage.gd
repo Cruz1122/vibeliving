@@ -86,25 +86,6 @@ func _cast_table() -> Dictionary:
 	return CAST.merged(INTRO_CAST)
 
 
-## People of the intro and the tale get two dark eyes and brows on the head bone
-## (R3's heads have none), so the audience reads their faces and where they look.
-func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: bool = false, extra: Dictionary = {}) -> Dictionary:
-	var a := super._person(id, pos, rot_y, mode, seated, extra)
-	if a.get("rig", false):
-		_eyes(a)
-	return a
-
-
-func _eyes(a: Dictionary) -> void:
-	var at := _bone_mount(a, "head")
-	var skeleton: Skeleton3D = a["skeleton"]
-	var base := skeleton.get_bone_global_rest(skeleton.find_bone("head")).origin
-	for x: float in [-0.042, 0.042]:
-		var eye := _box(Vector3(0.026, 0.02, 0.01), base + Vector3(x, 0.118, 0.106), Color(0.05, 0.035, 0.03), Vector3.ZERO, at)
-		eye.name = "Eye"
-		_box(Vector3(0.04, 0.009, 0.012), base + Vector3(x, 0.142, 0.104), Color(0.09, 0.06, 0.05), Vector3(0, 0, 8.0 if x < 0.0 else -8.0), at)
-
-
 ## Palm of hand `side` of a rigged actor in the space of the set being built.
 func _palm(a: Dictionary, side: String) -> Vector3:
 	var skeleton: Skeleton3D = a["skeleton"]

@@ -32,6 +32,10 @@ Los nombres viven en `RigOutfit.HAIR_NAMES`; con un rig inyectado solo se ofrece
 
 ## Foco y entrada
 
+**Escenario**: la vista previa muestra al personaje de pie en su cuarto (`scripts/creator_room.gd`, el mismo hogar low poly del último plano de la introducción: piso de madera, paredes moradas, ventana al barrio de noche, escritorio con portátil, lámpara y planta, la nota «Ser mi propio jefe», la caja de la oficina, lámpara de pie y cama), con luz cálida de lámparas y cámara a tres cuartos. Los muebles de R3 llegan por inyección con los demás modelos (`get_model_ids()` incluye `CreatorRoom.MODEL_IDS`); sin ellos se usan primitivas. El subtítulo cambia con el sexo (buzo / blusa).
+
+**Cara**: el look lleva `face` = `{brows, eyes, mouth}` (por defecto `RigOutfit.DEFAULT_FACE` = cejas «neutral», ojos «punto», boca «sonrisa»). `RigOutfit.put_face()` (llamado desde `dress()`) cuelga piezas 3D negras (#1F192A) de un `BoneAttachment3D` «Face» en el hueso `head`: se ubican por rig desde la punta de la nariz y se proyectan sobre la superficie de la cabeza; con lentes, los ojos van al centro de los cristales y las cejas sobre el marco. Para añadir piezas: un id en `FACE_PIECES` y su caso en `_face_piece()`.
+
 Orden de foco: Hombre → Mujer → `<` → `>` → Atrás → Empezar (vecinos arriba/abajo/izquierda/derecha por filas). Al abrirse, el foco va al sexo elegido. Un solo estilo de foco: el anillo del tema (los botones no lo sobrescriben). El sexo elegido y «Empezar» usan el verde del tema; lo demás, el gris morado `PANEL_BORDER`. `turn_speed` (18 °/s) es `# PROVISIONAL (R5)`; con `reduce_motion` la vista previa no gira.
 
 ## Composición (R1)
