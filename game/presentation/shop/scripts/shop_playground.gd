@@ -124,7 +124,7 @@ func _refresh_sell() -> void:
 	_sell.set_assets(_stub.get_assets())
 	_sell.set_balance(_stub.balance)
 	%NextStage.text = "Etapa: %s" % _stub.stage
-	%BalanceText.text = "Saldo: %d lucas" % _stub.balance
+	%BalanceText.text = "Saldo: %s" % CurrencyFormat.format(_stub.balance)
 
 
 func _on_purchase_requested(item_id: StringName) -> void:
