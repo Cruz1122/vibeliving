@@ -1,34 +1,14 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/character_creator/scripts/character_creator.gd" id="2_script"]
+[ext_resource type="Script" path="res://game/presentation/character_creator/scripts/creator_room.gd" id="3_room"]
 
 [sub_resource type="Environment" id="env"]
 ambient_light_source = 2
-ambient_light_color = Color(0.86, 0.82, 0.92, 1)
-ambient_light_energy = 0.7
-
-[sub_resource type="CylinderMesh" id="floor_mesh"]
-top_radius = 0.85
-bottom_radius = 0.85
-height = 0.06
-radial_segments = 24
-
-[sub_resource type="StandardMaterial3D" id="floor_mat"]
-albedo_color = Color(0.235, 0.204, 0.302, 1)
-roughness = 0.9
-
-[sub_resource type="CylinderMesh" id="ring_mesh"]
-top_radius = 0.9
-bottom_radius = 0.9
-height = 0.04
-radial_segments = 24
-
-[sub_resource type="StandardMaterial3D" id="ring_mat"]
-albedo_color = Color(0.298, 0.765, 0.353, 1)
-emission_enabled = true
-emission = Color(0.298, 0.765, 0.353, 1)
-emission_energy_multiplier = 0.6
+ambient_light_color = Color(0.95, 0.84, 0.78, 1)
+ambient_light_energy = 0.45
+tonemap_mode = 2
 
 [node name="CharacterCreator" type="Control"]
 layout_mode = 3
@@ -89,28 +69,21 @@ environment = SubResource("env")
 [node name="Sun" type="DirectionalLight3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
 transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 3, 2)
 light_color = Color(1, 0.94, 0.86, 1)
-light_energy = 1.1
-shadow_enabled = true
+light_energy = 0.55
 
 [node name="Rim" type="OmniLight3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 2.2, -1.6)
-light_color = Color(0.64, 0.35, 0.97, 1)
-light_energy = 1.6
-omni_range = 5.0
+light_color = Color(0.64, 0.5, 0.97, 1)
+light_energy = 0.9
+omni_range = 3.0
 
 [node name="Camera" type="Camera3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
 transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, 0, 1.5, 4.4)
-fov = 34.0
+fov = 40.0
 
-[node name="Floor" type="MeshInstance3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, 0)
-mesh = SubResource("floor_mesh")
-surface_material_override/0 = SubResource("floor_mat")
-
-[node name="FloorRing" type="MeshInstance3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.035, 0)
-mesh = SubResource("ring_mesh")
-surface_material_override/0 = SubResource("ring_mat")
+[node name="Room" type="Node3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
+unique_name_in_owner = true
+script = ExtResource("3_room")
 
 [node name="Pivot" type="Node3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
 unique_name_in_owner = true
@@ -136,6 +109,7 @@ text = "Crea tu personaje"
 horizontal_alignment = 1
 
 [node name="Hint" type="Label" parent="Margin/Row/Side/Panel/Content"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
 theme_override_font_sizes/font_size = 18

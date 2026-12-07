@@ -139,6 +139,9 @@ func _test_people_on_rigs() -> void:
 	shown.sort()
 	_check(shown == PackedStringArray(["bottom_1", "glasses_1", "hair_4", "shoes_1", "top_4"]),
 		"the protagonist wears the default look (%s)" % ", ".join(shown))
+	var face := (hero["skeleton"] as Skeleton3D).get_node_or_null("Face") as BoneAttachment3D
+	_check(face != null and face.bone_name == "head" and face.find_children("Face*", "MeshInstance3D", true, false).size() == 5,
+		"the protagonist wears the default face on the head bone")
 	intro.free()
 	var other := _new_intro()
 	other.set_model_library(_models)

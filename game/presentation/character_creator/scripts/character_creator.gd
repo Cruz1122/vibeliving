@@ -5,13 +5,18 @@ extends Control
 ## character (rigged_male.glb / rigged_female.glb, Reposo animation) dressed by the
 ## same helper the cinematics use (cinematics/scripts/rig_outfit.gd).
 ##
+## The preview stands in the protagonist's room (creator_room.gd: the intro's home,
+## warm lamp light), seen at three quarters. The protagonist wears the default face
+## (RigOutfit.DEFAULT_FACE, look key "face") on the head bone.
+##
 ## The models arrive by injection, like the cinematics: R1 passes them with
-## set_model_library({"rig_male": PackedScene, "rig_female": PackedScene}) or
-## set_character_models(male, female). Without them the preview is a block figure.
+## set_model_library({"rig_male": PackedScene, "rig_female": PackedScene, ...}) (plus,
+## optional, the room's furniture: CreatorRoom.MODEL_IDS) or set_character_models(male,
+## female). Without them the preview is a block figure and the furniture primitives.
 ## The view only reports intentions: look_confirmed(look) and back_requested().
 
 ## «Empezar»: the chosen look, with the outfit keys of the cinematics
-## (sex, top, bottom, hair, glasses, shoes, skin and, optional, top_color).
+## (sex, top, bottom, hair, glasses, shoes, skin, face and, optional, top_color).
 signal look_confirmed(look: Dictionary)
 ## «Atrás» (or ui_cancel): the player wants to go back.
 signal back_requested()
@@ -19,21 +24,34 @@ signal back_requested()
 const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfit.gd")
 const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens := preload("res://game/presentation/theme/scripts/ui_tokens.gd")
+const CreatorRoom := preload("res://game/presentation/character_creator/scripts/creator_room.gd")
 const MODEL_IDS: PackedStringArray = ["rig_male", "rig_female"]
 const SEXES: PackedStringArray = ["male", "female"]
 const SEX_NAMES := {"male": "Hombre", "female": "Mujer"}
 const ANIM_IDLE := &"Reposo"
+## The subtitle per sex (the clothes are each sex's default).
+const HINTS := {
+	"male": "Elige sexo y peinado; llevas tu ropa de siempre: buzo morado y jean.",
+	"female": "Elige sexo y peinado; llevas tu ropa de siempre: blusa morada y jean.",
+}
+## Camera at three quarters, looking at the character in the room.
+const CAMERA_FROM := Vector3(2.0, 1.55, 3.4)
+const CAMERA_AT := Vector3(0.1, 1.05, -0.45)
 
 ## Degrees per second of the preview's turn (0 with reduce motion).
 @export var turn_speed: float = 18.0  # PROVISIONAL (R5: velocidad del giro de la vista previa)
 @export var reduce_motion: bool = false
 
 var _models: Dictionary = {}  # "rig_male" / "rig_female" -> PackedScene
+var _room_models: Dictionary = {}  # furniture id -> PackedScene
 var _look: Dictionary = RigOutfit.default_look("male")
 var _preview: Node3D  # the dressed instance (or the block figure)
 var _player: AnimationPlayer
 
 @onready var _pivot: Node3D = %Pivot
+@onready var _room: Node3D = %Room
+@onready var _camera: Camera3D = %PreviewViewport.get_node("Camera")
+@onready var _hint: Label = %Hint
 @onready var _male_button: Button = %MaleButton
 @onready var _female_button: Button = %FemaleButton
 @onready var _hair_prev: Button = %HairPrev
@@ -55,6 +73,8 @@ func _ready() -> void:
 	_back_button.pressed.connect(func() -> void: back_requested.emit())
 	_start_button.pressed.connect(confirm)
 	_chain_focus()
+	_camera.look_at_from_position(CAMERA_FROM, CAMERA_AT)
+	_room.build(_room_models)
 	_refresh()
 	visibility_changed.connect(func() -> void:
 		if is_visible_in_tree():
@@ -81,10 +101,16 @@ func _unhandled_input(event: InputEvent) -> void:
 ## R3's rigged characters by id ("rig_male", "rig_female"); other ids are ignored.
 func set_model_library(models: Dictionary) -> void:
 	_models.clear()
+	_room_models.clear()
 	for key: Variant in models:
-		if MODEL_IDS.has(String(key)) and models[key] is PackedScene:
+		if not models[key] is PackedScene:
+			continue
+		if MODEL_IDS.has(String(key)):
 			_models[String(key)] = models[key]
+		elif CreatorRoom.MODEL_IDS.has(String(key)):
+			_room_models[String(key)] = models[key]
 	if is_node_ready():
+		_room.build(_room_models)
 		_refresh()
 
 
@@ -93,9 +119,11 @@ func set_character_models(male: PackedScene, female: PackedScene) -> void:
 	set_model_library({"rig_male": male, "rig_female": female})
 
 
-## Model ids the creator uses.
+## Model ids the creator uses: the two rigs and the room's furniture.
 func get_model_ids() -> PackedStringArray:
-	return MODEL_IDS.duplicate()
+	var ids := MODEL_IDS.duplicate()
+	ids.append_array(CreatorRoom.MODEL_IDS)
+	return ids
 
 
 ## Picks the sex: the clothes go back to that sex's default and the hair to its
@@ -126,9 +154,11 @@ func step_hair(step: int) -> void:
 	select_hair(options[posmod(i + step, options.size())])
 
 
-## Starts with a previous choice (sex and hair; the clothes stay the defaults).
+## Starts with a previous choice (sex, hair and face; the clothes stay the defaults).
 func set_look(look: Dictionary) -> void:
 	_look = RigOutfit.default_look(String(look.get("sex", "male")))
+	if look.get("face") is Dictionary:
+		_look["face"] = RigOutfit.DEFAULT_FACE.merged(look["face"], true)
 	if look.has("hair") and get_hair_options().has(int(look["hair"])):
 		_look["hair"] = int(look["hair"])
 	if is_node_ready():
@@ -137,7 +167,7 @@ func set_look(look: Dictionary) -> void:
 
 ## The look being built (a copy).
 func get_look() -> Dictionary:
-	return _look.duplicate()
+	return _look.duplicate(true)
 
 
 ## Hair values of the current sex's rig (only those present in the model, if injected).
@@ -238,6 +268,7 @@ func _refresh() -> void:
 	var sex := String(_look["sex"])
 	_male_button.set_pressed_no_signal(sex == "male")
 	_female_button.set_pressed_no_signal(sex == "female")
+	_hint.text = HINTS.get(sex, HINTS["male"])
 	_build_preview()
 	if not get_hair_options().has(int(_look["hair"])):
 		_look["hair"] = get_hair_options()[0]

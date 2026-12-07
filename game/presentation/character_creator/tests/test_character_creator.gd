@@ -45,12 +45,21 @@ func _test_without_models() -> void:
 	var creator := _make()
 	await process_frame
 	_check(creator.theme == load(THEME_PATH), "the creator uses the shared theme")
-	_check(creator.get_model_ids() == PackedStringArray(["rig_male", "rig_female"]), "it asks for the two rigs")
+	var ids: PackedStringArray = creator.get_model_ids()
+	_check(ids.has("rig_male") and ids.has("rig_female") and ids.has("computer_desk") and ids.has("laptop"),
+		"it asks for the two rigs and the room's furniture")
+	var room: Node3D = creator.get_node("%Room")
+	_check(room.get_child_count() > 20 and room.find_children("*", "OmniLight3D", true, false).size() >= 2,
+		"the preview stands in the room (primitive furniture and warm lamps) without models")
+	_check(creator.get_node_or_null("Margin/Row/PreviewBox/PreviewViewport/FloorRing") == null, "no abstract disc any more")
+	_check((creator.get_node("%Hint") as Label).text.contains("buzo"), "the male subtitle talks about the hoodie")
 	_check(creator.get_preview() != null and creator.get_preview().name == "BlockFigure", "without models the preview is a block figure")
 	_check(creator.get_look() == RigOutfit.default_look("male"), "the default look is the intro's protagonist")
 	_check(creator.get_hair_options() == PackedInt32Array([1, 2, 3, 4]), "male hair options 1-4")
 	creator.select_sex("female")
 	_check(creator.get_hair_options() == PackedInt32Array([1, 2]), "female hair options 1-2")
+	var hint := (creator.get_node("%Hint") as Label).text
+	_check(not hint.contains("buzo") and hint.contains("blusa"), "the female subtitle talks about the blouse, not a hoodie")
 	creator.select_sex("robot")
 	_check(creator.get_look()["sex"] == "female", "an unknown sex is ignored")
 	creator.free()
@@ -67,6 +76,7 @@ func _test_choices_change_the_preview() -> void:
 		"male default clothes: hoodie top_4 and jeans bottom_1")
 	_check(_visible(creator, "glasses") == PackedStringArray(["glasses_1"]) and _visible(creator, "shoes") == PackedStringArray(["shoes_1"]),
 		"glasses_1 and sneakers shoes_1")
+	_check_face(preview, "male")
 	var players := preview.find_children("*", "AnimationPlayer", true, false)
 	_check(not players.is_empty() and (players[0] as AnimationPlayer).current_animation == "Reposo", "the preview plays Reposo")
 	creator.select_hair(2)
@@ -90,6 +100,7 @@ func _test_choices_change_the_preview() -> void:
 	var female: Node3D = creator.get_preview()
 	_check(female != preview and female.get_meta(&"rig_sex", "") == "female", "choosing Mujer swaps to the female rig")
 	_check(_visible(creator, "hair") == PackedStringArray(["hair_2"]), "female default hair: hair_2")
+	_check_face(female, "female")
 	_check(_visible(creator, "top") == PackedStringArray(["top_2"]) and _visible(creator, "bottom") == PackedStringArray(["bottom_1"]),
 		"female default clothes: long-sleeved top_2 and jeans bottom_1")
 	_check(creator.get_hair_options() == PackedInt32Array([1, 2]), "the female rig offers hair 1-2")
@@ -99,7 +110,8 @@ func _test_choices_change_the_preview() -> void:
 	var expected := RigOutfit.default_look("female")
 	expected["hair"] = 1
 	_check(look == expected, "the look dictionary is the female default with hair 1")
-	for key: String in ["sex", "top", "bottom", "hair", "glasses", "shoes", "skin"]:
+	_check(look.get("face") == {"brows": "neutral", "eyes": "punto", "mouth": "sonrisa"}, "the look carries the default face")
+	for key: String in ["sex", "top", "bottom", "hair", "glasses", "shoes", "skin", "face"]:
 		_check(look.has(key), "the look has '%s'" % key)
 	_check(look["skin"] == RigOutfit.DEFAULT_SKIN, "the skin tone stays the default")
 	creator.set_look({"sex": "male", "hair": 2, "top": 7})
@@ -179,6 +191,33 @@ func _test_playground() -> void:
 	_check(creator != null and creator.get_preview() != null and creator.get_preview().has_meta(&"rig_sex"),
 		"the playground injects the stand-in rigs")
 	playground.free()
+
+
+## The default face on a dressed rig: five ink pieces under a BoneAttachment3D on
+## the head bone, in front of the face (beside / above / below the nose tip).
+func _check_face(rig: Node3D, sex: String) -> void:
+	var skeleton: Skeleton3D = rig.find_children("*", "Skeleton3D", true, false)[0]
+	var face := skeleton.get_node_or_null("Face") as BoneAttachment3D
+	_check(face != null and face.bone_name == "head", "%s: the face hangs from the head bone" % sex)
+	if face == null:
+		return
+	_check(RigOutfit.face_of(rig) == RigOutfit.DEFAULT_FACE, "%s: it wears the default face" % sex)
+	var pieces := {}
+	for node in face.find_children("Face*", "MeshInstance3D", true, false):
+		var rest := skeleton.get_bone_global_rest(skeleton.find_bone("head")) * (node.get_parent() as Node3D).transform * (node as Node3D).transform
+		pieces[String(node.name)] = rest * (node as MeshInstance3D).mesh.get_aabb().get_center()
+	_check(pieces.size() == 5, "%s: eyes, brows and mouth (%d pieces)" % [sex, pieces.size()])
+	if pieces.size() != 5:
+		return
+	var head := skeleton.get_bone_global_rest(skeleton.find_bone("head")).origin
+	var eye_l: Vector3 = pieces["FaceEyeL"]
+	var eye_r: Vector3 = pieces["FaceEyeR"]
+	_check(eye_l.x > 0.04 and eye_r.x < -0.04 and is_equal_approx(eye_l.y, eye_r.y), "%s: two eyes either side of the nose" % sex)
+	_check((pieces["FaceBrowL"] as Vector3).y > eye_l.y and (pieces["FaceMouth"] as Vector3).y < eye_l.y - 0.05,
+		"%s: brows above the eyes, mouth below" % sex)
+	for n: String in pieces:
+		var at: Vector3 = pieces[n]
+		_check(at.z > 0.06 and at.z < 0.16 and at.y > head.y, "%s: %s sits on the front of the face (z %.3f)" % [sex, n, at.z])
 
 
 func _check(condition: bool, message: String) -> void:
