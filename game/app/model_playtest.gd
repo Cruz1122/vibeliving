@@ -12,6 +12,7 @@ func _ready() -> void:
 	save_path = "user://model_playtest.save"
 	super._ready()
 	_playtest_flow = get_node("SessionFlow")
+	_playtest_flow.preview_all_shop_items = true
 	_playtest_flow.waste_station_model = ORIGINAL_CONSOLE
 	_playtest_flow.economy.credit(30000, &"model_playtest")
 	for item in [&"wastestation", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3", &"computer_basic_laptop"]:
@@ -33,7 +34,7 @@ func _ready() -> void:
 	_controls.add_theme_color_override(&"font_outline_color", Color("182126"))
 	_controls.add_theme_constant_override(&"outline_size", 6)
 	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\n0 · Manos libres  |  6–8 · Celulares  |  F · Usar  |  B · Caja\nT · Asignar pantalla  |  J/K · Vestuario"
+	_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\nTab · Celular  |  0 · Manos libres  |  F · Usar\n6–8 · Celulares  |  B · Caja  |  T · Pantalla  |  J/K · Vestuario"
 	presentation_mount.add_child(_controls)
 
 

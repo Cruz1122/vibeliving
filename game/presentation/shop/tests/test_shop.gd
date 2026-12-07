@@ -94,7 +94,7 @@ func _test_label_shows_data() -> void:
 			_check(false, "%s exists" % path.get_file())
 			continue
 		var source: String = FileAccess.get_file_as_string(path).to_lower()
-		for word in ["papas", "speedmin", "human", "wastestation", "vaper", "ntronix", "silla", "9000", "lámpara"]:
+		for word in ["papas", "speedmin", "wastestation", "vaper", "ntronix", "silla", "9000", "lámpara"]:
 			_check(not source.contains(word), "%s has no catalog data (%s)" % [path.get_file(), word])
 	var script_source: String = FileAccess.get_file_as_string("res://game/presentation/shop/scripts/shop.gd")
 	_check(script_source.contains("@export var hold_seconds") and script_source.contains("# PROVISIONAL (R5: tiempo de mantener"), "the hold time is a PROVISIONAL export")

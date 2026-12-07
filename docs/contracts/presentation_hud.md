@@ -96,7 +96,6 @@ These ids must be **identical** in the vitals contract (#35). If R2 changes them
 | 2 | `&"vaper"` | Vaper | No |
 | 3 | `&"papas"` | Papas | Yes |
 | 4 | `&"speedmin"` | Speedmin | Yes |
-| 5 | `&"human"` | Human | Yes |
 
 The three consumable ids match the shop item ids of R5 (#146).
 

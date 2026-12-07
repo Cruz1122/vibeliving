@@ -68,7 +68,7 @@ El protagonista se reconoce en todos los planos: es `protagonist.glb` (buzo mora
 
 Los personajes usan el `AnimationPlayer` del modelo en modo manual (Reposo en bucle, Sentarse fijo en su tramo sentado) y, después del clip, gestos por hueso con `Skeleton3D.set_bone_pose_rotation`. El delantal y la escoba van en `BoneAttachment3D` (`chest`, `pelvis`). Los muebles se apoyan en el suelo midiendo su caja (algunos traen el origen en el centro).
 
-Cada pantalla tiene subtítulo. Ningún texto fijo nombra personas ni empresas reales: lo dibujado son marcas ficticias del GDD (D2, SPEEDMIN, Human) y rótulos genéricos.
+Cada pantalla tiene subtítulo. Ningún texto fijo nombra personas ni empresas reales: lo dibujado son marcas ficticias del GDD (D2 y SPEEDMIN) y rótulos genéricos.
 
 ## Bloqueo de la entrada
 

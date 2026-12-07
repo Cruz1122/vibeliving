@@ -1044,12 +1044,9 @@ func _d2_facade(shop: Node3D, night: bool) -> float:
 		front = maxf(front, pane.end.z)
 		if night:
 			_pane_glow(pane, Color(1.0, 0.9, 0.7), 1.1, 0.03)
-	if panes.size() >= 2:
+	if not panes.is_empty():
 		var left: AABB = panes[0]
-		var right: AABB = panes[panes.size() - 1]
 		_speedmin_poster(left.get_center() + Vector3(0.2, -0.1, left.size.z * 0.5 + 0.13), -4.0)
-		_box(Vector3(1.2, 0.7, 0.03), right.get_center() + Vector3(-0.2, 0.15, right.size.z * 0.5 + 0.13), Palette.RUMINATION, Vector3(0, 0, 5))
-		_text("Human", right.get_center() + Vector3(-0.2, 0.15, right.size.z * 0.5 + 0.15), 0.24, Palette.TEXT, Vector3(0, 0, 5))
 	var plate := _mesh_named(shop, "Placa azul")
 	if plate != null:
 		var box := _box_in_set(plate)
@@ -1102,8 +1099,6 @@ func _d2_facade_primitive(night: bool) -> void:
 			for k in 7:
 				_box(Vector3(0.24, 0.3 + _rng.randf() * 0.12, 0.08), Vector3(cx - 1.15 + k * 0.38, 1.03 + level * 0.5, 0.12), Color.from_hsv(_rng.randf(), 0.45, 0.85))
 	_speedmin_poster(Vector3(-3.6, 1.55, 0.18), -4.0)
-	_box(Vector3(1.2, 0.7, 0.03), Vector3(3.6, 1.8, 0.18), Palette.RUMINATION, Vector3(0, 0, 5))
-	_text("Human", Vector3(3.6, 1.8, 0.21), 0.24, Palette.TEXT, Vector3(0, 0, 5))
 	_box(Vector3(1.4, 2.35, 0.1), Vector3(0, 1.18, 0.02), D2_WHITE)
 	_glow(Vector3(1.15, 2.1, 0.04), Vector3(0, 1.1, 0.07), Color(1.0, 0.92, 0.7) if night else Color(0.24, 0.36, 0.42), 1.2 if night else 0.45)
 

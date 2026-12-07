@@ -24,9 +24,9 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 - Debajo de las barras, solo la hora («13:20»). Hasta recibirla muestra `--:--`.
 - Arriba a la derecha, el saldo en lucas con punto de miles y el billete. El negativo lleva signo menos (−80); el color solo lo refuerza. Hasta recibir datos muestra `-- lucas`.
 - Aviso del límite de las 04:00 arriba al centro, solo mientras R1 lo indique con `set_day_locked`. Si una escala grande lo hace tocar las barras o el saldo, baja por debajo de ellas.
-- Cinco ranuras abajo: celular, vaper, papas, Speedmin y Human. La elegida es más alta, con borde grueso y una flecha. El HUD **pide** la ranura y R1 la confirma.
+- Cuatro ranuras abajo: celular, vaper, papas y Speedmin. La elegida es más alta, con borde grueso y una flecha. El HUD **pide** la ranura y R1 la confirma.
 - **El Aserrador** ocupa el 26,7 % inferior de la pantalla, la misma zona que las ranuras: en reuniones se llama a `set_quick_access_visible(false)`. Con el celular u otra pantalla abierta, `set_quick_access_input_enabled(false)` le cede la rueda.
-- `scripts/hud_quick_input.gd` lee la rueda y las teclas 1-5. Es **PROVISIONAL (R1)** hasta que existan acciones en `project.godot`.
+- `scripts/hud_quick_input.gd` lee la rueda y las teclas 1-4. Es **PROVISIONAL (R1)** hasta que existan acciones en `project.godot`.
 - `scripts/hud_state_stub.gd` es el stub del playground (saldo, reloj, unidades); se borra cuando lleguen #109 y #115.
 
 ## Eventos inesperados y panel de empleado (#189)
@@ -53,7 +53,7 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 ## Modelos 3D en las ranuras
 
 - `set_slot_preview(&"papas", modelo)` acepta un `Mesh` o un `PackedScene` cuya raíz sea `Node3D`; `null` devuelve el ícono. El modelo se centra y se encuadra solo con cualquier escala u origen (su caja se centra y se escala a la ranura con margen). Empieza con su cara +Z hacia la cámara; si está acostado (bolsa de papas), se pone de pie con su cara de arriba hacia la cámara. La luz deja el color del modelo tal cual (tonemap lineal, cara frontal a ~1x, brillos suaves y un contraluz para los modelos oscuros).
-- El playground inyecta los sustitutos de R3 de `game/presentation/_models/products/` (`phone_tier1`, `vape_tier1`, `potato_chips`, `speedmin`); Human sigue con una primitiva.
+- El playground inyecta los sustitutos de R3 de `game/presentation/_models/products/` (`phone_tier1`, `vape_tier1`, `potato_chips`, `speedmin`).
 - Solo las ranuras con modelo crean un `SubViewport` pequeño (`quick_preview_resolution`, 96 px) con mundo 3D propio (`own_world_3d`), cámara ortográfica y luz propias. Se actualiza solo mientras la ranura está visible, así que ocultar el acceso rápido en reuniones también lo detiene.
 - El modelo gira despacio (`quick_preview_spin_speed`, 0,6 rad/s) y se queda quieto con `reduce_motion`.
 - Se conservan el número, las unidades, el nombre, la flecha de selección y el atenuado de un consumible en `x0`.

@@ -6,7 +6,7 @@ extends SceneTree
 
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const SIZES: Array[Vector2] = [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]
-const CONSUMABLE_IDS: Array[StringName] = [&"papas", &"speedmin", &"human"]
+const CONSUMABLE_IDS: Array[StringName] = [&"papas", &"speedmin"]
 ## El Aserrador covers the bottom 26.7 % of the screen during meetings.
 const SAWING_STRIP_RATIO: float = 0.267
 const EDGE_MARGIN: float = 24.0

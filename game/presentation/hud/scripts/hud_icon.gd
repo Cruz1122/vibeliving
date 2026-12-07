@@ -3,7 +3,7 @@ extends Control
 ## Each one has its own silhouette, so it reads without color.
 ## PROVISIONAL (R5: HUD icons): replace with final icon art when it exists.
 
-enum Kind { CLOCK, COIN, PHONE, VAPER, PAPAS, SPEEDMIN, HUMAN, SLEEP_LOCK, BILL }
+enum Kind { CLOCK, COIN, PHONE, VAPER, PAPAS, SPEEDMIN, SLEEP_LOCK = 7, BILL = 8 }
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CIRCLE_POINTS: int = 40
@@ -39,8 +39,6 @@ func _draw() -> void:
 			_draw_papas()
 		Kind.SPEEDMIN:
 			_draw_speedmin()
-		Kind.HUMAN:
-			_draw_human()
 		Kind.SLEEP_LOCK:
 			_draw_sleep_lock()
 		Kind.BILL:
@@ -119,19 +117,6 @@ func _draw_speedmin() -> void:
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(0.57, 0.26), Vector2(0.34, 0.56), Vector2(0.48, 0.56),
 		Vector2(0.43, 0.82), Vector2(0.66, 0.48), Vector2(0.52, 0.48),
-	]), Palette.OUTLINE)
-
-
-func _draw_human() -> void:
-	# Packed meal in an "executive" box: a lid and a necktie.
-	draw_rect(Rect2(0.1, 0.2, 0.8, 0.74), color)
-	draw_rect(Rect2(0.04, 0.1, 0.92, 0.16), color)
-	draw_line(Vector2(0.06, 0.28), Vector2(0.94, 0.28), Palette.OUTLINE, 0.04)
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(0.42, 0.36), Vector2(0.58, 0.36), Vector2(0.54, 0.46), Vector2(0.46, 0.46),
-	]), Palette.OUTLINE)
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(0.46, 0.49), Vector2(0.54, 0.49), Vector2(0.6, 0.74), Vector2(0.5, 0.86), Vector2(0.4, 0.74),
 	]), Palette.OUTLINE)
 
 

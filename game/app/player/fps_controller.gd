@@ -47,7 +47,7 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 ## PROVISIONAL horizontal walking speed (m/s).
 @export var move_speed: float = DEFAULT_MOVE_SPEED
 @export var run_speed: float = 7.0
-@export var jump_speed: float = 4.5
+@export var jump_speed: float = 2.7
 ## PROVISIONAL mouse look sensitivity (rad/px).
 @export var mouse_sensitivity: float = DEFAULT_MOUSE_SENSITIVITY
 ## PROVISIONAL look speed for the secondary look_* key actions (rad/s).

@@ -139,7 +139,12 @@ func from_save(data: Dictionary) -> bool:
 		return false
 	var restored: Dictionary[int, StringName] = {}
 	for item: Variant in items:
-		if not (item is int) or item < 1 or item >= next or not _products.has(items[item]):
+		if not (item is int) or item < 1 or item >= next:
+			return false
+		# Saves created before this drink was retired still load.
+		if items[item] == &"human":
+			continue
+		if not _products.has(items[item]):
 			return false
 		restored[item] = items[item]
 	var restored_installed: Dictionary[int, StringName] = {}

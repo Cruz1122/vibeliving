@@ -1,5 +1,5 @@
 extends MarginContainer
-## Quick access bar with the five fixed slots of the GDD (UIX-004, OQ-44).
+## Quick access bar for equipped items and consumables (UIX-004, OQ-44).
 ## It shows the selection and counts it receives and asks for another slot with
 ## [signal select_requested]; it never selects by itself. Internal to hud.tscn; the HUD
 ## root is the only public API (docs/contracts/presentation_hud.md).

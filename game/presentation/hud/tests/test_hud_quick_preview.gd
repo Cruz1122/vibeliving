@@ -7,7 +7,7 @@ extends SceneTree
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
-const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin", &"human"]
+const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
 const PLAYGROUND_MODELS: Dictionary[StringName, String] = {
 	&"phone": "products/phone_tier1.glb",
 	&"vaper": "products/vape_tier1.glb",
@@ -113,10 +113,10 @@ func _test_scene_preview_and_errors() -> void:
 	hud.free()
 
 	var early: Control = HudScene.instantiate()
-	early.set_slot_preview(&"human", BoxMesh.new())
+	early.set_slot_preview(&"speedmin", BoxMesh.new())
 	root.add_child(early)
 	await process_frame
-	_check(early.has_slot_preview(&"human") and not _icon(early, &"human").visible, "a model set before ready is shown")
+	_check(early.has_slot_preview(&"speedmin") and not _icon(early, &"speedmin").visible, "a model set before ready is shown")
 	early.free()
 
 
@@ -254,7 +254,6 @@ func _test_playground() -> void:
 	for slot_id in PLAYGROUND_MODELS:
 		var model: Resource = _slot(hud, slot_id).get_preview_model()
 		_check(model is PackedScene and model.resource_path.ends_with(PLAYGROUND_MODELS[slot_id]), "the playground injects %s on %s (%s)" % [PLAYGROUND_MODELS[slot_id], slot_id, model])
-	_check(_slot(hud, &"human").get_preview_model() is Mesh, "human, with no model yet, keeps a primitive")
 	var toggle: CheckButton = playground.get_node("StatusControls/List/PreviewToggle")
 	toggle.button_pressed = false
 	for slot_id in SLOT_IDS:

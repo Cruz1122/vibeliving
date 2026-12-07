@@ -13,7 +13,6 @@ const CATALOG: Dictionary[StringName, Array] = {
 	&"d2": [
 		{"id": &"papas", "display_name": "Papas", "price": 15, "min_stage": &"freelancer", "resellable": false, "description": "Paquete de papas fritas."},
 		{"id": &"speedmin", "display_name": "Speedmin", "price": 40, "min_stage": &"freelancer", "resellable": false, "description": "Bebida enlatada de marca ficticia."},
-		{"id": &"human", "display_name": "Human", "price": 60, "min_stage": &"freelancer", "resellable": false, "description": "Comida empacada en presentación ejecutiva."},
 	],
 	&"ntronix": [
 		{"id": &"silla", "display_name": "Silla", "price": 40, "min_stage": &"freelancer", "resellable": true, "description": "Silla para un puesto de trabajo."},

@@ -6,8 +6,8 @@ extends SceneTree
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
-const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin", &"human"]
-const CONSUMABLE_IDS: Array[StringName] = [&"papas", &"speedmin", &"human"]
+const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
+const CONSUMABLE_IDS: Array[StringName] = [&"papas", &"speedmin"]
 ## El Aserrador covers the bottom 26.7 % of the screen during meetings.
 const SAWING_STRIP_RATIO: float = 0.267
 const NEW_GAME_BALANCE: int = -80
@@ -131,14 +131,14 @@ func _test_lock_notice() -> void:
 
 func _test_quick_slots() -> void:
 	var hud: Control = await _make_hud()
-	_check(hud.get_quick_slot_ids() == SLOT_IDS, "five slots in the GDD order")
+	_check(hud.get_quick_slot_ids() == SLOT_IDS, "four quick slots in order")
 	_check(hud.get_selected_quick_slot() == &"", "nothing is selected until it is received")
 	var names: Array[String] = []
 	for slot_id in SLOT_IDS:
 		var slot: Node = _slot(hud, slot_id)
 		names.append(slot.get_name_text())
 		_check(slot.get_number_text() == str(SLOT_IDS.find(slot_id) + 1), "%s shows its key" % slot_id)
-	_check(names == ["Celular", "Vaper", "Papas", "Speedmin", "Human"], "slots show their names")
+	_check(names == ["Celular", "Vaper", "Papas", "Speedmin"], "slots show their names")
 
 	for i in CONSUMABLE_IDS.size():
 		hud.set_quick_slot_count(CONSUMABLE_IDS[i], i + 3)
@@ -158,10 +158,10 @@ func _test_quick_slots() -> void:
 	_check(hud.get_selected_quick_slot() == &"papas", "selection shown as received")
 	_check(_selected_slots(hud) == [&"papas"], "exactly one slot is marked")
 	await process_frame
-	_check(_slot(hud, &"papas").size == _slot(hud, &"human").size, "the selected slot keeps its size (%s vs %s)" % [_slot(hud, &"papas").size, _slot(hud, &"human").size])
-	_check(_slot(hud, &"papas").custom_minimum_size == _slot(hud, &"human").custom_minimum_size and _slot(hud, &"papas").scale == Vector2.ONE, "the selected slot is neither taller nor scaled")
+	_check(_slot(hud, &"papas").size == _slot(hud, &"speedmin").size, "the selected slot keeps its size (%s vs %s)" % [_slot(hud, &"papas").size, _slot(hud, &"speedmin").size])
+	_check(_slot(hud, &"papas").custom_minimum_size == _slot(hud, &"speedmin").custom_minimum_size and _slot(hud, &"papas").scale == Vector2.ONE, "the selected slot is neither taller nor scaled")
 	var picked: StyleBoxFlat = _slot(hud, &"papas").get_theme_stylebox(&"panel")
-	var plain: StyleBoxFlat = _slot(hud, &"human").get_theme_stylebox(&"panel")
+	var plain: StyleBoxFlat = _slot(hud, &"speedmin").get_theme_stylebox(&"panel")
 	_check(picked.border_color == Palette.TEXT_MUTED and picked.border_width_top == 2, "the selection is a thin light border (%s, %d px)" % [picked.border_color, picked.border_width_top])
 	_check(plain.border_color == Palette.PANEL_BORDER and plain.border_width_top == picked.border_width_top, "the other slots keep a border of the same width")
 	_check(picked.bg_color == plain.bg_color, "the selection only changes the border")
@@ -188,12 +188,12 @@ func _test_quick_input() -> void:
 		_check(hud.get_selected_quick_slot() == SLOT_IDS[i], "key %d selects %s" % [i + 1, SLOT_IDS[i]])
 	_check(requests == SLOT_IDS, "one request per key")
 	_press_key(KEY_5)
-	_check(requests.size() == 5, "the selected slot is not asked for again")
+	_check(requests.size() == SLOT_IDS.size(), "key 5 has no slot")
 	_press_key(KEY_6)
 	_press_key(KEY_0)
-	_check(requests.size() == 5, "other keys do nothing")
+	_check(requests.size() == SLOT_IDS.size(), "other keys do nothing")
 	_press_key(KEY_1, true)
-	_check(requests.size() == 5, "key repeats do nothing")
+	_check(requests.size() == SLOT_IDS.size(), "key repeats do nothing")
 
 	hud.set_selected_quick_slot(&"phone")
 	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
@@ -201,7 +201,7 @@ func _test_quick_input() -> void:
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
 	_check(hud.get_selected_quick_slot() == &"phone", "wheel up goes back")
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
-	_check(hud.get_selected_quick_slot() == &"human", "the wheel wraps to the last slot")
+	_check(hud.get_selected_quick_slot() == &"speedmin", "the wheel wraps to the last slot")
 	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(hud.get_selected_quick_slot() == &"phone", "the wheel wraps to the first slot")
 	hud.get_node("QuickAccess/Input").wheel_wraps = false
@@ -214,7 +214,7 @@ func _test_quick_input() -> void:
 	_check(hud.get_selected_quick_slot() == &"phone", "with no selection, wheel down starts at the first slot")
 	hud.set_selected_quick_slot(&"")
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
-	_check(hud.get_selected_quick_slot() == &"human", "with no selection, wheel up starts at the last slot")
+	_check(hud.get_selected_quick_slot() == &"speedmin", "with no selection, wheel up starts at the last slot")
 	hud.free()
 
 
@@ -268,8 +268,8 @@ func _test_values_before_ready() -> void:
 	hud.set_day(3)
 	hud.set_time(4, 0)
 	hud.set_day_locked(true)
-	hud.set_quick_slot_count(&"human", 2)
-	hud.set_selected_quick_slot(&"human")
+	hud.set_quick_slot_count(&"speedmin", 2)
+	hud.set_selected_quick_slot(&"speedmin")
 	hud.set_quick_access_visible(false)
 	root.add_child(hud)
 	await process_frame
@@ -277,8 +277,8 @@ func _test_values_before_ready() -> void:
 	_check(hud.get_day() == 3, "day set before ready is stored")
 	_check(hud.get_node(TIME_LABEL).text == "04:00", "time set before ready is shown")
 	_check(hud.is_lock_notice_visible(), "lock set before ready is shown")
-	_check(_slot(hud, &"human").get_count_text() == "x2", "count set before ready is shown")
-	_check(_selected_slots(hud) == [&"human"], "selection set before ready is shown")
+	_check(_slot(hud, &"speedmin").get_count_text() == "x2", "count set before ready is shown")
+	_check(_selected_slots(hud) == [&"speedmin"], "selection set before ready is shown")
 	_check(not hud.get_node("QuickAccess").visible, "visibility set before ready is kept")
 	hud.free()
 
@@ -346,7 +346,7 @@ func _test_playground() -> void:
 	_press_key(KEY_4)
 	_check(hud.get_selected_quick_slot() == &"speedmin", "key 4 selects through the stub")
 	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
-	_check(hud.get_selected_quick_slot() == &"human", "the wheel selects through the stub")
+	_check(hud.get_selected_quick_slot() == &"phone", "the wheel wraps through the stub")
 	var before: int = hud.get_quick_slot_count(&"papas")
 	list.get_node("Counts/PapasMinus").pressed.emit()
 	_check(hud.get_quick_slot_count(&"papas") == before - 1, "the stub lowers a count")

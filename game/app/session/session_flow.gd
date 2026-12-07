@@ -41,6 +41,7 @@ var hud: Control
 var world_scene: PackedScene
 var save_path: String = SaveService.DEFAULT_SAVE_PATH
 var physical_displays := false
+var preview_all_shop_items := false
 var waste_station_model: PackedScene = WASTE_MODEL:
 	set(value):
 		waste_station_model = value
@@ -81,6 +82,8 @@ var _ending: Control
 var _meeting_contract: StringName
 var _sawing: Control
 var _prompt: Label
+var _purchase_notice: Label
+var _purchase_notice_tween: Tween
 var _player: FpsController
 var _world: Node3D
 var _company_doors: Dictionary[StringName, Node3D] = {}
@@ -261,16 +264,16 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_player):
 		_player.set_run_fov_active(running)
 	_sync_sun_glare(delta)
-	if _scrolltok:
-		var phone_tier := _active_phone_tier()
-		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
-		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor)
 	if physical_displays and _view == View.PHONE and (_scrolltok or _scrolltok_focus > 0.0):
 		var duration := SCROLLTOK_FOCUS_SECONDS if _scrolltok else SCROLLTOK_RELEASE_SECONDS
 		_scrolltok_focus = move_toward(_scrolltok_focus, 1.0 if _scrolltok else 0.0, delta / duration)
 		var focus := smoothstep(0.0, 1.0, _scrolltok_focus)
 		_phone.set_scrolltok_focus(focus)
 		_viewmodel.set_phone_focus(_physical_phone_mesh, focus, _preferences.read(&"reduce_motion"))
+	if _scrolltok:
+		var phone_tier := _active_phone_tier()
+		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
+		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
 	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING]:
 		_refresh_clock()
 
@@ -309,6 +312,11 @@ func _input(event: InputEvent) -> void:
 		elif _view == View.PHONE:
 			_phone.request_close()
 			get_viewport().set_input_as_handled()
+		return
+	if physical_displays and _view == View.PHONE and not _viewmodel.is_phone_ready():
+		if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+			_phone.request_close()
+		get_viewport().set_input_as_handled()
 		return
 	if _view == View.PHONE and event is InputEventKey:
 		var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
@@ -508,6 +516,14 @@ func _finish_ending() -> void:
 func _mount_world() -> void:
 	_world = world_scene.instantiate() as Node3D
 	app.world_mount.add_child(_world)
+	if _world.has_method(&"restock_d2"):
+		_world.restock_d2(session.clock.get_day())
+	if preview_all_shop_items:
+		_purchase_notice = _mount(PROMPT) as Label
+		_purchase_notice.offset_top += 38
+		_purchase_notice.offset_bottom += 38
+		_purchase_notice.hide()
+		_label_shop_displays()
 	if physical_displays:
 		for panel: Node in get_tree().get_nodes_in_group(&"waste_display_surface"):
 			if _world.is_ancestor_of(panel) and panel.get_meta(&"default_waste_display", false):
@@ -551,6 +567,7 @@ func _mount_world() -> void:
 	_sun_glare = SUN_GLARE.instantiate()
 	app.presentation_mount.add_child(_sun_glare)
 	_sun_glare.hide()
+	_viewmodel.phone_raised.connect(_on_phone_raised)
 	_audio.bind_avatar(_player)
 	_player.global_transform = (_world.get_node("Spawn") as Marker3D).global_transform
 	_player.velocity = Vector3.ZERO
@@ -784,6 +801,8 @@ func _set_view(view: View) -> void:
 	_shop.visible = view == View.SHOP
 	_waste_screen.visible = view == View.WASTE_STATION
 	_prompt.hide()
+	if is_instance_valid(_purchase_notice) and view != View.WORLD:
+		_purchase_notice.hide()
 	hud.set_reticle_view_active(view == View.WORLD)
 	hud.visible = view in [View.WORLD, View.COMPUTER, View.SHOP, View.MEETING] or (view == View.PHONE and not physical_displays)
 	hud.set_quick_access_input_enabled(view == View.WORLD)
@@ -824,14 +843,17 @@ func _open_phone() -> void:
 			_physical_phone_item = equipped
 		_physical_phone_mesh = _viewmodel.show_phone_ui(_physical_phone_item, _phone_viewport.get_texture())
 		_viewmodel.get_display_camera().fov = 40.0
-		if _phone.get_current_app() == &"scrolltok":
-			_set_scrolltok(true)
 		return
 	_help.complete_help(&"step_01_movement_phone")
 	if not contracts.get_ids_with_status(ContractsState.STATUS_READY).is_empty():
 		_help.show_help(&"step_04_complete_deliver")
 	else:
 		_help.show_help(&"step_02_linkedout_crews")
+
+
+func _on_phone_raised() -> void:
+	if _view == View.PHONE and _phone.get_current_app() == &"scrolltok":
+		_set_scrolltok(true)
 
 
 func _submit_profile() -> void:
@@ -886,6 +908,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_shop(&"d2", "D2")
 		&"shop_ntronix":
 			_open_shop(&"ntronix", "Ntronix")
+		&"shop_product":
+			_buy_display_product(target as WorldInteractable)
 		&"door_startup":
 			_open_office(&"startup")
 		&"door_enterprise":
@@ -988,22 +1012,76 @@ func _restore_stations() -> void:
 			_show_station(target)
 
 
+func _shop_stage() -> StringName:
+	return &"enterprise" if preview_all_shop_items else progression.get_stage()
+
+
+func _label_shop_displays() -> void:
+	var products := {}
+	for shop in [&"d2", &"ntronix"]:
+		for entry in _inventory.get_products(shop, _shop_stage()):
+			products[entry.id] = entry
+	for target: WorldInteractable in get_tree().get_nodes_in_group(&"playtest_shop_product"):
+		if not _world.is_ancestor_of(target):
+			continue
+		var entry: Dictionary = products.get(target.get_meta(&"product_id"), {})
+		if entry.is_empty():
+			target.interaction_enabled = false
+			continue
+		target.prompt_text = "Comprar %s · %d lucas" % [entry.display_name, entry.price]
+		target.set_meta(&"product_name", entry.display_name)
+		var label := target.get_node_or_null("Price") as Label3D
+		if label != null:
+			label.text = "%s\n%d lucas" % [entry.display_name, entry.price]
+
+
 func _open_shop(shop_id: StringName, display_name: String) -> void:
 	_shop_id = shop_id
 	_set_view(View.SHOP)
-	_shop.configure(shop_id, display_name, _inventory.get_products(shop_id, progression.get_stage()))
+	_shop.configure(shop_id, display_name, _inventory.get_products(shop_id, _shop_stage()))
 	_shop.set_assets(_inventory.get_sellable_assets(), economy.get_balance())
 
 
 func _buy_item(item_id: StringName) -> void:
-	var result := _inventory.purchase(_shop_id, item_id, progression.get_stage())
+	var result := _purchase_item(_shop_id, item_id)
 	_shop.show_purchase_result(item_id, result)
-	_audio.play_purchase_result(result == &"")
-	_refresh_quick_inventory()
-	_sync_phone_appearance()
-	if item_id == &"wastestation":
-		_sync_waste_console()
 	_refresh_shop()
+
+
+func _buy_display_product(target: WorldInteractable) -> void:
+	if _view != View.WORLD or not target.can_interact():
+		return
+	var shop: StringName = target.get_meta(&"shop_id")
+	var item_id: StringName = target.get_meta(&"product_id")
+	var result := _purchase_item(shop, item_id)
+	if _purchase_notice_tween != null:
+		_purchase_notice_tween.kill()
+	match result:
+		&"":
+			if target.has_meta(&"d2_stock_unit"):
+				_world.take_d2_unit(target)
+			_purchase_notice.text = "Compraste %s" % target.get_meta(&"product_name")
+		&"insufficient_balance":
+			_purchase_notice.text = "No tienes suficientes lucas"
+		_:
+			_purchase_notice.text = "Producto no disponible"
+	_purchase_notice.modulate.a = 1.0
+	_purchase_notice.show()
+	_purchase_notice_tween = create_tween()
+	_purchase_notice_tween.tween_interval(1.2)
+	_purchase_notice_tween.tween_property(_purchase_notice, ^"modulate:a", 0.0, 0.25)
+	_purchase_notice_tween.tween_callback(_purchase_notice.hide)
+
+
+func _purchase_item(shop: StringName, item_id: StringName) -> StringName:
+	var result := _inventory.purchase(shop, item_id, _shop_stage())
+	_audio.play_purchase_result(result == &"")
+	if result == &"":
+		_refresh_quick_inventory()
+		_sync_phone_appearance()
+		if item_id == &"wastestation":
+			_sync_waste_console()
+	return result
 
 
 func _sell_item(asset_id: StringName) -> void:
@@ -1213,7 +1291,7 @@ func _sync_waste_console() -> void:
 
 
 func _refresh_shop() -> void:
-	_shop.set_products(_inventory.get_products(_shop_id, progression.get_stage()))
+	_shop.set_products(_inventory.get_products(_shop_id, _shop_stage()))
 	_shop.set_assets(_inventory.get_sellable_assets(), economy.get_balance())
 
 
@@ -1244,6 +1322,8 @@ func _configure_stage() -> void:
 
 
 func _on_day_changed(day: int) -> void:
+	if is_instance_valid(_world) and _world.has_method(&"restock_d2"):
+		_world.restock_d2(day)
 	contracts.advance_day(day)
 	contracts.get_clients().recover_day()
 	company.advance_day(day)
