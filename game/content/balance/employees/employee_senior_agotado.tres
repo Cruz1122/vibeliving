@@ -9,6 +9,7 @@ display_name = "Senior agotado"
 level = &"senior"
 work_units_per_hour = 9.0
 productivity = 0.9
+social = 0.6
 discipline = 0.6
 scrolltok_dependency = 0.4
 daily_salary = 550

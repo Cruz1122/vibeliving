@@ -117,7 +117,7 @@ Misma técnica y aspecto que la secuencia final: decorados 3D low poly animados 
 | Señal | `cinematic_started(cinematic_id: StringName)` | Primer fotograma (`&"intro_resignation"`). Desde aquí consume la entrada. |
 | Señal | `beat_changed(beat_index: int)` | Cada subtítulo nuevo. |
 | Señal | `cinematic_finished(cinematic_id: StringName)` | Tras el último subtítulo y el fundido a negro. **R1 oculta la vista y da el control en la casa con −80 lucas** (NAR-004) y registra la escena como vista (#154). |
-| Métodos | `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_model_library(models)`, `get_model_ids()` | Igual que en el final. |
+| Métodos | `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_model_library(models)`, `get_model_ids()` | Igual que en el final. Un toque de Enter o Espacio llama a `skip_beat()`. Mantenerlos `hold_skip_seconds` (1 s) en `intro_resignation` colorea toda la etiqueta de izquierda a derecha y, al completarse, termina el resto de la introducción de una vez. En otra historia el mantener no salta más que el toque. |
 | Consulta | `get_beat_index()`, `get_beat_count()`, `get_subtitle_text()`, `get_current_set()`, `get_current_shot()`, `get_total_duration()` | Para pruebas. |
 
 Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa el último plano):
@@ -143,7 +143,7 @@ Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa
 
 **El exjefe (`former_boss`, NAR-016) solo aparece aquí**: ni el final ni otra escena de `presentation/` lo usan (una prueba lo comprueba). Con los rigs se viste como `INTRO_CAST["former_boss"]` (camisa formal, pantalón de vestir, pelo canoso, zapatos) y la escena le pone una corbata roja; sin ellos, el sustituto es `exec_m2.glb`. BuroSoft es ficticia.
 
-Parámetros provisionales: `line_seconds = 6.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0`, `fit_to_script_duration = true` (10 × 6 + 1 = 61 s, escalado a los 60 s del guion), `allow_advance = true`, `min_seconds_before_advance = 0.6`, `beat_shots`. El saldo inicial (`opening_balance = -80`) es el fijo del GDD (p. 15 y 38).
+Parámetros provisionales: `line_seconds = 6.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0`, `fit_to_script_duration = true` (10 × 6 + 1 = 61 s, escalado a los 60 s del guion), `allow_advance = true`, `min_seconds_before_advance = 0.6`, `hold_skip_seconds = 1.0` (mantener Enter o Espacio colorea toda la etiqueta en 1 s, con las mismas esquinas redondeadas, y salta el resto de la intro; un toque sigue pasando al subtítulo siguiente), `beat_shots`. El saldo inicial (`opening_balance = -80`) es el fijo del GDD (p. 15 y 38).
 
 ## Cuento S04 «Que pase el aserrador» (#184, `aserrador_cinematic.tscn`)
 
