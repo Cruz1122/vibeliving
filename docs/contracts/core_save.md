@@ -185,10 +185,14 @@ Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
 ## Main scene providers
 
 `SessionFlow` registers the economy, vitals, contracts, client relations,
-protagonist attributes, progression, company, inventory, and run milestones.
-`GameSession` registers the clock. These providers agree on the exact sections
-of a playable save. Continue refreshes the phone, HUD, doors, and placed
-stations after all providers restore successfully.
+protagonist attributes, progression, company, inventory, run milestones,
+unexpected events (`events`), El Aserrador unlock rules (`aserrador`), daily
+meetings (`meetings`), scope change requests (`scope_changes`), consumable
+inventory/effects (`consumables`), and Enterprise policies (`policies`).
+`GameSession` registers the clock (`clock`). These providers agree on the exact
+sections of a playable save. Continue refreshes the phone, HUD (including
+active unexpected events), doors, and placed stations after all providers
+restore successfully.
 
 The `milestones` provider stores `profile_submitted`, `completed_help`, and
 `completed_scenes`. The scene array contains unique `StringName` IDs for S01,
@@ -208,3 +212,4 @@ The title hides Continue for finished saves.
 | 2026-11-28 | Initial contract with the implementation of `SaveService` (#111). | #206 | Pending R2, R4, R5 |
 | 2026-11-28 | The real clock is the first provider, and `GameSession` connects the autosave with a deferred connection. | #206 | Pending R2, R4, R5 |
 | 2026-11-28 | The integration of the save (mounting the session, the providers of #207, the menu of #208) belongs to #209. | #206 | Pending R2, R4, R5 |
+| 2026-12-07 | Integrated the remaining R2 gameplay providers (`events`, `aserrador`, `meetings`, `scope_changes`, `consumables`, `policies`) into `SessionFlow`. | Pending | Pending R2, R4, R5 |

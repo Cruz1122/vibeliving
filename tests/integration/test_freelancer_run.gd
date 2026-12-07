@@ -27,6 +27,7 @@ func _run() -> void:
 	_check(intro.is_playing(), "new game plays the intro")
 	intro.cinematic_finished.emit(&"intro_resignation")
 	await process_frame
+	flow.events.from_save({"last_day": 999, "active": []})
 	_check(hud.visible and hud.get_balance() == -80, "new game shows the world and starts at -80")
 
 	var phone: Control = ui.get_node("Phone")
@@ -123,6 +124,7 @@ func _run() -> void:
 	_check(intro.is_playing(), "a new run after the previous one still opens with S01")
 	intro.cinematic_finished.emit(&"intro_resignation")
 	await process_frame
+	flow.events.from_save({"last_day": 999, "active": []})
 	await _interact(app, &"bed")
 	await process_frame
 	_check(flow.session.save_service.get_status() == SaveService.Status.READY, "sleep replaces the corrupt save")
