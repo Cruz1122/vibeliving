@@ -28,5 +28,5 @@ script = ExtResource("2_icon")
 [node name="Time" type="Label" parent="Clock/Row"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 31
 text = "--:--"

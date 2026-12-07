@@ -75,6 +75,7 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
   - **Barra de timing siempre legible:** se supone que la pantalla del computador (#134, monitor de 1600x1000 centrado, con la barra en el dock de abajo) deja la barra de timing entre el 77 % y el 90 % del alto. En la franja `timing_band_top`-`timing_band_bottom` (72 %-94 %, PROVISIONAL R4/R1) los tintes de sueño, estrés y dopamina no pasan de `timing_band_max_alpha` (0,45), el brillo de dopamina se limita y el párpado de abajo nunca entra (solo cae el de arriba). Si cambia el diseño de la pantalla del computador, se mueve la franja.
   - **Elucubración activa** y **estrés alto** ya tenían su efecto (brillo al 100 % y brillo rojo de bordes).
 - Los íconos (cerebro, Zz, rayo, nube, reloj, billete y los de las ranuras) se dibujan por código y son provisionales hasta que exista el arte final.
+- **Sin depender del color (UIX-010, revisado en #178 con capturas en escala de grises):** cada barra se reconoce por su ícono (forma), su nombre y el porcentaje. El peligro se ve sin color: sueño alto oscurece la pantalla y baja los párpados; estrés alto enciende la marca del 70 %, hace latir la barra y los bordes, y al 100 % la barra queda llena con «100%». La polaridad (dopamina y elucubración premian al llenarse; sueño y estrés avisan peligro arriba) se lee por esos efectos: brillo, aurora y brillitos en las buenas; párpados, latido y marca en las de peligro. No se cambió nada del HUD.
 
 ## Configurar sin tocar código
 

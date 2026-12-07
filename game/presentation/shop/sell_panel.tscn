@@ -1,14 +1,8 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/shop/scripts/sell_panel.gd" id="2_panel"]
-[ext_resource type="FontVariation" path="res://game/presentation/menus/assets/fonts/fredoka_bold.tres" id="3_font"]
 [ext_resource type="Shader" path="res://game/presentation/menus/assets/shaders/menu_blur.gdshader" id="4_blur"]
-
-[sub_resource type="Theme" id="menu_fonts"]
-Button/fonts/font = ExtResource("3_font")
-BoldLabel/fonts/font = ExtResource("3_font")
-BrandLabel/fonts/font = ExtResource("3_font")
 
 [sub_resource type="ShaderMaterial" id="blur"]
 resource_local_to_scene = true
@@ -108,7 +102,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme = SubResource("menu_fonts")
 
 [node name="Panel" type="PanelContainer" parent="Center"]
 unique_name_in_owner = true

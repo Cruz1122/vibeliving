@@ -5,6 +5,7 @@ Se asigna en la propiedad **Theme** del nodo raíz `Control` de cada escena de U
 
 - Galería: `res://game/presentation/theme/theme_gallery.tscn` (muestra todos los controles con el tema).
 - Constantes de color para código: `scripts/palette.gd` (`preload`, sin `class_name` ni autoload).
+- Anillo de foco para controles con cajas propias: `scripts/focus_ring.gd` (ver «Un solo estilo de selección»).
 
 ## Controles con estilo
 
@@ -51,4 +52,30 @@ Contraste mínimo comprobado en `tests/test_theme_contrast.gd` (WCAG, ≥ 4,5:1)
 ## Tipografía
 
 - Tamaño base de 24 px (`default_font_size`); botones de 26 px y títulos (`HeaderLabel`) de 40 px. `# PROVISIONAL (R5: tamaño mínimo de texto)`
-- **Fuente:** por ahora se usa la fuente por defecto del motor Godot (incluida en el motor, bajo la licencia del motor). Elegir una fuente propia con licencia abierta (OFL) queda como decisión pendiente; ver [`assets/LICENSES.md`](assets/LICENSES.md).
+- **Una sola familia: Fredoka (OFL)**, la del menú de título (#178). El tema la toma de `menus/assets/fonts/fredoka_variable.ttf` (no se copia): `default_font` es Fredoka de peso 500 y la negrita (`Button`, `BoldLabel`, `HeaderLabel`, `BrandLabel`) es Fredoka de peso 700, la misma de `fredoka_bold.tres`. Las pantallas no ponen su propia fuente: heredan la del tema. Licencia en [`assets/LICENSES.md`](assets/LICENSES.md).
+- **Tamaños compensados (#178).** Medido a 1920x1080: Fredoka 500 queda dentro del 6 % de la fuente anterior (altura de x −6 %, mayúsculas −1 %) y conserva sus tamaños. La negrita de Fredoka 700 dibuja la x un 10 % más baja y las mayúsculas y cifras un 7-8 % más bajas que la negrita anterior (fuente del motor engrosada), y es un 7 % más angosta. Por eso los textos pequeños en negrita suben ×1,1 (`scripts/font_sizes.gd`, `FontSizes.bold(tamaño)`): `BoldLabel` pasa a 26 px, el HUD (porcentaje 20, nombres 29, reloj y saldo 31, ranuras 26 y 29), el precio de la tienda (29), la insignia del tutorial (26), el hablante de los subtítulos y las etiquetas en negrita de las apps del celular (por sus funciones `_label`). Con eso recuperan su tamaño visual y casi su mismo ancho.
+
+## Un solo estilo de selección
+
+El foco es el anillo fino del tema (`Button/focus`): 2 px, sin relleno, sin brillo y sin crecer. Los controles que dibujan sus propias cajas usan `scripts/focus_ring.gd`, que copia ese anillo:
+
+```gdscript
+const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
+button.add_theme_stylebox_override(&"focus", FocusRing.ring(16))          # superficie oscura: FOCUS
+button.add_theme_stylebox_override(&"focus", FocusRing.ring(12, true))    # superficie clara (Crews): tinta OUTLINE
+row.add_theme_stylebox_override(&"focus", FocusRing.inside(normal_box))   # fila que recorta (clip_contents)
+```
+
+Sobre superficies claras (las tarjetas blancas de Crews, la fila amarilla de contratos) el anillo claro no se vería, así que usa la tinta (`OUTLINE`) y se separa 2 px del borde de la tarjeta. Nada de amarillo ni blanco grueso. El campo de texto (`LineEdit`) conserva su borde fino verde al escribir (aprobado el 2/12).
+
+## Excepciones aprobadas
+
+| Dónde | Qué usa | Por qué |
+|---|---|---|
+| Franja pixel de El Aserrador (`sawing/sawing_strip.tscn`) | Fuente pixel Jersey 10 (OFL) | Estilo de arte aprobado de la franja (`sawing/STRIP.md`). |
+| Monitor del computador en el nivel II (`computer/scripts/computer_screen.gd`) | Fuente monoespaciada del sistema | Identidad de la herramienta «desde la terminal» (`docs/contracts/presentation_computer.md`, #141). |
+| Logo «VibeLiving» (`menus/scripts/title_logo.gd`) | Fredoka 700 dibujada por código | Es la misma familia; el logo es arte, no texto de la interfaz. |
+| Letreros 3D de las cinemáticas (`cinematics/scripts/ending_stage.gd`, `Label3D`) | Fuente del motor | Son utilería del mundo 3D (letreros, sellos, logos de marcas ficticias), no interfaz. |
+| «?» del ícono de evento del HUD (`hud/scripts/hud_event_notice.gd`) | Fuente del motor | Es parte de un ícono dibujado; los íconos no se tocan. |
+
+`tests/test_one_style.gd` abre la galería y cada *playground* (y cada app del celular) y falla si un texto no usa Fredoka o si un botón enfocable tiene otro foco, salvo estas excepciones.

@@ -1,7 +1,14 @@
-[gd_resource type="Theme" load_steps=21 format=3]
+[gd_resource type="Theme" load_steps=23 format=3]
+
+[ext_resource type="FontFile" path="res://game/presentation/menus/assets/fonts/fredoka_variable.ttf" id="1_fredoka"]
+
+[sub_resource type="FontVariation" id="regular"]
+base_font = ExtResource("1_fredoka")
+variation_opentype = {2003265652: 500}
 
 [sub_resource type="FontVariation" id="bold"]
-variation_embolden = 0.7
+base_font = ExtResource("1_fredoka")
+variation_opentype = {2003265652: 700}
 
 [sub_resource type="Gradient" id="dopamine_gradient"]
 offsets = PackedFloat32Array(0, 0.2, 0.4, 0.6, 0.8, 1)
@@ -191,6 +198,7 @@ corner_radius_bottom_right = 0
 corner_radius_bottom_left = 0
 
 [resource]
+default_font = SubResource("regular")
 default_font_size = 24
 Button/colors/font_color = Color(1, 1, 1, 1)
 Button/colors/font_hover_color = Color(1, 1, 1, 1)
@@ -237,6 +245,7 @@ ScreenBackground/styles/panel = SubResource("screen_background")
 HudRow/base_type = &"PanelContainer"
 HudRow/styles/panel = SubResource("hud_row")
 BoldLabel/base_type = &"Label"
+BoldLabel/font_sizes/font_size = 26
 BoldLabel/fonts/font = SubResource("bold")
 HeaderLabel/base_type = &"Label"
 HeaderLabel/colors/font_outline_color = Color(0.122, 0.098, 0.165, 1.0)

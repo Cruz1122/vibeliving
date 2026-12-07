@@ -13,6 +13,7 @@ signal negotiate_pressed(id: StringName)
 signal reject_pressed(id: StringName)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
 ## Text of each state. Unknown states are shown as received, with no actions.
 const STATE_TEXT: Dictionary[StringName, String] = {
 	&"pending": "Por responder", &"negotiating": "En negociación",
@@ -205,7 +206,7 @@ func _draw_icon(icon: Control) -> void:
 func _label(text: String, font_size: int, color: Color, bold: bool) -> Label:
 	var label := Label.new()
 	label.theme_type_variation = &"BoldLabel" if bold else &""
-	label.add_theme_font_size_override(&"font_size", font_size)
+	label.add_theme_font_size_override(&"font_size", FontSizes.bold(font_size) if bold else font_size)
 	label.add_theme_color_override(&"font_color", color)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.text = text
