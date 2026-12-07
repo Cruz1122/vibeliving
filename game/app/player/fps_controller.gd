@@ -19,6 +19,14 @@ const MIN_PITCH_LIMIT_DEGREES: float = 0.0
 const MAX_PITCH_LIMIT_DEGREES: float = 89.0
 const DEFAULT_INTERACTION_DISTANCE: float = 2.5
 const DEFAULT_INPUT_ENABLED: bool = true
+## Sprint widens the configured FOV by this factor while the run key is held.
+const RUN_FOV_MULTIPLIER: float = 1.10
+const RUN_FOV_RESPONSE: float = 9.0
+const FOV_SNAP_EPSILON: float = 0.0005
+const STEP_HEIGHT := 0.30
+const STEP_EDGE_INSET := 0.02
+const STEP_CAMERA_MIN_DROP := 0.06
+const STEP_CAMERA_RESPONSE := 18.0
 
 const ACTION_MOVE_LEFT: StringName = &"move_left"
 const ACTION_MOVE_RIGHT: StringName = &"move_right"
@@ -46,6 +54,8 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 @export var key_look_speed: float = DEFAULT_KEYBOARD_LOOK_SPEED
 ## PROVISIONAL pitch limit above/below the horizon (degrees).
 @export_range(MIN_PITCH_LIMIT_DEGREES, MAX_PITCH_LIMIT_DEGREES) var max_pitch_degrees: float = DEFAULT_MAX_PITCH_DEGREES
+## Inverts vertical mouse look (options: Controles > Invertir eje Y).
+@export var invert_look_y: bool = false
 ## PROVISIONAL interaction reach along the camera forward axis (m).
 @export var interaction_distance: float = DEFAULT_INTERACTION_DISTANCE:
 	set(value):
@@ -62,8 +72,15 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 var _focused: WorldInteractable = null
 var _focused_id: StringName = EMPTY_INTERACTABLE_ID
 var _has_focus: bool = false
+## Configured FOV coming from the options; the run multiplier is applied on top.
+var _base_fov: float = 0.0
+var _run_fov_active := false
+var _fov_initialized := false
+var _step_supported := false
 
 @onready var _head: Node3D = $Head
+@onready var _head_height: float = _head.position.y
+@onready var _camera: Camera3D = $Head/Camera3D
 @onready var _interaction_ray: RayCast3D = $Head/Camera3D/InteractionRay
 
 
@@ -72,6 +89,11 @@ func _ready() -> void:
 	_interaction_ray.collide_with_areas = true
 	_interaction_ray.collide_with_bodies = true
 	_interaction_ray.target_position = FORWARD_RAY_DIRECTION * interaction_distance
+	if _base_fov <= 0.0:
+		_base_fov = _camera.fov
+	_camera.fov = _target_field_of_view()
+	_fov_initialized = true
+	floor_snap_length = STEP_HEIGHT
 	_apply_input_enabled()
 
 
@@ -87,14 +109,68 @@ func set_input_enabled(enabled: bool) -> void:
 
 
 func is_running() -> bool:
-	if not input_enabled or not is_on_floor() or not Input.is_action_pressed(&"run"):
+	if not input_enabled or not _is_supported() or not Input.is_action_pressed(&"run"):
 		return false
 	var motion := get_real_velocity()
 	return Vector2(motion.x, motion.z).length() > move_speed * 0.5
 
 
 func set_field_of_view(degrees: float) -> void:
-	($Head/Camera3D as Camera3D).fov = degrees
+	_base_fov = clampf(degrees, 1.0, 179.0)
+	# Options changes happen while the world is paused, so the new base applies
+	# at once; a change mid-run keeps the smooth multiplier approach.
+	if not _run_fov_active and is_instance_valid(_camera):
+		_camera.fov = _target_field_of_view()
+		_fov_initialized = true
+
+
+## Configured FOV without the run multiplier (options value).
+func get_configured_field_of_view() -> float:
+	return _base_fov
+
+
+## Effective camera FOV; after the lerp settles while running it equals
+## `RUN_FOV_MULTIPLIER * get_configured_field_of_view()`.
+func get_field_of_view() -> float:
+	return _camera.fov if is_instance_valid(_camera) else _base_fov
+
+
+## Session-driven run state. Kept separate from `is_running()` so the FOV and
+## the viewmodel share the exact same decision, and so tests can drive it.
+func set_run_fov_active(active: bool) -> void:
+	_run_fov_active = active
+
+
+func is_run_fov_active() -> bool:
+	return _run_fov_active
+
+
+func _target_field_of_view() -> float:
+	return _base_fov * (RUN_FOV_MULTIPLIER if _run_fov_active else 1.0)
+
+
+func _update_fov(delta: float) -> void:
+	if not is_instance_valid(_camera):
+		return
+	if not _fov_initialized:
+		_camera.fov = _target_field_of_view()
+		_fov_initialized = true
+		return
+	var target := _target_field_of_view()
+	var next := lerpf(_camera.fov, target, 1.0 - exp(-RUN_FOV_RESPONSE * maxf(delta, 0.0)))
+	if absf(next - target) <= FOV_SNAP_EPSILON:
+		next = target
+	_camera.fov = next
+
+
+func _process(delta: float) -> void:
+	_update_fov(delta)
+	_head.position.y = lerpf(_head.position.y, _head_height, 1.0 - exp(-STEP_CAMERA_RESPONSE * delta))
+
+
+## Inverts (or restores) the vertical look direction without changing the limits.
+func set_invert_look_y(enabled: bool) -> void:
+	invert_look_y = enabled
 
 
 ## Activates the focused WorldInteractable, as pressing `interact` does.
@@ -134,7 +210,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not is_on_floor():
+	var was_supported := _is_supported()
+	if not was_supported:
 		velocity += get_gravity() * delta
 	var move_input := Vector2.ZERO
 	if input_enabled:
@@ -144,7 +221,7 @@ func _physics_process(delta: float) -> void:
 			ACTION_MOVE_FORWARD,
 			ACTION_MOVE_BACKWARD
 		)
-		if is_on_floor() and Input.is_action_just_pressed(&"jump"):
+		if was_supported and Input.is_action_just_pressed(&"jump"):
 			velocity.y = jump_speed
 		var look_input := Input.get_vector(
 			ACTION_LOOK_LEFT,
@@ -157,11 +234,71 @@ func _physics_process(delta: float) -> void:
 	var speed := run_speed if input_enabled and Input.is_action_pressed(&"run") else move_speed
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
+	var start := global_position
+	var grounded := was_supported and velocity.y <= 0.0
+	if grounded and not move_input.is_zero_approx():
+		_try_step_up(Vector3(velocity.x, 0.0, velocity.z) * delta)
+	var stepped_up := global_position.y > start.y
 	move_and_slide()
-	if not move_input.is_zero_approx() and is_on_floor():
-		var travel := get_position_delta()
+	_step_supported = false
+	if grounded and not is_on_floor():
+		_step_supported = stepped_up or _try_step_down()
+		if _step_supported:
+			velocity.y = 0.0
+	var travel := global_position - start
+	var stepped_down := _step_supported and travel.y < -STEP_CAMERA_MIN_DROP
+	if grounded and is_on_floor() and travel.y < -STEP_CAMERA_MIN_DROP:
+		var floor_normal := get_floor_normal()
+		var slope_travel := -(floor_normal.x * travel.x + floor_normal.z * travel.z) / floor_normal.y
+		stepped_down = travel.y < slope_travel - STEP_CAMERA_MIN_DROP
+	if stepped_up or stepped_down:
+		_head.position.y = clampf(_head.position.y - travel.y, _head_height - STEP_HEIGHT, _head_height + STEP_HEIGHT)
+	if not move_input.is_zero_approx() and _is_supported():
 		walked.emit(Vector2(travel.x, travel.z).length())
 	_update_focus()
+
+
+func _is_supported() -> bool:
+	return is_on_floor() or _step_supported
+
+
+func _try_step_down() -> bool:
+	var query := PhysicsRayQueryParameters3D.create(
+		global_position + Vector3.UP * safe_margin,
+		global_position - Vector3.UP * STEP_HEIGHT,
+		collision_mask,
+		[get_rid()])
+	var surface := get_world_3d().direct_space_state.intersect_ray(query)
+	if surface.is_empty() or Vector3(surface.normal).dot(Vector3.UP) < cos(floor_max_angle):
+		return false
+	# The foot ray finds the next tread. The full body sweep stops at the edge
+	# while the rounded capsule still overlaps the previous tread.
+	var contact := move_and_collide(Vector3.DOWN * STEP_HEIGHT)
+	return contact != null and contact.get_normal().y > 0.0
+
+
+func _try_step_up(motion: Vector3) -> void:
+	var contact := KinematicCollision3D.new()
+	if not test_move(global_transform, motion, contact, safe_margin):
+		return
+	var floor_dot := cos(floor_max_angle)
+	var normal := contact.get_normal()
+	if normal.dot(Vector3.UP) >= floor_dot:
+		return
+	var edge := contact.get_position() - Vector3(normal.x, 0.0, normal.z).normalized() * STEP_EDGE_INSET
+	var probe := Vector3(edge.x, global_position.y + STEP_HEIGHT, edge.z)
+	var query := PhysicsRayQueryParameters3D.create(
+		probe, probe - Vector3.UP * STEP_HEIGHT, collision_mask, [get_rid()])
+	var surface := get_world_3d().direct_space_state.intersect_ray(query)
+	if surface.is_empty() or Vector3(surface.normal).dot(Vector3.UP) < floor_dot:
+		return
+	var rise := Vector3(surface.position).y - global_position.y
+	if rise <= safe_margin:
+		return
+	var lift := Vector3.UP * (rise + 2.0 * safe_margin)
+	if not test_move(global_transform, lift, null, safe_margin) \
+			and not test_move(global_transform.translated(lift), motion, null, safe_margin):
+		global_position += lift
 
 
 ## Yaw on the body, clamped pitch on the head. `amount` is in radians (x = yaw, y = pitch).
@@ -170,7 +307,8 @@ func _rotate_view(amount: Vector2) -> void:
 		return
 	rotate_y(-amount.x)
 	var limit := deg_to_rad(max_pitch_degrees)
-	_head.rotation.x = clampf(_head.rotation.x - amount.y, -limit, limit)
+	var pitch := amount.y if invert_look_y else -amount.y
+	_head.rotation.x = clampf(_head.rotation.x + pitch, -limit, limit)
 
 
 func _update_focus() -> void:

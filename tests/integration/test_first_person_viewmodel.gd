@@ -13,7 +13,7 @@ func _run() -> void:
 	var viewmodel := demo.get_node("PlayerCamera/FirstPersonViewmodel")
 	await process_frame
 	assert(viewmodel != null)
-	var mount := viewmodel.get_node("Display/Viewport/ModelMount")
+	var mount := viewmodel.get_node("Rig/ModelMount")
 	for item in viewmodel.MODELS:
 		if item != &"hands":
 			assert(viewmodel.equip(item))
@@ -117,11 +117,49 @@ func _run() -> void:
 	assert(not viewmodel.equip(&"unknown"))
 	assert(viewmodel.equip(&"potato_chips"))
 	var reopened := mount.get_child(0)
-	assert(not reopened.find_child("bag_seal").visible)
+	# A new packet is a new instance: it starts sealed again.
+	assert(reopened.find_child("bag_seal").visible)
 	var open_bag := reopened.find_child("held_item") as MeshInstance3D
-	assert(is_zero_approx(open_bag.get_blend_shape_value(open_bag.find_blend_shape_by_name(&"seal_pinch"))))
+	assert(is_equal_approx(open_bag.get_blend_shape_value(open_bag.find_blend_shape_by_name(&"seal_pinch")), 1.0))
 	var chips_animation := reopened.find_child("AnimationPlayer") as AnimationPlayer
 	chips_animation.advance(chips_animation.get_animation(&"equip").length + 0.03)
 	assert(viewmodel.use_equipped())
+	assert(chips_animation.current_animation == &"open")
+	chips_animation.advance(chips_animation.get_animation(&"open").length + 0.03)
 	assert(chips_animation.current_animation == &"use")
+	chips_animation.advance(chips_animation.get_animation(&"use").length + 0.03)
+	assert(chips_animation.current_animation == &"idle")
+
+	var thrown: Array[StringName] = []
+	viewmodel.throw_finished.connect(func(item: StringName) -> void: thrown.append(item))
+	assert(viewmodel.play_throw())
+	assert(chips_animation.current_animation == viewmodel.THROW_CLIP)
+	assert(chips_animation.get_animation(viewmodel.THROW_CLIP).length == viewmodel.THROW_LENGTH)
+	var chips_throw := chips_animation.get_animation(viewmodel.THROW_CLIP)
+	chips_animation.advance(chips_throw.length + 0.03)
+	assert(thrown == [&"potato_chips"])
+	assert(not open_bag.visible)
+
+	assert(viewmodel.equip(&"speedmin"))
+	var can := mount.get_child(0)
+	var can_animation := can.find_child("AnimationPlayer") as AnimationPlayer
+	can_animation.advance(can_animation.get_animation(&"equip").length + 0.03)
+	assert(can_animation.current_animation == &"idle")
+	thrown.clear()
+	assert(viewmodel.play_throw())
+	assert(can_animation.current_animation == viewmodel.THROW_CLIP)
+	var can_throw := can_animation.get_animation(viewmodel.THROW_CLIP)
+	can_animation.advance(can_throw.length + 0.03)
+	assert(thrown == [&"speedmin"])
+	var can_held := can.find_child("held_item") as Node3D
+	assert(not can_held.visible)
+	assert(viewmodel.equip(&"hands"))
+	# Stop the foley players and process-driven sync before quitting; an active
+	# AudioStreamPlayback keeps its stream alive past the SceneTree shutdown and
+	# the headless runner reports it as a leaked resource. Give the audio server
+	# one mix tick to release the playbacks.
+	viewmodel.set_process(false)
+	(viewmodel.get_node("Foley") as Node).reset()
+	demo.queue_free()
+	await create_timer(0.25).timeout
 	quit()

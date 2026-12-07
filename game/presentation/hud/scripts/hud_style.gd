@@ -15,9 +15,9 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
 ## Size of the percentage drawn inside each bar.
 @export_range(10, 40, 1) var percent_font_size: int = 18
-## Turns off every moving effect (dopamine iridescence, aurora flow, waves, chromatic
-## aberration, stress pulse, eyelids, dopamine flash at 100 %, rumination shine,
-## sparkles, spinning models).
+## Turns off every moving effect (dopamine iridescence, aurora flow, waves,
+## stress pulse, eyelids, dopamine flash at 100 %, rumination shine, sparkles,
+## spinning models).
 ## Still tints and glows stay, so the information is still shown.
 @export var reduce_motion: bool = false
 ## Kept for R2/R5 (danger level of sleep and stress). It changes nothing on screen: the
@@ -38,7 +38,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export var debt_color: Color = Palette.TEXT_MUTED
 ## Texts of the 04:00 notice; {time} is the hour received. # PROVISIONAL (R5: notice texts)
 @export var lock_notice_title: String = "Son las {time}: se acabó el día"
-@export var lock_notice_body: String = "El reloj se detuvo. Duerme para continuar."
+@export var lock_notice_body: String = "Puedes seguir trabajando, pero el reloj no avanza. Duerme para empezar otro día."
 ## Seconds of the notice fade-in (0 = instant). # PROVISIONAL (R5: notice animation)
 @export_range(0.0, 2.0, 0.05) var lock_notice_fade: float = 0.25
 
@@ -97,10 +97,6 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 1.0, 0.01) var dopamine_aura_alpha: float = 0.7
 ## Turns per second of the aurora flowing around the border.
 @export_range(0.0, 1.0, 0.005) var dopamine_aura_speed: float = 0.05
-## Extra color saturation of the world behind the HUD (at 100 %).
-@export_range(0.0, 2.0, 0.05) var dopamine_saturation_boost: float = 0.45
-## Red/blue split toward the edges, in pixels (at 100 %). 0 disables it.
-@export_range(0.0, 20.0, 0.5) var dopamine_chromatic_px: float = 4.0
 ## Number of soft wave crests rolling around the screen border (0 disables them).
 @export_range(0.0, 8.0, 0.5) var dopamine_wave_count: float = 3.0
 ## Laps per second of the waves when the effect starts and at 100 %.

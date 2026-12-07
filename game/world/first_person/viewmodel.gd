@@ -1,7 +1,12 @@
 extends CanvasLayer
-## Attach to the player Camera3D. The separate depth buffer keeps hands out of world geometry.
+## Attach to the player Camera3D. The hands and held items render in the world
+## pass, so world lights and shadows reach them like any other mesh. `Rig`
+## follows the host camera every frame; its `Camera` never renders and only
+## defines the viewmodel projection for the phone focus mask and screen picking.
 
 signal action_finished(item: StringName)
+## Emitted when the throw animation of an empty consumable ends.
+signal throw_finished(item: StringName)
 
 const MODELS := {
 	&"hands": preload("res://game/world/first_person/models/hands.glb"),
@@ -19,13 +24,43 @@ const MODELS := {
 ## Time range of the matching poses at Blender frames 14 and 19, at 24 fps.
 const HOLD_START := 13.0 / 24.0
 const HOLD_END := 18.0 / 24.0
+## Code-built throw: wind-up, release, follow-through and settle.
+const THROW_LENGTH := 0.88
+const THROW_RELEASE := 0.33
+const THROW_KEYS: Array[float] = [0.0, 0.20, THROW_RELEASE, 0.46, THROW_LENGTH]
+## Instance-local library. Imported libraries are shared, so adding the clip to
+## the default one would leak it into every other instance of the model.
+const THROW_LIBRARY := &"throw"
+const THROW_CLIP := &"throw/throw"
+## Viewmodel materials squeeze their clip depth toward the near plane: any
+## distance lands closer than near / (1 - DEPTH_SCALE), about 7 cm, so a wall the
+## 0.35 m player capsule touches cannot cut through the hands.
+const DEPTH_SCALE := 0.3
+## Run cycle: 12 segments keep the wrist curves smooth at any refresh rate.
+## The loop seam repeats the first key so both value and slope are continuous.
+const RUN_LENGTH := 0.58
+const RUN_SEGMENTS := 12
+const RUN_SWING := 0.056
+const RUN_LIFT := 0.012
+const RUN_ALTERNATING_LIFT := 0.008
+const RUN_SWAY := 0.010
+const RUN_ROLL := 0.16
+const RUN_ENTER_FADE := 0.18
+const RUN_EXIT_FADE := 0.20
+## Critically damped-ish spring for the hand/item mount: no snap on a run toggle.
+const BOB_STIFFNESS := 120.0
+const BOB_DAMPING := 18.0
+const BOB_ITEM := Vector3(0.006, 0.007, 0.0)
+const BOB_HANDS := Vector3(0.0035, 0.0042, 0.0)
 
 @export var long_sleeves := false:
 	set(value):
 		long_sleeves = value
 		_apply_sleeves()
 
-@onready var _mount: Node3D = $Display/Viewport/ModelMount
+@onready var _rig: Node3D = $Rig
+@onready var _camera: Camera3D = $Rig/Camera
+@onready var _mount: Node3D = $Rig/ModelMount
 @onready var _feed := $ScrollTok
 @onready var _foley := $Foley
 @onready var _focus_mask: ColorRect = $PhoneFocusMask
@@ -40,9 +75,25 @@ var _use_on_equip := false
 var _phone_ui := false
 var _running := false
 var _run_phase := 0.0
+var _throwing := false
+var _released_item: Node3D
+var _release_pose := Transform3D.IDENTITY
+var _release_velocity := Vector3.ZERO
+var _bob_offset := Vector3.ZERO
+var _bob_velocity := Vector3.ZERO
+## Where the phone focus would put the eye, in rig space. The eye is the host
+## camera and cannot move, so the mount moves by the inverse instead.
+var _focus_pose := Transform3D.IDENTITY
+var _projected_fov := 0.0
+var _projections: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
 
 
 func _ready() -> void:
+	# Run after the player controller so the rig copies this frame's camera pose.
+	process_priority = 100
+	visibility_changed.connect(_sync_rig_visibility)
+	_sync_rig_visibility()
+	_follow_host()
 	equip(&"hands")
 
 
@@ -52,6 +103,8 @@ func equip(item_id: StringName) -> bool:
 	_holding = false
 	_phone_ui = false
 	_use_on_equip = false
+	_throwing = false
+	_released_item = null
 	_foley.reset()
 	_feed.close_feed()
 	if is_instance_valid(_model):
@@ -63,7 +116,11 @@ func equip(item_id: StringName) -> bool:
 	_mount.add_child(_model)
 	_apply_sleeves()
 	if _item == &"potato_chips":
+		# Every packet is a new instance: it starts sealed even if the previous
+		# one was already open.
+		_chips_open = false
 		_apply_bag_state()
+	_project_model()
 	_animation = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _item == &"hands":
 		_prepare_run()
@@ -91,10 +148,12 @@ func show_phone_ui(item: StringName, texture: Texture2D) -> MeshInstance3D:
 	_animation.play(&"phone_read")
 	_animation.advance(0.0)
 	var screen := _model.find_child("phone_screen", true, false) as MeshInstance3D
+	# The display is a UI texture, not a lit surface: unshaded keeps it readable
+	# at night. The body and the hands still take the world light.
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_texture = texture
-	screen.material_override = material
+	screen.material_override = _projected(_with_projection(material))
 	show()
 	return screen
 
@@ -112,18 +171,23 @@ func set_phone_focus(screen: MeshInstance3D, amount: float, reduce_motion: bool)
 	var camera := get_display_camera()
 	_focus_mask.visible = is_instance_valid(screen) and amount > 0.0
 	if not _focus_mask.visible:
-		camera.transform = Transform3D.IDENTITY
+		_focus_pose = Transform3D.IDENTITY
+		_place_mount()
 		return
 
+	# Rig-space pose of the screen as the unfocused mount holds it, so the
+	# focus never feeds back into its own target.
+	var held := _bob_transform() * _mount.global_transform.affine_inverse() * screen.global_transform
 	var face := screen.get_aabb()
-	var center := screen.global_transform * face.get_center()
-	var basis := screen.global_basis.orthonormalized()
-	var height := (screen.global_basis.y * face.size.y).length()
+	var basis := held.basis.orthonormalized()
+	var height := (held.basis.y * face.size.y).length()
 	var distance := height / (2.0 * tan(deg_to_rad(camera.fov * 0.5)) * 1.015)
-	var focused := Transform3D(basis, center + basis.z * distance)
+	var focused := Transform3D(basis, held * face.get_center() + basis.z * distance)
 	var zoom := (1.0 if amount >= 0.9 else 0.0) if reduce_motion else amount
-	camera.transform = Transform3D.IDENTITY.interpolate_with(focused, zoom)
+	_focus_pose = Transform3D.IDENTITY.interpolate_with(focused, zoom)
+	_place_mount()
 
+	var center := screen.global_transform * face.get_center()
 	var viewport_size := camera.get_viewport().get_visible_rect().size
 	var aperture := Rect2(camera.unproject_position(center), Vector2.ZERO)
 	for x in [face.position.x, face.end.x]:
@@ -194,12 +258,19 @@ func _prepare_phone_tap() -> void:
 	_animation.add_animation_library(&"touch", library)
 
 
+## Viewmodel projection: same pose as the host camera, its own FOV. Writing its
+## `fov` reaches every viewmodel material on the next frame.
 func get_display_camera() -> Camera3D:
-	return $Display/Viewport/Camera
+	return $Rig/Camera
 
 
 func get_equipped_item() -> StringName:
 	return _item
+
+
+## True while the empty consumable throw clip is playing.
+func is_throwing() -> bool:
+	return _throwing
 
 
 func set_running(running: bool) -> void:
@@ -209,7 +280,7 @@ func set_running(running: bool) -> void:
 func _prepare_run() -> void:
 	var idle := _animation.get_animation(&"idle")
 	var run := Animation.new()
-	run.length = 0.54
+	run.length = RUN_LENGTH
 	run.loop_mode = Animation.LOOP_LINEAR
 	for track in idle.get_track_count():
 		var path := idle.track_get_path(track)
@@ -223,32 +294,213 @@ func _prepare_run() -> void:
 		run.track_set_path(target, path)
 		run.track_set_interpolation_type(target, Animation.INTERPOLATION_CUBIC)
 		var side := -1.0 if joint.contains("left_wrist") else 1.0
-		for key in 9:
-			var time := key * run.length / 8.0
-			var stride := sin(TAU * key / 8.0) * side
+		for key in RUN_SEGMENTS + 1:
+			var time := key * run.length / RUN_SEGMENTS
+			var phase := TAU * key / RUN_SEGMENTS
+			var stride := sin(phase) * side
+			var lift := cos(phase * 2.0)
+			var ease := signf(stride) * pow(absf(stride), 0.85)
 			if kind == Animation.TYPE_POSITION_3D:
 				var rest := idle.position_track_interpolate(track, 0.045)
-				run.position_track_insert_key(target, time, rest + Vector3(-side * 0.025, 0.038 + stride * 0.036, -stride * 0.064))
+				# Forward/back swing, an alternating lift plus a small shared
+				# double-frequency bob, and lateral drift read as a run instead of
+				# a metronome. The alternating term is what makes one hand lead.
+				var offset := Vector3(
+					-side * RUN_SWAY * (0.55 + 0.45 * cos(phase)),
+					RUN_LIFT * (0.30 + 0.35 * lift + 0.35 * absf(stride)) + stride * RUN_ALTERNATING_LIFT,
+					-ease * RUN_SWING)
+				run.position_track_insert_key(target, time, rest + offset)
 			else:
 				var rest := idle.rotation_track_interpolate(track, 0.045)
-				run.rotation_track_insert_key(target, time, rest * Quaternion.from_euler(Vector3(stride * 0.23, 0, -side * 0.09)))
+				var roll := -side * (0.05 + 0.11 * absf(stride))
+				var swing := Quaternion.from_euler(Vector3(ease * RUN_ROLL, -side * 0.04, roll))
+				run.rotation_track_insert_key(target, time, rest * swing)
 	var library := AnimationLibrary.new()
 	library.add_animation(&"run", run)
 	_animation.add_animation_library(&"locomotion", library)
 
 
+## Builds the throw clip from the idle pose and caches it on the item's player.
+## Imported models have no throw clip, so it is synthesized like the run loop.
+func _prepare_throw() -> void:
+	if _animation.has_animation(THROW_CLIP):
+		return
+	var idle := _animation.get_animation(&"idle")
+	if idle == null:
+		return
+	var throw := Animation.new()
+	throw.length = THROW_LENGTH
+	var left_hand := _item == &"potato_chips"
+	var side := -1.0 if left_hand else 1.0
+	for track in idle.get_track_count():
+		var path := idle.track_get_path(track)
+		var joint := String(path)
+		# Idle also carries tracks for descendants of the wrist (bag seal,
+		# chip). Only the hand root is a throw track.
+		if not (joint.ends_with("left_wrist") or joint.ends_with("right_wrist")):
+			continue
+		var kind := idle.track_get_type(track)
+		if kind not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]:
+			continue
+		var throwing := joint.ends_with("left_wrist") == left_hand
+		var target := throw.add_track(kind)
+		throw.track_set_path(target, path)
+		throw.track_set_interpolation_type(target, Animation.INTERPOLATION_CUBIC)
+		for index in THROW_KEYS.size():
+			var time := THROW_KEYS[index]
+			if kind == Animation.TYPE_POSITION_3D:
+				var rest := idle.position_track_interpolate(track, 0.045)
+				var offset := _throw_offset(index, throwing)
+				offset.x *= side
+				throw.position_track_insert_key(target, time, rest + offset)
+			else:
+				var rest := idle.rotation_track_interpolate(track, 0.045)
+				var tilt := _throw_tilt(index, throwing)
+				tilt.y *= side
+				tilt.z *= side
+				throw.rotation_track_insert_key(target, time, rest * Quaternion.from_euler(tilt))
+	var library := AnimationLibrary.new()
+	library.add_animation(&"throw", throw)
+	_animation.add_animation_library(THROW_LIBRARY, library)
+
+
+## Hand offset at key [param index]: 0 rest, 1 wind-up, 2 release, 3 follow, 4 settle.
+func _throw_offset(index: int, throwing: bool) -> Vector3:
+	var arm: Array[Vector3] = [
+		Vector3.ZERO, Vector3(0.075, 0.04, 0.10), Vector3(-0.055, 0.055, -0.17),
+		Vector3(-0.07, -0.06, -0.15), Vector3(0, -0.20, 0.03),
+	]
+	var support: Array[Vector3] = [
+		Vector3.ZERO, Vector3(0.04, -0.02, 0.025), Vector3(0.03, -0.08, 0.04),
+		Vector3(0.02, -0.10, 0.04), Vector3(0, -0.20, 0.03),
+	]
+	return arm[index] if throwing else support[index]
+
+
+func _throw_tilt(index: int, throwing: bool) -> Vector3:
+	var arm: Array[Vector3] = [
+		Vector3.ZERO, Vector3(0.30, 0.12, 0.20), Vector3(-0.30, -0.08, -0.20),
+		Vector3(-0.43, -0.12, -0.25), Vector3(-0.08, 0, 0),
+	]
+	var support: Array[Vector3] = [
+		Vector3.ZERO, Vector3(0.10, 0, 0), Vector3(-0.12, 0, 0), Vector3.ZERO, Vector3.ZERO,
+	]
+	return arm[index] if throwing else support[index]
+
+
+func _update_throw() -> void:
+	var flight_time := _animation.current_animation_position - THROW_RELEASE
+	if flight_time < 0.0:
+		return
+	var side := -1.0 if _item == &"potato_chips" else 1.0
+	if _released_item == null:
+		_released_item = _model.find_child("held_item", true, false) as Node3D
+		if _released_item == null:
+			return
+		_release_pose = _released_item.global_transform
+		_release_velocity = _rig.global_basis * Vector3(-side * 0.65, 0.65, -2.6)
+		_released_item.top_level = true
+	# Keep the item in world space during the follow-through. It leaves with
+	# the model when the session finishes or interrupts the throw.
+	var spin := Basis(Vector3(1.0, side, 0.45).normalized(), 10.0 * flight_time)
+	var movement := _release_velocity * flight_time + Vector3.DOWN * (5.0 * flight_time * flight_time)
+	_released_item.global_transform = Transform3D(_release_pose.basis * spin, _release_pose.origin + movement)
+
+
 func _update_run(delta: float) -> void:
 	var animation := _animation.current_animation
-	var offset := Vector3.ZERO
 	if _item == &"hands":
 		if _running and animation == &"idle":
-			_animation.play(&"locomotion/run", 0.14)
+			_run_phase = 0.0
+			_animation.play(&"locomotion/run", RUN_ENTER_FADE)
 		elif not _running and animation == &"locomotion/run":
-			_animation.play(&"idle", 0.16)
-	elif _running and animation == &"idle" and not _phone_ui:
-		_run_phase = fposmod(_run_phase + delta * TAU / 0.54, TAU)
-		offset = Vector3(sin(_run_phase) * 0.011, -cos(2.0 * _run_phase) * 0.010, 0)
-	_mount.position = _mount.position.lerp(offset, 1.0 - exp(-15.0 * delta))
+			_animation.play(&"idle", RUN_EXIT_FADE)
+	var target := Vector3.ZERO
+	if _running and not _phone_ui and animation in [&"idle", &"locomotion/run"]:
+		_run_phase = fposmod(_run_phase + delta * TAU / RUN_LENGTH, TAU)
+		var amplitude := BOB_HANDS if _item == &"hands" else BOB_ITEM
+		target = Vector3(sin(_run_phase) * amplitude.x, -cos(2.0 * _run_phase) * amplitude.y, 0.0)
+	# A damped spring replaces the direct lerp: a run toggle cannot produce a
+	# single-frame jump and the settle has a natural little overshoot. The step
+	# is clamped so a loading spike cannot make the explicit spring explode.
+	var step := minf(delta, 0.05)
+	_bob_velocity += (target - _bob_offset) * BOB_STIFFNESS * step
+	_bob_velocity *= exp(-BOB_DAMPING * step)
+	_bob_offset += _bob_velocity * step
+	_place_mount()
+
+
+## Copies the host camera pose. The rig is a Node3D under a CanvasLayer, so its
+## transform is already global and does not inherit the camera by itself.
+func _follow_host() -> void:
+	var host := get_parent() as Node3D
+	if host != null and host.is_inside_tree():
+		_rig.global_transform = host.global_transform.orthonormalized()
+
+
+## CanvasLayer visibility does not reach 3D children: hidden hands must leave
+## the world pass too.
+func _sync_rig_visibility() -> void:
+	_rig.visible = visible
+
+
+func _bob_transform() -> Transform3D:
+	return Transform3D(Basis.IDENTITY, _bob_offset)
+
+
+func _place_mount() -> void:
+	_mount.transform = _focus_pose.affine_inverse() * _bob_transform()
+
+
+## Gives every surface of the equipped model the viewmodel projection, and keeps
+## the hands out of the world shadow map: their pose is framed for the viewmodel
+## FOV, so a cast shadow would not match where they are drawn.
+func _project_model() -> void:
+	if not is_instance_valid(_model):
+		return
+	_projected_fov = _camera.fov
+	for geometry: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
+		geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if geometry.material_override != null:
+			geometry.material_override = _projected(geometry.material_override)
+		var mesh := geometry as MeshInstance3D
+		if mesh == null or mesh.mesh == null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.get_surface_override_material(surface)
+			if material == null:
+				material = mesh.mesh.surface_get_material(surface)
+			if material != null:
+				mesh.set_surface_override_material(surface, _projected(material))
+
+
+## Imported materials are shared with every other instance of the model, so
+## they get a projected copy. The copy is cached on the viewmodel: re-equipping
+## reuses it, and it outlives the freed model node, whose render instance would
+## otherwise briefly point at a freed material (headless renderer error).
+func _projected(material: Material) -> Material:
+	var shader := material as ShaderMaterial
+	if shader != null:
+		# Custom viewmodel shaders declare the same two uniforms.
+		shader.set_shader_parameter(&"fov_override", _camera.fov)
+		shader.set_shader_parameter(&"z_clip_scale", DEPTH_SCALE)
+		return material
+	var base := material as BaseMaterial3D
+	if base == null:
+		return material
+	if not base.use_fov_override:
+		if not _projections.has(base):
+			_projections[base] = _with_projection(base.duplicate() as BaseMaterial3D)
+		base = _projections[base]
+	base.fov_override = _camera.fov
+	return base
+
+
+func _with_projection(material: BaseMaterial3D) -> BaseMaterial3D:
+	material.use_fov_override = true
+	material.use_z_clip_scale = true
+	material.z_clip_scale = DEPTH_SCALE
+	return material
 
 
 func reset_chips_bag() -> void:
@@ -293,6 +545,25 @@ func scroll_phone(forward: bool = true) -> bool:
 	return true
 
 
+## Plays the throw of an empty consumable packet or can. The owner removes the
+## inventory instance when [signal throw_finished] arrives, so the count does
+## not drop while the animation is still visible.
+func play_throw() -> bool:
+	if not is_instance_valid(_animation) or _throwing:
+		return false
+	if _item not in [&"potato_chips", &"speedmin"]:
+		return false
+	_holding = false
+	_throwing = true
+	_feed.close_feed()
+	_prepare_throw()
+	if not _animation.has_animation(THROW_CLIP):
+		_throwing = false
+		return false
+	_animation.play(THROW_CLIP, 0.05)
+	return true
+
+
 func release_use() -> void:
 	if not _holding:
 		return
@@ -311,7 +582,12 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_animation):
 		return
+	_follow_host()
+	if _camera.fov != _projected_fov:
+		_project_model()
 	_update_run(delta)
+	if _throwing:
+		_update_throw()
 	if _animation.current_animation == &"phone_scroll" and not _phone_ui:
 		var progress := _animation.current_animation_position / _animation.current_animation_length
 		if _animation.get_playing_speed() < 0.0:
@@ -345,12 +621,20 @@ func _apply_bag_state() -> void:
 
 
 func _on_animation_finished(animation_name: StringName) -> void:
-	if animation_name == &"open":
+	if animation_name == THROW_CLIP:
+		var held_item := _model.find_child("held_item", true, false) as Node3D
+		if held_item != null:
+			held_item.hide()
+		_throwing = false
+		throw_finished.emit(_item)
+	elif animation_name == &"open":
 		_chips_open = true
 		_apply_bag_state()
 		_animation.play(&"use", 0.06)
 	elif animation_name == &"use" and _item.begins_with("phone_"):
 		_feed.open_on(_model.find_child("phone_screen", true, false))
+		# The feed swaps in its own screen shader.
+		_project_model()
 		_animation.play(&"phone_read", 0.08)
 	elif animation_name in [&"phone_scroll", &"touch/swipe", &"touch/tap"]:
 		if not _phone_ui:

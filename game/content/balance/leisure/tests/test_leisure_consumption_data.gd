@@ -169,6 +169,7 @@ func _test_phones(phones: Array[PhoneTierData], shop_by_id: Dictionary) -> void:
 	var expected_prices: Array[int] = [0, 800, 4000]
 	var expected_factors: Array[float] = [1.0, 1.5, 2.0]
 	var expected_shop_ids: Array[StringName] = [&"", &"celular_nivel_2", &"celular_nivel_3"]
+	var expected_appearances: Array[String] = ["phone_tier1", "phone_tier2", "phone_tier3"]
 	var actual_prices: Array[int] = []
 	var actual_factors: Array[float] = []
 
@@ -182,6 +183,7 @@ func _test_phones(phones: Array[PhoneTierData], shop_by_id: Dictionary) -> void:
 		actual_factors.append(phone.dopamine_factor)
 		_check(is_equal_approx(phone.dopamine_factor, expected_factors[idx]), "phone level %d dopamine_factor matches OQ-31" % lvl)
 		_check(phone.shop_item_id == expected_shop_ids[idx], "phone level %d shop_item_id matches catalog" % lvl)
+		_check(phone.unlocked_features.has(expected_appearances[idx]), "phone level %d unlocks appearance %s" % [lvl, expected_appearances[idx]])
 
 		if lvl >= 2:
 			_check(not phone.unlocked_features.is_empty(), "phone level %d defines non-empty unlocked_features (APP-011)" % lvl)
@@ -212,13 +214,9 @@ func _test_vapers(vapers: Array[VaperTierData], shop_by_id: Dictionary) -> void:
 		_check(vaper.price > 0, "vaper price > 0: %s" % vaper.id)
 		_check(VaperTierData.VALID_STAGES.has(vaper.min_stage), "vaper min_stage is valid: %s" % vaper.id)
 		_check(vaper.effect_duration_game_minutes > 0.0, "vaper has positive effect duration: %s" % vaper.id)
-		var has_effect: bool = (
-			not is_zero_approx(vaper.dopamine_delta)
-			or not is_zero_approx(vaper.stress_delta)
-			or not is_zero_approx(vaper.rumination_delta)
-		)
-		_check(has_effect, "vaper defines non-zero simulated effects: %s" % vaper.id)
 		_check(vaper.dopamine_delta > 0.0, "vaper raises dopamine (WEL-016): %s" % vaper.id)
+		_check(is_zero_approx(vaper.stress_delta), "vaper leaves stress unchanged (WEL-016): %s" % vaper.id)
+		_check(is_zero_approx(vaper.rumination_delta), "vaper leaves rumination unchanged (WEL-016): %s" % vaper.id)
 		_check(not by_level.has(vaper.level), "vaper level is unique: %d" % vaper.level)
 		by_level[vaper.level] = vaper
 
@@ -249,7 +247,7 @@ func _test_vapers(vapers: Array[VaperTierData], shop_by_id: Dictionary) -> void:
 
 
 func _test_consumables(consumables: Array[ConsumableEffectData], shop_by_id: Dictionary) -> void:
-	_check(consumables.size() == 3, "expected 3 consumables, got %d" % consumables.size())
+	_check(consumables.size() == 2, "expected 2 consumables (papas and speedmin), got %d" % consumables.size())
 	var by_shop_id: Dictionary = {}
 	var seen_ids: Dictionary = {}
 
@@ -263,18 +261,22 @@ func _test_consumables(consumables: Array[ConsumableEffectData], shop_by_id: Dic
 		_check(not item.display_name.strip_edges().is_empty(), "consumable display_name is non-empty: %s" % item.id)
 		_check(item.price > 0, "consumable price > 0: %s" % item.id)
 		_check(item.duration_game_minutes > 0.0, "consumable defines positive duration_game_minutes: %s" % item.id)
-		var has_effect: bool = (
-			not is_zero_approx(item.dopamine_delta)
-			or not is_zero_approx(item.sleep_delta)
-			or not is_zero_approx(item.stress_delta)
-			or not is_zero_approx(item.rumination_delta)
+		_check(
+			item.work_multiplier >= ConsumableEffectData.MIN_WORK_MULTIPLIER
+			and item.work_multiplier <= ConsumableEffectData.MAX_WORK_MULTIPLIER,
+			"consumable work_multiplier is positive and bounded: %s" % item.id
 		)
-		_check(has_effect, "consumable defines at least one non-zero bar effect: %s" % item.id)
+		_check(item.work_multiplier > 1.0, "consumable boosts work per hit (OQ-30): %s" % item.id)
 		_check(not item.description.strip_edges().is_empty(), "consumable description is non-empty: %s" % item.id)
 		_check_text_compliance(item.description, "consumable %s description" % item.id)
 
-	var expected_order: Array[StringName] = [&"papas", &"speedmin", &"human"]
-	var expected_prices: Array[int] = [15, 40, 60]
+	_check(not by_shop_id.has(&"human"), "retired Human consumable is absent from leisure consumables")
+
+	var expected_order: Array[StringName] = [&"papas", &"speedmin"]
+	var expected_prices: Array[int] = [15, 40]
+	var expected_work_multipliers: Array[float] = [1.1, 1.25]
+	var expected_end_stress: Array[float] = [0.0, 10.0]
+	var expected_durations: Array[float] = [120.0, 120.0]
 	var actual_prices: Array[int] = []
 
 	for idx: int in range(expected_order.size()):
@@ -285,13 +287,16 @@ func _test_consumables(consumables: Array[ConsumableEffectData], shop_by_id: Dic
 		var consumable: ConsumableEffectData = by_shop_id[shop_id]
 		actual_prices.append(consumable.price)
 		_check(consumable.price == expected_prices[idx], "consumable %s price matches baseline (%d)" % [shop_id, expected_prices[idx]])
+		_check(is_equal_approx(consumable.work_multiplier, expected_work_multipliers[idx]), "consumable %s work_multiplier matches OQ-30" % shop_id)
+		_check(is_equal_approx(consumable.end_stress_delta, expected_end_stress[idx]), "consumable %s end_stress_delta matches OQ-30" % shop_id)
+		_check(is_equal_approx(consumable.duration_game_minutes, expected_durations[idx]), "consumable %s duration matches OQ-30" % shop_id)
 		_check(shop_by_id.has(shop_id), "D2 shop item exists in #146 catalog: %s" % shop_id)
 		if shop_by_id.has(shop_id):
 			var shop_item: ShopItemData = shop_by_id[shop_id]
 			_check(shop_item.shop_id == &"d2", "D2 consumable shop_id is d2: %s" % shop_id)
 			_check(consumable.price == shop_item.price, "consumable %s price matches #146 d2_%s.tres" % [shop_id, shop_id])
 
-	_check(actual_prices == expected_prices, "consumable prices are [15, 40, 60], got %s" % str(actual_prices))
+	_check(actual_prices == expected_prices, "consumable prices are [15, 40], got %s" % str(actual_prices))
 
 
 func _test_streak_config(streak_configs: Array[StreakConfigData]) -> void:
@@ -326,6 +331,10 @@ func _test_vendors(vendors: Array[VendorDialogueData]) -> void:
 
 	_check(by_shop.has(&"d2"), "D2 vendor dialogue exists")
 	_check(by_shop.has(&"ntronix"), "Ntronix vendor dialogue exists")
+	if by_shop.has(&"d2"):
+		var d2_vendor: VendorDialogueData = by_shop[&"d2"]
+		for line: String in d2_vendor.greetings:
+			_check(not line.to_lower().contains("human"), "D2 vendor greeting does not mention retired Human item")
 
 
 func _check_dialogue_bank(lines: PackedStringArray, label: String) -> void:

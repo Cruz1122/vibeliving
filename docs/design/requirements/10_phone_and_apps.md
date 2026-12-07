@@ -1,6 +1,6 @@
 # Phone and applications (APP)
 
-This file lists the requirements for the phone and its four applications. See [the README](README.md) for field meanings.
+This file lists the requirements for the phone and its applications. See [the README](README.md) for field meanings.
 
 ### APP-001 Opening the phone
 
@@ -13,15 +13,19 @@ This file lists the requirements for the phone and its four applications. See [t
 
 - Status: Confirmed
 - Source: §3.4, Figura 13, §4.4, Tabla 8
-- Description: The phone shows the time and four applications: Crews, LinkedOut, ScrollTok, and Stopify. Each application has a limited function and works independently of the others. The phone has parody icons and simple navigation.
+- Description: The phone shows the time and five applications: Mensajes (Chateo), Crews, LinkedOut, ScrollTok, and Stopify. Each application has a limited function and works independently of the others. The phone has parody icons and simple navigation.
 - Acceptance: The home screen shows the clock and four icons, and each icon opens its application.
 
 ### APP-003 Time runs while the phone is open
 
 - Status: Confirmed
 - Source: §2.3.1
-- Description: The world clock keeps running while the player uses the phone. Only the explicit pause stops it.
+- Description: The world clock keeps running while the player uses the phone. It stops during explicit pause and at the [04:00 limit](07_time_and_save.md#tim-004-the-0400-limit).
 - Acceptance: One real minute in LinkedOut advances the world clock as much as one real minute of exploration.
+
+## Mensajes (Chateo)
+
+Phone offers appear as cards in client conversations. On day 1, the tutorial client sends the first offer through Mensajes before the player hires employees. See [CON-007](03_contracts.md#con-007-offer-channels-and-conditions).
 
 ## Crews
 
@@ -29,9 +33,9 @@ This file lists the requirements for the phone and its four applications. See [t
 
 - Status: Confirmed
 - Source: §2.3, §2.8, §3.2.1, §3.4, Tabla 30
-- Description: Crews shows messages and alerts about the team, the contracts, and the deadlines. It is the communication channel for contract offers, warnings of contracts that are about to expire, and meetings. The first offer of the tutorial arrives through Crews from the client, with no employees hired.
-- Acceptance: A contract that is close to its deadline produces a Crews alert, and the tutorial offer appears in Crews on day 1.
-- Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The contracts screen and the personnel screen are views inside Crews. Provisional.
+- Description: Crews shows messages and alerts about the team, the contracts, and the deadlines. It carries deadline warnings and meetings.
+- Acceptance: A contract close to its deadline produces a Crews alert.
+- Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The contracts screen and the personnel screen are views inside Crews.
 
 ### APP-005 Each Crews notification raises stress
 
@@ -71,7 +75,7 @@ This file lists the requirements for the phone and its four applications. See [t
 - Source: §2.8, Tabla 18, Tabla 19, Tabla 30, Tabla 31, Figura 13
 - Description: The player changes the clip with the mouse wheel. ScrollTok raises dopamina and accelerates the clock, and the acceleration grows while the player stays. The acceleration respects deadlines and the 04:00 limit.
 - Acceptance: A ScrollTok session raises dopamina, the clock speed after 30 seconds is higher than at the start, and the clock stops at 04:00.
-- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure): ScrollTok runs from x2 to x8 over 60 seconds. The WasteStation runs at a fixed x4. Provisional.
+- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure) records the ScrollTok speed curve.
 
 ## Stopify
 
@@ -81,7 +85,7 @@ This file lists the requirements for the phone and its four applications. See [t
 - Source: §2.8, §3.4, §4.5, Tabla 30, Figura 13, A39
 - Description: Stopify shows the available songs and plays the one that the player selects. The music is a local list included in the game: lo-fi, corporate, or ambient. The first catalog is the five AI-generated songs of the concept document, and it can grow according to licenses and availability.
 - Acceptance: The player selects and hears each available song with the network disabled.
-- Resolution [OQ-31](16_resolved_questions.md#oq-31-phone-and-vaper-levels): Each higher phone unlocks extra songs when the content exists. Provisional.
+- Resolution [OQ-31](16_resolved_questions.md#oq-31-phone-and-vaper-levels): Each higher phone unlocks extra songs when the content exists.
 
 ## Devices
 
@@ -91,7 +95,7 @@ This file lists the requirements for the phone and its four applications. See [t
 - Source: §2.8, §3.4, §4.5
 - Description: A higher phone can recover more dopamina or unlock songs and appearances. The GDD does not list the phone levels or the unlocks of each.
 - Acceptance: The data files define each phone level with its dopamina factor and its unlocks, and buying a higher phone applies them.
-- Resolution [OQ-31](16_resolved_questions.md#oq-31-phone-and-vaper-levels): Three phone levels with ScrollTok dopamina x1.0, x1.5, and x2.0. Three vaper levels with +15, +25, and +40. Provisional.
+- Resolution [OQ-31](16_resolved_questions.md#oq-31-phone-and-vaper-levels): Three phone levels with ScrollTok dopamina x1.0, x1.5, and x2.0. Three vaper levels with +15, +25, and +40.
 
 ### APP-012 Upgrades never make a useless application useful
 

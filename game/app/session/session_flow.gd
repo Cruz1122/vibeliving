@@ -12,6 +12,7 @@ const COMPUTER := preload("res://game/presentation/computer/computer_screen.tscn
 const STATION := preload("res://game/world/placement/office_station.tscn")
 const PLAYER := preload("res://game/app/player/fps_controller.tscn")
 const VIEWMODEL := preload("res://game/world/first_person/viewmodel.tscn")
+const SUN_GLARE := preload("res://game/presentation/hud/sun_glare.tscn")
 const WASTE_SCREEN := preload("res://game/presentation/hud/waste_station_screen.tscn")
 const WASTE_MODEL := preload("res://game/presentation/_models/products/waste_station.glb")
 const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
@@ -21,12 +22,19 @@ const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
 const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn")
 const INTRO_SCRIPT := preload("res://game/content/narrative/intro_script.tres")
+const ASERRADOR_SCRIPT := preload("res://game/content/narrative/aserrador_story_script.tres")
+# S04 uses the home shot until its dedicated cinematic is integrated (#184).
+const ASERRADOR_SHOTS: PackedStringArray = ["home_start:0"]
+const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
+const NEGOTIATION_PHRASES := 3
+const NEGOTIATION_SECONDS := 8.0
+const NEGOTIATION_HELP := &"step_07_first_meeting"
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
 const SCROLLTOK_FOCUS_SECONDS := 16.0
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
-enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION }
+enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING }
 
 var app: AppRoot
 var hud: Control
@@ -42,12 +50,13 @@ var waste_station_model: PackedScene = WASTE_MODEL:
 var session := GameSession.new()
 var economy := EconomyState.new()
 var progression := CompanyProgression.new(economy)
-var contracts := ContractsState.new()
+var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY + 1})
 var company := CompanyState.new(economy, progression, contracts)
 var attributes := ProtagonistAttributes.new()
 
 var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
+var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
@@ -66,7 +75,11 @@ var _shop: Control
 var _shop_id: StringName
 var _computer: Control
 var _pause: Control
-var _intro: Control
+var _cinematic: Control
+var _cinematic_scene: StringName
+var _ending: Control
+var _meeting_contract: StringName
+var _sawing: Control
 var _prompt: Label
 var _player: FpsController
 var _world: Node3D
@@ -76,6 +89,9 @@ var _room: StringName
 var _team: TeamBinding
 var _audio: Node
 var _viewmodel: CanvasLayer
+var _sun_glare: CanvasLayer
+var _day_night: Node = null
+var _day_night_cycle: Node = null
 var _waste_screen: Control
 var _waste_console: WorldInteractable
 var _placing_station: WorldInteractable
@@ -124,6 +140,7 @@ func _ready() -> void:
 	contracts.contract_status_changed.connect(_refresh_contract)
 	contracts.work_added.connect(_on_work_added)
 	contracts.delivered.connect(_on_delivered)
+	contracts.meeting_requested.connect(_on_meeting_requested)
 
 	_audio = AUDIO.instantiate()
 	add_child(_audio)
@@ -146,6 +163,17 @@ func _ready() -> void:
 		menu.ui_scale_change_requested.connect(_save_preference.bind(&"ui_scale"))
 		menu.subtitles_change_requested.connect(_save_preference.bind(&"subtitles"))
 		menu.reduce_motion_change_requested.connect(_save_preference.bind(&"reduce_motion"))
+		menu.invert_y_change_requested.connect(_save_preference.bind(&"invert_y"))
+		menu.fullscreen_change_requested.connect(_save_preference.bind(&"fullscreen"))
+		menu.vsync_change_requested.connect(_save_preference.bind(&"vsync"))
+		# The graphics intents belong to the options screen; wire them straight to
+		# the embedded OptionsMenu instead of widening the title/pause contract.
+		var options := _embedded_options(menu)
+		if options != null:
+			options.quality_preset_change_requested.connect(_save_quality_preset)
+			options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
+			options.shadow_distance_change_requested.connect(_save_graphics_preference.bind(&"shadow_distance"))
+			options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
 
 	if physical_displays:
 		_phone_viewport = _device_viewport(Vector2i(480, 960))
@@ -170,7 +198,7 @@ func _ready() -> void:
 	_audio.bind_phone(_phone)
 	_audio.stopify_state_changed.connect(_phone.set_stopify_state)
 	_computer = _mount(COMPUTER)
-	_computer.attempt_requested.connect(_attempt_work)
+	_computer.attempt_requested.connect(_vibecoding.attempt)
 	_computer.computer_close_requested.connect(_close_computer)
 	_audio.bind_computer(_computer)
 	_shop = _mount(SHOP)
@@ -194,6 +222,10 @@ func _ready() -> void:
 	_help.help_dismissed.connect(_milestones.mark_help)
 	_help.help_completed.connect(_milestones.mark_help)
 	_apply_preferences()
+	# Benchmarks and tools run the game from a script and own the window: do not
+	# undo the mode/VSync they set before mounting the scene.
+	if not startup_display_is_script_owned():
+		apply_display_preferences(_preferences.read(&"fullscreen"), _preferences.read(&"vsync"))
 
 	hud.quick_slot_select_requested.connect(_on_quick_slot)
 	hud.set_balance(economy.get_balance())
@@ -206,6 +238,12 @@ func _mount(scene: PackedScene) -> Control:
 	return ui
 
 
+## The OptionsMenu each menu scene embeds. The title and the pause only forward the
+## pre-existing options signals; the graphics intents come straight from here.
+func _embedded_options(menu: Control) -> Control:
+	return menu.find_child("OptionsMenu", true, false) as Control
+
+
 func _device_viewport(resolution: Vector2i) -> SubViewport:
 	var viewport := SubViewport.new()
 	viewport.size = resolution
@@ -216,17 +254,24 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 
 func _process(delta: float) -> void:
+	var running := _view == View.WORLD and is_instance_valid(_player) \
+		and _player.is_running() and not is_instance_valid(_placing_station)
 	if is_instance_valid(_viewmodel):
-		_viewmodel.set_running(_view == View.WORLD and _player.is_running() and not is_instance_valid(_placing_station))
+		_viewmodel.set_running(running)
+	if is_instance_valid(_player):
+		_player.set_run_fov_active(running)
+	_sync_sun_glare(delta)
 	if _scrolltok:
-		session.clock.time_scale = _wellbeing.scrolltok_tick(delta)
+		var phone_tier := _active_phone_tier()
+		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
+		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor)
 	if physical_displays and _view == View.PHONE and (_scrolltok or _scrolltok_focus > 0.0):
 		var duration := SCROLLTOK_FOCUS_SECONDS if _scrolltok else SCROLLTOK_RELEASE_SECONDS
 		_scrolltok_focus = move_toward(_scrolltok_focus, 1.0 if _scrolltok else 0.0, delta / duration)
 		var focus := smoothstep(0.0, 1.0, _scrolltok_focus)
 		_phone.set_scrolltok_focus(focus)
 		_viewmodel.set_phone_focus(_physical_phone_mesh, focus, _preferences.read(&"reduce_motion"))
-	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION]:
+	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING]:
 		_refresh_clock()
 
 
@@ -238,7 +283,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		if _view == View.PHONE and event.pressed:
 			_phone.scroll_feed(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
-		if _view in [View.WORLD, View.PHONE, View.WASTE_STATION]:
+		if _view in [View.PHONE, View.WASTE_STATION]:
 			get_viewport().set_input_as_handled()
 			return
 	if physical_displays and _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
@@ -250,21 +295,13 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if _view == View.WORLD and event is InputEventKey and event.physical_keycode == KEY_F and not event.echo and is_instance_valid(_viewmodel):
-		if event.pressed and _viewmodel.visible and not is_instance_valid(_placing_station):
-			var item: StringName = _viewmodel.get_equipped_item()
-			if physical_displays and item.begins_with("phone_"):
-				_physical_phone_item = item
-				_open_phone()
-			else:
-				_viewmodel.use_equipped(true)
-		elif not event.pressed:
-			_viewmodel.release_use()
+		_use_selected_item(event.pressed)
 		get_viewport().set_input_as_handled()
-	if _view == View.WORLD and event is InputEventMouseButton:
-		if event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			if hud.get_selected_quick_slot() == &"phone":
-				_open_phone()
-			get_viewport().set_input_as_handled()
+		return
+	if _view == View.WORLD and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		_use_selected_item(event.pressed)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"open_phone") and not event.is_echo():
 		if _view == View.WORLD:
 			_open_phone()
@@ -289,6 +326,25 @@ func _input(event: InputEvent) -> void:
 		_set_view(View.PAUSE)
 		get_tree().paused = true
 		get_viewport().set_input_as_handled()
+
+
+func _use_selected_item(pressed: bool) -> void:
+	if not pressed:
+		if is_instance_valid(_viewmodel):
+			_viewmodel.release_use()
+		return
+	if is_instance_valid(_placing_station):
+		return
+	if hud.get_selected_quick_slot() == &"phone":
+		_open_phone()
+		return
+	if is_instance_valid(_viewmodel) and _viewmodel.visible:
+		var item: StringName = _viewmodel.get_equipped_item()
+		if physical_displays and item.begins_with("phone_"):
+			_physical_phone_item = item
+			_open_phone()
+		else:
+			_viewmodel.use_equipped(true)
 
 
 func _prepare_new() -> void:
@@ -316,52 +372,133 @@ func _begin_play() -> void:
 		_help.set_done_helps(_milestones.completed_help)
 		for id: StringName in contracts.get_contract_ids():
 			_refresh_contract(id, contracts.get_status(id))
+		_complete_profile_scene()
+		if session.clock.is_locked():
+			_on_day_locked()
 
 	_restore_stations()
 	_sync_waste_console()
+	_sync_phone_appearance()
 	_refresh_quick_inventory()
 	_team.refresh()
 	app.bind_vitals_to_hud(app.get_player_vitals(), hud)
 	hud.set_balance(economy.get_balance())
 	_refresh_clock()
 	if _new_game:
-		_intro = _mount(INTRO)
-		_intro.set_reduce_motion(_preferences.read(&"reduce_motion"))
-		_intro.beat_changed.connect(_speak_intro)
-		_intro.cinematic_finished.connect(_finish_intro)
-		_set_view(View.CINEMATIC)
-		if _intro.play_cinematic(INTRO_SCRIPT):
-			return
-		_finish_intro(&"")
+		_play_story(RunMilestones.SCENE_RESIGNATION, INTRO_SCRIPT, "IntroCinematic")
 	elif progression.is_ending_triggered():
 		_play_ending()
 	else:
 		_set_view(View.WORLD)
 
 
-func _speak_intro(_beat: int) -> void:
-	_audio.speak("Protagonista", _intro.get_subtitle_text(), false)
+func _play_story(scene: StringName, script: CinematicScriptData, node_name: String,
+		shots := PackedStringArray()) -> void:
+	var story := INTRO.instantiate() as Control
+	story.name = node_name
+	if not shots.is_empty():
+		story.cinematic_id = script.id
+		story.beat_shots = shots
+	app.presentation_mount.add_child(story)
+	story.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	story.beat_changed.connect(_speak_story)
+	story.cinematic_finished.connect(_finish_story)
+	_cinematic = story
+	_cinematic_scene = scene
+	_set_view(View.CINEMATIC)
+	if not story.play_cinematic(script):
+		_finish_story(&"")
 
 
-func _finish_intro(_id: StringName) -> void:
+func _speak_story(_beat: int) -> void:
+	_audio.speak("Protagonista", _cinematic.get_subtitle_text(), false)
+
+
+func _finish_story(_id: StringName) -> void:
+	if not is_instance_valid(_cinematic):
+		return
+	var scene := _cinematic_scene
 	_audio.stop_voices()
-	_intro.hide()
-	_intro.queue_free()
-	_intro = null
+	_cinematic.hide()
+	_cinematic.queue_free()
+	_cinematic = null
+	_cinematic_scene = &""
+	_milestones.mark_scene(scene)
+	match scene:
+		RunMilestones.SCENE_RESIGNATION:
+			_set_view(View.WORLD)
+			_help.show_help(&"step_01_movement_phone")
+		RunMilestones.SCENE_ASERRADOR:
+			_start_negotiation()
+
+
+func _on_meeting_requested(contract_id: StringName) -> void:
+	if _view in [View.CINEMATIC, View.MEETING] or _milestones.has_scene(RunMilestones.SCENE_FIRST_NEGOTIATION):
+		return
+	_meeting_contract = contract_id
+	if _milestones.is_aserrador_unlocked():
+		_start_negotiation()
+	else:
+		_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", ASERRADOR_SHOTS)
+
+
+func _start_negotiation() -> void:
+	var data := _content.get_contract(_meeting_contract)
+	var lines := _content.acquisition_lines(data.difficulty if data != null else 1)
+	if lines.is_empty():
+		push_warning("SessionFlow: no meeting lines for contract '%s'" % _meeting_contract)
+		_end_meeting()
+		return
+	_sawing = SAWING.instantiate() as Control
+	app.presentation_mount.add_child(_sawing)
+	app.presentation_mount.move_child(_sawing, _help.get_index())
+	_sawing.reduce_motion = _preferences.read(&"reduce_motion")
+	_audio.bind_sawing(_sawing)
+	_sawing.meeting_finished.connect(_finish_negotiation)
+	_sawing.meeting_cancelled.connect(_cancel_negotiation)
+	_set_view(View.MEETING)
+	_sawing.start_meeting(StringName("negotiation:%s" % _meeting_contract), &"project_meeting", lines,
+		mini(NEGOTIATION_PHRASES, lines.size()), NEGOTIATION_SECONDS)
+	_help.show_help(NEGOTIATION_HELP)
+
+
+func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> void:
+	if not is_instance_valid(_sawing):
+		return
+	_help.complete_help(NEGOTIATION_HELP)
+	_milestones.mark_scene(RunMilestones.SCENE_FIRST_NEGOTIATION)
+	_end_meeting()
+
+
+func _cancel_negotiation(_meeting_id: StringName, _reason: StringName) -> void:
+	if is_instance_valid(_sawing):
+		_end_meeting()
+
+
+func _end_meeting() -> void:
+	_audio.stop_voices()
+	if is_instance_valid(_sawing):
+		_sawing.hide()
+		_sawing.queue_free()
+	_sawing = null
+	_meeting_contract = &""
 	_set_view(View.WORLD)
-	_help.show_help(&"step_01_movement_phone")
 
 
 func _play_ending() -> void:
-	var ending := _mount(ENDING)
-	ending.set_reduce_motion(_preferences.read(&"reduce_motion"))
-	ending.ending_finished.connect(_finish_ending)
+	if is_instance_valid(_ending) or _ending_complete:
+		return
+	_ending = _mount(ENDING)
+	_ending.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
 	_set_view(View.CINEMATIC)
-	ending.play_ending(ENDING_SCRIPT)
+	_ending.play_ending(ENDING_SCRIPT)
 
 
 func _finish_ending() -> void:
+	if _ending_complete:
+		return
 	_ending_complete = true
 	if session.save_service.save_now() != OK:
 		push_error("Unable to save the finished VibeLiving run.")
@@ -410,11 +547,46 @@ func _mount_world() -> void:
 	_player_camera.add_child(_viewmodel)
 	_viewmodel.hide()
 	_viewmodel.action_finished.connect(_on_viewmodel_action)
+	_viewmodel.throw_finished.connect(_on_viewmodel_throw_finished)
+	_sun_glare = SUN_GLARE.instantiate()
+	app.presentation_mount.add_child(_sun_glare)
+	_sun_glare.hide()
 	_audio.bind_avatar(_player)
 	_player.global_transform = (_world.get_node("Spawn") as Marker3D).global_transform
 	_player.velocity = Vector3.ZERO
 	_audio.set_place(&"home")
+	_bind_day_night_clock()
 	_apply_camera_preferences()
+	_apply_graphics_preferences()
+
+
+## The shared visual profile mounts the day/night cycle. It follows the session
+## clock, and the profile is a singleton, so bind the live instance instead of a
+## duplicate a wrapper scene may have queued for deletion.
+func _bind_day_night_clock() -> void:
+	for node: Node in get_tree().get_nodes_in_group(&"vibeliving_visual_profile"):
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if node.has_method(&"bind_clock"):
+			_day_night = node
+			_day_night_cycle = node.get_node_or_null(^"DayNightCycle")
+			if _day_night_cycle == null and node.has_method(&"play_sunrise_transition"):
+				_day_night_cycle = node
+			node.bind_clock(session.clock)
+			return
+
+
+## The glare reads the same sky uniforms that draw the sun disk, so its screen
+## position matches the visible sun. It only runs in the world view, and the
+## room state hard-gates interiors before the physics ray does the rest.
+func _sync_sun_glare(delta: float) -> void:
+	if not is_instance_valid(_sun_glare):
+		return
+	var active := _view == View.WORLD and is_instance_valid(_player_camera) and is_instance_valid(_day_night)
+	_sun_glare.visible = active
+	if not active:
+		return
+	_sun_glare.update_from_profile(_player_camera, _day_night, _room != &"", delta)
 
 
 func _save_volume(channel: StringName, value: float) -> void:
@@ -423,6 +595,25 @@ func _save_volume(channel: StringName, value: float) -> void:
 
 func _save_preference(value: Variant, key: StringName) -> void:
 	_preferences.write(key, value)
+	# The window mode and VSync are display-wide: only touch the one that changed,
+	# never on every slider tick and never one setting from the other's control.
+	if key == &"fullscreen":
+		apply_fullscreen(_preferences.read(&"fullscreen"))
+	elif key == &"vsync":
+		apply_vsync(_preferences.read(&"vsync"))
+	_apply_preferences()
+
+
+## A quality preset writes every knob it owns, so the file and the screen agree.
+func _save_quality_preset(preset: StringName) -> void:
+	if _preferences.write_preset(preset):
+		_apply_preferences()
+
+
+## One graphics knob moved: it no longer matches a preset, so mark the rest custom.
+func _save_graphics_preference(value: Variant, key: StringName) -> void:
+	_preferences.write(key, value)
+	_preferences.write(&"quality_preset", PlayerPreferences.CUSTOM_PRESET)
 	_apply_preferences()
 
 
@@ -437,12 +628,29 @@ func _apply_preferences() -> void:
 	var scale := clampf(_preferences.read(&"ui_scale"), 0.6, 1.25)
 	var subtitles: bool = _preferences.read(&"subtitles")
 	var reduced: bool = _preferences.read(&"reduce_motion")
+	var invert_y: bool = _preferences.read(&"invert_y")
+	var fullscreen: bool = _preferences.read(&"fullscreen")
+	var vsync: bool = _preferences.read(&"vsync")
+	var preset := StringName(_preferences.read(&"quality_preset"))
+	var msaa := int(_preferences.read(&"msaa"))
+	var shadow_distance := float(_preferences.read(&"shadow_distance"))
+	var shadow_quality := int(_preferences.read(&"shadow_quality"))
 	for menu: Control in [_title, _pause]:
 		menu.set_mouse_sensitivity(sensitivity)
 		menu.set_fov(fov)
 		menu.set_ui_scale(scale)
 		menu.set_subtitles(subtitles)
 		menu.set_reduce_motion(reduced)
+		menu.set_invert_y(invert_y)
+		menu.set_fullscreen(fullscreen)
+		menu.set_vsync(vsync)
+		var options := _embedded_options(menu)
+		if options == null:
+			continue
+		options.set_quality_preset(preset)
+		options.set_msaa(clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X))
+		options.set_shadow_distance(clampf(shadow_distance, 20.0, 120.0))
+		options.set_shadow_quality(clampi(shadow_quality, 0, 2))
 	hud.set_ui_scale(scale)
 	_audio.set_subtitles_enabled(subtitles)
 	_phone.reduce_motion = reduced
@@ -451,6 +659,7 @@ func _apply_preferences() -> void:
 	_help.set_reduce_motion(reduced)
 	_help.set_ui_scale(scale)
 	_apply_camera_preferences()
+	_apply_graphics_preferences()
 
 
 func _apply_camera_preferences() -> void:
@@ -458,12 +667,97 @@ func _apply_camera_preferences() -> void:
 		var sensitivity := clampf(_preferences.read(&"sensitivity"), 0.25, 2.0)
 		_player.mouse_sensitivity = FpsController.DEFAULT_MOUSE_SENSITIVITY * sensitivity
 		_player.set_field_of_view(clampf(_preferences.read(&"fov"), 60.0, 100.0))
+		_player.set_invert_look_y(_preferences.read(&"invert_y"))
+
+
+## Applies MSAA, render scale and the sun/moon shadow profile. The world profile is
+## mounted after the options are created (see _mount_world), so this runs again there.
+func _apply_graphics_preferences() -> void:
+	var viewport := get_viewport()
+	if viewport == null:
+		return
+	PlayerPreferences.apply_graphics(
+		viewport,
+		_shadow_lights(),
+		int(_preferences.read(&"msaa")),
+		float(_preferences.read(&"shadow_distance")),
+		int(_preferences.read(&"shadow_quality")),
+		float(_preferences.read(&"render_scale")))
+
+
+## The profile's shadow-casting sun and moon, wherever the world mounted it.
+func _shadow_lights() -> Array[DirectionalLight3D]:
+	var lights: Array[DirectionalLight3D] = []
+	for profile: Node in get_tree().get_nodes_in_group(&"vibeliving_visual_profile"):
+		if not is_instance_valid(profile) or profile.is_queued_for_deletion():
+			continue
+		for child: Node in profile.find_children("*", "DirectionalLight3D", true, false):
+			var light := child as DirectionalLight3D
+			if light != null and not lights.has(light):
+				lights.append(light)
+	if lights.is_empty() and is_instance_valid(_day_night):
+		for child: Node in _day_night.find_children("*", "DirectionalLight3D", true, false):
+			var fallback_light := child as DirectionalLight3D
+			if fallback_light != null and not lights.has(fallback_light):
+				lights.append(fallback_light)
+	return lights
+
+
+## True when the driver has a real window: the headless driver must never receive
+## window-mode or VSync calls (they would error and fail the smoke test).
+static func display_applies(driver_name: String) -> bool:
+	return driver_name != "headless"
+
+
+## True when a script launched the game (`-s`/`--script`, as the FPS benchmark
+## does). Those runs set the window themselves before mounting the scene.
+static func startup_display_is_script_owned(args: PackedStringArray = PackedStringArray()) -> bool:
+	var effective := args if not args.is_empty() else OS.get_cmdline_args()
+	return effective.has("-s") or effective.has("--script")
+
+
+## Applies both display options (startup); each one only touches its own setting.
+static func apply_display_preferences(fullscreen: bool, vsync: bool, driver_name: String = "") -> void:
+	apply_fullscreen(fullscreen, driver_name)
+	apply_vsync(vsync, driver_name)
+
+
+## Windowed/fullscreen through DisplayServer, only when the mode actually changes.
+static func apply_fullscreen(fullscreen: bool, driver_name: String = "") -> void:
+	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
+	if not display_applies(driver):
+		return
+	var mode := DisplayServer.window_get_mode()
+	var is_fullscreen := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	if fullscreen and not is_fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	elif not fullscreen and mode != DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## Vertical sync through DisplayServer, only when it actually changes.
+static func apply_vsync(vsync: bool, driver_name: String = "") -> void:
+	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
+	if not display_applies(driver):
+		return
+	var desired_vsync := DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED
+	if DisplayServer.window_get_vsync_mode() != desired_vsync:
+		DisplayServer.window_set_vsync_mode(desired_vsync)
 
 
 func _set_view(view: View) -> void:
 	if view != View.WORLD and is_instance_valid(_placing_station):
 		_finish_station_install()
 	_view = view
+	if view != View.WORLD and is_instance_valid(_player):
+		# A pause during a sprint must show the base FOV and let the options
+		# slider preview the configured value instead of the 1.10x boost.
+		_player.set_run_fov_active(false)
+		_player.set_field_of_view(clampf(_preferences.read(&"fov"), 60.0, 100.0))
+	if is_instance_valid(_sun_glare):
+		_sun_glare.visible = view == View.WORLD
+		if view != View.WORLD:
+			_sun_glare.reset()
 	if physical_displays:
 		_phone_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if view == View.PHONE else SubViewport.UPDATE_DISABLED
 		_tv_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if view == View.WASTE_STATION else SubViewport.UPDATE_DISABLED
@@ -490,7 +784,8 @@ func _set_view(view: View) -> void:
 	_shop.visible = view == View.SHOP
 	_waste_screen.visible = view == View.WASTE_STATION
 	_prompt.hide()
-	hud.visible = view == View.WORLD or (view == View.PHONE and not physical_displays) or view == View.COMPUTER or view == View.SHOP
+	hud.set_reticle_view_active(view == View.WORLD)
+	hud.visible = view in [View.WORLD, View.COMPUTER, View.SHOP, View.MEETING] or (view == View.PHONE and not physical_displays)
 	hud.set_quick_access_input_enabled(view == View.WORLD)
 	if is_instance_valid(_player):
 		_player.set_input_enabled(view == View.WORLD)
@@ -498,18 +793,31 @@ func _set_view(view: View) -> void:
 		if view == View.WORLD:
 			_sync_quick_viewmodel()
 		elif view != View.CONSOLE_GESTURE and not (physical_displays and view in [View.PHONE, View.WASTE_STATION]):
+			# Equipping hands frees the model that would emit throw_finished,
+			# so an in-flight throw is completed before the view changes.
+			if _viewmodel.is_throwing():
+				_finish_consumable()
+			elif _inventory.discard_empty_consumables():
+				_refresh_quick_inventory()
+				hud.set_selected_quick_slot(&"")
 			_viewmodel.equip(&"hands")
 			_viewmodel.hide()
 	session.clock.set_process(hud.visible or view in [View.PHONE, View.WASTE_STATION])
 
 
 func _resume() -> void:
+	if _view != View.PAUSE:
+		return
 	get_tree().paused = false
 	_set_view(View.WORLD)
 
 
 func _open_phone() -> void:
 	_set_view(View.PHONE)
+	# Physical displays keep the viewmodel when entering PHONE, so the guard
+	# inside _set_view does not run for them.
+	if _viewmodel.is_throwing():
+		_finish_consumable()
 	if physical_displays:
 		var equipped: StringName = _viewmodel.get_equipped_item()
 		if equipped.begins_with("phone_"):
@@ -530,20 +838,30 @@ func _submit_profile() -> void:
 	_milestones.profile_submitted = true
 	_phone.set_linkedout_profile_sent(true)
 	_help.complete_help(&"step_02_linkedout_crews")
+	_complete_profile_scene()
+
+
+func _complete_profile_scene() -> void:
+	if _milestones.profile_submitted and not contracts.get_contract_ids().is_empty():
+		_milestones.mark_scene(RunMilestones.SCENE_PROFILE)
 
 
 func _close_overlay() -> void:
+	if _view not in [View.PHONE, View.SHOP, View.WASTE_STATION]:
+		return
 	_set_view(View.WORLD)
 	if attributes.get_delivered_contracts() > 0:
 		_help.show_help(&"step_06_sleep_days")
 
 
 func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
+	hud.set_reticle_focus(text)
 	_prompt.text = text if id == &"waste_display" else "E · %s" % text
 	_prompt.visible = _view == View.WORLD
 
 
 func _on_unfocus(_id: StringName) -> void:
+	hud.clear_reticle_focus()
 	_prompt.hide()
 
 
@@ -552,8 +870,16 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"bed":
 			_help.complete_help(&"step_06_sleep_days")
 			var clock := session.clock
+			var sleep_hour := clock.get_hour_float()
 			_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
 			clock.sleep()
+			# The workday wakes at 08:00. If the player sleeps at night, show a
+			# short 04:00-08:00 sunrise so 06:00 is visible; sleeping during the
+			# day just wakes into the existing morning sky.
+			if (sleep_hour < 6.0 or sleep_hour >= 18.0) and is_instance_valid(_day_night_cycle) \
+					and _day_night_cycle.has_method(&"play_sunrise_transition"):
+				var dawn_from := minf(sleep_hour, 5.0) if sleep_hour < 6.0 else 4.0
+				_day_night_cycle.play_sunrise_transition(dawn_from, GameClock.WAKE_HOUR, 4.0)
 		&"computer":
 			_open_computer()
 		&"shop_d2":
@@ -579,8 +905,21 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 
 func _enter_room(id: StringName) -> void:
 	_room = id
+	var seen := _milestones.has_scene(RunMilestones.SCENE_OFFICE_PRETENDS)
+	var distracted := 0 if seen else _distracted_employees()
 	company.set_player_room(id)
+	if distracted > 0 and _distracted_employees() < distracted:
+		_milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS)
+		_audio.speak("Equipo", "¡Ah! Ya volvemos al trabajo.")
 	_audio.set_place(&"office")
+
+
+func _distracted_employees() -> int:
+	var count := 0
+	for employee: Dictionary in company.get_employees():
+		if employee["status"] == CompanyState.STATUS_DISTRACTED:
+			count += 1
+	return count
 
 
 func _leave_room(id: StringName) -> void:
@@ -661,6 +1000,7 @@ func _buy_item(item_id: StringName) -> void:
 	_shop.show_purchase_result(item_id, result)
 	_audio.play_purchase_result(result == &"")
 	_refresh_quick_inventory()
+	_sync_phone_appearance()
 	if item_id == &"wastestation":
 		_sync_waste_console()
 	_refresh_shop()
@@ -670,13 +1010,39 @@ func _sell_item(asset_id: StringName) -> void:
 	var result := _inventory.sell(asset_id)
 	_shop.show_sale_result(asset_id, result)
 	_refresh_quick_inventory()
+	_sync_phone_appearance()
 	_sync_waste_console()
 	_refresh_shop()
+
+
+func _active_phone_tier() -> PhoneTierData:
+	var best: PhoneTierData = null
+	for tier: PhoneTierData in _phone_tiers:
+		if tier.shop_item_id == &"" or _inventory.count_owned(tier.shop_item_id) > 0:
+			if best == null or tier.level > best.level:
+				best = tier
+	return best
+
+
+func _sync_phone_appearance() -> void:
+	var tier := _active_phone_tier()
+	if tier == null:
+		return
+	for feature: String in tier.unlocked_features:
+		if feature.begins_with("phone_tier"):
+			_physical_phone_item = StringName(feature)
+			return
 
 
 func _on_quick_slot(slot: StringName) -> void:
 	if _view != View.WORLD:
 		return
+	# A throw interrupted by switching slots must still discard its empty
+	# instance; finish it before equipping whatever the player selected.
+	if _viewmodel.is_throwing():
+		_finish_consumable()
+	elif _inventory.discard_empty_consumables():
+		_refresh_quick_inventory()
 	hud.set_selected_quick_slot(slot)
 	if not is_instance_valid(_placing_station):
 		_sync_quick_viewmodel()
@@ -724,11 +1090,30 @@ func _on_viewmodel_action(item: StringName) -> void:
 			if _view == View.CONSOLE_GESTURE:
 				_open_waste_station()
 		&"potato_chips", &"speedmin":
-			_inventory.use_consumable(&"papas" if item == &"potato_chips" else &"speedmin")
-			if item == &"potato_chips":
-				_viewmodel.reset_chips_bag()
-			_refresh_quick_inventory()
-			_sync_quick_viewmodel()
+			var product: StringName = &"papas" if item == &"potato_chips" else &"speedmin"
+			var left := _inventory.use_consumable(product)
+			if left > 0:
+				# The packet still has bites: keep it equipped and open.
+				return
+			if left == 0 and _viewmodel.play_throw():
+				# The instance leaves the inventory when the throw ends.
+				return
+			_finish_consumable()
+
+
+func _on_viewmodel_throw_finished(_item: StringName) -> void:
+	_finish_consumable()
+
+
+## Removes the empty consumable once, then returns the viewmodel to hands.
+func _finish_consumable() -> void:
+	_inventory.discard_empty_consumables()
+	_refresh_quick_inventory()
+	hud.set_selected_quick_slot(&"")
+	if is_instance_valid(_viewmodel):
+		_viewmodel.equip(&"hands")
+		if _view == View.WORLD:
+			_viewmodel.show()
 
 
 func assign_waste_display(panel: MeshInstance3D) -> void:
@@ -874,9 +1259,10 @@ func _on_hour_changed(hour: int) -> void:
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
 
 
+# Restoring a locked clock emits no day_locked signal.
 func _on_day_locked() -> void:
-	_vibecoding.finish()
-	_computer.set_progress_blocked(true, "Son las 04:00. Ve a dormir.")
+	var vitals := app.get_player_vitals()
+	vitals.set_bar_value(&"sleep", vitals.get_bar_capacity(&"sleep"))
 	_refresh_clock()
 
 
@@ -927,6 +1313,7 @@ func _refresh_contract(id: StringName, state: StringName) -> void:
 	var expected := roundi(contracts.get_quality_expected(id))
 	var payment := contracts.get_agreed_price(id)
 	if state == ContractsState.STATUS_OFFER:
+		_complete_profile_scene()
 		_phone.show_contract_offer(id, client, data.description, payment, "%d días" % data.deadline_days, data.work_units, expected, data.difficulty)
 		return
 	for offer: Dictionary in _phone.get_contract_offers():
@@ -955,10 +1342,6 @@ func _deadline(id: StringName) -> String:
 
 func _open_computer() -> void:
 	_set_view(View.COMPUTER)
-	_computer.set_progress_blocked(session.clock.is_locked(), "Son las 04:00. Ve a dormir.")
-	if session.clock.is_locked():
-		_computer.clear_contract()
-		return
 	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	if active.is_empty():
 		_computer.clear_contract()
@@ -972,14 +1355,10 @@ func _open_computer() -> void:
 	_computer.set_tool_level(maxi(tool - 1, 0))
 	if _vibecoding.start(_current_project, &"computer", contracts.create_view(_current_project), StringName(str(tool)), 1):
 		_computer.set_zone(_vibecoding.get_effective_zone_ratio())
+		_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
 		_refresh_computer()
 		_computer.set_session_active(true)
 		_help.show_help(&"step_03_contract_laptop")
-
-
-func _attempt_work(position: float) -> void:
-	if not session.clock.is_locked():
-		_vibecoding.attempt(position)
 
 
 func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:
@@ -991,6 +1370,7 @@ func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
 	_computer.show_attempt_result(hit)
 	_vibecoding.set_stress(app.get_player_vitals().get_bar_value(&"stress") * 100.0)
 	_computer.set_zone(_vibecoding.get_effective_zone_ratio())
+	_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
 
 
 func _refresh_computer() -> void:
@@ -1008,4 +1388,5 @@ func _on_work_finished(reason: StringName) -> void:
 
 func _close_computer() -> void:
 	_vibecoding.finish()
-	_set_view(View.WORLD)
+	if _view == View.COMPUTER:
+		_set_view(View.WORLD)

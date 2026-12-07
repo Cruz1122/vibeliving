@@ -21,6 +21,12 @@ signal subtitles_change_requested(enabled: bool)
 signal ui_scale_change_requested(scale: float)
 ## Forwarded from the embedded options screen.
 signal reduce_motion_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
+signal invert_y_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
+signal fullscreen_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
+signal vsync_change_requested(enabled: bool)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 
@@ -56,6 +62,9 @@ func _ready() -> void:
 	_options.subtitles_change_requested.connect(subtitles_change_requested.emit)
 	_options.ui_scale_change_requested.connect(ui_scale_change_requested.emit)
 	_options.reduce_motion_change_requested.connect(reduce_motion_change_requested.emit)
+	_options.invert_y_change_requested.connect(invert_y_change_requested.emit)
+	_options.fullscreen_change_requested.connect(fullscreen_change_requested.emit)
+	_options.vsync_change_requested.connect(vsync_change_requested.emit)
 	visibility_changed.connect(_on_visibility_changed)
 	show_main()
 	if visible:
@@ -69,7 +78,7 @@ func show_main() -> void:
 	_main.show()
 	if is_visible_in_tree():
 		var target: Button = _options_button if from_options else _resume
-		target.grab_focus.call_deferred()
+		target.grab_focus()
 
 
 ## Opens the embedded options screen.
@@ -106,6 +115,21 @@ func set_subtitles(enabled: bool) -> void:
 ## Forwarded to the options screen (no intent emitted).
 func set_ui_scale(factor: float) -> void:
 	_options.set_ui_scale(factor)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_invert_y(enabled: bool) -> void:
+	_options.set_invert_y(enabled)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_fullscreen(enabled: bool) -> void:
+	_options.set_fullscreen(enabled)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_vsync(enabled: bool) -> void:
+	_options.set_vsync(enabled)
 
 
 ## Shows the toggle state in the options (no intent emitted) and turns the pause

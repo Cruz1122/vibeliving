@@ -1,13 +1,28 @@
 extends Node3D
 
+const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
+const GrassFieldScript := preload("res://game/world/visuals/grass_field.gd")
 const ASSETS := "res://game/world/environment/playtest_assets/"
 const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
+const SUN_OCCLUDER_LAYER := 1 << 1
+const BATCH_CELL_SIZE := 32.0
+const GRASS_ISLAND_RADIUS := 6.9
+const GRASS_ISLAND_Y := 0.386
+const GRASS_LOT_Y := 0.226
+const GRASS_BAND_DEPTH := 2.5
+const GRASS_ISLAND_DENSITY := 14.0
+const GRASS_BAND_DENSITY := 9.0
+const GRASS_LOT_DENSITY := 2.2
 var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
 var _wardrobe_items: Node3D
 var _wardrobe_label: Label3D
+var _waste_spot: Marker3D
+var _waste_console_id := 0
+var _waste_batched_console_id := 0
+var _waste_rebatch_queued := false
 
 
 func _ready() -> void:
@@ -22,24 +37,22 @@ func _ready() -> void:
 	floor_shape.position.y = -0.27
 	terrain.add_child(floor_shape)
 	var roundabout := _model(self, "roundabout", Vector3.ZERO)
-	var plaza := StandardMaterial3D.new()
-	plaza.albedo_color = Color("666863")
-	plaza.roughness = 0.95
-	var paving := StandardMaterial3D.new()
-	paving.albedo_color = Color("8d8780")
-	paving.roughness = 0.93
+	var lawn := load("res://game/world/visuals/lawn_ground.tres") as Material
 	for mesh: MeshInstance3D in roundabout.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
 		for surface in mesh.mesh.get_surface_count():
 			var material := mesh.get_active_material(surface)
 			if material == null:
 				continue
-			if material.resource_name.contains("Césped"):
-				mesh.set_surface_override_material(surface, paving)
-			elif material.resource_name.contains("Pasto"):
-				mesh.set_surface_override_material(surface, plaza)
+			if material.resource_name.contains("Césped") or material.resource_name.contains("Pasto") \
+					or material.resource_name.contains("Terreno") or label.begins_with("Terreno"):
+				mesh.set_surface_override_material(surface, lawn)
 		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") or label.contains("Calzada en pendiente"):
 			mesh.create_trimesh_collision()
+		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") \
+				or label.contains("Calzada") or label.begins_with("Césped") or label.begins_with("Pasto"):
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_grass()
 	_home()
 	_shop($D2, "d2", Vector3(-18, 0, -17), 12.0)
 	_shop($Ntronix, "ntronix", Vector3(18, 0, -17), 12.0)
@@ -49,6 +62,144 @@ func _ready() -> void:
 	_model(self, "parking_lot", Vector3(-24, 0.23, -34), 17.0)
 	_showcase()
 	_wardrobe()
+	# Deferred so the session mounts the waste station model (added after
+	# _mount_world) before the static pass runs.
+	_batch_static_scene.call_deferred()
+
+
+func _batch_static_scene() -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	StaticMeshBatcher.batch(self, {
+		"cell_size": BATCH_CELL_SIZE,
+		# The wardrobe pages and the session-mounted waste station are rebuilt at
+		# runtime; bake them in their own subtrees so a replacement cannot leave
+		# ghost geometry behind.
+		"excluded_names": [&"WardrobeItems", &"WasteStationSpot"],
+	})
+	_watch_waste_station()
+
+
+## The session mounts this console after the map is built and may replace it on a
+## company-stage change. Bake it separately and rebuild that batch whenever the
+## spot's children change.
+func _watch_waste_station() -> void:
+	_waste_spot = find_child("WasteStationSpot", true, false) as Marker3D
+	if _waste_spot == null:
+		return
+	_waste_spot.child_entered_tree.connect(_on_waste_spot_child_added)
+	_waste_spot.child_exiting_tree.connect(_on_waste_spot_child_removed)
+	_waste_console_id = _find_waste_console_id()
+	_queue_waste_rebatch()
+
+
+func _on_waste_spot_child_added(child: Node) -> void:
+	if not (child is Area3D):
+		return
+	_waste_console_id = child.get_instance_id()
+	_queue_waste_rebatch()
+
+
+func _on_waste_spot_child_removed(child: Node) -> void:
+	if not (child is Area3D) or child.get_instance_id() != _waste_console_id:
+		return
+	_waste_console_id = 0
+	_queue_waste_rebatch()
+
+
+func _find_waste_console_id() -> int:
+	if not is_instance_valid(_waste_spot):
+		return 0
+	for child in _waste_spot.get_children():
+		if child is Area3D:
+			return child.get_instance_id()
+	return 0
+
+
+func _waste_batch() -> Node:
+	if not is_instance_valid(_waste_spot):
+		return null
+	for child in _waste_spot.get_children():
+		if String(child.name).begins_with("StaticBatches"):
+			return child
+	return null
+
+
+func _queue_waste_rebatch() -> void:
+	if _waste_rebatch_queued:
+		return
+	_waste_rebatch_queued = true
+	_rebatch_waste_station.call_deferred()
+
+
+func _rebatch_waste_station() -> void:
+	_waste_rebatch_queued = false
+	if not is_inside_tree() or not is_instance_valid(_waste_spot):
+		return
+	var console_id := _find_waste_console_id()
+	if console_id == _waste_batched_console_id and _waste_batch() != null:
+		return
+	var old_batch := _waste_batch()
+	if old_batch != null:
+		_waste_spot.remove_child(old_batch)
+		old_batch.queue_free()
+	_waste_batched_console_id = 0
+	if console_id == 0:
+		return
+	StaticMeshBatcher.batch(_waste_spot, {"cell_size": 0.0})
+	_waste_batched_console_id = console_id
+
+
+func _grass() -> void:
+	# A real volume on the flat lawn planes: the rounded roundabout island is
+	# dense, the four corner lots get a dense band along the inner sidewalks and
+	# a sparse cover inland. Exclusion rectangles keep blades out of buildings,
+	# displays and the parking lot.
+	var grass := GrassFieldScript.new()
+	grass.name = "GrassField"
+	grass.add_to_group(&"grass_field")
+	grass.add_disc(Vector2.ZERO, GRASS_ISLAND_RADIUS, GRASS_ISLAND_Y, GRASS_ISLAND_DENSITY)
+	var lots: Array[Rect2] = [
+		Rect2(-39.0, 7.0, 32.0, 27.5),
+		Rect2(-39.0, -34.5, 32.0, 27.5),
+		Rect2(7.0, 7.0, 32.0, 27.5),
+		Rect2(7.0, -34.5, 32.0, 27.5),
+	]
+	for lot in lots:
+		grass.add_patch(lot.grow(-0.6), GRASS_LOT_Y, GRASS_LOT_DENSITY)
+		var west := lot.get_center().x < 0.0
+		var north := lot.get_center().y < 0.0
+		var band_x := Rect2(
+			lot.end.x - GRASS_BAND_DEPTH if west else lot.position.x,
+			lot.position.y,
+			GRASS_BAND_DEPTH,
+			lot.size.y
+		)
+		var band_z := Rect2(
+			lot.position.x,
+			lot.end.y - GRASS_BAND_DEPTH if north else lot.position.y,
+			lot.size.x,
+			GRASS_BAND_DEPTH
+		)
+		grass.add_patch(band_x, GRASS_LOT_Y, GRASS_BAND_DENSITY)
+		grass.add_patch(band_z, GRASS_LOT_Y, GRASS_BAND_DENSITY)
+	for footprint in [
+		Rect2(-24.8, -27.0, 13.6, 10.2),
+		Rect2(11.2, -27.0, 13.6, 10.2),
+		Rect2(-24.8, 14.5, 7.6, 7.3),
+		Rect2(12.5, 8.8, 9.0, 8.4),
+		Rect2(26.3, 26.2, 11.2, 8.3),
+		Rect2(15.5, -11.5, 7.0, 4.3),
+		Rect2(-23.2, -11.2, 7.2, 4.0),
+		Rect2(-31.75, 25.0, 9.2, 6.6),
+		Rect2(-33.0, -35.0, 18.0, 9.6),
+	]:
+		grass.add_exclusion(footprint)
+	# The ring road cuts the inner corner of every lawn lot; only grow outside
+	# its outer edge (measured at r = 16.6 on the roundabout mesh) while keeping
+	# the island inside the ring.
+	grass.add_exclusion_ring(Vector2.ZERO, 7.4, 16.6)
+	add_child(grass)
 
 
 func _home() -> void:
@@ -64,6 +215,8 @@ func _home() -> void:
 			mesh.hide()
 		elif label.begins_with("Piso") or label.begins_with("Fachada") or label.begins_with("Muro") or label.begins_with("Escalón"):
 			mesh.create_trimesh_collision()
+		elif label.begins_with("Cubierta"):
+			_add_sun_occluder(mesh)
 	var furniture := $House/Furniture as Node3D
 	for child in furniture.get_children():
 		if child.name not in [&"Desk", &"Bed", &"ConsoleStand"]:
@@ -106,6 +259,10 @@ func _shop(shop: Node3D, model: String, at: Vector3, width: float) -> void:
 		if child is Label3D:
 			child.hide()
 	var facade := _model(shop, model, Vector3(0, 0, -4.78), width)
+	for mesh: MeshInstance3D in facade.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if label.begins_with("Cubierta") or label.begins_with("Fachada") or label.begins_with("Muro"):
+			_add_sun_occluder(mesh)
 	var door := shop.get_node("Door") as Node3D
 	door.position.z = facade.position.z + 4.5
 
@@ -144,6 +301,8 @@ func _office(office: Node3D, model: String, at: Vector3, angle: float, enterpris
 				stair_faces.append_array(_stair_quad(stairs, stairs.end.z, stairs.end.z + STAIR_FLOOR_GAP, edge, edge))
 		elif label.begins_with("Piso") or label.begins_with("Entrepiso") or label.begins_with("Losa") or label.begins_with("Muro") or label.begins_with("Fachada") or label.begins_with("Vidrio") or label.begins_with("Baranda") or label.begins_with("Paneles de vidrio") or label.begins_with("Rellano") or label.begins_with("Voladizo") or label.contains("Vidrio móvil"):
 			mesh.create_trimesh_collision()
+		elif label.begins_with("Cubierta") or label.begins_with("Techo desmontable"):
+			_add_sun_occluder(mesh)
 	var collision := CollisionShape3D.new()
 	var surface := ConcavePolygonShape3D.new()
 	surface.set_faces(stair_faces)
@@ -153,6 +312,18 @@ func _office(office: Node3D, model: String, at: Vector3, angle: float, enterpris
 	stairs_body.add_child(collision)
 	building.add_child(stairs_body)
 	_align_office_gameplay(office, enterprise)
+
+
+func _add_sun_occluder(mesh: MeshInstance3D) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = SUN_OCCLUDER_LAYER
+	body.collision_mask = 0
+	var collision := CollisionShape3D.new()
+	var surface := mesh.mesh.create_trimesh_shape()
+	surface.backface_collision = true
+	collision.shape = surface
+	body.add_child(collision)
+	mesh.add_child(body)
 
 
 func _stair_quad(bounds: AABB, z0: float, z1: float, y0: float, y1: float) -> PackedVector3Array:
@@ -230,6 +401,7 @@ func _wardrobe() -> void:
 	for z in [0.0, 1.70]:
 		_model(stand, "display_table", Vector3(0, 0, z), 5.2)
 	_wardrobe_items = Node3D.new()
+	_wardrobe_items.name = "WardrobeItems"
 	stand.add_child(_wardrobe_items)
 	_wardrobe_label = Label3D.new()
 	_wardrobe_label.position = Vector3(0, 2.7, -0.25)
@@ -266,6 +438,7 @@ func cycle_wardrobe(step: int) -> void:
 		tag.rotation.y = PI
 		tag.position = position_on_stand + Vector3(0, -0.14, -0.45)
 		_wardrobe_items.add_child(tag)
+	StaticMeshBatcher.batch(_wardrobe_items, {"cell_size": 0.0})
 
 
 func _model(parent: Node3D, model: String, at: Vector3, width: float = 0.0, angle: float = 0.0) -> Node3D:

@@ -1,0 +1,41 @@
+name: Setup Godot
+description: Download, verify, and unpack the pinned Godot binary. Exports GODOT_PATH.
+
+inputs:
+  version:
+    description: Godot stable version, without the -stable suffix
+    required: true
+  sha512:
+    description: SHA-512 of the official linux x86_64 zip
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Cache the Godot release archive
+      id: godot-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/godot-dl/godot.zip
+        key: godot-${{ inputs.version }}-${{ inputs.sha512 }}
+    - name: Download the exact Godot release
+      if: steps.godot-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/godot-dl
+        curl --fail --location --retry 3 \
+          "https://github.com/godotengine/godot-builds/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_linux.x86_64.zip" \
+          --output ~/godot-dl/godot.zip
+      env:
+        VERSION: ${{ inputs.version }}
+    - name: Verify and unpack the Godot release
+      shell: bash
+      run: |
+        # Verified on every run, including cache hits.
+        echo "${SHA512}  ${HOME}/godot-dl/godot.zip" | sha512sum --check --strict
+        unzip -q ~/godot-dl/godot.zip -d /tmp/godot
+        chmod +x "/tmp/godot/Godot_v${VERSION}-stable_linux.x86_64"
+        echo "GODOT_PATH=/tmp/godot/Godot_v${VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+      env:
+        VERSION: ${{ inputs.version }}
+        SHA512: ${{ inputs.sha512 }}

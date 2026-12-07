@@ -1,18 +1,27 @@
 #!/usr/bin/env python3
-"""Headless Godot 4.7.2 validation runner for project import, scenes, and test_*.gd scripts."""
+"""Headless Godot 4.7.2 validation runner for project import, scenes, and test_*.gd scripts.
+
+After import, scene smokes and tests run in parallel (``--jobs``, default: CPU count).
+``--kind`` and ``--under`` / ``--exclude-under`` give each CI job a named slice of that work.
+``--shard INDEX/COUNT`` remains for an even split that ignores directory names.
+"""
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from typing import Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
+_PRINT_LOCK = threading.Lock()
 
 # Narrowly scoped scene exclusions when a scene is under construction.
 # Every entry must map a "res://game/.../*.tscn" path to a non-empty issue/reason.
@@ -34,6 +43,12 @@ ERROR_LINE_RE = re.compile(
 # is also a failure even with exit code 0. Case-sensitive and line-anchored so words such as
 # "FAILSAFE", "failed", or "0 FAILED" in the middle of a line do not trip it.
 TEST_FAIL_LINE_RE = re.compile(r"^[ \t]*FAIL(?:ED)?(?=[: \t\r]|$).*$", re.MULTILINE)
+# Headless Godot uses a dummy audio driver. A playback can still be referenced when the
+# process exits, and the engine prints this even after stop() and a wait. It is one line,
+# the exit code stays 0, and it is not a test assertion. Verbose mode drops the parenthetical.
+AUDIO_DRIVER_LEAK_RE = re.compile(
+    r"^ERROR:\s+\d+ resources still in use at exit(?: \(run with --verbose for details\))?\.$"
+)
 SCENE_META_SKIP_RE = re.compile(
     r'^\s*metadata/headless_skip\s*=\s*"([^"]*)"\s*$',
     re.MULTILINE,
@@ -48,6 +63,8 @@ class StepResult:
     skipped: bool = False
     reason: str = ""
     output: str = ""
+    seconds: float = 0.0
+    ran: bool = False
 
 
 def strip_ansi(text: str) -> str:
@@ -218,6 +235,8 @@ def run_godot_command(
 
     output = completed.stdout or ""
     error_lines = extract_error_messages(output, check_test_failures=check_test_failures)
+    leak_lines = [line for line in error_lines if AUDIO_DRIVER_LEAK_RE.match(line)]
+    error_lines = [line for line in error_lines if line not in leak_lines]
     reasons: list[str] = []
     if completed.returncode != 0:
         reasons.append(f"exit code {completed.returncode}")
@@ -233,12 +252,178 @@ def run_godot_command(
             output=output,
         )
 
+    leak_note = f"ignored headless dummy-audio leak: {leak_lines[0]}" if leak_lines else ""
     return StepResult(
         kind=kind,
         target=target,
         passed=True,
+        reason=leak_note,
         output=output,
     )
+
+
+@dataclass(frozen=True)
+class _Step:
+    """One scene/test slot. ``immediate`` is a skip or a static failure; ``launch`` runs Godot."""
+
+    immediate: StepResult | None = None
+    launch: _Launch | None = None
+
+
+@dataclass(frozen=True)
+class _Launch:
+    kind: str
+    target: str
+    args: tuple[str, ...]
+    timeout: float
+    check_test_failures: bool = False
+
+
+def _normalize_prefix(prefix: str) -> str:
+    text = prefix.strip().replace("\\", "/")
+    if text.startswith("res://"):
+        text = text[len("res://") :]
+    return text.strip("/")
+
+
+def path_is_selected(
+    res_path: str,
+    under: Sequence[str] = (),
+    exclude_under: Sequence[str] = (),
+) -> bool:
+    """Return whether ``res_path`` survives ``--under`` and ``--exclude-under``.
+
+    A prefix matches the path itself or a descendant (``game/presentation`` matches
+    ``game/presentation/hud/hud.tscn`` and does not match ``game/presentation_extra``).
+    ``--under`` is empty means no inclusion limit. Exclusions win.
+    """
+    rel = res_path[len("res://") :] if res_path.startswith("res://") else res_path
+
+    def hits(prefixes: Sequence[str]) -> bool:
+        for prefix in prefixes:
+            normalized = _normalize_prefix(prefix)
+            if not normalized:
+                continue
+            if rel == normalized or rel.startswith(normalized + "/"):
+                return True
+        return False
+
+    if under and not hits(under):
+        return False
+    if exclude_under and hits(exclude_under):
+        return False
+    return True
+
+
+def _keep_shard(index: int, shard: tuple[int, int] | None) -> bool:
+    if shard is None:
+        return True
+    part, count = shard
+    return index % count == part
+
+
+def _not_run(launch: _Launch, timeouts: int, max_timeouts: int) -> StepResult:
+    return StepResult(
+        kind=launch.kind,
+        target=launch.target,
+        passed=False,
+        reason=(
+            f"NOT RUN: timeout budget exhausted ({timeouts} timeout(s), --max-timeouts {max_timeouts})"
+        ),
+    )
+
+
+def _run_launch(launch: _Launch, project_root: Path) -> StepResult:
+    started = time.perf_counter()
+    result = run_godot_command(
+        launch.args,
+        cwd=project_root,
+        timeout_sec=launch.timeout,
+        kind=launch.kind,
+        target=launch.target,
+        check_test_failures=launch.check_test_failures,
+    )
+    return replace(result, seconds=time.perf_counter() - started, ran=True)
+
+
+def _run_steps(
+    steps: list[_Step],
+    project_root: Path,
+    jobs: int,
+    max_timeouts: int,
+) -> list[StepResult]:
+    """Run scene and test steps.
+
+    ``jobs <= 1`` keeps launch order and stops scheduling after ``max_timeouts`` timeouts.
+    More jobs share that budget: a worker does not start a new process once the cap is
+    reached, and anything not started is ``NOT RUN``. ``max_timeouts <= 0`` disables the cap.
+    """
+    if not steps:
+        return []
+    if jobs <= 1:
+        results: list[StepResult] = []
+        timeouts = 0
+        for step in steps:
+            if step.immediate is not None:
+                results.append(step.immediate)
+                _print_step(step.immediate)
+                continue
+            assert step.launch is not None
+            if 0 < max_timeouts <= timeouts:
+                skipped_run = _not_run(step.launch, timeouts, max_timeouts)
+                results.append(skipped_run)
+                _print_step(skipped_run)
+                continue
+            result = _run_launch(step.launch, project_root)
+            timeouts += result.reason.startswith("TIMEOUT")
+            results.append(result)
+            _print_step(result)
+        return results
+
+    results_by_index: list[StepResult | None] = [None] * len(steps)
+    launch_indexes = [index for index, step in enumerate(steps) if step.launch is not None]
+    for index, step in enumerate(steps):
+        if step.immediate is not None:
+            results_by_index[index] = step.immediate
+            _print_step(step.immediate)
+
+    timeouts = 0
+    cursor = 0
+    lock = threading.Lock()
+
+    def worker() -> None:
+        nonlocal timeouts, cursor
+        while True:
+            with lock:
+                if cursor >= len(launch_indexes) or 0 < max_timeouts <= timeouts:
+                    return
+                step_index = launch_indexes[cursor]
+                cursor += 1
+            launch = steps[step_index].launch
+            assert launch is not None
+            result = _run_launch(launch, project_root)
+            with lock:
+                if result.reason.startswith("TIMEOUT"):
+                    timeouts += 1
+                results_by_index[step_index] = result
+                _print_step(result)
+
+    worker_count = min(jobs, len(launch_indexes))
+    if worker_count:
+        with ThreadPoolExecutor(max_workers=worker_count) as pool:
+            futures = [pool.submit(worker) for _ in range(worker_count)]
+            for future in futures:
+                future.result()
+
+    finished: list[StepResult] = []
+    for index, step in enumerate(steps):
+        result = results_by_index[index]
+        if result is None:
+            assert step.launch is not None
+            result = _not_run(step.launch, timeouts, max_timeouts)
+            _print_step(result)
+        finished.append(result)
+    return finished
 
 
 def validate_project(
@@ -250,157 +435,196 @@ def validate_project(
     test_timeout: float = DEFAULT_TEST_TIMEOUT,
     extra_exclusions: dict[str, str] | None = None,
     max_timeouts: int = DEFAULT_MAX_TIMEOUTS,
+    jobs: int = 1,
+    shard: tuple[int, int] | None = None,
+    skip_import: bool = False,
+    kinds: frozenset[str] = frozenset({"scene", "test"}),
+    under: Sequence[str] = (),
+    exclude_under: Sequence[str] = (),
 ) -> tuple[bool, list[StepResult]]:
     """Run all checks.
+
+    Import runs first. Scene smokes and ``test_*.gd`` scripts then run in sorted order.
+    ``jobs`` is the number of Godot processes after import (``1`` keeps that order).
+    ``kinds`` limits the run to ``scene``, ``test``, or both. ``under`` / ``exclude_under``
+    keep only ``res://`` paths under those prefixes. ``shard`` is ``(index, count)``: only
+    items whose sorted index modulo ``count`` equals ``index`` run, so several runners can
+    split one suite without overlap. Shard indexes are assigned after the path filter.
 
     After ``max_timeouts`` timed-out scene/test steps, the remaining scene/test steps are
     reported as failed without being launched, so a batch of hangs cannot exhaust the CI
     job's time budget. ``max_timeouts <= 0`` disables the cap.
     """
-    results: list[StepResult] = []
-    timeouts = 0
+    if jobs < 1:
+        raise ValueError(f"jobs must be >= 1, got {jobs}")
+    unknown_kinds = set(kinds) - {"scene", "test"}
+    if not kinds or unknown_kinds:
+        raise ValueError(f"kinds must be a non-empty subset of scene and test, got {sorted(kinds)}")
+    if shard is not None:
+        index, count = shard
+        if count < 1 or index < 0 or index >= count:
+            raise ValueError(f"shard must satisfy 0 <= index < count, got {shard}")
 
-    def budget_exhausted() -> bool:
-        return 0 < max_timeouts <= timeouts
-
-    def not_run(kind: str, target: str) -> StepResult:
-        return StepResult(
-            kind=kind,
-            target=target,
-            passed=False,
-            reason=f"NOT RUN: timeout budget exhausted ({timeouts} timeout(s), --max-timeouts {max_timeouts})",
-        )
     exclusions = dict(EXCLUDED_SCENES)
     if extra_exclusions:
         exclusions.update(extra_exclusions)
 
-    # 1. Headless import check
-    import_result = run_godot_command(
-        [godot_bin, "--headless", "--path", str(project_root), "--import"],
-        cwd=project_root,
-        timeout_sec=import_timeout,
-        kind="import",
-        target="project.godot",
-    )
-    results.append(import_result)
-    _print_step(import_result)
-
-    # 2. Headless scene smoke check
-    scenes = find_scenes(project_root)
-    if not scenes:
-        missing_scenes = StepResult(
-            kind="scene",
-            target="res://game/**/*.tscn",
-            passed=False,
-            reason="No scenes found under game/",
+    results: list[StepResult] = []
+    if not skip_import:
+        import_launch = _Launch(
+            kind="import",
+            target="project.godot",
+            args=(godot_bin, "--headless", "--path", str(project_root), "--import"),
+            timeout=import_timeout,
         )
-        results.append(missing_scenes)
-        _print_step(missing_scenes)
+        import_result = _run_launch(import_launch, project_root)
+        results.append(import_result)
+        _print_step(import_result)
 
-    for scene_path in scenes:
+    steps: list[_Step] = []
+    path_filter = bool(under or exclude_under)
+    report_gaps = shard is None or shard[0] == 0
+
+    def unmatched(kind: str, wildcard: str) -> _Step:
+        bits: list[str] = []
+        if under:
+            bits.append("under " + ", ".join(under))
+        if exclude_under:
+            bits.append("excluding " + ", ".join(exclude_under))
+        suffix = f" ({'; '.join(bits)})" if bits else ""
+        return _Step(
+            immediate=StepResult(
+                kind=kind,
+                target=wildcard,
+                passed=False,
+                reason=f"No {kind} matched the selection{suffix}",
+            )
+        )
+
+    scenes = find_scenes(project_root) if "scene" in kinds else []
+    if "scene" in kinds and not scenes and report_gaps:
+        steps.append(
+            _Step(
+                immediate=StepResult(
+                    kind="scene",
+                    target="res://game/**/*.tscn",
+                    passed=False,
+                    reason="No scenes found under game/",
+                )
+            )
+        )
+    selected_scenes = [
+        scene
+        for scene in scenes
+        if path_is_selected(to_res_path(scene, project_root), under, exclude_under)
+    ]
+    if "scene" in kinds and scenes and not selected_scenes and path_filter:
+        steps.append(unmatched("scene", "res://game/**/*.tscn"))
+
+    for index, scene_path in enumerate(selected_scenes):
+        if not _keep_shard(index, shard):
+            continue
         res_path = to_res_path(scene_path, project_root)
         is_excluded, skip_reason, skip_error = check_scene_exclusion(scene_path, res_path, exclusions)
         if is_excluded:
             if skip_error:
-                err_result = StepResult(
-                    kind="scene",
-                    target=res_path,
-                    passed=False,
-                    reason=skip_error,
+                steps.append(
+                    _Step(
+                        immediate=StepResult(
+                            kind="scene",
+                            target=res_path,
+                            passed=False,
+                            reason=skip_error,
+                        )
+                    )
                 )
-                results.append(err_result)
-                _print_step(err_result)
             else:
-                skip_result = StepResult(
+                steps.append(
+                    _Step(
+                        immediate=StepResult(
+                            kind="scene",
+                            target=res_path,
+                            passed=True,
+                            skipped=True,
+                            reason=skip_reason or "",
+                        )
+                    )
+                )
+            continue
+        steps.append(
+            _Step(
+                launch=_Launch(
                     kind="scene",
                     target=res_path,
-                    passed=True,
-                    skipped=True,
-                    reason=skip_reason or "",
+                    args=(
+                        godot_bin,
+                        "--headless",
+                        "--path",
+                        str(project_root),
+                        "--quit-after",
+                        str(quit_after_frames),
+                        res_path,
+                    ),
+                    timeout=scene_timeout,
                 )
-                results.append(skip_result)
-                _print_step(skip_result)
-            continue
-
-        if budget_exhausted():
-            skipped_run = not_run("scene", res_path)
-            results.append(skipped_run)
-            _print_step(skipped_run)
-            continue
-
-        scene_result = run_godot_command(
-            [
-                godot_bin,
-                "--headless",
-                "--path",
-                str(project_root),
-                "--quit-after",
-                str(quit_after_frames),
-                res_path,
-            ],
-            cwd=project_root,
-            timeout_sec=scene_timeout,
-            kind="scene",
-            target=res_path,
+            )
         )
-        timeouts += scene_result.reason.startswith("TIMEOUT")
-        results.append(scene_result)
-        _print_step(scene_result)
 
-    # 3. Executable test_*.gd scripts
-    test_scripts = find_test_scripts(project_root)
-    if not test_scripts:
-        missing_tests = StepResult(
-            kind="test",
-            target="res://**/test_*.gd",
-            passed=False,
-            reason="No test_*.gd scripts found under game/ or tests/",
+    test_scripts = find_test_scripts(project_root) if "test" in kinds else []
+    if "test" in kinds and not test_scripts and report_gaps:
+        steps.append(
+            _Step(
+                immediate=StepResult(
+                    kind="test",
+                    target="res://**/test_*.gd",
+                    passed=False,
+                    reason="No test_*.gd scripts found under game/ or tests/",
+                )
+            )
         )
-        results.append(missing_tests)
-        _print_step(missing_tests)
+    selected_tests = [
+        test
+        for test in test_scripts
+        if path_is_selected(to_res_path(test, project_root), under, exclude_under)
+    ]
+    if "test" in kinds and test_scripts and not selected_tests and path_filter:
+        steps.append(unmatched("test", "res://**/test_*.gd"))
 
-    for test_path in test_scripts:
+    for index, test_path in enumerate(selected_tests):
+        if not _keep_shard(index, shard):
+            continue
         res_path = to_res_path(test_path, project_root)
-        if budget_exhausted():
-            skipped_run = not_run("test", res_path)
-            results.append(skipped_run)
-            _print_step(skipped_run)
-            continue
-        test_result = run_godot_command(
-            [
-                godot_bin,
-                "--headless",
-                "--path",
-                str(project_root),
-                "-s",
-                res_path,
-            ],
-            cwd=project_root,
-            timeout_sec=test_timeout,
-            kind="test",
-            target=res_path,
-            check_test_failures=True,
+        steps.append(
+            _Step(
+                launch=_Launch(
+                    kind="test",
+                    target=res_path,
+                    args=(godot_bin, "--headless", "--path", str(project_root), "-s", res_path),
+                    timeout=test_timeout,
+                    check_test_failures=True,
+                )
+            )
         )
-        timeouts += test_result.reason.startswith("TIMEOUT")
-        results.append(test_result)
-        _print_step(test_result)
 
-    all_passed = all(r.passed for r in results)
-    return all_passed, results
+    results.extend(_run_steps(steps, project_root, jobs=jobs, max_timeouts=max_timeouts))
+    return all(result.passed for result in results), results
 
 
 def _print_step(result: StepResult) -> None:
     label = f"[{result.kind}]"
-    if result.skipped:
-        print(f"SKIP {label:8s} {result.target} ({result.reason})")
-        return
-    if result.passed:
-        print(f"PASS {label:8s} {result.target}")
-        return
-    print(f"FAIL {label:8s} {result.target} -> {result.reason}")
-    if result.output.strip():
-        for line in result.output.strip().splitlines():
-            print(f"    {line}")
+    clock = f"  {result.seconds:.2f}s" if result.ran else ""
+    with _PRINT_LOCK:
+        if result.skipped:
+            print(f"SKIP {label:8s} {result.target} ({result.reason})", flush=True)
+            return
+        if result.passed:
+            note = f" ({result.reason})" if result.reason else ""
+            print(f"PASS {label:8s} {result.target}{note}{clock}", flush=True)
+            return
+        print(f"FAIL {label:8s} {result.target} -> {result.reason}{clock}", flush=True)
+        if result.output.strip():
+            for line in result.output.strip().splitlines():
+                print(f"    {line}", flush=True)
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -458,7 +682,68 @@ def build_arg_parser() -> argparse.ArgumentParser:
         metavar="RES_PATH=REASON",
         help="Exclude a scene under construction with a mandatory reason (e.g. res://game/world/wip.tscn=\"#46 WIP\").",
     )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=0,
+        help="Godot processes to run at once after import. 0 uses the CPU count (default). 1 is sequential.",
+    )
+    parser.add_argument(
+        "--kind",
+        choices=("all", "scene", "test"),
+        default="all",
+        help="Limit the run to scene smokes, test scripts, or both (default: all).",
+    )
+    parser.add_argument(
+        "--under",
+        action="append",
+        default=[],
+        metavar="PREFIX",
+        help="Only run res:// paths under this prefix. Repeat for several prefixes.",
+    )
+    parser.add_argument(
+        "--exclude-under",
+        action="append",
+        default=[],
+        metavar="PREFIX",
+        help="Skip res:// paths under this prefix. Repeat for several prefixes.",
+    )
+    parser.add_argument(
+        "--shard",
+        default=None,
+        metavar="INDEX/COUNT",
+        help="After the path filter, run sorted items whose index modulo COUNT equals INDEX.",
+    )
+    parser.add_argument(
+        "--skip-import",
+        action="store_true",
+        help="Skip the headless import. Use only when this project was already imported.",
+    )
     return parser
+
+
+def parse_shard(raw: str | None) -> tuple[int, int] | None:
+    if raw is None or raw == "":
+        return None
+    pieces = raw.split("/")
+    if len(pieces) != 2:
+        raise ValueError(f"--shard must be INDEX/COUNT, got {raw!r}")
+    try:
+        index = int(pieces[0])
+        count = int(pieces[1])
+    except ValueError as exc:
+        raise ValueError(f"--shard must be INDEX/COUNT, got {raw!r}") from exc
+    if count < 1 or index < 0 or index >= count:
+        raise ValueError(f"--shard {raw} is out of range (need 0 <= INDEX < COUNT)")
+    return index, count
+
+
+def resolve_job_count(requested: int) -> int:
+    if requested < 0:
+        raise ValueError(f"--jobs must be >= 0, got {requested}")
+    if requested == 0:
+        return max(1, os.cpu_count() or 1)
+    return requested
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -469,6 +754,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if cli_errors:
         for err in cli_errors:
             print(f"ERROR: {err}", file=sys.stderr)
+        return 2
+
+    try:
+        shard = parse_shard(args.shard)
+        jobs = resolve_job_count(args.jobs)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
     try:
@@ -497,16 +789,31 @@ def main(argv: Sequence[str] | None = None) -> int:
         test_timeout=args.test_timeout,
         extra_exclusions=cli_exclusions,
         max_timeouts=args.max_timeouts,
+        jobs=jobs,
+        shard=shard,
+        skip_import=args.skip_import,
+        kinds=frozenset({"scene", "test"} if args.kind == "all" else {args.kind}),
+        under=tuple(args.under),
+        exclude_under=tuple(args.exclude_under),
     )
 
     scenes_passed = sum(1 for r in results if r.kind == "scene" and r.passed and not r.skipped)
     scenes_skipped = sum(1 for r in results if r.kind == "scene" and r.skipped)
     tests_passed = sum(1 for r in results if r.kind == "test" and r.passed)
     failures = sum(1 for r in results if not r.passed)
+    notes: list[str] = []
+    if shard is not None:
+        notes.append(f"shard={shard[0] + 1}/{shard[1]}")
+    if args.kind != "all":
+        notes.append(f"kind={args.kind}")
+    if jobs > 1:
+        notes.append(f"jobs={jobs}")
+    suffix = f", {', '.join(notes)}" if notes else ""
 
     print(
         f"Summary: scenes={scenes_passed} passed/{scenes_skipped} skipped, "
-        f"tests={tests_passed} passed, failures={failures}"
+        f"tests={tests_passed} passed, failures={failures}{suffix}",
+        flush=True,
     )
     return 0 if all_passed else 1
 

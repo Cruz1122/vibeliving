@@ -106,3 +106,4 @@ theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 34
 text = "Aceptar"
 script = ExtResource("6_button")
+secondary = true

@@ -89,7 +89,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: Tabla 17, Tabla 28, A09
 - Description: A meeting table is an object of the world. The player approaches it to start a pending meeting.
 - Acceptance: A placed meeting table offers the meeting interaction when a meeting is pending.
-- Resolution [OQ-25](16_resolved_questions.md#oq-25-daily-meetings): Daily meetings open at 09:00 and expire at 13:00, at a meeting table or by call. A skip costs 3 quality and 1 esteem. Delegation exists only in Enterprise. Provisional.
+- Resolution [OQ-25](16_resolved_questions.md#oq-25-daily-meetings): Daily meetings open at 09:00 and expire at 13:00, at a meeting table or by call. A skip costs 3 quality and 1 esteem. Delegation exists only in Enterprise.
 
 ## Shops
 
@@ -97,7 +97,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 
 - Status: Confirmed
 - Source: Tabla 22, §3.3.6, §4.7, Tabla 26, A06
-- Description: D2 is a food shop that is open from the start. It sells papas, Speedmin, Human, and other foods. It reads as a recognizable food shop with products of fictional brands. It is also the setting of the epilogue.
+- Description: D2 is a food shop that is open from the start. It sells papas, Speedmin, and other foods. It reads as a recognizable food shop with products of fictional brands. It is also the setting of the epilogue.
 - Acceptance: The player buys each of the three consumables at D2 on day 1, subject to the balance rule.
 
 ### WLD-014 Ntronix
@@ -106,7 +106,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: Tabla 22, §3.3.6, §4.7, Tabla 26, A07
 - Description: Ntronix is open from the start. It sells computers, furniture, phones, vapers, and the WasteStation, and it buys assets back. Its catalog grows with each stage. The shop shows its products on displays with prices.
 - Acceptance: Ntronix offers all five categories, and its catalog is larger in Startup than in Freelancer.
-- Resolution [OQ-43](16_resolved_questions.md#oq-43-ntronix-catalog-by-stage): Ntronix adds the workstation and the meeting table at Startup and the best computer at Enterprise. Provisional.
+- Resolution [OQ-43](16_resolved_questions.md#oq-43-ntronix-catalog-by-stage): Ntronix adds the workstation and the meeting table at Startup and the best computer at Enterprise.
 
 ### WLD-015 Neighborhood shop
 
@@ -114,7 +114,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: Tabla 22, Figura 7, A08
 - Description: The tienda de barrio is a complementary shop that is open from the start. The GDD leaves its concrete function to the available catalog.
 - Acceptance: The team records a function and a catalog for the shop, or records that it is decorative.
-- Resolution [OQ-42](16_resolved_questions.md#oq-42-neighborhood-shop): The tienda de barrio sells papas only, at the D2 price. Provisional.
+- Resolution [OQ-42](16_resolved_questions.md#oq-42-neighborhood-shop): The tienda de barrio sells papas only, at the D2 price.
 
 ### WLD-016 Parking lot
 
@@ -136,8 +136,8 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: §2.2, Tabla 8, Tabla 22, Tabla 26, Tabla 28, Tabla 29
 - Description: Each asset has an availability by stage. The stage purchase unlocks better product categories. The GDD does not list which products belong to each stage.
 - Acceptance: The data files give each product a minimum stage, and a product above the current stage cannot be bought.
-- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer. Provisional.
-- Resolution [OQ-43](16_resolved_questions.md#oq-43-ntronix-catalog-by-stage): Ntronix adds the workstation and the meeting table at Startup and the best computer at Enterprise. Provisional.
+- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer.
+- Resolution [OQ-43](16_resolved_questions.md#oq-43-ntronix-catalog-by-stage): Ntronix adds the workstation and the meeting table at Startup and the best computer at Enterprise.
 
 ## Assets and placement
 
@@ -147,7 +147,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: §2.1, Tabla 8
 - Description: The assets are laptops, computers, desks, furniture, the shower, the WasteStation, the phone, and the vaper. Each asset has an owner, a price, a level, a location, a benefit, and an availability by stage.
 - Acceptance: Each asset in data has the six properties.
-- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer. Provisional.
+- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer.
 
 ### WLD-020 Furniture placement
 
@@ -155,7 +155,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: Tabla 17, §2.2, §3.1, §4.2, Tabla 30
 - Description: The player places a purchased station or decoration in an owned interior. The placement needs free space and passes a collision check. Placed furniture must respect circulation, stairs, and the access space of each object.
 - Acceptance: A placement that overlaps another object, a wall, or a staircase is refused, and a valid placement stays where the player put it.
-- Resolution [OQ-44](16_resolved_questions.md#oq-44-quick-access-and-inventory): Furniture that is bought and not yet placed sits in a sixth quick access slot. Provisional.
+- Resolution [OQ-44](16_resolved_questions.md#oq-44-quick-access-and-inventory): Furniture that is bought and not yet placed sits in a temporary fifth quick access slot.
 
 ### WLD-021 Installable shower
 

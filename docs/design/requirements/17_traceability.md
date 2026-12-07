@@ -278,7 +278,7 @@ Each row lists the requirements that carry a `Resolution` line for the question.
 | OQ-17 | Closed | VIB-005, VIB-008 |
 | OQ-18 | Closed | VIB-010 |
 | OQ-19 | Closed | VIB-022, VIB-023 |
-| OQ-20 | Closed | VIB-021, VIB-018, ECO-010 |
+| OQ-20 | Partly closed | VIB-021, VIB-018, VIB-022, ECO-010 |
 | OQ-21 | Closed | ASE-001 |
 | OQ-22 | Closed | ASE-009 |
 | OQ-23 | Closed | ASE-015 |

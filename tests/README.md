@@ -12,7 +12,7 @@ Run static repository structure validation:
 python3 tools/validate_structure.py
 ```
 
-Run the single headless Godot 4.7.2 validation command (same command executed in CI):
+Run the headless Godot 4.7.2 validation (same checks as CI; CI runs them as the parallel jobs below):
 
 ```bash
 python3 tools/validate_godot.py
@@ -31,8 +31,22 @@ GODOT_PATH=/path/to/Godot_v4.7.2-stable_linux.x86_64 python3 tools/validate_godo
 1. **Project import:** runs `godot --headless --path . --import` with a bounded timeout (`--import-timeout`, default `120s`).
 2. **Module scene smoke checks:** opens every `res://game/**/*.tscn` scene headlessly for a bounded frame count (`--quit-after`, default `60` frames) and timeout (`--scene-timeout`, default `20s`).
 3. **Executable GDScript tests:** runs every `test_*.gd` script under `game/` and `tests/` via `godot --headless --path . -s res://...` with a bounded timeout (`--test-timeout`, default `20s`).
-4. **Strict error detection:** fails if any command exits non-zero, times out, or logs `SCRIPT ERROR:`, `SHADER ERROR:`, `USER ERROR:`, `ERROR:`, or test failure lines (a line starting with uppercase `FAIL` or `FAILED` followed by `:`, whitespace, or end of line) in combined `stdout`/`stderr`, even when Godot exits with code `0`. Intentional `WARNING:` lines do not fail the run.
+4. **Strict error detection:** fails if any command exits non-zero, times out, or logs `SCRIPT ERROR:`, `SHADER ERROR:`, `USER ERROR:`, `ERROR:`, or test failure lines (a line starting with uppercase `FAIL` or `FAILED` followed by `:`, whitespace, or end of line) in combined `stdout`/`stderr`, even when Godot exits with code `0`. Intentional `WARNING:` lines do not fail the run. The headless dummy audio driver races process exit and can print `ERROR: <n> resources still in use at exit (run with --verbose for details).` after a scene or a test that played sound, with exit code `0`. That exact engine line is ignored. Any other error, a non-zero exit, or a `FAIL`/`FAILED` line still fails the step.
 5. **Timeouts:** a step that does not exit within its timeout is killed and reported as `TIMEOUT after <n>s`. A failed `assert()` in a `-s` script halts in the debugger and never exits, so it surfaces as a timeout. After `--max-timeouts` (default `3`) timeouts, remaining scenes/tests are reported as `NOT RUN` instead of being launched, so several hangs cannot exhaust the CI job budget (`0` disables the cap).
+6. **Parallel runs:** the import finishes first. Scene smokes and tests then run together. From the command line, `--jobs` defaults to the CPU count (`0` means that default; `1` keeps sorted sequential order, which the timeout budget walks one step at a time). `--kind scene` or `--kind test` keeps one side. `--under PREFIX` (repeatable) and `--exclude-under PREFIX` keep `res://` paths under those directories; a filter that matches nothing fails the run. `--shard INDEX/COUNT` splits whatever remains by sorted index. `--skip-import` skips step 1 when the project was already imported.
+
+CI starts the jobs below in parallel. A new test outside `game/presentation/` joins **Tests outside presentation**. A new presentation test joins **Presentation tests** unless it is under `hud/` or `cinematics/`.
+
+```mermaid
+flowchart LR
+  trigger["push or pull_request to dev, main"]
+  trigger --> structure["Structure"]
+  trigger --> runner["Runner regression"]
+  trigger --> scenes["Scene smokes"]
+  trigger --> logic["Tests outside presentation"]
+  trigger --> presentation["Presentation tests"]
+  trigger --> hud["HUD and cinematic tests"]
+```
 
 ### Test script convention: failure = `quit(1)`
 
