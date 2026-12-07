@@ -21,9 +21,10 @@ const SCATTER_ATTEMPTS := 900
 const SPACING := 2.4
 ## Probe distance for the flatness check; it also keeps trees 3 m clear of the apron's toe.
 const FLAT_PROBE := 3.0
-const FLAT_TOLERANCE := 0.3
-const GROUND_MIN := -0.05
-const GROUND_MAX := 0.35
+## Relief slopes up to about 20 degrees, which rises 1.4 m over the probe; the apron is far steeper.
+const FLAT_TOLERANCE := 1.5
+const GROUND_MIN := -1.4
+const GROUND_MAX := 3.2
 ## Variant weights (pine, round, bush, dead) and trunk collider shape per variant.
 const VARIANT_WEIGHTS := [0.40, 0.35, 0.15, 0.10]
 const SCALE_RANGES := [Vector2(1.15, 1.75), Vector2(1.10, 1.65), Vector2(1.40, 2.20), Vector2(1.10, 1.60)]

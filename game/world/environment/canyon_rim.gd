@@ -3,7 +3,13 @@ extends Node3D
 ## Deterministic, closed terrain ring around the model playground.
 
 const ANGLE_SEGMENTS := 192
-const VISUAL_ANGLE_SEGMENTS := 96
+## The rendered ring matches the collision ring: with meadow relief, a coarser render mesh would
+## float or sink the player by the difference between the two.
+const VISUAL_ANGLE_SEGMENTS := 192
+## The flat-looking meadow quad is cut into this many radial rows to carry the relief.
+const MEADOW_ROWS := 8
+## Share of the meadow, measured from the content edge, over which the relief fades out before the apron.
+const MEADOW_RELIEF_FADE_START := 0.5
 const CENTER := Vector2(0.1, -21.75)
 const CONTENT_HALF_SIZE := Vector2(63.5, 68.0)
 const MEADOW_WIDTH := 24.0
@@ -74,6 +80,7 @@ const LEAF_DARK := Color(0.08, 0.27, 0.07, 0.0)
 const LEAF_LIGHT := Color(0.24, 0.50, 0.11, 0.0)
 
 var _ring_mesh: ArrayMesh
+var _ring_triangles: TriangleMesh
 var _landscape_mesh: ArrayMesh
 var _forest_mesh: ArrayMesh
 var _hill_tree_sites := PackedVector3Array()
@@ -182,12 +189,28 @@ func sample_surface_height(xz: Vector2) -> float:
 	var angle := atan2(delta.y, delta.x)
 	var distance := delta.length() - _content_edge_distance(angle)
 	var profile := _profile(angle)
+	if distance >= 0.0 and distance <= profile[1].x:
+		return _sample_meadow_height(xz, distance / profile[1].x)
 	for index in range(profile.size() - 1):
 		var start := profile[index]
 		var finish := profile[index + 1]
 		if distance >= start.x and distance <= finish.x:
 			return lerpf(start.y, finish.y, inverse_lerp(start.x, finish.x, distance))
 	return NAN
+
+
+## The meadow is the only part with relief, so it is read from the ring mesh itself: the exact
+## triangle the player stands on, not the smooth function the triangles approximate.
+func _sample_meadow_height(xz: Vector2, along: float) -> float:
+	if _ring_triangles == null:
+		_ring_triangles = get_ring_mesh().generate_triangle_mesh()
+	var hit := _ring_triangles.intersect_ray(Vector3(xz.x, 1000.0, xz.y), Vector3.DOWN)
+	return float(hit["position"].y) if not hit.is_empty() else _meadow_relief(xz, along)
+
+
+## Relief at [param xz], which is [param along] (0..1) of the way across the meadow.
+func _meadow_relief(xz: Vector2, along: float) -> float:
+	return MeadowRelief.height(xz) * (1.0 - smoothstep(MEADOW_RELIEF_FADE_START, 1.0, along))
 
 
 func get_profile(angle: float) -> Array[Vector2]:
@@ -421,8 +444,8 @@ func _generate_ring_mesh(angle_segments: int = ANGLE_SEGMENTS, smoothing: float 
 		var next_segment := (segment + 1) % angle_segments
 		var angle_a := TAU * float(segment) / float(angle_segments)
 		var angle_b := TAU * float(segment + 1) / float(angle_segments)
-		var profile_a := _profile(angle_a)
-		var profile_b := _profile(angle_b)
+		var profile_a := _mesh_profile(angle_a)
+		var profile_b := _mesh_profile(angle_b)
 		var rows := profile_a.size()
 		for row in range(rows - 1):
 			var a := _ring_point(angle_a, profile_a[row])
@@ -435,8 +458,8 @@ func _generate_ring_mesh(angle_segments: int = ANGLE_SEGMENTS, smoothing: float 
 					normals[segment * rows + row], normals[segment * rows + row + 1],
 					normals[next_segment * rows + row + 1], normals[next_segment * rows + row],
 				])
-			_add_triangle(surface, a, c, b, _facet_color(segment, row, 0), _pick_normals(vertex_normals, [0, 2, 1]), smoothing)
-			_add_triangle(surface, a, d, c, _facet_color(segment, row, 1), _pick_normals(vertex_normals, [0, 3, 2]), smoothing)
+			_add_triangle(surface, a, c, b, _facet_color(segment, _source_row(row), 0), _pick_normals(vertex_normals, [0, 2, 1]), smoothing)
+			_add_triangle(surface, a, d, c, _facet_color(segment, _source_row(row), 1), _pick_normals(vertex_normals, [0, 3, 2]), smoothing)
 	var mesh := surface.commit() as ArrayMesh
 	mesh.resource_name = "canyon_rim_ring"
 	return mesh
@@ -457,7 +480,7 @@ func _ring_vertex_normals(angle_segments: int) -> PackedVector3Array:
 	for segment in angle_segments:
 		var angle := TAU * float(segment) / float(angle_segments)
 		var points: Array[Vector3] = []
-		for profile_point in _profile(angle):
+		for profile_point in _mesh_profile(angle):
 			points.append(_ring_point(angle, profile_point))
 		grid.append(points)
 	var rows := grid[0].size()
@@ -710,6 +733,26 @@ func _profile(angle: float) -> Array[Vector2]:
 		for index in range(PROFILE_CLIFF_TOE_INDEX + 2, points.size() - 1):
 			points[index].y = cliff_base + (points[index].y - cliff_base) * rock_scale
 	return points
+
+
+## [method _profile] with the meadow quad cut into [constant MEADOW_ROWS] rows lifted by the relief.
+func _mesh_profile(angle: float) -> Array[Vector2]:
+	var base := _profile(angle)
+	var meadow := base[1].x
+	var direction := Vector2(cos(angle), sin(angle))
+	var edge := _content_edge_distance(angle)
+	var rows: Array[Vector2] = []
+	for row in MEADOW_ROWS:
+		var along := float(row) / float(MEADOW_ROWS)
+		var xz := CENTER + direction * (edge + meadow * along)
+		rows.append(Vector2(meadow * along, _meadow_relief(xz, along)))
+	rows.append_array(base.slice(1))
+	return rows
+
+
+## Source row of [method _profile] that mesh row [param row] belongs to.
+func _source_row(row: int) -> int:
+	return maxi(row - MEADOW_ROWS + 1, 0)
 
 
 func _profile_peak_index(profile: Array[Vector2]) -> int:

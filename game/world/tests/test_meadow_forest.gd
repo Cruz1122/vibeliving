@@ -147,12 +147,13 @@ func _check_grounded_and_solid(space: PhysicsDirectSpaceState3D, forest: Node3D,
 		var ground := space.intersect_ray(down)
 		if ground.is_empty() or absf(site.y - ground["position"].y) > GROUND_TOLERANCE:
 			floating += 1
-		var side := PhysicsRayQueryParameters3D.create(site + Vector3(3.0, 0.8, 0.0), site + Vector3(0.0, 0.8, 0.0))
+		# Straight down onto the trunk: unlike a level waist-height ray, a mound beside the tree cannot block it.
+		var side := PhysicsRayQueryParameters3D.create(site + Vector3.UP * 8.0, site + Vector3.UP * 0.2)
 		var trunk := space.intersect_ray(side)
 		if trunk.is_empty() or trunk["collider"] != body:
 			open_trunks += 1
 	_check(floating == 0, "%d trees float above or sink into the ground" % floating)
-	_check(open_trunks == 0, "%d trunks let a ray through at waist height" % open_trunks)
+	_check(open_trunks == 0, "%d trunks let a ray through from above" % open_trunks)
 
 
 func _check(condition: bool, message: String) -> void:

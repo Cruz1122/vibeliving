@@ -40,12 +40,23 @@ const NOISE_FULL_Z := -50.0
 const RIM_Y := 0.0
 const NORTH_HILL_EDGE_BLEND := 26.0
 const SIDE_EDGE_BLEND := 10.0
+static var _ring_triangles: TriangleMesh
+## How far outside the rim the ring is sampled, so the ray lands inside its first triangles.
+const RING_PROBE := 0.01
+## The side terrains hand over to the southern terrain here, easing down to its level first;
+## they used to run 5 m further as a raised shelf that ended in a 1 m step.
+const SIDE_SOUTH_END_Z := 35.0
+const SIDE_SOUTH_EASE := 8.0
 
 
 ## Replaces each hillside mesh under `root` in place, keeping its material.
 ## `rim` is the rectangle where the canyon rim starts: outer edges are eased down
 ## to `RIM_Y` and extended to it so the two surfaces meet without a gap or a step.
 static func reshape(root: Node3D, rim: Rect2) -> void:
+	# The ring's own triangles: terrain edges that touch it copy its height, so the seam is flush.
+	var ring := CanyonRim.new()
+	_ring_triangles = ring.get_ring_mesh().generate_triangle_mesh()
+	ring.free()
 	var roads: Array[TriangleMesh] = []
 	for mesh in root.find_children("*", "MeshInstance3D", true, false):
 		for prefix in ROAD_PREFIXES:
@@ -63,12 +74,15 @@ static func reshape(root: Node3D, rim: Rect2) -> void:
 			var edges := [true, true, true, false]
 			_replace(mesh, _north_hill_heights(mesh, roads), edges, edges, rim, NORTH_HILL_EDGE_BLEND)
 		elif label == SOUTH_TERRAIN_NAME:
-			# Flat and already closed: it only needs to reach the rim sideways.
-			_replace(mesh, _flat_corners(_sample(mesh.mesh)), [false, false, false, false], [true, true, false, false], rim, 0.0)
+			# Flat and already closed: it only needs to reach the rim sideways, and to stop at it
+			# in the south, where the canyon ring carries on the relief instead of overlapping it.
+			var south := _sample(mesh.mesh)
+			_crop_south(south, rim.end.y)
+			_replace(mesh, south, [false, false, false, false], [true, true, false, true], rim, 0.0, true)
 		elif label.begins_with(SIDE_TERRAIN_PREFIX):
 			var west := mesh.mesh.get_aabb().get_center().x < 0.0
 			var edges := [west, not west, false, false]
-			_replace(mesh, _side_heights(mesh), edges, edges, rim, SIDE_EDGE_BLEND)
+			_replace(mesh, _side_heights(mesh, rim), edges, edges, rim, SIDE_EDGE_BLEND, true)
 
 
 ## The mesh bounds as a rectangle on the XZ plane.
@@ -109,10 +123,15 @@ static func _curb_mesh(roads: Array[TriangleMesh], material: Material) -> ArrayM
 
 
 ## `edges` are the sides handed over to the rim; `skirts` the sides closed with a wall.
-static func _replace(mesh_node: MeshInstance3D, grid: Dictionary, skirts: Array, edges: Array, rim: Rect2, blend: float) -> void:
+## With `relief`, the meadow relief is added last, on every vertex including the rim border, so the
+## canyon ring (which evaluates the same function) continues the surface without a step.
+static func _replace(mesh_node: MeshInstance3D, grid: Dictionary, skirts: Array, edges: Array, rim: Rect2, blend: float, relief := false) -> void:
 	var material := mesh_node.mesh.surface_get_material(0)
 	_ease_to_rim(grid, edges, rim, blend)
 	_extend_to_rim(grid, edges, rim)
+	if relief:
+		_add_relief(grid)
+		_stitch_to_ring(grid, edges, rim)
 	var rebuilt := _build_mesh(grid, skirts)
 	rebuilt.surface_set_material(0, material)
 	mesh_node.mesh = rebuilt
@@ -152,7 +171,7 @@ static func _north_hill_heights(mesh_node: MeshInstance3D, roads: Array[Triangle
 	return grid
 
 
-static func _side_heights(mesh_node: MeshInstance3D) -> Dictionary:
+static func _side_heights(mesh_node: MeshInstance3D, rim: Rect2) -> Dictionary:
 	var grid := _sample(mesh_node.mesh)
 	var nx: int = grid.nx
 	var nz: int = grid.nz
@@ -160,24 +179,107 @@ static func _side_heights(mesh_node: MeshInstance3D) -> Dictionary:
 	_smooth(grid, 2, func(ix: int, iz: int) -> bool:
 		var outer := ix == 0 if outer_is_west else ix == nx - 1
 		return not outer or iz == 0 or iz == nz - 1)
+	_ease_and_crop_south(grid, SIDE_SOUTH_END_Z, SIDE_SOUTH_EASE)
+	_align_columns_with_south(grid, rim)
 	return grid
 
 
-## Keeps only the four corners of a flat grid: a plane needs no interior vertices.
-static func _flat_corners(grid: Dictionary) -> Dictionary:
-	var heights: PackedFloat32Array = grid.heights
-	var last_x: int = grid.nx - 1
-	var last_z: int = grid.nz - 1
+## Re-cuts the columns so every vertex of the side terrain's southern edge sits where the southern
+## terrain has one (its columns are `STEP` apart from the rim's west edge). Both edges then share
+## vertices and heights exactly, so the seam is watertight even on a sloping meadow.
+static func _align_columns_with_south(grid: Dictionary, rim: Rect2) -> void:
 	var xs: PackedFloat32Array = grid.xs
+	var first := xs[0]
+	var last := xs[xs.size() - 1]
+	var aligned := PackedFloat32Array([first])
+	var lattice := ceilf((first - rim.position.x) / STEP + 0.001)
+	var x := rim.position.x + lattice * STEP
+	while x < last - 0.001:
+		aligned.append(x)
+		x += STEP
+	aligned.append(last)
+	var nx: int = grid.nx
+	var heights: PackedFloat32Array = grid.heights
+	var resampled := PackedFloat32Array()
+	for iz in grid.nz:
+		for new_x in aligned:
+			var upper := 1
+			while upper < nx - 1 and xs[upper] < new_x:
+				upper += 1
+			var weight := inverse_lerp(xs[upper - 1], xs[upper], new_x)
+			resampled.append(lerpf(heights[iz * nx + upper - 1], heights[iz * nx + upper], weight))
+	grid.xs = aligned
+	grid.heights = resampled
+	grid.nx = aligned.size()
+
+
+## Eases the rows towards level ground over `ease` metres and stops the grid at `limit`.
+static func _ease_and_crop_south(grid: Dictionary, limit: float, ease: float) -> void:
+	var nx: int = grid.nx
 	var zs: PackedFloat32Array = grid.zs
-	return {
-		"nx": 2, "nz": 2,
-		"xs": PackedFloat32Array([xs[0], xs[last_x]]),
-		"zs": PackedFloat32Array([zs[0], zs[last_z]]),
-		"heights": PackedFloat32Array([
-			heights[0], heights[last_x],
-			heights[last_z * grid.nx], heights[last_z * grid.nx + last_x]]),
-	}
+	var heights: PackedFloat32Array = grid.heights
+	var kept := 0
+	while kept < zs.size() and zs[kept] <= limit + 0.001:
+		kept += 1
+	var cropped_zs := PackedFloat32Array()
+	var cropped := PackedFloat32Array()
+	for iz in kept:
+		cropped_zs.append(zs[iz])
+		var level := smoothstep(limit - ease, limit, zs[iz])
+		for ix in nx:
+			cropped.append(lerpf(heights[iz * nx + ix], RIM_Y, level))
+	grid.zs = cropped_zs
+	grid.heights = cropped
+	grid.nz = kept
+
+
+## Drops the rows beyond `limit` and closes the grid with a row exactly on it, at the height
+## of the last row that was kept (the exported surface is flat).
+static func _crop_south(grid: Dictionary, limit: float) -> void:
+	var zs: PackedFloat32Array = grid.zs
+	var kept := 0
+	while kept < zs.size() and zs[kept] < limit - 0.001:
+		kept += 1
+	if kept == zs.size() or kept == 0:
+		return
+	var heights: PackedFloat32Array = grid.heights
+	var cropped := PackedFloat32Array()
+	var cropped_zs := PackedFloat32Array()
+	for iz in kept:
+		cropped_zs.append(zs[iz])
+		for ix in grid.nx:
+			cropped.append(heights[iz * grid.nx + ix])
+	cropped_zs.append(limit)
+	for ix in grid.nx:
+		cropped.append(heights[(kept - 1) * grid.nx + ix])
+	grid.zs = cropped_zs
+	grid.heights = cropped
+	grid.nz = kept + 1
+
+
+## Gives the vertices on the rim the exact height of the ring surface beside them.
+static func _stitch_to_ring(grid: Dictionary, sides: Array, rim: Rect2) -> void:
+	var heights: PackedFloat32Array = grid.heights
+	var outward := [Vector2(-1.0, 0.0), Vector2(1.0, 0.0), Vector2(0.0, -1.0), Vector2(0.0, 1.0)]
+	for iz in grid.nz:
+		for ix in grid.nx:
+			var point := _point(grid, ix, iz)
+			var distances := [point.x - rim.position.x, rim.end.x - point.x, point.y - rim.position.y, rim.end.y - point.y]
+			for side in 4:
+				if sides[side] and absf(distances[side]) < 0.001:
+					var probe: Vector2 = point + outward[side] * RING_PROBE
+					var hit := _ring_triangles.intersect_ray(Vector3(probe.x, 1000.0, probe.y), Vector3.DOWN)
+					if not hit.is_empty():
+						heights[iz * grid.nx + ix] = hit["position"].y
+	grid.heights = heights
+
+
+static func _add_relief(grid: Dictionary) -> void:
+	var heights: PackedFloat32Array = grid.heights
+	for iz in grid.nz:
+		for ix in grid.nx:
+			heights[iz * grid.nx + ix] += MeadowRelief.height(_point(grid, ix, iz))
+	grid.heights = heights
 
 
 ## Lowers the heights near each flagged outer edge so they reach `RIM_Y` exactly there.
@@ -336,6 +438,9 @@ static func _build_mesh(grid: Dictionary, skirts: Array) -> ArrayMesh:
 		for ix in nx:
 			var point := _point(grid, ix, iz)
 			top.append(Vector3(point.x, heights[iz * nx + ix], point.y))
+	# Skirts are flat-shaded walls; sharing the top's smooth group would tilt the edge normals
+	# outward and darken a strip along every rim seam.
+	tool.set_smooth_group(0)
 	for iz in nz - 1:
 		for ix in nx - 1:
 			var a := top[iz * nx + ix]
@@ -348,6 +453,7 @@ static func _build_mesh(grid: Dictionary, skirts: Array) -> ArrayMesh:
 	for height in heights:
 		floor_y = minf(floor_y, height)
 	floor_y -= SKIRT_DEPTH
+	tool.set_smooth_group(-1)
 	if skirts[0]:
 		_skirt(tool, top, nx, nz, floor_y, 0, 0, 0, 1, Vector3.LEFT)
 	if skirts[1]:

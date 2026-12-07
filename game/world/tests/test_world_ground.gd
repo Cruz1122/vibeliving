@@ -18,7 +18,7 @@ const SAMPLE_STEP := 2.0
 const RAY_TOP := 60.0
 const RAY_BOTTOM := -30.0
 ## Anything lower than this under the playable area means the ray fell through to the void.
-const MIN_GROUND_Y := -0.5
+const MIN_GROUND_Y := -1.4
 const TREE_MAX_FLOAT := 0.06
 const TREE_MAX_SINK := 0.5
 ## The terrain tucks under the road by ROAD_CLEARANCE; allow slack but forbid a visible gap.
@@ -42,7 +42,7 @@ func _run() -> void:
 	for mesh: MeshInstance3D in map.find_children("Salida norte · *", "MeshInstance3D", true, false):
 		if not String(mesh.name).contains("Eje") and not String(mesh.name).contains("bordillo"):
 			roads.append(mesh.mesh.generate_triangle_mesh())
-	var canyon := map.get_node_or_null("CanyonRim")
+	var canyon := map.get_node_or_null("CanyonRim") as CanyonRim
 	var trees: PackedVector3Array = canyon.get_hill_tree_sites() if canyon != null else PackedVector3Array()
 	_check(canyon != null, "the canyon rim exists")
 	_check(hill != null, "the north hillside mesh exists")
@@ -55,7 +55,7 @@ func _run() -> void:
 	var space := map.get_world_3d().direct_space_state
 	var slab := (map.get_node("PlaytestGround") as StaticBody3D).get_rid()
 	_check_no_holes(space, slab)
-	_check_rim_seam(space, slab)
+	_check_rim_seam(space, slab, canyon)
 	_check_trees(space, trees)
 	_check_rim_bounds(space)
 	if _failures.is_empty():
@@ -157,26 +157,29 @@ func _check_no_holes(space: PhysicsDirectSpaceState3D, slab: RID) -> void:
 	_check(holes == 0, "%d downward rays found no ground over the playable area (first at %s)" % [holes, first])
 
 
-## Walks the outer edge of every hillside: it must land on the canyon meadow (y = 0) with no gap.
-func _check_rim_seam(space: PhysicsDirectSpaceState3D, slab: RID) -> void:
+## Walks the outer edge of every hillside: it must land on the canyon meadow, relief included, with no gap.
+func _check_rim_seam(space: PhysicsDirectSpaceState3D, slab: RID, canyon: CanyonRim) -> void:
 	var rim_min := CanyonRim.CENTER - CanyonRim.CONTENT_HALF_SIZE
 	var rim_max := CanyonRim.CENTER + CanyonRim.CONTENT_HALF_SIZE
 	var bad := 0
 	var worst := ""
 	var t := 0.0
 	while t <= 1.0:
-		var edge: Array[Vector2] = [
-			Vector2(rim_min.x + 0.05, lerpf(rim_min.y, 35.0, t)),
-			Vector2(rim_max.x - 0.05, lerpf(rim_min.y, 35.0, t)),
-			Vector2(lerpf(rim_min.x, rim_max.x, t), rim_min.y + 0.05),
+		# Each hillside edge point is paired with the meadow point just across the seam.
+		var edge: Array[Array] = [
+			[Vector2(rim_min.x + 0.05, lerpf(rim_min.y, 35.0, t)), Vector2(rim_min.x - 0.05, lerpf(rim_min.y, 35.0, t))],
+			[Vector2(rim_max.x - 0.05, lerpf(rim_min.y, 35.0, t)), Vector2(rim_max.x + 0.05, lerpf(rim_min.y, 35.0, t))],
+			[Vector2(lerpf(rim_min.x, rim_max.x, t), rim_min.y + 0.05), Vector2(lerpf(rim_min.x, rim_max.x, t), rim_min.y - 0.05)],
 		]
-		for point in edge:
+		for pair in edge:
+			var point: Vector2 = pair[0]
 			var query := PhysicsRayQueryParameters3D.create(Vector3(point.x, RAY_TOP, point.y), Vector3(point.x, RAY_BOTTOM, point.y))
 			query.exclude = [slab]
 			var hit := space.intersect_ray(query)
-			if hit.is_empty() or absf(hit["position"].y) > RIM_STEP_MAX:
+			var across := canyon.sample_surface_height(pair[1])
+			if hit.is_empty() or is_nan(across) or absf(hit["position"].y - across) > RIM_STEP_MAX:
 				bad += 1
-				worst = "(%.1f, %.1f) -> %s" % [point.x, point.y, str(hit.get("position", "no ground"))]
+				worst = "(%.1f, %.1f) -> %s, meadow %.2f" % [point.x, point.y, str(hit.get("position", "no ground")), across]
 		t += 0.02
 	_check(bad == 0, "%d rim-edge samples are not flush with the meadow; last: %s" % [bad, worst])
 

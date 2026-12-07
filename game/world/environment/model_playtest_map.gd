@@ -53,7 +53,8 @@ const ROUNDABOUT_TREE_RADIUS := 16.6 + 3.4
 const TREE_SPAWN_RADIUS := 6.0
 const TREE_TARGET_RADIUS := 5.0
 const TREE_DOOR_PATH_HALF_WIDTH := 3.0
-const SLAB_TOP := -0.02
+const SLAB_TOP := -1.52
+const SLAB_CENTER_Y := -1.77
 const TREE_SEAM_MARGIN := 2.0
 var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
@@ -75,7 +76,8 @@ func _ready() -> void:
 	slab.size = Vector3(280, 0.5, 300)
 	var floor_shape := CollisionShape3D.new()
 	floor_shape.shape = slab
-	floor_shape.position.y = -0.27
+	# Below the deepest meadow hollow, so the invisible safety slab never shows as a floor over relief.
+	floor_shape.position.y = SLAB_CENTER_Y
 	terrain.add_child(floor_shape)
 	var roundabout := _model(self, "roundabout", Vector3.ZERO)
 	HillsideTerrain.reshape(roundabout, Rect2(CanyonRim.CENTER - CanyonRim.CONTENT_HALF_SIZE, CanyonRim.CONTENT_HALF_SIZE * 2.0))
