@@ -22,6 +22,7 @@ func _initialize() -> void:
 	await _test_texts_and_badges()
 	await _test_resource_like_entries()
 	await _test_dismiss_with_key_once()
+	_test_dismiss_key_is_free()
 	await _test_dismiss_with_button()
 	await _test_done_from_save()
 	await _test_complete()
@@ -29,6 +30,7 @@ func _initialize() -> void:
 	await _test_targets()
 	await _test_scale_and_motion()
 	await _test_layout_sizes()
+	await _test_default_avoids_dock_band()
 	await _test_palette()
 	_test_texts_reveal_no_ending()
 	if _failures == 0:
@@ -97,7 +99,7 @@ func _test_texts_and_badges() -> void:
 	_check(shown.title == "Muévete y abre el teléfono", "title comes from the injected text")
 	_check(String(shown.body).begins_with("Muévete con WASD."), "body comes from the injected text")
 	_check(shown.badge == "Paso 1 de 9", "a step shows its number (%s)" % shown.badge)
-	_check(String(shown.dismiss).contains("Tab"), "the close key is written on the card (%s)" % shown.dismiss)
+	_check(String(shown.dismiss).contains("F1"), "the close key is written on the card (%s)" % shown.dismiss)
 	_check(_log == ["shown:%s" % STEP_1], "help_shown is emitted once (%s)" % [_log])
 	_check(help.show_help(TIP_PAUSE), "another help replaces the current one")
 	await _frames(2)
@@ -143,6 +145,21 @@ func _test_dismiss_with_key_once() -> void:
 	await _frames(1)
 	_check(_log.count("dismissed:%s" % STEP_1) == 1, "the close key does nothing with no help")
 	made[0].free()
+
+
+## Regression (integrated game): R1 maps Tab to open_phone and reads it in its own
+## _input before this view, so the close key must not belong to any project action.
+func _test_dismiss_key_is_free() -> void:
+	var help: Control = HelpScene.instantiate()
+	var key: Key = help.dismiss_key
+	help.free()
+	_check(key != KEY_TAB, "the close key is not Tab (R1's open_phone)")
+	for action: StringName in InputMap.get_actions():
+		for event: InputEvent in InputMap.action_get_events(action):
+			var mapped := event as InputEventKey
+			if mapped != null:
+				_check(mapped.keycode != key and mapped.physical_keycode != key, "the close key is not used by the action %s" % action)
+	_check(not (key >= KEY_A and key <= KEY_Z), "the close key is not a letter (El Aserrador, LinkedOut)")
 
 
 func _test_dismiss_with_button() -> void:
@@ -274,6 +291,26 @@ func _test_scale_and_motion() -> void:
 	await _frames(5)
 	_check(is_equal_approx(help.get_ring_pulse(), first), "with reduce motion the highlight does not pulse")
 	made[0].free()
+
+
+## Regression (integrated game): R1 shows step 3 on the computer without targets, and
+## the card covered the timing dock (Zona de acierto, Avance, Calidad, 72 %-94 % of the
+## height). With no target the card stays out of that band at every size and scale.
+func _test_default_avoids_dock_band() -> void:
+	for container_size in SIZES:
+		for ui_scale: float in [0.6, 1.0, 1.25]:
+			var made: Array = await _make(container_size)
+			var help: Control = made[1]
+			help.set_ui_scale(ui_scale)
+			help.show_help(STEP_3)
+			await _frames(2)
+			var band := Rect2(0, container_size.y * help.avoid_band.x, container_size.x, container_size.y * (help.avoid_band.y - help.avoid_band.x))
+			var card: Rect2 = help.get_card_rect()
+			var label := "%s x%.2f" % [container_size, ui_scale]
+			_check(not card.intersects(band), "with no target the card leaves the dock band free (%s, card %s)" % [label, card])
+			_check(Rect2(Vector2.ZERO, container_size).encloses(card), "and stays on screen (%s)" % label)
+			_check(help.is_text_fully_visible(), "and shows all its text (%s)" % label)
+			made[0].free()
 
 
 func _test_layout_sizes() -> void:

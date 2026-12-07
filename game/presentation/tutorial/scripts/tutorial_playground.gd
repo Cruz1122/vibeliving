@@ -2,7 +2,7 @@ extends Control
 ## Tutorial playground: the help over a stand-in of the game (low-poly room of the
 ## title screen, HUD, phone) driven by the R1 stand-in (stubs/tutorial_flow_stub.gd).
 ## The buttons fire the game events R1 will send; "Recorrido automático" plays the
-## day so it can be recorded as a demo. F1 hides the side panel.
+## day so it can be recorded as a demo. F2 hides the side panel (F1 closes the help).
 ## Nothing here is game logic: the stand-ins only give the help something to point at.
 
 const TextsStub = preload("res://game/presentation/tutorial/stubs/tutorial_texts_stub.gd")
@@ -240,7 +240,7 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.keycode == KEY_F1:
+	if key != null and key.pressed and not key.echo and key.keycode == KEY_F2:
 		_controls.visible = not _controls.visible
 		get_viewport().set_input_as_handled()
 

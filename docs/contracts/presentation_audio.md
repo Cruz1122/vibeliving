@@ -154,6 +154,7 @@ De #186 (R5): `fade_seconds = 1.5`, `full_density_employees = 12`, `second_keys_
 4. Cada archivo de audio tiene origen y licencia en `assets/LICENSES.md` y su suma en `assets_src/checksums.sha256`; `make_sounds.py --check` regenera y compara los bytes.
 5. Sin autoloads, sin rutas `/root/...`, sin referencias a `res://game/<otro_modulo>/`.
 6. Sin lugar no hay ambiente ni música: el paisaje sonoro solo cambia con `set_place`, `set_stage`, `set_working_employees` y Stopify.
+   Fuera del árbol (p. ej. mientras R1 libera la escena y un cuarto aún avisa `player_left_room`) el director acepta las llamadas y guarda el estado, pero no reproduce nada (`play_cue` devuelve `false`); si vuelve al árbol, los bucles activos arrancan de nuevo.
 7. La música de Enterprise es siempre la misma pista brillante en modo mayor: ningún estado del juego la cambia antes del desenlace (ART-015). El desenlace tiene ambiente y música propios (ART-016).
 8. Las canciones de Stopify son composiciones propias; las cinco de referencia del GDD (música hecha con IA) no están aprobadas por R5 (#150) y no se incluyen.
 9. **Voces no inteligibles (ASE-005).** Cada archivo de voz es una sola sílaba de 0.3 s o menos, sin grabación ni sintetizador de habla, y se encadenan sin repetir seguidas en orden pseudoaleatorio: ninguna secuencia está escrita para formar palabras. Toda línea con voz puede llevar su subtítulo.
