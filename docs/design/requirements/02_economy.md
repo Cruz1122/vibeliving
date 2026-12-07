@@ -81,7 +81,7 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Acceptance: T04. A save with stations at different levels is charged the sum of their prices on each fifth day and on no other day.
 - Resolution [OQ-01](16_resolved_questions.md#oq-01-renewal-of-a-subscription-with-a-low-balance): A renewal is charged only when the balance covers it. Salaries for days already worked are always charged. Payroll is charged before renewals. Provisional.
 - Resolution [OQ-02](16_resolved_questions.md#oq-02-renewal-priority-and-grace-period): Stations renew on their own 5-day period. Level I is paid first for every due station, oldest first, then the upgrades. No grace period. Provisional.
-- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): Raising a tool level charges the full price of the new level and starts a new 5-day period. Provisional.
+- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The prices and 5-day period apply to the single-tool baseline. Coverage and renewal for a station with multiple tools remain open.
 
 ### ECO-011 Unpaid subscriptions degrade stations to the basic tool
 

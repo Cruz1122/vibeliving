@@ -129,7 +129,7 @@ This file lists the requirements for the visual style, the animation, and the so
 
 - Status: Confirmed
 - Source: §4.7, Tabla 37
-- Description: D2 reads as a food shop with products of fictional brands such as Speedmin and Human. Ntronix shows technology, furniture, and devices on displays with prices. The shower, the bed, and the console are clearly different by function.
+- Description: D2 reads as a food shop with products of fictional brands such as Speedmin. Ntronix shows technology, furniture, and devices on displays with prices. The shower, the bed, and the console are clearly different by function.
 - Acceptance: In the Tabla 37 test, 4 of 5 testers identify the function of each special area.
 
 ## Audio

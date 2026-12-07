@@ -77,6 +77,8 @@
 
 Exports (`# PROVISIONAL (R5)`): `cinematic_id = &"intro_resignation"`, `beat_shots` (one `set:shot` per subtitle; the last subtitle always takes the last shot, the house), `line_seconds = 6.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0`, `fit_to_script_duration = true` (60 s), `allow_advance = true`, `min_seconds_before_advance = 0.6`, `reduce_motion`.
 
+Until #184 delivers the El Aserrador cinematic, R1 also plays S04 with this scene (#154): it sets `cinematic_id = &"aserrador_story"` and `beat_shots = ["home_start:0"]` on a new instance before `play_cinematic(aserrador_story_script.tres)`, so every subtitle plays on the home set. No method or signal changes; R1 records S04 and unlocks El Aserrador on `cinematic_finished`.
+
 `former_boss` is a new model id with no R3 model yet: R1 injects one (the playground uses `exec_m2.glb` plus a red tie drawn by the scene). The former boss appears in this scene only (NAR-016). BuroSoft is fictional.
 
 ## Outputs, events, and signals

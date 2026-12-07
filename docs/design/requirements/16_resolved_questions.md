@@ -1,8 +1,10 @@
 # Resolved open questions
 
-The GDD v1.1.0 leaves these 52 points undefined or ambiguous. This file records how each one was closed on 2026-11-28.
+The GDD v1.1.0 leaves these 52 points undefined or ambiguous. This file records the original resolutions from 2026-11-28 and later changes.
 
-No answer came from the design owner. The tech lead (R1) asked for the questions to be closed by reasoning from what the GDD already decides. Every resolution with a GDD or catalog basis is provisional until the design owner (R5) signs it. A resolution with a repository or external basis records a fact.
+The tech lead (R1) recorded the original resolutions based on the GDD. GDD proposals and catalog decisions are provisional until the design owner (R5) signs them. Repository and external sources record facts.
+
+Three design corrections apply to the work tracked in [issue #144](https://github.com/Cruz1122/vibeliving/issues/144). The consumables are papas and Speedmin. Phone offers arrive in Mensajes (Chateo). Each computer can offer multiple AI tools, with one selected per vibecoding session.
 
 ## How each question was closed
 
@@ -44,7 +46,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 | [OQ-18](#oq-18-effect-of-stress-on-the-bar) | Effect of stress on the bar | Catalog decision | Closed |
 | [OQ-19](#oq-19-computer-levels) | Computer levels | Catalog decision | Closed |
 | [OQ-50](#oq-50-protagonist-attributes) | Protagonist attributes | Catalog decision | Closed |
-| [OQ-20](#oq-20-changing-the-tool-of-a-station) | Changing the tool of a station | Catalog decision | Closed |
+| [OQ-20](#oq-20-changing-the-tool-of-a-station) | Changing the tool of a station | Catalog decision | Partly closed |
 | [OQ-21](#oq-21-unlock-day-of-el-aserrador) | Unlock day of El Aserrador | GDD proposal | Closed |
 | [OQ-22](#oq-22-hint-letter) | Hint letter | GDD proposal | Closed |
 | [OQ-23](#oq-23-perfect-victory-in-a-normal-meeting) | Perfect victory in a normal meeting | Catalog decision | Closed |
@@ -123,7 +125,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 33
 - Question: What are the prices of consumables, furniture, computers, phones, vapers, the shower, and the WasteStation?
-- Resolution: Papas 15, Speedmin 40, Human 60. Desk 120, chair 40, meeting table 300, decoration items from 30 to 200. Computers: portátil básico 300, computador de escritorio 900, workstation 3,000, torre de alto rendimiento 9,000. Phone level 2 800 and level 3 4,000. Vaper levels 100, 400, and 1,500. Shower 500. WasteStation 1,200. All prices are in lucas.
+- Resolution: Papas 15 and Speedmin 40. Desk 120, chair 40, meeting table 300, decoration items from 30 to 200. Computers: portátil básico 300, computador de escritorio 900, workstation 3,000, torre de alto rendimiento 9,000. Phone level 2 800 and level 3 4,000. Vaper levels 100, 400, and 1,500. Shower 500. WasteStation 1,200. All prices are in lucas.
 - Reason: The prices sit between one hour and a few days of the income of the stage that unlocks each item, so each purchase delays the next stage fee by a visible amount.
 - Affects: ECO-022, WLD-018, WLD-019
 
@@ -155,8 +157,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: §2.3, Tabla 27
 - Question: How do contacts and physical encounters deliver an offer?
-- Resolution: A contact is a client with esteem of 50 or more and at least one delivered contract. A contact sends recurring offers through Crews. A physical encounter is one client NPC who stands at a fixed spot on the street between 09:00 and 17:00, at most one per day. The player presses E on the client to open the offer.
-- Reason: Both channels reuse systems that already exist: Crews, esteem, and the interaction key.
+- Resolution: A contact is a client with esteem of 50 or more and at least one delivered contract. Phone offers, including recurring offers from contacts and the tutorial offer, appear in the client conversation in Mensajes (Chateo). A physical encounter is one client NPC who stands at a fixed spot on the street between 09:00 and 17:00, at most one per day. The player presses E on the client to open the offer.
+- Reason: Phone offers use client conversations. Street encounters use the interaction key.
 - Affects: CON-007
 
 ### OQ-09 Contracts gated by tool or equipment
@@ -216,7 +218,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Source: §3.4, Tabla 30
 - Question: From which device or place does the player open the contracts screen and deliver a project?
 - Resolution: Crews holds three views: messages, contracts, and team. The contracts view is the contracts screen of the GDD, and the player accepts, cancels, and delivers from it. The team view is the personnel and policies screen. Opening a view adds no stress. Only a notification does.
-- Reason: Offers already arrive through Crews, and the GDD describes Crews as the channel for the team, contracts, and deadlines. The computer must stay a vibecoding station, and a fifth application would break the list of four.
+- Reason: The GDD groups contract management with team and deadline communication. The placement of the contracts view remains provisional. Phone offers arrive in Mensajes (Chateo) as specified in OQ-08.
 - Affects: UIX-005, UIX-006, CON-018, APP-004
 
 ### OQ-15 Name of the esteem field
@@ -303,13 +305,14 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 
 ### OQ-20 Changing the tool of a station
 
-- State: Closed
+- State: Partly closed
 - Basis: Catalog decision
 - Source: §2.2, §3.3.2.2
 - Question: How does the player change the tool level of a station, and does the stage gate the tool levels?
-- Resolution: The panel that opens when the player interacts with a station shows the project selector and the tool of the station. The team view of Crews shows the same control for stations that employees use. Levels I and II are available in Freelancer, level III from Startup, and level IV from Enterprise. Raising the level charges the full price of the new level and starts a new 5-day period. Lowering it is free and gives no refund.
-- Reason: The GDD lists new tool levels as a reward and says a stage fee unlocks better product categories. The station panel already exists for project selection.
-- Affects: VIB-021, VIB-018, ECO-010
+- Resolution: The player can have multiple workstations. Each computer can have multiple AI tools available. The station panel shows the project and tool selectors. The player chooses one available tool before starting a vibecoding session, and that tool applies until the session ends.
+- Provisional details: The team view of Crews provides tool selection for employee stations. Levels I and II are available in Freelancer, level III from Startup, and level IV from Enterprise. Subscription coverage and renewal for a station with multiple tools remain open.
+- Reason: The GDD lists new tool levels as a reward and says a stage fee unlocks better product categories. The station panel already exists for project selection and can show the available tools before a session starts.
+- Affects: VIB-021, VIB-018, VIB-022, ECO-010
 
 ### OQ-21 Unlock day of El Aserrador
 
@@ -370,7 +373,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Source: §2.2, §2.3.1
 - Question: What are the starting values, the rates, and the thresholds of the four bars?
 - Resolution: The scale of 0 to 100 is final. A new game starts with dopamina 50, sueño 0, estrés 20, and elucubración 0. Per game hour awake: dopamina -3, or -5 while working. Sueño +4. Elucubración +3, plus 6 more while vibecoding. Sleep lowers sueño by 10 per hour slept and lowers estrés by 30. A vibecoding miss gives estrés +2, a Crews notification +1, a failed phrase +5, and each hour with a late project +3. Leisure lowers estrés by 4 per game hour. The elucubración buff lasts 30 real seconds and multiplies work per hit by 1.5 and the zone by 1.25.
-- Reason: Sueño at +4 per hour reaches 80 at 04:00 after a full night, so only a short night pushes it into the danger range. The GDD fixes the buff at about 30 real seconds.
+- Revision #152: At 04:00, sueño reaches its effective capacity. See [TIM-004](07_time_and_save.md#tim-004-the-0400-limit).
+- Reason: The GDD fixes the buff at about 30 real seconds.
 - Affects: WEL-002, WEL-003, WEL-004, WEL-009
 
 ### OQ-27 Effect of low dopamina
@@ -408,9 +412,9 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - State: Closed
 - Basis: Catalog decision
 - Source: Tabla 17
-- Question: What are the effect and the duration of papas, Speedmin, and Human?
-- Resolution: Papas give +10 % work per hit for 2 game hours. Speedmin gives +25 % work per hit for 2 game hours and estrés +10 when it ends. Human gives +15 % work per hit and a zone 10 % wider for 4 game hours. A new consumable replaces the active one.
-- Reason: Three price points with three distinct effects give the player a real choice. No stacking closes an exploit.
+- Question: What are the effect and the duration of papas and Speedmin?
+- Resolution: Papas give +10 % work per hit for 2 game hours. Speedmin gives +25 % work per hit for 2 game hours and estrés +10 when it ends. A new consumable replaces the active one.
+- Reason: Papas give a smaller boost. Speedmin gives a larger boost with a stress cost. The player uses one boost at a time.
 - Affects: WEL-018, VIB-024
 
 ### OQ-31 Phone and vaper levels
@@ -429,8 +433,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 19
 - Question: What are the time multipliers of ScrollTok and the WasteStation?
-- Resolution: ScrollTok starts at x2 and adds 1 every 10 real seconds, up to x8 after 60 seconds. It gives dopamina +15 per 30 real seconds, times the phone factor. The WasteStation runs at a fixed x4 and gives dopamina +20 per 30 real seconds.
-- Reason: At x8 a full game day passes in 75 real seconds, so the player can cross the 14 final days in about 20 minutes. The 04:00 limit still stops each day.
+- Resolution, revised by #152: ScrollTok ramps smoothly from 1× to 1.5× over 75 real seconds. Leaving ScrollTok restores 1×. ScrollTok grants 15 dopamina per 30 real seconds, subject to the phone factor in OQ-31. The WasteStation's provisional values are a fixed 4× and 20 dopamina per 30 real seconds. The 04:00 clock limit applies to both activities.
 - Affects: TIM-008, APP-009, WEL-017
 
 ## Time
@@ -555,8 +558,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Figura 12
 - Question: How many quick access slots and how much inventory does the player have?
-- Resolution: The quick access has 5 fixed slots: phone, vaper, papas, Speedmin, and Human. Each consumable holds up to 9 units. A sixth slot appears while the player holds furniture that is bought and not yet placed. The game has no other inventory.
-- Reason: The wireframe shows these five slots. The GDD lists placing as an inventory action, so bought furniture needs one slot.
+- Resolution: The quick access has four fixed slots for the phone, vaper, papas, and Speedmin. Each consumable holds up to 9 units. A fifth slot appears while the player holds furniture that is bought and not yet placed. The game has no other inventory.
+- Reason: The four fixed slots cover the phone, vaper, and two consumables. The temporary slot lets the player place bought furniture.
 - Affects: UIX-004, WLD-020
 
 ### OQ-45 Final input bindings
@@ -565,8 +568,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: GDD proposal
 - Source: Tabla 31
 - Question: Are the proposed quick access input and the proposed confirm and close inputs final?
-- Resolution: Yes. The wheel and the keys 1 to 5 select a slot. A click confirms and Esc closes the open screen. Esc pauses only when no screen is open.
-- Reason: The GDD proposes these bindings and nothing else in the design conflicts with them.
+- Resolution: Yes. The wheel and keys 1 through 4 select the fixed slots. Key 5 selects the temporary furniture slot when it is visible. A click confirms and Esc closes the open screen. Esc pauses only when no screen is open.
+- Reason: The number keys keep their order. Key 5 becomes available when the temporary furniture slot appears.
 - Affects: CTL-005, CTL-010
 
 ## Technical and production

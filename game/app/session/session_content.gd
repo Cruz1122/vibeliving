@@ -4,6 +4,8 @@ const INTRO: ContractData = preload("res://game/content/contracts/freelancer/int
 const CHARACTERS: CharactersCatalogData = preload("res://game/content/characters/characters_catalog.tres")
 const LAPTOP: ComputerTierData = preload("res://game/content/balance/computers/computer_tier_1_basic_laptop.tres")
 const STREAK: StreakConfigData = preload("res://game/content/balance/leisure/streak_config.tres")
+const PHRASES: AserradorPhraseBankData = preload("res://game/content/aserrador/aserrador_phrases.tres")
+const VOCABULARY: DifficultyVocabularyTableData = preload("res://game/content/aserrador/difficulty_vocabulary_table.tres")
 const STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise"]
 const TOOLS: Array[ToolTierData] = [
 	preload("res://game/content/balance/tools/tool_tier_0_contingency.tres"),
@@ -72,6 +74,35 @@ func offer_definition(data: ContractData) -> Dictionary:
 		"work_required": float(data.work_units),
 		"client_esteem": float(_clients[data.client_id].initial_esteem),
 	}
+
+
+## Lines of an acquisition meeting for a contract of [param difficulty], in
+## catalog order, as `start_meeting` reads them (presentation_sawing.md). The
+## phrases inside the vocabulary band of that difficulty come first (ASE-014).
+## The provisional bank has no acquisition phrase for some bands (difficulty 4),
+## so an empty band falls back to every acquisition phrase.
+func acquisition_lines(difficulty: int) -> Array[Dictionary]:
+	var band: DifficultyVocabularyTierData = null
+	for tier: DifficultyVocabularyTierData in VOCABULARY.tiers:
+		if tier.contract_difficulty == difficulty:
+			band = tier
+	var all_lines: Array[Dictionary] = []
+	var band_lines: Array[Dictionary] = []
+	for phrase: AserradorPhraseData in PHRASES.phrases:
+		if phrase.meeting_subcontext != &"acquisition":
+			continue
+		var line := {"speaker": phrase.speaker, "text": phrase.text, "word": phrase.keyword, "blurt": phrase.blurt}
+		all_lines.append(line)
+		if band != null and _in_band(phrase, band):
+			band_lines.append(line)
+	return band_lines if not band_lines.is_empty() else all_lines
+
+
+static func _in_band(phrase: AserradorPhraseData, band: DifficultyVocabularyTierData) -> bool:
+	return phrase.vocabulary_level >= band.min_vocabulary_level \
+		and phrase.vocabulary_level <= band.max_vocabulary_level \
+		and phrase.word_length >= band.min_word_length \
+		and phrase.word_length <= band.max_word_length
 
 
 func vibecoding_config() -> Dictionary:

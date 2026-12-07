@@ -75,7 +75,7 @@ The catalog keeps the names that the game uses.
 | Dopamina, sueño, estrés, elucubración | The four wellbeing bars. Sueño measures tiredness. |
 | Bufo | A favorable modifier. The catalog writes "buff". |
 | Freelancer, Startup, Enterprise | The three stages: the house, the building of two floors, and the building of three floors. |
-| D2, Ntronix, Admiria, Crews, LinkedOut, ScrollTok, Stopify, WasteStation, Speedmin, Human | Fictional parody brands of the game world. |
+| D2, Ntronix, Admiria, Crews, LinkedOut, ScrollTok, Stopify, WasteStation, Speedmin | Fictional parody brands of the game world. |
 
 Quoted player-facing texts, such as the slogan and the reference phrases, stay in Spanish because Spanish is the language of the game.
 

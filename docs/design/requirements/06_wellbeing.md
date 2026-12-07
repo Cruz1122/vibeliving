@@ -132,15 +132,15 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: Tabla 17, §2.8, Tabla 19, §3.3.6
 - Description: The WasteStation is a console that the player buys at Ntronix. It offers a leisure activity with an effect similar to ScrollTok: it raises dopamina and accelerates time. The acceleration respects deadlines and the 04:00 limit.
 - Acceptance: A WasteStation session raises dopamina, advances the clock faster than normal, and stops at 04:00.
-- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure): ScrollTok runs from x2 to x8 over 60 seconds. The WasteStation runs at a fixed x4. Provisional.
+- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure) records the provisional WasteStation multiplier.
 
 ### WEL-018 Consumables
 
 - Status: Confirmed
 - Source: Tabla 17, Tabla 8, §2.3.1, §2.8, Tabla 31
-- Description: The consumables are papas, Speedmin, and Human. The player selects one in the quick access and uses it. The game removes one unit from the inventory and applies a temporary performance modifier. Consumables exist for temporary benefits and never to prevent death by hunger. The size and the duration of each modifier are not defined in the GDD.
+- Description: The consumables are papas and Speedmin. The player selects one in the quick access and uses it. The game removes one unit from the inventory and applies a temporary performance modifier. Consumables exist for temporary benefits and never to prevent death by hunger. The size and the duration of each modifier are not defined in the GDD.
 - Acceptance: Using a consumable lowers its count by one and applies its modifier for its configured duration.
-- Resolution [OQ-30](16_resolved_questions.md#oq-30-consumable-effects): Papas +10 % work for 2 hours. Speedmin +25 % for 2 hours, then estrés +10. Human +15 % work and a wider zone for 4 hours. Provisional.
+- Resolution [OQ-30](16_resolved_questions.md#oq-30-consumable-effects): Papas +10 % work for 2 hours. Speedmin +25 % for 2 hours, then estrés +10. Provisional.
 
 ### WEL-019 No real claims about health or consumption
 

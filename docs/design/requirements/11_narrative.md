@@ -38,8 +38,8 @@ This file lists the requirements for the story, its eleven scenes, the character
 
 - Status: Confirmed
 - Source: Tabla 25, S02, §2.3, §3.2.1
-- Description: The scene starts in the house. A contextual tutorial teaches the phone. LinkedOut produces nothing, and Crews delivers the first commission. The player learns acquisition and the dashboard. The sequence is kept as a tutorial proposal.
-- Acceptance: After the scene the player has a LinkedOut profile and one offer received through Crews.
+- Description: The scene starts in the house. A contextual tutorial teaches the phone. LinkedOut produces nothing, and the first offer arrives in Mensajes (Chateo). The player learns acquisition and the dashboard. The sequence is kept as a tutorial proposal.
+- Acceptance: After the scene the player has a LinkedOut profile and one offer in Mensajes (Chateo).
 
 ### NAR-006 Scene S03, the first dashboard
 
@@ -176,7 +176,7 @@ This file lists the requirements for the story, its eleven scenes, the character
 
 - Status: Confirmed
 - Source: §3.1.1, §2.8, Tabla 10, §1.3
-- Description: The world uses fictional parody brands: D2, Ntronix, Admiria, Crews, LinkedOut, ScrollTok, Stopify, WasteStation, Speedmin, Human, and the four tools. The game copies no content, brand, or resource from its reference titles.
+- Description: The world uses fictional parody brands: D2, Ntronix, Admiria, Crews, LinkedOut, ScrollTok, Stopify, WasteStation, Speedmin, and the four tools. The game copies no content, brand, or resource from its reference titles.
 - Acceptance: Every brand that appears in the game is in this list or is another invented name.
 
 ### NAR-025 Slogan

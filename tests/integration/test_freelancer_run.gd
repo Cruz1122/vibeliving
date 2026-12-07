@@ -150,8 +150,9 @@ func _test_company(app: AppRoot) -> void:
 		return
 	var project: StringName = offers[0]["id"]
 	phone.contract_accept_requested.emit(project)
+	# The first acceptance after a night's sleep is the first client meeting (#154).
+	await _play_first_meeting(app)
 	phone.assign_requested.emit(employees[0]["id"], project)
-	phone.request_close()
 
 	flow.session.clock.advance(90.0)
 	_check(flow.contracts.get_work_done(project) > 0.0, "the employee produces as the world clock advances")
@@ -170,6 +171,21 @@ func _test_company(app: AppRoot) -> void:
 	_check(app.presentation_mount.has_node("EndingSequence"), "sleep after Enterprise day 13 launches the ending")
 	_check(flow.progression.is_ending_triggered(), "the ending milestone was recorded")
 	await process_frame
+
+
+func _play_first_meeting(app: AppRoot) -> void:
+	var ui := app.presentation_mount
+	var story: Control = ui.get_node_or_null("AserradorCinematic")
+	_check(story != null and story.is_playing(), "the first meeting after sleeping plays S04")
+	if story == null:
+		return
+	story.cinematic_finished.emit(&"aserrador_story")
+	var sawing: Control = ui.get_node_or_null("SawingMinigame")
+	_check(sawing != null and sawing.is_running(), "S05 follows S04 in the same meeting")
+	if sawing != null:
+		sawing.advance(600.0)
+	await process_frame
+	_check(ui.get_node("Hud").visible, "control returns after the first negotiation")
 
 
 func _open_game() -> AppRoot:

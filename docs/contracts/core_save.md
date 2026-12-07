@@ -192,10 +192,40 @@ If the player quits during the ending, Continue resumes the sequence. When the
 credits end, the session saves with the finished flag and returns to the title.
 The title hides Continue for finished saves.
 
+### Section `milestones` (#154)
+
+`RunMilestones` (`game/app/session/run_milestones.gd`) holds the narrative
+records no other provider owns:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `profile_submitted` | `bool` | The LinkedOut profile was sent. |
+| `completed_help` | `Array[StringName]` | Tutorial helps the player completed or dismissed, unique. |
+| `completed_scenes` | `Array[StringName]` | Scenes seen in this run, unique, from `S01`, `S02`, `S04`, `S05` and `S07`. |
+
+The other scenes come from their providers: the first delivery (S03) from
+`attributes`, Startup and Enterprise (S06, S08), the quiet interval (S09) and the
+ending (S10, S11) from `progression` and the finished flag. The sleep before S04
+comes from the clock, because `sleep()` is the only way the day advances.
+
+`completed_scenes` is optional on load. A section saved before #154 holds only
+`profile_submitted` and `completed_help` and still loads, with no scene
+recorded; Continue then records S01, since every save is written after the
+introduction. This additive key is the one exception to the rule that a new
+section shape bumps `SAVE_VERSION`: the provider accepts both shapes, so version
+1 files keep loading. A present key with a wrong type, a duplicate or an
+unknown scene still rejects the section.
+
+The autosave runs on sleep, so scenes and helps finished during a day reach the
+file with that night's save. A Continue restores every section before any
+trigger is evaluated: the help registry goes to the tutorial view before it
+shows a help, and a recorded scene never plays again.
+
 ## Change history
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
 | 2026-11-28 | Initial contract with the implementation of `SaveService` (#111). | #206 | Pending R2, R4, R5 |
 | 2026-11-28 | The real clock is the first provider, and `GameSession` connects the autosave with a deferred connection. | #206 | Pending R2, R4, R5 |
+| 2026-12-06 | The `milestones` section gains the optional `completed_scenes` key (#154). Sections without it still load; `SAVE_VERSION` stays 1. | Pending | Pending R2, R4, R5 |
 | 2026-11-28 | The integration of the save (mounting the session, the providers of #207, the menu of #208) belongs to #209. | #206 | Pending R2, R4, R5 |

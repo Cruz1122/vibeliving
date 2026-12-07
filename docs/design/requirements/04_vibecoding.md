@@ -8,7 +8,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 
 - Status: Confirmed
 - Source: §2.2, §2.3.1, Tabla 17
-- Description: The player starts vibecoding by interacting with a station and selecting an active project. The session needs an active project and a workday that is not blocked by the 04:00 limit. The protagonist sits down, and the camera stays in first person.
+- Description: The player starts vibecoding by interacting with a station and selecting an active project. The session needs an active project. The 04:00 limit does not block it (#152). The protagonist sits down, and the camera stays in first person.
 - Acceptance: With no active project, the station explains that no project is available and starts no session.
 
 ### VIB-002 Button press and progressive dashboard
@@ -95,12 +95,12 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Acceptance: The hit that completes the work sets the project to ready and returns control to the player.
 - Resolution [OQ-16](16_resolved_questions.md#oq-16-leaving-a-session-early): The E key leaves the session and keeps all work and quality. Provisional.
 
-### VIB-013 The 04:00 limit blocks progress
+### VIB-013 Work at the 04:00 limit
 
 - Status: Confirmed
 - Source: Tabla 14, §2.3.1, §5.2, T06
-- Description: At 04:00 of the game day the session stops producing progress. The player must sleep to resume. No minigame can advance work after the limit.
-- Acceptance: T06. A hit at 04:00 or later adds no work and the game tells the player to sleep.
+- Description: At 04:00 of the game day the clock freezes, but the session keeps producing progress, and the player can open a new one (#152). Sueño is at its capacity and the game tells the player that sleeping starts the next day.
+- Acceptance: T06, revised by #152. A hit at 04:00 or later adds work, and the HUD shows the 04:00 notice.
 
 ### VIB-014 The clock runs during a session
 
@@ -139,10 +139,10 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 
 - Status: Confirmed
 - Source: §2.2, Tabla 10, Tabla 43, Tabla 8
-- Description: The game has four tool levels with parody names: level I Optical Studio con Copassanger, level II OpenVibe desde la terminal, level III Vibex, and level IV Pointer con Clawd. The AI agents are fictional and run as a local simulation. Each station uses one tool level.
+- Description: The game has four tool levels with parody names: level I Optical Studio con Copassanger, level II OpenVibe desde la terminal, level III Vibex, and level IV Pointer con Clawd. The AI agents are fictional and run as a local simulation. Each computer can have multiple tools available. One tool applies per vibecoding session.
 - Acceptance: The four tools exist in data with their names and their per-station prices of 80, 150, 300, and 1,000 lucas.
 - Resolution [OQ-03](16_resolved_questions.md#oq-03-contingency-mode): A station with no active subscription works at factor 0.5 for the player only, with the level I dashboard style. Provisional.
-- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The station panel and the team view of Crews change the tool. Levels I and II come with Freelancer, III with Startup, and IV with Enterprise. Provisional.
+- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The player chooses one available tool in the station panel before starting a session. The provisional unlocks are levels I and II in Freelancer, III in Startup, and IV in Enterprise.
 
 ### VIB-019 A higher tool gives three mechanical gains
 
@@ -162,19 +162,20 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 
 - Status: Confirmed
 - Source: §2.2, §4.3
-- Description: The selected tool changes what appears on the screen of the vibecoder. It does not change the character model. The game identifies each tool level by an icon and by the screen. The way the player changes the tool of a station is not defined in the GDD.
-- Acceptance: Changing a station from level I to level IV changes its screen content and leaves the character and the computer model as they were.
-- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The station panel and the team view of Crews change the tool. Levels I and II come with Freelancer, III with Startup, and IV with Enterprise. Provisional.
+- Description: The selected tool changes what appears on the screen of the vibecoder. It does not change the character model. The game identifies each tool level by an icon and by the screen.
+- Acceptance: On a computer with levels I and IV available, start one session with each tool. Each session uses the selected tool for its full duration and shows its dashboard. The character and computer models stay the same.
+- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The player chooses one available tool in the station panel before starting a session. The provisional unlocks are levels I and II in Freelancer, III in Startup, and IV in Enterprise.
 
 ## Stations
 
-### VIB-022 A station combines a tool and equipment
+### VIB-022 Each station has its own equipment and available tools
 
 - Status: Confirmed
 - Source: §2.2, §2.3.1, §4.2, Tabla 8
-- Description: A workstation is a desk with a computer. Each station has a tool level and a physical equipment item. The equipment can condition productivity through the equipment factor.
+- Description: A workstation is a desk with a computer. The player can have multiple workstations. Each station has its own equipment and can offer multiple tools. The computer affects productivity through the equipment factor.
 - Acceptance: Two stations with the same tool and different computers produce different work per hit when the equipment factors differ.
 - Resolution [OQ-19](16_resolved_questions.md#oq-19-computer-levels): Four computer levels with factors x1.0, x1.25, x1.5, and x2.0. Provisional.
+- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The selected tool applies for one vibecoding session.
 
 ### VIB-023 Physical equipment comes from Ntronix
 
@@ -190,7 +191,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: Tabla 17, §2.8, §3.3.2.2
 - Description: A consumed item applies a temporary performance modifier that affects vibecoding. The modifier ends after its duration.
 - Acceptance: A hit shortly after consuming an item uses the modified factor, and a hit after the duration uses the base factor.
-- Resolution [OQ-30](16_resolved_questions.md#oq-30-consumable-effects): Papas +10 % work for 2 hours. Speedmin +25 % for 2 hours, then estrés +10. Human +15 % work and a wider zone for 4 hours. Provisional.
+- Resolution [OQ-30](16_resolved_questions.md#oq-30-consumable-effects): Papas +10 % work for 2 hours. Speedmin +25 % for 2 hours, then estrés +10. Provisional.
 
 ### VIB-025 Vibecoding feedback
 
