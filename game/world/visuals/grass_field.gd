@@ -24,6 +24,7 @@ const SHADER: Shader = preload("res://game/world/visuals/grass_blade.gdshader")
 const BLADES_PER_TUFT := 3
 const DEFAULT_TUFT_SEED := 20261205
 const MAX_SAMPLE_ATTEMPTS := 8
+const HEIGHT_SLOPE_SAMPLE_SPACING := 0.5
 const BLADE_HEIGHTS := [0.30, 0.35, 0.27]
 const BLADE_WIDTHS := [0.052, 0.048, 0.044]
 const BLADE_LEANS := [0.055, 0.075, 0.045]
@@ -78,6 +79,21 @@ func add_disc(center: Vector2, radius: float, root_y: float, density: float) -> 
 	})
 
 
+## Adds deterministic grass to a height-sampled rectangle. The sampler receives
+## an XZ point and returns its world-space Y height, or NAN outside the surface.
+## Samples steeper than [param max_slope_degrees] are skipped.
+func add_height_patch(rect: Rect2, height_sampler: Callable, max_slope_degrees: float, density: float) -> void:
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0 or density <= 0.0 or not height_sampler.is_valid():
+		return
+	_patches.append({
+		"shape": &"height",
+		"rect": rect,
+		"height_sampler": height_sampler,
+		"max_slope_degrees": clampf(max_slope_degrees, 0.0, 89.0),
+		"density": density,
+	})
+
+
 ## Keeps grass out of a building or prop footprint. Exclusions apply to every
 ## patch, including patches added later.
 func add_exclusion(rect: Rect2) -> void:
@@ -127,7 +143,13 @@ func build() -> void:
 			var xz := _sample_patch(patch, rng)
 			if _is_excluded(xz):
 				continue
-			transforms.append(_make_transform(xz, float(patch["root_y"]), rng))
+			var root_y := float(patch.get("root_y", 0.0))
+			if patch["shape"] == &"height":
+				var sample := _sample_height_patch(patch, xz)
+				if is_nan(sample.x) or sample.y > float(patch["max_slope_degrees"]):
+					continue
+				root_y = sample.x
+			transforms.append(_make_transform(xz, root_y, rng))
 			colors.append(Color(
 				rng.randf_range(0.0, 0.32),
 				rng.randf_range(0.72, 1.0),
@@ -170,6 +192,14 @@ func get_patch_count() -> int:
 	return _patches.size()
 
 
+func get_height_patch_count() -> int:
+	var count := 0
+	for patch: Dictionary in _patches:
+		if patch["shape"] == &"height":
+			count += 1
+	return count
+
+
 func get_exclusion_count() -> int:
 	return _exclusions.size() + _exclusion_discs.size() + _exclusion_rings.size()
 
@@ -202,6 +232,23 @@ func _patch_area(patch: Dictionary) -> float:
 		var radius := float(patch["radius"])
 		return PI * radius * radius
 	return (patch["rect"] as Rect2).get_area()
+
+
+func _sample_height_patch(patch: Dictionary, xz: Vector2) -> Vector2:
+	var sampler: Callable = patch["height_sampler"]
+	var spacing := HEIGHT_SLOPE_SAMPLE_SPACING
+	var center_height := float(sampler.call(xz))
+	var west := float(sampler.call(xz - Vector2(spacing, 0.0)))
+	var east := float(sampler.call(xz + Vector2(spacing, 0.0)))
+	var north := float(sampler.call(xz - Vector2(0.0, spacing)))
+	var south := float(sampler.call(xz + Vector2(0.0, spacing)))
+	for height in [center_height, west, east, north, south]:
+		if is_nan(height):
+			return Vector2(NAN, NAN)
+	var slope_x := (east - west) / (spacing * 2.0)
+	var slope_z := (south - north) / (spacing * 2.0)
+	var slope_degrees := rad_to_deg(atan(sqrt(slope_x * slope_x + slope_z * slope_z)))
+	return Vector2(center_height, slope_degrees)
 
 
 func _sample_patch(patch: Dictionary, rng: RandomNumberGenerator) -> Vector2:
