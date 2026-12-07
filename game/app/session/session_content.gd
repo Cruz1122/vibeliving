@@ -73,6 +73,7 @@ func offer_definition(data: ContractData) -> Dictionary:
 		"deadline_days": data.deadline_days,
 		"work_required": float(data.work_units),
 		"client_esteem": float(_clients[data.client_id].initial_esteem),
+		"difficulty": data.difficulty,
 	}
 
 
@@ -142,3 +143,17 @@ func shop_catalog() -> Array[ShopItemData]:
 		if file.ends_with(".tres"):
 			items.append(load(directory + file) as ShopItemData)
 	return items
+
+
+func phone_tiers() -> Array[PhoneTierData]:
+	var tiers: Array[PhoneTierData] = []
+	var directory := "res://game/content/balance/leisure/phones/"
+	var files := ResourceLoader.list_directory(directory)
+	files.sort()
+	for file: String in files:
+		if file.ends_with(".tres"):
+			var tier := load(directory + file) as PhoneTierData
+			if tier != null:
+				tiers.append(tier)
+	tiers.sort_custom(func(a: PhoneTierData, b: PhoneTierData) -> bool: return a.level < b.level)
+	return tiers

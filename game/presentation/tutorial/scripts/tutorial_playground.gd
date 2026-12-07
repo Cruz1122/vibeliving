@@ -2,7 +2,7 @@ extends Control
 ## Tutorial playground: the help over a stand-in of the game (low-poly room of the
 ## title screen, HUD, phone) driven by the R1 stand-in (stubs/tutorial_flow_stub.gd).
 ## The buttons fire the game events R1 will send; "Recorrido automático" plays the
-## day so it can be recorded as a demo. F1 hides the side panel.
+## day so it can be recorded as a demo. F2 hides the side panel (F1 closes the help).
 ## Nothing here is game logic: the stand-ins only give the help something to point at.
 
 const TextsStub = preload("res://game/presentation/tutorial/stubs/tutorial_texts_stub.gd")
@@ -78,7 +78,7 @@ var _profile_created: bool = false
 @onready var _flow: Node = $TutorialFlowStub
 @onready var _viewport: SubViewport = $World/Viewport
 @onready var _hud: Control = $Hud
-@onready var _quick_access: Control = $QuickAccess
+@onready var _quick_access: Control = $Hud/QuickAccess
 @onready var _prompt: Control = $InteractPrompt
 @onready var _meeting: Control = $Meeting
 @onready var _phone: Control = $PhoneSlot/Phone
@@ -115,6 +115,8 @@ func _ready() -> void:
 		_buttons.add_child(button)
 	_tour_button.pressed.connect(start_tour)
 	_controls.visible = show_controls
+	# The help draws above the side panel, as it does above everything in the game.
+	move_child(_help, get_child_count() - 1)
 	for bar: Array in [[&"dopamine", 0.62], [&"sleep", 0.35], [&"stress", 0.4], [&"rumination", 0.5]]:
 		_hud.set_bar_value(bar[0], bar[1])
 	_phone.set_status_time("08:30")
@@ -195,7 +197,8 @@ func preview_help(help_id: StringName) -> void:
 func targets_for(context: StringName) -> Array:
 	match context:
 		&"quick_access", &"quick_access_use":
-			return [_quick_access]
+			# Only the slots: the HUD's QuickAccess box spans the whole bottom edge.
+			return [_quick_access_rect]
 		&"contracts_view", &"scrolltok_feed", &"personnel_view":
 			return [_phone]
 		&"el_aserrador":
@@ -240,7 +243,7 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.keycode == KEY_F1:
+	if key != null and key.pressed and not key.echo and key.keycode == KEY_F2:
 		_controls.visible = not _controls.visible
 		get_viewport().set_input_as_handled()
 
@@ -257,6 +260,17 @@ func _on_follow_up(action: StringName) -> void:
 		get_tree().create_timer(OFFER_DELAY).timeout.connect(func() -> void:
 			if is_inside_tree():
 				fire(&"offer_received"))
+
+
+func _quick_access_rect() -> Variant:
+	var rect := Rect2()
+	for slot in _quick_access.get_node("Slots").get_children():
+		var control := slot as Control
+		if control == null or not control.is_visible_in_tree():
+			continue
+		var local := Rect2(control.global_position - global_position, control.size)
+		rect = local if not rect.has_area() else rect.merge(local)
+	return rect if rect.has_area() else null
 
 
 func _app_button(app_id: StringName) -> Control:

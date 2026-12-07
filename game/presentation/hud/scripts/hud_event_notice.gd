@@ -6,6 +6,7 @@ extends PanelContainer
 ## (docs/contracts/presentation_hud.md).
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 ## Icon accents: muted light while the event lasts, the action green when it ends. The
 ## border is always the panel border (shared palette of 2/12: no orange, no yellow).
 const START_COLOR := Palette.TEXT_MUTED
@@ -87,15 +88,15 @@ func _build() -> void:
 	_style.bg_color = Color(Palette.PANEL, 0.94)
 	_style.set_border_width_all(2)
 	_style.border_color = Palette.PANEL_BORDER
-	_style.set_corner_radius_all(14)
-	_style.content_margin_left = 24
-	_style.content_margin_right = 24
-	_style.content_margin_top = 14
-	_style.content_margin_bottom = 14
+	_style.set_corner_radius_all(UiTokens.RADIUS_L)
+	_style.content_margin_left = UiTokens.SPACE_5
+	_style.content_margin_right = UiTokens.SPACE_5
+	_style.content_margin_top = UiTokens.SPACE_4
+	_style.content_margin_bottom = UiTokens.SPACE_4
 	add_theme_stylebox_override(&"panel", _style)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override(&"separation", 20)
+	row.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
 	add_child(row)
 	_icon = Control.new()
 	_icon.name = "Icon"
@@ -107,7 +108,7 @@ func _build() -> void:
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texts.add_theme_constant_override(&"separation", 0)
+	texts.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	row.add_child(texts)
 	_title = _label("Title", 30, Palette.TEXT, true)
 	texts.add_child(_title)

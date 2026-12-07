@@ -90,12 +90,12 @@ func _draw_status_bar() -> void:
 	_panel(Rect2(341, 461, 120, 70))
 	_text(Vector2(349, 476), "MUNICIÓN", 10, MUTED)
 	_text(Vector2(349, 512), "%03d" % game.get_ammo(), 28, GOLD)
-	_text(Vector2(404, 512), "balas" if game.get_weapon() == 0 else "cartuchos", 9, MUTED)
+	_text(Vector2(404, 512), "balas" if game.get_weapon() == 0 else "cartuchos", 10, MUTED)
 	_panel(Rect2(469, 461, 166, 70))
 	_text(Vector2(477, 476), "ARMA", 10, MUTED)
 	_text(Vector2(477, 501), game.get_weapon_name(), 23, INK)
 	_draw_weapon_icon(Vector2(590, 498), game.get_weapon())
-	_text(Vector2(477, 518), "1 pistola · 2 escopeta", 9, MUTED)
+	_text(Vector2(477, 518), "1 pistola · 2 escopeta", 10, MUTED)
 	# Keycards.
 	_panel(Rect2(643, 461, 138, 70))
 	_text(Vector2(651, 476), "TARJETAS", 10, MUTED)
@@ -107,7 +107,7 @@ func _draw_status_bar() -> void:
 	_text(Vector2(797, 496), "BAJAS %d/%d" % [game.get_kills(), game.get_enemy_count()], 13, INK)
 	_text(Vector2(797, 513), "SECRETO %s" % ("SÍ" if game.is_secret_found() else "NO"), 11,
 		GREEN if game.is_secret_found() else MUTED)
-	_text(Vector2(797, 527), "PISO 13 · NDA", 8, MUTED)
+	_text(Vector2(797, 527), "PISO 13 · NDA", 10, MUTED)
 
 
 func _panel(rect: Rect2) -> void:
@@ -258,13 +258,15 @@ func _draw_credits() -> void:
 	_text_center(Vector2(480, 164), "CRÉDITOS · WASTESTATION CARTUCHO 5", 12, MUTED)
 	var lines: Array = game.get_credits_lines()
 	var y := 206.0
-	for line: String in lines:
-		draw_rect(Rect2(194, y - 10, 4, 12), RED if int(y) % 2 == 0 else GOLD)
+	for k in lines.size():
+		var line: String = lines[k]
+		# Alternate the bullet colors (the old y-parity test was always red).
+		draw_rect(Rect2(194, y - 10, 4, 12), RED if k % 2 == 0 else GOLD)
 		draw_string(ThemeDB.fallback_font, Vector2(212, y), line,
 			HORIZONTAL_ALIGNMENT_LEFT, 620, 16, INK)
 		y += 30.0
 	_text_center(Vector2(480, 470), "Enter/C/clic: volver   ·   R: reiniciar el infierno", 14, GOLD)
-	_text_center(Vector2(480, 492), "© 20XX Sinergia Infernal S.A. · Todos los pecados reservados.", 9, MUTED)
+	_text_center(Vector2(480, 492), "© 20XX Sinergia Infernal S.A. · Todos los pecados reservados.", 11, MUTED)
 
 
 ## Doom-style 2D weapon overlay. Crisp at the TV resolution, zero 3D draw calls,

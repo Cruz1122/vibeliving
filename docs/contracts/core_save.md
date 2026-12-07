@@ -107,7 +107,9 @@ Two lines of UTF-8 text, each ending in `\n`:
 - The payload uses Godot's binary Variant encoding because it restores exact types and values. JSON turns every `int` into a `float`, and `JSON.from_native()` rounds floats to 14 decimals in Godot 4.7.2. Objects are never decoded.
 - The reader accepts CRLF line endings and a byte order mark.
 
-Bump `SaveService.SAVE_VERSION` on any change to this layout, to the set of sections, or to the shape of one section.
+Bump `SaveService.SAVE_VERSION` if a layout or provider change breaks
+compatibility in either direction. Keep the version when adding an optional
+field only if old readers ignore it and new readers provide a default.
 
 ## Allowed dependencies
 
@@ -183,10 +185,21 @@ Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
 ## Main scene providers
 
 `SessionFlow` registers the economy, vitals, contracts, client relations,
-protagonist attributes, progression, company, inventory, and run milestones.
-`GameSession` registers the clock. These providers agree on the exact sections
-of a playable save. Continue refreshes the phone, HUD, doors, and placed
-stations after all providers restore successfully.
+protagonist attributes, progression, company, inventory, run milestones,
+unexpected events (`events`), El Aserrador unlock rules (`aserrador`), daily
+meetings (`meetings`), scope change requests (`scope_changes`), consumable
+inventory/effects (`consumables`), and Enterprise policies (`policies`).
+`GameSession` registers the clock (`clock`). These providers agree on the exact
+sections of a playable save. Continue refreshes the phone, HUD (including
+active unexpected events), doors, and placed stations after all providers
+restore successfully.
+
+The `milestones` provider stores `profile_submitted`, `completed_help`, and
+`completed_scenes`. The scene array contains unique `StringName` IDs for S01,
+S02, S04, S05, and S07. S04 completion also records the El Aserrador unlock.
+Version 1 saves made before the scene array was added restore S01 by default.
+Continue infers S02 completion from the saved profile and offers. See the
+[narrative trigger table](../../game/content/narrative/scene_triggers.md).
 
 If the player quits during the ending, Continue resumes the sequence. When the
 credits end, the session saves with the finished flag and returns to the title.
@@ -229,3 +242,4 @@ shows a help, and a recorded scene never plays again.
 | 2026-11-28 | The real clock is the first provider, and `GameSession` connects the autosave with a deferred connection. | #206 | Pending R2, R4, R5 |
 | 2026-12-06 | The `milestones` section gains the optional `completed_scenes` key (#154). Sections without it still load; `SAVE_VERSION` stays 1. | Pending | Pending R2, R4, R5 |
 | 2026-11-28 | The integration of the save (mounting the session, the providers of #207, the menu of #208) belongs to #209. | #206 | Pending R2, R4, R5 |
+| 2026-12-07 | Integrated the remaining R2 gameplay providers (`events`, `aserrador`, `meetings`, `scope_changes`, `consumables`, `policies`) into `SessionFlow`. | Pending | Pending R2, R4, R5 |

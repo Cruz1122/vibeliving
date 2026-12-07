@@ -5,6 +5,7 @@ extends VBoxContainer
 ## (docs/contracts/presentation_hud.md).
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const EventNotice = preload("res://game/presentation/hud/scripts/hud_event_notice.gd")
 
 
@@ -41,15 +42,15 @@ func _chip(event: Dictionary) -> PanelContainer:
 	style.bg_color = Color(Palette.PANEL, 0.85)
 	style.set_border_width_all(2)
 	style.border_color = Palette.PANEL_BORDER   # no orange (shared palette of 2/12)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 12
-	style.content_margin_right = 16
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
+	style.set_corner_radius_all(UiTokens.RADIUS_M)
+	style.content_margin_left = UiTokens.SPACE_3
+	style.content_margin_right = UiTokens.SPACE_4
+	style.content_margin_top = UiTokens.SPACE_2
+	style.content_margin_bottom = UiTokens.SPACE_2
 	chip.add_theme_stylebox_override(&"panel", style)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override(&"separation", 10)
+	row.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	chip.add_child(row)
 	var icon := Control.new()
 	icon.custom_minimum_size = Vector2(30, 30)

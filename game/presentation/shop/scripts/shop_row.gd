@@ -3,6 +3,7 @@ extends PanelContainer
 ## paints what it receives. Internal to the shop feature.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 ## The player held the button until it was full (never emitted while locked).
 signal action_pressed()
@@ -24,6 +25,7 @@ var _locked: bool = false
 
 
 func _ready() -> void:
+	_apply_tokens()
 	_action.completed.connect(func() -> void:
 		if not _locked:
 			action_pressed.emit())
@@ -34,19 +36,9 @@ func _ready() -> void:
 	_set_highlighted(false)
 
 
-## Amount with a dot for thousands and the currency name ("9.000 lucas").
-static func format_lucas(amount: int) -> String:
-	return format_amount(amount) + " lucas"
-
-
-## Amount with a dot for thousands, no currency name ("9.000").
-static func format_amount(amount: int) -> String:
-	var digits: String = str(absi(amount))
-	var grouped: String = ""
-	while digits.length() > 3:
-		grouped = "." + digits.right(3) + grouped
-		digits = digits.left(-3)
-	return "%s%s%s" % ["−" if amount < 0 else "", digits, grouped]
+## Amount formatted with CurrencyFormat ("200 lukas", "9 palos").
+static func format_currency(amount: int) -> String:
+	return CurrencyFormat.format(amount)
 
 
 ## Paints the row. An empty [param tag], [param effect] or [param lock_text] is hidden.
@@ -60,7 +52,7 @@ func show_entry(title: String, effect: String, tag: String, price: int, key: Str
 	_tag.visible = not tag.is_empty()
 	_lock.text = lock_text
 	_lock_line.visible = locked and not lock_text.is_empty()
-	_price.text = format_lucas(price)
+	_price.text = CurrencyFormat.format(price)
 	_action.set_texts("Mantén", key, action_text)
 	_action.set_enabled(not locked)
 	_name.add_theme_color_override(&"font_color", Palette.TEXT_MUTED if locked else Palette.TEXT)
@@ -105,3 +97,30 @@ func set_reduce_motion(_enabled: bool) -> void:
 
 func _set_highlighted(on: bool) -> void:
 	add_theme_stylebox_override(&"panel", highlighted_style if on else normal_style)
+
+
+## Design guide (#178): one padding, one radius, the spacing scale and the type sizes. Price
+## and button sit at the top of the line, next to the name, so every row aligns them the
+## same way whatever the length of the effect text.
+func _apply_tokens() -> void:
+	for style: StyleBox in [normal_style, highlighted_style]:
+		var flat := style as StyleBoxFlat
+		if flat == null:
+			continue
+		flat.set_corner_radius_all(UiTokens.RADIUS_L)
+		flat.set_border_width_all(UiTokens.BORDER)
+		flat.content_margin_left = UiTokens.SPACE_5
+		flat.content_margin_right = UiTokens.SPACE_4
+		flat.content_margin_top = UiTokens.SPACE_3
+		flat.content_margin_bottom = UiTokens.SPACE_3
+	$Line.add_theme_constant_override(&"separation", UiTokens.SPACE_5)
+	for box: Control in [$Line/Texts, $Line/Numbers]:
+		box.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
+	$Line/Texts/LockLine.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
+	_name.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
+	_price.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
+	for box: Control in [$Line/Numbers, _action]:
+		box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	# The price is centred on the button's height, so both share one baseline row.
+	$Line/Numbers.custom_minimum_size.y = _action.custom_minimum_size.y
+	$Line/Numbers.alignment = BoxContainer.ALIGNMENT_CENTER

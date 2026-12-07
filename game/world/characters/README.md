@@ -29,6 +29,8 @@ El valor 0 retira la pieza seleccionada. El cuerpo ajusta automáticamente la vi
 
 Para cambiar el tono de piel, selecciona la malla del cuerpo cuyo nombre termina en `Cambiar tono aquí` y cambia `Tono de piel` entre 1 y 5.
 
+Para Godot, el personaje con esqueleto y todas sus prendas está exportado en [`rigged/`](rigged/) (ver su README).
+
 ## Variantes
 
 Los superiores masculinos siguen este orden.

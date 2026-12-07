@@ -15,6 +15,9 @@ const VALID_LEVELS: Array[StringName] = [&"junior", &"intermediate", &"senior"]
 @export_range(0.1, 50.0, 0.5) var work_units_per_hour: float = 4.0
 ## Normalized base productivity tendency in [0.0, 1.0] (EMP-005).
 @export_range(0.0, 1.0, 0.05) var productivity: float = 0.5
+## Normalized social skill in [0.0, 1.0]: probability of resolving a meeting or
+## a negotiation to the employee's favour (EMP-005, OQ-25, OQ-41). Provisional.
+@export_range(0.0, 1.0, 0.05) var social: float = 0.5
 ## Normalized tendency to keep working without supervision in [0.0, 1.0] (EMP-005, OQ-34).
 @export_range(0.0, 1.0, 0.05) var discipline: float = 0.5
 ## Normalized tendency to get distracted on ScrollTok when unsupervised in [0.0, 1.0] (EMP-005).

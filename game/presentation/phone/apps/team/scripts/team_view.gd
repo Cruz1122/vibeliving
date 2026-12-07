@@ -20,10 +20,9 @@ const Style = preload("res://game/presentation/phone/apps/team/scripts/team_styl
 const MemberCard = preload("res://game/presentation/phone/apps/team/scripts/team_member_card.gd")
 const StationCard = preload("res://game/presentation/phone/apps/team/scripts/station_card.gd")
 const PolicyCard = preload("res://game/presentation/phone/apps/team/scripts/policy_card.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const KINDS: Array[StringName] = [&"candidate", &"employee", &"station", &"policy"]
 
-## Currency after an amount. The GDD names it (p. 15: "80 lucas").
-@export var currency_suffix: String = " lucas"
 ## Period written after a salary. # PROVISIONAL (R5: payroll period, OQ-04 "per day")
 @export var salary_period: String = "/día"
 ## Value of a full attribute bar. # PROVISIONAL (R5: attribute scale; the GDD proposes 0-100 for the bars)
@@ -60,9 +59,9 @@ func set_team(state: Dictionary) -> void:
 	_summary.text = "Estaciones libres: %d de %d" % [free, stations.size()]
 	var member_context: Dictionary = {
 		"projects": state.get("projects", []), "can_hire": state.get("hire_slots", 0) > 0,
-		"currency_suffix": currency_suffix, "salary_period": salary_period, "attribute_scale": attribute_scale,
+		"salary_period": salary_period, "attribute_scale": attribute_scale,
 	}
-	var station_context: Dictionary = {"tools": state.get("tools", []), "currency_suffix": currency_suffix}
+	var station_context: Dictionary = {"tools": state.get("tools", [])}
 	var alive: Dictionary[String, bool] = {}
 	var candidates: Array = state.get("candidates", [])
 	var employees: Array = state.get("employees", [])
@@ -70,7 +69,7 @@ func set_team(state: Dictionary) -> void:
 	_update(MemberCard.EMPLOYEE, employees, member_context, alive)
 	_update(&"station", stations, station_context, alive)
 	var locked: bool = state.get("policies_locked", true)
-	_update(&"policy", state.get("policies", []), {"locked": locked, "currency_suffix": currency_suffix}, alive)
+	_update(&"policy", state.get("policies", []), {"locked": locked}, alive)
 	var lost_focus: bool = false
 	for key in _cards.keys():
 		if alive.has(key):
@@ -178,19 +177,20 @@ func _build() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
 	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scroll.offset_top = UiTokens.SPACE_2   # a gap under the header: cards never scroll flush with it (#178)
 	add_child(_scroll)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 14)
+		margin.add_theme_constant_override("margin_" + side, UiTokens.SPACE_4)
 	_scroll.add_child(margin)
 	var column := VBoxContainer.new()
 	column.name = "Column"
-	column.add_theme_constant_override(&"separation", 10)
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	margin.add_child(column)
 	var strip := PanelContainer.new()
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	strip.add_theme_stylebox_override(&"panel", Style.box(Style.CARD_SOFT, 2, Color(Style.ACCENT, 0.6), 12, 6, 12))
+	strip.add_theme_stylebox_override(&"panel", Style.box(Style.CARD_SOFT, UiTokens.BORDER, Color(Style.ACCENT, 0.6), UiTokens.RADIUS_M, UiTokens.SPACE_2, UiTokens.SPACE_3))
 	column.add_child(strip)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override(&"separation", 0)
@@ -206,7 +206,7 @@ func _build() -> void:
 		if kind == &"policy":   # title with a lock while the section is locked
 			var header := HBoxContainer.new()
 			header.name = "PoliciesHeader"
-			header.add_theme_constant_override(&"separation", 8)
+			header.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 			column.add_child(header)
 			_policies_lock = Style.lock_icon(Style.INK)
 			header.add_child(_policies_lock)
@@ -220,7 +220,7 @@ func _build() -> void:
 		_empties[kind] = empty
 		var section := VBoxContainer.new()
 		section.name = String(kind).capitalize() + "s"
-		section.add_theme_constant_override(&"separation", 12)
+		section.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 		column.add_child(section)
 		_sections[kind] = section
 	_empties[&"employee"].text = "Aún no tienes empleados."

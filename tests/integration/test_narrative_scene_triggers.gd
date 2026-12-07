@@ -67,6 +67,8 @@ func _test_new_run_and_reload() -> void:
 	var help: Control = ui.get_node("TutorialHelp")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
+	# New games show «Crea tu personaje» before the intro (default look).
+	(ui.get_node("CharacterCreator") as Control).confirm()
 	var intro: Control = ui.get_node("IntroCinematic")
 	_check(intro.is_playing() and not flow.is_scene_completed(&"S01"), "a new game plays S01")
 	_check(not hud.visible, "the HUD is hidden while S01 plays")
@@ -155,7 +157,13 @@ func _test_first_meeting() -> void:
 	_check(not player.input_enabled, "the negotiation keeps the player blocked")
 	_check(help.get_current_help() == MEETING_HELP, "the first negotiation shows its tutorial step")
 	sawing.advance(2.5)
-	_check(sawing.get_subtitle_text().begins_with("El software estará listo"), "the negotiation plays the phrase bank")
+	var bank: AserradorPhraseBankData = load("res://game/content/aserrador/aserrador_phrases.tres")
+	var subtitle: String = sawing.get_subtitle_text()
+	var from_bank := false
+	for phrase: AserradorPhraseData in bank.phrases:
+		if phrase.meeting_subcontext == &"acquisition" and subtitle.begins_with(phrase.text):
+			from_bank = true
+	_check(from_bank, "the negotiation plays an acquisition phrase of the bank")
 	flow.contracts.meeting_requested.emit(first)
 	_check(_named(ui, "SawingMinigame") == 1 and _named(ui, "AserradorCinematic") == 0, "a repeated request during S05 changes nothing")
 
@@ -275,6 +283,7 @@ func _test_legacy_section() -> void:
 	var ui := app.presentation_mount
 	ui.get_node("TitleMenu").new_game_requested.emit()
 	ui.get_node("TitleMenu").exit_transition_finished.emit()
+	(ui.get_node("CharacterCreator") as Control).confirm()
 	ui.get_node("IntroCinematic").cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	var legacy := SaveService.new()

@@ -14,7 +14,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Seconds a bar takes to animate to a new value.
 @export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
 ## Size of the percentage drawn inside each bar.
-@export_range(10, 40, 1) var percent_font_size: int = 18
+@export_range(10, 40, 1) var percent_font_size: int = 24
 ## Turns off every moving effect (dopamine iridescence, aurora flow, waves,
 ## stress pulse, eyelids, dopamine flash at 100 %, rumination shine, sparkles,
 ## spinning models).
@@ -189,7 +189,13 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 5.0, 0.05) var rumination_full_fade: float = 1.0
 ## Glow of the full rumination bar at the peak of its slow shine.
 @export_range(0.0, 1.0, 0.01) var rumination_full_glow: float = 0.45
-## Speed of the shine, the inner light and the bubbles of the full bar.
+## Wave height (pixels) of the liquid surface of the rumination bar, and how fast
+## the waves travel. It is drawn at every level (user 6/12).
+@export_range(0.0, 12.0, 0.5) var liquid_wave_px: float = 5.0
+@export_range(0.0, 5.0, 0.05) var liquid_wave_speed: float = 1.0
+## Extra wave height right after the level changes (it settles in about a second).
+@export_range(0.0, 20.0, 0.5) var liquid_slosh_px: float = 6.0
+## Speed of the shine of the full bar.
 @export_range(0.0, 5.0, 0.05) var rumination_shine_speed: float = 1.0
 ## Number of sparkles in the one-shot burst and seconds each one lives.
 @export_range(10, 400, 1) var rumination_sparkle_amount: int = 50

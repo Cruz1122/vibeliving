@@ -11,8 +11,13 @@ signal play_requested(track_index: int)
 signal pause_requested()
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const GREEN := Color(0.298, 0.765, 0.353)   # 4CC35A, the Stopify icon
-const ROW_HEIGHT := 76.0
+const ROW_HEIGHT := float(UiTokens.SPACE_6 * 2 + UiTokens.SPACE_3)
+## Header height shared with the other phone apps (#178).
+const HEADER_H := UiTokens.SPACE_6 * 3
+const NOW_H := UiTokens.SPACE_6 * 3 + UiTokens.SPACE_3   # "Now playing" bar
 
 ## Turns off the equalizer animation.
 @export var reduce_motion: bool = false
@@ -80,26 +85,26 @@ func _build() -> void:
 	header.name = "Header"
 	var header_box := StyleBoxFlat.new()
 	header_box.bg_color = Color(0.09, 0.09, 0.12)
-	header_box.border_width_bottom = 4
+	header_box.border_width_bottom = UiTokens.SPACE_1
 	header_box.border_color = GREEN
-	header_box.content_margin_left = 18
-	header_box.content_margin_right = 18
+	header_box.content_margin_left = UiTokens.SPACE_4
+	header_box.content_margin_right = UiTokens.SPACE_4
 	header.add_theme_stylebox_override(&"panel", header_box)
 	header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	header.custom_minimum_size = Vector2(0, 84)
+	header.custom_minimum_size = Vector2(0, HEADER_H)
 	add_child(header)
 	var titles := VBoxContainer.new()
 	titles.alignment = BoxContainer.ALIGNMENT_CENTER
-	titles.add_theme_constant_override(&"separation", -4)
+	titles.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	header.add_child(titles)
 	var title := Label.new()
 	title.theme_type_variation = &"BoldLabel"
-	title.add_theme_font_size_override(&"font_size", 34)
+	title.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
 	title.text = "Stopify"
 	titles.add_child(title)
 	var subtitle := Label.new()
 	subtitle.theme_type_variation = &"MutedLabel"
-	subtitle.add_theme_font_size_override(&"font_size", 18)
+	subtitle.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
 	subtitle.text = "Para concentrarte (o no)"
 	titles.add_child(subtitle)
 
@@ -107,37 +112,37 @@ func _build() -> void:
 	scroll.name = "ListScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.offset_top = 84
-	scroll.offset_bottom = -136
+	scroll.offset_top = HEADER_H
+	scroll.offset_bottom = -(NOW_H + UiTokens.SPACE_3 * 2)
 	add_child(scroll)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 14)
+		margin.add_theme_constant_override("margin_" + side, UiTokens.SPACE_4)
 	scroll.add_child(margin)
 	_list = VBoxContainer.new()
 	_list.name = "List"
-	_list.add_theme_constant_override(&"separation", 8)
+	_list.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	margin.add_child(_list)
 
 	var now := PanelContainer.new()
 	now.name = "NowPlaying"
 	var now_box := StyleBoxFlat.new()
 	now_box.bg_color = Color(0.106, 0.106, 0.141, 0.97)
-	now_box.set_border_width_all(4)
+	now_box.set_border_width_all(UiTokens.BORDER)
 	now_box.border_color = Palette.OUTLINE
-	now_box.set_corner_radius_all(22)
-	now_box.content_margin_left = 16
-	now_box.content_margin_right = 12
+	now_box.set_corner_radius_all(UiTokens.RADIUS_L)
+	now_box.content_margin_left = UiTokens.SPACE_4
+	now_box.content_margin_right = UiTokens.SPACE_3
 	now.add_theme_stylebox_override(&"panel", now_box)
 	now.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	now.offset_left = 12
-	now.offset_right = -12
-	now.offset_top = -124
-	now.offset_bottom = -12
+	now.offset_left = UiTokens.SPACE_4
+	now.offset_right = -UiTokens.SPACE_4
+	now.offset_top = -(NOW_H + UiTokens.SPACE_3)
+	now.offset_bottom = -UiTokens.SPACE_3
 	add_child(now)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 12)
+	row.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	now.add_child(row)
 	_eq = Control.new()
 	_eq.name = "Equalizer"
@@ -152,12 +157,12 @@ func _build() -> void:
 	row.add_child(texts)
 	_now_title = Label.new()
 	_now_title.theme_type_variation = &"BoldLabel"
-	_now_title.add_theme_font_size_override(&"font_size", 22)
+	_now_title.add_theme_font_size_override(&"font_size", UiTokens.BODY)
 	_now_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	texts.add_child(_now_title)
 	_now_state = Label.new()
 	_now_state.theme_type_variation = &"MutedLabel"
-	_now_state.add_theme_font_size_override(&"font_size", 18)
+	_now_state.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
 	_now_state.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_now_state.tooltip_text = "Sin audio hasta que R5 apruebe la licencia de la música (#25)."
 	_now_state.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -185,7 +190,7 @@ func _rebuild() -> void:
 		var empty := Label.new()
 		empty.name = "Empty"
 		empty.theme_type_variation = &"MutedLabel"
-		empty.add_theme_font_size_override(&"font_size", 20)
+		empty.add_theme_font_size_override(&"font_size", UiTokens.BODY)
 		empty.text = "No hay canciones todavía."
 		_list.add_child(empty)
 	for i in _titles.size():
@@ -218,22 +223,19 @@ func _track_row(i: int) -> Button:
 		row.add_theme_stylebox_override(state, _row_box(fill, current))
 	row.add_theme_stylebox_override(&"hover", _row_box(Color(1, 1, 1, 0.12), current))
 	row.add_theme_stylebox_override(&"pressed", _row_box(Color(1, 1, 1, 0.18), current))
-	var focus := _row_box(Color(0, 0, 0, 0), false)
-	focus.border_color = Palette.BRAND_YELLOW
-	focus.set_border_width_all(4)
-	row.add_theme_stylebox_override(&"focus", focus)
+	row.add_theme_stylebox_override(&"focus", FocusRing.ring(UiTokens.RADIUS_L))
 	row.pressed.connect(_on_row_pressed.bind(i))
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hbox.offset_left = 16
-	hbox.offset_right = -16
-	hbox.add_theme_constant_override(&"separation", 14)
+	hbox.offset_left = UiTokens.SPACE_4
+	hbox.offset_right = -UiTokens.SPACE_4
+	hbox.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(hbox)
 	var number := Label.new()
 	number.custom_minimum_size = Vector2(28, 0)
 	number.theme_type_variation = &"BoldLabel"
-	number.add_theme_font_size_override(&"font_size", 22)
+	number.add_theme_font_size_override(&"font_size", UiTokens.BODY)
 	number.add_theme_color_override(&"font_color", GREEN if current else Palette.TEXT_MUTED)
 	number.text = str(i + 1)
 	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -241,7 +243,7 @@ func _track_row(i: int) -> Button:
 	var title := Label.new()
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.theme_type_variation = &"BoldLabel" if current else &""
-	title.add_theme_font_size_override(&"font_size", 22)
+	title.add_theme_font_size_override(&"font_size", UiTokens.BODY)
 	title.add_theme_color_override(&"font_color", GREEN.lightened(0.3) if current else Palette.TEXT)
 	title.text = _titles[i]
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -249,7 +251,7 @@ func _track_row(i: int) -> Button:
 	hbox.add_child(title)
 	var state_label := Label.new()
 	state_label.name = "State"
-	state_label.add_theme_font_size_override(&"font_size", 18)
+	state_label.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
 	state_label.add_theme_color_override(&"font_color", GREEN)
 	state_label.text = ("Sonando" if _playing else "Pausa") if current else ""
 	state_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -316,19 +318,20 @@ func _draw_eq() -> void:
 func _row_box(fill: Color, current: bool) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
-	box.set_corner_radius_all(16)
+	box.set_corner_radius_all(UiTokens.RADIUS_L)
 	box.set_border_width_all(3 if current else 2)
 	box.border_color = GREEN if current else Palette.PANEL_BORDER
 	return box
 
 
 func _style_round(button: Button, color: Color, radius: int) -> void:
-	for state in [&"normal", &"hover", &"pressed", &"disabled", &"focus"]:
+	for state in [&"normal", &"hover", &"pressed", &"disabled"]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = color.lightened(0.12) if state == &"hover" else (color.darkened(0.15) if state == &"pressed" else color)
 		if state == &"disabled":
 			box.bg_color = color.darkened(0.45)
 		box.set_corner_radius_all(radius)
-		box.set_border_width_all(4)
-		box.border_color = Palette.BRAND_YELLOW if state == &"focus" else Palette.OUTLINE
+		box.set_border_width_all(UiTokens.BORDER)
+		box.border_color = Palette.OUTLINE
 		button.add_theme_stylebox_override(state, box)
+	button.add_theme_stylebox_override(&"focus", FocusRing.ring(radius))

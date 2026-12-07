@@ -66,7 +66,7 @@ func _test_label_shows_data() -> void:
 	await process_frame
 	_check(shop.is_prompt_visible() and shop.get_prompt_item_id() == &"tower", "show_item_prompt shows the label of that item")
 	_check(shop.get_node("%PromptName").text == "Torre de prueba", "the label shows the name")
-	_check(shop.get_node("%PromptPrice").text == "9.000", "the price is the number alone, thousands with a dot (no \"lucas\")")
+	_check(shop.get_node("%PromptPrice").text == "9 palos", "the price uses the normalized palo/luka scale")
 	var badge: Control = shop.get_node("%PromptCurrency")
 	var price_rect: Rect2 = shop.get_node("%PromptPrice").get_global_rect()
 	var badge_rect: Rect2 = badge.get_global_rect()
@@ -82,11 +82,11 @@ func _test_label_shows_data() -> void:
 	for label: Label in shop.get_node("%Prompt").find_children("*", "Label", true, false):
 		if label.is_visible_in_tree():
 			visible_labels.append(label.text)
-	_check(visible_labels == ["Torre de prueba", "9.000", "Mantén", "E", "para comprar"], "nothing else is written: no level, no currency word, no extra lines (%s)" % [visible_labels])
+	_check(visible_labels == ["Torre de prueba", "9 palos", "Mantén", "E", "para comprar"], "nothing else is written: no level, no extra lines (%s)" % [visible_labels])
 	var data := _tower()
 	data["price"] = 41
 	shop.show_item_prompt(&"tower", data, Vector2(900, 600))
-	_check(shop.get_node("%PromptPrice").text == "41", "changing the data changes the label")
+	_check(shop.get_node("%PromptPrice").text == "41 lukas", "changing the data changes the label")
 	shop.hide_item_prompt()
 	_check(not shop.is_prompt_visible() and not shop.get_node("%Prompt").visible and shop.get_prompt_item_id() == &"", "hide_item_prompt hides it")
 	for path in VIEW_FILES:
@@ -154,7 +154,7 @@ func _test_locked_item() -> void:
 	await process_frame
 	_check(shop.get_prompt_state() == &"locked", "state is locked")
 	_check(not shop.get_node("%PromptStatus").visible, "no \"Disponible desde la etapa\" line (team review of 2/12)")
-	_check(shop.get_node("%PromptName").text == "Torre de prueba" and shop.get_node("%PromptPrice").text == "9.000" and shop.get_node("%PromptCurrency").is_visible_in_tree(), "name and price stay")
+	_check(shop.get_node("%PromptName").text == "Torre de prueba" and shop.get_node("%PromptPrice").text == "9 palos" and shop.get_node("%PromptCurrency").is_visible_in_tree(), "name and price stay")
 	_check(not shop.get_node("%PromptAction").is_enabled(), "the button is dimmed")
 	await _hold_for(shop, HOLD * 2.0)
 	_check(_purchases.is_empty() and shop.get_hold_progress() == 0.0 and not shop.is_holding(), "holding E does not fill it and buys nothing")
@@ -174,7 +174,7 @@ func _test_insufficient_balance() -> void:
 	await process_frame
 	_check(shop.get_prompt_state() == &"insufficient_balance", "state is insufficient_balance")
 	_check(shop.get_node("%PromptStatus").visible and shop.get_node("%PromptStatus").text == "Saldo insuficiente", "the label says Saldo insuficiente")
-	_check(shop.get_node("%PromptPrice").text == "137", "the price is still shown")
+	_check(shop.get_node("%PromptPrice").text == "137 lukas", "the price is still shown")
 	await _hold_for(shop, HOLD * 2.0)
 	_check(_purchases.is_empty() and shop.get_hold_progress() == 0.0, "without balance, holding E does not fill the button and emits nothing")
 	var both := _tower(true)
@@ -353,7 +353,7 @@ func _test_state_before_ready() -> void:
 	_check(not shop.start_purchase_hold() and not shop.is_holding() and shop.get_hold_progress() == 0.0, "hold methods are safe before _ready")
 	root.add_child(shop)
 	await process_frame
-	_check(shop.get_node("%Prompt").visible and shop.get_node("%PromptPrice").text == "9.000" and shop.get_prompt_state() == &"locked" and not shop.get_node("%PromptAction").is_enabled(), "the label set before _ready is shown")
+	_check(shop.get_node("%Prompt").visible and shop.get_node("%PromptPrice").text == "9 palos" and shop.get_prompt_state() == &"locked" and not shop.get_node("%PromptAction").is_enabled(), "the label set before _ready is shown")
 	shop.free()
 	shop = (load(SHOP_PATH) as PackedScene).instantiate()
 	root.add_child(shop)

@@ -9,6 +9,7 @@ display_name = "Coordinador obsesionado con reuniones"
 level = &"intermediate"
 work_units_per_hour = 6.0
 productivity = 0.6
+social = 0.85
 discipline = 0.7
 scrolltok_dependency = 0.3
 daily_salary = 300

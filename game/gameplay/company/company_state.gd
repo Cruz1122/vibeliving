@@ -1,12 +1,16 @@
 class_name CompanyState
 extends RefCounted
-## Stations, tool subscriptions and staff of one save game (#118, #119).
+## Stations, tool subscriptions and staff of one save game (#118, #119, #166).
 ##
 ## One object owns the day settlement, so payroll is always charged before the
 ## tool renewals whatever order the app connects signals in (ECO-010, OQ-01).
 ## Money moves only through the injected `EconomyState`, project work only
 ## through the injected `ContractsState`, and stage locks come from the
 ## injected `CompanyProgression`.
+##
+## Every employee owns an independent [EmployeeState] with the same four
+## well-being bars as the player (#166): the bars, experience and daily quality
+## effect live there, not in shared dictionaries.
 
 ## Something the team view shows changed: a station, a tool, a hire, an
 ## assignment, a status. Listeners read the `get_*` methods again.
@@ -41,8 +45,12 @@ const LEVEL_STAGES: Dictionary[StringName, StringName] = {
 	&"senior": &"enterprise",
 }
 const CANDIDATES_PER_DAY: int = 3
-## Coordination and acquisition roles arrive with Enterprise policies (#124).
+## Staff roles (EMP-002, OQ-37). Coordination and acquisition arrive with
+## Enterprise policies (#124); they do not produce work units.
 const ROLE_DEVELOPMENT: StringName = &"development"
+const ROLE_COORDINATION: StringName = &"coordination"
+const ROLE_ACQUISITION: StringName = &"acquisition"
+const ROLES: Array[StringName] = [ROLE_DEVELOPMENT, ROLE_COORDINATION, ROLE_ACQUISITION]
 
 ## Workday in minutes since midnight (OQ-34): from 09:00 to a departure
 ## between 17:00 and 19:00, in 30-minute steps set by discipline.
@@ -59,10 +67,12 @@ const FACTOR_OBSERVED: float = 1.1
 const FACTOR_UNOBSERVED: float = 1.0
 const FACTOR_DISTRACTED: float = 0.1
 ## Distraction chance per unobserved hour (OQ-39): 20 % plus 0.6 per point of
-## ScrollTok dependence minus 0.6 per point of discipline. The dopamine term
-## waits for employee bars (EMP-020).
+## ScrollTok dependence minus 0.6 per point of discipline, plus 30 points while
+## dopamine is below 25 (EMP-014, EMP-020).
 const DISTRACTION_BASE: float = 0.2
 const DISTRACTION_WEIGHT: float = 0.6
+const DOPAMINE_DISTRACTION_TERM: float = 0.3
+const DOPAMINE_LOW_THRESHOLD: float = 0.25
 ## Computer factor of `tools/requirements/balance.py`. Station computers are
 ## not modeled yet, so every station counts as the basic laptop.
 const EQUIPMENT_FACTOR: float = 1.0
@@ -78,13 +88,14 @@ const FIRST_DAY: int = 1
 const NONE: StringName = &""
 const ATTRIBUTE_SCALE: float = 100.0
 
+## Provisional bar, experience and quality rates (#166). Injected so balance
+## data is not hardcoded in the rules.
+const DEFAULT_VITALS_CONFIG: EmployeeVitalsConfig = preload(
+	"res://game/gameplay/company/employee_vitals_config.tres"
+)
+
 const STATION_FIELDS: Dictionary[String, int] = {
 	"room": TYPE_STRING_NAME, "tier": TYPE_INT, "renewal_day": TYPE_INT, "player": TYPE_BOOL,
-}
-const EMPLOYEE_FIELDS: Dictionary[String, int] = {
-	"name": TYPE_STRING, "level": TYPE_STRING_NAME, "salary": TYPE_INT, "rate": TYPE_FLOAT,
-	"productivity": TYPE_FLOAT, "discipline": TYPE_FLOAT, "scrolltok": TYPE_FLOAT,
-	"station": TYPE_STRING_NAME, "project": TYPE_STRING_NAME, "distracted": TYPE_BOOL,
 }
 const SAVE_FIELDS: Dictionary[String, int] = {
 	"day": TYPE_INT, "stations": TYPE_DICTIONARY, "employees": TYPE_DICTIONARY,
@@ -97,6 +108,7 @@ const WARNING_PREFIX: String = "CompanyState"
 var _economy: EconomyState = null
 var _progression: CompanyProgression = null
 var _contracts: ContractsState = null
+var _vitals_config: EmployeeVitalsConfig = null
 ## `func(chance: float) -> bool`. Tests inject it; the game rolls `_rng`.
 var _distraction_roll: Callable = Callable()
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -109,9 +121,8 @@ var _minute: int = WAKE_HOUR * MINUTES_PER_HOUR
 var _player_room: StringName = NONE
 ## Station id -> {room, tier, renewal_day, player}, in placement order.
 var _stations: Dictionary[StringName, Dictionary] = {}
-## Employee id -> {name, level, salary, rate, productivity, discipline,
-## scrolltok, station, project, distracted}, in hire order.
-var _employees: Dictionary[StringName, Dictionary] = {}
+## Employee id -> EmployeeState, in hire order.
+var _employees: Dictionary[StringName, EmployeeState] = {}
 ## Candidates of the current day already hired.
 var _hired_today: Array[StringName] = []
 var _next_employee: int = 1
@@ -125,10 +136,12 @@ func _init(
 	progression: CompanyProgression,
 	contracts: ContractsState,
 	distraction_roll: Callable = Callable(),
+	vitals_config: EmployeeVitalsConfig = null,
 ) -> void:
 	_economy = economy
 	_progression = progression
 	_contracts = contracts
+	_vitals_config = DEFAULT_VITALS_CONFIG if vitals_config == null else vitals_config
 	if distraction_roll.is_valid():
 		_distraction_roll = distraction_roll
 	else:
@@ -200,7 +213,7 @@ func get_stations() -> Array[Dictionary]:
 	return result
 
 
-# --- Staff (#119) ---
+# --- Staff (#119, #166) ---
 
 
 ## Candidates of the current day: `{id, display_name, role, level, salary,
@@ -211,9 +224,11 @@ func get_candidates() -> Array[Dictionary]:
 	for id in candidates:
 		var archetype: EmployeeArchetypeData = candidates[id]
 		result.append({
-			"id": id, "display_name": archetype.display_name, "role": ROLE_DEVELOPMENT,
+			"id": id, "display_name": archetype.display_name, "role": _role_for(archetype),
 			"level": archetype.level, "salary": archetype.daily_salary,
-			"attributes": _attributes(archetype.productivity, archetype.discipline, archetype.scrolltok_dependency),
+			"attributes": _attributes(
+				archetype.productivity, archetype.social, archetype.discipline, archetype.scrolltok_dependency
+			),
 		})
 	return result
 
@@ -236,12 +251,7 @@ func hire(candidate_id: StringName, station_id: StringName = NONE) -> StringName
 	var employee_id: StringName = StringName("employee_%d" % _next_employee)
 	_next_employee += 1
 	_hired_today.append(candidate_id)
-	_employees[employee_id] = {
-		"name": archetype.display_name, "level": archetype.level, "salary": archetype.daily_salary,
-		"rate": archetype.work_units_per_hour, "productivity": archetype.productivity,
-		"discipline": archetype.discipline, "scrolltok": archetype.scrolltok_dependency,
-		"station": station, "project": NONE, "distracted": false,
-	}
+	_employees[employee_id] = EmployeeState.create(archetype, station, _vitals_config, _role_for(archetype))
 	team_changed.emit()
 	return employee_id
 
@@ -250,12 +260,14 @@ func hire(candidate_id: StringName, station_id: StringName = NONE) -> StringName
 ## One project at a time (EMP-008). Returns false for an unknown employee or a
 ## project that is not active.
 func assign(employee_id: StringName, project_id: StringName) -> bool:
-	var employee: Dictionary = _employees.get(employee_id, {})
-	if employee.is_empty():
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
 		return _warn("unknown employee '%s'" % employee_id)
+	if project_id != NONE and not employee.is_development():
+		return _warn("employee '%s' has a non-development role" % employee_id)
 	if project_id != NONE and _contracts.get_status(project_id) != ContractsState.STATUS_ACTIVE:
 		return _warn("project '%s' is not active" % project_id)
-	employee["project"] = project_id
+	employee.project_id = project_id
 	team_changed.emit()
 	return true
 
@@ -271,32 +283,135 @@ func fire(employee_id: StringName) -> bool:
 
 ## Employees in hire order, with the fields of the phone's `show_employee`:
 ## `{id, display_name, role, level, salary, station_id, project_id, status,
-## attributes}`.
+## attributes, experience, bars}`. `bars` holds the four canonical ids.
 func get_employees() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for id in _employees:
-		var employee: Dictionary = _employees[id]
+		var employee: EmployeeState = _employees[id]
 		result.append({
-			"id": id, "display_name": employee["name"], "role": ROLE_DEVELOPMENT,
-			"level": employee["level"], "salary": employee["salary"],
-			"station_id": employee["station"], "project_id": employee["project"],
+			"id": id, "display_name": employee.display_name, "role": employee.role,
+			"level": employee.level, "salary": employee.salary,
+			"station_id": employee.station_id, "project_id": employee.project_id,
 			"status": _status(employee),
-			"attributes": _attributes(employee["productivity"], employee["discipline"], employee["scrolltok"]),
+			"attributes": employee.get_attributes(),
+			"experience": employee.experience,
+			"bars": employee.get_bars(),
 		})
 	return result
 
 
+## Snapshot of one employee's four bars, or an empty dictionary for an unknown
+## employee. The player exposes the same ids through `VitalsState`.
+func get_employee_bars(employee_id: StringName) -> Dictionary[StringName, float]:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		_warn("unknown employee '%s'" % employee_id)
+		return {}
+	return employee.get_bars()
+
+
+## One normalized bar value (0 to 1) of an employee, or 0 for an unknown one.
+func get_employee_bar_value(employee_id: StringName, bar_id: StringName) -> float:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		_warn("unknown employee '%s'" % employee_id)
+		return 0.0
+	return employee.get_bar_value(bar_id)
+
+
+## Experience accumulated by an employee, or 0 for an unknown one.
+func get_employee_experience(employee_id: StringName) -> float:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		_warn("unknown employee '%s'" % employee_id)
+		return 0.0
+	return employee.experience
+
+
+## Stress on the 0-100 design scale, or 0 for an unknown employee.
+func get_employee_stress_points(employee_id: StringName) -> float:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		_warn("unknown employee '%s'" % employee_id)
+		return 0.0
+	return employee.get_stress_points()
+
+
+## Role of an employee, or `&""` for an unknown one (EMP-002).
+func get_employee_role(employee_id: StringName) -> StringName:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		_warn("unknown employee '%s'" % employee_id)
+		return NONE
+	return employee.role
+
+
+## Social skill in [0, 1], 0.5 when the employee is unknown or the data omits it
+## (EMP-005, OQ-41). Policies use it to pick the decision maker (#124).
+func get_employee_social_skill(employee_id: StringName) -> float:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		_warn("unknown employee '%s'" % employee_id)
+		return 0.5
+	return clampf(employee.social, 0.0, 1.0)
+
+
+## True while the employee is in the distracted state (EMP-014).
+func is_employee_distracted(employee_id: StringName) -> bool:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		return false
+	return employee.distracted
+
+
+## Employees with [param role], in hire order.
+func get_employees_by_role(role: StringName) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for employee in get_employees():
+		if employee["role"] == role:
+			result.append(employee)
+	return result
+
+
+## Developers without a project, in hire order. Policies assign offers to them
+## (#124); the rest of the staff is not a production candidate.
+func get_free_developers() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for employee in get_employees():
+		if employee["role"] == ROLE_DEVELOPMENT and employee["project_id"] == NONE:
+			result.append(employee)
+	return result
+
+
+## Provisional bar, experience and quality rates used by this state.
+func get_vitals_config() -> EmployeeVitalsConfig:
+	return _vitals_config
+
+
 ## The player entered [param room_id]. Distracted employees there are startled
-## back to work, observed from now on (EMP-015, EMP-016).
+## back to work, observed from now on (EMP-015, EMP-016). A startle raises
+## their stress by 3 (OQ-39).
 func set_player_room(room_id: StringName) -> void:
 	_player_room = room_id
 	var startled: bool = false
 	for employee in _employees.values():
-		if employee["distracted"] and _is_observed(employee):
-			employee["distracted"] = false
+		if employee.distracted and _is_observed(employee):
+			employee.distracted = false
+			employee.adjust_bar_value(&"stress", _vitals_config.startle_stress)
 			startled = true
 	if startled:
 		team_changed.emit()
+
+
+## Current room reported for the player, or `&""` when outside any office room.
+func get_player_room() -> StringName:
+	return _player_room
+
+
+## Replaces the distraction roll callback (used by deterministic integration tests).
+## Passing an invalid callable restores the default RNG roll.
+func set_distraction_roll(roll: Callable) -> void:
+	_distraction_roll = roll if roll.is_valid() else _roll
 
 
 # --- Time ---
@@ -304,7 +419,9 @@ func set_player_room(room_id: StringName) -> void:
 
 ## Processes `GameClock.hour_changed(hour)`: the hour that ends at [param hour]
 ## elapsed. Each employee inside the workday, with a tool at the station and an
-## active project, adds that hour's work to the project (EMP-009).
+## active project, adds that hour's work to the project (EMP-009). Late
+## projects add stress but cannot receive work because [ContractsState] only
+## accepts work on active contracts.
 func advance_hour(hour: int) -> void:
 	if hour < 0 or hour >= HOURS_PER_DAY:
 		_warn("hour must be 0 to 23, got %d" % hour)
@@ -318,8 +435,9 @@ func advance_hour(hour: int) -> void:
 	team_changed.emit()
 
 
-## Processes `GameClock.day_changed(day)` once: payroll, then renewals, then
-## resignations. A day already settled, also after a load, changes nothing.
+## Processes `GameClock.day_changed(day)` once: quality, payroll, unpaid-day
+## stress, renewals, resignations and the night. A day already settled, also
+## after a load, changes nothing.
 func advance_day(day: int) -> void:
 	if day <= _day:
 		return
@@ -327,10 +445,17 @@ func advance_day(day: int) -> void:
 	_minute = WAKE_HOUR * MINUTES_PER_HOUR
 	_hired_today.clear()
 	for employee in _employees.values():
-		employee["distracted"] = false
+		_apply_daily_quality(employee)
 	_charge_payroll()
+	if _economy.get_balance() < 0:
+		for employee in _employees.values():
+			employee.adjust_bar_value(&"stress", _vitals_config.unpaid_day_stress)
 	_renew_tools()
 	_resolve_resignation()
+	for employee in _employees.values():
+		employee.adjust_bar_value(&"stress", _vitals_config.night_stress)
+		employee.set_bar_value(&"sleep", 0.0)
+		employee.start_new_day()
 	team_changed.emit()
 
 
@@ -339,10 +464,13 @@ func advance_day(day: int) -> void:
 
 ## Save provider. Returns a deep copy, so the save never aliases live state.
 func to_save() -> Dictionary:
+	var employees: Dictionary[StringName, Dictionary] = {}
+	for id in _employees:
+		employees[id] = _employees[id].to_save()
 	return {
 		"day": _day,
 		"stations": _stations.duplicate(true),
-		"employees": _employees.duplicate(true),
+		"employees": employees,
 		"hired_today": _hired_today.duplicate(),
 		"next_employee": _next_employee,
 		"tool_purchases": _tool_purchases,
@@ -365,17 +493,20 @@ func from_save(data: Dictionary) -> bool:
 		if station["tier"] < CONTINGENCY_TIER or station["tier"] >= TOOL_TIERS.size() or station["room"] == NONE:
 			return _warn("save rejected, invalid station '%s'" % [id])
 		stations[id] = station.duplicate()
-	var employees: Dictionary[StringName, Dictionary] = {}
+	var employees: Dictionary[StringName, EmployeeState] = {}
 	var seated: Dictionary[StringName, bool] = {}
 	for id in data["employees"]:
-		var employee: Variant = data["employees"][id]
-		if not (id is StringName) or not _has_fields(employee, EMPLOYEE_FIELDS):
+		var record: Variant = data["employees"][id]
+		if not (id is StringName) or not (record is Dictionary):
 			return _warn("save rejected, invalid employee '%s'" % [id])
-		var station_id: StringName = employee["station"]
+		var employee: EmployeeState = EmployeeState.new(_vitals_config)
+		if not employee.from_save(record):
+			return _warn("save rejected, invalid employee '%s'" % [id])
+		var station_id: StringName = employee.station_id
 		if not stations.has(station_id) or stations[station_id]["player"] or seated.has(station_id):
 			return _warn("save rejected, employee '%s' has no valid station" % [id])
 		seated[station_id] = true
-		employees[id] = employee.duplicate()
+		employees[id] = employee
 	var hired_today: Array[StringName] = []
 	for id in data["hired_today"]:
 		if not (id is StringName):
@@ -408,7 +539,7 @@ func _place_station(station_id: StringName, record: Dictionary) -> bool:
 func _charge_payroll() -> void:
 	var total: int = 0
 	for employee in _employees.values():
-		total += int(employee["salary"])
+		total += employee.salary
 	if total > 0:
 		_economy.charge_obligation(total, StringName("company_payroll_%d" % _day))
 
@@ -456,77 +587,172 @@ func _resolve_resignation() -> void:
 	employee_resigned.emit(employee_id)
 
 
-func _work(employee: Dictionary) -> void:
+## One quality step per assigned employee at the day close (OQ-38): -2 after a
+## mostly distracted or stressed day, +1 for a calm senior. Late contracts
+## reject the delta, because #123 only changes quality on active or ready ones.
+func _apply_daily_quality(employee: EmployeeState) -> void:
+	var delta: float = employee.get_daily_quality_delta(_vitals_config)
+	if is_zero_approx(delta):
+		return
+	_contracts.apply_quality_delta(employee.project_id, delta)
+
+
+func _work(employee: EmployeeState) -> void:
 	var start: int = maxi(_minute - MINUTES_PER_HOUR, WORK_START_MINUTE)
 	var stop: int = mini(_minute, _departure_minute(employee))
-	if stop <= start or not _can_produce(employee):
+	if stop <= start:
+		return
+	var hours: float = float(stop - start) / MINUTES_PER_HOUR
+	if not employee.is_development():
+		_work_non_development(employee, hours)
+		return
+	var late_project: bool = (
+		employee.project_id != NONE
+		and _contracts.get_status(employee.project_id) == ContractsState.STATUS_LATE
+	)
+	if not _can_produce(employee):
+		if late_project:
+			employee.finish_work_hour(_vitals_config, false, true, hours)
 		return
 	var factor: float = FACTOR_OBSERVED
+	var was_distracted: bool = false
 	if _is_observed(employee):
-		employee["distracted"] = false
+		employee.distracted = false
 	else:
-		employee["distracted"] = _distraction_roll.call(_distraction_chance(employee))
-		factor = FACTOR_DISTRACTED if employee["distracted"] else FACTOR_UNOBSERVED
-	var tool: ToolTierData = TOOL_TIERS[_stations[employee["station"]]["tier"]]
-	var hours: float = float(stop - start) / MINUTES_PER_HOUR
-	_contracts.add_work(employee["project"], hours * employee["rate"] * tool.work_factor * EQUIPMENT_FACTOR * factor)
+		employee.distracted = _distraction_roll.call(_distraction_chance(employee))
+		was_distracted = employee.distracted
+		factor = FACTOR_DISTRACTED if was_distracted else FACTOR_UNOBSERVED
+	var tool: ToolTierData = TOOL_TIERS[_stations[employee.station_id]["tier"]]
+	var multiplier: float = employee.get_productivity_multiplier(_vitals_config)
+	_contracts.add_work(
+		employee.project_id,
+		hours * employee.work_units_per_hour * tool.work_factor * EQUIPMENT_FACTOR * factor * multiplier
+	)
+	employee.finish_work_hour(_vitals_config, was_distracted, late_project, hours)
 
 
-func _can_produce(employee: Dictionary) -> bool:
-	var station: Dictionary = _stations.get(employee["station"], {})
+## Coordination and acquisition employees do not vibecode: they still work the
+## shift, get distracted and tick their bars and experience, but add no work
+## units and have no assigned project (OQ-37).
+func _work_non_development(employee: EmployeeState, hours: float) -> void:
+	var was_distracted: bool = false
+	if _is_observed(employee):
+		employee.distracted = false
+	else:
+		employee.distracted = _distraction_roll.call(_distraction_chance(employee))
+		was_distracted = employee.distracted
+	employee.finish_work_hour(_vitals_config, was_distracted, false, hours)
+
+
+func _can_produce(employee: EmployeeState) -> bool:
+	var station: Dictionary = _stations.get(employee.station_id, {})
 	return (
-		not station.is_empty()
+		employee.is_development()
+		and not station.is_empty()
 		and station["tier"] != CONTINGENCY_TIER
-		and employee["project"] != NONE
-		and _contracts.get_status(employee["project"]) == ContractsState.STATUS_ACTIVE
+		and employee.project_id != NONE
+		and _contracts.get_status(employee.project_id) == ContractsState.STATUS_ACTIVE
 	)
 
 
-func _status(employee: Dictionary) -> StringName:
+func _status(employee: EmployeeState) -> StringName:
 	if _minute < WORK_START_MINUTE or _minute >= _departure_minute(employee):
 		return STATUS_OFF_SHIFT
+	if not employee.is_development():
+		return STATUS_DISTRACTED if employee.distracted else STATUS_WORKING
+	if employee.project_id != NONE and _contracts.get_status(employee.project_id) == ContractsState.STATUS_LATE:
+		return STATUS_WORKING
 	if not _can_produce(employee):
 		return STATUS_IDLE
-	return STATUS_DISTRACTED if employee["distracted"] else STATUS_WORKING
+	return STATUS_DISTRACTED if employee.distracted else STATUS_WORKING
 
 
-func _is_observed(employee: Dictionary) -> bool:
-	return _player_room != NONE and _stations[employee["station"]]["room"] == _player_room
+func _is_observed(employee: EmployeeState) -> bool:
+	return _player_room != NONE and _stations[employee.station_id]["room"] == _player_room
 
 
-func _departure_minute(employee: Dictionary) -> int:
-	return EARLIEST_DEPARTURE_MINUTE + DEPARTURE_STEP_MINUTES * roundi(employee["discipline"] * DEPARTURE_STEPS)
+func _departure_minute(employee: EmployeeState) -> int:
+	return EARLIEST_DEPARTURE_MINUTE + DEPARTURE_STEP_MINUTES * roundi(employee.discipline * DEPARTURE_STEPS)
 
 
-func _distraction_chance(employee: Dictionary) -> float:
-	return clampf(
-		DISTRACTION_BASE + DISTRACTION_WEIGHT * (employee["scrolltok"] - employee["discipline"]), 0.0, 1.0)
+func _distraction_chance(employee: EmployeeState) -> float:
+	var chance: float = DISTRACTION_BASE + DISTRACTION_WEIGHT * (employee.scrolltok - employee.discipline)
+	if employee.get_bar_value(&"dopamine") < DOPAMINE_LOW_THRESHOLD:
+		chance += DOPAMINE_DISTRACTION_TERM
+	return clampf(chance, 0.0, 1.0)
 
 
 func _roll(chance: float) -> bool:
 	return _rng.randf() < chance
 
 
-## Candidate id -> preset for the current day. The eligible presets rotate
-## with the day; a candidate hired today stays off the list.
+## Candidate id -> preset for the current day. Startup rotates the developer
+## presets; Enterprise always offers one coordination, one acquisition and one
+## rotating developer, because both policy roles must be hireable (OQ-37). A
+## candidate hired today stays off the list.
 func _candidates() -> Dictionary[StringName, EmployeeArchetypeData]:
 	var eligible: Array[EmployeeArchetypeData] = []
 	for archetype in ARCHETYPES:
 		if _progression.has_reached(LEVEL_STAGES[archetype.level]):
 			eligible.append(archetype)
 	var result: Dictionary[StringName, EmployeeArchetypeData] = {}
+	if _progression.get_stage() == CompanyProgression.STAGE_ENTERPRISE:
+		var chosen: Array[EmployeeArchetypeData] = []
+		var coordination: EmployeeArchetypeData = _archetype_by_id(&"coordinador_reuniones")
+		var acquisition: EmployeeArchetypeData = _archetype_by_id(&"experto_parecer_productivo")
+		if coordination != null:
+			chosen.append(coordination)
+		if acquisition != null:
+			chosen.append(acquisition)
+		var developers: Array[EmployeeArchetypeData] = []
+		for archetype in eligible:
+			if archetype.id != &"coordinador_reuniones" and archetype.id != &"experto_parecer_productivo":
+				developers.append(archetype)
+		if not developers.is_empty():
+			chosen.append(developers[(_day - FIRST_DAY) % developers.size()])
+		for archetype in chosen:
+			_add_candidate(result, archetype)
+		return result
 	for offset in mini(CANDIDATES_PER_DAY, eligible.size()):
-		var archetype: EmployeeArchetypeData = eligible[(_day + offset) % eligible.size()]
-		var id: StringName = StringName("candidate_%d_%s" % [_day, archetype.id])
-		if not _hired_today.has(id):
-			result[id] = archetype
+		_add_candidate(result, eligible[(_day + offset) % eligible.size()])
 	return result
+
+
+func _add_candidate(
+	result: Dictionary[StringName, EmployeeArchetypeData],
+	archetype: EmployeeArchetypeData
+) -> void:
+	var id: StringName = StringName("candidate_%d_%s" % [_day, archetype.id])
+	if not _hired_today.has(id):
+		result[id] = archetype
+
+
+func _archetype_by_id(archetype_id: StringName) -> EmployeeArchetypeData:
+	for archetype in ARCHETYPES:
+		if archetype.id == archetype_id:
+			return archetype
+	return null
+
+
+## Role a candidate is hired into. Startup and Freelancer only offer
+## developers; Enterprise splits the meeting coordinator and the productivity
+## expert into the coordination and acquisition roles (OQ-37).
+func _role_for(archetype: EmployeeArchetypeData) -> StringName:
+	if _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE:
+		return ROLE_DEVELOPMENT
+	match archetype.id:
+		&"coordinador_reuniones":
+			return ROLE_COORDINATION
+		&"experto_parecer_productivo":
+			return ROLE_ACQUISITION
+		_:
+			return ROLE_DEVELOPMENT
 
 
 func _occupied_stations() -> Dictionary[StringName, bool]:
 	var occupied: Dictionary[StringName, bool] = {}
 	for employee in _employees.values():
-		occupied[employee["station"]] = true
+		occupied[employee.station_id] = true
 	return occupied
 
 
@@ -538,9 +764,10 @@ func _free_station_ids() -> Array[StringName]:
 	return free
 
 
-static func _attributes(productivity: float, discipline: float, scrolltok: float) -> Dictionary:
+static func _attributes(productivity: float, social: float, discipline: float, scrolltok: float) -> Dictionary:
 	return {
 		"productivity": roundi(productivity * ATTRIBUTE_SCALE),
+		"social": roundi(social * ATTRIBUTE_SCALE),
 		"discipline": roundi(discipline * ATTRIBUTE_SCALE),
 		"scrolltok": roundi(scrolltok * ATTRIBUTE_SCALE),
 	}

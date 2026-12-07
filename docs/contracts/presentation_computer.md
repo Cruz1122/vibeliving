@@ -53,7 +53,7 @@ All methods only change what is shown. Setters may be called before the node is 
 | `set_crossing_seconds(seconds: float) -> void` | R1 (from R2) | Seconds the indicator takes to cross the bar once. The session shortens it after every hit and sends the new value; the domain owns the floor. Invalid or non-finite values are ignored. |
 | `set_session_active(active: bool, reason: String = "") -> void` | R1 (from R2 `start` / `session_finished`) | Opens or closes the session. Opening needs a contract and starts the indicator at the left end. `reason` is the text shown while closed. Repeating the current value changes nothing. |
 | `set_elucubration_active(active: bool) -> void` | R1 (from R2 / HUD state) | While active the **whole bar** is painted as valid, with the elucubration color of the theme (`Palette.RUMINATION`, the HUD bar), its diagonal hatch (only here) and the label "Elucubración: toda la barra vale"; the hint says that any point counts. Only a look: Enter still emits the position and **R2 decides** the hit. The received zone is kept and comes back when it ends. Same at the four tool levels. |
-| `set_progress_blocked(blocked: bool, message: String = "") -> void` | No game caller since #152 (playground, tests) | The 04:00 limit: the indicator stops, Enter does nothing and the screen asks to sleep. `message` replaces the default text. The session is kept. |
+| `set_progress_blocked(blocked: bool, message: String = "") -> void` | Playground and tests | While blocked, the indicator stops, Enter has no effect, and the screen shows a message. `message` replaces the default text. The session is kept. |
 | `show_attempt_result(hit: bool) -> void` | R1 (from R2 `attempt_resolved`) | Paints the result of the last attempt (text, mark, flash) and emits the sound hook. Ignored while hidden. May be called inside `attempt_requested`. |
 | `set_progress(value: float) -> void` | R1 (from R2) | Work done on the contract, `0.0`–`1.0`. Also assembles the dashboard. |
 | `set_quality(value: float) -> void` | R1 (from R2) | Quality of the contract, `0.0`–`1.0` (R1 divides the 0–100 value). Independent of progress. |
@@ -102,7 +102,7 @@ All methods only change what is shown. Setters may be called before the node is 
 1. **Creation:** R1 instantiates `computer_screen.tscn` once and keeps it hidden until the player uses a station.
 2. **Opening:** `set_tool_level`, `set_contract`, `set_zone`, `set_zone_center`, `set_progress`, `set_quality`, show, `set_session_active(true)`.
 3. **Use:** `attempt_requested` → R2 `attempt(position)` → `set_progress` / `set_quality` / `show_attempt_result`; R1 also forwards `set_zone` and `set_crossing_seconds` after every hit. `set_zone` may change the width at any time (it slides); `set_elucubration_active` may switch at any time.
-4. **End:** R2 `session_finished(reason)` → `set_session_active(false, text)`. At 04:00 the session goes on (#152), so R1 does not call `set_progress_blocked`.
+4. **End:** R2 `session_finished(reason)` → `set_session_active(false, text)`. An active session keeps accepting work at 04:00 (#152).
 5. **Release:** hiding keeps the state and stops the indicator. Freeing it drops it; R1 replays it.
 
 ## Errors and failures

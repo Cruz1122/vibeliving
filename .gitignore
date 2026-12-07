@@ -13,6 +13,10 @@
 /exports/
 *.log
 
+# Local agent tooling and credentials
+.atl/
+opencode.json
+
 # Editor / OS
 .DS_Store
 Thumbs.db

@@ -41,20 +41,22 @@ The tutorial view **shows** one contextual help at a time: it highlights one or 
 
 ### Targets
 
-Each item of `targets` is one of: a `Control` (measured every frame, skipped if freed or hidden), a `Rect2` in the view's coordinates, a `Callable` returning a `Rect2` every frame (e.g. a 3D object projected with `Camera3D.unproject_position`), or `{"target": <one of those>, "label": "Texto"}` to draw a small label over it. Up to 6 are highlighted. With no valid target the card goes to `default_anchor` and nothing is dimmed. The view never loads HUD, phone or world scenes: R1 passes their nodes or rectangles.
+Each item of `targets` is one of: a `Control` (measured every frame, skipped if freed or hidden), a `Rect2` in the view's coordinates, a `Callable` returning a `Rect2` every frame (e.g. a 3D object projected with `Camera3D.unproject_position`), or `{"target": <one of those>, "label": "Texto"}` to draw a small label over it. Up to 6 are highlighted. With no valid target the card goes to `default_anchor` and nothing is dimmed; if it would touch `avoid_band` (72 %–94 % of the screen height: the vibecoding timing dock with «Zona de acierto», Avance and Calidad, and the HUD quick access) it moves just above it. That is only a safe default: passing `targets` (or `set_help_targets`) is still the proper way for R1 to place the card next to what it explains. The view never loads HUD, phone or world scenes: R1 passes their nodes or rectangles.
 
 ## Signals (intents)
 
 | Signal | When | R1 should |
 |---|---|---|
 | `help_shown(help_id)` | The card appears. | Optional: log it. |
-| `help_dismissed(help_id)` | Tab or «Entendido». | Save it as done (#154). The step may still complete later by its action. |
+| `help_dismissed(help_id)` | F1 or «Entendido». | Save it as done (#154). The step may still complete later by its action. |
 | `help_completed(help_id)` | After `complete_help`. | Save it as done. |
 | `help_hidden(help_id)` | The card left the screen for any reason. | Show the next queued help, if any. |
 
 ## Input
 
-Only `dismiss_key` (`Tab`, PROVISIONAL R5; no game control uses it, El Aserrador included) is consumed, and only while a help is visible. Every other key and the mouse reach the game. The button has `focus_mode = NONE`. The view follows the tree pause (it does not run while the game is paused).
+Only `dismiss_key` (`F1`, PROVISIONAL R5) is consumed, and only while a help is visible. Every other key and the mouse reach the game. The button has `focus_mode = NONE`. The view follows the tree pause (it does not run while the game is paused).
+
+`dismiss_key` must not belong to any input action of the project (a test checks it). It was `Tab` until R1 mapped Tab to `open_phone`: `SessionFlow._input` runs before this view's `_input` (it is later in the tree), so Tab opened or closed the phone instead of closing the help, and the view cannot win from presentation. Letters are El Aserrador's input (CTL-008) and LinkedOut's text fields; Enter is the vibecoding input (CTL-007); Space, Esc, Shift, E, P, 1-5 and WASD are taken. Hence `F1` (PROVISIONAL: R5 had chosen Tab and may pick another free key).
 
 ## Rules R1 must keep (TUT-011, TUT-012)
 
@@ -68,4 +70,4 @@ Only `dismiss_key` (`Tab`, PROVISIONAL R5; no game control uses it, El Aserrador
 
 ## Provisional values (R5)
 
-`dismiss_key`, `dismiss_text`, `step_badge_format` («Paso {n} de {total}»), `tip_badge_text` («Ayuda»), `completed_text` («¡Hecho!»), `card_width` (680), `default_anchor` (0.5, 0.7), `dim_alpha` (0.35), `appear_duration` (0.22 s), `completed_hold` (0.9 s), `pulse_speed`, `pulse_px`, `ui_scale_min/max`.
+`dismiss_key`, `dismiss_text`, `step_badge_format` («Paso {n} de {total}»), `tip_badge_text` («Ayuda»), `completed_text` («¡Hecho!»), `card_width` (680), `default_anchor` (0.5, 0.7), `avoid_band` (0.72, 0.94), `dim_alpha` (0.35), `appear_duration` (0.22 s), `completed_hold` (0.9 s), `pulse_speed`, `pulse_px`, `ui_scale_min/max`.

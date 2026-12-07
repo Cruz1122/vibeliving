@@ -115,6 +115,8 @@ y lo que suena en Stopify son sus canciones.
 - Llamar a `set_place` al cruzar una puerta, a `set_stage` al ascender o al empezar el
   desenlace, a `set_working_employees` cuando cambie el conteo y a `set_phone_level` al
   comprar un celular; reenviar `stopify_state_changed` al celular.
+- Se puede llamar a `set_place` aunque el director ya haya salido del árbol (al liberar la
+  escena): guarda el estado sin reproducir nada y no registra errores.
 - Reenviar `subtitles_change_requested` de las opciones a `set_subtitles_enabled`, instanciar
   `subtitle_bar.tscn` en la interfaz y llamar a `speak` en compras y diálogos fuera de El Aserrador.
 - Al cerrar el juego con un sonido en curso, Godot en headless o con `--write-movie` avisa

@@ -15,7 +15,9 @@ signal start_requested()
 signal clip_swiped(forward: bool)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const ClipView = preload("res://game/presentation/phone/apps/scrolltok/scripts/scrolltok_clip_view.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const PINK := Color(1.0, 0.247, 0.51)
 ## The local clips: caption, author, two gradient colors, the 3D scene id ("glyph", see
 ## scrolltok_clip_view.gd) and the counters of the side column (likes, comments, saves,
@@ -424,25 +426,16 @@ func _make_button(node_name: String, label: String, bg: Color, fg: Color) -> But
 		box.bg_color = bg.lightened(0.12) if state == &"hover" else (bg.darkened(0.15) if state == &"pressed" else bg)
 		if state == &"disabled":
 			box.bg_color.a *= 0.6
-		box.set_corner_radius_all(18)
-		box.set_border_width_all(4)
+		box.set_corner_radius_all(UiTokens.RADIUS_L)
+		box.set_border_width_all(UiTokens.BORDER)
 		box.border_color = Palette.OUTLINE
-		box.content_margin_left = 16
-		box.content_margin_right = 16
+		box.content_margin_left = UiTokens.SPACE_4
+		box.content_margin_right = UiTokens.SPACE_4
 		button.add_theme_stylebox_override(state, box)
-	var focus := StyleBoxFlat.new()
-	focus.draw_center = false
-	focus.set_corner_radius_all(20)
-	focus.set_border_width_all(4)
-	focus.border_color = Color.WHITE
-	focus.expand_margin_left = 4
-	focus.expand_margin_right = 4
-	focus.expand_margin_top = 4
-	focus.expand_margin_bottom = 4
-	button.add_theme_stylebox_override(&"focus", focus)
+	button.add_theme_stylebox_override(&"focus", FocusRing.ring(20))
 	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
 		button.add_theme_color_override(color_name, fg)
-	button.add_theme_font_size_override(&"font_size", 26)
+	button.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
 	return button
 
 

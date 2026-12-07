@@ -30,16 +30,30 @@ const REAL_NAMES: PackedStringArray = [
 
 var _failures: int = 0
 var _models: Dictionary = {}
+## Which half runs: &"flow" (playback, input, layout) here, &"stage" (sets, rigs, props)
+## in test_intro_cinematic_stage.gd. Split so neither file nears the runner's 20 s timeout.
+var _part: StringName = &"flow"
 
 
 func _initialize() -> void:
 	await process_frame
 	_models = ModelLibraryStub.load_all()
+	if _part == &"stage":
+		await _run_stage_part()
+	else:
+		await _run_flow_part()
+	if _failures == 0:
+		print("test_intro_cinematic (%s): all checks passed" % _part)
+	quit(0 if _failures == 0 else 1)
+
+
+func _run_flow_part() -> void:
 	_test_idle_and_invalid()
 	await _test_full_play_from_dictionary()
 	await _test_object_script_skip_and_replay()
 	await _test_input_is_consumed()
 	await _test_advance_rules()
+	await _test_hold_skips_the_rest_of_the_intro()
 	_test_durations_fit_script()
 	await _test_story_beats_and_sets()
 	await _test_no_real_names()
@@ -49,13 +63,20 @@ func _initialize() -> void:
 	await _test_playground_plays_the_intro()
 	_test_view_never_loads_models()
 	_test_former_boss_only_in_the_intro()
+
+
+func _run_stage_part() -> void:
 	await _test_fallback_without_models()
+	await _test_fallback_props_in_place()
 	await _test_every_set_instances_its_models()
 	await _test_interface_palette()
 	await _test_feet_on_the_ground()
-	if _failures == 0:
-		print("test_intro_cinematic: all checks passed")
-	quit(0 if _failures == 0 else 1)
+	await _test_people_on_rigs()
+	await _test_everyone_wears_shoes()
+	await _test_resignation_badge_on_the_desk()
+	await _test_boss_hands_clear_of_the_monitor()
+	await _test_walk_out_with_the_box()
+	await _test_props_in_place()
 
 
 ## User's check (2/12): nobody stands or walks below the floor, road or
@@ -107,6 +128,197 @@ static func _sole_gap(set_root: Node3D, actor: Dictionary) -> float:
 		if ground > -INF:
 			worst = minf(worst, sole.y - ground)
 	return worst
+
+
+## With R3's models every person of the intro is one of R3's rigged modular
+## characters; the protagonist wears the default look (hoodie, jeans, curly hair,
+## glasses) unless set_protagonist_look() changes it.
+func _test_people_on_rigs() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	for id: StringName in stage.INTRO_SETS:
+		stage.play_set(id, 0, 4.0)
+		await process_frame
+		for actor: Dictionary in stage._data[id]["actors"]:
+			_check(actor.get("rig", false), "%s in %s is one of R3's rigs" % [actor.get("model_id", "?"), id])
+	stage.play_set(&"burosoft_desk", 0, 4.0)
+	var hero: Dictionary = stage._data[&"burosoft_desk"]["hero"]
+	var shown := PackedStringArray()
+	for node in (hero["model"] as Node).find_children("*", "MeshInstance3D", true, false):
+		var n := String(node.name)
+		var outfit_part := RegEx.create_from_string("^(top|bottom|hair|glasses|shoes)_[0-9]+$").search(n) != null
+		if (node as MeshInstance3D).visible and outfit_part:
+			shown.append(n)
+	shown.sort()
+	_check(shown == PackedStringArray(["bottom_1", "glasses_1", "hair_4", "shoes_1", "top_4"]),
+		"the protagonist wears the default look (%s)" % ", ".join(shown))
+	var face := (hero["skeleton"] as Skeleton3D).get_node_or_null("Face") as BoneAttachment3D
+	_check(face != null and face.bone_name == "head" and face.find_children("Face*", "MeshInstance3D", true, false).size() == 5,
+		"the protagonist wears the default face on the head bone")
+	intro.free()
+	var other := _new_intro()
+	other.set_model_library(_models)
+	other.set_protagonist_look({"sex": "female", "top": 2, "bottom": 9, "hair": 1, "glasses": 0, "skin": 2})
+	var other_stage: Node3D = other.get_node("%StageWorld")
+	other_stage.play_set(&"burosoft_desk", 0, 4.0)
+	var her: Dictionary = other_stage._data[&"burosoft_desk"]["hero"]
+	var top_2 := (her["model"] as Node).find_children("top_2", "MeshInstance3D", true, false)
+	_check(her.get("rig", false) and not top_2.is_empty() and (top_2[0] as MeshInstance3D).visible
+		and other_stage.get_protagonist_outfit()["sex"] == "female", "set_protagonist_look() dresses the protagonist's rig")
+	other.free()
+
+
+## Samples set `id` (shot 0, `seconds` long) at time `t`.
+func _at(stage: Node3D, t: float) -> void:
+	stage._t = t
+	stage._update(0.0)
+
+
+## User's check (6/12): nobody of the intro walks barefoot, in any set.
+func _test_everyone_wears_shoes() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	for id: StringName in stage.INTRO_SETS:
+		stage.play_set(id, 0, 4.0)
+		await process_frame
+		for actor: Dictionary in stage._data[id]["actors"]:
+			if actor.get("rig", false):
+				_check_shod(actor, "%s in %s" % [actor.get("model_id", "?"), id])
+	intro.free()
+## Everybody on a rig wears visible shoes (shoes_N shown, the bare skin feet
+## hidden) and the sneakers' off-white canvas is tinted, so it never reads as
+## bare feet under the warm lights (user's check 6/12: barefoot protagonist).
+func _check_shod(actor: Dictionary, label: String) -> void:
+	var shod := false
+	for node in (actor["model"] as Node).find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		var name := String(mesh.name)
+		if name == "skin_shoes":
+			_check(not mesh.visible, "%s: no bare skin feet" % label)
+		elif name.begins_with("shoes_") and mesh.visible:
+			shod = true
+			for s in mesh.mesh.get_surface_count():
+				var mat := mesh.get_active_material(s) as BaseMaterial3D
+				if mat != null and mat.resource_name.begins_with("Lona"):
+					_check(mat.albedo_color.get_luminance() < 0.9, "%s: the sneakers' canvas is tinted" % label)
+	_check(shod, "%s wears visible shoes" % label)
+
+
+## User's check (6/12, a + b): the protagonist walks to the boss's desk, his palm
+## reaches its top and leaves the badge there, he turns and walks out.
+func _test_resignation_badge_on_the_desk() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"boss_office", 0, 5.0)
+	var d: Dictionary = stage._data[&"boss_office"]
+	var hero: Dictionary = d["hero"]
+	var root: Node3D = hero["root"]
+	_at(stage, 0.2)
+	var start := root.position
+	_check(hero["clip"] == stage.ANIM_WALK, "he walks in with Caminar")
+	_at(stage, stage.RESIGN_ARRIVE)
+	_check(root.position.distance_to(stage.RESIGN_AT) < 0.05 and start.distance_to(stage.RESIGN_AT) > 1.0, "he walks up to the desk")
+	_at(stage, stage.RESIGN_REACH.y)
+	var palm: Vector3 = stage._palm(hero, "R")
+	var top: float = d["desk_top"]
+	_check(absf(palm.y - top) < 0.08, "his palm reaches the desk top (%.2f m off)" % (palm.y - top))
+	_check((d["hand_badge"] as Node3D).is_visible_in_tree() and not (d["desk_badge"] as Node3D).visible, "the badge is in his hand before he lets go")
+	_at(stage, stage.RESIGN_RELEASE + 0.1)
+	var badge: Node3D = d["desk_badge"]
+	_check(badge.visible and not (d["hand_badge"] as Node3D).is_visible_in_tree(), "the badge stays on the desk")
+	var held := 0
+	for mount in (hero["skeleton"] as Node).find_children("*", "BoneAttachment3D", true, false):
+		if String((mount as BoneAttachment3D).bone_name).begins_with("hand."):
+			for node in mount.find_children("*", "MeshInstance3D", true, false):
+				held += 1 if (node as MeshInstance3D).is_visible_in_tree() else 0
+	_check(held == 0, "his hands are empty once the badge is on the desk (%d meshes)" % held)
+	# Off-centre, the desk's front leg lined up with his hanging hand in the shot.
+	_check(absf(stage.RESIGN_AT.x - stage.OFFICE_DESK.x) < 0.1, "he stops at the middle of the desk, clear of its legs")
+	_check(Vector2(badge.position.x - palm.x, badge.position.z - palm.z).length() < 0.12 and absf(badge.position.y - top) < 0.02,
+		"the badge lies on the desk top where his palm left it")
+	_at(stage, stage.RESIGN_TURN.y + 0.8)
+	var way: Vector3 = root.position - stage.RESIGN_AT
+	_check(hero["clip"] == stage.ANIM_WALK and way.z > 0.3, "he turns and walks out (%.2f m)" % way.length())
+	_check(absf(wrapf(rad_to_deg(atan2(way.x, way.z)) - root.rotation_degrees.y, -180.0, 180.0)) < 15.0, "he faces the way out")
+	intro.free()
+
+
+## User's check (6/12, a): the boss's hands never go through his monitor.
+func _test_boss_hands_clear_of_the_monitor() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"boss_office", 0, 5.0)
+	var d: Dictionary = stage._data[&"boss_office"]
+	var boss: Dictionary = d["boss"]
+	var monitor: AABB = (d["monitor_box"] as AABB).grow(0.02)
+	var skeleton: Skeleton3D = boss["skeleton"]
+	var hits := PackedStringArray()
+	for i in 50:
+		_at(stage, i * 0.1)
+		for bone in ["hand.L", "hand.R", "forearm.L", "forearm.R"]:
+			var at: Vector3 = stage.get_active_set().to_local(skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin)
+			if monitor.has_point(at):
+				hits.append("%s@%.1f" % [bone, i * 0.1])
+		for side in ["L", "R"]:
+			if monitor.has_point(stage._palm(boss, side)):
+				hits.append("palm.%s@%.1f" % [side, i * 0.1])
+	_check(hits.is_empty(), "the boss's hands stay out of the monitor (%s)" % ", ".join(hits))
+	intro.free()
+
+
+## User's check (6/12, c): he walks along the sidewalk with Caminar, feet on it,
+## the box held on both forearms.
+func _test_walk_out_with_the_box() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"burosoft_street", 0, 5.0)
+	var hero: Dictionary = stage._data[&"burosoft_street"]["hero"]
+	var root: Node3D = hero["root"]
+	var skeleton: Skeleton3D = hero["skeleton"]
+	var box := (root as Node).find_children("CarryBox", "MeshInstance3D", true, false)
+	_check(box.size() == 1, "he carries the box")
+	var xs: Array[float] = []
+	for t: float in [0.5, 2.5, 4.5]:
+		_at(stage, t)
+		xs.append(root.position.x)
+		_check(hero["clip"] == stage.ANIM_WALK, "he walks with Caminar (%.1f s)" % t)
+		var rest := skeleton.get_bone_global_rest(skeleton.find_bone("foot.L")).origin.y
+		var lowest := INF
+		for foot in ["foot.L", "foot.R"]:
+			lowest = minf(lowest, (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(foot))).origin.y - rest)
+		_check(absf(lowest - stage.SIDEWALK_TOP) < 0.05, "his feet are on the sidewalk (%.2f m)" % (lowest - stage.SIDEWALK_TOP))
+		if box.size() == 1:
+			var cube: MeshInstance3D = box[0]
+			var bounds := cube.global_transform * cube.mesh.get_aabb()
+			for side in ["L", "R"]:
+				var hand := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("hand." + side)).origin
+				var arm := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("forearm." + side)).origin
+				var under := absf(hand.y - bounds.position.y) < 0.12 and absf(((hand + arm) * 0.5).y - bounds.position.y) < 0.15
+				_check(under, "the box rests on his %s forearm (%.2f m)" % [side, hand.y - bounds.position.y])
+	_check(xs[2] - xs[0] > 3.0 and xs[1] > xs[0], "he really walks along the sidewalk (%.1f m)" % (xs[2] - xs[0]))
+	intro.free()
+
+
+## Props: three folders on the desk; the home desk lamp stands on the desk top.
+func _test_props_in_place() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"burosoft_floor", 0, 4.0)
+	_check((stage._data[&"burosoft_floor"]["folders"] as Array).size() == 3, "three folders for the overtime")
+	stage.play_set(&"home_start", 0, 4.0)
+	var lamp: Node3D = stage._node_with_model(stage.get_active_set(), "desk_lamp")
+	var top: float = stage._data[&"home_start"].get("desk_top", 0.76)
+	_check(lamp != null, "the home desk lamp is R3's model")
+	if lamp != null:
+		var bounds: AABB = stage._box_in_set(lamp)
+		_check(absf(bounds.position.y - top) < 0.03 and bounds.size.y > 0.2, "the lamp stands with its base on the desk (%.3f m)" % (bounds.position.y - top))
+	intro.free()
 
 
 func _new_intro(parent: Node = root) -> Control:
@@ -246,6 +458,56 @@ func _test_advance_rules() -> void:
 	intro.free()
 
 
+func _test_hold_skips_the_rest_of_the_intro() -> void:
+	var intro := _new_intro()
+	_check(is_equal_approx(intro.hold_skip_seconds, 1.0), "holding the key for about 1 second skips the intro")
+	intro.fit_to_script_duration = false
+	intro.min_seconds_before_advance = 0.0
+	intro.hold_skip_seconds = 1.0
+	var finished: Array[StringName] = []
+	intro.cinematic_finished.connect(func(id: StringName) -> void: finished.append(id))
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_SPACE))
+	_check(intro.get_beat_index() == 1, "a tap still advances one subtitle")
+	await create_timer(0.4).timeout
+	var filled: float = intro.get_hold_fill_ratio()
+	_check(filled > 0.25 and filled < 0.7, "the hint fills with a lighter bar while the key is held (%.2f)" % filled)
+	var hint_size: Vector2 = (intro.get_node("%AdvanceHint") as Control).size
+	var fill_size: Vector2 = (intro.get_node("%HoldFill") as Control).size
+	_check(absf(fill_size.y - hint_size.y) <= 2.0, "the fill covers the whole hint, not an inset bar (%.1f of %.1f)" % [fill_size.y, hint_size.y])
+	var fill: Panel = intro.get_node("%HoldFill")
+	var fill_box := fill.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var panel := (intro.get_node("%AdvanceHint") as PanelContainer).get_theme_stylebox(&"panel") as StyleBoxFlat
+	_check(fill_box.bg_color.r > panel.bg_color.r and fill_box.bg_color.g > panel.bg_color.g, "the fill is lighter than the hint")
+	_check(fill_box.get_corner_radius(CORNER_TOP_LEFT) > 0, "the fill keeps the hint's rounded corners")
+	var covered: Label = intro.get_node("%LabelDark")
+	_check(is_equal_approx(covered.get_theme_color(&"font_color").r, panel.bg_color.r), "covered letters use the hint background gray")
+	_check((intro.get_node("%DarkClip") as Control).size.x > 0.0, "the gray letters advance with the fill")
+	root.push_input(_key(KEY_SPACE, false))
+	await process_frame
+	_check(is_zero_approx(intro.get_hold_fill_ratio()), "releasing clears the hint fill")
+	_check(intro.is_playing() and intro.get_beat_index() == 1, "releasing before the hold keeps that subtitle")
+
+	intro.hold_skip_seconds = 0.05
+	root.push_input(_key(KEY_ENTER))
+	_check(intro.get_beat_index() == 2, "the hold still starts by advancing one subtitle")
+	await create_timer(0.12).timeout
+	_check(not intro.is_playing(), "holding Enter skips the rest of the intro")
+	_check(finished == [&"intro_resignation"], "holding finishes the intro once")
+	root.push_input(_key(KEY_ENTER, false))
+
+	finished.clear()
+	var other := _stub_dict()
+	other["id"] = &"aserrador_story"
+	_check(intro.play_cinematic(other), "another story can play after the intro")
+	root.push_input(_key(KEY_SPACE))
+	await create_timer(0.12).timeout
+	_check(intro.is_playing() and intro.get_beat_index() == 1, "holding Space does not skip a story that is not the intro")
+	root.push_input(_key(KEY_SPACE, false))
+	intro.free()
+
+
 func _test_durations_fit_script() -> void:
 	var intro := _new_intro()
 	var script := _stub_dict()
@@ -287,15 +549,15 @@ func _test_story_beats_and_sets() -> void:
 			var line: String = intro.get_subtitle_text()
 			_check(line.contains("Ingeniería de Sistemas") and line.contains("veinteañero") and line.contains("experiencia laboral"),
 				"the first subtitle presents the three facts: Systems Engineering graduate, twenties, work experience")
-			# Camilo (2/12): a brand-new graduate, a few months into his first job.
-			_check(line.contains("Recién graduado") and line.contains("tres meses") and line.contains("primer empleo"),
-				"the first subtitle says he just graduated and is a few months into his first job")
+			# Camilo (2/12) asked for a brand-new graduate; user 6/12: no work experience, BuroSoft is his first job.
+			_check(line.contains("Recién graduado") and line.contains("sin experiencia laboral"),
+				"the first subtitle says he just graduated and has no work experience")
 			_check(texts.has("Ingeniería de Sistemas") and texts.has("Promoción 2026"), "the desk shows this year's Systems Engineering diploma")
 		if i == 1:
 			_check(texts.has("¡AQUÍ SOMOS FAMILIA!") and texts.has("BuroSoft"), "the floor shows the fictional BuroSoft and its 'familia' banner")
 		if i == SETS_IN_ORDER.size() - 1:
-			# Quality: it ends in the house with -80 lucas, signed (never only by color).
-			_check(texts.has("−80 lucas"), "the house shows the balance −80 lucas with its sign")
+			# Quality: it ends in the house with -80 lukas, signed (never only by color).
+			_check(texts.has("−80 lukas"), "the house shows the balance −80 lukas with its sign")
 		intro.skip_beat()
 	for look in looks:
 		_check(look.get("hoodie") == looks[0].get("hoodie") and look.get("skin") == looks[0].get("skin") and not look.get("apron", true),
@@ -410,7 +672,7 @@ func _test_view_never_loads_models() -> void:
 
 
 func _test_former_boss_only_in_the_intro() -> void:
-	# Quality (NAR-016): the former boss appears only in this scene.
+	# Quality (NAR-016): the former boss appears only in this scene (the tale test only checks he is absent).
 	var ending: Control = (load(ENDING_PATH) as PackedScene).instantiate()
 	root.add_child(ending)
 	_check(not ending.get_model_ids().has("former_boss"), "the ending does not know the former boss")
@@ -419,7 +681,7 @@ func _test_former_boss_only_in_the_intro() -> void:
 	for path in _scripts_under("res://game/presentation/"):
 		if FileAccess.get_file_as_string(path).contains("former_boss"):
 			count += 1
-			_check(path.get_file() in ["intro_stage.gd", "model_library_stub.gd", "test_intro_cinematic.gd"],
+			_check(path.get_file() in ["intro_stage.gd", "model_library_stub.gd", "test_intro_cinematic.gd", "test_aserrador_cinematic.gd"],
 				"only the intro uses the former boss (%s)" % path.get_file())
 	_check(count >= 1, "the intro stage casts the former boss")
 
@@ -460,6 +722,43 @@ func _test_fallback_without_models() -> void:
 		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s uses primitives only" % b["id"])
 		_check(int(b["meshes"]) >= 40, "fallback %s is still a full scene (%d meshes)" % [b["id"], b["meshes"]])
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (primitives)" % b["id"])
+	intro.free()
+
+
+## User's report (6/12) on the primitive sets the game shows: the three new
+## folders lie on (not inside) the desk top, the walk out of BuroSoft holds the
+## box with the forearms forward, and the home desk lamp stands on a base.
+func _test_fallback_props_in_place() -> void:
+	var intro := _new_intro()
+	intro.set_model_library({})
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"burosoft_floor", 3, 6.0)
+	await create_timer(4.0).timeout
+	var folders: Array = stage._data[&"burosoft_floor"]["folders"]
+	_check(folders.size() == 3, "three client folders")
+	for folder: Node3D in folders:
+		var bottom := folder.global_position.y - 0.011
+		_check(folder.visible and bottom >= 0.795 - 0.002, "a folder rests on the desk top (bottom %.3f m)" % bottom)
+	stage.play_set(&"burosoft_street", 0, 6.0)
+	for sample in 3:
+		await create_timer(0.5).timeout
+		var hero: Dictionary = stage._data[&"burosoft_street"]["hero"]
+		for key: String in ["elbow_l", "elbow_r"]:
+			var fore := (hero[key] as Node3D).global_basis * Vector3.DOWN
+			var forward := (hero["root"] as Node3D).global_basis.z
+			_check(fore.dot(forward) > 0.7, "the forearm (%s) holds the box in front (%.2f)" % [key, fore.dot(forward)])
+	stage.play_set(&"home_start", 0, 6.0)
+	await create_timer(0.2).timeout
+	var lamp := stage.get_active_set().find_child("PrimitiveDeskLamp", true, false) as Node3D
+	_check(lamp != null, "the home desk lamp is built from primitives")
+	if lamp != null:
+		var lowest := INF
+		var highest := -INF
+		for mesh: MeshInstance3D in lamp.find_children("*", "MeshInstance3D", true, false):
+			lowest = minf(lowest, mesh.global_position.y)
+			highest = maxf(highest, mesh.global_position.y)
+		_check(lamp.get_child_count() >= 4 and lowest - lamp.global_position.y < 0.03 and highest - lowest > 0.35,
+			"the desk lamp has a base on the desk under its shade")
 	intro.free()
 
 
@@ -522,7 +821,7 @@ func _test_interface_palette() -> void:
 	var subtitle: Label = view.get_node("%Subtitle")
 	_check(subtitle.get_theme_constant(&"outline_size") == 0, "the subtitle has no dark outline")
 	_check(subtitle.get_theme_color(&"font_color") == palette.TEXT, "the subtitle text is TEXT")
-	var hint: Label = view.get_node("%AdvanceHint").get_child(0)
+	var hint: Label = view.get_node("%AdvanceHint/LabelMargin/Label")
 	_check(hint.get_theme_color(&"font_color") == palette.TEXT_MUTED, "the advance hint is TEXT_MUTED")
 	view.free()
 

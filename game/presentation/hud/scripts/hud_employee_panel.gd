@@ -15,6 +15,10 @@ signal fire_pressed(employee_id: StringName)
 signal closed(employee_id: StringName)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
+## Every button of the panel (tabs, projects, Cerrar, answers) has this height and text size.
+const BUTTON_HEIGHT: int = 52
+const BUTTON_FONT: int = 24
 const BAR_ROW: PackedScene = preload("res://game/presentation/hud/scenes/hud_bar_row.tscn")
 const BarIcon = preload("res://game/presentation/hud/scripts/hud_bar_icon.gd")
 const TABS: Array[StringName] = [&"state", &"assign", &"fire"]
@@ -183,7 +187,7 @@ func _refresh() -> void:
 	var project_label: String = _state.get("project_label", "")
 	_info[&"project"].text = "Proyecto: %s" % ("Sin proyecto" if project_id == &"" else (project_label if not project_label.is_empty() else DASH))
 	var salary: Variant = _state.get("salary", null)
-	_info[&"salary"].text = "Salario: %s" % (("%s lucas%s" % [_thousands(int(salary)), salary_period]) if (salary is int or salary is float) else DASH)
+	_info[&"salary"].text = "Salario: %s" % (("%s%s" % [CurrencyFormat.format(int(salary)), salary_period]) if (salary is int or salary is float) else DASH)
 	var effect: Variant = _state.get("quality_effect", null)
 	var effect_text: String = DASH
 	if effect is int or effect is float:
@@ -224,11 +228,11 @@ func _refresh_projects(current: StringName) -> void:
 		# "Actual · " goes first so a long project name never cuts it off.
 		button.text = "%s%s" % ["Actual · " if is_current else "", option.get("label", DASH)]
 		button.tooltip_text = button.text
-		button.custom_minimum_size = Vector2(0, 52)
+		button.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 		button.clip_text = true
 		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.add_theme_font_size_override(&"font_size", 22)
+		button.add_theme_font_size_override(&"font_size", BUTTON_FONT)
 		button.disabled = is_current or _pending != &""
 		button.pressed.connect(_on_project_pressed.bind(project_id))
 		_projects.add_child(button)
@@ -261,29 +265,30 @@ func _ensure_built() -> void:
 	style.bg_color = Color(Palette.PANEL, 0.95)
 	style.set_border_width_all(2)
 	style.border_color = Palette.PANEL_BORDER
-	style.set_corner_radius_all(18)
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	style.content_margin_top = 16
-	style.content_margin_bottom = 18
-	style.shadow_color = Color(0, 0, 0, 0.25)
-	style.shadow_size = 6
+	style.set_corner_radius_all(UiTokens.RADIUS_L)
+	style.content_margin_left = UiTokens.SPACE_5
+	style.content_margin_right = UiTokens.SPACE_5
+	style.content_margin_top = UiTokens.SPACE_4
+	style.content_margin_bottom = UiTokens.SPACE_4
+	style.shadow_color = UiTokens.SHADOW_COLOR
+	style.shadow_size = UiTokens.SHADOW_SIZE
+	style.shadow_offset = UiTokens.SHADOW_OFFSET
 	add_theme_stylebox_override(&"panel", style)
 	# Focus of every button inside: a thin light border, no yellow (shared palette of 2/12).
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false
 	focus.set_border_width_all(2)
 	focus.border_color = Palette.TEXT_MUTED
-	focus.set_corner_radius_all(14)
+	focus.set_corner_radius_all(UiTokens.BUTTON_RADIUS)
 	var local_theme := Theme.new()
 	local_theme.set_stylebox(&"focus", &"Button", focus)
 	theme = local_theme
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 12)
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	add_child(column)
 
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override(&"separation", 14)
+	header.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
 	column.add_child(header)
 	var titles := VBoxContainer.new()
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -295,7 +300,7 @@ func _ensure_built() -> void:
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	titles.add_child(_name)
 	var sub_row := HBoxContainer.new()
-	sub_row.add_theme_constant_override(&"separation", 10)
+	sub_row.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	titles.add_child(sub_row)
 	_subtitle = _text_label("", 22, Palette.TEXT_MUTED, false)
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -306,9 +311,11 @@ func _ensure_built() -> void:
 	_status_box = StyleBoxFlat.new()
 	_status_box.set_border_width_all(0)
 	_status_box.border_color = Palette.PANEL_BORDER
-	_status_box.set_corner_radius_all(12)
-	_status_box.content_margin_left = 10
-	_status_box.content_margin_right = 10
+	_status_box.set_corner_radius_all(UiTokens.RADIUS_S)
+	_status_box.content_margin_left = UiTokens.SPACE_3
+	_status_box.content_margin_right = UiTokens.SPACE_3
+	_status_box.content_margin_top = UiTokens.SPACE_1
+	_status_box.content_margin_bottom = UiTokens.SPACE_1
 	pill.add_theme_stylebox_override(&"panel", _status_box)
 	_status_label = _text_label("", 18, Palette.TEXT, true)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -318,9 +325,9 @@ func _ensure_built() -> void:
 	_close.name = "Close"
 	_close.text = "Cerrar"
 	_close.tooltip_text = "Cerrar (Esc)"
-	_close.custom_minimum_size = Vector2(0, 48)
+	_close.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 	_close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_close.add_theme_font_size_override(&"font_size", 22)
+	_close.add_theme_font_size_override(&"font_size", BUTTON_FONT)
 	_close.pressed.connect(_request_close)
 	header.add_child(_close)
 
@@ -335,14 +342,14 @@ func _ensure_built() -> void:
 		button.text = TAB_TEXT[tab]
 		button.toggle_mode = true
 		button.button_group = group
-		button.custom_minimum_size = Vector2(0, 50)
+		button.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override(&"font_size", 22)
+		button.add_theme_font_size_override(&"font_size", BUTTON_FONT)
 		var selected := StyleBoxFlat.new()
 		selected.bg_color = Palette.PANEL_BORDER   # open tab: thin light border, no yellow
 		selected.set_border_width_all(2)
 		selected.border_color = Palette.TEXT_MUTED
-		selected.set_corner_radius_all(14)
+		selected.set_corner_radius_all(UiTokens.BUTTON_RADIUS)
 		button.add_theme_stylebox_override(&"pressed", selected)
 		button.add_theme_color_override(&"font_pressed_color", Palette.TEXT)
 		button.add_theme_color_override(&"font_hover_pressed_color", Palette.TEXT)
@@ -353,7 +360,7 @@ func _ensure_built() -> void:
 	# Estado
 	var state_page := VBoxContainer.new()
 	state_page.name = "Page_state"
-	state_page.add_theme_constant_override(&"separation", 6)
+	state_page.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	column.add_child(state_page)
 	_pages[&"state"] = state_page
 	for bar in BARS + [[&"experience", "Experiencia", BarIcon.Kind.STAR, EXPERIENCE_COLOR]]:
@@ -368,7 +375,7 @@ func _ensure_built() -> void:
 		_rows[bar[0]] = row
 	var info := VBoxContainer.new()
 	info.name = "Info"
-	info.add_theme_constant_override(&"separation", 2)
+	info.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	state_page.add_child(info)
 	for key in [&"station", &"project", &"salary", &"quality"]:
 		var label := _text_label("", 21, Palette.TEXT, false)
@@ -379,40 +386,40 @@ func _ensure_built() -> void:
 	# Asignar tarea
 	var assign_page := VBoxContainer.new()
 	assign_page.name = "Page_assign"
-	assign_page.add_theme_constant_override(&"separation", 10)
+	assign_page.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	column.add_child(assign_page)
 	_pages[&"assign"] = assign_page
 	assign_page.add_child(_text_label("Elige el proyecto activo en el que trabajará. Uno a la vez.", 22, Palette.TEXT_MUTED, false))
 	_projects = VBoxContainer.new()
 	_projects.name = "Projects"
-	_projects.add_theme_constant_override(&"separation", 8)
+	_projects.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	assign_page.add_child(_projects)
 
 	# Despedir
 	var fire_page := VBoxContainer.new()
 	fire_page.name = "Page_fire"
-	fire_page.add_theme_constant_override(&"separation", 14)
+	fire_page.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
 	column.add_child(fire_page)
 	_pages[&"fire"] = fire_page
 	_fire_text = _text_label("", 24, Palette.TEXT, true)
 	fire_page.add_child(_fire_text)
 	var answers := HBoxContainer.new()
-	answers.add_theme_constant_override(&"separation", 10)
+	answers.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	fire_page.add_child(answers)
 	_fire_back = Button.new()
 	_fire_back.name = "FireBack"
 	_fire_back.text = "No, volver"
-	_fire_back.custom_minimum_size = Vector2(0, 54)
+	_fire_back.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 	_fire_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_fire_back.add_theme_font_size_override(&"font_size", 22)
+	_fire_back.add_theme_font_size_override(&"font_size", BUTTON_FONT)
 	_fire_back.pressed.connect(open_tab.bind(&"state"))
 	answers.add_child(_fire_back)
 	_fire_confirm = Button.new()
 	_fire_confirm.name = "FireConfirm"
 	_fire_confirm.text = "Sí, despedir"
-	_fire_confirm.custom_minimum_size = Vector2(0, 54)
+	_fire_confirm.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 	_fire_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_fire_confirm.add_theme_font_size_override(&"font_size", 22)
+	_fire_confirm.add_theme_font_size_override(&"font_size", BUTTON_FONT)
 	# Quiet button: the text says what it does, no red (shared palette of 2/12).
 	var fire_colors: Dictionary = {&"normal": Palette.PANEL_BORDER, &"hover": Palette.PANEL_BORDER.lightened(0.12), &"pressed": Palette.PANEL_BORDER.darkened(0.15), &"disabled": Color(Palette.PANEL_BORDER, 0.5)}
 	for state in fire_colors:
@@ -420,7 +427,7 @@ func _ensure_built() -> void:
 		box.bg_color = fire_colors[state]
 		box.set_border_width_all(1)
 		box.border_color = Palette.TEXT_MUTED if state == &"hover" else Palette.PANEL_BORDER
-		box.set_corner_radius_all(14)
+		box.set_corner_radius_all(UiTokens.BUTTON_RADIUS)
 		_fire_confirm.add_theme_stylebox_override(state, box)
 	_fire_confirm.pressed.connect(_on_fire_confirmed)
 	answers.add_child(_fire_confirm)
@@ -438,15 +445,6 @@ func _text_label(text: String, font_size: int, color: Color, bold: bool) -> Labe
 
 func _text(table: Dictionary, key: StringName) -> String:
 	return DASH if key == &"" else table.get(key, String(key))
-
-
-static func _thousands(value: int) -> String:
-	var digits: String = str(absi(value))
-	var out: String = ""
-	while digits.length() > 3:
-		out = "." + digits.right(3) + out
-		digits = digits.left(digits.length() - 3)
-	return ("−" if value < 0 else "") + digits + out
 
 
 func _focus_later(control: Variant) -> void:

@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_menu.gd" id="2_title"]
@@ -25,10 +25,6 @@ shader_parameter/corner_radius = 18.0
 base_font = ExtResource("8_font")
 variation_opentype = {2003265652: 600}
 variation_transform = Transform2D(1, 0, 0.18, 1, 0, 0)
-
-[sub_resource type="FontVariation" id="button_font"]
-base_font = ExtResource("8_font")
-variation_opentype = {2003265652: 700}
 
 [node name="TitleMenu" type="Control"]
 layout_mode = 3
@@ -143,7 +139,6 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(700, 108)
 layout_mode = 2
 size_flags_horizontal = 4
-theme_override_fonts/font = SubResource("button_font")
 theme_override_font_sizes/font_size = 48
 text = "Haz click para comenzar"
 
@@ -170,24 +165,24 @@ theme_override_styles/panel = ExtResource("10_panel")
 [node name="Margin" type="MarginContainer" parent="Center/Stack/Notice"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 36
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 36
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 16
 
 [node name="NoticeText" type="Label" parent="Center/Stack/Notice/Margin"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"BoldLabel"
 theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_fonts/font = SubResource("button_font")
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 28
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="NoticeGap" type="Control" parent="Center/Stack"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 26)
+custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
 mouse_filter = 2
 
@@ -197,14 +192,13 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 4
 mouse_filter = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 16
 
 [node name="ContinueButton" type="Button" parent="Center/Stack/Entries"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(700, 96)
 layout_mode = 2
-theme_override_fonts/font = SubResource("button_font")
 theme_override_font_sizes/font_size = 44
 text = "Continuar"
 script = ExtResource("9_button")
@@ -213,7 +207,6 @@ script = ExtResource("9_button")
 unique_name_in_owner = true
 custom_minimum_size = Vector2(700, 96)
 layout_mode = 2
-theme_override_fonts/font = SubResource("button_font")
 theme_override_font_sizes/font_size = 44
 text = "Nueva partida"
 script = ExtResource("9_button")
@@ -221,32 +214,30 @@ script = ExtResource("9_button")
 [node name="SmallEntries" type="HBoxContainer" parent="Center/Stack/Entries"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 16
 
 [node name="OptionsButton" type="Button" parent="Center/Stack/Entries/SmallEntries"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 76)
+custom_minimum_size = Vector2(0, 84)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_fonts/font = SubResource("button_font")
-theme_override_font_sizes/font_size = 34
+theme_override_font_sizes/font_size = 36
 text = "Opciones"
 script = ExtResource("9_button")
 secondary = true
 
 [node name="QuitButton" type="Button" parent="Center/Stack/Entries/SmallEntries"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 76)
+custom_minimum_size = Vector2(0, 84)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_fonts/font = SubResource("button_font")
-theme_override_font_sizes/font_size = 34
+theme_override_font_sizes/font_size = 36
 text = "Salir"
 script = ExtResource("9_button")
 secondary = true
 
 [node name="Gap2" type="Control" parent="Center/Stack"]
-custom_minimum_size = Vector2(0, 26)
+custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
 mouse_filter = 2
 

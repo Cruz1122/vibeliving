@@ -7,7 +7,22 @@ script = ExtResource("1_script")
 id = &"aserrador_story"
 title = "El cuento del aserrador"
 scene_code = &"S04"
-subtitles = PackedStringArray("Esa noche, agotado por las entregas, recordé\nuna vieja historia que me contaron de niño.", "Un hombre sin plata necesitaba trabajo urgente\ny se presentó a un taller donde buscaban oficio.", "El dueño preguntó si sabía manejar la sierra,\naunque él jamás había cortado un solo tablón.", "Sin titubear, respondió que dominaba el oficio\ny que nadie trabajaba la madera mejor que él.", "Con tanta seguridad convenció al dueño,\nque le dio el puesto y lo mandó directo al patio.", "Al tomar la herramienta no tenía idea del ritmo,\npero observó a los demás y siguió el compás.", "Con cada intento corrigió la postura y el pulso,\naprendiendo el oficio sobre la marcha.", "Cuando cayó la tarde ya trabajaba como experto:\nno había mentido del todo, solo se adelantó.", "Desperté entendiendo la lección para mis clientes:\nsi uno suena seguro, le abren la puerta.", "Hablar con propiedad en una reunión también es\nun oficio: primero se acepta y luego se aprende.")
-estimated_duration_seconds = 58
-rights_note = "Motivo inspirado en el cuento «Que pase el aserrador» de Jesús del Corral (escena S04, NAR-007), narrado íntegramente en palabras originales sin citar el texto fuente. Año de primera publicación y estado de derechos sin verificar (abierto según #150 y OQ-49 / REL-007); no publicar sin cierre del registro de derechos."
+subtitles = PackedStringArray("En una hacienda a orillas del río Cauca necesitábamos veinte
+tablas, y no había aserradores.", "Simón, el mayordomo, dijo: \"Yo se las asierro. Soy aserrador
+graduado\".", "Le pregunté cómo aprendió. En la guerra del 85 desertó con
+un indio de Boyacá.", "Anduvieron cuatro días por el monte, sin comer, hasta el río
+de la mina de Nus.", "Desde la otra orilla les gritaron: \"Aquí no se necesitan
+peones, solo aserradores\".", "Simón gritó: \"¡Yo soy aserrador!\". El indio, honrado, dijo:
+\"Yo apenas soy peón\".", "Y el de la tarabita gritó: \"¡Que pase el aserrador!\". Simón
+pasó; el indio se quedó.", "El Conde, dueño de la mina, aceptó pagarle doce reales
+diarios.", "Simón comió como nunca y esa noche les cantó guabinas al
+Conde y a su familia.", "Pasó los días marcando árboles, fumando tabaco y lavando su
+ropa en la quebrada.", "Hasta que tocó aserrar. \"¿Es usted de abajo o de arriba?\",
+le preguntó el compañero.", "Le cayó todo el aserrín encima y terminaron los dos en el
+suelo, golpeados.", "Entonces Simón le propuso: \"Enséñeme a aserrar y le doy dos
+reales diarios de mi sueldo\".", "Así duró un año como aserrador principal, y con esa plata
+compró casa y quince bueyes.", "¡Y aquel pobre indio de Boyacá se murió de hambre… sin
+llegar a ser aserrador!")
+estimated_duration_seconds = 70
+rights_note = "Subtítulos: versión corta y en lenguaje sencillo del cuento «Que pase el aserrador» de Jesús del Corral (escena S04, NAR-007), de dominio público; la última frase es literal. Decisiones del usuario del 5/12 (uso interno) y del equipo del 6/12 (menos de dos minutos, lenguaje más simple). Registro de derechos: #150."
 is_provisional = true

@@ -44,6 +44,7 @@ signal reaction_requested(meeting_id: StringName, line_index: int, hit: bool)
 enum Phase { IDLE, INTRO, SPEAK, TYPING, FEEDBACK, SUMMARY }
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const StripScene = preload("res://game/presentation/sawing/sawing_strip.tscn")
 const CONTEXTS: Array[StringName] = [&"project_meeting", &"daily"]
 const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
@@ -73,10 +74,10 @@ const REACTION_CAPTIONS: Dictionary[StringName, String] = {
 	&"question": "(Te miran esperando una explicación)",
 	&"indifferent": "(Sigue como si nada)",
 }
-## Text sizes. At 1280x720 (the layout at 2/3) the smallest is 18.7 px.
-## # PROVISIONAL (R5: minimum text size)
-const FONT_SMALL := 28
-const FONT_SENTENCE := 36
+## Text sizes of the design guide (#178): SUBTITLE for speaker and sentence
+## (BODY would be 16 px at 1280x720, under the 18 px minimum of the tests).
+const FONT_SMALL := UiTokens.SUBTITLE
+const FONT_SENTENCE := UiTokens.SUBTITLE
 ## Height of the thin time bar under the subtitle, in px at 1080p. # PROVISIONAL (R5)
 const TIME_BAR_HEIGHT := 10
 ## Typed letters and the completed word in the subtitle: dark green (5:1 on white),
@@ -533,14 +534,14 @@ func _build() -> void:
 	dialogue.anchor_left = 0.04
 	dialogue.anchor_right = 0.62
 	dialogue.alignment = BoxContainer.ALIGNMENT_END
-	dialogue.add_theme_constant_override(&"separation", 10)
+	dialogue.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	add_child(dialogue)
 	_ui["dialogue"] = dialogue
 
 	_ui["speech"] = _bubble("SpeechBubble", Palette.PANEL, Palette.PANEL_BORDER, dialogue)
 	var speech: PanelContainer = _ui["speech"]
 	var speech_box := VBoxContainer.new()
-	speech_box.add_theme_constant_override(&"separation", 2)
+	speech_box.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	speech.add_child(speech_box)
 	_ui["speaker"] = _text_label(FONT_SMALL, Palette.TEXT_MUTED, true)
 	speech_box.add_child(_ui["speaker"])
@@ -572,8 +573,8 @@ func _build() -> void:
 	timer.max_value = 1.0
 	timer.step = 0.0
 	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	timer.add_theme_stylebox_override(&"background", _round_box(Palette.BACKGROUND, 1, Palette.PANEL_BORDER, TIME_BAR_HEIGHT / 2))
-	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.ACCENT, 1, Palette.ACCENT, TIME_BAR_HEIGHT / 2))
+	timer.add_theme_stylebox_override(&"background", _round_box(Palette.BACKGROUND, UiTokens.BORDER_THIN, Palette.PANEL_BORDER, UiTokens.RADIUS_L))
+	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.ACCENT, UiTokens.BORDER_THIN, Palette.ACCENT, UiTokens.RADIUS_L))
 	slot.add_child(timer)
 	_ui["timer"] = timer
 
@@ -597,8 +598,8 @@ func _layout_overlays() -> void:
 	var panel: Control = _ui["dialogue"]
 	panel.anchor_top = top
 	panel.anchor_bottom = top
-	panel.offset_bottom = -26
-	panel.offset_top = -26
+	panel.offset_bottom = -UiTokens.SPACE_5
+	panel.offset_top = -UiTokens.SPACE_5
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var banner: Label = _ui["banner"]
 	banner.anchor_top = top
@@ -818,7 +819,7 @@ func _bubble(node_name: String, bg: Color, border: Color, parent: Node = null) -
 	var bubble := PanelContainer.new()
 	bubble.name = node_name
 	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := _round_box(bg, 2, border, 26, 14, 22)
+	var style := _round_box(bg, UiTokens.BORDER, border, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_5)
 	bubble.add_theme_stylebox_override(&"panel", style)
 	(parent if parent else self).add_child(bubble)
 	return bubble

@@ -2,8 +2,9 @@
 
 Contract lifecycle for one save game. Implements issues
 [#116](https://github.com/Cruz1122/vibeliving/issues/116),
-[#123](https://github.com/Cruz1122/vibeliving/issues/123) and
-[#165](https://github.com/Cruz1122/vibeliving/issues/165).
+[#123](https://github.com/Cruz1122/vibeliving/issues/123),
+[#165](https://github.com/Cruz1122/vibeliving/issues/165) and
+[#163](https://github.com/Cruz1122/vibeliving/issues/163).
 
 One `ContractsState` instance represents exactly one save. There is no autoload.
 The module owns the contract records, the work arithmetic, the money hand-off and
@@ -19,6 +20,7 @@ a parameter and client data is injected per contract.
 | `accept(contract_id, current_day) -> bool` | `true` when the offer became active | Fixes `deadline_day = current_day + deadline_days`. |
 | `add_work(contract_id, units) -> float` | units actually applied | Caps at the missing work and moves the contract to ready. |
 | `apply_quality_delta(contract_id, delta) -> bool` | `true` when quality changed | Active or ready only, clamped to 0..100. |
+| `apply_negotiated_change(contract_id, condition, delta) -> bool` | `true` when accepted | Active, ready or late. `condition`: `price` (lucas), `deadline` (hours, whole days), `work_units` or `quality`. |
 | `deliver(contract_id, economy) -> bool` | `true` when the price was credited | Ready or late only; pays by quality and lateness and updates esteem. |
 | `advance_day(current_day) -> int` | contracts flipped to late | The deadline day itself is still on time. |
 | `cancel(contract_id) -> bool` | `true` when cancelled | Offer, active or ready only; costs esteem. |
@@ -96,6 +98,37 @@ reputation is not used for the weight. `required_tool_level` and
 
 Signals: `offers_rolled(day, offers)` and `client_of_day_changed(client)`.
 
+## Scope changes (#163)
+
+`ScopeChanges` publishes the client change requests (CON-015, OQ-12). One
+instance belongs to one save and never draws UI:
+
+```gdscript
+var scope := ScopeChanges.new(contracts)
+scope.roll_day(day, aserrador_unlocked, seed)
+scope.get_pending_requests()   # typed records: id, contract, client, day, state
+```
+
+- Each day change rolls a 25 % chance for every active project between 30 % and
+  80 % of progress, and only after El Aserrador is unlocked. At most one request
+  per project. The introduction contract never receives one; the default
+  exemption is `&"intro_dashboard_chispazo"` and R1 may override
+  `intro_contract_ids` in the constructor.
+- The request is published through `scope_change_requested(request_id,
+  contract_id, 20, 25, 3)` and is readable with `get_pending_requests()`, so
+  composition can show it in Crews. No UI lives here.
+- Accept: `+20 %` work required on that project only.
+- Negotiate: `begin_negotiation(request_id)` publishes `negotiation_requested`;
+  the app runs `AserradorMeeting` with context `&"scope_change"` (3 phrases of
+  8 s) and calls `resolve_negotiation(request_id, won)`. A win applies the
+  scope change (`+20 %` work) and adds `+25 %` price; a loss changes nothing.
+  A lost negotiation is not a player rejection, so it costs no esteem.
+- Reject: the conditions stay unchanged and the client loses 3 esteem, once.
+- Every answer is guarded by the request state and applies once.
+
+States: `pending`, `negotiating`, `accepted`, `rejected`. Signals:
+`scope_change_requested`, `negotiation_requested` and `request_answered`.
+
 ## Save sections (#207)
 
 `ContractsState` and `ClientRelations` are two `SaveService` providers
@@ -111,6 +144,15 @@ Neither saves its config: balance data comes from the constructor. `from_save()`
 replaces every record or every client, emits no signal and pays nothing. A
 delivered contract comes back delivered, so it cannot pay again.
 
+`ScopeChanges` is a third provider. `to_save()` returns
+`{"requests": Array[Dictionary]}` in arrival order, each request with its `id`,
+`contract_id`, `client_id`, `day` and `state`. The projects that used their one
+request and the id counter are rebuilt from that list. `from_save()` applies no
+answer and emits nothing. A request saved during its negotiation comes back
+`pending`, because the meeting that would resolve it is not saved. It rejects,
+changing nothing, other keys or types, an unknown state, a day before 1, an
+empty project, a repeated id and a second request for the same project.
+
 ## Signals
 
 | Signal | Payload | Meaning |
@@ -118,6 +160,7 @@ delivered contract comes back delivered, so it cannot pay again.
 | `contract_status_changed` | `contract_id`, `status` | Every accepted status change. |
 | `work_added` | `contract_id`, `applied`, `remaining` | After work is applied. |
 | `quality_changed` | `contract_id`, `quality` | After an accepted quality delta. |
+| `conditions_changed` | `contract_id` | After a negotiated price, deadline or work-required change. |
 | `meeting_requested` | `contract_id` | Accepting from `sawing_unlock_day` on. |
 | `delivered` | `contract_id`, `payout` | After the economy credited the price. |
 
@@ -136,7 +179,10 @@ delivered contract comes back delivered, so it cannot pay again.
 6. Payout and esteem follow the #123 table; a rejected credit changes neither.
 7. Accepting opens a meeting only from `sawing_unlock_day` on. The intro contract
    accepted on day 1 opens none.
-8. Instances are independent: no static mutable state.
+8. `apply_negotiated_change` keeps the save invariants: positive price and work,
+   deadline `accepted_day + deadline_days`, quality in 0..100. Because the record
+   stores days, a deadline delta in hours moves whole days in the delta direction.
+9. Instances are independent: no static mutable state.
 
 ## Pending
 
@@ -151,6 +197,8 @@ godot --headless --path . -s res://game/gameplay/contracts/tests/test_contracts_
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_client_esteem.gd
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_offer_board.gd
 godot --headless --path . -s res://game/gameplay/contracts/tests/test_contracts_save.gd
+godot --headless --path . -s res://game/gameplay/contracts/tests/test_scope_changes.gd
+godot --headless --path . -s res://game/gameplay/contracts/tests/test_scope_changes_save.gd
 ```
 
 The scripts cover the full intro loop (offer → active → ready → delivered, balance

@@ -45,7 +45,7 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Source: §2.3, §3.7, Tabla 38
 - Description: The game separates two kinds of expense. A voluntary purchase requires a balance at or above its price. An obligation that is already contracted, such as the initial debt, a salary, or a subscription, can push the balance below zero. Unlimited debt must never allow unlimited free purchases.
 - Acceptance: With a balance of 10 lucas, a 50-luca purchase is refused with an insufficient-balance notice. On the same day a due salary of 50 lucas is charged and leaves the balance at −40.
-- Resolution [OQ-01](16_resolved_questions.md#oq-01-renewal-of-a-subscription-with-a-low-balance): A renewal counts as a new purchase and needs enough balance. This narrows the sentence that lists a subscription as an obligation. Provisional.
+- Resolution [OQ-01](16_resolved_questions.md#oq-01-renewal-of-a-subscription-with-a-low-balance): A renewal counts as a new purchase and needs enough balance. This narrows the sentence that lists a subscription as an obligation.
 
 ### ECO-007 The initial debt does not block the first contract
 
@@ -69,7 +69,7 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Source: §2.3, Tabla 11, Tabla 22, Tabla 30, Tabla 33
 - Description: The player can sell an owned asset for a fraction of its purchase price. The proposed fraction is 50 %. The fraction is a balance parameter. Resale is one of the two ways to recover from a negative balance.
 - Acceptance: Selling an asset bought for 200 lucas raises the balance by 100 lucas under the proposed fraction and removes the asset from the world or the inventory.
-- Resolution [OQ-06](16_resolved_questions.md#oq-06-resale-fraction): Every asset resells for 50 %. Consumables and subscriptions return nothing. Provisional.
+- Resolution [OQ-06](16_resolved_questions.md#oq-06-resale-fraction): Every asset resells for 50 %. Consumables and subscriptions return nothing.
 
 ## Obligations
 
@@ -79,8 +79,8 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Source: §2.2, §2.3, Tabla 10, Tabla 11, Tabla 33, Tabla 43, T04
 - Description: Each station pays a subscription for its tool level every 5 game days. The prices are 80 lucas for level I, 150 for level II, 300 for level III, and 1,000 for level IV. The prices and the 5-day period are fixed by design. The cost scales with the number of stations: 15 stations at level IV cost 15,000 lucas every five days.
 - Acceptance: T04. A save with stations at different levels is charged the sum of their prices on each fifth day and on no other day.
-- Resolution [OQ-01](16_resolved_questions.md#oq-01-renewal-of-a-subscription-with-a-low-balance): A renewal is charged only when the balance covers it. Salaries for days already worked are always charged. Payroll is charged before renewals. Provisional.
-- Resolution [OQ-02](16_resolved_questions.md#oq-02-renewal-priority-and-grace-period): Stations renew on their own 5-day period. Level I is paid first for every due station, oldest first, then the upgrades. No grace period. Provisional.
+- Resolution [OQ-01](16_resolved_questions.md#oq-01-renewal-of-a-subscription-with-a-low-balance): A renewal is charged only when the balance covers it. Salaries for days already worked are always charged. Payroll is charged before renewals.
+- Resolution [OQ-02](16_resolved_questions.md#oq-02-renewal-priority-and-grace-period): Stations renew on their own 5-day period. Level I is paid first for every due station, oldest first, then the upgrades. No grace period.
 - Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The prices and 5-day period apply to the single-tool baseline. Coverage and renewal for a station with multiple tools remain open.
 
 ### ECO-011 Unpaid subscriptions degrade stations to the basic tool
@@ -89,8 +89,8 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Source: §2.3, Tabla 12, Tabla 43, T04
 - Description: When the balance cannot fund the higher tool levels, the game keeps the stations that it can pay and degrades the others to the basic tool. The degradation follows a priority order. The priority criterion and any grace period for non-payment are open balance decisions. Degradation is never a Game Over.
 - Acceptance: T04. With money for 2 of 5 level IV renewals, 2 stations keep level IV and 3 stations drop to level I.
-- Resolution [OQ-01](16_resolved_questions.md#oq-01-renewal-of-a-subscription-with-a-low-balance): A renewal is charged only when the balance covers it. Salaries for days already worked are always charged. Payroll is charged before renewals. Provisional.
-- Resolution [OQ-02](16_resolved_questions.md#oq-02-renewal-priority-and-grace-period): Stations renew on their own 5-day period. Level I is paid first for every due station, oldest first, then the upgrades. No grace period. Provisional.
+- Resolution [OQ-01](16_resolved_questions.md#oq-01-renewal-of-a-subscription-with-a-low-balance): A renewal is charged only when the balance covers it. Salaries for days already worked are always charged. Payroll is charged before renewals.
+- Resolution [OQ-02](16_resolved_questions.md#oq-02-renewal-priority-and-grace-period): Stations renew on their own 5-day period. Level I is paid first for every due station, oldest first, then the upgrades. No grace period.
 
 ### ECO-012 Contingency mode without a paid agent
 
@@ -98,7 +98,7 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Source: §2.3, Tabla 12, Tabla 43
 - Description: When the player can sustain neither the basic AI nor the payroll, the player returns to individual contingency work. Contingency mode keeps the vibecoding minigame with lower performance and uses no paid agent. This mode is the proposed reading of two GDD statements that seem to conflict: degrade to the basic AI, and be left without AI.
 - Acceptance: A save that cannot pay any subscription still lets the player progress a project, at a lower work rate than level I.
-- Resolution [OQ-03](16_resolved_questions.md#oq-03-contingency-mode): A station with no active subscription works at factor 0.5 for the player only, with the level I dashboard style. Provisional.
+- Resolution [OQ-03](16_resolved_questions.md#oq-03-contingency-mode): A station with no active subscription works at factor 0.5 for the player only, with the level I dashboard style.
 
 ### ECO-013 Payroll
 
@@ -106,7 +106,7 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Source: §2.3, Tabla 11, Tabla 33, Tabla 43
 - Description: Each employee has a salary that depends on profile and level. The game charges salaries on their own period. The proposed period is a daily settlement. The amounts and the period are configurable and have no final values.
 - Acceptance: With daily settlement, each day change charges the sum of the salaries of the employees on staff.
-- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Daily settlement at 150, 300, and 550 lucas. From the second unpaid day in a row, the newest employee resigns at each day change with a negative balance. Provisional.
+- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Daily settlement at 150, 300, and 550 lucas. From the second unpaid day in a row, the newest employee resigns at each day change with a negative balance.
 
 ### ECO-014 Unpaid payroll removes staff
 
@@ -114,7 +114,7 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Source: §2.3, §2.3.2, Tabla 12, Figura 6
 - Description: When the balance cannot sustain agents or salaries, the game reduces services and employees according to a payroll policy, and the player works again at minimum capacity. The policy that decides which employees leave and when is not defined in the GDD.
 - Acceptance: A save that cannot cover payroll loses employees according to the configured policy and keeps the work those employees already produced.
-- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Daily settlement at 150, 300, and 550 lucas. From the second unpaid day in a row, the newest employee resigns at each day change with a negative balance. Provisional.
+- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Daily settlement at 150, 300, and 550 lucas. From the second unpaid day in a row, the newest employee resigns at each day change with a negative balance.
 
 ### ECO-015 Food is paid at purchase and is not survival
 
@@ -173,4 +173,4 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Source: Tabla 33, §3.7
 - Description: The GDD gives no final values for payroll, consumables, furniture, equipment, phones, vapers, the shower, or the WasteStation. The values must let the player grow without removing the risk.
 - Acceptance: Each purchasable item and each employee profile has a price or salary in the data files, and the 5-day simulations of ECO-020 pass with those values.
-- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer. Provisional.
+- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer.

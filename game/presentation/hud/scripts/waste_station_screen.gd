@@ -81,6 +81,8 @@ func enable_tv_catalog() -> void:
 	_tv_catalog.name = "TVCatalog"
 	add_child(_tv_catalog)
 	_tv_catalog.selected.connect(_open_menu)
+	_tv_catalog.credits_requested.connect(_open_catalog_credits)
+	_tv_catalog.reduce_motion = reduce_motion
 	_tv_catalog.index = _cartridge
 	_menu_cartridge = -1
 	_view = VIEW_CATALOG
@@ -527,6 +529,12 @@ func _open_menu(index: int) -> void:
 	_refresh()
 
 
+## Catalog "Créditos" button: opens that cabinet's menu and shows its credits.
+func _open_catalog_credits(index: int) -> void:
+	_open_menu(index)
+	_on_credits_pressed()
+
+
 func _back_to_catalog() -> void:
 	if _view != VIEW_MENU or _start_pending:
 		return
@@ -591,7 +599,7 @@ func _update_score() -> void:
 		# the HUD auto-fit then handles the actual pixel width.
 		0: _score_label.text = _compact_status(_taco.status(), 56)
 		2: _score_label.text = _compact_status(_orbit_game.status(), 46)
-		3: _score_label.text = _compact_status(_fog_game.status(), 32)
+		3: _score_label.text = _compact_status(_fog_game.status(), 46)
 		4: _score_label.text = ""
 		_: _score_label.text = _arena.status()
 	_hint.text = _hint_text()

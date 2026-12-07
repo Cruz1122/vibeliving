@@ -1,0 +1,29 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/character_creator/scripts/character_creator_playground.gd" id="2_script"]
+[ext_resource type="PackedScene" path="res://game/presentation/character_creator/character_creator.tscn" id="3_creator"]
+
+[node name="CharacterCreatorPlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="CharacterCreator" parent="." instance=ExtResource("3_creator")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="Log" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 24.0
+offset_top = 16.0
+offset_right = 1800.0
+offset_bottom = 48.0
+theme_override_font_sizes/font_size = 18
+text = "Elige y pulsa Empezar o Atrás."

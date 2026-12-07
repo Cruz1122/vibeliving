@@ -8,6 +8,7 @@ extends Control
 ## buy it); R5 records the change against table 30 of the GDD.
 ## Public API: docs/contracts/presentation_shop.md.
 
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const ShopRow = preload("res://game/presentation/shop/scripts/shop_row.gd")
 
 ## The player held the button until it was full: buy [param item_id].
@@ -52,6 +53,7 @@ var _motion_off: bool = false
 
 
 func _ready() -> void:
+	_apply_tokens()
 	_action.hold_seconds = hold_seconds
 	_action.completed.connect(_on_hold_completed)
 	_notice_timer.timeout.connect(_set_notice.bind("", false))
@@ -214,7 +216,7 @@ func _refresh_prompt() -> void:
 	if showing:
 		var state: StringName = get_prompt_state()
 		_name.text = _titles[_prompt_id]
-		_price.text = ShopRow.format_amount(_prompt_entry["price"])  # the "$" badge says it is money
+		_price.text = CurrencyFormat.format(_prompt_entry["price"])
 		# A locked item writes no line (team review of 2/12): only its button is dimmed.
 		_status.visible = state == STATE_INSUFFICIENT
 		_status.text = "Saldo insuficiente"
@@ -317,3 +319,15 @@ func _to_local(screen_position: Vector2) -> Vector2:
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		stop_purchase_hold()
+
+
+## Design guide (#178): name, price, status and button one SPACE_2 apart, sizes from the
+## type scale, no box behind them.
+func _apply_tokens() -> void:
+	_prompt.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
+	_prompt.get_node("Gap").hide()
+	_prompt.get_node("PriceLine").add_theme_constant_override(&"separation", UiTokens.SPACE_2)
+	_prompt.get_node("PriceLine/PromptCurrency").custom_minimum_size = Vector2(UiTokens.BODY, UiTokens.BODY)
+	_name.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
+	_price.add_theme_font_size_override(&"font_size", UiTokens.BODY)
+	_notice.add_theme_font_size_override(&"font_size", UiTokens.BODY)

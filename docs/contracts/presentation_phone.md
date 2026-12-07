@@ -115,7 +115,7 @@ Comments of 2026-12-02 (R5, the organization above stays):
 - **Solicitudes** lists only clients who wrote first with no earlier conversation; a request from a client you already talk to joins its chat in Chats.
 - **No "Contratos" item** in the Chats list; nested projects still open their card in the contracts view.
 - **Unread chats** show only the unread counter: no preview text, no "Oferta" tag, nothing of what arrived, so the player has to open each conversation. Once read, the preview and the tag come back.
-- **Look:** shared palette (brand purple background and panels, one action green for buttons and counters, light text, 1-2 px borders, thin light focus, one muted avatar plate). Phone banners use the panel border, not yellow. App icons stay.
+- **Look:** shared palette (brand purple background and panels, one action green for buttons and counters, light text, 1-2 px borders, thin light focus, one muted avatar plate). Phone banners use the panel border, not yellow. App icons stay. Every app selects with the theme ring (`theme/scripts/focus_ring.gd`, #178): 2 px, light on dark surfaces and ink on the white Crews cards and the yellow contracts row; no yellow or white 4 px focus. Text uses the theme font (Fredoka).
 
 | Method signature | Caller | Description |
 |---|---|---|
@@ -272,6 +272,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
+| 2026-12-03 | Style review (#178): one font family (Fredoka, from the theme) and one focus look in every app; the yellow / white 4 px focus of Crews, Stopify, ScrollTok and the team cards becomes the 2 px theme ring. Look only: no signal, method or export changed. | _this PR_ | Pending R5 |
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |
 | 2026-11-24 | Reply options: `set_reply_options` (up to 3, no free typing), `crews_reply_chosen` / `chat_reply_chosen`, and `from_player` in `add_crews_message` / `add_chat_message` for the player's confirmed replies. | _this PR_ | Pending R1, R2, R5 |

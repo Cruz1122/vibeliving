@@ -4,6 +4,7 @@ extends Button
 ## action green (shared palette of 2/12); the tile and its glyph are the app icon.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 const TILE_SIZE := 124.0
 const LABEL_SIZE := 24
@@ -49,12 +50,12 @@ func _ready() -> void:
 	_tile.shadow_size = 1
 	_focus_box.draw_center = false
 	_focus_box.border_color = Palette.TEXT_MUTED
-	_focus_box.set_border_width_all(2)
+	_focus_box.set_border_width_all(UiTokens.BORDER)
 	_focus_box.set_corner_radius_all(36)
 	_badge_box.bg_color = Palette.BUTTON
 	_badge_box.border_color = Palette.BUTTON
 	_badge_box.set_border_width_all(0)
-	_badge_box.set_corner_radius_all(16)
+	_badge_box.set_corner_radius_all(UiTokens.RADIUS_L)
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
 	mouse_entered.connect(queue_redraw)
