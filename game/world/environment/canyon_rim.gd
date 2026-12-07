@@ -9,7 +9,10 @@ const CONTENT_HALF_SIZE := Vector2(63.5, 68.0)
 const MEADOW_WIDTH := 24.0
 const MEADOW_NOISE_LIMIT := 3.0
 const MEADOW_GRASS_PATCH_DEPTH := 47.0
-const RIDGE_CONTROL_COUNT := 64
+const RIDGE_CONTROL_COUNT := 40
+## Share of the neighbour-averaged normal mixed into the rendered ring; collision keeps flat faces.
+const VISUAL_NORMAL_SMOOTHING := 0.6
+const MESA_NORMAL_SMOOTHING := 0.5
 const SADDLE_ANGLES := [-PI * 0.5, PI * 0.5]
 const SADDLE_WIDTH := 0.34
 const SADDLE_DEPTH := 100.0
@@ -410,30 +413,70 @@ static func _ground_material() -> ShaderMaterial:
 	return material
 
 
-func _generate_ring_mesh(angle_segments: int = ANGLE_SEGMENTS) -> ArrayMesh:
+func _generate_ring_mesh(angle_segments: int = ANGLE_SEGMENTS, smoothing: float = 0.0) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var normals := _ring_vertex_normals(angle_segments) if smoothing > 0.0 else PackedVector3Array()
 	for segment in angle_segments:
+		var next_segment := (segment + 1) % angle_segments
 		var angle_a := TAU * float(segment) / float(angle_segments)
 		var angle_b := TAU * float(segment + 1) / float(angle_segments)
 		var profile_a := _profile(angle_a)
 		var profile_b := _profile(angle_b)
-		for row in range(profile_a.size() - 1):
+		var rows := profile_a.size()
+		for row in range(rows - 1):
 			var a := _ring_point(angle_a, profile_a[row])
 			var b := _ring_point(angle_a, profile_a[row + 1])
 			var c := _ring_point(angle_b, profile_b[row + 1])
 			var d := _ring_point(angle_b, profile_b[row])
-			_add_triangle(surface, a, c, b, _facet_color(segment, row, 0))
-			_add_triangle(surface, a, d, c, _facet_color(segment, row, 1))
+			var vertex_normals := PackedVector3Array()
+			if smoothing > 0.0:
+				vertex_normals = PackedVector3Array([
+					normals[segment * rows + row], normals[segment * rows + row + 1],
+					normals[next_segment * rows + row + 1], normals[next_segment * rows + row],
+				])
+			_add_triangle(surface, a, c, b, _facet_color(segment, row, 0), _pick_normals(vertex_normals, [0, 2, 1]), smoothing)
+			_add_triangle(surface, a, d, c, _facet_color(segment, row, 1), _pick_normals(vertex_normals, [0, 3, 2]), smoothing)
 	var mesh := surface.commit() as ArrayMesh
 	mesh.resource_name = "canyon_rim_ring"
 	return mesh
 
 
+func _pick_normals(vertex_normals: PackedVector3Array, order: Array) -> PackedVector3Array:
+	var picked := PackedVector3Array()
+	if vertex_normals.is_empty():
+		return picked
+	for index: int in order:
+		picked.append(vertex_normals[index])
+	return picked
+
+
+## Per-vertex normals from the grid neighbours of the ring (angle wraps, profile rows clamp).
+func _ring_vertex_normals(angle_segments: int) -> PackedVector3Array:
+	var grid: Array[Array] = []
+	for segment in angle_segments:
+		var angle := TAU * float(segment) / float(angle_segments)
+		var points: Array[Vector3] = []
+		for profile_point in _profile(angle):
+			points.append(_ring_point(angle, profile_point))
+		grid.append(points)
+	var rows := grid[0].size()
+	var normals := PackedVector3Array()
+	for segment in angle_segments:
+		var before: Array = grid[(segment - 1 + angle_segments) % angle_segments]
+		var after: Array = grid[(segment + 1) % angle_segments]
+		for row in rows:
+			var along_ring: Vector3 = after[row] - before[row]
+			var along_profile: Vector3 = grid[segment][mini(row + 1, rows - 1)] - grid[segment][maxi(row - 1, 0)]
+			var normal := along_profile.cross(along_ring).normalized()
+			normals.append(-normal if normal.y < 0.0 else normal)
+	return normals
+
+
 func _generate_landscape_mesh() -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.append_from(_generate_ring_mesh(VISUAL_ANGLE_SEGMENTS), 0, Transform3D.IDENTITY)
+	surface.append_from(_generate_ring_mesh(VISUAL_ANGLE_SEGMENTS, VISUAL_NORMAL_SMOOTHING), 0, Transform3D.IDENTITY)
 	for layer: Dictionary in MESA_LAYERS:
 		_append_mesa_layer(surface, layer)
 	var mesh := surface.commit() as ArrayMesh
@@ -467,7 +510,7 @@ func _append_mesa_layer(surface: SurfaceTool, layer: Dictionary) -> void:
 		var height := rng.randf_range(height_range.x, height_range.y) * MOUNTAIN_HEIGHT_SCALE
 		var orientation := rng.randf_range(0.0, TAU)
 		var ring_scales := [1.32, 1.12, 0.96, 0.80, 0.67, 0.61, 0.60, 0.59]
-		var ring_heights := [0.0, 0.07, 0.20, 0.46, 0.70, 0.82, 0.88, 1.0]
+		var ring_heights := [0.0, 0.07, 0.20, 0.46, 0.68, 0.82, 0.92, 1.0]
 		var corner_angles := PackedFloat32Array()
 		var corner_scales := PackedFloat32Array()
 		for side in MESA_SIDES:
@@ -485,6 +528,7 @@ func _append_mesa_layer(surface: SurfaceTool, layer: Dictionary) -> void:
 				ring.append(Vector3(center.x + offset.x, height * float(ring_heights[ring_index]), center.y + offset.y))
 			rings.append(ring)
 
+		var ring_normals := _mesa_vertex_normals(rings, Vector3(center.x, 0.0, center.y))
 		for band in range(rings.size() - 1):
 			var lower := rings[band]
 			var upper := rings[band + 1]
@@ -501,8 +545,10 @@ func _append_mesa_layer(surface: SurfaceTool, layer: Dictionary) -> void:
 				var color_b := _mesa_side_color(shadow_color, light_color, vertex_alpha, rng)
 				color_a = color_a.lerp(strata_color, strata_strength)
 				color_b = color_b.lerp(strata_color, strata_strength)
-				_append_mesa_triangle(surface, a, b, c, color_a, outward)
-				_append_mesa_triangle(surface, a, c, d, color_b, outward)
+				_append_mesa_triangle(surface, a, b, c, color_a, outward,
+					PackedVector3Array([ring_normals[band][side], ring_normals[band][next], ring_normals[band + 1][next]]))
+				_append_mesa_triangle(surface, a, c, d, color_b, outward,
+					PackedVector3Array([ring_normals[band][side], ring_normals[band + 1][next], ring_normals[band + 1][side]]))
 
 		var top := rings[rings.size() - 1]
 		var top_center := Vector3(center.x, height, center.y)
@@ -519,39 +565,104 @@ func _mesa_side_color(shadow: Color, light: Color, alpha: float, rng: RandomNumb
 	return color
 
 
+## Outward vertex normals of a stacked-ring mesa, from each vertex's ring and band neighbours.
+func _mesa_vertex_normals(rings: Array[PackedVector3Array], axis: Vector3) -> Array:
+	var normals := []
+	for ring_index in rings.size():
+		var ring := rings[ring_index]
+		var row := PackedVector3Array()
+		for side in ring.size():
+			var around := ring[(side + 1) % ring.size()] - ring[(side - 1 + ring.size()) % ring.size()]
+			var up := rings[mini(ring_index + 1, rings.size() - 1)][side] - rings[maxi(ring_index - 1, 0)][side]
+			var normal := around.cross(up).normalized()
+			var outward := Vector3(ring[side].x - axis.x, 0.0, ring[side].z - axis.z)
+			row.append(-normal if normal.dot(outward) < 0.0 else normal)
+		normals.append(row)
+	return normals
+
+
 func _append_mesa_triangle(
 	surface: SurfaceTool,
 	a: Vector3,
 	b: Vector3,
 	c: Vector3,
 	color: Color,
-	normal_hint: Vector3
+	normal_hint: Vector3,
+	smooth_normals := PackedVector3Array()
 ) -> void:
 	var normal := (b - a).cross(c - a).normalized()
+	var normal_a := normal
+	var normal_b := normal
+	var normal_c := normal
+	if smooth_normals.size() == 3:
+		normal_a = smooth_normals[0]
+		normal_b = smooth_normals[1]
+		normal_c = smooth_normals[2]
 	if normal.dot(normal_hint) < 0.0:
 		var swapped := b
 		b = c
 		c = swapped
+		var swapped_normal := normal_b
+		normal_b = normal_c
+		normal_c = swapped_normal
 		normal = -normal
+	if smooth_normals.size() == 3:
+		normal_a = normal.lerp(normal_a, MESA_NORMAL_SMOOTHING).normalized()
+		normal_b = normal.lerp(normal_b, MESA_NORMAL_SMOOTHING).normalized()
+		normal_c = normal.lerp(normal_c, MESA_NORMAL_SMOOTHING).normalized()
+	else:
+		normal_a = normal
+		normal_b = normal
+		normal_c = normal
 	# Godot treats clockwise triangles as front faces; emit against the outward normal.
-	for point in [a, c, b]:
+	var emitted := [[a, normal_a], [c, normal_c], [b, normal_b]]
+	for vertex: Array in emitted:
 		surface.set_color(color)
-		surface.set_normal(normal)
-		surface.add_vertex(point)
+		surface.set_normal(vertex[1])
+		surface.add_vertex(vertex[0])
 
 
-func _add_triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
+## [param smooth_normals] holds the neighbour-averaged normals of a, b, c (empty keeps flat shading);
+## [param smoothing] is how much of them replaces the face normal.
+func _add_triangle(
+	surface: SurfaceTool,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	color: Color,
+	smooth_normals := PackedVector3Array(),
+	smoothing: float = 0.0
+) -> void:
 	var normal := (b - a).cross(c - a).normalized()
+	var normal_a := normal
+	var normal_b := normal
+	var normal_c := normal
+	if not smooth_normals.is_empty():
+		normal_a = smooth_normals[0]
+		normal_b = smooth_normals[1]
+		normal_c = smooth_normals[2]
 	if normal.y < 0.0:
 		var swapped := b
 		b = c
 		c = swapped
+		var swapped_normal := normal_b
+		normal_b = normal_c
+		normal_c = swapped_normal
 		normal = -normal
+	if not smooth_normals.is_empty():
+		normal_a = normal.lerp(normal_a, smoothing).normalized()
+		normal_b = normal.lerp(normal_b, smoothing).normalized()
+		normal_c = normal.lerp(normal_c, smoothing).normalized()
+	else:
+		normal_a = normal
+		normal_b = normal
+		normal_c = normal
 	# Godot treats clockwise triangles as front faces; emit against the outward normal.
-	for point in [a, c, b]:
+	var emitted := [[a, normal_a], [c, normal_c], [b, normal_b]]
+	for vertex: Array in emitted:
 		surface.set_color(color)
-		surface.set_normal(normal)
-		surface.add_vertex(point)
+		surface.set_normal(vertex[1])
+		surface.add_vertex(vertex[0])
 
 
 func _ring_point(angle: float, profile: Vector2) -> Vector3:
@@ -568,9 +679,11 @@ func _profile(angle: float) -> Array[Vector2]:
 	var cliff_base_height := minf(apron_height + 4.0, peak_height - 1.0)
 	var ridge_span := peak_height - cliff_base_height
 	var lower_ledge_height := cliff_base_height + ridge_span * 0.55
-	var upper_ledge_height := lower_ledge_height + minf(1.25, ridge_span * 0.06)
+	var upper_ledge_height := lower_ledge_height + minf(2.2, ridge_span * 0.09)
 	var upper_cliff_height := cliff_base_height + ridge_span * 0.84
-	var cliff_offset := _ridge_noise(angle + 1.83) * 1.3
+	# The face above the apron must stay steeper than the controller's 45-degree floor limit,
+	# so a short rise (low saddles) shortens the run instead of leaning back.
+	var cliff_run := minf(1.8 + _ridge_noise(angle + 1.83) * 1.0, (cliff_base_height - apron_height) * 0.8)
 	var ledge_offset := _ridge_noise(angle + 3.07) * 2.5
 	var crest_offset := _ridge_noise(angle + 4.41) * 3.0
 	var points: Array[Vector2] = [
@@ -581,7 +694,7 @@ func _profile(angle: float) -> Array[Vector2]:
 		Vector2(meadow + 14.5, 8.7 * apron_factor),
 		Vector2(meadow + 19.5, 12.3 * apron_factor),
 		Vector2(meadow + 23.0, apron_height),
-		Vector2(meadow + 24.8 + cliff_offset, cliff_base_height),
+		Vector2(meadow + 23.0 + cliff_run, cliff_base_height),
 		Vector2(meadow + 31.0 + ledge_offset, lower_ledge_height),
 		Vector2(meadow + 35.5 + ledge_offset, upper_ledge_height),
 		Vector2(meadow + 43.5 + crest_offset, upper_cliff_height),
@@ -610,8 +723,8 @@ func _profile_peak_index(profile: Array[Vector2]) -> int:
 func _peak_height(angle: float) -> float:
 	var broad := sin(angle * 3.0 + 1.1) * 12.0
 	var medium := sin(angle * 7.0 - 0.4) * 7.0
-	var crags := sin(angle * 17.0 + 2.3) * 4.0 + sin(angle * 29.0 - 0.8) * 2.5
-	var ridge_height := clampf(77.0 + broad + medium + crags + _ridge_noise(angle) * 16.0, 48.0, 116.0)
+	var crags := sin(angle * 17.0 + 2.3) * 2.6 + sin(angle * 29.0 - 0.8) * 1.0
+	var ridge_height := clampf(77.0 + broad + medium + crags + _ridge_noise(angle) * 12.0, 48.0, 116.0)
 	return maxf(20.0, ridge_height - _saddle_depth(angle))
 
 
@@ -623,15 +736,18 @@ func _saddle_depth(angle: float) -> float:
 	return influence * SADDLE_DEPTH
 
 
+## Catmull-Rom through the control values, so the crest bends smoothly instead of zig-zagging.
 func _ridge_noise(angle: float) -> float:
 	var wrapped := fposmod(angle, TAU)
 	var point := wrapped / TAU * RIDGE_CONTROL_COUNT
 	var index := floori(point)
-	return lerpf(_ridge_noise_value(index), _ridge_noise_value(index + 1), point - float(index))
+	return clampf(cubic_interpolate(
+		_ridge_noise_value(index), _ridge_noise_value(index + 1),
+		_ridge_noise_value(index - 1), _ridge_noise_value(index + 2), point - float(index)), -1.0, 1.0)
 
 
 func _ridge_noise_value(index: int) -> float:
-	var value := sin(float(index) * 127.1 + 67.0) * 43758.5453
+	var value := sin(float(posmod(index, RIDGE_CONTROL_COUNT)) * 127.1 + 23.0) * 43758.5453
 	return (value - floorf(value)) * 2.0 - 1.0
 
 

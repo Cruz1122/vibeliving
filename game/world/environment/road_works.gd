@@ -61,6 +61,8 @@ const CONE_SITES := [
 const BARRICADE_XS := [-3.8, 0.0, 3.8]
 const BARRICADE_Z := -57.4
 const BARRICADE_WIDTH := 3.4
+## Edge to edge of the three barricades standing side by side.
+const BARRICADE_SPAN := 11.0
 const SIGN_SITE := Vector2(6.3, -53.0)
 const GRAVEL_SITE := Vector3(-1.5, 5.6, -61.0)
 
@@ -262,7 +264,8 @@ func _add_barricade_collision() -> void:
 	var body := StaticBody3D.new()
 	body.name = "RoadWorksCollision"
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(ROAD_HALF_WIDTH * 2.0 + 1.4, 1.2, 0.7)
+	# Curb to curb: the slats stop 0.25 m short of each curb, a gap too narrow to walk through.
+	shape.size = Vector3(ROAD_HALF_WIDTH * 2.0, 1.2, 0.7)
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	collision.transform = _on_road(0.0, BARRICADE_Z) * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.6, 0.0))
@@ -273,21 +276,27 @@ func _add_barricade_collision() -> void:
 func _add_closure_collision(arm: StringName) -> void:
 	var body := StaticBody3D.new()
 	body.name = "RoadClosureCollision_%s" % arm
-	var shape := BoxShape3D.new()
+	# Each box hugs the visible blockage, so nothing invisible stands in front of the pit or
+	# beside the truck: south is the rock pile, east the three barricades, west the truck.
+	var half_width := CLOSURE_REACH
+	var height := CLOSURE_HEIGHT
 	var depth := 6.4
 	var center_z := 3.6
 	match arm:
 		&"east":
-			depth = 7.2
-			center_z = 6.0
+			half_width = BARRICADE_SPAN * 0.5
+			height = 1.2
+			depth = 0.7
+			center_z = 3.0
 		&"west":
-			depth = 3.4
-			center_z = 3.2
-	shape.size = Vector3(CLOSURE_REACH * 2.0, CLOSURE_HEIGHT, depth)
+			depth = 3.0
+			center_z = 3.0
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(half_width * 2.0, height, depth)
 	var collision := CollisionShape3D.new()
 	collision.name = "Shape"
 	collision.shape = shape
-	collision.transform = arm_frame(arm) * Transform3D(Basis.IDENTITY, Vector3(0.0, CLOSURE_HEIGHT * 0.5, center_z))
+	collision.transform = arm_frame(arm) * Transform3D(Basis.IDENTITY, Vector3(0.0, height * 0.5, center_z))
 	body.add_child(collision)
 	add_child(body)
 

@@ -6,7 +6,8 @@ const RoadWorksScript := preload("res://game/world/environment/road_works.gd")
 const MAP_SCENE: PackedScene = preload("res://game/world/environment/model_playtest_map.tscn")
 const ARMS: Array[StringName] = [&"south", &"east", &"west"]
 ## Carriageway plus both sidewalks.
-const MIN_BLOCK_WIDTH := 11.5
+## Narrowest blockage: the three barricades (3 x 3.4 m, 11 m edge to edge) that close the east bridge.
+const MIN_BLOCK_WIDTH := 11.0
 const GROUND_TOLERANCE := 0.06
 
 var _failures: Array[String] = []
@@ -73,7 +74,7 @@ func _check_arm_closures() -> void:
 		if body == null:
 			continue
 		var shape := body.get_node("Shape") as CollisionShape3D
-		_assert((shape.shape as BoxShape3D).size.x >= MIN_BLOCK_WIDTH, "%s closure spans the carriageway and sidewalks" % arm)
+		_assert((shape.shape as BoxShape3D).size.x >= MIN_BLOCK_WIDTH, "%s closure spans the visible blockage" % arm)
 		var along := shape.global_position.dot(outward)
 		_assert(along > RoadWorksScript.ARM_END - 12.0 and along < RoadWorksScript.ARM_END, "%s closure stands on the road (%.1f m)" % [arm, along])
 		for offset in [-4.5, 0.0, 4.5]:

@@ -301,7 +301,9 @@ func _check_ring_rays(rim: Node3D) -> void:
 	var collision_shape := collision_node.shape as ConcavePolygonShape3D
 	_assert(collision_shape != null and collision_shape.backface_collision, "the ring blocks approaches from both sides")
 	for point in ANGLE_SEGMENTS_FOR_TEST:
-		var angle := TAU * float(point) / float(ANGLE_SEGMENTS_FOR_TEST)
+		# Sampled between vertex meridians: a ray running exactly along a shared mesh edge is a
+		# degenerate query that the physics server may miss, which says nothing about the surface.
+		var angle := TAU * (float(point) + 0.37) / float(ANGLE_SEGMENTS_FOR_TEST)
 		var direction := Vector2(cos(angle), sin(angle))
 		var toe := float(rim.call("get_cliff_face_distance", angle))
 		var approach_distance := toe - 4.0
