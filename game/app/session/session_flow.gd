@@ -834,6 +834,25 @@ func _apply_graphics_preferences() -> void:
 		float(_preferences.read(&"shadow_distance")),
 		int(_preferences.read(&"shadow_quality")),
 		float(_preferences.read(&"render_scale")))
+	var sky_quality := _sky_quality_for_preset(StringName(_preferences.read(&"quality_preset")))
+	if sky_quality >= 0 and is_instance_valid(_day_night_cycle) \
+			and _day_night_cycle.has_method(&"set_sky_quality"):
+		_day_night_cycle.set_sky_quality(sky_quality)
+
+
+## The visual cycle accepts only the quality level, keeping preference storage
+## and preset parsing in the session composition root.
+func _sky_quality_for_preset(preset: StringName) -> int:
+	match preset:
+		&"low":
+			return 0
+		&"medium":
+			return 1
+		&"high":
+			return 2
+		&"epic":
+			return 3
+	return -1
 
 
 ## The profile's shadow-casting sun and moon, wherever the world mounted it.

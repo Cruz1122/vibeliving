@@ -10,8 +10,9 @@ day/night cycle, so every mounted world gets the same palette.
 |---|---|
 | `vibeliving_visual_profile.tscn` | WorldEnvironment (custom sky, ACES, adjustments, fog) + the `DayNightCycle` with the sun and moon. Instance it once per active scene tree. |
 | `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments, two suns or two moons. |
-| `day_night_cycle.gd` | Reads the continuous `GameClock` hour and drives sun/moon direction and energy, ambient light, fog, exposure and the sky uniforms. The visible sun/moon disk and sky colours update every rendered frame; the shadow-casting light aim updates at 0.5 Hz (20 Hz during the sleep sunrise), because a directional shadow re-render is the expensive part of the cycle. It also exposes `shadow_max_distance` (default 100 m, clamped to 40-160 m) for both directional lights. |
-| `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent and two procedural star layers. The visible uniforms follow every rendered frame; the radiance cubemap is 32 px. |
+| `day_night_cycle.gd` | Reads the continuous `GameClock` day/hour and drives sun/moon direction and energy, weather-modulated ambient light, fog, exposure and sky uniforms. It maps the graphics preset to the sky's bounded layer/tap cost. The shadow-casting light aim updates at 0.5 Hz (20 Hz during the sleep sunrise), because a directional shadow re-render is the expensive part of the cycle. It also exposes `shadow_max_distance` (default 100 m, clamped to 40-160 m) for both directional lights. |
+| `sky_weather.gd` | Pure `RefCounted` daily weather model. Day-seeded RNG selects one authored clear, cirrus, cumulus, overcast or storm arc; repeat samples for the same day/hour produce the same state. It exposes coverage, type, wind, tints, ambient/fog multipliers and context-gated signature events without creating per-frame arrays or dictionaries. |
+| `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent, two procedural star layers, layered cloud planes, and weather signature events. The visible sky samples a seamless FastNoiseLite texture; the radiance cubemap skips cloud/event work and stays 32 px. No shader `TIME`; the cycle supplies wind and event progress. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |
 | `grass_blade.gdshader` | Lit, wind-animated grass blade: tapered geometry bends with `TIME`, fades by shrinking into its root, and reads an upward normal so both ribbon faces stay green. |
@@ -19,6 +20,7 @@ day/night cycle, so every mounted world gets the same palette.
 | `positioned_multimesh.gd` | Fills a MultiMesh from world-space positions. Used by the street lamp blobs and halos (one draw call each). |
 | `tests/test_visual_profile.gd` | Headless structure, budget-guard and singleton checks. |
 | `tests/test_day_night_cycle.gd` | Headless phase, continuity, clock-binding and resource-isolation checks. |
+| `tests/test_sky_weather.gd` | Headless day-seed reproducibility, adjacent-day change, pinned-hour wind and weather-gated signature-event checks. |
 | `tests/test_grass_field.gd` | Headless blade count, volume, placement/exclusion, shader, determinism and map-integration checks. |
 
 ## Renderer contract
@@ -87,6 +89,57 @@ probe of the 4-8 h transition measured 60 aim updates, a max 0.99 deg aim step
 and a 0.00 deg end error; a 0.5 Hz aim during the same transition stepped 39.65
 deg and ended 19.2 deg stale.
 
+## Daily weather and sky quality
+
+`SkyWeather` selects one of five daily weather arcs from the `GameClock` day and a
+fixed seed salt. The same day reproduces its weather type, coverage targets,
+transition windows, cloud tint and event timing. Two or three deterministic
+coverage transitions take 8-15 real seconds each. Cloud wind uses a separate
+10 Hz accumulator, so it continues to move when a preview pins the game hour.
+
+| Weather | Signature event | Weather lighting |
+|---|---|---|
+| Clear | Sunrise sun pillar; shooting stars at night | Neutral daylight and low fog |
+| Cirrus | 22 degree halo near noon | Slightly warm ambient and thin high cloud |
+| Cumulus | Crepuscular rays at sunset | Warm cloud edges and soft bases |
+| Overcast | Light break at sunset | Cool, dim ambient and denser fog |
+| Storm | Distant lightning at night | Blue ambient, darker cloud bases and higher fog |
+
+The shared `DayNightCycle.set_sky_quality(level)` accepts levels 0-3 from the
+session's `low`, `medium`, `high` and `epic` graphics presets. Low uses one cloud
+layer and the analytic rays signature; Medium uses two layers and three ray
+taps; High uses three layers and five taps; Epic adds detail noise and a sixth
+tap. Weather type, palette and signature-event identity stay the same across
+levels. The sky node does not read preferences directly.
+
+The profile continues to own exactly one `WorldEnvironment`, `Sky`, sun and
+moon. Clouds and events are skipped in the radiance cubemap pass; they do not
+add a second environment, light, volumetric fog, glow, SSAO, SSR or SDFGI.
+Weather also scales the existing ambient color/energy, fog color/density and
+tonemap exposure so the same storm or golden-hour state reads indoors.
+
+## Weather sky budget
+
+The Godot 4.7.2 Compatibility benchmark ran on a GTX 1650 at 1920x1080 with
+VSync off and the local Epic preset. Each side ran three interleaved 20-second
+samples after a 6-second warmup. B is this weather branch; A is clean
+`origin/dev` at `4c667b0`.
+
+| Scene | p95 A, ms | p95 B, ms | Delta | B avg FPS | B 1% low FPS | B draw calls |
+|---|---:|---:|---:|---:|---:|---:|
+| Playground | 4.24 [4.22, 4.25] | 4.25 [4.22, 4.29] | +0.01 ms | 265.81 | 225.94 | 326.89 |
+| Street | 3.46 [3.45, 3.47] | 3.47 [3.45, 3.58] | +0.01 ms | 343.95 | 268.02 | 592.24 |
+| Sky-heavy playground | 4.79 [4.69, 4.79] | 5.06 [5.03, 5.25] | +0.27 ms | 236.30 | 189.90 | - |
+
+The default locked views of the playground and the street show almost no sky
+(0% and 0.4% of the frame), so their rows only prove the weather logic is free.
+The sky-heavy row measures the cloud pass: the playground camera pitched 25
+degrees up (58% sky), overcast at 91% coverage, Epic quality, day 8 at 18:00
+(`--sky-day 8 --sky-hour 18 --sky-quality 3 --sky-position 0,1.6,11 --sky-pitch 25`).
+Every view stays within the +0.8 ms p95 budget, and every B run exceeds 144
+average FPS and 120 1% low FPS. A separate GPU monitor reached 99% utilization
+during sampling, so these views are GPU-bound.
+
 ## Using it
 
 Instance `vibeliving_visual_profile.tscn` in the scene that owns the world (the
@@ -129,6 +182,7 @@ capture tools.
 ```sh
 godot --headless --path . -s res://game/world/visuals/tests/test_visual_profile.gd
 godot --headless --path . -s res://game/world/visuals/tests/test_day_night_cycle.gd
+godot --headless --path . -s res://game/world/visuals/tests/test_sky_weather.gd
 godot --headless --path . -s res://game/world/visuals/tests/test_grass_field.gd
 python3 tools/validate_structure.py
 python3 tools/validate_godot.py

@@ -1,12 +1,24 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://game/world/visuals/visual_profile.gd" id="1_profile"]
 [ext_resource type="Script" path="res://game/world/visuals/day_night_cycle.gd" id="2_day_night"]
 [ext_resource type="Shader" path="res://game/world/visuals/sky.gdshader" id="3_sky"]
 
+[sub_resource type="FastNoiseLite" id="CloudNoise_1"]
+frequency = 0.025
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="CloudNoiseTexture_1"]
+width = 256
+height = 256
+seamless = true
+generate_mipmaps = true
+noise = SubResource("CloudNoise_1")
+
 [sub_resource type="ShaderMaterial" id="SkyMaterial_1"]
 resource_local_to_scene = true
 shader = ExtResource("3_sky")
+shader_parameter/cloud_noise = SubResource("CloudNoiseTexture_1")
 shader_parameter/zenith_color = Color(0.1, 0.3, 0.68, 1)
 shader_parameter/horizon_color = Color(0.6, 0.76, 0.94, 1)
 shader_parameter/ground_color = Color(0.22, 0.2, 0.22, 1)
@@ -22,6 +34,17 @@ shader_parameter/star_energy = 0.0
 shader_parameter/twilight_color = Color(1, 0.36, 0.12, 1)
 shader_parameter/twilight_energy = 0.0015
 shader_parameter/horizon_glow = 1.0
+shader_parameter/cloud_coverage = 0.14
+shader_parameter/weather_type = 0
+shader_parameter/cloud_offset = Vector2(0, 0)
+shader_parameter/cloud_tint = Color(0.91, 0.95, 1, 1)
+shader_parameter/cloud_layer_count = 3
+shader_parameter/cloud_detail = false
+shader_parameter/ray_taps = 5
+shader_parameter/event_kind = 0
+shader_parameter/event_energy = 0.0
+shader_parameter/event_progress = 0.0
+shader_parameter/lightning_energy = 0.0
 
 [sub_resource type="Sky" id="Sky_1"]
 resource_local_to_scene = true

@@ -32,6 +32,7 @@ const MAX_SHADOW_AIM_STEPS: int = 2
 const SHADOW_MIN_DISTANCE: float = 40.0
 const SHADOW_MAX_DISTANCE: float = 160.0
 const SHADOW_DEFAULT_DISTANCE: float = 100.0
+const BASELINE_NIGHT_FOG_DENSITY: float = 0.0026
 
 var _failures: Array[String] = []
 
@@ -73,6 +74,8 @@ func _run() -> void:
 
 	_check_structure(cycle, sun, moon)
 	_check_local_resources()
+	_check_weather_and_quality(cycle, environment, sky_material)
+	_check_weather_readability(cycle, environment, sky_material)
 	_check_shadow_distance(cycle, sun, moon, profile)
 	_check_phase_contrast(cycle, sun, moon, environment, sky_material)
 	_check_continuous_motion(cycle, sun, moon, sky_material)
@@ -149,6 +152,132 @@ func _check_local_resources() -> void:
 		"mutating one profile does not change the other")
 	first.free()
 	second.free()
+
+
+func _check_weather_and_quality(
+	cycle: DayNightCycle,
+	environment: Environment,
+	sky_material: ShaderMaterial,
+) -> void:
+	_assert(cycle.has_method(&"set_sky_quality"), "the cycle accepts the graphics preset's sky level")
+	cycle.set_time_of_day(NOON_HOUR)
+	var weather_type: int = sky_material.get_shader_parameter(&"weather_type")
+	var cloud_coverage: float = sky_material.get_shader_parameter(&"cloud_coverage")
+	var cloud_tint: Color = sky_material.get_shader_parameter(&"cloud_tint")
+	var event_kind: int = sky_material.get_shader_parameter(&"event_kind")
+	var ambient_color := environment.ambient_light_color
+	var ambient_energy := environment.ambient_light_energy
+	var fog_color := environment.fog_light_color
+	var fog_density := environment.fog_density
+	var expected_layers: Array[int] = [1, 2, 3, 3]
+	var expected_taps: Array[int] = [0, 3, 5, 6]
+	for quality in 4:
+		cycle.set_sky_quality(quality)
+		_assert(sky_material.get_shader_parameter(&"cloud_layer_count") == expected_layers[quality],
+			"sky quality %d selects its documented cloud layers" % quality)
+		_assert(sky_material.get_shader_parameter(&"ray_taps") == expected_taps[quality],
+			"sky quality %d selects its documented event tap count" % quality)
+		_assert(sky_material.get_shader_parameter(&"cloud_detail") == (quality == 3),
+			"only epic adds detail noise")
+		_assert(sky_material.get_shader_parameter(&"weather_type") == weather_type
+			and is_equal_approx(sky_material.get_shader_parameter(&"cloud_coverage"), cloud_coverage)
+			and sky_material.get_shader_parameter(&"cloud_tint") == cloud_tint
+			and sky_material.get_shader_parameter(&"event_kind") == event_kind,
+			"quality %d preserves the selected weather, colors, and event" % quality)
+		_assert(environment.ambient_light_color == ambient_color
+			and is_equal_approx(environment.ambient_light_energy, ambient_energy)
+			and environment.fog_light_color == fog_color
+			and is_equal_approx(environment.fog_density, fog_density),
+			"quality %d preserves weather-driven ambient and fog" % quality)
+	cycle.set_sky_quality(2)
+
+	var clock: GameClock = GameClockScript.new()
+	_assert(clock.from_save({"day": 1, "elapsed": NOON_ELAPSED}), "the weather test clock reads day one noon")
+	cycle.bind_clock(clock)
+	var day_one_type: int = sky_material.get_shader_parameter(&"weather_type")
+	var day_one_ambient := environment.ambient_light_color
+	_assert(clock.from_save({"day": 2, "elapsed": NOON_ELAPSED}), "the weather test clock reads day two noon")
+	cycle.advance(FRAME_SECONDS)
+	var day_two_type: int = sky_material.get_shader_parameter(&"weather_type")
+	_assert(day_one_type != day_two_type, "a new clock day selects a different deterministic weather arc")
+	_assert(environment.ambient_light_color != day_one_ambient,
+		"the weather change reaches the shared ambient light indoors")
+	cycle.bind_clock(null)
+	clock.free()
+
+
+func _check_weather_readability(
+	cycle: DayNightCycle,
+	environment: Environment,
+	sky_material: ShaderMaterial,
+) -> void:
+	var clock: GameClock = GameClockScript.new()
+	_assert(clock.from_save({"day": 1, "elapsed": 120.0}), "the baseline dusk clock is valid")
+	cycle.bind_clock(clock)
+	cycle.set_time_of_day(DUSK_HOUR)
+	var clear_dusk_energy := environment.ambient_light_energy
+	var clear_dusk_exposure := environment.tonemap_exposure
+
+	_assert(clock.from_save({"day": 6, "elapsed": 120.0}), "the cumulus dusk clock is valid")
+	cycle.bind_clock(clock)
+	cycle.set_time_of_day(DUSK_HOUR)
+	_assert(sky_material.get_shader_parameter(&"weather_type") == 2,
+		"day six keeps its authored cumulus arc at dusk")
+	_assert(environment.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR,
+		"non-storm weather preserves the profile's original color ambient source")
+	_assert(environment.ambient_light_energy >= clear_dusk_energy * 0.98,
+		"cumulus dusk does not materially reduce world ambient light")
+	_assert(environment.tonemap_exposure >= clear_dusk_exposure - 0.01,
+		"cumulus dusk keeps baseline exposure for readable ground")
+
+	_assert(clock.from_save({"day": 1, "elapsed": 120.0}), "the baseline night clock is valid")
+	cycle.bind_clock(clock)
+	cycle.set_time_of_day(MIDNIGHT_HOUR)
+	var clear_night_energy := environment.ambient_light_energy
+	var clear_night_exposure := environment.tonemap_exposure
+	var clear_night_source := environment.ambient_light_source
+
+	_assert(clock.from_save({"day": 3, "elapsed": 120.0}), "the storm night clock is valid")
+	cycle.bind_clock(clock)
+	cycle.set_time_of_day(MIDNIGHT_HOUR)
+	_assert(sky_material.get_shader_parameter(&"weather_type") == 4,
+		"day three keeps its authored storm arc at midnight")
+	_assert(environment.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR,
+		"storm keeps the profile's weather-tinted color ambient for readable surfaces")
+	_assert(environment.ambient_light_energy >= clear_night_energy * 2.80,
+		"storm night raises cool ambient fill enough to reveal street details")
+	_assert(environment.ambient_light_energy <= clear_night_energy * 3.20,
+		"storm night fill stays within its authored cap")
+	_assert(environment.tonemap_exposure >= clear_night_exposure - 0.06,
+		"storm night stays within a readable exposure range")
+	_assert(environment.tonemap_exposure <= clear_night_exposure + 0.05,
+		"storm exposure does not wash out the night sky")
+	_assert(environment.fog_density <= BASELINE_NIGHT_FOG_DENSITY * 1.35,
+		"storm fog does not erase nearby street details")
+	_assert(environment.ambient_light_color.b > environment.ambient_light_color.r,
+		"storm keeps a cool ambient tint while preserving readability")
+
+	_assert(clock.from_save({"day": 3, "elapsed": 120.0}), "the storm day clock is valid")
+	cycle.bind_clock(clock)
+	cycle.set_time_of_day(NOON_HOUR)
+	var clear_noon_clock: GameClock = GameClockScript.new()
+	_assert(clear_noon_clock.from_save({"day": 1, "elapsed": 120.0}), "the clear noon clock is valid")
+	cycle.bind_clock(clear_noon_clock)
+	cycle.set_time_of_day(NOON_HOUR)
+	var clear_noon_energy := environment.ambient_light_energy
+	_assert(clock.from_save({"day": 3, "elapsed": 120.0}), "the storm noon clock can be restored")
+	cycle.bind_clock(clock)
+	cycle.set_time_of_day(NOON_HOUR)
+	_assert(is_equal_approx(environment.ambient_light_energy, clear_noon_energy),
+		"storm's extra ambient fill fades out during daylight")
+	clear_noon_clock.free()
+
+	_assert(clock.from_save({"day": 1, "elapsed": 120.0}), "the cycle can restore its baseline weather")
+	cycle.bind_clock(clock)
+	_assert(environment.ambient_light_source == clear_night_source,
+		"leaving storm restores the baseline ambient source")
+	cycle.bind_clock(null)
+	clock.free()
 
 
 func _check_shadow_distance(
@@ -405,6 +534,11 @@ func _snapshot(
 		"star_energy": sky_material.get_shader_parameter(&"star_energy"),
 		"twilight_energy": sky_material.get_shader_parameter(&"twilight_energy"),
 		"zenith": sky_material.get_shader_parameter(&"zenith_color"),
+		"weather_type": sky_material.get_shader_parameter(&"weather_type"),
+		"cloud_coverage": sky_material.get_shader_parameter(&"cloud_coverage"),
+		"cloud_tint": sky_material.get_shader_parameter(&"cloud_tint"),
+		"event_kind": sky_material.get_shader_parameter(&"event_kind"),
+		"event_energy": sky_material.get_shader_parameter(&"event_energy"),
 	}
 
 
