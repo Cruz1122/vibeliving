@@ -23,6 +23,7 @@ signal beat_changed(beat_index: int)
 signal cinematic_finished(cinematic_id: StringName)
 
 const EndingSequence := preload("res://game/presentation/cinematics/scripts/ending_sequence.gd")
+const INTRO_CINEMATIC_ID: StringName = &"intro_resignation"
 
 enum State { IDLE, PLAYING, FINISHING }
 
@@ -55,9 +56,13 @@ enum State { IDLE, PLAYING, FINISHING }
 		allow_advance = value
 		if is_node_ready():
 			_advance_hint.visible = value
-## A beat ignores the advance keys during its first seconds, so a key that was
-## already held does not skip it. # PROVISIONAL (R5)
+## A beat ignores a tap during its first seconds, so a key that was already
+## held does not skip it. # PROVISIONAL (R5)
 @export var min_seconds_before_advance: float = 0.6
+## Holding Enter / Space this long skips the rest of the intro
+## (`intro_resignation`) at once. 0 disables it. Other stories keep one-beat
+## taps. # PROVISIONAL (R5)
+@export var hold_skip_seconds: float = 0.5
 ## Still camera, no strong flicker.
 @export var reduce_motion: bool = false:
 	set(value):
@@ -72,6 +77,8 @@ var _beat_elapsed: float = 0.0
 var _finish_elapsed: float = 0.0
 var _beat_fades: bool = true
 var _playing_id: StringName = &""
+var _advance_down: bool = false
+var _advance_held_for: float = 0.0
 
 @onready var _stage: Node3D = %StageWorld
 @onready var _subtitle_panel: Control = %SubtitlePanel
@@ -134,6 +141,7 @@ func play_cinematic(script: Variant) -> bool:
 		for beat in _beats:
 			beat["seconds"] = float(beat["seconds"]) * factor
 	visible = true
+	_release_advance()
 	_state = State.PLAYING
 	_fade.color.a = 1.0
 	_enter_beat(0)
@@ -147,8 +155,8 @@ func is_playing() -> bool:
 	return _state != State.IDLE
 
 
-## Jumps to the next subtitle (what Enter / Space do when allow_advance is on).
-## On the last one it finishes and emits cinematic_finished.
+## Jumps to the next subtitle (what a tap of Enter / Space does when
+## allow_advance is on). On the last one it finishes and emits cinematic_finished.
 func skip_beat() -> void:
 	match _state:
 		State.PLAYING:
@@ -214,13 +222,22 @@ func get_model_ids() -> PackedStringArray:
 func _input(event: InputEvent) -> void:
 	if _state == State.IDLE:
 		return
-	if allow_advance and _is_advance(event) and (_state == State.FINISHING or _beat_elapsed >= min_seconds_before_advance):
-		skip_beat()
+	if allow_advance and _is_advance_key(event) and not event.is_echo():
+		if event.is_pressed():
+			_advance_down = true
+			_advance_held_for = 0.0
+			if _state == State.FINISHING or _beat_elapsed >= min_seconds_before_advance:
+				skip_beat()
+		else:
+			_release_advance()
 	get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
+	_tick_hold_skip(delta)
 	match _state:
+		State.IDLE:
+			pass
 		State.PLAYING:
 			_beat_elapsed += delta
 			_fade.color.a = 1.0 - clampf(_beat_elapsed / fade_seconds, 0.0, 1.0) if _beat_fades else 0.0
@@ -257,10 +274,29 @@ func _enter_beat(index: int) -> void:
 
 
 func _finish() -> void:
+	if _state == State.IDLE:
+		return
 	_state = State.IDLE
+	_release_advance()
 	_fade.color.a = 1.0
 	_stage.stop()
 	cinematic_finished.emit(_playing_id)
+
+
+func _tick_hold_skip(delta: float) -> void:
+	if not _advance_down or _state == State.IDLE or not allow_advance:
+		return
+	if hold_skip_seconds <= 0.0 or _playing_id != INTRO_CINEMATIC_ID:
+		return
+	_advance_held_for += delta
+	if _advance_held_for >= hold_skip_seconds:
+		_release_advance()
+		_finish()
+
+
+func _release_advance() -> void:
+	_advance_down = false
+	_advance_held_for = 0.0
 
 
 ## [set, shot] of subtitle `index` out of `count` (the last one takes the last shot).
@@ -271,10 +307,8 @@ func _shot_for(index: int, count: int) -> Array:
 	return [StringName(parts[0].strip_edges()), int(parts[1]) if parts.size() > 1 else 0]
 
 
-func _is_advance(event: InputEvent) -> bool:
-	if not event.is_pressed() or event.is_echo():
-		return false
+func _is_advance_key(event: InputEvent) -> bool:
 	for action: StringName in [&"ui_confirm", &"ui_accept"]:
-		if InputMap.has_action(action) and event.is_action_pressed(action):
+		if InputMap.has_action(action) and event.is_action(action):
 			return true
 	return false
