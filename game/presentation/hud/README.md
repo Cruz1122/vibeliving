@@ -5,7 +5,7 @@
 - **API:** `set_bar_value(bar_id: StringName, value: float)` y `get_bar_value(bar_id)`. Hora, saldo y acceso rápido (#136): `set_balance`, `set_day`, `set_time`, `set_day_locked`, `set_quick_slot_count`, `set_selected_quick_slot`, `set_quick_access_visible`, `set_quick_access_input_enabled`. Desde el 1/12: `set_ui_scale(ui_scale)` / `get_ui_scale()` y `set_slot_preview(slot_id, model)` / `has_slot_preview(slot_id)`. Única señal: `quick_slot_select_requested(slot_id)`. Para tests: `is_stress_tint_active()`, `get_stress_edge_strength()`, `get_sleep_effect_strength()` y, desde #179, `get_sleep_extreme_strength()`, `is_stress_zone_marked()`, `get_dopamine_full_flash()` y `get_dopamine_full_count()`.
 - **IDs:** `dopamine`, `sleep`, `stress`, `rumination`.
 - **Playground:** `hud_playground.tscn` (con un fondo de bloques de colores que hace de «mundo» para que se noten los efectos de pantalla). Cuatro deslizadores mueven el stub `_stubs/bar_state_stub.tscn`, que alimenta el HUD igual que lo hará `AppRoot`. El panel de arriba a la derecha mueve saldo, hora y unidades, y trae la **escala de la interfaz** y el interruptor de **modelos 3D** (mallas primitivas de marcador).
-- **Tests:** `"$GODOT_PATH" --headless --path . -s res://game/presentation/hud/tests/test_hud.gd`, y lo mismo con `test_hud_status.gd`, `test_hud_scale.gd`, `test_hud_quick_preview.gd`, `test_hud_events.gd`, `test_hud_effects.gd` (#179) y `test_waste_station.gd`.
+- **Tests:** `"$GODOT_PATH" --headless --path . -s res://game/presentation/hud/tests/test_hud.gd`, y lo mismo con `test_hud_status.gd`, `test_hud_scale.gd`, `test_hud_quick_preview.gd`, `test_hud_quick_shapes.gd`, `test_hud_events.gd`, `test_hud_effects.gd` (#179) y `test_waste_station.gd`.
 
 ## Decisiones del equipo del 1/12 (R5 debe registrarlas)
 
@@ -24,7 +24,7 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 - **Sin reloj (equipo, 6/12):** la hora se ve en el celular. `set_time` la sigue guardando (la usa el aviso de las 04:00), pero la fila del reloj está oculta.
 - Arriba a la derecha, el saldo en lucas con punto de miles y el billete. El negativo lleva signo menos (−80); el color solo lo refuerza. Hasta recibir datos muestra `-- lucas`.
 - Aviso del límite de las 04:00 arriba al centro, solo mientras R1 lo indique con `set_day_locked`. Si una escala grande lo hace tocar las barras o el saldo, baja por debajo de ellas.
-- Cinco ranuras abajo: celular, vaper, papas, Speedmin y Human. La elegida es más alta, con borde grueso y una flecha. El HUD **pide** la ranura y R1 la confirma.
+- Cinco ranuras abajo: celular, vaper, papas, Speedmin y Human. Cada una es una **figura** dibujada en código (diseño del usuario, 7/12; `scripts/hud_quick_shape.gd`): rombo, hexágono, círculo, triángulo y, para la quinta, un pentágono (misma familia de figuras regulares). El ícono o el modelo 3D va **dentro** de la figura, el nombre **debajo**, y la tecla y las unidades (`x3`) son insignias pequeñas sobre el borde (arriba a la izquierda y abajo a la derecha). La elegida crece al **120 %** desde su centro (tween de 0,16 s; al instante con `reduce_motion`) y su borde pasa a la línea clara de 2 px (`TEXT_MUTED`); cada celda reserva el espacio del crecimiento, así que las demás no se mueven ni se tapan. El HUD **pide** la ranura y R1 la confirma. Test: `tests/test_hud_quick_shapes.gd`.
 - **El Aserrador** ocupa el 26,7 % inferior de la pantalla, la misma zona que las ranuras: en reuniones se llama a `set_quick_access_visible(false)`. Con el celular u otra pantalla abierta, `set_quick_access_input_enabled(false)` le cede la rueda.
 - `scripts/hud_quick_input.gd` lee la rueda y las teclas 1-5. Es **PROVISIONAL (R1)** hasta que existan acciones en `project.godot`.
 - `scripts/hud_state_stub.gd` es el stub del playground (saldo, reloj, unidades); se borra cuando lleguen #109 y #115.
@@ -56,7 +56,7 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 - El playground inyecta los sustitutos de R3 de `game/presentation/_models/products/` (`phone_tier1`, `vape_tier1`, `potato_chips`, `speedmin`); Human sigue con una primitiva.
 - Solo las ranuras con modelo crean un `SubViewport` pequeño (`quick_preview_resolution`, 96 px) con mundo 3D propio (`own_world_3d`), cámara ortográfica y luz propias. Se actualiza solo mientras la ranura está visible, así que ocultar el acceso rápido en reuniones también lo detiene.
 - El modelo gira despacio (`quick_preview_spin_speed`, 0,6 rad/s) y se queda quieto con `reduce_motion`.
-- Se conservan el número, las unidades, el nombre, la flecha de selección y el atenuado de un consumible en `x0`.
+- Se conservan el número, las unidades, el nombre, la selección (crecimiento y borde claro) y el atenuado de un consumible en `x0`.
 - En el playground los modelos son mallas primitivas (caja, cilindro) de marcador hasta que R3 entregue los reales.
 
 ## Aspecto y efectos

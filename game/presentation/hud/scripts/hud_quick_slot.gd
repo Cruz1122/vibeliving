@@ -1,8 +1,13 @@
-extends PanelContainer
-## One quick access slot: key number, icon or 3D model, name and, for consumables, the
-## units left. The selected slot keeps its size and is marked only by a thin light border
-## (comment of 2/12: selecting must not grow the slot; shared palette: TEXT_MUTED, 2 px,
-## no yellow, no glow). Internal to hud_quick_access.tscn.
+extends Control
+## One quick access slot (new design of the user, 7/12): a figure of its own (diamond,
+## hexagon, circle, triangle or pentagon, see hud_quick_shape.gd) holds the drawn icon or
+## the spinning 3D model; the name sits below the figure; the key number and, for
+## consumables, the units left are small badges on the edge of the figure.
+## The selected slot grows its figure to SELECTED_SCALE (120 %) from its center with a
+## short tween, and its outline turns to the thin light line (TEXT_MUTED, 2 px). The
+## slot itself keeps its size: room for the growth is reserved around the figure, so the
+## other slots never move and nothing overlaps. Badges follow the grown edge without
+## scaling, so their text stays crisp. Internal to hud_quick_access.tscn.
 ## Team decision of 1/12: a slot with a model shows it spinning slowly in its own small
 ## SubViewport (own 3D world, camera and light). Without a model it keeps the drawn icon,
 ## and no SubViewport exists, so only occupied slots render.
@@ -10,10 +15,21 @@ extends PanelContainer
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
-const SIZE := Vector2(152, 152)
-const CORNER: int = UiTokens.RADIUS_L
-const PADDING: float = UiTokens.SPACE_3
-const BORDER: int = 2
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
+## Slot cell: figure side, room above it for the growth and the name row below.
+const SIZE := Vector2(148, 188)
+const SHAPE_SIDE: float = 120.0
+const SHAPE_TOP: float = 12.0
+const NAME_TOP: float = 154.0
+const NAME_HEIGHT: float = 32.0
+const SELECTED_SCALE: float = 1.2
+const GROW_TIME: float = 0.16
+const BORDER: int = UiTokens.BORDER
+const BADGE_BORDER: int = UiTokens.BORDER_THIN
+const BADGE_PAD_H: int = UiTokens.SPACE_2
+## Badges sit where a ray from the content center meets the outline.
+const NUMBER_DIRECTION := Vector2(-1.0, -1.0)
+const COUNT_DIRECTION := Vector2(1.0, 1.0)
 const EMPTY_ALPHA: float = 0.45
 ## Fallbacks used until the HUD applies its style.
 const DEFAULT_RESOLUTION: int = 96
@@ -49,12 +65,17 @@ const REFLECTION := Color(0.72, 0.72, 0.76)
 @export var slot_id: StringName = &""
 @export var display_name: String = ""
 @export var icon_kind: HudIcon.Kind = HudIcon.Kind.PHONE
+## Figure of the slot (sketch of 7/12: keys 1-5 are diamond, hexagon, circle, triangle,
+## pentagon).
+@export var shape: QuickShape.Kind = QuickShape.Kind.DIAMOND
 ## Consumables show how many units are left.
 @export var consumable: bool = false
 
 var _number: int = 0
 var _count: int = 0
 var _selected: bool = false
+var _grow: float = 1.0
+var _grow_tween: Tween = null
 var _style: HudStyle
 var _model: Resource = null
 var _viewport: SubViewport = null
@@ -63,18 +84,26 @@ var _camera: Camera3D = null
 var _fit: Node3D = null
 var _model_bounds: AABB = AABB()
 
-@onready var _number_label: Label = $List/Top/Number
-@onready var _count_label: Label = $List/Top/Count
-@onready var _icon: Control = $List/Icon
-@onready var _preview: TextureRect = $List/Preview
-@onready var _name_label: Label = $List/Name
+@onready var _shape: QuickShape = $Shape
+@onready var _number_label: Label = $Number
+@onready var _count_label: Label = $Count
+@onready var _icon: Control = $Shape/Icon
+@onready var _preview: TextureRect = $Shape/Preview
+@onready var _name_label: Label = $Name
 
 
 func _ready() -> void:
 	_icon.kind = icon_kind
+	_shape.kind = shape
 	_name_label.text = display_name
+	_shape.fill_color = Palette.HUD_PANEL
+	_shape.border_width = BORDER
+	_number_label.add_theme_stylebox_override(&"normal", _make_badge())
+	_count_label.add_theme_stylebox_override(&"normal", _make_badge())
+	resized.connect(_layout)
 	if _model != null:
 		_build_preview(_model)
+	_grow = SELECTED_SCALE if _selected else 1.0
 	_refresh()
 
 
@@ -98,8 +127,22 @@ func get_count() -> int:
 	return _count
 
 
+## Marks the slot: its figure grows to SELECTED_SCALE from its center (a short tween,
+## instant with reduce_motion or before the slot is in the tree) and its outline turns
+## light. The slot keeps its size.
 func set_selected(selected: bool) -> void:
+	if selected == _selected:
+		return
 	_selected = selected
+	var target: float = SELECTED_SCALE if selected else 1.0
+	if _grow_tween != null:
+		_grow_tween.kill()
+		_grow_tween = null
+	if not is_inside_tree() or not is_node_ready() or (_style != null and _style.reduce_motion):
+		_grow = target
+	else:
+		_grow_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_grow_tween.tween_method(_set_grow, _grow, target, GROW_TIME)
 	_refresh()
 
 
@@ -117,6 +160,37 @@ func get_name_text() -> String:
 
 func get_count_text() -> String:
 	return _count_label.text
+
+
+## Figure of the slot (tests and R5 review).
+func get_shape_kind() -> QuickShape.Kind:
+	return shape
+
+
+## Current scale of the figure: 1.0, SELECTED_SCALE once selected, or in between while
+## it grows (tests).
+func get_shape_scale() -> float:
+	return _grow
+
+
+## Outline color of the figure: TEXT_MUTED when selected, PANEL_BORDER otherwise (tests).
+func get_outline_color() -> Color:
+	return _shape.border_color
+
+
+## Outline width of the figure on screen, in pixels (tests).
+func get_outline_width() -> float:
+	return _shape.border_width
+
+
+## Fill color of the figure (tests).
+func get_fill_color() -> Color:
+	return _shape.fill_color
+
+
+## The figure node, for tests that measure where the icon and badges go.
+func get_shape_node() -> Control:
+	return _shape
 
 
 ## True when [param model] can be shown: a Mesh, or a PackedScene whose root is a Node3D.
@@ -302,6 +376,7 @@ func _refresh() -> void:
 		return
 	_number_label.text = str(_number)
 	_count_label.text = "x%d" % _count if consumable else ""
+	_count_label.visible = consumable
 	var shown: bool = _model != null
 	_icon.visible = not shown
 	_preview.visible = shown
@@ -309,14 +384,59 @@ func _refresh() -> void:
 	_icon.modulate.a = alpha
 	_preview.modulate.a = alpha
 	custom_minimum_size = SIZE
-	add_theme_stylebox_override(&"panel", _make_panel())
+	_shape.border_color = Palette.TEXT_MUTED if _selected else Palette.PANEL_BORDER
+	(_number_label.get_theme_stylebox(&"normal") as StyleBoxFlat).border_color = _shape.border_color
+	(_count_label.get_theme_stylebox(&"normal") as StyleBoxFlat).border_color = _shape.border_color
+	_layout()
 
 
-func _make_panel() -> StyleBoxFlat:
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Palette.HUD_PANEL
-	panel.border_color = Palette.TEXT_MUTED if _selected else Palette.PANEL_BORDER
-	panel.set_border_width_all(BORDER)
-	panel.set_corner_radius_all(CORNER)
-	panel.set_content_margin_all(PADDING)
-	return panel
+func _set_grow(value: float) -> void:
+	_grow = value
+	_layout()
+
+
+## Places the figure centered in its cell, the icon or model inside it, the badges on its
+## (grown) edge and the name row below the room reserved for the growth.
+func _layout() -> void:
+	if not is_node_ready():
+		return
+	var side: float = SHAPE_SIDE
+	_shape.size = Vector2.ONE * side
+	_shape.position = Vector2((size.x - side) * 0.5, SHAPE_TOP)
+	_shape.pivot_offset = _shape.size * 0.5
+	_shape.scale = Vector2.ONE * _grow
+	_shape.queue_redraw()
+	var content: Rect2 = _shape.get_content_rect()
+	for node: Control in [_icon, _preview]:
+		node.position = content.position
+		node.size = content.size
+	_name_label.position = Vector2(0.0, NAME_TOP)
+	_name_label.size = Vector2(size.x, NAME_HEIGHT)
+	_place_badge(_number_label, NUMBER_DIRECTION)
+	_place_badge(_count_label, COUNT_DIRECTION)
+
+
+## Centers [param badge] on the edge of the grown figure, unscaled.
+func _place_badge(badge: Label, direction: Vector2) -> void:
+	var badge_size: Vector2 = badge.get_combined_minimum_size()
+	badge_size.x = maxf(badge_size.x, badge_size.y)
+	badge.size = badge_size
+	var pivot: Vector2 = _shape.pivot_offset
+	var edge: Vector2 = pivot + (_shape.get_edge_point(direction) - pivot) * _grow
+	badge.position = (_shape.position + edge - badge_size * 0.5).round()
+
+
+## Badge: opaque track color so it covers the outline under it, a hairline border in the
+## outline color and a pill shape.
+func _make_badge() -> StyleBoxFlat:
+	var badge := StyleBoxFlat.new()
+	badge.bg_color = Palette.TRACK
+	badge.border_color = Palette.PANEL_BORDER
+	badge.set_border_width_all(BADGE_BORDER)
+	badge.set_corner_radius_all(64)
+	badge.content_margin_left = BADGE_PAD_H
+	badge.content_margin_right = BADGE_PAD_H
+	badge.content_margin_top = 1
+	badge.content_margin_bottom = 1
+	badge.anti_aliasing = true
+	return badge
