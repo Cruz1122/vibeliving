@@ -175,9 +175,18 @@ func _test_orbit_levels_and_evolution() -> void:
 			_check(orbit._trail_nodes[0].visible, "trail is visible from level 4")
 		if cleared >= 4:
 			_check(orbit._halo.visible and orbit.get_stage_name() == "Hada", "level 5 is the full fairy")
+		if cleared == 1:
+			_check(orbit._tops[2].y - orbit._tops[1].y >= 1.6, "level 2 raises a platform above a single jump")
+			_check(not orbit._gates[0].visible, "level 2 has no dash gate yet")
+		if cleared == 2:
+			_check(orbit._gates[0].visible, "level 3 separates platforms with a gate")
 	_clear_orbit(orbit)
 	_check(orbit.get_level() == 5 and orbit.is_finished(), "clearing level 5 finishes the course without a level 6")
 	_check(orbit.status().contains("Hada completa"), "the final status names the fairy: %s" % orbit.status())
+	for _i in 20:
+		orbit.step(0.04, Vector2.ZERO)
+	_check(orbit._finale_ring.visible, "finishing the course plays the finale")
+	_check(orbit._aura.position.y > orbit._ball.position.y + 0.6, "the girl rises in the finale (%.2f)" % orbit._aura.position.y)
 	_clear_orbit(orbit)
 	_check(orbit.get_level() == 5, "a finished course stays at level 5")
 	_check(orbit._checkpoint == 9, "the last level checkpoint is on the final platform (%d)" % orbit._checkpoint)
@@ -185,6 +194,45 @@ func _test_orbit_levels_and_evolution() -> void:
 	orbit.start(screen._camera)
 	_check(orbit.get_level() == 1 and not orbit.is_finished() and not orbit._wings.visible, "restarting Órbita Neón returns to the core")
 	_check(orbit._checkpoint == 0 and orbit._ball.position.is_equal_approx(Vector3(0, 0.35, 0)), "restarting the orbit clears the old level-5 checkpoint")
+	_check(orbit._tops[2].y - orbit._tops[1].y < 0.6, "level 1 stays within a single jump")
+	_check(not orbit.dash(), "dash is locked on level 1")
+	orbit._grounded = false
+	orbit._velocity = Vector3.ZERO
+	orbit.jump()
+	_check(is_zero_approx(orbit._velocity.y), "level 1 cannot double jump")
+	var deck: Vector3 = orbit._tops[0]
+	orbit._ball.position = Vector3(deck.x, deck.y - 0.32 - 0.35 - 0.2, deck.z)
+	orbit._velocity = Vector3(0, 8, 0)
+	orbit._grounded = false
+	orbit.step(0.04, Vector2.ZERO)
+	_check(orbit._ball.position.y + 0.35 <= deck.y - 0.30, "a platform stops the orb from below (y=%.2f)" % orbit._ball.position.y)
+	_clear_orbit(orbit)
+	orbit._grounded = false
+	orbit._air_used = false
+	orbit._velocity = Vector3.ZERO
+	orbit.jump()
+	_check(orbit._velocity.y > 5.0, "level 2 double jumps")
+	_clear_orbit(orbit)
+	var hole: Vector3 = orbit._gates[0].position
+	orbit._ball.position = Vector3(hole.x + 1.6, hole.y, hole.z + 0.8)
+	orbit._velocity = Vector3.ZERO
+	for _i in 6:
+		orbit.step(0.04, Vector2(0, -1))
+	_check(orbit._ball.position.z > hole.z, "the gate stops a roll that misses the hole (z=%.2f hole=%.2f)" % [orbit._ball.position.z, hole.z])
+	orbit._ball.position = Vector3(hole.x, hole.y + 1.7, hole.z + 0.8)
+	orbit._velocity = Vector3(0, 2, 0)
+	for _i in 8:
+		orbit.step(0.04, Vector2(0, -1))
+	_check(orbit._ball.position.z > hole.z, "a jump hits the wall above the hole")
+	orbit._ball.position = Vector3(hole.x, hole.y, hole.z + 0.9)
+	orbit._velocity = Vector3.ZERO
+	orbit._dash_cooldown = 0.0
+	orbit._wish = Vector3(0, 0, -1)
+	_check(orbit.dash(), "level 3 dash starts")
+	for _i in 8:
+		orbit.step(0.04, Vector2(0, -1))
+	_check(orbit._ball.position.z < hole.z - 0.3, "a dash crosses the hole (z=%.2f hole=%.2f)" % [orbit._ball.position.z, hole.z])
+	_check(orbit.get_child_count() == orbit_nodes, "gates stay inside the pooled nodes")
 	screen.set_session_active(false)
 	screen.get_parent().free()
 	await process_frame

@@ -254,6 +254,14 @@ func jump() -> void:
 			_orbit_game.jump()
 
 
+## Starts an Órbita Neón dash (cartridge 2). No effect before level 3.
+func dash() -> void:
+	if not _session_active:
+		return
+	if _cartridge == 2:
+		_orbit_game.dash()
+
+
 ## Starts the Taco Express slide (cartridge 0).
 func slide() -> void:
 	if not _session_active:
@@ -416,6 +424,12 @@ func _handle_play_key(key: int) -> bool:
 					_taco.change_lane(-1)
 				KEY_D, KEY_RIGHT:
 					_taco.change_lane(1)
+				_:
+					return false
+		2:
+			match key:
+				KEY_SHIFT:
+					_orbit_game.dash()
 				_:
 					return false
 		4:
