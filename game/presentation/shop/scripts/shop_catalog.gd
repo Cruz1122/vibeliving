@@ -38,7 +38,8 @@ func set_products(products: Array[Dictionary]) -> void:
 	_products = products
 	_list.clear()
 	for entry: Dictionary in products:
-		_list.add_item("%s · %d lucas" % [entry["display_name"], entry["price"]])
+		var suffix := " · ya lo tienes" if entry.get("owned", false) else ""
+		_list.add_item("%s · %d lucas%s" % [entry["display_name"], entry["price"], suffix])
 	if not products.is_empty():
 		selected = mini(selected, products.size() - 1)
 		_list.select(selected)

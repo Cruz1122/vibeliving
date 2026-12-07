@@ -16,6 +16,7 @@ signal purchase_requested(item_id: StringName)
 const STATE_AVAILABLE := &"available"
 const STATE_LOCKED := &"locked"
 const STATE_INSUFFICIENT := &"insufficient_balance"
+const STATE_OWNED := &"owned"
 
 ## Input action whose key is printed on the button and whose release cancels the hold.
 @export var interact_action: StringName = &"interact"
@@ -146,6 +147,8 @@ func show_purchase_result(item_id: StringName, accepted: bool, reason: StringNam
 		_set_notice("Saldo insuficiente para %s." % title if named else "Saldo insuficiente.", true)
 	elif reason == &"stage_locked":
 		_set_notice("%s aún no está disponible en tu etapa." % title if named else "Aún no está disponible en tu etapa.", true)
+	elif reason == &"already_owned":
+		_set_notice("Ya tienes %s." % title if named else "Ya tienes uno.", true)
 	else:
 		_set_notice("No se pudo comprar%s." % (" " + title if named else ""), true)
 
@@ -164,10 +167,12 @@ func is_prompt_visible() -> bool:
 	return _prompt_id != &""
 
 
-## &"available", &"locked", &"insufficient_balance", or empty without a label.
+## &"available", &"locked", &"insufficient_balance", &"owned", or empty without a label.
 func get_prompt_state() -> StringName:
 	if _prompt_id == &"":
 		return &""
+	if _prompt_entry.get("owned", false):
+		return STATE_OWNED
 	if _prompt_entry["locked"]:
 		return STATE_LOCKED
 	if not _prompt_entry.get("affordable", true):
@@ -216,8 +221,9 @@ func _refresh_prompt() -> void:
 		_name.text = _titles[_prompt_id]
 		_price.text = ShopRow.format_amount(_prompt_entry["price"])  # the "$" badge says it is money
 		# A locked item writes no line (team review of 2/12): only its button is dimmed.
-		_status.visible = state == STATE_INSUFFICIENT
-		_status.text = "Saldo insuficiente"
+		# An owned item keeps the status line: it explains why the button is dimmed.
+		_status.visible = state == STATE_INSUFFICIENT or state == STATE_OWNED
+		_status.text = "Ya lo tienes" if state == STATE_OWNED else "Saldo insuficiente"
 		_action.set_enabled(state == STATE_AVAILABLE)
 		_prompt.reset_size()
 	_place_all()

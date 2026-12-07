@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c4qvfl5ik5b7e"
-path="res://.godot/imported/laptop_tier2_marca-portatil-tier2-final.png-2ffe8995e73ebdd5b26e491aa02763cc.ctex"
+path.s3tc="res://.godot/imported/laptop_tier2_marca-portatil-tier2-final.png-2ffe8995e73ebdd5b26e491aa02763cc.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "eb4a1041d154be12898df8155eeab81a"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://game/world/environment/playtest_assets/laptop_tier2_marca-portatil-tier2-final.png"
-dest_files=["res://.godot/imported/laptop_tier2_marca-portatil-tier2-final.png-2ffe8995e73ebdd5b26e491aa02763cc.ctex"]
+dest_files=["res://.godot/imported/laptop_tier2_marca-portatil-tier2-final.png-2ffe8995e73ebdd5b26e491aa02763cc.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

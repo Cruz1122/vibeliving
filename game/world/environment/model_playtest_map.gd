@@ -2,6 +2,7 @@ extends Node3D
 
 const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const GrassFieldScript := preload("res://game/world/visuals/grass_field.gd")
+const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const SUN_OCCLUDER_LAYER := 1 << 1
 const BATCH_CELL_SIZE := 48.0
 const GRASS_ISLAND_RADIUS := 6.9
@@ -18,17 +19,67 @@ const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
 const LAWN_HEIGHT := 0.23
 const BUILDING_FLOOR_HEIGHT := 0.255
+const ENTERPRISE_SCALE := Vector3(1.26, 1.13, 1.12)
 const D2_RESTOCK_INTERVAL_DAYS := 3
 const D2_UNITS_PER_ROW := 6
+## Widths were measured on the source GLB. The player capsule is 1.8 m tall, so
+## every household model is scaled to its real furniture width instead of a
+## hand-picked fit. `0.0` means the model is already at its authored size.
 const FURNITURE := {
 	&"mesa_reuniones": ["oval_conference_table", 0.0],
-	&"escritorio": ["computer_desk", 1.42],
-	&"silla": ["office_chair", 0.64],
+	&"escritorio": ["computer_desk", 1.25],
+	&"computer_basic_laptop": ["laptop", 0.36],
+	&"silla": ["office_chair", 0.69],
+	&"silla_gaming": ["gaming_chair", 0.69],
+	&"cama_individual": ["single_bed", 1.09],
+	&"cama_doble": ["double_bed", 1.48],
+	&"sofa_un_puesto": ["one_seat_sofa", 0.98],
+	&"sofa_tres_puestos": ["three_seat_sofa", 2.26],
+	&"pouf": ["pouf", 0.47],
+	&"mesa_centro": ["coffee_table", 1.10],
+	&"mueble_tv": ["two_tier_tv_stand", 1.65],
+	&"lampara_pie": ["floor_lamp", 0.74],
+	&"decoracion_lampara": ["desk_lamp", 0.54],
+	&"decoracion_planta": ["small_plant", 0.41],
+	&"planta_alta": ["tall_plant", 0.57],
+	&"decoracion_cuadro": ["robot_workflow_poster", 0.60],
+	&"decoracion_poster_aserrador": ["sawyers_poster", 0.60],
+	&"decoracion_poster_token": ["token_guard_poster", 0.60],
+	&"decoracion_poster_saltman": ["saltman_vs_husk_poster", 0.60],
 	&"ducha": ["prefab_bathroom", 2.32],
-	&"decoracion_lampara": ["desk_lamp", 0.33],
-	&"decoracion_planta": ["small_plant", 0.25],
-	&"decoracion_cuadro": ["robot_workflow_poster", 0.59],
+	&"televisor": ["monitor_without_stand", 1.40],
+	&"monitor": ["monitor", 0.62],
+	&"wastestation": ["waste_station", 0.0],
 }
+const WALL_DECOR: Array[StringName] = [
+	&"decoracion_cuadro", &"decoracion_poster_aserrador",
+	&"decoracion_poster_token", &"decoracion_poster_saltman",
+]
+const SCREEN_PRODUCTS: Array[StringName] = [&"televisor", &"monitor"]
+const BED_PRODUCTS: Array[StringName] = [&"cama_individual", &"cama_doble"]
+## Seats in the furniture's local space: x offset, z offset, eye height.
+## The sofa front is +Z (its backrest is on -Z), so the player faces +Z.
+const SEATS := {
+	&"silla": [[0.0, 0.03, 1.15]],
+	&"silla_gaming": [[0.0, 0.03, 1.15]],
+	&"sofa_un_puesto": [[0.0, 0.08, 1.15]],
+	&"sofa_tres_puestos": [[-0.64, 0.08, 1.15], [0.0, 0.08, 1.15], [0.64, 0.08, 1.15]],
+	&"pouf": [[0.0, 0.0, 1.02]],
+}
+## Upper showroom: a 14 x 10 m deck over the existing shop, so every sample has
+## room and the circulation stays above 1.2 m.
+const NT_UPPER_Y := 4.20
+const NT_UPPER_WIDTH := 14.0
+const NT_UPPER_DEPTH := 10.0
+const NT_UPPER_WALL := 3.30
+const NT_STAIR_X0 := 2.50
+const NT_STAIR_X1 := 5.90
+const NT_STAIR_Z0 := -3.80
+const NT_STAIR_Z1 := 0.80
+const NT_STAIR_WIDTH := 1.60
+const NT_STAIR_STEPS := 12
+const NT_STAIR_RISE := 0.175
+const NT_STAIR_RUN := 3.40 / 12.0
 var _wardrobe_names := PackedStringArray()
 var _wardrobe_page := 0
 var _wardrobe_items: Node3D
@@ -41,6 +92,7 @@ var _waste_spot: Marker3D
 var _waste_console_id := 0
 var _waste_batched_console_id := 0
 var _waste_rebatch_queued := false
+var _upper_box_index := 0
 
 
 func _ready() -> void:
@@ -72,10 +124,12 @@ func _ready() -> void:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_crosswalk_ramps(roundabout)
 	_home()
-	_shop($D2, &"d2", Vector3(-22.7, 0, -14.0), 0.0)
-	_shop($Ntronix, &"ntronix", Vector3(-17.5, 0, -25.8), PI * 0.5)
+	_shop($D2, &"d2", Vector3(-19.5, 0, -14.0), 0.0)
+	_shop($Ntronix, &"ntronix", Vector3(-32.9, 0, -13.57), 0.0)
+	_clear_shop_forecourt(roundabout)
 	_office($StartupOffice, "two_story_house", Vector3(21, BUILDING_FLOOR_HEIGHT - 0.115, -18), 0.0, false)
-	_office($EnterpriseOffice, "three_story_luxury_building", Vector3(21.5, BUILDING_FLOOR_HEIGHT - 0.115, 24.6), PI, true)
+	_office($EnterpriseOffice, "three_story_luxury_building",
+		Vector3(19.25, BUILDING_FLOOR_HEIGHT - 0.115 * ENTERPRISE_SCALE.y, 24.6), PI, true)
 	_remove($Parking)
 	_parking(roundabout)
 	var reset := Marker3D.new()
@@ -173,6 +227,23 @@ func _rebatch_waste_station() -> void:
 	_waste_batched_console_id = console_id
 
 
+## The shops moved onto the west lawn, so a pair of roundabout trees ends up in
+## front of their doors and signs. Remove only the trees inside that forecourt
+## strip; the rest of the roundabout keeps its trees.
+func _clear_shop_forecourt(roundabout: Node3D) -> void:
+	var strip := Rect2(-40.0, -11.5, 27.5, 6.0)
+	var doomed: Array[MeshInstance3D] = []
+	for mesh: MeshInstance3D in roundabout.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if not (label.begins_with("Tronco") or label.begins_with("Copa facetada")):
+			continue
+		var center := (mesh.global_transform * mesh.get_aabb()).get_center()
+		if strip.has_point(Vector2(center.x, center.z)):
+			doomed.append(mesh)
+	for mesh in doomed:
+		_remove(mesh)
+
+
 func _grass() -> void:
 	# A real volume on the flat lawn planes: the rounded roundabout island is
 	# dense, the four corner lots get a dense band along the inner sidewalks and
@@ -229,41 +300,48 @@ func _home() -> void:
 		if child.name not in [&"Furniture", &"CeilingLight", &"ShowerSlot"]:
 			_remove(child)
 	var shell := _model(house, "single_story_house", Vector3.ZERO)
+	_clear_building_glass(shell)
 	_building_shell(shell)
 	_door(shell, "EntranceDoor", "Puerta de entrada")
 	_entry_ramp(shell, 1.46, 0.67, 2.88, 0.115)
 	var furniture := $House/Furniture as Node3D
 	for child in furniture.get_children():
-		if child.name not in [&"Desk", &"Bed", &"ConsoleStand"]:
+		if child.name != &"ConsoleStand":
 			_remove(child)
-	for fixture: Node3D in [furniture.get_node("Desk"), furniture.get_node("Bed"), furniture.get_node("ConsoleStand")]:
-		fixture.position = Vector3(2.78, 0.40, -1.80) if fixture.name == &"Desk" else (Vector3(-2.55, 0.23, -1.49) if fixture.name == &"Bed" else Vector3(0.48, 0.31, -2.36))
-		_hide_meshes(fixture)
-	var desk := furniture.get_node("Desk") as Node3D
-	desk.rotation.y = PI * -0.5
-	_model(desk, "computer_desk", Vector3(0, -0.40, 0), 1.42)
-	_model(desk, "laptop", Vector3(0, 0.37, 0), 0.36)
-	_model(desk, "desk_lamp", Vector3(0.48, 0.37, 0.10), 0.17)
-	_model(furniture, "single_bed", Vector3(-2.55, 0, -1.49), 1.06)
-	_model(furniture, "two_tier_tv_stand", Vector3(0.48, 0, -2.36), 1.72)
-	var console_spot := furniture.get_node("ConsoleStand/WasteStationSpot") as Marker3D
-	console_spot.position.y = 0.295
-	console_spot.rotation.y = -PI * 0.5
-	_model(furniture, "monitor_without_stand", Vector3(0.48, 0.97, -2.61), 2.18)
-	_tv_surface(furniture, Vector3(0.48, 1.653, -2.525), Vector2(2.11, 1.17), true)
-	# A second assignable display above the desk makes the link testable.
-	var desk_display := _model(furniture, "monitor_without_stand", Vector3(2.94, 0.88, -1.80), 1.02, -PI * 0.5)
-	var desk_glass := _tv_surface(desk_display, Vector3(0, 0.32, 0.048), Vector2(0.99, 0.55), false)
-	desk_glass.name = "DeskDisplaySurface"
-	_model(furniture, "three_seat_sofa", Vector3(0.10, 0, 1.26), 1.62, PI)
-	_model(furniture, "coffee_table", Vector3(0.05, 0, -0.17), 0.86)
-	_model(furniture, "floor_lamp", Vector3(-2.80, 0, 1.68), 0.45)
-	_model(furniture, "small_plant", Vector3(-0.39, 0.39, -0.11), 0.17)
-	_model(furniture, "gaming_chair", Vector3(2.05, 0, -1.7), 0.55, -PI * 0.5)
-	_model(furniture, "sawyers_poster", Vector3(-1.4, 1.22, -2.65), 0.67)
-	_model(furniture, "token_guard_poster", Vector3(1.95, 1.32, -2.65), 0.60)
+	for child in furniture.get_node("ConsoleStand").get_children():
+		if child.name != &"WasteStationSpot":
+			_remove(child)
 	$House/CeilingLight.position = Vector3(0, 2.56, -0.1)
-	$Spawn.global_transform = house.global_transform * Transform3D(Basis(Vector3.UP, 0.19), Vector3(1.0, 0.21, 0.52))
+	$Spawn.global_transform = house.global_transform * Transform3D(Basis(Vector3.UP, 0.19), Vector3(1.0, 0.21, 0.62))
+
+
+func starting_furniture() -> Array[Dictionary]:
+	const FLOOR := 0.115
+	const DESK_TOP := FLOOR + 0.760
+	const COFFEE_TOP := FLOOR + 0.390
+	const TV_STAND_TOP := FLOOR + 0.580
+	var house := $House as Node3D
+	var layout: Array[Dictionary] = []
+	for entry in [
+		[&"escritorio", Vector3(2.55, FLOOR, -1.42), -PI * 0.5],
+		[&"computer_basic_laptop", Vector3(2.41, DESK_TOP, -1.70), -PI * 0.5],
+		[&"monitor", Vector3(2.76, DESK_TOP, -1.13), -PI * 0.5],
+		[&"silla_gaming", Vector3(1.62, FLOOR, -1.42), PI * 0.5],
+		[&"cama_individual", Vector3(-2.36, FLOOR, -1.51), 0.0],
+		[&"mueble_tv", Vector3(0, FLOOR, -2.39), 0.0],
+		[&"televisor", Vector3(0, 1.32, -2.64), 0.0, true],
+		[&"wastestation", Vector3(0.27, TV_STAND_TOP, -2.39), 0.0],
+		[&"sofa_tres_puestos", Vector3(-0.18, FLOOR, 1.50), PI],
+		[&"mesa_centro", Vector3(-0.18, FLOOR, -0.26), 0.0],
+		[&"decoracion_lampara", Vector3(0.08, COFFEE_TOP, -0.26), 0.0],
+		[&"decoracion_planta", Vector3(-0.44, COFFEE_TOP, -0.26), 0.0],
+		[&"lampara_pie", Vector3(-2.62, FLOOR, 1.60), 0.0],
+		[&"decoracion_poster_aserrador", Vector3(-1.43, 1.22, -2.68), 0.0, true],
+		[&"decoracion_poster_token", Vector3(1.53, 1.22, -2.68), 0.0, true],
+	]:
+		layout.append({"product": entry[0], "wall": entry.size() == 4,
+			"pose": house.global_transform * Transform3D(Basis(Vector3.UP, entry[2]), entry[1])})
+	return layout
 
 
 func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
@@ -275,6 +353,14 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 	var floor_mesh := building.find_child("Piso*", true, false) as MeshInstance3D
 	var floor := building.global_transform.affine_inverse() * floor_mesh.global_transform * floor_mesh.get_aabb()
 	building.position.y = BUILDING_FLOOR_HEIGHT - floor.end.y
+	if id == &"ntronix":
+		# The authored shop is single-storey. The upper showroom replaces its
+		# removable roof, so the old lid must not keep a static collider.
+		_strip_ntronix_roof(building)
+		# Keep the authored glass for the upper showroom before the facade clear.
+		building.set_meta(&"showroom_glass",
+			_first_material(building, "Vidrios de fachada", Color("89b8c9"), true))
+	_clear_building_glass(building)
 	_building_shell(building)
 	_door(building, "EntranceDoor", "Entrada principal", true)
 	_entry_ramp(building, 0.0, 1.25, floor.end.z - 0.02, floor.end.y)
@@ -292,16 +378,35 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 		_stock_d2(interior)
 	else:
 		_stock_ntronix(interior)
+		_ntronix_upper(interior, building)
+
+
+## The authored Ntronix has a removable roof mesh. Removing it before the shell
+## collision pass lets the session-built deck replace it without invisible
+## geometry above the staircase.
+func _strip_ntronix_roof(building: Node3D) -> void:
+	var doomed: Array[MeshInstance3D] = []
+	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if label.begins_with("Cubierta") or label.begins_with("Techo") or label.begins_with("Cielorraso") \
+				or label.begins_with("Bombillo de techo") or label.begins_with("Portalámpara de techo"):
+			doomed.append(mesh)
+	for mesh in doomed:
+		_remove(mesh)
 
 
 func _office(office: Node3D, model: String, at: Vector3, angle: float, enterprise: bool) -> void:
 	office.position = at
 	office.rotation.y = angle
+	if enterprise:
+		office.scale = ENTERPRISE_SCALE
 	for path in [^"Shell", ^"Stairs", ^"Partitions", ^"Facade"]:
 		var old_section := office.get_node_or_null(path)
 		if old_section != null:
 			_remove(old_section)
 	var building := _model(office, model, Vector3.ZERO)
+	_trim_office_facade(building, enterprise)
+	_clear_building_glass(building)
 	if enterprise:
 		_open_stair_landing(building)
 	_building_shell(building)
@@ -345,7 +450,77 @@ func _office(office: Node3D, model: String, at: Vector3, angle: float, enterpris
 			if not label.begins_with("Escalera"):
 				_flat_stair_guard(guards, building_inverse * mesh.global_transform * mesh.get_aabb())
 	_walk_surface(building, stair_faces, "AuthoredStairCollision")
+	_office_glazing(building, enterprise)
 	_align_office_gameplay(office, enterprise)
+
+
+func _office_glazing(building: Node3D, enterprise: bool) -> void:
+	var glass := _transparent_glass_material(0.32)
+	var frame := _flat_material(Color("323b44"))
+	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if label.begins_with("Puerta del balcón") or label.begins_with("Balcón piso"):
+			if label.contains("Vidrio"):
+				mesh.material_override = glass
+			elif label.contains("Perfil") or label.contains("Riel") or label.contains("Guía"):
+				mesh.material_override = frame
+	if enterprise:
+		var balcony_gaps: Array[Vector2] = [Vector2(-2.855, 3.07), Vector2(2.855, 3.07)]
+		var edges := Vector2(-4.45, 4.62)
+		var wall := _first_material(building, "Muros laterales", Color("e3e1dd"), false)
+		_office_side_walls(building, 10.60, edges, 3.50, 6.58, wall)
+		_office_glass_floor(building, 10.60, edges, 3.50, 6.42, 5.695,
+			balcony_gaps, false, glass, frame, "EnterpriseF2Glass")
+		_office_glass_floor(building, 10.60, edges, 6.58, 9.48, 8.775,
+			balcony_gaps, true, glass, frame, "EnterpriseF3Glass")
+		for floor_y in [3.50, 6.58]:
+			_nt_box(building, Vector3(10.80, 0.16, 0.34),
+				Vector3(0, floor_y - 0.08, edges.y - 0.13), frame, true, "EnterpriseSlabEdge")
+		_nt_box(building, Vector3(10.60, 0.16, 0.20),
+			Vector3(0, 6.50, edges.x), frame, true, "EnterpriseSlabEdge")
+		for side in [-1.0, 1.0]:
+			_nt_box(building, Vector3(0.20, 0.16, edges.y - edges.x + 0.10),
+				Vector3(side * 5.30, 6.50, (edges.y + edges.x) * 0.5), frame, true, "EnterpriseSlabEdge")
+	else:
+		var edges := Vector2(-3.375, 3.56)
+		var wall := _first_material(building, "Muros laterales", Color("cf9b78"), false)
+		_office_side_walls(building, 7.86, edges, 3.17, 5.72, wall)
+		var rear_wall := _nt_box(building, Vector3(7.86, 2.55, 0.20),
+			Vector3(0, 4.445, edges.x), wall, true, "StartupBackWall")
+		_add_sun_occluder(rear_wall)
+		_office_glass_floor(building, 7.86, edges, 3.17, 5.72, 5.125,
+			[Vector2(-0.0055, 1.211)], false, glass, frame, "StartupF2Glass")
+
+
+func _office_side_walls(building: Node3D, width: float, edges: Vector2, bottom: float,
+		top: float, material: Material) -> void:
+	for side in [-1.0, 1.0]:
+		var wall := _nt_box(building, Vector3(0.20, top - bottom, edges.y - edges.x + 0.10),
+			Vector3(side * width * 0.5, (bottom + top) * 0.5, (edges.x + edges.y) * 0.5),
+			material, true, "OfficeSideWall")
+		_add_sun_occluder(wall)
+
+
+func _office_glass_floor(building: Node3D, width: float, edges: Vector2, floor_y: float,
+		ceiling_y: float, lintel_y: float, gaps: Array[Vector2], wrap: bool,
+		glass: Material, frame: Material, prefix: String) -> void:
+	var height := ceiling_y - floor_y
+	var y := (floor_y + ceiling_y) * 0.5
+	_glass_wall(building, width, height, Vector3(0, y, edges.y), 0, glass, frame, gaps, prefix)
+	for gap in gaps:
+		_glass_wall(building, gap.y, ceiling_y - lintel_y,
+			Vector3(gap.x, (lintel_y + ceiling_y) * 0.5, edges.y), 0, glass, frame, [], prefix)
+	for side in [-1.0, 1.0]:
+		_nt_box(building, Vector3(0.14, height, 0.14), Vector3(side * width * 0.5, y, edges.y + 0.02),
+			frame, false, prefix + "Corner")
+	if wrap:
+		_glass_wall(building, width, height, Vector3(0, y, edges.x), PI, glass, frame, [], prefix)
+		for side in [-1.0, 1.0]:
+			var x: float = side * width * 0.5
+			_glass_wall(building, edges.y - edges.x, height, Vector3(x, y, (edges.x + edges.y) * 0.5),
+				side * PI * 0.5, glass, frame, [], prefix)
+			_nt_box(building, Vector3(0.14, height, 0.14), Vector3(x, y, edges.x - 0.02),
+				frame, false, prefix + "Corner")
 
 
 func _open_stair_landing(building: Node3D) -> void:
@@ -440,7 +615,7 @@ func _door(building: Node3D, id: String, prefix: String, automatic := false) -> 
 
 func _entry_ramp(building: Node3D, x: float, half_width: float, z: float, floor_y: float) -> void:
 	var bounds := AABB(Vector3(x - half_width, 0, 0), Vector3(half_width * 2.0, 0, 0))
-	var lawn := LAWN_HEIGHT - building.global_position.y
+	var lawn := building.to_local(Vector3(building.global_position.x, LAWN_HEIGHT, building.global_position.z)).y
 	_walk_surface(building, _stair_quad(bounds, z, z + 0.75, floor_y, lawn), "EntryRamp")
 
 
@@ -533,7 +708,7 @@ func _stock_d2(interior: Node3D) -> void:
 	_fixture(interior, "double_sided_gondola_shelf_d2", Vector3(3.8, 0, -0.55), 2.15, PI * 0.5)
 	var shelf := _model(interior, "empty_shelf_d2", Vector3(-4.9, 0, -0.50), 1.75, PI * 0.5)
 	_stock_snack_shelf(shelf)
-	_checkout(interior, Vector3(3.55, 0, 2.2))
+	_checkout(interior, Vector3(3.55, 0, 2.2), &"shop_d2")
 
 
 func _stock_snack_shelf(shelf: Node3D) -> void:
@@ -577,6 +752,9 @@ func _set_d2_unit_available(target: WorldInteractable, available: bool) -> void:
 
 
 func _stock_ntronix(interior: Node3D) -> void:
+	# Ground floor keeps the technology. All four computer tiers use the
+	# player-authored laptop models; no desktop, workstation or tower prop is
+	# shown or sold in the playtest showroom.
 	var rows := [
 		[Vector3(-3.95, 0, 1.34), true, [
 			[&"celular_nivel_2", "phone_tier2", 0.15], [&"celular_nivel_3", "phone_tier3", 0.15]]],
@@ -584,11 +762,8 @@ func _stock_ntronix(interior: Node3D) -> void:
 			[&"vaper_nivel_1", "vape_tier1", 0.10], [&"vaper_nivel_2", "vape_tier2", 0.10],
 			[&"vaper_nivel_3", "vape_tier3", 0.10]]],
 		[Vector3(-3.95, 0, -2.85), false, [
-			[&"computer_basic_laptop", "laptop", 0.43], [&"computer_desktop", "desktop", 0.32],
-			[&"computer_workstation", "workstation", 0.35], [&"computer_high_end_tower", "tower", 0.38]]],
-		[Vector3(-0.85, 0, -2.85), false, [
-			[&"wastestation", "waste_station", 0.36], [&"decoracion_planta", "small_plant", 0.25],
-			[&"decoracion_escultura", "small_sculpture", 0.24]]],
+			[&"computer_basic_laptop", "laptop", 0.36], [&"computer_desktop", "laptop_tier2", 0.38],
+			[&"computer_workstation", "laptop_tier3", 0.40], [&"computer_high_end_tower", "laptop_tier4_behemoth", 0.44]]],
 	]
 	for row in rows:
 		var at: Vector3 = row[0]
@@ -600,38 +775,463 @@ func _stock_ntronix(interior: Node3D) -> void:
 			var item: Array = items[index]
 			var x := (index - 1) * 0.70 if podiums else (index - (items.size() - 1) * 0.5) * 0.55
 			var location := at + Vector3(x, height, 0.30 if podiums else 0.12)
-			if item[1] in ["desktop", "workstation", "tower", "small_sculpture"]:
-				_tech_sample(interior, item[0], item[1], location)
+			var sample := _model(interior, item[1], location, item[2])
+			if String(item[1]).begins_with("laptop"):
+				var animated := LaptopRgb.prepare(sample, item[0])
+				LaptopRgb.attach_driver(sample, animated, index * 0.18)
+			_display_product(sample, &"ntronix", item[0])
+			if item[1].begins_with("phone_"):
+				sample.rotation.y = PI - 0.22
+	var waste_table := _fixture(interior, "display_table", Vector3(-0.85, 0, -2.85), 2.28, 0.0, false)
+	var waste_sample := make_furniture(interior, &"wastestation",
+		Vector3(-0.85, _bounds(waste_table).end.y, -2.73))
+	_display_product(waste_sample, &"ntronix", &"wastestation")
+	_checkout(interior, Vector3(3.5, 0, 2.83), &"shop_ntronix")
+	var upstairs := Label3D.new()
+	upstairs.text = "MUEBLES Y DECORACIÓN · PISO 2"
+	upstairs.font_size = 28
+	upstairs.pixel_size = 0.004
+	upstairs.outline_size = 8
+	upstairs.modulate = Color("f2f5f7")
+	upstairs.position = Vector3(3.55, 2.15, 1.22)
+	interior.add_child(upstairs)
+
+
+## Second storey of Ntronix: a 14 x 10 m showroom over the authored shop, with a
+## two-flight stair that replaces the removable roof. Every sellable household
+## model has one physical sample here so the player can inspect the real size.
+func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
+	var floor_material := _first_material(building, "Piso", Color("3d4248"), false)
+	var wall_material := _first_material(building, "Muros laterales", Color("26323a"), false)
+	var glass_material: Material = building.get_meta(&"showroom_glass", null)
+	if glass_material == null:
+		glass_material = _first_material(building, "Vidrios de fachada", Color("89b8c9"), true)
+	if glass_material is StandardMaterial3D:
+		var clear_glass := (glass_material as StandardMaterial3D).duplicate() as StandardMaterial3D
+		clear_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		clear_glass.albedo_color.a = 0.28
+		clear_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+		glass_material = clear_glass
+	var dark := _flat_material(Color("1d262d"))
+	var steel := _flat_material(Color("525d64"))
+	var brand := _flat_material(Color("e07b35"))
+	var deck_y := NT_UPPER_Y - 0.08
+	var landing_y := NT_STAIR_RISE * NT_STAIR_STEPS
+	# Three slabs leave the open 3.4 m stair mouth (x 2.5..5.9, z -3.8..0.8)
+	# free; the old right-hand strip that read as an empty corridor is gone.
+	_nt_box(interior, Vector3(9.5, 0.16, 10.0), Vector3(-2.25, deck_y, 0.0), floor_material)
+	_nt_box(interior, Vector3(3.4, 0.16, 4.2), Vector3(4.20, deck_y, 2.9), floor_material)
+	_nt_box(interior, Vector3(3.4, 0.16, 1.2), Vector3(4.20, deck_y, -4.4), floor_material)
+	# Perimeter walls and roof, all pulled in to the new east wall at x=5.9.
+	_nt_box(interior, Vector3(13.0, NT_UPPER_WALL, 0.14), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL * 0.5, -5.06), wall_material)
+	_nt_box(interior, Vector3(0.14, NT_UPPER_WALL, 10.2), Vector3(-7.06, NT_UPPER_Y + NT_UPPER_WALL * 0.5, 0.0), wall_material)
+	_nt_box(interior, Vector3(0.14, NT_UPPER_WALL, 10.2), Vector3(5.90, NT_UPPER_Y + NT_UPPER_WALL * 0.5, 0.0), wall_material)
+	_nt_box(interior, Vector3(12.9, NT_UPPER_WALL - 0.2, 0.08), Vector3(-0.55, NT_UPPER_Y + (NT_UPPER_WALL - 0.2) * 0.5, 5.02), glass_material)
+	for x in range(-6, 6, 2):
+		_nt_box(interior, Vector3(0.09, NT_UPPER_WALL, 0.15), Vector3(float(x), NT_UPPER_Y + NT_UPPER_WALL * 0.5, 5.08), dark, false)
+	_nt_box(interior, Vector3(12.9, 0.26, 0.18), Vector3(-0.55, NT_UPPER_Y + 0.13, 5.07), dark, false)
+	_nt_box(interior, Vector3(12.9, 0.46, 0.16), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL - 0.10, 5.06), brand, false)
+	_nt_box(interior, Vector3(13.0, 0.14, 10.2), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL + 0.07, 0.0), dark)
+	# The staircase is open against the east wall: no stairwell walls, no
+	# central divider. The deck opening only gets low glass guards, and the
+	# two flights get sloped guards so neither can be stepped off sideways.
+	_nt_railing(interior, Vector3(0.08, 1.10, 4.6), Vector3(NT_STAIR_X0, NT_UPPER_Y + 0.55, -1.5), glass_material, steel)
+	_nt_railing(interior, Vector3(0.08, 1.10, 4.6), Vector3(NT_STAIR_X1, NT_UPPER_Y + 0.55, -1.5), glass_material, steel)
+	_nt_railing(interior, Vector3(3.4, 1.10, 0.08), Vector3(4.20, NT_UPPER_Y + 0.55, -3.8), glass_material, steel)
+	# The front edge only guards the drop above the lower flight; the upper
+	# flight lands there, so its 2.5..4.1 top must stay open to the deck.
+	_nt_railing(interior, Vector3(1.8, 1.10, 0.08), Vector3(5.00, NT_UPPER_Y + 0.55, 0.8), glass_material, steel)
+	_nt_stairs(interior, floor_material)
+	_stair_side_guard(interior, NT_STAIR_X0, -2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y, glass_material, steel)
+	_stair_side_guard(interior, 4.10, -2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y, glass_material, steel)
+	_stair_side_guard(interior, 4.30, -2.60, NT_STAIR_Z1, landing_y, 0.0, glass_material, steel)
+	_nt_railing(interior, Vector3(0.08, 1.10, 1.2), Vector3(NT_STAIR_X0, landing_y + 0.55, -3.2), glass_material, steel)
+	_nt_railing(interior, Vector3(3.4, 1.10, 0.08), Vector3(4.20, landing_y + 0.55, -3.8), glass_material, steel)
+	# Lights: four ceiling lamps plus visible strip panels keep the showroom
+	# brighter than the street and read as a shop rather than an empty box.
+	var panel_material := StandardMaterial3D.new()
+	panel_material.albedo_color = Color("f4f8ff")
+	panel_material.emission_enabled = true
+	panel_material.emission = Color("d7e9ff")
+	panel_material.emission_energy_multiplier = 1.8
+	for at in [Vector3(-4.2, NT_UPPER_Y + 2.5, -2.4), Vector3(3.4, NT_UPPER_Y + 2.5, -2.4),
+			Vector3(-4.2, NT_UPPER_Y + 2.5, 2.6), Vector3(3.4, NT_UPPER_Y + 2.5, 2.6)]:
+		var light := OmniLight3D.new()
+		light.position = at
+		light.omni_range = 9.5
+		light.light_energy = 1.05
+		interior.add_child(light)
+		_nt_box(interior, Vector3(2.6, 0.06, 0.5), Vector3(at.x, NT_UPPER_Y + NT_UPPER_WALL - 0.34, at.z),
+			panel_material, false, "UpperCeilingLight")
+	var sign := Label3D.new()
+	sign.text = "NTRONIX"
+	sign.font_size = 72
+	sign.pixel_size = 0.006
+	sign.outline_size = 10
+	sign.modulate = Color("f7fbfc")
+	sign.position = Vector3(-0.55, NT_UPPER_Y + 2.82, 5.15)
+	interior.add_child(sign)
+	var subtitle := Label3D.new()
+	subtitle.text = "MUEBLES Y DECORACIÓN · PISO 2"
+	subtitle.font_size = 26
+	subtitle.pixel_size = 0.005
+	subtitle.outline_size = 8
+	subtitle.modulate = Color("f7fbfc")
+	subtitle.position = Vector3(-0.55, NT_UPPER_Y + 2.47, 5.15)
+	interior.add_child(subtitle)
+	_nt_labels(interior)
+	_nt_showroom(interior)
+
+
+func _nt_stairs(parent: Node3D, tread_material: Material) -> void:
+	var flight_x := [NT_STAIR_X0 + NT_STAIR_WIDTH * 0.5, NT_STAIR_X1 - NT_STAIR_WIDTH * 0.5]
+	var landing_y := NT_STAIR_RISE * NT_STAIR_STEPS
+	# Solid step blocks like the house stair kit. The walking collision is one
+	# continuous ramp per flight plus the flat landing, so the capsule can never
+	# snag on a step edge while the stairs read as a real mass, not floating
+	# treads.
+	for i in NT_STAIR_STEPS:
+		var top := (i + 1) * NT_STAIR_RISE
+		var z_a := NT_STAIR_Z1 - (i + 0.5) * NT_STAIR_RUN
+		_nt_box(parent, Vector3(NT_STAIR_WIDTH, top, NT_STAIR_RUN + 0.012),
+			Vector3(flight_x[1], top * 0.5, z_a), tread_material, false)
+		var top_b := landing_y + (i + 1) * NT_STAIR_RISE
+		var z_b := NT_STAIR_Z1 - 3.4 + (i + 0.5) * NT_STAIR_RUN + 0.0
+		_nt_box(parent, Vector3(NT_STAIR_WIDTH, top_b, NT_STAIR_RUN + 0.012),
+			Vector3(flight_x[0], top_b * 0.5, z_b), tread_material, false)
+	_nt_box(parent, Vector3(NT_STAIR_X1 - NT_STAIR_X0, 0.16, 1.2),
+		Vector3((NT_STAIR_X0 + NT_STAIR_X1) * 0.5, landing_y - 0.08, -3.2),
+		tread_material, false)
+	var ramps := PackedVector3Array()
+	# Two flights meeting on the back landing. Written from the landing out to
+	# the shop floor and to the deck so each quad's front face points up, like
+	# the house stair kit; the lower flight rises toward -Z, the upper one
+	# rises toward +Z.
+	ramps.append_array(_stair_quad(
+		AABB(Vector3(4.30, 0, 0), Vector3(NT_STAIR_WIDTH, 0, 0)),
+		-2.60, NT_STAIR_Z1, landing_y, 0.0))
+	ramps.append_array(_stair_quad(
+		AABB(Vector3(NT_STAIR_X0, 0, 0), Vector3(NT_STAIR_X1 - NT_STAIR_X0, 0, 0)),
+		NT_STAIR_Z0, -2.60, landing_y, landing_y))
+	ramps.append_array(_stair_quad(
+		AABB(Vector3(NT_STAIR_X0, 0, 0), Vector3(NT_STAIR_WIDTH, 0, 0)),
+		-2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y))
+	_walk_surface(parent, ramps, "UpperStairRamps")
+
+
+## Open glass guard along one flight edge. The panel follows the flight pitch
+## and carries collision, so the capsule cannot step off the open staircase;
+## a steel handrail runs along its sloped top edge.
+func _stair_side_guard(parent: Node3D, x: float, z0: float, z1: float, y0: float, y1: float,
+		glass: Material, steel: Material) -> void:
+	var run := z1 - z0
+	var rise := y1 - y0
+	var length := sqrt(run * run + rise * rise)
+	var panel := _nt_box(parent, Vector3(0.04, 1.10, length),
+		Vector3(x, (y0 + y1) * 0.5 + 0.55, (z0 + z1) * 0.5), glass, true, "UpperStairGuard")
+	panel.rotation.x = -atan2(rise, run)
+	_nt_box(panel, Vector3(0.08, 0.055, length + 0.04), Vector3(0, 0.55, 0), steel, false, "UpperHandrail")
+
+
+func _nt_railing(parent: Node3D, size: Vector3, at: Vector3, glass: Material, steel: Material) -> void:
+	_nt_box(parent, size, at, glass)
+	_nt_box(parent, Vector3(size.x + 0.04, 0.055, size.z + 0.04),
+		at + Vector3.UP * (size.y * 0.5 + 0.03), steel, false, "UpperHandrail")
+
+
+func _nt_box(parent: Node3D, size: Vector3, at: Vector3, material: Material,
+		solid := true, box_name := "UpperBox") -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	_upper_box_index += 1
+	mesh.name = "%s_%d" % [box_name, _upper_box_index]
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	mesh.material_override = material
+	mesh.position = at
+	parent.add_child(mesh)
+	if solid:
+		var body := StaticBody3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		body.add_child(collision)
+		mesh.add_child(body)
+	return mesh
+
+
+## Makes every authored window transparent while leaving doors, frames and the
+## Ntronix procedural showroom alone. The collision pass runs afterwards and is
+## unchanged.
+func _clear_building_glass(building: Node3D) -> void:
+	var skipped := ["Puerta", "Entrada", "Tirador", "Perfil", "Marco", "Jamba",
+		"Umbral", "Escalera", "Baranda", "Pasamanos"]
+	var cleared := {}
+	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		var skip := false
+		for token in skipped:
+			if label.contains(token):
+				skip = true
+				break
+		if skip:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var source := mesh.get_active_material(surface)
+			if source == null or not (source.resource_name.contains("Vidrio")
+					or source.resource_name.contains("Cristal")):
+				continue
+			var key := source.get_instance_id()
+			if not cleared.has(key):
+				var clear := source.duplicate() as StandardMaterial3D
+				clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				clear.albedo_color = Color(0.74, 0.86, 0.92, 0.18)
+				clear.roughness = 0.05
+				clear.metallic = 0.0
+				clear.cull_mode = BaseMaterial3D.CULL_DISABLED
+				clear.emission_enabled = false
+				clear.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+				cleared[key] = clear
+			mesh.set_surface_override_material(surface, cleared[key])
+
+
+func _transparent_glass_material(alpha := 0.22) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.74, 0.86, 0.92, alpha)
+	material.roughness = 0.05
+	material.metallic = 0.0
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.emission_enabled = false
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	return material
+
+
+## Showroom-style wall: one thin glass panel per segment between door gaps,
+## vertical mullions every ~1.9 m, and top/bottom frame bands. Glass panels get
+## their own thin collider; frames are visual only.
+func _glass_wall(parent: Node3D, width: float, height: float, center: Vector3, yaw: float,
+		glass: Material, frame: Material, gaps: Array[Vector2] = [],
+		name_prefix := "GlassWall") -> void:
+	var basis := Basis(Vector3.UP, yaw)
+	for segment: Vector2 in _glass_segments(width, gaps):
+		var segment_width := segment.y
+		var at := center + basis * Vector3(segment.x, 0.0, 0.02)
+		at.y = center.y
+		var panel := _nt_box(parent, Vector3(segment_width, height, 0.04), at, glass,
+			true, name_prefix)
+		panel.rotation.y = yaw
+		var count := maxi(1, roundi(segment_width / 1.9))
+		var step := segment_width / float(count)
+		var start := segment.x - segment_width * 0.5
+		for index in count + 1:
+			var mullion := _nt_box(parent, Vector3(0.08, height, 0.10),
+				center + basis * Vector3(start + step * index, 0.0, 0.05), frame,
+				false, name_prefix + "Frame")
+			mullion.rotation.y = yaw
+		for side in [-1.0, 1.0]:
+			var band := _nt_box(parent, Vector3(segment_width, 0.10, 0.10),
+				center + basis * Vector3(segment.x, side * (height * 0.5 - 0.05), 0.04),
+				frame, false, name_prefix + "Frame")
+			band.rotation.y = yaw
+
+
+## Splits a wall into solid segments around its door gaps. Each result is
+## Vector2(local centre x, width).
+func _glass_segments(width: float, gaps: Array[Vector2]) -> Array[Vector2]:
+	var segments: Array[Vector2] = []
+	var half := width * 0.5
+	var sorted: Array[Vector2] = []
+	sorted.assign(gaps)
+	sorted.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	var cursor := -half
+	for gap: Vector2 in sorted:
+		var start := maxf(-half, gap.x - gap.y * 0.5)
+		var end := minf(half, gap.x + gap.y * 0.5)
+		if start > cursor + 0.01:
+			segments.append(Vector2((cursor + start) * 0.5, start - cursor))
+		cursor = maxf(cursor, end)
+	if cursor < half - 0.01:
+		segments.append(Vector2((cursor + half) * 0.5, half - cursor))
+	return segments
+
+
+## Trim the imported facade before making collisions so the new glazing is the
+## only surface on the upper floors. Mixed meshes retain their ground-floor part.
+func _trim_office_facade(building: Node3D, enterprise: bool) -> void:
+	var front := ["Fachada con vanos", "Fachada · Muros entre vanos", "Marcos",
+		"Alféizares", "Divisiones de ventana", "Vidrios de fachada", "Pilastrones de piedra oscura"]
+	var perimeter := ["Muro posterior", "Muros laterales", "Marcos laterales", "Vidrios laterales"]
+	var inverse := building.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		var local := inverse * mesh.global_transform
+		var bounds := local * mesh.get_aabb()
+		var cut_y := -1.0
+		if front.any(func(prefix: String) -> bool:
+			return label == "Marcos" if prefix == "Marcos" else label.begins_with(prefix)):
+			cut_y = 3.50 if enterprise else 3.17
+		elif perimeter.any(func(prefix: String) -> bool: return label.begins_with(prefix)):
+			cut_y = 3.17 if not enterprise else (6.58 if label.begins_with("Muro posterior") else 3.50)
+		elif label.begins_with("Líneas horizontales de la fachada"):
+			cut_y = 3.50 if bounds.position.z > 4.0 else 6.58
+		elif not enterprise and label.begins_with("Cornisa superior"):
+			cut_y = 3.17
+		if cut_y < 0.0:
+			continue
+		if bounds.position.y >= cut_y - 0.001:
+			_remove(mesh)
+		elif bounds.end.y > cut_y + 0.001:
+			var clipped := _clip_facade_mesh(mesh, local, cut_y)
+			if clipped.get_surface_count() == 0:
+				_remove(mesh)
 			else:
-				var sample := _model(interior, item[1], location, item[2])
-				_display_product(sample, &"ntronix", item[0])
-				if item[1].begins_with("phone_"):
-					sample.rotation.y = PI - 0.22
-	var desk := _display_furniture(interior, &"escritorio", Vector3(3.4, 0, 0.38))
-	_display_furniture(interior, &"decoracion_lampara", Vector3(3.85, _bounds(desk).end.y, 0.49))
-	_display_furniture(interior, &"silla", Vector3(4.74, 0, 0.38))
-	_display_furniture(interior, &"mesa_reuniones", Vector3(-0.10, 0, 0.10))
-	_display_furniture(interior, &"decoracion_cuadro", Vector3(-1.6, 1.28, -3.97))
-	var bathroom := make_furniture(interior, &"ducha", Vector3(3.48, 0, -2.6))
-	_activate_bathroom(bathroom)
-	var sample := Node3D.new()
-	sample.name = "BathroomPrice"
-	sample.position = Vector3(2.83, 1.02, -1.52)
-	interior.add_child(sample)
-	var sign_mesh := MeshInstance3D.new()
-	var sign_box := BoxMesh.new()
-	sign_box.size = Vector3(0.48, 0.19, 0.04)
-	_materialize(sign_mesh, sign_box, Color("232c37"))
-	sample.add_child(sign_mesh)
-	_display_product(sample, &"ntronix", &"ducha")
-	_checkout(interior, Vector3(3.5, 0, 2.83))
+				mesh.mesh = clipped
+				# Baking the sliced surfaces can make the opaque facade disappear.
+				mesh.add_to_group(&"trimmed_facade")
 
 
-func _display_furniture(parent: Node3D, product: StringName, at: Vector3) -> Node3D:
+func _clip_facade_mesh(mesh: MeshInstance3D, local: Transform3D, cut_y: float) -> ArrayMesh:
+	var result := ArrayMesh.new()
+	for index in mesh.mesh.get_surface_count():
+		var arrays := mesh.mesh.surface_get_arrays(index)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var count := indices.size() if not indices.is_empty() else vertices.size()
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		surface.set_material(mesh.get_active_material(index))
+		var emitted := false
+		for start in range(0, count, 3):
+			var polygon: Array[Vector3] = []
+			for edge in 3:
+				var a := indices[start + edge] if not indices.is_empty() else start + edge
+				var next := start + (edge + 1) % 3
+				var b := indices[next] if not indices.is_empty() else next
+				var ya := (local * vertices[a]).y
+				var yb := (local * vertices[b]).y
+				if ya <= cut_y:
+					polygon.append(Vector3(a, a, 0))
+				if (ya < cut_y and yb > cut_y) or (ya > cut_y and yb < cut_y):
+					polygon.append(Vector3(a, b, (cut_y - ya) / (yb - ya)))
+			for triangle in range(1, polygon.size() - 1):
+				for vertex in [polygon[0], polygon[triangle], polygon[triangle + 1]]:
+					var a := int(vertex.x)
+					var b := int(vertex.y)
+					surface.set_normal(normals[a].lerp(normals[b], vertex.z).normalized())
+					if not uvs.is_empty():
+						surface.set_uv(uvs[a].lerp(uvs[b], vertex.z))
+					surface.add_vertex(vertices[a].lerp(vertices[b], vertex.z))
+				emitted = true
+		if emitted:
+			surface.commit(result)
+	return result
+
+
+func _first_material(building: Node3D, prefix: String, fallback: Color, transparent: bool) -> Material:
+	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
+		if String(mesh.name).begins_with(prefix):
+			var material := mesh.get_active_material(0)
+			if material != null:
+				return material
+	var made := StandardMaterial3D.new()
+	made.albedo_color = fallback
+	made.roughness = 0.55 if not transparent else 0.12
+	if transparent and fallback.a >= 1.0:
+		made.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		made.albedo_color.a = 0.30
+	return made
+
+
+func _flat_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.72
+	return material
+
+
+func _nt_labels(parent: Node3D) -> void:
+	for entry in [["DORMITORIO", Vector3(-4.6, 7.02, -4.86), 0.0],
+			["SALA", Vector3(-6.84, 7.02, 0.4), PI * 0.5],
+			["COMEDOR", Vector3(5.78, 7.02, 3.0), -PI * 0.5],
+			["OFICINA", Vector3(5.78, 7.02, 2.0), -PI * 0.5],
+			["BAÑO", Vector3(2.2, 7.02, -4.86), 0.0]]:
+		var label := Label3D.new()
+		label.text = entry[0]
+		label.font_size = 34
+		label.pixel_size = 0.0045
+		label.outline_size = 8
+		label.modulate = Color("d9e6ea")
+		label.position = entry[1]
+		label.rotation.y = entry[2]
+		parent.add_child(label)
+
+
+func _nt_showroom(parent: Node3D) -> void:
+	# Bedroom, west wall: the long side runs east-west and the headboards sit
+	# near x=-6.95, leaving a clear walkway in front of the poster wall.
+	_display_furniture(parent, &"cama_doble", Vector3(-5.9, NT_UPPER_Y, -2.9), PI * 0.5)
+	_display_furniture(parent, &"cama_individual", Vector3(-5.9, NT_UPPER_Y, -0.9), PI * 0.5)
+	for entry in [["robot_workflow_poster", &"decoracion_cuadro", -6.2],
+			["sawyers_poster", &"decoracion_poster_aserrador", -4.9],
+			["token_guard_poster", &"decoracion_poster_token", -3.6],
+			["saltman_vs_husk_poster", &"decoracion_poster_saltman", -2.3]]:
+		_display_furniture(parent, entry[1], Vector3(entry[2], NT_UPPER_Y + 1.5, -4.92), 0.0)
+	# The shower is 2.32 m wide; it sits fully on the deck so the wider stair
+	# mouth at x=2.5 stays clean instead of running under the sample.
+	var shower := make_furniture(parent, &"ducha", Vector3(1.30, NT_UPPER_Y, -3.6))
+	_activate_bathroom(shower)
+	_display_product(shower, &"ntronix", &"ducha")
+	# Living room, left front.
+	_display_furniture(parent, &"sofa_tres_puestos", Vector3(-5.4, NT_UPPER_Y, 0.2), 0.0)
+	_display_furniture(parent, &"sofa_un_puesto", Vector3(-3.0, NT_UPPER_Y, 0.2), 0.0)
+	_display_furniture(parent, &"pouf", Vector3(-3.0, NT_UPPER_Y, 1.4), 0.0)
+	var coffee := _display_furniture(parent, &"mesa_centro", Vector3(-5.4, NT_UPPER_Y, 1.6), 0.0)
+	var plant := make_furniture(parent, &"decoracion_planta",
+		Vector3(-5.4, NT_UPPER_Y + _bounds(coffee).end.y, 1.6))
+	_display_product(plant, &"ntronix", &"decoracion_planta")
+	_display_furniture(parent, &"lampara_pie", Vector3(-6.3, NT_UPPER_Y, 1.9), 0.0)
+	_display_furniture(parent, &"planta_alta", Vector3(-6.3, NT_UPPER_Y, 4.4), 0.0)
+	var tv_stand := _display_furniture(parent, &"mueble_tv", Vector3(-5.4, NT_UPPER_Y, 3.3), PI)
+	var tv := make_furniture(parent, &"televisor",
+		Vector3(-5.4, NT_UPPER_Y + _bounds(tv_stand).end.y, 3.3))
+	tv.rotation.y = PI
+	_display_product(tv, &"ntronix", &"televisor")
+	# Dining area, centre front: the table is 3.6 m wide when scaled for eight.
+	_display_furniture(parent, &"mesa_reuniones", Vector3(1.4, NT_UPPER_Y, 3.2), 0.0)
+	_display_furniture(parent, &"silla", Vector3(-0.1, NT_UPPER_Y, 2.25), 0.0)
+	for entry in [[Vector3(2.9, NT_UPPER_Y, 2.25), 0.0], [Vector3(-0.8, NT_UPPER_Y, 3.2), PI * 0.5],
+			[Vector3(3.6, NT_UPPER_Y, 3.2), -PI * 0.5]]:
+		var chair := make_furniture(parent, &"silla", entry[0])
+		chair.rotation.y = entry[1]
+		_add_seats(chair, &"silla")
+		_solid_furniture(chair, &"silla")
+	var sculpture := make_furniture(parent, &"decoracion_escultura", Vector3(1.4, NT_UPPER_Y + 0.75, 3.2))
+	_display_product(sculpture, &"ntronix", &"decoracion_escultura")
+	# Office corner, right front.
+	_display_furniture(parent, &"silla_gaming", Vector3(5.0, NT_UPPER_Y, 3.15), 0.0)
+	var desk := _display_furniture(parent, &"escritorio", Vector3(5.0, NT_UPPER_Y, 4.2), PI)
+	var desk_y := NT_UPPER_Y + _bounds(desk).end.y
+	var monitor := make_furniture(parent, &"monitor", Vector3(5.2, desk_y, 4.2))
+	monitor.rotation.y = PI
+	_display_product(monitor, &"ntronix", &"monitor")
+	var lamp := make_furniture(parent, &"decoracion_lampara", Vector3(4.5, desk_y, 4.2))
+	lamp.rotation.y = PI
+	_display_product(lamp, &"ntronix", &"decoracion_lampara")
+
+
+func _display_furniture(parent: Node3D, product: StringName, at: Vector3, angle := 0.0) -> Node3D:
 	var display := make_furniture(parent, product, at)
+	display.rotation.y = angle
 	_display_product(display, &"ntronix", product)
-	if product in [&"escritorio", &"silla", &"mesa_reuniones"]:
+	if not product in WALL_DECOR and not product.begins_with("decoracion_") \
+			and product not in SCREEN_PRODUCTS and product != &"ducha":
 		_solid_furniture(display, product)
+	if product in SEATS:
+		_add_seats(display, product)
 	return display
 
 
@@ -639,13 +1239,17 @@ func can_furnish(product: StringName) -> bool:
 	return FURNITURE.has(product) or product == &"decoracion_escultura"
 
 
-func make_furniture(parent: Node3D, product: StringName, at: Vector3) -> Node3D:
+func make_furniture(parent: Node3D, product: StringName, at: Vector3, preview := false) -> Node3D:
 	if product == &"decoracion_escultura":
 		var sample := Node3D.new()
 		parent.add_child(sample)
 		sample.position = at
 		_add_sculpture(sample)
 		return sample
+	if product == &"wastestation":
+		return _make_waste_station(parent, at)
+	if product in SCREEN_PRODUCTS:
+		return _make_screen(parent, product, at, false, preview)
 	var asset: Array = FURNITURE[product]
 	var model := _model(parent, asset[0], at, asset[1])
 	if product == &"mesa_reuniones":
@@ -654,9 +1258,109 @@ func make_furniture(parent: Node3D, product: StringName, at: Vector3) -> Node3D:
 	return model
 
 
-func mount_furniture(product: StringName, pose: Transform3D) -> Node3D:
+## The WasteStation is a small console: it keeps the same 52 cm maximum
+## dimension as the session-mounted prop, independent of its tall authored
+## bounding box.
+func _make_waste_station(parent: Node3D, at: Vector3) -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "wastestation"
+	parent.add_child(holder)
+	holder.position = at
+	var model := _model(holder, "waste_station", Vector3.ZERO)
+	var bounds := _bounds(holder)
+	if bounds.has_volume():
+		var fit := 0.52 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+		model.scale *= fit
+		model.position -= Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * fit
+	return holder
+
+
+## Procedural screen around the authored panel model. The QuadMesh is the
+## assignable surface the WasteStation renders into; it stays in its group so
+## the static batcher leaves it alone. Shop samples get no waste target; only a
+## mounted unit does.
+func _make_screen(parent: Node3D, product: StringName, at: Vector3, wall_mounted := false,
+		preview := false) -> Node3D:
+	var holder := Node3D.new()
+	holder.name = String(product)
+	parent.add_child(holder)
+	holder.position = at
+	var asset: Array = FURNITURE[product]
+	_model(holder, asset[0], Vector3.ZERO, asset[1])
+	var panel_size := Vector2(1.36, 0.78) if product == &"televisor" else Vector2(0.60, 0.34)
+	var surface := holder.find_child("Pantalla de vidrio", true, false) as MeshInstance3D
+	var glass_bounds := holder.global_transform.affine_inverse() * surface.global_transform * surface.get_aabb()
+	var center_y := glass_bounds.get_center().y
+	var panel_z := glass_bounds.end.z + 0.006
+	var panel := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = panel_size
+	panel.mesh = quad
+	var off := StandardMaterial3D.new()
+	off.albedo_color = Color("121923")
+	panel.material_override = off
+	panel.position = Vector3(0, center_y, panel_z)
+	panel.add_to_group(&"waste_display_surface")
+	panel.set_meta(&"default_waste_display", false)
+	holder.add_child(panel)
+	holder.set_meta(&"screen_surface", panel)
+	if product == &"televisor":
+		var stand := _sample_box(holder, Vector3(0.42, 0.06, 0.18), Vector3(0, 0.03, 0), Color("181b22"))
+		stand.name = "ScreenStand"
+	if not preview:
+		# Only a mounted screen is solid. The placement preview is purely
+		# visual: its collider used to push the player and nearby props around
+		# while the TV followed the aim.
+		var back := StaticBody3D.new()
+		var back_shape := BoxShape3D.new()
+		back_shape.size = Vector3(panel_size.x, panel_size.y, 0.06)
+		var back_collision := CollisionShape3D.new()
+		back_collision.shape = back_shape
+		back_collision.position = Vector3(0, center_y, panel_z - 0.048)
+		back.add_child(back_collision)
+		holder.add_child(back)
+	if wall_mounted:
+		set_screen_mounted(holder, true)
+	return holder
+
+
+## Hides or restores the screen stand: the named TV box or the imported monitor
+## base and neck. Non-screen models have neither, so the call is a no-op.
+func set_screen_mounted(model: Node3D, wall: bool) -> void:
+	if not is_instance_valid(model):
+		return
+	var stand := model.find_child("ScreenStand", true, false) as MeshInstance3D
+	if stand != null:
+		stand.visible = not wall
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var piece := String(mesh.name)
+		if piece.begins_with("Base del soporte") or piece.begins_with("Cuello del soporte"):
+			mesh.visible = not wall
+
+
+## Same as [method _bounds] but leaves out the meshes whose name starts with one
+## of [param prefixes]. Used to measure a screen without its stand.
+func bounds_excluding(node: Node3D, prefixes: Array[String]) -> AABB:
+	var box := AABB()
+	var inverse := node.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var skip := false
+		for prefix: String in prefixes:
+			if String(mesh.name).begins_with(prefix):
+				skip = true
+				break
+		if skip:
+			continue
+		var piece := inverse * mesh.global_transform * mesh.get_aabb()
+		box = box.merge(piece) if box.has_volume() else piece
+	return box
+
+
+func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := false) -> Node3D:
 	var model := make_furniture(_furnished_items, product, Vector3.ZERO)
 	model.global_transform = pose
+	if product in SCREEN_PRODUCTS:
+		set_screen_mounted(model, wall_mounted)
 	if product == &"ducha":
 		_activate_bathroom(model)
 		var tray := model.find_child("shower_tray*", true, false) as MeshInstance3D
@@ -666,12 +1370,123 @@ func mount_furniture(product: StringName, pose: Transform3D) -> Node3D:
 				Vector3(tray_bounds.size.x, 0.60, tray_bounds.size.z))
 			_target(model, volume, &"use_furniture_shower", "Usar ducha", Vector3.ZERO)
 	else:
-		_solid_furniture(model, product)
+		if product not in SCREEN_PRODUCTS:
+			_solid_furniture(model, product)
+		_add_seats(model, product)
+		_add_sleep_target(model, product)
+		if product == &"wastestation":
+			var console_bounds := _bounds(model)
+			_target(model, console_bounds.grow(0.18), &"wastestation", "Jugar en la Waste Station", Vector3.ZERO)
+		elif product in SCREEN_PRODUCTS:
+			_attach_screen_target(model)
+		elif product == &"computer_basic_laptop":
+			_target(model, _bounds(model), &"computer", "Usar computador", Vector3(0.22, 0.20, 0.22))
 	return model
 
 
+func _add_seats(model: Node3D, product: StringName) -> void:
+	if not SEATS.has(product):
+		return
+	var bounds := _bounds(model)
+	var native_width := {&"silla": 0.688, &"silla_gaming": 0.688,
+		&"sofa_un_puesto": 0.98, &"sofa_tres_puestos": 2.26, &"pouf": 0.466}
+	var fit := bounds.size.x / float(native_width.get(product, bounds.size.x))
+	var swivel: Node3D = null
+	if product in [&"silla", &"silla_gaming"]:
+		swivel = _add_chair_swivel(model)
+	var yaw := model.global_rotation.y + PI
+	for seat: Array in SEATS[product]:
+		var x := bounds.get_center().x + float(seat[0]) * fit
+		var z := bounds.get_center().z + float(seat[1])
+		var target := WorldInteractable.new()
+		target.interactable_id = &"sit"
+		target.interaction_kind = &"sit"
+		target.prompt_text = "Sentarse"
+		target.collision_mask = 0
+		target.monitoring = false
+		target.set_meta(&"seat_pose", Transform3D(Basis(Vector3.UP, yaw), model.to_global(Vector3(x, 0.0, z))))
+		target.set_meta(&"seat_eye", float(seat[2]))
+		if swivel != null:
+			target.set_meta(&"seat_swivel", swivel)
+		# The hit volume sits just outside the solid furniture AABB, on the local
+		# +Z front face, so the interaction ray reaches the seat before the
+		# furniture body swallows it.
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(0.62, 0.68, 0.18)
+		var hitbox := CollisionShape3D.new()
+		hitbox.shape = shape
+		hitbox.position = Vector3(
+			x,
+			clampf(bounds.size.y * 0.55 + 0.16, 0.45, 1.05),
+			bounds.end.z + 0.10)
+		target.add_child(hitbox)
+		model.add_child(target)
+
+
+func _add_chair_swivel(model: Node3D) -> Node3D:
+	var swivel := Node3D.new()
+	swivel.name = "SeatSwivel"
+	model.add_child(swivel)
+	var column := model.find_child("Columna inferior", true, false) as MeshInstance3D
+	if column != null:
+		var center := model.to_local(column.to_global(column.get_aabb().get_center()))
+		swivel.position = Vector3(center.x, 0, center.z)
+	var base := ["Columna inferior", "Pistón", "Radio de base", "Rueda", "Soporte de rueda"]
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var label := String(part.name)
+		if base.any(func(prefix: String) -> bool: return label.begins_with(prefix)):
+			continue
+		part.reparent(swivel, true)
+		part.add_to_group(&"swivel_chair_parts")
+	return swivel
+
+
+func _add_sleep_target(model: Node3D, product: StringName) -> void:
+	if not product in BED_PRODUCTS:
+		return
+	var bounds := _bounds(model)
+	# A thin plate above the mattress: unlike a volume around the whole bed, it
+	# stays outside the solid body, so the interaction ray from a player close
+	# to the bed always hits the target before the furniture collider.
+	var volume := AABB(
+		Vector3(bounds.position.x + 0.15, bounds.end.y + 0.06, bounds.position.z + 0.15),
+		Vector3(bounds.size.x - 0.30, 0.36, bounds.size.z - 0.30))
+	var target := _target(model, volume, &"bed", "Dormir", Vector3.ZERO)
+	target.interaction_kind = &"sleep"
+	var mattress_top := bounds.end.y - 0.25
+	var mattress := model.find_child("Colchón*", true, false) as MeshInstance3D
+	if mattress != null:
+		var mattress_bounds := model.global_transform.affine_inverse() \
+			* mattress.global_transform * mattress.get_aabb()
+		mattress_top = mattress_bounds.end.y
+	target.set_meta(&"sleep_pose", Transform3D(Basis(Vector3.UP, model.global_rotation.y),
+		model.to_global(Vector3(bounds.get_center().x, mattress_top + 0.06, bounds.get_center().z))))
+	target.set_meta(&"sleep_eye", 0.34)
+
+
+func _attach_screen_target(model: Node3D) -> void:
+	var panel := model.get_meta(&"screen_surface", null) as MeshInstance3D
+	if panel == null:
+		return
+	var quad := panel.mesh as QuadMesh
+	if quad == null:
+		return
+	var target := WorldInteractable.new()
+	target.interactable_id = &"waste_display"
+	target.prompt_text = "T · Asignar a la Waste Station"
+	target.collision_mask = 0
+	target.monitoring = false
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(quad.size.x + 0.08, quad.size.y + 0.08, 0.06)
+	var cover := CollisionShape3D.new()
+	cover.shape = shape
+	cover.position = Vector3(0, 0, 0.035)
+	target.add_child(cover)
+	panel.add_child(target)
+
+
 func _solid_furniture(model: Node3D, product: StringName) -> void:
-	if product == &"decoracion_cuadro":
+	if product in WALL_DECOR:
 		return
 	var bounds := _bounds(model)
 	var body := StaticBody3D.new()
@@ -741,27 +1556,14 @@ func _remove_podiums(table: Node3D) -> void:
 		_remove(platform)
 
 
-func _checkout(interior: Node3D, at: Vector3) -> void:
+func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
 	var counter := _fixture(interior, "display_case", at, 1.70)
 	_model(interior, "cash_register", at + Vector3(0.12, _bounds(counter).end.y, 0.0), 0.40)
-
-
-func _tech_sample(interior: Node3D, id: StringName, model: String, at: Vector3) -> void:
-	var sample := Node3D.new()
-	sample.name = model
-	sample.position = at
-	interior.add_child(sample)
-	if model == "small_sculpture":
-		_add_sculpture(sample)
-	else:
-		var width := 0.37 if model == "tower" else 0.29
-		var height := 0.53 if model == "tower" else (0.45 if model == "workstation" else 0.35)
-		_sample_box(sample, Vector3(width, height, 0.31), Vector3(0, height * 0.5, 0), Color("242934"))
-		_sample_box(sample, Vector3(width - 0.026, height - 0.035, 0.025), Vector3(0, height * 0.5, 0.16), Color("373e49"))
-		for row in 5:
-			_sample_box(sample, Vector3(width * 0.70, 0.009, 0.006), Vector3(0, 0.07 + 0.027 * row, 0.177), Color("181b22"))
-		_sample_box(sample, Vector3(0.036, 0.012, 0.007), Vector3(width * 0.27, height - 0.065, 0.177), Color("2ce79c") if model == "tower" else Color("6297cf"))
-	_display_product(sample, &"ntronix", id)
+	# The playtest map rebuilds the shops from the authored GLB, so the original
+	# door target is gone. The counter now opens the catalog and the sell panel.
+	var shop_name := "Ntronix" if shop_id == &"shop_ntronix" else "D2"
+	var target := _target(counter, _bounds(counter), shop_id, "Comprar en %s" % shop_name, Vector3.ZERO)
+	target.interaction_kind = &"shop"
 
 
 func _sample_box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
@@ -816,9 +1618,10 @@ func _showcase() -> void:
 	furniture.position = Vector3(-27, LAWN_HEIGHT, 28)
 	add_child(furniture)
 	_bathroom(furniture, Vector3(-3.3, 0, -1.6), 2.50)
-	for entry in [["double_bed", 0.1, -0.6, 1.67],
-		["one_seat_sofa", 2.15, -0.6, 0.86], ["pouf", 3.10, -0.6, 0.58],
-		["tall_plant", 3.8, 2.25, 0.57]]:
+	for entry in [["double_bed", 0.1, -0.6, FURNITURE[&"cama_doble"][1]],
+		["one_seat_sofa", 2.15, -0.6, FURNITURE[&"sofa_un_puesto"][1]],
+		["pouf", 3.10, -0.6, FURNITURE[&"pouf"][1]],
+		["tall_plant", 3.8, 2.25, FURNITURE[&"planta_alta"][1]]]:
 		_model(furniture, entry[0], Vector3(entry[1], 0, entry[2]), entry[3])
 	make_furniture(furniture, &"mesa_reuniones", Vector3(1.2, 0, 2.2))
 	for side in [-1.0, 1.0]:
@@ -827,8 +1630,8 @@ func _showcase() -> void:
 			chair.rotation.y = PI if side > 0.0 else 0.0
 	_model(furniture, "female_character", Vector3(-1.0, 0, 2.2))
 	_model(furniture, "male_character", Vector3(-2.0, 0, 2.2))
-	_model(furniture, "robot_workflow_poster", Vector3(-1.0, 0.3, 3.5), 0.70)
-	_model(furniture, "saltman_vs_husk_poster", Vector3(-2.0, 0.3, 3.5), 0.70)
+	_model(furniture, "robot_workflow_poster", Vector3(-1.0, 0.3, 3.5), FURNITURE[&"decoracion_cuadro"][1])
+	_model(furniture, "saltman_vs_husk_poster", Vector3(-2.0, 0.3, 3.5), FURNITURE[&"decoracion_poster_saltman"][1])
 
 
 func _wardrobe() -> void:
@@ -910,40 +1713,6 @@ func _bounds(node: Node3D) -> AABB:
 		var piece := inverse * mesh.global_transform * mesh.get_aabb()
 		box = box.merge(piece) if box.has_volume() else piece
 	return box
-
-
-func _tv_surface(parent: Node3D, position_on_wall: Vector3, panel_size: Vector2, primary: bool) -> MeshInstance3D:
-	var display := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = panel_size
-	display.mesh = quad
-	var off := StandardMaterial3D.new()
-	off.albedo_color = Color("121923")
-	display.material_override = off
-	display.position = position_on_wall
-	display.add_to_group(&"waste_display_surface")
-	display.set_meta(&"default_waste_display", primary)
-	parent.add_child(display)
-	var target := WorldInteractable.new()
-	target.interactable_id = &"waste_display"
-	target.prompt_text = "T · Asignar a la Waste Station"
-	target.monitoring = false
-	target.collision_mask = 0
-	var cover := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(panel_size.x, panel_size.y, 0.04)
-	cover.shape = shape
-	target.add_child(cover)
-	display.add_child(target)
-	return display
-
-
-func _hide_meshes(node: Node) -> void:
-	for child in node.find_children("*", "MeshInstance3D", true, false):
-		child.hide()
-	for child in node.get_children(true):
-		if child is MeshInstance3D:
-			child.hide()
 
 
 func _remove(node: Node) -> void:

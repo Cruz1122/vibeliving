@@ -10,6 +10,16 @@ const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const PHONE := preload("res://game/presentation/phone/phone.tscn")
 const COMPUTER := preload("res://game/presentation/computer/computer_screen.tscn")
 const STATION := preload("res://game/world/placement/office_station.tscn")
+const STATION_LAPTOPS := {
+	&"computer_basic_laptop": preload("res://game/world/environment/playtest_assets/laptop.glb"),
+	&"computer_desktop": preload("res://game/world/environment/playtest_assets/laptop_tier2.glb"),
+	&"computer_workstation": preload("res://game/world/environment/playtest_assets/laptop_tier3.glb"),
+	&"computer_high_end_tower": preload("res://game/world/environment/playtest_assets/laptop_tier4_behemoth.glb"),
+}
+const SCREEN_PRODUCTS: Array[StringName] = [&"televisor", &"monitor"]
+const SLEEP_FADE_IN := 0.65
+const SLEEP_HOLD := 0.35
+const SLEEP_FADE_OUT := 0.80
 const PLAYER := preload("res://game/app/player/fps_controller.tscn")
 const VIEWMODEL := preload("res://game/world/first_person/viewmodel.tscn")
 const SUN_GLARE := preload("res://game/presentation/hud/sun_glare.tscn")
@@ -20,6 +30,7 @@ const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scroll
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
 const INVENTORY_UI := preload("res://game/presentation/inventory/furniture_inventory.gd")
+const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const FURNITURE_PLACEMENT := preload("res://game/world/placement/furniture_placement.gd")
 const HudIcon := preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
@@ -116,6 +127,10 @@ var _tv_camera_active := false
 var _physical_phone_item := &"phone_tier1"
 var _phone_press_uv := Vector2(-2, -2)
 var _scrolltok_focus := 0.0
+var _screen_units: Dictionary[int, MeshInstance3D] = {}
+var _fade: ColorRect
+var _sleeping := false
+var _fade_running := false
 
 
 func _ready() -> void:
@@ -240,6 +255,13 @@ func _ready() -> void:
 
 	hud.quick_slot_select_requested.connect(_on_quick_slot)
 	hud.set_balance(economy.get_balance())
+	_fade = ColorRect.new()
+	_fade.name = "SleepFade"
+	_fade.color = Color(0.0, 0.0, 0.0, 0.0)
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.hide()
+	app.presentation_mount.add_child(_fade)
 	_set_view(View.TITLE)
 
 
@@ -268,6 +290,9 @@ func _process(delta: float) -> void:
 	if _is_furnishing():
 		_furniture_hint.text = "Clic o E · Colocar   |   Q · Girar   |   Esc · Cancelar" if _furniture_placement.valid \
 			else "Busca un espacio libre   |   Q · Girar   |   Esc · Cancelar"
+	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) 			and _player.is_seated() and not _player.is_lying():
+		_prompt.text = "E · Levantarse"
+		_prompt.show()
 	var running := _view == View.WORLD and is_instance_valid(_player) \
 		and _player.is_running() and not is_instance_valid(_placing_station)
 	if is_instance_valid(_viewmodel):
@@ -290,12 +315,20 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
+			and event.is_action_pressed(&"interact") and not event.is_echo():
+		_player.stand_up()
+		_prompt.hide()
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(_inventory_ui) and event is InputEventKey and event.pressed and not event.echo:
 		if _view == View.INVENTORY and (event.physical_keycode == KEY_I or event.is_action_pressed(&"ui_cancel")):
 			_set_view(View.WORLD)
 			get_viewport().set_input_as_handled()
 			return
 		if _view == View.WORLD and event.physical_keycode == KEY_I:
+			if _player.is_seated() and not _player.is_lying():
+				_player.stand_up()
 			_configure_inventory()
 			_set_view(View.INVENTORY)
 			get_viewport().set_input_as_handled()
@@ -555,7 +588,7 @@ func _mount_world() -> void:
 	if physical_displays:
 		for panel: Node in get_tree().get_nodes_in_group(&"waste_display_surface"):
 			if _world.is_ancestor_of(panel) and panel.get_meta(&"default_waste_display", false):
-				assign_waste_display(panel as MeshInstance3D)
+				assign_waste_display(panel as MeshInstance3D, false)
 				break
 	for target: Node3D in get_tree().get_nodes_in_group(&"world_interaction_target"):
 		if not _world.is_ancestor_of(target):
@@ -583,6 +616,10 @@ func _mount_world() -> void:
 	_player.set_input_enabled(false)
 	app.world_mount.add_child(_player)
 	_player.interaction_triggered.connect(_on_interaction)
+	_player.hold_started.connect(_on_hold_started)
+	_player.hold_progress.connect(_on_hold_progress)
+	_player.hold_completed.connect(_on_hold_completed)
+	_player.hold_cancelled.connect(_on_hold_cancelled)
 	_player.interactable_focused.connect(_on_focus)
 	_player.interactable_unfocused.connect(_on_unfocus)
 	_player.walked.connect(_audio.notify_walked)
@@ -913,7 +950,10 @@ func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 	if _is_furnishing():
 		return
 	hud.set_reticle_focus(text)
-	_prompt.text = text if id == &"waste_display" else "E · %s" % text
+	var full_prompt := text
+	if id != &"waste_display" and not text.begins_with("Mantén") and not text.begins_with("T ·"):
+		full_prompt = "E · %s" % text
+	_prompt.text = full_prompt
 	_prompt.visible = _view == View.WORLD
 
 
@@ -925,6 +965,10 @@ func _on_unfocus(_id: StringName) -> void:
 func reset_player_position(at_center := false) -> void:
 	if _is_furnishing():
 		_cancel_furnishing()
+	if is_instance_valid(_player) and _player.is_lying():
+		_player.wake_up()
+	elif is_instance_valid(_player) and _player.is_seated():
+		_player.stand_up()
 	var marker := _world.get_node("PlayerReset" if at_center else "Spawn") as Marker3D
 	_player.reset_pose(marker.global_transform)
 
@@ -946,11 +990,25 @@ func _mount_furnishing() -> void:
 	_inventory_ui.quick_item_changed.connect(_assign_quick_item)
 	_inventory_ui.place_requested.connect(_start_furnishing)
 	_inventory_ui.store_requested.connect(_store_furniture)
+	if _world.has_method(&"starting_furniture"):
+		_inventory.furnish_starting_home(_world.starting_furniture())
 	var placements := _inventory.placed_furniture()
+	var house := _world.get_node_or_null(^"House") as Node3D
 	for unit: int in placements:
 		var product := _inventory.item_product(unit)
 		if _is_placeable(product):
-			_placed_furniture[unit] = _world.mount_furniture(product, placements[unit])
+			var model: Node3D = _world.mount_furniture(product, placements[unit],
+				_inventory.is_placed_on_wall(unit))
+			_placed_furniture[unit] = model
+			_tag_furniture_hold(model, unit)
+			if product in SCREEN_PRODUCTS:
+				var panel := model.get_meta(&"screen_surface", null) as MeshInstance3D
+				if panel != null:
+					_screen_units[unit] = panel
+					if product == &"televisor" and house != null \
+							and model.global_position.distance_to(house.global_position) < 4.0:
+						panel.set_meta(&"default_waste_display", true)
+	_restore_default_display()
 
 
 func _is_placeable(product: StringName) -> bool:
@@ -1010,6 +1068,10 @@ func _start_furnishing(product: StringName) -> void:
 	var units := _inventory.available_units(product)
 	if units.is_empty():
 		return
+	if is_instance_valid(_player) and _player.is_lying():
+		_player.wake_up()
+	elif is_instance_valid(_player) and _player.is_seated():
+		_player.stand_up()
 	_set_view(View.WORLD)
 	_prompt.hide()
 	_viewmodel.equip(&"furniture_box")
@@ -1036,32 +1098,110 @@ func _cancel_furnishing() -> void:
 	_furniture_hint.hide()
 
 
-func _confirm_furniture(unit: int, pose: Transform3D) -> void:
-	if _inventory.place_furniture(unit, pose):
-		_placed_furniture[unit] = _world.mount_furniture(_inventory.item_product(unit), pose)
+func _confirm_furniture(unit: int, pose: Transform3D, wall_mounted := false) -> void:
+	var product := _inventory.item_product(unit)
+	if _inventory.place_furniture(unit, pose, wall_mounted):
+		var model: Node3D = _world.mount_furniture(product, pose, wall_mounted)
+		_placed_furniture[unit] = model
+		_tag_furniture_hold(model, unit)
+		if product in SCREEN_PRODUCTS:
+			var panel := model.get_meta(&"screen_surface", null) as MeshInstance3D
+			if panel != null:
+				_screen_units[unit] = panel
+				assign_waste_display(panel)
+		elif product == &"wastestation":
+			_sync_waste_console()
 	_cancel_furnishing()
 	_refresh_quick_inventory()
 	_sync_quick_viewmodel()
 
 
-func _store_furniture(unit: int) -> void:
+func _on_hold_started(_id: StringName) -> void:
+	_prompt.text = "Mantén E · Guardar mueble"
+	_prompt.show()
+
+
+func _on_hold_progress(_id: StringName, progress: float) -> void:
+	_prompt.text = "Mantén E · Guardar mueble (%d%%)" % roundi(progress * 100.0)
+	_prompt.show()
+
+
+func _on_hold_cancelled(_id: StringName) -> void:
+	_prompt.hide()
+
+
+func _on_hold_completed(_id: StringName, _kind: StringName, target: Node) -> void:
+	var unit := int(target.get_meta(&"furniture_unit", 0)) if target != null else 0
+	if unit != 0:
+		if _store_furniture(unit):
+			_prompt.text = "Mueble guardado en el inventario"
+		else:
+			_prompt.text = "Guarda primero los objetos que están encima"
+		_prompt.show()
+
+
+## Marks every interaction of a player-placed model as a hold-to-store target.
+## Shop displays are never tagged.
+func _tag_furniture_hold(model: Node3D, unit: int) -> void:
+	var tagged := 0
+	for target: WorldInteractable in model.find_children("*", "WorldInteractable", true, false):
+		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2"]:
+			continue
+		target.set_meta(&"furniture_unit", unit)
+		target.set_meta(&"hold_seconds", 0.8)
+		if not target.prompt_text.contains("Mantén E"):
+			target.prompt_text = "%s · Mantén E para guardar" % target.get_prompt_text()
+		tagged += 1
+	var bodies := model.find_children("*", "StaticBody3D", false, false)
+	if not bodies.is_empty():
+		var pickup := WorldInteractable.new()
+		pickup.interactable_id = &"pickup"
+		pickup.prompt_text = "Mantén E · Guardar mueble"
+		pickup.collision_layer = 0
+		pickup.collision_mask = 0
+		pickup.monitoring = false
+		pickup.set_meta(&"furniture_unit", unit)
+		pickup.set_meta(&"hold_seconds", 0.8)
+		bodies[0].add_child(pickup)
+	elif tagged == 0:
+		var pickup: WorldInteractable = _world._target(model, _world._bounds(model), &"pickup",
+			"Mantén E · Guardar mueble", Vector3(0.2, 0.2, 0.2))
+		pickup.set_meta(&"furniture_unit", unit)
+		pickup.set_meta(&"hold_seconds", 0.8)
+
+
+func _store_furniture(unit: int) -> bool:
 	var model: Node3D = _placed_furniture.get(unit)
 	if not is_instance_valid(model):
-		return
-	var support: AABB = model.global_transform * _world._bounds(model)
-	for other: Node3D in _placed_furniture.values():
-		var foot := other.global_position
-		if other != model and absf(foot.y - support.end.y) < 0.07 \
+		return false
+	var support: AABB = _world._bounds(model)
+	for other_unit: int in _placed_furniture:
+		if other_unit == unit or _inventory.is_placed_on_wall(other_unit):
+			continue
+		var other: Node3D = _placed_furniture[other_unit]
+		var foot := model.to_local(other.global_position)
+		if absf(foot.y - support.end.y) < 0.07 \
 				and foot.x > support.position.x and foot.x < support.end.x \
 				and foot.z > support.position.z and foot.z < support.end.z:
-			_inventory_ui.show_status("Guarda primero los objetos que están encima.")
-			return
-	if _inventory.store_furniture(unit):
-		_placed_furniture.erase(unit)
-		model.get_parent().remove_child(model)
-		model.queue_free()
-		_refresh_quick_inventory()
-		_configure_inventory()
+			if is_instance_valid(_inventory_ui):
+				_inventory_ui.show_status("Guarda primero los objetos que están encima.")
+			return false
+	if not _inventory.store_furniture(unit):
+		return false
+	_placed_furniture.erase(unit)
+	model.get_parent().remove_child(model)
+	model.queue_free()
+	if _screen_units.has(unit):
+		var panel := _screen_units[unit]
+		_screen_units.erase(unit)
+		if is_instance_valid(panel) and panel == _tv_surface:
+			_tv_surface = null
+			_tv_off = null
+			_restore_default_display()
+	_sync_waste_console()
+	_refresh_quick_inventory()
+	_configure_inventory()
+	return true
 
 
 func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
@@ -1070,18 +1210,17 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			var vitals := app.get_player_vitals()
 			vitals.set_bar_value(&"rumination", vitals.get_bar_capacity(&"rumination"))
 		&"bed":
-			_help.complete_help(&"step_06_sleep_days")
-			var clock := session.clock
-			var sleep_hour := clock.get_hour_float()
-			_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
-			clock.sleep()
-			# The workday wakes at 08:00. If the player sleeps at night, show a
-			# short 04:00-08:00 sunrise so 06:00 is visible; sleeping during the
-			# day just wakes into the existing morning sky.
-			if (sleep_hour < 6.0 or sleep_hour >= 18.0) and is_instance_valid(_day_night_cycle) \
-					and _day_night_cycle.has_method(&"play_sunrise_transition"):
-				var dawn_from := minf(sleep_hour, 5.0) if sleep_hour < 6.0 else 4.0
-				_day_night_cycle.play_sunrise_transition(dawn_from, GameClock.WAKE_HOUR, 4.0)
+			_begin_sleep(target)
+		&"sit":
+			var seat := target as WorldInteractable
+			if seat != null and _view == View.WORLD and not _player.is_seated():
+				var swivel: Node3D = null
+				if seat.has_meta(&"seat_swivel"):
+					swivel = seat.get_meta(&"seat_swivel") as Node3D
+				_player.sit_at(seat.get_meta(&"seat_pose", Transform3D.IDENTITY),
+					float(seat.get_meta(&"seat_eye", 1.15)), swivel)
+				_prompt.text = "E · Levantarse"
+				_prompt.show()
 		&"computer":
 			_open_computer()
 		&"shop_d2":
@@ -1098,13 +1237,75 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_install_station(target as WorldInteractable)
 		&"wastestation":
 			if _view == View.WORLD and not is_instance_valid(_placing_station):
-				if physical_displays and (not is_instance_valid(_tv_surface) or not is_instance_valid(_waste_console)):
-					_prompt.text = "Compra la consola y asigna una pantalla con T"
+				if physical_displays and not is_instance_valid(_tv_surface):
+					_prompt.text = "Compra una pantalla y asigna con T"
 					return
 				_set_view(View.CONSOLE_GESTURE)
 				_viewmodel.show()
 				if not _viewmodel.play_gesture(&"waste_station_controller"):
 					_open_waste_station()
+
+
+## The domain transition (clock, well-being, autosave) happens immediately, as
+## it always did. The fade and the lowered camera are a detached visual layer,
+## so a day-14 ending or a test never waits on a cosmetic tween.
+func _begin_sleep(target: Node = null) -> void:
+	if _sleeping or _view != View.WORLD or not is_instance_valid(_player) or _fade == null:
+		return
+	_sleeping = true
+	_prompt.hide()
+	var sleep_pose := _player.global_transform
+	var sleep_eye := 0.34
+	if target != null:
+		sleep_pose = target.get_meta(&"sleep_pose", sleep_pose)
+		sleep_eye = float(target.get_meta(&"sleep_eye", sleep_eye))
+	_player.lie_on_bed(sleep_pose, sleep_eye)
+	if is_instance_valid(_viewmodel):
+		_viewmodel.hide()
+	_help.complete_help(&"step_06_sleep_days")
+	var clock := session.clock
+	var sleep_hour := clock.get_hour_float()
+	_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
+	clock.sleep()
+	# The workday wakes at 08:00. If the player sleeps at night, show a
+	# short 04:00-08:00 sunrise so 06:00 is visible; sleeping during the
+	# day just wakes into the existing morning sky.
+	if (sleep_hour < 6.0 or sleep_hour >= 18.0) and is_instance_valid(_day_night_cycle) \
+			and _day_night_cycle.has_method(&"play_sunrise_transition"):
+		var dawn_from := minf(sleep_hour, 5.0) if sleep_hour < 6.0 else 4.0
+		_day_night_cycle.play_sunrise_transition(dawn_from, GameClock.WAKE_HOUR, 4.0)
+	# The domain state is already advanced, so a second sleep or a scripted test
+	# never waits on the visual fade. Only one fade runs at a time.
+	_sleeping = false
+	if _view != View.WORLD or not is_inside_tree():
+		if is_instance_valid(_player):
+			_player.set_sleeping(false)
+		_sync_quick_viewmodel()
+		return
+	if not _fade_running:
+		_fade_running = true
+		await _play_sleep_fade()
+
+
+func _play_sleep_fade() -> void:
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.show()
+	var fade_in := create_tween()
+	fade_in.tween_property(_fade, ^"color:a", 1.0, SLEEP_FADE_IN)
+	await fade_in.finished
+	if not is_inside_tree():
+		return
+	await get_tree().create_timer(SLEEP_HOLD).timeout
+	if not is_inside_tree():
+		return
+	if is_instance_valid(_player):
+		_player.wake_up()
+	_sync_quick_viewmodel()
+	var fade_out := create_tween()
+	fade_out.tween_property(_fade, ^"color:a", 0.0, SLEEP_FADE_OUT)
+	await fade_out.finished
+	_fade.hide()
+	_fade_running = false
 
 
 func _enter_room(id: StringName) -> void:
@@ -1182,7 +1383,27 @@ func _finish_station_install() -> void:
 func _show_station(target: WorldInteractable) -> void:
 	target.interaction_enabled = false
 	target.collision_layer = 0
-	target.get_parent().add_child(STATION.instantiate())
+	var station := STATION.instantiate() as Node3D
+	target.get_parent().add_child(station)
+	var monitor := station.get_node_or_null(^"Monitor") as MeshInstance3D
+	if monitor != null:
+		monitor.hide()
+	_add_station_laptop(station, _inventory.station_product(StringName(target.get_meta(&"slot_id"))))
+
+
+## Every installed station shows the player-authored laptop of the purchased
+## tier. The authored GLB is x10, so it lands on the 76 cm desk at 0.1 scale.
+func _add_station_laptop(station: Node3D, product: StringName) -> void:
+	var packed: PackedScene = STATION_LAPTOPS.get(product, STATION_LAPTOPS[&"computer_basic_laptop"])
+	var holder := Node3D.new()
+	holder.name = "StationLaptop"
+	holder.position = Vector3(0.0, 0.765, 0.0)
+	station.add_child(holder)
+	var laptop := packed.instantiate() as Node3D
+	laptop.scale = Vector3.ONE * 0.1
+	holder.add_child(laptop)
+	var animated := LaptopRgb.prepare(laptop, product)
+	LaptopRgb.attach_driver(holder, animated)
 
 
 func _restore_stations() -> void:
@@ -1207,6 +1428,13 @@ func _label_shop_displays() -> void:
 		var entry: Dictionary = products.get(target.get_meta(&"product_id"), {})
 		if entry.is_empty():
 			target.interaction_enabled = false
+			continue
+		if entry.get("owned", false):
+			target.interaction_enabled = false
+			target.prompt_text = "Ya tienes %s" % entry.display_name
+			var owned_label := target.get_node_or_null("Price") as Label3D
+			if owned_label != null:
+				owned_label.text = "%s\nYa lo tienes" % entry.display_name
 			continue
 		target.prompt_text = "Comprar %s · %d lucas" % [entry.display_name, entry.price]
 		target.set_meta(&"product_name", entry.display_name)
@@ -1243,6 +1471,8 @@ func _buy_display_product(target: WorldInteractable) -> void:
 			_purchase_notice.text = "Compraste %s" % target.get_meta(&"product_name")
 		&"insufficient_balance":
 			_purchase_notice.text = "No tienes suficientes lucas"
+		&"already_owned":
+			_purchase_notice.text = "Ya tienes este producto"
 		_:
 			_purchase_notice.text = "Producto no disponible"
 	_purchase_notice.modulate.a = 1.0
@@ -1414,15 +1644,33 @@ func _finish_consumable() -> void:
 			_viewmodel.show()
 
 
-func assign_waste_display(panel: MeshInstance3D) -> void:
+func assign_waste_display(panel: MeshInstance3D, announce := true) -> void:
 	if not is_instance_valid(panel) or panel == _tv_surface:
 		return
 	if is_instance_valid(_tv_surface):
 		_tv_surface.material_override = _tv_off
 	_tv_surface = panel
 	_tv_off = panel.material_override
-	_prompt.text = "Pantalla asignada a la Waste Station"
-	_prompt.show()
+	if announce:
+		_prompt.text = "Pantalla asignada a la Waste Station"
+		_prompt.show()
+
+
+## After a placed screen is stored, link the authored house TV again when it is
+## still in the world. With no surfaces left, the console opens without rendering
+## on a physical display.
+func _restore_default_display() -> void:
+	for panel: Node in get_tree().get_nodes_in_group(&"waste_display_surface"):
+		if is_instance_valid(panel) and _world.is_ancestor_of(panel) \
+				and panel.get_meta(&"default_waste_display", false):
+			assign_waste_display(panel as MeshInstance3D, false)
+			return
+	for panel: MeshInstance3D in _screen_units.values():
+		if is_instance_valid(panel) and panel.is_inside_tree():
+			assign_waste_display(panel, false)
+			return
+	_tv_surface = null
+	_tv_off = null
 
 
 func _open_waste_station() -> void:
@@ -1485,7 +1733,11 @@ func _on_phone_swiped(forward: bool) -> void:
 func _sync_waste_console() -> void:
 	if not is_instance_valid(_world):
 		return
-	if _inventory.count_owned(&"wastestation") == 0:
+	if _world.has_method(&"starting_furniture"):
+		return
+	# Once the player places the owned console, the authored TV-stand prop must
+	# step aside so there is only one playable WasteStation in the world.
+	if _inventory.count_owned(&"wastestation") == 0 or _inventory.is_product_placed(&"wastestation"):
 		if is_instance_valid(_waste_console):
 			_waste_console.interaction_enabled = false
 			_waste_console.queue_free()

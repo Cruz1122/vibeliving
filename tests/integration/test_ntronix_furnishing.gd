@@ -1,0 +1,304 @@
+extends SceneTree
+## Integration test for the playtest furnishing flow:
+## buy every household item, place it, sit, sleep, link screens and move the
+## WasteStation out of its authored TV stand.
+##
+## Run with:
+##   godot --headless --path . -s res://tests/integration/test_ntronix_furnishing.gd
+
+const MAIN := preload("res://game/app/main.tscn")
+const PLAYTEST_MAP := preload("res://game/world/environment/model_playtest_map.tscn")
+const FURNITURE_IDS: Array[StringName] = [
+	&"cama_individual", &"cama_doble", &"sofa_un_puesto", &"sofa_tres_puestos",
+	&"pouf", &"silla_gaming", &"mesa_centro", &"mueble_tv", &"lampara_pie",
+	&"planta_alta", &"televisor", &"monitor", &"decoracion_poster_aserrador",
+	&"decoracion_poster_token", &"decoracion_poster_saltman", &"escritorio",
+	&"silla", &"mesa_reuniones", &"ducha", &"decoracion_lampara",
+	&"decoracion_planta", &"decoracion_cuadro", &"decoracion_escultura",
+	&"wastestation",
+]
+
+var _failures := 0
+var _save_path := "user://ntronix_furnishing_%d.save" % OS.get_process_id()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var app := MAIN.instantiate() as AppRoot
+	app.world_scene = PLAYTEST_MAP
+	app.physical_displays = true
+	app.save_path = _save_path
+	root.add_child(app)
+	var flow := app.get_node("SessionFlow")
+	flow.preview_all_shop_items = true
+	var ui := app.presentation_mount
+	var title: Control = ui.get_node("TitleMenu")
+	title.new_game_requested.emit()
+	title.exit_transition_finished.emit()
+	var intro: Control = ui.get_node("IntroCinematic")
+	_check(intro != null and intro.is_playing(), "the playtest can start the intro")
+	if intro != null:
+		intro.cinematic_finished.emit(&"intro_resignation")
+	await process_frame
+	_check(flow._view == flow.View.WORLD, "the world view is active")
+	flow.economy.credit(50000, &"ntronix_furnishing_test")
+
+	for id: StringName in FURNITURE_IDS:
+		var before: int = flow._inventory.count_owned(id)
+		if id == &"wastestation":
+			_check(before == 1 and flow._inventory.is_product_placed(id), "the house starts with its owned console")
+		var result: StringName = flow._purchase_item(&"ntronix", id)
+		_check(result == &"", "buy %s (got %s)" % [id, result])
+		_check(flow._inventory.count_owned(id) == before + 1, "gain one %s" % id)
+
+	var price_label := _price_label(flow._world, &"sofa_tres_puestos")
+	_check(price_label != null and price_label.text.contains("lucas"),
+		"the showroom sofa has a visible purchase label")
+	var counter := _find_target(flow._world, &"shop_ntronix")
+	_check(counter != null, "the Ntronix counter exposes the full catalog")
+	if counter != null:
+		flow._on_interaction(&"shop_ntronix", &"shop", counter)
+		_check(flow._view == flow.View.SHOP, "the counter opens the shop view")
+		flow._close_overlay()
+		_check(flow._view == flow.View.WORLD, "the shop closes back to the world")
+	var spawn := Vector3(30.0, 0.23, 28.0)
+	var sofa := _place(flow, &"sofa_tres_puestos", spawn + Vector3(3, 0, 3))
+	_check(not sofa.is_empty(), "a sofa can be placed")
+	_check(_count_id(sofa.get("model"), &"sit") == 3, "the placed sofa has three seats")
+	var sofa_seat := _first_id(sofa.get("model"), &"sit")
+	if sofa_seat != null:
+		flow._on_interaction(&"sit", &"sit", sofa_seat)
+		_check(flow._player.is_seated(), "the player sits on the placed sofa")
+		var stand := InputEventAction.new()
+		stand.action = &"interact"
+		stand.pressed = true
+		flow._input(stand)
+		_check(not flow._player.is_seated(), "E stands up from the sofa")
+		var sofa_unit := int(sofa.get("unit"))
+		flow._on_hold_completed(&"sit", &"sit", sofa_seat)
+		_check(flow._inventory.available_units(&"sofa_tres_puestos").size() == 1,
+			"holding E returns the placed sofa to the inventory")
+		_check(not flow._placed_furniture.has(sofa_unit), "the stored sofa leaves the placed list")
+
+	var gaming_chair: Node3D = flow._placed_furniture.get(_unit_for(flow, &"silla_gaming"))
+	_check_swivel(flow, gaming_chair)
+	var office_chair := _place(flow, &"silla", spawn + Vector3(2, 0, 2))
+	_check_swivel(flow, office_chair.get("model"))
+
+	var bed := _place(flow, &"cama_doble", spawn + Vector3(-3, 0, 3))
+	_check(not bed.is_empty(), "a bed can be placed")
+	var bed_target := _first_id(bed.get("model"), &"bed")
+	_check(bed_target != null, "the placed bed offers sleep")
+	if bed_target != null:
+		var bed_node := bed_target.get_parent() as Node3D
+		flow._player.global_position = bed_node.to_global(Vector3(1.1, 0.0, 0.0))
+		var day: int = flow.session.clock.get_day()
+		flow._on_interaction(&"bed", &"sleep", bed_target)
+		_check(flow.session.clock.get_day() == day + 1, "sleeping advances exactly one day")
+		_check(flow._player.is_sleeping(), "sleeping lowers the first-person camera")
+		_check(flow._fade.visible, "sleeping runs the fade animation")
+		_check(flow._player.is_lying(), "sleeping lays the first-person body on the mattress")
+		await create_timer(0.3).timeout
+		var lying: Vector3 = flow._player.global_position
+		_check(Vector2(lying.x - bed_node.global_position.x, lying.z - bed_node.global_position.z).length() < 1.5,
+			"the lying body stays over the bed footprint")
+		_check(flow._player.get_head_pitch() > 0.8, "the lying head turns up toward the ceiling")
+		flow._player.wake_up()
+		_check(not flow._player.is_lying(), "wake_up ends the lying state")
+		_check(not flow._player._body_shape.disabled, "waking restores the body collision")
+		_check(is_zero_approx(flow._player.get_head_pitch()), "waking restores the head pitch")
+
+	var tv := _place(flow, &"televisor", spawn + Vector3(6, 0, 3))
+	_check(not tv.is_empty(), "a TV can be placed")
+	var tv_panel: MeshInstance3D = flow._tv_surface
+	_check(is_instance_valid(tv_panel), "the placed TV is assigned to the WasteStation")
+	_check(tv_panel != null and not tv_panel.get_meta(&"default_waste_display", false),
+		"the assigned panel is the purchased TV, not the authored house one")
+	var tv_stand := tv["model"].find_child("ScreenStand", true, false) as MeshInstance3D
+	_check(tv_stand != null and tv_stand.visible, "a floor TV keeps its base")
+
+	var monitor := _place(flow, &"monitor", spawn + Vector3(9, 0, 3))
+	_check(not monitor.is_empty(), "a monitor can be placed")
+	_check(flow._tv_surface != tv_panel, "the newly placed monitor takes over the link")
+	flow._store_furniture(monitor["unit"])
+	var restored: MeshInstance3D = flow._tv_surface
+	_check(is_instance_valid(restored) and restored.get_meta(&"default_waste_display", false),
+		"storing the linked monitor restores the authored house TV")
+
+	flow._store_furniture(tv["unit"])
+	_check(not flow._inventory.is_placed_on_wall(tv["unit"]), "a stored TV forgets its wall flag")
+	# Mount the TV through the real preview: stand in the showroom, aim at the
+	# back wall and confirm. This exercises the wall ray, support and clearance.
+	var interior := flow._world.get_node(^"Ntronix/ntronix/Interior") as Node3D
+	flow._player.set_physics_process(false)
+	flow._player.global_position = interior.to_global(Vector3(0.0, 4.20, -2.5))
+	flow._player.global_rotation.y = 0.0
+	flow._player.set_input_enabled(true)
+	await physics_frame
+	flow._furniture_placement.start(tv["unit"], &"televisor")
+	_check(not _has_collision(flow._furniture_placement.preview),
+		"the TV placement preview carries no solid collider")
+	flow._furniture_placement._physics_process(0.0)
+	_check(flow._furniture_placement.is_wall_mounted(), "the TV preview snaps to the wall")
+	_check(flow._furniture_placement.valid, "the wall TV placement is valid, not inside the wall")
+	flow._furniture_placement.request_confirmation()
+	flow._furniture_placement._physics_process(0.0)
+	_check(flow._inventory.is_placed_on_wall(tv["unit"]), "a wall-mounted TV remembers the flag")
+	var wall_model: Node3D = flow._placed_furniture.get(tv["unit"])
+	var wall_stand := wall_model.find_child("ScreenStand", true, false) as MeshInstance3D
+	_check(wall_stand == null or not wall_stand.visible, "a wall-mounted TV hides its base")
+	flow._player.set_physics_process(true)
+
+	var starter_console: Node3D = flow._placed_furniture.get(_unit_for(flow, &"wastestation"))
+	var console_target := _first_id(starter_console, &"wastestation")
+	var available_consoles: int = flow._inventory.available_units(&"wastestation").size()
+	flow._on_hold_completed(&"wastestation", &"", console_target)
+	_check(flow._inventory.available_units(&"wastestation").size() == available_consoles + 1,
+		"holding E stores the starting console")
+	var console := _place(flow, &"wastestation", spawn + Vector3(0, 0, 6))
+	_check(not console.is_empty(), "the WasteStation can be placed")
+	_check(flow._inventory.is_product_placed(&"wastestation"), "the WasteStation is placed")
+	_check(flow._waste_console == null, "the authored TV-stand console steps aside when placed")
+	var console_model: Node3D = flow._placed_furniture.get(_unit_for(flow, &"wastestation"))
+	_check(console_model != null and _count_id(console_model, &"wastestation") == 1,
+		"the placed WasteStation is playable")
+
+	var sell_unit: int = flow._inventory.available_units(&"pouf")[0]
+	var before_sale: int = flow.economy.get_balance()
+	flow._sell_item(StringName(str(sell_unit)))
+	_check(flow._inventory.count_owned(&"pouf") == 0, "an unplaced furniture unit can be sold")
+	_check(flow.economy.get_balance() > before_sale, "selling furniture credits its resale value")
+
+	var saved_placed: Dictionary = flow._inventory.placed_furniture()
+	var copy := ShopInventory.new(flow.economy, flow._content.shop_catalog())
+	_check(copy.from_save(flow._inventory.to_save()), "the expanded inventory save round-trips")
+	_check(copy.placed_furniture().size() == saved_placed.size(),
+		"every placed furniture pose survives a save round-trip")
+	_check(copy.is_placed_on_wall(tv["unit"]), "the wall mount survives a save round-trip")
+
+	await _check_stairs(flow)
+
+	app.free()
+	await process_frame
+	await process_frame
+	if FileAccess.file_exists(_save_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(_save_path))
+	if _failures == 0:
+		print("PASS test_ntronix_furnishing: shop, placement, seats, sleep, screens and console.")
+		quit(0)
+		return
+	push_error("FAIL test_ntronix_furnishing: %d checks failed" % _failures)
+	quit(1)
+
+
+## The real controller climbs both flights: forward up the right flight, left
+## across the open landing (no central divider), then forward onto the deck.
+func _check_swivel(flow: Node, chair: Node3D) -> void:
+	var seat := _first_id(chair, &"sit")
+	_check(seat != null and seat.has_meta(&"seat_swivel"), "the chair exposes its swivel")
+	if seat == null or not seat.has_meta(&"seat_swivel"):
+		return
+	var pivot := seat.get_meta(&"seat_swivel") as Node3D
+	var before := pivot.rotation
+	flow._on_interaction(&"sit", &"sit", seat)
+	flow._player._rotate_view(Vector2(0.6, 0.2))
+	_check(pivot.rotation.is_equal_approx(before - Vector3.UP * 0.6), "chair follows seated yaw only")
+	flow._player.stand_up()
+	flow._player._rotate_view(Vector2(0.6, 0.0))
+	_check(pivot.rotation.is_equal_approx(before - Vector3.UP * 0.6), "standing yaw leaves the chair in place")
+
+
+func _check_stairs(flow: Node) -> void:
+	var interior := flow._world.get_node(^"Ntronix/ntronix/Interior") as Node3D
+	var player: FpsController = flow._player
+	player.global_position = interior.to_global(Vector3(5.1, 0.05, 1.15))
+	player.global_rotation.y = interior.global_rotation.y
+	for _i in 4:
+		await physics_frame
+	Input.action_press(&"move_forward", 1.0)
+	for _i in 78:
+		await physics_frame
+	var landing := interior.to_local(player.global_position)
+	_check(absf(landing.y - 2.10) < 0.12, "the player climbs the first Ntronix flight (y=%.2f)" % landing.y)
+	Input.action_release(&"move_forward")
+	Input.action_press(&"move_left", 1.0)
+	for _i in 24:
+		await physics_frame
+	Input.action_release(&"move_left")
+	var crossed := interior.to_local(player.global_position)
+	_check(crossed.x > 3.0 and crossed.x < 3.8, "the landing reaches the second flight (x=%.2f)" % crossed.x)
+	player.global_rotation.y += PI
+	Input.action_press(&"move_forward", 1.0)
+	for _i in 100:
+		await physics_frame
+	Input.action_release(&"move_forward")
+	var top := interior.to_local(player.global_position)
+	_check(absf(top.y - 4.20) < 0.12, "the second flight reaches the showroom (y=%.2f)" % top.y)
+	_check(top.z > 0.8, "the stairs open onto the second floor deck (z=%.2f)" % top.z)
+
+
+func _place(flow: Node, id: StringName, at: Vector3) -> Dictionary:
+	var units: Array[int] = flow._inventory.available_units(id)
+	if units.is_empty():
+		return {}
+	var unit := units[0]
+	flow._confirm_furniture(unit, Transform3D(Basis.IDENTITY, at))
+	return {"unit": unit, "model": flow._placed_furniture.get(unit)}
+
+
+func _unit_for(flow: Node, id: StringName) -> int:
+	for unit: int in flow._placed_furniture:
+		if flow._inventory.item_product(unit) == id:
+			return unit
+	return 0
+
+
+func _find_target(world: Node, id: StringName) -> WorldInteractable:
+	for target: WorldInteractable in world.find_children("*", "WorldInteractable", true, false):
+		if target.interactable_id == id:
+			return target
+	return null
+
+
+func _price_label(world: Node, product: StringName) -> Label3D:
+	for target: WorldInteractable in world.find_children("*", "WorldInteractable", true, false):
+		if target.is_in_group(&"playtest_shop_product") and target.get_meta(&"product_id", &"") == product:
+			return target.get_node_or_null(^"Price") as Label3D
+	return null
+
+
+func _first_id(node: Node, id: StringName) -> WorldInteractable:
+	if node == null:
+		return null
+	for target: WorldInteractable in node.find_children("*", "WorldInteractable", true, false):
+		if target.interactable_id == id:
+			return target
+	return null
+
+
+func _count_id(node: Node, id: StringName) -> int:
+	if node == null:
+		return 0
+	var count := 0
+	for target: WorldInteractable in node.find_children("*", "WorldInteractable", true, false):
+		if target.interactable_id == id:
+			count += 1
+	return count
+
+
+func _has_collision(node: Node) -> bool:
+	if node is CollisionObject3D or node is CollisionShape3D:
+		return true
+	for child in node.get_children():
+		if _has_collision(child):
+			return true
+	return false
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		push_error("FAIL test_ntronix_furnishing: %s" % message)
