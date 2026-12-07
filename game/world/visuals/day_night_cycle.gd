@@ -73,6 +73,18 @@ const DAY_EXPOSURE: float = 0.86
 const NIGHT_FOG_DENSITY: float = 0.0026
 const DAY_FOG_DENSITY: float = 0.001
 
+## Shadow bias grows and shadow opacity fades as a light nears the horizon. At
+## grazing angles the depth slope across a texel explodes, so a fixed bias gives
+## acne and long stripes on one side and peter-panning on the other; hiding part
+## of the shadow there is cheaper than a bias that is right at every elevation.
+const SHADOW_BIAS_HIGH: float = 0.1
+const SHADOW_BIAS_GRAZING: float = 0.35
+const GRAZING_FADE_START: float = 0.03
+const GRAZING_FADE_END: float = 0.30
+const GRAZING_MIN_OPACITY_SCALE: float = 0.3
+const SUN_SHADOW_OPACITY: float = 0.9
+const MOON_SHADOW_OPACITY: float = 0.55
+
 const UP_FALLBACK: Vector3 = Vector3.BACK
 
 @export_range(0.0, 24.0, 0.25) var initial_hour: float = DEFAULT_HOUR
@@ -233,6 +245,7 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true) ->
 		_sun.visible = sun_energy > 0.005
 		if apply_lights:
 			_aim_light(_sun, sun_direction)
+		_apply_grazing_shadow(_sun, elevation, SUN_SHADOW_OPACITY)
 		_sun.light_color = sun_color
 		_sun.light_energy = maxf(sun_energy, MIN_SUN_ENERGY)
 
@@ -240,6 +253,7 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true) ->
 		_moon.visible = moon_energy > 0.01
 		if apply_lights:
 			_aim_light(_moon, moon_direction)
+		_apply_grazing_shadow(_moon, -elevation, MOON_SHADOW_OPACITY)
 		_moon.light_color = MOON_LIGHT_COLOR
 		_moon.light_energy = moon_energy
 
@@ -270,6 +284,14 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true) ->
 func _aim_light(light: DirectionalLight3D, direction: Vector3) -> void:
 	var up := Vector3.UP if absf(direction.dot(Vector3.UP)) < 0.99 else UP_FALLBACK
 	light.look_at(light.global_position - direction, up)
+
+
+## Scales bias and opacity of [param light] by how close it is to the horizon.
+## [param light_elevation] is the sine of the light's elevation angle.
+func _apply_grazing_shadow(light: DirectionalLight3D, light_elevation: float, base_opacity: float) -> void:
+	var high := smoothstep(GRAZING_FADE_START, GRAZING_FADE_END, light_elevation)
+	light.shadow_bias = lerpf(SHADOW_BIAS_GRAZING, SHADOW_BIAS_HIGH, high)
+	light.shadow_opacity = base_opacity * lerpf(GRAZING_MIN_OPACITY_SCALE, 1.0, high)
 
 
 ## Applies [member shadow_max_distance] to both directional lights. Safe before

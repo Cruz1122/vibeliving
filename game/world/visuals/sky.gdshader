@@ -44,26 +44,28 @@ vec3 hash32(vec2 p) {
 }
 
 // Two star layers: many faint dots and a sparse set of brighter ones.
+// Cells are cut in 3D from the unit direction instead of an equirectangular
+// (atan, asin) map: that map pinches every cell to a sliver near the zenith,
+// which is the part of the sky the player sees most. A star sits at a random
+// point inside its cell, kept far enough from the faces that a single cell
+// lookup never clips it.
+float star_layer(vec3 dir, float cells, float radius, float threshold, float seed) {
+	vec3 p = dir * cells;
+	vec3 cell = floor(p);
+	vec3 h = hash32(cell.xy + cell.z * 17.13 + seed);
+	vec3 center = cell + 0.5 + (h - 0.5) * 0.3;
+	float present = step(threshold, hash12(cell.yz + cell.x * 11.7 + seed));
+	return (1.0 - smoothstep(0.0, radius, length(p - center))) * present;
+}
+
 void add_stars(inout vec3 color, vec3 dir) {
 	float sky_mask = smoothstep(0.0, 0.12, dir.y);
 	if (sky_mask <= 0.0) {
 		return;
 	}
 	vec3 star_tint = vec3(0.82, 0.88, 1.0);
-	vec2 sky_uv = vec2(atan(dir.z, dir.x) * 0.15915494, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989);
-
-	vec2 uv_a = sky_uv * 240.0;
-	vec2 cell_a = floor(uv_a);
-	vec2 offset_a = hash32(cell_a).xy - 0.5;
-	vec2 local_a = fract(uv_a) - 0.5 - offset_a * 0.62;
-	float star_a = (1.0 - smoothstep(0.0, 0.11, length(local_a))) * step(0.984, hash12(cell_a + 7.31));
-
-	vec2 uv_b = sky_uv * 96.0;
-	vec2 cell_b = floor(uv_b);
-	vec2 offset_b = hash32(cell_b + 13.7).xy - 0.5;
-	vec2 local_b = fract(uv_b) - 0.5 - offset_b * 0.55;
-	float star_b = (1.0 - smoothstep(0.0, 0.07, length(local_b))) * step(0.991, hash12(cell_b + 19.7));
-
+	float star_a = star_layer(dir, 140.0, 0.30, 0.985, 7.31);
+	float star_b = star_layer(dir, 70.0, 0.30, 0.992, 19.7);
 	color += star_tint * (star_a + star_b * 1.6) * star_energy * sky_mask;
 }
 
@@ -84,32 +86,37 @@ void sky() {
 	// Dawn and dusk: a warm band low on the sun side of the horizon.
 	color += twilight_color * (twilight_energy * horizon_band * pow(sun_dot, 2.0));
 
-	if (star_energy > 0.001) {
-		add_stars(color, dir);
-	}
+	// Stars, sun and moon are sub-pixel detail. The 32 px radiance cubemap that
+	// feeds reflections would smear them into bright blocks, so only the
+	// full-resolution background draws them.
+	if (!AT_CUBEMAP_PASS) {
+		if (star_energy > 0.001) {
+			add_stars(color, dir);
+		}
 
-	// Sun disk plus a tight halo. It disappears once the sun is below the
-	// horizon so the night sky does not keep a bright dot. The dot-product test
-	// keeps the expensive pow() off the rest of the sky.
-	if (sun_energy > 0.001 && sun_dir.y > -0.12 && sun_dot > 0.85) {
-		float disk = smoothstep(0.99972, 0.99993, sun_dot);
-		float halo = pow(sun_dot, 420.0);
-		color += sun_color * (disk * 7.0 + halo * 0.55) * sun_energy;
-	}
+		// Sun disk plus a tight halo. It disappears once the sun is below the
+		// horizon so the night sky does not keep a bright dot. The dot-product test
+		// keeps the expensive pow() off the rest of the sky.
+		if (sun_energy > 0.001 && sun_dir.y > -0.12 && sun_dot > 0.85) {
+			float disk = smoothstep(0.99972, 0.99993, sun_dot);
+			float halo = pow(sun_dot, 420.0);
+			color += sun_color * (disk * 7.0 + halo * 0.55) * sun_energy;
+		}
 
-	// Moon disk. The phase shadow is a second offset disk, so the moon reads as
-	// a crescent instead of a flat white circle.
-	if (moon_energy > 0.001 && moon_direction.y > -0.2) {
-		vec3 moon_dir = normalize(moon_direction);
-		float moon_dot = clamp(dot(dir, moon_dir), 0.0, 1.0);
-		float disk = smoothstep(0.99962, 0.99994, moon_dot);
-		if (disk > 0.0) {
-			vec3 moon_right = normalize(cross(vec3(0.0, 1.0, 0.0), moon_dir));
-			vec3 moon_up = cross(moon_dir, moon_right);
-			vec2 local = vec2(dot(dir, moon_right), dot(dir, moon_up)) / 0.014;
-			float lit = smoothstep(0.2, 1.15, length(local - vec2(moon_phase * 1.5 - 0.75, 0.0)));
-			vec3 lunar = moon_color * mix(0.18, 1.0, lit);
-			color += lunar * (disk * 4.0 * moon_energy);
+		// Moon disk. The phase shadow is a second offset disk, so the moon reads as
+		// a crescent instead of a flat white circle.
+		if (moon_energy > 0.001 && moon_direction.y > -0.2) {
+			vec3 moon_dir = normalize(moon_direction);
+			float moon_dot = clamp(dot(dir, moon_dir), 0.0, 1.0);
+			float disk = smoothstep(0.99962, 0.99994, moon_dot);
+			if (disk > 0.0) {
+				vec3 moon_right = normalize(cross(vec3(0.0, 1.0, 0.0), moon_dir));
+				vec3 moon_up = cross(moon_dir, moon_right);
+				vec2 local = vec2(dot(dir, moon_right), dot(dir, moon_up)) / 0.014;
+				float lit = smoothstep(0.2, 1.15, length(local - vec2(moon_phase * 1.5 - 0.75, 0.0)));
+				vec3 lunar = moon_color * mix(0.18, 1.0, lit);
+				color += lunar * (disk * 4.0 * moon_energy);
+			}
 		}
 	}
 

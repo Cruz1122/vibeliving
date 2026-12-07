@@ -76,6 +76,7 @@ func _run() -> void:
 	_check_shadow_distance(cycle, sun, moon, profile)
 	_check_phase_contrast(cycle, sun, moon, environment, sky_material)
 	_check_continuous_motion(cycle, sun, moon, sky_material)
+	_check_shadow_quality(cycle, sun, moon, sky_material)
 	_check_clock_binding(cycle, sun, profile)
 	_check_sunrise_transition(cycle, sun)
 
@@ -98,6 +99,40 @@ func _check_structure(cycle: DayNightCycle, sun: DirectionalLight3D, moon: Direc
 	_assert(is_equal_approx(moon.directional_shadow_max_distance, cycle.shadow_max_distance),
 		"the moon follows the profile shadow range")
 	_assert(sun.directional_shadow_max_distance >= 80.0, "the default shadow range reaches 80 m")
+
+
+## Regression for shadow artifacts: a fixed 0.04 bias caused acne, splits had
+## visible seams, and grazing sun angles striped the ground.
+func _check_shadow_quality(
+	cycle: DayNightCycle,
+	sun: DirectionalLight3D,
+	moon: DirectionalLight3D,
+	sky_material: ShaderMaterial
+) -> void:
+	_assert(sun.directional_shadow_blend_splits and moon.directional_shadow_blend_splits,
+		"shadow splits blend so the cascade seam is not visible")
+	var min_horizontal := 1.0
+	var finite := true
+	for step in range(0, 97):
+		var hour := step * 0.25
+		cycle.set_time_of_day(hour)
+		var sun_dir: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+		var moon_dir: Vector3 = sky_material.get_shader_parameter(&"moon_direction")
+		finite = finite and sun_dir.is_finite() and moon_dir.is_finite()
+		# The shader builds the moon basis from cross(UP, moon_dir); it must never
+		# collapse to a zero vector (NaN after normalize).
+		min_horizontal = minf(min_horizontal, Vector2(moon_dir.x, moon_dir.z).length())
+		finite = finite and sun.shadow_bias >= 0.1 and sun.shadow_bias <= 0.4
+		finite = finite and moon.shadow_bias >= 0.1 and moon.shadow_bias <= 0.4
+	_assert(finite, "sky directions are finite and shadow bias stays in 0.1-0.4 all day")
+	_assert(min_horizontal > 0.1, "the moon basis never degenerates at the zenith")
+	cycle.set_time_of_day(12.0)
+	var noon_bias := sun.shadow_bias
+	var noon_opacity := sun.shadow_opacity
+	cycle.set_time_of_day(6.25)
+	_assert(sun.shadow_bias > noon_bias, "a grazing sun raises the shadow bias")
+	_assert(sun.shadow_opacity < noon_opacity, "a grazing sun fades the shadow")
+	cycle.set_time_of_day(12.0)
 
 
 func _check_local_resources() -> void:

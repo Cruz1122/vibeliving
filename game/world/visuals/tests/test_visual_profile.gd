@@ -43,6 +43,12 @@ func _check_profile() -> void:
 		_assert(sun.shadow_enabled, "the sun casts real shadows")
 		_assert(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 			"the sun uses two shadow splits instead of four")
+		_assert(sun.shadow_bias >= 0.08, "the sun bias is high enough to avoid shadow acne")
+		_assert(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size")) >= 4096,
+			"the directional shadow atlas is at least 4096")
+		var sky_code := (load("res://game/world/visuals/sky.gdshader") as Shader).code
+		_assert(not sky_code.contains("atan("), "stars use no pole-pinching equirectangular map")
+		_assert(sky_code.contains("AT_CUBEMAP_PASS"), "sub-pixel sky detail stays out of the radiance cubemap")
 		_assert(sun.directional_shadow_max_distance >= 80.0, "the shadow range reaches at least 80 m")
 		_assert(sun.directional_shadow_max_distance <= 160.0, "the shadow range stays bounded")
 		_assert(sun.light_energy > 1.0, "the sun is strong enough to read")
