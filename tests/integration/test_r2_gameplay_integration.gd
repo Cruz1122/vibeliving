@@ -24,6 +24,8 @@ func _run() -> void:
 	var title: Control = ui.get_node("TitleMenu")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
+	# The R4 pass puts «Crea tu personaje» before the intro; confirming it starts the run.
+	(ui.get_node("CharacterCreator") as Control).confirm()
 	var intro: Control = ui.get_node("IntroCinematic")
 	intro.cinematic_finished.emit(&"intro_resignation")
 	await process_frame
