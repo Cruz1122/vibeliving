@@ -264,7 +264,18 @@ func _generate_forest_mesh() -> ArrayMesh:
 	return mesh
 
 
-func _append_tree(surface: SurfaceTool, variant: int, origin: Vector3, scale: float, yaw: float) -> void:
+## Public entry to the forest's tree styles (0 pine, 1 round, 2 bush, 3 dead), shared with
+## the meadow forest so both read as one woodland.
+static func append_tree(surface: SurfaceTool, variant: int, origin: Vector3, scale: float, yaw: float) -> void:
+	_append_tree(surface, variant, origin, scale, yaw)
+
+
+## Material the tree meshes expect: the canyon ground shader reads tree colours from vertex alpha 0.
+static func create_forest_material() -> ShaderMaterial:
+	return _ground_material()
+
+
+static func _append_tree(surface: SurfaceTool, variant: int, origin: Vector3, scale: float, yaw: float) -> void:
 	var transform := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale), origin)
 	match variant:
 		0:
@@ -288,7 +299,7 @@ func _append_tree(surface: SurfaceTool, variant: int, origin: Vector3, scale: fl
 			_append_limb(surface, transform, Vector3(0.0, 2.15, 0.0), Vector3(0.56, 2.92, -0.08), 0.085, BARK_DARK)
 
 
-func _append_limb(
+static func _append_limb(
 	surface: SurfaceTool,
 	transform: Transform3D,
 	start: Vector3,
@@ -316,7 +327,7 @@ func _append_limb(
 		_append_tree_triangle(surface, transform, bottom_a, top_b, top_a, color.lightened(0.06))
 
 
-func _append_cone(
+static func _append_cone(
 	surface: SurfaceTool,
 	transform: Transform3D,
 	base_y: float,
@@ -334,7 +345,7 @@ func _append_cone(
 		_append_tree_triangle(surface, transform, a, b, apex, color.lightened(0.04 * float(side % 3)))
 
 
-func _append_octahedron(
+static func _append_octahedron(
 	surface: SurfaceTool,
 	transform: Transform3D,
 	center: Vector3,
@@ -357,7 +368,7 @@ func _append_octahedron(
 		_append_tree_triangle(surface, transform, bottom, ring[next], ring[side], color.lightened(0.08))
 
 
-func _append_tree_triangle(
+static func _append_tree_triangle(
 	surface: SurfaceTool,
 	transform: Transform3D,
 	a: Vector3,
@@ -382,7 +393,7 @@ func _append_tree_triangle(
 		surface.add_vertex(point)
 
 
-func _ground_material() -> ShaderMaterial:
+static func _ground_material() -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = GROUND_SHADER
 	material.set_shader_parameter(&"deep_color", Color(0.08, 0.25, 0.06))
