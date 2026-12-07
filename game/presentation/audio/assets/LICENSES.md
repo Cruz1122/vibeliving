@@ -1,61 +1,93 @@
 # Licencias de los recursos de `audio/assets/`
 
-Todos los sonidos de esta carpeta son **propios del proyecto**: los sintetiza por código
-`../assets_src/make_sounds.py` (Python estándar, sin dependencias) con osciladores, ruido
-filtrado y envolventes, y una semilla fija por archivo. **No se usó ninguna muestra de
-terceros, ninguna biblioteca de sonidos ni ningún generador de audio con IA.** Encaja en la
-política de R5 del registro de #150 (§4.1: «efectos sintetizados localmente… o scripts de
-síntesis propios (sin muestras de terceros)»).
+Esta carpeta tiene dos orígenes:
 
-Regenerar: `python game/presentation/audio/assets_src/make_sounds.py`.
+1. **Sonidos propios generados por código.** La mayoría de los SFX, los ambientes, la
+   música y las voces los sintetiza `../assets_src/make_sounds.py` (Python estándar, sin
+   dependencias) con osciladores, ruido filtrado y envolventes, y una semilla fija por
+   archivo. Encaja en la política de R5 del registro de #150 (§4.1: «efectos sintetizados
+   localmente… o scripts de síntesis propios»).
+2. **SFX y ambientes CC0 vendorizados el 2026-12-07.** Seis SFX (`door`, `miss`,
+   `saw_victory`, `sit`, `step_1..4` y `ui_error`) y los nueve ambientes se sustituyeron por
+   grabaciones bajo **CC0 1.0**, que no exige atribución. Se registran aquí y en el registro
+   de #150 para trazabilidad. El script **no** genera estos archivos; sus sumas SHA-256
+   quedan fijas en `checksums.sha256` y el generador no las recalcula.
+
+Regenerar los sonidos propios: `python game/presentation/audio/assets_src/make_sounds.py`.
 Comprobar que el script da los mismos bytes: `python game/presentation/audio/assets_src/make_sounds.py --check`.
-Las sumas SHA-256 de cada archivo están en `../assets_src/checksums.sha256`.
 
 **Nota (como en `sawing/assets/LICENSES.md`):** el script lo escribió un asistente de IA
-(Claude Code) bajo dirección de R4. El audio no sale de ningún modelo generativo: cada
-muestra es el resultado determinista de fórmulas escritas en el script. Si el equipo decide
-que esto también cuenta como «recurso generado con IA», anotarlo aquí y en el registro.
+(Claude Code) bajo dirección de R4. El audio generado no sale de ningún modelo generativo:
+cada muestra es el resultado determinista de fórmulas escritas en el script. Los SFX
+vendorizados son grabaciones de Kenney, no audio generado con IA.
 
-Formato: WAV PCM de 16 bits, mono, 22 050 Hz. Godot los importa con compresión QOA.
+Formato: WAV PCM de 16 bits, mono. Los generados, 22 050 Hz; los SFX vendorizados, 44 100 Hz;
+los ambientes vendorizados, 22 050 Hz. Godot los importa con compresión QOA.
 
-**Parodias de apps:** los sonidos de las apps del celular (Crews = Teams, Mensajes = WhatsApp, LinkedOut = LinkedIn, ScrollTok = TikTok) evocan el tipo de sonido de la app real (ritmo, contorno, timbre y duración) pero se sintetizan desde cero con intervalo y tiempos propios: no se grabó, descargó ni transcribió nota a nota ningún sonido de la app real. Stopify (Spotify) no tiene sonido propio: Spotify no tiene un sonido de interfaz característico que parodiar, y en Stopify suenan las canciones de la app.
+**Parodias de apps:** Crews (Teams), Mensajes (WhatsApp) y LinkedOut (LinkedIn) evocan el
+tipo de sonido de la app real pero se sintetizan desde cero con intervalo y tiempos propios.
+ScrollTok (TikTok) no tiene sonido propio: cambiar de clip es solo visual. Stopify (Spotify)
+tampoco tiene sonido propio: en Stopify suenan las canciones de la app.
+
+## SFX vendorizados (CC0 1.0)
+
+| Archivo | Qué es | Origen | Pack / fuente | Licencia |
+|---|---|---|---|---|
+| `sfx/door.wav` | Puerta que se abre | `doorOpen_1.ogg` | Kenney RPG Audio | CC0 1.0 |
+| `sfx/sit.wav` | Sentarse: chirrido + golpe de madera | `creak1.ogg` + `impactPlank_medium_000.ogg` | Kenney RPG Audio + Impact Sounds | CC0 1.0 |
+| `sfx/step_1.wav` … `step_4.wav` | Pasos en madera | `footstep_wood_000.ogg` … `003.ogg` | Kenney Impact Sounds | CC0 1.0 |
+| `sfx/miss.wav` | Fallo de vibecoding | `error_003.ogg` | Kenney Interface Sounds | CC0 1.0 |
+| `sfx/ui_error.wav` | Aviso de acción rechazada | `error_007.ogg` | Kenney Interface Sounds | CC0 1.0 |
+| `sfx/saw_victory.wav` | El Aserrador: reunión ganada | `brass-fanfare-stinger.wav` | Free SFX Library → soundkit | CC0 1.0 |
+
+Fuentes: <https://kenney.nl/assets/rpg-audio>, <https://kenney.nl/assets/impact-sounds>,
+<https://kenney.nl/assets/interface-sounds> y
+<https://github.com/Robj1925/free-sfx-library> (`soundkit`). Los archivos se descargaron el
+2026-12-07 y se procesaron con ffmpeg: mono 44 100 Hz, PCM 16 bits, recorte, fundidos de
+2–150 ms y normalización a 0.85 de pico. `sit.wav` mezcla el chirrido (`creak1`) con el golpe
+(`impactPlank_medium_000`). Ninguna fuente exige atribución; el crédito es cortesía.
 
 ## Efectos (#185, #25) · bus `SFX` (la notificación va por `Crews`, que envía a `SFX`)
 
 | Archivo | Qué es | Origen | Script | Fecha | Licencia |
 |---|---|---|---|---|---|
 | `sfx/ui_click.wav` | Clic de botón de interfaz | Sintetizado por script propio | `make_sounds.py` (`sfx_ui_click`) | 2026-12-02 | Del proyecto |
-| `sfx/ui_error.wav` | Aviso corto de acción rechazada | Sintetizado por script propio | `make_sounds.py` (`sfx_ui_error`) | 2026-12-02 | Del proyecto |
+| `sfx/ui_error.wav` | Aviso corto de acción rechazada | Kenney `error_007.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
 | `sfx/purchase.wav` | Compra (caja registradora) | Sintetizado por script propio | `make_sounds.py` (`sfx_purchase`) | 2026-12-02 | Del proyecto |
 | `sfx/notification.wav` | Aviso de Crews: parodia del aviso de chat de Teams (dos notas suaves de marimba que suben una cuarta, ~0,6 s) | Sintetizado por script propio | `make_sounds.py` (`sfx_notification`) | 2026-12-02 | Del proyecto |
 | `sfx/message_sent.wav` | Mensajes, mensaje enviado: parodia del envío de WhatsApp (soplo de aire que sube y un «pop» suave, 0,2 s; síntesis propia) | Sintetizado por script propio | `make_sounds.py` (`sfx_message_sent`) | 2026-12-03 | Del proyecto |
 | `sfx/message_received.wav` | Mensajes, mensaje recibido en el chat abierto: parodia del tono de WhatsApp (dos «blups» de burbuja, el segundo más agudo, 0,3 s; síntesis propia) | Sintetizado por script propio | `make_sounds.py` (`sfx_message_received`) | 2026-12-03 | Del proyecto |
 | `sfx/linkedout_notification.wav` | Aviso de LinkedOut: parodia del aviso de LinkedIn (campanita suave y redonda de dos notas, 0,5 s; síntesis propia) | Sintetizado por script propio | `make_sounds.py` (`sfx_linkedout_notification`) | 2026-12-03 | Del proyecto |
-| `sfx/scrolltok_swipe.wav` | ScrollTok, cambio de clip: parodia del deslizar de TikTok (barrido de ruido muy corto que acaba en un «pop», 0,13 s; síntesis propia) | Sintetizado por script propio | `make_sounds.py` (`sfx_scrolltok_swipe`) | 2026-12-03 | Del proyecto |
 | `sfx/hit.wav` | Acierto de vibecoding | Sintetizado por script propio | `make_sounds.py` (`sfx_hit`) | 2026-12-02 | Del proyecto |
-| `sfx/miss.wav` | Fallo de vibecoding | Sintetizado por script propio | `make_sounds.py` (`sfx_miss`) | 2026-12-02 | Del proyecto |
+| `sfx/miss.wav` | Fallo de vibecoding | Kenney `error_003.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
 | `sfx/button_press.wav` | El avatar pulsa el botón (Enter) | Sintetizado por script propio | `make_sounds.py` (`sfx_button_press`) | 2026-12-02 | Del proyecto |
-| `sfx/step_1.wav`, `sfx/step_2.wav`, `sfx/step_3.wav`, `sfx/step_4.wav` | Pasos (cuatro variantes en rotación) | Sintetizado por script propio | `make_sounds.py` (`sfx_step`) | 2026-12-02 | Del proyecto |
+| `sfx/step_1.wav`, `sfx/step_2.wav`, `sfx/step_3.wav`, `sfx/step_4.wav` | Pasos de madera (cuatro variantes en rotación) | Kenney `footstep_wood_000..003.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
 | `sfx/use_object.wav` | Usar un objeto | Sintetizado por script propio | `make_sounds.py` (`sfx_use_object`) | 2026-12-02 | Del proyecto |
-| `sfx/sit.wav` | Sentarse | Sintetizado por script propio | `make_sounds.py` (`sfx_sit`) | 2026-12-02 | Del proyecto |
+| `sfx/sit.wav` | Sentarse: chirrido de silla + golpe de madera | Kenney `creak1.ogg` + `impactPlank_medium_000.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
 | `sfx/saw_cut.wav` | El Aserrador: acierto (corte) | Sintetizado por script propio | `make_sounds.py` (`sfx_saw_cut`) | 2026-12-02 | Del proyecto |
 | `sfx/saw_jam.wav` | El Aserrador: fallo (sierra trabada) | Sintetizado por script propio | `make_sounds.py` (`sfx_saw_jam`) | 2026-12-02 | Del proyecto |
-| `sfx/saw_victory.wav` | El Aserrador: reunión ganada | Sintetizado por script propio | `make_sounds.py` (`sfx_saw_victory`) | 2026-12-02 | Del proyecto |
+| `sfx/saw_victory.wav` | El Aserrador: reunión ganada | Free SFX Library `soundkit/brass-fanfare-stinger.wav` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
 | `sfx/saw_defeat.wav` | El Aserrador: reunión perdida | Sintetizado por script propio | `make_sounds.py` (`sfx_saw_defeat`) | 2026-12-02 | Del proyecto |
-| `sfx/door.wav` | Puerta que se abre (#186) | Sintetizado por script propio | `make_sounds.py` (`sfx_door`) | 2026-12-02 | Del proyecto |
+| `sfx/door.wav` | Puerta que se abre (#186) | Kenney `doorOpen_1.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
 
-## Ambiente (#186) · bus `Ambience` · bucles de 8 s con bloque `smpl`
+## Ambiente (#186) · bus `Ambience` · bucles con bloque `smpl`
 
-| Archivo | Qué es | Origen | Script | Fecha | Licencia |
-|---|---|---|---|---|---|
-| `ambience/amb_home.wav` | Casa: nevera y reloj | Sintetizado por script propio | `make_sounds.py` (`amb_home`) | 2026-12-02 | Del proyecto |
-| `ambience/amb_street.wav` | Calle: tráfico lejano y pájaros | Sintetizado por script propio | `make_sounds.py` (`amb_street`) | 2026-12-02 | Del proyecto |
-| `ambience/amb_office.wav` | Oficina: aire acondicionado y luces | Sintetizado por script propio | `make_sounds.py` (`amb_office`) | 2026-12-02 | Del proyecto |
-| `ambience/amb_keys_a.wav`, `ambience/amb_keys_b.wav` | Teclados (dos capas según empleados) | Sintetizado por script propio | `make_sounds.py` (`amb_keys`) | 2026-12-02 | Del proyecto |
-| `ambience/amb_fan.wav` | Computadores: ventiladores | Sintetizado por script propio | `make_sounds.py` (`amb_fan`) | 2026-12-02 | Del proyecto |
-| `ambience/amb_corporate.wav` | Enterprise: teléfono, impresora, murmullo | Sintetizado por script propio | `make_sounds.py` (`amb_corporate`) | 2026-12-02 | Del proyecto |
-| `ambience/amb_shop.wav` | D2 y Ntronix: neveras y lector de caja | Sintetizado por script propio | `make_sounds.py` (`amb_shop`) | 2026-12-02 | Del proyecto |
-| `ambience/amb_ending.wav` | Desenlace: el mostrador vacío de noche | Sintetizado por script propio | `make_sounds.py` (`amb_ending`) | 2026-12-02 | Del proyecto |
+Los nueve ambientes son grabaciones **CC0 1.0** de
+[Free SFX Library](https://github.com/Robj1925/free-sfx-library), normalizadas a 0.7 de pico,
+mono 22 050 Hz, con recorte y crossfade de 0.4–0.75 s para que el bucle no tenga costura. Se
+mezclan bajos (≈ −31 a −37 dBFS efectivos) para que no compitan con la música ni con los SFX.
+El cruce de 50 ms de cada archivo se verifica en `test_audio_ambience_music.gd`.
+
+| Archivo | Qué es | Origen (Free SFX Library) | Licencia |
+|---|---|---|---|
+| `ambience/amb_home.wav` | Casa: room tone de apartamento | `barty-motion-graphics/ambience/fs-426767-apartment-room-tone-wav.ogg` | CC0 1.0 |
+| `ambience/amb_street.wav` | Calle: ambiente urbano | `redeclipse-ambience/city_15.ogg` | CC0 1.0 |
+| `ambience/amb_office.wav` | Oficina: room tone | `barty-motion-graphics/ambience/fs-329533-room-tone-in-an-apartment-livi.ogg` | CC0 1.0 |
+| `ambience/amb_keys_a.wav`, `ambience/amb_keys_b.wav` | Teclados: dos capas de typing | `lavender-cc0-sounds/bb - Keyboard Sounds (Mar 2021)/Keyboard - Typing 2.wav` y `…/Keyboard - Typing Lots of Swears.wav` | CC0 1.0 |
+| `ambience/amb_fan.wav` | Computadores: ventilador | `lavender-cc0-sounds/bb - Fans and Drones (Jul 2021)/Computer Fan.wav` | CC0 1.0 |
+| `ambience/amb_corporate.wav` | Enterprise: aire acondicionado | `lavender-cc0-sounds/bb - Fans and Drones (Jul 2021)/Air Vent.wav` | CC0 1.0 |
+| `ambience/amb_shop.wav` | D2 y Ntronix: nevera | `lavender-cc0-sounds/bb - Fans and Drones (Jul 2021)/Refridgerator.wav` | CC0 1.0 |
+| `ambience/amb_ending.wav` | Desenlace: ambiente inquietante | `redeclipse-ambience/eerie_ambience.ogg` | CC0 1.0 |
 
 ## Música (#186) · bus `Music`
 

@@ -1,7 +1,8 @@
 extends RefCounted
 ## What sounds exist and where they go. Data only, no playback.
 ##   const AudioCatalog = preload("res://game/presentation/audio/scripts/audio_catalog.gd")
-## Every file is synthesized by assets_src/make_sounds.py (see assets/LICENSES.md).
+## Most files are synthesized by assets_src/make_sounds.py; the vendored CC0 sounds
+## (door, miss, sit, step and ui_error) are documented in assets/LICENSES.md.
 
 const ASSETS_DIR := "res://game/presentation/audio/assets/"
 
@@ -18,18 +19,17 @@ const CUES: Dictionary[StringName, Dictionary] = {
 	&"message_sent": {"files": ["sfx/message_sent.wav"], "bus": &"SFX", "gain_db": -2.0, "group": "Apps del celular", "label": "Mensaje enviado"},
 	&"message_received": {"files": ["sfx/message_received.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "Apps del celular", "label": "Mensaje recibido"},
 	&"linkedout_notification": {"files": ["sfx/linkedout_notification.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "Apps del celular", "label": "Aviso de LinkedOut"},
-	&"scrolltok_swipe": {"files": ["sfx/scrolltok_swipe.wav"], "bus": &"SFX", "gain_db": 0.0, "group": "Apps del celular", "label": "Clip de ScrollTok"},
 	&"hit": {"files": ["sfx/hit.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "Vibecoding", "label": "Acierto"},
-	&"miss": {"files": ["sfx/miss.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "Vibecoding", "label": "Fallo"},
+	&"miss": {"files": ["sfx/miss.wav"], "bus": &"SFX", "gain_db": 0.0, "group": "Vibecoding", "label": "Fallo"},
 	&"button_press": {"files": ["sfx/button_press.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Avatar", "label": "Pulsar el botón"},
-	&"step": {"files": ["sfx/step_1.wav", "sfx/step_2.wav", "sfx/step_3.wav", "sfx/step_4.wav"], "bus": &"SFX", "gain_db": -8.0, "group": "Avatar", "label": "Paso"},
+	&"step": {"files": ["sfx/step_1.wav", "sfx/step_2.wav", "sfx/step_3.wav", "sfx/step_4.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Avatar", "label": "Paso"},
 	&"use_object": {"files": ["sfx/use_object.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Avatar", "label": "Usar objeto"},
-	&"sit": {"files": ["sfx/sit.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Avatar", "label": "Sentarse"},
+	&"sit": {"files": ["sfx/sit.wav"], "bus": &"SFX", "gain_db": -1.8, "group": "Avatar", "label": "Sentarse"},
 	&"saw_cut": {"files": ["sfx/saw_cut.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "El Aserrador", "label": "Acierto: corte"},
 	&"saw_jam": {"files": ["sfx/saw_jam.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "El Aserrador", "label": "Fallo: sierra trabada"},
-	&"saw_victory": {"files": ["sfx/saw_victory.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "El Aserrador", "label": "Reunión ganada"},
+	&"saw_victory": {"files": ["sfx/saw_victory.wav"], "bus": &"SFX", "gain_db": -0.5, "group": "El Aserrador", "label": "Reunión ganada"},
 	&"saw_defeat": {"files": ["sfx/saw_defeat.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "El Aserrador", "label": "Reunión perdida"},
-	&"door": {"files": ["sfx/door.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Avatar", "label": "Puerta"},
+	&"door": {"files": ["sfx/door.wav"], "bus": &"SFX", "gain_db": -2.5, "group": "Avatar", "label": "Puerta"},
 }
 
 ## Groups in the order the playground shows them.
@@ -51,15 +51,15 @@ const INTERACTION_CUES: Dictionary[StringName, StringName] = {
 ## Loops of ambience and music (#186). id -> {file, bus, gain_db, label}.
 ## gain_db: # PROVISIONAL (R5: mix of each loop)
 const LOOPS: Dictionary[StringName, Dictionary] = {
-	&"amb_home": {"file": "ambience/amb_home.wav", "bus": &"Ambience", "gain_db": -23.0, "label": "Casa"},
-	&"amb_street": {"file": "ambience/amb_street.wav", "bus": &"Ambience", "gain_db": -17.0, "label": "Calle"},
-	&"amb_office": {"file": "ambience/amb_office.wav", "bus": &"Ambience", "gain_db": -12.0, "label": "Oficina"},
-	&"amb_keys_a": {"file": "ambience/amb_keys_a.wav", "bus": &"Ambience", "gain_db": -6.0, "label": "Teclados"},
-	&"amb_keys_b": {"file": "ambience/amb_keys_b.wav", "bus": &"Ambience", "gain_db": -6.0, "label": "Más teclados"},
-	&"amb_fan": {"file": "ambience/amb_fan.wav", "bus": &"Ambience", "gain_db": -29.0, "label": "Computadores"},
-	&"amb_corporate": {"file": "ambience/amb_corporate.wav", "bus": &"Ambience", "gain_db": -12.0, "label": "Corporativo"},
-	&"amb_shop": {"file": "ambience/amb_shop.wav", "bus": &"Ambience", "gain_db": -10.0, "label": "Local"},
-	&"amb_ending": {"file": "ambience/amb_ending.wav", "bus": &"Ambience", "gain_db": -8.0, "label": "Desenlace"},
+	&"amb_home": {"file": "ambience/amb_home.wav", "bus": &"Ambience", "gain_db": -23.2, "label": "Casa"},
+	&"amb_street": {"file": "ambience/amb_street.wav", "bus": &"Ambience", "gain_db": -24.0, "label": "Calle"},
+	&"amb_office": {"file": "ambience/amb_office.wav", "bus": &"Ambience", "gain_db": -24.5, "label": "Oficina"},
+	&"amb_keys_a": {"file": "ambience/amb_keys_a.wav", "bus": &"Ambience", "gain_db": -10.7, "label": "Teclados"},
+	&"amb_keys_b": {"file": "ambience/amb_keys_b.wav", "bus": &"Ambience", "gain_db": -10.4, "label": "Más teclados"},
+	&"amb_fan": {"file": "ambience/amb_fan.wav", "bus": &"Ambience", "gain_db": -25.6, "label": "Computadores"},
+	&"amb_corporate": {"file": "ambience/amb_corporate.wav", "bus": &"Ambience", "gain_db": -24.2, "label": "Corporativo"},
+	&"amb_shop": {"file": "ambience/amb_shop.wav", "bus": &"Ambience", "gain_db": -21.3, "label": "Local"},
+	&"amb_ending": {"file": "ambience/amb_ending.wav", "bus": &"Ambience", "gain_db": -21.2, "label": "Desenlace"},
 	&"mus_d2": {"file": "music/mus_d2.wav", "bus": &"Music", "gain_db": -8.0, "label": "Jingle de D2"},
 	&"mus_ntronix": {"file": "music/mus_ntronix.wav", "bus": &"Music", "gain_db": -8.0, "label": "Ntronix"},
 	&"mus_startup": {"file": "music/mus_startup.wav", "bus": &"Music", "gain_db": -12.0, "label": "Oficina Startup"},
