@@ -47,6 +47,24 @@ func get_sellable_assets() -> Array[Dictionary]:
 	return entries
 
 
+func get_all_products(stage: StringName = &"enterprise") -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for product: ShopItemData in _products.values():
+		entries.append({
+			"id": product.id,
+			"display_name": product.display_name,
+			"shop_id": product.shop_id,
+			"category": product.category,
+			"price": product.price,
+			"min_stage": product.min_stage,
+			"resellable": product.resellable,
+			"locked": _is_locked(product, stage),
+			"owned": count_owned(product.id),
+		})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["id"]) < String(b["id"]))
+	return entries
+
+
 func purchase(shop: StringName, id: StringName, stage: StringName) -> StringName:
 	var product: ShopItemData = _products.get(id)
 	if product == null or product.shop_id != shop:
@@ -59,6 +77,18 @@ func purchase(shop: StringName, id: StringName, stage: StringName) -> StringName
 	_uses[_next_item] = max_uses(id)
 	_next_item += 1
 	return &""
+
+
+## Grants [param count] owned instances of [param id] without charging economy.
+## Returns the number of instances added (0 for unknown item or non-positive count).
+func grant(id: StringName, count: int = 1) -> int:
+	if not _products.has(id) or count <= 0:
+		return 0
+	for _i: int in range(count):
+		_items[_next_item] = id
+		_uses[_next_item] = max_uses(id)
+		_next_item += 1
+	return count
 
 
 func sell(asset_id: StringName) -> StringName:

@@ -139,6 +139,8 @@ var _tv_camera_active := false
 var _physical_phone_item := &"phone_tier1"
 var _phone_press_uv := Vector2(-2, -2)
 var _scrolltok_focus := 0.0
+var _debug_console: DebugConsole
+var _debug_commands: DebugCommands
 
 
 func _ready() -> void:
@@ -300,7 +302,29 @@ func _ready() -> void:
 
 	hud.quick_slot_select_requested.connect(_on_quick_slot)
 	hud.set_balance(economy.get_balance())
+	_debug_console = DebugConsole.new()
+	add_child(_debug_console)
+	_debug_commands = DebugCommands.register_all(_debug_console, self)
+	_debug_console.opened.connect(_on_debug_console_opened)
+	_debug_console.closed.connect(_on_debug_console_closed)
 	_set_view(View.TITLE)
+
+
+func get_debug_console() -> DebugConsole:
+	return _debug_console
+
+
+func _on_debug_console_opened() -> void:
+	if is_instance_valid(_player):
+		_player.set_input_enabled(false)
+	hud.set_quick_access_input_enabled(false)
+
+
+func _on_debug_console_closed() -> void:
+	var in_world := _view == View.WORLD
+	if is_instance_valid(_player):
+		_player.set_input_enabled(in_world)
+	hud.set_quick_access_input_enabled(in_world)
 
 
 func _mount(scene: PackedScene) -> Control:
@@ -348,6 +372,8 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_debug_console) and _debug_console.is_open():
+		return
 	if _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_0, KEY_KP_0]:
 		_on_quick_slot(&"")
 		get_viewport().set_input_as_handled()
@@ -937,9 +963,10 @@ func _set_view(view: View) -> void:
 	_prompt.hide()
 	hud.set_reticle_view_active(view == View.WORLD)
 	hud.visible = view in [View.WORLD, View.COMPUTER, View.SHOP, View.MEETING] or (view == View.PHONE and not physical_displays)
-	hud.set_quick_access_input_enabled(view == View.WORLD)
+	var console_open := is_instance_valid(_debug_console) and _debug_console.is_open()
+	hud.set_quick_access_input_enabled(view == View.WORLD and not console_open)
 	if is_instance_valid(_player):
-		_player.set_input_enabled(view == View.WORLD)
+		_player.set_input_enabled(view == View.WORLD and not console_open)
 	if is_instance_valid(_viewmodel):
 		if view == View.WORLD:
 			_sync_quick_viewmodel()
