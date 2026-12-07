@@ -1,6 +1,12 @@
 class_name WellbeingCycle
 extends RefCounted
 ## Normalizes the GDD's 0–100 values (OQ-26, OQ-32) for VitalsState.
+##
+## Save (#207): no section. This class holds no authoritative state. The four
+## bars and their capacities live in [VitalsState], the registered save
+## provider, and every method here writes through it. `_scrolltok_seconds` only
+## accumulates the pulses of a feed that is active right now; closing the feed
+## resets it and a load never resumes a feed, so saving it would invent state.
 
 const SCROLLTOK_RAMP_SECONDS := 75.0
 const SCROLLTOK_MAX_TIME_SCALE := 2.5
