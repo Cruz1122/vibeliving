@@ -5,13 +5,15 @@ extends SceneTree
 ##   godot --headless --path . -s res://game/world/tests/test_world_ground.gd
 ##
 ## Mountains must be solid and closed, the access road must sit on the ground
-## (no gap, no coplanar faces), trees must stand on the surface, and nothing may
-## let the player reach the void under the map.
+## (no gap, no coplanar faces), trees must stand on the surface, hillsides must
+## meet the canyon rim without a gap or a step, and the rim must bound the player.
 
 const MAP_SCENE: PackedScene = preload("res://game/world/environment/model_playtest_map.tscn")
 
-const PLAY_MIN := Vector2(-62.0, -88.0)
-const PLAY_MAX := Vector2(62.0, 62.0)
+const PLAY_MIN := Vector2(-63.3, -89.6)
+const PLAY_MAX := Vector2(63.5, 61.9)
+## Hillside edges must land on the canyon meadow within this height.
+const RIM_STEP_MAX := 0.1
 const SAMPLE_STEP := 2.0
 const RAY_TOP := 60.0
 const RAY_BOTTOM := -30.0
@@ -40,7 +42,9 @@ func _run() -> void:
 	for mesh: MeshInstance3D in map.find_children("Salida norte · *", "MeshInstance3D", true, false):
 		if not String(mesh.name).contains("Eje") and not String(mesh.name).contains("bordillo"):
 			roads.append(mesh.mesh.generate_triangle_mesh())
-	var trees := _collect_trunks(map)
+	var canyon := map.get_node_or_null("CanyonRim")
+	var trees: PackedVector3Array = canyon.get_hill_tree_sites() if canyon != null else PackedVector3Array()
+	_check(canyon != null, "the canyon rim exists")
 	_check(hill != null, "the north hillside mesh exists")
 	if hill != null:
 		_check_mountain_collision(hill)
@@ -49,11 +53,13 @@ func _run() -> void:
 	for _frame in 4:
 		await physics_frame
 	var space := map.get_world_3d().direct_space_state
-	_check_no_holes(space)
+	var slab := (map.get_node("PlaytestGround") as StaticBody3D).get_rid()
+	_check_no_holes(space, slab)
+	_check_rim_seam(space, slab)
 	_check_trees(space, trees)
-	_check_walls(space)
+	_check_rim_bounds(space)
 	if _failures.is_empty():
-		print("[test_world_ground] PASS: mountains are solid and closed, roads and trees sit on the ground, the rim is walled.")
+		print("[test_world_ground] PASS: mountains are solid and closed, roads and trees sit on the ground, hills meet the canyon rim, the rim bounds the player.")
 		quit(0)
 		return
 	for failure in _failures:
@@ -66,13 +72,6 @@ func _find(root: Node, prefix: String) -> Node:
 		if String(node.name).begins_with(prefix):
 			return node
 	return null
-
-
-func _collect_trunks(map: Node3D) -> Array[AABB]:
-	var found: Array[AABB] = []
-	for mesh: MeshInstance3D in map.find_children("Tronco*", "MeshInstance3D", true, false):
-		found.append(mesh.global_transform * mesh.mesh.get_aabb())
-	return found
 
 
 func _check_mountain_collision(hill: MeshInstance3D) -> void:
@@ -138,14 +137,17 @@ func _top(meshes: Array[TriangleMesh], point: Vector2) -> float:
 	return best
 
 
-func _check_no_holes(space: PhysicsDirectSpaceState3D) -> void:
+## `slab` is the invisible safety floor: it must not be what the player sees or stands on.
+func _check_no_holes(space: PhysicsDirectSpaceState3D, slab: RID) -> void:
 	var holes := 0
 	var first := ""
 	var x := PLAY_MIN.x
 	while x <= PLAY_MAX.x:
 		var z := PLAY_MIN.y + 0.5
 		while z <= PLAY_MAX.y - 0.5:
-			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, RAY_TOP, z), Vector3(x, RAY_BOTTOM, z)))
+			var query := PhysicsRayQueryParameters3D.create(Vector3(x, RAY_TOP, z), Vector3(x, RAY_BOTTOM, z))
+			query.exclude = [slab]
+			var hit := space.intersect_ray(query)
 			if hit.is_empty() or hit["position"].y < MIN_GROUND_Y:
 				holes += 1
 				if first == "":
@@ -155,37 +157,62 @@ func _check_no_holes(space: PhysicsDirectSpaceState3D) -> void:
 	_check(holes == 0, "%d downward rays found no ground over the playable area (first at %s)" % [holes, first])
 
 
-func _check_trees(space: PhysicsDirectSpaceState3D, trunks: Array[AABB]) -> void:
-	_check(trunks.size() >= 60, "the map still has its trees (%d trunks)" % trunks.size())
+## Walks the outer edge of every hillside: it must land on the canyon meadow (y = 0) with no gap.
+func _check_rim_seam(space: PhysicsDirectSpaceState3D, slab: RID) -> void:
+	var rim_min := CanyonRim.CENTER - CanyonRim.CONTENT_HALF_SIZE
+	var rim_max := CanyonRim.CENTER + CanyonRim.CONTENT_HALF_SIZE
 	var bad := 0
 	var worst := ""
-	for box in trunks:
-		var center := box.get_center()
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(center.x, RAY_TOP, center.z), Vector3(center.x, RAY_BOTTOM, center.z)))
+	var t := 0.0
+	while t <= 1.0:
+		var edge: Array[Vector2] = [
+			Vector2(rim_min.x + 0.05, lerpf(rim_min.y, 35.0, t)),
+			Vector2(rim_max.x - 0.05, lerpf(rim_min.y, 35.0, t)),
+			Vector2(lerpf(rim_min.x, rim_max.x, t), rim_min.y + 0.05),
+		]
+		for point in edge:
+			var query := PhysicsRayQueryParameters3D.create(Vector3(point.x, RAY_TOP, point.y), Vector3(point.x, RAY_BOTTOM, point.y))
+			query.exclude = [slab]
+			var hit := space.intersect_ray(query)
+			if hit.is_empty() or absf(hit["position"].y) > RIM_STEP_MAX:
+				bad += 1
+				worst = "(%.1f, %.1f) -> %s" % [point.x, point.y, str(hit.get("position", "no ground"))]
+		t += 0.02
+	_check(bad == 0, "%d rim-edge samples are not flush with the meadow; last: %s" % [bad, worst])
+
+
+func _check_trees(space: PhysicsDirectSpaceState3D, sites: PackedVector3Array) -> void:
+	_check(sites.size() >= 50, "the hillside still has its trees (%d sites)" % sites.size())
+	var bad := 0
+	var worst := ""
+	for site in sites:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(site.x, RAY_TOP, site.z), Vector3(site.x, RAY_BOTTOM, site.z)))
 		if hit.is_empty():
 			bad += 1
-			worst = "no ground at (%.1f, %.1f)" % [center.x, center.z]
+			worst = "no ground at (%.1f, %.1f)" % [site.x, site.z]
 			continue
-		var float_height: float = box.position.y - hit["position"].y
+		# The canyon forest plants the trunk 0.03 m above the site.
+		var float_height: float = site.y + 0.03 - hit["position"].y
 		if float_height > TREE_MAX_FLOAT or float_height < -TREE_MAX_SINK:
 			bad += 1
-			worst = "trunk at (%.1f, %.1f) is %.2f m from the ground" % [center.x, center.z, float_height]
+			worst = "tree at (%.1f, %.1f) is %.2f m from the ground" % [site.x, site.z, float_height]
 	_check(bad == 0, "%d trees are floating or buried; last: %s" % [bad, worst])
 
 
-func _check_walls(space: PhysicsDirectSpaceState3D) -> void:
+## The canyon rim is the only boundary: a player on the ground must meet it in every direction.
+func _check_rim_bounds(space: PhysicsDirectSpaceState3D) -> void:
 	var probes := {
-		"west of the hill": [Vector3(0, 30, -60), Vector3(-80, 30, -60)],
-		"east of the hill": [Vector3(0, 30, -60), Vector3(80, 30, -60)],
-		"north of the hill": [Vector3(0, 30, -60), Vector3(0, 30, -120)],
-		"west of the street": [Vector3(0, 1, 0), Vector3(-80, 1, 0)],
-		"east of the street": [Vector3(0, 1, 0), Vector3(80, 1, 0)],
-		"south of the street": [Vector3(0, 1, 0), Vector3(0, 1, 80)],
+		"west of the hill": [Vector3(0, 8, -60), Vector3(-300, 8, -60)],
+		"east of the hill": [Vector3(0, 8, -60), Vector3(300, 8, -60)],
+		"north of the hill": [Vector3(0, 8, -60), Vector3(0, 8, -300)],
+		"west of the street": [Vector3(0, 1, 0), Vector3(-300, 1, 0)],
+		"east of the street": [Vector3(0, 1, 0), Vector3(300, 1, 0)],
+		"south of the street": [Vector3(0, 1, 0), Vector3(0, 1, 300)],
 	}
 	for label in probes:
 		var pair: Array = probes[label]
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(pair[0], pair[1]))
-		_check(not hit.is_empty(), "a wall stops the player %s" % label)
+		_check(not hit.is_empty(), "the canyon rim stops the player %s" % label)
 
 
 func _check(condition: bool, message: String) -> void:

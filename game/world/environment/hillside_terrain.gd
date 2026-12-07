@@ -9,6 +9,7 @@ extends RefCounted
 
 const NORTH_HILL_PREFIX := "Ladera"
 const SIDE_TERRAIN_PREFIX := "Terreno"
+const SOUTH_TERRAIN_NAME := "Terreno de acceso sur"
 const ROAD_PREFIXES: Array[String] = ["Salida norte · Calzada", "Salida norte · Andén"]
 
 ## One cell per metre so the grid has a vertex on each road, curb and sidewalk edge.
@@ -34,10 +35,17 @@ const NOISE_AMPLITUDE := 1.2
 const NOISE_FREQUENCY := 0.035
 const NOISE_START_Z := -38.0
 const NOISE_FULL_Z := -50.0
+## Height of the canyon meadow the hillside edges hand over to, and how far in from
+## each outer edge the slope eases down to it so no cliff is left between the two.
+const RIM_Y := 0.0
+const NORTH_HILL_EDGE_BLEND := 26.0
+const SIDE_EDGE_BLEND := 10.0
 
 
 ## Replaces each hillside mesh under `root` in place, keeping its material.
-static func reshape(root: Node3D) -> void:
+## `rim` is the rectangle where the canyon rim starts: outer edges are eased down
+## to `RIM_Y` and extended to it so the two surfaces meet without a gap or a step.
+static func reshape(root: Node3D, rim: Rect2) -> void:
 	var roads: Array[TriangleMesh] = []
 	for mesh in root.find_children("*", "MeshInstance3D", true, false):
 		for prefix in ROAD_PREFIXES:
@@ -52,10 +60,15 @@ static func reshape(root: Node3D) -> void:
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
 		if label.begins_with(NORTH_HILL_PREFIX):
-			_replace(mesh, _north_hill_heights(mesh, roads), [true, true, true, false])
-		elif label.begins_with(SIDE_TERRAIN_PREFIX) and label != "Terreno de acceso sur":
+			var edges := [true, true, true, false]
+			_replace(mesh, _north_hill_heights(mesh, roads), edges, edges, rim, NORTH_HILL_EDGE_BLEND)
+		elif label == SOUTH_TERRAIN_NAME:
+			# Flat and already closed: it only needs to reach the rim sideways.
+			_replace(mesh, _flat_corners(_sample(mesh.mesh)), [false, false, false, false], [true, true, false, false], rim, 0.0)
+		elif label.begins_with(SIDE_TERRAIN_PREFIX):
 			var west := mesh.mesh.get_aabb().get_center().x < 0.0
-			_replace(mesh, _side_heights(mesh), [west, not west, false, false])
+			var edges := [west, not west, false, false]
+			_replace(mesh, _side_heights(mesh), edges, edges, rim, SIDE_EDGE_BLEND)
 
 
 ## The mesh bounds as a rectangle on the XZ plane.
@@ -95,8 +108,11 @@ static func _curb_mesh(roads: Array[TriangleMesh], material: Material) -> ArrayM
 	return mesh
 
 
-static func _replace(mesh_node: MeshInstance3D, grid: Dictionary, skirts: Array) -> void:
+## `edges` are the sides handed over to the rim; `skirts` the sides closed with a wall.
+static func _replace(mesh_node: MeshInstance3D, grid: Dictionary, skirts: Array, edges: Array, rim: Rect2, blend: float) -> void:
 	var material := mesh_node.mesh.surface_get_material(0)
+	_ease_to_rim(grid, edges, rim, blend)
+	_extend_to_rim(grid, edges, rim)
 	var rebuilt := _build_mesh(grid, skirts)
 	rebuilt.surface_set_material(0, material)
 	mesh_node.mesh = rebuilt
@@ -147,6 +163,104 @@ static func _side_heights(mesh_node: MeshInstance3D) -> Dictionary:
 	return grid
 
 
+## Keeps only the four corners of a flat grid: a plane needs no interior vertices.
+static func _flat_corners(grid: Dictionary) -> Dictionary:
+	var heights: PackedFloat32Array = grid.heights
+	var last_x: int = grid.nx - 1
+	var last_z: int = grid.nz - 1
+	var xs: PackedFloat32Array = grid.xs
+	var zs: PackedFloat32Array = grid.zs
+	return {
+		"nx": 2, "nz": 2,
+		"xs": PackedFloat32Array([xs[0], xs[last_x]]),
+		"zs": PackedFloat32Array([zs[0], zs[last_z]]),
+		"heights": PackedFloat32Array([
+			heights[0], heights[last_x],
+			heights[last_z * grid.nx], heights[last_z * grid.nx + last_x]]),
+	}
+
+
+## Lowers the heights near each flagged outer edge so they reach `RIM_Y` exactly there.
+static func _ease_to_rim(grid: Dictionary, sides: Array, rim: Rect2, blend: float) -> void:
+	var nx: int = grid.nx
+	var xs: PackedFloat32Array = grid.xs
+	var zs: PackedFloat32Array = grid.zs
+	var heights: PackedFloat32Array = grid.heights
+	for iz in grid.nz:
+		for ix in nx:
+			var distance := INF
+			if sides[0]:
+				distance = minf(distance, xs[ix] - rim.position.x)
+			if sides[1]:
+				distance = minf(distance, rim.end.x - xs[ix])
+			if sides[2]:
+				distance = minf(distance, zs[iz] - rim.position.y)
+			if sides[3]:
+				distance = minf(distance, rim.end.y - zs[iz])
+			if distance < blend:
+				var index: int = iz * nx + ix
+				heights[index] = lerpf(RIM_Y, heights[index], smoothstep(0.0, blend, distance))
+	grid.heights = heights
+
+
+## Adds one border row or column at `RIM_Y` on each flagged side whose mesh stops short of the rim.
+static func _extend_to_rim(grid: Dictionary, sides: Array, rim: Rect2) -> void:
+	var xs: PackedFloat32Array = grid.xs
+	var zs: PackedFloat32Array = grid.zs
+	var heights: PackedFloat32Array = grid.heights
+	var nx: int = grid.nx
+	var nz: int = grid.nz
+	var targets := [rim.position.x, rim.end.x, rim.position.y, rim.end.y]
+	for side in 4:
+		if not sides[side] or not _is_short_of(side, xs, zs, targets[side]):
+			continue
+		var along_x: bool = side < 2
+		var line: PackedFloat32Array = xs if along_x else zs
+		var at_start: bool = side == 0 or side == 2
+		var next_x := nx + (1 if along_x else 0)
+		var next_z := nz + (0 if along_x else 1)
+		var padded := PackedFloat32Array()
+		padded.resize(next_x * next_z)
+		for iz in next_z:
+			for ix in next_x:
+				var source_x := ix - (1 if along_x and at_start else 0)
+				var source_z := iz - (1 if not along_x and at_start else 0)
+				var is_border := (along_x and (ix == (0 if at_start else nx))) or (not along_x and (iz == (0 if at_start else nz)))
+				if is_border:
+					padded[iz * next_x + ix] = RIM_Y
+				else:
+					padded[iz * next_x + ix] = heights[source_z * nx + source_x]
+		var grown := PackedFloat32Array()
+		if at_start:
+			grown.append(targets[side])
+		grown.append_array(line)
+		if not at_start:
+			grown.append(targets[side])
+		if along_x:
+			xs = grown
+		else:
+			zs = grown
+		heights = padded
+		nx = next_x
+		nz = next_z
+	grid.xs = xs
+	grid.zs = zs
+	grid.heights = heights
+	grid.nx = nx
+	grid.nz = nz
+
+
+static func _is_short_of(side: int, xs: PackedFloat32Array, zs: PackedFloat32Array, target: float) -> bool:
+	match side:
+		0:
+			return xs[0] - target > 0.001
+		1:
+			return target - xs[xs.size() - 1] > 0.001
+		2:
+			return zs[0] - target > 0.001
+	return target - zs[zs.size() - 1] > 0.001
+
+
 ## Samples the heights of the imported surface on a regular grid.
 static func _sample(mesh: Mesh) -> Dictionary:
 	var area := footprint(mesh)
@@ -155,24 +269,27 @@ static func _sample(mesh: Mesh) -> Dictionary:
 	var triangles := mesh.generate_triangle_mesh()
 	var heights := PackedFloat32Array()
 	heights.resize(nx * nz)
+	var xs := PackedFloat32Array()
+	var zs := PackedFloat32Array()
+	for ix in nx:
+		xs.append(area.position.x + area.size.x * float(ix) / float(nx - 1))
+	for iz in nz:
+		zs.append(area.position.y + area.size.y * float(iz) / float(nz - 1))
 	var floor_y := mesh.get_aabb().position.y
 	for iz in nz:
 		for ix in nx:
-			var x := area.position.x + area.size.x * float(ix) / float(nx - 1)
-			var z := area.position.y + area.size.y * float(iz) / float(nz - 1)
+			var x := xs[ix]
+			var z := zs[iz]
 			# Nudge the border samples inside so the ray cannot slip through an edge.
 			var hit := triangles.intersect_ray(
 				Vector3(clampf(x, area.position.x + 0.001, area.end.x - 0.001), 1000.0, clampf(z, area.position.y + 0.001, area.end.y - 0.001)),
 				Vector3.DOWN)
 			heights[iz * nx + ix] = hit["position"].y if not hit.is_empty() else floor_y
-	return {"area": area, "nx": nx, "nz": nz, "heights": heights}
+	return {"area": area, "nx": nx, "nz": nz, "xs": xs, "zs": zs, "heights": heights}
 
 
 static func _point(grid: Dictionary, ix: int, iz: int) -> Vector2:
-	var area: Rect2 = grid.area
-	return Vector2(
-		area.position.x + area.size.x * float(ix) / float(grid.nx - 1),
-		area.position.y + area.size.y * float(iz) / float(grid.nz - 1))
+	return Vector2(grid.xs[ix], grid.zs[iz])
 
 
 static func _road_top(roads: Array[TriangleMesh], point: Vector2) -> float:
