@@ -1,0 +1,202 @@
+extends SceneTree
+
+const MAIN := preload("res://game/app/main.tscn")
+
+var _failures := 0
+var _save_path := "user://debug_console_test_%d.save" % OS.get_process_id()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	_test_registry_unit()
+	await _test_live_console_and_commands()
+	DirAccess.remove_absolute(_save_path)
+	if _failures > 0:
+		push_error("test_debug_console: %d failure(s)" % _failures)
+		quit(1)
+		return
+	print("test_debug_console: OK")
+	quit(0)
+
+
+func _test_registry_unit() -> void:
+	var reg := DebugCommandRegistry.new()
+	var captured: Array[String] = []
+	var registered := reg.register_spec({
+		"name": "ping",
+		"aliases": ["p"],
+		"category": "test",
+		"usage": "ping <msg>",
+		"summary": "Echoes a message.",
+		"handler": func(args: PackedStringArray) -> Dictionary:
+			captured.append(" ".join(args))
+			return DebugCommandRegistry.ok("pong:" + " ".join(args)),
+		"completer": func(_args: PackedStringArray) -> PackedStringArray:
+			return PackedStringArray(["hola", "mundo"]),
+	})
+	_check(registered, "register_spec registers custom command")
+	_check(reg.has_command("ping") and reg.has_command("p"), "command and alias resolve")
+
+	var res := reg.execute("p \"hola mundo\"")
+	_check(bool(res["ok"]) and res["output"] == "pong:hola mundo", "quoted argument parsed through alias")
+	_check(captured.size() == 1 and captured[0] == "hola mundo", "handler received exact tokenized arg")
+
+	var unknown := reg.execute("does_not_exist")
+	_check(not bool(unknown["ok"]), "unknown command returns error")
+
+	var comp_cmd := reg.complete("pi")
+	_check(comp_cmd.size() == 1 and comp_cmd[0] == "ping", "command name autocomplete works")
+	var comp_arg := reg.complete("ping ho")
+	_check(comp_arg.size() == 1 and comp_arg[0] == "ping hola", "argument autocomplete works")
+
+	var pred_cmd := reg.predict("pi")
+	_check(pred_cmd.size() == 1 and pred_cmd[0]["insert"] == "ping", "predict matches command prefix")
+	var pred_sub := reg.predict("ping ndo")
+	_check(pred_sub.size() == 1 and pred_sub[0]["insert"] == "ping mundo", "predict matches argument substring")
+
+	# Currency parser (lukas & palos)
+	_check(_lukas("5000") == 5000, "parse_lukas plain integer")
+	_check(_lukas("-80") == -80, "parse_lukas negative integer")
+	_check(_lukas("5p") == 5000, "parse_lukas 5p == 5000")
+	_check(_lukas("1,5p") == 1500, "parse_lukas 1,5p == 1500")
+	_check(_lukas("2.25palos") == 2250, "parse_lukas 2.25palos == 2250")
+	_check(_lukas("200lukas") == 200, "parse_lukas 200lukas == 200")
+	_check(not bool(DebugCommandRegistry.parse_lukas("abc")["ok"]), "parse_lukas rejects non-number")
+
+	# Toggle key detection
+	var bar_key := InputEventKey.new()
+	bar_key.pressed = true
+	bar_key.unicode = ord("|")
+	bar_key.keycode = KEY_BAR
+	_check(DebugConsole.is_toggle_key(bar_key), "| key triggers toggle")
+
+	var quoteleft_key := InputEventKey.new()
+	quoteleft_key.pressed = true
+	quoteleft_key.physical_keycode = KEY_QUOTELEFT
+	_check(DebugConsole.is_toggle_key(quoteleft_key), "physical key left of 1 triggers toggle")
+
+	var a_key := InputEventKey.new()
+	a_key.pressed = true
+	a_key.keycode = KEY_A
+	a_key.unicode = ord("a")
+	_check(not DebugConsole.is_toggle_key(a_key), "regular letter does not trigger toggle")
+
+
+func _test_live_console_and_commands() -> void:
+	DirAccess.remove_absolute(_save_path)
+	var app := MAIN.instantiate()
+	app.save_path = _save_path
+	root.add_child(app)
+	await process_frame
+
+	var flow := app.get_node("SessionFlow")
+	var console: DebugConsole = flow.get_debug_console()
+	_check(console != null, "SessionFlow mounts DebugConsole")
+	_check(not console.is_open(), "DebugConsole starts closed")
+
+	# Toggle via | key event
+	var bar_key := InputEventKey.new()
+	bar_key.pressed = true
+	bar_key.unicode = ord("|")
+	bar_key.keycode = KEY_BAR
+	root.push_input(bar_key)
+	await process_frame
+	_check(console.is_open(), "pressing | opens DebugConsole")
+
+	# Jump straight into live world from title
+	var r_play := console.execute("play")
+	_check(bool(r_play["ok"]), "play command succeeds from title")
+	await process_frame
+	_check(flow._view == flow.View.WORLD, "play enters View.WORLD")
+	_check(not flow._player.input_enabled, "player input stays disabled while console is open")
+
+	# Money commands (lukas and palos)
+	var r_set := console.execute("set_money 4999")
+	_check(bool(r_set["ok"]) and flow.economy.get_balance() == 4999, "set_money sets exact balance")
+	var r_add := console.execute("money 5p")
+	_check(bool(r_add["ok"]) and flow.economy.get_balance() == 9999, "money 5p adds 5000 lukas")
+	var r_sub := console.execute("lukas -999")
+	_check(bool(r_sub["ok"]) and flow.economy.get_balance() == 9000, "alias lukas subtracts negative delta")
+
+	# Stage command
+	var r_stage := console.execute("stage startup")
+	_check(bool(r_stage["ok"]) and flow.progression.get_stage() == CompanyProgression.STAGE_STARTUP, "stage startup promotes directly")
+	_check(flow._company_doors[&"startup"].open, "stage startup opens Startup door")
+	_check(not flow._company_doors[&"enterprise"].open, "stage startup keeps Enterprise door closed")
+
+	# Give + items commands
+	var r_items := console.execute("items computer")
+	_check(bool(r_items["ok"]) and String(r_items["output"]).contains("computer_basic_laptop"), "items filter lists laptops")
+	var r_give := console.execute("give computer_basic_laptop 2")
+	_check(bool(r_give["ok"]) and flow._inventory.count_owned(&"computer_basic_laptop") == 2, "give grants items by id without charging")
+	_check(flow.economy.get_balance() == 9000, "give does not change balance")
+
+	# Station + hire + tool + distract
+	var r_station := console.execute("station startup")
+	_check(bool(r_station["ok"]) and flow.company.get_stations().size() == 2, "station places a Startup station")
+	var r_hire := console.execute("hire")
+	_check(bool(r_hire["ok"]) and flow.company.get_employees().size() == 1, "hire hires a candidate into free station")
+	var r_tool := console.execute("tool all 3")
+	_check(bool(r_tool["ok"]) and flow.company.get_tool_tier(&"computer") == 3, "tool updates station tiers")
+	var r_dist := console.execute("distract on")
+	_check(bool(r_dist["ok"]), "distract on succeeds")
+
+	# Contracts: accept, assign, complete, deliver
+	var r_acc := console.execute("accept first")
+	_check(bool(r_acc["ok"]), "accept first accepts intro offer")
+	var active_ids: Array[StringName] = flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
+	_check(active_ids.size() == 1, "one active contract after accept")
+	var r_assign := console.execute("assign all %s" % active_ids[0])
+	_check(bool(r_assign["ok"]), "assign all binds employee to active contract")
+	var r_comp := console.execute("complete all")
+	_check(bool(r_comp["ok"]) and flow.contracts.get_status(active_ids[0]) == ContractsState.STATUS_READY, "complete marks contract ready")
+	var balance_before_deliver: int = flow.economy.get_balance()
+	var r_del := console.execute("deliver all")
+	_check(bool(r_del["ok"]) and flow.economy.get_balance() > balance_before_deliver, "deliver pays out contract")
+
+	# Time commands
+	var day_before: int = flow.session.clock.get_day()
+	var r_day := console.execute("day 2")
+	_check(bool(r_day["ok"]) and flow.session.clock.get_day() == day_before + 2, "day 2 advances two days")
+	var r_hour := console.execute("hour 3")
+	_check(bool(r_hour["ok"]) and flow.session.clock.get_hour() == GameClock.WAKE_HOUR + 3, "hour 3 advances 3 hours")
+
+	# Vitals + teleport + room + status + help
+	var r_vit := console.execute("vitals stress 50")
+	_check(bool(r_vit["ok"]) and is_equal_approx(app.get_player_vitals().get_bar_value(&"stress"), 0.5), "vitals sets stress to 50%")
+	var r_full := console.execute("vitals full")
+	_check(bool(r_full["ok"]) and is_equal_approx(app.get_player_vitals().get_bar_value(&"stress"), 0.0), "vitals full resets stress to 0%")
+	var r_tp := console.execute("tp startup")
+	_check(bool(r_tp["ok"]) and flow._player.global_position.z < 0.0, "tp startup moves player in front of Startup")
+	var r_room := console.execute("room startup_floor_1")
+	_check(bool(r_room["ok"]) and flow.company.get_player_room() == &"startup_floor_1", "room sets player room")
+	var r_status := console.execute("status")
+	_check(bool(r_status["ok"]) and String(r_status["output"]).contains("startup"), "status prints current stage")
+	var r_help := console.execute("help")
+	_check(bool(r_help["ok"]) and String(r_help["output"]).contains("money"), "help lists commands")
+
+	# Close with Escape restores player input
+	var esc_key := InputEventKey.new()
+	esc_key.pressed = true
+	esc_key.keycode = KEY_ESCAPE
+	root.push_input(esc_key)
+	await process_frame
+	_check(not console.is_open(), "Esc closes DebugConsole")
+	_check(flow._player.input_enabled, "closing DebugConsole restores player input in WORLD")
+
+	app.queue_free()
+	await process_frame
+
+
+func _lukas(token: String) -> int:
+	var res := DebugCommandRegistry.parse_lukas(token)
+	return int(res["value"]) if bool(res["ok"]) else -999999
+
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		_failures += 1
+		push_error("FAIL: %s" % label)
