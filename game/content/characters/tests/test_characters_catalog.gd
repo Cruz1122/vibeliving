@@ -6,6 +6,7 @@ extends SceneTree
 
 const CharactersCatalogDataScript: GDScript = preload("res://game/core/schemas/characters/characters_catalog_data.gd")
 const ClientProfileDataScript: GDScript = preload("res://game/core/schemas/contracts/client_profile_data.gd")
+const ContractDataScript: GDScript = preload("res://game/core/schemas/contracts/contract_data.gd")
 const VendorProfileDataScript: GDScript = preload("res://game/core/schemas/characters/vendor_profile_data.gd")
 const EmployeeRecipeDataScript: GDScript = preload("res://game/core/schemas/characters/employee_character_recipe_data.gd")
 
@@ -14,6 +15,11 @@ const CHARACTER_CLIENTS_DIR: String = "res://game/content/characters/clients"
 const FREELANCER_CLIENTS_DIR: String = "res://game/content/contracts/freelancer/clients"
 const VENDORS_DIR: String = "res://game/content/characters/vendors"
 const EMPLOYEES_DIR: String = "res://game/content/characters/employees"
+const CONTRACT_DIRS: Array[String] = [
+	"res://game/content/contracts/freelancer",
+	"res://game/content/contracts/startup",
+	"res://game/content/contracts/enterprise",
+]
 
 const STAGE_FREELANCER: StringName = &"freelancer"
 const STAGE_STARTUP: StringName = &"startup"
@@ -119,6 +125,7 @@ func _initialize() -> void:
 	var catalog: CharactersCatalogData = _load_catalog()
 	if catalog != null:
 		_validate_clients(catalog)
+		_validate_contract_cross_references(catalog)
 		_validate_vendors(catalog)
 		_validate_employee_recipes(catalog)
 		_validate_directory_counts()
@@ -438,6 +445,42 @@ func _check_no_real_names(field_label: String, text: String) -> void:
 		_check(
 			hit == null,
 			"%s contains forbidden real name/brand '%s'" % [field_label, FORBIDDEN_REAL_NAMES[i]]
+		)
+
+
+func _validate_contract_cross_references(catalog: CharactersCatalogData) -> void:
+	var contracts_by_id: Dictionary = {}
+	for dir_path: String in CONTRACT_DIRS:
+		for path: String in _list_tres_paths(dir_path):
+			var res: Resource = ResourceLoader.load(path)
+			_check(res != null and res.get_script() == ContractDataScript, "contract loads: %s" % path)
+			if res == null or res.get_script() != ContractDataScript:
+				continue
+			var contract: ContractData = res as ContractData
+			contracts_by_id[contract.id] = contract
+
+	var referenced_ids: Dictionary = {}
+	for client: ClientProfileData in catalog.clients:
+		if client == null:
+			continue
+		for contract_id: StringName in client.contract_ids:
+			_check(
+				contracts_by_id.has(contract_id),
+				"client %s contract_id '%s' exists in game/content/contracts/" % [client.id, contract_id]
+			)
+			if contracts_by_id.has(contract_id):
+				var contract: ContractData = contracts_by_id[contract_id] as ContractData
+				_check(
+					contract.client_id == client.id,
+					"contract '%s' client_id (%s) matches catalog client (%s)"
+						% [contract_id, contract.client_id, client.id]
+				)
+			referenced_ids[contract_id] = true
+
+	for contract_id: StringName in contracts_by_id.keys():
+		_check(
+			referenced_ids.has(contract_id),
+			"contract '%s' is listed in its client's contract_ids" % contract_id
 		)
 
 

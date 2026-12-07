@@ -10,7 +10,7 @@ This file lists the requirements for the world clock, the workday, the day chang
 - Source: §2.3.1, Tabla 33, Tabla 43, §7.1
 - Description: One game day equals 10 real minutes as a pacing reference. The GDD recommends one central clock for every time-based system. The relation between the waking span and the 10 minutes is a parameter.
 - Acceptance: With default settings and no acceleration, the clock completes one game day in the configured real time.
-- Resolution [OQ-33](16_resolved_questions.md#oq-33-length-of-the-game-day): 10 real minutes cover 08:00 to 04:00. One game hour is 30 real seconds. The player wakes at 08:00. Provisional.
+- Resolution [OQ-33](16_resolved_questions.md#oq-33-length-of-the-game-day): 10 real minutes cover 08:00 to 04:00. One game hour is 30 real seconds. The player wakes at 08:00.
 
 ### TIM-002 Time runs in every activity
 
@@ -46,7 +46,7 @@ This file lists the requirements for the world clock, the workday, the day chang
 - Source: §2.3.1, Tabla 33, Tabla 43
 - Description: The wake hour is a parameter. The proposed value is 08:00 of the next morning.
 - Acceptance: With the proposed value, the clock reads 08:00 after sleeping.
-- Resolution [OQ-33](16_resolved_questions.md#oq-33-length-of-the-game-day): 10 real minutes cover 08:00 to 04:00. One game hour is 30 real seconds. The player wakes at 08:00. Provisional.
+- Resolution [OQ-33](16_resolved_questions.md#oq-33-length-of-the-game-day): 10 real minutes cover 08:00 to 04:00. One game hour is 30 real seconds. The player wakes at 08:00.
 
 ### TIM-007 Day change processing
 
@@ -76,7 +76,7 @@ This file lists the requirements for the world clock, the workday, the day chang
 - Source: §2.3.1, Tabla 21, Tabla 33, Tabla 43, T06
 - Description: Employees leave the office at staggered times between 17:00 and 19:00. No employee works after 19:00. The distribution of departure times is a balance value. The GDD does not define the hour at which employees arrive.
 - Acceptance: T06. At 19:01 no employee is at a station and no project receives employee work.
-- Resolution [OQ-34](16_resolved_questions.md#oq-34-employee-schedule): Employees start at 09:00 and leave between 17:00 and 19:00 according to discipline. Provisional.
+- Resolution [OQ-34](16_resolved_questions.md#oq-34-employee-schedule): Employees start at 09:00 and leave between 17:00 and 19:00 according to discipline.
 
 ### TIM-011 No progress outside the session
 

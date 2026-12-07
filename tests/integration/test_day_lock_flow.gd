@@ -107,6 +107,7 @@ func _run() -> void:
 	_check(not hud.is_lock_notice_visible(), "waking up hides the 04:00 notice")
 	_check(vitals.get_bar_value(&"sleep") < vitals.get_bar_capacity(&"sleep"), "sleeping lowers the full sleep bar")
 	_test_scrolltok_phone_factor(app, flow, ui.get_node("Phone"))
+	await _test_input_contexts_and_clock(app, flow, ui)
 	app.free()
 	# Let the audio server release the session's playbacks before quitting.
 	await create_timer(0.5).timeout
@@ -115,7 +116,7 @@ func _run() -> void:
 		if FileAccess.file_exists(_save_path + suffix):
 			DirAccess.remove_absolute(_save_path + suffix)
 	if _failures == 0:
-		print("PASS test_day_lock_flow: 04:00 sleep at capacity, work continues, locked Continue, ScrollTok speed & phone factor")
+		print("PASS test_day_lock_flow: 04:00 sleep, input contexts, right-click items, ScrollTok speed & phone factor")
 	quit(0 if _failures == 0 else 1)
 
 
@@ -202,6 +203,107 @@ func _check_sleep_at_capacity(vitals: VitalsState, hud: Control, when: String) -
 	var capacity := vitals.get_bar_capacity(&"sleep")
 	_check(is_equal_approx(vitals.get_bar_value(&"sleep"), capacity), "Vitals sleep is at capacity %s" % when)
 	_check(is_equal_approx(hud.get_bar_value(&"sleep"), capacity), "the HUD sleep bar is full %s" % when)
+
+
+## Verifies #152 input context ownership: right-click item use, wheel routing,
+## camera/E lock while the phone is open, clock parity across contexts, and pause.
+func _test_input_contexts_and_clock(app: AppRoot, flow: Node, ui: Node) -> void:
+	var hud: Control = ui.get_node("Hud")
+	var phone: Control = ui.get_node("Phone")
+	var pause_menu: Control = ui.get_node("PauseMenu")
+	var player: FpsController = app.world_mount.get_node("FpsController") as FpsController
+	var view: CanvasLayer = flow._viewmodel
+	var clock: GameClock = flow.session.clock
+
+	flow.economy.credit(500, &"input_context_fixture")
+	_check(flow._inventory.purchase(&"d2", &"papas", &"freelancer") == &"", "buy papas for right-click test")
+	_check(flow._inventory.purchase(&"ntronix", &"vaper_nivel_1", &"freelancer") == &"", "buy vaper for right-click test")
+	flow._refresh_quick_inventory()
+
+	# 1. Mouse wheel switches quick slots in exploration (View.WORLD).
+	hud.quick_slot_select_requested.emit(&"phone")
+	_check(hud.get_selected_quick_slot() == &"phone", "phone slot selected before wheel test")
+	_push_mouse_button(MOUSE_BUTTON_WHEEL_DOWN, true)
+	_check(hud.get_selected_quick_slot() != &"phone", "mouse wheel changes quick slot in exploration")
+
+	# 2. Right-click with phone opens the phone; camera & E are locked; wheel scrolls ScrollTok, not slots.
+	hud.quick_slot_select_requested.emit(&"phone")
+	_push_mouse_button(MOUSE_BUTTON_RIGHT, true)
+	_push_mouse_button(MOUSE_BUTTON_RIGHT, false)
+	_check(phone.visible, "right-click with phone selected opens the phone")
+	_check(not player.input_enabled, "phone disables FPS camera and E interaction")
+	phone.open_app(&"scrolltok")
+	phone.scrolltok_start_requested.emit()
+	var clip_before: int = phone._app_node.get_clip_index()
+	_push_mouse_button(MOUSE_BUTTON_WHEEL_DOWN, true)
+	_check(phone._app_node.get_clip_index() != clip_before, "mouse wheel scrolls ScrollTok clips while phone is open")
+	_check(hud.get_selected_quick_slot() == &"phone", "mouse wheel does not change quick slot while phone is open")
+	phone.scrolltok_stop_requested.emit()
+
+	# 3. Clock advances equally in WORLD, PHONE (non-ScrollTok), and COMPUTER; pauses only in PAUSE.
+	phone.open_app(&"chateo")
+	_check(clock.is_processing(), "clock processes while phone is open")
+	var before_phone: float = clock.get_hour_float()
+	clock._process(60.0)
+	var phone_delta: float = clock.get_hour_float() - before_phone
+	phone.request_close()
+	_check(player.input_enabled, "closing the phone restores FPS camera control")
+	_check(clock.is_processing(), "clock processes in exploration")
+	var before_world: float = clock.get_hour_float()
+	clock._process(60.0)
+	var world_delta: float = clock.get_hour_float() - before_world
+	_check(is_equal_approx(phone_delta, world_delta) and is_equal_approx(world_delta, 2.0),
+		"60s in phone (%.2fh) matches 60s walking (%.2fh)" % [phone_delta, world_delta])
+
+	await _interact(app, &"computer")
+	var computer: Control = ui.get_node("ComputerScreen")
+	_check(computer.visible and clock.is_processing(), "clock processes during vibecoding")
+	var before_vibe: float = clock.get_hour_float()
+	clock._process(60.0)
+	var vibe_delta: float = clock.get_hour_float() - before_vibe
+	_check(is_equal_approx(vibe_delta, world_delta),
+		"60s in vibecoding (%.2fh) matches 60s walking (%.2fh)" % [vibe_delta, world_delta])
+	computer.computer_close_requested.emit()
+
+	# 4. Right-click uses consumable (papas) and vaper without activating world targets.
+	hud.quick_slot_select_requested.emit(&"papas")
+	var papas_anim := _viewmodel_animation(view)
+	papas_anim.advance(papas_anim.get_animation(&"equip").length + 0.03)
+	_push_mouse_button(MOUSE_BUTTON_RIGHT, true)
+	_check(papas_anim.current_animation == &"open" or papas_anim.current_animation == &"use",
+		"right-click with papas uses the selected consumable")
+	_push_mouse_button(MOUSE_BUTTON_RIGHT, false)
+
+	hud.quick_slot_select_requested.emit(&"vaper")
+	var vaper_anim := _viewmodel_animation(view)
+	vaper_anim.advance(vaper_anim.get_animation(&"equip").length + 0.03)
+	_push_mouse_button(MOUSE_BUTTON_RIGHT, true)
+	_check(vaper_anim.current_animation == &"use", "right-click with vaper uses the selected vaper")
+	_push_mouse_button(MOUSE_BUTTON_RIGHT, false)
+
+	# 5. Pause stops the tree/clock and offers no manual save button.
+	_press_action(&"pause")
+	_check(paused and pause_menu.visible, "pause opens the pause menu and pauses the tree")
+	var has_save_button := false
+	for node: Node in pause_menu.find_children("*", "Button", true, false):
+		var btn := node as Button
+		if btn != null and ("guardar" in btn.text.to_lower() or "save" in btn.text.to_lower()):
+			has_save_button = true
+	_check(not has_save_button, "pause menu offers no manual save button")
+	pause_menu.resume_requested.emit()
+	_check(not paused and player.input_enabled, "resuming from pause restores exploration")
+
+
+func _viewmodel_animation(view: CanvasLayer) -> AnimationPlayer:
+	var mount := view.get_node("Rig/ModelMount")
+	return mount.get_child(0).find_child("AnimationPlayer", true, false) as AnimationPlayer
+
+
+func _push_mouse_button(button_index: MouseButton, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button_index
+	event.pressed = pressed
+	root.push_input(event)
 
 
 func _open_game() -> AppRoot:

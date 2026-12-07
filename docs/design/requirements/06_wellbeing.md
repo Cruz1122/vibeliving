@@ -17,7 +17,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: §2.3.1, Tabla 43
 - Description: The proposed scale is 0 to 100 for all four bars, with a different behavior and polarity for each. No bar can go below its minimum or above its maximum.
 - Acceptance: A test that applies large positive and negative changes leaves each bar inside 0 to 100.
-- Resolution [OQ-26](16_resolved_questions.md#oq-26-bar-scale-starting-values-and-rates): The 0 to 100 scale is final. Start values are dopamina 50, sueño 0, estrés 20, and elucubración 0. Rates are in 16_resolved_questions.md. Provisional.
+- Resolution [OQ-26](16_resolved_questions.md#oq-26-bar-scale-starting-values-and-rates): The 0 to 100 scale is final. Start values are dopamina 50, sueño 0, estrés 20, and elucubración 0. Rates are in 16_resolved_questions.md.
 
 ### WEL-003 Bars change with time and activity
 
@@ -25,7 +25,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: §2.3.1, Tabla 18
 - Description: The bars update as time passes and as the character does activities. The rates are balance values.
 - Acceptance: Each bar changes during a game hour with no player action, and each listed activity changes its bar.
-- Resolution [OQ-26](16_resolved_questions.md#oq-26-bar-scale-starting-values-and-rates): The 0 to 100 scale is final. Start values are dopamina 50, sueño 0, estrés 20, and elucubración 0. Rates are in 16_resolved_questions.md. Provisional.
+- Resolution [OQ-26](16_resolved_questions.md#oq-26-bar-scale-starting-values-and-rates): The 0 to 100 scale is final. Start values are dopamina 50, sueño 0, estrés 20, and elucubración 0. Rates are in 16_resolved_questions.md.
 
 ### WEL-004 Starting values
 
@@ -33,7 +33,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: §2.2
 - Description: The bars start at neutral values. The GDD leaves the exact starting values to balance.
 - Acceptance: The data files define a starting value for each bar of the protagonist and of a new employee.
-- Resolution [OQ-26](16_resolved_questions.md#oq-26-bar-scale-starting-values-and-rates): Start values are dopamina 50, sueño 0, estrés 20, and elucubración 0. Provisional.
+- Resolution [OQ-26](16_resolved_questions.md#oq-26-bar-scale-starting-values-and-rates): Start values are dopamina 50, sueño 0, estrés 20, and elucubración 0.
 
 ### WEL-005 Dopamina
 
@@ -41,7 +41,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: Tabla 18, Tabla 14, §2.8
 - Description: High dopamina is favorable. Dopamina rises with ScrollTok, the WasteStation, the vaper, and hit streaks. It drains with time and work. Low dopamina worsens treatment and communication, as the concept document states. High dopamina improves disposition. The GDD does not define the mechanical form of these effects.
 - Acceptance: Each of the four sources raises the bar, and an hour of work lowers it.
-- Resolution [OQ-27](16_resolved_questions.md#oq-27-effect-of-low-dopamina): Dopamina below 25 removes 1 second per phrase. Above 75 it adds 0.5 seconds. Provisional.
+- Resolution [OQ-27](16_resolved_questions.md#oq-27-effect-of-low-dopamina): Dopamina below 25 removes 1 second per phrase. Above 75 it adds 0.5 seconds.
 
 ### WEL-006 Diminishing returns on dopamina
 
@@ -49,7 +49,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: §2.3.1
 - Description: The concept document describes a resistance to dopamina. The GDD allows it as a decreasing return on consecutive uses of the same source. The formula was not closed in the interviews and stays a balance parameter. The feature must not read as a medical claim.
 - Acceptance: With the feature enabled, the fifth consecutive use of a source raises dopamina less than the first.
-- Resolution [OQ-29](16_resolved_questions.md#oq-29-resistance-to-dopamina): Each repeat of a source in one day gives 20 % less, with a floor of 20 %. Sleep resets it. Provisional.
+- Resolution [OQ-29](16_resolved_questions.md#oq-29-resistance-to-dopamina): Each repeat of a source in one day gives 20 % less, with a floor of 20 %. Sleep resets it.
 
 ### WEL-007 Sueño
 
@@ -57,7 +57,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: Tabla 18, §4.4
 - Description: Sueño measures tiredness, and a high value is unfavorable. It rises while the character is awake and falls when the character sleeps. Prolonged deprivation causes a fictional state of psychosis that worsens the interaction with NPCs. The GDD does not define the threshold or the mechanical effect on NPCs.
 - Acceptance: Sueño rises through a waking day and falls after sleeping, and the psychosis state starts at the configured threshold.
-- Resolution [OQ-28](16_resolved_questions.md#oq-28-fictional-psychosis): Sueño of 90 or more removes 2 seconds per phrase and shows the screen effects. A phrase never drops below 3 seconds. Provisional.
+- Resolution [OQ-28](16_resolved_questions.md#oq-28-fictional-psychosis): Sueño of 90 or more removes 2 seconds per phrase and shows the screen effects. A phrase never drops below 3 seconds.
 
 ### WEL-008 Estrés
 
@@ -72,7 +72,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: Tabla 18, Tabla 33, Tabla 41, T09
 - Description: Elucubración rises naturally and also rises with work and with the shower. When the bar is full it activates a general buff and starts to drain. The buff lasts about 30 real seconds and benefits vibecoding and El Aserrador until the bar is empty. The fill speed and the size of the buff are balance values.
 - Acceptance: T09. A bar that fills naturally or through the shower activates the buff, and the discharge ends close to 30 seconds later.
-- Resolution [OQ-26](16_resolved_questions.md#oq-26-bar-scale-starting-values-and-rates): Elucubración rises 3 per game hour, plus 6 while vibecoding. The buff multiplies work per hit by 1.5 and the zone by 1.25. Provisional.
+- Resolution [OQ-26](16_resolved_questions.md#oq-26-bar-scale-starting-values-and-rates): Elucubración rises 3 per game hour, plus 6 while vibecoding. The buff multiplies work per hit by 1.5 and the zone by 1.25.
 
 ### WEL-010 Elucubración cycle
 
@@ -124,7 +124,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: Tabla 17, Tabla 18, §2.8, Tabla 31
 - Description: The player selects an owned vaper and uses it with the right mouse button. The game plays an animation and raises dopamina as a simulated effect. Higher vapers only raise the size of the simulated effect and change the style.
 - Acceptance: Using the vaper raises dopamina, and a higher vaper raises it more.
-- Resolution [OQ-31](16_resolved_questions.md#oq-31-phone-and-vaper-levels): Three phone levels with ScrollTok dopamina x1.0, x1.5, and x2.0. Three vaper levels with +15, +25, and +40. Provisional.
+- Resolution [OQ-31](16_resolved_questions.md#oq-31-phone-and-vaper-levels): Three phone levels with ScrollTok dopamina x1.0, x1.5, and x2.0. Three vaper levels with +15, +25, and +40.
 
 ### WEL-017 WasteStation
 
@@ -132,7 +132,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: Tabla 17, §2.8, Tabla 19, §3.3.6
 - Description: The WasteStation is a console that the player buys at Ntronix. It offers a leisure activity with an effect similar to ScrollTok: it raises dopamina and accelerates time. The acceleration respects deadlines and the 04:00 limit.
 - Acceptance: A WasteStation session raises dopamina, advances the clock faster than normal, and stops at 04:00.
-- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure) records the provisional WasteStation multiplier.
+- Resolution [OQ-32](16_resolved_questions.md#oq-32-time-multipliers-of-leisure) records the WasteStation multiplier.
 
 ### WEL-018 Consumables
 
@@ -140,7 +140,7 @@ This file lists the requirements for the four bars, the elucubración cycle, and
 - Source: Tabla 17, Tabla 8, §2.3.1, §2.8, Tabla 31
 - Description: The consumables are papas and Speedmin. The player selects one in the quick access and uses it. The game removes one unit from the inventory and applies a temporary performance modifier. Consumables exist for temporary benefits and never to prevent death by hunger. The size and the duration of each modifier are not defined in the GDD.
 - Acceptance: Using a consumable lowers its count by one and applies its modifier for its configured duration.
-- Resolution [OQ-30](16_resolved_questions.md#oq-30-consumable-effects): Papas +10 % work for 2 hours. Speedmin +25 % for 2 hours, then estrés +10. Provisional.
+- Resolution [OQ-30](16_resolved_questions.md#oq-30-consumable-effects): Papas +10 % work for 2 hours. Speedmin +25 % for 2 hours, then estrés +10.
 
 ### WEL-019 No real claims about health or consumption
 

@@ -38,7 +38,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: §2.3.1
 - Description: The zone keeps the same position for the whole session. The indicator moves back and forth across the bar. Difficulty adjusts the bar. These three points are proposed reference specifications.
 - Acceptance: During one session the zone position does not change, and the indicator reverses direction at each end of the bar.
-- Resolution [OQ-17](16_resolved_questions.md#oq-17-indicator-movement-and-difficulty): Back-and-forth movement with a fixed zone. Difficulty 1 to 5 narrows the zone from x1.0 to x0.8 and leaves the speed alone. Provisional.
+- Resolution [OQ-17](16_resolved_questions.md#oq-17-indicator-movement-and-difficulty): Back-and-forth movement with a fixed zone. Difficulty 1 to 5 narrows the zone from x1.0 to x0.8 and leaves the speed alone.
 - Resolution [product decision 2026-12-05]: Hits now shorten the sweep per contract; this ramp is not the difficulty setting above. The GDD acceptance remains the historical baseline.
 
 ### VIB-006 A hit adds work
@@ -54,7 +54,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: Tabla 14, T02
 - Description: Enter outside the zone lowers the quality of the project, raises the stress of the player, and consumes time. A miss adds no work.
 - Acceptance: T02. A miss lowers quality, raises stress, and leaves `work_done` unchanged.
-- Resolution [OQ-52](16_resolved_questions.md#oq-52-starting-quality-and-the-cost-of-a-miss): A project starts at quality 80 and each miss lowers it by 0.5. Provisional.
+- Resolution [OQ-52](16_resolved_questions.md#oq-52-starting-quality-and-the-cost-of-a-miss): A project starts at quality 80 and each miss lowers it by 0.5.
 
 ### VIB-008 Spam gives no free progress
 
@@ -62,7 +62,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: Tabla 14, §3.7, §5.2, T02, Tabla 37
 - Description: Repeated presses outside the zone register as errors and never as free progress. The proposal is one valid attempt per crossing of the bar, so that extra presses in the same crossing do nothing. Enter registers valid attempts only.
 - Acceptance: T02. Holding or hammering Enter for 10 seconds yields at most one attempt per crossing and no duplicate hit. The Tabla 37 test of 10 timing attempts shows no reproducible registration error.
-- Resolution [OQ-17](16_resolved_questions.md#oq-17-indicator-movement-and-difficulty): One attempt per crossing is final. Provisional.
+- Resolution [OQ-17](16_resolved_questions.md#oq-17-indicator-movement-and-difficulty): One attempt per crossing is final.
 - Resolution [product decision 2026-12-05]: The one-attempt-per-crossing limit is superseded. Every press counts; a hit accelerates the sweep and narrows the zone, a miss only resets the streak and keeps the ramp. The GDD acceptance above remains the historical baseline.
 
 ### VIB-009 Hit streaks raise dopamine
@@ -78,7 +78,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: Tabla 14, Tabla 18, Tabla 33
 - Description: High stress makes vibecoding harder. The game shrinks the effective zone or makes the indicator more demanding. The choice between the two and its magnitude are balance parameters.
 - Acceptance: At maximum stress the measured success window is smaller than at minimum stress.
-- Resolution [OQ-18](16_resolved_questions.md#oq-18-effect-of-stress-on-the-bar): Estrés of 70 or more narrows the zone to x0.85, and 90 or more to x0.7, with a floor of 8 % of the bar. Provisional.
+- Resolution [OQ-18](16_resolved_questions.md#oq-18-effect-of-stress-on-the-bar): Estrés of 70 or more narrows the zone to x0.85, and 90 or more to x0.7, with a floor of 8 % of the bar.
 
 ### VIB-011 Elucubración improves performance
 
@@ -93,7 +93,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: Tabla 14, Tabla 30
 - Description: When the work is complete, the project becomes ready and the session ends or lets the player leave the station. The GDD does not say how the player leaves a session before the work is complete.
 - Acceptance: The hit that completes the work sets the project to ready and returns control to the player.
-- Resolution [OQ-16](16_resolved_questions.md#oq-16-leaving-a-session-early): The E key leaves the session and keeps all work and quality. Provisional.
+- Resolution [OQ-16](16_resolved_questions.md#oq-16-leaving-a-session-early): The E key leaves the session and keeps all work and quality.
 
 ### VIB-013 Work at the 04:00 limit
 
@@ -117,7 +117,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: §2, §2.3.1
 - Description: The proposed model is work gained equals base progress times the tool factor, the equipment factor, the attribute factor, and the wellbeing factor. The game caps the result at the remaining work. The game updates quality separately and clamps it between 0 and 100. The formula is a reference for implementation and tests and is not measured data.
 - Acceptance: A unit test computes the work of one hit from the five values and matches the game result.
-- Resolution [OQ-50](16_resolved_questions.md#oq-50-protagonist-attributes): Work capacity adds 5 % of work per level, up to level 5. Communication adds 0.5 seconds per phrase per level, up to level 3. Provisional.
+- Resolution [OQ-50](16_resolved_questions.md#oq-50-protagonist-attributes): Work capacity adds 5 % of work per level, up to level 5. Communication adds 0.5 seconds per phrase per level, up to level 3.
 
 ### VIB-016 Bounded multipliers in data
 
@@ -141,8 +141,8 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: §2.2, Tabla 10, Tabla 43, Tabla 8
 - Description: The game has four tool levels with parody names: level I Optical Studio con Copassanger, level II OpenVibe desde la terminal, level III Vibex, and level IV Pointer con Clawd. The AI agents are fictional and run as a local simulation. Each computer can have multiple tools available. One tool applies per vibecoding session.
 - Acceptance: The four tools exist in data with their names and their per-station prices of 80, 150, 300, and 1,000 lucas.
-- Resolution [OQ-03](16_resolved_questions.md#oq-03-contingency-mode): A station with no active subscription works at factor 0.5 for the player only, with the level I dashboard style. Provisional.
-- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The player chooses one available tool in the station panel before starting a session. The provisional unlocks are levels I and II in Freelancer, III in Startup, and IV in Enterprise.
+- Resolution [OQ-03](16_resolved_questions.md#oq-03-contingency-mode): A station with no active subscription works at factor 0.5 for the player only, with the level I dashboard style.
+- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The player chooses one available tool in the station panel before starting a session. The unlocks are levels I and II in Freelancer, III in Startup, and IV in Enterprise.
 
 ### VIB-019 A higher tool gives three mechanical gains
 
@@ -164,7 +164,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: §2.2, §4.3
 - Description: The selected tool changes what appears on the screen of the vibecoder. It does not change the character model. The game identifies each tool level by an icon and by the screen.
 - Acceptance: On a computer with levels I and IV available, start one session with each tool. Each session uses the selected tool for its full duration and shows its dashboard. The character and computer models stay the same.
-- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The player chooses one available tool in the station panel before starting a session. The provisional unlocks are levels I and II in Freelancer, III in Startup, and IV in Enterprise.
+- Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The player chooses one available tool in the station panel before starting a session. The unlocks are levels I and II in Freelancer, III in Startup, and IV in Enterprise.
 
 ## Stations
 
@@ -174,7 +174,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: §2.2, §2.3.1, §4.2, Tabla 8
 - Description: A workstation is a desk with a computer. The player can have multiple workstations. Each station has its own equipment and can offer multiple tools. The computer affects productivity through the equipment factor.
 - Acceptance: Two stations with the same tool and different computers produce different work per hit when the equipment factors differ.
-- Resolution [OQ-19](16_resolved_questions.md#oq-19-computer-levels): Four computer levels with factors x1.0, x1.25, x1.5, and x2.0. Provisional.
+- Resolution [OQ-19](16_resolved_questions.md#oq-19-computer-levels): Four computer levels with factors x1.0, x1.25, x1.5, and x2.0.
 - Resolution [OQ-20](16_resolved_questions.md#oq-20-changing-the-tool-of-a-station): The selected tool applies for one vibecoding session.
 
 ### VIB-023 Physical equipment comes from Ntronix
@@ -183,7 +183,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: §2.2, Tabla 22, §4.2, A10
 - Description: The player upgrades the physical equipment with purchases at Ntronix. Computers of different levels are visibly different. The number of computer levels and their factors are not defined in the GDD.
 - Acceptance: A computer bought at Ntronix can be placed as a station, and each level has a distinct model.
-- Resolution [OQ-19](16_resolved_questions.md#oq-19-computer-levels): Four computer levels with factors x1.0, x1.25, x1.5, and x2.0. Provisional.
+- Resolution [OQ-19](16_resolved_questions.md#oq-19-computer-levels): Four computer levels with factors x1.0, x1.25, x1.5, and x2.0.
 
 ### VIB-024 Consumables modify performance for a time
 
@@ -191,7 +191,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: Tabla 17, §2.8, §3.3.2.2
 - Description: A consumed item applies a temporary performance modifier that affects vibecoding. The modifier ends after its duration.
 - Acceptance: A hit shortly after consuming an item uses the modified factor, and a hit after the duration uses the base factor.
-- Resolution [OQ-30](16_resolved_questions.md#oq-30-consumable-effects): Papas +10 % work for 2 hours. Speedmin +25 % for 2 hours, then estrés +10. Provisional.
+- Resolution [OQ-30](16_resolved_questions.md#oq-30-consumable-effects): Papas +10 % work for 2 hours. Speedmin +25 % for 2 hours, then estrés +10.
 
 ### VIB-025 Vibecoding feedback
 

@@ -2,7 +2,7 @@
 
 The GDD v1.1.0 leaves these 52 points undefined or ambiguous. This file records the original resolutions from 2026-11-28 and later changes.
 
-The tech lead (R1) recorded the original resolutions based on the GDD. GDD proposals and catalog decisions are provisional until the design owner (R5) signs them. Repository and external sources record facts.
+The tech lead (R1) recorded the original resolutions based on the GDD. Design (R5) reviewed and signed all 52 resolutions in #144, recording three corrections (retiring Human, routing phone offers through Mensajes/Chateo, and allowing multiple AI tools per computer with one selected per session) alongside the #152 and #154 revisions. Repository and external sources record facts; only the external copyright check in OQ-49 stays open outside design scope.
 
 Three design corrections apply to the work tracked in [issue #144](https://github.com/Cruz1122/vibeliving/issues/144). The consumables are papas and Speedmin. Phone offers arrive in Mensajes (Chateo). Each computer can offer multiple AI tools, with one selected per vibecoding session.
 
@@ -46,7 +46,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 | [OQ-18](#oq-18-effect-of-stress-on-the-bar) | Effect of stress on the bar | Catalog decision | Closed |
 | [OQ-19](#oq-19-computer-levels) | Computer levels | Catalog decision | Closed |
 | [OQ-50](#oq-50-protagonist-attributes) | Protagonist attributes | Catalog decision | Closed |
-| [OQ-20](#oq-20-changing-the-tool-of-a-station) | Changing the tool of a station | Catalog decision | Partly closed |
+| [OQ-20](#oq-20-changing-the-tool-of-a-station) | Changing the tool of a station | Catalog decision | Closed |
 | [OQ-21](#oq-21-unlock-day-of-el-aserrador) | Unlock day of El Aserrador | Catalog decision | Closed |
 | [OQ-22](#oq-22-hint-letter) | Hint letter | GDD proposal | Closed |
 | [OQ-23](#oq-23-perfect-victory-in-a-normal-meeting) | Perfect victory in a normal meeting | Catalog decision | Closed |
@@ -218,7 +218,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Source: §3.4, Tabla 30
 - Question: From which device or place does the player open the contracts screen and deliver a project?
 - Resolution: Crews holds three views: messages, contracts, and team. The contracts view is the contracts screen of the GDD, and the player accepts, cancels, and delivers from it. The team view is the personnel and policies screen. Opening a view adds no stress. Only a notification does.
-- Reason: The GDD groups contract management with team and deadline communication. The placement of the contracts view remains provisional. Phone offers arrive in Mensajes (Chateo) as specified in OQ-08.
+- Reason: The GDD groups contract management with team and deadline communication. Crews stays the signed home for contract management, while phone offers arrive in Mensajes (Chateo) as specified in OQ-08.
 - Affects: UIX-005, UIX-006, CON-018, APP-004
 
 ### OQ-15 Name of the esteem field
@@ -305,12 +305,12 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 
 ### OQ-20 Changing the tool of a station
 
-- State: Partly closed
+- State: Closed
 - Basis: Catalog decision
 - Source: §2.2, §3.3.2.2
 - Question: How does the player change the tool level of a station, and does the stage gate the tool levels?
 - Resolution: The player can have multiple workstations. Each computer can have multiple AI tools available. The station panel shows the project and tool selectors. The player chooses one available tool before starting a vibecoding session, and that tool applies until the session ends.
-- Provisional details: The team view of Crews provides tool selection for employee stations. Levels I and II are available in Freelancer, level III from Startup, and level IV from Enterprise. Subscription coverage and renewal for a station with multiple tools remain open.
+- Details: The team view of Crews provides tool selection for employee stations. Levels I and II are available in Freelancer, level III from Startup, and level IV from Enterprise. Each active tool subscription renews independently per station on its 5-day cycle under OQ-01 and OQ-02.
 - Reason: The GDD lists new tool levels as a reward and says a stage fee unlocks better product categories. The station panel already exists for project selection and can show the available tools before a session starts.
 - Affects: VIB-021, VIB-018, VIB-022, ECO-010
 
@@ -433,7 +433,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 19
 - Question: What are the time multipliers of ScrollTok and the WasteStation?
-- Resolution, revised by #152: ScrollTok ramps smoothly from 1× to 2.5× over 75 real seconds. Leaving ScrollTok restores 1×. ScrollTok grants 15 dopamina per 30 real seconds, subject to the phone factor in OQ-31. The WasteStation's provisional values are a fixed 4× and 20 dopamina per 30 real seconds. The 04:00 clock limit applies to both activities.
+- Resolution, revised by #152: ScrollTok ramps smoothly from 1× to 2.5× over 75 real seconds. Leaving ScrollTok restores 1×. ScrollTok grants 15 dopamina per 30 real seconds, subject to the phone factor in OQ-31. The WasteStation runs at a fixed 4× and grants 20 dopamina per 30 real seconds. The 04:00 clock limit applies to both activities.
 - Affects: TIM-008, APP-009, WEL-017
 
 ## Time
