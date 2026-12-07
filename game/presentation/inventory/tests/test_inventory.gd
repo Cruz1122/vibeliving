@@ -1,0 +1,305 @@
+extends SceneTree
+## Headless test for the inventory screen (Minecraft / Roblox style, request of 7/12):
+## items, empty slots, 3D previews, details, actions, hotbar requests (drag, keys 1-5,
+## click, right click), name tip, keyboard focus and the playground wiring
+## (docs/contracts/presentation_inventory.md).
+## Run: godot --headless --path . -s res://game/presentation/inventory/tests/test_inventory.gd
+
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
+const InventoryScene: PackedScene = preload("res://game/presentation/inventory/inventory.tscn")
+const PlaygroundScene: PackedScene = preload("res://game/presentation/inventory/inventory_playground.tscn")
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	await _test_items_and_grid()
+	await _test_details_and_actions()
+	await _test_hotbar_requests()
+	await _test_close_and_keys()
+	await _test_focus_and_tip()
+	await _test_previews()
+	await _test_many_items_and_layout()
+	await _test_playground()
+	if _failures == 0:
+		print("PASS test_inventory")
+	quit(1 if _failures > 0 else 0)
+
+
+func _items() -> Array[Dictionary]:
+	return [
+		{"id": &"phone", "display_name": "Celular", "description": "Tu celular.", "count": 1, "placeable": false, "model": BoxMesh.new(), "icon_kind": 2},
+		{"id": &"waste_station", "display_name": "WasteStation", "description": "Consola.", "count": 1, "placeable": true, "model": null, "icon_kind": -1},
+		{"id": &"papas", "display_name": "Papas", "description": "Bolsa de papas.", "count": 4, "placeable": false, "model": null, "icon_kind": 4},
+		{"id": &"laptop", "display_name": "Portátil básico", "description": "Portátil.", "count": 1, "placeable": true, "placed": true, "model": CylinderMesh.new(), "icon_kind": -1},
+	]
+
+
+func _test_items_and_grid() -> void:
+	var inv: Control = await _make()
+	_check(inv.get_slot_count() == 24, "a 6x4 grid of slots, empty ones included (%d)" % inv.get_slot_count())
+	_check(inv.get_item_ids().is_empty() and inv.get_slot(0).is_empty(), "no items until they are received")
+	_check(inv.get_detail_name() == "No tienes objetos." and not inv.is_place_enabled() and not inv.is_store_enabled(), "empty inventory: nothing to act on")
+	inv.set_items(_items())
+	_check(inv.get_item_ids() == [&"phone", &"waste_station", &"papas", &"laptop"], "items in the order received")
+	_check(inv.get_slot(0).get_item_id() == &"phone" and inv.get_slot(4).is_empty(), "items fill the first slots, the rest stay empty")
+	_check(inv.get_slot(2).get_count_text() == "×4", "count badge ×4 (%s)" % inv.get_slot(2).get_count_text())
+	_check(inv.get_slot(0).get_count_text() == "", "a single unit shows no badge")
+	_check(inv.get_selected_item() == &"phone", "the first item is selected")
+	_check(inv.get_slot(0).is_selected() and not inv.get_slot(1).is_selected(), "only the selected slot is marked")
+	_check(inv.get_slot(0).size.is_equal_approx(inv.get_slot(23).size) and is_equal_approx(inv.get_slot(0).size.x, inv.get_slot(0).size.y), "square slots of one size")
+	var focus: StyleBox = inv.get_slot(0).get_theme_stylebox(&"focus")
+	_check(focus is StyleBoxFlat and (focus as StyleBoxFlat).border_color.is_equal_approx(Palette.FOCUS) and (focus as StyleBoxFlat).border_width_top == 2, "slots use the theme's single focus ring")
+	var picked: StyleBoxFlat = inv.get_slot(0).get_theme_stylebox(&"normal")
+	var plain: StyleBoxFlat = inv.get_slot(1).get_theme_stylebox(&"normal")
+	_check(picked.border_color == Palette.TEXT_MUTED and plain.border_color == Palette.PANEL_BORDER, "the selection is the light outline")
+	_check(plain.border_width_bottom > plain.border_width_top, "chunky slot with a heavier bottom edge")
+
+	var bad: Array = []
+	bad.append_array(_items())
+	bad.append({"display_name": "Sin id"})
+	bad.append({"id": &"papas", "display_name": "Repetida"})
+	bad.append("not a dictionary")
+	bad.append({"id": &"bad_model", "model": GradientTexture1D.new()})
+	inv.set_items(bad)
+	_check(inv.get_item_ids() == [&"phone", &"waste_station", &"papas", &"laptop", &"bad_model"], "entries without id, repeated or not dictionaries are skipped")
+	_check(not inv.get_slot(4).get_preview().has_model(), "an invalid model falls back to the drawn icon")
+	inv.select_item(&"papas")
+	inv.set_items(_items())
+	_check(inv.get_selected_item() == &"papas", "the selection is kept while its item is there")
+	var fewer: Array = []
+	fewer.append_array(_items().slice(0, 2))
+	inv.set_items(fewer)
+	_check(inv.get_selected_item() == &"phone", "the selection moves to the first item when its item leaves")
+	inv.select_item(&"sandwich")
+	_check(inv.get_selected_item() == &"phone", "an unknown id is ignored")
+	inv.free()
+
+
+func _test_details_and_actions() -> void:
+	var inv: Control = await _make()
+	inv.set_items(_items())
+	var places: Array[StringName] = []
+	var stores: Array[StringName] = []
+	inv.place_requested.connect(func(id: StringName) -> void: places.append(id))
+	inv.store_requested.connect(func(id: StringName) -> void: stores.append(id))
+	inv.select_item(&"papas")
+	_check(inv.get_detail_name() == "Papas" and inv.get_detail_count_text() == "Cantidad: ×4" and inv.get_detail_description() == "Bolsa de papas.", "details show name, count and description")
+	_check(not inv.is_place_enabled() and not inv.is_store_enabled(), "a consumable can be neither placed nor stored")
+	inv.select_item(&"waste_station")
+	_check(inv.is_place_enabled() and not inv.is_store_enabled(), "a placeable item in the inventory can be placed")
+	inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton").pressed.emit()
+	_check(places == [&"waste_station"], "Colocar en el mundo emits place_requested")
+	inv.select_item(&"laptop")
+	_check(not inv.is_place_enabled() and inv.is_store_enabled(), "an item out in the world can only be stored")
+	inv.get_node("Center/Panel/Layout/Body/Details/List/StoreButton").pressed.emit()
+	_check(stores == [&"laptop"], "Guardar en inventario emits store_requested")
+	inv.select_item(&"")
+	_check(inv.get_detail_name() == "Ranura vacía" and not inv.is_place_enabled(), "nothing selected: empty details")
+	var size_before: Vector2 = inv.get_node("Center/Panel").size
+	inv.select_item(&"waste_station")
+	await process_frame
+	inv.set_items([{"id": &"long", "display_name": "Objeto", "description": "Una descripción muy larga ".repeat(20), "count": 1}])
+	await process_frame
+	await process_frame
+	_check(inv.get_node("Center/Panel").size.is_equal_approx(size_before), "a long description does not resize the screen (%s vs %s)" % [inv.get_node("Center/Panel").size, size_before])
+	inv.free()
+
+
+func _test_hotbar_requests() -> void:
+	var inv: Control = await _make()
+	inv.set_items(_items())
+	var requests: Array = []
+	inv.hotbar_assign_requested.connect(func(slot: int, id: StringName) -> void: requests.append([slot, id]))
+	var kinds: Array[int] = []
+	for i in 5:
+		kinds.append(inv.get_hotbar_slot(i).get_shape_kind())
+	_check(kinds == [QuickShape.Kind.DIAMOND, QuickShape.Kind.HEXAGON, QuickShape.Kind.CIRCLE, QuickShape.Kind.TRIANGLE, QuickShape.Kind.PENTAGON], "the hotbar mirrors the HUD figures")
+	inv.set_hotbar([&"phone", &"", &"papas"])
+	_check(inv.get_hotbar() == [&"phone", &"", &"papas", &"", &""], "missing hotbar entries are empty")
+	_check(inv.get_hotbar_slot(0).get_name_text() == "Celular" and inv.get_hotbar_slot(1).get_name_text() == "Vacío", "hotbar shows names, Vacío when empty")
+	_check(inv.get_hotbar_slot(0).get_preview().has_model(), "the hotbar shows the item model")
+	_check(inv.get_hotbar_slot(0).is_marked() and not inv.get_hotbar_slot(2).is_marked(), "the hotbar slot with the selected item is marked")
+	inv.set_hotbar([&"ghost"])
+	_check(inv.get_hotbar_slot(0).get_item_id() == &"", "an id that is not an item shows as empty")
+
+	var data: Variant = inv.get_slot(2)._get_drag_data(Vector2.ZERO)
+	_check(data is Dictionary and data.get("inventory_item") == &"papas", "dragging a slot carries its item")
+	_check(inv.get_slot(5)._get_drag_data(Vector2.ZERO) == null, "an empty slot cannot be dragged")
+	var target: Control = inv.get_hotbar_slot(4)
+	_check(target._can_drop_data(Vector2.ZERO, data) and not target._can_drop_data(Vector2.ZERO, {"other": 1}), "the hotbar accepts inventory items only")
+	target._drop_data(Vector2.ZERO, data)
+	_check(requests.back() == [4, &"papas"], "dropping on slot 5 asks for it (%s)" % [requests.back()])
+	_check(inv.get_hotbar()[4] == &"", "the view does not change its hotbar by itself")
+
+	inv.select_item(&"waste_station")
+	inv.get_hotbar_slot(1).pressed.emit()
+	_check(requests.back() == [1, &"waste_station"], "clicking a hotbar slot assigns the selected item")
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	inv.get_hotbar_slot(2)._gui_input(right)
+	_check(requests.back() == [2, &""], "right click asks to clear the slot")
+	inv.select_item(&"")
+	var before: int = requests.size()
+	inv.get_hotbar_slot(3).pressed.emit()
+	_check(requests.size() == before, "clicking with nothing selected asks nothing")
+	inv.free()
+
+
+func _test_close_and_keys() -> void:
+	var inv: Control = await _make()
+	inv.set_items(_items())
+	var closes: Array[int] = [0]
+	var requests: Array = []
+	inv.close_requested.connect(func() -> void: closes[0] += 1)
+	inv.hotbar_assign_requested.connect(func(slot: int, id: StringName) -> void: requests.append([slot, id]))
+	inv.select_item(&"papas")
+	_key(KEY_3)
+	_check(requests == [[2, &"papas"]], "key 3 assigns the selected item to slot 3 (%s)" % [requests])
+	_key(KEY_6)
+	_check(requests.size() == 1, "key 6 is not a hotbar key")
+	_key(KEY_I)
+	_check(closes[0] == 1, "I asks to close")
+	_key(KEY_ESCAPE)
+	_check(closes[0] == 2, "Esc (ui_cancel) asks to close")
+	inv.get_node("Center/Panel/Layout/Header/CloseButton").pressed.emit()
+	_check(closes[0] == 3, "Cerrar [I] asks to close")
+	_check(inv.get_node("Center/Panel/Layout/Header/CloseButton").text == "Cerrar [I]" and inv.get_node("Center/Panel/Layout/Header/Title").text == "Inventario", "title and close texts")
+	inv.visible = false
+	_key(KEY_I)
+	_key(KEY_1)
+	_check(closes[0] == 3 and requests.size() == 1, "a hidden inventory ignores keys")
+	inv.free()
+
+
+func _test_focus_and_tip() -> void:
+	var inv: Control = await _make()
+	inv.set_items(_items())
+	await process_frame
+	await process_frame
+	_check(inv.get_slot(0).has_focus(), "the selected slot takes the focus when shown")
+	_check(inv.get_tip_text() == "Celular", "the focused item shows its name (%s)" % inv.get_tip_text())
+	var right_neighbor: Control = inv.get_slot(0).find_valid_focus_neighbor(SIDE_RIGHT)
+	_check(right_neighbor == inv.get_slot(1), "focus moves right through the grid")
+	var down_neighbor: Control = inv.get_slot(0).find_valid_focus_neighbor(SIDE_BOTTOM)
+	_check(down_neighbor == inv.get_slot(6), "focus moves down through the grid")
+	inv.get_slot(2).grab_focus()
+	_check(inv.get_selected_item() == &"papas" and inv.get_detail_name() == "Papas", "focus selects (keyboard and gamepad)")
+	inv.get_slot(9).grab_focus()
+	_check(inv.get_selected_item() == &"" and inv.get_tip_text() == "", "an empty slot selects nothing and shows no name")
+	inv.get_slot(1).mouse_entered.emit()
+	_check(inv.get_tip_text() == "WasteStation", "hovering shows the name")
+	await process_frame
+	var tip: Control = inv.get_node("NameTip")
+	_check(not tip.get_global_rect().intersects(inv.get_node("Center/Panel/Layout/Header/Title").get_global_rect()), "the tip never covers the title")
+	inv.get_slot(1).mouse_exited.emit()
+	_check(inv.get_tip_text() == "", "leaving the slot hides the name")
+	for button: Button in inv.find_children("*", "Button", true, false):
+		var box: StyleBox = button.get_theme_stylebox(&"focus")
+		_check(box is StyleBoxFlat and (box as StyleBoxFlat).border_color.is_equal_approx(Palette.FOCUS) and (box as StyleBoxFlat).border_width_top <= 2 and not (box as StyleBoxFlat).draw_center, "%s uses the theme ring" % button.name)
+	inv.free()
+
+
+func _test_previews() -> void:
+	var inv: Control = await _make()
+	inv.set_items(_items())
+	await process_frame
+	var viewports: Array[Node] = inv.find_children("*", "SubViewport", true, false)
+	# phone + laptop in the grid, phone in the details pane.
+	_check(viewports.size() == 3, "only slots with a model render (%d viewports)" % viewports.size())
+	for node in viewports:
+		var viewport: SubViewport = node
+		_check(viewport.own_world_3d and viewport.transparent_bg and viewport.render_target_update_mode == SubViewport.UPDATE_WHEN_PARENT_VISIBLE, "each preview has its own world and renders only while visible")
+		_check(viewport.size.x <= 192, "previews are small (%s)" % viewport.size)
+	var preview: Control = inv.get_slot(0).get_preview()
+	var start: float = preview.get_spin()
+	await create_timer(0.3).timeout
+	var turned: float = preview.get_spin() - start
+	_check(turned > 0.0 and turned < 0.3, "the model turns slowly (%.3f rad in 0.3 s)" % turned)
+	inv.set_reduce_motion(true)
+	var still: float = preview.get_spin()
+	await create_timer(0.2).timeout
+	_check(is_equal_approx(preview.get_spin(), still), "reduce_motion stops the turn")
+	_check(inv.get_slot(2).get_node("Icon").visible and not inv.get_slot(2).get_node("Preview").visible, "an item without model shows its drawn icon")
+	_check(inv.get_slot(1).get_node("Letter").visible and inv.get_slot(1).get_node("Letter").text == "W", "an item without model or icon shows its initial")
+	inv.free()
+
+
+func _test_many_items_and_layout() -> void:
+	for container_size: Vector2 in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
+		var box := Control.new()
+		box.size = container_size
+		root.add_child(box)
+		var inv: Control = InventoryScene.instantiate()
+		box.add_child(inv)
+		var many: Array[Dictionary] = []
+		for i in 31:
+			many.append({"id": StringName("item_%d" % i), "display_name": "Objeto %d" % i, "count": i})
+		inv.set_items(many)
+		await process_frame
+		await process_frame
+		var tag := "%dx%d: " % [container_size.x, container_size.y]
+		_check(inv.get_slot_count() == 36, tag + "more items add whole rows (%d)" % inv.get_slot_count())
+		var panel: Rect2 = inv.get_node("Center/Panel").get_global_rect()
+		_check(Rect2(Vector2.ZERO, container_size).encloses(panel), tag + "the screen fits (%s)" % panel)
+		_check(absf(panel.get_center().x - container_size.x * 0.5) < 1.0, tag + "the screen is centered")
+		for label: Label in inv.find_children("*", "Label", true, false):
+			if label.is_visible_in_tree() and label.autowrap_mode == TextServer.AUTOWRAP_OFF and not label.clip_text:
+				_check(label.size.x + 0.5 >= label.get_minimum_size().x, tag + "'%s' fits" % label.text)
+		box.free()
+
+
+func _test_playground() -> void:
+	var playground: Control = PlaygroundScene.instantiate()
+	root.add_child(playground)
+	await process_frame
+	var inv: Control = playground.get_node("Inventory")
+	var names: Array[String] = []
+	for i in inv.get_item_ids().size():
+		names.append(inv.get_slot(i).get_item().display_name)
+	_check(names == ["Celular", "WasteStation", "Vaper nivel 1", "Vaper nivel 2", "Portátil básico", "Papas", "Speedmin"], "the playground sends the in-game list (%s)" % [names])
+	for i in 7:
+		_check(inv.get_slot(i).get_preview().has_model(), "%s turns as a 3D model" % names[i])
+	_check(inv.get_slot(0).get_preview().get_model().resource_path.ends_with("phone_tier1.glb"), "the playground injects the R3 stand-in models")
+	inv.select_item(&"papas")
+	_key(KEY_5)
+	_check(inv.get_hotbar()[4] == &"papas" and inv.get_hotbar()[2] == &"", "the stub answers an assignment with set_hotbar (one slot per item)")
+	inv.select_item(&"waste_station")
+	inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton").pressed.emit()
+	_check(inv.is_store_enabled() and not inv.is_place_enabled(), "placing marks the item as out in the world")
+	inv.get_node("Center/Panel/Layout/Body/Details/List/StoreButton").pressed.emit()
+	_check(inv.is_place_enabled(), "storing brings it back")
+	_key(KEY_I)
+	_check(not inv.visible, "I closes the inventory")
+	_key(KEY_I)
+	_check(inv.visible, "I opens it again")
+	playground.free()
+
+
+func _make() -> Control:
+	var inv: Control = InventoryScene.instantiate()
+	root.add_child(inv)
+	await process_frame
+	return inv
+
+
+func _key(keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	event.pressed = true
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	var release := event.duplicate() as InputEventKey
+	release.pressed = false
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
+
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("FAIL: ", label)

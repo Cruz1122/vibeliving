@@ -21,6 +21,7 @@ const SCENES: Array[String] = [
 	"res://game/presentation/hud/hud_playground.tscn",
 	"res://game/presentation/hud/hud_events_playground.tscn",
 	"res://game/presentation/hud/waste_station_playground.tscn",
+	"res://game/presentation/inventory/inventory_playground.tscn",
 	"res://game/presentation/menus/menus_playground.tscn",
 	"res://game/presentation/computer/computer_playground.tscn",
 	"res://game/presentation/shop/shop_playground.tscn",
