@@ -516,9 +516,10 @@ func _press_action(action: StringName) -> void:
 
 func _interact(app: AppRoot, id: StringName) -> void:
 	var player := app.world_mount.get_node("FpsController") as FpsController
-	# The clock advances at bedtime. Wait for the visual wake-up before aiming again.
-	while player.is_lying():
-		await process_frame
+	# The lying animation freezes look and interaction until the fade wakes the player.
+	# The domain transition is already done, so the test wakes the player early.
+	if player.is_lying():
+		player.wake_up()
 	for target: Node3D in get_nodes_in_group(&"world_interaction_target"):
 		if target.get_meta(&"interactable_id") != id:
 			continue

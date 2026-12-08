@@ -38,6 +38,7 @@ func _run() -> void:
 	var title: Control = ui.get_node("TitleMenu")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
+	(ui.get_node("CharacterCreator") as Control).confirm()
 	var intro: Control = ui.get_node("IntroCinematic")
 	_check(intro != null and intro.is_playing(), "the playtest can start the intro")
 	if intro != null:
