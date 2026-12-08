@@ -502,7 +502,7 @@ static func _entry(path: String, label: String, group: String, kind: String, cue
 
 static func _scan(dir_path: String, found: Dictionary, extensions: PackedStringArray) -> void:
 	var dir := DirAccess.open(dir_path)
-	if dir == null:
+	if dir == null or FileAccess.file_exists(dir_path.path_join(".gdignore")):
 		return
 	dir.include_hidden = false
 	for sub in dir.get_directories():

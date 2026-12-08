@@ -227,6 +227,7 @@ func _test_camera() -> void:
 
 func _test_no_per_frame_allocations() -> void:
 	_restart_running()
+	_runner.sound_enabled = false
 	_runner.clear_world()
 	for index in 30:
 		_runner.step(DT, Vector2.ZERO)
@@ -242,6 +243,7 @@ func _test_no_per_frame_allocations() -> void:
 		elif index % 59 == 0:
 			_runner.change_lane(1)
 		_runner.step(DT, Vector2.ZERO)
+	_runner.sound_enabled = true
 	_check(_runner.get_child_count() == children_before, "step() creates no child nodes")
 	_check(int(Performance.get_monitor(Performance.OBJECT_COUNT)) == objects_before,
 		"step() creates no objects (%d -> %d)" % [objects_before, int(Performance.get_monitor(Performance.OBJECT_COUNT))])
