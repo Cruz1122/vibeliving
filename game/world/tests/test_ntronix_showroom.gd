@@ -61,6 +61,7 @@ func _run() -> void:
 	var interior := map.get_node(^"Ntronix/ntronix/Interior") as Node3D
 	_check(interior != null, "Ntronix interior exists")
 	_check_shop_placement(map)
+	_check_d2_ceiling_lamps(map)
 	_check_showroom(map, interior)
 	_check_products(map)
 	_check_laptops(interior)
@@ -88,6 +89,31 @@ func _run() -> void:
 	for failure in _failures:
 		print("[test_ntronix_showroom] FAIL: %s" % failure)
 	quit(1)
+
+
+## The D2 bulbs used to shimmer whenever the camera moved: thin casters in the
+## directional shadow map. They must stay out of that map, before the static
+## batch copies the flag into the shadow proxy.
+func _check_d2_ceiling_lamps(map: Node3D) -> void:
+	var shop := map.get_node_or_null(^"D2/d2") as Node3D
+	_check(shop != null, "D2 building exists")
+	if shop == null:
+		return
+	var bulbs := 0
+	var quiet_surfaces := 0
+	for mesh: MeshInstance3D in shop.find_children("*", "MeshInstance3D", true, false):
+		var mesh_name := String(mesh.name)
+		if not mesh_name.begins_with("Bombillo de techo"):
+			continue
+		bulbs += 1
+		_check(mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			"%s does not cast a camera-swimming shadow" % mesh_name)
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.get_active_material(surface)
+			if material is BaseMaterial3D and (material as BaseMaterial3D).disable_receive_shadows:
+				quiet_surfaces += 1
+	_check(bulbs == 4, "D2 keeps its four ceiling lamps (got %d)" % bulbs)
+	_check(quiet_surfaces >= 8, "each lamp surface ignores the sun shadow (got %d)" % quiet_surfaces)
 
 
 func _check_showroom(map: Node3D, interior: Node3D) -> void:

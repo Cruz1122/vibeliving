@@ -1,6 +1,6 @@
 class_name AppRoot
 extends Node
-## Composition root for VibeLiving (`game/app/main.tscn`).
+## Composition root for VibeLiving (`game/app/app_root.tscn`, instanced by the entry scene `main.tscn`).
 ##
 ## Owns no domain rules or visual layout. Mounts presentation and world scenes
 ## into their designated mount nodes and binds domain state providers (R2) to

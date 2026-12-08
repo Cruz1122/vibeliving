@@ -2,8 +2,8 @@
 ## Runs VibeLiving on the discrete GPU by default on hybrid Linux and Windows PCs.
 ## On single-GPU systems it runs Godot without forcing offload variables.
 ##
-##   tools/run_game.sh                                  # main scene (discrete GPU if present)
-##   tools/run_game.sh res://game/app/model_playtest.tscn
+##   tools/run_game.sh                                  # main scene = playtest (discrete GPU if present)
+##   tools/run_game.sh res://game/app/app_root.tscn          # plain session (no playtest seeding)
 ##   VIBELIVING_GPU=igpu tools/run_game.sh              # prefer integrated GPU
 ##   VIBELIVING_GPU=default tools/run_game.sh           # leave OS/driver defaults
 ##   VIBELIVING_CPU_SET=4-7 tools/run_game.sh           # optional CPU affinity (Linux)

@@ -22,6 +22,8 @@ func _initialize() -> void:
 	await _test_details_and_actions()
 	await _test_hotbar_requests()
 	await _test_close_and_keys()
+	await _test_hotbar_size_and_status()
+	await _test_motion()
 	await _test_focus_and_tip()
 	await _test_previews()
 	await _test_many_items_and_layout()
@@ -36,7 +38,7 @@ func _items() -> Array[Dictionary]:
 		{"id": &"phone", "display_name": "Celular", "description": "Tu celular.", "count": 1, "placeable": false, "model": BoxMesh.new(), "icon_kind": 2},
 		{"id": &"waste_station", "display_name": "WasteStation", "description": "Consola.", "count": 1, "placeable": true, "model": null, "icon_kind": -1},
 		{"id": &"papas", "display_name": "Papas", "description": "Bolsa de papas.", "count": 4, "placeable": false, "model": null, "icon_kind": 4},
-		{"id": &"laptop", "display_name": "Portátil básico", "description": "Portátil.", "count": 1, "placeable": true, "placed": true, "model": CylinderMesh.new(), "icon_kind": -1},
+		{"id": &"laptop", "display_name": "Portátil básico", "description": "Portátil.", "count": 0, "placeable": true, "placed": true, "model": CylinderMesh.new(), "icon_kind": -1},
 	]
 
 
@@ -53,12 +55,22 @@ func _test_items_and_grid() -> void:
 	_check(inv.get_selected_item() == &"phone", "the first item is selected")
 	_check(inv.get_slot(0).is_selected() and not inv.get_slot(1).is_selected(), "only the selected slot is marked")
 	_check(inv.get_slot(0).size.is_equal_approx(inv.get_slot(23).size) and is_equal_approx(inv.get_slot(0).size.x, inv.get_slot(0).size.y), "square slots of one size")
-	var focus: StyleBox = inv.get_slot(0).get_theme_stylebox(&"focus")
-	_check(focus is StyleBoxFlat and (focus as StyleBoxFlat).border_color.is_equal_approx(Palette.FOCUS) and (focus as StyleBoxFlat).border_width_top == 2, "slots use the theme's single focus ring")
-	var picked: StyleBoxFlat = inv.get_slot(0).get_theme_stylebox(&"normal")
-	var plain: StyleBoxFlat = inv.get_slot(1).get_theme_stylebox(&"normal")
-	_check(picked.border_color == Palette.TEXT_MUTED and plain.border_color == Palette.PANEL_BORDER, "the selection is the light outline")
-	_check(plain.border_width_bottom > plain.border_width_top, "chunky slot with a heavier bottom edge")
+	_check(inv.get_slot(0).get_theme_stylebox(&"focus") is StyleBoxEmpty, "slots draw no box ring")
+	inv.get_slot(0).grab_focus()
+	var ring: Control = inv.get_slot(0).get_focus_ring()
+	var ring_points: PackedVector2Array = ring.get_ring()
+	var figure: PackedVector2Array = inv.get_slot(0).shape_outline()
+	_check(ring.is_shown() and not inv.get_slot(1).get_focus_ring().is_shown(), "only the focused slot draws its ring")
+	_check(ring_points.size() >= 6 and Geometry2D.clip_polygons(figure, ring_points).is_empty(),
+		"the focus ring follows the hexagon, just outside it")
+	var picked: Control = inv.get_slot(0).get_shape()
+	var plain: Control = inv.get_slot(1).get_shape()
+	_check(picked.selected and not plain.selected,
+		"the selection is the strong glass, like the HUD selection")
+	_check(inv.get_slot(0).get_theme_stylebox(&"normal") is StyleBoxEmpty, "slots draw no box, only the glass figure")
+	_check(not inv.get_slot(2).get_shape().tint.is_equal_approx(QuickShape.NEUTRAL)
+		and inv.get_slot(10).get_shape().tint.is_equal_approx(QuickShape.NEUTRAL),
+		"an item tints its glass; an empty slot stays neutral")
 
 	var bad: Array = []
 	bad.append_array(_items())
@@ -99,6 +111,11 @@ func _test_details_and_actions() -> void:
 	_check(not inv.is_place_enabled() and inv.is_store_enabled(), "an item out in the world can only be stored")
 	inv.get_node("Center/Panel/Layout/Body/Details/List/StoreButton").pressed.emit()
 	_check(stores == [&"laptop"], "Guardar en inventario emits store_requested")
+	var both: Array[Dictionary] = _items()
+	both[3]["count"] = 2
+	inv.set_items(both)
+	inv.select_item(&"laptop")
+	_check(inv.is_place_enabled() and inv.is_store_enabled(), "with units in the inventory and one placed, both actions apply")
 	inv.select_item(&"")
 	_check(inv.get_detail_name() == "Ranura vacía" and not inv.is_place_enabled(), "nothing selected: empty details")
 	var size_before: Vector2 = inv.get_node("Center/Panel").size
@@ -188,7 +205,7 @@ func _test_close_and_keys() -> void:
 	_check(_glyphs(close) == ["I", "Esc"], "Cerrar shows the I and Esc keycaps (%s)" % [_glyphs(close)])
 	_check(_glyphs(inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton")) == ["F"], "Colocar en el mundo shows the F keycap")
 	_check(_glyphs(inv.get_node("Center/Panel/Layout/Body/Details/List/StoreButton")) == ["G"], "Guardar en inventario shows the G keycap")
-	_check(_glyphs(inv.get_node("Center/Panel/Layout/HotbarHeader/HotbarHint")) == ["1", "2", "3", "4", "5"], "the hotbar hint shows the 1-5 keycaps")
+	_check(not inv.has_node("Center/Panel/Layout/HotbarHeader/HotbarHint"), "the hotbar has no drag hint text")
 	var places: Array[StringName] = []
 	var stores: Array[StringName] = []
 	inv.place_requested.connect(func(id: StringName) -> void: places.append(id))
@@ -240,7 +257,13 @@ func _test_focus_and_tip() -> void:
 	_check(inv.get_tip_text() == "", "leaving the slot hides the name")
 	for button: Button in inv.find_children("*", "Button", true, false):
 		var box: StyleBox = button.get_theme_stylebox(&"focus")
-		_check(box is StyleBoxFlat and (box as StyleBoxFlat).border_color.is_equal_approx(Palette.FOCUS) and (box as StyleBoxFlat).border_width_top <= 2 and not (box as StyleBoxFlat).draw_center, "%s uses the theme ring" % button.name)
+		_check(box is StyleBoxEmpty and button.has_method(&"get_focus_ring"), "%s draws the ring along its figure" % button.name)
+	var place: Button = inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton")
+	place.disabled = false
+	place.grab_focus()
+	var place_ring: PackedVector2Array = place.get_focus_ring().get_ring()
+	_check(place.get_focus_ring().is_shown() and Geometry2D.clip_polygons(place.get_outline(), place_ring).is_empty(),
+		"the chevron button's ring follows the chevron")
 	inv.free()
 
 
@@ -264,8 +287,8 @@ func _test_previews() -> void:
 	var still: float = preview.get_spin()
 	await create_timer(0.2).timeout
 	_check(is_equal_approx(preview.get_spin(), still), "reduce_motion stops the turn")
-	_check(inv.get_slot(2).get_node("Icon").visible and not inv.get_slot(2).get_node("Preview").visible, "an item without model shows its drawn icon")
-	_check(inv.get_slot(1).get_node("Letter").visible and inv.get_slot(1).get_node("Letter").text == "W", "an item without model or icon shows its initial")
+	_check(inv.get_slot(2).get_node("Shape/Icon").visible and not inv.get_slot(2).get_node("Shape/Preview").visible, "an item without model shows its drawn icon")
+	_check(inv.get_slot(1).get_node("Shape/Letter").visible and inv.get_slot(1).get_node("Shape/Letter").text == "W", "an item without model or icon shows its initial")
 	inv.free()
 
 
@@ -318,6 +341,66 @@ func _test_playground() -> void:
 	_key(KEY_I)
 	_check(inv.visible, "I opens it again")
 	playground.free()
+
+
+## The game has four HUD quick slots: the hotbar follows the size the owner sets.
+func _test_hotbar_size_and_status() -> void:
+	var inv: Control = InventoryScene.instantiate()
+	inv.set_hotbar_size(4)
+	root.add_child(inv)
+	await process_frame
+	inv.set_items(_items())
+	var requests: Array = []
+	inv.hotbar_assign_requested.connect(func(slot: int, id: StringName) -> void: requests.append([slot, id]))
+	_check(inv.get_hotbar().size() == 4 and inv.get_hotbar_slot(3) != null and inv.get_hotbar_slot(4) == null,
+		"set_hotbar_size(4) builds four hotbar slots")
+	_check(inv.get_hotbar_slot(3).get_key_cap().get_glyph() == "4", "the last slot shows the 4 keycap")
+	inv.select_item(&"papas")
+	_key(KEY_5)
+	_check(requests.is_empty(), "key 5 is not a hotbar key with four slots")
+	_key(KEY_4)
+	_check(requests == [[3, &"papas"]], "key 4 assigns to the last slot (%s)" % [requests])
+	inv.set_hotbar_size(2)
+	_check(inv.get_hotbar().size() == 4, "the size is fixed once the hotbar is built")
+	inv.show_status("Guarda primero los objetos que están encima.")
+	_check(inv.get_detail_description() == "Guarda primero los objetos que están encima.",
+		"show_status writes in the details pane")
+	inv.select_item(&"phone")
+	_check(inv.get_detail_description() == "Tu celular.", "the next selection restores the description")
+	inv.free()
+
+
+## Opening pops the panel and the slots in; selecting pops the details; the glass
+## buttons lift and sweep; reduce_motion skips all of it.
+func _test_motion() -> void:
+	var inv: Control = await _make()
+	inv.set_items(_items())
+	var panel: Control = inv.get_node("Center")
+	await process_frame
+	_check(inv.is_opening() and panel.scale.x < 1.0 and inv.get_slot(20).modulate.a < 1.0 and inv.get_slot(20).is_popping(), "opening pops the panel and the slots in")
+	await create_timer(0.9).timeout
+	_check(not inv.is_opening() and panel.scale.is_equal_approx(Vector2.ONE) and is_equal_approx(inv.get_slot(20).modulate.a, 1.0)
+		and not inv.get_slot(20).is_popping(), "the opening settles at full size and opacity")
+	inv.select_item(&"papas")
+	var big: Control = inv.get_node("Center/Panel/Layout/Body/Details/List/BigHolder/BigShape")
+	_check(big.scale.x < 1.0, "selecting pops the big glass")
+	await create_timer(0.5).timeout
+	_check(big.scale.is_equal_approx(Vector2.ONE), "the big glass settles")
+	var place: Button = inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton")
+	inv.select_item(&"waste_station")
+	place.mouse_entered.emit()
+	await create_timer(0.1).timeout
+	_check(place.is_sweeping(), "hovering a glass button sweeps light across it")
+	await create_timer(0.6).timeout
+	_check(place.scale.x > 1.0 and not place.is_sweeping(), "the hovered glass button lifts and the sweep ends")
+	place.mouse_exited.emit()
+	inv.visible = false
+	inv.set_reduce_motion(true)
+	inv.visible = true
+	_check(not inv.is_opening() and panel.scale.is_equal_approx(Vector2.ONE), "reduce_motion opens without animation")
+	place.mouse_entered.emit()
+	_check(not place.is_sweeping() and place.scale.is_equal_approx(Vector2.ONE), "reduce_motion: no lift, no sweep")
+	inv.free()
 
 
 func _make() -> Control:

@@ -1,6 +1,6 @@
 # Composition (R1)
 
-`main.tscn` is the assembly point only. Game rules do not belong here.
+`main.tscn` is the game entry point: the model playtest (`model_playtest.gd`, extends `AppRoot`) over the playtest map, with startup seeding (money, purchased tools and consumables, story skipped, `|` debug console). `app_root.tscn` is the plain composition scene it instances; that is the assembly point only, and game rules do not belong there. Session tests use `app_root.tscn`.
 
 - `WorldMount`: mount point for R3's 3D environments and entities.
 - `PresentationMount`: mount point for R4's interfaces.
@@ -10,9 +10,9 @@
 
 ## HUD & Vitals Composition Pattern (`app_root.gd`)
 
-`AppRoot` (`res://game/app/app_root.gd`, attached to the root node of `res://game/app/main.tscn`) implements the canonical R1 composition and wiring pattern between the domain state (R2 vitals, [`gameplay_vitals.md`](../../docs/contracts/gameplay_vitals.md)) and presentation (R4 HUD, [`presentation_hud.md`](../../docs/contracts/presentation_hud.md)):
+`AppRoot` (`res://game/app/app_root.gd`, attached to the root node of `res://game/app/app_root.tscn`) implements the canonical R1 composition and wiring pattern between the domain state (R2 vitals, [`gameplay_vitals.md`](../../docs/contracts/gameplay_vitals.md)) and presentation (R4 HUD, [`presentation_hud.md`](../../docs/contracts/presentation_hud.md)):
 
-1. **What `main.tscn` assembles**:
+1. **What `app_root.tscn` assembles**:
    - `@export var hud_scene: PackedScene` points to R4's public scene `res://game/presentation/hud/hud.tscn`. `_ready()` instantiates it, mounts it, and binds it to the player's state.
    - `AppRoot` owns one `VitalsState` for the player's worker and exposes it through `get_player_vitals() -> VitalsState`. The vitals module publishes a class, not a scene, so there is nothing to instance from a `PackedScene`.
    - `SessionFlow` asks `WellbeingCycle` to initialize the bars for a new game. Continue refreshes the same HUD from the restored providers.

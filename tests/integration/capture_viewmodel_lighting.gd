@@ -1,5 +1,5 @@
 extends SceneTree
-## Rendered proof, from the real session (main.tscn) on a real GL Compatibility
+## Rendered proof, from the real session (app_root.tscn) on a real GL Compatibility
 ## driver, that the first-person hands take world light and world shadow like
 ## any mesh, stay in front of a wall, and keep the phone focus aligned.
 ## Each scenario pauses the tree, so pose, sky and camera are identical across
@@ -11,7 +11,7 @@ extends SceneTree
 ##     -s res://tests/integration/capture_viewmodel_lighting.gd \
 ##     -- --out-dir="$(mktemp -d /tmp/vibeliving-viewmodel-light.XXXXXX)"
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
 ## A pixel that differs by this much (max channel, /255) with the arms shown vs
 ## hidden belongs to an arm.

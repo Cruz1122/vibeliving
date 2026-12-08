@@ -3,7 +3,7 @@ extends SceneTree
 ## sleep bar reaches its effective capacity, vibecoding keeps adding work, and a
 ## locked save restores with the same rule. Also checks the ScrollTok speed-up.
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 const INTRO_ID := &"intro_dashboard_chispazo"
 
 var _failures := 0

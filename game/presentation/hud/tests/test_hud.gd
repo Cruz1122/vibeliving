@@ -141,7 +141,8 @@ func _test_danger_bars_color_and_icon() -> void:
 			var expected: Color = Color(0.941, 0.227, 0.227, 1) if red_at_full else ORIGINAL_FILL[bar_id]
 			_check(row.get_current_fill_color().is_equal_approx(expected),
 				"%s bar color at %d%%" % [row_name, roundi(value * 100.0)])
-			_check(icon.color.is_equal_approx(ORIGINAL_FILL[bar_id]),
+			# Sleep: a lighter blue moon since 7/12 (user); the bar keeps its colour.
+			_check(icon.color.is_equal_approx(ORIGINAL_FILL[bar_id]) or (bar_id == &"sleep" and icon.color.v > ORIGINAL_FILL[bar_id].v),
 				"%s icon keeps its first color at %d%%" % [row_name, roundi(value * 100.0)])
 	for row_name: String in ["DopamineRow", "RuminationRow"]:
 		hud.set_bar_value(&"dopamine", 1.0)

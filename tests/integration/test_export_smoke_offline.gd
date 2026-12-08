@@ -7,7 +7,7 @@ extends SceneTree
 ##   --write-save=<path>   Write the Day 1 -> Day 2 save to <path> and keep it.
 ##   --verify-save=<path>  Load an existing save (e.g. produced on Linux) and verify Continue.
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 const INTRO_ID := &"intro_dashboard_chispazo"
 
 var _failures := 0

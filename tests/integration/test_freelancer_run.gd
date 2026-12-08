@@ -1,6 +1,6 @@
 extends SceneTree
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 const Milestones := preload("res://game/app/session/run_milestones.gd")
 const INTRO_ID := &"intro_dashboard_chispazo"
 const MEETING_HELP := &"step_07_first_meeting"

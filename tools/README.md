@@ -14,7 +14,7 @@ python3 tools/validate_structure.py
 
 ```bash
 taskset -c 4-7 prime-run godot --path . -s res://tools/benchmark_fps.gd -- \
-  --scene res://game/app/model_playtest.tscn --seconds 20 --warmup 5 \
+  --scene res://game/app/main.tscn --seconds 20 --warmup 5 \
   --width 1920 --height 1080 --out /tmp/bench.json
 ```
 

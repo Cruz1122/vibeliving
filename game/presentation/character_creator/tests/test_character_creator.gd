@@ -7,6 +7,7 @@ const PLAYGROUND_PATH := "res://game/presentation/character_creator/character_cr
 const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
 const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfit.gd")
 const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
+const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
 
 var _failures := 0
 
@@ -52,14 +53,14 @@ func _test_without_models() -> void:
 	_check(room.get_child_count() > 20 and room.find_children("*", "OmniLight3D", true, false).size() >= 2,
 		"the preview stands in the room (primitive furniture and warm lamps) without models")
 	_check(creator.get_node_or_null("Margin/Row/PreviewBox/PreviewViewport/FloorRing") == null, "no abstract disc any more")
-	_check((creator.get_node("%Hint") as Label).text.contains("buzo"), "the male subtitle talks about the hoodie")
+	_check((creator.get_node("%Outfit") as Label).text.to_lower().contains("buzo"), "the male outfit line names the hoodie")
 	_check(creator.get_preview() != null and creator.get_preview().name == "BlockFigure", "without models the preview is a block figure")
 	_check(creator.get_look() == RigOutfit.default_look("male"), "the default look is the intro's protagonist")
 	_check(creator.get_hair_options() == PackedInt32Array([1, 2, 3, 4]), "male hair options 1-4")
 	creator.select_sex("female")
 	_check(creator.get_hair_options() == PackedInt32Array([1, 2]), "female hair options 1-2")
-	var hint := (creator.get_node("%Hint") as Label).text
-	_check(not hint.contains("buzo") and hint.contains("blusa"), "the female subtitle talks about the blouse, not a hoodie")
+	var outfit := (creator.get_node("%Outfit") as Label).text.to_lower()
+	_check(not outfit.contains("buzo") and outfit.contains("blusa"), "the female outfit line names the blouse, not a hoodie")
 	creator.select_sex("robot")
 	_check(creator.get_look()["sex"] == "female", "an unknown sex is ignored")
 	creator.free()
@@ -161,7 +162,9 @@ func _test_focus() -> void:
 		var c := chain[i]
 		_check(c.focus_mode == Control.FOCUS_ALL, "%s takes keyboard/gamepad focus" % c.name)
 		_check(c.get_node(c.focus_next) == chain[(i + 1) % chain.size()], "%s -> next in order" % c.name)
-		_check(not c.has_theme_stylebox_override(&"focus"), "%s keeps the theme's single focus ring" % c.name)
+		var ring := c.get_theme_stylebox(&"focus") as StyleBoxFlat
+		_check(ring != null and not ring.draw_center and ring.border_width_top == 2 and ring.border_color.is_equal_approx(Palette.FOCUS) and ring.corner_detail == 1,
+			"%s keeps the single 2 px ring, cut like its glass button" % c.name)
 	_check(chain[0].get_node(chain[0].focus_neighbor_right) == chain[1], "right from Hombre is Mujer")
 	_check(chain[0].get_node(chain[0].focus_neighbor_bottom) == chain[2], "down from Hombre is the hair row")
 	_check(chain[2].get_node(chain[2].focus_neighbor_bottom) == chain[4], "down from the hair row is Atrás")

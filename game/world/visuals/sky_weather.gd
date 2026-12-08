@@ -19,15 +19,15 @@ const RNG_MULTIPLIER: int = 104729
 ## per-day clock in real seconds ([member fx_time]) and hashed from the day, so
 ## a given day replays the same sky without consuming the weather RNG.
 const FX_TIME_WRAP: float = 7200.0
-const AURORA_DAY_PROBABILITY: float = 0.4
+const AURORA_DAY_PROBABILITY: float = 0.7
 const LIGHTNING_SLOT_SECONDS: float = 5.0
-const LIGHTNING_SLOT_PROBABILITY: float = 0.65
+const LIGHTNING_SLOT_PROBABILITY: float = 0.8
 const LIGHTNING_BOLT_PROBABILITY: float = 0.6
 const METEOR_CHANNELS: int = 2
 const METEOR_SLOT_SECONDS: Array[float] = [12.0, 18.0]
-const METEOR_EVENT_PROBABILITY: Array[float] = [0.85, 0.6]
+const METEOR_EVENT_PROBABILITY: Array[float] = [0.95, 0.8]
 ## Share of the event rate an ordinary clear or cirrus night keeps.
-const METEOR_AMBIENT_RATE: float = 0.17
+const METEOR_AMBIENT_RATE: float = 0.35
 
 var day: int = 0
 var weather_type: int = WeatherType.CLEAR
@@ -288,7 +288,7 @@ func _update_event(hour: float) -> void:
 	lightning_energy = 0.0
 	match weather_type:
 		WeatherType.CLEAR:
-			var pillar := _window_energy(hour, 6.0, 0.75)
+			var pillar := _window_energy(hour, 6.0, 1.5)
 			var aurora := _aurora_weight(hour)
 			if pillar > 0.01:
 				event_type = EventType.SUN_PILLAR
@@ -302,7 +302,7 @@ func _update_event(hour: float) -> void:
 					event_energy = night * 0.92
 					event_progress = fposmod((hour - 20.0) / 8.0 + _meteor_phase, 1.0)
 		WeatherType.CIRRUS:
-			event_energy = _window_energy(hour, 12.0, 2.0)
+			event_energy = _window_energy(hour, 12.0, 4.0)
 			if event_energy > 0.01:
 				event_type = EventType.HALO_22
 			else:
@@ -310,11 +310,11 @@ func _update_event(hour: float) -> void:
 				if aurora > 0.01:
 					_set_aurora_event(aurora)
 		WeatherType.CUMULUS:
-			event_energy = _window_energy(hour, 18.0, 1.75)
+			event_energy = _window_energy(hour, 17.5, 3.0)
 			if event_energy > 0.01:
 				event_type = EventType.CREPUSCULAR_RAYS
 		WeatherType.OVERCAST:
-			event_energy = _window_energy(hour, 18.0, 1.5)
+			event_energy = _window_energy(hour, 17.5, 2.75)
 			if event_energy > 0.01:
 				event_type = EventType.LIGHT_BREAK
 		WeatherType.STORM:
@@ -340,15 +340,15 @@ func _night_weight(hour: float) -> float:
 	return 0.0
 
 
-## Aurora strength by hour: nothing by day, full from 22:00 to 03:30. Only nights
+## Aurora strength by hour: nothing by day, full from 20:30 to 04:30. Only nights
 ## flagged by [member aurora_night] show it.
 func _aurora_weight(hour: float) -> float:
 	if not aurora_night:
 		return 0.0
-	if hour >= 20.0:
-		return smoothstep(20.0, 22.0, hour)
-	if hour <= 5.0:
-		return 1.0 - smoothstep(3.5, 5.0, hour)
+	if hour >= 19.0:
+		return smoothstep(19.0, 20.5, hour)
+	if hour <= 6.0:
+		return 1.0 - smoothstep(4.5, 6.0, hour)
 	return 0.0
 
 

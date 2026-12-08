@@ -41,3 +41,11 @@ Orden de foco: Hombre → Mujer → `<` → `>` → Atrás → Empezar (vecinos 
 ## Composición (R1)
 
 `game/app/session/session_flow.gd` la monta en «Nueva partida», después de la transición del título y antes de la introducción, con los rigs reales de `cinematic_models.gd`. Al confirmar guarda el atuendo en `run_milestones.gd` (`protagonist_look`, opcional en partidas viejas) y llama a `set_protagonist_look()` en la introducción y el final al montarlos. «Atrás» recarga la escena principal (vuelve al título; aún no se guardó nada de la partida nueva). «Continuar» nunca la muestra.
+
+## Diseño de la pantalla
+
+- **Vista previa a pantalla completa:** el personaje está en su cuarto. La cámara está a tres cuartos y desplazada (`CAMERA_SHIFT`) para que quede a la derecha del panel.
+- **Panel lateral de cristal** con las secciones Sexo (casillas con icono), Peinado (flechas, nombre y puntos de opción) y Ropa (solo informativa), y al pie las teclas de ayuda.
+- **Ayudas de teclas:** son de mando o de teclado según haya un mando conectado, y se actualizan al conectarlo o desconectarlo.
+- **Botones** «Atrás» y «Empezar», grandes, abajo a la derecha.
+- **Giro manual:** se arrastra con el ratón o se usa el stick derecho. El giro automático espera `HAND_PAUSE` segundos tras girar a mano.

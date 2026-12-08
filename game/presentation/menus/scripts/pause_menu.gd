@@ -1,5 +1,10 @@
 extends Control
-## Pause menu: Reanudar, Opciones and Salir over a dimmed screen. It does not pause
+## Pause menu, concept B (7/12): Continuar, Opciones, Controles, Título and Salir as
+## the segments of one glass band (menu_ring.gd, weapon-wheel style) over the blurred
+## game; the middle names the pointed entry. The concept's Guardar is
+## left out on purpose: the game only saves when sleeping (no manual save, see
+## tests/integration/test_day_lock_flow.gd). Título asks to go back to the title,
+## Salir to close the game; both lose the current day. It does not pause
 ## the tree itself (R1 does); it runs with PROCESS_MODE_ALWAYS so it keeps working
 ## while the game is paused. Options are embedded and their intents are forwarded.
 ## Public API: game/presentation/menus/README.md.
@@ -9,6 +14,8 @@ signal resume_requested()
 ## The player wants to quit to the title screen. The menu shows QUIT_WARNING next to
 ## the button all the time, so the player has read it before this is emitted.
 signal quit_requested()
+## The player wants to go back to the title screen (loses the current day).
+signal title_requested()
 ## Forwarded from the embedded options screen.
 signal volume_change_requested(channel: StringName, value: float)
 ## Forwarded from the embedded options screen.
@@ -29,11 +36,15 @@ signal fullscreen_change_requested(enabled: bool)
 signal vsync_change_requested(enabled: bool)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
+## Key hints along the bottom (concept B): keyboard and PlayStation pad.
+const HINTS: Array = [[["Stick"], "Apuntar"], [["✕"], "Elegir"], [["Options"], "Cerrar"], [["Ratón"], "Apuntar con el ratón"]]
 
 ## UIX-007: the game only saves when the protagonist sleeps. # PROVISIONAL (R5: copy)
 const QUIT_WARNING := "El juego guarda al dormir. Si sales ahora, pierdes el progreso del día actual."
 
 var _motion_off: bool = false
+var _came_from_controls: bool = false
 var _open_tween: Tween
 
 @onready var _main: Control = $Center
@@ -44,12 +55,17 @@ var _open_tween: Tween
 @onready var _resume: Button = %ResumeButton
 @onready var _options_button: Button = %OptionsButton
 @onready var _quit: Button = %QuitButton
+@onready var _controls_button: Button = %ControlsButton
+@onready var _title_button: Button = %TitleButton
+@onready var _ring: Container = %Ring
 @onready var _quit_warning: Label = %QuitWarning
 
 
 func _ready() -> void:
 	_resume.pressed.connect(func() -> void: resume_requested.emit())
 	_options_button.pressed.connect(show_options)
+	_controls_button.pressed.connect(show_controls)
+	_title_button.pressed.connect(func() -> void: title_requested.emit())
 	_quit.pressed.connect(func() -> void: quit_requested.emit())
 	_quit.focus_entered.connect(_highlight_quit_warning.bind(true))
 	_quit.focus_exited.connect(_highlight_quit_warning.bind(false))
@@ -66,9 +82,25 @@ func _ready() -> void:
 	_options.fullscreen_change_requested.connect(fullscreen_change_requested.emit)
 	_options.vsync_change_requested.connect(vsync_change_requested.emit)
 	visibility_changed.connect(_on_visibility_changed)
+	_add_key_hints()
 	show_main()
 	if visible:
 		_play_entrance()
+
+
+func _add_key_hints() -> void:
+	var row := HBoxContainer.new()
+	row.name = "KeyHints"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override(&"separation", 40)
+	for hint: Array in HINTS:
+		row.add_child(KeyCap.hint(hint[0], hint[1], 22))
+	add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	row.offset_left = 60
+	row.offset_top = -80
+	row.offset_bottom = -40
+	_main.visibility_changed.connect(func() -> void: row.visible = _main.visible)
 
 
 ## Shows the main pause buttons (also called when the options screen goes back).
@@ -77,14 +109,26 @@ func show_main() -> void:
 	_options.hide()
 	_main.show()
 	if is_visible_in_tree():
-		var target: Button = _options_button if from_options else _resume
+		var target: Button = _resume
+		if from_options:
+			target = _controls_button if _came_from_controls else _options_button
 		_focus_if_shown.call_deferred(target)
 
 
 ## Opens the embedded options screen.
 func show_options() -> void:
+	_came_from_controls = false
+	_options.back_closes_page = false
 	_main.hide()
 	_options.show()
+
+
+## Opens the options straight on the controls page (remapping).
+func show_controls() -> void:
+	show_options()
+	_came_from_controls = true
+	_options.open_page(&"controls")
+	_options.back_closes_page = true
 
 
 ## True while the options screen is open.
@@ -138,8 +182,9 @@ func set_reduce_motion(enabled: bool) -> void:
 	_options.set_reduce_motion(enabled)
 	_motion_off = enabled
 	_header.reduce_motion = enabled
-	for button in [_resume, _options_button, _quit]:
+	for button in [_resume, _options_button, _controls_button, _title_button, _quit]:
 		button.reduce_motion = enabled
+	_ring.reduce_motion = enabled
 
 
 func _unhandled_input(event: InputEvent) -> void:

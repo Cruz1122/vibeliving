@@ -38,10 +38,10 @@ const STATUS_COLORS: Dictionary[StringName, Color] = {
 }
 ## The four bars, with the colors and icons of the player's HUD rows (never red).
 const BARS: Array = [
-	[&"dopamine", "Dopamina", BarIcon.Kind.BRAIN, Palette.DOPAMINE],
+	[&"dopamine", "Dopamina", BarIcon.Kind.SPARK, Palette.DOPAMINE],
 	[&"sleep", "Sueño", BarIcon.Kind.SLEEP, Palette.SLEEP],
-	[&"stress", "Estrés", BarIcon.Kind.LIGHTNING, Palette.STRESS],
-	[&"rumination", "Elucubración", BarIcon.Kind.CLOUD, Palette.RUMINATION],
+	[&"stress", "Estrés", BarIcon.Kind.THERMOMETER, Palette.STRESS],
+	[&"rumination", "Elucubración", BarIcon.Kind.BRAIN, Palette.RUMINATION],
 ]
 const EXPERIENCE_COLOR := Color(0.298, 0.765, 0.353)
 const DASH := "—"

@@ -57,7 +57,8 @@ func _check_theme_uses_palette(theme: Theme) -> void:
 	var fills: Dictionary = {&"normal": Palette.BUTTON, &"hover": Palette.BUTTON_HOVER, &"pressed": Palette.BUTTON_PRESSED}
 	for state in fills:
 		var box := theme.get_stylebox(state, &"Button") as StyleBoxFlat
-		_check(box != null and box.bg_color.is_equal_approx(fills[state]), "Button/%s fill matches palette" % state)
+		# Glass buttons: the palette colour at the glass alpha (UiTokens.GLASS_ALPHA).
+		_check(box != null and Color(box.bg_color, 1.0).is_equal_approx(fills[state]) and box.bg_color.a < 1.0, "Button/%s fill is the palette colour as glass" % state)
 	for type in [&"Panel", &"PanelContainer"]:
 		var panel := theme.get_stylebox(&"panel", type) as StyleBoxFlat
 		_check(panel != null and panel.border_color.is_equal_approx(Palette.PANEL_BORDER), "%s border is PANEL_BORDER" % type)

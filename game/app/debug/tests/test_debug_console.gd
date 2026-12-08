@@ -1,6 +1,6 @@
 extends SceneTree
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 
 var _failures := 0
 var _save_path := "user://debug_console_test_%d.save" % OS.get_process_id()

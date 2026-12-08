@@ -11,7 +11,7 @@ Se asigna en la propiedad **Theme** del nodo raíz `Control` de cada escena de U
 
 | Tipo | Estilos |
 |---|---|
-| `Button` | verde sin borde ni sombra, texto blanco en negrita con un contorno oscuro fino (3 px); el foco es un borde fino claro (`FOCUS`, 2 px) |
+| `Button` | vidrio verde (como las figuras del acceso rápido del HUD): relleno translúcido, borde claro de 2 px y esquinas cortadas rectas (`corner_detail` 1), así cada botón es una figura simétrica (octógono con `BUTTON_RADIUS`, chevrón con `CHEVRON_RADIUS`); texto blanco en negrita con contorno oscuro fino (3 px); el foco es un borde fino claro (`FOCUS`, 2 px) cortado igual que el botón. Las cajas a mano usan `UiTokens.glass_button(tinte, estado, corte)`; los secundarios del menú son chevrones de vidrio morado (`menu_style.gd`) |
 | `Label` | texto blanco (`TEXT`); `BoldLabel` para negrita |
 | `Panel` / `PanelContainer` | panel carbón semitransparente con borde `PANEL_BORDER` de 2 px; `HudRow` para las píldoras del HUD |
 | `ProgressBar` | pista oscura y relleno de acento; las variaciones colorean cada barra |
@@ -75,6 +75,7 @@ El foco es el anillo fino del tema (`Button/focus`): 2 px, sin relleno, sin bril
 const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 button.add_theme_stylebox_override(&"focus", FocusRing.ring(16))          # superficie oscura: FOCUS
 button.add_theme_stylebox_override(&"focus", FocusRing.ring(12, true))    # superficie clara (Crews): tinta OUTLINE
+button.add_theme_stylebox_override(&"focus", FocusRing.ring(18, false, true))  # botón de vidrio con esquinas cortadas
 row.add_theme_stylebox_override(&"focus", FocusRing.inside(normal_box))   # fila que recorta (clip_contents)
 ```
 
@@ -95,5 +96,6 @@ Sobre superficies claras (las tarjetas blancas de Crews, la fila amarilla de con
 ## Tecla dibujada (12/12)
 
 - `scripts/key_cap.gd`: la **única** tecla de VibeLiving. Donde la interfaz nombra una tecla (acceso rápido 1-5, acciones del inventario, pistas) se dibuja esta tecla low poly en vez de la letra sola: tapa de ocho lados (esquinas biseladas), lado oscuro para la profundidad, cara más clara con bisel facetado arriba, borde fino claro y el glifo en Fredoka. Se ajusta al ancho del glifo («Esc» es más ancha).
-- Uso: `KeyCap.make("E")`, `KeyCap.hint(["1", "2"], "Elegir")` (teclas y texto atenuado) y `KeyCap.attach(boton, ["F"])` (teclas dentro de un `Button`, a la izquierda del texto; llamar con el botón ya en el árbol).
+- Uso: `KeyCap.make("E")`, `KeyCap.hint(["1", "2"], "Elegir")` (teclas y texto atenuado) y `KeyCap.attach(boton, ["F"])` (teclas dentro de un `Button`, a la izquierda del texto; ensancha igual el margen derecho para que el texto quede centrado y el botón simétrico; llamar con el botón ya en el árbol).
+- Movimiento de botones: `scripts/button_motion.gd` (`ButtonMotion.attach(boton)`) levanta el botón seleccionado al 105 % con un rebote suave, lo aplasta al pulsar y lo devuelve con un destello; `juicy_button.gd` hace lo mismo en los menús. Con `reduce_motion` no hay escala ni destello. Ojo: un contenedor reinicia la escala de sus hijos al reordenarlos, así que las animaciones de escala van en un nodo que no sea hijo directo de un contenedor.
 - `tests/test_one_style.gd` revisa que cada tecla use Fredoka.

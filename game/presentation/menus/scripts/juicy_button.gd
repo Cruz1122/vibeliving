@@ -4,19 +4,34 @@ extends Button
 ## again (for example coming back from a submenu). Mouse and keyboard share ONE
 ## selection: hovering a button gives it the focus, and moving the focus with the
 ## keyboard un-highlights the button under the mouse. The selected button shows
-## the lighter "hover" fill and a thin light ring (menu_style.gd), without growing.
+## the lighter "hover" fill and the thin light ring (menu_style.gd) and lifts to
+## HOT_SCALE with a soft overshoot (team, 7/12: animated glass buttons); the release
+## springs back with a short flash of light. reduce_motion keeps scale 1 and no flash.
 
 const SHINE_SHADER: Shader = preload("res://game/presentation/menus/assets/shaders/button_shine.gdshader")
 const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
 
 ## Scale while pressed. # PROVISIONAL (R5: menu feel)
 @export var press_scale: float = 0.94
+## Scale of the selected (hovered or focused) button. # PROVISIONAL (R5: menu feel)
+@export var hot_scale: float = 1.05
+
+const FLASH := 1.3
+const FLASH_TIME := 0.28
 ## Turns off the squash and the light sweep.
 @export var reduce_motion: bool = false
 ## Navigation and secondary actions use the menu's purple palette.
 @export var secondary: bool = false
+## Ring menus (menu_ring.gd, concept B of 7/12): no box of its own; the ring draws the
+## glass segment and hides the button, which keeps the focus and the clicks.
+@export var glass: bool = false
+
+## Click and hover area in local coordinates (a ring segment, set by menu_ring.gd);
+## empty = the whole rect.
+var hit_polygon: PackedVector2Array = PackedVector2Array()
 
 var _scale_tween: Tween
+var _flash_tween: Tween
 var _shine_tween: Tween
 var _shine: ColorRect
 var _hot: bool = false
@@ -41,19 +56,41 @@ func _ready() -> void:
 	# The theme's hover look would highlight a second button; selection = focus.
 	_normal_box = boxes[0]
 	_selected_box = boxes[1]
+	if glass:
+		var clear := StyleBoxFlat.new()  # no fill, no border: the glass figure is the button
+		clear.draw_center = false
+		clear.set_content_margin_all(8)
+		_normal_box = clear
+		_selected_box = clear
+		for state: StringName in [&"normal", &"pressed", &"disabled", &"hover_pressed"]:
+			add_theme_stylebox_override(state, _normal_box)
+		var ring := StyleBoxFlat.new()
+		ring.draw_center = false
+		ring.border_color = MenuStyle.Palette.TEXT_MUTED
+		ring.set_border_width_all(2)
+		ring.set_corner_radius_all(40)
+		ring.shadow_size = 0
+		add_theme_stylebox_override(&"focus", ring)
+		mat.set_shader_parameter(&"corner_radius", 40.0)
 	add_theme_stylebox_override(&"hover", _normal_box)
 	_sync_toggle_boxes()
 	mouse_entered.connect(_on_mouse_entered)
 	focus_entered.connect(_set_hot.bind(true))
 	focus_exited.connect(_set_hot.bind(false))
 	button_down.connect(_on_button_down)
-	button_up.connect(func() -> void: _scale_to(1.0, 0.18))
+	button_up.connect(_on_button_up)
 	_on_resized()
 
 
 ## True while the button is the selected one (it has the focus).
 func is_hot() -> bool:
 	return _hot
+
+
+func _has_point(point: Vector2) -> bool:
+	if hit_polygon.size() < 3:
+		return Rect2(Vector2.ZERO, size).has_point(point)
+	return Geometry2D.is_point_in_polygon(point, hit_polygon)
 
 
 ## True while the light sweep crosses the button.
@@ -71,10 +108,22 @@ func _on_button_down() -> void:
 	_sweep()
 
 
+func _on_button_up() -> void:
+	_scale_to(hot_scale if _hot else 1.0, 0.32, Tween.TRANS_ELASTIC)
+	if reduce_motion or not is_inside_tree():
+		return
+	if _flash_tween != null:
+		_flash_tween.kill()
+	self_modulate = Color(FLASH, FLASH, FLASH)
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(self, "self_modulate", Color.WHITE, FLASH_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func _set_hot(hot: bool) -> void:
 	if hot == _hot:
 		return
 	_hot = hot
+	_scale_to(hot_scale if hot else 1.0, 0.16)
 	# The selected button uses the lighter "hover" color; the rest look normal.
 	add_theme_stylebox_override(&"normal", _selected_box if hot else _normal_box)
 	add_theme_stylebox_override(&"hover", _selected_box if hot else _normal_box)
@@ -83,14 +132,14 @@ func _set_hot(hot: bool) -> void:
 		_stop_sweep()  # a sweep left over from the press that opened a submenu
 
 
-func _scale_to(target: float, duration: float) -> void:
+func _scale_to(target: float, duration: float, trans: Tween.TransitionType = Tween.TRANS_BACK) -> void:
 	if _scale_tween != null:
 		_scale_tween.kill()
 	if reduce_motion or not is_inside_tree():
 		scale = Vector2.ONE
 		return
 	_scale_tween = create_tween()
-	_scale_tween.tween_property(self, "scale", Vector2(target, target), duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_scale_tween.tween_property(self, "scale", Vector2(target, target), duration).set_trans(trans).set_ease(Tween.EASE_OUT)
 
 
 func _sweep() -> void:
@@ -112,7 +161,13 @@ func _stop_sweep() -> void:
 
 func _on_resized() -> void:
 	pivot_offset = size * 0.5
-	(_shine.material as ShaderMaterial).set_shader_parameter(&"rect_size", size)
+	var mat := _shine.material as ShaderMaterial
+	mat.set_shader_parameter(&"rect_size", size)
+	# The sweep is masked to the button's own figure (cut corners for the glass look).
+	var box := _normal_box as StyleBoxFlat
+	if box != null:
+		mat.set_shader_parameter(&"corner_radius", float(box.corner_radius_top_left))
+		mat.set_shader_parameter(&"cut_corners", box.corner_detail == 1)
 
 
 # Design guide (#178): a toggle shows its state in the text ("Sí"/"No"), not with the

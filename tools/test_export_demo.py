@@ -244,11 +244,11 @@ def _write_fake_pck(path: Path, entries: list[str], fmt_ver: int = 4) -> None:
 
 
 class PckAuditTests(unittest.TestCase):
-    def test_repo_presets_exclude_all_playgrounds_and_playtests(self) -> None:
+    def test_repo_presets_exclude_playgrounds_but_ship_the_playtest_main(self) -> None:
         cfg = export_demo.ROOT / "export_presets.cfg"
         for target in ("linux", "windows"):
             info = export_demo.validate_export_preset(cfg, repo_root=export_demo.ROOT, target=target)
-            for pattern in ("*_playground.tscn", "*_playground.gd", "*playtest*", "game/presentation/_stubs/*"):
+            for pattern in ("*_playground.tscn", "*_playground.gd", "game/presentation/_stubs/*"):
                 self.assertIn(pattern, info["exclude_filter"], f"{target} missing {pattern}")
 
     def test_list_and_verify_pck_entries_v4_and_v2(self) -> None:
@@ -268,7 +268,7 @@ class PckAuditTests(unittest.TestCase):
             "game/app/main.tscn.remap",
             "game/presentation/hud/hud_playground.tscn.remap",
             ".godot/exported/133200997/export-abc-shop_playground.scn",
-            "game/app/model_playtest.tscn.remap",
+            "game/presentation/theme/theme_gallery.tscn.remap",
             "tests/integration/test_freelancer_run.gd",
         ]
         with tempfile.TemporaryDirectory() as tmp:

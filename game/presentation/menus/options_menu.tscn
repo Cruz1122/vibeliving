@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/options_menu.gd" id="2_options"]
@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_logo.gd" id="5_logo"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/juicy_button.gd" id="6_button"]
 [ext_resource type="StyleBox" path="res://game/presentation/menus/assets/styles/menu_panel.tres" id="7_panel"]
+[ext_resource type="Script" path="res://game/presentation/menus/scripts/menu_ring.gd" id="8_ring"]
+[ext_resource type="Script" path="res://game/presentation/menus/scripts/blade_list.gd" id="9_blades"]
 
 [sub_resource type="ShaderMaterial" id="blur"]
 shader = ExtResource("4_blur")
@@ -93,58 +95,71 @@ size_flags_vertical = 3
 theme_override_constants/separation = 12
 
 [node name="HubTitle" type="Label" parent="Center/Panel/Margin/Stack/HubPage"]
+visible = false
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_colors/font_color = Color(0.408, 0.835, 0.459, 1)
 theme_override_font_sizes/font_size = 26
 text = "Categorías"
 
-[node name="HubGrid" type="GridContainer" parent="Center/Panel/Margin/Stack/HubPage"]
+[node name="HubGrid" type="Container" parent="Center/Panel/Margin/Stack/HubPage"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 14
-columns = 2
+size_flags_vertical = 3
+mouse_filter = 2
+script = ExtResource("8_ring")
+radius = Vector2(125, 125)
+disc_radius = 200.0
+shape_side = 96.0
+icons = PackedStringArray("sound", "pad", "display", "access")
+label_size = 22
+vertical_wrap = false
+tints = Array[Color]([Color(0.184, 0.502, 0.929, 1), Color(1, 0.776, 0.161, 1), Color(0.635, 0.349, 0.969, 1), Color(0.298, 0.765, 0.353, 1)])
+details = PackedStringArray("Volumen general, música, efectos y voces.", "Ratón, eje Y y cambiar teclas o botones del mando.", "Calidad, sombras, pantalla completa y VSync.", "Subtítulos, animaciones, campo de visión y escala.")
+caption_size = 30
+detail_size = 16
 
 [node name="SoundButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(176, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 22
 text = "Sonido"
 script = ExtResource("6_button")
+glass = true
 
 [node name="ControlsButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(176, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 22
 text = "Controles"
 script = ExtResource("6_button")
+glass = true
 
 [node name="GraphicsButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(176, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 22
 text = "Gráficos"
 script = ExtResource("6_button")
+glass = true
 
 [node name="AccessibilityButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(176, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 22
 text = "Accesibilidad"
 script = ExtResource("6_button")
+glass = true
 
 [node name="HubHint" type="Label" parent="Center/Panel/Margin/Stack/HubPage"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
 text = "Los cambios se aplican al instante y se guardan solos."
+horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="SoundPage" type="VBoxContainer" parent="Center/Panel/Margin/Stack"]
@@ -152,53 +167,77 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
-[node name="SoundTitle" type="Label" parent="Center/Panel/Margin/Stack/SoundPage"]
+[node name="SoundHead" type="HBoxContainer" parent="Center/Panel/Margin/Stack/SoundPage"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SoundTitle" type="Label" parent="Center/Panel/Margin/Stack/SoundPage/SoundHead"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-theme_override_colors/font_color = Color(0.408, 0.835, 0.459, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 30
 text = "Sonido"
 
-[node name="VolumeGrid" type="GridContainer" parent="Center/Panel/Margin/Stack/SoundPage"]
+[node name="VolumeGrid" type="Container" parent="Center/Panel/Margin/Stack/SoundPage"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 8
-columns = 3
+script = ExtResource("9_blades")
+group_size = 3
+stacked = true
+blade_width = 520.0
 
 [node name="ControlsPage" type="VBoxContainer" parent="Center/Panel/Margin/Stack"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
-[node name="ControlsTitle" type="Label" parent="Center/Panel/Margin/Stack/ControlsPage"]
+[node name="ControlsHead" type="HBoxContainer" parent="Center/Panel/Margin/Stack/ControlsPage"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ControlsTitle" type="Label" parent="Center/Panel/Margin/Stack/ControlsPage/ControlsHead"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-theme_override_colors/font_color = Color(0.408, 0.835, 0.459, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 30
 text = "Controles"
 
-[node name="ControlsGrid" type="GridContainer" parent="Center/Panel/Margin/Stack/ControlsPage"]
+[node name="ControlsScroll" type="ScrollContainer" parent="Center/Panel/Margin/Stack/ControlsPage"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 8
-columns = 3
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 0
 
-[node name="ControlsToggles" type="HBoxContainer" parent="Center/Panel/Margin/Stack/ControlsPage"]
-layout_mode = 2
-theme_override_constants/separation = 24
-
-[node name="InvertY" type="Button" parent="Center/Panel/Margin/Stack/ControlsPage/ControlsToggles"]
+[node name="ControlsList" type="VBoxContainer" parent="Center/Panel/Margin/Stack/ControlsPage/ControlsScroll"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 26
+theme_override_constants/separation = 6
+
+[node name="ControlsGrid" type="Container" parent="Center/Panel/Margin/Stack/ControlsPage/ControlsScroll/ControlsList"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("9_blades")
+group_size = 3
+stacked = true
+blade_width = 520.0
+
+[node name="ControlsToggles" type="Container" parent="Center/Panel/Margin/Stack/ControlsPage/ControlsScroll/ControlsList"]
+layout_mode = 2
+script = ExtResource("9_blades")
+first_index = 1
+blade_width = 520.0
+pad_top = 5.0
+pad_bottom = 6.0
+
+[node name="InvertY" type="Button" parent="Center/Panel/Margin/Stack/ControlsPage/ControlsScroll/ControlsList/ControlsToggles"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
 toggle_mode = true
 text = "Invertir eje Y: No"
 script = ExtResource("6_button")
@@ -210,207 +249,234 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="GraphicsTitle" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage"]
+[node name="GraphicsHead" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="GraphicsTitle" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsHead"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-theme_override_colors/font_color = Color(0.408, 0.835, 0.459, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 30
 text = "Gráficos"
 
-[node name="PresetRow" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage"]
-layout_mode = 2
-theme_override_constants/separation = 24
-
-[node name="PresetLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/PresetRow"]
-custom_minimum_size = Vector2(340, 0)
-layout_mode = 2
-theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 24
-vertical_alignment = 1
-text = "Perfil de calidad"
-
-[node name="PresetLow" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/PresetRow"]
+[node name="GraphicsScroll" type="ScrollContainer" parent="Center/Panel/Margin/Stack/GraphicsPage"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="GraphicsList" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 24
+theme_override_constants/separation = 8
+
+[node name="GraphicsChoices" type="Container" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList"]
+layout_mode = 2
+script = ExtResource("9_blades")
+blade_width = 520.0
+
+[node name="PresetRow" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="PresetLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/PresetRow"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 22
+text = "Perfil de calidad"
+
+[node name="PresetChips" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/PresetRow"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PresetLow" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/PresetRow/PresetChips"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("preset_group")
 text = "Bajo"
 script = ExtResource("6_button")
 
-[node name="PresetMedium" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/PresetRow"]
+[node name="PresetMedium" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/PresetRow/PresetChips"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("preset_group")
 text = "Medio"
 script = ExtResource("6_button")
 
-[node name="PresetHigh" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/PresetRow"]
+[node name="PresetHigh" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/PresetRow/PresetChips"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("preset_group")
 button_pressed = true
 text = "Alto"
 script = ExtResource("6_button")
 
-[node name="PresetEpic" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/PresetRow"]
+[node name="PresetEpic" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/PresetRow/PresetChips"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("preset_group")
 text = "Épico"
 script = ExtResource("6_button")
 
-[node name="PresetHint" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage"]
+[node name="PresetHint" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/PresetRow"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-theme_override_font_sizes/font_size = 18
-text = "El perfil ajusta el MSAA, las sombras y la escala de render."
-autowrap_mode = 3
+theme_override_font_sizes/font_size = 16
+text = "Ajusta MSAA, sombras y escala de render."
 
-[node name="MsaaRow" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage"]
+[node name="MsaaRow" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices"]
 layout_mode = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 4
 
-[node name="MsaaLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/MsaaRow"]
-custom_minimum_size = Vector2(340, 0)
+[node name="MsaaLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/MsaaRow"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 24
-vertical_alignment = 1
+theme_override_font_sizes/font_size = 22
 text = "MSAA"
 
-[node name="MsaaOff" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/MsaaRow"]
+[node name="MsaaChips" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/MsaaRow"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MsaaOff" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/MsaaRow/MsaaChips"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("msaa_group")
-text = "Desactivado"
+text = "No"
 script = ExtResource("6_button")
 
-[node name="Msaa2x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/MsaaRow"]
+[node name="Msaa2x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/MsaaRow/MsaaChips"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("msaa_group")
 text = "2×"
 script = ExtResource("6_button")
 
-[node name="Msaa4x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/MsaaRow"]
+[node name="Msaa4x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/MsaaRow/MsaaChips"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("msaa_group")
 button_pressed = true
 text = "4×"
 script = ExtResource("6_button")
 
-[node name="Msaa8x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/MsaaRow"]
+[node name="Msaa8x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/MsaaRow/MsaaChips"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("msaa_group")
 text = "8×"
 script = ExtResource("6_button")
 
-[node name="ShadowQualityRow" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage"]
+[node name="ShadowQualityRow" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices"]
 layout_mode = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 4
 
-[node name="ShadowQualityLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/ShadowQualityRow"]
-custom_minimum_size = Vector2(340, 0)
+[node name="ShadowQualityLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/ShadowQualityRow"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 24
-vertical_alignment = 1
+theme_override_font_sizes/font_size = 22
 text = "Calidad de sombras"
 
-[node name="ShadowQualityLow" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/ShadowQualityRow"]
+[node name="ShadowQualityChips" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/ShadowQualityRow"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ShadowQualityLow" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/ShadowQualityRow/ShadowQualityChips"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("shadow_quality_group")
 text = "Baja"
 script = ExtResource("6_button")
 
-[node name="ShadowQualityMedium" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/ShadowQualityRow"]
+[node name="ShadowQualityMedium" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/ShadowQualityRow/ShadowQualityChips"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("shadow_quality_group")
 button_pressed = true
 text = "Media"
 script = ExtResource("6_button")
 
-[node name="ShadowQualityHigh" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/ShadowQualityRow"]
+[node name="ShadowQualityHigh" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsChoices/ShadowQualityRow/ShadowQualityChips"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 toggle_mode = true
 button_group = SubResource("shadow_quality_group")
 text = "Alta"
 script = ExtResource("6_button")
 
-[node name="SettingsGrid" type="GridContainer" parent="Center/Panel/Margin/Stack/GraphicsPage"]
+[node name="SettingsGrid" type="Container" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 8
-columns = 3
+script = ExtResource("9_blades")
+group_size = 3
+stacked = true
+first_index = 3
+blade_width = 520.0
 
-[node name="GraphicsToggles" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage"]
+[node name="GraphicsToggles" type="Container" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList"]
 layout_mode = 2
-theme_override_constants/separation = 24
+script = ExtResource("9_blades")
+first_index = 6
+blade_width = 520.0
 
-[node name="Fullscreen" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsToggles"]
+[node name="Fullscreen" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsToggles"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 toggle_mode = true
 text = "Pantalla completa: No"
 script = ExtResource("6_button")
 
-[node name="Vsync" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsToggles"]
+[node name="Vsync" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsScroll/GraphicsList/GraphicsToggles"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 toggle_mode = true
 button_pressed = true
 text = "V-Sync: Sí"
@@ -421,24 +487,28 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
-[node name="AccessibilityTitle" type="Label" parent="Center/Panel/Margin/Stack/AccessibilityPage"]
+[node name="AccessibilityHead" type="HBoxContainer" parent="Center/Panel/Margin/Stack/AccessibilityPage"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="AccessibilityTitle" type="Label" parent="Center/Panel/Margin/Stack/AccessibilityPage/AccessibilityHead"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
-theme_override_colors/font_color = Color(0.408, 0.835, 0.459, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 30
 text = "Accesibilidad"
 
-[node name="AccessibilityToggles" type="HBoxContainer" parent="Center/Panel/Margin/Stack/AccessibilityPage"]
+[node name="AccessibilityToggles" type="Container" parent="Center/Panel/Margin/Stack/AccessibilityPage"]
 layout_mode = 2
-theme_override_constants/separation = 24
+script = ExtResource("9_blades")
+blade_width = 520.0
+gap = 12.0
 
 [node name="Subtitles" type="Button" parent="Center/Panel/Margin/Stack/AccessibilityPage/AccessibilityToggles"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
-size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 28
 toggle_mode = true
 text = "Subtítulos: Sí"
@@ -446,18 +516,19 @@ script = ExtResource("6_button")
 
 [node name="ReduceMotion" type="Button" parent="Center/Panel/Margin/Stack/AccessibilityPage/AccessibilityToggles"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
-size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 28
 toggle_mode = true
 text = "Animaciones: Sí"
 script = ExtResource("6_button")
 
 [node name="AccessibilityHint" type="Label" parent="Center/Panel/Margin/Stack/AccessibilityPage"]
+custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Desactiva «Animaciones» para apagar los efectos de cámara y los movimientos del menú."
+theme_override_font_sizes/font_size = 18
+text = "Apaga «Animaciones» para quitar los efectos de cámara y los movimientos del menú."
 autowrap_mode = 3
 
 [node name="BackButton" type="Button" parent="Center/Panel/Margin/Stack"]

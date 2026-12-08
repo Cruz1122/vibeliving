@@ -4,7 +4,7 @@ extends SceneTree
 ## Run with:
 ##   godot --headless --path . -s res://tests/integration/test_hud_vitals_composition.gd
 
-const MAIN_SCENE_PATH: String = "res://game/app/main.tscn"
+const MAIN_SCENE_PATH: String = "res://game/app/app_root.tscn"
 const PRESENTATION_MOUNT_PATH: NodePath = ^"PresentationMount"
 
 const BAR_DOPAMINE: StringName = &"dopamine"
@@ -105,9 +105,9 @@ func _test_main_scene_feeds_real_hud_from_real_vitals() -> void:
 		for child: Node in mount.get_children():
 			if child.has_method(&"set_bar_value"):
 				huds.append(child)
-	_check(huds.size() == 1, "main.tscn mounts exactly one HUD under PresentationMount")
+	_check(huds.size() == 1, "app_root.tscn mounts exactly one HUD under PresentationMount")
 	var vitals: VitalsState = app_root.get_player_vitals()
-	_check(vitals != null, "main.tscn owns a VitalsState for the player")
+	_check(vitals != null, "app_root.tscn owns a VitalsState for the player")
 	if huds.size() != 1 or vitals == null:
 		app_root.free()
 		return
@@ -223,7 +223,7 @@ func _test_legacy_signal_fallback_and_teardown() -> void:
 func _make_app_root() -> AppRoot:
 	var packed: PackedScene = load(MAIN_SCENE_PATH) as PackedScene
 	var app_root: AppRoot = packed.instantiate() as AppRoot if packed != null else null
-	_check(app_root != null, "main.tscn instantiates an AppRoot")
+	_check(app_root != null, "app_root.tscn instantiates an AppRoot")
 	if app_root != null:
 		root.add_child(app_root)
 	return app_root

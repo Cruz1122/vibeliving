@@ -1,0 +1,43 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://blrv4ryesmccd"
+path="res://.godot/imported/clothing_low_poly__women__skirts__skirt_01_a_line_Tela · skirt_01_a_line.png-a5b1a9d50baabca998de2b4eb5f80446.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "b09cf068d52825a3e5d928a5d6798e96"
+}
+
+[deps]
+
+source_file="res://game/world/characters/mannequins/skinned/wardrobe/clothing_low_poly__women__skirts__skirt_01_a_line_Tela · skirt_01_a_line.png"
+dest_files=["res://.godot/imported/clothing_low_poly__women__skirts__skirt_01_a_line_Tela · skirt_01_a_line.png-a5b1a9d50baabca998de2b4eb5f80446.ctex"]
+
+[params]
+
+compress/mode=0
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/channel_remap/red=0
+process/channel_remap/green=1
+process/channel_remap/blue=2
+process/channel_remap/alpha=3
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

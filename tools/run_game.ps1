@@ -11,7 +11,7 @@ restores the previous registry state when Godot exits.
 
 .EXAMPLE
 .\tools\run_game.ps1
-.\tools\run_game.ps1 res://game/app/model_playtest.tscn
+.\tools\run_game.ps1 res://game/app/app_root.tscn
 $env:VIBELIVING_GPU = "igpu"; .\tools\run_game.ps1
 $env:VIBELIVING_GPU = "default"; .\tools\run_game.ps1
 #>

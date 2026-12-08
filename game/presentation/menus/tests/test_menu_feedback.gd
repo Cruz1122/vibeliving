@@ -2,6 +2,8 @@ extends SceneTree
 ## Headless tests for the team feedback of 2/12 on the menus (#177):
 ## - coming back from a submenu selects the entry again WITHOUT the light sweep
 ##   (it only plays when the player really presses a button);
+## - (team, 7/12, animated glass buttons) the selected button lifts to hot_scale with a
+##   soft overshoot, and a press squashes it and springs back to that lift;
 ## - short palette and less contrast: thin light focus ring (no yellow, no glow,
 ##   no growth), no yellow headers or values, thin borders. The «VibeLiving» logo
 ##   keeps its yellow.
@@ -79,17 +81,19 @@ func _test_pause_back_from_options() -> void:
 	pause.free()
 
 
-## The selection comes back with the normal highlight only: no sweep and no growth.
+## The selection comes back with the highlight and the lift only: no sweep, and the
+## scale settles on the button's hot_scale (never past the overshoot).
 func _check_quiet_return(button: Button, label: String) -> void:
 	var swept: bool = false
-	var grew: bool = false
+	var overshoot: bool = false
 	for i in 20:
 		swept = swept or button.is_shining() or _shine_progress(button) > -1.0
-		grew = grew or not button.scale.is_equal_approx(Vector2.ONE)
+		overshoot = overshoot or button.scale.x > button.hot_scale + 0.05
 		await process_frame
+	await create_timer(0.3).timeout
 	_check(button.is_hot(), "%s: the entry keeps the selected look" % label)
 	_check(not swept, "%s: no light sweep" % label)
-	_check(not grew, "%s: no growth" % label)
+	_check(not overshoot and is_equal_approx(button.scale.x, button.hot_scale), "%s: settles on the lift (%.3f)" % [label, button.scale.x])
 
 
 func _test_press_plays_the_sweep() -> void:
@@ -103,7 +107,8 @@ func _test_press_plays_the_sweep() -> void:
 	_check(resume.is_shining() and _shine_progress(resume) > -1.0, "pressing a button plays the light sweep")
 	resume.button_up.emit()
 	await create_timer(0.6).timeout
-	_check(not resume.is_shining() and resume.scale.is_equal_approx(Vector2.ONE), "the sweep and the squash end")
+	var settled: float = resume.hot_scale if resume.is_hot() else 1.0
+	_check(not resume.is_shining() and is_equal_approx(resume.scale.x, settled) and resume.self_modulate.is_equal_approx(Color.WHITE), "the sweep, the squash and the flash end on the lift")
 	pause.set_reduce_motion(true)
 	resume.button_down.emit()
 	await process_frame
@@ -116,7 +121,11 @@ func _test_focus_look() -> void:
 	var quit_button: Button = pause.get_node("%QuitButton")
 	quit_button.grab_focus()
 	await create_timer(0.3).timeout
-	_check(quit_button.scale.is_equal_approx(Vector2.ONE), "a focused button keeps its size")
+	_check(is_equal_approx(quit_button.scale.x, quit_button.hot_scale), "a focused button lifts to hot_scale (%.3f)" % quit_button.scale.x)
+	quit_button.reduce_motion = true
+	quit_button.release_focus()
+	await process_frame
+	_check(quit_button.scale.is_equal_approx(Vector2.ONE), "reduce_motion keeps the button at its size")
 	_check(_is_thin_light_ring(quit_button.get_theme_stylebox(&"focus")), "menu focus is a thin light ring (TEXT_MUTED, 2 px)")
 	_check(_border_at_most(quit_button.get_theme_stylebox(&"normal"), 2) and _border_at_most(quit_button.get_theme_stylebox(&"pressed"), 2), "menu buttons have thin borders")
 	pause.free()

@@ -12,12 +12,15 @@ day/night cycle, so every mounted world gets the same palette.
 | `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments, two suns or two moons. |
 | `day_night_cycle.gd` | Reads the continuous `GameClock` day/hour and drives sun/moon direction and energy, weather-modulated ambient light, fog, exposure and sky uniforms. It maps the graphics preset to the sky's bounded layer/tap cost. The shadow-casting light aim updates at 0.5 Hz (20 Hz during the sleep sunrise), because a directional shadow re-render is the expensive part of the cycle. It also exposes `shadow_max_distance` (default 100 m, clamped to 40-160 m) for both directional lights. |
 | `sky_weather.gd` | Pure `RefCounted` daily weather model. Day-seeded RNG selects one authored clear, cirrus, cumulus, overcast or storm arc; repeat samples for the same day/hour produce the same state. It exposes coverage, type, wind, tints, ambient/fog multipliers and context-gated signature events without creating per-frame arrays or dictionaries. |
-| `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent, two procedural star layers, layered cloud planes, and weather signature events. The visible sky samples a seamless FastNoiseLite texture; the radiance cubemap skips cloud/event work and stays 32 px. No shader `TIME`; the cycle supplies wind and event progress. |
+| `sky.gdshader` | `shader_type sky` gradient, sun disk, full moon, two procedural star layers, layered cloud planes, and weather signature events. The visible sky samples a seamless FastNoiseLite texture; the radiance cubemap skips cloud/event work and stays 32 px. No shader `TIME`; the cycle supplies wind and event progress. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |
 | `grass_blade.gdshader` | Lit, wind-animated grass blade: tapered geometry bends with `TIME`, fades by shrinking into its root, and reads an upward normal so both ribbon faces stay green. |
 | `grass_field.gd` | Deterministic `MultiMeshInstance3D` grass field built from procedural 3-blade tufts, rectangular/disc patches and rectangle/disc/ring exclusions. One draw call for the whole lawn. |
 | `positioned_multimesh.gd` | Fills a MultiMesh from world-space positions. Used by the street lamp blobs and halos (one draw call each). |
+| `street_lamp_lights.gd` | Spawns warm `OmniLight3D` bulbs under the six blockout lamp heads (no shadows). The playtest map removes those props. |
+| `street_lamp_bank.gd` | Lights the roundabout's imported luminaires: a downward `SpotLight3D`, a glowing diffuser and an additive ground pool per `Difusor de luminaria`. Energy follows the day/night cycle. |
+| `street_lamp_pool.gdshader` | Additive soft disc used by the street-lamp pools. |
 | `tests/test_visual_profile.gd` | Headless structure, budget-guard and singleton checks. |
 | `tests/test_day_night_cycle.gd` | Headless phase, continuity, clock-binding and resource-isolation checks. |
 | `tests/test_sky_weather.gd` | Headless day-seed reproducibility, adjacent-day change, pinned-hour wind and weather-gated signature-event checks. |
@@ -43,7 +46,7 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
 ## Look
 
 - Custom `sky.gdshader`: a zenith-to-horizon gradient, a warm band low on the
-  sun side at dawn/dusk, a sun disk with a tight halo, a moon crescent and two
+  sun side at dawn/dusk, a sun disk with a tight halo, a full moon and two
   layers of stars. ACES tonemap, adjustments `+8%` contrast, `+30%` saturation.
 - Dawn (06:00) and dusk (18:00) keep the sun near the horizon with warm light;
   noon raises a white-warm sun to `1.25`; night hides the sun, raises the moon
@@ -62,6 +65,17 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
 - Six lamp heads share one additive halo batch and one contact-blob batch; each
   batch is a single draw call. Both live under `StreetProps`, so the model
   playtest map that removes the street props removes them with the props.
+- The same six head positions feed `StreetProps/LampLights`, which adds one
+  shadowless warm OmniLight per lamp so the sidewalk and nearby props actually
+  receive light (matching the cinematic `_street_lamp` look).
+- The playtest roundabout does not use those blockout posts. `StreetLamps`
+  finds each imported `Difusor de luminaria` and hangs a downward spotlight,
+  a glowing bulb and an additive ground pool from it. It also copies that
+  post onto the opposite sidewalks, the north hill and the open lots so the
+  surroundings stay lit. A double-size post stands on the centre island with a
+  narrow beam that only lights the grass under its head. The pools follow the day/night cycle and stay off
+  at noon. The compatibility renderer keeps 64 renderable lights so the extra
+  posts do not push the interior lamps out of the budget.
 
 ## Day/night cycle
 
@@ -114,18 +128,18 @@ run on `fx_time`, real seconds that advance only while one of them is active
 touching the weather RNG.
 
 - **Lightning** (storm, 18:00-06:00, strongest 20:00-04:00): every 5 s slot
-  has a 65% chance of a burst of 2-4 pulses that decays in about 0.15 s each,
+  has an 80% chance of a burst of 2-4 pulses that decays in about 0.15 s each,
   so a flash reads as a 0.2-0.5 s flicker. The cloud deck lights from inside and
   60% of bursts carry a forked bolt at a seeded azimuth. `DayNightCycle` also
   adds `LIGHTNING_AMBIENT_ENERGY` to the ambient light and
   `LIGHTNING_MOON_ENERGY` to the moon so the ground flashes with the sky. A
   storm night is dark between flashes: the warm city glow is off for storms.
 - **Shooting stars**: two independent channels (12 s and 18 s slots), one streak
-  per slot, 0.5-1.2 s, with a bright head and a fading tail. About six per
+  per slot, 0.5-1.2 s, with a bright head and a fading tail. About seven per
   minute during the `SHOOTING_STARS` event; other clear or cirrus nights keep
-  17% of that rate.
-- **Aurora**: 40% of clear and cirrus days have one, visible 21:00-04:30 (full
-  22:00-03:30). Slowly folding curtains over a seeded arc of sky, green at the
+  35% of that rate.
+- **Aurora**: 70% of clear and cirrus days have one, visible 19:00-06:00 (full
+  20:30-04:30). Slowly folding curtains over a seeded arc of sky, green at the
   base through teal and violet to magenta, with vertical streaks and stars
   visible through it. It is additive and fades toward the horizon and zenith.
 

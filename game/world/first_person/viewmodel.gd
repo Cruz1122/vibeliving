@@ -8,6 +8,7 @@ signal action_finished(item: StringName)
 ## Emitted when the throw animation of an empty consumable ends.
 signal throw_finished(item: StringName)
 signal phone_raised()
+signal flashlight_toggled(on: bool)
 
 const MODELS := {
 	&"hands": preload("res://game/world/first_person/models/hands.glb"),
@@ -22,6 +23,20 @@ const MODELS := {
 	&"furniture_box": preload("res://game/world/first_person/models/furniture_box.tscn"),
 	&"waste_station_controller": preload("res://game/world/first_person/models/waste_station_controller.tscn"),
 }
+## Phone flashlight: a spot light riding the player camera, a little right of and
+## below the eye where the phone sits in view, aimed straight ahead.
+const FLASHLIGHT_OFFSET := Vector3(0.14, -0.12, -0.10)
+const FLASHLIGHT_RANGE := 24.0
+const FLASHLIGHT_ANGLE := 38.0
+const FLASHLIGHT_ENERGY := 1.6
+const FLASHLIGHT_COLOR := Color(0.9, 0.95, 1.0)
+## Held items sit alone on render layer 20, which the flashlight does not cull in:
+## the phone must not be floodlit by its own light, only by the world's.
+const HELD_LAYER := 1 << 19
+const FLASHLIGHT_LED_POSITION := Vector3(0.02, 0.066, -0.0066)
+const FLASHLIGHT_LED_RADIUS := 0.0045
+const FLASHLIGHT_ATTENUATION := 0.9
+const FLASHLIGHT_ANGLE_ATTENUATION := 1.6
 ## Time range of the matching poses at Blender frames 14 and 19, at 24 fps.
 const HOLD_START := 13.0 / 24.0
 const HOLD_END := 18.0 / 24.0
@@ -88,6 +103,10 @@ var _bob_velocity := Vector3.ZERO
 var _focus_pose := Transform3D.IDENTITY
 var _projected_fov := 0.0
 var _projections: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
+var _flashlight: SpotLight3D
+var _flashlight_led: MeshInstance3D
+var _flashlight_shadows := false
+var _flashlight_on := false
 
 
 func _ready() -> void:
@@ -96,6 +115,11 @@ func _ready() -> void:
 	visibility_changed.connect(_sync_rig_visibility)
 	_sync_rig_visibility()
 	_follow_host()
+	# A sibling of the viewmodel under the host camera, not a child: the hands
+	# take no private light, and this one lights the real world from the eye.
+	_flashlight = _make_flashlight()
+	get_parent().add_child.call_deferred(_flashlight)
+	tree_exiting.connect(_flashlight.queue_free)
 	equip(&"hands")
 
 
@@ -108,6 +132,7 @@ func equip(item_id: StringName) -> bool:
 	_use_on_equip = false
 	_throwing = false
 	_released_item = null
+	set_flashlight(false)
 	_foley.reset()
 	_feed.close_feed()
 	if is_instance_valid(_model):
@@ -123,6 +148,7 @@ func equip(item_id: StringName) -> bool:
 		# one was already open.
 		_chips_open = false
 		_apply_bag_state()
+	_flashlight_led = _add_flashlight_led()
 	_project_model()
 	_animation = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _item == &"hands":
@@ -132,6 +158,91 @@ func equip(item_id: StringName) -> bool:
 	_animation.play(&"equip")
 	_animation.advance(0.0)
 	return true
+
+
+## Equips [param item_id], or returns to empty hands when it is already the
+## equipped item (the same press puts it away).
+func toggle_equip(item_id: StringName) -> bool:
+	return equip(&"hands" if item_id == _item and item_id != &"hands" else item_id)
+
+
+## Flips the phone flashlight. Does nothing (and returns false) unless a phone is
+## equipped; the light is runtime state only and is never saved.
+func toggle_flashlight() -> bool:
+	if not _item.begins_with("phone_"):
+		return false
+	set_flashlight(not _flashlight_on)
+	return true
+
+
+func set_flashlight(on: bool) -> void:
+	on = on and _item.begins_with("phone_")
+	if on == _flashlight_on:
+		return
+	_flashlight_on = on
+	_flashlight.visible = visible and on
+	if is_instance_valid(_flashlight_led):
+		_flashlight_led.visible = on
+	flashlight_toggled.emit(on)
+
+
+func is_flashlight_on() -> bool:
+	return _flashlight_on
+
+
+## A spot shadow is an extra depth pass; the session turns it off on the
+## lower graphics presets.
+func set_flashlight_shadows(enabled: bool) -> void:
+	_flashlight_shadows = enabled
+	_flashlight.shadow_enabled = enabled
+
+
+func get_flashlight() -> SpotLight3D:
+	return _flashlight
+
+
+## A small emissive dot on the phone's back, near the top where the camera
+## module is, so it rides the hand animation with the phone body.
+func _add_flashlight_led() -> MeshInstance3D:
+	var body := _model.find_child("held_item", true, false) as MeshInstance3D
+	if body == null or not _item.begins_with("phone_"):
+		return null
+	var led := MeshInstance3D.new()
+	led.name = "FlashlightLed"
+	var dot := SphereMesh.new()
+	dot.radius = FLASHLIGHT_LED_RADIUS
+	dot.height = FLASHLIGHT_LED_RADIUS * 2.0
+	dot.radial_segments = 8
+	dot.rings = 4
+	led.mesh = dot
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = FLASHLIGHT_COLOR
+	material.emission_enabled = true
+	material.emission = FLASHLIGHT_COLOR
+	material.emission_energy_multiplier = 3.0
+	led.material_override = material
+	led.position = FLASHLIGHT_LED_POSITION
+	led.visible = _flashlight_on
+	body.add_child(led)
+	return led
+
+
+func _make_flashlight() -> SpotLight3D:
+	var light := SpotLight3D.new()
+	light.name = "PhoneFlashlight"
+	light.position = FLASHLIGHT_OFFSET
+	light.visible = false
+	light.light_color = FLASHLIGHT_COLOR
+	light.light_energy = FLASHLIGHT_ENERGY
+	light.spot_range = FLASHLIGHT_RANGE
+	light.spot_angle = FLASHLIGHT_ANGLE
+	light.spot_attenuation = FLASHLIGHT_ATTENUATION
+	light.spot_angle_attenuation = FLASHLIGHT_ANGLE_ATTENUATION
+	light.light_cull_mask = 0xFFFFF & ~HELD_LAYER
+	light.shadow_enabled = _flashlight_shadows
+	light.shadow_bias = 0.05
+	return light
 
 
 func play_gesture(item_id: StringName) -> bool:
@@ -451,6 +562,8 @@ func _follow_host() -> void:
 ## the world pass too.
 func _sync_rig_visibility() -> void:
 	_rig.visible = visible
+	if _flashlight != null:
+		_flashlight.visible = visible and _flashlight_on
 
 
 func _bob_transform() -> Transform3D:
@@ -470,6 +583,7 @@ func _project_model() -> void:
 	_projected_fov = _camera.fov
 	for geometry: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
 		geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		geometry.layers = HELD_LAYER
 		if geometry.material_override != null:
 			geometry.material_override = _projected(geometry.material_override)
 		var mesh := geometry as MeshInstance3D

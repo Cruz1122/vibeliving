@@ -7,7 +7,7 @@ extends SceneTree
 ##     -s res://tests/integration/capture_reticle.gd \
 ##     -- --out-dir=/tmp/opencode/vibeliving-immersion
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 const DEFAULT_OUT := "/tmp/opencode/vibeliving-immersion"
 
 var _out_dir: String = DEFAULT_OUT

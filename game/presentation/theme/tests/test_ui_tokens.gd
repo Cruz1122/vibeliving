@@ -45,7 +45,15 @@ func _initialize() -> void:
 		_check(b.bg_color.is_equal_approx(UiTokens.BUTTON_STATES[state]), "Button/%s color" % state)
 		_check(int(b.content_margin_left) == UiTokens.BUTTON_PAD_H and int(b.content_margin_top) == UiTokens.BUTTON_PAD_V, "Button/%s padding" % state)
 	var disabled := theme.get_stylebox(&"disabled", &"Button") as StyleBoxFlat
-	_check(is_equal_approx(disabled.bg_color.a, UiTokens.DISABLED_ALPHA), "disabled button uses alpha")
+	_check(is_equal_approx(disabled.bg_color.a, UiTokens.GLASS_ALPHA[&"disabled"]), "disabled button is faint glass")
+	for state in UiTokens.BUTTON_STATES:
+		var cut := theme.get_stylebox(state, &"Button") as StyleBoxFlat
+		_check(cut.corner_detail == UiTokens.BUTTON_CUT_DETAIL and cut.border_width_left == UiTokens.BORDER
+			and cut.border_width_left == cut.border_width_right and cut.border_width_top == cut.border_width_bottom,
+			"Button/%s is a symmetric glass octagon (cut corners, even rim)" % state)
+		var built := UiTokens.glass_button(Palette.BUTTON, state)
+		_check(_near(built.bg_color, cut.bg_color) and _near(built.border_color, cut.border_color),
+			"Button/%s matches UiTokens.glass_button" % state)
 	_check(theme.get_color(&"font_disabled_color", &"Button").is_equal_approx(Palette.TEXT_MUTED), "disabled text is TEXT_MUTED")
 	var focus := theme.get_stylebox(&"focus", &"Button") as StyleBoxFlat
 	_check(focus.border_width_left == UiTokens.BORDER and not focus.draw_center, "focus stays a single 2 px ring")
@@ -76,3 +84,8 @@ func _check(ok: bool, what: String) -> void:
 	if not ok:
 		_failures += 1
 		push_error("FAIL: " + what)
+
+
+## The theme file stores colours with three decimals.
+func _near(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) < 0.003 and absf(a.g - b.g) < 0.003 and absf(a.b - b.b) < 0.003 and absf(a.a - b.a) < 0.003

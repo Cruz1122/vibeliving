@@ -11,6 +11,7 @@ const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
+const StreetLampBank := preload("res://game/world/visuals/street_lamp_bank.gd")
 const SUN_OCCLUDER_LAYER := 1 << 1
 const BATCH_CELL_SIZE := 48.0
 const GRASS_ISLAND_RADIUS := 6.9
@@ -54,6 +55,9 @@ const ROUNDABOUT_TREE_RADIUS := 16.6 + 3.4
 const TREE_SPAWN_RADIUS := 6.0
 const TREE_TARGET_RADIUS := 5.0
 const TREE_DOOR_PATH_HALF_WIDTH := 3.0
+## Clear yard around each entrance, wide enough that no canopy hides a door.
+const TREE_ENTRANCE_RADIUS := 8.0
+const GROUND_ENTRANCE_MAX_HEIGHT := 1.0
 const SLAB_TOP := -1.52
 const SLAB_CENTER_Y := -1.77
 const TREE_SEAM_MARGIN := 2.0
@@ -175,6 +179,10 @@ func _ready() -> void:
 		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") \
 				or label.contains("Calzada") or label.begins_with("Césped") or label.begins_with("Pasto"):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var lamps := StreetLampBank.new()
+	lamps.name = "StreetLamps"
+	add_child(lamps)
+	lamps.build(roundabout)
 	var canyon := CanyonRimScene.instantiate()
 	canyon.name = "CanyonRim"
 	canyon.call("set_hill_tree_sites", _ground_sites(ground, hill_tree_sites))
@@ -259,13 +267,11 @@ func _meadow_forest(ground: Array[TriangleMesh], canyon: CanyonRim) -> void:
 	for point in interaction_points():
 		var at: Vector3 = point["at"]
 		discs.append(Vector3(at.x, at.z, TREE_TARGET_RADIUS))
-		var kind := String(point["id"])
-		if kind.begins_with("door_") or kind.begins_with("shop_"):
-			# Keep the walk from a door to the nearest road clear.
-			var to_horizontal_road := absf(at.z) < absf(at.x)
-			var path := Rect2(at.x - TREE_DOOR_PATH_HALF_WIDTH, minf(at.z, 0.0), TREE_DOOR_PATH_HALF_WIDTH * 2.0, absf(at.z)) \
-				if to_horizontal_road else Rect2(minf(at.x, 0.0), at.z - TREE_DOOR_PATH_HALF_WIDTH, absf(at.x), TREE_DOOR_PATH_HALF_WIDTH * 2.0)
-			rects.append(path)
+	# Every ground-level entrance gets a clear yard and a corridor to the road, measured from the
+	# placed entry ramps and door interactables rather than from a list of ids.
+	for at in entrance_points():
+		discs.append(Vector3(at.x, at.z, TREE_ENTRANCE_RADIUS))
+		rects.append(entrance_corridor(at))
 	var forest := MeadowForestScript.new() as Node3D
 	forest.name = "MeadowForest"
 	add_child(forest)
@@ -287,6 +293,37 @@ func interaction_points() -> Array[Dictionary]:
 				break
 		points.append({"at": at, "id": interactable.interactable_id})
 	return points
+
+
+## World positions of the ground-level entrances: the placed entry ramps plus every door or
+## checkout interactable that stands on the lawn.
+func entrance_points() -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	for body: StaticBody3D in find_children("EntryRamp", "StaticBody3D", true, false):
+		var box := AABB()
+		var first := true
+		for shape: CollisionShape3D in body.find_children("*", "CollisionShape3D", false, false):
+			var faces := (shape.shape as ConcavePolygonShape3D).get_faces()
+			for vertex in faces:
+				var world := body.global_transform * vertex
+				box = AABB(world, Vector3.ZERO) if first else box.expand(world)
+				first = false
+		if not first:
+			points.append(box.get_center())
+	for point in interaction_points():
+		var kind := String(point["id"])
+		var at: Vector3 = point["at"]
+		if at.y < GROUND_ENTRANCE_MAX_HEIGHT and (kind.contains("door") or kind == &"shop_d2" or kind == &"shop_ntronix"):
+			points.append(at)
+	return points
+
+
+## Rectangle from an entrance straight to the nearest road axis, [constant TREE_DOOR_PATH_HALF_WIDTH] each side.
+func entrance_corridor(at: Vector3) -> Rect2:
+	var half := TREE_DOOR_PATH_HALF_WIDTH
+	if absf(at.z) < absf(at.x):
+		return Rect2(at.x - half, minf(at.z, 0.0), half * 2.0, absf(at.z))
+	return Rect2(minf(at.x, 0.0), at.z - half, absf(at.x), half * 2.0)
 
 
 func _world_footprint(node: Node3D) -> Rect2:
@@ -556,10 +593,31 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 		light.light_energy = 0.65
 		interior.add_child(light)
 	if id == &"d2":
+		_quiet_ceiling_lamps(building)
 		_stock_d2(interior)
 	else:
 		_stock_ntronix(interior)
 		_ntronix_upper(interior, building)
+
+
+## The D2 ceiling lamps are thin shells sitting on the roof. Folded into the
+## sun's shadow map they fight the ceiling, and that contact shadow swims as
+## soon as the camera moves. They stay visible and lit.
+func _quiet_ceiling_lamps(building: Node3D) -> void:
+	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if not label.begins_with("Bombillo de techo") and not label.begins_with("Portalámpara de techo"):
+			continue
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mesh.mesh == null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.get_active_material(surface)
+			if not material is BaseMaterial3D:
+				continue
+			var quiet := (material as BaseMaterial3D).duplicate() as BaseMaterial3D
+			quiet.disable_receive_shadows = true
+			mesh.set_surface_override_material(surface, quiet)
 
 
 ## The authored Ntronix has a removable roof mesh. Removing it before the shell
@@ -1418,6 +1476,13 @@ func _display_furniture(parent: Node3D, product: StringName, at: Vector3, angle 
 
 func can_furnish(product: StringName) -> bool:
 	return FURNITURE.has(product) or product == &"decoracion_escultura"
+
+
+## The model scene of a furnishable product, for inventory previews; null when it has none.
+func furniture_model(product: StringName) -> PackedScene:
+	if not FURNITURE.has(product):
+		return null
+	return load(ASSETS + String(FURNITURE[product][0]) + ".glb") as PackedScene
 
 
 func make_furniture(parent: Node3D, product: StringName, at: Vector3, preview := false) -> Node3D:
