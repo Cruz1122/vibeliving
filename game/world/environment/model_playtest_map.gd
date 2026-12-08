@@ -2257,6 +2257,10 @@ func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
 		var lid := counter.find_child("Cubierta cristal", true, false) as MeshInstance3D
 		var lid_top := (counter.global_transform.affine_inverse() * lid.global_transform * lid.get_aabb()).end.y
 		_separate_register_parts(_model(counter, "cash_register", Vector3(0.12, lid_top + 0.001, 0.0), 0.40))
+		# The case is open at the back and glazed toward the sales floor, so the
+		# clerk's whole body showed through the empty cabinet. The vertical panes
+		# become the counter front; the lid stays glass for the register.
+		_close_checkout_front(counter)
 	if is_d2:
 		_separate_register_parts(counter)
 	# The playtest map rebuilds the shops from the authored GLB, so the original
@@ -2283,6 +2287,20 @@ func _separate_register_parts(register: Node3D) -> void:
 		var mesh := register.find_child(part, true, false) as Node3D
 		if mesh != null:
 			mesh.position += OFFSETS[part]
+
+
+## Vertical panes only. The importer renames "Cristal lateral.001" to
+## "Cristal lateral_001". The lid stays glass so the register can sit on it.
+func _close_checkout_front(counter: Node3D) -> void:
+	var shelf := counter.find_child("Bandeja vacía", true, false) as MeshInstance3D
+	var panel := (shelf.get_active_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+	panel.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+	panel.albedo_color.a = 1.0
+	panel.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for pane_name in ["Cristal frontal", "Cristal lateral", "Cristal lateral_001"]:
+		var pane := counter.find_child(pane_name, true, false) as MeshInstance3D
+		if pane != null:
+			pane.material_override = panel
 
 
 func _shop_clerk(interior: Node3D, counter: Node3D, shop_id: StringName) -> void:

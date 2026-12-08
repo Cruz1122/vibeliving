@@ -337,6 +337,21 @@ func _check_ntronix_access(map: Node3D, interior: Node3D) -> void:
 	_check(clerk.position.x > checkout.position.x and clerk.position.x > 2.0 and clerk.position.x < 2.5
 		and checkout.position.z < -0.8 and clerk.basis.z.is_equal_approx(Vector3.LEFT),
 		"the Ntronix clerk stands against the stair wall facing the sales floor")
+	var front := checkout.find_child("Cristal frontal", true, false) as MeshInstance3D
+	var panel := front.material_override as StandardMaterial3D if front != null else null
+	_check(panel != null and panel.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+		and panel.albedo_color.a == 1.0,
+		"the Ntronix checkout front hides the clerk")
+	for pane_name in ["Cristal lateral", "Cristal lateral_001"]:
+		var side := checkout.find_child(pane_name, true, false) as MeshInstance3D
+		_check(side != null and side.material_override == panel,
+			"the Ntronix checkout sides hide the clerk (%s)" % pane_name)
+	var lid := checkout.find_child("Cubierta cristal", true, false) as MeshInstance3D
+	var lid_material := lid.get_active_material(0) as StandardMaterial3D
+	_check(lid.material_override == null and lid_material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED,
+		"the Ntronix checkout keeps a glass lid")
+	_check(front != null and checkout.to_local(clerk.global_position).z < checkout.to_local(front.global_position).z - 0.3,
+		"the Ntronix clerk stands behind the counter front")
 
 
 func _check_under_stair_collision(interior: Node3D) -> void:

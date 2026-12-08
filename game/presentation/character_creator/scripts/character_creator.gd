@@ -225,9 +225,14 @@ func use_live_room(world: World3D, stand: Transform3D, props: Array[Node3D] = []
 		cull_mask: int = 0xFFFFF) -> void:
 	_restore_hidden_props()
 	var viewport := %PreviewViewport as SubViewport
-	# Godot 4.7 frees the studio world before removing the viewport's visibility
-	# mask from its scenario ("scenario is null"); hold it for the switch.
+	# set_use_own_world_3d frees the studio World3D before it detaches the
+	# viewport from that world's scenario, so the detach runs on a null
+	# scenario. Point the viewport at the live scenario first, while the
+	# studio world still owns the old one, and keep that world alive across
+	# the property change.
 	var studio_world := viewport.find_world_3d()
+	if studio_world != world and world != null:
+		RenderingServer.viewport_set_scenario(viewport.get_viewport_rid(), world.get_scenario())
 	viewport.own_world_3d = false
 	viewport.world_3d = world
 	studio_world = null

@@ -107,6 +107,9 @@ func set_bar_value(bar_id: StringName, value: float) -> bool:
 ## Adds [param delta] to [param bar_id] and clamps the result. Intended for
 ## consumers that apply effects (notifications, vibecoding, supplies) so they
 ## never perform a read-modify-write against the authoritative state.
+## Saturation at 0 or at capacity is silent: effects keep ticking after a bar
+## is already full or empty. [method set_bar_value] still warns when an
+## absolute write arrives outside the range.
 func adjust_bar_value(bar_id: StringName, delta: float) -> bool:
 	if _reject_reentrant_mutation():
 		return false
@@ -116,7 +119,8 @@ func adjust_bar_value(bar_id: StringName, delta: float) -> bool:
 	if not is_finite(delta):
 		_warn_invalid_value("bar", bar_id)
 		return false
-	return set_bar_value(bar_id, _bar_values[bar_id] + delta)
+	var capacity: float = _bar_capacities[bar_id]
+	return set_bar_value(bar_id, clampf(_bar_values[bar_id] + delta, MIN_VALUE, capacity))
 
 
 ## Stores [param value] as the new value of [param attribute_id], clamped to
