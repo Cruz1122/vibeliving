@@ -456,6 +456,7 @@ func get_doze_progress() -> float:
 ## feeds [method point_item_wheel] and reads [method close_item_wheel].
 func open_item_wheel(slot_id: StringName, options: Array, current: StringName) -> void:
 	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
+	_item_wheel.reduce_motion = style.reduce_motion
 	_item_wheel.open(options, current, slot.icon_kind if slot != null else 0)
 
 

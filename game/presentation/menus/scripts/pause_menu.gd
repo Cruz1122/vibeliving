@@ -1,6 +1,7 @@
 extends Control
-## Pause menu, concept B (7/12): Continuar, Opciones, Controles, Título and Salir on a
-## ring of glass figures (menu_ring.gd) over the blurred game. The concept's Guardar is
+## Pause menu, concept B (7/12): Continuar, Opciones, Controles, Título and Salir as
+## the segments of one glass band (menu_ring.gd, weapon-wheel style) over the blurred
+## game; the middle names the pointed entry. The concept's Guardar is
 ## left out on purpose: the game only saves when sleeping (no manual save, see
 ## tests/integration/test_day_lock_flow.gd). Título asks to go back to the title,
 ## Salir to close the game; both lose the current day. It does not pause

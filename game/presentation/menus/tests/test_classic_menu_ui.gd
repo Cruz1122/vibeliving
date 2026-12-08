@@ -102,7 +102,32 @@ func _test_pause_chrome() -> void:
 	var center: Vector2 = ring.get_global_rect().get_center()
 	var distances: Array = [resume, options, controls, quit].map(func(b: Button) -> float: return b.get_global_rect().get_center().distance_to(center))
 	_check(distances.min() > 100.0 and resume.get_global_rect().get_center().distance_to(options.get_global_rect().get_center()) > 200.0, "pause actions sit on a ring around the middle (concept B)")
-	_check(ring.get_shape_kind(0) == 0 and ring.get_shape_kind(1) == 1 and ring.get_shape_kind(2) == 2, "pause: the selected figure is a circle, the others change with the distance")
+	# Ribbon redesign: the entries are adjacent segments of one band, no names around it
+	# and no disc; the pointed segment is lit and the middle names it.
+	_check(ring.get_band().y - ring.get_band().x > 60.0 and ring.get_segment_hot(0) > 0.9 and ring.get_segment_hot(1) < 0.1, "pause: the selected segment of the band is lit, the rest idle")
+	_check(ring.find_children("Name*", "Label", false, false).is_empty() and ring.find_children("Shape*", "", false, false).is_empty(), "pause: no names around the ring and no separate figures")
+	_check([resume, options, controls, quit].all(func(b: Button) -> bool: return is_zero_approx(b.modulate.a) and b.hit_polygon.size() > 8), "pause: the buttons draw nothing; each clicks on its whole segment")
+	var aim: Vector2 = center + Vector2.from_angle(deg_to_rad(-90.0 + 72.0 * 2)) * ring.radius.x
+	var motion := InputEventMouseMotion.new()
+	motion.position = aim
+	motion.global_position = aim
+	root.push_input(motion, true)  # viewport coordinates, whatever the window size
+	await process_frame
+	_check(controls.has_focus() and ring.get_caption() == "Controles" and pause.get_node("%Ring/Detail").text.contains("teclas"), "pause: pointing a segment with the mouse swaps the name and detail in the middle")
+	var gap: float = pause.get_node("%Ring/Detail").position.y - (pause.get_node("%Ring/Caption").position.y + pause.get_node("%Ring/Caption").size.y)
+	_check(gap <= 0.0, "pause: the detail sits right under the name (tight gap)")
+	var to_screen: Transform2D = ring.get_global_transform()
+	_click(to_screen * (ring.size * 0.5))
+	await process_frame
+	_check(not pause.is_options_open(), "pause: a click in the hole of the ring does nothing")
+	# Far from the middle of the Opciones segment (outside its button rect), near its rim.
+	_click(to_screen * (ring.size * 0.5 + Vector2.from_angle(deg_to_rad(-90.0 + 72.0 + 25.0)) * (ring.get_band().y - 8.0)))
+	await process_frame
+	_check(pause.is_options_open(), "pause: a click anywhere on a segment presses it")
+	pause.show_main()
+	await process_frame
+	resume.grab_focus()
+	await process_frame
 	for button: Button in [resume, options, quit]:
 		_check(_is_light_ring(button.get_theme_stylebox(&"focus")), "pause: %s uses the thin light ring" % button.name)
 	_push_key(KEY_DOWN)
@@ -210,9 +235,13 @@ func _test_layout() -> void:
 		var pause: Control = await _spawn_pause(container_size)
 		var panel: Control = pause.get_node("%Panel")
 		_check(Rect2(Vector2.ZERO, container_size).encloses(panel.get_global_rect()), "layout %s: the pause panel fits" % container_size)
-		for pause_button: Button in [pause.get_node("%ResumeButton"), pause.get_node("%OptionsButton"), pause.get_node("%QuitButton")]:
-			var pause_text: float = pause_button.get_theme_font(&"font").get_string_size(pause_button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pause_button.get_theme_font_size(&"font_size")).x
-			_check(pause_text <= pause_button.size.x - 24.0, "layout %s: %s text is not cut" % [container_size, pause_button.name])
+		# The ring names the pointed entry in its middle (the segment buttons draw no text).
+		var caption: Label = pause.get_node("%Ring/Caption")
+		for pause_button: Button in [pause.get_node("%ResumeButton"), pause.get_node("%OptionsButton"), pause.get_node("%ControlsButton"), pause.get_node("%TitleButton"), pause.get_node("%QuitButton")]:
+			pause_button.grab_focus()
+			await process_frame
+			var pause_text: float = caption.get_theme_font(&"font").get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.get_theme_font_size(&"font_size")).x
+			_check(caption.text == pause_button.text and pause_text <= caption.size.x, "layout %s: the name of %s fits the middle of the ring" % [container_size, pause_button.name])
 		var warning: Label = pause.get_node("%QuitWarning")
 		_check(panel.get_global_rect().encloses(warning.get_global_rect()), "layout %s: the pause warning fits the panel" % container_size)
 		_check(warning.get_line_count() == warning.get_visible_line_count(), "layout %s: the pause warning is fully readable" % container_size)
@@ -277,6 +306,20 @@ func _is_light_ring(box: StyleBox) -> bool:
 		and flat.border_width_left == 2 and flat.border_width_top == 2 \
 		and flat.border_width_right == 2 and flat.border_width_bottom == 2 \
 		and flat.shadow_size == 0
+
+
+func _click(at: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	root.push_input(motion, true)
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = at
+		event.global_position = at
+		root.push_input(event, true)
 
 
 func _push_key(key: Key) -> void:

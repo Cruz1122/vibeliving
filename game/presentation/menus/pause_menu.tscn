@@ -94,14 +94,12 @@ unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("9_ring")
-radius = Vector2(232, 232)
-disc_radius = 352.0
-shape_side = 136.0
+radius = Vector2(228, 228)
+shape_side = 120.0
 tints = Array[Color]([Color(0.298, 0.765, 0.353, 1), Color(0.635, 0.349, 0.969, 1), Color(0.184, 0.502, 0.929, 1), Color(0.961, 0.635, 0.039, 1), Color(0.941, 0.227, 0.227, 1)])
 details = PackedStringArray("Suelta para volver al juego", "Suelta para entrar", "Suelta para cambiar teclas y botones", "Pierdes el progreso del día actual", "Cierras el juego: pierdes el día actual")
 icons = PackedStringArray("play", "gear", "pad", "home", "exit")
-label_size = 30
-caption_size = 52
+caption_size = 48
 detail_size = 22
 
 [node name="ResumeButton" type="Button" parent="Center/Panel/Margin/Stack/Body/Ring"]

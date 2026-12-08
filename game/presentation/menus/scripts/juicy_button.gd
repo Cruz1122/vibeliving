@@ -22,9 +22,13 @@ const FLASH_TIME := 0.28
 @export var reduce_motion: bool = false
 ## Navigation and secondary actions use the menu's purple palette.
 @export var secondary: bool = false
-## Ring menus (menu_ring.gd, concept B of 7/12): no box of its own, the glass figure
-## behind is the button; the focus is a thin round light ring.
+## Ring menus (menu_ring.gd, concept B of 7/12): no box of its own; the ring draws the
+## glass segment and hides the button, which keeps the focus and the clicks.
 @export var glass: bool = false
+
+## Click and hover area in local coordinates (a ring segment, set by menu_ring.gd);
+## empty = the whole rect.
+var hit_polygon: PackedVector2Array = PackedVector2Array()
 
 var _scale_tween: Tween
 var _flash_tween: Tween
@@ -81,6 +85,12 @@ func _ready() -> void:
 ## True while the button is the selected one (it has the focus).
 func is_hot() -> bool:
 	return _hot
+
+
+func _has_point(point: Vector2) -> bool:
+	if hit_polygon.size() < 3:
+		return Rect2(Vector2.ZERO, size).has_point(point)
+	return Geometry2D.is_point_in_polygon(point, hit_polygon)
 
 
 ## True while the light sweep crosses the button.
