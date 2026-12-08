@@ -4,6 +4,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_status.gd
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
 const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
@@ -57,8 +58,17 @@ func _test_balance() -> void:
 	_check(label.text == "−1.234,567 palos", "a large debt keeps the minus sign and palos scale (got '%s')" % label.text)
 	# Shared palette of 2/12: a warning is told by the text, not by red or pink.
 	_check(label.get_theme_color(&"font_color") == Palette.TEXT_MUTED, "a debt uses the muted text color, not red (%s)" % label.get_theme_color(&"font_color"))
-	var icon: Control = hud.get_node("BalancePill/Row/Icon")
+	var icon: Control = hud.get_node("BalancePill/Row/Shape/Icon")
 	_check(icon.kind == icon.Kind.BILL, "the balance icon is a bill, not a coin")
+	# Quick access look: glass hexagon (the slot's own drawing), tinted green, white icon.
+	var shape: Control = hud.get_node("BalancePill/Row/Shape")
+	_check(shape.get_script() == QuickShape and shape.kind == QuickShape.Kind.HEXAGON, "the balance sits in a glass hexagon from the quick access drawing")
+	hud.set_balance(1250)
+	_check(shape.tint.g > shape.tint.r and shape.tint.g > shape.tint.b, "the glass is tinted green (got %s)" % shape.tint)
+	_check(icon.color == Color.WHITE and icon.get_parent() == shape, "the banknote is a white line icon inside the hexagon")
+	_check(shape.get_content_rect().encloses(Rect2(icon.position, icon.size)), "the icon stays inside the glass")
+	hud.set_balance(-5)
+	_check(shape.tint == Palette.TEXT_MUTED, "a debt tints the glass muted, not red (got %s)" % shape.tint)
 	_check(not hud.get_node("Margin/Rows/Status").is_ancestor_of(label), "the balance no longer sits next to the clock")
 	hud.free()
 

@@ -14,7 +14,7 @@ The HUD **displays** the four well-being bars (dopamine, sleep, stress, ruminati
 > **Team decisions of 1/12 (R5 must record them against the GDD).** They change the HUD described by the GCD and GDD 1.1.0 and win where they clash:
 > 1. Bar effects: the dopamine effect grows with the value; the rumination effect (motion, glow, sparkles) appears **only at 100 %** and lasts a while; sleep and stress keep **their effects of before 1/12, growing with the value** (user decision of 2/12, which replaces the «no effect» decision of 1/12). Their icons keep their first colors (sleep blue, stress orange), no badge (user decisions of 2/12).
 > 2. Only the hour is shown, not the day (GDD figure 12 shows `Día 04 · 13:20`); the day stays on the phone.
-> 3. The balance leaves the clock row and gets its own pill in the top right corner, with a banknote icon.
+> 3. The balance leaves the clock row and gets its own indicator in the top right corner (a glass hexagon with a banknote icon, like a quick access slot).
 > 4. The HUD can be scaled (`set_ui_scale`), because at full size it was too invasive.
 > 5. Quick access slots show a slowly spinning 3D model instead of a 2D icon when a model is given (R3 provides the models).
 >
@@ -167,7 +167,7 @@ The raw wheel and key events are read in one replaceable node, `QuickAccess/Inpu
 ## Screen layout
 
 - The bars keep their place in the top left corner. The hour sits alone below them.
-- The balance has its own pill in the top right corner, with a banknote icon drawn in code (decision of 1/12; the GDD figure 12 puts it next to the clock).
+- The balance has its own indicator in the top right corner (decision of 1/12; the GDD figure 12 puts it next to the clock). Since 7/12 it follows the quick access look instead of a pill: a 64 px glass hexagon (the same `hud_quick_shape.gd` drawing as a slot, no selection) tinted green, with the banknote line icon (`hud_icon.gd`) in white inside, and the amount to its right in the `BoldLabel` font (26 px, one font family, #178) with a dark outline so it reads over bright skies. In debt the glass takes the muted tint (`debt_color`). It scales from its top right corner with `set_ui_scale`, and the text format (`CurrencyFormat`) is unchanged.
 - The notice of the 04:00 limit is at the top center and does not touch the bars or the balance. If a large `set_ui_scale` makes it touch them, it moves down below them.
 - `set_ui_scale` scales every group from its corner; nothing is cut or overlaps at 1920x1080, 2520x1080 and 1920x1200 for the whole range (`test_hud_scale.gd`). The full-screen dopamine effect and the sparkles do not scale.
 - The adaptive reticle stays at the screen center and does not scale with `set_ui_scale`. It shows a small dot with a faint ring in its neutral state and expands the ring when focused. The interaction hint appears below the ring. The reticle is hidden outside `View.WORLD`, even when the HUD stays visible in the phone, computer or shop (`test_reticle.gd`, `test_reticle_wiring.gd`).

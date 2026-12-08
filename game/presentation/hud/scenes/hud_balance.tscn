@@ -1,7 +1,10 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_balance.gd" id="1_balance"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_icon.gd" id="2_icon"]
+[ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_quick_shape.gd" id="3_shape"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_clear"]
 
 [node name="HudBalance" type="PanelContainer"]
 anchors_preset = 1
@@ -13,25 +16,30 @@ offset_right = -24.0
 offset_bottom = 24.0
 grow_horizontal = 0
 mouse_filter = 2
-theme_type_variation = &"HudRow"
+theme_override_styles/panel = SubResource("StyleBoxEmpty_clear")
 script = ExtResource("1_balance")
 
 [node name="Row" type="HBoxContainer" parent="."]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
-[node name="Icon" type="Control" parent="Row"]
-custom_minimum_size = Vector2(40, 40)
+[node name="Shape" type="Control" parent="Row"]
+custom_minimum_size = Vector2(64, 64)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
+script = ExtResource("3_shape")
+
+[node name="Icon" type="Control" parent="Row/Shape"]
+layout_mode = 0
+mouse_filter = 2
 script = ExtResource("2_icon")
 kind = 8
-color = Color(0.298, 0.765, 0.353, 1)
 
 [node name="Value" type="Label" parent="Row"]
 layout_mode = 2
+size_flags_vertical = 4
 theme_type_variation = &"BoldLabel"
-theme_override_font_sizes/font_size = 31
+theme_override_font_sizes/font_size = 26
 text = "-- lukas"
