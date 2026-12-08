@@ -2,7 +2,6 @@ extends Node3D
 ## One mannequin skeleton drives the body, every equipped mesh and the face.
 
 const Face := preload("res://game/world/characters/mannequins/mannequin_face.gd")
-const Gaze := preload("res://game/world/characters/mannequins/mannequin_gaze.gd")
 const MALE := preload("res://game/world/characters/mannequins/skinned/male_character_skinned.glb")
 const FEMALE := preload("res://game/world/characters/mannequins/skinned/female_character_skinned.glb")
 const WARDROBE := "res://game/world/characters/mannequins/skinned/wardrobe/"
@@ -390,22 +389,6 @@ func play_loop(clip: StringName, speed := 1.0) -> void:
 	var animation := _animation.get_animation(clip)
 	animation.loop_mode = Animation.LOOP_LINEAR
 	_animation.play(clip, 0.10, speed)
-
-
-## Makes this NPC turn its head toward the player when close (see
-## mannequin_gaze.gd). Call after [method build]. Returns the modifier, or null
-## when the rig has no head bone. Player avatars never call it.
-func enable_gaze(target: Node3D = null) -> SkeletonModifier3D:
-	var gaze := _skeleton.get_node_or_null(^"Gaze") as SkeletonModifier3D
-	if gaze == null:
-		gaze = Gaze.new()
-		gaze.name = "Gaze"
-		if not gaze.setup(self, _skeleton):
-			gaze.free()
-			return null
-		_skeleton.add_child(gaze)
-	gaze.target = target
-	return gaze
 
 
 static func _relative(node: Node3D, ancestor: Node) -> Transform3D:

@@ -272,8 +272,9 @@ func _ready() -> void:
 func _talk_to_shop_clerks() -> void:
 	for clerk in find_children("ShopClerk", "Node3D", true, false):
 		var shop_id: StringName = clerk.get_meta(&"shop_id", &"")
-		var vendor_id: StringName = &"vendor_d2" if shop_id == &"shop_d2" else &"vendor_ntronix"
-		var vendor_name := "Rosaura Prieto" if shop_id == &"shop_d2" else "Mateo Galindo"
+		var vendor: Dictionary = SHOP_VENDORS[shop_id]
+		var vendor_id: StringName = vendor["vendor_id"]
+		var vendor_name: String = vendor["display_name"]
 		var body := StaticBody3D.new()
 		body.name = "Solid"
 		body.collision_layer = 1
@@ -2369,7 +2370,6 @@ func _shop_clerk(interior: Node3D, counter: Node3D, shop_id: StringName) -> void
 	clerk.build(look)
 	clerk.wear_uniform(SHOP_UNIFORMS[shop_id][sex])
 	clerk.play_loop(&"Reposo")
-	clerk.enable_gaze()
 
 
 func _sample_box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:

@@ -44,7 +44,6 @@ func begin(
 	_avatar.name = "Avatar"
 	add_child(_avatar)
 	_avatar.build(Avatar.normalize(look))
-	_avatar.enable_gaze()
 	_avatar.play_loop(&"Caminar")
 	if character_id.is_empty():
 		return

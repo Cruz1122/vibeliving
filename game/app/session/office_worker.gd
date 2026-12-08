@@ -45,7 +45,6 @@ func setup(world: Node3D, desk: Node3D, chair: Node3D, computer: Node3D, room: S
 	_avatar = Avatar.new()
 	add_child(_avatar)
 	_avatar.build(look)
-	_avatar.enable_gaze()
 	_animation = _avatar.find_children("*", "AnimationPlayer", true, false).front() as AnimationPlayer
 	_rig = _avatar.find_children("*", "Skeleton3D", true, false).front() as Skeleton3D
 	_animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
