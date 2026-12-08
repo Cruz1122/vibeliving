@@ -325,7 +325,9 @@ func _test_distraction_and_startle() -> void:
 	_check(_employee(company)["status"] == &"distracted", "the team view shows the distraction")
 
 	company.set_player_room(OFFICE)
-	_check(_employee(company)["status"] == &"working", "the player entering startles the employee")
+	_check(not company.startle_employee(&"employee_999"), "an unknown employee cannot be startled")
+	_check(company.startle_employee(&"employee_1"), "the player walking up startles the employee")
+	_check(_employee(company)["status"] == &"working", "the startle returns the employee to work")
 	company.advance_hour(11)
 	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 0.4 + 4.4), "observed again it adds 4 x 1.1")
 

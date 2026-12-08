@@ -30,7 +30,7 @@ static func scan(world: Node3D, furniture: Dictionary, inventory: RefCounted) ->
 		var desk: Node3D = desks[unit].model
 		var bounds: AABB = world._bounds(desk)
 		var computer := _device_on_desk(desk, bounds, computers, used_computers)
-		var chair := _nearby_chair(desk, bounds, chairs, used_chairs, 0.75)
+		var chair := _nearby_desk_chair(desk, bounds, chairs, used_chairs, 0.75)
 		desks[unit]["missing"] = []
 		if computer == 0:
 			desks[unit].missing.append("un computador sobre el escritorio")
@@ -84,3 +84,40 @@ static func _chair_distance(table: Node3D, bounds: AABB, chair: Node3D) -> float
 	var edge := Vector2(clampf(point.x, bounds.position.x, bounds.end.x),
 		clampf(point.z, bounds.position.z, bounds.end.z))
 	return edge.distance_to(Vector2(point.x, point.z))
+
+
+## Desk chairs sit at the front or the back only: a chair beside the desk is not
+## this desk's chair. A tucked-in chair inside the footprint still counts.
+static func _nearby_desk_chair(desk: Node3D, bounds: AABB, chairs: Dictionary, used: Dictionary, reach: float) -> int:
+	var closest := 0
+	var distance := reach
+	for unit: int in chairs:
+		if used.has(unit):
+			continue
+		var gap := _desk_chair_distance(desk, bounds, chairs[unit])
+		if gap <= distance:
+			distance = gap
+			closest = unit
+	return closest
+
+
+static func _desk_chair_distance(desk: Node3D, bounds: AABB, chair: Node3D) -> float:
+	var point := desk.to_local(chair.global_position)
+	if absf(point.y - bounds.position.y) > 0.16:
+		return INF
+	if absf(point.x - bounds.get_center().x) > bounds.size.x * 0.5 + 0.12:
+		return INF
+	var edge := Vector2(clampf(point.x, bounds.position.x, bounds.end.x),
+		clampf(point.z, bounds.position.z, bounds.end.z))
+	return edge.distance_to(Vector2(point.x, point.z))
+
+
+## Turns a laptop so its local +Z front looks at the chair.
+static func face_chair(computer: Node3D, chair: Node3D) -> void:
+	if not is_instance_valid(computer) or not is_instance_valid(chair):
+		return
+	var direction := chair.global_position - computer.global_position
+	direction.y = 0.0
+	if direction.is_zero_approx():
+		return
+	computer.global_rotation.y = atan2(direction.x, direction.z)

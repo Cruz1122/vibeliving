@@ -103,7 +103,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 
 - Status: Confirmed
 - Source: §2.3.2, Figura 6, Tabla 21
-- Description: An employee who is assigned and inside the workday enters the working state. From there the employee can move to ScrollTok while the boss is absent, then to a startle when the boss enters, then to observed work. An employee leaves the working state at the end of the workday. Stress or non-payment leads to resignation or dismissal. When the boss leaves, the employee evaluates discipline, stress, and distractions again.
+- Description: An employee who is assigned and inside the workday enters the working state. From there the employee can move to ScrollTok while the boss is absent, then to a startle when the boss walks up, then to observed work. An employee leaves the working state at the end of the workday. Stress or non-payment leads to resignation or dismissal. When the boss leaves, the employee evaluates discipline, stress, and distractions again.
 - Acceptance: A test observes each state and each transition of Figura 6 for one employee.
 
 ### EMP-014 Distraction when the boss is absent
@@ -118,15 +118,15 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 
 - Status: Confirmed
 - Source: §2.3.2, Tabla 21, Tabla 25, S07, T08, Tabla 37
-- Description: When the player enters the room, a distracted employee is startled, puts the phone away, and returns to work in front of the boss. The change raises productivity above the distracted level.
-- Acceptance: T08. Entering the room triggers the reaction and raises the measured productivity of the employee. In the Tabla 37 test, 4 of 5 testers explain the relation between supervision and productivity.
+- Description: When the player walks within a few horizontal metres of a distracted employee on the same floor, the employee is startled, puts the phone away, and returns to work in front of the boss. Entering the room alone is not enough. The change raises productivity above the distracted level.
+- Acceptance: T08. Walking up to the employee triggers the reaction and raises the measured productivity of the employee. In the Tabla 37 test, 4 of 5 testers explain the relation between supervision and productivity.
 
-### EMP-016 Presence is detected by room
+### EMP-016 Presence is detected by proximity on the same floor
 
 - Status: Confirmed
 - Source: §2.3.2
-- Description: The game decides the presence of the player by room. It does not use an arbitrary radius or the whole building.
-- Acceptance: A player on the same floor but in another room does not trigger the startle. A player in the same room does, at any distance.
+- Description: The game decides a startle by the horizontal distance between the player and the employee, on the same floor. Vertical distance never adds to that range, so the boss on another floor does not scare anyone. Room membership still decides observation and the productivity factor.
+- Acceptance: A player within a few horizontal metres on the same floor triggers the startle. A player on another floor directly above does not. A player across the room, beyond the range, does not.
 
 ### EMP-017 Resignation from stress
 

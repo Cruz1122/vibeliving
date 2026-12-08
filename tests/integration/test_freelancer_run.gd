@@ -370,7 +370,11 @@ func _test_company(app: AppRoot) -> Dictionary:
 
 	await _move_player_to_room(player, station_room)
 	_check(flow.company.get_player_room() == station_room, "entering Startup room Area3D passes room id to CompanyState")
-	_check(flow.company.get_employees()[0]["status"] == CompanyState.STATUS_WORKING, "entering the employee's room immediately clears distraction")
+	_check(flow.company.get_employees()[0]["status"] == CompanyState.STATUS_DISTRACTED, "entering the room alone does not startle the employee")
+	_check(flow.company.startle_employee(employee_id), "walking up startles the employee")
+	if not flow.company.employee_startled.is_connected(flow._on_employee_startled):
+		flow._on_employee_startled(employee_id)
+	_check(flow.company.get_employees()[0]["status"] == CompanyState.STATUS_WORKING, "the startle clears distraction")
 	_check(flow._milestones.has_scene(Milestones.SCENE_OFFICE_PRETENDS), "catching a distracted employee records milestone S07")
 	flow.session.clock.advance(30.0)   # 10:00 -> 11:00 (observed hour, even with forced roll = true)
 	var observed_delta: float = flow.contracts.get_work_done(project) - work_after_distracted

@@ -188,6 +188,8 @@ func dress(look: Dictionary) -> void:
 			if not _coverage.has(path):
 				_coverage[path] = _covered_faces(piece, skirt)
 			piece.set_meta(&"covered_faces", _coverage[path])
+		if slot == "top":
+			_make_double_sided(piece)
 		_equipped[slot] = piece
 		source.free()
 	if coverage_changed:
@@ -236,7 +238,22 @@ func wear_uniform(texture: Texture2D) -> void:
 	var shirt := _equipped["top"] as MeshInstance3D
 	var material := shirt.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
 	material.albedo_texture = texture
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	shirt.material_override = material
+
+
+## Shirt cuffs and hems are open rings. Rendering both faces keeps the wrist
+## from showing a hole when the sleeve bends.
+func _make_double_sided(piece: MeshInstance3D) -> void:
+	if piece.material_override is BaseMaterial3D:
+		(piece.material_override as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+		return
+	for surface in piece.mesh.get_surface_count():
+		var material := piece.mesh.surface_get_material(surface)
+		if material is BaseMaterial3D:
+			var copy := (material as BaseMaterial3D).duplicate() as BaseMaterial3D
+			copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+			piece.set_surface_override_material(surface, copy)
 
 
 ## Hide only body faces covered on both sides by the selected garment in rest space.

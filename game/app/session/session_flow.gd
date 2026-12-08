@@ -10,6 +10,8 @@ const OfficeLayout = preload("res://game/app/session/office_layout.gd")
 const OfficeWorker = preload("res://game/app/session/office_worker.gd")
 const OfficeScrolltok = preload("res://game/app/session/office_scrolltok.gd")
 const OFFICE_ASSIGN_HOLD := 0.65
+## Horizontal metres at which a distracted employee notices the boss (EMP-016).
+const OFFICE_STARTLE_RADIUS := 3.0
 const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 const SessionContent = preload("res://game/app/session/session_content.gd")
 const CinematicModels = preload("res://game/app/session/cinematic_models.gd")
@@ -1916,21 +1918,8 @@ func _enter_room(id: StringName) -> void:
 	_rooms.erase(id)
 	_rooms.append(id)
 	_room = id
-	var distracted := _distracted_employees()
 	company.set_player_room(id)
-	# S07 (NAR-010): the first startle of the run is the full reaction. Later
-	# entries still startle employees, they record nothing.
-	if _distracted_employees() < distracted and _milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS):
-		_audio.speak("Equipo", "¡Ah! Ya volvemos al trabajo.")
 	_audio.set_place(&"office")
-
-
-func _distracted_employees() -> int:
-	var count := 0
-	for employee: Dictionary in company.get_employees():
-		if employee["status"] == CompanyState.STATUS_DISTRACTED:
-			count += 1
-	return count
 
 
 func _leave_room(id: StringName) -> void:
@@ -2638,6 +2627,14 @@ func _refresh_office_layout() -> void:
 	if _physical_doors.is_empty():
 		return
 	_office_layout = OfficeLayout.scan(_world, _placed_furniture, _inventory)
+	for unit: int in _office_layout.desks:
+		var desk: Dictionary = _office_layout.desks[unit]
+		if not desk.has("computer") or not desk.has("chair"):
+			continue
+		var computer: Node3D = _placed_furniture.get(desk.computer)
+		var chair: Node3D = _placed_furniture.get(desk.chair)
+		if is_instance_valid(computer) and is_instance_valid(chair):
+			OfficeLayout.face_chair(computer, chair)
 	_office_ready = {}
 	for unit: int in _office_layout.desks:
 		var desk: Dictionary = _office_layout.desks[unit]
@@ -2707,15 +2704,31 @@ func _update_office_schedule() -> void:
 		var actor := marker.get_node(^"SeatedEmployee") as OfficeWorker
 		var on_shift: bool = minute >= 8 * 60 and minute < int(employee.departure_minute)
 		actor.update_shift(on_shift, employee.status == CompanyState.STATUS_DISTRACTED, employee.can_work)
+		if actor.is_showing_phone() and _within_startle_reach(actor):
+			company.startle_employee(employee.id)
 		play_video = play_video or (actor.is_showing_phone() and _player.global_position.distance_squared_to(actor.global_position) < 225.0)
 	_office_video.set_active(play_video)
+
+
+## The boss startles a worker only on the same floor and within a few horizontal
+## metres. Vertical distance alone never crosses a floor, so a player upstairs
+## does not scare the employees below.
+func _within_startle_reach(actor: OfficeWorker) -> bool:
+	if actor.get_room() != _room:
+		return false
+	var offset := actor.global_position - _player.global_position
+	return Vector2(offset.x, offset.z).length_squared() <= OFFICE_STARTLE_RADIUS * OFFICE_STARTLE_RADIUS
 
 
 func _on_employee_startled(employee: StringName) -> void:
 	for marker: Node3D in _office_markers.values():
 		if marker.get_meta(&"employee") == employee:
 			(marker.get_node(^"SeatedEmployee") as OfficeWorker).catch_phone()
-			return
+			break
+	# S07 (NAR-010): the first startle of the run is the full reaction. Later
+	# startles still switch the employee back to work, they record nothing.
+	if _milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS):
+		_audio.speak("Equipo", "¡Ah! Ya volvemos al trabajo.")
 
 
 func _office_portrait(index: int, look: Dictionary) -> Texture2D:
