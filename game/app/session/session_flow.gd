@@ -45,7 +45,7 @@ const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
 const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scrolltok_feed.gd")
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
-const NpcDialogueLibrary := preload("res://game/presentation/dialogue/npc_dialogue_library.gd")
+const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
 const INVENTORY_UI := preload("res://game/presentation/inventory/inventory.tscn")
@@ -1952,7 +1952,7 @@ func _open_npc_talk(target: Node) -> void:
 	if _view != View.WORLD or not is_instance_valid(_npc_talk) or _npc_talk.visible or target == null:
 		return
 	var character_id := StringName(target.get_meta(&"character_id", &""))
-	var bank := NpcDialogueLibrary.bank_for(character_id)
+	var bank := NPC_DIALOGUE.bank_for(character_id)
 	if bank == null:
 		return
 	var visit := int(_npc_visits.get(character_id, 0))

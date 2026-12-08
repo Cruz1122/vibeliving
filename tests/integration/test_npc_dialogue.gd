@@ -1,10 +1,11 @@
 extends SceneTree
 ## Every named NPC and each sidewalk pedestrian has a line bank and player answers.
 ##
-##   godot --headless --path . -s res://game/content/characters/tests/test_npc_dialogue.gd
+##   godot --headless --path . -s res://tests/integration/test_npc_dialogue.gd
 
 const Library := preload("res://game/presentation/dialogue/npc_dialogue_library.gd")
 const TalkPanel := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
+const DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const CATALOG: CharactersCatalogData = preload("res://game/content/characters/characters_catalog.tres")
 
 const PEDESTRIANS: Array[StringName] = [&"pedestrian_1", &"pedestrian_2", &"pedestrian_3", &"pedestrian_4"]
@@ -26,7 +27,7 @@ func _run() -> void:
 	for recipe in CATALOG.employee_recipes:
 		expected.append(recipe.archetype_id)
 	var seen: Dictionary = {}
-	for bank in Library.CATALOG.banks:
+	for bank in DIALOGUE.banks:
 		var id := bank.character_id
 		_assert(not seen.has(id), "%s has one dialogue bank" % id)
 		seen[id] = bank
@@ -46,7 +47,7 @@ func _run() -> void:
 	for id in PEDESTRIANS:
 		_assert(seen.has(id), "%s has a dialogue bank" % id)
 	_assert(seen.size() == expected.size() + PEDESTRIANS.size(), "the catalog covers the named NPCs and the pedestrians")
-	var camila := Library.bank_for(&"client_camila_tellez")
+	var camila := DIALOGUE.bank_for(&"client_camila_tellez")
 	_assert(Library.opening(camila, 0) == camila.npc_lines[0], "the first visit uses the first line")
 	_assert(Library.opening(camila, 1) == camila.npc_lines[1], "the next visit uses the next line")
 	_assert(Library.opening(camila, camila.npc_lines.size()) == camila.npc_lines[0], "the bank wraps")

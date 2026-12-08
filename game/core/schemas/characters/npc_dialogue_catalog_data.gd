@@ -7,3 +7,10 @@ extends Resource
 
 @export var banks: Array[NpcDialogueBankData] = []
 @export var is_provisional: bool = true
+
+
+func bank_for(character_id: StringName) -> NpcDialogueBankData:
+	for bank in banks:
+		if bank.character_id == character_id:
+			return bank
+	return null

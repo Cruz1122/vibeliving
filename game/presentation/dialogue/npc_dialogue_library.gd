@@ -1,16 +1,7 @@
 extends RefCounted
-## Looks up an NPC dialogue bank and picks the line for a visit or a player choice.
+## Picks the line for a visit or a player choice from an NPC dialogue bank.
 ##
-## The catalog is data. This script only reads it.
-
-const CATALOG: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
-
-
-static func bank_for(character_id: StringName) -> NpcDialogueBankData:
-	for bank in CATALOG.banks:
-		if bank.character_id == character_id:
-			return bank
-	return null
+## The bank is data handed in by the session; this script only reads it.
 
 
 static func opening(bank: NpcDialogueBankData, visit: int) -> String:
