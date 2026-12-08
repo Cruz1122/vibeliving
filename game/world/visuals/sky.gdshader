@@ -100,6 +100,17 @@ vec2 sky_uv(vec3 dir) {
 	return vec2(atan(dir.z, dir.x) * 0.15915494, asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989);
 }
 
+// Screen derivative of sky_uv(dir).x without its wrap: atan jumps by a full turn
+// due west, and a texture lookup that trusts that derivative drops to its
+// smallest mip along a vertical line there. The same coordinate shifted by half
+// a turn wraps due east instead; the smaller derivative is the true one.
+vec2 sky_uv_derivative(float u, vec2 screen_step) {
+	float shifted = fract(u + 0.5);
+	float direct = screen_step.x > 0.0 ? dFdx(u) : dFdy(u);
+	float wrapped = screen_step.x > 0.0 ? dFdx(shifted) : dFdy(shifted);
+	return vec2(abs(direct) < abs(wrapped) ? direct : wrapped, 0.0);
+}
+
 float cloud_density(vec3 dir, float altitude, float scale, float threshold_bias) {
 	if (dir.y <= 0.035) {
 		return 0.0;
@@ -255,7 +266,10 @@ void apply_clouds(inout vec3 color, vec3 dir, vec3 sun_dir) {
 	}
 
 	float sunward = max(dot(dir, sun_dir), 0.0);
-	float sun_scatter = 0.28 + 0.72 * pow(sunward, 0.38);
+	// pow(x, 0.38) is infinitely steep at 0, so on its own it creased the clouds
+	// along the great circle 90 degrees from the sun. With the sun low that circle
+	// crosses the zenith and cut the sky in half; the ramp eases the crease out.
+	float sun_scatter = 0.28 + 0.72 * pow(sunward, 0.38) * smoothstep(0.0, 0.45, sunward);
 	vec3 lit_cloud = cloud_tint * sun_scatter;
 	float dark_base_factor = weather_type == 4 ? 0.46 : 0.33;
 	vec3 dark_base = cloud_tint * dark_base_factor;
@@ -296,7 +310,11 @@ void apply_signature_event(inout vec3 color, vec3 dir, vec3 sun_dir) {
 	if (event_kind == 1) {
 		vec3 horizontal_dir = normalize(vec3(dir.x, 0.0, dir.z));
 		vec3 horizontal_sun = normalize(vec3(sun_dir.x, 0.0, sun_dir.z));
-		float pillar = pow(max(dot(horizontal_dir, horizontal_sun), 0.0), 96.0) * smoothstep(0.0, 0.12, dir.y);
+		// A column standing on the sun: without the fade toward the zenith it was a
+		// wedge that ran over the whole sky and ended in a hard point overhead.
+		float column_top = 1.0 - smoothstep(min(sun_dir.y + 0.35, 0.6), min(sun_dir.y + 0.85, 0.95), dir.y);
+		float column_height = smoothstep(0.0, 0.12, dir.y) * column_top;
+		float pillar = pow(max(dot(horizontal_dir, horizontal_sun), 0.0), 96.0) * column_height;
 		color += vec3(1.0, 0.62, 0.34) * pillar * event_energy * 0.8;
 	} else if (event_kind == 2) {
 		float ring = 1.0 - smoothstep(0.004, 0.018, abs(sun_dot - 0.92718));
@@ -309,19 +327,27 @@ void apply_signature_event(inout vec3 color, vec3 dir, vec3 sun_dir) {
 		float rays = pow(sun_dot, 3.0) * above_horizon;
 		float ray_texture = 1.0;
 		if (ray_taps > 0) {
+			float azimuth_delta = sun_uv.x - uv.x;
+			azimuth_delta -= round(azimuth_delta);
+			vec2 uv_dx = sky_uv_derivative(uv.x, vec2(1.0, 0.0)) + vec2(0.0, dFdx(uv.y));
+			vec2 uv_dy = sky_uv_derivative(uv.x, vec2(0.0, 1.0)) + vec2(0.0, dFdy(uv.y));
 			ray_texture = 0.0;
 			for (int tap = 0; tap < 6; tap++) {
 				if (tap >= ray_taps) {
 					break;
 				}
 				float fraction = float(tap + 1) / float(ray_taps + 1);
-				float azimuth_delta = sun_uv.x - uv.x;
-				azimuth_delta -= round(azimuth_delta);
 				vec2 wrapped_ray_uv = vec2(uv.x + azimuth_delta * fraction, mix(uv.y, sun_uv.y, fraction));
 				vec2 sample_uv = wrapped_ray_uv * vec2(3.0, 1.5) + cloud_offset * 0.0001;
-				ray_texture += 0.72 + 0.28 * smoothstep(0.28, 0.78, texture(cloud_noise, sample_uv).r);
+				vec2 sample_scale = vec2(3.0, 1.5) * (1.0 - fraction);
+				float noise_value = textureGrad(cloud_noise, sample_uv, uv_dx * sample_scale, uv_dy * sample_scale).r;
+				ray_texture += 0.72 + 0.28 * smoothstep(0.28, 0.78, noise_value);
 			}
 			ray_texture /= float(ray_taps);
+			// Opposite the sun the shortest way round flips side, so the taps jump
+			// across the texture along a line through the sky. The streaks fade to
+			// their average before that line.
+			ray_texture = mix(ray_texture, 0.86, smoothstep(0.30, 0.45, abs(azimuth_delta)));
 		}
 		color += vec3(1.0, 0.48, 0.21) * rays * ray_texture * event_energy * 0.72;
 	} else if (event_kind == 4) {
