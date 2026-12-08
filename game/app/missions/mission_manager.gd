@@ -25,6 +25,9 @@ var _state := MissionState.new()
 var _chain: MissionChainData = CHAIN
 var _connections: Array[Dictionary] = []
 var _current_view: int = -1
+## Playground mode: facts are simulated here instead of read from the session.
+var _preview := false
+var _preview_facts: Dictionary[StringName, float] = {}
 
 var _session_flow: Object = null
 var _player: FpsController = null
@@ -140,6 +143,93 @@ func get_completed_missions() -> Array[StringName]:
 
 func is_chain_finished() -> bool:
 	return _state.is_chain_finished()
+
+
+# --- Playground (no session) -------------------------------------------------
+
+## Simulates facts instead of reading the session, so a scene can walk the whole
+## chain without playing the game.
+func enable_preview() -> void:
+	_preview = true
+	_preview_facts.clear()
+	set_process(true)
+
+
+func is_preview() -> bool:
+	return _preview
+
+
+func preview_reset() -> void:
+	if not _preview:
+		return
+	_preview_facts.clear()
+	_state.start_new(_now())
+
+
+func preview_goto(index: int) -> void:
+	if not _preview or index < 0 or index >= _chain.missions.size():
+		return
+	_preview_facts.clear()
+	_state.bootstrap(index, _completed_before(index), _now())
+
+
+func preview_current_index() -> int:
+	return _state.get_active_index()
+
+
+func preview_mission_count() -> int:
+	return _chain.missions.size()
+
+
+## First task of the active mission that is not done, or null.
+func preview_active_task() -> MissionTaskData:
+	var mission := _state.get_active_mission()
+	if mission == null:
+		return null
+	for task: MissionTaskData in mission.tasks:
+		if _state.get_task_current(task.id) < task.target - MissionState.EPSILON:
+			return task
+	return null
+
+
+## Fills the active task up to [param fraction] of its target (0..1).
+func preview_task_fraction(fraction: float) -> void:
+	if not _preview:
+		return
+	var task := preview_active_task()
+	if task == null:
+		return
+	_preview_facts[task.fact] = maxf(_preview_facts.get(task.fact, 0.0),
+		task.target * clampf(fraction, 0.0, 1.0))
+	_state.evaluate(_read_fact, _now())
+
+
+func preview_complete_task() -> void:
+	if not _preview:
+		return
+	var task := preview_active_task()
+	if task == null:
+		return
+	_preview_facts[task.fact] = task.target
+	_state.evaluate(_read_fact, _now() + MissionState.MIN_VISIBLE_SECONDS + 0.01)
+
+
+func preview_complete_mission() -> void:
+	if not _preview:
+		return
+	var mission := _state.get_active_mission()
+	if mission == null:
+		return
+	for task: MissionTaskData in mission.tasks:
+		_preview_facts[task.fact] = task.target
+	_state.evaluate(_read_fact, _now() + MissionState.MIN_VISIBLE_SECONDS + 0.01)
+
+
+func _completed_before(index: int) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for i in mini(index, _chain.missions.size()):
+		ids.append(_chain.missions[i].id)
+	return ids
 
 
 func _process(_delta: float) -> void:
@@ -364,6 +454,8 @@ func _on_ending_triggered() -> void:
 ## Live facts (`state:*`) read from the session. Event counters stay in
 ## MissionState and are merged by MissionState.evaluate().
 func _read_fact(fact: StringName) -> float:
+	if _preview:
+		return float(_preview_facts.get(fact, 0.0))
 	var text := String(fact)
 	if text == "state:view_phone":
 		return 1.0 if _current_view == VIEW_PHONE else 0.0

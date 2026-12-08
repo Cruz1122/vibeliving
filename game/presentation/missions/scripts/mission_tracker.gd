@@ -18,6 +18,7 @@ const MIN_SCALE: float = 0.6
 const MAX_SCALE: float = 1.25
 
 var _manager: MissionManager = null
+var _manager_connected := false
 var _library: Dictionary = {}
 var _mission: MissionData = null
 var _rows: Dictionary[StringName, MissionTaskRow] = {}
@@ -56,8 +57,8 @@ func bind(manager: MissionManager) -> void:
 	if _manager != null:
 		_disconnect_manager()
 	_manager = manager
-	if is_node_ready():
-		_connect_manager()
+	# The playground may bind during its own _ready, before this child is ready.
+	call_deferred(&"_connect_manager")
 
 
 func set_model_library(library: Dictionary) -> void:
@@ -133,8 +134,12 @@ func get_layout_rect() -> Rect2:
 
 
 func _connect_manager() -> void:
-	if _manager == null:
+	if _manager == null or _manager_connected:
 		return
+	if not is_node_ready():
+		call_deferred(&"_connect_manager")
+		return
+	_manager_connected = true
 	_manager.mission_started.connect(_on_mission_started)
 	_manager.task_changed.connect(_on_task_changed)
 	_manager.mission_finished.connect(_on_mission_finished)
@@ -145,8 +150,9 @@ func _connect_manager() -> void:
 
 
 func _disconnect_manager() -> void:
-	if _manager == null:
+	if _manager == null or not _manager_connected:
 		return
+	_manager_connected = false
 	if _manager.mission_started.is_connected(_on_mission_started):
 		_manager.mission_started.disconnect(_on_mission_started)
 	if _manager.task_changed.is_connected(_on_task_changed):
