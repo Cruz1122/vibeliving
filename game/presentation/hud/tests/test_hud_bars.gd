@@ -19,6 +19,7 @@ func _initialize() -> void:
 	await _test_icon_reactivity()
 	await _test_debuff()
 	await _test_capacity()
+	await _test_near_empty_levels_draw()
 	if _failures == 0:
 		print("PASS test_hud_bars")
 	quit(1 if _failures > 0 else 0)
@@ -133,6 +134,20 @@ func _test_capacity() -> void:
 	await create_timer(0.9).timeout
 	_check(not row.is_capped() and not row.get_node("Icon").capped, "capacity 1 removes the limit")
 	hud.queue_free()
+
+
+## A level just above 0 used to clip a zero-area sliver that the renderer cannot
+## triangulate ("Invalid polygon data"). The engine only prints that error, so
+## tools/validate_godot.py, which fails a test on any ERROR line, is the assertion.
+func _test_near_empty_levels_draw() -> void:
+	var hud: Control = await _make_hud()
+	hud.style.transition_duration = 0.0
+	for value: float in [0.00001, 0.00003, 0.00005, 0.00008, 0.0001, 0.0005, 0.001]:
+		for bar_id: StringName in ROWS:
+			hud.set_bar_value(bar_id, value)
+		await process_frame
+	_check(is_equal_approx(_row(hud, &"sleep").get_node("Icon").level, 0.001), "the icon follows a near-empty bar")
+	hud.free()
 
 
 func _make_hud() -> Control:

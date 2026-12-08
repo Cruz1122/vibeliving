@@ -276,6 +276,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 ### OQ-18 Effect of stress on the bar
 
 - State: Closed
+- Superseded in part by [19_state_modifiers.md](19_state_modifiers.md)
 - Basis: Catalog decision
 - Source: Tabla 14
 - Question: Under high stress, does the zone shrink or does the indicator speed up?
@@ -369,6 +370,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 ### OQ-26 Bar scale, starting values, and rates
 
 - State: Closed
+- Superseded in part by [19_state_modifiers.md](19_state_modifiers.md)
 - Basis: GDD proposal, extended by the catalog
 - Source: §2.2, §2.3.1
 - Question: What are the starting values, the rates, and the thresholds of the four bars?
@@ -380,6 +382,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 ### OQ-27 Effect of low dopamina
 
 - State: Closed
+- Superseded in part by [19_state_modifiers.md](19_state_modifiers.md)
 - Basis: Catalog decision
 - Source: Tabla 18
 - Question: What does low dopamina do in mechanical terms?
@@ -390,6 +393,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 ### OQ-28 Fictional psychosis
 
 - State: Closed
+- Superseded in part by [19_state_modifiers.md](19_state_modifiers.md)
 - Basis: Catalog decision
 - Source: Tabla 18
 - Question: At which value does the fictional psychosis start, and how does it worsen NPC interaction?
@@ -416,6 +420,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Resolution: Papas give +10 % work per hit for 2 game hours. Speedmin gives +25 % work per hit for 2 game hours and estrés +10 when it ends. A new consumable replaces the active one.
 - Reason: Papas give a smaller boost. Speedmin gives a larger boost with a stress cost. The player uses one boost at a time.
 - Affects: WEL-018, VIB-024
+- Superseded in part by [19_state_modifiers.md](19_state_modifiers.md)
 
 ### OQ-31 Phone and vaper levels
 

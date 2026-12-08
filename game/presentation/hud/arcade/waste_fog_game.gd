@@ -19,6 +19,7 @@ const LAMP_ENERGIES: Array[float] = [1.2, 1.7, 2.2, 2.8, 3.4]
 const HIT := preload("res://game/presentation/hud/arcade/sounds/arcade_hit.wav")
 const CLEAR := preload("res://game/presentation/hud/arcade/sounds/arcade_clear.wav")
 const AIR := preload("res://game/presentation/hud/arcade/sounds/fog_air.wav")
+const FogFigures := preload("res://game/presentation/hud/arcade/fog_figures.gd")
 
 var result := ""
 var _camera: Camera3D
@@ -58,33 +59,30 @@ func _ready() -> void:
 	_lamp.light_energy = LAMP_ENERGIES[0]
 	_lamp.omni_range = 9.0
 	add_child(_lamp)
-	_box(self, Vector3(13, 0.18, 37), Vector3(0, -0.1, -13), Color("293a49"))
-	_box(self, Vector3(5.1, 0.05, 34), Vector3(0, -0.02, -13), Color("53606c"))
+	FogFigures.box(self, Vector3(13, 0.18, 37), Vector3(0, -0.1, -13), Color("293a49"))
+	FogFigures.box(self, Vector3(5.1, 0.05, 34), Vector3(0, -0.02, -13), Color("53606c"))
 	for i in 13:
 		for side in [-1.0, 1.0]:
 			var z := 2.0 - i * 2.7
 			var x: float = side * (3.3 + fposmod(i * 0.83, 1.4))
-			var tree := _box(self, Vector3(0.32, 4.0 + i % 3 * 0.6, 0.39), Vector3(x, 1.9, z), Color("232d3d"))
+			var tree := FogFigures.box(self, Vector3(0.32, 4.0 + i % 3 * 0.6, 0.39), Vector3(x, 1.9, z), Color("232d3d"))
 			tree.rotation.z = side * sin(float(i)) * 0.12
-			_sphere(self, Vector3(1.4, 1.1, 1.3), Vector3(x, 3.96, z), Color("293847"))
+			FogFigures.sphere(self, Vector3(1.4, 1.1, 1.3), Vector3(x, 3.96, z), Color("293847"))
 			if i % 3 == 0:
-				_box(self, Vector3(0.12, 0.82, 0.12), Vector3(side * 2.48, 0.41, z), Color("5e777e"))
-				_box(self, Vector3(0.17, 0.12, 0.17), Vector3(side * 2.48, 0.85, z), Color("d9b290"), true)
-	_box(self, Vector3(2.5, 0.12, 1.6), Vector3(0, 0.05, EXIT_Z), Color("c8ebd7"), true)
+				FogFigures.box(self, Vector3(0.12, 0.82, 0.12), Vector3(side * 2.48, 0.41, z), Color("5e777e"))
+				FogFigures.box(self, Vector3(0.17, 0.12, 0.17), Vector3(side * 2.48, 0.85, z), Color("d9b290"), true)
+	FogFigures.box(self, Vector3(2.5, 0.12, 1.6), Vector3(0, 0.05, EXIT_Z), Color("c8ebd7"), true)
 	for x in [-0.95, 0.95]:
-		_box(self, Vector3(0.18, 2.3, 0.22), Vector3(x, 1.15, EXIT_Z), Color("709887"), true)
-	_box(self, Vector3(2.1, 0.18, 0.22), Vector3(0, 2.3, EXIT_Z), Color("c8ebd7"), true)
-	_woman = _person(1.0, Color("5c9a97"), Color("332344"))
-	_child = _person(0.71, Color("e4ac62"), Color("644650"))
+		FogFigures.box(self, Vector3(0.18, 2.3, 0.22), Vector3(x, 1.15, EXIT_Z), Color("709887"), true)
+	FogFigures.box(self, Vector3(2.1, 0.18, 0.22), Vector3(0, 2.3, EXIT_Z), Color("c8ebd7"), true)
+	_woman = FogFigures.woman()
+	add_child(_woman)
+	_child = FogFigures.child()
+	add_child(_child)
 	for i in MAX_SHADOWS:
-		var shadow := Node3D.new()
+		var shadow := FogFigures.shadow()
 		shadow.name = "Shadow%d" % i
 		add_child(shadow)
-		_sphere(shadow, Vector3(0.78, 1.38, 0.64), Vector3(0, 0.85, 0), Color("1c2234"))
-		_sphere(shadow, Vector3(0.53, 0.48, 0.49), Vector3(0, 1.53, 0), Color("151b2d"))
-		for side in [-1.0, 1.0]:
-			_sphere(shadow, Vector3(0.085, 0.068, 0.055), Vector3(side * 0.105, 1.55, 0.22), Color("acbbda"), true)
-			_sphere(shadow, Vector3(0.39, 0.62, 0.58), Vector3(side * 0.27, 0.37, 0), Color(0.12, 0.15, 0.23, 0.36))
 		_shadows.append(shadow)
 	_apply_level()
 	_voice.volume_db = -10
@@ -210,55 +208,7 @@ func _reset_positions() -> void:
 		_shadows[i].position = Vector3(0, 0, _shadow_z(i))
 
 
-# --- Build ------------------------------------------------------------------------
-
-func _person(height: float, coat: Color, hair: Color) -> Node3D:
-	var person := Node3D.new()
-	add_child(person)
-	person.scale = Vector3.ONE * height
-	var body := Node3D.new()
-	body.name = "Body"
-	person.add_child(body)
-	for side in [-1.0, 1.0]:
-		_box(body, Vector3(0.14, 0.45, 0.18), Vector3(side * 0.10, 0.23, 0), Color("303641"))
-		_box(body, Vector3(0.12, 0.46, 0.14), Vector3(side * 0.23, 0.69, 0), coat.darkened(0.07))
-	_box(body, Vector3(0.38, 0.55, 0.26), Vector3(0, 0.7, 0), coat)
-	_sphere(body, Vector3(0.31, 0.32, 0.29), Vector3(0, 1.12, 0), Color("cf9e81"))
-	_sphere(body, Vector3(0.33, 0.31, 0.31), Vector3(0, 1.19, 0.041), hair)
-	if height > 0.9:
-		_sphere(body, Vector3(0.14, 0.21, 0.12), Vector3(0, 1.22, 0.19), hair)
-	return person
-
-
-func _box(parent: Node3D, size: Vector3, at: Vector3, color: Color, glow: bool = false) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	return _shape(parent, mesh, Vector3.ONE, at, color, glow)
-
-
-func _sphere(parent: Node3D, size: Vector3, at: Vector3, color: Color, glow: bool = false) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radial_segments = 9
-	mesh.rings = 5
-	return _shape(parent, mesh, size, at, color, glow)
-
-
-func _shape(parent: Node3D, mesh: Mesh, size: Vector3, at: Vector3, color: Color, glow: bool) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.scale = size
-	node.position = at
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	if color.a < 1:
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if glow:
-		mat.emission_enabled = true
-		mat.emission = color
-	node.material_override = mat
-	parent.add_child(node)
-	return node
-
+# --- Audio ------------------------------------------------------------------------
 
 func _play(stream: AudioStream) -> void:
 	_voice.stream = stream

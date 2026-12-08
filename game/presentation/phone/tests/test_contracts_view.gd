@@ -204,12 +204,18 @@ func _test_deadline_notification() -> void:
 	phone.banner_duration = 0.15
 	phone.reduce_motion = true
 	var banner: Button = phone.find_child("NotificationBanner", true, false)
+	var warnings: Array[StringName] = []
+	var banners: Array[StringName] = []
+	phone.deadline_warning_raised.connect(func(id: StringName) -> void: warnings.append(id))
+	phone.notification_banner_shown.connect(func(app_id: StringName) -> void: banners.append(app_id))
 	phone.set_contract_hours_left(&"c1", 6.5)
 	await process_frame
 	_check(not phone.is_banner_shown(), "no notification while there is time left")
 	phone.set_contract_hours_left(&"c1", 6.0)
 	await process_frame
 	_check(phone.is_banner_shown() and banner.get_title().contains("Camila"), "reaching the threshold notifies, naming the client")
+	_check(warnings == [&"c1"], "reaching the threshold raises one deadline warning")
+	_check(banners == [&"chateo"], "the deadline banner is reported with its app, not as Crews")
 	await create_timer(0.3).timeout
 	for hours in [5.0, 4.0, 4.0, 0.5]:
 		phone.set_contract_hours_left(&"c1", hours)
@@ -220,6 +226,7 @@ func _test_deadline_notification() -> void:
 	phone.set_contract_hours_left(&"c1", 5.0)
 	await process_frame
 	_check(phone.is_banner_shown(), "an extended deadline warns again when it gets close again")
+	_check(warnings == [&"c1", &"c1"], "refreshes raise nothing; an extended deadline raises once more")
 	banner.pressed.emit()
 	_check(phone.get_current_app() == &"chateo" and _app(phone).is_contracts_open(), "pressing the notification opens the contracts view")
 	_check(_visible_text(_view(phone).get_card(&"contract", &"c1"), "Vence pronto"), "the card is marked while it is close")
@@ -237,6 +244,7 @@ func _test_deadline_notification() -> void:
 	phone.set_contract_hours_left(&"c8", 1.0)
 	await process_frame
 	_check(phone.is_banner_shown() and banner.get_title().begins_with("2 "), "(%s) two at once share one banner, none is lost" % banner.get_title())
+	_check(warnings == [&"c1", &"c1", &"c7", &"c8"], "a shared banner still raises one warning per contract")
 	phone.free()
 
 
@@ -244,10 +252,13 @@ func _test_deadline_muted_and_hidden() -> void:
 	var phone: Control = await _phone_with_contracts()
 	phone.go_home()
 	phone.deadline_warning_hours = 6.0
+	var warnings: Array[StringName] = []
+	phone.deadline_warning_raised.connect(func(id: StringName) -> void: warnings.append(id))
 	phone.set_muted(true)
 	phone.set_contract_hours_left(&"c1", 3.0)
 	await process_frame
 	_check(not phone.is_banner_shown(), "no banner while muted")
+	_check(warnings == [&"c1"], "the deadline warning is raised even while muted")
 	phone.set_muted(false)
 	await process_frame
 	_check(phone.is_banner_shown(), "the warning waits and shows when unmuted")
@@ -255,6 +266,7 @@ func _test_deadline_muted_and_hidden() -> void:
 	phone.set_muted(false)
 	await process_frame
 	_check(not phone.is_banner_shown(), "and only once")
+	_check(warnings == [&"c1"], "showing the waiting banner raises no second warning")
 	phone.hide()
 	phone.show_contract(&"c2", "Fabio", "F", 1, "Hoy", 1, 0, 1, 1, &"active")
 	phone.set_contract_hours_left(&"c2", 2.0)

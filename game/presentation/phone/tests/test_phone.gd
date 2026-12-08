@@ -14,6 +14,7 @@ func _initialize() -> void:
 	await _test_shell()
 	await _test_navigation()
 	await _test_state()
+	await _test_banner_signal()
 	await _test_playground()
 	if _failures == 0:
 		print("test_phone: all checks passed")
@@ -137,6 +138,31 @@ func _test_state() -> void:
 	phone.get_node("%Content").get_child(1).emit_signal("message_opened", &"m2")
 	_check(opened == [&"m2"], "app message_opened is forwarded as crews_message_opened")
 	app_with_signal.free()
+	phone.free()
+
+
+func _test_banner_signal() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	var banners: Array[StringName] = []
+	phone.notification_banner_shown.connect(func(app_id: StringName) -> void: banners.append(app_id))
+	phone.add_crews_message(&"m1", "Cliente", "Hola")
+	_check(phone.is_banner_shown() and banners == [&"crews"], "a shown Crews banner emits notification_banner_shown")
+	phone.add_crews_message(&"m2", "Cliente", "Otra", false)
+	_check(banners.size() == 1, "a read message shows no banner and emits nothing")
+	phone.set_muted(true)
+	phone.add_crews_message(&"m3", "Cliente", "Silencio")
+	_check(banners.size() == 1, "a muted phone shows no banner and emits nothing")
+	phone.set_muted(false)
+	var posted: Array[StringName] = []
+	phone.notification_posted.connect(func(app_id: StringName) -> void: posted.append(app_id))
+	phone.hide()
+	phone.add_crews_message(&"m4", "Cliente", "Guardado")
+	_check(posted == [&"crews"] and banners.size() == 1, "a put-away phone posts the notification without a banner")
+	phone.show()
+	phone.set_muted(true)
+	phone.add_crews_message(&"m5", "Cliente", "Silencio")
+	_check(posted.size() == 1, "a muted phone posts nothing")
 	phone.free()
 
 

@@ -45,7 +45,7 @@ func _run() -> void:
 	clock.from_save({"day": 1, "elapsed": GameClock.REAL_SECONDS_PER_DAY - 1.0})
 	_check(vitals.get_bar_value(&"sleep") < vitals.get_bar_capacity(&"sleep"), "sleep is below capacity before 04:00")
 	var progress: float = computer.get_progress()
-	computer.attempt_requested.emit(0.5)
+	computer.attempt_requested.emit(_zone_middle(computer))
 	_check(not clock.is_locked() and computer.get_progress() > progress, "a hit just before 04:00 adds work")
 
 	clock.advance(1.0)
@@ -54,7 +54,7 @@ func _run() -> void:
 	_check(hud.is_lock_notice_visible(), "the HUD shows the 04:00 notice")
 	_check(computer.is_session_running() and not computer.is_progress_blocked(), "the open session keeps running at 04:00")
 	progress = computer.get_progress()
-	computer.attempt_requested.emit(0.5)
+	computer.attempt_requested.emit(_zone_middle(computer))
 	_check(computer.get_progress() > progress, "a hit just after 04:00 adds work")
 
 	clock.advance(120.0)
@@ -64,7 +64,7 @@ func _run() -> void:
 	_check(computer.visible and computer.is_session_running(), "the laptop reopens a session at 04:00")
 	_check(not computer.is_progress_blocked(), "the reopened session is not blocked")
 	progress = computer.get_progress()
-	computer.attempt_requested.emit(0.5)
+	computer.attempt_requested.emit(_zone_middle(computer))
 	_check(computer.get_progress() > progress, "a reopened session at 04:00 adds work")
 	computer.computer_close_requested.emit()
 
@@ -99,7 +99,7 @@ func _run() -> void:
 	await _interact(app, &"computer")
 	computer = ui.get_node("ComputerScreen")
 	progress = computer.get_progress()
-	computer.attempt_requested.emit(0.5)
+	computer.attempt_requested.emit(_zone_middle(computer))
 	_check(computer.is_session_running() and computer.get_progress() > progress, "a restored 04:00 session adds work")
 	computer.computer_close_requested.emit()
 	await _interact(app, &"bed")
@@ -354,6 +354,13 @@ func _aim_and_interact(player: CharacterBody3D, point: Vector3, id: StringName) 
 		if hit != null and hit.interactable_id == id and player.try_interact():
 			return
 	_check(false, "FPS ray activates %s" % id)
+
+
+## Middle of the zone the laptop shows now. The zone moves after every hit
+## (19_state_modifiers.md, section 4), so a fixed position stops hitting.
+func _zone_middle(computer: Control) -> float:
+	var zone: Vector2 = computer.get_zone()
+	return (zone.x + zone.y) * 0.5
 
 
 func _check(condition: bool, message: String) -> void:

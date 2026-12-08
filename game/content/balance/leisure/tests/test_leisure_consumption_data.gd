@@ -215,13 +215,14 @@ func _test_vapers(vapers: Array[VaperTierData], shop_by_id: Dictionary) -> void:
 		_check(VaperTierData.VALID_STAGES.has(vaper.min_stage), "vaper min_stage is valid: %s" % vaper.id)
 		_check(vaper.effect_duration_game_minutes > 0.0, "vaper has positive effect duration: %s" % vaper.id)
 		_check(vaper.dopamine_delta > 0.0, "vaper raises dopamine (WEL-016): %s" % vaper.id)
-		_check(is_zero_approx(vaper.stress_delta), "vaper leaves stress unchanged (WEL-016): %s" % vaper.id)
+		_check(vaper.stress_delta < 0.0, "vaper lowers stress (19_state_modifiers.md): %s" % vaper.id)
 		_check(is_zero_approx(vaper.rumination_delta), "vaper leaves rumination unchanged (WEL-016): %s" % vaper.id)
 		_check(not by_level.has(vaper.level), "vaper level is unique: %d" % vaper.level)
 		by_level[vaper.level] = vaper
 
 	var expected_prices: Array[int] = [100, 400, 1500]
 	var expected_dopamine: Array[float] = [15.0, 25.0, 40.0]
+	var expected_stress: Array[float] = [-3.0, -5.0, -8.0]
 	var expected_shop_ids: Array[StringName] = [&"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3"]
 	var actual_prices: Array[int] = []
 	var prev_dopamine: float = 0.0
@@ -236,6 +237,7 @@ func _test_vapers(vapers: Array[VaperTierData], shop_by_id: Dictionary) -> void:
 		_check(is_equal_approx(vaper.dopamine_delta, expected_dopamine[idx]), "vaper level %d dopamine_delta matches OQ-31" % lvl)
 		_check(vaper.dopamine_delta > prev_dopamine, "vaper level %d scales dopamine strictly above previous level" % lvl)
 		prev_dopamine = vaper.dopamine_delta
+		_check(is_equal_approx(vaper.stress_delta, expected_stress[idx]), "vaper level %d stress_delta matches 19_state_modifiers.md" % lvl)
 		_check(vaper.shop_item_id == expected_shop_ids[idx], "vaper level %d shop_item_id matches catalog" % lvl)
 		_check(shop_by_id.has(vaper.shop_item_id), "vaper level %d exists in #146 shop catalog: %s" % [lvl, vaper.shop_item_id])
 		if shop_by_id.has(vaper.shop_item_id):
@@ -277,6 +279,8 @@ func _test_consumables(consumables: Array[ConsumableEffectData], shop_by_id: Dic
 	var expected_work_multipliers: Array[float] = [1.1, 1.25]
 	var expected_end_stress: Array[float] = [0.0, 10.0]
 	var expected_durations: Array[float] = [120.0, 120.0]
+	# Instant deltas per use, 19_state_modifiers.md section 1: [dopamine, stress, sleep, rumination].
+	var expected_instant: Array = [[5.0, -5.0, 0.0, 0.0], [10.0, -3.0, -10.0, 0.0]]
 	var actual_prices: Array[int] = []
 
 	for idx: int in range(expected_order.size()):
@@ -290,6 +294,9 @@ func _test_consumables(consumables: Array[ConsumableEffectData], shop_by_id: Dic
 		_check(is_equal_approx(consumable.work_multiplier, expected_work_multipliers[idx]), "consumable %s work_multiplier matches OQ-30" % shop_id)
 		_check(is_equal_approx(consumable.end_stress_delta, expected_end_stress[idx]), "consumable %s end_stress_delta matches OQ-30" % shop_id)
 		_check(is_equal_approx(consumable.duration_game_minutes, expected_durations[idx]), "consumable %s duration matches OQ-30" % shop_id)
+		var instant: Array[float] = [consumable.dopamine_delta, consumable.stress_delta, consumable.sleep_delta, consumable.rumination_delta]
+		for bar: int in range(instant.size()):
+			_check(is_equal_approx(instant[bar], expected_instant[idx][bar]), "consumable %s instant delta %d matches 19_state_modifiers.md" % [shop_id, bar])
 		_check(shop_by_id.has(shop_id), "D2 shop item exists in #146 catalog: %s" % shop_id)
 		if shop_by_id.has(shop_id):
 			var shop_item: ShopItemData = shop_by_id[shop_id]

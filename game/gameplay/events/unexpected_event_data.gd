@@ -18,6 +18,9 @@ extends Resource
 ## Temporary quality modifier of the affected project, in points over 0..100.
 ## Only the requirements change reads it; the other events keep it at 0.
 @export_range(-100.0, 100.0, 0.5) var quality_delta: float = 0.0
+## Stress added once when the event starts, in points over 0..100
+## (19_state_modifiers.md section 1). A load never applies it again.
+@export_range(-100.0, 100.0, 0.5) var start_stress_delta: float = 0.0
 ## Services that stop answering while the event is active. Only the
 ## connectivity event uses it: `&"crews"` and `&"scrolltok"`.
 @export var blocked_services: Array[StringName] = []

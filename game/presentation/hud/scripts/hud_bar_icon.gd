@@ -245,6 +245,10 @@ func _ink() -> Color:
 ## Fills a glyph-space polygon and traces its edge with a one-pixel antialiased line.
 func _fill(poly: PackedVector2Array, fill: Color) -> void:
 	var points: PackedVector2Array = _xf * poly
+	# A level just above 0 clips a sliver that collapses to zero area once scaled to
+	# pixels; the renderer cannot triangulate it and it would draw nothing anyway.
+	if Geometry2D.triangulate_polygon(points).is_empty():
+		return
 	draw_colored_polygon(points, fill)
 	points.append(points[0])
 	draw_polyline(points, fill, 1.0, true)

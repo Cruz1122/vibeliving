@@ -29,6 +29,7 @@ const SLEEP_FADE_OUT := 0.80
 const PLAYER := preload("res://game/app/player/fps_controller.tscn")
 const VIEWMODEL := preload("res://game/world/first_person/viewmodel.tscn")
 const SUN_GLARE := preload("res://game/presentation/hud/sun_glare.tscn")
+const PsychosisHallucinations := preload("res://game/presentation/hud/psychosis_hallucinations.gd")
 const WASTE_SCREEN := preload("res://game/presentation/hud/waste_station_screen.tscn")
 const WASTE_MODEL := preload("res://game/presentation/_models/products/waste_station.glb")
 const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
@@ -55,27 +56,30 @@ const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
 const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
 const SCROLLTOK_FOCUS_SECONDS := 16.0
+## The game day runs 08:00 to 04:00 of the next calendar day (OQ-33).
+const GAME_DAY_START_HOUR := 8
+const GAME_DAY_END_HOUR := 28
+const GAME_DAY_HOURS := 20
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
 enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY }
 
 
+## Work capacity and consumable factors. The buff and dopamine reach the session
+## through StateModifiers in _sync_computer_zone(), so they never apply twice.
 class WorkMultiplierSource extends RefCounted:
 	var _attributes: ProtagonistAttributes
 	var _consumables: ConsumablesInventory
-	var _wellbeing: WellbeingCycle
 
 	func _init(
 		attributes_source: ProtagonistAttributes,
-		consumables_source: ConsumablesInventory,
-		wellbeing_source: WellbeingCycle
+		consumables_source: ConsumablesInventory
 	) -> void:
 		_attributes = attributes_source
 		_consumables = consumables_source
-		_wellbeing = wellbeing_source
 
 	func get_work_multiplier() -> float:
-		return _attributes.get_work_multiplier() * _consumables.get_work_multiplier() * _wellbeing.get_work_multiplier()
+		return _attributes.get_work_multiplier() * _consumables.get_work_multiplier()
 
 
 var app: AppRoot
@@ -161,6 +165,7 @@ var _team: TeamBinding
 var _audio: Node
 var _viewmodel: CanvasLayer
 var _sun_glare: CanvasLayer
+var _hallucinations: PsychosisHallucinations
 var _day_night: Node = null
 var _day_night_cycle: Node = null
 var _waste_screen: Control
@@ -217,11 +222,19 @@ func _ready() -> void:
 	_wellbeing = WellbeingCycle.new(vitals)
 	_wellbeing.buff_activated.connect(_sync_computer_zone)
 	_wellbeing.buff_ended.connect(_sync_computer_zone)
+	# Any bar change (misses, hours, notifications, psychosis) reaches the open
+	# session at once, so the zone it judges is always the zone on screen.
+	vitals.value_changed.connect(_sync_computer_zone.unbind(6))
 	consumables = ConsumablesInventory.new(_content.shop_catalog())
 	consumables.stress_penalty_requested.connect(func(amount: float) -> void: vitals.adjust_bar_value(&"stress", amount))
+	consumables.bar_deltas_requested.connect(
+		func(deltas: Dictionary) -> void:
+			for bar_id: StringName in deltas:
+				vitals.adjust_bar_value(bar_id, deltas[bar_id])
+	)
 	consumables.effect_started.connect(_sync_computer_zone.unbind(2))
 	consumables.effect_ended.connect(_sync_computer_zone.unbind(1))
-	_work_source = WorkMultiplierSource.new(attributes, consumables, _wellbeing)
+	_work_source = WorkMultiplierSource.new(attributes, consumables)
 	_vibecoding = VibecodingSession.new(_content.vibecoding_config(), vitals, _work_source)
 	_vibecoding.attempt_resolved.connect(_on_attempt_resolved)
 	_vibecoding.session_finished.connect(_on_work_finished)
@@ -330,6 +343,9 @@ func _ready() -> void:
 	_phone.scrolltok_start_requested.connect(_set_scrolltok.bind(true))
 	_phone.scrolltok_stop_requested.connect(_set_scrolltok.bind(false))
 	_phone.mute_requested.connect(_audio.set_notifications_muted)
+	_phone.mute_requested.connect(_phone.set_muted)
+	_phone.notification_posted.connect(_on_phone_notification_posted)
+	_phone.deadline_warning_raised.connect(_on_deadline_warning_raised)
 	_phone.linkedout_profile_submitted.connect(_submit_profile)
 	_phone.policy_value_requested.connect(_on_policy_value_requested)
 	_phone.policy_toggle_requested.connect(_on_policy_toggle_requested)
@@ -638,6 +654,7 @@ func _begin_play() -> void:
 			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
 		if session.clock.is_locked():
 			_on_day_locked()
+		_wellbeing.refresh_psychosis()
 
 	_restore_stations()
 	_sync_waste_console()
@@ -823,9 +840,9 @@ func _begin_sawing_meeting(
 		aserrador_meeting.cancel()
 		push_warning("SessionFlow: no meeting lines for contract '%s'" % contract_id)
 		return false
-	var seconds: float = aserrador_meeting.get_seconds_per_phrase() \
-		+ attributes.get_phrase_bonus_seconds() \
-		+ _wellbeing.get_phrase_time_bonus_seconds()
+	var seconds: float = _wellbeing.get_state_modifiers().apply_phrase_seconds(
+		aserrador_meeting.get_seconds_per_phrase() + attributes.get_phrase_bonus_seconds()
+	)
 	_active_meeting_mode = context
 	_sawing = SAWING.instantiate() as Control
 	app.presentation_mount.add_child(_sawing)
@@ -855,6 +872,10 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	var result := aserrador_meeting.close()
 	if result in [AserradorRules.RESULT_PERFECT, AserradorRules.RESULT_PARTIAL]:
 		attributes.register_meeting_won()
+	if result == AserradorRules.RESULT_PERFECT:
+		_shift_bar(&"dopamine", EVENTS_CONFIG.meeting_perfect_dopamine_delta)
+	elif result == AserradorRules.RESULT_FAILED:
+		_shift_bar(&"stress", EVENTS_CONFIG.meeting_failed_stress_delta)
 	if mode == AserradorRules.CONTEXT_ACQUISITION:
 		_help.complete_help(NEGOTIATION_HELP)
 		_milestones.mark_scene(RunMilestones.SCENE_FIRST_NEGOTIATION)
@@ -968,6 +989,14 @@ func _mount_world() -> void:
 	_sun_glare = SUN_GLARE.instantiate()
 	app.presentation_mount.add_child(_sun_glare)
 	_sun_glare.hide()
+	# World-fixed figures, so they live in the world mount, not under the camera.
+	_hallucinations = PsychosisHallucinations.new()
+	app.world_mount.add_child(_hallucinations)
+	_hallucinations.set_camera(_player_camera, _player)
+	_hallucinations.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	_wellbeing.psychosis_started.connect(_sync_psychosis)
+	_wellbeing.psychosis_ended.connect(_sync_psychosis)
+	_sync_psychosis()
 	_viewmodel.phone_raised.connect(_on_phone_raised)
 	_audio.bind_avatar(_player)
 	reset_player_position()
@@ -1006,6 +1035,16 @@ func _sync_sun_glare(delta: float) -> void:
 	if not active:
 		return
 	_sun_glare.update_from_profile(_player_camera, _day_night, _room != &"", delta)
+
+
+## Psychosis (state modifiers 5) belongs to WellbeingCycle. This pushes its current
+## answer to the hallucinations and to the HUD, which stops the eyelid effect. It is
+## idempotent, so a loaded psychotic save and the debug console reuse it.
+func _sync_psychosis() -> void:
+	var active := _wellbeing.is_psychotic()
+	hud.set_psychosis_active(active)
+	if is_instance_valid(_hallucinations):
+		_hallucinations.set_active(active)
 
 
 func _save_volume(channel: StringName, value: float) -> void:
@@ -1075,6 +1114,8 @@ func _apply_preferences() -> void:
 	_phone.reduce_motion = reduced
 	_computer.reduce_motion = reduced
 	_waste_screen.reduce_motion = reduced
+	if is_instance_valid(_hallucinations):
+		_hallucinations.set_reduce_motion(reduced)
 	_help.set_reduce_motion(reduced)
 	_help.set_ui_scale(scale)
 	_apply_camera_preferences()
@@ -1234,7 +1275,10 @@ func _set_view(view: View) -> void:
 	if is_instance_valid(_purchase_notice) and view != View.WORLD:
 		_purchase_notice.hide()
 	hud.set_reticle_view_active(view == View.WORLD)
-	hud.visible = view in [View.WORLD, View.COMPUTER, View.SHOP, View.MEETING] or (view == View.PHONE and not physical_displays)
+	hud.visible = view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.MEETING]
+	# The held physical phone hides only the HUD panels: sleep, stress and dopamine
+	# keep coloring the view while the player looks at it.
+	hud.set_panels_visible(not (physical_displays and view == View.PHONE))
 	var console_open := is_instance_valid(_debug_console) and _debug_console.is_open()
 	hud.set_quick_access_input_enabled(view == View.WORLD and not console_open)
 	if is_instance_valid(_player):
@@ -1732,8 +1776,7 @@ func _store_furniture(unit: int) -> bool:
 func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 	match id:
 		&"use_furniture_shower":
-			var vitals := app.get_player_vitals()
-			vitals.set_bar_value(&"rumination", vitals.get_bar_capacity(&"rumination"))
+			_wellbeing.shower()
 		&"bed":
 			_begin_sleep(target)
 		&"sit":
@@ -2338,6 +2381,8 @@ func _on_viewmodel_action(item: StringName) -> void:
 		&"waste_station_controller":
 			if _view == View.CONSOLE_GESTURE:
 				_open_waste_station()
+		&"vape_tier1", &"vape_tier2", &"vape_tier3":
+			_wellbeing.use_vaper(int(String(item).trim_prefix("vape_tier")))
 		&"potato_chips", &"speedmin":
 			var product: StringName = &"papas" if item == &"potato_chips" else &"speedmin"
 			var left := _inventory.use_consumable(product)
@@ -2568,7 +2613,22 @@ func _on_hour_changed(hour: int) -> void:
 	events.advance_hour(hour)
 	var late := not contracts.get_ids_with_status(ContractsState.STATUS_LATE).is_empty()
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
+	_sync_deadline_hours(hour)
 	_sync_computer_zone()
+
+
+## Feeds the phone the hours left on every contract it shows, so its deadline
+## warning (and the stress of 19_state_modifiers.md section 1) can fire. A contract
+## is late after its deadline day, and a game day runs from 08:00 to 04:00.
+func _sync_deadline_hours(hour: int) -> void:
+	var day_hour := hour if hour >= GAME_DAY_START_HOUR else hour + 24
+	var day := session.clock.get_day()
+	for shown: Dictionary in _phone.get_contracts():
+		var id: StringName = shown["id"]
+		if contracts.get_status(id) not in [ContractsState.STATUS_ACTIVE, ContractsState.STATUS_READY]:
+			continue
+		var hours_left := (contracts.get_deadline_day(id) - day) * GAME_DAY_HOURS + (GAME_DAY_END_HOUR - day_hour)
+		_phone.set_contract_hours_left(id, float(hours_left))
 
 
 ## The clock stays at 04:00 until sleep; work goes on, but the protagonist is
@@ -2676,12 +2736,10 @@ func _open_computer() -> void:
 	_current_project = active[0]
 	var data := _content.get_contract(_current_project)
 	_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
-	_vibecoding.set_stress(app.get_player_vitals().get_bar_value(&"stress") * 100.0)
 	var tool := CompanyState.CONTINGENCY_TIER if events.is_ai_outage_active() else company.get_tool_tier(&"computer")
 	_computer.set_tool_level(maxi(tool - 1, 0))
 	if _vibecoding.start(_current_project, &"computer", contracts.create_view(_current_project), StringName(str(tool)), 1):
 		_sync_computer_zone()
-		_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
 		_refresh_computer()
 		_computer.set_session_active(true)
 		_help.show_help(&"step_03_contract_laptop")
@@ -2694,14 +2752,22 @@ func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:
 func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
 	_refresh_computer()
 	_computer.show_attempt_result(hit)
-	_vibecoding.set_stress(app.get_player_vitals().get_bar_value(&"stress") * 100.0)
 	_sync_computer_zone()
-	_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
 
 
+## Sends the current state modifiers to the session, then draws exactly what the
+## session will judge: the zone (moved after a hit), the psychosis decoy and the
+## sweep time. The center goes before the width so a width change slides.
 func _sync_computer_zone() -> void:
-	if _view == View.COMPUTER and _vibecoding.is_active():
-		_computer.set_zone(_vibecoding.get_effective_zone_ratio() * consumables.get_zone_factor() * _wellbeing.get_zone_multiplier())
+	if _view != View.COMPUTER or not _vibecoding.is_active():
+		return
+	_vibecoding.set_state_modifiers(_wellbeing.get_state_modifiers())
+	var width := _vibecoding.get_effective_zone_ratio()
+	_computer.set_zone_center(_vibecoding.get_zone_center())
+	_computer.set_zone(width * consumables.get_zone_factor())
+	_computer.set_decoy_zone(width if _vibecoding.has_decoy_zone() else 0.0, _vibecoding.get_decoy_center())
+	_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
+	_computer.set_elucubration_active(_wellbeing.is_buff_active())
 
 
 func _refresh_computer() -> void:
@@ -2729,11 +2795,29 @@ func _crews_available() -> bool:
 
 func _on_event_started(event_id: StringName) -> void:
 	hud.show_event_started(event_id, events.get_event_detail(event_id))
+	app.get_player_vitals().adjust_bar_value(&"stress", events.get_start_stress(event_id))
 	if _scrolltok and not events.is_service_available(UnexpectedEvents.SERVICE_SCROLLTOK):
 		_set_scrolltok(false)
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
 		_vibecoding.finish()
 		_open_computer()
+
+
+## A Crews notification stresses the player even with the phone put away; a muted
+## phone posts nothing (19_state_modifiers.md section 1). The title screen replays
+## saved state, which must not charge stress again.
+func _on_phone_notification_posted(app_id: StringName) -> void:
+	if app_id == &"crews" and _view != View.TITLE:
+		_shift_bar(&"stress", EVENTS_CONFIG.crews_banner_stress_delta)
+
+
+func _on_deadline_warning_raised(_contract_id: StringName) -> void:
+	_shift_bar(&"stress", EVENTS_CONFIG.deadline_warning_stress_delta)
+
+
+## Adds [param points] on the GDD 0-100 scale to a normalized player bar.
+func _shift_bar(bar_id: StringName, points: float) -> void:
+	app.get_player_vitals().adjust_bar_value(bar_id, points / 100.0)
 
 
 func _on_event_ended(event_id: StringName) -> void:

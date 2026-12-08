@@ -53,7 +53,7 @@ func _test_enter_spam() -> void:
 	_check(session.start(&"abuse_enter_spam", &"abuse_station", contracts.create_view(&"abuse_enter_spam"), &"1", 1), "the spam session starts")
 	var presses := 0
 	while session.is_active() and presses < ENTER_SPAM_ATTEMPTS:
-		session.attempt(0.5)
+		session.attempt(session.get_zone_center())
 		presses += 1
 	var work := contracts.get_work_done(&"abuse_enter_spam")
 	print("ABUSE enter_spam: %d presses in one crossing -> %.1f/20 work units, status=%s" % [presses, work, contracts.get_status(&"abuse_enter_spam")])
@@ -159,7 +159,7 @@ func _test_freelancer_income(content: RefCounted) -> void:
 		for attempt: int in range(ENTER_SPAM_ATTEMPTS):
 			if not session.is_active():
 				break
-			session.attempt(0.5 if attempt % 4 != 3 else 0.0)
+			session.attempt(session.get_zone_center() if attempt % 4 != 3 else _outside_zone(session))
 		attributes_work = contracts.get_work_done(contract_id)
 		_check(is_equal_approx(attributes_work, 168.75), "a Freelancer day produces 168.75 work units")
 		_check(contracts.deliver(contract_id, economy), "the Freelancer contract pays on time")
@@ -291,6 +291,12 @@ func _add_contract(contracts: ContractsState, id: StringName, work: float, price
 		"agreed_price": price,
 		"deadline_days": deadline,
 	})
+
+
+## The end of the bar farther from the zone: a sure miss now that the zone
+## moves after every hit (19_state_modifiers.md, section 4).
+func _outside_zone(session: VibecodingSession) -> float:
+	return 1.0 if session.get_zone_center() < 0.5 else 0.0
 
 
 func _check(condition: bool, message: String) -> void:

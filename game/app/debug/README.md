@@ -67,5 +67,8 @@ También existe `reg.register_spec({...})` si prefieres registrar por diccionari
 | contratos | `complete [contract_id\|all]` | — | `complete all` |
 | contratos | `deliver [contract_id\|all]` | — | `deliver all` |
 | jugador | `vitals <full\|dopamine\|sleep\|stress\|rumination> [0..100]` | `bars` | `vitals full` · `vitals stress 80` |
+| jugador | `psychosis [on\|off]` | `psicosis` | `psychosis on` · `psychosis off` |
 | jugador | `tp <lugar\|x y z>` | `teleport`, `goto` | `tp startup` · `tp 0 1 0` |
 | jugador | `room [room_id\|none]` | — | `room startup_floor_1` |
+
+`vitals sleep 95` más `vitals stress 95` activan la psicosis al instante, porque `WellbeingCycle` la revisa con cada cambio de sueño o estrés. `psychosis on` hace ambas cosas de una vez y fija sueño y estrés en 95 %; `psychosis off` los baja a 50 % y las retira.

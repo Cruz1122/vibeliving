@@ -18,8 +18,10 @@ is `&"consumable"` are kept. Prices and ids therefore come from
 literals in this module. `game/app/` already loads that directory for the shop
 catalog.
 
-Work, duration and the Speedmin end penalty come from `ConsumableEffectData`
-in `game/content/balance/leisure/consumables/`. The approved resources have no
+Work, duration, the Speedmin end penalty and the instant bar deltas of each use
+(`dopamine_delta`, `stress_delta`, `sleep_delta`, `rumination_delta`) come from
+`ConsumableEffectData` in `game/content/balance/leisure/consumables/`. The
+approved resources have no
 zone multiplier, so an active effect leaves the zone at `1.0`. A constructor
 override still replaces a whole entry by shop item id:
 
@@ -30,6 +32,7 @@ var inventory := ConsumablesInventory.new(shop_catalog, {
 		"zone_factor": 1.0,
 		"duration_game_hours": 2.0,
 		"stress_penalty_on_end": 0.0,
+		"bar_deltas": {&"dopamine": 0.05, &"stress": -0.05},  # optional
 	},
 })
 ```
@@ -63,6 +66,7 @@ with a warning, so the rest of the catalog keeps working.
 | `item_used(item_id, remaining_units)` | Consumed id and units left. | Emitted once per successful `use`. |
 | `effect_started(item_id, duration_game_hours)` | New id and full duration. | Emitted after the unit is consumed and the effect is active. |
 | `effect_ended(item_id)` | The id that stopped. | Emitted on natural expiry and on replacement. |
+| `bar_deltas_requested(deltas)` | `{bar_id: normalized delta}`, non-zero bars only. | Emitted once per successful `use`, after `effect_started`. R1 forwards each entry to `VitalsState.adjust_bar_value`. A load never emits it. |
 | `stress_penalty_requested(amount)` | Normalized stress delta. | Emitted when a naturally expired effect carries an end penalty; `0.10` means 10 points on the GDD 0-100 scale. R1 forwards it to `VitalsState.adjust_bar_value(&"stress", amount)`. |
 
 ## Rules
@@ -75,9 +79,10 @@ with a warning, so the rest of the catalog keeps working.
 3. **One active effect.** A new consumable replaces the previous one. The card
    allows only one modifier at a time, so work and zone factors never stack.
 4. **Papas.** `work_multiplier` and `duration_game_minutes` from
-   `consumable_papas.tres` (1.10 for 120 game minutes).
+   `consumable_papas.tres` (1.10 for 120 game minutes). Each use: dopamine +5,
+   stress -5 ([19_state_modifiers.md](../../../docs/design/requirements/19_state_modifiers.md)).
 5. **Speedmin.** `work_multiplier` 1.25 for 120 game minutes, from
-   `consumable_speedmin.tres`. When the effect reaches its duration it emits
+   `consumable_speedmin.tres`. Each use: dopamine +10, stress -3, sleep -10. When the effect reaches its duration it emits
    `stress_penalty_requested` with `end_stress_delta / 100` (0.10). Replacing
    it before the duration cancels the effect without that penalty.
 6. **Expiry.** At the duration the effect ends, `effect_ended` fires and the
@@ -119,7 +124,8 @@ godot --headless --path . -s res://game/gameplay/consumables/tests/test_consumab
 Covers all acceptance bullets: prices read from the content resources, the
 9-unit cap, use subtracting one unit and applying the modifier, a real
 vibecoding hit after expiry using the base factor, replacement of the active
-consumable, the Speedmin end stress read from `ConsumableEffectData`, ten days
+consumable, the Speedmin end stress and the instant bar deltas read from
+`ConsumableEffectData`, ten days
 without buying food causing no charge or punishment, invalid inputs, and
 instance independence.
 
