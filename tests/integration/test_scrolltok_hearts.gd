@@ -14,8 +14,8 @@ func _run() -> void:
 	var ids: Array[String] = []
 	for clip in streams:
 		ids.append(clip.resource_path.get_file().get_basename())
-	assert(ids.size() == 38)
-	for index in range(1, 39):
+	assert(ids.size() == 40)
+	for index in range(1, 41):
 		var id := "tiktok_%02d" % index
 		assert(ids.count(id) == 1 and MEDIA.SHARED_POSTS[id].size() == 2)
 
@@ -66,7 +66,7 @@ func _run() -> void:
 	assert(first_round.size() == streams.size())
 	viewport.queue_free()
 	await process_frame
-	print("PASS: 38 distinct posts, ten-post spacing, taps, clip history and side actions")
+	print("PASS: %d distinct posts, ten-post spacing, taps, clip history and side actions" % ids.size())
 	quit()
 
 

@@ -19,7 +19,7 @@ const WIDTHS := {
 	&"cama_doble": 1.48,
 	&"sofa_un_puesto": 0.98,
 	&"sofa_tres_puestos": 2.26,
-	&"pouf": 0.47,
+	&"pouf": 0.82,
 	&"silla": 0.69,
 	&"silla_gaming": 0.69,
 	&"mesa_centro": 1.10,
@@ -61,6 +61,9 @@ func _run() -> void:
 	var interior := map.get_node(^"Ntronix/ntronix/Interior") as Node3D
 	_check(interior != null, "Ntronix interior exists")
 	_check_shop_placement(map)
+	_check_shop_clerks(map)
+	_check_ntronix_access(map, interior)
+	_check_d2_layout(map)
 	_check_d2_ceiling_lamps(map)
 	_check_showroom(map, interior)
 	_check_products(map)
@@ -78,6 +81,7 @@ func _run() -> void:
 		_check(wall != null and wall.is_visible_in_tree() and wall.is_in_group(&"trimmed_facade"),
 			"%s still renders its rear wall after the static pass" % building.name)
 	_check_deck_collision(map, interior)
+	_check_under_stair_collision(interior)
 	_check_poster_reach(map, interior)
 	await _check_placed_interactions(map)
 	map.queue_free()
@@ -216,11 +220,15 @@ func _check_new_glass_walls(map: Node3D) -> void:
 	_check(startup != null, "the Startup building exists for its glass wall")
 	if startup != null:
 		var high := 0
-		for panel: MeshInstance3D in startup.find_children("StartupF2Glass*", "MeshInstance3D", true, false):
+		var f2 := startup.find_children("StartupF2Glass*", "MeshInstance3D", true, false)
+		_check_glass_frame_clearance(startup, f2)
+		for panel: MeshInstance3D in f2:
 			var center := startup.to_local(panel.global_position)
+			var bounds := startup.global_transform.affine_inverse() * panel.global_transform * panel.get_aabb()
 			if center.y > 3.17:
 				high += 1
-			_check(center.z > 3.5, "the Startup glazing stays on the balcony facade")
+			_check(center.z > 3.30 and bounds.end.z < 3.599,
+				"the Startup glazing sits behind the sliding door")
 		_check(high > 0, "the Startup second floor has a glass wall above y=4.0 (got %d pieces)" % high)
 		_check(startup.find_children("OfficeSideWall*", "MeshInstance3D", true, false).size() == 2
 			and startup.find_child("StartupBackWall*", true, false) != null,
@@ -236,10 +244,14 @@ func _check_new_glass_walls(map: Node3D) -> void:
 		return
 	var f2 := enterprise.find_children("EnterpriseF2Glass*", "MeshInstance3D", true, false)
 	_check(not f2.is_empty(), "the Enterprise second floor has a front glass wall")
+	_check_glass_frame_clearance(enterprise, f2)
 	for panel: MeshInstance3D in f2:
-		_check(enterprise.to_local(panel.global_position).z > 4.60, "the middle-floor glass meets the balcony frame")
+		var bounds := enterprise.global_transform.affine_inverse() * panel.global_transform * panel.get_aabb()
+		_check(bounds.get_center().z > 4.30 and bounds.end.z < 4.589,
+			"the middle-floor glazing clears both sliding-door tracks")
 	var f3 := enterprise.find_children("EnterpriseF3Glass*", "MeshInstance3D", true, false)
 	_check(f3.size() >= 8, "the Enterprise top floor has a glass perimeter (got %d pieces)" % f3.size())
+	_check_glass_frame_clearance(enterprise, f3)
 	var center := enterprise.global_position
 	var min_x := INF
 	var max_x := -INF
@@ -247,6 +259,8 @@ func _check_new_glass_walls(map: Node3D) -> void:
 	var max_z := -INF
 	var high_panels := 0
 	for panel: MeshInstance3D in f3:
+		var local := enterprise.global_transform.affine_inverse() * panel.global_transform * panel.get_aabb()
+		_check(local.end.z < 4.589, "the top-floor glazing clears both sliding-door tracks")
 		var box := panel.global_transform * panel.get_aabb()
 		if box.get_center().y <= 6.5:
 			continue
@@ -261,7 +275,7 @@ func _check_new_glass_walls(map: Node3D) -> void:
 	_check(min_z < center.z - 4.0 and max_z > center.z + 4.0,
 		"the top-floor glass spans the building depth (z %.2f..%.2f)" % [min_z, max_z])
 	_check_facade_height(enterprise, "Muros laterales", 3.50)
-	_check_facade_height(enterprise, "Muro posterior", 6.58)
+	_check_facade_height(enterprise, "Muro posterior", 6.42)
 	_check_facade_height(enterprise, "Fachada · Muros entre vanos", 3.50)
 	var side_walls := enterprise.find_children("OfficeSideWall*", "MeshInstance3D", true, false)
 	_check(side_walls.size() == 2, "the middle floor has closed side walls")
@@ -269,11 +283,107 @@ func _check_new_glass_walls(map: Node3D) -> void:
 		var material := wall.get_active_material(0) as BaseMaterial3D
 		_check(material != null and material.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED,
 			"the middle-floor wall is rendered opaque")
+		var local := enterprise.global_transform.affine_inverse() * wall.global_transform * wall.get_aabb()
+		_check(local.end.y <= 6.421, "the side wall ends beneath the third-floor sill")
 	var roof := enterprise.find_child("Techo desmontable", true, false) as MeshInstance3D
 	_check(roof != null and roof.global_position.y + roof.get_aabb().end.y * roof.global_basis.y.length() > 10.8,
 		"the enlarged Enterprise roof rises above 10.8 m")
 	_check(enterprise.find_child("Paneles de vidrio de baranda", true, false) != null,
 		"the Enterprise balconies keep their outside guards")
+
+
+func _check_glass_frame_clearance(building: Node3D, pieces: Array[Node]) -> void:
+	var panes: Array[AABB] = []
+	var frames: Array[AABB] = []
+	var inverse := building.global_transform.affine_inverse()
+	for piece: MeshInstance3D in pieces:
+		var bounds := inverse * piece.global_transform * piece.get_aabb()
+		if String(piece.name).contains("Frame") or String(piece.name).contains("Corner"):
+			frames.append(bounds)
+		else:
+			panes.append(bounds)
+	_check(not panes.is_empty() and not frames.is_empty(), "%s has separate glass and frames" % building.name)
+	for pane in panes:
+		for frame in frames:
+			var overlap := pane.intersection(frame).size
+			_check(minf(overlap.x, minf(overlap.y, overlap.z)) < 0.0001,
+				"%s keeps each pane clear of its frame" % building.name)
+
+
+func _check_shop_clerks(map: Node3D) -> void:
+	for entry in [["D2/d2/Interior", &"shop_d2", "d2"], ["Ntronix/ntronix/Interior", &"shop_ntronix", "ntronix"]]:
+		var clerk := map.get_node_or_null(entry[0] + "/ShopClerk") as Node3D
+		_check(clerk != null and clerk.get_meta(&"shop_id") == entry[1], "%s has a dedicated clerk" % entry[0])
+		if clerk == null:
+			continue
+		var shirt := clerk.find_child("top_1", true, false) as MeshInstance3D
+		var material := shirt.material_override as StandardMaterial3D
+		_check(material != null and material.albedo_texture != null
+			and material.albedo_texture.resource_path.get_file().begins_with(entry[2] + "_"),
+			"%s has its store logo printed on the uniform texture" % entry[0])
+		_check(clerk.find_child("ShopLogo", true, false) == null, "the uniform has no floating logo mesh")
+		_check(clerk._animation.current_animation == &"Reposo", "the clerk is animated")
+
+
+func _check_ntronix_access(map: Node3D, interior: Node3D) -> void:
+	var footprint: Rect2 = map._world_footprint(interior.get_parent())
+	for mesh: MeshInstance3D in map.find_children("Poste de alumbrado*", "MeshInstance3D", true, false):
+		var center := (mesh.global_transform * mesh.get_aabb()).get_center()
+		_check(not footprint.has_point(Vector2(center.x, center.z)), "street posts stay outside Ntronix")
+	var checkout := interior.get_node(^"display_case") as Node3D
+	var clerk := interior.get_node(^"ShopClerk") as Node3D
+	_check(clerk.position.x > checkout.position.x and clerk.position.x > 2.0 and clerk.position.x < 2.5
+		and checkout.position.z < -0.8 and clerk.basis.z.is_equal_approx(Vector3.LEFT),
+		"the Ntronix clerk stands against the stair wall facing the sales floor")
+
+
+func _check_under_stair_collision(interior: Node3D) -> void:
+	var space := interior.get_world_3d().direct_space_state
+	for z: float in [-3.25, -1.40, 0.65]:
+		var from := interior.to_global(Vector3(2.0, 0.8, z))
+		var to := interior.to_global(Vector3(3.0, 0.8, z))
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
+		_check(not hit.is_empty(), "the space under the Ntronix stairs is closed at z=%.2f" % z)
+	var from := interior.to_global(Vector3(5.1, 0.85, 1.45))
+	var to := interior.to_global(Vector3(5.1, 0.85, 0.0))
+	_check(space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1)).is_empty(),
+		"the approach to the first flight remains clear")
+
+
+func _check_d2_layout(map: Node3D) -> void:
+	var interior := map.get_node(^"D2/d2/Interior") as Node3D
+	var clerk := interior.get_node(^"ShopClerk") as Node3D
+	var checkout := interior.get_node_or_null(^"cash_register") as Node3D
+	_check(checkout != null and checkout.find_child("Banda fija para productos", true, false) != null,
+		"D2 uses its authored checkout with conveyor")
+	if checkout != null:
+		_check(map._bounds(checkout).size.x >= 2.6 and clerk.position.z > checkout.position.z
+			and clerk.basis.z.is_equal_approx(Vector3.FORWARD)
+			and checkout.basis.z.is_equal_approx(clerk.basis.z),
+			"the full-sized checkout is oriented for the clerk to face the store interior")
+	var aisles := interior.get_node(^"GroceryAisles").get_children()
+	_check(aisles.size() == 3, "D2 has three parallel gondolas")
+	for i in range(1, aisles.size()):
+		var left := aisles[i - 1] as Node3D
+		var right := aisles[i] as Node3D
+		var span_left: AABB = map._bounds(left)
+		var span_right: AABB = map._bounds(right)
+		_check(right.position.x + span_right.position.x - left.position.x - span_left.end.x > 1.0,
+			"each aisle gives the player room to pass")
+	var cold := interior.get_node(^"ColdDrinks")
+	_check(cold.find_children("UprightCooler*", "Node3D", false, false).size() == 4,
+		"D2 has four upright drink fridges")
+	for cooler: Node3D in cold.find_children("UprightCooler*", "Node3D", false, false):
+		_check(cooler.get_node(^"LeftDoor/Glass").material_override.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
+			and cooler.get_node(^"Drinks").get_child_count() > 0, "drinks are visible through cooler doors")
+	_check(not map._d2_stock.is_empty(), "packaged snacks stay stocked in the new layout")
+	if not map._d2_stock.is_empty():
+		var snack: WorldInteractable = map._d2_stock.front()
+		map.restock_d2(1)
+		map.take_d2_unit(snack)
+		_check(not snack.interaction_enabled, "picking up a snack removes it from the aisle")
+		map.restock_d2(4)
+		_check(snack.interaction_enabled, "the aisle restocks on schedule")
 
 
 func _check_facade_height(building: Node3D, prefix: String, top: float) -> void:
@@ -378,16 +488,12 @@ func _check_shop_placement(map: Node3D) -> void:
 	_check(d2 != null and ntronix != null, "both shop buildings exist")
 	if d2 == null or ntronix == null:
 		return
-	var d2_bounds := _shop_shell_bounds(d2)
 	var nt_bounds := _shop_shell_bounds(ntronix)
-	var d2_center := d2_bounds.get_center()
-	var nt_center := nt_bounds.get_center()
-	_check(nt_center.x < d2_center.x - (d2_bounds.size.x + nt_bounds.size.x) * 0.5,
-		"Ntronix stands immediately left of D2 (ntronix x=%.2f, d2 x=%.2f)" % [nt_center.x, d2_center.x])
-	_check(absf(nt_bounds.end.z - d2_bounds.end.z) < 0.6,
-		"both shop facades face the street (front z %.2f vs %.2f)" % [nt_bounds.end.z, d2_bounds.end.z])
-	var gap := d2_bounds.position.x - nt_bounds.end.x
-	_check(gap >= 1.0 and gap <= 3.0, "the shops leave a sane gap (%.2f m)" % gap)
+	var startup := map.get_node(^"StartupOffice/two_story_house") as Node3D
+	_check(nt_bounds.end.z < startup.global_position.z, "Ntronix stands behind Startup")
+	_check(ntronix.global_basis.z.is_equal_approx(Vector3.LEFT) and nt_bounds.position.x < 11.0,
+		"Ntronix faces the north road from the east sidewalk")
+	_check(map.has_node(^"NtronixAccess"), "Ntronix has a walkway from the sidewalk")
 
 
 ## The authored shop shell, excluding the session-built interior and upper

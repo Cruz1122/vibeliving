@@ -1,6 +1,6 @@
 # Créditos de los videos de ScrollTok
 
-El catálogo contiene 46 clips verticales en Ogg Theora. Los 38 videos de la serie `tiktok_XX.ogv` aparecen en el feed del celular. Los clips del 11 al 38 usan una cuadrícula de 36 × 64 píxeles y los demás usan una de 22 × 40. El audio viene de cada publicación o de su copia de origen. Se subió cuatro semitonos, se aplicó un efecto de 8 bits leve y se conservó el ritmo de los clips.
+El catálogo contiene 48 clips verticales en Ogg Theora. Los 40 videos de la serie `tiktok_XX.ogv` aparecen en el feed del celular. Los clips del 11 al 40 usan una cuadrícula de 36 × 64 píxeles y los demás usan una de 22 × 40. El audio viene de cada publicación o de su copia de origen. Se subió cuatro semitonos, se aplicó un efecto de 8 bits leve y se conservó el ritmo de los clips.
 
 ## Fuentes de Wikimedia Commons
 
@@ -59,3 +59,5 @@ Se conservó el sonido que acompaña a cada publicación. `tiktok_02.ogv` muestr
 | `tiktok_36.ogv` | [Publicación](https://vt.tiktok.com/ZSswQVQSw/) |
 | `tiktok_37.ogv` | [Publicación](https://vt.tiktok.com/ZSswQ7Y5s/) |
 | `tiktok_38.ogv` | [Publicación](https://vt.tiktok.com/ZSswQfKLe/) |
+| `tiktok_39.ogv` | [Publicación](https://vt.tiktok.com/ZSswVWxc4/) |
+| `tiktok_40.ogv` | [Publicación](https://vt.tiktok.com/ZSsK1KH2Y/) |

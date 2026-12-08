@@ -47,6 +47,8 @@ const CLIPS: Array[VideoStream] = [
 	preload("res://game/world/first_person/scrolltok/tiktok_36.ogv"),
 	preload("res://game/world/first_person/scrolltok/tiktok_37.ogv"),
 	preload("res://game/world/first_person/scrolltok/tiktok_38.ogv"),
+	preload("res://game/world/first_person/scrolltok/tiktok_39.ogv"),
+	preload("res://game/world/first_person/scrolltok/tiktok_40.ogv"),
 ]
 const SCREEN_SHADER := preload("res://game/world/first_person/scrolltok/phone_screen.gdshader")
 const REPEAT_GAP := 10
@@ -89,6 +91,8 @@ const SHARED_POSTS := {
 	"tiktok_36": ["@chiqui_robot", "Se actualizó sin avisar · #VozDeLata"],
 	"tiktok_37": ["@dino_del_casete", "Grabación del jurásico tardío · #ColaEnMovimiento"],
 	"tiktok_38": ["@maiz_de_discoteca", "El maíz pidió otra canción · #GranoConRitmo"],
+	"tiktok_39": ["@hongo_de_casete", "La ronda del bosque · #GiroDeSombrero"],
+	"tiktok_40": ["@michi_del_megafono", "El vecino exigió explicaciones · #MaullidoOficial"],
 }
 
 var _screen: MeshInstance3D

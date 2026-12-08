@@ -68,12 +68,12 @@ static func emotion(id: String) -> Dictionary:
 
 
 ## Draws `parts` (brows, eyes, mouth, extras) on `body`. Replaces a previous Face.
-static func apply(body: Node3D, parts: Dictionary) -> Node3D:
+static func apply(body: Node3D, parts: Dictionary, local_space := false) -> Node3D:
 	var old := body.get_node_or_null(^"Face")
 	if old != null:
 		body.remove_child(old)
 		old.free()
-	var measure := _measure(body)
+	var measure := _measure(body, local_space)
 	if measure.is_empty():
 		return null
 	var mount := Node3D.new()
@@ -102,13 +102,14 @@ static func apply(body: Node3D, parts: Dictionary) -> Node3D:
 	return mount
 
 
-static func _measure(body: Node3D) -> Dictionary:
+static func _measure(body: Node3D, local_space: bool) -> Dictionary:
 	var pts: Array[Vector3] = []
+	var origin := body.global_transform.affine_inverse() if local_space else Transform3D.IDENTITY
 	for mesh in _meshes(body):
 		var arrays: Array = mesh.mesh.surface_get_arrays(0)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		for vertex in vertices:
-			pts.append(mesh.global_transform * vertex)
+			pts.append(origin * mesh.global_transform * vertex)
 	if pts.is_empty():
 		return {}
 	var crown := 0.0

@@ -103,6 +103,7 @@ var _bob_velocity := Vector3.ZERO
 var _focus_pose := Transform3D.IDENTITY
 var _projected_fov := 0.0
 var _projections: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
+var _avatar_skin: StandardMaterial3D
 var _flashlight: SpotLight3D
 var _flashlight_led: MeshInstance3D
 var _flashlight_shadows := false
@@ -143,6 +144,7 @@ func equip(item_id: StringName) -> bool:
 	_model = MODELS[item_id].instantiate()
 	_mount.add_child(_model)
 	_apply_sleeves()
+	_apply_avatar_skin()
 	if _item == &"potato_chips":
 		# Every packet is a new instance: it starts sealed even if the previous
 		# one was already open.
@@ -735,6 +737,26 @@ func _apply_sleeves() -> void:
 	for sleeve_name in ["left_sleeve", "right_sleeve"]:
 		var sleeve := _model.find_child(sleeve_name, true, false) as MeshInstance3D
 		sleeve.visible = long_sleeves
+
+
+func set_avatar_appearance(tone: Color, sleeves: bool) -> void:
+	if _avatar_skin == null:
+		_avatar_skin = StandardMaterial3D.new()
+		_avatar_skin.roughness = 0.8
+		_with_projection(_avatar_skin)
+	_avatar_skin.albedo_color = tone
+	long_sleeves = sleeves
+	_apply_avatar_skin()
+
+
+func _apply_avatar_skin() -> void:
+	if _avatar_skin == null or not is_instance_valid(_model):
+		return
+	_avatar_skin.fov_override = _camera.fov
+	for side in ["left", "right"]:
+		var arm := _model.find_child(side + "_forearm", true, false) as MeshInstance3D
+		if arm != null:
+			arm.material_override = _avatar_skin
 
 
 func _apply_bag_state() -> void:

@@ -24,6 +24,7 @@ extends Node3D
 const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
 ## Dressing of the modular rigs, shared with the character creator.
 const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfit.gd")
+var _avatar_factory: Script
 
 ## Model ids the sets use (set_model_library ignores any other id).
 const MODEL_IDS: PackedStringArray = [
@@ -262,6 +263,10 @@ func set_model_library(models: Dictionary) -> void:
 		if (_model_ids().has(id) or RIG_IDS.has(id)) and models[key] is PackedScene:
 			_models[id] = models[key]
 	_drop_hidden_sets()
+
+
+func set_avatar_factory(factory: Script) -> void:
+	_avatar_factory = factory
 
 
 ## The protagonist's outfit on the modular rig: sex ("male"/"female"), top,
@@ -1599,7 +1604,19 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 	var outfit := get_outfit(id)
 	var rig_id := "rig_" + String(outfit.get("sex", "")) if not outfit.is_empty() else ""
 	var holder: Node3D
-	if _models.has(rig_id):
+	if id == "protagonist" and _avatar_factory != null and outfit.get("mannequin", false):
+		holder = _node(_into, pos, Vector3(0, rot_y, 0))
+		holder.name = id.to_pascal_case()
+		holder.set_meta(&"model_id", id)
+		var mannequin: Node3D = _avatar_factory.new()
+		mannequin.name = "Model"
+		holder.add_child(mannequin)
+		mannequin.build(_avatar_factory.normalize(outfit))
+		look["skin"] = _skin_color(int(outfit.get("skin", 3)))
+		look["glasses"] = int(outfit.get("glasses", 0)) > 0
+		look["outfit"] = outfit
+		(_d["models"] as Array).append(id)
+	elif _models.has(rig_id):
 		holder = _spawn_scene(_models[rig_id], id, pos, rot_y, null, false)
 		_dress(holder, outfit)
 		look["skin"] = _skin_color(int(outfit.get("skin", 3)))
