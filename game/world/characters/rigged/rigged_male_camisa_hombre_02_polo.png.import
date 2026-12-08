@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfr4f8g3usw3r"
-path="res://.godot/imported/rigged_male_camisa_hombre_02_polo.png-d4bdf3f0fdaf86f16d4b3287818a50bc.ctex"
+path.s3tc="res://.godot/imported/rigged_male_camisa_hombre_02_polo.png-d4bdf3f0fdaf86f16d4b3287818a50bc.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a31f014788f70f606ceda55db1f64ed7"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://game/world/characters/rigged/rigged_male_camisa_hombre_02_polo.png"
-dest_files=["res://.godot/imported/rigged_male_camisa_hombre_02_polo.png-d4bdf3f0fdaf86f16d4b3287818a50bc.ctex"]
+dest_files=["res://.godot/imported/rigged_male_camisa_hombre_02_polo.png-d4bdf3f0fdaf86f16d4b3287818a50bc.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

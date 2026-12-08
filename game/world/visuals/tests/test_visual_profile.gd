@@ -17,8 +17,12 @@ var _failures: Array[String] = []
 
 func _initialize() -> void:
 	_check_profile()
-	_check_street()
-	_check_singleton.call_deferred()
+	_run_remaining.call_deferred()
+
+
+func _run_remaining() -> void:
+	await _check_street()
+	await _check_singleton()
 
 
 func _check_profile() -> void:
@@ -102,6 +106,18 @@ func _check_street() -> void:
 		_assert(halos.multimesh != null and halos.multimesh.instance_count == 6,
 			"one MultiMesh holds six lamp halos")
 		_assert(halos.material_override is ShaderMaterial, "the halos share one additive shader")
+	var lamp_lights := street.get_node_or_null("StreetProps/LampLights") as Node3D
+	_assert(lamp_lights != null, "the street mounts real lights under the lamp heads")
+	if lamp_lights != null:
+		root.add_child(street)
+		await process_frame
+		var omnis: Array[Node] = lamp_lights.find_children("*", "OmniLight3D", false, false)
+		_assert(omnis.size() == 6, "each of the six lamp heads gets an OmniLight3D")
+		for light in omnis:
+			var omni := light as OmniLight3D
+			_assert(omni != null and omni.light_energy > 0.0, "street lamp lights stay lit")
+			_assert(omni != null and not omni.shadow_enabled, "street lamp lights stay shadowless")
+		street.get_parent().remove_child(street)
 	street.free()
 
 

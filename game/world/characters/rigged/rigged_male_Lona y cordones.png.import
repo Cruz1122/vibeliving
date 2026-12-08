@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://hqynctbvcdne"
-path="res://.godot/imported/rigged_male_Lona y cordones.png-d914f5734f37e5645d01aeb34d872434.ctex"
+path.s3tc="res://.godot/imported/rigged_male_Lona y cordones.png-d914f5734f37e5645d01aeb34d872434.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "bd83f93ad0e300d5f5d3760ca4128601"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://game/world/characters/rigged/rigged_male_Lona y cordones.png"
-dest_files=["res://.godot/imported/rigged_male_Lona y cordones.png-d914f5734f37e5645d01aeb34d872434.ctex"]
+dest_files=["res://.godot/imported/rigged_male_Lona y cordones.png-d914f5734f37e5645d01aeb34d872434.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

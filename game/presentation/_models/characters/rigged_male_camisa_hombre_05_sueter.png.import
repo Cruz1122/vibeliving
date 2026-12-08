@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7xmr82ebw1ct"
-path="res://.godot/imported/rigged_male_camisa_hombre_05_sueter.png-e5fe4b6994a19b40acb381f5182cf3e9.ctex"
+path.s3tc="res://.godot/imported/rigged_male_camisa_hombre_05_sueter.png-e5fe4b6994a19b40acb381f5182cf3e9.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f4f793a4aa471c010b85f28e1156f81a"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://game/presentation/_models/characters/rigged_male_camisa_hombre_05_sueter.png"
-dest_files=["res://.godot/imported/rigged_male_camisa_hombre_05_sueter.png-e5fe4b6994a19b40acb381f5182cf3e9.ctex"]
+dest_files=["res://.godot/imported/rigged_male_camisa_hombre_05_sueter.png-e5fe4b6994a19b40acb381f5182cf3e9.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

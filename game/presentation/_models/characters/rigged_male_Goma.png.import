@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ctlipwsxapuwc"
-path="res://.godot/imported/rigged_male_Goma.png-a99b334c138f8237dffca1fd22b6e615.ctex"
+path.s3tc="res://.godot/imported/rigged_male_Goma.png-a99b334c138f8237dffca1fd22b6e615.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9989d9d8c81f71186d20de650d4fad04"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://game/presentation/_models/characters/rigged_male_Goma.png"
-dest_files=["res://.godot/imported/rigged_male_Goma.png-a99b334c138f8237dffca1fd22b6e615.ctex"]
+dest_files=["res://.godot/imported/rigged_male_Goma.png-a99b334c138f8237dffca1fd22b6e615.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
