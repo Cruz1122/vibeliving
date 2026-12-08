@@ -115,6 +115,10 @@ var _reticle_focus_text: String = ""
 var _item_wheel: Control
 var _doze: float = 0.0
 var _band_active: bool = false
+var _panels_shown: bool = true
+var _quick_access_shown: bool = true
+var _psychosis: bool = false
+var _psychosis_lift: float = 0.0   # 0-1: how far psychosis holds the eyelids open
 
 
 func _init() -> void:
@@ -235,10 +239,22 @@ func get_sleep_extreme_strength() -> float:
 	return _sleep_extreme
 
 
-## True while the stress bar shows a value at or above style.stress_zone_penalty_start,
-## where the vibecoding zone shrinks (#179): its tick is lit.
+## R1, from WellbeingCycle psychosis_started / psychosis_ended (state modifiers §5):
+## while psychosis is on the eyelids lift and stay open, so the hallucinations at the
+## edge of the view are seen. The blue tint, the vignette and the doze timer stay.
+## The HUD never infers psychosis from the bars, because the domain owns the trigger.
+func set_psychosis_active(active: bool) -> void:
+	_psychosis = active
+
+
+func is_psychosis_active() -> bool:
+	return _psychosis
+
+
+## True while stress is at or above style.stress_zone_penalty_start, where the
+## vibecoding zone shrinks (#179). The bar draws no tick for it.
 func is_stress_zone_marked() -> bool:
-	return _rows[STRESS_ID].is_marker_reached()
+	return get_bar_value(STRESS_ID) >= style.stress_zone_penalty_start - 0.0001
 
 
 ## Current strength (0-1) of the brief dopamine flash at 100 % (#179).
@@ -505,11 +521,22 @@ func get_selected_quick_slot() -> StringName:
 ## Shows or hides the quick access. While hidden it also ignores the wheel and the keys.
 ## Hide it while El Aserrador uses the bottom strip of the screen.
 func set_quick_access_visible(shown: bool) -> void:
-	_quick().visible = shown
+	_quick_access_shown = shown
+	_quick().visible = shown and _panels_shown
 
 
 func is_quick_access_visible() -> bool:
 	return _quick().visible
+
+
+## Shows or hides the HUD panels (bars and hour, balance, quick access) while the
+## full-screen well-being effects keep showing. R1 hides the panels around the held
+## physical phone, where a tired protagonist still has to see tired.
+func set_panels_visible(shown: bool) -> void:
+	_panels_shown = shown
+	$Margin.visible = shown
+	$BalancePill.visible = shown
+	_quick().visible = shown and _quick_access_shown
 
 
 ## Lets the wheel and the keys 1-5 reach the quick access. Turn it off while the phone or
@@ -881,6 +908,8 @@ func _process_sleep(delta: float) -> void:
 		_doze = move_toward(_doze, 0.0, delta * 0.5)
 	if not style.reduce_motion:
 		eyelid = maxf(eyelid, style.sleep_doze_eyelid * smoothstep(0.0, 1.0, _doze))
+	_psychosis_lift = move_toward(_psychosis_lift, 1.0 if _psychosis else 0.0, delta * style.sleep_fade_speed)
+	eyelid *= 1.0 - _psychosis_lift
 	var material := _sleep_tint.material as ShaderMaterial
 	material.set_shader_parameter(&"strength", _sleep_strength)
 	material.set_shader_parameter(&"eyelid", eyelid)
@@ -962,7 +991,6 @@ func _apply_style() -> void:
 	_sparkles.color_initial_ramp = _make_sparkle_palette(style.rumination_sparkle_colors)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)
-	_rows[STRESS_ID].set_marker(style.stress_zone_penalty_start)
 	for bar_id in DANGER_IDS:
 		_refresh_level(bar_id)  # the alert level comes from the style
 	_balance().apply_style(style)

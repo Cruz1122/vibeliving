@@ -66,13 +66,14 @@ func _clip(times: Array, offsets: Array) -> Animation:
 
 
 func _build_box() -> void:
-	_box(Vector3(0.269, 0.182, 0.188), Vector3.ZERO, Color("a46f42"))
-	_box(Vector3(0.272, 0.004, 0.188), Vector3(0, 0.089, 0), Color("c39661"))
-	_box(Vector3(0.047, 0.006, 0.19), Vector3(0, 0.092, 0), Color("dec58d"))
-	_box(Vector3(0.047, 0.046, 0.004), Vector3(0, 0.071, 0.095), Color("dec58d"))
-	_box(Vector3(0.082, 0.047, 0.003), Vector3(0.058, 0.014, 0.095), Color("eee4ca"))
+	# Stack the body, lid and tape without coincident exterior faces.
+	_box(Vector3(0.269, 0.178, 0.188), Vector3(0, -0.002, 0), Color("a46f42"))
+	_box(Vector3(0.272, 0.004, 0.190), Vector3(0, 0.089, 0), Color("c39661"))
+	_box(Vector3(0.047, 0.002, 0.190), Vector3(0, 0.092, 0), Color("dec58d"))
+	_box(Vector3(0.047, 0.045, 0.003), Vector3(0, 0.0695, 0.0955), Color("dec58d"))
+	_box(Vector3(0.082, 0.047, 0.003), Vector3(0.067, 0.014, 0.095), Color("eee4ca"))
 	for k in 5:
-		_box(Vector3(0.003 if k % 2 else 0.005, 0.018, 0.0015), Vector3(0.041 + k * 0.008, 0.011, 0.097), Color("5e493d"))
+		_box(Vector3(0.003 if k % 2 else 0.005, 0.018, 0.0015), Vector3(0.051 + k * 0.008, 0.011, 0.097), Color("5e493d"))
 
 
 func _build_controller() -> void:

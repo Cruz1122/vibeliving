@@ -5,17 +5,12 @@ extends RefCounted
 ## this id -> PackedScene Dictionary and injects it with set_model_library().
 ## Without it the cinematics fall back to primitive block figures.
 ##
-## People: the two modular rigged characters (Rig_Humano, 20 bones, Caminar /
-## Reposo / Sentarse) with every outfit inside; each cinematic dresses its cast
-## (see game/presentation/cinematics/README.md, "Personajes modulares con esqueleto").
+## The cast uses the shared mannequins and their modular wardrobe.
 ## Ids follow the cinematics' get_model_ids(); unknown ids are ignored there.
 
-const RIGGED := "res://game/world/characters/rigged/"
 const PLAYTEST := "res://game/world/environment/playtest_assets/"
 
 const PATHS: Dictionary[String, String] = {
-	"rig_male": RIGGED + "rigged_male.glb",
-	"rig_female": RIGGED + "rigged_female.glb",
 	"computer_desk": PLAYTEST + "computer_desk.glb",
 	"office_chair": PLAYTEST + "office_chair.glb",
 	"gaming_chair": PLAYTEST + "gaming_chair.glb",
@@ -50,7 +45,7 @@ const PATHS: Dictionary[String, String] = {
 ## The models, id -> PackedScene. `only` (e.g. a cinematic's get_model_ids())
 ## limits the catalog to those ids, so only what the scene uses is loaded.
 static func build(only: PackedStringArray = PackedStringArray()) -> Dictionary:
-	var out := {}
+	var out := MannequinCast.scenes(only)
 	for id: String in PATHS:
 		if not only.is_empty() and not only.has(id):
 			continue

@@ -15,7 +15,8 @@ const WALL_DECOR: Array[StringName] = [
 ## sit on the mueble de TV, a desk or a display table.
 const SURFACE_ITEMS: Array[StringName] = [
 	&"decoracion_lampara", &"decoracion_planta", &"decoracion_escultura",
-	&"televisor", &"monitor", &"wastestation", &"computer_basic_laptop",
+	&"televisor", &"monitor", &"wastestation", &"computer_basic_laptop", &"computer_desktop",
+	&"computer_workstation", &"computer_high_end_tower",
 ]
 const SCREEN_PRODUCTS: Array[StringName] = [&"televisor", &"monitor"]
 const SCREEN_STAND_PREFIXES: Array[String] = ["ScreenStand", "Base del soporte", "Cuello del soporte"]
@@ -165,7 +166,13 @@ func _is_clear(bounds: AABB) -> bool:
 	query.shape = _box
 	query.transform = Transform3D(preview.global_basis, preview.to_global(bounds.get_center()))
 	query.collision_mask = 1
-	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+	var space := get_world_3d().direct_space_state
+	if not space.intersect_shape(query, 1).is_empty():
+		return false
+	query.collision_mask = preload("res://game/world/environment/model_playtest_door.gd").PLACEMENT_LAYER
+	query.collide_with_bodies = false
+	query.collide_with_areas = true
+	return space.intersect_shape(query, 1).is_empty()
 
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:

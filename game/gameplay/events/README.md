@@ -20,8 +20,17 @@ No power-cut event exists, by design (CON-026).
 | `requirements_change` | 1 game day | One active project carries a temporary quality modifier (`quality_delta`). |
 | `connectivity` | 1 game hour | Crews and ScrollTok do not answer. |
 
+Each definition also carries `start_stress_delta`, the stress its start adds on
+the GDD 0-100 scale: `ai_outage` +5, `requirements_change` +5, `connectivity`
++3, `employee_absence` 0
+([19_state_modifiers.md](../../../docs/design/requirements/19_state_modifiers.md)).
+
 The config also holds `first_day` (4), `freelancer_chance` (0.15) and
-`later_chance` (0.20). Every value is provisional pending R5 sign-off. A config
+`later_chance` (0.20). It also stores the bar deltas of other session moments,
+which `SessionFlow` applies and these rules never read:
+`crews_banner_stress_delta` (+10 per Crews banner while notifications are on),
+`deadline_warning_stress_delta` (+20 once per contract per warning),
+`meeting_perfect_dopamine_delta` (+5) and `meeting_failed_stress_delta` (+5). Every value is provisional pending R5 sign-off. A config
 is valid only with exactly the four canonical ids, one definition each, a
 duration of the right kind and the effect values the event needs.
 
@@ -50,6 +59,7 @@ UnexpectedEvents.new(
 | `get_remaining_hours(event_id) -> int` | hours | 0 when inactive or day-based. |
 | `get_remaining_days(event_id) -> int` | days | 0 when inactive or hour-based. |
 | `get_event_detail(event_id) -> String` | text | The absent employee's name, else `""`. |
+| `get_start_stress(event_id) -> float` | normalized stress | `start_stress_delta / 100` while active, else 0. Read it on `event_started`; a load restores events without that signal, so stress is never charged twice. |
 | `trigger_event(event_id) -> bool` | started | Test build and `CON-026` acceptance: bypasses the day and the roll. It still needs the event's target. |
 | `is_ai_outage_active() -> bool` | | |
 | `get_station_work_factor(station_id) -> float` | factor | The station's tool factor, or the contingency factor during the outage. |
@@ -109,7 +119,8 @@ var events := UnexpectedEvents.new(
 session.clock.day_changed.connect(events.advance_day)
 session.clock.hour_changed.connect(events.advance_hour)
 events.event_started.connect(func(id: StringName) -> void:
-	hud.show_event_started(id, events.get_event_detail(id)))
+	hud.show_event_started(id, events.get_event_detail(id))
+	vitals.adjust_bar_value(&"stress", events.get_start_stress(id)))
 events.event_ended.connect(hud.show_event_ended)
 ```
 

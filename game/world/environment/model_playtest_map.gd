@@ -89,6 +89,9 @@ const FURNITURE := {
 	&"mesa_reuniones": ["oval_conference_table", 0.0],
 	&"escritorio": ["computer_desk", 1.25],
 	&"computer_basic_laptop": ["laptop", 0.36],
+	&"computer_desktop": ["laptop_tier2", 0.38],
+	&"computer_workstation": ["laptop_tier3", 0.40],
+	&"computer_high_end_tower": ["laptop_tier4_behemoth", 0.44],
 	&"silla": ["office_chair", 0.69],
 	&"silla_gaming": ["gaming_chair", 0.69],
 	&"cama_individual": ["single_bed", 1.09],
@@ -567,6 +570,10 @@ func _home() -> void:
 	$Spawn.global_transform = house.global_transform * Transform3D(Basis(Vector3.UP, 0.19), Vector3(1.0, 0.21, 0.62))
 
 
+const STARTER_SOFA_POSITION := Vector3(-0.30, 0.115, 1.08)
+const LEGACY_STARTER_SOFA_POSITION := Vector3(-0.18, 0.115, 1.50)
+
+
 func starting_furniture() -> Array[Dictionary]:
 	const FLOOR := 0.115
 	const DESK_TOP := FLOOR + 0.760
@@ -583,7 +590,7 @@ func starting_furniture() -> Array[Dictionary]:
 		[&"mueble_tv", Vector3(0, FLOOR, -2.39), 0.0],
 		[&"televisor", Vector3(0, 1.32, -2.64), 0.0, true],
 		[&"wastestation", Vector3(0.27, TV_STAND_TOP, -2.39), 0.0],
-		[&"sofa_tres_puestos", Vector3(-0.18, FLOOR, 1.50), PI],
+		[&"sofa_tres_puestos", STARTER_SOFA_POSITION, PI],
 		[&"mesa_centro", Vector3(-0.18, FLOOR, -0.26), 0.0],
 		[&"decoracion_lampara", Vector3(0.08, COFFEE_TOP, -0.26), 0.0],
 		[&"decoracion_planta", Vector3(-0.44, COFFEE_TOP, -0.26), 0.0],
@@ -594,6 +601,15 @@ func starting_furniture() -> Array[Dictionary]:
 		layout.append({"product": entry[0], "wall": entry.size() == 4,
 			"pose": house.global_transform * Transform3D(Basis(Vector3.UP, entry[2]), entry[1])})
 	return layout
+
+
+func resolve_saved_furniture_pose(product: StringName, pose: Transform3D) -> Transform3D:
+	if product == &"sofa_tres_puestos":
+		var house := $House as Node3D
+		var old_pose := house.global_transform * Transform3D(Basis(Vector3.UP, PI), LEGACY_STARTER_SOFA_POSITION)
+		if pose.is_equal_approx(old_pose):
+			pose.origin = house.to_global(STARTER_SOFA_POSITION)
+	return pose
 
 
 func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
@@ -993,6 +1009,141 @@ func _align_office_gameplay(office: Node3D, enterprise: bool) -> void:
 				node.shape = room_shape
 
 
+func office_entrance(stage: StringName) -> Node3D:
+	if stage == &"startup":
+		return $StartupOffice/two_story_house/EntranceDoor
+	return $EnterpriseOffice/three_story_luxury_building/EntranceDoor
+
+
+func office_room_at(point: Vector3) -> StringName:
+	for rooms: Node3D in [$StartupOffice/Rooms, $EnterpriseOffice/Rooms]:
+		for room in rooms.get_children():
+			var volume := room.get_node(^"Volume") as CollisionShape3D
+			var half := (volume.shape as BoxShape3D).size * 0.5
+			if AABB(-half, half * 2.0).has_point(volume.to_local(point)):
+				return room.room_id
+	return &""
+
+
+func office_staff_route(room: StringName, chair: Vector3, facing: Vector3) -> PackedVector3Array:
+	var enterprise := String(room).begins_with("enterprise_")
+	var office: Node3D = $EnterpriseOffice if enterprise else $StartupOffice
+	var floor_number := String(room).get_slice("_", 1).trim_prefix("f").to_int()
+	var levels := [0.115, 3.50, 6.58] if enterprise else [0.115, 3.17]
+	var landings := [1.8075, 5.04] if enterprise else [1.6425]
+	var front := 4.53 if enterprise else 3.45
+	var lower_x := -4.385 if enterprise else -3.01
+	var upper_x := -2.855 if enterprise else -1.48
+	var landing_z := -2.23 if enterprise else -1.65
+	var flight_north := -1.65 if enterprise else -1.05
+	var flight_south := 1.23 if enterprise else 1.83
+	var route := PackedVector3Array()
+	var side := facing.cross(Vector3.UP) * 0.62
+	var first := chair + side
+	if not _office_staff_clear(chair, first):
+		first = chair - side
+	route.append(first)
+	for level in range(floor_number, 0, -1):
+		var upper := office.to_global(Vector3(upper_x, levels[level], flight_south + 0.28))
+		if not _append_office_walk(route, upper, office, front):
+			return PackedVector3Array()
+		for point in [
+			Vector3(upper_x, levels[level], flight_south),
+			Vector3(upper_x, landings[level - 1], flight_north),
+			Vector3(upper_x, landings[level - 1], landing_z),
+			Vector3(lower_x, landings[level - 1], landing_z),
+			Vector3(lower_x, landings[level - 1], flight_north),
+			Vector3(lower_x, levels[level - 1], flight_south),
+			Vector3(lower_x, levels[level - 1], flight_south + 0.28),
+		]:
+			route.append(office.to_global(point))
+	if not _append_office_walk(route, office.to_global(Vector3(0, levels[0], front - 0.85)), office, front):
+		return PackedVector3Array()
+	route.append(office.to_global(Vector3(0, levels[0], front + 0.25)))
+	var apron := office.to_global(Vector3(0, levels[0], front + 1.20))
+	var direction := office.global_basis.z.normalized()
+	route.append(_office_staff_ground(apron))
+	# Leave the lot along the same exit and continue past the roundabout.
+	var lane := direction.cross(Vector3.UP)
+	for index in range(1, 9):
+		var at := apron + direction * minf(float(index) * 1.1, 4.0) + lane * maxf(float(index - 3), 0.0) * 3.4
+		route.append(_office_staff_ground(at))
+	return route
+
+
+func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Node3D, front: float) -> bool:
+	var start := route[route.size() - 1]
+	if _office_staff_clear(start, target) and _office_staff_has_floor(start, target):
+		route.append(target)
+		return true
+	var graph := AStar3D.new()
+	graph.add_point(0, start)
+	graph.add_point(1, target)
+	var grid := {}
+	var step := 0.52
+	var width := 5.0 if front > 4.0 else 3.4
+	var y := office.to_local(target).y
+	for row in range(-ceili(front / step), ceili(front / step)):
+		for column in range(-ceili(width / step), ceili(width / step)):
+			var local := Vector3(column * step, y, row * step)
+			if absf(local.x) > width or absf(local.z) > front - 0.25:
+				continue
+			var point := office.to_global(local)
+			var floor_at := _office_staff_ground(point)
+			if absf(floor_at.y - point.y) > 0.08:
+				continue
+			var cell := Vector2i(column, row)
+			var id := graph.get_available_point_id()
+			graph.add_point(id, point)
+			grid[cell] = id
+			for previous in [cell + Vector2i.LEFT, cell + Vector2i.UP]:
+				if grid.has(previous) and _office_staff_clear(point, graph.get_point_position(grid[previous])):
+					graph.connect_points(id, grid[previous])
+			for end in [0, 1]:
+				var endpoint := graph.get_point_position(end)
+				if point.distance_squared_to(endpoint) < 0.90 and _office_staff_clear(point, endpoint):
+					graph.connect_points(id, end)
+	var path := graph.get_point_path(0, 1)
+	if path.is_empty():
+		return false
+	route.append_array(path.slice(1))
+	return true
+
+
+func _office_staff_clear(from: Vector3, to: Vector3) -> bool:
+	if from.is_equal_approx(to):
+		return true
+	var raised := Vector3.UP * 0.65
+	var query := PhysicsRayQueryParameters3D.create(from + raised, to + raised, 1)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _office_staff_has_floor(from: Vector3, to: Vector3) -> bool:
+	var samples := ceili(from.distance_to(to) / 0.45)
+	for index in range(1, samples):
+		var point := from.lerp(to, float(index) / samples)
+		var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.14, point - Vector3.UP * 0.15, 1)
+		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			return false
+	return true
+
+
+func _office_staff_ground(point: Vector3) -> Vector3:
+	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 1.6, point - Vector3.UP * 2.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.position if not hit.is_empty() else point
+
+
+func staff_passage_doors(position: Vector3, room: StringName) -> bool:
+	var stage := StringName(String(room).get_slice("_", 0))
+	var office: Node3D = $EnterpriseOffice if stage == &"enterprise" else $StartupOffice
+	var front := 4.53 if stage == &"enterprise" else 3.45
+	var local := office.to_local(position)
+	if absf(local.x) > 0.9 or local.y > 0.9 or absf(local.z - front) > 1.25:
+		return false
+	return not office_entrance(stage).open_for_staff()
+
+
 func _parking(roundabout: Node3D) -> void:
 	var lot := _model(self, "parking_lot", Vector3(32.4, LAWN_HEIGHT, 19.7), 9.8, PI)
 	var entrance := lot.find_child("Entrada ensanchada*", true, false) as MeshInstance3D
@@ -1093,7 +1244,8 @@ func _stock_ntronix(interior: Node3D) -> void:
 	# shown or sold in the playtest showroom.
 	var rows := [
 		[Vector3(-3.95, 0, 1.34), true, [
-			[&"celular_nivel_2", "phone_tier2", 0.15], [&"celular_nivel_3", "phone_tier3", 0.15]]],
+			[&"", "phone_tier1", 0.15], [&"celular_nivel_2", "phone_tier2", 0.15],
+			[&"celular_nivel_3", "phone_tier3", 0.15]]],
 		[Vector3(-3.95, 0, -0.66), true, [
 			[&"vaper_nivel_1", "vape_tier1", 0.10], [&"vaper_nivel_2", "vape_tier2", 0.10],
 			[&"vaper_nivel_3", "vape_tier3", 0.10]]],
@@ -1115,9 +1267,19 @@ func _stock_ntronix(interior: Node3D) -> void:
 			if String(item[1]).begins_with("laptop"):
 				var animated := LaptopRgb.prepare(sample, item[0])
 				LaptopRgb.attach_driver(sample, animated, index * 0.18)
-			_display_product(sample, &"ntronix", item[0])
 			if item[1].begins_with("phone_"):
 				sample.rotation.y = PI - 0.22
+			if item[0] != &"":
+				_display_product(sample, &"ntronix", item[0])
+			else:
+				var label := Label3D.new()
+				label.text = "Celular básico\nIncluido"
+				label.font_size = 20
+				label.pixel_size = 0.0025
+				label.outline_size = 8
+				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				interior.add_child(label)
+				label.position = location + Vector3(0, _bounds(sample).end.y + 0.075, 0.12)
 	var waste_table := _fixture(interior, "display_table", Vector3(-0.85, 0, -2.85), 2.28, 0.0, false)
 	var waste_sample := make_furniture(interior, &"wastestation",
 		Vector3(-0.85, _bounds(waste_table).end.y, -2.73))
@@ -1543,7 +1705,7 @@ func _nt_showroom(parent: Node3D) -> void:
 		_display_furniture(parent, entry[1], Vector3(entry[2], NT_UPPER_Y + 1.5, -4.92), 0.0)
 	# The shower is 2.32 m wide; it sits fully on the deck so the wider stair
 	# mouth at x=2.5 stays clean instead of running under the sample.
-	var shower := make_furniture(parent, &"ducha", Vector3(1.30, NT_UPPER_Y, -3.6))
+	var shower := make_furniture(parent, &"ducha", Vector3(0.80, NT_UPPER_Y, -3.6))
 	_activate_bathroom(shower)
 	_display_product(shower, &"ntronix", &"ducha")
 	# Living room, left front.
@@ -1747,7 +1909,7 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 			_target(model, console_bounds.grow(0.18), &"wastestation", "Jugar en la Waste Station", Vector3.ZERO)
 		elif product in SCREEN_PRODUCTS:
 			_attach_screen_target(model)
-		elif product == &"computer_basic_laptop":
+		elif product in [&"computer_basic_laptop", &"computer_desktop", &"computer_workstation", &"computer_high_end_tower"]:
 			_target(model, _bounds(model), &"computer", "Usar computador", Vector3(0.22, 0.20, 0.22))
 	return model
 
@@ -1759,12 +1921,13 @@ func _add_seats(model: Node3D, product: StringName, showroom := false) -> void:
 	var native_width := {&"silla": 0.688, &"silla_gaming": 0.688,
 		&"sofa_un_puesto": 0.98, &"sofa_tres_puestos": 2.26}
 	var fit := bounds.size.x / float(native_width.get(product, bounds.size.x))
-	var cushion_target := product == &"pouf" and not showroom
 	var swivel: Node3D = null
 	if product in [&"silla", &"silla_gaming"]:
 		swivel = _add_chair_swivel(model)
 	var yaw := model.global_rotation.y + PI
-	for seat: Array in SEATS[product]:
+	var seats: Array = SEATS[product]
+	for index in seats.size():
+		var seat: Array = seats[index]
 		var x := bounds.get_center().x + float(seat[0]) * fit
 		var z := bounds.get_center().z + float(seat[1])
 		var target := WorldInteractable.new()
@@ -1777,16 +1940,23 @@ func _add_seats(model: Node3D, product: StringName, showroom := false) -> void:
 		target.set_meta(&"seat_eye", bounds.end.y + 0.68 if product == &"pouf" else float(seat[2]))
 		if swivel != null:
 			target.set_meta(&"seat_swivel", swivel)
-		# A placed pouf can be reached by aiming at its cushion from any side.
-		# Showroom seats keep the front target so the purchase hitbox stays accessible.
+		var volume := bounds.grow(0.06)
+		# Split the whole sofa into columns so its sides and back still pick a seat.
+		if index > 0:
+			var left := x - (float(seat[0]) - float(seats[index - 1][0])) * fit * 0.5
+			volume.size.x = volume.end.x - left
+			volume.position.x = left
+		if index < seats.size() - 1:
+			var right := x + (float(seats[index + 1][0]) - float(seat[0])) * fit * 0.5
+			volume.size.x = right - volume.position.x
 		var shape := BoxShape3D.new()
-		shape.size = bounds.grow(0.06).size if cushion_target else Vector3(0.62, 0.68, 0.18)
+		shape.size = Vector3(0.62, 0.68, 0.18) if showroom else volume.size
 		var hitbox := CollisionShape3D.new()
 		hitbox.shape = shape
-		hitbox.position = bounds.get_center() if cushion_target else Vector3(
+		hitbox.position = Vector3(
 			x,
 			clampf(bounds.size.y * 0.55 + 0.16, 0.45, 1.05),
-			bounds.end.z + 0.10)
+			bounds.end.z + 0.10) if showroom else volume.get_center()
 		target.add_child(hitbox)
 		model.add_child(target)
 
@@ -1813,23 +1983,16 @@ func _add_sleep_target(model: Node3D, product: StringName) -> void:
 	if not product in BED_PRODUCTS:
 		return
 	var bounds := _bounds(model)
-	# A thin plate above the mattress: unlike a volume around the whole bed, it
-	# stays outside the solid body, so the interaction ray from a player close
-	# to the bed always hits the target before the furniture collider.
-	var volume := AABB(
-		Vector3(bounds.position.x + 0.15, bounds.end.y + 0.06, bounds.position.z + 0.15),
-		Vector3(bounds.size.x - 0.30, 0.36, bounds.size.z - 0.30))
-	var target := _target(model, volume, &"bed", "Dormir", Vector3.ZERO)
+	var target := _target(model, bounds.grow(0.06), &"bed", "Dormir", Vector3.ZERO)
 	target.interaction_kind = &"sleep"
-	var mattress_top := bounds.end.y - 0.25
-	var mattress := model.find_child("Colchón*", true, false) as MeshInstance3D
-	if mattress != null:
-		var mattress_bounds := model.global_transform.affine_inverse() \
-			* mattress.global_transform * mattress.get_aabb()
-		mattress_top = mattress_bounds.end.y
-	target.set_meta(&"sleep_pose", Transform3D(Basis(Vector3.UP, model.global_rotation.y),
-		model.to_global(Vector3(bounds.get_center().x, mattress_top + 0.06, bounds.get_center().z))))
-	target.set_meta(&"sleep_eye", 0.34)
+	var head := Vector3(bounds.get_center().x, bounds.end.y - 0.21, bounds.position.z + 0.35)
+	var pillow := model.find_child("Almohada", true, false) as MeshInstance3D
+	if pillow != null:
+		var rest := model.global_transform.affine_inverse() * pillow.global_transform * pillow.get_aabb()
+		head = Vector3(rest.get_center().x, rest.end.y, rest.get_center().z)
+	target.set_meta(&"sleep_pose", Transform3D(Basis(Vector3.UP, model.global_rotation.y + PI),
+		model.to_global(head)))
+	target.set_meta(&"sleep_eye", 0.14)
 
 
 func _attach_screen_target(model: Node3D) -> void:
@@ -2025,17 +2188,24 @@ func _showcase() -> void:
 		for seat in 4:
 			var chair := make_furniture(furniture, &"silla", Vector3(1.2 + (seat - 1.5) * 0.82, 0, 2.2 + side))
 			chair.rotation.y = PI if side > 0.0 else 0.0
-	_model(furniture, "female_character", Vector3(-1.0, 0, 2.2))
-	_model(furniture, "male_character", Vector3(-2.0, 0, 2.2))
+	for entry in [["female", -1.0], ["male", -2.0]]:
+		var mannequin := Mannequin.new()
+		furniture.add_child(mannequin)
+		mannequin.position = Vector3(entry[1], 0, 2.2)
+		mannequin.build(Mannequin.normalize({"sex": entry[0]}))
 	_model(furniture, "robot_workflow_poster", Vector3(-1.0, 0.3, 3.5), FURNITURE[&"decoracion_cuadro"][1])
 	_model(furniture, "saltman_vs_husk_poster", Vector3(-2.0, 0.3, 3.5), FURNITURE[&"decoracion_poster_saltman"][1])
 
 
 func _wardrobe() -> void:
-	var files: Variant = JSON.parse_string(FileAccess.get_file_as_string(ASSETS + "wardrobe/models.json"))
-	if not files is Array or files.is_empty():
+	for sex in ["male", "female"]:
+		for clothing: String in Mannequin.SLOTS:
+			for id: int in Mannequin.options(sex, clothing):
+				var path := Mannequin.wardrobe_path(sex, clothing, id)
+				if not path.is_empty() and not _wardrobe_names.has(path) and ResourceLoader.exists(path):
+					_wardrobe_names.append(path)
+	if _wardrobe_names.is_empty():
 		return
-	_wardrobe_names = PackedStringArray(files)
 	var stand := Node3D.new()
 	stand.name = "WardrobeDisplay"
 	stand.position = Vector3(-25, 0.22, 36)
@@ -2067,9 +2237,13 @@ func cycle_wardrobe(step: int) -> void:
 	var first := _wardrobe_page * WARDROBE_PAGE_SIZE
 	for index in range(first, mini(first + WARDROBE_PAGE_SIZE, _wardrobe_names.size())):
 		var slot := index - first
-		var name := _wardrobe_names[index].get_basename()
+		var path := _wardrobe_names[index]
+		var name := path.get_file().get_basename()
 		var position_on_stand := Vector3((slot % 4 - 1.5) * 1.25, _wardrobe_surface_y, 1.7 if slot >= 4 else 0.0)
-		var model := _model(_wardrobe_items, "wardrobe/" + name, position_on_stand, 0.0, PI)
+		var model := _model(_wardrobe_items, path, position_on_stand, 0.0, PI)
+		# The display is static: drop the garment's armature binding so the batcher can merge it.
+		for piece: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			piece.skeleton = NodePath()
 		var bounds := _bounds(model)
 		if bounds.has_volume():
 			var fit := 0.63 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
@@ -2086,9 +2260,10 @@ func cycle_wardrobe(step: int) -> void:
 
 
 func _model(parent: Node3D, model: String, at: Vector3, width: float = 0.0, angle: float = 0.0) -> Node3D:
-	var packed := load(ASSETS + model + ".glb") as PackedScene
+	var path := model if model.begins_with("res://") else ASSETS + model + ".glb"
+	var packed := load(path) as PackedScene
 	var holder := Node3D.new()
-	holder.name = model.get_file()
+	holder.name = model.get_file().get_basename()
 	parent.add_child(holder)
 	holder.position = at
 	holder.rotation.y = angle

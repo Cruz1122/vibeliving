@@ -249,6 +249,23 @@ func _test_quick_input_contexts() -> void:
 	_check(hud.get_node("Margin").visible, "hiding the quick access keeps bars, balance and time")
 	hud.set_quick_access_visible(true)
 
+	# The held phone hides the panels and keeps the screen effects. A quick access
+	# hidden on request stays hidden when the panels come back.
+	hud.set_bar_value(&"sleep", 0.9)
+	hud.set_panels_visible(false)
+	await process_frame
+	_check(not hud.get_node("Margin").visible and not hud.get_node("BalancePill").visible
+		and not hud.is_quick_access_visible(), "hidden panels hide bars, time, balance and quick access")
+	_check(hud.get_node("SleepTint").visible, "hidden panels keep the sleep effect")
+	_press_key(KEY_2)
+	_check(requests.is_empty(), "hidden panels ignore the quick access keys")
+	hud.set_quick_access_visible(false)
+	hud.set_panels_visible(true)
+	_check(hud.get_node("Margin").visible and hud.get_node("BalancePill").visible
+		and not hud.is_quick_access_visible(), "the panels come back without the quick access hidden on request")
+	hud.set_quick_access_visible(true)
+	hud.set_bar_value(&"sleep", 0.0)
+
 	hud.set_quick_access_input_enabled(false)
 	_press_key(KEY_2)
 	_wheel(MOUSE_BUTTON_WHEEL_DOWN)

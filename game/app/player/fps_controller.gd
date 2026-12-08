@@ -83,13 +83,11 @@ var _fov_initialized := false
 var _step_supported := false
 var _seated := false
 var _seat_swivel: Node3D
+var _seat_furniture: Node3D
 var _sleeping := false
 var _seated_eye := 1.15
 var _stand_pose := Transform3D.IDENTITY
 var _lie_tween: Tween
-var _sleep_eye := 0.34
-var _sleep_pose := Transform3D.IDENTITY
-var _was_seated_before_sleep := false
 var _holding := false
 var _hold_target: WorldInteractable = null
 var _hold_elapsed := 0.0
@@ -140,6 +138,7 @@ func _wants_to_run() -> bool:
 
 func reset_pose(spawn: Transform3D) -> void:
 	_seated = false
+	_seat_furniture = null
 	_seat_swivel = null
 	_sleeping = false
 	if _lie_tween != null and _lie_tween.is_valid():
@@ -158,12 +157,13 @@ func reset_pose(spawn: Transform3D) -> void:
 ## Places the body on a seat pose made by the world (floor point plus facing)
 ## and lowers the eye to [param eye_height]. Movement is frozen until
 ## [method stand_up]; mouse look keeps working.
-func sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null) -> void:
+func sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, furniture: Node3D = null) -> void:
 	if _seated:
 		return
 	_stand_pose = global_transform
 	_seated = true
 	_seat_swivel = swivel
+	_seat_furniture = furniture
 	_seated_eye = clampf(eye_height, 0.8, 1.6)
 	velocity = Vector3.ZERO
 	var yaw := seat_pose.basis.get_euler().y
@@ -182,6 +182,7 @@ func stand_up() -> void:
 		return
 	_seated = false
 	_seat_swivel = null
+	_seat_furniture = null
 	_body_shape.disabled = false
 	global_transform = _stand_pose
 	velocity = Vector3.ZERO
@@ -194,30 +195,33 @@ func is_seated() -> bool:
 	return _seated
 
 
+func is_sitting_on(furniture: Node3D) -> bool:
+	return _seated and not _sleeping and _seat_furniture == furniture
+
+
 ## Lays the body on the bed pose and lowers the eye to [param eye_height].
 ## Movement is frozen until [method wake_up]; mouse look stops too.
-func lie_on_bed(pose: Transform3D, eye_height := 0.34) -> void:
+func lie_on_bed(pose: Transform3D, eye_height := 0.16) -> void:
 	if _sleeping:
 		return
-	_stand_pose = global_transform
-	_was_seated_before_sleep = _seated
+	if not _seated:
+		_stand_pose = global_transform
 	_seated = true
 	_sleeping = true
-	_sleep_eye = clampf(eye_height, 0.2, 0.7)
-	_sleep_pose = pose
 	velocity = Vector3.ZERO
 	_clear_focus()
 	_body_shape.disabled = true
 	if _lie_tween != null and _lie_tween.is_valid():
 		_lie_tween.kill()
-	var yaw := pose.basis.get_euler().y
+	var yaw := global_rotation.y + angle_difference(global_rotation.y, pose.basis.get_euler().y)
 	_lie_tween = create_tween().set_parallel(true)
-	_lie_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_lie_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_lie_tween.tween_property(self, ^"global_position", pose.origin, 0.55)
 	_lie_tween.tween_property(self, ^"global_rotation:y", yaw, 0.55)
 	# Lying on the back: the view turns up to the ceiling instead of face-planting
 	# into the quilt, so the transition reads as getting into bed.
-	_lie_tween.tween_property(_head, ^"rotation:x", deg_to_rad(68), 0.55)
+	_lie_tween.tween_property(_head, ^"position:y", eye_height, 0.55)
+	_lie_tween.tween_property(_head, ^"rotation:x", deg_to_rad(75), 0.55).set_ease(Tween.EASE_OUT)
 
 
 func wake_up() -> void:
@@ -229,6 +233,7 @@ func wake_up() -> void:
 	_sleeping = false
 	_seated = false
 	_seat_swivel = null
+	_seat_furniture = null
 	_body_shape.disabled = false
 	global_transform = _stand_pose
 	velocity = Vector3.ZERO
@@ -255,7 +260,6 @@ func set_sleeping(active: bool) -> void:
 	if _sleeping:
 		return
 	_stand_pose = global_transform
-	_was_seated_before_sleep = _seated
 	_sleeping = true
 	velocity = Vector3.ZERO
 	_clear_focus()
@@ -315,12 +319,9 @@ func _update_fov(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_fov(delta)
-	var target_height := _head_height
-	if _sleeping:
-		target_height = _sleep_eye
-	elif _seated:
-		target_height = _seated_eye
-	_head.position.y = lerpf(_head.position.y, target_height, 1.0 - exp(-STEP_CAMERA_RESPONSE * delta))
+	if not is_lying():
+		var target_height := _seated_eye if _seated else _head_height
+		_head.position.y = lerpf(_head.position.y, target_height, 1.0 - exp(-STEP_CAMERA_RESPONSE * delta))
 	if _holding:
 		_advance_hold(delta)
 
@@ -344,16 +345,15 @@ func try_interact() -> bool:
 	return true
 
 
+func has_interaction_focus() -> bool:
+	return is_instance_valid(_focused) and _focused.can_interact()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled:
 		return
 	if _sleeping:
 		# Lying on a bed: no look and no interaction until the session wakes up.
-		return
-	if _seated:
-		# The session owns the stand-up action. Keep mouse look for the seat.
-		if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			_rotate_view((event as InputEventMouseMotion).screen_relative * mouse_sensitivity)
 		return
 	if event.is_action_pressed(ACTION_PAUSE):
 		# No pause menu yet (R4); only release the cursor. Left unhandled for future consumers.
@@ -393,6 +393,7 @@ func _physics_process(delta: float) -> void:
 		_rotate_view(look_input * key_look_speed * delta)
 	if _seated:
 		velocity = Vector3.ZERO
+		_update_focus()
 		return
 	var was_supported := _is_supported()
 	if not was_supported:
@@ -491,7 +492,7 @@ func _rotate_view(amount: Vector2) -> void:
 
 
 func _update_focus() -> void:
-	if _seated:
+	if _sleeping:
 		_clear_focus()
 		return
 	var target: WorldInteractable = null
@@ -508,7 +509,10 @@ func _update_focus() -> void:
 		_focused = target
 		_focused_id = target.interactable_id
 		_has_focus = true
-		interactable_focused.emit(_focused_id, target.interaction_kind, target.get_prompt_text())
+		var prompt := target.get_prompt_text()
+		if _seated and _focused_id == &"sit":
+			prompt = "Levantarse"
+		interactable_focused.emit(_focused_id, target.interaction_kind, prompt)
 
 
 func is_holding() -> bool:
@@ -537,12 +541,9 @@ func _begin_hold(seconds: float) -> void:
 
 func _release_hold() -> void:
 	var target := _hold_target
-	_clear_hold()
+	_cancel_hold()
 	if is_instance_valid(target) and target == _focused and target.can_interact():
 		try_interact()
-	else:
-		var id := target.interactable_id if is_instance_valid(target) else EMPTY_INTERACTABLE_ID
-		hold_cancelled.emit(id)
 
 
 func _advance_hold(delta: float) -> void:

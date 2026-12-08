@@ -282,7 +282,7 @@ func _work_by_hand(contracts: ContractsState, contract_id: StringName) -> bool:
 		return false
 	var attempts: int = 0
 	while not contracts.is_ready(contract_id) and attempts < 1000:
-		if not session.attempt(0.5):
+		if not session.attempt(session.get_zone_center()):
 			return false
 		attempts += 1
 	return contracts.is_ready(contract_id) and not session.is_active()

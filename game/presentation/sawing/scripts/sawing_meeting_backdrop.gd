@@ -1203,7 +1203,7 @@ func _build_model_figure(root: Node3D, seat: int, figure_name: String, id: Strin
 	var model: Node3D = _place(root, id, Vector3.ZERO, 180.0)
 	model.name = "Model"
 	var anim := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	var skeleton := model.find_children("*", "Skeleton3D", true, false).front() as Skeleton3D
 	if anim == null or skeleton == null or not anim.has_animation(SIT_ANIMATION):
 		push_warning("sawing_meeting_backdrop: model %s has no %s, using primitives" % [id, SIT_ANIMATION])
 		root.remove_child(model)

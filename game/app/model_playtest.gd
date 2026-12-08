@@ -49,7 +49,7 @@ func _refresh_controls(using_pad: bool) -> void:
 	var rows: Array
 	if not using_pad:
 		rows = [
-			[[["WASD"], "Recorrer"], [["Shift"], "Correr"], [["E"], "Interactuar"], [["E"], "Mantén: guardar mueble"]],
+			[[["WASD"], "Recorrer"], [["Shift"], "Correr"], [["E"], "Interactuar"]],
 			[[["I"], "Inventario"], [["Tab"], "Celular"], [["0"], "Manos libres"], [["F"], "Usar"]],
 			[[["1-4"], "Mantén: elegir vaper o celular"], [["L"], "Linterna"], [["B"], "Caja"], [["T"], "Pantalla"]],
 			[[["C"], "Personaje"], [["J", "K"], "Vestuario"], [["R"], "Volver a la rotonda"], [["|"], "Consola"]],

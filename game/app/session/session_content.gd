@@ -123,10 +123,9 @@ func vibecoding_config() -> Dictionary:
 		"hit_work_units": 1.0,
 		"tool_factors": factors,
 		"team_factors": {1: LAPTOP.equipment_factor},
-		"stress_zone_multipliers": [
-			{"threshold": 70.0, "multiplier": 0.85},
-			{"threshold": 90.0, "multiplier": 0.70},
-		],
+		# 19_state_modifiers.md, section 4. Stress and sleep zone penalties live
+		# in StateModifiers.
+		"zone_jump_distance": 0.25,
 		"miss_quality_delta": -0.5,
 		"miss_stress_delta": 0.02,
 		"streak_threshold": STREAK.consecutive_hits_threshold,

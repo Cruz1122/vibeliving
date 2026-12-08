@@ -14,9 +14,11 @@ extends RefCounted
 ## injected.
 ##
 ## Every rule number (zone width, sweep speed, ramp factors, work per hit, tool
-## and team factors, stress thresholds, miss penalties) comes from the injected
-## config. Nothing here is hardcoded, because the values are provisional until R5
-## signs the balance data.
+## and team factors, miss penalties, zone jump) comes from the injected config.
+## Nothing here is hardcoded, because the values are provisional until R5 signs
+## the balance data. The effects of the well-being state (stress, sleep,
+## dopamine, buff, psychosis) arrive as one StateModifiers snapshot through
+## set_state_modifiers(); its numbers live in StateModifiers only.
 
 ## Emitted for every resolved attempt. A rejected attempt (invalid position or
 ## inactive session) emits nothing.
@@ -36,6 +38,7 @@ const BAR_MAX: float = 1.0
 ## Legacy sentinel of attempt(). Kept so older callers compile; it gates nothing.
 const NO_CROSSING: int = -1
 
+const BAR_CENTER: float = 0.5
 const WARNING_PREFIX: String = "VibecodingSession"
 const STRESS_BAR_ID: StringName = &"stress"
 const DOPAMINE_BAR_ID: StringName = &"dopamine"
@@ -56,10 +59,14 @@ var _contract_id: StringName = &""
 var _station_id: StringName = &""
 var _tool_factor: float = 1.0
 var _team_factor: float = 1.0
-var _stress: float = 0.0
-var _zone_center: float = 0.5
+var _modifiers: StateModifiers = StateModifiers.new()
+var _rng: RandomNumberGenerator
+## Requested center; get_zone_center() keeps the zone inside the bar.
+var _zone_center: float = BAR_CENTER
+## Psychosis decoy center, NAN while there is no decoy.
+var _decoy_center: float = NAN
 var _streak: int = 0
-## Current working width after the ramp, before stress.
+## Current working width after the ramp, before the state modifiers.
 var _zone_ratio: float = 0.0
 ## Seconds one sweep of the bar takes now; a hit shortens it.
 var _crossing_seconds: float = 0.0
@@ -71,11 +78,21 @@ var _ramp_contract_id: StringName = &""
 ## exposes `adjust_bar_value(bar_id, delta)`, a miss moves the stress bar and a
 ## full streak moves the dopamine bar through it. [param attributes] is optional:
 ## when it exposes `get_work_multiplier()`, the protagonist work capacity scales
-## every hit (#161).
-func _init(config: Dictionary, vitals: Object = null, attributes: Object = null) -> void:
+## every hit (#161). [param rng] places the zone after a hit and the psychosis
+## decoy; tests inject a seeded one, and a randomized one is made when null.
+func _init(
+	config: Dictionary,
+	vitals: Object = null,
+	attributes: Object = null,
+	rng: RandomNumberGenerator = null
+) -> void:
 	_config = config
 	_vitals = vitals
 	_attributes = attributes
+	_rng = rng
+	if _rng == null:
+		_rng = RandomNumberGenerator.new()
+		_rng.randomize()
 	_is_configured = _validate_config()
 	if _is_configured:
 		_reset_ramp()
@@ -99,24 +116,31 @@ func get_station_id() -> StringName:
 	return _station_id
 
 
-## Current effective zone width as a ratio of the bar, after the ramp and stress.
+## Current effective zone width as a ratio of the bar: the ramp with the state
+## modifiers and their floor applied, never wider than the bar.
 func get_effective_zone_ratio() -> float:
 	if not _is_configured:
 		return BAR_MIN
-	var ratio: float = _zone_ratio * _stress_multiplier()
-	return maxf(ratio, float(_config["min_zone_ratio"]))
+	return maxf(_modifiers.apply_zone(_zone_ratio), float(_config["min_zone_ratio"]))
 
 
-## Seconds the indicator takes to cross the bar once with the ramp of this
-## session. The presentation layer applies it to the timing bar.
+## Seconds the indicator takes to cross the bar once: the ramp of this session
+## with the state modifiers applied. The presentation layer forwards it.
 func get_crossing_seconds() -> float:
-	return _crossing_seconds if _is_configured else 0.0
+	return _modifiers.apply_sweep(_crossing_seconds) if _is_configured else 0.0
 
 
-## Inclusive [start, end] bounds of the effective zone, clipped to the bar.
+## Center of the zone, moved inward as needed so the whole zone fits in the bar.
+func get_zone_center() -> float:
+	var half: float = get_effective_zone_ratio() * 0.5
+	return clampf(_zone_center, half, BAR_MAX - half)
+
+
+## Inclusive [start, end] bounds of the effective zone, always inside the bar.
 func get_zone_bounds() -> Vector2:
 	var half: float = get_effective_zone_ratio() * 0.5
-	return Vector2(maxf(BAR_MIN, _zone_center - half), minf(BAR_MAX, _zone_center + half))
+	var center: float = get_zone_center()
+	return Vector2(maxf(BAR_MIN, center - half), minf(BAR_MAX, center + half))
 
 
 ## Moves the zone centre. Out-of-bar values are rejected.
@@ -125,21 +149,34 @@ func set_zone_center(center: float) -> bool:
 		push_warning("%s: zone centre must be within [0, 1], got %s" % [WARNING_PREFIX, center])
 		return false
 	_zone_center = center
+	_place_decoy(true)
 	return true
 
 
-## Reports the current stress on the GDD 0-100 scale. The config decides which
-## thresholds shrink the zone, so the caller only forwards the value.
-func set_stress(stress: float) -> bool:
-	if stress < 0.0:
-		push_warning("%s: stress cannot be negative, got %s" % [WARNING_PREFIX, stress])
+## Applies the effects of the well-being state from now on. The caller sends a
+## fresh snapshot whenever the bars, the buff or psychosis change, and draws the
+## zone from the getters afterwards, so the verdict and the bar always agree.
+func set_state_modifiers(modifiers: StateModifiers) -> bool:
+	if modifiers == null:
+		push_warning("%s: state modifiers cannot be null" % WARNING_PREFIX)
 		return false
-	_stress = stress
+	_modifiers = modifiers
+	if modifiers.ignores_zone_penalties:
+		# The buff fills the bar from the middle and ends there (spec 19, section 4).
+		_zone_center = BAR_CENTER
+	_place_decoy(true)
 	return true
 
 
-func get_stress() -> float:
-	return _stress
+## True while psychosis shows a decoy zone that fits beside the real one.
+func has_decoy_zone() -> bool:
+	return not is_nan(_decoy_center)
+
+
+## Center of the decoy zone, NAN without one. It has the width of the real zone,
+## never overlaps it, and an attempt inside it is a miss like any other.
+func get_decoy_center() -> float:
+	return _decoy_center
 
 
 ## Consecutive hits since the last miss, leave or award.
@@ -189,6 +226,8 @@ func start(
 	if _ramp_contract_id != contract_id:
 		_reset_ramp()
 		_ramp_contract_id = contract_id
+	_zone_center = BAR_CENTER
+	_place_decoy(false)
 	_is_active = true
 	return true
 
@@ -214,6 +253,8 @@ func attempt(position: float, _crossing_index: int = NO_CROSSING) -> bool:
 		work_added = _award_work()
 		_register_hit()
 		_ramp_up()
+		_move_zone()
+		_place_decoy(false)
 	else:
 		_streak = 0
 		_apply_miss()
@@ -235,7 +276,8 @@ func finish(reason: StringName = REASON_LEFT) -> bool:
 
 func _award_work() -> float:
 	var remaining: float = float(_contract.get_remaining_work())
-	var requested: float = float(_config["hit_work_units"]) * _tool_factor * _team_factor * _work_multiplier()
+	var requested: float = float(_config["hit_work_units"]) * _tool_factor * _team_factor \
+		* _work_multiplier() * _modifiers.work_multiplier
 	var capped: float = minf(requested, remaining)
 	if capped <= 0.0:
 		return 0.0
@@ -285,6 +327,58 @@ func _ramp_up() -> void:
 	)
 
 
+## After a hit the zone jumps to a random center at least `zone_jump_distance`
+## from the previous one (19_state_modifiers.md, section 4). When the bar has no
+## such center, the farthest end wins. A config without the key keeps the zone.
+func _move_zone() -> void:
+	if not _config.has("zone_jump_distance") or _modifiers.ignores_zone_penalties:
+		return
+	var half: float = get_effective_zone_ratio() * 0.5
+	var previous: float = get_zone_center()
+	var next: float = _pick_center(half, previous, float(_config["zone_jump_distance"]))
+	if is_nan(next):
+		var low: float = half
+		var high: float = BAR_MAX - half
+		next = low if previous - low >= high - previous else high
+	_zone_center = next
+
+
+## Places the psychosis decoy, or removes it outside psychosis. With
+## [param keep_valid], a decoy that still fits beside the zone stays put.
+func _place_decoy(keep_valid: bool) -> void:
+	if not _modifiers.has_decoy_zone:
+		_decoy_center = NAN
+		return
+	if keep_valid and _decoy_fits():
+		return
+	var width: float = get_effective_zone_ratio()
+	_decoy_center = _pick_center(width * 0.5, get_zone_center(), width)
+
+
+func _decoy_fits() -> bool:
+	if is_nan(_decoy_center):
+		return false
+	var width: float = get_effective_zone_ratio()
+	var half: float = width * 0.5
+	return _decoy_center >= half and _decoy_center <= BAR_MAX - half \
+		and absf(_decoy_center - get_zone_center()) >= width
+
+
+## Uniform random center for a zone of half width [param half] that stays inside
+## the bar and at least [param gap] away from [param avoid]. NAN when none exists.
+func _pick_center(half: float, avoid: float, gap: float) -> float:
+	var low: float = half
+	var high: float = BAR_MAX - half
+	var left_end: float = minf(avoid - gap, high)
+	var right_start: float = maxf(avoid + gap, low)
+	var left: float = maxf(0.0, left_end - low)
+	var right: float = maxf(0.0, high - right_start)
+	if left + right <= 0.0:
+		return NAN
+	var pick: float = _rng.randf() * (left + right)
+	return low + pick if pick < left else right_start + (pick - left)
+
+
 func _apply_miss() -> void:
 	_contract.apply_quality_delta(float(_config["miss_quality_delta"]))
 	if _vitals != null and _vitals.has_method(&"adjust_bar_value"):
@@ -297,14 +391,6 @@ func _finish(reason: StringName) -> void:
 	session_finished.emit(reason)
 
 
-func _stress_multiplier() -> float:
-	var multiplier: float = 1.0
-	for entry: Dictionary in _config["stress_zone_multipliers"]:
-		if _stress >= float(entry["threshold"]):
-			multiplier = minf(multiplier, float(entry["multiplier"]))
-	return multiplier
-
-
 func _has_contract_api(contract: Object) -> bool:
 	for method: StringName in CONTRACT_METHODS:
 		if not contract.has_method(method):
@@ -315,9 +401,9 @@ func _has_contract_api(contract: Object) -> bool:
 func _validate_config() -> bool:
 	if not _config.has_all([
 		"zone_ratio", "min_zone_ratio", "hit_work_units", "tool_factors",
-		"team_factors", "stress_zone_multipliers", "miss_quality_delta",
-		"miss_stress_delta", "base_crossing_seconds", "speed_factor",
-		"min_crossing_seconds", "zone_shrink_factor",
+		"team_factors", "miss_quality_delta", "miss_stress_delta",
+		"base_crossing_seconds", "speed_factor", "min_crossing_seconds",
+		"zone_shrink_factor",
 	]):
 		push_warning("%s: config is missing required keys" % WARNING_PREFIX)
 		return false
@@ -351,16 +437,10 @@ func _validate_config() -> bool:
 	if not (_config["team_factors"] is Dictionary) or _config["team_factors"].is_empty():
 		push_warning("%s: team_factors must be a non-empty dictionary" % WARNING_PREFIX)
 		return false
-	if not (_config["stress_zone_multipliers"] is Array):
-		push_warning("%s: stress_zone_multipliers must be an array" % WARNING_PREFIX)
+	if _config.has("zone_jump_distance") \
+			and (float(_config["zone_jump_distance"]) < 0.0 or float(_config["zone_jump_distance"]) >= 1.0):
+		push_warning("%s: zone_jump_distance must be within [0, 1)" % WARNING_PREFIX)
 		return false
-	for entry: Variant in _config["stress_zone_multipliers"]:
-		if not (entry is Dictionary) or not entry.has("threshold") or not entry.has("multiplier"):
-			push_warning("%s: every stress entry needs threshold and multiplier" % WARNING_PREFIX)
-			return false
-		if float(entry["multiplier"]) <= 0.0 or float(entry["multiplier"]) > 1.0:
-			push_warning("%s: stress multipliers must be within (0, 1]" % WARNING_PREFIX)
-			return false
 	if float(_config["miss_quality_delta"]) > 0.0:
 		push_warning("%s: miss_quality_delta must not be positive" % WARNING_PREFIX)
 		return false

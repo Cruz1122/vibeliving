@@ -17,6 +17,15 @@ signal phone_close_requested()
 ## The player pressed the bell in the status bar. The icon changes only when
 ## [method set_muted] arrives.
 signal mute_requested(muted: bool)
+## A notification banner popped up for [param app_id]. Muted, hidden or deep ScrollTok
+## focus shows no banner, so it emits nothing (19_state_modifiers.md section 1).
+signal notification_banner_shown(app_id: StringName)
+## A notification reached the player for [param app_id] while unmuted, even when the
+## phone is put away and no banner pops up. Stress rules listen here.
+signal notification_posted(app_id: StringName)
+## A project reached [member deadline_warning_hours]. Once per contract per warning:
+## only going back above the threshold arms it again. Emitted even while muted.
+signal deadline_warning_raised(contract_id: StringName)
 ## The player opened a Crews message (emitted by the Crews app, #14).
 signal crews_message_opened(message_id: StringName)
 ## The player opened a Chateo conversation that holds this unread client message.
@@ -226,6 +235,7 @@ var _banner_opens_contracts: bool = false
 var _stage: StringName = &"freelancer"
 var _candidates: Dictionary[StringName, Dictionary] = {}
 var _candidate_order: Array[StringName] = []
+var _hiring_capacity := -1
 var _employees: Dictionary[StringName, Dictionary] = {}
 var _employee_order: Array[StringName] = []
 var _stations: Dictionary[StringName, Dictionary] = {}
@@ -319,7 +329,8 @@ func _style_shell() -> void:
 ## Adds or replaces a Crews message. Unread messages count in the Crews badge.
 ## With [param from_player] it is the player's confirmed reply: [param sender] names
 ## the conversation; it is never unread and never notifies.
-func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true, from_player: bool = false) -> void:
+func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true,
+		from_player: bool = false, announce: bool = true) -> void:
 	var is_new: bool = not _messages.has(message_id)
 	if is_new:
 		_message_order.push_front(message_id)
@@ -332,7 +343,7 @@ func add_crews_message(message_id: StringName, sender: String, body: String, unr
 	}
 	_refresh_badges()
 	_sync_app()
-	if is_new and unread and not from_player:
+	if is_new and unread and not from_player and announce:
 		_notify(&"crews", _messages[message_id]["sender"], _messages[message_id]["body"])
 
 
@@ -975,6 +986,11 @@ func can_delegate_meetings() -> bool:
 ## stations, projects, tools, free_stations, hire_slots, policies, policies_locked}. Employees carry `station_label`
 ## and `project_label`; stations carry `occupant`; `hire_slots` = free stations minus
 ## the hires already requested.
+func set_hiring_capacity(capacity: int) -> void:
+	_hiring_capacity = capacity
+	_sync_team()
+
+
 func get_team() -> Dictionary:
 	var candidates: Array[Dictionary] = []
 	var pending_hires: int = 0
@@ -1007,6 +1023,8 @@ func get_team() -> Dictionary:
 		stations.append(entry)
 		if entry["free"]:
 			free += 1
+	if _hiring_capacity >= 0:
+		free = mini(free, _hiring_capacity)
 	var stage_index: int = maxi(0, TeamStyle.STAGES.find(_stage))
 	var tools: Array[Dictionary] = []
 	for level in TeamStyle.TOOL_NAMES.size():
@@ -1486,6 +1504,7 @@ func _check_deadline(contract_id: StringName) -> void:
 	elif not _deadline_flagged.has(contract_id):
 		_deadline_flagged[contract_id] = true
 		_deadline_queue.append(contract_id)
+		deadline_warning_raised.emit(contract_id)
 		_flush_deadlines.call_deferred()   # one banner for all the projects of this frame
 
 
@@ -1598,7 +1617,10 @@ func _build_banner() -> void:
 ## Pop-up banner (and the optional sound) for [param app_id], unless muted, that app
 ## is already open or the phone is hidden (replayed state never pops up).
 func _notify(app_id: StringName, title: String, body: String) -> void:
-	if _banner == null or _muted or _current_app == app_id or not is_visible_in_tree():
+	if _banner == null or _muted or _current_app == app_id:
+		return
+	notification_posted.emit(app_id)
+	if not is_visible_in_tree():
 		return
 	_show_banner(app_id, title, body)
 
@@ -1611,6 +1633,7 @@ func _show_banner(app_id: StringName, title: String, body: String) -> void:
 	_banner.duration = banner_duration
 	_banner.reduce_motion = reduce_motion
 	_banner.notify(title, body, app_id)
+	notification_banner_shown.emit(app_id)
 	if notification_sound != null and _sound.is_inside_tree():
 		_sound.stream = notification_sound
 		_sound.play()

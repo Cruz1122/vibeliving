@@ -6,6 +6,10 @@ const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_re
 ## on-screen prompts show the buttons of the device in use (user, 7/12).
 signal input_device_changed(using_pad: bool)
 const TeamBinding = preload("res://game/app/session/team_binding.gd")
+const OfficeLayout = preload("res://game/app/session/office_layout.gd")
+const OfficeWorker = preload("res://game/app/session/office_worker.gd")
+const OfficeScrolltok = preload("res://game/app/session/office_scrolltok.gd")
+const OFFICE_ASSIGN_HOLD := 0.65
 const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 const SessionContent = preload("res://game/app/session/session_content.gd")
 const CinematicModels = preload("res://game/app/session/cinematic_models.gd")
@@ -29,11 +33,13 @@ const SLEEP_FADE_OUT := 0.80
 const PLAYER := preload("res://game/app/player/fps_controller.tscn")
 const VIEWMODEL := preload("res://game/world/first_person/viewmodel.tscn")
 const SUN_GLARE := preload("res://game/presentation/hud/sun_glare.tscn")
+const PsychosisHallucinations := preload("res://game/presentation/hud/psychosis_hallucinations.gd")
 const WASTE_SCREEN := preload("res://game/presentation/hud/waste_station_screen.tscn")
 const WASTE_MODEL := preload("res://game/presentation/_models/products/waste_station.glb")
 const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
 const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scrolltok_feed.gd")
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
+const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
 const INVENTORY_UI := preload("res://game/presentation/inventory/inventory.tscn")
 const PRODUCT_MODELS := "res://game/presentation/_models/products/"
@@ -55,27 +61,30 @@ const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
 const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
 const SCROLLTOK_FOCUS_SECONDS := 16.0
+## The game day runs 08:00 to 04:00 of the next calendar day (OQ-33).
+const GAME_DAY_START_HOUR := 8
+const GAME_DAY_END_HOUR := 28
+const GAME_DAY_HOURS := 20
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
-enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY }
+enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY, OFFICE_ASSIGNMENT, PAY_BOX }
 
 
+## Work capacity and consumable factors. The buff and dopamine reach the session
+## through StateModifiers in _sync_computer_zone(), so they never apply twice.
 class WorkMultiplierSource extends RefCounted:
 	var _attributes: ProtagonistAttributes
 	var _consumables: ConsumablesInventory
-	var _wellbeing: WellbeingCycle
 
 	func _init(
 		attributes_source: ProtagonistAttributes,
-		consumables_source: ConsumablesInventory,
-		wellbeing_source: WellbeingCycle
+		consumables_source: ConsumablesInventory
 	) -> void:
 		_attributes = attributes_source
 		_consumables = consumables_source
-		_wellbeing = wellbeing_source
 
 	func get_work_multiplier() -> float:
-		return _attributes.get_work_multiplier() * _consumables.get_work_multiplier() * _wellbeing.get_work_multiplier()
+		return _attributes.get_work_multiplier() * _consumables.get_work_multiplier()
 
 
 var app: AppRoot
@@ -148,19 +157,32 @@ var _meeting_contract: StringName
 var _active_meeting_mode: StringName = &""
 var _active_scope_request_id: StringName = &""
 var _sawing: Control
-var _prompt: Label
+var _prompt: PromptLabel
 var _purchase_notice: Label
 var _purchase_notice_tween: Tween
 var _player: FpsController
 var _world: Node3D
 var _company_doors: Dictionary[StringName, Node3D] = {}
 var _station_slots: Dictionary[StringName, WorldInteractable] = {}
+var _physical_doors: Dictionary = {}
+var _office_layout: Dictionary = {}
+var _office_ready: Dictionary = {}
+var _office_markers: Dictionary = {}
+var _office_video: OfficeScrolltok
+var _active_computer_station: StringName = &"computer"
+var _office_portraits: Dictionary = {}
+var _pay_messages: Dictionary = {}
+var _office_assignment: PopupMenu
+var _office_status: Label
+var _office_hold_unit := 0
+var _office_hold_time := 0.0
 var _room: StringName
 var _rooms: Array[StringName] = []
 var _team: TeamBinding
 var _audio: Node
 var _viewmodel: CanvasLayer
 var _sun_glare: CanvasLayer
+var _hallucinations: PsychosisHallucinations
 var _day_night: Node = null
 var _day_night_cycle: Node = null
 var _waste_screen: Control
@@ -217,11 +239,19 @@ func _ready() -> void:
 	_wellbeing = WellbeingCycle.new(vitals)
 	_wellbeing.buff_activated.connect(_sync_computer_zone)
 	_wellbeing.buff_ended.connect(_sync_computer_zone)
+	# Any bar change (misses, hours, notifications, psychosis) reaches the open
+	# session at once, so the zone it judges is always the zone on screen.
+	vitals.value_changed.connect(_sync_computer_zone.unbind(6))
 	consumables = ConsumablesInventory.new(_content.shop_catalog())
 	consumables.stress_penalty_requested.connect(func(amount: float) -> void: vitals.adjust_bar_value(&"stress", amount))
+	consumables.bar_deltas_requested.connect(
+		func(deltas: Dictionary) -> void:
+			for bar_id: StringName in deltas:
+				vitals.adjust_bar_value(bar_id, deltas[bar_id])
+	)
 	consumables.effect_started.connect(_sync_computer_zone.unbind(2))
 	consumables.effect_ended.connect(_sync_computer_zone.unbind(1))
-	_work_source = WorkMultiplierSource.new(attributes, consumables, _wellbeing)
+	_work_source = WorkMultiplierSource.new(attributes, consumables)
 	_vibecoding = VibecodingSession.new(_content.vibecoding_config(), vitals, _work_source)
 	_vibecoding.attempt_resolved.connect(_on_attempt_resolved)
 	_vibecoding.session_finished.connect(_on_work_finished)
@@ -330,6 +360,9 @@ func _ready() -> void:
 	_phone.scrolltok_start_requested.connect(_set_scrolltok.bind(true))
 	_phone.scrolltok_stop_requested.connect(_set_scrolltok.bind(false))
 	_phone.mute_requested.connect(_audio.set_notifications_muted)
+	_phone.mute_requested.connect(_phone.set_muted)
+	_phone.notification_posted.connect(_on_phone_notification_posted)
+	_phone.deadline_warning_raised.connect(_on_deadline_warning_raised)
 	_phone.linkedout_profile_submitted.connect(_submit_profile)
 	_phone.policy_value_requested.connect(_on_policy_value_requested)
 	_phone.policy_toggle_requested.connect(_on_policy_toggle_requested)
@@ -364,7 +397,7 @@ func _ready() -> void:
 	_waste_screen.session_start_requested.connect(_waste_screen.set_session_active.bind(true))
 	_waste_screen.session_end_requested.connect(_waste_screen.set_session_active.bind(false))
 	_waste_screen.close_requested.connect(_close_overlay)
-	_prompt = _mount(PROMPT) as Label
+	_prompt = _mount(PROMPT) as PromptLabel
 	_help = _mount(HELP)
 	_help.set_help_texts(TUTORIAL.steps + TUTORIAL.contextual_tips)
 	_help.help_dismissed.connect(_milestones.mark_help)
@@ -450,11 +483,17 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 func _process(delta: float) -> void:
 	_process_item_wheel(delta)
+	_update_office_hold(delta)
+	_update_office_schedule()
 	if _is_furnishing():
-		_furniture_hint.text = "Clic o E · Colocar   |   Q · Girar   |   Esc · Cancelar" if _furniture_placement.valid \
-			else "Busca un espacio libre   |   Q · Girar   |   Esc · Cancelar"
-	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) 			and _player.is_seated() and not _player.is_lying():
-		_prompt.text = "E · Levantarse"
+		if _viewmodel.is_equipping():
+			_furniture_hint.text = "Equipando caja…   |   Esc · Cancelar"
+		else:
+			_furniture_hint.text = "Clic o E · Colocar   |   Q · Girar   |   Esc · Cancelar" if _furniture_placement.valid \
+				else "Busca un espacio libre   |   Q · Girar   |   Esc · Cancelar"
+	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
+			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing():
+		_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
 		_prompt.show()
 	var running := _view == View.WORLD and is_instance_valid(_player) \
 		and _player.is_running() and not is_instance_valid(_placing_station)
@@ -482,7 +521,19 @@ func _input(event: InputEvent) -> void:
 	_track_input_device(event)
 	if is_instance_valid(_debug_console) and _debug_console.is_open():
 		return
+	if event is InputEventKey and event.physical_keycode == KEY_G and not event.echo:
+		if event.pressed and _view == View.WORLD and not _is_furnishing():
+			_office_hold_unit = _focused_office_desk()
+			_office_hold_time = 0.0
+			if _office_hold_unit != 0:
+				get_viewport().set_input_as_handled()
+				return
+		elif not event.pressed and _office_hold_unit != 0:
+			_cancel_office_hold()
+			get_viewport().set_input_as_handled()
+			return
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
+			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing() \
 			and event.is_action_pressed(&"interact") and not event.is_echo():
 		_player.stand_up()
 		_prompt.hide()
@@ -494,8 +545,6 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if _view == View.WORLD and event.physical_keycode == KEY_I:
-			if _player.is_seated() and not _player.is_lying():
-				_player.stand_up()
 			_configure_inventory()
 			_set_view(View.INVENTORY)
 			get_viewport().set_input_as_handled()
@@ -515,9 +564,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		if _view == View.PHONE and event.pressed:
-			_phone.scroll_feed(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
-		if _view in [View.PHONE, View.WASTE_STATION]:
+		if _view == View.PHONE and _phone.get_current_app() == &"scrolltok":
+			if event.pressed:
+				_phone.scroll_feed(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
+			get_viewport().set_input_as_handled()
+			return
+		if _view == View.WASTE_STATION:
 			get_viewport().set_input_as_handled()
 			return
 	if physical_displays and _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
@@ -582,7 +634,7 @@ func _use_selected_item(pressed: bool) -> void:
 		if is_instance_valid(_viewmodel):
 			_viewmodel.release_use()
 		return
-	if is_instance_valid(_placing_station):
+	if _is_furnishing() or is_instance_valid(_placing_station):
 		return
 	var product := _selected_quick_product()
 	if _is_placeable(product):
@@ -638,6 +690,7 @@ func _begin_play() -> void:
 			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
 		if session.clock.is_locked():
 			_on_day_locked()
+		_wellbeing.refresh_psychosis()
 
 	_restore_stations()
 	_sync_waste_console()
@@ -692,6 +745,7 @@ func _create_character(editing := false) -> void:
 	_creator.name = "CharacterCreator"
 	app.presentation_mount.add_child(_creator)
 	_creator.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	_creator.set_avatar_factory(MANNEQUIN_AVATAR, editing)
 	_creator.set_model_library(CinematicModels.build(_creator.get_model_ids()))
 	if editing:
 		_creator.set_look(_milestones.protagonist_look)
@@ -745,8 +799,7 @@ func _play_story(scene: StringName, script: CinematicScriptData, node_name: Stri
 	story.set_reduce_motion(_preferences.read(&"reduce_motion"))
 	# R3's real models (rigged people, furniture); without them the story shows block figures.
 	story.set_model_library(CinematicModels.build(story.get_model_ids()))
-	if not _milestones.protagonist_look.is_empty():
-		story.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
+	story.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
 	story.beat_changed.connect(_speak_story)
 	story.cinematic_finished.connect(_finish_story)
 	_cinematic = story
@@ -823,9 +876,9 @@ func _begin_sawing_meeting(
 		aserrador_meeting.cancel()
 		push_warning("SessionFlow: no meeting lines for contract '%s'" % contract_id)
 		return false
-	var seconds: float = aserrador_meeting.get_seconds_per_phrase() \
-		+ attributes.get_phrase_bonus_seconds() \
-		+ _wellbeing.get_phrase_time_bonus_seconds()
+	var seconds: float = _wellbeing.get_state_modifiers().apply_phrase_seconds(
+		aserrador_meeting.get_seconds_per_phrase() + attributes.get_phrase_bonus_seconds()
+	)
 	_active_meeting_mode = context
 	_sawing = SAWING.instantiate() as Control
 	app.presentation_mount.add_child(_sawing)
@@ -855,6 +908,10 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	var result := aserrador_meeting.close()
 	if result in [AserradorRules.RESULT_PERFECT, AserradorRules.RESULT_PARTIAL]:
 		attributes.register_meeting_won()
+	if result == AserradorRules.RESULT_PERFECT:
+		_shift_bar(&"dopamine", EVENTS_CONFIG.meeting_perfect_dopamine_delta)
+	elif result == AserradorRules.RESULT_FAILED:
+		_shift_bar(&"stress", EVENTS_CONFIG.meeting_failed_stress_delta)
 	if mode == AserradorRules.CONTEXT_ACQUISITION:
 		_help.complete_help(NEGOTIATION_HELP)
 		_milestones.mark_scene(RunMilestones.SCENE_FIRST_NEGOTIATION)
@@ -892,8 +949,8 @@ func _play_ending() -> void:
 		return
 	_ending = _mount(ENDING)
 	_ending.set_reduce_motion(_preferences.read(&"reduce_motion"))
-	if not _milestones.protagonist_look.is_empty():
-		_ending.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
+	_ending.set_model_library(CinematicModels.build(_ending.get_model_ids()))
+	_ending.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
 	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
 	_set_view(View.CINEMATIC)
@@ -912,6 +969,8 @@ func _finish_ending() -> void:
 func _mount_world() -> void:
 	_world = world_scene.instantiate() as Node3D
 	app.world_mount.add_child(_world)
+	if _world.has_method(&"office_entrance"):
+		_mount_physical_offices()
 	if _world.has_method(&"restock_d2"):
 		_world.restock_d2(session.clock.get_day())
 	if preview_all_shop_items:
@@ -944,14 +1003,13 @@ func _mount_world() -> void:
 			room.player_entered_room.connect(_enter_room)
 			room.player_left_room.connect(_leave_room)
 	for marker: Marker3D in get_tree().get_nodes_in_group(&"world_station_slot"):
-		if _world.is_ancestor_of(marker):
+		if _physical_doors.is_empty() and _world.is_ancestor_of(marker):
 			_mount_station_slot(marker)
 
 	_player = PLAYER.instantiate()
 	_player.set_input_enabled(false)
 	app.world_mount.add_child(_player)
 	_player.interaction_triggered.connect(_on_interaction)
-	_player.hold_started.connect(_on_hold_started)
 	_player.hold_progress.connect(_on_hold_progress)
 	_player.hold_completed.connect(_on_hold_completed)
 	_player.hold_cancelled.connect(_on_hold_cancelled)
@@ -968,6 +1026,14 @@ func _mount_world() -> void:
 	_sun_glare = SUN_GLARE.instantiate()
 	app.presentation_mount.add_child(_sun_glare)
 	_sun_glare.hide()
+	# World-fixed figures, so they live in the world mount, not under the camera.
+	_hallucinations = PsychosisHallucinations.new()
+	app.world_mount.add_child(_hallucinations)
+	_hallucinations.set_camera(_player_camera, _player)
+	_hallucinations.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	_wellbeing.psychosis_started.connect(_sync_psychosis)
+	_wellbeing.psychosis_ended.connect(_sync_psychosis)
+	_sync_psychosis()
 	_viewmodel.phone_raised.connect(_on_phone_raised)
 	_audio.bind_avatar(_player)
 	reset_player_position()
@@ -1006,6 +1072,16 @@ func _sync_sun_glare(delta: float) -> void:
 	if not active:
 		return
 	_sun_glare.update_from_profile(_player_camera, _day_night, _room != &"", delta)
+
+
+## Psychosis (state modifiers 5) belongs to WellbeingCycle. This pushes its current
+## answer to the hallucinations and to the HUD, which stops the eyelid effect. It is
+## idempotent, so a loaded psychotic save and the debug console reuse it.
+func _sync_psychosis() -> void:
+	var active := _wellbeing.is_psychotic()
+	hud.set_psychosis_active(active)
+	if is_instance_valid(_hallucinations):
+		_hallucinations.set_active(active)
 
 
 func _save_volume(channel: StringName, value: float) -> void:
@@ -1075,6 +1151,8 @@ func _apply_preferences() -> void:
 	_phone.reduce_motion = reduced
 	_computer.reduce_motion = reduced
 	_waste_screen.reduce_motion = reduced
+	if is_instance_valid(_hallucinations):
+		_hallucinations.set_reduce_motion(reduced)
 	_help.set_reduce_motion(reduced)
 	_help.set_ui_scale(scale)
 	_apply_camera_preferences()
@@ -1234,7 +1312,10 @@ func _set_view(view: View) -> void:
 	if is_instance_valid(_purchase_notice) and view != View.WORLD:
 		_purchase_notice.hide()
 	hud.set_reticle_view_active(view == View.WORLD)
-	hud.visible = view in [View.WORLD, View.COMPUTER, View.SHOP, View.MEETING] or (view == View.PHONE and not physical_displays)
+	hud.visible = view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.MEETING]
+	# The held physical phone hides only the HUD panels: sleep, stress and dopamine
+	# keep coloring the view while the player looks at it.
+	hud.set_panels_visible(not (physical_displays and view == View.PHONE))
 	var console_open := is_instance_valid(_debug_console) and _debug_console.is_open()
 	hud.set_quick_access_input_enabled(view == View.WORLD and not console_open)
 	if is_instance_valid(_player):
@@ -1321,17 +1402,21 @@ func _close_overlay() -> void:
 func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 	if _is_furnishing():
 		return
-	hud.set_reticle_focus(text)
+	if id == &"pickup":
+		text = "Mantén G · Asignar empleado" if _focused_office_desk() != 0 else ""
+		hud.clear_reticle_focus()
+	else:
+		hud.set_reticle_focus(text)
 	_focus_id = id
 	_focus_text = text
 	_refresh_focus_prompt()
-	_prompt.visible = _view == View.WORLD
+	_prompt.visible = _view == View.WORLD and not text.is_empty()
 
 
 func _refresh_focus_prompt() -> void:
 	if _focus_text.is_empty():
 		return
-	_prompt.text = _focus_text if _focus_id == &"waste_display" else "%s · %s" % [action_glyph(&"interact"), _focus_text]
+	_prompt.text = _focus_text if _focus_id in [&"waste_display", &"pickup"] else "%s · %s" % [action_glyph(&"interact"), _focus_text]
 
 
 ## Name of the key or pad button bound to [param action] for the device in use.
@@ -1414,13 +1499,13 @@ func _mount_furnishing() -> void:
 	_furniture_hint.hide()
 	_inventory_ui = INVENTORY_UI.instantiate()
 	_inventory_ui.theme = hud.theme
+	_inventory_ui.show_store_action = false
 	_inventory_ui.hide()
 	_inventory_ui.set_hotbar_size(hud.get_quick_slot_ids().size())
 	app.presentation_mount.add_child(_inventory_ui)
 	_inventory_ui.close_requested.connect(_set_view.bind(View.WORLD))
 	_inventory_ui.hotbar_assign_requested.connect(_assign_quick_item)
 	_inventory_ui.place_requested.connect(_start_furnishing)
-	_inventory_ui.store_requested.connect(_store_inventory_item)
 	if _world.has_method(&"starting_furniture"):
 		_inventory.furnish_starting_home(_world.starting_furniture())
 	var placements := _inventory.placed_furniture()
@@ -1428,8 +1513,15 @@ func _mount_furnishing() -> void:
 	for unit: int in placements:
 		var product := _inventory.item_product(unit)
 		if _is_placeable(product):
-			var model: Node3D = _world.mount_furniture(product, placements[unit],
-				_inventory.is_placed_on_wall(unit))
+			var pose: Transform3D = placements[unit]
+			var wall_mounted := _inventory.is_placed_on_wall(unit)
+			if _world.has_method(&"resolve_saved_furniture_pose"):
+				var adjusted: Transform3D = _world.resolve_saved_furniture_pose(product, pose)
+				if adjusted != pose:
+					_inventory.store_furniture(unit)
+					_inventory.place_furniture(unit, adjusted, wall_mounted)
+					pose = adjusted
+			var model: Node3D = _world.mount_furniture(product, pose, wall_mounted)
 			_placed_furniture[unit] = model
 			_tag_furniture_hold(model, unit)
 			if product in SCREEN_PRODUCTS:
@@ -1440,6 +1532,7 @@ func _mount_furnishing() -> void:
 							and model.global_position.distance_to(house.global_position) < 4.0:
 						panel.set_meta(&"default_waste_display", true)
 	_restore_default_display()
+	_refresh_office_layout()
 
 
 func _is_placeable(product: StringName) -> bool:
@@ -1467,9 +1560,9 @@ func _configure_inventory() -> void:
 		"Se usa desde el acceso rápido o con Tab.", 1, false)]
 	var vapers := 0
 	for tier in range(1, 4):
-		vapers += _inventory.count_owned(StringName("vaper_nivel_%d" % tier))
+		vapers += _inventory.available_units(StringName("vaper_nivel_%d" % tier)).size()
 	var equipped := _inventory.quick_items()
-	if vapers > 0 or &"vaper" in equipped:
+	if vapers > 0:
 		items.append(_inventory_entry(&"vaper", "Vapeador",
 			"Usa el mejor vapeador que tengas.", vapers, false))
 	var owned := _inventory.owned_products()
@@ -1483,20 +1576,14 @@ func _configure_inventory() -> void:
 		return _quick_item_name(a).naturalnocasecmp_to(_quick_item_name(b)) < 0)
 	for product in owned:
 		var available := _inventory.available_units(product).size()
-		var placed := _placed_units(product).size()
-		var description := _product_description(product)
-		if placed > 0:
-			description = "%d colocado(s) en el mundo. %s" % [placed, description]
-		var entry := _inventory_entry(product, _quick_item_name(product), description,
-			available, _is_placeable(product))
-		# One entry per product: Colocar takes a unit from the inventory, Guardar brings
-		# back the placed one closest to the player.
-		entry["placed"] = placed > 0
-		items.append(entry)
-	for product in equipped:
-		if product != &"" and product not in [&"phone", &"vaper"] and _inventory.count_owned(product) == 0:
-			items.append(_inventory_entry(product, _quick_item_name(product) + " · agotado",
-				_product_description(product), 0, false))
+		if available == 0:
+			continue
+		items.append(_inventory_entry(product, _quick_item_name(product),
+			_product_description(product), available, _is_placeable(product)))
+	var stocked_ids := items.map(func(entry: Dictionary) -> StringName: return entry.id)
+	for index in equipped.size():
+		if equipped[index] not in stocked_ids:
+			equipped[index] = &""
 	_inventory_ui.set_reduce_motion(_preferences.read(&"reduce_motion"))
 	_inventory_ui.set_items(items)
 	_inventory_ui.set_hotbar(equipped)
@@ -1553,26 +1640,6 @@ func _product_icon(product: StringName) -> int:
 	return -1
 
 
-func _placed_units(product: StringName) -> Array[int]:
-	var units: Array[int] = []
-	for unit: int in _placed_furniture:
-		if _inventory.item_product(unit) == product:
-			units.append(unit)
-	return units
-
-
-## Guardar en inventario: stores the placed unit of [param product] closest to the player.
-func _store_inventory_item(product: StringName) -> void:
-	var units := _placed_units(product)
-	if units.is_empty():
-		return
-	var from := _player.global_position if is_instance_valid(_player) else Vector3.ZERO
-	units.sort_custom(func(a: int, b: int) -> bool:
-		return (_placed_furniture[a] as Node3D).global_position.distance_squared_to(from) \
-			< (_placed_furniture[b] as Node3D).global_position.distance_squared_to(from))
-	_store_furniture(units[0])
-
-
 func _assign_quick_item(index: int, product: StringName) -> void:
 	var before := _inventory.quick_items()
 	_inventory.assign_quick_item(index, product)
@@ -1584,7 +1651,7 @@ func _assign_quick_item(index: int, product: StringName) -> void:
 				_inventory.assign_quick_item(other, &"")
 	_refresh_quick_inventory()
 	if is_instance_valid(_inventory_ui):
-		_inventory_ui.set_hotbar(_inventory.quick_items())
+		_configure_inventory()
 
 
 func _start_furnishing(product: StringName) -> void:
@@ -1595,12 +1662,8 @@ func _start_furnishing(product: StringName) -> void:
 		return
 	if is_instance_valid(_player) and _player.is_lying():
 		_player.wake_up()
-	elif is_instance_valid(_player) and _player.is_seated():
-		_player.stand_up()
-	_set_view(View.WORLD)
-	_prompt.hide()
-	_viewmodel.equip(&"furniture_box")
 	_furniture_placement.start(units[0], product)
+	_set_view(View.WORLD)
 	_furniture_hint.show()
 
 
@@ -1613,7 +1676,8 @@ func _handle_furniture_input(event: InputEvent) -> bool:
 		_furniture_placement.rotate_preview()
 		return true
 	if event.is_action_pressed(&"interact") and not event.is_echo():
-		_furniture_placement.request_confirmation()
+		if not _viewmodel.is_equipping():
+			_furniture_placement.request_confirmation()
 		return true
 	return false
 
@@ -1636,26 +1700,28 @@ func _confirm_furniture(unit: int, pose: Transform3D, wall_mounted := false) -> 
 				assign_waste_display(panel)
 		elif product == &"wastestation":
 			_sync_waste_console()
+		_refresh_office_layout()
 	_cancel_furnishing()
 	_refresh_quick_inventory()
 	_sync_quick_viewmodel()
 
 
-func _on_hold_started(_id: StringName) -> void:
-	_prompt.text = "Mantén E · Guardar mueble"
-	_prompt.show()
-
-
 func _on_hold_progress(_id: StringName, progress: float) -> void:
-	_prompt.text = "Mantén E · Guardar mueble (%d%%)" % roundi(progress * 100.0)
+	if progress < 0.15:
+		return
+	_prompt.text = ""
+	_prompt.set_hold_progress(inverse_lerp(0.15, 1.0, progress))
 	_prompt.show()
 
 
 func _on_hold_cancelled(_id: StringName) -> void:
-	_prompt.hide()
+	_prompt.set_hold_progress(-1.0)
+	_refresh_focus_prompt()
+	_prompt.visible = _view == View.WORLD and not _focus_text.is_empty()
 
 
 func _on_hold_completed(_id: StringName, _kind: StringName, target: Node) -> void:
+	_prompt.set_hold_progress(-1.0)
 	var unit := int(target.get_meta(&"furniture_unit", 0)) if target != null else 0
 	if unit != 0:
 		if _store_furniture(unit):
@@ -1674,23 +1740,23 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 			continue
 		target.set_meta(&"furniture_unit", unit)
 		target.set_meta(&"hold_seconds", 0.8)
-		if not target.prompt_text.contains("Mantén E"):
-			target.prompt_text = "%s · Mantén E para guardar" % target.get_prompt_text()
 		tagged += 1
-	var bodies := model.find_children("*", "StaticBody3D", false, false)
-	if not bodies.is_empty():
+	var bodies := model.find_children("*", "StaticBody3D", true, false)
+	for body: StaticBody3D in bodies:
+		if WorldInteractable.find_for_collider(body) != null:
+			continue
 		var pickup := WorldInteractable.new()
 		pickup.interactable_id = &"pickup"
-		pickup.prompt_text = "Mantén E · Guardar mueble"
+		pickup.prompt_text = ""
 		pickup.collision_layer = 0
 		pickup.collision_mask = 0
 		pickup.monitoring = false
 		pickup.set_meta(&"furniture_unit", unit)
 		pickup.set_meta(&"hold_seconds", 0.8)
-		bodies[0].add_child(pickup)
-	elif tagged == 0:
+		body.add_child(pickup)
+	if bodies.is_empty() and tagged == 0:
 		var pickup: WorldInteractable = _world._target(model, _world._bounds(model), &"pickup",
-			"Mantén E · Guardar mueble", Vector3(0.2, 0.2, 0.2))
+			"", Vector3(0.2, 0.2, 0.2))
 		pickup.set_meta(&"furniture_unit", unit)
 		pickup.set_meta(&"hold_seconds", 0.8)
 
@@ -1713,9 +1779,12 @@ func _store_furniture(unit: int) -> bool:
 			return false
 	if not _inventory.store_furniture(unit):
 		return false
+	if _player.is_sitting_on(model):
+		_player.stand_up()
 	_placed_furniture.erase(unit)
 	model.get_parent().remove_child(model)
 	model.queue_free()
+	_refresh_office_layout()
 	if _screen_units.has(unit):
 		var panel := _screen_units[unit]
 		_screen_units.erase(unit)
@@ -1731,23 +1800,30 @@ func _store_furniture(unit: int) -> bool:
 
 func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 	match id:
+		&"office_pay_box":
+			_open_pay_box(target.get_meta(&"employee"))
 		&"use_furniture_shower":
-			var vitals := app.get_player_vitals()
-			vitals.set_bar_value(&"rumination", vitals.get_bar_capacity(&"rumination"))
+			_wellbeing.shower()
 		&"bed":
 			_begin_sleep(target)
 		&"sit":
+			if _player.is_seated():
+				_player.stand_up()
+				return
 			var seat := target as WorldInteractable
-			if seat != null and _view == View.WORLD and not _player.is_seated():
+			if seat != null and _view == View.WORLD:
+				var unit := int(seat.get_meta(&"furniture_unit", 0))
+				for marker: Node3D in _office_markers.values():
+					if is_instance_valid(marker) and marker.get_meta(&"chair", 0) == unit:
+						_flash_prompt("Silla ocupada")
+						return
 				var swivel: Node3D = null
 				if seat.has_meta(&"seat_swivel"):
 					swivel = seat.get_meta(&"seat_swivel") as Node3D
 				_player.sit_at(seat.get_meta(&"seat_pose", Transform3D.IDENTITY),
-					float(seat.get_meta(&"seat_eye", 1.15)), swivel)
-				_prompt.text = "E · Levantarse"
-				_prompt.show()
+					float(seat.get_meta(&"seat_eye", 1.15)), swivel, seat.get_parent() as Node3D)
 		&"computer":
-			_open_computer()
+			_open_computer(int(target.get_meta(&"furniture_unit", 0)) if target != null else 0)
 		&"shop_d2":
 			_open_shop(&"d2", "D2")
 		&"shop_ntronix":
@@ -1780,7 +1856,7 @@ func _begin_sleep(target: Node = null) -> void:
 	_sleeping = true
 	_prompt.hide()
 	var sleep_pose := _player.global_transform
-	var sleep_eye := 0.34
+	var sleep_eye := 0.16
 	if target != null:
 		sleep_pose = target.get_meta(&"sleep_pose", sleep_pose)
 		sleep_eye = float(target.get_meta(&"sleep_eye", sleep_eye))
@@ -1816,6 +1892,7 @@ func _play_sleep_fade() -> void:
 	_fade.color = Color(0, 0, 0, 0)
 	_fade.show()
 	var fade_in := create_tween()
+	fade_in.tween_interval(0.35)
 	fade_in.tween_property(_fade, ^"color:a", 1.0, SLEEP_FADE_IN)
 	await fade_in.finished
 	if not is_inside_tree():
@@ -1946,6 +2023,8 @@ func _add_station_laptop(station: Node3D, product: StringName) -> void:
 
 
 func _restore_stations() -> void:
+	if not _physical_doors.is_empty():
+		return
 	for station: Dictionary in company.get_stations():
 		var target: WorldInteractable = _station_slots.get(station["id"])
 		if target != null:
@@ -2324,7 +2403,7 @@ func _selected_quick_product() -> StringName:
 func _sync_quick_viewmodel() -> void:
 	if not is_instance_valid(_viewmodel):
 		return
-	var item := _product_item(_selected_quick_product())
+	var item := &"furniture_box" if _is_furnishing() else _product_item(_selected_quick_product())
 	_viewmodel.equip(item)
 	_viewmodel.show()
 
@@ -2338,6 +2417,8 @@ func _on_viewmodel_action(item: StringName) -> void:
 		&"waste_station_controller":
 			if _view == View.CONSOLE_GESTURE:
 				_open_waste_station()
+		&"vape_tier1", &"vape_tier2", &"vape_tier3":
+			_wellbeing.use_vaper(int(String(item).trim_prefix("vape_tier")))
 		&"potato_chips", &"speedmin":
 			var product: StringName = &"papas" if item == &"potato_chips" else &"speedmin"
 			var left := _inventory.use_consumable(product)
@@ -2518,15 +2599,365 @@ func _open_office(stage: StringName) -> void:
 			_help.show_help(&"step_08_startup_hiring")
 		_configure_stage()
 	_sync_doors()
+	_refresh_office_layout()
 
 
 func _on_employee_assigned(_employee_id: StringName, _project_id: StringName) -> void:
 	_help.complete_help(&"step_08_startup_hiring")
 
 
+func _mount_physical_offices() -> void:
+	company.use_physical_offices()
+	_office_video = OfficeScrolltok.new()
+	add_child(_office_video)
+	company.staff_project_finished.connect(_on_staff_project_finished)
+	company.employee_startled.connect(_on_employee_startled)
+	_phone.team_app = &"chateo"
+	_phone.chat_reply_chosen.connect(_on_pay_reply)
+	for stage in [&"startup", &"enterprise"]:
+		var door: Node3D = _world.office_entrance(stage)
+		door.access_requested.connect(_open_office.bind(stage))
+		_physical_doors[stage] = door
+	_sync_doors()
+	_office_status = _mount(PROMPT) as Label
+	_office_status.anchor_top = 0.0
+	_office_status.anchor_bottom = 0.0
+	_office_status.offset_top = 16.0
+	_office_status.offset_bottom = 62.0
+	_office_status.hide()
+	_office_assignment = PopupMenu.new()
+	app.presentation_mount.add_child(_office_assignment)
+	_office_assignment.popup_hide.connect(func() -> void:
+		if _view == View.OFFICE_ASSIGNMENT:
+			_set_view(View.WORLD))
+	_office_assignment.id_pressed.connect(_assign_office_employee)
+	company.team_changed.connect(_sync_office_team)
+
+
+func _refresh_office_layout() -> void:
+	if _physical_doors.is_empty():
+		return
+	_office_layout = OfficeLayout.scan(_world, _placed_furniture, _inventory)
+	_office_ready = {}
+	for unit: int in _office_layout.desks:
+		var desk: Dictionary = _office_layout.desks[unit]
+		var stage := StringName(String(desk.room).get_slice("_", 0))
+		if desk.missing.is_empty() and progression.has_reached(stage):
+			_office_ready[_office_station_id(unit)] = desk.room
+	_sync_office_team()
+
+
+func _enterprise_furniture_missing() -> String:
+	var staff := 0
+	var stations := {}
+	for station: Dictionary in company.get_stations():
+		stations[station.id] = station.room
+	for employee: Dictionary in company.get_employees():
+		if String(stations.get(employee.station_id, "")).begins_with("enterprise_"):
+			staff += 1
+	var seats := maxi(1, staff)
+	var missing: Array[String] = []
+	if _office_layout.get("meeting_tables", 0) == 0:
+		missing.append("mesa de reuniones grande")
+	if int(_office_layout.get("meeting_chairs", 0)) < seats:
+		missing.append("%d silla(s) de reunión" % (seats - int(_office_layout.get("meeting_chairs", 0))))
+	return "" if missing.is_empty() else "Enterprise · Falta %s" % " y ".join(missing)
+
+
+func _sync_office_team() -> void:
+	company.sync_workstations(_office_ready, _enterprise_furniture_missing().is_empty())
+	var employees := company.get_employees()
+	for employee: StringName in _pay_messages.keys():
+		if not employees.any(func(entry: Dictionary) -> bool: return entry.id == employee):
+			_phone.set_reply_options(_pay_messages[employee], PackedStringArray())
+			_pay_messages.erase(employee)
+	var active := {}
+	for employee: Dictionary in employees:
+		_sync_pay_message(employee)
+		var id: StringName = employee.station_id
+		if not _office_ready.has(id):
+			continue
+		var unit := String(id).trim_prefix("desk_unit_").to_int()
+		active[unit] = employee.id
+		var chair: int = _office_layout.desks[unit].get("chair", 0) if _office_layout.desks.has(unit) else 0
+		if chair == 0:
+			continue
+		if _office_markers.has(unit) and is_instance_valid(_office_markers[unit]) \
+				and _office_markers[unit].get_meta(&"employee") == employee.id \
+				and _office_markers[unit].get_meta(&"chair") == chair:
+			_office_markers[unit].set_meta(&"staff_state", employee)
+			continue
+		if _office_markers.has(unit) and is_instance_valid(_office_markers[unit]):
+			_office_markers[unit].queue_free()
+		_office_markers[unit] = _mark_office_desk(_placed_furniture[unit], employee, chair)
+	for unit: int in _office_markers.keys():
+		if not active.has(unit):
+			if is_instance_valid(_office_markers[unit]):
+				_office_markers[unit].queue_free()
+			_office_markers.erase(unit)
+
+
+func _update_office_schedule() -> void:
+	if not is_instance_valid(_office_video):
+		return
+	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
+	var play_video := false
+	for marker: Node3D in _office_markers.values():
+		var employee: Dictionary = marker.get_meta(&"staff_state")
+		var actor := marker.get_node(^"SeatedEmployee") as OfficeWorker
+		var on_shift: bool = minute >= 8 * 60 and minute < int(employee.departure_minute)
+		actor.update_shift(on_shift, employee.status == CompanyState.STATUS_DISTRACTED, employee.can_work)
+		play_video = play_video or (actor.is_showing_phone() and _player.global_position.distance_squared_to(actor.global_position) < 225.0)
+	_office_video.set_active(play_video)
+
+
+func _on_employee_startled(employee: StringName) -> void:
+	for marker: Node3D in _office_markers.values():
+		if marker.get_meta(&"employee") == employee:
+			(marker.get_node(^"SeatedEmployee") as OfficeWorker).catch_phone()
+			return
+
+
+func _office_portrait(index: int, look: Dictionary) -> Texture2D:
+	if _office_portraits.has(index):
+		return _office_portraits[index].get_texture()
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(192, 192)
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_world.add_child(viewport)
+	var environment := WorldEnvironment.new()
+	environment.environment = Environment.new()
+	environment.environment.background_mode = Environment.BG_COLOR
+	environment.environment.background_color = Color("ded7c5")
+	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.environment.ambient_light_color = Color.WHITE
+	environment.environment.ambient_light_energy = 0.75
+	viewport.add_child(environment)
+	var avatar := MANNEQUIN_AVATAR.new()
+	viewport.add_child(avatar)
+	avatar.build(look)
+	var rig := avatar.find_children("*", "Skeleton3D", true, false).front() as Skeleton3D
+	var head := rig.to_global(rig.get_bone_global_rest(rig.find_bone("head")).origin)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 0.52
+	viewport.add_child(camera)
+	camera.position = head + Vector3(0, 0.04, 1.2)
+	camera.look_at(head + Vector3.UP * 0.03)
+	camera.current = true
+	_office_portraits[index] = viewport
+	return viewport.get_texture()
+
+
+func _open_pay_box(employee_id: StringName) -> void:
+	if _view != View.WORLD:
+		return
+	for employee: Dictionary in company.get_employees():
+		if employee.id != employee_id:
+			continue
+		var box := company.get_pay_box(employee_id)
+		var balance := economy.get_balance()
+		if balance <= 0:
+			_flash_prompt("Caja de %s · %s. Saldo insuficiente para depositar." % [
+				employee.display_name, CurrencyFormat.format(box.balance)])
+			return
+		var dialog := ConfirmationDialog.new()
+		dialog.title = "Nómina · %s" % employee.display_name
+		dialog.ok_button_text = "Depositar"
+		dialog.cancel_button_text = "Cerrar"
+		var fields := VBoxContainer.new()
+		dialog.add_child(fields)
+		var details := Label.new()
+		details.text = "Caja: %s\nCuota diaria: %s" % [
+			CurrencyFormat.format(box.balance), CurrencyFormat.format(employee.salary)]
+		fields.add_child(details)
+		var amount := SpinBox.new()
+		amount.min_value = 1
+		amount.max_value = balance
+		amount.value = clampi(employee.salary - box.balance, 1, balance)
+		amount.suffix = "lucas"
+		fields.add_child(amount)
+		dialog.confirmed.connect(func() -> void:
+			_set_view(View.WORLD)
+			var deposited := company.deposit_pay(employee_id, roundi(amount.value))
+			_flash_prompt("Depósito recibido" if deposited else "No se pudo depositar")
+			dialog.queue_free())
+		dialog.canceled.connect(func() -> void:
+			_set_view(View.WORLD)
+			dialog.queue_free())
+		app.presentation_mount.add_child(dialog)
+		_set_view(View.PAY_BOX)
+		dialog.popup_centered(Vector2i(330, 160))
+		return
+
+
+func _sync_pay_message(employee: Dictionary) -> void:
+	var missed: int = company.get_pay_box(employee.id).missed
+	var current: StringName = _pay_messages.get(employee.id, &"")
+	if missed == 0:
+		if current != &"":
+			_phone.set_reply_options(current, PackedStringArray())
+			_pay_messages.erase(employee.id)
+		return
+	var id := StringName("pay_notice_%s_%d" % [employee.id, absi(missed)])
+	if id == current:
+		return
+	_pay_messages[employee.id] = id
+	_phone.add_chat_message(id, employee.display_name,
+		"Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?", missed > 0)
+	if missed > 0:
+		_phone.set_reply_options(id, PackedStringArray(["Ya lo vi. Voy a revisar tu caja."]))
+
+
+func _on_pay_reply(message_id: StringName, _option: int) -> void:
+	for employee: StringName in _pay_messages:
+		if _pay_messages[employee] == message_id and company.acknowledge_pay(employee):
+			_phone.set_reply_options(message_id, PackedStringArray())
+			return
+
+
+func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D:
+	var bounds: AABB = _world._bounds(desk)
+	var marker := Node3D.new()
+	marker.name = "EmployeeDeskMarker"
+	marker.set_meta(&"employee", employee.id)
+	marker.set_meta(&"chair", chair)
+	marker.set_meta(&"staff_state", employee)
+	# Keep the markers out of the desk's geometry and collision measurements.
+	_world.add_child(marker)
+	marker.global_transform = desk.global_transform
+	marker.global_position = desk.to_global(Vector3(bounds.end.x - 0.17, bounds.end.y, bounds.position.z + 0.18))
+	var box := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.23, 0.12, 0.15)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("a46f42")
+	mesh.material = material
+	box.mesh = mesh
+	marker.add_child(box)
+	box.position.y = 0.06
+	var pay: WorldInteractable = _world._target(marker, AABB(Vector3(-0.115, 0, -0.075), mesh.size),
+		&"office_pay_box", "Caja de nómina", Vector3.ZERO)
+	pay.set_meta(&"employee", employee.id)
+	var pole := MeshInstance3D.new()
+	var rod := CylinderMesh.new()
+	rod.top_radius = 0.008
+	rod.bottom_radius = 0.012
+	rod.height = 0.33
+	pole.mesh = rod
+	marker.add_child(pole)
+	pole.position = Vector3(-0.23, 0.165, -0.02)
+	var portrait := Sprite3D.new()
+	var looks := [
+		{"sex": "female", "top": 2, "bottom": 1, "hair": 1, "glasses": 2, "skin": 2},
+		{"sex": "male", "top": 2, "bottom": 4, "hair": 1, "glasses": 0, "skin": 3},
+		{"sex": "female", "top": 1, "bottom": 3, "hair": 4, "glasses": 0, "skin": 4},
+		{"sex": "male", "top": 5, "bottom": 6, "hair": 2, "glasses": 1, "skin": 1},
+	]
+	var index := posmod(String(employee.id).get_slice("_", 1).to_int() - 1, looks.size())
+	var look := MANNEQUIN_AVATAR.normalize(looks[index])
+	portrait.texture = _office_portrait(index, look)
+	portrait.pixel_size = 0.001
+	portrait.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	marker.add_child(portrait)
+	portrait.position = Vector3(-0.23, 0.43, 0)
+	var nameplate := Label3D.new()
+	nameplate.text = employee.display_name
+	nameplate.font_size = 24
+	nameplate.pixel_size = 0.0018
+	nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	marker.add_child(nameplate)
+	nameplate.position = Vector3(-0.23, 0.57, 0)
+	var actor := OfficeWorker.new()
+	actor.name = "SeatedEmployee"
+	marker.add_child(actor)
+	var desk_unit := String(employee.station_id).trim_prefix("desk_unit_").to_int()
+	var desk_data: Dictionary = _office_layout.desks[desk_unit]
+	actor.setup(_world, desk, _placed_furniture[chair], _placed_furniture[desk_data.computer],
+		desk_data.room, look, _office_video.get_texture())
+	return marker
+
+
+func _focused_office_desk() -> int:
+	if _office_layout.is_empty() or not is_instance_valid(_player_camera):
+		return 0
+	var ray := _player_camera.get_node(^"InteractionRay") as RayCast3D
+	var target := WorldInteractable.find_for_collider(ray.get_collider())
+	var unit := int(target.get_meta(&"furniture_unit", 0)) if target != null else 0
+	return unit if _office_layout.desks.has(unit) else 0
+
+
+func _update_office_hold(delta: float) -> void:
+	if is_instance_valid(_office_status):
+		_office_status.visible = _view == View.WORLD and String(_room).begins_with("enterprise_")
+		if _office_status.visible:
+			var missing := _enterprise_furniture_missing()
+			_office_status.text = missing
+			_office_status.visible = not missing.is_empty()
+	if _office_hold_unit == 0:
+		return
+	if _view != View.WORLD or _focused_office_desk() != _office_hold_unit or _player.is_holding():
+		_cancel_office_hold()
+		return
+	_office_hold_time += delta
+	_prompt.text = ""
+	_prompt.set_hold_progress(minf(_office_hold_time / OFFICE_ASSIGN_HOLD, 1.0))
+	_prompt.show()
+	if _office_hold_time >= OFFICE_ASSIGN_HOLD:
+		var unit := _office_hold_unit
+		_cancel_office_hold()
+		_open_office_assignment(unit)
+
+
+func _cancel_office_hold() -> void:
+	_office_hold_unit = 0
+	_on_hold_cancelled(&"pickup")
+
+
+func _open_office_assignment(unit: int) -> void:
+	var desk: Dictionary = _office_layout.desks[unit]
+	if not desk.missing.is_empty():
+		_flash_prompt("Al puesto le falta %s" % " y ".join(desk.missing))
+		return
+	var station := _office_station_id(unit)
+	if not _office_ready.has(station):
+		_flash_prompt("Primero desbloquea este edificio")
+		return
+	var employees := company.get_employees()
+	for employee: Dictionary in employees:
+		if employee.station_id == station:
+			_flash_prompt("Puesto de %s" % employee.display_name)
+			return
+	if employees.is_empty():
+		_flash_prompt("Contrata primero en Mensajes → Equipo")
+		return
+	_office_assignment.clear()
+	_office_assignment.set_meta(&"station", station)
+	for employee: Dictionary in employees:
+		_office_assignment.add_item(employee.display_name)
+		_office_assignment.set_item_metadata(_office_assignment.item_count - 1, employee.id)
+	_set_view(View.OFFICE_ASSIGNMENT)
+	_office_assignment.popup_centered()
+
+
+func _assign_office_employee(index: int) -> void:
+	var employee: StringName = _office_assignment.get_item_metadata(index)
+	var station: StringName = _office_assignment.get_meta(&"station")
+	var assigned := company.assign_workstation(employee, station)
+	_set_view(View.WORLD)
+	_flash_prompt("Empleado asignado" if assigned else "Puesto ocupado o edificio al límite")
+
+
+func _office_station_id(unit: int) -> StringName:
+	return StringName("desk_unit_%d" % unit)
+
+
 func _sync_doors() -> void:
 	for stage: StringName in _company_doors:
 		_company_doors[stage].set_open(progression.has_reached(stage))
+	for stage: StringName in _physical_doors:
+		_physical_doors[stage].access_locked = not progression.has_reached(stage)
 
 
 func _configure_stage() -> void:
@@ -2563,12 +2994,75 @@ func _on_day_changed(day: int) -> void:
 
 func _on_hour_changed(hour: int) -> void:
 	company.advance_hour(hour)
+	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
+		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
 	consumables.advance_game_hours(1.0)
 	events.advance_hour(hour)
 	var late := not contracts.get_ids_with_status(ContractsState.STATUS_LATE).is_empty()
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
+	_sync_deadline_hours(hour)
 	_sync_computer_zone()
+
+
+## Feeds the phone the hours left on every contract it shows, so its deadline
+## warning (and the stress of 19_state_modifiers.md section 1) can fire. A contract
+## is late after its deadline day, and a game day runs from 08:00 to 04:00.
+func _sync_deadline_hours(hour: int) -> void:
+	var day_hour := hour if hour >= GAME_DAY_START_HOUR else hour + 24
+	var day := session.clock.get_day()
+	for shown: Dictionary in _phone.get_contracts():
+		var id: StringName = shown["id"]
+		if contracts.get_status(id) not in [ContractsState.STATUS_ACTIVE, ContractsState.STATUS_READY]:
+			continue
+		var hours_left := (contracts.get_deadline_day(id) - day) * GAME_DAY_HOURS + (GAME_DAY_END_HOUR - day_hour)
+		_phone.set_contract_hours_left(id, float(hours_left))
+
+
+func _on_staff_project_finished(project: StringName, employee: StringName) -> void:
+	if not contracts.deliver(project, economy):
+		return
+	if _view == View.COMPUTER and _current_project == project:
+		_vibecoding.finish()
+		_computer.set_session_active(false, "El equipo ya entregó este proyecto")
+	for entry: Dictionary in company.get_employees():
+		if entry.id == employee:
+			_post_staff_message(StringName("staff_delivered_%s" % project), entry.display_name,
+				"Ya entregué el proyecto. El cliente hizo el pago.")
+			return
+
+
+func _send_staff_update(hour: int) -> void:
+	if not _crews_available():
+		return
+	var employees := company.get_employees()
+	var active: Array[Dictionary] = []
+	for employee: Dictionary in employees:
+		if employee.role == CompanyState.ROLE_DEVELOPMENT and employee.can_work and hour * 60 < employee.departure_minute:
+			active.append(employee)
+	if active.is_empty():
+		return
+	var day := session.clock.get_day()
+	var sender: Dictionary = active[posmod(hour + day, active.size())]
+	var message := "¿El botón que dice «actualizar» debería actualizar algo?"
+	if sender.project_id != &"":
+		match contracts.get_status(sender.project_id):
+			ContractsState.STATUS_LATE:
+				message = "El proyecto se pasó del plazo. ¿Revisamos la entrega?"
+			ContractsState.STATUS_ACTIVE:
+				message = "Sigo con el proyecto. Encontré un error que solo sale cuando lo pruebas tú."
+	_post_staff_message(StringName("staff_update_%d_%d" % [day, hour]), sender.display_name, message)
+
+
+func _post_staff_message(id: StringName, sender: String, message: String) -> void:
+	_phone.add_crews_message(id, sender, message, true, false, false)
+	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
+	for employee: Dictionary in company.get_employees():
+		if employee.role == CompanyState.ROLE_COORDINATION and employee.can_work \
+				and minute >= 8 * 60 and minute < employee.departure_minute:
+			return
+	if _crews_available() and _audio.play_cue(&"notification"):
+		app.get_player_vitals().adjust_bar_value(&"stress", 0.012)
 
 
 ## The clock stays at 04:00 until sleep; work goes on, but the protagonist is
@@ -2666,8 +3160,22 @@ func _deadline(id: StringName) -> String:
 	return "Día %d" % contracts.get_deadline_day(id)
 
 
-func _open_computer() -> void:
+func _open_computer(unit := 0) -> void:
+	if not _physical_doors.is_empty() and String(_room).begins_with("enterprise_"):
+		var missing := _enterprise_furniture_missing()
+		if not missing.is_empty():
+			_flash_prompt(missing)
+			return
 	_set_view(View.COMPUTER)
+	_active_computer_station = &"computer"
+	if unit != 0:
+		for desk: int in _office_layout.get("desks", {}):
+			var station := _office_station_id(desk)
+			if _office_layout.desks[desk].get("computer", 0) == unit and _office_ready.has(station):
+				_active_computer_station = station
+				break
+	var tool := CompanyState.CONTINGENCY_TIER if events.is_ai_outage_active() else company.get_tool_tier(_active_computer_station)
+	_computer.set_tool_level(maxi(tool - 1, 0))
 	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	if active.is_empty():
 		_computer.clear_contract()
@@ -2676,12 +3184,8 @@ func _open_computer() -> void:
 	_current_project = active[0]
 	var data := _content.get_contract(_current_project)
 	_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
-	_vibecoding.set_stress(app.get_player_vitals().get_bar_value(&"stress") * 100.0)
-	var tool := CompanyState.CONTINGENCY_TIER if events.is_ai_outage_active() else company.get_tool_tier(&"computer")
-	_computer.set_tool_level(maxi(tool - 1, 0))
-	if _vibecoding.start(_current_project, &"computer", contracts.create_view(_current_project), StringName(str(tool)), 1):
+	if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), 1):
 		_sync_computer_zone()
-		_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
 		_refresh_computer()
 		_computer.set_session_active(true)
 		_help.show_help(&"step_03_contract_laptop")
@@ -2692,16 +3196,28 @@ func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:
 
 
 func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
+	if hit and not _physical_doors.is_empty():
+		var tier := company.get_tool_tier(_active_computer_station)
+		if not events.is_ai_outage_active() and tier > CompanyState.BASE_TIER:
+			contracts.apply_quality_delta(_current_project, 0.08 * float(tier - CompanyState.BASE_TIER))
 	_refresh_computer()
 	_computer.show_attempt_result(hit)
-	_vibecoding.set_stress(app.get_player_vitals().get_bar_value(&"stress") * 100.0)
 	_sync_computer_zone()
-	_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
 
 
+## Sends the current state modifiers to the session, then draws exactly what the
+## session will judge: the zone (moved after a hit), the psychosis decoy and the
+## sweep time. The center goes before the width so a width change slides.
 func _sync_computer_zone() -> void:
-	if _view == View.COMPUTER and _vibecoding.is_active():
-		_computer.set_zone(_vibecoding.get_effective_zone_ratio() * consumables.get_zone_factor() * _wellbeing.get_zone_multiplier())
+	if _view != View.COMPUTER or not _vibecoding.is_active():
+		return
+	_vibecoding.set_state_modifiers(_wellbeing.get_state_modifiers())
+	var width := _vibecoding.get_effective_zone_ratio()
+	_computer.set_zone_center(_vibecoding.get_zone_center())
+	_computer.set_zone(width * consumables.get_zone_factor())
+	_computer.set_decoy_zone(width if _vibecoding.has_decoy_zone() else 0.0, _vibecoding.get_decoy_center())
+	_computer.set_crossing_seconds(_vibecoding.get_crossing_seconds())
+	_computer.set_elucubration_active(_wellbeing.is_buff_active())
 
 
 func _refresh_computer() -> void:
@@ -2729,11 +3245,29 @@ func _crews_available() -> bool:
 
 func _on_event_started(event_id: StringName) -> void:
 	hud.show_event_started(event_id, events.get_event_detail(event_id))
+	app.get_player_vitals().adjust_bar_value(&"stress", events.get_start_stress(event_id))
 	if _scrolltok and not events.is_service_available(UnexpectedEvents.SERVICE_SCROLLTOK):
 		_set_scrolltok(false)
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
 		_vibecoding.finish()
 		_open_computer()
+
+
+## A Crews notification stresses the player even with the phone put away; a muted
+## phone posts nothing (19_state_modifiers.md section 1). The title screen replays
+## saved state, which must not charge stress again.
+func _on_phone_notification_posted(app_id: StringName) -> void:
+	if app_id == &"crews" and _view != View.TITLE:
+		_shift_bar(&"stress", EVENTS_CONFIG.crews_banner_stress_delta)
+
+
+func _on_deadline_warning_raised(_contract_id: StringName) -> void:
+	_shift_bar(&"stress", EVENTS_CONFIG.deadline_warning_stress_delta)
+
+
+## Adds [param points] on the GDD 0-100 scale to a normalized player bar.
+func _shift_bar(bar_id: StringName, points: float) -> void:
+	app.get_player_vitals().adjust_bar_value(bar_id, points / 100.0)
 
 
 func _on_event_ended(event_id: StringName) -> void:

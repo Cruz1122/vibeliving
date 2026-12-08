@@ -39,6 +39,8 @@ const SERVICE_SCROLLTOK: StringName = &"scrolltok"
 const NO_ID: StringName = &""
 const FIRST_DAY: int = 1
 const HOURS_PER_DAY: int = 24
+## GDD 0-100 bar points per normalized [VitalsState] unit.
+const BAR_SCALE: float = 100.0
 const WARNING_PREFIX: String = "UnexpectedEvents"
 
 const KEY_DATA: String = "data"
@@ -168,6 +170,17 @@ func get_remaining_hours(event_id: StringName) -> int:
 func get_remaining_days(event_id: StringName) -> int:
 	var record: Dictionary = _active.get(event_id, {})
 	return 0 if record.is_empty() else int(record[KEY_REMAINING_DAYS])
+
+
+## Stress the start of [param event_id] adds, normalized for [VitalsState]
+## (0.05 is 5 points), or 0 when the event is inactive. Read it on
+## [signal event_started]; a load restores events without that signal.
+func get_start_stress(event_id: StringName) -> float:
+	var record: Dictionary = _active.get(event_id, {})
+	if record.is_empty():
+		return 0.0
+	var data: UnexpectedEventData = record[KEY_DATA]
+	return data.start_stress_delta / BAR_SCALE
 
 
 ## Domain line for the HUD notice: the absent employee's name, or "".
@@ -522,6 +535,8 @@ func _event_valid(data: UnexpectedEventData) -> bool:
 		return _warn("event '%s' has a negative duration" % data.id)
 	if not is_finite(data.quality_delta):
 		return _warn("event '%s' has a non-finite quality_delta" % data.id)
+	if not is_finite(data.start_stress_delta):
+		return _warn("event '%s' has a non-finite start_stress_delta" % data.id)
 	match data.id:
 		EVENT_AI_OUTAGE:
 			if data.duration_hours < 1 or data.duration_days != 0:

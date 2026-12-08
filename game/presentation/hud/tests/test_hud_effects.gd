@@ -1,7 +1,8 @@
 extends SceneTree
 ## Headless test of the screen effects by well-being and full bars (#179) against
 ## docs/contracts/presentation_hud.md: extreme sleep, dopamine flash at 100 %, the stress
-## tick of the vibecoding zone, reduce_motion and the band of the vibecoding timing bar.
+## tick of the vibecoding zone, reduce_motion, the band of the vibecoding timing bar and
+## the open eyelids of psychosis.
 ## Full rumination and high stress are covered by test_hud.gd.
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_effects.gd
 
@@ -15,6 +16,7 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_sleep_extreme()
+	await _test_psychosis_opens_the_eyelids()
 	await _test_dopamine_full_flash()
 	await _test_stress_zone_tick()
 	await _test_reduce_motion_lowers_every_effect()
@@ -47,6 +49,36 @@ func _test_sleep_extreme() -> void:
 	hud.set_bar_value(&"sleep", 0.5)
 	await create_timer(0.3).timeout
 	_check(is_zero_approx(hud.get_sleep_extreme_strength()), "the extreme effect goes away below 90%")
+	hud.free()
+
+
+## State modifiers 5: during psychosis the eyelid effect stops, even after the doze
+## would have shut them, and the tint and vignette stay. They return when it ends.
+func _test_psychosis_opens_the_eyelids() -> void:
+	var hud: Control = _make_hud(0.0)
+	hud.style.sleep_fade_speed = 10.0
+	hud.style.sleep_blink_period = 0.8
+	hud.style.sleep_doze_seconds = 0.3
+	root.add_child(hud)
+	await process_frame
+	var material := (hud.get_node("SleepTint") as ColorRect).material as ShaderMaterial
+	hud.set_bar_value(&"sleep", 0.95)
+	await create_timer(0.6).timeout
+	_check(material.get_shader_parameter(&"eyelid") > 0.8, "the doze closes the eyelids before psychosis")
+	_check(not hud.is_psychosis_active(), "psychosis is off until R1 says so, whatever the sleep bar")
+	hud.set_psychosis_active(true)
+	_check(hud.is_psychosis_active(), "set_psychosis_active(true) is kept")
+	await create_timer(0.4).timeout
+	var widest: float = 0.0
+	for i in 20:
+		await process_frame
+		widest = maxf(widest, material.get_shader_parameter(&"eyelid"))
+	_check(is_zero_approx(widest), "psychosis: no eyelids past the doze time (%.3f)" % widest)
+	_check(hud.get_sleep_effect_strength() > 0.9 and hud.get_sleep_extreme_strength() > 0.99,
+		"psychosis keeps the sleep tint and the extreme vignette")
+	hud.set_psychosis_active(false)
+	await create_timer(0.4).timeout
+	_check(material.get_shader_parameter(&"eyelid") > 0.8, "the eyelids come back when psychosis ends")
 	hud.free()
 
 
@@ -93,26 +125,24 @@ func _test_dopamine_full_flash() -> void:
 	hud.free()
 
 
-## #179: from stress_zone_penalty_start (70 %, the rule of R2 #122) a thin tick on the
-## stress bar is lit; the bar keeps its colors and the icon does not change.
+## #179: from stress_zone_penalty_start (70 %, the rule of R2 #122) the stress zone is
+## marked; no bar draws a tick, the bar keeps its colors and the icon does not change.
 func _test_stress_zone_tick() -> void:
 	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)
 	await process_frame
 	var row: Node = _row(hud, "StressRow")
-	_check(is_equal_approx(row.get_marker(), 0.7) and is_equal_approx(_param(row, &"tick_pos"), 0.7), "the stress bar has a tick at 70%")
-	for other: String in ["DopamineRow", "SleepRow", "RuminationRow"]:
+	for other: String in ["StressRow", "DopamineRow", "SleepRow", "RuminationRow"]:
 		_check(_row(hud, other).get_marker() < 0.0, "%s has no tick" % other)
 	hud.set_bar_value(&"stress", 0.69)
-	_check(not hud.is_stress_zone_marked(), "the tick is faint at 69%")
-	_check(is_equal_approx(_param(row, &"tick_alpha"), hud.style.stress_zone_tick_dim_alpha), "faint tick alpha at 69%")
+	_check(not hud.is_stress_zone_marked(), "the zone is not marked at 69%")
 	hud.set_bar_value(&"stress", 0.7)
-	_check(hud.is_stress_zone_marked(), "the tick is lit at 70%")
-	_check(is_equal_approx(_param(row, &"tick_alpha"), hud.style.stress_zone_tick_lit_alpha), "lit tick alpha at 70%")
+	_check(hud.is_stress_zone_marked(), "the zone is marked at 70%")
+	_check(_param(row, &"tick_pos") < 0.0, "the stress bar draws no tick at 70%")
 	_check(row.get_current_fill_color().is_equal_approx(ORIGINAL_FILL[&"stress"]), "the stress bar keeps its color at 70%")
 	_check((row.get_node("Icon") as Control).color.is_equal_approx(ORIGINAL_FILL[&"stress"]), "the stress icon keeps its color at 70%")
 	hud.set_bar_value(&"stress", 0.4)
-	_check(not hud.is_stress_zone_marked(), "the tick goes faint again below 70%")
+	_check(not hud.is_stress_zone_marked(), "the zone is unmarked again below 70%")
 	hud.free()
 
 

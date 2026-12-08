@@ -18,15 +18,20 @@ func _ready() -> void:
 	light.emission_enabled = true
 	light.emission = light.albedo_color
 	light.emission_energy_multiplier = 0.75
-	_box(self, "CasingBack", Vector3(WIDTH, HEIGHT, 0.07), Vector3(0, HEIGHT * 0.5, -0.355), shell)
+	# The static batcher leaves a scripted node's own meshes alone, so the fixed
+	# shell lives in a plain child it can merge.
+	var cabinet := Node3D.new()
+	cabinet.name = "Cabinet"
+	add_child(cabinet)
+	_box(cabinet, "CasingBack", Vector3(WIDTH, HEIGHT, 0.07), Vector3(0, HEIGHT * 0.5, -0.355), shell)
 	for side: float in [-1.0, 1.0]:
-		_box(self, "CasingSide", Vector3(0.065, HEIGHT, DEPTH), Vector3(side * 0.8575, HEIGHT * 0.5, 0), shell)
-		_box(self, "InteriorLight", Vector3(0.018, 1.73, 0.018), Vector3(side * 0.815, 1.11, 0.29), light)
-	_box(self, "Interior", Vector3(1.64, 1.84, 0.018), Vector3(0, 1.11, -0.31), liner)
-	_box(self, "Compressor", Vector3(WIDTH - 0.13, 0.20, DEPTH - 0.07), Vector3(0, 0.10, 0.035), shell)
-	_box(self, "TopRail", Vector3(WIDTH - 0.13, 0.14, DEPTH - 0.07), Vector3(0, 2.09, 0.035), shell)
+		_box(cabinet, "CasingSide", Vector3(0.065, HEIGHT, DEPTH), Vector3(side * 0.8575, HEIGHT * 0.5, 0), shell)
+		_box(cabinet, "InteriorLight", Vector3(0.018, 1.73, 0.018), Vector3(side * 0.815, 1.11, 0.29), light)
+	_box(cabinet, "Interior", Vector3(1.64, 1.84, 0.018), Vector3(0, 1.11, -0.31), liner)
+	_box(cabinet, "Compressor", Vector3(WIDTH - 0.13, 0.20, DEPTH - 0.07), Vector3(0, 0.10, 0.035), shell)
+	_box(cabinet, "TopRail", Vector3(WIDTH - 0.13, 0.14, DEPTH - 0.07), Vector3(0, 2.09, 0.035), shell)
 	for slot in range(-9, 10):
-		_box(self, "Vent", Vector3(0.044, 0.061, 0.008), Vector3(slot * 0.075, 0.09, 0.393), trim)
+		_box(cabinet, "Vent", Vector3(0.044, 0.061, 0.008), Vector3(slot * 0.075, 0.09, 0.393), trim)
 	for side: float in [-1.0, 1.0]:
 		var door := Node3D.new()
 		door.name = "LeftDoor" if side < 0.0 else "RightDoor"
@@ -38,7 +43,7 @@ func _ready() -> void:
 		for y: float in [0.216, 2.004]:
 			_box(door, "DoorRail", Vector3(0.77, 0.038, 0.035), Vector3(0, y, 0.38), trim)
 		_box(door, "Handle", Vector3(0.026, 0.26, 0.043), Vector3(-side * 0.346, 1.11, 0.425), liner)
-	_stock(shelf)
+	_stock(cabinet, shelf)
 	var body := StaticBody3D.new()
 	body.name = "CoolerCollision"
 	var hitbox := CollisionShape3D.new()
@@ -50,7 +55,7 @@ func _ready() -> void:
 	add_child(body)
 
 
-func _stock(shelf: Material) -> void:
+func _stock(cabinet: Node3D, shelf: Material) -> void:
 	var caps := _paint(Color("e8edf1"))
 	var colors := [Color("de8541"), Color("74b53d"), Color("467cac"), Color("ad596b"), Color("d4bf59")]
 	var bodies: Array[Material] = []
@@ -63,8 +68,8 @@ func _stock(shelf: Material) -> void:
 	add_child(drinks)
 	for row in 4:
 		var y := 0.27 + 0.425 * row
-		_box(self, "Shelf", Vector3(1.62, 0.025, 0.61), Vector3(0, y, 0), shelf)
-		_box(self, "ShelfEdge", Vector3(1.62, 0.033, 0.022), Vector3(0, y + 0.005, 0.31), shelf)
+		_box(cabinet, "Shelf", Vector3(1.62, 0.025, 0.61), Vector3(0, y, 0), shelf)
+		_box(cabinet, "ShelfEdge", Vector3(1.62, 0.033, 0.022), Vector3(0, y + 0.005, 0.31), shelf)
 		for column in 12:
 			var x := -0.735 + 0.133 * column
 			var style := (column / 2 + row * 2) % colors.size()

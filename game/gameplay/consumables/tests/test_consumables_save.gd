@@ -147,6 +147,7 @@ func _watched_inventory() -> ConsumablesInventory:
 	inventory.item_used.connect(func(_id: StringName, _units: int) -> void: _emissions += 1)
 	inventory.effect_started.connect(func(_id: StringName, _hours: float) -> void: _emissions += 1)
 	inventory.effect_ended.connect(func(_id: StringName) -> void: _emissions += 1)
+	inventory.bar_deltas_requested.connect(func(_deltas: Dictionary) -> void: _emissions += 1)
 	inventory.stress_penalty_requested.connect(func(amount: float) -> void: _stress_penalties.append(amount))
 	return inventory
 

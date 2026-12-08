@@ -12,20 +12,12 @@ Copias en `.glb` de los modelos de R3 (`@juanDiegoR63`), convertidas desde sus `
 
 | Carpeta | Origen | Notas |
 |---|---|---|
-| `characters/` | `ready_to_animate/animated_modular_{male,female}.blend` (V3, PR #103) | Esqueleto `Rig_Humano` de 20 huesos (pelvis, spine, chest, neck, head, clavicle/upper_arm/forearm/hand .L/.R, thigh/shin/foot .L/.R). Animaciones **Caminar** (1-24), **Reposo** (1-24) y **Sentarse** (1-18 transición, 18-36 sentado). Prendas elegidas con los selectores del rig; el tono de piel va fijado en el material. Los maniquíes nuevos de la PR #234 aún no tienen esqueleto |
 | `environment/`, `furniture/`, `decor/`, `stores/`, `products/` | `.blend` de la carpeta `world` de R3 (la versión más nueva, la de la PR #234) | Exportados tal cual, sin cámaras ni luces |
 | `products/waste_station.glb` | `world/products/technology/consoles/waste_station.blend` (R3), con `export_prop.py` de `r4-kit/modelos` (Blender 5.3, 2/12) | Consola taco de carcasa blanca: 107 mallas, 5.624 triángulos. Escala real pero alta: 2,44 × 5,35 × 2,18, con el origen 0,6 por encima de la base. La pantalla de la WasteStation (#188) la ajusta a su soporte sola |
 
 ## Reparto de personajes
 
-| Archivo | Papel | Ropa |
-|---|---|---|
-| `protagonist.glb` | Protagonista | Buzo con capucha, jean azul, pelo rizado, lentes |
-| `anchor.glb` | Presentador del noticiero | Chaqueta, pantalón formal gris |
-| `exec_m1.glb`, `exec_m2.glb`, `exec_f1.glb`, `exec_f2.glb` | Accionistas de la sala de juntas | Esmoquin, camisa formal, blusa con falda o jean |
-| `employee_m1.glb`, `employee_m2.glb`, `employee_f1.glb`, `employee_f2.glb` | Empleados del daily y de la oficina | Camiseta, suéter, cargo, chino, falda |
-| `customer_f.glb` | Clienta del D2 | Blusa, chino |
-| `rigged_male.glb`, `rigged_female.glb` | Todas las personas de las cinemáticas (ids `rig_male`, `rig_female`) | Todas las prendas; cada escena viste el suyo. Copias de `game/world/characters/rigged/` (ver su README) |
+Las demos usan el reparto de MannequinCast en game/world/characters/mannequins/.
 
 ## Escala y origen (medidos en Godot)
 

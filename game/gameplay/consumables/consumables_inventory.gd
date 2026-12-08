@@ -9,9 +9,10 @@ extends RefCounted
 ## deterministic and never depend on OS time.
 ##
 ## The catalog (ids, display names and prices) is injected as [ShopItemData]
-## resources loaded from `game/content/balance/shop/`. Work, duration and the
-## end-of-effect stress come from [ConsumableEffectData] in
-## `game/content/balance/leisure/consumables/`. The approved data has no zone
+## resources loaded from `game/content/balance/shop/`. Work, duration, the
+## end-of-effect stress and the instant bar deltas of each use come from
+## [ConsumableEffectData] in `game/content/balance/leisure/consumables/`
+## (19_state_modifiers.md section 1). The approved data has no zone
 ## multiplier, so an active effect leaves the zone at [constant BASE_ZONE_FACTOR].
 
 ## Emitted after a successful [method use], with the units left for that item.
@@ -27,6 +28,13 @@ signal effect_ended(item_id: StringName)
 ## normalized [VitalsState] scale: 0.10 equals 10 points on the GDD 0-100 scale.
 signal stress_penalty_requested(amount: float)
 
+## Emitted after a successful [method use] with the instant bar changes of that
+## item: bar id ([constant BAR_DOPAMINE], [constant BAR_STRESS],
+## [constant BAR_SLEEP], [constant BAR_RUMINATION]) to a signed amount in the
+## normalized [VitalsState] scale. Bars the item does not change are absent. A
+## load never emits it.
+signal bar_deltas_requested(deltas: Dictionary)
+
 const MAX_UNITS_PER_TYPE: int = 9
 const BASE_WORK_FACTOR: float = 1.0
 const BASE_ZONE_FACTOR: float = 1.0
@@ -34,7 +42,14 @@ const BASE_ZONE_FACTOR: float = 1.0
 const WARNING_PREFIX: String = "ConsumablesInventory"
 const TIME_EPSILON: float = 0.000001
 const MINUTES_PER_GAME_HOUR: float = 60.0
+## GDD 0-100 bar points per normalized [VitalsState] unit.
 const STRESS_SCALE: float = 100.0
+
+const BAR_DOPAMINE: StringName = &"dopamine"
+const BAR_STRESS: StringName = &"stress"
+const BAR_SLEEP: StringName = &"sleep"
+const BAR_RUMINATION: StringName = &"rumination"
+const BAR_IDS: Array[StringName] = [BAR_DOPAMINE, BAR_STRESS, BAR_SLEEP, BAR_RUMINATION]
 
 const SAVE_KEY_UNITS: String = "units"
 const SAVE_KEY_ACTIVE_ITEM: String = "active_item"
@@ -83,7 +98,23 @@ static func _effect_from_data(effect: ConsumableEffectData) -> Dictionary:
 		"zone_factor": BASE_ZONE_FACTOR,
 		"duration_game_hours": effect.duration_game_minutes / MINUTES_PER_GAME_HOUR,
 		"stress_penalty_on_end": maxf(effect.end_stress_delta, 0.0) / STRESS_SCALE,
+		"bar_deltas": _bar_deltas_from_data(effect),
 	}
+
+
+## The 0-100 deltas of [param effect], normalized; zero deltas are left out.
+static func _bar_deltas_from_data(effect: ConsumableEffectData) -> Dictionary:
+	var raw: Dictionary = {
+		BAR_DOPAMINE: effect.dopamine_delta,
+		BAR_STRESS: effect.stress_delta,
+		BAR_SLEEP: effect.sleep_delta,
+		BAR_RUMINATION: effect.rumination_delta,
+	}
+	var deltas: Dictionary = {}
+	for bar_id: StringName in raw:
+		if not is_zero_approx(raw[bar_id]):
+			deltas[bar_id] = raw[bar_id] / STRESS_SCALE  # same scale for every bar
+	return deltas
 
 
 ## Adds up to [param units] units of [param item_id], capped per type. Returns
@@ -119,8 +150,9 @@ func get_price(item_id: StringName) -> int:
 	return item.price
 
 
-## Consumes one unit of [param item_id] and activates its effect. An active
-## effect is replaced without its end penalty. Returns false, changing nothing,
+## Consumes one unit of [param item_id], activates its effect and requests its
+## instant bar deltas. An active effect is replaced without its end penalty.
+## Returns false, changing nothing,
 ## for an unknown consumable or an empty stack.
 func use(item_id: StringName) -> bool:
 	if not _has_effect(item_id):
@@ -136,6 +168,9 @@ func use(item_id: StringName) -> bool:
 	_activate(item_id)
 	item_used.emit(item_id, _units[item_id])
 	effect_started.emit(item_id, _remaining_game_hours)
+	var deltas: Dictionary = _effects[item_id].get("bar_deltas", {})
+	if not deltas.is_empty():
+		bar_deltas_requested.emit(deltas.duplicate())
 	return true
 
 
@@ -296,4 +331,18 @@ func _is_valid_effect(effect: Variant) -> bool:
 		return false
 	if float(effect["stress_penalty_on_end"]) < 0.0:
 		return false
+	# Optional, so an override without instant deltas stays valid.
+	if effect.has("bar_deltas"):
+		return _is_valid_bar_deltas(effect["bar_deltas"])
+	return true
+
+
+func _is_valid_bar_deltas(deltas: Variant) -> bool:
+	if not (deltas is Dictionary):
+		return false
+	for bar_id: Variant in deltas:
+		if not BAR_IDS.has(bar_id) or typeof(deltas[bar_id]) not in [TYPE_FLOAT, TYPE_INT]:
+			return false
+		if not is_finite(float(deltas[bar_id])):
+			return false
 	return true

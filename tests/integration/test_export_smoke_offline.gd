@@ -71,7 +71,7 @@ func _play_day_one_and_save(save_path: String) -> void:
 	var computer: Control = ui.get_node("ComputerScreen")
 	_check(computer.visible and computer.is_session_running(), "laptop opens vibecoding session")
 	for _hit: int in range(20):
-		computer.attempt_requested.emit(0.5)
+		computer.attempt_requested.emit(_zone_middle(computer))
 	_check(is_equal_approx(computer.get_progress(), 1.0), "intro contract reaches 100% progress")
 	_check(not computer.is_session_running(), "session closes on completion")
 	computer.computer_close_requested.emit()
@@ -169,6 +169,13 @@ func _cleanup_save(save_path: String) -> void:
 		var abs_path := ProjectSettings.globalize_path(save_path + suffix)
 		if FileAccess.file_exists(abs_path):
 			DirAccess.remove_absolute(abs_path)
+
+
+## Middle of the zone the laptop shows now. The zone moves after every hit
+## (19_state_modifiers.md, section 4), so a fixed position stops hitting.
+func _zone_middle(computer: Control) -> float:
+	var zone: Vector2 = computer.get_zone()
+	return (zone.x + zone.y) * 0.5
 
 
 func _check(condition: bool, message: String) -> void:

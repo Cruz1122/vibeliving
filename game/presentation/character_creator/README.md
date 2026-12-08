@@ -8,7 +8,7 @@ Pantalla de **dos fases** antes de una partida nueva, sin panel lateral ni conte
 | Archivo | Uso |
 |---|---|
 | `character_creator.tscn` | **Pública.** `Control` a pantalla completa con el tema compartido. |
-| `character_creator_playground.tscn` | Prueba aislada con los rigs sustitutos de `_models/characters/` y un registro de las señales. |
+| `character_creator_playground.tscn` | Prueba aislada con los maniquíes del juego y un registro de las señales. |
 | `scripts/character_creator.gd` | Script de la pantalla, carrusel de 3 colores y transición de cámara entre fases. |
 | `scripts/creator_glass_button.gd` | Botón de icono o muestra de color sobre figura de vidrio `HudQuickShape` (hexágono → círculo al seleccionarse) y anillo de foco `ShapeRing`. |
 | `tests/test_character_creator.gd` | Pruebas headless (incluyendo paridad exacta de proporciones entre fases). |

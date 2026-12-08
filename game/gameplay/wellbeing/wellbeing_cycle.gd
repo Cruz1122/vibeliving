@@ -5,6 +5,8 @@ extends RefCounted
 ## Applies the hourly rates on the normalized `VitalsState` bars, runs the
 ## elucubración (rumination) cycle and derives the fictional psychosis state.
 ## This class never ends the game: a bar at its worst only changes performance.
+## What the state does to vibecoding and El Aserrador lives in StateModifiers;
+## [method get_state_modifiers] evaluates it for the current bars.
 ##
 ## The rates are the provisional values that R5 signed in OQ-26 and are kept
 ## here as named constants so the composition layer can replace them with
@@ -23,9 +25,10 @@ extends RefCounted
 signal buff_activated
 ## Emitted when the real-time buff timer reaches zero.
 signal buff_ended
-## Emitted when sleep reaches the psychosis threshold.
+## Emitted when sleep and stress both reach the psychosis threshold. It fires
+## from inside VitalsState.value_changed, so a listener must defer bar changes.
 signal psychosis_started
-## Emitted when sleep falls back below the psychosis threshold.
+## Emitted when sleep or stress falls back below the psychosis threshold.
 signal psychosis_ended
 
 const BAR_DOPAMINE: StringName = &"dopamine"
@@ -59,15 +62,13 @@ const STRESS_SLEEP_DROP: float = -0.30
 const STRESS_LATE_PROJECT_HOUR: float = 0.03
 const STRESS_LEISURE_HOUR: float = -0.04
 
+## Psychosis needs both bars at or above 90 (19_state_modifiers.md, OQ-28).
 const PSYCHOSIS_SLEEP_THRESHOLD: float = 0.90
+const PSYCHOSIS_STRESS_THRESHOLD: float = 0.90
 
-## The buff lasts 30 real seconds and multiplies work per hit by 1.5 and the
-## zone by 1.25 (OQ-26, WEL-009). El Aserrador phrases that start during the
-## buff get 2 extra seconds (card #159).
+## The buff lasts 30 real seconds (OQ-26, WEL-009). Its effects live in
+## StateModifiers.
 const BUFF_DURATION_SECONDS: float = 30.0
-const BUFF_WORK_MULTIPLIER: float = 1.5
-const BUFF_ZONE_MULTIPLIER: float = 1.25
-const BUFF_PHRASE_TIME_BONUS_SECONDS: float = 2.0
 const BUFF_EXPIRY_EPSILON: float = 0.0001
 
 const WARNING_PREFIX: String = "WellbeingCycle"
@@ -86,6 +87,9 @@ var _psychosis_active: bool = false
 
 func _init(vitals: VitalsState) -> void:
 	_vitals = vitals
+	# Every writer of sleep or stress (hours, misses, notifications, the 04:00
+	# lock) goes through VitalsState, so psychosis follows them all from here.
+	_vitals.value_changed.connect(_on_vitals_value_changed)
 
 
 ## Restores the provisional starting bars of a new game and clears the cycle.
@@ -96,9 +100,9 @@ func begin_new_game() -> void:
 	_vitals.set_bar_value(BAR_RUMINATION, START_RUMINATION)
 	_buff_active = false
 	_buff_remaining_seconds = 0.0
-	_psychosis_active = false
 	_scrolltok_seconds = 0.0
 	_resistance.reset()
+	refresh_psychosis()
 
 
 ## Applies one elapsed awake hour (OQ-26).
@@ -114,7 +118,6 @@ func advance_hour(
 ) -> void:
 	_shift(BAR_DOPAMINE, DOPAMINE_WORKING_HOUR if working else DOPAMINE_AWAKE_HOUR)
 	_shift(BAR_SLEEP, SLEEP_AWAKE_HOUR)
-	_update_psychosis()
 	var rumination_rate: float = RUMINATION_AWAKE_HOUR
 	if vibecoding:
 		rumination_rate += RUMINATION_VIBECODING_HOUR
@@ -140,7 +143,6 @@ func sleep_until(hour: int, minute: int, wake_hour: int) -> void:
 		hours_slept = 24.0
 	_shift(BAR_SLEEP, hours_slept * SLEEP_HOUR_LOSS)
 	_shift(BAR_STRESS, STRESS_SLEEP_DROP)
-	_update_psychosis()
 	_resistance.reset()
 	_clear_buff()
 
@@ -171,37 +173,37 @@ func get_buff_remaining_seconds() -> float:
 	return _buff_remaining_seconds
 
 
-## Work-per-hit multiplier exposed to VibecodingSession (1.5 while buffed).
-func get_work_multiplier() -> float:
-	return BUFF_WORK_MULTIPLIER if _buff_active else 1.0
+## Effects of the current bars, buff and psychosis on vibecoding and El
+## Aserrador. A fresh snapshot on every call.
+func get_state_modifiers() -> StateModifiers:
+	var bars: Dictionary = {}
+	for id: StringName in VitalsState.BAR_IDS:
+		bars[id] = _vitals.get_bar_value(id)
+	return StateModifiers.evaluate(bars, _buff_active, is_psychotic())
 
 
-## Timing-zone multiplier exposed to vibecoding presentation (1.25 while buffed).
-func get_zone_multiplier() -> float:
-	return BUFF_ZONE_MULTIPLIER if _buff_active else 1.0
-
-
-## Extra seconds for a phrase of El Aserrador that starts during the buff.
-func get_phrase_time_bonus_seconds() -> float:
-	return BUFF_PHRASE_TIME_BONUS_SECONDS if _buff_active else 0.0
-
-
-## Uses one vaper tier and returns the dopamine gain before clamping.
-## Consecutive uses share the OQ-29 resistance; sleeping resets it.
+## Uses one vaper tier and returns the dopamine gain before clamping. The
+## tier's stress delta applies in full on every use (19_state_modifiers.md);
+## only the dopamine shares the OQ-29 resistance, which sleeping resets.
 func use_vaper(level: int) -> float:
-	var base: float = _vaper_dopamine(level)
-	if base <= 0.0:
+	var tier: VaperTierData = _vaper_tier(level)
+	if tier == null or tier.dopamine_delta <= 0.0:
 		return 0.0
-	var gain: float = _resistance.apply(VAPER_SOURCE, base)
+	var gain: float = _resistance.apply(VAPER_SOURCE, tier.dopamine_delta / VAPER_SCALE)
 	_shift(BAR_DOPAMINE, gain)
+	_shift(BAR_STRESS, tier.stress_delta / VAPER_SCALE)
 	return gain
 
 
-## Forces the elucubración buff once per cycle (WEL-011). A shower while the
-## buff is active changes neither its remaining time nor its multipliers.
+## Forces the elucubración buff once per cycle (WEL-011) and lowers stress by
+## 5 points (19_state_modifiers.md). A shower while the buff is active changes
+## nothing: not stress, nor the buff's remaining time or multipliers.
 func shower() -> bool:
+	# Kept local so the shared constant block stays untouched; provisional balance.
+	const SHOWER_STRESS_DELTA: float = -0.05
 	if _buff_active:
 		return false
+	_shift(BAR_STRESS, SHOWER_STRESS_DELTA)
 	_vitals.set_bar_value(BAR_RUMINATION, _vitals.get_bar_capacity(BAR_RUMINATION))
 	_start_buff()
 	return true
@@ -212,9 +214,25 @@ func get_consecutive_uses(source: StringName) -> int:
 	return _resistance.get_consecutive_uses(source)
 
 
-## True while tiredness is at or above the fictional psychosis threshold (OQ-28).
+## True while sleep and stress are both at or above the fictional psychosis
+## threshold. Reads the bars live, so it is right even after a load.
 func is_psychotic() -> bool:
-	return _vitals.get_bar_value(BAR_SLEEP) >= PSYCHOSIS_SLEEP_THRESHOLD
+	return StateModifiers.reaches(_vitals.get_bar_value(BAR_SLEEP), PSYCHOSIS_SLEEP_THRESHOLD) \
+		and StateModifiers.reaches(_vitals.get_bar_value(BAR_STRESS), PSYCHOSIS_STRESS_THRESHOLD)
+
+
+## Emits the psychosis edge signals when [method is_psychotic] changed since the
+## last check. Bar changes call it on their own; a load, which emits no
+## value_changed, can call it to catch up.
+func refresh_psychosis() -> void:
+	var active: bool = is_psychotic()
+	if active == _psychosis_active:
+		return
+	_psychosis_active = active
+	if active:
+		psychosis_started.emit()
+	else:
+		psychosis_ended.emit()
 
 
 ## Legacy ScrollTok tick kept for the current SessionFlow. LeisureState owns
@@ -234,12 +252,12 @@ func stop_scrolltok() -> void:
 	_scrolltok_seconds = 0.0
 
 
-func _vaper_dopamine(level: int) -> float:
+func _vaper_tier(level: int) -> VaperTierData:
 	for tier: VaperTierData in VAPER_TIERS:
 		if tier.level == level:
-			return tier.dopamine_delta / VAPER_SCALE
+			return tier
 	push_warning("%s: unknown vaper level %d." % [WARNING_PREFIX, level])
-	return 0.0
+	return null
 
 
 func _shift(id: StringName, amount: float) -> void:
@@ -261,10 +279,11 @@ func _shift_rumination(amount: float) -> void:
 	_start_buff()
 
 
+## The buff is the full rumination bar: the bar stays full while it lasts and
+## empties when it ends (19_state_modifiers.md section 2).
 func _start_buff() -> void:
 	if _buff_active:
 		return
-	_vitals.set_bar_value(BAR_RUMINATION, 0.0)
 	_buff_active = true
 	_buff_remaining_seconds = BUFF_DURATION_SECONDS
 	buff_activated.emit()
@@ -276,21 +295,33 @@ func _clear_buff() -> void:
 
 ## Ends the buff and leaves rumination empty, so the next activation always
 ## needs a fresh fill from 0 instead of reusing a bar that filled meanwhile.
-func _end_buff() -> void:
+func _end_buff(empty_bar: bool = true) -> void:
 	if not _buff_active:
 		return
 	_buff_active = false
 	_buff_remaining_seconds = 0.0
-	_vitals.set_bar_value(BAR_RUMINATION, 0.0)
+	if empty_bar:
+		_vitals.set_bar_value(BAR_RUMINATION, 0.0)
 	buff_ended.emit()
 
 
-func _update_psychosis() -> void:
-	var active: bool = is_psychotic()
-	if active == _psychosis_active:
+func _on_vitals_value_changed(
+	category: StringName,
+	id: StringName,
+	_new_value: float,
+	_affected_bar_id: StringName,
+	_affected_bar_value: float,
+	_affected_bar_capacity: float
+) -> void:
+	if category != VitalsState.CATEGORY_BAR:
 		return
-	_psychosis_active = active
-	if active:
-		psychosis_started.emit()
-	else:
-		psychosis_ended.emit()
+	if id == BAR_SLEEP or id == BAR_STRESS:
+		refresh_psychosis()
+	elif id == BAR_RUMINATION:
+		# Full bar <=> buff, whoever writes it (hours, shower, debug console). It
+		# fires inside value_changed, so _end_buff's own write re-enters harmlessly.
+		var full: bool = is_equal_approx(_vitals.get_bar_value(BAR_RUMINATION), _vitals.get_bar_capacity(BAR_RUMINATION))
+		if full and not _buff_active:
+			_start_buff()
+		elif not full and _buff_active:
+			_end_buff(false)  # someone lowered the bar: keep their value

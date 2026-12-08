@@ -10,6 +10,10 @@ const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 
 const VALID_STAGES: PackedStringArray = ["freelancer", "startup", "enterprise"]
 const VITAL_NAMES: PackedStringArray = ["full", "dopamine", "sleep", "stress", "rumination"]
+## Sleep and stress set by `psychosis on|off`. 0.95 passes both the old trigger (sleep
+## >= 0.90) and the new one (sleep and stress >= 0.90); 0.50 passes neither.
+const PSYCHOSIS_ON_LEVEL := 0.95
+const PSYCHOSIS_OFF_LEVEL := 0.5
 const TELEPORT_NAMES: PackedStringArray = [
 	"home", "street", "d2", "ntronix", "startup", "startup_in", "enterprise", "enterprise_in",
 ]
@@ -183,6 +187,13 @@ func _register_commands() -> void:
 		_cmd_vitals, PackedStringArray(["bars"]), "jugador",
 		func(args: PackedStringArray) -> PackedStringArray:
 			return VITAL_NAMES if args.size() <= 1 else PackedStringArray(["0", "50", "100"]),
+	)
+	reg.register(
+		"psychosis", "psychosis [on|off]",
+		"Fuerza la psicosis (sueño y estrés al 95 %) o la quita (al 50 %) al instante: alucinaciones sin párpados.",
+		_cmd_psychosis, PackedStringArray(["psicosis"]), "jugador",
+		func(_args: PackedStringArray) -> PackedStringArray:
+			return PackedStringArray(["on", "off"]),
 	)
 	reg.register(
 		"tp", "tp <lugar|x y z>",
@@ -718,6 +729,27 @@ func _cmd_vitals(args: PackedStringArray) -> Dictionary:
 	var normalized := raw / 100.0 if raw > 1.0 else raw
 	vitals.set_bar_value(bar_id, clampf(normalized, 0.0, 1.0))
 	return DebugCommandRegistry.ok("%s -> %d%%" % [bar_id, roundi(vitals.get_bar_value(bar_id) * 100.0)])
+
+
+## Sets sleep and stress past the psychosis threshold in one command; WellbeingCycle
+## reacts to both bar changes at once.
+func _cmd_psychosis(args: PackedStringArray) -> Dictionary:
+	if not is_instance_valid(_flow._world):
+		return DebugCommandRegistry.err("Entra al mundo primero (o ejecuta 'play').")
+	var vitals: VitalsState = _flow.app.get_player_vitals()
+	if not args.is_empty():
+		var mode := args[0].to_lower()
+		if mode != "on" and mode != "off":
+			return DebugCommandRegistry.err("Uso: psychosis [on|off].")
+		var level := PSYCHOSIS_ON_LEVEL if mode == "on" else PSYCHOSIS_OFF_LEVEL
+		vitals.set_bar_value(&"sleep", level)
+		vitals.set_bar_value(&"stress", level)
+		_flow._sync_psychosis()
+	return DebugCommandRegistry.ok("Psicosis: %s (sueño %d%%, estrés %d%%)." % [
+		"sí" if _flow._wellbeing.is_psychotic() else "no",
+		roundi(vitals.get_bar_value(&"sleep") * 100.0),
+		roundi(vitals.get_bar_value(&"stress") * 100.0),
+	])
 
 
 func _cmd_tp(args: PackedStringArray) -> Dictionary:

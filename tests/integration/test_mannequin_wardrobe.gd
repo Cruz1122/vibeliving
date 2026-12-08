@@ -2,6 +2,7 @@ extends SceneTree
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
 const Pedestrian := preload("res://game/world/characters/mannequins/mannequin_pedestrian.gd")
+const Creator := preload("res://game/presentation/character_creator/character_creator.tscn")
 
 
 func _initialize() -> void:
@@ -9,11 +10,13 @@ func _initialize() -> void:
 
 
 func run() -> void:
+	var creator := Creator.instantiate()
+	root.add_child(creator)
+	creator.set_avatar_factory(Avatar)
 	var paths := {}
 	for sex: String in ["male", "female"]:
-		var mannequin: Node3D = Avatar.new()
-		root.add_child(mannequin)
-		mannequin.build(Avatar.normalize({"sex": sex}))
+		creator.select_sex(sex)
+		var mannequin: Node3D = creator.get_preview()
 		var skeleton: Skeleton3D = mannequin._skeleton
 		assert(mannequin.find_children("*", "Skeleton3D", true, false).size() == 1)
 		for slot: String in Avatar.SLOTS:
@@ -37,13 +40,13 @@ func run() -> void:
 				if slot == "bottom" and id >= 9:
 					_check_skirt_hem(mannequin, garment)
 		var selected := Avatar.normalize({"sex": sex, "top": 7, "bottom": 7, "shoes": 2, "skin": 4})
-		mannequin.dress(selected)
-		assert(selected["sex"] == sex and selected["top"] == 7 and selected["bottom"] == 7 and selected["shoes"] == 2 and selected["skin"] == 4)
-		mannequin.queue_free()
+		creator.set_look(selected)
+		assert(creator.get_look() == selected)
 	var directory := DirAccess.open(Avatar.WARDROBE)
 	for filename: String in directory.get_files():
 		if filename.ends_with(".glb"):
 			assert(paths.has(filename), "The creator must offer " + filename)
+	creator.queue_free()
 
 	var pedestrian := Pedestrian.new()
 	root.add_child(pedestrian)

@@ -48,8 +48,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[3]
-WARDROBE_DIR = REPO / "game/world/environment/playtest_assets/wardrobe"
+WARDROBE_DIR = HERE / "source/wardrobe"
 BODY_GLBS = {
     "male": HERE / "skinned/male_character_skinned.glb",
     "female": HERE / "skinned/female_character_skinned.glb",
