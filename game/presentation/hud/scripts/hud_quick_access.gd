@@ -77,7 +77,7 @@ func get_content_rect() -> Rect2:
 
 
 func _on_index_requested(index: int) -> void:
-	_request(index)
+	_request(index, true)
 
 
 func _on_step_requested(step: int) -> void:
@@ -90,9 +90,13 @@ func _on_step_requested(step: int) -> void:
 	_request(posmod(next, count) if _input_node().wheel_wraps else clampi(next, 0, count - 1))
 
 
-func _request(index: int) -> void:
+func _request(index: int, from_index := false) -> void:
 	var ids: Array[StringName] = get_slot_ids()
-	if index >= ids.size() or ids[index] == _selected:
+	if index >= ids.size():
+		return
+	# Keys and clicks re-send the selected slot so the composition can toggle it
+	# off; the wheel never does, or it would deselect when it stops at an end.
+	if ids[index] == _selected and not from_index:
 		return
 	select_requested.emit(ids[index])
 

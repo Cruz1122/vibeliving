@@ -134,6 +134,12 @@ func equip(item_id: StringName) -> bool:
 	return true
 
 
+## Equips [param item_id], or returns to empty hands when it is already the
+## equipped item (the same press puts it away).
+func toggle_equip(item_id: StringName) -> bool:
+	return equip(&"hands" if item_id == _item and item_id != &"hands" else item_id)
+
+
 func play_gesture(item_id: StringName) -> bool:
 	if item_id == _item:
 		return use_equipped()
