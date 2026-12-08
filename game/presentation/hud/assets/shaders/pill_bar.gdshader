@@ -46,6 +46,11 @@ uniform float debuff = 0.0;
 uniform float debuff_time = 0.0;
 uniform vec4 debuff_color : source_color = vec4(0.89, 0.24, 0.52, 1.0);
 
+// Capacity limit (a debuff caps the bar, 7/12): past capacity the track is hatched and
+// darker, with a bright edge at the limit; capacity_flash (0..1) lights it as it moves.
+uniform float capacity = 1.0;
+uniform float capacity_flash = 0.0;
+
 float sd_round_box(vec2 p, vec2 half_size, float r) {
 	vec2 q = abs(p) - half_size + r;
 	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -129,6 +134,18 @@ void fragment() {
 		fill.rgb = mix(fill.rgb, debuff_color.rgb, debuff_pulse * 0.18);
 	}
 	col = mix(col, fill, fill_mask);
+	if (capacity < 0.999) {
+		float cap_x = pad + lead_px + capacity * fill_width;
+		float inner = 1.0 - smoothstep(-1.0, 0.0, fill_d);
+		float locked = smoothstep(cap_x - 0.5, cap_x + 0.5, px.x) * inner;
+		float hatch = step(0.5, fract((px.x - px.y) / 7.0));
+		vec3 locked_col = mix(track_color.rgb * 0.55, debuff_color.rgb * 0.45, hatch * 0.6);
+		col.rgb = mix(col.rgb, locked_col, locked);
+		float edge = (1.0 - smoothstep(1.0, 2.0, abs(px.x - cap_x))) * inner;
+		float halo = (1.0 - smoothstep(0.0, 10.0, abs(px.x - cap_x))) * inner * capacity_flash;
+		col.rgb = mix(col.rgb, mix(debuff_color.rgb, vec3(1.0), 0.35 + 0.4 * capacity_flash), edge);
+		col.rgb += debuff_color.rgb * halo * 0.6;
+	}
 	if (tick_pos >= 0.0) {
 		float tick_x = pad + lead_px + tick_pos * fill_width;
 		float line = 1.0 - smoothstep(tick_px * 0.5 - 0.5, tick_px * 0.5 + 0.5, abs(px.x - tick_x));
