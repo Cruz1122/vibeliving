@@ -24,6 +24,7 @@ signal back_requested()
 const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfit.gd")
 const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens := preload("res://game/presentation/theme/scripts/ui_tokens.gd")
+const KeyCap := preload("res://game/presentation/theme/scripts/key_cap.gd")
 const CreatorRoom := preload("res://game/presentation/character_creator/scripts/creator_room.gd")
 const FocusRing := preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const MenuStyle := preload("res://game/presentation/menus/scripts/menu_style.gd")
@@ -38,9 +39,17 @@ const HINTS := {
 	"male": "Elige sexo y peinado; llevas tu ropa de siempre: buzo morado y jean.",
 	"female": "Elige sexo y peinado; llevas tu ropa de siempre: blusa morada y jean.",
 }
+const OUTFITS := {"male": "Buzo morado · Jean", "female": "Blusa morada · Jean"}
+## Degrees per pixel of a mouse drag, and per second at full right stick.
+const DRAG_TURN := 0.4
+const STICK_TURN := 140.0
+## Seconds the slow turn waits after the player turned the character by hand.
+const HAND_PAUSE := 2.5
 ## Camera at three quarters, looking at the character in the room.
-const CAMERA_FROM := Vector3(2.0, 1.55, 3.4)
-const CAMERA_AT := Vector3(0.1, 1.05, -0.45)
+## The full-screen view frames the character right of the side panel (h_offset).
+const CAMERA_FROM := Vector3(1.9, 1.5, 4.6)
+const CAMERA_AT := Vector3(0.0, 0.95, 0.0)
+const CAMERA_SHIFT := -0.55
 
 ## Degrees per second of the preview's turn (0 with reduce motion).
 @export var turn_speed: float = 18.0  # PROVISIONAL (R5: velocidad del giro de la vista previa)
@@ -51,6 +60,8 @@ var _room_models: Dictionary = {}  # furniture id -> PackedScene
 var _look: Dictionary = RigOutfit.default_look("male")
 var _preview: Node3D  # the dressed instance (or the block figure)
 var _player: AnimationPlayer
+var _dragging := false
+var _hand_wait := 0.0
 
 @onready var _pivot: Node3D = %Pivot
 @onready var _room: Node3D = %Room
@@ -64,6 +75,8 @@ var _player: AnimationPlayer
 var _motions: Array[Node] = []
 @onready var _back_button: Button = %BackButton
 @onready var _start_button: Button = %StartButton
+@onready var _hair_dots: HBoxContainer = %HairDots
+@onready var _outfit: Label = %Outfit
 
 
 func _ready() -> void:
@@ -79,6 +92,8 @@ func _ready() -> void:
 	_start_button.pressed.connect(confirm)
 	_chain_focus()
 	_camera.look_at_from_position(CAMERA_FROM, CAMERA_AT)
+	_camera.h_offset = CAMERA_SHIFT
+	_camera.fov = 34.0
 	_room.build(_room_models)
 	_refresh()
 	visibility_changed.connect(func() -> void:
@@ -89,7 +104,18 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not reduce_motion and is_visible_in_tree():
+	if not is_visible_in_tree():
+		return
+	var pads := Input.get_connected_joypads()
+	var stick := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X) if not pads.is_empty() else 0.0
+	if absf(stick) > 0.25:
+		_pivot.rotate_y(deg_to_rad(STICK_TURN * stick) * delta)
+		_hand_wait = HAND_PAUSE
+	elif _dragging:
+		_hand_wait = HAND_PAUSE
+	elif _hand_wait > 0.0:
+		_hand_wait -= delta
+	elif not reduce_motion:
 		_pivot.rotate_y(deg_to_rad(turn_speed) * delta)
 
 
@@ -99,6 +125,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
 		back_requested.emit()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		_dragging = event.pressed
+	elif event is InputEventMouseMotion and _dragging:
+		_pivot.rotate_y(deg_to_rad((event as InputEventMouseMotion).relative.x * DRAG_TURN))
 
 
 # --- Public API --------------------------------------------------------------------
@@ -226,12 +256,20 @@ func get_preview() -> Node3D:
 
 # --- Internals ---------------------------------------------------------------------
 
-## Panel and buttons from the design tokens. Buttons are glass (UiTokens.glass_button):
+## Dark glass panel (redesign) and buttons from the design tokens. Buttons are glass (UiTokens.glass_button):
 ## the sex toggles are purple octagons that turn green when chosen; the arrows and
 ## «Atrás» are purple chevrons; «Empezar» keeps the theme's green octagon. Each focus
 ## ring follows its button's cut corners.
 func _style() -> void:
-	(%Panel as PanelContainer).add_theme_stylebox_override(&"panel", UiTokens.panel_style(UiTokens.SPACE_6, true))
+	var glass := StyleBoxFlat.new()
+	glass.bg_color = Color(Palette.HUD_PANEL, 0.78)
+	glass.set_corner_radius_all(28)
+	glass.set_content_margin_all(UiTokens.SPACE_6)
+	glass.border_color = Color(Palette.RUMINATION, 0.35)
+	glass.set_border_width_all(1)
+	glass.shadow_color = Color(0, 0, 0, 0.35)
+	glass.shadow_size = 24
+	(%Panel as PanelContainer).add_theme_stylebox_override(&"panel", glass)
 	for b: Button in [_male_button, _female_button, _hair_prev, _hair_next, _back_button]:
 		var toggle := b.toggle_mode
 		var cut: int = UiTokens.BUTTON_RADIUS if toggle else UiTokens.CHEVRON_RADIUS
@@ -245,10 +283,63 @@ func _style() -> void:
 		b.add_theme_color_override(&"font_hover_pressed_color", Palette.TEXT)
 	for b: Button in [_male_button, _female_button, _hair_prev, _hair_next, _back_button, _start_button]:
 		_motions.append(ButtonMotion.attach(b, reduce_motion))
+	_male_button.icon = _sex_icon(false)
+	_female_button.icon = _sex_icon(true)
+	for label: Label in [%SexLabel, %HairLabel]:
+		label.add_theme_constant_override(&"outline_size", 0)
+	(%Shade as Control).draw.connect(_draw_shade)
+	_refresh_keys()
+	Input.joy_connection_changed.connect(func(_device: int, _connected: bool) -> void: _refresh_keys())
+
+
+## The key hints at the panel's foot: the pad's when one is connected, else the keyboard's.
+func _refresh_keys() -> void:
+	var keys := %Keys as VBoxContainer
+	for child in keys.get_children():
+		child.free()
+	var pad := not Input.get_connected_joypads().is_empty()
+	for hint: Array in ([[["Stick der."], "Girar personaje"], [["✕"], "Elegir"], [["○"], "Atrás"]] if pad
+			else [[["Ratón"], "Arrastra para girar"], [["Enter"], "Elegir"], [["Esc"], "Atrás"]]):
+		keys.add_child(KeyCap.hint(hint[0], hint[1], 18))
 
 
 func _button_box(tint: Color, state: StringName, cut: int) -> StyleBoxFlat:
 	return UiTokens.glass_button(tint, state, cut)
+
+
+## Darkens the left edge and the floor so the panel and buttons read over the room.
+func _draw_shade() -> void:
+	var shade := %Shade as Control
+	var ink := Palette.OUTLINE
+	var clear := Color(ink, 0.0)
+	var dark := Color(ink, 0.6)
+	var w := 900.0
+	var h := shade.size.y
+	shade.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h), Vector2(0, h)]),
+		PackedColorArray([dark, clear, clear, dark]))
+	var top := h - 260.0
+	var x := shade.size.x
+	var floor_ink := Color(ink, 0.5)
+	shade.draw_polygon(PackedVector2Array([Vector2(0, top), Vector2(x, top), Vector2(x, h), Vector2(0, h)]),
+		PackedColorArray([clear, clear, floor_ink, floor_ink]))
+
+
+## A small figure glyph for the sex tiles: a head and a body (a dress for Mujer).
+func _sex_icon(female: bool) -> ImageTexture:
+	var n := 48
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var on := p.distance_to(Vector2(24, 12)) < 8.0
+			if female:
+				var half := lerpf(7.0, 15.0, clampf((y - 22.0) / 24.0, 0, 1))
+				on = on or (y >= 22 and y <= 46 and absf(p.x - 24) < half)
+			else:
+				on = on or (y >= 22 and y <= 46 and absf(p.x - 24) < 11.0 and not (y > 36 and absf(p.x - 24) < 1.5))
+			if on:
+				img.set_pixel(x, y, Color.WHITE)
+	return ImageTexture.create_from_image(img)
 
 
 func _chain_focus() -> void:
@@ -286,6 +377,22 @@ func _refresh() -> void:
 		_look["hair"] = get_hair_options()[0]
 		_build_preview()
 	_hair_label.text = get_hair_name()
+	_outfit.text = OUTFITS.get(sex, OUTFITS["male"])
+	_refresh_dots()
+
+
+## One dot per hair option of the rig; the chosen one is long and green.
+func _refresh_dots() -> void:
+	for child in _hair_dots.get_children():
+		child.free()
+	var options := get_hair_options()
+	for value in options:
+		var dot := Panel.new()
+		var chosen := value == int(_look["hair"])
+		dot.custom_minimum_size = Vector2(28 if chosen else 10, 10)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.add_theme_stylebox_override(&"panel", UiTokens.box(Palette.BUTTON if chosen else Color(Palette.TEXT_MUTED, 0.4), 5, 0, 0))
+		_hair_dots.add_child(dot)
 
 
 func _build_preview() -> void:
