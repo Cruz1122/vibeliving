@@ -27,16 +27,41 @@ range even after a hundred hours.
 
 ## Elucubración and psychosis
 
-- When rumination reaches its capacity, the cycle empties the bar and starts the
-  buff. The buff lasts `30.0` real seconds.
-- Rumination pauses while the buff is active, so the bar is empty at activation
-  and at expiry. A second buff needs a fresh fill from 0; it never re-triggers
-  from a bar that sat at capacity during the buff.
-- Buff multipliers: work per hit `x1.5`, timing zone `x1.25`.
-- `get_phrase_time_bonus_seconds()` returns `2.0` while the buff is active, so a
-  phrase of El Aserrador that starts during the buff can add its two seconds.
-- Psychosis is active while sleep is at or above `0.90` and ends when sleeping
-  lowers it below the threshold.
+- The buff is the full rumination bar. Whenever the bar sits at its capacity
+  (natural rise, shower, debug write) the buff is active; it lasts `30.0` real
+  seconds and the bar stays full the whole time (rumination pauses).
+- When the 30 seconds run out the cycle empties the bar, so the next buff needs
+  a fresh fill from 0. If anything lowers the bar during the buff, the buff ends
+  at once and the bar keeps that value.
+- Psychosis is active while sleep **and** stress are both at or above `0.90`.
+  The cycle listens to `VitalsState.value_changed`, so any change of sleep or
+  stress (an hour, a miss, a notification, the 04:00 lock) starts or ends it, not
+  only the hourly tick. `is_psychotic()` reads the bars live; a load emits no
+  `value_changed`, so the composition can call `refresh_psychosis()` to emit the
+  edge it missed.
+
+## State modifiers
+
+`StateModifiers` (`state_modifiers.gd`) is the single source of what the state
+does to vibecoding and El Aserrador
+([19_state_modifiers.md](../../../docs/design/requirements/19_state_modifiers.md),
+sections 2 and 3). One const table holds one row per threshold and effect; rows
+that share a slot replace each other and the slots multiply (work, zone, sweep)
+or add (phrase seconds). `get_state_modifiers()` evaluates it for the current
+bars, buff and psychosis.
+
+| State | Work per hit | Zone | Sweep | Seconds per phrase |
+|---|---|---|---|---|
+| Dopamine `>= 0.75` | `x1.20` | | | `+0.5` |
+| Dopamine `< 0.25` | | | | `-1` |
+| Stress `>= 0.70` / `>= 0.90` | | `x0.85` / `x0.70` | | `0` / `-1` |
+| Sleep `>= 0.70` / `>= 0.90` | | `x0.90` / `x0.85` | | `0` / `-1` |
+| Psychosis | | as above, plus a decoy zone | | `-2`, replaces the sleep `-1` |
+| Buff | `x2.0` | whole bar (floor `1.0`), stress and sleep rows ignored, no decoy | `x1.3` (slower) | `+3` |
+
+The zone floor is `0.08`, or `1.0` (the whole bar) during the buff, and the zone never exceeds
+the bar. A phrase never lasts less than `3` seconds: `apply_phrase_seconds()`
+floors the total of the base, the communication bonus and the state delta.
 
 ## Vaper, shower and dopamine resistance
 
@@ -46,7 +71,7 @@ range even after a hundred hours.
 - Each source keeps its own `DopamineResistance` counter (OQ-29). Every
   consecutive use gives 20 % less than the previous one, with a floor of 20 % of
   the base gain. Sleeping resets every counter.
-- `shower()` fills rumination, activates the buff and empties the bar. A second
+- `shower()` fills rumination, which activates the buff; the bar stays full. A second
   shower while the buff is active is a no-op: it changes neither the remaining
   time nor the multipliers (WEL-011).
 - Sleeping resets the resistance counters and ends an active buff, because the
@@ -63,13 +88,12 @@ range even after a hundred hours.
 | `advance_real_time(delta) -> void` | — | Decrements the buff timer; tests use it instead of waiting. |
 | `is_buff_active() -> bool` | `bool` | Buff state. |
 | `get_buff_remaining_seconds() -> float` | `float` | Real seconds left. |
-| `get_work_multiplier() -> float` | `1.5` or `1.0` | Work per hit for vibecoding. |
-| `get_zone_multiplier() -> float` | `1.25` or `1.0` | Timing-zone multiplier. |
-| `get_phrase_time_bonus_seconds() -> float` | `2.0` or `0.0` | El Aserrador phrase bonus. |
+| `get_state_modifiers() -> StateModifiers` | Fresh snapshot | Effects of the bars, buff and psychosis on vibecoding and El Aserrador. |
 | `use_vaper(level) -> float` | Dopamine gain before clamping | Levels 1-3 give `0.15`, `0.25`, `0.40`; resistance applies. |
 | `shower() -> bool` | `true` when it started the buff | A second shower during the buff returns `false` and changes nothing. |
 | `get_consecutive_uses(source) -> int` | `int` | Uses recorded for a dopamine source since the last sleep. |
-| `is_psychotic() -> bool` | `bool` | Derived from the sleep bar. |
+| `is_psychotic() -> bool` | `bool` | Sleep and stress both at or above `0.90`, read live. |
+| `refresh_psychosis() -> void` | — | Emits a missed psychosis edge; bar changes call it already. |
 | `scrolltok_tick(delta) -> float` | `float` | Legacy entry point used by the current `SessionFlow`; the leisure module owns the new session API. |
 
 ## Signals
@@ -78,8 +102,8 @@ range even after a hundred hours.
 |---|---|
 | `buff_activated` | Rumination filled and the buff started. |
 | `buff_ended` | The 30 real seconds elapsed. |
-| `psychosis_started` | Sleep reached `0.90`. |
-| `psychosis_ended` | Sleep fell below `0.90`. |
+| `psychosis_started` | Sleep and stress both reached `0.90`. Fires inside `VitalsState.value_changed`: defer bar changes. |
+| `psychosis_ended` | Sleep or stress fell below `0.90`. |
 
 ## Invariants
 
@@ -94,4 +118,5 @@ range even after a hundred hours.
 
 ```bash
 godot --headless --path . -s res://game/gameplay/wellbeing/tests/test_wellbeing_cycle.gd
+godot --headless --path . -s res://game/gameplay/wellbeing/tests/test_state_modifiers.gd
 ```

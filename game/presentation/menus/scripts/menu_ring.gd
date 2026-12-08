@@ -14,6 +14,7 @@ extends Container
 
 const RingBand = preload("res://game/presentation/hud/scripts/hud_ring_band.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const MenuIcon = preload("res://game/presentation/menus/scripts/menu_icon.gd")
 
 ## Radius of the middle of the band (x is used; kept a Vector2 for older scenes).
 @export var radius: Vector2 = Vector2(190, 190)
@@ -257,61 +258,18 @@ func _draw() -> void:
 		var tint: Color = tints[i] if i < tints.size() else Palette.TEXT_MUTED
 		RingBand.draw_segment(self, center, band.x, band.y, angle, span, tint, hot)
 		var at: Vector2 = RingBand.segment_center(center, band.x, band.y, angle, hot)
-		var icon_r: float = _thickness() * 0.2 * (1.0 + 0.1 * clampf(hot, 0.0, 1.0))
-		var col: Color = Palette.TEXT_MUTED.lerp(Palette.TEXT, clampf(hot, 0.0, 1.0))
+		var icon_r: float = _thickness() * 0.24 * (1.0 + 0.1 * clampf(hot, 0.0, 1.0))
+		var col: Color = Palette.TEXT_MUTED.lerp(Palette.TEXT, 0.35 + 0.65 * clampf(hot, 0.0, 1.0))
 		_draw_icon(at, icon_r, col, i)
 
 
-## Simple flat icons centred on [param c], of radius about [param r].
+## Simple flat icons centred on [param c], of radius about [param r]. The glyphs live
+## in menu_icon.gd, the menu's single icon set, so the ring, the options headers and
+## any future menu draw the same figures.
 func _draw_icon(c: Vector2, r: float, col: Color, index: int) -> void:
 	if index >= icons.size():
 		return
-	var dark := Color(Palette.OUTLINE, 0.9)
-	match icons[index]:
-		"play":
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.55, -r * 0.7), c + Vector2(r * 0.8, 0), c + Vector2(-r * 0.55, r * 0.7)]), col)
-		"gear":
-			for k in 8:
-				var a: float = k * TAU / 8.0
-				draw_circle(c + Vector2.from_angle(a) * r * 0.8, r * 0.22, col, true, -1.0, true)
-			draw_circle(c, r * 0.72, col, true, -1.0, true)
-			draw_circle(c, r * 0.28, dark, true, -1.0, true)
-		"pad":
-			var body := Rect2(c - Vector2(r * 0.95, r * 0.5), Vector2(r * 1.9, r * 1.05))
-			var box := StyleBoxFlat.new()
-			box.bg_color = col
-			box.set_corner_radius_all(int(r * 0.45))
-			draw_style_box(box, body)
-			draw_rect(Rect2(c + Vector2(-r * 0.68, -r * 0.08), Vector2(r * 0.46, r * 0.16)), dark)
-			draw_rect(Rect2(c + Vector2(-r * 0.53, -r * 0.23), Vector2(r * 0.16, r * 0.46)), dark)
-			draw_circle(c + Vector2(r * 0.42, -r * 0.08), r * 0.13, dark, true, -1.0, true)
-			draw_circle(c + Vector2(r * 0.62, r * 0.12), r * 0.13, dark, true, -1.0, true)
-		"exit":
-			draw_polyline(PackedVector2Array([c + Vector2(0, -r * 0.8), c + Vector2(-r * 0.8, -r * 0.8), c + Vector2(-r * 0.8, r * 0.8), c + Vector2(0, r * 0.8)]), col, r * 0.18, true)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.25, -r * 0.14), c + Vector2(r * 0.35, -r * 0.14), c + Vector2(r * 0.35, -r * 0.42), c + Vector2(r * 0.9, 0), c + Vector2(r * 0.35, r * 0.42), c + Vector2(r * 0.35, r * 0.14), c + Vector2(-r * 0.25, r * 0.14)]), col)
-		"save":
-			draw_rect(Rect2(c - Vector2(r * 0.8, r * 0.8), Vector2(r * 1.6, r * 1.6)), col)
-			draw_rect(Rect2(c + Vector2(-r * 0.45, -r * 0.8), Vector2(r * 0.8, r * 0.55)), dark)
-			draw_rect(Rect2(c + Vector2(r * 0.12, -r * 0.7), Vector2(r * 0.2, r * 0.35)), col)
-		"home":
-			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.9), c + Vector2(r * 0.95, -r * 0.05), c + Vector2(r * 0.65, -r * 0.05), c + Vector2(r * 0.65, r * 0.8), c + Vector2(-r * 0.65, r * 0.8), c + Vector2(-r * 0.65, -r * 0.05), c + Vector2(-r * 0.95, -r * 0.05)]), col)
-			draw_rect(Rect2(c + Vector2(-r * 0.2, r * 0.25), Vector2(r * 0.4, r * 0.55)), dark)
-		"sound":
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.85, -r * 0.3), c + Vector2(-r * 0.4, -r * 0.3), c + Vector2(r * 0.1, -r * 0.8), c + Vector2(r * 0.1, r * 0.8), c + Vector2(-r * 0.4, r * 0.3), c + Vector2(-r * 0.85, r * 0.3)]), col)
-			for k: float in [0.45, 0.8]:
-				draw_arc(c + Vector2(r * 0.15, 0), r * k, -0.9, 0.9, 10, col, r * 0.14, true)
-		"display":
-			var screen := StyleBoxFlat.new()
-			screen.bg_color = col
-			screen.set_corner_radius_all(int(r * 0.15))
-			draw_style_box(screen, Rect2(c - Vector2(r * 0.95, r * 0.7), Vector2(r * 1.9, r * 1.2)))
-			draw_rect(Rect2(c - Vector2(r * 0.8, r * 0.56), Vector2(r * 1.6, r * 0.92)), dark)
-			draw_rect(Rect2(c + Vector2(-r * 0.4, r * 0.6), Vector2(r * 0.8, r * 0.16)), col)
-		"access":
-			draw_circle(c + Vector2(0, -r * 0.62), r * 0.2, col, true, -1.0, true)
-			draw_polyline(PackedVector2Array([c + Vector2(-r * 0.75, -r * 0.25), c + Vector2(r * 0.75, -r * 0.25)]), col, r * 0.18, true)
-			draw_polyline(PackedVector2Array([c + Vector2(0, -r * 0.25), c + Vector2(0, r * 0.2)]), col, r * 0.2, true)
-			draw_polyline(PackedVector2Array([c + Vector2(-r * 0.45, r * 0.85), c + Vector2(0, r * 0.2), c + Vector2(r * 0.45, r * 0.85)]), col, r * 0.18, true)
+	MenuIcon.draw_icon(self, c, r, col, StringName(icons[index]), Color(Palette.OUTLINE, 0.9))
 
 
 func _notification(what: int) -> void:

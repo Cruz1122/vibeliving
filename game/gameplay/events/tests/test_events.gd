@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_test_connectivity_blocks_crews_and_scrolltok_for_one_hour()
 	_test_events_without_a_target_do_not_start()
 	_test_invalid_config_is_rejected()
+	_test_event_start_stress_comes_from_data()
 
 	_free_clocks()
 	if _failures == 0:
@@ -241,6 +242,34 @@ func _test_invalid_config_is_rejected() -> void:
 	events.advance_day(4)
 	_check(_started.is_empty(), "an invalid config never rolls")
 	_check(not events.trigger_event(UnexpectedEvents.EVENT_AI_OUTAGE), "an invalid config never starts an event")
+
+
+func _test_event_start_stress_comes_from_data() -> void:
+	_reset_signals()
+	var expected: Dictionary[StringName, float] = {
+		UnexpectedEvents.EVENT_AI_OUTAGE: 0.05,
+		UnexpectedEvents.EVENT_REQUIREMENTS_CHANGE: 0.05,
+		UnexpectedEvents.EVENT_CONNECTIVITY: 0.03,
+		UnexpectedEvents.EVENT_EMPLOYEE_ABSENCE: 0.0,
+	}
+	for data: UnexpectedEventData in CONFIG.events:
+		_check(
+			is_equal_approx(data.start_stress_delta / 100.0, expected[data.id]),
+			"the config gives '%s' its start stress" % data.id
+		)
+
+	var world: Dictionary = _new_world(FREELANCER, 1000)
+	var events: UnexpectedEvents = _new_events(world, ROLL_SEED)
+	_check(is_zero_approx(events.get_start_stress(UnexpectedEvents.EVENT_AI_OUTAGE)), "an inactive event adds no stress")
+	_check(events.trigger_event(UnexpectedEvents.EVENT_AI_OUTAGE), "the AI outage starts")
+	_check(is_equal_approx(events.get_start_stress(UnexpectedEvents.EVENT_AI_OUTAGE), 0.05), "the AI outage start adds 5 stress")
+	_check(events.trigger_event(UnexpectedEvents.EVENT_CONNECTIVITY), "the connectivity event starts")
+	_check(is_equal_approx(events.get_start_stress(UnexpectedEvents.EVENT_CONNECTIVITY), 0.03), "the connectivity start adds 3 stress")
+
+	_check(is_equal_approx(CONFIG.crews_banner_stress_delta, 10.0), "a Crews banner adds 10 stress")
+	_check(is_equal_approx(CONFIG.deadline_warning_stress_delta, 20.0), "a deadline warning adds 20 stress")
+	_check(is_equal_approx(CONFIG.meeting_perfect_dopamine_delta, 5.0), "a perfect meeting adds 5 dopamine")
+	_check(is_equal_approx(CONFIG.meeting_failed_stress_delta, 5.0), "a failed meeting adds 5 stress")
 
 
 # --- Fixtures ---

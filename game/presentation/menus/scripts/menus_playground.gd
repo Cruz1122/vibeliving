@@ -6,6 +6,7 @@ extends Control
 
 const MAX_LOG_LINES := 8
 const GameCursor = preload("res://game/presentation/theme/cursor/game_cursor.gd")
+const InputBindingsStub = preload("res://game/presentation/menus/scripts/input_bindings_stub.gd")
 
 var _log_lines: PackedStringArray = []
 
@@ -36,6 +37,8 @@ func _ready() -> void:
 		menu.fullscreen_change_requested.connect(_on_setting.bind("fullscreen"))
 		menu.vsync_change_requested.connect(_on_setting.bind("vsync"))
 		menu.reduce_motion_change_requested.connect(_on_reduce_motion)
+	for menu: Control in [_title, _pause]:
+		InputBindingsStub.feed(menu)  # What R1 does at startup (session_flow.gd).
 	_live.toggled.connect(_on_live_toggled)
 	_save_status.add_item("Guardado: sin estado (R1 no conectado)")
 	_save_status.set_item_disabled(0, true)  # The public API cannot go back to it.

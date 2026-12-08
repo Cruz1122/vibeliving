@@ -1,8 +1,9 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/character_creator/scripts/character_creator.gd" id="2_script"]
 [ext_resource type="Script" path="res://game/presentation/character_creator/scripts/creator_room.gd" id="3_room"]
+[ext_resource type="Script" path="res://game/presentation/character_creator/scripts/creator_glass_button.gd" id="4_glass"]
 
 [sub_resource type="Environment" id="env"]
 ambient_light_source = 2
@@ -66,7 +67,7 @@ omni_range = 3.0
 
 [node name="Camera" type="Camera3D" parent="PreviewBox/PreviewViewport"]
 transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, 0, 1.5, 4.4)
-fov = 40.0
+fov = 34.0
 
 [node name="Room" type="Node3D" parent="PreviewBox/PreviewViewport"]
 unique_name_in_owner = true
@@ -86,188 +87,171 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Side" type="MarginContainer" parent="."]
+[node name="BottomStage" type="MarginContainer" parent="."]
 layout_mode = 1
-anchors_preset = 9
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
 anchor_bottom = 1.0
-offset_right = 600.0
-grow_vertical = 2
-theme_override_constants/margin_left = 56
-theme_override_constants/margin_top = 56
-theme_override_constants/margin_bottom = 56
+offset_left = -260.0
+offset_top = 0.0
+offset_right = 260.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 36
 
-[node name="Panel" type="PanelContainer" parent="Side"]
-unique_name_in_owner = true
+[node name="StageStack" type="VBoxContainer" parent="BottomStage"]
 layout_mode = 2
-
-[node name="Content" type="VBoxContainer" parent="Side/Panel"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="Kicker" type="Label" parent="Side/Panel/Content"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.776, 0.161, 1)
-theme_override_font_sizes/font_size = 18
-text = "NUEVA PARTIDA"
-
-[node name="Title" type="Label" parent="Side/Panel/Content"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 44
-text = "Crea tu personaje"
-
-[node name="Hint" type="Label" parent="Side/Panel/Content"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
-autowrap_mode = 3
-theme_override_font_sizes/font_size = 18
-text = "Elige sexo y peinado."
-
-[node name="SexSection" type="Control" parent="Side/Panel/Content"]
-custom_minimum_size = Vector2(0, 8)
-layout_mode = 2
-
-[node name="SexLabel" type="Label" parent="Side/Panel/Content"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
-theme_override_font_sizes/font_size = 18
-text = "SEXO"
-
-[node name="SexRow" type="HBoxContainer" parent="Side/Panel/Content"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="MaleButton" type="Button" parent="Side/Panel/Content/SexRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 112)
-layout_mode = 2
-size_flags_horizontal = 3
-toggle_mode = true
-theme_override_font_sizes/font_size = 24
-text = "Hombre"
-vertical_icon_alignment = 0
-icon_alignment = 1
-
-[node name="FemaleButton" type="Button" parent="Side/Panel/Content/SexRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 112)
-layout_mode = 2
-size_flags_horizontal = 3
-toggle_mode = true
-theme_override_font_sizes/font_size = 24
-text = "Mujer"
-vertical_icon_alignment = 0
-icon_alignment = 1
-
-[node name="HairSection" type="Control" parent="Side/Panel/Content"]
-custom_minimum_size = Vector2(0, 8)
-layout_mode = 2
-
-[node name="HairLabel" type="Label" parent="Side/Panel/Content"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
-theme_override_font_sizes/font_size = 18
-text = "PEINADO"
-
-[node name="HairRow" type="HBoxContainer" parent="Side/Panel/Content"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="HairPrev" type="Button" parent="Side/Panel/Content/HairRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(72, 88)
-layout_mode = 2
-tooltip_text = "Peinado anterior"
-theme_override_font_sizes/font_size = 30
-text = "‹"
-
-[node name="HairBox" type="VBoxContainer" parent="Side/Panel/Content/HairRow"]
-layout_mode = 2
-size_flags_horizontal = 3
+size_flags_vertical = 8
+mouse_filter = 2
 alignment = 1
-theme_override_constants/separation = 6
+theme_override_constants/separation = 16
 
-[node name="HairName" type="Label" parent="Side/Panel/Content/HairRow/HairBox"]
+[node name="NameWrap" type="HBoxContainer" parent="BottomStage/StageStack"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 30
+mouse_filter = 2
+alignment = 1
+
+[node name="NameInput" type="LineEdit" parent="BottomStage/StageStack/NameWrap"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+placeholder_text = "Nombre"
+alignment = 1
+max_length = 24
+
+[node name="HairStyleWrap" type="HBoxContainer" parent="BottomStage/StageStack"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="HairPill" type="PanelContainer" parent="BottomStage/StageStack/HairStyleWrap"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 48)
+layout_mode = 2
+
+[node name="HairRow" type="HBoxContainer" parent="BottomStage/StageStack/HairStyleWrap/HairPill"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 4
+
+[node name="HairPrev" type="Button" parent="BottomStage/StageStack/HairStyleWrap/HairPill/HairRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 40)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "Peinado anterior"
+icon_alignment = 1
+
+[node name="HairName" type="Label" parent="BottomStage/StageStack/HairStyleWrap/HairPill/HairRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 24
 text = "Rizado"
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="HairDots" type="HBoxContainer" parent="Side/Panel/Content/HairRow/HairBox"]
+[node name="HairNext" type="Button" parent="BottomStage/StageStack/HairStyleWrap/HairPill/HairRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 40)
 layout_mode = 2
-alignment = 1
-theme_override_constants/separation = 8
-
-[node name="HairNext" type="Button" parent="Side/Panel/Content/HairRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(72, 88)
-layout_mode = 2
+size_flags_vertical = 4
 tooltip_text = "Peinado siguiente"
-theme_override_font_sizes/font_size = 30
-text = "›"
+icon_alignment = 1
 
-[node name="OutfitSection" type="Control" parent="Side/Panel/Content"]
-custom_minimum_size = Vector2(0, 8)
+[node name="MainRow" type="HBoxContainer" parent="BottomStage/StageStack"]
 layout_mode = 2
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 24
 
-[node name="OutfitLabel" type="Label" parent="Side/Panel/Content"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
-theme_override_font_sizes/font_size = 18
-text = "ROPA"
-
-[node name="Outfit" type="Label" parent="Side/Panel/Content"]
+[node name="BackButton" type="Button" parent="BottomStage/StageStack/MainRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(68, 68)
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "Buzo morado y jean"
+size_flags_vertical = 4
+tooltip_text = "Menú"
+icon_alignment = 1
+script = ExtResource("4_glass")
 
-[node name="OutfitNote" type="Label" parent="Side/Panel/Content"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
-autowrap_mode = 3
-theme_override_font_sizes/font_size = 16
-text = "Esta ropa viene con el personaje."
-
-[node name="Spacer" type="Control" parent="Side/Panel/Content"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="Keys" type="VBoxContainer" parent="Side/Panel/Content"]
+[node name="SexRow" type="HBoxContainer" parent="BottomStage/StageStack/MainRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(208, 72)
 layout_mode = 2
-theme_override_constants/separation = 8
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 16
 
-[node name="Bottom" type="HBoxContainer" parent="."]
-layout_mode = 1
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -720.0
-offset_top = -152.0
-offset_right = -56.0
-offset_bottom = -56.0
-grow_horizontal = 0
-grow_vertical = 0
-alignment = 2
-theme_override_constants/separation = 18
-
-[node name="BackButton" type="Button" parent="Bottom"]
+[node name="MaleButton" type="Button" parent="BottomStage/StageStack/MainRow/SexRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 96)
+custom_minimum_size = Vector2(72, 72)
 layout_mode = 2
-theme_override_font_sizes/font_size = 26
-text = "Atrás"
+size_flags_vertical = 4
+tooltip_text = "Hombre"
+toggle_mode = true
+icon_alignment = 1
+script = ExtResource("4_glass")
 
-[node name="StartButton" type="Button" parent="Bottom"]
+[node name="FemaleButton" type="Button" parent="BottomStage/StageStack/MainRow/SexRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 96)
+custom_minimum_size = Vector2(72, 72)
 layout_mode = 2
-theme_override_font_sizes/font_size = 34
-text = "Empezar"
+size_flags_vertical = 4
+tooltip_text = "Mujer"
+toggle_mode = true
+icon_alignment = 1
+script = ExtResource("4_glass")
+
+[node name="HairColorRow" type="HBoxContainer" parent="BottomStage/StageStack/MainRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(208, 72)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="ColorPrev" type="Button" parent="BottomStage/StageStack/MainRow/HairColorRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+size_flags_vertical = 4
+icon_alignment = 1
+script = ExtResource("4_glass")
+
+[node name="ColorCurrent" type="Button" parent="BottomStage/StageStack/MainRow/HairColorRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_vertical = 4
+toggle_mode = true
+icon_alignment = 1
+script = ExtResource("4_glass")
+
+[node name="ColorNext" type="Button" parent="BottomStage/StageStack/MainRow/HairColorRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+size_flags_vertical = 4
+icon_alignment = 1
+script = ExtResource("4_glass")
+
+[node name="StartButton" type="Button" parent="BottomStage/StageStack/MainRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "Siguiente"
+icon_alignment = 1
+script = ExtResource("4_glass")

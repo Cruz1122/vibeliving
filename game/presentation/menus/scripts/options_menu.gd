@@ -5,11 +5,14 @@ extends Control
 ## Gráficos exposes the quality presets, MSAA, shadow distance/quality, the field of
 ## view, the interface scale, fullscreen and VSync. The accessibility toggle is
 ## shown as «Animaciones» and keeps the reduce_motion state/signal for compatibility.
-## Pages (user, 7/12 redesign): no round pieces. Every setting sits on a glass blade
-## hanging off a zigzag spine (blade_list.gd), sliders have a pointed glass track and a
-## rhombus knob (shaped_slider.gd), toggles carry a figure that morphs rhombus -> hexagon
-## (toggle_figure.gd), each page title has its category figure, and the pages slide in
-## blade by blade. Inside the pause the panel is a glass octagon instead of a disc.
+## Pages (7/12 redesign, plain revision 8/12): the settings are laid out by
+## blade_list.gd without any container of their own; captions, tracks and values share
+## one content grid. The big animated header shows the open page («Sonido»…) and
+## «Opciones» on the hub, so a page needs no title or badge of its own. Sliders are a glass pill track with a green fill and a circular knob
+## (shaped_slider.gd). On/off rows are quiet glass with their title and a switch
+## (toggle_figure.gd); segmented choices show the chosen cell in green. Gráficos uses
+## two columns (Calidad / Ajustes) and needs no scroll; Controles pins «Restablecer
+## controles» below the scrolling table. The title and the pause show the same panel.
 ## Public API: menus/README.md.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
@@ -19,7 +22,6 @@ const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_re
 const BladeList = preload("res://game/presentation/menus/scripts/blade_list.gd")
 const ShapedSlider = preload("res://game/presentation/menus/scripts/shaped_slider.gd")
 const ToggleFigure = preload("res://game/presentation/menus/scripts/toggle_figure.gd")
-const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 
 ## The player moved a volume slider. [param value] is normalized 0.0-1.0.
 signal volume_change_requested(channel: StringName, value: float)
@@ -58,21 +60,21 @@ signal input_bindings_reset_requested()
 ## The player wants to leave the options screen (hub Volver, ui_cancel or ui_back).
 signal back_requested()
 
-## Inside the concept B pause (7/12): the options take the place of the pause ring, a
-## square of side ROUND_SIDE, drawn as a regular glass octagon (OCTAGON_CUT) with the
-## pages centered inside it.
-@export var round_panel: bool = false
-const ROUND_SIDE: float = 704.0
-## Corner cut of a regular octagon of side ROUND_SIDE: side / (2 + sqrt(2)).
-const OCTAGON_CUT: int = 206
 ## Category colour of each page: the same tints as the hub ring.
 const PAGE_TINTS: Dictionary[StringName, Color] = {
 	&"sound": Palette.SLEEP, &"controls": Palette.BRAND_YELLOW,
-	&"graphics": Palette.RUMINATION, &"accessibility": Palette.BUTTON,
+	&"graphics": Palette.RUMINATION, &"accessibility": Palette.DOPAMINE,
 }
-## Figure of each page title (morphs in from a rhombus when the page opens).
-const PAGE_FIGURE: QuickShape.Kind = QuickShape.Kind.HEPTAGON
-const BADGE_SIDE: float = 40.0
+## Header word of each page; the hub keeps «Opciones».
+const PAGE_TITLES: Dictionary[StringName, String] = {
+	&"hub": "Opciones", &"sound": "Sonido", &"controls": "Controles",
+	&"graphics": "Gráficos", &"accessibility": "Accesibilidad",
+}
+## Room kept at the right of an on/off row for its switch.
+const SWITCH_W: float = 54.0
+const SWITCH_RIGHT: float = 14.0
+## Room between the edge of an on/off row's cell and its title.
+const ROW_INSET: float = 18.0
 
 ## Audio channels shown, in order. # PROVISIONAL (R1: audio buses of #153)
 const CHANNELS: Array[StringName] = [&"master", &"music", &"sfx", &"crews"]
@@ -149,7 +151,6 @@ var _sensitivity: HSlider
 var _fov: HSlider
 var _ui_scale: HSlider
 var _shadow_distance: HSlider
-var _badges: Dictionary[StringName, Control] = {}
 var _figures: Array[Control] = []
 
 @onready var _backdrop: ColorRect = $Backdrop
@@ -182,8 +183,7 @@ var _remap_bindings: Dictionary = {}
 
 func _ready() -> void:
 	_backdrop.visible = show_backdrop
-	if round_panel:
-		_make_round()
+	_panel.add_theme_stylebox_override(&"panel", _options_panel_style())
 	_pages = {
 		HUB: _hub_page, &"sound": _sound_page, &"controls": _controls_page,
 		&"graphics": _graphics_page, &"accessibility": _accessibility_page,
@@ -192,7 +192,7 @@ func _ready() -> void:
 		var slider: HSlider = _add_slider_row(_grid, channel, CHANNEL_LABELS[channel], Vector2(0.0, 1.0), 0.05, default_volume, _percent)
 		slider.value_changed.connect(func(v: float) -> void: volume_change_requested.emit(channel, v))
 		_sliders[channel] = slider
-	_sensitivity = _add_slider_row(_controls_grid, &"mouse_sensitivity", "Sensibilidad del ratón", Vector2(mouse_sensitivity_min, mouse_sensitivity_max), 0.05, default_mouse_sensitivity, _percent)
+	_sensitivity = _add_slider_row(_controls_grid, &"mouse_sensitivity", "Sensibilidad del ratón", Vector2(mouse_sensitivity_min, mouse_sensitivity_max), 0.05, default_mouse_sensitivity, _multiplier)
 	_sensitivity.value_changed.connect(func(v: float) -> void: mouse_sensitivity_change_requested.emit(v))
 	_fov = _add_slider_row(_settings_grid, &"fov", "Campo de visión", Vector2(fov_min, fov_max), 1.0, default_fov, _degrees)
 	_fov.value_changed.connect(func(v: float) -> void: fov_change_requested.emit(v))
@@ -225,6 +225,7 @@ func _ready() -> void:
 	_remap.reset_requested.connect(input_bindings_reset_requested.emit)
 	_remap.set_actions(_remap_labels)
 	_remap.set_bindings(_remap_bindings)
+	_pin_reset_button()
 	_decorate_pages()
 	_connect_page_navigation()
 	set_invert_y(default_invert_y)
@@ -241,43 +242,13 @@ func _ready() -> void:
 	_on_visibility_changed()
 
 
-func _make_round() -> void:
-	_panel.custom_minimum_size = Vector2.ONE * ROUND_SIDE
+## The options panel, the same in the title and in the pause.
+func _options_panel_style() -> StyleBoxFlat:
 	var box := (_panel.get_theme_stylebox(&"panel") as StyleBoxFlat).duplicate() as StyleBoxFlat
-	box.set_corner_radius_all(OCTAGON_CUT)
-	box.corner_detail = UiTokens.BUTTON_CUT_DETAIL  # straight cuts: a regular octagon
-	box.bg_color = Color(Palette.HUD_PANEL, 0.78)
-	box.border_color = Color(Palette.TEXT_MUTED, 0.45)  # light glass rim
+	box.set_corner_radius_all(20)
+	box.corner_detail = 16
 	box.anti_aliasing = true
-	_panel.add_theme_stylebox_override(&"panel", box)
-	var margin: MarginContainer = _panel.get_node("Margin")
-	margin.add_theme_constant_override(&"margin_left", 64)
-	margin.add_theme_constant_override(&"margin_right", 64)
-	margin.add_theme_constant_override(&"margin_top", 40)
-	margin.add_theme_constant_override(&"margin_bottom", 40)
-	var ring: Container = %HubGrid
-	ring.radius = Vector2(112, 112)
-	ring.shape_side = 84.0
-	ring.disc_radius = 0.0  # the round panel is already the disc
-	ring.label_size = 20
-	ring.caption_size = 24
-	ring.detail_size = 14
-	_hub_page.get_node("HubHint").hide()  # no room in the disc; the hub ring explains each page
-	# Every page keeps the disc's size: the stack is scaled down to fit when needed.
-	var stack: Control = margin.get_node("Stack")
-	var fit: Container = (load("res://game/presentation/menus/scripts/fit_scale.gd") as GDScript).new()
-	fit.name = "Fit"
-	fit.fixed_size = Vector2(120, 120)
-	fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var column := VBoxContainer.new()
-	column.name = "RoundColumn"
-	column.add_theme_constant_override(&"separation", 12)
-	margin.add_child(column)
-	column.add_child(fit)
-	stack.reparent(fit, false)
-	# Volver stays outside the scaling, in the same place on every page.
-	_back.reparent(column, false)
-	_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return box
 
 
 ## Remappable actions ([action id, Spanish label] pairs) and their current bindings
@@ -303,6 +274,7 @@ func open_page(page: StringName) -> void:
 	_current_page = page
 	for id: StringName in _pages:
 		_pages[id].visible = id == page
+	_header.first_word = PAGE_TITLES.get(page, "Opciones")
 	_play_page_entrance(page)
 	_focus_page_first.call_deferred(previous_page)
 
@@ -585,22 +557,27 @@ func _on_visibility_changed() -> void:
 
 func _refresh_subtitles_text() -> void:
 	_subtitles.text = "Subtítulos: %s" % ("Sí" if _subtitles.button_pressed else "No")
+	_sync_row_title(_subtitles)
 
 
 func _refresh_animations_text() -> void:
 	_animations.text = "Animaciones: %s" % ("Sí" if _animations.button_pressed else "No")
+	_sync_row_title(_animations)
 
 
 func _refresh_invert_y_text() -> void:
 	_invert_y.text = "Invertir eje Y: %s" % ("Sí" if _invert_y.button_pressed else "No")
+	_sync_row_title(_invert_y)
 
 
 func _refresh_fullscreen_text() -> void:
 	_fullscreen.text = "Pantalla completa: %s" % ("Sí" if _fullscreen.button_pressed else "No")
+	_sync_row_title(_fullscreen)
 
 
 func _refresh_vsync_text() -> void:
 	_vsync.text = "V-Sync: %s" % ("Sí" if _vsync.button_pressed else "No")
+	_sync_row_title(_vsync)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -622,7 +599,9 @@ func _add_slider_row(grid: Container, id: StringName, text: String, limits: Vect
 	caption.text = text
 	caption.theme_type_variation = &"BoldLabel"
 	caption.add_theme_font_size_override(&"font_size", 22)
+	caption.add_theme_color_override(&"font_color", Palette.TEXT)
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var slider: HSlider = ShapedSlider.new()
 	slider.name = "%sSlider" % String(id).to_pascal_case()
 	slider.min_value = limits.x
@@ -682,6 +661,11 @@ func _percent(value: float) -> String:
 	return "%d%%" % roundi(value * 100.0)
 
 
+func _multiplier(value: float) -> String:
+	var text := ("%.2f" % value).trim_suffix("0").trim_suffix("0").trim_suffix(".")
+	return text + "×"
+
+
 func _degrees(value: float) -> String:
 	return "%d°" % roundi(value)
 
@@ -711,41 +695,77 @@ func _focus_page_first(previous_page: StringName) -> void:
 		target.grab_focus()
 
 
-## Category figure next to each page title, state figures inside the toggles, the
-## blade colours and the glass scroll bar of Gráficos.
+## The on/off rows (title and switch) and the scroll of Controles.
 func _decorate_pages() -> void:
-	for page: StringName in PAGE_TINTS:
-		var tint: Color = PAGE_TINTS[page]
-		for list: Control in _blade_lists(_pages[page]):
-			list.tint = tint
-		var head: Node = _pages[page].get_child(0)
-		var badge: Control = QuickShape.new()
-		badge.name = "Badge"
-		badge.custom_minimum_size = Vector2.ONE * BADGE_SIDE
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.tint = tint
-		badge.selected = true
-		badge.set_kind(PAGE_FIGURE, false)
-		head.add_child(badge)
-		head.move_child(badge, 0)
-		_badges[page] = badge
-		_figures.append(badge)
-		var title := head.get_child(1) as Label
-		if title != null:
-			title.add_theme_color_override(&"font_color", tint.lerp(Palette.TEXT, 0.35))
-	_remap.set(&"tint", PAGE_TINTS[&"controls"])
 	for node: Node in find_children("*", "Button", true, false):
 		var button := node as Button
-		if button == null or not button.toggle_mode:
-			continue
-		var tall: bool = button.custom_minimum_size.y >= 64.0
-		_figures.append(ToggleFigure.attach(button, 30.0 if tall else 20.0, 16.0 if tall else 6.0))
-	BladeList.style_scroll(%GraphicsScroll, PAGE_TINTS[&"graphics"])
+		if button == null or not button.toggle_mode or button.button_group != null:
+			continue  # segmented choices show their state with the selected cell
+		_decorate_toggle_row(button)
 	BladeList.style_scroll(%ControlsScroll, PAGE_TINTS[&"controls"])
-	# Wheeling a scrolled page must scroll it, not change the slider under the cursor.
-	for scroll: ScrollContainer in [%GraphicsScroll, %ControlsScroll]:
-		for slider: Node in scroll.find_children("*", "HSlider", true, false):
+	# Wheeling a long page (the remap table) must scroll it, not change a slider under
+	# the cursor; the graphics page needs no scroll, but its sliders keep the same rule.
+	for slider: Node in find_children("*", "HSlider", true, false):
+		if slider.get_script() == ShapedSlider:
 			(slider as HSlider).scrollable = false
+
+
+## «Restablecer controles» stays visible while the remap table scrolls: it moves from
+## the remap list to a footer at the bottom of the Controles page.
+func _pin_reset_button() -> void:
+	var reset: Button = _remap.get_reset_button()
+	if reset == null:
+		return
+	var wrap := MarginContainer.new()
+	wrap.name = "ControlsFooter"
+	wrap.add_theme_constant_override(&"margin_right", 14)
+	wrap.add_theme_constant_override(&"margin_bottom", 8)
+	%ControlsPage.add_child(wrap)
+	var footer := HBoxContainer.new()
+	footer.name = "Row"
+	footer.alignment = BoxContainer.ALIGNMENT_END
+	wrap.add_child(footer)
+	reset.reparent(footer, false)
+	reset.size_flags_horizontal = Control.SIZE_SHRINK_END
+	reset.owner = self
+	reset.unique_name_in_owner = true
+
+
+## One on/off row: the button keeps its full text (tests, screen readers) but draws
+## its title on the left and the switch on the right (no description: 8/12). The row
+## itself is quiet glass; only the switch is green when on.
+func _decorate_toggle_row(button: Button) -> void:
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for state: StringName in [&"font_color", &"font_hover_color", &"font_focus_color", &"font_pressed_color", &"font_hover_pressed_color", &"font_outline_color"]:
+		button.add_theme_color_override(state, Color(0, 0, 0, 0))
+	var text := HBoxContainer.new()
+	text.name = "RowText"
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_theme_constant_override(&"separation", 14)
+	button.add_child(text)
+	text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	text.offset_left = ROW_INSET  # inside the row's own glass cell
+	text.offset_right = -(SWITCH_W + SWITCH_RIGHT + 10.0)
+	var title := Label.new()
+	title.name = "RowTitle"
+	title.theme_type_variation = &"BoldLabel"
+	title.add_theme_font_size_override(&"font_size", button.get_theme_font_size(&"font_size"))
+	title.add_theme_color_override(&"font_color", Palette.TEXT)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	text.add_child(title)
+	_sync_row_title(button)
+	_figures.append(ToggleFigure.attach(button, SWITCH_W, 30.0, SWITCH_RIGHT))
+
+
+## Copies the button's state text ("Subtítulos: Sí") into the visible row title.
+func _sync_row_title(button: Button) -> void:
+	var title := button.get_node_or_null("RowText/RowTitle") as Label
+	if title != null:
+		title.text = button.text
 
 
 ## Blade lists under [param node], in tree order (the order of the cascade).
@@ -757,8 +777,8 @@ func _blade_lists(node: Node) -> Array[Control]:
 	return out
 
 
-## The page's blades slide in one after another and its figure morphs into place.
-## Only offsets, alpha and drawing change: sizes and Volver stay where they are.
+## The page's settings slide in one after another. Only offsets and alpha change:
+## sizes and Volver stay where they are.
 func _play_page_entrance(page: StringName) -> void:
 	var animate: bool = not _motion_off and is_visible_in_tree()
 	for id: StringName in _pages:
@@ -767,10 +787,3 @@ func _play_page_entrance(page: StringName) -> void:
 				list.play_entrance()
 			else:
 				list.finish_entrance()
-	var badge: Control = _badges.get(page)
-	if badge != null:
-		if animate:
-			badge.set_kind(QuickShape.Kind.RHOMBUS, false)
-			badge.set_kind(PAGE_FIGURE, true)
-		else:
-			badge.set_kind(PAGE_FIGURE, false)

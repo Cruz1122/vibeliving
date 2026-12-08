@@ -104,6 +104,7 @@ var _place_button: Button
 var _store_button: Button
 var _close_button: Button
 var _tip: PanelContainer
+var _tip_target: InventorySlot = null
 var _dim: ColorRect
 var _panel: PanelContainer
 ## The panel's parent, scaled for the opening (a container would reset the panel's scale).
@@ -351,7 +352,7 @@ func _build() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_outline(title)
 	header.add_child(title)
-	_close_button = _glass_button("CloseButton", CLOSE_TEXT, GlassButton.Figure.CAPSULE, QuickShape.NEUTRAL)
+	_close_button = _glass_button("CloseButton", CLOSE_TEXT, GlassButton.Figure.OCTAGON, QuickShape.NEUTRAL)
 	_close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_close_button.pressed.connect(close_requested.emit)
 	header.add_child(_close_button)
@@ -600,7 +601,8 @@ func _refresh_hotbar() -> void:
 	_refresh_hotbar_shapes()
 
 
-## Figures by distance to the marked slot, as in the HUD quick access.
+## Figures by distance to the marked slot, as in the HUD quick access. An empty slot
+## keeps the neutral hexagon: the distance figures belong to the slots that hold an item.
 func _refresh_hotbar_shapes() -> void:
 	var marked: int = -1
 	for i in _hotbar.size():
@@ -608,7 +610,8 @@ func _refresh_hotbar_shapes() -> void:
 			marked = i
 	var kinds: Array[int] = QuickShape.kinds_for_selection(marked, _hotbar.size())
 	for i in _hotbar.size():
-		_hotbar[i].set_shape_kind(kinds[i], is_inside_tree())
+		var kind: int = QuickShape.Kind.HEXAGON if _hotbar[i].get_item_id() == NONE else kinds[i]
+		_hotbar[i].set_shape_kind(kind, is_inside_tree())
 
 
 ## The name tip floats above the hovered slot, or above the focused one.
@@ -621,12 +624,21 @@ func _refresh_tip() -> void:
 			if slot.has_focus():
 				target = slot
 	if target == null or target.is_empty() or not target.is_visible_in_tree():
+		_tip_target = null
 		_tip.visible = false
 		return
+	_tip_target = target
 	_tip_label.text = target.get_item().display_name
 	_tip.reset_size()
 	_tip.visible = true
 	_place_tip.call_deferred(target)
+
+
+func _process(_delta: float) -> void:
+	# The name is a top-level plate: it does not inherit the opening scale of the panel,
+	# so it follows its slot again every frame while the screen opens or resizes.
+	if _tip_target != null and _tip.visible and is_visible_in_tree():
+		_place_tip(_tip_target)
 
 
 func _place_tip(target: InventorySlot) -> void:
@@ -634,9 +646,9 @@ func _place_tip(target: InventorySlot) -> void:
 		return
 	_tip.reset_size()
 	var rect: Rect2 = target.get_global_rect()
-	var pos := Vector2(rect.get_center().x - _tip.size.x * 0.5, rect.position.y - _tip.size.y - UiTokens.SPACE_1)
-	if pos.y < _scroll.get_global_rect().position.y - UiTokens.SPACE_2:
-		pos.y = rect.end.y + UiTokens.SPACE_1   # top row: below the slot, clear of the title
+	# The name is a floating plate over the dim, above the panel: every row gets the same
+	# anchor, so the tip never covers the grid, the title or the details pane.
+	var pos := Vector2(rect.get_center().x - _tip.size.x * 0.5, _panel.get_global_rect().position.y - _tip.size.y - UiTokens.SPACE_2)
 	var screen: Rect2 = get_viewport_rect()
 	pos.x = clampf(pos.x, screen.position.x, screen.end.x - _tip.size.x)
 	pos.y = maxf(pos.y, screen.position.y)

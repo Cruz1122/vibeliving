@@ -45,6 +45,10 @@ func _initialize() -> void:
 	for cell: Node in wheel.get_children():
 		if cell.has_method(&"get_shape_node"):
 			_check(is_zero_approx(cell.get_shape_node().self_modulate.a), "the cells hide their own figure: the band is the only shape")
+			var content: Vector2 = cell.get_shape_node().get_content_rect().size
+			var icon: Control = cell.get_shape_node().get_node("Icon")
+			_check(is_equal_approx(icon.size.x, content.x * 1.2) and is_equal_approx(icon.size.y, content.y * 1.2),
+				"the wheel shows its content 1.2x bigger than the quick bar (%s vs %s)" % [icon.size, content])
 			break
 	wheel.reduce_motion = true
 	hud.point_item_wheel(Vector2(0.9, 0.0))

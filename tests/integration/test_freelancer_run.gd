@@ -55,7 +55,7 @@ func _run() -> void:
 	var computer: Control = ui.get_node("ComputerScreen")
 	_check(computer.visible and computer.is_session_running(), "the laptop opens the timing screen")
 	for hit: int in range(20):
-		computer.attempt_requested.emit(0.5)
+		computer.attempt_requested.emit(_zone_middle(computer))
 	_check(is_equal_approx(computer.get_progress(), 1.0), "twenty hits finish the intro project")
 	_check(not computer.is_session_running(), "the final hit stops the session")
 	computer.computer_close_requested.emit()
@@ -548,6 +548,13 @@ func _aim_and_interact(player: CharacterBody3D, point: Vector3, id: StringName) 
 		if hit != null and hit.interactable_id == id and player.try_interact():
 			return
 	_check(false, "FPS ray activates %s" % id)
+
+
+## Middle of the zone the laptop shows now. The zone moves after every hit
+## (19_state_modifiers.md, section 4), so a fixed position stops hitting.
+func _zone_middle(computer: Control) -> float:
+	var zone: Vector2 = computer.get_zone()
+	return (zone.x + zone.y) * 0.5
 
 
 func _check(condition: bool, message: String) -> void:

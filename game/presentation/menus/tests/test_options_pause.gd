@@ -83,7 +83,7 @@ func _test_settings() -> void:
 	for page: StringName in [&"sound", &"controls", &"graphics", &"accessibility"]:
 		options.open_page(page)
 		var title := {"sound": "Sonido", "controls": "Controles", "graphics": "Gráficos", "accessibility": "Accesibilidad"}[String(page)] as String
-		_check(_has_label(options, title), "the «%s» page shows its title" % title)
+		_check(options.get_node("%Header").first_word == title, "the «%s» page shows its title in the header" % title)
 	options.open_page(&"accessibility")
 	await process_frame
 	_check(not _visible_text(options).contains("reducir movimiento"), "no visible option text says «reducir movimiento»")
@@ -216,6 +216,9 @@ func _test_setters() -> void:
 	_check(is_equal_approx(options.get_mouse_sensitivity(), options.mouse_sensitivity_max) and is_equal_approx(options.get_fov(), options.fov_min), "NaN is ignored")
 	_check(_events.is_empty(), "the setters never emit")
 	_check(not options.get_node("%SettingsGrid").get_node("FovValue").text.contains(".") and options.get_node("%SettingsGrid").get_node("FovValue").text == "%d°" % int(options.fov_min), "the field of view is shown in degrees")
+	await process_frame
+	_check(not options.get_node("%Subtitles/StateFigure").is_on() and options.get_node("%InvertY/StateFigure").is_on() and options.get_node("%Fullscreen/StateFigure").is_on(), "the switches follow the setters without a signal")
+	_check(options.get_node("%Subtitles/RowText/RowTitle").text == "Subtítulos: No", "the row title follows the setter text")
 	options.free()
 
 
@@ -398,7 +401,8 @@ func _test_direct_options_wiring() -> void:
 		menu.free()
 
 
-## The 8df60b3 component sizes and the old toggle styling survive the hub split.
+## The rail revision: aligned blades, the glass slider and the two control families
+## (quiet on/off rows with a switch, segmented cells with one green choice).
 func _test_classic_option_controls() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	var grid: Container = options.get_node("%VolumeGrid")
@@ -408,44 +412,66 @@ func _test_classic_option_controls() -> void:
 			caption = child as Label
 	var slider: HSlider = grid.get_node("MasterSlider")
 	var value: Label = grid.get_node("MasterValue")
-	# 7/12 redesign: one glass blade per setting (caption | value over the slider), no round pieces.
-	_check(grid.get_script() == load(BLADES_PATH) and grid.get_blade_count() == 4, "the volume grid is a list of four glass blades")
+	# One glass blade per setting (caption | value over the slider), aligned on one rail.
+	_check(grid.get_script() == load(BLADES_PATH) and grid.get_blade_count() == 4, "the volume grid lays out four rows")
+	_check(grid.cells and grid.CELL_PAD_X > 0.0 and caption != null and caption.position.x >= grid.CELL_PAD_X,
+		"each slider row sits in a padded glass cell, like the on/off rows")
 	_check(caption != null and caption.get_theme_font_size(&"font_size") == 22, "slider captions use 22 px type")
 	_check(slider.get_script() == load(SLIDER_PATH) and slider.custom_minimum_size == Vector2(300, 36), "sliders are the 300x36 shaped slider")
 	var track := slider.get_theme_stylebox(&"slider") as StyleBoxFlat
-	_check(track != null and not track.draw_center and track.border_width_left == 0 and track.corner_radius_top_left == 0 and is_equal_approx(track.content_margin_top, 12.0), "the theme track box is empty: the pointed glass track is drawn by the slider")
+	_check(track != null and not track.draw_center and track.border_width_left == 0 and track.corner_radius_top_left == 0 and is_equal_approx(track.content_margin_top, 12.0), "the theme track box is empty: the glass pill track is drawn by the slider")
 	_check(slider.get_theme_stylebox(&"grabber_area") is StyleBoxEmpty, "no rounded fill box under the drawn fill")
-	_check(slider.get_fill_color() == Palette.BUTTON, "the filled track keeps the original green")
+	var fill: Color = slider.get_fill_color()
+	_check(fill.g > fill.r and fill.g > fill.b and fill.s < Palette.BUTTON.s, "the filled track is the calm green of the glass buttons")
+	_check(slider.get_heat() < 0.01, "a resting slider shows the rhombus knob (heat 0)")
+	slider.mouse_entered.emit()
+	await create_timer(0.4).timeout
+	_check(slider.get_heat() > 0.99, "hovering the slider rounds the knob into a circle")
+	slider.mouse_exited.emit()
+	await create_timer(0.4).timeout
+	_check(slider.get_heat() < 0.01, "leaving the slider turns the knob back into the rhombus")
 	_check(value.custom_minimum_size == Vector2(88, 0) and value.get_theme_font_size(&"font_size") == 24 and value.get_theme_color(&"font_color") == Palette.TEXT and value.get_theme_constant(&"outline_size") == 0, "the value labels keep a fixed column and plain text")
 	var toggles: Array[Button] = []
 	for node: Node in options.find_children("*", "Button", true, false):
 		var button := node as Button
 		if button != null and button.toggle_mode:
 			toggles.append(button)
-	_check(toggles.size() == 16, "the options keep the five on/off toggles and the eleven graphics selectors")
+	_check(toggles.size() == 16, "the options keep the five on/off rows and the eleven graphics cells")
 	for toggle: Button in toggles:
 		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
 		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat
 		_check(toggle.has_method(&"is_hot") and toggle.get_script() == load(JUICE_PATH), "%s still uses the shared juicy_button" % toggle.name)
-		_check(normal != null and Color(normal.bg_color, 1.0).is_equal_approx(Palette.BUTTON) and normal.corner_radius_top_left == 18 and normal.corner_detail == 1 and is_equal_approx(normal.content_margin_left, 28.0) and is_equal_approx(normal.content_margin_top, 12.0), "%s is the green glass octagon" % toggle.name)
-		_check(normal != null and normal.border_width_left == 2 and normal.border_width_top == 2 and normal.border_width_right == 2 and normal.border_width_bottom == 2 and normal.border_color.v > normal.bg_color.v, "%s keeps a thin, even, light glass rim" % toggle.name)
-		_check(focus != null and not focus.draw_center and focus.border_width_left == 2 and focus.corner_radius_top_left == 20 and focus.corner_detail == 1, "%s has the ring cut like its octagon" % toggle.name)
-		var figure: Control = toggle.get_node_or_null("StateFigure")
-		_check(figure != null and figure.is_on() == toggle.button_pressed, "%s shows its state with a glass figure" % toggle.name)
+		_check(focus != null and not focus.draw_center and focus.border_width_left == 2 and focus.corner_radius_top_left >= 12 and focus.corner_detail > 1, "%s keeps the thin light ring with round corners" % toggle.name)
+		if toggle.button_group != null:
+			# Segmented cell: quiet glass at rest, brand-green when chosen, never a figure.
+			var chosen := toggle.get_theme_stylebox(&"pressed") as StyleBoxFlat
+			_check(normal != null and normal.corner_radius_top_left >= 10 and normal.corner_detail > 1 and normal.bg_color.a < 0.1 and normal.border_width_left == 1, "%s is a quiet rounded glass cell" % toggle.name)
+			_check(chosen != null and _is_calm_green(chosen.bg_color) and chosen.border_width_left == 2, "%s is the calm green cell when chosen" % toggle.name)
+			_check(toggle.get_node_or_null("StateFigure") == null, "%s shows its choice with the cell, not a figure" % toggle.name)
+		else:
+			# On/off row: a quiet cell that is always visible (the explicit click area);
+			# only the switch is green when on.
+			_check(normal != null and normal.bg_color.a > 0.0 and normal.bg_color.a < 0.1 and normal.border_width_left == 1 and normal.corner_detail > 1, "%s is a visible quiet row" % toggle.name)
+			_check(toggle.alignment == HORIZONTAL_ALIGNMENT_LEFT, "%s reads as a settings row" % toggle.name)
+			var figure: Control = toggle.get_node_or_null("StateFigure")
+			_check(figure != null and figure.is_on() == toggle.button_pressed, "%s shows its state with the switch" % toggle.name)
+			var row_title := toggle.get_node_or_null("RowText/RowTitle") as Label
+			_check(row_title != null and row_title.text == toggle.text, "%s shows its title in the row" % toggle.name)
 	options.open_page(&"graphics")
 	await process_frame
 	var focused_toggle: Button = options.get_node("%Fullscreen")
 	focused_toggle.grab_focus()
 	await process_frame
 	var hot := focused_toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
-	_check(focused_toggle.is_hot() and hot != null and Color(hot.bg_color, 1.0).is_equal_approx(Palette.BUTTON_HOVER), "a focused toggle uses the lighter green glass")
+	_check(focused_toggle.is_hot() and hot != null and hot.bg_color.a > 0.0 and not Color(hot.bg_color, 1.0).is_equal_approx(Palette.BUTTON), "a focused row lifts with a quiet veil, not a green fill")
 	var category: Button = options.get_node("%SoundButton")
 	var category_style := category.get_theme_stylebox(&"normal") as StyleBoxFlat
 	var back: Button = options.get_node("%BackButton")
 	var back_style := back.get_theme_stylebox(&"normal") as StyleBoxFlat
-	# Concept B (7/12): the categories are glass figures on a ring; Volver stays the purple glass chevron.
-	_check(category.glass and not category_style.draw_center and Color(back_style.bg_color, 1.0).is_equal_approx(MenuStyle.SECONDARY_TINT),
-		"Volver is a purple glass chevron, secondary to the ring categories")
+	# Concept B (7/12): the categories are glass figures on a ring; Volver is the calm
+	# purple glass on the shared rounded silhouette (C1, 8/12).
+	_check(category.glass and not category_style.draw_center and back_style.bg_color.a < 0.3 and back_style.corner_detail > 1
+		and back_style.bg_color.b > back_style.bg_color.g, "Volver is calm purple rounded glass, secondary to the ring categories")
 	options.free()
 
 
@@ -457,25 +483,39 @@ func _test_shaped_pages() -> void:
 	options.set_msaa(3)
 	await process_frame
 	await process_frame
-	_check(msaa8.get_node("StateFigure").is_on() and not options.get_node("%Msaa4x/StateFigure").is_on(), "set_msaa (no signal) moves the state figure too")
+	_check(msaa8.button_pressed and not options.get_node("%Msaa4x").button_pressed, "set_msaa (no signal) selects the segment too")
 	options.set_quality_preset(&"low")
 	await process_frame
 	await process_frame
-	_check(options.get_node("%PresetLow/StateFigure").is_on() and options.get_node("%MsaaOff/StateFigure").is_on() and not msaa8.get_node("StateFigure").is_on(), "a preset updates the figures of the knobs it sets")
-	_check(options.get_node("%PresetLow").modulate == Color.WHITE and options.get_node("%PresetHigh").modulate != Color.WHITE, "the chosen selector stands out, the others are dimmed")
-	var head: Node = options.get_node("%SoundPage").get_child(0)
-	_check(head.get_node_or_null("Badge") != null, "each page title carries its category figure")
+	_check(options.get_node("%PresetLow").button_pressed and options.get_node("%MsaaOff").button_pressed and not msaa8.button_pressed, "a preset selects the cells of the knobs it sets")
+	var chosen := options.get_node("%PresetLow").get_theme_stylebox(&"pressed") as StyleBoxFlat
+	var quiet := options.get_node("%PresetHigh").get_theme_stylebox(&"normal") as StyleBoxFlat
+	_check(chosen != null and _is_calm_green(chosen.bg_color) and quiet != null and quiet.bg_color.a < 0.1, "the chosen selector is the green cell, the others stay quiet")
+	# Plain revision (8/12): no page title, badge or blade; the big header names the page.
+	for page_name: String in ["SoundPage", "ControlsPage", "GraphicsPage", "AccessibilityPage"]:
+		var page_node: Node = options.get_node("%" + page_name)
+		_check(page_node.find_children("Badge", "", true, false).is_empty() and page_node.find_children("*Head", "", true, false).is_empty(),
+			"%s has no title row or badge of its own" % page_name)
+	var header: Control = options.get_node("%Header")
+	for page_id: StringName in options.PAGE_TITLES:
+		options.open_page(page_id)
+		_check(header.first_word == options.PAGE_TITLES[page_id], "the header reads «%s» on %s" % [options.PAGE_TITLES[page_id], page_id])
+	_check(header.first_word == "Accesibilidad", "the header follows the last page opened")
 	var list: Control = options.get_node("%VolumeGrid")
 	options.open_page(&"sound")
 	await process_frame
 	var slider: Control = list.get_node("MasterSlider")
 	_check(list.is_entering(), "opening a page slides its blades in")
 	var settled: Rect2 = list.get_blade_rect(0)
+	for index in list.get_blade_count():
+		var blade: Rect2 = list.get_blade_rect(index)
+		_check(is_equal_approx(blade.position.x, settled.position.x) and is_equal_approx(blade.size.x, settled.size.x), "row %d shares the column and width" % index)
 	await create_timer(0.8).timeout
 	_check(not list.is_entering() and list.get_blade_rect(0) == settled and is_equal_approx(slider.modulate.a, 1.0), "the entrance settles without moving the layout")
 	slider.grab_focus()
 	await create_timer(0.5).timeout
-	_check(list.get_heat(0) > 0.9 and list.get_heat(1) < 0.1 and slider.get_heat() > 0.9, "the focused blade and knob light up, the others rest")
+	_check(slider.get_heat() > 0.9 and list.get_child(3 * 1 + 1).get_heat() < 0.1, "only the focused knob lights up; there is no blade behind the row")
+	_check(not list.has_method(&"get_heat"), "the settings list draws no focus highlight of its own")
 	options.open_page(&"accessibility")
 	await process_frame
 	await process_frame
@@ -494,7 +534,13 @@ func _test_shaped_pages() -> void:
 	var pause: Control = await _spawn(PAUSE_PATH)
 	var embedded: Control = pause.get_node("OptionsMenu")
 	var box := embedded.get_node("%Panel").get_theme_stylebox(&"panel") as StyleBoxFlat
-	_check(box != null and box.corner_detail == 1 and box.corner_radius_top_left == embedded.OCTAGON_CUT, "inside the pause the options panel is a cut-corner glass octagon, not a disc")
+	var title_menu: Control = await _spawn(TITLE_PATH)
+	var title_box := title_menu.get_node("OptionsMenu/%Panel").get_theme_stylebox(&"panel") as StyleBoxFlat
+	_check(box != null and title_box != null and box.corner_radius_top_left == title_box.corner_radius_top_left and box.corner_detail == title_box.corner_detail
+		and box.bg_color == title_box.bg_color and embedded.get_node("%Panel").custom_minimum_size == title_menu.get_node("OptionsMenu/%Panel").custom_minimum_size,
+		"inside the pause the options panel is the same as in the title (no octagon)")
+	_check(embedded.find_children("RowDetail", "", true, false).is_empty(), "the on/off rows carry no description line")
+	title_menu.free()
 	pause.free()
 
 
@@ -593,7 +639,12 @@ func _test_shared_style() -> void:
 	var title: Control = await _spawn(TITLE_PATH)
 	boxes.append(title.get_node("%Notice").get_theme_stylebox(&"panel"))
 	title.free()
-	_check(boxes.all(func(box: StyleBox) -> bool: return box == boxes[0]), "title notice, options, pause and confirmation share one panel style")
+	# The options panel is the same glass, rounded like the buttons (8/12); the title
+	# notice, pause and confirmation keep the rounded panel.
+	var options_box := boxes[0] as StyleBoxFlat
+	var rounded := boxes[1] as StyleBoxFlat
+	_check(options_box != null and rounded != null and options_box.corner_detail > 1 and options_box.corner_radius_top_left == 20 and options_box.bg_color == rounded.bg_color and options_box.border_color == rounded.border_color, "the options panel keeps the shared glass with round corners")
+	_check(boxes.slice(1).all(func(box: StyleBox) -> bool: return box == boxes[1]), "title notice, pause and confirmation share the rounded panel")
 
 
 func _test_layout() -> void:
@@ -726,3 +777,8 @@ func _check(condition: bool, label: String) -> void:
 	else:
 		_failures += 1
 		printerr("  FAIL ", label)
+
+
+## A green glass pulled toward TEXT_MUTED (calm, 8/12): green leads, but it is no slab.
+func _is_calm_green(color: Color) -> bool:
+	return color.g > color.r and color.g > color.b and color.a < 0.5

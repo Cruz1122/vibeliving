@@ -9,6 +9,7 @@ extends SceneTree
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const DEFAULT_OUT := "/tmp/vibeliving-menu-ui"
+const InputBindingsStub = preload("res://game/presentation/menus/scripts/input_bindings_stub.gd")
 
 var _out_dir: String = DEFAULT_OUT
 var _failed: bool = false
@@ -31,6 +32,7 @@ func _run() -> void:
 	var stage: Array = await _stage(1920, 1080)
 	var title: Control = TITLE.instantiate()
 	stage[1].add_child(title)
+	InputBindingsStub.feed(title)  # R1 fills the remap table in the game; do it here too.
 	await create_timer(1.2).timeout
 	await _snap(stage[0], "01-start-1080.png")
 
@@ -48,7 +50,9 @@ func _run() -> void:
 	var options: Control = title.get_node("OptionsMenu")
 	for page: StringName in [&"sound", &"controls", &"graphics", &"accessibility"]:
 		options.open_page(page)
-		await _settle(4)
+		# The blades slide in one after another; wait for the cascade to settle so the
+		# evidence shows the final layout, not a half-faded page.
+		await create_timer(0.8).timeout
 		await _snap(stage[0], "options-%s-1080.png" % page)
 	await _free_stage(stage)
 
@@ -56,11 +60,12 @@ func _run() -> void:
 	_add_fake_game(pause_stage[1])
 	var pause: Control = PAUSE.instantiate()
 	pause_stage[1].add_child(pause)
+	InputBindingsStub.feed(pause)
 	await _settle(24)
 	await _snap(pause_stage[0], "05-pause-1080.png")
 
 	pause.show_options()
-	await _settle(8)
+	await create_timer(0.6).timeout
 	await _snap(pause_stage[0], "06-pause-options-1080.png")
 	await _free_stage(pause_stage)
 

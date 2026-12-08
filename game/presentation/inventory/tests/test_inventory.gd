@@ -25,6 +25,7 @@ func _initialize() -> void:
 	await _test_hotbar_size_and_status()
 	await _test_motion()
 	await _test_focus_and_tip()
+	await _test_tip_rows()
 	await _test_previews()
 	await _test_many_items_and_layout()
 	await _test_playground()
@@ -141,7 +142,13 @@ func _test_hotbar_requests() -> void:
 	kinds.clear()
 	for i in 5:
 		kinds.append(inv.get_hotbar_slot(i).get_shape_kind())
-	_check(kinds == [K.CIRCLE, K.HEPTAGON, K.HEXAGON, K.PENTAGON, K.RHOMBUS], "figures by distance to the marked slot, as in the HUD (%s)" % [kinds])
+	_check(kinds == [K.CIRCLE, K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON], "the marked slot takes the distance figure; empty slots keep the neutral hexagon (%s)" % [kinds])
+	inv.set_hotbar([&"phone", &"waste_station", &"papas", &"laptop", &"waste_station"])
+	kinds.clear()
+	for i in 5:
+		kinds.append(inv.get_hotbar_slot(i).get_shape_kind())
+	_check(kinds == [K.CIRCLE, K.HEPTAGON, K.HEXAGON, K.PENTAGON, K.RHOMBUS], "filled slots follow the distance to the marked slot, as in the HUD (%s)" % [kinds])
+	inv.set_hotbar([&"phone", &"", &"papas"])
 	await create_timer(0.3).timeout
 	_check(is_equal_approx(inv.get_hotbar_slot(0).get_shape_scale(), 1.2), "the marked slot grows to 120 %% like the HUD selection (%.2f)" % inv.get_hotbar_slot(0).get_shape_scale())
 	_check(inv.get_hotbar_slot(1).get_tint().is_equal_approx(QuickShape.NEUTRAL), "an empty slot has the neutral glass")
@@ -202,6 +209,8 @@ func _test_close_and_keys() -> void:
 	_check(closes[0] == 3, "Cerrar asks to close")
 	var close: Button = inv.get_node("Center/Panel/Layout/Header/CloseButton")
 	_check(close.text == "Cerrar" and inv.get_node("Center/Panel/Layout/Header/Title").text == "Inventario", "title and close texts")
+	var close_outline: PackedVector2Array = close.call(&"get_outline")
+	_check(close_outline.size() == 8, "Cerrar uses the octagon figure, like the straight cut corners (%d points)" % close_outline.size())
 	_check(_glyphs(close) == ["I", "Esc"], "Cerrar shows the I and Esc keycaps (%s)" % [_glyphs(close)])
 	_check(_glyphs(inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton")) == ["F"], "Colocar en el mundo shows the F keycap")
 	_check(_glyphs(inv.get_node("Center/Panel/Layout/Body/Details/List/StoreButton")) == ["G"], "Guardar en inventario shows the G keycap")
@@ -233,6 +242,15 @@ func _glyphs(node: Node) -> Array[String]:
 	return glyphs
 
 
+## True when the floating name covers any slot of the grid.
+func _tip_hits_slot(inv: Control) -> bool:
+	var tip: Rect2 = (inv.get_node("NameTip") as Control).get_global_rect()
+	for i in inv.get_slot_count():
+		if tip.intersects(inv.get_slot(i).get_global_rect()):
+			return true
+	return false
+
+
 func _test_focus_and_tip() -> void:
 	var inv: Control = await _make()
 	inv.set_items(_items())
@@ -240,6 +258,7 @@ func _test_focus_and_tip() -> void:
 	await process_frame
 	_check(inv.get_slot(0).has_focus(), "the selected slot takes the focus when shown")
 	_check(inv.get_tip_text() == "Celular", "the focused item shows its name (%s)" % inv.get_tip_text())
+	_check(not _tip_hits_slot(inv), "the name tip never covers a grid slot (focused top row)")
 	var right_neighbor: Control = inv.get_slot(0).find_valid_focus_neighbor(SIDE_RIGHT)
 	_check(right_neighbor == inv.get_slot(1), "focus moves right through the grid")
 	var down_neighbor: Control = inv.get_slot(0).find_valid_focus_neighbor(SIDE_BOTTOM)
@@ -250,10 +269,21 @@ func _test_focus_and_tip() -> void:
 	_check(inv.get_selected_item() == &"" and inv.get_tip_text() == "", "an empty slot selects nothing and shows no name")
 	inv.get_slot(1).mouse_entered.emit()
 	_check(inv.get_tip_text() == "WasteStation", "hovering shows the name")
-	await process_frame
+	var hovered: Control = null
+	for i in inv.get_slot_count():
+		if inv.get_slot(i).is_empty():
+			continue
+		hovered = inv.get_slot(i)
+		hovered.mouse_entered.emit()
+		await process_frame
+		await process_frame
+		_check(inv.get_tip_text() == hovered.get_item().display_name, "slot %d shows its name on hover (%s)" % [i, inv.get_tip_text()])
+		_check(not _tip_hits_slot(inv), "the name tip never covers a grid slot (hovered slot %d)" % i)
+	await create_timer(0.5).timeout
+	_check(not _tip_hits_slot(inv), "the name tip stays clear of the grid once the screen settles")
 	var tip: Control = inv.get_node("NameTip")
 	_check(not tip.get_global_rect().intersects(inv.get_node("Center/Panel/Layout/Header/Title").get_global_rect()), "the tip never covers the title")
-	inv.get_slot(1).mouse_exited.emit()
+	hovered.mouse_exited.emit()
 	_check(inv.get_tip_text() == "", "leaving the slot hides the name")
 	for button: Button in inv.find_children("*", "Button", true, false):
 		var box: StyleBox = button.get_theme_stylebox(&"focus")
@@ -264,6 +294,24 @@ func _test_focus_and_tip() -> void:
 	var place_ring: PackedVector2Array = place.get_focus_ring().get_ring()
 	_check(place.get_focus_ring().is_shown() and Geometry2D.clip_polygons(place.get_outline(), place_ring).is_empty(),
 		"the chevron button's ring follows the chevron")
+	inv.free()
+
+
+## The floating name never covers the grid, whatever the row.
+func _test_tip_rows() -> void:
+	var inv: Control = await _make()
+	var items: Array[Dictionary] = []
+	for i in 8:
+		items.append({"id": StringName("item_%d" % i), "display_name": "Objeto %d" % i, "count": 1})
+	inv.set_items(items)
+	await process_frame
+	await create_timer(0.4).timeout
+	for i in 8:
+		inv.get_slot(i).mouse_entered.emit()
+		await process_frame
+		await process_frame
+		_check(inv.get_tip_text() == "Objeto %d" % i, "slot %d shows its name on hover (%s)" % [i, inv.get_tip_text()])
+		_check(not _tip_hits_slot(inv), "the name tip never covers a grid slot (row %d)" % (i / 6 + 1))
 	inv.free()
 
 

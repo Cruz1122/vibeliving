@@ -19,7 +19,7 @@ const JuicyButton = preload("res://game/presentation/menus/scripts/juicy_button.
 const BladeList = preload("res://game/presentation/menus/scripts/blade_list.gd")
 const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
 ## Width of a binding button; the text is clipped so a long prompt never moves the table.
-const BINDING_SIZE := Vector2(168, 34)
+const BINDING_SIZE := Vector2(168, 44)
 const CAP_SIZE: int = 18
 const KEYBOARD: StringName = &"keyboard"
 const PAD: StringName = &"pad"
@@ -49,12 +49,7 @@ var _listen_action: StringName = &""
 var _listen_device: StringName = &""
 var _grid: Container
 var _header: HBoxContainer
-## Colour of the blades (the category of the page).
-var tint: Color = Palette.BRAND_YELLOW:
-	set(value):
-		tint = value
-		if _grid != null:
-			_grid.tint = value
+var _reset: Button
 
 
 func _ready() -> void:
@@ -83,21 +78,22 @@ func _ready() -> void:
 	_grid = BladeList.new()
 	_grid.name = "Rows"
 	_grid.group_size = 3
-	_grid.zigzag = false
 	_grid.first_index = 2  # after sensitivity and Invertir in the page cascade
-	_grid.gap = 4.0
+	# Dense table: 44 px cells with a thin 3 px pad, so a short list needs no scroll.
+	_grid.gap = 2.0
 	_grid.pad_top = 3.0
 	_grid.pad_bottom = 3.0
-	_grid.tint = tint
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(_grid)
 	var reset: Button = JuicyButton.new()
 	reset.name = "ResetControls"
 	reset.text = "Restablecer controles"
-	reset.custom_minimum_size = Vector2(0, 40)
+	reset.custom_minimum_size = Vector2(220, 44)
 	reset.size_flags_horizontal = Control.SIZE_SHRINK_END
-	reset.add_theme_font_size_override(&"font_size", 20)
+	reset.add_theme_font_size_override(&"font_size", 18)
+	reset.neutral = true
 	reset.pressed.connect(reset_requested.emit)
+	_reset = reset
 	add_child(reset)
 	_rebuild()
 
@@ -105,6 +101,11 @@ func _ready() -> void:
 ## The blades of the table (tests and the options page entrance).
 func get_rows() -> Container:
 	return _grid
+
+
+## The «Restablecer controles» button, so the page can pin it below the scrolling table.
+func get_reset_button() -> Button:
+	return _reset
 
 
 ## Actions in order, as [action id, Spanish label] pairs.
@@ -187,6 +188,7 @@ func _rebuild() -> void:
 		caption.text = entry[1]
 		caption.theme_type_variation = &"BoldLabel"
 		caption.add_theme_font_size_override(&"font_size", 20)
+		caption.add_theme_color_override(&"font_color", Palette.TEXT)
 		caption.clip_text = true
 		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		caption.custom_minimum_size = Vector2(120, 0)
@@ -197,6 +199,7 @@ func _rebuild() -> void:
 			button.custom_minimum_size = BINDING_SIZE
 			button.clip_text = true
 			button.add_theme_font_size_override(&"font_size", 18)
+			button.neutral = true
 			button.pressed.connect(_start_listen.bind(button, action, device))
 			var cap_box := CenterContainer.new()
 			cap_box.name = "CapBox"

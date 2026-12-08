@@ -7,6 +7,8 @@ extends SceneTree
 ## - short palette and less contrast: thin light focus ring (no yellow, no glow,
 ##   no growth), no yellow headers or values, thin borders. The «VibeLiving» logo
 ##   keeps its yellow.
+## - (C1, 8/12) every button rests as one rounded rectangle and rounds out into a
+##   capsule while selected; reduce_motion keeps the rectangle.
 ## Run: godot --headless --path . -s res://game/presentation/menus/tests/test_menu_feedback.gd
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
@@ -24,6 +26,7 @@ func _initialize() -> void:
 	await _test_pause_back_from_options()
 	await _test_press_plays_the_sweep()
 	await _test_focus_look()
+	await _test_capsule_morph()
 	await _test_palette()
 	if _failures == 0:
 		print("test_menu_feedback: all checks passed")
@@ -114,6 +117,37 @@ func _test_press_plays_the_sweep() -> void:
 	await process_frame
 	_check(not resume.is_shining(), "with reduce motion the press plays no sweep")
 	pause.free()
+
+
+func _test_capsule_morph() -> void:
+	var title: Control = await _spawn(TITLE_PATH)
+	title.set_save_status(&"READY")
+	await process_frame
+	var continue_button: Button = title.get_node("%ContinueButton")
+	var new_game: Button = title.get_node("%NewGameButton")
+	continue_button.grab_focus()
+	await create_timer(0.4).timeout
+	var rest: int = _radius(new_game)
+	_check(not new_game.is_hot() and rest > 0 and rest < new_game.size.y * 0.5 - 4.0,
+		"a resting button is a rounded rectangle (radius %d, height %.0f)" % [rest, new_game.size.y])
+	new_game.grab_focus()
+	await create_timer(0.4).timeout
+	_check(new_game.is_hot() and _radius(new_game) >= int(new_game.size.y * 0.5) - 1,
+		"the selected button rounds out into a capsule (radius %d)" % _radius(new_game))
+	_check(_radius(continue_button) == rest, "the previous button returns to the rectangle")
+	new_game.reduce_motion = true
+	continue_button.grab_focus()
+	await create_timer(0.4).timeout
+	new_game.grab_focus()
+	await create_timer(0.4).timeout
+	_check(_radius(new_game) == rest, "reduce_motion keeps the rectangle while selected")
+	title.free()
+
+
+## Corner radius of the box the button draws right now.
+func _radius(button: Button) -> int:
+	var box := button.get_theme_stylebox(&"normal") as StyleBoxFlat
+	return box.corner_radius_top_left if box != null else -1
 
 
 func _test_focus_look() -> void:

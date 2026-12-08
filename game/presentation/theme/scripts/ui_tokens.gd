@@ -42,20 +42,25 @@ const BUTTON_PAD_H := 28
 const BUTTON_PAD_V := SPACE_3
 const BUTTON_RADIUS := 18  # as in dev: R1 options tests lock it
 const DISABLED_ALPHA := 0.4
-# Glass buttons (team, 7/12): the look of the HUD quick access figures. A translucent
-# tint, a light 2 px rim and straight cut corners (corner_detail 1), so every button is
-# a symmetric figure: BUTTON_RADIUS cuts make an octagon, a cut of half the height or
-# more makes a chevron with pointed ends. The text keeps its dark outline over the glass.
-const BUTTON_CUT_DETAIL := 1
-## Cut that turns any button into a chevron (clamped to half its height).
-const CHEVRON_RADIUS := 64
-const GLASS_ALPHA: Dictionary = {&"normal": 0.45, &"hover": 0.62, &"pressed": 0.78, &"disabled": 0.16}
-const GLASS_RIM_ALPHA := 0.9
+# Glass buttons (team, 7/12; reworked 8/12 "C1"): the calm glass of the HUD quick access
+# figures on a rounded rectangle. A faint tint, a thin light rim and round corners, so
+# every button shares one silhouette; juicy_button.gd morphs it into a capsule (the
+# quick bar's "esfera" stretched) while it is hovered or focused. Colour stays quiet:
+# the tint is pulled toward TEXT_MUTED and the fill is mostly see-through.
+const BUTTON_CORNER_DETAIL := 16  # enough arcs for a smooth capsule at full radius
+## Radius that turns any button into a capsule (StyleBoxFlat clamps it to half its height).
+const PILL_RADIUS := 999
+## Share of TEXT_MUTED mixed into a button tint so no glass reads as a saturated slab.
+const GLASS_CALM := 0.4
+const GLASS_ALPHA: Dictionary = {&"normal": 0.18, &"hover": 0.28, &"pressed": 0.36, &"disabled": 0.08}
+const GLASS_RIM_ALPHA := 0.55
+# BUTTON / BUTTON_HOVER / BUTTON_PRESSED mixed GLASS_CALM toward TEXT_MUTED (a constant
+# expression cannot call lerp; test_ui_tokens.gd checks they match glass_button()).
 const BUTTON_STATES: Dictionary = {
-	&"normal": Color(Palette.BUTTON, 0.45),
-	&"hover": Color(Palette.BUTTON_HOVER, 0.62),
-	&"pressed": Color(Palette.BUTTON_PRESSED, 0.78),
-	&"disabled": Color(Palette.TEXT_MUTED, 0.16),  # neutral faded glass; text TEXT_MUTED
+	&"normal": Color(0.4956, 0.765, 0.5522, 0.18),
+	&"hover": Color(0.5616, 0.807, 0.6158, 0.28),
+	&"pressed": Color(0.4392, 0.6708, 0.4934, 0.36),
+	&"disabled": Color(Palette.TEXT_MUTED, 0.08),  # neutral faded glass; text TEXT_MUTED
 }
 # Focus: the theme's single 2 px ring (Button/focus, focus_ring.gd), never a fill.
 
@@ -72,8 +77,8 @@ static func box(bg: Color, radius: int = RADIUS_L, pad_h: int = SPACE_4, pad_v: 
 
 
 ## A glass button box for [param state] (normal, hover, pressed, disabled) tinted with
-## [param tint]: translucent fill, light rim, straight cut corners. [param radius] is the
-## cut: BUTTON_RADIUS gives an octagon, CHEVRON_RADIUS a chevron.
+## [param tint]: calm translucent fill, thin light rim, round corners of [param radius]
+## (BUTTON_RADIUS at rest; PILL_RADIUS for a capsule).
 static func glass_button(tint: Color, state: StringName = &"normal", radius: int = BUTTON_RADIUS,
 		pad_h: int = BUTTON_PAD_H, pad_v: int = BUTTON_PAD_V) -> StyleBoxFlat:
 	var disabled: bool = state == &"disabled"
@@ -83,11 +88,13 @@ static func glass_button(tint: Color, state: StringName = &"normal", radius: int
 		color = Palette.BUTTON_HOVER if green else tint.lightened(0.12)
 	elif state == &"pressed":
 		color = Palette.BUTTON_PRESSED if green else tint.darkened(0.2)
+	if not disabled:
+		color = color.lerp(Palette.TEXT_MUTED, GLASS_CALM)
 	var style := box(Color(color, GLASS_ALPHA.get(state, GLASS_ALPHA[&"normal"])), radius, pad_h, pad_v)
-	style.corner_detail = BUTTON_CUT_DETAIL
+	style.corner_detail = BUTTON_CORNER_DETAIL
 	style.set_border_width_all(BORDER)
 	var rim: Color = color.lightened(0.45 if state == &"hover" else 0.3)
-	rim.a = 0.35 if disabled else (1.0 if state == &"hover" else GLASS_RIM_ALPHA)
+	rim.a = 0.3 if disabled else (0.95 if state == &"hover" else GLASS_RIM_ALPHA)
 	style.border_color = rim
 	style.anti_aliasing = true
 	return style

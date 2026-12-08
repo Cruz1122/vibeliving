@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_test_effect_expires_after_its_duration()
 	_test_new_consumable_replaces_the_active_one()
 	_test_speedmin_applies_stress_when_it_naturally_ends()
+	_test_use_requests_the_instant_bar_deltas()
 	_test_ten_days_without_food_charge_nothing()
 	_test_work_factor_reaches_vibecoding_rules()
 	_test_approved_effects_leave_the_zone_unchanged()
@@ -174,6 +175,58 @@ func _test_new_consumable_replaces_the_active_one() -> void:
 	_check(is_equal_approx(inventory.get_remaining_game_hours(), SPEEDMIN_EFFECT.duration_game_minutes / 60.0), "speedmin duration comes from ConsumableEffectData")
 	_check(inventory.get_count(&"papas") == 0, "the replaced consumable stays consumed")
 	_check(inventory.get_count(&"speedmin") == 0, "the replacement consumes its own unit")
+
+
+func _test_use_requests_the_instant_bar_deltas() -> void:
+	var inventory: ConsumablesInventory = _new_inventory()
+	var requests: Array[Dictionary] = []
+	inventory.bar_deltas_requested.connect(
+		func(deltas: Dictionary) -> void:
+			requests.append(deltas)
+	)
+	inventory.add(&"papas", 1)
+	inventory.add(&"speedmin", 1)
+
+	_check(inventory.use(&"papas"), "papas is used")
+	_check(requests.size() == 1, "one use requests one set of bar deltas")
+	if requests.size() == 1:
+		_check(_same_deltas(requests[0], {&"dopamine": 0.05, &"stress": -0.05}), "papas adds 5 dopamine and removes 5 stress, got %s" % requests[0])
+		_check(is_equal_approx(requests[0][&"dopamine"], PAPAS_EFFECT.dopamine_delta / 100.0), "the papas deltas come from ConsumableEffectData")
+
+	_check(inventory.use(&"speedmin"), "speedmin replaces papas")
+	_check(requests.size() == 2, "the replacing use requests its own deltas")
+	if requests.size() == 2:
+		_check(
+			_same_deltas(requests[1], {&"dopamine": 0.10, &"stress": -0.03, &"sleep": -0.10}),
+			"speedmin adds 10 dopamine, removes 3 stress and 10 sleep, got %s" % requests[1]
+		)
+
+	_check(not inventory.use(&"papas"), "an empty stack is refused")
+	inventory.advance_game_hours(5.0)
+	_check(requests.size() == 2, "a refused use and an expiry request no instant deltas")
+
+	var vitals: VitalsState = VitalsState.new()
+	vitals.set_bar_value(&"stress", 0.50)
+	vitals.set_bar_value(&"dopamine", 0.50)
+	var applied: ConsumablesInventory = _new_inventory()
+	applied.bar_deltas_requested.connect(
+		func(deltas: Dictionary) -> void:
+			for bar_id: StringName in deltas:
+				vitals.adjust_bar_value(bar_id, deltas[bar_id])
+	)
+	applied.add(&"papas", 1)
+	applied.use(&"papas")
+	_check(is_equal_approx(vitals.get_bar_value(&"stress"), 0.45), "the papas stress delta reaches VitalsState")
+	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.55), "the papas dopamine delta reaches VitalsState")
+
+
+func _same_deltas(actual: Dictionary, expected: Dictionary) -> bool:
+	if actual.size() != expected.size():
+		return false
+	for bar_id: StringName in expected:
+		if not actual.has(bar_id) or not is_equal_approx(actual[bar_id], expected[bar_id]):
+			return false
+	return true
 
 
 func _test_speedmin_applies_stress_when_it_naturally_ends() -> void:

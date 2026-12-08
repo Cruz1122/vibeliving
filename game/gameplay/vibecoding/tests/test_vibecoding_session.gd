@@ -5,6 +5,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://game/gameplay/vibecoding/tests/test_vibecoding_session.gd
 
 const VibecodingSessionScript: GDScript = preload("res://game/gameplay/vibecoding/vibecoding_session.gd")
+const StateModifiersScript: GDScript = preload("res://game/gameplay/wellbeing/state_modifiers.gd")
 
 const TOOL_CONTINGENCY: StringName = &"contingency"
 const TOOL_I: StringName = &"i"
@@ -16,6 +17,10 @@ const CONTRACT_OTHER: StringName = &"contract_other"
 
 const EXIT_SUCCESS_CODE: int = 0
 const EXIT_FAILURE_CODE: int = 1
+const JUMP: float = 0.25
+const SEED: int = 1907
+## Bars that trigger no state row.
+const CALM_BARS: Dictionary = {&"dopamine": 0.5, &"stress": 0.0, &"sleep": 0.0, &"rumination": 0.0}
 
 
 ## Minimal stand-in for the contract state owned by #116.
@@ -97,7 +102,17 @@ func _initialize() -> void:
 	_test_leaving_preserves_state()
 	_test_multiple_attempts_in_one_crossing()
 	_test_zone_bounds_and_edges()
-	_test_stress_shrinks_zone()
+	_test_state_modifiers_shape_the_zone()
+	_test_state_modifiers_scale_work_once()
+	_test_buff_slows_the_sweep()
+	_test_buff_keeps_the_zone_inside_the_bar()
+	_test_first_zone_is_centred()
+	_test_hits_move_the_zone()
+	_test_miss_does_not_move_the_zone()
+	_test_zone_jump_falls_back_to_the_far_end()
+	_test_seeded_rng_repeats_the_zone_path()
+	_test_psychosis_decoy_zone()
+	_test_decoy_needs_room()
 	_test_invalid_attempts()
 	_test_miss_without_vitals()
 	_test_streak_awards_dopamine_at_threshold()
@@ -137,16 +152,17 @@ func _config() -> Dictionary:
 			&"iv": 5.0,
 		},
 		"team_factors": {1: 1.0, 2: 1.25, 3: 1.5, 4: 2.0},
-		"stress_zone_multipliers": [
-			{"threshold": 70.0, "multiplier": 0.85},
-			{"threshold": 90.0, "multiplier": 0.7},
-		],
 		"miss_quality_delta": -0.5,
 		"miss_stress_delta": 0.02,
 	}
 
 
-func _new_session(overrides: Dictionary = {}, with_vitals: bool = true, attributes: Object = null) -> VibecodingSession:
+func _new_session(
+	overrides: Dictionary = {},
+	with_vitals: bool = true,
+	attributes: Object = null,
+	rng: RandomNumberGenerator = null
+) -> VibecodingSession:
 	var config: Dictionary = _config()
 	for key: Variant in overrides:
 		config[key] = overrides[key]
@@ -155,7 +171,7 @@ func _new_session(overrides: Dictionary = {}, with_vitals: bool = true, attribut
 	_streak_events.clear()
 	_vitals = StubVitals.new()
 	var vitals: Object = _vitals if with_vitals else null
-	var session: VibecodingSession = VibecodingSessionScript.new(config, vitals, attributes)
+	var session: VibecodingSession = VibecodingSessionScript.new(config, vitals, attributes, rng)
 	session.attempt_resolved.connect(_on_attempt)
 	session.session_finished.connect(_on_finished)
 	session.streak_reached.connect(_on_streak_reached)
@@ -246,8 +262,16 @@ func _test_config_validation() -> void:
 		"an empty tool factor table is rejected"
 	)
 	_check(
-		not VibecodingSessionScript.new(_config_with("stress_zone_multipliers", [{"threshold": 70.0}])).is_configured(),
-		"a stress entry without multiplier is rejected"
+		VibecodingSessionScript.new(_config_with("zone_jump_distance", JUMP)).is_configured(),
+		"a zone jump distance inside the bar is accepted"
+	)
+	_check(
+		not VibecodingSessionScript.new(_config_with("zone_jump_distance", -0.1)).is_configured(),
+		"a negative zone jump distance is rejected"
+	)
+	_check(
+		not VibecodingSessionScript.new(_config_with("zone_jump_distance", 1.0)).is_configured(),
+		"a zone jump distance of the whole bar is rejected"
 	)
 
 
@@ -435,29 +459,181 @@ func _test_zone_bounds_and_edges() -> void:
 	_check(session.attempt(0.61, 4) == true and _attempts[3][0] == false, "above the edge is a miss")
 
 	_check(session.set_zone_center(0.05), "a zone centre near the start is accepted")
-	_check(session.get_zone_bounds() == Vector2(0.0, 0.15), "the zone is clipped at the bar start")
-	_check(session.attempt(0.0, 5), "position 0 is a hit at the clipped edge")
+	_check(is_equal_approx(session.get_zone_center(), 0.1), "the centre moves inward so the zone fits")
+	var bounds: Vector2 = session.get_zone_bounds()
+	_check(is_zero_approx(bounds.x) and is_equal_approx(bounds.y, 0.2), "the zone keeps its width at the bar start")
+	_check(session.attempt(0.0, 5), "position 0 is a hit at the start edge")
 	_check(not session.set_zone_center(-0.1), "a negative zone centre is rejected")
 	_check(not session.set_zone_center(1.1), "a zone centre beyond the bar is rejected")
 
 
-func _test_stress_shrinks_zone() -> void:
+func _test_state_modifiers_shape_the_zone() -> void:
 	var session: VibecodingSession = _new_session()
 
-	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2), "calm stress keeps the full zone")
-	_check(session.set_stress(69.9), "stress below the first threshold is accepted")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2), "no state keeps the full zone")
+	_check(session.set_state_modifiers(_state({&"stress": 0.69})), "a snapshot is accepted")
 	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2), "stress below 70 does not shrink the zone")
-	_check(session.set_stress(70.0), "stress at the first threshold is accepted")
+	session.set_state_modifiers(_state({&"stress": 0.70}))
 	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.17), "stress 70 shrinks the zone by 0.85")
-	_check(session.set_stress(90.0), "stress at the second threshold is accepted")
-	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.14), "stress 90 shrinks the zone by 0.7")
+	session.set_state_modifiers(_state({&"stress": 0.90}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.14), "stress 90 shrinks the zone by 0.7, applied once")
+	session.set_state_modifiers(_state({&"stress": 0.90, &"sleep": 0.90}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2 * 0.7 * 0.85), "stress and sleep multiply")
 
 	var floored: VibecodingSession = _new_session({"zone_ratio": 0.05})
-	floored.set_stress(95.0)
-	_check(is_equal_approx(floored.get_effective_zone_ratio(), 0.08), "the zone never drops below the minimum")
+	floored.set_state_modifiers(_state({&"stress": 0.95}))
+	_check(is_equal_approx(floored.get_effective_zone_ratio(), 0.08), "the zone never drops below 8 %")
 
-	_check(not session.set_stress(-1.0), "negative stress is rejected")
-	_check(is_equal_approx(session.get_stress(), 90.0), "rejected stress leaves the previous value")
+	_check(not session.set_state_modifiers(null), "a null snapshot is rejected")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2 * 0.7 * 0.85), "a rejected snapshot keeps the previous one")
+
+
+func _test_state_modifiers_scale_work_once() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session({}, true, StubAttributes.new(1.5))
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	session.set_state_modifiers(_state({&"dopamine": 0.80}, true))
+	_check(_hit(session), "a hit with high dopamine during the buff resolves")
+	_check(
+		is_equal_approx(contract.work_done, 1.5 * 1.2 * 2.0),
+		"attributes, dopamine and buff multiply once each"
+	)
+
+
+func _test_buff_slows_the_sweep() -> void:
+	var session: VibecodingSession = _new_session()
+	session.set_state_modifiers(_state({}, true))
+	_check(is_equal_approx(session.get_crossing_seconds(), 2.6), "the buff makes a 2 s sweep last 2.6 s")
+	session.set_state_modifiers(_state({}))
+	_check(is_equal_approx(session.get_crossing_seconds(), 2.0), "the sweep returns when the buff ends")
+
+
+func _test_buff_keeps_the_zone_inside_the_bar() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session({"speed_factor": 1.0, "zone_shrink_factor": 1.0})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	session.set_zone_center(0.9)
+	session.set_state_modifiers(_state({&"stress": 0.95, &"sleep": 0.95}, true))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 1.0), "the buff fills the bar despite stress and sleep")
+	_check(is_equal_approx(session.get_zone_center(), 0.5), "the buff zone stays in the middle")
+	var bounds: Vector2 = session.get_zone_bounds()
+	_check(is_equal_approx(bounds.x, 0.0) and is_equal_approx(bounds.y, 1.0), "the buffed zone spans the whole bar")
+	_check(session.attempt(0.0) and session.get_streak() == 1, "a press at the very start of the bar is a hit in the buff")
+	_check(is_equal_approx(session.get_zone_center(), 0.5), "a hit in the buff keeps the zone in the middle")
+	session.set_state_modifiers(_state({}))
+	_check(is_equal_approx(session.get_zone_center(), 0.5), "the zone shrinks back around the middle when the buff ends")
+
+	var narrow: VibecodingSession = _new_session({"zone_ratio": 0.08})
+	narrow.set_state_modifiers(_state({}, true))
+	_check(is_equal_approx(narrow.get_effective_zone_ratio(), 1.0), "a narrow ramp still fills the bar in the buff")
+
+
+func _test_first_zone_is_centred() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session({"zone_jump_distance": JUMP}, true, null, _seeded())
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	_check(is_equal_approx(session.get_zone_center(), 0.5), "the first zone of a session is centred")
+	_check(_hit(session), "a hit moves the zone")
+	_check(not is_equal_approx(session.get_zone_center(), 0.5), "the zone left the centre after the hit")
+	session.finish()
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	_check(is_equal_approx(session.get_zone_center(), 0.5), "a new session starts centred again")
+
+
+func _test_hits_move_the_zone() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session({"zone_jump_distance": JUMP}, true, null, _seeded())
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	var previous: float = session.get_zone_center()
+	var far_enough: bool = true
+	var inside: bool = true
+	var all_hits: bool = true
+	for i in 60:
+		all_hits = _hit(session) and _attempts.back()[0] and all_hits
+		var bounds: Vector2 = session.get_zone_bounds()
+		var center: float = session.get_zone_center()
+		far_enough = far_enough and absf(center - previous) >= JUMP - 0.000001
+		inside = inside and bounds.x >= 0.0 and bounds.y <= 1.0 \
+			and is_equal_approx(bounds.y - bounds.x, session.get_effective_zone_ratio())
+		previous = center
+	_check(all_hits, "aiming at the moved zone keeps hitting")
+	_check(far_enough, "every hit moves the centre at least 0.25 away")
+	_check(inside, "every moved zone fits fully inside the bar")
+
+
+func _test_miss_does_not_move_the_zone() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session({"zone_jump_distance": JUMP}, true, null, _seeded())
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	_hit(session)
+	var center: float = session.get_zone_center()
+	_check(session.attempt(_far_from_zone(session)), "a miss resolves")
+	_check(_attempts.back()[0] == false, "the far position is a miss")
+	_check(is_equal_approx(session.get_zone_center(), center), "a miss does not move the zone")
+
+
+func _test_zone_jump_falls_back_to_the_far_end() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session(
+		{"zone_ratio": 0.8, "zone_shrink_factor": 1.0, "zone_jump_distance": JUMP}, true, null, _seeded()
+	)
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	_check(_hit(session), "a hit in a wide zone resolves")
+	_check(is_equal_approx(session.get_zone_center(), 0.4), "with no room for 0.25 the zone goes to the farthest end")
+	_check(_hit(session), "the next hit resolves")
+	_check(is_equal_approx(session.get_zone_center(), 0.6), "the next jump takes the other end")
+
+
+func _test_seeded_rng_repeats_the_zone_path() -> void:
+	var paths: Array = []
+	for run in 2:
+		var contract: StubContract = StubContract.new(100.0)
+		var session: VibecodingSession = _new_session({"zone_jump_distance": JUMP}, true, null, _seeded())
+		session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+		var path: Array[float] = []
+		for i in 5:
+			_hit(session)
+			path.append(session.get_zone_center())
+		paths.append(path)
+	_check(paths[0] == paths[1], "the same seed gives the same zone path")
+
+
+func _test_psychosis_decoy_zone() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session({"zone_jump_distance": JUMP}, true, null, _seeded())
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	_check(not session.has_decoy_zone(), "no decoy without psychosis")
+	_check(is_nan(session.get_decoy_center()), "no decoy reports a NAN centre")
+
+	var psychosis: StateModifiers = StateModifiersScript.evaluate(
+		{&"dopamine": 0.5, &"stress": 0.9, &"sleep": 0.9, &"rumination": 0.0}, false, true
+	)
+	session.set_state_modifiers(psychosis)
+	_check(session.has_decoy_zone(), "psychosis places a decoy zone")
+	_check(_decoy_is_valid(session), "the decoy fits in the bar and never overlaps the zone")
+	var decoy: float = session.get_decoy_center()
+	session.set_state_modifiers(psychosis)
+	_check(is_equal_approx(session.get_decoy_center(), decoy), "a fresh snapshot keeps a decoy that still fits")
+
+	var quality: float = contract.quality
+	_check(session.attempt(decoy), "an attempt on the decoy resolves")
+	_check(_attempts.back() == [false, 0.0], "the decoy counts as a miss")
+	_check(is_equal_approx(contract.quality, quality - 0.5), "the decoy applies the miss penalty")
+
+	_check(_hit(session), "a hit on the real zone resolves")
+	_check(session.has_decoy_zone() and _decoy_is_valid(session), "the decoy moves with the zone and stays apart")
+
+	session.set_state_modifiers(_state({}))
+	_check(not session.has_decoy_zone(), "the decoy ends with psychosis")
+
+
+func _test_decoy_needs_room() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session({}, true, null, _seeded())
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	session.set_state_modifiers(StateModifiersScript.evaluate(CALM_BARS, true, true))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 1.0), "the buffed zone covers the whole bar")
+	_check(not session.has_decoy_zone(), "no decoy while the buff fills the bar")
 
 
 func _test_invalid_attempts() -> void:
@@ -670,6 +846,35 @@ func _test_base_zone_below_floor_never_widens() -> void:
 	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "a base zone below the floor starts at the floor")
 	_check(session.attempt(0.5), "the first hit resolves")
 	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "the first hit never widens the zone")
+
+
+func _hit(session: VibecodingSession) -> bool:
+	return session.attempt(session.get_zone_center())
+
+
+## A position of the bar outside the zone: the end farther from it.
+func _far_from_zone(session: VibecodingSession) -> float:
+	return 1.0 if session.get_zone_center() < 0.5 else 0.0
+
+
+func _decoy_is_valid(session: VibecodingSession) -> bool:
+	var width: float = session.get_effective_zone_ratio()
+	var decoy: float = session.get_decoy_center()
+	return decoy >= width * 0.5 and decoy <= 1.0 - width * 0.5 \
+		and absf(decoy - session.get_zone_center()) >= width
+
+
+func _seeded() -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED
+	return rng
+
+
+## A snapshot for calm bars with [param bars] on top.
+func _state(bars: Dictionary, buff: bool = false) -> StateModifiers:
+	var all: Dictionary = CALM_BARS.duplicate()
+	all.merge(bars, true)
+	return StateModifiersScript.evaluate(all, buff, false)
 
 
 func _check(condition: bool, label: String) -> void:

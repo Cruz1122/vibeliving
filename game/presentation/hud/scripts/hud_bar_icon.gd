@@ -14,7 +14,7 @@ extends Control
 ## All four glyphs share one style (user, 7/12): the same light ink tinted by the bar,
 ## fitted to the same margin inside the figure, and filled from the bottom in sync with
 ## the bar ([member level]), the empty part in the same ink, faint. Low levels dim the glyph; near 100 % it glows. Two
-## debuff badges, on a small rhombus: [member debuff] (a down arrow: something is
+## debuff badges, on a small round glass chip: [member debuff] (a down arrow: something is
 ## draining the bar) and [member capped] (a padlock: the bar's capacity is limited).
 ## With [member reduce_motion] the look follows the level but nothing moves.
 ## No icon moves on its own: the row pushes its live state every frame ([member beat],
@@ -34,7 +34,9 @@ const DEBUFF_COLOR := Color(0.89, 0.24, 0.52)
 ## Level under which the glyph dims, and above which it glows and pulses.
 const DIM_BELOW: float = 0.3
 const GLOW_FROM: float = 0.8
-## Badge figure of each glyph (the quick access figures, never the circle).
+## Badge figure of each glyph (the quick access figures, never the circle). The HUD
+## softens them into pebbles ([constant SOFTEN]): every side bulges into a curve, so the
+## badge keeps its identity without a single straight edge (user, 8/12).
 const FIGURES: Dictionary = {
 	Kind.SPARK: QuickShape.Kind.HEPTAGON,
 	Kind.BRAIN: QuickShape.Kind.HEXAGON,
@@ -58,6 +60,9 @@ const GLYPH_DROP: Dictionary = {QuickShape.Kind.PENTAGON: 0.03}
 ## One ink for every glyph: the light text colour with a touch of the bar's colour; the
 ## empty part is the same ink, faint.
 const INK_TINT: float = 0.3
+## How far each figure's sides bulge toward its circumscribed circle (0 = the quick
+## access polygon, 1 = a circle).
+const SOFTEN: float = 0.65
 const EMPTY_ALPHA: float = 0.28
 ## Pressure gauge: hub, dial radius, dial thickness and the dial's sweep (y down).
 const GAUGE_HUB := Vector2(0.5, 0.6)
@@ -204,7 +209,7 @@ func _draw_badge(s: float, center: Vector2, glow: float, pulse: float) -> void:
 		for i in 3:
 			var k: float = float(i + 1) / 3.0
 			draw_colored_polygon(_scaled(outline, center, 1.0 + 0.1 * k + 0.06 * pulse * glow), Color(base, 0.16 * glow * (1.0 - k * 0.6)))
-	draw_colored_polygon(outline, Color(Palette.TRACK, 0.94))
+	draw_colored_polygon(outline, Color(Palette.TRACK, 0.72))
 	draw_colored_polygon(outline, Color(base, QuickShape.FILL_ALPHA))
 	draw_colored_polygon(_scaled(outline, center, 0.78), Color(base.darkened(0.5), 0.12))
 	var sheen := PackedVector2Array()
@@ -240,7 +245,8 @@ func _ink() -> Color:
 ## Fills a glyph-space polygon and traces its edge with a one-pixel antialiased line.
 func _fill(poly: PackedVector2Array, fill: Color) -> void:
 	var points: PackedVector2Array = _xf * poly
-	# Clipping near a vertex can leave a contour with no drawable triangles.
+	# A level just above 0 clips a sliver that collapses to zero area once scaled to
+	# pixels; the renderer cannot triangulate it and it would draw nothing anyway.
 	if Geometry2D.triangulate_polygon(points).is_empty():
 		return
 	draw_colored_polygon(points, fill)
@@ -307,32 +313,34 @@ func _draw_arrow_badge(s: float, center: Vector2) -> void:
 func _draw_lock_badge(s: float, center: Vector2) -> void:
 	var r: float = s * 0.17
 	var p: Vector2 = _badge_rhombus(s, center, r)
-	var body := Rect2(p + Vector2(-r * 0.42, -r * 0.05), Vector2(r * 0.84, r * 0.58))
+	var body := StyleBoxFlat.new()
+	body.bg_color = Palette.TEXT
+	body.set_corner_radius_all(int(maxf(r * 0.16, 1.0)))
+	body.anti_aliasing = true
 	draw_arc(p + Vector2(0, -r * 0.08), r * 0.27, PI, TAU, 10, Palette.TEXT, maxf(r * 0.15, 1.5), true)
-	draw_rect(body, Palette.TEXT)
+	draw_style_box(body, Rect2(p + Vector2(-r * 0.42, -r * 0.05), Vector2(r * 0.84, r * 0.58)))
 
 
-## The small debuff figure at the lower right of the icon: a rhombus, like the badges.
+## The small debuff chip at the lower right of the icon: a round glass bead with a dark
+## rim, so it never adds a straight edge.
 func _badge_rhombus(s: float, center: Vector2, r: float) -> Vector2:
 	var p: Vector2 = center + Vector2(s * 0.34, s * 0.32)
 	var blink: float = 0.0 if reduce_motion else 0.5 + 0.5 * sin(_time * TAU * 1.2)
-	var outer: PackedVector2Array = _figure_outline(p, r * 1.45 + 1.5, QuickShape.Kind.RHOMBUS)
-	draw_colored_polygon(outer, Color(Palette.OUTLINE, 0.9))
-	var inner: PackedVector2Array = _figure_outline(p, r * 1.45, QuickShape.Kind.RHOMBUS)
 	var fill: Color = DEBUFF_COLOR.lerp(Color.WHITE, 0.2 * blink)
-	draw_colored_polygon(inner, fill)
-	inner.append(inner[0])
-	draw_polyline(inner, fill, 1.0, true)
+	draw_circle(p, r * 1.25 + 1.5, Color(Palette.OUTLINE, 0.9), true, -1.0, true)
+	draw_circle(p, r * 1.25, fill, true, -1.0, true)
+	draw_circle(p + Vector2(-r * 0.3, -r * 0.45), r * 0.55, Color(1, 1, 1, 0.18), true, -1.0, true)
 	return p
 
 
-## A quick access figure of [param radius] around [param center] (screen space).
+## A quick access figure softened into a pebble ([constant SOFTEN]) of [param radius]
+## around [param center] (screen space).
 static func _figure_outline(center: Vector2, radius: float, figure: int) -> PackedVector2Array:
 	var radii: PackedFloat32Array = QuickShape.radii_of(figure)
 	var points := PackedVector2Array()
 	points.resize(radii.size())
 	for i in radii.size():
-		points[i] = center + Vector2.from_angle(TAU * i / radii.size()) * radii[i] * radius
+		points[i] = center + Vector2.from_angle(TAU * i / radii.size()) * lerpf(radii[i], 1.0, SOFTEN) * radius
 	return points
 
 

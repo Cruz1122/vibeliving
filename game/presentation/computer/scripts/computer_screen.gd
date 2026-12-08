@@ -8,6 +8,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
 const TimingBar = preload("res://game/presentation/computer/scripts/timing_bar.gd")
+const RuminationLiquid = preload("res://game/presentation/computer/scripts/rumination_liquid.gd")
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
 const GradientPanel = preload("res://game/presentation/computer/scripts/gradient_panel.gd")
 const ToolIcon = preload("res://game/presentation/computer/scripts/tool_icon.gd")
@@ -55,15 +56,29 @@ const RESULT_COLORS: Dictionary[StringName, Color] = {
 @export var zone_resize_seconds: float = 0.25
 ## Accessibility: no fades, no screen tint and no sliding bars. The indicator still
 ## moves because it is the game, and every result keeps its frame, text and mark.
-@export var reduce_motion: bool = false
+@export var reduce_motion: bool = false:
+	set(value):
+		reduce_motion = value
+		# A live toggle from Options must calm a decoy already on the bar.
+		if is_node_ready():
+			_apply_decoy()
+			_bar.elucubration_motion = not value
+			_progress_liquid.motion = not value
 
 var _tool_level: int = 0
 var _progress: float = 0.0
+## The progress bar drawn as the HUD rumination bar while the buff lasts.
+var _progress_liquid: ColorRect = RuminationLiquid.new()
+var _progress_look: float = 0.0
+var _progress_look_tween: Tween
 ## Negative while no quality was received.
 var _quality: float = -1.0
 var _zone_width: float = 0.0
 ## Until R2 sends one. # PROVISIONAL (R5: zone position)
 var _zone_center: float = 0.5
+## Psychosis decoy received from R2; 0 width while there is none.
+var _decoy_width: float = 0.0
+var _decoy_center: float = 0.5
 ## 0.0 while no sweep time was received; the bar keeps its own default then.
 var _crossing_seconds: float = 0.0
 var _elucubration: bool = false
@@ -121,11 +136,19 @@ func _ready() -> void:
 	_apply_layout()
 	_apply_tool()
 	_bar.set_zone(_zone_width, _zone_center)
+	_apply_decoy()
 	if _crossing_seconds > 0.0:
 		_bar.set_crossing_seconds(_crossing_seconds)
 	_bar.set_elucubration(_elucubration)
+	_progress_liquid.name = "ProgressLiquid"
+	_progress_liquid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_progress_liquid.motion = not reduce_motion
+	_progress_bar.add_child(_progress_liquid, false, Node.INTERNAL_MODE_FRONT)
+	_progress_bar.value_changed.connect(_sync_progress_liquid.unbind(1))
 	_apply_contract()
 	_apply_values(true)
+	_sync_progress_liquid()
+	_sync_progress_look()
 	_apply_session()
 	_apply_feedback()
 	if _session_active:
@@ -184,6 +207,26 @@ func set_zone_center(center: float) -> void:
 		_bar.set_zone(_zone_width, _zone_center)
 
 
+## Psychosis decoy (from R2): a second zone of [param width] around [param center]
+## that flickers and never counts. R2 already judges an attempt inside it as a
+## miss; the screen only paints it. A width of 0 removes it, whatever the center.
+## With reduce_motion it stays still at half strength.
+func set_decoy_zone(width: float, center: float) -> void:
+	if is_nan(width) or (width > 0.0 and is_nan(center)):
+		push_warning("ComputerScreen.set_decoy_zone: NaN ignored.")
+		return
+	_decoy_width = clampf(width, 0.0, 1.0)
+	if _decoy_width > 0.0:
+		_decoy_center = clampf(center, 0.0, 1.0)
+	if is_node_ready():
+		_apply_decoy()
+
+
+## Start and end of the received decoy, 0.0-1.0; zero length while there is none.
+func get_decoy_zone() -> Vector2:
+	return _bar.get_decoy() if is_node_ready() else Vector2.ZERO
+
+
 ## Seconds one sweep of the bar takes now, received from the session after each
 ## attempt. The domain owns the ramp and its floor; the screen only forwards it.
 func set_crossing_seconds(seconds: float) -> void:
@@ -208,6 +251,7 @@ func set_elucubration_active(active: bool) -> void:
 	_elucubration = active
 	if is_node_ready():
 		_bar.set_elucubration(active)
+		_sync_progress_look()
 		_apply_session()
 
 
@@ -348,6 +392,12 @@ func get_tool_level() -> int:
 
 
 # --- Internals ---------------------------------------------------------------
+
+func _apply_decoy() -> void:
+	_bar.decoy_flicker = not reduce_motion
+	_bar.elucubration_motion = not reduce_motion
+	_bar.set_decoy(_decoy_width, _decoy_center)
+
 
 func _attempt() -> void:
 	if not _bar.try_attempt():
@@ -499,6 +549,36 @@ func _apply_values(instant: bool = false) -> void:
 	_bars_tween = create_tween().set_parallel()
 	_bars_tween.tween_property(_progress_bar, "value", progress, progress_duration)
 	_bars_tween.tween_property(_quality_bar, "value", quality, progress_duration)
+
+
+## Under elucubration only the liquid shows: the bar's own green would tint its glass.
+## The change crossfades with the timing bar transform, and the liquid rises to the
+## progress on the way in.
+func _sync_progress_look() -> void:
+	if _progress_look_tween != null:
+		_progress_look_tween.kill()
+		_progress_look_tween = null
+	var target: float = 1.0 if _elucubration else 0.0
+	if reduce_motion or not is_inside_tree():
+		_set_progress_look(target)
+		return
+	_progress_look_tween = create_tween()
+	_progress_look_tween.tween_method(_set_progress_look, _progress_look, target, TimingBar.TRANSFORM_SECONDS) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+func _set_progress_look(blend: float) -> void:
+	_progress_look = blend
+	_progress_liquid.visible = blend > 0.0
+	_progress_liquid.modulate.a = blend
+	_progress_bar.self_modulate.a = 1.0 - blend
+	_sync_progress_liquid()
+
+
+func _sync_progress_liquid() -> void:
+	var span: float = _progress_bar.max_value - _progress_bar.min_value
+	var ratio: float = (_progress_bar.value - _progress_bar.min_value) / span if span > 0.0 else 0.0
+	_progress_liquid.value = ratio * _progress_look
 
 
 ## Whole percent. "100%" only when the work is complete.
