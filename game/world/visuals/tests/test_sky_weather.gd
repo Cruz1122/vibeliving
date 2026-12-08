@@ -172,22 +172,29 @@ func _check_shooting_star_schedule() -> void:
 	var appearances := 0
 	var active_frames := 0
 	var longest := 0
-	var run := 0
 	var seconds := 120
+	# Measured per channel, and a progress reset starts a new streak: with dense
+	# showers one streak can begin on the frame after another ends.
+	var runs := [0, 0]
+	var last_progress := [-1.0, -1.0]
 	for frame in seconds * 30:
 		event_night.update(day, 0.0, 1.0 / 30.0)
 		var active := false
 		for channel in 2:
-			if event_night.meteor_state[channel].x >= 0.0:
+			var progress: float = event_night.meteor_state[channel].x
+			if progress >= 0.0:
 				active = true
+				if runs[channel] > 0 and progress < last_progress[channel]:
+					appearances += 1
+					runs[channel] = 0
+				runs[channel] += 1
+				longest = maxi(longest, runs[channel])
+			elif runs[channel] > 0:
+				appearances += 1
+				runs[channel] = 0
+			last_progress[channel] = progress
 		if active:
 			active_frames += 1
-			run += 1
-			longest = maxi(longest, run)
-		else:
-			if run > 0:
-				appearances += 1
-			run = 0
 	_assert(event_night.event_type == WeatherScript.EventType.SHOOTING_STARS, "the test night is a shooting star night")
 	_assert(appearances >= 4, "a shooting star night has several streaks per two minutes (%d)" % appearances)
 	_assert(float(longest) / 30.0 <= 1.3, "a streak lasts about a second (%.2f s)" % (float(longest) / 30.0))

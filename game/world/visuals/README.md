@@ -114,18 +114,18 @@ run on `fx_time`, real seconds that advance only while one of them is active
 touching the weather RNG.
 
 - **Lightning** (storm, 18:00-06:00, strongest 20:00-04:00): every 5 s slot
-  has a 65% chance of a burst of 2-4 pulses that decays in about 0.15 s each,
+  has an 80% chance of a burst of 2-4 pulses that decays in about 0.15 s each,
   so a flash reads as a 0.2-0.5 s flicker. The cloud deck lights from inside and
   60% of bursts carry a forked bolt at a seeded azimuth. `DayNightCycle` also
   adds `LIGHTNING_AMBIENT_ENERGY` to the ambient light and
   `LIGHTNING_MOON_ENERGY` to the moon so the ground flashes with the sky. A
   storm night is dark between flashes: the warm city glow is off for storms.
 - **Shooting stars**: two independent channels (12 s and 18 s slots), one streak
-  per slot, 0.5-1.2 s, with a bright head and a fading tail. About six per
+  per slot, 0.5-1.2 s, with a bright head and a fading tail. About seven per
   minute during the `SHOOTING_STARS` event; other clear or cirrus nights keep
-  17% of that rate.
-- **Aurora**: 40% of clear and cirrus days have one, visible 21:00-04:30 (full
-  22:00-03:30). Slowly folding curtains over a seeded arc of sky, green at the
+  35% of that rate.
+- **Aurora**: 70% of clear and cirrus days have one, visible 19:00-06:00 (full
+  20:30-04:30). Slowly folding curtains over a seeded arc of sky, green at the
   base through teal and violet to magenta, with vertical streaks and stars
   visible through it. It is additive and fades toward the horizon and zenith.
 
