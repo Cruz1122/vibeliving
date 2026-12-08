@@ -11,6 +11,7 @@ const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
+const StreetLampBank := preload("res://game/world/visuals/street_lamp_bank.gd")
 const SUN_OCCLUDER_LAYER := 1 << 1
 const BATCH_CELL_SIZE := 48.0
 const GRASS_ISLAND_RADIUS := 6.9
@@ -178,6 +179,10 @@ func _ready() -> void:
 		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") \
 				or label.contains("Calzada") or label.begins_with("Césped") or label.begins_with("Pasto"):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var lamps := StreetLampBank.new()
+	lamps.name = "StreetLamps"
+	add_child(lamps)
+	lamps.build(roundabout)
 	var canyon := CanyonRimScene.instantiate()
 	canyon.name = "CanyonRim"
 	canyon.call("set_hill_tree_sites", _ground_sites(ground, hill_tree_sites))
@@ -588,10 +593,31 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 		light.light_energy = 0.65
 		interior.add_child(light)
 	if id == &"d2":
+		_quiet_ceiling_lamps(building)
 		_stock_d2(interior)
 	else:
 		_stock_ntronix(interior)
 		_ntronix_upper(interior, building)
+
+
+## The D2 ceiling lamps are thin shells sitting on the roof. Folded into the
+## sun's shadow map they fight the ceiling, and that contact shadow swims as
+## soon as the camera moves. They stay visible and lit.
+func _quiet_ceiling_lamps(building: Node3D) -> void:
+	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if not label.begins_with("Bombillo de techo") and not label.begins_with("Portalámpara de techo"):
+			continue
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mesh.mesh == null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.get_active_material(surface)
+			if not material is BaseMaterial3D:
+				continue
+			var quiet := (material as BaseMaterial3D).duplicate() as BaseMaterial3D
+			quiet.disable_receive_shadows = true
+			mesh.set_surface_override_material(surface, quiet)
 
 
 ## The authored Ntronix has a removable roof mesh. Removing it before the shell

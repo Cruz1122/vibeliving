@@ -60,6 +60,8 @@
 
 [ext_resource type="Shader" path="res://game/world/visuals/emissive_halo.gdshader" id="30_halo"]
 
+[ext_resource type="Script" path="res://game/world/visuals/street_lamp_lights.gd" id="31_street_lamp_lights"]
+
 [sub_resource type="PlaneMesh" id="BlobQuad_1"]
 size = Vector2(1.5, 1.5)
 
@@ -781,6 +783,10 @@ material_override = SubResource("HaloMaterial_1")
 cast_shadow = 0
 multimesh = SubResource("HaloMultiMesh_1")
 script = ExtResource("29_positioned_multimesh")
+positions = PackedVector3Array(-16, 4.05, 4.3, 12, 4.05, 4.3, -9, 4.05, -4.3, 14, 4.05, -4.3, -29, 4.05, -4.3, 24, 4.05, 4.3)
+
+[node name="LampLights" type="Node3D" parent="StreetProps"]
+script = ExtResource("31_street_lamp_lights")
 positions = PackedVector3Array(-16, 4.05, 4.3, 12, 4.05, 4.3, -9, 4.05, -4.3, 14, 4.05, -4.3, -29, 4.05, -4.3, 24, 4.05, 4.3)
 
 [node name="Tree0Trunk" type="StaticBody3D" parent="StreetProps"]

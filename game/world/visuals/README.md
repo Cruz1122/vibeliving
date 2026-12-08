@@ -18,6 +18,9 @@ day/night cycle, so every mounted world gets the same palette.
 | `grass_blade.gdshader` | Lit, wind-animated grass blade: tapered geometry bends with `TIME`, fades by shrinking into its root, and reads an upward normal so both ribbon faces stay green. |
 | `grass_field.gd` | Deterministic `MultiMeshInstance3D` grass field built from procedural 3-blade tufts, rectangular/disc patches and rectangle/disc/ring exclusions. One draw call for the whole lawn. |
 | `positioned_multimesh.gd` | Fills a MultiMesh from world-space positions. Used by the street lamp blobs and halos (one draw call each). |
+| `street_lamp_lights.gd` | Spawns warm `OmniLight3D` bulbs under the six blockout lamp heads (no shadows). The playtest map removes those props. |
+| `street_lamp_bank.gd` | Lights the roundabout's imported luminaires: a downward `SpotLight3D`, a glowing diffuser and an additive ground pool per `Difusor de luminaria`. Energy follows the day/night cycle. |
+| `street_lamp_pool.gdshader` | Additive soft disc used by the street-lamp pools. |
 | `tests/test_visual_profile.gd` | Headless structure, budget-guard and singleton checks. |
 | `tests/test_day_night_cycle.gd` | Headless phase, continuity, clock-binding and resource-isolation checks. |
 | `tests/test_sky_weather.gd` | Headless day-seed reproducibility, adjacent-day change, pinned-hour wind and weather-gated signature-event checks. |
@@ -62,6 +65,17 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
 - Six lamp heads share one additive halo batch and one contact-blob batch; each
   batch is a single draw call. Both live under `StreetProps`, so the model
   playtest map that removes the street props removes them with the props.
+- The same six head positions feed `StreetProps/LampLights`, which adds one
+  shadowless warm OmniLight per lamp so the sidewalk and nearby props actually
+  receive light (matching the cinematic `_street_lamp` look).
+- The playtest roundabout does not use those blockout posts. `StreetLamps`
+  finds each imported `Difusor de luminaria` and hangs a downward spotlight,
+  a glowing bulb and an additive ground pool from it. It also copies that
+  post onto the opposite sidewalks, the north hill and the open lots so the
+  surroundings stay lit. A double-size post stands on the centre island with a
+  narrow beam that only lights the grass under its head. The pools follow the day/night cycle and stay off
+  at noon. The compatibility renderer keeps 64 renderable lights so the extra
+  posts do not push the interior lamps out of the budget.
 
 ## Day/night cycle
 
