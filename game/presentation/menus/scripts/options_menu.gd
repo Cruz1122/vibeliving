@@ -5,11 +5,21 @@ extends Control
 ## Gráficos exposes the quality presets, MSAA, shadow distance/quality, the field of
 ## view, the interface scale, fullscreen and VSync. The accessibility toggle is
 ## shown as «Animaciones» and keeps the reduce_motion state/signal for compatibility.
+## Pages (user, 7/12 redesign): no round pieces. Every setting sits on a glass blade
+## hanging off a zigzag spine (blade_list.gd), sliders have a pointed glass track and a
+## rhombus knob (shaped_slider.gd), toggles carry a figure that morphs rhombus -> hexagon
+## (toggle_figure.gd), each page title has its category figure, and the pages slide in
+## blade by blade. Inside the pause the panel is a glass octagon instead of a disc.
 ## Public API: menus/README.md.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
+const BladeList = preload("res://game/presentation/menus/scripts/blade_list.gd")
+const ShapedSlider = preload("res://game/presentation/menus/scripts/shaped_slider.gd")
+const ToggleFigure = preload("res://game/presentation/menus/scripts/toggle_figure.gd")
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 
 ## The player moved a volume slider. [param value] is normalized 0.0-1.0.
 signal volume_change_requested(channel: StringName, value: float)
@@ -48,10 +58,21 @@ signal input_bindings_reset_requested()
 ## The player wants to leave the options screen (hub Volver, ui_cancel or ui_back).
 signal back_requested()
 
-## Inside the concept B pause (7/12): the options take the same round disc as the
-## pause ring, of side ROUND_SIDE, with the pages centered inside it.
+## Inside the concept B pause (7/12): the options take the place of the pause ring, a
+## square of side ROUND_SIDE, drawn as a regular glass octagon (OCTAGON_CUT) with the
+## pages centered inside it.
 @export var round_panel: bool = false
 const ROUND_SIDE: float = 704.0
+## Corner cut of a regular octagon of side ROUND_SIDE: side / (2 + sqrt(2)).
+const OCTAGON_CUT: int = 206
+## Category colour of each page: the same tints as the hub ring.
+const PAGE_TINTS: Dictionary[StringName, Color] = {
+	&"sound": Palette.SLEEP, &"controls": Palette.BRAND_YELLOW,
+	&"graphics": Palette.RUMINATION, &"accessibility": Palette.BUTTON,
+}
+## Figure of each page title (morphs in from a rhombus when the page opens).
+const PAGE_FIGURE: QuickShape.Kind = QuickShape.Kind.HEPTAGON
+const BADGE_SIDE: float = 40.0
 
 ## Audio channels shown, in order. # PROVISIONAL (R1: audio buses of #153)
 const CHANNELS: Array[StringName] = [&"master", &"music", &"sfx", &"crews"]
@@ -65,7 +86,7 @@ const HUB: StringName = &"hub"
 const PRESET_LABELS: Dictionary[StringName, String] = {
 	&"low": "Bajo", &"medium": "Medio", &"high": "Alto", &"epic": "Épico",
 }
-const MSAA_LABELS: Array[String] = ["Desactivado", "2×", "4×", "8×"]
+const MSAA_LABELS: Array[String] = ["No", "2×", "4×", "8×"]
 const SHADOW_QUALITY_LABELS: Array[String] = ["Baja", "Media", "Alta"]
 
 ## Starting value of every slider until R1 calls set_volume. # PROVISIONAL (R5: default volume)
@@ -128,6 +149,8 @@ var _sensitivity: HSlider
 var _fov: HSlider
 var _ui_scale: HSlider
 var _shadow_distance: HSlider
+var _badges: Dictionary[StringName, Control] = {}
+var _figures: Array[Control] = []
 
 @onready var _backdrop: ColorRect = $Backdrop
 @onready var _panel: Control = %Panel
@@ -140,9 +163,9 @@ var _remap_labels: Array = []
 var _remap_bindings: Dictionary = {}
 @onready var _graphics_page: Control = %GraphicsPage
 @onready var _accessibility_page: Control = %AccessibilityPage
-@onready var _grid: GridContainer = %VolumeGrid
-@onready var _controls_grid: GridContainer = %ControlsGrid
-@onready var _settings_grid: GridContainer = %SettingsGrid
+@onready var _grid: Container = %VolumeGrid
+@onready var _controls_grid: Container = %ControlsGrid
+@onready var _settings_grid: Container = %SettingsGrid
 @onready var _subtitles: Button = %Subtitles
 @onready var _animations: Button = %ReduceMotion
 @onready var _invert_y: Button = %InvertY
@@ -197,12 +220,12 @@ func _ready() -> void:
 		vsync_change_requested.emit(on))
 	_remap = ControlsRemap.new()
 	_remap.name = "ControlsRemap"
-	_remap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_controls_page.add_child(_remap)
+	%ControlsList.add_child(_remap)
 	_remap.binding_change_requested.connect(input_binding_change_requested.emit)
 	_remap.reset_requested.connect(input_bindings_reset_requested.emit)
 	_remap.set_actions(_remap_labels)
 	_remap.set_bindings(_remap_bindings)
+	_decorate_pages()
 	_connect_page_navigation()
 	set_invert_y(default_invert_y)
 	set_fullscreen(default_fullscreen)
@@ -221,15 +244,17 @@ func _ready() -> void:
 func _make_round() -> void:
 	_panel.custom_minimum_size = Vector2.ONE * ROUND_SIDE
 	var box := (_panel.get_theme_stylebox(&"panel") as StyleBoxFlat).duplicate() as StyleBoxFlat
-	box.set_corner_radius_all(int(ROUND_SIDE * 0.5))
-	box.corner_detail = 24
-	box.bg_color = Color(Palette.HUD_PANEL, 0.72)
+	box.set_corner_radius_all(OCTAGON_CUT)
+	box.corner_detail = UiTokens.BUTTON_CUT_DETAIL  # straight cuts: a regular octagon
+	box.bg_color = Color(Palette.HUD_PANEL, 0.78)
+	box.border_color = Color(Palette.TEXT_MUTED, 0.45)  # light glass rim
+	box.anti_aliasing = true
 	_panel.add_theme_stylebox_override(&"panel", box)
 	var margin: MarginContainer = _panel.get_node("Margin")
-	margin.add_theme_constant_override(&"margin_left", 110)
-	margin.add_theme_constant_override(&"margin_right", 110)
-	margin.add_theme_constant_override(&"margin_top", 60)
-	margin.add_theme_constant_override(&"margin_bottom", 60)
+	margin.add_theme_constant_override(&"margin_left", 64)
+	margin.add_theme_constant_override(&"margin_right", 64)
+	margin.add_theme_constant_override(&"margin_top", 40)
+	margin.add_theme_constant_override(&"margin_bottom", 40)
 	var ring: Container = %HubGrid
 	ring.radius = Vector2(112, 112)
 	ring.shape_side = 84.0
@@ -278,6 +303,7 @@ func open_page(page: StringName) -> void:
 	_current_page = page
 	for id: StringName in _pages:
 		_pages[id].visible = id == page
+	_play_page_entrance(page)
 	_focus_page_first.call_deferred(previous_page)
 
 
@@ -438,6 +464,15 @@ func set_reduce_motion(enabled: bool) -> void:
 	for button: Node in find_children("*", "Button", true, false):
 		if button.has_method(&"is_hot"):
 			button.set(&"reduce_motion", enabled)
+	for list: Control in _blade_lists(self):
+		list.reduce_motion = enabled
+		if enabled:
+			list.finish_entrance()
+	for slider: Node in find_children("*", "HSlider", true, false):
+		if slider.get_script() == ShapedSlider:
+			slider.reduce_motion = enabled
+	for figure: Control in _figures:
+		figure.reduce_motion = enabled
 
 
 func is_reduce_motion() -> bool:
@@ -526,12 +561,6 @@ func _mark_custom_preset() -> void:
 		_preset_buttons[id].set_pressed_no_signal(false)
 
 
-## Drops the two static knob textures so a headless quit does not report cached
-## resources still in use. Live sliders keep their own reference.
-func _exit_tree() -> void:
-	_knob_cache.clear()
-
-
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		return
@@ -582,30 +611,34 @@ func _unhandled_input(event: InputEvent) -> void:
 		_go_back()
 
 
+## Size of every options slider (a blade row of about 500 px).
+const SLIDER_SIZE := Vector2(300, 36)
+
+
 ## Adds "caption | slider | value" to [param grid] and returns the slider. The nodes
 ## are named after [param id]: &"fov" gives FovSlider and FovValue.
-func _add_slider_row(grid: GridContainer, id: StringName, text: String, limits: Vector2, step: float, initial: float, format: Callable) -> HSlider:
+func _add_slider_row(grid: Container, id: StringName, text: String, limits: Vector2, step: float, initial: float, format: Callable) -> HSlider:
 	var caption := Label.new()
 	caption.text = text
-	caption.custom_minimum_size = Vector2(340, 0)  # same column in every grid
 	caption.theme_type_variation = &"BoldLabel"
-	caption.add_theme_font_size_override(&"font_size", 24)
-	var slider := HSlider.new()
+	caption.add_theme_font_size_override(&"font_size", 22)
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var slider: HSlider = ShapedSlider.new()
 	slider.name = "%sSlider" % String(id).to_pascal_case()
 	slider.min_value = limits.x
 	slider.max_value = limits.y
 	slider.step = step
-	slider.custom_minimum_size = Vector2(340, 44)
+	slider.custom_minimum_size = SLIDER_SIZE
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.value = initial
-	_style_slider(slider)
 	var value_label := Label.new()
 	value_label.name = "%sValue" % String(id).to_pascal_case()
-	value_label.custom_minimum_size = Vector2(96, 0)
+	value_label.custom_minimum_size = Vector2(88, 0)
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	value_label.theme_type_variation = &"BoldLabel"
-	value_label.add_theme_font_size_override(&"font_size", 26)
+	value_label.add_theme_font_size_override(&"font_size", 24)
 	value_label.add_theme_color_override(&"font_color", Palette.TEXT)
 	value_label.add_theme_constant_override(&"outline_size", 0)
 	grid.add_child(caption)
@@ -622,70 +655,6 @@ func _add_slider_row(grid: GridContainer, id: StringName, text: String, limits: 
 		_refresh(slider)
 		_pop(value_label))
 	return slider
-
-
-## Slider in the menu style: dark track with a thin rim, green fill with a thin
-## bevel (like the buttons) and a cream knob that turns white on hover/focus; the
-## focus is the shared thin light ring.
-func _style_slider(slider: HSlider) -> void:
-	slider.add_theme_stylebox_override(&"slider", _track_box())
-	slider.add_theme_stylebox_override(&"grabber_area", _fill_box(Palette.BUTTON))
-	slider.add_theme_stylebox_override(&"grabber_area_highlight", _fill_box(Palette.BUTTON_HOVER))
-	slider.add_theme_icon_override(&"grabber", _knob_texture(Color(1.0, 0.973, 0.925)))
-	slider.add_theme_icon_override(&"grabber_highlight", _knob_texture(Palette.TEXT))
-	slider.add_theme_constant_override(&"center_grabber", 1)
-	slider.add_theme_stylebox_override(&"focus", MenuStyle.focus_ring(18, 8.0))
-
-
-func _track_box() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.07, 0.05, 0.12)
-	box.border_color = Palette.PANEL_BORDER  # same rim as the menu panel
-	box.set_border_width_all(MenuStyle.BORDER)
-	box.set_corner_radius_all(16)
-	box.content_margin_top = 12.0
-	box.content_margin_bottom = 12.0
-	return box
-
-
-func _fill_box(color: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.border_color = color.darkened(0.3)  # bevel at the bottom
-	box.border_width_bottom = MenuStyle.BORDER
-	box.set_corner_radius_all(16)
-	box.content_margin_top = 12.0
-	box.content_margin_bottom = 12.0
-	return box
-
-
-static var _knob_cache: Dictionary = {}
-
-
-## Round knob (38 px): thin dark rim, colored fill and a small highlight.
-static func _knob_texture(fill: Color) -> Texture2D:
-	var key: String = fill.to_html()
-	if _knob_cache.has(key):
-		return _knob_cache[key]
-	var size_px: int = 38
-	var image := Image.create(size_px, size_px, false, Image.FORMAT_RGBA8)
-	var c := Vector2(size_px, size_px) * 0.5
-	for y in size_px:
-		for x in size_px:
-			var d: float = Vector2(x + 0.5, y + 0.5).distance_to(c)
-			var color := Color(0, 0, 0, 0)
-			if d <= 18.5:
-				color = Palette.OUTLINE
-				color.a = clampf(18.5 - d + 0.5, 0.0, 1.0)
-			if d <= 17.0:
-				var shade: Color = fill.darkened(0.18) if y > c.y + 3.0 else fill
-				color = shade.lerp(Palette.OUTLINE, clampf(d - 16.5, 0.0, 1.0))
-			if Vector2(x + 0.5, y + 0.5).distance_to(c + Vector2(-4, -5)) <= 3.5:
-				color = Color(1, 1, 1, 0.9)
-			image.set_pixel(x, y, color)
-	var texture := ImageTexture.create_from_image(image)
-	_knob_cache[key] = texture
-	return texture
 
 
 func _pop(label: Label) -> void:
@@ -740,3 +709,68 @@ func _focus_page_first(previous_page: StringName) -> void:
 			target = _subtitles
 	if target != null and target.is_visible_in_tree():
 		target.grab_focus()
+
+
+## Category figure next to each page title, state figures inside the toggles, the
+## blade colours and the glass scroll bar of Gráficos.
+func _decorate_pages() -> void:
+	for page: StringName in PAGE_TINTS:
+		var tint: Color = PAGE_TINTS[page]
+		for list: Control in _blade_lists(_pages[page]):
+			list.tint = tint
+		var head: Node = _pages[page].get_child(0)
+		var badge: Control = QuickShape.new()
+		badge.name = "Badge"
+		badge.custom_minimum_size = Vector2.ONE * BADGE_SIDE
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.tint = tint
+		badge.selected = true
+		badge.set_kind(PAGE_FIGURE, false)
+		head.add_child(badge)
+		head.move_child(badge, 0)
+		_badges[page] = badge
+		_figures.append(badge)
+		var title := head.get_child(1) as Label
+		if title != null:
+			title.add_theme_color_override(&"font_color", tint.lerp(Palette.TEXT, 0.35))
+	_remap.set(&"tint", PAGE_TINTS[&"controls"])
+	for node: Node in find_children("*", "Button", true, false):
+		var button := node as Button
+		if button == null or not button.toggle_mode:
+			continue
+		var tall: bool = button.custom_minimum_size.y >= 64.0
+		_figures.append(ToggleFigure.attach(button, 30.0 if tall else 20.0, 16.0 if tall else 6.0))
+	BladeList.style_scroll(%GraphicsScroll, PAGE_TINTS[&"graphics"])
+	BladeList.style_scroll(%ControlsScroll, PAGE_TINTS[&"controls"])
+	# Wheeling a scrolled page must scroll it, not change the slider under the cursor.
+	for scroll: ScrollContainer in [%GraphicsScroll, %ControlsScroll]:
+		for slider: Node in scroll.find_children("*", "HSlider", true, false):
+			(slider as HSlider).scrollable = false
+
+
+## Blade lists under [param node], in tree order (the order of the cascade).
+func _blade_lists(node: Node) -> Array[Control]:
+	var out: Array[Control] = []
+	for child: Node in node.find_children("*", "Container", true, false):
+		if child.get_script() == BladeList:
+			out.append(child as Control)
+	return out
+
+
+## The page's blades slide in one after another and its figure morphs into place.
+## Only offsets, alpha and drawing change: sizes and Volver stay where they are.
+func _play_page_entrance(page: StringName) -> void:
+	var animate: bool = not _motion_off and is_visible_in_tree()
+	for id: StringName in _pages:
+		for list: Control in _blade_lists(_pages[id]):
+			if id == page and animate:
+				list.play_entrance()
+			else:
+				list.finish_entrance()
+	var badge: Control = _badges.get(page)
+	if badge != null:
+		if animate:
+			badge.set_kind(QuickShape.Kind.RHOMBUS, false)
+			badge.set_kind(PAGE_FIGURE, true)
+		else:
+			badge.set_kind(PAGE_FIGURE, false)

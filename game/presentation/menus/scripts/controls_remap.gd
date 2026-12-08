@@ -5,6 +5,9 @@ extends VBoxContainer
 ## push of that column; Esc cancels (and is not bindable). The view only shows the
 ## bindings it receives ([method set_bindings]) and emits intents: whoever composes
 ## it applies them to the InputMap and saves them, then sends the bindings again.
+## Look (7/12 redesign): each action is a glass blade on a straight spine
+## (blade_list.gd) and each binding is shown as the game's keycap (key_cap.gd) inside
+## its cut-corner button; the column titles line up with the buttons.
 
 ## The player chose [param event] for [param action] (its column follows the device).
 signal binding_change_requested(action: StringName, event: InputEvent)
@@ -13,6 +16,11 @@ signal reset_requested
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const JuicyButton = preload("res://game/presentation/menus/scripts/juicy_button.gd")
+const BladeList = preload("res://game/presentation/menus/scripts/blade_list.gd")
+const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
+## Width of a binding button; the text is clipped so a long prompt never moves the table.
+const BINDING_SIZE := Vector2(168, 34)
+const CAP_SIZE: int = 18
 const KEYBOARD: StringName = &"keyboard"
 const PAD: StringName = &"pad"
 ## A stick or trigger counts once pushed this far.
@@ -39,31 +47,64 @@ var _buttons: Dictionary = {}  # "action/device" -> Button
 var _listening: Button = null
 var _listen_action: StringName = &""
 var _listen_device: StringName = &""
-var _grid: GridContainer
+var _grid: Container
+var _header: HBoxContainer
+## Colour of the blades (the category of the page).
+var tint: Color = Palette.BRAND_YELLOW:
+	set(value):
+		tint = value
+		if _grid != null:
+			_grid.tint = value
 
 
 func _ready() -> void:
-	add_theme_constant_override(&"separation", 12)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	add_child(scroll)
-	_grid = GridContainer.new()
-	_grid.columns = 3
+	add_theme_constant_override(&"separation", 6)
+	_header = HBoxContainer.new()
+	_header.name = "Header"
+	_header.add_theme_constant_override(&"separation", int(BladeList.ROW_GAP))
+	var margins: Vector2 = BladeList.content_margins()
+	var header_margin := MarginContainer.new()
+	header_margin.add_theme_constant_override(&"margin_left", int(margins.x))
+	header_margin.add_theme_constant_override(&"margin_right", int(margins.y))
+	header_margin.add_child(_header)
+	add_child(header_margin)
+	for text: String in ["Acción", "Teclado y ratón", "Mando"]:
+		var label := Label.new()
+		label.text = text
+		label.theme_type_variation = &"BoldLabel"
+		label.add_theme_font_size_override(&"font_size", 18)
+		label.add_theme_color_override(&"font_color", Palette.TEXT_MUTED)
+		if text == "Acción":
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			label.custom_minimum_size = Vector2(BINDING_SIZE.x, 0)
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_header.add_child(label)
+	_grid = BladeList.new()
+	_grid.name = "Rows"
+	_grid.group_size = 3
+	_grid.zigzag = false
+	_grid.first_index = 2  # after sensitivity and Invertir in the page cascade
+	_grid.gap = 4.0
+	_grid.pad_top = 3.0
+	_grid.pad_bottom = 3.0
+	_grid.tint = tint
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid.add_theme_constant_override(&"h_separation", 16)
-	_grid.add_theme_constant_override(&"v_separation", 6)
-	scroll.add_child(_grid)
+	add_child(_grid)
 	var reset: Button = JuicyButton.new()
 	reset.name = "ResetControls"
 	reset.text = "Restablecer controles"
-	reset.custom_minimum_size = Vector2(340, 52)
+	reset.custom_minimum_size = Vector2(0, 40)
 	reset.size_flags_horizontal = Control.SIZE_SHRINK_END
-	reset.add_theme_font_size_override(&"font_size", 22)
+	reset.add_theme_font_size_override(&"font_size", 20)
 	reset.pressed.connect(reset_requested.emit)
 	add_child(reset)
 	_rebuild()
+
+
+## The blades of the table (tests and the options page entrance).
+func get_rows() -> Container:
+	return _grid
 
 
 ## Actions in order, as [action id, Spanish label] pairs.
@@ -140,28 +181,31 @@ func _rebuild() -> void:
 	for child in _grid.get_children():
 		child.free()
 	_buttons.clear()
-	for header in ["Acción", "Teclado y ratón", "Mando"]:
-		var label := Label.new()
-		label.text = header
-		label.theme_type_variation = &"BoldLabel"
-		label.add_theme_font_size_override(&"font_size", 20)
-		label.add_theme_color_override(&"font_color", Palette.TEXT_MUTED)
-		_grid.add_child(label)
 	for entry in _labels:
 		var action: StringName = entry[0]
 		var caption := Label.new()
 		caption.text = entry[1]
-		caption.custom_minimum_size = Vector2(300, 0)
-		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		caption.theme_type_variation = &"BoldLabel"
-		caption.add_theme_font_size_override(&"font_size", 22)
+		caption.add_theme_font_size_override(&"font_size", 20)
+		caption.clip_text = true
+		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		caption.custom_minimum_size = Vector2(120, 0)
 		_grid.add_child(caption)
 		for device: StringName in [KEYBOARD, PAD]:
 			var button: Button = JuicyButton.new()
 			button.name = "%s_%s" % [String(action).to_pascal_case(), String(device).to_pascal_case()]
-			button.custom_minimum_size = Vector2(280, 42)
-			button.add_theme_font_size_override(&"font_size", 22)
+			button.custom_minimum_size = BINDING_SIZE
+			button.clip_text = true
+			button.add_theme_font_size_override(&"font_size", 18)
 			button.pressed.connect(_start_listen.bind(button, action, device))
+			var cap_box := CenterContainer.new()
+			cap_box.name = "CapBox"
+			cap_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			button.add_child(cap_box)
+			cap_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			var cap: Control = KeyCap.make("", CAP_SIZE)
+			cap.name = "Cap"
+			cap_box.add_child(cap)
 			_buttons["%s/%s" % [action, device]] = button
 			_grid.add_child(button)
 	_refresh_texts()
@@ -171,7 +215,25 @@ func _refresh_texts() -> void:
 	for key: String in _buttons:
 		var parts := key.split("/")
 		var row: Dictionary = _bindings.get(StringName(parts[0]), {})
-		(_buttons[key] as Button).text = describe(row.get(StringName(parts[1])))
+		_show_binding(_buttons[key], describe(row.get(StringName(parts[1]))))
+
+
+## The binding is drawn as a keycap; the button keeps the plain text (tests, screen
+## readers) but hides it while the cap is shown. Prompts and "—" stay plain text.
+func _show_binding(button: Button, text: String, as_cap: bool = true) -> void:
+	button.text = text
+	var cap: Control = button.get_node_or_null("CapBox/Cap")
+	var show_cap: bool = as_cap and text != "—" and cap != null
+	if cap != null:
+		cap.visible = show_cap
+		if show_cap:
+			cap.glyph = text
+	var clear := Color(0, 0, 0, 0)
+	for state: StringName in [&"font_color", &"font_hover_color", &"font_focus_color", &"font_pressed_color", &"font_hover_pressed_color", &"font_outline_color"]:
+		if show_cap:
+			button.add_theme_color_override(state, clear)
+		else:
+			button.remove_theme_color_override(state)
 
 
 func _start_listen(button: Button, action: StringName, device: StringName) -> void:
@@ -179,7 +241,7 @@ func _start_listen(button: Button, action: StringName, device: StringName) -> vo
 	_listening = button
 	_listen_action = action
 	_listen_device = device
-	button.text = "Pulsa una tecla…" if device == KEYBOARD else "Pulsa un botón…"
+	_show_binding(button, "Pulsa una tecla…" if device == KEYBOARD else "Pulsa un botón…", false)
 
 
 func _cancel_listen() -> void:
