@@ -101,7 +101,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	var stick := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X) if not Input.get_connected_joypads().is_empty() else 0.0
+	var pads := Input.get_connected_joypads()
+	var stick := Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X) if not pads.is_empty() else 0.0
 	if absf(stick) > 0.25:
 		_pivot.rotate_y(deg_to_rad(STICK_TURN * stick) * delta)
 		_hand_wait = HAND_PAUSE
@@ -276,7 +277,15 @@ func _style() -> void:
 	for label: Label in [%SexLabel, %HairLabel]:
 		label.add_theme_constant_override(&"outline_size", 0)
 	(%Shade as Control).draw.connect(_draw_shade)
+	_refresh_keys()
+	Input.joy_connection_changed.connect(func(_device: int, _connected: bool) -> void: _refresh_keys())
+
+
+## The key hints at the panel's foot: the pad's when one is connected, else the keyboard's.
+func _refresh_keys() -> void:
 	var keys := %Keys as VBoxContainer
+	for child in keys.get_children():
+		child.free()
 	var pad := not Input.get_connected_joypads().is_empty()
 	for hint: Array in ([[["Stick der."], "Girar personaje"], [["✕"], "Elegir"], [["○"], "Atrás"]] if pad
 			else [[["Ratón"], "Arrastra para girar"], [["Enter"], "Elegir"], [["Esc"], "Atrás"]]):
