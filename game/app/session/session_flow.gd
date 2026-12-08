@@ -1796,6 +1796,10 @@ func _on_quick_slot(slot: StringName) -> void:
 		_finish_consumable()
 	elif _inventory.discard_empty_consumables():
 		_refresh_quick_inventory()
+	# Selecting the slot that is already equipped puts the item away. Checked
+	# after the throw cleanup above, which already clears the selection.
+	if slot != &"" and slot == hud.get_selected_quick_slot():
+		slot = &""
 	hud.set_selected_quick_slot(slot)
 	if not is_instance_valid(_placing_station):
 		_sync_quick_viewmodel()

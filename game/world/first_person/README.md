@@ -10,7 +10,7 @@ Los sonidos de las papas, la lata, el vapeo, la caja y el mando se sintetizaron 
 
 La primera vez que usas las papas, la bolsa se deforma al tirar del sello y se abre al desprenderse la tira. La mano derecha recoge tres papas desde arriba y se las lleva a la boca. Si cambias de objeto y vuelves a las papas, la bolsa sigue abierta durante la sesión de prueba.
 
-Instancia [`viewmodel.tscn`](viewmodel.tscn) bajo la cámara del jugador. Desde el controlador de inventario, llama a `equip(&"phone_tier2")` y a `use_equipped()` desde la acción que corresponda. `equip(&"hands")` vuelve a las manos vacías. Configura `long_sleeves` según el atuendo del jugador. Los identificadores de los objetos coinciden con los nombres de los archivos en [`models/`](models/).
+Instancia [`viewmodel.tscn`](viewmodel.tscn) bajo la cámara del jugador. Desde el controlador de inventario, llama a `equip(&"phone_tier2")` y a `use_equipped()` desde la acción que corresponda. `equip(&"hands")` vuelve a las manos vacías, y `toggle_equip(id)` hace lo mismo si `id` ya está equipado. Configura `long_sleeves` según el atuendo del jugador. Los identificadores de los objetos coinciden con los nombres de los archivos en [`models/`](models/).
 
 El `Rig` sigue a la cámara del jugador. Las manos y los objetos se dibujan en el mismo `World3D` que el escenario y reciben sus luces, sombras y ambiente. Las copias de los materiales usan `fov_override` para conservar el encuadre en primera persona y `z_clip_scale = 0.3` para mantener las manos delante de las paredes cercanas. El visor recibe sombras y deja la proyección de sombras al escenario y a los personajes del mundo.
 

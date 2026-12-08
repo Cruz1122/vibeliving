@@ -160,6 +160,10 @@ func _run() -> void:
 	# one mix tick to release the playbacks.
 	viewmodel.set_process(false)
 	(viewmodel.get_node("Foley") as Node).reset()
+	assert(viewmodel.equip(&"hands") or viewmodel.get_equipped_item() == &"hands")
+	assert(viewmodel.toggle_equip(&"speedmin") and viewmodel.get_equipped_item() == &"speedmin")
+	assert(viewmodel.toggle_equip(&"speedmin") and viewmodel.get_equipped_item() == &"hands")
+	assert(not viewmodel.toggle_equip(&"hands"))
 	demo.queue_free()
 	await create_timer(0.25).timeout
 	quit()

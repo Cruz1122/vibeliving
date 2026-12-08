@@ -194,6 +194,9 @@ func _test_quick_input() -> void:
 	_check(requests.size() == SLOT_IDS.size(), "other keys do nothing")
 	_press_key(KEY_1, true)
 	_check(requests.size() == SLOT_IDS.size(), "key repeats do nothing")
+	_press_key(KEY_1 + SLOT_IDS.size() - 1)
+	_check(requests.size() == SLOT_IDS.size() + 1 and requests[-1] == SLOT_IDS[-1],
+		"pressing the selected slot's key asks again so the composition can toggle it off")
 
 	hud.set_selected_quick_slot(&"phone")
 	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
@@ -207,6 +210,9 @@ func _test_quick_input() -> void:
 	hud.get_node("QuickAccess/Input").wheel_wraps = false
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
 	_check(hud.get_selected_quick_slot() == &"phone", "without wrap the wheel stops at the end")
+	var before_wheel := requests.size()
+	_wheel(MOUSE_BUTTON_WHEEL_UP)
+	_check(requests.size() == before_wheel, "the wheel at an end never re-sends the selected slot")
 
 	hud.get_node("QuickAccess/Input").wheel_wraps = true
 	hud.set_selected_quick_slot(&"")

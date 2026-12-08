@@ -62,9 +62,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var model: CanvasLayer = _playtest_flow._viewmodel
 	if event.physical_keycode in [KEY_6, KEY_7, KEY_8]:
-		model.equip(PHONES[event.physical_keycode - KEY_6])
+		model.toggle_equip(PHONES[event.physical_keycode - KEY_6])
 	elif event.physical_keycode == KEY_B:
-		model.equip(&"furniture_box")
+		model.toggle_equip(&"furniture_box")
 	else:
 		return
 	model.show()
