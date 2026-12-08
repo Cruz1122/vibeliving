@@ -15,7 +15,8 @@ extends Control
 ## Team feedback of 7/12: the icons spoke another visual language than the bars. Since
 ## then the brain is rumination's (it fills like the bar's liquid, with the same waves),
 ## dopamine has a sparkle in the bar's iridescent gradient, and no icon moves on its own
-## (no shaking thermometer, drooping moon, bobbing bubbles or sparks): the row pushes its
+## (no shaking thermometer, drooping moon or bobbing bubbles; the brain's sparks at 100 %
+## stay, beating with the bar's shine): the row pushes its
 ## live state every frame ([member beat], [member gradient_phase], [member liquid_time]
 ## and the live [member color]) and the icon throbs, shines and reddens with its bar.
 
@@ -210,6 +211,15 @@ func _draw_details() -> void:
 				draw_polyline(_wave(Vector2(groove.x, groove.y), groove.z, groove.w), ink, 0.035, true)
 			draw_polyline(PackedVector2Array([Vector2(0.24, 0.6), Vector2(0.38, 0.56), Vector2(0.52, 0.59), Vector2(0.6, 0.64)]), ink, 0.04, true)
 			draw_polyline(PackedVector2Array([Vector2(0.6, 0.66), Vector2(0.7, 0.62), Vector2(0.82, 0.62)]), ink, 0.03, true)
+			# Sparks around the brain while its bar shines at 100 %, beating with the shine.
+			var glow: float = get_glow()
+			if glow > 0.0 and beat > 0.0:
+				var spark: Color = color.lerp(Color.WHITE, 0.35)
+				for i in 6:
+					var a: float = -PI * 0.5 + i * TAU / 6.0 + gradient_phase
+					var from: Vector2 = Vector2(0.5, 0.48) + Vector2.from_angle(a) * 0.66
+					var to: Vector2 = Vector2(0.5, 0.48) + Vector2.from_angle(a) * (0.8 + 0.18 * beat)
+					draw_line(from, to, Color(spark, glow * (0.5 + 0.5 * beat)), 0.075, true)
 		Kind.THERMOMETER:
 			# Scale ticks beside the tube and a shine down the glass.
 			var tick := Color(Palette.TEXT, 0.8)

@@ -357,6 +357,7 @@ func _process_full_shine(delta: float) -> void:
 	var shine: float = 0.5 + 0.5 * sin(_phase * TAU)
 	_material.set_shader_parameter(&"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine) * _intensity)
 	_icon.beat = shine * _intensity
+	_icon.gradient_phase = _phase * 0.15  # the sparks turn slowly with the shine
 
 
 ## Liquid surface of the rumination bar at every level. With reduce motion the wavy
