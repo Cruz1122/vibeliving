@@ -70,9 +70,13 @@ var _media_reactions: Dictionary = {}
 var _comment_panel: PanelContainer
 var _comment_list: RichTextLabel
 var _comment_input: LineEdit
+var _last_video_tap := -1
+var _heart_bursts: Array[Vector3] = []
 
 const MEDIA_SCROLL_TIME := 0.37
 const MEDIA_ACTIONS: Array[StringName] = [&"likes", &"comments", &"saves"]
+const DOUBLE_TAP_MS := 330
+const HEART_SECONDS := 0.82
 
 
 func set_clip_streams(streams: Array[VideoStream], posts: Dictionary = {}, reactions: Dictionary = {}) -> void:
@@ -175,6 +179,7 @@ func set_active(active: bool) -> void:
 					_media_history.append(_draw_media())
 				_play_media()
 			else:
+				_clear_video_taps()
 				_end_media_scroll()
 				_video.stop()
 				_comment_panel.hide()
@@ -238,6 +243,7 @@ func previous_clip() -> void:
 func _shift_media(direction: int) -> void:
 	if _comment_panel.visible or (_media_scroll != null and _media_scroll.is_running()) or _media_position + direction < 0:
 		return
+	_clear_video_taps()
 	if not reduce_motion and DisplayServer.get_name() != "headless":
 		var texture := _video.get_video_texture()
 		var frame: Image = texture.get_image() if texture != null else null
@@ -330,6 +336,12 @@ func _show_clip() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _heart_bursts.is_empty():
+		for index in range(_heart_bursts.size() - 1, -1, -1):
+			_heart_bursts[index].z += delta
+			if _heart_bursts[index].z >= HEART_SECONDS:
+				_heart_bursts.remove_at(index)
+		_card.queue_redraw()
 	if not _active or is_instance_valid(_video):
 		return
 	if _slide > 0.0:
@@ -361,11 +373,14 @@ func _gui_input(event: InputEvent) -> void:
 		elif _press_at.y >= 0.0:
 			var dy: float = _press_at.y - event.position.y
 			if dy > 60.0:
+				_last_video_tap = -1
 				next_clip()
 			elif dy < -60.0:
+				_last_video_tap = -1
 				previous_clip()
-			elif is_instance_valid(_video) and _press_at.distance_to(event.position) < 22.0:
-				_tap_media_action(event.position)
+			elif is_instance_valid(_video) and _press_at.distance_to(event.position) < 22.0 \
+					and Rect2(Vector2.ZERO, size).has_point(event.position):
+				_tap_video(event.position)
 			_press_at = Vector2(-1, -1)
 		accept_event()
 
@@ -485,11 +500,45 @@ func _draw_media_card(r: Rect2) -> void:
 	var labels := ["Me gusta", "Comentar", "Favorito"]
 	for index in labels.size():
 		_text(_media_action_center(index) + Vector2(0, 40), labels[index], 15, HORIZONTAL_ALIGNMENT_CENTER)
+	for burst in _heart_bursts:
+		var progress := burst.z / HEART_SECONDS
+		var fill := Color(PINK, 1.0 - smoothstep(0.58, 1.0, progress))
+		var point := Vector2(burst.x, burst.y)
+		if reduce_motion:
+			_heart(point, 44, fill)
+		else:
+			var pop := lerpf(0.65, 1.0, smoothstep(0.0, 0.23, progress))
+			_heart(point - Vector2(0, 45 * progress), 48 * pop, fill)
+			for side in [-1.0, 1.0]:
+				_heart(point + Vector2(side * (27 + 44 * progress), -68 * progress),
+					17 * pop, Color(fill.lightened(0.22), fill.a * 0.82))
 
 
-func _tap_media_action(point: Vector2) -> void:
+func _tap_video(point: Vector2) -> void:
 	if _media_scroll != null or _comment_panel.visible:
 		return
+	if _tap_media_action(point):
+		_last_video_tap = -1
+		return
+	var now := Time.get_ticks_msec()
+	if _last_video_tap >= 0 and now - _last_video_tap <= DOUBLE_TAP_MS:
+		var reaction: Dictionary = _media_reactions.get_or_add(_media_id(), {})
+		reaction[&"likes"] = true
+		if _heart_bursts.size() >= 5:
+			_heart_bursts.pop_front()
+		_heart_bursts.append(Vector3(point.x, point.y, 0))
+		_card.queue_redraw()
+	_last_video_tap = now
+
+
+func _clear_video_taps() -> void:
+	_press_at = Vector2(-1, -1)
+	_last_video_tap = -1
+	_heart_bursts.clear()
+	_card.queue_redraw()
+
+
+func _tap_media_action(point: Vector2) -> bool:
 	for index in MEDIA_ACTIONS.size():
 		var center := _media_action_center(index)
 		if not Rect2(center - Vector2(34, 26), Vector2(68, 65)).has_point(point):
@@ -503,7 +552,8 @@ func _tap_media_action(point: Vector2) -> void:
 			var reaction: Dictionary = _media_reactions.get_or_add(_media_id(), {})
 			reaction[key] = not reaction.get(key, false)
 			_card.queue_redraw()
-		return
+		return true
+	return false
 
 
 func _make_comments() -> void:
@@ -679,7 +729,7 @@ func _draw_disc(c: Vector2, clip: Dictionary) -> void:
 
 func _outlined_polygon(points: PackedVector2Array, fill: Color, outline: float = 4.0) -> void:
 	for grown in Geometry2D.offset_polygon(points, outline, Geometry2D.JOIN_ROUND):
-		_card.draw_colored_polygon(grown, Palette.OUTLINE)
+		_card.draw_colored_polygon(grown, Color(Palette.OUTLINE, fill.a))
 	_card.draw_colored_polygon(points, fill)
 
 

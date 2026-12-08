@@ -1,6 +1,6 @@
 # Créditos de los videos de ScrollTok
 
-El feed contiene 18 clips verticales en Ogg Theora. Se pixelaron a una cuadrícula de 22 × 40. El audio viene de cada publicación o de su copia de origen. Se subió cuatro semitonos, se aplicó un efecto de 8 bits leve y se conservó el ritmo de los clips.
+El catálogo contiene 46 clips verticales en Ogg Theora. Los 38 videos de la serie `tiktok_XX.ogv` aparecen en el feed del celular. Los clips del 11 al 38 usan una cuadrícula de 36 × 64 píxeles y los demás usan una de 22 × 40. El audio viene de cada publicación o de su copia de origen. Se subió cuatro semitonos, se aplicó un efecto de 8 bits leve y se conservó el ritmo de los clips.
 
 ## Fuentes de Wikimedia Commons
 
@@ -13,7 +13,7 @@ El feed contiene 18 clips verticales en Ogg Theora. Se pixelaron a una cuadrícu
 
 ## Publicaciones de TikTok
 
-Se conservó el sonido que acompaña a cada publicación. `tiktok_02.ogv` muestra la foto de la publicación durante su pista de audio. Los enlaces acreditan las publicaciones de origen. Los derechos de redistribución de sus imágenes y sonidos siguen sin verificar.
+Se conservó el sonido que acompaña a cada publicación. `tiktok_02.ogv` muestra la foto de la publicación durante su pista de audio. `tiktok_31.ogv` usa un extracto de 24 segundos de una publicación de casi una hora. Los enlaces acreditan las publicaciones de origen. Los derechos de redistribución de sus imágenes y sonidos siguen sin verificar.
 
 | Archivo | Publicación de origen |
 | --- | --- |
@@ -31,3 +31,31 @@ Se conservó el sonido que acompaña a cada publicación. `tiktok_02.ogv` muestr
 | `tiktok_08.ogv` | [@memeguy708](https://vt.tiktok.com/ZSsXqjePv/) |
 | `tiktok_09.ogv` | [@jack.trayner](https://vt.tiktok.com/ZSsXqY8g2/) |
 | `tiktok_10.ogv` | [@aifunny002](https://vt.tiktok.com/ZSsXqygDk/) |
+| `tiktok_11.ogv` | [Publicación](https://vt.tiktok.com/ZSsbKwXCy/) |
+| `tiktok_12.ogv` | [Publicación](https://vt.tiktok.com/ZSsbEFjqa/) |
+| `tiktok_13.ogv` | [Publicación](https://vt.tiktok.com/ZSsbER2SP/) |
+| `tiktok_14.ogv` | [Publicación](https://vt.tiktok.com/ZSsbEMyRh/) |
+| `tiktok_15.ogv` | [Publicación](https://vt.tiktok.com/ZSswQ56GF/) |
+| `tiktok_16.ogv` | [Publicación](https://vt.tiktok.com/ZSswQVfsh/) |
+| `tiktok_17.ogv` | [Publicación](https://vt.tiktok.com/ZSswC8N5P/) |
+| `tiktok_18.ogv` | [Publicación](https://vt.tiktok.com/ZSswCdHfy/) |
+| `tiktok_19.ogv` | [Publicación](https://vt.tiktok.com/ZSswQE6rE/) |
+| `tiktok_20.ogv` | [Publicación](https://vt.tiktok.com/ZSswQCLGs/) |
+| `tiktok_21.ogv` | [Publicación](https://vt.tiktok.com/ZSswQ5ABw/) |
+| `tiktok_22.ogv` | [Publicación](https://vt.tiktok.com/ZSswQXLnk/) |
+| `tiktok_23.ogv` | [Publicación](https://vt.tiktok.com/ZSswQg4MY/) |
+| `tiktok_24.ogv` | [Publicación](https://vt.tiktok.com/ZSswQnSGD/) |
+| `tiktok_25.ogv` | [Publicación](https://vt.tiktok.com/ZSswQHLT3/) |
+| `tiktok_26.ogv` | [Publicación](https://vt.tiktok.com/ZSswQX27o/) |
+| `tiktok_27.ogv` | [Publicación](https://vt.tiktok.com/ZSswQPYfr/) |
+| `tiktok_28.ogv` | [Publicación](https://vt.tiktok.com/ZSswQbPyx/) |
+| `tiktok_29.ogv` | [Publicación](https://vt.tiktok.com/ZSswQGDdR/) |
+| `tiktok_30.ogv` | [Publicación](https://vt.tiktok.com/ZSswQP1TU/) |
+| `tiktok_31.ogv` | [Publicación](https://vt.tiktok.com/ZSswQXPxP/) |
+| `tiktok_32.ogv` | [Publicación](https://vt.tiktok.com/ZSswQQgxj/) |
+| `tiktok_33.ogv` | [Publicación](https://vt.tiktok.com/ZSswQbsR1/) |
+| `tiktok_34.ogv` | [Publicación](https://vt.tiktok.com/ZSswQ5xjD/) |
+| `tiktok_35.ogv` | [Publicación](https://vt.tiktok.com/ZSswQ5YE2/) |
+| `tiktok_36.ogv` | [Publicación](https://vt.tiktok.com/ZSswQVQSw/) |
+| `tiktok_37.ogv` | [Publicación](https://vt.tiktok.com/ZSswQ7Y5s/) |
+| `tiktok_38.ogv` | [Publicación](https://vt.tiktok.com/ZSswQfKLe/) |
