@@ -129,7 +129,7 @@ func _test_use_subtracts_one_unit_and_activates_the_effect() -> void:
 	_check(inventory.get_active_item_id() == &"papas", "papas becomes the active consumable")
 	_check(inventory.is_effect_active(), "the effect is active")
 	_check(is_equal_approx(inventory.get_work_factor(), PAPAS_EFFECT.work_multiplier), "papas work comes from ConsumableEffectData")
-	_check(is_equal_approx(inventory.get_work_multiplier(), 1.10), "the vibecoding multiplier matches the work factor")
+	_check(is_equal_approx(inventory.get_work_multiplier(), PAPAS_EFFECT.work_multiplier), "the vibecoding multiplier matches the work factor")
 	_check(is_equal_approx(inventory.get_zone_factor(), 1.0), "papas does not widen the zone")
 	_check(is_equal_approx(inventory.get_remaining_game_hours(), PAPAS_EFFECT.duration_game_minutes / 60.0), "papas duration comes from ConsumableEffectData")
 	_check(used_events.size() == 1, "one use emits one item_used event")
@@ -152,7 +152,7 @@ func _test_effect_expires_after_its_duration() -> void:
 
 	inventory.advance_game_hours(1.5)
 	_check(inventory.is_effect_active(), "the effect is active before its duration")
-	_check(is_equal_approx(inventory.get_work_factor(), 1.10), "the bonus still applies before the duration")
+	_check(is_equal_approx(inventory.get_work_factor(), PAPAS_EFFECT.work_multiplier), "the bonus still applies before the duration")
 	_check(is_equal_approx(inventory.get_remaining_game_hours(), 0.5), "remaining time decreases with game hours")
 
 	inventory.advance_game_hours(0.5)
@@ -194,15 +194,15 @@ func _test_use_requests_the_instant_bar_deltas() -> void:
 	_check(inventory.use(&"papas"), "papas is used")
 	_check(requests.size() == 1, "one use requests one set of bar deltas")
 	if requests.size() == 1:
-		_check(_same_deltas(requests[0], {&"dopamine": 0.05, &"stress": -0.05}), "papas adds 5 dopamine and removes 5 stress, got %s" % requests[0])
+		_check(_same_deltas(requests[0], {&"dopamine": PAPAS_EFFECT.dopamine_delta / 100.0, &"stress": PAPAS_EFFECT.stress_delta / 100.0}), "papas deltas match its data, got %s" % requests[0])
 		_check(is_equal_approx(requests[0][&"dopamine"], PAPAS_EFFECT.dopamine_delta / 100.0), "the papas deltas come from ConsumableEffectData")
 
 	_check(inventory.use(&"speedmin"), "speedmin replaces papas")
 	_check(requests.size() == 2, "the replacing use requests its own deltas")
 	if requests.size() == 2:
 		_check(
-			_same_deltas(requests[1], {&"dopamine": 0.10, &"stress": -0.03, &"sleep": -0.10}),
-			"speedmin adds 10 dopamine, removes 3 stress and 10 sleep, got %s" % requests[1]
+			_same_deltas(requests[1], {&"dopamine": SPEEDMIN_EFFECT.dopamine_delta / 100.0, &"stress": SPEEDMIN_EFFECT.stress_delta / 100.0, &"sleep": SPEEDMIN_EFFECT.sleep_delta / 100.0}),
+			"speedmin deltas match its data, got %s" % requests[1]
 		)
 
 	_check(not inventory.use(&"papas"), "an empty stack is refused")
@@ -220,8 +220,8 @@ func _test_use_requests_the_instant_bar_deltas() -> void:
 	)
 	applied.add(&"papas", 1)
 	applied.use(&"papas")
-	_check(is_equal_approx(vitals.get_bar_value(&"stress"), 0.45), "the papas stress delta reaches VitalsState")
-	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.55), "the papas dopamine delta reaches VitalsState")
+	_check(is_equal_approx(vitals.get_bar_value(&"stress"), 0.5 + PAPAS_EFFECT.stress_delta / 100.0), "the papas stress delta reaches VitalsState")
+	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.5 + PAPAS_EFFECT.dopamine_delta / 100.0), "the papas dopamine delta reaches VitalsState")
 
 
 func _same_deltas(actual: Dictionary, expected: Dictionary) -> bool:
@@ -311,7 +311,7 @@ func _test_work_factor_reaches_vibecoding_rules() -> void:
 	_check(inventory.use(&"papas"), "papas is active for the session")
 	var before: float = contract.remaining
 	_check(session.attempt(0.5, 0), "the first hit resolves")
-	_check(is_equal_approx(before - contract.remaining, 11.0), "a hit with papas adds ten percent work")
+	_check(is_equal_approx(before - contract.remaining, 10.0 * PAPAS_EFFECT.work_multiplier), "a hit with papas scales work by its multiplier")
 
 	inventory.advance_game_hours(2.0)
 	before = contract.remaining

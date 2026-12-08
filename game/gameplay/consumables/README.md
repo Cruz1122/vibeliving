@@ -82,10 +82,10 @@ with a warning, so the rest of the catalog keeps working.
 3. **One active effect.** A new consumable replaces the previous one. The card
    allows only one modifier at a time, so work and zone factors never stack.
 4. **Papas.** `work_multiplier` and `duration_game_minutes` from
-   `consumable_papas.tres` (1.10 for 120 game minutes). Each use: dopamine +5,
-   stress -5 ([19_state_modifiers.md](../../../docs/design/requirements/19_state_modifiers.md)).
-5. **Speedmin.** `work_multiplier` 1.25 for 120 game minutes, from
-   `consumable_speedmin.tres`. Each use: dopamine +10, stress -3, sleep -10. When the effect reaches its duration it emits
+   `consumable_papas.tres` (1.25 for 120 game minutes). Each use: dopamine +30,
+   stress -30 ([19_state_modifiers.md](../../../docs/design/requirements/19_state_modifiers.md)).
+5. **Speedmin.** `work_multiplier` 1.50 for 120 game minutes, from
+   `consumable_speedmin.tres`. Each can: dopamine +30, stress -8, sleep -35. When the effect reaches its duration it emits
    `stress_penalty_requested` with `end_stress_delta / 100` (0.10). Replacing
    it before the duration cancels the effect without that penalty.
 6. **Expiry.** At the duration the effect ends, `effect_ended` fires and the

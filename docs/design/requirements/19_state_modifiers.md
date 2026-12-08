@@ -15,8 +15,8 @@ so `+10` is `0.10`. Every value is provisional balance data.
 | Action | Dopamine | Stress | Sleep | Rumination | Timed effect |
 |---|---|---|---|---|---|
 | Vaper level 1 / 2 / 3 | +15 / +25 / +40 | -3 / -5 / -8 | | | |
-| Papas (one use) | +5 | -5 | | | Work x1.10 for 2 game hours |
-| Speedmin (one use) | +10 | -3 | -10 | | Work x1.25 for 2 game hours, then stress +10 |
+| Papas (one use, 5 bites) | +30 | -30 | | | Work x1.25 for 2 game hours |
+| Speedmin (one can, 5 sips of 0.5 s) | +30 | -8 | -35 | | Work x1.50 for 2 game hours, then stress +10 |
 | ScrollTok, per 30 real seconds | +15 x phone factor | -4 per game hour (leisure) | | | Clock x1 to x2.5 |
 | WasteStation, per 30 real seconds | +20 | -4 per game hour (leisure) | | | Clock x4 |
 | Shower | | -5 | | to 100 (a full bar is the buff) | |
