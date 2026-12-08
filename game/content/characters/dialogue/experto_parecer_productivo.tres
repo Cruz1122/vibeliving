@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "¿Qué quedó listo?"
+npc_reply = "La explicación del bloqueo. El bloqueo todavía lo estoy resolviendo."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Necesito el archivo, no la gráfica."
+npc_reply = "La gráfica cuenta el archivo. Si lo quieres ver, lo abro. Está en una carpeta con nombre bonito."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Cierra Crews y termina eso."
+npc_reply = "Cierro esa pestaña. La otra era para pensar el bloqueo con calma."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"experto_parecer_productivo"
+display_name = "Experto en Parecer Productivo"
+npc_lines = PackedStringArray("Estoy destrabando un bloqueo. Por eso la gráfica sigue abierta.", "El avance va en cómo lo contamos. El archivo va justo detrás.", "Publiqué en Crews cómo nos organizamos. Faltó organizar el archivo.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true

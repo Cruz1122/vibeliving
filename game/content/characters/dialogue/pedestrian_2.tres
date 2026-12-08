@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "La rotonda es la del centro."
+npc_reply = "Entonces sigo derecho. Gracias, de verdad."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Ntronix queda por las tiendas."
+npc_reply = "Eso me sonaba. Me devuelvo antes de perderme otra vez."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Camina por el andén, no por la calle."
+npc_reply = "Sí. Es que el poste queda justo en el camino y uno se abre mal."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"pedestrian_2"
+display_name = "Andrés Melo"
+npc_lines = PackedStringArray("Perdón, ¿esta es la calle de la rotonda o ya me pasé?", "Iba mirando el celular y casi me como un poste.", "Estoy buscando Ntronix. Creo que ya lo pasé.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true

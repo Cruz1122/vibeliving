@@ -7,6 +7,8 @@ const CanyonRimScene := preload("res://game/world/environment/canyon_rim.tscn")
 const RoadWorksScript := preload("res://game/world/environment/road_works.gd")
 const MeadowForestScript := preload("res://game/world/environment/meadow_forest.gd")
 const Pedestrian := preload("res://game/world/characters/mannequins/mannequin_pedestrian.gd")
+const Attention := preload("res://game/world/characters/npc_attention.gd")
+const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const Mannequin := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
 const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_cooler.gd")
 const SHOP_UNIFORMS := {
@@ -230,19 +232,76 @@ func _ready() -> void:
 	_furnished_items.name = "FurnishedItems"
 	add_child(_furnished_items)
 	_meadow_forest(ground, canyon as CanyonRim)
+	_talk_to_shop_clerks()
 	_spawn_pedestrians(ground)
 	# Deferred so the session mounts the waste station model (added after
 	# _mount_world) before the static pass runs.
 	_batch_static_scene.call_deferred()
 
 
+## Rosaura and Mateo keep their dialogue on the clerks already behind the counters.
+func _talk_to_shop_clerks() -> void:
+	for clerk in find_children("ShopClerk", "Node3D", true, false):
+		var shop_id: StringName = clerk.get_meta(&"shop_id", &"")
+		var vendor_id: StringName = &"vendor_d2" if shop_id == &"shop_d2" else &"vendor_ntronix"
+		var vendor_name := "Rosaura Prieto" if shop_id == &"shop_d2" else "Mateo Galindo"
+		var body := StaticBody3D.new()
+		body.name = "Solid"
+		body.collision_layer = 1
+		body.collision_mask = 1
+		var shape := CapsuleShape3D.new()
+		shape.radius = 0.22
+		shape.height = 1.7
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		collision.position.y = 0.9
+		body.add_child(collision)
+		var talk := Interactable.new() as WorldInteractable
+		talk.interactable_id = &"npc_talk"
+		talk.interaction_kind = &"dialogue"
+		talk.prompt_text = "Hablar con %s" % vendor_name
+		talk.set_meta(&"character_id", vendor_id)
+		body.add_child(talk)
+		clerk.add_child(body)
+		var attention := Attention.new()
+		attention.name = "Attention"
+		clerk.add_child(attention)
+
+
 func _spawn_pedestrians(ground: Array[TriangleMesh]) -> void:
-	for entry in [
-		[Vector2(19.5, -6.0), Vector2(30.0, -6.0), {"sex": "male", "top": 4, "bottom": 3, "hair": 2}],
-		[Vector2(30.0, 6.0), Vector2(19.5, 6.0), {"sex": "female", "top": 2, "bottom": 9, "hair": 4, "skin": 2}],
-	]:
-		var start: Vector2 = entry[0]
-		var end: Vector2 = entry[1]
+	var people: Array[Dictionary] = [
+		{
+			"id": &"pedestrian_1",
+			"name": "Lucía Pardo",
+			"from": Vector2(19.5, 6.0),
+			"to": Vector2(30.0, 6.0),
+			"look": {"sex": "female", "top": 2, "bottom": 9, "hair": 4, "skin": 2},
+		},
+		{
+			"id": &"pedestrian_2",
+			"name": "Andrés Melo",
+			"from": Vector2(30.0, -6.0),
+			"to": Vector2(19.5, -6.0),
+			"look": {"sex": "male", "top": 4, "bottom": 3, "hair": 2},
+		},
+		{
+			"id": &"pedestrian_3",
+			"name": "Nora Beltrán",
+			"from": Vector2(-19.5, 6.0),
+			"to": Vector2(-30.0, 6.0),
+			"look": {"sex": "female", "top": 1, "bottom": 1, "hair": 2, "skin": 4},
+		},
+		{
+			"id": &"pedestrian_4",
+			"name": "Camilo Restrepo",
+			"from": Vector2(-30.0, -6.0),
+			"to": Vector2(-19.5, -6.0),
+			"look": {"sex": "male", "top": 8, "bottom": 5, "hair": 1, "skin": 3},
+		},
+	]
+	for person in people:
+		var start: Vector2 = person["from"]
+		var end: Vector2 = person["to"]
 		var start_y := _ground_height(ground, start)
 		var end_y := _ground_height(ground, end)
 		if start_y == -INF or end_y == -INF:
@@ -250,7 +309,14 @@ func _spawn_pedestrians(ground: Array[TriangleMesh]) -> void:
 		var pedestrian := Pedestrian.new()
 		pedestrian.name = "Pedestrian"
 		add_child(pedestrian, true)
-		pedestrian.begin(entry[2], Vector3(start.x, start_y, start.y), Vector3(end.x, end_y, end.y))
+		var look: Dictionary = person["look"]
+		pedestrian.begin(
+			look,
+			Vector3(start.x, start_y, start.y),
+			Vector3(end.x, end_y, end.y),
+			person["id"],
+			person["name"],
+		)
 
 
 func _is_walkable(label: String) -> bool:

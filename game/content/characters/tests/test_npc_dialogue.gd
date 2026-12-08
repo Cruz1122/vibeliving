@@ -1,0 +1,129 @@
+extends SceneTree
+## Every named NPC and each sidewalk pedestrian has a line bank and player answers.
+##
+##   godot --headless --path . -s res://game/content/characters/tests/test_npc_dialogue.gd
+
+const Library := preload("res://game/presentation/dialogue/npc_dialogue_library.gd")
+const TalkPanel := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
+const CATALOG: CharactersCatalogData = preload("res://game/content/characters/characters_catalog.tres")
+
+const PEDESTRIANS: Array[StringName] = [&"pedestrian_1", &"pedestrian_2", &"pedestrian_3", &"pedestrian_4"]
+const FORBIDDEN: PackedStringArray = ["nvidia", "google", "tiktok", "whatsapp", "slack", "chatgpt"]
+
+var _failures: Array[String] = []
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var expected: Array[StringName] = []
+	for client in CATALOG.clients:
+		expected.append(client.id)
+	for vendor in CATALOG.vendors:
+		expected.append(vendor.id)
+	for recipe in CATALOG.employee_recipes:
+		expected.append(recipe.archetype_id)
+	var seen: Dictionary = {}
+	for bank in Library.CATALOG.banks:
+		var id := bank.character_id
+		_assert(not seen.has(id), "%s has one dialogue bank" % id)
+		seen[id] = bank
+		_assert(bank.display_name.strip_edges() != "", "%s has a display name" % id)
+		_assert(bank.npc_lines.size() >= 3, "%s has an opening bank" % id)
+		_assert(bank.player_options.size() >= 3, "%s has player answers" % id)
+		for line in bank.npc_lines:
+			_assert(line.strip_edges() != "", "%s opening is not empty" % id)
+			_reject_forbidden(id, line)
+		for option in bank.player_options:
+			_assert(option.text.strip_edges() != "", "%s choice has player text" % id)
+			_assert(option.npc_reply.strip_edges() != "", "%s choice has an NPC reply" % id)
+			_reject_forbidden(id, option.text)
+			_reject_forbidden(id, option.npc_reply)
+	for id in expected:
+		_assert(seen.has(id), "%s is in the dialogue catalog" % id)
+	for id in PEDESTRIANS:
+		_assert(seen.has(id), "%s has a dialogue bank" % id)
+	_assert(seen.size() == expected.size() + PEDESTRIANS.size(), "the catalog covers the named NPCs and the pedestrians")
+	var camila := Library.bank_for(&"client_camila_tellez")
+	_assert(Library.opening(camila, 0) == camila.npc_lines[0], "the first visit uses the first line")
+	_assert(Library.opening(camila, 1) == camila.npc_lines[1], "the next visit uses the next line")
+	_assert(Library.opening(camila, camila.npc_lines.size()) == camila.npc_lines[0], "the bank wraps")
+	_assert(Library.reply(camila, 1) == camila.player_options[1].npc_reply, "a choice returns that NPC reply")
+	_assert(Library.reply(camila, 9) == "", "a missing choice has no reply")
+	var layer := CanvasLayer.new()
+	root.add_child(layer)
+	var panel := TalkPanel.new() as NpcTalkPanel
+	layer.add_child(panel)
+	await process_frame
+	panel.open_bank(camila, 1)
+	await process_frame
+	_assert(panel.size.x > 100.0 and panel.size.y > 100.0, "the talk panel fills the canvas")
+	var line := panel.find_child("Line", true, false) as Label
+	_assert(line != null and line.text == camila.npc_lines[1], "the panel shows the visit line")
+	_assert(line.get_theme_color(&"font_color") == Color.WHITE, "the line is white")
+	_assert(line.get_theme_font_size(&"font_size") <= 24, "the dialogue line is smaller")
+	_assert(line.get_theme_constant(&"outline_size") >= 2, "the line glyphs have an outline")
+	_assert(line.get_theme_color(&"font_outline_color") == Color.BLACK, "the dialogue outline is black")
+	var speaker := panel.find_child("Speaker", true, false) as Label
+	_assert(speaker != null and speaker.text == camila.display_name, "the NPC name is shown")
+	_assert(speaker.get_rect().end.y <= line.get_rect().position.y + 2.0, "the name sits above the message")
+	var line_box := line.get_parent() as Control
+	var line_center := line_box.get_rect().get_center()
+	_assert(line_center.distance_to(panel.size * 0.5) < 40.0, "the line sits at the center of the view")
+	var buttons := panel.find_children("*", "Button", true, false)
+	_assert(buttons.size() == camila.player_options.size(), "the panel lists every player choice")
+	var options := panel.find_child("Options", true, false) as VBoxContainer
+	_assert(options != null and options.anchor_bottom == 1.0, "the choices are anchored to the bottom")
+	_assert(absf(options.offset_bottom + 224.0) < 1.0, "the choices sit just above the keybinds")
+	var last := buttons[buttons.size() - 1] as Button
+	var bottom_gap := panel.size.y - last.get_global_rect().end.y
+	_assert(bottom_gap > 190.0 and bottom_gap < 270.0, "the last choice rests just above the keybind bar")
+	var fill := (buttons[0] as Button).get_theme_stylebox(&"normal") as StyleBoxFlat
+	_assert(fill != null and fill.bg_color == Color(0.0, 0.0, 0.0, 0.3), "an option is a black box at 30% opacity")
+	_assert(fill.get_corner_radius(CORNER_TOP_LEFT) >= 8, "option boxes are rounded")
+	var halo := panel.find_child("Halo", true, false) as Control
+	_assert(halo != null and halo.get_parent() == line_box, "the shadow wraps the message, not each letter")
+	var widest_shadow := 0
+	for plate in halo.get_children():
+		var bloom := (plate as Panel).get_theme_stylebox(&"panel") as StyleBoxFlat
+		if bloom != null:
+			widest_shadow = maxi(widest_shadow, bloom.shadow_size)
+	_assert(widest_shadow >= 140, "the message shadow spreads past the text")
+	var cap := (buttons[0] as Button).find_child("Key_1", true, false)
+	_assert(cap != null and cap.has_method(&"get_glyph") and str(cap.call(&"get_glyph")) == "1", "the option shows the 1 keycap")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_1
+	key.physical_keycode = KEY_1
+	panel._unhandled_input(key)
+	_assert(line.text == camila.player_options[0].npc_reply, "the panel shows the NPC reply")
+	await process_frame
+	var closed := false
+	for button in panel.find_children("*", "Button", true, false):
+		for child in (button as Button).find_children("*", "Label", true, false):
+			if (child as Label).text == "Cerrar":
+				closed = true
+	_assert(closed, "choosing an answer leaves a way to close")
+	_assert(line_box.get_rect().end.y <= panel.size.y, "the line stays inside the window")
+	panel.dismiss()
+	_assert(not panel.visible, "closing the talk hides the panel")
+	if _failures.is_empty():
+		print("OK: every named NPC has a line bank and player answers.")
+		quit(0)
+		return
+	for failure in _failures:
+		printerr("FAIL: ", failure)
+	quit(1)
+
+
+func _reject_forbidden(id: StringName, line: String) -> void:
+	var lowered := line.to_lower()
+	for word in FORBIDDEN:
+		_assert(not lowered.contains(word), "%s avoids a real brand (%s)" % [id, word])
+
+
+func _assert(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append(message)

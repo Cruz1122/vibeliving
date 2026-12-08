@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "Unas papas, porfa."
+npc_reply = "Listo. Si más tarde quieres un Speedmin, me avisas. Una cosa no reemplaza la otra."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "¿Qué me recomienda para aguantar el día?"
+npc_reply = "Papas si tienes hambre. Speedmin si ya va la tarde y todavía te falta turno. Ninguno te hace el trabajo."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Solo pasaba a saludar."
+npc_reply = "Salude, pero rapidito, que atrás viene gente que sí va a comprar."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"vendor_d2"
+display_name = "Rosaura Prieto"
+npc_lines = PackedStringArray("Qué más. ¿Qué se te ofrece?", "Si vienes de afán, dime y te despacho. Si vienes a mirar, mira rápido.", "Tienes cara de no haber almorzado. ¿Te doy algo o sigues de largo?")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true

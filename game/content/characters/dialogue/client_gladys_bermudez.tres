@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "Mándame la lista por Chateo."
+npc_reply = "Ay, sí. Te la mando ya. Son poquitas. Bueno, poquitas no, pero van con cariño."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Eso ya no es un cambio chiquito."
+npc_reply = "¿Sí? Yo lo veo chiquito. Si te queda grande, le quitamos dos. O le sumamos una, para compensar."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Lo dejamos como está."
+npc_reply = "Bueno, mi amor. Entonces solo cámbiale la letra. Y los colores. Nada más."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_gladys_bermudez"
+display_name = "Gladys Bermúdez"
+npc_lines = PackedStringArray("Hola, corazón. Te escribí por Chateo con una cosita pequeña.", "Quedó lindo. Solo le cambiaría el color, el orden, los números y el título.", "Es sencillo, de verdad. Que se vea simple, pero que esté todo.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true
