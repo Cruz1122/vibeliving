@@ -224,14 +224,14 @@ text = "ROPA"
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
-text = "Buzo morado · Jean"
+text = "Buzo morado y jean"
 
 [node name="OutfitNote" type="Label" parent="Side/Panel/Content"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
 autowrap_mode = 3
 theme_override_font_sizes/font_size = 16
-text = "Tu ropa de siempre: viene con el personaje."
+text = "Esta ropa viene con el personaje."
 
 [node name="Spacer" type="Control" parent="Side/Panel/Content"]
 layout_mode = 2

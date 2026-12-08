@@ -34,12 +34,9 @@ const MODEL_IDS: PackedStringArray = ["rig_male", "rig_female"]
 const SEXES: PackedStringArray = ["male", "female"]
 const SEX_NAMES := {"male": "Hombre", "female": "Mujer"}
 const ANIM_IDLE := &"Reposo"
-## The subtitle per sex (the clothes are each sex's default).
-const HINTS := {
-	"male": "Elige sexo y peinado; llevas tu ropa de siempre: buzo morado y jean.",
-	"female": "Elige sexo y peinado; llevas tu ropa de siempre: blusa morada y jean.",
-}
-const OUTFITS := {"male": "Buzo morado · Jean", "female": "Blusa morada · Jean"}
+## The subtitle; the ROPA section already names the clothes, so it does not repeat them.
+const HINT := "Elige sexo y peinado."
+const OUTFITS := {"male": "Buzo morado y jean", "female": "Blusa morada y jean"}
 ## Degrees per pixel of a mouse drag, and per second at full right stick.
 const DRAG_TURN := 0.4
 const STICK_TURN := 140.0
@@ -371,7 +368,7 @@ func _refresh() -> void:
 	var sex := String(_look["sex"])
 	_male_button.set_pressed_no_signal(sex == "male")
 	_female_button.set_pressed_no_signal(sex == "female")
-	_hint.text = HINTS.get(sex, HINTS["male"])
+	_hint.text = HINT
 	_build_preview()
 	if not get_hair_options().has(int(_look["hair"])):
 		_look["hair"] = get_hair_options()[0]

@@ -53,14 +53,14 @@ func _test_without_models() -> void:
 	_check(room.get_child_count() > 20 and room.find_children("*", "OmniLight3D", true, false).size() >= 2,
 		"the preview stands in the room (primitive furniture and warm lamps) without models")
 	_check(creator.get_node_or_null("Margin/Row/PreviewBox/PreviewViewport/FloorRing") == null, "no abstract disc any more")
-	_check((creator.get_node("%Hint") as Label).text.contains("buzo"), "the male subtitle talks about the hoodie")
+	_check((creator.get_node("%Outfit") as Label).text.to_lower().contains("buzo"), "the male outfit line names the hoodie")
 	_check(creator.get_preview() != null and creator.get_preview().name == "BlockFigure", "without models the preview is a block figure")
 	_check(creator.get_look() == RigOutfit.default_look("male"), "the default look is the intro's protagonist")
 	_check(creator.get_hair_options() == PackedInt32Array([1, 2, 3, 4]), "male hair options 1-4")
 	creator.select_sex("female")
 	_check(creator.get_hair_options() == PackedInt32Array([1, 2]), "female hair options 1-2")
-	var hint := (creator.get_node("%Hint") as Label).text
-	_check(not hint.contains("buzo") and hint.contains("blusa"), "the female subtitle talks about the blouse, not a hoodie")
+	var outfit := (creator.get_node("%Outfit") as Label).text.to_lower()
+	_check(not outfit.contains("buzo") and outfit.contains("blusa"), "the female outfit line names the blouse, not a hoodie")
 	creator.select_sex("robot")
 	_check(creator.get_look()["sex"] == "female", "an unknown sex is ignored")
 	creator.free()
