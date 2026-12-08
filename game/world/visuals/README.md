@@ -71,9 +71,9 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
 - The playtest roundabout does not use those blockout posts. `StreetLamps`
   finds each imported `Difusor de luminaria` and hangs a downward spotlight,
   a glowing bulb and an additive ground pool from it. It also copies that
-  post onto the opposite sidewalks, the north hill and the open lots so the
-  surroundings stay lit. A double-size post stands on the centre island with a
-  narrow beam that only lights the grass under its head. The pools follow the day/night cycle and stay off
+  post onto the sidewalks so every post stands on the pavement, not on the
+  carriageway, the grass lots or the hillside. A double-size straight post stands on the centre island, with the bulb on the
+  tip instead of on a side arm, and a brighter beam that covers the island grass. The pools follow the day/night cycle and stay off
   at noon. The compatibility renderer keeps 64 renderable lights so the extra
   posts do not push the interior lamps out of the budget.
 

@@ -25,19 +25,27 @@ func _run() -> void:
 	await process_frame
 	var spots := bank.find_children("*", "SpotLight3D", false, false)
 	var pools := bank.find_children("*", "MeshInstance3D", false, false)
-	var street := 8 + int(bank.call(&"surrounding_count"))
+	var street := 7 + int(bank.call(&"surrounding_count"))
 	var expected := street + 1
 	_assert(spots.size() == expected, "every luminaire, including the centre plaza lamp, gets a spotlight")
 	_assert(pools.size() == expected, "every luminaire gets a ground pool")
 	var plaza := _spot_near(spots, Vector2.ZERO, 3.0)
 	_assert(plaza != null and plaza.global_position.y > 8.0, "the centre lamp is taller than the street posts")
-	_assert(plaza != null and plaza.spot_angle <= 40.0, "the centre lamp stays focused")
-	_assert(plaza != null and plaza.spot_range <= 16.0, "the centre lamp does not flood the ring")
-	_assert(_has_spot_near(spots, Vector2(-6.5, -21.0)), "the opposite north sidewalk has a lamp")
-	_assert(_has_spot_near(spots, Vector2(6.5, -41.0)), "the north hill has a lamp")
-	var hill := _spot_near(spots, Vector2(6.5, -41.0))
-	_assert(hill != null and hill.global_position.y > 5.8, "the hill lamp sits on the slope, not the flat curb")
-	_assert(_has_spot_near(spots, Vector2(-34.0, 16.0)), "the southwest lot has a lamp")
+	_assert(plaza != null and plaza.light_energy >= 8.0, "the centre lamp lights the island more strongly")
+	_assert(plaza != null and plaza.spot_angle <= 42.0, "the centre lamp stays on the island")
+	_assert(plaza != null and plaza.spot_range <= 18.0, "the centre lamp does not flood the ring")
+	_assert(roundabout.find_child("Farola central brazo", true, false) == null, "the centre lamp has no side arm")
+	_assert_center_bulb_on_tip(roundabout)
+	_assert(_has_spot_near(spots, Vector2(-6.15, -21.0)), "the opposite north sidewalk has a lamp")
+	_assert(_has_spot_near(spots, Vector2(-6.15, -16.5)), "the lamp in front of the circle sits back at the crosswalk")
+	_assert(not _has_spot_near(spots, Vector2(-6.5, -13.0), 1.2), "no lamp stays in the roundabout mouth")
+	_assert(not _has_spot_near(spots, Vector2(6.5, -41.0), 4.0), "the north hillside has no lamp")
+	_assert(not _has_spot_near(spots, Vector2(-34.0, 16.0), 4.0), "the southwest lawn has no lamp")
+	_assert(not _has_post_near(roundabout, Vector2(6.15, 29.0)), "the south landslide sidewalk has no lamp")
+	_assert(not _has_post_near(roundabout, Vector2(-6.15, 29.0)), "the opposite south sidewalk has no lamp either")
+	_assert(_has_post_near(roundabout, Vector2(8.44, -13.00)), "the northeast curve has a lamp")
+	_assert(_has_post_near(roundabout, Vector2(13.00, -8.44)), "the northeast curve has its second lamp")
+	_assert_posts_on_sidewalk(roundabout)
 	for node in spots:
 		var spot := node as SpotLight3D
 		if spot == null:
@@ -79,8 +87,62 @@ func _assert(condition: bool, message: String) -> void:
 		_failures.append(message)
 
 
-func _has_spot_near(spots: Array[Node], site: Vector2) -> bool:
-	return _spot_near(spots, site) != null
+func _assert_center_bulb_on_tip(roundabout: Node3D) -> void:
+	var post := roundabout.find_child("Farola central poste", true, false) as MeshInstance3D
+	var head := roundabout.find_child("Farola central difusor", true, false) as MeshInstance3D
+	if post == null or head == null:
+		_assert(false, "the centre post and bulb exist")
+		return
+	var post_box: AABB = post.global_transform * post.get_aabb()
+	var head_box: AABB = head.global_transform * head.get_aabb()
+	var post_center := post_box.get_center()
+	var head_center := head_box.get_center()
+	_assert(
+		absf(head_center.x - post_center.x) < 0.15 and absf(head_center.z - post_center.z) < 0.15,
+		"the centre bulb sits on the post axis",
+	)
+	_assert(head_box.position.y >= post_box.end.y - 0.08, "the centre bulb sits on top of the post")
+
+
+func _assert_posts_on_sidewalk(roundabout: Node3D) -> void:
+	for mesh in roundabout.find_children("Poste de alumbrado*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if label.contains("central"):
+			continue
+		var box: AABB = (mesh as MeshInstance3D).global_transform * (mesh as MeshInstance3D).get_aabb()
+		var center := box.get_center()
+		var cross := minf(absf(center.x), absf(center.z))
+		var along := maxf(absf(center.x), absf(center.z))
+		var radius := Vector2(center.x, center.z).length()
+		var on_curve := cross > 8.0 and radius > 15.2 and radius < 15.8
+		if not on_curve:
+			_assert(cross > 5.95 and cross < 6.45, "%s stands near the curb, inset from the edge and off the grass (cross=%.2f)" % [label, cross])
+			_assert(along > 15.5 and along < 35.0, "%s stays behind the roundabout mouth (along=%.2f)" % [label, along])
+		_assert(box.position.y > 0.15 and box.position.y < 0.35, "%s sits on the pavement (y=%.2f)" % [label, box.position.y])
+	var curves := [0, 0, 0, 0]
+	for mesh in roundabout.find_children("Poste de alumbrado*", "MeshInstance3D", true, false):
+		var box: AABB = (mesh as MeshInstance3D).global_transform * (mesh as MeshInstance3D).get_aabb()
+		var center := box.get_center()
+		var radius := Vector2(center.x, center.z).length()
+		if minf(absf(center.x), absf(center.z)) < 8.0 or radius < 15.2 or radius > 15.8:
+			continue
+		var quadrant := (0 if center.x > 0.0 else 1) + (0 if center.z > 0.0 else 2)
+		curves[quadrant] += 1
+	for quadrant in curves.size():
+		_assert(curves[quadrant] == 2, "curve %d has two lamps (got %d)" % [quadrant, curves[quadrant]])
+
+
+func _has_post_near(roundabout: Node3D, site: Vector2) -> bool:
+	for mesh in roundabout.find_children("Poste de alumbrado*", "MeshInstance3D", true, false):
+		var box: AABB = (mesh as MeshInstance3D).global_transform * (mesh as MeshInstance3D).get_aabb()
+		var offset := Vector2(box.get_center().x - site.x, box.get_center().z - site.y)
+		if offset.length() < 2.0:
+			return true
+	return false
+
+
+func _has_spot_near(spots: Array[Node], site: Vector2, radius: float = 1.5) -> bool:
+	return _spot_near(spots, site, radius) != null
 
 
 func _spot_near(spots: Array[Node], site: Vector2, radius: float = 1.5) -> SpotLight3D:
