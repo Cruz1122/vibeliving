@@ -1,0 +1,162 @@
+extends SceneTree
+## Meadow forest: plenty of deterministic trees, none inside a road, sidewalk, building, spawn,
+## interaction target or door path, all standing on the ground with a solid trunk, in few batches.
+##
+## Run with:
+##   godot --headless --path . -s res://game/world/tests/test_meadow_forest.gd
+
+const MAP_SCENE: PackedScene = preload("res://game/world/environment/model_playtest_map.tscn")
+const MeadowForestScript := preload("res://game/world/environment/meadow_forest.gd")
+
+const MIN_TREES := 350
+const MAX_TREES := 800
+const MAX_CELLS := 10
+const MAX_TRIANGLES := 60000
+const ROAD_CLEAR := 10.0
+const ROAD_LENGTH := 44.0
+const ROUNDABOUT_CLEAR := 19.6
+const BUILDING_CLEAR := 2.0
+const SPAWN_CLEAR := 5.0
+const TARGET_CLEAR := 4.0
+const PATH_CLEAR := 2.5
+const GROUND_TOLERANCE := 0.06
+const BUILDING_MODELS := ["single_story_house", "two_story_house", "three_story_luxury_building", "parking_lot", "d2", "ntronix"]
+
+var _failures: Array[String] = []
+var _triangles := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var map := MAP_SCENE.instantiate() as Node3D
+	get_root().add_child(map)
+	# Batching is deferred, so building meshes still exist at this point.
+	var forest := map.get_node_or_null("MeadowForest") as Node3D
+	_check(forest != null, "the map mounts a meadow forest")
+	if forest == null:
+		quit(1)
+		return
+	var sites: PackedVector3Array = forest.call("get_tree_sites")
+	var buildings := _building_rects(map)
+	var spawn := (map.get_node("Spawn") as Node3D).global_position
+	var targets: Array[Dictionary] = map.call("interaction_points")
+	_check_count(forest, sites)
+	_check_exclusions(sites, buildings, spawn, targets)
+	_check_determinism()
+	for _frame in 6:
+		await physics_frame
+	var space := map.get_world_3d().direct_space_state
+	_check_grounded_and_solid(space, forest, sites)
+	if _failures.is_empty():
+		print("[test_meadow_forest] PASS: %d trees, %d cells, %d triangles, clear of roads/buildings/spawn/targets, grounded and solid." % [sites.size(), (forest.call("get_cell_meshes") as Array).size(), _triangles])
+		quit(0)
+		return
+	for failure in _failures:
+		print("[test_meadow_forest] FAIL: %s" % failure)
+	quit(1)
+
+
+func _building_rects(map: Node3D) -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	for model in BUILDING_MODELS:
+		var holder := map.find_child(model, true, false) as Node3D
+		_check(holder != null, "building model %s exists" % model)
+		if holder == null:
+			continue
+		var box := AABB()
+		var first := true
+		for mesh: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+			var piece := mesh.global_transform * mesh.get_aabb()
+			box = piece if first else box.merge(piece)
+			first = false
+		rects.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
+	return rects
+
+
+func _check_count(forest: Node3D, sites: PackedVector3Array) -> void:
+	_check(sites.size() >= MIN_TREES and sites.size() <= MAX_TREES, "tree count %d is within %d..%d" % [sites.size(), MIN_TREES, MAX_TREES])
+	var cells: Array = forest.call("get_cell_meshes")
+	_check(cells.size() > 0 and cells.size() <= MAX_CELLS, "the forest is batched into %d meshes (max %d)" % [cells.size(), MAX_CELLS])
+	var triangles := 0
+	for cell: MeshInstance3D in cells:
+		triangles += (cell.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+	_triangles = triangles
+	_check(triangles <= MAX_TRIANGLES, "the forest costs %d triangles (max %d)" % [triangles, MAX_TRIANGLES])
+	var variants := {}
+	for variant in forest.call("get_tree_variants"):
+		variants[variant] = true
+	_check(variants.size() == 4, "all four tree styles appear (%d)" % variants.size())
+
+
+func _check_exclusions(sites: PackedVector3Array, buildings: Array[Rect2], spawn: Vector3, targets: Array[Dictionary]) -> void:
+	var bad := {"road": 0, "roundabout": 0, "building": 0, "spawn": 0, "target": 0, "path": 0}
+	for site in sites:
+		var point := Vector2(site.x, site.z)
+		if (absf(site.x) < ROAD_CLEAR and absf(site.z) < ROAD_LENGTH) or (absf(site.z) < ROAD_CLEAR and absf(site.x) < ROAD_LENGTH):
+			bad["road"] += 1
+		if point.length() < ROUNDABOUT_CLEAR:
+			bad["roundabout"] += 1
+		for rect in buildings:
+			if rect.grow(BUILDING_CLEAR).has_point(point):
+				bad["building"] += 1
+		if point.distance_to(Vector2(spawn.x, spawn.z)) < SPAWN_CLEAR:
+			bad["spawn"] += 1
+		for target: Dictionary in targets:
+			var target_at: Vector3 = target["at"]
+			var at := Vector2(target_at.x, target_at.z)
+			if point.distance_to(at) < TARGET_CLEAR:
+				bad["target"] += 1
+			var kind := String(target["id"])
+			if kind.begins_with("door_") or kind.begins_with("shop_"):
+				var end := Vector2(at.x, 0.0) if absf(at.y) < absf(at.x) else Vector2(0.0, at.y)
+				var closest := Geometry2D.get_closest_point_to_segment(point, at, end)
+				if point.distance_to(closest) < PATH_CLEAR:
+					bad["path"] += 1
+	for zone: String in bad:
+		_check(bad[zone] == 0, "%d trees stand inside the %s exclusion zone" % [bad[zone], zone])
+	_check(targets.size() >= 2, "interaction targets were found (%d)" % targets.size())
+
+
+func _check_determinism() -> void:
+	var first := _plant_synthetic()
+	var second := _plant_synthetic()
+	_check(first.size() > 50 and first == second, "planting twice gives identical sites (%d vs %d)" % [first.size(), second.size()])
+
+
+func _plant_synthetic() -> PackedVector3Array:
+	var forest := MeadowForestScript.new() as Node3D
+	get_root().add_child(forest)
+	var excluded: Array[Rect2] = [Rect2(-10.0, -100.0, 20.0, 200.0)]
+	forest.call("plant", excluded, PackedVector3Array([Vector3(30.0, 30.0, 8.0)]), func(_point: Vector2) -> float: return 0.0)
+	var sites: PackedVector3Array = forest.call("get_tree_sites")
+	forest.free()
+	return sites
+
+
+func _check_grounded_and_solid(space: PhysicsDirectSpaceState3D, forest: Node3D, sites: PackedVector3Array) -> void:
+	var body := forest.get_node("MeadowForestCollision") as StaticBody3D
+	var shapes := body.find_children("*", "CollisionShape3D", false, false)
+	_check(shapes.size() == sites.size(), "every tree has a trunk collider (%d of %d)" % [shapes.size(), sites.size()])
+	var floating := 0
+	var open_trunks := 0
+	for site in sites:
+		var down := PhysicsRayQueryParameters3D.create(site + Vector3.UP * 20.0, site + Vector3.DOWN * 5.0)
+		down.exclude = [body.get_rid()]
+		var ground := space.intersect_ray(down)
+		if ground.is_empty() or absf(site.y - ground["position"].y) > GROUND_TOLERANCE:
+			floating += 1
+		# Straight down onto the trunk: unlike a level waist-height ray, a mound beside the tree cannot block it.
+		var side := PhysicsRayQueryParameters3D.create(site + Vector3.UP * 8.0, site + Vector3.UP * 0.2)
+		var trunk := space.intersect_ray(side)
+		if trunk.is_empty() or trunk["collider"] != body:
+			open_trunks += 1
+	_check(floating == 0, "%d trees float above or sink into the ground" % floating)
+	_check(open_trunks == 0, "%d trunks let a ray through from above" % open_trunks)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append(message)

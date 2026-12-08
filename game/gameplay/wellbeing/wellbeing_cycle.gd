@@ -74,6 +74,7 @@ const WARNING_PREFIX: String = "WellbeingCycle"
 
 const SCROLLTOK_RAMP_SECONDS := 75.0
 const SCROLLTOK_MAX_TIME_SCALE := 2.5
+const SCROLLTOK_IMMERSED_TIME_SCALE := 5.0
 
 var _vitals: VitalsState
 var _resistance: DopamineResistance = DopamineResistance.new()
@@ -219,13 +220,14 @@ func is_psychotic() -> bool:
 ## Legacy ScrollTok tick kept for the current SessionFlow. LeisureState owns
 ## the #160 session curve. This entry point keeps the composition curve, 1x to
 ## 2.5x over 75 s, and applies the phone dopamine factor.
-func scrolltok_tick(delta: float, dopamine_factor: float = 1.0) -> float:
+func scrolltok_tick(delta: float, dopamine_factor: float = 1.0, immersion: float = 0.0) -> float:
 	var previous_pulses := floori(_scrolltok_seconds / 30.0)
 	_scrolltok_seconds += delta
 	var pulses := floori(_scrolltok_seconds / 30.0) - previous_pulses
 	if pulses > 0:
 		_shift(BAR_DOPAMINE, pulses * 0.15 * dopamine_factor)
-	return lerpf(1.0, SCROLLTOK_MAX_TIME_SCALE, smoothstep(0.0, SCROLLTOK_RAMP_SECONDS, _scrolltok_seconds))
+	var normal_scroll := lerpf(1.0, SCROLLTOK_MAX_TIME_SCALE, smoothstep(0.0, SCROLLTOK_RAMP_SECONDS, _scrolltok_seconds))
+	return lerpf(normal_scroll, SCROLLTOK_IMMERSED_TIME_SCALE, smoothstep(0.78, 1.0, immersion))
 
 
 func stop_scrolltok() -> void:

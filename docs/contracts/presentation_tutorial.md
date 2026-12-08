@@ -64,6 +64,7 @@ Only `dismiss_key` (`F1`, PROVISIONAL R5) is consumed, and only while a help is 
 - No hiring help in Freelancer and no policies help before Enterprise. The meeting help only after the tale cinematic. A fact from before the unlock must not complete the step (stub: `requires`, `min_stage`, facts with order).
 - Several targets with labels (step 7: word, clock, effect): the card avoids every element and its label.
 - A step may complete after its help was dismissed (e.g. Crews opened later): R1 records the completion anyway (#154). A help R1 hides with `hide_help` (step 6 at night) is not done and may show again.
+- R1 (#154) saves the registry in the run's `milestones` section (`docs/contracts/core_save.md`) and passes it with `set_done_helps` on Continue, before any help shows. Step 7 shows when the first negotiation starts (after S04) and completes when it resolves; it has no targets yet.
 - After step 2, R1 asks for the intro offer by Crews (stub signal `follow_up_requested(&"send_intro_offer_by_crews")`).
 - The proposed triggers (all nine steps and the tips) are in `game/presentation/tutorial/stubs/tutorial_flow_stub.gd` (stand-in, to be deleted).
 

@@ -288,7 +288,7 @@ func _test_menu_reflow_across_cartridges() -> void:
 	var screen: Control = await _screen()
 	screen.enable_tv_catalog()
 	await process_frame
-	var expected_widths := {0: 690.0, 1: 840.0, 2: 800.0, 3: 820.0, 4: 900.0}
+	var expected_widths := {0: 690.0, 1: 840.0, 2: 800.0, 3: 820.0, 4: 590.0}
 	for i in [0, 3, 1, 2, 4, 3, 0]:
 		screen.open_menu(i)
 		await process_frame

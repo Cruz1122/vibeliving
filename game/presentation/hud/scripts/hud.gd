@@ -16,7 +16,7 @@ extends Control
 ## it reaches 100 %; a tick on the stress bar marks where the vibecoding zone shrinks;
 ## and no overlay hides the band of the vibecoding timing bar (style.timing_band_*).
 
-## The player asked for another quick access slot (wheel or keys 1-5). The HUD does not
+## The player asked for another quick access slot (wheel or keys 1-4). The HUD does not
 ## select it: the composition answers with [method set_selected_quick_slot].
 signal quick_slot_select_requested(slot_id: StringName)
 ## Extreme sleep lasted style.sleep_doze_seconds: the eyelids are almost shut. What
@@ -381,6 +381,12 @@ func get_quick_slot_ids() -> Array[StringName]:
 	return _quick().get_slot_ids()
 
 
+func configure_quick_slot(slot_id: StringName, title: String, icon: int, show_count: bool) -> void:
+	var slot := _quick().get_slot(slot_id)
+	if slot != null:
+		slot.configure_item(title, icon, show_count)
+
+
 ## Shows how many units of a consumable are left. Slots that are not consumables keep the
 ## value but do not show it. Negative counts are shown as 0; unknown ids are ignored.
 func set_quick_slot_count(slot_id: StringName, count: int) -> void:
@@ -505,7 +511,7 @@ func is_quick_access_visible() -> bool:
 	return _quick().visible
 
 
-## Lets the wheel and the keys 1-5 reach the quick access. Turn it off while the phone or
+## Lets the wheel and the keys 1-4 reach the quick access. Turn it off while the phone or
 ## another screen owns the input (CTL-009, CTL-011); the slots stay visible.
 func set_quick_access_input_enabled(enabled: bool) -> void:
 	_quick().set_input_enabled(enabled)

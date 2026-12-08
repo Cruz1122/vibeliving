@@ -44,10 +44,9 @@ func _run() -> void:
 	_check(phone.visible, "open_phone opens the real phone")
 	_check(phone.get_contract_offers()[0]["id"] == INTRO_ID, "the intro offer appears on the phone")
 	phone.linkedout_profile_submitted.emit()
-	var day_one_meetings: Array[StringName] = []
-	flow.contracts.meeting_requested.connect(day_one_meetings.append)
 	phone.contract_accept_requested.emit(INTRO_ID)
-	_check(day_one_meetings.is_empty(), "accepting on day one does not request a client meeting")
+	# Every acceptance asks for a meeting; the narrative decides whether one plays (#154).
+	_check(not ui.has_node("SawingMinigame"), "accepting on day one does not start a client meeting")
 	_check(not ui.has_node("AserradorCinematic"), "accepting on day one does not start S04")
 	_check(phone.get_contracts()[0]["state"] == &"active", "accepting makes the intro project active")
 	phone.request_close()
@@ -165,7 +164,7 @@ func _test_legacy_milestones() -> void:
 	})
 	_check(restored and milestones.profile_submitted, "a version 1 milestone section loads its profile")
 	_check(milestones.completed_help.has(&"step_02_linkedout_crews"), "a version 1 milestone section loads tutorial progress")
-	_check(milestones.has_scene(Milestones.SCENE_RESIGNATION), "a version 1 save infers the introduction was seen")
+	_check(not milestones.has_scene(Milestones.SCENE_RESIGNATION), "a version 1 section records no scene by itself; Continue marks S01")
 	_check(not milestones.is_aserrador_unlocked(), "a version 1 save leaves S04 available")
 	_check(milestones.protagonist_look.is_empty(), "a save without a chosen look keeps the default protagonist")
 
@@ -516,7 +515,11 @@ func _press_action(action: StringName) -> void:
 
 
 func _interact(app: AppRoot, id: StringName) -> void:
-	var player: CharacterBody3D = app.world_mount.get_node("FpsController")
+	var player := app.world_mount.get_node("FpsController") as FpsController
+	# The lying animation freezes look and interaction until the fade wakes the player.
+	# The domain transition is already done, so the test wakes the player early.
+	if player.is_lying():
+		player.wake_up()
 	for target: Node3D in get_nodes_in_group(&"world_interaction_target"):
 		if target.get_meta(&"interactable_id") != id:
 			continue

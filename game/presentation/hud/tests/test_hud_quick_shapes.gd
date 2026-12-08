@@ -10,7 +10,7 @@ extends SceneTree
 
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
-const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin", &"human"]
+const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
 const K = QuickShape.Kind
 const SELECTED_SCALE: float = 1.2
 
@@ -35,7 +35,7 @@ func _initialize() -> void:
 func _test_shapes() -> void:
 	var hud: Control = await _make_hud()
 	hud.style.reduce_motion = true
-	for selected in [&"phone", &"human"]:
+	for selected in [&"phone", &"speedmin"]:
 		hud.set_selected_quick_slot(selected)
 		for slot_id in SLOT_IDS:
 			_check_figure(hud, slot_id)
@@ -69,13 +69,12 @@ func _kinds(hud: Control) -> Array[int]:
 
 func _test_shapes_by_distance() -> void:
 	var hud: Control = await _make_hud()
-	_check(_kinds(hud) == [K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON], "no selection: every figure is the neutral hexagon (%s)" % [_kinds(hud)])
+	_check(_kinds(hud) == [K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON], "no selection: every figure is the neutral hexagon (%s)" % [_kinds(hud)])
 	var expected: Dictionary = {
-		&"phone": [K.CIRCLE, K.HEPTAGON, K.HEXAGON, K.PENTAGON, K.RHOMBUS],
-		&"vaper": [K.HEPTAGON, K.CIRCLE, K.HEPTAGON, K.HEXAGON, K.PENTAGON],
-		&"papas": [K.HEXAGON, K.HEPTAGON, K.CIRCLE, K.HEPTAGON, K.HEXAGON],
-		&"speedmin": [K.PENTAGON, K.HEXAGON, K.HEPTAGON, K.CIRCLE, K.HEPTAGON],
-		&"human": [K.RHOMBUS, K.PENTAGON, K.HEXAGON, K.HEPTAGON, K.CIRCLE],
+		&"phone": [K.CIRCLE, K.HEPTAGON, K.HEXAGON, K.PENTAGON],
+		&"vaper": [K.HEPTAGON, K.CIRCLE, K.HEPTAGON, K.HEXAGON],
+		&"papas": [K.HEXAGON, K.HEPTAGON, K.CIRCLE, K.HEPTAGON],
+		&"speedmin": [K.PENTAGON, K.HEXAGON, K.HEPTAGON, K.CIRCLE],
 	}
 	for selected: StringName in expected:
 		hud.set_selected_quick_slot(selected)
@@ -84,18 +83,18 @@ func _test_shapes_by_distance() -> void:
 	hud.set_selected_quick_slot(&"phone")
 	await create_timer(0.5).timeout
 	var circle: PackedVector2Array = shape.get_outline()
-	hud.set_selected_quick_slot(&"human")
+	hud.set_selected_quick_slot(&"speedmin")
 	await process_frame
 	await process_frame
 	_check(shape.get_morph() > 0.0 and shape.get_morph() < 1.0, "the figure morphs into its new type (%.2f)" % shape.get_morph())
 	await create_timer(0.5).timeout
-	_check(shape.get_morph() == 1.0 and _slot(hud, &"phone").get_shape_kind() == K.RHOMBUS, "the morph ends on the rhombus")
+	_check(shape.get_morph() == 1.0 and _slot(hud, &"phone").get_shape_kind() == K.PENTAGON, "the morph ends on the pentagon")
 	var radius_spread: float = 0.0
 	var center: Vector2 = shape.size * 0.5
-	var rhombus: PackedVector2Array = shape.get_outline()
-	for i in rhombus.size():
-		radius_spread = maxf(radius_spread, absf(rhombus[i].distance_to(center) - circle[i].distance_to(center)))
-	_check(radius_spread > shape.size.x * 0.1, "the rhombus is not the circle (spread %.1f px)" % radius_spread)
+	var pentagon: PackedVector2Array = shape.get_outline()
+	for i in pentagon.size():
+		radius_spread = maxf(radius_spread, absf(pentagon[i].distance_to(center) - circle[i].distance_to(center)))
+	_check(radius_spread > shape.size.x * 0.05, "the pentagon is not the circle (spread %.1f px)" % radius_spread)
 	hud.style.reduce_motion = true
 	hud.set_selected_quick_slot(&"papas")
 	_check(shape.get_morph() == 1.0 and _slot(hud, &"phone").get_shape_kind() == K.HEXAGON, "reduce_motion changes the figure at once")
@@ -153,7 +152,7 @@ func _test_layout_inside_slot() -> void:
 		var edge: Vector2 = shape.get_global_transform() * (shape.size * 0.5 + Vector2(-1, -1).normalized() * shape.size.x * 0.5 * 0.86)
 		_check(number.get_global_rect().grow(0.5).has_point(edge), "%s: the key keycap sits on the edge of the figure" % slot_id)
 		var count: Label = slot.get_node("Count")
-		var consumable: bool = slot_id in [&"papas", &"speedmin", &"human"]
+		var consumable: bool = slot_id in [&"papas", &"speedmin"]
 		_check(count.visible == consumable, "%s: the units badge only for consumables" % slot_id)
 		for label: Control in [number, count, name_label]:
 			_check(label.size.x + 0.5 >= label.get_minimum_size().x and label.size.y + 0.5 >= label.get_minimum_size().y, "%s: '%s' is not cut" % [slot_id, label.name])
@@ -224,7 +223,7 @@ func _test_no_overlap(ui_scale: float) -> void:
 		hud.style = hud.style.duplicate()
 		hud.style.reduce_motion = true
 		box.add_child(hud)
-		for slot_id: StringName in [&"papas", &"speedmin", &"human"]:
+		for slot_id: StringName in [&"papas", &"speedmin"]:
 			hud.set_quick_slot_count(slot_id, 99)
 		hud.set_ui_scale(ui_scale)
 		var tag := "%dx%d @ %.2f: " % [container_size.x, container_size.y, ui_scale]

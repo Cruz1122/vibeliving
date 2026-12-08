@@ -12,9 +12,10 @@ func _ready() -> void:
 	save_path = "user://model_playtest.save"
 	super._ready()
 	_playtest_flow = get_node("SessionFlow")
+	_playtest_flow.preview_all_shop_items = true
 	_playtest_flow.waste_station_model = ORIGINAL_CONSOLE
 	_playtest_flow.economy.credit(30000, &"model_playtest")
-	for item in [&"wastestation", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3", &"computer_basic_laptop"]:
+	for item in [&"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3"]:
 		_playtest_flow._inventory.purchase(&"ntronix", item, &"freelancer")
 	# Every rotatable variant, so the item wheel shows them all (vaper and phone 3 are
 	# Startup items in the shop; the playtest buys them as such).
@@ -24,7 +25,8 @@ func _ready() -> void:
 		for package in 4:
 			_playtest_flow._inventory.purchase(&"d2", item, &"freelancer")
 	_playtest_flow._begin_play()
-	_playtest_flow._finish_story(&"")
+	if is_instance_valid(_playtest_flow._cinematic):
+		_playtest_flow._finish_story(&"")
 	_playtest_flow._help.hide_help()
 	_controls = Label.new()
 	_controls.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -45,7 +47,10 @@ func _ready() -> void:
 ## Key help of the playtest; it shows the gamepad buttons while a pad is in use.
 func _refresh_controls(using_pad: bool) -> void:
 	if not using_pad:
-		_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\n0 · Manos libres  |  6–8 · Celulares  |  F · Usar  |  B · Caja\nMantén 1-5 · Elegir vaper o celular  |  T · Asignar pantalla  |  J/K · Vestuario"
+		_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar
+Mantén E · Guardar mueble  |  I · Inventario  |  Tab · Celular
+0 · Manos libres  |  F · Usar  |  Mantén 1-4 · Elegir vaper o celular  |  B · Caja
+T · Pantalla  |  J/K · Vestuario  |  R · Volver a la rotonda  |  | · Consola"
 		return
 	var glyph: Callable = _playtest_flow.action_glyph
 	_controls.text = "Stick izq. · Recorrer  |  %s · Correr  |  %s · Interactuar  |  %s · Saltar\n%s / %s · Casillas  |  %s · Usar  |  %s · Manos libres\nMantén %s · Elegir vaper o celular  |  %s · Celular  |  %s · Pausa" % [
@@ -61,7 +66,14 @@ func _process(_delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_instance_valid(_playtest_flow) or _playtest_flow._view != Flow.View.WORLD:
 		return
+	var console: DebugConsole = _playtest_flow.get_debug_console()
+	if is_instance_valid(console) and console.is_open():
+		return
 	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.physical_keycode == KEY_R:
+		_playtest_flow.reset_player_position(true)
+		get_viewport().set_input_as_handled()
 		return
 	if event.physical_keycode in [KEY_J, KEY_K]:
 		_playtest_flow._world.cycle_wardrobe(1 if event.physical_keycode == KEY_K else -1)

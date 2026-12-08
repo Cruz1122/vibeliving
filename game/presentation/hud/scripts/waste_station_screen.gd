@@ -47,7 +47,7 @@ var _hud_timer: float = 0.0
 var _models: Dictionary = {}
 var _view: StringName = VIEW_CATALOG
 var _menu_cartridge: int = -1
-var _mouse_look: bool = false
+var _doom_mouse_captured: bool = false
 
 var _viewport: SubViewport
 var _camera: Camera3D
@@ -68,6 +68,8 @@ var _fog_game := FogGame.new()
 var _taco := TacoRunner.new()
 var _doom := DoomGame.new()
 var _tv_catalog: Control
+var _loot: Control
+var _loot_buttons: Array[Button] = []
 
 
 
@@ -105,6 +107,7 @@ func _ready() -> void:
 	_viewport.add_child(_doom)
 	_arena.hide()
 	_build_ui()
+	_build_loot()
 	_place_console()
 	# Without the TV catalog (playgrounds, legacy mounts) the cabinet menu is the
 	# first screen, so Jugar is still one click away.
@@ -143,7 +146,9 @@ func set_session_active(active: bool) -> void:
 		_taco.stop()
 		_taco.hide()
 		_doom.stop()
-		_mouse_look = false
+		_release_doom_mouse()
+		if is_instance_valid(_loot):
+			_loot.visible = false
 		_restore_sun()
 		_menu_cartridge = _cartridge
 		if is_instance_valid(_menu):
@@ -158,6 +163,7 @@ func set_session_active(active: bool) -> void:
 		_refresh()
 		if starting:
 			_start_cartridge()
+		_sync_doom_mouse()
 
 
 func is_session_active() -> bool:
@@ -254,6 +260,22 @@ func jump() -> void:
 			_orbit_game.jump()
 
 
+## Pulso Verde melee swing (cartridge 1). No effect on other cabinets.
+func attack() -> void:
+	if not _session_active:
+		return
+	if _cartridge == 1:
+		_arena.attack()
+
+
+## Starts an Órbita Neón dash (cartridge 2). No effect before level 3.
+func dash() -> void:
+	if not _session_active:
+		return
+	if _cartridge == 2:
+		_orbit_game.dash()
+
+
 ## Starts the Taco Express slide (cartridge 0).
 func slide() -> void:
 	if not _session_active:
@@ -290,13 +312,8 @@ func step(delta: float) -> void:
 			_orbit_game.step(delta, direction)
 		1:
 			_arena.step(delta, direction)
+			_sync_loot()
 		_:
-			var turn := Input.get_axis(&"ui_right", &"ui_left")
-			var pitch := Input.get_axis(&"ui_down", &"ui_up")
-			if not is_zero_approx(turn):
-				_doom.turn(turn * 2.6 * delta)
-			if not is_zero_approx(pitch):
-				_doom.look(0.0, pitch * 1.4 * delta)
 			_doom.step(delta, direction)
 	_hud_timer += delta
 	if _hud_timer >= 0.15:
@@ -309,17 +326,34 @@ func step(delta: float) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	_sync_doom_mouse()
 	step(delta)
 	if not reduce_motion and _camera != null and _view != VIEW_PLAYING:
 		_camera.position.y = _camera_height() + sin(_time * 0.8) * 0.03
 
 
+## Mouse look for Infernal Resources. `_input` receives every motion, including
+## motion with no button held. `_gui_input` only receives a drag.
+func _input(event: InputEvent) -> void:
+	if _view != VIEW_PLAYING or _cartridge != 4 or not _doom_look_active():
+		return
+	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		_doom.look(motion.relative.x * 0.0026, -motion.relative.y * 0.0022)
+		get_viewport().set_input_as_handled()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if _view != VIEW_PLAYING:
 		return
-	if _cartridge == 4 and event is InputEventMouseButton:
-		var modal_click := event as InputEventMouseButton
-		if modal_click.button_index == MOUSE_BUTTON_LEFT and modal_click.pressed:
+	if event is InputEventMouseButton:
+		var click := event as InputEventMouseButton
+		if click.button_index == MOUSE_BUTTON_RIGHT and click.pressed and _cartridge == 4:
+			if _doom_look_active():
+				_doom.use()
+			accept_event()
+			return
+		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed and _cartridge == 4:
 			if _doom.is_credits_visible():
 				# Mouse players need a way back from the diegetic credits screen.
 				_doom.show_credits(false)
@@ -330,23 +364,45 @@ func _gui_input(event: InputEvent) -> void:
 				_doom.shoot()
 			accept_event()
 			return
-	if _cartridge == 4 and event is InputEventMouseMotion and _mouse_look:
-		var motion := event as InputEventMouseMotion
-		_doom.look(motion.relative.x * 0.0026, -motion.relative.y * 0.0022)
-		accept_event()
-		return
-	if event is InputEventMouseButton:
-		var click := event as InputEventMouseButton
-		if click.button_index == MOUSE_BUTTON_RIGHT and _cartridge == 4:
-			_mouse_look = click.pressed
-			accept_event()
-			return
 		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
 			if _cartridge == 0:
 				jump()
-			elif _cartridge == 4:
-				_doom.shoot()
+			elif _cartridge == 1 and not _arena.is_choosing():
+				attack()
 			accept_event()
+
+
+## True while Infernal Resources is being played, not on its end screens.
+func _doom_look_active() -> bool:
+	return (
+		is_instance_valid(_doom)
+		and _doom.is_started()
+		and not _doom.is_credits_visible()
+		and not _doom.is_victory()
+		and not _doom.is_game_over()
+	)
+
+
+## Captures the mouse for the whole Infernal Resources run, and gives it back
+## on the end screens and when the session closes.
+func _sync_doom_mouse() -> void:
+	var capture := _session_active and _view == VIEW_PLAYING and _cartridge == 4 and _doom_look_active()
+	if capture:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_doom_mouse_captured = true
+	elif _doom_mouse_captured:
+		_release_doom_mouse()
+
+
+func _release_doom_mouse() -> void:
+	if _doom_mouse_captured and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_doom_mouse_captured = false
+
+
+func _exit_tree() -> void:
+	_release_doom_mouse()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -418,10 +474,16 @@ func _handle_play_key(key: int) -> bool:
 					_taco.change_lane(1)
 				_:
 					return false
+		2:
+			match key:
+				KEY_SHIFT:
+					_orbit_game.dash()
+				_:
+					return false
 		4:
 			match key:
 				KEY_SPACE:
-					_doom.shoot()
+					_doom.jump()
 				KEY_ENTER, KEY_KP_ENTER:
 					if _doom.is_victory() or _doom.is_game_over():
 						_doom.show_credits(not _doom.is_credits_visible())
@@ -450,7 +512,7 @@ func _accept_in_play() -> void:
 	if _cartridge == 0:
 		_taco.jump()
 	elif _cartridge == 4:
-		# Victory and game over both expose the satirical credits; Enter/Space
+		# Victory and game over both expose the satirical credits; Enter
 		# toggles them instead of firing a weapon that cannot shoot.
 		if _doom.is_victory() or _doom.is_game_over():
 			_doom.show_credits(not _doom.is_credits_visible())
@@ -847,3 +909,50 @@ func _build_ui() -> void:
 	add_child(_cartridges)
 	_hud.visible = false
 	_menu.visible = false
+
+
+func _build_loot() -> void:
+	_loot = Control.new()
+	_loot.name = "LootChoice"
+	_loot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_loot.mouse_filter = Control.MOUSE_FILTER_STOP
+	_loot.visible = false
+	add_child(_loot)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.06, 0.04, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loot.add_child(dim)
+	var column := VBoxContainer.new()
+	column.set_anchors_preset(Control.PRESET_CENTER)
+	column.offset_left = -460
+	column.offset_top = -150
+	column.offset_right = 460
+	column.offset_bottom = 150
+	column.add_theme_constant_override(&"separation", 18)
+	_loot.add_child(column)
+	var title := Label.new()
+	title.text = "El jefe soltó reliquias"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override(&"font_size", 32)
+	title.add_theme_color_override(&"font_color", Color("d8ffe6"))
+	column.add_child(title)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override(&"separation", 16)
+	column.add_child(row)
+	for i in 3:
+		var button := Button.new()
+		button.name = "Offer%d" % i
+		button.custom_minimum_size = Vector2(280, 132)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.add_theme_font_size_override(&"font_size", 22)
+		var pick := i
+		button.pressed.connect(func() -> void: _arena.choose_upgrade(pick))
+		row.add_child(button)
+		_loot_buttons.append(button)
+
+
+func _sync_loot() -> void:
+	if is_instance_valid(_loot):
+		_loot.visible = false

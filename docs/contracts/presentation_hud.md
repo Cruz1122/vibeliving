@@ -100,7 +100,6 @@ These ids must be **identical** in the vitals contract (#35). If R2 changes them
 | 2 | `&"vaper"` | Vaper | No |
 | 3 | `&"papas"` | Papas | Yes |
 | 4 | `&"speedmin"` | Speedmin | Yes |
-| 5 | `&"human"` | Human | Yes |
 
 The three consumable ids match the shop item ids of R5 (#146).
 
@@ -150,7 +149,7 @@ A separate scene, `game/presentation/hud/waste_station_screen.tscn`, that R1 sho
 | signal `session_end_requested()` | — | The player leaves (Salir or Esc) while a session is on; emitted before `close_requested`. R2 ends the session with `set_session_active(false)`. |
 | signal `close_requested()` | — | The player leaves the activity. R1 hides the screen and gives the control back. |
 
-Exports: `reduce_motion` only. Unlike the HUD, this screen takes the mouse and the keys while it is shown (it is a full-screen activity). Taco Express uses A/D or arrows for lanes, Space to jump and S/Down to slide; Infernal Resources uses WASD to move, arrows to turn/pitch, Space/Enter to shoot, E to use, 1/2 for weapons, R to restart, and right-mouse drag to look; C or Enter on the victory screen toggles the credits. Esc/Salir always asks the domain to end the session.
+Exports: `reduce_motion` only. Unlike the HUD, this screen takes the mouse and the keys while it is shown (it is a full-screen activity). Taco Express uses A/D or arrows for lanes, Space to jump and S/Down to slide; Infernal Resources uses WASD to move, the mouse to look without holding a button (captured for the run), Space to jump, the left click or Enter to shoot, the right click or E to use doors and secrets, 1/2 for weapons and R to restart; C or Enter on the victory screen toggles the credits. Esc/Salir always asks the domain to end the session.
 
 ## Outputs, events, and signals
 
@@ -293,3 +292,4 @@ Both are covered by `game/presentation/hud/tests/test_hud_status.gd`.
 | 2026-12-05 | Adaptive first-person reticle: `set_reticle_view_active`, `set_reticle_focus` and `clear_reticle_focus`, driven by the existing interaction raycast signals and hidden outside `View.WORLD`. `set_ui_scale` does not resize it. No existing method changed. | this branch | Pending R1, R5 |
 | 2026-12-12 | Team redesign: HUD bars without names or percentages, all the way left, with redesigned reactive icons on their left end (fill from the bottom, dim when low, glow near 100 %, stress agitation, sleep droop); `set_bar_debuff` / `is_bar_debuffed` (stripes and backward chevrons, red-purple pulse, icon badge). Quick access figures by distance to the selection (circle, heptagon, hexagon, pentagon, rhombus) that morph, see-through glass tinted with the item (`set_quick_slot_color` / `get_quick_slot_color`), extremely slow turn, keys as keycaps. No existing method or signal changed. | r4/hud2 | Pending R1, R2, R5 |
 | 2026-12-07 | New quick access design of the user (7/12): each slot is a figure (diamond, hexagon, circle, triangle, pentagon) with the icon or model inside, the name below and the key and units as badges on its edge; the selected figure grows to 120 % from its center without moving the other slots. No public method or signal changed. | r4/quickbar | Pending R1, R5 |
+| 2026-12-07 | Infernal Resources looks with the mouse without holding a button, jumps with Space, and shows the equipped weapon as a 3D model. The right click uses doors and secrets. Arrows no longer turn the camera. No public method changed. | this branch | Pending R1, R2, R5 |

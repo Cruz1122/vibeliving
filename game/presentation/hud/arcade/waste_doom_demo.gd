@@ -14,7 +14,6 @@ var _game: Node3D
 var _menu: Control
 var _debug: Label
 var _playing := false
-var _mouse_look := false
 var _stats_timer := 0.0
 
 
@@ -39,36 +38,29 @@ func _process(delta: float) -> void:
 	var direction := Vector2.ZERO
 	if not ended:
 		direction = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
-		var turn := 0.0
-		if Input.is_physical_key_pressed(KEY_LEFT):
-			turn += 1.0
-		if Input.is_physical_key_pressed(KEY_RIGHT):
-			turn -= 1.0
-		if turn != 0.0:
-			_game.turn(turn * 2.6 * delta)
-		var pitch := 0.0
-		if Input.is_physical_key_pressed(KEY_UP):
-			pitch += 1.0
-		if Input.is_physical_key_pressed(KEY_DOWN):
-			pitch -= 1.0
-		if pitch != 0.0:
-			_game.look(0.0, pitch * 1.4 * delta)
-		if Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_ENTER) \
-				or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if Input.is_physical_key_pressed(KEY_ENTER) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			_game.shoot()
 	_game.step(delta, direction)
+
+
+## Look follows the mouse with no button held. `_input` runs before the GUI,
+## so a click is not required to keep receiving motion.
+func _input(event: InputEvent) -> void:
+	if not _playing or _game.is_game_over() or _game.is_victory() or _game.is_credits_visible():
+		return
+	if event is InputEventMouseMotion:
+		_game.look(event.relative.x * 0.0026, -event.relative.y * 0.0022)
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _playing:
 		_menu_input(event)
 		return
-	if event is InputEventMouseMotion and _mouse_look:
-		_game.look(event.relative.x * 0.0026, -event.relative.y * 0.0022)
+	var ended: bool = _game.is_game_over() or _game.is_victory() or _game.is_credits_visible()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and not ended:
+		_game.use()
 		get_viewport().set_input_as_handled()
-		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		_mouse_look = event.pressed
 		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
@@ -79,6 +71,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_R:
 			_game.show_credits(false)
 			_game.restart()
+		KEY_SPACE:
+			_game.jump()
 		KEY_E:
 			_game.use()
 		KEY_1:
@@ -121,7 +115,7 @@ func _begin_game() -> void:
 	_game.start(_camera)
 	_playing = true
 	_menu.visible = false
-	_mouse_look = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	grab_focus()
 
 
@@ -131,7 +125,7 @@ func _return_to_menu() -> void:
 	_playing = false
 	_menu.mode = "menu"
 	_menu.visible = true
-	_mouse_look = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_apply_preview()
 	grab_focus()
 

@@ -49,6 +49,14 @@ Startup and Enterprise unlock at their street doors. Buy a computer in
 Ntronix, place it at a marked office position with E, and configure the tool and
 employee in Crews. The office positions come from the world scenes.
 
+`SessionFlow` also plays the narrative scenes of
+`game/content/narrative/scene_triggers.md` (#154). The intro (S01) and El
+Aserrador (S04) share the story cinematic; S04 plays at the first contract
+acceptance after a night's sleep and leads into the first negotiation (S05) in
+the same meeting. One sequence plays at a time and blocks the player; closes
+from screens that are no longer on top are ignored. `RunMilestones` saves the
+scenes and helps in the `milestones` section.
+
 Run the integrated path with:
 
 ```bash

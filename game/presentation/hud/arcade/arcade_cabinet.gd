@@ -22,16 +22,16 @@ const TITLES: Array[String] = ["Taco Express", "Pulso Verde", "Órbita Neón", "
 const KICKERS: Array[String] = ["LÍNEA 3 · RUNNER 3D", "ARENA ISO 3D", "PLATAFORMAS 3D", "AVENTURA DE NIEBLA", "FPS CORPORATIVO"]
 const HINTS: Array[String] = [
 	"A/D o ←/→: carril · Espacio: saltar · S/↓: deslizar · R: reiniciar",
-	"WASD: mover · El pulso ataca solo · Espacio: impulso",
-	"WASD: rodar · Espacio: saltar · R: reiniciar",
+	"WASD: mover · Clic: cortar · Espacio: impulso · Pisa la reliquia",
+	"WASD: rodar · Espacio: salto/doble · Mayús: dash · R: reiniciar",
 	"WASD: avanzar · La linterna guía · R: reiniciar",
-	"WASD: mover · flechas: girar · Espacio: disparar · E: usar · 1/2: arma · R: reiniciar",
+	"WASD: mover · ratón: mirar · Espacio: saltar · clic: disparar · clic der.: usar · 1/2 · R",
 ]
 
 ## One-line cabinet tagline for the menu. The satire lives in the credits.
 const TAGLINES: Array[String] = [
 	"Lunes, 7:58. La línea 3 no espera a nadie.",
-	"Tu aura hace daño. Úsala.",
+	"Cinco arenas. Una espada. El clic es tu ritual.",
 	"Cinco saltos para convertirte en hada.",
 	"La luz está al final. O eso dicen.",
 	"El infierno también tiene departamento de bienestar.",
@@ -45,9 +45,9 @@ const CREDITS := [
 		"Inspirado en la meritocracia: siempre hay alguien más rápido con más salsa.",
 	],
 	[
-		"El único lugar donde tu aura sí hace daño y nadie pide una reunión para revisarlo.",
-		"El pulso ataca solo. El equipo todavía está aprendiendo a hacer lo mismo.",
-		"Cinco oleadas, cero juntas de alineación. Un milagro corporativo en 3D.",
+		"El único lugar donde tu espada sí corta y nadie pide una reunión para revisarlo.",
+		"El mago se jubiló. Ahora el espadachín ataca con clic, como mandan los dioses del input.",
+		"Cinco arenas temáticas, un jefe por oleada y cero juntas de alineación.",
 	],
 	[
 		"Un orbe con plan de carrera: empezó como núcleo y terminó como hada.",
@@ -386,13 +386,14 @@ static func _taco_icon() -> Array[Dictionary]:
 	return parts
 
 
-## Pulso Verde: isometric arena, hero with focus, enemies and pulse rings.
+## Pulso Verde: isometric arena, swordsman, themed foes and a boss silhouette.
 static func _pulse_icon() -> Array[Dictionary]:
 	var floor_dark := Color(0.043, 0.157, 0.09)
 	var neon := Color(0.42, 1.0, 0.561)
 	var mint := Color(0.816, 1.0, 0.855)
-	var amber := Color(1.0, 0.824, 0.29)
+	var steel := Color(0.78, 0.86, 0.82)
 	var red := Color(1.0, 0.361, 0.361)
+	var lava := Color(1.0, 0.42, 0.18)
 	var parts: Array[Dictionary] = [
 		_poly([Vector2(100, 14), Vector2(188, 54), Vector2(100, 94), Vector2(12, 54)], floor_dark),
 		_line([Vector2(100, 14), Vector2(188, 54), Vector2(100, 94), Vector2(12, 54), Vector2(100, 14)], neon, 2.0),
@@ -404,16 +405,16 @@ static func _pulse_icon() -> Array[Dictionary]:
 		_circle(Vector2(100, 54), 14.0, Color(neon, 0.35), false, 2.0),
 		_circle(Vector2(100, 54), 27.0, Color(neon, 0.24), false, 2.0),
 		_circle(Vector2(100, 54), 40.0, Color(neon, 0.16), false, 2.0),
-		# Hero: cape, body, head, staff, crystal.
+		# Hero: cape, body, head, sword.
 		_poly([Vector2(100, 30), Vector2(116, 50), Vector2(108, 68), Vector2(92, 68), Vector2(84, 50)], Color(0.42, 0.769, 0.42)),
 		_poly([Vector2(86, 40), Vector2(70, 52), Vector2(76, 64), Vector2(90, 54)], Color(0.29, 0.608, 0.31)),
 		_circle(Vector2(100, 26), 8.0, mint),
-		_line([Vector2(118, 30), Vector2(118, 70)], amber, 3.0),
-		_poly([Vector2(118, 24), Vector2(124, 30), Vector2(118, 37), Vector2(112, 30)], amber),
-		# Enemies.
+		_line([Vector2(118, 42), Vector2(148, 22)], steel, 3.0),
+		_poly([Vector2(146, 16), Vector2(156, 22), Vector2(148, 30), Vector2(140, 22)], steel),
+		# Enemies and lava boss hint.
 		_poly([Vector2(54, 52), Vector2(62, 46), Vector2(70, 52), Vector2(62, 60)], red),
 		_poly([Vector2(134, 46), Vector2(144, 40), Vector2(152, 47), Vector2(143, 55)], red.darkened(0.1)),
-		_poly([Vector2(90, 82), Vector2(99, 76), Vector2(108, 83), Vector2(99, 90)], red.lightened(0.12)),
+		_poly([Vector2(90, 82), Vector2(99, 76), Vector2(108, 83), Vector2(99, 90)], lava),
 		_circle(Vector2(62, 52), 1.5, Color.WHITE),
 		_circle(Vector2(143, 47), 1.5, Color.WHITE),
 		_circle(Vector2(99, 83), 1.5, Color.WHITE),
@@ -424,7 +425,7 @@ static func _pulse_icon() -> Array[Dictionary]:
 		_rect(Rect2(36, 100, 16, 6), neon),
 		_rect(Rect2(56, 100, 16, 6), Color(neon, 0.5)),
 		_rect(Rect2(76, 100, 16, 6), Color(neon, 0.25)),
-		_line([Vector2(158, 104), Vector2(188, 104)], amber, 2.0),
+		_line([Vector2(158, 104), Vector2(188, 104)], steel, 2.0),
 	]
 	return parts
 

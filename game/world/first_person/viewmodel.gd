@@ -7,6 +7,7 @@ extends CanvasLayer
 signal action_finished(item: StringName)
 ## Emitted when the throw animation of an empty consumable ends.
 signal throw_finished(item: StringName)
+signal phone_raised()
 
 const MODELS := {
 	&"hands": preload("res://game/world/first_person/models/hands.glb"),
@@ -73,6 +74,7 @@ var _hold_seconds := 0.0
 var _chips_open := false
 var _use_on_equip := false
 var _phone_ui := false
+var _phone_raised := false
 var _running := false
 var _run_phase := 0.0
 var _throwing := false
@@ -102,6 +104,7 @@ func equip(item_id: StringName) -> bool:
 		return false
 	_holding = false
 	_phone_ui = false
+	_phone_raised = false
 	_use_on_equip = false
 	_throwing = false
 	_released_item = null
@@ -144,9 +147,10 @@ func show_phone_ui(item: StringName, texture: Texture2D) -> MeshInstance3D:
 	equip(item)
 	_feed.close_feed()
 	_phone_ui = true
+	_phone_raised = false
 	_prepare_phone_tap()
-	_animation.play(&"phone_read")
-	_animation.advance(0.0)
+	if _animation.current_animation != &"equip":
+		_animation.play(&"use", 0.10)
 	var screen := _model.find_child("phone_screen", true, false) as MeshInstance3D
 	# The display is a UI texture, not a lit surface: unshaded keeps it readable
 	# at night. The body and the hands still take the world light.
@@ -158,13 +162,18 @@ func show_phone_ui(item: StringName, texture: Texture2D) -> MeshInstance3D:
 	return screen
 
 
+func is_phone_ready() -> bool:
+	return _phone_ui and _phone_raised
+
+
 func lower_phone_ui(screen: MeshInstance3D) -> void:
 	if not _phone_ui:
 		return
 	_phone_ui = false
 	if is_instance_valid(screen):
 		screen.material_override = null
-	_animation.play(&"phone_lower", 0.08)
+	_animation.play(&"phone_lower" if _phone_raised else &"idle", 0.10)
+	_phone_raised = false
 
 
 func set_phone_focus(screen: MeshInstance3D, amount: float, reduce_motion: bool) -> void:
@@ -632,10 +641,15 @@ func _on_animation_finished(animation_name: StringName) -> void:
 		_apply_bag_state()
 		_animation.play(&"use", 0.06)
 	elif animation_name == &"use" and _item.begins_with("phone_"):
-		_feed.open_on(_model.find_child("phone_screen", true, false))
-		# The feed swaps in its own screen shader.
-		_project_model()
 		_animation.play(&"phone_read", 0.08)
+		if _phone_ui:
+			_phone_raised = true
+			phone_raised.emit()
+		else:
+			_feed.open_on(_model.find_child("phone_screen", true, false))
+			_project_model()
+	elif animation_name == &"equip" and _phone_ui:
+		_animation.play(&"use", 0.06)
 	elif animation_name in [&"phone_scroll", &"touch/swipe", &"touch/tap"]:
 		if not _phone_ui:
 			_feed.update_scroll(1.0)

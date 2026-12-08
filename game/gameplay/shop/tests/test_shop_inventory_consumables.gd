@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_one_counter_per_packet()
 	_test_non_consumables_are_rejected()
 	_test_save_keeps_items_and_refills_uses()
+	_test_one_phone_and_vaper_per_tier()
 
 	if _failures == 0:
 		print("PASS test_shop_inventory_consumables")
@@ -103,13 +104,72 @@ func _test_save_keeps_items_and_refills_uses() -> void:
 	_check(restored.get_remaining_uses(&"papas") == 5, "loading starts the packet full again")
 
 
+func _test_one_phone_and_vaper_per_tier() -> void:
+	var economy: EconomyState = EconomyState.new(10000)
+	var inventory: ShopInventory = ShopInventoryScript.new(economy, _catalog())
+	_check(inventory.purchase(&"ntronix", &"celular_nivel_2", &"freelancer") == &"",
+		"first celular_nivel_2 purchase succeeds")
+	_check(inventory.is_single_ownership(&"celular_nivel_2"), "a phone is single-ownership")
+	_check(inventory.is_single_owned(&"celular_nivel_2"), "the owned phone is reported")
+	var phone_balance: int = economy.get_balance()
+	_check(inventory.purchase(&"ntronix", &"celular_nivel_2", &"freelancer") == &"already_owned",
+		"a second celular_nivel_2 is rejected")
+	_check(economy.get_balance() == phone_balance, "the rejected phone charges nothing")
+	_check(inventory.count_owned(&"celular_nivel_2") == 1, "only one celular_nivel_2 is owned")
+	_check(_owned_flag(inventory, &"celular_nivel_2"), "get_products marks the phone as owned")
+	_check(inventory.purchase(&"ntronix", &"celular_nivel_3", &"freelancer") == &"",
+		"a different phone tier still sells")
+
+	_check(inventory.purchase(&"ntronix", &"vaper_nivel_1", &"freelancer") == &"",
+		"first vaper_nivel_1 purchase succeeds")
+	var vaper_balance: int = economy.get_balance()
+	_check(inventory.purchase(&"ntronix", &"vaper_nivel_1", &"freelancer") == &"already_owned",
+		"a second vaper_nivel_1 is rejected")
+	_check(economy.get_balance() == vaper_balance, "the rejected vaper charges nothing")
+	_check(inventory.count_owned(&"vaper_nivel_1") == 1, "only one vaper_nivel_1 is owned")
+	_check(inventory.purchase(&"ntronix", &"vaper_nivel_2", &"freelancer") == &"",
+		"vaper_nivel_2 still sells")
+	_check(inventory.purchase(&"ntronix", &"vaper_nivel_3", &"freelancer") == &"",
+		"vaper_nivel_3 still sells")
+
+	var phone_asset := _asset_for(inventory, &"celular_nivel_2")
+	_check(phone_asset != &"" and inventory.sell(phone_asset) == &"", "the owned phone can be sold")
+	_check(inventory.count_owned(&"celular_nivel_2") == 0
+		and not inventory.is_single_owned(&"celular_nivel_2"), "selling clears the ownership")
+	_check(inventory.purchase(&"ntronix", &"celular_nivel_2", &"freelancer") == &"",
+		"the sold phone can be rebought")
+	_check(inventory.count_owned(&"celular_nivel_2") == 1, "the rebought phone is owned once")
+
+
+func _owned_flag(inventory: ShopInventory, product: StringName) -> bool:
+	for entry: Dictionary in inventory.get_products(&"ntronix", &"freelancer"):
+		if entry["id"] == product:
+			return entry.get("owned", false)
+	return false
+
+
+func _asset_for(inventory: ShopInventory, product: StringName) -> StringName:
+	for entry: Dictionary in inventory.get_sellable_assets():
+		if entry["display_name"] == String(product):
+			return entry["asset_id"]
+	return &""
+
+
 func _new_inventory(balance: int) -> ShopInventory:
-	var catalog: Array[ShopItemData] = [
+	return ShopInventoryScript.new(EconomyStateScript.new(balance), _catalog())
+
+
+func _catalog() -> Array[ShopItemData]:
+	return [
 		_item(&"papas", &"d2", &"consumable", 15),
 		_item(&"speedmin", &"d2", &"consumable", 40),
 		_item(&"computer_basic_laptop", &"ntronix", &"computer", 300),
+		_item(&"celular_nivel_2", &"ntronix", &"phone", 800),
+		_item(&"celular_nivel_3", &"ntronix", &"phone", 1200),
+		_item(&"vaper_nivel_1", &"ntronix", &"vaper", 100),
+		_item(&"vaper_nivel_2", &"ntronix", &"vaper", 200),
+		_item(&"vaper_nivel_3", &"ntronix", &"vaper", 300),
 	]
-	return ShopInventoryScript.new(EconomyStateScript.new(balance), catalog)
 
 
 func _item(id: StringName, shop: StringName, category: StringName, price: int) -> ShopItemData:
