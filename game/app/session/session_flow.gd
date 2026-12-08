@@ -44,6 +44,8 @@ const WASTE_MODEL := preload("res://game/presentation/_models/products/waste_sta
 const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
 const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scrolltok_feed.gd")
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
+const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
+const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
 const INVENTORY_UI := preload("res://game/presentation/inventory/inventory.tscn")
@@ -167,6 +169,10 @@ var _active_meeting_mode: StringName = &""
 var _active_scope_request_id: StringName = &""
 var _sawing: Control
 var _prompt: PromptLabel
+var _npc_talk: NpcTalkPanel
+var _npc_attention: Node
+var _npc_visits: Dictionary = {}
+var _npc_mouse_mode := Input.MOUSE_MODE_VISIBLE
 var _purchase_notice: Label
 var _purchase_notice_tween: Tween
 var _player: FpsController
@@ -407,6 +413,10 @@ func _ready() -> void:
 	_waste_screen.session_end_requested.connect(_waste_screen.set_session_active.bind(false))
 	_waste_screen.close_requested.connect(_close_overlay)
 	_prompt = _mount(PROMPT) as PromptLabel
+	_npc_talk = NpcTalkPanelScript.new() as NpcTalkPanel
+	_npc_talk.name = "NpcTalk"
+	app.presentation_mount.add_child(_npc_talk)
+	_npc_talk.dismissed.connect(_on_npc_talk_dismissed)
 	_help = _mount(HELP)
 	_help.set_help_texts(TUTORIAL.steps + TUTORIAL.contextual_tips)
 	_help.help_dismissed.connect(_milestones.mark_help)
@@ -529,6 +539,17 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	_track_input_device(event)
 	if is_instance_valid(_debug_console) and _debug_console.is_open():
+		return
+	if is_instance_valid(_npc_talk) and _npc_talk.visible:
+		# The hotbar reads 1–5 in _unhandled_input. Take the number row here so
+		# it chooses a dialogue option instead of swapping the item in hand.
+		if event is InputEventKey and event.pressed and not event.echo:
+			var talk_event := event as InputEventKey
+			var talk_key: Key = talk_event.physical_keycode
+			if talk_key == KEY_NONE:
+				talk_key = talk_event.keycode
+			if _npc_talk.try_number(talk_key):
+				get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.physical_keycode == KEY_G and not event.echo:
 		if event.pressed and _view == View.WORLD and not _is_furnishing():
@@ -1914,6 +1935,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_office(&"enterprise")
 		&"station_slot":
 			_install_station(target as WorldInteractable)
+		&"npc_talk":
+			_open_npc_talk(target)
 		&"wastestation":
 			if _view == View.WORLD and not is_instance_valid(_placing_station):
 				if physical_displays and not is_instance_valid(_tv_surface):
@@ -1923,6 +1946,69 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 				_viewmodel.show()
 				if not _viewmodel.play_gesture(&"waste_station_controller"):
 					_open_waste_station()
+
+
+func _open_npc_talk(target: Node) -> void:
+	if _view != View.WORLD or not is_instance_valid(_npc_talk) or _npc_talk.visible or target == null:
+		return
+	var character_id := StringName(target.get_meta(&"character_id", &""))
+	var bank := NPC_DIALOGUE.bank_for(character_id)
+	if bank == null:
+		return
+	var visit := int(_npc_visits.get(character_id, 0))
+	_npc_visits[character_id] = visit + 1
+	_npc_mouse_mode = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if is_instance_valid(_player):
+		_player.set_input_enabled(false)
+	hud.set_reticle_view_active(false)
+	_prompt.hide()
+	_hold_npc(target)
+	_npc_talk.open_bank(bank, visit)
+
+
+func _hold_npc(target: Node) -> void:
+	_release_npc()
+	var attention := _find_attention(target)
+	if attention == null:
+		return
+	_npc_attention = attention
+	var focus := Vector3.ZERO
+	if target is Node3D:
+		focus = (target as Node3D).global_position
+	if is_instance_valid(_player):
+		focus = _player.global_position
+	attention.call(&"hold_for_conversation", focus)
+
+
+func _release_npc() -> void:
+	if is_instance_valid(_npc_attention) and _npc_attention.has_method(&"release_conversation"):
+		_npc_attention.call(&"release_conversation")
+	_npc_attention = null
+
+
+func _find_attention(target: Node) -> Node:
+	var node := target
+	while node != null:
+		if node.has_method(&"hold_for_conversation"):
+			return node
+		var attention := node.get_node_or_null(^"Attention")
+		if attention != null and attention.has_method(&"hold_for_conversation"):
+			return attention
+		node = node.get_parent()
+	return null
+
+
+func _on_npc_talk_dismissed() -> void:
+	_release_npc()
+	var in_world := _view == View.WORLD
+	if is_instance_valid(_player):
+		_player.set_input_enabled(in_world)
+	hud.set_reticle_view_active(in_world)
+	if in_world:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if DisplayServer.get_name() != "headless" else Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = _npc_mouse_mode
 
 
 ## The domain transition (clock, well-being, autosave) happens immediately, as

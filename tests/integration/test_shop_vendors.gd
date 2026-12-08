@@ -80,7 +80,9 @@ func _check_vendor(world: Node3D, shop_id: StringName, entry: Dictionary) -> voi
 	var meshes := clerk.find_children("*", "MeshInstance3D", true, false).filter(
 		func(mesh: MeshInstance3D) -> bool: return mesh.is_visible_in_tree())
 	_check(meshes.size() >= 4, "%s vendor keeps its body and clothes after batching" % shop_id)
-	_check(clerk.find_child("Gaze", true, false) is SkeletonModifier3D, "%s vendor looks at a nearby player" % shop_id)
+	var attention := clerk.get_node_or_null(^"Attention")
+	_check(attention != null and attention.has_method(&"hold_for_conversation"),
+		"%s vendor turns toward the player while talking" % shop_id)
 	var counter := interior.get_node_or_null(entry["counter"]) as Node3D
 	_check(counter != null and clerk.position.distance_to(counter.position) < 1.5,
 		"%s vendor stands at the counter" % shop_id)

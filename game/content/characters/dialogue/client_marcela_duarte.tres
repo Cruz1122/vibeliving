@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "Aguanta los que tienes hoy."
+npc_reply = "Hoy tengo tres. El mes que entra quiero cinco. No me lo vendas dos veces."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Si creces, hay que reforzarlo."
+npc_reply = "Entonces dímelo ahora, no cuando se caiga un sábado. Odio los sábados."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Te paso el número y ya."
+npc_reply = "Mejor. Los adjetivos los pongo yo."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_marcela_duarte"
+display_name = "Marcela Duarte"
+npc_lines = PackedStringArray("Sin discurso. ¿Cuántos locales aguanta eso antes de caerse?", "Si me vas a hablar bonito, mejor dime a qué hora está listo.", "Se ve bien. Ahora dime si sirve cuando abra el quinto punto.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true

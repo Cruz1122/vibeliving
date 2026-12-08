@@ -15,4 +15,3 @@ Revisión de sonidos del 2026-12-08. WAV PCM 16 bits, mono, 22050 Hz. Los recort
 | `vape_draw.wav` | Calada del vape | [Freesound 594628](https://freesound.org/people/TshepangNcwane_200253/sounds/594628/), TshepangNcwane_200253 (0,7–1,8 s) | CC0 1.0 |
 | `vape_draw_long.wav` | Calada sostenida (nuevo, sin usar todavía) | La misma fuente (0,7–3 s, sostenida) | CC0 1.0 |
 | `vape_exhale.wav` | Exhalar | [Freesound 795416](https://freesound.org/people/dreggsome/sounds/795416/), dreggsome | CC0 1.0 |
-| `vape_exhale_long.wav` | Exhalación larga (nuevo, sin usar todavía) | [Freesound 341751](https://freesound.org/people/pqr/sounds/341751/), pqr | CC0 1.0 |

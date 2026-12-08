@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "Dime qué quieres ver, sin audio."
+npc_reply = "Uff, bueno. Gente, crecimiento, y que se vea caro. El resto te lo dejo en otro audio."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "No es una revolución. Es un tablero."
+npc_reply = "Eso dicen antes de quedarse atrás. Igual hazlo, pero que se sienta grande."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "El audio lo oigo después."
+npc_reply = "Óyelo con audífonos. Hay una parte en la que bajo la voz. Ahí está lo importante."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_fabio_rincon"
+display_name = "Fabio Rincón"
+npc_lines = PackedStringArray("Esto tiene que sentirse nuevo. Si parece lo de siempre, no nos sirve.", "Te mandé un audio por Chateo. Son como seis minutos. Lo bueno está al final.", "Estoy cambiando la idea. El tablero es solo la forma de contarla.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true

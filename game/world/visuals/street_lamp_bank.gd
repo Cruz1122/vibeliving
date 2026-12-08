@@ -81,6 +81,7 @@ func build(roundabout: Node3D) -> void:
 	_seat_imported_posts(roundabout)
 	_spawn_surrounding(roundabout)
 	_spawn_center(roundabout)
+	_collide_posts(roundabout)
 	for mesh in roundabout.find_children("*", "MeshInstance3D", true, false):
 		var diffuser := mesh as MeshInstance3D
 		if diffuser == null or not String(diffuser.name).begins_with(BULB_PREFIX):
@@ -202,6 +203,39 @@ func _spawn_center(roundabout: Node3D) -> void:
 	_center_pool_material = _pool_material.duplicate() as ShaderMaterial
 	var pool := _add_pool(plaza, lit.get_center(), CENTER_POOL_Y)
 	pool.material_override = _center_pool_material
+
+
+## The posts are meshes. A thin capsule on each shaft stops a walker from
+## passing through the pole. The arm and the bulb stay overhead, without a body.
+const POST_RADIUS := 0.11
+
+
+func _collide_posts(roundabout: Node3D) -> void:
+	for mesh in roundabout.find_children("*", "MeshInstance3D", true, false):
+		var pole := mesh as MeshInstance3D
+		if pole == null:
+			continue
+		var label := String(pole.name)
+		if not label.begins_with(POLE_PREFIX) and label != "Farola central poste":
+			continue
+		var box: AABB = pole.global_transform * pole.get_aabb()
+		var height := maxf(box.size.y, POST_RADIUS * 2.0 + 0.05)
+		var radius := POST_RADIUS * (2.0 if label == "Farola central poste" else 1.0)
+		var body := StaticBody3D.new()
+		body.name = "PoleSolid"
+		body.collision_layer = 1
+		body.collision_mask = 0
+		var shape := CapsuleShape3D.new()
+		shape.radius = radius
+		shape.height = height
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		collision.position.y = height * 0.5
+		body.add_child(collision)
+		# Keep the body on this scripted node. Static batching frees the pole
+		# mesh, and a collider parented to that mesh disappears with it.
+		add_child(body)
+		body.global_position = Vector3(box.get_center().x, box.position.y, box.get_center().z)
 
 
 ## The imported head hangs off the side arm. On the island post it sits centered

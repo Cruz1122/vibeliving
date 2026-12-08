@@ -71,6 +71,7 @@ func _run() -> void:
 		if String(mesh.name).begins_with("Difusor de luminaria") and mesh.material_override != null:
 			bulbs += 1
 	_assert(bulbs == street, "each street diffuser wears the glowing bulb material")
+	_assert_posts_block(roundabout, bank, expected)
 	var plaza_head := roundabout.find_child("Farola central difusor", true, false) as MeshInstance3D
 	_assert(plaza_head != null and plaza_head.material_override != null, "the centre lamp head glows")
 	if _failures.is_empty():
@@ -85,6 +86,26 @@ func _run() -> void:
 func _assert(condition: bool, message: String) -> void:
 	if not condition:
 		_failures.append(message)
+
+
+func _assert_posts_block(roundabout: Node3D, bank: Node, expected: int) -> void:
+	var solids := bank.find_children("*", "StaticBody3D", true, false)
+	_assert(solids.size() == expected, "every post, including the centre lamp, has a shaft collider")
+	var space := root.get_world_3d().direct_space_state
+	for mesh in roundabout.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if not label.begins_with("Poste de alumbrado") and label != "Farola central poste":
+			continue
+		var box: AABB = (mesh as MeshInstance3D).global_transform * (mesh as MeshInstance3D).get_aabb()
+		var params := PhysicsShapeQueryParameters3D.new()
+		var probe := SphereShape3D.new()
+		probe.radius = 0.05
+		params.shape = probe
+		params.transform = Transform3D(Basis.IDENTITY, box.get_center())
+		params.collide_with_areas = false
+		params.collide_with_bodies = true
+		params.collision_mask = 1
+		_assert(not space.intersect_shape(params, 1).is_empty(), "%s has a solid shaft" % label)
 
 
 func _assert_center_bulb_on_tip(roundabout: Node3D) -> void:

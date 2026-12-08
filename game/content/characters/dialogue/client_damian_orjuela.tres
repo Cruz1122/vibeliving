@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "¿Qué necesitas ver, en concreto?"
+npc_reply = "Pues… que se vea todo. Junto. O sea, que uno mire y entienda. Más o menos."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Una reunión no te arma el tablero."
+npc_reply = "Ya, ya. Pero sin la reunión no sé qué pedirte. ¿Hacemos otra, cortica?"
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Te armo lo que pediste y ya."
+npc_reply = "Perfecto. Lo miro con el equipo y te digo si hay que moverle algo."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_damian_orjuela"
+display_name = "Damián Orjuela"
+npc_lines = PackedStringArray("Hola. Quería que nos alineáramos un momento, para ver el panorama.", "Salí de una reunión larguísima. Creo que con eso ya avanzamos.", "Necesito que esto se vea importante. Aunque sea la misma información.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true

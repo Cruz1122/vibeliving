@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "¿Para dónde vas?"
+npc_reply = "A la otra cuadra, y ya voy tarde. Por eso no me quedo mucho."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "¿Sabes si D2 sigue abierto?"
+npc_reply = "Hace un rato había fila. Si vas, ve ya."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Sigue, no te quito el tiempo."
+npc_reply = "Gracias. Cuidado con los postes, que quedan en medio del andén."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"pedestrian_1"
+display_name = "Lucía Pardo"
+npc_lines = PackedStringArray("Voy tarde, pero dime.", "Si es rápido, te escucho. Si no, te veo cuando vuelva.", "Este andén está más lleno que esta mañana.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true
