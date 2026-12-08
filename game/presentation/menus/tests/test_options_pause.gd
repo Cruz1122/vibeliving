@@ -7,6 +7,7 @@ const TITLE_PATH := "res://game/presentation/menus/title_menu.tscn"
 const PAUSE_PATH := "res://game/presentation/menus/pause_menu.tscn"
 const OPTIONS_PATH := "res://game/presentation/menus/options_menu.tscn"
 const CONFIRM_PATH := "res://game/presentation/menus/confirm_panel.tscn"
+const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
 const PLAYGROUND_PATH := "res://game/presentation/menus/menus_playground.tscn"
 const JUICE_PATH := "res://game/presentation/menus/scripts/juicy_button.gd"
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
@@ -422,21 +423,23 @@ func _test_classic_option_controls() -> void:
 		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
 		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat
 		_check(toggle.has_method(&"is_hot") and toggle.get_script() == load(JUICE_PATH), "%s still uses the shared juicy_button" % toggle.name)
-		_check(normal != null and normal.bg_color == Palette.BUTTON and normal.corner_radius_top_left == 18 and is_equal_approx(normal.content_margin_left, 28.0) and is_equal_approx(normal.content_margin_top, 12.0), "%s keeps the original green card" % toggle.name)
-		_check(normal != null and normal.border_width_left == 2 and normal.border_width_top == 2 and normal.border_width_right == 2 and normal.border_width_bottom == 2 and normal.border_color == normal.bg_color.darkened(0.25), "%s keeps the original thin border" % toggle.name)
-		_check(focus != null and not focus.draw_center and focus.border_width_left == 2 and focus.corner_radius_top_left == 20, "%s keeps the original focus ring" % toggle.name)
+		_check(normal != null and Color(normal.bg_color, 1.0).is_equal_approx(Palette.BUTTON) and normal.corner_radius_top_left == 18 and normal.corner_detail == 1 and is_equal_approx(normal.content_margin_left, 28.0) and is_equal_approx(normal.content_margin_top, 12.0), "%s is the green glass octagon" % toggle.name)
+		_check(normal != null and normal.border_width_left == 2 and normal.border_width_top == 2 and normal.border_width_right == 2 and normal.border_width_bottom == 2 and normal.border_color.v > normal.bg_color.v, "%s keeps a thin, even, light glass rim" % toggle.name)
+		_check(focus != null and not focus.draw_center and focus.border_width_left == 2 and focus.corner_radius_top_left == 20 and focus.corner_detail == 1, "%s has the ring cut like its octagon" % toggle.name)
 	options.open_page(&"graphics")
 	await process_frame
 	var focused_toggle: Button = options.get_node("%Fullscreen")
 	focused_toggle.grab_focus()
 	await process_frame
 	var hot := focused_toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
-	_check(focused_toggle.is_hot() and hot != null and hot.bg_color == Palette.BUTTON_HOVER, "a focused toggle uses the original lighter green")
+	_check(focused_toggle.is_hot() and hot != null and Color(hot.bg_color, 1.0).is_equal_approx(Palette.BUTTON_HOVER), "a focused toggle uses the lighter green glass")
 	var category: Button = options.get_node("%SoundButton")
 	var category_style := category.get_theme_stylebox(&"normal") as StyleBoxFlat
 	var back: Button = options.get_node("%BackButton")
 	var back_style := back.get_theme_stylebox(&"normal") as StyleBoxFlat
-	_check(category_style.bg_color == Palette.BUTTON and back_style.bg_color == Palette.PANEL_BORDER, "Volver is visually secondary to the categories")
+	_check(Color(category_style.bg_color, 1.0).is_equal_approx(Palette.BUTTON) and Color(back_style.bg_color, 1.0).is_equal_approx(MenuStyle.SECONDARY_TINT)
+		and back_style.corner_radius_top_left > category_style.corner_radius_top_left,
+		"Volver is a purple glass chevron, secondary to the green octagon categories")
 	options.free()
 
 

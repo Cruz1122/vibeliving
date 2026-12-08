@@ -81,7 +81,8 @@ static func hint(keys: Array, text: String, size_px: int = 18) -> HBoxContainer:
 
 
 ## Puts the keycaps of [param keys] inside [param button], left of its text, and widens
-## the button's left padding for them. Call it once the button is in the tree (its theme
+## the button's left padding for them, and the right padding by the same amount so the
+## text stays centered and the button symmetric. Call it once the button is in the tree (its theme
 ## styles must be resolved). Returns the row of caps (named "Keys").
 static func attach(button: Button, keys: Array, size_px: int = 18) -> HBoxContainer:
 	var row: HBoxContainer = hint(keys, "", size_px)
@@ -95,6 +96,7 @@ static func attach(button: Button, keys: Array, size_px: int = 18) -> HBoxContai
 		var copy: StyleBox = box.duplicate()
 		var left: float = box.get_margin(SIDE_LEFT)
 		copy.content_margin_left = left + width
+		copy.content_margin_right = box.get_margin(SIDE_RIGHT) + width
 		button.add_theme_stylebox_override(state, copy)
 	var base_left: float = button.get_theme_stylebox(&"normal").get_margin(SIDE_LEFT) - width
 	var place := func() -> void:

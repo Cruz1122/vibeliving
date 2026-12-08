@@ -13,14 +13,20 @@ extends RefCounted
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const THEME: Theme = preload("res://game/presentation/theme/vibeliving_theme.tres")
 
+## Corner detail of a ring around a rounded control (the theme ring itself is cut, for
+## the glass buttons).
+const ROUND_DETAIL := 8
 ## Extra gap of the ring on light surfaces, in pixels.
 const LIGHT_SURFACE_GAP := 2.0
 
 
 ## The theme ring around a control whose corners have [param radius] pixels.
 ## [param on_light]: the control sits on a light surface.
-static func ring(radius: int, on_light: bool = false) -> StyleBoxFlat:
+## [param cut]: the control has straight cut corners (glass buttons), so the ring cuts
+## its corners too and follows the octagon or chevron instead of rounding them.
+static func ring(radius: int, on_light: bool = false, cut: bool = false) -> StyleBoxFlat:
 	var box := (THEME.get_stylebox(&"focus", &"Button") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	box.corner_detail = 1 if cut else ROUND_DETAIL
 	var expand: float = box.expand_margin_left + (LIGHT_SURFACE_GAP if on_light else 0.0)
 	box.set_expand_margin_all(expand)
 	box.set_corner_radius_all(radius + int(expand))

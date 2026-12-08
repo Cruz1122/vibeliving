@@ -25,6 +25,9 @@ const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfi
 const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens := preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const CreatorRoom := preload("res://game/presentation/character_creator/scripts/creator_room.gd")
+const FocusRing := preload("res://game/presentation/theme/scripts/focus_ring.gd")
+const MenuStyle := preload("res://game/presentation/menus/scripts/menu_style.gd")
+const SECONDARY_TINT := MenuStyle.SECONDARY_TINT
 const MODEL_IDS: PackedStringArray = ["rig_male", "rig_female"]
 const SEXES: PackedStringArray = ["male", "female"]
 const SEX_NAMES := {"male": "Hombre", "female": "Mujer"}
@@ -219,24 +222,27 @@ func get_preview() -> Node3D:
 
 # --- Internals ---------------------------------------------------------------------
 
-## Panel and buttons from the design tokens. The sex toggles and the secondary
-## buttons («Atrás», arrows) are dark (PANEL_BORDER); the chosen sex and «Empezar»
-## are the theme's green. Focus keeps the theme's single ring.
+## Panel and buttons from the design tokens. Buttons are glass (UiTokens.glass_button):
+## the sex toggles are purple octagons that turn green when chosen; the arrows and
+## «Atrás» are purple chevrons; «Empezar» keeps the theme's green octagon. Each focus
+## ring follows its button's cut corners.
 func _style() -> void:
 	(%Panel as PanelContainer).add_theme_stylebox_override(&"panel", UiTokens.panel_style(UiTokens.SPACE_6, true))
-	var dark := Palette.PANEL_BORDER
 	for b: Button in [_male_button, _female_button, _hair_prev, _hair_next, _back_button]:
 		var toggle := b.toggle_mode
-		b.add_theme_stylebox_override(&"normal", _button_box(dark))
-		b.add_theme_stylebox_override(&"hover", _button_box(dark.lightened(0.12)))
-		b.add_theme_stylebox_override(&"pressed", _button_box(Palette.BUTTON if toggle else dark.darkened(0.15)))
-		b.add_theme_stylebox_override(&"hover_pressed", _button_box(Palette.BUTTON_HOVER if toggle else dark.lightened(0.12)))
+		var cut: int = UiTokens.BUTTON_RADIUS if toggle else UiTokens.CHEVRON_RADIUS
+		b.add_theme_stylebox_override(&"normal", _button_box(SECONDARY_TINT, &"normal", cut))
+		b.add_theme_stylebox_override(&"hover", _button_box(SECONDARY_TINT, &"hover", cut))
+		b.add_theme_stylebox_override(&"pressed", _button_box(Palette.BUTTON if toggle else SECONDARY_TINT, &"pressed" if not toggle else &"normal", cut))
+		b.add_theme_stylebox_override(&"hover_pressed", _button_box(Palette.BUTTON if toggle else SECONDARY_TINT, &"hover", cut))
+		b.add_theme_stylebox_override(&"disabled", _button_box(SECONDARY_TINT, &"disabled", cut))
+		b.add_theme_stylebox_override(&"focus", FocusRing.ring(cut, false, true))
 		b.add_theme_color_override(&"font_pressed_color", Palette.TEXT)
 		b.add_theme_color_override(&"font_hover_pressed_color", Palette.TEXT)
 
 
-func _button_box(color: Color) -> StyleBoxFlat:
-	return UiTokens.box(color, UiTokens.BUTTON_RADIUS, UiTokens.BUTTON_PAD_H, UiTokens.BUTTON_PAD_V)
+func _button_box(tint: Color, state: StringName, cut: int) -> StyleBoxFlat:
+	return UiTokens.glass_button(tint, state, cut)
 
 
 func _chain_focus() -> void:

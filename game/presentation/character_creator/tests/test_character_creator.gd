@@ -7,6 +7,7 @@ const PLAYGROUND_PATH := "res://game/presentation/character_creator/character_cr
 const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
 const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfit.gd")
 const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
+const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
 
 var _failures := 0
 
@@ -161,7 +162,9 @@ func _test_focus() -> void:
 		var c := chain[i]
 		_check(c.focus_mode == Control.FOCUS_ALL, "%s takes keyboard/gamepad focus" % c.name)
 		_check(c.get_node(c.focus_next) == chain[(i + 1) % chain.size()], "%s -> next in order" % c.name)
-		_check(not c.has_theme_stylebox_override(&"focus"), "%s keeps the theme's single focus ring" % c.name)
+		var ring := c.get_theme_stylebox(&"focus") as StyleBoxFlat
+		_check(ring != null and not ring.draw_center and ring.border_width_top == 2 and ring.border_color.is_equal_approx(Palette.FOCUS) and ring.corner_detail == 1,
+			"%s keeps the single 2 px ring, cut like its glass button" % c.name)
 	_check(chain[0].get_node(chain[0].focus_neighbor_right) == chain[1], "right from Hombre is Mujer")
 	_check(chain[0].get_node(chain[0].focus_neighbor_bottom) == chain[2], "down from Hombre is the hair row")
 	_check(chain[2].get_node(chain[2].focus_neighbor_bottom) == chain[4], "down from the hair row is Atrás")

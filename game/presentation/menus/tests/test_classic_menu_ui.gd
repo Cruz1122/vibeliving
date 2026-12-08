@@ -31,7 +31,8 @@ func _test_start_screen() -> void:
 	_check(title.get_node("Center/Stack/Icons").is_visible_in_tree(), "the four tool tiles are visible")
 	_check(logo.show_sparks and logo.outline_size > 0 and logo.depth > 0.0, "the wordmark has sparks, outline and depth")
 	var normal := start.get_theme_stylebox(&"normal") as StyleBoxFlat
-	_check(normal != null and normal.bg_color == Palette.BUTTON, "the start button uses the classic green fill")
+	_check(normal != null and Color(normal.bg_color, 1.0).is_equal_approx(Palette.BUTTON) and normal.bg_color.a < 1.0 and normal.corner_detail == 1,
+		"the start button is green glass with cut corners")
 	_check(_is_light_ring(start.get_theme_stylebox(&"focus")), "start: focus is the crisp 2 px light ring")
 	var slogan: Label = title.get_node("Center/Stack/Slogan")
 	var slogan_width: float = slogan.get_theme_font(&"font").get_string_size(slogan.text, HORIZONTAL_ALIGNMENT_LEFT, -1, slogan.get_theme_font_size(&"font_size")).x

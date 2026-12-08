@@ -112,7 +112,13 @@ func _stop_sweep() -> void:
 
 func _on_resized() -> void:
 	pivot_offset = size * 0.5
-	(_shine.material as ShaderMaterial).set_shader_parameter(&"rect_size", size)
+	var mat := _shine.material as ShaderMaterial
+	mat.set_shader_parameter(&"rect_size", size)
+	# The sweep is masked to the button's own figure (cut corners for the glass look).
+	var box := _normal_box as StyleBoxFlat
+	if box != null:
+		mat.set_shader_parameter(&"corner_radius", float(box.corner_radius_top_left))
+		mat.set_shader_parameter(&"cut_corners", box.corner_detail == 1)
 
 
 # Design guide (#178): a toggle shows its state in the text ("Sí"/"No"), not with the
