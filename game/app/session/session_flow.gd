@@ -1219,9 +1219,7 @@ func _sync_phone_appearance() -> void:
 func _on_quick_slot(slot: StringName) -> void:
 	if _view != View.WORLD:
 		return
-	var again := slot == hud.get_selected_quick_slot()
-	if again and slot != &"vaper":
-		return  # only the vaper slot reacts to being pressed again
+	var again: bool = slot == &"vaper" and hud.get_selected_quick_slot() == &"vaper"
 	# A throw interrupted by switching slots must still discard its empty
 	# instance; finish it before equipping whatever the player selected.
 	if _viewmodel.is_throwing():
