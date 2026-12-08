@@ -121,6 +121,10 @@ var _minute: int = WAKE_HOUR * MINUTES_PER_HOUR
 var _player_room: StringName = NONE
 ## Station id -> {room, tier, renewal_day, player}, in placement order.
 var _stations: Dictionary[StringName, Dictionary] = {}
+var _physical_offices := false
+var _ready_workstations: Dictionary = {}
+var _enterprise_ready := false
+const OFFICE_LIMITS := {&"startup": 10, &"enterprise": 25}
 ## Employee id -> EmployeeState, in hire order.
 var _employees: Dictionary[StringName, EmployeeState] = {}
 ## Candidates of the current day already hired.
@@ -208,9 +212,88 @@ func get_stations() -> Array[Dictionary]:
 		var station: Dictionary = _stations[id]
 		result.append({
 			"id": id, "room": station["room"], "tier": station["tier"],
-			"free": not station["player"] and not occupied.has(id),
+			"free": not station["player"] and not occupied.has(id) and _station_is_ready(id),
 		})
 	return result
+
+
+func use_physical_offices() -> void:
+	_physical_offices = true
+
+
+func sync_workstations(ready: Dictionary, enterprise_ready: bool) -> void:
+	if not _physical_offices:
+		return
+	var changed := ready != _ready_workstations or enterprise_ready != _enterprise_ready
+	_ready_workstations = ready
+	_enterprise_ready = enterprise_ready
+	var occupied := _occupied_stations()
+	for id: StringName in _stations.keys():
+		if String(id).begins_with("desk_unit_") and not occupied.has(id) and not ready.has(id):
+			_stations.erase(id)
+			changed = true
+	for id: StringName in ready:
+		if not _stations.has(id):
+			_stations[id] = {"room": ready[id], "tier": BASE_TIER,
+				"renewal_day": _day + RENEWAL_DAYS, "player": false}
+			changed = true
+		else:
+			_stations[id]["room"] = ready[id]
+	if changed:
+		team_changed.emit()
+
+
+func get_hiring_capacity() -> int:
+	if not _physical_offices:
+		return _free_station_ids().size()
+	var pending := 0
+	var assigned := {&"startup": 0, &"enterprise": 0}
+	for employee: EmployeeState in _employees.values():
+		if employee.station_id == NONE:
+			pending += 1
+		else:
+			var stage := _office_stage(employee.station_id)
+			if assigned.has(stage):
+				assigned[stage] += 1
+	var available := {&"startup": 0, &"enterprise": 0}
+	for id in _free_station_ids():
+		available[_office_stage(id)] += 1
+	var free := 0
+	for stage: StringName in available:
+		free += mini(available[stage], maxi(0, int(OFFICE_LIMITS[stage]) - int(assigned[stage])))
+	var limit: int = OFFICE_LIMITS.get(_progression.get_stage(), 0)
+	return maxi(0, mini(limit - _employees.size(), free - pending))
+
+
+func assign_workstation(employee_id: StringName, station_id: StringName) -> bool:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if not _physical_offices or employee == null or not _free_station_ids().has(station_id):
+		return false
+	var stage := _office_stage(station_id)
+	var assigned := 0
+	for other: EmployeeState in _employees.values():
+		if other != employee and _office_stage(other.station_id) == stage:
+			assigned += 1
+	if assigned >= int(OFFICE_LIMITS[stage]):
+		return false
+	employee.station_id = station_id
+	team_changed.emit()
+	return true
+
+
+func _station_is_ready(id: StringName) -> bool:
+	return not _physical_offices or _ready_workstations.has(id)
+
+
+func _office_stage(station_id: StringName) -> StringName:
+	return StringName(String(_stations.get(station_id, {}).get("room", "")).get_slice("_", 0))
+
+
+func _employee_can_work(employee: EmployeeState) -> bool:
+	if not _physical_offices:
+		return true
+	var room: String = _ready_workstations.get(employee.station_id, "")
+	return not room.is_empty() and (not room.begins_with("enterprise_") or _enterprise_ready)
 
 
 # --- Staff (#119, #166) ---
@@ -243,9 +326,13 @@ func hire(candidate_id: StringName, station_id: StringName = NONE) -> StringName
 		return NONE
 	var free: Array[StringName] = _free_station_ids()
 	var station: StringName = station_id
-	if station == NONE and not free.is_empty():
+	if _physical_offices:
+		if get_hiring_capacity() == 0:
+			return NONE
+		station = NONE
+	elif station == NONE and not free.is_empty():
 		station = free.front()
-	if not free.has(station):
+	if not _physical_offices and not free.has(station):
 		_warn("no free station for '%s'" % candidate_id)
 		return NONE
 	var employee_id: StringName = StringName("employee_%d" % _next_employee)
@@ -368,7 +455,7 @@ func is_employee_distracted(employee_id: StringName) -> bool:
 func get_employees_by_role(role: StringName) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for employee in get_employees():
-		if employee["role"] == role:
+		if employee["role"] == role and _employee_can_work(_employees[employee["id"]]):
 			result.append(employee)
 	return result
 
@@ -378,7 +465,8 @@ func get_employees_by_role(role: StringName) -> Array[Dictionary]:
 func get_free_developers() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for employee in get_employees():
-		if employee["role"] == ROLE_DEVELOPMENT and employee["project_id"] == NONE:
+		if employee["role"] == ROLE_DEVELOPMENT and employee["project_id"] == NONE \
+				and _employee_can_work(_employees[employee["id"]]):
 			result.append(employee)
 	return result
 
@@ -503,9 +591,10 @@ func from_save(data: Dictionary) -> bool:
 		if not employee.from_save(record):
 			return _warn("save rejected, invalid employee '%s'" % [id])
 		var station_id: StringName = employee.station_id
-		if not stations.has(station_id) or stations[station_id]["player"] or seated.has(station_id):
+		if station_id != NONE and (not stations.has(station_id) or stations[station_id]["player"] or seated.has(station_id)):
 			return _warn("save rejected, employee '%s' has no valid station" % [id])
-		seated[station_id] = true
+		if station_id != NONE:
+			seated[station_id] = true
 		employees[id] = employee
 	var hired_today: Array[StringName] = []
 	for id in data["hired_today"]:
@@ -551,8 +640,11 @@ func _charge_payroll() -> void:
 func _renew_tools() -> void:
 	var renewed: Array[StringName] = []
 	var base_price: int = TOOL_TIERS[BASE_TIER].price_per_5_days
+	var occupied := _occupied_stations()
 	for id in _stations:
 		var station: Dictionary = _stations[id]
+		if _physical_offices and not station["player"] and (not occupied.has(id) or not _station_is_ready(id)):
+			continue
 		if station["tier"] == CONTINGENCY_TIER or station["renewal_day"] > _day:
 			continue
 		if _economy.try_purchase(base_price, _renewal_id(id, "base")):
@@ -598,6 +690,8 @@ func _apply_daily_quality(employee: EmployeeState) -> void:
 
 
 func _work(employee: EmployeeState) -> void:
+	if not _employee_can_work(employee):
+		return
 	var start: int = maxi(_minute - MINUTES_PER_HOUR, WORK_START_MINUTE)
 	var stop: int = mini(_minute, _departure_minute(employee))
 	if stop <= start:
@@ -658,6 +752,8 @@ func _can_produce(employee: EmployeeState) -> bool:
 func _status(employee: EmployeeState) -> StringName:
 	if _minute < WORK_START_MINUTE or _minute >= _departure_minute(employee):
 		return STATUS_OFF_SHIFT
+	if not _employee_can_work(employee):
+		return STATUS_IDLE
 	if not employee.is_development():
 		return STATUS_DISTRACTED if employee.distracted else STATUS_WORKING
 	if employee.project_id != NONE and _contracts.get_status(employee.project_id) == ContractsState.STATUS_LATE:

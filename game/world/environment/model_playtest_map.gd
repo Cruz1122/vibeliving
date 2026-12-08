@@ -89,6 +89,9 @@ const FURNITURE := {
 	&"mesa_reuniones": ["oval_conference_table", 0.0],
 	&"escritorio": ["computer_desk", 1.25],
 	&"computer_basic_laptop": ["laptop", 0.36],
+	&"computer_desktop": ["laptop_tier2", 0.38],
+	&"computer_workstation": ["laptop_tier3", 0.40],
+	&"computer_high_end_tower": ["laptop_tier4_behemoth", 0.44],
 	&"silla": ["office_chair", 0.69],
 	&"silla_gaming": ["gaming_chair", 0.69],
 	&"cama_individual": ["single_bed", 1.09],
@@ -1004,6 +1007,22 @@ func _align_office_gameplay(office: Node3D, enterprise: bool) -> void:
 				var room_shape := node.shape.duplicate() as BoxShape3D
 				room_shape.size *= Vector3(scale_x, 1.0, scale_z)
 				node.shape = room_shape
+
+
+func office_entrance(stage: StringName) -> Node3D:
+	if stage == &"startup":
+		return $StartupOffice/two_story_house/EntranceDoor
+	return $EnterpriseOffice/three_story_luxury_building/EntranceDoor
+
+
+func office_room_at(point: Vector3) -> StringName:
+	for rooms: Node3D in [$StartupOffice/Rooms, $EnterpriseOffice/Rooms]:
+		for room in rooms.get_children():
+			var volume := room.get_node(^"Volume") as CollisionShape3D
+			var half := (volume.shape as BoxShape3D).size * 0.5
+			if AABB(-half, half * 2.0).has_point(volume.to_local(point)):
+				return room.room_id
+	return &""
 
 
 func _parking(roundabout: Node3D) -> void:

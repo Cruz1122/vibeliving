@@ -15,7 +15,8 @@ const WALL_DECOR: Array[StringName] = [
 ## sit on the mueble de TV, a desk or a display table.
 const SURFACE_ITEMS: Array[StringName] = [
 	&"decoracion_lampara", &"decoracion_planta", &"decoracion_escultura",
-	&"televisor", &"monitor", &"wastestation", &"computer_basic_laptop",
+	&"televisor", &"monitor", &"wastestation", &"computer_basic_laptop", &"computer_desktop",
+	&"computer_workstation", &"computer_high_end_tower",
 ]
 const SCREEN_PRODUCTS: Array[StringName] = [&"televisor", &"monitor"]
 const SCREEN_STAND_PREFIXES: Array[String] = ["ScreenStand", "Base del soporte", "Cuello del soporte"]

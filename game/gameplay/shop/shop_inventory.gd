@@ -236,7 +236,7 @@ func _can_place(product: StringName) -> bool:
 		return false
 	# The WasteStation is the one leisure item that mounts in the world: it is
 	# both the console and the display surface the player links with T.
-	return _products[product].category in [&"furniture", &"decoration"] or product in [&"wastestation", &"computer_basic_laptop"]
+	return _products[product].category in [&"furniture", &"decoration", &"computer"] or product == &"wastestation"
 
 
 func _is_quick_item(product: StringName) -> bool:

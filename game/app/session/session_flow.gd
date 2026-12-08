@@ -6,6 +6,8 @@ const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_re
 ## on-screen prompts show the buttons of the device in use (user, 7/12).
 signal input_device_changed(using_pad: bool)
 const TeamBinding = preload("res://game/app/session/team_binding.gd")
+const OfficeLayout = preload("res://game/app/session/office_layout.gd")
+const OFFICE_ASSIGN_HOLD := 0.65
 const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 const SessionContent = preload("res://game/app/session/session_content.gd")
 const CinematicModels = preload("res://game/app/session/cinematic_models.gd")
@@ -58,7 +60,7 @@ const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data
 const SCROLLTOK_FOCUS_SECONDS := 16.0
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
-enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY }
+enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY, OFFICE_ASSIGNMENT }
 
 
 class WorkMultiplierSource extends RefCounted:
@@ -156,6 +158,14 @@ var _player: FpsController
 var _world: Node3D
 var _company_doors: Dictionary[StringName, Node3D] = {}
 var _station_slots: Dictionary[StringName, WorldInteractable] = {}
+var _physical_doors: Dictionary = {}
+var _office_layout: Dictionary = {}
+var _office_ready: Dictionary = {}
+var _office_markers: Dictionary = {}
+var _office_assignment: PopupMenu
+var _office_status: Label
+var _office_hold_unit := 0
+var _office_hold_time := 0.0
 var _room: StringName
 var _rooms: Array[StringName] = []
 var _team: TeamBinding
@@ -451,6 +461,7 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 func _process(delta: float) -> void:
 	_process_item_wheel(delta)
+	_update_office_hold(delta)
 	if _is_furnishing():
 		if _viewmodel.is_equipping():
 			_furniture_hint.text = "Equipando caja…   |   Esc · Cancelar"
@@ -487,6 +498,17 @@ func _input(event: InputEvent) -> void:
 	_track_input_device(event)
 	if is_instance_valid(_debug_console) and _debug_console.is_open():
 		return
+	if event is InputEventKey and event.physical_keycode == KEY_G and not event.echo:
+		if event.pressed and _view == View.WORLD and not _is_furnishing():
+			_office_hold_unit = _focused_office_desk()
+			_office_hold_time = 0.0
+			if _office_hold_unit != 0:
+				get_viewport().set_input_as_handled()
+				return
+		elif not event.pressed and _office_hold_unit != 0:
+			_cancel_office_hold()
+			get_viewport().set_input_as_handled()
+			return
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing() \
 			and event.is_action_pressed(&"interact") and not event.is_echo():
@@ -917,6 +939,8 @@ func _finish_ending() -> void:
 func _mount_world() -> void:
 	_world = world_scene.instantiate() as Node3D
 	app.world_mount.add_child(_world)
+	if _world.has_method(&"office_entrance"):
+		_mount_physical_offices()
 	if _world.has_method(&"restock_d2"):
 		_world.restock_d2(session.clock.get_day())
 	if preview_all_shop_items:
@@ -949,7 +973,7 @@ func _mount_world() -> void:
 			room.player_entered_room.connect(_enter_room)
 			room.player_left_room.connect(_leave_room)
 	for marker: Marker3D in get_tree().get_nodes_in_group(&"world_station_slot"):
-		if _world.is_ancestor_of(marker):
+		if _physical_doors.is_empty() and _world.is_ancestor_of(marker):
 			_mount_station_slot(marker)
 
 	_player = PLAYER.instantiate()
@@ -1326,7 +1350,7 @@ func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 	if _is_furnishing():
 		return
 	if id == &"pickup":
-		text = ""
+		text = "Mantén G · Asignar empleado" if _focused_office_desk() != 0 else ""
 		hud.clear_reticle_focus()
 	else:
 		hud.set_reticle_focus(text)
@@ -1339,7 +1363,7 @@ func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 func _refresh_focus_prompt() -> void:
 	if _focus_text.is_empty():
 		return
-	_prompt.text = _focus_text if _focus_id == &"waste_display" else "%s · %s" % [action_glyph(&"interact"), _focus_text]
+	_prompt.text = _focus_text if _focus_id in [&"waste_display", &"pickup"] else "%s · %s" % [action_glyph(&"interact"), _focus_text]
 
 
 ## Name of the key or pad button bound to [param action] for the device in use.
@@ -1455,6 +1479,7 @@ func _mount_furnishing() -> void:
 							and model.global_position.distance_to(house.global_position) < 4.0:
 						panel.set_meta(&"default_waste_display", true)
 	_restore_default_display()
+	_refresh_office_layout()
 
 
 func _is_placeable(product: StringName) -> bool:
@@ -1622,6 +1647,7 @@ func _confirm_furniture(unit: int, pose: Transform3D, wall_mounted := false) -> 
 				assign_waste_display(panel)
 		elif product == &"wastestation":
 			_sync_waste_console()
+		_refresh_office_layout()
 	_cancel_furnishing()
 	_refresh_quick_inventory()
 	_sync_quick_viewmodel()
@@ -1705,6 +1731,7 @@ func _store_furniture(unit: int) -> bool:
 	_placed_furniture.erase(unit)
 	model.get_parent().remove_child(model)
 	model.queue_free()
+	_refresh_office_layout()
 	if _screen_units.has(unit):
 		var panel := _screen_units[unit]
 		_screen_units.erase(unit)
@@ -1937,6 +1964,8 @@ func _add_station_laptop(station: Node3D, product: StringName) -> void:
 
 
 func _restore_stations() -> void:
+	if not _physical_doors.is_empty():
+		return
 	for station: Dictionary in company.get_stations():
 		var target: WorldInteractable = _station_slots.get(station["id"])
 		if target != null:
@@ -2509,15 +2538,210 @@ func _open_office(stage: StringName) -> void:
 			_help.show_help(&"step_08_startup_hiring")
 		_configure_stage()
 	_sync_doors()
+	_refresh_office_layout()
 
 
 func _on_employee_assigned(_employee_id: StringName, _project_id: StringName) -> void:
 	_help.complete_help(&"step_08_startup_hiring")
 
 
+func _mount_physical_offices() -> void:
+	company.use_physical_offices()
+	for stage in [&"startup", &"enterprise"]:
+		var door: Node3D = _world.office_entrance(stage)
+		door.access_requested.connect(_open_office.bind(stage))
+		_physical_doors[stage] = door
+	_sync_doors()
+	_office_status = _mount(PROMPT) as Label
+	_office_status.anchor_top = 0.0
+	_office_status.anchor_bottom = 0.0
+	_office_status.offset_top = 16.0
+	_office_status.offset_bottom = 62.0
+	_office_status.hide()
+	_office_assignment = PopupMenu.new()
+	app.presentation_mount.add_child(_office_assignment)
+	_office_assignment.popup_hide.connect(func() -> void:
+		if _view == View.OFFICE_ASSIGNMENT:
+			_set_view(View.WORLD))
+	_office_assignment.id_pressed.connect(_assign_office_employee)
+	company.team_changed.connect(_sync_office_team)
+
+
+func _refresh_office_layout() -> void:
+	if _physical_doors.is_empty():
+		return
+	_office_layout = OfficeLayout.scan(_world, _placed_furniture, _inventory)
+	_office_ready = {}
+	for unit: int in _office_layout.desks:
+		var desk: Dictionary = _office_layout.desks[unit]
+		var stage := StringName(String(desk.room).get_slice("_", 0))
+		if desk.missing.is_empty() and progression.has_reached(stage):
+			_office_ready[_office_station_id(unit)] = desk.room
+	_sync_office_team()
+
+
+func _enterprise_furniture_missing() -> String:
+	var staff := 0
+	var stations := {}
+	for station: Dictionary in company.get_stations():
+		stations[station.id] = station.room
+	for employee: Dictionary in company.get_employees():
+		if String(stations.get(employee.station_id, "")).begins_with("enterprise_"):
+			staff += 1
+	var seats := maxi(1, staff)
+	var missing: Array[String] = []
+	if _office_layout.get("meeting_tables", 0) == 0:
+		missing.append("mesa de reuniones grande")
+	if int(_office_layout.get("meeting_chairs", 0)) < seats:
+		missing.append("%d silla(s) de reunión" % (seats - int(_office_layout.get("meeting_chairs", 0))))
+	return "" if missing.is_empty() else "Enterprise · Falta %s" % " y ".join(missing)
+
+
+func _sync_office_team() -> void:
+	company.sync_workstations(_office_ready, _enterprise_furniture_missing().is_empty())
+	var active := {}
+	for employee: Dictionary in company.get_employees():
+		var id: StringName = employee.station_id
+		if not _office_ready.has(id):
+			continue
+		var unit := String(id).trim_prefix("desk_unit_").to_int()
+		active[unit] = employee.id
+		if _office_markers.has(unit) and is_instance_valid(_office_markers[unit]) \
+				and _office_markers[unit].get_meta(&"employee") == employee.id:
+			continue
+		if _office_markers.has(unit) and is_instance_valid(_office_markers[unit]):
+			_office_markers[unit].queue_free()
+		_office_markers[unit] = _mark_office_desk(_placed_furniture[unit], employee)
+	for unit: int in _office_markers.keys():
+		if not active.has(unit):
+			if is_instance_valid(_office_markers[unit]):
+				_office_markers[unit].queue_free()
+			_office_markers.erase(unit)
+
+
+func _mark_office_desk(desk: Node3D, employee: Dictionary) -> Node3D:
+	var bounds: AABB = _world._bounds(desk)
+	var marker := Node3D.new()
+	marker.name = "EmployeeDeskMarker"
+	marker.set_meta(&"employee", employee.id)
+	# Keep the markers out of the desk's geometry and collision measurements.
+	_world.add_child(marker)
+	marker.global_transform = desk.global_transform
+	marker.global_position = desk.to_global(Vector3(bounds.end.x - 0.17, bounds.end.y, bounds.position.z + 0.18))
+	var box := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.23, 0.12, 0.15)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("a46f42")
+	mesh.material = material
+	box.mesh = mesh
+	marker.add_child(box)
+	box.position.y = 0.06
+	var pole := MeshInstance3D.new()
+	var rod := CylinderMesh.new()
+	rod.top_radius = 0.008
+	rod.bottom_radius = 0.012
+	rod.height = 0.54
+	pole.mesh = rod
+	marker.add_child(pole)
+	pole.position = Vector3(-0.10, 0.27, -0.045)
+	var portrait := Sprite3D.new()
+	var pictures := ["employee_f1", "employee_m1", "employee_f2", "employee_m2"]
+	var picture: String = pictures[posmod(String(employee.id).get_slice("_", 1).to_int() - 1, pictures.size())]
+	portrait.texture = load("res://game/world/environment/playtest_assets/%s.png" % picture) as Texture2D
+	portrait.pixel_size = 0.0015
+	portrait.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	marker.add_child(portrait)
+	portrait.position.y = 0.43
+	var nameplate := Label3D.new()
+	nameplate.text = employee.display_name
+	nameplate.font_size = 24
+	nameplate.pixel_size = 0.003
+	nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	marker.add_child(nameplate)
+	nameplate.position.y = 0.66
+	return marker
+
+
+func _focused_office_desk() -> int:
+	if _office_layout.is_empty() or not is_instance_valid(_player_camera):
+		return 0
+	var ray := _player_camera.get_node(^"InteractionRay") as RayCast3D
+	var target := WorldInteractable.find_for_collider(ray.get_collider())
+	var unit := int(target.get_meta(&"furniture_unit", 0)) if target != null else 0
+	return unit if _office_layout.desks.has(unit) else 0
+
+
+func _update_office_hold(delta: float) -> void:
+	if is_instance_valid(_office_status):
+		_office_status.visible = _view == View.WORLD and String(_room).begins_with("enterprise_")
+		if _office_status.visible:
+			var missing := _enterprise_furniture_missing()
+			_office_status.text = missing
+			_office_status.visible = not missing.is_empty()
+	if _office_hold_unit == 0:
+		return
+	if _view != View.WORLD or _focused_office_desk() != _office_hold_unit or _player.is_holding():
+		_cancel_office_hold()
+		return
+	_office_hold_time += delta
+	_prompt.text = ""
+	_prompt.set_hold_progress(minf(_office_hold_time / OFFICE_ASSIGN_HOLD, 1.0))
+	_prompt.show()
+	if _office_hold_time >= OFFICE_ASSIGN_HOLD:
+		var unit := _office_hold_unit
+		_cancel_office_hold()
+		_open_office_assignment(unit)
+
+
+func _cancel_office_hold() -> void:
+	_office_hold_unit = 0
+	_on_hold_cancelled(&"pickup")
+
+
+func _open_office_assignment(unit: int) -> void:
+	var desk: Dictionary = _office_layout.desks[unit]
+	if not desk.missing.is_empty():
+		_flash_prompt("Al puesto le falta %s" % " y ".join(desk.missing))
+		return
+	var station := _office_station_id(unit)
+	if not _office_ready.has(station):
+		_flash_prompt("Primero desbloquea este edificio")
+		return
+	var employees := company.get_employees()
+	for employee: Dictionary in employees:
+		if employee.station_id == station:
+			_flash_prompt("Puesto de %s" % employee.display_name)
+			return
+	if employees.is_empty():
+		_flash_prompt("Contrata primero desde el chat de Crews")
+		return
+	_office_assignment.clear()
+	_office_assignment.set_meta(&"station", station)
+	for employee: Dictionary in employees:
+		_office_assignment.add_item(employee.display_name)
+		_office_assignment.set_item_metadata(_office_assignment.item_count - 1, employee.id)
+	_set_view(View.OFFICE_ASSIGNMENT)
+	_office_assignment.popup_centered()
+
+
+func _assign_office_employee(index: int) -> void:
+	var employee: StringName = _office_assignment.get_item_metadata(index)
+	var station: StringName = _office_assignment.get_meta(&"station")
+	var assigned := company.assign_workstation(employee, station)
+	_set_view(View.WORLD)
+	_flash_prompt("Empleado asignado" if assigned else "Puesto ocupado o edificio al límite")
+
+
+func _office_station_id(unit: int) -> StringName:
+	return StringName("desk_unit_%d" % unit)
+
+
 func _sync_doors() -> void:
 	for stage: StringName in _company_doors:
 		_company_doors[stage].set_open(progression.has_reached(stage))
+	for stage: StringName in _physical_doors:
+		_physical_doors[stage].access_locked = not progression.has_reached(stage)
 
 
 func _configure_stage() -> void:
@@ -2658,6 +2882,11 @@ func _deadline(id: StringName) -> String:
 
 
 func _open_computer() -> void:
+	if not _physical_doors.is_empty() and String(_room).begins_with("enterprise_"):
+		var missing := _enterprise_furniture_missing()
+		if not missing.is_empty():
+			_flash_prompt(missing)
+			return
 	_set_view(View.COMPUTER)
 	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	if active.is_empty():

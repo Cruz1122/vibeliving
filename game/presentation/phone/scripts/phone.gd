@@ -226,6 +226,7 @@ var _banner_opens_contracts: bool = false
 var _stage: StringName = &"freelancer"
 var _candidates: Dictionary[StringName, Dictionary] = {}
 var _candidate_order: Array[StringName] = []
+var _hiring_capacity := -1
 var _employees: Dictionary[StringName, Dictionary] = {}
 var _employee_order: Array[StringName] = []
 var _stations: Dictionary[StringName, Dictionary] = {}
@@ -975,6 +976,11 @@ func can_delegate_meetings() -> bool:
 ## stations, projects, tools, free_stations, hire_slots, policies, policies_locked}. Employees carry `station_label`
 ## and `project_label`; stations carry `occupant`; `hire_slots` = free stations minus
 ## the hires already requested.
+func set_hiring_capacity(capacity: int) -> void:
+	_hiring_capacity = capacity
+	_sync_team()
+
+
 func get_team() -> Dictionary:
 	var candidates: Array[Dictionary] = []
 	var pending_hires: int = 0
@@ -1007,6 +1013,8 @@ func get_team() -> Dictionary:
 		stations.append(entry)
 		if entry["free"]:
 			free += 1
+	if _hiring_capacity >= 0:
+		free = mini(free, _hiring_capacity)
 	var stage_index: int = maxi(0, TeamStyle.STAGES.find(_stage))
 	var tools: Array[Dictionary] = []
 	for level in TeamStyle.TOOL_NAMES.size():

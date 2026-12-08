@@ -44,6 +44,7 @@ func refresh() -> void:
 		_phone.show_employee(entry["id"], entry["display_name"], entry["role"], entry["level"], entry["salary"], entry["station_id"], entry["project_id"], entry["status"], entry["attributes"])
 		if entry["status"] == CompanyState.STATUS_WORKING:
 			working += 1
+	_phone.set_hiring_capacity(_company.get_hiring_capacity())
 	_audio.set_working_employees(working)
 
 

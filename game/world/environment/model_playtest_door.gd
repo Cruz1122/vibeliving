@@ -1,10 +1,13 @@
 extends Node3D
 
+signal access_requested
+
 const OPEN_SPAN := 34.0 / 24.0
 const PLACEMENT_LAYER := 1 << 4
 const SWEEP_STEPS := 16
 
 var is_open := false
+var access_locked := false
 var _tracks: Array[Dictionary] = []
 var _passage: Area3D
 var _players: Array[CharacterBody3D] = []
@@ -122,6 +125,10 @@ func _add_box(parent: Node3D, bounds: AABB) -> void:
 
 
 func _toggle(_id: StringName, _player: Node) -> void:
+	if access_locked:
+		access_requested.emit()
+	if access_locked:
+		return
 	if not is_open or _players.is_empty():
 		_set_open(not is_open)
 
