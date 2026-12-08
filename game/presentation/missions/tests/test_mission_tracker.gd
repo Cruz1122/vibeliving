@@ -54,6 +54,7 @@ func _initialize() -> void:
 	manager.report(&"event:test_walk", 1.0)
 	await create_timer(0.2).timeout
 	_check(row.get_fill() > 0.99, "completed text is fully green (%s)" % row.get_fill())
+	_check(not row.get_counter_text().contains("✓"), "only the left check remains (%s)" % row.get_counter_text())
 
 	var preview := tracker.get_model_preview()
 	_check(preview.visible, "the mission model is visible")

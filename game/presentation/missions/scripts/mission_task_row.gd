@@ -227,13 +227,10 @@ func _refresh() -> void:
 	_indicator.text = "✓" if _completed else ("▸" if ratio > 0.0 or _current > 0.0 else "")
 	_indicator.add_theme_color_override(&"font_color",
 		Palette.BUTTON_HOVER if _completed else Palette.TEXT_MUTED)
-	if _task != null and (_target > 1.0 or not _task.unit.is_empty()) and not _completed:
+	if _task != null and (_target > 1.0 or not _task.unit.is_empty()):
 		_counter.text = "(%s/%s%s)" % [
 			_number(_current), _number(_target), (" " + _task.unit) if not _task.unit.is_empty() else "",
 		]
-		_counter.visible = true
-	elif _completed:
-		_counter.text = "(✓)"
 		_counter.visible = true
 	else:
 		_counter.text = ""
