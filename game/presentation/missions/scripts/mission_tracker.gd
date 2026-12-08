@@ -1,0 +1,362 @@
+class_name MissionTracker
+extends CanvasLayer
+## Non-invasive objective list, top-right under the balance. It only paints the
+## MissionData and progress it receives from MissionManager: no panel, no input,
+## no pause. Keys come from the real InputMap through MissionTaskRow.
+
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const TaskRow = preload("res://game/presentation/missions/scripts/mission_task_row.gd")
+
+const RIGHT_MARGIN: float = 24.0
+const BALANCE_TOP: float = 24.0
+const BALANCE_HEIGHT: float = 64.0
+const TOP_GAP: float = 16.0
+const MODEL_SIDE: float = 112.0
+const TEXT_WIDTH: float = 430.0
+const ROW_GAP: float = 12.0
+const MIN_SCALE: float = 0.6
+const MAX_SCALE: float = 1.25
+
+var _manager: MissionManager = null
+var _library: Dictionary = {}
+var _mission: MissionData = null
+var _rows: Dictionary[StringName, MissionTaskRow] = {}
+var _done: Dictionary[StringName, bool] = {}
+var _pending: MissionData = null
+var _shown_model: StringName = &""
+var _ui_scale := 1.0
+var _reduce_motion := false
+var _blocked := true
+var _transitioning := false
+var _forced_size := Vector2.ZERO
+var _fade_tween: Tween
+
+@onready var _root: Control = $Root
+@onready var _margin: MarginContainer = $Root/Margin
+@onready var _row: HBoxContainer = $Root/Margin/Row
+@onready var _model_box: MissionModelPreview = $Root/Margin/Row/ModelBox
+@onready var _column: VBoxContainer = $Root/Margin/Row/Column
+@onready var _title: Label = $Root/Margin/Row/Column/TitleRow/Title
+@onready var _count: Label = $Root/Margin/Row/Column/TitleRow/Count
+@onready var _tasks: VBoxContainer = $Root/Margin/Row/Column/Tasks
+
+
+func _ready() -> void:
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.resized.connect(_layout)
+	_root.visible = not _blocked
+	_apply_scale()
+	_layout()
+	if _manager != null:
+		_connect_manager()
+
+
+## Binds the view to the session manager. Safe before or after _ready.
+func bind(manager: MissionManager) -> void:
+	if _manager != null:
+		_disconnect_manager()
+	_manager = manager
+	if is_node_ready():
+		_connect_manager()
+
+
+func set_model_library(library: Dictionary) -> void:
+	_library = library.duplicate()
+	_update_model()
+
+
+func set_ui_scale(scale: float) -> void:
+	_ui_scale = clampf(scale, MIN_SCALE, MAX_SCALE)
+	if is_node_ready():
+		_apply_scale()
+		_layout()
+		for row: MissionTaskRow in _rows.values():
+			row.set_ui_scale(_ui_scale)
+
+
+func set_reduce_motion(enabled: bool) -> void:
+	_reduce_motion = enabled
+	if is_node_ready():
+		_model_box.set_reduce_motion(enabled)
+		for row: MissionTaskRow in _rows.values():
+			row.set_reduce_motion(enabled)
+
+
+## Hides the whole tracker (phone, menus, cinematics, employee panel...).
+func set_blocked(blocked: bool) -> void:
+	_blocked = blocked
+	if is_node_ready():
+		_root.visible = not blocked and _mission != null
+
+
+func is_blocked() -> bool:
+	return _blocked
+
+
+## Forces a size for layout tests; Vector2.ZERO uses the real viewport again.
+func layout_for_size(viewport_size: Vector2) -> void:
+	_forced_size = viewport_size
+	if is_node_ready():
+		_layout()
+
+
+func get_title_text() -> String:
+	return _title.text if is_node_ready() else ""
+
+
+func get_count_text() -> String:
+	return _count.text if is_node_ready() else ""
+
+
+func get_task_row(task_id: StringName) -> MissionTaskRow:
+	return _rows.get(task_id)
+
+
+func get_task_rows() -> Array[MissionTaskRow]:
+	var rows: Array[MissionTaskRow] = []
+	for row: MissionTaskRow in _rows.values():
+		rows.append(row)
+	return rows
+
+
+func get_model_preview() -> MissionModelPreview:
+	return _model_box
+
+
+func get_layout_rect() -> Rect2:
+	if not is_node_ready():
+		return Rect2()
+	var viewport := _forced_size if _forced_size != Vector2.ZERO else _root.size
+	return Rect2(
+		Vector2(viewport.x + _margin.offset_left, _margin.offset_top),
+		Vector2(_margin.offset_right - _margin.offset_left, _margin.offset_bottom - _margin.offset_top))
+
+
+func _connect_manager() -> void:
+	if _manager == null:
+		return
+	_manager.mission_started.connect(_on_mission_started)
+	_manager.task_changed.connect(_on_task_changed)
+	_manager.mission_finished.connect(_on_mission_finished)
+	_manager.chain_finished.connect(_on_chain_finished)
+	var current := _manager.get_current_mission()
+	if current != null:
+		_show_mission(current)
+
+
+func _disconnect_manager() -> void:
+	if _manager == null:
+		return
+	if _manager.mission_started.is_connected(_on_mission_started):
+		_manager.mission_started.disconnect(_on_mission_started)
+	if _manager.task_changed.is_connected(_on_task_changed):
+		_manager.task_changed.disconnect(_on_task_changed)
+	if _manager.mission_finished.is_connected(_on_mission_finished):
+		_manager.mission_finished.disconnect(_on_mission_finished)
+	if _manager.chain_finished.is_connected(_on_chain_finished):
+		_manager.chain_finished.disconnect(_on_chain_finished)
+
+
+func _on_mission_started(mission: MissionData) -> void:
+	if _transitioning:
+		_pending = mission
+		return
+	_show_mission(mission)
+
+
+func _on_task_changed(mission_id: StringName, task_id: StringName, current: float,
+		target: float, completed: bool) -> void:
+	if _mission == null or mission_id != _mission.id:
+		return
+	var row: MissionTaskRow = _rows.get(task_id)
+	if row == null:
+		return
+	row.set_progress(current, target, completed)
+	if completed:
+		_done[task_id] = true
+		_animate_row_out(row, task_id)
+	_update_count()
+	_refresh_active()
+	_update_model()
+
+
+func _on_mission_finished(mission_id: StringName) -> void:
+	if _mission == null or mission_id != _mission.id:
+		return
+	_transitioning = true
+	_fade_out_mission()
+
+
+func _on_chain_finished() -> void:
+	_transitioning = true
+	_pending = null
+	_fade_out_mission()
+
+
+func _show_mission(mission: MissionData) -> void:
+	if mission == null or not is_node_ready():
+		return
+	_clear_rows()
+	_mission = mission
+	_done.clear()
+	_title.text = mission.title
+	_count.text = "0/%d" % mission.tasks.size()
+	_shown_model = &""
+	_root.visible = not _blocked
+	_model_box.modulate.a = 1.0
+	_column.modulate.a = 1.0
+	for task: MissionTaskData in mission.tasks:
+		var row := TaskRow.new()
+		row.name = "Task_" + String(task.id)
+		row.setup(task, _ui_scale)
+		row.set_reduce_motion(_reduce_motion)
+		_tasks.add_child(row)
+		_rows[task.id] = row
+		var current := _manager.get_task_current(task.id) if _manager != null else 0.0
+		row.set_progress(current, task.target, current >= task.target - 0.0001)
+		if row.get_fill() >= 0.999:
+			_done[task.id] = true
+	_update_count()
+	_refresh_active()
+	_update_model()
+	_layout()
+	if not _reduce_motion:
+		_column.modulate.a = 0.0
+		_model_box.modulate.a = 0.0
+		var tween := create_tween().set_parallel(true)
+		tween.tween_property(_column, ^"modulate:a", 1.0, 0.28)
+		tween.tween_property(_model_box, ^"modulate:a", 1.0, 0.28)
+
+
+func _fade_out_mission() -> void:
+	if _fade_tween != null:
+		_fade_tween.kill()
+	if _reduce_motion or not is_inside_tree():
+		_finish_transition()
+		return
+	_fade_tween = create_tween().set_parallel(true)
+	_fade_tween.tween_property(_column, ^"modulate:a", 0.0, 0.28)
+	_fade_tween.tween_property(_model_box, ^"modulate:a", 0.0, 0.28)
+	_fade_tween.chain().tween_callback(_finish_transition)
+
+
+func _finish_transition() -> void:
+	_clear_rows()
+	_mission = null
+	_transitioning = false
+	_root.visible = false
+	if _pending != null:
+		var next := _pending
+		_pending = null
+		_show_mission(next)
+
+
+func _animate_row_out(row: MissionTaskRow, task_id: StringName) -> void:
+	if not is_instance_valid(row):
+		return
+	if _reduce_motion:
+		_remove_row(task_id)
+		return
+	var tween := create_tween()
+	tween.tween_interval(0.42)
+	tween.tween_property(row, ^"modulate:a", 0.0, 0.24)
+	tween.tween_callback(_remove_row.bind(task_id))
+
+
+func _remove_row(task_id: StringName) -> void:
+	var row: MissionTaskRow = _rows.get(task_id)
+	_rows.erase(task_id)
+	if is_instance_valid(row):
+		row.queue_free()
+
+
+func _refresh_active() -> void:
+	if _mission == null:
+		return
+	var active_set := false
+	for task: MissionTaskData in _mission.tasks:
+		var row: MissionTaskRow = _rows.get(task.id)
+		if row == null:
+			continue
+		if not _done.has(task.id) and not active_set:
+			row.set_active(true)
+			active_set = true
+		else:
+			row.set_active(false)
+
+
+func _update_count() -> void:
+	if _mission == null:
+		_count.text = ""
+		return
+	var done := 0
+	for task: MissionTaskData in _mission.tasks:
+		if _done.has(task.id):
+			done += 1
+	_count.text = "%d/%d" % [done, _mission.tasks.size()]
+
+
+func _update_model() -> void:
+	if not is_node_ready():
+		return
+	if _mission == null:
+		_model_box.visible = false
+		return
+	var model_id := _mission.model_id
+	for task: MissionTaskData in _mission.tasks:
+		if _done.has(task.id):
+			continue
+		if not task.model_id.is_empty():
+			model_id = task.model_id
+		break
+	var model: Resource = _library.get(model_id)
+	var shown := model != null
+	if _model_box.visible != shown:
+		_model_box.visible = shown
+		_layout()
+	if model == null:
+		return
+	if model_id != _shown_model:
+		_shown_model = model_id
+		_model_box.set_model(model)
+
+
+func _clear_rows() -> void:
+	_rows.clear()
+	_done.clear()
+	if is_node_ready():
+		for child in _tasks.get_children():
+			child.queue_free()
+
+
+func _apply_scale() -> void:
+	var title_size := maxi(roundi(28.0 * _ui_scale), 14)
+	var count_size := maxi(roundi(18.0 * _ui_scale), 10)
+	_title.add_theme_font_size_override(&"font_size", title_size)
+	_count.add_theme_font_size_override(&"font_size", count_size)
+	_title.add_theme_color_override(&"font_outline_color", Color(Palette.OUTLINE, 0.95))
+	_title.add_theme_constant_override(&"outline_size", 6)
+	_count.add_theme_color_override(&"font_color", Palette.TEXT_MUTED)
+	_count.add_theme_color_override(&"font_outline_color", Color(Palette.OUTLINE, 0.95))
+	_count.add_theme_constant_override(&"outline_size", 4)
+	_model_box.custom_minimum_size = Vector2.ONE * roundi(MODEL_SIDE * _ui_scale)
+
+
+func _layout() -> void:
+	if not is_node_ready():
+		return
+	var viewport := _forced_size if _forced_size != Vector2.ZERO else _root.size
+	if viewport.x <= 1.0:
+		return
+	var top := BALANCE_TOP + (BALANCE_HEIGHT + TOP_GAP) * _ui_scale
+	var right := RIGHT_MARGIN * _ui_scale
+	var model_width := (MODEL_SIDE + ROW_GAP) * _ui_scale if _model_box.visible else 0.0
+	var width := minf((TEXT_WIDTH * _ui_scale) + model_width, viewport.x * 0.62)
+	_margin.offset_top = top
+	_margin.offset_right = -right
+	_margin.offset_left = -maxf(width, 220.0 * _ui_scale)
+	_margin.offset_bottom = top
+	_column.custom_minimum_size.x = maxf(width - model_width, 180.0 * _ui_scale)
+	_row.custom_minimum_size.x = _column.custom_minimum_size.x + model_width
+	for row: MissionTaskRow in _rows.values():
+		row.refresh_layout()

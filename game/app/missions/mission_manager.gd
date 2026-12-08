@@ -1,0 +1,444 @@
+class_name MissionManager
+extends Node
+## Composition-side owner of the objective chain. It binds the real session
+## objects to MissionState, translates their signals/state into mission facts and
+## mirrors the mutable state into the run's `milestones` save section. It never
+## draws and never reads presentation internals: SessionFlow injects every node.
+##
+## It is a regular child of SessionFlow, not an autoload (ADR-0001).
+
+signal mission_started(mission: MissionData)
+signal task_changed(mission_id: StringName, task_id: StringName, current: float, target: float, completed: bool)
+signal mission_finished(mission_id: StringName)
+signal chain_finished
+
+const CHAIN: MissionChainData = preload("res://game/content/missions/mission_chain.tres")
+## Kept in sync with SessionFlow.View. The manager only needs the few views it
+## observes; adding a view there does not change these numbers.
+const VIEW_WORLD: int = 2
+const VIEW_PHONE: int = 3
+const VIEW_COMPUTER: int = 4
+const VIEW_INVENTORY: int = 10
+const VIEW_MEETING: int = 9
+
+var _state := MissionState.new()
+var _chain: MissionChainData = CHAIN
+var _connections: Array[Dictionary] = []
+var _current_view: int = -1
+
+var _session_flow: Object = null
+var _player: FpsController = null
+var _hud: Control = null
+var _phone: Control = null
+var _inventory: ShopInventory = null
+var _economy: EconomyState = null
+var _consumables: ConsumablesInventory = null
+var _contracts: ContractsState = null
+var _vibecoding: VibecodingSession = null
+var _company: CompanyState = null
+var _progression: CompanyProgression = null
+var _clock: GameClock = null
+var _attributes: ProtagonistAttributes = null
+var _milestones: Object = null
+var _daily_meetings: DailyMeetings = null
+var _policies: EnterprisePolicies = null
+var _wellbeing: WellbeingCycle = null
+var _waste_screen: Control = null
+
+
+func _ready() -> void:
+	_state.mission_started.connect(_on_state_mission_started)
+	_state.task_changed.connect(_on_state_task_changed)
+	_state.mission_finished.connect(_on_state_mission_finished)
+	_state.chain_finished.connect(_on_state_chain_finished)
+	if not _state.is_configured():
+		_state.configure(_chain)
+
+
+## Replaces the chain (tests and the playground).
+func configure_chain(chain: MissionChainData) -> bool:
+	_chain = chain
+	return _state.configure(chain)
+
+
+## Injects the session objects and connects their public signals. Calling it
+## again first disconnects the previous run, so a reload never leaves stale
+## connections.
+func bind(context: Dictionary) -> void:
+	_unbind()
+	_session_flow = context.get("session_flow")
+	_player = context.get("player") as FpsController
+	_hud = context.get("hud") as Control
+	_phone = context.get("phone") as Control
+	_inventory = context.get("inventory") as ShopInventory
+	_economy = context.get("economy") as EconomyState
+	_consumables = context.get("consumables") as ConsumablesInventory
+	_contracts = context.get("contracts") as ContractsState
+	_vibecoding = context.get("vibecoding") as VibecodingSession
+	_company = context.get("company") as CompanyState
+	_progression = context.get("progression") as CompanyProgression
+	_clock = context.get("clock") as GameClock
+	_attributes = context.get("attributes") as ProtagonistAttributes
+	_milestones = context.get("milestones")
+	_daily_meetings = context.get("daily_meetings") as DailyMeetings
+	_policies = context.get("policies") as EnterprisePolicies
+	_wellbeing = context.get("wellbeing") as WellbeingCycle
+	_waste_screen = context.get("waste_screen") as Control
+	_current_view = -1
+	_connect_context()
+	set_process(true)
+
+
+func unbind() -> void:
+	_unbind()
+	set_process(false)
+
+
+func start_new_run() -> void:
+	_state.start_new(_now())
+	_persist()
+
+
+## Restores the save state, or starts at a sensible mission for an old save that
+## predates the mission system.
+func restore_or_bootstrap() -> void:
+	var saved: Dictionary = {}
+	if _milestones != null and _milestones.has_method(&"get_mission_state"):
+		saved = _milestones.call(&"get_mission_state")
+	if not saved.is_empty() and _state.restore(saved, _now()):
+		_persist()
+		var current := _state.get_active_mission()
+		if current != null:
+			mission_started.emit(current)
+		return
+	var index := _bootstrap_index()
+	_state.bootstrap(index, _bootstrap_completed(index), _now())
+	_persist()
+
+
+## Records a game event (`event:*`) for the current mission. Public so tests
+## and future composition points can report without touching MissionState.
+func report(event: StringName, amount: float = 1.0) -> void:
+	_state.report(event, amount)
+
+
+func get_current_mission() -> MissionData:
+	return _state.get_active_mission()
+
+
+func get_task_current(task_id: StringName) -> float:
+	return _state.get_task_current(task_id)
+
+
+func get_task_progress(mission_id: StringName, task_id: StringName) -> float:
+	return _state.get_task_progress(mission_id, task_id)
+
+
+func get_completed_missions() -> Array[StringName]:
+	return _state.get_completed_missions()
+
+
+func is_chain_finished() -> bool:
+	return _state.is_chain_finished()
+
+
+func _process(_delta: float) -> void:
+	if not _state.is_configured():
+		return
+	_state.evaluate(_read_fact, _now())
+
+
+func _connect_context() -> void:
+	if _player != null:
+		_connect(_player, &"walked", _on_walked)
+		_connect(_player, &"looked", _on_looked)
+		_connect(_player, &"jumped", _on_jumped)
+		_connect(_player, &"interaction_triggered", _on_interacted)
+	if _session_flow != null:
+		_connect(_session_flow, &"view_changed", _on_view_changed)
+	if _phone != null:
+		_connect(_phone, &"scrolltok_swiped", _on_scrolltok_swiped)
+		_connect(_phone, &"stopify_play_requested", _on_stopify_play)
+	if _consumables != null:
+		_connect(_consumables, &"item_used", _on_consumable_used)
+	if _vibecoding != null:
+		_connect(_vibecoding, &"attempt_resolved", _on_attempt_resolved)
+		_connect(_vibecoding, &"session_finished", _on_work_finished)
+	if _contracts != null:
+		_connect(_contracts, &"delivered", _on_delivered)
+	if _company != null:
+		_connect(_company, &"staff_project_finished", _on_staff_project_finished)
+	if _daily_meetings != null:
+		_connect(_daily_meetings, &"meeting_changed", _on_daily_meeting_changed)
+	if _policies != null:
+		_connect(_policies, &"policy_changed", _on_policy_changed)
+	if _wellbeing != null:
+		_connect(_wellbeing, &"vaper_used", _on_vaper_used)
+	if _waste_screen != null:
+		_connect(_waste_screen, &"session_start_requested", _on_arcade_started)
+	if _progression != null:
+		_connect(_progression, &"ending_triggered", _on_ending_triggered)
+
+
+func _unbind() -> void:
+	for entry: Dictionary in _connections:
+		var object: Variant = entry.get("object")
+		var signal_name: StringName = entry.get("signal", &"")
+		var callable: Callable = entry.get("callable", Callable())
+		if is_instance_valid(object) and object.is_connected(signal_name, callable):
+			object.disconnect(signal_name, callable)
+	_connections.clear()
+	_player = null
+	_hud = null
+	_phone = null
+	_inventory = null
+	_economy = null
+	_consumables = null
+	_contracts = null
+	_vibecoding = null
+	_company = null
+	_progression = null
+	_clock = null
+	_attributes = null
+	_milestones = null
+	_daily_meetings = null
+	_policies = null
+	_wellbeing = null
+	_waste_screen = null
+	_session_flow = null
+
+
+func _connect(object: Object, signal_name: StringName, callable: Callable) -> void:
+	if object == null or not is_instance_valid(object) or not object.has_signal(signal_name):
+		return
+	if not object.is_connected(signal_name, callable):
+		object.connect(signal_name, callable)
+	_connections.append({"object": object, "signal": signal_name, "callable": callable})
+
+
+func _on_state_mission_started(mission: MissionData) -> void:
+	mission_started.emit(mission)
+	_persist()
+
+
+func _on_state_task_changed(mission_id: StringName, task_id: StringName, current: float,
+		target: float, completed: bool) -> void:
+	task_changed.emit(mission_id, task_id, current, target, completed)
+	_persist()
+
+
+func _on_state_mission_finished(mission_id: StringName) -> void:
+	mission_finished.emit(mission_id)
+	_persist()
+
+
+func _on_state_chain_finished() -> void:
+	chain_finished.emit()
+	_persist()
+
+
+func _persist() -> void:
+	if _milestones != null and _milestones.has_method(&"set_mission_state"):
+		_milestones.call(&"set_mission_state", _state.to_save())
+
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func _bootstrap_index() -> int:
+	if _progression == null:
+		return 0
+	if _progression.is_ending_triggered():
+		return 13
+	match _progression.get_stage():
+		CompanyProgression.STAGE_ENTERPRISE:
+			return 12
+		CompanyProgression.STAGE_STARTUP:
+			return 8
+	if _attributes != null and _attributes.get_delivered_contracts() > 0:
+		return 4
+	if _contracts != null and not _contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).is_empty():
+		return 3
+	if _milestones != null and bool(_milestones.get("profile_submitted")):
+		return 1
+	return 0
+
+
+func _bootstrap_completed(index: int) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for i in mini(index, _chain.missions.size()):
+		var mission: MissionData = _chain.missions[i]
+		if mission != null:
+			ids.append(mission.id)
+	return ids
+
+
+func _on_walked(distance: float) -> void:
+	_state.report(&"event:walk_m", distance)
+	if _player != null and _player.is_running():
+		_state.report(&"event:run_m", distance)
+
+
+func _on_looked(amount: Vector2) -> void:
+	_state.report(&"event:look_deg", rad_to_deg(amount.length()))
+
+
+func _on_jumped() -> void:
+	_state.report(&"event:jump")
+
+
+func _on_interacted(_id: StringName, _kind: StringName, _target: Node) -> void:
+	_state.report(&"event:interact")
+
+
+func _on_view_changed(view: int) -> void:
+	var was_meeting := _current_view == VIEW_MEETING
+	_current_view = view
+	if not was_meeting and view == VIEW_MEETING:
+		_state.report(&"event:meeting_started")
+	elif was_meeting and view != VIEW_MEETING and _session_flow != null:
+		var result: StringName = &""
+		if _session_flow.has_method(&"get_last_meeting_result"):
+			result = _session_flow.call(&"get_last_meeting_result")
+		if not result.is_empty():
+			_state.report(&"event:meeting_finished")
+			if result != &"failed":
+				_state.report(&"event:meeting_won")
+
+
+func _on_scrolltok_swiped(_forward: bool) -> void:
+	_state.report(&"event:scroll_swipe")
+
+
+func _on_stopify_play(_index: int) -> void:
+	_state.report(&"event:stopify_play")
+
+
+func _on_consumable_used(item_id: StringName, _remaining: int) -> void:
+	_state.report(StringName("event:consumable:%s" % item_id))
+
+
+func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
+	if hit:
+		_state.report(&"event:work_hit")
+
+
+func _on_work_finished(reason: StringName) -> void:
+	if reason == VibecodingSession.REASON_COMPLETED:
+		_state.report(&"event:dashboard_complete")
+
+
+func _on_delivered(_id: StringName, _payout: int) -> void:
+	_state.report(&"event:delivery")
+
+
+func _on_staff_project_finished(_project: StringName, _employee: StringName) -> void:
+	_state.report(&"event:team_project")
+
+
+func _on_daily_meeting_changed(_meeting_id: StringName, state: StringName) -> void:
+	if state in [DailyMeetings.STATE_ATTENDED, DailyMeetings.STATE_DELEGATED]:
+		_state.report(&"event:daily_meeting")
+	if state == DailyMeetings.STATE_DELEGATED:
+		_state.report(&"event:daily_meeting_delegated")
+
+
+func _on_policy_changed(_policy_id: StringName, _value: int, enabled: bool) -> void:
+	if enabled:
+		_state.report(&"event:policy")
+
+
+func _on_vaper_used(_level: int, _gain: float) -> void:
+	_state.report(&"event:vaper")
+
+
+func _on_arcade_started() -> void:
+	_state.report(&"event:arcade_play")
+
+
+func _on_ending_triggered() -> void:
+	_state.report(&"event:ending")
+
+
+## Live facts (`state:*`) read from the session. Event counters stay in
+## MissionState and are merged by MissionState.evaluate().
+func _read_fact(fact: StringName) -> float:
+	var text := String(fact)
+	if text == "state:view_phone":
+		return 1.0 if _current_view == VIEW_PHONE else 0.0
+	if text == "state:view_inventory":
+		return 1.0 if _current_view == VIEW_INVENTORY else 0.0
+	if text == "state:view_computer":
+		return 1.0 if _current_view == VIEW_COMPUTER else 0.0
+	if text == "state:profile":
+		return 1.0 if _milestones != null and bool(_milestones.get("profile_submitted")) else 0.0
+	if text == "state:contract_active":
+		if _contracts == null:
+			return 0.0
+		return 1.0 if not _contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).is_empty() else 0.0
+	if text == "state:day":
+		return float(_clock.get_day()) if _clock != null else 0.0
+	if text == "state:stage":
+		if _progression == null:
+			return 0.0
+		return float(CompanyProgression.STAGES.find(_progression.get_stage()) + 1)
+	if text == "state:available_computer":
+		if _inventory == null:
+			return 0.0
+		return 1.0 if _inventory.available_computer() != 0 else 0.0
+	if text == "state:stations":
+		return float(_company.get_stations().size()) if _company != null else 0.0
+	if text == "state:employees":
+		return float(_company.get_employees().size()) if _company != null else 0.0
+	if text == "state:assigned":
+		if _company == null:
+			return 0.0
+		var assigned := 0
+		for employee: Dictionary in _company.get_employees():
+			if StringName(employee.get("project_id", &"")) != &"":
+				assigned += 1
+		return float(assigned)
+	if text == "state:coordinators":
+		if _company == null:
+			return 0.0
+		var coordinators := 0
+		for employee: Dictionary in _company.get_employees():
+			if employee.get("role", &"") == CompanyState.ROLE_COORDINATION:
+				coordinators += 1
+		return float(coordinators)
+	if text == "state:tool_tier":
+		if _company == null:
+			return 0.0
+		var tier := 0
+		for station: Dictionary in _company.get_stations():
+			tier = maxi(tier, int(station.get("tier", 0)))
+		return float(tier)
+	if text == "state:ending":
+		return 1.0 if _progression != null and _progression.is_ending_triggered() else 0.0
+	if text.begins_with("state:app:"):
+		if _phone == null:
+			return 0.0
+		var app_id := StringName(text.trim_prefix("state:app:"))
+		return 1.0 if _phone.get_current_app() == app_id else 0.0
+	if text.begins_with("state:focus_product:"):
+		if _player == null:
+			return 0.0
+		var target := _player.get_focused_interactable()
+		if target == null:
+			return 0.0
+		var product_id := StringName(target.get_meta(&"product_id", &""))
+		return 1.0 if product_id == StringName(text.trim_prefix("state:focus_product:")) else 0.0
+	if text.begins_with("state:inventory:"):
+		if _inventory == null:
+			return 0.0
+		return float(_inventory.count_owned(StringName(text.trim_prefix("state:inventory:"))))
+	if text.begins_with("state:placed:"):
+		if _inventory == null:
+			return 0.0
+		return 1.0 if _inventory.is_product_placed(StringName(text.trim_prefix("state:placed:"))) else 0.0
+	if text.begins_with("state:selected_slot:"):
+		if _hud == null:
+			return 0.0
+		return 1.0 if _hud.get_selected_quick_slot() == StringName(text.trim_prefix("state:selected_slot:")) else 0.0
+	return 0.0

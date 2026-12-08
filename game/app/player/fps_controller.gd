@@ -14,6 +14,10 @@ signal hold_progress(interactable_id: StringName, progress: float)
 signal hold_completed(interactable_id: StringName, interaction_kind: StringName, target: Node)
 signal hold_cancelled(interactable_id: StringName)
 signal walked(distance: float)
+## The view rotated by [param amount] (radians, yaw + pitch). Used by the mission chain.
+signal looked(amount: Vector2)
+## The player started a jump from the ground.
+signal jumped
 
 const DEFAULT_MOVE_SPEED: float = 4.5
 const DEFAULT_MOUSE_SENSITIVITY: float = 0.001
@@ -410,6 +414,7 @@ func _physics_process(delta: float) -> void:
 		)
 		if was_supported and Input.is_action_just_pressed(&"jump"):
 			velocity.y = jump_speed
+			jumped.emit()
 	var direction := transform.basis * Vector3(move_input.x, ZERO_AXIS_SPEED, move_input.y)
 	var speed := run_speed if _wants_to_run() else move_speed
 	velocity.x = direction.x * speed
@@ -491,6 +496,13 @@ func _rotate_view(amount: Vector2) -> void:
 	var limit := deg_to_rad(max_pitch_degrees)
 	var pitch := amount.y if invert_look_y else -amount.y
 	_head.rotation.x = clampf(_head.rotation.x + pitch, -limit, limit)
+	looked.emit(amount)
+
+
+## Interactable currently under the reticle, or null. Read-only for prompts and
+## the mission chain; it does not change focus.
+func get_focused_interactable() -> WorldInteractable:
+	return _focused if is_instance_valid(_focused) else null
 
 
 func _update_focus() -> void:

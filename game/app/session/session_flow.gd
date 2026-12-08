@@ -5,6 +5,9 @@ const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_re
 ## Emitted when the player switches between keyboard/mouse and a gamepad, so the
 ## on-screen prompts show the buttons of the device in use (user, 7/12).
 signal input_device_changed(using_pad: bool)
+## The active view changed (values of [enum View]). The mission manager uses it
+## to read phone/inventory/computer/meeting facts without touching private state.
+signal view_changed(view: int)
 const TeamBinding = preload("res://game/app/session/team_binding.gd")
 const OfficeLayout = preload("res://game/app/session/office_layout.gd")
 const OfficeWorker = preload("res://game/app/session/office_worker.gd")
@@ -19,8 +22,7 @@ const CinematicModels = preload("res://game/app/session/cinematic_models.gd")
 ## the free floor between the desk and the entrance, turned so the creator's
 ## camera (~4.9 m in front, slightly right) stays inside, near the back-left corner.
 const HOME_PREVIEW_STAND := Transform3D(Basis(Vector3.UP, -2.30), Vector3(1.85, 0.115, -0.05))
-const HELP := preload("res://game/presentation/tutorial/tutorial_help.tscn")
-const TUTORIAL: TutorialCatalogData = preload("res://game/content/tutorial/tutorial_catalog.tres")
+const MISSION_TRACKER := preload("res://game/presentation/missions/mission_tracker.tscn")
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const PHONE := preload("res://game/presentation/phone/phone.tscn")
@@ -65,7 +67,6 @@ const ASERRADOR_SCRIPT := preload("res://game/content/narrative/aserrador_story_
 # S04 has its own cinematic (#184): «Que pase el aserrador» with its own sets.
 const ASERRADOR := preload("res://game/presentation/cinematics/aserrador_cinematic.tscn")
 const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
-const NEGOTIATION_HELP := &"step_07_first_meeting"
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
 const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
@@ -151,9 +152,12 @@ var _focus_text := ""
 var _focus_price := 0
 var _milestones := RunMilestones.new()
 var _current_project: StringName
+var _mission_manager: MissionManager
+var _mission_tracker: CanvasLayer
+var _last_meeting_context: StringName = &""
+var _last_meeting_result: StringName = &""
 var _title: Control
 var _phone: Control
-var _help: Control
 var _shop: Control
 var _shop_id: StringName
 var _computer: Control
@@ -239,6 +243,24 @@ const SLOT_MODELS := {
 	&"vape_tier1": preload("res://game/world/environment/playtest_assets/vape_tier1.glb"),
 	&"vape_tier2": preload("res://game/world/environment/playtest_assets/vape_tier2.glb"),
 	&"vape_tier3": preload("res://game/world/environment/playtest_assets/vape_tier3.glb"),
+}
+## Small low-poly models injected into the mission tracker. Presentation cannot
+## reference world/ or content/, so the composition root owns this map.
+const MISSION_MODELS := {
+	&"phone_tier1": preload("res://game/world/environment/playtest_assets/phone_tier1.glb"),
+	&"phone_tier2": preload("res://game/world/environment/playtest_assets/phone_tier2.glb"),
+	&"speedmin": preload("res://game/world/environment/playtest_assets/speedmin.glb"),
+	&"laptop": preload("res://game/world/environment/playtest_assets/laptop.glb"),
+	&"laptop_tier2": preload("res://game/world/environment/playtest_assets/laptop_tier2.glb"),
+	&"vape_tier1": preload("res://game/world/environment/playtest_assets/vape_tier1.glb"),
+	&"single_bed": preload("res://game/world/environment/playtest_assets/single_bed.glb"),
+	&"office_chair": preload("res://game/world/environment/playtest_assets/office_chair.glb"),
+	&"two_story_house": preload("res://game/world/environment/playtest_assets/two_story_house.glb"),
+	&"three_story_luxury_building": preload("res://game/world/environment/playtest_assets/three_story_luxury_building.glb"),
+	&"waste_station": preload("res://game/world/environment/playtest_assets/waste_station.glb"),
+	&"oval_conference_table": preload("res://game/presentation/_models/furniture/oval_conference_table.glb"),
+	&"pouf": preload("res://game/presentation/_models/furniture/pouf.glb"),
+	&"furniture_box": preload("res://game/world/first_person/models/furniture_box.tscn"),
 }
 var _phone_press_uv := Vector2(-2, -2)
 var _scrolltok_focus := 0.0
@@ -395,7 +417,6 @@ func _ready() -> void:
 	_phone.change_request_negotiate_requested.connect(_on_change_negotiate_requested)
 	_phone.change_request_reject_requested.connect(_on_change_reject_requested)
 	_team = TeamBinding.new(company, _phone, _audio, _crews_available)
-	_team.employee_assigned.connect(_on_employee_assigned)
 	_phone.set_stopify_tracks(_audio.get_stopify_titles())
 	_audio.bind_phone(_phone)
 	_audio.stopify_state_changed.connect(_phone.set_stopify_state)
@@ -424,10 +445,13 @@ func _ready() -> void:
 	_npc_talk.name = "NpcTalk"
 	app.presentation_mount.add_child(_npc_talk)
 	_npc_talk.dismissed.connect(_on_npc_talk_dismissed)
-	_help = _mount(HELP)
-	_help.set_help_texts(TUTORIAL.steps + TUTORIAL.contextual_tips)
-	_help.help_dismissed.connect(_milestones.mark_help)
-	_help.help_completed.connect(_milestones.mark_help)
+	_mission_manager = MissionManager.new()
+	_mission_manager.name = "MissionManager"
+	add_child(_mission_manager)
+	_mission_tracker = MISSION_TRACKER.instantiate() as CanvasLayer
+	app.presentation_mount.add_child(_mission_tracker)
+	_mission_tracker.bind(_mission_manager)
+	_mission_tracker.set_model_library(MISSION_MODELS)
 	_apply_preferences()
 	# Benchmarks and tools run the game from a script and own the window: do not
 	# undo the mode/VSync they set before mounting the scene.
@@ -511,6 +535,7 @@ func _process(delta: float) -> void:
 	_process_item_wheel(delta)
 	_update_office_hold(delta)
 	_update_office_schedule()
+	_sync_mission_tracker_visibility()
 	if _is_furnishing():
 		if _viewmodel.is_equipping():
 			_furniture_hint.text = "Equipando caja…   |   Esc · Cancelar"
@@ -707,7 +732,6 @@ func _begin_play() -> void:
 		# has seen S01 even when its section predates the scene record.
 		_milestones.mark_scene(RunMilestones.SCENE_RESIGNATION)
 		_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
-		_help.set_done_helps(_milestones.completed_help)
 		for id: StringName in contracts.get_contract_ids():
 			_refresh_contract(id, contracts.get_status(id))
 		_sync_daily_meetings()
@@ -729,6 +753,30 @@ func _begin_play() -> void:
 	_team.refresh()
 	app.bind_vitals_to_hud(app.get_player_vitals(), hud)
 	hud.set_balance(economy.get_balance())
+	_mission_manager.bind({
+		"session_flow": self,
+		"player": _player,
+		"hud": hud,
+		"phone": _phone,
+		"inventory": _inventory,
+		"economy": economy,
+		"consumables": consumables,
+		"contracts": contracts,
+		"vibecoding": _vibecoding,
+		"company": company,
+		"progression": progression,
+		"clock": session.clock,
+		"attributes": attributes,
+		"milestones": _milestones,
+		"daily_meetings": daily_meetings,
+		"policies": policies,
+		"wellbeing": _wellbeing,
+		"waste_screen": _waste_screen,
+	})
+	if _new_game:
+		_mission_manager.start_new_run()
+	else:
+		_mission_manager.restore_or_bootstrap()
 	_refresh_clock()
 	if _new_game:
 		_create_character()
@@ -921,7 +969,6 @@ func _finish_story(_id: StringName) -> void:
 	match scene:
 		RunMilestones.SCENE_RESIGNATION:
 			_set_view(View.WORLD)
-			_help.show_help(&"step_01_movement_phone")
 		RunMilestones.SCENE_ASERRADOR:
 			_start_negotiation()
 
@@ -951,8 +998,7 @@ func _start_negotiation() -> void:
 	if not _begin_sawing_meeting(
 		StringName("negotiation:%s" % _meeting_contract),
 		_meeting_contract,
-		AserradorRules.CONTEXT_ACQUISITION,
-		true
+		AserradorRules.CONTEXT_ACQUISITION
 	):
 		_end_meeting()
 
@@ -960,8 +1006,7 @@ func _start_negotiation() -> void:
 func _begin_sawing_meeting(
 	meeting_id: StringName,
 	contract_id: StringName,
-	context: StringName,
-	show_first_help: bool = false
+	context: StringName
 ) -> bool:
 	if not aserrador_meeting.start(meeting_id, contract_id, context, session.clock.get_day()):
 		push_warning("SessionFlow: could not start meeting '%s' for '%s'" % [meeting_id, contract_id])
@@ -975,9 +1020,10 @@ func _begin_sawing_meeting(
 		aserrador_meeting.get_seconds_per_phrase() + attributes.get_phrase_bonus_seconds()
 	)
 	_active_meeting_mode = context
+	_last_meeting_context = context
+	_last_meeting_result = &""
 	_sawing = SAWING.instantiate() as Control
 	app.presentation_mount.add_child(_sawing)
-	app.presentation_mount.move_child(_sawing, _help.get_index())
 	_sawing.reduce_motion = _preferences.read(&"reduce_motion")
 	_audio.bind_sawing(_sawing)
 	_sawing.word_resolved.connect(_on_sawing_word_resolved)
@@ -986,8 +1032,6 @@ func _begin_sawing_meeting(
 	_set_view(View.MEETING)
 	var sawing_context := &"daily" if context == AserradorRules.CONTEXT_DAILY else &"project_meeting"
 	_sawing.start_meeting(meeting_id, sawing_context, lines, aserrador_meeting.get_phrase_count(), seconds)
-	if show_first_help:
-		_help.show_help(NEGOTIATION_HELP)
 	return true
 
 
@@ -1001,6 +1045,8 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	var mode := _active_meeting_mode
 	var scope_req_id := _active_scope_request_id
 	var result := aserrador_meeting.close()
+	_last_meeting_context = mode
+	_last_meeting_result = result
 	if result in [AserradorRules.RESULT_PERFECT, AserradorRules.RESULT_PARTIAL]:
 		attributes.register_meeting_won()
 	if result == AserradorRules.RESULT_PERFECT:
@@ -1008,19 +1054,19 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	elif result == AserradorRules.RESULT_FAILED:
 		_shift_bar(&"stress", EVENTS_CONFIG.meeting_failed_stress_delta)
 	if mode == AserradorRules.CONTEXT_ACQUISITION:
-		_help.complete_help(NEGOTIATION_HELP)
 		_milestones.mark_scene(RunMilestones.SCENE_FIRST_NEGOTIATION)
 	elif mode == AserradorRules.CONTEXT_SCOPE_CHANGE and scope_req_id != &"":
 		scope_changes.resolve_negotiation(scope_req_id, result != AserradorRules.RESULT_FAILED)
 	_end_meeting()
 
 
-## A negotiation the player leaves is not resolved: S05 and its help wait for the
-## next acceptance. S04 stays seen.
+## A negotiation the player leaves is not resolved: S05 waits for the next
+## acceptance. S04 stays seen.
 func _cancel_negotiation(_meeting_id: StringName, _reason: StringName) -> void:
 	if is_instance_valid(_sawing):
 		var mode := _active_meeting_mode
 		var scope_req_id := _active_scope_request_id
+		_last_meeting_result = &""
 		aserrador_meeting.cancel()
 		if mode == AserradorRules.CONTEXT_SCOPE_CHANGE and scope_req_id != &"":
 			scope_changes.resolve_negotiation(scope_req_id, false)
@@ -1037,6 +1083,21 @@ func _end_meeting() -> void:
 	_active_meeting_mode = &""
 	_active_scope_request_id = &""
 	_set_view(View.WORLD)
+
+
+## Context and result of the last meeting that finished. Empty result means the
+## meeting was cancelled or never reached its end. Read by the mission manager.
+func get_last_meeting_context() -> StringName:
+	return _last_meeting_context
+
+
+func get_last_meeting_result() -> StringName:
+	return _last_meeting_result
+
+
+## Mission-chain manager of this run (tests and future composition points).
+func get_mission_manager() -> MissionManager:
+	return _mission_manager
 
 
 func _play_ending() -> void:
@@ -1250,8 +1311,9 @@ func _apply_preferences() -> void:
 	_waste_screen.reduce_motion = reduced
 	if is_instance_valid(_hallucinations):
 		_hallucinations.set_reduce_motion(reduced)
-	_help.set_reduce_motion(reduced)
-	_help.set_ui_scale(scale)
+	if is_instance_valid(_mission_tracker):
+		_mission_tracker.set_reduce_motion(reduced)
+		_mission_tracker.set_ui_scale(scale)
 	_apply_camera_preferences()
 	_apply_graphics_preferences()
 
@@ -1399,7 +1461,6 @@ func _set_view(view: View) -> void:
 			_tv_camera_active = false
 			if is_instance_valid(_tv_surface):
 				_tv_surface.material_override = _tv_off
-	_help.hide_help()
 	_title.visible = view == View.TITLE
 	_pause.visible = view == View.PAUSE
 	_phone.visible = view == View.PHONE
@@ -1434,6 +1495,17 @@ func _set_view(view: View) -> void:
 			_viewmodel.equip(&"hands")
 			_viewmodel.hide()
 	session.clock.set_process(hud.visible or view in [View.PHONE, View.WASTE_STATION])
+	_sync_mission_tracker_visibility()
+	view_changed.emit(view)
+
+
+## The tracker lives only over the world. It also steps aside for the employee
+## panel, which uses the same top-right corner, and for the debug console.
+func _sync_mission_tracker_visibility() -> void:
+	if not is_instance_valid(_mission_tracker):
+		return
+	var console_open := is_instance_valid(_debug_console) and _debug_console.is_open()
+	_mission_tracker.set_blocked(_view != View.WORLD or hud.is_employee_panel_open() or console_open)
 
 
 ## Pause → Título (concept B, 7/12): back to the title without saving; the day is
@@ -1472,11 +1544,6 @@ func _open_phone() -> void:
 		_physical_phone_mesh = _viewmodel.show_phone_ui(_physical_phone_item, _phone_viewport.get_texture())
 		_viewmodel.get_display_camera().fov = 40.0
 		return
-	_help.complete_help(&"step_01_movement_phone")
-	if not contracts.get_ids_with_status(ContractsState.STATUS_READY).is_empty():
-		_help.show_help(&"step_04_complete_deliver")
-	else:
-		_help.show_help(&"step_02_linkedout_crews")
 
 
 func _on_phone_raised() -> void:
@@ -1497,7 +1564,6 @@ func _on_phone_flashlight_requested(on: bool) -> void:
 func _submit_profile() -> void:
 	_milestones.profile_submitted = true
 	_phone.set_linkedout_profile_sent(true)
-	_help.complete_help(&"step_02_linkedout_crews")
 	_complete_profile_scene()
 
 
@@ -1513,8 +1579,6 @@ func _close_overlay() -> void:
 	if _view not in [View.PHONE, View.SHOP, View.WASTE_STATION]:
 		return
 	_set_view(View.WORLD)
-	if attributes.get_delivered_contracts() > 0:
-		_help.show_help(&"step_06_sleep_days")
 
 
 func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
@@ -2070,7 +2134,6 @@ func _begin_sleep(target: Node = null) -> void:
 	_player.lie_on_bed(sleep_pose, sleep_eye)
 	if is_instance_valid(_viewmodel):
 		_viewmodel.hide()
-	_help.complete_help(&"step_06_sleep_days")
 	var clock := session.clock
 	var sleep_hour := clock.get_hour_float()
 	_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
@@ -2807,14 +2870,9 @@ func _open_office(stage: StringName) -> void:
 			return
 		if stage == CompanyProgression.STAGE_STARTUP and not _milestones.has_scene(RunMilestones.SCENE_STARTUP):
 			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
-			_help.show_help(&"step_08_startup_hiring")
 		_configure_stage()
 	_sync_doors()
 	_refresh_office_layout()
-
-
-func _on_employee_assigned(_employee_id: StringName, _project_id: StringName) -> void:
-	_help.complete_help(&"step_08_startup_hiring")
 
 
 func _mount_physical_offices() -> void:
@@ -3394,8 +3452,6 @@ func _on_contract_conditions_changed(id: StringName) -> void:
 
 func _on_delivered(id: StringName, amount: int) -> void:
 	attributes.register_delivery()
-	_help.complete_help(&"step_04_complete_deliver")
-	_help.show_help(&"step_05_bars_shop_rest")
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount))
 
@@ -3432,7 +3488,6 @@ func _open_computer(unit := 0) -> void:
 		_sync_computer_zone()
 		_refresh_computer()
 		_computer.set_session_active(true)
-		_help.show_help(&"step_03_contract_laptop")
 
 
 func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:
@@ -3473,7 +3528,6 @@ func _on_work_finished(reason: StringName) -> void:
 	var message := ""
 	if reason == VibecodingSession.REASON_COMPLETED:
 		message = "Proyecto listo: entrégalo desde el celular"
-		_help.complete_help(&"step_03_contract_laptop")
 	_computer.set_session_active(false, message)
 
 

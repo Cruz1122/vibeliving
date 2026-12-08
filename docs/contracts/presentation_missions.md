@@ -1,0 +1,74 @@
+# Module contract: presentation_missions
+
+- Status: **proposed**
+- Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/missions/`**
+- Composition: **R1 (`@Cruz1122`) — `SessionFlow` mounts the tracker and injects the manager and the model library**
+- Data: **R5 (`@altamayo02`) — `game/content/missions/mission_chain.tres`; schemas in `game/core/schemas/missions/`**
+- Known consumers: `SessionFlow`, `MissionManager`
+
+## Single responsibility
+
+`MissionTracker` shows **one active mission** at the top-right, under the balance,
+with its title and tasks. It has no panel, background or input: `mouse_filter`
+is `IGNORE` on the whole tree, it never pauses, grabs focus or consumes an
+event. `MissionManager` owns the state and translates session signals/facts
+into mission progress; the view only paints what it receives.
+
+## Scene
+
+| Item | Value |
+|---|---|
+| Public scene | `res://game/presentation/missions/mission_tracker.tscn` |
+| Root | `CanvasLayer` (`layer = 2`) with a full-rect `Control` named `Root` |
+| Placement | top-right, `offset_right = -24`, `offset_top = 104` at UI scale 1 |
+| Hidden | outside `View.WORLD`, with the employee panel open or the debug console open |
+
+## Public API (root node)
+
+| Method | Description |
+|---|---|
+| `bind(manager: MissionManager)` | Connects `mission_started`, `task_changed`, `mission_finished`, `chain_finished`. Safe before/after `_ready`. |
+| `set_model_library(library: Dictionary)` | `StringName → PackedScene/Mesh`; injected by R1 because presentation cannot load `world/` or `content/`. |
+| `set_ui_scale(scale: float)` | 0.6–1.25, same range as the HUD. Rebuilds fonts and offsets. |
+| `set_reduce_motion(enabled: bool)` | No fades, slide or model spin. |
+| `set_blocked(blocked: bool)` | Hides/shows the whole list without touching the manager. |
+| `layout_for_size(size: Vector2)` | Test hook that lays out for a fixed viewport (headless `root.size` is unreliable). |
+| `get_title_text()`, `get_count_text()`, `get_task_row(id)`, `get_task_rows()`, `get_model_preview()`, `get_layout_rect()` | Read-only state for tests. |
+
+## Data
+
+`MissionChainData` holds `missions: Array[MissionData]`. Each mission has an
+`id`, a title, an optional `model_id` and `tasks: Array[MissionTaskData]`.
+
+A task has:
+- `id`, `text` (Spanish copy, no key names);
+- `key_actions: Array[StringName]`, resolved against the **real InputMap** at
+  draw time (remapping the key changes the keycap);
+- `fact` (`event:<name>` or `state:<name>`), `target`, optional `unit`;
+- optional `model_id` that overrides the mission model while it is active.
+
+`event:*` counters live in `MissionState`; `state:*` facts are read from the
+session by `MissionManager` (phone/inventory/computer views, app id, focused
+shop product, owned/placed items, day, stage, staff, tools, policy, ending...).
+
+## Progress and save
+
+- The tracker keeps all tasks of the active mission and removes each one after
+  a green check and a short fade. It shows the next mission with a fade/slide.
+- A mission stays visible for at least `MissionState.MIN_VISIBLE_SECONDS`
+  (0.8 s), so an already-satisfied mission does not flash by.
+- Progress is stored in the run's existing `milestones` section as the optional
+  key `mission_state` (`active_mission`, `completed_missions`, `task_progress`,
+  `counters`). **No new SaveService section is registered**, so older saves keep
+  loading and no `SAVE_VERSION` bump is needed.
+- Older saves without `mission_state` bootstrap to a mission derived from the
+  stage/delivery/profile, with the earlier missions marked done.
+
+## Tests
+
+```bash
+godot --headless --path . -s res://game/content/missions/tests/test_mission_chain.gd
+godot --headless --path . -s res://game/app/missions/tests/test_mission_state.gd
+godot --headless --path . -s res://game/presentation/missions/tests/test_mission_tracker.gd
+godot --headless --path . -s res://tests/integration/test_mission_flow.gd
+```
