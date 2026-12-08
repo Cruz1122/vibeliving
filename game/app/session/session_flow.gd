@@ -2248,7 +2248,8 @@ func _refresh_quick_inventory() -> void:
 	var slots: Array[StringName] = hud.get_quick_slot_ids()
 	var items := _inventory.quick_items()
 	for index in slots.size():
-		var product := items[index]
+		# The HUD can show more slots than the inventory holds; extra slots are empty.
+		var product: StringName = items[index] if index < items.size() else &""
 		var count := _inventory.available_units(product).size()
 		var show_count := true
 		var icon := HudIcon.Kind.FURNITURE
@@ -2475,7 +2476,8 @@ func _product_item(product: StringName) -> StringName:
 func _selected_quick_product() -> StringName:
 	var slots: Array[StringName] = hud.get_quick_slot_ids()
 	var index := slots.find(hud.get_selected_quick_slot())
-	return _inventory.quick_items()[index] if index >= 0 else &""
+	var items := _inventory.quick_items()
+	return items[index] if index >= 0 and index < items.size() else &""
 
 
 func _sync_quick_viewmodel() -> void:
