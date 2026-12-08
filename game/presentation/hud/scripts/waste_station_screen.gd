@@ -114,6 +114,7 @@ func _ready() -> void:
 	if not is_instance_valid(_tv_catalog):
 		_open_menu(_cartridges.selected)
 	_refresh()
+	_play_boot()
 
 
 # --- Public API -------------------------------------------------------------------
@@ -956,3 +957,15 @@ func _build_loot() -> void:
 func _sync_loot() -> void:
 	if is_instance_valid(_loot):
 		_loot.visible = false
+
+
+## Console boot chime, played once when the station screen opens.
+func _play_boot() -> void:
+	var boot := AudioStreamPlayer.new()
+	boot.name = "BootSound"
+	boot.stream = preload("res://game/presentation/hud/arcade/sounds/ws_boot.wav")
+	boot.volume_db = -8.0
+	boot.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
+	add_child(boot)
+	if is_inside_tree():
+		boot.play()

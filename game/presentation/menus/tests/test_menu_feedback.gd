@@ -190,7 +190,7 @@ func _test_palette() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	var value: Label = options.get_node("%VolumeGrid").get_node("MasterValue")
 	_check(value.get_theme_color(&"font_color") == Palette.TEXT and value.get_theme_constant(&"outline_size") == 0, "option values are plain text, no yellow, no outline")
-	_check((options.get_node("Center/Panel/Margin/Stack/Divider") as ColorRect).color == Palette.PANEL_BORDER, "the divider uses PANEL_BORDER")
+	_check(is_zero_approx((options.get_node("Center/Panel/Margin/Stack/Divider") as ColorRect).color.a) and is_zero_approx(options.get_node("%Panel").self_modulate.a), "options are translucent like the pause: no panel, no divider")
 	options.free()
 	var pause: Control = await _spawn(PAUSE_PATH)
 	var warning: Label = pause.get_node("%QuitWarning")

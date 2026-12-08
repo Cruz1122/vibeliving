@@ -7,7 +7,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
-const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
+const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin", &"slot_5"]
 const CONSUMABLE_IDS: Array[StringName] = [&"papas", &"speedmin"]
 ## El Aserrador covers the bottom 26.7 % of the screen during meetings.
 const SAWING_STRIP_RATIO: float = 0.267
@@ -141,14 +141,14 @@ func _test_lock_notice() -> void:
 
 func _test_quick_slots() -> void:
 	var hud: Control = await _make_hud()
-	_check(hud.get_quick_slot_ids() == SLOT_IDS, "four quick slots in order")
+	_check(hud.get_quick_slot_ids() == SLOT_IDS, "five quick slots in order (the fifth starts empty)")
 	_check(hud.get_selected_quick_slot() == &"", "nothing is selected until it is received")
 	var names: Array[String] = []
 	for slot_id in SLOT_IDS:
 		var slot: Node = _slot(hud, slot_id)
 		names.append(slot.get_name_text())
 		_check(slot.get_number_text() == str(SLOT_IDS.find(slot_id) + 1), "%s shows its key" % slot_id)
-	_check(names == ["Celular", "Vaper", "Papas", "Speedmin"], "slots show their names")
+	_check(names == ["Celular", "Vaper", "Papas", "Speedmin", ""], "slots show their names (the fifth is empty until it gets an item)")
 
 	for i in CONSUMABLE_IDS.size():
 		hud.set_quick_slot_count(CONSUMABLE_IDS[i], i + 3)
@@ -197,9 +197,9 @@ func _test_quick_input() -> void:
 		_press_key(KEY_1 + i)
 		_check(hud.get_selected_quick_slot() == SLOT_IDS[i], "key %d selects %s" % [i + 1, SLOT_IDS[i]])
 	_check(requests == SLOT_IDS, "one request per key")
-	_press_key(KEY_5)
-	_check(requests.size() == SLOT_IDS.size(), "key 5 has no slot")
 	_press_key(KEY_6)
+	_check(requests.size() == SLOT_IDS.size(), "key 6 has no slot")
+	_press_key(KEY_7)
 	_press_key(KEY_0)
 	_check(requests.size() == SLOT_IDS.size(), "other keys do nothing")
 	_press_key(KEY_1, true)
@@ -214,7 +214,7 @@ func _test_quick_input() -> void:
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
 	_check(hud.get_selected_quick_slot() == &"phone", "wheel up goes back")
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
-	_check(hud.get_selected_quick_slot() == &"speedmin", "the wheel wraps to the last slot")
+	_check(hud.get_selected_quick_slot() == &"slot_5", "the wheel wraps to the last slot")
 	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(hud.get_selected_quick_slot() == &"phone", "the wheel wraps to the first slot")
 	hud.get_node("QuickAccess/Input").wheel_wraps = false
@@ -230,7 +230,7 @@ func _test_quick_input() -> void:
 	_check(hud.get_selected_quick_slot() == &"phone", "with no selection, wheel down starts at the first slot")
 	hud.set_selected_quick_slot(&"")
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
-	_check(hud.get_selected_quick_slot() == &"speedmin", "with no selection, wheel up starts at the last slot")
+	_check(hud.get_selected_quick_slot() == &"slot_5", "with no selection, wheel up starts at the last slot")
 	hud.free()
 
 
@@ -378,6 +378,8 @@ func _test_playground() -> void:
 	_check(hud.get_day() == 2 and time.text == "08:00" and not hud.is_lock_notice_visible(), "sleeping starts the next day")
 	_press_key(KEY_4)
 	_check(hud.get_selected_quick_slot() == &"speedmin", "key 4 selects through the stub")
+	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_check(hud.get_selected_quick_slot() == &"slot_5", "the wheel reaches the fifth slot through the stub")
 	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(hud.get_selected_quick_slot() == &"phone", "the wheel wraps through the stub")
 	var before: int = hud.get_quick_slot_count(&"papas")
