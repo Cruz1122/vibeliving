@@ -225,8 +225,12 @@ func use_live_room(world: World3D, stand: Transform3D, props: Array[Node3D] = []
 		cull_mask: int = 0xFFFFF) -> void:
 	_restore_hidden_props()
 	var viewport := %PreviewViewport as SubViewport
+	# Godot 4.7 frees the studio world before removing the viewport's visibility
+	# mask from its scenario ("scenario is null"); hold it for the switch.
+	var studio_world := viewport.find_world_3d()
 	viewport.own_world_3d = false
 	viewport.world_3d = world
+	studio_world = null
 	for studio: String in ["WorldEnvironment", "Sun", "Rim"]:
 		var node := viewport.get_node_or_null(studio)
 		if node != null:
