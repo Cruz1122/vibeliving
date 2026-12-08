@@ -105,7 +105,9 @@ static func describe(event: InputEvent) -> String:
 		var key: InputEventKey = event
 		var code: Key = key.keycode
 		if code == KEY_NONE:
-			code = DisplayServer.keyboard_get_keycode_from_physical(key.physical_keycode)
+			# The headless display server cannot map layouts; show the US-layout name there.
+			code = key.physical_keycode if DisplayServer.get_name() == "headless" \
+				else DisplayServer.keyboard_get_keycode_from_physical(key.physical_keycode)
 		return OS.get_keycode_string(code) if code != KEY_NONE else "?"
 	if event is InputEventMouseButton:
 		return MOUSE_BUTTONS.get((event as InputEventMouseButton).button_index, "Ratón")
