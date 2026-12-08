@@ -505,7 +505,6 @@ static func _paint(color: Color) -> StandardMaterial3D:
 		return _paints[key] as StandardMaterial3D
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_paints[key] = material
 	return material
