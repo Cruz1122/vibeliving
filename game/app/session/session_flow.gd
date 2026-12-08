@@ -1,5 +1,6 @@
 extends Node
 
+const InputBindings = preload("res://game/core/settings/input_bindings.gd")
 const TeamBinding = preload("res://game/app/session/team_binding.gd")
 const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 const SessionContent = preload("res://game/app/session/session_content.gd")
@@ -95,6 +96,8 @@ var _new_game := true
 var _ending_complete := false
 var _last_clock_minute := -1
 var _preferences := PlayerPreferences.new()
+## Player key and gamepad bindings (Opciones > Controles), saved apart (7/12).
+var _input_bindings := InputBindings.new()
 var _milestones := RunMilestones.new()
 var _current_project: StringName
 var _title: Control
@@ -139,6 +142,8 @@ var _tv_camera_active := false
 var _physical_phone_item := &"phone_tier1"
 ## Vaper tier the player picked by pressing its slot again (0: the best one owned).
 var _vaper_tier := 0
+## use_item (F or R2) is held; a trigger repeats motion events while pressed.
+var _use_held := false
 ## Models the quick access slots spin (R3 world models), by viewmodel item id.
 const SLOT_MODELS := {
 	&"phone_tier1": preload("res://game/world/environment/playtest_assets/phone_tier1.glb"),
@@ -249,6 +254,10 @@ func _ready() -> void:
 			options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
 			options.shadow_distance_change_requested.connect(_save_graphics_preference.bind(&"shadow_distance"))
 			options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
+			options.input_binding_change_requested.connect(_on_input_binding_change)
+			options.input_bindings_reset_requested.connect(_on_input_bindings_reset)
+	_input_bindings.load_saved()
+	_refresh_input_bindings()
 
 	if physical_displays:
 		_phone_viewport = _device_viewport(Vector2i(480, 960))
@@ -324,6 +333,24 @@ func _mount(scene: PackedScene) -> Control:
 
 ## The OptionsMenu each menu scene embeds. The title and the pause only forward the
 ## pre-existing options signals; the graphics intents come straight from here.
+func _on_input_binding_change(action: StringName, event: InputEvent) -> void:
+	_input_bindings.set_binding(action, event)
+	_refresh_input_bindings()
+
+
+func _on_input_bindings_reset() -> void:
+	_input_bindings.reset()
+	_refresh_input_bindings()
+
+
+## Sends the current bindings to both options screens (title and pause).
+func _refresh_input_bindings() -> void:
+	for menu: Control in [_title, _pause]:
+		var options := _embedded_options(menu)
+		if options != null:
+			options.set_input_bindings(InputBindings.get_labels(), _input_bindings.get_bindings())
+
+
 func _embedded_options(menu: Control) -> Control:
 	return menu.find_child("OptionsMenu", true, false) as Control
 
@@ -361,8 +388,17 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_0, KEY_KP_0]:
+	if _view == View.WORLD and event.is_action_pressed(&"hands_free") and not event.is_echo():
 		_on_quick_slot(&"")
+		get_viewport().set_input_as_handled()
+		return
+	if _view == View.WORLD and (event.is_action_pressed(&"quick_next") or event.is_action_pressed(&"quick_prev")) and not event.is_echo():
+		_step_quick_slot(1 if event.is_action_pressed(&"quick_next") else -1)
+		get_viewport().set_input_as_handled()
+		return
+	if _view == View.WORLD and event.is_action_pressed(&"quick_variant") and not event.is_echo():
+		if hud.get_selected_quick_slot() == &"vaper":
+			_on_quick_slot(&"vaper")  # same as pressing 2 again: next vaper
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -379,8 +415,12 @@ func _input(event: InputEvent) -> void:
 			assign_waste_display(target.get_parent() as MeshInstance3D)
 			get_viewport().set_input_as_handled()
 			return
-	if _view == View.WORLD and event is InputEventKey and event.physical_keycode == KEY_F and not event.echo and is_instance_valid(_viewmodel):
-		_use_selected_item(event.pressed)
+	if _view == View.WORLD and event.is_action(&"use_item") and not event.is_echo() and is_instance_valid(_viewmodel):
+		# F or R2: a trigger sends many motion events, so act only when held changes.
+		var held := event.get_action_strength(&"use_item") > 0.5
+		if held != _use_held:
+			_use_held = held
+			_use_selected_item(held)
 		get_viewport().set_input_as_handled()
 		return
 	if _view == View.WORLD and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -1258,6 +1298,14 @@ func _current_vaper_tier() -> int:
 	if tiers.is_empty():
 		return 0
 	return _vaper_tier if tiers.has(_vaper_tier) else tiers.back()
+
+
+## L1/R1 on a gamepad: the previous or next quick slot, wrapping around.
+func _step_quick_slot(step: int) -> void:
+	var ids: Array[StringName] = hud.get_quick_slot_ids()
+	var current := ids.find(hud.get_selected_quick_slot())
+	var next := (0 if step > 0 else ids.size() - 1) if current < 0 else posmod(current + step, ids.size())
+	_on_quick_slot(ids[next])
 
 
 func _cycle_vaper() -> void:
