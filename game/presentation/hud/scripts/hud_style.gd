@@ -156,6 +156,11 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 1.0, 0.01) var sleep_tint_edge_alpha: float = 0.55
 ## How far the eyelids close at 100 % (0 = never, 1 = fully closed).
 @export_range(0.0, 1.0, 0.01) var sleep_eyelid_max: float = 0.85
+## Seconds of extreme sleep (from sleep_extreme_start) until the eyelids are almost
+## shut; then the HUD emits dozed_off. # PROVISIONAL (team: how long until you fall asleep)
+@export var sleep_doze_seconds: float = 45.0
+## How far the eyelids end up at the end of the doze (1 = fully closed).
+@export_range(0.0, 1.0, 0.01) var sleep_doze_eyelid: float = 0.97
 ## Seconds of one slow "falling asleep" eyelid cycle.
 @export_range(0.5, 20.0, 0.1) var sleep_blink_period: float = 4.0
 ## How fast the sleep effect fades in or out (strength per second).

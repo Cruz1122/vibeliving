@@ -14,6 +14,8 @@ uniform float eyelid : hint_range(0.0, 1.0) = 0.0;
 uniform float band_top : hint_range(0.0, 1.0) = 0.72;
 uniform float band_bottom : hint_range(0.0, 1.0) = 0.94;
 uniform float band_max_alpha : hint_range(0.0, 1.0) = 0.45;
+// 1 while the vibecoding timing bar is on screen (computer open); 0 elsewhere.
+uniform float band_active : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	vec2 p = (UV - 0.5) * vec2(1.78, 1.0);
@@ -23,12 +25,13 @@ void fragment() {
 	// Distance from the horizontal center line, bent so lids look curved.
 	float d = abs(UV.y - 0.5) * 2.0 + pow(UV.x - 0.5, 2.0) * 0.6;
 	float lid = smoothstep(1.0 - eyelid - 0.1, 1.0 - eyelid + 0.02, d) * step(0.001, eyelid);
-	// The lower eyelid only lives below the timing bar band.
+	// While the timing bar is on screen the lower eyelid only lives below its band;
+	// elsewhere both lids close toward the middle of the screen (fix 7/12).
 	float below_band = smoothstep(band_bottom, band_bottom + 0.03, UV.y);
-	lid *= mix(1.0, below_band, step(0.5, UV.y));
+	lid *= mix(1.0, mix(1.0, below_band, band_active), step(0.5, UV.y));
 
 	vec3 rgb = mix(tint_color.rgb, vec3(0.01, 0.02, 0.08), lid);
 	float a = clamp(max(alpha, lid), 0.0, 1.0);
-	float band = smoothstep(band_top - 0.03, band_top, UV.y) * (1.0 - below_band);
+	float band = band_active * smoothstep(band_top - 0.03, band_top, UV.y) * (1.0 - below_band);
 	COLOR = vec4(rgb, mix(a, min(a, band_max_alpha), band));
 }

@@ -19,6 +19,8 @@ uniform float wave_glow = 0.8;
 uniform float band_top : hint_range(0.0, 1.0) = 0.72;
 uniform float band_bottom : hint_range(0.0, 1.0) = 0.94;
 uniform float band_max_alpha : hint_range(0.0, 1.0) = 0.45;
+// 1 while the vibecoding timing bar is on screen (computer open); 0 elsewhere.
+uniform float band_active : hint_range(0.0, 1.0) = 0.0;
 
 float perimeter_coord(vec2 uv) {
 	float w = 1.78;
@@ -46,7 +48,7 @@ void fragment() {
 	vec2 p = (UV - 0.5) * vec2(1.78, 1.0);
 	float r = length(p);
 	float edge = smoothstep(0.45, 1.05, r);
-	float band = smoothstep(band_top - 0.03, band_top, UV.y) * (1.0 - smoothstep(band_bottom, band_bottom + 0.03, UV.y));
+	float band = band_active * smoothstep(band_top - 0.03, band_top, UV.y) * (1.0 - smoothstep(band_bottom, band_bottom + 0.03, UV.y));
 
 	float angle = atan(p.y, p.x) / 6.2832 + 0.5;
 	float flow = angle + anim_time * aura_speed + sin(r * 6.0 - anim_time * 0.8) * 0.06;

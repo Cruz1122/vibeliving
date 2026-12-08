@@ -19,6 +19,9 @@ extends Control
 ## The player asked for another quick access slot (wheel or keys 1-5). The HUD does not
 ## select it: the composition answers with [method set_selected_quick_slot].
 signal quick_slot_select_requested(slot_id: StringName)
+## Extreme sleep lasted style.sleep_doze_seconds: the eyelids are almost shut. What
+## happens then (falling asleep) is up to gameplay; the HUD only reports it.
+signal dozed_off()
 ## Employee panel (#189, EMP-007): the player chose a project for the employee (`&""` =
 ## none). The panel waits ("Enviando…") until [method show_employee_panel] arrives again.
 signal employee_assign_requested(employee_id: StringName, project_id: StringName)
@@ -33,6 +36,7 @@ const StatusRow = preload("res://game/presentation/hud/scripts/hud_status.gd")
 const BalancePill = preload("res://game/presentation/hud/scripts/hud_balance.gd")
 const LockNotice = preload("res://game/presentation/hud/scripts/hud_lock_notice.gd")
 const QuickAccess = preload("res://game/presentation/hud/scripts/hud_quick_access.gd")
+const ItemWheel = preload("res://game/presentation/hud/scripts/hud_item_wheel.gd")
 const EventNotice = preload("res://game/presentation/hud/scripts/hud_event_notice.gd")
 const EventChips = preload("res://game/presentation/hud/scripts/hud_event_chips.gd")
 const EmployeePanel = preload("res://game/presentation/hud/scripts/hud_employee_panel.gd")
@@ -108,6 +112,11 @@ var _reticle_focus_text: String = ""
 }
 
 
+var _item_wheel: Control
+var _doze: float = 0.0
+var _band_active: bool = false
+
+
 func _init() -> void:
 	for bar_id in BAR_IDS:
 		_values[bar_id] = 0.0
@@ -122,6 +131,9 @@ func _ready() -> void:
 	resized.connect(_place_sparkles)
 	_place_sparkles()
 	_quick().select_requested.connect(quick_slot_select_requested.emit)
+	_item_wheel = ItemWheel.new()
+	_item_wheel.name = "ItemWheel"
+	add_child(_item_wheel)
 	_employee_panel().assign_pressed.connect(employee_assign_requested.emit)
 	_employee_panel().fire_pressed.connect(employee_fire_requested.emit)
 	_employee_panel().closed.connect(employee_panel_closed.emit)
@@ -418,6 +430,47 @@ func get_quick_slot_color(slot_id: StringName) -> Color:
 
 
 ## True while [param slot_id] shows a 3D model instead of its icon.
+## The vibecoding timing bar is on screen (computer open): the overlays keep its band
+## readable. Elsewhere they do not (the sleep eyelids close to the middle).
+func set_timing_band_active(active: bool) -> void:
+	_band_active = active
+	for overlay: ColorRect in [_stress_tint, _sleep_tint, _dopamine_aura]:
+		if overlay != null:
+			(overlay.material as ShaderMaterial).set_shader_parameter(&"band_active", 1.0 if active else 0.0)
+
+
+## Doze progress at extreme sleep, 0-1 (tests).
+func get_doze_progress() -> float:
+	return _doze
+
+
+## Opens the item wheel for [param slot_id] (user, 7/12): a ring with every variant
+## the player owns. [param options]: dictionaries with id, label and model (Mesh or
+## PackedScene, or null). [param current] starts selected. Display only: the composer
+## feeds [method point_item_wheel] and reads [method close_item_wheel].
+func open_item_wheel(slot_id: StringName, options: Array, current: StringName) -> void:
+	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
+	_item_wheel.open(options, current, slot.icon_kind if slot != null else 0)
+
+
+## Points the wheel from its centre: [param direction] with length 0-1.
+func point_item_wheel(direction: Vector2) -> void:
+	_item_wheel.point(direction)
+
+
+## Closes the wheel and returns the id pointed at (&"" if it was closed).
+func close_item_wheel() -> StringName:
+	return _item_wheel.close() if _item_wheel.is_open() else &""
+
+
+func is_item_wheel_open() -> bool:
+	return _item_wheel != null and _item_wheel.is_open()
+
+
+func get_item_wheel_hovered() -> StringName:
+	return _item_wheel.get_hovered_id() if is_item_wheel_open() else &""
+
+
 ## Model spinning in [param slot_id], or null (icon shown, or unknown id).
 func get_slot_preview(slot_id: StringName) -> Resource:
 	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
@@ -810,6 +863,17 @@ func _process_sleep(delta: float) -> void:
 		var swing: float = 0.45 * (1.0 - 0.5 * _sleep_extreme)
 		var droop: float = 1.0 - swing + swing * sin(_blink_phase * TAU)
 		eyelid = style.sleep_eyelid_max * _sleep_strength * _sleep_strength * droop
+	# Dozing off: at extreme sleep the lids close a bit more every second until they are
+	# almost shut after style.sleep_doze_seconds; then dozed_off fires once.
+	if value >= style.sleep_extreme_start:
+		var was_done: bool = _doze >= 1.0
+		_doze = minf(_doze + delta / maxf(style.sleep_doze_seconds, 0.01), 1.0)
+		if _doze >= 1.0 and not was_done:
+			dozed_off.emit()
+	else:
+		_doze = move_toward(_doze, 0.0, delta * 0.5)
+	if not style.reduce_motion:
+		eyelid = maxf(eyelid, style.sleep_doze_eyelid * smoothstep(0.0, 1.0, _doze))
 	var material := _sleep_tint.material as ShaderMaterial
 	material.set_shader_parameter(&"strength", _sleep_strength)
 	material.set_shader_parameter(&"eyelid", eyelid)
@@ -882,6 +946,7 @@ func _apply_style() -> void:
 		overlay_material.set_shader_parameter(&"band_top", style.timing_band_top)
 		overlay_material.set_shader_parameter(&"band_bottom", style.timing_band_bottom)
 		overlay_material.set_shader_parameter(&"band_max_alpha", style.timing_band_max_alpha)
+		overlay_material.set_shader_parameter(&"band_active", 1.0 if _band_active else 0.0)
 	_sparkles.amount = style.rumination_sparkle_amount
 	_sparkles.lifetime = style.rumination_sparkle_lifetime
 	_sparkles.self_modulate.a = style.rumination_sparkle_alpha
