@@ -269,6 +269,7 @@ func reset_title() -> void:
 	_room.push = 0.0
 	_close_confirm()
 	_options.hide()
+	_center.show()
 	show()
 	_focus_default.call_deferred()
 	if not reduce_motion:
@@ -332,11 +333,13 @@ func _show_options() -> void:
 	if _exiting:
 		return
 	_lock_entries(true)
+	_center.hide()  # Only the room behind the options: the logo looked odd under them.
 	_options.show()
 
 
 func _on_options_back() -> void:
 	_options.hide()
+	_center.show()
 	_lock_entries(false)
 	_options_button.grab_focus()
 

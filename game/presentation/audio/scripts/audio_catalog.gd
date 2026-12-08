@@ -25,14 +25,25 @@ const CUES: Dictionary[StringName, Dictionary] = {
 	&"step": {"files": ["sfx/step_1.wav", "sfx/step_2.wav", "sfx/step_3.wav", "sfx/step_4.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Avatar", "label": "Paso"},
 	&"use_object": {"files": ["sfx/use_object.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Avatar", "label": "Usar objeto"},
 	&"sit": {"files": ["sfx/sit.wav"], "bus": &"SFX", "gain_db": -1.8, "group": "Avatar", "label": "Sentarse"},
+	&"stand": {"files": ["sfx/stand.wav"], "bus": &"SFX", "gain_db": -1.8, "group": "Avatar", "label": "Levantarse"},
 	&"saw_cut": {"files": ["sfx/saw_cut.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "El Aserrador", "label": "Acierto: corte"},
 	&"saw_jam": {"files": ["sfx/saw_jam.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "El Aserrador", "label": "Fallo: sierra trabada"},
 	&"saw_victory": {"files": ["sfx/saw_victory.wav"], "bus": &"SFX", "gain_db": -0.5, "group": "El Aserrador", "label": "Reunión ganada"},
 	&"saw_defeat": {"files": ["sfx/saw_defeat.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "El Aserrador", "label": "Reunión perdida"},
-	&"door": {"files": ["sfx/door.wav"], "bus": &"SFX", "gain_db": -2.5, "group": "Avatar", "label": "Puerta"},
+	&"door": {"files": ["sfx/door.wav"], "bus": &"SFX", "gain_db": -2.5, "group": "Avatar", "label": "Puerta: abrir"},
+	&"door_close": {"files": ["sfx/door_close.wav"], "bus": &"SFX", "gain_db": -2.5, "group": "Puertas", "label": "Puerta: cerrar"},
+	&"door_hotel_open": {"files": ["sfx/door_hotel_open.wav"], "bus": &"SFX", "gain_db": -2.5, "group": "Puertas", "label": "Puerta de hotel: abrir"},
+	&"door_hotel_close": {"files": ["sfx/door_hotel_close.wav"], "bus": &"SFX", "gain_db": -2.5, "group": "Puertas", "label": "Puerta de hotel: cerrar"},
+	&"door_auto_open": {"files": ["sfx/door_auto_open.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Puertas", "label": "Puerta automática: abrir"},
+	&"door_auto_close": {"files": ["sfx/door_auto_close.wav"], "bus": &"SFX", "gain_db": -5.0, "group": "Puertas", "label": "Puerta automática: cerrar"},
+	&"door_glass_open": {"files": ["sfx/door_glass_open.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "Puertas", "label": "Corrediza de vidrio: abrir"},
+	&"door_glass_close": {"files": ["sfx/door_glass_close.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "Puertas", "label": "Corrediza de vidrio: cerrar"},
+	&"window_open": {"files": ["sfx/window_open.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Puertas", "label": "Ventana: abrir"},
+	&"window_close": {"files": ["sfx/window_close.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Puertas", "label": "Ventana: cerrar"},
 }
 
 ## Groups in the order the playground shows them.
+## (The other doors, group "Puertas", stay out of the playground: the sound board lists them.)
 const GROUPS: PackedStringArray = ["Interfaz", "Apps del celular", "Vibecoding", "Avatar", "El Aserrador"]
 
 ## interaction_kind of the FPS controller (#44) -> cue. Kinds not listed play nothing.
@@ -53,18 +64,19 @@ const INTERACTION_CUES: Dictionary[StringName, StringName] = {
 const LOOPS: Dictionary[StringName, Dictionary] = {
 	&"amb_home": {"file": "ambience/amb_home.wav", "bus": &"Ambience", "gain_db": -23.2, "label": "Casa"},
 	&"amb_street": {"file": "ambience/amb_street.wav", "bus": &"Ambience", "gain_db": -24.0, "label": "Calle"},
-	&"amb_office": {"file": "ambience/amb_office.wav", "bus": &"Ambience", "gain_db": -24.5, "label": "Oficina"},
+	&"amb_office": {"file": "ambience/amb_office.wav", "bus": &"Ambience", "gain_db": -30.0, "label": "Oficina tranquila"},
+	&"amb_office_active": {"file": "ambience/amb_office_active.wav", "bus": &"Ambience", "gain_db": -22.0, "label": "Oficina activa"},
 	&"amb_keys_a": {"file": "ambience/amb_keys_a.wav", "bus": &"Ambience", "gain_db": -10.7, "label": "Teclados"},
 	&"amb_keys_b": {"file": "ambience/amb_keys_b.wav", "bus": &"Ambience", "gain_db": -10.4, "label": "Más teclados"},
 	&"amb_fan": {"file": "ambience/amb_fan.wav", "bus": &"Ambience", "gain_db": -25.6, "label": "Computadores"},
 	&"amb_corporate": {"file": "ambience/amb_corporate.wav", "bus": &"Ambience", "gain_db": -24.2, "label": "Corporativo"},
 	&"amb_shop": {"file": "ambience/amb_shop.wav", "bus": &"Ambience", "gain_db": -21.3, "label": "Local"},
 	&"amb_ending": {"file": "ambience/amb_ending.wav", "bus": &"Ambience", "gain_db": -21.2, "label": "Desenlace"},
-	&"mus_d2": {"file": "music/mus_d2.wav", "bus": &"Music", "gain_db": -8.0, "label": "Jingle de D2"},
-	&"mus_ntronix": {"file": "music/mus_ntronix.wav", "bus": &"Music", "gain_db": -8.0, "label": "Ntronix"},
+	&"mus_d2": {"file": "music/mus_d2.wav", "bus": &"Music", "gain_db": -11.0, "label": "Jingle de D2"},
+	&"mus_ntronix": {"file": "music/mus_ntronix.wav", "bus": &"Music", "gain_db": -13.0, "label": "Ntronix"},
 	&"mus_startup": {"file": "music/mus_startup.wav", "bus": &"Music", "gain_db": -12.0, "label": "Oficina Startup"},
 	&"mus_enterprise": {"file": "music/mus_enterprise.wav", "bus": &"Music", "gain_db": -12.0, "label": "Oficina Enterprise", "mood": &"bright"},
-	&"mus_ending": {"file": "music/mus_ending.wav", "bus": &"Music", "gain_db": -6.0, "label": "Cierre"},
+	&"mus_ending": {"file": "music/mus_ending.wav", "bus": &"Music", "gain_db": -8.0, "label": "Cierre"},
 }
 
 ## Places (ids: # PROVISIONAL (R1/R3: place ids of the world)). ambience: loops always on
@@ -86,7 +98,7 @@ const PLACES: Dictionary[StringName, Dictionary] = {
 const STAGES: Dictionary[StringName, Dictionary] = {
 	&"freelancer": {"label": "Freelancer", "office_music": &"", "office_ambience": []},
 	&"startup": {"label": "Startup", "office_music": &"mus_startup", "office_ambience": []},
-	&"enterprise": {"label": "Enterprise", "office_music": &"mus_enterprise", "office_ambience": [&"amb_corporate"]},
+	&"enterprise": {"label": "Enterprise", "office_music": &"mus_enterprise", "office_ambience": []},
 	&"ending": {"label": "Desenlace", "ambience": [&"amb_ending"], "music": &"mus_ending"},
 }
 
@@ -104,27 +116,8 @@ const SONGS: Array[Dictionary] = [
 ]
 
 
-## Stylized voices (#187): six syllables each, chained in a seeded random order so no
-## sequence forms a word (ASE-005). gain_db: # PROVISIONAL (R5: mix)
-const VOICES: Dictionary[StringName, Dictionary] = {
-	&"grave": {"label": "Grave", "gain_db": -6.0},
-	&"media": {"label": "Media", "gain_db": -6.0},
-	&"aguda": {"label": "Aguda", "gain_db": -7.0},
-	&"jugador": {"label": "Jugador", "gain_db": -6.0},
-}
-const SYLLABLES_PER_VOICE := 6
-## Voices characters get when nobody assigned one (by a stable hash of the name).
-const NPC_VOICES: Array[StringName] = [&"grave", &"media", &"aguda"]
 ## Name of the player in subtitles (same as El Aserrador, #180). # PROVISIONAL (R5)
 const PLAYER_SPEAKER := "Tú"
-
-
-static func voice_paths(voice: StringName) -> PackedStringArray:
-	var out := PackedStringArray()
-	if VOICES.has(voice):
-		for i in SYLLABLES_PER_VOICE:
-			out.append(ASSETS_DIR + "voices/%s_%d.wav" % [voice, i + 1])
-	return out
 
 
 static func cue_paths(cue: StringName) -> PackedStringArray:

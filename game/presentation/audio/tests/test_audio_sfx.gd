@@ -17,7 +17,8 @@ const REQUIRED_CUES: Array[StringName] = [
 	&"message_sent", &"message_received", &"linkedout_notification",
 ]
 ## Short interface sounds (AUD-003): longest SFX in seconds. # PROVISIONAL (R5)
-const MAX_SFX_SECONDS := 1.5
+## Doors that open and close, and El Aserrador's cut with its bells, need up to ~2.4 s.
+const MAX_SFX_SECONDS := 2.5
 ## Phone-app cues (parodies of the real apps' sounds) -> longest length in seconds.
 const PHONE_APP_CUES: Dictionary[StringName, float] = {
 	&"message_sent": 0.3,
@@ -289,6 +290,8 @@ func _test_playground() -> void:
 		var director: Node = playground.get_director()
 		var bounds := Rect2(Vector2.ZERO, size)
 		for cue: StringName in AudioCatalog.CUES:
+			if not AudioCatalog.GROUPS.has(AudioCatalog.CUES[cue]["group"]):
+				continue  # the extra doors live in the sound board, not the playground
 			var button: Button = playground.get_cue_button(cue)
 			_check(button != null, "playground has a button for %s" % cue)
 			if button == null:

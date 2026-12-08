@@ -97,23 +97,23 @@ func _test_pause_chrome() -> void:
 	var options: Button = pause.get_node("%OptionsButton")
 	var quit: Button = pause.get_node("%QuitButton")
 	_check(resume.has_focus(), "pause: Reanudar starts selected")
-	var controls: Button = pause.get_node("%ControlsButton")
+	var title_button: Button = pause.get_node("%TitleButton")
 	var ring: Container = pause.get_node("%Ring")
 	var center: Vector2 = ring.get_global_rect().get_center()
-	var distances: Array = [resume, options, controls, quit].map(func(b: Button) -> float: return b.get_global_rect().get_center().distance_to(center))
+	var distances: Array = [resume, options, title_button, quit].map(func(b: Button) -> float: return b.get_global_rect().get_center().distance_to(center))
 	_check(distances.min() > 100.0 and resume.get_global_rect().get_center().distance_to(options.get_global_rect().get_center()) > 200.0, "pause actions sit on a ring around the middle (concept B)")
 	# Ribbon redesign: the entries are adjacent segments of one band, no names around it
 	# and no disc; the pointed segment is lit and the middle names it.
 	_check(ring.get_band().y - ring.get_band().x > 60.0 and ring.get_segment_hot(0) > 0.9 and ring.get_segment_hot(1) < 0.1, "pause: the selected segment of the band is lit, the rest idle")
 	_check(ring.find_children("Name*", "Label", false, false).is_empty() and ring.find_children("Shape*", "", false, false).is_empty(), "pause: no names around the ring and no separate figures")
-	_check([resume, options, controls, quit].all(func(b: Button) -> bool: return is_zero_approx(b.modulate.a) and b.hit_polygon.size() > 8), "pause: the buttons draw nothing; each clicks on its whole segment")
-	var aim: Vector2 = center + Vector2.from_angle(deg_to_rad(-90.0 + 72.0 * 2)) * ring.radius.x
+	_check([resume, options, title_button, quit].all(func(b: Button) -> bool: return is_zero_approx(b.modulate.a) and b.hit_polygon.size() > 8), "pause: the buttons draw nothing; each clicks on its whole segment")
+	var aim: Vector2 = center + Vector2.from_angle(deg_to_rad(-90.0 + 90.0 * 2)) * ring.radius.x
 	var motion := InputEventMouseMotion.new()
 	motion.position = aim
 	motion.global_position = aim
 	root.push_input(motion, true)  # viewport coordinates, whatever the window size
 	await process_frame
-	_check(controls.has_focus() and ring.get_caption() == "Controles" and pause.get_node("%Ring/Detail").text.contains("teclas"), "pause: pointing a segment with the mouse swaps the name and detail in the middle")
+	_check(title_button.has_focus() and ring.get_caption() == "Título" and pause.get_node("%Ring/Detail").text.contains("progreso"), "pause: pointing a segment with the mouse swaps the name and detail in the middle")
 	var gap: float = pause.get_node("%Ring/Detail").position.y - (pause.get_node("%Ring/Caption").position.y + pause.get_node("%Ring/Caption").size.y)
 	_check(gap <= 0.0, "pause: the detail sits right under the name (tight gap)")
 	var to_screen: Transform2D = ring.get_global_transform()
@@ -121,7 +121,7 @@ func _test_pause_chrome() -> void:
 	await process_frame
 	_check(not pause.is_options_open(), "pause: a click in the hole of the ring does nothing")
 	# Far from the middle of the Opciones segment (outside its button rect), near its rim.
-	_click(to_screen * (ring.size * 0.5 + Vector2.from_angle(deg_to_rad(-90.0 + 72.0 + 25.0)) * (ring.get_band().y - 8.0)))
+	_click(to_screen * (ring.size * 0.5 + Vector2.from_angle(deg_to_rad(-90.0 + 90.0 + 25.0)) * (ring.get_band().y - 8.0)))
 	await process_frame
 	_check(pause.is_options_open(), "pause: a click anywhere on a segment presses it")
 	pause.show_main()
@@ -135,10 +135,7 @@ func _test_pause_chrome() -> void:
 	_check(options.has_focus(), "pause: down moves to Opciones")
 	_push_key(KEY_DOWN)
 	await process_frame
-	_check(controls.has_focus() and ring.get_caption() == "Controles", "pause: down moves to Controles and the middle names it")
-	for i in 1:  # Título
-		_push_key(KEY_DOWN)
-		await process_frame
+	_check(title_button.has_focus() and ring.get_caption() == "Título", "pause: down moves to Título and the middle names it")
 	_push_key(KEY_DOWN)
 	await process_frame
 	_check(quit.has_focus(), "pause: down moves to Salir")
@@ -148,7 +145,7 @@ func _test_pause_chrome() -> void:
 	_push_key(KEY_UP)
 	await process_frame
 	_check(quit.has_focus(), "pause: up goes back around to Salir")
-	for i in 3:  # Título, Controles, Opciones
+	for i in 2:  # Título, Opciones
 		_push_key(KEY_UP)
 		await process_frame
 	_check(options.has_focus(), "pause: up goes back to Opciones")
@@ -243,7 +240,7 @@ func _test_layout() -> void:
 		_check(Rect2(Vector2.ZERO, container_size).encloses(panel.get_global_rect()), "layout %s: the pause panel fits" % container_size)
 		# The ring names the pointed entry in its middle (the segment buttons draw no text).
 		var caption: Label = pause.get_node("%Ring/Caption")
-		for pause_button: Button in [pause.get_node("%ResumeButton"), pause.get_node("%OptionsButton"), pause.get_node("%ControlsButton"), pause.get_node("%TitleButton"), pause.get_node("%QuitButton")]:
+		for pause_button: Button in [pause.get_node("%ResumeButton"), pause.get_node("%OptionsButton"), pause.get_node("%TitleButton"), pause.get_node("%QuitButton")]:
 			pause_button.grab_focus()
 			await process_frame
 			var pause_text: float = caption.get_theme_font(&"font").get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.get_theme_font_size(&"font_size")).x

@@ -14,6 +14,13 @@ extends Node3D
 ## built in _ready(); _tick_* helpers never allocate nodes or arrays. The
 ## headless test audits those functions and checks pool sizes over 600 frames.
 
+const SFX_SHOOT := preload("res://game/presentation/hud/arcade/sounds/infernal/shoot.wav")
+const SFX_RELOAD := preload("res://game/presentation/hud/arcade/sounds/infernal/reload.wav")
+const SFX_USE := preload("res://game/presentation/hud/arcade/sounds/infernal/use.wav")
+const SFX_ENEMY_HIT := preload("res://game/presentation/hud/arcade/sounds/infernal/enemy_hit.wav")
+const SFX_HURT := preload("res://game/presentation/hud/arcade/sounds/infernal/hurt.wav")
+const SFX_PICKUP := preload("res://game/presentation/hud/arcade/sounds/infernal/pickup.wav")
+const SFX_CLEAR := preload("res://game/presentation/hud/arcade/sounds/infernal/clear.wav")
 const HudScript := preload("res://game/presentation/hud/arcade/waste_doom_hud.gd")
 
 const GAME_META := {
@@ -122,6 +129,7 @@ const RED := Color("ef4b3d")
 const GREEN := Color("7ee08a")
 const GOLD := Color("ffc65c")
 
+var _sound := AudioStreamPlayer.new()
 var _camera: Camera3D
 var _env := Environment.new()
 var _sun: DirectionalLight3D
@@ -214,6 +222,8 @@ var _floor_texture: ImageTexture
 
 
 func _ready() -> void:
+	_sound.volume_db = -11.0
+	add_child(_sound)
 	_build_environment()
 	_floor_texture = _make_checker_texture()
 	_level = Node3D.new()
@@ -318,6 +328,7 @@ func shoot() -> void:
 		_fire_cooldown = 0.28
 	_recoil = 1.0
 	_muzzle = 0.07
+	_play(SFX_SHOOT)
 	var origin := _player + Vector3(0, EYE_HEIGHT - 0.10, 0)
 	var pellets := 7 if _weapon == 1 else 1
 	var damage := 12.0 if _weapon == 1 else 18.0
@@ -336,6 +347,7 @@ func shoot() -> void:
 		_spawn_tracer(origin, end)
 	if any_hit:
 		_hit_marker = 0.16
+		_play(SFX_ENEMY_HIT)
 
 
 ## Interacts with a door, the secret wall or the exit. Returns true when used.
@@ -344,6 +356,7 @@ func use() -> bool:
 		return false
 	if not _secret_found and _near(SECRET_POS, 2.35):
 		_secret_found = true
+		_play(SFX_USE)
 		_set_message("Pared falsa: Auditoría interna abierta.", 3.2)
 		return true
 	for i in DOOR_COUNT:
@@ -705,6 +718,7 @@ func _grant_pickup(index: int) -> void:
 	var kind: int = PICKUP_KINDS[index]
 	_pickup_active[index] = false
 	_pickup_nodes[index].visible = false
+	_play(SFX_RELOAD if kind == 2 or kind == 3 else SFX_PICKUP)
 	match kind:
 		0:
 			_health = minf(MAX_HEALTH, _health + PICKUP_AMOUNTS[index])
@@ -729,6 +743,7 @@ func _damage_player(amount: float) -> void:
 	var absorbed := minf(_armor, amount * 0.55)
 	_armor -= absorbed
 	_health -= amount - absorbed
+	_play(SFX_HURT)
 	_damage_flash = 1.0
 	if _health <= 0.0:
 		_health = 0.0
@@ -769,6 +784,7 @@ func _win() -> void:
 		return
 	_victory = true
 	_game_over = false
+	_play(SFX_CLEAR)
 	_credits = false
 	_set_message("VICTORIA · El infierno tiene nuevo organigrama.", 99.0)
 
@@ -1642,3 +1658,9 @@ func _near(pos: Vector3, radius: float) -> bool:
 	var dz: float = _player.z - pos.z
 	return dx * dx + dz * dz <= radius * radius
 
+
+
+func _play(stream: AudioStream) -> void:
+	_sound.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
+	_sound.stream = stream
+	_sound.play()

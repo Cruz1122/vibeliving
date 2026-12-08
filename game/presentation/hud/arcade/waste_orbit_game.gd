@@ -7,10 +7,12 @@ extends Node3D
 ## puts walls with a hole between platforms. The sky and the gates are built
 ## once; step() only moves pooled nodes.
 
-const JUMP := preload("res://game/presentation/hud/arcade/sounds/arcade_jump.wav")
-const COLLECT := preload("res://game/presentation/hud/arcade/sounds/arcade_pulse.wav")
-const HIT := preload("res://game/presentation/hud/arcade/sounds/arcade_hit.wav")
-const CLEAR := preload("res://game/presentation/hud/arcade/sounds/arcade_clear.wav")
+const JUMP := preload("res://game/presentation/hud/arcade/sounds/orbita/jump.wav")
+const DOUBLE_JUMP := preload("res://game/presentation/hud/arcade/sounds/orbita/double_jump.wav")
+const DASH := preload("res://game/presentation/hud/arcade/sounds/orbita/dash.wav")
+const COLLECT := preload("res://game/presentation/hud/arcade/sounds/orbita/collect.wav")
+const HIT := preload("res://game/presentation/hud/arcade/sounds/orbita/hurt.wav")
+const CLEAR := preload("res://game/presentation/hud/arcade/sounds/orbita/clear.wav")
 const BLUE := Color("54ceff")
 const PINK := Color("e965fc")
 const GOLD := Color("ffdc52")
@@ -148,7 +150,7 @@ func jump() -> void:
 		_air_used = true
 		_grounded = false
 		_velocity.y = JUMP_SPEED
-		_play(JUMP, 1.25)
+		_play(DOUBLE_JUMP)
 
 
 ## Short burst through a gate. Locked until level 3. Uses the last move
@@ -163,7 +165,7 @@ func dash() -> bool:
 	_dash_time = DASH_TIME
 	_dash_cooldown = DASH_COOLDOWN
 	_grounded = false
-	_play(JUMP, 1.45)
+	_play(DASH)
 	return true
 
 
@@ -228,7 +230,7 @@ func step(delta: float, direction: Vector2) -> void:
 		if _ball.position.distance_squared_to(fragment.position) < 0.52:
 			fragment.hide()
 			_collected += 1
-			_play(COLLECT, 1.5)
+			_play(COLLECT)
 			if _collected == _fragment_count:
 				_set_portal(true)
 	if _ball.position.y < -3.0:

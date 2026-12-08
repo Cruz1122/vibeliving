@@ -13,7 +13,8 @@ signal cue_played(cue: StringName)
 ## Stopify started, paused, changed or stopped a song (-1 = none). R1 forwards it to
 ## phone.set_stopify_state(track_index, playing).
 signal stopify_state_changed(track_index: int, playing: bool)
-## A character started a line with its vocalization (always, subtitles on or off).
+## A character started a line (always, subtitles on or off). The characters have no voice
+## sounds (removed 2026-12-08): a line is only its subtitle and its duration.
 signal line_spoken(speaker: String, text: String, seconds: float)
 ## Show this subtitle for [param seconds] (only while subtitles are on). Empty text means
 ## "clear the subtitle" (sent when subtitles are turned off). Connect a subtitle_bar here.
@@ -43,9 +44,8 @@ const SILENT_DB := -60.0
 ## Computer fans with an empty and a full office, in dB over their catalog gain.
 @export var fans_quiet_db: float = -4.0
 @export var fans_full_db: float = 0.0
-## Seconds between syllables of a line. # PROVISIONAL (R5: voice pacing)
+## How long a line stays: seconds per chunk of characters, with limits. # PROVISIONAL (R5)
 @export var syllable_interval: float = 0.12
-## Characters of text per syllable, and the limits per line. # PROVISIONAL (R5)
 @export var chars_per_syllable: int = 6
 @export var min_syllables: int = 2
 @export var max_syllables: int = 14
@@ -69,12 +69,6 @@ var _stopify: AudioStreamPlayer
 var _song: int = -1
 var _song_playing: bool = false
 
-var _voice_players: Dictionary[StringName, Array] = {}   # voice -> Array[AudioStreamPlayer]
-var _speaker_voices: Dictionary[String, StringName] = {}
-var _voice_queue: Array[Array] = []                      # [time, voice, syllable index]
-var _voice_clock: float = 0.0
-var _syllables_played: int = 0
-var _last_syllables: Array[int] = []
 var _subtitles_enabled: bool = true
 var _sawing: WeakRef
 var _saw_key: String = ""
@@ -84,8 +78,6 @@ func _exit_tree() -> void:
 	# Release playbacks before the AudioServer tears down; an active playback can
 	# outlive the scene and the headless validator reports its stream as leaked.
 	for list: Array in _players.values():
-		_release_players(list)
-	for list: Array in _voice_players.values():
 		_release_players(list)
 	for player: AudioStreamPlayer in _loop_players.values():
 		_release_player(player)
@@ -126,17 +118,6 @@ func _ready() -> void:
 	_stopify.bus = &"Music"
 	add_child(_stopify)
 	_stopify.finished.connect(_on_song_finished)
-	for voice: StringName in AudioCatalog.VOICES:
-		var list: Array = []
-		for path in AudioCatalog.voice_paths(voice):
-			var player := AudioStreamPlayer.new()
-			player.name = "voice_%s_%d" % [voice, list.size() + 1]
-			player.stream = load(path)
-			player.bus = &"Voices"
-			player.volume_db = AudioCatalog.VOICES[voice]["gain_db"]
-			add_child(player)
-			list.append(player)
-		_voice_players[voice] = list
 
 
 ## Back in the tree after being taken out (R1 re-parenting it): the loops that were
@@ -146,62 +127,29 @@ func _enter_tree() -> void:
 		_refresh_soundscape.call_deferred()
 
 
-func _process(delta: float) -> void:
-	advance_voices(delta)
+func _process(_delta: float) -> void:
 	_poll_sawing()
 
 
-# ---------------------------------------------------------------- voices (#187)
+# ---------------------------------------------------------------- lines and subtitles
 
-## [param speaker] says [param text]: one vocalization (unintelligible syllables, more for
-## longer text) and, if subtitles are on and [param show_subtitle], subtitle_requested.
-## A new line cuts the one still sounding. Returns the seconds the line lasts.
+## [param speaker] says [param text]: line_spoken and, if subtitles are on and
+## [param show_subtitle], subtitle_requested. No sound (the characters have no voices).
+## Returns the seconds the line lasts (longer text, longer line).
 func speak(speaker: String, text: String, show_subtitle: bool = true) -> float:
 	if speaker.strip_edges().is_empty():
-		push_warning("AudioDirector: a line without speaker is not voiced.")
+		push_warning("AudioDirector: a line without speaker is ignored.")
 		return 0.0
-	var voice: StringName = get_speaker_voice(speaker)
 	var count: int = clampi(ceili(text.length() / float(maxi(chars_per_syllable, 1))), min_syllables, max_syllables)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(speaker + "|" + text)
-	_voice_queue.clear()
-	_last_syllables.clear()
-	var previous: int = -1
-	for k in count:
-		var index: int = rng.randi_range(0, AudioCatalog.SYLLABLES_PER_VOICE - 1)
-		if index == previous:
-			index = (index + 1) % AudioCatalog.SYLLABLES_PER_VOICE
-		previous = index
-		_last_syllables.append(index)
-		_voice_queue.append([_voice_clock + k * syllable_interval, voice, index])
 	var seconds: float = count * syllable_interval + 0.2
 	line_spoken.emit(speaker, text, seconds)
 	if show_subtitle and _subtitles_enabled:
 		subtitle_requested.emit(speaker, text, seconds)
-	advance_voices(0.0)
 	return seconds
 
 
-## Voice of a speaker: the one assigned, "jugador" for the player, else a stable pick.
-func get_speaker_voice(speaker: String) -> StringName:
-	if _speaker_voices.has(speaker):
-		return _speaker_voices[speaker]
-	if speaker == AudioCatalog.PLAYER_SPEAKER:
-		return &"jugador"
-	return AudioCatalog.NPC_VOICES[absi(speaker.hash()) % AudioCatalog.NPC_VOICES.size()]
-
-
-## Gives a character a voice (R5 may fix one per character). Unknown voice: false.
-func set_speaker_voice(speaker: String, voice: StringName) -> bool:
-	if not AudioCatalog.VOICES.has(voice):
-		push_warning("AudioDirector: unknown voice '%s'." % voice)
-		return false
-	_speaker_voices[speaker] = voice
-	return true
-
-
 ## Subtitles on or off (options of #177; R1 forwards subtitles_change_requested). Off
-## clears the subtitle on screen; the voices keep sounding.
+## clears the subtitle on screen.
 func set_subtitles_enabled(enabled: bool) -> void:
 	_subtitles_enabled = enabled
 	if not enabled:
@@ -212,41 +160,14 @@ func is_subtitles_enabled() -> bool:
 	return _subtitles_enabled
 
 
-## Moves the voice clock (called every frame; tests call it directly).
-func advance_voices(seconds: float) -> void:
-	_voice_clock += maxf(seconds, 0.0)
-	while not _voice_queue.is_empty() and _voice_queue[0][0] <= _voice_clock:
-		var entry: Array = _voice_queue.pop_front()
-		_play(_voice_players[entry[1]][entry[2]] as AudioStreamPlayer)
-		_syllables_played += 1
-
-
-## Silences the line being said.
+## Kept for R1 (cinematics call it): there is nothing to silence any more.
 func stop_voices() -> void:
-	_voice_queue.clear()
-
-
-func get_pending_syllables() -> int:
-	return _voice_queue.size()
-
-
-func get_syllables_played() -> int:
-	return _syllables_played
-
-
-## Syllable order of the last line (tests: same line -> same order).
-func get_last_syllables() -> Array[int]:
-	return _last_syllables.duplicate()
-
-
-## The players of a voice. Read-only use (tests).
-func get_voice_players(voice: StringName) -> Array:
-	return _voice_players.get(voice, []).duplicate()
+	pass
 
 
 ## El Aserrador has no "line started" signal: watch its read-only state (bound by
-## bind_sawing). A new line voices its speaker; the answer voices the player; the
-## interlocutors' reaction voices them briefly. The screen shows its own subtitles.
+## bind_sawing). A new line, the answer and the reaction are reported with line_spoken;
+## the screen shows its own subtitles.
 func _poll_sawing() -> void:
 	var node: Object = _sawing.get_ref() if _sawing != null else null
 	if node == null:
@@ -527,8 +448,8 @@ func _refresh_soundscape() -> void:
 				layers[id] = _gain(id)
 			music = stage.get("office_music", &"")
 			var density: float = get_office_density()
-			if _employees >= 1:
-				layers[&"amb_keys_a"] = _gain(&"amb_keys_a") + lerpf(keys_quiet_db, keys_full_db, density)
+			if _employees >= 1:  # quiet room tone alone until someone starts typing
+				layers[&"amb_office_active"] = _gain(&"amb_office_active") + lerpf(keys_quiet_db, keys_full_db, density)
 			if _employees >= second_keys_layer_from:
 				layers[&"amb_keys_b"] = _gain(&"amb_keys_b") + lerpf(keys_quiet_db, keys_full_db, density)
 			if layers.has(&"amb_fan"):

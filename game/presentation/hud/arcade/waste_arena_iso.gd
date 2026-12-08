@@ -10,10 +10,10 @@ extends Node3D
 ## and attack(). Everything the step loop touches is pooled: no node, mesh,
 ## material or array is created while the arena is running.
 
-const PULSE := preload("res://game/presentation/hud/arcade/sounds/arcade_pulse.wav")
-const HIT := preload("res://game/presentation/hud/arcade/sounds/arcade_hit.wav")
-const CLEAR := preload("res://game/presentation/hud/arcade/sounds/arcade_clear.wav")
-const JUMP := preload("res://game/presentation/hud/arcade/sounds/arcade_jump.wav")
+const PULSE := preload("res://game/presentation/hud/arcade/sounds/pulso/slash.wav")
+const HIT := preload("res://game/presentation/hud/arcade/sounds/pulso/hurt.wav")
+const CLEAR := preload("res://game/presentation/hud/arcade/sounds/pulso/relic.wav")
+const JUMP := preload("res://game/presentation/hud/arcade/sounds/pulso/dash.wav")
 
 const LEVELS := 5
 const MAX_HEALTH := 5
@@ -403,7 +403,7 @@ func jump() -> void:
 		return
 	_dash_timer = _dash_seconds
 	_dash_cooldown = _dash_gap
-	_play(JUMP, 1.25)
+	_play(JUMP)
 
 
 ## Click/melee swing toward the nearest foe (or current facing). Random slash style.
@@ -1061,7 +1061,7 @@ func _collect_relic() -> void:
 	_relic_active = false
 	_offer_count = 0
 	_hide_relics()
-	_play(CLEAR, 1.0)
+	_play(CLEAR)
 	var grant := "Te tocó: %s\n%s" % [_last_power_up, POWER_DETAILS[_offers[0]]]
 	if _offer_closes_run:
 		_offer_closes_run = false
