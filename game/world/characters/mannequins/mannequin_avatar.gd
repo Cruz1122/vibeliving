@@ -36,6 +36,10 @@ const SKIRT_HEM_MARGIN := 0.16
 static var _coverage: Dictionary = {}
 static var _garment_colors: Dictionary = {}  # wardrobe path -> average albedo
 static var _fitted_meshes: Dictionary = {}
+## Double-sided copy of each garment material, shared like the meshes above.
+## A copy owned by a single piece is freed with it, and freeing a piece whose
+## surfaces hold such copies makes the renderer query a material already gone.
+static var _double_sided: Dictionary = {}
 
 var _skeleton: Skeleton3D
 var _body: MeshInstance3D
@@ -303,9 +307,11 @@ func _make_double_sided(piece: MeshInstance3D) -> void:
 	for surface in piece.mesh.get_surface_count():
 		var material := piece.mesh.surface_get_material(surface)
 		if material is BaseMaterial3D:
-			var copy := (material as BaseMaterial3D).duplicate() as BaseMaterial3D
-			copy.cull_mode = BaseMaterial3D.CULL_DISABLED
-			piece.set_surface_override_material(surface, copy)
+			if not _double_sided.has(material):
+				var copy := (material as BaseMaterial3D).duplicate() as BaseMaterial3D
+				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+				_double_sided[material] = copy
+			piece.set_surface_override_material(surface, _double_sided[material])
 
 
 ## Hide only body faces covered on both sides by the selected garment in rest space.
