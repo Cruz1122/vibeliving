@@ -16,6 +16,10 @@ func _ready() -> void:
 	_playtest_flow.economy.credit(30000, &"model_playtest")
 	for item in [&"wastestation", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3", &"computer_basic_laptop"]:
 		_playtest_flow._inventory.purchase(&"ntronix", item, &"freelancer")
+	# Every rotatable variant, so the item wheel shows them all (vaper and phone 3 are
+	# Startup items in the shop; the playtest buys them as such).
+	for item in [&"vaper_nivel_3", &"celular_nivel_2", &"celular_nivel_3"]:
+		_playtest_flow._inventory.purchase(&"ntronix", item, &"startup")
 	for item in [&"papas", &"speedmin"]:
 		for package in 4:
 			_playtest_flow._inventory.purchase(&"d2", item, &"freelancer")
@@ -33,8 +37,20 @@ func _ready() -> void:
 	_controls.add_theme_color_override(&"font_outline_color", Color("182126"))
 	_controls.add_theme_constant_override(&"outline_size", 6)
 	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\n0 · Manos libres  |  6–8 · Celulares  |  F · Usar  |  B · Caja\nT · Asignar pantalla  |  J/K · Vestuario"
 	presentation_mount.add_child(_controls)
+	_playtest_flow.input_device_changed.connect(_refresh_controls)
+	_refresh_controls(_playtest_flow.is_using_pad())
+
+
+## Key help of the playtest; it shows the gamepad buttons while a pad is in use.
+func _refresh_controls(using_pad: bool) -> void:
+	if not using_pad:
+		_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\n0 · Manos libres  |  6–8 · Celulares  |  F · Usar  |  B · Caja\nMantén 1-5 · Elegir vaper o celular  |  T · Asignar pantalla  |  J/K · Vestuario"
+		return
+	var glyph: Callable = _playtest_flow.action_glyph
+	_controls.text = "Stick izq. · Recorrer  |  %s · Correr  |  %s · Interactuar  |  %s · Saltar\n%s / %s · Casillas  |  %s · Usar  |  %s · Manos libres\nMantén %s · Elegir vaper o celular  |  %s · Celular  |  %s · Pausa" % [
+		glyph.call(&"run"), glyph.call(&"interact"), glyph.call(&"jump"), glyph.call(&"quick_prev"), glyph.call(&"quick_next"),
+		glyph.call(&"use_item"), glyph.call(&"hands_free"), glyph.call(&"quick_variant"), glyph.call(&"open_phone"), glyph.call(&"pause")]
 
 
 func _process(_delta: float) -> void:
