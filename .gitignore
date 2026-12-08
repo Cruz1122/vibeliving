@@ -24,6 +24,7 @@ Thumbs.db
 .vscode/
 __pycache__/
 *.pyc
+*.import
 
 # Seguridad
 .env
