@@ -94,8 +94,6 @@ func _boot() -> void:
 	await process_frame
 	await process_frame
 	_flow = _app.get_node("SessionFlow")
-	if _flow.get(&"_help") != null:
-		_flow._help.hide_help()
 	_player = _app.world_mount.get_node("FpsController")
 	_camera = _flow._player_camera
 	_arms = _flow._viewmodel

@@ -9,8 +9,6 @@ const MAIN := preload("res://game/app/app_root.tscn")
 const SessionContent := preload("res://game/app/session/session_content.gd")
 const FREELANCER_01 := preload("res://game/content/contracts/freelancer/freelancer_01.tres")
 const INTRO_ID := &"intro_dashboard_chispazo"
-const MEETING_HELP := &"step_07_first_meeting"
-const DISMISSED_TIP := &"tip_world_interact"
 const LEGACY_HELP := &"step_01_movement_phone"
 
 
@@ -64,7 +62,7 @@ func _test_new_run_and_reload() -> void:
 	var ui := app.presentation_mount
 	var title: Control = ui.get_node("TitleMenu")
 	var hud: Control = ui.get_node("Hud")
-	var help: Control = ui.get_node("TutorialHelp")
+	var tracker: CanvasLayer = ui.get_node("MissionTracker")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
 	# New games show «Crea tu personaje» before the intro (default look).
@@ -76,7 +74,8 @@ func _test_new_run_and_reload() -> void:
 	intro.cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	_check(flow.is_scene_completed(&"S01") and hud.visible, "S01 ends once and control returns in the house")
-	_check(help.get_current_help() == &"step_01_movement_phone", "the first tutorial step follows S01")
+	_check(tracker.get_title_text() == "Primeros pasos (o eso dicen)", "the first mission follows S01")
+	_check(tracker.get_task_rows().size() == 5, "the first mission shows its five tasks")
 
 	var phone: Control = ui.get_node("Phone")
 	_press_action(&"open_phone")
@@ -94,9 +93,6 @@ func _test_new_run_and_reload() -> void:
 	phone.delivery_requested.emit(INTRO_ID)
 	_check(flow.is_scene_completed(&"S03"), "the paid first delivery records S03")
 	phone.request_close()
-	help.show_help(DISMISSED_TIP)
-	help.request_dismiss()
-	help.request_dismiss()
 
 	await _interact(app, &"bed")
 	await process_frame
@@ -107,14 +103,12 @@ func _test_new_run_and_reload() -> void:
 	app = _continue_game()
 	flow = app.get_node("SessionFlow")
 	ui = app.presentation_mount
-	help = ui.get_node("TutorialHelp")
+	tracker = ui.get_node("MissionTracker")
 	for scene: StringName in [&"S01", &"S02", &"S03"]:
 		_check(flow.is_scene_completed(scene), "Continue keeps %s completed" % scene)
 	_check(not flow.is_scene_completed(&"S04"), "Continue keeps S04 pending")
 	_check(not ui.has_node("IntroCinematic"), "Continue does not replay S01")
-	_check(help.is_help_done(DISMISSED_TIP), "a dismissed help stays done after Continue")
-	_check(help.is_help_done(&"step_02_linkedout_crews"), "a completed help stays done after Continue")
-	_check(not help.show_help(DISMISSED_TIP), "a dismissed help does not show again after Continue")
+	_check(tracker.get_title_text() == "Primeros pasos (o eso dicen)", "Continue restores the active mission")
 	app.free()
 
 
@@ -125,7 +119,6 @@ func _test_first_meeting() -> void:
 	var flow := app.get_node("SessionFlow")
 	var ui := app.presentation_mount
 	var hud: Control = ui.get_node("Hud")
-	var help: Control = ui.get_node("TutorialHelp")
 	var phone: Control = ui.get_node("Phone")
 	_check(flow.session.clock.get_day() == 2, "the meeting day follows a night's sleep")
 
@@ -155,7 +148,6 @@ func _test_first_meeting() -> void:
 		app.free()
 		return
 	_check(not player.input_enabled, "the negotiation keeps the player blocked")
-	_check(help.get_current_help() == MEETING_HELP, "the first negotiation shows its tutorial step")
 	sawing.advance(2.5)
 	var bank: AserradorPhraseBankData = load("res://game/content/aserrador/aserrador_phrases.tres")
 	var subtitle: String = sawing.get_subtitle_text()
@@ -175,7 +167,7 @@ func _test_first_meeting() -> void:
 	await process_frame
 	_check(not paused and not ui.get_node("PauseMenu").visible, "Esc leaves the negotiation without pausing")
 	_check(not flow.is_scene_completed(&"S05"), "a cancelled negotiation leaves S05 pending")
-	_check(not help.is_help_done(MEETING_HELP), "a cancelled negotiation leaves its step pending")
+	_check(flow.get_last_meeting_result() == &"", "a cancelled negotiation has no result")
 	_check(player.input_enabled and hud.visible, "control returns after a cancelled negotiation")
 
 	var second := _add_offer(flow)
@@ -192,7 +184,7 @@ func _test_first_meeting() -> void:
 	sawing.meeting_finished.emit(StringName("negotiation:%s" % second), 0, 3)
 	await process_frame
 	_check(flow.is_scene_completed(&"S05"), "the resolved negotiation completes S05")
-	_check(help.is_help_done(MEETING_HELP), "the resolved negotiation completes its step")
+	_check(flow.get_last_meeting_result() != &"", "the resolved negotiation records its result")
 	_check(flow.contracts.get_agreed_price(second) == price_before, "the negotiation changes no contract term")
 	_check(player.input_enabled and hud.visible, "control returns after S05")
 
@@ -209,7 +201,6 @@ func _test_first_meeting() -> void:
 	flow = app.get_node("SessionFlow")
 	ui = app.presentation_mount
 	_check(flow.is_scene_completed(&"S04") and flow.is_scene_completed(&"S05"), "Continue keeps S04 and S05")
-	_check(ui.get_node("TutorialHelp").is_help_done(MEETING_HELP), "Continue keeps the meeting step done")
 	phone = ui.get_node("Phone")
 	_press_action(&"open_phone")
 	phone.contract_accept_requested.emit(_add_offer(flow))
@@ -310,7 +301,8 @@ func _test_legacy_section() -> void:
 	_check(flow.is_scene_completed(&"S01"), "a legacy run has seen S01")
 	_check(flow.is_scene_completed(&"S02"), "a legacy profile with an offer completes S02")
 	_check(not flow.is_scene_completed(&"S04"), "a legacy run has not seen S04")
-	_check(ui.get_node("TutorialHelp").is_help_done(LEGACY_HELP), "legacy helps stay done")
+	_check(ui.get_node("MissionTracker").get_title_text() == "El teléfono del desempleo",
+		"a legacy save bootstraps the mission chain")
 	await _interact(app, &"bed")
 	await process_frame
 	var saved: Dictionary = flow.session.save_service._providers[&"milestones"].to_save()
