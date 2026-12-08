@@ -6,6 +6,19 @@ const HillsideTerrain := preload("res://game/world/environment/hillside_terrain.
 const CanyonRimScene := preload("res://game/world/environment/canyon_rim.tscn")
 const RoadWorksScript := preload("res://game/world/environment/road_works.gd")
 const MeadowForestScript := preload("res://game/world/environment/meadow_forest.gd")
+const Pedestrian := preload("res://game/world/characters/mannequins/mannequin_pedestrian.gd")
+const Mannequin := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_cooler.gd")
+const SHOP_UNIFORMS := {
+	&"shop_d2": {
+		"male": preload("res://game/world/characters/mannequins/uniforms/d2_male.png"),
+		"female": preload("res://game/world/characters/mannequins/uniforms/d2_female.png"),
+	},
+	&"shop_ntronix": {
+		"male": preload("res://game/world/characters/mannequins/uniforms/ntronix_male.png"),
+		"female": preload("res://game/world/characters/mannequins/uniforms/ntronix_female.png"),
+	},
+}
 const ASSETS := "res://game/world/environment/playtest_assets/"
 const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
@@ -21,6 +34,8 @@ const GRASS_BAND_DEPTH := 2.5
 const GRASS_ISLAND_DENSITY := 14.0
 const GRASS_BAND_DENSITY := 9.0
 const GRASS_LOT_DENSITY := 2.2
+const NTRONIX_SITE := Vector3(14.0, 0.0, -28.0)
+const NTRONIX_ACCESS := Rect2(6.0, NTRONIX_SITE.z - 1.25, 3.55, 2.5)
 ## Roundabout meshes the player can stand on; each gets trimesh collision so the
 ## visible surface and the walkable one are the same height.
 const WALKABLE_PREFIXES: Array[String] = [
@@ -32,7 +47,7 @@ const TREE_BURY := 0.12
 ## Plan-view footprints of every building, display and the parking lot: grass and trees keep out.
 const FOOTPRINTS: Array[Rect2] = [
 	Rect2(-26.3, -18.2, 13.5, 9.1),
-	Rect2(-40.7, -19.0, 14.6, 11.3),
+	NTRONIX_ACCESS,
 	Rect2(-24.8, 14.5, 7.6, 7.3),
 	Rect2(16.1, -22.3, 9.8, 8.8),
 	Rect2(11.5, 17.7, 15.4, 12.8),
@@ -80,7 +95,7 @@ const FURNITURE := {
 	&"cama_doble": ["double_bed", 1.48],
 	&"sofa_un_puesto": ["one_seat_sofa", 0.98],
 	&"sofa_tres_puestos": ["three_seat_sofa", 2.26],
-	&"pouf": ["pouf", 0.47],
+	&"pouf": ["pouf", 0.82],
 	&"mesa_centro": ["coffee_table", 1.10],
 	&"mueble_tv": ["two_tier_tv_stand", 1.65],
 	&"lampara_pie": ["floor_lamp", 0.74],
@@ -193,7 +208,8 @@ func _ready() -> void:
 	_crosswalk_ramps(roundabout)
 	_home()
 	_shop($D2, &"d2", Vector3(-19.5, 0, -14.0), 0.0)
-	_shop($Ntronix, &"ntronix", Vector3(-32.9, 0, -13.57), 0.0)
+	_shop($Ntronix, &"ntronix", NTRONIX_SITE, -PI * 0.5)
+	_ntronix_access(roundabout)
 	_clear_shop_forecourt(roundabout)
 	_office($StartupOffice, "two_story_house", Vector3(21, BUILDING_FLOOR_HEIGHT - 0.115, -18), 0.0, false)
 	_office($EnterpriseOffice, "three_story_luxury_building",
@@ -211,9 +227,27 @@ func _ready() -> void:
 	_furnished_items.name = "FurnishedItems"
 	add_child(_furnished_items)
 	_meadow_forest(ground, canyon as CanyonRim)
+	_spawn_pedestrians(ground)
 	# Deferred so the session mounts the waste station model (added after
 	# _mount_world) before the static pass runs.
 	_batch_static_scene.call_deferred()
+
+
+func _spawn_pedestrians(ground: Array[TriangleMesh]) -> void:
+	for entry in [
+		[Vector2(19.5, -6.0), Vector2(30.0, -6.0), {"sex": "male", "top": 4, "bottom": 3, "hair": 2}],
+		[Vector2(30.0, 6.0), Vector2(19.5, 6.0), {"sex": "female", "top": 2, "bottom": 9, "hair": 4, "skin": 2}],
+	]:
+		var start: Vector2 = entry[0]
+		var end: Vector2 = entry[1]
+		var start_y := _ground_height(ground, start)
+		var end_y := _ground_height(ground, end)
+		if start_y == -INF or end_y == -INF:
+			continue
+		var pedestrian := Pedestrian.new()
+		pedestrian.name = "Pedestrian"
+		add_child(pedestrian, true)
+		pedestrian.begin(entry[2], Vector3(start.x, start_y, start.y), Vector3(end.x, end_y, end.y))
 
 
 func _is_walkable(label: String) -> bool:
@@ -645,6 +679,7 @@ func _office(office: Node3D, model: String, at: Vector3, angle: float, enterpris
 			_remove(old_section)
 	var building := _model(office, model, Vector3.ZERO)
 	_trim_office_facade(building, enterprise)
+	_fit_balcony_decks(building, enterprise)
 	_clear_building_glass(building)
 	if enterprise:
 		_open_stair_landing(building)
@@ -658,9 +693,6 @@ func _office(office: Node3D, model: String, at: Vector3, angle: float, enterpris
 		for floor in [2, 3]:
 			for side in [1, 2]:
 				_door(building, "BalconyDoor%d%d" % [floor, side], "Balcón piso %d lado %d" % [floor, side])
-				var y := 3.5 if floor == 2 else 6.58
-				var x := -4.4 if side == 1 else 1.31
-				_walk_surface(building, _stair_quad(AABB(Vector3(x, 0, 0), Vector3(3.09, 0, 0)), 4.34, 4.52, y, y), "BalconyThreshold")
 	else:
 		_door(building, "BalconyDoor", "Puerta del balcón")
 	var stair_faces := PackedVector3Array()
@@ -693,6 +725,23 @@ func _office(office: Node3D, model: String, at: Vector3, angle: float, enterpris
 	_align_office_gameplay(office, enterprise)
 
 
+func _fit_balcony_decks(building: Node3D, enterprise: bool) -> void:
+	var landing_prefix := "Rellano interior del balcón" if enterprise else "Rellano de acceso al balcón"
+	var deck := _first_material(building, landing_prefix, Color("99918a"), false)
+	# These landings double the top face of the interior slab and the balcony lip.
+	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if label.begins_with(landing_prefix) or (enterprise and label.begins_with("Jambas hasta umbral")):
+			_remove(mesh)
+	if enterprise:
+		for floor_y in [3.50, 6.58]:
+			_nt_box(building, Vector3(10.4, 0.16, 0.16), Vector3(0, floor_y - 0.08, 4.43),
+				deck, true, "BalconyThreshold")
+	else:
+		_nt_box(building, Vector3(7.65, 0.15, 0.12), Vector3(0, 3.095, 3.335),
+			deck, true, "BalconyThreshold")
+
+
 func _office_glazing(building: Node3D, enterprise: bool) -> void:
 	var glass := _transparent_glass_material(0.32)
 	var frame := _flat_material(Color("323b44"))
@@ -705,60 +754,69 @@ func _office_glazing(building: Node3D, enterprise: bool) -> void:
 				mesh.material_override = frame
 	if enterprise:
 		var balcony_gaps: Array[Vector2] = [Vector2(-2.855, 3.07), Vector2(2.855, 3.07)]
-		var edges := Vector2(-4.45, 4.62)
+		var edges := Vector2(-4.45, 4.38)
 		var wall := _first_material(building, "Muros laterales", Color("e3e1dd"), false)
-		_office_side_walls(building, 10.60, edges, 3.50, 6.58, wall)
+		# The sill band occupies 6.42–6.58. End the opaque walls at its underside
+		# so the exterior has one surface along both sides and the rear.
+		_office_side_walls(building, 10.60, edges, 3.50, 6.42, wall)
 		_office_glass_floor(building, 10.60, edges, 3.50, 6.42, 5.695,
-			balcony_gaps, false, glass, frame, "EnterpriseF2Glass")
+			balcony_gaps, false, 4.56, glass, frame, "EnterpriseF2Glass")
 		_office_glass_floor(building, 10.60, edges, 6.58, 9.48, 8.775,
-			balcony_gaps, true, glass, frame, "EnterpriseF3Glass")
-		for floor_y in [3.50, 6.58]:
-			_nt_box(building, Vector3(10.80, 0.16, 0.34),
-				Vector3(0, floor_y - 0.08, edges.y - 0.13), frame, true, "EnterpriseSlabEdge")
-		_nt_box(building, Vector3(10.60, 0.16, 0.20),
+			balcony_gaps, true, 4.56, glass, frame, "EnterpriseF3Glass")
+		_nt_box(building, Vector3(10.40, 0.16, 0.20),
 			Vector3(0, 6.50, edges.x), frame, true, "EnterpriseSlabEdge")
 		for side in [-1.0, 1.0]:
-			_nt_box(building, Vector3(0.20, 0.16, edges.y - edges.x + 0.10),
-				Vector3(side * 5.30, 6.50, (edges.y + edges.x) * 0.5), frame, true, "EnterpriseSlabEdge")
+			_nt_box(building, Vector3(0.20, 0.16, 9.06),
+				Vector3(side * 5.30, 6.50, -0.02), frame, true, "EnterpriseSlabEdge")
 	else:
-		var edges := Vector2(-3.375, 3.56)
+		var edges := Vector2(-3.375, 3.35)
 		var wall := _first_material(building, "Muros laterales", Color("cf9b78"), false)
 		_office_side_walls(building, 7.86, edges, 3.17, 5.72, wall)
-		var rear_wall := _nt_box(building, Vector3(7.86, 2.55, 0.20),
+		var rear_wall := _nt_box(building, Vector3(7.66, 2.55, 0.20),
 			Vector3(0, 4.445, edges.x), wall, true, "StartupBackWall")
 		_add_sun_occluder(rear_wall)
 		_office_glass_floor(building, 7.86, edges, 3.17, 5.72, 5.125,
-			[Vector2(-0.0055, 1.211)], false, glass, frame, "StartupF2Glass")
+			[Vector2(-0.0055, 1.211)], false, 3.56, glass, frame, "StartupF2Glass")
 
 
 func _office_side_walls(building: Node3D, width: float, edges: Vector2, bottom: float,
 		top: float, material: Material) -> void:
 	for side in [-1.0, 1.0]:
-		var wall := _nt_box(building, Vector3(0.20, top - bottom, edges.y - edges.x + 0.10),
+		var wall := _nt_box(building, Vector3(0.20, top - bottom, edges.y - edges.x),
 			Vector3(side * width * 0.5, (bottom + top) * 0.5, (edges.x + edges.y) * 0.5),
 			material, true, "OfficeSideWall")
 		_add_sun_occluder(wall)
 
 
 func _office_glass_floor(building: Node3D, width: float, edges: Vector2, floor_y: float,
-		ceiling_y: float, lintel_y: float, gaps: Array[Vector2], wrap: bool,
+		ceiling_y: float, lintel_y: float, gaps: Array[Vector2], wrap: bool, reveal_z: float,
 		glass: Material, frame: Material, prefix: String) -> void:
 	var height := ceiling_y - floor_y
 	var y := (floor_y + ceiling_y) * 0.5
-	_glass_wall(building, width, height, Vector3(0, y, edges.y), 0, glass, frame, gaps, prefix)
+	const CORNER := 0.16
+	_glass_wall(building, width - CORNER, height, Vector3(0, y, edges.y), 0, glass, frame, gaps, prefix)
 	for gap in gaps:
 		_glass_wall(building, gap.y, ceiling_y - lintel_y,
-			Vector3(gap.x, (lintel_y + ceiling_y) * 0.5, edges.y), 0, glass, frame, [], prefix)
+			Vector3(gap.x, (lintel_y + ceiling_y) * 0.5, edges.y), 0, glass, frame, [], prefix, false)
+		var reveal_start := edges.y + 0.10
+		var jamb_height := lintel_y - floor_y
+		var reveal_center := (reveal_start + reveal_z) * 0.5
+		_nt_box(building, Vector3(gap.y, 0.07, reveal_z - reveal_start),
+			Vector3(gap.x, lintel_y + 0.035, reveal_center), frame, false, "BalconyLintel")
+		for side in [-1.0, 1.0]:
+			_nt_box(building, Vector3(0.075, jamb_height, reveal_z - reveal_start),
+				Vector3(gap.x + side * (gap.y * 0.5 + 0.0375), floor_y + jamb_height * 0.5, reveal_center),
+				frame, false, "BalconyJamb")
 	for side in [-1.0, 1.0]:
-		_nt_box(building, Vector3(0.14, height, 0.14), Vector3(side * width * 0.5, y, edges.y + 0.02),
+		_nt_box(building, Vector3(CORNER, height, CORNER), Vector3(side * width * 0.5, y, edges.y + 0.03),
 			frame, false, prefix + "Corner")
 	if wrap:
-		_glass_wall(building, width, height, Vector3(0, y, edges.x), PI, glass, frame, [], prefix)
+		_glass_wall(building, width - CORNER, height, Vector3(0, y, edges.x), PI, glass, frame, [], prefix)
 		for side in [-1.0, 1.0]:
 			var x: float = side * width * 0.5
-			_glass_wall(building, edges.y - edges.x, height, Vector3(x, y, (edges.x + edges.y) * 0.5),
+			_glass_wall(building, edges.y - edges.x - CORNER, height, Vector3(x, y, (edges.x + edges.y) * 0.5),
 				side * PI * 0.5, glass, frame, [], prefix)
-			_nt_box(building, Vector3(0.14, height, 0.14), Vector3(x, y, edges.x - 0.02),
+			_nt_box(building, Vector3(CORNER, height, CORNER), Vector3(x, y, edges.x - 0.03),
 				frame, false, prefix + "Corner")
 
 
@@ -883,6 +941,20 @@ func _crosswalk_ramps(roundabout: Node3D) -> void:
 		_paved_surface(ramp_root, faces, material)
 
 
+func _ntronix_access(roundabout: Node3D) -> void:
+	var sidewalk := roundabout.find_child("Andén de esquina", true, false) as MeshInstance3D
+	var access := Node3D.new()
+	access.name = "NtronixAccess"
+	var path := NTRONIX_ACCESS
+	access.position = Vector3(path.position.x, 0, path.get_center().y)
+	access.rotation.y = PI * 0.5
+	add_child(access)
+	var span := AABB(Vector3(-path.size.y * 0.5, 0, 0), Vector3(path.size.y, 0, 0))
+	var faces := _stair_quad(span, 0.0, 1.0, 0.212, LAWN_HEIGHT + 0.008)
+	faces.append_array(_stair_quad(span, 1.0, path.size.x, LAWN_HEIGHT + 0.008, LAWN_HEIGHT + 0.008))
+	_paved_surface(access, faces, sidewalk.get_active_material(0))
+
+
 func _paved_surface(parent: Node3D, faces: PackedVector3Array, material: Material) -> void:
 	_walk_surface(parent, faces, "PavementCollision")
 	var surface := SurfaceTool.new()
@@ -941,13 +1013,38 @@ func _parking(roundabout: Node3D) -> void:
 
 
 func _stock_d2(interior: Node3D) -> void:
-	for x in [-4.0, -1.85, 0.35]:
-		_fixture(interior, "stocked_shelf_d2", Vector3(x, 0, -3.05), 1.75)
-	_fixture(interior, "chest_cooler_d2", Vector3(3.15, 0, -3.05), 2.0)
-	_fixture(interior, "double_sided_gondola_shelf_d2", Vector3(3.8, 0, -0.55), 2.15, PI * 0.5)
-	var shelf := _model(interior, "empty_shelf_d2", Vector3(-4.9, 0, -0.50), 1.75, PI * 0.5)
-	_stock_snack_shelf(shelf)
-	_checkout(interior, Vector3(3.55, 0, 2.2), &"shop_d2")
+	var groceries := Node3D.new()
+	groceries.name = "GroceryAisles"
+	interior.add_child(groceries)
+	for x: float in [-3.55, -1.25, 1.05]:
+		var aisle := Node3D.new()
+		aisle.name = "Gondola"
+		aisle.position.x = x
+		groceries.add_child(aisle, true)
+		_fixture(aisle, "double_sided_gondola_shelf_d2", Vector3(0, 0, -1.32), 1.64, PI * 0.5)
+		if x < -2.0:
+			_fixture(aisle, "stocked_shelf_d2", Vector3(-0.27, 0, 0.38), 1.64, -PI * 0.5)
+			var snacks := _model(aisle, "empty_shelf_d2", Vector3(0.27, 0, 0.38), 1.64, PI * 0.5)
+			_stock_snack_shelf(snacks)
+		else:
+			_fixture(aisle, "double_sided_gondola_shelf_d2", Vector3(0, 0, 0.38), 1.64, PI * 0.5)
+	var cold_section := Node3D.new()
+	cold_section.name = "ColdDrinks"
+	cold_section.position.z = -3.72
+	interior.add_child(cold_section)
+	for x: float in [-3.12, -1.24, 0.64, 2.52]:
+		var cooler := D2DrinkCooler.new()
+		cooler.name = "UprightCooler"
+		cooler.position.x = x
+		cold_section.add_child(cooler, true)
+	var sign := Label3D.new()
+	sign.text = "BEBIDAS FRÍAS"
+	sign.font_size = 46
+	sign.pixel_size = 0.006
+	sign.outline_size = 5
+	sign.position = Vector3(-0.30, 2.43, 0.33)
+	cold_section.add_child(sign)
+	_checkout(interior, Vector3(3.62, 0, 2.62), &"shop_d2")
 
 
 func _stock_snack_shelf(shelf: Node3D) -> void:
@@ -1025,7 +1122,7 @@ func _stock_ntronix(interior: Node3D) -> void:
 	var waste_sample := make_furniture(interior, &"wastestation",
 		Vector3(-0.85, _bounds(waste_table).end.y, -2.73))
 	_display_product(waste_sample, &"ntronix", &"wastestation")
-	_checkout(interior, Vector3(3.5, 0, 2.83), &"shop_ntronix")
+	_checkout(interior, Vector3(NT_STAIR_X0 - 1.16, 0, -1.55), &"shop_ntronix")
 	var upstairs := Label3D.new()
 	upstairs.text = "MUEBLES Y DECORACIÓN · PISO 2"
 	upstairs.font_size = 28
@@ -1125,6 +1222,7 @@ func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
 func _nt_stairs(parent: Node3D, tread_material: Material) -> void:
 	var flight_x := [NT_STAIR_X0 + NT_STAIR_WIDTH * 0.5, NT_STAIR_X1 - NT_STAIR_WIDTH * 0.5]
 	var landing_y := NT_STAIR_RISE * NT_STAIR_STEPS
+	var divider := (NT_STAIR_X1 - NT_STAIR_X0) - 2.0 * NT_STAIR_WIDTH
 	# Solid step blocks like the house stair kit. The walking collision is one
 	# continuous ramp per flight plus the flat landing, so the capsule can never
 	# snag on a step edge while the stairs read as a real mass, not floating
@@ -1132,15 +1230,17 @@ func _nt_stairs(parent: Node3D, tread_material: Material) -> void:
 	for i in NT_STAIR_STEPS:
 		var top := (i + 1) * NT_STAIR_RISE
 		var z_a := NT_STAIR_Z1 - (i + 0.5) * NT_STAIR_RUN
-		_nt_box(parent, Vector3(NT_STAIR_WIDTH, top, NT_STAIR_RUN + 0.012),
-			Vector3(flight_x[1], top * 0.5, z_a), tread_material, false)
+		_nt_box(parent, Vector3(NT_STAIR_WIDTH + divider, top, NT_STAIR_RUN + 0.012),
+			Vector3(flight_x[1] - divider * 0.5, top * 0.5, z_a), tread_material, false)
 		var top_b := landing_y + (i + 1) * NT_STAIR_RISE
 		var z_b := NT_STAIR_Z1 - 3.4 + (i + 0.5) * NT_STAIR_RUN + 0.0
 		_nt_box(parent, Vector3(NT_STAIR_WIDTH, top_b, NT_STAIR_RUN + 0.012),
 			Vector3(flight_x[0], top_b * 0.5, z_b), tread_material, false)
-	_nt_box(parent, Vector3(NT_STAIR_X1 - NT_STAIR_X0, 0.16, 1.2),
-		Vector3((NT_STAIR_X0 + NT_STAIR_X1) * 0.5, landing_y - 0.08, -3.2),
-		tread_material, false)
+	_nt_box(parent, Vector3(NT_STAIR_X1 - NT_STAIR_X0, landing_y, 1.2),
+		Vector3((NT_STAIR_X0 + NT_STAIR_X1) * 0.5, landing_y * 0.5, -3.2),
+		tread_material, true, "UnderStairLanding")
+	_under_stair_collision(parent, Vector2(NT_STAIR_X0, 4.10), landing_y, NT_UPPER_Y)
+	_under_stair_collision(parent, Vector2(4.10, NT_STAIR_X1), landing_y, 0.0)
 	var ramps := PackedVector3Array()
 	# Two flights meeting on the back landing. Written from the landing out to
 	# the shop floor and to the deck so each quad's front face points up, like
@@ -1150,12 +1250,25 @@ func _nt_stairs(parent: Node3D, tread_material: Material) -> void:
 		AABB(Vector3(4.30, 0, 0), Vector3(NT_STAIR_WIDTH, 0, 0)),
 		-2.60, NT_STAIR_Z1, landing_y, 0.0))
 	ramps.append_array(_stair_quad(
-		AABB(Vector3(NT_STAIR_X0, 0, 0), Vector3(NT_STAIR_X1 - NT_STAIR_X0, 0, 0)),
-		NT_STAIR_Z0, -2.60, landing_y, landing_y))
-	ramps.append_array(_stair_quad(
 		AABB(Vector3(NT_STAIR_X0, 0, 0), Vector3(NT_STAIR_WIDTH, 0, 0)),
 		-2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y))
 	_walk_surface(parent, ramps, "UpperStairRamps")
+
+
+## Close the volume below each flight without raising its walking surface.
+func _under_stair_collision(parent: Node3D, span: Vector2, back_y: float, front_y: float) -> void:
+	var points := PackedVector3Array()
+	for x in [span.x, span.y]:
+		points.append_array([Vector3(x, 0, -2.60), Vector3(x, 0, NT_STAIR_Z1),
+			Vector3(x, back_y - 0.025, -2.60), Vector3(x, maxf(0, front_y - 0.025), NT_STAIR_Z1)])
+	var volume := ConvexPolygonShape3D.new()
+	volume.points = points
+	var body := StaticBody3D.new()
+	body.name = "UnderStairCollision"
+	var hitbox := CollisionShape3D.new()
+	hitbox.shape = volume
+	body.add_child(hitbox)
+	parent.add_child(body, true)
 
 
 ## Open glass guard along one flight edge. The panel follows the flight pitch
@@ -1251,28 +1364,37 @@ func _transparent_glass_material(alpha := 0.22) -> StandardMaterial3D:
 ## vertical mullions every ~1.9 m, and top/bottom frame bands. Glass panels get
 ## their own thin collider; frames are visual only.
 func _glass_wall(parent: Node3D, width: float, height: float, center: Vector3, yaw: float,
-		glass: Material, frame: Material, gaps: Array[Vector2] = [],
-		name_prefix := "GlassWall") -> void:
+		glass: Material, frame: Material, gaps: Array[Vector2], name_prefix: String,
+		end_mullions := true) -> void:
+	const MULLION_WIDTH := 0.08
+	const BAND_HEIGHT := 0.10
+	const PANE_CLEARANCE := 0.002
 	var basis := Basis(Vector3.UP, yaw)
 	for segment: Vector2 in _glass_segments(width, gaps):
 		var segment_width := segment.y
-		var at := center + basis * Vector3(segment.x, 0.0, 0.02)
-		at.y = center.y
-		var panel := _nt_box(parent, Vector3(segment_width, height, 0.04), at, glass,
-			true, name_prefix)
-		panel.rotation.y = yaw
 		var count := maxi(1, roundi(segment_width / 1.9))
 		var step := segment_width / float(count)
 		var start := segment.x - segment_width * 0.5
-		for index in count + 1:
-			var mullion := _nt_box(parent, Vector3(0.08, height, 0.10),
+		var pane_width := step - MULLION_WIDTH - PANE_CLEARANCE
+		var pane_height := height - 2.0 * BAND_HEIGHT - PANE_CLEARANCE
+		for index in count:
+			var at := center + basis * Vector3(start + step * (index + 0.5), 0.0, 0.02)
+			var panel := _nt_box(parent, Vector3(pane_width, pane_height, 0.04), at, glass,
+				true, name_prefix)
+			panel.rotation.y = yaw
+		# The adjoining full-height panes already frame both ends of a transom.
+		var first_post := 0 if end_mullions else 1
+		var last_post := count + 1 if end_mullions else count
+		for index in range(first_post, last_post):
+			var mullion := _nt_box(parent, Vector3(MULLION_WIDTH, height, 0.10),
 				center + basis * Vector3(start + step * index, 0.0, 0.05), frame,
-				false, name_prefix + "Frame")
+				true, name_prefix + "Frame")
 			mullion.rotation.y = yaw
+		var band_width := segment_width - MULLION_WIDTH
 		for side in [-1.0, 1.0]:
-			var band := _nt_box(parent, Vector3(segment_width, 0.10, 0.10),
-				center + basis * Vector3(segment.x, side * (height * 0.5 - 0.05), 0.04),
-				frame, false, name_prefix + "Frame")
+			var band := _nt_box(parent, Vector3(band_width, BAND_HEIGHT, 0.10),
+				center + basis * Vector3(segment.x, side * (height * 0.5 - BAND_HEIGHT * 0.5), 0.04),
+				frame, true, name_prefix + "Frame")
 			band.rotation.y = yaw
 
 
@@ -1312,7 +1434,7 @@ func _trim_office_facade(building: Node3D, enterprise: bool) -> void:
 			return label == "Marcos" if prefix == "Marcos" else label.begins_with(prefix)):
 			cut_y = 3.50 if enterprise else 3.17
 		elif perimeter.any(func(prefix: String) -> bool: return label.begins_with(prefix)):
-			cut_y = 3.17 if not enterprise else (6.58 if label.begins_with("Muro posterior") else 3.50)
+			cut_y = 3.17 if not enterprise else (6.42 if label.begins_with("Muro posterior") else 3.50)
 		elif label.begins_with("Líneas horizontales de la fachada"):
 			cut_y = 3.50 if bounds.position.z > 4.0 else 6.58
 		elif not enterprise and label.begins_with("Cornisa superior"):
@@ -1470,7 +1592,7 @@ func _display_furniture(parent: Node3D, product: StringName, at: Vector3, angle 
 			and product not in SCREEN_PRODUCTS and product != &"ducha":
 		_solid_furniture(display, product)
 	if product in SEATS:
-		_add_seats(display, product)
+		_add_seats(display, product, true)
 	return display
 
 
@@ -1630,13 +1752,14 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 	return model
 
 
-func _add_seats(model: Node3D, product: StringName) -> void:
+func _add_seats(model: Node3D, product: StringName, showroom := false) -> void:
 	if not SEATS.has(product):
 		return
 	var bounds := _bounds(model)
 	var native_width := {&"silla": 0.688, &"silla_gaming": 0.688,
-		&"sofa_un_puesto": 0.98, &"sofa_tres_puestos": 2.26, &"pouf": 0.466}
+		&"sofa_un_puesto": 0.98, &"sofa_tres_puestos": 2.26}
 	var fit := bounds.size.x / float(native_width.get(product, bounds.size.x))
+	var cushion_target := product == &"pouf" and not showroom
 	var swivel: Node3D = null
 	if product in [&"silla", &"silla_gaming"]:
 		swivel = _add_chair_swivel(model)
@@ -1651,17 +1774,16 @@ func _add_seats(model: Node3D, product: StringName) -> void:
 		target.collision_mask = 0
 		target.monitoring = false
 		target.set_meta(&"seat_pose", Transform3D(Basis(Vector3.UP, yaw), model.to_global(Vector3(x, 0.0, z))))
-		target.set_meta(&"seat_eye", float(seat[2]))
+		target.set_meta(&"seat_eye", bounds.end.y + 0.68 if product == &"pouf" else float(seat[2]))
 		if swivel != null:
 			target.set_meta(&"seat_swivel", swivel)
-		# The hit volume sits just outside the solid furniture AABB, on the local
-		# +Z front face, so the interaction ray reaches the seat before the
-		# furniture body swallows it.
+		# A placed pouf can be reached by aiming at its cushion from any side.
+		# Showroom seats keep the front target so the purchase hitbox stays accessible.
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(0.62, 0.68, 0.18)
+		shape.size = bounds.grow(0.06).size if cushion_target else Vector3(0.62, 0.68, 0.18)
 		var hitbox := CollisionShape3D.new()
 		hitbox.shape = shape
-		hitbox.position = Vector3(
+		hitbox.position = bounds.get_center() if cushion_target else Vector3(
 			x,
 			clampf(bounds.size.y * 0.55 + 0.16, 0.45, 1.05),
 			bounds.end.z + 0.10)
@@ -1803,13 +1925,42 @@ func _remove_podiums(table: Node3D) -> void:
 
 
 func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
-	var counter := _fixture(interior, "display_case", at, 1.70)
-	_model(interior, "cash_register", at + Vector3(0.12, _bounds(counter).end.y, 0.0), 0.40)
+	var is_d2 := shop_id == &"shop_d2"
+	var counter := _fixture(interior, "cash_register" if is_d2 else "display_case", at,
+		2.69 if is_d2 else 1.70, PI if is_d2 else -PI * 0.5)
+	if is_d2:
+		var task_light := OmniLight3D.new()
+		task_light.position = at + Vector3(-0.40, 2.65, -0.20)
+		task_light.omni_range = 3.2
+		task_light.light_energy = 0.65
+		interior.add_child(task_light)
+	else:
+		_model(counter, "cash_register", Vector3(0.12, _bounds(counter).end.y, 0.0), 0.40)
 	# The playtest map rebuilds the shops from the authored GLB, so the original
 	# door target is gone. The counter now opens the catalog and the sell panel.
 	var shop_name := "Ntronix" if shop_id == &"shop_ntronix" else "D2"
 	var target := _target(counter, _bounds(counter), shop_id, "Comprar en %s" % shop_name, Vector3.ZERO)
 	target.interaction_kind = &"shop"
+	_shop_clerk(interior, counter, shop_id)
+
+
+func _shop_clerk(interior: Node3D, counter: Node3D, shop_id: StringName) -> void:
+	var is_d2 := shop_id == &"shop_d2"
+	var sex := "male" if randi_range(0, 1) == 0 else "female"
+	var look := Mannequin.normalize({"sex": sex, "top": 1, "bottom": [1, 2, 6, 8].pick_random(),
+		"hair": Mannequin.HAIR[sex].keys().pick_random(), "glasses": randi_range(0, 3),
+		"shoes": randi_range(1, 2), "skin": randi_range(1, 5)})
+	var clerk := Mannequin.new()
+	clerk.name = "ShopClerk"
+	clerk.set_meta(&"shop_id", shop_id)
+	var bounds := _bounds(counter)
+	var offset := Vector3(-0.51, 0, -bounds.position.z + 0.55) if is_d2 else Vector3(0.16, 0, bounds.position.z - 0.55)
+	clerk.position = counter.position + (offset if is_d2 else counter.basis * offset)
+	clerk.rotation.y = counter.rotation.y
+	interior.add_child(clerk)
+	clerk.build(look)
+	clerk.wear_uniform(SHOP_UNIFORMS[shop_id][sex])
+	clerk.play_loop(&"Reposo")
 
 
 func _sample_box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:

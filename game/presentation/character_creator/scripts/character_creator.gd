@@ -1,9 +1,6 @@
 extends Control
-## «Crea tu personaje»: before a new game the player picks the protagonist's sex and
-## hair; the clothes are the default ones of each sex (RigOutfit.DEFAULT_LOOKS) and
-## the skin tone stays the default. A slowly turning 3D preview shows R3's rigged
-## character (rigged_male.glb / rigged_female.glb, Reposo animation) dressed by the
-## same helper the cinematics use (cinematics/scripts/rig_outfit.gd).
+## The game injects the mannequin factory for full wardrobe editing. Standalone
+## previews can inject the earlier modular rigs used in the cinematics.
 ##
 ## The preview stands in the protagonist's room (creator_room.gd: the intro's home,
 ## warm lamp light), seen at three quarters. The protagonist wears the default face
@@ -37,6 +34,7 @@ const ANIM_IDLE := &"Reposo"
 ## The subtitle; the ROPA section already names the clothes, so it does not repeat them.
 const HINT := "Elige sexo y peinado."
 const OUTFITS := {"male": "Buzo morado y jean", "female": "Blusa morada y jean"}
+const OUTFIT_FIELDS := {"top": "Superior", "bottom": "Inferior", "shoes": "Calzado", "glasses": "Lentes", "skin": "Piel"}
 ## Degrees per pixel of a mouse drag, and per second at full right stick.
 const DRAG_TURN := 0.4
 const STICK_TURN := 140.0
@@ -57,6 +55,9 @@ var _room_models: Dictionary = {}  # furniture id -> PackedScene
 var _look: Dictionary = RigOutfit.default_look("male")
 var _preview: Node3D  # the dressed instance (or the block figure)
 var _player: AnimationPlayer
+var _avatar_factory: Script
+var _outfit_fields: Dictionary = {}
+var _walk_button: Button
 var _dragging := false
 var _hand_wait := 0.0
 
@@ -153,7 +154,7 @@ func set_character_models(male: PackedScene, female: PackedScene) -> void:
 
 ## Model ids the creator uses: the two rigs and the room's furniture.
 func get_model_ids() -> PackedStringArray:
-	var ids := MODEL_IDS.duplicate()
+	var ids := MODEL_IDS.duplicate() if _avatar_factory == null else PackedStringArray()
 	ids.append_array(CreatorRoom.MODEL_IDS)
 	return ids
 
@@ -164,7 +165,7 @@ func select_sex(sex: String) -> void:
 	if not SEXES.has(sex):
 		return
 	if sex != String(_look["sex"]):
-		_look = RigOutfit.default_look(sex)
+		_look = _avatar_factory.normalize({"sex": sex}) if _avatar_factory != null else RigOutfit.default_look(sex)
 	if is_node_ready():
 		_refresh()
 
@@ -188,6 +189,11 @@ func step_hair(step: int) -> void:
 
 ## Starts with a previous choice (sex, hair and face; the clothes stay the defaults).
 func set_look(look: Dictionary) -> void:
+	if _avatar_factory != null:
+		_look = _avatar_factory.normalize(look)
+		if is_node_ready():
+			_refresh()
+		return
 	_look = RigOutfit.default_look(String(look.get("sex", "male")))
 	if look.get("face") is Dictionary:
 		_look["face"] = RigOutfit.DEFAULT_FACE.merged(look["face"], true)
@@ -205,6 +211,8 @@ func get_look() -> Dictionary:
 ## Hair values of the current sex's rig (only those present in the model, if injected).
 func get_hair_options() -> PackedInt32Array:
 	var sex := String(_look["sex"])
+	if _avatar_factory != null:
+		return PackedInt32Array(_avatar_factory.options(sex, "hair").keys())
 	var options := RigOutfit.hair_options(sex)
 	var scene: PackedScene = _models.get("rig_" + sex)
 	if scene != null and _preview != null and _preview.has_meta(&"rig_sex") and _preview.get_meta(&"rig_sex") == sex:
@@ -220,6 +228,8 @@ func get_hair_options() -> PackedInt32Array:
 
 ## Display name of the current hair option.
 func get_hair_name() -> String:
+	if _avatar_factory != null:
+		return _avatar_factory.options(String(_look["sex"]), "hair")[int(_look["hair"])]
 	return String((RigOutfit.HAIR_NAMES.get(String(_look["sex"]), {}) as Dictionary).get(int(_look["hair"]), "Peinado %d" % int(_look["hair"])))
 
 
@@ -243,7 +253,63 @@ func focus_default() -> void:
 
 ## The focusable controls in focus order (for tests).
 func get_focus_chain() -> Array[Control]:
-	return [_male_button, _female_button, _hair_prev, _hair_next, _back_button, _start_button]
+	var chain: Array[Control] = [_male_button, _female_button, _hair_prev, _hair_next]
+	for field: Control in _outfit_fields.values():
+		chain.append(field)
+	if _walk_button != null:
+		chain.append(_walk_button)
+	chain.append_array([_back_button, _start_button])
+	return chain
+
+
+func set_avatar_factory(factory: Script, editing := false) -> void:
+	_avatar_factory = factory
+	_look = factory.normalize(_look)
+	if editing:
+		_outfit.get_parent().get_node("Kicker").hide()
+		_start_button.text = "Aplicar"
+	_outfit.hide()
+	_outfit.get_parent().get_node("OutfitNote").hide()
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override(&"h_separation", 12)
+	grid.add_theme_constant_override(&"v_separation", 8)
+	_outfit.get_parent().add_child(grid)
+	_outfit.get_parent().move_child(grid, _outfit.get_index() + 1)
+	for slot: String in OUTFIT_FIELDS:
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(column)
+		var label := Label.new()
+		label.text = OUTFIT_FIELDS[slot]
+		label.add_theme_font_size_override(&"font_size", 16)
+		column.add_child(label)
+		var field := OptionButton.new()
+		field.fit_to_longest_item = false
+		field.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		field.custom_minimum_size.y = 42
+		column.add_child(field)
+		_outfit_fields[slot] = field
+		field.item_selected.connect(_select_outfit.bind(slot))
+	_walk_button = Button.new()
+	_walk_button.text = "Ver caminar"
+	_walk_button.toggle_mode = true
+	grid.add_child(_walk_button)
+	_walk_button.toggled.connect(_preview_walk)
+	_chain_focus()
+	_refresh()
+
+
+func _select_outfit(index: int, slot: String) -> void:
+	var field: OptionButton = _outfit_fields[slot]
+	_look[slot] = field.get_item_id(index)
+	_build_preview()
+
+
+func _preview_walk(walk: bool) -> void:
+	_walk_button.text = "Ver reposo" if walk else "Ver caminar"
+	_preview.play_loop(&"Caminar" if walk else ANIM_IDLE)
 
 
 ## The 3D preview instance (for tests): the dressed rig or the block figure.
@@ -362,19 +428,42 @@ func _chain_focus() -> void:
 	for c: Control in [_back_button, _start_button]:
 		c.focus_neighbor_top = c.get_path_to(_hair_prev if c == _back_button else _hair_next)
 		c.focus_neighbor_bottom = c.get_path_to(_male_button)
+	if _walk_button != null:
+		var choices := _outfit_fields.values() + [_walk_button]
+		for i in choices.size():
+			var field: Control = choices[i]
+			var above: Control = choices[i - 2] if i >= 2 else (_hair_prev if i == 0 else _hair_next)
+			var below: Control = choices[i + 2] if i + 2 < choices.size() else (_back_button if i % 2 == 0 else _start_button)
+			field.focus_neighbor_top = field.get_path_to(above)
+			field.focus_neighbor_bottom = field.get_path_to(below)
+			if i % 2 == 0:
+				field.focus_neighbor_right = field.get_path_to(choices[i + 1])
+			else:
+				field.focus_neighbor_left = field.get_path_to(choices[i - 1])
+		_hair_prev.focus_neighbor_bottom = _hair_prev.get_path_to(choices[0])
+		_hair_next.focus_neighbor_bottom = _hair_next.get_path_to(choices[1])
+		_back_button.focus_neighbor_top = _back_button.get_path_to(choices[-2])
+		_start_button.focus_neighbor_top = _start_button.get_path_to(_walk_button)
 
 
 func _refresh() -> void:
 	var sex := String(_look["sex"])
 	_male_button.set_pressed_no_signal(sex == "male")
 	_female_button.set_pressed_no_signal(sex == "female")
-	_hint.text = HINT
+	_hint.text = "Elige tu cuerpo, peinado y ropa." if _avatar_factory != null else HINT
 	_build_preview()
 	if not get_hair_options().has(int(_look["hair"])):
 		_look["hair"] = get_hair_options()[0]
 		_build_preview()
 	_hair_label.text = get_hair_name()
 	_outfit.text = OUTFITS.get(sex, OUTFITS["male"])
+	for slot: String in _outfit_fields:
+		var field: OptionButton = _outfit_fields[slot]
+		var options: Dictionary = _avatar_factory.options(sex, slot)
+		field.clear()
+		for id: int in options:
+			field.add_item(options[id], id)
+		field.select(field.get_item_index(int(_look[slot])))
 	_refresh_dots()
 
 
@@ -394,6 +483,18 @@ func _refresh_dots() -> void:
 
 func _build_preview() -> void:
 	var sex := String(_look["sex"])
+	if _avatar_factory != null:
+		if _preview == null or _preview.get_meta(&"avatar_sex", "") != sex:
+			if _preview != null:
+				_preview.free()
+			_preview = _avatar_factory.new() as Node3D
+			_preview.set_meta(&"avatar_sex", sex)
+			_pivot.add_child(_preview)
+			_preview.build(_look)
+			_preview_walk(_walk_button.button_pressed)
+		else:
+			_preview.dress(_look)
+		return
 	var scene: PackedScene = _models.get("rig_" + sex)
 	var reuse: bool = _preview != null and _preview.has_meta(&"rig_sex") and _preview.get_meta(&"rig_sex") == sex and scene != null
 	if not reuse:

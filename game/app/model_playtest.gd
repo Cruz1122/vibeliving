@@ -14,6 +14,7 @@ func _ready() -> void:
 	super._ready()
 	_playtest_flow = get_node("SessionFlow")
 	_playtest_flow.preview_all_shop_items = true
+	_playtest_flow.skip_intro_after_creation = true
 	_playtest_flow.waste_station_model = ORIGINAL_CONSOLE
 	_playtest_flow.economy.credit(30000, &"model_playtest")
 	for item in [&"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3"]:
@@ -51,7 +52,7 @@ func _refresh_controls(using_pad: bool) -> void:
 			[[["WASD"], "Recorrer"], [["Shift"], "Correr"], [["E"], "Interactuar"], [["E"], "Mantén: guardar mueble"]],
 			[[["I"], "Inventario"], [["Tab"], "Celular"], [["0"], "Manos libres"], [["F"], "Usar"]],
 			[[["1-4"], "Mantén: elegir vaper o celular"], [["L"], "Linterna"], [["B"], "Caja"], [["T"], "Pantalla"]],
-			[[["J", "K"], "Vestuario"], [["R"], "Volver a la rotonda"], [["|"], "Consola"]],
+			[[["C"], "Personaje"], [["J", "K"], "Vestuario"], [["R"], "Volver a la rotonda"], [["|"], "Consola"]],
 		]
 	else:
 		var g: Callable = _playtest_flow.action_glyph
@@ -89,6 +90,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if is_instance_valid(console) and console.is_open():
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.physical_keycode == KEY_C:
+		_playtest_flow._create_character(true)
+		get_viewport().set_input_as_handled()
 		return
 	if event.physical_keycode == KEY_R:
 		_playtest_flow.reset_player_position(true)

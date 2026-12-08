@@ -44,6 +44,7 @@ const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
 const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn")
 # «Crea tu personaje» (R4): a new game picks the protagonist's sex and hair before S01.
 const CHARACTER_CREATOR := preload("res://game/presentation/character_creator/character_creator.tscn")
+const MANNEQUIN_AVATAR := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
 const INTRO_SCRIPT := preload("res://game/content/narrative/intro_script.tres")
 const ASERRADOR_SCRIPT := preload("res://game/content/narrative/aserrador_story_script.tres")
 # S04 has its own cinematic (#184): «Que pase el aserrador» with its own sets.
@@ -83,6 +84,7 @@ var world_scene: PackedScene
 var save_path: String = SaveService.DEFAULT_SAVE_PATH
 var physical_displays := false
 var preview_all_shop_items := false
+var skip_intro_after_creation := false
 var waste_station_model: PackedScene = WASTE_MODEL:
 	set(value):
 		waste_station_model = value
@@ -683,23 +685,54 @@ func _sequence_active() -> bool:
 ## run milestones (saved with the run) and handed to every cinematic with the
 ## protagonist (intro, ending). «Atrás» reloads the scene: back to the title, and
 ## nothing of the new run was saved yet.
-func _create_character() -> void:
+func _create_character(editing := false) -> void:
+	if is_instance_valid(_creator):
+		return
 	_creator = CHARACTER_CREATOR.instantiate() as Control
 	_creator.name = "CharacterCreator"
 	app.presentation_mount.add_child(_creator)
 	_creator.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	_creator.set_avatar_factory(MANNEQUIN_AVATAR, editing)
 	_creator.set_model_library(CinematicModels.build(_creator.get_model_ids()))
-	_creator.look_confirmed.connect(_confirm_look)
-	_creator.back_requested.connect(get_tree().reload_current_scene, CONNECT_DEFERRED)
+	if editing:
+		_creator.set_look(_milestones.protagonist_look)
+		_creator.look_confirmed.connect(func(look: Dictionary) -> void:
+			_milestones.protagonist_look = look.duplicate(true)
+			_apply_player_appearance()
+			_close_character_editor())
+		_creator.back_requested.connect(_close_character_editor)
+	else:
+		_creator.look_confirmed.connect(_confirm_look)
+		_creator.back_requested.connect(get_tree().reload_current_scene, CONNECT_DEFERRED)
 	_set_view(View.CINEMATIC)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _close_character_editor() -> void:
+	_creator.queue_free()
+	_creator = null
+	_set_view(View.WORLD)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if DisplayServer.get_name() != "headless" else Input.MOUSE_MODE_VISIBLE
 
 
 func _confirm_look(look: Dictionary) -> void:
 	_milestones.protagonist_look = look.duplicate()
+	_apply_player_appearance()
+	if skip_intro_after_creation:
+		_milestones.mark_scene(RunMilestones.SCENE_RESIGNATION)
+		_close_character_editor()
+		return
 	if is_instance_valid(_creator):
 		_creator.queue_free()
 		_creator = null
 	_play_story(RunMilestones.SCENE_RESIGNATION, INTRO_SCRIPT, "IntroCinematic")
+
+
+func _apply_player_appearance() -> void:
+	var look := _milestones.protagonist_look
+	if is_instance_valid(_viewmodel) and look.get("mannequin", false):
+		_viewmodel.set_avatar_appearance(MANNEQUIN_AVATAR.skin_color(int(look["skin"])),
+			MANNEQUIN_AVATAR.wears_long_sleeves(look))
 
 
 func _play_story(scene: StringName, script: CinematicScriptData, node_name: String,
@@ -714,7 +747,7 @@ func _play_story(scene: StringName, script: CinematicScriptData, node_name: Stri
 	# R3's real models (rigged people, furniture); without them the story shows block figures.
 	story.set_model_library(CinematicModels.build(story.get_model_ids()))
 	if not _milestones.protagonist_look.is_empty():
-		story.set_protagonist_look(_milestones.protagonist_look)
+		story.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
 	story.beat_changed.connect(_speak_story)
 	story.cinematic_finished.connect(_finish_story)
 	_cinematic = story
@@ -861,7 +894,7 @@ func _play_ending() -> void:
 	_ending = _mount(ENDING)
 	_ending.set_reduce_motion(_preferences.read(&"reduce_motion"))
 	if not _milestones.protagonist_look.is_empty():
-		_ending.set_protagonist_look(_milestones.protagonist_look)
+		_ending.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
 	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
 	_set_view(View.CINEMATIC)
@@ -929,6 +962,7 @@ func _mount_world() -> void:
 	_viewmodel = VIEWMODEL.instantiate()
 	_player_camera = _player.get_node("Head/Camera3D")
 	_player_camera.add_child(_viewmodel)
+	_apply_player_appearance()
 	_viewmodel.hide()
 	_viewmodel.action_finished.connect(_on_viewmodel_action)
 	_viewmodel.throw_finished.connect(_on_viewmodel_throw_finished)

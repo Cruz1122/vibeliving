@@ -254,7 +254,8 @@ func set_model_library(models: Dictionary) -> void:
 ## hair, glasses (0 = none), shoes (0 barefoot, 1 sneakers, 2 dress shoes), skin (1-5),
 ## optional hair_color / top_color / bottom_color; missing keys keep the default (hoodie, blue jeans, curly
 ## hair, glasses, sneakers, skin 3). Call it before playing.
-func set_protagonist_look(look: Dictionary) -> void:
+func set_protagonist_look(look: Dictionary, avatar_factory: Script = null) -> void:
+	_stage.set_avatar_factory(avatar_factory)
 	_stage.set_protagonist_look(look)
 
 

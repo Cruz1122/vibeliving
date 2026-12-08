@@ -41,7 +41,7 @@ const SURROUNDING_SITES: Array[Vector2] = [
 	Vector2(6.5, -41.0), Vector2(-6.5, -41.0),
 	Vector2(-34.0, 16.0), Vector2(-14.0, 30.0), Vector2(-14.0, 12.0),
 	Vector2(-36.0, -26.0), Vector2(-10.0, -11.0),
-	Vector2(32.0, -28.0), Vector2(14.0, -30.0), Vector2(14.0, -12.0),
+	Vector2(32.0, -28.0), Vector2(14.0, -12.0),
 	Vector2(34.0, 14.0), Vector2(32.0, 28.0), Vector2(14.0, 12.0),
 ]
 

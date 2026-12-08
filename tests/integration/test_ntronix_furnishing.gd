@@ -186,6 +186,25 @@ func _run() -> void:
 	_check(console_model != null and _count_id(console_model, &"wastestation") == 1,
 		"the placed WasteStation is playable")
 
+	var pouf := _place(flow, &"pouf", spawn + Vector3(0, 0, 3))
+	var pouf_model := pouf.get("model") as Node3D
+	if pouf_model != null:
+		var player := flow._player as FpsController
+		player.wake_up()
+		var bounds: AABB = flow._world._bounds(pouf_model)
+		_check(is_equal_approx(bounds.size.x, 0.82), "the pouf is 82 cm wide")
+		player.global_position = pouf_model.global_position + Vector3(1.30, 0.02, 0)
+		player.global_rotation.y = PI * 0.5
+		player._head.look_at(pouf_model.to_global(Vector3(0, bounds.end.y, 0)))
+		await physics_frame
+		await physics_frame
+		player._update_focus()
+		_check(player.try_interact() and player.is_seated(), "aiming at the pouf cushion from the side lets the player sit")
+		player.stand_up()
+		_check(flow._store_furniture(int(pouf["unit"])), "the pouf can be stored after standing up")
+	else:
+		_check(false, "the pouf can be placed")
+
 	var sell_unit: int = flow._inventory.available_units(&"pouf")[0]
 	var before_sale: int = flow.economy.get_balance()
 	flow._sell_item(StringName(str(sell_unit)))
