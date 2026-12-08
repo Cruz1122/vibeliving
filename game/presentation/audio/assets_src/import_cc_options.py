@@ -7,7 +7,7 @@ peak-normalized, short sounds capped at 6 s and loops at 30 s) and writes
 assets_src/options/cc/ with manifest.js and a copy of the picker (options/index.html).
 
 Development tool: needs numpy and soundfile (libsndfile reads ogg/mp3/flac/wav).
-    python game/presentation/audio/assets_src/import_cc_options.py <SOURCES.txt>
+    python game/presentation/audio/assets_src/import_cc_options.py <SOURCES.txt> [carpeta, por defecto cc]
 """
 from __future__ import annotations
 
@@ -26,6 +26,9 @@ OUT = HERE / "options" / "cc"
 
 # slot -> (group, label, replaces, note from the review)
 SLOTS: dict[str, tuple[str, str, str, str]] = {
+    "voices_male": ("Voces", "Balbuceo de hombre", "voices/grave, media, jugador", "Gibberish de hombre adulto. Se cortarían en sílabas."),
+    "voices_female": ("Voces", "Balbuceo de mujer", "voices/aguda", "Como «Female Gibberish», que te gustó; más opciones."),
+    "vape_exhale_short": ("Primera persona (R3)", "Exhalar corto", "vape_exhale.wav", "Exhalar."),
     "voices": ("Voces", "Balbuceo (voces)", "voices/*_1..6.wav", "Que no suenen robóticas. Se cortarían en sílabas."),
     "sit_sofa": ("Avatar", "Sentarse en sofá", "sfx/sit.wav", "Como en un sofá, algo suave."),
     "door_normal_open": ("Puertas", "Puerta normal · abrir", "sfx/door.wav", "Abrir y cerrar por separado."),
@@ -78,13 +81,15 @@ def load_mono(path: str) -> np.ndarray:
     return x
 
 
-def trim(x: np.ndarray, loop: bool) -> np.ndarray:
+def trim(x: np.ndarray, loop: bool, voice: bool = False) -> np.ndarray:
     if not loop:
         thr = 0.02 * np.max(np.abs(x)) if len(x) else 0
         idx = np.nonzero(np.abs(x) > thr)[0]
         if len(idx):
             x = x[max(0, idx[0] - int(0.01 * SR)): idx[-1] + int(0.05 * SR)]
     cap = (30 if loop else 6) * SR
+    if voice:
+        cap = 20 * SR
     if len(x) > cap:
         x = x[:cap]
         f = int(0.05 * SR)
@@ -105,6 +110,9 @@ def write(path: Path, x: np.ndarray, peak: float) -> None:
 
 def main() -> None:
     sources = Path(sys.argv[1])
+    global OUT
+    if len(sys.argv) > 2:
+        OUT = HERE / "options" / sys.argv[2]
     if OUT.exists():
         shutil.rmtree(OUT)
     by_slot: dict[str, list[dict]] = {}
@@ -116,7 +124,7 @@ def main() -> None:
         slot, path, url, author, lic, title = parts[:6]
         loop = slot.endswith("_loop")
         try:
-            x = trim(load_mono(path), loop)
+            x = trim(load_mono(path), loop, slot.startswith("voices"))
         except Exception as e:  # noqa: BLE001 - report and keep going
             failed.append(f"{path}: {e}")
             continue
@@ -135,9 +143,9 @@ def main() -> None:
     (OUT / "manifest.js").write_text("window.SOUND_OPTIONS = " + json.dumps(manifest, ensure_ascii=False, indent=1) + ";\n",
                                      encoding="utf-8")
     html = (HERE / "options" / "index.html").read_text(encoding="utf-8")
-    html = html.replace("vibeliving_sound_choice_v1", "vibeliving_sound_choice_cc_v1")
+    html = html.replace("vibeliving_sound_choice_v1", "vibeliving_sound_choice_" + OUT.name + "_v1")
     html = html.replace("<h1>Selector de sonidos</h1>", "<h1>Selector · grabaciones CC0</h1>")
-    html = html.replace("eleccion_sonidos.md", "eleccion_sonidos_cc.md")
+    html = html.replace("eleccion_sonidos.md", "eleccion_sonidos_" + OUT.name + ".md")
     (OUT / "index.html").write_text(html, encoding="utf-8")
     print(f"{len(manifest)} sonidos, {sum(len(v) for v in by_slot.values())} grabaciones en {OUT}")
     for f in failed:
