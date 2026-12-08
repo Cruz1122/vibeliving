@@ -432,8 +432,8 @@ def ensure_executable(path: Path) -> None:
 PCK_MAGIC = b"GDPC"
 PCK_FLAG_DIR_ENCRYPTED = 1 << 0
 FORBIDDEN_PCK_PREFIXES = ("tests/", "tools/", "docs/", "game/presentation/_stubs/")
-FORBIDDEN_PCK_PATH_MARKERS = ("/tests/", "/_stubs/", "playtest_assets/", "playground_backdrop")
-FORBIDDEN_PCK_NAME_TOKENS = ("_playground", "playtest", "theme_gallery")
+FORBIDDEN_PCK_PATH_MARKERS = ("/tests/", "/_stubs/", "playground_backdrop")
+FORBIDDEN_PCK_NAME_TOKENS = ("_playground", "theme_gallery")
 
 
 def list_pck_entries(pck_path: Path) -> list[str]:

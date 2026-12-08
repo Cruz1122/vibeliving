@@ -7,7 +7,7 @@ extends SceneTree
 ## Run with:
 ##   godot --headless --path . -s res://tests/integration/test_r2_gameplay_integration.gd
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 
 var _failures: int = 0
 var _save_path: String = "user://r2_gameplay_integration_%d_%d.save" % [OS.get_process_id(), Time.get_ticks_usec()]

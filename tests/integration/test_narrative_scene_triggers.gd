@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ##   godot --headless --path . -s res://tests/integration/test_narrative_scene_triggers.gd
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 const SessionContent := preload("res://game/app/session/session_content.gd")
 const FREELANCER_01 := preload("res://game/content/contracts/freelancer/freelancer_01.tres")
 const INTRO_ID := &"intro_dashboard_chispazo"

@@ -3,7 +3,7 @@ extends SceneTree
 ## OptionsMenu of the title and the pause, not to the menu roots.
 ## Run: godot --headless --path . -s res://tests/integration/test_options_session_wiring.gd
 
-const MAIN_SCENE_PATH := "res://game/app/main.tscn"
+const MAIN_SCENE_PATH := "res://game/app/app_root.tscn"
 const GRAPHICS_INTENTS: Array[StringName] = [
 	&"quality_preset_change_requested",
 	&"msaa_change_requested",
@@ -27,7 +27,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var packed := load(MAIN_SCENE_PATH) as PackedScene
-	_check(packed != null, "main.tscn loads")
+	_check(packed != null, "app_root.tscn loads")
 	if packed == null:
 		quit(1)
 		return

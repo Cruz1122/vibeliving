@@ -4,7 +4,7 @@ extends SceneTree
 ## pause menu, the phone and the computer while the HUD stays visible.
 ## Run: godot --headless --path . -s res://tests/integration/test_reticle_wiring.gd
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 
 var _failures: int = 0
 var _save_path: String = "user://reticle_wiring_%d.save" % OS.get_process_id()

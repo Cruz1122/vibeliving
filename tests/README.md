@@ -94,12 +94,12 @@ Every excluded scene is explicitly reported as `SKIP [scene] <res_path> (<reason
 
 `tools/validate_godot.py` runs every script below as part of step 3. To run one on its own:
 
-- **HUD mounting and vitals wiring (#45):** `main.tscn` mounts R4's HUD in `PresentationMount` and a `VitalsState` change shows up in it (values, stress tint, rebinding, teardown). Contract doubles cover the effective capacity and the `bar_changed` stub signal.
+- **HUD mounting and vitals wiring (#45):** `app_root.tscn` mounts R4's HUD in `PresentationMount` and a `VitalsState` change shows up in it (values, stress tint, rebinding, teardown). Contract doubles cover the effective capacity and the `bar_changed` stub signal.
   ```bash
   godot --headless --path . -s res://tests/integration/test_hud_vitals_composition.gd
   ```
 
-- **Narrative scene triggers (#154):** S01 to S05 and S07 through the main scene, duplicated and late events (cinematic ends, meeting requests, phone closes, ending triggers), the sleep before S04, the scene and help records across the sleep save and Continue, an unfinished ending that resumes, and a `milestones` section saved before #154.
+- **Narrative scene triggers (#154):** S01 to S05 and S07 through the plain session scene (`app_root.tscn`), duplicated and late events (cinematic ends, meeting requests, phone closes, ending triggers), the sleep before S04, the scene and help records across the sleep save and Continue, an unfinished ending that resumes, and a `milestones` section saved before #154.
   ```bash
   godot --headless --path . -s res://tests/integration/test_narrative_scene_triggers.gd
   ```

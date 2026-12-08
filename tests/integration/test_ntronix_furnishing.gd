@@ -6,7 +6,7 @@ extends SceneTree
 ## Run with:
 ##   godot --headless --path . -s res://tests/integration/test_ntronix_furnishing.gd
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 const PLAYTEST_MAP := preload("res://game/world/environment/model_playtest_map.tscn")
 const FURNITURE_IDS: Array[StringName] = [
 	&"cama_individual", &"cama_doble", &"sofa_un_puesto", &"sofa_tres_puestos",

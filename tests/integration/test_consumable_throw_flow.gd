@@ -5,7 +5,7 @@ extends SceneTree
 ## Run with:
 ##   godot --headless --path . -s res://tests/integration/test_consumable_throw_flow.gd
 
-const MAIN := preload("res://game/app/main.tscn")
+const MAIN := preload("res://game/app/app_root.tscn")
 
 var _failures: int = 0
 var _save_path := "user://consumable_throw_%d.save" % OS.get_process_id()
