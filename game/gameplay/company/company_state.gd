@@ -547,21 +547,25 @@ func get_vitals_config() -> EmployeeVitalsConfig:
 	return _vitals_config
 
 
-## The player entered [param room_id]. Distracted employees there are startled
-## back to work, observed from now on (EMP-015, EMP-016). A startle raises
-## their stress by 3 (OQ-39).
+## The player entered [param room_id]. Observation and productivity are decided
+## by room, but entering alone does not startle anyone: the session startles a
+## distracted employee when the player gets physically close (EMP-015, EMP-016).
 func set_player_room(room_id: StringName) -> void:
 	_player_room = room_id
-	var startled: bool = false
-	for id: StringName in _employees:
-		var employee: EmployeeState = _employees[id]
-		if employee.distracted and _is_observed(employee):
-			employee.distracted = false
-			employee.adjust_bar_value(&"stress", _vitals_config.startle_stress)
-			employee_startled.emit(id)
-			startled = true
-	if startled:
-		team_changed.emit()
+
+
+## A distracted employee puts the phone away and returns to work. The session
+## calls this when the player walks into a few metres of the station, so looking
+## at a different floor never triggers it. A startle raises stress by 3 (OQ-39).
+func startle_employee(employee_id: StringName) -> bool:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null or not employee.distracted:
+		return false
+	employee.distracted = false
+	employee.adjust_bar_value(&"stress", _vitals_config.startle_stress)
+	employee_startled.emit(employee_id)
+	team_changed.emit()
+	return true
 
 
 ## Current room reported for the player, or `&""` when outside any office room.
