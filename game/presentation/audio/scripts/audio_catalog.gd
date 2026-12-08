@@ -116,27 +116,8 @@ const SONGS: Array[Dictionary] = [
 ]
 
 
-## Stylized voices (#187): six syllables each, chained in a seeded random order so no
-## sequence forms a word (ASE-005). gain_db: # PROVISIONAL (R5: mix)
-const VOICES: Dictionary[StringName, Dictionary] = {
-	&"grave": {"label": "Grave", "gain_db": -6.0},
-	&"media": {"label": "Media", "gain_db": -6.0},
-	&"aguda": {"label": "Aguda", "gain_db": -7.0},
-	&"jugador": {"label": "Jugador", "gain_db": -6.0},
-}
-const SYLLABLES_PER_VOICE := 6
-## Voices characters get when nobody assigned one (by a stable hash of the name).
-const NPC_VOICES: Array[StringName] = [&"grave", &"media", &"aguda"]
 ## Name of the player in subtitles (same as El Aserrador, #180). # PROVISIONAL (R5)
 const PLAYER_SPEAKER := "Tú"
-
-
-static func voice_paths(voice: StringName) -> PackedStringArray:
-	var out := PackedStringArray()
-	if VOICES.has(voice):
-		for i in SYLLABLES_PER_VOICE:
-			out.append(ASSETS_DIR + "voices/%s_%d.wav" % [voice, i + 1])
-	return out
 
 
 static func cue_paths(cue: StringName) -> PackedStringArray:

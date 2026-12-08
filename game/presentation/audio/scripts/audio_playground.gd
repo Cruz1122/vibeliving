@@ -143,7 +143,7 @@ func _build_sfx_column() -> Control:
 			mute.toggle_mode = true
 			mute.toggled.connect(_director.set_notifications_muted)
 			flow.add_child(mute)
-	body.add_child(_label("Voces: quién habla", false, true))
+	body.add_child(_label("Subtítulos: quién habla", false, true))
 	var voices := _flow(body)
 	for i in LINES.size():
 		var button := _button(LINES[i][0])

@@ -25,7 +25,7 @@ func _init() -> void:
 	var groups := {}
 	for e: Dictionary in entries:
 		groups[e["group"]] = true
-	for g in ["Interfaz", "Voces", "Stopify", "Waste Station · arcade", "Acciones en primera persona"]:
+	for g in ["Interfaz", "Puertas", "Stopify", "Waste Station · arcade", "Acciones en primera persona"]:
 		_check(groups.has(g), "group %s present" % g)
 	_check(not groups.has("Otros"), "no file falls into Otros")
 
@@ -34,13 +34,7 @@ func _init() -> void:
 	await process_frame
 	_check(board.get_selected() == board.get_visible_rows()[0], "the first sound is selected")
 	_check(board.play(board.get_selected()), "it plays the selected sound")
-	var voice := -1
-	for i in entries.size():
-		if board.get_entries()[i]["kind"] == "voice":
-			voice = i
-			break
-	board.select(voice)
-	_check(board.speak_phrase("Hola, esto es una prueba de voz") > 0.0, "a voice says a phrase")
+	_check(not groups.has("Voces"), "no character voices any more")
 	var before: String = board.get_verdict(0)
 	board.set_verdict(0, "change")
 	board.set_note(0, "muy agudo")

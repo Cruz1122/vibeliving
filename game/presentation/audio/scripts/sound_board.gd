@@ -27,7 +27,7 @@ const REPORT_PATH := "user://revision_sonidos.md"
 
 ## Group order of the list. Files outside the catalog get theirs from FOLDER_GROUPS.
 const GROUPS: PackedStringArray = [
-	"Interfaz", "Apps del celular", "Vibecoding", "Avatar", "Puertas", "El Aserrador", "Voces",
+	"Interfaz", "Apps del celular", "Vibecoding", "Avatar", "Puertas", "El Aserrador",
 	"Ambiente", "Música de lugares", "Stopify", "Waste Station · arcade",
 	"Acciones en primera persona", "Otros",
 ]
@@ -61,7 +61,6 @@ const VERDICTS := {
 }
 const FILTERS: PackedStringArray = ["Todos", "Sin revisar", "Mantener", "Cambiar", "Descartar"]
 const FILTER_VERDICT: PackedStringArray = ["", "none", "keep", "change", "drop"]
-const SAMPLE_LINE := "Necesito la app para ayer, pero que sea escalable y con inteligencia artificial."
 const WAVE_BUCKETS := 480
 
 ## path -> entry: {path, label, group, file, kind (cue/loop/song/voice/file), cue, voice,
@@ -99,8 +98,6 @@ var _play_button: Button
 var _loop_check: CheckButton
 var _game_check: CheckButton
 var _volume: HSlider
-var _phrase_row: HBoxContainer
-var _phrase: LineEdit
 var _status: Label
 var _search_edit: LineEdit
 var _filter_buttons: Array[Button] = []
@@ -195,14 +192,6 @@ static func build_entries() -> Array[Dictionary]:
 		var label := "%d. %s (celular %d)" % [i + 1, song["title"], song["min_phone_level"]]
 		out.append(_entry(path, label, "Stopify", "song", StringName("song_%d" % (i + 1)), &"", &"Music", 0.0, false))
 		known[path] = true
-	var voice_names := {}
-	for voice: StringName in AudioCatalog.VOICES:
-		var paths := AudioCatalog.voice_paths(voice)
-		for i in paths.size():
-			var label := "%s · sílaba %d" % [AudioCatalog.VOICES[voice]["label"], i + 1]
-			out.append(_entry(paths[i], label, "Voces", "voice", &"", voice, &"Voices", AudioCatalog.VOICES[voice]["gain_db"], false))
-			known[paths[i]] = true
-			voice_names[paths[i]] = true
 	for path in scan_audio_files(SCAN_ROOT):
 		if known.has(path):
 			continue
@@ -356,17 +345,6 @@ func play(index: int) -> bool:
 	_player.play()
 	_set_status("Sonando: %s  ·  %s" % [entry["label"], "como en el juego (%+.1f dB)" % float(entry["gain_db"]) if _as_in_game else "archivo crudo (0 dB)"])
 	return true
-
-
-## Says `text` with the voice of the selected syllable, as the game does (subtitled
-## syllables in a seeded order).
-func speak_phrase(text: String) -> float:
-	if _selected < 0 or _entries[_selected]["kind"] != "voice":
-		return 0.0
-	var voice: StringName = _entries[_selected]["voice"]
-	var speaker := "Prueba %s" % voice
-	_director.set_speaker_voice(speaker, voice)
-	return _director.speak(speaker, text, false)
 
 
 ## Where the code names this sound: its file name, and for catalog cues their &"id".
@@ -758,21 +736,6 @@ func _build_detail() -> Control:
 	toggles.add_child(_game_check)
 	toggles.add_child(_loop_check)
 	controls.add_child(toggles)
-	_phrase_row = HBoxContainer.new()
-	_phrase_row.add_theme_constant_override("separation", 10)
-	_phrase = LineEdit.new()
-	_phrase.text = SAMPLE_LINE
-	_phrase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_phrase.custom_minimum_size = Vector2(0, 46)
-	_phrase.add_theme_font_size_override(&"font_size", 16)
-	_phrase_row.add_child(_phrase)
-	var say := _button("Decir frase", Palette.RUMINATION)
-	say.custom_minimum_size = Vector2(170, 48)
-	say.pressed.connect(func() -> void:
-		var seconds := speak_phrase(_phrase.text)
-		_set_status("Voz %s: %.1f s de sílabas, como suena en un diálogo." % [_entries[_selected]["voice"], seconds]))
-	_phrase_row.add_child(say)
-	box.add_child(_phrase_row)
 	box.add_child(_label("VEREDICTO", 15, Palette.TEXT_MUTED))
 	var verdicts := HBoxContainer.new()
 	verdicts.add_theme_constant_override("separation", 10)
@@ -958,7 +921,6 @@ func _show_detail() -> void:
 	_usage.text = "\n".join(usage) if not usage.is_empty() else "Ningún archivo del juego lo nombra: quizá sobra."
 	if _note.text != get_note(_selected):
 		_note.text = get_note(_selected)
-	_phrase_row.visible = entry["kind"] == "voice"
 	_paint_verdicts()
 
 
