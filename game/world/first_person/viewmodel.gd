@@ -26,7 +26,7 @@ const MODELS := {
 ## Phone flashlight: a spot light riding the player camera, a little right of and
 ## below the eye where the phone sits in view, aimed straight ahead.
 const FLASHLIGHT_OFFSET := Vector3(0.14, -0.12, -0.10)
-const FLASHLIGHT_RANGE := 20.0
+const FLASHLIGHT_RANGE := 24.0
 const FLASHLIGHT_ANGLE := 38.0
 const FLASHLIGHT_ENERGY := 1.6
 const FLASHLIGHT_COLOR := Color(0.9, 0.95, 1.0)
@@ -35,7 +35,7 @@ const FLASHLIGHT_COLOR := Color(0.9, 0.95, 1.0)
 const HELD_LAYER := 1 << 19
 const FLASHLIGHT_LED_POSITION := Vector3(0.02, 0.066, -0.0066)
 const FLASHLIGHT_LED_RADIUS := 0.0045
-const FLASHLIGHT_ATTENUATION := 1.1
+const FLASHLIGHT_ATTENUATION := 0.9
 const FLASHLIGHT_ANGLE_ATTENUATION := 1.6
 ## Time range of the matching poses at Blender frames 14 and 19, at 24 fps.
 const HOLD_START := 13.0 / 24.0
