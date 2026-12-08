@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/options_menu.gd" id="2_options"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_logo.gd" id="5_logo"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/juicy_button.gd" id="6_button"]
 [ext_resource type="StyleBox" path="res://game/presentation/menus/assets/styles/menu_panel.tres" id="7_panel"]
+[ext_resource type="Script" path="res://game/presentation/menus/scripts/menu_ring.gd" id="8_ring"]
 
 [sub_resource type="ShaderMaterial" id="blur"]
 shader = ExtResource("4_blur")
@@ -93,58 +94,71 @@ size_flags_vertical = 3
 theme_override_constants/separation = 12
 
 [node name="HubTitle" type="Label" parent="Center/Panel/Margin/Stack/HubPage"]
+visible = false
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_colors/font_color = Color(0.408, 0.835, 0.459, 1)
 theme_override_font_sizes/font_size = 26
 text = "Categorías"
 
-[node name="HubGrid" type="GridContainer" parent="Center/Panel/Margin/Stack/HubPage"]
+[node name="HubGrid" type="Container" parent="Center/Panel/Margin/Stack/HubPage"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 14
-columns = 2
+size_flags_vertical = 3
+mouse_filter = 2
+script = ExtResource("8_ring")
+radius = Vector2(125, 125)
+disc_radius = 200.0
+shape_side = 96.0
+icons = PackedStringArray("sound", "pad", "display", "access")
+label_size = 22
+vertical_wrap = false
+tints = Array[Color]([Color(0.184, 0.502, 0.929, 1), Color(1, 0.776, 0.161, 1), Color(0.635, 0.349, 0.969, 1), Color(0.298, 0.765, 0.353, 1)])
+details = PackedStringArray("Volumen general, música, efectos y voces.", "Ratón, eje Y y cambiar teclas o botones del mando.", "Calidad, sombras, pantalla completa y VSync.", "Subtítulos, animaciones, campo de visión y escala.")
+caption_size = 30
+detail_size = 16
 
 [node name="SoundButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(176, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 22
 text = "Sonido"
 script = ExtResource("6_button")
+glass = true
 
 [node name="ControlsButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(176, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 22
 text = "Controles"
 script = ExtResource("6_button")
+glass = true
 
 [node name="GraphicsButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(176, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 22
 text = "Gráficos"
 script = ExtResource("6_button")
+glass = true
 
 [node name="AccessibilityButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(176, 52)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 22
 text = "Accesibilidad"
 script = ExtResource("6_button")
+glass = true
 
 [node name="HubHint" type="Label" parent="Center/Panel/Margin/Stack/HubPage"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
 text = "Los cambios se aplican al instante y se guardan solos."
+horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="SoundPage" type="VBoxContainer" parent="Center/Panel/Margin/Stack"]
@@ -152,7 +166,7 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 24
 
 [node name="SoundTitle" type="Label" parent="Center/Panel/Margin/Stack/SoundPage"]
 layout_mode = 2
@@ -165,7 +179,7 @@ text = "Sonido"
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 8
+theme_override_constants/v_separation = 40
 columns = 3
 
 [node name="ControlsPage" type="VBoxContainer" parent="Center/Panel/Margin/Stack"]
@@ -431,25 +445,28 @@ theme_override_font_sizes/font_size = 26
 text = "Accesibilidad"
 
 [node name="AccessibilityToggles" type="HBoxContainer" parent="Center/Panel/Margin/Stack/AccessibilityPage"]
+size_flags_vertical = 6
 layout_mode = 2
 theme_override_constants/separation = 24
 
 [node name="Subtitles" type="Button" parent="Center/Panel/Margin/Stack/AccessibilityPage/AccessibilityToggles"]
+size_flags_vertical = 4
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(0, 160)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 32
 toggle_mode = true
 text = "Subtítulos: Sí"
 script = ExtResource("6_button")
 
 [node name="ReduceMotion" type="Button" parent="Center/Panel/Margin/Stack/AccessibilityPage/AccessibilityToggles"]
+size_flags_vertical = 4
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(0, 160)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 32
 toggle_mode = true
 text = "Animaciones: Sí"
 script = ExtResource("6_button")

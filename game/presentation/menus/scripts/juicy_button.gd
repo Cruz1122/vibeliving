@@ -22,6 +22,9 @@ const FLASH_TIME := 0.28
 @export var reduce_motion: bool = false
 ## Navigation and secondary actions use the menu's purple palette.
 @export var secondary: bool = false
+## Ring menus (menu_ring.gd, concept B of 7/12): no box of its own, the glass figure
+## behind is the button; the focus is a thin round light ring.
+@export var glass: bool = false
 
 var _scale_tween: Tween
 var _flash_tween: Tween
@@ -49,6 +52,22 @@ func _ready() -> void:
 	# The theme's hover look would highlight a second button; selection = focus.
 	_normal_box = boxes[0]
 	_selected_box = boxes[1]
+	if glass:
+		var clear := StyleBoxFlat.new()  # no fill, no border: the glass figure is the button
+		clear.draw_center = false
+		clear.set_content_margin_all(8)
+		_normal_box = clear
+		_selected_box = clear
+		for state: StringName in [&"normal", &"pressed", &"disabled", &"hover_pressed"]:
+			add_theme_stylebox_override(state, _normal_box)
+		var ring := StyleBoxFlat.new()
+		ring.draw_center = false
+		ring.border_color = MenuStyle.Palette.TEXT_MUTED
+		ring.set_border_width_all(2)
+		ring.set_corner_radius_all(40)
+		ring.shadow_size = 0
+		add_theme_stylebox_override(&"focus", ring)
+		mat.set_shader_parameter(&"corner_radius", 40.0)
 	add_theme_stylebox_override(&"hover", _normal_box)
 	_sync_toggle_boxes()
 	mouse_entered.connect(_on_mouse_entered)

@@ -9,6 +9,7 @@ extends Control
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
+const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
 
 ## The player moved a volume slider. [param value] is normalized 0.0-1.0.
 signal volume_change_requested(channel: StringName, value: float)
@@ -39,8 +40,18 @@ signal msaa_change_requested(level: int)
 signal shadow_distance_change_requested(meters: float)
 ## The player chose a shadow quality level (0 low, 1 medium, 2 high).
 signal shadow_quality_change_requested(level: int)
+## The player chose [param event] for [param action] in Controles (keyboard or pad,
+## by the event type). The composer applies it, saves it and calls set_input_bindings.
+signal input_binding_change_requested(action: StringName, event: InputEvent)
+## The player asked for the default controls back.
+signal input_bindings_reset_requested()
 ## The player wants to leave the options screen (hub Volver, ui_cancel or ui_back).
 signal back_requested()
+
+## Inside the concept B pause (7/12): the options take the same round disc as the
+## pause ring, of side ROUND_SIDE, with the pages centered inside it.
+@export var round_panel: bool = false
+const ROUND_SIDE: float = 704.0
 
 ## Audio channels shown, in order. # PROVISIONAL (R1: audio buses of #153)
 const CHANNELS: Array[StringName] = [&"master", &"music", &"sfx", &"crews"]
@@ -124,6 +135,9 @@ var _shadow_distance: HSlider
 @onready var _hub_page: Control = %HubPage
 @onready var _sound_page: Control = %SoundPage
 @onready var _controls_page: Control = %ControlsPage
+var _remap: Control
+var _remap_labels: Array = []
+var _remap_bindings: Dictionary = {}
 @onready var _graphics_page: Control = %GraphicsPage
 @onready var _accessibility_page: Control = %AccessibilityPage
 @onready var _grid: GridContainer = %VolumeGrid
@@ -145,6 +159,8 @@ var _shadow_distance: HSlider
 
 func _ready() -> void:
 	_backdrop.visible = show_backdrop
+	if round_panel:
+		_make_round()
 	_pages = {
 		HUB: _hub_page, &"sound": _sound_page, &"controls": _controls_page,
 		&"graphics": _graphics_page, &"accessibility": _accessibility_page,
@@ -179,6 +195,14 @@ func _ready() -> void:
 	_vsync.toggled.connect(func(on: bool) -> void:
 		_refresh_vsync_text()
 		vsync_change_requested.emit(on))
+	_remap = ControlsRemap.new()
+	_remap.name = "ControlsRemap"
+	_remap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_controls_page.add_child(_remap)
+	_remap.binding_change_requested.connect(input_binding_change_requested.emit)
+	_remap.reset_requested.connect(input_bindings_reset_requested.emit)
+	_remap.set_actions(_remap_labels)
+	_remap.set_bindings(_remap_bindings)
 	_connect_page_navigation()
 	set_invert_y(default_invert_y)
 	set_fullscreen(default_fullscreen)
@@ -192,6 +216,57 @@ func _ready() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 	open_page(HUB)
 	_on_visibility_changed()
+
+
+func _make_round() -> void:
+	_panel.custom_minimum_size = Vector2.ONE * ROUND_SIDE
+	var box := (_panel.get_theme_stylebox(&"panel") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	box.set_corner_radius_all(int(ROUND_SIDE * 0.5))
+	box.corner_detail = 24
+	box.bg_color = Color(Palette.HUD_PANEL, 0.72)
+	_panel.add_theme_stylebox_override(&"panel", box)
+	var margin: MarginContainer = _panel.get_node("Margin")
+	margin.add_theme_constant_override(&"margin_left", 110)
+	margin.add_theme_constant_override(&"margin_right", 110)
+	margin.add_theme_constant_override(&"margin_top", 60)
+	margin.add_theme_constant_override(&"margin_bottom", 60)
+	var ring: Container = %HubGrid
+	ring.radius = Vector2(112, 112)
+	ring.shape_side = 84.0
+	ring.disc_radius = 0.0  # the round panel is already the disc
+	ring.label_size = 20
+	ring.caption_size = 24
+	ring.detail_size = 14
+	_hub_page.get_node("HubHint").hide()  # no room in the disc; the hub ring explains each page
+	# Every page keeps the disc's size: the stack is scaled down to fit when needed.
+	var stack: Control = margin.get_node("Stack")
+	var fit: Container = (load("res://game/presentation/menus/scripts/fit_scale.gd") as GDScript).new()
+	fit.name = "Fit"
+	fit.fixed_size = Vector2(120, 120)
+	fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var column := VBoxContainer.new()
+	column.name = "RoundColumn"
+	column.add_theme_constant_override(&"separation", 12)
+	margin.add_child(column)
+	column.add_child(fit)
+	stack.reparent(fit, false)
+	# Volver stays outside the scaling, in the same place on every page.
+	_back.reparent(column, false)
+	_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+## Remappable actions ([action id, Spanish label] pairs) and their current bindings
+## ({action: {&"keyboard": InputEvent or null, &"pad": InputEvent or null}}).
+func set_input_bindings(labels: Array, bindings: Dictionary) -> void:
+	_remap_labels = labels
+	_remap_bindings = bindings
+	if _remap != null:
+		_remap.set_actions(labels)
+		_remap.set_bindings(bindings)
+
+
+func get_controls_remap() -> Control:
+	return _remap
 
 
 ## Shows a page: &"hub", &"sound", &"controls", &"graphics" or &"accessibility".
@@ -407,8 +482,14 @@ func _connect_page_navigation() -> void:
 		_category_buttons[page].pressed.connect(open_page.bind(page))
 
 
+## Opened straight on a page (the pause's Controles): going back from it closes the
+## options instead of stopping at the hub.
+var back_closes_page: bool = false
+
+
 func _go_back() -> void:
-	if _current_page == HUB:
+	if _current_page == HUB or back_closes_page:
+		back_closes_page = false
 		back_requested.emit()
 	else:
 		open_page(HUB)

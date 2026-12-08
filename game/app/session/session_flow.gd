@@ -1,5 +1,10 @@
 extends Node
 
+const InputBindings = preload("res://game/core/settings/input_bindings.gd")
+const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
+## Emitted when the player switches between keyboard/mouse and a gamepad, so the
+## on-screen prompts show the buttons of the device in use (user, 7/12).
+signal input_device_changed(using_pad: bool)
 const TeamBinding = preload("res://game/app/session/team_binding.gd")
 const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 const SessionContent = preload("res://game/app/session/session_content.gd")
@@ -114,6 +119,14 @@ var _new_game := true
 var _ending_complete := false
 var _last_clock_minute := -1
 var _preferences := PlayerPreferences.new()
+## Player key and gamepad bindings (Opciones > Controles), saved apart (7/12).
+var _input_bindings := InputBindings.new()
+## The last input came from a gamepad (prompts show pad buttons).
+## A stick must pass this to switch the prompts to the pad (resting sticks drift a little).
+const PAD_SWITCH_DEADZONE: float = 0.6
+var _using_pad := false
+var _focus_id: StringName = &""
+var _focus_text := ""
 var _milestones := RunMilestones.new()
 var _current_project: StringName
 var _title: Control
@@ -165,6 +178,23 @@ var _player_camera: Camera3D
 var _saved_camera_pose := Transform3D.IDENTITY
 var _tv_camera_active := false
 var _physical_phone_item := &"phone_tier1"
+## Vaper tier the player picked by pressing its slot again (0: the best one owned).
+var _vaper_tier := 0
+## Names shown in the item wheel. # PROVISIONAL (R5: catalogue names)
+const VAPER_NAMES := {1: "Vaper clásico", 2: "Vaper gato", 3: "Vaper cromado"}
+## use_item (F or R2) is held; a trigger repeats motion events while pressed.
+var _use_held := false
+## Models the quick access slots spin (R3 world models), by viewmodel item id.
+const SLOT_MODELS := {
+	&"phone_tier1": preload("res://game/world/environment/playtest_assets/phone_tier1.glb"),
+	&"phone_tier2": preload("res://game/world/environment/playtest_assets/phone_tier2.glb"),
+	&"phone_tier3": preload("res://game/world/environment/playtest_assets/phone_tier3.glb"),
+	&"potato_chips": preload("res://game/world/environment/playtest_assets/potato_chips.glb"),
+	&"speedmin": preload("res://game/world/environment/playtest_assets/speedmin.glb"),
+	&"vape_tier1": preload("res://game/world/environment/playtest_assets/vape_tier1.glb"),
+	&"vape_tier2": preload("res://game/world/environment/playtest_assets/vape_tier2.glb"),
+	&"vape_tier3": preload("res://game/world/environment/playtest_assets/vape_tier3.glb"),
+}
 var _phone_press_uv := Vector2(-2, -2)
 var _scrolltok_focus := 0.0
 var _debug_console: DebugConsole
@@ -176,6 +206,11 @@ var _fade_running := false
 
 
 func _ready() -> void:
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	# A pad already plugged in when the game starts counts as in use (user, 7/12).
+	_using_pad = not Input.get_connected_joypads().is_empty()
+	if not Input.get_connected_joypads().is_empty():
+		_using_pad = true
 	var vitals := app.get_player_vitals()
 	_wellbeing = WellbeingCycle.new(vitals)
 	_wellbeing.buff_activated.connect(_sync_computer_zone)
@@ -252,6 +287,7 @@ func _ready() -> void:
 	_pause.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	_pause.resume_requested.connect(_resume)
 	_pause.quit_requested.connect(get_tree().quit)
+	_pause.title_requested.connect(_back_to_title)
 	for menu: Control in [_title, _pause]:
 		menu.volume_change_requested.connect(_save_volume)
 		menu.mouse_sensitivity_change_requested.connect(_save_preference.bind(&"sensitivity"))
@@ -270,6 +306,10 @@ func _ready() -> void:
 			options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
 			options.shadow_distance_change_requested.connect(_save_graphics_preference.bind(&"shadow_distance"))
 			options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
+			options.input_binding_change_requested.connect(_on_input_binding_change)
+			options.input_bindings_reset_requested.connect(_on_input_bindings_reset)
+	_input_bindings.load_saved()
+	_refresh_input_bindings()
 
 	if physical_displays:
 		_phone_viewport = _device_viewport(Vector2i(480, 960))
@@ -375,6 +415,24 @@ func _mount(scene: PackedScene) -> Control:
 
 ## The OptionsMenu each menu scene embeds. The title and the pause only forward the
 ## pre-existing options signals; the graphics intents come straight from here.
+func _on_input_binding_change(action: StringName, event: InputEvent) -> void:
+	_input_bindings.set_binding(action, event)
+	_refresh_input_bindings()
+
+
+func _on_input_bindings_reset() -> void:
+	_input_bindings.reset()
+	_refresh_input_bindings()
+
+
+## Sends the current bindings to both options screens (title and pause).
+func _refresh_input_bindings() -> void:
+	for menu: Control in [_title, _pause]:
+		var options := _embedded_options(menu)
+		if options != null:
+			options.set_input_bindings(InputBindings.get_labels(), _input_bindings.get_bindings())
+
+
 func _embedded_options(menu: Control) -> Control:
 	return menu.find_child("OptionsMenu", true, false) as Control
 
@@ -389,6 +447,7 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 
 func _process(delta: float) -> void:
+	_process_item_wheel(delta)
 	if _is_furnishing():
 		_furniture_hint.text = "Clic o E · Colocar   |   Q · Girar   |   Esc · Cancelar" if _furniture_placement.valid \
 			else "Busca un espacio libre   |   Q · Girar   |   Esc · Cancelar"
@@ -418,6 +477,7 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	_track_input_device(event)
 	if is_instance_valid(_debug_console) and _debug_console.is_open():
 		return
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
@@ -441,8 +501,15 @@ func _input(event: InputEvent) -> void:
 	if _view == View.WORLD and _is_furnishing() and _handle_furniture_input(event):
 		get_viewport().set_input_as_handled()
 		return
-	if _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_0, KEY_KP_0]:
+	if _view == View.WORLD and event.is_action_pressed(&"hands_free") and not event.is_echo():
 		_on_quick_slot(&"")
+		get_viewport().set_input_as_handled()
+		return
+	if _view == View.WORLD and (event.is_action_pressed(&"quick_next") or event.is_action_pressed(&"quick_prev")) and not event.is_echo():
+		_step_quick_slot(1 if event.is_action_pressed(&"quick_next") else -1)
+		get_viewport().set_input_as_handled()
+		return
+	if _handle_item_wheel_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -465,8 +532,12 @@ func _input(event: InputEvent) -> void:
 			_audio.play_cue(&"ui_click")
 		get_viewport().set_input_as_handled()
 		return
-	if _view == View.WORLD and event is InputEventKey and event.physical_keycode == KEY_F and not event.echo and is_instance_valid(_viewmodel):
-		_use_selected_item(event.pressed)
+	if _view == View.WORLD and event.is_action(&"use_item") and not event.is_echo() and is_instance_valid(_viewmodel):
+		# F or R2: a trigger sends many motion events, so act only when held changes.
+		var held := event.get_action_strength(&"use_item") > 0.5
+		if held != _use_held:
+			_use_held = held
+			_use_selected_item(held)
 		get_viewport().set_input_as_handled()
 		return
 	if _view == View.WORLD and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -1089,6 +1160,7 @@ func _set_view(view: View) -> void:
 	if view != View.WORLD and is_instance_valid(_placing_station):
 		_finish_station_install()
 	_view = view
+	hud.set_timing_band_active(view == View.COMPUTER)  # keep the vibecoding bar readable only there
 	if view != View.WORLD and is_instance_valid(_player):
 		# A pause during a sprint must show the base FOV and let the options
 		# slider preview the configured value instead of the 1.10x boost.
@@ -1150,6 +1222,13 @@ func _set_view(view: View) -> void:
 	session.clock.set_process(hud.visible or view in [View.PHONE, View.WASTE_STATION])
 
 
+## Pause → Título (concept B, 7/12): back to the title without saving; the day is
+## lost, as the pause warns (the game only saves when sleeping).
+func _back_to_title() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
 func _resume() -> void:
 	if _view != View.PAUSE:
 		return
@@ -1167,6 +1246,7 @@ func _open_phone() -> void:
 		var equipped: StringName = _viewmodel.get_equipped_item()
 		if equipped.begins_with("phone_"):
 			_physical_phone_item = equipped
+			_refresh_slot_previews()
 		_physical_phone_mesh = _viewmodel.show_phone_ui(_physical_phone_item, _phone_viewport.get_texture())
 		_viewmodel.get_display_camera().fov = 40.0
 		return
@@ -1209,15 +1289,73 @@ func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 	if _is_furnishing():
 		return
 	hud.set_reticle_focus(text)
-	var full_prompt := text
-	if id != &"waste_display" and not text.begins_with("Mantén") and not text.begins_with("T ·"):
-		full_prompt = "E · %s" % text
-	_prompt.text = full_prompt
+	_focus_id = id
+	_focus_text = text
+	_refresh_focus_prompt()
 	_prompt.visible = _view == View.WORLD
+
+
+func _refresh_focus_prompt() -> void:
+	if _focus_text.is_empty():
+		return
+	_prompt.text = _focus_text if _focus_id == &"waste_display" else "%s · %s" % [action_glyph(&"interact"), _focus_text]
+
+
+## Name of the key or pad button bound to [param action] for the device in use.
+func action_glyph(action: StringName) -> String:
+	var row: Dictionary = _input_bindings.get_bindings().get(action, {})
+	var event: InputEvent = row.get(InputBindings.PAD if _using_pad else InputBindings.KEYBOARD)
+	return ControlsRemap.describe(event) if event != null else "?"
+
+
+func is_using_pad() -> bool:
+	return _using_pad
+
+
+func _track_input_device(event: InputEvent) -> void:
+	var pad: bool = _using_pad
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > PAD_SWITCH_DEADZONE):
+		pad = true
+	elif event is InputEventKey or event is InputEventMouseButton:
+		pad = false
+	if pad != _using_pad:
+		_using_pad = pad
+		_refresh_focus_prompt()
+		input_device_changed.emit(pad)
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if connected:
+		_using_pad = true
+		_refresh_focus_prompt()
+		input_device_changed.emit(true)
+		_flash_prompt("Mando conectado: %s" % Input.get_joy_name(device))
+	elif Input.get_connected_joypads().is_empty():
+		_using_pad = false
+		_refresh_focus_prompt()
+		input_device_changed.emit(false)
+		_flash_prompt("Mando desconectado")
+
+
+## A short notice in the prompt line; the focus prompt comes back afterwards.
+func _flash_prompt(text: String) -> void:
+	if not is_instance_valid(_prompt):
+		return
+	_prompt.text = text
+	_prompt.show()
+	await get_tree().create_timer(2.5).timeout
+	if not is_instance_valid(_prompt) or _prompt.text != text:
+		return
+	if _focus_text.is_empty() or _view != View.WORLD:
+		_prompt.hide()
+	else:
+		_refresh_focus_prompt()
 
 
 func _on_unfocus(_id: StringName) -> void:
 	hud.clear_reticle_focus()
+	_focus_id = &""
+	_focus_text = ""
 	_prompt.hide()
 
 
@@ -1889,6 +2027,7 @@ func _sync_phone_appearance() -> void:
 	for feature: String in tier.unlocked_features:
 		if feature.begins_with("phone_tier"):
 			_physical_phone_item = StringName(feature)
+			_refresh_slot_previews()
 			return
 
 
@@ -1941,6 +2080,206 @@ func _refresh_quick_inventory() -> void:
 				show_count = false
 		hud.configure_quick_slot(slots[index], _quick_item_name(product), icon, show_count)
 		hud.set_quick_slot_count(slots[index], count)
+	_refresh_slot_previews()
+
+
+func _owned_vaper_tiers() -> Array[int]:
+	var tiers: Array[int] = []
+	for tier in range(1, 4):
+		if _inventory.count_owned(StringName("vaper_nivel_%d" % tier)) > 0:
+			tiers.append(tier)
+	return tiers
+
+
+## The vaper in use: the one picked, else the best owned; 0 when none.
+func _current_vaper_tier() -> int:
+	var tiers := _owned_vaper_tiers()
+	if tiers.is_empty():
+		return 0
+	return _vaper_tier if tiers.has(_vaper_tier) else tiers.back()
+
+
+## L1/R1 on a gamepad: the previous or next quick slot, wrapping around.
+func _step_quick_slot(step: int) -> void:
+	var ids: Array[StringName] = hud.get_quick_slot_ids()
+	var current := ids.find(hud.get_selected_quick_slot())
+	var next := (0 if step > 0 else ids.size() - 1) if current < 0 else posmod(current + step, ids.size())
+	_on_quick_slot(ids[next])
+
+
+# --- Item wheel (user, 7/12) ------------------------------------------------------
+# A tap on a slot key takes out the variant chosen last; holding it (or holding the
+# pad's quick_variant button on the selected slot) opens a ring with every variant
+# owned. The mouse or a stick points, releasing takes the one pointed at.
+
+const WHEEL_HOLD_SECONDS := 0.3
+const WHEEL_SLOTS: Array[StringName] = [&"phone", &"vaper"]
+var _hold_slot: StringName = &""
+var _hold_key: Key = KEY_NONE
+var _hold_time := 0.0
+var _wheel_slot: StringName = &""
+var _wheel_pointer := Vector2.ZERO
+
+
+## Starts, aims and closes the wheel; true when the event was used.
+func _handle_item_wheel_input(event: InputEvent) -> bool:
+	if _view != View.WORLD:
+		return false
+	if not _wheel_slot.is_empty():
+		if event is InputEventMouseMotion:
+			_wheel_pointer = (_wheel_pointer + (event as InputEventMouseMotion).screen_relative / 120.0).limit_length(1.0)
+			hud.point_item_wheel(_wheel_pointer)
+			return true
+		var released: bool = (event is InputEventKey and not event.pressed and _key_of(event) == _hold_key) 			or (_hold_key == KEY_NONE and event.is_action_released(&"quick_variant"))
+		if released:
+			_close_item_wheel()
+			return true
+		return event is InputEventJoypadMotion or event is InputEventMouseButton
+	if event is InputEventKey and not event.echo:
+		var key := _key_of(event)
+		var index := key - KEY_1
+		var ids: Array[StringName] = hud.get_quick_slot_ids()
+		if index >= 0 and index < ids.size():
+			if event.pressed and _slot_kind(ids[index]) in WHEEL_SLOTS:
+				_hold_slot = ids[index]
+				_hold_key = key
+				_hold_time = 0.0
+			elif not event.pressed and key == _hold_key:
+				_hold_slot = &""
+		return false
+	if event.is_action_pressed(&"quick_variant") and not event.is_echo():
+		var selected: StringName = hud.get_selected_quick_slot()
+		if _slot_kind(selected) in WHEEL_SLOTS:
+			_hold_slot = selected
+			_hold_key = KEY_NONE
+			_hold_time = WHEEL_HOLD_SECONDS  # the pad button is only for the wheel
+		return true
+	if event.is_action_released(&"quick_variant"):
+		_hold_slot = &""
+		return true
+	return false
+
+
+static func _key_of(event: InputEventKey) -> Key:
+	return event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+
+
+func _process_item_wheel(delta: float) -> void:
+	if not _wheel_slot.is_empty():
+		var stick := Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down")
+		if stick.length() < 0.3:
+			stick = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_backward")
+		if stick.length() >= 0.3:
+			hud.point_item_wheel(stick)
+		return
+	if _hold_slot.is_empty() or _view != View.WORLD:
+		return
+	_hold_time += delta
+	if _hold_time < WHEEL_HOLD_SECONDS:
+		return
+	var options := _wheel_options(_hold_slot)
+	if options.size() < 2:
+		_hold_slot = &""
+		return
+	_wheel_slot = _hold_slot
+	_wheel_pointer = Vector2.ZERO
+	hud.open_item_wheel(_wheel_slot, options, _wheel_current(_wheel_slot))
+	_player.set_input_enabled(false)
+
+
+func _close_item_wheel() -> void:
+	var chosen: StringName = hud.close_item_wheel()
+	var slot := _wheel_slot
+	_wheel_slot = &""
+	_hold_slot = &""
+	_player.set_input_enabled(_view == View.WORLD)
+	if chosen.is_empty():
+		return
+	if _slot_kind(slot) == &"vaper":
+		_vaper_tier = int(String(chosen).trim_prefix("vape_tier"))
+	elif _slot_kind(slot) == &"phone":
+		_physical_phone_item = chosen
+	_refresh_slot_previews()
+	if hud.get_selected_quick_slot() != slot:
+		_on_quick_slot(slot)
+	elif is_instance_valid(_viewmodel) and not is_instance_valid(_placing_station):
+		_sync_quick_viewmodel()
+
+
+## Variants owned for the wheel of [param slot]: id, label and model.
+func _wheel_options(slot: StringName) -> Array:
+	var options := []
+	if _slot_kind(slot) == &"vaper":
+		for tier in _owned_vaper_tiers():
+			var id := StringName("vape_tier%d" % tier)
+			options.append({"id": id, "label": VAPER_NAMES.get(tier, "Vaper %d" % tier), "model": SLOT_MODELS.get(id)})
+	elif _slot_kind(slot) == &"phone":
+		for tier: PhoneTierData in _phone_tiers:
+			if tier.shop_item_id == &"" or _inventory.count_owned(tier.shop_item_id) > 0:
+				for feature: String in tier.unlocked_features:
+					if feature.begins_with("phone_tier"):
+						options.append({"id": StringName(feature), "label": "Celular nivel %d" % tier.level, "model": SLOT_MODELS.get(StringName(feature))})
+	return options
+
+
+func _wheel_current(slot: StringName) -> StringName:
+	if _slot_kind(slot) == &"vaper":
+		return StringName("vape_tier%d" % _current_vaper_tier())
+	return _physical_phone_item
+
+
+## Wheel and test hooks.
+func is_item_wheel_open() -> bool:
+	return not _wheel_slot.is_empty()
+
+
+## Each slot spins the model of what it holds; an empty slot keeps its drawn icon.
+func _refresh_slot_previews() -> void:
+	var slots: Array[StringName] = hud.get_quick_slot_ids()
+	var items := _inventory.quick_items()
+	for index in slots.size():
+		var model: Resource = SLOT_MODELS.get(_product_item(items[index]) if index < items.size() else &"")
+		if hud.get_slot_preview(slots[index]) != model:
+			hud.set_slot_preview(slots[index], model)
+
+
+## Product of a quick slot ("phone", "vaper", a tier or a consumable).
+func _slot_product(slot: StringName) -> StringName:
+	var index: int = hud.get_quick_slot_ids().find(slot)
+	var items := _inventory.quick_items()
+	return items[index] if index >= 0 and index < items.size() else &""
+
+
+## "phone" or "vaper" when the slot holds the rotating item; the wheel only opens there.
+func _slot_kind(slot: StringName) -> StringName:
+	return _slot_product(slot)
+
+
+## Viewmodel item a product shows in the hand and in its slot; &"hands" when none.
+func _product_item(product: StringName) -> StringName:
+	match product:
+		&"phone":
+			return _physical_phone_item if physical_displays else &"hands"
+		&"celular_nivel_2", &"celular_nivel_3":
+			if physical_displays and _inventory.count_owned(product) > 0:
+				return StringName("phone_tier" + String(product).get_slice("_", 2))
+		&"papas":
+			if _inventory.count_owned(&"papas") > 0:
+				return &"potato_chips"
+		&"speedmin":
+			if _inventory.count_owned(&"speedmin") > 0:
+				return &"speedmin"
+		&"vaper":
+			var tier := _current_vaper_tier()
+			if tier > 0:
+				return StringName("vape_tier%d" % tier)
+		&"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3":
+			if _inventory.count_owned(product) > 0:
+				return StringName("vape_tier" + String(product).get_slice("_", 2))
+		_:
+			if _is_placeable(product) and not _inventory.available_units(product).is_empty():
+				return &"furniture_box"
+	return &"hands"
 
 
 func _selected_quick_product() -> StringName:
@@ -1952,32 +2291,7 @@ func _selected_quick_product() -> StringName:
 func _sync_quick_viewmodel() -> void:
 	if not is_instance_valid(_viewmodel):
 		return
-	var item := &"hands"
-	var product := _selected_quick_product()
-	match product:
-		&"phone":
-			if physical_displays:
-				item = _physical_phone_item
-		&"celular_nivel_2", &"celular_nivel_3":
-			if physical_displays and _inventory.count_owned(product) > 0:
-				item = StringName("phone_tier" + String(product).get_slice("_", 2))
-		&"papas":
-			if _inventory.count_owned(&"papas") > 0:
-				item = &"potato_chips"
-		&"speedmin":
-			if _inventory.count_owned(&"speedmin") > 0:
-				item = &"speedmin"
-		&"vaper":
-			for tier in range(3, 0, -1):
-				if _inventory.count_owned(StringName("vaper_nivel_%d" % tier)) > 0:
-					item = StringName("vape_tier%d" % tier)
-					break
-		&"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3":
-			if _inventory.count_owned(product) > 0:
-				item = StringName("vape_tier" + String(product).get_slice("_", 2))
-		_:
-			if _is_placeable(product) and not _inventory.available_units(product).is_empty():
-				item = &"furniture_box"
+	var item := _product_item(_selected_quick_product())
 	_viewmodel.equip(item)
 	_viewmodel.show()
 

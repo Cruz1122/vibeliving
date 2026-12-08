@@ -34,6 +34,9 @@ const COMPACT_BAR := Vector2(420, 30)
 const COMPACT_LEAD: float = 24.0
 ## Seconds for a debuff to fade in or out.
 const DEBUFF_FADE: float = 0.35
+## Seconds for the capacity limit to slide to a new value, and for its flash to fade.
+const CAPACITY_SLIDE: float = 0.6
+const CAPACITY_FLASH: float = 0.9
 
 @export var display_name: String = ""
 @export var icon_kind: BarIcon.Kind = BarIcon.Kind.BRAIN
@@ -42,6 +45,9 @@ const DEBUFF_FADE: float = 0.35
 ## Bar color while the row is critical (stress at 100 %; transparent = no change).
 ## The icon keeps fill_color.
 @export var critical_color: Color = Color(0, 0, 0, 0)
+## Icon colour when it differs from the bar (transparent = fill_color). Sleep uses a
+## lighter blue so the moon reads on the dark disc (user, 7/12).
+@export var icon_color: Color = Color(0, 0, 0, 0)
 ## Name and percentage (employee panel). Off: compact HUD row, icon on the bar's end.
 @export var show_labels: bool = true
 
@@ -63,6 +69,10 @@ var _slosh: float = 0.0
 var _debuff_target: float = 0.0
 var _debuff: float = 0.0
 var _debuff_time: float = 0.0
+var _capacity: float = 1.0
+var _capacity_shown: float = 1.0
+var _capacity_flash: float = 0.0
+var _capacity_tween: Tween
 
 @onready var _icon: Control = $Icon
 @onready var _name_label: Label = $Name
@@ -90,6 +100,7 @@ func _ready() -> void:
 	_bar.resized.connect(_on_bar_resized)
 	_on_bar_resized()
 	_refresh_fill()
+	_set_capacity_shown(_capacity_shown)
 	_apply(_shown)
 
 
@@ -100,7 +111,9 @@ func apply_style(style: HudStyle) -> void:
 		_icon.reduce_motion = style.reduce_motion
 		_percent_label.add_theme_font_size_override(&"font_size", style.percent_font_size)
 		if effect == Effect.RAINBOW:
-			_material.set_shader_parameter(&"fill_gradient", style.make_iridescent_texture())
+			var texture: GradientTexture1D = style.make_iridescent_texture()
+			_material.set_shader_parameter(&"fill_gradient", texture)
+			_icon.gradient = texture.gradient  # the dopamine sparkle takes the bar's colours (team, 7/12)
 		_refresh_marker()
 
 
@@ -146,6 +159,42 @@ func set_debuff(active: bool, strength: float = 1.0) -> void:
 	if not is_inside_tree() or (_style != null and _style.reduce_motion):
 		_debuff = _debuff_target
 		_refresh_debuff()
+
+
+## Limits the bar to [param capacity] (0-1; 1 = no limit). A debuff can drain a bar
+## ([method set_debuff]) or cap it: the locked end of the track is hatched, a bright
+## edge marks the limit and the icon shows a padlock. The edge slides to a new limit
+## with a flash; with reduce motion it jumps.
+func set_capacity(capacity: float) -> void:
+	var target: float = clampf(capacity, 0.0, 1.0)
+	if is_equal_approx(target, _capacity):
+		return
+	_capacity = target
+	if _capacity_tween != null:
+		_capacity_tween.kill()
+		_capacity_tween = null
+	if not is_inside_tree() or (_style != null and _style.reduce_motion):
+		_set_capacity_shown(target)
+		return
+	_capacity_flash = 1.0
+	_capacity_tween = create_tween()
+	_capacity_tween.tween_method(_set_capacity_shown, _capacity_shown, target, CAPACITY_SLIDE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func get_capacity() -> float:
+	return _capacity
+
+
+## True while the bar shows a capacity limit.
+func is_capped() -> bool:
+	return _capacity < 0.999
+
+
+func _set_capacity_shown(value: float) -> void:
+	_capacity_shown = value
+	if _material != null:
+		_material.set_shader_parameter(&"capacity", value)
+	_icon.capped = is_capped()
 
 
 func is_debuffed() -> bool:
@@ -231,6 +280,9 @@ func _process(delta: float) -> void:
 		if _style == null or not _style.reduce_motion:
 			_debuff_time += delta
 		_refresh_debuff()
+	if _capacity_flash > 0.0:
+		_capacity_flash = move_toward(_capacity_flash, 0.0, delta / CAPACITY_FLASH)
+		_material.set_shader_parameter(&"capacity_flash", _capacity_flash)
 	if _style == null:
 		return
 	match effect:
@@ -251,6 +303,7 @@ func _process_pulse(delta: float) -> void:
 			_intensity = 0.0
 			_set_motion(0.0, 0.0, 0.0, 0.0)
 			_bar.scale = Vector2.ONE
+			_icon.beat = 0.0
 			_refresh_fill()
 		return
 	_time += delta
@@ -261,7 +314,11 @@ func _process_pulse(delta: float) -> void:
 	_set_motion(0.0, 0.0, 0.0, _style.stress_pulse_glow * beat)
 	# Redden in sync with the beat, from the current base color (orange, or red at 100 %).
 	var base: Color = critical_color if _critical else fill_color
-	_material.set_shader_parameter(&"fill_color", base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat))
+	var live: Color = base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat)
+	_material.set_shader_parameter(&"fill_color", live)
+	# The thermometer throbs and reddens with the bar (team, 7/12).
+	_icon.beat = beat
+	_icon.color = live if icon_color.a <= 0.0 else icon_color.lerp(live, beat)
 
 
 func _process_rainbow(delta: float) -> void:
@@ -269,11 +326,15 @@ func _process_rainbow(delta: float) -> void:
 		if _intensity > 0.0:
 			_intensity = 0.0
 			_set_motion(0.0, 0.0, 0.0, 0.0)
+			_icon.beat = 0.0
 		return
 	_time += delta
 	_intensity = _ramp(_style.rainbow_start)
 	_phase += delta * lerpf(_style.rainbow_speed_min, _style.rainbow_speed_max, _intensity)
 	_set_motion(_phase, _style.rainbow_wobble_max * _intensity, _style.rainbow_shimmer_max * _intensity, 0.0)
+	# The sparkle's colours slide and shimmer with the bar's.
+	_icon.gradient_phase = _phase * 0.1
+	_icon.beat = _intensity * pow(0.5 + 0.5 * sin(_phase * TAU), 2.0) * 0.7
 
 
 func _process_full_shine(delta: float) -> void:
@@ -285,6 +346,7 @@ func _process_full_shine(delta: float) -> void:
 	_intensity = clampf(_full_left / fade, 0.0, 1.0)
 	if _intensity <= 0.0:
 		_material.set_shader_parameter(&"glow", 0.0)
+		_icon.beat = 0.0
 		_refresh_fill()
 		return
 	if _style.reduce_motion:
@@ -294,6 +356,8 @@ func _process_full_shine(delta: float) -> void:
 	_phase += delta * _style.rumination_shine_speed * 0.5
 	var shine: float = 0.5 + 0.5 * sin(_phase * TAU)
 	_material.set_shader_parameter(&"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine) * _intensity)
+	_icon.beat = shine * _intensity
+	_icon.gradient_phase = _phase * 0.15  # the sparks turn slowly with the shine
 
 
 ## Liquid surface of the rumination bar at every level. With reduce motion the wavy
@@ -303,6 +367,7 @@ func _process_liquid(delta: float) -> void:
 		_time += delta * _style.liquid_wave_speed
 		_slosh = move_toward(_slosh, 0.0, delta * 1.2)
 	_material.set_shader_parameter(&"liquid_time", _time)
+	_icon.liquid_time = _time
 	_material.set_shader_parameter(&"liquid_amp_px", _style.liquid_wave_px + _style.liquid_slosh_px * _slosh)
 
 
@@ -354,7 +419,7 @@ func _refresh_fill() -> void:
 	_material.set_shader_parameter(&"fill_color", color)
 	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW)
 	_material.set_shader_parameter(&"liquid", 1.0 if effect == Effect.FULL_SHINE else 0.0)
-	_icon.color = fill_color
+	_icon.color = icon_color if icon_color.a > 0.0 else fill_color
 	_refresh_debuff()
 
 

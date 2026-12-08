@@ -17,6 +17,8 @@ uniform float pulse : hint_range(0.0, 1.0) = 0.0;
 uniform float band_top : hint_range(0.0, 1.0) = 0.72;
 uniform float band_bottom : hint_range(0.0, 1.0) = 0.94;
 uniform float band_max_alpha : hint_range(0.0, 1.0) = 0.45;
+// 1 while the vibecoding timing bar is on screen (computer open); 0 elsewhere.
+uniform float band_active : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	vec2 p = (UV - 0.5) * vec2(1.78, 1.0);
@@ -26,6 +28,6 @@ void fragment() {
 	float inner = mix(0.95, 0.42, s) - pulse * 0.06 * s;
 	float edge = smoothstep(inner, 1.05, length(p));
 	float alpha = clamp(full * base_alpha + edge * edge_alpha * s * (0.85 + 0.15 * pulse), 0.0, 1.0);
-	float band = smoothstep(band_top - 0.03, band_top, UV.y) * (1.0 - smoothstep(band_bottom, band_bottom + 0.03, UV.y));
+	float band = band_active * smoothstep(band_top - 0.03, band_top, UV.y) * (1.0 - smoothstep(band_bottom, band_bottom + 0.03, UV.y));
 	COLOR = vec4(tint_color.rgb, mix(alpha, min(alpha, band_max_alpha), band));
 }
