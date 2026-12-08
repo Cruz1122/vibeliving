@@ -75,6 +75,8 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 
 var _focused: WorldInteractable = null
 var _focused_id: StringName = EMPTY_INTERACTABLE_ID
+var _focused_prompt: String = ""
+var _focused_price: int = 0
 var _has_focus: bool = false
 ## Configured FOV coming from the options; the run multiplier is applied on top.
 var _base_fov: float = 0.0
@@ -503,16 +505,33 @@ func _update_focus() -> void:
 			if candidate != null and candidate.can_interact():
 				target = candidate
 	if _has_focus and is_instance_valid(_focused) and target == _focused:
+		# The target can change its prompt while it stays focused (e.g. a door that was
+		# just bought), so a changed prompt is announced again without a refocus.
+		var current := _focus_prompt(target)
+		if current != _focused_prompt or target.prompt_price != _focused_price:
+			_focused_prompt = current
+			_focused_price = target.prompt_price
+			interactable_focused.emit(_focused_id, target.interaction_kind, current)
 		return
 	_clear_focus()
 	if target != null:
 		_focused = target
 		_focused_id = target.interactable_id
 		_has_focus = true
-		var prompt := target.get_prompt_text()
-		if _seated and _focused_id == &"sit":
-			prompt = "Levantarse"
-		interactable_focused.emit(_focused_id, target.interaction_kind, prompt)
+		_focused_prompt = _focus_prompt(target)
+		_focused_price = target.prompt_price
+		interactable_focused.emit(_focused_id, target.interaction_kind, _focused_prompt)
+
+
+func _focus_prompt(target: WorldInteractable) -> String:
+	if _seated and target.interactable_id == &"sit":
+		return "Levantarse"
+	return target.get_prompt_text()
+
+
+## Price of the focused interactable's prompt (0 when none or nothing is focused).
+func get_focused_prompt_price() -> int:
+	return _focused_price if _has_focus and is_instance_valid(_focused) else 0
 
 
 func is_holding() -> bool:

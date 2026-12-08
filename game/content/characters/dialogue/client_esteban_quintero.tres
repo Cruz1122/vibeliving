@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "Me alegra que te sirva."
+npc_reply = "Sirve, y se ve. Ponme el nombre un poco más grande, que en Crews se lee poquito."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "El precio es el que ya vimos."
+npc_reply = "Listo, listo. Era por preguntar. Uno siempre pregunta. Igual quedó muy bien."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Cuéntame qué quieres sumar."
+npc_reply = "Una vista para mi socio, otra para mí y otra para mostrar. Con descuento quedan en dos."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_esteban_quintero"
+display_name = "Esteban Quintero"
+npc_lines = PackedStringArray("Parce, esto está buenísimo. Lo subí a Crews y ya me felicitaron dos.", "Hagámoslo más grande, pero me haces un precio. Entre amigos se entiende.", "El negocio va bien. Falta que el tablero se vea igual de bien.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true

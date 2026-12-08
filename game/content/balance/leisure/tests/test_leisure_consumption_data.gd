@@ -276,11 +276,11 @@ func _test_consumables(consumables: Array[ConsumableEffectData], shop_by_id: Dic
 
 	var expected_order: Array[StringName] = [&"papas", &"speedmin"]
 	var expected_prices: Array[int] = [15, 40]
-	var expected_work_multipliers: Array[float] = [1.1, 1.25]
+	var expected_work_multipliers: Array[float] = [1.25, 1.5]
 	var expected_end_stress: Array[float] = [0.0, 10.0]
 	var expected_durations: Array[float] = [120.0, 120.0]
 	# Instant deltas per use, 19_state_modifiers.md section 1: [dopamine, stress, sleep, rumination].
-	var expected_instant: Array = [[5.0, -5.0, 0.0, 0.0], [10.0, -3.0, -10.0, 0.0]]
+	var expected_instant: Array = [[30.0, -30.0, 0.0, 0.0], [30.0, -8.0, -35.0, 0.0]]
 	var actual_prices: Array[int] = []
 
 	for idx: int in range(expected_order.size()):

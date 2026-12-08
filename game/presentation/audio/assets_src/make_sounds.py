@@ -365,10 +365,11 @@ def sfx_saw_defeat() -> list[float]:
     return out
 
 
-# Vendored CC0 files, not generated here: sfx/door.wav, sfx/miss.wav, sfx/sit.wav,
-# sfx/step_1..4.wav, sfx/ui_error.wav and sfx/saw_victory.wav. See assets/LICENSES.md.
+# Not generated here (see assets/LICENSES.md): the vendored CC0 recordings (doors, windows,
+# miss, sit, step_1..4, amb_office*) and the candidates chosen in the 2026-12-08 review,
+# rendered by make_sound_options.py and installed by install_sound_choices.py (ui_click,
+# ui_error, saw_cut, saw_jam, saw_victory, music/mus_ntronix).
 SFX = {
-    "sfx/ui_click.wav": sfx_ui_click,
     "sfx/button_press.wav": sfx_button_press,
     "sfx/hit.wav": sfx_hit,
     "sfx/purchase.wav": sfx_purchase,
@@ -377,8 +378,6 @@ SFX = {
     "sfx/message_received.wav": sfx_message_received,
     "sfx/linkedout_notification.wav": sfx_linkedout_notification,
     "sfx/use_object.wav": sfx_use_object,
-    "sfx/saw_cut.wav": sfx_saw_cut,
-    "sfx/saw_jam.wav": sfx_saw_jam,
     "sfx/saw_defeat.wav": sfx_saw_defeat,
 }
 
@@ -623,11 +622,6 @@ PLACE_MUSIC = {
                              bass_fifths=True, drums=(("rim", BACKBEAT, 0.2), ("shaker", EIGHTS, 0.1)),
                              lead=("glock", 0.35, 0.5, 0)),
     # Ntronix: shiny electronics-store synth.
-    "music/mus_ntronix.wav": dict(seed=402, bpm=124, bars=8, root=57, scale="dorian", progression=(0, 3, 6, 4),
-                                  chords=("pluck", "x.x.x.x.x.x.x.x.", 0.35), bass=("synth_bass", "x.x.x.x.x.x.x.x.", 0.45),
-                                  drums=(("kick", FOUR, 0.5), ("hat", "..x...x...x...x.", 0.15), ("clap", BACKBEAT, 0.25)),
-                                  lead=("square", 0.18, 0.5, 0)),
-    # Startup office: upbeat lo-fi.
     "music/mus_startup.wav": dict(seed=403, bpm=90, bars=4, root=64, scale="dorian", progression=(0, 3, 5, 4),
                                   chord_size=4, chords=("keys", "x-----x---------", 0.45), bass=("bass", "x.....x...x.....", 0.5),
                                   swing=0.15, lofi=True,
@@ -645,58 +639,7 @@ PLACE_MUSIC = {
                                  lead=("musicbox", 0.4, 0.4, 0), final_root=True),
 }
 
-# ---------------------------------------------------------------- voices (#187)
-# Stylized, unintelligible vocalizations: one syllable per file (a vowel-like blip, with
-# or without a consonant-like onset). The game chains them in a seeded random order, so
-# no sequence forms a word. No recorded voice, no speech synthesizer.
-
-VOWELS = {  # rough first and second formants (Hz) of open vowel colours
-    "a": (750.0, 1250.0),
-    "e": (500.0, 1800.0),
-    "i": (320.0, 2300.0),
-    "o": (500.0, 950.0),
-    "u": (350.0, 800.0),
-}
-
-VOICE_SPECS = {
-    # name: (pitch Hz, formant scale, source wave, seed)
-    "grave": (105.0, 0.9, "saw", 501),
-    "media": (175.0, 1.0, "saw", 502),
-    "aguda": (265.0, 1.15, "triangle", 503),
-    "jugador": (140.0, 1.05, "pulse25", 504),
-}
-SYLLABLES = (("a", "k"), ("e", None), ("i", "s"), ("o", "m"), ("u", "k"), ("a", "m"))
-
-
-def syllable(voice: str, index: int) -> list[float]:
-    f0, scale, wave, seed = VOICE_SPECS[voice]
-    vowel, onset = SYLLABLES[index]
-    rng = random.Random(seed * 10 + index)
-    length = 0.15 + 0.05 * rng.random()
-    contour = rng.choice((1.12, 0.9, 1.05, 0.95))
-    src = tone(length, f0 * rng.uniform(0.95, 1.05), wave=wave, freq_end=f0 * contour,
-               attack=0.012, release=0.05, vibrato_hz=7.0, vibrato_depth=0.01)
-    f1, f2 = VOWELS[vowel]
-    voiced = [a + 0.6 * b + 0.15 * c for a, b, c in zip(bandpass(src, f1 * scale, 4.0),
-                                                       bandpass(src, f2 * scale, 6.0),
-                                                       bandpass(src, 2700.0 * scale, 8.0))]
-    out = buffer(length + 0.05)
-    start = 0.0
-    if onset == "s":
-        mix(out, envelope(bandpass(noise(0.05, rng), 5200.0, 2.0), 0.01, 0.02), 0.0, 0.3)
-        start = 0.04
-    elif onset == "k":
-        mix(out, envelope(bandpass(noise(0.02, rng), 2400.0, 1.5), 0.001, 0.006), 0.0, 0.5)
-        start = 0.015
-    elif onset == "m":
-        mix(out, tone(0.05, f0, attack=0.01, release=0.01, harmonics=((2, 0.3),)), 0.0, 0.25)
-        start = 0.04
-    mix(out, voiced, start, 1.0)
-    return out
-
-
-VOICES = {f"voices/{voice}_{i + 1}.wav": (lambda voice=voice, i=i: syllable(voice, i))
-          for voice in VOICE_SPECS for i in range(len(SYLLABLES))}
+# The character voices were removed on 2026-12-08: the characters have no voice sounds.
 
 MUSIC_LOOPS = {name: (lambda spec=spec: music_loop(spec)) for name, spec in PLACE_MUSIC.items()}
 MUSIC_SONGS = {name: (lambda spec=spec: music_song(spec)) for name, spec in SONGS.items()}
@@ -707,7 +650,6 @@ GROUPS: dict[str, dict[str, tuple]] = {
     "ambience": {name: (fn, True, 0.7) for name, fn in AMBIENCE.items()},
     "music": {**{name: (fn, True, 0.8) for name, fn in MUSIC_LOOPS.items()},
               **{name: (fn, False, 0.8) for name, fn in MUSIC_SONGS.items()}},
-    "voices": {name: (fn, False, 0.8) for name, fn in VOICES.items()},
 }
 
 

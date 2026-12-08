@@ -24,6 +24,11 @@ func _run() -> void:
 	await _test_name_and_hair_color()
 	await _test_signals()
 	await _test_focus()
+	await _test_wardrobe_mode()
+	await _test_home_room(false)
+	await _test_home_room(true)
+	await _test_drag_rotates(false)
+	await _test_drag_rotates(true)
 	await _test_playground()
 	if _failures == 0:
 		print("test_character_creator: all checks passed")
@@ -50,11 +55,11 @@ func _test_layout_glass_language_and_without_models() -> void:
 	await process_frame
 	_check(creator.theme == load(THEME_PATH), "the creator uses the shared theme")
 	var ids: PackedStringArray = creator.get_model_ids()
-	_check(ids.has("rig_male") and ids.has("rig_female") and ids.has("computer_desk") and ids.has("laptop"),
-		"it asks for the two rigs and the room's furniture")
-	var room: Node3D = creator.get_node("%Room")
-	_check(room.get_child_count() > 20 and room.find_children("*", "OmniLight3D", true, false).size() >= 2,
-		"the preview stands in the room (primitive furniture and warm lamps) without models")
+	_check(ids == PackedStringArray(["rig_male", "rig_female"]),
+		"it asks only for the two rigs (no stand-in room furniture)")
+	var viewport := creator.get_node("%PreviewViewport") as SubViewport
+	_check(viewport.get_node_or_null("Room") == null and viewport.find_children("*", "MeshInstance3D", true, false).size() == _mesh_count(creator.get_preview()),
+		"no fake backdrop room is built: only the character is in the studio")
 	_check(creator.get_node_or_null("Side") == null, "no side panel exists")
 	_check(creator.get_node_or_null("%Dock") == null, "no heavy bottom panel box exists")
 	_check(creator.get_node_or_null("%Outfit") == null, "no outfit info section exists")
@@ -407,6 +412,184 @@ func _test_focus() -> void:
 			_check(c.get_theme_stylebox(&"focus") is StyleBoxEmpty and c.get_focus_ring() != null,
 				"%s delegates focus ring to its polygon ShapeRing" % c.name)
 	creator.free()
+
+
+func _test_wardrobe_mode() -> void:
+	var creator := _make()
+	creator.set_avatar_factory(MannequinCast.avatar_factory(), true)
+	creator.set_look({"sex": "female", "name": "Ada", "hair": 4, "top": 1, "bottom": 9, "shoes": 1, "glasses": 0})
+	creator.open_wardrobe()
+	await process_frame
+	_check(creator.is_wardrobe(), "open_wardrobe switches to the clothes-only mode")
+	var rows := creator.find_child("WardrobeRows", true, false) as VBoxContainer
+	_check(rows != null and rows.visible and rows.get_child_count() == 4, "the wardrobe shows four rows")
+	for hidden: String in ["%NameWrap", "%SexRow", "%HairStyleWrap", "%HairColorRow"]:
+		_check(not (creator.get_node(hidden) as Control).visible, "%s stays hidden in the wardrobe" % hidden)
+	_check(creator.find_children("*", "OptionButton", true, false).is_empty(), "no editor option grid (skin) remains")
+	_check(creator.get_focus_chain().size() == 10, "focus walks the eight arrows, back and apply")
+	for control: Control in creator.get_focus_chain():
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			var path := control.get_focus_neighbor(side)
+			var neighbour := control.get_node_or_null(path) as Control if not path.is_empty() else null
+			_check(neighbour != null and neighbour.is_visible_in_tree(),
+				"%s focus side %d lands on a visible control" % [control.name, side])
+	_check(is_zero_approx(creator.get_camera_zoom()), "the camera keeps the full-body shot")
+	_check(creator.get_outfit_name("bottom") == "Falda corte A", "the pill names the current clothes")
+	creator.step_outfit("bottom", 1)
+	_check(creator.get_look()["bottom"] == 10, "the next arrow picks the next bottom")
+	creator.step_outfit("bottom", 1)
+	_check(creator.get_look()["bottom"] == 1, "the arrows wrap around")
+	creator.step_outfit("glasses", 1)
+	_check(creator.get_look()["glasses"] == 1 and _visible(creator, "glasses") == PackedStringArray(["glasses_1"]),
+		"choosing glasses dresses the preview")
+	creator.step_outfit("top", -1)
+	_check(creator.get_look()["top"] == 7, "the top row wraps backwards to the tuxedo")
+	creator.set_locked_outfits({"top": [7], "bottom": [7]})
+	_check(creator.get_outfit_options("top").has(7), "a locked piece already worn stays listed")
+	creator.step_outfit("top", 1)
+	_check(creator.get_look()["top"] == 1 and not creator.get_outfit_options("top").has(7),
+		"leaving the locked tuxedo drops it from the list")
+	for _i in 4:
+		creator.step_outfit("top", -1)
+		_check(creator.get_look()["top"] != 7, "the arrows never reach the locked tuxedo jacket")
+	for _i in 11:
+		creator.step_outfit("bottom", 1)
+		_check(creator.get_look()["bottom"] != 7, "the arrows never reach the locked tuxedo trousers")
+	creator.set_locked_outfits({})
+	_check(creator.get_outfit_options("top").has(7), "unlocking offers the tuxedo again")
+	creator.step_outfit("top", -1)
+	var got: Array = []
+	creator.look_confirmed.connect(func(look: Dictionary) -> void: got.append(look))
+	var backs: Array = []
+	creator.back_requested.connect(func() -> void: backs.append(true))
+	creator.next_step()
+	_check(got.size() == 1, "apply confirms straight away")
+	if got.size() == 1:
+		var look: Dictionary = got[0]
+		_check(look["sex"] == "female" and look["name"] == "Ada" and look["hair"] == 4,
+			"the wardrobe keeps sex, name and hair")
+		_check(look["top"] == 7 and look["glasses"] == 1, "the wardrobe returns the new clothes")
+	creator.previous_step()
+	_check(backs.size() == 1, "back closes the wardrobe")
+	creator.queue_free()
+	await process_frame
+
+
+func _mesh_count(node: Node) -> int:
+	return 0 if node == null else node.find_children("*", "MeshInstance3D", true, false).size()
+
+
+## Both entry points (new character and the wardrobe) render a live world: the
+## preview shares that World3D (same instance, no copy), the studio lights go,
+## character and camera move to the stand, blocking pieces hide while the creator
+## is open and come back when it leaves.
+func _test_home_room(wardrobe: bool) -> void:
+	var label := "wardrobe" if wardrobe else "new character"
+	var live := Node3D.new()  # stands in for the running world's 3D scene
+	root.add_child(live)
+	var pieces: Array[Node3D] = []
+	var stand := Transform3D(Basis(Vector3.UP, 0.7), Vector3(-21.0, 0.2, 18.0))
+	for at: Vector3 in [stand.origin, stand.origin + Vector3(-3.0, 0.0, -3.0)]:
+		var piece := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.5, 0.8, 0.5)
+		piece.mesh = box
+		piece.position = Vector3(0, 0.4, 0)
+		var holder := Node3D.new()
+		holder.position = at
+		holder.add_child(piece)
+		live.add_child(holder)
+		pieces.append(holder)
+	var creator := _make()
+	creator.set_avatar_factory(MannequinCast.avatar_factory(), wardrobe)
+	if wardrobe:
+		creator.set_look({"sex": "male", "top": 1, "bottom": 1, "shoes": 1, "glasses": 0})
+		creator.open_wardrobe()
+	creator.use_live_room(live.get_world_3d(), stand, pieces)
+	await process_frame
+	var viewport := creator.get_node("%PreviewViewport") as SubViewport
+	_check(creator.get_preview_world() == live.get_world_3d() and not viewport.own_world_3d,
+		"%s: the preview renders the live world itself (same World3D, no copy)" % label)
+	_check(viewport.get_node_or_null("WorldEnvironment") == null and viewport.get_node_or_null("Sun") == null,
+		"%s: the studio environment and sun do not relight the live world" % label)
+	var pivot: Node3D = creator.get_node("%Pivot")
+	var camera: Camera3D = viewport.get_node("Camera")
+	_check(pivot.global_position.is_equal_approx(stand.origin), "%s: the character stands on the stand pose" % label)
+	_check(camera.global_position.distance_to(stand.origin) > 4.0 and camera.global_position.distance_to(stand.origin) < 5.5,
+		"%s: the camera frames the character from the usual distance" % label)
+	_check(not pieces[0].visible and pieces[1].visible and creator.get_hidden_props() == [pieces[0]],
+		"%s: only the piece on the stand spot is hidden" % label)
+	creator.queue_free()
+	await process_frame
+	_check(pieces[0].visible and pieces[1].visible, "%s: leaving the creator shows the hidden piece again" % label)
+	live.queue_free()
+	await process_frame
+
+
+func _mouse_button(at: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.position = at
+	event.global_position = at
+	root.push_input(event)
+
+
+func _mouse_drag(from: Vector2, dx: float) -> void:
+	var event := InputEventMouseMotion.new()
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	event.position = from + Vector2(dx, 0)
+	event.global_position = event.position
+	event.relative = Vector2(dx, 0)
+	root.push_input(event)
+
+
+## Click-and-drag on the empty preview turns the character about its vertical
+## axis in both entry points; release stops it; a click on a button never turns it.
+func _test_drag_rotates(wardrobe: bool) -> void:
+	var headless_size := root.size
+	root.size = Vector2i(1920, 1080)  # so the pushed clicks land inside the window
+	var creator := _make()
+	creator.set_reduce_motion(true)  # no auto turn: any yaw change comes from the drag
+	creator.set_avatar_factory(MannequinCast.avatar_factory(), wardrobe)
+	if wardrobe:
+		creator.set_look({"sex": "male", "top": 1, "bottom": 1, "shoes": 1, "glasses": 0})
+		creator.open_wardrobe()
+	await process_frame
+	await process_frame
+	var label := "wardrobe" if wardrobe else "new character"
+	var pivot: Node3D = creator.get_node("%Pivot")
+	var size := Vector2(root.size)
+	var empty := Vector2(size.x * 0.2, size.y * 0.3)
+	var yaw := pivot.rotation.y
+	_mouse_button(empty, true)
+	_mouse_drag(empty, 60.0)
+	_mouse_drag(empty + Vector2(60, 0), 60.0)
+	await process_frame
+	var turned := angle_difference(yaw, pivot.rotation.y)
+	_check(absf(turned) > deg_to_rad(30.0), "%s: dragging on the preview turns the character (%.1f deg)" % [label, rad_to_deg(turned)])
+	_mouse_button(empty + Vector2(120, 0), false)
+	yaw = pivot.rotation.y
+	_mouse_drag(empty + Vector2(120, 0), 80.0)
+	await process_frame
+	_check(is_equal_approx(yaw, pivot.rotation.y), "%s: releasing the mouse stops the turn" % label)
+	var button := creator.get_node("%StartButton") as Button
+	var center := button.get_global_rect().get_center()
+	var presses: Array = []
+	button.button_down.connect(func() -> void: presses.append(true))
+	yaw = pivot.rotation.y
+	_mouse_button(center, true)
+	_mouse_drag(center, 70.0)
+	await process_frame
+	_check(presses.size() == 1 and is_equal_approx(yaw, pivot.rotation.y),
+		"%s: pressing a button and moving does not turn the character" % label)
+	_mouse_button(center + Vector2(70, 0), false)
+	_mouse_drag(center + Vector2(70, 0), 50.0)
+	await process_frame
+	_check(is_equal_approx(yaw, pivot.rotation.y), "%s: after a button click the mouse never turns the character" % label)
+	creator.queue_free()
+	await process_frame
+	root.size = headless_size
 
 
 func _test_playground() -> void:

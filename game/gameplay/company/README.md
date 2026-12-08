@@ -48,7 +48,8 @@ provisional employee rates, experience and quality values (#166).
 | `get_employee_experience(employee_id) -> float` | Experience points | Grows only during worked hours (EMP-011). |
 | `get_employee_stress_points(employee_id) -> float` | Stress on 0 to 100 | Automation uses it for the error chance (#124). |
 | `get_vitals_config() -> EmployeeVitalsConfig` | Injected balance rates | Provisional (#166). |
-| `set_player_room(room_id) -> void` | | Distracted employees in that room return to work and receive the startle stress. |
+| `set_player_room(room_id) -> void` | | Updates observation. Entering alone does not startle anyone. |
+| `startle_employee(employee_id) -> bool` | | A distracted employee returns to work and receives the startle stress. The session calls it within a few horizontal metres on the same floor. |
 | `advance_hour(hour: int) -> void` | | Connect to `GameClock.hour_changed`. |
 | `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. |
 | `to_save() -> Dictionary` / `from_save(data) -> bool` | | Save provider (`docs/contracts/core_save.md`). Deep copies both ways. A restore emits nothing and charges nothing. |
@@ -97,7 +98,9 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    units and cannot take a project (OQ-37).
 6. **Distraction.** Each unobserved working hour rolls
    `0.2 + 0.6 × (ScrollTok dependence − discipline)`, plus `0.3` while dopamine
-   is below 25. The player entering the room ends it (EMP-015).
+   is below 25. The player walking within a few horizontal metres on the same
+   floor ends it (EMP-015, EMP-016). Entering the room alone is not enough, and
+   a boss on another floor never triggers it.
 7. **Resignation.** From the second day in a row that ends with a negative
    balance, the last hire resigns, one per day. The project keeps its work and
    the station is free.

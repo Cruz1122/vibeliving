@@ -212,7 +212,7 @@ func _test_lives_in_crews() -> void:
 	var phone: Control = (load(PHONE_PATH) as PackedScene).instantiate()
 	root.add_child(phone)
 	await process_frame
-	_check(phone.APP_IDS.size() == 5, "no new icon on the home screen")
+	_check(phone.APP_IDS.size() == 6 and not phone.APP_IDS.has(&"team"), "no new icon on the home screen")
 	phone.open_app(&"chateo")
 	_check(_app(phone).find_child("TeamRow", true, false) == null, "Chateo does not show the team row")
 	phone.open_app(&"crews")

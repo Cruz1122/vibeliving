@@ -10,9 +10,15 @@ const OfficeLayout = preload("res://game/app/session/office_layout.gd")
 const OfficeWorker = preload("res://game/app/session/office_worker.gd")
 const OfficeScrolltok = preload("res://game/app/session/office_scrolltok.gd")
 const OFFICE_ASSIGN_HOLD := 0.65
+## Horizontal metres at which a distracted employee notices the boss (EMP-016).
+const OFFICE_STARTLE_RADIUS := 3.0
 const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 const SessionContent = preload("res://game/app/session/session_content.gd")
 const CinematicModels = preload("res://game/app/session/cinematic_models.gd")
+## Where the creator's character stands in the playtest house (house-local): in
+## the free floor between the desk and the entrance, turned so the creator's
+## camera (~4.9 m in front, slightly right) stays inside, near the back-left corner.
+const HOME_PREVIEW_STAND := Transform3D(Basis(Vector3.UP, -2.30), Vector3(1.85, 0.115, -0.05))
 const HELP := preload("res://game/presentation/tutorial/tutorial_help.tscn")
 const TUTORIAL: TutorialCatalogData = preload("res://game/content/tutorial/tutorial_catalog.tres")
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
@@ -32,6 +38,7 @@ const SLEEP_HOLD := 0.35
 const SLEEP_FADE_OUT := 0.80
 const PLAYER := preload("res://game/app/player/fps_controller.tscn")
 const VIEWMODEL := preload("res://game/world/first_person/viewmodel.tscn")
+const VIEWMODEL_SCRIPT := preload("res://game/world/first_person/viewmodel.gd")
 const SUN_GLARE := preload("res://game/presentation/hud/sun_glare.tscn")
 const PsychosisHallucinations := preload("res://game/presentation/hud/psychosis_hallucinations.gd")
 const WASTE_SCREEN := preload("res://game/presentation/hud/waste_station_screen.tscn")
@@ -39,6 +46,8 @@ const WASTE_MODEL := preload("res://game/presentation/_models/products/waste_sta
 const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
 const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scrolltok_feed.gd")
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
+const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
+const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
 const INVENTORY_UI := preload("res://game/presentation/inventory/inventory.tscn")
@@ -138,6 +147,8 @@ const PAD_SWITCH_DEADZONE: float = 0.6
 var _using_pad := false
 var _focus_id: StringName = &""
 var _focus_text := ""
+## Price the focused interactable shows with the money icon (0 = none).
+var _focus_price := 0
 var _milestones := RunMilestones.new()
 var _current_project: StringName
 var _title: Control
@@ -151,6 +162,8 @@ var _pause: Control
 var _cinematic: Control
 var _cinematic_scene: StringName
 var _creator: Control
+## The placed wardrobe whose doors stand open while its clothes menu is shown.
+var _wardrobe_model: Node3D
 var _ending: Control
 ## Contract of the meeting that S04 opened or the negotiation is running for.
 var _meeting_contract: StringName
@@ -158,6 +171,10 @@ var _active_meeting_mode: StringName = &""
 var _active_scope_request_id: StringName = &""
 var _sawing: Control
 var _prompt: PromptLabel
+var _npc_talk: NpcTalkPanel
+var _npc_attention: Node
+var _npc_visits: Dictionary = {}
+var _npc_mouse_mode := Input.MOUSE_MODE_VISIBLE
 var _purchase_notice: Label
 var _purchase_notice_tween: Tween
 var _player: FpsController
@@ -403,6 +420,10 @@ func _ready() -> void:
 	_waste_screen.session_end_requested.connect(_waste_screen.set_session_active.bind(false))
 	_waste_screen.close_requested.connect(_close_overlay)
 	_prompt = _mount(PROMPT) as PromptLabel
+	_npc_talk = NpcTalkPanelScript.new() as NpcTalkPanel
+	_npc_talk.name = "NpcTalk"
+	app.presentation_mount.add_child(_npc_talk)
+	_npc_talk.dismissed.connect(_on_npc_talk_dismissed)
 	_help = _mount(HELP)
 	_help.set_help_texts(TUTORIAL.steps + TUTORIAL.contextual_tips)
 	_help.help_dismissed.connect(_milestones.mark_help)
@@ -530,6 +551,17 @@ func _input(event: InputEvent) -> void:
 	_track_input_device(event)
 	if is_instance_valid(_debug_console) and _debug_console.is_open():
 		return
+	if is_instance_valid(_npc_talk) and _npc_talk.visible:
+		# The hotbar reads 1–5 in _unhandled_input. Take the number row here so
+		# it chooses a dialogue option instead of swapping the item in hand.
+		if event is InputEventKey and event.pressed and not event.echo:
+			var talk_event := event as InputEventKey
+			var talk_key: Key = talk_event.physical_keycode
+			if talk_key == KEY_NONE:
+				talk_key = talk_event.keycode
+			if _npc_talk.try_number(talk_key):
+				get_viewport().set_input_as_handled()
+		return
 	if event.is_action(&"assign") and not event.is_echo():
 		if event.is_action_pressed(&"assign") and _view == View.WORLD and not _is_furnishing():
 			_office_hold_unit = _focused_office_desk()
@@ -607,7 +639,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _view == View.PHONE and event is InputEventKey:
 		var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
-		var quick_key := (key >= KEY_0 and key <= KEY_4) or (key >= KEY_KP_0 and key <= KEY_KP_4)
+		var quick_key := (key >= KEY_0 and key <= KEY_5) or (key >= KEY_KP_0 and key <= KEY_KP_5)
 		if quick_key:
 			var focus_owner := _phone.get_viewport().gui_get_focus_owner()
 			if not (focus_owner is LineEdit or focus_owner is TextEdit):
@@ -643,7 +675,7 @@ func _use_selected_item(pressed: bool) -> void:
 			_physical_phone_item = item
 			_open_phone()
 		else:
-			_viewmodel.use_equipped(true)
+			_viewmodel.use_equipped(true, _inventory.hold_tick_seconds(_selected_quick_product()))
 
 
 func _prepare_new() -> void:
@@ -740,9 +772,16 @@ func _create_character(editing := false) -> void:
 	app.presentation_mount.add_child(_creator)
 	_creator.set_reduce_motion(_preferences.read(&"reduce_motion"))
 	_creator.set_avatar_factory(MANNEQUIN_AVATAR, editing)
-	_creator.set_model_library(CinematicModels.build(_creator.get_model_ids()))
+	# With the avatar factory the creator needs no model ids, and an empty
+	# filter would load the whole cinematic catalog.
+	var model_ids: PackedStringArray = _creator.get_model_ids()
+	if not model_ids.is_empty():
+		_creator.set_model_library(CinematicModels.build(model_ids))
+	_mount_creator_room()
 	if editing:
 		_creator.set_look(_milestones.protagonist_look)
+		if not progression.has_reached(CompanyProgression.STAGE_ENTERPRISE):
+			_creator.set_locked_outfits(MANNEQUIN_AVATAR.TUXEDO)
 		_creator.look_confirmed.connect(func(look: Dictionary) -> void:
 			_milestones.protagonist_look = look.duplicate(true)
 			_apply_player_appearance()
@@ -755,9 +794,64 @@ func _create_character(editing := false) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+## The creator's preview renders the live house of the running world (its real
+## furniture, lights and time of day): the creator shares the world's World3D and
+## stands its character and camera at HOME_PREVIEW_STAND. While it is open the
+## main viewport skips 3D (the creator covers it) and the viewmodel hides; both
+## come back, with the furniture the creator hid, when the creator leaves the tree.
+## Worlds without the playtest house layout keep the creator's own studio.
+func _mount_creator_room() -> void:
+	var house := _world.get_node_or_null(^"House") as Node3D if is_instance_valid(_world) else null
+	if house == null or not _world.has_method(&"starting_furniture"):
+		return
+	var furniture: Array[Node3D] = []
+	for unit: int in _placed_furniture:
+		var model := _placed_furniture[unit]
+		if is_instance_valid(model):
+			furniture.append(model)
+	# The viewmodel's held layer is drawn by its own camera only; the preview must
+	# not show the first-person arms floating in the room.
+	_creator.use_live_room(_world.get_world_3d(), house.global_transform * HOME_PREVIEW_STAND, furniture,
+		_player_camera.cull_mask & ~VIEWMODEL_SCRIPT.HELD_LAYER)
+	var viewport := get_viewport()
+	var had_3d_disabled := viewport.disable_3d
+	var viewmodel_was_visible := is_instance_valid(_viewmodel) and _viewmodel.visible
+	viewport.disable_3d = true
+	if is_instance_valid(_viewmodel):
+		_viewmodel.visible = false
+	var restore := func() -> void:
+		viewport.disable_3d = had_3d_disabled
+		if is_instance_valid(_viewmodel):
+			_viewmodel.visible = viewmodel_was_visible
+	_creator.tree_exited.connect(restore, CONNECT_ONE_SHOT)
+
+
+## The doors swing open first so the player sees the 3D wardrobe open; then the
+## creator covers the view with only the clothing rows. Closing it, by applying
+## or going back, shuts the doors again (_close_character_editor).
+func _open_wardrobe(model: Node3D) -> void:
+	if model == null or is_instance_valid(_wardrobe_model) or _view != View.WORLD \
+			or _is_furnishing() or _sequence_active():
+		return
+	_wardrobe_model = model
+	var swing: Tween = _world.set_wardrobe_open(model, true)
+	if swing != null:
+		await swing.finished
+	if not is_instance_valid(model) or _view != View.WORLD or _sequence_active():
+		# The player opened another view during the swing: shut the doors again.
+		_world.set_wardrobe_open(model, false)
+		_wardrobe_model = null
+		return
+	_create_character(true)
+	_creator.open_wardrobe()
+
+
 func _close_character_editor() -> void:
 	_creator.queue_free()
 	_creator = null
+	if is_instance_valid(_wardrobe_model):
+		_world.set_wardrobe_open(_wardrobe_model, false)
+	_wardrobe_model = null
 	_set_view(View.WORLD)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if DisplayServer.get_name() != "headless" else Input.MOUSE_MODE_VISIBLE
 
@@ -779,7 +873,8 @@ func _apply_player_appearance() -> void:
 	var look := _milestones.protagonist_look
 	if is_instance_valid(_viewmodel) and look.get("mannequin", false):
 		_viewmodel.set_avatar_appearance(MANNEQUIN_AVATAR.skin_color(int(look["skin"])),
-			MANNEQUIN_AVATAR.wears_long_sleeves(look))
+			MANNEQUIN_AVATAR.wears_long_sleeves(look),
+			MANNEQUIN_AVATAR.garment_color(look, "top", Color(0, 0, 0, 0)))
 
 
 func _play_story(scene: StringName, script: CinematicScriptData, node_name: String,
@@ -1017,6 +1112,7 @@ func _mount_world() -> void:
 	_apply_player_appearance()
 	_viewmodel.hide()
 	_viewmodel.action_finished.connect(_on_viewmodel_action)
+	_viewmodel.hold_ticked.connect(_on_viewmodel_hold_ticked)
 	_viewmodel.throw_finished.connect(_on_viewmodel_throw_finished)
 	_sun_glare = SUN_GLARE.instantiate()
 	app.presentation_mount.add_child(_sun_glare)
@@ -1427,6 +1523,7 @@ func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 		hud.set_reticle_focus(text)
 	_focus_id = id
 	_focus_text = text
+	_focus_price = _player.get_focused_prompt_price()
 	_refresh_focus_prompt()
 	_prompt.visible = _view == View.WORLD and not text.is_empty()
 
@@ -1435,6 +1532,7 @@ func _refresh_focus_prompt() -> void:
 	if _focus_text.is_empty():
 		return
 	_prompt.text = _focus_text if _focus_id in [&"waste_display", &"pickup"] else "%s · %s" % [action_glyph(&"interact"), _focus_text]
+	_prompt.set_price(_prompt.text, _focus_price)
 
 
 ## Name of the key or pad button bound to [param action] for the device in use.
@@ -1497,6 +1595,7 @@ func _on_unfocus(_id: StringName) -> void:
 	hud.clear_reticle_focus()
 	_focus_id = &""
 	_focus_text = ""
+	_focus_price = 0
 	_prompt.hide()
 
 
@@ -1833,6 +1932,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_pay_box(target.get_meta(&"employee"))
 		&"use_furniture_shower":
 			_wellbeing.shower()
+		&"use_furniture_wardrobe":
+			_open_wardrobe(target.get_meta(&"wardrobe_model", null) as Node3D)
 		&"bed":
 			_begin_sleep(target)
 		&"sit":
@@ -1865,6 +1966,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_office(&"enterprise")
 		&"station_slot":
 			_install_station(target as WorldInteractable)
+		&"npc_talk":
+			_open_npc_talk(target)
 		&"wastestation":
 			if _view == View.WORLD and not is_instance_valid(_placing_station):
 				if physical_displays and not is_instance_valid(_tv_surface):
@@ -1874,6 +1977,69 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 				_viewmodel.show()
 				if not _viewmodel.play_gesture(&"waste_station_controller"):
 					_open_waste_station()
+
+
+func _open_npc_talk(target: Node) -> void:
+	if _view != View.WORLD or not is_instance_valid(_npc_talk) or _npc_talk.visible or target == null:
+		return
+	var character_id := StringName(target.get_meta(&"character_id", &""))
+	var bank := NPC_DIALOGUE.bank_for(character_id)
+	if bank == null:
+		return
+	var visit := int(_npc_visits.get(character_id, 0))
+	_npc_visits[character_id] = visit + 1
+	_npc_mouse_mode = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if is_instance_valid(_player):
+		_player.set_input_enabled(false)
+	hud.set_reticle_view_active(false)
+	_prompt.hide()
+	_hold_npc(target)
+	_npc_talk.open_bank(bank, visit)
+
+
+func _hold_npc(target: Node) -> void:
+	_release_npc()
+	var attention := _find_attention(target)
+	if attention == null:
+		return
+	_npc_attention = attention
+	var focus := Vector3.ZERO
+	if target is Node3D:
+		focus = (target as Node3D).global_position
+	if is_instance_valid(_player):
+		focus = _player.global_position
+	attention.call(&"hold_for_conversation", focus)
+
+
+func _release_npc() -> void:
+	if is_instance_valid(_npc_attention) and _npc_attention.has_method(&"release_conversation"):
+		_npc_attention.call(&"release_conversation")
+	_npc_attention = null
+
+
+func _find_attention(target: Node) -> Node:
+	var node := target
+	while node != null:
+		if node.has_method(&"hold_for_conversation"):
+			return node
+		var attention := node.get_node_or_null(^"Attention")
+		if attention != null and attention.has_method(&"hold_for_conversation"):
+			return attention
+		node = node.get_parent()
+	return null
+
+
+func _on_npc_talk_dismissed() -> void:
+	_release_npc()
+	var in_world := _view == View.WORLD
+	if is_instance_valid(_player):
+		_player.set_input_enabled(in_world)
+	hud.set_reticle_view_active(in_world)
+	if in_world:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if DisplayServer.get_name() != "headless" else Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = _npc_mouse_mode
 
 
 ## The domain transition (clock, well-being, autosave) happens immediately, as
@@ -1945,21 +2111,8 @@ func _enter_room(id: StringName) -> void:
 	_rooms.erase(id)
 	_rooms.append(id)
 	_room = id
-	var distracted := _distracted_employees()
 	company.set_player_room(id)
-	# S07 (NAR-010): the first startle of the run is the full reaction. Later
-	# entries still startle employees, they record nothing.
-	if _distracted_employees() < distracted and _milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS):
-		_audio.speak("Equipo", "¡Ah! Ya volvemos al trabajo.")
 	_audio.set_place(&"office")
-
-
-func _distracted_employees() -> int:
-	var count := 0
-	for employee: Dictionary in company.get_employees():
-		if employee["status"] == CompanyState.STATUS_DISTRACTED:
-			count += 1
-	return count
 
 
 func _leave_room(id: StringName) -> void:
@@ -2199,7 +2352,8 @@ func _refresh_quick_inventory() -> void:
 	var slots: Array[StringName] = hud.get_quick_slot_ids()
 	var items := _inventory.quick_items()
 	for index in slots.size():
-		var product := items[index]
+		# The HUD can show more slots than the inventory holds; extra slots are empty.
+		var product: StringName = items[index] if index < items.size() else &""
 		var count := _inventory.available_units(product).size()
 		var show_count := true
 		var icon := HudIcon.Kind.FURNITURE
@@ -2247,7 +2401,7 @@ func _current_vaper_tier() -> int:
 
 const WHEEL_HOLD_SECONDS := 0.3
 const WHEEL_SLOTS: Array[StringName] = [&"phone", &"vaper"]
-const QUICK_ACTIONS: Array[StringName] = [&"quick_1", &"quick_2", &"quick_3", &"quick_4"]
+const QUICK_ACTIONS: Array[StringName] = [&"quick_1", &"quick_2", &"quick_3", &"quick_4", &"quick_5"]
 var _hold_slot: StringName = &""
 var _hold_action: StringName = &""
 var _hold_time := 0.0
@@ -2416,7 +2570,8 @@ func _product_item(product: StringName) -> StringName:
 func _selected_quick_product() -> StringName:
 	var slots: Array[StringName] = hud.get_quick_slot_ids()
 	var index := slots.find(hud.get_selected_quick_slot())
-	return _inventory.quick_items()[index] if index >= 0 else &""
+	var items := _inventory.quick_items()
+	return items[index] if index >= 0 and index < items.size() else &""
 
 
 func _sync_quick_viewmodel() -> void:
@@ -2440,11 +2595,12 @@ func _on_viewmodel_action(item: StringName) -> void:
 			_wellbeing.use_vaper(int(String(item).trim_prefix("vape_tier")))
 		&"potato_chips", &"speedmin":
 			var product: StringName = &"papas" if item == &"potato_chips" else &"speedmin"
-			var left := _inventory.use_consumable(product)
-			if left == _inventory.max_uses(product) - 1:
-				if consumables.get_count(product) <= 0:
-					consumables.add(product, 1)
-				consumables.use(product)
+			var left := -1
+			if _inventory.hold_tick_seconds(product) <= 0.0:
+				left = _consume_portion(product)
+			elif _inventory.count_owned(product) > 0:
+				# Held sips were applied per tick; the clip end only decides the throw.
+				left = _inventory.get_remaining_uses(product)
 			if left > 0:
 				# The packet still has bites: keep it equipped and open.
 				return
@@ -2452,6 +2608,30 @@ func _on_viewmodel_action(item: StringName) -> void:
 				# The instance leaves the inventory when the throw ends.
 				return
 			_finish_consumable()
+
+
+## One completed tick of a held Speedmin: one sip. The last sip ends the hold so
+## the use clip finishes and [method _on_viewmodel_action] throws the can.
+func _on_viewmodel_hold_ticked(item: StringName) -> void:
+	if item != &"speedmin" or _inventory.hold_tick_seconds(item) <= 0.0:
+		return
+	if _consume_portion(item) <= 0:
+		_viewmodel.release_use()
+
+
+## Spends one bite or sip of [param product] and applies its share of the
+## effect; the first one of a packet or can also takes its effect unit.
+## Returns the portions left, or -1 when none is owned.
+func _consume_portion(product: StringName) -> int:
+	var left := _inventory.use_consumable(product)
+	if left < 0:
+		return left
+	if left == _inventory.max_uses(product) - 1:
+		if consumables.get_count(product) <= 0:
+			consumables.add(product, 1)
+		consumables.open_unit(product)
+	consumables.use_portion(product)
+	return left
 
 
 func _on_viewmodel_throw_finished(_item: StringName) -> void:
@@ -2657,6 +2837,14 @@ func _refresh_office_layout() -> void:
 	if _physical_doors.is_empty():
 		return
 	_office_layout = OfficeLayout.scan(_world, _placed_furniture, _inventory)
+	for unit: int in _office_layout.desks:
+		var desk: Dictionary = _office_layout.desks[unit]
+		if not desk.has("computer") or not desk.has("chair"):
+			continue
+		var computer: Node3D = _placed_furniture.get(desk.computer)
+		var chair: Node3D = _placed_furniture.get(desk.chair)
+		if is_instance_valid(computer) and is_instance_valid(chair):
+			OfficeLayout.face_chair(computer, chair)
 	_office_ready = {}
 	for unit: int in _office_layout.desks:
 		var desk: Dictionary = _office_layout.desks[unit]
@@ -2726,15 +2914,31 @@ func _update_office_schedule() -> void:
 		var actor := marker.get_node(^"SeatedEmployee") as OfficeWorker
 		var on_shift: bool = minute >= 8 * 60 and minute < int(employee.departure_minute)
 		actor.update_shift(on_shift, employee.status == CompanyState.STATUS_DISTRACTED, employee.can_work)
+		if actor.is_showing_phone() and _within_startle_reach(actor):
+			company.startle_employee(employee.id)
 		play_video = play_video or (actor.is_showing_phone() and _player.global_position.distance_squared_to(actor.global_position) < 225.0)
 	_office_video.set_active(play_video)
+
+
+## The boss startles a worker only on the same floor and within a few horizontal
+## metres. Vertical distance alone never crosses a floor, so a player upstairs
+## does not scare the employees below.
+func _within_startle_reach(actor: OfficeWorker) -> bool:
+	if actor.get_room() != _room:
+		return false
+	var offset := actor.global_position - _player.global_position
+	return Vector2(offset.x, offset.z).length_squared() <= OFFICE_STARTLE_RADIUS * OFFICE_STARTLE_RADIUS
 
 
 func _on_employee_startled(employee: StringName) -> void:
 	for marker: Node3D in _office_markers.values():
 		if marker.get_meta(&"employee") == employee:
 			(marker.get_node(^"SeatedEmployee") as OfficeWorker).catch_phone()
-			return
+			break
+	# S07 (NAR-010): the first startle of the run is the full reaction. Later
+	# startles still switch the employee back to work, they record nothing.
+	if _milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS):
+		_audio.speak("Equipo", "¡Ah! Ya volvemos al trabajo.")
 
 
 func _office_portrait(index: int, look: Dictionary) -> Texture2D:
@@ -2984,6 +3188,8 @@ func _sync_doors() -> void:
 		_company_doors[stage].set_open(progression.has_reached(stage))
 	for stage: StringName in _physical_doors:
 		_physical_doors[stage].access_locked = not progression.has_reached(stage)
+		_physical_doors[stage].locked_prompt = "Comprar %s" % String(stage).capitalize()
+		_physical_doors[stage].locked_price = progression.get_promotion_fee(stage)
 
 
 func _configure_stage() -> void:

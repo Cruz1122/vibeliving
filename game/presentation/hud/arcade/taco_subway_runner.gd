@@ -127,6 +127,14 @@ const BUILDING_B := Color("f2c14e")
 const WINDOW := Color("ffe08a")
 const PORTAL := Color("f7f1e6")
 
+const SFX_JUMP := preload("res://game/presentation/hud/arcade/sounds/taco/jump.wav")
+const SFX_SLIDE := preload("res://game/presentation/hud/arcade/sounds/taco/slide.wav")
+const SFX_LANE := preload("res://game/presentation/hud/arcade/sounds/taco/lane.wav")
+const SFX_COIN := preload("res://game/presentation/hud/arcade/sounds/taco/coin.wav")
+const SFX_CRASH_SHIELD := preload("res://game/presentation/hud/arcade/sounds/taco/crash_shield.wav")
+const SFX_CRASH := preload("res://game/presentation/hud/arcade/sounds/taco/crash.wav")
+const SFX_GAME_OVER := preload("res://game/presentation/hud/arcade/sounds/taco/game_over.wav")
+
 var distance: float = 0.0
 var coins: int = 0
 var result: String = ""
@@ -158,6 +166,9 @@ var _run_cycle: float = 0.0
 var _direction_latch: int = 0
 
 var _shield: bool = false
+## Off in allocation tests: each play() instantiates a playback the dummy driver never frees.
+var sound_enabled := true
+var _sound := AudioStreamPlayer.new()
 var _invulnerable: float = 0.0
 
 var _camera: Camera3D
@@ -219,6 +230,8 @@ var _player_glow: OmniLight3D
 
 
 func _ready() -> void:
+	_sound.volume_db = -11.0
+	add_child(_sound)
 	_rng.seed = DEFAULT_SEED
 	_build_materials()
 	_build_track()
@@ -339,6 +352,7 @@ func jump() -> void:
 	_grounded = false
 	_slide_timer = 0.0
 	_last_action_age = 0.0
+	_play(SFX_JUMP)
 
 
 ## Slide under a high barrier. Pressed in the air it fast-falls first.
@@ -349,6 +363,7 @@ func slide() -> void:
 		_jump_velocity = minf(_jump_velocity, -SLIDE_FAST_FALL)
 	_slide_timer = SLIDE_SECONDS
 	_last_action_age = 0.0
+	_play(SFX_SLIDE)
 
 
 ## Moves one lane left (-1) or right (+1). Clamped to the three lanes.
@@ -360,6 +375,7 @@ func change_lane(direction: int) -> void:
 		return
 	_lane = next
 	_last_action_age = 0.0
+	_play(SFX_LANE)
 	_direction_latch = 1 if direction > 0 else -1
 
 
@@ -665,8 +681,10 @@ func _hit_obstacle(index: int, kind: int) -> void:
 		_last_event = "ESCUDO ROTO"
 		_event_timer = 1.0
 		_deactivate_obstacle(index)
+		_play(SFX_CRASH_SHIELD)
 		return
 	_phase = Phase.GAME_OVER
+	_play(SFX_CRASH)
 	result = _crash_line(kind)
 	_best = maxi(_best, get_score())
 	_height = 0.0
@@ -725,6 +743,7 @@ func _update_coins(dt: float) -> void:
 				_coin_active[index] = 0
 				_write_coin_transform(index)
 				coins += 1
+				_play(SFX_COIN)
 				_bonus_points += COIN_VALUE
 				continue
 		_write_coin_transform(index)
@@ -1502,3 +1521,11 @@ func _torus(parent: Node, inner: float, outer: float, position: Vector3, materia
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
 	return node
+
+
+func _play(stream: AudioStream) -> void:
+	if not sound_enabled:
+		return
+	_sound.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
+	_sound.stream = stream
+	_sound.play()

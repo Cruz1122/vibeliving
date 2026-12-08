@@ -58,7 +58,6 @@ var _open_tween: Tween
 @onready var _resume: Button = %ResumeButton
 @onready var _options_button: Button = %OptionsButton
 @onready var _quit: Button = %QuitButton
-@onready var _controls_button: Button = %ControlsButton
 @onready var _title_button: Button = %TitleButton
 @onready var _ring: Container = %Ring
 @onready var _quit_warning: Label = %QuitWarning
@@ -67,7 +66,6 @@ var _open_tween: Tween
 func _ready() -> void:
 	_resume.pressed.connect(func() -> void: resume_requested.emit())
 	_options_button.pressed.connect(show_options)
-	_controls_button.pressed.connect(show_controls)
 	_title_button.pressed.connect(func() -> void: title_requested.emit())
 	_quit.pressed.connect(func() -> void: quit_requested.emit())
 	_quit.focus_entered.connect(_highlight_quit_warning.bind(true))
@@ -114,7 +112,7 @@ func show_main() -> void:
 	if is_visible_in_tree():
 		var target: Button = _resume
 		if from_options:
-			target = _controls_button if _came_from_controls else _options_button
+			target = _options_button
 		_focus_if_shown.call_deferred(target)
 
 
@@ -185,7 +183,7 @@ func set_reduce_motion(enabled: bool) -> void:
 	_options.set_reduce_motion(enabled)
 	_motion_off = enabled
 	_header.reduce_motion = enabled
-	for button in [_resume, _options_button, _controls_button, _title_button, _quit]:
+	for button in [_resume, _options_button, _title_button, _quit]:
 		button.reduce_motion = enabled
 	_ring.reduce_motion = enabled
 

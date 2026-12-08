@@ -1,7 +1,8 @@
 extends SceneTree
-## Headless test of the stylized voices with subtitles (#187): one vocalization per line,
-## syllables too short to hold a word in a seeded order, subtitles on/off, the subtitle
-## bar, and El Aserrador's lines voiced by watching its state.
+## Headless test of the character lines (#187). The characters have no voice sounds since
+## 2026-12-08: a line is its subtitle and its duration. Checks speak(), subtitles on/off,
+## the subtitle bar, El Aserrador's lines reported by watching its state, and that no
+## voice files remain.
 ## Run: godot --headless --path . -s res://game/presentation/audio/tests/test_audio_voices.gd
 
 const DirectorScene: PackedScene = preload("res://game/presentation/audio/audio_director.tscn")
@@ -10,8 +11,6 @@ const PlaygroundScene: PackedScene = preload("res://game/presentation/audio/audi
 const AudioCatalog = preload("res://game/presentation/audio/scripts/audio_catalog.gd")
 const WavInfo = preload("res://game/presentation/audio/tests/wav_info.gd")
 
-## A syllable must be too short to be a word. # PROVISIONAL (R5)
-const MAX_SYLLABLE_SECONDS := 0.3
 
 
 ## Mimics the read-only state of sawing_minigame.gd (#180).
@@ -42,7 +41,6 @@ func _initialize() -> void:
 	await _test_subtitles_and_bar()
 	await _test_sawing_lines()
 	await _test_playground()
-	await create_timer(0.5).timeout   # let the last syllables end before quitting
 	if _failures == 0:
 		print("PASS test_audio_voices")
 	quit(1 if _failures > 0 else 0)
@@ -57,53 +55,24 @@ func _make_director() -> Node:
 
 
 func _test_files() -> void:
-	for voice: StringName in AudioCatalog.VOICES:
-		var paths: PackedStringArray = AudioCatalog.voice_paths(voice)
-		_check(paths.size() == AudioCatalog.SYLLABLES_PER_VOICE, "%s has its syllables" % voice)
-		for path in paths:
-			var info: WavInfo = WavInfo.read(path)
-			_check(info.ok and info.seconds <= MAX_SYLLABLE_SECONDS, "%s is one short syllable (%.2f s)" % [path, info.seconds])
-	_check(AudioCatalog.NPC_VOICES.size() >= 3, "at least three character voices")
+	_check(not DirAccess.dir_exists_absolute("res://game/presentation/audio/assets/voices"), "no character voice files")
+	_check(not AudioServer.get_bus_name(0).is_empty(), "audio server up")
 
 
 func _test_speak() -> void:
 	_spoken.clear()
 	var director := _make_director()
 	await process_frame
-	for voice: StringName in AudioCatalog.VOICES:
-		for player: AudioStreamPlayer in director.get_voice_players(voice):
-			_check(player.bus == &"Voices", "%s on the Voices bus" % player.name)
-	_check(director.get_syllables_played() == 0 and director.get_pending_syllables() == 0, "silent before any line")
-
-	_check(director.get_speaker_voice("Tú") == &"jugador", "the player has the player voice")
-	_check(director.get_speaker_voice("Cliente") == director.get_speaker_voice("Cliente"), "a character keeps its voice")
-	_check(AudioCatalog.NPC_VOICES.has(director.get_speaker_voice("Don Ramiro")), "characters get a character voice")
-	_check(director.set_speaker_voice("Don Ramiro", &"grave") and director.get_speaker_voice("Don Ramiro") == &"grave", "voice can be assigned")
-	_check(not director.set_speaker_voice("Don Ramiro", &"robot"), "unknown voice refused")
-
+	for child in director.get_children():
+		_check(not String(child.name).begins_with("voice_"), "no voice players (%s)" % child.name)
 	var text := "Necesito que la plataforma sea escalable desde el lunes."
 	var seconds: float = director.speak("Cliente", text)
-	var expected: int = clampi(ceili(text.length() / float(director.chars_per_syllable)), director.min_syllables, director.max_syllables)
 	_check(seconds > 0.0, "speak returns the line length")
-	_check(director.get_last_syllables().size() == expected, "%d syllables for the line" % expected)
-	_check(director.get_syllables_played() == 1, "the first syllable starts at once")
-	director.advance_voices(seconds)
-	_check(director.get_syllables_played() == expected and director.get_pending_syllables() == 0, "the whole line sounded")
-	var order: Array[int] = director.get_last_syllables()
-	for k in range(1, order.size()):
-		_check(order[k] != order[k - 1], "no syllable repeats back to back")
-	director.speak("Cliente", text)
-	_check(director.get_last_syllables() == order, "the same line always sounds the same")
-	director.speak("Cliente", "Otra frase distinta para la reunión de las ocho.")
-	_check(director.get_last_syllables() != order, "another line, another order")
-	director.speak("Tú", "¡Ok!")
-	_check(director.get_last_syllables().size() == director.min_syllables, "short lines still get a vocalization")
-	director.speak("Cliente", "Una frase muy larga ".repeat(20))
-	_check(director.get_last_syllables().size() == director.max_syllables, "long lines are capped")
+	_check(director.speak("Tú", "¡Ok!") < seconds, "a short line lasts less")
+	_check(director.speak("Cliente", "Una frase muy larga ".repeat(20)) <= director.max_syllables * director.syllable_interval + 0.21, "long lines are capped")
 	director.stop_voices()
-	_check(director.get_pending_syllables() == 0, "stop_voices silences the line")
-	_check(director.speak("  ", "Hola") == 0.0, "no speaker, no voice")
-	_check(_spoken.size() == 5, "one line_spoken per voiced line")
+	_check(director.speak("  ", "Hola") == 0.0, "no speaker, no line")
+	_check(_spoken.size() == 3, "one line_spoken per line")
 	director.queue_free()
 	await process_frame
 
@@ -127,14 +96,12 @@ func _test_subtitles_and_bar() -> void:
 	_check(bar.get_line_text() == "Este monitor viene con lucecitas.", "bar shows the line")
 	_check(Rect2(Vector2.ZERO, frame.size).encloses(bar.get_panel_rect()), "subtitle inside the screen")
 	director.speak("Vendedor", "Sin subtítulo, por ejemplo una reacción.", false)
-	_check(_subtitles.size() == 1, "show_subtitle false: voice only")
+	_check(_subtitles.size() == 1, "show_subtitle false: no subtitle")
 
 	director.set_subtitles_enabled(false)
 	await process_frame
 	_check(not bar.is_showing(), "turning subtitles off clears the bar")
-	var played: int = director.get_syllables_played()
-	director.speak("Cliente", "Con los subtítulos apagados también se oye.")
-	_check(director.get_syllables_played() > played, "voices go on without subtitles")
+	director.speak("Cliente", "Con los subtítulos apagados no se muestra.")
 	_check(not bar.is_showing(), "no subtitle while off")
 	director.set_subtitles_enabled(true)
 	director.speak("Cliente", "Vuelven los subtítulos.")

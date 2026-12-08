@@ -20,33 +20,49 @@ const POOL_DIAMETER := 18.0
 const SPOT_RANGE := 14.0
 const SPOT_ANGLE := 62.0
 const GROUND_LIFT := 0.05
-## One taller post on the roundabout island. The beam stays narrow so it lights
-## the grass under the head and does not flood the ring.
+## One taller straight post on the roundabout island. The bulb sits on the tip,
+## and the beam covers the island grass.
 const CENTER_SCALE := 2.0
-const CENTER_ENERGY := 4.2
-const CENTER_RANGE := 13.0
-const CENTER_ANGLE := 32.0
-const CENTER_POOL_DIAMETER := 11.0
+const CENTER_ENERGY := 8.5
+const CENTER_RANGE := 16.0
+const CENTER_ANGLE := 40.0
+const CENTER_POOL_DIAMETER := 15.0
+const CENTER_POOL_ENERGY := 0.9
 const CENTER_GROUND_Y := 0.38
 const CENTER_POOL_Y := 0.42
+## Near the street edge of the sidewalk, inset from the curb. The curb is at 5.75
+## and the grass lots start at 7.0, so 6.15 is on the pavement, close to that
+## edge and clear of the lawn.
+const SIDEWALK_OFFSET := 6.15
+const SIDEWALK_Y := 0.20
+## First post on each approach. 13 m sat in the roundabout mouth, in front of the
+## yield line (15.5 m). 16.5 m is the sidewalk beside the crosswalk.
+const NEAR_ALONG := 16.5
 ## Extra posts, in metres from the roundabout centre. The eight imported lamps
-## only line one curb of each approach. These fill the opposite sidewalk, the
-## start of the north hill (before the road works) and the open grass of the
-## four lots, clear of the building footprints.
+## line one sidewalk of each approach once they are seated off the carriageway.
+## These fill the opposite sidewalk and the gaps along each curb. Nothing stands
+## on the grass lots or on the north hillside.
 const SURROUNDING_SITES: Array[Vector2] = [
-	Vector2(-6.5, -21.0), Vector2(-6.5, -29.0),
-	Vector2(6.5, 21.0), Vector2(6.5, 29.0),
-	Vector2(21.0, -6.5), Vector2(29.0, -6.5),
-	Vector2(-21.0, 6.5), Vector2(-29.0, 6.5),
-	Vector2(6.5, -41.0), Vector2(-6.5, -41.0),
-	Vector2(-34.0, 16.0), Vector2(-14.0, 30.0), Vector2(-14.0, 12.0),
-	Vector2(-36.0, -26.0), Vector2(-10.0, -11.0),
-	Vector2(32.0, -28.0), Vector2(14.0, -12.0),
-	Vector2(34.0, 14.0), Vector2(32.0, 28.0), Vector2(14.0, 12.0),
+	Vector2(-SIDEWALK_OFFSET, -21.0), Vector2(-SIDEWALK_OFFSET, -29.0),
+	Vector2(SIDEWALK_OFFSET, 21.0),
+	Vector2(21.0, -SIDEWALK_OFFSET), Vector2(29.0, -SIDEWALK_OFFSET),
+	Vector2(-21.0, SIDEWALK_OFFSET), Vector2(-29.0, SIDEWALK_OFFSET),
+	Vector2(-SIDEWALK_OFFSET, -NEAR_ALONG), Vector2(SIDEWALK_OFFSET, -NEAR_ALONG),
+	Vector2(-SIDEWALK_OFFSET, NEAR_ALONG), Vector2(SIDEWALK_OFFSET, NEAR_ALONG),
+	Vector2(-NEAR_ALONG, -SIDEWALK_OFFSET), Vector2(-NEAR_ALONG, SIDEWALK_OFFSET),
+	Vector2(NEAR_ALONG, -SIDEWALK_OFFSET), Vector2(NEAR_ALONG, SIDEWALK_OFFSET),
+	Vector2(-34.0, -SIDEWALK_OFFSET), Vector2(34.0, SIDEWALK_OFFSET),
+	# Two posts on each sidewalk curve. The curb arc is radius 15.10 and the
+	# grass starts at 16.60, so 15.50 sits near that curb without standing on it.
+	Vector2(8.44, -13.00), Vector2(13.00, -8.44),
+	Vector2(13.00, 8.44), Vector2(8.44, 13.00),
+	Vector2(-8.44, 13.00), Vector2(-13.00, 8.44),
+	Vector2(-13.00, -8.44), Vector2(-8.44, -13.00),
 ]
 
 var _spots: Array[SpotLight3D] = []
 var _pool_material: ShaderMaterial
+var _center_pool_material: ShaderMaterial
 var _bulb_material: StandardMaterial3D
 
 
@@ -62,8 +78,10 @@ func build(roundabout: Node3D) -> void:
 	var pool_mesh := PlaneMesh.new()
 	pool_mesh.orientation = PlaneMesh.FACE_Y
 	pool_mesh.size = Vector2(POOL_DIAMETER, POOL_DIAMETER)
+	_seat_imported_posts(roundabout)
 	_spawn_surrounding(roundabout)
 	_spawn_center(roundabout)
+	_collide_posts(roundabout)
 	for mesh in roundabout.find_children("*", "MeshInstance3D", true, false):
 		var diffuser := mesh as MeshInstance3D
 		if diffuser == null or not String(diffuser.name).begins_with(BULB_PREFIX):
@@ -90,6 +108,47 @@ func apply_hour(hour: float) -> void:
 
 func surrounding_count() -> int:
 	return SURROUNDING_SITES.size()
+
+
+## The imported posts stand on the carriageway, about 1.5 m inside the curb.
+## Slide each post, arm and diffuser out to the sidewalk centreline.
+func _seat_imported_posts(roundabout: Node3D) -> void:
+	for mesh in roundabout.find_children("*", "MeshInstance3D", true, false):
+		var label := String(mesh.name)
+		if not label.begins_with(POLE_PREFIX) or label.contains("copia") or label.contains("central"):
+			continue
+		var pole := mesh as MeshInstance3D
+		var box := pole.global_transform * pole.get_aabb()
+		var suffix := label.trim_prefix(POLE_PREFIX)
+		if _is_south_end(box.get_center()):
+			_drop_luminaire(roundabout, suffix)
+			continue
+		var seated := _sidewalk_seat(box.get_center().x, box.get_center().z)
+		var delta := Vector3(seated.x - box.get_center().x, seated.y - box.position.y, seated.z - box.get_center().z)
+		for part_name in [POLE_PREFIX + suffix, "Brazo de luminaria" + suffix, BULB_PREFIX + suffix]:
+			var part := _find_exact(roundabout, part_name)
+			if part == null:
+				continue
+			part.global_position += delta
+
+
+## The south road ends in the landslide. The outer post on each sidewalk stands
+## in that rock pile, beside the cone, so both of that pair go.
+func _is_south_end(at: Vector3) -> bool:
+	return at.z > 26.0 and absf(at.z) > absf(at.x)
+
+
+func _drop_luminaire(roundabout: Node3D, suffix: String) -> void:
+	for part_name in [POLE_PREFIX + suffix, "Brazo de luminaria" + suffix, BULB_PREFIX + suffix]:
+		var part := _find_exact(roundabout, part_name)
+		if part != null:
+			part.free()
+
+
+func _sidewalk_seat(x: float, z: float) -> Vector3:
+	if absf(x) <= absf(z):
+		return Vector3(signf(x) * SIDEWALK_OFFSET, SIDEWALK_Y, z)
+	return Vector3(x, SIDEWALK_Y, signf(z) * SIDEWALK_OFFSET)
 
 
 func _spawn_surrounding(roundabout: Node3D) -> void:
@@ -122,41 +181,74 @@ func _spawn_surrounding(roundabout: Node3D) -> void:
 
 func _spawn_center(roundabout: Node3D) -> void:
 	var pole := _find_exact(roundabout, "Poste de alumbrado")
-	var arm := _find_exact(roundabout, "Brazo de luminaria")
 	var bulb := _find_exact(roundabout, "Difusor de luminaria")
-	if pole == null or arm == null or bulb == null:
+	if pole == null or bulb == null:
 		return
 	var pole_box := pole.global_transform * pole.get_aabb()
 	var src_base := Vector3(pole_box.get_center().x, pole_box.position.y, pole_box.get_center().z)
 	var base := Vector3(0.0, CENTER_GROUND_Y, 0.0)
-	var turn := Basis(Vector3.UP, _src_arm_angle(pole, bulb, Vector3(0.0, 0.0, -1.0)))
-	_stamp(roundabout, pole, src_base, turn, base, CENTER_SCALE, "Farola central poste")
-	_stamp(roundabout, arm, src_base, turn, base, CENTER_SCALE, "Farola central brazo")
-	var head := _stamp(roundabout, bulb, src_base, turn, base, CENTER_SCALE, "Farola central difusor")
+	var post := _stamp(roundabout, pole, src_base, Basis.IDENTITY, base, CENTER_SCALE, "Farola central poste")
+	var head := _stamp(roundabout, bulb, src_base, Basis.IDENTITY, base, CENTER_SCALE, "Farola central difusor")
+	_seat_head_on_post(post, head)
 	head.material_override = _bulb_material
 	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var lit := head.global_transform * head.get_aabb()
 	var spot := _add_spot(lit.get_center(), CENTER_ENERGY, CENTER_RANGE, CENTER_ANGLE)
 	spot.name = "CenterLampSpot"
-	spot.spot_attenuation = 1.35
-	spot.spot_angle_attenuation = 2.2
+	spot.spot_attenuation = 0.55
+	spot.spot_angle_attenuation = 0.45
 	var plaza := PlaneMesh.new()
 	plaza.orientation = PlaneMesh.FACE_Y
 	plaza.size = Vector2(CENTER_POOL_DIAMETER, CENTER_POOL_DIAMETER)
-	_add_pool(plaza, lit.get_center(), CENTER_POOL_Y)
+	_center_pool_material = _pool_material.duplicate() as ShaderMaterial
+	var pool := _add_pool(plaza, lit.get_center(), CENTER_POOL_Y)
+	pool.material_override = _center_pool_material
 
 
-func _src_arm_angle(pole: MeshInstance3D, bulb: MeshInstance3D, toward: Vector3) -> float:
-	var pole_box := pole.global_transform * pole.get_aabb()
-	var bulb_box := bulb.global_transform * bulb.get_aabb()
-	var src_base := Vector3(pole_box.get_center().x, pole_box.position.y, pole_box.get_center().z)
-	var src_arm := bulb_box.get_center() - src_base
-	src_arm.y = 0.0
-	if src_arm.length_squared() < 0.01:
-		src_arm = Vector3.LEFT
-	else:
-		src_arm = src_arm.normalized()
-	return src_arm.signed_angle_to(toward, Vector3.UP)
+## The posts are meshes. A thin capsule on each shaft stops a walker from
+## passing through the pole. The arm and the bulb stay overhead, without a body.
+const POST_RADIUS := 0.11
+
+
+func _collide_posts(roundabout: Node3D) -> void:
+	for mesh in roundabout.find_children("*", "MeshInstance3D", true, false):
+		var pole := mesh as MeshInstance3D
+		if pole == null:
+			continue
+		var label := String(pole.name)
+		if not label.begins_with(POLE_PREFIX) and label != "Farola central poste":
+			continue
+		var box: AABB = pole.global_transform * pole.get_aabb()
+		var height := maxf(box.size.y, POST_RADIUS * 2.0 + 0.05)
+		var radius := POST_RADIUS * (2.0 if label == "Farola central poste" else 1.0)
+		var body := StaticBody3D.new()
+		body.name = "PoleSolid"
+		body.collision_layer = 1
+		body.collision_mask = 0
+		var shape := CapsuleShape3D.new()
+		shape.radius = radius
+		shape.height = height
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		collision.position.y = height * 0.5
+		body.add_child(collision)
+		# Keep the body on this scripted node. Static batching frees the pole
+		# mesh, and a collider parented to that mesh disappears with it.
+		add_child(body)
+		body.global_position = Vector3(box.get_center().x, box.position.y, box.get_center().z)
+
+
+## The imported head hangs off the side arm. On the island post it sits centered
+## on the tip, so the lamp reads as a straight I.
+func _seat_head_on_post(post: MeshInstance3D, head: MeshInstance3D) -> void:
+	var post_box: AABB = post.global_transform * post.get_aabb()
+	var head_box: AABB = head.global_transform * head.get_aabb()
+	var target := Vector3(
+		post_box.get_center().x,
+		post_box.end.y + head_box.size.y * 0.5 - 0.04,
+		post_box.get_center().z,
+	)
+	head.global_position += target - head_box.get_center()
 
 
 func _stamp(
@@ -188,6 +280,8 @@ func _find_exact(root: Node, node_name: String) -> MeshInstance3D:
 
 
 func _arm_toward(site: Vector2) -> Vector3:
+	if absf(site.x) > 8.0 and absf(site.y) > 8.0:
+		return Vector3(-site.x, 0.0, -site.y).normalized()
 	if absf(site.x) < 10.0:
 		return Vector3(-signf(site.x), 0.0, 0.0)
 	if absf(site.y) < 10.0:
@@ -228,7 +322,7 @@ func _add_spot(
 	return spot
 
 
-func _add_pool(mesh: PlaneMesh, origin: Vector3, ground_y: float) -> void:
+func _add_pool(mesh: PlaneMesh, origin: Vector3, ground_y: float) -> MeshInstance3D:
 	var pool := MeshInstance3D.new()
 	pool.name = "StreetLampPool"
 	pool.mesh = mesh
@@ -237,6 +331,7 @@ func _add_pool(mesh: PlaneMesh, origin: Vector3, ground_y: float) -> void:
 	pool.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(pool)
 	pool.global_position = Vector3(origin.x, ground_y + GROUND_LIFT, origin.z)
+	return pool
 
 
 func _ground_y(roundabout: Node3D, at: Vector3) -> float:
@@ -264,6 +359,8 @@ func _apply_weight(night: float) -> void:
 		spot.visible = weight > 0.02
 	if _pool_material != null:
 		_pool_material.set_shader_parameter(&"pool_energy", POOL_ENERGY * weight)
+	if _center_pool_material != null:
+		_center_pool_material.set_shader_parameter(&"pool_energy", CENTER_POOL_ENERGY * weight)
 	if _bulb_material != null:
 		_bulb_material.albedo_color = BULB_OFF.lerp(BULB_ON, weight)
 

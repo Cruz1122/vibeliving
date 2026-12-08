@@ -173,8 +173,11 @@ func _test_playtest_map_survives_batching() -> void:
 	# The Ntronix upper showroom and the transparent office panels add meshes
 	# to the map's budget, and so does the D2 snack shelf: its ~100 stock meshes
 	# stay unbatched because each unit hides on its own when it is bought.
+	# The D2 chest freezer aisle adds ~23: eight transparent glass lids and one
+	# batch per freezer material. Two more talking sidewalk pedestrians add
+	# ~22: each skinned mannequin keeps ~11 meshes that move with its rig.
 	var meshes := map.find_children("*", "MeshInstance3D", true, false).size()
-	_check(meshes < 1050, "the playtest map keeps fewer than 1050 mesh instances after batching (got %d)" % meshes)
+	_check(meshes < 1100, "the playtest map keeps fewer than 1100 mesh instances after batching (got %d)" % meshes)
 	var bodies := map.find_children("*", "CollisionObject3D", true, false).size()
 	_check(bodies > 100, "the playtest map keeps its collision bodies (got %d)" % bodies)
 	var query := PhysicsRayQueryParameters3D.create(Vector3(-22.0, 2.0, 17.5), Vector3(-22.0, -2.0, 17.5))

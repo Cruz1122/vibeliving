@@ -156,8 +156,15 @@ func _test_consumables_and_continue(app: AppRoot) -> void:
 	var view: CanvasLayer = flow._viewmodel
 	var anim: AnimationPlayer = view.find_child("AnimationPlayer", true, false)
 	anim.advance(anim.get_animation(&"equip").length + 0.03)
-	_check(view.use_equipped(true), "Speedmin can be consumed from quick slot")
-	view.release_use()
+	# Holding use drinks one sip per tick (d2_speedmin.tres); the last sip ends
+	# the hold and the throw follows.
+	flow._use_selected_item(true)
+	_check(view._holding, "Speedmin can be consumed from quick slot")
+	for _frame: int in 200:
+		if not view._holding:
+			break
+		view._process(0.05)
+	flow._use_selected_item(false)
 	anim.advance(anim.get_animation(&"use").length + 0.03)
 	anim.advance(anim.get_animation(view.THROW_CLIP).length + 0.03)
 

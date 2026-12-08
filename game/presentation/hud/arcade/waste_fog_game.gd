@@ -69,8 +69,9 @@ const PART_SLOTS: Array[Vector3] = [
 ]
 const BEAR_PART_COLORS: Array[Color] = [Color("8b5a3c"), Color("f0d0ae"), Color("c23b3b")]
 const CAR_PART_COLORS: Array[Color] = [Color("2f6fad"), Color("d5e6f2"), Color("1c1c1c")]
-const HIT := preload("res://game/presentation/hud/arcade/sounds/arcade_hit.wav")
-const CLEAR := preload("res://game/presentation/hud/arcade/sounds/arcade_clear.wav")
+const HIT := preload("res://game/presentation/hud/arcade/sounds/niebla/hurt.wav")
+const CLEAR := preload("res://game/presentation/hud/arcade/sounds/niebla/clear.wav")
+const FOUND := preload("res://game/presentation/hud/arcade/sounds/niebla/found.wav")
 const AIR := preload("res://game/presentation/hud/arcade/sounds/fog_air.wav")
 
 var result := ""
@@ -675,6 +676,7 @@ func _try_fit_part() -> void:
 		return
 	_part_set[best] = 1
 	_parts[best].position = PART_SLOTS[best]
+	_play(FOUND)
 	if placed_parts() < _parts.size():
 		return
 	for part in _parts:

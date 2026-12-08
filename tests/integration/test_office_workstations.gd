@@ -24,12 +24,23 @@ func _run() -> void:
 
 	assert(flow.company.get_candidates().is_empty())
 	var door: Node3D = flow._world.office_entrance(&"startup")
+	var startup_fee: int = flow.progression.get_promotion_fee(&"startup")
+	var enterprise_door: Node3D = flow._world.office_entrance(&"enterprise")
+	var enterprise_fee: int = flow.progression.get_promotion_fee(&"enterprise")
+	assert(not door._targets.is_empty() and not enterprise_door._targets.is_empty())
+	for target: WorldInteractable in door._targets:
+		assert(target.get_prompt_text() == "Comprar Startup" and target.prompt_price == startup_fee)
+	for target: WorldInteractable in enterprise_door._targets:
+		assert(target.get_prompt_text() == "Comprar Enterprise" and target.prompt_price == enterprise_fee)
 	door._toggle(&"playtest_door", flow._player)
 	assert(door.access_locked and not door.is_open)
 	flow.economy.credit(120000, &"office_workstation_test")
 	var balance: int = flow.economy.get_balance()
 	door._toggle(&"playtest_door", flow._player)
 	assert(door.is_open and not door.access_locked)
+	for target: WorldInteractable in door._targets:
+		assert(target.get_prompt_text() == door.OPEN_PROMPT and target.prompt_price == 0)
+	assert(enterprise_door._targets[0].prompt_price == enterprise_fee)
 	assert(flow.economy.get_balance() == balance - 5000)
 	flow._open_office(&"startup")
 	assert(flow.economy.get_balance() == balance - 5000)
@@ -66,7 +77,7 @@ func _run() -> void:
 	assert(marker.get_node_or_null(^"SeatedEmployee") != null)
 	await physics_frame
 	await physics_frame
-	_check_worker_animation(marker.get_node(^"SeatedEmployee"), door)
+	_check_worker_animation(flow, marker.get_node(^"SeatedEmployee"), door, employee.id)
 	assert(flow._phone.team_app == &"chateo")
 	var salary: int = employee.salary
 	var wallet: int = flow.economy.get_balance()
@@ -130,7 +141,7 @@ func _run() -> void:
 	quit()
 
 
-func _check_worker_animation(worker: Node3D, door: Node3D) -> void:
+func _check_worker_animation(flow: Node, worker: Node3D, door: Node3D, employee_id: StringName) -> void:
 	worker.set_process(false)
 	if door._motion != null:
 		door._motion.kill()
@@ -143,15 +154,47 @@ func _check_worker_animation(worker: Node3D, door: Node3D) -> void:
 	worker.update_shift(true, true, true)
 	worker._process(0.2)
 	assert(worker._animation.current_animation == &"CelularSentado" and worker.is_showing_phone())
-	worker.catch_phone()
+	_check_proximity_startle(flow, worker, employee_id)
 	assert(worker._animation.current_animation == &"Pillado")
 	for frame in 20:
 		worker._process(0.14)
 	assert(not worker.is_showing_phone() and worker._pose_clip == &"Sentarse")
+	_check_startle_reach(flow, worker)
 	worker.update_shift(false, false, false)
 	for frame in 270:
 		worker._process(0.16)
 	assert(worker._state == worker.State.AWAY and not worker.visible)
+
+
+func _check_proximity_startle(flow: Node, worker: Node3D, employee_id: StringName) -> void:
+	flow.company._employees[employee_id].distracted = true
+	flow.company.team_changed.emit()
+	flow._room = worker.get_room()
+	var original_position: Vector3 = flow._player.global_position
+	flow._player.global_position = worker.global_position + Vector3(flow.OFFICE_STARTLE_RADIUS + 0.5, 0.0, 0.0)
+	flow._update_office_schedule()
+	assert(flow.company.is_employee_distracted(employee_id), "a worker across the room keeps watching ScrollTok")
+	flow._player.global_position = worker.global_position + Vector3(1.0, 0.0, 0.0)
+	flow._update_office_schedule()
+	assert(not flow.company.is_employee_distracted(employee_id), "walking up startles the worker back to work")
+	flow._player.global_position = original_position
+
+
+func _check_startle_reach(flow: Node, worker: Node3D) -> void:
+	var original_room: StringName = flow._room
+	var original_position: Vector3 = flow._player.global_position
+	flow._room = worker.get_room()
+	flow._player.global_position = worker.global_position + Vector3(1.0, 0.0, 0.0)
+	assert(flow._within_startle_reach(worker), "a worker on the same floor and within a few metres is startled")
+	flow._player.global_position = worker.global_position + Vector3(flow.OFFICE_STARTLE_RADIUS + 0.5, 0.0, 0.0)
+	assert(not flow._within_startle_reach(worker), "a worker across the room is not startled")
+	flow._player.global_position = worker.global_position + Vector3(0.0, 3.0, 0.0)
+	assert(flow._within_startle_reach(worker), "vertical distance alone does not extend the horizontal reach")
+	flow._room = &"another_room"
+	flow._player.global_position = worker.global_position
+	assert(not flow._within_startle_reach(worker), "a worker on another floor is not startled")
+	flow._room = original_room
+	flow._player.global_position = original_position
 
 
 func _check_staff_notifications(flow: Node) -> void:

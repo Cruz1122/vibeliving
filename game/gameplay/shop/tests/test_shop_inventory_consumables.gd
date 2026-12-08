@@ -1,13 +1,16 @@
 extends SceneTree
 ## Headless test for consumable use counts (#146, task B).
 ## One chips packet allows exactly five bites and leaves the inventory only
-## after the throw; a Speedmin can is a single use.
+## after the throw; a Speedmin can holds the sips set in d2_speedmin.tres.
 ##
 ## Run with:
 ##   godot --headless --path . -s res://game/gameplay/shop/tests/test_shop_inventory_consumables.gd
 
 const ShopInventoryScript: GDScript = preload("res://game/gameplay/shop/shop_inventory.gd")
 const EconomyStateScript: GDScript = preload("res://game/gameplay/economy/economy_state.gd")
+
+const PAPAS: ShopItemData = preload("res://game/content/balance/shop/d2_papas.tres")
+const SPEEDMIN: ShopItemData = preload("res://game/content/balance/shop/d2_speedmin.tres")
 
 const EXIT_SUCCESS_CODE: int = 0
 const EXIT_FAILURE_CODE: int = 1
@@ -19,10 +22,11 @@ func _initialize() -> void:
 	_test_five_bites_keep_the_packet()
 	_test_fifth_bite_empties_the_packet()
 	_test_empty_packet_is_discarded_once()
-	_test_speedmin_is_a_single_use()
+	_test_speedmin_sips_come_from_content()
 	_test_one_counter_per_packet()
 	_test_non_consumables_are_rejected()
-	_test_save_keeps_items_and_refills_uses()
+	_test_save_keeps_items_and_uses_left()
+	_test_legacy_save_without_uses_refills()
 	_test_one_phone_and_vaper_per_tier()
 
 	if _failures == 0:
@@ -63,11 +67,20 @@ func _test_empty_packet_is_discarded_once() -> void:
 	_check(not inventory.discard_empty_consumables(), "a second discard is a no-op")
 
 
-func _test_speedmin_is_a_single_use() -> void:
+func _test_speedmin_sips_come_from_content() -> void:
 	var inventory: ShopInventory = _new_inventory(1000)
 	inventory.purchase(&"d2", &"speedmin", &"freelancer")
-	_check(inventory.get_remaining_uses(&"speedmin") == 1, "a can starts with one use")
-	_check(inventory.use_consumable(&"speedmin") == 0, "the use empties the can")
+	var sips: int = SPEEDMIN.uses_per_unit
+	_check(sips > 1, "a can holds more than one sip")
+	_check(inventory.max_uses(&"speedmin") == sips, "the sip limit is read from d2_speedmin.tres")
+	_check(is_equal_approx(inventory.hold_tick_seconds(&"speedmin"), SPEEDMIN.hold_tick_seconds), "the sip tick is read from d2_speedmin.tres")
+	_check(is_zero_approx(inventory.hold_tick_seconds(&"papas")), "papas have no hold tick")
+	_check(is_zero_approx(inventory.hold_tick_seconds(&"missing")), "an unknown product has no hold tick")
+	_check(inventory.get_remaining_uses(&"speedmin") == sips, "a can starts with every sip")
+	for sip: int in range(sips - 1):
+		_check(inventory.use_consumable(&"speedmin") == sips - 1 - sip, "sip %d keeps the can" % [sip + 1])
+	_check(not inventory.discard_empty_consumables(), "a can with sips left is not discarded")
+	_check(inventory.use_consumable(&"speedmin") == 0, "the last sip empties the can")
 	_check(inventory.count_owned(&"speedmin") == 1, "the empty can stays owned until the throw")
 	_check(inventory.discard_empty_consumables(), "the empty can is discarded")
 	_check(inventory.count_owned(&"speedmin") == 0, "the can leaves the inventory once")
@@ -93,15 +106,32 @@ func _test_non_consumables_are_rejected() -> void:
 	_check(inventory.count_owned(&"computer_basic_laptop") == 1, "the computer is untouched")
 
 
-func _test_save_keeps_items_and_refills_uses() -> void:
+func _test_save_keeps_items_and_uses_left() -> void:
 	var inventory: ShopInventory = _new_inventory(1000)
 	inventory.purchase(&"d2", &"papas", &"freelancer")
+	inventory.purchase(&"d2", &"speedmin", &"freelancer")
 	inventory.use_consumable(&"papas")
 	inventory.use_consumable(&"papas")
+	inventory.use_consumable(&"speedmin")
 	var restored: ShopInventory = _new_inventory(1000)
 	_check(restored.from_save(inventory.to_save()), "the inventory section loads")
 	_check(restored.count_owned(&"papas") == 1, "loading keeps the packet")
-	_check(restored.get_remaining_uses(&"papas") == 5, "loading starts the packet full again")
+	_check(restored.get_remaining_uses(&"papas") == 3, "loading keeps the bites left")
+	_check(restored.get_remaining_uses(&"speedmin") == SPEEDMIN.uses_per_unit - 1, "loading keeps the sips left")
+	var broken: Dictionary = inventory.to_save()
+	broken["uses"] = {1: 99}
+	_check(not _new_inventory(1000).from_save(broken), "more uses than the item holds is rejected")
+
+
+func _test_legacy_save_without_uses_refills() -> void:
+	var inventory: ShopInventory = _new_inventory(1000)
+	inventory.purchase(&"d2", &"papas", &"freelancer")
+	inventory.use_consumable(&"papas")
+	var legacy: Dictionary = inventory.to_save()
+	legacy.erase("uses")
+	var restored: ShopInventory = _new_inventory(1000)
+	_check(restored.from_save(legacy), "a save from before uses were stored loads")
+	_check(restored.get_remaining_uses(&"papas") == 5, "a legacy packet starts full again")
 
 
 func _test_one_phone_and_vaper_per_tier() -> void:
@@ -161,8 +191,8 @@ func _new_inventory(balance: int) -> ShopInventory:
 
 func _catalog() -> Array[ShopItemData]:
 	return [
-		_item(&"papas", &"d2", &"consumable", 15),
-		_item(&"speedmin", &"d2", &"consumable", 40),
+		PAPAS,
+		SPEEDMIN,
 		_item(&"computer_basic_laptop", &"ntronix", &"computer", 300),
 		_item(&"celular_nivel_2", &"ntronix", &"phone", 800),
 		_item(&"celular_nivel_3", &"ntronix", &"phone", 1200),

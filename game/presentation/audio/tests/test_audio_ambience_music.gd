@@ -113,13 +113,13 @@ func _test_office_density() -> void:
 	await process_frame
 	director.set_stage(&"startup")
 	director.set_place(&"office")
-	_check(not director.get_active_layers().has(&"amb_keys_a"), "no keyboards with nobody working")
+	_check(not director.get_active_layers().has(&"amb_office_active"), "quiet office (no typing layer) with nobody working")
 	var previous_keys: float = director.SILENT_DB
 	var previous_fan: float = director.get_layer_db(&"amb_fan")
 	var previous_count: int = 0
 	for count in [1, 2, 4, 8, 12]:
 		director.set_working_employees(count)
-		var keys: float = director.get_layer_db(&"amb_keys_a")
+		var keys: float = director.get_layer_db(&"amb_office_active")
 		var fan: float = director.get_layer_db(&"amb_fan")
 		_check(keys > previous_keys, "keyboards louder at %d employees (%.1f dB)" % [count, keys])
 		_check(fan > previous_fan, "fans louder at %d employees" % count)
@@ -149,7 +149,7 @@ func _test_stages() -> void:
 	_check(director.get_current_music() == &"mus_startup", "startup office: lo-fi")
 	director.set_stage(&"enterprise")
 	_check(director.get_current_music() == &"mus_enterprise", "enterprise office: corporate music")
-	_check(director.get_active_layers().has(&"amb_corporate"), "enterprise: corporate activity")
+	_check(director.get_active_layers().has(&"amb_office") and not director.get_active_layers().has(&"amb_corporate"), "enterprise: same office ambience as the other stages")
 	for count in [0, 5, 30]:
 		director.set_working_employees(count)
 		_check(director.get_current_music() == &"mus_enterprise", "enterprise music unchanged at %d employees" % count)

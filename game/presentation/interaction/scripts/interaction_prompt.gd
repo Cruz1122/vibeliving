@@ -4,9 +4,16 @@ extends Label
 ## "Mando conectado") stays a plain label. Callers keep setting [member text].
 
 const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
+const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
+const HudBalance = preload("res://game/presentation/hud/scripts/hud_balance.gd")
 const CAP_SIZE: int = 20
 
 var _shown: String = ""
+## Price shown after the prompt with the wallet's banknote icon, and the text it belongs
+## to: any other text (a notice that replaced the prompt) shows no price.
+var _price := 0
+var _price_text := ""
+var _shown_price := 0
 var _line: Control
 var _hold_progress := -1.0
 
@@ -24,10 +31,19 @@ func _draw() -> void:
 	draw_arc(center, 17.0, -PI / 2.0, -PI / 2.0 + TAU * _hold_progress, 48, Color.WHITE, 3.0, true)
 
 
+## Shows [param price] (lukas, 0 for none) with the money icon while [member text] is
+## [param for_text].
+func set_price(for_text: String, price: int) -> void:
+	_price_text = for_text
+	_price = price
+
+
 func _process(_delta: float) -> void:
-	if text == _shown:
+	var price := _price if text == _price_text else 0
+	if text == _shown and price == _shown_price:
 		return
 	_shown = text
+	_shown_price = price
 	if is_instance_valid(_line):
 		_line.queue_free()
 		_line = null
@@ -42,8 +58,28 @@ func _process(_delta: float) -> void:
 			if label != null:
 				label.add_theme_color_override(&"font_outline_color", get_theme_color(&"font_outline_color"))
 				label.add_theme_constant_override(&"outline_size", get_theme_constant(&"outline_size"))
+				if price > 0:
+					_add_price(label, price)
 	add_child(_line)
 	_line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+## Adds " — [icon] amount" after [param label], so the price reads like the HUD balance.
+func _add_price(label: Label, amount: int) -> void:
+	label.text += " —"
+	var price: Label = label.duplicate()
+	price.name = "Price"
+	price.text = CurrencyFormat.format(amount)
+	var icon: Control = HudIcon.new()
+	icon.name = "MoneyIcon"
+	icon.kind = HudIcon.Kind.BILL
+	icon.color = HudBalance.BILL_TINT
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.custom_minimum_size = Vector2(CAP_SIZE, CAP_SIZE) * 1.3
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := label.get_parent()
+	row.add_child(icon)
+	row.add_child(price)
 
 
 ## The keycap line shown, or null when the prompt is plain text (tests).

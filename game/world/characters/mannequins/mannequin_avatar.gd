@@ -25,13 +25,21 @@ const HAIR := {
 	"female": {1: ["01_bob", "Bob"], 2: ["02_long", "Largo"], 4: ["04_ponytail", "Cola alta"],
 		5: ["05_double_buns", "Dos moños"], 6: ["06_double_braids", "Dos trenzas"]},
 }
+## The tuxedo pieces (slot -> option ids); the session keeps them locked until
+## the company reaches Enterprise.
+const TUXEDO := {"top": [7], "bottom": [7]}
 const COVER_SLOTS := ["top", "bottom", "shoes"]
 const COVER_CELL := 0.05
 const SCALP_CLEARANCE := 0.008
 const SKIRT_HEM_MARGIN := 0.16
 
 static var _coverage: Dictionary = {}
+static var _garment_colors: Dictionary = {}  # wardrobe path -> average albedo
 static var _fitted_meshes: Dictionary = {}
+## Double-sided copy of each garment material, shared like the meshes above.
+## A copy owned by a single piece is freed with it, and freeing a piece whose
+## surfaces hold such copies makes the renderer query a material already gone.
+static var _double_sided: Dictionary = {}
 
 var _skeleton: Skeleton3D
 var _body: MeshInstance3D
@@ -84,6 +92,54 @@ static func skin_color(tone: int) -> Color:
 static func wears_long_sleeves(look: Dictionary) -> bool:
 	var top := int(look["top"])
 	return top == 7 or (top == 2 if look["sex"] == "female" else top in [3, 4, 5, 6])
+
+
+## The dominant colour of the garment worn in [param slot]: its tint when the
+## look sets one, otherwise the average of its albedo texture times its albedo
+## colour. The first-person sleeves use it, since their UVs do not match the
+## garment's texture. Returns [param fallback] when nothing is worn there.
+static func garment_color(look: Dictionary, slot: String, fallback: Color) -> Color:
+	if look.get(slot + "_color") is Color:
+		return look[slot + "_color"]
+	var path := wardrobe_path(String(look.get("sex", "male")), slot, int(look.get(slot, 0)))
+	if path.is_empty():
+		return fallback
+	if not _garment_colors.has(path):
+		_garment_colors[path] = _average_albedo(path, fallback)
+	return _garment_colors[path]
+
+
+static func _average_albedo(path: String, fallback: Color) -> Color:
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return fallback
+	var source := scene.instantiate()
+	var color := fallback
+	var meshes := source.find_children("*", "MeshInstance3D", true, false)
+	if not meshes.is_empty():
+		var piece := meshes[0] as MeshInstance3D
+		# Garments also carry small trims (a hoodie cord): the fabric is the largest surface.
+		var fabric := 0
+		for surface in piece.mesh.get_surface_count():
+			if piece.mesh.surface_get_array_len(surface) > piece.mesh.surface_get_array_len(fabric):
+				fabric = surface
+		var material := piece.get_active_material(fabric) as BaseMaterial3D
+		if material != null:
+			color = material.albedo_color
+			if material.albedo_texture != null:
+				var image := material.albedo_texture.get_image()
+				if image != null:
+					if image.is_compressed():
+						image.decompress()
+					image.resize(16, 16, Image.INTERPOLATE_BILINEAR)
+					var sum := Color(0, 0, 0, 0)
+					for y in 16:
+						for x in 16:
+							sum += image.get_pixel(x, y)
+					color *= sum / 256.0
+			color.a = 1.0
+	source.free()
+	return color
 
 
 static func wardrobe_path(sex: String, slot: String, id: int) -> String:
@@ -188,6 +244,8 @@ func dress(look: Dictionary) -> void:
 			if not _coverage.has(path):
 				_coverage[path] = _covered_faces(piece, skirt)
 			piece.set_meta(&"covered_faces", _coverage[path])
+		if slot == "top":
+			_make_double_sided(piece)
 		_equipped[slot] = piece
 		source.free()
 	if coverage_changed:
@@ -236,7 +294,24 @@ func wear_uniform(texture: Texture2D) -> void:
 	var shirt := _equipped["top"] as MeshInstance3D
 	var material := shirt.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
 	material.albedo_texture = texture
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	shirt.material_override = material
+
+
+## Shirt cuffs and hems are open rings. Rendering both faces keeps the wrist
+## from showing a hole when the sleeve bends.
+func _make_double_sided(piece: MeshInstance3D) -> void:
+	if piece.material_override is BaseMaterial3D:
+		(piece.material_override as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+		return
+	for surface in piece.mesh.get_surface_count():
+		var material := piece.mesh.surface_get_material(surface)
+		if material is BaseMaterial3D:
+			if not _double_sided.has(material):
+				var copy := (material as BaseMaterial3D).duplicate() as BaseMaterial3D
+				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+				_double_sided[material] = copy
+			piece.set_surface_override_material(surface, _double_sided[material])
 
 
 ## Hide only body faces covered on both sides by the selected garment in rest space.

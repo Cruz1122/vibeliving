@@ -12,5 +12,7 @@ price = 40
 min_stage = &"freelancer"
 resellable = false
 resell_ratio = 0.0
+uses_per_unit = 5
+hold_tick_seconds = 0.5
 description = "Bebida en lata de marca ficticia con empaque neón vendida en D2."
 is_provisional = true
