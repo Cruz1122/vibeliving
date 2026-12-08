@@ -9,7 +9,7 @@ const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Glass tint while the balance is zero or positive. # PROVISIONAL (R5: bill color)
 const BILL_TINT := Color(0.298, 0.765, 0.353)
-const OUTLINE_SIZE: int = 6
+const OUTLINE_SIZE: int = 4
 
 var _balance: int = 0
 var _has_balance: bool = false
