@@ -50,6 +50,9 @@ with a warning, so the rest of the catalog keeps working.
 | `get_count(item_id: StringName) -> int` | stored units | `0` when none. |
 | `get_price(item_id: StringName) -> int` | price in lucas | Read from the injected `ShopItemData`; `0` for an unknown id. |
 | `use(item_id: StringName) -> bool` | `true` when consumed | Requires at least one unit. Activates the effect and replaces any active one. |
+| `get_portions(item_id: StringName) -> int` | bites or sips per unit | `ShopItemData.uses_per_unit` (papas 5, Speedmin 5 ticks of `hold_tick_seconds` 0.5); `1` for an unknown id. |
+| `open_unit(item_id: StringName) -> bool` | `true` when a unit was taken | Takes one unit to drink or eat gradually and emits `item_used`; applies no effect. |
+| `use_portion(item_id: StringName) -> bool` | `true` when applied | One bite or sip: 1/N of the bar deltas, duration and end penalty. The first portion starts the effect, later ones extend it up to the full item, so N portions equal one `use`. The world (`SessionFlow`) calls this on every bite or sip. |
 | `advance_game_hours(hours: float) -> void` | | Advances game time. Rejects negative or non-finite values. |
 | `is_effect_active() -> bool` | modifier running | |
 | `get_active_item_id() -> StringName` | active id or `&""` | |

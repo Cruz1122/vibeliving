@@ -10,6 +10,8 @@ const SaveServiceScript: GDScript = preload("res://game/core/save/save_service.g
 const PAPAS: ShopItemData = preload("res://game/content/balance/shop/d2_papas.tres")
 const SPEEDMIN: ShopItemData = preload("res://game/content/balance/shop/d2_speedmin.tres")
 
+const SPEEDMIN_EFFECT: ConsumableEffectData = preload("res://game/content/balance/leisure/consumables/consumable_speedmin.tres")
+
 const SECTION_ID: StringName = &"consumables"
 const ELAPSED_HOURS: float = 0.5
 
@@ -27,6 +29,8 @@ func _initialize() -> void:
 	_test_inventory_without_effect_round_trips()
 	_test_malformed_sections_are_rejected()
 	_test_round_trip_through_save_service()
+	_test_half_drunk_can_keeps_its_share_of_the_crash()
+	_test_saves_without_the_accrued_crash_still_load()
 
 	if _failures == 0:
 		print("PASS test_consumables_save")
@@ -92,6 +96,10 @@ func _test_malformed_sections_are_rejected() -> void:
 		"active without time left": _with(valid, "remaining_game_hours", 0.0),
 		"time left without effect": _with(valid, "active_item", &""),
 		"int time left": _with(valid, "remaining_game_hours", 1),
+		"negative crash": _with(valid, "stress_penalty", -0.01),
+		"crash over the item": _with(valid, "stress_penalty", 1.0),
+		"int crash": _with(valid, "stress_penalty", 0),
+		"crash without effect": _with(_new_inventory().to_save(), "stress_penalty", 0.05),
 	}
 	for label: String in cases:
 		var inventory: ConsumablesInventory = _watched_inventory()
@@ -120,6 +128,31 @@ func _test_round_trip_through_save_service() -> void:
 	reader.free()
 	for suffix: String in ["", SaveService.TEMP_SUFFIX, SaveService.BACKUP_SUFFIX]:
 		DirAccess.remove_absolute(save_path + suffix)
+
+
+func _test_half_drunk_can_keeps_its_share_of_the_crash() -> void:
+	var original: ConsumablesInventory = _new_inventory()
+	original.add(SPEEDMIN.id, 1)
+	original.open_unit(SPEEDMIN.id)
+	original.use_portion(SPEEDMIN.id)
+	original.use_portion(SPEEDMIN.id)
+	var restored: ConsumablesInventory = _watched_inventory()
+	_check(restored.from_save(original.to_save()), "a half-drunk can loads")
+	_check(var_to_bytes(restored.to_save()) == var_to_bytes(original.to_save()), "the half-drunk can round-trips byte-identical")
+	restored.advance_game_hours(24.0)
+	var expected: float = SPEEDMIN_EFFECT.end_stress_delta / 100.0 * 2.0 / SPEEDMIN.uses_per_unit
+	_check(_stress_penalties.size() == 1 and is_equal_approx(_stress_penalties[0], expected),
+		"two saved sips crash for two sips only, got %s" % [_stress_penalties])
+
+
+func _test_saves_without_the_accrued_crash_still_load() -> void:
+	var legacy: Dictionary = _played_inventory().to_save()
+	legacy.erase("stress_penalty")
+	var restored: ConsumablesInventory = _watched_inventory()
+	_check(restored.from_save(legacy), "a save from before per-sip crashes loads")
+	restored.advance_game_hours(24.0)
+	_check(_stress_penalties.size() == 1 and is_equal_approx(_stress_penalties[0], SPEEDMIN_EFFECT.end_stress_delta / 100.0),
+		"a legacy active Speedmin keeps its full crash")
 
 
 # --- Fixtures ---

@@ -2,6 +2,7 @@ extends Node3D
 ## One mannequin skeleton drives the body, every equipped mesh and the face.
 
 const Face := preload("res://game/world/characters/mannequins/mannequin_face.gd")
+const Gaze := preload("res://game/world/characters/mannequins/mannequin_gaze.gd")
 const MALE := preload("res://game/world/characters/mannequins/skinned/male_character_skinned.glb")
 const FEMALE := preload("res://game/world/characters/mannequins/skinned/female_character_skinned.glb")
 const WARDROBE := "res://game/world/characters/mannequins/skinned/wardrobe/"
@@ -25,12 +26,16 @@ const HAIR := {
 	"female": {1: ["01_bob", "Bob"], 2: ["02_long", "Largo"], 4: ["04_ponytail", "Cola alta"],
 		5: ["05_double_buns", "Dos moños"], 6: ["06_double_braids", "Dos trenzas"]},
 }
+## The tuxedo pieces (slot -> option ids); the session keeps them locked until
+## the company reaches Enterprise.
+const TUXEDO := {"top": [7], "bottom": [7]}
 const COVER_SLOTS := ["top", "bottom", "shoes"]
 const COVER_CELL := 0.05
 const SCALP_CLEARANCE := 0.008
 const SKIRT_HEM_MARGIN := 0.16
 
 static var _coverage: Dictionary = {}
+static var _garment_colors: Dictionary = {}  # wardrobe path -> average albedo
 static var _fitted_meshes: Dictionary = {}
 
 var _skeleton: Skeleton3D
@@ -84,6 +89,54 @@ static func skin_color(tone: int) -> Color:
 static func wears_long_sleeves(look: Dictionary) -> bool:
 	var top := int(look["top"])
 	return top == 7 or (top == 2 if look["sex"] == "female" else top in [3, 4, 5, 6])
+
+
+## The dominant colour of the garment worn in [param slot]: its tint when the
+## look sets one, otherwise the average of its albedo texture times its albedo
+## colour. The first-person sleeves use it, since their UVs do not match the
+## garment's texture. Returns [param fallback] when nothing is worn there.
+static func garment_color(look: Dictionary, slot: String, fallback: Color) -> Color:
+	if look.get(slot + "_color") is Color:
+		return look[slot + "_color"]
+	var path := wardrobe_path(String(look.get("sex", "male")), slot, int(look.get(slot, 0)))
+	if path.is_empty():
+		return fallback
+	if not _garment_colors.has(path):
+		_garment_colors[path] = _average_albedo(path, fallback)
+	return _garment_colors[path]
+
+
+static func _average_albedo(path: String, fallback: Color) -> Color:
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return fallback
+	var source := scene.instantiate()
+	var color := fallback
+	var meshes := source.find_children("*", "MeshInstance3D", true, false)
+	if not meshes.is_empty():
+		var piece := meshes[0] as MeshInstance3D
+		# Garments also carry small trims (a hoodie cord): the fabric is the largest surface.
+		var fabric := 0
+		for surface in piece.mesh.get_surface_count():
+			if piece.mesh.surface_get_array_len(surface) > piece.mesh.surface_get_array_len(fabric):
+				fabric = surface
+		var material := piece.get_active_material(fabric) as BaseMaterial3D
+		if material != null:
+			color = material.albedo_color
+			if material.albedo_texture != null:
+				var image := material.albedo_texture.get_image()
+				if image != null:
+					if image.is_compressed():
+						image.decompress()
+					image.resize(16, 16, Image.INTERPOLATE_BILINEAR)
+					var sum := Color(0, 0, 0, 0)
+					for y in 16:
+						for x in 16:
+							sum += image.get_pixel(x, y)
+					color *= sum / 256.0
+			color.a = 1.0
+	source.free()
+	return color
 
 
 static func wardrobe_path(sex: String, slot: String, id: int) -> String:
@@ -337,6 +390,22 @@ func play_loop(clip: StringName, speed := 1.0) -> void:
 	var animation := _animation.get_animation(clip)
 	animation.loop_mode = Animation.LOOP_LINEAR
 	_animation.play(clip, 0.10, speed)
+
+
+## Makes this NPC turn its head toward the player when close (see
+## mannequin_gaze.gd). Call after [method build]. Returns the modifier, or null
+## when the rig has no head bone. Player avatars never call it.
+func enable_gaze(target: Node3D = null) -> SkeletonModifier3D:
+	var gaze := _skeleton.get_node_or_null(^"Gaze") as SkeletonModifier3D
+	if gaze == null:
+		gaze = Gaze.new()
+		gaze.name = "Gaze"
+		if not gaze.setup(self, _skeleton):
+			gaze.free()
+			return null
+		_skeleton.add_child(gaze)
+	gaze.target = target
+	return gaze
 
 
 static func _relative(node: Node3D, ancestor: Node) -> Transform3D:

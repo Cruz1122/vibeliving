@@ -18,6 +18,7 @@ func begin(look: Dictionary, start: Vector3, end: Vector3) -> void:
 	_avatar = Avatar.new()
 	add_child(_avatar)
 	_avatar.build(Avatar.normalize(look))
+	_avatar.enable_gaze()
 	_avatar.play_loop(&"Caminar")
 
 

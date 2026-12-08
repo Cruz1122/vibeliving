@@ -6,8 +6,25 @@ const OPEN_SPAN := 34.0 / 24.0
 const PLACEMENT_LAYER := 1 << 4
 const SWEEP_STEPS := 16
 
+const OPEN_PROMPT := "Abrir o cerrar puerta"
+
 var is_open := false
-var access_locked := false
+var access_locked := false:
+	set(value):
+		access_locked = value
+		_sync_prompts()
+## Prompt shown while [member access_locked] (e.g. "Comprar Startup").
+## Empty keeps the plain open/close prompt.
+var locked_prompt := "":
+	set(value):
+		locked_prompt = value
+		_sync_prompts()
+## Price in lukas shown with the money icon next to [member locked_prompt]; 0 shows none.
+var locked_price := 0:
+	set(value):
+		locked_price = value
+		_sync_prompts()
+var _targets: Array[WorldInteractable] = []
 var _tracks: Array[Dictionary] = []
 var _passage: Area3D
 var _players: Array[CharacterBody3D] = []
@@ -107,12 +124,21 @@ func _mount_leaf(leaf: Node3D, bounds: AABB) -> void:
 	if not _automatic:
 		var target := WorldInteractable.new()
 		target.interactable_id = &"playtest_door"
-		target.prompt_text = "Abrir o cerrar puerta"
+		target.prompt_text = OPEN_PROMPT
 		target.collision_layer = 0
 		target.collision_mask = 0
 		target.monitoring = false
 		target.interaction_requested.connect(_toggle)
 		body.add_child(target)
+		_targets.append(target)
+		_sync_prompts()
+
+
+func _sync_prompts() -> void:
+	var locked := access_locked and not locked_prompt.is_empty()
+	for target in _targets:
+		target.prompt_text = locked_prompt if locked else OPEN_PROMPT
+		target.prompt_price = locked_price if locked else 0
 
 
 func _add_box(parent: Node3D, bounds: AABB) -> void:

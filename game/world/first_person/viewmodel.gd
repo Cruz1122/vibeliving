@@ -7,6 +7,10 @@ extends CanvasLayer
 signal action_finished(item: StringName)
 ## Emitted when the throw animation of an empty consumable ends.
 signal throw_finished(item: StringName)
+## Emitted while a held use stays in the drinking pose, once per completed
+## [code]tick_seconds[/code] passed to [method use_equipped]. A partial tick on
+## release emits nothing.
+signal hold_ticked(item: StringName)
 signal phone_raised()
 signal flashlight_toggled(on: bool)
 
@@ -86,6 +90,8 @@ var _animation: AnimationPlayer
 var _item: StringName
 var _holding := false
 var _hold_seconds := 0.0
+var _hold_tick_seconds := 0.0
+var _hold_ticks := 0
 var _chips_open := false
 var _use_on_equip := false
 var _phone_ui := false
@@ -104,6 +110,10 @@ var _focus_pose := Transform3D.IDENTITY
 var _projected_fov := 0.0
 var _projections: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
 var _avatar_skin: StandardMaterial3D
+## Swapped-out models waiting for queue_free; freed with the viewmodel if it goes first.
+var _retired_models: Array[Node] = []
+## The worn top's colour for the long sleeves; alpha 0 keeps the authored one.
+var _sleeve_color := Color(0, 0, 0, 0)
 var _flashlight: SpotLight3D
 var _flashlight_led: MeshInstance3D
 var _flashlight_shadows := false
@@ -139,6 +149,8 @@ func equip(item_id: StringName) -> bool:
 	if is_instance_valid(_model):
 		_mount.remove_child(_model)
 		_model.queue_free()
+		_retired_models = _retired_models.filter(is_instance_valid)
+		_retired_models.append(_model)
 
 	_item = item_id
 	_model = MODELS[item_id].instantiate()
@@ -646,7 +658,10 @@ func reset_chips_bag() -> void:
 		_apply_bag_state()
 
 
-func use_equipped(hold: bool = false) -> bool:
+## Plays the use clip. With [param hold], a Speedmin or vaper loops its pose
+## until [method release_use]; [param tick_seconds] above 0 emits
+## [signal hold_ticked] for every completed tick of that held pose.
+func use_equipped(hold: bool = false, tick_seconds: float = 0.0) -> bool:
 	if not is_instance_valid(_animation):
 		return false
 	if _animation.current_animation in [&"phone_read", &"phone_scroll"]:
@@ -659,6 +674,8 @@ func use_equipped(hold: bool = false) -> bool:
 		_animation.play(&"open", 0.06)
 		return true
 	_hold_seconds = 0.0
+	_hold_ticks = 0
+	_hold_tick_seconds = maxf(tick_seconds, 0.0)
 	_holding = hold and (_item == &"speedmin" or _item.begins_with("vape_"))
 	var vapor := _model.find_child("vapor_amount", true, false) as Node3D
 	if vapor:
@@ -714,6 +731,13 @@ func release_use() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
 		release_use()
+	elif what == NOTIFICATION_PREDELETE:
+		# A model swapped out this frame is out of the tree and only queued: if
+		# the viewmodel dies first it would outlive the renderer's materials and
+		# log "material is null" at exit.
+		for model: Node in _retired_models:
+			if is_instance_valid(model):
+				model.free()
 
 
 func _process(delta: float) -> void:
@@ -739,6 +763,10 @@ func _process(delta: float) -> void:
 			_animation.seek(HOLD_START + fposmod(next - HOLD_START, HOLD_END - HOLD_START), true)
 		else:
 			_animation.advance(delta)
+		# A handler may call release_use() (empty can), which ends the ticks.
+		while _holding and _hold_tick_seconds > 0.0 and _hold_seconds >= (_hold_ticks + 1) * _hold_tick_seconds:
+			_hold_ticks += 1
+			hold_ticked.emit(_item)
 	if _animation.is_playing():
 		_foley.sync(_item, _animation.current_animation, _animation.current_animation_position, _holding)
 
@@ -751,14 +779,26 @@ func _apply_sleeves() -> void:
 		sleeve.visible = long_sleeves
 
 
-func set_avatar_appearance(tone: Color, sleeves: bool) -> void:
+## Skin [param tone] on the forearms; [param sleeves] shows the long sleeves,
+## dyed [param sleeve_color] (the worn top) when its alpha is above 0. Without
+## it the models keep their authored charcoal sleeve.
+func set_avatar_appearance(tone: Color, sleeves: bool, sleeve_color := Color(0, 0, 0, 0)) -> void:
 	if _avatar_skin == null:
 		_avatar_skin = StandardMaterial3D.new()
 		_avatar_skin.roughness = 0.8
 		_with_projection(_avatar_skin)
 	_avatar_skin.albedo_color = tone
+	_sleeve_color = sleeve_color
 	long_sleeves = sleeves
 	_apply_avatar_skin()
+
+
+## The material the equipped model's sleeves render with (for tests).
+func get_sleeve_material() -> BaseMaterial3D:
+	if not is_instance_valid(_model):
+		return null
+	var sleeve := _model.find_child("left_sleeve", true, false) as MeshInstance3D
+	return sleeve.get_surface_override_material(0) as BaseMaterial3D if sleeve != null else null
 
 
 func _apply_avatar_skin() -> void:
@@ -769,6 +809,25 @@ func _apply_avatar_skin() -> void:
 		var arm := _model.find_child(side + "_forearm", true, false) as MeshInstance3D
 		if arm != null:
 			arm.material_override = _avatar_skin
+		var sleeve := _model.find_child(side + "_sleeve", true, false) as MeshInstance3D
+		if sleeve != null and sleeve.mesh != null:
+			# Tint the cached projected copy (see _projected), never an override:
+			# it outlives the model, so teardown cannot leave a freed material.
+			for surface in sleeve.mesh.get_surface_count():
+				var authored := sleeve.mesh.surface_get_material(surface) as BaseMaterial3D
+				if authored == null:
+					continue
+				# The fabric and the outer rib cuff take the top's colour; the cuff
+				# lining keeps its authored shade.
+				var part := authored.resource_name
+				var color := authored.albedo_color
+				if _sleeve_color.a > 0.0 and part.begins_with("Sleeve"):
+					color = _sleeve_color
+				elif _sleeve_color.a > 0.0 and part.begins_with("Cuff · rib"):
+					color = _sleeve_color.darkened(0.15)
+				var tinted := _projected(authored) as BaseMaterial3D
+				tinted.albedo_color = color
+				sleeve.set_surface_override_material(surface, tinted)
 
 
 func _apply_bag_state() -> void:

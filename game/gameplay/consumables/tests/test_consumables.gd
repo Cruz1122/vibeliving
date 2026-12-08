@@ -55,6 +55,10 @@ func _initialize() -> void:
 	_test_approved_effects_leave_the_zone_unchanged()
 	_test_invalid_inputs_change_nothing()
 	_test_instances_are_independent()
+	_test_portions_come_from_balance_data()
+	_test_each_portion_applies_its_share()
+	_test_split_speedmin_crashes_once_in_total()
+	_test_open_unit_and_portion_reject_invalid_use()
 
 	if _failures == 0:
 		print("PASS test_consumables")
@@ -356,6 +360,102 @@ func _test_instances_are_independent() -> void:
 	_check(first.get_count(&"papas") == 2, "the first inventory consumes its own units")
 	_check(second.get_count(&"papas") == 0, "the second inventory keeps its own units")
 	_check(is_equal_approx(second.get_work_factor(), 1.0), "the second inventory keeps the base factor")
+
+
+func _test_portions_come_from_balance_data() -> void:
+	var inventory: ConsumablesInventory = _new_inventory()
+	_check(SPEEDMIN.uses_per_unit == 5, "a Speedmin can holds 5 sip ticks in d2_speedmin.tres")
+	_check(is_equal_approx(SPEEDMIN.hold_tick_seconds, 0.5), "a Speedmin sip tick lasts 0.5 s in d2_speedmin.tres")
+	_check(is_zero_approx(PAPAS.hold_tick_seconds), "papas stay one portion per bite")
+	_check(PAPAS.uses_per_unit == 5, "a papas packet holds 5 bites in d2_papas.tres")
+	_check(inventory.get_portions(&"speedmin") == SPEEDMIN.uses_per_unit, "the inventory reads the sips from content")
+	_check(inventory.get_portions(&"papas") == PAPAS.uses_per_unit, "the inventory reads the bites from content")
+
+
+## Every sip or bite applies 1/N of the bar deltas and of the duration, and the N
+## portions add up to exactly what a whole [method ConsumablesInventory.use] gives.
+func _test_each_portion_applies_its_share() -> void:
+	for shop_item: ShopItemData in [PAPAS, SPEEDMIN]:
+		var item_id: StringName = shop_item.id
+		var whole: ConsumablesInventory = _new_inventory()
+		var whole_deltas: Array[Dictionary] = []
+		whole.bar_deltas_requested.connect(func(deltas: Dictionary) -> void: whole_deltas.append(deltas))
+		whole.add(item_id, 1)
+		whole.use(item_id)
+		var full_hours: float = whole.get_remaining_game_hours()
+
+		var inventory: ConsumablesInventory = _new_inventory()
+		var requests: Array[Dictionary] = []
+		var events: Array[String] = []
+		inventory.bar_deltas_requested.connect(func(deltas: Dictionary) -> void: requests.append(deltas))
+		inventory.item_used.connect(func(_id: StringName, _left: int) -> void: events.append("used"))
+		inventory.effect_started.connect(func(_id: StringName, _hours: float) -> void: events.append("started"))
+		inventory.effect_ended.connect(func(_id: StringName) -> void: events.append("ended"))
+		inventory.add(item_id, 2)
+		var portions: int = inventory.get_portions(item_id)
+
+		_check(inventory.open_unit(item_id), "%s: opening a unit succeeds" % item_id)
+		_check(inventory.get_count(item_id) == 1, "%s: opening takes exactly one unit" % item_id)
+		_check(not inventory.is_effect_active(), "%s: opening alone applies nothing" % item_id)
+		_check(inventory.use_portion(item_id), "%s: the first portion is consumed" % item_id)
+		_check(inventory.is_effect_active(), "%s: the first portion starts the effect" % item_id)
+		_check(is_equal_approx(inventory.get_work_factor(), whole.get_work_factor()), "%s: the work factor applies from the first portion" % item_id)
+		_check(is_equal_approx(inventory.get_remaining_game_hours(), full_hours / portions),
+			"%s: the first portion grants 1/%d of the duration" % [item_id, portions])
+		_check(requests.size() == 1 and _same_deltas(requests[0], _scaled(whole_deltas[0], 1.0 / portions)),
+			"%s: the first portion requests 1/%d of the bar deltas" % [item_id, portions])
+		for _portion: int in range(portions - 1):
+			_check(inventory.use_portion(item_id), "%s: a later portion is consumed" % item_id)
+		_check(requests.size() == portions, "%s: each portion requests its own deltas" % item_id)
+		_check(_same_deltas(_summed(requests), whole_deltas[0]), "%s: the portions add up to the whole item" % item_id)
+		_check(is_equal_approx(inventory.get_remaining_game_hours(), full_hours), "%s: the portions add up to the full duration" % item_id)
+		_check(events == ["used", "started"], "%s: portions of one unit never restart the effect, got %s" % [item_id, events])
+		_check(inventory.get_count(item_id) == 1, "%s: portions take no extra units" % item_id)
+
+
+func _test_split_speedmin_crashes_once_in_total() -> void:
+	var inventory: ConsumablesInventory = _new_inventory()
+	var penalties: Array[float] = []
+	inventory.stress_penalty_requested.connect(func(amount: float) -> void: penalties.append(amount))
+	inventory.add(&"speedmin", 1)
+	var portions: int = inventory.get_portions(&"speedmin")
+	var full_penalty: float = SPEEDMIN_EFFECT.end_stress_delta / 100.0
+	inventory.open_unit(&"speedmin")
+	inventory.use_portion(&"speedmin")
+	inventory.advance_game_hours(24.0)
+	_check(penalties.size() == 1 and is_equal_approx(penalties[0], full_penalty / portions),
+		"one expired sip crashes for its share only, got %s" % [penalties])
+	for _sip: int in range(portions - 1):
+		inventory.use_portion(&"speedmin")
+	inventory.advance_game_hours(24.0)
+	var total: float = 0.0
+	for amount: float in penalties:
+		total += amount
+	_check(penalties.size() == 2 and is_equal_approx(total, full_penalty),
+		"the whole can crashes for its full end penalty in total, got %s" % [penalties])
+
+
+func _test_open_unit_and_portion_reject_invalid_use() -> void:
+	var inventory: ConsumablesInventory = _new_inventory()
+	_check(not inventory.open_unit(&"speedmin"), "an empty stack cannot be opened")
+	_check(not inventory.open_unit(&"human"), "an unknown item cannot be opened")
+	_check(not inventory.use_portion(&"human"), "an unknown item has no portions")
+	_check(not inventory.is_effect_active(), "refused calls start nothing")
+
+
+static func _scaled(deltas: Dictionary, factor: float) -> Dictionary:
+	var scaled: Dictionary = {}
+	for bar_id: StringName in deltas:
+		scaled[bar_id] = deltas[bar_id] * factor
+	return scaled
+
+
+static func _summed(requests: Array[Dictionary]) -> Dictionary:
+	var total: Dictionary = {}
+	for deltas: Dictionary in requests:
+		for bar_id: StringName in deltas:
+			total[bar_id] = total.get(bar_id, 0.0) + deltas[bar_id]
+	return total
 
 
 func _check(condition: bool, label: String) -> void:

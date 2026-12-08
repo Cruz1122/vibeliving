@@ -12,6 +12,8 @@ extends SceneTree
 const MAP_SCENE: PackedScene = preload("res://game/world/environment/model_playtest_map.tscn")
 const FLOOR := 4.20
 const TOLERANCE := 0.04
+## Half the wardrobe depth: an open door must stand past the closed front face.
+const WARDROBE_FRONT := 0.29
 
 ## Product id -> real world width in metres, measured on the source GLB.
 const WIDTHS := {
@@ -40,7 +42,7 @@ const UPPER_PRODUCTS: Array[StringName] = [
 	&"sofa_un_puesto", &"pouf", &"mesa_centro", &"decoracion_planta",
 	&"lampara_pie", &"planta_alta", &"mueble_tv", &"televisor",
 	&"mesa_reuniones", &"silla", &"decoracion_escultura", &"silla_gaming",
-	&"escritorio", &"monitor", &"decoracion_lampara",
+	&"escritorio", &"monitor", &"decoracion_lampara", &"armario",
 ]
 const LAPTOPS: Array[String] = [
 	"laptop", "laptop_tier2", "laptop_tier3", "laptop_tier4_behemoth",
@@ -563,12 +565,56 @@ func _check_placed_interactions(map: Node3D) -> void:
 	var console: Node3D = map.mount_furniture(&"wastestation", Transform3D(Basis.IDENTITY, Vector3(6, 1, 0)))
 	_check(_count_id(console, &"wastestation") == 1, "a placed WasteStation can be played")
 	await physics_frame
+	await _check_wardrobe(map)
 	_check_seat_reach(map, chair, "silla")
 	_check_seat_reach(map, gaming, "silla_gaming")
 	_check_bed_reach(map, bed, "cama_doble")
 	var interior := map.get_node(^"Ntronix/ntronix/Interior") as Node3D
 	_check(_count_id(interior, &"sit") >= 2,
 		"the showroom seats its dining and gaming chairs (%d sit targets)" % _count_id(interior, &"sit"))
+
+
+## A placed wardrobe opens its clothes menu with E, its target is the first
+## thing the aim meets from the front, and its two doors swing open and shut.
+func _check_wardrobe(map: Node3D) -> void:
+	var wardrobe: Node3D = map.mount_furniture(&"armario", Transform3D(Basis.IDENTITY, Vector3(10, 1, 0)))
+	var target := _first_id(wardrobe, &"use_furniture_wardrobe")
+	_check(target != null and target.get_meta(&"wardrobe_model", null) == wardrobe,
+		"a placed wardrobe can be opened and names its model")
+	_check(wardrobe.find_children("*", "StaticBody3D", true, false).size() == 1, "a placed wardrobe is solid")
+	var bounds: AABB = map._bounds(wardrobe)
+	_check(bounds.size.y > 1.8 and bounds.size.x > 0.9, "the wardrobe stands full height (%s)" % bounds.size)
+	await physics_frame
+	if target != null:
+		var center := wardrobe.to_global(bounds.get_center())
+		var query := PhysicsRayQueryParameters3D.create(center + Vector3(0, 0, 1.5), center, 1)
+		query.collide_with_areas = true
+		var hit := map.get_world_3d().direct_space_state.intersect_ray(query)
+		_check(not hit.is_empty() and WorldInteractable.find_for_collider(hit.get("collider")) == target,
+			"the wardrobe target is the first ray hit from the front")
+	_check(not map.is_wardrobe_open(wardrobe), "a new wardrobe starts closed")
+	var packed: PackedScene = map.furniture_model(&"armario")
+	var shown := packed.instantiate() as Node3D if packed != null else null
+	_check(shown != null and shown.find_children("*", "MeshInstance3D", true, false).size() > 10,
+		"the inventory gets a 3D wardrobe model")
+	if shown != null:
+		shown.free()
+	var opening: Tween = map.set_wardrobe_open(wardrobe, true)
+	_check(opening != null, "the wardrobe doors animate")
+	if opening != null:
+		await opening.finished
+	_check(map.is_wardrobe_open(wardrobe), "the doors swing open")
+	var hinges: Array = wardrobe.get_meta(&"wardrobe_hinges", [])
+	if hinges.size() == 2:
+		var left_door := (hinges[0] as Node3D).get_child(0) as Node3D
+		_check(left_door.global_position.z > wardrobe.global_position.z + WARDROBE_FRONT,
+			"an open door swings out to the front")
+	var closing: Tween = map.set_wardrobe_open(wardrobe, false)
+	if closing != null:
+		await closing.finished
+	_check(not map.is_wardrobe_open(wardrobe), "the doors shut again")
+	_check(map.set_wardrobe_open(map.mount_furniture(&"silla", Transform3D(Basis.IDENTITY, Vector3(12, 1, 0))), true) == null,
+		"other furniture has no doors")
 
 
 func _check_seat_reach(map: Node3D, model: Node3D, label: String) -> void:
@@ -603,7 +649,10 @@ func _check_bed_reach(map: Node3D, model: Node3D, label: String) -> void:
 		return
 	var center := hitbox.global_position
 	var front := model.global_transform.basis.z.normalized()
-	var query := PhysicsRayQueryParameters3D.create(center + front, center, 1)
+	# Start outside the box: a ray born inside a shape never reports it, and a
+	# double bed is longer than 2 m.
+	var reach := (hitbox.shape as BoxShape3D).size.z * 0.5 + 0.5
+	var query := PhysicsRayQueryParameters3D.create(center + front * reach, center, 1)
 	query.collide_with_areas = true
 	query.collide_with_bodies = true
 	var hit := map.get_world_3d().direct_space_state.intersect_ray(query)

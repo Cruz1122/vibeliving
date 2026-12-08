@@ -22,6 +22,8 @@ const EMPTY_ID_WARNING_TEMPLATE: String = "WorldInteractable at %s has an empty 
 @export var interaction_kind: StringName = DEFAULT_INTERACTION_KIND
 ## Provisional prompt shown by R4's HUD. Falls back to String(interactable_id) when empty.
 @export var prompt_text: String = DEFAULT_PROMPT_TEXT
+## Price in lukas the prompt shows after its text with the money icon; 0 shows none.
+@export var prompt_price: int = 0
 ## Whether the interaction ray may focus and activate this object.
 @export var interaction_enabled: bool = DEFAULT_INTERACTION_ENABLED
 
