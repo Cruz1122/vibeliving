@@ -23,7 +23,6 @@ uniform float sun_energy : hint_range(0.0, 4.0) = 1.0;
 uniform vec3 moon_direction = vec3(0.0, -1.0, 0.42);
 uniform vec3 moon_color : source_color = vec3(0.92, 0.95, 1.0);
 uniform float moon_energy : hint_range(0.0, 2.0) = 0.0;
-uniform float moon_phase : hint_range(0.0, 1.0) = 0.32;
 
 uniform float star_energy : hint_range(0.0, 2.0) = 0.0;
 
@@ -404,19 +403,15 @@ void sky() {
 		color += sun_color * (disk * 7.0 + halo * 0.55) * sun_energy;
 	}
 
-	// Moon disk. The phase shadow is a second offset disk, so the moon reads as
-	// a crescent instead of a flat white circle.
+	// Full moon disk. The limb darkens slightly so it reads as a sphere rather
+	// than a flat white circle.
 	if (moon_energy > 0.001 && moon_direction.y > -0.2) {
 		vec3 moon_dir = normalize(moon_direction);
 		float moon_dot = clamp(dot(dir, moon_dir), 0.0, 1.0);
 		float disk = smoothstep(0.99962, 0.99994, moon_dot);
 		if (disk > 0.0) {
-			vec3 moon_right = normalize(cross(vec3(0.0, 1.0, 0.0), moon_dir));
-			vec3 moon_up = cross(moon_dir, moon_right);
-			vec2 local = vec2(dot(dir, moon_right), dot(dir, moon_up)) / 0.014;
-			float lit = smoothstep(0.2, 1.15, length(local - vec2(moon_phase * 1.5 - 0.75, 0.0)));
-			vec3 lunar = moon_color * mix(0.18, 1.0, lit);
-			color += lunar * (disk * 4.0 * moon_energy);
+			float limb = 1.0 - 0.25 * smoothstep(0.99994, 0.99966, moon_dot);
+			color += moon_color * (disk * 4.0 * limb * moon_energy);
 		}
 	}
 

@@ -12,7 +12,7 @@ day/night cycle, so every mounted world gets the same palette.
 | `visual_profile.gd` | Keeps the profile a singleton: a duplicate instance frees itself so the tree never has two WorldEnvironments, two suns or two moons. |
 | `day_night_cycle.gd` | Reads the continuous `GameClock` day/hour and drives sun/moon direction and energy, weather-modulated ambient light, fog, exposure and sky uniforms. It maps the graphics preset to the sky's bounded layer/tap cost. The shadow-casting light aim updates at 0.5 Hz (20 Hz during the sleep sunrise), because a directional shadow re-render is the expensive part of the cycle. It also exposes `shadow_max_distance` (default 100 m, clamped to 40-160 m) for both directional lights. |
 | `sky_weather.gd` | Pure `RefCounted` daily weather model. Day-seeded RNG selects one authored clear, cirrus, cumulus, overcast or storm arc; repeat samples for the same day/hour produce the same state. It exposes coverage, type, wind, tints, ambient/fog multipliers and context-gated signature events without creating per-frame arrays or dictionaries. |
-| `sky.gdshader` | `shader_type sky` gradient, sun disk, moon crescent, two procedural star layers, layered cloud planes, and weather signature events. The visible sky samples a seamless FastNoiseLite texture; the radiance cubemap skips cloud/event work and stays 32 px. No shader `TIME`; the cycle supplies wind and event progress. |
+| `sky.gdshader` | `shader_type sky` gradient, sun disk, full moon, two procedural star layers, layered cloud planes, and weather signature events. The visible sky samples a seamless FastNoiseLite texture; the radiance cubemap skips cloud/event work and stays 32 px. No shader `TIME`; the cycle supplies wind and event progress. |
 | `blob_shadow.gdshader` | Soft unshaded contact blob for props whose real shadow costs more than it reads. |
 | `emissive_halo.gdshader` | Additive camera-facing halo for the lamp heads. Emissive accent without a glow pass. |
 | `grass_blade.gdshader` | Lit, wind-animated grass blade: tapered geometry bends with `TIME`, fades by shrinking into its root, and reads an upward normal so both ribbon faces stay green. |
@@ -43,7 +43,7 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
 ## Look
 
 - Custom `sky.gdshader`: a zenith-to-horizon gradient, a warm band low on the
-  sun side at dawn/dusk, a sun disk with a tight halo, a moon crescent and two
+  sun side at dawn/dusk, a sun disk with a tight halo, a full moon and two
   layers of stars. ACES tonemap, adjustments `+8%` contrast, `+30%` saturation.
 - Dawn (06:00) and dusk (18:00) keep the sun near the horizon with warm light;
   noon raises a white-warm sun to `1.25`; night hides the sun, raises the moon
