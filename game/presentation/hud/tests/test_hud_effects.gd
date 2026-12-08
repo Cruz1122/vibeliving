@@ -125,26 +125,24 @@ func _test_dopamine_full_flash() -> void:
 	hud.free()
 
 
-## #179: from stress_zone_penalty_start (70 %, the rule of R2 #122) a thin tick on the
-## stress bar is lit; the bar keeps its colors and the icon does not change.
+## #179: from stress_zone_penalty_start (70 %, the rule of R2 #122) the stress zone is
+## marked; no bar draws a tick, the bar keeps its colors and the icon does not change.
 func _test_stress_zone_tick() -> void:
 	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)
 	await process_frame
 	var row: Node = _row(hud, "StressRow")
-	_check(is_equal_approx(row.get_marker(), 0.7) and is_equal_approx(_param(row, &"tick_pos"), 0.7), "the stress bar has a tick at 70%")
-	for other: String in ["DopamineRow", "SleepRow", "RuminationRow"]:
+	for other: String in ["StressRow", "DopamineRow", "SleepRow", "RuminationRow"]:
 		_check(_row(hud, other).get_marker() < 0.0, "%s has no tick" % other)
 	hud.set_bar_value(&"stress", 0.69)
-	_check(not hud.is_stress_zone_marked(), "the tick is faint at 69%")
-	_check(is_equal_approx(_param(row, &"tick_alpha"), hud.style.stress_zone_tick_dim_alpha), "faint tick alpha at 69%")
+	_check(not hud.is_stress_zone_marked(), "the zone is not marked at 69%")
 	hud.set_bar_value(&"stress", 0.7)
-	_check(hud.is_stress_zone_marked(), "the tick is lit at 70%")
-	_check(is_equal_approx(_param(row, &"tick_alpha"), hud.style.stress_zone_tick_lit_alpha), "lit tick alpha at 70%")
+	_check(hud.is_stress_zone_marked(), "the zone is marked at 70%")
+	_check(_param(row, &"tick_pos") < 0.0, "the stress bar draws no tick at 70%")
 	_check(row.get_current_fill_color().is_equal_approx(ORIGINAL_FILL[&"stress"]), "the stress bar keeps its color at 70%")
 	_check((row.get_node("Icon") as Control).color.is_equal_approx(ORIGINAL_FILL[&"stress"]), "the stress icon keeps its color at 70%")
 	hud.set_bar_value(&"stress", 0.4)
-	_check(not hud.is_stress_zone_marked(), "the tick goes faint again below 70%")
+	_check(not hud.is_stress_zone_marked(), "the zone is unmarked again below 70%")
 	hud.free()
 
 

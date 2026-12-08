@@ -251,10 +251,10 @@ func is_psychosis_active() -> bool:
 	return _psychosis
 
 
-## True while the stress bar shows a value at or above style.stress_zone_penalty_start,
-## where the vibecoding zone shrinks (#179): its tick is lit.
+## True while stress is at or above style.stress_zone_penalty_start, where the
+## vibecoding zone shrinks (#179). The bar draws no tick for it.
 func is_stress_zone_marked() -> bool:
-	return _rows[STRESS_ID].is_marker_reached()
+	return get_bar_value(STRESS_ID) >= style.stress_zone_penalty_start - 0.0001
 
 
 ## Current strength (0-1) of the brief dopamine flash at 100 % (#179).
@@ -991,7 +991,6 @@ func _apply_style() -> void:
 	_sparkles.color_initial_ramp = _make_sparkle_palette(style.rumination_sparkle_colors)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)
-	_rows[STRESS_ID].set_marker(style.stress_zone_penalty_start)
 	for bar_id in DANGER_IDS:
 		_refresh_level(bar_id)  # the alert level comes from the style
 	_balance().apply_style(style)
