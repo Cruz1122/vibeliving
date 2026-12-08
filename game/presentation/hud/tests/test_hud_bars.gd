@@ -8,6 +8,7 @@ extends SceneTree
 
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const ROWS: Dictionary = {&"dopamine": "DopamineRow", &"sleep": "SleepRow", &"stress": "StressRow", &"rumination": "RuminationRow"}
 
 var _failures: int = 0
@@ -32,7 +33,9 @@ func _test_layout() -> void:
 		_check(not row.get_node("Name").visible and not row.get_node("Bar/Percent").visible, "%s: no name and no percentage" % bar_id)
 		_check(icon.get_global_rect().position.x < 40.0 and bar.get_global_rect().position.x < 80.0, "%s: icon and bar sit all the way left" % bar_id)
 		_check(icon.get_global_rect().intersects(bar.get_global_rect()) and icon.get_global_rect().position.x < bar.get_global_rect().position.x, "%s: the icon sits on the left end of the bar" % bar_id)
-		_check(icon.badge, "%s: the icon has its disc" % bar_id)
+		_check(icon.badge, "%s: the icon has its glass badge" % bar_id)
+		# The badge is a quick access figure, never the circle (user, 7/12).
+		_check(icon.get_figure() != QuickShape.Kind.CIRCLE and icon.get_badge_outline().size() >= 3, "%s: the badge is a polygon figure, not a circle" % bar_id)
 		var expected: Color = Palette.BAR_COLORS[bar_id]
 		if bar_id == &"sleep":
 			_check(icon.color.v > expected.v and icon.color.b > icon.color.r, "sleep: the moon is a lighter blue than the bar (7/12)")
@@ -43,8 +46,8 @@ func _test_layout() -> void:
 		if String(child.name).ends_with("Row"):
 			order.append(String(child.name))
 	_check(order == ["DopamineRow", "RuminationRow", "SleepRow", "StressRow"], "order: dopamine, rumination, sleep, stress (%s)" % [order])
-	_check(_row(hud, &"dopamine").get_node("Icon").gradient != null, "the brain takes the bar's gradient")
-	_check(_row(hud, &"stress").get_node("Icon").kind == 2 and _row(hud, &"stress").get_node("Icon").get_glyph_polygons().size() == 1, "stress shows a one-piece thermometer")
+	_check(_row(hud, &"dopamine").get_node("Icon").gradient != null, "the dopamine trophy takes the bar's gradient")
+	_check(_row(hud, &"stress").get_node("Icon").kind == 2 and _row(hud, &"stress").get_node("Icon").get_glyph_polygons().size() == 1, "stress shows a one-piece gauge dial")
 	hud.free()
 
 

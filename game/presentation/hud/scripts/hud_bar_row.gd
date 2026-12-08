@@ -1,7 +1,7 @@
 extends HBoxContainer
 ## One HUD row: icon, outlined name and a pill bar with the percentage inside.
 ## Compact rows (show_labels off: the HUD since 12/12) drop the name and the percentage:
-## the reactive icon (hud_bar_icon.gd) sits on a disc over the left end of the bar and
+## the reactive icon (hud_bar_icon.gd) sits on a glass figure over the left end of the bar and
 ## the bar starts right after it. Any row can show a debuff ([method set_debuff]).
 ## Internal to hud.tscn; the HUD root is the only public API
 ## (docs/contracts/presentation_hud.md). Effect parameters come from HudStyle.
@@ -367,7 +367,6 @@ func _process_liquid(delta: float) -> void:
 		_time += delta * _style.liquid_wave_speed
 		_slosh = move_toward(_slosh, 0.0, delta * 1.2)
 	_material.set_shader_parameter(&"liquid_time", _time)
-	_icon.liquid_time = _time
 	_material.set_shader_parameter(&"liquid_amp_px", _style.liquid_wave_px + _style.liquid_slosh_px * _slosh)
 
 
