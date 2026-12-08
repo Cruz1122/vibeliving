@@ -93,7 +93,7 @@ var _detail_sub: Label
 var _wave: Control
 var _meta: Label
 var _usage: Label
-var _note: LineEdit
+var _note: TextEdit
 var _verdict_buttons: Dictionary = {}  # verdict id -> Button
 var _play_button: Button
 var _loop_check: CheckButton
@@ -134,7 +134,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
-	if get_viewport().gui_get_focus_owner() is LineEdit:
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
 		if key.keycode == KEY_ESCAPE:
 			get_viewport().gui_release_focus()
 			get_viewport().set_input_as_handled()
@@ -493,7 +494,7 @@ func build_report() -> String:
 			var verdict := get_verdict(i)
 			var name: String = VERDICTS[verdict][0] if VERDICTS.has(verdict) else "Sin revisar"
 			rows.append("| %s | `%s` | %s | %s |" % [_entries[i]["label"], String(_entries[i]["path"]).trim_prefix("res://"),
-				name, get_note(i).replace("|", "/")])
+				name, get_note(i).replace("|", "/").replace(char(10), " ")])
 		if rows.is_empty():
 			continue
 		lines.append_array(["", "## %s" % group, "", "| Sonido | Archivo | Veredicto | Nota |", "|---|---|---|---|"])
@@ -783,11 +784,13 @@ func _build_detail() -> Control:
 		_verdict_buttons[id] = b
 		verdicts.add_child(b)
 	box.add_child(verdicts)
-	_note = LineEdit.new()
+	_note = TextEdit.new()
 	_note.placeholder_text = "Nota: qué cambiar, referencia, idea…"
-	_note.custom_minimum_size = Vector2(0, 46)
+	_note.custom_minimum_size = Vector2(0, 104)
+	_note.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_note.scroll_fit_content_height = false
 	_note.add_theme_font_size_override(&"font_size", 17)
-	_note.text_changed.connect(func(text: String) -> void: set_note(_selected, text))
+	_note.text_changed.connect(func() -> void: set_note(_selected, _note.text))
 	box.add_child(_note)
 	box.add_child(_label("DATOS", 15, Palette.TEXT_MUTED))
 	_meta = _label("", 16, Palette.TEXT)
@@ -894,6 +897,10 @@ func _make_row(index: int) -> PanelContainer:
 	badge.custom_minimum_size = Vector2(110, 0)
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	line.add_child(badge)
+	for label: Label in [name, sub]:
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.clip_text = true
+		label.custom_minimum_size.x = 1
 	for node in [line, texts, name, sub, badge]:
 		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE if node != line else Control.MOUSE_FILTER_PASS
 	return row
@@ -920,7 +927,7 @@ func _paint_row(index: int) -> void:
 	var note := get_note(index)
 	var sub := "%s   ·   %.2f s" % [entry["file"], float(info.get("seconds", 0.0))]
 	if not note.is_empty():
-		sub += "   ·   “%s”" % note
+		sub += "   ·   “%s”" % note.replace(char(10), " ")
 	(row.find_child("Sub", true, false) as Label).text = sub
 	var badge := row.find_child("Badge", true, false) as Label
 	badge.text = VERDICTS[verdict][0] if VERDICTS.has(verdict) else ""
@@ -949,7 +956,8 @@ func _show_detail() -> void:
 	_meta.text = "\n".join(lines)
 	var usage := find_usage(_selected)
 	_usage.text = "\n".join(usage) if not usage.is_empty() else "Ningún archivo del juego lo nombra: quizá sobra."
-	_note.text = get_note(_selected)
+	if _note.text != get_note(_selected):
+		_note.text = get_note(_selected)
 	_phrase_row.visible = entry["kind"] == "voice"
 	_paint_verdicts()
 
