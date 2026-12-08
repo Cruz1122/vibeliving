@@ -100,44 +100,49 @@ theme_override_font_sizes/font_size = 26
 text = "Categorías"
 
 [node name="HubGrid" type="GridContainer" parent="Center/Panel/Margin/Stack/HubPage"]
+size_flags_vertical = 3
 layout_mode = 2
 theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 14
+theme_override_constants/v_separation = 24
 columns = 2
 
 [node name="SoundButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
+size_flags_vertical = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 34
 text = "Sonido"
 script = ExtResource("6_button")
 
 [node name="ControlsButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
+size_flags_vertical = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 34
 text = "Controles"
 script = ExtResource("6_button")
 
 [node name="GraphicsButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
+size_flags_vertical = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 34
 text = "Gráficos"
 script = ExtResource("6_button")
 
 [node name="AccessibilityButton" type="Button" parent="Center/Panel/Margin/Stack/HubPage/HubGrid"]
+size_flags_vertical = 3
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 34
 text = "Accesibilidad"
 script = ExtResource("6_button")
 
@@ -152,7 +157,7 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 24
 
 [node name="SoundTitle" type="Label" parent="Center/Panel/Margin/Stack/SoundPage"]
 layout_mode = 2
@@ -165,7 +170,7 @@ text = "Sonido"
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 24
-theme_override_constants/v_separation = 8
+theme_override_constants/v_separation = 40
 columns = 3
 
 [node name="ControlsPage" type="VBoxContainer" parent="Center/Panel/Margin/Stack"]
@@ -431,25 +436,28 @@ theme_override_font_sizes/font_size = 26
 text = "Accesibilidad"
 
 [node name="AccessibilityToggles" type="HBoxContainer" parent="Center/Panel/Margin/Stack/AccessibilityPage"]
+size_flags_vertical = 6
 layout_mode = 2
 theme_override_constants/separation = 24
 
 [node name="Subtitles" type="Button" parent="Center/Panel/Margin/Stack/AccessibilityPage/AccessibilityToggles"]
+size_flags_vertical = 4
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(0, 160)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 32
 toggle_mode = true
 text = "Subtítulos: Sí"
 script = ExtResource("6_button")
 
 [node name="ReduceMotion" type="Button" parent="Center/Panel/Margin/Stack/AccessibilityPage/AccessibilityToggles"]
+size_flags_vertical = 4
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 72)
+custom_minimum_size = Vector2(0, 160)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 32
 toggle_mode = true
 text = "Animaciones: Sí"
 script = ExtResource("6_button")
