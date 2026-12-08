@@ -121,6 +121,8 @@ var _preferences := PlayerPreferences.new()
 ## Player key and gamepad bindings (Opciones > Controles), saved apart (7/12).
 var _input_bindings := InputBindings.new()
 ## The last input came from a gamepad (prompts show pad buttons).
+## A stick must pass this to switch the prompts to the pad (resting sticks drift a little).
+const PAD_SWITCH_DEADZONE: float = 0.6
 var _using_pad := false
 var _focus_id: StringName = &""
 var _focus_text := ""
@@ -203,6 +205,8 @@ var _fade_running := false
 
 func _ready() -> void:
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	# A pad already plugged in when the game starts counts as in use (user, 7/12).
+	_using_pad = not Input.get_connected_joypads().is_empty()
 	if not Input.get_connected_joypads().is_empty():
 		_using_pad = true
 	var vitals := app.get_player_vitals()
@@ -1290,7 +1294,7 @@ func is_using_pad() -> bool:
 
 func _track_input_device(event: InputEvent) -> void:
 	var pad: bool = _using_pad
-	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.4):
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > PAD_SWITCH_DEADZONE):
 		pad = true
 	elif event is InputEventKey or event is InputEventMouseButton:
 		pad = false
@@ -2122,7 +2126,7 @@ func _refresh_slot_previews() -> void:
 
 ## Product of a quick slot ("phone", "vaper", a tier or a consumable).
 func _slot_product(slot: StringName) -> StringName:
-	var index := hud.get_quick_slot_ids().find(slot)
+	var index: int = hud.get_quick_slot_ids().find(slot)
 	var items := _inventory.quick_items()
 	return items[index] if index >= 0 and index < items.size() else &""
 

@@ -2,10 +2,11 @@ extends "res://game/app/app_root.gd"
 
 const ORIGINAL_CONSOLE := preload("res://game/world/environment/playtest_assets/waste_station.glb")
 const Flow := preload("res://game/app/session/session_flow.gd")
+const KeyCap := preload("res://game/presentation/theme/scripts/key_cap.gd")
 const PHONES := [&"phone_tier1", &"phone_tier2", &"phone_tier3"]
 
 var _playtest_flow: Node
-var _controls: Label
+var _controls: VBoxContainer
 
 
 func _ready() -> void:
@@ -28,34 +29,52 @@ func _ready() -> void:
 	if is_instance_valid(_playtest_flow._cinematic):
 		_playtest_flow._finish_story(&"")
 	_playtest_flow._help.hide_help()
-	_controls = Label.new()
+	_controls = VBoxContainer.new()
 	_controls.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_controls.offset_left = -580
+	_controls.offset_left = -900
 	_controls.offset_right = -26
 	_controls.offset_top = 88
 	_controls.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_controls.add_theme_font_size_override(&"font_size", 24)
-	_controls.add_theme_color_override(&"font_outline_color", Color("182126"))
-	_controls.add_theme_constant_override(&"outline_size", 6)
+	_controls.add_theme_constant_override(&"separation", 6)
 	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls.theme = load("res://game/presentation/theme/vibeliving_theme.tres")
 	presentation_mount.add_child(_controls)
 	_playtest_flow.input_device_changed.connect(_refresh_controls)
 	_refresh_controls(_playtest_flow.is_using_pad())
 
 
-## Key help of the playtest; it shows the gamepad buttons while a pad is in use.
+## Key help of the playtest as keycaps; it shows the gamepad buttons while a pad is in use.
 func _refresh_controls(using_pad: bool) -> void:
+	var rows: Array
 	if not using_pad:
-		_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar
-Mantén E · Guardar mueble  |  I · Inventario  |  Tab · Celular
-0 · Manos libres  |  F · Usar  |  Mantén 1-4 · Elegir vaper o celular  |  B · Caja
-T · Pantalla  |  J/K · Vestuario  |  R · Volver a la rotonda  |  | · Consola"
-		return
-	var glyph: Callable = _playtest_flow.action_glyph
-	_controls.text = "Stick izq. · Recorrer  |  %s · Correr  |  %s · Interactuar  |  %s · Saltar\n%s / %s · Casillas  |  %s · Usar  |  %s · Manos libres\nMantén %s · Elegir vaper o celular  |  %s · Celular  |  %s · Pausa" % [
-		glyph.call(&"run"), glyph.call(&"interact"), glyph.call(&"jump"), glyph.call(&"quick_prev"), glyph.call(&"quick_next"),
-		glyph.call(&"use_item"), glyph.call(&"hands_free"), glyph.call(&"quick_variant"), glyph.call(&"open_phone"), glyph.call(&"pause")]
+		rows = [
+			[[["WASD"], "Recorrer"], [["Shift"], "Correr"], [["E"], "Interactuar"], [["E"], "Mantén: guardar mueble"]],
+			[[["I"], "Inventario"], [["Tab"], "Celular"], [["0"], "Manos libres"], [["F"], "Usar"]],
+			[[["1-4"], "Mantén: elegir vaper o celular"], [["B"], "Caja"], [["T"], "Pantalla"]],
+			[[["J", "K"], "Vestuario"], [["R"], "Volver a la rotonda"], [["|"], "Consola"]],
+		]
+	else:
+		var g: Callable = _playtest_flow.action_glyph
+		rows = [
+			[[["Stick izq."], "Recorrer"], [[g.call(&"run")], "Correr"], [[g.call(&"interact")], "Interactuar"], [[g.call(&"jump")], "Saltar"]],
+			[[[g.call(&"quick_prev"), g.call(&"quick_next")], "Casillas"], [[g.call(&"use_item")], "Usar"], [[g.call(&"hands_free")], "Manos libres"]],
+			[[[g.call(&"quick_variant")], "Mantén: elegir vaper o celular"], [[g.call(&"open_phone")], "Celular"], [[g.call(&"pause")], "Pausa"]],
+		]
+	for child in _controls.get_children():
+		child.queue_free()
+	for row: Array in rows:
+		var line := HBoxContainer.new()
+		line.alignment = BoxContainer.ALIGNMENT_END
+		line.add_theme_constant_override(&"separation", 18)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for entry: Array in row:
+			var hint: HBoxContainer = KeyCap.hint(entry[0], entry[1], 20)
+			var label: Label = hint.get_node("Text")
+			label.theme_type_variation = &""
+			label.add_theme_color_override(&"font_outline_color", Color("182126"))
+			label.add_theme_constant_override(&"outline_size", 6)
+			line.add_child(hint)
+		_controls.add_child(line)
 
 
 func _process(_delta: float) -> void:
