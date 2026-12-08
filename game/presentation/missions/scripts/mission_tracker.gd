@@ -318,7 +318,12 @@ func _update_model() -> void:
 		if not task.model_id.is_empty():
 			model_id = task.model_id
 		break
-	var model: Resource = _library.get(model_id)
+	var entry: Variant = _library.get(model_id)
+	var model: Resource = null
+	if entry is Resource:
+		model = entry
+	elif entry is String and not (entry as String).is_empty():
+		model = load(entry as String)
 	var shown := model != null
 	if _model_box.visible != shown:
 		_model_box.visible = shown

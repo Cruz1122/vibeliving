@@ -35,7 +35,7 @@ func _ready() -> void:
 	_manager.start_new_run()
 	_tracker = TRACKER.instantiate() as MissionTracker
 	add_child(_tracker)
-	_tracker.set_model_library(SessionFlowScript.MISSION_MODELS)
+	_tracker.set_model_library(SessionFlowScript.MISSION_MODEL_PATHS)
 	_tracker.set_blocked(false)
 	_tracker.bind(_manager)
 	_manager.mission_started.connect(_on_mission_changed)

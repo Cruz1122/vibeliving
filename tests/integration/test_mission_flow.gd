@@ -18,10 +18,10 @@ func _initialize() -> void:
 func _run() -> void:
 	_remove_save()
 	for mission: MissionData in CHAIN.missions:
-		_check(mission.model_id.is_empty() or SessionFlowScript.MISSION_MODELS.has(mission.model_id),
+		_check(mission.model_id.is_empty() or SessionFlowScript.MISSION_MODEL_PATHS.has(mission.model_id),
 			"mission %s has an injected model" % mission.id)
 		for task: MissionTaskData in mission.tasks:
-			_check(task.model_id.is_empty() or SessionFlowScript.MISSION_MODELS.has(task.model_id),
+			_check(task.model_id.is_empty() or SessionFlowScript.MISSION_MODEL_PATHS.has(task.model_id),
 				"task %s/%s has an injected model" % [mission.id, task.id])
 	var app := MAIN.instantiate() as AppRoot
 	app.save_path = _save_path

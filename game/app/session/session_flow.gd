@@ -244,23 +244,24 @@ const SLOT_MODELS := {
 	&"vape_tier2": preload("res://game/world/environment/playtest_assets/vape_tier2.glb"),
 	&"vape_tier3": preload("res://game/world/environment/playtest_assets/vape_tier3.glb"),
 }
-## Small low-poly models injected into the mission tracker. Presentation cannot
-## reference world/ or content/, so the composition root owns this map.
-const MISSION_MODELS := {
-	&"phone_tier1": preload("res://game/world/environment/playtest_assets/phone_tier1.glb"),
-	&"phone_tier2": preload("res://game/world/environment/playtest_assets/phone_tier2.glb"),
-	&"speedmin": preload("res://game/world/environment/playtest_assets/speedmin.glb"),
-	&"laptop": preload("res://game/world/environment/playtest_assets/laptop.glb"),
-	&"laptop_tier2": preload("res://game/world/environment/playtest_assets/laptop_tier2.glb"),
-	&"vape_tier1": preload("res://game/world/environment/playtest_assets/vape_tier1.glb"),
-	&"single_bed": preload("res://game/world/environment/playtest_assets/single_bed.glb"),
-	&"office_chair": preload("res://game/world/environment/playtest_assets/office_chair.glb"),
-	&"two_story_house": preload("res://game/world/environment/playtest_assets/two_story_house.glb"),
-	&"three_story_luxury_building": preload("res://game/world/environment/playtest_assets/three_story_luxury_building.glb"),
-	&"waste_station": preload("res://game/world/environment/playtest_assets/waste_station.glb"),
-	&"oval_conference_table": preload("res://game/presentation/_models/furniture/oval_conference_table.glb"),
-	&"pouf": preload("res://game/presentation/_models/furniture/pouf.glb"),
-	&"furniture_box": preload("res://game/world/first_person/models/furniture_box.tscn"),
+## Small low-poly models for the mission tracker. Presentation cannot reference
+## world/ or content/, so the composition root owns this map. They are paths, not
+## preloads: only the active mission's model is loaded (and freed) at runtime.
+const MISSION_MODEL_PATHS := {
+	&"phone_tier1": "res://game/world/environment/playtest_assets/phone_tier1.glb",
+	&"phone_tier2": "res://game/world/environment/playtest_assets/phone_tier2.glb",
+	&"speedmin": "res://game/world/environment/playtest_assets/speedmin.glb",
+	&"laptop": "res://game/world/environment/playtest_assets/laptop.glb",
+	&"laptop_tier2": "res://game/world/environment/playtest_assets/laptop_tier2.glb",
+	&"vape_tier1": "res://game/world/environment/playtest_assets/vape_tier1.glb",
+	&"single_bed": "res://game/world/environment/playtest_assets/single_bed.glb",
+	&"office_chair": "res://game/world/environment/playtest_assets/office_chair.glb",
+	&"two_story_house": "res://game/world/environment/playtest_assets/two_story_house.glb",
+	&"three_story_luxury_building": "res://game/world/environment/playtest_assets/three_story_luxury_building.glb",
+	&"waste_station": "res://game/world/environment/playtest_assets/waste_station.glb",
+	&"oval_conference_table": "res://game/presentation/_models/furniture/oval_conference_table.glb",
+	&"pouf": "res://game/presentation/_models/furniture/pouf.glb",
+	&"furniture_box": "res://game/world/first_person/models/furniture_box.tscn",
 }
 var _phone_press_uv := Vector2(-2, -2)
 var _scrolltok_focus := 0.0
@@ -451,7 +452,7 @@ func _ready() -> void:
 	_mission_tracker = MISSION_TRACKER.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_mission_tracker)
 	_mission_tracker.bind(_mission_manager)
-	_mission_tracker.set_model_library(MISSION_MODELS)
+	_mission_tracker.set_model_library(MISSION_MODEL_PATHS)
 	_apply_preferences()
 	# Benchmarks and tools run the game from a script and own the window: do not
 	# undo the mode/VSync they set before mounting the scene.
