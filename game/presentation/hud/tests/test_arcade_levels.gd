@@ -2,7 +2,8 @@ extends SceneTree
 ## Headless tests for the arcade upgrades of the WasteStation TV:
 ## Pulso Verde is an isometric 3D arena with 5 waves and capped power-ups;
 ## Órbita Neón has 5 levels and evolves the orb into a fairy;
-## Paso de Niebla has 5 levels with 3..7 shadows and denser fog.
+## Paso de Niebla has 5 levels with 3, 5, 7, 9 and 11 shadows and denser fog.
+## Between levels a refuge room builds one toy; giving it eases the next dodge.
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_arcade_levels.gd
 
 const SCREEN_PATH := "res://game/presentation/hud/waste_station_screen.tscn"
@@ -15,6 +16,8 @@ func _initialize() -> void:
 	await _test_arena_dressing_and_effects()
 	await _test_orbit_levels_and_evolution()
 	await _test_fog_levels_and_caps()
+	await _test_fog_camp_bond()
+	await _test_fog_catch()
 	await create_timer(0.2).timeout
 	if _failures == 0:
 		print("PASS test_arcade_levels")
@@ -278,25 +281,49 @@ func _test_fog_levels_and_caps() -> void:
 	var fog = screen._fog_game
 	var label: Label = screen.find_child("Score", true, false)
 	_check(fog.get_level() == 1 and label.text.contains("Nivel 1/5"), "Paso de Niebla starts at level 1 and shows it")
-	_check(fog._shadows.size() == 7 and fog.get_active_shadows() == 3, "7 shadow slots exist and level 1 uses 3")
+	_check(fog._shadows.size() == 11 and fog.get_active_shadows() == 3, "11 shadow slots exist and level 1 uses 3")
+	_check(fog.get_forest_tree_count() >= 50, "the roadside has more than the original tree row (%d)" % fog.get_forest_tree_count())
+	_check(fog.get_fog_bank_count() >= 16, "mist banks sit around the path (%d)" % fog.get_fog_bank_count())
 	var fog_nodes: int = fog.get_child_count()
 	var density: float = fog.get_fog_density()
+	var pace: float = fog.get_shadow_pace()
 	for expected in range(2, 6):
 		_force_fog_exit(fog)
 		_check(fog.get_level() == expected, "reaching the lamp advances to level %d" % expected)
-		_check(fog.get_active_shadows() == expected + 2, "level %d adds a shadow (%d)" % [expected, fog.get_active_shadows()])
+		_check(fog.get_active_shadows() == 1 + expected * 2, "level %d adds shadows (%d)" % [expected, fog.get_active_shadows()])
 		_check(fog.get_fog_density() > density, "level %d is denser (%.3f)" % [expected, fog.get_fog_density()])
+		_check(fog.get_shadow_pace() > pace, "level %d monsters cross faster (%.2f)" % [expected, fog.get_shadow_pace()])
 		density = fog.get_fog_density()
-	_check(fog._shadows[6].visible and fog.get_active_shadows() == 7, "level 5 uses all 7 shadows")
-	_check(fog._shadow_z(6) >= -27.7, "the seventh shadow still reaches the walkable path (z=%.2f)" % fog._shadow_z(6))
+		pace = fog.get_shadow_pace()
+	_check(fog._shadows[10].visible and fog.get_active_shadows() == 11, "level 5 uses all 11 shadows")
+	var last_lane: float = fog._shadow_z(fog.get_active_shadows() - 1)
+	_check(last_lane >= -27.7 and last_lane < -24.0, "the last shadow still stands on the path (z=%.2f)" % last_lane)
+	var crowded := 0
+	fog._bond = 3
+	for level in range(1, 6):
+		fog._level = level
+		fog._apply_level()
+		_check(fog.get_active_shadows() > crowded, "bond never stops level %d from adding shadows (%d)" % [level, fog.get_active_shadows()])
+		crowded = fog.get_active_shadows()
 	_force_fog_exit(fog)
-	_check(fog.get_level() == 5 and fog.result.contains("Salieron"), "clearing level 5 escapes without a level 6")
+	_check(fog.get_level() == 5 and fog.is_ending() and fog.result.is_empty(), "clearing level 5 plays the ending instead of a level 6")
+	var ending_fog: float = fog.get_fog_density()
+	var ending_z: float = fog._woman.position.z
+	var ending_camera_y: float = fog._camera.position.y
+	for _i in 20:
+		fog.step(0.04, Vector2.ZERO)
+	_check(fog.is_ending() and fog.get_fog_density() < ending_fog and fog._woman.position.z < ending_z and fog._camera.position.y > ending_camera_y, "the ending lifts the fog, walks them out and raises the camera")
+	for _i in 80:
+		if not fog.result.is_empty():
+			break
+		fog.step(0.04, Vector2.ZERO)
+	_check(fog.get_level() == 5 and not fog.is_ending() and fog.result.contains("Salieron"), "the ending finishes on level 5 without a level 6")
 	_check(fog.status().contains("Nivel 5/5"), "the final status shows 5/5: %s" % fog.status())
 	_force_fog_exit(fog)
 	_check(fog.get_level() == 5, "a cleared fog stays at level 5")
 	_check(fog.get_child_count() == fog_nodes, "the fog levels reuse their nodes (%d)" % fog.get_child_count())
 	fog.start(screen._camera)
-	_check(fog.get_level() == 1 and fog.result.is_empty() and fog.get_active_shadows() == 3, "restarting Paso de Niebla returns to level 1")
+	_check(fog.get_level() == 1 and fog.result.is_empty() and not fog.is_ending() and fog.get_active_shadows() == 3 and fog.get_bond() == 0 and not fog.is_camp(), "restarting Paso de Niebla returns to level 1")
 	screen.set_session_active(false)
 	screen.get_parent().free()
 	await process_frame
@@ -339,10 +366,213 @@ func _clear_orbit(orbit: Node3D) -> void:
 	orbit.step(0.016, Vector2.ZERO)
 
 
-func _force_fog_exit(fog: Node3D) -> void:
+func _test_fog_camp_bond() -> void:
+	var screen: Control = await _screen()
+	var picker := screen.find_child("Cartridges", true, false) as OptionButton
+	picker.select(3)
+	screen.set_session_active(true)
+	var fog = screen._fog_game
+	var label: Label = screen.find_child("Score", true, false)
+	_check(not fog.is_camp() and fog.get_bond() == 0 and fog.get_active_shadows() == 3, "Paso de Niebla starts on the path with no bond")
+	_check(fog.get_creature_alpha() <= 0.22 and fog.get_creature_eye_alpha() == 0.0, "creatures start as a faint shadow without eyes")
+	var body_alpha: float = fog.get_creature_alpha()
+	var eye_alpha: float = fog.get_creature_eye_alpha()
+	for bond in [1, 2, 3]:
+		fog._bond = bond
+		fog._apply_level()
+		_check(fog.get_creature_alpha() > body_alpha and fog.get_creature_eye_alpha() > eye_alpha, "bond %d reveals the creatures a little more" % bond)
+		_check(fog.get_shadow_chase() < 1.0 - float(bond - 1) * 0.18 + 0.001, "bond %d eases the chase (%.2f)" % [bond, fog.get_shadow_chase()])
+		body_alpha = fog.get_creature_alpha()
+		eye_alpha = fog.get_creature_eye_alpha()
+	fog._bond = 0
+	fog._apply_level()
+	_reach_fog_lamp(fog)
+	_check(fog.is_camp() and fog.get_level() == 1 and fog.get_bond() == 0, "the lamp opens the refuge and holds the level")
+	_check(not fog._outdoors.visible and fog._refuge.visible and not fog._fog_env.fog_enabled and fog._woman.position.x > 20.0, "the refuge replaces the fog path")
+	_check(fog.status().contains("Refugio") and fog.status().contains("Vínculo 0/3") and fog.status().contains("Arma el osito 0/3"), "the refuge asks for a teddy: %s" % fog.status())
+	screen.step(0.16)
+	_check(label.text.contains("Refugio"), "the HUD shows the refuge: %s" % label.text)
+	fog._woman.position = fog.part_position(0)
+	fog.step(0.0, Vector2.ZERO)
+	var child_at: Vector3 = fog._child.position
+	for _i in 30:
+		fog.step(0.04, Vector2.ZERO)
+	_check(not fog.is_carrying() and fog.placed_parts() == 1 and fog.get_bond() == 0 and fog._child.position.is_equal_approx(child_at), "a piece locks to the bench and the child stays put")
+	_assemble_fog_gift(fog)
+	_check(fog.get_bond() == 1 and fog.is_camp() and fog.get_level() == 1 and not fog.is_carrying(), "giving the teddy raises the bond and stays in the refuge")
+	_check(fog._gift.name == "Bear" and fog._gift.get_parent() == fog._child and fog._parts[0].get_parent() == fog._refuge, "the child receives the teddy, not the loose pieces")
+	_check(fog.status().contains("Vínculo 1/3"), "the refuge status shows the new bond: %s" % fog.status())
+	_leave_fog_camp(fog)
+	_check(not fog.is_camp() and fog.get_level() == 2 and fog.get_bond() == 1, "leaving the camp starts the next level with the bond")
+	_check(fog.get_active_shadows() == 5, "level 2 has more shadows than level 1 even with bond")
+	_check(fog.get_fog_density() < 0.105, "bond thins level 2 fog below its baseline %.3f" % fog.get_fog_density())
+	_check(fog.get_shadow_reach() < 0.74, "bond shortens the shadow reach")
+	_check(fog.get_child_follow().z < 0.78, "bond pulls the child closer")
+	_reach_fog_lamp(fog)
+	_check(fog.is_camp() and fog.status().contains("Arma el carro 0/3"), "the next refuge builds a toy car: %s" % fog.status())
+	_leave_fog_camp(fog)
+	_check(fog.get_level() == 3 and fog.get_bond() == 1 and fog.get_active_shadows() == 7, "level 3 adds shadows on top of the bond")
+	fog.start(screen._camera)
+	_check(fog.get_bond() == 0 and fog.get_level() == 1 and fog.get_active_shadows() == 3 and not fog.is_camp(), "restarting clears the bond")
+	screen.set_session_active(false)
+	screen.get_parent().free()
+	await process_frame
+
+
+func _test_fog_catch() -> void:
+	var screen: Control = await _screen()
+	var picker := screen.find_child("Cartridges", true, false) as OptionButton
+	picker.select(3)
+	screen.set_session_active(true)
+	var fog = screen._fog_game
+	_fog_pin_chase(fog)
+	fog._woman.position = Vector3(0.0, 0.0, -3.4)
+	fog._child.position = Vector3(0.3, 0.0, -2.6)
+	var caught_straight := false
+	for _i in 50:
+		if fog.is_caught():
+			caught_straight = true
+			break
+		fog.step(0.04, Vector2(0, -1))
+	_check(caught_straight, "walking straight down the lane gets you grabbed")
+	fog.start(screen._camera)
+	_fog_pin_chase(fog)
+	fog._woman.position = Vector3(2.2, 0.0, -3.4)
+	fog._child.position = Vector3(2.2, 0.0, -2.6)
+	var slipped := false
+	for _i in 24:
+		if fog.is_caught():
+			break
+		fog.step(0.04, Vector2(0, -1))
+		if fog._woman.position.z < fog._shadow_z(0) - 1.1:
+			slipped = true
+			break
+	_check(slipped and not fog.is_caught(), "holding the edge of the path clears the first shadow")
+	fog.start(screen._camera)
+	_fog_pin_chase(fog)
+	var lane: float = fog._shadow_z(0)
+	fog._woman.position = Vector3(0.0, 0.0, lane)
+	fog._child.position = Vector3(0.25, 0.0, lane + 0.3)
+	fog._shadows[0].position = Vector3(0.0, 0.0, lane)
+	fog.step(0.016, Vector2.ZERO)
+	_check(fog.is_caught() and fog._tries == 1 and fog.status().contains("agarra"), "a touch starts the swallow")
+	for _i in 10:
+		fog.step(0.04, Vector2(0, -1))
+	_check(fog.is_caught() and fog._woman.scale.x < 0.7 and fog._shadows[0].scale.x > 1.25, "the shadow swells and the woman shrinks into it")
+	for _i in 40:
+		if not fog.is_caught():
+			break
+		fog.step(0.04, Vector2.ZERO)
+	_check(not fog.is_caught() and is_equal_approx(fog._woman.position.z, 0.0) and is_equal_approx(fog._woman.scale.x, 1.0), "the swallow ends back at the start")
+	fog.start(screen._camera)
+	_fog_pin_chase(fog)
+	_check(not _fog_sidestep_clears(fog, 1.05), "without bond a shallow sidestep is still a grab")
+	fog.start(screen._camera)
+	_fog_pin_chase(fog)
+	fog._bond = 3
+	fog._apply_level()
+	_check(fog.get_shadow_chase() <= 0.46 and fog.get_shadow_reach() < 0.4, "full bond cuts the chase and the reach")
+	_check(_fog_sidestep_clears(fog, 1.05), "full bond lets that same sidestep through")
+	_check(_fog_habit_splits(fog), "each run gives every shadow chase or a random drift, and both show up")
+	screen.set_session_active(false)
+	screen.get_parent().free()
+	await process_frame
+
+
+## The dodge checks need chasers. A fresh run may have rolled wanderers.
+## Packed arrays copy on read, so the edited buffer has to be written back.
+func _fog_pin_chase(fog: Node3D) -> void:
+	var roam: PackedByteArray = fog._shadow_roam
+	for i in roam.size():
+		roam[i] = 0
+	fog._shadow_roam = roam
+
+
+## A wanderer walks to its own mark. A chaser walks to the woman. Both stay on the lane.
+func _fog_habit_splits(fog: Node3D) -> bool:
+	var saw_chase := false
+	var saw_roam := false
+	for _n in 24:
+		fog._roll_shadow_habits()
+		for i in fog._shadows.size():
+			var habit: int = fog._shadow_roam[i]
+			if habit != 0 and habit != 1:
+				return false
+			if habit == 0:
+				saw_chase = true
+			else:
+				saw_roam = true
+	if not saw_chase or not saw_roam:
+		return false
+	fog._bond = 0
+	fog._apply_level()
+	fog._woman.position = Vector3(2.0, 0.0, -3.4)
+	fog._child.position = Vector3(2.0, 0.0, -2.6)
+	var roam: PackedByteArray = fog._shadow_roam
+	var aim: PackedFloat32Array = fog._shadow_aim
+	var mark: PackedFloat32Array = fog._shadow_mark
+	roam[0] = 1
+	aim[0] = 0.0
+	mark[0] = -2.0
+	fog._shadow_roam = roam
+	fog._shadow_aim = aim
+	fog._shadow_mark = mark
+	for _i in 8:
+		fog.step(0.04, Vector2.ZERO)
+	if fog._shadow_aim[0] >= -0.25:
+		return false
+	roam = fog._shadow_roam
+	aim = fog._shadow_aim
+	roam[0] = 0
+	aim[0] = 0.0
+	fog._shadow_roam = roam
+	fog._shadow_aim = aim
+	for _i in 8:
+		fog.step(0.04, Vector2.ZERO)
+	return fog._shadow_aim[0] > 0.25
+
+
+## Walks forward from a fixed offset. True when both pass the first shadow.
+func _fog_sidestep_clears(fog: Node3D, x: float) -> bool:
+	fog._woman.position = Vector3(x, 0.0, -3.4)
+	fog._child.position = Vector3(x, 0.0, -2.7)
+	var lane: float = fog._shadow_z(0)
+	for _i in 36:
+		if fog.is_caught():
+			return false
+		fog.step(0.04, Vector2(0, -1))
+		if fog._woman.position.z < lane - 1.2 and fog._child.position.z < lane - 0.3:
+			return true
+	return false
+
+
+func _reach_fog_lamp(fog: Node3D) -> void:
 	fog._woman.position = Vector3(0, 0, -26.9)
 	fog._child.position = Vector3(0.4, 0, -25.9)
 	fog.step(0.016, Vector2.ZERO)
+
+
+func _leave_fog_camp(fog: Node3D) -> void:
+	if not fog.is_camp():
+		return
+	fog._woman.position = fog.refuge_exit()
+	fog.step(0.016, Vector2.ZERO)
+
+
+## Fits every piece on the bench, then carries the finished toy to the child.
+func _assemble_fog_gift(fog: Node3D) -> void:
+	for slot in 3:
+		fog._woman.position = fog.part_position(slot)
+		fog.step(0.0, Vector2.ZERO)
+	fog._woman.position = fog.gift_position()
+	fog.step(0.0, Vector2.ZERO)
+	fog._woman.position = fog._child.position
+	fog.step(0.0, Vector2.ZERO)
+
+
+func _force_fog_exit(fog: Node3D) -> void:
+	_reach_fog_lamp(fog)
+	_leave_fog_camp(fog)
 
 
 func _screen() -> Control:

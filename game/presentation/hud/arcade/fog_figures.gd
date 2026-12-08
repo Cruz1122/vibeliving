@@ -1,8 +1,9 @@
 extends RefCounted
 ## The low-poly figures of Paso de Niebla: the woman, the child and the shadows.
 ##
-## The fog cartridge (`waste_fog_game.gd`) builds all three here, and the psychosis
-## hallucinations (`psychosis_hallucinations.gd`) reuse the shadow as their ghost.
+## The psychosis hallucinations (`psychosis_hallucinations.gd`) use the shadow as
+## their ghost. It mirrors the shadow the fog cartridge (`waste_fog_game.gd`)
+## builds for itself; keep the two looking alike.
 ## Every mesh gets its own material, so a caller can fade one figure without
 ## touching another. Builders return unparented nodes.
 
