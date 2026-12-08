@@ -25,6 +25,10 @@ const TREE_MAX_SINK := 0.5
 const ROAD_GAP_MAX := 0.12
 const ROAD_GAP_MIN := 0.0
 const SIDEWALK_GAP_MAX := 0.2
+## Across a terrain seam the two edges must meet; slope over 4 mm stays well under this.
+const SEAM_STEP_MAX := 0.01
+## How far either side of a seam it is sampled.
+const SEAM_PROBE := 0.002
 
 var _failures: Array[String] = []
 
@@ -50,6 +54,7 @@ func _run() -> void:
 		_check_mountain_collision(hill)
 		_check_mountain_surface(hill)
 		_check_road_gap(hill, roads)
+	_check_hill_seam(map, hill)
 	for _frame in 4:
 		await physics_frame
 	var space := map.get_world_3d().direct_space_state
@@ -126,6 +131,46 @@ func _check_road_gap(hill: MeshInstance3D, roads: Array[TriangleMesh]) -> void:
 			_check(gap >= ROAD_GAP_MIN and gap <= allowed,
 					"the road at (%.1f, %.0f) sits %.3f m above the hillside (want %.2f..%.2f)" % [x, z, gap, ROAD_GAP_MIN, allowed])
 	_check(checked >= 30, "enough road samples were checked (%d)" % checked)
+
+
+## The side terrains start where the north hillside ends (z = -36) and end where the southern
+## terrain starts (z = 35). The surfaces are open there, so any height difference across a seam
+## is a slit onto the void under the map.
+func _check_hill_seam(map: Node3D, hill: MeshInstance3D) -> void:
+	var sides: Array[TriangleMesh] = []
+	for mesh: MeshInstance3D in map.find_children("Terreno*", "MeshInstance3D", true, false):
+		if String(mesh.name) != "Terreno de acceso sur":
+			sides.append(mesh.mesh.generate_triangle_mesh())
+	_check(sides.size() == 2, "both side terrains exist")
+	if hill == null or sides.size() != 2:
+		return
+	var north: Array[TriangleMesh] = [hill.mesh.generate_triangle_mesh()]
+	_check_seam(north, sides, hill.mesh.get_aabb().end.z, "hillside / side terrain")
+	var south_terrain := _find(map, "Terreno de acceso sur") as MeshInstance3D
+	_check(south_terrain != null, "the southern terrain exists")
+	if south_terrain != null:
+		_check_seam(sides, [south_terrain.mesh.generate_triangle_mesh()], south_terrain.mesh.get_aabb().position.z,
+				"side terrain / southern terrain")
+
+
+## Walks a seam along x at `seam_z`, comparing the surface just north of it with the one just south.
+## Only samples both surfaces cover count, so the core between the side terrains is skipped.
+func _check_seam(north: Array[TriangleMesh], south: Array[TriangleMesh], seam_z: float, label: String) -> void:
+	var bad := 0
+	var checked := 0
+	var worst := ""
+	var x := -63.0
+	while x <= 63.0:
+		var outside := _top(north, Vector2(x, seam_z - SEAM_PROBE))
+		var inside := _top(south, Vector2(x, seam_z + SEAM_PROBE))
+		if outside != -INF and inside != -INF:
+			checked += 1
+			if absf(outside - inside) > SEAM_STEP_MAX:
+				bad += 1
+				worst = "x %.1f: %.3f north, %.3f south" % [x, outside, inside]
+		x += 0.5
+	_check(checked >= 60, "enough %s seam samples were checked (%d)" % [label, checked])
+	_check(bad == 0, "%d points on the %s seam leave a step; last: %s" % [bad, label, worst])
 
 
 func _top(meshes: Array[TriangleMesh], point: Vector2) -> float:

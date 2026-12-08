@@ -47,6 +47,12 @@ const RING_PROBE := 0.01
 ## they used to run 5 m further as a raised shelf that ended in a 1 m step.
 const SIDE_SOUTH_END_Z := 35.0
 const SIDE_SOUTH_EASE := 8.0
+## The side terrains' inner edges stand at x = +/-40; the southern terrain's nearest columns
+## are at +/-39.4, which must follow the side terrains too so the edge between them stays flush.
+const SIDE_TERRAIN_INNER_X := 39.0
+## The side terrains ease onto the hill's south edge over this distance, probing it this far north of the seam.
+const HILL_SEAM_EASE := 8.0
+const HILL_SEAM_PROBE := 0.001
 
 
 ## Replaces each hillside mesh under `root` in place, keeping its material.
@@ -68,21 +74,28 @@ static func reshape(root: Node3D, rim: Rect2) -> void:
 		curb.name = "Salida norte · Andén bordillo"
 		curb.mesh = _curb_mesh(roads, (sidewalk[0] as MeshInstance3D).mesh.surface_get_material(0))
 		sidewalk[0].get_parent().add_child(curb)
+	# The hill goes first: the side terrains copy its finished south edge.
+	var hill: TriangleMesh = null
+	for mesh: MeshInstance3D in root.find_children(NORTH_HILL_PREFIX + "*", "MeshInstance3D", true, false):
+		var edges := [true, true, true, false]
+		_replace(mesh, _north_hill_heights(mesh, roads), edges, edges, rim, NORTH_HILL_EDGE_BLEND)
+		hill = mesh.mesh.generate_triangle_mesh()
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
 		if label.begins_with(NORTH_HILL_PREFIX):
-			var edges := [true, true, true, false]
-			_replace(mesh, _north_hill_heights(mesh, roads), edges, edges, rim, NORTH_HILL_EDGE_BLEND)
+			continue
 		elif label == SOUTH_TERRAIN_NAME:
 			# Flat and already closed: it only needs to reach the rim sideways, and to stop at it
 			# in the south, where the canyon ring carries on the relief instead of overlapping it.
 			var south := _sample(mesh.mesh)
 			_crop_south(south, rim.end.y)
+			_align_columns_with_south(south, rim)
+			_level_beside_core(south, SIDE_SOUTH_EASE)
 			_replace(mesh, south, [false, false, false, false], [true, true, false, true], rim, 0.0, true)
 		elif label.begins_with(SIDE_TERRAIN_PREFIX):
 			var west := mesh.mesh.get_aabb().get_center().x < 0.0
 			var edges := [west, not west, false, false]
-			_replace(mesh, _side_heights(mesh, rim), edges, edges, rim, SIDE_EDGE_BLEND, true)
+			_replace(mesh, _side_heights(mesh, rim, hill), edges, edges, rim, SIDE_EDGE_BLEND, true)
 
 
 ## The mesh bounds as a rectangle on the XZ plane.
@@ -171,7 +184,7 @@ static func _north_hill_heights(mesh_node: MeshInstance3D, roads: Array[Triangle
 	return grid
 
 
-static func _side_heights(mesh_node: MeshInstance3D, rim: Rect2) -> Dictionary:
+static func _side_heights(mesh_node: MeshInstance3D, rim: Rect2, hill: TriangleMesh) -> Dictionary:
 	var grid := _sample(mesh_node.mesh)
 	var nx: int = grid.nx
 	var nz: int = grid.nz
@@ -181,12 +194,37 @@ static func _side_heights(mesh_node: MeshInstance3D, rim: Rect2) -> Dictionary:
 		return not outer or iz == 0 or iz == nz - 1)
 	_ease_and_crop_south(grid, SIDE_SOUTH_END_Z, SIDE_SOUTH_EASE)
 	_align_columns_with_south(grid, rim)
+	if hill != null:
+		_ease_to_hill(grid, hill)
 	return grid
 
 
-## Re-cuts the columns so every vertex of the side terrain's southern edge sits where the southern
-## terrain has one (its columns are `STEP` apart from the rim's west edge). Both edges then share
-## vertices and heights exactly, so the seam is watertight even on a sloping meadow.
+## The exported side terrains start up to 0.8 m above the hill's south edge, and neither
+## surface is closed there, so the step opened a slit onto the void. The northern rows ease
+## onto the hill's finished edge and the first row copies it, which makes the seam flush.
+static func _ease_to_hill(grid: Dictionary, hill: TriangleMesh) -> void:
+	var nx: int = grid.nx
+	var zs: PackedFloat32Array = grid.zs
+	var heights: PackedFloat32Array = grid.heights
+	var seam_z := zs[0]
+	for ix in nx:
+		var x: float = grid.xs[ix]
+		var hit := hill.intersect_ray(Vector3(x, 1000.0, seam_z - HILL_SEAM_PROBE), Vector3.DOWN)
+		if hit.is_empty():
+			continue
+		var edge: float = hit["position"].y
+		for iz in grid.nz:
+			var distance: float = zs[iz] - seam_z
+			if distance >= HILL_SEAM_EASE:
+				break
+			var index: int = iz * nx + ix
+			heights[index] = lerpf(edge, heights[index], smoothstep(0.0, HILL_SEAM_EASE, distance))
+	grid.heights = heights
+
+
+## Re-cuts the columns onto a lattice `STEP` apart from the rim's west edge. The side terrains and
+## the southern terrain both go through it, so their shared edge has the same vertices and heights
+## and the seam is watertight even on a sloping meadow (the exported grids were half a step apart).
 static func _align_columns_with_south(grid: Dictionary, rim: Rect2) -> void:
 	var xs: PackedFloat32Array = grid.xs
 	var first := xs[0]
@@ -231,6 +269,25 @@ static func _ease_and_crop_south(grid: Dictionary, limit: float, ease: float) ->
 	grid.zs = cropped_zs
 	grid.heights = cropped
 	grid.nz = kept
+
+
+## The side terrains end at `RIM_Y` on z = 35, but the exported southern terrain lies a few
+## centimetres lower, which left a slit onto the void along that seam. Its first rows beside
+## the core (where the side terrains meet it) ease up to `RIM_Y` so both edges coincide.
+static func _level_beside_core(grid: Dictionary, ease: float) -> void:
+	var nx: int = grid.nx
+	var zs: PackedFloat32Array = grid.zs
+	var heights: PackedFloat32Array = grid.heights
+	for ix in nx:
+		if absf(grid.xs[ix]) < SIDE_TERRAIN_INNER_X:
+			continue
+		for iz in grid.nz:
+			var distance: float = zs[iz] - zs[0]
+			if distance >= ease:
+				break
+			var index: int = iz * nx + ix
+			heights[index] = lerpf(RIM_Y, heights[index], smoothstep(0.0, ease, distance))
+	grid.heights = heights
 
 
 ## Drops the rows beyond `limit` and closes the grid with a row exactly on it, at the height
