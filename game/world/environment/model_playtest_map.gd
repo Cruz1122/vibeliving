@@ -1025,6 +1025,125 @@ func office_room_at(point: Vector3) -> StringName:
 	return &""
 
 
+func office_staff_route(room: StringName, chair: Vector3, facing: Vector3) -> PackedVector3Array:
+	var enterprise := String(room).begins_with("enterprise_")
+	var office: Node3D = $EnterpriseOffice if enterprise else $StartupOffice
+	var floor_number := String(room).get_slice("_", 1).trim_prefix("f").to_int()
+	var levels := [0.115, 3.50, 6.58] if enterprise else [0.115, 3.17]
+	var landings := [1.8075, 5.04] if enterprise else [1.6425]
+	var front := 4.53 if enterprise else 3.45
+	var lower_x := -4.385 if enterprise else -3.01
+	var upper_x := -2.855 if enterprise else -1.48
+	var landing_z := -2.23 if enterprise else -1.65
+	var flight_north := -1.65 if enterprise else -1.05
+	var flight_south := 1.23 if enterprise else 1.83
+	var route := PackedVector3Array()
+	var side := facing.cross(Vector3.UP) * 0.62
+	var first := chair + side
+	if not _office_staff_clear(chair, first):
+		first = chair - side
+	route.append(first)
+	for level in range(floor_number, 0, -1):
+		var upper := office.to_global(Vector3(upper_x, levels[level], flight_south + 0.28))
+		if not _append_office_walk(route, upper, office, front):
+			return PackedVector3Array()
+		for point in [
+			Vector3(upper_x, levels[level], flight_south),
+			Vector3(upper_x, landings[level - 1], flight_north),
+			Vector3(upper_x, landings[level - 1], landing_z),
+			Vector3(lower_x, landings[level - 1], landing_z),
+			Vector3(lower_x, landings[level - 1], flight_north),
+			Vector3(lower_x, levels[level - 1], flight_south),
+			Vector3(lower_x, levels[level - 1], flight_south + 0.28),
+		]:
+			route.append(office.to_global(point))
+	if not _append_office_walk(route, office.to_global(Vector3(0, levels[0], front - 0.85)), office, front):
+		return PackedVector3Array()
+	route.append(office.to_global(Vector3(0, levels[0], front + 0.25)))
+	var apron := office.to_global(Vector3(0, levels[0], front + 1.20))
+	var direction := office.global_basis.z.normalized()
+	route.append(_office_staff_ground(apron))
+	# Leave the lot along the same exit and continue past the roundabout.
+	var lane := direction.cross(Vector3.UP)
+	for index in range(1, 9):
+		var at := apron + direction * minf(float(index) * 1.1, 4.0) + lane * maxf(float(index - 3), 0.0) * 3.4
+		route.append(_office_staff_ground(at))
+	return route
+
+
+func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Node3D, front: float) -> bool:
+	var start := route[route.size() - 1]
+	if _office_staff_clear(start, target) and _office_staff_has_floor(start, target):
+		route.append(target)
+		return true
+	var graph := AStar3D.new()
+	graph.add_point(0, start)
+	graph.add_point(1, target)
+	var grid := {}
+	var step := 0.52
+	var width := 5.0 if front > 4.0 else 3.4
+	var y := office.to_local(target).y
+	for row in range(-ceili(front / step), ceili(front / step)):
+		for column in range(-ceili(width / step), ceili(width / step)):
+			var local := Vector3(column * step, y, row * step)
+			if absf(local.x) > width or absf(local.z) > front - 0.25:
+				continue
+			var point := office.to_global(local)
+			var floor_at := _office_staff_ground(point)
+			if absf(floor_at.y - point.y) > 0.08:
+				continue
+			var cell := Vector2i(column, row)
+			var id := graph.get_available_point_id()
+			graph.add_point(id, point)
+			grid[cell] = id
+			for previous in [cell + Vector2i.LEFT, cell + Vector2i.UP]:
+				if grid.has(previous) and _office_staff_clear(point, graph.get_point_position(grid[previous])):
+					graph.connect_points(id, grid[previous])
+			for end in [0, 1]:
+				var endpoint := graph.get_point_position(end)
+				if point.distance_squared_to(endpoint) < 0.90 and _office_staff_clear(point, endpoint):
+					graph.connect_points(id, end)
+	var path := graph.get_point_path(0, 1)
+	if path.is_empty():
+		return false
+	route.append_array(path.slice(1))
+	return true
+
+
+func _office_staff_clear(from: Vector3, to: Vector3) -> bool:
+	if from.is_equal_approx(to):
+		return true
+	var raised := Vector3.UP * 0.65
+	var query := PhysicsRayQueryParameters3D.create(from + raised, to + raised, 1)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _office_staff_has_floor(from: Vector3, to: Vector3) -> bool:
+	var samples := ceili(from.distance_to(to) / 0.45)
+	for index in range(1, samples):
+		var point := from.lerp(to, float(index) / samples)
+		var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.14, point - Vector3.UP * 0.15, 1)
+		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			return false
+	return true
+
+
+func _office_staff_ground(point: Vector3) -> Vector3:
+	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 1.6, point - Vector3.UP * 2.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.position if not hit.is_empty() else point
+
+
+func staff_passage_doors(position: Vector3, room: StringName) -> bool:
+	var stage := StringName(String(room).get_slice("_", 0))
+	var office: Node3D = $EnterpriseOffice if stage == &"enterprise" else $StartupOffice
+	var front := 4.53 if stage == &"enterprise" else 3.45
+	var local := office.to_local(position)
+	if absf(local.x) > 0.9 or local.y > 0.9 or absf(local.z - front) > 1.25:
+		return false
+	return not office_entrance(stage).open_for_staff()
+
+
 func _parking(roundabout: Node3D) -> void:
 	var lot := _model(self, "parking_lot", Vector3(32.4, LAWN_HEIGHT, 19.7), 9.8, PI)
 	var entrance := lot.find_child("Entrada ensanchada*", true, false) as MeshInstance3D
@@ -1790,7 +1909,7 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 			_target(model, console_bounds.grow(0.18), &"wastestation", "Jugar en la Waste Station", Vector3.ZERO)
 		elif product in SCREEN_PRODUCTS:
 			_attach_screen_target(model)
-		elif product == &"computer_basic_laptop":
+		elif product in [&"computer_basic_laptop", &"computer_desktop", &"computer_workstation", &"computer_high_end_tower"]:
 			_target(model, _bounds(model), &"computer", "Usar computador", Vector3(0.22, 0.20, 0.22))
 	return model
 
@@ -2069,17 +2188,24 @@ func _showcase() -> void:
 		for seat in 4:
 			var chair := make_furniture(furniture, &"silla", Vector3(1.2 + (seat - 1.5) * 0.82, 0, 2.2 + side))
 			chair.rotation.y = PI if side > 0.0 else 0.0
-	_model(furniture, "female_character", Vector3(-1.0, 0, 2.2))
-	_model(furniture, "male_character", Vector3(-2.0, 0, 2.2))
+	for entry in [["female", -1.0], ["male", -2.0]]:
+		var mannequin := Mannequin.new()
+		furniture.add_child(mannequin)
+		mannequin.position = Vector3(entry[1], 0, 2.2)
+		mannequin.build(Mannequin.normalize({"sex": entry[0]}))
 	_model(furniture, "robot_workflow_poster", Vector3(-1.0, 0.3, 3.5), FURNITURE[&"decoracion_cuadro"][1])
 	_model(furniture, "saltman_vs_husk_poster", Vector3(-2.0, 0.3, 3.5), FURNITURE[&"decoracion_poster_saltman"][1])
 
 
 func _wardrobe() -> void:
-	var files: Variant = JSON.parse_string(FileAccess.get_file_as_string(ASSETS + "wardrobe/models.json"))
-	if not files is Array or files.is_empty():
+	for sex in ["male", "female"]:
+		for clothing: String in Mannequin.SLOTS:
+			for id: int in Mannequin.options(sex, clothing):
+				var path := Mannequin.wardrobe_path(sex, clothing, id)
+				if not path.is_empty() and not _wardrobe_names.has(path) and ResourceLoader.exists(path):
+					_wardrobe_names.append(path)
+	if _wardrobe_names.is_empty():
 		return
-	_wardrobe_names = PackedStringArray(files)
 	var stand := Node3D.new()
 	stand.name = "WardrobeDisplay"
 	stand.position = Vector3(-25, 0.22, 36)
@@ -2111,9 +2237,13 @@ func cycle_wardrobe(step: int) -> void:
 	var first := _wardrobe_page * WARDROBE_PAGE_SIZE
 	for index in range(first, mini(first + WARDROBE_PAGE_SIZE, _wardrobe_names.size())):
 		var slot := index - first
-		var name := _wardrobe_names[index].get_basename()
+		var path := _wardrobe_names[index]
+		var name := path.get_file().get_basename()
 		var position_on_stand := Vector3((slot % 4 - 1.5) * 1.25, _wardrobe_surface_y, 1.7 if slot >= 4 else 0.0)
-		var model := _model(_wardrobe_items, "wardrobe/" + name, position_on_stand, 0.0, PI)
+		var model := _model(_wardrobe_items, path, position_on_stand, 0.0, PI)
+		# The display is static: drop the garment's armature binding so the batcher can merge it.
+		for piece: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			piece.skeleton = NodePath()
 		var bounds := _bounds(model)
 		if bounds.has_volume():
 			var fit := 0.63 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
@@ -2130,9 +2260,10 @@ func cycle_wardrobe(step: int) -> void:
 
 
 func _model(parent: Node3D, model: String, at: Vector3, width: float = 0.0, angle: float = 0.0) -> Node3D:
-	var packed := load(ASSETS + model + ".glb") as PackedScene
+	var path := model if model.begins_with("res://") else ASSETS + model + ".glb"
+	var packed := load(path) as PackedScene
 	var holder := Node3D.new()
-	holder.name = model.get_file()
+	holder.name = model.get_file().get_basename()
 	parent.add_child(holder)
 	holder.position = at
 	holder.rotation.y = angle

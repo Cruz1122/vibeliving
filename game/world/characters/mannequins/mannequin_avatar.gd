@@ -69,6 +69,9 @@ static func normalize(look: Dictionary) -> Dictionary:
 		var value := int(look.get(slot, values[slot]))
 		if options(sex, slot).has(value):
 			values[slot] = value
+	for key in ["hair_color", "top_color", "bottom_color"]:
+		if look.get(key) is Color:
+			values[key] = look[key]
 	if look.get("face") is Dictionary:
 		values["face"] = values["face"].merged(look["face"], true)
 	return values
@@ -127,6 +130,7 @@ func build(look: Dictionary) -> void:
 	var face := Face.apply(_body, look["face"], true)
 	if face != null:
 		var head := BoneAttachment3D.new()
+		head.name = "Face"
 		head.bone_name = "head"
 		_skeleton.add_child(head)
 		var rest := _skeleton.get_bone_global_rest(_skeleton.find_bone("head"))
@@ -143,11 +147,12 @@ func dress(look: Dictionary) -> void:
 	var coverage_changed := false
 	for slot: String in SLOTS:
 		var id := int(look[slot])
+		var tint: Variant = look.get(slot + "_color")
 		var old := _equipped.get(slot) as MeshInstance3D
 		if not is_instance_valid(old) and id == 0:
 			continue
 		if is_instance_valid(old):
-			if old.get_meta(&"variant") == id:
+			if old.get_meta(&"variant") == id and old.get_meta(&"tint", Color.TRANSPARENT) == (tint if tint is Color else Color.TRANSPARENT):
 				continue
 			old.free()
 			_equipped.erase(slot)
@@ -169,6 +174,11 @@ func dress(look: Dictionary) -> void:
 		piece.skeleton = piece.get_path_to(_skeleton)
 		piece.name = "%s_%d" % [slot, id]
 		piece.set_meta(&"variant", id)
+		if tint is Color:
+			var material := StandardMaterial3D.new()
+			material.albedo_color = tint
+			piece.material_override = material
+			piece.set_meta(&"tint", tint)
 		var skirt := slot == "bottom" and id >= 9
 		if slot == "hair":
 			if not _fitted_meshes.has(path):

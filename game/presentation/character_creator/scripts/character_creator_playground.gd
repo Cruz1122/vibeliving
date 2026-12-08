@@ -9,6 +9,7 @@ const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/mo
 
 
 func _ready() -> void:
+	_creator.set_avatar_factory(MannequinCast.avatar_factory())
 	_creator.set_model_library(ModelLibraryStub.load_all(_creator.get_model_ids()))
 	_creator.look_confirmed.connect(func(look: Dictionary) -> void: _log.text = "look_confirmed(%s)" % look)
 	_creator.back_requested.connect(func() -> void: _log.text = "back_requested()")

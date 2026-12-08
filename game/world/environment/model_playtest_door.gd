@@ -133,6 +133,13 @@ func _toggle(_id: StringName, _player: Node) -> void:
 		_set_open(not is_open)
 
 
+func open_for_staff() -> bool:
+	if access_locked:
+		return false
+	_set_open(true)
+	return _progress >= 0.9
+
+
 func _entered(body: Node3D) -> void:
 	if body is CharacterBody3D:
 		_players.append(body)

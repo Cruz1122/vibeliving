@@ -7,6 +7,8 @@ const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_re
 signal input_device_changed(using_pad: bool)
 const TeamBinding = preload("res://game/app/session/team_binding.gd")
 const OfficeLayout = preload("res://game/app/session/office_layout.gd")
+const OfficeWorker = preload("res://game/app/session/office_worker.gd")
+const OfficeScrolltok = preload("res://game/app/session/office_scrolltok.gd")
 const OFFICE_ASSIGN_HOLD := 0.65
 const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 const SessionContent = preload("res://game/app/session/session_content.gd")
@@ -65,7 +67,7 @@ const GAME_DAY_END_HOUR := 28
 const GAME_DAY_HOURS := 20
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
-enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY, OFFICE_ASSIGNMENT }
+enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY, OFFICE_ASSIGNMENT, PAY_BOX }
 
 
 ## Work capacity and consumable factors. The buff and dopamine reach the session
@@ -166,6 +168,10 @@ var _physical_doors: Dictionary = {}
 var _office_layout: Dictionary = {}
 var _office_ready: Dictionary = {}
 var _office_markers: Dictionary = {}
+var _office_video: OfficeScrolltok
+var _active_computer_station: StringName = &"computer"
+var _office_portraits: Dictionary = {}
+var _pay_messages: Dictionary = {}
 var _office_assignment: PopupMenu
 var _office_status: Label
 var _office_hold_unit := 0
@@ -478,6 +484,7 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 func _process(delta: float) -> void:
 	_process_item_wheel(delta)
 	_update_office_hold(delta)
+	_update_office_schedule()
 	if _is_furnishing():
 		if _viewmodel.is_equipping():
 			_furniture_hint.text = "Equipando caja…   |   Esc · Cancelar"
@@ -557,9 +564,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		if _view == View.PHONE and event.pressed:
-			_phone.scroll_feed(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
-		if _view in [View.PHONE, View.WASTE_STATION]:
+		if _view == View.PHONE and _phone.get_current_app() == &"scrolltok":
+			if event.pressed:
+				_phone.scroll_feed(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
+			get_viewport().set_input_as_handled()
+			return
+		if _view == View.WASTE_STATION:
 			get_viewport().set_input_as_handled()
 			return
 	if physical_displays and _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
@@ -789,8 +799,7 @@ func _play_story(scene: StringName, script: CinematicScriptData, node_name: Stri
 	story.set_reduce_motion(_preferences.read(&"reduce_motion"))
 	# R3's real models (rigged people, furniture); without them the story shows block figures.
 	story.set_model_library(CinematicModels.build(story.get_model_ids()))
-	if not _milestones.protagonist_look.is_empty():
-		story.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
+	story.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
 	story.beat_changed.connect(_speak_story)
 	story.cinematic_finished.connect(_finish_story)
 	_cinematic = story
@@ -940,8 +949,8 @@ func _play_ending() -> void:
 		return
 	_ending = _mount(ENDING)
 	_ending.set_reduce_motion(_preferences.read(&"reduce_motion"))
-	if not _milestones.protagonist_look.is_empty():
-		_ending.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
+	_ending.set_model_library(CinematicModels.build(_ending.get_model_ids()))
+	_ending.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
 	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
 	_set_view(View.CINEMATIC)
@@ -1791,6 +1800,8 @@ func _store_furniture(unit: int) -> bool:
 
 func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 	match id:
+		&"office_pay_box":
+			_open_pay_box(target.get_meta(&"employee"))
 		&"use_furniture_shower":
 			_wellbeing.shower()
 		&"bed":
@@ -1801,13 +1812,18 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 				return
 			var seat := target as WorldInteractable
 			if seat != null and _view == View.WORLD:
+				var unit := int(seat.get_meta(&"furniture_unit", 0))
+				for marker: Node3D in _office_markers.values():
+					if is_instance_valid(marker) and marker.get_meta(&"chair", 0) == unit:
+						_flash_prompt("Silla ocupada")
+						return
 				var swivel: Node3D = null
 				if seat.has_meta(&"seat_swivel"):
 					swivel = seat.get_meta(&"seat_swivel") as Node3D
 				_player.sit_at(seat.get_meta(&"seat_pose", Transform3D.IDENTITY),
 					float(seat.get_meta(&"seat_eye", 1.15)), swivel, seat.get_parent() as Node3D)
 		&"computer":
-			_open_computer()
+			_open_computer(int(target.get_meta(&"furniture_unit", 0)) if target != null else 0)
 		&"shop_d2":
 			_open_shop(&"d2", "D2")
 		&"shop_ntronix":
@@ -2592,6 +2608,12 @@ func _on_employee_assigned(_employee_id: StringName, _project_id: StringName) ->
 
 func _mount_physical_offices() -> void:
 	company.use_physical_offices()
+	_office_video = OfficeScrolltok.new()
+	add_child(_office_video)
+	company.staff_project_finished.connect(_on_staff_project_finished)
+	company.employee_startled.connect(_on_employee_startled)
+	_phone.team_app = &"chateo"
+	_phone.chat_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
 		var door: Node3D = _world.office_entrance(stage)
 		door.access_requested.connect(_open_office.bind(stage))
@@ -2644,19 +2666,30 @@ func _enterprise_furniture_missing() -> String:
 
 func _sync_office_team() -> void:
 	company.sync_workstations(_office_ready, _enterprise_furniture_missing().is_empty())
+	var employees := company.get_employees()
+	for employee: StringName in _pay_messages.keys():
+		if not employees.any(func(entry: Dictionary) -> bool: return entry.id == employee):
+			_phone.set_reply_options(_pay_messages[employee], PackedStringArray())
+			_pay_messages.erase(employee)
 	var active := {}
-	for employee: Dictionary in company.get_employees():
+	for employee: Dictionary in employees:
+		_sync_pay_message(employee)
 		var id: StringName = employee.station_id
 		if not _office_ready.has(id):
 			continue
 		var unit := String(id).trim_prefix("desk_unit_").to_int()
 		active[unit] = employee.id
+		var chair: int = _office_layout.desks[unit].get("chair", 0) if _office_layout.desks.has(unit) else 0
+		if chair == 0:
+			continue
 		if _office_markers.has(unit) and is_instance_valid(_office_markers[unit]) \
-				and _office_markers[unit].get_meta(&"employee") == employee.id:
+				and _office_markers[unit].get_meta(&"employee") == employee.id \
+				and _office_markers[unit].get_meta(&"chair") == chair:
+			_office_markers[unit].set_meta(&"staff_state", employee)
 			continue
 		if _office_markers.has(unit) and is_instance_valid(_office_markers[unit]):
 			_office_markers[unit].queue_free()
-		_office_markers[unit] = _mark_office_desk(_placed_furniture[unit], employee)
+		_office_markers[unit] = _mark_office_desk(_placed_furniture[unit], employee, chair)
 	for unit: int in _office_markers.keys():
 		if not active.has(unit):
 			if is_instance_valid(_office_markers[unit]):
@@ -2664,11 +2697,133 @@ func _sync_office_team() -> void:
 			_office_markers.erase(unit)
 
 
-func _mark_office_desk(desk: Node3D, employee: Dictionary) -> Node3D:
+func _update_office_schedule() -> void:
+	if not is_instance_valid(_office_video):
+		return
+	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
+	var play_video := false
+	for marker: Node3D in _office_markers.values():
+		var employee: Dictionary = marker.get_meta(&"staff_state")
+		var actor := marker.get_node(^"SeatedEmployee") as OfficeWorker
+		var on_shift: bool = minute >= 8 * 60 and minute < int(employee.departure_minute)
+		actor.update_shift(on_shift, employee.status == CompanyState.STATUS_DISTRACTED, employee.can_work)
+		play_video = play_video or (actor.is_showing_phone() and _player.global_position.distance_squared_to(actor.global_position) < 225.0)
+	_office_video.set_active(play_video)
+
+
+func _on_employee_startled(employee: StringName) -> void:
+	for marker: Node3D in _office_markers.values():
+		if marker.get_meta(&"employee") == employee:
+			(marker.get_node(^"SeatedEmployee") as OfficeWorker).catch_phone()
+			return
+
+
+func _office_portrait(index: int, look: Dictionary) -> Texture2D:
+	if _office_portraits.has(index):
+		return _office_portraits[index].get_texture()
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(192, 192)
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_world.add_child(viewport)
+	var environment := WorldEnvironment.new()
+	environment.environment = Environment.new()
+	environment.environment.background_mode = Environment.BG_COLOR
+	environment.environment.background_color = Color("ded7c5")
+	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.environment.ambient_light_color = Color.WHITE
+	environment.environment.ambient_light_energy = 0.75
+	viewport.add_child(environment)
+	var avatar := MANNEQUIN_AVATAR.new()
+	viewport.add_child(avatar)
+	avatar.build(look)
+	var rig := avatar.find_children("*", "Skeleton3D", true, false).front() as Skeleton3D
+	var head := rig.to_global(rig.get_bone_global_rest(rig.find_bone("head")).origin)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 0.52
+	viewport.add_child(camera)
+	camera.position = head + Vector3(0, 0.04, 1.2)
+	camera.look_at(head + Vector3.UP * 0.03)
+	camera.current = true
+	_office_portraits[index] = viewport
+	return viewport.get_texture()
+
+
+func _open_pay_box(employee_id: StringName) -> void:
+	if _view != View.WORLD:
+		return
+	for employee: Dictionary in company.get_employees():
+		if employee.id != employee_id:
+			continue
+		var box := company.get_pay_box(employee_id)
+		var balance := economy.get_balance()
+		if balance <= 0:
+			_flash_prompt("Caja de %s · %s. Saldo insuficiente para depositar." % [
+				employee.display_name, CurrencyFormat.format(box.balance)])
+			return
+		var dialog := ConfirmationDialog.new()
+		dialog.title = "Nómina · %s" % employee.display_name
+		dialog.ok_button_text = "Depositar"
+		dialog.cancel_button_text = "Cerrar"
+		var fields := VBoxContainer.new()
+		dialog.add_child(fields)
+		var details := Label.new()
+		details.text = "Caja: %s\nCuota diaria: %s" % [
+			CurrencyFormat.format(box.balance), CurrencyFormat.format(employee.salary)]
+		fields.add_child(details)
+		var amount := SpinBox.new()
+		amount.min_value = 1
+		amount.max_value = balance
+		amount.value = clampi(employee.salary - box.balance, 1, balance)
+		amount.suffix = "lucas"
+		fields.add_child(amount)
+		dialog.confirmed.connect(func() -> void:
+			_set_view(View.WORLD)
+			var deposited := company.deposit_pay(employee_id, roundi(amount.value))
+			_flash_prompt("Depósito recibido" if deposited else "No se pudo depositar")
+			dialog.queue_free())
+		dialog.canceled.connect(func() -> void:
+			_set_view(View.WORLD)
+			dialog.queue_free())
+		app.presentation_mount.add_child(dialog)
+		_set_view(View.PAY_BOX)
+		dialog.popup_centered(Vector2i(330, 160))
+		return
+
+
+func _sync_pay_message(employee: Dictionary) -> void:
+	var missed: int = company.get_pay_box(employee.id).missed
+	var current: StringName = _pay_messages.get(employee.id, &"")
+	if missed == 0:
+		if current != &"":
+			_phone.set_reply_options(current, PackedStringArray())
+			_pay_messages.erase(employee.id)
+		return
+	var id := StringName("pay_notice_%s_%d" % [employee.id, absi(missed)])
+	if id == current:
+		return
+	_pay_messages[employee.id] = id
+	_phone.add_chat_message(id, employee.display_name,
+		"Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?", missed > 0)
+	if missed > 0:
+		_phone.set_reply_options(id, PackedStringArray(["Ya lo vi. Voy a revisar tu caja."]))
+
+
+func _on_pay_reply(message_id: StringName, _option: int) -> void:
+	for employee: StringName in _pay_messages:
+		if _pay_messages[employee] == message_id and company.acknowledge_pay(employee):
+			_phone.set_reply_options(message_id, PackedStringArray())
+			return
+
+
+func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D:
 	var bounds: AABB = _world._bounds(desk)
 	var marker := Node3D.new()
 	marker.name = "EmployeeDeskMarker"
 	marker.set_meta(&"employee", employee.id)
+	marker.set_meta(&"chair", chair)
+	marker.set_meta(&"staff_state", employee)
 	# Keep the markers out of the desk's geometry and collision measurements.
 	_world.add_child(marker)
 	marker.global_transform = desk.global_transform
@@ -2682,29 +2837,45 @@ func _mark_office_desk(desk: Node3D, employee: Dictionary) -> Node3D:
 	box.mesh = mesh
 	marker.add_child(box)
 	box.position.y = 0.06
+	var pay: WorldInteractable = _world._target(marker, AABB(Vector3(-0.115, 0, -0.075), mesh.size),
+		&"office_pay_box", "Caja de nómina", Vector3.ZERO)
+	pay.set_meta(&"employee", employee.id)
 	var pole := MeshInstance3D.new()
 	var rod := CylinderMesh.new()
 	rod.top_radius = 0.008
 	rod.bottom_radius = 0.012
-	rod.height = 0.54
+	rod.height = 0.33
 	pole.mesh = rod
 	marker.add_child(pole)
-	pole.position = Vector3(-0.10, 0.27, -0.045)
+	pole.position = Vector3(-0.23, 0.165, -0.02)
 	var portrait := Sprite3D.new()
-	var pictures := ["employee_f1", "employee_m1", "employee_f2", "employee_m2"]
-	var picture: String = pictures[posmod(String(employee.id).get_slice("_", 1).to_int() - 1, pictures.size())]
-	portrait.texture = load("res://game/world/environment/playtest_assets/%s.png" % picture) as Texture2D
-	portrait.pixel_size = 0.0015
+	var looks := [
+		{"sex": "female", "top": 2, "bottom": 1, "hair": 1, "glasses": 2, "skin": 2},
+		{"sex": "male", "top": 2, "bottom": 4, "hair": 1, "glasses": 0, "skin": 3},
+		{"sex": "female", "top": 1, "bottom": 3, "hair": 4, "glasses": 0, "skin": 4},
+		{"sex": "male", "top": 5, "bottom": 6, "hair": 2, "glasses": 1, "skin": 1},
+	]
+	var index := posmod(String(employee.id).get_slice("_", 1).to_int() - 1, looks.size())
+	var look := MANNEQUIN_AVATAR.normalize(looks[index])
+	portrait.texture = _office_portrait(index, look)
+	portrait.pixel_size = 0.001
 	portrait.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	marker.add_child(portrait)
-	portrait.position.y = 0.43
+	portrait.position = Vector3(-0.23, 0.43, 0)
 	var nameplate := Label3D.new()
 	nameplate.text = employee.display_name
 	nameplate.font_size = 24
-	nameplate.pixel_size = 0.003
+	nameplate.pixel_size = 0.0018
 	nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	marker.add_child(nameplate)
-	nameplate.position.y = 0.66
+	nameplate.position = Vector3(-0.23, 0.57, 0)
+	var actor := OfficeWorker.new()
+	actor.name = "SeatedEmployee"
+	marker.add_child(actor)
+	var desk_unit := String(employee.station_id).trim_prefix("desk_unit_").to_int()
+	var desk_data: Dictionary = _office_layout.desks[desk_unit]
+	actor.setup(_world, desk, _placed_furniture[chair], _placed_furniture[desk_data.computer],
+		desk_data.room, look, _office_video.get_texture())
 	return marker
 
 
@@ -2759,7 +2930,7 @@ func _open_office_assignment(unit: int) -> void:
 			_flash_prompt("Puesto de %s" % employee.display_name)
 			return
 	if employees.is_empty():
-		_flash_prompt("Contrata primero desde el chat de Crews")
+		_flash_prompt("Contrata primero en Mensajes → Equipo")
 		return
 	_office_assignment.clear()
 	_office_assignment.set_meta(&"station", station)
@@ -2823,6 +2994,8 @@ func _on_day_changed(day: int) -> void:
 
 func _on_hour_changed(hour: int) -> void:
 	company.advance_hour(hour)
+	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
+		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
 	consumables.advance_game_hours(1.0)
 	events.advance_hour(hour)
@@ -2844,6 +3017,52 @@ func _sync_deadline_hours(hour: int) -> void:
 			continue
 		var hours_left := (contracts.get_deadline_day(id) - day) * GAME_DAY_HOURS + (GAME_DAY_END_HOUR - day_hour)
 		_phone.set_contract_hours_left(id, float(hours_left))
+
+
+func _on_staff_project_finished(project: StringName, employee: StringName) -> void:
+	if not contracts.deliver(project, economy):
+		return
+	if _view == View.COMPUTER and _current_project == project:
+		_vibecoding.finish()
+		_computer.set_session_active(false, "El equipo ya entregó este proyecto")
+	for entry: Dictionary in company.get_employees():
+		if entry.id == employee:
+			_post_staff_message(StringName("staff_delivered_%s" % project), entry.display_name,
+				"Ya entregué el proyecto. El cliente hizo el pago.")
+			return
+
+
+func _send_staff_update(hour: int) -> void:
+	if not _crews_available():
+		return
+	var employees := company.get_employees()
+	var active: Array[Dictionary] = []
+	for employee: Dictionary in employees:
+		if employee.role == CompanyState.ROLE_DEVELOPMENT and employee.can_work and hour * 60 < employee.departure_minute:
+			active.append(employee)
+	if active.is_empty():
+		return
+	var day := session.clock.get_day()
+	var sender: Dictionary = active[posmod(hour + day, active.size())]
+	var message := "¿El botón que dice «actualizar» debería actualizar algo?"
+	if sender.project_id != &"":
+		match contracts.get_status(sender.project_id):
+			ContractsState.STATUS_LATE:
+				message = "El proyecto se pasó del plazo. ¿Revisamos la entrega?"
+			ContractsState.STATUS_ACTIVE:
+				message = "Sigo con el proyecto. Encontré un error que solo sale cuando lo pruebas tú."
+	_post_staff_message(StringName("staff_update_%d_%d" % [day, hour]), sender.display_name, message)
+
+
+func _post_staff_message(id: StringName, sender: String, message: String) -> void:
+	_phone.add_crews_message(id, sender, message, true, false, false)
+	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
+	for employee: Dictionary in company.get_employees():
+		if employee.role == CompanyState.ROLE_COORDINATION and employee.can_work \
+				and minute >= 8 * 60 and minute < employee.departure_minute:
+			return
+	if _crews_available() and _audio.play_cue(&"notification"):
+		app.get_player_vitals().adjust_bar_value(&"stress", 0.012)
 
 
 ## The clock stays at 04:00 until sleep; work goes on, but the protagonist is
@@ -2941,13 +3160,22 @@ func _deadline(id: StringName) -> String:
 	return "Día %d" % contracts.get_deadline_day(id)
 
 
-func _open_computer() -> void:
+func _open_computer(unit := 0) -> void:
 	if not _physical_doors.is_empty() and String(_room).begins_with("enterprise_"):
 		var missing := _enterprise_furniture_missing()
 		if not missing.is_empty():
 			_flash_prompt(missing)
 			return
 	_set_view(View.COMPUTER)
+	_active_computer_station = &"computer"
+	if unit != 0:
+		for desk: int in _office_layout.get("desks", {}):
+			var station := _office_station_id(desk)
+			if _office_layout.desks[desk].get("computer", 0) == unit and _office_ready.has(station):
+				_active_computer_station = station
+				break
+	var tool := CompanyState.CONTINGENCY_TIER if events.is_ai_outage_active() else company.get_tool_tier(_active_computer_station)
+	_computer.set_tool_level(maxi(tool - 1, 0))
 	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	if active.is_empty():
 		_computer.clear_contract()
@@ -2956,9 +3184,7 @@ func _open_computer() -> void:
 	_current_project = active[0]
 	var data := _content.get_contract(_current_project)
 	_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
-	var tool := CompanyState.CONTINGENCY_TIER if events.is_ai_outage_active() else company.get_tool_tier(&"computer")
-	_computer.set_tool_level(maxi(tool - 1, 0))
-	if _vibecoding.start(_current_project, &"computer", contracts.create_view(_current_project), StringName(str(tool)), 1):
+	if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), 1):
 		_sync_computer_zone()
 		_refresh_computer()
 		_computer.set_session_active(true)
@@ -2970,6 +3196,10 @@ func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:
 
 
 func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
+	if hit and not _physical_doors.is_empty():
+		var tier := company.get_tool_tier(_active_computer_station)
+		if not events.is_ai_outage_active() and tier > CompanyState.BASE_TIER:
+			contracts.apply_quality_delta(_current_project, 0.08 * float(tier - CompanyState.BASE_TIER))
 	_refresh_computer()
 	_computer.show_attempt_result(hit)
 	_sync_computer_zone()

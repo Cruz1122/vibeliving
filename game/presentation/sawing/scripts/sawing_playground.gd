@@ -82,8 +82,6 @@ const FORM_NODES: PackedStringArray = ["Title", "Help", "Controls", "Buttons", "
 ## Stand-in copies of R3's models (presentation/_models/README.md): id -> folder.
 const MODELS_DIR := "res://game/presentation/_models/"
 const STAND_IN_MODELS: Dictionary = {
-	&"exec_m1": "characters", &"exec_m2": "characters", &"exec_f1": "characters", &"exec_f2": "characters",
-	&"employee_m1": "characters", &"employee_m2": "characters", &"employee_f1": "characters", &"employee_f2": "characters",
 	&"office_chair": "furniture", &"oval_conference_table": "furniture", &"computer_desk": "furniture", &"coffee_table": "furniture",
 	&"laptop": "products", &"monitor": "products",
 	&"small_plant": "decor", &"tall_plant": "decor", &"desk_lamp": "decor", &"floor_lamp": "decor",
@@ -223,7 +221,7 @@ func start() -> void:
 
 ## What R1 does with R3's models, from the stand-in copies: id -> PackedScene.
 static func load_stand_in_models() -> Dictionary:
-	var out: Dictionary = {}
+	var out := MannequinCast.scenes(PackedStringArray(["exec_m1", "exec_m2", "exec_f1", "exec_f2", "employee_m1", "employee_m2", "employee_f1", "employee_f2"]))
 	for id in STAND_IN_MODELS:
 		var path: String = "%s%s/%s.glb" % [MODELS_DIR, STAND_IN_MODELS[id], id]
 		var scene := load(path) as PackedScene

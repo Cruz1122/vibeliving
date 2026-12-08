@@ -35,11 +35,7 @@ const MODEL_IDS: PackedStringArray = [
 ]
 ## Models drawn at x10 by R3 (see _models/README.md): they are placed at scale 0.1.
 const TENTH_SCALE: PackedStringArray = ["monitor", "laptop", "potato_chips", "speedmin"]
-## R3's modular rigged characters (game/world/characters/rigged/): ONE scene per sex
-## with every outfit option as a mesh named <selector>_<value> (top_N, bottom_N,
-## hair_N, glasses_N) and the body split into skin parts named after the clothes
-## that cover them (skin, skin_shirt, skin_shirt_sleeve, skin_pants, ...). With one of
-## these injected, every person of the cast table is that rig dressed with its outfit.
+## Shared mannequin scenes, one per body type. The cast table supplies each outfit.
 const RIG_IDS: PackedStringArray = ["rig_male", "rig_female"]
 ## The 5 skin tones of the rig ('Tono de piel' 1-5, linear RGB of its driver).
 const SKIN_TONES: Array[Color] = RigOutfit.SKIN_TONES
@@ -1604,7 +1600,7 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 	var outfit := get_outfit(id)
 	var rig_id := "rig_" + String(outfit.get("sex", "")) if not outfit.is_empty() else ""
 	var holder: Node3D
-	if id == "protagonist" and _avatar_factory != null and outfit.get("mannequin", false):
+	if _avatar_factory != null and not outfit.is_empty():
 		holder = _node(_into, pos, Vector3(0, rot_y, 0))
 		holder.name = id.to_pascal_case()
 		holder.set_meta(&"model_id", id)
@@ -1671,7 +1667,11 @@ func get_outfit(id: String) -> Dictionary:
 ## Shows only the outfit's meshes of a modular rig instance and paints its skin
 ## (RigOutfit.dress, shared with the character creator).
 func _dress(holder: Node3D, outfit: Dictionary) -> void:
-	RigOutfit.dress(holder, outfit)
+	var model := holder.get_node_or_null(^"Model")
+	if model != null and model.has_method(&"apply_outfit"):
+		model.apply_outfit(outfit)
+	else:
+		RigOutfit.dress(holder, outfit)
 
 
 ## sRGB color of skin tone `tone` (1-5).

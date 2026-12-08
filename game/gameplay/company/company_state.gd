@@ -18,6 +18,8 @@ signal team_changed
 ## The last hire left after the second day in a row with a negative balance.
 ## The work already done stays in the project and the station is free again.
 signal employee_resigned(employee_id: StringName)
+signal staff_project_finished(project_id: StringName, employee_id: StringName)
+signal employee_startled(employee_id: StringName)
 
 ## Content tiers indexed by tier: 0 is contingency, 1 to 4 are levels I to IV.
 const TOOL_TIERS: Array[ToolTierData] = [
@@ -122,6 +124,8 @@ var _player_room: StringName = NONE
 ## Station id -> {room, tier, renewal_day, player}, in placement order.
 var _stations: Dictionary[StringName, Dictionary] = {}
 var _physical_offices := false
+var _pay_boxes: Dictionary = {}
+var _deposit_serial := 0
 var _ready_workstations: Dictionary = {}
 var _enterprise_ready := false
 const OFFICE_LIMITS := {&"startup": 10, &"enterprise": 25}
@@ -293,7 +297,68 @@ func _employee_can_work(employee: EmployeeState) -> bool:
 	if not _physical_offices:
 		return true
 	var room: String = _ready_workstations.get(employee.station_id, "")
-	return not room.is_empty() and (not room.begins_with("enterprise_") or _enterprise_ready)
+	return not room.is_empty() and (not room.begins_with("enterprise_") or _enterprise_ready) \
+		and int(_pay_boxes.get(_employee_id(employee), {}).get("paid", 0)) == _day
+
+
+func _employee_id(employee: EmployeeState) -> StringName:
+	for id: StringName in _employees:
+		if _employees[id] == employee:
+			return id
+	return NONE
+
+
+func get_pay_box(id: StringName) -> Dictionary:
+	return _pay_boxes.get(id, {"balance": 0, "paid": 0, "missed": 0}).duplicate()
+
+
+func deposit_pay(id: StringName, amount: int) -> bool:
+	var employee: EmployeeState = _employees.get(id)
+	if not _physical_offices or employee == null or not _station_is_ready(employee.station_id) or amount <= 0:
+		return false
+	if not _economy.try_purchase(amount, StringName("pay_box_%d" % (_deposit_serial + 1))):
+		return false
+	_deposit_serial += 1
+	var box := get_pay_box(id)
+	box.balance += amount
+	_pay_boxes[id] = box
+	_pay_from_box(id, employee)
+	team_changed.emit()
+	return true
+
+
+func acknowledge_pay(id: StringName) -> bool:
+	var box := get_pay_box(id)
+	if not _employees.has(id) or box.missed <= 0:
+		return false
+	box.missed = -box.missed
+	_pay_boxes[id] = box
+	team_changed.emit()
+	return true
+
+
+func _pay_from_box(id: StringName, employee: EmployeeState) -> bool:
+	var box := get_pay_box(id)
+	if box.paid != _day and box.balance >= employee.salary:
+		box.balance -= employee.salary
+		box.paid = _day
+		box.missed = 0
+		_pay_boxes[id] = box
+	return box.paid == _day
+
+
+func _settle_pay_boxes() -> void:
+	for id: StringName in _employees.keys():
+		var employee: EmployeeState = _employees[id]
+		if employee.station_id == NONE or _pay_from_box(id, employee):
+			continue
+		var box := get_pay_box(id)
+		if box.missed > 0 and box.missed < _day:
+			fire(id)
+			employee_resigned.emit(id)
+		elif box.missed == 0:
+			box.missed = _day
+			_pay_boxes[id] = box
 
 
 # --- Staff (#119, #166) ---
@@ -364,6 +429,10 @@ func assign(employee_id: StringName, project_id: StringName) -> bool:
 func fire(employee_id: StringName) -> bool:
 	if not _employees.erase(employee_id):
 		return _warn("unknown employee '%s'" % employee_id)
+	var balance: int = get_pay_box(employee_id).balance
+	if balance > 0:
+		_economy.credit(balance, StringName("pay_box_refund_%s" % employee_id))
+	_pay_boxes.erase(employee_id)
 	team_changed.emit()
 	return true
 
@@ -380,6 +449,8 @@ func get_employees() -> Array[Dictionary]:
 			"level": employee.level, "salary": employee.salary,
 			"station_id": employee.station_id, "project_id": employee.project_id,
 			"status": _status(employee),
+			"departure_minute": _departure_minute(employee),
+			"can_work": _employee_can_work(employee),
 			"attributes": employee.get_attributes(),
 			"experience": employee.experience,
 			"bars": employee.get_bars(),
@@ -482,10 +553,12 @@ func get_vitals_config() -> EmployeeVitalsConfig:
 func set_player_room(room_id: StringName) -> void:
 	_player_room = room_id
 	var startled: bool = false
-	for employee in _employees.values():
+	for id: StringName in _employees:
+		var employee: EmployeeState = _employees[id]
 		if employee.distracted and _is_observed(employee):
 			employee.distracted = false
 			employee.adjust_bar_value(&"stress", _vitals_config.startle_stress)
+			employee_startled.emit(id)
 			startled = true
 	if startled:
 		team_changed.emit()
@@ -518,8 +591,8 @@ func advance_hour(hour: int) -> void:
 	_minute = (hour if hour >= WAKE_HOUR else hour + HOURS_PER_DAY) * MINUTES_PER_HOUR
 	if _employees.is_empty():
 		return
-	for employee in _employees.values():
-		_work(employee)
+	for id: StringName in _employees.keys():
+		_work(_employees[id], id)
 	team_changed.emit()
 
 
@@ -534,12 +607,16 @@ func advance_day(day: int) -> void:
 	_hired_today.clear()
 	for employee in _employees.values():
 		_apply_daily_quality(employee)
-	_charge_payroll()
+	if _physical_offices:
+		_settle_pay_boxes()
+	else:
+		_charge_payroll()
 	if _economy.get_balance() < 0:
 		for employee in _employees.values():
 			employee.adjust_bar_value(&"stress", _vitals_config.unpaid_day_stress)
 	_renew_tools()
-	_resolve_resignation()
+	if not _physical_offices:
+		_resolve_resignation()
 	for employee in _employees.values():
 		employee.adjust_bar_value(&"stress", _vitals_config.night_stress)
 		employee.set_bar_value(&"sleep", 0.0)
@@ -563,12 +640,19 @@ func to_save() -> Dictionary:
 		"next_employee": _next_employee,
 		"tool_purchases": _tool_purchases,
 		"negative_days": _negative_days,
+		"pay_boxes": _pay_boxes.duplicate(true),
+		"deposit_serial": _deposit_serial,
 	}
 
 
 ## Replaces the state with [param data] from `to_save()`. Charges nothing and
 ## emits nothing. Returns false and changes nothing for invalid data.
 func from_save(data: Dictionary) -> bool:
+	data = data.duplicate()
+	var boxes: Variant = data.get("pay_boxes", {})
+	var serial: Variant = data.get("deposit_serial", 0)
+	data.erase("pay_boxes")
+	data.erase("deposit_serial")
 	if not _has_fields(data, SAVE_FIELDS):
 		return _warn("save rejected, wrong fields")
 	if data["day"] < FIRST_DAY or data["next_employee"] < 1 or data["tool_purchases"] < 0 or data["negative_days"] < 0:
@@ -601,6 +685,19 @@ func from_save(data: Dictionary) -> bool:
 		if not (id is StringName):
 			return _warn("save rejected, invalid candidate id")
 		hired_today.append(id)
+	if not (boxes is Dictionary) or not (serial is int) or serial < 0:
+		return false
+	for id in boxes:
+		var box: Variant = boxes[id]
+		if not employees.has(id) or not (box is Dictionary):
+			return false
+		for key in ["balance", "paid", "missed"]:
+			if not (box.get(key) is int):
+				return false
+		if box.balance < 0 or box.paid < 0 or box.paid > data["day"] or absi(box.missed) > data["day"]:
+			return false
+	_pay_boxes = boxes.duplicate(true)
+	_deposit_serial = serial
 	_day = data["day"]
 	_stations = stations
 	_employees = employees
@@ -689,10 +786,10 @@ func _apply_daily_quality(employee: EmployeeState) -> void:
 	_contracts.apply_quality_delta(employee.project_id, delta)
 
 
-func _work(employee: EmployeeState) -> void:
+func _work(employee: EmployeeState, id: StringName) -> void:
 	if not _employee_can_work(employee):
 		return
-	var start: int = maxi(_minute - MINUTES_PER_HOUR, WORK_START_MINUTE)
+	var start: int = maxi(_minute - MINUTES_PER_HOUR, 8 * 60 if _physical_offices else WORK_START_MINUTE)
 	var stop: int = mini(_minute, _departure_minute(employee))
 	if stop <= start:
 		return
@@ -705,6 +802,8 @@ func _work(employee: EmployeeState) -> void:
 		and _contracts.get_status(employee.project_id) == ContractsState.STATUS_LATE
 	)
 	if not _can_produce(employee):
+		if _physical_offices:
+			employee.distracted = not _is_observed(employee) and _distraction_roll.call(_distraction_chance(employee))
 		if late_project:
 			employee.finish_work_hour(_vitals_config, false, true, hours)
 		return
@@ -716,13 +815,18 @@ func _work(employee: EmployeeState) -> void:
 		employee.distracted = _distraction_roll.call(_distraction_chance(employee))
 		was_distracted = employee.distracted
 		factor = FACTOR_DISTRACTED if was_distracted else FACTOR_UNOBSERVED
-	var tool: ToolTierData = TOOL_TIERS[_stations[employee.station_id]["tier"]]
+	var tier: int = _stations[employee.station_id]["tier"]
+	var tool: ToolTierData = TOOL_TIERS[tier]
 	var multiplier: float = employee.get_productivity_multiplier(_vitals_config)
+	if _physical_offices and not was_distracted and tier > BASE_TIER:
+		_contracts.apply_quality_delta(employee.project_id, 0.12 * float(tier - BASE_TIER) * hours)
 	_contracts.add_work(
 		employee.project_id,
 		hours * employee.work_units_per_hour * tool.work_factor * EQUIPMENT_FACTOR * factor * multiplier
 	)
 	employee.finish_work_hour(_vitals_config, was_distracted, late_project, hours)
+	if _physical_offices and _contracts.get_status(employee.project_id) == ContractsState.STATUS_READY:
+		staff_project_finished.emit(employee.project_id, id)
 
 
 ## Coordination and acquisition employees do not vibecode: they still work the
@@ -750,10 +854,12 @@ func _can_produce(employee: EmployeeState) -> bool:
 
 
 func _status(employee: EmployeeState) -> StringName:
-	if _minute < WORK_START_MINUTE or _minute >= _departure_minute(employee):
+	if _minute < (8 * 60 if _physical_offices else WORK_START_MINUTE) or _minute >= _departure_minute(employee):
 		return STATUS_OFF_SHIFT
 	if not _employee_can_work(employee):
 		return STATUS_IDLE
+	if _physical_offices and employee.distracted:
+		return STATUS_DISTRACTED
 	if not employee.is_development():
 		return STATUS_DISTRACTED if employee.distracted else STATUS_WORKING
 	if employee.project_id != NONE and _contracts.get_status(employee.project_id) == ContractsState.STATUS_LATE:
@@ -764,7 +870,7 @@ func _status(employee: EmployeeState) -> StringName:
 
 
 func _is_observed(employee: EmployeeState) -> bool:
-	return _player_room != NONE and _stations[employee.station_id]["room"] == _player_room
+	return _player_room != NONE and _stations.get(employee.station_id, {}).get("room", NONE) == _player_room
 
 
 func _departure_minute(employee: EmployeeState) -> int:
@@ -834,6 +940,8 @@ func _archetype_by_id(archetype_id: StringName) -> EmployeeArchetypeData:
 ## developers; Enterprise splits the meeting coordinator and the productivity
 ## expert into the coordination and acquisition roles (OQ-37).
 func _role_for(archetype: EmployeeArchetypeData) -> StringName:
+	if _physical_offices and archetype.id == &"coordinador_reuniones":
+		return ROLE_COORDINATION
 	if _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE:
 		return ROLE_DEVELOPMENT
 	match archetype.id:

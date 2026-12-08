@@ -8,13 +8,6 @@ extends RefCounted
 
 const BASE := "res://game/presentation/_models/"
 const PATHS: Dictionary[String, String] = {
-	"protagonist": "characters/protagonist.glb",
-	"anchor": "characters/anchor.glb",
-	"employee_m1": "characters/employee_m1.glb",
-	"employee_m2": "characters/employee_m2.glb",
-	"employee_f1": "characters/employee_f1.glb",
-	"employee_f2": "characters/employee_f2.glb",
-	"customer_f": "characters/customer_f.glb",
 	"d2": "environment/d2.glb",
 	"three_story_luxury_building": "environment/three_story_luxury_building.glb",
 	"cash_register": "stores/cash_register.glb",
@@ -33,32 +26,13 @@ const PATHS: Dictionary[String, String] = {
 	"floor_lamp": "decor/floor_lamp.glb",
 	"coffee_table": "furniture/coffee_table.glb",
 	"phone_tier1": "products/phone_tier1.glb",
-	# R3's rigged modular characters (copies of game/world/characters/rigged/): every
-	# person with an outfit in the stage's cast is dressed on them; the per-person
-	# stand-ins below are only used when the rigs are missing.
-	"rig_male": "characters/rigged_male.glb",
-	"rig_female": "characters/rigged_female.glb",
-	# The intro's fictional former boss has no R3 model of his own yet: the stand-in
-	# is the formal-shirt executive (the intro adds his red tie).
-	"former_boss": "characters/exec_m2.glb",
-	# The people of the tale (#184) have no R3 models of their own yet: stand-ins
-	# (the tale adds hats and the props).
-	"tale_newcomer": "characters/employee_m1.glb",
-	"tale_owner": "characters/employee_m2.glb",
-	"tale_indio": "characters/employee_m2.glb",
-	"tale_ferryman": "characters/anchor.glb",
-	"tale_count": "characters/exec_m1.glb",
-	"tale_lady": "characters/customer_f.glb",
-	"tale_child": "characters/employee_m1.glb",
-	"tale_sawyer": "characters/exec_m2.glb",
-	"tale_girl": "characters/customer_f.glb",
-	"tale_peon": "characters/employee_m2.glb",
+
 }
 
 
 ## Every stand-in model, id -> PackedScene. `only` limits it to some ids.
 static func load_all(only: PackedStringArray = PackedStringArray()) -> Dictionary:
-	var out := {}
+	var out := MannequinCast.scenes(only)
 	for id: String in PATHS:
 		if not only.is_empty() and not only.has(id):
 			continue

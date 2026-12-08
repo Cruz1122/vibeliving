@@ -151,7 +151,7 @@ func _test_people_on_rigs() -> void:
 		if (node as MeshInstance3D).visible and outfit_part:
 			shown.append(n)
 	shown.sort()
-	_check(shown == PackedStringArray(["bottom_1", "glasses_1", "hair_4", "shoes_1", "top_4"]),
+	_check(shown == PackedStringArray(["bottom_1", "glasses_1", "hair_1", "shoes_1", "top_4"]),
 		"the protagonist wears the default look (%s)" % ", ".join(shown))
 	var face := (hero["skeleton"] as Skeleton3D).get_node_or_null("Face") as BoneAttachment3D
 	_check(face != null and face.bone_name == "head" and face.find_children("Face*", "MeshInstance3D", true, false).size() == 5,

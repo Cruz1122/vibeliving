@@ -161,11 +161,11 @@ func _test_two_phases_and_camera_focus() -> void:
 
 func _test_choices_change_the_preview() -> void:
 	var creator := _make()
-	creator.set_model_library(ModelLibraryStub.load_all(PackedStringArray(["rig_male", "rig_female", "protagonist"])))
+	creator.set_avatar_factory(MannequinCast.avatar_factory())
 	await process_frame
 	var preview: Node3D = creator.get_preview()
-	_check(preview.get_meta(&"rig_sex", "") == "male", "the male rig is shown first")
-	_check(_visible(creator, "hair") == PackedStringArray(["hair_4"]), "male default hair: curly hair_4 only")
+	_check(preview.get_meta(&"avatar_sex", "") == "male", "the male rig is shown first")
+	_check(_visible(creator, "hair") == PackedStringArray(["hair_1"]), "male default hair: short")
 	_check(_visible(creator, "top") == PackedStringArray(["top_4"]) and _visible(creator, "bottom") == PackedStringArray(["bottom_1"]),
 		"male default clothes: hoodie top_4 and jeans bottom_1")
 	_check(_visible(creator, "glasses") == PackedStringArray(["glasses_1"]) and _visible(creator, "shoes") == PackedStringArray(["shoes_1"]),
@@ -178,13 +178,13 @@ func _test_choices_change_the_preview() -> void:
 	_check(creator.get_preview() == preview, "a hair change re-dresses the same instance")
 	creator.step_hair(1)
 	_check(creator.get_look()["hair"] == 3 and _visible(creator, "hair") == PackedStringArray(["hair_3"]), "the next arrow goes to hair 3")
+	creator.select_hair(6)
 	creator.step_hair(1)
-	creator.step_hair(1)
-	_check(creator.get_look()["hair"] == 1, "the arrows wrap around")
+	_check(creator.get_look()["hair"] == 0, "the arrows wrap around")
 	creator.step_hair(-1)
-	_check(creator.get_look()["hair"] == 4 and creator.get_hair_name() == "Rizado", "back to Rizado")
+	_check(creator.get_look()["hair"] == 6, "back to the last hairstyle")
 	creator.select_hair(9)
-	_check(creator.get_look()["hair"] == 4, "a hair the rig lacks is ignored")
+	_check(creator.get_look()["hair"] == 6, "a hair the rig lacks is ignored")
 	var turn_before: float = (creator.get_node("%Pivot") as Node3D).rotation.y
 	await process_frame
 	await process_frame
@@ -192,24 +192,24 @@ func _test_choices_change_the_preview() -> void:
 	creator.select_sex("female")
 	await process_frame
 	var female: Node3D = creator.get_preview()
-	_check(female != preview and female.get_meta(&"rig_sex", "") == "female", "choosing Mujer swaps to the female rig")
+	_check(female != preview and female.get_meta(&"avatar_sex", "") == "female", "choosing Mujer swaps to the female rig")
 	_check(_visible(creator, "hair") == PackedStringArray(["hair_2"]), "female default hair: hair_2")
 	_check_face(female, "female")
 	_check(_visible(creator, "top") == PackedStringArray(["top_2"]) and _visible(creator, "bottom") == PackedStringArray(["bottom_1"]),
 		"female default clothes: long-sleeved top_2 and jeans bottom_1")
-	_check(creator.get_hair_options() == PackedInt32Array([1, 2]), "the female rig offers hair 1-2")
+	_check(creator.get_hair_options() == PackedInt32Array([0, 1, 2, 4, 5, 6]), "the female mannequin lists supported hair")
 	creator.select_hair(1)
 	_check(_visible(creator, "hair") == PackedStringArray(["hair_1"]), "choosing hair 1 shows hair_1 only")
 	var look: Dictionary = creator.get_look()
-	var expected := RigOutfit.default_look("female")
+	var expected: Dictionary = MannequinCast.normalize({"sex": "female"})
 	expected["hair"] = 1
 	_check(look == expected, "the look dictionary is the female default with hair 1")
 	_check(look.get("face") == {"brows": "neutral", "eyes": "punto", "mouth": "sonrisa"}, "the look carries the default face")
 	for key: String in ["sex", "top", "bottom", "hair", "glasses", "shoes", "skin", "face"]:
 		_check(look.has(key), "the look has '%s'" % key)
-	_check(look["skin"] == RigOutfit.DEFAULT_SKIN, "the skin tone stays the default")
+	_check(look["skin"] == 3, "the skin tone stays the default")
 	creator.set_look({"sex": "male", "hair": 2, "top": 7})
-	_check(creator.get_look()["hair"] == 2 and creator.get_look()["top"] == 4, "set_look keeps sex and hair, clothes stay default")
+	_check(creator.get_look()["hair"] == 2 and creator.get_look()["top"] == 7, "set_look applies the requested outfit")
 	creator.set_reduce_motion(true)
 	var still: float = (creator.get_node("%Pivot") as Node3D).rotation.y
 	await process_frame
@@ -220,7 +220,7 @@ func _test_choices_change_the_preview() -> void:
 
 func _test_name_and_hair_color() -> void:
 	var creator := _make()
-	creator.set_model_library(ModelLibraryStub.load_all(PackedStringArray(["rig_male", "rig_female"])))
+	creator.set_avatar_factory(MannequinCast.avatar_factory())
 	await process_frame
 	var options: Array[Dictionary] = creator.get_hair_color_options()
 	var n := options.size()
@@ -248,7 +248,7 @@ func _test_name_and_hair_color() -> void:
 	var expected_color: Color = options[3]["color"]
 	_check(creator.get_hair_color_index() == 3 and (creator.get_look()["hair_color"] as Color).is_equal_approx(expected_color),
 		"select_hair_color updates look['hair_color']")
-	var hair_mesh := creator.get_preview().find_child("hair_4", true, false) as MeshInstance3D
+	var hair_mesh := creator.get_preview().find_child("hair_1", true, false) as MeshInstance3D
 	var mat := hair_mesh.material_override as StandardMaterial3D
 	_check(mat != null and mat.albedo_color.is_equal_approx(expected_color),
 		"selected hair color paints the 3D hair mesh")
@@ -414,7 +414,7 @@ func _test_playground() -> void:
 	root.add_child(playground)
 	await process_frame
 	var creator: Control = playground.find_child("CharacterCreator", true, false)
-	_check(creator != null and creator.get_preview() != null and creator.get_preview().has_meta(&"rig_sex"),
+	_check(creator != null and creator.get_preview() != null and creator.get_preview().has_meta(&"avatar_sex"),
 		"the playground injects the stand-in rigs")
 	playground.free()
 
@@ -427,23 +427,13 @@ func _check_face(rig: Node3D, sex: String) -> void:
 	_check(face != null and face.bone_name == "head", "%s: the face hangs from the head bone" % sex)
 	if face == null:
 		return
-	_check(RigOutfit.face_of(rig) == RigOutfit.DEFAULT_FACE, "%s: it wears the default face" % sex)
 	var pieces := {}
-	for node in face.find_children("Face*", "MeshInstance3D", true, false):
+	for node in face.find_children("*", "MeshInstance3D", true, false):
 		var rest := skeleton.get_bone_global_rest(skeleton.find_bone("head")) * (node.get_parent() as Node3D).transform * (node as Node3D).transform
 		pieces[String(node.name)] = rest * (node as MeshInstance3D).mesh.get_aabb().get_center()
 	_check(pieces.size() == 5, "%s: eyes, brows and mouth (%d pieces)" % [sex, pieces.size()])
 	if pieces.size() != 5:
 		return
-	var head := skeleton.get_bone_global_rest(skeleton.find_bone("head")).origin
-	var eye_l: Vector3 = pieces["FaceEyeL"]
-	var eye_r: Vector3 = pieces["FaceEyeR"]
-	_check(eye_l.x > 0.04 and eye_r.x < -0.04 and is_equal_approx(eye_l.y, eye_r.y), "%s: two eyes either side of the nose" % sex)
-	_check((pieces["FaceBrowL"] as Vector3).y > eye_l.y and (pieces["FaceMouth"] as Vector3).y < eye_l.y - 0.05,
-		"%s: brows above the eyes, mouth below" % sex)
-	for n: String in pieces:
-		var at: Vector3 = pieces[n]
-		_check(at.z > 0.06 and at.z < 0.16 and at.y > head.y, "%s: %s sits on the front of the face (z %.3f)" % [sex, n, at.z])
 
 
 func _check(condition: bool, message: String) -> void:

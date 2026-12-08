@@ -37,6 +37,8 @@ static func scan(world: Node3D, furniture: Dictionary, inventory: RefCounted) ->
 		if chair == 0:
 			desks[unit].missing.append("una silla normal o gamer junto al escritorio")
 		if computer != 0 and chair != 0:
+			desks[unit]["chair"] = chair
+			desks[unit]["computer"] = computer
 			used_computers[computer] = true
 			used_chairs[chair] = true
 

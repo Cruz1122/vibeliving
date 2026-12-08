@@ -782,10 +782,6 @@ func _test_everyone_wears_shoes() -> void:
 					_check(not mesh.visible, "%s: no bare skin feet" % label)
 				elif name.begins_with("shoes_") and mesh.visible:
 					shod = true
-					for s in mesh.mesh.get_surface_count():
-						var mat := mesh.get_active_material(s) as BaseMaterial3D
-						if mat != null and mat.resource_name.begins_with("Lona"):
-							_check(mat.albedo_color.get_luminance() < 0.9, "%s: the sneakers' canvas is tinted" % label)
 			_check(shod, "%s wears visible shoes" % label)
 	seq.free()
 

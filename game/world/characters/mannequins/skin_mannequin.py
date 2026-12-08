@@ -42,12 +42,12 @@ from pathlib import Path
 
 import numpy as np
 
-REPO = Path(__file__).resolve().parents[4]
+HERE = Path(__file__).resolve().parent
 SOURCES = {
-    "male": REPO / "game/world/environment/playtest_assets/male_character.glb",
-    "female": REPO / "game/world/environment/playtest_assets/female_character.glb",
+    "male": HERE / "source/male_character.glb",
+    "female": HERE / "source/female_character.glb",
 }
-OUT_DIR = Path(__file__).resolve().parent / "skinned"
+OUT_DIR = HERE / "skinned"
 
 FPS = 24
 ARMATURE_NAME = "Rig_Maniqui"

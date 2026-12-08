@@ -329,7 +329,8 @@ func _style_shell() -> void:
 ## Adds or replaces a Crews message. Unread messages count in the Crews badge.
 ## With [param from_player] it is the player's confirmed reply: [param sender] names
 ## the conversation; it is never unread and never notifies.
-func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true, from_player: bool = false) -> void:
+func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true,
+		from_player: bool = false, announce: bool = true) -> void:
 	var is_new: bool = not _messages.has(message_id)
 	if is_new:
 		_message_order.push_front(message_id)
@@ -342,7 +343,7 @@ func add_crews_message(message_id: StringName, sender: String, body: String, unr
 	}
 	_refresh_badges()
 	_sync_app()
-	if is_new and unread and not from_player:
+	if is_new and unread and not from_player and announce:
 		_notify(&"crews", _messages[message_id]["sender"], _messages[message_id]["body"])
 
 
