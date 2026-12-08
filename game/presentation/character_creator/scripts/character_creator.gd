@@ -410,6 +410,14 @@ func set_avatar_factory(factory: Script, editing := false) -> void:
 	_avatar_factory = factory
 	_look = factory.normalize(_look)
 	_editing_outfit = editing
+	if editing:
+		_build_wardrobe_controls()
+	_apply_step(false)
+	_refresh()
+
+
+# A new run starts in the sex's default outfit; only the wardrobe editor changes clothes.
+func _build_wardrobe_controls() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override(&"h_separation", 12)
@@ -439,8 +447,6 @@ func set_avatar_factory(factory: Script, editing := false) -> void:
 	_walk_button.toggle_mode = true
 	grid.add_child(_walk_button)
 	_walk_button.toggled.connect(_preview_walk)
-	_apply_step(false)
-	_refresh()
 
 
 func _select_outfit(index: int, slot: String) -> void:
@@ -450,7 +456,8 @@ func _select_outfit(index: int, slot: String) -> void:
 
 
 func _preview_walk(walk: bool) -> void:
-	_walk_button.text = "Ver reposo" if walk else "Ver caminar"
+	if _walk_button != null:
+		_walk_button.text = "Ver reposo" if walk else "Ver caminar"
 	_preview.play_loop(&"Caminar" if walk else ANIM_IDLE)
 
 
@@ -923,7 +930,7 @@ func _build_preview() -> void:
 			_preview.set_meta(&"avatar_sex", sex)
 			_pivot.add_child(_preview)
 			_preview.build(_look)
-			_preview_walk(_walk_button.button_pressed)
+			_preview_walk(_walk_button != null and _walk_button.button_pressed)
 		else:
 			_preview.dress(_look)
 		return
