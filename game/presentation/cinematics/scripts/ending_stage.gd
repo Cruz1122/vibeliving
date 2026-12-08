@@ -1608,6 +1608,7 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 		mannequin.name = "Model"
 		holder.add_child(mannequin)
 		mannequin.build(_avatar_factory.normalize(outfit))
+		_paint_sneakers(holder, outfit)
 		look["skin"] = _skin_color(int(outfit.get("skin", 3)))
 		look["glasses"] = int(outfit.get("glasses", 0)) > 0
 		look["outfit"] = outfit
@@ -1670,8 +1671,18 @@ func _dress(holder: Node3D, outfit: Dictionary) -> void:
 	var model := holder.get_node_or_null(^"Model")
 	if model != null and model.has_method(&"apply_outfit"):
 		model.apply_outfit(outfit)
+		_paint_sneakers(holder, outfit)
 	else:
 		RigOutfit.dress(holder, outfit)
+
+
+## Mannequins dress themselves without the cinematic canvas tint that
+## RigOutfit.dress applies; the off-white sneakers read as bare feet under the
+## warm set lights, so every cast member gets shoes_color (or SNEAKER_CANVAS).
+func _paint_sneakers(holder: Node3D, outfit: Dictionary) -> void:
+	for mesh: MeshInstance3D in holder.find_children("shoes_*", "MeshInstance3D", true, false):
+		if mesh.visible:
+			RigOutfit.paint_shoes(mesh, outfit.get("shoes_color", SNEAKER_CANVAS))
 
 
 ## sRGB color of skin tone `tone` (1-5).

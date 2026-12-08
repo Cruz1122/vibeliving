@@ -5,6 +5,9 @@ extends RefCounted
 ## The inventory stores up to [constant MAX_UNITS_PER_TYPE] units of each
 ## consumable and keeps at most one active modifier. Using a consumable consumes
 ## one unit and starts its effect; using another one replaces the active effect.
+## The world consumes a unit gradually instead: [method open_unit] takes it and
+## each bite or sip calls [method use_portion], which applies 1/N of the effect
+## (N = [member ShopItemData.uses_per_unit]).
 ## Effects advance only through [method advance_game_hours], so durations are
 ## deterministic and never depend on OS time.
 ##
@@ -55,6 +58,9 @@ const SAVE_KEY_UNITS: String = "units"
 const SAVE_KEY_ACTIVE_ITEM: String = "active_item"
 const SAVE_KEY_REMAINING_HOURS: String = "remaining_game_hours"
 const SAVE_KEYS: Array[String] = [SAVE_KEY_UNITS, SAVE_KEY_ACTIVE_ITEM, SAVE_KEY_REMAINING_HOURS]
+## Optional on load: saves from before per-portion effects lack it and get the
+## item's full end penalty back.
+const SAVE_KEY_STRESS_PENALTY: String = "stress_penalty"
 
 ## Approved consumable effects (OQ-30). Human was removed from this catalog.
 const APPROVED_EFFECTS: Array[ConsumableEffectData] = [
@@ -174,6 +180,60 @@ func use(item_id: StringName) -> bool:
 	return true
 
 
+## Portions one unit of [param item_id] holds, from
+## [member ShopItemData.uses_per_unit]. 1 for an unknown item.
+func get_portions(item_id: StringName) -> int:
+	var item: ShopItemData = _items.get(item_id)
+	return maxi(item.uses_per_unit, 1) if item != null else 1
+
+
+## Takes one unit of [param item_id] to be consumed portion by portion and emits
+## [signal item_used]. Applies no effect by itself. Returns false, changing
+## nothing, for an unknown consumable or an empty stack.
+func open_unit(item_id: StringName) -> bool:
+	if not _has_effect(item_id):
+		push_warning("%s: unknown consumable '%s'" % [WARNING_PREFIX, item_id])
+		return false
+	var units: int = _units.get(item_id, 0)
+	if units <= 0:
+		push_warning("%s: no units of '%s' left" % [WARNING_PREFIX, item_id])
+		return false
+	_units[item_id] = units - 1
+	item_used.emit(item_id, _units[item_id])
+	return true
+
+
+## Applies one bite or sip of an opened [param item_id]: 1/N of its bar deltas,
+## of its duration and of its end penalty, so N portions equal one [method use].
+## The first portion starts the effect (replacing another item without its end
+## penalty); later portions extend it, capped at the full item. The caller owns
+## the portion count of the opened unit. Returns false for an unknown consumable.
+func use_portion(item_id: StringName) -> bool:
+	if not _has_effect(item_id):
+		push_warning("%s: unknown consumable '%s'" % [WARNING_PREFIX, item_id])
+		return false
+	var effect: Dictionary = _effects[item_id]
+	var share: float = 1.0 / get_portions(item_id)
+	var full_hours: float = float(effect["duration_game_hours"])
+	var full_penalty: float = float(effect["stress_penalty_on_end"])
+	if _active_item_id == item_id:
+		_remaining_game_hours = minf(_remaining_game_hours + full_hours * share, full_hours)
+		_active_stress_penalty = minf(_active_stress_penalty + full_penalty * share, full_penalty)
+	else:
+		_end_active_effect(false)
+		_activate(item_id)
+		_remaining_game_hours = full_hours * share
+		_active_stress_penalty = full_penalty * share
+		effect_started.emit(item_id, _remaining_game_hours)
+	var deltas: Dictionary = effect.get("bar_deltas", {})
+	if not deltas.is_empty():
+		var portion: Dictionary = {}
+		for bar_id: StringName in deltas:
+			portion[bar_id] = float(deltas[bar_id]) * share
+		bar_deltas_requested.emit(portion)
+	return true
+
+
 ## Advances game time by [param hours]. When the active effect reaches its
 ## duration it ends, emits its end penalty and the base factors apply again.
 ## Negative or non-finite values are rejected.
@@ -220,13 +280,14 @@ func get_zone_factor() -> float:
 # --- Save (core_save.md) ---
 
 
-## Save provider: units per item and the active effect with its time left. The
-## factors and the end penalty come back from the content data on load.
+## Save provider: units per item and the active effect with its time left and
+## the end penalty accrued by its portions. The factors come back from content.
 func to_save() -> Dictionary:
 	return {
 		SAVE_KEY_UNITS: _units.duplicate(),
 		SAVE_KEY_ACTIVE_ITEM: _active_item_id,
 		SAVE_KEY_REMAINING_HOURS: _remaining_game_hours,
+		SAVE_KEY_STRESS_PENALTY: _active_stress_penalty,
 	}
 
 
@@ -235,8 +296,9 @@ func to_save() -> Dictionary:
 ## Returns false and changes nothing for an unknown item, a count outside
 ## 0..[constant MAX_UNITS_PER_TYPE] or a time left outside the item duration.
 func from_save(data: Dictionary) -> bool:
-	if data.size() != SAVE_KEYS.size() or not data.has_all(SAVE_KEYS):
-		return _reject_save("expected exactly the keys %s" % [SAVE_KEYS])
+	var has_penalty: bool = data.has(SAVE_KEY_STRESS_PENALTY)
+	if data.size() != SAVE_KEYS.size() + int(has_penalty) or not data.has_all(SAVE_KEYS):
+		return _reject_save("expected the keys %s and optionally '%s'" % [SAVE_KEYS, SAVE_KEY_STRESS_PENALTY])
 	var saved_units: Variant = data[SAVE_KEY_UNITS]
 	var active_id: Variant = data[SAVE_KEY_ACTIVE_ITEM]
 	var remaining: Variant = data[SAVE_KEY_REMAINING_HOURS]
@@ -257,12 +319,22 @@ func from_save(data: Dictionary) -> bool:
 		return _reject_save("unknown active consumable '%s'" % [active_id])
 	elif not is_finite(remaining) or remaining <= TIME_EPSILON or remaining > float(_effects[active_id]["duration_game_hours"]):
 		return _reject_save("time left of '%s' is outside its duration" % [active_id])
+	var penalty: Variant = data.get(SAVE_KEY_STRESS_PENALTY, 0.0)
+	if active_id != &"" and not has_penalty:
+		penalty = float(_effects[active_id]["stress_penalty_on_end"])
+	if typeof(penalty) != TYPE_FLOAT or not is_finite(penalty) or penalty < 0.0:
+		return _reject_save("invalid end penalty")
+	if active_id == &"" and penalty != 0.0:
+		return _reject_save("no active effect needs no end penalty")
+	if active_id != &"" and penalty > float(_effects[active_id]["stress_penalty_on_end"]) + TIME_EPSILON:
+		return _reject_save("end penalty of '%s' exceeds the item" % [active_id])
 	_units = units
 	if active_id == &"":
 		_clear_active()
 	else:
 		_activate(active_id)
 		_remaining_game_hours = remaining
+		_active_stress_penalty = penalty
 	return true
 
 

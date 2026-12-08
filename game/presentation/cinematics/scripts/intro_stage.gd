@@ -89,8 +89,11 @@ func _cast_table() -> Dictionary:
 ## Palm of hand `side` of a rigged actor in the space of the set being built.
 func _palm(a: Dictionary, side: String) -> Vector3:
 	var skeleton: Skeleton3D = a["skeleton"]
-	var pose := skeleton.get_bone_global_pose(skeleton.find_bone("hand." + side))
-	var world := skeleton.global_transform * (pose.origin + pose.basis.y.normalized() * 0.07)
+	var hand := skeleton.get_bone_global_pose(skeleton.find_bone("hand." + side)).origin
+	var wrist := skeleton.get_bone_global_pose(skeleton.find_bone("forearm." + side)).origin
+	# Along the forearm, not the hand bone's own Y: the mannequin's hand bones
+	# point back toward the elbow, which put the "palm" above the wrist.
+	var world := skeleton.global_transform * (hand + (hand - wrist).normalized() * 0.07)
 	return _into.to_local(world) if _into != null and _into.is_inside_tree() else world
 
 

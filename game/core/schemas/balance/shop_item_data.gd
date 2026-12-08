@@ -22,6 +22,14 @@ const VALID_STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise
 @export var resellable: bool = true
 ## Fraction of purchase price recovered when reselling (0.0 for non-resellable items).
 @export_range(0.0, 1.0, 0.05) var resell_ratio: float = 0.5
+## Portions one unit holds before it is empty and thrown away: bites of a
+## papas packet, sips of a Speedmin can. Each portion applies 1/N of the
+## consumable effect. Non-consumables keep 1.
+@export_range(1, 20, 1) var uses_per_unit: int = 1
+## Seconds of holding the use button that make one portion of a held
+## consumable (Speedmin sips). Releasing mid-tick applies nothing. 0 keeps one
+## portion per use animation (papas bites).
+@export_range(0.0, 5.0, 0.05) var hold_tick_seconds: float = 0.0
 ## Neutral fictional catalog description with zero health claims or consumption advice (WEL-019).
 @export_multiline var description: String = ""
 ## Marks whether balance values are still provisional pending R5 sign-off (ADR-0002).

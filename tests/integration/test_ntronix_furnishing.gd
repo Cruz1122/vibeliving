@@ -8,6 +8,7 @@ extends SceneTree
 
 const MAIN := preload("res://game/app/app_root.tscn")
 const PLAYTEST_MAP := preload("res://game/world/environment/model_playtest_map.tscn")
+const MannequinAvatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
 const FURNITURE_IDS: Array[StringName] = [
 	&"cama_individual", &"cama_doble", &"sofa_un_puesto", &"sofa_tres_puestos",
 	&"pouf", &"silla_gaming", &"mesa_centro", &"mueble_tv", &"lampara_pie",
@@ -15,7 +16,7 @@ const FURNITURE_IDS: Array[StringName] = [
 	&"decoracion_poster_token", &"decoracion_poster_saltman", &"escritorio",
 	&"silla", &"mesa_reuniones", &"ducha", &"decoracion_lampara",
 	&"decoracion_planta", &"decoracion_cuadro", &"decoracion_escultura",
-	&"wastestation",
+	&"wastestation", &"armario",
 ]
 
 var _failures := 0
@@ -230,6 +231,8 @@ func _run() -> void:
 	else:
 		_check(false, "the pouf can be placed")
 
+	await _check_wardrobe(flow, spawn + Vector3(-6, 0, 6))
+
 	var sell_unit: int = flow._inventory.available_units(&"pouf")[0]
 	var before_sale: int = flow.economy.get_balance()
 	flow._sell_item(StringName(str(sell_unit)))
@@ -256,6 +259,86 @@ func _run() -> void:
 		return
 	push_error("FAIL test_ntronix_furnishing: %d checks failed" % _failures)
 	quit(1)
+
+
+## E on a placed wardrobe swings its doors open, then shows only the clothing
+## rows; applying keeps the run's identity, saves the new clothes and shuts the
+## doors again.
+func _check_wardrobe(flow: Node, at: Vector3) -> void:
+	var model := await _place_wardrobe_indoors(flow)
+	if model == null:
+		var placed := _place(flow, &"armario", at)
+		model = placed.get("model") as Node3D
+	_check(model != null, "a wardrobe can be placed")
+	var target := _first_id(model, &"use_furniture_wardrobe")
+	_check(target != null, "the placed wardrobe offers to open")
+	if target == null:
+		return
+	var before: Dictionary = flow._milestones.protagonist_look.duplicate(true)
+	flow._on_interaction(&"use_furniture_wardrobe", &"", target)
+	flow._on_interaction(&"use_furniture_wardrobe", &"", target)
+	await create_timer(0.7).timeout
+	_check(flow._world.is_wardrobe_open(model), "E swings the wardrobe doors open")
+	var creator := flow.app.presentation_mount.get_node_or_null("CharacterCreator") as Control
+	_check(creator != null and creator.is_wardrobe(), "the doors reveal the clothes-only creator")
+	_check(flow.app.presentation_mount.find_children("CharacterCreator*", "", false, false).size() == 1,
+		"a double E opens one wardrobe menu")
+	if creator == null:
+		return
+	_check(not flow.progression.has_reached(CompanyProgression.STAGE_ENTERPRISE)
+		and not creator.get_outfit_options("top").has(7) and not creator.get_outfit_options("bottom").has(7),
+		"before Enterprise the wardrobe hides the tuxedo")
+	# A long-sleeved top, so the first-person sleeves must show its colour.
+	while not MannequinAvatar.wears_long_sleeves(creator.get_look()) or creator.get_look()["top"] == before.get("top"):
+		creator.step_outfit("top", 1)
+	var chosen: Dictionary = creator.get_look()
+	creator.next_step()
+	await process_frame
+	var sleeve: StandardMaterial3D = flow._viewmodel.get_sleeve_material()
+	_check(sleeve != null and flow._viewmodel.long_sleeves
+		and sleeve.albedo_color.is_equal_approx(MannequinAvatar.garment_color(chosen, "top", Color.TRANSPARENT)),
+		"the first-person sleeves take the new top's colour")
+	var after: Dictionary = flow._milestones.protagonist_look
+	_check(after.get("top") == chosen["top"] and after.get("top") != before.get("top"), "applying saves the new top")
+	_check(after.get("sex") == before.get("sex") and after.get("hair") == before.get("hair"),
+		"the wardrobe keeps sex and hair")
+	_check(flow._view == flow.View.WORLD, "applying returns to the world")
+	await create_timer(0.7).timeout
+	_check(not flow._world.is_wardrobe_open(model), "closing the menu shuts the doors")
+
+
+## The real placement path (preview, support and clearance) under the starting
+## house's ceiling: the 2 m wardrobe must fit on some free floor near the bed.
+func _place_wardrobe_indoors(flow: Node) -> Node3D:
+	var player := flow._player as FpsController
+	var bed: Node3D = flow._placed_furniture.get(_unit_for(flow, &"cama_individual"))
+	var units: Array[int] = flow._inventory.available_units(&"armario")
+	if bed == null or units.is_empty():
+		_check(false, "the starting bed and a stored wardrobe exist")
+		return null
+	var placed_before: int = flow._placed_furniture.size()
+	player.set_physics_process(false)
+	player.global_position = bed.to_global(Vector3(1.25, 0, 0))
+	flow._start_furnishing(&"armario")
+	var valid := false
+	for step in 16:
+		var yaw := TAU * float(step) / 16.0
+		var floor_point := player.global_position + Vector3(sin(yaw), 0.0, cos(yaw)) * 1.9
+		_aim_at(player, floor_point)
+		await physics_frame
+		await physics_frame
+		if flow._furniture_placement.valid:
+			valid = true
+			flow._furniture_placement.request_confirmation()
+			await physics_frame
+			break
+	player.set_physics_process(true)
+	_check(valid, "the real placement preview finds room for the 2 m wardrobe inside the house")
+	if not valid:
+		flow._cancel_furnishing()
+		return null
+	_check(flow._placed_furniture.size() == placed_before + 1, "confirming the preview places the wardrobe")
+	return flow._placed_furniture.get(units[0]) as Node3D
 
 
 ## The real controller climbs both flights: forward up the right flight, left

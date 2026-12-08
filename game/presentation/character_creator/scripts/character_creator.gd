@@ -26,7 +26,6 @@ const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfi
 const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens := preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const QuickShape := preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
-const CreatorRoom := preload("res://game/presentation/character_creator/scripts/creator_room.gd")
 const FocusRing := preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const MODEL_IDS: PackedStringArray = ["rig_male", "rig_female"]
 const SEXES: PackedStringArray = ["male", "female"]
@@ -47,6 +46,8 @@ const HAIR_COLORS: Array[Dictionary] = [
 	{"name": "Azul", "swatch": Color(0.22, 0.58, 0.88), "color": Color(0.22, 0.58, 0.88)},
 ]
 const OUTFIT_FIELDS := {"top": "Superior", "bottom": "Inferior", "shoes": "Calzado", "glasses": "Lentes", "skin": "Piel"}
+## Rows of the in-world wardrobe (open_wardrobe), top to bottom.
+const WARDROBE_ROWS := {"top": "Superior", "bottom": "Pantalón", "shoes": "Zapatillas", "glasses": "Gafas"}
 ## Degrees per pixel of a mouse drag, and per second at full right stick.
 const DRAG_TURN := 0.4
 const STICK_TURN := 140.0
@@ -64,7 +65,6 @@ const CAMERA_TRANSITION_TIME := 0.45
 @export var reduce_motion: bool = false
 
 var _models: Dictionary = {}  # "rig_male" / "rig_female" -> PackedScene
-var _room_models: Dictionary = {}  # furniture id -> PackedScene
 var _look: Dictionary = RigOutfit.default_look("male")
 var _step: int = Step.IDENTITY
 var _hair_color_index := 0
@@ -75,7 +75,16 @@ var _outfit_fields: Dictionary = {}
 var _outfit_grid: GridContainer
 var _editing_outfit := false
 var _walk_button: Button
+var _wardrobe_only := false
+var _wardrobe_box: VBoxContainer
+var _wardrobe_values: Dictionary = {}  # slot -> Label
+var _wardrobe_arrows: Array[Button] = []  # prev, next per row, in row order
+var _locked_outfits: Dictionary = {}  # slot -> PackedInt32Array of option ids not offered
 var _dragging := false
+## Global pose of the character's spot: identity in the creator's own studio,
+## the live room's stand after use_live_room(). Camera framing is relative to it.
+var _stage := Transform3D.IDENTITY
+var _hidden_props: Array[Node3D] = []
 var _hand_wait := 0.0
 var _glass_buttons: Array[Button] = []
 var _camera_t: float = 0.0  # 0.0 = body shot, 1.0 = hair close-up
@@ -87,7 +96,6 @@ var _icon_next: ImageTexture
 var _icon_play: ImageTexture
 
 @onready var _pivot: Node3D = %Pivot
-@onready var _room: Node3D = %Room
 @onready var _camera: Camera3D = %PreviewViewport.get_node("Camera")
 @onready var _name_wrap: Control = %NameWrap
 @onready var _name_input: LineEdit = %NameInput
@@ -127,7 +135,6 @@ func _ready() -> void:
 	_start_button.pressed.connect(_on_primary_pressed)
 	_camera.fov = 34.0
 	_apply_camera(0.0)
-	_room.build(_room_models)
 	_apply_step(false)
 	_refresh()
 	visibility_changed.connect(func() -> void:
@@ -162,12 +169,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_on_back_pressed()
 		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+
+
+## Click-and-drag on the empty preview turns the character. The creator is a
+## full-screen STOP control, so a press reaches it only where no button is, and
+## Godot keeps routing motion and the release here until the button goes up.
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		_dragging = event.pressed
 		if event.pressed and _name_input.has_focus():
 			_name_input.release_focus()
+		accept_event()
 	elif event is InputEventMouseMotion and _dragging:
+		if (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT == 0:
+			_dragging = false  # the release happened outside the window
+			return
 		_pivot.rotate_y(deg_to_rad((event as InputEventMouseMotion).relative.x * DRAG_TURN))
+		accept_event()
 
 
 # --- Public API --------------------------------------------------------------------
@@ -175,16 +193,12 @@ func _unhandled_input(event: InputEvent) -> void:
 ## R3's rigged characters by id ("rig_male", "rig_female"); other ids are ignored.
 func set_model_library(models: Dictionary) -> void:
 	_models.clear()
-	_room_models.clear()
 	for key: Variant in models:
 		if not models[key] is PackedScene:
 			continue
 		if MODEL_IDS.has(String(key)):
 			_models[String(key)] = models[key]
-		elif CreatorRoom.MODEL_IDS.has(String(key)):
-			_room_models[String(key)] = models[key]
 	if is_node_ready():
-		_room.build(_room_models)
 		_refresh()
 
 
@@ -193,15 +207,240 @@ func set_character_models(male: PackedScene, female: PackedScene) -> void:
 	set_model_library({"rig_male": male, "rig_female": female})
 
 
-## Model ids the creator uses: the two rigs and the room's furniture.
+## Model ids the creator uses: the two rigs (none with an avatar factory).
 func get_model_ids() -> PackedStringArray:
-	var ids := MODEL_IDS.duplicate() if _avatar_factory == null else PackedStringArray()
-	ids.append_array(CreatorRoom.MODEL_IDS)
-	return ids
+	return MODEL_IDS.duplicate() if _avatar_factory == null else PackedStringArray()
+
+
+## Renders the preview inside a live 3D world (the player's real home, as it is
+## right now) instead of the creator's own studio: the preview viewport shares
+## [param world], the studio lights and environment switch off, and the character
+## and camera move to [param stand] (a global pose; the camera keeps the same
+## framing relative to it). Pieces of [param props] that overlap the character or
+## block the camera's line to it are hidden until the creator leaves the tree,
+## when they get their visibility back. [param cull_mask] limits the render layers
+## the preview camera draws (pass the world camera's mask, so first-person-only
+## layers stay out). Call once, after the creator is in the tree.
+func use_live_room(world: World3D, stand: Transform3D, props: Array[Node3D] = [],
+		cull_mask: int = 0xFFFFF) -> void:
+	_restore_hidden_props()
+	var viewport := %PreviewViewport as SubViewport
+	# Godot 4.7 frees the studio world before removing the viewport's visibility
+	# mask from its scenario ("scenario is null"); hold it for the switch.
+	var studio_world := viewport.find_world_3d()
+	viewport.own_world_3d = false
+	viewport.world_3d = world
+	studio_world = null
+	for studio: String in ["WorldEnvironment", "Sun", "Rim"]:
+		var node := viewport.get_node_or_null(studio)
+		if node != null:
+			# A second WorldEnvironment or sun would relight the shared world.
+			viewport.remove_child(node)
+			node.queue_free()
+	_camera.cull_mask = cull_mask
+	_stage = Transform3D(stand.basis.orthonormalized(), stand.origin)
+	_pivot.transform = _stage * Transform3D(Basis(Vector3.UP, _pivot.rotation.y), Vector3.ZERO)
+	_apply_camera(_camera_t)
+	for prop in props:
+		if is_instance_valid(prop) and prop.visible and _blocks_preview(prop):
+			prop.visible = false
+			_hidden_props.append(prop)
+
+
+## The world the preview renders (the live world after use_live_room()).
+func get_preview_world() -> World3D:
+	return (%PreviewViewport as SubViewport).find_world_3d()
+
+
+## Pieces use_live_room() hid; they are shown again when the creator exits.
+func get_hidden_props() -> Array[Node3D]:
+	return _hidden_props.duplicate()
+
+
+func _exit_tree() -> void:
+	_restore_hidden_props()
+
+
+func _restore_hidden_props() -> void:
+	for prop in _hidden_props:
+		if is_instance_valid(prop):
+			prop.visible = true
+	_hidden_props.clear()
+
+
+## Whether [param prop] stands where the character is or between the body shot's
+## camera and the character's feet, waist or head. The test shapes are built in
+## stage space and moved to each mesh's own space: a rotated piece's world box
+## would be far larger than the piece.
+func _blocks_preview(prop: Node3D) -> bool:
+	var segments: Array[PackedVector3Array] = []
+	for y: float in [0.15, 0.9, 1.7]:
+		segments.append(PackedVector3Array([CAMERA_BODY_FROM, Vector3(0.0, y, 0.0)]))
+	for foot: Vector2 in [Vector2.ZERO, Vector2(0.3, 0.3), Vector2(-0.3, 0.3), Vector2(0.3, -0.3), Vector2(-0.3, -0.3)]:
+		segments.append(PackedVector3Array([Vector3(foot.x, 0.05, foot.y), Vector3(foot.x, 1.9, foot.y)]))
+	for mesh: MeshInstance3D in prop.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.is_visible_in_tree():
+			continue
+		var to_mesh := mesh.global_transform.affine_inverse() * _stage
+		var box := mesh.get_aabb()
+		for segment in segments:
+			if box.intersects_segment(to_mesh * segment[0], to_mesh * segment[1]):
+				return true
+	return false
+
+
+## Clothes-only mode for the in-world wardrobe: one pill row per WARDROBE_ROWS slot
+## (the hair pill style) over the full-body shot. Name, sex, hair and face are
+## never touched; the primary button confirms and back emits back_requested.
+## Call after set_avatar_factory() and set_look().
+func open_wardrobe() -> void:
+	if _wardrobe_only or _avatar_factory == null:
+		return
+	_wardrobe_only = true
+	_step = Step.IDENTITY
+	# The editor's option grid also lists skin; the wardrobe replaces it.
+	if is_instance_valid(_outfit_grid):
+		_outfit_grid.free()
+		_outfit_fields.clear()
+		_walk_button = null
+	_wardrobe_box = VBoxContainer.new()
+	_wardrobe_box.name = "WardrobeRows"
+	_wardrobe_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wardrobe_box.add_theme_constant_override(&"separation", 10)
+	var stack := _name_wrap.get_parent()
+	stack.add_child(_wardrobe_box)
+	stack.move_child(_wardrobe_box, _hair_style_wrap.get_index())
+	for slot: String in WARDROBE_ROWS:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override(&"separation", 14)
+		_wardrobe_box.add_child(row)
+		var caption := Label.new()
+		caption.text = WARDROBE_ROWS[slot]
+		caption.custom_minimum_size.x = 120
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		caption.add_theme_font_size_override(&"font_size", 18)
+		caption.add_theme_color_override(&"font_color", Color(Palette.TEXT_MUTED, 0.9))
+		row.add_child(caption)
+		var pill := PanelContainer.new()
+		pill.custom_minimum_size = Vector2(300, 48)
+		pill.add_theme_stylebox_override(&"panel", _glass_pill_style(4, 2))
+		row.add_child(pill)
+		var inner := HBoxContainer.new()
+		inner.alignment = BoxContainer.ALIGNMENT_CENTER
+		inner.add_theme_constant_override(&"separation", 4)
+		pill.add_child(inner)
+		var value := Label.new()
+		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value.add_theme_font_size_override(&"font_size", 22)
+		value.add_theme_color_override(&"font_color", Palette.TEXT)
+		_wardrobe_values[slot] = value
+		for step in [-1, 1]:
+			var arrow := Button.new()
+			arrow.custom_minimum_size = Vector2(44, 40)
+			arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			arrow.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			arrow.icon = _chevron_icon(step > 0)
+			arrow.tooltip_text = "%s %s" % [WARDROBE_ROWS[slot], "siguiente" if step > 0 else "anterior"]
+			arrow.add_theme_stylebox_override(&"normal", StyleBoxEmpty.new())
+			arrow.add_theme_stylebox_override(&"hover", _pill_arrow_box(0.20))
+			arrow.add_theme_stylebox_override(&"pressed", _pill_arrow_box(0.32))
+			arrow.add_theme_stylebox_override(&"focus", FocusRing.ring(20, false))
+			arrow.pressed.connect(step_outfit.bind(slot, step))
+			inner.add_child(arrow)
+			if step < 0:
+				inner.add_child(value)
+			_wardrobe_arrows.append(arrow)
+		# Keeps the pill centred: a spacer as wide as the caption on the right.
+		var spacer := Control.new()
+		spacer.custom_minimum_size.x = caption.custom_minimum_size.x
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(spacer)
+	if is_node_ready():
+		_apply_step(false)
+		_refresh()
+		focus_default()
+
+
+# _ready already pointed back/start at the name and sex controls, which the
+# wardrobe hides: every neighbour is reassigned to the visible grid of arrows.
+func _chain_wardrobe_focus() -> void:
+	var rows := _wardrobe_arrows.size() / 2
+	for index in _wardrobe_arrows.size():
+		var arrow := _wardrobe_arrows[index]
+		var row := index / 2
+		var column := index % 2
+		var above: Control = _wardrobe_arrows[index - 2] if row > 0 else (_back_button if column == 0 else _start_button)
+		var below: Control = _wardrobe_arrows[index + 2] if row < rows - 1 else (_back_button if column == 0 else _start_button)
+		arrow.focus_neighbor_top = arrow.get_path_to(above)
+		arrow.focus_neighbor_bottom = arrow.get_path_to(below)
+		arrow.focus_neighbor_left = arrow.get_path_to(_wardrobe_arrows[index - column + (1 - column)])
+		arrow.focus_neighbor_right = arrow.get_path_to(_wardrobe_arrows[index - column + (1 - column)])
+	for pair: Array in [[_back_button, _start_button, 0], [_start_button, _back_button, 1]]:
+		var button: Control = pair[0]
+		var other: Control = pair[1]
+		button.focus_neighbor_left = button.get_path_to(other)
+		button.focus_neighbor_right = button.get_path_to(other)
+		button.focus_neighbor_top = button.get_path_to(_wardrobe_arrows[(rows - 1) * 2 + int(pair[2])])
+		button.focus_neighbor_bottom = button.get_path_to(_wardrobe_arrows[int(pair[2])])
+
+
+## True while the creator runs as the clothes-only wardrobe.
+func is_wardrobe() -> bool:
+	return _wardrobe_only
+
+
+## Clothing options the run has not unlocked yet, as slot -> option ids (for
+## example {"top": [7], "bottom": [7]}). They are skipped by the arrows and left
+## out of the editor lists; a locked piece already worn stays on until changed.
+func set_locked_outfits(locked: Dictionary) -> void:
+	_locked_outfits.clear()
+	for slot: Variant in locked:
+		_locked_outfits[String(slot)] = PackedInt32Array(locked[slot])
+	if is_node_ready():
+		_refresh()
+
+
+## Option ids of a clothing `slot` offered to the player: the current sex's
+## options minus the locked ones (the piece being worn is always kept).
+func get_outfit_options(slot: String) -> PackedInt32Array:
+	var offered := PackedInt32Array()
+	if _avatar_factory == null:
+		return offered
+	var locked: PackedInt32Array = _locked_outfits.get(slot, PackedInt32Array())
+	for id: int in _avatar_factory.options(String(_look["sex"]), slot):
+		if not locked.has(id) or id == int(_look.get(slot, -1)):
+			offered.append(id)
+	return offered
+
+
+## Next (+1) or previous (-1) option of a clothing `slot` ("top", "bottom",
+## "shoes", "glasses"), wrapping around the current sex's options.
+func step_outfit(slot: String, step: int) -> void:
+	var options := get_outfit_options(slot)
+	if options.is_empty():
+		return
+	var current := options.find(int(_look[slot]))
+	var next := options[posmod(maxi(current, 0) + step, options.size())]
+	# Leaving a locked piece removes it from the list, so it cannot come back.
+	_look[slot] = next
+	if is_node_ready():
+		_refresh()
+
+
+## Display name of the current option of a clothing `slot`.
+func get_outfit_name(slot: String) -> String:
+	if _avatar_factory == null:
+		return ""
+	return String(_avatar_factory.options(String(_look["sex"]), slot).get(int(_look[slot]), ""))
 
 
 ## Switches between Phase 1 (Step.IDENTITY: name & sex) and Phase 2 (Step.HAIR: hair & color).
 func set_step(step: int, animate: bool = true) -> void:
+	if _wardrobe_only:
+		return
 	var clamped := clampi(step, Step.IDENTITY, Step.HAIR)
 	if clamped == _step and is_node_ready():
 		return
@@ -218,7 +457,9 @@ func get_step() -> int:
 
 ## Advances from Phase 1 to Phase 2 (or confirms if already on Phase 2).
 func next_step() -> void:
-	if _step == Step.IDENTITY:
+	if _wardrobe_only:
+		confirm()
+	elif _step == Step.IDENTITY:
 		set_step(Step.HAIR, true)
 	else:
 		confirm()
@@ -226,7 +467,7 @@ func next_step() -> void:
 
 ## Returns from Phase 2 to Phase 1 (or emits back_requested if already on Phase 1).
 func previous_step() -> void:
-	if _step == Step.HAIR:
+	if _step == Step.HAIR and not _wardrobe_only:
 		set_step(Step.IDENTITY, true)
 	else:
 		back_requested.emit()
@@ -387,7 +628,9 @@ func set_reduce_motion(enabled: bool) -> void:
 func focus_default() -> void:
 	if not is_inside_tree():
 		return
-	if _step == Step.IDENTITY:
+	if _wardrobe_only:
+		_wardrobe_arrows[1].grab_focus()
+	elif _step == Step.IDENTITY:
 		(_female_button if String(_look["sex"]) == "female" else _male_button).grab_focus()
 	else:
 		_color_current.grab_focus()
@@ -395,6 +638,12 @@ func focus_default() -> void:
 
 ## Focusable controls of the active phase in order (for tests).
 func get_focus_chain() -> Array[Control]:
+	if _wardrobe_only:
+		var rows: Array[Control] = []
+		for arrow: Button in _wardrobe_arrows:
+			rows.append(arrow)
+		rows.append_array([_back_button, _start_button])
+		return rows
 	if _step == Step.IDENTITY:
 		var chain: Array[Control] = [_name_input, _male_button, _female_button]
 		for field: Control in _outfit_fields.values():
@@ -612,6 +861,18 @@ func _style() -> void:
 
 
 func _apply_step(animate: bool) -> void:
+	if _wardrobe_only:
+		for hidden: Control in [_name_wrap, _sex_row, _hair_style_wrap, _hair_color_row]:
+			hidden.visible = false
+		if is_instance_valid(_outfit_grid):
+			_outfit_grid.visible = false
+		_back_button.tooltip_text = "Cerrar"
+		_back_button.icon = _icon_back
+		_start_button.tooltip_text = "Aplicar"
+		_start_button.icon = _icon_play
+		_chain_focus()
+		_move_camera(0.0, animate)
+		return
 	var on_identity := _step == Step.IDENTITY
 	if is_instance_valid(_outfit_grid):
 		_outfit_grid.visible = on_identity
@@ -644,7 +905,7 @@ func _apply_camera(t: float) -> void:
 	_camera_t = clampf(t, 0.0, 1.0)
 	var from := CAMERA_BODY_FROM.lerp(CAMERA_HAIR_FROM, _camera_t)
 	var at := CAMERA_BODY_AT.lerp(CAMERA_HAIR_AT, _camera_t)
-	_camera.look_at_from_position(from, at)
+	_camera.look_at_from_position(_stage * from, _stage * at)
 	_camera.h_offset = 0.0
 
 
@@ -822,6 +1083,9 @@ func _chain_focus() -> void:
 		c.focus_next = c.get_path_to(chain[(i + 1) % chain.size()])
 		c.focus_previous = c.get_path_to(chain[(i - 1 + chain.size()) % chain.size()])
 
+	if _wardrobe_only:
+		_chain_wardrobe_focus()
+		return
 	if _step == Step.IDENTITY:
 		_name_input.focus_neighbor_bottom = _name_input.get_path_to(_male_button)
 		_name_input.focus_neighbor_top = _name_input.get_path_to(_male_button)
@@ -892,11 +1156,13 @@ func _refresh() -> void:
 		_look["hair"] = get_hair_options()[0]
 		_build_preview()
 	_hair_label.text = get_hair_name()
+	for slot: String in _wardrobe_values:
+		(_wardrobe_values[slot] as Label).text = get_outfit_name(slot)
 	for slot: String in _outfit_fields:
 		var field: OptionButton = _outfit_fields[slot]
 		var options: Dictionary = _avatar_factory.options(sex, slot)
 		field.clear()
-		for id: int in options:
+		for id: int in get_outfit_options(slot):
 			field.add_item(options[id], id)
 		field.select(field.get_item_index(int(_look[slot])))
 

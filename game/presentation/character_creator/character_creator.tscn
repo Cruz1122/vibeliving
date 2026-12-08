@@ -1,8 +1,7 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/character_creator/scripts/character_creator.gd" id="2_script"]
-[ext_resource type="Script" path="res://game/presentation/character_creator/scripts/creator_room.gd" id="3_room"]
 [ext_resource type="Script" path="res://game/presentation/character_creator/scripts/creator_glass_button.gd" id="4_glass"]
 
 [sub_resource type="Environment" id="env"]
@@ -68,10 +67,6 @@ omni_range = 3.0
 [node name="Camera" type="Camera3D" parent="PreviewBox/PreviewViewport"]
 transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, 0, 1.5, 4.4)
 fov = 34.0
-
-[node name="Room" type="Node3D" parent="PreviewBox/PreviewViewport"]
-unique_name_in_owner = true
-script = ExtResource("3_room")
 
 [node name="Pivot" type="Node3D" parent="PreviewBox/PreviewViewport"]
 unique_name_in_owner = true

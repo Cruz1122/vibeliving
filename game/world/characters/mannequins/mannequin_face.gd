@@ -89,8 +89,11 @@ static func apply(body: Node3D, parts: Dictionary, local_space := false) -> Node
 	if not MOUTHS.has(mouth):
 		mouth = "meh"
 	_brows(mount, measure, brows)
+	_name_pieces(mount, "FaceBrow")
 	_eyes(mount, measure, eyes)
+	_name_pieces(mount, "FaceEye")
 	_mouth(mount, measure, mouth)
+	_name_pieces(mount, "FaceMouth")
 	var extras: Variant = parts.get("extras", PackedStringArray())
 	if extras is PackedStringArray:
 		for extra: String in extras:
@@ -98,8 +101,19 @@ static func apply(body: Node3D, parts: Dictionary, local_space := false) -> Node
 	elif extras is Array:
 		for extra: Variant in extras:
 			_extra(mount, measure, String(extra))
+	_name_pieces(mount, "FaceExtra")
 	mount.set_meta(&"face", {"brows": brows, "eyes": eyes, "mouth": mouth})
 	return mount
+
+
+## Names the still-anonymous meshes under [param mount] "<prefix><n>", so the
+## features can be found by name (cinematic checks look for "Face*").
+static func _name_pieces(mount: Node3D, prefix: String) -> void:
+	var index := 0
+	for mesh: MeshInstance3D in mount.find_children("*", "MeshInstance3D", true, false):
+		if String(mesh.name).begins_with("@"):
+			mesh.name = "%s%d" % [prefix, index]
+			index += 1
 
 
 static func _measure(body: Node3D, local_space: bool) -> Dictionary:

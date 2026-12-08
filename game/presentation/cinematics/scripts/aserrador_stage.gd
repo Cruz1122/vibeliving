@@ -712,8 +712,8 @@ func _build_conde_house(night: bool) -> void:
 		_d["env"] = _env_of(Color(0.66, 0.8, 0.9), Color(0.9, 0.86, 0.78), 0.75, Color(0.8, 0.85, 0.9), 0.006, 0.6)
 		_d["shots"] = [_shot_of(Vector3(-1.7, 2.05, 5.6), Vector3(-1.3, 2.0, 5.1), Vector3(-0.4, 1.4, 0.3), Vector3(-0.3, 1.45, 0.3), 50.0)]
 		_sun(Color(1.0, 0.93, 0.8), 0.9, Vector3(-40, -25, 0))
-		_d["count"] = _cast("tale_count", Vector3(0.36, PORCH_TOP, 0.57), -90.0, &"shake")
-		_d["simon"] = _cast("tale_newcomer", Vector3(-0.36, PORCH_TOP, 0.12), 90.0, &"shake")
+		_d["count"] = _cast("tale_count", Vector3(0.42, PORCH_TOP, 0.50), -90.0, &"shake")
+		_d["simon"] = _cast("tale_newcomer", Vector3(-0.42, PORCH_TOP, 0.20), 90.0, &"shake")
 		var peons: Array[Dictionary] = []
 		for i in 2:
 			var peon := _cast("tale_peon", Vector3(-4.6 + i * 0.7, 0, 2.3 + i * 0.5), 90.0, &"walk")

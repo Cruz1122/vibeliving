@@ -21,6 +21,19 @@ const SHOP_UNIFORMS := {
 		"female": preload("res://game/world/characters/mannequins/uniforms/ntronix_female.png"),
 	},
 }
+## The named vendor behind each counter (docs/design/characters/README.md,
+## game/content/characters/vendors/). Fixed looks, so the same person attends
+## every run and every stage; the counter spawns them unconditionally, with no
+## purchase, hire or stage gate. The world may not load content resources, so
+## the vendor id is the link a test checks against the characters catalog.
+const SHOP_VENDORS := {
+	# Rosaura Prieto: braided hair, skirt as in her reference model (employee_f2).
+	&"shop_d2": {"vendor_id": &"vendor_d2", "display_name": "Rosaura Prieto",
+		"look": {"sex": "female", "top": 1, "bottom": 9, "hair": 6, "glasses": 0, "shoes": 1, "skin": 4}},
+	# Mateo Galindo: short flat-top hair and dark jeans (employee_m1, dark palette).
+	&"shop_ntronix": {"vendor_id": &"vendor_ntronix", "display_name": "Mateo Galindo",
+		"look": {"sex": "male", "top": 1, "bottom": 2, "hair": 5, "glasses": 0, "shoes": 1, "skin": 2}},
+}
 const ASSETS := "res://game/world/environment/playtest_assets/"
 const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
@@ -84,6 +97,13 @@ const BUILDING_FLOOR_HEIGHT := 0.255
 const ENTERPRISE_SCALE := Vector3(1.26, 1.13, 1.12)
 const D2_RESTOCK_INTERVAL_DAYS := 3
 const D2_UNITS_PER_ROW := 6
+## D2 chest freezer rows (interior space). They repeat the gondola module: two
+## 1.64 m units per row at the gondolas' z offsets, so every row spans the same
+## z range. Row x leaves the gondola aisle gap (~1.28 m, faces 1.25-1.31 m)
+## after the last gondola (east face x 1.543) and between the two rows.
+const D2_FREEZER_LENGTH := 1.64
+const D2_FREEZER_ROWS_X: Array[float] = [3.17, 5.15]
+const D2_FREEZER_ROW_Z: Array[float] = [-1.32, 0.38]
 ## Widths were measured on the source GLB. The player capsule is 1.8 m tall, so
 ## every household model is scaled to its real furniture width instead of a
 ## hand-picked fit. `0.0` means the model is already at its authored size.
@@ -122,6 +142,11 @@ const WALL_DECOR: Array[StringName] = [
 ]
 const SCREEN_PRODUCTS: Array[StringName] = [&"televisor", &"monitor"]
 const BED_PRODUCTS: Array[StringName] = [&"cama_individual", &"cama_doble"]
+## Procedural two-door wardrobe (no source GLB): width (x), height (y) and depth (z) in metres.
+const WARDROBE_SIZE := Vector3(1.0, 2.0, 0.58)
+## Door swing: hinge yaw when fully open, and seconds per open or close.
+const WARDROBE_OPEN_ANGLE := deg_to_rad(105.0)
+const WARDROBE_SWING_TIME := 0.45
 ## Seats in the furniture's local space: x offset, z offset, eye height.
 ## The sofa front is +Z (its backrest is on -Z), so the player faces +Z.
 const SEATS := {
@@ -158,6 +183,10 @@ var _waste_console_id := 0
 var _waste_batched_console_id := 0
 var _waste_rebatch_queued := false
 var _upper_box_index := 0
+## Wardrobe colour -> shared material: static batching makes one batch per
+## material, so every wardrobe reuses the same few.
+var _wardrobe_materials: Dictionary = {}
+var _wardrobe_scene: PackedScene
 
 
 func _ready() -> void:
@@ -1261,7 +1290,24 @@ func _stock_d2(interior: Node3D) -> void:
 	sign.outline_size = 5
 	sign.position = Vector3(-0.30, 2.43, 0.33)
 	cold_section.add_child(sign)
+	_d2_freezer_aisle(interior)
 	_checkout(interior, Vector3(3.62, 0, 2.62), &"shop_d2")
+
+
+## Two facing rows of chest freezers east of the gondolas, parallel to them and
+## sized like them. Plain holders (no script, no group) keep the meshes batchable.
+func _d2_freezer_aisle(interior: Node3D) -> void:
+	var aisle := Node3D.new()
+	aisle.name = "FreezerAisle"
+	interior.add_child(aisle)
+	for i in D2_FREEZER_ROWS_X.size():
+		var row := Node3D.new()
+		row.name = "WestRow" if i == 0 else "EastRow"
+		aisle.add_child(row)
+		# The rows face each other across their shared aisle.
+		var yaw := PI * 0.5 if i == 0 else -PI * 0.5
+		for z in D2_FREEZER_ROW_Z:
+			_fixture(row, "chest_cooler_d2", Vector3(D2_FREEZER_ROWS_X[i], 0, z), D2_FREEZER_LENGTH, yaw)
 
 
 func _stock_snack_shelf(shelf: Node3D) -> void:
@@ -1393,8 +1439,10 @@ func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
 	_nt_box(interior, Vector3(12.9, NT_UPPER_WALL - 0.2, 0.08), Vector3(-0.55, NT_UPPER_Y + (NT_UPPER_WALL - 0.2) * 0.5, 5.02), glass_material)
 	for x in range(-6, 6, 2):
 		_nt_box(interior, Vector3(0.09, NT_UPPER_WALL, 0.15), Vector3(float(x), NT_UPPER_Y + NT_UPPER_WALL * 0.5, 5.08), dark, false)
-	_nt_box(interior, Vector3(12.9, 0.26, 0.18), Vector3(-0.55, NT_UPPER_Y + 0.13, 5.07), dark, false)
-	_nt_box(interior, Vector3(12.9, 0.46, 0.16), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL - 0.10, 5.06), brand, false)
+	# The kick and brand strips reach 2 cm past the glass's inner face: flush
+	# with it, the double-sided glass z-fought with both strips.
+	_nt_box(interior, Vector3(12.9, 0.26, 0.20), Vector3(-0.55, NT_UPPER_Y + 0.13, 5.06), dark, false)
+	_nt_box(interior, Vector3(12.9, 0.46, 0.18), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL - 0.10, 5.05), brand, false)
 	_nt_box(interior, Vector3(13.0, 0.14, 10.2), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL + 0.07, 0.0), dark)
 	# The staircase is open against the east wall: no stairwell walls, no
 	# central divider. The deck opening only gets low glass guards, and the
@@ -1810,6 +1858,8 @@ func _nt_showroom(parent: Node3D) -> void:
 	var lamp := make_furniture(parent, &"decoracion_lampara", Vector3(4.5, desk_y, 4.2))
 	lamp.rotation.y = PI
 	_display_product(lamp, &"ntronix", &"decoracion_lampara")
+	# Bedroom back wall, between the last poster and the shower.
+	_display_furniture(parent, &"armario", Vector3(-1.2, NT_UPPER_Y, -4.6), 0.0)
 
 
 func _display_furniture(parent: Node3D, product: StringName, at: Vector3, angle := 0.0) -> Node3D:
@@ -1825,14 +1875,38 @@ func _display_furniture(parent: Node3D, product: StringName, at: Vector3, angle 
 
 
 func can_furnish(product: StringName) -> bool:
-	return FURNITURE.has(product) or product == &"decoracion_escultura"
+	return FURNITURE.has(product) or product in [&"decoracion_escultura", &"armario"]
 
 
 ## The model scene of a furnishable product, for inventory previews; null when it has none.
 func furniture_model(product: StringName) -> PackedScene:
+	if product == &"armario":
+		if _wardrobe_scene == null:
+			_wardrobe_scene = _pack_procedural(product)
+		return _wardrobe_scene
 	if not FURNITURE.has(product):
 		return null
 	return load(ASSETS + String(FURNITURE[product][0]) + ".glb") as PackedScene
+
+
+## A procedural product saved as a scene, for the inventory preview, which only
+## shows meshes and scenes. Node references in metadata cannot be packed.
+func _pack_procedural(product: StringName) -> PackedScene:
+	var holder := Node3D.new()
+	var model := make_furniture(holder, product, Vector3.ZERO)
+	holder.remove_child(model)
+	holder.free()
+	for meta in model.get_meta_list():
+		model.remove_meta(meta)
+	for node: Node in model.find_children("*", "", true, false):
+		node.owner = model
+	var scene := PackedScene.new()
+	var error := scene.pack(model)
+	model.free()
+	if error != OK:
+		push_error("Cannot pack the %s preview: %s" % [product, error_string(error)])
+		return null
+	return scene
 
 
 func make_furniture(parent: Node3D, product: StringName, at: Vector3, preview := false) -> Node3D:
@@ -1844,6 +1918,8 @@ func make_furniture(parent: Node3D, product: StringName, at: Vector3, preview :=
 		return sample
 	if product == &"wastestation":
 		return _make_waste_station(parent, at)
+	if product == &"armario":
+		return _make_wardrobe(parent, at)
 	if product in SCREEN_PRODUCTS:
 		return _make_screen(parent, product, at, false, preview)
 	var asset: Array = FURNITURE[product]
@@ -1869,6 +1945,81 @@ func _make_waste_station(parent: Node3D, at: Vector3) -> Node3D:
 		model.scale *= fit
 		model.position -= Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * fit
 	return holder
+
+
+## Procedural wardrobe: a carcass with a rail of shirts and two doors on hinge
+## pivots at the front corners. The front faces +Z. It is built closed and
+## without bodies, so the placement preview stays purely visual. Only placed
+## copies swing: they live under FurnishedItems, which static batching skips,
+## while the showroom sample is baked shut.
+func _make_wardrobe(parent: Node3D, at: Vector3) -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "armario"
+	parent.add_child(holder)
+	holder.position = at
+	var width := WARDROBE_SIZE.x
+	var height := WARDROBE_SIZE.y
+	var depth := WARDROBE_SIZE.z
+	var wood := Color("7a5236")
+	var door_wood := wood.lightened(0.12)
+	var metal := Color("c4c4c0")
+	var panel := 0.03
+	# Carcass: back, two sides, floor, roof and one low shelf; the front stays open for the doors.
+	_sample_box(holder, Vector3(width, height, panel), Vector3(0, height * 0.5, -depth * 0.5 + panel * 0.5), wood)
+	for side in [-1.0, 1.0]:
+		_sample_box(holder, Vector3(panel, height, depth - panel),
+			Vector3(side * (width - panel) * 0.5, height * 0.5, -panel * 0.5), wood)
+	for y in [panel * 0.5, height - panel * 0.5]:
+		_sample_box(holder, Vector3(width, panel, depth - panel), Vector3(0, y, -panel * 0.5), wood)
+	_sample_box(holder, Vector3(width - panel * 2.0, panel, depth - panel * 2.0), Vector3(0, 0.42, -panel), wood)
+	var rail_y := height - 0.22
+	_sample_box(holder, Vector3(width - panel * 2.0, 0.025, 0.025), Vector3(0, rail_y, -panel), metal)
+	var shirts := [Color("3f7fbf"), Color("b3473c"), Color("2c2f36")]
+	for index in 5:
+		var x := lerpf(-width * 0.34, width * 0.34, float(index) / 4.0)
+		_sample_box(holder, Vector3(0.05, 0.72, depth * 0.7), Vector3(x, rail_y - 0.40, -panel), shirts[index % shirts.size()])
+	var hinges: Array[Node3D] = []
+	var door_width := width * 0.5 - 0.005
+	for side in [-1.0, 1.0]:
+		var hinge := Node3D.new()
+		hinge.name = "LeftHinge" if side < 0.0 else "RightHinge"
+		hinge.position = Vector3(side * width * 0.5, 0, depth * 0.5 - panel * 0.5)
+		holder.add_child(hinge)
+		_sample_box(hinge, Vector3(door_width, height - 0.01, panel),
+			Vector3(-side * door_width * 0.5, height * 0.5, 0), door_wood)
+		_sample_box(hinge, Vector3(0.025, 0.22, 0.03),
+			Vector3(-side * (door_width - 0.07), height * 0.52, panel), metal)
+		hinges.append(hinge)
+	for mesh: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+		var color := (mesh.material_override as StandardMaterial3D).albedo_color
+		if not _wardrobe_materials.has(color):
+			_wardrobe_materials[color] = mesh.material_override
+		mesh.material_override = _wardrobe_materials[color]
+	holder.set_meta(&"wardrobe_hinges", hinges)
+	return holder
+
+
+## Swings a wardrobe built by [method make_furniture] open or shut and returns
+## the tween, so the caller can wait for the doors before covering the view.
+## Returns null for any other model.
+func set_wardrobe_open(model: Node3D, open: bool) -> Tween:
+	if not is_instance_valid(model) or not model.has_meta(&"wardrobe_hinges"):
+		return null
+	var hinges: Array = model.get_meta(&"wardrobe_hinges")
+	var tween := model.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	for index in hinges.size():
+		var hinge: Node3D = hinges[index]
+		var side := -1.0 if index == 0 else 1.0
+		tween.tween_property(hinge, ^"rotation:y", side * WARDROBE_OPEN_ANGLE if open else 0.0, WARDROBE_SWING_TIME)
+	return tween
+
+
+## Whether the wardrobe's doors currently stand open (for tests).
+func is_wardrobe_open(model: Node3D) -> bool:
+	if not is_instance_valid(model) or not model.has_meta(&"wardrobe_hinges"):
+		return false
+	var hinges: Array = model.get_meta(&"wardrobe_hinges")
+	return absf((hinges[0] as Node3D).rotation.y) > WARDROBE_OPEN_ANGLE * 0.5
 
 
 ## Procedural screen around the authored panel model. The QuadMesh is the
@@ -1975,6 +2126,9 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 			_target(model, console_bounds.grow(0.18), &"wastestation", "Jugar en la Waste Station", Vector3.ZERO)
 		elif product in SCREEN_PRODUCTS:
 			_attach_screen_target(model)
+		elif product == &"armario":
+			var wardrobe := _target(model, _bounds(model), &"use_furniture_wardrobe", "Abrir armario", Vector3.ZERO)
+			wardrobe.set_meta(&"wardrobe_model", model)
 		elif product in [&"computer_basic_laptop", &"computer_desktop", &"computer_workstation", &"computer_high_end_tower"]:
 			_target(model, _bounds(model), &"computer", "Usar computador", Vector3(0.22, 0.20, 0.22))
 	return model
@@ -2164,7 +2318,13 @@ func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
 		task_light.light_energy = 0.65
 		interior.add_child(task_light)
 	else:
-		_model(counter, "cash_register", Vector3(0.12, _bounds(counter).end.y, 0.0), 0.40)
+		# Seat the register on the glass lid, not on the taller frame rail that
+		# _bounds() reports, so it neither floats nor shares the lid's plane.
+		var lid := counter.find_child("Cubierta cristal", true, false) as MeshInstance3D
+		var lid_top := (counter.global_transform.affine_inverse() * lid.global_transform * lid.get_aabb()).end.y
+		_separate_register_parts(_model(counter, "cash_register", Vector3(0.12, lid_top + 0.001, 0.0), 0.40))
+	if is_d2:
+		_separate_register_parts(counter)
 	# The playtest map rebuilds the shops from the authored GLB, so the original
 	# door target is gone. The counter now opens the catalog and the sell panel.
 	var shop_name := "Ntronix" if shop_id == &"shop_ntronix" else "D2"
@@ -2173,15 +2333,34 @@ func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
 	_shop_clerk(interior, counter, shop_id)
 
 
+## The cash register GLB authors some parts on the exact plane of a neighbour
+## (platform and packing-zone tops, the packing-zone edge and exit rail ends,
+## the laser stripe on the scanner lens), so those faces z-fight. Blender is
+## not part of the toolchain, so the parts are pulled apart here, in model
+## space, until cash_register.blend is fixed and re-exported. Offsets stay
+## above the depth-buffer limit even at the Ntronix register's ~0.15 scale.
+func _separate_register_parts(register: Node3D) -> void:
+	const OFFSETS := {
+		"Plataforma de la caja": Vector3(0.0, 0.002, 0.0),
+		"Borde frontal de la zona de empaque": Vector3(-0.002, 0.0, 0.0),
+		"Franja del láser": Vector3(0.0, 0.0, -0.0015),
+	}
+	for part: String in OFFSETS:
+		var mesh := register.find_child(part, true, false) as Node3D
+		if mesh != null:
+			mesh.position += OFFSETS[part]
+
+
 func _shop_clerk(interior: Node3D, counter: Node3D, shop_id: StringName) -> void:
 	var is_d2 := shop_id == &"shop_d2"
-	var sex := "male" if randi_range(0, 1) == 0 else "female"
-	var look := Mannequin.normalize({"sex": sex, "top": 1, "bottom": [1, 2, 6, 8].pick_random(),
-		"hair": Mannequin.HAIR[sex].keys().pick_random(), "glasses": randi_range(0, 3),
-		"shoes": randi_range(1, 2), "skin": randi_range(1, 5)})
+	var vendor: Dictionary = SHOP_VENDORS[shop_id]
+	var look := Mannequin.normalize(vendor["look"])
+	var sex: String = look["sex"]
 	var clerk := Mannequin.new()
 	clerk.name = "ShopClerk"
 	clerk.set_meta(&"shop_id", shop_id)
+	clerk.set_meta(&"vendor_id", vendor["vendor_id"])
+	clerk.set_meta(&"display_name", vendor["display_name"])
 	var bounds := _bounds(counter)
 	var offset := Vector3(-0.51, 0, -bounds.position.z + 0.55) if is_d2 else Vector3(0.16, 0, bounds.position.z - 0.55)
 	clerk.position = counter.position + (offset if is_d2 else counter.basis * offset)
@@ -2190,6 +2369,7 @@ func _shop_clerk(interior: Node3D, counter: Node3D, shop_id: StringName) -> void
 	clerk.build(look)
 	clerk.wear_uniform(SHOP_UNIFORMS[shop_id][sex])
 	clerk.play_loop(&"Reposo")
+	clerk.enable_gaze()
 
 
 func _sample_box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:

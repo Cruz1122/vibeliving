@@ -2,9 +2,6 @@ class_name ShopInventory
 extends RefCounted
 
 const STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise"]
-## Uses one instance of each consumable allows before it is thrown away.
-## Products missing here fall back to a single use.
-const CONSUMABLE_USES: Dictionary[StringName, int] = {&"papas": 5, &"speedmin": 1}
 const DEFAULT_QUICK_ITEMS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
 
 var _economy: EconomyState
@@ -245,9 +242,17 @@ func _is_quick_item(product: StringName) -> bool:
 	return _products.has(product) and (_can_place(product) or _products[product].category in [&"consumable", &"phone", &"vaper"])
 
 
-## Uses one instance of a consumable still allows. 0 when the player owns none.
+## Uses one full instance of [param product] allows, from
+## [member ShopItemData.uses_per_unit]. Unknown products fall back to 1.
 func max_uses(product: StringName) -> int:
-	return CONSUMABLE_USES.get(product, 1)
+	return _products[product].uses_per_unit if _products.has(product) else 1
+
+
+## Seconds of held use per portion of [param product], from
+## [member ShopItemData.hold_tick_seconds]. 0 for per-animation portions or an
+## unknown product.
+func hold_tick_seconds(product: StringName) -> float:
+	return _products[product].hold_tick_seconds if _products.has(product) else 0.0
 
 
 ## Uses left in the first owned instance of [param product], or 0 when none is owned.
@@ -291,7 +296,8 @@ func install_computer(item: int, station: StringName) -> void:
 func to_save() -> Dictionary:
 	return {"next_item": _next_item, "items": _items.duplicate(), "installed": _installed.duplicate(),
 		"placed": _placed.duplicate(), "placed_wall": _placed_wall.duplicate(),
-		"quick_items": _quick_items.duplicate(), "home_furnished": _home_furnished}
+		"quick_items": _quick_items.duplicate(), "home_furnished": _home_furnished,
+		"uses": _uses.duplicate()}
 
 
 func from_save(data: Dictionary) -> bool:
@@ -345,6 +351,19 @@ func from_save(data: Dictionary) -> bool:
 	var home_furnished: Variant = data.get("home_furnished", false)
 	if not home_furnished is bool:
 		return false
+	# Saves from before uses were stored have no key: their instances start full.
+	var uses: Variant = data.get("uses", {})
+	if not uses is Dictionary:
+		return false
+	var restored_uses: Dictionary[int, int] = {}
+	for item: int in restored:
+		restored_uses[item] = max_uses(restored[item])
+	for item: Variant in uses:
+		if items.has(item) and not restored.has(item):
+			continue  # A retired product skipped above.
+		if not restored.has(item) or not uses[item] is int or uses[item] < 0 or uses[item] > max_uses(restored[item]):
+			return false
+		restored_uses[item] = uses[item]
 	_items = restored
 	_installed = restored_installed
 	_placed = restored_placed
@@ -352,10 +371,7 @@ func from_save(data: Dictionary) -> bool:
 	_quick_items = restored_quick
 	_home_furnished = home_furnished
 	_next_item = next
-	# Uses are runtime-only state: a loaded instance starts full again.
-	_uses.clear()
-	for item: int in _items:
-		_uses[item] = max_uses(_items[item])
+	_uses = restored_uses
 	return true
 
 

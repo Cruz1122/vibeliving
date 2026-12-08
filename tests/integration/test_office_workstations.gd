@@ -24,12 +24,23 @@ func _run() -> void:
 
 	assert(flow.company.get_candidates().is_empty())
 	var door: Node3D = flow._world.office_entrance(&"startup")
+	var startup_fee: int = flow.progression.get_promotion_fee(&"startup")
+	var enterprise_door: Node3D = flow._world.office_entrance(&"enterprise")
+	var enterprise_fee: int = flow.progression.get_promotion_fee(&"enterprise")
+	assert(not door._targets.is_empty() and not enterprise_door._targets.is_empty())
+	for target: WorldInteractable in door._targets:
+		assert(target.get_prompt_text() == "Comprar Startup" and target.prompt_price == startup_fee)
+	for target: WorldInteractable in enterprise_door._targets:
+		assert(target.get_prompt_text() == "Comprar Enterprise" and target.prompt_price == enterprise_fee)
 	door._toggle(&"playtest_door", flow._player)
 	assert(door.access_locked and not door.is_open)
 	flow.economy.credit(120000, &"office_workstation_test")
 	var balance: int = flow.economy.get_balance()
 	door._toggle(&"playtest_door", flow._player)
 	assert(door.is_open and not door.access_locked)
+	for target: WorldInteractable in door._targets:
+		assert(target.get_prompt_text() == door.OPEN_PROMPT and target.prompt_price == 0)
+	assert(enterprise_door._targets[0].prompt_price == enterprise_fee)
 	assert(flow.economy.get_balance() == balance - 5000)
 	flow._open_office(&"startup")
 	assert(flow.economy.get_balance() == balance - 5000)

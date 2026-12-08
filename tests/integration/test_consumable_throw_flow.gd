@@ -49,7 +49,7 @@ func _run() -> void:
 		if FileAccess.file_exists(_save_path + suffix):
 			DirAccess.remove_absolute(_save_path + suffix)
 	if _failures == 0:
-		print("PASS test_consumable_throw_flow: five bites, one throw, count drops after the throw; Speedmin throws once")
+		print("PASS test_consumable_throw_flow: five bites, one throw, count drops after the throw; Speedmin throws after its last sip")
 	quit(0 if _failures == 0 else 1)
 
 
@@ -93,10 +93,29 @@ func _test_speedmin(flow: Node, ui: Node) -> void:
 	_check(view.get_equipped_item() == &"speedmin", "the Speedmin slot equips the can")
 	var animation := _animation(view)
 	animation.advance(animation.get_animation(&"equip").length + 0.03)
-	_check(view.use_equipped(true), "drinking holds the can")
-	view.release_use()
+	var tick: float = flow._inventory.hold_tick_seconds(&"speedmin")
+	var sips: int = flow._inventory.max_uses(&"speedmin")
+	_check(is_equal_approx(tick, 0.5) and sips == 5, "a can holds 5 ticks of 0.5 s, got %d x %s" % [sips, tick])
+	var requests: Array[Dictionary] = []
+	flow.consumables.bar_deltas_requested.connect(func(deltas: Dictionary) -> void: requests.append(deltas))
+
+	# Holding 1.2 s in the drinking pose completes two ticks; the partial third
+	# tick is lost on release.
+	_hold_drink(flow, view, animation, 1.2)
+	_check(requests.size() == 2, "holding 1.2 s applies 2 sips, got %d" % requests.size())
+	_check(flow.consumables.is_effect_active(), "the first tick starts the Speedmin effect")
+	_check(flow._inventory.get_remaining_uses(&"speedmin") == 3, "the can keeps 3 ticks")
 	animation.advance(animation.get_animation(&"use").length + 0.03)
-	_check(animation.current_animation == view.THROW_CLIP, "finishing the can starts the throw")
+	_check(requests.size() == 2, "releasing mid-tick applies nothing more")
+	_check(animation.current_animation != view.THROW_CLIP, "a can with ticks left is kept")
+	_check(view.get_equipped_item() == &"speedmin", "the can stays in hand")
+
+	# Resuming continues from the 3 ticks left and stops by itself at the limit.
+	_hold_drink(flow, view, animation, 5.0)
+	_check(requests.size() == sips, "the can never gives more than %d ticks, got %d" % [sips, requests.size()])
+	_check(not view._holding, "the empty can stops the drinking hold")
+	animation.advance(animation.get_animation(&"use").length + 0.03)
+	_check(animation.current_animation == view.THROW_CLIP, "the last tick starts the throw")
 	_check(flow._inventory.count_owned(&"speedmin") == 1, "the can stays owned during the throw")
 	_check(hud.get_quick_slot_count(&"speedmin") == 1, "the HUD keeps the can during the throw")
 	_check_item_flight(view, animation)
@@ -104,6 +123,21 @@ func _test_speedmin(flow: Node, ui: Node) -> void:
 	_check(flow._inventory.count_owned(&"speedmin") == 0, "the empty can leaves the inventory after the throw")
 	_check(hud.get_quick_slot_count(&"speedmin") == 0, "the HUD drops the can after the throw")
 	_check(view.get_equipped_item() == &"hands", "the viewmodel returns to hands after the can")
+
+
+## Presses use, lifts the can to the drinking pose, holds it [param seconds]
+## more in 0.1 s frames and releases, the way the real input drives it.
+func _hold_drink(flow: Node, view: CanvasLayer, animation: AnimationPlayer, seconds: float) -> void:
+	flow._use_selected_item(true)
+	_check(view._holding, "pressing use holds the can")
+	while view._holding and animation.current_animation_position < view.HOLD_START:
+		view._process(0.02)
+	var frames := roundi(seconds / 0.1)
+	for _frame: int in frames:
+		if not view._holding:
+			break
+		view._process(0.1)
+	flow._use_selected_item(false)
 
 
 func _check_item_flight(view: CanvasLayer, animation: AnimationPlayer) -> void:
