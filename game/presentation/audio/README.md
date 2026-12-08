@@ -10,12 +10,13 @@ ambientes de Free SFX Library, todos **CC0 1.0**. Origen y licencia de cada arch
 |---|---|
 | `audio_director.tscn` | Escena pública. Un `Node` que R1 instancia una vez (sin autoload). |
 | `audio_playground.tscn` | Banco de pruebas: un botón por sonido, volúmenes y registro del último sonido. |
+| `sound_board.tscn` | **Mesa de sonidos**: todos los sonidos del juego (los del catálogo y cualquier .wav/.ogg/.mp3 bajo `res://game/`, incluidos el arcade del Waste Station y las acciones en primera persona). Permite escucharlos crudos o como en el juego, ver su forma de onda, formato y nivel, saber dónde se usan y marcarlos Mantener / Cambiar / Descartar con nota. La revisión se guarda en `user://sound_review.json` y se exporta a `user://revision_sonidos.md` (también al portapapeles). |
 | `subtitle_bar.tscn` | Subtítulo de una línea hablada (quién y qué), abajo al centro. |
 | `scripts/audio_buses.gd` | Stub de los buses y volúmenes de R1 (#153). |
 | `scripts/audio_catalog.gd` | Qué sonidos existen, su archivo y su bus. |
 | `assets_src/make_sounds.py` | Generador determinista de los sonidos propios; `--check` verifica sus bytes (no cubre los vendorizados). |
 
-Abrir: `godot --path . res://game/presentation/audio/audio_playground.tscn`.
+Abrir: `godot --path . res://game/presentation/audio/audio_playground.tscn` (banco) o `.../audio/sound_board.tscn` (mesa de sonidos).
 Pruebas: `godot --headless --path . -s res://game/presentation/audio/tests/test_audio_sfx.gd`,
 `.../tests/test_audio_ambience_music.gd`, `.../tests/test_audio_voices.gd` y `.../tests/test_audio_assets.gd`.
 
