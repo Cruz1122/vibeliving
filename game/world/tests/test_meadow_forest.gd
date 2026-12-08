@@ -19,6 +19,8 @@ const BUILDING_CLEAR := 2.0
 const SPAWN_CLEAR := 5.0
 const TARGET_CLEAR := 4.0
 const PATH_CLEAR := 2.5
+const ENTRANCE_CLEAR := 7.0
+const GROUND_ENTRANCE_MAX_HEIGHT := 1.0
 const GROUND_TOLERANCE := 0.06
 const BUILDING_MODELS := ["single_story_house", "two_story_house", "three_story_luxury_building", "parking_lot", "d2", "ntronix"]
 
@@ -45,6 +47,7 @@ func _run() -> void:
 	var targets: Array[Dictionary] = map.call("interaction_points")
 	_check_count(forest, sites)
 	_check_exclusions(sites, buildings, spawn, targets)
+	_check_entrances(sites, _entrances(map))
 	_check_determinism()
 	for _frame in 6:
 		await physics_frame
@@ -74,6 +77,37 @@ func _building_rects(map: Node3D) -> Array[Rect2]:
 			first = false
 		rects.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 	return rects
+
+
+## Ground-level entry ramps, read from the placed scene so the check cannot share the
+## forest's own list of doors.
+func _entrances(map: Node3D) -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	for body: StaticBody3D in map.find_children("EntryRamp", "StaticBody3D", true, false):
+		var faces := ((body.get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D).get_faces()
+		var center := Vector3.ZERO
+		for vertex in faces:
+			center += body.global_transform * vertex
+		center /= faces.size()
+		if center.y < GROUND_ENTRANCE_MAX_HEIGHT:
+			points.append(Vector2(center.x, center.z))
+	return points
+
+
+func _check_entrances(sites: PackedVector3Array, entrances: Array[Vector2]) -> void:
+	_check(entrances.size() >= 5, "every building entrance was found (%d)" % entrances.size())
+	var near := 0
+	var blocked := 0
+	for site in sites:
+		var point := Vector2(site.x, site.z)
+		for at in entrances:
+			if point.distance_to(at) < ENTRANCE_CLEAR:
+				near += 1
+			var road := Vector2(at.x, 0.0) if absf(at.y) < absf(at.x) else Vector2(0.0, at.y)
+			if point.distance_to(Geometry2D.get_closest_point_to_segment(point, at, road)) < PATH_CLEAR:
+				blocked += 1
+	_check(near == 0, "%d trees stand within %.0f m of a building entrance" % [near, ENTRANCE_CLEAR])
+	_check(blocked == 0, "%d trees block the walk from an entrance to the road" % blocked)
 
 
 func _check_count(forest: Node3D, sites: PackedVector3Array) -> void:
