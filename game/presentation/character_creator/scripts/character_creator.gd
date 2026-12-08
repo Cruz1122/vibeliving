@@ -28,6 +28,7 @@ const CreatorRoom := preload("res://game/presentation/character_creator/scripts/
 const FocusRing := preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const MenuStyle := preload("res://game/presentation/menus/scripts/menu_style.gd")
 const SECONDARY_TINT := MenuStyle.SECONDARY_TINT
+const ButtonMotion := preload("res://game/presentation/theme/scripts/button_motion.gd")
 const MODEL_IDS: PackedStringArray = ["rig_male", "rig_female"]
 const SEXES: PackedStringArray = ["male", "female"]
 const SEX_NAMES := {"male": "Hombre", "female": "Mujer"}
@@ -60,6 +61,7 @@ var _player: AnimationPlayer
 @onready var _hair_prev: Button = %HairPrev
 @onready var _hair_next: Button = %HairNext
 @onready var _hair_label: Label = %HairName
+var _motions: Array[Node] = []
 @onready var _back_button: Button = %BackButton
 @onready var _start_button: Button = %StartButton
 
@@ -201,6 +203,8 @@ func confirm() -> void:
 
 func set_reduce_motion(enabled: bool) -> void:
 	reduce_motion = enabled
+	for motion: Node in _motions:
+		motion.reduce_motion = enabled
 
 
 ## Focus on the selected sex (the first control).
@@ -239,6 +243,8 @@ func _style() -> void:
 		b.add_theme_stylebox_override(&"focus", FocusRing.ring(cut, false, true))
 		b.add_theme_color_override(&"font_pressed_color", Palette.TEXT)
 		b.add_theme_color_override(&"font_hover_pressed_color", Palette.TEXT)
+	for b: Button in [_male_button, _female_button, _hair_prev, _hair_next, _back_button, _start_button]:
+		_motions.append(ButtonMotion.attach(b, reduce_motion))
 
 
 func _button_box(tint: Color, state: StringName, cut: int) -> StyleBoxFlat:

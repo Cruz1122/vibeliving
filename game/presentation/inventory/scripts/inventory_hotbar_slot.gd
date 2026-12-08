@@ -43,6 +43,10 @@ var _icon: Control
 var _key: Control
 var _name: Label
 var _grow: float = 1.0
+## Entrance pop (inventory opening, an item arriving): multiplies the figure's scale.
+## A slot sits in a container, which resets the slot's own scale, so the pop lives here.
+var _pop_factor: float = 1.0
+var _pop_tween: Tween
 var _grow_tween: Tween = null
 
 
@@ -218,7 +222,7 @@ func _layout() -> void:
 	_shape.size = Vector2.ONE * SHAPE_SIDE
 	_shape.position = Vector2((size.x - SHAPE_SIDE) * 0.5, SHAPE_TOP)
 	_shape.pivot_offset = _shape.size * 0.5
-	_shape.scale = Vector2.ONE * _grow
+	_shape.scale = Vector2.ONE * _grow * _pop_factor
 	var content: Rect2 = _shape.get_content_rect()
 	for node: Control in [_preview, _icon]:
 		node.position = content.position
@@ -229,5 +233,32 @@ func _layout() -> void:
 	key_size.x = maxf(key_size.x, key_size.y)
 	_key.size = key_size
 	var pivot: Vector2 = _shape.pivot_offset
-	var edge: Vector2 = _shape.position + pivot + Vector2(-1, -1).normalized() * SHAPE_SIDE * 0.5 * BADGE_RADIUS * _grow
+	var edge: Vector2 = _shape.position + pivot + Vector2(-1, -1).normalized() * SHAPE_SIDE * 0.5 * BADGE_RADIUS * _grow * _pop_factor
 	_key.position = (edge - key_size * 0.5).round()
+
+
+## Pops the figure in from [param from] after [param delay] with a soft overshoot;
+## [param fade] also fades the slot in. Skipped with reduce motion.
+func pop_in(from: float, time: float, delay: float = 0.0, fade: bool = false) -> void:
+	if _pop_tween != null:
+		_pop_tween.kill()
+	if _preview.reduce_motion or not is_inside_tree():
+		_pop_factor = 1.0
+		modulate.a = 1.0
+		_layout()
+		return
+	_pop_factor = from
+	_layout()
+	if fade:
+		modulate.a = 0.0
+	_pop_tween = create_tween().set_parallel()
+	_pop_tween.tween_method(func(v: float) -> void:
+		_pop_factor = v
+		_layout(), from, 1.0, time).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if fade:
+		_pop_tween.tween_property(self, "modulate:a", 1.0, time * 0.6).from(0.0).set_delay(delay)
+
+
+## True while the entrance pop plays (tests).
+func is_popping() -> bool:
+	return _pop_tween != null and _pop_tween.is_running()

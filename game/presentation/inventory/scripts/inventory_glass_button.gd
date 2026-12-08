@@ -11,6 +11,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const ShapeRing = preload("res://game/presentation/inventory/scripts/inventory_shape_ring.gd")
+const ButtonMotion = preload("res://game/presentation/theme/scripts/button_motion.gd")
 
 enum Figure {
 	## Long hexagon with pointed ends.
@@ -36,6 +37,11 @@ const TIP_SHARE: float = 0.42
 ## Share of the height cut off each corner of the octagon.
 const CUT_SHARE: float = 0.3
 const ARC_STEPS: int = 12
+## A light band sweeps across the glass when the button is selected.
+const SWEEP_TIME: float = 0.5
+const SWEEP_WIDTH: float = 0.14
+const SWEEP_SLANT: float = 0.35
+const SWEEP_ALPHA: float = 0.32
 
 var figure: Figure = Figure.CAPSULE:
 	set(value):
@@ -47,6 +53,15 @@ var tint: Color = QuickShape.NEUTRAL:
 		_glass.queue_redraw()
 
 var _glass: Control
+var _motion: Node
+var _sweep: float = -1.0
+var _sweep_tween: Tween
+## Stops the lift, the flash and the sweep.
+var reduce_motion: bool = false:
+	set(value):
+		reduce_motion = value
+		if _motion != null:
+			_motion.reduce_motion = value
 var _ring: Control
 
 
@@ -77,6 +92,9 @@ func _init() -> void:
 	add_theme_font_size_override(&"font_size", UiTokens.BODY)
 	for change: Signal in [mouse_entered, mouse_exited, focus_entered, focus_exited, button_down, button_up]:
 		change.connect(_glass.queue_redraw)
+	_motion = ButtonMotion.attach(self)
+	mouse_entered.connect(_start_sweep)
+	focus_entered.connect(_start_sweep)
 
 
 func _notification(what: int) -> void:
@@ -88,6 +106,23 @@ func _notification(what: int) -> void:
 ## The focus ring drawn along the figure (tests).
 func get_focus_ring() -> Control:
 	return _ring
+
+
+## True while the light band crosses the glass (tests).
+func is_sweeping() -> bool:
+	return _sweep_tween != null and _sweep_tween.is_running()
+
+
+func _start_sweep() -> void:
+	if disabled or reduce_motion or not is_inside_tree() or is_sweeping():
+		return
+	_sweep_tween = create_tween()
+	_sweep_tween.tween_method(func(v: float) -> void:
+		_sweep = v
+		_glass.queue_redraw(), -0.3, 1.3, SWEEP_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_sweep_tween.tween_callback(func() -> void:
+		_sweep = -1.0
+		_glass.queue_redraw())
 
 
 ## True while the glass shows its strong state (tests).
@@ -146,6 +181,15 @@ func _draw_glass() -> void:
 	for part in lower:
 		if part.size() >= 3:
 			_glass.draw_colored_polygon(part, Color(color.darkened(0.5), 0.14 * fade))
+	if _sweep > -0.3 and _sweep < 1.3:
+		var x: float = lerpf(0.0, size.x, _sweep)
+		var w: float = size.x * SWEEP_WIDTH * 0.5
+		var lean: float = size.y * SWEEP_SLANT
+		var band := PackedVector2Array([Vector2(x - w + lean, 0.0), Vector2(x + w + lean, 0.0),
+			Vector2(x + w - lean, size.y), Vector2(x - w - lean, size.y)])
+		for part in Geometry2D.intersect_polygons(outline, band):
+			if part.size() >= 3:
+				_glass.draw_colored_polygon(part, Color(1, 1, 1, SWEEP_ALPHA))
 	var rim: Color = color.lightened(0.35 if hot else 0.15)
 	rim.a = (RIM_ALPHA_HOT if hot else RIM_ALPHA) * fade
 	var closed := outline.duplicate()

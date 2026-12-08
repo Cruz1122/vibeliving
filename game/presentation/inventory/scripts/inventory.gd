@@ -57,6 +57,21 @@ const DIM_ALPHA: float = 0.35
 const PANEL_ALPHA: float = 0.8
 const RIM_ALPHA: float = 0.35
 const OUTLINE_SIZE: int = 6
+## Motion (team, 7/12: "anima todo eso"). Opening: the dim fades in, the panel pops from
+## OPEN_SCALE with a soft overshoot, the grid slots and then the hotbar figures pop in one
+## after another. Selecting: the big glass pops and the texts fade in. A hotbar slot that
+## receives an item pops. reduce_motion skips all of it.
+const OPEN_SCALE: float = 0.9
+const OPEN_TIME: float = 0.34
+const FADE_TIME: float = 0.2
+const SLOT_POP_FROM: float = 0.45
+const SLOT_POP_TIME: float = 0.3
+const SLOT_STAGGER: float = 0.012
+const HOTBAR_DELAY: float = 0.14
+const HOTBAR_STAGGER: float = 0.06
+const DETAIL_POP_FROM: float = 0.78
+const DETAIL_POP_TIME: float = 0.36
+const HOTBAR_POP_FROM: float = 1.3
 const TITLE: String = "Inventario"
 const CLOSE_TEXT: String = "Cerrar"
 const PLACE_TEXT: String = "Colocar en el mundo"
@@ -87,6 +102,14 @@ var _place_button: Button
 var _store_button: Button
 var _close_button: Button
 var _tip: PanelContainer
+var _dim: ColorRect
+var _panel: PanelContainer
+## The panel's parent, scaled for the opening (a container would reset the panel's scale).
+var _center: Control
+var _big_holder: Control
+var _shown_id: StringName = &"__none__"
+var _open_tween: Tween
+var _detail_tween: Tween
 var _tip_label: Label
 
 
@@ -106,7 +129,9 @@ func _ready() -> void:
 	_refresh_hotbar()
 	_refresh_details()
 	visibility_changed.connect(_focus_selected_deferred)
+	visibility_changed.connect(_on_visibility_changed)
 	_focus_selected_deferred()
+	_on_visibility_changed()
 
 
 # --- Public API ---------------------------------------------------------------------
@@ -205,6 +230,13 @@ func set_reduce_motion(on: bool) -> void:
 		slot.set_reduce_motion(on)
 	for slot in _hotbar:
 		slot.set_reduce_motion(on)
+	for button: Button in [_place_button, _store_button, _close_button]:
+		button.reduce_motion = on
+
+
+## True while the opening animation plays (tests).
+func is_opening() -> bool:
+	return _open_tween != null and _open_tween.is_running()
 
 
 ## Grid slot [param index] (tests).
@@ -284,17 +316,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
+	_dim = dim
 	dim.name = "Dim"
 	dim.color = Color(Palette.OUTLINE, DIM_ALPHA)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
 	var center := CenterContainer.new()
+	_center = center
 	center.name = "Center"
+	center.resized.connect(func() -> void: center.pivot_offset = center.size * 0.5)
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	var panel := PanelContainer.new()
+	_panel = panel
 	panel.name = "Panel"
 	panel.add_theme_stylebox_override(&"panel", _glass_style(Palette.PANEL, PANEL_ALPHA, UiTokens.SPACE_6))
 	center.add_child(panel)
@@ -398,14 +434,21 @@ func _build_details() -> Control:
 	details.add_child(list)
 	_big_shape = QuickShape.new()
 	_big_shape.name = "BigShape"
-	_big_shape.custom_minimum_size = Vector2.ONE * BIG_SHAPE
-	_big_shape.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	# The holder sits in the list; the shape inside it keeps the scale of its pop.
+	_big_holder = Control.new()
+	_big_holder.name = "BigHolder"
+	_big_holder.custom_minimum_size = Vector2.ONE * BIG_SHAPE
+	_big_holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_big_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	list.add_child(_big_holder)
+	_big_shape.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_big_shape.resized.connect(func() -> void: _big_shape.pivot_offset = _big_shape.size * 0.5)
 	_big_shape.border_width = UiTokens.BORDER
 	_big_shape.selected = true
 	_big_shape.set_kind(BIG_SHAPE_KIND, false)
 	_big_shape.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_big_shape.resized.connect(_layout_big_preview)
-	list.add_child(_big_shape)
+	_big_holder.add_child(_big_shape)
 	_big_preview = ItemPreview.new()
 	_big_preview.name = "BigPreview"
 	_big_preview.resolution = 192
@@ -530,6 +573,9 @@ func _refresh_details() -> void:
 		_place_button.disabled = true
 		_store_button.disabled = true
 		return
+	if item.id != _shown_id:
+		_shown_id = item.id
+		_pop_details()
 	_big_preview.set_model(item.model)
 	_big_preview.reduce_motion = _reduce_motion
 	_big_shape.tint = ItemTint.resolve(item.get("color", Color(0, 0, 0, 0)), item.model, item.get("icon_kind", -1))
@@ -542,7 +588,11 @@ func _refresh_details() -> void:
 
 func _refresh_hotbar() -> void:
 	for i in _hotbar.size():
+		var before: StringName = _hotbar[i].get_item_id()
 		_hotbar[i].set_item(_find(_hotbar_ids[i]))
+		var now: StringName = _hotbar[i].get_item_id()
+		if now != before and now != NONE:
+			_hotbar[i].pop_in(HOTBAR_POP_FROM, DETAIL_POP_TIME)
 		_hotbar[i].set_marked(_selected != NONE and _hotbar_ids[i] == _selected)
 	_refresh_hotbar_shapes()
 
@@ -655,3 +705,79 @@ static func _normalize(raw: Dictionary) -> Dictionary:
 		"icon_kind": int(raw.get("icon_kind", -1)),
 		"color": raw.get("color", Color(0, 0, 0, 0)) if raw.get("color") is Color else Color(0, 0, 0, 0),
 	}
+
+
+# --- Motion ------------------------------------------------------------------------
+
+func _on_visibility_changed() -> void:
+	if visible and is_inside_tree():
+		_play_open()
+
+
+func _play_open() -> void:
+	if _open_tween != null:
+		_open_tween.kill()
+	if _reduce_motion:
+		_center.scale = Vector2.ONE
+		_panel.modulate.a = 1.0
+		_dim.modulate.a = 1.0
+		return
+	_dim.modulate.a = 0.0
+	_panel.modulate.a = 0.0
+	_center.scale = Vector2.ONE * OPEN_SCALE
+	var shown: int = mini(_slots.size(), MIN_ROWS * COLUMNS)
+	for i in shown:
+		_slots[i].modulate.a = 0.0
+	for slot in _hotbar:
+		slot.modulate.a = 0.0
+	# The containers place the slots on the next frame; the pops scale around their
+	# centers, so they start once the layout exists.
+	_open_tween = create_tween()
+	_open_tween.tween_interval(0.0)
+	_open_tween.tween_callback(_play_open_steps)
+
+
+func _play_open_steps() -> void:
+	if not visible:
+		return
+	_open_tween = create_tween().set_parallel()
+	# Explicit starts: a container resets its children's scale when it lays them out.
+	_open_tween.tween_property(_dim, "modulate:a", 1.0, FADE_TIME).from(0.0)
+	_open_tween.tween_property(_panel, "modulate:a", 1.0, FADE_TIME).from(0.0)
+	_open_tween.tween_property(_center, "scale", Vector2.ONE, OPEN_TIME).from(Vector2.ONE * OPEN_SCALE).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var shown: int = mini(_slots.size(), MIN_ROWS * COLUMNS)
+	for i in shown:
+		_slots[i].pop_in(SLOT_POP_FROM, SLOT_POP_TIME, i * SLOT_STAGGER, true)
+	for i in _hotbar.size():
+		_hotbar[i].pop_in(SLOT_POP_FROM, SLOT_POP_TIME, HOTBAR_DELAY + i * HOTBAR_STAGGER, true)
+
+
+## Scales [param node] from [param from] to 1 with an overshoot after [param delay];
+## [param fade] also fades it in.
+func _pop(node: Control, from: float, time: float, delay: float, fade: bool = false) -> void:
+	if _reduce_motion or not is_inside_tree():
+		node.scale = Vector2.ONE
+		node.modulate.a = 1.0
+		return
+	node.pivot_offset = node.size * 0.5
+	node.scale = Vector2.ONE * from
+	if fade:
+		node.modulate.a = 0.0
+	var tween := node.create_tween().set_parallel()
+	tween.tween_property(node, "scale", Vector2.ONE, time).from(Vector2.ONE * from).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if fade:
+		tween.tween_property(node, "modulate:a", 1.0, time * 0.6).from(0.0).set_delay(delay)
+
+
+## The big glass pops and the texts fade in when the selection changes.
+func _pop_details() -> void:
+	if _reduce_motion or not is_inside_tree():
+		return
+	_pop(_big_shape, DETAIL_POP_FROM, DETAIL_POP_TIME, 0.0)
+	if _detail_tween != null:
+		_detail_tween.kill()
+	_detail_tween = create_tween().set_parallel()
+	var labels: Array[Control] = [_detail_name, _detail_count, _detail_description]
+	for i in labels.size():
+		labels[i].modulate.a = 0.0
+		_detail_tween.tween_property(labels[i], "modulate:a", 1.0, FADE_TIME).set_delay(0.04 * i)

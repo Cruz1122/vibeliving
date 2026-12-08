@@ -23,6 +23,7 @@ func _initialize() -> void:
 	await _test_hotbar_requests()
 	await _test_close_and_keys()
 	await _test_hotbar_size_and_status()
+	await _test_motion()
 	await _test_focus_and_tip()
 	await _test_previews()
 	await _test_many_items_and_layout()
@@ -366,6 +367,39 @@ func _test_hotbar_size_and_status() -> void:
 		"show_status writes in the details pane")
 	inv.select_item(&"phone")
 	_check(inv.get_detail_description() == "Tu celular.", "the next selection restores the description")
+	inv.free()
+
+
+## Opening pops the panel and the slots in; selecting pops the details; the glass
+## buttons lift and sweep; reduce_motion skips all of it.
+func _test_motion() -> void:
+	var inv: Control = await _make()
+	inv.set_items(_items())
+	var panel: Control = inv.get_node("Center")
+	await process_frame
+	_check(inv.is_opening() and panel.scale.x < 1.0 and inv.get_slot(20).modulate.a < 1.0 and inv.get_slot(20).is_popping(), "opening pops the panel and the slots in")
+	await create_timer(0.9).timeout
+	_check(not inv.is_opening() and panel.scale.is_equal_approx(Vector2.ONE) and is_equal_approx(inv.get_slot(20).modulate.a, 1.0)
+		and not inv.get_slot(20).is_popping(), "the opening settles at full size and opacity")
+	inv.select_item(&"papas")
+	var big: Control = inv.get_node("Center/Panel/Layout/Body/Details/List/BigHolder/BigShape")
+	_check(big.scale.x < 1.0, "selecting pops the big glass")
+	await create_timer(0.5).timeout
+	_check(big.scale.is_equal_approx(Vector2.ONE), "the big glass settles")
+	var place: Button = inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton")
+	inv.select_item(&"waste_station")
+	place.mouse_entered.emit()
+	await create_timer(0.1).timeout
+	_check(place.is_sweeping(), "hovering a glass button sweeps light across it")
+	await create_timer(0.6).timeout
+	_check(place.scale.x > 1.0 and not place.is_sweeping(), "the hovered glass button lifts and the sweep ends")
+	place.mouse_exited.emit()
+	inv.visible = false
+	inv.set_reduce_motion(true)
+	inv.visible = true
+	_check(not inv.is_opening() and panel.scale.is_equal_approx(Vector2.ONE), "reduce_motion opens without animation")
+	place.mouse_entered.emit()
+	_check(not place.is_sweeping() and place.scale.is_equal_approx(Vector2.ONE), "reduce_motion: no lift, no sweep")
 	inv.free()
 
 

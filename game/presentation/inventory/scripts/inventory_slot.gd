@@ -22,7 +22,12 @@ const SIDE: float = 112.0
 ## The figure leaves room around it for the selection growth.
 const SHAPE_SHARE: float = 0.84
 const SELECTED_SCALE: float = 1.12
-const GROW_TIME: float = 0.16
+## Hovering an unselected item lifts it a little.
+const HOVER_SCALE: float = 1.06
+const GROW_TIME: float = 0.28
+## The count chip pops when the count changes.
+const COUNT_POP_FROM: float = 1.5
+const COUNT_POP_TIME: float = 0.3
 const RADIUS: int = UiTokens.RADIUS_M
 const EMPTY_ALPHA: float = 0.4
 ## The count chip sits on the circle around the figure, lower right, like the HUD.
@@ -37,6 +42,10 @@ var _selected: bool = false
 var _shape: QuickShape
 var _ring: Control
 var _grow: float = 1.0
+## Entrance pop (inventory opening, an item arriving): multiplies the figure's scale.
+## A slot sits in a container, which resets the slot's own scale, so the pop lives here.
+var _pop_factor: float = 1.0
+var _pop_tween: Tween
 var _grow_tween: Tween = null
 var _preview: ItemPreview
 var _icon: Control
@@ -87,16 +96,19 @@ func _init() -> void:
 	_ring = ShapeRing.new()
 	_ring.outline = shape_outline
 	add_child(_ring)
-	mouse_entered.connect(_refresh)
-	mouse_exited.connect(_refresh)
+	mouse_entered.connect(_on_hover_changed)
+	mouse_exited.connect(_on_hover_changed)
 	resized.connect(_layout)
 	_refresh()
 
 
 ## Shows [param item] (a normalized item of inventory.gd) or an empty slot with {}.
 func set_item(item: Dictionary) -> void:
+	var before: int = _item.get("count", 0) if _item.get("id", &"") == item.get("id", &"") else -1
 	_item = item
 	_refresh()
+	if before >= 0 and before != int(item.get("count", 0)) and _count.visible:
+		_pop_count()
 
 
 func get_item() -> Dictionary:
@@ -115,18 +127,41 @@ func set_selected(selected: bool) -> void:
 	if selected == _selected:
 		return
 	_selected = selected
-	var target: float = SELECTED_SCALE if selected else 1.0
+	_grow_to(_target_scale())
+	_refresh()
+
+
+func _target_scale() -> float:
+	if _selected:
+		return SELECTED_SCALE
+	return HOVER_SCALE if is_hovered() and not is_empty() else 1.0
+
+
+## Grows the glass figure to [param target] with a soft overshoot.
+func _grow_to(target: float) -> void:
 	if _grow_tween != null:
 		_grow_tween.kill()
 		_grow_tween = null
 	if not is_inside_tree() or _preview.reduce_motion:
 		_grow = target
 	else:
-		_grow_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_grow_tween = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_grow_tween.tween_method(func(v: float) -> void:
 			_grow = v
 			_layout(), _grow, target, GROW_TIME)
+
+
+func _on_hover_changed() -> void:
+	_grow_to(_target_scale())
 	_refresh()
+
+
+func _pop_count() -> void:
+	if _preview.reduce_motion or not is_inside_tree():
+		return
+	_count.pivot_offset = _count.size * 0.5
+	_count.scale = Vector2.ONE * COUNT_POP_FROM
+	_count.create_tween().tween_property(_count, "scale", Vector2.ONE, COUNT_POP_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func is_selected() -> bool:
@@ -217,7 +252,7 @@ func _layout() -> void:
 	_shape.size = Vector2.ONE * side
 	_shape.position = (size - _shape.size) * 0.5
 	_shape.pivot_offset = _shape.size * 0.5
-	_shape.scale = Vector2.ONE * _grow
+	_shape.scale = Vector2.ONE * _grow * _pop_factor
 	var content: Rect2 = _shape.get_content_rect()
 	for node: Control in [_preview, _icon, _letter]:
 		node.position = content.position
@@ -225,7 +260,7 @@ func _layout() -> void:
 	var count_size: Vector2 = _count.get_combined_minimum_size()
 	count_size.x = maxf(count_size.x, count_size.y)
 	_count.size = count_size
-	var edge: Vector2 = size * 0.5 + COUNT_DIRECTION.normalized() * side * 0.5 * BADGE_RADIUS * _grow
+	var edge: Vector2 = size * 0.5 + COUNT_DIRECTION.normalized() * side * 0.5 * BADGE_RADIUS * _grow * _pop_factor
 	_count.position = (edge - count_size * 0.5).round()
 
 
@@ -242,3 +277,30 @@ func _make_badge() -> StyleBoxFlat:
 	badge.content_margin_bottom = 1
 	badge.anti_aliasing = true
 	return badge
+
+
+## Pops the figure in from [param from] after [param delay] with a soft overshoot;
+## [param fade] also fades the slot in. Skipped with reduce motion.
+func pop_in(from: float, time: float, delay: float = 0.0, fade: bool = false) -> void:
+	if _pop_tween != null:
+		_pop_tween.kill()
+	if _preview.reduce_motion or not is_inside_tree():
+		_pop_factor = 1.0
+		modulate.a = 1.0
+		_layout()
+		return
+	_pop_factor = from
+	_layout()
+	if fade:
+		modulate.a = 0.0
+	_pop_tween = create_tween().set_parallel()
+	_pop_tween.tween_method(func(v: float) -> void:
+		_pop_factor = v
+		_layout(), from, 1.0, time).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if fade:
+		_pop_tween.tween_property(self, "modulate:a", 1.0, time * 0.6).from(0.0).set_delay(delay)
+
+
+## True while the entrance pop plays (tests).
+func is_popping() -> bool:
+	return _pop_tween != null and _pop_tween.is_running()

@@ -169,7 +169,7 @@ func _test_pause() -> void:
 	_check(quit_button.has_method(&"is_hot") and quit_button.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "pause buttons are juicy and use the pointer cursor")
 	quit_button.grab_focus()
 	await create_timer(0.3).timeout
-	_check(quit_button.is_hot() and quit_button.scale.is_equal_approx(Vector2.ONE), "a focused button is highlighted without growing")
+	_check(quit_button.is_hot() and is_equal_approx(quit_button.scale.x, quit_button.hot_scale), "a focused button is highlighted and lifts")
 	var options_button: Button = pause.get_node("%OptionsButton")
 	options_button.mouse_entered.emit()
 	_check(options_button.has_focus() and options_button.is_hot() and not quit_button.is_hot(), "hovering a button steals the selection (focus) from the keyboard one")

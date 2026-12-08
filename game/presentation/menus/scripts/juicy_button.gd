@@ -4,19 +4,27 @@ extends Button
 ## again (for example coming back from a submenu). Mouse and keyboard share ONE
 ## selection: hovering a button gives it the focus, and moving the focus with the
 ## keyboard un-highlights the button under the mouse. The selected button shows
-## the lighter "hover" fill and a thin light ring (menu_style.gd), without growing.
+## the lighter "hover" fill and the thin light ring (menu_style.gd) and lifts to
+## HOT_SCALE with a soft overshoot (team, 7/12: animated glass buttons); the release
+## springs back with a short flash of light. reduce_motion keeps scale 1 and no flash.
 
 const SHINE_SHADER: Shader = preload("res://game/presentation/menus/assets/shaders/button_shine.gdshader")
 const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
 
 ## Scale while pressed. # PROVISIONAL (R5: menu feel)
 @export var press_scale: float = 0.94
+## Scale of the selected (hovered or focused) button. # PROVISIONAL (R5: menu feel)
+@export var hot_scale: float = 1.05
+
+const FLASH := 1.3
+const FLASH_TIME := 0.28
 ## Turns off the squash and the light sweep.
 @export var reduce_motion: bool = false
 ## Navigation and secondary actions use the menu's purple palette.
 @export var secondary: bool = false
 
 var _scale_tween: Tween
+var _flash_tween: Tween
 var _shine_tween: Tween
 var _shine: ColorRect
 var _hot: bool = false
@@ -47,7 +55,7 @@ func _ready() -> void:
 	focus_entered.connect(_set_hot.bind(true))
 	focus_exited.connect(_set_hot.bind(false))
 	button_down.connect(_on_button_down)
-	button_up.connect(func() -> void: _scale_to(1.0, 0.18))
+	button_up.connect(_on_button_up)
 	_on_resized()
 
 
@@ -71,10 +79,22 @@ func _on_button_down() -> void:
 	_sweep()
 
 
+func _on_button_up() -> void:
+	_scale_to(hot_scale if _hot else 1.0, 0.32, Tween.TRANS_ELASTIC)
+	if reduce_motion or not is_inside_tree():
+		return
+	if _flash_tween != null:
+		_flash_tween.kill()
+	self_modulate = Color(FLASH, FLASH, FLASH)
+	_flash_tween = create_tween()
+	_flash_tween.tween_property(self, "self_modulate", Color.WHITE, FLASH_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func _set_hot(hot: bool) -> void:
 	if hot == _hot:
 		return
 	_hot = hot
+	_scale_to(hot_scale if hot else 1.0, 0.16)
 	# The selected button uses the lighter "hover" color; the rest look normal.
 	add_theme_stylebox_override(&"normal", _selected_box if hot else _normal_box)
 	add_theme_stylebox_override(&"hover", _selected_box if hot else _normal_box)
@@ -83,14 +103,14 @@ func _set_hot(hot: bool) -> void:
 		_stop_sweep()  # a sweep left over from the press that opened a submenu
 
 
-func _scale_to(target: float, duration: float) -> void:
+func _scale_to(target: float, duration: float, trans: Tween.TransitionType = Tween.TRANS_BACK) -> void:
 	if _scale_tween != null:
 		_scale_tween.kill()
 	if reduce_motion or not is_inside_tree():
 		scale = Vector2.ONE
 		return
 	_scale_tween = create_tween()
-	_scale_tween.tween_property(self, "scale", Vector2(target, target), duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_scale_tween.tween_property(self, "scale", Vector2(target, target), duration).set_trans(trans).set_ease(Tween.EASE_OUT)
 
 
 func _sweep() -> void:

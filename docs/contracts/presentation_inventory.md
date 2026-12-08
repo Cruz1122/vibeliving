@@ -78,6 +78,7 @@ inventory.close_requested.connect(func() -> void: inventory.visible = false)
 
 | Date | Change | PR / branch | Sign-off |
 |---|---|---|---|
+| 2026-12-07 | Motion: the opening pops the panel, then the slots and the hotbar one after another; selecting pops the big glass and fades the texts in; glass buttons lift, flash and sweep light on hover; a hotbar slot that receives an item and a changing count pop. `set_reduce_motion` stops all of it. Test helpers `is_opening`, `pop_in`/`is_popping`, `is_sweeping`. | feat/playtest-as-main | Pending R4 |
 | 2026-12-07 | In-game integration: R1's session uses this screen instead of the furniture list; `set_hotbar_size` and `show_status`. One entry per product: `count` is the units in the inventory, `placed` that some unit is out; Colocar no longer requires `not placed`. Glass look: hexagon slots, heptagon details, symmetric glass buttons, shape-following focus rings; no drag hint. | feat/playtest-as-main | Pending R4 |
 | 2026-12-12 | Hotbar in the new HUD quick access format (figures by distance, item tint, slow turn, keycaps); keycaps on every key; keys `F` (place) and `G` (store); "Cerrar [I]" becomes "Cerrar" with the I and Esc keycaps; optional item field `color`. | r4/hud2 | Pending R1, R5 |
 | 2026-12-07 | Initial proposal: Minecraft / Roblox style inventory with 3D items and hotbar. | r4/quickbar | Pending R1, R5 |
