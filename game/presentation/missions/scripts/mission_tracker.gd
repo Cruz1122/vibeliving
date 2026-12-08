@@ -57,8 +57,11 @@ func bind(manager: MissionManager) -> void:
 	if _manager != null:
 		_disconnect_manager()
 	_manager = manager
-	# The playground may bind during its own _ready, before this child is ready.
-	call_deferred(&"_connect_manager")
+	# A caller may bind during its own _ready, before this child is ready.
+	if is_node_ready():
+		_connect_manager()
+	else:
+		call_deferred(&"_connect_manager")
 
 
 func set_model_library(library: Dictionary) -> void:
