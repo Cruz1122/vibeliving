@@ -48,7 +48,7 @@ Methods may be called before the node is in the tree; the state is shown on `_re
 
 ## Input and navigation
 
-- Keys `Tab`, right click, `G`, `1`-`4` and `ui_cancel` are read in `_unhandled_input` only while the screen is visible. R1 should call `Hud.set_quick_access_input_enabled(false)` while it is open, so the HUD does not also change its slot. `# PROVISIONAL (R1: input actions)`.
+- Keys `Tab` (`inventory`), `interact` (right click), `inventory_store` (`G`), `quick_1`-`quick_4` and `ui_cancel` are read in `_input` only while the screen is visible. R1 should call `Hud.set_quick_access_input_enabled(false)` while it is open, so the HUD does not also change its slot.
 - Keyboard and gamepad move the focus through the grid with the `ui_*` actions; focus selects. The selected item's slot takes the focus when the screen is shown. Every button uses the theme's single 2 px focus ring (`focus_ring.gd`).
 
 ## Look and performance

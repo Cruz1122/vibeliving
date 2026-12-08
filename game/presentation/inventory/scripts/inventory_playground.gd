@@ -46,8 +46,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.keycode == KEY_TAB and not _inventory.visible:
+	if event.is_action_pressed(&"inventory") and not _inventory.visible:
 		_inventory.visible = true
 		_say("Inventario abierto")
 		get_viewport().set_input_as_handled()

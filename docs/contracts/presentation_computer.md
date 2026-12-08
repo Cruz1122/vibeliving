@@ -29,7 +29,7 @@ The vibecoding screen **displays** the dashboard the player is building ("Torre 
 | Root node type | `Control`, full rect. The monitor inside keeps a logical size of **1600 × 1000 px** (16:10), centered over a dimmed backdrop. `# PROVISIONAL (R5: screen size)` |
 | Placement | 2D overlay shown by R1 while the player uses the station. In a 1600 × 1000 `SubViewport` the monitor fills it (#20). |
 | Dependencies required to open | None. Opens standalone with tool level `0`, no contract, no zone and no session. |
-| Player input | **Enter** (main or numpad, without Alt/Ctrl/Meta) is the attempt. **Right click** (`interact`) or **Escape** asks to leave. `# PROVISIONAL (R5: leave key, OQ-16)` |
+| Player input | **Enter** (main or numpad, without Alt/Ctrl/Meta) is the attempt (`attempt` action). **Right click** (`interact`) or **Escape** asks to leave. `# PROVISIONAL (R5: leave key, OQ-16)` |
 
 ### Tool levels (canonical)
 

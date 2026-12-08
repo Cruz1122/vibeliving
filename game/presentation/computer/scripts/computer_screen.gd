@@ -417,12 +417,12 @@ func _attempt() -> void:
 
 
 ## Enter is the only input of the minigame (VIB-003), so "ui_accept" and "ui_confirm"
-## do not work here: they also accept Space.
+## do not work here: they also accept Space. The dedicated `attempt` action is Enter only.
 func _is_enter(event: InputEvent) -> bool:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.alt_pressed or key.ctrl_pressed or key.meta_pressed:
+	if key != null and (key.ctrl_pressed or key.alt_pressed or key.meta_pressed):
 		return false
-	return key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER
+	return event.is_action_pressed(&"attempt")
 
 
 ## Right click (interact) or Escape. The left click stays free for the interface.

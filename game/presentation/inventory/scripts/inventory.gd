@@ -35,10 +35,7 @@ const ItemTint = preload("res://game/presentation/hud/scripts/hud_item_tint.gd")
 
 ## Default hotbar length; set_hotbar_size changes it before the screen enters the tree.
 const HOTBAR_SIZE: int = 4
-## Keys of the actions (shown as keycaps).
-const PLACE_BUTTON: MouseButton = MOUSE_BUTTON_RIGHT
-const STORE_KEY: Key = KEY_G
-const CLOSE_KEY: Key = KEY_TAB
+const QUICK_ACTIONS: Array[StringName] = [&"quick_1", &"quick_2", &"quick_3", &"quick_4"]
 const COLUMNS: int = 6
 ## Rows always shown; more items add rows and the grid scrolls.
 const MIN_ROWS: int = 4
@@ -127,7 +124,7 @@ func _ready() -> void:
 	_build()
 	KeyCap.attach(_close_button, ["Tab", "Esc"])
 	KeyCap.attach(_place_button, ["Clic derecho"])
-	KeyCap.attach(_store_button, [OS.get_keycode_string(STORE_KEY)])
+	KeyCap.attach(_store_button, ["G"])
 	_rebuild_grid()
 	_refresh_hotbar()
 	_refresh_details()
@@ -290,7 +287,7 @@ func get_tip_text() -> String:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == PLACE_BUTTON:
+	if event.is_action_pressed(&"interact") and not event.is_echo():
 		# A hotbar slot keeps its own right click (clear the slot).
 		if _over_hotbar_slot():
 			return
@@ -298,25 +295,20 @@ func _input(event: InputEvent) -> void:
 			place_requested.emit(_selected)
 		get_viewport().set_input_as_handled()
 		return
-	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo:
-		var code: Key = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
-		if code == CLOSE_KEY or (InputMap.has_action(&"inventory") and event.is_action_pressed(&"inventory")):
-			close_requested.emit()
-			get_viewport().set_input_as_handled()
-			return
-		if code == STORE_KEY:
-			if is_store_enabled():
-				store_requested.emit(_selected)
-			get_viewport().set_input_as_handled()
-			return
-		if code >= KEY_1 and code < KEY_1 + _hotbar_size:
-			_assign(code - KEY_1, _selected)
-			get_viewport().set_input_as_handled()
-			return
-	if event.is_action_pressed(&"ui_cancel"):
+	if event.is_action_pressed(&"inventory") or event.is_action_pressed(&"ui_cancel"):
 		close_requested.emit()
 		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"inventory_store") and not event.is_echo():
+		if is_store_enabled():
+			store_requested.emit(_selected)
+		get_viewport().set_input_as_handled()
+		return
+	for i in _hotbar_size:
+		if event.is_action_pressed(QUICK_ACTIONS[i]):
+			_assign(i, _selected)
+			get_viewport().set_input_as_handled()
+			return
 
 
 ## Whether the pointer is over a hotbar slot (it owns right click to clear).

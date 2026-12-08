@@ -361,10 +361,10 @@ func _process(delta: float) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if not _active:
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+	if event.is_action_pressed(&"quick_wheel_down"):
 		next_clip()
 		accept_event()
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP and is_instance_valid(_video):
+	elif event.is_action_pressed(&"quick_wheel_up") and is_instance_valid(_video):
 		previous_clip()
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:

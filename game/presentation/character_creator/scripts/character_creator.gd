@@ -488,14 +488,12 @@ func _on_name_gui_input(event: InputEvent) -> void:
 
 
 func _on_color_row_gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			step_hair_color(-1)
-			_hair_color_row.accept_event()
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			step_hair_color(1)
-			_hair_color_row.accept_event()
+	if event.is_action_pressed(&"quick_wheel_up"):
+		step_hair_color(-1)
+		_hair_color_row.accept_event()
+	elif event.is_action_pressed(&"quick_wheel_down"):
+		step_hair_color(1)
+		_hair_color_row.accept_event()
 
 
 func _on_name_changed(new_text: String) -> void:

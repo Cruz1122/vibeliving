@@ -565,17 +565,12 @@ func _input(event: InputEvent) -> void:
 		_on_quick_slot(&"")
 		get_viewport().set_input_as_handled()
 		return
-	if _view == View.WORLD and (event.is_action_pressed(&"quick_next") or event.is_action_pressed(&"quick_prev")) and not event.is_echo():
-		_step_quick_slot(1 if event.is_action_pressed(&"quick_next") else -1)
-		get_viewport().set_input_as_handled()
-		return
 	if _handle_item_wheel_input(event):
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+	if event.is_action_pressed(&"quick_wheel_up") or event.is_action_pressed(&"quick_wheel_down"):
 		if _view == View.PHONE and _phone.get_current_app() == &"scrolltok":
-			if event.pressed:
-				_phone.scroll_feed(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
+			_phone.scroll_feed(event.is_action_pressed(&"quick_wheel_down"))
 			get_viewport().set_input_as_handled()
 			return
 		if _view == View.WASTE_STATION:
@@ -2245,14 +2240,6 @@ func _current_vaper_tier() -> int:
 	return _vaper_tier if tiers.has(_vaper_tier) else tiers.back()
 
 
-## L1/R1 on a gamepad: the previous or next quick slot, wrapping around.
-func _step_quick_slot(step: int) -> void:
-	var ids: Array[StringName] = hud.get_quick_slot_ids()
-	var current := ids.find(hud.get_selected_quick_slot())
-	var next := (0 if step > 0 else ids.size() - 1) if current < 0 else posmod(current + step, ids.size())
-	_on_quick_slot(ids[next])
-
-
 # --- Item wheel (user, 7/12) ------------------------------------------------------
 # A tap on a slot key takes out the variant chosen last; holding it (or holding the
 # pad's quick_variant button on the selected slot) opens a ring with every variant
@@ -2260,8 +2247,9 @@ func _step_quick_slot(step: int) -> void:
 
 const WHEEL_HOLD_SECONDS := 0.3
 const WHEEL_SLOTS: Array[StringName] = [&"phone", &"vaper"]
+const QUICK_ACTIONS: Array[StringName] = [&"quick_1", &"quick_2", &"quick_3", &"quick_4"]
 var _hold_slot: StringName = &""
-var _hold_key: Key = KEY_NONE
+var _hold_action: StringName = &""
 var _hold_time := 0.0
 var _wheel_slot: StringName = &""
 var _wheel_pointer := Vector2.ZERO
@@ -2276,38 +2264,33 @@ func _handle_item_wheel_input(event: InputEvent) -> bool:
 			_wheel_pointer = (_wheel_pointer + (event as InputEventMouseMotion).screen_relative / 120.0).limit_length(1.0)
 			hud.point_item_wheel(_wheel_pointer)
 			return true
-		var released: bool = (event is InputEventKey and not event.pressed and _key_of(event) == _hold_key) 			or (_hold_key == KEY_NONE and event.is_action_released(&"quick_variant"))
+		var released: bool = (_hold_action != &"" and event.is_action_released(_hold_action)) \
+			or (_hold_action == &"" and event.is_action_released(&"quick_variant"))
 		if released:
 			_close_item_wheel()
 			return true
 		return event is InputEventJoypadMotion or event is InputEventMouseButton
-	if event is InputEventKey and not event.echo:
-		var key := _key_of(event)
-		var index := key - KEY_1
-		var ids: Array[StringName] = hud.get_quick_slot_ids()
-		if index >= 0 and index < ids.size():
-			if event.pressed:
-				_hold_slot = ids[index]
-				_hold_key = key
+	var ids: Array[StringName] = hud.get_quick_slot_ids()
+	for i in QUICK_ACTIONS.size():
+		if event.is_action(QUICK_ACTIONS[i]):
+			if event.is_action_pressed(QUICK_ACTIONS[i]) and i < ids.size():
+				_hold_slot = ids[i]
+				_hold_action = QUICK_ACTIONS[i]
 				_hold_time = 0.0
-			elif not event.pressed and key == _hold_key:
+			elif event.is_action_released(QUICK_ACTIONS[i]) and _hold_action == QUICK_ACTIONS[i]:
 				_hold_slot = &""
-		return false
+			return false
 	if event.is_action_pressed(&"quick_variant") and not event.is_echo():
 		var selected: StringName = hud.get_selected_quick_slot()
 		if _slot_kind(selected) in WHEEL_SLOTS:
 			_hold_slot = selected
-			_hold_key = KEY_NONE
+			_hold_action = &""
 			_hold_time = WHEEL_HOLD_SECONDS  # the pad button is only for the wheel
 		return true
 	if event.is_action_released(&"quick_variant"):
 		_hold_slot = &""
 		return true
 	return false
-
-
-static func _key_of(event: InputEventKey) -> Key:
-	return event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 
 
 func _process_item_wheel(delta: float) -> void:
@@ -2326,6 +2309,7 @@ func _process_item_wheel(delta: float) -> void:
 	var options := _wheel_options(_hold_slot)
 	if options.size() < 2:
 		_hold_slot = &""
+		_hold_action = &""
 		return
 	_wheel_slot = _hold_slot
 	_wheel_pointer = Vector2.ZERO
@@ -2338,6 +2322,7 @@ func _close_item_wheel() -> void:
 	var slot := _wheel_slot
 	_wheel_slot = &""
 	_hold_slot = &""
+	_hold_action = &""
 	_player.set_input_enabled(_view == View.WORLD)
 	if chosen.is_empty():
 		return

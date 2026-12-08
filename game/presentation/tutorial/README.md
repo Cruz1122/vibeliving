@@ -2,7 +2,7 @@
 
 Ayudas tipo Driver.js (TUT-001): resaltan uno o varios elementos, muestran una instrucción corta y esperan. Se cierran con **F1** o con el botón «Entendido» y **no bloquean el juego** (no pausan, no capturan el ratón ni las teclas del juego). Contrato: [`docs/contracts/presentation_tutorial.md`](../../../docs/contracts/presentation_tutorial.md).
 
-La tecla era **Tab** (R5), pero R1 asignó Tab al inventario y `SessionFlow._input` la recibe antes que la ayuda: con una ayuda visible, Tab abría el inventario. La tecla de cierre no puede pertenecer a ninguna acción del proyecto (lo comprueba una prueba); las letras son de El Aserrador y de los campos de LinkedOut, y Enter es del vibecoding. `# PROVISIONAL (R5)`.
+La tecla era **Tab** (R5), pero R1 asignó Tab al inventario y `SessionFlow._input` la recibe antes que la ayuda: con una ayuda visible, Tab abría el inventario. Ahora tiene su propia acción `help_dismiss` (F1). Las letras son de El Aserrador y de los campos de LinkedOut, y Enter es del vibecoding. `# PROVISIONAL (R5)`.
 
 Sin `targets`, la tarjeta deja libre la franja `avoid_band` (72 %–94 % del alto: el panel de tiempo del vibecoding con «Zona de acierto», Avance y Calidad, y el acceso rápido del HUD) y se coloca justo encima. Es solo un valor por defecto seguro: lo correcto sigue siendo que R1 pase `targets` (o `set_help_targets`) para ponerla junto a lo que explica.
 
