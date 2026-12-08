@@ -15,13 +15,13 @@ signal clear_requested
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
-const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const ItemPreview = preload("res://game/presentation/inventory/scripts/item_preview.gd")
 const InventorySlot = preload("res://game/presentation/inventory/scripts/inventory_slot.gd")
 const ItemTint = preload("res://game/presentation/hud/scripts/hud_item_tint.gd")
 const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
+const ShapeRing = preload("res://game/presentation/inventory/scripts/inventory_shape_ring.gd")
 
 const SIZE := Vector2(124, 146)
 const SHAPE_SIDE: float = 88.0
@@ -37,6 +37,7 @@ var _item: Dictionary = {}
 var _drop_hover: bool = false
 var _marked: bool = false
 var _shape: QuickShape
+var _ring: Control
 var _preview: ItemPreview
 var _icon: Control
 var _key: Control
@@ -67,6 +68,8 @@ func _init() -> void:
 	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_name.clip_text = true
+	_name.add_theme_color_override(&"font_outline_color", Palette.TRACK)
+	_name.add_theme_constant_override(&"outline_size", 6)
 	_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name)
 	_key = KeyCap.make("1", 16)
@@ -74,7 +77,11 @@ func _init() -> void:
 	add_child(_key)
 	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled", &"hover_pressed"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	add_theme_stylebox_override(&"focus", FocusRing.ring(UiTokens.RADIUS_M))
+	# The focus ring follows the glass figure (inventory_shape_ring.gd).
+	add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
+	_ring = ShapeRing.new()
+	_ring.outline = func() -> PackedVector2Array: return _shape.get_transform() * _shape.get_outline()
+	add_child(_ring)
 	mouse_entered.connect(_refresh)
 	mouse_exited.connect(_refresh)
 	resized.connect(_layout)
@@ -147,6 +154,11 @@ func get_shape_scale() -> float:
 ## The keycap of the slot's key (tests).
 func get_key_cap() -> Control:
 	return _key
+
+
+## The focus ring drawn along the figure (tests).
+func get_focus_ring() -> Control:
+	return _ring
 
 
 func get_preview() -> ItemPreview:

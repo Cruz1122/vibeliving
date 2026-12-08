@@ -1452,6 +1452,13 @@ func can_furnish(product: StringName) -> bool:
 	return FURNITURE.has(product) or product == &"decoracion_escultura"
 
 
+## The model scene of a furnishable product, for inventory previews; null when it has none.
+func furniture_model(product: StringName) -> PackedScene:
+	if not FURNITURE.has(product):
+		return null
+	return load(ASSETS + String(FURNITURE[product][0]) + ".glb") as PackedScene
+
+
 func make_furniture(parent: Node3D, product: StringName, at: Vector3, preview := false) -> Node3D:
 	if product == &"decoracion_escultura":
 		var sample := Node3D.new()

@@ -70,7 +70,7 @@ func _send_items() -> void:
 			"id": row[0],
 			"display_name": row[1],
 			"description": row[2],
-			"count": row[3],
+			"count": row[3] - (1 if placed.has(row[0]) else 0),
 			"placeable": row[4],
 			"placed": placed.has(row[0]),
 			"model": _model(row[5], row[0]),

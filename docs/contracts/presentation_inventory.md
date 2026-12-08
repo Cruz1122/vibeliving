@@ -2,7 +2,7 @@
 
 - Status: **proposed**
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/inventory/`**
-- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (the in-game inventory, today a local list in R1's work). State sources, always through R1: R2 (`@joseDanielRestrepoOrozco`) inventory and counts; R3 (`@juanDiegoR63`) item models.**
+- Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (the in-game inventory, `game/app/session/session_flow.gd`). State sources, always through R1: R2 (`@joseDanielRestrepoOrozco`) inventory and counts; R3 (`@juanDiegoR63`) item models.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`); functional validation R5 (`@altamayo02`)**
 - Design reference: **request of the user of 7/12 (inventory in the style of Minecraft / Roblox, owned items in 3D); the quick access of `presentation_hud.md` (#136, OQ-44)**
 
@@ -27,7 +27,9 @@ Methods may be called before the node is in the tree; the state is shown on `_re
 | Method | Caller | Effect |
 |---|---|---|
 | `set_items(items: Array) -> void` | R1, from the inventory state | Items in display order. Each `Dictionary`: `id: StringName` (required), `display_name: String`, `description: String`, `count: int`, `placeable: bool`, `placed: bool` (the item is out in the world), `model: Resource` (a `Mesh` or a `PackedScene` whose root is a `Node3D`, or `null`), `icon_kind: int` (a `hud_icon.gd` `Kind`, or `-1`: the first letter of the name is drawn), `color: Color` (optional: tints its hotbar glass; by default from the model or icon). Entries without id, repeated ids or non-dictionaries are skipped with a warning; an invalid model falls back to the icon. More than 24 items add whole rows and the grid scrolls. The selection is kept while its item is there, otherwise it moves to the first item. |
-| `set_hotbar(ids: Array) -> void` | R1 | Item ids of the five hotbar slots in key order; `&""` or a missing entry is an empty slot ("Vacío"). Ids not among the items show as empty. |
+| `set_hotbar_size(count: int) -> void` | R1, before `add_child` | Number of hotbar slots (1-9, default 5), so the hotbar mirrors the HUD quick access (the game has 4). Ignored with a warning once the screen is in the tree. Keys `1`-`count` assign. |
+| `show_status(text: String) -> void` | R1 | Writes a short message in the details description (for example why an item could not be stored) until the next refresh. |
+| `set_hotbar(ids: Array) -> void` | R1 | Item ids of the hotbar slots in key order; `&""` or a missing entry is an empty slot ("Vacío"). Ids not among the items show as empty. |
 | `select_item(item_id: StringName) -> void` | R1 (optional), tests | Selects an item, `&""` none. Unknown ids are ignored with a warning. |
 | `set_reduce_motion(on: bool) -> void` | R1, from the options | Stops the turning models. |
 | `get_selected_item()`, `get_item_ids()`, `get_hotbar()` | Tests, R1 diagnostics | Current state. |
@@ -76,5 +78,6 @@ inventory.close_requested.connect(func() -> void: inventory.visible = false)
 
 | Date | Change | PR / branch | Sign-off |
 |---|---|---|---|
+| 2026-12-07 | In-game integration: R1's session uses this screen instead of the furniture list; `set_hotbar_size` and `show_status`. Placed furniture units are separate entries with id `placed:<unit>`. | feat/playtest-as-main | Pending R4 |
 | 2026-12-12 | Hotbar in the new HUD quick access format (figures by distance, item tint, slow turn, keycaps); keycaps on every key; keys `F` (place) and `G` (store); "Cerrar [I]" becomes "Cerrar" with the I and Esc keycaps; optional item field `color`. | r4/hud2 | Pending R1, R5 |
 | 2026-12-07 | Initial proposal: Minecraft / Roblox style inventory with 3D items and hotbar. | r4/quickbar | Pending R1, R5 |

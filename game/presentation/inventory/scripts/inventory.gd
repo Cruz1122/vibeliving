@@ -30,7 +30,10 @@ const ItemPreview = preload("res://game/presentation/inventory/scripts/item_prev
 const InventorySlot = preload("res://game/presentation/inventory/scripts/inventory_slot.gd")
 const HotbarSlot = preload("res://game/presentation/inventory/scripts/inventory_hotbar_slot.gd")
 const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
+const GlassButton = preload("res://game/presentation/inventory/scripts/inventory_glass_button.gd")
+const ItemTint = preload("res://game/presentation/hud/scripts/hud_item_tint.gd")
 
+## Default hotbar length; set_hotbar_size changes it before the screen enters the tree.
 const HOTBAR_SIZE: int = 5
 ## Keys of the actions (shown as keycaps).
 const PLACE_KEY: Key = KEY_F
@@ -41,23 +44,31 @@ const COLUMNS: int = 6
 const MIN_ROWS: int = 4
 const GAP: int = 10
 const DETAILS_WIDTH: float = 440.0
-const BIG_PREVIEW: float = 160.0
+## The big model sits in a glass heptagon (not a box) that is this much larger.
+const BIG_SHAPE: float = 220.0
+const BIG_SHAPE_KIND: int = QuickShape.Kind.HEPTAGON
+## Each action has its own glass figure and tint.
+const STORE_TINT := Palette.SLEEP
 ## The description keeps three lines of room, so the screen never changes size.
 const DESCRIPTION_LINES: int = 3
 const DESCRIPTION_LINE_HEIGHT: float = 30.0
+## Glass look (HUD quick access and balance): a light dim, translucent plates.
+const DIM_ALPHA: float = 0.35
+const PANEL_ALPHA: float = 0.8
+const RIM_ALPHA: float = 0.35
+const OUTLINE_SIZE: int = 6
 const TITLE: String = "Inventario"
 const CLOSE_TEXT: String = "Cerrar"
 const PLACE_TEXT: String = "Colocar en el mundo"
 const STORE_TEXT: String = "Guardar en inventario"
 const HOTBAR_TITLE: String = "Acceso rápido"
-const HOTBAR_HINT: String = "Arrastra un objeto aquí, o elígelo y pulsa"
-const HOTBAR_HINT_TAIL: String = "· Clic derecho vacía la ranura."
 const EMPTY_NAME: String = "Ranura vacía"
 const EMPTY_DESCRIPTION: String = "Elige un objeto para ver sus detalles."
 const NO_ITEMS: String = "No tienes objetos."
 const NONE: StringName = &""
 
 var _items: Array[Dictionary] = []
+var _hotbar_size: int = HOTBAR_SIZE
 var _hotbar_ids: Array[StringName] = []
 var _selected: StringName = NONE
 var _hovered: InventorySlot = null
@@ -68,6 +79,7 @@ var _scroll: ScrollContainer
 var _slots: Array[InventorySlot] = []
 var _hotbar: Array[HotbarSlot] = []
 var _big_preview: ItemPreview
+var _big_shape: QuickShape
 var _detail_name: Label
 var _detail_count: Label
 var _detail_description: Label
@@ -81,8 +93,8 @@ var _tip_label: Label
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	for i in HOTBAR_SIZE:
-		_hotbar_ids.append(NONE)
+	_hotbar_ids.resize(_hotbar_size)
+	_hotbar_ids.fill(NONE)
 
 
 func _ready() -> void:
@@ -130,10 +142,28 @@ func set_items(items: Array) -> void:
 		_refresh_details()
 
 
-## Item ids on the five hotbar slots, in key order; &"" (or a missing entry) is an empty
+## Number of hotbar slots, mirroring the HUD quick access (1-9). Only before the screen
+## enters the tree: the hotbar is built on _ready.
+func set_hotbar_size(count: int) -> void:
+	if is_node_ready():
+		push_warning("Inventory.set_hotbar_size: the hotbar is already built; ignored.")
+		return
+	_hotbar_size = clampi(count, 1, 9)
+	_hotbar_ids.resize(_hotbar_size)
+	_hotbar_ids.fill(NONE)
+
+
+## Shows [param text] in the details pane until the next refresh (for example, why an
+## item could not be stored).
+func show_status(text: String) -> void:
+	if is_node_ready():
+		_detail_description.text = text
+
+
+## Item ids on the hotbar slots, in key order; &"" (or a missing entry) is an empty
 ## slot. Ids that are not among the items show as empty.
 func set_hotbar(ids: Array) -> void:
-	for i in HOTBAR_SIZE:
+	for i in _hotbar_size:
 		_hotbar_ids[i] = StringName(ids[i]) if i < ids.size() and ids[i] != null else NONE
 	if is_node_ready():
 		_refresh_hotbar()
@@ -170,6 +200,7 @@ func set_reduce_motion(on: bool) -> void:
 	if not is_node_ready():
 		return
 	_big_preview.reduce_motion = on
+	_big_shape.reduce_motion = on
 	for slot in _slots:
 		slot.set_reduce_motion(on)
 	for slot in _hotbar:
@@ -240,7 +271,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				store_requested.emit(_selected)
 			get_viewport().set_input_as_handled()
 			return
-		if key.keycode >= KEY_1 and key.keycode < KEY_1 + HOTBAR_SIZE:
+		if key.keycode >= KEY_1 and key.keycode < KEY_1 + _hotbar_size:
 			_assign(key.keycode - KEY_1, _selected)
 			get_viewport().set_input_as_handled()
 			return
@@ -254,7 +285,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _build() -> void:
 	var dim := ColorRect.new()
 	dim.name = "Dim"
-	dim.color = Color(Palette.OUTLINE, 0.6)
+	dim.color = Color(Palette.OUTLINE, DIM_ALPHA)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
@@ -265,7 +296,7 @@ func _build() -> void:
 	add_child(center)
 	var panel := PanelContainer.new()
 	panel.name = "Panel"
-	panel.add_theme_stylebox_override(&"panel", UiTokens.panel_style(UiTokens.SPACE_6, true))
+	panel.add_theme_stylebox_override(&"panel", _glass_style(Palette.PANEL, PANEL_ALPHA, UiTokens.SPACE_6))
 	center.add_child(panel)
 	var layout := VBoxContainer.new()
 	layout.name = "Layout"
@@ -280,8 +311,9 @@ func _build() -> void:
 	title.text = TITLE
 	title.theme_type_variation = &"TitleLabel"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_outline(title)
 	header.add_child(title)
-	_close_button = _quiet_button("CloseButton", CLOSE_TEXT)
+	_close_button = _glass_button("CloseButton", CLOSE_TEXT, GlassButton.Figure.CAPSULE, QuickShape.NEUTRAL)
 	_close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_close_button.pressed.connect(close_requested.emit)
 	header.add_child(_close_button)
@@ -321,26 +353,14 @@ func _build() -> void:
 	hotbar_title.name = "HotbarTitle"
 	hotbar_title.text = HOTBAR_TITLE
 	hotbar_title.theme_type_variation = &"BoldLabel"
+	_outline(hotbar_title)
 	hotbar_header.add_child(hotbar_title)
-	var hint: HBoxContainer = KeyCap.hint([], HOTBAR_HINT, UiTokens.CAPTION)
-	hint.name = "HotbarHint"
-	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for i in HOTBAR_SIZE:
-		hint.add_child(KeyCap.make(str(i + 1), UiTokens.CAPTION))
-	var tail := Label.new()
-	tail.name = "Tail"
-	tail.text = HOTBAR_HINT_TAIL
-	tail.theme_type_variation = &"MutedLabel"
-	tail.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
-	tail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hint.add_child(tail)
-	hotbar_header.add_child(hint)
 	var hotbar_row := HBoxContainer.new()
 	hotbar_row.name = "Hotbar"
 	hotbar_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	hotbar_row.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
 	layout.add_child(hotbar_row)
-	for i in HOTBAR_SIZE:
+	for i in _hotbar_size:
 		var slot := HotbarSlot.new()
 		slot.name = "HotbarSlot%d" % (i + 1)
 		slot.setup(i, QuickShape.kind_for_distance(-1))
@@ -369,28 +389,39 @@ func _build_details() -> Control:
 	var details := PanelContainer.new()
 	details.name = "Details"
 	details.custom_minimum_size = Vector2(DETAILS_WIDTH, 0.0)
-	var card := UiTokens.box(Palette.TRACK, UiTokens.RADIUS_L, UiTokens.SPACE_5, UiTokens.SPACE_5)
-	card.set_border_width_all(UiTokens.BORDER)
-	card.border_color = Palette.PANEL_BORDER
-	details.add_theme_stylebox_override(&"panel", card)
+	var open := StyleBoxEmpty.new()
+	open.set_content_margin_all(UiTokens.SPACE_3)
+	details.add_theme_stylebox_override(&"panel", open)
 	var list := VBoxContainer.new()
 	list.name = "List"
 	list.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	details.add_child(list)
+	_big_shape = QuickShape.new()
+	_big_shape.name = "BigShape"
+	_big_shape.custom_minimum_size = Vector2.ONE * BIG_SHAPE
+	_big_shape.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_big_shape.border_width = UiTokens.BORDER
+	_big_shape.selected = true
+	_big_shape.set_kind(BIG_SHAPE_KIND, false)
+	_big_shape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_big_shape.resized.connect(_layout_big_preview)
+	list.add_child(_big_shape)
 	_big_preview = ItemPreview.new()
 	_big_preview.name = "BigPreview"
 	_big_preview.resolution = 192
-	_big_preview.custom_minimum_size = Vector2.ONE * BIG_PREVIEW
-	_big_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	list.add_child(_big_preview)
+	_big_shape.add_child(_big_preview)
 	_detail_name = Label.new()
 	_detail_name.name = "Name"
 	_detail_name.theme_type_variation = &"SubtitleLabel"
 	_detail_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_outline(_detail_name)
 	list.add_child(_detail_name)
 	_detail_count = Label.new()
 	_detail_count.name = "Count"
 	_detail_count.theme_type_variation = &"MutedLabel"
+	_detail_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_outline(_detail_count)
 	list.add_child(_detail_count)
 	_detail_description = Label.new()
 	_detail_description.name = "Description"
@@ -401,15 +432,12 @@ func _build_details() -> Control:
 	_detail_description.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_detail_description.custom_minimum_size = Vector2(0.0, DESCRIPTION_LINE_HEIGHT * DESCRIPTION_LINES)
 	list.add_child(_detail_description)
-	_place_button = Button.new()
-	_place_button.name = "PlaceButton"
-	_place_button.text = PLACE_TEXT
-	_place_button.add_theme_font_size_override(&"font_size", UiTokens.BODY)
+	_place_button = _glass_button("PlaceButton", PLACE_TEXT, GlassButton.Figure.CHEVRON, Palette.BUTTON)
 	_place_button.pressed.connect(func() -> void:
 		if _selected != NONE:
 			place_requested.emit(_selected))
 	list.add_child(_place_button)
-	_store_button = _quiet_button("StoreButton", STORE_TEXT)
+	_store_button = _glass_button("StoreButton", STORE_TEXT, GlassButton.Figure.OCTAGON, STORE_TINT)
 	_store_button.pressed.connect(func() -> void:
 		if _selected != NONE:
 			store_requested.emit(_selected))
@@ -417,26 +445,37 @@ func _build_details() -> Control:
 	return details
 
 
-## A secondary button: panel border fill, light hairline on hover, the theme ring on focus.
-func _quiet_button(node_name: String, text: String) -> Button:
-	var button := Button.new()
+## A glass action button (inventory_glass_button.gd) with its own figure and tint.
+func _glass_button(node_name: String, text: String, figure: int, tint: Color) -> Button:
+	var button := GlassButton.new()
 	button.name = node_name
 	button.text = text
-	button.add_theme_font_size_override(&"font_size", UiTokens.BODY)
-	var normal := UiTokens.box(Palette.PANEL_BORDER, UiTokens.BUTTON_RADIUS, UiTokens.BUTTON_PAD_H, UiTokens.BUTTON_PAD_V)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.set_border_width_all(UiTokens.BORDER_THIN)
-	hover.border_color = Palette.TEXT_MUTED
-	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Palette.TRACK
-	var disabled := normal.duplicate() as StyleBoxFlat
-	disabled.bg_color = Color(Palette.PANEL_BORDER, UiTokens.DISABLED_ALPHA)
-	button.add_theme_stylebox_override(&"normal", normal)
-	button.add_theme_stylebox_override(&"hover", hover)
-	button.add_theme_stylebox_override(&"pressed", pressed)
-	button.add_theme_stylebox_override(&"disabled", disabled)
-	button.add_theme_stylebox_override(&"focus", FocusRing.ring(UiTokens.BUTTON_RADIUS))
+	button.figure = figure
+	button.tint = tint
 	return button
+
+
+## Keeps the big model inside the content square of its glass figure.
+func _layout_big_preview() -> void:
+	var content: Rect2 = _big_shape.get_content_rect()
+	_big_preview.position = content.position
+	_big_preview.size = content.size
+
+
+## Translucent glass plate with the faint light rim of the HUD figures, so the world
+## still reads behind the screen.
+func _glass_style(fill: Color, alpha: float, padding: int) -> StyleBoxFlat:
+	var box := UiTokens.box(Color(fill, alpha), UiTokens.RADIUS_L, padding, padding)
+	box.set_border_width_all(UiTokens.BORDER)
+	box.border_color = Color(Palette.TEXT_MUTED, RIM_ALPHA)
+	box.anti_aliasing = true
+	return box
+
+
+## Labels without a plate behind them get the dark outline of the HUD balance.
+func _outline(label: Label) -> void:
+	label.add_theme_color_override(&"font_outline_color", Palette.TRACK)
+	label.add_theme_constant_override(&"outline_size", OUTLINE_SIZE)
 
 
 func _line_style() -> StyleBoxLine:
@@ -484,6 +523,7 @@ func _refresh_details() -> void:
 	var item: Dictionary = _find(_selected)
 	if item.is_empty():
 		_big_preview.set_model(null)
+		_big_shape.tint = QuickShape.NEUTRAL
 		_detail_name.text = EMPTY_NAME if not _items.is_empty() else NO_ITEMS
 		_detail_count.text = ""
 		_detail_description.text = EMPTY_DESCRIPTION if not _items.is_empty() else ""
@@ -492,10 +532,11 @@ func _refresh_details() -> void:
 		return
 	_big_preview.set_model(item.model)
 	_big_preview.reduce_motion = _reduce_motion
+	_big_shape.tint = ItemTint.resolve(item.get("color", Color(0, 0, 0, 0)), item.model, item.get("icon_kind", -1))
 	_detail_name.text = item.display_name
 	_detail_count.text = "Cantidad: ×%d" % item.count if item.count > 0 else ""
 	_detail_description.text = item.description
-	_place_button.disabled = not (item.placeable and not item.placed and item.count > 0)
+	_place_button.disabled = not (item.placeable and item.count > 0)
 	_store_button.disabled = not item.placed
 
 

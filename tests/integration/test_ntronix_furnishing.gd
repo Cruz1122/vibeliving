@@ -124,7 +124,26 @@ func _run() -> void:
 	var monitor := _place(flow, &"monitor", spawn + Vector3(9, 0, 3))
 	_check(not monitor.is_empty(), "a monitor can be placed")
 	_check(flow._tv_surface != tv_panel, "the newly placed monitor takes over the link")
-	flow._store_furniture(monitor["unit"])
+	# The inventory screen (R4's grid inventory) drives the same store, place and
+	# quick-slot intents as the furniture list it replaced.
+	flow._configure_inventory()
+	var inventory: Control = flow._inventory_ui
+	var monitors_in_inventory: int = flow._inventory.available_units(&"monitor").size()
+	inventory.select_item(&"monitor")
+	_check(inventory.get_detail_preview().has_model(), "the monitor shows its 3D model")
+	_check(inventory.is_store_enabled(), "a product with a placed unit can be stored from its one entry")
+	_check(inventory.is_place_enabled() == (monitors_in_inventory > 0),
+		"Colocar follows the units left in the inventory")
+	flow._player.global_position = monitor["model"].global_position + Vector3(0.5, 0, 0)
+	inventory.store_requested.emit(&"monitor")
+	_check(not flow._placed_furniture.has(monitor["unit"]), "Guardar stores the placed monitor closest to the player")
+	_check(inventory.is_place_enabled(), "after storing it, the monitor can be placed again")
+	_check(inventory.get_item_ids().count(&"monitor") == 1, "one grid entry per product")
+	inventory.hotbar_assign_requested.emit(2, &"phone")
+	_check(flow._inventory.quick_items()[2] == &"phone" and flow._inventory.quick_items()[0] == &"",
+		"assigning from the inventory keeps one slot per item")
+	_check(inventory.get_hotbar()[2] == &"phone", "the inventory hotbar follows the assignment")
+	inventory.hotbar_assign_requested.emit(0, &"phone")
 	var restored: MeshInstance3D = flow._tv_surface
 	_check(is_instance_valid(restored) and restored.get_meta(&"default_waste_display", false),
 		"storing the linked monitor restores the authored house TV")

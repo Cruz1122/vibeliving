@@ -30,7 +30,8 @@ const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
 const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scrolltok_feed.gd")
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
-const INVENTORY_UI := preload("res://game/presentation/inventory/furniture_inventory.gd")
+const INVENTORY_UI := preload("res://game/presentation/inventory/inventory.tscn")
+const PRODUCT_MODELS := "res://game/presentation/_models/products/"
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const FURNITURE_PLACEMENT := preload("res://game/world/placement/furniture_placement.gd")
 const HudIcon := preload("res://game/presentation/hud/scripts/hud_icon.gd")
@@ -151,6 +152,7 @@ var _waste_screen: Control
 var _waste_console: WorldInteractable
 var _placing_station: WorldInteractable
 var _inventory_ui: Control
+var _product_descriptions: Dictionary[StringName, String] = {}
 var _furniture_placement: Node3D
 var _furniture_hint: Label
 var _placed_furniture: Dictionary[int, Node3D] = {}
@@ -1239,14 +1241,15 @@ func _mount_furnishing() -> void:
 	_furniture_hint.offset_top += 36
 	_furniture_hint.offset_bottom += 36
 	_furniture_hint.hide()
-	_inventory_ui = INVENTORY_UI.new()
+	_inventory_ui = INVENTORY_UI.instantiate()
 	_inventory_ui.theme = hud.theme
 	_inventory_ui.hide()
+	_inventory_ui.set_hotbar_size(hud.get_quick_slot_ids().size())
 	app.presentation_mount.add_child(_inventory_ui)
-	_inventory_ui.closed.connect(_set_view.bind(View.WORLD))
-	_inventory_ui.quick_item_changed.connect(_assign_quick_item)
+	_inventory_ui.close_requested.connect(_set_view.bind(View.WORLD))
+	_inventory_ui.hotbar_assign_requested.connect(_assign_quick_item)
 	_inventory_ui.place_requested.connect(_start_furnishing)
-	_inventory_ui.store_requested.connect(_store_furniture)
+	_inventory_ui.store_requested.connect(_store_inventory_item)
 	if _world.has_method(&"starting_furniture"):
 		_inventory.furnish_starting_home(_world.starting_furniture())
 	var placements := _inventory.placed_furniture()
@@ -1289,34 +1292,128 @@ func _quick_item_name(product: StringName) -> String:
 
 
 func _configure_inventory() -> void:
-	var entries: Array[Dictionary] = [{"text": "Celular", "product": &"phone", "details": "Se usa desde el acceso rápido o con Tab."}]
-	var choices: Array[Dictionary] = []
+	var items: Array[Dictionary] = [_inventory_entry(&"phone", "Celular",
+		"Se usa desde el acceso rápido o con Tab.", 1, false)]
+	var vapers := 0
+	for tier in range(1, 4):
+		vapers += _inventory.count_owned(StringName("vaper_nivel_%d" % tier))
 	var equipped := _inventory.quick_items()
-	for product in [&"", &"phone", &"vaper"]:
-		choices.append({"text": _quick_item_name(product), "product": product})
-	for product in _inventory.owned_products():
+	if vapers > 0 or &"vaper" in equipped:
+		items.append(_inventory_entry(&"vaper", "Vapeador",
+			"Usa el mejor vapeador que tengas.", vapers, false))
+	var owned := _inventory.owned_products()
+	# Sorted for the grid: carried items (phones, vapers, consumables) first, then the
+	# furniture, each group by name.
+	owned.sort_custom(func(a: StringName, b: StringName) -> bool:
+		var group_a := 1 if _is_placeable(a) else 0
+		var group_b := 1 if _is_placeable(b) else 0
+		if group_a != group_b:
+			return group_a < group_b
+		return _quick_item_name(a).naturalnocasecmp_to(_quick_item_name(b)) < 0)
+	for product in owned:
 		var available := _inventory.available_units(product).size()
-		var placeable := _is_placeable(product)
-		var owned := _inventory.count_owned(product)
-		var title := _quick_item_name(product)
-		entries.append({"text": "%s  ×%d" % [title, owned], "product": product,
-			"placeable": placeable and available > 0, "details": "%d disponible(s) en el inventario" % available})
-		if placeable or product in [&"papas", &"speedmin"] or product.begins_with("celular_nivel_") or product.begins_with("vaper_nivel_"):
-			choices.append({"text": title, "product": product})
-	for unit: int in _placed_furniture:
-		entries.append({"text": "%s · colocado" % _quick_item_name(_inventory.item_product(unit)),
-			"unit": unit, "details": "Puedes guardar este mueble y volver a colocarlo."})
+		var placed := _placed_units(product).size()
+		var description := _product_description(product)
+		if placed > 0:
+			description = "%d colocado(s) en el mundo. %s" % [placed, description]
+		var entry := _inventory_entry(product, _quick_item_name(product), description,
+			available, _is_placeable(product))
+		# One entry per product: Colocar takes a unit from the inventory, Guardar brings
+		# back the placed one closest to the player.
+		entry["placed"] = placed > 0
+		items.append(entry)
 	for product in equipped:
 		if product != &"" and product not in [&"phone", &"vaper"] and _inventory.count_owned(product) == 0:
-			var entry := {"text": _quick_item_name(product) + " · agotado", "product": product}
-			if entry not in choices:
-				choices.append(entry)
-	_inventory_ui.configure(entries, choices, equipped)
+			items.append(_inventory_entry(product, _quick_item_name(product) + " · agotado",
+				_product_description(product), 0, false))
+	_inventory_ui.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	_inventory_ui.set_items(items)
+	_inventory_ui.set_hotbar(equipped)
+
+
+func _inventory_entry(id: StringName, title: String, description: String, count: int,
+		placeable: bool, product: StringName = id) -> Dictionary:
+	return {"id": id, "display_name": title, "description": description, "count": count,
+		"placeable": placeable and count > 0, "model": _product_model(product),
+		"icon_kind": _product_icon(product)}
+
+
+func _product_description(product: StringName) -> String:
+	if _product_descriptions.is_empty():
+		for data: ShopItemData in _content.shop_catalog():
+			_product_descriptions[data.id] = data.description
+	if not String(_product_descriptions.get(product, "")).is_empty():
+		return _product_descriptions[product]
+	var available := _inventory.available_units(product).size()
+	return "%d disponible(s) en el inventario" % available
+
+
+func _product_model(product: StringName) -> Resource:
+	var file := ""
+	if product == &"phone" or String(product).begins_with("celular_nivel_"):
+		file = "phone_tier1.glb"
+	elif product == &"vaper" or String(product).begins_with("vaper_nivel_"):
+		file = "vape_tier1.glb"
+	else:
+		match product:
+			&"papas":
+				file = "potato_chips.glb"
+			&"speedmin":
+				file = "speedmin.glb"
+			&"wastestation":
+				file = "waste_station.glb"
+	if not file.is_empty():
+		return load(PRODUCT_MODELS + file)
+	if _world.has_method(&"furniture_model"):
+		return _world.furniture_model(product)
+	return null
+
+
+func _product_icon(product: StringName) -> int:
+	if product == &"phone" or String(product).begins_with("celular_nivel_"):
+		return HudIcon.Kind.PHONE
+	if product == &"vaper" or String(product).begins_with("vaper_nivel_"):
+		return HudIcon.Kind.VAPER
+	match product:
+		&"papas":
+			return HudIcon.Kind.PAPAS
+		&"speedmin":
+			return HudIcon.Kind.SPEEDMIN
+	return -1
+
+
+func _placed_units(product: StringName) -> Array[int]:
+	var units: Array[int] = []
+	for unit: int in _placed_furniture:
+		if _inventory.item_product(unit) == product:
+			units.append(unit)
+	return units
+
+
+## Guardar en inventario: stores the placed unit of [param product] closest to the player.
+func _store_inventory_item(product: StringName) -> void:
+	var units := _placed_units(product)
+	if units.is_empty():
+		return
+	var from := _player.global_position if is_instance_valid(_player) else Vector3.ZERO
+	units.sort_custom(func(a: int, b: int) -> bool:
+		return (_placed_furniture[a] as Node3D).global_position.distance_squared_to(from) \
+			< (_placed_furniture[b] as Node3D).global_position.distance_squared_to(from))
+	_store_furniture(units[0])
 
 
 func _assign_quick_item(index: int, product: StringName) -> void:
+	var before := _inventory.quick_items()
 	_inventory.assign_quick_item(index, product)
+	var after := _inventory.quick_items()
+	if product != &"" and after != before:
+		# One slot per item, as the inventory hotbar contract asks.
+		for other in after.size():
+			if other != index and after[other] == product:
+				_inventory.assign_quick_item(other, &"")
 	_refresh_quick_inventory()
+	if is_instance_valid(_inventory_ui):
+		_inventory_ui.set_hotbar(_inventory.quick_items())
 
 
 func _start_furnishing(product: StringName) -> void:
