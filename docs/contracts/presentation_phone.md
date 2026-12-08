@@ -38,6 +38,7 @@ The phone is the in-world menu. It **displays** the state it receives (team mess
 | `&"linkedout"` | LinkedOut | Deliberately useless professional profile. The inbox is **always empty** by design (GCD); this is not state the phone receives. |
 | `&"scrolltok"` | ScrollTok | Distraction feed. |
 | `&"stopify"` | Stopify | Music player with 5 songs. |
+| `&"linterna"` | Linterna | Phone flashlight toggle. Replaces the old `L` shortcut; it only emits the intent and R1 turns the camera light on or off. |
 
 ### Public methods (root node)
 
@@ -64,6 +65,8 @@ All methods only change what is shown. They may be called before the node is in 
 | `set_scrolltok_active(active: bool) -> void` | R1 (from R2) | Shows the feed as running or stopped. |
 | `set_stopify_tracks(titles: PackedStringArray) -> void` | R1 (from R5 content) | Song titles. The GCD defines 5 songs; the phone shows whatever count it receives. |
 | `set_stopify_state(track_index: int, playing: bool) -> void` | R1 | Current track (`-1` = none) and play/pause state. |
+| `set_flashlight_state(on: bool) -> void` | R1 | Mirrors the viewmodel flashlight in the Linterna app while it is open. |
+| `is_flashlight_on() -> bool` | Tests | Last flashlight state received. |
 | `set_status_time(text: String) -> void` | R1 (optional) | In-game clock shown in the status bar, already formatted. Empty by default. |
 | `open_app(app_id: StringName) -> void` | R1, tests | Opens an app (for example, R1 opens Crews when the player taps a notification banner). |
 | `go_home() -> void` | R1, tests | Returns to the home screen. |
@@ -159,6 +162,7 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `delivery_requested(contract_id: StringName)` | The player presses "Entregar" on a project whose state is `ready`. | Same name and meaning as in `presentation_computer.md`. Emitted once; the project waits pending until `set_contract_state`, a `show_contract` with another state, or `remove_contract`. |
 | `contract_cancel_requested(contract_id: StringName)` | The player presses "Cancelar" on an `active`, `ready` or `late` project **and confirms it**. | Same pending rule. |
 | `mute_requested(muted: bool)` | The player toggles "silenciar". | The icon changes only when `set_muted` arrives. |
+| `flashlight_change_requested(on: bool)` | The player toggles the Linterna app. | R1 turns the viewmodel flashlight on or off and mirrors the effective state with `set_flashlight_state`. |
 | `linkedout_profile_submitted()` | The player sends the LinkedOut profile form. | No profile fields are sent: the profile is a gag and has no gameplay value. |
 | `scrolltok_start_requested()` | The player starts scrolling in ScrollTok. | R2 applies any effect (GCD: quick gratification). |
 | `scrolltok_stop_requested()` | The player stops scrolling, leaves the app, or the phone is closed while the feed is active. | Emitted at most once per active session, before `phone_close_requested` when both apply. |
@@ -285,3 +289,4 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | 2026-12-01 | Contracts view (#135): `show_contract`, `set_contract_state`, `set_contract_hours_left`, `remove_contract`, `open_contracts`, `get_contracts`, `delivery_requested`, `contract_cancel_requested`; three optional parameters in `show_contract_offer` (existing calls keep working); exports `contracts_app` and `deadline_warning_hours`. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-02 | Change requests, reputation and delivery answers (#189): `show_change_request`, `set_change_request_state`, `remove_change_request`, `get_change_requests`, `set_reputation`, `get_reputation`, `add_delivery_reply`; signals `change_request_accept_requested`, `change_request_negotiate_requested`, `change_request_reject_requested`; exports `change_request_app`, `reputation_scale`, `delivery_reply_texts`. No existing method changed. | #189 | Pending R1, R2, R5 |
 | 2026-12-02 | ScrollTok clips (#188): the six local clips are animated low-poly 3D scenes rendered pixelated (`scrolltok_clip_view.gd`), shown in a shuffled order that never repeats a clip right away. App-level additions `get_clip_id()`, `get_clip_count()` and the export `shuffle_seed`; no phone method or signal changed. | #188 | Pending R1, R5 |
+| 2026-12-08 | Linterna app (`&"linterna"`): the phone is the only flashlight switch now. Adds `set_flashlight_state`, `is_flashlight_on` and the `flashlight_change_requested(on)` signal; the app scene lives in `apps/flashlight/`. | controls-remap | Pending R1, R5 |

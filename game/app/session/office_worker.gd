@@ -1,9 +1,13 @@
 extends Node3D
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const Attention := preload("res://game/world/characters/npc_attention.gd")
 const PHONE := preload("res://game/world/environment/playtest_assets/phone_tier1.glb")
 const WALK_SPEED := 2.0
 const SIT := &"Sentarse"
+# Vibecoding: swing the authored arm toward the keyboard. The elbow keeps its
+# authored bend, so the sleeve and cuff do not tear.
+const TYPING_HAND_FORWARD := 0.18
 
 enum State { AWAY, ARRIVING, SITTING, SEATED, STANDING, LEAVING, WAITING }
 
@@ -12,6 +16,8 @@ var _avatar: Node3D
 var _animation: AnimationPlayer
 var _pose_clip: StringName
 var _rig: Skeleton3D
+var _hand_rest_point: Dictionary = {}
+var _upper_rest_pose: Dictionary = {}
 var _chair: Node3D
 var _world: Node3D
 var _room: StringName
@@ -45,7 +51,7 @@ func setup(world: Node3D, desk: Node3D, chair: Node3D, computer: Node3D, room: S
 	_avatar = Avatar.new()
 	add_child(_avatar)
 	_avatar.build(look)
-	_avatar.enable_gaze()
+	_avatar.add_child(Attention.new())
 	_animation = _avatar.find_children("*", "AnimationPlayer", true, false).front() as AnimationPlayer
 	_rig = _avatar.find_children("*", "Skeleton3D", true, false).front() as Skeleton3D
 	_animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
@@ -103,6 +109,10 @@ func catch_phone() -> void:
 
 func is_showing_phone() -> bool:
 	return visible and _phone.visible
+
+
+func get_room() -> StringName:
+	return _room
 
 
 func _process(delta: float) -> void:
@@ -188,6 +198,7 @@ func _seat_transition() -> void:
 		_play(SIT, false)
 		_animation.seek(length - 0.01, true)
 		_animation.pause()
+		_capture_arm_poses()
 		if not _on_shift:
 			_begin_seat(false)
 	else:
@@ -207,14 +218,12 @@ func _update_seated(delta: float) -> void:
 			_play(SIT, false)
 			_animation.seek(_animation.get_animation(SIT).length - 0.01, true)
 			_animation.pause()
+			_capture_arm_poses()
 		_update_phone(false)
 	_anchor_hips(1.0)
 	_place_feet()
-	if _caught_time <= 0.0:
-		if _distracted:
-			_place_hands(true)
-		elif _working:
-			_place_hands(false)
+	if _caught_time <= 0.0 and not _distracted and _working:
+		_place_hands()
 
 
 func _anchor_hips(weight: float) -> void:
@@ -237,24 +246,62 @@ func _update_phone(enabled: bool) -> void:
 	_phone.look_at(head, _forward, true)
 
 
-func _place_hands(phone_pose: bool) -> void:
-	var bounds: AABB = _world._bounds(_desk)
-	var table_y := _desk.to_global(Vector3(0, bounds.end.y, 0)).y
-	var reach := _desk.global_position.slide(Vector3.UP) - global_position.slide(Vector3.UP)
-	var forward_distance := clampf(reach.dot(_forward) - 0.15, 0.36, 0.62)
-	var hand_center := global_position + _forward * forward_distance
-	hand_center.y = table_y + 0.03
-	var left := global_basis.x.normalized()
-	if not phone_pose and is_instance_valid(_keyboard):
-		var keys := _keyboard.global_transform * _keyboard.get_aabb()
-		hand_center = keys.get_center() + Vector3.UP * (keys.size.y * 0.5 + 0.024)
-	_reach_hand("L", hand_center + left * 0.13 + Vector3.UP * (0.0 if phone_pose else 0.015 * sin(_elapsed * 21.0)))
-	if not phone_pose:
-		_reach_hand("R", hand_center - left * 0.13 + Vector3.UP * (0.015 * sin(_elapsed * 19.0)))
+func _capture_arm_poses() -> void:
+	_hand_rest_point.clear()
+	_upper_rest_pose.clear()
+	for side: String in ["L", "R"]:
+		var upper := _rig.find_bone("upper_arm." + side)
+		var hand := _rig.find_bone("hand." + side)
+		_hand_rest_point[side] = _rig.get_bone_global_pose(hand).origin
+		_upper_rest_pose[side] = _rig.get_bone_pose(upper)
 
 
-func _reach_hand(side: String, target: Vector3) -> void:
-	_reach_limb("upper_arm." + side, "forearm." + side, "hand." + side, target, Vector3.DOWN)
+func _place_hands() -> void:
+	if _hand_rest_point.is_empty():
+		_capture_arm_poses()
+	for side: String in ["L", "R"]:
+		_swing_arm(side)
+
+
+## Rotates the whole authored arm by one small swing toward the keyboard. The
+## elbow and wrist keep their authored rotation, so the cuff stays attached.
+func _swing_arm(side: String) -> void:
+	if not _hand_rest_point.has(side) or not _upper_rest_pose.has(side):
+		return
+	var upper := _rig.find_bone("upper_arm." + side)
+	_rig.set_bone_pose(upper, _upper_rest_pose[side])
+	var shoulder := _rig.get_bone_global_pose(upper).origin
+	var shoulder_world: Vector3 = _rig.to_global(shoulder)
+	var rest_point: Vector3 = _hand_rest_point[side]
+	var rest_world: Vector3 = _rig.to_global(rest_point)
+	var arm_length := rest_point.distance_to(shoulder)
+	if arm_length <= 0.0:
+		return
+	# Aim the wrist at the top of the keyboard, not at a fixed lift. This keeps
+	# the hands exactly at the PC height even when the desk or laptop changes.
+	var target_y := _desk.to_global(Vector3(0, _world._bounds(_desk).end.y, 0)).y + 0.035
+	if is_instance_valid(_keyboard):
+		var keys: AABB = _keyboard.global_transform * _keyboard.get_aabb()
+		target_y = keys.end.y + 0.015
+	var bob := 0.005 * sin(_elapsed * (21.0 if side == "L" else 19.0))
+	var vertical := clampf(target_y + bob - shoulder_world.y, -arm_length * 0.98, arm_length * 0.98)
+	var dir_y := vertical / arm_length
+	var horizontal := rest_world - shoulder_world
+	horizontal.y = 0.0
+	horizontal += _forward * TYPING_HAND_FORWARD
+	if horizontal.is_zero_approx():
+		horizontal = _forward
+	var horizontal_scale := sqrt(maxf(0.0, 1.0 - dir_y * dir_y))
+	var desired_world := shoulder_world + horizontal.normalized() * horizontal_scale * arm_length + Vector3.UP * vertical
+	var target := _rig.to_local(desired_world)
+	var current: Vector3 = rest_point - shoulder
+	var desired := target - shoulder
+	if current.is_zero_approx() or desired.is_zero_approx():
+		return
+	var swing := Quaternion(current.normalized(), desired.normalized())
+	var pose := _rig.get_bone_global_pose(upper)
+	pose.basis = Basis(swing) * pose.basis
+	_rig.set_bone_global_pose(upper, pose)
 
 
 func _place_feet() -> void:
@@ -270,7 +317,8 @@ func _place_feet() -> void:
 		_rig.set_bone_global_pose(foot, pose)
 
 
-func _reach_limb(first: String, second: String, end: String, target: Vector3, preferred_bend: Vector3) -> void:
+func _reach_limb(first: String, second: String, end: String, target: Vector3,
+		preferred_bend: Vector3, max_extension := 0.995) -> void:
 	var upper := _rig.find_bone(first)
 	var lower := _rig.find_bone(second)
 	var hand := _rig.find_bone(end)
@@ -283,9 +331,17 @@ func _reach_limb(first: String, second: String, end: String, target: Vector3, pr
 	if desired.is_zero_approx():
 		return
 	var direction := desired.normalized()
-	var distance := clampf(desired.length(), absf(a - b) + 0.001, a + b - 0.001)
+	# A fully locked limb reads as a stretched, creased sleeve. Keep a small
+	# reserve so the elbow or knee still bends when the target is far away.
+	var reach := (a + b) * max_extension
+	var distance := clampf(desired.length(), absf(a - b) + 0.001, reach)
 	var along := (a * a - b * b + distance * distance) / (2.0 * distance)
-	var bend := preferred_bend.slide(direction).normalized()
+	var bend := preferred_bend.slide(direction)
+	if bend.length_squared() < 0.0001:
+		bend = direction.cross(Vector3.RIGHT)
+		if bend.length_squared() < 0.0001:
+			bend = direction.cross(Vector3.UP)
+	bend = bend.normalized()
 	var elbow_at := shoulder + direction * along + bend * sqrt(maxf(0.0, a * a - along * along))
 	_rotate_bone_to(upper, elbow - shoulder, elbow_at - shoulder)
 	_rotate_bone_to(lower, _rig.get_bone_global_pose(hand).origin - _rig.get_bone_global_pose(lower).origin,

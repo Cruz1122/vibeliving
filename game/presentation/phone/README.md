@@ -1,6 +1,6 @@
 # Celular (R4-09, #13)
 
-Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio con las cuatro apps y navegación (abrir app, Atrás, Inicio, Cerrar). Contrato propuesto: [`docs/contracts/presentation_phone.md`](../../../docs/contracts/presentation_phone.md) (#12, PR #85).
+Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio con las apps y navegación (abrir app, Atrás, Inicio, Cerrar). Contrato propuesto: [`docs/contracts/presentation_phone.md`](../../../docs/contracts/presentation_phone.md) (#12, PR #85).
 
 | Escena | Uso |
 |---|---|
@@ -20,7 +20,8 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 | `scripts/phone_notification_banner.gd` | Interno: aviso emergente que baja desde arriba al llegar un mensaje u oferta. |
 | `apps/scrolltok/scrolltok_app.tscn` | Interna: feed de ScrollTok (#16), clips dibujados de relleno. |
 | `apps/stopify/stopify_app.tscn` | Interna: reproductor Stopify (#16), solo interfaz, sin audio. |
-| `apps/placeholder_app.tscn` | Interna: app de respaldo para un id sin escena (las cinco apps ya tienen la suya). |
+| `apps/flashlight/flashlight_app.tscn` | Interna: app **Linterna**; enciende y apaga la luz del celular. Sustituye el atajo `L`. |
+| `apps/placeholder_app.tscn` | Interna: app de respaldo para un id sin escena (las seis apps ya tienen la suya). |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.tscn`
 
@@ -29,9 +30,9 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 | API (raíz) | Estado |
 |---|---|
 | `open_app`, `go_home`, `go_back`, `request_close`, `get_current_app` | Hecho |
-| `phone_close_requested`, `mute_requested`, `scrolltok_stop_requested`, `crews_message_opened` (reenviada desde la app) | Hecho |
+| `phone_close_requested`, `mute_requested`, `flashlight_change_requested`, `scrolltok_stop_requested`, `crews_message_opened` (reenviada desde la app) | Hecho |
 | `add_crews_message`, `set_crews_message_read`, `remove_crews_message`, `get_unread_count`, `get_crews_messages` | Hecho (contador en el ícono de Crews; la lista llega con #14) |
-| `set_muted`, `set_status_time`, `set_scrolltok_active` | Hecho |
+| `set_muted`, `set_status_time`, `set_scrolltok_active`, `set_flashlight_state`, `is_flashlight_on` | Hecho |
 | `set_linkedout_profile_sent`, `linkedout_profile_submitted` | Hecho en #15 (`apps/linkedout/`) |
 | `show_contract_offer`, `remove_contract_offer`, `contract_accept_requested`, `contract_reject_requested`, `get_contract_offers` | Hecho (#14) |
 | `set_scrolltok_active`, `scrolltok_start_requested`, `scrolltok_stop_requested` | Hecho (#16) |
@@ -43,7 +44,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 
 ## Apps como escenas hijas intercambiables
 
-`@export var app_scenes: Dictionary[StringName, PackedScene]` asigna una escena a cada id (`crews`, `chateo`, `linkedout`, `scrolltok`, `stopify`); los ids sin escena usan la app provisional. Convención interna (no es API pública):
+`@export var app_scenes: Dictionary[StringName, PackedScene]` asigna una escena a cada id (`crews`, `chateo`, `linkedout`, `scrolltok`, `stopify`, `linterna`); los ids sin escena usan la app provisional. Convención interna (no es API pública):
 
 - La app es un `Control` que llena el área de contenido.
 - Si tiene `configure(app_id: StringName, display_name: String)`, el celular la llama antes de añadirla.

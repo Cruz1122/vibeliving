@@ -184,6 +184,9 @@ func _test_startle_adds_stress() -> void:
 	_check(_employee_status(company) == CompanyState.STATUS_DISTRACTED, "the employee is distracted")
 
 	company.set_player_room(OFFICE)
+	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.18),
+		"entering the room alone does not startle")
+	_check(company.startle_employee(&"employee_1"), "walking up startles the employee")
 	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.21),
 		"the startle adds 3 stress points")
 	_check(_employee_status(company) == CompanyState.STATUS_WORKING, "the startle returns the employee to work")

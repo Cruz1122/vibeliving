@@ -373,13 +373,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(ACTION_INTERACT):
 		var seconds := _focused_hold_seconds()
-		if seconds > 0.0 and not event is InputEventMouseButton:
+		if seconds > 0.0:
 			_begin_hold(seconds)
 		else:
 			try_interact()
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_released(ACTION_INTERACT) and _holding and not event is InputEventMouseButton:
+	if event.is_action_released(ACTION_INTERACT) and _holding:
 		_release_hold()
 		get_viewport().set_input_as_handled()
 

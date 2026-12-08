@@ -167,6 +167,14 @@ func _notification(what: int) -> void:
 			_release_focus()
 
 
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if _is_leave(event) and Engine.get_process_frames() != _shown_frame:
+		get_viewport().set_input_as_handled()
+		computer_close_requested.emit()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
@@ -409,21 +417,18 @@ func _attempt() -> void:
 
 
 ## Enter is the only input of the minigame (VIB-003), so "ui_accept" and "ui_confirm"
-## do not work here: they also accept Space.
+## do not work here: they also accept Space. The dedicated `attempt` action is Enter only.
 func _is_enter(event: InputEvent) -> bool:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.alt_pressed or key.ctrl_pressed or key.meta_pressed:
+	if key != null and (key.ctrl_pressed or key.alt_pressed or key.meta_pressed):
 		return false
-	return key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER
+	return event.is_action_pressed(&"attempt")
 
 
-## E (# PROVISIONAL (R5: leave key, OQ-16)) or Escape. Keyboard only: the "interact"
-## action also holds the left click.
+## Right click (interact) or Escape. The left click stays free for the interface.
 func _is_leave(event: InputEvent) -> bool:
-	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo:
-		if InputMap.has_action(&"interact") and key.is_action_pressed(&"interact"):
-			return true
+	if InputMap.has_action(&"interact") and event.is_action_pressed(&"interact"):
+		return true
 	if InputMap.has_action(&"ui_back") and event.is_action_pressed(&"ui_back"):
 		return true
 	return event.is_action_pressed(&"ui_cancel")

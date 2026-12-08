@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "Lo importante, y que se mueva solo."
+npc_reply = "Eso. Despachados, pendientes y los que ya van tarde. Lo demás, si alcanza la plata."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Que se mueva solo sale más caro."
+npc_reply = "Entonces dime cuánto, sin historia. Si cabe, lo pago. Si no, lo miro cada hora."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Te aviso cuando esté listo."
+npc_reply = "Avísame, pero no me dejes el día adivinando. Tengo camiones en la puerta."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_valeria_montoya"
+display_name = "Valeria Montoya"
+npc_lines = PackedStringArray("Rápido, que tengo despachos saliendo. ¿Eso se actualiza solo o me toca esperar?", "No me des algo bonito que se demore. Dime cuántos van y cuántos van tarde.", "Si esto me sale caro, sigo con la hoja. Y odio la hoja.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true

@@ -74,12 +74,12 @@ The HUD **displays** the four well-being bars (dopamine, sleep, stress, ruminati
 | `get_selected_quick_slot() -> StringName` | Tests, R1 diagnostics | Slot shown as selected, or `&""`. |
 | `get_quick_slot_ids() -> Array[StringName]` | Tests | The five slot ids, in key order. |
 | `set_quick_access_visible(shown: bool) -> void`, `is_quick_access_visible() -> bool` | R1 | Shows or hides the quick access. While hidden it also ignores the wheel and the keys. |
-| `set_quick_access_input_enabled(enabled: bool) -> void` | R1 | Gives the wheel and the keys 1 to 5 to another context while the slots stay visible (CTL-009, CTL-011). |
+| `set_quick_access_input_enabled(enabled: bool) -> void` | R1 | Gives the wheel and the keys 1 to 4 to another context while the slots stay visible (CTL-009, CTL-011). |
 | `set_panels_visible(shown: bool) -> void` | R1, on every `View` change | Hides or shows the panels (bars and hour, balance, quick access) while the sleep, stress and dopamine screen effects keep showing. R1 hides them around the held physical phone. A quick access hidden with `set_quick_access_visible(false)` stays hidden when the panels come back. |
 | `show_event_started(event_id: StringName, detail: String = "") -> void` | R1, from the events of R2 (CON-026, OQ-13, #164) | Shows a notice at the top center for `event_notice_seconds` (title, a line and the domain's `detail`, for example who is absent) and a chip "<title> · en curso" under the clock until the end. Ids: `ai_outage`, `employee_absence`, `requirements_change`, `connectivity` (proposal pending R2 in #164). An unknown id warns and shows "Suceso inesperado". The HUD decides no effect. |
 | `show_event_ended(event_id: StringName) -> void` | R1 | Removes the chip and shows "Se acabó: <title>" for `event_end_seconds`. An event that is not going on only warns. |
 | `get_active_events() -> Array[StringName]`, `get_event_chip_texts() -> PackedStringArray`, `is_event_notice_visible() -> bool`, `get_event_notice_text() -> String` | Tests | Events going on (start order), chip texts and notice state. |
-| `show_employee_panel(employee_id: StringName, state: Dictionary) -> void` | R1, when E is pressed on a hired employee (EMP-007, #189) | Opens the employee panel with the tabs Estado, Asignar tarea and Despedir, or refreshes it. A new call is the domain's answer and ends the "Enviando…" wait. `state`: `name`, `role`, `level`, `status` (the ids of the phone's team view plus `absent`), `bars` (`dopamine`, `sleep`, `stress`, `rumination`, 0-1, WEL-001), `experience` (0-1, EMP-011), `quality_effect` (int, last effect on quality, EMP-012), `salary` (lucas per day), `station_label`, `project_id`, `project_label`, `projects` (`[{id, label}]`, active projects). A missing value shows `—`. |
+| `show_employee_panel(employee_id: StringName, state: Dictionary) -> void` | R1, when the interact button (right click) is pressed on a hired employee (EMP-007, #189) | Opens the employee panel with the tabs Estado, Asignar tarea and Despedir, or refreshes it. A new call is the domain's answer and ends the "Enviando…" wait. `state`: `name`, `role`, `level`, `status` (the ids of the phone's team view plus `absent`), `bars` (`dopamine`, `sleep`, `stress`, `rumination`, 0-1, WEL-001), `experience` (0-1, EMP-011), `quality_effect` (int, last effect on quality, EMP-012), `salary` (lucas per day), `station_label`, `project_id`, `project_label`, `projects` (`[{id, label}]`, active projects). A missing value shows `—`. |
 | `close_employee_panel() -> void` | R1 (for example after a firing) | Hides the panel without emitting anything. |
 | `is_employee_panel_open() -> bool`, `get_employee_panel_id() -> StringName` | Tests, R1 | Panel state; `&""` when closed. |
 
@@ -170,14 +170,14 @@ R1 (`session_flow.gd`, `_sync_psychosis`) pushes `WellbeingCycle.is_psychotic()`
 
 | Signal | Emission condition |
 |---|---|
-| `quick_slot_select_requested(slot_id: StringName)` | The player turned the wheel or pressed a key from 1 to 5, and the slot is not the selected one. It is only an intent. |
+| `quick_slot_select_requested(slot_id: StringName)` | The player turned the wheel or pressed a key from 1 to 4, and the slot is not the selected one. It is only an intent. |
 | `employee_assign_requested(employee_id: StringName, project_id: StringName)` | The player chose another project in Asignar tarea (`&""` = no project). The panel waits until `show_employee_panel` answers. |
 | `employee_fire_requested(employee_id: StringName)` | The player confirmed "Sí, despedir" (Despedir asks first). The panel waits; R1 answers with `close_employee_panel()` or `show_employee_panel()`. |
 | `employee_panel_closed(employee_id: StringName)` | The player closed the panel with Cerrar or Esc. |
 
 The HUD does not select the slot by itself: the owner of the selection answers with `set_selected_quick_slot(slot_id)`. Wheel down asks for the next slot and wheel up for the previous one, wrapping at the ends (`# PROVISIONAL (R5: wheel wrap)`). Nothing in the game may depend on the HUD to know a value.
 
-The raw wheel and key events are read in one replaceable node, `QuickAccess/Input`, through `_unhandled_input`. `# PROVISIONAL (R1: input actions)`: `project.godot` has no action for them yet. R1 can turn it off with `set_quick_access_input_enabled(false)` and drive the selection itself.
+The wheel and the keys are read in one replaceable node, `QuickAccess/Input`, through `_unhandled_input`, using the `quick_1`-`quick_4`, `quick_prev`/`quick_next` and `quick_wheel_up`/`quick_wheel_down` actions. R1 can turn it off with `set_quick_access_input_enabled(false)` and drive the selection itself.
 
 ## Screen layout
 
@@ -267,7 +267,7 @@ These effects only change how the received values look. They never feed back int
 - [ ] **Compatible with current consumers:** `AppRoot.bind_vitals_to_hud` (#78) finds `set_bar_value(bar_id, value)` and drives the HUD with the canonical ids.
 
 - [ ] **Status (#136, 1/12):** `set_balance(-80)` reads `−80 lucas` in the top right pill with a banknote icon; `hour_changed` moves the hour; no day is shown; `set_day_locked(true)` shows the notice and `false` removes it.
-- [ ] **Quick access (#136):** the wheel and the keys 1 to 5 emit `quick_slot_select_requested`; the selection only changes with `set_selected_quick_slot`; hidden or with its input disabled it emits nothing.
+- [ ] **Quick access (#136):** the wheel and the keys 1 to 4 emit `quick_slot_select_requested`; the selection only changes with `set_selected_quick_slot`; hidden or with its input disabled it emits nothing.
 
 Both are covered by `game/presentation/hud/tests/test_hud_status.gd`.
 
@@ -276,7 +276,7 @@ Both are covered by `game/presentation/hud/tests/test_hud_status.gd`.
 - [ ] **3D previews (1/12):** only slots with a model have a `SubViewport` (own world, camera, light, small); the model spins slowly; without a model the icon stays; number, units, name and selection outline stay, and the model stays inside the figure. Covered by `test_hud_quick_preview.gd`.
 - [ ] **Compact bars and debuff (12/12):** no names or percentages, icon on the left end of each bar, icon level/dim/glow/agitation/droop follow the bar, approved colours kept, `set_bar_debuff` fades in/out and badges the icon. Covered by `test_hud_bars.gd`.
 - [ ] **Figures by distance (12/12):** circle/heptagon/hexagon/pentagon/rhombus by distance, morph, tint from icon/model/`set_quick_slot_color`, see-through glass, very slow opposite turns, still with `reduce_motion`. Covered by `test_hud_quick_shapes.gd`.
-- [ ] **Shaped slots (7/12):** five figures in key order, icon inside, name below, badges on the edge, 120 % growth from the center without moving or overlapping anything at 1920x1080, 2520x1080 and 1920x1200 for ui scales 0.6-1.25. Covered by `test_hud_quick_shapes.gd`.
+- [ ] **Shaped slots (7/12):** four figures in key order, icon inside, name below, badges on the edge, 120 % growth from the center without moving or overlapping anything at 1920x1080, 2520x1080 and 1920x1200 for ui scales 0.6-1.25. Covered by `test_hud_quick_shapes.gd`.
 
 ## Review and consumer sign-off
 

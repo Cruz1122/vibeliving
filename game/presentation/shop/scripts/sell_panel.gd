@@ -16,7 +16,7 @@ signal close_requested()
 
 const CLOSE_ACTIONS: Array[StringName] = [&"ui_cancel", &"ui_back", &"pause"]
 ## Key printed on the hold buttons (Enter and the mouse hold them too).
-const KEY_TEXT := "E"
+const KEY_TEXT := "Clic derecho"
 
 ## The list grows with its rows up to this height, then scrolls. # PROVISIONAL (R5)
 @export var list_max_height: float = 360.0

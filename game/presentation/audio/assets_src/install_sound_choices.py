@@ -113,7 +113,6 @@ R3 = [
     (cc("vape_draw_short", 2), "vape_draw.wav", 0.7, 1.8, "cut", 0.6),
     (cc("vape_draw_short", 2), "vape_draw_long.wav", 0.7, 3.0, "hold", 0.6),
     (cc("vape_exhale_short", 3, CC2), "vape_exhale.wav", 0, None, "cut", 0.6),
-    (cc("vape_exhale_long", 1), "vape_exhale_long.wav", 0.0, 2.8, "cut", 0.6),
 ]
 
 

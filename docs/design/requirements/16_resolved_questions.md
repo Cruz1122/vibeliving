@@ -563,8 +563,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Figura 12
 - Question: How many quick access slots and how much inventory does the player have?
-- Resolution: The quick access has four fixed slots for the phone, vaper, papas, and Speedmin. Each consumable holds up to 9 units. A fifth slot appears while the player holds furniture that is bought and not yet placed. The game has no other inventory.
-- Reason: The four fixed slots cover the phone, vaper, and two consumables. The temporary slot lets the player place bought furniture.
+- Resolution: The quick access has four fixed slots for the phone, vaper, papas, and Speedmin. Each consumable holds up to 9 units. A separate inventory screen holds the other owned items and the furniture; the quick access has no fifth slot.
+- Reason: The four fixed slots cover the phone, vaper, and two consumables; everything else lives in the inventory.
 - Affects: UIX-004, WLD-020
 
 ### OQ-45 Final input bindings
@@ -573,8 +573,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: GDD proposal
 - Source: Tabla 31
 - Question: Are the proposed quick access input and the proposed confirm and close inputs final?
-- Resolution: Yes. The wheel and keys 1 through 4 select the fixed slots. Key 5 selects the temporary furniture slot when it is visible. A click confirms and Esc closes the open screen. Esc pauses only when no screen is open.
-- Reason: The number keys keep their order. Key 5 becomes available when the temporary furniture slot appears.
+- Resolution: Yes. The wheel and keys 1 through 4 select the fixed slots. A click confirms and Esc closes the open screen. Esc pauses only when no screen is open.
+- Reason: The number keys keep their order.
 - Affects: CTL-005, CTL-010
 
 ## Technical and production

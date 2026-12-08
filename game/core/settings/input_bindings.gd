@@ -10,6 +10,10 @@ const DEFAULT_PATH := "user://input.cfg"
 const SECTION := "bindings"
 const KEYBOARD: StringName = &"keyboard"
 const PAD: StringName = &"pad"
+## Bump when the default layout changes in a way that must not be overridden by an
+## old input.cfg. Old files are ignored until the player saves a new binding.
+const CONFIG_VERSION := 2
+const VERSION_KEY := "version"
 
 ## Remappable actions and their label in Spanish, in menu order.
 const ACTIONS: Array[Array] = [
@@ -18,7 +22,9 @@ const ACTIONS: Array[Array] = [
 	[&"look_up", "Mirar arriba"], [&"look_down", "Mirar abajo"],
 	[&"look_left", "Mirar a la izquierda"], [&"look_right", "Mirar a la derecha"],
 	[&"run", "Correr"], [&"jump", "Saltar"], [&"interact", "Interactuar"],
-	[&"use_item", "Usar objeto"], [&"open_phone", "Celular"], [&"hands_free", "Manos libres"],
+	[&"use_item", "Usar objeto"], [&"open_phone", "Celular"], [&"inventory", "Inventario"],
+	[&"assign", "Asignar"], [&"rotate_left", "Girar a la izquierda"],
+	[&"rotate_right", "Girar a la derecha"], [&"hands_free", "Manos libres"],
 	[&"quick_prev", "Casilla anterior"], [&"quick_next", "Casilla siguiente"],
 	[&"quick_variant", "Cambiar vaper"], [&"pause", "Pausa"],
 ]
@@ -40,6 +46,10 @@ func load_saved() -> void:
 	var config := ConfigFile.new()
 	if config.load(_path) != OK:
 		return
+	if int(config.get_value(SECTION, VERSION_KEY, 1)) != CONFIG_VERSION:
+		# The default layout changed: keep the project defaults instead of
+		# resurrecting old bindings. Saving one binding upgrades the file.
+		return
 	for entry in ACTIONS:
 		var action: StringName = entry[0]
 		for device: StringName in [KEYBOARD, PAD]:
@@ -59,6 +69,10 @@ func set_binding(action: StringName, event: InputEvent) -> bool:
 	_replace(action, device, event)
 	var config := ConfigFile.new()
 	config.load(_path)
+	if int(config.get_value(SECTION, VERSION_KEY, 1)) != CONFIG_VERSION:
+		# Discard the old layout instead of mixing it with the new binding.
+		config = ConfigFile.new()
+	config.set_value(SECTION, VERSION_KEY, CONFIG_VERSION)
 	config.set_value(SECTION, "%s/%s" % [action, device], event)
 	config.save(_path)
 	return true

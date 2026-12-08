@@ -40,14 +40,13 @@ func _ready() -> void:
 		_send_items())
 	_inventory.close_requested.connect(func() -> void:
 		_inventory.visible = false
-		_say("Cerrado. Pulsa I para abrir."))
+		_say("Cerrado. Pulsa Tab para abrir."))
 	_send_items()
 	_inventory.set_hotbar(hotbar)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.keycode == KEY_I and not _inventory.visible:
+	if event.is_action_pressed(&"inventory") and not _inventory.visible:
 		_inventory.visible = true
 		_say("Inventario abierto")
 		get_viewport().set_input_as_handled()

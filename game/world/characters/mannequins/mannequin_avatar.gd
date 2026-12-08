@@ -2,7 +2,6 @@ extends Node3D
 ## One mannequin skeleton drives the body, every equipped mesh and the face.
 
 const Face := preload("res://game/world/characters/mannequins/mannequin_face.gd")
-const Gaze := preload("res://game/world/characters/mannequins/mannequin_gaze.gd")
 const MALE := preload("res://game/world/characters/mannequins/skinned/male_character_skinned.glb")
 const FEMALE := preload("res://game/world/characters/mannequins/skinned/female_character_skinned.glb")
 const WARDROBE := "res://game/world/characters/mannequins/skinned/wardrobe/"
@@ -37,6 +36,10 @@ const SKIRT_HEM_MARGIN := 0.16
 static var _coverage: Dictionary = {}
 static var _garment_colors: Dictionary = {}  # wardrobe path -> average albedo
 static var _fitted_meshes: Dictionary = {}
+## Double-sided copy of each garment material, shared like the meshes above.
+## A copy owned by a single piece is freed with it, and freeing a piece whose
+## surfaces hold such copies makes the renderer query a material already gone.
+static var _double_sided: Dictionary = {}
 
 var _skeleton: Skeleton3D
 var _body: MeshInstance3D
@@ -241,6 +244,8 @@ func dress(look: Dictionary) -> void:
 			if not _coverage.has(path):
 				_coverage[path] = _covered_faces(piece, skirt)
 			piece.set_meta(&"covered_faces", _coverage[path])
+		if slot == "top":
+			_make_double_sided(piece)
 		_equipped[slot] = piece
 		source.free()
 	if coverage_changed:
@@ -289,7 +294,24 @@ func wear_uniform(texture: Texture2D) -> void:
 	var shirt := _equipped["top"] as MeshInstance3D
 	var material := shirt.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
 	material.albedo_texture = texture
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	shirt.material_override = material
+
+
+## Shirt cuffs and hems are open rings. Rendering both faces keeps the wrist
+## from showing a hole when the sleeve bends.
+func _make_double_sided(piece: MeshInstance3D) -> void:
+	if piece.material_override is BaseMaterial3D:
+		(piece.material_override as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+		return
+	for surface in piece.mesh.get_surface_count():
+		var material := piece.mesh.surface_get_material(surface)
+		if material is BaseMaterial3D:
+			if not _double_sided.has(material):
+				var copy := (material as BaseMaterial3D).duplicate() as BaseMaterial3D
+				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+				_double_sided[material] = copy
+			piece.set_surface_override_material(surface, _double_sided[material])
 
 
 ## Hide only body faces covered on both sides by the selected garment in rest space.
@@ -390,22 +412,6 @@ func play_loop(clip: StringName, speed := 1.0) -> void:
 	var animation := _animation.get_animation(clip)
 	animation.loop_mode = Animation.LOOP_LINEAR
 	_animation.play(clip, 0.10, speed)
-
-
-## Makes this NPC turn its head toward the player when close (see
-## mannequin_gaze.gd). Call after [method build]. Returns the modifier, or null
-## when the rig has no head bone. Player avatars never call it.
-func enable_gaze(target: Node3D = null) -> SkeletonModifier3D:
-	var gaze := _skeleton.get_node_or_null(^"Gaze") as SkeletonModifier3D
-	if gaze == null:
-		gaze = Gaze.new()
-		gaze.name = "Gaze"
-		if not gaze.setup(self, _skeleton):
-			gaze.free()
-			return null
-		_skeleton.add_child(gaze)
-	gaze.target = target
-	return gaze
 
 
 static func _relative(node: Node3D, ancestor: Node) -> Transform3D:

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "¿Dónde se rompió?"
+npc_reply = "En el mismo sitio. Y en el de al lado. El café no lo arregla, pero me deja explicártelo."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Hay que cambiarlo."
+npc_reply = "Se puede. También se podía las otras tres veces. Avísame si esta es distinta."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Lo dejo quieto."
+npc_reply = "Gracias. Es lo más sensato que has dicho hoy."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"senior_agotado"
+display_name = "Senior Agotado"
+npc_lines = PackedStringArray("Eso ya se rompió tres veces. La cuarta también puede.", "Si quieres que lo mire, déjame terminar el café.", "Funciona. No lo toques solo para que se vea más nuevo.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true

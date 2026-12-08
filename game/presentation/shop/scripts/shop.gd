@@ -309,11 +309,14 @@ func _fade_in(box: Control) -> void:
 func _interact_key_text() -> String:
 	if InputMap.has_action(interact_action):
 		for event in InputMap.action_get_events(interact_action):
+			if event is InputEventMouseButton:
+				var mouse := event as InputEventMouseButton
+				return "Clic derecho" if mouse.button_index == MOUSE_BUTTON_RIGHT else "Clic izquierdo"
 			if event is InputEventKey:
 				var code: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
 				if code != KEY_NONE:
 					return OS.get_keycode_string(code)
-	return "E"
+	return "Clic derecho"
 
 
 func _to_local(screen_position: Vector2) -> Vector2:

@@ -175,8 +175,7 @@ func set_reduce_motion(on: bool) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	var mouse := event as InputEventMouseButton
-	if mouse != null and mouse.pressed and mouse.button_index == MOUSE_BUTTON_RIGHT:
+	if event is InputEventMouseButton and event.is_action_pressed(&"interact"):
 		clear_requested.emit()
 		accept_event()
 

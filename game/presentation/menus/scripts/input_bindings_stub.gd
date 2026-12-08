@@ -10,7 +10,9 @@ const LABELS: Array = [
 	[&"look_up", "Mirar arriba"], [&"look_down", "Mirar abajo"],
 	[&"look_left", "Mirar a la izquierda"], [&"look_right", "Mirar a la derecha"],
 	[&"run", "Correr"], [&"jump", "Saltar"], [&"interact", "Interactuar"],
-	[&"use_item", "Usar objeto"], [&"open_phone", "Celular"], [&"hands_free", "Manos libres"],
+	[&"use_item", "Usar objeto"], [&"open_phone", "Celular"], [&"inventory", "Inventario"],
+	[&"assign", "Asignar"], [&"rotate_left", "Girar a la izquierda"],
+	[&"rotate_right", "Girar a la derecha"], [&"hands_free", "Manos libres"],
 	[&"quick_prev", "Casilla anterior"], [&"quick_next", "Casilla siguiente"],
 	[&"quick_variant", "Cambiar vaper"], [&"pause", "Pausa"],
 ]

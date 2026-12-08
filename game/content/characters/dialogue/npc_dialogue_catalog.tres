@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="NpcDialogueCatalogData" load_steps=25 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_catalog_data.gd" id="1_catalog"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="2_bank"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_camila_tellez.tres" id="b_0"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_damian_orjuela.tres" id="b_1"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_fabio_rincon.tres" id="b_2"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_gladys_bermudez.tres" id="b_3"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_valeria_montoya.tres" id="b_4"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_sergio_benavides.tres" id="b_5"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_paola_castaneda.tres" id="b_6"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_esteban_quintero.tres" id="b_7"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_marcela_duarte.tres" id="b_8"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_ricardo_salazar.tres" id="b_9"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_elena_villalobos.tres" id="b_10"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/client_hector_cardenas.tres" id="b_11"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/vendor_d2.tres" id="b_12"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/vendor_ntronix.tres" id="b_13"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/junior_entusiasta.tres" id="b_14"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/senior_agotado.tres" id="b_15"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/experto_parecer_productivo.tres" id="b_16"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/coordinador_reuniones.tres" id="b_17"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/pedestrian_1.tres" id="b_18"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/pedestrian_2.tres" id="b_19"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/pedestrian_3.tres" id="b_20"]
+[ext_resource type="Resource" path="res://game/content/characters/dialogue/pedestrian_4.tres" id="b_21"]
+
+[resource]
+script = ExtResource("1_catalog")
+banks = Array[ExtResource("2_bank")]([ExtResource("b_0"), ExtResource("b_1"), ExtResource("b_2"), ExtResource("b_3"), ExtResource("b_4"), ExtResource("b_5"), ExtResource("b_6"), ExtResource("b_7"), ExtResource("b_8"), ExtResource("b_9"), ExtResource("b_10"), ExtResource("b_11"), ExtResource("b_12"), ExtResource("b_13"), ExtResource("b_14"), ExtResource("b_15"), ExtResource("b_16"), ExtResource("b_17"), ExtResource("b_18"), ExtResource("b_19"), ExtResource("b_20"), ExtResource("b_21")])
+is_provisional = true

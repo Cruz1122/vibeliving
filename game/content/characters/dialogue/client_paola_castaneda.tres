@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "¿Qué le cambiarías?"
+npc_reply = "La estructura, las letras y dos partes nuevas. Pero con calma. Es un ajuste chiquito."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Eso ya es otro encargo."
+npc_reply = "¿Sí? Yo lo sentía como un cariño al tablero. Si hay que cotizarlo, cotízalo suave."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Lo dejamos así por ahora."
+npc_reply = "Está bien. El equipo puede esperar. Un poquito. Esta semana, si se puede."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_paola_castaneda"
+display_name = "Paola Castañeda"
+npc_lines = PackedStringArray("Hola. Quedó muy bien. Le haría un ajuste pequeño, para que se sienta mejor.", "Nada del otro mundo: que respire más. Y que quepan las otras tres áreas.", "Es para que el equipo se sienta acompañado. Solo hay que ampliarlo un poco.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+is_provisional = true
