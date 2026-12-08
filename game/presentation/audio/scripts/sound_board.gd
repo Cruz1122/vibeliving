@@ -27,7 +27,7 @@ const REPORT_PATH := "user://revision_sonidos.md"
 
 ## Group order of the list. Files outside the catalog get theirs from FOLDER_GROUPS.
 const GROUPS: PackedStringArray = [
-	"Interfaz", "Apps del celular", "Vibecoding", "Avatar", "El Aserrador", "Voces",
+	"Interfaz", "Apps del celular", "Vibecoding", "Avatar", "Puertas", "El Aserrador", "Voces",
 	"Ambiente", "Música de lugares", "Stopify", "Waste Station · arcade",
 	"Acciones en primera persona", "Otros",
 ]

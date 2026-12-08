@@ -365,10 +365,11 @@ def sfx_saw_defeat() -> list[float]:
     return out
 
 
-# Vendored CC0 files, not generated here: sfx/door.wav, sfx/miss.wav, sfx/sit.wav,
-# sfx/step_1..4.wav, sfx/ui_error.wav and sfx/saw_victory.wav. See assets/LICENSES.md.
+# Not generated here (see assets/LICENSES.md): the vendored CC0 recordings (doors, windows,
+# miss, sit, step_1..4, amb_office*) and the candidates chosen in the 2026-12-08 review,
+# rendered by make_sound_options.py and installed by install_sound_choices.py (ui_click,
+# ui_error, saw_cut, saw_jam, saw_victory, music/mus_ntronix).
 SFX = {
-    "sfx/ui_click.wav": sfx_ui_click,
     "sfx/button_press.wav": sfx_button_press,
     "sfx/hit.wav": sfx_hit,
     "sfx/purchase.wav": sfx_purchase,
@@ -377,8 +378,6 @@ SFX = {
     "sfx/message_received.wav": sfx_message_received,
     "sfx/linkedout_notification.wav": sfx_linkedout_notification,
     "sfx/use_object.wav": sfx_use_object,
-    "sfx/saw_cut.wav": sfx_saw_cut,
-    "sfx/saw_jam.wav": sfx_saw_jam,
     "sfx/saw_defeat.wav": sfx_saw_defeat,
 }
 
@@ -623,11 +622,6 @@ PLACE_MUSIC = {
                              bass_fifths=True, drums=(("rim", BACKBEAT, 0.2), ("shaker", EIGHTS, 0.1)),
                              lead=("glock", 0.35, 0.5, 0)),
     # Ntronix: shiny electronics-store synth.
-    "music/mus_ntronix.wav": dict(seed=402, bpm=124, bars=8, root=57, scale="dorian", progression=(0, 3, 6, 4),
-                                  chords=("pluck", "x.x.x.x.x.x.x.x.", 0.35), bass=("synth_bass", "x.x.x.x.x.x.x.x.", 0.45),
-                                  drums=(("kick", FOUR, 0.5), ("hat", "..x...x...x...x.", 0.15), ("clap", BACKBEAT, 0.25)),
-                                  lead=("square", 0.18, 0.5, 0)),
-    # Startup office: upbeat lo-fi.
     "music/mus_startup.wav": dict(seed=403, bpm=90, bars=4, root=64, scale="dorian", progression=(0, 3, 5, 4),
                                   chord_size=4, chords=("keys", "x-----x---------", 0.45), bass=("bass", "x.....x...x.....", 0.5),
                                   swing=0.15, lofi=True,

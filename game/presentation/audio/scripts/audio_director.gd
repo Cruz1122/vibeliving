@@ -527,8 +527,8 @@ func _refresh_soundscape() -> void:
 				layers[id] = _gain(id)
 			music = stage.get("office_music", &"")
 			var density: float = get_office_density()
-			if _employees >= 1:
-				layers[&"amb_keys_a"] = _gain(&"amb_keys_a") + lerpf(keys_quiet_db, keys_full_db, density)
+			if _employees >= 1:  # quiet room tone alone until someone starts typing
+				layers[&"amb_office_active"] = _gain(&"amb_office_active") + lerpf(keys_quiet_db, keys_full_db, density)
 			if _employees >= second_keys_layer_from:
 				layers[&"amb_keys_b"] = _gain(&"amb_keys_b") + lerpf(keys_quiet_db, keys_full_db, density)
 			if layers.has(&"amb_fan"):
