@@ -28,6 +28,7 @@ func _run() -> void:
 	for beat: int in range(intro.get_beat_count() + 1):
 		intro.skip_beat()
 	await process_frame
+	_check((flow._viewmodel as CanvasLayer).visible, "the hands are visible when the world starts")
 	var phone: Control = ui.get_node("Phone")
 	_press_action(&"open_phone")
 	_check(phone.visible, "the phone opens once the intro has finished")
@@ -297,6 +298,12 @@ func _test_input_contexts_and_clock(app: AppRoot, flow: Node, ui: Node) -> void:
 	_check(not has_save_button, "pause menu offers no manual save button")
 	pause_menu.resume_requested.emit()
 	_check(not paused and player.input_enabled, "resuming from pause restores exploration")
+
+	# 6. Losing window focus pauses exploration, like pressing pause.
+	root.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(paused and pause_menu.visible, "losing window focus pauses the game")
+	pause_menu.resume_requested.emit()
+	_check(not paused and player.input_enabled, "resuming after focus loss restores exploration")
 
 
 func _viewmodel_animation(view: CanvasLayer) -> AnimationPlayer:

@@ -547,6 +547,12 @@ func _process(delta: float) -> void:
 		_refresh_clock()
 
 
+func _notification(what: int) -> void:
+	# Losing window focus pauses the exploration, exactly like pressing pause.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _view == View.WORLD:
+		_pause_game()
+
+
 func _input(event: InputEvent) -> void:
 	_track_input_device(event)
 	if is_instance_valid(_debug_console) and _debug_console.is_open():
@@ -649,9 +655,7 @@ func _input(event: InputEvent) -> void:
 		_route_screen_input(event)
 		return
 	if _view == View.WORLD and event.is_action_pressed(&"pause") and not event.is_echo():
-		_pause.show_main()
-		_set_view(View.PAUSE)
-		get_tree().paused = true
+		_pause_game()
 		get_viewport().set_input_as_handled()
 
 
@@ -822,7 +826,9 @@ func _mount_creator_room() -> void:
 	var restore := func() -> void:
 		viewport.disable_3d = had_3d_disabled
 		if is_instance_valid(_viewmodel):
-			_viewmodel.visible = viewmodel_was_visible
+			# The creator may have already handed over to WORLD (confirming the
+			# look), which showed the hands; do not restore the stale hidden state.
+			_viewmodel.visible = _view == View.WORLD
 	_creator.tree_exited.connect(restore, CONNECT_ONE_SHOT)
 
 
@@ -1435,6 +1441,12 @@ func _set_view(view: View) -> void:
 func _back_to_title() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func _pause_game() -> void:
+	_pause.show_main()
+	_set_view(View.PAUSE)
+	get_tree().paused = true
 
 
 func _resume() -> void:
