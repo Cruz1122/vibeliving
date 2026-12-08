@@ -1,6 +1,8 @@
 shader_type canvas_item;
-// Pill-shaped HUD bar: light border, dark track, fill revealed left to right
-// (optionally as a liquid with a wavy surface).
+// Pill-shaped HUD bar in the glass language of the quick access figures (user, 8/12):
+// a see-through track tinted with the bar's colour, a tinted rim, an inner light line and
+// a soft top sheen; the fill is glossy and its leading end is round (no straight edge
+// anywhere), revealed left to right (optionally as a liquid with a wavy surface).
 // With use_gradient the gradient spans the bar and the fill uncovers it
 // (dopamine iridescence). The script drives the animated uniforms so motion can
 // be tuned or frozen from HudStyle.
@@ -13,6 +15,17 @@ uniform vec4 track_color : source_color = vec4(0.082, 0.082, 0.11, 1.0);
 uniform vec4 border_color : source_color = vec4(0.788, 0.788, 0.827, 1.0);
 uniform float border_px = 2.0;
 uniform float inset_px = 2.0;
+// Right tip of the bar (and of the fill) shaped like its stat badge (user, 8/12): the
+// sides of the badge figure (7 heptagon, 6 hexagon, 5 pentagon, 4 rhombus) with a vertex
+// pointing right and softly rounded corners; 0 keeps the round pill end (panel rows).
+uniform int tip_sides = 0;
+uniform float tip_round_px = 3.0;
+// Round cut around the stat badge that overlaps the bar's left end (bar pixels); the rim
+// wraps the cut. notch_radius 0 = no cut (panel rows).
+uniform vec2 notch_center = vec2(0.0);
+uniform float notch_radius = 0.0;
+// Opacity of the glass track (the panel rows, with text inside, ask for more).
+uniform float glass_alpha : hint_range(0.0, 1.0) = 0.62;
 uniform vec2 rect_size = vec2(280.0, 34.0);
 
 // Animation (set every frame by hud_bar_row.gd).
@@ -46,10 +59,44 @@ uniform float debuff = 0.0;
 uniform float debuff_time = 0.0;
 uniform vec4 debuff_color : source_color = vec4(0.89, 0.24, 0.52, 1.0);
 
-// Capacity limit (a debuff caps the bar, 7/12): past capacity the track is hatched and
-// darker, with a bright edge at the limit; capacity_flash (0..1) lights it as it moves.
+// Capacity limit (a debuff caps the bar, 7/12), drawn like the afflictions of a climbing
+// game's stamina bar (user, 8/12): the lost share is a solid red-purple glass segment
+// that eats the bar from its right end, round at both ends, with slow diagonal bands
+// creeping inside it. capacity_flash (0..1) lights it as it moves.
 uniform float capacity = 1.0;
 uniform float capacity_flash = 0.0;
+
+// Regular n-gon with a vertex pointing +x, sized so its half height at x = 0 is hh,
+// corners rounded by rr. n = 0 is a circle of radius hh.
+float sd_tip(vec2 p, float hh, int n, float rr) {
+	if (n <= 0) {
+		return length(p) - hh;
+	}
+	float an = PI / float(n);
+	float apothem = hh * cos(mod(PI * 0.5, 2.0 * an) - an);
+	float rel = mod(atan(p.y, p.x), 2.0 * an) - an;
+	return length(p) * cos(rel) - (apothem - rr) - rr;
+}
+
+// How far the tip reaches past its centre (the vertex).
+float tip_reach(float hh, int n) {
+	if (n <= 0) {
+		return hh;
+	}
+	float an = PI / float(n);
+	return hh * cos(mod(PI * 0.5, 2.0 * an) - an) / cos(an);
+}
+
+// The bar silhouette from x0 (round left end) to x1 (the tip's vertex), half height hh,
+// centred on cy. The tip never pokes above or below the band.
+float sd_bar(vec2 px, float x0, float x1, float cy, float hh, int n, float rr) {
+	float cl = x0 + hh;
+	float cr = max(x1 - tip_reach(hh, n), cl);
+	vec2 q = abs(px - vec2((cl + cr) * 0.5, cy)) - vec2((cr - cl) * 0.5, hh);
+	float body = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+	float d = min(min(body, length(px - vec2(cl, cy)) - hh), sd_tip(px - vec2(cr, cy), hh, n, rr));
+	return max(d, abs(px.y - cy) - hh);
+}
 
 float sd_round_box(vec2 p, vec2 half_size, float r) {
 	vec2 q = abs(p) - half_size + r;
@@ -61,14 +108,40 @@ void fragment() {
 	vec2 center = rect_size * 0.5;
 	float radius = rect_size.y * 0.5;
 
-	float outer_d = sd_round_box(px - center, center, radius);
+	// Each layer is its own silhouette (not an offset of the outer one), so the tip and
+	// the body meet without a step at every inset.
+	float outer_d = sd_bar(px, 0.0, rect_size.x, center.y, radius, tip_sides, tip_round_px);
+	float track_d = sd_bar(px, border_px, rect_size.x - border_px, center.y, radius - border_px, tip_sides, tip_round_px);
+	if (notch_radius > 0.0) {
+		float notch = length(px - notch_center) - notch_radius;
+		outer_d = max(outer_d, -notch);
+		track_d = max(track_d, -(notch - border_px));
+	}
 	float outer = 1.0 - smoothstep(-1.0, 0.0, outer_d);
-	float inside_border = 1.0 - smoothstep(-1.0, 0.0, outer_d + border_px);
+	float inside_border = 1.0 - smoothstep(-1.0, 0.0, track_d);
 	float debuff_pulse = debuff * (0.55 + 0.45 * sin(debuff_time * 4.0));
-	vec4 col = mix(mix(border_color, debuff_color, debuff_pulse * 0.85), track_color, inside_border);
+	float vy_all = UV.y;
+	vec3 tint = fill_color.rgb;
+	if (use_gradient) {
+		tint = texture(fill_gradient, vec2(fract(UV.x - scroll_offset), 0.5)).rgb;
+	}
+	// Glass track: dark, tinted, deeper at the bottom.
+	vec3 glass = mix(track_color.rgb, tint * 0.55, 0.32) * mix(1.15, 0.7, vy_all);
+	vec4 track = vec4(glass, glass_alpha);
+	// Tinted rim, as the quick access figures: the stat colour lifted toward white.
+	vec3 rim = mix(mix(border_color.rgb, tint, 0.5), vec3(1.0), 0.18);
+	vec4 border = vec4(mix(rim, debuff_color.rgb, debuff_pulse * 0.85), 0.82 + 0.18 * debuff_pulse);
+	vec4 col = mix(border, track, inside_border);
+	// Inner light line just inside the rim and a soft sheen on the upper part.
+	float inner_line = (1.0 - smoothstep(0.0, 1.2, abs(track_d + 1.0))) * (1.0 - vy_all);
+	col.rgb += vec3(1.0) * inner_line * 0.14;
+	col.a = max(col.a, inner_line * 0.14);
 
 	float pad = border_px + inset_px;
-	float fill_d = sd_round_box(px - center, center - vec2(pad), max(radius - pad, 0.0));
+	float fill_d = sd_bar(px, pad, rect_size.x - pad, center.y, radius - pad, tip_sides, tip_round_px);
+	if (notch_radius > 0.0) {
+		fill_d = max(fill_d, -(length(px - notch_center) - notch_radius - pad));
+	}
 	float fill_width = rect_size.x - 2.0 * pad - lead_px;
 	float fill_end = pad + lead_px + value * fill_width;
 	float vy_l = (px.y - pad) / max(rect_size.y - 2.0 * pad, 1.0);
@@ -79,8 +152,17 @@ void fragment() {
 		surface = sin(vy_l * 5.2 + liquid_time * 2.6) * 0.75 + sin(vy_l * 9.5 - liquid_time * 1.9) * 0.25;
 		fill_end += surface * liquid_amp_px * liquid * smoothstep(0.0, 0.04, value) * (1.0 - smoothstep(0.97, 1.0, value));
 	}
-	float fill_mask = (1.0 - smoothstep(-1.0, 0.0, fill_d)) * (1.0 - smoothstep(fill_end - 1.0, fill_end, px.x));
+	// The fill ends in the same tip as the bar (the liquid's wave rides on it).
+	// The fill's silhouette ends at fill_end with the same tip: a full bar fills the
+	// track's tip exactly.
+	float tip_d = sd_bar(px, pad, fill_end, center.y, radius - pad, tip_sides, tip_round_px);
+	float fill_mask = (1.0 - smoothstep(-1.0, 0.0, tip_d)) * (1.0 - smoothstep(-1.0, 0.0, fill_d));
 	fill_mask *= step(0.0001, value);
+	// A capacity limit cuts the fill straight, just before the affliction segment.
+	float cap_x = pad + lead_px + capacity * fill_width;
+	if (capacity < 0.999) {
+		fill_mask *= 1.0 - smoothstep(cap_x - 3.0, cap_x - 2.0, px.x);
+	}
 
 	float u = (px.x - pad - lead_px) / fill_width;
 	vec4 fill = fill_color;
@@ -121,6 +203,9 @@ void fragment() {
 		fill.rgb += vec3(1.0) * (caustic * 0.16 + sheen * 0.22 + foam * 0.45 + bubbles * 0.5) * liquid;
 	}
 	fill.rgb = mix(fill.rgb, vec3(1.0), glow * 0.35);
+	// Glossy fill: a light band on top, a deeper bottom.
+	float gloss = pow(max(0.0, 1.0 - abs(vy_l - 0.22) * 3.2), 2.0);
+	fill.rgb = fill.rgb * mix(1.0, 0.78, smoothstep(0.45, 1.0, vy_l)) + vec3(1.0) * gloss * 0.2;
 	if (debuff > 0.0) {
 		// Dark stripes leaning back, sliding left with the chevrons.
 		float stripes = step(0.5, fract((px.x + px.y * 0.9 + debuff_time * 14.0) / 10.0));
@@ -133,24 +218,26 @@ void fragment() {
 		fill.rgb = mix(fill.rgb, vec3(1.0, 0.86, 0.95), chevron * 0.55 * debuff);
 		fill.rgb = mix(fill.rgb, debuff_color.rgb, debuff_pulse * 0.18);
 	}
-	col = mix(col, fill, fill_mask);
+	col = mix(col, vec4(fill.rgb, 1.0), fill_mask);
 	if (capacity < 0.999) {
-		float cap_x = pad + lead_px + capacity * fill_width;
+		// Straight cut at the limit; the segment follows the bar's own tip to the right
+		// and never leaves the track.
 		float inner = 1.0 - smoothstep(-1.0, 0.0, fill_d);
-		float locked = smoothstep(cap_x - 0.5, cap_x + 0.5, px.x) * inner;
-		float hatch = step(0.5, fract((px.x - px.y) / 7.0));
-		vec3 locked_col = mix(track_color.rgb * 0.55, debuff_color.rgb * 0.45, hatch * 0.6);
-		col.rgb = mix(col.rgb, locked_col, locked);
-		float edge = (1.0 - smoothstep(1.0, 2.0, abs(px.x - cap_x))) * inner;
-		float halo = (1.0 - smoothstep(0.0, 10.0, abs(px.x - cap_x))) * inner * capacity_flash;
-		col.rgb = mix(col.rgb, mix(debuff_color.rgb, vec3(1.0), 0.35 + 0.4 * capacity_flash), edge);
-		col.rgb += debuff_color.rgb * halo * 0.6;
+		float seg = smoothstep(cap_x - 0.5, cap_x + 0.5, px.x) * inner;
+		float bands = 0.5 + 0.5 * sin((px.x + px.y * 1.2 + debuff_time * 9.0) * 0.45);
+		vec3 aff = debuff_color.rgb * mix(1.12, 0.72, vy_l);
+		aff = mix(aff, aff * 0.78, smoothstep(0.4, 1.0, bands) * 0.6);
+		aff += vec3(1.0) * pow(max(0.0, 1.0 - abs(vy_l - 0.22) * 3.2), 2.0) * 0.24;
+		aff = mix(aff, vec3(1.0), capacity_flash * 0.45);
+		col = mix(col, vec4(aff, 1.0), seg);
 	}
 	if (tick_pos >= 0.0) {
+		// A short capsule (round ends) across the middle of the track.
 		float tick_x = pad + lead_px + tick_pos * fill_width;
-		float line = 1.0 - smoothstep(tick_px * 0.5 - 0.5, tick_px * 0.5 + 0.5, abs(px.x - tick_x));
-		float inner = 1.0 - smoothstep(-1.0, 0.0, fill_d);
-		col.rgb = mix(col.rgb, tick_color.rgb, line * inner * tick_alpha);
+		float tick_d = sd_round_box(px - vec2(tick_x, center.y), vec2(tick_px * 0.5, rect_size.y * 0.3), tick_px * 0.5);
+		float line = 1.0 - smoothstep(-0.6, 0.6, tick_d);
+		col.rgb = mix(col.rgb, tick_color.rgb, line * tick_alpha);
+		col.a = max(col.a, line * tick_alpha);
 	}
 	COLOR = vec4(col.rgb, col.a * outer);
 }

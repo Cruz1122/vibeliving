@@ -1,8 +1,8 @@
 extends HBoxContainer
 ## One HUD row: icon, outlined name and a pill bar with the percentage inside.
 ## Compact rows (show_labels off: the HUD since 12/12) drop the name and the percentage:
-## the reactive icon (hud_bar_icon.gd) sits on a glass figure over the left end of the bar and
-## the bar starts right after it. Any row can show a debuff ([method set_debuff]).
+## the reactive icon (hud_bar_icon.gd) sits on a glass figure over the left end of the bar,
+## which is cut around it, and the bar's right tip (and its fill's) takes the figure's sides. Any row can show a debuff ([method set_debuff]).
 ## Internal to hud.tscn; the HUD root is the only public API
 ## (docs/contracts/presentation_hud.md). Effect parameters come from HudStyle.
 ## Effects: RAINBOW grows with the value (dopamine, team 1/12); PULSE throbs more and
@@ -18,6 +18,7 @@ extends HBoxContainer
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
 const BarIcon = preload("res://game/presentation/hud/scripts/hud_bar_icon.gd")
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 
 ## The FULL_SHINE effect started (true) or stopped (false) on screen. It starts only once
 ## the shown value reaches 100 %, so the HUD syncs the sparkles with it.
@@ -26,12 +27,13 @@ signal full_shown_changed(on: bool)
 ## Animated effect of this bar. Its parameters live in HudStyle.
 enum Effect { NONE, RAINBOW, FULL_SHINE, PULSE }
 
-## Compact row: icon disc side, how much it overlaps the bar, the bar size and the room
-## at the left end of the bar that the fill skips (under the icon).
-const COMPACT_ICON: float = 58.0
-const COMPACT_OVERLAP: int = 24
-const COMPACT_BAR := Vector2(420, 30)
-const COMPACT_LEAD: float = 24.0
+## Compact row: icon badge side, how much it overlaps the bar and the bar size. The bar
+## is cut around the badge (a round notch NOTCH_GAP wider than the badge) so it never
+## shows behind it (user, 8/12). Sizes are 80 % of the 12/12 row (user, 8/12).
+const COMPACT_ICON: float = 46.0
+const COMPACT_OVERLAP: int = 19
+const COMPACT_BAR := Vector2(336, 24)
+const NOTCH_GAP: float = 3.0
 ## Seconds for a debuff to fade in or out.
 const DEBUFF_FADE: float = 0.35
 ## Seconds for the capacity limit to slide to a new value, and for its flash to fade.
@@ -88,6 +90,8 @@ func _ready() -> void:
 	_material.set_shader_parameter(&"track_color", Palette.TRACK)
 	_material.set_shader_parameter(&"border_color", Palette.BAR_BORDER)
 	_bar.material = _material
+	# The panel rows hold the percentage inside the bar: a denser glass keeps it legible.
+	_material.set_shader_parameter(&"glass_alpha", 0.9 if show_labels else 0.62)
 	if not show_labels:
 		_name_label.visible = false
 		_percent_label.visible = false
@@ -96,7 +100,8 @@ func _ready() -> void:
 		_icon.z_index = 1
 		_icon.badge = true
 		_bar.custom_minimum_size = COMPACT_BAR
-		_material.set_shader_parameter(&"lead_px", COMPACT_LEAD)
+		# The bar's tip echoes its badge: same number of sides (user, 8/12).
+		_material.set_shader_parameter(&"tip_sides", QuickShape.SIDES[BarIcon.FIGURES[icon_kind]])
 	_bar.resized.connect(_on_bar_resized)
 	_on_bar_resized()
 	_refresh_fill()
@@ -162,8 +167,9 @@ func set_debuff(active: bool, strength: float = 1.0) -> void:
 
 
 ## Limits the bar to [param capacity] (0-1; 1 = no limit). A debuff can drain a bar
-## ([method set_debuff]) or cap it: the locked end of the track is hatched, a bright
-## edge marks the limit and the icon shows a padlock. The edge slides to a new limit
+## ([method set_debuff]) or cap it: the lost share becomes a red-purple glass segment
+## eating the bar from its right end, round at both ends (afflictions of a climbing
+## game's stamina bar, user 8/12), and the icon shows a padlock. The edge slides to a new limit
 ## with a flash; with reduce motion it jumps.
 func set_capacity(capacity: float) -> void:
 	var target: float = clampf(capacity, 0.0, 1.0)
@@ -275,8 +281,9 @@ func get_current_fill_color() -> Color:
 
 
 func _process(delta: float) -> void:
-	if _debuff != _debuff_target or _debuff > 0.0:
+	if _debuff != _debuff_target or _debuff > 0.0 or is_capped():
 		_debuff = move_toward(_debuff, _debuff_target, delta / DEBUFF_FADE)
+		# The same clock drives the drain chevrons and the creeping affliction bands.
 		if _style == null or not _style.reduce_motion:
 			_debuff_time += delta
 		_refresh_debuff()
@@ -310,7 +317,9 @@ func _process_pulse(delta: float) -> void:
 	_intensity = _ramp(_style.stress_pulse_start)
 	_phase += delta * lerpf(_style.stress_pulse_min_hz, _style.stress_pulse_max_hz, _intensity)
 	var beat: float = pow(0.5 + 0.5 * sin(_phase * TAU), 3.0) * _intensity
-	_bar.scale = Vector2.ONE * (1.0 + _style.stress_pulse_scale * beat)
+	# A heartbeat, not a stretch: the bar swells in thickness only, so its length (and
+	# the value it shows) never changes (user, 8/12).
+	_bar.scale = Vector2(1.0, 1.0 + 2.0 * _style.stress_pulse_scale * beat)
 	_set_motion(0.0, 0.0, 0.0, _style.stress_pulse_glow * beat)
 	# Redden in sync with the beat, from the current base color (orange, or red at 100 %).
 	var base: Color = critical_color if _critical else fill_color
@@ -422,6 +431,24 @@ func _refresh_fill() -> void:
 	_refresh_debuff()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_SORT_CHILDREN and not show_labels and is_node_ready():
+		_refresh_notch.call_deferred()
+
+
+## Cuts the bar around the badge, in the bar's local pixels, and starts the fill at the
+## cut so a low value never hides under the badge.
+func _refresh_notch() -> void:
+	if _material == null or show_labels:
+		return
+	var center: Vector2 = _icon.position + _icon.size * 0.5 - _bar.position
+	var radius: float = minf(_icon.size.x, _icon.size.y) * 0.5 + NOTCH_GAP
+	_material.set_shader_parameter(&"notch_center", center)
+	_material.set_shader_parameter(&"notch_radius", radius)
+	_material.set_shader_parameter(&"lead_px", maxf(center.x + radius, 0.0))
+
+
 func _on_bar_resized() -> void:
 	_material.set_shader_parameter(&"rect_size", _bar.size)
-	_bar.pivot_offset = _bar.size * 0.5  # the stress pulse grows from the center
+	_refresh_notch()
+	_bar.pivot_offset = _bar.size * 0.5  # the stress heartbeat swells from the middle line

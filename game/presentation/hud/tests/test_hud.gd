@@ -110,10 +110,14 @@ func _test_danger_effects_grow() -> void:
 	_check(hud.is_stress_tint_active(), "stress at 100% shows the red tint")
 	var stress_bar: Control = _row(hud, "StressRow").get_node("Bar")
 	var biggest: float = 1.0
+	var widest: float = 1.0
 	for i in 60:
 		await process_frame
-		biggest = maxf(biggest, stress_bar.scale.x)
+		biggest = maxf(biggest, stress_bar.scale.y)
+		widest = maxf(widest, stress_bar.scale.x)
 	_check(biggest > 1.02, "the stress bar throbs at 100%% (%.3f)" % biggest)
+	# A heartbeat in thickness, never a stretch: the length stays (user, 8/12).
+	_check(is_equal_approx(widest, 1.0), "the stress bar never gets longer (%.3f)" % widest)
 	_check((_row(hud, "SleepRow").get_node("Bar") as Control).scale == Vector2.ONE, "the sleep bar itself does not throb")
 	hud.set_bar_value(&"sleep", 0.0)
 	hud.set_bar_value(&"stress", 0.0)

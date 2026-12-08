@@ -116,7 +116,7 @@ layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 0
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 4
 
 [node name="DopamineRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2

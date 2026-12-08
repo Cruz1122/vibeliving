@@ -33,9 +33,22 @@ func _test_layout() -> void:
 		_check(not row.get_node("Name").visible and not row.get_node("Bar/Percent").visible, "%s: no name and no percentage" % bar_id)
 		_check(icon.get_global_rect().position.x < 40.0 and bar.get_global_rect().position.x < 80.0, "%s: icon and bar sit all the way left" % bar_id)
 		_check(icon.get_global_rect().intersects(bar.get_global_rect()) and icon.get_global_rect().position.x < bar.get_global_rect().position.x, "%s: the icon sits on the left end of the bar" % bar_id)
+		# ...and the bar is cut around it, so it never shows behind the badge (8/12).
+		var notch_center: Vector2 = bar.material.get_shader_parameter(&"notch_center")
+		var notch_radius: float = bar.material.get_shader_parameter(&"notch_radius")
+		var badge_center: Vector2 = icon.get_global_rect().get_center() - bar.get_global_rect().position
+		_check(notch_radius > icon.size.x * 0.5 and notch_center.distance_to(badge_center) < 1.0, "%s: the bar is cut around the badge" % bar_id)
+		var sides: int = QuickShape.SIDES[icon.get_figure()]
+		_check(sides > 0 and bar.material.get_shader_parameter(&"tip_sides") == sides, "%s: the bar's tip takes the badge's %d sides" % [bar_id, sides])
 		_check(icon.badge, "%s: the icon has its glass badge" % bar_id)
 		# The badge is a quick access figure, never the circle (user, 7/12).
 		_check(icon.get_figure() != QuickShape.Kind.CIRCLE and icon.get_badge_outline().size() >= 3, "%s: the badge is a polygon figure, not a circle" % bar_id)
+		# ...softened into a pebble: no straight sides, yet not round (user, 8/12).
+		var radii: Array[float] = []
+		for point in icon.get_badge_outline():
+			radii.append(point.distance_to(icon.size * 0.5))
+		var roundness: float = radii.min() / radii.max()
+		_check(roundness > 0.88 and roundness < 0.995, "%s: the badge is a soft pebble (%.3f)" % [bar_id, roundness])
 		var expected: Color = Palette.BAR_COLORS[bar_id]
 		if bar_id == &"sleep":
 			_check(icon.color.v > expected.v and icon.color.b > icon.color.r, "sleep: the moon is a lighter blue than the bar (7/12)")
