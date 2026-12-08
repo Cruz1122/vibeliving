@@ -20,6 +20,9 @@ const SPRING_K: float = 320.0
 const SPRING_DAMP: float = 24.0
 ## The pointer must leave the centre this far (0-1) before it picks an option.
 const DEADZONE: float = 0.3
+## The options fill their segment a little more than the quick bar cells: the models and
+## icons were small and thin inside the 124 px band (user visual pass).
+const CONTENT_SCALE: float = 1.2
 
 var _options: Array = []
 var _cells: Array[Control] = []
@@ -70,6 +73,7 @@ func open(options: Array, current: StringName, icon_kind: int) -> void:
 		cell.icon_kind = icon_kind
 		cell.display_name = option.get("label", "")
 		add_child(cell)
+		cell.set_content_scale(CONTENT_SCALE)
 		cell.get_node("Number").visible = false  # no key number inside the wheel
 		cell.get_node("Name").visible = false  # the centre names the one pointed at
 		# The segment is the figure: hide the cell's own glass, keep its icon or model.

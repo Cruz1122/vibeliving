@@ -9,8 +9,9 @@ extends Control
 ## The selected slot grows its figure to SELECTED_SCALE (120 %) from its center with a
 ## short tween, and its rim and glass get stronger. The
 ## slot itself keeps its size: room for the growth is reserved around the figure, so the
-## other slots never move and nothing overlaps. Badges follow the grown edge without
-## scaling, so their text stays crisp. Internal to hud_quick_access.tscn.
+## other slots never move and nothing overlaps. Badges sit on the resting edge of the
+## figure (they do not follow the growth), so their rows align across slots. Internal to
+## hud_quick_access.tscn.
 ## Team decision of 1/12: a slot with a model shows it spinning slowly in its own small
 ## SubViewport (own 3D world, camera and light). Without a model it keeps the drawn icon,
 ## and no SubViewport exists, so only occupied slots render.
@@ -32,6 +33,9 @@ const GROW_TIME: float = 0.16
 const BORDER: int = UiTokens.BORDER
 const BADGE_BORDER: int = UiTokens.BORDER_THIN
 const BADGE_PAD_H: int = UiTokens.SPACE_2
+## Straight cut of the badge corners (a chamfer, like the glass figures and keycaps),
+## not a pill.
+const BADGE_CORNER: int = 7
 ## Badges sit on the circle around the figure, at these directions (fixed, so they do
 ## not follow the slow turn of the outline), at BADGE_RADIUS of its half side.
 const NUMBER_DIRECTION := Vector2(-1.0, -1.0)
@@ -88,6 +92,9 @@ var _camera: Camera3D = null
 var _fit: Node3D = null
 var _model_bounds: AABB = AABB()
 var _tint_override: Color = Color(0, 0, 0, 0)
+## Scale of the icon or model inside the figure, around its center. The quick bar keeps
+## 1.0; the item wheel enlarges its options a little without changing any slot size.
+var content_scale: float = 1.0
 
 @onready var _shape: QuickShape = $Shape
 @onready var _number_label: Control = $Number
@@ -186,6 +193,13 @@ func set_shape_kind(kind: QuickShape.Kind, animate: bool = true) -> void:
 ## +1 or -1: the direction of the slow turn of the figure.
 func set_spin_direction(direction: float) -> void:
 	_shape.spin_direction = signf(direction) if direction != 0.0 else 1.0
+
+
+## Enlarges [param value] times the icon or model inside the figure, around its center,
+## without touching the slot or the figure (the item wheel shows its options bigger).
+func set_content_scale(value: float) -> void:
+	content_scale = value
+	_layout()
 
 
 ## Forces the tint of the figure; a transparent colour goes back to the automatic one
@@ -431,7 +445,7 @@ func _set_grow(value: float) -> void:
 
 
 ## Places the figure centered in its cell, the icon or model inside it, the badges on its
-## (grown) edge and the name row below the room reserved for the growth.
+## resting edge and the name row below the room reserved for the growth.
 func _layout() -> void:
 	if not is_node_ready():
 		return
@@ -442,33 +456,37 @@ func _layout() -> void:
 	_shape.scale = Vector2.ONE * _grow
 	_shape.queue_redraw()
 	var content: Rect2 = _shape.get_content_rect()
+	var content_size: Vector2 = content.size * content_scale
+	var content_at: Vector2 = content.get_center() - content_size * 0.5
 	for node: Control in [_icon, _preview]:
-		node.position = content.position
-		node.size = content.size
+		node.position = content_at
+		node.size = content_size
 	_name_label.position = Vector2(0.0, NAME_TOP)
 	_name_label.size = Vector2(size.x, NAME_HEIGHT)
 	_place_badge(_number_label, NUMBER_DIRECTION)
 	_place_badge(_count_label, COUNT_DIRECTION)
 
 
-## Centers [param badge] on the edge of the grown figure, unscaled.
+## Centers [param badge] on the resting edge of the figure, unscaled. The selected
+## figure grows inside that edge, so every badge stays on the same row across slots.
 func _place_badge(badge: Control, direction: Vector2) -> void:
 	var badge_size: Vector2 = badge.get_combined_minimum_size()
 	badge_size.x = maxf(badge_size.x, badge_size.y)
 	badge.size = badge_size
 	var pivot: Vector2 = _shape.pivot_offset
-	var edge: Vector2 = pivot + direction.normalized() * SHAPE_SIDE * 0.5 * BADGE_RADIUS * _grow
+	var edge: Vector2 = pivot + direction.normalized() * SHAPE_SIDE * 0.5 * BADGE_RADIUS
 	badge.position = (_shape.position + edge - badge_size * 0.5).round()
 
 
 ## Badge: opaque track color so it covers the outline under it, a hairline border in the
-## outline color and a pill shape.
+## outline color and straight cut corners (a chamfer, not a pill).
 func _make_badge() -> StyleBoxFlat:
 	var badge := StyleBoxFlat.new()
 	badge.bg_color = Palette.TRACK
 	badge.border_color = Palette.PANEL_BORDER
 	badge.set_border_width_all(BADGE_BORDER)
-	badge.set_corner_radius_all(64)
+	badge.set_corner_radius_all(BADGE_CORNER)
+	badge.corner_detail = 1
 	badge.content_margin_left = BADGE_PAD_H
 	badge.content_margin_right = BADGE_PAD_H
 	badge.content_margin_top = 1

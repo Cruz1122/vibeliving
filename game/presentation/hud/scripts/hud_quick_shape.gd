@@ -226,6 +226,21 @@ static func radii_of(figure: Kind) -> PackedFloat32Array:
 	return radii
 
 
+## Outline of a figure morphing from [param from] to [param to] by [param t] (0-1),
+## centred on [param center] with outer [param radius], for controls that draw a quick
+## bar figure without being a slot (the options slider knob and switch, 8/12).
+static func morph_outline(from: Kind, to: Kind, t: float, center: Vector2, radius: float) -> PackedVector2Array:
+	var a: PackedFloat32Array = radii_of(from)
+	var b: PackedFloat32Array = radii_of(to)
+	var k: float = clampf(t, 0.0, 1.0)
+	var points := PackedVector2Array()
+	points.resize(SAMPLES)
+	for i in SAMPLES:
+		var angle: float = TAU * i / SAMPLES
+		points[i] = center + Vector2(cos(angle), sin(angle)) * lerpf(a[i], b[i], k) * radius
+	return points
+
+
 func _current_radii() -> PackedFloat32Array:
 	if _morph >= 1.0 or _from.size() != SAMPLES:
 		return _to

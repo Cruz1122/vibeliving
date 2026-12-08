@@ -22,6 +22,7 @@ func _initialize() -> void:
 	await _test_shapes_by_distance()
 	await _test_tint_and_spin()
 	await _test_layout_inside_slot()
+	await _test_badges()
 	await _test_growth()
 	await _test_growth_tween_and_reduce_motion()
 	await _test_selection_before_ready()
@@ -149,8 +150,9 @@ func _test_layout_inside_slot() -> void:
 		_check(shape.is_ancestor_of(icon) and shape.is_ancestor_of(shape.get_node("Preview")), "%s: icon and model stay inside the figure" % slot_id)
 		var number: Control = slot.get_node("Number")
 		_check(number.visible and number.glyph == slot.get_number_text() and number.glyph == str(SLOT_IDS.find(slot_id) + 1), "%s: the key keycap is shown" % slot_id)
-		var edge: Vector2 = shape.get_global_transform() * (shape.size * 0.5 + Vector2(-1, -1).normalized() * shape.size.x * 0.5 * 0.86)
-		_check(number.get_global_rect().grow(0.5).has_point(edge), "%s: the key keycap sits on the edge of the figure" % slot_id)
+		var resting: Vector2 = shape.position + shape.size * 0.5 + Vector2(-1, -1).normalized() * shape.size.x * 0.5 * 0.86
+		var edge: Vector2 = slot.get_global_transform() * resting
+		_check(number.get_global_rect().grow(0.5).has_point(edge), "%s: the key keycap sits on the resting edge of the figure" % slot_id)
 		var count: Label = slot.get_node("Count")
 		var consumable: bool = slot_id in [&"papas", &"speedmin"]
 		_check(count.visible == consumable, "%s: the units badge only for consumables" % slot_id)
@@ -158,6 +160,50 @@ func _test_layout_inside_slot() -> void:
 			_check(label.size.x + 0.5 >= label.get_minimum_size().x and label.size.y + 0.5 >= label.get_minimum_size().y, "%s: '%s' is not cut" % [slot_id, label.name])
 		_check(Rect2(Vector2.ZERO, slot.size).encloses(Rect2(name_label.position, name_label.size)), "%s: the name fits in the cell" % slot_id)
 	hud.free()
+
+
+func _test_badges() -> void:
+	var hud: Control = await _make_hud()
+	hud.style.reduce_motion = true
+	for slot_id in SLOT_IDS:
+		hud.set_quick_slot_count(slot_id, 3)
+	for selected in SLOT_IDS:
+		hud.set_selected_quick_slot(selected)
+		await process_frame
+		for slot_id in SLOT_IDS:
+			var slot: Control = _slot(hud, slot_id)
+			var shape: Control = slot.get_shape_node()
+			var number: Control = slot.get_node("Number")
+			var center: Vector2 = shape.position + shape.size * 0.5
+			var key_edge: Vector2 = slot.get_global_transform() * (center + Vector2(-1, -1).normalized() * shape.size.x * 0.5 * 0.86)
+			_check(number.get_global_rect().grow(0.5).has_point(key_edge), "%s selected: %s key badge stays on the resting edge" % [selected, slot_id])
+			var count: Label = slot.get_node("Count")
+			if count.visible:
+				var count_edge: Vector2 = slot.get_global_transform() * (center + Vector2(1, 1).normalized() * shape.size.x * 0.5 * 0.86)
+				_check(count.get_global_rect().grow(0.5).has_point(count_edge), "%s selected: %s units badge stays on the resting edge" % [selected, slot_id])
+			var box: StyleBoxFlat = count.get_theme_stylebox(&"normal") as StyleBoxFlat
+			_check(box != null and box.corner_detail == 1 and box.corner_radius_top_left <= 8 and box.corner_radius_top_left >= 4,
+				"%s: the units badge has straight cut corners (detail %d, radius %d)" % [slot_id, box.corner_detail, box.corner_radius_top_left])
+	var number_rows: Array[float] = []
+	var count_rows: Array[float] = []
+	for slot_id in SLOT_IDS:
+		var slot: Control = _slot(hud, slot_id)
+		number_rows.append(slot.get_node("Number").get_global_rect().position.y)
+		var count: Control = slot.get_node("Count")
+		if count.visible:
+			count_rows.append(count.get_global_rect().position.y)
+	_check(_spread(number_rows) < 0.5, "the key badges share one row across slots (%s)" % [number_rows])
+	_check(_spread(count_rows) < 0.5, "the units badges share one row across slots (%s)" % [count_rows])
+	hud.free()
+
+
+func _spread(values: Array[float]) -> float:
+	var low: float = values[0]
+	var high: float = values[0]
+	for value in values:
+		low = minf(low, value)
+		high = maxf(high, value)
+	return high - low
 
 
 func _test_growth() -> void:
