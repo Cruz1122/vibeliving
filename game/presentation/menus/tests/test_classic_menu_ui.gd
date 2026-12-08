@@ -96,7 +96,12 @@ func _test_pause_chrome() -> void:
 	var options: Button = pause.get_node("%OptionsButton")
 	var quit: Button = pause.get_node("%QuitButton")
 	_check(resume.has_focus(), "pause: Reanudar starts selected")
-	_check(resume.position.y < options.position.y and options.position.y < quit.position.y, "pause actions are stacked vertically")
+	var controls: Button = pause.get_node("%ControlsButton")
+	var ring: Container = pause.get_node("%Ring")
+	var center: Vector2 = ring.get_global_rect().get_center()
+	var distances: Array = [resume, options, controls, quit].map(func(b: Button) -> float: return b.get_global_rect().get_center().distance_to(center))
+	_check(distances.min() > 100.0 and resume.get_global_rect().get_center().distance_to(options.get_global_rect().get_center()) > 200.0, "pause actions sit on a ring around the middle (concept B)")
+	_check(ring.get_shape_kind(0) == 0 and ring.get_shape_kind(1) == 1 and ring.get_shape_kind(2) == 2, "pause: the selected figure is a circle, the others change with the distance")
 	for button: Button in [resume, options, quit]:
 		_check(_is_light_ring(button.get_theme_stylebox(&"focus")), "pause: %s uses the thin light ring" % button.name)
 	_push_key(KEY_DOWN)
@@ -104,12 +109,29 @@ func _test_pause_chrome() -> void:
 	_check(options.has_focus(), "pause: down moves to Opciones")
 	_push_key(KEY_DOWN)
 	await process_frame
+	_check(controls.has_focus() and ring.get_caption() == "Controles", "pause: down moves to Controles and the middle names it")
+	for i in 1:  # Título
+		_push_key(KEY_DOWN)
+		await process_frame
+	_push_key(KEY_DOWN)
+	await process_frame
 	_check(quit.has_focus(), "pause: down moves to Salir")
+	_push_key(KEY_DOWN)
+	await process_frame
+	_check(resume.has_focus(), "pause: the ring wraps around to Continuar")
 	_push_key(KEY_UP)
 	await process_frame
+	_check(quit.has_focus(), "pause: up goes back around to Salir")
+	for i in 3:  # Título, Controles, Opciones
+		_push_key(KEY_UP)
+		await process_frame
 	_check(options.has_focus(), "pause: up goes back to Opciones")
 	var warning: Label = pause.get_node("%QuitWarning")
-	_check(warning.is_visible_in_tree() and warning.text.contains("guarda al dormir"), "pause: the exit warning is still on screen")
+	quit.grab_focus()
+	await process_frame
+	_check(ring.get_caption() == "Salir" and pause.get_node("%Ring/Detail").text.contains("pierdes el día"), "pause: selecting Salir says the day is lost (concept B)")
+	options.grab_focus()
+	await process_frame
 	await create_timer(0.4).timeout
 	var pause_panel: Control = pause.get_node("%Panel")
 	var frame: Rect2 = pause_panel.get_global_rect()

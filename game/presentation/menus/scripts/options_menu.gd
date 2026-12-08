@@ -48,6 +48,11 @@ signal input_bindings_reset_requested()
 ## The player wants to leave the options screen (hub Volver, ui_cancel or ui_back).
 signal back_requested()
 
+## Inside the concept B pause (7/12): the options take the same round disc as the
+## pause ring, of side ROUND_SIDE, with the pages centered inside it.
+@export var round_panel: bool = false
+const ROUND_SIDE: float = 704.0
+
 ## Audio channels shown, in order. # PROVISIONAL (R1: audio buses of #153)
 const CHANNELS: Array[StringName] = [&"master", &"music", &"sfx", &"crews"]
 const CHANNEL_LABELS: Dictionary[StringName, String] = {
@@ -154,6 +159,8 @@ var _remap_bindings: Dictionary = {}
 
 func _ready() -> void:
 	_backdrop.visible = show_backdrop
+	if round_panel:
+		_make_round()
 	_pages = {
 		HUB: _hub_page, &"sound": _sound_page, &"controls": _controls_page,
 		&"graphics": _graphics_page, &"accessibility": _accessibility_page,
@@ -209,6 +216,43 @@ func _ready() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 	open_page(HUB)
 	_on_visibility_changed()
+
+
+func _make_round() -> void:
+	_panel.custom_minimum_size = Vector2.ONE * ROUND_SIDE
+	var box := (_panel.get_theme_stylebox(&"panel") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	box.set_corner_radius_all(int(ROUND_SIDE * 0.5))
+	box.corner_detail = 24
+	box.bg_color = Color(Palette.HUD_PANEL, 0.72)
+	_panel.add_theme_stylebox_override(&"panel", box)
+	var margin: MarginContainer = _panel.get_node("Margin")
+	margin.add_theme_constant_override(&"margin_left", 110)
+	margin.add_theme_constant_override(&"margin_right", 110)
+	margin.add_theme_constant_override(&"margin_top", 60)
+	margin.add_theme_constant_override(&"margin_bottom", 60)
+	var ring: Container = %HubGrid
+	ring.radius = Vector2(112, 112)
+	ring.shape_side = 84.0
+	ring.disc_radius = 0.0  # the round panel is already the disc
+	ring.label_size = 20
+	ring.caption_size = 24
+	ring.detail_size = 14
+	_hub_page.get_node("HubHint").hide()  # no room in the disc; the hub ring explains each page
+	# Every page keeps the disc's size: the stack is scaled down to fit when needed.
+	var stack: Control = margin.get_node("Stack")
+	var fit: Container = (load("res://game/presentation/menus/scripts/fit_scale.gd") as GDScript).new()
+	fit.name = "Fit"
+	fit.fixed_size = Vector2(120, 120)
+	fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var column := VBoxContainer.new()
+	column.name = "RoundColumn"
+	column.add_theme_constant_override(&"separation", 12)
+	margin.add_child(column)
+	column.add_child(fit)
+	stack.reparent(fit, false)
+	# Volver stays outside the scaling, in the same place on every page.
+	_back.reparent(column, false)
+	_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 ## Remappable actions ([action id, Spanish label] pairs) and their current bindings
@@ -438,8 +482,14 @@ func _connect_page_navigation() -> void:
 		_category_buttons[page].pressed.connect(open_page.bind(page))
 
 
+## Opened straight on a page (the pause's Controles): going back from it closes the
+## options instead of stopping at the hub.
+var back_closes_page: bool = false
+
+
 func _go_back() -> void:
-	if _current_page == HUB:
+	if _current_page == HUB or back_closes_page:
+		back_closes_page = false
 		back_requested.emit()
 	else:
 		open_page(HUB)

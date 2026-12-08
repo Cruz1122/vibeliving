@@ -331,17 +331,16 @@ func _test_quit_warning() -> void:
 	var quits: Array[int] = [0]
 	pause.quit_requested.connect(func() -> void: quits[0] += 1)
 	var warning: Label = pause.get_node("%QuitWarning")
-	_check(warning.is_visible_in_tree() and quits[0] == 0, "the warning is on screen before the player can press Salir")
+	_check(quits[0] == 0, "nothing quits before the player presses Salir")
 	_check(warning.text.contains("guarda al dormir"), "it says that the game saves when sleeping")
 	_check(warning.text.contains("pierde") and warning.text.contains("día actual"), "it says that the current day is lost")
 	var idle: Color = warning.get_theme_color(&"font_color")
 	var quit_button: Button = pause.get_node("%QuitButton")
 	quit_button.grab_focus()
 	_check(warning.get_theme_color(&"font_color") != idle and warning.text == pause.QUIT_WARNING, "selecting Salir makes it stand out, with the same text")
+	_check(pause.get_node("%Ring/Detail").text.contains("pierdes el día"), "selecting Salir warns in the middle of the ring (concept B)")
 	pause.get_node("%ResumeButton").grab_focus()
 	_check(warning.get_theme_color(&"font_color") == idle, "leaving Salir turns the highlight off")
-	var panel: Control = pause.get_node("%Panel")
-	_check(panel.get_global_rect().encloses(warning.get_global_rect()) and warning.get_line_count() == warning.get_visible_line_count(), "the whole warning fits in the panel")
 	quit_button.pressed.emit()
 	_check(quits[0] == 1, "Salir still emits quit_requested once")
 	pause.free()
@@ -436,7 +435,8 @@ func _test_classic_option_controls() -> void:
 	var category_style := category.get_theme_stylebox(&"normal") as StyleBoxFlat
 	var back: Button = options.get_node("%BackButton")
 	var back_style := back.get_theme_stylebox(&"normal") as StyleBoxFlat
-	_check(category_style.bg_color == Palette.BUTTON and back_style.bg_color == Palette.PANEL_BORDER, "Volver is visually secondary to the categories")
+	# Concept B (7/12): the categories are glass figures on a ring; Volver stays a plain button.
+	_check(category.glass and not category_style.draw_center and back_style.bg_color == Palette.PANEL_BORDER, "Volver is visually secondary to the categories")
 	options.free()
 
 
@@ -563,7 +563,7 @@ func _test_layout() -> void:
 				_check(Rect2(Vector2.ZERO, container_size).encloses(panel.get_global_rect()), "%s/%s fits in %s (%s)" % [path.get_file(), page, container_size, panel.size])
 				for node: Node in menu.find_children("*", "Button", true, false):
 					var button := node as Button
-					if button.is_visible_in_tree():
+					if button.is_visible_in_tree() and not button.get("glass"):  # ring figures: the name is a label outside
 						var text_width: float = button.get_theme_font(&"font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size(&"font_size")).x
 						_check(text_width <= button.size.x - 24.0, "%s/%s: the text of %s is not cut in %s" % [path.get_file(), page, button.name, container_size])
 			holder.free()

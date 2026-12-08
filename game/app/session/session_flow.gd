@@ -285,6 +285,7 @@ func _ready() -> void:
 	_pause.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	_pause.resume_requested.connect(_resume)
 	_pause.quit_requested.connect(get_tree().quit)
+	_pause.title_requested.connect(_back_to_title)
 	for menu: Control in [_title, _pause]:
 		menu.volume_change_requested.connect(_save_volume)
 		menu.mouse_sensitivity_change_requested.connect(_save_preference.bind(&"sensitivity"))
@@ -1207,6 +1208,13 @@ func _set_view(view: View) -> void:
 			_viewmodel.equip(&"hands")
 			_viewmodel.hide()
 	session.clock.set_process(hud.visible or view in [View.PHONE, View.WASTE_STATION])
+
+
+## Pause → Título (concept B, 7/12): back to the title without saving; the day is
+## lost, as the pause warns (the game only saves when sleeping).
+func _back_to_title() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 
 func _resume() -> void:
