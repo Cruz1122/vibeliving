@@ -727,9 +727,8 @@ func _test_fallback_without_models() -> void:
 	intro.free()
 
 
-## User's report (6/12) on the primitive sets the game shows: the three new
-## folders lie on (not inside) the desk top, the walk out of BuroSoft holds the
-## box with the forearms forward, and the home desk lamp stands on a base.
+## Primitive props of the sets: the three new folders lie on (not inside) the
+## desk top and the home desk lamp stands on a base. People are only mannequins.
 func _test_fallback_props_in_place() -> void:
 	var intro := _new_intro()
 	intro.set_model_library({})
@@ -742,13 +741,11 @@ func _test_fallback_props_in_place() -> void:
 		var bottom := folder.global_position.y - 0.011
 		_check(folder.visible and bottom >= 0.795 - 0.002, "a folder rests on the desk top (bottom %.3f m)" % bottom)
 	stage.play_set(&"burosoft_street", 0, 6.0)
-	for sample in 3:
-		await create_timer(0.5).timeout
-		var hero: Dictionary = stage._data[&"burosoft_street"]["hero"]
-		for key: String in ["elbow_l", "elbow_r"]:
-			var fore := (hero[key] as Node3D).global_basis * Vector3.DOWN
-			var forward := (hero["root"] as Node3D).global_basis.z
-			_check(fore.dot(forward) > 0.7, "the forearm (%s) holds the box in front (%.2f)" % [key, fore.dot(forward)])
+	await create_timer(0.5).timeout
+	var hero: Dictionary = stage._data[&"burosoft_street"]["hero"]
+	# People are never drawn with primitives: without a mannequin nobody shows.
+	_check(hero.get("absent", false) and not (hero["root"] as Node3D).visible,
+		"without models the protagonist is not replaced by a primitive figure")
 	stage.play_set(&"home_start", 0, 6.0)
 	await create_timer(0.2).timeout
 	var lamp := stage.get_active_set().find_child("PrimitiveDeskLamp", true, false) as Node3D

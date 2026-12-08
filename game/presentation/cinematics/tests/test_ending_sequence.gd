@@ -507,7 +507,7 @@ func _test_fallback_without_models() -> void:
 		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s uses primitives only" % b["id"])
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (primitives)" % b["id"])
 		_check(int(b["meshes"]) >= 60, "fallback %s is still a full scene (%d meshes)" % [b["id"], b["meshes"]])
-	_check(beats[3]["actors"] >= 5 and beats[0]["actors"] >= 1, "the fallback keeps the anchor and the office people")
+	_check(beats[3]["actors"] >= 5 and beats[0]["actors"] >= 1, "the sets still register their people (hidden without mannequins)")
 	seq.free()
 
 

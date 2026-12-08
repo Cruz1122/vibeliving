@@ -373,7 +373,7 @@ func _build_boss_office() -> void:
 		_d["reach_palm"] = palm
 		root.position = RESIGN_FROM
 	else:
-		hand_badge = _node(hero["hand_r"], Vector3(0, -0.06, 0.04))
+		hand_badge = _node(hero["root"], Vector3.ZERO)
 	_badge_card(badge, true)
 	_d["desk_badge"] = badge
 	_badge_card(hand_badge, false)
@@ -436,9 +436,6 @@ func _build_street_exit() -> void:
 		var mid := (points[0] + points[1] + points[2] + points[3]) * 0.25
 		var width := absf(points[1].x - points[3].x) + 0.1
 		_carry_box(carry, mid + Vector3(0, 0.155, 0.03), width)
-	else:
-		# Resting on the forearms of the walk_carry pose (_animate_extra_figure).
-		_carry_box(hero["chest"], Vector3(0, 0.37, 0.3))
 	_d["hero"] = hero
 ## Home, at night: the laptop shows the balance in red, a fresh start.
 func _build_home() -> void:
@@ -508,11 +505,7 @@ func _build_home() -> void:
 ## A seated person with a chair under them (R3's office_chair or a primitive seat).
 func _seated(id: String, pos: Vector3, rot_y: float, mode: StringName, extra: Dictionary = {}) -> Dictionary:
 	var actor := _person(id, pos, rot_y, mode, true, extra)
-	if actor.get("rig", false):
-		_seat(actor)
-	else:
-		var root: Node3D = actor["root"]
-		_box(Vector3(0.52, 0.07, 0.52), Vector3(root.position.x, 0.44, root.position.z), Color(0.2, 0.18, 0.26))
+	_seat(actor)
 	return actor
 
 
@@ -526,14 +519,10 @@ func _node_with_model(parent: Node, id: String) -> Node3D:
 
 ## The BuroSoft badge on a lanyard, on the protagonist's chest.
 func _badge(actor: Dictionary) -> void:
-	var at: Node3D
-	var base: Vector3
-	if actor.get("rig", false):
-		at = _bone_mount(actor, "chest")
-		base = Vector3(0, 1.17, 0.15)
-	else:
-		at = actor["chest"]
-		base = Vector3(0, 0.3, 0.17)
+	if not actor.get("rig", false):
+		return
+	var at := _bone_mount(actor, "chest")
+	var base := Vector3(0, 1.17, 0.15)
 	for x: float in [-0.07, 0.07]:
 		_box(Vector3(0.012, 0.24, 0.006), base + Vector3(x * 0.6, 0.13, -0.01), BUROSOFT_BLUE, Vector3(0, 0, x * 160.0), at)
 	_badge_card(_node(at, base), false)
@@ -563,7 +552,7 @@ func _primitive_desk_lamp(at: Vector3) -> void:
 ## The former boss's red tie, over the shirt of the model.
 func _tie(actor: Dictionary) -> void:
 	if not actor.get("rig", false):
-		return  # the primitive figure already wears it (BOSS_LOOK)
+		return
 	var at := _bone_mount(actor, "chest")
 	_box(Vector3(0.07, 0.34, 0.012), Vector3(0, 1.24, 0.15), BOSS_TIE, Vector3(-6, 0, 0), at)
 	_box(Vector3(0.06, 0.05, 0.02), Vector3(0, 1.41, 0.135), BOSS_TIE.darkened(0.2), Vector3.ZERO, at)
@@ -847,29 +836,3 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 		&"walk_carry":
 			_carry_pose(a)
 			_look(a, -10.0 + 6.0 * sin(t * 0.6), 4.0)
-
-
-## Gestures of the intro on the primitive figures (the game injects no models).
-func _animate_extra_figure(a: Dictionary, t: float) -> void:
-	match a["mode"]:
-		&"walk_carry":
-			# Forearms forward under the box the whole walk.
-			_arm(a, 1.0, Vector3(-12.0, 0, -8.0), Vector3(-72.0, 0, 0))
-			_arm(a, -1.0, Vector3(-12.0, 0, -8.0), Vector3(-72.0, 0, 0))
-			(a["head"] as Node3D).rotation_degrees = Vector3(-2.0, -10.0 + 6.0 * sin(t * 0.6), 0)
-		&"give":
-			# The boss holds the folders out and lets them drop on the desk.
-			var out := smoothstep(0.2, 0.7, _t) * (1.0 - smoothstep(2.6, 3.4, _t))
-			for side: float in [-1.0, 1.0]:
-				_arm(a, side, Vector3(lerpf(-8.0, -62.0, out), 0, lerpf(6.0, -6.0, out)), Vector3(lerpf(-10.0, -28.0, out), 0, 0))
-			(a["head"] as Node3D).rotation_degrees = Vector3(8.0, 6.0 * sin(t * 0.8), 0)
-			(a["mouth"] as Node3D).scale.y = 1.0 + 1.6 * absf(sin(t * 7.0))
-		&"shock":
-			# The boss leans back with open hands when he sees the badge.
-			var k := smoothstep(0.9, 1.6, _t)
-			for side: float in [-1.0, 1.0]:
-				_arm(a, side, Vector3(lerpf(-6.0, -30.0, k), 0, lerpf(6.0, 28.0, k)), Vector3(lerpf(-6.0, -70.0, k), 0, 0))
-			(a["head"] as Node3D).rotation_degrees = Vector3(lerpf(0.0, -10.0, k), 0, 4.0 * sin(t * 0.7))
-			(a["mouth"] as Node3D).scale.y = lerpf(1.0, 2.6, k)
-		_:
-			super(a, t)

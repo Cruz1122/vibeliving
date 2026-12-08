@@ -218,25 +218,18 @@ func _stool(at: Vector3, k: float = 1.0) -> void:
 			_box(Vector3(0.04, 0.42, 0.04) * k, at + Vector3(x, 0.21, z) * k, WOOD_DARK.darkened(0.2))
 
 
-## [node, base]: a node that follows bone `bone` of the actor (rig or primitives)
-## and the point of that bone in the node's space.
+## [node, base]: a node that follows bone `bone` of the actor and the point of
+## that bone in the node's space (the hidden root of a missing actor).
 func _mount(a: Dictionary, bone: String) -> Array:
-	if a.get("rig", false):
-		var skeleton: Skeleton3D = a["skeleton"]
-		return [_bone_mount(a, bone), skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin]
-	match bone:
-		"head":
-			return [a["head"], Vector3(0, 0.0, 0)]
-		"chest":
-			return [a["chest"], Vector3(0, 0.45, 0)]
-		"hand.L":
-			return [a["hand_l"], Vector3(0, 0.05, 0)]
-	return [a["hand_r"], Vector3(0, 0.05, 0)]
+	if not a.get("rig", false):
+		return [a["root"], Vector3.ZERO]
+	var skeleton: Skeleton3D = a["skeleton"]
+	return [_bone_mount(a, bone), skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin]
 
 
-## Offset from the head bone to the crown, per kind of actor.
-func _crown(a: Dictionary) -> float:
-	return 0.31 if a.get("rig", false) else 0.3
+## Offset from the head bone to the crown.
+func _crown(_a: Dictionary) -> float:
+	return 0.31
 
 
 func _hat(a: Dictionary, color: Color, band: Color) -> void:
@@ -282,7 +275,7 @@ func _in_hand(a: Dictionary, kind: StringName, side: String = "R") -> Node3D:
 func _cigar(a: Dictionary) -> Node3D:
 	var m := _mount(a, "head")
 	var at: Node3D = m[0]
-	var mouth: Vector3 = m[1] + Vector3(-0.025, CIGAR_MOUTH_Y if a.get("rig", false) else 0.0, CIGAR_MOUTH_Z)
+	var mouth: Vector3 = m[1] + Vector3(-0.025, CIGAR_MOUTH_Y, CIGAR_MOUTH_Z)
 	var cigar := _node(at, mouth, Vector3(10, -6, 0))
 	cigar.name = "Cigar"
 	_cyl(0.014, 0.014, CIGAR_LENGTH, Vector3(0, 0, CIGAR_LENGTH * 0.5), CIGAR, 6, Vector3(90, 0, 0), cigar)
