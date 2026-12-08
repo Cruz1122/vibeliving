@@ -567,6 +567,10 @@ func _home() -> void:
 	$Spawn.global_transform = house.global_transform * Transform3D(Basis(Vector3.UP, 0.19), Vector3(1.0, 0.21, 0.62))
 
 
+const STARTER_SOFA_POSITION := Vector3(-0.30, 0.115, 1.08)
+const LEGACY_STARTER_SOFA_POSITION := Vector3(-0.18, 0.115, 1.50)
+
+
 func starting_furniture() -> Array[Dictionary]:
 	const FLOOR := 0.115
 	const DESK_TOP := FLOOR + 0.760
@@ -583,7 +587,7 @@ func starting_furniture() -> Array[Dictionary]:
 		[&"mueble_tv", Vector3(0, FLOOR, -2.39), 0.0],
 		[&"televisor", Vector3(0, 1.32, -2.64), 0.0, true],
 		[&"wastestation", Vector3(0.27, TV_STAND_TOP, -2.39), 0.0],
-		[&"sofa_tres_puestos", Vector3(-0.18, FLOOR, 1.50), PI],
+		[&"sofa_tres_puestos", STARTER_SOFA_POSITION, PI],
 		[&"mesa_centro", Vector3(-0.18, FLOOR, -0.26), 0.0],
 		[&"decoracion_lampara", Vector3(0.08, COFFEE_TOP, -0.26), 0.0],
 		[&"decoracion_planta", Vector3(-0.44, COFFEE_TOP, -0.26), 0.0],
@@ -594,6 +598,15 @@ func starting_furniture() -> Array[Dictionary]:
 		layout.append({"product": entry[0], "wall": entry.size() == 4,
 			"pose": house.global_transform * Transform3D(Basis(Vector3.UP, entry[2]), entry[1])})
 	return layout
+
+
+func resolve_saved_furniture_pose(product: StringName, pose: Transform3D) -> Transform3D:
+	if product == &"sofa_tres_puestos":
+		var house := $House as Node3D
+		var old_pose := house.global_transform * Transform3D(Basis(Vector3.UP, PI), LEGACY_STARTER_SOFA_POSITION)
+		if pose.is_equal_approx(old_pose):
+			pose.origin = house.to_global(STARTER_SOFA_POSITION)
+	return pose
 
 
 func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
@@ -1093,7 +1106,8 @@ func _stock_ntronix(interior: Node3D) -> void:
 	# shown or sold in the playtest showroom.
 	var rows := [
 		[Vector3(-3.95, 0, 1.34), true, [
-			[&"celular_nivel_2", "phone_tier2", 0.15], [&"celular_nivel_3", "phone_tier3", 0.15]]],
+			[&"", "phone_tier1", 0.15], [&"celular_nivel_2", "phone_tier2", 0.15],
+			[&"celular_nivel_3", "phone_tier3", 0.15]]],
 		[Vector3(-3.95, 0, -0.66), true, [
 			[&"vaper_nivel_1", "vape_tier1", 0.10], [&"vaper_nivel_2", "vape_tier2", 0.10],
 			[&"vaper_nivel_3", "vape_tier3", 0.10]]],
@@ -1115,9 +1129,19 @@ func _stock_ntronix(interior: Node3D) -> void:
 			if String(item[1]).begins_with("laptop"):
 				var animated := LaptopRgb.prepare(sample, item[0])
 				LaptopRgb.attach_driver(sample, animated, index * 0.18)
-			_display_product(sample, &"ntronix", item[0])
 			if item[1].begins_with("phone_"):
 				sample.rotation.y = PI - 0.22
+			if item[0] != &"":
+				_display_product(sample, &"ntronix", item[0])
+			else:
+				var label := Label3D.new()
+				label.text = "Celular básico\nIncluido"
+				label.font_size = 20
+				label.pixel_size = 0.0025
+				label.outline_size = 8
+				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				interior.add_child(label)
+				label.position = location + Vector3(0, _bounds(sample).end.y + 0.075, 0.12)
 	var waste_table := _fixture(interior, "display_table", Vector3(-0.85, 0, -2.85), 2.28, 0.0, false)
 	var waste_sample := make_furniture(interior, &"wastestation",
 		Vector3(-0.85, _bounds(waste_table).end.y, -2.73))
@@ -1543,7 +1567,7 @@ func _nt_showroom(parent: Node3D) -> void:
 		_display_furniture(parent, entry[1], Vector3(entry[2], NT_UPPER_Y + 1.5, -4.92), 0.0)
 	# The shower is 2.32 m wide; it sits fully on the deck so the wider stair
 	# mouth at x=2.5 stays clean instead of running under the sample.
-	var shower := make_furniture(parent, &"ducha", Vector3(1.30, NT_UPPER_Y, -3.6))
+	var shower := make_furniture(parent, &"ducha", Vector3(0.80, NT_UPPER_Y, -3.6))
 	_activate_bathroom(shower)
 	_display_product(shower, &"ntronix", &"ducha")
 	# Living room, left front.
@@ -1759,12 +1783,13 @@ func _add_seats(model: Node3D, product: StringName, showroom := false) -> void:
 	var native_width := {&"silla": 0.688, &"silla_gaming": 0.688,
 		&"sofa_un_puesto": 0.98, &"sofa_tres_puestos": 2.26}
 	var fit := bounds.size.x / float(native_width.get(product, bounds.size.x))
-	var cushion_target := product == &"pouf" and not showroom
 	var swivel: Node3D = null
 	if product in [&"silla", &"silla_gaming"]:
 		swivel = _add_chair_swivel(model)
 	var yaw := model.global_rotation.y + PI
-	for seat: Array in SEATS[product]:
+	var seats: Array = SEATS[product]
+	for index in seats.size():
+		var seat: Array = seats[index]
 		var x := bounds.get_center().x + float(seat[0]) * fit
 		var z := bounds.get_center().z + float(seat[1])
 		var target := WorldInteractable.new()
@@ -1777,16 +1802,23 @@ func _add_seats(model: Node3D, product: StringName, showroom := false) -> void:
 		target.set_meta(&"seat_eye", bounds.end.y + 0.68 if product == &"pouf" else float(seat[2]))
 		if swivel != null:
 			target.set_meta(&"seat_swivel", swivel)
-		# A placed pouf can be reached by aiming at its cushion from any side.
-		# Showroom seats keep the front target so the purchase hitbox stays accessible.
+		var volume := bounds.grow(0.06)
+		# Split the whole sofa into columns so its sides and back still pick a seat.
+		if index > 0:
+			var left := x - (float(seat[0]) - float(seats[index - 1][0])) * fit * 0.5
+			volume.size.x = volume.end.x - left
+			volume.position.x = left
+		if index < seats.size() - 1:
+			var right := x + (float(seats[index + 1][0]) - float(seat[0])) * fit * 0.5
+			volume.size.x = right - volume.position.x
 		var shape := BoxShape3D.new()
-		shape.size = bounds.grow(0.06).size if cushion_target else Vector3(0.62, 0.68, 0.18)
+		shape.size = Vector3(0.62, 0.68, 0.18) if showroom else volume.size
 		var hitbox := CollisionShape3D.new()
 		hitbox.shape = shape
-		hitbox.position = bounds.get_center() if cushion_target else Vector3(
+		hitbox.position = Vector3(
 			x,
 			clampf(bounds.size.y * 0.55 + 0.16, 0.45, 1.05),
-			bounds.end.z + 0.10)
+			bounds.end.z + 0.10) if showroom else volume.get_center()
 		target.add_child(hitbox)
 		model.add_child(target)
 
@@ -1813,23 +1845,16 @@ func _add_sleep_target(model: Node3D, product: StringName) -> void:
 	if not product in BED_PRODUCTS:
 		return
 	var bounds := _bounds(model)
-	# A thin plate above the mattress: unlike a volume around the whole bed, it
-	# stays outside the solid body, so the interaction ray from a player close
-	# to the bed always hits the target before the furniture collider.
-	var volume := AABB(
-		Vector3(bounds.position.x + 0.15, bounds.end.y + 0.06, bounds.position.z + 0.15),
-		Vector3(bounds.size.x - 0.30, 0.36, bounds.size.z - 0.30))
-	var target := _target(model, volume, &"bed", "Dormir", Vector3.ZERO)
+	var target := _target(model, bounds.grow(0.06), &"bed", "Dormir", Vector3.ZERO)
 	target.interaction_kind = &"sleep"
-	var mattress_top := bounds.end.y - 0.25
-	var mattress := model.find_child("Colchón*", true, false) as MeshInstance3D
-	if mattress != null:
-		var mattress_bounds := model.global_transform.affine_inverse() \
-			* mattress.global_transform * mattress.get_aabb()
-		mattress_top = mattress_bounds.end.y
-	target.set_meta(&"sleep_pose", Transform3D(Basis(Vector3.UP, model.global_rotation.y),
-		model.to_global(Vector3(bounds.get_center().x, mattress_top + 0.06, bounds.get_center().z))))
-	target.set_meta(&"sleep_eye", 0.34)
+	var head := Vector3(bounds.get_center().x, bounds.end.y - 0.21, bounds.position.z + 0.35)
+	var pillow := model.find_child("Almohada", true, false) as MeshInstance3D
+	if pillow != null:
+		var rest := model.global_transform.affine_inverse() * pillow.global_transform * pillow.get_aabb()
+		head = Vector3(rest.get_center().x, rest.end.y, rest.get_center().z)
+	target.set_meta(&"sleep_pose", Transform3D(Basis(Vector3.UP, model.global_rotation.y + PI),
+		model.to_global(head)))
+	target.set_meta(&"sleep_eye", 0.14)
 
 
 func _attach_screen_target(model: Node3D) -> void:

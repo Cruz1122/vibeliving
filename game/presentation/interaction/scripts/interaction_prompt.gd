@@ -8,6 +8,20 @@ const CAP_SIZE: int = 20
 
 var _shown: String = ""
 var _line: Control
+var _hold_progress := -1.0
+
+
+func set_hold_progress(progress: float) -> void:
+	_hold_progress = progress
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _hold_progress < 0.0:
+		return
+	var center := Vector2(size.x * 0.5, -24.0)
+	draw_arc(center, 17.0, 0.0, TAU, 48, Color(0.04, 0.04, 0.05, 0.8), 5.0, true)
+	draw_arc(center, 17.0, -PI / 2.0, -PI / 2.0 + TAU * _hold_progress, 48, Color.WHITE, 3.0, true)
 
 
 func _process(_delta: float) -> void:

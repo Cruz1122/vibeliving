@@ -165,7 +165,13 @@ func _is_clear(bounds: AABB) -> bool:
 	query.shape = _box
 	query.transform = Transform3D(preview.global_basis, preview.to_global(bounds.get_center()))
 	query.collision_mask = 1
-	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+	var space := get_world_3d().direct_space_state
+	if not space.intersect_shape(query, 1).is_empty():
+		return false
+	query.collision_mask = preload("res://game/world/environment/model_playtest_door.gd").PLACEMENT_LAYER
+	query.collide_with_bodies = false
+	query.collide_with_areas = true
+	return space.intersect_shape(query, 1).is_empty()
 
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:

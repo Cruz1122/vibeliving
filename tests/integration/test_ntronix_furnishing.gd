@@ -45,6 +45,12 @@ func _run() -> void:
 		intro.cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	_check(flow._view == flow.View.WORLD, "the world view is active")
+	flow._inventory.assign_quick_item(1, &"vaper")
+	flow._inventory.assign_quick_item(2, &"papas")
+	flow._configure_inventory()
+	_check(&"vaper" not in flow._inventory_ui.get_item_ids() and &"papas" not in flow._inventory_ui.get_item_ids(),
+		"empty quick slots do not add unowned items to the inventory")
+	await _check_starting_house(flow)
 	flow.economy.credit(50000, &"ntronix_furnishing_test")
 
 	for id: StringName in FURNITURE_IDS:
@@ -124,20 +130,24 @@ func _run() -> void:
 	var monitor := _place(flow, &"monitor", spawn + Vector3(9, 0, 3))
 	_check(not monitor.is_empty(), "a monitor can be placed")
 	_check(flow._tv_surface != tv_panel, "the newly placed monitor takes over the link")
-	# The inventory screen (R4's grid inventory) drives the same store, place and
-	# quick-slot intents as the furniture list it replaced.
+	# Only unplaced units appear in the inventory. Recovering placed units goes through the world.
+	flow._inventory.assign_quick_item(3, &"monitor")
 	flow._configure_inventory()
 	var inventory: Control = flow._inventory_ui
-	var monitors_in_inventory: int = flow._inventory.available_units(&"monitor").size()
+	_check(&"monitor" not in inventory.get_item_ids() and inventory.get_hotbar()[3] == &"",
+		"the last placed monitor disappears from the inventory and its hotbar")
+	flow._inventory.grant(&"monitor")
+	flow._configure_inventory()
 	inventory.select_item(&"monitor")
 	_check(inventory.get_detail_preview().has_model(), "the monitor shows its 3D model")
-	_check(inventory.is_store_enabled(), "a product with a placed unit can be stored from its one entry")
-	_check(inventory.is_place_enabled() == (monitors_in_inventory > 0),
-		"Colocar follows the units left in the inventory")
-	flow._player.global_position = monitor["model"].global_position + Vector3(0.5, 0, 0)
+	_check(not inventory.is_store_enabled() and inventory.is_place_enabled(),
+		"the in-stock monitor can be placed but cannot recover another from the menu")
 	inventory.store_requested.emit(&"monitor")
-	_check(not flow._placed_furniture.has(monitor["unit"]), "Guardar stores the placed monitor closest to the player")
-	_check(inventory.is_place_enabled(), "after storing it, the monitor can be placed again")
+	_check(flow._placed_furniture.has(monitor["unit"]), "the inventory cannot recall a monitor from the world")
+	var monitor_target := _first_id(monitor["model"], &"waste_display")
+	flow._on_hold_completed(&"waste_display", &"", monitor_target)
+	_check(not flow._placed_furniture.has(monitor["unit"])
+		and flow._inventory.available_units(&"monitor").size() == 2, "holding E returns the placed monitor to stock")
 	_check(inventory.get_item_ids().count(&"monitor") == 1, "one grid entry per product")
 	inventory.hotbar_assign_requested.emit(2, &"phone")
 	_check(flow._inventory.quick_items()[2] == &"phone" and flow._inventory.quick_items()[0] == &"",
@@ -153,18 +163,33 @@ func _run() -> void:
 	# Mount the TV through the real preview: stand in the showroom, aim at the
 	# back wall and confirm. This exercises the wall ray, support and clearance.
 	var interior := flow._world.get_node(^"Ntronix/ntronix/Interior") as Node3D
+	var basic_phone := interior.get_node_or_null(^"phone_tier1") as Node3D
+	var second_phone := interior.get_node_or_null(^"phone_tier2") as Node3D
+	_check(basic_phone != null and second_phone != null and basic_phone.position.x < second_phone.position.x,
+		"the starter phone is on the left of the Ntronix phone display")
 	flow._player.set_physics_process(false)
 	flow._player.global_position = interior.to_global(Vector3(0.0, 4.20, -2.5))
 	flow._player.global_rotation.y = 0.0
 	flow._player.set_input_enabled(true)
 	await physics_frame
-	flow._furniture_placement.start(tv["unit"], &"televisor")
+	flow._set_view(flow.View.INVENTORY)
+	inventory.place_requested.emit(&"televisor")
+	_check(flow._view == flow.View.WORLD and flow._viewmodel.visible
+		and flow._viewmodel.get_equipped_item() == &"furniture_box" and flow._viewmodel.is_equipping(),
+		"Colocar en el mundo closes the menu and draws the box")
 	_check(not _has_collision(flow._furniture_placement.preview),
 		"the TV placement preview carries no solid collider")
+	var confirm := InputEventMouseButton.new()
+	confirm.button_index = MOUSE_BUTTON_LEFT
+	confirm.pressed = true
+	flow._input(confirm)
 	flow._furniture_placement._physics_process(0.0)
+	_check(not flow._inventory.placed_furniture().has(tv["unit"]), "a click during equip cannot place the TV")
 	_check(flow._furniture_placement.is_wall_mounted(), "the TV preview snaps to the wall")
 	_check(flow._furniture_placement.valid, "the wall TV placement is valid, not inside the wall")
-	flow._furniture_placement.request_confirmation()
+	var box_animation: AnimationPlayer = flow._viewmodel._animation
+	box_animation.advance(box_animation.current_animation_length + 0.01)
+	flow._input(confirm)
 	flow._furniture_placement._physics_process(0.0)
 	_check(flow._inventory.is_placed_on_wall(tv["unit"]), "a wall-mounted TV remembers the flag")
 	var wall_model: Node3D = flow._placed_furniture.get(tv["unit"])
@@ -235,6 +260,62 @@ func _run() -> void:
 
 ## The real controller climbs both flights: forward up the right flight, left
 ## across the open landing (no central divider), then forward onto the deck.
+func _check_starting_house(flow: Node) -> void:
+	var player := flow._player as FpsController
+	var chair: Node3D = flow._placed_furniture.get(_unit_for(flow, &"silla_gaming"))
+	var seat := _first_id(chair, &"sit")
+	var laptop: Node3D = flow._placed_furniture.get(_unit_for(flow, &"computer_basic_laptop"))
+	var bed: Node3D = flow._placed_furniture.get(_unit_for(flow, &"cama_individual"))
+	var spawn := player.global_transform
+	player.set_physics_process(false)
+	player.global_position = bed.to_global(Vector3(1.25, 0, 0))
+	_aim_at(player, bed.to_global(flow._world._bounds(bed).get_center()))
+	player._update_focus()
+	_check(player._focused_id == &"bed", "aiming from the side can reach the bed (%s)" % player._interaction_ray.get_collider())
+	player.global_transform = spawn
+	flow._on_interaction(&"sit", &"sit", seat)
+	await create_timer(0.32).timeout
+	_aim_at(player, laptop.to_global(flow._world._bounds(laptop).get_center()))
+	player._update_focus()
+	_check(player._focused_id == &"computer", "the seated ray reaches the laptop (%s)" % player._interaction_ray.get_collider())
+	var interact := InputEventAction.new()
+	interact.action = &"interact"
+	interact.pressed = true
+	flow._input(interact)
+	player._unhandled_input(interact)
+	player._advance_hold(0.4)
+	_check(flow._prompt._hold_progress > 0.0 and flow._prompt.text.is_empty(),
+		"holding E shows a ring without pickup text")
+	interact.pressed = false
+	flow._input(interact)
+	player._unhandled_input(interact)
+	_check(flow._view == flow.View.COMPUTER and player.is_seated(), "E activates the computer without leaving the chair")
+	_check(flow._prompt._hold_progress < 0.0, "releasing E clears the pickup ring")
+	flow._set_view(flow.View.WORLD)
+	player.stand_up()
+	player.set_physics_process(true)
+
+	var house := flow._world.get_node(^"House") as Node3D
+	var old_sofa := house.global_transform * Transform3D(Basis(Vector3.UP, PI), flow._world.LEGACY_STARTER_SOFA_POSITION)
+	var sofa: Node3D = flow._placed_furniture.get(_unit_for(flow, &"sofa_tres_puestos"))
+	var resolved: Transform3D = flow._world.resolve_saved_furniture_pose(&"sofa_tres_puestos", old_sofa)
+	_check(resolved.is_equal_approx(sofa.global_transform), "old saves move the starter sofa to the corrected pose")
+	var placement: Node3D = flow._furniture_placement
+	placement.start(-1, &"pouf")
+	placement.set_physics_process(false)
+	placement.preview.global_position = house.to_global(Vector3(1.50, 0.135, 1.82))
+	_check(not placement._is_clear(placement._bounds), "placement rejects the path of the closed entrance door")
+	placement.preview.global_position = house.to_global(Vector3(-0.50, 0.135, 2.06))
+	_check(placement._is_clear(placement._bounds), "placement accepts free floor beside the door path")
+	placement.cancel()
+
+
+func _aim_at(player: FpsController, point: Vector3) -> void:
+	var direction := player._head.global_position.direction_to(point)
+	player.global_rotation.y = atan2(-direction.x, -direction.z)
+	player._head.rotation.x = asin(direction.y)
+
+
 func _check_swivel(flow: Node, chair: Node3D) -> void:
 	var seat := _first_id(chair, &"sit")
 	_check(seat != null and seat.has_meta(&"seat_swivel"), "the chair exposes its swivel")

@@ -82,6 +82,8 @@ const EMPTY_DESCRIPTION: String = "Elige un objeto para ver sus detalles."
 const NO_ITEMS: String = "No tienes objetos."
 const NONE: StringName = &""
 
+var show_store_action := true
+
 var _items: Array[Dictionary] = []
 var _hotbar_size: int = HOTBAR_SIZE
 var _hotbar_ids: Array[StringName] = []
@@ -485,6 +487,7 @@ func _build_details() -> Control:
 		if _selected != NONE:
 			store_requested.emit(_selected))
 	list.add_child(_store_button)
+	_store_button.visible = show_store_action
 	return details
 
 
@@ -583,7 +586,7 @@ func _refresh_details() -> void:
 	_detail_count.text = "Cantidad: ×%d" % item.count if item.count > 0 else ""
 	_detail_description.text = item.description
 	_place_button.disabled = not (item.placeable and item.count > 0)
-	_store_button.disabled = not item.placed
+	_store_button.disabled = not show_store_action or not item.placed
 
 
 func _refresh_hotbar() -> void:

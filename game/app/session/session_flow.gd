@@ -34,6 +34,7 @@ const WASTE_MODEL := preload("res://game/presentation/_models/products/waste_sta
 const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
 const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scrolltok_feed.gd")
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
+const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
 const INVENTORY_UI := preload("res://game/presentation/inventory/inventory.tscn")
 const PRODUCT_MODELS := "res://game/presentation/_models/products/"
@@ -148,7 +149,7 @@ var _meeting_contract: StringName
 var _active_meeting_mode: StringName = &""
 var _active_scope_request_id: StringName = &""
 var _sawing: Control
-var _prompt: Label
+var _prompt: PromptLabel
 var _purchase_notice: Label
 var _purchase_notice_tween: Tween
 var _player: FpsController
@@ -364,7 +365,7 @@ func _ready() -> void:
 	_waste_screen.session_start_requested.connect(_waste_screen.set_session_active.bind(true))
 	_waste_screen.session_end_requested.connect(_waste_screen.set_session_active.bind(false))
 	_waste_screen.close_requested.connect(_close_overlay)
-	_prompt = _mount(PROMPT) as Label
+	_prompt = _mount(PROMPT) as PromptLabel
 	_help = _mount(HELP)
 	_help.set_help_texts(TUTORIAL.steps + TUTORIAL.contextual_tips)
 	_help.help_dismissed.connect(_milestones.mark_help)
@@ -451,10 +452,14 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 func _process(delta: float) -> void:
 	_process_item_wheel(delta)
 	if _is_furnishing():
-		_furniture_hint.text = "Clic o E · Colocar   |   Q · Girar   |   Esc · Cancelar" if _furniture_placement.valid \
-			else "Busca un espacio libre   |   Q · Girar   |   Esc · Cancelar"
-	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) 			and _player.is_seated() and not _player.is_lying():
-		_prompt.text = "E · Levantarse"
+		if _viewmodel.is_equipping():
+			_furniture_hint.text = "Equipando caja…   |   Esc · Cancelar"
+		else:
+			_furniture_hint.text = "Clic o E · Colocar   |   Q · Girar   |   Esc · Cancelar" if _furniture_placement.valid \
+				else "Busca un espacio libre   |   Q · Girar   |   Esc · Cancelar"
+	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
+			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing():
+		_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
 		_prompt.show()
 	var running := _view == View.WORLD and is_instance_valid(_player) \
 		and _player.is_running() and not is_instance_valid(_placing_station)
@@ -483,6 +488,7 @@ func _input(event: InputEvent) -> void:
 	if is_instance_valid(_debug_console) and _debug_console.is_open():
 		return
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
+			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing() \
 			and event.is_action_pressed(&"interact") and not event.is_echo():
 		_player.stand_up()
 		_prompt.hide()
@@ -494,8 +500,6 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if _view == View.WORLD and event.physical_keycode == KEY_I:
-			if _player.is_seated() and not _player.is_lying():
-				_player.stand_up()
 			_configure_inventory()
 			_set_view(View.INVENTORY)
 			get_viewport().set_input_as_handled()
@@ -582,7 +586,7 @@ func _use_selected_item(pressed: bool) -> void:
 		if is_instance_valid(_viewmodel):
 			_viewmodel.release_use()
 		return
-	if is_instance_valid(_placing_station):
+	if _is_furnishing() or is_instance_valid(_placing_station):
 		return
 	var product := _selected_quick_product()
 	if _is_placeable(product):
@@ -952,7 +956,6 @@ func _mount_world() -> void:
 	_player.set_input_enabled(false)
 	app.world_mount.add_child(_player)
 	_player.interaction_triggered.connect(_on_interaction)
-	_player.hold_started.connect(_on_hold_started)
 	_player.hold_progress.connect(_on_hold_progress)
 	_player.hold_completed.connect(_on_hold_completed)
 	_player.hold_cancelled.connect(_on_hold_cancelled)
@@ -1322,11 +1325,15 @@ func _close_overlay() -> void:
 func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 	if _is_furnishing():
 		return
-	hud.set_reticle_focus(text)
+	if id == &"pickup":
+		text = ""
+		hud.clear_reticle_focus()
+	else:
+		hud.set_reticle_focus(text)
 	_focus_id = id
 	_focus_text = text
 	_refresh_focus_prompt()
-	_prompt.visible = _view == View.WORLD
+	_prompt.visible = _view == View.WORLD and not text.is_empty()
 
 
 func _refresh_focus_prompt() -> void:
@@ -1415,13 +1422,13 @@ func _mount_furnishing() -> void:
 	_furniture_hint.hide()
 	_inventory_ui = INVENTORY_UI.instantiate()
 	_inventory_ui.theme = hud.theme
+	_inventory_ui.show_store_action = false
 	_inventory_ui.hide()
 	_inventory_ui.set_hotbar_size(hud.get_quick_slot_ids().size())
 	app.presentation_mount.add_child(_inventory_ui)
 	_inventory_ui.close_requested.connect(_set_view.bind(View.WORLD))
 	_inventory_ui.hotbar_assign_requested.connect(_assign_quick_item)
 	_inventory_ui.place_requested.connect(_start_furnishing)
-	_inventory_ui.store_requested.connect(_store_inventory_item)
 	if _world.has_method(&"starting_furniture"):
 		_inventory.furnish_starting_home(_world.starting_furniture())
 	var placements := _inventory.placed_furniture()
@@ -1429,8 +1436,15 @@ func _mount_furnishing() -> void:
 	for unit: int in placements:
 		var product := _inventory.item_product(unit)
 		if _is_placeable(product):
-			var model: Node3D = _world.mount_furniture(product, placements[unit],
-				_inventory.is_placed_on_wall(unit))
+			var pose: Transform3D = placements[unit]
+			var wall_mounted := _inventory.is_placed_on_wall(unit)
+			if _world.has_method(&"resolve_saved_furniture_pose"):
+				var adjusted: Transform3D = _world.resolve_saved_furniture_pose(product, pose)
+				if adjusted != pose:
+					_inventory.store_furniture(unit)
+					_inventory.place_furniture(unit, adjusted, wall_mounted)
+					pose = adjusted
+			var model: Node3D = _world.mount_furniture(product, pose, wall_mounted)
 			_placed_furniture[unit] = model
 			_tag_furniture_hold(model, unit)
 			if product in SCREEN_PRODUCTS:
@@ -1468,9 +1482,9 @@ func _configure_inventory() -> void:
 		"Se usa desde el acceso rápido o con Tab.", 1, false)]
 	var vapers := 0
 	for tier in range(1, 4):
-		vapers += _inventory.count_owned(StringName("vaper_nivel_%d" % tier))
+		vapers += _inventory.available_units(StringName("vaper_nivel_%d" % tier)).size()
 	var equipped := _inventory.quick_items()
-	if vapers > 0 or &"vaper" in equipped:
+	if vapers > 0:
 		items.append(_inventory_entry(&"vaper", "Vapeador",
 			"Usa el mejor vapeador que tengas.", vapers, false))
 	var owned := _inventory.owned_products()
@@ -1484,20 +1498,14 @@ func _configure_inventory() -> void:
 		return _quick_item_name(a).naturalnocasecmp_to(_quick_item_name(b)) < 0)
 	for product in owned:
 		var available := _inventory.available_units(product).size()
-		var placed := _placed_units(product).size()
-		var description := _product_description(product)
-		if placed > 0:
-			description = "%d colocado(s) en el mundo. %s" % [placed, description]
-		var entry := _inventory_entry(product, _quick_item_name(product), description,
-			available, _is_placeable(product))
-		# One entry per product: Colocar takes a unit from the inventory, Guardar brings
-		# back the placed one closest to the player.
-		entry["placed"] = placed > 0
-		items.append(entry)
-	for product in equipped:
-		if product != &"" and product not in [&"phone", &"vaper"] and _inventory.count_owned(product) == 0:
-			items.append(_inventory_entry(product, _quick_item_name(product) + " · agotado",
-				_product_description(product), 0, false))
+		if available == 0:
+			continue
+		items.append(_inventory_entry(product, _quick_item_name(product),
+			_product_description(product), available, _is_placeable(product)))
+	var stocked_ids := items.map(func(entry: Dictionary) -> StringName: return entry.id)
+	for index in equipped.size():
+		if equipped[index] not in stocked_ids:
+			equipped[index] = &""
 	_inventory_ui.set_reduce_motion(_preferences.read(&"reduce_motion"))
 	_inventory_ui.set_items(items)
 	_inventory_ui.set_hotbar(equipped)
@@ -1554,26 +1562,6 @@ func _product_icon(product: StringName) -> int:
 	return -1
 
 
-func _placed_units(product: StringName) -> Array[int]:
-	var units: Array[int] = []
-	for unit: int in _placed_furniture:
-		if _inventory.item_product(unit) == product:
-			units.append(unit)
-	return units
-
-
-## Guardar en inventario: stores the placed unit of [param product] closest to the player.
-func _store_inventory_item(product: StringName) -> void:
-	var units := _placed_units(product)
-	if units.is_empty():
-		return
-	var from := _player.global_position if is_instance_valid(_player) else Vector3.ZERO
-	units.sort_custom(func(a: int, b: int) -> bool:
-		return (_placed_furniture[a] as Node3D).global_position.distance_squared_to(from) \
-			< (_placed_furniture[b] as Node3D).global_position.distance_squared_to(from))
-	_store_furniture(units[0])
-
-
 func _assign_quick_item(index: int, product: StringName) -> void:
 	var before := _inventory.quick_items()
 	_inventory.assign_quick_item(index, product)
@@ -1585,7 +1573,7 @@ func _assign_quick_item(index: int, product: StringName) -> void:
 				_inventory.assign_quick_item(other, &"")
 	_refresh_quick_inventory()
 	if is_instance_valid(_inventory_ui):
-		_inventory_ui.set_hotbar(_inventory.quick_items())
+		_configure_inventory()
 
 
 func _start_furnishing(product: StringName) -> void:
@@ -1596,12 +1584,8 @@ func _start_furnishing(product: StringName) -> void:
 		return
 	if is_instance_valid(_player) and _player.is_lying():
 		_player.wake_up()
-	elif is_instance_valid(_player) and _player.is_seated():
-		_player.stand_up()
-	_set_view(View.WORLD)
-	_prompt.hide()
-	_viewmodel.equip(&"furniture_box")
 	_furniture_placement.start(units[0], product)
+	_set_view(View.WORLD)
 	_furniture_hint.show()
 
 
@@ -1614,7 +1598,8 @@ func _handle_furniture_input(event: InputEvent) -> bool:
 		_furniture_placement.rotate_preview()
 		return true
 	if event.is_action_pressed(&"interact") and not event.is_echo():
-		_furniture_placement.request_confirmation()
+		if not _viewmodel.is_equipping():
+			_furniture_placement.request_confirmation()
 		return true
 	return false
 
@@ -1642,21 +1627,22 @@ func _confirm_furniture(unit: int, pose: Transform3D, wall_mounted := false) -> 
 	_sync_quick_viewmodel()
 
 
-func _on_hold_started(_id: StringName) -> void:
-	_prompt.text = "Mantén E · Guardar mueble"
-	_prompt.show()
-
-
 func _on_hold_progress(_id: StringName, progress: float) -> void:
-	_prompt.text = "Mantén E · Guardar mueble (%d%%)" % roundi(progress * 100.0)
+	if progress < 0.15:
+		return
+	_prompt.text = ""
+	_prompt.set_hold_progress(inverse_lerp(0.15, 1.0, progress))
 	_prompt.show()
 
 
 func _on_hold_cancelled(_id: StringName) -> void:
-	_prompt.hide()
+	_prompt.set_hold_progress(-1.0)
+	_refresh_focus_prompt()
+	_prompt.visible = _view == View.WORLD and not _focus_text.is_empty()
 
 
 func _on_hold_completed(_id: StringName, _kind: StringName, target: Node) -> void:
+	_prompt.set_hold_progress(-1.0)
 	var unit := int(target.get_meta(&"furniture_unit", 0)) if target != null else 0
 	if unit != 0:
 		if _store_furniture(unit):
@@ -1675,23 +1661,23 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 			continue
 		target.set_meta(&"furniture_unit", unit)
 		target.set_meta(&"hold_seconds", 0.8)
-		if not target.prompt_text.contains("Mantén E"):
-			target.prompt_text = "%s · Mantén E para guardar" % target.get_prompt_text()
 		tagged += 1
-	var bodies := model.find_children("*", "StaticBody3D", false, false)
-	if not bodies.is_empty():
+	var bodies := model.find_children("*", "StaticBody3D", true, false)
+	for body: StaticBody3D in bodies:
+		if WorldInteractable.find_for_collider(body) != null:
+			continue
 		var pickup := WorldInteractable.new()
 		pickup.interactable_id = &"pickup"
-		pickup.prompt_text = "Mantén E · Guardar mueble"
+		pickup.prompt_text = ""
 		pickup.collision_layer = 0
 		pickup.collision_mask = 0
 		pickup.monitoring = false
 		pickup.set_meta(&"furniture_unit", unit)
 		pickup.set_meta(&"hold_seconds", 0.8)
-		bodies[0].add_child(pickup)
-	elif tagged == 0:
+		body.add_child(pickup)
+	if bodies.is_empty() and tagged == 0:
 		var pickup: WorldInteractable = _world._target(model, _world._bounds(model), &"pickup",
-			"Mantén E · Guardar mueble", Vector3(0.2, 0.2, 0.2))
+			"", Vector3(0.2, 0.2, 0.2))
 		pickup.set_meta(&"furniture_unit", unit)
 		pickup.set_meta(&"hold_seconds", 0.8)
 
@@ -1714,6 +1700,8 @@ func _store_furniture(unit: int) -> bool:
 			return false
 	if not _inventory.store_furniture(unit):
 		return false
+	if _player.is_sitting_on(model):
+		_player.stand_up()
 	_placed_furniture.erase(unit)
 	model.get_parent().remove_child(model)
 	model.queue_free()
@@ -1738,15 +1726,16 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"bed":
 			_begin_sleep(target)
 		&"sit":
+			if _player.is_seated():
+				_player.stand_up()
+				return
 			var seat := target as WorldInteractable
-			if seat != null and _view == View.WORLD and not _player.is_seated():
+			if seat != null and _view == View.WORLD:
 				var swivel: Node3D = null
 				if seat.has_meta(&"seat_swivel"):
 					swivel = seat.get_meta(&"seat_swivel") as Node3D
 				_player.sit_at(seat.get_meta(&"seat_pose", Transform3D.IDENTITY),
-					float(seat.get_meta(&"seat_eye", 1.15)), swivel)
-				_prompt.text = "E · Levantarse"
-				_prompt.show()
+					float(seat.get_meta(&"seat_eye", 1.15)), swivel, seat.get_parent() as Node3D)
 		&"computer":
 			_open_computer()
 		&"shop_d2":
@@ -1781,7 +1770,7 @@ func _begin_sleep(target: Node = null) -> void:
 	_sleeping = true
 	_prompt.hide()
 	var sleep_pose := _player.global_transform
-	var sleep_eye := 0.34
+	var sleep_eye := 0.16
 	if target != null:
 		sleep_pose = target.get_meta(&"sleep_pose", sleep_pose)
 		sleep_eye = float(target.get_meta(&"sleep_eye", sleep_eye))
@@ -1817,6 +1806,7 @@ func _play_sleep_fade() -> void:
 	_fade.color = Color(0, 0, 0, 0)
 	_fade.show()
 	var fade_in := create_tween()
+	fade_in.tween_interval(0.35)
 	fade_in.tween_property(_fade, ^"color:a", 1.0, SLEEP_FADE_IN)
 	await fade_in.finished
 	if not is_inside_tree():
@@ -2325,7 +2315,7 @@ func _selected_quick_product() -> StringName:
 func _sync_quick_viewmodel() -> void:
 	if not is_instance_valid(_viewmodel):
 		return
-	var item := _product_item(_selected_quick_product())
+	var item := &"furniture_box" if _is_furnishing() else _product_item(_selected_quick_product())
 	_viewmodel.equip(item)
 	_viewmodel.show()
 

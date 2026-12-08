@@ -143,6 +143,12 @@ func equip(item_id: StringName) -> bool:
 	_item = item_id
 	_model = MODELS[item_id].instantiate()
 	_mount.add_child(_model)
+	if _item.begins_with("phone_"):
+		# Hold the case below the display on all three models.
+		for part in ["right_forearm", "right_sleeve"]:
+			var mesh := _model.find_child(part, true, false) as MeshInstance3D
+			mesh.position.y -= 0.024
+			mesh.position.z -= 0.010
 	_apply_sleeves()
 	_apply_avatar_skin()
 	if _item == &"potato_chips":
@@ -261,6 +267,7 @@ func show_phone_ui(item: StringName, texture: Texture2D) -> MeshInstance3D:
 	_feed.close_feed()
 	_phone_ui = true
 	_phone_raised = false
+	_model.position.y = 0.025
 	_prepare_phone_tap()
 	if _animation.current_animation != &"equip":
 		_animation.play(&"use", 0.10)
@@ -283,6 +290,7 @@ func lower_phone_ui(screen: MeshInstance3D) -> void:
 	if not _phone_ui:
 		return
 	_phone_ui = false
+	_model.position.y = 0.0
 	if is_instance_valid(screen):
 		screen.material_override = null
 	_animation.play(&"phone_lower" if _phone_raised else &"idle", 0.10)
@@ -361,11 +369,11 @@ func _prepare_phone_tap() -> void:
 			var rest := base.position_track_interpolate(base_track, 0.045)
 			var touch := swipe.position_track_interpolate(track, 0.237) if wrist_left else rest
 			if wrist_left:
-				touch.z -= 0.031
+				touch += Vector3(-0.021, -0.019, -0.031)
 				for key in swipe.track_get_key_count(track):
 					var position: Vector3 = swipe.track_get_key_value(track, key)
 					var phase := swipe.track_get_key_time(track, key) / swipe.length
-					position.z -= sin(PI * phase) * 0.042
+					position += Vector3(-0.021, -0.019, -0.042) * sin(PI * phase)
 					physical_swipe.track_set_key_value(track, key, position)
 			for i in times.size():
 				tap.position_track_insert_key(target, times[i], touch if i in [1, 2] else rest)
@@ -388,6 +396,10 @@ func get_display_camera() -> Camera3D:
 
 func get_equipped_item() -> StringName:
 	return _item
+
+
+func is_equipping() -> bool:
+	return is_instance_valid(_animation) and _animation.current_animation == &"equip"
 
 
 ## True while the empty consumable throw clip is playing.

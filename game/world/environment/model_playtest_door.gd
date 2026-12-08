@@ -1,6 +1,8 @@
 extends Node3D
 
 const OPEN_SPAN := 34.0 / 24.0
+const PLACEMENT_LAYER := 1 << 4
+const SWEEP_STEPS := 16
 
 var is_open := false
 var _tracks: Array[Dictionary] = []
@@ -47,11 +49,30 @@ func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
 		return
 	_apply(0.0)
 	var doorway := AABB()
+	var leaf_bounds: Array[AABB] = []
+	var sweeps: Array[AABB] = []
+	var inverse := global_transform.affine_inverse()
 	for leaf in leaves:
 		var bounds := _leaf_bounds(leaf)
-		var local := global_transform.affine_inverse() * leaf.global_transform * bounds
+		var local := inverse * leaf.global_transform * bounds
 		doorway = doorway.merge(local) if doorway.has_volume() else local
-		_mount_leaf(leaf, bounds)
+		leaf_bounds.append(bounds)
+		sweeps.append(local)
+	for step in range(1, SWEEP_STEPS + 1):
+		_apply(float(step) / SWEEP_STEPS)
+		for index in leaves.size():
+			var moved := inverse * leaves[index].global_transform * leaf_bounds[index]
+			sweeps[index] = sweeps[index].merge(moved)
+	_apply(0.0)
+	var clearance := Area3D.new()
+	clearance.name = "DoorPlacementClearance"
+	clearance.collision_layer = PLACEMENT_LAYER
+	clearance.collision_mask = 0
+	clearance.monitoring = false
+	add_child(clearance)
+	for index in leaves.size():
+		_add_box(clearance, sweeps[index].grow(0.04))
+		_mount_leaf(leaves[index], leaf_bounds[index])
 	_passage = Area3D.new()
 	_passage.collision_layer = 0
 	_passage.collision_mask = 1
@@ -59,12 +80,8 @@ func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
 	_passage.body_entered.connect(_entered)
 	_passage.body_exited.connect(_exited)
 	add_child(_passage)
-	var hitbox := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(doorway.size.x, doorway.size.y, 7.0 if automatic else 0.54)
-	hitbox.shape = shape
-	hitbox.position = doorway.get_center()
-	_passage.add_child(hitbox)
+	var passage_size := Vector3(doorway.size.x, doorway.size.y, 7.0 if automatic else 0.54)
+	_add_box(_passage, AABB(doorway.get_center() - passage_size * 0.5, passage_size))
 
 
 func _leaf_bounds(leaf: Node3D) -> AABB:
@@ -83,12 +100,7 @@ func _mount_leaf(leaf: Node3D, bounds: AABB) -> void:
 	body.name = "DoorCollision"
 	body.sync_to_physics = false
 	leaf.add_child(body)
-	var hitbox := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = bounds.size
-	hitbox.shape = shape
-	hitbox.position = bounds.get_center()
-	body.add_child(hitbox)
+	_add_box(body, bounds)
 	if not _automatic:
 		var target := WorldInteractable.new()
 		target.interactable_id = &"playtest_door"
@@ -98,6 +110,15 @@ func _mount_leaf(leaf: Node3D, bounds: AABB) -> void:
 		target.monitoring = false
 		target.interaction_requested.connect(_toggle)
 		body.add_child(target)
+
+
+func _add_box(parent: Node3D, bounds: AABB) -> void:
+	var hitbox := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = bounds.size
+	hitbox.shape = shape
+	hitbox.position = bounds.get_center()
+	parent.add_child(hitbox)
 
 
 func _toggle(_id: StringName, _player: Node) -> void:
