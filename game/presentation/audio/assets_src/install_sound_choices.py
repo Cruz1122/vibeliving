@@ -29,13 +29,14 @@ SR = 22050
 HERE = Path(__file__).resolve().parent
 OPT = HERE / "options"
 CC = OPT / "cc"
+CC2 = OPT / "cc2"
 GAME = HERE.parents[2]  # game/
 AUDIO = GAME / "presentation" / "audio" / "assets"
 ARCADE = GAME / "presentation" / "hud" / "arcade" / "sounds"
 
 
-def cc(slot: str, n: int) -> Path:
-    return next((CC / slot).glob(f"{n}_*.wav"))
+def cc(slot: str, n: int, base: Path = CC) -> Path:
+    return next((base / slot).glob(f"{n}_*.wav"))
 
 
 # (source, destination, start, end, mode, peak)
@@ -90,6 +91,13 @@ PRESENTATION = [
     (cc("infernal_damage", 1), ARCADE / "infernal/hurt.wav", 0.0, 0.7, "cut", 0.7),
     (cc("infernal_pickup", 2), ARCADE / "infernal/pickup.wav", 0.0, 0.95, "cut", 0.7),
     (cc("infernal_floor_clear", 1), ARCADE / "infernal/clear.wav", 0, None, "cut", 0.7),
+    # Round 3 (cc2): sit and stand split from one take; hotel door: only the opening
+    (cc("sit_sofa", 3, CC2), AUDIO / "sfx/sit.wav", 0.0, 0.75, "cut", 0.8),
+    (cc("sit_sofa", 3, CC2), AUDIO / "sfx/stand.wav", 2.1, 2.85, "cut", 0.8),
+    (cc("door_hotel_open", 5, CC2), AUDIO / "sfx/door_hotel_open.wav", 0.0, 0.75, "cut", 0.8),
+    (CC2 / "console_boot/gen_b.wav", ARCADE / "ws_boot.wav", 0, None, "cut", 0.7),
+    (cc("niebla_damage", 1, CC2), ARCADE / "niebla/hurt.wav", 0, None, "cut", 0.7),
+    (OPT / "minigames/orbita/dash_neon_v2.wav", ARCADE / "orbita/dash.wav", 0, None, "cut", 0.7),
 ]
 
 # game/world/first_person/sounds/ (R3): staged outside the repo
@@ -104,7 +112,7 @@ R3 = [
     (cc("chips_bag_drop", 1), "chips_toss.wav", 0.05, 1.25, "cut", 0.7),
     (cc("vape_draw_short", 2), "vape_draw.wav", 0.7, 1.8, "cut", 0.6),
     (cc("vape_draw_short", 2), "vape_draw_long.wav", 0.7, 3.0, "hold", 0.6),
-    (cc("vape_exhale_long", 3), "vape_exhale.wav", 1.8, 2.85, "cut", 0.6),
+    (cc("vape_exhale_short", 3, CC2), "vape_exhale.wav", 0, None, "cut", 0.6),
     (cc("vape_exhale_long", 1), "vape_exhale_long.wav", 0.0, 2.8, "cut", 0.6),
 ]
 

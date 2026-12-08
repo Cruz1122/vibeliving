@@ -44,6 +44,7 @@ Los sonidos de los minijuegos del Waste Station están en `hud/arcade/LICENSES.m
 |---|---|---|---|---|
 | `sfx/door.wav` | Puerta normal de madera: abrir | Freesound 125958 «Wooden door open-close», Ryding (0–0,8 s) | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 | `sfx/door_close.wav` | Puerta normal: cerrar | [Freesound 125958](https://freesound.org/people/Ryding/sounds/125958/) «Wooden door open-close», Ryding (1,85–2,6 s) | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
+| `sfx/door_hotel_open.wav` | Puerta de hotel: abrir (manija, sin la parte de cerrar) | [Freesound 464568](https://freesound.org/people/Galbenshire/sounds/464568/) «Door_Handle», Galbenshire (0–0,75 s) | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 | `sfx/door_hotel_close.wav` | Puerta de hotel: cerrar | [Freesound 583236](https://freesound.org/people/Profispiesser/sounds/583236/) «FX SaSc Door 11 Main Entrance Heavy Plastic», Profispiesser | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 | `sfx/door_auto_open.wav` | Puerta automática (Ntronix, D2): abrir | [Freesound 500762](https://freesound.org/people/waxsocks/sounds/500762/) «Sliding Door», waxsocks | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 | `sfx/door_auto_close.wav` | Puerta automática: cerrar | [Freesound 381380](https://freesound.org/people/FunWithSound/sounds/381380/) «Squeaky Garage Door Close», FunWithSound (primeros 2,4 s) | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
@@ -51,7 +52,8 @@ Los sonidos de los minijuegos del Waste Station están en `hud/arcade/LICENSES.m
 | `sfx/door_glass_close.wav` | Corrediza de vidrio: cerrar | [Freesound 208722](https://freesound.org/people/tompallant/sounds/208722/) «Wardrobe Sliding Door open close Slow metal 006», tompallant | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 | `sfx/window_open.wav` | Ventana: abrir | [Freesound 346884](https://freesound.org/people/TheBuilder15/sounds/346884/) «Open/Close Sliding Door2», TheBuilder15 | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 | `sfx/window_close.wav` | Ventana: cerrar | [Freesound 633985](https://freesound.org/people/Garuda1982/sounds/633985/) «plastic roof window opening and closing», Garuda1982 (1,35–2,7 s) | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
-| `sfx/sit.wav` | Sentarse: chirrido + golpe de madera | `creak1.ogg` + `impactPlank_medium_000.ogg` | Kenney RPG Audio + Impact Sounds | CC0 1.0 |
+| `sfx/sit.wav` | Sentarse en algo blando (cama/sofá) | [Freesound 547467](https://freesound.org/people/Sheyvan/sounds/547467/) «Fabric: Sitting down and Standing up (On Bed)», Sheyvan (0–0,75 s) | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
+| `sfx/stand.wav` | Levantarse del mismo sitio | [Freesound 547467](https://freesound.org/people/Sheyvan/sounds/547467/) «Fabric: Sitting down and Standing up (On Bed)», Sheyvan (2,1–2,85 s) | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 | `sfx/step_1.wav` … `step_4.wav` | Pasos en madera | `footstep_wood_000.ogg` … `003.ogg` | Kenney Impact Sounds | CC0 1.0 |
 | `sfx/miss.wav` | Fallo de vibecoding | `error_003.ogg` | Kenney Interface Sounds | CC0 1.0 |
 | `sfx/ui_error.wav` | Aviso de acción rechazada (compra sin dinero): doble «bonk» grave | Sintetizado por script propio (elegido en la revisión del 2026-12-08) | `make_sound_options.py` (`build_ui`, opción `doble`) | 2026-12-08 | Del proyecto |

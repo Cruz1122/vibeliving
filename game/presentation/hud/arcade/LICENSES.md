@@ -44,3 +44,6 @@ Elegidos por R4 con el selector de `game/presentation/audio/assets_src/options/`
 | `sounds/infernal/hurt.wav` | Recibir daño | [Freesound 256603](https://freesound.org/people/Kodack/sounds/256603/) «Male Grunts», Kodack — CC0 1.0 (0–0,7 s) |
 | `sounds/infernal/pickup.wav` | Recoger | [Freesound 698768](https://freesound.org/people/IENBA/sounds/698768/) «Game Pickup», IENBA — CC0 1.0 (0–0,95 s) |
 | `sounds/infernal/clear.wav` | Piso superado | [Freesound 528958](https://freesound.org/people/Beetlemuse/sounds/528958/) «Level Up / Mission Complete», Beetlemuse — CC0 1.0 |
+| `sounds/ws_boot.wav` | Encender la consola del Waste Station | Sintetizado (`make_sound_options.py` vía ronda 3, «premium_brillante»: soplo, graves, acorde y destellos FM) — del proyecto; original, no copia el sonido de ninguna consola |
+| `sounds/orbita/dash.wav` | Dash | Sintetizado (`make_sound_options.py`, `neon_v2`) — del proyecto |
+| `sounds/niebla/hurt.wav` | Recibir daño | [Freesound 419173](https://freesound.org/people/Aklemta/sounds/419173/) «Player hurt», Aklemta — CC0 1.0 |

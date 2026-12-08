@@ -1012,7 +1012,7 @@ def build_minigames() -> None:
         ("orbita", "Órbita Neón (plataformas)"): [
             ("salto", "Salto", [("neon", blip(400, 1200, 0.15, "pulse", lowp=5000)), ("suave", blip(500, 1100, 0.15, "sine", 0.08))]),
             ("doble", "Doble salto", [("neon", blip(800, 1800, 0.15, "pulse", lowp=6000)), ("chispa", jingle([84, 96], 0.04, "sine", 0.15, 8000))]),
-            ("dash", "Dash", [("laser", blip(1500, 300, 0.2, "saw", lowp=4000)), ("aire", whoosh(r, 0.22, 600, 3000, 1.5, 0.2))]),
+            ("dash", "Dash", [("laser", blip(1500, 300, 0.2, "saw", lowp=4000)), ("aire", whoosh(r, 0.22, 600, 3000, 1.5, 0.2)), ("neon_v2", sum_place([(hp(whoosh(rng_for("orbita_dash_v2"), 0.24, 700, 4200, 1.8, 0.25), 400), 0.0), (blip(2200, 700, 0.16, "sine", 0.05) * 0.5, 0.0), (bell(midi(96), 0.3, 0.3) * 0.12, 0.05)]))]),
             ("recoger", "Recoger estrella", [("arpegio", jingle([88, 92, 95], 0.04, "pulse", 0.12, 6000)), ("cristal", bell(midi(93), 0.6) * 0.8)]),
             ("dano", "Caer / daño", [("bajada", blip(900, 150, 0.4, "pulse", lowp=3000)), ("glitch", blip(300, 280, 0.25, "square", 0.2) * (np.sign(np.sin(TAU * 30 * tt(ns(0.25)))) + 1) / 2)]),
             ("nivel", "Nivel superado", [("synth", jingle([72, 76, 79, 84, 88], 0.08, "pulse", 0.3, 5000)), ("pad", jingle([79, 84, 88], 0.12, "sine", 0.8, 8000))]),
