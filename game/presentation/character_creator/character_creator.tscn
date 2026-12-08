@@ -30,169 +30,244 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0.18, 0.137, 0.251, 1)
 
-[node name="Margin" type="MarginContainer" parent="."]
+[node name="PreviewBox" type="SubViewportContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 96
-theme_override_constants/margin_top = 64
-theme_override_constants/margin_right = 128
-theme_override_constants/margin_bottom = 64
-
-[node name="Row" type="HBoxContainer" parent="Margin"]
-layout_mode = 2
-theme_override_constants/separation = 32
-
-[node name="PreviewBox" type="SubViewportContainer" parent="Margin/Row"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.3
 mouse_filter = 2
 stretch = true
 
-[node name="PreviewViewport" type="SubViewport" parent="Margin/Row/PreviewBox"]
+[node name="PreviewViewport" type="SubViewport" parent="PreviewBox"]
 unique_name_in_owner = true
 own_world_3d = true
 transparent_bg = true
 handle_input_locally = false
 msaa_3d = 2
-size = Vector2i(1000, 952)
+size = Vector2i(1920, 1080)
 render_target_update_mode = 4
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="Margin/Row/PreviewBox/PreviewViewport"]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="PreviewBox/PreviewViewport"]
 environment = SubResource("env")
 
-[node name="Sun" type="DirectionalLight3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
+[node name="Sun" type="DirectionalLight3D" parent="PreviewBox/PreviewViewport"]
 transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 3, 2)
 light_color = Color(1, 0.94, 0.86, 1)
 light_energy = 0.55
 
-[node name="Rim" type="OmniLight3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
+[node name="Rim" type="OmniLight3D" parent="PreviewBox/PreviewViewport"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 2.2, -1.6)
 light_color = Color(0.64, 0.5, 0.97, 1)
 light_energy = 0.9
 omni_range = 3.0
 
-[node name="Camera" type="Camera3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
+[node name="Camera" type="Camera3D" parent="PreviewBox/PreviewViewport"]
 transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, 0, 1.5, 4.4)
 fov = 40.0
 
-[node name="Room" type="Node3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
+[node name="Room" type="Node3D" parent="PreviewBox/PreviewViewport"]
 unique_name_in_owner = true
 script = ExtResource("3_room")
 
-[node name="Pivot" type="Node3D" parent="Margin/Row/PreviewBox/PreviewViewport"]
+[node name="Pivot" type="Node3D" parent="PreviewBox/PreviewViewport"]
 unique_name_in_owner = true
 transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 0, 0, 0)
 
-[node name="Side" type="CenterContainer" parent="Margin/Row"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="Panel" type="PanelContainer" parent="Margin/Row/Side"]
+[node name="Shade" type="Control" parent="."]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(620, 0)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Side" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_right = 600.0
+grow_vertical = 2
+theme_override_constants/margin_left = 56
+theme_override_constants/margin_top = 56
+theme_override_constants/margin_bottom = 56
+
+[node name="Panel" type="PanelContainer" parent="Side"]
+unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Content" type="VBoxContainer" parent="Margin/Row/Side/Panel"]
+[node name="Content" type="VBoxContainer" parent="Side/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 14
 
-[node name="Title" type="Label" parent="Margin/Row/Side/Panel/Content"]
+[node name="Kicker" type="Label" parent="Side/Panel/Content"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 40
+theme_override_colors/font_color = Color(1, 0.776, 0.161, 1)
+theme_override_font_sizes/font_size = 18
+text = "NUEVA PARTIDA"
+
+[node name="Title" type="Label" parent="Side/Panel/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 44
 text = "Crea tu personaje"
-horizontal_alignment = 1
 
-[node name="Hint" type="Label" parent="Margin/Row/Side/Panel/Content"]
+[node name="Hint" type="Label" parent="Side/Panel/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 18
+text = "Elige sexo y peinado."
+
+[node name="SexSection" type="Control" parent="Side/Panel/Content"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+
+[node name="SexLabel" type="Label" parent="Side/Panel/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
 theme_override_font_sizes/font_size = 18
-text = "Elige sexo y peinado; la ropa es la de siempre."
-horizontal_alignment = 1
-autowrap_mode = 3
+text = "SEXO"
 
-[node name="SexLabel" type="Label" parent="Margin/Row/Side/Panel/Content"]
+[node name="SexRow" type="HBoxContainer" parent="Side/Panel/Content"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
-theme_override_font_sizes/font_size = 28
-text = "Sexo"
+theme_override_constants/separation = 14
 
-[node name="SexRow" type="HBoxContainer" parent="Margin/Row/Side/Panel/Content"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="MaleButton" type="Button" parent="Margin/Row/Side/Panel/Content/SexRow"]
+[node name="MaleButton" type="Button" parent="Side/Panel/Content/SexRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 64)
+custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
+theme_override_font_sizes/font_size = 24
 text = "Hombre"
+vertical_icon_alignment = 0
+icon_alignment = 1
 
-[node name="FemaleButton" type="Button" parent="Margin/Row/Side/Panel/Content/SexRow"]
+[node name="FemaleButton" type="Button" parent="Side/Panel/Content/SexRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 64)
+custom_minimum_size = Vector2(0, 112)
 layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
+theme_override_font_sizes/font_size = 24
 text = "Mujer"
+vertical_icon_alignment = 0
+icon_alignment = 1
 
-[node name="HairLabel" type="Label" parent="Margin/Row/Side/Panel/Content"]
+[node name="HairSection" type="Control" parent="Side/Panel/Content"]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+
+[node name="HairLabel" type="Label" parent="Side/Panel/Content"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
-theme_override_font_sizes/font_size = 28
-text = "Peinado"
+theme_override_font_sizes/font_size = 18
+text = "PEINADO"
 
-[node name="HairRow" type="HBoxContainer" parent="Margin/Row/Side/Panel/Content"]
+[node name="HairRow" type="HBoxContainer" parent="Side/Panel/Content"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
-[node name="HairPrev" type="Button" parent="Margin/Row/Side/Panel/Content/HairRow"]
+[node name="HairPrev" type="Button" parent="Side/Panel/Content/HairRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 64)
+custom_minimum_size = Vector2(72, 88)
 layout_mode = 2
 tooltip_text = "Peinado anterior"
-text = "<"
+theme_override_font_sizes/font_size = 30
+text = "‹"
 
-[node name="HairName" type="Label" parent="Margin/Row/Side/Panel/Content/HairRow"]
-unique_name_in_owner = true
+[node name="HairBox" type="VBoxContainer" parent="Side/Panel/Content/HairRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 28
+alignment = 1
+theme_override_constants/separation = 6
+
+[node name="HairName" type="Label" parent="Side/Panel/Content/HairRow/HairBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
 text = "Rizado"
 horizontal_alignment = 1
 
-[node name="HairNext" type="Button" parent="Margin/Row/Side/Panel/Content/HairRow"]
+[node name="HairDots" type="HBoxContainer" parent="Side/Panel/Content/HairRow/HairBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="HairNext" type="Button" parent="Side/Panel/Content/HairRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 88)
 layout_mode = 2
 tooltip_text = "Peinado siguiente"
-text = ">"
+theme_override_font_sizes/font_size = 30
+text = "›"
 
-[node name="Spacer" type="Control" parent="Margin/Row/Side/Panel/Content"]
-custom_minimum_size = Vector2(0, 16)
+[node name="OutfitSection" type="Control" parent="Side/Panel/Content"]
+custom_minimum_size = Vector2(0, 8)
 layout_mode = 2
 
-[node name="Buttons" type="HBoxContainer" parent="Margin/Row/Side/Panel/Content"]
+[node name="OutfitLabel" type="Label" parent="Side/Panel/Content"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
+theme_override_font_sizes/font_size = 18
+text = "ROPA"
 
-[node name="BackButton" type="Button" parent="Margin/Row/Side/Panel/Content/Buttons"]
+[node name="Outfit" type="Label" parent="Side/Panel/Content"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "Buzo morado · Jean"
+
+[node name="OutfitNote" type="Label" parent="Side/Panel/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 16
+text = "Tu ropa de siempre: viene con el personaje."
+
+[node name="Spacer" type="Control" parent="Side/Panel/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Keys" type="VBoxContainer" parent="Side/Panel/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Bottom" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -720.0
+offset_top = -152.0
+offset_right = -56.0
+offset_bottom = -56.0
+grow_horizontal = 0
+grow_vertical = 0
+alignment = 2
+theme_override_constants/separation = 18
+
+[node name="BackButton" type="Button" parent="Bottom"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 96)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
 text = "Atrás"
 
-[node name="StartButton" type="Button" parent="Margin/Row/Side/Panel/Content/Buttons"]
+[node name="StartButton" type="Button" parent="Bottom"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 64)
+custom_minimum_size = Vector2(360, 96)
 layout_mode = 2
-size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 34
 text = "Empezar"
