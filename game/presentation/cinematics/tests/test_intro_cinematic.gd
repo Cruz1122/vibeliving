@@ -166,6 +166,8 @@ func _test_people_on_rigs() -> void:
 	var top_2 := (her["model"] as Node).find_children("top_2", "MeshInstance3D", true, false)
 	_check(her.get("rig", false) and not top_2.is_empty() and (top_2[0] as MeshInstance3D).visible
 		and other_stage.get_protagonist_outfit()["sex"] == "female", "set_protagonist_look() dresses the protagonist's rig")
+	_check(not other_stage.get_protagonist_outfit().has("top_color"),
+		"the player's look reaches the cinematic as chosen, without the old default top_color")
 	other.free()
 
 

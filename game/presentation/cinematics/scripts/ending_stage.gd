@@ -64,6 +64,9 @@ const SNEAKER_CANVAS := RigOutfit.SNEAKER_CANVAS
 const ANIM_IDLE := &"Reposo"
 const ANIM_SIT := &"Sentarse"
 const ANIM_WALK := &"Caminar"
+## Mannequin clips for someone looking at a phone, standing or seated.
+const ANIM_PHONE := &"CelularParado"
+const ANIM_PHONE_SIT := &"CelularSentado"
 const SIT_FROM := 0.75
 const SIT_TO := 1.5
 
@@ -271,7 +274,10 @@ func set_avatar_factory(factory: Script) -> void:
 ## DEFAULT_PROTAGONIST_LOOK). The character creator sends its look_confirmed look
 ## here. Sets already built and not on screen are rebuilt.
 func set_protagonist_look(look: Dictionary) -> void:
-	_protagonist_look = RigOutfit.default_look(String(look.get("sex", "male"))).merged(look, true)
+	# The player's look as chosen: no legacy defaults merged in (they leaked the
+	# old female top_color into the cinematics). MannequinAvatar.normalize, in
+	# _person, fills whatever the look leaves out, exactly as the creator does.
+	_protagonist_look = look.duplicate(true) if not look.is_empty() 		else RigOutfit.default_look("male")
 	_drop_hidden_sets()
 
 
@@ -1608,7 +1614,8 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 		mannequin.name = "Model"
 		holder.add_child(mannequin)
 		mannequin.build(_avatar_factory.normalize(outfit))
-		_paint_sneakers(holder, outfit)
+		if id != "protagonist":
+			_paint_sneakers(holder, outfit)
 		look["skin"] = _skin_color(int(outfit.get("skin", 3)))
 		look["glasses"] = int(outfit.get("glasses", 0)) > 0
 		look["outfit"] = outfit
@@ -1621,6 +1628,8 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 		look["outfit"] = outfit
 	else:
 		holder = _spawn(id, pos, rot_y, null, false)
+	if holder == null:
+		push_warning("Cinematic: no mannequin for '%s' (inject set_protagonist_look's avatar factory); using the primitive stand-in" % id)
 	var skeletons: Array = holder.find_children("*", "Skeleton3D", true, false) if holder != null else []
 	if skeletons.is_empty():
 		if holder != null:
@@ -1642,6 +1651,10 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 	var actor := {"rig": true, "model_id": id, "root": holder, "model": model, "skeleton": skeleton,
 		"player": player, "bones": bones, "mode": mode, "phase": _rng.randf() * 10.0, "look": look,
 		"hero": id == "protagonist", "seated": seated, "clip": ANIM_SIT if seated else ANIM_IDLE}
+	if mode == &"phone" and player != null:
+		var phone_clip := ANIM_PHONE_SIT if seated else ANIM_PHONE
+		if player.has_animation(phone_clip):
+			actor["clip"] = phone_clip
 	if seated:
 		# Sentarse keeps the hips at standing height: lower the body until the feet
 		# touch the floor, and remember where the hips are to put the seat under them.
@@ -1812,8 +1825,9 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 		&"scan":
 			_animate_scan_rig(a, t)
 		&"phone":
-			_limb(a, "L", 20.0, -6.0, 105.0, 24.0)
-			_look(a, 0.0, 24.0, 3.0 * sin(t * 0.5))
+			if a["clip"] != ANIM_PHONE and a["clip"] != ANIM_PHONE_SIT:
+				_limb(a, "L", 20.0, -6.0, 105.0, 24.0)
+				_look(a, 0.0, 24.0, 3.0 * sin(t * 0.5))
 		&"sit_look_up":
 			for side: String in ["L", "R"]:
 				_limb(a, side, 4.0, -3.0, 0.0, 6.0)

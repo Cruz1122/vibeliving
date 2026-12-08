@@ -526,7 +526,9 @@ func _test_every_set_instances_its_models() -> void:
 		for actor: Dictionary in b["rigged"]:
 			var skeleton: Skeleton3D = actor["skeleton"]
 			var clip: StringName = actor["clip"]
-			_check(clip == (&"Sentarse" if actor["seated"] else &"Reposo"),
+			var resting: StringName = &"Sentarse" if actor["seated"] else &"Reposo"
+			var on_phone: StringName = &"CelularSentado" if actor["seated"] else &"CelularParado"
+			_check(clip == resting or clip == on_phone,
 				"%s in %s plays %s" % [actor["id"], b["id"], clip])
 			# Nobody floats or sinks: the feet stay on the floor.
 			var lowest := INF
