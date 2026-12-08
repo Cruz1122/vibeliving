@@ -1,8 +1,8 @@
 extends SceneTree
 ## Headless test for the compact HUD bars (team redesign, 12/12): no names or percentages,
 ## the bars start at the left with the stat icon on their left end, the icons react to
-## the fill level (fill from the bottom, dim when low, glow near 100 %, stress agitation,
-## sleep droop) and keep their approved colours, and set_bar_debuff shows a debuff on a
+## the fill level (fill from the bottom, dim when low, glow near 100 %, they beat with
+## their bar) and keep their approved colours, and set_bar_debuff shows a debuff on a
 ## bar and a badge on its icon (docs/contracts/presentation_hud.md).
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_bars.gd
 
@@ -65,14 +65,10 @@ func _test_icon_reactivity() -> void:
 	_check(icons[&"dopamine"].get_glow() == 1.0, "a full bar glows")
 	hud.set_bar_value(&"dopamine", 0.5)
 	_check(icons[&"dopamine"].get_glow() == 0.0, "half a bar does not glow")
-	hud.set_bar_value(&"stress", 0.4)
-	_check(icons[&"stress"].get_agitation() == 0.0, "calm stress icon at 40 %")
-	hud.set_bar_value(&"stress", 0.98)
-	_check(icons[&"stress"].get_agitation() > 0.9, "stress icon agitated near 100 %")
-	hud.set_bar_value(&"sleep", 0.05)
-	_check(icons[&"sleep"].get_droop() > 0.9, "sleep icon droops when low")
-	hud.set_bar_value(&"sleep", 0.9)
-	_check(icons[&"sleep"].get_droop() == 0.0, "sleep icon stands up when full")
+	icons[&"stress"].beat = 0.0
+	_check(icons[&"stress"].get_grow() == 1.0, "the icon rests while its bar rests")
+	icons[&"stress"].beat = 1.0
+	_check(icons[&"stress"].get_grow() > 1.05, "the icon grows with its bar's beat (team, 7/12)")
 	hud.free()
 
 

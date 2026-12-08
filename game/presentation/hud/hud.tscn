@@ -122,7 +122,7 @@ theme_override_constants/separation = 12
 layout_mode = 2
 display_name = "Dopamina"
 show_labels = false
-icon_kind = 0
+icon_kind = 5
 fill_color = Color(1, 0.435, 0.682, 1)
 effect = 1
 
@@ -130,7 +130,7 @@ effect = 1
 layout_mode = 2
 display_name = "Elucubración"
 show_labels = false
-icon_kind = 3
+icon_kind = 0
 fill_color = Color(0.635, 0.349, 0.969, 1)
 effect = 2
 

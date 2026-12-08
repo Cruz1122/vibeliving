@@ -7,15 +7,19 @@ extends Control
 ## The glyph fills up from the bottom in sync with the bar ([member level]): the empty
 ## part is a dark shade of the colour, the filled part the colour itself (the
 ## thermometer reads like mercury). Low levels dim the glyph; near 100 % it glows.
-## Per stat: the brain throws sparks near full, the moon droops when low, the
-## thermometer shakes and lets off heat near 100 %, the thought bubbles bob faster as
-## rumination grows. With [member badge] (the HUD) the glyph sits on a dark disc with a
+## With [member badge] (the HUD) the glyph sits on a dark disc with a
 ## plain rim of its colour (no level arc on the rim since 7/12). Two debuff badges:
 ## [member debuff] (a down arrow: something is draining the bar) and [member capped]
 ## (a padlock: the bar's capacity is limited). With [member reduce_motion] the look
 ## follows the level but nothing moves.
+## Team feedback of 7/12: the icons spoke another visual language than the bars. Since
+## then the brain is rumination's (it fills like the bar's liquid, with the same waves),
+## dopamine has a sparkle in the bar's iridescent gradient, and no icon moves on its own
+## (no shaking thermometer, drooping moon, bobbing bubbles or sparks): the row pushes its
+## live state every frame ([member beat], [member gradient_phase], [member liquid_time]
+## and the live [member color]) and the icon throbs, shines and reddens with its bar.
 
-enum Kind { BRAIN, SLEEP, THERMOMETER, CLOUD, STAR }  # STAR: employee experience (#189)
+enum Kind { BRAIN, SLEEP, THERMOMETER, CLOUD, STAR, SPARK }  # STAR: employee experience (#189)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const CIRCLE_POINTS: int = 24
@@ -63,6 +67,21 @@ var capped: bool = false:
 		capped = value
 		queue_redraw()
 var reduce_motion: bool = false
+## Live beat of the bar's effect (0-1): stress pulse, rumination shine, dopamine shimmer.
+var beat: float = 0.0:
+	set(value):
+		beat = clampf(value, 0.0, 1.0)
+		queue_redraw()
+## Phase of the bar's gradient drift, so the icon's colours slide with the bar's.
+var gradient_phase: float = 0.0:
+	set(value):
+		gradient_phase = value
+		queue_redraw()
+## Time of the bar's liquid surface; >= 0 makes the fill line wave like the bar's.
+var liquid_time: float = -1.0:
+	set(value):
+		liquid_time = value
+		queue_redraw()
 
 var _time: float = 0.0
 var _glyph: Array[PackedVector2Array] = []
@@ -85,14 +104,9 @@ func get_glow() -> float:
 	return smoothstep(GLOW_FROM, 1.0, level)
 
 
-## Stress agitation (0-1; tests).
-func get_agitation() -> float:
-	return smoothstep(0.7, 1.0, level) if kind == Kind.THERMOMETER else 0.0
-
-
-## Sleep droop (0-1, 1 when the bar is empty; tests).
-func get_droop() -> float:
-	return 1.0 - smoothstep(0.1, 0.6, level) if kind == Kind.SLEEP else 0.0
+## Size of the glyph over its rest size: it grows with the bar's beat (tests).
+func get_grow() -> float:
+	return 1.0 + 0.08 * (0.0 if reduce_motion else beat)
 
 
 ## The glyph polygons in its 0-1 box (tests).
@@ -104,7 +118,7 @@ func _draw() -> void:
 	var s: float = minf(size.x, size.y)
 	var center: Vector2 = size * 0.5
 	var glow: float = get_glow()
-	var pulse: float = 0.0 if reduce_motion else 0.5 + 0.5 * sin(_time * lerpf(2.0, 5.5, glow) * TAU * 0.5)
+	var pulse: float = 0.0 if reduce_motion else beat
 	if badge:
 		var r: float = s * 0.5
 		if glow > 0.0:
@@ -112,15 +126,15 @@ func _draw() -> void:
 				var k: float = float(i + 1) / 3.0
 				draw_circle(center, r * (1.0 + 0.1 * k + 0.06 * pulse * glow), Color(color, 0.16 * glow * (1.0 - k * 0.6)), true, -1.0, true)
 		draw_circle(center, r - 1.0, Color(Palette.TRACK, 0.94), true, -1.0, true)
-		var base: Color = gradient.sample(fposmod(_time * 0.08, 1.0)) if gradient != null else color
+		var base: Color = gradient.sample(fposmod(gradient_phase, 1.0)) if gradient != null else color
 		var ring: Color = base.lerp(Color.WHITE, 0.25 * glow * pulse)
 		ring.a = lerpf(0.55, 1.0, smoothstep(0.0, 0.6, level))
-		draw_arc(center, r - 2.0, 0.0, TAU, 48, ring, 2.5, true)
+		draw_arc(center, r - 2.0, 0.0, TAU, 48, ring, 2.5 + 1.5 * pulse, true)
 	var glyph_side: float = s * (0.7 if badge else 1.0)
 	draw_set_transform_matrix(_glyph_transform(center, glyph_side))
 	var polys: Array[PackedVector2Array] = _glyph_polygons()
 	var bright: float = get_brightness()
-	var lift: float = 0.18 * glow * pulse
+	var lift: float = 0.25 * pulse
 	var empty_color: Color = color.darkened(0.45)
 	for poly in polys:
 		if gradient != null:
@@ -131,6 +145,13 @@ func _draw() -> void:
 	var line_y: float = bounds.end.y - level * bounds.size.y
 	if level > 0.0:
 		var below := PackedVector2Array([Vector2(-1, line_y), Vector2(2, line_y), Vector2(2, 2), Vector2(-1, 2)])
+		if liquid_time >= 0.0 and level < 0.999:
+			# The same wavy surface as the rumination bar's liquid.
+			below = PackedVector2Array([Vector2(-1, 2)])
+			for k in 13:
+				var x: float = -1.0 + 3.0 * k / 12.0
+				below.append(Vector2(x, line_y + sin(x * 14.0 + liquid_time * 2.0) * 0.025))
+			below.append(Vector2(2, 2))
 		for poly in polys:
 			var parts: Array[PackedVector2Array] = [poly]
 			if level < 0.999:
@@ -138,7 +159,7 @@ func _draw() -> void:
 			for part in parts:
 				if part.size() >= 3:
 					_fill_part(part, bounds, bright, lift)
-	_draw_details(glow, pulse)
+	_draw_details()
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if debuff > 0.0:
 		_draw_arrow_badge(s, center)
@@ -151,7 +172,7 @@ func _fill_part(part: PackedVector2Array, bounds: Rect2, bright: float, lift: fl
 	if gradient == null:
 		draw_colored_polygon(part, _shade(color, bright, lift))
 		return
-	var drift: float = 0.0 if reduce_motion else _time * 0.08
+	var drift: float = gradient_phase
 	var step: float = bounds.size.x / GRADIENT_STRIPS
 	for i in GRADIENT_STRIPS:
 		var x0: float = bounds.position.x + i * step
@@ -173,18 +194,12 @@ static func _shade(base: Color, bright: float, lift: float) -> Color:
 func _glyph_transform(center: Vector2, side: float) -> Transform2D:
 	var offset := Vector2.ZERO
 	var angle: float = 0.0
-	var agitation: float = get_agitation()
-	if agitation > 0.0 and not reduce_motion:
-		offset = Vector2(sin(_time * 41.0), cos(_time * 33.0)) * side * 0.04 * agitation
-		angle = sin(_time * 27.0) * 0.1 * agitation
-	var droop: float = get_droop()
-	if droop > 0.0:
-		angle += 0.45 * droop
-		offset.y += side * 0.06 * droop
-	return Transform2D().translated(-Vector2(0.5, 0.5)).scaled(Vector2.ONE * side).rotated(angle).translated(center + offset)
+	# The glyph grows with the beat, as the bar does.
+	var grow: float = get_grow()
+	return Transform2D().translated(-Vector2(0.5, 0.5)).scaled(Vector2.ONE * side * grow).rotated(angle).translated(center + offset)
 
 
-func _draw_details(glow: float, pulse: float) -> void:
+func _draw_details() -> void:
 	var ink := Color(Palette.TRACK, 0.75)
 	match kind:
 		Kind.BRAIN:
@@ -195,13 +210,6 @@ func _draw_details(glow: float, pulse: float) -> void:
 				draw_polyline(_wave(Vector2(groove.x, groove.y), groove.z, groove.w), ink, 0.035, true)
 			draw_polyline(PackedVector2Array([Vector2(0.24, 0.6), Vector2(0.38, 0.56), Vector2(0.52, 0.59), Vector2(0.6, 0.64)]), ink, 0.04, true)
 			draw_polyline(PackedVector2Array([Vector2(0.6, 0.66), Vector2(0.7, 0.62), Vector2(0.82, 0.62)]), ink, 0.03, true)
-			if glow > 0.0:
-				var spark: Color = gradient.sample(fposmod(_time * 0.1, 1.0)) if gradient != null else color
-				for i in 6:
-					var a: float = -PI * 0.5 + i * TAU / 6.0 + (0.0 if reduce_motion else _time * 0.6)
-					var from: Vector2 = Vector2(0.5, 0.48) + Vector2.from_angle(a) * 0.52
-					var to: Vector2 = Vector2(0.5, 0.48) + Vector2.from_angle(a) * (0.6 + 0.08 * pulse)
-					draw_line(from, to, Color(spark, glow), 0.05, true)
 		Kind.THERMOMETER:
 			# Scale ticks beside the tube and a shine down the glass.
 			var tick := Color(Palette.TEXT, 0.8)
@@ -209,24 +217,11 @@ func _draw_details(glow: float, pulse: float) -> void:
 				var y: float = 0.2 + i * 0.12
 				draw_line(Vector2(0.64, y), Vector2(0.64 + (0.12 if i % 2 == 0 else 0.07), y), tick, 0.04, true)
 			draw_line(Vector2(0.455, 0.14), Vector2(0.455, 0.6), Color(1, 1, 1, 0.35), 0.035, true)
-			var agitation: float = get_agitation()
-			if agitation > 0.0:
-				# Heat waves rising off the top.
-				for i in 2:
-					var phase: float = 0.0 if reduce_motion else _time * 6.0 + i * 1.9
-					var x: float = 0.3 + i * 0.4
-					var wave := PackedVector2Array()
-					for k in 5:
-						var t: float = float(k) / 4.0
-						wave.append(Vector2(x + sin(phase + t * 5.0) * 0.03, 0.3 - t * 0.24))
-					draw_polyline(wave, Color(color.lerp(Color.WHITE, 0.3), agitation * 0.9), 0.04, true)
 		Kind.CLOUD:
-			# The trailing bubbles bob, one after the other, faster as it fills.
-			var speed: float = lerpf(1.2, 4.0, level)
+			# The trailing bubbles light up as it fills.
 			for i in 2:
-				var phase: float = 0.0 if reduce_motion else _time * speed - i * 0.9
-				var r: float = (0.09 if i == 0 else 0.06) * (1.0 + 0.12 * sin(phase))
-				var p: Vector2 = (Vector2(0.28, 0.72) if i == 0 else Vector2(0.14, 0.86)) + Vector2(0.0, 0.015 * sin(phase))
+				var r: float = 0.09 if i == 0 else 0.06
+				var p: Vector2 = Vector2(0.28, 0.72) if i == 0 else Vector2(0.14, 0.86)
 				var lit: bool = level >= (0.15 if i == 0 else 0.05)
 				var tint: Color = _shade(color, get_brightness(), 0.0) if lit else color.darkened(0.45)
 				draw_circle(p, r, tint, true, -1.0, false)  # glyph space: no 1-unit AA feather
@@ -253,9 +248,9 @@ func _draw_lock_badge(s: float, center: Vector2) -> void:
 
 func _badge_disc(s: float, center: Vector2, r: float) -> Vector2:
 	var p: Vector2 = center + Vector2(s * 0.34, s * 0.32)
-	var beat: float = 0.0 if reduce_motion else 0.5 + 0.5 * sin(_time * TAU * 1.2)
+	var blink: float = 0.0 if reduce_motion else 0.5 + 0.5 * sin(_time * TAU * 1.2)
 	draw_circle(p, r + 1.5, Color(Palette.OUTLINE, 0.9), true, -1.0, true)
-	draw_circle(p, r, DEBUFF_COLOR.lerp(Color.WHITE, 0.2 * beat), true, -1.0, true)
+	draw_circle(p, r, DEBUFF_COLOR.lerp(Color.WHITE, 0.2 * blink), true, -1.0, true)
 	return p
 
 
@@ -286,6 +281,10 @@ func _glyph_polygons() -> Array[PackedVector2Array]:
 					Vector3(0.64, 0.52, 0.15), Vector3(0.47, 0.53, 0.13), Vector3(0.84, 0.52, 0.1)]:
 				puffs.append(_circle(Vector2(puff.x, puff.y), puff.z))
 			_glyph.append(_merge(puffs))
+		Kind.SPARK:
+			# A four-point sparkle and a small one beside it (dopamine).
+			_glyph.append(_sparkle(Vector2(0.44, 0.56), 0.4, 0.17))
+			_glyph.append(_sparkle(Vector2(0.8, 0.2), 0.17, 0.07))
 		Kind.STAR:
 			var points := PackedVector2Array()
 			for i in 10:
@@ -324,6 +323,15 @@ static func _wave(from: Vector2, length: float, phase: float) -> PackedVector2Ar
 	for k in 9:
 		var t: float = float(k) / 8.0
 		points.append(from + Vector2(t * length, sin(t * TAU * 1.5 + phase) * 0.035))
+	return points
+
+
+static func _sparkle(c: Vector2, r: float, waist: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in 16:
+		var a: float = -PI * 0.5 + i * TAU / 16.0
+		var k: float = r if i % 4 == 0 else (waist * 1.25 if i % 2 == 0 else waist)
+		points.append(c + Vector2(cos(a), sin(a)) * k)
 	return points
 
 

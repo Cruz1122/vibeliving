@@ -113,7 +113,7 @@ func apply_style(style: HudStyle) -> void:
 		if effect == Effect.RAINBOW:
 			var texture: GradientTexture1D = style.make_iridescent_texture()
 			_material.set_shader_parameter(&"fill_gradient", texture)
-			_icon.gradient = texture.gradient  # the brain takes the bar's colours (user, 7/12)
+			_icon.gradient = texture.gradient  # the dopamine sparkle takes the bar's colours (team, 7/12)
 		_refresh_marker()
 
 
@@ -303,6 +303,7 @@ func _process_pulse(delta: float) -> void:
 			_intensity = 0.0
 			_set_motion(0.0, 0.0, 0.0, 0.0)
 			_bar.scale = Vector2.ONE
+			_icon.beat = 0.0
 			_refresh_fill()
 		return
 	_time += delta
@@ -313,7 +314,11 @@ func _process_pulse(delta: float) -> void:
 	_set_motion(0.0, 0.0, 0.0, _style.stress_pulse_glow * beat)
 	# Redden in sync with the beat, from the current base color (orange, or red at 100 %).
 	var base: Color = critical_color if _critical else fill_color
-	_material.set_shader_parameter(&"fill_color", base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat))
+	var live: Color = base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat)
+	_material.set_shader_parameter(&"fill_color", live)
+	# The thermometer throbs and reddens with the bar (team, 7/12).
+	_icon.beat = beat
+	_icon.color = live if icon_color.a <= 0.0 else icon_color.lerp(live, beat)
 
 
 func _process_rainbow(delta: float) -> void:
@@ -321,11 +326,15 @@ func _process_rainbow(delta: float) -> void:
 		if _intensity > 0.0:
 			_intensity = 0.0
 			_set_motion(0.0, 0.0, 0.0, 0.0)
+			_icon.beat = 0.0
 		return
 	_time += delta
 	_intensity = _ramp(_style.rainbow_start)
 	_phase += delta * lerpf(_style.rainbow_speed_min, _style.rainbow_speed_max, _intensity)
 	_set_motion(_phase, _style.rainbow_wobble_max * _intensity, _style.rainbow_shimmer_max * _intensity, 0.0)
+	# The sparkle's colours slide and shimmer with the bar's.
+	_icon.gradient_phase = _phase * 0.1
+	_icon.beat = _intensity * pow(0.5 + 0.5 * sin(_phase * TAU), 2.0) * 0.7
 
 
 func _process_full_shine(delta: float) -> void:
@@ -337,6 +346,7 @@ func _process_full_shine(delta: float) -> void:
 	_intensity = clampf(_full_left / fade, 0.0, 1.0)
 	if _intensity <= 0.0:
 		_material.set_shader_parameter(&"glow", 0.0)
+		_icon.beat = 0.0
 		_refresh_fill()
 		return
 	if _style.reduce_motion:
@@ -346,6 +356,7 @@ func _process_full_shine(delta: float) -> void:
 	_phase += delta * _style.rumination_shine_speed * 0.5
 	var shine: float = 0.5 + 0.5 * sin(_phase * TAU)
 	_material.set_shader_parameter(&"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine) * _intensity)
+	_icon.beat = shine * _intensity
 
 
 ## Liquid surface of the rumination bar at every level. With reduce motion the wavy
@@ -355,6 +366,7 @@ func _process_liquid(delta: float) -> void:
 		_time += delta * _style.liquid_wave_speed
 		_slosh = move_toward(_slosh, 0.0, delta * 1.2)
 	_material.set_shader_parameter(&"liquid_time", _time)
+	_icon.liquid_time = _time
 	_material.set_shader_parameter(&"liquid_amp_px", _style.liquid_wave_px + _style.liquid_slosh_px * _slosh)
 
 
