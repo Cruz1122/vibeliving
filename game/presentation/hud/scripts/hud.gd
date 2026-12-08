@@ -74,6 +74,7 @@ const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_d
 var _placing_event_notice: bool = false
 var _values: Dictionary[StringName, float] = {}
 var _debuffs: Dictionary[StringName, float] = {}
+var _capacities: Dictionary[StringName, float] = {}
 var _ui_scale: float = 1.0
 var _dopamine_strength: float = 0.0
 var _dopamine_time: float = 0.0
@@ -130,6 +131,7 @@ func _ready() -> void:
 		_rows[bar_id].show_value(_values[bar_id], 0.0)
 		if _debuffs.get(bar_id, 0.0) > 0.0:
 			_rows[bar_id].set_debuff(true, _debuffs[bar_id])
+		_rows[bar_id].set_capacity(_capacities.get(bar_id, 1.0))
 		_refresh_level(bar_id)
 	# Keep every group on its corner when a size changes (text, screen, scale).
 	for group: Control in [self, _margin(), _balance(), _notice(), _quick(), _event_notice(), _employee_panel()]:
@@ -173,6 +175,25 @@ func set_bar_debuff(bar_id: StringName, active: bool, strength: float = 1.0) -> 
 	_debuffs[bar_id] = clampf(strength, 0.0, 1.0) if active else 0.0
 	if is_node_ready():
 		_rows[bar_id].set_debuff(active, strength)
+
+
+## Limits [param bar_id] to [param capacity] (0-1, 1 = no limit): the end of the bar
+## past it is hatched and locked, and its icon shows a padlock (a debuff that caps the
+## bar instead of draining it). AppRoot pushes it from VitalsState. Display only.
+func set_bar_capacity(bar_id: StringName, capacity: float) -> void:
+	if not _values.has(bar_id):
+		push_warning("Hud.set_bar_capacity: unknown bar id '%s'." % bar_id)
+		return
+	if is_nan(capacity):
+		return
+	_capacities[bar_id] = clampf(capacity, 0.0, 1.0)
+	if is_node_ready():
+		_rows[bar_id].set_capacity(_capacities[bar_id])
+
+
+## Capacity shown for [param bar_id] (1.0 = no limit).
+func get_bar_capacity(bar_id: StringName) -> float:
+	return _capacities.get(bar_id, 1.0)
 
 
 ## True while [param bar_id] shows a debuff.

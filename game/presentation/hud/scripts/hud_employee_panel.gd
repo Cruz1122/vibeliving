@@ -40,7 +40,7 @@ const STATUS_COLORS: Dictionary[StringName, Color] = {
 const BARS: Array = [
 	[&"dopamine", "Dopamina", BarIcon.Kind.BRAIN, Palette.DOPAMINE],
 	[&"sleep", "Sueño", BarIcon.Kind.SLEEP, Palette.SLEEP],
-	[&"stress", "Estrés", BarIcon.Kind.LIGHTNING, Palette.STRESS],
+	[&"stress", "Estrés", BarIcon.Kind.THERMOMETER, Palette.STRESS],
 	[&"rumination", "Elucubración", BarIcon.Kind.CLOUD, Palette.RUMINATION],
 ]
 const EXPERIENCE_COLOR := Color(0.298, 0.765, 0.353)

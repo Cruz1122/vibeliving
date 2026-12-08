@@ -126,12 +126,21 @@ icon_kind = 0
 fill_color = Color(1, 0.435, 0.682, 1)
 effect = 1
 
+[node name="RuminationRow" parent="Margin/Rows" instance=ExtResource("3_row")]
+layout_mode = 2
+display_name = "Elucubración"
+show_labels = false
+icon_kind = 3
+fill_color = Color(0.635, 0.349, 0.969, 1)
+effect = 2
+
 [node name="SleepRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Sueño"
 show_labels = false
 icon_kind = 1
 fill_color = Color(0.184, 0.502, 0.929, 1)
+icon_color = Color(0.45, 0.68, 0.98, 1)
 
 [node name="StressRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
@@ -141,14 +150,6 @@ icon_kind = 2
 fill_color = Color(0.961, 0.635, 0.039, 1)
 effect = 3
 critical_color = Color(0.941, 0.227, 0.227, 1)
-
-[node name="RuminationRow" parent="Margin/Rows" instance=ExtResource("3_row")]
-layout_mode = 2
-display_name = "Elucubración"
-show_labels = false
-icon_kind = 3
-fill_color = Color(0.635, 0.349, 0.969, 1)
-effect = 2
 
 [node name="Status" parent="Margin/Rows" instance=ExtResource("8_status")]
 visible = false
