@@ -88,7 +88,7 @@ func _run() -> void:
 		var sofa_unit := int(sofa.get("unit"))
 		flow._on_hold_completed(&"sit", &"sit", sofa_seat)
 		_check(flow._inventory.available_units(&"sofa_tres_puestos").size() == 1,
-			"holding E returns the placed sofa to the inventory")
+			"holding the interact button returns the placed sofa to the inventory")
 		_check(not flow._placed_furniture.has(sofa_unit), "the stored sofa leaves the placed list")
 
 	var gaming_chair: Node3D = flow._placed_furniture.get(_unit_for(flow, &"silla_gaming"))
@@ -148,7 +148,7 @@ func _run() -> void:
 	var monitor_target := _first_id(monitor["model"], &"waste_display")
 	flow._on_hold_completed(&"waste_display", &"", monitor_target)
 	_check(not flow._placed_furniture.has(monitor["unit"])
-		and flow._inventory.available_units(&"monitor").size() == 2, "holding E returns the placed monitor to stock")
+		and flow._inventory.available_units(&"monitor").size() == 2, "holding the interact button returns the placed monitor to stock")
 	_check(inventory.get_item_ids().count(&"monitor") == 1, "one grid entry per product")
 	inventory.hotbar_assign_requested.emit(2, &"phone")
 	_check(flow._inventory.quick_items()[2] == &"phone" and flow._inventory.quick_items()[0] == &"",
@@ -181,7 +181,7 @@ func _run() -> void:
 	_check(not _has_collision(flow._furniture_placement.preview),
 		"the TV placement preview carries no solid collider")
 	var confirm := InputEventMouseButton.new()
-	confirm.button_index = MOUSE_BUTTON_LEFT
+	confirm.button_index = MOUSE_BUTTON_RIGHT
 	confirm.pressed = true
 	flow._input(confirm)
 	flow._furniture_placement._physics_process(0.0)
@@ -203,7 +203,7 @@ func _run() -> void:
 	var available_consoles: int = flow._inventory.available_units(&"wastestation").size()
 	flow._on_hold_completed(&"wastestation", &"", console_target)
 	_check(flow._inventory.available_units(&"wastestation").size() == available_consoles + 1,
-		"holding E stores the starting console")
+		"holding the interact button stores the starting console")
 	var console := _place(flow, &"wastestation", spawn + Vector3(0, 0, 6))
 	_check(not console.is_empty(), "the WasteStation can be placed")
 	_check(flow._inventory.is_product_placed(&"wastestation"), "the WasteStation is placed")
@@ -368,7 +368,7 @@ func _check_starting_house(flow: Node) -> void:
 	player._unhandled_input(interact)
 	player._advance_hold(0.4)
 	_check(flow._prompt._hold_progress > 0.0 and flow._prompt.text.is_empty(),
-		"holding E shows a ring without pickup text")
+		"holding the interact button shows a ring without pickup text")
 	interact.pressed = false
 	flow._input(interact)
 	player._unhandled_input(interact)

@@ -40,13 +40,14 @@ phone, timing, shop, and cinematic scenes. `GameSession` owns the clock and
 autosave. The domain owns the rules for contracts, balance, staff, tools, and
 progression.
 
-Use WASD and the mouse to explore, Shift to run, Space to jump, and E to
-interact. Open the phone with Tab or P. Accept and deliver contracts in
+Use WASD and the mouse to explore, Shift to run, Space to jump, and right click to
+interact. Use the selected object with E. Open the phone with P and the inventory
+with Tab. Accept and deliver contracts in
 Mensajes. Use the laptop and press Enter inside the timing zone to add work.
 Sleep in the bed to save. Esc opens the pause menu in exploration.
 
 Startup and Enterprise unlock at their street doors. Buy a computer in
-Ntronix, place it at a marked office position with E, and configure the tool and
+Ntronix, place it at a marked office position with a right click, and configure the tool and
 employee in Crews. The office positions come from the world scenes.
 
 `SessionFlow` also plays the narrative scenes of

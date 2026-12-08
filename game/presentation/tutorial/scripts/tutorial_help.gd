@@ -319,10 +319,7 @@ func is_text_fully_visible() -> bool:
 func _input(event: InputEvent) -> void:
 	if _current == &"" or _closing:
 		return
-	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo:
-		return
-	if key.keycode == dismiss_key or key.physical_keycode == dismiss_key:
+	if event.is_action_pressed(&"help_dismiss") and not event.is_echo():
 		request_dismiss()
 		get_viewport().set_input_as_handled()
 

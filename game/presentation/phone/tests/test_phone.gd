@@ -5,7 +5,7 @@ extends SceneTree
 const PHONE_PATH := "res://game/presentation/phone/phone.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/phone/phone_playground.tscn"
 const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
-const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify"]
+const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify", &"linterna"]
 
 var _failures: int = 0
 
@@ -51,6 +51,17 @@ func _test_navigation() -> void:
 		await process_frame
 		_check(phone.get_current_app() == &"" and home.visible and content.get_child_count() == 1, "back from %s returns home and frees it" % app_id)
 	_check(closes[0] == 0, "navigating apps never emits close")
+
+	var flash: Array[bool] = []
+	phone.flashlight_change_requested.connect(func(on: bool) -> void: flash.append(on))
+	phone.open_app(&"linterna")
+	var light_app: Node = phone._app_node
+	light_app.emit_signal(&"flashlight_change_requested", true)
+	_check(phone.is_flashlight_on() and flash == [true], "the Linterna app forwards its toggle")
+	phone.set_flashlight_state(false)
+	_check(not phone.is_flashlight_on() and not light_app.is_on(), "the session can mirror the light state back")
+	phone.go_back()
+	await process_frame
 
 	phone.open_app(&"stopify")
 	phone.get_node("%HomeButton").pressed.emit()

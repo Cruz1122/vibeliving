@@ -1,5 +1,5 @@
 extends Control
-## In-world phone: case, status bar, home screen with the four apps and navigation
+## In-world phone: case, status bar, home screen with the apps and navigation
 ## (open app, back, home, close). Displays the state it receives and emits intents.
 ## Contract: docs/contracts/presentation_phone.md (#12, status: proposed).
 ## #13: shell, navigation, Crews unread badge and muted state. #14: Crews app
@@ -11,12 +11,15 @@ extends Control
 ## is still `&"chateo"`), with Redactar, Chats and Solicitudes de mensajes.
 ## #189: change requests in Crews (CON-015), the aggregated reputation in Crews and the
 ## client's answer after a delivery, which names the lateness or the quality (NPC-005).
+## Linterna: the phone flashlight toggle, which replaces the old L key.
 
 ## The player wants to put the phone away (Cerrar, or back on the home screen).
 signal phone_close_requested()
 ## The player pressed the bell in the status bar. The icon changes only when
 ## [method set_muted] arrives.
 signal mute_requested(muted: bool)
+## The player toggled the phone flashlight from the Linterna app.
+signal flashlight_change_requested(on: bool)
 ## A notification banner popped up for [param app_id]. Muted, hidden or deep ScrollTok
 ## focus shows no banner, so it emits nothing (19_state_modifiers.md section 1).
 signal notification_banner_shown(app_id: StringName)
@@ -96,13 +99,14 @@ signal change_request_reject_requested(request_id: StringName)
 ## Canonical app ids, in home-screen order (contract #12).
 ## Crews = team messages (satire); Chateo = client conversations with offers
 ## (team decision 2026-11-23, contract change proposed in #106).
-const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify"]
+const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify", &"linterna"]
 const APP_NAMES: Dictionary[StringName, String] = {
 	&"crews": "Crews",
 	&"chateo": "Mensajes",  # team decision 2026-12-01 (#176); the id stays &"chateo"
 	&"linkedout": "LinkedOut",
 	&"scrolltok": "ScrollTok",
 	&"stopify": "Stopify",
+	&"linterna": "Linterna",
 }
 ## Fixed logical size at the 1920x1080 base. # PROVISIONAL (R5: phone size)
 const PHONE_SIZE := Vector2(480, 960)
@@ -114,6 +118,7 @@ const DEFAULT_APP_SCENES: Dictionary[StringName, PackedScene] = {
 	&"scrolltok": preload("res://game/presentation/phone/apps/scrolltok/scrolltok_app.tscn"),
 	&"stopify": preload("res://game/presentation/phone/apps/stopify/stopify_app.tscn"),
 	&"linkedout": preload("res://game/presentation/phone/apps/linkedout/linkedout_app.tscn"),
+	&"linterna": preload("res://game/presentation/phone/apps/flashlight/flashlight_app.tscn"),
 }
 ## Project states in which a close deadline is notified (CON-017: the domain turns an
 ## active or ready project into a late one).
@@ -205,6 +210,7 @@ const CHANGE_REQUEST_STATES: Array[StringName] = [&"pending", &"negotiating", &"
 var _current_app: StringName = &""
 var _app_node: Control = null
 var _muted: bool = false
+var _flashlight_on: bool = false
 var _status_time: String = ""
 var _scrolltok_active: bool = false
 var _scrolltok_focus := 0.0
@@ -1161,6 +1167,10 @@ func open_app(app_id: StringName) -> void:
 	if app_id == &"stopify" and _app_node.has_signal(&"play_requested"):
 		_app_node.connect(&"play_requested", func(index: int) -> void: stopify_play_requested.emit(index))
 		_app_node.connect(&"pause_requested", func() -> void: stopify_pause_requested.emit())
+	if app_id == &"linterna" and _app_node.has_signal(&"flashlight_change_requested"):
+		_app_node.connect(&"flashlight_change_requested", _on_flashlight_requested)
+		if _app_node.has_method(&"set_on"):
+			_app_node.call(&"set_on", _flashlight_on)
 	if _app_node.has_signal(&"outreach_requested"):
 		_app_node.connect(&"outreach_requested", _on_outreach_requested)
 	if _app_node.has_signal(&"reply_requested"):
@@ -1259,6 +1269,22 @@ func request_close() -> void:
 ## `&""` on the home screen, otherwise the open app id.
 func get_current_app() -> StringName:
 	return _current_app
+
+
+## Mirrors the viewmodel flashlight in the Linterna app while it is open.
+func set_flashlight_state(on: bool) -> void:
+	_flashlight_on = on
+	if _current_app == &"linterna" and _app_node != null and _app_node.has_method(&"set_on"):
+		_app_node.call(&"set_on", on)
+
+
+func is_flashlight_on() -> bool:
+	return _flashlight_on
+
+
+func _on_flashlight_requested(on: bool) -> void:
+	_flashlight_on = on
+	flashlight_change_requested.emit(on)
 
 
 ## Unread Crews messages shown in the badge.

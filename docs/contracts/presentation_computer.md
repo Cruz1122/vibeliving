@@ -29,7 +29,7 @@ The vibecoding screen **displays** the dashboard the player is building ("Torre 
 | Root node type | `Control`, full rect. The monitor inside keeps a logical size of **1600 × 1000 px** (16:10), centered over a dimmed backdrop. `# PROVISIONAL (R5: screen size)` |
 | Placement | 2D overlay shown by R1 while the player uses the station. In a 1600 × 1000 `SubViewport` the monitor fills it (#20). |
 | Dependencies required to open | None. Opens standalone with tool level `0`, no contract, no zone and no session. |
-| Player input | **Enter** (main or numpad, without Alt/Ctrl/Meta) is the attempt. **E** or **Escape** asks to leave. `# PROVISIONAL (R5: leave key, OQ-16)` |
+| Player input | **Enter** (main or numpad, without Alt/Ctrl/Meta) is the attempt (`attempt` action). **Right click** (`interact`) or **Escape** asks to leave. `# PROVISIONAL (R5: leave key, OQ-16)` |
 
 ### Tool levels (canonical)
 
@@ -79,7 +79,7 @@ All methods only change what is shown. Setters may be called before the node is 
 |---|---|---|
 | `attempt_requested(indicator_position: float)` | Enter is pressed while the session runs. `0.0` is the left end and `1.0` the right end, in both directions. | **Every press counts**; there is no per-crossing limit. Key repeat (echo) never emits. Also the hook for the button click sound. Changes no value by itself. |
 | `feedback_cue_requested(cue: StringName)` | A result is shown. `cue` is `&"hit"` or `&"miss"`. | Sound hook. The screen plays no audio. |
-| `computer_close_requested()` | E, Escape or the "Levantarse" button. | R1 ends the session (R2 keeps work and quality) and returns control to the FPS controller. The key event that opened the screen does not close it. |
+| `computer_close_requested()` | Right click (`interact`), Escape or the "Levantarse" button. | R1 ends the session (R2 keeps work and quality) and returns control to the FPS controller. The event that opened the screen does not close it. |
 
 ## Invariants
 

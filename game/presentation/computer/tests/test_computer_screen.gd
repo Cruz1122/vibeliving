@@ -512,13 +512,11 @@ func _test_close() -> void:
 	var counter: Array[int] = [0]
 	screen.computer_close_requested.connect(func() -> void: counter[0] += 1)
 	_press(KEY_E)
-	_check(counter[0] == 0, "the E that opened the screen does not close it")
+	_check(counter[0] == 0, "E does not leave any more")
 	await process_frame
 	await process_frame
-	_press(KEY_E, true)
-	_check(counter[0] == 0, "E echo ignored")
-	_press(KEY_E)
-	_check(counter[0] == 1, "E leaves (VIB-012)")
+	_click(MOUSE_BUTTON_RIGHT)
+	_check(counter[0] == 1, "right click leaves (VIB-012)")
 	_press(KEY_ESCAPE)
 	_check(counter[0] == 2, "Escape leaves")
 	var click := InputEventMouseButton.new()
@@ -526,12 +524,12 @@ func _test_close() -> void:
 	click.pressed = true
 	click.position = Vector2(2, 2)
 	root.push_input(click)
-	_check(counter[0] == 2, "a click (also 'interact') does not leave")
+	_check(counter[0] == 2, "a left click does not leave")
 	screen.get_node("%CloseButton").pressed.emit()
 	_check(counter[0] == 3, "the button leaves")
 	_check(is_equal_approx(screen.get_progress(), 0.0) and screen.is_session_running(), "leaving is an intent: state unchanged")
 	screen.hide()
-	_press(KEY_E)
+	_click(MOUSE_BUTTON_RIGHT)
 	_check(counter[0] == 3, "hidden: no intents")
 	_check(screen.get_node("%CloseButton").focus_mode == Control.FOCUS_NONE, "no button can swallow Enter")
 	screen.free()
@@ -1316,6 +1314,17 @@ func _press(key: Key, echo: bool = false, alt: bool = false) -> void:
 	event.echo = echo
 	event.alt_pressed = alt
 	root.push_input(event)
+
+
+func _click(button: MouseButton) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = button
+	press.pressed = true
+	press.position = Vector2(2, 2)
+	root.push_input(press)
+	var release := press.duplicate() as InputEventMouseButton
+	release.pressed = false
+	root.push_input(release)
 
 
 func _repeat(step: float, total: float) -> Array[float]:

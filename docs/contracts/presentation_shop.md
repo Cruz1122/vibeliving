@@ -13,8 +13,8 @@
 
 Two scenes for every shop (D2, Ntronix):
 
-- `shop.tscn`: the **purchase label**. When the player gets close to an item, it shows text floating next to it, with no panel behind (a soft shadow keeps it readable): the name, the price (a small "$" badge before the number, no "lucas" word) and a "Mantén E para comprar" button. Holding the key fills the button with a faint action green; when it is full the purchase intent is emitted, and letting go earlier cancels without emitting. No separate confirmation. When the balance is not enough, one more line of muted text says "Saldo insuficiente". A locked item writes no line (team review of 2/12); in both cases the button is dimmed and does not fill. The answer shows as a short line of text next to the label.
-- `sell_panel.tscn`: the **sell panel**. Selling has no object in the world, so it is a compact panel with the player's sellable assets, opened by R1 from a counter or wherever it decides. Each row sells with the same hold pattern ("Mantén E para vender").
+- `shop.tscn`: the **purchase label**. When the player gets close to an item, it shows text floating next to it, with no panel behind (a soft shadow keeps it readable): the name, the price (a small "$" badge before the number, no "lucas" word) and a "Mantén Clic derecho para comprar" button. Holding the key fills the button with a faint action green; when it is full the purchase intent is emitted, and letting go earlier cancels without emitting. No separate confirmation. When the balance is not enough, one more line of muted text says "Saldo insuficiente". A locked item writes no line (team review of 2/12); in both cases the button is dimmed and does not fill. The answer shows as a short line of text next to the label.
+- `sell_panel.tscn`: the **sell panel**. Selling has no object in the world, so it is a compact panel with the player's sellable assets, opened by R1 from a counter or wherever it decides. Each row sells with the same hold pattern ("Mantén Clic derecho para vender").
 
 Both **display** what they receive and **emit intents**.
 
@@ -50,7 +50,7 @@ Methods of both scenes may be called before the node is in the tree; the state i
 
 | Export | Default | Meaning |
 |---|---|---|
-| `interact_action` | `&"interact"` | Its first key is printed on the button ("E"); releasing it cancels a hold. Follows a remap of the InputMap. |
+| `interact_action` | `&"interact"` | Its first keyboard/mouse event is printed on the button (`Clic derecho`); releasing it cancels a hold. Follows a remap of the InputMap. |
 | `hold_seconds` | `0.8` | `# PROVISIONAL (R5: tiempo de mantener para comprar)`. |
 | `prompt_gap`, `screen_margin` | `18`, `24` px | Layout. |
 | `notice_seconds` | `3.0` | `# PROVISIONAL (R5: duración del aviso de compra)`. `0` keeps the notice. |
@@ -80,7 +80,7 @@ Other fields (`level`, `description`, ...) are ignored: the label shows only nam
 
 | Export | Default | Meaning |
 |---|---|---|
-| `hold_seconds` | `0.8` | `# PROVISIONAL (R5: tiempo de mantener para vender)`. A row is held with the left mouse button, Enter (`ui_accept`) or E (`interact`). |
+| `hold_seconds` | `0.8` | `# PROVISIONAL (R5: tiempo de mantener para vender)`. A row is held with the left mouse button, Enter (`ui_accept`) or the `interact` action (right click). |
 | `list_max_height`, `list_min_height` | `360`, `140` px | `# PROVISIONAL (R5)`. |
 
 ### Catalog (`shop_catalog.tscn`) — retired
@@ -89,7 +89,7 @@ Other fields (`level`, `description`, ...) are ignored: the label shows only nam
 
 - No list, no description, no buttons. `configure()` shows one short notice in the style of the interaction prompt, "Entra a {display_name} y acércate a un producto para comprarlo", for 2.5 s and then emits `close_requested`, so the player goes back to the world.
 - It takes no input (mouse ignored, no focus). The other methods only keep the data they receive.
-- **Pending, physical purchase:** R1 replaces `_open_shop` with one interactable per product that uses the label of `shop.tscn` ("Mantén E para comprar"); R3 furnishes the inside of D2 and Ntronix with the models of `game/world/furnishings/stores` and `game/world/products`.
+- **Pending, physical purchase:** R1 replaces `_open_shop` with one interactable per product that uses the label of `shop.tscn` ("Mantén Clic derecho para comprar"); R3 furnishes the inside of D2 and Ntronix with the models of `game/world/furnishings/stores` and `game/world/products`.
 
 ### Asset fields
 
@@ -115,14 +115,14 @@ Notices are a line of text (no box, no alert colors): the words say whether it w
 | Scene | Signal | Emission condition |
 |---|---|---|
 | Label | `purchase_requested(item_id: StringName)` | The button was held until full. Once per hold: keeping the key down does not buy again. Never for a locked or unaffordable item. Letting go earlier, hiding the label or the scene, or a change of the item's data (price, lock, `affordable`) while holding emits **nothing**. |
-| Sell panel | `sale_requested(asset_id: StringName)` | The row button "Mantén E para vender" was held until full. Once per hold. |
+| Sell panel | `sale_requested(asset_id: StringName)` | The row button "Mantén Clic derecho para vender" was held until full. Once per hold. |
 | Sell panel | `close_requested()` | "Cerrar" or Esc (`ui_cancel`, `ui_back` or `pause`). R1 hides the scene. |
 
 Ordering: the button is already empty when the signal is emitted, so R1 may answer synchronously inside the handler.
 
 **Esc.** The label never touches Esc, also while holding: the game pauses as usual (CTL-010). While the sell panel is visible, it consumes the press in `_input` and marks it as handled, so no `_unhandled_input`, `_shortcut_input` or `_unhandled_key_input` pause handler receives it. A pause handler must not poll `Input.is_action_just_pressed(&"pause")`, which no screen can block.
 
-**E.** The press reaches the label only through R1: R1 routes `FpsController.interaction_triggered` to `start_purchase_hold()`, so one press has one effect (CTL-011). The label then only polls whether `interact_action` is still held.
+**Right click.** The press reaches the label only through R1: R1 routes `FpsController.interaction_triggered` to `start_purchase_hold()`, so one press has one effect (CTL-011). The label then only polls whether `interact_action` is still held.
 
 ## Invariants
 
@@ -176,7 +176,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 
 ## Acceptance tests
 
-- [x] **Normal case:** the label shows the received data, holding E until the button is full emits the purchase, holding a row emits the sale (`test_shop.gd`, `test_sell_panel.gd`).
+- [x] **Normal case:** the label shows the received data, holding the interact button until the button is full emits the purchase, holding a row emits the sale (`test_shop.gd`, `test_sell_panel.gd`).
 - [x] **Edge case:** letting go early, locked item, insufficient balance (holding buys nothing), data changing while holding, invalid data, Esc, label at the screen corners, 1920x1080, 2520x1080 and 1920x1200 (`test_shop.gd`, `test_sell_panel.gd`).
 - [x] **Retired catalog:** no list or buttons, the notice names the shop and `close_requested` is emitted by itself after 2.5 s; R1's API is kept (`test_shop_catalog.gd`).
 - [x] **Module can be reused without the main scene:** `shop.tscn`, `sell_panel.tscn` and `shop_playground.tscn` open alone (`test_shop_playground.gd`).
@@ -188,7 +188,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 |---|---|---|---|
 | 2026-12-01 | Initial proposal (#137): one catalog screen with buy and sell tabs. | #225 | Pending R1, R2, R5 |
 | 2026-12-01 | Team decision of 1/12, physical purchase: the catalog screen becomes a label next to the item (`show_item_prompt`, `hide_item_prompt`, `open_purchase_confirm`, new `purchase_cancelled`); selling moves to the compact `sell_panel.tscn` (`sale_requested`, `close_requested` kept). Removed: `configure_shop` with `accepts_sales`, `set_products`, `select_tab`, the tabs and `close_requested` of `shop.tscn`. New item field `affordable`. R5 records the change against table 30. | #225 | Pending R1, R2, R5 |
-| 2026-12-02 | Team comment of 2/12, fewer steps: the label is plain text (name, price, "Mantén E para comprar") and buys by holding the key. Removed: `open_purchase_confirm`, `purchase_cancelled`, `is_confirm_open`, `get_confirm_item_id`, the level on the label. New: `start_purchase_hold`, `stop_purchase_hold`, `is_holding`, `get_hold_progress`, export `hold_seconds`. Sell panel: hold to sell, no confirmation; `is_confirm_open` replaced by `is_holding`; new export `hold_seconds`. | #225 | Pending R1, R2, R5 |
+| 2026-12-02 | Team comment of 2/12, fewer steps: the label is plain text (name, price, "Mantén Clic derecho para comprar") and buys by holding the key. Removed: `open_purchase_confirm`, `purchase_cancelled`, `is_confirm_open`, `get_confirm_item_id`, the level on the label. New: `start_purchase_hold`, `stop_purchase_hold`, `is_holding`, `get_hold_progress`, export `hold_seconds`. Sell panel: hold to sell, no confirmation; `is_confirm_open` replaced by `is_holding`; new export `hold_seconds`. | #225 | Pending R1, R2, R5 |
 | 2026-12-02 | Team review of 2/12 on the label: the price shows a "$" badge before the number instead of the word "lucas"; the line "Disponible desde la etapa {etapa}" (and `lock_reason`) is no longer written, a locked item only dims its button. "Saldo insuficiente" stays. No API change. The sell panel keeps "lucas". | #225 | Pending R1, R2, R5 |
 | 2026-12-03 | `shop_catalog.tscn` (created by R1 in #249) documented here; R4 fixes its layout: the label moves from the center of the description to a reserved slot under it, the card moves right of the HUD bars and the full-screen backdrop goes away. No API change. | — | Pending R1 |
 | 2026-12-05 | User decision of 5/12: no purchase menu in the shops. `shop_catalog.tscn` is retired: same API, `configure()` shows a notice and emits `close_requested` after 2.5 s; the list, description, "Vender" and "Volver" go away. Physical purchase pending in R1 (`_open_shop`) and R3 (store interiors). | — | Pending R1, R3 |

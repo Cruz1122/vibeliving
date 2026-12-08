@@ -189,7 +189,7 @@ theme_override_font_sizes/font_size = 24
 theme_override_styles/normal = SubResource("close_normal")
 theme_override_styles/hover = SubResource("close_hover")
 theme_override_styles/pressed = SubResource("close_hover")
-text = "Levantarse (E)"
+text = "Levantarse (Clic derecho)"
 
 [node name="ControlTowerApp" type="PanelContainer" parent="Center/Monitor/Layout"]
 unique_name_in_owner = true

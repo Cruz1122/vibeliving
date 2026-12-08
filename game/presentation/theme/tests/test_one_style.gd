@@ -33,7 +33,7 @@ const SCENES: Array[String] = [
 	"res://game/presentation/audio/audio_playground.tscn",
 ]
 const PHONE_PLAYGROUND := "res://game/presentation/phone/phone_playground.tscn"
-const PHONE_APPS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify"]
+const PHONE_APPS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify", &"linterna"]
 
 var _failures: int = 0
 var _texts_checked: int = 0

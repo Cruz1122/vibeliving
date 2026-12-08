@@ -75,8 +75,9 @@ func start(unit: int, product: StringName) -> void:
 	set_physics_process(true)
 
 
-func rotate_preview() -> void:
-	_angle += PI * 0.5
+## Turns the preview by quarter turns: +1 counter-clockwise (left), -1 clockwise.
+func rotate_preview(direction: int = 1) -> void:
+	_angle += PI * 0.5 * signi(direction)
 
 
 func request_confirmation() -> void:

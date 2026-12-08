@@ -37,7 +37,9 @@ func _run() -> void:
 	_check(reticle.is_focused(), "aiming at the computer focuses the reticle")
 	_check(not reticle.is_label_visible(), "the focus ring hides the duplicate upper prompt")
 	var prompt: Label = ui.get_node("InteractionPrompt")
-	_check(prompt.visible and prompt.text == "E · %s" % expected, "the lower prompt keeps the interaction key")
+	var flow: Node = app.get_node("SessionFlow")
+	_check(prompt.visible and prompt.text == "%s · %s" % [flow.action_glyph(&"interact"), expected],
+		"the lower prompt keeps the interaction key")
 
 	var player: CharacterBody3D = app.world_mount.get_node("FpsController")
 	_check(player.try_interact(), "the focused computer opens its screen")

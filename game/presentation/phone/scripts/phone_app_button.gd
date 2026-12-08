@@ -14,6 +14,7 @@ const TILE_COLORS: Dictionary[StringName, Color] = {
 	&"linkedout": Palette.SLEEP,                # 2F80ED blue
 	&"scrolltok": Color(0.09, 0.09, 0.12),      # near black
 	&"stopify": Palette.BUTTON,                 # 4CC35A green
+	&"linterna": Palette.BRAND_YELLOW,          # FFC629 warm light
 }
 
 var app_id: StringName = &""
@@ -189,3 +190,17 @@ func _draw_glyph(r: Rect2) -> void:
 				var bar_h: float = s * heights[i]
 				var x: float = c.x + (i - 2) * s * 0.09 - s * 0.03
 				draw_rect(Rect2(x, c.y + s * 0.16 - bar_h, s * 0.06, bar_h), Palette.BUTTON)
+		&"linterna":
+			# Hand flashlight pointing up, with a soft beam.
+			var beam := PackedVector2Array([
+				c + Vector2(-0.18, -0.24) * s, c + Vector2(-0.44, -0.5) * s,
+				c + Vector2(0.44, -0.5) * s, c + Vector2(0.18, -0.24) * s,
+			])
+			draw_colored_polygon(beam, Color(1.0, 0.9, 0.3, 0.32))
+			var body := Rect2(c + Vector2(-0.11, -0.02) * s, Vector2(0.22, 0.44) * s)
+			_grad_poly(_round_rect_pts(body, s * 0.05),
+				Color(0.42, 0.45, 0.55), Color(0.22, 0.24, 0.32), c, s)
+			var head := Rect2(c + Vector2(-0.18, -0.27) * s, Vector2(0.36, 0.21) * s)
+			_grad_poly(_round_rect_pts(head, s * 0.04),
+				Color(1.0, 0.95, 0.62), Color(1.0, 0.78, 0.16), c, s)
+			draw_rect(Rect2(c + Vector2(-0.03, 0.12) * s, Vector2(0.06, 0.13) * s), Palette.OUTLINE)

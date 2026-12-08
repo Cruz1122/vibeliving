@@ -32,7 +32,7 @@ This file lists the requirements for the screens, the input, the options, and th
 - Source: Tabla 30, Tabla 8, Figura 12, A25
 - Description: The quick access holds the phone, the vaper, the consumables, and the other available objects. The player can select, use, consume, or place an object. The four fixed slots hold the phone, vaper, papas, and Speedmin.
 - Acceptance: Each object type in the quick access supports its listed action, and consumables show their count.
-- Resolution [OQ-44](16_resolved_questions.md#oq-44-quick-access-and-inventory): Four fixed slots and a temporary fifth slot for furniture waiting to be placed. The capacity is 9 units per consumable.
+- Resolution [OQ-44](16_resolved_questions.md#oq-44-quick-access-and-inventory): Four fixed slots (phone, vaper, papas, Speedmin). The capacity is 9 units per consumable.
 
 ### UIX-005 Contracts screen
 
@@ -151,23 +151,23 @@ This file lists the requirements for the screens, the input, the options, and th
 
 - Status: Confirmed
 - Source: Tabla 31, Figura 12, §4.2
-- Description: The E key interacts with doors, people, tables, beds, showers, and stations. The HUD shows the prompt "E · Interactuar" when an interactive object is in reach.
-- Acceptance: The prompt appears near each interactive object type, and E triggers its interaction.
+- Description: The right mouse button interacts with doors, people, tables, beds, showers, and stations. The HUD shows the prompt "Clic derecho · Interactuar" when an interactive object is in reach.
+- Acceptance: The prompt appears near each interactive object type, and the right mouse button triggers its interaction.
 
 ### CTL-005 Quick access selection
 
 - Status: Proposed
 - Source: Tabla 31, Figura 12
-- Description: The player selects a quick access slot with the mouse wheel or with the number keys. The assignment of wheel and number keys is a proposal.
-- Acceptance: The wheel and keys 1 through 4 select fixed slots. Key 5 selects the temporary furniture slot when it is visible.
-- Resolution [OQ-45](16_resolved_questions.md#oq-45-final-input-bindings): The proposed bindings are final: wheel and number keys, click to confirm, Esc to close.
+- Description: The player selects a quick access slot with the mouse wheel or with the number keys. Holding 1-4 opens the variant wheel of that slot. The assignment of wheel and number keys is a proposal.
+- Acceptance: The wheel and keys 1 through 4 select the fixed slots; holding 1-4 opens the variants of the slot.
+- Resolution [OQ-45](16_resolved_questions.md#oq-45-final-input-bindings): The proposed bindings are final: wheel and number keys 1-4, click to confirm, Esc to close.
 
 ### CTL-006 Use the selected object
 
 - Status: Confirmed
 - Source: Tabla 31, Tabla 43
-- Description: The right mouse button uses the selected object: the phone, the vaper, or a consumable, according to the context.
-- Acceptance: A right click with each object type selected performs its use.
+- Description: The E key uses the selected object: the phone, the vaper, or a consumable, according to the context.
+- Acceptance: Pressing E with each object type selected performs its use.
 
 ### CTL-007 Develop with Enter
 
@@ -196,7 +196,7 @@ This file lists the requirements for the screens, the input, the options, and th
 - Source: Tabla 31
 - Description: Esc opens the pause menu and stops the clock. The proposal for interface screens and dialogues is to confirm with a click and to close with Esc according to the context.
 - Acceptance: Esc pauses during exploration and closes an open contextual screen without pausing.
-- Resolution [OQ-45](16_resolved_questions.md#oq-45-final-input-bindings): The proposed bindings are final: wheel and number keys, click to confirm, Esc to close.
+- Resolution [OQ-45](16_resolved_questions.md#oq-45-final-input-bindings): The proposed bindings are final: wheel and number keys 1-4, click to confirm, Esc to close.
 
 ### CTL-011 One input, one context
 

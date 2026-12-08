@@ -2,14 +2,14 @@
 
 Ayudas tipo Driver.js (TUT-001): resaltan uno o varios elementos, muestran una instrucción corta y esperan. Se cierran con **F1** o con el botón «Entendido» y **no bloquean el juego** (no pausan, no capturan el ratón ni las teclas del juego). Contrato: [`docs/contracts/presentation_tutorial.md`](../../../docs/contracts/presentation_tutorial.md).
 
-La tecla era **Tab** (R5), pero R1 asignó Tab a `open_phone` y `SessionFlow._input` la recibe antes que la ayuda: con una ayuda visible, Tab abría el celular. La tecla de cierre no puede pertenecer a ninguna acción del proyecto (lo comprueba una prueba); las letras son de El Aserrador y de los campos de LinkedOut, y Enter es del vibecoding. `# PROVISIONAL (R5)`.
+La tecla era **Tab** (R5), pero R1 asignó Tab al inventario y `SessionFlow._input` la recibe antes que la ayuda: con una ayuda visible, Tab abría el inventario. Ahora tiene su propia acción `help_dismiss` (F1). Las letras son de El Aserrador y de los campos de LinkedOut, y Enter es del vibecoding. `# PROVISIONAL (R5)`.
 
 Sin `targets`, la tarjeta deja libre la franja `avoid_band` (72 %–94 % del alto: el panel de tiempo del vibecoding con «Zona de acierto», Avance y Calidad, y el acceso rápido del HUD) y se coloca justo encima. Es solo un valor por defecto seguro: lo correcto sigue siendo que R1 pase `targets` (o `set_help_targets`) para ponerla junto a lo que explica.
 
 | Archivo | Uso |
 |---|---|
 | `tutorial_help.tscn` | **Pública.** `Control` a pantalla completa que R1 monta encima del HUD. |
-| `tutorial_playground.tscn` | Prueba aislada: cuarto low-poly del título, HUD, celular y sustitutos del acceso rápido y del aviso «E · Interactuar». Botones con los eventos del juego y «Recorrido automático» (para grabar la demo). F2 oculta el panel (F1 cierra la ayuda). |
+| `tutorial_playground.tscn` | Prueba aislada: cuarto low-poly del título, HUD, celular y sustitutos del acceso rápido y del aviso «Clic derecho · Interactuar». Botones con los eventos del juego y «Recorrido automático» (para grabar la demo). F2 oculta el panel (F1 cierra la ayuda). |
 | `stubs/tutorial_texts_stub.gd` | **COPIA** de los textos del catálogo de R5 (#195, PR #212). Solo playground y pruebas. Se borra cuando R1 inyecte el catálogo real. |
 | `stubs/tutorial_flow_stub.gd` | Sustituto de R1 (#110, #154): cuándo sale cada ayuda, cuándo se completa y el registro guardado. Se borra al integrar. |
 | `assets/shaders/spotlight.gdshader` | Oscurece todo menos los elementos resaltados. |
@@ -29,7 +29,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/tutorial/tutorial_playgro
 | `step_01_movement_phone` | partida nueva | abrir el celular | acceso rápido |
 | `tip_pause_and_close` | abrir el celular | cerrarlo | nada |
 | `tip_contracts_balance` | llega la oferta | aceptar el encargo | celular |
-| `tip_world_interact` | aparece «E · Interactuar» | interactuar (sentarse) | el aviso |
+| `tip_world_interact` | aparece «Clic derecho · Interactuar» | interactuar (sentarse) | el aviso |
 | `step_03_contract_laptop` | aceptar el encargo | primer Enter | portátil (3D proyectado) |
 | `step_04_complete_deliver` | primer Enter | entregar | portátil |
 | `tip_quick_access_use` | recibir un objeto | usarlo | acceso rápido |
