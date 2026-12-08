@@ -48,9 +48,10 @@ func _initialize() -> void:
 	_check(is_equal_approx(disabled.bg_color.a, UiTokens.GLASS_ALPHA[&"disabled"]), "disabled button is faint glass")
 	for state in UiTokens.BUTTON_STATES:
 		var cut := theme.get_stylebox(state, &"Button") as StyleBoxFlat
-		_check(cut.corner_detail == UiTokens.BUTTON_CUT_DETAIL and cut.border_width_left == UiTokens.BORDER
+		_check(cut.corner_detail == UiTokens.BUTTON_CORNER_DETAIL and cut.border_width_left == UiTokens.BORDER
 			and cut.border_width_left == cut.border_width_right and cut.border_width_top == cut.border_width_bottom,
-			"Button/%s is a symmetric glass octagon (cut corners, even rim)" % state)
+			"Button/%s is a rounded glass rectangle (smooth corners, even rim)" % state)
+		_check(cut.bg_color.a <= 0.4, "Button/%s glass stays calm (alpha %.2f)" % [state, cut.bg_color.a])
 		var built := UiTokens.glass_button(Palette.BUTTON, state)
 		_check(_near(built.bg_color, cut.bg_color) and _near(built.border_color, cut.border_color),
 			"Button/%s matches UiTokens.glass_button" % state)

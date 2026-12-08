@@ -31,8 +31,8 @@ func _test_start_screen() -> void:
 	_check(title.get_node("Center/Stack/Icons").is_visible_in_tree(), "the four tool tiles are visible")
 	_check(logo.show_sparks and logo.outline_size > 0 and logo.depth > 0.0, "the wordmark has sparks, outline and depth")
 	var normal := start.get_theme_stylebox(&"normal") as StyleBoxFlat
-	_check(normal != null and Color(normal.bg_color, 1.0).is_equal_approx(Palette.BUTTON) and normal.bg_color.a < 1.0 and normal.corner_detail == 1,
-		"the start button is green glass with cut corners")
+	_check(normal != null and normal.bg_color.g > normal.bg_color.r and normal.bg_color.g > normal.bg_color.b and normal.bg_color.a < 1.0 and normal.corner_detail > 1,
+		"the start button is green glass (nearly opaque over the room) with round corners")
 	_check(_is_light_ring(start.get_theme_stylebox(&"focus")), "start: focus is the crisp 2 px light ring")
 	var slogan: Label = title.get_node("Center/Stack/Slogan")
 	var slogan_width: float = slogan.get_theme_font(&"font").get_string_size(slogan.text, HORIZONTAL_ALIGNMENT_LEFT, -1, slogan.get_theme_font_size(&"font_size")).x
@@ -169,15 +169,21 @@ func _test_pause_chrome() -> void:
 	var back: Button = settings.get_node("%BackButton")
 	await process_frame
 	var back_bounds: Rect2 = back.get_global_rect()
-	for page: StringName in [&"hub", &"sound", &"controls", &"graphics", &"accessibility"]:
+	# 8/12: the options inside the pause are the same panel as in the title (no octagon
+	# sized to the pause ring), and it never jumps between pages.
+	settings.open_page(&"hub")
+	await process_frame
+	await process_frame
+	var hub_bounds: Rect2 = settings_panel.get_global_rect()
+	for page: StringName in [&"sound", &"controls", &"graphics", &"accessibility"]:
 		settings.open_page(page)
 		await process_frame
 		await process_frame
-		_check(settings_panel.get_global_rect().is_equal_approx(frame), "pause: %s keeps the original modal bounds" % page)
+		_check(settings_panel.get_global_rect().is_equal_approx(hub_bounds), "pause: %s keeps the panel bounds of the hub" % page)
 		_check(back.is_visible_in_tree() and back.get_global_rect().is_equal_approx(back_bounds), "pause: Volver stays in place on %s" % page)
 	_push_action(&"ui_cancel")
 	await process_frame
-	_check(settings.current_page() == &"hub" and settings_panel.get_global_rect().is_equal_approx(frame), "pause: returning to the hub keeps the modal bounds")
+	_check(settings.current_page() == &"hub" and settings_panel.get_global_rect().is_equal_approx(hub_bounds), "pause: returning to the hub keeps the panel bounds")
 	_push_action(&"ui_cancel")
 	await process_frame
 	await process_frame

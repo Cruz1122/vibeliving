@@ -65,7 +65,8 @@ func _initialize() -> void:
 
 	var resets: Array = []
 	options.input_bindings_reset_requested.connect(func() -> void: resets.append(true))
-	(remap.get_node("ResetControls") as Button).pressed.emit()
+	(options.get_node("%ResetControls") as Button).pressed.emit()
+	_check(options.get_node("%ResetControls") != null and not options.get_node("%ControlsScroll").is_ancestor_of(options.get_node("%ResetControls")), "the reset stays pinned while the table scrolls")
 	_check(resets.size() == 1, "Restablecer asks for the defaults")
 
 	var stick := InputEventJoypadMotion.new()

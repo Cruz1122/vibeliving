@@ -11,7 +11,11 @@ const VIBE_COLOR := Color(1.0, 0.973, 0.925)   # cream white
 const LIVING_COLOR := Palette.BRAND_YELLOW      # FFC629
 const INK := Palette.OUTLINE                     # 1F192A
 
-@export var first_word: String = "Vibe"
+@export var first_word: String = "Vibe":
+	set(value):
+		first_word = value
+		if _font != null:
+			_layout()
 @export var second_word: String = "Living"
 @export var first_color: Color = VIBE_COLOR
 @export var second_color: Color = LIVING_COLOR

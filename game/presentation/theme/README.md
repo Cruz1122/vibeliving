@@ -11,7 +11,7 @@ Se asigna en la propiedad **Theme** del nodo raíz `Control` de cada escena de U
 
 | Tipo | Estilos |
 |---|---|
-| `Button` | vidrio verde (como las figuras del acceso rápido del HUD): relleno translúcido, borde claro de 2 px y esquinas cortadas rectas (`corner_detail` 1), así cada botón es una figura simétrica (octógono con `BUTTON_RADIUS`, chevrón con `CHEVRON_RADIUS`); texto blanco en negrita con contorno oscuro fino (3 px); el foco es un borde fino claro (`FOCUS`, 2 px) cortado igual que el botón. Las cajas a mano usan `UiTokens.glass_button(tinte, estado, corte)`; los secundarios del menú son chevrones de vidrio morado (`menu_style.gd`) |
+| `Button` | vidrio sobrio (como las figuras del acceso rápido del HUD): relleno muy translúcido con el tinte mezclado hacia `TEXT_MUTED` (`GLASS_CALM`), borde claro de 2 px y esquinas redondas (`BUTTON_RADIUS`, `corner_detail` `BUTTON_CORNER_DETAIL`). Todos los botones comparten esa silueta en reposo; `juicy_button.gd` la redondea hasta una cápsula mientras el botón está seleccionado (ratón o teclado) y la deja quieta con `reduce_motion`. Texto blanco en negrita con contorno oscuro fino (3 px); el foco es un borde fino claro (`FOCUS`, 2 px) redondeado igual que el botón. Las cajas a mano usan `UiTokens.glass_button(tinte, estado, radio)` (`PILL_RADIUS` para una cápsula); los secundarios del menú son vidrio morado sobrio (`menu_style.gd`) |
 | `Label` | texto blanco (`TEXT`); `BoldLabel` para negrita |
 | `Panel` / `PanelContainer` | panel carbón semitransparente con borde `PANEL_BORDER` de 2 px; `HudRow` para las píldoras del HUD |
 | `ProgressBar` | pista oscura y relleno de acento; las variaciones colorean cada barra |
@@ -75,7 +75,7 @@ El foco es el anillo fino del tema (`Button/focus`): 2 px, sin relleno, sin bril
 const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 button.add_theme_stylebox_override(&"focus", FocusRing.ring(16))          # superficie oscura: FOCUS
 button.add_theme_stylebox_override(&"focus", FocusRing.ring(12, true))    # superficie clara (Crews): tinta OUTLINE
-button.add_theme_stylebox_override(&"focus", FocusRing.ring(18, false, true))  # botón de vidrio con esquinas cortadas
+button.add_theme_stylebox_override(&"focus", FocusRing.ring(18))  # botón de vidrio redondeado
 row.add_theme_stylebox_override(&"focus", FocusRing.inside(normal_box))   # fila que recorta (clip_contents)
 ```
 

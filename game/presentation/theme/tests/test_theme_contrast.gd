@@ -7,6 +7,7 @@ extends SceneTree
 
 const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 const MIN_TEXT_CONTRAST := 4.5
 const BUTTON_STATES: Array[StringName] = [&"normal", &"hover", &"pressed", &"disabled"]
@@ -57,8 +58,10 @@ func _check_theme_uses_palette(theme: Theme) -> void:
 	var fills: Dictionary = {&"normal": Palette.BUTTON, &"hover": Palette.BUTTON_HOVER, &"pressed": Palette.BUTTON_PRESSED}
 	for state in fills:
 		var box := theme.get_stylebox(state, &"Button") as StyleBoxFlat
-		# Glass buttons: the palette colour at the glass alpha (UiTokens.GLASS_ALPHA).
-		_check(box != null and Color(box.bg_color, 1.0).is_equal_approx(fills[state]) and box.bg_color.a < 1.0, "Button/%s fill is the palette colour as glass" % state)
+		# Calm glass buttons (8/12): the palette colour pulled toward TEXT_MUTED by
+		# UiTokens.GLASS_CALM, at the glass alpha (UiTokens.GLASS_ALPHA).
+		var calm: Color = (fills[state] as Color).lerp(Palette.TEXT_MUTED, UiTokens.GLASS_CALM)
+		_check(box != null and _near(Color(box.bg_color, 1.0), calm) and box.bg_color.a < 1.0, "Button/%s fill is the calm palette colour as glass" % state)
 	for type in [&"Panel", &"PanelContainer"]:
 		var panel := theme.get_stylebox(&"panel", type) as StyleBoxFlat
 		_check(panel != null and panel.border_color.is_equal_approx(Palette.PANEL_BORDER), "%s border is PANEL_BORDER" % type)
@@ -131,3 +134,7 @@ func _check(condition: bool, label: String) -> void:
 	if not condition:
 		_failures += 1
 		printerr("FAIL: ", label)
+
+
+func _near(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) < 0.003 and absf(a.g - b.g) < 0.003 and absf(a.b - b.b) < 0.003

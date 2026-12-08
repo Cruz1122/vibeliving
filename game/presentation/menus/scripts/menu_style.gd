@@ -8,23 +8,21 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Border width of buttons, panels and tracks, in pixels.
 const BORDER := 2
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
-## Secondary actions (navigation, Volver) are purple glass chevrons, so they read apart
-## from the green octagons of the main actions.
+## Secondary actions (navigation, Volver) are calm purple glass on the same rounded
+## silhouette as the green main actions: only the tint tells them apart.
 const SECONDARY_TINT := Color(0.42, 0.37, 0.53)
 const FOCUS_EXPAND := 4.0
 
 
-## Thin light ring drawn around the selected control; [param cut] follows the straight
-## cut corners of the glass buttons.
-static func focus_ring(radius: int = 20, expand: float = FOCUS_EXPAND, cut: bool = false) -> StyleBoxFlat:
+## Thin light ring drawn around the selected control, rounded like the glass buttons.
+static func focus_ring(radius: int = 20, expand: float = FOCUS_EXPAND) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.draw_center = false
 	box.border_color = Palette.TEXT_MUTED
 	box.set_border_width_all(BORDER)
 	box.set_corner_radius_all(radius)
 	box.set_expand_margin_all(expand)
-	if cut:
-		box.corner_detail = UiTokens.BUTTON_CUT_DETAIL
+	box.corner_detail = UiTokens.BUTTON_CORNER_DETAIL
 	box.anti_aliasing = true
 	return box
 
@@ -44,14 +42,14 @@ static func thin(box: StyleBox) -> StyleBox:
 
 
 ## Gives [param button] the glass look and the light focus ring that follows its shape.
-## Secondary buttons are purple glass chevrons. Returns the "normal" and "hover" boxes,
+## Secondary buttons are calm purple glass. Returns the "normal" and "hover" boxes,
 ## in that order.
 static func soften_button(button: Button, secondary: bool = false) -> Array[StyleBox]:
 	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
 		var style: StyleBox = thin(button.get_theme_stylebox(state))
 		if secondary and style is StyleBoxFlat:
 			var base := style as StyleBoxFlat
-			var glass := UiTokens.glass_button(SECONDARY_TINT, state, UiTokens.CHEVRON_RADIUS,
+			var glass := UiTokens.glass_button(SECONDARY_TINT, state, UiTokens.BUTTON_RADIUS,
 				int(base.content_margin_left), int(base.content_margin_top))
 			glass.content_margin_right = base.content_margin_right
 			glass.content_margin_bottom = base.content_margin_bottom
@@ -59,6 +57,5 @@ static func soften_button(button: Button, secondary: bool = false) -> Array[Styl
 		button.add_theme_stylebox_override(state, style)
 	var normal := button.get_theme_stylebox(&"normal") as StyleBoxFlat
 	var radius: int = normal.corner_radius_top_left if normal != null else 18
-	var cut: bool = normal != null and normal.corner_detail == UiTokens.BUTTON_CUT_DETAIL
-	button.add_theme_stylebox_override(&"focus", focus_ring(radius + int(FOCUS_EXPAND * 0.5), FOCUS_EXPAND, cut))
+	button.add_theme_stylebox_override(&"focus", focus_ring(radius + int(FOCUS_EXPAND * 0.5), FOCUS_EXPAND))
 	return [button.get_theme_stylebox(&"normal"), button.get_theme_stylebox(&"hover")]
