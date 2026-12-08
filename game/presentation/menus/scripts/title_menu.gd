@@ -143,6 +143,7 @@ func _ready() -> void:
 	_confirm.cancelled.connect(_on_confirm_cancelled)
 	_start_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	MenuStyle.soften_button(_start_button)
+	_make_start_opaque()
 	_start_button.resized.connect(_on_button_resized)
 	_on_button_resized()
 	_apply_background_mode()
@@ -475,3 +476,15 @@ func _fit_slogan_to_button() -> void:
 		return
 	var fitted: int = int(floor(base_size * _start_button.size.x / width))
 	_slogan.add_theme_font_size_override(&"font_size", clampi(fitted, 18, 64))
+
+
+## The start button sits over the bright room, so its glass is nearly solid to stay readable.
+func _make_start_opaque() -> void:
+	const START_ALPHA := {&"normal": 0.88, &"hover": 0.94, &"pressed": 0.97}
+	for state: StringName in START_ALPHA:
+		var box := _start_button.get_theme_stylebox(state) as StyleBoxFlat
+		if box == null:
+			continue
+		var solid := box.duplicate() as StyleBoxFlat
+		solid.bg_color.a = START_ALPHA[state]
+		_start_button.add_theme_stylebox_override(state, solid)
