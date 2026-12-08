@@ -167,6 +167,14 @@ func _notification(what: int) -> void:
 			_release_focus()
 
 
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if _is_leave(event) and Engine.get_process_frames() != _shown_frame:
+		get_viewport().set_input_as_handled()
+		computer_close_requested.emit()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
@@ -417,13 +425,10 @@ func _is_enter(event: InputEvent) -> bool:
 	return key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER
 
 
-## E (# PROVISIONAL (R5: leave key, OQ-16)) or Escape. Keyboard only: the "interact"
-## action also holds the left click.
+## Right click (interact) or Escape. The left click stays free for the interface.
 func _is_leave(event: InputEvent) -> bool:
-	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo:
-		if InputMap.has_action(&"interact") and key.is_action_pressed(&"interact"):
-			return true
+	if InputMap.has_action(&"interact") and event.is_action_pressed(&"interact"):
+		return true
 	if InputMap.has_action(&"ui_back") and event.is_action_pressed(&"ui_back"):
 		return true
 	return event.is_action_pressed(&"ui_cancel")

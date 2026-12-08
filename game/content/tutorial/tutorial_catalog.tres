@@ -8,7 +8,7 @@ script = ExtResource("2_step")
 id = &"tip_world_interact"
 trigger_context = &"world_interact"
 title = "Interactuar en el entorno"
-body = "Cuando aparezca el aviso en pantalla, pulsa E para usar puertas, mesas, cama, ducha o hablar con personas."
+body = "Cuando aparezca el aviso en pantalla, pulsa clic derecho para usar puertas, mesas, cama, ducha o hablar con personas."
 is_contextual_help = true
 
 [sub_resource type="Resource" id="Resource_tip_quick_access"]
@@ -16,7 +16,7 @@ script = ExtResource("2_step")
 id = &"tip_quick_access_use"
 trigger_context = &"quick_access_use"
 title = "Acceso rápido y uso"
-body = "Cambia de ranura con las teclas 1 a 4. Pulsa 0 para dejar las manos vacías y F para usar el objeto que llevas."
+body = "Cambia de ranura con 1-4 (mantén para variantes). Pulsa 0 para manos libres y E para usar."
 is_contextual_help = true
 
 [sub_resource type="Resource" id="Resource_tip_pause_close"]
@@ -73,7 +73,7 @@ step_index = 1
 id = &"step_01_movement_phone"
 trigger_context = &"quick_access"
 title = "Muévete y abre el teléfono"
-body = "Muévete con WASD y pulsa Tab para abrir o cerrar el teléfono."
+body = "Muévete con WASD y pulsa P para abrir o cerrar el teléfono."
 
 [sub_resource type="Resource" id="Resource_step_02"]
 script = ExtResource("2_step")
@@ -113,7 +113,7 @@ step_index = 6
 id = &"step_06_sleep_days"
 trigger_context = &"bed"
 title = "Cierra la jornada en la cama"
-body = "Acércate a la cama y pulsa E para dormir. Dormir guarda tu avance diario y abre nuevas jornadas."
+body = "Acércate a la cama y pulsa clic derecho para dormir. Dormir guarda tu avance diario y abre nuevas jornadas."
 
 [sub_resource type="Resource" id="Resource_step_07"]
 script = ExtResource("2_step")

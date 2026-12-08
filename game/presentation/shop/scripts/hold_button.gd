@@ -14,7 +14,7 @@ signal selected()
 
 ## Seconds the key or the mouse must stay down to complete. # PROVISIONAL (R5: tiempo de mantener)
 @export var hold_seconds: float = 0.8
-## True: it takes the mouse, the focus and the keys (Enter, E) itself. False: it only paints,
+## True: it takes the mouse, the focus and the keys (Enter, the interact button) itself. False: it only paints,
 ## and its owner starts and stops the hold.
 @export var interactive: bool = false
 ## Strength of the green fill. Kept low on purpose: the fill is a hint, not a highlight.
@@ -76,7 +76,7 @@ func _ready() -> void:
 
 
 ## Texts of the button: [param before] the key, the [param key] itself (empty hides the
-## key cap) and [param after] it. "Mantén", "E", "para comprar".
+## key cap) and [param after] it. "Mantén", "Clic derecho", "para comprar".
 func set_texts(before: String, key: String, after: String) -> void:
 	_before.text = before
 	_before.visible = not before.is_empty()
@@ -163,7 +163,8 @@ func _gui_input(event: InputEvent) -> void:
 	if not interactive:
 		return
 	if event is InputEventMouseButton:
-		if event.button_index != MOUSE_BUTTON_LEFT:
+		var is_interact_mouse: bool = event.button_index == MOUSE_BUTTON_RIGHT and event.is_action(&"interact")
+		if event.button_index != MOUSE_BUTTON_LEFT and not is_interact_mouse:
 			return
 		accept_event()
 		if event.pressed:

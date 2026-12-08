@@ -38,7 +38,10 @@ signal vsync_change_requested(enabled: bool)
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
 ## Key hints along the bottom (concept B): keyboard and PlayStation pad.
-const HINTS: Array = [[["Stick"], "Apuntar"], [["✕"], "Elegir"], [["Options"], "Cerrar"], [["Ratón"], "Apuntar con el ratón"]]
+const HINTS: Array = [
+	[["Ratón"], "Apuntar"], [["Enter"], "Elegir"], [["Esc"], "Cerrar"],
+	[["Options"], "Cerrar (mando)"],
+]
 
 ## UIX-007: the game only saves when the protagonist sleeps. # PROVISIONAL (R5: copy)
 const QUIT_WARNING := "El juego guarda al dormir. Si sales ahora, pierdes el progreso del día actual."

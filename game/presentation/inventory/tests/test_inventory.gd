@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless test for the inventory screen (Minecraft / Roblox style, request of 7/12):
 ## items, empty slots, 3D previews, details, actions (buttons and keys F / G), hotbar
-## requests (drag, keys 1-5, click, right click), the hotbar in the HUD quick access
+## requests (drag, keys 1-4, click, right click), the hotbar in the HUD quick access
 ## format (figures by distance, item tint, keycaps), name tip, keyboard focus and the
 ## playground wiring
 ## (docs/contracts/presentation_inventory.md).
@@ -135,30 +135,30 @@ func _test_hotbar_requests() -> void:
 	var requests: Array = []
 	inv.hotbar_assign_requested.connect(func(slot: int, id: StringName) -> void: requests.append([slot, id]))
 	var kinds: Array[int] = []
-	for i in 5:
+	for i in 4:
 		kinds.append(inv.get_hotbar_slot(i).get_shape_kind())
-	_check(kinds == [K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON], "no marked slot: neutral hexagons, as in the HUD (%s)" % [kinds])
+	_check(kinds == [K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON], "no marked slot: neutral hexagons, as in the HUD (%s)" % [kinds])
 	inv.set_hotbar([&"phone", &"", &"papas"])
 	kinds.clear()
-	for i in 5:
+	for i in 4:
 		kinds.append(inv.get_hotbar_slot(i).get_shape_kind())
-	_check(kinds == [K.CIRCLE, K.HEXAGON, K.HEXAGON, K.HEXAGON, K.HEXAGON], "the marked slot takes the distance figure; empty slots keep the neutral hexagon (%s)" % [kinds])
-	inv.set_hotbar([&"phone", &"waste_station", &"papas", &"laptop", &"waste_station"])
+	_check(kinds == [K.CIRCLE, K.HEXAGON, K.HEXAGON, K.HEXAGON], "the marked slot takes the distance figure; empty slots keep the neutral hexagon (%s)" % [kinds])
+	inv.set_hotbar([&"phone", &"waste_station", &"papas", &"laptop"])
 	kinds.clear()
-	for i in 5:
+	for i in 4:
 		kinds.append(inv.get_hotbar_slot(i).get_shape_kind())
-	_check(kinds == [K.CIRCLE, K.HEPTAGON, K.HEXAGON, K.PENTAGON, K.RHOMBUS], "filled slots follow the distance to the marked slot, as in the HUD (%s)" % [kinds])
+	_check(kinds == [K.CIRCLE, K.HEPTAGON, K.HEXAGON, K.PENTAGON], "filled slots follow the distance to the marked slot, as in the HUD (%s)" % [kinds])
 	inv.set_hotbar([&"phone", &"", &"papas"])
 	await create_timer(0.3).timeout
 	_check(is_equal_approx(inv.get_hotbar_slot(0).get_shape_scale(), 1.2), "the marked slot grows to 120 %% like the HUD selection (%.2f)" % inv.get_hotbar_slot(0).get_shape_scale())
 	_check(inv.get_hotbar_slot(1).get_tint().is_equal_approx(QuickShape.NEUTRAL), "an empty slot has the neutral glass")
 	_check(inv.get_hotbar_slot(2).get_tint().s > 0.3, "an item tints its glass (%s)" % inv.get_hotbar_slot(2).get_tint())
-	for i in 5:
+	for i in 4:
 		_check(inv.get_hotbar_slot(i).get_key_cap().get_glyph() == str(i + 1), "hotbar slot %d shows its keycap" % (i + 1))
 	inv.select_item(&"papas")
 	_check(inv.get_hotbar_slot(2).get_shape_kind() == K.CIRCLE and inv.get_hotbar_slot(0).get_shape_kind() == K.HEXAGON, "the figures follow the marked slot")
 	inv.select_item(&"phone")
-	_check(inv.get_hotbar() == [&"phone", &"", &"papas", &"", &""], "missing hotbar entries are empty")
+	_check(inv.get_hotbar() == [&"phone", &"", &"papas", &""], "missing hotbar entries are empty")
 	_check(inv.get_hotbar_slot(0).get_name_text() == "Celular" and inv.get_hotbar_slot(1).get_name_text() == "Vacío", "hotbar shows names, Vacío when empty")
 	_check(inv.get_hotbar_slot(0).get_preview().has_model(), "the hotbar shows the item model")
 	_check(inv.get_hotbar_slot(0).is_marked() and not inv.get_hotbar_slot(2).is_marked(), "the hotbar slot with the selected item is marked")
@@ -168,11 +168,11 @@ func _test_hotbar_requests() -> void:
 	var data: Variant = inv.get_slot(2)._get_drag_data(Vector2.ZERO)
 	_check(data is Dictionary and data.get("inventory_item") == &"papas", "dragging a slot carries its item")
 	_check(inv.get_slot(5)._get_drag_data(Vector2.ZERO) == null, "an empty slot cannot be dragged")
-	var target: Control = inv.get_hotbar_slot(4)
+	var target: Control = inv.get_hotbar_slot(3)
 	_check(target._can_drop_data(Vector2.ZERO, data) and not target._can_drop_data(Vector2.ZERO, {"other": 1}), "the hotbar accepts inventory items only")
 	target._drop_data(Vector2.ZERO, data)
-	_check(requests.back() == [4, &"papas"], "dropping on slot 5 asks for it (%s)" % [requests.back()])
-	_check(inv.get_hotbar()[4] == &"", "the view does not change its hotbar by itself")
+	_check(requests.back() == [3, &"papas"], "dropping on slot 4 asks for it (%s)" % [requests.back()])
+	_check(inv.get_hotbar()[3] == &"", "the view does not change its hotbar by itself")
 
 	inv.select_item(&"waste_station")
 	inv.get_hotbar_slot(1).pressed.emit()
@@ -201,8 +201,8 @@ func _test_close_and_keys() -> void:
 	_check(requests == [[2, &"papas"]], "key 3 assigns the selected item to slot 3 (%s)" % [requests])
 	_key(KEY_6)
 	_check(requests.size() == 1, "key 6 is not a hotbar key")
-	_key(KEY_I)
-	_check(closes[0] == 1, "I asks to close")
+	_key(KEY_TAB)
+	_check(closes[0] == 1, "Tab asks to close")
 	_key(KEY_ESCAPE)
 	_check(closes[0] == 2, "Esc (ui_cancel) asks to close")
 	inv.get_node("Center/Panel/Layout/Header/CloseButton").pressed.emit()
@@ -211,8 +211,8 @@ func _test_close_and_keys() -> void:
 	_check(close.text == "Cerrar" and inv.get_node("Center/Panel/Layout/Header/Title").text == "Inventario", "title and close texts")
 	var close_outline: PackedVector2Array = close.call(&"get_outline")
 	_check(close_outline.size() == 8, "Cerrar uses the octagon figure, like the straight cut corners (%d points)" % close_outline.size())
-	_check(_glyphs(close) == ["I", "Esc"], "Cerrar shows the I and Esc keycaps (%s)" % [_glyphs(close)])
-	_check(_glyphs(inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton")) == ["F"], "Colocar en el mundo shows the F keycap")
+	_check(_glyphs(close) == ["Tab", "Esc"], "Cerrar shows the Tab and Esc keycaps (%s)" % [_glyphs(close)])
+	_check(_glyphs(inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton")) == ["Clic derecho"], "Colocar en el mundo shows the right-click keycap")
 	_check(_glyphs(inv.get_node("Center/Panel/Layout/Body/Details/List/StoreButton")) == ["G"], "Guardar en inventario shows the G keycap")
 	_check(not inv.has_node("Center/Panel/Layout/HotbarHeader/HotbarHint"), "the hotbar has no drag hint text")
 	var places: Array[StringName] = []
@@ -220,15 +220,15 @@ func _test_close_and_keys() -> void:
 	inv.place_requested.connect(func(id: StringName) -> void: places.append(id))
 	inv.store_requested.connect(func(id: StringName) -> void: stores.append(id))
 	inv.select_item(&"waste_station")
-	_key(KEY_F)
+	_mouse(MOUSE_BUTTON_RIGHT)
 	_key(KEY_G)
-	_check(places == [&"waste_station"] and stores.is_empty(), "F places the selected item; G does nothing when it cannot be stored")
+	_check(places == [&"waste_station"] and stores.is_empty(), "right click places the selected item; G does nothing when it cannot be stored")
 	inv.select_item(&"laptop")
 	_key(KEY_G)
-	_key(KEY_F)
-	_check(stores == [&"laptop"] and places.size() == 1, "G stores an item out in the world; F does nothing when it cannot be placed")
+	_mouse(MOUSE_BUTTON_RIGHT)
+	_check(stores == [&"laptop"] and places.size() == 1, "G stores an item out in the world; right click does nothing when it cannot be placed")
 	inv.visible = false
-	_key(KEY_I)
+	_key(KEY_TAB)
 	_key(KEY_1)
 	_check(closes[0] == 3 and requests.size() == 1, "a hidden inventory ignores keys")
 	inv.free()
@@ -377,17 +377,17 @@ func _test_playground() -> void:
 		_check(inv.get_slot(i).get_preview().has_model(), "%s turns as a 3D model" % names[i])
 	_check(inv.get_slot(0).get_preview().get_model().resource_path.ends_with("phone_tier1.glb"), "the playground injects the R3 stand-in models")
 	inv.select_item(&"papas")
-	_key(KEY_5)
-	_check(inv.get_hotbar()[4] == &"papas" and inv.get_hotbar()[2] == &"", "the stub answers an assignment with set_hotbar (one slot per item)")
+	_key(KEY_4)
+	_check(inv.get_hotbar()[3] == &"papas" and inv.get_hotbar()[2] == &"", "the stub answers an assignment with set_hotbar (one slot per item)")
 	inv.select_item(&"waste_station")
 	inv.get_node("Center/Panel/Layout/Body/Details/List/PlaceButton").pressed.emit()
 	_check(inv.is_store_enabled() and not inv.is_place_enabled(), "placing marks the item as out in the world")
 	inv.get_node("Center/Panel/Layout/Body/Details/List/StoreButton").pressed.emit()
 	_check(inv.is_place_enabled(), "storing brings it back")
-	_key(KEY_I)
-	_check(not inv.visible, "I closes the inventory")
-	_key(KEY_I)
-	_check(inv.visible, "I opens it again")
+	_key(KEY_TAB)
+	_check(not inv.visible, "Tab closes the inventory")
+	_key(KEY_TAB)
+	_check(inv.visible, "Tab opens it again")
 	playground.free()
 
 
@@ -466,6 +466,20 @@ func _key(keycode: Key) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 	var release := event.duplicate() as InputEventKey
+	release.pressed = false
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
+
+
+func _mouse(button: MouseButton) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = true
+	event.position = Vector2(1, 1)
+	event.global_position = Vector2(1, 1)
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	var release := event.duplicate() as InputEventMouseButton
 	release.pressed = false
 	Input.parse_input_event(release)
 	Input.flush_buffered_events()

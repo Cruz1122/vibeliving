@@ -176,6 +176,10 @@ var _office_assignment: PopupMenu
 var _office_status: Label
 var _office_hold_unit := 0
 var _office_hold_time := 0.0
+## Furniture hint glyphs, cached when the placement starts (not every frame).
+var _furniture_place_glyph := ""
+var _furniture_left_glyph := ""
+var _furniture_right_glyph := ""
 var _room: StringName
 var _rooms: Array[StringName] = []
 var _team: TeamBinding
@@ -361,6 +365,7 @@ func _ready() -> void:
 	_phone.scrolltok_stop_requested.connect(_set_scrolltok.bind(false))
 	_phone.mute_requested.connect(_audio.set_notifications_muted)
 	_phone.mute_requested.connect(_phone.set_muted)
+	_phone.flashlight_change_requested.connect(_on_phone_flashlight_requested)
 	_phone.notification_posted.connect(_on_phone_notification_posted)
 	_phone.deadline_warning_raised.connect(_on_deadline_warning_raised)
 	_phone.linkedout_profile_submitted.connect(_submit_profile)
@@ -489,8 +494,12 @@ func _process(delta: float) -> void:
 		if _viewmodel.is_equipping():
 			_furniture_hint.text = "Equipando caja…   |   Esc · Cancelar"
 		else:
-			_furniture_hint.text = "Clic o E · Colocar   |   Q · Girar   |   Esc · Cancelar" if _furniture_placement.valid \
-				else "Busca un espacio libre   |   Q · Girar   |   Esc · Cancelar"
+			if _furniture_placement.valid:
+				_furniture_hint.text = "%s · Colocar   |   %s · Girar izq.   |   %s · Girar der.   |   Esc · Cancelar" \
+					% [_furniture_place_glyph, _furniture_left_glyph, _furniture_right_glyph]
+			else:
+				_furniture_hint.text = "Busca un espacio libre   |   %s · Girar izq.   |   %s · Girar der.   |   Esc · Cancelar" \
+					% [_furniture_left_glyph, _furniture_right_glyph]
 	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing():
 		_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
@@ -521,14 +530,14 @@ func _input(event: InputEvent) -> void:
 	_track_input_device(event)
 	if is_instance_valid(_debug_console) and _debug_console.is_open():
 		return
-	if event is InputEventKey and event.physical_keycode == KEY_G and not event.echo:
-		if event.pressed and _view == View.WORLD and not _is_furnishing():
+	if event.is_action(&"assign") and not event.is_echo():
+		if event.is_action_pressed(&"assign") and _view == View.WORLD and not _is_furnishing():
 			_office_hold_unit = _focused_office_desk()
 			_office_hold_time = 0.0
 			if _office_hold_unit != 0:
 				get_viewport().set_input_as_handled()
 				return
-		elif not event.pressed and _office_hold_unit != 0:
+		elif event.is_action_released(&"assign") and _office_hold_unit != 0:
 			_cancel_office_hold()
 			get_viewport().set_input_as_handled()
 			return
@@ -539,12 +548,12 @@ func _input(event: InputEvent) -> void:
 		_prompt.hide()
 		get_viewport().set_input_as_handled()
 		return
-	if is_instance_valid(_inventory_ui) and event is InputEventKey and event.pressed and not event.echo:
-		if _view == View.INVENTORY and (event.physical_keycode == KEY_I or event.is_action_pressed(&"ui_cancel")):
+	if is_instance_valid(_inventory_ui) and not event.is_echo():
+		if _view == View.INVENTORY and (event.is_action_pressed(&"inventory") or event.is_action_pressed(&"ui_cancel")):
 			_set_view(View.WORLD)
 			get_viewport().set_input_as_handled()
 			return
-		if _view == View.WORLD and event.physical_keycode == KEY_I:
+		if _view == View.WORLD and event.is_action_pressed(&"inventory"):
 			_configure_inventory()
 			_set_view(View.INVENTORY)
 			get_viewport().set_input_as_handled()
@@ -572,7 +581,7 @@ func _input(event: InputEvent) -> void:
 		if _view == View.WASTE_STATION:
 			get_viewport().set_input_as_handled()
 			return
-	if physical_displays and _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
+	if physical_displays and _view == View.WORLD and event.is_action_pressed(&"assign") and not event.is_echo():
 		var ray := _player_camera.get_node("InteractionRay") as RayCast3D
 		ray.force_raycast_update()
 		var target := ray.get_collider() as WorldInteractable
@@ -580,22 +589,12 @@ func _input(event: InputEvent) -> void:
 			assign_waste_display(target.get_parent() as MeshInstance3D)
 			get_viewport().set_input_as_handled()
 			return
-	if _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo \
-			and event.physical_keycode == KEY_L and is_instance_valid(_viewmodel) and _viewmodel.visible:
-		if _viewmodel.toggle_flashlight():
-			_audio.play_cue(&"ui_click")
-		get_viewport().set_input_as_handled()
-		return
 	if _view == View.WORLD and event.is_action(&"use_item") and not event.is_echo() and is_instance_valid(_viewmodel):
-		# F or R2: a trigger sends many motion events, so act only when held changes.
+		# E or R2: a trigger sends many motion events, so act only when held changes.
 		var held := event.get_action_strength(&"use_item") > 0.5
 		if held != _use_held:
 			_use_held = held
 			_use_selected_item(held)
-		get_viewport().set_input_as_handled()
-		return
-	if _view == View.WORLD and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		_use_selected_item(event.pressed)
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"open_phone") and not event.is_echo():
@@ -613,7 +612,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _view == View.PHONE and event is InputEventKey:
 		var key: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
-		var quick_key := (key >= KEY_0 and key <= KEY_5) or (key >= KEY_KP_0 and key <= KEY_KP_5)
+		var quick_key := (key >= KEY_0 and key <= KEY_4) or (key >= KEY_KP_0 and key <= KEY_KP_4)
 		if quick_key:
 			var focus_owner := _phone.get_viewport().gui_get_focus_owner()
 			if not (focus_owner is LineEdit or focus_owner is TextEdit):
@@ -1019,6 +1018,7 @@ func _mount_world() -> void:
 	_viewmodel = VIEWMODEL.instantiate()
 	_player_camera = _player.get_node("Head/Camera3D")
 	_player_camera.add_child(_viewmodel)
+	_viewmodel.flashlight_toggled.connect(_phone.set_flashlight_state)
 	_apply_player_appearance()
 	_viewmodel.hide()
 	_viewmodel.action_finished.connect(_on_viewmodel_action)
@@ -1271,6 +1271,9 @@ func _set_view(view: View) -> void:
 	if view != View.WORLD and is_instance_valid(_placing_station):
 		_finish_station_install()
 	_view = view
+	# A press that changes the view (E opens the phone or the shop) leaves no held
+	# state behind; the next use in the world must start fresh.
+	_use_held = false
 	hud.set_timing_band_active(view == View.COMPUTER)  # keep the vibecoding bar readable only there
 	if view != View.WORLD and is_instance_valid(_player):
 		# A pause during a sprint must show the base FOV and let the options
@@ -1352,6 +1355,8 @@ func _resume() -> void:
 
 func _open_phone() -> void:
 	_set_view(View.PHONE)
+	if is_instance_valid(_viewmodel):
+		_phone.set_flashlight_state(_viewmodel.is_flashlight_on())
 	# Physical displays keep the viewmodel when entering PHONE, so the guard
 	# inside _set_view does not run for them.
 	if _viewmodel.is_throwing():
@@ -1374,6 +1379,16 @@ func _open_phone() -> void:
 func _on_phone_raised() -> void:
 	if _view == View.PHONE and _phone.get_current_app() == &"scrolltok":
 		_set_scrolltok(true)
+
+
+## The Linterna app asked for the camera light. The viewmodel keeps it off unless a
+## phone is equipped, so the app mirrors the effective state back.
+func _on_phone_flashlight_requested(on: bool) -> void:
+	if not is_instance_valid(_viewmodel):
+		return
+	_viewmodel.set_flashlight(on)
+	_phone.set_flashlight_state(_viewmodel.is_flashlight_on())
+	_audio.play_cue(&"ui_click")
 
 
 func _submit_profile() -> void:
@@ -1402,10 +1417,18 @@ func _close_overlay() -> void:
 func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 	if _is_furnishing():
 		return
-	if id == &"pickup":
-		text = "Mantén G · Asignar empleado" if _focused_office_desk() != 0 else ""
+	if id == &"waste_display" and physical_displays:
+		text = "%s · Asignar WasteStation a la pantalla" % action_glyph_on(&"assign", InputBindings.KEYBOARD)
+		hud.set_reticle_focus(text)
+	elif id == &"pickup":
+		if _focused_office_desk() != 0:
+			text = "Mantén %s · Asignar empleado" % action_glyph_on(&"assign", InputBindings.KEYBOARD)
+		else:
+			text = ""
 		hud.clear_reticle_focus()
 	else:
+		if _focused_office_desk() != 0:
+			text = "%s  |  Mantén %s · Asignar empleado" % [text, action_glyph_on(&"assign", InputBindings.KEYBOARD)]
 		hud.set_reticle_focus(text)
 	_focus_id = id
 	_focus_text = text
@@ -1421,8 +1444,13 @@ func _refresh_focus_prompt() -> void:
 
 ## Name of the key or pad button bound to [param action] for the device in use.
 func action_glyph(action: StringName) -> String:
+	return action_glyph_on(action, InputBindings.PAD if _using_pad else InputBindings.KEYBOARD)
+
+
+## Name of the binding of [param action] on [param device] (keyboard or pad).
+func action_glyph_on(action: StringName, device: StringName) -> String:
 	var row: Dictionary = _input_bindings.get_bindings().get(action, {})
-	var event: InputEvent = row.get(InputBindings.PAD if _using_pad else InputBindings.KEYBOARD)
+	var event: InputEvent = row.get(device)
 	return ControlsRemap.describe(event) if event != null else "?"
 
 
@@ -1557,7 +1585,7 @@ func _quick_item_name(product: StringName) -> String:
 
 func _configure_inventory() -> void:
 	var items: Array[Dictionary] = [_inventory_entry(&"phone", "Celular",
-		"Se usa desde el acceso rápido o con Tab.", 1, false)]
+		"Se usa desde el acceso rápido o con %s." % action_glyph(&"open_phone"), 1, false)]
 	var vapers := 0
 	for tier in range(1, 4):
 		vapers += _inventory.available_units(StringName("vaper_nivel_%d" % tier)).size()
@@ -1664,6 +1692,9 @@ func _start_furnishing(product: StringName) -> void:
 		_player.wake_up()
 	_furniture_placement.start(units[0], product)
 	_set_view(View.WORLD)
+	_furniture_place_glyph = action_glyph(&"interact")
+	_furniture_left_glyph = action_glyph(&"rotate_left")
+	_furniture_right_glyph = action_glyph(&"rotate_right")
 	_furniture_hint.show()
 
 
@@ -1672,8 +1703,11 @@ func _handle_furniture_input(event: InputEvent) -> bool:
 		_cancel_furnishing()
 		_sync_quick_viewmodel()
 		return true
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Q:
-		_furniture_placement.rotate_preview()
+	if event.is_action_pressed(&"rotate_left") and not event.is_echo():
+		_furniture_placement.rotate_preview(1)
+		return true
+	if event.is_action_pressed(&"rotate_right") and not event.is_echo():
+		_furniture_placement.rotate_preview(-1)
 		return true
 	if event.is_action_pressed(&"interact") and not event.is_echo():
 		if not _viewmodel.is_equipping():
@@ -1839,7 +1873,7 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"wastestation":
 			if _view == View.WORLD and not is_instance_valid(_placing_station):
 				if physical_displays and not is_instance_valid(_tv_surface):
-					_prompt.text = "Compra una pantalla y asigna con T"
+					_prompt.text = "Compra una pantalla y asigna con %s" % action_glyph_on(&"assign", InputBindings.KEYBOARD)
 					return
 				_set_view(View.CONSOLE_GESTURE)
 				_viewmodel.show()
@@ -2252,7 +2286,7 @@ func _handle_item_wheel_input(event: InputEvent) -> bool:
 		var index := key - KEY_1
 		var ids: Array[StringName] = hud.get_quick_slot_ids()
 		if index >= 0 and index < ids.size():
-			if event.pressed and _slot_kind(ids[index]) in WHEEL_SLOTS:
+			if event.pressed:
 				_hold_slot = ids[index]
 				_hold_key = key
 				_hold_time = 0.0
@@ -2885,7 +2919,14 @@ func _focused_office_desk() -> int:
 	var ray := _player_camera.get_node(^"InteractionRay") as RayCast3D
 	var target := WorldInteractable.find_for_collider(ray.get_collider())
 	var unit := int(target.get_meta(&"furniture_unit", 0)) if target != null else 0
-	return unit if _office_layout.desks.has(unit) else 0
+	if _office_layout.desks.has(unit):
+		return unit
+	# Looking at the computer or the chair of a ready desk also assigns to it.
+	for desk_unit: int in _office_layout.desks:
+		var desk: Dictionary = _office_layout.desks[desk_unit]
+		if int(desk.get(&"computer", 0)) == unit or int(desk.get(&"chair", 0)) == unit:
+			return desk_unit
+	return 0
 
 
 func _update_office_hold(delta: float) -> void:

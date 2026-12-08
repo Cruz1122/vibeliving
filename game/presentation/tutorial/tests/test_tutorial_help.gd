@@ -147,13 +147,13 @@ func _test_dismiss_with_key_once() -> void:
 	made[0].free()
 
 
-## Regression (integrated game): R1 maps Tab to open_phone and reads it in its own
+## Regression (integrated game): R1 maps Tab to the inventory and reads it in its own
 ## _input before this view, so the close key must not belong to any project action.
 func _test_dismiss_key_is_free() -> void:
 	var help: Control = HelpScene.instantiate()
 	var key: Key = help.dismiss_key
 	help.free()
-	_check(key != KEY_TAB, "the close key is not Tab (R1's open_phone)")
+	_check(key != KEY_TAB, "the close key is not Tab (R1's inventory)")
 	for action: StringName in InputMap.get_actions():
 		for event: InputEvent in InputMap.action_get_events(action):
 			var mapped := event as InputEventKey

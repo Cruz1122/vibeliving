@@ -155,7 +155,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: Tabla 17, §2.2, §3.1, §4.2, Tabla 30
 - Description: The player places a purchased station or decoration in an owned interior. The placement needs free space and passes a collision check. Placed furniture must respect circulation, stairs, and the access space of each object.
 - Acceptance: A placement that overlaps another object, a wall, or a staircase is refused, and a valid placement stays where the player put it.
-- Resolution [OQ-44](16_resolved_questions.md#oq-44-quick-access-and-inventory): Furniture that is bought and not yet placed sits in a temporary fifth quick access slot.
+- Resolution [OQ-44](16_resolved_questions.md#oq-44-quick-access-and-inventory): Furniture that is bought and not yet placed stays in the inventory until the player places it.
 
 ### WLD-021 Installable shower
 

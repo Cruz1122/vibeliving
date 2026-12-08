@@ -50,6 +50,7 @@ var _listen_device: StringName = &""
 var _grid: Container
 var _header: HBoxContainer
 var _reset: Button
+var _warning: Label
 
 
 func _ready() -> void:
@@ -85,6 +86,14 @@ func _ready() -> void:
 	_grid.pad_bottom = 3.0
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(_grid)
+	_warning = Label.new()
+	_warning.name = "ConflictWarning"
+	_warning.theme_type_variation = &"BoldLabel"
+	_warning.add_theme_font_size_override(&"font_size", 16)
+	_warning.add_theme_color_override(&"font_color", Palette.STRESS)
+	_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_warning.visible = false
+	add_child(_warning)
 	var reset: Button = JuicyButton.new()
 	reset.name = "ResetControls"
 	reset.text = "Restablecer controles"
@@ -219,6 +228,44 @@ func _refresh_texts() -> void:
 		var parts := key.split("/")
 		var row: Dictionary = _bindings.get(StringName(parts[0]), {})
 		_show_binding(_buttons[key], describe(row.get(StringName(parts[1]))))
+	_refresh_warning()
+
+
+## Lists repeated keyboard/mouse bindings. The two intentionally context-scoped
+## actions (use_item in the world, rotate_right while furnishing) are not reported.
+func _refresh_warning() -> void:
+	if _warning == null:
+		return
+	var names := {}
+	for entry: Array in _labels:
+		names[StringName(entry[0])] = String(entry[1])
+	var seen := {}
+	var conflicts: Array[String] = []
+	for action: StringName in _bindings:
+		var row: Dictionary = _bindings[action]
+		for device: StringName in [KEYBOARD, PAD]:
+			var event: InputEvent = row.get(device)
+			if event == null:
+				continue
+			var text: String = describe(event)
+			var key := "%s/%s" % [device, text]
+			if seen.has(key) and not _context_pair(seen[key], action):
+				conflicts.append("%s: %s y %s" % [text, names.get(seen[key], seen[key]), names.get(action, action)])
+			else:
+				seen[key] = action
+	_warning.text = "Teclas repetidas (se permiten en contextos distintos): %s" % ", ".join(PackedStringArray(conflicts))
+	_warning.visible = not conflicts.is_empty()
+
+
+## Whether two actions may share a key because they never run in the same context.
+func _context_pair(a: StringName, b: StringName) -> bool:
+	var pair := [a, b]
+	return pair.has(&"use_item") and pair.has(&"rotate_right")
+
+
+## Warning text shown under the table (tests).
+func get_warning_text() -> String:
+	return _warning.text if _warning != null else ""
 
 
 ## The binding is drawn as a keycap; the button keeps the plain text (tests, screen

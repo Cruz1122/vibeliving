@@ -7,10 +7,12 @@ const PLAYGROUND_PATH := "res://game/presentation/shop/shop_playground.tscn"
 const HOLD := 0.3  # hold time used by the test, in seconds
 
 var _failures: int = 0
+var _playground: Control
 
 
 func _initialize() -> void:
 	var playground: Control = (load(PLAYGROUND_PATH) as PackedScene).instantiate()
+	_playground = playground
 	var box := Control.new()
 	box.size = Vector2(1920, 1080)
 	root.add_child(box)
@@ -44,29 +46,29 @@ func _initialize() -> void:
 	await _settle()
 	_check(shop.get_prompt_item_id() == &"torre" and shop.get_prompt_state() == &"locked" and not shop.get_node("%PromptStatus").visible, "the fourth is locked too, with no lock line")
 
-	print("- buying by holding E")
+	print("- buying by holding the interact button")
 	_push_key(KEY_4)
-	await _hold_e(HOLD * 1.6)
-	_check(stub.balance == 200 and shop.get_hold_progress() == 0.0, "holding E on a locked item buys nothing")
+	await _hold_interact(HOLD * 1.6)
+	_check(stub.balance == 200 and shop.get_hold_progress() == 0.0, "holding the interact button on a locked item buys nothing")
 	_push_key(KEY_2)
-	await _hold_e(HOLD * 1.6)
-	_check(stub.balance == 200, "holding E without balance buys nothing")
+	await _hold_interact(HOLD * 1.6)
+	_check(stub.balance == 200, "holding the interact button without balance buys nothing")
 	_push_key(KEY_1)
 	await _settle()
-	await _hold_e(HOLD * 0.4)
-	_check(stub.balance == 200 and shop.get_notice() == "", "a short E on an available item buys nothing")
-	_e(true)
+	await _hold_interact(HOLD * 0.4)
+	_check(stub.balance == 200 and shop.get_notice() == "", "a short hold on an available item buys nothing")
+	_interact_press(true)
 	await create_timer(HOLD * 0.5).timeout
-	_check(shop.is_holding() and shop.get_hold_progress() > 0.0, "holding E fills the button")
+	_check(shop.is_holding() and shop.get_hold_progress() > 0.0, "holding the interact button fills the button")
 	await create_timer(HOLD).timeout
-	_e(false)
+	_interact_press(false)
 	await _settle()
 	_check(stub.balance == 160 and shop.get_notice() == "Compraste Silla.", "when full it buys: the stub charges 40 and the notice confirms it")
 	playground.get_node("%Poor").pressed.emit()
 	await _settle()
 	_check(shop.get_prompt_state() == &"insufficient_balance", "with 10 lukas the open label turns to saldo insuficiente")
-	await _hold_e(HOLD * 1.6)
-	_check(stub.balance == 10, "and holding E changes nothing")
+	await _hold_interact(HOLD * 1.6)
+	_check(stub.balance == 10, "and holding the interact button changes nothing")
 	playground.get_node("%Rich").pressed.emit()
 	playground.get_node("%NextStage").pressed.emit()
 	_push_key(KEY_3)
@@ -131,20 +133,19 @@ func _mouse_to(point: Vector2) -> void:
 	root.push_input(motion, true)
 
 
-## Presses or lets go of E through Input, as a real key would: Input knows it is held.
-func _e(pressed: bool) -> void:
-	var event := InputEventKey.new()
-	event.keycode = KEY_E
-	event.physical_keycode = KEY_E
-	event.pressed = pressed
-	Input.parse_input_event(event)
-	Input.flush_buffered_events()
+## Holds the interact action as R1 would after the right click reaches the label.
+func _interact_press(pressed: bool) -> void:
+	if pressed:
+		_playground._interact()
+		Input.action_press(&"interact")
+	else:
+		Input.action_release(&"interact")
 
 
-func _hold_e(seconds: float) -> void:
-	_e(true)
+func _hold_interact(seconds: float) -> void:
+	_interact_press(true)
 	await create_timer(seconds).timeout
-	_e(false)
+	_interact_press(false)
 	await _settle()
 
 

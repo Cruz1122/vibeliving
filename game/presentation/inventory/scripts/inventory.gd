@@ -1,25 +1,25 @@
 extends Control
 ## Inventory screen in the style of Minecraft / Roblox (request of the user, 7/12): a grid
 ## of chunky square slots with each owned item turning as a small 3D model, a details
-## pane, a hotbar that mirrors the five HUD quick access slots, and the actions
+## pane, a hotbar that mirrors the four HUD quick access slots, and the actions
 ## "Colocar en el mundo" / "Guardar en inventario". It only shows what it receives and
 ## emits intents; R1 owns the inventory, the hotbar and the placing.
-## Keys (team, 12/12), each shown as a keycap (theme/scripts/key_cap.gd): F "Colocar en
-## el mundo", G "Guardar en inventario", I or Esc "Cerrar", 1-5 assign the selected item
-## to a hotbar slot. The hotbar has the exact format of the HUD quick access (figure by
-## distance to the slot holding the selected item, item tint, slow turn).
+## Keys (team, 12/12), each shown as a keycap (theme/scripts/key_cap.gd): right click
+## "Colocar en el mundo", G "Guardar en inventario", Tab or Esc "Cerrar", 1-4 assign the
+## selected item to a hotbar slot. The hotbar has the exact format of the HUD quick
+## access (figure by distance to the slot holding the selected item, item tint, slow turn).
 ## Public API: docs/contracts/presentation_inventory.md.
 
-## The player asked to put [param item_id] on hotbar slot [param slot] (0-4, key 1-5) by
-## dragging it, by pressing 1-5 with it selected or by clicking the slot. &"" clears the
+## The player asked to put [param item_id] on hotbar slot [param slot] (0-3, key 1-4) by
+## dragging it, by pressing 1-4 with it selected or by clicking the slot. &"" clears the
 ## slot (right click). The view does not change its hotbar: R1 answers with set_hotbar.
 signal hotbar_assign_requested(slot: int, item_id: StringName)
-## "Colocar en el mundo" for the selected item (button or the F key).
+## "Colocar en el mundo" for the selected item (button or a right click).
 signal place_requested(item_id: StringName)
 ## "Guardar en inventario" for the selected item (an item placed in the world; button or
 ## the G key).
 signal store_requested(item_id: StringName)
-## "Cerrar" button, the I key or ui_cancel (Esc).
+## "Cerrar" button, the Tab key or ui_cancel (Esc).
 signal close_requested
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
@@ -34,11 +34,11 @@ const GlassButton = preload("res://game/presentation/inventory/scripts/inventory
 const ItemTint = preload("res://game/presentation/hud/scripts/hud_item_tint.gd")
 
 ## Default hotbar length; set_hotbar_size changes it before the screen enters the tree.
-const HOTBAR_SIZE: int = 5
+const HOTBAR_SIZE: int = 4
 ## Keys of the actions (shown as keycaps).
-const PLACE_KEY: Key = KEY_F
+const PLACE_BUTTON: MouseButton = MOUSE_BUTTON_RIGHT
 const STORE_KEY: Key = KEY_G
-const CLOSE_KEY: Key = KEY_I
+const CLOSE_KEY: Key = KEY_TAB
 const COLUMNS: int = 6
 ## Rows always shown; more items add rows and the grid scrolls.
 const MIN_ROWS: int = 4
@@ -125,8 +125,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	_build()
-	KeyCap.attach(_close_button, ["I", "Esc"])
-	KeyCap.attach(_place_button, [OS.get_keycode_string(PLACE_KEY)])
+	KeyCap.attach(_close_button, ["Tab", "Esc"])
+	KeyCap.attach(_place_button, ["Clic derecho"])
 	KeyCap.attach(_store_button, [OS.get_keycode_string(STORE_KEY)])
 	_rebuild_grid()
 	_refresh_hotbar()
@@ -170,13 +170,13 @@ func set_items(items: Array) -> void:
 		_refresh_details()
 
 
-## Number of hotbar slots, mirroring the HUD quick access (1-9). Only before the screen
+## Number of hotbar slots, mirroring the HUD quick access (1-4). Only before the screen
 ## enters the tree: the hotbar is built on _ready.
 func set_hotbar_size(count: int) -> void:
 	if is_node_ready():
 		push_warning("Inventory.set_hotbar_size: the hotbar is already built; ignored.")
 		return
-	_hotbar_size = clampi(count, 1, 9)
+	_hotbar_size = clampi(count, 1, 4)
 	_hotbar_ids.resize(_hotbar_size)
 	_hotbar_ids.fill(NONE)
 
@@ -287,32 +287,46 @@ func get_tip_text() -> String:
 
 # --- Input -------------------------------------------------------------------------
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == PLACE_BUTTON:
+		# A hotbar slot keeps its own right click (clear the slot).
+		if _over_hotbar_slot():
+			return
+		if is_place_enabled():
+			place_requested.emit(_selected)
+		get_viewport().set_input_as_handled()
 		return
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo:
-		if key.keycode == CLOSE_KEY:
+		var code: Key = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
+		if code == CLOSE_KEY or (InputMap.has_action(&"inventory") and event.is_action_pressed(&"inventory")):
 			close_requested.emit()
 			get_viewport().set_input_as_handled()
 			return
-		if key.keycode == PLACE_KEY:
-			if is_place_enabled():
-				place_requested.emit(_selected)
-			get_viewport().set_input_as_handled()
-			return
-		if key.keycode == STORE_KEY:
+		if code == STORE_KEY:
 			if is_store_enabled():
 				store_requested.emit(_selected)
 			get_viewport().set_input_as_handled()
 			return
-		if key.keycode >= KEY_1 and key.keycode < KEY_1 + _hotbar_size:
-			_assign(key.keycode - KEY_1, _selected)
+		if code >= KEY_1 and code < KEY_1 + _hotbar_size:
+			_assign(code - KEY_1, _selected)
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed(&"ui_cancel"):
 		close_requested.emit()
 		get_viewport().set_input_as_handled()
+
+
+## Whether the pointer is over a hotbar slot (it owns right click to clear).
+func _over_hotbar_slot() -> bool:
+	var control: Control = get_viewport().gui_get_hovered_control()
+	while control != null:
+		if control.get_script() == HotbarSlot:
+			return true
+		control = control.get_parent_control()
+	return false
 
 
 # --- Building ----------------------------------------------------------------------

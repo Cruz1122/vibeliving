@@ -231,12 +231,12 @@ func _test_input_contexts_and_clock(app: AppRoot, flow: Node, ui: Node) -> void:
 	_push_mouse_button(MOUSE_BUTTON_WHEEL_DOWN, true)
 	_check(hud.get_selected_quick_slot() != &"phone", "mouse wheel changes quick slot in exploration")
 
-	# 2. Right-click with phone opens the phone; camera & E are locked; wheel scrolls ScrollTok, not slots.
+	# 2. Using the selected phone opens it; camera and interact are locked; wheel scrolls ScrollTok, not slots.
 	hud.quick_slot_select_requested.emit(&"phone")
-	_push_mouse_button(MOUSE_BUTTON_RIGHT, true)
-	_push_mouse_button(MOUSE_BUTTON_RIGHT, false)
-	_check(phone.visible, "right-click with phone selected opens the phone")
-	_check(not player.input_enabled, "phone disables FPS camera and E interaction")
+	_push_use_item(true)
+	_push_use_item(false)
+	_check(phone.visible, "E with the phone selected opens the phone")
+	_check(not player.input_enabled, "phone disables FPS camera and interact")
 	phone.open_app(&"scrolltok")
 	phone.scrolltok_start_requested.emit()
 	var clip_before: int = phone._app_node.get_clip_index()
@@ -270,21 +270,21 @@ func _test_input_contexts_and_clock(app: AppRoot, flow: Node, ui: Node) -> void:
 		"60s in vibecoding (%.2fh) matches 60s walking (%.2fh)" % [vibe_delta, world_delta])
 	computer.computer_close_requested.emit()
 
-	# 4. Right-click uses consumable (papas) and vaper without activating world targets.
+	# 4. E uses the consumable (papas) and vaper without activating world targets.
 	hud.quick_slot_select_requested.emit(&"papas")
 	var papas_anim := _viewmodel_animation(view)
 	papas_anim.advance(papas_anim.get_animation(&"equip").length + 0.03)
-	_push_mouse_button(MOUSE_BUTTON_RIGHT, true)
+	_push_use_item(true)
 	_check(papas_anim.current_animation == &"open" or papas_anim.current_animation == &"use",
-		"right-click with papas uses the selected consumable")
-	_push_mouse_button(MOUSE_BUTTON_RIGHT, false)
+		"E with papas uses the selected consumable")
+	_push_use_item(false)
 
 	hud.quick_slot_select_requested.emit(&"vaper")
 	var vaper_anim := _viewmodel_animation(view)
 	vaper_anim.advance(vaper_anim.get_animation(&"equip").length + 0.03)
-	_push_mouse_button(MOUSE_BUTTON_RIGHT, true)
-	_check(vaper_anim.current_animation == &"use", "right-click with vaper uses the selected vaper")
-	_push_mouse_button(MOUSE_BUTTON_RIGHT, false)
+	_push_use_item(true)
+	_check(vaper_anim.current_animation == &"use", "E with vaper uses the selected vaper")
+	_push_use_item(false)
 
 	# 5. Pause stops the tree/clock and offers no manual save button.
 	_press_action(&"pause")
@@ -322,6 +322,14 @@ func _press_action(action: StringName) -> void:
 	var event := InputEventAction.new()
 	event.action = action
 	event.pressed = true
+	root.push_input(event)
+
+
+func _push_use_item(pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = KEY_E
+	event.physical_keycode = KEY_E
+	event.pressed = pressed
 	root.push_input(event)
 
 

@@ -8,7 +8,7 @@
 
 ## Single responsibility
 
-`inventory.tscn` is the **inventory screen**: a grid of glass hexagons in the look of the HUD quick access and balance (6 columns, at least 4 rows, empty slots shown, faint) where each owned item turns slowly as a small 3D model inside a glass tinted with its colour, the HUD count chip `×4` on the lower right edge when there is more than one unit, the item name in a floating tip on hover or focus, a details pane without a box (the model in a large glass heptagon tinted with the item, name, `Cantidad: ×N`, short description) with the actions as glass buttons of different symmetric figures, **Colocar en el mundo** (green chevron) and **Guardar en inventario** (blue octagon), a hotbar row in the exact format of the HUD quick access (glass figures by distance to the marked slot, item tint, slow turn, keycaps), and **Cerrar** (neutral glass pill). Focus rings follow each figure (`inventory_shape_ring.gd`), not its box. Every key is shown as a keycap (`theme/scripts/key_cap.gd`): **F** Colocar en el mundo, **G** Guardar en inventario, **I** / **Esc** Cerrar, **1**-**5** assign.
+`inventory.tscn` is the **inventory screen**: a grid of glass hexagons in the look of the HUD quick access and balance (6 columns, at least 4 rows, empty slots shown, faint) where each owned item turns slowly as a small 3D model inside a glass tinted with its colour, the HUD count chip `×4` on the lower right edge when there is more than one unit, the item name in a floating tip on hover or focus, a details pane without a box (the model in a large glass heptagon tinted with the item, name, `Cantidad: ×N`, short description) with the actions as glass buttons of different symmetric figures, **Colocar en el mundo** (green chevron) and **Guardar en inventario** (blue octagon), a hotbar row in the exact format of the HUD quick access (glass figures by distance to the marked slot, item tint, slow turn, keycaps), and **Cerrar** (neutral glass pill). Focus rings follow each figure (`inventory_shape_ring.gd`), not its box. Every key is shown as a keycap (`theme/scripts/key_cap.gd`): **right click** Colocar en el mundo, **G** Guardar en inventario, **Tab** / **Esc** Cerrar, **1**-**4** assign.
 
 It **displays** what it receives and **emits intents**. The selection inside the grid is local view state (which item the details show), not domain state.
 
@@ -41,14 +41,14 @@ Methods may be called before the node is in the tree; the state is shown on `_re
 
 | Signal | When |
 |---|---|
-| `hotbar_assign_requested(slot: int, item_id: StringName)` | The player dragged an item onto hotbar slot `slot` (0-4), pressed `1`-`5` with an item selected, or clicked a hotbar slot with an item selected. Right click on a hotbar slot sends `item_id = &""` (clear). The view does not change its hotbar: R1 answers with `set_hotbar` (and, if it wants, the same in the HUD). Keeping an item on only one slot is R1's rule. |
-| `place_requested(item_id: StringName)` | "Colocar en el mundo" (button or `F`, only while it is enabled) for the selected item. R1 places it and sends `set_items` again (`placed`, `count`). |
+| `hotbar_assign_requested(slot: int, item_id: StringName)` | The player dragged an item onto hotbar slot `slot` (0-3), pressed `1`-`4` with an item selected, or clicked a hotbar slot with an item selected. Right click on a hotbar slot sends `item_id = &""` (clear). The view does not change its hotbar: R1 answers with `set_hotbar` (and, if it wants, the same in the HUD). Keeping an item on only one slot is R1's rule. |
+| `place_requested(item_id: StringName)` | "Colocar en el mundo" (button or a right click, only while it is enabled) for the selected item. R1 places it and sends `set_items` again (`placed`, `count`). |
 | `store_requested(item_id: StringName)` | "Guardar en inventario" (button or `G`, only while it is enabled) for the selected item. |
-| `close_requested()` | "Cerrar", the `I` key or `ui_cancel` (Esc). R1 hides or frees the screen. |
+| `close_requested()` | "Cerrar", the `Tab` key or `ui_cancel` (Esc). R1 hides or frees the screen. |
 
 ## Input and navigation
 
-- Keys `I`, `F`, `G`, `1`-`5` and `ui_cancel` are read in `_unhandled_input` only while the screen is visible. R1 should call `Hud.set_quick_access_input_enabled(false)` while it is open, so the HUD does not also change its slot. `# PROVISIONAL (R1: input actions)`.
+- Keys `Tab`, right click, `G`, `1`-`4` and `ui_cancel` are read in `_unhandled_input` only while the screen is visible. R1 should call `Hud.set_quick_access_input_enabled(false)` while it is open, so the HUD does not also change its slot. `# PROVISIONAL (R1: input actions)`.
 - Keyboard and gamepad move the focus through the grid with the `ui_*` actions; focus selects. The selected item's slot takes the focus when the screen is shown. Every button uses the theme's single 2 px focus ring (`focus_ring.gd`).
 
 ## Look and performance
@@ -72,7 +72,7 @@ inventory.close_requested.connect(func() -> void: inventory.visible = false)
 
 ## Tests
 
-`game/presentation/inventory/tests/test_inventory.gd` covers items and empty slots, invalid entries, count badge, selection, details, enabled actions, the four signals, drag and drop, keys `1`-`5`, `I` and `Esc`, right click, focus navigation and the ring, the name tip, the previews (only occupied slots render, slow turn, reduce motion), many items, layout at three sizes and the playground. `theme/tests/test_one_style.gd` also walks the playground.
+`game/presentation/inventory/tests/test_inventory.gd` covers items and empty slots, invalid entries, count badge, selection, details, enabled actions, the four signals, drag and drop, keys `1`-`4`, `Tab` and `Esc`, right click, focus navigation and the ring, the name tip, the previews (only occupied slots render, slow turn, reduce motion), many items, layout at three sizes and the playground. `theme/tests/test_one_style.gd` also walks the playground.
 
 ## Change log
 
@@ -82,3 +82,4 @@ inventory.close_requested.connect(func() -> void: inventory.visible = false)
 | 2026-12-07 | In-game integration: R1's session uses this screen instead of the furniture list; `set_hotbar_size` and `show_status`. One entry per product: `count` is the units in the inventory, `placed` that some unit is out; Colocar no longer requires `not placed`. Glass look: hexagon slots, heptagon details, symmetric glass buttons, shape-following focus rings; no drag hint. | feat/playtest-as-main | Pending R4 |
 | 2026-12-12 | Hotbar in the new HUD quick access format (figures by distance, item tint, slow turn, keycaps); keycaps on every key; keys `F` (place) and `G` (store); "Cerrar [I]" becomes "Cerrar" with the I and Esc keycaps; optional item field `color`. | r4/hud2 | Pending R1, R5 |
 | 2026-12-07 | Initial proposal: Minecraft / Roblox style inventory with 3D items and hotbar. | r4/quickbar | Pending R1, R5 |
+| 2026-12-08 | Control remap: right click places, `G` stores, `Tab` / `Esc` closes and `1`-`4` assigns; the hotbar drops the fifth slot. | controls-remap | Pending R1, R5 |

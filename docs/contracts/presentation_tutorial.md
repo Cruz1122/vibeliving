@@ -56,7 +56,7 @@ Each item of `targets` is one of: a `Control` (measured every frame, skipped if 
 
 Only `dismiss_key` (`F1`, PROVISIONAL R5) is consumed, and only while a help is visible. Every other key and the mouse reach the game. The button has `focus_mode = NONE`. The view follows the tree pause (it does not run while the game is paused).
 
-`dismiss_key` must not belong to any input action of the project (a test checks it). It was `Tab` until R1 mapped Tab to `open_phone`: `SessionFlow._input` runs before this view's `_input` (it is later in the tree), so Tab opened or closed the phone instead of closing the help, and the view cannot win from presentation. Letters are El Aserrador's input (CTL-008) and LinkedOut's text fields; Enter is the vibecoding input (CTL-007); Space, Esc, Shift, E, P, 1-5 and WASD are taken. Hence `F1` (PROVISIONAL: R5 had chosen Tab and may pick another free key).
+`dismiss_key` must not belong to any input action of the project (a test checks it). It was `Tab` until R1 mapped Tab to the inventory: `SessionFlow._input` runs before this view's `_input` (it is later in the tree), so Tab opened the inventory instead of closing the help, and the view cannot win from presentation. Letters are El Aserrador's input (CTL-008) and LinkedOut's text fields; Enter is the vibecoding input (CTL-007); Space, Esc, Shift, E, P, F, Q, Tab, 1-4 and WASD are taken. Hence `F1` (PROVISIONAL: R5 had chosen Tab and may pick another free key).
 
 ## Rules R1 must keep (TUT-011, TUT-012)
 
