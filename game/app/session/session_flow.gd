@@ -137,6 +137,19 @@ var _player_camera: Camera3D
 var _saved_camera_pose := Transform3D.IDENTITY
 var _tv_camera_active := false
 var _physical_phone_item := &"phone_tier1"
+## Vaper tier the player picked by pressing its slot again (0: the best one owned).
+var _vaper_tier := 0
+## Models the quick access slots spin (R3 world models), by viewmodel item id.
+const SLOT_MODELS := {
+	&"phone_tier1": preload("res://game/world/environment/playtest_assets/phone_tier1.glb"),
+	&"phone_tier2": preload("res://game/world/environment/playtest_assets/phone_tier2.glb"),
+	&"phone_tier3": preload("res://game/world/environment/playtest_assets/phone_tier3.glb"),
+	&"potato_chips": preload("res://game/world/environment/playtest_assets/potato_chips.glb"),
+	&"speedmin": preload("res://game/world/environment/playtest_assets/speedmin.glb"),
+	&"vape_tier1": preload("res://game/world/environment/playtest_assets/vape_tier1.glb"),
+	&"vape_tier2": preload("res://game/world/environment/playtest_assets/vape_tier2.glb"),
+	&"vape_tier3": preload("res://game/world/environment/playtest_assets/vape_tier3.glb"),
+}
 var _phone_press_uv := Vector2(-2, -2)
 var _scrolltok_focus := 0.0
 
@@ -973,6 +986,7 @@ func _open_phone() -> void:
 		var equipped: StringName = _viewmodel.get_equipped_item()
 		if equipped.begins_with("phone_"):
 			_physical_phone_item = equipped
+			_refresh_slot_previews()
 		_physical_phone_mesh = _viewmodel.show_phone_ui(_physical_phone_item, _phone_viewport.get_texture())
 		_viewmodel.get_display_camera().fov = 40.0
 		if _phone.get_current_app() == &"scrolltok":
@@ -1198,18 +1212,25 @@ func _sync_phone_appearance() -> void:
 	for feature: String in tier.unlocked_features:
 		if feature.begins_with("phone_tier"):
 			_physical_phone_item = StringName(feature)
+			_refresh_slot_previews()
 			return
 
 
 func _on_quick_slot(slot: StringName) -> void:
 	if _view != View.WORLD:
 		return
+	var again := slot == hud.get_selected_quick_slot()
+	if again and slot != &"vaper":
+		return  # only the vaper slot reacts to being pressed again
 	# A throw interrupted by switching slots must still discard its empty
 	# instance; finish it before equipping whatever the player selected.
 	if _viewmodel.is_throwing():
 		_finish_consumable()
 	elif _inventory.discard_empty_consumables():
 		_refresh_quick_inventory()
+	# Pressing the vaper slot again switches to the next vaper owned (user, 7/12).
+	if again:
+		_cycle_vaper()
 	hud.set_selected_quick_slot(slot)
 	if not is_instance_valid(_placing_station):
 		_sync_quick_viewmodel()
@@ -1222,6 +1243,46 @@ func _refresh_quick_inventory() -> void:
 	for tier in range(1, 4):
 		vapers += _inventory.count_owned(StringName("vaper_nivel_%d" % tier))
 	hud.set_quick_slot_count(&"vaper", vapers)
+	_refresh_slot_previews()
+
+
+func _owned_vaper_tiers() -> Array[int]:
+	var tiers: Array[int] = []
+	for tier in range(1, 4):
+		if _inventory.count_owned(StringName("vaper_nivel_%d" % tier)) > 0:
+			tiers.append(tier)
+	return tiers
+
+
+## The vaper in use: the one picked, else the best owned; 0 when none.
+func _current_vaper_tier() -> int:
+	var tiers := _owned_vaper_tiers()
+	if tiers.is_empty():
+		return 0
+	return _vaper_tier if tiers.has(_vaper_tier) else tiers.back()
+
+
+func _cycle_vaper() -> void:
+	var tiers := _owned_vaper_tiers()
+	if tiers.size() < 2:
+		return
+	_vaper_tier = tiers[(tiers.find(_current_vaper_tier()) + 1) % tiers.size()]
+	_refresh_slot_previews()
+
+
+## Each slot spins the model of what it holds; an empty slot keeps its drawn icon.
+func _refresh_slot_previews() -> void:
+	var vaper := _current_vaper_tier()
+	var items := {
+		&"phone": _physical_phone_item,
+		&"papas": &"potato_chips" if _inventory.count_owned(&"papas") > 0 else &"",
+		&"speedmin": &"speedmin" if _inventory.count_owned(&"speedmin") > 0 else &"",
+		&"vaper": StringName("vape_tier%d" % vaper) if vaper > 0 else &"",
+	}
+	for slot: StringName in items:
+		var model: Resource = SLOT_MODELS.get(items[slot])
+		if hud.get_slot_preview(slot) != model:
+			hud.set_slot_preview(slot, model)
 
 
 func _sync_quick_viewmodel() -> void:
@@ -1239,10 +1300,9 @@ func _sync_quick_viewmodel() -> void:
 			if _inventory.count_owned(&"speedmin") > 0:
 				item = &"speedmin"
 		&"vaper":
-			for tier in range(3, 0, -1):
-				if _inventory.count_owned(StringName("vaper_nivel_%d" % tier)) > 0:
-					item = StringName("vape_tier%d" % tier)
-					break
+			var tier := _current_vaper_tier()
+			if tier > 0:
+				item = StringName("vape_tier%d" % tier)
 	_viewmodel.equip(item)
 	_viewmodel.show()
 

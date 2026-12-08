@@ -397,6 +397,12 @@ func get_quick_slot_color(slot_id: StringName) -> Color:
 
 
 ## True while [param slot_id] shows a 3D model instead of its icon.
+## Model spinning in [param slot_id], or null (icon shown, or unknown id).
+func get_slot_preview(slot_id: StringName) -> Resource:
+	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
+	return slot.get_preview_model() if slot != null else null
+
+
 func has_slot_preview(slot_id: StringName) -> bool:
 	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
 	return slot != null and slot.has_preview()
