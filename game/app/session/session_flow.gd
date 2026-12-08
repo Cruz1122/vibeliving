@@ -457,6 +457,12 @@ func _input(event: InputEvent) -> void:
 			assign_waste_display(target.get_parent() as MeshInstance3D)
 			get_viewport().set_input_as_handled()
 			return
+	if _view == View.WORLD and event is InputEventKey and event.pressed and not event.echo \
+			and event.physical_keycode == KEY_L and is_instance_valid(_viewmodel) and _viewmodel.visible:
+		if _viewmodel.toggle_flashlight():
+			_audio.play_cue(&"ui_click")
+		get_viewport().set_input_as_handled()
+		return
 	if _view == View.WORLD and event is InputEventKey and event.physical_keycode == KEY_F and not event.echo and is_instance_valid(_viewmodel):
 		_use_selected_item(event.pressed)
 		get_viewport().set_input_as_handled()
@@ -990,6 +996,10 @@ func _apply_graphics_preferences() -> void:
 		float(_preferences.read(&"shadow_distance")),
 		int(_preferences.read(&"shadow_quality")),
 		float(_preferences.read(&"render_scale")))
+	# Spot shadows are an extra depth pass, so only the presets with shadow
+	# splits (medium and up) get them on the phone flashlight.
+	if is_instance_valid(_viewmodel):
+		_viewmodel.set_flashlight_shadows(int(_preferences.read(&"shadow_quality")) >= 1)
 	var sky_quality := _sky_quality_for_preset(StringName(_preferences.read(&"quality_preset")))
 	if sky_quality >= 0 and is_instance_valid(_day_night_cycle) \
 			and _day_night_cycle.has_method(&"set_sky_quality"):

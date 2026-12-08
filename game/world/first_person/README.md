@@ -1,6 +1,6 @@
 # Manos y objetos en primera persona
 
-Abre [`preview.tscn`](preview.tscn) en Godot y ejecuta la escena con **F6**. Pulsa **0** para las manos vacías, **1** para SpeedMin, **2** para las papas, **3–5** para los celulares, **6–8** para los vapeadores, **9** para la caja de muebles y **G** para el mando de Waste Station. Pulsa **F** para usar lo equipado, **L** para alternar la manga larga y **M** para mirar con el ratón.
+Abre [`preview.tscn`](preview.tscn) en Godot y ejecuta la escena con **F6**. Pulsa **0** para las manos vacías, **1** para SpeedMin, **2** para las papas, **3–5** para los celulares, **6–8** para los vapeadores, **9** para la caja de muebles y **G** para el mando de Waste Station. Pulsa **F** para usar lo equipado, **L** para alternar la manga larga (solo en esta vista previa; en la partida **L** es la linterna) y **M** para mirar con el ratón.
 
 Con un celular equipado, **F** lo acerca a la cara y abre ScrollTok. Mueve la rueda **hacia abajo** para pasar al siguiente video y **hacia arriba** para volver al anterior. El clip y su propio audio se repiten hasta que cambies de video. Vuelve a pulsar **F** para bajar el celular. Cada tanda barajada incluye todos los clips una vez. Al avanzar a contenido nuevo, pasan al menos diez videos entre dos apariciones del mismo clip. Consulta sus [fuentes y créditos](scrolltok/CREDITS.md).
 
@@ -21,3 +21,9 @@ El resplandor solar de [`../../presentation/hud/sun_glare.tscn`](../../presentat
 Para el uso sostenido, llama a `use_equipped(true)` al presionar la acción y a `release_use()` al soltarla. Con el celular levantado, llama a `scroll_phone()` para avanzar el feed, a `scroll_phone(false)` para volver al video anterior y a `use_equipped()` para cerrarlo.
 
 Cada `.blend` incluye una cámara y las pistas `equip`, `idle` y `use`. En el Editor NLA, activa la pista correspondiente en ambas muñecas y en los elementos animados del objeto para previsualizarla. Los `.glb` contienen los mismos clips para Godot.
+
+## Linterna del celular
+
+Con un celular equipado, **L** (en la partida y en el playtest) enciende y apaga la linterna; sin celular no hace nada, y cambiar de objeto o guardar el celular la apaga. Es solo estado de ejecución: no se guarda en la partida. `viewmodel.gd` expone `toggle_flashlight()`, `set_flashlight()`, `is_flashlight_on()` y `get_flashlight()`.
+
+La luz es un `SpotLight3D` (`PhoneFlashlight`) hijo de `Rig`, que sigue a la cámara del jugador y comparte su `World3D`, así que ilumina el mundo real. Está desplazada abajo y a la derecha del ojo, donde se ve el celular, y es blanco frío (~6000 K), con 38° de ángulo, 20 m de alcance y caída suave en el borde. Los objetos en mano van solos en la capa de render 20, que la linterna no ilumina, para que el celular no se bañe en su propia luz. Un punto emisivo (LED) aparece en la parte trasera del celular mientras está encendida. Las sombras de la linterna siguen el preset gráfico: se apagan con `shadow_quality` 0 (preset bajo) mediante `set_flashlight_shadows()`, que llama `session_flow.gd`. El clic reutiliza el cue `ui_click` del catálogo de audio.

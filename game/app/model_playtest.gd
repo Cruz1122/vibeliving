@@ -35,7 +35,7 @@ func _ready() -> void:
 	_controls.add_theme_color_override(&"font_outline_color", Color("182126"))
 	_controls.add_theme_constant_override(&"outline_size", 6)
 	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\nMantén E · Guardar mueble  |  I · Inventario  |  Tab · Celular\n0 · Manos libres  |  F · Usar  |  6–8 · Celulares  |  B · Caja\nT · Pantalla  |  J/K · Vestuario  |  R · Volver a la rotonda  |  | · Consola"
+	_controls.text = "WASD · Recorrer  |  Shift · Correr  |  E · Interactuar\nMantén E · Guardar mueble  |  I · Inventario  |  Tab · Celular\n0 · Manos libres  |  F · Usar  |  6–8 · Celulares  |  L · Linterna  |  B · Caja\nT · Pantalla  |  J/K · Vestuario  |  R · Volver a la rotonda  |  | · Consola"
 	presentation_mount.add_child(_controls)
 
 
