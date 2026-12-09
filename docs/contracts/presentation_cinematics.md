@@ -61,7 +61,9 @@
 
 ### Exports (all `# PROVISIONAL (R5)`)
 
-`news_line_seconds = 6.0`, `montage_line_seconds = 6.5`, `credits_seconds = 14.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0` (3 × 6 + 5 × 6.5 + 14 + 1 = 65.5 s; with `fit_to_script_duration = true` they are scaled to the script's 65 s), `allow_advance = true` (the GDD does not say whether the ending can be advanced), `min_seconds_before_advance = 0.6`, `montage_stills` (3D set per montage line; the last line always uses the last set, the protagonist behind the D2 register), `ticker_speed`, `reduce_motion`.
+`news_line_seconds = 6.0`, `montage_line_seconds = 6.5`, `credits_seconds = 14.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0` (3 × 6 + 5 × 6.5 + 14 + 1 = 65.5 s; with `fit_to_script_duration = true` they are scaled to the script's 65 s), `allow_advance = true` (the GDD does not say whether the ending can be advanced), `min_seconds_before_advance = 0.6`, `hold_skip_seconds = 1.0`, `montage_stills` (3D set per montage line; the last line always uses the last set, the protagonist behind the D2 register), `ticker_speed`, `reduce_motion`.
+
+A tap of Enter or Space still advances one ending beat, after `min_seconds_before_advance`. Holding either key for `hold_skip_seconds` colors the whole advance hint from the left, the same way as the story cinematics, and when the fill completes finishes the ending at once (`ending_finished` once). Releasing early clears the fill and stays on the current beat. `hold_skip_seconds = 0` disables it.
 
 ## Intro cinematic (#183): `intro_cinematic.tscn`
 
@@ -173,3 +175,4 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 | 2026-12-06 | The three cinematics dress their people on R3's rigged modular characters (new ids `rig_male`, `rig_female`; new `set_protagonist_look(look)` on the ending and the story cinematics). The intro is restaged with them (walk-in, badge on the desk, walk out with the box). The tale is cut to 15 subtitles / 70 s with a new set `indio_solo` (sets `hacienda_porch`, `cocina`, `tumba` dropped) and a new id `tale_girl`. `session_flow.gd` injects `game/app/session/cinematic_models.gd` into the intro. R5 must update `aserrador_story_script.tres`. | Pending | Pending R1, R5 |
 | 2026-12-07 | Intro only: holding Enter or Space for `hold_skip_seconds` finishes the remaining subtitles at once. A tap still advances one subtitle. | Pending | Pending R1, R5 |
 | 2026-12-09 | The same hold skips every story id, including `aserrador_story`. The tale scene uses the intro's hold fill and hint. | Pending | Pending R1, R5 |
+| 2026-12-09 | The ending uses the same hold: the whole hint fills and the rest of the sequence finishes at once. | Pending | Pending R1, R5 |

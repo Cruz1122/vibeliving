@@ -96,8 +96,9 @@ Mientras `is_playing()`, `_input()` marca como atendido **todo** evento (teclado
 | `news_line_seconds`, `montage_line_seconds`, `credits_seconds` | 6.0, 6.5, 14.0 | 3 × 6 + 5 × 6.5 + 14 + 1 de fundido = 65.5 s |
 | `fade_seconds`, `final_fade_seconds` | 0.35, 1.0 | |
 | `fit_to_script_duration` | `true` | Escala las duraciones para que el total sea `estimated_duration_seconds` (65 s en #211). |
-| `allow_advance` | `true` | Enter / Espacio pasan a la siguiente pantalla. El GDD y los requisitos no dicen si el final se puede adelantar. |
+| `allow_advance` | `true` | Un toque de Enter o Espacio pasa a la siguiente pantalla. Mantenerlos `hold_skip_seconds` colorea toda la etiqueta y salta el resto del final. |
 | `min_seconds_before_advance` | 0.6 | Evita saltarse la noticia con una tecla que ya venía pulsada. |
+| `hold_skip_seconds` | 1.0 | El color cubre el letrero entero, no una barra interior. `0` lo desactiva. |
 | `montage_stills` | las cinco de arriba | Planos del montaje (NAR-014 deja el montaje a producción). |
 | `ticker_speed`, `reduce_motion` | 140, `false` | Movimiento. `reduce_motion` deja la cámara quieta y quita parpadeos fuertes. |
 
