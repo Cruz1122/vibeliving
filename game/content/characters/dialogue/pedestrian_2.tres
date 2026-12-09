@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
@@ -18,10 +18,20 @@ script = ExtResource("2_option")
 text = "Camina por el andén, no por la calle."
 npc_reply = "Sí. Es que el poste queda justo en el camino y uno se abre mal."
 
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a buscar Ntronix."
+npc_reply = "Dale. Si lo encuentras, me avisas. Si no, nos perdemos juntos."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "¿Necesitas ayuda?"
+npc_reply = "Sí, pero no sé con qué. Eso es lo complicado."
+
 [resource]
 script = ExtResource("1_bank")
 character_id = &"pedestrian_2"
 display_name = "Andrés Melo"
-npc_lines = PackedStringArray("Perdón, ¿esta es la calle de la rotonda o ya me pasé?", "Iba mirando el celular y casi me como un poste.", "Estoy buscando Ntronix. Creo que ya lo pasé.")
-player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+npc_lines = PackedStringArray("Perdón, ¿esta es la calle de la rotonda o ya me pasé?", "Iba mirando el celular y casi me como un poste.", "Estoy buscando Ntronix. Creo que ya lo pasé.", "Si ves un poste con cara de poste, es el que casi me gana.", "El mapa dice que estoy aquí. El mapa está mal.", "A veces apago el celular y me pierdo de verdad. Es más honesto.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
 is_provisional = true

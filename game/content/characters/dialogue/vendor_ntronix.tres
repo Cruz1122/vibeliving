@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
@@ -18,10 +18,20 @@ script = ExtResource("2_option")
 text = "Hoy no voy a comprar."
 npc_reply = "Tranquilo. El precio sigue aquí cuando te decidas. Yo también."
 
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a pensar lo del computador."
+npc_reply = "Piénsalo tranquilo. Mientras piensas, el precio sigue aquí. Como yo."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "¿Qué me recomiendas para parecer exitoso?"
+npc_reply = "Una silla buena, una planta alta y un tablero con una línea que suba. Lo demás es decorado."
+
 [resource]
 script = ExtResource("1_bank")
 character_id = &"vendor_ntronix"
 display_name = "Mateo Galindo"
-npc_lines = PackedStringArray("Bienvenido. Si cabe en un escritorio, aquí lo tenemos.", "Ese computador que estás mirando lo preguntaron hoy dos veces. Todavía queda.", "Si vas a montar la oficina, dime qué te falta y te lo junto.")
-player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+npc_lines = PackedStringArray("Bienvenido. Si cabe en un escritorio, aquí lo tenemos. Si no cabe, te vendemos un escritorio más grande.", "Ese computador que estás mirando lo preguntaron hoy dos veces. Todavía queda.", "Si vas a montar la oficina, dime qué te falta y te lo junto.", "Ese monitor no te va a hacer más productivo, pero en la foto de Crews se ve que sí.", "Si vienes por la WasteStation, te cuento un secreto: nadie la usa para descansar.", "A veces me pregunto si vendo cosas o vendo la idea de que las necesitas. Las dos pagan igual.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
 is_provisional = true

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
@@ -16,12 +16,22 @@ npc_reply = "Papas si tienes hambre. Speedmin si ya va la tarde y todavía te fa
 [sub_resource type="Resource" id="opt_2"]
 script = ExtResource("2_option")
 text = "Solo pasaba a saludar."
-npc_reply = "Salude, pero rapidito, que atrás viene gente que sí va a comprar."
+npc_reply = "Saluda, pero rapidito, que atrás viene gente que sí va a comprar."
+
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy, Rosaura. Gracias."
+npc_reply = "Cuídate. Y si vuelves con hambre, aquí sigo, más vieja pero en el mismo sitio."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "¿Y si no me alcanza?"
+npc_reply = "Entonces llevas papas. El hambre no entiende de presupuesto, pero la caja sí."
 
 [resource]
 script = ExtResource("1_bank")
 character_id = &"vendor_d2"
 display_name = "Rosaura Prieto"
-npc_lines = PackedStringArray("Qué más. ¿Qué se te ofrece?", "Si vienes de afán, dime y te despacho. Si vienes a mirar, mira rápido.", "Tienes cara de no haber almorzado. ¿Te doy algo o sigues de largo?")
-player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+npc_lines = PackedStringArray("Qué más. ¿Qué se te ofrece?", "Si vienes de afán, dime y te despacho. Si vienes a mirar, mira rápido.", "Tienes cara de no haber almorzado. ¿Te doy algo o sigues de largo?", "Qué más. ¿La de siempre o hoy te animas a variar?", "Si vienes por Speedmin, está en la segunda góndola. Si vienes por consejo, cobro aparte.", "A veces sueño con la registradora. No es un sueño bonito, pero al menos cuadra.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
 is_provisional = true
