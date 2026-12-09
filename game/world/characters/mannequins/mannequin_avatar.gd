@@ -32,6 +32,15 @@ const COVER_SLOTS := ["top", "bottom", "shoes"]
 const COVER_CELL := 0.05
 const SCALP_CLEARANCE := 0.008
 const SKIRT_HEM_MARGIN := 0.16
+## Gap left between the shirt's hem and the trousers' outer surface.
+const TOP_OVER_PANTS := 0.006
+## How far the trousers still reach up inside the shirt's hem.
+const HEM_OVERLAP := 0.05
+## Below this height garment vertices follow either the arm or the torso, not both.
+const TORSO_WEIGHT_TOP := 1.25
+## Ears of the body mesh: band below the crown (from, to) and the side of the head.
+const EAR_BAND := Vector2(0.13, 0.27)
+const EAR_SIDE := 0.118
 
 static var _coverage: Dictionary = {}
 static var _garment_colors: Dictionary = {}  # wardrobe path -> average albedo
@@ -174,6 +183,7 @@ static func wardrobe_path(sex: String, slot: String, id: int) -> String:
 
 func build(look: Dictionary) -> void:
 	var sex: String = look["sex"]
+	set_meta(&"sex", sex)
 	var model := (FEMALE if sex == "female" else MALE).instantiate() as Node3D
 	model.name = "Rig"
 	add_child(model)
@@ -182,6 +192,8 @@ func build(look: Dictionary) -> void:
 	_body_mesh = _body.mesh as ArrayMesh
 	_animation = model.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 	_skin_material.roughness = 0.8
+	# Two-sided: bent wrists and fingers showed their inside and read see-through.
+	_skin_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_body.material_override = _skin_material
 	var face := Face.apply(_body, look["face"], true)
 	if face != null:
@@ -212,7 +224,7 @@ func dress(look: Dictionary) -> void:
 				continue
 			old.free()
 			_equipped.erase(slot)
-		coverage_changed = coverage_changed or slot in COVER_SLOTS
+		coverage_changed = coverage_changed or slot in COVER_SLOTS or slot == "hair"
 		if id == 0:
 			continue
 		var path := wardrobe_path(look["sex"], slot, id)
@@ -230,6 +242,7 @@ func dress(look: Dictionary) -> void:
 		piece.skeleton = piece.get_path_to(_skeleton)
 		piece.name = "%s_%d" % [slot, id]
 		piece.set_meta(&"variant", id)
+		piece.set_meta(&"source_path", path)
 		if tint is Color:
 			var material := StandardMaterial3D.new()
 			material.albedo_color = tint
@@ -240,6 +253,11 @@ func dress(look: Dictionary) -> void:
 			if not _fitted_meshes.has(path):
 				_fitted_meshes[path] = _fit_hair(piece, look["sex"] == "female")
 			piece.mesh = _fitted_meshes[path]
+		if slot == "top" or slot == "bottom":
+			var weights_key := path + "#torso_weights"
+			if not _fitted_meshes.has(weights_key):
+				_fitted_meshes[weights_key] = _drop_arm_weights(piece, slot == "bottom")
+			piece.mesh = _fitted_meshes[weights_key]
 		if slot in COVER_SLOTS:
 			if not _coverage.has(path):
 				_coverage[path] = _covered_faces(piece, skirt)
@@ -248,8 +266,59 @@ func dress(look: Dictionary) -> void:
 			_make_double_sided(piece)
 		_equipped[slot] = piece
 		source.free()
+	_layer_top()
 	if coverage_changed:
 		_mask_body()
+
+
+## Keeps the equipped top over the trousers (a skirt or no bottom needs nothing).
+static var _layered: Dictionary = {}  # "top path|bottom path" -> ArrayMesh
+func _layer_top() -> void:
+	var top := _equipped.get("top") as MeshInstance3D
+	var bottom := _equipped.get("bottom") as MeshInstance3D
+	for piece: MeshInstance3D in [top, bottom]:
+		if piece != null and not piece.has_meta(&"source_mesh"):
+			piece.set_meta(&"source_mesh", piece.mesh)
+	if top == null or bottom == null or int(bottom.get_meta(&"variant")) >= 9:
+		if bottom != null:
+			bottom.mesh = bottom.get_meta(&"source_mesh")
+			bottom.remove_meta(&"layered_key")
+		return
+	var key := "%s|%s" % [top.get_meta(&"source_path", ""), bottom.get_meta(&"source_path", "")]
+	if top.get_meta(&"layered_key", "") == key and bottom.get_meta(&"layered_key", "") == key:
+		return
+	top.mesh = top.get_meta(&"source_mesh")
+	bottom.mesh = bottom.get_meta(&"source_mesh")
+	if not _layered.has(key):
+		_layered[key] = [_fit_top_over(top, bottom), _hide_under_top(top, bottom)]
+	top.mesh = _layered[key][0]
+	bottom.mesh = _layered[key][1]
+	top.set_meta(&"layered_key", key)
+	bottom.set_meta(&"layered_key", key)
+
+
+## The trousers' waist under the shirt. The shirt follows the chest and the
+## trousers the hips, so any bend made the waist poke through the hem. Drop the
+## trouser faces that stay above the hem (the shirt hides them anyway).
+func _hide_under_top(top: MeshInstance3D, bottom: MeshInstance3D) -> ArrayMesh:
+	var hem := (top.transform * top.mesh.get_aabb()).position.y + HEM_OVERLAP
+	var source := bottom.mesh
+	var out := ArrayMesh.new()
+	for surface in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept := PackedInt32Array()
+		for offset in range(0, indices.size(), 3):
+			var low := INF
+			for k in 3:
+				low = minf(low, (bottom.transform * vertices[indices[offset + k]]).y)
+			if low <= hem:
+				kept.append_array(PackedInt32Array([indices[offset], indices[offset + 1], indices[offset + 2]]))
+		arrays[Mesh.ARRAY_INDEX] = kept
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.surface_set_material(surface, source.surface_get_material(surface))
+	return out
 
 
 ## Re-seat the old cap on the current head and move buried vertices just above the
@@ -260,11 +329,32 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 	var center := Vector3(0, crown - 0.13, -0.008)
 	var to_body := _relative(_body, self).affine_inverse() * _relative(piece, self)
 	var to_hair := to_body.affine_inverse()
+	# Some caps float over the scalp (the side part sat ~3 cm high). Per direction
+	# from the head centre, find the innermost hair point's gap to the scalp and
+	# lower that whole column by it, so the cap rests on the head and keeps its volume.
+	var settle: Dictionary = {}
+	if not female:
+		for surface in piece.mesh.get_surface_count():
+			for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				var point := to_body * vertex
+				if point.y <= crown - 0.10:
+					continue
+				var radial := (point - center).normalized()
+				var hit := scalp.intersect_ray(center + radial, -radial)
+				if hit.is_empty():
+					continue
+				var gap := (point - (hit["position"] as Vector3)).dot(radial)
+				var key := _hair_bin(radial)
+				settle[key] = minf(settle.get(key, INF), gap)
 	return _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		if female:
 			# The female hair was fitted to the shorter head in the earlier export.
 			point.y += 0.043 * smoothstep(crown - 0.35, crown - 0.13, point.y)
+		elif point.y > crown - 0.16:
+			var gap: float = settle.get(_hair_bin((point - center).normalized()), INF)
+			if gap < INF and gap > SCALP_CLEARANCE:
+				point.y -= (gap - SCALP_CLEARANCE) * smoothstep(crown - 0.16, crown - 0.08, point.y)
 		if point.y > crown - 0.32:
 			var radial := (point - center).normalized()
 			var hit := scalp.intersect_ray(center + radial, -radial)
@@ -274,6 +364,92 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 					var clearance := (surface_point - point).dot(radial) + SCALP_CLEARANCE
 					point += radial * maxf(0.0, clearance)
 		return to_hair * point)
+
+
+## The wardrobe was skinned with the arms hanging by the hips, so the shirt's
+## hem and the trousers' sides picked up hand and forearm weights: raising the
+## arms tore the hem. Garment vertices that also follow the body drop their arm
+## weights and share them among the other bones (the sleeves keep theirs).
+func _drop_arm_weights(piece: MeshInstance3D, everywhere: bool) -> ArrayMesh:
+	var arm := PackedByteArray()
+	arm.resize(piece.skin.get_bind_count())
+	for i in piece.skin.get_bind_count():
+		var bone := String(piece.skin.get_bind_name(i))
+		if bone.is_empty():
+			bone = _skeleton.get_bone_name(piece.skin.get_bind_bone(i))
+		arm[i] = 1 if bone.begins_with("clavicle") or bone.contains("arm") or bone.begins_with("hand") else 0
+	var mesh := piece.mesh
+	var out := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		if not bones.is_empty():
+			var per := bones.size() / vertices.size()
+			for v in vertices.size():
+				var point := piece.transform * vertices[v]
+				if not everywhere and point.y > TORSO_WEIGHT_TOP:
+					continue
+				var body := 0.0
+				for k in per:
+					if arm[bones[v * per + k]] == 0:
+						body += weights[v * per + k]
+				if body < 0.001 or body > 0.999:
+					continue
+				# Below the shoulder a vertex follows only its dominant group: mixed
+				# ones stretched webs from the raised sleeve down to the waist.
+				var keep_body := everywhere or body >= 0.5
+				var total := body if keep_body else 1.0 - body
+				for k in per:
+					var i := v * per + k
+					var is_arm := arm[bones[i]] == 1
+					weights[i] = (0.0 if is_arm else weights[i] / total) if keep_body 						else (weights[i] / total if is_arm else 0.0)
+			arrays[Mesh.ARRAY_WEIGHTS] = weights
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+			mesh.surface_get_format(surface) & ~Mesh.ARRAY_FORMAT_VERTEX & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		out.surface_set_material(surface, mesh.surface_get_material(surface))
+	return out
+
+
+static func _hair_bin(radial: Vector3) -> Vector2i:
+	return Vector2i(roundi(rad_to_deg(atan2(radial.x, radial.z)) / 15.0), roundi(rad_to_deg(asin(clampf(radial.y, -1.0, 1.0))) / 15.0))
+
+
+## The shirt's lower edge overlaps the trousers' waist at almost the same
+## radius, so the two pierce each other and the hem reads torn. Push every top
+## vertex in that band out past the trousers' outer surface.
+func _fit_top_over(top: MeshInstance3D, bottom: MeshInstance3D) -> ArrayMesh:
+	var pants := TriangleMesh.new()
+	var faces := PackedVector3Array()
+	for surface in bottom.mesh.get_surface_count():
+		var arrays := bottom.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if indices.is_empty():
+			for v in vertices:
+				faces.append(bottom.transform * v)
+		else:
+			for i in indices:
+				faces.append(bottom.transform * vertices[i])
+	pants.create_from_faces(faces)
+	var waist := (bottom.transform * bottom.mesh.get_aabb()).end.y
+	return _refit_mesh(top.mesh, func(vertex: Vector3) -> Vector3:
+		var point := top.transform * vertex
+		if point.y > waist + 0.03:
+			return vertex
+		var flat := Vector3(point.x, 0.0, point.z)
+		if flat.length() < 0.01:
+			return vertex
+		var out := flat.normalized()
+		var hit := pants.intersect_ray(Vector3(0.0, point.y, 0.0) + out * 1.0, -out)
+		if hit.is_empty():
+			return vertex
+		var shell := Vector3((hit["position"] as Vector3).x, 0.0, (hit["position"] as Vector3).z).length() + TOP_OVER_PANTS
+		if flat.length() >= shell:
+			return vertex
+		var lifted := Vector3(out.x * shell, point.y, out.z * shell)
+		return top.transform.affine_inverse() * lifted)
 
 
 static func _refit_mesh(mesh: Mesh, fit: Callable) -> ArrayMesh:
@@ -374,10 +550,22 @@ func _mask_body() -> void:
 	for slot: String in COVER_SLOTS:
 		if _equipped.has(slot):
 			masks.append(_equipped[slot].get_meta(&"covered_faces"))
-	if masks.is_empty():
+	var tuck_ears: bool = _equipped.has("hair") and _is_female()
+	if masks.is_empty() and not tuck_ears:
 		_body.mesh = _body_mesh
 		return
 	var arrays := _body_mesh.surface_get_arrays(0)
+	if tuck_ears:
+		# Long female hair falls over the ears; the ears of the body mesh stuck
+		# out through it. Press them flat against the side of the head.
+		var crown := _body_mesh.get_aabb().end.y
+		var ear_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for index in ear_vertices.size():
+			var point := ear_vertices[index]
+			if point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x and absf(point.x) > EAR_SIDE:
+				point.x = signf(point.x) * (EAR_SIDE + (absf(point.x) - EAR_SIDE) * 0.12)
+				ear_vertices[index] = point
+		arrays[Mesh.ARRAY_VERTEX] = ear_vertices
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var visible_indices := PackedInt32Array()
 	for offset in range(0, indices.size(), 3):
@@ -404,6 +592,10 @@ func _mask_body() -> void:
 	var visible_mesh := ArrayMesh.new()
 	visible_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_body.mesh = visible_mesh
+
+
+func _is_female() -> bool:
+	return get_meta(&"sex", "") == "female"
 
 
 func play_loop(clip: StringName, speed := 1.0) -> void:
