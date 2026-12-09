@@ -14,6 +14,8 @@ const VITAL_NAMES: PackedStringArray = ["full", "dopamine", "sleep", "stress", "
 ## >= 0.90) and the new one (sleep and stress >= 0.90); 0.50 passes neither.
 const PSYCHOSIS_ON_LEVEL := 0.95
 const PSYCHOSIS_OFF_LEVEL := 0.5
+const AGENDA_OPEN_HOUR := 9
+const MEETING_SLEEP_HOUR := 22
 const TELEPORT_NAMES: PackedStringArray = [
 	"home", "street", "d2", "ntronix", "startup", "startup_in", "enterprise", "enterprise_in",
 ]
@@ -113,6 +115,23 @@ func _register_commands() -> void:
 		"time", "time <HH>",
 		"Avanza el reloj del día actual hasta la hora HH:00 (8..23 o 0..4).",
 		_cmd_time, PackedStringArray(["set_hour"]), "tiempo",
+	)
+	reg.register(
+		"meeting", "meeting",
+		"Deja la reunión de mañana en Crews. Duerme, espera a las 09:00 y pulsa Atender.",
+		_cmd_meeting, PackedStringArray(["reunion"]), "tiempo",
+	)
+	reg.register(
+		"visit", "visit [now] [casa|startup|enterprise]",
+		"Cita al cliente para las 09:00. Sale antes y camina desde la calle para llegar a esa hora. Hace falta mesa y una silla por persona.",
+		_cmd_visit, PackedStringArray(["cliente"]), "tiempo",
+		_complete_visit,
+	)
+	reg.register(
+		"furnish", "furnish [startup|enterprise|all]",
+		"Coloca una mesa de reuniones y dos sillas en la oficina. Sin argumento, en Startup y Enterprise. No toca la casa.",
+		_cmd_furnish, PackedStringArray(["muebles"]), "tiempo",
+		_complete_furnish,
 	)
 
 	# --- Empresa ---
@@ -461,6 +480,139 @@ func _cmd_time(args: PackedStringArray) -> Dictionary:
 	return DebugCommandRegistry.ok("Hora actual: Día %d %02d:%02d" % [
 		_flow.session.clock.get_day(), _flow.session.clock.get_hour(), _flow.session.clock.get_minute(),
 	])
+
+
+func _complete_visit(_args: PackedStringArray) -> PackedStringArray:
+	return PackedStringArray(["now", "ya", "casa", "home", "startup", "enterprise"])
+
+
+func _cmd_visit(args: PackedStringArray) -> Dictionary:
+	var immediate := false
+	var place := &""
+	for token: String in args:
+		var word := token.to_lower()
+		if word == "now" or word == "ya":
+			immediate = true
+		elif word == "casa" or word == "home":
+			place = &"home"
+		elif word == "startup":
+			place = &"startup"
+		elif word == "enterprise":
+			place = &"enterprise"
+		else:
+			return DebugCommandRegistry.err("Uso: visit [now] [casa|startup|enterprise]")
+	var result: Dictionary = _flow.prepare_client_visit(immediate, place)
+	if bool(result["ok"]):
+		return DebugCommandRegistry.ok(String(result["output"]))
+	return DebugCommandRegistry.err(String(result["output"]))
+
+
+func _complete_furnish(_args: PackedStringArray) -> PackedStringArray:
+	return PackedStringArray(["startup", "enterprise", "all", "todos"])
+
+
+func _cmd_furnish(args: PackedStringArray) -> Dictionary:
+	var places: Array[StringName] = []
+	if args.is_empty() or args[0].to_lower() == "all" or args[0].to_lower() == "todos":
+		places = [&"startup", &"enterprise"]
+	else:
+		for token: String in args:
+			var word := token.to_lower()
+			if word == "casa" or word == "home":
+				return DebugCommandRegistry.err("La casa no recibe la mesa de reuniones. Usa startup o enterprise.")
+			elif word == "startup":
+				places.append(&"startup")
+			elif word == "enterprise":
+				places.append(&"enterprise")
+			else:
+				return DebugCommandRegistry.err("Uso: furnish [startup|enterprise|all]")
+	var result: Dictionary = _flow.furnish_meetings(places)
+	if bool(result["ok"]):
+		return DebugCommandRegistry.ok(String(result["output"]))
+	return DebugCommandRegistry.err(String(result["output"]))
+
+
+func _cmd_meeting(_args: PackedStringArray) -> Dictionary:
+	if not is_instance_valid(_flow._world):
+		return DebugCommandRegistry.err("Entra al mundo primero (o ejecuta 'play').")
+	if _flow._view == _flow.View.MEETING or _flow._view == _flow.View.CINEMATIC:
+		return DebugCommandRegistry.err("Ya hay una reunión o una cinemática en curso.")
+	if _flow.progression.get_stage() == CompanyProgression.STAGE_FREELANCER:
+		var promoted := _cmd_stage(PackedStringArray(["startup"]))
+		if not bool(promoted["ok"]):
+			return promoted
+	if not _park_before_sleep():
+		return DebugCommandRegistry.err("No se pudo dejar el reloj a las %02d:00." % MEETING_SLEEP_HOUR)
+	var stage: StringName = _flow.progression.get_stage()
+	var day: int = int(_flow.session.clock.get_day())
+	var closed: bool = _flow.daily_meetings.from_save({
+		"stage": stage,
+		"generated_day": day,
+		"expired_day": day,
+		"meetings": [],
+	})
+	if not closed:
+		return DebugCommandRegistry.err("No se pudo cerrar la agenda de hoy.")
+	_flow._sync_daily_meetings()
+	var contracted := _ensure_active_contract()
+	if not bool(contracted["ok"]):
+		return contracted
+	var active: Array[StringName] = _flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
+	var meeting_day: int = int(_flow.session.clock.get_day()) + 1
+	_flow.daily_meetings.schedule_for_day(meeting_day)
+	if _flow.daily_meetings.get_pending_meetings().is_empty():
+		return DebugCommandRegistry.err("No se pudo anotar la reunión de mañana en la agenda.")
+	_cmd_tp(PackedStringArray(["home"]))
+	_flow._refresh_clock()
+	return DebugCommandRegistry.ok(
+		"Reunión de '%s' ya está en Crews, para mañana a las %02d:00. Duerme, espera a las %02d:00 y pulsa Atender." % [
+			active[0], AGENDA_OPEN_HOUR, AGENDA_OPEN_HOUR,
+		]
+	)
+
+
+## Puts the clock at the evening hour without walking through 09:00, so today
+## does not publish and expire a meeting the player has not seen.
+func _park_before_sleep() -> bool:
+	var awake := MEETING_SLEEP_HOUR - GameClock.WAKE_HOUR
+	var elapsed := float(awake) * GameClock.REAL_SECONDS_PER_GAME_HOUR
+	var parked: bool = _flow.session.clock.from_save({
+		GameClock.SAVE_KEY_DAY: int(_flow.session.clock.get_day()),
+		GameClock.SAVE_KEY_ELAPSED: elapsed,
+	})
+	if parked:
+		_flow._refresh_clock()
+	return parked
+
+
+func _ensure_active_contract() -> Dictionary:
+	var active: Array[StringName] = _flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
+	if not active.is_empty():
+		return DebugCommandRegistry.ok("")
+	var offers: Array[StringName] = _flow.contracts.get_ids_with_status(ContractsState.STATUS_OFFER)
+	if offers.is_empty():
+		var offered := _cmd_offer(PackedStringArray())
+		if not bool(offered["ok"]):
+			return offered
+		offers = _flow.contracts.get_ids_with_status(ContractsState.STATUS_OFFER)
+	if offers.is_empty():
+		return DebugCommandRegistry.err("No hay un proyecto activo ni una oferta para agendar la reunión.")
+	if not _accept_offer_quietly(offers[0]):
+		return DebugCommandRegistry.err("No se pudo aceptar '%s' para agendar la reunión." % offers[0])
+	return DebugCommandRegistry.ok("")
+
+
+## Accepts without the acquisition meeting. That signal starts the first
+## negotiation; this command has to reach the 09:00 agenda instead.
+func _accept_offer_quietly(contract_id: StringName) -> bool:
+	var handler := Callable(_flow, &"_on_meeting_requested")
+	var linked: bool = _flow.contracts.meeting_requested.is_connected(handler)
+	if linked:
+		_flow.contracts.meeting_requested.disconnect(handler)
+	var accepted: bool = _flow.contracts.accept(contract_id, _flow.session.clock.get_day())
+	if linked:
+		_flow.contracts.meeting_requested.connect(handler)
+	return accepted
 
 
 # --- Empresa handlers ---

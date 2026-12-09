@@ -957,9 +957,9 @@ func show_daily_meeting(meeting_id: StringName, project_id: StringName, due_labe
 	_warn_unknown_meeting_state("show_daily_meeting", meeting_id, state)
 	_meetings[meeting_id] = {"project_id": project_id, "due": due_label, "state": state, "pending": &""}
 	_sync_team()
-	if is_new and state == &"pending" and _banner != null and not _muted and _current_app != team_app and is_visible_in_tree():
+	if is_new and state == &"pending" and _banner != null and not _muted and _current_app != &"crews" and is_visible_in_tree():
 		var meeting: Dictionary = get_daily_meetings()[_meeting_order.find(meeting_id)]
-		_show_banner(team_app, "Reunión diaria · %s" % meeting["project_label"], "Vence a las %s" % meeting["due"])
+		_show_banner(&"crews", "Reunión diaria · %s" % meeting["project_label"], "Vence a las %s" % meeting["due"])
 		_banner_opens_meetings = true
 
 
@@ -984,10 +984,10 @@ func remove_daily_meeting(meeting_id: StringName) -> void:
 	_sync_team()
 
 
-## Opens the daily meetings in the app that hosts the team view ([member team_app]).
+## Opens the daily meetings in Crews. The team view can live in another app.
 func open_meetings() -> void:
-	open_app(team_app)
-	if _current_app == team_app and _app_node.has_method(&"open_meetings"):
+	open_app(&"crews")
+	if _current_app == &"crews" and _app_node.has_method(&"open_meetings"):
 		_app_node.call(&"open_meetings")
 
 
@@ -1648,7 +1648,7 @@ func _sync_contracts() -> void:
 func _sync_team() -> void:
 	if _app_node != null and _current_app == team_app and _app_node.has_method(&"set_team"):
 		_app_node.call(&"set_team", get_team())
-	if _app_node != null and _current_app == team_app and _app_node.has_method(&"set_meetings"):
+	if _app_node != null and _current_app == &"crews" and _app_node.has_method(&"set_meetings"):
 		_app_node.call(&"set_meetings", {
 			"meetings": get_daily_meetings(), "can_delegate": can_delegate_meetings(),
 			"delegate_hint": _stage == &"enterprise" and not can_delegate_meetings(),

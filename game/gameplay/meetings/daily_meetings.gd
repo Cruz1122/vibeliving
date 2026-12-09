@@ -141,7 +141,7 @@ func advance_hour(day: int, hour: int) -> void:
 		return
 	if hour >= int(_config["open_hour"]) and _generated_day != day:
 		if _generated_day > 0:
-			expire_pending()
+			expire_before(day)
 		_meetings.clear()
 		_order.clear()
 		_generated_day = day
@@ -197,6 +197,36 @@ func skip(meeting_id: StringName) -> bool:
 	return true
 
 
+## Publishes the active projects for [param day] without consuming that day's
+## 09:00 reading. A meeting of a later day stays pending through the sleep that
+## begins it. Already listed projects are left as they are.
+func schedule_for_day(day: int) -> void:
+	if not _is_configured or day < FIRST_DAY:
+		push_warning("%s: cannot schedule day %d" % [WARNING_PREFIX, day])
+		return
+	if _stage != STAGE_STARTUP and _stage != STAGE_ENTERPRISE:
+		return
+	var listed: Dictionary[StringName, bool] = {}
+	for meeting: DailyMeeting in get_meetings():
+		if meeting.get_day() == day:
+			listed[meeting.get_project_id()] = true
+	var added := false
+	for project_id: StringName in _contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE):
+		if listed.has(project_id):
+			continue
+		var meeting_id := StringName("daily_%d_%s" % [day, project_id])
+		if _meetings.has(meeting_id):
+			continue
+		var meeting := DailyMeeting.new(
+			meeting_id, project_id, _contracts.get_client_id(project_id), day
+		)
+		_meetings[meeting_id] = meeting
+		_order.append(meeting_id)
+		added = true
+	if added:
+		meetings_generated.emit(day, get_pending_meetings())
+
+
 ## Expires every pending meeting once, applying the skip consequences. Returns
 ## how many meetings expired.
 func expire_pending() -> int:
@@ -204,6 +234,20 @@ func expire_pending() -> int:
 	for meeting_id: StringName in _order:
 		var meeting: DailyMeeting = _meetings[meeting_id]
 		if meeting.get_state() != STATE_PENDING:
+			continue
+		_apply_absence(meeting)
+		_set_state(meeting, STATE_EXPIRED)
+		expired += 1
+	return expired
+
+
+## Expires pending meetings from before [param day]. A meeting of [param day]
+## stays pending, so the sleep that starts that morning does not charge it.
+func expire_before(day: int) -> int:
+	var expired := 0
+	for meeting_id: StringName in _order:
+		var meeting: DailyMeeting = _meetings[meeting_id]
+		if meeting.get_state() != STATE_PENDING or meeting.get_day() >= day:
 			continue
 		_apply_absence(meeting)
 		_set_state(meeting, STATE_EXPIRED)
@@ -296,9 +340,11 @@ func from_save(data: Dictionary) -> bool:
 		var state: StringName = record["state"]
 		if meeting_id == EMPTY_ID or record["project_id"] == EMPTY_ID or meetings.has(meeting_id):
 			return _reject_save("meeting '%s' has no id, no project or a repeated id" % meeting_id)
-		if record["day"] != generated_day or not SAVE_STATES.has(state):
+		var meeting_day: int = int(record["day"])
+		var scheduled_ahead: bool = meeting_day == generated_day + 1
+		if (meeting_day != generated_day and not scheduled_ahead) or not SAVE_STATES.has(state):
 			return _reject_save("meeting '%s' has another day or an unknown state" % meeting_id)
-		if state == STATE_PENDING and expired_day == generated_day:
+		if state == STATE_PENDING and meeting_day == generated_day and expired_day == generated_day:
 			return _reject_save("meeting '%s' is pending after its due hour" % meeting_id)
 		var meeting: DailyMeeting = DailyMeeting.new(
 			meeting_id, record["project_id"], record["client_id"], record["day"]
