@@ -2300,7 +2300,21 @@ func _on_client_reached_door() -> void:
 
 
 func _on_client_sat() -> void:
+	_set_meeting_table_ray(true)
 	_flash_prompt("%s se sentó en %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
+
+
+func _set_meeting_table_ray(ignored: bool) -> void:
+	if not is_instance_valid(_player):
+		return
+	for unit: int in _placed_furniture:
+		if _inventory.item_product(unit) != &"mesa_reuniones":
+			continue
+		var table: Node3D = _placed_furniture[unit]
+		if not is_instance_valid(table):
+			continue
+		for body: StaticBody3D in table.find_children("*", "StaticBody3D", true, false):
+			_player.ignore_interaction(body, ignored)
 
 
 func _on_client_route_blocked() -> void:
@@ -2316,6 +2330,7 @@ func _on_client_route_blocked() -> void:
 
 
 func _send_client_away() -> void:
+	_set_meeting_table_ray(false)
 	if not is_instance_valid(_world):
 		return
 	var visitor := _world.get_node_or_null(^"ClientVisitor") as Node3D
@@ -4405,6 +4420,9 @@ func _refresh_clock() -> void:
 
 func _try_start_meeting(unit: int) -> void:
 	if unit == 0 or _view != View.WORLD or not _placed_furniture.has(unit):
+		return
+	var seated_client := _world.get_node_or_null(^"ClientVisitor") if is_instance_valid(_world) else null
+	if seated_client != null and bool(seated_client.call(&"is_seated")):
 		return
 	var product := _inventory.item_product(unit)
 	if product != &"mesa_reuniones" and product != &"escritorio":
