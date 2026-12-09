@@ -1,11 +1,11 @@
 extends Control
 ## Inventory screen in the style of Minecraft / Roblox (request of the user, 7/12): a grid
 ## of chunky square slots with each owned item turning as a small 3D model, a details
-## pane, a hotbar that mirrors the five HUD quick access slots, and the actions
+## pane, a hotbar that mirrors the four HUD quick access slots, and the actions
 ## "Colocar en el mundo" / "Guardar en inventario". It only shows what it receives and
 ## emits intents; R1 owns the inventory, the hotbar and the placing.
 ## Keys (team, 12/12), each shown as a keycap (theme/scripts/key_cap.gd): right click
-## "Colocar en el mundo", G "Guardar en inventario", Tab or Esc "Cerrar", 1-5 assign the
+## "Colocar en el mundo", G "Guardar en inventario", Tab or Esc "Cerrar", 1-4 assign the
 ## selected item to a hotbar slot. The hotbar has the exact format of the HUD quick
 ## access (figure by distance to the slot holding the selected item, item tint, slow turn).
 ## Public API: docs/contracts/presentation_inventory.md.
@@ -26,6 +26,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
+const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const ItemPreview = preload("res://game/presentation/inventory/scripts/item_preview.gd")
 const InventorySlot = preload("res://game/presentation/inventory/scripts/inventory_slot.gd")
 const HotbarSlot = preload("res://game/presentation/inventory/scripts/inventory_hotbar_slot.gd")
@@ -34,8 +35,8 @@ const GlassButton = preload("res://game/presentation/inventory/scripts/inventory
 const ItemTint = preload("res://game/presentation/hud/scripts/hud_item_tint.gd")
 
 ## Default hotbar length; set_hotbar_size changes it before the screen enters the tree.
-const HOTBAR_SIZE: int = 5
-const QUICK_ACTIONS: Array[StringName] = [&"quick_1", &"quick_2", &"quick_3", &"quick_4", &"quick_5"]
+const HOTBAR_SIZE: int = 4
+const QUICK_ACTIONS: Array[StringName] = [&"quick_1", &"quick_2", &"quick_3", &"quick_4"]
 const COLUMNS: int = 6
 ## Rows always shown; more items add rows and the grid scrolls.
 const MIN_ROWS: int = 4
@@ -586,7 +587,7 @@ func _refresh_details() -> void:
 	if item.id != _shown_id:
 		_shown_id = item.id
 		_pop_details()
-	_big_preview.set_model(item.model)
+	_big_preview.set_model(item.model, item.get("icon_kind", -1) == HudIcon.Kind.PAPAS)
 	_big_preview.reduce_motion = _reduce_motion
 	_big_shape.tint = ItemTint.resolve(item.get("color", Color(0, 0, 0, 0)), item.model, item.get("icon_kind", -1))
 	_detail_name.text = item.display_name

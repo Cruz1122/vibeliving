@@ -49,19 +49,19 @@ const ALPARGATA := Color(0.82, 0.76, 0.64)
 ## Outfits on R3's modular rig (see CAST in ending_stage.gd).
 const TALE_CAST := {
 	"tale_newcomer": {"sex": "male", "top": 3, "bottom": 8, "hair": 1, "glasses": 0, "shoes": 2, "skin": 2},
-	"tale_owner": {"sex": "male", "top": 6, "bottom": 6, "hair": 2, "glasses": 0, "shoes": 2, "skin": 1},
+	"tale_owner": {"sex": "male", "top": 6, "bottom": 6, "hair": 1, "glasses": 0, "shoes": 2, "skin": 1},
 	"tale_indio": {"sex": "male", "top": 1, "bottom": 3, "hair": 1, "glasses": 0, "shoes": 0, "skin": 4,
 		"hair_color": Color(0.04, 0.035, 0.035), "top_color": Color(0.86, 0.82, 0.7), "bottom_color": Color(0.74, 0.68, 0.55)},
-	"tale_ferryman": {"sex": "male", "top": 5, "bottom": 4, "hair": 3, "glasses": 0, "shoes": 1, "skin": 5,
+	"tale_ferryman": {"sex": "male", "top": 5, "bottom": 4, "hair": 1, "glasses": 0, "shoes": 1, "skin": 5,
 		"shoes_color": ALPARGATA},
-	"tale_count": {"sex": "male", "top": 7, "bottom": 7, "hair": 2, "glasses": 0, "shoes": 2, "skin": 1,
+	"tale_count": {"sex": "male", "top": 7, "bottom": 7, "hair": 1, "glasses": 0, "shoes": 2, "skin": 1,
 		"hair_color": Color(0.62, 0.6, 0.58)},
 	"tale_lady": {"sex": "female", "top": 2, "bottom": 10, "hair": 2, "glasses": 0, "shoes": 2, "skin": 1},
 	"tale_child": {"sex": "male", "top": 1, "bottom": 3, "hair": 1, "glasses": 0, "shoes": 2, "skin": 1,
 		"top_color": Color(0.92, 0.92, 0.94), "bottom_color": Color(0.25, 0.3, 0.45)},
 	"tale_girl": {"sex": "female", "top": 1, "bottom": 9, "hair": 1, "glasses": 0, "shoes": 2, "skin": 1,
 		"top_color": Color(0.95, 0.8, 0.85)},
-	"tale_sawyer": {"sex": "male", "top": 5, "bottom": 4, "hair": 3, "glasses": 0, "shoes": 2, "skin": 3},
+	"tale_sawyer": {"sex": "male", "top": 5, "bottom": 4, "hair": 1, "glasses": 0, "shoes": 2, "skin": 3},
 	"tale_peon": {"sex": "male", "top": 1, "bottom": 8, "hair": 1, "glasses": 0, "shoes": 1, "skin": 4,
 		"shoes_color": ALPARGATA,
 		"top_color": Color(0.82, 0.78, 0.66)},
@@ -219,34 +219,28 @@ func _stool(at: Vector3, k: float = 1.0) -> void:
 			_box(Vector3(0.04, 0.42, 0.04) * k, at + Vector3(x, 0.21, z) * k, WOOD_DARK.darkened(0.2))
 
 
-## [node, base]: a node that follows bone `bone` of the actor (rig or primitives)
-## and the point of that bone in the node's space.
+## [node, base]: a node that follows bone `bone` of the actor and the point of
+## that bone in the node's space (the hidden root of a missing actor).
 func _mount(a: Dictionary, bone: String) -> Array:
-	if a.get("rig", false):
-		var skeleton: Skeleton3D = a["skeleton"]
-		return [_bone_mount(a, bone), skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin]
-	match bone:
-		"head":
-			return [a["head"], Vector3(0, 0.0, 0)]
-		"chest":
-			return [a["chest"], Vector3(0, 0.45, 0)]
-		"hand.L":
-			return [a["hand_l"], Vector3(0, 0.05, 0)]
-	return [a["hand_r"], Vector3(0, 0.05, 0)]
+	if not a.get("rig", false):
+		return [a["root"], Vector3.ZERO]
+	var skeleton: Skeleton3D = a["skeleton"]
+	return [_bone_mount(a, bone), skeleton.get_bone_global_rest(skeleton.find_bone(bone)).origin]
 
 
-## Offset from the head bone to the crown, per kind of actor.
-func _crown(a: Dictionary) -> float:
-	return 0.31 if a.get("rig", false) else 0.3
+## Offset from the head bone to the crown.
+func _crown(_a: Dictionary) -> float:
+	return 0.31
 
 
 func _hat(a: Dictionary, color: Color, band: Color) -> void:
 	var m := _mount(a, "head")
 	var at: Node3D = m[0]
-	var base: Vector3 = m[1] + Vector3(0, _crown(a) - 0.06, 0)
+	# Low on the head with a crown wide enough to hold the (short) hair inside it.
+	var base: Vector3 = m[1] + Vector3(0, _crown(a) - 0.075, -0.005)
 	_cyl(0.25, 0.25, 0.02, base, color, 14, Vector3.ZERO, at)
-	_cyl(0.11, 0.13, 0.12, base + Vector3(0, 0.065, 0), color, 12, Vector3.ZERO, at)
-	_cyl(0.135, 0.135, 0.028, base + Vector3(0, 0.025, 0), band, 12, Vector3.ZERO, at)
+	_cyl(0.125, 0.145, 0.13, base + Vector3(0, 0.07, 0), color, 12, Vector3.ZERO, at)
+	_cyl(0.15, 0.15, 0.03, base + Vector3(0, 0.026, 0), band, 12, Vector3.ZERO, at)
 
 
 ## A prop in the right hand, along the hanging arm (rest pose: pointing down).
@@ -283,7 +277,7 @@ func _in_hand(a: Dictionary, kind: StringName, side: String = "R") -> Node3D:
 func _cigar(a: Dictionary) -> Node3D:
 	var m := _mount(a, "head")
 	var at: Node3D = m[0]
-	var mouth: Vector3 = m[1] + Vector3(-0.025, CIGAR_MOUTH_Y if a.get("rig", false) else 0.0, CIGAR_MOUTH_Z)
+	var mouth: Vector3 = m[1] + Vector3(-0.025, CIGAR_MOUTH_Y, CIGAR_MOUTH_Z)
 	var cigar := _node(at, mouth, Vector3(10, -6, 0))
 	cigar.name = "Cigar"
 	_cyl(0.014, 0.014, CIGAR_LENGTH, Vector3(0, 0, CIGAR_LENGTH * 0.5), CIGAR, 6, Vector3(90, 0, 0), cigar)
@@ -297,7 +291,11 @@ func _cigar(a: Dictionary) -> Node3D:
 ## A small mark on the face (the black eye, the broken nose), hidden until shown.
 func _face_mark(a: Dictionary, offset: Vector3, color: Color, radius: float) -> Node3D:
 	var m := _mount(a, "head")
-	var mark := _ball(radius, (m[1] as Vector3) + offset, color, Vector3(1, 0.8, 0.5), m[0])
+	var spot := (m[1] as Vector3) + offset
+	if a.get("rig", false):
+		# On the skin, not inside the head (both marks were hidden in it).
+		spot.z = _front_at(a, spot.x, spot.y).z + radius * 0.2
+	var mark := _ball(radius, spot, color, Vector3(1, 0.8, 0.35), m[0])
 	mark.visible = false
 	return mark
 
@@ -419,9 +417,9 @@ func _rock(at: Vector3, size: Vector3) -> MeshInstance3D:
 ## rafters, no tiles yet.
 func _house(at: Vector3, width: float, depth: float, porch: float, night: bool, built: bool = true) -> void:
 	var front := depth * 0.5
-	_box(Vector3(width, HOUSE_PLINTH, depth), at + Vector3(0, HOUSE_PLINTH * 0.5, 0), Color(0.62, 0.42, 0.3))
-	# The wall sits on the foundation instead of overlapping it: flush side faces
-	# at the same x/z used to z-fight along the bottom 0.35 m.
+	# The plinth stands 3 cm proud of the walls, and the wall sits on it.
+	# Shared faces along the bottom used to flicker in stripes.
+	_box(Vector3(width + 0.06, HOUSE_PLINTH, depth + 0.06), at + Vector3(0, HOUSE_PLINTH * 0.5, 0), Color(0.62, 0.42, 0.3))
 	var wall_height := HOUSE_WALL - HOUSE_PLINTH
 	var wall_y := HOUSE_PLINTH + wall_height * 0.5
 	if built:
@@ -462,7 +460,8 @@ func _house(at: Vector3, width: float, depth: float, porch: float, night: bool, 
 					WOOD, Vector3(tilt * sgn, 0, 0))
 	# Porch floor and its steps (solid blocks from the ground, even rises).
 	if porch > 0.0:
-		_box(Vector3(width, porch, 2.4), at + Vector3(0, porch * 0.5, front + 1.2), Color(0.6, 0.38, 0.26))
+		# Its back edge tucked into the wall, so no face lies on the wall's.
+		_box(Vector3(width - 0.02, porch, 2.46), at + Vector3(0, porch * 0.5, front + 1.17), Color(0.6, 0.38, 0.26))
 		for i in 3:
 			var top := porch * (3 - i) / 4.0
 			_box(Vector3(0.9, top, 0.3), at + Vector3(0, top * 0.5, front + 2.4 + 0.15 + 0.3 * i), Color(0.55, 0.36, 0.25))
@@ -839,8 +838,10 @@ func _build_aserradero() -> void:
 	_box(Vector3(0.01, 2.6, 0.22), Vector3(0, 2.75, 0), BLADE, Vector3.ZERO, saw)
 	for i in 10:
 		_box(Vector3(0.011, 0.06, 0.06), Vector3(0, 1.6 + i * 0.25, 0.12), BLADE.darkened(0.2), Vector3(45, 0, 0), saw)
-	_box(Vector3(0.05, 0.05, 0.5), Vector3(0, 4.1, -0.2), WOOD_DARK, Vector3.ZERO, saw)
-	_box(Vector3(0.05, 0.05, 0.5), Vector3(0, 1.45, 0.25), WOOD_DARK, Vector3.ZERO, saw)
+	# Cross handles (tillers) at both ends of the blade, as on a real pit saw: they
+	# run across, so the lower one no longer goes through the man below.
+	_box(Vector3(0.46, 0.05, 0.05), Vector3(0, 4.1, 0), WOOD_DARK, Vector3.ZERO, saw)
+	_box(Vector3(0.46, 0.05, 0.05), Vector3(0, 1.45, 0), WOOD_DARK, Vector3.ZERO, saw)
 	_d["saw"] = saw
 	# The sawdust: a falling stream of small boxes and a growing pile (no particles).
 	var dust: Array[Node3D] = []
@@ -938,7 +939,7 @@ func _stage_saw_pit(d: Dictionary) -> void:
 			_put(sawyer, Vector3(0.7, 0, SAW_PIT_FRONT_Z), -62.0, &"updown")
 			_put(simon, Vector3(-0.7, 0, SAW_PIT_FRONT_Z), 62.0, &"scratch")
 		1:
-			_put(sawyer, Vector3(0.5, SCAFFOLD_TOP, -0.62), 0.0, &"pit_top")
+			_put(sawyer, Vector3(0.5, SCAFFOLD_TOP, -0.45), 0.0, &"pit_top")
 			_put(simon, Vector3(0.5, 0, 0.62), 180.0, &"flail")
 		_:
 			_put(sawyer, Vector3(0.6, 0, SAW_PIT_FRONT_Z + 0.4), -100.0, &"nod")
@@ -1058,7 +1059,7 @@ func _animate_saw_pit(d: Dictionary, p: float) -> void:
 	var fall := smoothstep(FALL.x, FALL.y, tt)
 	var lying := tt >= FALL.y
 	# The partner: from the plank on top, over the log, down onto the ground.
-	var top := Vector3(0.5, SCAFFOLD_TOP, -0.62)
+	var top := Vector3(0.5, SCAFFOLD_TOP, -0.45)
 	var land := Vector3(0.95, 0.14, 1.15)
 	var at := top.lerp(land, fall)
 	at.y = lerpf(top.y, land.y, fall * fall) + 0.5 * sin(fall * PI) * (1.0 - fall)

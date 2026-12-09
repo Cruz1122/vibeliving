@@ -321,8 +321,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 25, [#154](https://github.com/Cruz1122/vibeliving/issues/154)
 - Question: When does El Aserrador unlock?
-- Resolution: S04 starts at the first client meeting after the player slept on the previous game day. Finishing S04 unlocks El Aserrador and starts negotiation in that meeting.
-- Reason: Sleep satisfies the prerequisite. The first client meeting determines when S04 plays.
+- Resolution: The player's acceptance schedules the acquisition for a later day at 09:00 and leaves the contract in negotiation. The sleep that enters that day plays S04 once. Finishing S04 unlocks El Aserrador and does not start the minigame. At 09:00 the client walks in. The player starts the meeting at the desk in Freelancer, or at the meeting table in Startup and Enterprise, when two chairs face each other.
+- Reason: The cinematic is the dream before the first meeting. The meeting itself is the minijuego, played at the furniture after the client has arrived.
 - Affects: ASE-001, NAR-007, NAR-008
 
 ### OQ-22 Hint letter

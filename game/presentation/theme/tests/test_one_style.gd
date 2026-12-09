@@ -29,7 +29,7 @@ const SCENES: Array[String] = [
 	"res://game/presentation/sawing/sawing_playground.tscn",
 	"res://game/presentation/sawing/sawing_strip_playground.tscn",
 	"res://game/presentation/cinematics/cinematics_playground.tscn",
-	"res://game/presentation/tutorial/tutorial_playground.tscn",
+	"res://game/presentation/missions/mission_tracker.tscn",
 	"res://game/presentation/audio/audio_playground.tscn",
 ]
 const PHONE_PLAYGROUND := "res://game/presentation/phone/phone_playground.tscn"
@@ -86,8 +86,8 @@ func _check_phone() -> void:
 	playground.free()
 
 
-func _open(path: String) -> Control:
-	var scene: Control = (load(path) as PackedScene).instantiate()
+func _open(path: String) -> Node:
+	var scene: Node = (load(path) as PackedScene).instantiate()
 	root.add_child(scene)
 	return scene
 

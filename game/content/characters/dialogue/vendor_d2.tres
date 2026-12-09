@@ -1,27 +1,81 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
 
+[sub_resource type="Resource" id="opt_0_follow_0_follow_0"]
+script = ExtResource("2_option")
+text = "¿Y si no me alcanza?"
+npc_reply = "No se completa la compra y las papas se quedan en la góndola."
+
+[sub_resource type="Resource" id="opt_0_follow_0_follow_1"]
+script = ExtResource("2_option")
+text = "Gracias, voy a mirar."
+npc_reply = "Dale. Mira el precio en la etiqueta."
+
+[sub_resource type="Resource" id="opt_0_follow_0"]
+script = ExtResource("2_option")
+text = "¿Cómo se paga?"
+npc_reply = "Acércate a la bolsa y pulsa E. La caja confirma el precio y tu saldo."
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_0_follow_0_follow_0"), SubResource("opt_0_follow_0_follow_1")])
+
+[sub_resource type="Resource" id="opt_0_follow_1"]
+script = ExtResource("2_option")
+text = "¿Dónde veo el precio?"
+npc_reply = "Está en la etiqueta de la góndola. El aviso rojo te dice cuánto falta."
+
 [sub_resource type="Resource" id="opt_0"]
 script = ExtResource("2_option")
 text = "Unas papas, porfa."
-npc_reply = "Listo. Si más tarde quieres un Speedmin, me avisas. Una cosa no reemplaza la otra."
+npc_reply = "Las papas están en la góndola roja. Acércate a la bolsa y pulsa E; solo te las llevas si te alcanza."
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_0_follow_0"), SubResource("opt_0_follow_1")])
+
+[sub_resource type="Resource" id="opt_1_follow_0"]
+script = ExtResource("2_option")
+text = "¿Dónde están las papas?"
+npc_reply = "En la góndola roja. Acércate a la bolsa y pulsa E si te alcanza."
+
+[sub_resource type="Resource" id="opt_1_follow_1"]
+script = ExtResource("2_option")
+text = "¿Y cuánto cuesta el Speedmin?"
+npc_reply = "Mira la etiqueta de la segunda góndola; yo no sé cuánto saldo tienes."
 
 [sub_resource type="Resource" id="opt_1"]
 script = ExtResource("2_option")
 text = "¿Qué me recomienda para aguantar el día?"
 npc_reply = "Papas si tienes hambre. Speedmin si ya va la tarde y todavía te falta turno. Ninguno te hace el trabajo."
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_1_follow_0"), SubResource("opt_1_follow_1")])
 
 [sub_resource type="Resource" id="opt_2"]
 script = ExtResource("2_option")
 text = "Solo pasaba a saludar."
-npc_reply = "Salude, pero rapidito, que atrás viene gente que sí va a comprar."
+npc_reply = "Saluda, pero rapidito, que atrás viene gente que sí va a comprar."
+
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy, Rosaura. Gracias."
+npc_reply = "Cuídate. Y si vuelves con hambre, aquí sigo, más vieja pero en el mismo sitio."
+
+[sub_resource type="Resource" id="opt_4_follow_0"]
+script = ExtResource("2_option")
+text = "¿Dónde veo el precio?"
+npc_reply = "En la etiqueta. El aviso rojo te dice cuánto falta antes de confirmar."
+
+[sub_resource type="Resource" id="opt_4_follow_1"]
+script = ExtResource("2_option")
+text = "Entonces las dejo."
+npc_reply = "Mejor. Si luego te alcanza, vuelves por ellas."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "¿Y si no me alcanza?"
+npc_reply = "Entonces no se completa la compra; las papas se quedan en la góndola."
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_4_follow_0"), SubResource("opt_4_follow_1")])
 
 [resource]
 script = ExtResource("1_bank")
 character_id = &"vendor_d2"
 display_name = "Rosaura Prieto"
-npc_lines = PackedStringArray("Qué más. ¿Qué se te ofrece?", "Si vienes de afán, dime y te despacho. Si vienes a mirar, mira rápido.", "Tienes cara de no haber almorzado. ¿Te doy algo o sigues de largo?")
-player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+npc_lines = PackedStringArray("Qué más. ¿Qué se te ofrece?", "Si vienes de afán, dime y te despacho. Si vienes a mirar, mira rápido.", "Tienes cara de no haber almorzado. ¿Te doy algo o sigues de largo?", "Qué más. ¿La de siempre o hoy te animas a variar?", "Si vienes por Speedmin, está en la segunda góndola. Si vienes por consejo, cobro aparte.", "A veces sueño con la registradora. No es un sueño bonito, pero al menos cuadra.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
 is_provisional = true

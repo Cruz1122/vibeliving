@@ -22,6 +22,14 @@ const EYE_Y := 0.0155
 const BROW_Y := 0.0515
 const MOUTH_Y := -0.0625
 const MALE_CROWN := 0.2077
+## The callers lift every feature 1.0-1.6 cm off the value of _front(); that
+## margin was meant for the old forward-most vertex search. On the exact head
+## surface it is far too much (the mouth stood out of the face), so _front()
+## hands back the surface minus this, leaving each feature 2-8 mm off the skin.
+const SURFACE_INSET := 0.008
+
+## Head surface of the body being measured, for the ray tests in _front().
+static var _surface: TriangleMesh
 
 const BROWS: Array[String] = ["neutral", "arriba", "enojadas", "tristes", "uniceja", "sospecha"]
 const EYES: Array[String] = ["punto", "grandes", "felices", "cansados", "bizcos", "corazones", "mareados", "llorando", "de_reojo"]
@@ -142,6 +150,15 @@ static func _measure(body: Node3D, local_space: bool) -> Dictionary:
 			found = true
 	if not found:
 		return {}
+	var faces := PackedVector3Array()
+	for mesh in _meshes(body):
+		var xf := origin * mesh.global_transform
+		for vertex in mesh.mesh.get_faces():
+			var point := xf * vertex
+			faces.append(point)
+	_surface = TriangleMesh.new()
+	if not _surface.create_from_faces(faces):
+		_surface = null
 	return {
 		"head": head,
 		"nose": nose,
@@ -525,6 +542,10 @@ static func _paint(color: Color) -> StandardMaterial3D:
 
 
 static func _front(head: Array[Vector3], x: float, y: float) -> float:
+	if _surface != null:
+		var hit := _surface.intersect_ray(Vector3(x, y, 1.0), Vector3.FORWARD)
+		if not hit.is_empty():
+			return (hit["position"] as Vector3).z - SURFACE_INSET
 	var best := -999.0
 	var width := 0.05
 	for _attempt in 3:

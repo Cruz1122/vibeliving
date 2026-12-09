@@ -96,7 +96,7 @@ func _check_calm_shapes(theme: Theme) -> void:
 func _check_untouched_colors() -> void:
 	# HUD bars (decision of 1/12) and the brand yellow keep their colors.
 	var expected: Dictionary = {
-		&"dopamine": "ff6fae", &"sleep": "2f80ed", &"stress": "f5a20a", &"rumination": "a259f7",
+		&"dopamine": "ff6fae", &"sleep": "2f80ed", &"stress": "f97316", &"rumination": "a259f7",
 	}
 	for id in expected:
 		_check(Palette.BAR_COLORS[id].to_html(false) == expected[id], "bar %s keeps #%s" % [id, expected[id]])

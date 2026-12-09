@@ -228,8 +228,8 @@ func _make_drag_ghost() -> Control:
 func _refresh() -> void:
 	var empty: bool = is_empty()
 	var model: Resource = _item.get("model", null)
-	_preview.set_model(model)
 	var icon_kind: int = _item.get("icon_kind", -1)
+	_preview.set_model(model, icon_kind == HudIcon.Kind.PAPAS)
 	_preview.visible = _preview.has_model()
 	_icon.visible = not empty and not _preview.has_model() and icon_kind >= 0
 	if _icon.visible:

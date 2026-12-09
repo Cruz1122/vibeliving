@@ -73,6 +73,12 @@ func is_aserrador_unlocked() -> bool:
 
 ## Processes the sleep that ends [param day]. Returns true only on the call that
 ## unlocks El Aserrador; later or earlier sleeps return false.
+## S04 is the only unlock the live session uses. [method on_sleep] remains for
+## older tests that still model the day-3 rule.
+func unlock_from_cinematic() -> void:
+	_unlocked = true
+
+
 func on_sleep(day: int) -> bool:
 	if not _is_configured:
 		push_warning("%s: cannot unlock with an invalid config" % WARNING_PREFIX)

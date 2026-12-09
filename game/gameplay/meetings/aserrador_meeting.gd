@@ -148,7 +148,10 @@ func start(
 	if not _contracts.has_contract(contract_id):
 		push_warning("%s: unknown contract '%s'" % [WARNING_PREFIX, contract_id])
 		return false
-	if not (StringName(_contracts.get_status(contract_id)) in MEETING_STATUSES):
+	var status := StringName(_contracts.get_status(contract_id))
+	var scheduled_acquisition := context == AserradorRules.CONTEXT_ACQUISITION \
+			and status == ContractsState.STATUS_NEGOTIATION
+	if not scheduled_acquisition and not (status in MEETING_STATUSES):
 		push_warning("%s: contract '%s' is not active, ready or late" % [WARNING_PREFIX, contract_id])
 		return false
 	var selected: Array[AserradorPhraseData] = _select_phrases(context, seed)
@@ -183,7 +186,7 @@ func resolve_phrase(index: int, hit: bool) -> bool:
 ## [constant AserradorRules.RESULT_PARTIAL] or
 ## [constant AserradorRules.RESULT_FAILED]. Closing an already closed meeting
 ## applies nothing and returns the same result.
-func close() -> StringName:
+func close(day: int = -1) -> StringName:
 	if not _is_active:
 		return _result
 	var counted_hits: int = 0
@@ -193,10 +196,18 @@ func close() -> StringName:
 	_hits = counted_hits
 	_misses = _phrases.size() - counted_hits
 	_result = _rules.get_result(_context, _hits)
-	if EFFECT_CONTEXTS.has(_context):
-		_apply_phrase_effects()
-	if _result == AserradorRules.RESULT_FAILED and LOST_ON_FAILURE_CONTEXTS.has(_context):
-		_contracts.mark_lost(_contract_id)
+	var scheduled := _context == AserradorRules.CONTEXT_ACQUISITION \
+			and _contracts.get_status(_contract_id) == ContractsState.STATUS_NEGOTIATION
+	if scheduled:
+		if _result == AserradorRules.RESULT_FAILED:
+			_contracts.mark_lost(_contract_id)
+		elif _contracts.open_project(_contract_id, day if day >= 1 else 1):
+			_apply_phrase_effects()
+	else:
+		if EFFECT_CONTEXTS.has(_context):
+			_apply_phrase_effects()
+		if _result == AserradorRules.RESULT_FAILED and LOST_ON_FAILURE_CONTEXTS.has(_context):
+			_contracts.mark_lost(_contract_id)
 	_is_active = false
 	meeting_resolved.emit(_meeting_id, _result, _hits, _misses)
 	return _result

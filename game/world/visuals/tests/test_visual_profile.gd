@@ -115,8 +115,46 @@ func _check_street() -> void:
 		_assert(omnis.size() == 6, "each of the six lamp heads gets an OmniLight3D")
 		for light in omnis:
 			var omni := light as OmniLight3D
-			_assert(omni != null and omni.light_energy > 0.0, "street lamp lights stay lit")
+			_assert(omni != null and not omni.visible, "street lamp lights stay off at noon")
 			_assert(omni != null and not omni.shadow_enabled, "street lamp lights stay shadowless")
+		if halos != null:
+			_assert(not halos.visible, "the additive halos stay off at noon")
+		var head := street.get_node_or_null("StreetProps/Lamp0Head") as StaticBody3D
+		_assert(head != null, "the street keeps the lamp head mesh")
+		if head != null:
+			var noon_material := head.get("material") as StandardMaterial3D
+			_assert(noon_material != null and not noon_material.emission_enabled,
+				"the lamp head does not emit at noon")
+		var cycle := street.get_node_or_null("VisualProfile/DayNightCycle") as DayNightCycle
+		_assert(cycle != null, "the street keeps its day/night cycle")
+		if cycle != null:
+			cycle.set_time_of_day(17.9)
+			await process_frame
+			await process_frame
+			for light in omnis:
+				var omni := light as OmniLight3D
+				_assert(omni != null and not omni.visible,
+					"street lamp lights wait for the 18:00 switch")
+			cycle.set_time_of_day(18.02)
+			await process_frame
+			await process_frame
+			for light in omnis:
+				var omni := light as OmniLight3D
+				_assert(omni != null and omni.visible and omni.light_energy > 0.0,
+					"street lamp lights switch on at 18:00")
+			cycle.set_time_of_day(22.0)
+			await process_frame
+			await process_frame
+			for light in omnis:
+				var omni := light as OmniLight3D
+				_assert(omni != null and omni.visible and omni.light_energy > 0.0,
+					"street lamp lights turn on at night")
+			if halos != null:
+				_assert(halos.visible, "the additive halos return at night")
+			if head != null:
+				var night_material := head.get("material") as StandardMaterial3D
+				_assert(night_material != null and night_material.emission_enabled,
+					"the lamp head emits at night")
 		street.get_parent().remove_child(street)
 	street.free()
 

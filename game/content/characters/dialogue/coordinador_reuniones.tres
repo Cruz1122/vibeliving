@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
@@ -18,10 +18,20 @@ script = ExtResource("2_option")
 text = "Manda la minuta y seguimos."
 npc_reply = "Ya va. Con copia a todos, para que nadie diga que no se enteró."
 
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a la reunión."
+npc_reply = "Perfecto. Le mando la minuta de esta despedida."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "¿No podemos resolverlo por chat?"
+npc_reply = "Podemos, pero entonces no queda en minuta. Y si no queda en minuta, no pasó."
+
 [resource]
 script = ExtResource("1_bank")
 character_id = &"coordinador_reuniones"
 display_name = "Coordinador de Reuniones"
-npc_lines = PackedStringArray("¿Hacemos una reunión corta para organizar la de las tres?", "Ya mandé la minuta. Con eso, el avance ya quedó.", "Si no queda dicho en una reunión, no quedó.")
-player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+npc_lines = PackedStringArray("¿Hacemos una reunión corta para organizar la de las tres?", "Ya mandé la minuta. Con eso, el avance ya quedó.", "Si no queda dicho en una reunión, no quedó.", "Propongo una reunión previa para definir la agenda de la reunión. Quince minutos.", "La minuta de hoy tiene tres puntos: la minuta de ayer, la reunión de mañana y el café.", "A veces odio las reuniones. Pero no sé qué haría sin ellas.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
 is_provisional = true

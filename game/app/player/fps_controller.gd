@@ -14,6 +14,10 @@ signal hold_progress(interactable_id: StringName, progress: float)
 signal hold_completed(interactable_id: StringName, interaction_kind: StringName, target: Node)
 signal hold_cancelled(interactable_id: StringName)
 signal walked(distance: float)
+## The view rotated by [param amount] (radians, yaw + pitch). Used by the mission chain.
+signal looked(amount: Vector2)
+## The player started a jump from the ground.
+signal jumped
 
 const DEFAULT_MOVE_SPEED: float = 4.5
 const DEFAULT_MOUSE_SENSITIVITY: float = 0.001
@@ -22,6 +26,8 @@ const DEFAULT_MAX_PITCH_DEGREES: float = 85.0
 const MIN_PITCH_LIMIT_DEGREES: float = 0.0
 const MAX_PITCH_LIMIT_DEGREES: float = 89.0
 const DEFAULT_INTERACTION_DISTANCE: float = 2.5
+## Seated, the camera sits back in the chair. The table is still in reach.
+const SEATED_INTERACTION_DISTANCE: float = 6.5
 const DEFAULT_INPUT_ENABLED: bool = true
 ## Sprint widens the configured FOV by this factor while the run key is held.
 const RUN_FOV_MULTIPLIER: float = 1.10
@@ -84,12 +90,14 @@ var _run_fov_active := false
 var _fov_initialized := false
 var _step_supported := false
 var _seated := false
+var _reach_before_sit := DEFAULT_INTERACTION_DISTANCE
 var _seat_swivel: Node3D
 var _seat_furniture: Node3D
 var _sleeping := false
 var _seated_eye := 1.15
 var _stand_pose := Transform3D.IDENTITY
 var _lie_tween: Tween
+var _look_turn: Tween
 var _holding := false
 var _hold_target: WorldInteractable = null
 var _hold_elapsed := 0.0
@@ -126,6 +134,53 @@ func set_input_enabled(enabled: bool) -> void:
 	input_enabled = enabled
 
 
+## Points the view at [param world_point], Fallout-style, ignoring look input.
+## Yaw stays on the body and pitch on the head, same split as mouse look.
+func look_at_world(world_point: Vector3) -> void:
+	_release_look_turn()
+	var to := world_point - _camera.global_position
+	if to.length_squared() < 0.0004:
+		return
+	_apply_look(_angles_for(to))
+
+
+## Same aim as [method look_at_world], eased over [param seconds] so the view
+## turns to the NPC instead of snapping there.
+func turn_to_world(world_point: Vector3, seconds := 0.55) -> void:
+	_release_look_turn()
+	var to := world_point - _camera.global_position
+	if to.length_squared() < 0.0004:
+		return
+	var target := _angles_for(to)
+	if seconds <= 0.0 or not is_inside_tree():
+		_apply_look(target)
+		return
+	# Aim at the nearest equivalent yaw so the head never spins the long way round.
+	var yaw := rotation.y + angle_difference(rotation.y, target.x)
+	_look_turn = create_tween().set_parallel(true) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_look_turn.tween_property(self, ^"rotation:y", yaw, seconds)
+	_look_turn.tween_property(_head, ^"rotation:x", target.y, seconds)
+
+
+## Yaw (x) and clamped pitch (y) that face the point at [param to].
+func _angles_for(to: Vector3) -> Vector2:
+	var euler := Basis.looking_at(to, Vector3.UP).get_euler(EULER_ORDER_YXZ)
+	var limit := deg_to_rad(max_pitch_degrees)
+	return Vector2(euler.y, clampf(euler.x, -limit, limit))
+
+
+func _apply_look(angles: Vector2) -> void:
+	rotation.y = angles.x
+	_head.rotation.x = angles.y
+
+
+func _release_look_turn() -> void:
+	if _look_turn != null and _look_turn.is_valid():
+		_look_turn.kill()
+	_look_turn = null
+
+
 func is_running() -> bool:
 	if not _is_supported() or not _wants_to_run():
 		return false
@@ -146,6 +201,7 @@ func reset_pose(spawn: Transform3D) -> void:
 	if _lie_tween != null and _lie_tween.is_valid():
 		_lie_tween.kill()
 	_lie_tween = null
+	_release_look_turn()
 	_body_shape.disabled = false
 	global_transform = spawn
 	reset_physics_interpolation()
@@ -164,6 +220,8 @@ func sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, f
 		return
 	_stand_pose = global_transform
 	_seated = true
+	_reach_before_sit = interaction_distance
+	interaction_distance = maxf(interaction_distance, SEATED_INTERACTION_DISTANCE)
 	_seat_swivel = swivel
 	_seat_furniture = furniture
 	_seated_eye = clampf(eye_height, 0.8, 1.6)
@@ -183,6 +241,7 @@ func stand_up() -> void:
 	if not _seated:
 		return
 	_seated = false
+	interaction_distance = _reach_before_sit
 	_seat_swivel = null
 	_seat_furniture = null
 	_body_shape.disabled = false
@@ -410,6 +469,7 @@ func _physics_process(delta: float) -> void:
 		)
 		if was_supported and Input.is_action_just_pressed(&"jump"):
 			velocity.y = jump_speed
+			jumped.emit()
 	var direction := transform.basis * Vector3(move_input.x, ZERO_AXIS_SPEED, move_input.y)
 	var speed := run_speed if _wants_to_run() else move_speed
 	velocity.x = direction.x * speed
@@ -485,12 +545,21 @@ func _try_step_up(motion: Vector3) -> void:
 func _rotate_view(amount: Vector2) -> void:
 	if amount.is_zero_approx():
 		return
+	if _look_turn != null and _look_turn.is_valid():
+		_release_look_turn()
 	rotate_y(-amount.x)
 	if _seated and not _sleeping and is_instance_valid(_seat_swivel):
 		_seat_swivel.rotate_y(-amount.x)
 	var limit := deg_to_rad(max_pitch_degrees)
 	var pitch := amount.y if invert_look_y else -amount.y
 	_head.rotation.x = clampf(_head.rotation.x + pitch, -limit, limit)
+	looked.emit(amount)
+
+
+## Interactable currently under the reticle, or null. Read-only for prompts and
+## the mission chain; it does not change focus.
+func get_focused_interactable() -> WorldInteractable:
+	return _focused if is_instance_valid(_focused) else null
 
 
 func _update_focus() -> void:

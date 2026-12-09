@@ -1,5 +1,7 @@
 # Module contract: presentation_inventory
 
+New furniture placements must fit entirely inside the Freelancer home, Startup office, or Enterprise office. The world placement preview rejects street surfaces, stores, balconies, and roofs; previously saved placements are not moved automatically.
+
 - Status: **proposed**
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/inventory/`**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (the in-game inventory, `game/app/session/session_flow.gd`). State sources, always through R1: R2 (`@joseDanielRestrepoOrozco`) inventory and counts; R3 (`@juanDiegoR63`) item models.**
@@ -27,7 +29,7 @@ Methods may be called before the node is in the tree; the state is shown on `_re
 | Method | Caller | Effect |
 |---|---|---|
 | `set_items(items: Array) -> void` | R1, from the inventory state | Items in display order. Each `Dictionary`: `id: StringName` (required), `display_name: String`, `description: String`, `count: int` (units in the inventory, not out in the world), `placeable: bool`, `placed: bool` (at least one unit is out in the world), `model: Resource` (a `Mesh` or a `PackedScene` whose root is a `Node3D`, or `null`), `icon_kind: int` (a `hud_icon.gd` `Kind`, or `-1`: the first letter of the name is drawn), `color: Color` (optional: tints its hotbar glass; by default from the model or icon). Entries without id, repeated ids or non-dictionaries are skipped with a warning; an invalid model falls back to the icon. More than 24 items add whole rows and the grid scrolls. The selection is kept while its item is there, otherwise it moves to the first item. |
-| `set_hotbar_size(count: int) -> void` | R1, before `add_child` | Number of hotbar slots (1-9, default 5), so the hotbar mirrors the HUD quick access (the game has 4). Ignored with a warning once the screen is in the tree. Keys `1`-`count` assign. |
+| `set_hotbar_size(count: int) -> void` | R1, before `add_child` | Number of hotbar slots (1-9, default 4), so the hotbar mirrors the HUD quick access (the game has 4). Ignored with a warning once the screen is in the tree. Keys `1`-`count` assign. |
 | `show_status(text: String) -> void` | R1 | Writes a short message in the details description (for example why an item could not be stored) until the next refresh. |
 | `set_hotbar(ids: Array) -> void` | R1 | Item ids of the hotbar slots in key order; `&""` or a missing entry is an empty slot ("Vacío"). Ids not among the items show as empty. |
 | `select_item(item_id: StringName) -> void` | R1 (optional), tests | Selects an item, `&""` none. Unknown ids are ignored with a warning. |
@@ -54,7 +56,7 @@ Methods may be called before the node is in the tree; the state is shown on `_re
 ## Look and performance
 
 - Palette only (`palette.gd`): grid slots are glass hexagons (`hud_quick_shape.gd`) tinted like the hotbar; empty slots faint and neutral; the selected slot gets the strong glass and grows to 112 %, like the HUD selection. The panel and the plates are translucent glass with a faint light rim; labels without a plate get the HUD balance's dark outline. There is no drag hint text under «Acceso rápido». The hotbar uses the HUD glass figures (`hud_quick_shape.gd`): the slot holding the selected item is the circle and grows to 120 %, the others take the heptagon, hexagon, pentagon or rhombus of their distance to it (all neutral hexagons when none is marked), morphing when it changes; the glass is tinted with the item's `color` (optional item field), else its model's main material, else its icon; empty slots are neutral.
-- Each slot with a model renders it in its own small `SubViewport` (96 px in the grid, 80 px in the hotbar, 192 px in the details), with its own 3D world, camera and lights, updated only while visible: the HUD `set_slot_preview` technique (same framing for any scale or origin, flat models stood up, linear light). Slots without a model have no `SubViewport`; a closed (hidden) inventory renders nothing.
+- Each slot with a model renders it in its own small `SubViewport` (96 px in the grid, 80 px in the hotbar, 192 px in the details), with its own 3D world, camera and lights, updated only while visible: the HUD `set_slot_preview` technique (same framing for any scale or origin, furniture keeps its authored orientation, Papas is stood upright, linear light). Slots without a model have no `SubViewport`; a closed (hidden) inventory renders nothing.
 - The screen keeps one size whatever the description (three lines, then an ellipsis) and fits centered at 1920x1080, 2520x1080 and 1920x1200.
 
 ## Integration (R1)

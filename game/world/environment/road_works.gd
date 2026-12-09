@@ -157,7 +157,12 @@ func _append_sign(surface: SurfaceTool, at: Transform3D, text: String, board: Ve
 		Vector3(0.10, center_y + board.y * 0.5 + 0.1, 0.10), STEEL)
 	_append_box(surface, at, Vector3(0.0, center_y, 0.06), Vector3(board.x, board.y, 0.05), SIGN_YELLOW)
 	_append_box(surface, at, Vector3(0.0, center_y, 0.03), Vector3(board.x + 0.12, board.y + 0.12, 0.03), RUBBER)
-	_signs.append({"frame": at * Transform3D(Basis.IDENTITY, Vector3(0.0, center_y, 0.095)), "text": text, "board": board})
+	_signs.append({
+		"frame": at * Transform3D(Basis.IDENTITY, Vector3(0.0, center_y, 0.095)),
+		"text": text,
+		"board": board,
+		"solid": true,
+	})
 
 
 func _append_gravel(surface: SurfaceTool, at: Transform3D) -> void:
@@ -241,6 +246,35 @@ func _add_sign_labels() -> void:
 		label.name = "RoadWorksSign" if index == 0 else "RoadClosureSign%d" % index
 		label.transform = spec["frame"]
 		add_child(label)
+		if spec.get("solid", false):
+			_add_sign_solid(label, spec["board"])
+
+
+## The board and its post are only painted into the shared mesh. A matching body
+## stops a walker from passing through the sign.
+func _add_sign_solid(label: Label3D, board: Vector2) -> void:
+	var body := StaticBody3D.new()
+	body.name = "%sSolid" % label.name
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.transform = label.transform
+	var center_y := 1.5 + board.y * 0.5
+	var board_collision := CollisionShape3D.new()
+	var board_box := BoxShape3D.new()
+	board_box.size = Vector3(board.x, board.y, 0.08)
+	board_collision.shape = board_box
+	# The lettering sits just in front of the yellow board.
+	board_collision.position = Vector3(0.0, 0.0, -0.035)
+	body.add_child(board_collision)
+	var post_height := center_y + board.y * 0.5 + 0.1
+	var post_collision := CollisionShape3D.new()
+	var post := CylinderShape3D.new()
+	post.radius = 0.06
+	post.height = post_height
+	post_collision.shape = post
+	post_collision.position = Vector3(0.0, post_height * 0.5 - center_y, -0.095)
+	body.add_child(post_collision)
+	add_child(body)
 
 
 ## Sizes the text so the longest line fills about 90% of [param board] and all lines fit its height.

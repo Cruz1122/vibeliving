@@ -28,6 +28,10 @@ const TRANSITION_LIGHT_UPDATE_HERTZ: float = 20.0
 const TRANSITION_LIGHT_UPDATE_SECONDS: float = 1.0 / TRANSITION_LIGHT_UPDATE_HERTZ
 const MIN_TRANSITION_SECONDS: float = 0.001
 const DEFAULT_HOUR: float = 12.0
+## Nightfall now finishes at 19:00. The evening blend keeps its current start
+## and stretches its lower elevation bound to the 19:00 sun height, so dusk is
+## slower without moving dawn.
+const DUSK_END_HOUR: float = 19.0
 
 ## Directional shadow draw distance shared by the sun and the moon. The profile
 ## default reaches the far side of the street map; graphics presets choose the
@@ -278,6 +282,13 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true, de
 	var twilight := exp(-absf(elevation) * 6.5) * smoothstep(-0.50, -0.08, elevation)
 	var star_energy := 1.0 - smoothstep(-0.18, 0.02, elevation)
 	var moon_energy := PEAK_MOON_ENERGY * (1.0 - smoothstep(-0.12, 0.06, elevation))
+	# Evening only: the same start, stretched down to the 19:00 sun height so
+	# the night sky takes longer to settle. Dawn keeps the bounds above.
+	if wrapped > 12.0:
+		var dusk_floor := sin((DUSK_END_HOUR - SUNRISE_HOUR) / HOURS_PER_DAY * TAU)
+		day = smoothstep(dusk_floor, 0.28, elevation)
+		star_energy = 1.0 - smoothstep(dusk_floor, 0.02, elevation)
+		moon_energy = PEAK_MOON_ENERGY * (1.0 - smoothstep(dusk_floor, 0.06, elevation))
 
 	var warmth := smoothstep(0.0, 0.55, elevation)
 	var sun_energy := PEAK_SUN_ENERGY * smoothstep(-0.12, 0.18, elevation)

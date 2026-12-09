@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
@@ -18,10 +18,20 @@ script = ExtResource("2_option")
 text = "Sigue, no te quito el tiempo."
 npc_reply = "Gracias. Cuidado con los postes, que quedan en medio del andén."
 
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy, que se me hace tarde."
+npc_reply = "Anda. Y no corras, que llegar sudado no es llegar temprano."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "¿Siempre vas tarde?"
+npc_reply = "No. A veces voy muy tarde."
+
 [resource]
 script = ExtResource("1_bank")
 character_id = &"pedestrian_1"
 display_name = "Lucía Pardo"
-npc_lines = PackedStringArray("Voy tarde, pero dime.", "Si es rápido, te escucho. Si no, te veo cuando vuelva.", "Este andén está más lleno que esta mañana.")
-player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+npc_lines = PackedStringArray("Voy tarde, pero dime.", "Si es rápido, te escucho. Si no, te veo cuando vuelva.", "Este andén está más lleno que esta mañana.", "No sé por qué la gente corre en esta cuadra. Llegar sudado no es llegar temprano.", "Voy a D2. Si hay fila, me devuelvo. Si no hay fila, es porque cerraron.", "Una vez llegué temprano. No me gustó.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
 is_provisional = true

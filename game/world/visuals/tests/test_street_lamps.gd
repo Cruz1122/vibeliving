@@ -6,6 +6,7 @@ extends SceneTree
 
 const ROUNDABOUT: PackedScene = preload("res://game/world/environment/playtest_assets/roundabout.glb")
 const BankScript: GDScript = preload("res://game/world/visuals/street_lamp_bank.gd")
+const PROFILE: PackedScene = preload("res://game/world/visuals/vibeliving_visual_profile.tscn")
 
 var _failures: Array[String] = []
 
@@ -62,10 +63,36 @@ func _run() -> void:
 	for node in spots:
 		var spot := node as SpotLight3D
 		_assert(spot != null and spot.light_energy < 0.05, "street lamps stay off at noon")
+	bank.call(&"apply_hour", 18.0)
+	for node in spots:
+		var spot := node as SpotLight3D
+		_assert(spot != null and spot.light_energy < 0.05, "street lamps start the 18:00 switch from off")
+	bank.call(&"apply_hour", 18.0083)
+	for node in spots:
+		var spot := node as SpotLight3D
+		_assert(spot != null and spot.light_energy > 0.5, "street lamps are half lit 30 s after 18:00")
+	bank.call(&"apply_hour", 18.02)
+	for node in spots:
+		var spot := node as SpotLight3D
+		_assert(spot != null and spot.light_energy > 1.0, "street lamps finish the switch at 18:01")
 	bank.call(&"apply_hour", 23.0)
 	for node in spots:
 		var spot := node as SpotLight3D
 		_assert(spot != null and spot.light_energy > 1.0, "street lamps turn back on after dusk")
+	# main.tscn mounts the profile beside the map, not under it: the bank must
+	# find it through the profile group and follow its hour.
+	var profile := PROFILE.instantiate()
+	root.add_child(profile)
+	var cycle := profile.get_node_or_null(^"DayNightCycle") as DayNightCycle
+	_assert(cycle != null, "the standalone profile carries its day/night cycle")
+	if cycle != null:
+		cycle.set_time_of_day(12.0)
+		await process_frame
+		for node in spots:
+			var spot := node as SpotLight3D
+			_assert(spot != null and spot.light_energy < 0.05,
+				"the bank follows a profile mounted outside the map at noon")
+	profile.free()
 	var bulbs := 0
 	for mesh in roundabout.find_children("*", "MeshInstance3D", true, false):
 		if String(mesh.name).begins_with("Difusor de luminaria") and mesh.material_override != null:

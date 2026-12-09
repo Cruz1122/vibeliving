@@ -18,8 +18,8 @@ day/night cycle, so every mounted world gets the same palette.
 | `grass_blade.gdshader` | Lit, wind-animated grass blade: tapered geometry bends with `TIME`, fades by shrinking into its root, and reads an upward normal so both ribbon faces stay green. |
 | `grass_field.gd` | Deterministic `MultiMeshInstance3D` grass field built from procedural 3-blade tufts, rectangular/disc patches and rectangle/disc/ring exclusions. One draw call for the whole lawn. |
 | `positioned_multimesh.gd` | Fills a MultiMesh from world-space positions. Used by the street lamp blobs and halos (one draw call each). |
-| `street_lamp_lights.gd` | Spawns warm `OmniLight3D` bulbs under the six blockout lamp heads (no shadows). The playtest map removes those props. |
-| `street_lamp_bank.gd` | Lights the roundabout's imported luminaires: a downward `SpotLight3D`, a glowing diffuser and an additive ground pool per `Difusor de luminaria`. Energy follows the day/night cycle. |
+| `street_lamp_lights.gd` | Spawns warm `OmniLight3D` bulbs under the six blockout lamp heads (no shadows). They switch on at 18:00 with a one-minute fade. The playtest map removes those props. |
+| `street_lamp_bank.gd` | Lights the roundabout's imported luminaires: a downward `SpotLight3D`, a glowing diffuser and an additive ground pool per `Difusor de luminaria`. Energy follows the day/night cycle: on at 18:00, off at noon. |
 | `street_lamp_pool.gdshader` | Additive soft disc used by the street-lamp pools. |
 | `tests/test_visual_profile.gd` | Headless structure, budget-guard and singleton checks. |
 | `tests/test_day_night_cycle.gd` | Headless phase, continuity, clock-binding and resource-isolation checks. |
@@ -51,6 +51,8 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
 - Dawn (06:00) and dusk (18:00) keep the sun near the horizon with warm light;
   noon raises a white-warm sun to `1.25`; night hides the sun, raises the moon
   and the stars, and drops ambient energy to `0.12` and exposure to `0.68`.
+  Nightfall keeps its current start and now completes at 19:00, so the evening
+  darkens over a longer stretch; dawn timing is unchanged.
 - Neutral-cool ambient so shadowed sides keep a blue cast, warm sun with
   `shadow_opacity 0.9`. The sun keeps `directional_shadow_mode = 1` (two splits),
   `max_distance = 100 m` (the profile default; callers may choose 40-160 m),
@@ -73,7 +75,7 @@ and <https://docs.godotengine.org/en/latest/tutorials/3d/environment_and_post_pr
   a glowing bulb and an additive ground pool from it. It also copies that
   post onto the sidewalks so every post stands on the pavement, not on the
   carriageway, the grass lots or the hillside. A double-size straight post stands on the centre island, with the bulb on the
-  tip instead of on a side arm, and a brighter beam that covers the island grass. The pools follow the day/night cycle and stay off
+  tip instead of on a side arm, and a brighter beam that covers the island grass. The pools follow the day/night cycle: they switch on at 18:00 with a one-minute fade and stay off
   at noon. The compatibility renderer keeps 64 renderable lights so the extra
   posts do not push the interior lamps out of the budget.
 

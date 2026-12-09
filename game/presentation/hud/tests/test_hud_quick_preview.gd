@@ -5,6 +5,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_quick_preview.gd
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
 const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
@@ -24,6 +25,7 @@ func _initialize() -> void:
 	await _test_scene_preview_and_errors()
 	await _test_framing_any_scale()
 	await _test_flat_model_stands_up()
+	await _test_flat_furniture_keeps_authored_orientation()
 	await _test_light_keeps_colors()
 	await _test_spin_and_reduce_motion()
 	await _test_hidden_quick_access_stops_rendering()
@@ -154,6 +156,7 @@ func _test_framing_any_scale() -> void:
 ## Every new model starts facing the camera.
 func _test_flat_model_stands_up() -> void:
 	var hud: Control = await _make_hud()
+	hud.configure_quick_slot(&"papas", "Papas", HudIcon.Kind.PAPAS, true)
 	var slot: Node = _slot(hud, &"papas")
 	hud.set_slot_preview(&"papas", _scene_with(_box_mesh(Vector3(2.29, 1.85, 3.65)), Vector3.ZERO))
 	await process_frame
@@ -165,6 +168,17 @@ func _test_flat_model_stands_up() -> void:
 	size = slot.get_preview_model_bounds().size
 	_check(size.y > size.x and size.x > size.z, "the phone keeps its screen on +Z (%s)" % size)
 	_check(is_zero_approx(slot.get_preview_spin()), "a new model starts facing the camera (spin %.3f)" % slot.get_preview_spin())
+	hud.free()
+
+
+func _test_flat_furniture_keeps_authored_orientation() -> void:
+	var hud: Control = await _make_hud()
+	hud.configure_quick_slot(&"papas", "Mesa", HudIcon.Kind.FURNITURE, false)
+	hud.set_slot_preview(&"papas", _scene_with(_box_mesh(Vector3(2.29, 1.85, 3.65)), Vector3.ZERO))
+	await process_frame
+	var size: Vector3 = _slot(hud, &"papas").get_preview_model_bounds().size
+	_check(size.y < size.x and size.y < size.z,
+		"a flat furniture preview keeps its authored orientation (%s)" % size)
 	hud.free()
 
 

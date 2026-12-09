@@ -30,8 +30,6 @@ const NAME_TOP: float = 114.0
 const MARKED_SCALE: float = 1.2
 const GROW_TIME: float = 0.16
 const BADGE_RADIUS: float = 0.86
-## Item tints read softer here than in the HUD and the grid (share of the saturation kept).
-const TINT_SATURATION: float = 0.6
 const EMPTY_TEXT: String = "Vacío"
 
 var index: int = 0
@@ -205,9 +203,9 @@ func _notification(what: int) -> void:
 
 func _refresh() -> void:
 	var empty: bool = _item.is_empty()
-	_preview.set_model(_item.get("model", null))
-	_preview.visible = _preview.has_model()
 	var icon_kind: int = _item.get("icon_kind", -1)
+	_preview.set_model(_item.get("model", null), icon_kind == HudIcon.Kind.PAPAS)
+	_preview.visible = _preview.has_model()
 	_icon.visible = not empty and not _preview.has_model() and icon_kind >= 0
 	if _icon.visible:
 		_icon.kind = icon_kind
@@ -215,9 +213,7 @@ func _refresh() -> void:
 	_name.add_theme_color_override(&"font_color", Palette.TEXT_MUTED if empty else Palette.TEXT)
 	var hot: bool = _marked or _drop_hover or (is_hovered() and not disabled)
 	_shape.selected = hot
-	var tint: Color = ItemTint.NEUTRAL if empty else ItemTint.resolve(_item.get("color", Color(0, 0, 0, 0)), _item.get("model", null), icon_kind)
-	if not empty:
-		tint.s *= TINT_SATURATION
+	var tint: Color = ItemTint.NEUTRAL if empty else ItemTint.soften(ItemTint.resolve(_item.get("color", Color(0, 0, 0, 0)), _item.get("model", null), icon_kind))
 	_shape.tint = tint
 	_shape.border_width = UiTokens.BORDER
 	_layout()

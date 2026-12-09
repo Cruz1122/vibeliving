@@ -55,6 +55,12 @@ var border_width: float = 2.0:
 ## +1 or -1: neighbouring slots turn in opposite directions.
 var spin_direction: float = 1.0
 var reduce_motion: bool = false
+## Maps the figure onto the whole control instead of the inscribed circle, so a wide
+## button keeps this same hexagon with long sides. The home button leaves it off.
+var elongate: bool = false:
+	set(value):
+		elongate = value
+		queue_redraw()
 ## Current turn of the outline, in radians.
 var spin_angle: float = 0.0:
 	set(value):
@@ -143,21 +149,23 @@ func _draw() -> void:
 	if outline.size() < 3 or size.x < 2.0 or Geometry2D.triangulate_polygon(outline).is_empty():
 		return
 	var fill := Color(tint, FILL_ALPHA_SELECTED if selected else FILL_ALPHA)
-	if selected:
+	if selected and not elongate:
 		var glow: PackedVector2Array = _scaled(outline, 1.0 + 5.0 / maxf(size.x, 1.0))
 		glow.append(glow[0])
 		draw_polyline(glow, Color(tint.lightened(0.2), GLOW_ALPHA), 6.0 / maxf(scale.x, 0.01), true)
 	draw_colored_polygon(outline, fill)
-	# Glass depth: a darker core and a light sheen on the upper part.
-	draw_colored_polygon(_scaled(outline, 0.78), Color(tint.darkened(0.5), 0.12))
+	# The inset core and the inner line read as a second box on a wide answer.
+	if not elongate:
+		draw_colored_polygon(_scaled(outline, 0.78), Color(tint.darkened(0.5), 0.12))
 	var sheen: Array[PackedVector2Array] = Geometry2D.intersect_polygons(outline, _sheen_ellipse())
 	for part in sheen:
 		if part.size() >= 3:
 			draw_colored_polygon(part, Color(1, 1, 1, SHEEN_ALPHA))
 	var width: float = border_width / maxf(scale.x, 0.01)
-	var inner: PackedVector2Array = _scaled(outline, 1.0 - 4.0 / maxf(size.x, 1.0))
-	inner.append(inner[0])
-	draw_polyline(inner, Color(1, 1, 1, 0.1), width * 0.6, true)
+	if not elongate:
+		var inner: PackedVector2Array = _scaled(outline, 1.0 - 4.0 / maxf(size.x, 1.0))
+		inner.append(inner[0])
+		draw_polyline(inner, Color(1, 1, 1, 0.1), width * 0.6, true)
 	var closed := outline.duplicate()
 	closed.append(outline[0])
 	draw_polyline(closed, get_border_color(), width, true)
@@ -179,6 +187,25 @@ func get_fill_color() -> Color:
 ## border so the line stays inside the control.
 func get_outline() -> PackedVector2Array:
 	var inset: float = border_width * 0.5 + 0.5
+	if elongate:
+		# Home's glass, as an octagon: long top and bottom, short vertical ends, corners
+		# cut. It does not turn.
+		# The end sides (the short verticals) take about half the height.
+		var cut: float = minf(size.y * 0.25, size.x * 0.14)
+		if cut <= inset:
+			return PackedVector2Array()
+		var corners := PackedVector2Array([
+			Vector2(inset + cut, inset),
+			Vector2(size.x - inset - cut, inset),
+			Vector2(size.x - inset, inset + cut),
+			Vector2(size.x - inset, size.y - inset - cut),
+			Vector2(size.x - inset - cut, size.y - inset),
+			Vector2(inset + cut, size.y - inset),
+			Vector2(inset, size.y - inset - cut),
+			Vector2(inset, inset + cut),
+		])
+		# A short join only. The home figure's corner radius would turn this cut into a pill.
+		return _rounded(corners, 3.0)
 	var radius: float = minf(size.x, size.y) * 0.5 - inset
 	if radius <= 0.0:
 		return PackedVector2Array()

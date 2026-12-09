@@ -13,6 +13,9 @@ extends Resource
 @export var scene_code: StringName = &""
 ## Ordered subtitle cards; each entry must fit in at most two lines.
 @export var subtitles: PackedStringArray = PackedStringArray()
+## Optional feminine wording of `subtitles`, card for card, used when the
+## protagonist the player created is a woman. Empty or of another size: unused.
+@export var subtitles_female: PackedStringArray = PackedStringArray()
 ## Estimated read-aloud duration in seconds (must stay strictly under 90s).
 @export_range(0, 89, 1, "suffix:s") var estimated_duration_seconds: int = 0
 ## Attribution, origin, and copyright/rights status note (REL-007 / #150).

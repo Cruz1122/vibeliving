@@ -3,7 +3,7 @@ extends SceneTree
 ##
 ## Usage (the scene must be a runnable main scene):
 ##   prime-run godot --path . -s res://tools/benchmark_fps.gd -- \
-##       --scene res://game/app/main.tscn --seconds 15 --warmup 3
+##       --scene res://game/app/model_playtest.tscn --seconds 15 --warmup 3
 ##
 ## Optional flags: --width 1920 --height 1080 --out /tmp/bench.json
 ## --trace-out /tmp/frames.csv (per-frame CSV), --no-lock-view (let the scene
@@ -11,7 +11,7 @@ extends SceneTree
 ## runs measure the same view).
 ## The JSON report goes to stdout and, when --out is set, to that file.
 
-const DEFAULT_SCENE := "res://game/app/main.tscn"
+const DEFAULT_SCENE := "res://game/app/model_playtest.tscn"
 const DEFAULT_SECONDS := 15.0
 const DEFAULT_WARMUP := 3.0
 const DEFAULT_WIDTH := 1920

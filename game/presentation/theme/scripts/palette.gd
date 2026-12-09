@@ -6,21 +6,17 @@ extends RefCounted
 ## PROVISIONAL (R5: final palette) — approximated by eye from the mockups.
 
 # Bars (HUD).
-const DOPAMINE := Color(1.0, 0.435, 0.682)         # FF6FAE icon; the bar uses DOPAMINE_GRADIENT
+const DOPAMINE := Color(1.0, 0.435, 0.682)         # FF6FAE icon; the bar uses the yellow DOPAMINE_GRADIENT
 const SLEEP := Color(0.184, 0.502, 0.929)          # 2F80ED
-const STRESS := Color(0.961, 0.635, 0.039)         # F5A20A
+const STRESS := Color(0.976, 0.451, 0.086)         # F97316, orange
 const RUMINATION := Color(0.635, 0.349, 0.969)     # A259F7
 const STRESS_CRITICAL := Color(0.941, 0.227, 0.227)  # F03A3A, stress at 100 % and screen tint
 
-## Iridescent fill of the dopamine bar, left to right: cool, "mystical lucidity"
-## tones (violet -> blue -> cyan -> aqua -> lavender -> orchid), no warm colors.
+## Iridescent fill of the dopamine bar, left to right: two shades of yellow
+## (bright -> deep gold), no blue or purple.
 const DOPAMINE_GRADIENT: Array[Color] = [
-	Color(0.482, 0.361, 1.0),    # 7B5CFF
-	Color(0.31, 0.482, 1.0),     # 4F7BFF
-	Color(0.247, 0.816, 1.0),    # 3FD0FF
-	Color(0.435, 1.0, 0.878),    # 6FFFE0
-	Color(0.714, 0.612, 1.0),    # B69CFF
-	Color(0.878, 0.482, 1.0),    # E07BFF
+	Color(1.0, 0.776, 0.161),    # FFC629
+	Color(0.788, 0.580, 0.0),    # C99400
 ]
 
 # HUD chrome.

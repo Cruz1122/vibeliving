@@ -15,7 +15,7 @@ extends Control
 ##   (brand purple, one action green, thin borders, no yellow focus); Redactar and
 ##   Solicitudes leave out clients you already talk to; there is no "Contratos" item in
 ##   Chats and no visible waiting state ("Enviando…"); an unread chat shows only its
-##   counter, never what arrived; answers can arrive at any moment.
+##   counter and the last line, so the list says what arrived; answers can arrive at any moment.
 ## Opening a conversation reports its unread messages; nothing is marked read here.
 ## Accept / reject only emit intents and the card waits pending.
 ## Either app can host the contracts view (#135): the phone calls [method set_contracts]
@@ -1691,8 +1691,9 @@ func _post(message: Dictionary) -> PanelContainer:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	box.add_child(top)
-	top.add_child(_avatar("Tú" if mine else message["sender"], 36, not mine))
-	var who := _label("Tú" if mine else message["sender"], UiTokens.CAPTION, CREWS if mine else _t["text"], true)
+	var author: String = "Tú" if mine else str(message.get("author", message["sender"]))
+	top.add_child(_avatar(author, 36, not mine))
+	var who := _label(author, UiTokens.CAPTION, CREWS if mine else _t["text"], true)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(who)
@@ -1950,8 +1951,6 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	var preview_text: String = conversation["last_body"]
 	if crews and unread > 0:
 		preview_text = "@Tú " + preview_text   # everyone mentions you
-	elif unread > 0:
-		preview_text = ""   # Mensajes: only the counter tells; open the chat to see it (2/12)
 	var preview := _label(preview_text, UiTokens.CAPTION, _t["text"] if unread > 0 else _t["muted"], false)
 	preview.name = "Preview"
 	preview.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

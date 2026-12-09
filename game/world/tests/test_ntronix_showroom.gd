@@ -614,6 +614,8 @@ func _check_wardrobe(map: Node3D) -> void:
 		"the inventory gets a 3D wardrobe model")
 	if shown != null:
 		shown.free()
+	_check(map.furniture_model(&"decoracion_escultura") != null,
+		"the inventory gets a packed 3D sculpture model")
 	var opening: Tween = map.set_wardrobe_open(wardrobe, true)
 	_check(opening != null, "the wardrobe doors animate")
 	if opening != null:

@@ -9,3 +9,5 @@ extends Resource
 @export var text: String = ""
 ## Spanish line the NPC says after the player picks this choice.
 @export_multiline var npc_reply: String = ""
+## New player choices after this reply. Empty means the conversation can close here.
+@export var follow_up_options: Array[NpcPlayerOptionData] = []

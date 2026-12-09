@@ -8,16 +8,16 @@ This file lists the requirements for the word-completion negotiation minigame an
 
 - Status: Confirmed
 - Source: §2.3.1, §3.2.1, Tabla 25, Tabla 43, S04
-- Description: After sleeping on the previous game day, the first client meeting opens with S04. The cinematic unlocks El Aserrador, and the contextual tutorial starts with the negotiation in that meeting. Accepting a contract before the first sleep starts no meeting.
-- Acceptance: Sleep alone does not start S04. The first client meeting after sleep plays S04 once, then starts negotiation.
+- Description: S04 plays during the sleep that enters the day of a scheduled acquisition, and only if it has not played before. Finishing it unlocks El Aserrador. It does not start the minigame. A sleep with no scheduled acquisition does not play it.
+- Acceptance: Sleep with no appointment does not start S04. The sleep that enters the first appointment day plays S04 once and leaves the appointment scheduled.
 - Resolution [OQ-21](16_resolved_questions.md#oq-21-unlock-day-of-el-aserrador): El Aserrador unlocks at the end of S04.
 
 ### ASE-002 Starting a meeting
 
 - Status: Confirmed
 - Source: §2.2, Tabla 17
-- Description: The player starts a meeting by approaching a meeting table or by accepting a meeting call. The meeting needs a pending event and the unlocked skill.
-- Acceptance: A table with no pending event starts no meeting, and a table with one starts El Aserrador.
+- Description: At 09:00 the client walks in and sits, using the same arrival as an employee starting a shift. The player starts the acquisition at the freelancer desk, or at the meeting table in Startup and Enterprise. The meeting needs a facing pair of chairs, the unlocked skill, and the hour. Escape does not leave it.
+- Acceptance: Before 09:00 the furniture does not start the meeting. At 09:00 the client is walking in without a prompt. With two facing chairs the interact starts El Aserrador. One chair shows the missing-chair line and does not start it.
 
 ### ASE-003 Three meeting types
 

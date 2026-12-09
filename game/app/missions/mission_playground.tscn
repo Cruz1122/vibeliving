@@ -1,0 +1,153 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/app/missions/mission_playground.gd" id="1_play"]
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="2_theme"]
+
+[node name="MissionPlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_play")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.10, 0.075, 0.16, 1)
+
+[node name="Watermark" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -430.0
+offset_top = -60.0
+offset_right = 430.0
+offset_bottom = 60.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.045)
+theme_override_font_sizes/font_size = 72
+text = "MISSION PLAYGROUND"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Panel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -438.0
+offset_right = 548.0
+offset_bottom = -24.0
+grow_vertical = 0
+
+[node name="Box" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Panel/Box"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 30
+text = "MISSION PLAYGROUND"
+
+[node name="Info" type="Label" parent="Panel/Box"]
+custom_minimum_size = Vector2(0, 118)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 20
+text = "Cargando…"
+autowrap_mode = 2
+
+[node name="RowNav" type="HBoxContainer" parent="Panel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Previous" type="Button" parent="Panel/Box/RowNav"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "◀ Misión"
+
+[node name="Next" type="Button" parent="Panel/Box/RowNav"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Misión ▶"
+
+[node name="RowTask" type="HBoxContainer" parent="Panel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Quarter" type="Button" parent="Panel/Box/RowTask"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "+25 %"
+
+[node name="Task" type="Button" parent="Panel/Box/RowTask"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Completar tarea"
+
+[node name="Mission" type="Button" parent="Panel/Box/RowTask"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Completar misión"
+
+[node name="RowAuto" type="HBoxContainer" parent="Panel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Auto" type="Button" parent="Panel/Box/RowAuto"]
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "Auto: OFF"
+
+[node name="Reset" type="Button" parent="Panel/Box/RowAuto"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Reiniciar cadena"
+
+[node name="RowOptions" type="HBoxContainer" parent="Panel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Reduce" type="CheckButton" parent="Panel/Box/RowOptions"]
+layout_mode = 2
+text = "Reducir movimiento"
+
+[node name="ScaleLabel" type="Label" parent="Panel/Box/RowOptions"]
+layout_mode = 2
+size_flags_horizontal = 8
+theme_override_font_sizes/font_size = 18
+text = "Escala"
+
+[node name="Scale" type="HSlider" parent="Panel/Box/RowOptions"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+size_flags_vertical = 8
+min_value = 0.6
+max_value = 1.25
+step = 0.05
+value = 1.0
+
+[node name="Hint" type="Label" parent="Panel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
+theme_override_font_sizes/font_size = 16
+text = "Los textos, teclas y modelos salen de los datos reales. Auto recorre toda la cadena."
+autowrap_mode = 2

@@ -16,7 +16,7 @@ extends Control
 ## it reaches 100 %; a tick on the stress bar marks where the vibecoding zone shrinks;
 ## and no overlay hides the band of the vibecoding timing bar (style.timing_band_*).
 
-## The player asked for another quick access slot (wheel or keys 1-5). The HUD does not
+## The player asked for another quick access slot (wheel or keys 1-4). The HUD does not
 ## select it: the composition answers with [method set_selected_quick_slot].
 signal quick_slot_select_requested(slot_id: StringName)
 ## Extreme sleep lasted style.sleep_doze_seconds: the eyelids are almost shut. What
@@ -539,7 +539,7 @@ func set_panels_visible(shown: bool) -> void:
 	_quick().visible = shown and _quick_access_shown
 
 
-## Lets the wheel and the keys 1-5 reach the quick access. Turn it off while the phone or
+## Lets the wheel and the keys 1-4 reach the quick access. Turn it off while the phone or
 ## another screen owns the input (CTL-009, CTL-011); the slots stay visible.
 func set_quick_access_input_enabled(enabled: bool) -> void:
 	_quick().set_input_enabled(enabled)

@@ -39,7 +39,6 @@ const STRESS_ERROR_PER_POINT: float = 0.004
 const STRESS_THRESHOLD: float = 50.0
 const DISTRACTED_ERROR_CHANCE: float = 0.10
 const MAX_ERROR_CHANCE: float = 0.50
-
 const EMPTY_ID: StringName = &""
 const WARNING_PREFIX: String = "EnterprisePolicies"
 const SAVE_KEY_POLICIES: String = "policies"
@@ -185,11 +184,25 @@ func get_role_employee(role: StringName) -> StringName:
 
 
 func get_acquisition_employee() -> StringName:
-	return get_role_employee(CompanyState.ROLE_ACQUISITION)
+	return _get_admin_employee(&"")
 
 
 func get_coordination_employee() -> StringName:
-	return get_role_employee(CompanyState.ROLE_COORDINATION)
+	return _get_admin_employee(&"crews")
+
+
+func _get_admin_employee(duty: StringName) -> StringName:
+	var best: StringName = EMPTY_ID
+	var best_social: float = -1.0
+	for employee: Dictionary in _company.get_employees_by_role(CompanyState.ROLE_ADMINISTRATIVE):
+		if employee.get("admin_duty", EMPTY_ID) != duty:
+			continue
+		var employee_id: StringName = employee["id"]
+		var social: float = _company.get_employee_social_skill(employee_id)
+		if social > best_social:
+			best = employee_id
+			best_social = social
+	return best
 
 
 ## OQ-41 error chance of one decision, in [0.05, 0.50].
@@ -282,6 +295,43 @@ func run_day(current_day: int, offers: Array = []) -> Array[Dictionary]:
 		if raw is Dictionary:
 			decisions.append(evaluate_offer(raw, current_day))
 	return decisions
+
+
+## Operations duty accepts and assigns available offers without requiring a
+## separate acquisition or crews administrator. Active policies still govern.
+func run_operations(day: int, intro_id: StringName = &"") -> Array[Dictionary]:
+	var decisions: Array[Dictionary] = []
+	if day < 0 or not _company.has_available_operations_admin():
+		return decisions
+	for contract_id: StringName in _contracts.get_ids_with_status(ContractsState.STATUS_OFFER):
+		var offer: Dictionary = _contracts.get_contract(contract_id)
+		if offer.is_empty() or contract_id == intro_id or bool(offer.get("requires_meeting", false)):
+			continue
+		if has_active_policies():
+			if not matches_policies(offer):
+				continue
+		var developer: StringName = _pick_available_operations_developer()
+		if developer == EMPTY_ID:
+			continue
+		var accepted: bool = _contracts.accept(contract_id, day)
+		var assigned: StringName = developer if accepted and _company.assign(developer, contract_id) else EMPTY_ID
+		var decision := _blocked(contract_id, &"assigned" if assigned != EMPTY_ID else &"accept_failed")
+		decision["accepted"] = accepted
+		decision["assigned_to"] = assigned
+		decision["matches_policies"] = matches_policies(offer)
+		decisions.append(_record(decision))
+	return decisions
+
+
+func _pick_available_operations_developer() -> StringName:
+	for employee: Dictionary in _company.get_free_developers():
+		var employee_id: StringName = employee["id"]
+		if employee.get("status", CompanyState.STATUS_OFF_SHIFT) == CompanyState.STATUS_OFF_SHIFT:
+			continue
+		if _company.get_tool_tier(employee["station_id"]) == CompanyState.CONTINGENCY_TIER:
+			continue
+		return employee_id
+	return EMPTY_ID
 
 
 ## Decisions of the latest [method run_day] or single evaluations, for the UI log.

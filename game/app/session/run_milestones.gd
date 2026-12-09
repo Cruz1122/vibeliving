@@ -1,13 +1,14 @@
 extends RefCounted
 ## Narrative milestones of one run (#154) that no domain provider already owns:
-## the LinkedOut profile, the tutorial helps the player finished or dismissed,
-## and the narrative scenes that played. Facts other providers hold are derived
-## there instead (first delivery: attributes; Enterprise and the ending:
-## progression; the sleep before S04: the clock), so they cannot disagree.
+## the LinkedOut profile, the optional mission-chain snapshot and the narrative
+## scenes that played. `completed_help` is kept only so saves written before the
+## mission system still round-trip; no runtime code writes or reads it.
+## Facts other providers hold are derived there instead (first delivery:
+## attributes; Enterprise and the ending: progression; the sleep before S04:
+## the clock), so they cannot disagree.
 ##
-## Saved in the existing `milestones` section. The scene list is optional on
-## load: a section written before #154 holds only the profile flag and the helps,
-## and it still loads with no scene recorded.
+## Saved in the existing `milestones` section. Every extra key is optional on
+## load, so a section written before #154 or before the mission chain still loads.
 
 const SCENE_RESIGNATION: StringName = &"S01"
 const SCENE_PROFILE: StringName = &"S02"
@@ -30,16 +31,23 @@ const KEY_SCENES: String = "completed_scenes"
 ## The protagonist chosen in «Crea tu personaje» (outfit keys of the cinematics).
 ## Optional: saves without it keep the cinematics' default protagonist.
 const KEY_LOOK: String = "protagonist_look"
+## MissionState.to_save(), optional. Empty on saves from before the mission chain.
+const KEY_MISSION_STATE: String = "mission_state"
 
 var profile_submitted := false
+## Legacy save key from the retired tutorial; kept empty for old readers.
 var completed_help: Array[StringName] = []
 var completed_scenes: Array[StringName] = []
 var protagonist_look: Dictionary = {}
+var mission_state: Dictionary = {}
 
 
-func mark_help(id: StringName) -> void:
-	if not completed_help.has(id):
-		completed_help.append(id)
+func get_mission_state() -> Dictionary:
+	return mission_state.duplicate(true)
+
+
+func set_mission_state(state: Dictionary) -> void:
+	mission_state = state.duplicate(true)
 
 
 ## Records [param scene] once. Returns true only the first time, so a replayed
@@ -69,6 +77,7 @@ func to_save() -> Dictionary:
 		KEY_HELP: completed_help.duplicate(),
 		KEY_SCENES: completed_scenes.duplicate(),
 		KEY_LOOK: protagonist_look.duplicate(),
+		KEY_MISSION_STATE: mission_state.duplicate(true),
 	}
 
 
@@ -80,12 +89,14 @@ func from_save(data: Dictionary) -> bool:
 	# Absent in sections saved before #154.
 	var scenes: Variant = _unique_ids(data.get(KEY_SCENES, ANY_ID), RECORDED_SCENES)
 	var look: Variant = data.get(KEY_LOOK, {})
-	if help_ids == null or scenes == null or not (look is Dictionary):
+	var missions: Variant = data.get(KEY_MISSION_STATE, {})
+	if help_ids == null or scenes == null or not (look is Dictionary) or not (missions is Dictionary):
 		return false
 	profile_submitted = profile
 	completed_help = help_ids
 	completed_scenes = scenes
 	protagonist_look = (look as Dictionary).duplicate()
+	mission_state = (missions as Dictionary).duplicate(true)
 	return true
 
 

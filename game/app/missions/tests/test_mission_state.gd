@@ -1,0 +1,141 @@
+extends SceneTree
+## Pure mission-chain state test. Run:
+##   godot --headless --path . -s res://game/app/missions/tests/test_mission_state.gd
+
+const CHAIN_PATH := "res://game/content/missions/mission_chain.tres"
+
+var _failures := 0
+var _started: Array[StringName] = []
+var _finished: Array[StringName] = []
+var _tasks: Array[String] = []
+
+
+func _initialize() -> void:
+	var chain: MissionChainData = load(CHAIN_PATH) as MissionChainData
+	_check(chain != null, "the chain loads")
+	if chain == null:
+		_finish()
+		return
+	var state := MissionState.new()
+	_check(state.configure(chain), "the state accepts the chain")
+	state.mission_started.connect(_on_started)
+	state.mission_finished.connect(_on_finished)
+	state.task_changed.connect(_on_task)
+	state.start_new(0.0)
+	_check(state.get_active_mission_id() == &"m01_first_steps", "a new run starts at the first mission")
+	_check(_started == [&"m01_first_steps"], "starting emits mission_started once")
+
+	var values: Dictionary[StringName, float] = {}
+	var reader := func(fact: StringName) -> float: return float(values.get(fact, 0.0))
+	state.report(&"event:walk_m", 8.0)
+	state.report(&"event:look_deg", 120.0)
+	state.report(&"event:run_m", 4.0)
+	state.report(&"event:jump", 1.0)
+	state.report(&"event:interact", 1.0)
+	state.evaluate(reader, 0.1)
+	_check(state.get_task_current(&"move") >= 8.0, "movement progress reaches its target")
+	_check(state.get_active_mission_id() == &"m01_first_steps", "a mission stays visible for the minimum time")
+	state.evaluate(reader, 1.0)
+	_check(state.get_active_mission_id() == &"m02_phone_unemployment", "M01 advances to M02 after the hold")
+	_check(_finished == [&"m01_first_steps"], "finishing emits once")
+	_check(_started.has(&"m02_phone_unemployment"), "the next mission starts by itself")
+	_check(_tasks.size() >= 5, "task progress is reported")
+
+	values[&"state:view_phone"] = 1.0
+	values[&"state:app:linkedout"] = 1.0
+	values[&"state:profile"] = 1.0
+	values[&"state:app:chateo"] = 1.0
+	values[&"state:contract_active"] = 1.0
+	state.evaluate(reader, 2.0)
+	_check(state.get_active_mission_id() == &"m04_dashboard_nobody_asked", "M02 advances to the first dashboard")
+
+	values[&"state:view_computer"] = 1.0
+	state.report(&"event:work_hit", 3.0)
+	state.report(&"event:dashboard_complete")
+	state.report(&"event:delivery")
+	state.evaluate(reader, 3.0)
+	_check(state.get_active_mission_id() == &"m05_sleep_for_the_weak", "the first delivery advances to the night")
+
+	values[&"state:day"] = 2.0
+	state.evaluate(reader, 4.0)
+	_check(state.get_active_mission_id() == &"m03_basic_consumerism", "day two advances to the consumable")
+
+	values[&"state:focus_product:speedmin"] = 1.0
+	state.evaluate(reader, 5.0)
+	_check(state.get_task_current(&"focus") >= 1.0, "the product focus is latched")
+	values[&"state:focus_product:speedmin"] = 0.0
+	state.evaluate(reader, 5.1)
+	_check(state.get_task_current(&"focus") >= 1.0, "a completed task never goes backwards")
+	_check(state.get_active_mission_id() == &"m03_basic_consumerism", "M03 waits for its other tasks")
+
+	values[&"state:inventory:speedmin"] = 1.0
+	values[&"state:selected_slot:speedmin"] = 1.0
+	state.report(&"event:consumable:speedmin")
+	state.evaluate(reader, 6.0)
+	_check(state.get_active_mission_id() == &"m07_home_showroom", "the consumable advances to the meeting setup")
+
+	values[&"state:chairs"] = 2.0
+	values[&"state:meeting_ready"] = 1.0
+	values[&"state:contract_negotiation"] = 1.0
+	state.evaluate(reader, 7.0)
+	_check(state.get_active_mission_id() == &"m06_boss_does_not_love_you", "the booked meeting advances to the meeting")
+
+	state.report(&"event:meeting_started")
+	state.report(&"event:meeting_won")
+	state.evaluate(reader, 8.0)
+	_check(state.get_active_mission_id() == &"m08_dopamine_express", "the won meeting advances to the phone")
+
+	var saved := state.to_save()
+	var restored := MissionState.new()
+	_check(restored.configure(chain), "a fresh state accepts the chain")
+	_check(restored.restore(saved, 9.0), "the saved mission state restores")
+	_check(restored.get_active_mission_id() == &"m08_dopamine_express", "restore keeps the active mission")
+	_check(restored.get_task_progress(&"m03_basic_consumerism", &"focus") >= 1.0, "restore keeps task progress")
+
+	var boot := MissionState.new()
+	boot.configure(chain)
+	var completed: Array[StringName] = []
+	for i in 8:
+		completed.append(chain.missions[i].id)
+	_check(boot.bootstrap(8, completed, 5.0), "an old save bootstraps at a later mission")
+	_check(boot.get_active_mission_id() == &"m09_startup_pretend", "bootstrap marks earlier missions done")
+	_check(boot.get_completed_missions().size() == 8, "bootstrap keeps the completed list")
+
+	var finished := MissionState.new()
+	finished.configure(chain)
+	var all_done: Array[StringName] = []
+	for mission: MissionData in chain.missions:
+		all_done.append(mission.id)
+	_check(finished.bootstrap(chain.missions.size(), all_done, 5.0),
+		"a finished run bootstraps past the last mission")
+	_check(finished.is_chain_finished(), "the finished bootstrap closes the chain")
+
+	var bad := state.to_save()
+	bad[MissionState.KEY_ACTIVE] = &"not_a_mission"
+	_check(not restored.restore(bad, 6.0), "an unknown active mission is rejected")
+	_check(restored.get_active_mission_id() == &"m08_dopamine_express", "a rejected restore changes nothing")
+	_finish()
+
+
+func _on_started(mission: MissionData) -> void:
+	_started.append(mission.id)
+
+
+func _on_finished(mission_id: StringName) -> void:
+	_finished.append(mission_id)
+
+
+func _on_task(mission_id: StringName, task_id: StringName, current: float, target: float, completed: bool) -> void:
+	_tasks.append("%s/%s %.0f/%.0f %s" % [mission_id, task_id, current, target, completed])
+
+
+func _finish() -> void:
+	if _failures == 0:
+		print("PASS test_mission_state")
+	quit(0 if _failures == 0 else 1)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("FAIL test_mission_state: %s" % message)

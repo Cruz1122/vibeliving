@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
@@ -18,10 +18,15 @@ script = ExtResource("2_option")
 text = "La inteligencia va cuando el dato esté limpio."
 npc_reply = "Correcto. No me venda humo. Tráigame el número, y después el adorno."
 
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a la junta corporativa."
+npc_reply = "Bien. Tráigame el número, no la presentación."
+
 [resource]
 script = ExtResource("1_bank")
 character_id = &"client_elena_villalobos"
 display_name = "Elena Villalobos"
-npc_lines = PackedStringArray("Esperaba algo más serio. Esto todavía parece una hoja con marco.", "La inteligencia puede esperar. Los datos no. Y siguen en hojas sueltas.", "Si le vamos a poner inteligencia, que no tape que el dato llega tarde.")
-player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+npc_lines = PackedStringArray("Esperaba algo más serio. Esto todavía parece una hoja con marco y una fuente bonita.", "La inteligencia puede esperar. Los datos no. Y siguen en hojas sueltas.", "Si le vamos a poner inteligencia, que no tape que el dato llega tarde.", "No me interesa que el tablero piense. Me interesa que no mienta.", "La IA no arregla un dato que llegó el martes. Solo lo dice con más seguridad.", "A veces dudo si la inteligencia es del tablero o del que lo vendió.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3")])
 is_provisional = true

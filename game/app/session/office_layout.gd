@@ -112,6 +112,101 @@ static func _desk_chair_distance(desk: Node3D, bounds: AABB, chair: Node3D) -> f
 	return edge.distance_to(Vector2(point.x, point.z))
 
 
+const MEETING_CHAIR_REACH := 3.0
+const MEETING_CHAIR_HEIGHT := 0.8
+
+
+## Two chairs count when they are simply near the desk or the meeting table.
+## The strict front-or-back test kept rejecting chairs the player had placed.
+static func has_two_nearby_chairs(furniture: Node3D, world: Node3D, chairs: Dictionary) -> bool:
+	if not is_instance_valid(furniture):
+		return false
+	var found := 0
+	for unit: int in chairs:
+		if _meeting_chair_gap(furniture, world, chairs[unit]) <= MEETING_CHAIR_REACH:
+			found += 1
+			if found >= 2:
+				return true
+	return false
+
+
+## Closest real chair within [constant MEETING_CHAIR_REACH]. Never the table.
+static func nearest_meeting_chair(furniture: Node3D, world: Node3D, chairs: Dictionary) -> int:
+	var best := 0
+	var gap := MEETING_CHAIR_REACH
+	for unit: int in chairs:
+		var distance := _meeting_chair_gap(furniture, world, chairs[unit])
+		if distance <= gap:
+			gap = distance
+			best = unit
+	return best
+
+
+static func _meeting_chair_gap(furniture: Node3D, world: Node3D, chair: Node3D) -> float:
+	var bounds: AABB = world._bounds(furniture)
+	var point := furniture.to_local(chair.global_position)
+	if absf(point.y - bounds.get_center().y) > MEETING_CHAIR_HEIGHT \
+			and absf(point.y - bounds.position.y) > MEETING_CHAIR_HEIGHT:
+		return INF
+	var flat := Vector2(point.x, point.z)
+	var center := Vector2(bounds.get_center().x, bounds.get_center().z)
+	return flat.distance_to(center)
+
+
+## A chair across the furniture from [param work_chair], on the front or the back,
+## within 0.75 m. 0 when the pair is not there. [param work_chair] 0 means any
+## opposite pair is not required and the nearest front-or-back chair is enough
+## only when a second one exists on the other side of the center.
+static func nearest_front_chair(furniture: Node3D, world: Node3D, chairs: Dictionary) -> int:
+	if not is_instance_valid(furniture):
+		return 0
+	var bounds: AABB = world._bounds(furniture)
+	var best := 0
+	var distance := 0.75
+	for unit: int in chairs:
+		var gap := _desk_chair_distance(furniture, bounds, chairs[unit])
+		if gap <= distance:
+			distance = gap
+			best = unit
+	return best
+
+
+static func client_chair(furniture: Node3D, world: Node3D, chairs: Dictionary, work_chair: int) -> int:
+	if not is_instance_valid(furniture) or work_chair == 0 or not chairs.has(work_chair):
+		return 0
+	var bounds: AABB = world._bounds(furniture)
+	var work_z := furniture.to_local(chairs[work_chair].global_position).z
+	var center_z := bounds.get_center().z
+	var best := 0
+	var distance := 0.75
+	for unit: int in chairs:
+		if unit == work_chair:
+			continue
+		var gap := _desk_chair_distance(furniture, bounds, chairs[unit])
+		if gap > distance:
+			continue
+		var client_z := furniture.to_local(chairs[unit].global_position).z
+		if is_equal_approx(work_z, center_z) or is_equal_approx(client_z, center_z):
+			continue
+		if signf(work_z - center_z) == signf(client_z - center_z):
+			continue
+		if not _chairs_face(chairs[work_chair], chairs[unit]):
+			continue
+		distance = gap
+		best = unit
+	return best
+
+
+static func _chairs_face(a: Node3D, b: Node3D) -> bool:
+	var forward_a := -a.global_basis.z
+	var forward_b := -b.global_basis.z
+	forward_a.y = 0.0
+	forward_b.y = 0.0
+	if forward_a.length_squared() < 0.0001 or forward_b.length_squared() < 0.0001:
+		return false
+	return forward_a.normalized().dot(forward_b.normalized()) <= -0.5
+
+
 ## Turns a laptop so its local +Z front looks at the chair.
 static func face_chair(computer: Node3D, chair: Node3D) -> void:
 	if not is_instance_valid(computer) or not is_instance_valid(chair):

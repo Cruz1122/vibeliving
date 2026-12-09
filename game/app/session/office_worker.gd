@@ -9,7 +9,8 @@ const SIT := &"Sentarse"
 # authored bend, so the sleeve and cuff do not tear.
 const TYPING_HAND_FORWARD := 0.18
 
-enum State { AWAY, ARRIVING, SITTING, SEATED, STANDING, LEAVING, WAITING }
+enum State { AWAY, ARRIVING, SITTING, SEATED, STANDING, LEAVING, WAITING, LINGERING }
+const VANISH_DISTANCE := 9.0
 
 var _state := State.AWAY
 var _avatar: Node3D
@@ -94,10 +95,22 @@ func update_shift(on_shift: bool, distracted: bool, working: bool) -> void:
 	if on_shift == _on_shift:
 		return
 	_on_shift = on_shift
-	if on_shift and _state == State.AWAY:
+	if on_shift and _state in [State.AWAY, State.LINGERING]:
 		_start_walk(true)
 	elif not on_shift and _state == State.SEATED:
 		_begin_seat(false)
+
+
+## Leave the meeting. Stands up if seated, then walks out. A missing route still
+## walks several metres away from the chair instead of idling on the furniture.
+func dismiss() -> void:
+	_on_shift = false
+	if _state == State.SEATED or _state == State.SITTING:
+		_begin_seat(false)
+		return
+	if _state == State.STANDING:
+		return
+	_start_walk(false)
 
 
 func catch_phone() -> void:
@@ -113,6 +126,27 @@ func is_showing_phone() -> bool:
 
 func get_room() -> StringName:
 	return _room
+
+
+func _player_can_see(point: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return false
+	var toward := point - camera.global_position
+	if toward.length_squared() < 0.04:
+		return true
+	return (-camera.global_basis.z).dot(toward.normalized()) > 0.25
+
+
+func _player_is_far(point: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return true
+	return camera.global_position.distance_to(point) > VANISH_DISTANCE
+
+
+func _should_vanish() -> bool:
+	return _player_is_far(global_position) and not _player_can_see(global_position)
 
 
 func _process(delta: float) -> void:
@@ -131,23 +165,44 @@ func _process(delta: float) -> void:
 			_route_retry -= delta
 			if _route_retry <= 0.0:
 				_start_walk(_on_shift)
+		State.LINGERING:
+			if _should_vanish():
+				_state = State.AWAY
+				hide()
 
 
 func _start_walk(arriving: bool) -> void:
 	_state = State.ARRIVING if arriving else State.LEAVING
-	_path = _world.office_staff_route(_room, _chair_root, _forward)
+	if _room == &"house" and _world.has_method(&"house_visitor_route"):
+		_path = _world.house_visitor_route(_chair_root, _forward)
+	else:
+		_path = _world.office_staff_route(_room, _chair_root, _forward)
 	if _path.is_empty():
-		_state = State.WAITING
-		_route_retry = 2.0
-		_play(&"Reposo", true)
-		return
+		if arriving:
+			_state = State.WAITING
+			_route_retry = 2.0
+			_play(&"Reposo", true)
+			return
+		var away := -_forward
+		if away.length_squared() < 0.01:
+			away = Vector3.FORWARD
+		away = away.normalized()
+		_path = PackedVector3Array([global_position + away * 6.0])
 	if arriving:
 		if _path.size() >= 2:
 			var last := _path[_path.size() - 1]
 			var previous := _path[_path.size() - 2]
 			_path.append(last + previous.direction_to(last) * _arrival_spacing)
 		_path.reverse()
-		global_position = _path[0]
+		var entrance := _path[0]
+		if global_position.distance_to(entrance) > 1.5 and _player_can_see(entrance) \
+				and not _player_is_far(entrance):
+			_state = State.WAITING
+			_route_retry = 0.4
+			hide()
+			return
+		if global_position.distance_to(entrance) > 1.5:
+			global_position = entrance
 	_waypoint = 1 if arriving else 0
 	_phone.hide()
 	show()
@@ -161,10 +216,26 @@ func _walk(delta: float) -> void:
 		elif _on_shift:
 			_start_walk(true)
 		else:
-			_state = State.AWAY
-			hide()
+			if _should_vanish():
+				_state = State.AWAY
+				hide()
+				return
+			if _world.has_method(&"house_stroll_from"):
+				var further: PackedVector3Array = _world.house_stroll_from(global_position)
+				if not further.is_empty():
+					_path = further
+					_waypoint = 0
+					_play(&"Caminar", true)
+					return
+			_state = State.LINGERING
+			_play(&"Reposo", true)
 		return
 	var point := _path[_waypoint]
+	if _world.has_method(&"steer_walk"):
+		point = _world.steer_walk(global_position, point)
+	if point.distance_to(global_position) < 0.2:
+		_waypoint += 1
+		return
 	if _world.staff_passage_doors(global_position, _room):
 		return
 	var direction := (point - global_position).slide(Vector3.UP)

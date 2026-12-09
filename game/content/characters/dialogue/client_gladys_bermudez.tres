@@ -1,27 +1,48 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
 
 [sub_resource type="Resource" id="opt_0"]
 script = ExtResource("2_option")
-text = "Mándame la lista por Chateo."
+text = "Mándame la lista por Mensajes."
 npc_reply = "Ay, sí. Te la mando ya. Son poquitas. Bueno, poquitas no, pero van con cariño."
+
+[sub_resource type="Resource" id="opt_1_follow_0"]
+script = ExtResource("2_option")
+text = "¿Qué sí cabe en esta entrega?"
+npc_reply = "El color y el orden. Las secciones nuevas van después."
+
+[sub_resource type="Resource" id="opt_1_follow_1"]
+script = ExtResource("2_option")
+text = "Cotizo lo que falta aparte."
+npc_reply = "Bueno, pero me lo separas en letras grandes."
 
 [sub_resource type="Resource" id="opt_1"]
 script = ExtResource("2_option")
 text = "Eso ya no es un cambio chiquito."
 npc_reply = "¿Sí? Yo lo veo chiquito. Si te queda grande, le quitamos dos. O le sumamos una, para compensar."
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_1_follow_0"), SubResource("opt_1_follow_1")])
 
 [sub_resource type="Resource" id="opt_2"]
 script = ExtResource("2_option")
 text = "Lo dejamos como está."
 npc_reply = "Bueno, mi amor. Entonces solo cámbiale la letra. Y los colores. Nada más."
 
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy, Gladys."
+npc_reply = "Ay, sí. Gracias, mi amor. Y cuando puedas, un botoncito más."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "¿Qué es lo más importante?"
+npc_reply = "Todo. Pero si toca elegir, el color, el orden, los números y el título."
+
 [resource]
 script = ExtResource("1_bank")
 character_id = &"client_gladys_bermudez"
 display_name = "Gladys Bermúdez"
-npc_lines = PackedStringArray("Hola, corazón. Te escribí por Chateo con una cosita pequeña.", "Quedó lindo. Solo le cambiaría el color, el orden, los números y el título.", "Es sencillo, de verdad. Que se vea simple, pero que esté todo.")
-player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+npc_lines = PackedStringArray("Hola, corazón. Te escribí por Mensajes con una cosita pequeña.", "Quedó lindo. Solo le cambiaría el color, el orden, los números y el título.", "Es sencillo, de verdad. Que se vea simple, pero que esté todo.", "No es un cambio, mi amor. Es un cariñito al tablero.", "Si un cambio es chiquito, no cuenta. Por eso te pido varios chiquitos juntos.", "A veces pido tantos cambios que me da pena. Pero se me pasa.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
 is_provisional = true

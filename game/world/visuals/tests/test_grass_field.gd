@@ -20,7 +20,7 @@ const EXCLUSION_DISC_RADIUS := 2.0
 const FOOTPRINT_PATHS: Array[NodePath] = [
 	^"House/single_story_house", ^"D2/d2", ^"Ntronix/ntronix",
 	^"StartupOffice/two_story_house", ^"EnterpriseOffice/three_story_luxury_building",
-	^"parking_lot", ^"FurnitureDisplay", ^"WardrobeDisplay",
+	^"parking_lot",
 ]
 
 

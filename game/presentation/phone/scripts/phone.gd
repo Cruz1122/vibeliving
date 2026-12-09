@@ -139,6 +139,7 @@ const MEETING_STATES: Array[StringName] = [&"pending", &"attended", &"skipped", 
 const MESSAGE_SECTIONS: Array[StringName] = [&"compose", &"chats", &"requests"]
 ## States of a change request (#189). Only `&"pending"` can be answered.
 const CHANGE_REQUEST_STATES: Array[StringName] = [&"pending", &"negotiating", &"accepted", &"rejected"]
+const STAFF_CREWS_HISTORY_LIMIT := 100
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
 ## is a Control; if it has `configure(app_id, display_name)` the phone calls it,
@@ -226,6 +227,7 @@ var _linkedout_sent: bool = false
 var _linkedout_text: PackedStringArray = ["", ""]  # display only: [name, headline]
 var _messages: Dictionary[StringName, Dictionary] = {}
 var _message_order: Array[StringName] = []
+var _staff_crews_order: Array[StringName] = []
 var _chat_messages: Dictionary[StringName, Dictionary] = {}
 var _chat_order: Array[StringName] = []
 var _seq: int = 0   # arrival order shared by messages and offers
@@ -351,6 +353,34 @@ func add_crews_message(message_id: StringName, sender: String, body: String, unr
 	_sync_app()
 	if is_new and unread and not from_player and announce:
 		_notify(&"crews", _messages[message_id]["sender"], _messages[message_id]["body"])
+
+
+## Adds a structured Office Crews message; {id, sender, author, body, unread, notify}.
+func add_staff_crews_message(entry: Dictionary, announce: bool = false) -> void:
+	var message_id: StringName = entry.get("id", &"")
+	if message_id == &"":
+		push_warning("Phone.add_staff_crews_message: message needs an id.")
+		return
+	var is_new: bool = not _messages.has(message_id)
+	if is_new:
+		_message_order.push_front(message_id)
+	if not _staff_crews_order.has(message_id):
+		_staff_crews_order.push_back(message_id)
+	var message := {
+		"sender": "Equipo", "author": str(entry.get("author", entry.get("sender", "Equipo"))),
+		"body": str(entry.get("body", "—")), "unread": bool(entry.get("unread", true)),
+		"from_player": false, "seq": _next_seq() if is_new else _messages[message_id]["seq"],
+	}
+	_messages[message_id] = message
+	while _staff_crews_order.size() > STAFF_CREWS_HISTORY_LIMIT:
+		var oldest: StringName = _staff_crews_order.pop_front()
+		_messages.erase(oldest)
+		_message_order.erase(oldest)
+		_reply_options.erase(oldest)
+	_refresh_badges()
+	_sync_app()
+	if is_new and message["unread"] and announce and entry.get("notify", false):
+		_notify(&"crews", message["author"], message["body"])
 
 
 ## Marks a message read or unread.
@@ -983,7 +1013,7 @@ func can_delegate_meetings() -> bool:
 	if _stage != &"enterprise":
 		return false
 	for employee in _employees.values():
-		if employee["role"] == &"coordination":
+		if employee["role"] in [&"coordination", &"administrative"]:
 			return true
 	return false
 

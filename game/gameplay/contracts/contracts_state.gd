@@ -33,6 +33,7 @@ signal delivered(contract_id: StringName, payout: int)
 
 const STATUS_NONE: StringName = &""
 const STATUS_OFFER: StringName = &"offer"
+const STATUS_NEGOTIATION: StringName = &"negotiation"
 const STATUS_ACTIVE: StringName = &"active"
 const STATUS_READY: StringName = &"ready"
 const STATUS_LATE: StringName = &"late"
@@ -161,6 +162,30 @@ func accept(contract_id: StringName, current_day: int) -> bool:
 	_set_status(contract_id, record, STATUS_ACTIVE)
 	if current_day >= int(_config["sawing_unlock_day"]):
 		meeting_requested.emit(contract_id)
+	return true
+
+
+## Player path. The offer waits for the acquisition meeting. Deadline is unset
+## until [method open_project]. Staff automation keeps [method accept].
+func schedule_offer(contract_id: StringName, current_day: int) -> bool:
+	var record: Dictionary = _require_status(contract_id, STATUS_OFFER)
+	if record.is_empty() or current_day < 1:
+		return false
+	record["accepted_day"] = current_day
+	record["deadline_day"] = -1
+	_set_status(contract_id, record, STATUS_NEGOTIATION)
+	return true
+
+
+## Turns a won negotiation into an active project. [param day] is the close day,
+## so later phrase deltas rebuild the deadline from that day.
+func open_project(contract_id: StringName, day: int) -> bool:
+	var record: Dictionary = _require_status(contract_id, STATUS_NEGOTIATION)
+	if record.is_empty() or day < 1:
+		return false
+	record["accepted_day"] = day
+	record["deadline_day"] = day + int(record["deadline_days"])
+	_set_status(contract_id, record, STATUS_ACTIVE)
 	return true
 
 
@@ -319,7 +344,8 @@ func mark_lost(contract_id: StringName) -> bool:
 	if record.is_empty():
 		return false
 	var status: StringName = record["status"]
-	if status != STATUS_ACTIVE and status != STATUS_READY and status != STATUS_LATE:
+	if status != STATUS_ACTIVE and status != STATUS_READY and status != STATUS_LATE \
+			and status != STATUS_NEGOTIATION:
 		return false
 	_set_status(contract_id, record, STATUS_LOST)
 	return true
@@ -467,6 +493,10 @@ func _saved_record_problem(contract_id: Variant, record: Variant) -> String:
 		if record[field] < QUALITY_MIN or record[field] > QUALITY_MAX:
 			return "field '%s' must be within [0, 100]" % field
 	var status: StringName = record["status"]
+	if status == STATUS_NEGOTIATION:
+		if int(record["accepted_day"]) < 1 or int(record["deadline_day"]) != -1:
+			return "negotiation needs an accepted day and no deadline"
+		return ""
 	if status != STATUS_OFFER and status != STATUS_CANCELLED and not status in ACCEPTED_STATUSES:
 		return "unknown status '%s'" % status
 	var accepted_day: int = record["accepted_day"]

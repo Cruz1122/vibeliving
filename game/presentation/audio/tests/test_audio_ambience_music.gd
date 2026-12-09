@@ -149,6 +149,12 @@ func _test_stages() -> void:
 	_check(director.get_current_music() == &"mus_startup", "startup office: lo-fi")
 	director.set_stage(&"enterprise")
 	_check(director.get_current_music() == &"mus_enterprise", "enterprise office: corporate music")
+	director.set_place(&"startup_office")
+	_check(director.get_current_music() == &"mus_startup", "visiting Startup later still plays its own theme")
+	director.set_place(&"enterprise_office")
+	_check(director.get_current_music() == &"mus_enterprise", "the physical Enterprise office plays its own theme")
+	_check(director.get_active_layers().has(&"amb_corporate"), "the physical Enterprise office has corporate ventilation")
+	director.set_place(&"office")
 	_check(director.get_active_layers().has(&"amb_office") and not director.get_active_layers().has(&"amb_corporate"), "enterprise: same office ambience as the other stages")
 	for count in [0, 5, 30]:
 		director.set_working_employees(count)

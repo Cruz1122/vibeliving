@@ -27,7 +27,6 @@ const READY_ID: StringName = &"roundtrip_ready"
 const DELIVERED_ID: StringName = &"roundtrip_delivered"
 const STATION_ID: StringName = &"desk_roundtrip"
 const PLAYER_STATION_ID: StringName = &"computer"
-const PHONE_HELP_ID: StringName = &"step_01_movement_phone"
 
 ## The sections of a playable save, in the registration order of `SessionFlow`
 ## followed by the clock that `GameSession` registers first.
@@ -241,7 +240,12 @@ func _play_one_day(world: GameWorld) -> void:
 	world.inventory.install_computer(1, STATION_ID)
 
 	world.milestones.profile_submitted = true
-	world.milestones.mark_help(PHONE_HELP_ID)
+	world.milestones.set_mission_state({
+		"active_mission": &"m09_startup_pretend",
+		"completed_missions": [&"m01_first_steps", &"m02_phone_unemployment"],
+		"task_progress": {&"m09_startup_pretend/startup": 1.0},
+		"counters": {&"event:delivery": 1.0},
+	})
 
 	world.daily_meetings.set_stage(DailyMeetings.STAGE_ENTERPRISE)
 	world.daily_meetings.advance_hour(1, 9)
@@ -280,6 +284,7 @@ func _test_round_trip_and_no_replay() -> void:
 	var saved_stations: Array[Dictionary] = world.company.get_stations()
 	var saved_tool_tier: int = world.company.get_tool_tier(STATION_ID)
 	var saved_enterprise_day: int = int(world.progression.to_save()[CompanyProgression.KEY_ENTERPRISE_DAY])
+	var saved_mission_state: Dictionary = saved_sections[&"milestones"]["mission_state"]
 	var saved_payroll: int = 0
 	for employee: Dictionary in saved_employees:
 		saved_payroll += int(employee["salary"])
@@ -297,6 +302,7 @@ func _test_round_trip_and_no_replay() -> void:
 	var loaded: GameWorld = _new_world("roundtrip")
 	_watch_load_signals(loaded)
 	_check(loaded.session.save_service.load_game() == OK, "the real save loads into fresh instances")
+	_check(loaded.milestones.get_mission_state() == saved_mission_state, "the mission snapshot loads with the run")
 	_check(_load_emissions == 0, "loading emits no balance, contract, team, ending, vital, esteem or R2 signal")
 	_check(_clock_signals.is_empty(), "loading emits no clock signal")
 	_check(FileAccess.get_file_as_bytes(save_path) == saved_bytes, "loading does not write the file")

@@ -183,12 +183,8 @@ func _test_playtest_map_survives_batching() -> void:
 	var query := PhysicsRayQueryParameters3D.create(Vector3(-22.0, 2.0, 17.5), Vector3(-22.0, -2.0, 17.5))
 	var hit := map.get_world_3d().direct_space_state.intersect_ray(query)
 	_check(not hit.is_empty(), "the spawn floor still answers a physics ray after batching")
-	var world := map as Node
-	world.call(&"cycle_wardrobe", 1)
-	for _frame in 3:
-		await process_frame
-	var wardrobe_batch := map.get_node_or_null(^"WardrobeDisplay/WardrobeItems/StaticBatches")
-	_check(wardrobe_batch != null and wardrobe_batch.get_child_count() > 0, "the wardrobe rebuilds its batch on a page change")
+	_check(not map.has_node(^"FurnitureDisplay") and not map.has_node(^"WardrobeDisplay"),
+		"the outdoor demo displays are no longer spawned behind the house")
 
 	var spot := map.get_node(^"House/Furniture/ConsoleStand/WasteStationSpot") as Marker3D
 	var console := Area3D.new()

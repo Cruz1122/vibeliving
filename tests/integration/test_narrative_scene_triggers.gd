@@ -9,8 +9,6 @@ const MAIN := preload("res://game/app/app_root.tscn")
 const SessionContent := preload("res://game/app/session/session_content.gd")
 const FREELANCER_01 := preload("res://game/content/contracts/freelancer/freelancer_01.tres")
 const INTRO_ID := &"intro_dashboard_chispazo"
-const MEETING_HELP := &"step_07_first_meeting"
-const DISMISSED_TIP := &"tip_world_interact"
 const LEGACY_HELP := &"step_01_movement_phone"
 
 
@@ -64,7 +62,7 @@ func _test_new_run_and_reload() -> void:
 	var ui := app.presentation_mount
 	var title: Control = ui.get_node("TitleMenu")
 	var hud: Control = ui.get_node("Hud")
-	var help: Control = ui.get_node("TutorialHelp")
+	var tracker: CanvasLayer = ui.get_node("MissionTracker")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
 	# New games show «Crea tu personaje» before the intro (default look).
@@ -76,17 +74,19 @@ func _test_new_run_and_reload() -> void:
 	intro.cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	_check(flow.is_scene_completed(&"S01") and hud.visible, "S01 ends once and control returns in the house")
-	_check(help.get_current_help() == &"step_01_movement_phone", "the first tutorial step follows S01")
+	_check(tracker.get_title_text() == "Primeros pasos (o eso dicen)", "the first mission follows S01")
+	_check(tracker.get_task_rows().size() == 5, "the first mission shows its five tasks")
 
 	var phone: Control = ui.get_node("Phone")
 	_press_action(&"open_phone")
 	_check(phone.visible, "the phone opens after S01")
 	_check(not flow.is_scene_completed(&"S02"), "S02 waits for the profile")
 	phone.linkedout_profile_submitted.emit()
-	_check(flow.is_scene_completed(&"S02"), "sending the profile with an offer in Crews completes S02")
+	_check(flow.is_scene_completed(&"S02"), "sending the profile with an offer in Mensajes completes S02")
 
 	phone.contract_accept_requested.emit(INTRO_ID)
-	_check(_meeting_requests == 1, "the contracts module asks for a meeting on acceptance")
+	_check(_meeting_requests == 0, "the intro contract opens without asking for a meeting")
+	_check(flow.contracts.get_status(INTRO_ID) == &"active", "the intro contract opens directly")
 	_check(not ui.has_node("AserradorCinematic") and phone.visible, "no S04 before the first sleep")
 	_check(not flow.is_scene_completed(&"S04"), "El Aserrador stays locked on day 1")
 	flow.contracts.add_work(INTRO_ID, 1000.0)
@@ -94,9 +94,6 @@ func _test_new_run_and_reload() -> void:
 	phone.delivery_requested.emit(INTRO_ID)
 	_check(flow.is_scene_completed(&"S03"), "the paid first delivery records S03")
 	phone.request_close()
-	help.show_help(DISMISSED_TIP)
-	help.request_dismiss()
-	help.request_dismiss()
 
 	await _interact(app, &"bed")
 	await process_frame
@@ -107,14 +104,12 @@ func _test_new_run_and_reload() -> void:
 	app = _continue_game()
 	flow = app.get_node("SessionFlow")
 	ui = app.presentation_mount
-	help = ui.get_node("TutorialHelp")
+	tracker = ui.get_node("MissionTracker")
 	for scene: StringName in [&"S01", &"S02", &"S03"]:
 		_check(flow.is_scene_completed(scene), "Continue keeps %s completed" % scene)
 	_check(not flow.is_scene_completed(&"S04"), "Continue keeps S04 pending")
 	_check(not ui.has_node("IntroCinematic"), "Continue does not replay S01")
-	_check(help.is_help_done(DISMISSED_TIP), "a dismissed help stays done after Continue")
-	_check(help.is_help_done(&"step_02_linkedout_crews"), "a completed help stays done after Continue")
-	_check(not help.show_help(DISMISSED_TIP), "a dismissed help does not show again after Continue")
+	_check(tracker.get_title_text() == "Primeros pasos (o eso dicen)", "Continue restores the active mission")
 	app.free()
 
 
@@ -125,37 +120,43 @@ func _test_first_meeting() -> void:
 	var flow := app.get_node("SessionFlow")
 	var ui := app.presentation_mount
 	var hud: Control = ui.get_node("Hud")
-	var help: Control = ui.get_node("TutorialHelp")
-	var phone: Control = ui.get_node("Phone")
 	_check(flow.session.clock.get_day() == 2, "the meeting day follows a night's sleep")
 
+	# The narrative test has no placed furniture, so it schedules the appointment
+	# directly. Sleeping into the appointment day opens S04.
 	var first := _add_offer(flow)
-	_press_action(&"open_phone")
-	phone.contract_accept_requested.emit(first)
+	var day: int = flow.session.clock.get_day()
+	_check(flow.contracts.schedule_offer(first, day), "the fixture books the first offer")
+	_check(flow.appointments.schedule(first, day, &"freelancer") == day + 1,
+		"the first meeting is the next day")
+	await _interact(app, &"bed")
+	await process_frame
 	var story: Control = ui.get_node_or_null("AserradorCinematic")
-	_check(story != null and story.is_playing(), "the first acceptance after sleeping plays S04")
+	_check(story != null and story.is_playing(), "sleeping before the first meeting plays S04")
 	if story == null:
 		app.free()
 		return
-	_check(not phone.visible and not hud.visible, "S04 takes the screen from the phone and the HUD")
+	_check(not hud.visible, "S04 takes the screen from the HUD")
 	var player: FpsController = app.world_mount.get_node("FpsController")
 	_check(not player.input_enabled, "S04 blocks the player")
 	flow.contracts.meeting_requested.emit(first)
 	_check(_named(ui, "AserradorCinematic") == 1 and _named(ui, "SawingMinigame") == 0, "a repeated meeting request starts nothing")
-	phone.request_close()
-	_check(story.is_playing() and not hud.visible, "a late phone close does not end S04")
 
 	story.cinematic_finished.emit(&"aserrador_story")
 	story.cinematic_finished.emit(&"aserrador_story")
 	await process_frame
 	_check(flow.is_scene_completed(&"S04"), "S04 is seen when its cinematic ends")
+	_check(flow._milestones.is_aserrador_unlocked(), "S04 unlocks El Aserrador")
+	_check(player.input_enabled and hud.visible, "S04 returns control in the meeting day")
+
+	_check(flow.appointments.begin(first), "the first appointment starts")
+	flow.contracts.meeting_requested.emit(first)
 	var sawing: Control = ui.get_node_or_null("SawingMinigame")
-	_check(sawing != null and sawing.is_running(), "S05 starts in the same meeting")
+	_check(sawing != null and sawing.is_running(), "the first meeting starts S05")
 	if sawing == null:
 		app.free()
 		return
 	_check(not player.input_enabled, "the negotiation keeps the player blocked")
-	_check(help.get_current_help() == MEETING_HELP, "the first negotiation shows its tutorial step")
 	sawing.advance(2.5)
 	var bank: AserradorPhraseBankData = load("res://game/content/aserrador/aserrador_phrases.tres")
 	var subtitle: String = sawing.get_subtitle_text()
@@ -167,40 +168,40 @@ func _test_first_meeting() -> void:
 	flow.contracts.meeting_requested.emit(first)
 	_check(_named(ui, "SawingMinigame") == 1 and _named(ui, "AserradorCinematic") == 0, "a repeated request during S05 changes nothing")
 
+	sawing.set_player_can_leave(true)
 	var escape := InputEventKey.new()
 	escape.keycode = KEY_ESCAPE
 	escape.physical_keycode = KEY_ESCAPE
 	escape.pressed = true
 	root.push_input(escape)
 	await process_frame
+	await process_frame
 	_check(not paused and not ui.get_node("PauseMenu").visible, "Esc leaves the negotiation without pausing")
 	_check(not flow.is_scene_completed(&"S05"), "a cancelled negotiation leaves S05 pending")
-	_check(not help.is_help_done(MEETING_HELP), "a cancelled negotiation leaves its step pending")
+	_check(flow.get_last_meeting_result() == &"", "a cancelled negotiation has no result")
 	_check(player.input_enabled and hud.visible, "control returns after a cancelled negotiation")
 
-	var second := _add_offer(flow)
-	_press_action(&"open_phone")
-	phone.contract_accept_requested.emit(second)
+	flow.contracts.meeting_requested.emit(first)
 	_check(not ui.has_node("AserradorCinematic"), "S04 does not replay after it was seen")
 	sawing = ui.get_node_or_null("SawingMinigame")
-	_check(sawing != null and sawing.is_running(), "the next acceptance resumes the first negotiation")
+	_check(sawing != null and sawing.is_running(), "the next meeting resumes the first negotiation")
 	if sawing == null:
 		app.free()
 		return
-	var price_before: int = flow.contracts.get_agreed_price(second)
+	var price_before: int = flow.contracts.get_agreed_price(first)
+	for index in flow.aserrador_meeting.get_phrase_count():
+		flow.aserrador_meeting.resolve_phrase(index, true)
 	sawing.advance(600.0)
-	sawing.meeting_finished.emit(StringName("negotiation:%s" % second), 0, 3)
+	sawing.meeting_finished.emit(StringName("negotiation:%s" % first), 3, 0)
 	await process_frame
 	_check(flow.is_scene_completed(&"S05"), "the resolved negotiation completes S05")
-	_check(help.is_help_done(MEETING_HELP), "the resolved negotiation completes its step")
-	_check(flow.contracts.get_agreed_price(second) == price_before, "the negotiation changes no contract term")
+	_check(flow.get_last_meeting_result() != &"", "the resolved negotiation records its result")
+	_check(flow.contracts.get_agreed_price(first) == price_before, "the negotiation changes no contract term")
 	_check(player.input_enabled and hud.visible, "control returns after S05")
 
 	var third := _add_offer(flow)
-	_press_action(&"open_phone")
-	phone.contract_accept_requested.emit(third)
-	_check(not ui.has_node("AserradorCinematic") and _named(ui, "SawingMinigame") == 0, "later acceptances replay neither scene")
-	phone.request_close()
+	flow.contracts.meeting_requested.emit(third)
+	_check(not ui.has_node("AserradorCinematic") and _named(ui, "SawingMinigame") == 0, "later meetings replay neither scene")
 
 	await _interact(app, &"bed")
 	await process_frame
@@ -209,12 +210,8 @@ func _test_first_meeting() -> void:
 	flow = app.get_node("SessionFlow")
 	ui = app.presentation_mount
 	_check(flow.is_scene_completed(&"S04") and flow.is_scene_completed(&"S05"), "Continue keeps S04 and S05")
-	_check(ui.get_node("TutorialHelp").is_help_done(MEETING_HELP), "Continue keeps the meeting step done")
-	phone = ui.get_node("Phone")
-	_press_action(&"open_phone")
-	phone.contract_accept_requested.emit(_add_offer(flow))
+	flow.contracts.meeting_requested.emit(_add_offer(flow))
 	_check(not ui.has_node("AserradorCinematic") and _named(ui, "SawingMinigame") == 0, "no scene replays after Continue")
-	phone.request_close()
 	app.free()
 
 
@@ -310,7 +307,8 @@ func _test_legacy_section() -> void:
 	_check(flow.is_scene_completed(&"S01"), "a legacy run has seen S01")
 	_check(flow.is_scene_completed(&"S02"), "a legacy profile with an offer completes S02")
 	_check(not flow.is_scene_completed(&"S04"), "a legacy run has not seen S04")
-	_check(ui.get_node("TutorialHelp").is_help_done(LEGACY_HELP), "legacy helps stay done")
+	_check(ui.get_node("MissionTracker").get_title_text() == "El teléfono del desempleo",
+		"a legacy save bootstraps the mission chain")
 	await _interact(app, &"bed")
 	await process_frame
 	var saved: Dictionary = flow.session.save_service._providers[&"milestones"].to_save()

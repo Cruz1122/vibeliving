@@ -1,6 +1,6 @@
 <div align="center">
 
-# VibeLiving
+<img src="game/presentation/menus/assets/vibeliving_logo.png" alt="VibeLiving" width="720">
 
 <p><em>You studied five years to end up writing prompts.</em></p>
 
@@ -9,46 +9,113 @@
 
 </div>
 
-**VibeLiving** is planned as a first-person, single-player management sim for PC, set in a low-poly 3D world. It satirizes AI-assisted software development, productivity culture, and life inside a tech company.
+VibeLiving is a first-person, single-player management sim for PC. You play a recent computer science graduate who freelances by prompting AI tools, then hires other vibecoders and grows the operation from a Startup into an Enterprise. The delivered app stays essentially the same. The tools get more expensive, and their interfaces get more cluttered.
 
-Play as a recent computer science graduate starting out as a freelance vibecoder with a basic laptop. Find clients, negotiate contracts, and build apps by prompting AI tools. Use your earnings to upgrade equipment, hire other vibecoders, and grow from a solo freelancer into a startup and eventually a large company.
+Money is only one of the resources. The player and each employee have four bars: dopamine, sleep, stress, and rumination. Another contract, a late night, or the phone can move them.
 
-The joke is that your tools get more expensive and their interfaces more cluttered, while the app you deliver stays essentially the same.
+The design intent is in the [game concept](docs/sources/vibeliving_game_concept.md). The repository is the Godot project that implements that loop, not only the pitch.
 
-## Life between deadlines
+## Play
 
-Money is only one part of the job. Manage **dopamine, sleep, stress, and rumination** for yourself and your employees. Taking another contract, staying up late, or getting distracted by your phone can affect work and relationships.
+Godot **4.7.2 stable** must be on `PATH`, or set `GODOT_PATH`. The project uses the GL Compatibility renderer and a 1920×1080 UI canvas.
 
-The game concept includes:
+```bash
+tools/run_game.sh
+```
 
-- **Contracts and reputation:** land jobs, meet deadlines, and reinvest earnings while paying rent and payroll.
-- **A growing company:** hire vibecoders, improve the office, and delegate tasks until the operation is automated.
-- **First-person daily life:** use computers and phones, shop for supplies, rest, and interact with characters.
-- **Sawing meetings:** settle negotiations in a wood-cutting minigame where the player who saws the most wins.
-- **Tech-world parodies:** fictional apps such as Crews and LinkedOut, and vibecoding tools that accompany your rise from freelancer to CEO.
+That opens `res://game/app/main.tscn`, the model playtest: a seeded run with shop items already bought, the intro skipped, and a debug console. On Windows, `tools\run_game.cmd` and `tools\run_game.ps1` do the same job. From Git Bash, `tools/run_game.sh` forwards to the PowerShell launcher.
 
-## Technology
+The launchers prefer the discrete GPU on hybrid machines (NVIDIA PRIME or Mesa `DRI_PRIME` on Linux; the per-user High Performance preference on Windows, restored on exit). Single-GPU machines are left alone.
 
-- **Godot 4.7.2 stable** with the **GL Compatibility** renderer.
-- **GDScript** for planned game logic.
-- **Python 3** for repository structure validation.
-- **Git and GitHub** for version control and collaboration.
-- **GitHub Actions** for structural checks, project import, and a headless scene launch.
+| Variable | Effect |
+| --- | --- |
+| `VIBELIVING_GPU=igpu` | Prefer the integrated GPU |
+| `VIBELIVING_GPU=default` | Leave the OS GPU choice alone |
+| `VIBELIVING_CPU_SET=4-7` | Pin the process to those CPUs (Linux) |
 
-## Development workflow
+The plain session starts at the title menu instead of the seeded playtest:
 
-On Linux, run `tools/run_game.sh` for the main scene or `tools/run_game.sh res://game/app/model_playtest.tscn` for the 3D test yard. On Windows, run `tools\run_game.cmd` (or `tools\run_game.ps1`, or `tools/run_game.sh` from Git Bash). Both launchers auto-select the discrete GPU on hybrid systems (NVIDIA Optimus or Mesa `DRI_PRIME` on Linux, leaving single-GPU systems untouched; Windows per-user High Performance graphics preference restored on exit on Windows). Set `VIBELIVING_GPU=igpu` to prefer the integrated GPU, or `VIBELIVING_GPU=default` to leave OS defaults untouched.
+```bash
+tools/run_game.sh res://game/app/app_root.tscn
+```
 
-- **Default working and integration branch:** `dev`. Stable release integration branch: `main`.
-- Always create short-lived branches off `dev` (for example `feat/<issue>-description` or `fix/<issue>-description`) and open Pull Requests targeting **`dev`** for Code Owner review and CI checks.
-- Run local structure validation before opening a Pull Request:
-  ```bash
-  python3 tools/validate_structure.py
-  ```
-- See [Git and GitHub workflow](docs/git_and_github.md) and [Roles and file ownership](docs/roles_and_ownership.md) for branch rules, module ownership, and PR conventions.
+The Startup office playtest skips the walk there. The company already owns Startup, one employee is seated at a desk with a laptop, and a contract is waiting in Crews:
 
-## Status
+```bash
+tools/run_game.sh res://game/app/office_playtest.tscn
+```
 
-The integration build opens at the title menu. Start a Freelancer run, take an offer on the phone, work on the laptop, deliver the project, and sleep to save. The build also includes the Startup and Enterprise progression paths. See the [session controls and integration test](game/app/README.md).
+In the world, the bindings in `project.godot` are:
 
-See the [game concept](docs/sources/vibeliving_game_concept.md) for more detail.
+| Action | Key |
+| --- | --- |
+| Move | W A S D |
+| Look | Mouse |
+| Run | Shift |
+| Jump | Space |
+| Interact | E |
+| Use or place the selected item | F |
+| Phone | P |
+| Inventory | Tab |
+| Quick slots | 1–4 |
+| Pause | Esc |
+| Dismiss a tutorial hint | F1 |
+
+Accept and deliver contracts from the phone's messages. Work at the laptop and press Enter inside the timing zone. Sleep in the bed to save. Startup and Enterprise unlock at their street doors. Buy a computer in Ntronix, place it on a marked office spot, and assign the tool and the employee from Crews. Session wiring, narrative scenes, and the integration test are documented in [game/app/README.md](game/app/README.md).
+
+## Repository
+
+Presentation shows state and emits intents. Gameplay owns the rules. The world owns the 3D scenes. `game/app/` is the only place that connects them. There is no autoload game bus.
+
+```text
+game/app/           Session, player, and composition
+game/core/          Shared infrastructure (clock, save)
+game/gameplay/      Contracts, economy, company, vitals, vibecoding
+game/world/         Environments, characters, collisions
+game/presentation/  HUD, phone, menus, shop, cinematics
+game/content/       Approved design data
+docs/               Architecture, contracts, design, workflow
+tests/integration/  Cross-module checks
+tools/              Launchers, export, and validation
+```
+
+Ownership and the review path are in [Roles and file ownership](docs/roles_and_ownership.md). Module boundaries are in [Architecture](docs/architecture.md). Public APIs live under [docs/contracts/](docs/contracts/).
+
+## Checks
+
+Run the structure check before opening a pull request:
+
+```bash
+python3 tools/validate_structure.py
+```
+
+Import the project, smoke-test scenes, and run every `test_*.gd` script:
+
+```bash
+python3 tools/validate_godot.py
+```
+
+One integrated freelancer path:
+
+```bash
+godot --headless --path . -s res://tests/integration/test_freelancer_run.gd
+```
+
+[CI](.github/workflows/ci.yml) runs on `dev` and `main`: the structure check, the runner regression tests under `tests/integration/`, and the Godot slices (scene smokes, tests outside presentation, presentation tests, HUD and cinematics). It uses Python 3.12 and Godot 4.7.2.
+
+## Export
+
+Desktop packages are built locally or from the manual GitHub workflows. Output goes to `build/`, which is gitignored. Both presets need the matching **4.7.2 stable** export templates.
+
+```bash
+python3 tools/export_demo.py --platform linux --package-zip
+python3 tools/export_windows.py --package-zip
+```
+
+`--check-only` validates the binary, the preset, and the templates without exporting. Details, template checksums, and install paths are in [tools/README.md](tools/README.md).
+
+## Contributing
+
+Daily work lands on **`dev`**. Open short-lived branches from it (`feat/<issue>-description`, `fix/<issue>-description`) and target **`dev`**. `main` receives squash merges from `dev` only. Nobody approves their own pull request. Changes to `project.godot`, the root scene, or a public contract need R1 and the affected owners.
+
+Branch rules and the clone steps are in [Git and GitHub workflow](docs/git_and_github.md).

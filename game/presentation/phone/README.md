@@ -96,8 +96,8 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 - **Dónde:** fila fija morada «Equipo» arriba de los chats de Crews (OQ-14: la pantalla de personal es una vista de Crews; `team_app = &"crews"` `# PROVISIONAL`). No hay icono nuevo en el inicio. `open_team()` la abre directo.
 - **Candidatos de hoy** (OQ-36: tres por día): nombre, rol y nivel, salario («150 lucas/día», periodo `# PROVISIONAL`) y los cuatro atributos de la tabla 20 con barra. «Contratar» solo se activa con una estación libre (contando las contrataciones ya pedidas); si no, dice «Sin estación libre» con un candado.
 - **Equipo:** cada empleado con estado escrito (Trabajando, Distraído…), «Estación: …» y «Proyecto: …». «Asignar» despliega los proyectos activos (el actual dice «Actual» con un visto) y «Sin proyecto»; «Despedir» pide confirmación (Atrás la cierra).
-- **Estaciones y herramientas:** cada estación con su icono, quién la ocupa, la herramienta y su precio cada 5 días (80 / 150 / 300 / 1.000 lucas, fijos del GDD). «Cambiar herramienta» muestra los cuatro niveles; los de una etapa futura dicen «Bloqueado · Startup/Enterprise» con candado (`tool_unlock_stage`, OQ-20 `# PROVISIONAL`).
-- **Iconos dibujados** (sin arte externo): I ojo, II terminal «>_», III destello, IV puntero con zarpazos; sin herramienta, un enchufe suelto. Fondos claro, oscuro, degradado y degradado intenso como los dashboards (GDD p. 14). No copian logotipos reales.
+- **Estaciones:** cada estación dice quién la ocupa y qué herramienta tiene ahora. Instalar o cambiar la herramienta se hace en el diálogo del computador, no en el celular.
+- **Iconos dibujados** (sin arte externo, ya no se muestran en esta vista): I ojo, II terminal «>_», III destello, IV puntero con zarpazos; sin herramienta, un enchufe suelto. No copian logotipos reales.
 - Toda acción emite su intención y queda «Enviando…» hasta que el dominio responde (`remove_candidate`, `show_employee`, `remove_employee`, `show_station`). La vista no contrata, no asigna ni cobra.
 
 ## Políticas y reuniones diarias (#203)

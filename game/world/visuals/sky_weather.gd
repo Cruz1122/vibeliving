@@ -14,6 +14,8 @@ const REAL_SECONDS_PER_GAME_HOUR: float = 30.0
 const WIND_UPDATE_SECONDS: float = 0.1
 const RNG_SALT: int = 961748941
 const RNG_MULTIPLIER: int = 104729
+## Mirrors the cycle's dusk end so the cloud deck darkens with the sky.
+const DUSK_END_HOUR: float = 19.0
 
 ## Real-time effects. Flashes, meteors and the aurora are scheduled from a
 ## per-day clock in real seconds ([member fx_time]) and hashed from the day, so
@@ -231,6 +233,9 @@ func _update_weather_tints(hour: float) -> void:
 	var elevation := sin((hour - 6.0) / HOURS_PER_DAY * TAU)
 	var twilight := exp(-absf(elevation) * 7.0)
 	var night := 1.0 - smoothstep(-0.12, 0.08, elevation)
+	if hour > 12.0:
+		var dusk_floor := sin((DUSK_END_HOUR - 6.0) / HOURS_PER_DAY * TAU)
+		night = 1.0 - smoothstep(dusk_floor, 0.08, elevation)
 	var base_cloud := Color(0.86, 0.91, 0.98, 1.0)
 	ambient_tint = Color(1.0, 1.0, 1.0, 1.0)
 	ambient_energy_multiplier = 1.0
