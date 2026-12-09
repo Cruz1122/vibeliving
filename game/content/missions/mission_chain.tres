@@ -70,7 +70,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m02_phone_unemployment_profile"]
 script = ExtResource("3_task")
 id = &"profile"
-text = "Crea un perfil que nadie leerá"
+text = "Crea tu perfil"
 fact = &"state:profile"
 target = 1.0
 
