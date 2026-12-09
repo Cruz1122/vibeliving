@@ -19,6 +19,8 @@ var _placed: Dictionary[int, Transform3D] = {}
 var _placed_wall: Dictionary[int, bool] = {}
 var _quick_items: Array[StringName] = DEFAULT_QUICK_ITEMS.duplicate()
 var _home_furnished := false
+## Older homes were furnished with one desk chair. The second is added once.
+var _home_second_chair := false
 
 
 func _init(economy: EconomyState, catalog: Array[ShopItemData]) -> void:
@@ -99,6 +101,9 @@ func grant(id: StringName, count: int = 1) -> int:
 
 func furnish_starting_home(layout: Array[Dictionary]) -> void:
 	if _home_furnished:
+		if not _home_second_chair:
+			_add_second_home_chair(layout)
+			_home_second_chair = true
 		return
 	for entry in layout:
 		var product: StringName = entry["product"]
@@ -115,6 +120,25 @@ func furnish_starting_home(layout: Array[Dictionary]) -> void:
 			unit = _add_unit(product)
 		place_furniture(unit, entry["pose"], entry["wall"])
 	_home_furnished = true
+	_home_second_chair = true
+
+
+func _add_second_home_chair(layout: Array[Dictionary]) -> void:
+	var poses: Array[Transform3D] = []
+	for entry: Dictionary in layout:
+		if StringName(entry.get("product", &"")) != &"silla":
+			continue
+		var pose: Variant = entry.get("pose", null)
+		if pose is Transform3D and (pose as Transform3D).is_finite():
+			var seat: Transform3D = pose
+			poses.append(seat)
+	if poses.size() < 2:
+		return
+	var extra: Transform3D = poses[poses.size() - 1]
+	for item: int in _placed:
+		if _placed[item].origin.distance_to(extra.origin) < 0.45:
+			return
+	place_furniture(_add_unit(&"silla"), extra, false)
 
 
 func _add_unit(product: StringName) -> int:
@@ -307,6 +331,7 @@ func to_save() -> Dictionary:
 	return {"next_item": _next_item, "items": _items.duplicate(), "installed": _installed.duplicate(),
 		"placed": _placed.duplicate(), "placed_wall": _placed_wall.duplicate(),
 		"quick_items": _quick_items.duplicate(), "home_furnished": _home_furnished,
+		"home_second_chair": _home_second_chair,
 		"uses": _uses.duplicate()}
 
 
@@ -361,6 +386,9 @@ func from_save(data: Dictionary) -> bool:
 	var home_furnished: Variant = data.get("home_furnished", false)
 	if not home_furnished is bool:
 		return false
+	var home_second_chair: Variant = data.get("home_second_chair", false)
+	if not home_second_chair is bool:
+		return false
 	# Saves from before uses were stored have no key: their instances start full.
 	var uses: Variant = data.get("uses", {})
 	if not uses is Dictionary:
@@ -380,6 +408,7 @@ func from_save(data: Dictionary) -> bool:
 	_placed_wall = restored_placed_wall
 	_quick_items = restored_quick
 	_home_furnished = home_furnished
+	_home_second_chair = home_second_chair
 	_next_item = next
 	_uses = restored_uses
 	return true
