@@ -9,7 +9,7 @@ extends SceneTree
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
 ## First colors of the stress bar and icon (#12); the tick never changes them.
-const ORIGINAL_FILL: Dictionary = {&"stress": Color(0.961, 0.635, 0.039, 1)}
+const ORIGINAL_FILL: Dictionary = {&"stress": Color(0.976, 0.451, 0.086, 1)}
 
 var _failures: int = 0
 

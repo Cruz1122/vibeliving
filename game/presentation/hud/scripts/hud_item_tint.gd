@@ -11,6 +11,9 @@ const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const NEUTRAL := Color(0.792, 0.765, 0.851)  # Palette.TEXT_MUTED
 const MIN_VALUE: float = 0.62
 const MIN_SATURATION_FOR_LIFT: float = 0.08
+## Share of the saturation the hotbar glass keeps: a quieter tint than the grid and
+## the HUD elsewhere.
+const HOTBAR_SATURATION: float = 0.5
 ## Tint of each drawn quick access icon (no model).
 const ICON_TINTS: Dictionary = {
 	HudIcon.Kind.PHONE: Color(0.55, 0.62, 1.0),
@@ -35,6 +38,13 @@ static func resolve(explicit: Color, model: Resource, icon_kind: int) -> Color:
 	if ICON_TINTS.has(icon_kind):
 		return ICON_TINTS[icon_kind]
 	return NEUTRAL
+
+
+## Quieter version of [param color] for the hotbar glasses (saturation only).
+static func soften(color: Color) -> Color:
+	var out := color
+	out.s *= HOTBAR_SATURATION
+	return out
 
 
 ## Dominant colour of a Mesh or a PackedScene with a Node3D root; alpha 0 when it has no

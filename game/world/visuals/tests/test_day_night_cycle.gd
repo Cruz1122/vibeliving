@@ -357,6 +357,8 @@ func _check_phase_contrast(
 	var noon := _snapshot(cycle, sun, moon, environment, sky_material, NOON_HOUR)
 	var dawn := _snapshot(cycle, sun, moon, environment, sky_material, DAWN_HOUR)
 	var dusk := _snapshot(cycle, sun, moon, environment, sky_material, DUSK_HOUR)
+	var late_dusk := _snapshot(cycle, sun, moon, environment, sky_material, DUSK_HOUR + 0.5)
+	var nightfall := _snapshot(cycle, sun, moon, environment, sky_material, 19.0)
 	var midnight := _snapshot(cycle, sun, moon, environment, sky_material, MIDNIGHT_HOUR)
 
 	_assert(noon["sun_visible"], "the sun is visible at noon")
@@ -372,6 +374,13 @@ func _check_phase_contrast(
 	_assert(midnight["ambient_energy"] < noon["ambient_energy"] * 0.5,
 		"night ambient light is clearly below noon")
 	_assert(midnight["exposure"] < noon["exposure"], "night uses a darker exposure")
+
+	_assert(late_dusk["star_energy"] < 0.9 and late_dusk["moon_energy"] < midnight["moon_energy"],
+		"the night sky is still arriving at 18:30")
+	_assert(nightfall["star_energy"] > 0.99 and nightfall["moon_energy"] > 0.2,
+		"stars and moon are fully up at 19:00")
+	_assert(nightfall["zenith"].get_luminance() < late_dusk["zenith"].get_luminance(),
+		"the sky keeps darkening from 18:30 to 19:00")
 
 	_assert(dawn["sun_visible"] and dusk["sun_visible"], "the sun is visible at dawn and dusk")
 	_assert(dawn["sun_energy"] < noon["sun_energy"], "dawn sunlight is weaker than noon")

@@ -128,6 +128,20 @@ func _check_street() -> void:
 		var cycle := street.get_node_or_null("VisualProfile/DayNightCycle") as DayNightCycle
 		_assert(cycle != null, "the street keeps its day/night cycle")
 		if cycle != null:
+			cycle.set_time_of_day(17.9)
+			await process_frame
+			await process_frame
+			for light in omnis:
+				var omni := light as OmniLight3D
+				_assert(omni != null and not omni.visible,
+					"street lamp lights wait for the 18:00 switch")
+			cycle.set_time_of_day(18.02)
+			await process_frame
+			await process_frame
+			for light in omnis:
+				var omni := light as OmniLight3D
+				_assert(omni != null and omni.visible and omni.light_energy > 0.0,
+					"street lamp lights switch on at 18:00")
 			cycle.set_time_of_day(22.0)
 			await process_frame
 			await process_frame

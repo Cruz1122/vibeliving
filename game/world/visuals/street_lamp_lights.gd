@@ -4,8 +4,15 @@ extends Node3D
 ## The lamp meshes already emit and the additive LampHalos sell the glow; this
 ## node is what actually lights the sidewalk and nearby props. Shadows stay off
 ## for the GL Compatibility budget (same choice as the cinematic street lamps).
-## Like the roundabout lamps, they follow the day/night cycle: off while the sun
-## is up, so the street does not glow at noon.
+## Like the roundabout lamps, they follow the day/night cycle: on at 18:00 and
+## off while the sun is up, so the street does not glow at noon.
+
+## The switch starts at 18:00. The one-minute fade keeps the cut from popping on
+## screen; full brightness lands at 18:01.
+const LAMP_ON_HOUR := 18.0
+const LAMP_FADE_HOURS := 1.0 / 60.0
+const DAWN_START_HOUR := 4.0
+const DAWN_END_HOUR := 6.0
 
 @export var positions := PackedVector3Array()
 @export var light_color := Color(1.0, 0.851, 0.541)
@@ -100,10 +107,10 @@ func _apply_weight(weight: float) -> void:
 
 func _night_weight(hour: float) -> float:
 	var wrapped := fposmod(hour, 24.0)
-	if wrapped >= 20.0 or wrapped <= 4.0:
+	if wrapped >= LAMP_ON_HOUR + LAMP_FADE_HOURS or wrapped <= DAWN_START_HOUR:
 		return 1.0
-	if wrapped < 6.0:
-		return 1.0 - smoothstep(4.0, 6.0, wrapped)
-	if wrapped > 18.0:
-		return smoothstep(18.0, 20.0, wrapped)
+	if wrapped < DAWN_END_HOUR:
+		return 1.0 - smoothstep(DAWN_START_HOUR, DAWN_END_HOUR, wrapped)
+	if wrapped > LAMP_ON_HOUR:
+		return smoothstep(LAMP_ON_HOUR, LAMP_ON_HOUR + LAMP_FADE_HOURS, wrapped)
 	return 0.0

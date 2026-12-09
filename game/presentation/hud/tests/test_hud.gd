@@ -9,7 +9,7 @@ const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_pl
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
 ## First colors defined for the danger bars (#12). Only the stress bar turns red, at
 ## 100 % and with its pulse, as before 1/12; the icons never change.
-const ORIGINAL_FILL: Dictionary = {&"sleep": Color(0.184, 0.502, 0.929, 1), &"stress": Color(0.961, 0.635, 0.039, 1)}
+const ORIGINAL_FILL: Dictionary = {&"sleep": Color(0.184, 0.502, 0.929, 1), &"stress": Color(0.976, 0.451, 0.086, 1)}
 
 var _failures: int = 0
 

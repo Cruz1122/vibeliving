@@ -11,8 +11,8 @@ base_font = ExtResource("1_fredoka")
 variation_opentype = {2003265652: 700}
 
 [sub_resource type="Gradient" id="dopamine_gradient"]
-offsets = PackedFloat32Array(0, 0.2, 0.4, 0.6, 0.8, 1)
-colors = PackedColorArray(0.482, 0.361, 1, 1, 0.31, 0.482, 1, 1, 0.247, 0.816, 1, 1, 0.435, 1, 0.878, 1, 0.714, 0.612, 1, 1, 0.878, 0.482, 1, 1)
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(1, 0.776, 0.161, 1, 0.788, 0.58, 0, 1)
 
 [sub_resource type="GradientTexture2D" id="dopamine_texture"]
 gradient = SubResource("dopamine_gradient")
@@ -199,7 +199,7 @@ corner_radius_bottom_right = 16
 corner_radius_bottom_left = 16
 
 [sub_resource type="StyleBoxFlat" id="fill_stress"]
-bg_color = Color(0.961, 0.635, 0.039, 1.0)
+bg_color = Color(0.976, 0.451, 0.086, 1.0)
 corner_radius_top_left = 16
 corner_radius_top_right = 16
 corner_radius_bottom_right = 16

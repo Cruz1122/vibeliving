@@ -11,6 +11,13 @@ const BULB_PREFIX := "Difusor de luminaria"
 const POLE_PREFIX := "Poste de alumbrado"
 const POOL_SHADER: Shader = preload("res://game/world/visuals/street_lamp_pool.gdshader")
 
+## The switch starts at 18:00. The one-minute fade keeps the cut from popping on
+## screen; full brightness lands at 18:01.
+const LAMP_ON_HOUR := 18.0
+const LAMP_FADE_HOURS := 1.0 / 60.0
+const DAWN_START_HOUR := 4.0
+const DAWN_END_HOUR := 6.0
+
 const LAMP_COLOR := Color(1.0, 0.74, 0.40)
 const BULB_OFF := Color(0.22, 0.21, 0.20)
 const BULB_ON := Color(1.0, 0.90, 0.62)
@@ -379,10 +386,10 @@ func _apply_weight(night: float) -> void:
 
 func _night_weight(hour: float) -> float:
 	var wrapped := fposmod(hour, 24.0)
-	if wrapped >= 20.0 or wrapped <= 4.0:
+	if wrapped >= LAMP_ON_HOUR + LAMP_FADE_HOURS or wrapped <= DAWN_START_HOUR:
 		return 1.0
-	if wrapped < 6.0:
-		return 1.0 - smoothstep(4.0, 6.0, wrapped)
-	if wrapped > 18.0:
-		return smoothstep(18.0, 20.0, wrapped)
+	if wrapped < DAWN_END_HOUR:
+		return 1.0 - smoothstep(DAWN_START_HOUR, DAWN_END_HOUR, wrapped)
+	if wrapped > LAMP_ON_HOUR:
+		return smoothstep(LAMP_ON_HOUR, LAMP_ON_HOUR + LAMP_FADE_HOURS, wrapped)
 	return 0.0

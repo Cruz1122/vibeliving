@@ -147,7 +147,7 @@ layout_mode = 2
 display_name = "Estrés"
 show_labels = false
 icon_kind = 2
-fill_color = Color(0.961, 0.635, 0.039, 1)
+fill_color = Color(0.976, 0.451, 0.086, 1)
 effect = 3
 critical_color = Color(0.941, 0.227, 0.227, 1)
 

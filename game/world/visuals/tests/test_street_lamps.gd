@@ -63,6 +63,18 @@ func _run() -> void:
 	for node in spots:
 		var spot := node as SpotLight3D
 		_assert(spot != null and spot.light_energy < 0.05, "street lamps stay off at noon")
+	bank.call(&"apply_hour", 18.0)
+	for node in spots:
+		var spot := node as SpotLight3D
+		_assert(spot != null and spot.light_energy < 0.05, "street lamps start the 18:00 switch from off")
+	bank.call(&"apply_hour", 18.0083)
+	for node in spots:
+		var spot := node as SpotLight3D
+		_assert(spot != null and spot.light_energy > 0.5, "street lamps are half lit 30 s after 18:00")
+	bank.call(&"apply_hour", 18.02)
+	for node in spots:
+		var spot := node as SpotLight3D
+		_assert(spot != null and spot.light_energy > 1.0, "street lamps finish the switch at 18:01")
 	bank.call(&"apply_hour", 23.0)
 	for node in spots:
 		var spot := node as SpotLight3D

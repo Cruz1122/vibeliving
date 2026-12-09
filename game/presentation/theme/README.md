@@ -51,9 +51,9 @@ Contraste mínimo comprobado en `tests/test_theme_contrast.gd` (WCAG, ≥ 4,5:1)
 
 | Uso | Hex | Constante |
 |---|---|---|
-| Dopamina (ícono) / barra iridiscente fría | `#FF6FAE` / `#7B5CFF → #4F7BFF → #3FD0FF → #6FFFE0 → #B69CFF → #E07BFF` | `DOPAMINE` / `DOPAMINE_GRADIENT` |
+| Dopamina (ícono) / barra iridiscente amarilla | `#FF6FAE` / `#FFC629 → #C99400` | `DOPAMINE` / `DOPAMINE_GRADIENT` |
 | Sueño | `#2F80ED` | `SLEEP` |
-| Estrés | `#F5A20A` | `STRESS` |
+| Estrés | `#F97316` | `STRESS` |
 | Elucubración | `#A259F7` | `RUMINATION` |
 | Estrés al 100 % y tinte de pantalla | `#F03A3A` | `STRESS_CRITICAL` |
 | Panel del HUD (85 % de opacidad) / pista / borde de barra | `#1B1B24` / `#15151C` / `#C9C9D3` | `HUD_PANEL` / `TRACK` / `BAR_BORDER` |
