@@ -18,8 +18,8 @@ func _initialize() -> void:
 	var info: Label = playground.get_node("Panel/Box/Info")
 	_check(manager != null and manager.is_preview(), "the playground enables preview mode")
 	_check(tracker.get_title_text() == "Primeros pasos (o eso dicen)", "the playground starts at M01")
-	_check(manager.preview_mission_count() == 14, "all 14 missions are available")
-	_check(info.text.contains("Misión 1/14"), "the panel shows the mission index (%s)" % info.text)
+	_check(manager.preview_mission_count() == 12, "all 12 missions are available")
+	_check(info.text.contains("Misión 1/12"), "the panel shows the mission index (%s)" % info.text)
 
 	manager.preview_task_fraction(0.5)
 	await process_frame
@@ -31,10 +31,10 @@ func _initialize() -> void:
 	_check(manager.get_current_mission().id == &"m02_phone_unemployment", "completing a mission advances the chain")
 	_check(tracker.get_title_text() == "El teléfono del desempleo", "the tracker follows the next mission")
 
-	manager.preview_goto(13)
+	manager.preview_goto(11)
 	await create_timer(0.6).timeout
-	_check(manager.get_current_mission().id == &"m14_normality", "a direct jump opens the final mission")
-	_check(tracker.get_title_text() == "Normalidad (o lo que sea esto)", "the final mission is visible")
+	_check(manager.get_current_mission().id == &"m13_enterprise_top_floor", "a direct jump opens the final mission")
+	_check(tracker.get_title_text() == "Enterprise: el último piso de la ilusión", "the final mission is visible")
 	manager.preview_complete_mission()
 	await create_timer(0.6).timeout
 	_check(manager.is_chain_finished(), "completing the last mission finishes the chain")

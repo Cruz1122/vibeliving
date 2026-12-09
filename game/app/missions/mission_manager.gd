@@ -340,18 +340,27 @@ func _bootstrap_index() -> int:
 	if _progression == null:
 		return 0
 	if _progression.is_ending_triggered():
-		return 13
+		return _chain.missions.size()
 	match _progression.get_stage():
 		CompanyProgression.STAGE_ENTERPRISE:
-			return 12
+			return _mission_index_or(&"m13_enterprise_top_floor")
 		CompanyProgression.STAGE_STARTUP:
-			return 8
+			return _mission_index_or(&"m09_startup_pretend")
 	if _attributes != null and _attributes.get_delivered_contracts() > 0:
-		return 4
+		return _mission_index_or(&"m05_sleep_for_the_weak")
+	if _contracts != null and not _contracts.get_ids_with_status(ContractsState.STATUS_NEGOTIATION).is_empty():
+		return _mission_index_or(&"m07_home_showroom")
 	if _contracts != null and not _contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).is_empty():
-		return 3
+		return _mission_index_or(&"m04_dashboard_nobody_asked")
 	if _milestones != null and bool(_milestones.get("profile_submitted")):
-		return 1
+		return _mission_index_or(&"m02_phone_unemployment")
+	return 0
+
+
+func _mission_index_or(id: StringName) -> int:
+	for i in _chain.missions.size():
+		if _chain.missions[i].id == id:
+			return i
 	return 0
 
 
@@ -469,6 +478,26 @@ func _read_fact(fact: StringName) -> float:
 		if _contracts == null:
 			return 0.0
 		return 1.0 if not _contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).is_empty() else 0.0
+	if text == "state:contract_negotiation":
+		if _contracts == null:
+			return 0.0
+		return 1.0 if not _contracts.get_ids_with_status(ContractsState.STATUS_NEGOTIATION).is_empty() else 0.0
+	if text == "state:meeting_ready":
+		if _session_flow == null or not _session_flow.has_method(&"is_meeting_ready"):
+			return 0.0
+		return 1.0 if bool(_session_flow.call(&"is_meeting_ready")) else 0.0
+	if text == "state:chairs":
+		if _inventory == null:
+			return 0.0
+		return float(_inventory.count_owned(&"silla") + _inventory.count_owned(&"silla_gaming"))
+	if text == "state:startup_stations":
+		if _company == null:
+			return 0.0
+		var startup_stations := 0
+		for station: Dictionary in _company.get_stations():
+			if String(station.get("room", "")).begins_with("startup_"):
+				startup_stations += 1
+		return float(startup_stations)
 	if text == "state:day":
 		return float(_clock.get_day()) if _clock != null else 0.0
 	if text == "state:stage":

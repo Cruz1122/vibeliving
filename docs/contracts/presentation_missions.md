@@ -49,7 +49,8 @@ A task has:
 
 `event:*` counters live in `MissionState`; `state:*` facts are read from the
 session by `MissionManager` (phone/inventory/computer views, app id, focused
-shop product, owned/placed items, day, stage, staff, tools, policy, ending...).
+shop product, owned/placed items, day, stage, contract status, meeting
+readiness, staff, tools, policy, ending...).
 
 ## Progress and save
 

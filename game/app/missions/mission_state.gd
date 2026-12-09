@@ -105,7 +105,7 @@ func restore(data: Dictionary, now: float = 0.0) -> bool:
 ## Starts at [param index] for an old save without mission state, marking the
 ## missions before it as already completed.
 func bootstrap(index: int, completed_ids: Array[StringName], now: float = 0.0) -> bool:
-	if not _is_configured() or index < 0 or index >= _chain.missions.size():
+	if not _is_configured() or index < 0 or index > _chain.missions.size():
 		return false
 	_completed.clear()
 	for id: StringName in completed_ids:
@@ -115,7 +115,8 @@ func bootstrap(index: int, completed_ids: Array[StringName], now: float = 0.0) -
 	_counters.clear()
 	_active_index = index
 	_started_at = now - MIN_VISIBLE_SECONDS
-	mission_started.emit(_chain.missions[index])
+	if index < _chain.missions.size():
+		mission_started.emit(_chain.missions[index])
 	return true
 
 

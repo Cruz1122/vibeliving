@@ -1,5 +1,5 @@
 extends Control
-## Mission playground: walks the real 14-mission chain with simulated facts, so
+## Mission playground: walks the real 12-mission chain with simulated facts, so
 ## every title, task fill, completion check, mission transition and 3D model can
 ## be reviewed without playing the game.
 ##

@@ -3,7 +3,16 @@ extends SceneTree
 ##   godot --headless --path . -s res://game/content/missions/tests/test_mission_chain.gd
 
 const CHAIN_PATH := "res://game/content/missions/mission_chain.tres"
-const EXPECTED_MISSIONS := 14
+const EXPECTED_MISSIONS := 12
+## The chain follows the real play order: intro loop, first meeting, phone,
+## Startup and Enterprise. The ids kept their old names where the save needed it.
+const EXPECTED_ORDER: Array[StringName] = [
+	&"m01_first_steps", &"m02_phone_unemployment", &"m04_dashboard_nobody_asked",
+	&"m05_sleep_for_the_weak", &"m03_basic_consumerism", &"m07_home_showroom",
+	&"m06_boss_does_not_love_you", &"m08_dopamine_express", &"m09_startup_pretend",
+	&"m10_people_pretending", &"m12_better_tools_same_vices",
+	&"m13_enterprise_top_floor",
+]
 const SPOILERS: PackedStringArray = [
 	"admiria", "14 días", "14 dias", "catorce", "epílogo", "epilogo",
 	"créditos", "creditos", "cuenta regresiva",
@@ -44,11 +53,36 @@ func _initialize() -> void:
 			_check(not _has_spoiler(task.text), "%s/%s has no ending spoiler" % [mission.id, task.id])
 			for action: StringName in task.key_actions:
 				_check(InputMap.has_action(action), "%s/%s uses real InputMap action '%s'" % [mission.id, task.id, action])
+	var order: Array[StringName] = []
+	for mission: MissionData in chain.missions:
+		order.append(mission.id)
+	_check(order == EXPECTED_ORDER, "the chain follows the play order")
 	_check(ids.has(&"m01_first_steps") and ids.has(&"m03_basic_consumerism")
-		and ids.has(&"m11_wastestation_dream") and ids.has(&"m14_normality"),
-		"the tutorial, shop, arcade and final missions are present")
+		and ids.has(&"m13_enterprise_top_floor"),
+		"the tutorial, consumable and final missions are present")
+	_check(_task_fact(chain, &"m02_phone_unemployment", &"messages") == &"state:app:chateo",
+		"the first offer lives in Mensajes, not Crews")
+	_check(_task_fact(chain, &"m10_people_pretending", &"team") == &"state:app:crews",
+		"the team view lives in Crews")
+	_check(_task_fact(chain, &"m07_home_showroom", &"offer") == &"state:contract_negotiation",
+		"the second offer waits for its meeting")
+	for forbidden: StringName in [&"state:inventory:pouf", &"state:placed:wastestation",
+			&"state:inventory:vaper_nivel_1", &"event:vaper", &"event:arcade_play"]:
+		for mission: MissionData in chain.missions:
+			for task: MissionTaskData in mission.tasks:
+				_check(task.fact != forbidden, "%s does not block on optional leisure '%s'" % [mission.id, forbidden])
 	_check(chain.missions[0].tasks[0].text == "Muévete con", "the UTF-8 copy survives the .tres")
 	_finish()
+
+
+func _task_fact(chain: MissionChainData, mission_id: StringName, task_id: StringName) -> StringName:
+	for mission: MissionData in chain.missions:
+		if mission.id != mission_id:
+			continue
+		for task: MissionTaskData in mission.tasks:
+			if task.id == task_id:
+				return task.fact
+	return &""
 
 
 func _has_spoiler(text: String) -> bool:
