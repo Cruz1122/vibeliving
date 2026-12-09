@@ -134,6 +134,9 @@ func _apply_interface_palette() -> void:
 ## any Object / Dictionary with the same fields (id, subtitles,
 ## estimated_duration_seconds), read by name without the class. Returns false
 ## (and does nothing) if it is already playing or the script has no subtitles.
+var _protagonist_female := false
+
+
 func play_cinematic(script: Variant) -> bool:
 	if _state != State.IDLE:
 		push_warning("StoryCinematic: play_cinematic() ignored, it is already playing.")
@@ -142,6 +145,10 @@ func play_cinematic(script: Variant) -> bool:
 		push_warning("StoryCinematic: play_cinematic() ignored, this cinematic plays once and was already seen.")
 		return false
 	var lines := EndingSequence._strings(EndingSequence._field(script, "subtitles", []))
+	if _protagonist_female:
+		var female := EndingSequence._strings(EndingSequence._field(script, "subtitles_female", []))
+		if female.size() == lines.size():
+			lines = female
 	if lines.is_empty():
 		push_warning("StoryCinematic: the script has no subtitles.")
 		return false
@@ -255,6 +262,8 @@ func set_model_library(models: Dictionary) -> void:
 ## optional hair_color / top_color / bottom_color; missing keys keep the default (hoodie, blue jeans, curly
 ## hair, glasses, sneakers, skin 3). Call it before playing.
 func set_protagonist_look(look: Dictionary, avatar_factory: Script = null) -> void:
+	# A woman protagonist reads the script's subtitles_female when it has them.
+	_protagonist_female = String(look.get("sex", "male")) == "female"
 	_stage.set_avatar_factory(avatar_factory)
 	_stage.set_protagonist_look(look)
 

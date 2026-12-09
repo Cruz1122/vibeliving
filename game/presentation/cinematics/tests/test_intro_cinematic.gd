@@ -166,7 +166,30 @@ func _test_people_on_rigs() -> void:
 	var top_2 := (her["model"] as Node).find_children("top_2", "MeshInstance3D", true, false)
 	_check(her.get("rig", false) and not top_2.is_empty() and (top_2[0] as MeshInstance3D).visible
 		and other_stage.get_protagonist_outfit()["sex"] == "female", "set_protagonist_look() dresses the protagonist's rig")
+	_check(not other_stage.get_protagonist_outfit().has("top_color"),
+		"the player's look reaches the cinematic as chosen, without the old default top_color")
+	other.play_cinematic(_gendered_script())
+	_check(other.get_subtitle_text().contains("graduada") and other.get_subtitle_text().contains("veinteañera"),
+		"a woman protagonist reads the feminine subtitles")
 	other.free()
+	var him := _new_intro()
+	him.set_model_library(_models)
+	him.set_protagonist_look({"sex": "male"})
+	him.play_cinematic(_gendered_script())
+	_check(him.get_subtitle_text().contains("graduado"), "a man protagonist reads the original subtitles")
+	him.free()
+
+
+## A script with both wordings, as intro_script.tres carries them.
+func _gendered_script() -> Dictionary:
+	var lines := PackedStringArray()
+	for i in SETS_IN_ORDER.size():
+		lines.append("Recién graduado, línea %d." % i)
+	var female := PackedStringArray()
+	for line in lines:
+		female.append(line.replace("graduado", "graduada"))
+	female[0] = "Recién graduada y veinteañera."
+	return {"id": &"intro_resignation", "subtitles": lines, "subtitles_female": female, "estimated_duration_seconds": 60}
 
 
 ## Samples set `id` (shot 0, `seconds` long) at time `t`.
@@ -725,9 +748,8 @@ func _test_fallback_without_models() -> void:
 	intro.free()
 
 
-## User's report (6/12) on the primitive sets the game shows: the three new
-## folders lie on (not inside) the desk top, the walk out of BuroSoft holds the
-## box with the forearms forward, and the home desk lamp stands on a base.
+## Primitive props of the sets: the three new folders lie on (not inside) the
+## desk top and the home desk lamp stands on a base. People are only mannequins.
 func _test_fallback_props_in_place() -> void:
 	var intro := _new_intro()
 	intro.set_model_library({})
@@ -740,13 +762,11 @@ func _test_fallback_props_in_place() -> void:
 		var bottom := folder.global_position.y - 0.011
 		_check(folder.visible and bottom >= 0.795 - 0.002, "a folder rests on the desk top (bottom %.3f m)" % bottom)
 	stage.play_set(&"burosoft_street", 0, 6.0)
-	for sample in 3:
-		await create_timer(0.5).timeout
-		var hero: Dictionary = stage._data[&"burosoft_street"]["hero"]
-		for key: String in ["elbow_l", "elbow_r"]:
-			var fore := (hero[key] as Node3D).global_basis * Vector3.DOWN
-			var forward := (hero["root"] as Node3D).global_basis.z
-			_check(fore.dot(forward) > 0.7, "the forearm (%s) holds the box in front (%.2f)" % [key, fore.dot(forward)])
+	await create_timer(0.5).timeout
+	var hero: Dictionary = stage._data[&"burosoft_street"]["hero"]
+	# People are never drawn with primitives: without a mannequin nobody shows.
+	_check(hero.get("absent", false) and not (hero["root"] as Node3D).visible,
+		"without models the protagonist is not replaced by a primitive figure")
 	stage.play_set(&"home_start", 0, 6.0)
 	await create_timer(0.2).timeout
 	var lamp := stage.get_active_set().find_child("PrimitiveDeskLamp", true, false) as Node3D

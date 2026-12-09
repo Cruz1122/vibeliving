@@ -64,6 +64,9 @@ const SNEAKER_CANVAS := RigOutfit.SNEAKER_CANVAS
 const ANIM_IDLE := &"Reposo"
 const ANIM_SIT := &"Sentarse"
 const ANIM_WALK := &"Caminar"
+## Mannequin clips for someone looking at a phone, standing or seated.
+const ANIM_PHONE := &"CelularParado"
+const ANIM_PHONE_SIT := &"CelularSentado"
 const SIT_FROM := 0.75
 const SIT_TO := 1.5
 
@@ -133,6 +136,8 @@ const WINDOW_OFF := Color(0.07, 0.08, 0.2)
 ## Height of the sidewalks of _street_ground(): people and props standing on
 ## them start at this height, never at the road's y = 0.
 const SIDEWALK_TOP := 0.16
+## Scale the game world gives the company's three-floor building.
+const ENTERPRISE_SCALE := Vector3(1.26, 1.13, 1.12)
 
 ## The protagonist, the same in every shot (colors of protagonist.glb).
 const HERO_LOOK := {
@@ -271,7 +276,10 @@ func set_avatar_factory(factory: Script) -> void:
 ## DEFAULT_PROTAGONIST_LOOK). The character creator sends its look_confirmed look
 ## here. Sets already built and not on screen are rebuilt.
 func set_protagonist_look(look: Dictionary) -> void:
-	_protagonist_look = RigOutfit.default_look(String(look.get("sex", "male"))).merged(look, true)
+	# The player's look as chosen: no legacy defaults merged in (they leaked the
+	# old female top_color into the cinematics). MannequinAvatar.normalize, in
+	# _person, fills whatever the look leaves out, exactly as the creator does.
+	_protagonist_look = look.duplicate(true) if not look.is_empty() 		else RigOutfit.default_look("male")
 	_drop_hidden_sets()
 
 
@@ -372,12 +380,6 @@ func _animate_extra_set(_set_data: Dictionary, _p: float, _delta: float) -> void
 ## Gestures of a rigged actor whose mode the ending does not know.
 func _animate_extra_rig(_a: Dictionary, _t: float) -> void:
 	pass
-
-
-## Gestures of a primitive figure whose mode the ending does not know: arms at rest.
-func _animate_extra_figure(a: Dictionary, t: float) -> void:
-	_arm(a, 1.0, Vector3(2.0 * sin(t * 0.8), 0, 6.0), Vector3(-6.0, 0, 0))
-	_arm(a, -1.0, Vector3(2.0 * sin(t * 0.8), 0, 6.0), Vector3(-6.0, 0, 0))
 
 
 # --- Queries (tests and EndingSequence) ---------------------------------------
@@ -627,7 +629,9 @@ func _build_news() -> void:
 		_box(Vector3(0.6, 0.45, 0.5), Vector3(x, 3.3, 1.0), Color(0.14, 0.14, 0.18), Vector3(15, side * 35.0, 0))
 		_glow(Vector3(0.5, 0.36, 0.02), Vector3(x - side * 0.14, 3.24, 0.78), LAMP, 2.6, Vector3(15, side * 35.0, 0))
 	# The anchor, standing behind the desk.
-	var anchor := _person("anchor", Vector3(0.4, 0.25, -1.3), -6.0, &"talk")
+	# A step further back and higher than the desk top (y 1.33): his talking
+	# hands move above it instead of through it.
+	var anchor := _person("anchor", Vector3(0.4, 0.36, -1.5), -6.0, &"talk")
 	_d["anchor"] = anchor
 	# Key light on the anchor's face (the studio lights are behind him).
 	_light(Vector3(1.0, 2.3, 0.7), LAMP, 1.3, 4.5)
@@ -873,7 +877,8 @@ func _build_no_code() -> void:
 				_box(Vector3(0.036, 0.012, 0.03), Vector3(-0.17 + col * 0.0425, top + 0.024, 0.08 + row * 0.04), Color(0.694, 0.722, 0.741))
 		_box(Vector3(0.06, 0.025, 0.1), Vector3(0.34, top + 0.012, 0.13), Color(0.694, 0.722, 0.741))
 		_cyl(0.045, 0.04, 0.11, Vector3(-0.42, top + 0.055, 0.05), Palette.DOPAMINE)
-		if _spawn("desk_lamp", Vector3(0.48, top, -0.16), -30.0) == null:
+		# Turned toward the monitor (at -30 its head looked away, to the right).
+		if _spawn("desk_lamp", Vector3(0.48, top, -0.16), 150.0) == null:
 			_cyl(0.06, 0.15, 0.16, Vector3(0.5, top + 0.5, -0.2), Palette.STRESS, 8, Vector3(0, 0, 30))
 	else:
 		_box(Vector3(2.0, 0.07, 1.0), Vector3(0, 0.76, 0), Color(0.93, 0.9, 0.96))
@@ -897,12 +902,7 @@ func _build_no_code() -> void:
 	_light(Vector3(0, top + 0.6, 0.1), Color(0.55, 0.45, 1.0), 1.1, 2.4)
 	# The protagonist, seated, facing the screen.
 	var hero := _person("protagonist", Vector3(0, 0, 0.25), 180.0, &"type_hesitate", true)
-	if hero.get("rig", false):
-		_seat(hero)
-	else:
-		_box(Vector3(0.56, 0.08, 0.56), Vector3(0, 0.46, 0.62), Color(0.18, 0.14, 0.26))
-		_box(Vector3(0.56, 0.7, 0.08), Vector3(0, 0.86, 0.92), Color(0.18, 0.14, 0.26), Vector3(8, 0, 0))
-		_box(Vector3(0.07, 0.42, 0.07), Vector3(0, 0.22, 0.62), Color(0.1, 0.1, 0.12))
+	_seat(hero)
 	var marks: Array[Label3D] = []
 	for i in 3:
 		marks.append(_text("?", Vector3(-0.3 + i * 0.28, 1.5, 0.55), 0.2 + 0.05 * (i % 2), Palette.BRAND_YELLOW, Vector3(0, 155, 0)))
@@ -925,6 +925,12 @@ func _build_building() -> void:
 	var windows: Array[StandardMaterial3D] = []
 	var door := AABB(Vector3(-0.95, 0, 0), Vector3(1.9, 2.3, 0.05))
 	var building := _spawn("three_story_luxury_building", Vector3(0, 0, -5.6))
+	if building != null:
+		# The same proportions as the company's building in the game world
+		# (model_playtest_map.gd ENTERPRISE_SCALE).
+		building.scale *= ENTERPRISE_SCALE
+		# Keep its front on z = 0 (the scale pushes it toward the street).
+		building.position.z -= _box_in_set(building).end.z
 	var glass: Array[MeshInstance3D] = []
 	if building != null:
 		glass = _glass_meshes(building)
@@ -1074,22 +1080,16 @@ func _build_street(night: bool) -> void:
 		var ground := _street_y(front + 1.25)
 		var hero := _person("protagonist", Vector3(4.0, ground, front + 1.25), -18.0, &"sit_look_up", true, {"apron": true})
 		var seat: Vector3 = hero.get("seat", Vector3(4.0, 0, front + 0.9))
-		_box(Vector3(0.6, 0.42, 0.5), Vector3(seat.x, ground + 0.21, seat.z if hero.get("rig", false) else front + 0.9), Color(0.72, 0.5, 0.3), Vector3(0, -18, 0))
+		_box(Vector3(0.6, 0.42, 0.5), Vector3(seat.x, ground + 0.21, seat.z), Color(0.72, 0.5, 0.3), Vector3(0, -18, 0))
 	else:
 		_light(Vector3(-2.0, 3.0, front + 3.0), LAMP, 1.0, 8.0)
 		var hero := _person("protagonist", Vector3(2.2, _street_y(front + 2.3), front + 2.3), -14.0, &"sweep", false, {"apron": true})
-		var broom: Node3D
 		if hero.get("rig", false):
 			# The broom rides on the chest bone, so it sweeps with the torso.
-			broom = _bone_mount(hero, "chest")
+			var broom := _bone_mount(hero, "chest")
 			# Raised 12 cm so the bristles brush the sidewalk instead of sinking into it.
 			_cyl(0.022, 0.022, 1.3, Vector3(-0.06, 0.72, 0.5), Color(0.75, 0.55, 0.3), 6, Vector3(-28, 0, 0), broom)
 			_box(Vector3(0.42, 0.1, 0.12), Vector3(-0.06, 0.18, 0.8), D2_YELLOW, Vector3.ZERO, broom)
-		else:
-			broom = _node(hero["chest"], Vector3(0, 0.12, 0.36))
-			_cyl(0.025, 0.025, 1.3, Vector3(0, -0.2, 0.12), Color(0.75, 0.55, 0.3), 6, Vector3(-12, 0, 0), broom)
-			_box(Vector3(0.45, 0.12, 0.12), Vector3(0, -0.85, 0.25), D2_YELLOW, Vector3.ZERO, broom)
-			hero["broom"] = broom
 
 
 ## R3's D2 facade: posters of fictional brands on the shop windows, warm light
@@ -1292,9 +1292,6 @@ func _build_register() -> void:
 		var at := skeleton.get_bone_global_rest(skeleton.find_bone("hand.L")).origin + Vector3(0, -0.07, 0.03)
 		_box(Vector3(0.075, 0.15, 0.012), at, Color(0.13, 0.13, 0.16), Vector3.ZERO, hand)
 		_glow(Vector3(0.065, 0.13, 0.004), at + Vector3(0, 0, 0.008), Palette.CONTROL_TOWER_END, 1.5, Vector3.ZERO, hand)
-	else:
-		var phone := _glow(Vector3(0.08, 0.14, 0.015), Vector3(0, -0.33, 0.02), Palette.CONTROL_TOWER_END, 1.5, Vector3(0, 0, 0), customer["hand_l"])
-		phone.rotation_degrees = Vector3(70, 0, 0)
 	_light(Vector3(0, 3.4, 1.5), Color(0.98, 0.98, 1.0), 1.4, 9.0)
 	_light(display + Vector3(0, 0.1, 0.6), D2_BLUE, 0.6, 2.0)
 
@@ -1398,8 +1395,7 @@ func _monitor(at: Vector3, screen_mat: StandardMaterial3D, error: bool) -> MeshI
 	return screen
 
 
-## Puts R3's office_chair under a seated rigged actor (the primitive figure
-## brings no chair: the primitive desks already have one).
+## Puts R3's office_chair under a seated rigged actor (none for a missing one).
 func _seat(actor: Dictionary) -> void:
 	if not actor.get("rig", false):
 		return
@@ -1608,7 +1604,8 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 		mannequin.name = "Model"
 		holder.add_child(mannequin)
 		mannequin.build(_avatar_factory.normalize(outfit))
-		_paint_sneakers(holder, outfit)
+		if id != "protagonist":
+			_paint_sneakers(holder, outfit)
 		look["skin"] = _skin_color(int(outfit.get("skin", 3)))
 		look["glasses"] = int(outfit.get("glasses", 0)) > 0
 		look["outfit"] = outfit
@@ -1626,10 +1623,7 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 		if holder != null:
 			holder.free()
 			(_d["models"] as Array).erase(id)
-		if seated:
-			# The primitive figure sits right over its feet; the rig sits 0.35 m back.
-			pos += Basis(Vector3.UP, deg_to_rad(rot_y)) * Vector3(0, 0, -0.35)
-		return _figure(look, pos, rot_y, mode, seated)
+		return _absent(id, look, pos, rot_y, mode, seated)
 	var model: Node3D = holder.get_node("Model")
 	var skeleton: Skeleton3D = skeletons[0]
 	var players := model.find_children("*", "AnimationPlayer", true, false)
@@ -1642,6 +1636,10 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 	var actor := {"rig": true, "model_id": id, "root": holder, "model": model, "skeleton": skeleton,
 		"player": player, "bones": bones, "mode": mode, "phase": _rng.randf() * 10.0, "look": look,
 		"hero": id == "protagonist", "seated": seated, "clip": ANIM_SIT if seated else ANIM_IDLE}
+	if mode == &"phone" and player != null:
+		var phone_clip := ANIM_PHONE_SIT if seated else ANIM_PHONE
+		if player.has_animation(phone_clip):
+			actor["clip"] = phone_clip
 	if seated:
 		# Sentarse keeps the hips at standing height: lower the body until the feet
 		# touch the floor, and remember where the hips are to put the seat under them.
@@ -1653,6 +1651,19 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 		actor["seat"] = holder.transform * (model.transform * skeleton.get_bone_global_pose(pelvis).origin)
 	if look.get("apron", false):
 		_apron(actor)
+	(_d["actors"] as Array).append(actor)
+	return actor
+
+
+## Stand-in for a person whose mannequin was not injected: an empty hidden node,
+## so the set still builds. People are never drawn with primitives.
+func _absent(id: String, look: Dictionary, pos: Vector3, rot_y: float, mode: StringName, seated: bool) -> Dictionary:
+	push_error("Cinematic: no mannequin for '%s'; inject the avatar factory (set_protagonist_look) or the rig scenes (set_model_library)" % id)
+	var root := _node(_into, pos, Vector3(0, rot_y, 0))
+	root.name = id.to_pascal_case()
+	root.visible = false
+	var actor := {"rig": false, "absent": true, "model_id": id, "root": root, "mode": mode, "phase": 0.0,
+		"look": look, "hero": id == "protagonist", "seated": seated, "seat": pos}
 	(_d["actors"] as Array).append(actor)
 	return actor
 
@@ -1703,20 +1714,132 @@ func _bone_mount(actor: Dictionary, bone: String) -> Node3D:
 	return inner
 
 
-## The D2 apron over the hoodie: a bib on the chest bone and a skirt on the hips
-## (lying on the lap when seated), with the yellow D2 patch.
+## Surface of a rigged actor (body and every worn piece) in its skeleton's rest
+## space, the space _bone_mount() children use. Cached on the actor.
+func _rest_surface(actor: Dictionary) -> TriangleMesh:
+	if actor.has("rest_surface"):
+		return actor["rest_surface"]
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var model: Node3D = actor["model"]
+	var to_skeleton := _relative_xf(skeleton, model).affine_inverse()
+	var faces := PackedVector3Array()
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.visible or mesh.is_in_group(&"mannequin_attachment"):
+			continue
+		var name_text := String(mesh.name)
+		if name_text.begins_with("glasses") or name_text.begins_with("hair"):
+			continue
+		var xf := to_skeleton * _relative_xf(mesh, model)
+		for vertex in mesh.mesh.get_faces():
+			faces.append(xf * vertex)
+	var surface := TriangleMesh.new()
+	surface.create_from_faces(faces)
+	actor["rest_surface"] = surface
+	return surface
+
+
+static func _relative_xf(node: Node3D, ancestor: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	while node != null and node != ancestor:
+		xf = node.transform * xf
+		node = node.get_parent() as Node3D
+	return xf
+
+
+## Where a ray from `from` along `dir` first meets the actor's rest surface
+## (`fallback` when it misses).
+func _surface_hit(actor: Dictionary, from: Vector3, dir: Vector3, fallback: Vector3) -> Vector3:
+	var hit := _rest_surface(actor).intersect_ray(from, dir)
+	return hit["position"] if not hit.is_empty() else fallback
+
+
+## Front of the actor's clothes at height `y` (x across), in rest space.
+func _front_at(actor: Dictionary, x: float, y: float) -> Vector3:
+	return _surface_hit(actor, Vector3(x, y, 1.0), Vector3.FORWARD, Vector3(x, y, 0.14))
+
+
+## A thin strap from `a` to `b` (rest space) on `parent`.
+func _strap(a: Vector3, b: Vector3, width: float, color: Color, parent: Node3D) -> void:
+	var length := a.distance_to(b)
+	if length < 0.001:
+		return
+	var strap := _box(Vector3(width, length, 0.004), (a + b) * 0.5, color, Vector3.ZERO, parent)
+	var up := (b - a) / length
+	var side := up.cross(Vector3.BACK)
+	if side.length_squared() < 0.0001:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	strap.basis = Basis(side, up, side.cross(up).normalized())
+
+
+## The D2 apron, fitted to the body: a bib that follows the chest on the chest
+## bone, a skirt on the hips hanging just in front of the thighs (so trousers and
+## legs stay behind it), straps round the neck and the yellow D2 patch.
 func _apron(actor: Dictionary) -> void:
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var neck_y := skeleton.get_bone_global_rest(skeleton.find_bone("neck")).origin.y
+	var waist_y := skeleton.get_bone_global_rest(skeleton.find_bone("spine")).origin.y
 	var bib := _bone_mount(actor, "chest")
-	_box(Vector3(0.33, 0.34, 0.014), Vector3(0, 1.3, 0.142), APRON, Vector3(-4, 0, 0), bib)
-	_box(Vector3(0.08, 0.05, 0.006), Vector3(0.08, 1.38, 0.152), D2_YELLOW, Vector3(-4, 0, 0), bib)
-	for x: float in [-0.13, 0.13]:
-		_box(Vector3(0.03, 0.16, 0.012), Vector3(x, 1.52, 0.11), APRON_DARK, Vector3(-20, 0, 0), bib)
+	var bib_top := neck_y - 0.13
+	_apron_sheet(actor, bib, 0.15, waist_y, bib_top, 0.012, false)
+	var patch := _front_at(actor, 0.07, bib_top - 0.08) + Vector3(0, 0, 0.02)
+	_box(Vector3(0.08, 0.05, 0.006), patch, D2_YELLOW, Vector3.ZERO, bib)
+	for side: float in [-1.0, 1.0]:
+		var corner := _front_at(actor, 0.13 * side, bib_top) + Vector3(0, 0, 0.012)
+		var neck_side := _surface_hit(actor, Vector3(side, neck_y + 0.02, 0.0), Vector3(-side, 0, 0),
+			Vector3(0.07 * side, neck_y, 0.0)) + Vector3(0.004 * side, 0, 0)
+		var neck_back := _surface_hit(actor, Vector3(0.035 * side, neck_y + 0.03, -1.0), Vector3.BACK,
+			Vector3(0.035 * side, neck_y, -0.07)) + Vector3(0, 0, -0.004)
+		_strap(corner, neck_side, 0.025, APRON_DARK, bib)
+		_strap(neck_side, neck_back, 0.025, APRON_DARK, bib)
 	var hips := _bone_mount(actor, "pelvis")
 	if actor["seated"]:
 		_box(Vector3(0.38, 0.014, 0.4), Vector3(0, 1.08, 0.22), APRON, Vector3(-6, 0, 0), hips)
 	else:
-		_box(Vector3(0.4, 0.5, 0.014), Vector3(0, 0.88, 0.15), APRON, Vector3(-3, 0, 0), hips)
-		_box(Vector3(0.2, 0.1, 0.006), Vector3(0, 0.86, 0.16), APRON_DARK, Vector3(-3, 0, 0), hips)
+		_apron_sheet(actor, hips, 0.19, waist_y - 0.5, waist_y + 0.02, 0.02, true)
+		var band := _front_at(actor, 0.0, waist_y) + Vector3(0, 0, 0.022)
+		_box(Vector3(0.4, 0.035, 0.012), band, APRON_DARK, Vector3.ZERO, hips)
+
+
+## A sheet of apron cloth over the actor's front between heights `low` and
+## `high`, `half` wide, `lift` off the clothes. A `hanging` sheet does not dip
+## between the legs: each row keeps the most forward point of the body.
+func _apron_sheet(actor: Dictionary, parent: Node3D, half: float, low: float, high: float, lift: float, hanging: bool) -> void:
+	const COLUMNS := 8
+	const ROWS := 7
+	var grid: Array[PackedVector3Array] = []
+	for r in ROWS + 1:
+		var y := lerpf(low, high, float(r) / ROWS)
+		var row := PackedVector3Array()
+		var row_front := -INF
+		for c in COLUMNS + 1:
+			var x := lerpf(-half, half, float(c) / COLUMNS)
+			var p := _front_at(actor, x, y)
+			row_front = maxf(row_front, p.z)
+			row.append(p + Vector3(0, 0, lift))
+		if hanging:
+			for c in row.size():
+				var x_k := absf(row[c].x) / half
+				row[c].z = row_front + lift - 0.02 * x_k * x_k
+		grid.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in ROWS:
+		for c in COLUMNS:
+			var a := grid[r][c]
+			var b := grid[r][c + 1]
+			var d := grid[r + 1][c]
+			var e := grid[r + 1][c + 1]
+			for v: Vector3 in [a, d, b, b, d, e]:
+				st.add_vertex(v)
+	st.generate_normals()
+	var sheet := MeshInstance3D.new()
+	sheet.name = "Apron"
+	sheet.mesh = st.commit()
+	var material := _mat(APRON).duplicate() as StandardMaterial3D
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sheet.material_override = material
+	parent.add_child(sheet)
 
 
 ## Poses the actor's clip at time `t`: Reposo / Caminar loop, Sentarse stays in
@@ -1812,8 +1935,9 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 		&"scan":
 			_animate_scan_rig(a, t)
 		&"phone":
-			_limb(a, "L", 20.0, -6.0, 105.0, 24.0)
-			_look(a, 0.0, 24.0, 3.0 * sin(t * 0.5))
+			if a["clip"] != ANIM_PHONE and a["clip"] != ANIM_PHONE_SIT:
+				_limb(a, "L", 20.0, -6.0, 105.0, 24.0)
+				_look(a, 0.0, 24.0, 3.0 * sin(t * 0.5))
 		&"sit_look_up":
 			for side: String in ["L", "R"]:
 				_limb(a, side, 4.0, -3.0, 0.0, 6.0)
@@ -1855,206 +1979,9 @@ func _animate_scan_rig(a: Dictionary, _t_actor: float) -> void:
 	a["carry"] = cycle >= 0.3 and cycle < 0.78
 
 
-# --- Low-poly people ------------------------------------------------------------
-
-## Builds a person from primitives and registers it as an actor of the set.
-## look: skin, hair, shirt, pants, shoes, hair_style (0 short, 1 long, 2 bun,
-## 3 messy), glasses, hoodie, apron, tie, collar, scale.
-func _figure(look: Dictionary, pos: Vector3, rot_y: float, mode: StringName, seated: bool = false) -> Dictionary:
-	var skin: Color = look["skin"]
-	var shirt: Color = look["shirt"]
-	var pants: Color = look["pants"]
-	var shoes: Color = look.get("shoes", Color(0.12, 0.1, 0.14))
-	var hair: Color = look["hair"]
-	var root := _node(_into, pos, Vector3(0, rot_y, 0))
-	root.scale = Vector3.ONE * float(look.get("scale", 1.0))
-	var hip_y := 0.5 if seated else 0.92
-	var hips := _node(root, Vector3(0, hip_y, 0))
-	_box(Vector3(0.4, 0.2, 0.24), Vector3(0, -0.02, 0), pants, Vector3.ZERO, hips)
-	for side: float in [-1.0, 1.0]:
-		var leg := _node(hips, Vector3(0.11 * side, -0.05, 0))
-		_box(Vector3(0.17, 0.46, 0.19), Vector3(0, -0.21, 0), pants, Vector3.ZERO, leg)
-		var knee := _node(leg, Vector3(0, -0.42, 0))
-		_box(Vector3(0.15, 0.42, 0.17), Vector3(0, -0.21, 0), pants, Vector3.ZERO, knee)
-		_box(Vector3(0.17, 0.09, 0.28), Vector3(0, -0.41, 0.05), shoes, Vector3.ZERO, knee)
-		if seated:
-			leg.rotation_degrees.x = -90.0
-			knee.rotation_degrees.x = 90.0
-	var chest := _node(root, Vector3(0, hip_y, 0))
-	var torso := _cyl(0.25, 0.21, 0.62, Vector3(0, 0.31, 0), shirt, 8, Vector3.ZERO, chest)
-	torso.scale = Vector3(1, 1, 0.62)
-	if look.get("hoodie", false):
-		_box(Vector3(0.36, 0.14, 0.13), Vector3(0, 0.6, -0.12), shirt.darkened(0.15), Vector3(-15, 0, 0), chest)
-		for x: float in [-0.06, 0.06]:
-			_box(Vector3(0.02, 0.16, 0.02), Vector3(x, 0.46, 0.16), Palette.TEXT, Vector3.ZERO, chest)
-		_box(Vector3(0.3, 0.12, 0.02), Vector3(0, 0.12, 0.14), shirt.darkened(0.1), Vector3.ZERO, chest)
-	if look.get("collar", false):
-		_box(Vector3(0.22, 0.07, 0.05), Vector3(0, 0.6, 0.11), Palette.TEXT, Vector3.ZERO, chest)
-	if look.has("tie"):
-		_box(Vector3(0.06, 0.36, 0.02), Vector3(0, 0.38, 0.16), look["tie"], Vector3.ZERO, chest)
-	if look.get("apron", false):
-		_box(Vector3(0.44, 0.82, 0.03), Vector3(0, 0.12, 0.17), APRON, Vector3.ZERO, chest)
-		_box(Vector3(0.24, 0.12, 0.012), Vector3(0, 0.02, 0.19), APRON_DARK, Vector3.ZERO, chest)
-		_box(Vector3(0.09, 0.06, 0.012), Vector3(0.12, 0.4, 0.19), Palette.BRAND_YELLOW, Vector3.ZERO, chest)
-		for x: float in [-0.16, 0.16]:
-			_box(Vector3(0.035, 0.18, 0.03), Vector3(x, 0.57, 0.12), APRON_DARK, Vector3.ZERO, chest)
-	_cyl(0.055, 0.06, 0.1, Vector3(0, 0.65, 0), skin, 6, Vector3.ZERO, chest)
-	var head := _node(chest, Vector3(0, 0.67, 0))
-	var face := _ball(0.13, Vector3(0, 0.15, 0), skin, Vector3(1, 1.14, 1.02), head)
-	face.name = "Face"
-	_box(Vector3(0.035, 0.05, 0.04), Vector3(0, 0.13, 0.13), skin.darkened(0.1), Vector3.ZERO, head)
-	var eyes: Array[Node3D] = []
-	for x: float in [-0.048, 0.048]:
-		if look.get("glasses", false):
-			_box(Vector3(0.085, 0.064, 0.012), Vector3(x, 0.17, 0.132), OUTLINE, Vector3.ZERO, head)
-			_box(Vector3(0.064, 0.044, 0.012), Vector3(x, 0.17, 0.136), Color(0.85, 0.95, 1.0), Vector3.ZERO, head)
-			eyes.append(_box(Vector3(0.022, 0.03, 0.01), Vector3(x, 0.168, 0.143), OUTLINE, Vector3.ZERO, head))
-		else:
-			eyes.append(_box(Vector3(0.03, 0.045, 0.02), Vector3(x, 0.17, 0.124), OUTLINE, Vector3.ZERO, head))
-	if look.get("glasses", false):
-		_box(Vector3(0.03, 0.012, 0.012), Vector3(0, 0.175, 0.136), OUTLINE, Vector3.ZERO, head)
-	var mouth := _box(Vector3(0.06, 0.018, 0.02), Vector3(0, 0.08, 0.12), Color(0.45, 0.18, 0.2), Vector3.ZERO, head)
-	_ball(0.148, Vector3(0, 0.235, -0.012), hair, Vector3(1, 0.72, 1.05), head)
-	_box(Vector3(0.25, 0.16, 0.08), Vector3(0, 0.15, -0.1), hair, Vector3.ZERO, head)
-	match int(look.get("hair_style", 0)):
-		1:
-			_box(Vector3(0.29, 0.36, 0.08), Vector3(0, 0.03, -0.1), hair, Vector3.ZERO, head)
-			for x: float in [-0.13, 0.13]:
-				_box(Vector3(0.04, 0.24, 0.15), Vector3(x, 0.09, -0.01), hair, Vector3.ZERO, head)
-		2:
-			_ball(0.075, Vector3(0, 0.34, -0.07), hair, Vector3.ONE, head)
-		3:
-			# Messy spiky hair with a fringe: the protagonist's silhouette in every shot.
-			for spike: Array in [[Vector3(-0.1, 0.31, 0.06), Vector3(25, 0, 40)], [Vector3(0.0, 0.34, 0.08), Vector3(35, 0, 0)],
-					[Vector3(0.1, 0.31, 0.04), Vector3(20, 0, -40)], [Vector3(-0.07, 0.33, -0.07), Vector3(-30, 0, 30)],
-					[Vector3(0.07, 0.33, -0.07), Vector3(-30, 0, -30)], [Vector3(0.0, 0.3, -0.13), Vector3(-55, 0, 0)]]:
-				_box(Vector3(0.07, 0.14, 0.07), spike[0], hair, spike[1], head)
-			_box(Vector3(0.24, 0.05, 0.05), Vector3(0.02, 0.255, 0.115), hair, Vector3(15, 0, -8), head)
-	var arms: Dictionary = {}
-	for side: float in [-1.0, 1.0]:
-		var shoulder := _node(chest, Vector3(0.29 * side, 0.55, 0))
-		_box(Vector3(0.105, 0.3, 0.115), Vector3(0, -0.14, 0), shirt, Vector3.ZERO, shoulder)
-		var elbow := _node(shoulder, Vector3(0, -0.29, 0))
-		_box(Vector3(0.095, 0.27, 0.105), Vector3(0, -0.13, 0), shirt, Vector3.ZERO, elbow)
-		var hand := _node(elbow, Vector3(0, -0.3, 0))
-		_box(Vector3(0.085, 0.1, 0.07), Vector3.ZERO, skin, Vector3.ZERO, hand)
-		var key := "r" if side > 0.0 else "l"
-		arms["shoulder_" + key] = shoulder
-		arms["elbow_" + key] = elbow
-		arms["hand_" + key] = hand
-	var actor := {"root": root, "hips": hips, "chest": chest, "head": head, "eyes": eyes, "mouth": mouth,
-		"mode": mode, "phase": _rng.randf() * 10.0, "look": look, "hero": look.get("glasses", false), "seated": seated}
-	actor.merge(arms)
-	(_d["actors"] as Array).append(actor)
-	return actor
-
-
-## Sets the arm on `side` (+1 or -1) from a pose written for the +1 arm (mirrored for -1).
-func _arm(actor: Dictionary, side: float, shoulder: Vector3, elbow: Vector3) -> void:
-	var key := "r" if side > 0.0 else "l"
-	(actor["shoulder_" + key] as Node3D).rotation_degrees = Vector3(shoulder.x, shoulder.y * side, shoulder.z * side)
-	(actor["elbow_" + key] as Node3D).rotation_degrees = Vector3(elbow.x, elbow.y * side, elbow.z * side)
-
-
 func _animate_actor(a: Dictionary) -> void:
-	var t: float = _t + float(a["phase"])
 	if a.get("rig", false):
-		_animate_rig(a, t)
-		return
-	var chest: Node3D = a["chest"]
-	var head: Node3D = a["head"]
-	var breath := sin(t * 2.1)
-	chest.scale = Vector3(1.0 + 0.008 * breath, 1.0 + 0.018 * breath, 1.0 + 0.012 * breath)
-	var blink := fposmod(t, 3.7) < 0.12
-	for eye: Node3D in a["eyes"]:
-		eye.scale.y = 0.15 if blink else 1.0
-	(a["mouth"] as Node3D).scale.y = 1.0
-	match a["mode"]:
-		&"talk":
-			_arm(a, 1.0, Vector3(-30.0 + 8.0 * sin(t * 1.6), 0, 10.0 + 6.0 * sin(t * 1.1)), Vector3(-60.0 + 14.0 * sin(t * 2.3), 0, 0))
-			_arm(a, -1.0, Vector3(-26.0 + 5.0 * sin(t * 1.3 + 1.0), 0, 8.0), Vector3(-66.0 + 8.0 * sin(t * 1.9 + 2.0), 0, 0))
-			head.rotation_degrees = Vector3(4.0 * sin(t * 3.1), 9.0 * sin(t * 0.7), 3.0 * sin(t * 0.9))
-			(a["mouth"] as Node3D).scale.y = 1.0 + 2.2 * absf(sin(t * 8.5))
-		&"look":
-			_arm(a, 1.0, Vector3(2.0 * sin(t * 0.8), 0, 6.0), Vector3(-6.0, 0, 0))
-			_arm(a, -1.0, Vector3(2.0 * sin(t * 0.8 + 1.0), 0, 6.0), Vector3(-6.0, 0, 0))
-			head.rotation_degrees = Vector3(-4.0, 38.0 * sin(t * 0.55), 4.0 * sin(t * 0.4))
-		&"crossed":
-			_arm(a, 1.0, Vector3(-30.0, 0, -6.0), Vector3(-88.0, -84.0, 0))
-			_arm(a, -1.0, Vector3(-40.0, 0, -6.0), Vector3(-86.0, -80.0, 0))
-			head.rotation_degrees = Vector3(6.0, 14.0 * sin(t * 1.2) * maxf(sin(t * 0.4), 0.0), -5.0)
-			chest.rotation_degrees.z = 2.0 * sin(t * 0.6)
-		&"hands_head":
-			_arm(a, 1.0, Vector3(-12.0, 0, 150.0 + 4.0 * sin(t * 1.4)), Vector3(0, 0, 110.0))
-			_arm(a, -1.0, Vector3(-12.0, 0, 150.0 + 4.0 * sin(t * 1.4 + 0.5)), Vector3(0, 0, 110.0))
-			head.rotation_degrees = Vector3(-6.0, 0, 9.0 * sin(t * 0.9))
-			chest.rotation_degrees.y = 8.0 * sin(t * 0.45)
-		&"seated_look":
-			_arm(a, 1.0, Vector3(-38.0, 0, 6.0), Vector3(-52.0, 0, 0))
-			_arm(a, -1.0, Vector3(-38.0, 0, 6.0), Vector3(-52.0, 0, 0))
-			head.rotation_degrees = Vector3(0, 45.0 * sin(t * 0.5), 0)
-		&"seated_shrug":
-			var s := smoothstep(0.2, 0.6, sin(t * 0.9) * 0.5 + 0.5)
-			_arm(a, 1.0, Vector3(-20.0 - 15.0 * s, 0, 8.0 + 30.0 * s), Vector3(-60.0 - 25.0 * s, 25.0 * s, 0))
-			_arm(a, -1.0, Vector3(-20.0 - 15.0 * s, 0, 8.0 + 30.0 * s), Vector3(-60.0 - 25.0 * s, 25.0 * s, 0))
-			head.rotation_degrees = Vector3(-6.0 * s, 0, 12.0 * s)
-		&"type_hesitate":
-			_animate_hesitate(a, t)
-		&"sweep":
-			var swing := sin(t * 2.4)
-			_arm(a, 1.0, Vector3(-48.0, 0, -18.0 + 10.0 * swing), Vector3(-30.0, 0, 0))
-			_arm(a, -1.0, Vector3(-36.0, 0, -20.0 - 10.0 * swing), Vector3(-42.0, 0, 0))
-			chest.rotation_degrees = Vector3(8.0, 14.0 * swing, 0)
-			head.rotation_degrees = Vector3(12.0, -8.0 * swing, 0)
-			if a.has("broom"):
-				(a["broom"] as Node3D).rotation_degrees = Vector3(0, 0, 22.0 * swing)
-		&"scan":
-			_animate_scan(a, t)
-		&"phone":
-			_arm(a, -1.0, Vector3(-50.0, 0, -12.0), Vector3(-75.0, 0, 0))
-			_arm(a, 1.0, Vector3(-8.0, 0, 8.0), Vector3(-30.0, 0, 0))
-			head.rotation_degrees = Vector3(24.0, 0, 3.0 * sin(t * 0.5))
-		&"sit_look_up":
-			_arm(a, 1.0, Vector3(-50.0, 0, 4.0), Vector3(-30.0, 0, 0))
-			_arm(a, -1.0, Vector3(-50.0, 0, 4.0), Vector3(-30.0, 0, 0))
-			head.rotation_degrees = Vector3(-18.0 + 3.0 * sin(t * 0.4), 10.0 * sin(t * 0.3), 0)
-		_:
-			_animate_extra_figure(a, t)
-
-
-## The protagonist's hands go to the keyboard, hover trembling, stop and fall back.
-func _animate_hesitate(a: Dictionary, t: float) -> void:
-	var cycle := fposmod(_t, 4.4)
-	var reach := 0.0
-	if cycle < 1.1:
-		reach = smoothstep(0.0, 1.1, cycle)
-	elif cycle < 2.4:
-		reach = 1.0
-	elif cycle < 3.2:
-		reach = 1.0 - smoothstep(2.4, 3.2, cycle)
-	var tremble := 0.0 if reduce_motion or cycle < 1.1 or cycle > 2.4 else 2.5 * sin(t * 26.0)
-	for side: float in [-1.0, 1.0]:
-		_arm(a, side, Vector3(lerpf(-12.0, -42.0, reach), 0, lerpf(10.0, -6.0, reach)),
-			Vector3(lerpf(-40.0, -50.0, reach) + tremble * side, 0, 0))
-	var down := smoothstep(2.6, 3.4, cycle) * (1.0 - smoothstep(4.0, 4.4, cycle))
-	(a["head"] as Node3D).rotation_degrees = Vector3(8.0 + 16.0 * down, 10.0 * sin(t * 0.6) * (1.0 - reach), -8.0 * down)
-
-
-## Grab from the belt (+x), swipe over the scanner, drop at the bag (-x).
-func _animate_scan(a: Dictionary, _t_actor: float) -> void:
-	var cycle := fposmod(_t, 1.8) / 1.8
-	var k := 0.0
-	if cycle < 0.3:
-		k = 0.0
-	elif cycle < 0.75:
-		k = smoothstep(0.3, 0.75, cycle)
-	else:
-		k = 1.0 - smoothstep(0.75, 1.0, cycle)
-	_arm(a, 1.0, Vector3(-58.0, 0, lerpf(32.0, -48.0, k)), Vector3(lerpf(-25.0, -40.0, k), 0, 0))
-	_arm(a, -1.0, Vector3(-40.0, 0, 6.0), Vector3(-45.0, 0, 0))
-	(a["chest"] as Node3D).rotation_degrees.y = lerpf(14.0, -12.0, k)
-	(a["head"] as Node3D).rotation_degrees = Vector3(16.0, lerpf(10.0, -18.0, k), 0)
-	a["carry"] = cycle >= 0.3 and cycle < 0.78
+		_animate_rig(a, _t + float(a["phase"]))
 
 
 # --- Set animation ---------------------------------------------------------------
@@ -2161,7 +2088,7 @@ func _animate_register(d: Dictionary, p: float) -> void:
 		var item: Node3D = d["belt_items"][i]
 		item.position.x = float(belt["end"]) + float(belt["dir"]) * fposmod(span - i * step - cycle * step, span)
 	var carried: Node3D = d["carried"]
-	carried.visible = hero.get("carry", false)
+	carried.visible = hero.get("carry", false) and hero.has("hand_r")
 	if carried.visible:
 		carried.global_position = (hero["hand_r"] as Node3D).global_position + Vector3(0, -0.06, 0.04)
 	var beep := cycle > 0.5 and cycle < 0.6
