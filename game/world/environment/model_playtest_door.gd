@@ -1,6 +1,7 @@
 extends Node3D
 
 signal access_requested
+signal motion_started(opened: bool, position: Vector3)
 
 const OPEN_SPAN := 34.0 / 24.0
 const PLACEMENT_LAYER := 1 << 4
@@ -31,6 +32,7 @@ var _players: Array[CharacterBody3D] = []
 var _automatic := false
 var _progress := 0.0
 var _motion: Tween
+var _sound_center := Vector3.ZERO
 
 
 func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
@@ -101,6 +103,7 @@ func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
 	_passage.body_exited.connect(_exited)
 	add_child(_passage)
 	var passage_size := Vector3(doorway.size.x, doorway.size.y, 7.0 if automatic else 0.54)
+	_sound_center = doorway.get_center()
 	_add_box(_passage, AABB(doorway.get_center() - passage_size * 0.5, passage_size))
 
 
@@ -189,6 +192,7 @@ func _set_open(value: bool) -> void:
 	var target := 1.0 if value else 0.0
 	_motion = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_motion.tween_method(_apply, _progress, target, (0.65 if _automatic else 0.9) * absf(target - _progress))
+	motion_started.emit(value, to_global(_sound_center))
 
 
 func _apply(progress: float) -> void:

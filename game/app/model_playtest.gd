@@ -45,10 +45,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_playtest_flow.reset_player_position(true)
 		get_viewport().set_input_as_handled()
 		return
-	if event.physical_keycode in [KEY_J, KEY_K]:
-		_playtest_flow._world.cycle_wardrobe(1 if event.physical_keycode == KEY_K else -1)
-		get_viewport().set_input_as_handled()
-		return
 	var model: CanvasLayer = _playtest_flow._viewmodel
 	if event.physical_keycode in [KEY_6, KEY_7, KEY_8]:
 		model.toggle_equip(PHONES[event.physical_keycode - KEY_6])

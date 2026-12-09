@@ -87,6 +87,8 @@ const PLACES: Dictionary[StringName, Dictionary] = {
 	&"street": {"label": "Calle", "ambience": [&"amb_street"], "music": &"", "office": false},
 	&"parking": {"label": "Parqueadero", "ambience": [&"amb_street"], "music": &"", "office": false},
 	&"office": {"label": "Oficina", "ambience": [&"amb_office", &"amb_fan"], "music": &"", "office": true},
+	&"startup_office": {"label": "Oficina Startup", "ambience": [&"amb_office", &"amb_fan"], "music": &"mus_startup", "office": true},
+	&"enterprise_office": {"label": "Oficina Enterprise", "ambience": [&"amb_office", &"amb_fan", &"amb_corporate"], "music": &"mus_enterprise", "office": true},
 	&"d2": {"label": "D2", "ambience": [&"amb_shop"], "music": &"mus_d2", "office": false},
 	&"ntronix": {"label": "Ntronix", "ambience": [&"amb_shop"], "music": &"mus_ntronix", "office": false},
 }

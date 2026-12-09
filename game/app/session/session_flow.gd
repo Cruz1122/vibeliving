@@ -37,6 +37,12 @@ const STATION_LAPTOPS := {
 	&"computer_high_end_tower": preload("res://game/world/environment/playtest_assets/laptop_tier4_behemoth.glb"),
 }
 const SCREEN_PRODUCTS: Array[StringName] = [&"televisor", &"monitor"]
+const SCREEN_WALLPAPER := preload("res://game/presentation/computer/assets/screen_wallpaper.gdshader")
+const SCREEN_IMAGES: Array[Texture2D] = [null,
+	preload("res://game/presentation/computer/assets/dashboard_wallpaper.svg"),
+	preload("res://game/world/environment/playtest_assets/token_guard_poster_token_guard_poster.png"),
+	preload("res://game/presentation/computer/assets/d2_wallpaper.svg")]
+const SCREEN_NAMES: Array[String] = ["Apagada", "Dashboard IA", "Token Quota Protected", "D2"]
 const SLEEP_FADE_IN := 0.65
 const SLEEP_HOLD := 0.35
 const SLEEP_FADE_OUT := 0.80
@@ -236,7 +242,7 @@ var _placed_furniture: Dictionary[int, Node3D] = {}
 var _phone_viewport: SubViewport
 var _tv_viewport: SubViewport
 var _tv_surface: MeshInstance3D
-var _tv_off: Material
+var _tv_idle_material: Material
 var _physical_phone_mesh: MeshInstance3D
 var _player_camera: Camera3D
 var _saved_camera_pose := Transform3D.IDENTITY
@@ -554,6 +560,10 @@ func _process(delta: float) -> void:
 	_advance_office_work(true)
 	_process_item_wheel(delta)
 	_update_office_hold(delta)
+	if is_instance_valid(_player) and _world.has_method(&"audio_place_at"):
+		var place: StringName = _world.audio_place_at(_player.global_position + Vector3.UP * 0.35)
+		if _audio.get_place() != place:
+			_audio.set_place(place)
 	_update_office_schedule()
 	_sync_mission_tracker_visibility()
 	if _is_furnishing():
@@ -564,8 +574,10 @@ func _process(delta: float) -> void:
 				_furniture_hint.text = "%s · Colocar   |   %s · Girar izq.   |   %s · Girar der.   |   Esc · Cancelar" \
 					% [_furniture_place_glyph, _furniture_left_glyph, _furniture_right_glyph]
 			else:
-				_furniture_hint.text = "Busca un espacio libre   |   %s · Girar izq.   |   %s · Girar der.   |   Esc · Cancelar" \
-					% [_furniture_left_glyph, _furniture_right_glyph]
+				var restriction := "Busca un espacio libre" if _furniture_placement.inside_furnishing_area \
+					else "Coloca solo dentro de Freelancer, Startup o Enterprise"
+				_furniture_hint.text = "%s   |   %s · Girar izq.   |   %s · Girar der.   |   Esc · Cancelar" \
+					% [restriction, _furniture_left_glyph, _furniture_right_glyph]
 	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing():
 		_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
@@ -660,7 +672,8 @@ func _input(event: InputEvent) -> void:
 		if _view == View.WASTE_STATION:
 			get_viewport().set_input_as_handled()
 			return
-	if physical_displays and _view == View.WORLD and event.is_action_pressed(&"assign") and not event.is_echo():
+	if physical_displays and _view == View.WORLD and not _is_furnishing() \
+			and event.is_action_pressed(&"assign_waste_display") and not event.is_echo():
 		var ray := _player_camera.get_node("InteractionRay") as RayCast3D
 		ray.force_raycast_update()
 		var target := ray.get_collider() as WorldInteractable
@@ -1161,6 +1174,8 @@ func _finish_ending() -> void:
 
 func _mount_world() -> void:
 	_world = world_scene.instantiate() as Node3D
+	if _world.has_signal(&"door_motion"):
+		_world.connect(&"door_motion", _play_door_motion)
 	app.world_mount.add_child(_world)
 	if _world.has_method(&"office_entrance"):
 		_mount_physical_offices()
@@ -1497,7 +1512,8 @@ func _set_view(view: View) -> void:
 			_player_camera.transform = _saved_camera_pose
 			_tv_camera_active = false
 			if is_instance_valid(_tv_surface):
-				_tv_surface.material_override = _tv_off
+				_tv_surface.material_override = _tv_idle_material
+			_tv_idle_material = null
 	_title.visible = view == View.TITLE
 	_pause.visible = view == View.PAUSE
 	_phone.visible = view == View.PHONE
@@ -1621,8 +1637,12 @@ func _close_overlay() -> void:
 func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 	if _is_furnishing():
 		return
-	if id == &"waste_display" and physical_displays:
-		text = "%s · Asignar WasteStation a la pantalla" % action_glyph_on(&"assign", InputBindings.KEYBOARD)
+	if id == &"waste_display":
+		if physical_displays:
+			var key := action_glyph(&"assign_waste_display")
+			if key == "?":
+				key = action_glyph_on(&"assign_waste_display", InputBindings.KEYBOARD)
+			text += "  |  %s · Asignar WasteStation" % key
 		hud.set_reticle_focus(text)
 	elif id == &"pickup":
 		if _focused_office_desk() != 0:
@@ -1644,7 +1664,7 @@ func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 func _refresh_focus_prompt() -> void:
 	if _focus_text.is_empty():
 		return
-	_prompt.text = _focus_text if _focus_id in [&"waste_display", &"pickup"] else "%s · %s" % [action_glyph(&"interact"), _focus_text]
+	_prompt.text = _focus_text if _focus_id == &"pickup" else "%s · %s" % [action_glyph(&"interact"), _focus_text]
 	_prompt.set_price(_prompt.text, _focus_price)
 
 
@@ -2031,7 +2051,6 @@ func _store_furniture(unit: int) -> bool:
 		_screen_units.erase(unit)
 		if is_instance_valid(panel) and panel == _tv_surface:
 			_tv_surface = null
-			_tv_off = null
 			_restore_default_display()
 	_sync_waste_console()
 	_refresh_quick_inventory()
@@ -2041,6 +2060,8 @@ func _store_furniture(unit: int) -> bool:
 
 func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 	match id:
+		&"waste_display":
+			_cycle_screen_wallpaper(target as WorldInteractable)
 		&"office_pay_box":
 			_open_pay_box(target.get_meta(&"employee"))
 		&"use_furniture_shower":
@@ -2086,7 +2107,7 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"wastestation":
 			if _view == View.WORLD and not is_instance_valid(_placing_station):
 				if physical_displays and not is_instance_valid(_tv_surface):
-					_prompt.text = "Compra una pantalla y asigna con %s" % action_glyph_on(&"assign", InputBindings.KEYBOARD)
+					_prompt.text = "Compra una pantalla y asigna con %s" % action_glyph_on(&"assign_waste_display", InputBindings.KEYBOARD)
 					return
 				_set_view(View.CONSOLE_GESTURE)
 				_viewmodel.show()
@@ -2289,6 +2310,15 @@ func _play_sleep_fade() -> void:
 	_fade_running = false
 
 
+func _play_door_motion(opened: bool, position: Vector3, kind: StringName) -> void:
+	var cue := &"door" if opened else &"door_close"
+	if kind == &"automatic":
+		cue = &"door_auto_open" if opened else &"door_auto_close"
+	elif kind == &"glass":
+		cue = &"door_glass_open" if opened else &"door_glass_close"
+	_audio.play_cue(cue, position)
+
+
 func _enter_room(id: StringName) -> void:
 	if not is_inside_tree():
 		return
@@ -2297,7 +2327,8 @@ func _enter_room(id: StringName) -> void:
 	_room = id
 	_advance_office_work()
 	company.set_player_room(id)
-	_audio.set_place(&"office")
+	if not _world.has_method(&"audio_place_at"):
+		_audio.set_place(&"office")
 
 
 func _leave_room(id: StringName) -> void:
@@ -2310,7 +2341,8 @@ func _leave_room(id: StringName) -> void:
 	_room = active
 	_advance_office_work()
 	company.set_player_room(active)
-	_audio.set_place(&"office" if active != &"" else &"street")
+	if not _world.has_method(&"audio_place_at"):
+		_audio.set_place(&"office" if active != &"" else &"street")
 
 
 func _mount_station_slot(marker: Marker3D) -> void:
@@ -2835,13 +2867,31 @@ func _finish_consumable() -> void:
 			_viewmodel.show()
 
 
+func _cycle_screen_wallpaper(target: WorldInteractable) -> void:
+	var panel := target.get_parent() as MeshInstance3D
+	var index := (int(panel.get_meta(&"wallpaper_index", 0)) + 1) % SCREEN_IMAGES.size()
+	if not panel.has_meta(&"screen_off_material"):
+		panel.set_meta(&"screen_off_material", panel.material_override)
+	panel.set_meta(&"wallpaper_index", index)
+	var image := SCREEN_IMAGES[index]
+	if image == null:
+		panel.material_override = panel.get_meta(&"screen_off_material") as Material
+	else:
+		var material := ShaderMaterial.new()
+		material.shader = SCREEN_WALLPAPER
+		material.set_shader_parameter(&"wallpaper", image)
+		var panel_aspect := (panel.mesh as QuadMesh).size.aspect()
+		var ratio := panel_aspect / image.get_size().aspect()
+		material.set_shader_parameter(&"fit_scale", Vector2(maxf(1.0, ratio), maxf(1.0, 1.0 / ratio)))
+		panel.material_override = material
+	target.prompt_text = "Cambiar fondo · %s" % SCREEN_NAMES[index]
+	_on_focus(target.interactable_id, target.interaction_kind, target.prompt_text)
+
+
 func assign_waste_display(panel: MeshInstance3D, announce := true) -> void:
-	if not is_instance_valid(panel) or panel == _tv_surface:
+	if not is_instance_valid(panel) or panel == _tv_surface or _tv_camera_active:
 		return
-	if is_instance_valid(_tv_surface):
-		_tv_surface.material_override = _tv_off
 	_tv_surface = panel
-	_tv_off = panel.material_override
 	if announce:
 		_prompt.text = "Pantalla asignada a la Waste Station"
 		_prompt.show()
@@ -2861,7 +2911,6 @@ func _restore_default_display() -> void:
 			assign_waste_display(panel, false)
 			return
 	_tv_surface = null
-	_tv_off = null
 
 
 func _open_waste_station() -> void:
@@ -2869,6 +2918,7 @@ func _open_waste_station() -> void:
 	_viewmodel.hide()
 	if not physical_displays or not is_instance_valid(_tv_surface):
 		return
+	_tv_idle_material = _tv_surface.material_override
 	var unlit := StandardMaterial3D.new()
 	unlit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	unlit.albedo_texture = _tv_viewport.get_texture()
@@ -3106,6 +3156,11 @@ func _update_office_schedule() -> void:
 		return
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
 	var play_video := false
+	var working_count := 0
+	var office_prefix := ""
+	match _audio.get_place():
+		&"startup_office": office_prefix = "startup_"
+		&"enterprise_office": office_prefix = "enterprise_"
 	for marker: Node3D in _office_markers.values():
 		var employee: Dictionary = marker.get_meta(&"staff_state")
 		var actor := marker.get_node(^"SeatedEmployee") as OfficeWorker
@@ -3117,6 +3172,8 @@ func _update_office_schedule() -> void:
 		if is_instance_valid(computer):
 			var display: Node3D = computer.get_meta(&"employee_display", null)
 			if _staff_uses_computer(employee):
+				if not office_prefix.is_empty() and String(actor.get_room()).begins_with(office_prefix):
+					working_count += 1
 				if not is_instance_valid(display):
 					display = OFFICE_LAPTOP_DISPLAY.attach(computer)
 					computer.set_meta(&"employee_display", display)
@@ -3128,6 +3185,8 @@ func _update_office_schedule() -> void:
 			company.startle_employee(employee.id)
 		play_video = play_video or (actor.is_showing_phone() and _player.global_position.distance_squared_to(actor.global_position) < 225.0)
 	_office_video.set_active(play_video)
+	if _audio.get_working_employees() != working_count:
+		_audio.set_working_employees(working_count)
 
 
 ## The boss startles a worker only on the same floor and within a few horizontal

@@ -23,6 +23,7 @@ const SCREEN_STAND_PREFIXES: Array[String] = ["ScreenStand", "Base del soporte",
 
 var item := 0
 var valid := false
+var inside_furnishing_area := false
 var preview: Node3D
 var _map: Node3D
 var _player: CharacterBody3D
@@ -91,6 +92,7 @@ func cancel() -> void:
 		preview = null
 	item = 0
 	valid = false
+	inside_furnishing_area = false
 	_confirm = false
 	_wall_mode = false
 	set_physics_process(false)
@@ -107,6 +109,7 @@ func _physics_process(_delta: float) -> void:
 			_map.set_screen_mounted(preview, false)
 		preview.global_position = end - Vector3.UP * _active_bounds.get_center().y
 		valid = false
+		inside_furnishing_area = false
 		_confirm = false
 		_set_preview_color(RED)
 		return
@@ -131,7 +134,8 @@ func _physics_process(_delta: float) -> void:
 		preview.global_rotation.y = _angle
 		preview.global_position = point + Vector3.UP * CLEARANCE
 		valid = normal.y > 0.95 and _has_support(Vector3.DOWN, active)
-	valid = valid and _is_clear(active)
+	inside_furnishing_area = _map.encloses_furniture(preview.global_transform, active)
+	valid = valid and inside_furnishing_area and _is_clear(active)
 	_set_preview_color(GREEN if valid else RED)
 	if _confirm and valid:
 		confirmed.emit(item, preview.global_transform, _wall_mode)
