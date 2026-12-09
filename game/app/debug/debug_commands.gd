@@ -62,6 +62,11 @@ func _register_commands() -> void:
 		"Salta menú título / cinemática inicial directo al mundo jugable.",
 		_cmd_play, PackedStringArray(["skip_intro", "start"]), "general",
 	)
+	reg.register(
+		"aserrador", "aserrador",
+		"Reproduce ya la cinemática del aserrador. Mantener Enter o Espacio la salta.",
+		_cmd_aserrador, PackedStringArray(["cuento", "tale"]), "general",
+	)
 
 	# --- Economía ---
 	reg.register(
@@ -270,6 +275,28 @@ func _cmd_status(_args: PackedStringArray) -> Dictionary:
 		],
 	])
 	return DebugCommandRegistry.ok("\n".join(lines))
+
+
+func _cmd_aserrador(_args: PackedStringArray) -> Dictionary:
+	if not is_instance_valid(_flow._world) or _flow._view == _flow.View.TITLE:
+		return DebugCommandRegistry.err("Entra al mundo primero (play).")
+	if is_instance_valid(_flow._ending) or is_instance_valid(_flow._sawing):
+		return DebugCommandRegistry.err("Hay otra secuencia en curso.")
+	if is_instance_valid(_flow._creator):
+		_flow._close_character_editor()
+	if is_instance_valid(_flow._cinematic):
+		_flow._finish_story(&"")
+	_flow._play_story(
+		RunMilestones.SCENE_ASERRADOR,
+		_flow.ASERRADOR_SCRIPT,
+		"AserradorCinematic",
+		PackedStringArray(),
+		_flow.ASERRADOR,
+	)
+	if not is_instance_valid(_flow._cinematic) or not _flow._cinematic.is_playing():
+		return DebugCommandRegistry.err("No se pudo reproducir la cinemática del aserrador.")
+	_console.close()
+	return DebugCommandRegistry.ok("Cinemática del aserrador. Mantener Enter o Espacio la salta.")
 
 
 func _cmd_play(_args: PackedStringArray) -> Dictionary:

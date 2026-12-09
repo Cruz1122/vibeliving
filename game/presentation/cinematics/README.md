@@ -117,7 +117,7 @@ Misma técnica y aspecto que la secuencia final: decorados 3D low poly animados 
 | Señal | `cinematic_started(cinematic_id: StringName)` | Primer fotograma (`&"intro_resignation"`). Desde aquí consume la entrada. |
 | Señal | `beat_changed(beat_index: int)` | Cada subtítulo nuevo. |
 | Señal | `cinematic_finished(cinematic_id: StringName)` | Tras el último subtítulo y el fundido a negro. **R1 oculta la vista y da el control en la casa con −80 lucas** (NAR-004) y registra la escena como vista (#154). |
-| Métodos | `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_model_library(models)`, `get_model_ids()` | Igual que en el final. Un toque de Enter o Espacio llama a `skip_beat()`. Mantenerlos `hold_skip_seconds` (1 s) en `intro_resignation` colorea toda la etiqueta de izquierda a derecha y, al completarse, termina el resto de la introducción de una vez. En otra historia el mantener no salta más que el toque. |
+| Métodos | `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_model_library(models)`, `get_model_ids()` | Igual que en el final. Un toque de Enter o Espacio llama a `skip_beat()`. Mantenerlos `hold_skip_seconds` (1 s) colorea toda la etiqueta de izquierda a derecha y, al completarse, termina el resto de esa historia de una vez. Vale para cualquier id, incluida `aserrador_story`. |
 | Consulta | `get_beat_index()`, `get_beat_count()`, `get_subtitle_text()`, `get_current_set()`, `get_current_shot()`, `get_total_duration()` | Para pruebas. |
 
 Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa el último plano):

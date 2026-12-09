@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MAIN := preload("res://game/app/app_root.tscn")
+const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 
 var _failures := 0
 var _save_path := "user://debug_console_test_%d.save" % OS.get_process_id()
@@ -260,6 +261,15 @@ func _test_live_console_and_commands() -> void:
 	_check(not bool(r_furnish["ok"]) and String(r_furnish["output"]).contains("no puede colocar"), "the street world cannot mount the meeting set: %s" % r_furnish["output"])
 	_check(not bool(console.execute("furnish luna")["ok"]), "furnish rejects an unknown building")
 	_check(not bool(console.execute("furnish casa")["ok"]), "furnish does not place the meeting set in the house")
+
+	if not console.is_open():
+		console.open()
+	var r_tale := console.execute("aserrador")
+	_check(bool(r_tale["ok"]), "aserrador plays the tale: %s" % r_tale["output"])
+	_check(flow._view == flow.View.CINEMATIC, "aserrador switches to the cinematic view")
+	_check(is_instance_valid(flow._cinematic) and flow._cinematic.is_playing(), "the tale cinematic is playing")
+	_check(flow._cinematic_scene == RunMilestones.SCENE_ASERRADOR, "the tale is the aserrador scene")
+	_check(not console.is_open(), "aserrador closes the console so the tale is on screen")
 
 	app.queue_free()
 	await process_frame

@@ -25,10 +25,10 @@ corner_radius_bottom_right = 18
 corner_radius_bottom_left = 18
 
 [sub_resource type="StyleBoxFlat" id="hint_panel"]
-content_margin_left = 16.0
-content_margin_top = 6.0
-content_margin_right = 16.0
-content_margin_bottom = 8.0
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
 bg_color = Color(0.106, 0.106, 0.141, 0.72)
 border_width_left = 1
 border_width_top = 1
@@ -150,11 +150,45 @@ size_flags_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("hint_panel")
 
-[node name="Label" type="Label" parent="HintLayer/AdvanceHint"]
+[node name="HoldClip" type="Control" parent="HintLayer/AdvanceHint"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="HoldWipe" type="Control" parent="HintLayer/AdvanceHint/HoldClip"]
+unique_name_in_owner = true
+clip_contents = true
+mouse_filter = 2
+
+[node name="HoldFill" type="Panel" parent="HintLayer/AdvanceHint/HoldClip/HoldWipe"]
+unique_name_in_owner = true
+mouse_filter = 2
+
+[node name="LabelMargin" type="MarginContainer" parent="HintLayer/AdvanceHint"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 8
+
+[node name="Label" type="Label" parent="HintLayer/AdvanceHint/LabelMargin"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.792, 0.765, 0.851, 1)
 theme_override_font_sizes/font_size = 24
-text = "Enter / Espacio: siguiente"
+text = "Enter / Espacio: siguiente. Mantener: saltar"
+
+[node name="DarkClip" type="Control" parent="HintLayer/AdvanceHint/LabelMargin/Label"]
+unique_name_in_owner = true
+clip_contents = true
+mouse_filter = 2
+
+[node name="LabelDark" type="Label" parent="HintLayer/AdvanceHint/LabelMargin/Label/DarkClip"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.106, 0.106, 0.141, 1)
+theme_override_font_sizes/font_size = 24
+text = "Enter / Espacio: siguiente. Mantener: saltar"
 
 [node name="Fade" type="ColorRect" parent="."]
 unique_name_in_owner = true
