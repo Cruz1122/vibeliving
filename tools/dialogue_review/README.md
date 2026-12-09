@@ -8,7 +8,7 @@ Escena de desarrollo para leer todas las bancas de diálogo sin recorrer el mapa
 - Desde consola:
 
 ```powershell
-godot --path . res://game/presentation/dialogue/review/dialogue_review.tscn
+godot --path . res://tools/dialogue_review/dialogue_review.tscn
 ```
 
 Con el ejecutable de Godot que uses normalmente. En Windows también sirve el `.exe` de consola.

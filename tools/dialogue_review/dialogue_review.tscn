@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://game/presentation/dialogue/review/dialogue_review.gd" id="1_review"]
+[ext_resource type="Script" path="res://tools/dialogue_review/dialogue_review.gd" id="1_review"]
 
 [node name="DialogueReview" type="Control"]
 layout_mode = 3
