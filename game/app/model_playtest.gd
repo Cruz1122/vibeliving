@@ -2,11 +2,9 @@ extends "res://game/app/app_root.gd"
 
 const ORIGINAL_CONSOLE := preload("res://game/world/environment/playtest_assets/waste_station.glb")
 const Flow := preload("res://game/app/session/session_flow.gd")
-const KeyCap := preload("res://game/presentation/theme/scripts/key_cap.gd")
 const PHONES := [&"phone_tier1", &"phone_tier2", &"phone_tier3"]
 
 var _playtest_flow: Node
-var _controls: VBoxContainer
 
 
 func _ready() -> void:

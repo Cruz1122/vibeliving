@@ -1,0 +1,460 @@
+[gd_resource type="Resource" script_class="MissionChainData" format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/missions/mission_chain_data.gd" id="1_chain"]
+[ext_resource type="Script" path="res://game/core/schemas/missions/mission_data.gd" id="2_mission"]
+[ext_resource type="Script" path="res://game/core/schemas/missions/mission_task_data.gd" id="3_task"]
+
+[sub_resource type="Resource" id="task_m01_first_steps_move"]
+script = ExtResource("3_task")
+id = &"move"
+text = "Muévete con"
+key_actions = Array[StringName]([&"move_forward", &"move_backward", &"move_left", &"move_right"])
+fact = &"event:walk_m"
+target = 8.0
+unit = "m"
+
+[sub_resource type="Resource" id="task_m01_first_steps_look"]
+script = ExtResource("3_task")
+id = &"look"
+text = "Mira con el ratón"
+fact = &"event:look_deg"
+target = 120.0
+unit = "°"
+
+[sub_resource type="Resource" id="task_m01_first_steps_run"]
+script = ExtResource("3_task")
+id = &"run"
+text = "Corre con"
+key_actions = Array[StringName]([&"run"])
+fact = &"event:run_m"
+target = 4.0
+unit = "m"
+
+[sub_resource type="Resource" id="task_m01_first_steps_jump"]
+script = ExtResource("3_task")
+id = &"jump"
+text = "Salta con"
+key_actions = Array[StringName]([&"jump"])
+fact = &"event:jump"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m01_first_steps_interact"]
+script = ExtResource("3_task")
+id = &"interact"
+text = "Interactúa con"
+key_actions = Array[StringName]([&"interact"])
+fact = &"event:interact"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m01_first_steps"]
+script = ExtResource("2_mission")
+id = &"m01_first_steps"
+title = "Primeros pasos (o eso dicen)"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m01_first_steps_move"), SubResource("task_m01_first_steps_look"), SubResource("task_m01_first_steps_run"), SubResource("task_m01_first_steps_jump"), SubResource("task_m01_first_steps_interact")])
+
+[sub_resource type="Resource" id="task_m02_phone_unemployment_open_phone"]
+script = ExtResource("3_task")
+id = &"open_phone"
+text = "Abre el celular con"
+key_actions = Array[StringName]([&"open_phone"])
+fact = &"state:view_phone"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m02_phone_unemployment_linkedout"]
+script = ExtResource("3_task")
+id = &"linkedout"
+text = "Abre LinkedOut"
+fact = &"state:app:linkedout"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m02_phone_unemployment_profile"]
+script = ExtResource("3_task")
+id = &"profile"
+text = "Crea un perfil que nadie leerá"
+fact = &"state:profile"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m02_phone_unemployment_crews"]
+script = ExtResource("3_task")
+id = &"crews"
+text = "Abre Crews"
+fact = &"state:app:crews"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m02_phone_unemployment_contract"]
+script = ExtResource("3_task")
+id = &"contract"
+text = "Acepta el primer encargo"
+fact = &"state:contract_active"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m02_phone_unemployment"]
+script = ExtResource("2_mission")
+id = &"m02_phone_unemployment"
+title = "El teléfono del desempleo"
+model_id = &"phone_tier1"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m02_phone_unemployment_open_phone"), SubResource("task_m02_phone_unemployment_linkedout"), SubResource("task_m02_phone_unemployment_profile"), SubResource("task_m02_phone_unemployment_crews"), SubResource("task_m02_phone_unemployment_contract")])
+
+[sub_resource type="Resource" id="task_m03_basic_consumerism_focus"]
+script = ExtResource("3_task")
+id = &"focus"
+text = "Apunta al Speedmin de D2"
+fact = &"state:focus_product:speedmin"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m03_basic_consumerism_buy"]
+script = ExtResource("3_task")
+id = &"buy"
+text = "Compra un Speedmin con"
+key_actions = Array[StringName]([&"interact"])
+fact = &"state:inventory:speedmin"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m03_basic_consumerism_select"]
+script = ExtResource("3_task")
+id = &"select"
+text = "Selecciona el Speedmin en el acceso rápido"
+fact = &"state:selected_slot:speedmin"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m03_basic_consumerism_consume"]
+script = ExtResource("3_task")
+id = &"consume"
+text = "Consúmelo con"
+key_actions = Array[StringName]([&"use_item"])
+fact = &"event:consumable:speedmin"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m03_basic_consumerism"]
+script = ExtResource("2_mission")
+id = &"m03_basic_consumerism"
+title = "Consumismo básico"
+model_id = &"speedmin"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m03_basic_consumerism_focus"), SubResource("task_m03_basic_consumerism_buy"), SubResource("task_m03_basic_consumerism_select"), SubResource("task_m03_basic_consumerism_consume")])
+
+[sub_resource type="Resource" id="task_m04_dashboard_nobody_asked_sit"]
+script = ExtResource("3_task")
+id = &"sit"
+text = "Siéntate en el portátil con"
+key_actions = Array[StringName]([&"interact"])
+fact = &"state:view_computer"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m04_dashboard_nobody_asked_hit"]
+script = ExtResource("3_task")
+id = &"hit"
+text = "Acierta 3 veces con"
+key_actions = Array[StringName]([&"ui_accept"])
+fact = &"event:work_hit"
+target = 3.0
+
+[sub_resource type="Resource" id="task_m04_dashboard_nobody_asked_complete"]
+script = ExtResource("3_task")
+id = &"complete"
+text = "Completa el dashboard"
+fact = &"event:dashboard_complete"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m04_dashboard_nobody_asked_deliver"]
+script = ExtResource("3_task")
+id = &"deliver"
+text = "Entrégalo desde Crews"
+fact = &"event:delivery"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m04_dashboard_nobody_asked"]
+script = ExtResource("2_mission")
+id = &"m04_dashboard_nobody_asked"
+title = "Un dashboard que nadie pidió"
+model_id = &"laptop"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m04_dashboard_nobody_asked_sit"), SubResource("task_m04_dashboard_nobody_asked_hit"), SubResource("task_m04_dashboard_nobody_asked_complete"), SubResource("task_m04_dashboard_nobody_asked_deliver")])
+
+[sub_resource type="Resource" id="task_m05_sleep_for_the_weak_sleep"]
+script = ExtResource("3_task")
+id = &"sleep"
+text = "Duerme en la cama con"
+key_actions = Array[StringName]([&"interact"])
+fact = &"state:day"
+target = 2.0
+unit = "día"
+
+[sub_resource type="Resource" id="mission_m05_sleep_for_the_weak"]
+script = ExtResource("2_mission")
+id = &"m05_sleep_for_the_weak"
+title = "Dormir es de débiles, pero hazlo"
+model_id = &"single_bed"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m05_sleep_for_the_weak_sleep")])
+
+[sub_resource type="Resource" id="task_m06_boss_does_not_love_you_meeting"]
+script = ExtResource("3_task")
+id = &"meeting"
+text = "Acepta un encargo y atiende la reunión"
+fact = &"event:meeting_started"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m06_boss_does_not_love_you_survive"]
+script = ExtResource("3_task")
+id = &"survive"
+text = "Termina la reunión con dignidad (o sin ella)"
+fact = &"event:meeting_finished"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m06_boss_does_not_love_you"]
+script = ExtResource("2_mission")
+id = &"m06_boss_does_not_love_you"
+title = "Tu jefe no te ama (y tú tampoco)"
+model_id = &"oval_conference_table"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m06_boss_does_not_love_you_meeting"), SubResource("task_m06_boss_does_not_love_you_survive")])
+
+[sub_resource type="Resource" id="task_m07_home_showroom_inventory"]
+script = ExtResource("3_task")
+id = &"inventory"
+text = "Abre el inventario con"
+key_actions = Array[StringName]([&"inventory"])
+fact = &"state:view_inventory"
+target = 1.0
+model_id = &"furniture_box"
+
+[sub_resource type="Resource" id="task_m07_home_showroom_buy"]
+script = ExtResource("3_task")
+id = &"buy"
+text = "Compra un pouf que nadie usará"
+fact = &"state:inventory:pouf"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m07_home_showroom_place"]
+script = ExtResource("3_task")
+id = &"place"
+text = "Colócalo en casa con"
+key_actions = Array[StringName]([&"interact"])
+fact = &"state:placed:pouf"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m07_home_showroom"]
+script = ExtResource("2_mission")
+id = &"m07_home_showroom"
+title = "Tu casa, tu escaparate"
+model_id = &"pouf"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m07_home_showroom_inventory"), SubResource("task_m07_home_showroom_buy"), SubResource("task_m07_home_showroom_place")])
+
+[sub_resource type="Resource" id="task_m08_dopamine_express_scrolltok"]
+script = ExtResource("3_task")
+id = &"scrolltok"
+text = "Abre ScrollTok"
+fact = &"state:app:scrolltok"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m08_dopamine_express_swipe"]
+script = ExtResource("3_task")
+id = &"swipe"
+text = "Desliza un video"
+fact = &"event:scroll_swipe"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m08_dopamine_express_stopify"]
+script = ExtResource("3_task")
+id = &"stopify"
+text = "Abre Stopify"
+fact = &"state:app:stopify"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m08_dopamine_express_song"]
+script = ExtResource("3_task")
+id = &"song"
+text = "Pon una canción"
+fact = &"event:stopify_play"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m08_dopamine_express"]
+script = ExtResource("2_mission")
+id = &"m08_dopamine_express"
+title = "Dopamina exprés (o cómo no pensar)"
+model_id = &"phone_tier1"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m08_dopamine_express_scrolltok"), SubResource("task_m08_dopamine_express_swipe"), SubResource("task_m08_dopamine_express_stopify"), SubResource("task_m08_dopamine_express_song")])
+
+[sub_resource type="Resource" id="task_m09_startup_pretend_startup"]
+script = ExtResource("3_task")
+id = &"startup"
+text = "Compra Startup en la puerta con"
+key_actions = Array[StringName]([&"interact"])
+fact = &"state:stage"
+target = 2.0
+
+[sub_resource type="Resource" id="task_m09_startup_pretend_computer"]
+script = ExtResource("3_task")
+id = &"computer"
+text = "Consigue un portátil para la estación"
+fact = &"state:available_computer"
+target = 1.0
+model_id = &"laptop_tier2"
+
+[sub_resource type="Resource" id="task_m09_startup_pretend_station"]
+script = ExtResource("3_task")
+id = &"station"
+text = "Instala una estación con"
+key_actions = Array[StringName]([&"interact"])
+fact = &"state:stations"
+target = 2.0
+model_id = &"office_chair"
+
+[sub_resource type="Resource" id="task_m09_startup_pretend_hire"]
+script = ExtResource("3_task")
+id = &"hire"
+text = "Contrata a tu primer vibecoder"
+fact = &"state:employees"
+target = 1.0
+model_id = &"office_chair"
+
+[sub_resource type="Resource" id="mission_m09_startup_pretend"]
+script = ExtResource("2_mission")
+id = &"m09_startup_pretend"
+title = "Startup: finge que tienes equipo"
+model_id = &"two_story_house"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m09_startup_pretend_startup"), SubResource("task_m09_startup_pretend_computer"), SubResource("task_m09_startup_pretend_station"), SubResource("task_m09_startup_pretend_hire")])
+
+[sub_resource type="Resource" id="task_m10_people_pretending_assign"]
+script = ExtResource("3_task")
+id = &"assign"
+text = "Asígnale un proyecto a un empleado"
+fact = &"state:assigned"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m10_people_pretending_daily"]
+script = ExtResource("3_task")
+id = &"daily"
+text = "Atiende una reunión diaria"
+fact = &"event:daily_meeting"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m10_people_pretending_team"]
+script = ExtResource("3_task")
+id = &"team"
+text = "Revisa el equipo en Crews"
+fact = &"state:app:chateo"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m10_people_pretending"]
+script = ExtResource("2_mission")
+id = &"m10_people_pretending"
+title = "Gente que finge trabajar"
+model_id = &"phone_tier2"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m10_people_pretending_assign"), SubResource("task_m10_people_pretending_daily"), SubResource("task_m10_people_pretending_team")])
+
+[sub_resource type="Resource" id="task_m11_wastestation_dream_station"]
+script = ExtResource("3_task")
+id = &"station"
+text = "Consigue una WasteStation en casa"
+fact = &"state:placed:wastestation"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m11_wastestation_dream_play"]
+script = ExtResource("3_task")
+id = &"play"
+text = "Juega una partida"
+fact = &"event:arcade_play"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m11_wastestation_dream"]
+script = ExtResource("2_mission")
+id = &"m11_wastestation_dream"
+title = "Waste Station: el lugar de tus sueños"
+model_id = &"waste_station"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m11_wastestation_dream_station"), SubResource("task_m11_wastestation_dream_play")])
+
+[sub_resource type="Resource" id="task_m12_better_tools_same_vices_tool"]
+script = ExtResource("3_task")
+id = &"tool"
+text = "Sube una herramienta a nivel II"
+fact = &"state:tool_tier"
+target = 2.0
+
+[sub_resource type="Resource" id="task_m12_better_tools_same_vices_vaper"]
+script = ExtResource("3_task")
+id = &"vaper"
+text = "Compra un vaper en Ntronix"
+fact = &"state:inventory:vaper_nivel_1"
+target = 1.0
+model_id = &"vape_tier1"
+
+[sub_resource type="Resource" id="task_m12_better_tools_same_vices_puff"]
+script = ExtResource("3_task")
+id = &"puff"
+text = "Dale una calada con"
+key_actions = Array[StringName]([&"use_item"])
+fact = &"event:vaper"
+target = 1.0
+model_id = &"vape_tier1"
+
+[sub_resource type="Resource" id="task_m12_better_tools_same_vices_project"]
+script = ExtResource("3_task")
+id = &"project"
+text = "Termina un proyecto con tu equipo"
+fact = &"event:team_project"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m12_better_tools_same_vices"]
+script = ExtResource("2_mission")
+id = &"m12_better_tools_same_vices"
+title = "Mejores herramientas, mismos vicios"
+model_id = &"laptop_tier2"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m12_better_tools_same_vices_tool"), SubResource("task_m12_better_tools_same_vices_vaper"), SubResource("task_m12_better_tools_same_vices_puff"), SubResource("task_m12_better_tools_same_vices_project")])
+
+[sub_resource type="Resource" id="task_m13_enterprise_top_floor_enterprise"]
+script = ExtResource("3_task")
+id = &"enterprise"
+text = "Compra Enterprise en la puerta con"
+key_actions = Array[StringName]([&"interact"])
+fact = &"state:stage"
+target = 3.0
+
+[sub_resource type="Resource" id="task_m13_enterprise_top_floor_policy"]
+script = ExtResource("3_task")
+id = &"policy"
+text = "Activa una política"
+fact = &"event:policy"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m13_enterprise_top_floor_coordinator"]
+script = ExtResource("3_task")
+id = &"coordinator"
+text = "Contrata a un coordinador"
+fact = &"state:coordinators"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m13_enterprise_top_floor_delegate"]
+script = ExtResource("3_task")
+id = &"delegate"
+text = "Delega una reunión"
+fact = &"event:daily_meeting_delegated"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m13_enterprise_top_floor"]
+script = ExtResource("2_mission")
+id = &"m13_enterprise_top_floor"
+title = "Enterprise: el último piso de la ilusión"
+model_id = &"three_story_luxury_building"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m13_enterprise_top_floor_enterprise"), SubResource("task_m13_enterprise_top_floor_policy"), SubResource("task_m13_enterprise_top_floor_coordinator"), SubResource("task_m13_enterprise_top_floor_delegate")])
+
+[sub_resource type="Resource" id="task_m14_normality_deliver"]
+script = ExtResource("3_task")
+id = &"deliver"
+text = "Entrega un proyecto más"
+fact = &"event:delivery"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m14_normality_routine"]
+script = ExtResource("3_task")
+id = &"routine"
+text = "Sigue con tu rutina"
+fact = &"state:ending"
+target = 1.0
+
+[sub_resource type="Resource" id="mission_m14_normality"]
+script = ExtResource("2_mission")
+id = &"m14_normality"
+title = "Normalidad (o lo que sea esto)"
+tasks = Array[ExtResource("3_task")]([SubResource("task_m14_normality_deliver"), SubResource("task_m14_normality_routine")])
+
+[resource]
+script = ExtResource("1_chain")
+missions = Array[ExtResource("2_mission")]([SubResource("mission_m01_first_steps"), SubResource("mission_m02_phone_unemployment"), SubResource("mission_m04_dashboard_nobody_asked"), SubResource("mission_m03_basic_consumerism"), SubResource("mission_m05_sleep_for_the_weak"), SubResource("mission_m06_boss_does_not_love_you"), SubResource("mission_m07_home_showroom"), SubResource("mission_m08_dopamine_express"), SubResource("mission_m09_startup_pretend"), SubResource("mission_m10_people_pretending"), SubResource("mission_m11_wastestation_dream"), SubResource("mission_m12_better_tools_same_vices"), SubResource("mission_m13_enterprise_top_floor"), SubResource("mission_m14_normality")])

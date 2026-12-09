@@ -25,6 +25,8 @@ extends RefCounted
 signal buff_activated
 ## Emitted when the real-time buff timer reaches zero.
 signal buff_ended
+## Emitted after a vaper use with the dopamine gained before clamping.
+signal vaper_used(level: int, gain: float)
 ## Emitted when sleep and stress both reach the psychosis threshold. It fires
 ## from inside VitalsState.value_changed, so a listener must defer bar changes.
 signal psychosis_started
@@ -192,6 +194,7 @@ func use_vaper(level: int) -> float:
 	var gain: float = _resistance.apply(VAPER_SOURCE, tier.dopamine_delta / VAPER_SCALE)
 	_shift(BAR_DOPAMINE, gain)
 	_shift(BAR_STRESS, tier.stress_delta / VAPER_SCALE)
+	vaper_used.emit(level, gain)
 	return gain
 
 
