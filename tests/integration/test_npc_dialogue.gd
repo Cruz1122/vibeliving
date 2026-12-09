@@ -70,24 +70,29 @@ func _run() -> void:
 	var panel := TalkPanel.new() as NpcTalkPanel
 	layer.add_child(panel)
 	await process_frame
-	panel.open_bank(camila, 1)
+	var shirt := Color(0.15, 0.35, 0.72)
+	panel.open_bank(camila, 1, shirt)
 	await process_frame
 	_assert(panel.size.x > 100.0 and panel.size.y > 100.0, "the talk panel fills the canvas")
 	var line := panel.find_child("Line", true, false) as Label
-	_assert(line != null and line.text == camila.npc_lines[1], "the panel shows the visit line")
+	_assert(line != null and _plain(line.text) == camila.npc_lines[1], "the panel shows the visit line")
 	_assert(line.get_theme_color(&"font_color") == Color.WHITE, "the line is white")
-	_assert(line.get_theme_font_size(&"font_size") >= 32, "the dialogue line is larger")
-	_assert(line.get_theme_constant(&"outline_size") >= 2, "the line glyphs have an outline")
+	_assert(line.get_theme_font_size(&"font_size") >= 24 and line.get_theme_font_size(&"font_size") <= 28, "the dialogue line is a touch smaller")
+	_assert(line.horizontal_alignment == HORIZONTAL_ALIGNMENT_FILL, "the dialogue line is justified")
+	_assert(line.justification_flags != TextServer.JUSTIFICATION_NONE, "the dialogue line stretches to the answer width")
+	_assert(line.get_theme_constant(&"outline_size") >= 6, "the line glyphs have a thick outline")
 	_assert(line.get_theme_color(&"font_outline_color") == Color.BLACK, "the dialogue outline is black")
 	var speaker := panel.find_child("Speaker", true, false) as Label
 	_assert(speaker != null and speaker.text == camila.display_name, "the NPC name is shown")
-	_assert(speaker.get_theme_font_size(&"font_size") >= 26, "the NPC name is larger")
+	_assert(speaker.get_theme_font_size(&"font_size") >= 22 and speaker.get_theme_font_size(&"font_size") <= 26, "the NPC name is a touch smaller")
+	_assert(speaker.get_theme_color(&"font_color") == TalkPanel.readable_name(shirt), "the name uses the shirt color")
+	_assert(speaker.get_theme_constant(&"outline_size") >= 6, "the name outline is thick")
 	_assert(speaker.get_rect().end.y <= line.get_rect().position.y + 2.0, "the name sits above the message")
 	var line_box := line.get_parent() as Control
 	var line_rect := line.get_global_rect()
 	_assert(speaker.get_global_rect().position.y > panel.size.y * 0.45, "the name stays below the NPC's face")
 	var buttons := panel.find_children("*", "Button", true, false)
-	_assert(buttons.size() == camila.player_options.size(), "the panel lists every player choice")
+	_assert(buttons.size() == mini(TalkPanel.MAX_CHOICES, camila.player_options.size()), "the panel lists at most three player choices")
 	var options := panel.find_child("Options", true, false) as VBoxContainer
 	_assert(options != null and options.anchor_bottom == 1.0, "the choices are anchored to the bottom")
 	_assert(absf(options.offset_bottom + TalkPanel.ABOVE_KEYBINDS) < 1.0, "the choices sit just above the keybinds")
@@ -102,33 +107,28 @@ func _run() -> void:
 	_assert(shape.elongate and shape.reduce_motion and is_zero_approx(shape.spin_angle), "the option octagon does not spin")
 	_assert(shape.scale.is_equal_approx(Vector2.ONE) and shape.size.x > shape.size.y * 1.6, "the stretch is the figure itself, not a scaled node")
 	var shared_width := (buttons[0] as Button).size.x
-	var shared_left := (buttons[0] as Button).get_global_rect().position.x
+	var shared_left := (buttons[0] as Button).position.x
 	for option in buttons:
 		var answer := option as Button
-		_assert(absf(answer.size.x - shared_width) < 1.0, "every answer has the same width")
-		_assert(absf(answer.get_global_rect().position.x - shared_left) < 1.0, "the answers share a left edge")
+		_assert(absf(answer.size.x - shared_width) < 1.0 and absf(shared_width - TalkPanel.COLUMN_WIDTH) < 2.0, "every answer has the bar's width")
+		_assert(absf(answer.position.x - shared_left) < 1.0, "the answers share a left edge")
 	var answer_text := (buttons[0] as Button).find_child("Body", true, false)
 	if answer_text == null:
 		for child in (buttons[0] as Button).find_children("*", "Label", true, false):
 			answer_text = child
 			break
 	_assert(answer_text != null and (answer_text as Label).horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "the answer text is left aligned")
-	var halo := panel.find_child("Halo", true, false) as Control
-	_assert(halo != null and halo.get_parent() == line_box, "the shadow wraps the message, not each letter")
-	var widest_shadow := 0
-	for plate in halo.get_children():
-		var bloom := (plate as Panel).get_theme_stylebox(&"panel") as StyleBoxFlat
-		if bloom != null:
-			widest_shadow = maxi(widest_shadow, bloom.shadow_size)
-	_assert(widest_shadow >= 140, "the message shadow spreads past the text")
-	var cap := (buttons[0] as Button).find_child("Key_1", true, false)
-	_assert(cap != null and cap.has_method(&"get_glyph") and str(cap.call(&"get_glyph")) == "1", "the option shows the 1 keycap")
+	_assert(line_box.find_child("Halo", true, false) == null, "the message has no background")
+	_assert(absf(line_box.size.x - shared_width) < 2.0, "the message column matches the answers and the bar")
+	_assert((buttons[0] as Button).find_child("Motion", true, false) != null, "an answer lifts on hover")
+	_assert(not (buttons[0] as Button).has_focus(), "no answer starts selected")
+	_assert((buttons[0] as Button).find_child("Key_1", true, false) == null, "answers show no key binding")
 	var key := InputEventKey.new()
 	key.pressed = true
 	key.keycode = KEY_1
 	key.physical_keycode = KEY_1
 	panel._unhandled_input(key)
-	_assert(line.text == camila.player_options[0].npc_reply, "the panel shows the NPC reply")
+	_assert(_plain(line.text) == camila.player_options[0].npc_reply, "the panel shows the NPC reply")
 	await process_frame
 	var closed := false
 	for button in panel.find_children("*", "Button", true, false):
@@ -160,11 +160,11 @@ func _exercise_banks(panel: NpcTalkPanel) -> void:
 			var line := panel.find_child("Line", true, false) as Label
 			var line_box := line.get_parent() as Control
 			var options := panel.find_child("Options", true, false) as VBoxContainer
-			_assert(line != null and line.text == bank.npc_lines[visit], "%s visit %d shows its opening" % [id, visit])
+			_assert(line != null and _plain(line.text) == bank.npc_lines[visit], "%s visit %d shows its opening" % [id, visit])
 			_assert(line_box.get_rect().end.y <= panel.size.y, "%s visit %d keeps the line inside" % [id, visit])
 			_assert(line_box.get_rect().end.y <= options.get_rect().position.y + 1.0, "%s visit %d does not overlap the choices" % [id, visit])
 			var buttons := panel.find_children("*", "Button", true, false)
-			_assert(buttons.size() == bank.player_options.size(), "%s visit %d lists every choice" % [id, visit])
+			_assert(buttons.size() == mini(TalkPanel.MAX_CHOICES, bank.player_options.size()), "%s visit %d lists at most three choices" % [id, visit])
 			for button in buttons:
 				_assert(panel.get_global_rect().encloses((button as Control).get_global_rect()), "%s visit %d keeps every choice inside" % [id, visit])
 		for index in bank.player_options.size():
@@ -173,7 +173,7 @@ func _exercise_banks(panel: NpcTalkPanel) -> void:
 			panel._choose(index)
 			await process_frame
 			var line := panel.find_child("Line", true, false) as Label
-			_assert(line.text == bank.player_options[index].npc_reply, "%s choice %d shows its reply" % [id, index])
+			_assert(_plain(line.text) == bank.player_options[index].npc_reply, "%s choice %d shows its reply" % [id, index])
 		panel.dismiss()
 
 
@@ -181,6 +181,10 @@ func _reject_forbidden(id: StringName, line: String) -> void:
 	var lowered := line.to_lower()
 	for word in FORBIDDEN:
 		_assert(not lowered.contains(word), "%s avoids a real brand (%s)" % [id, word])
+
+
+func _plain(text: String) -> String:
+	return text.replace("\n", " ")
 
 
 func _assert(condition: bool, message: String) -> void:

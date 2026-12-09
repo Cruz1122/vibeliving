@@ -2111,11 +2111,70 @@ func _open_npc_talk(target: Node) -> void:
 	_npc_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if is_instance_valid(_player):
+		if target is Node3D:
+			_player.turn_to_world(_npc_face_point(target))
 		_player.set_input_enabled(false)
 	hud.set_reticle_view_active(false)
 	_prompt.hide()
 	_hold_npc(target)
-	_npc_talk.open_bank(bank, visit)
+	_npc_talk.open_bank(bank, visit, _npc_top_color(target))
+
+
+func _npc_face_point(target: Node) -> Vector3:
+	var host := _npc_host(target)
+	if host is Node3D:
+		var face := host.find_child("Face", true, false)
+		if face is Node3D:
+			return (face as Node3D).global_position
+		var skeletons := host.find_children("*", "Skeleton3D", true, false)
+		if not skeletons.is_empty():
+			var skeleton := skeletons[0] as Skeleton3D
+			var bone := skeleton.find_bone("head")
+			if bone >= 0:
+				return skeleton.to_global(skeleton.get_bone_global_pose(bone).origin)
+		return (host as Node3D).global_position + Vector3.UP * 1.55
+	return Vector3.UP * 1.55
+
+
+## Dominant colour of the shirt the NPC is actually wearing.
+func _npc_top_color(target: Node) -> Color:
+	var shirts := _npc_host(target).find_children("top_*", "MeshInstance3D", true, false)
+	if shirts.is_empty():
+		return NpcTalkPanel.FALLBACK_NAME
+	var shirt := shirts[0] as MeshInstance3D
+	var tint: Variant = shirt.get_meta(&"tint", null)
+	if tint is Color:
+		return tint
+	var material := shirt.material_override as BaseMaterial3D
+	if material == null and shirt.mesh != null:
+		material = shirt.get_active_material(0) as BaseMaterial3D
+	if material == null:
+		return NpcTalkPanel.FALLBACK_NAME
+	var color := material.albedo_color
+	if material.albedo_texture != null:
+		var image := material.albedo_texture.get_image()
+		if image != null:
+			if image.is_compressed():
+				image.decompress()
+			image.resize(8, 8, Image.INTERPOLATE_BILINEAR)
+			var sum := Color(0, 0, 0, 0)
+			for y in 8:
+				for x in 8:
+					sum += image.get_pixel(x, y)
+			color *= sum / 64.0
+	color.a = 1.0
+	return color
+
+
+func _npc_host(target: Node) -> Node:
+	var node := target
+	while node != null:
+		if not node.find_children("top_*", "MeshInstance3D", true, false).is_empty():
+			return node
+		if node.find_child("Face", true, false) != null:
+			return node
+		node = node.get_parent()
+	return target
 
 
 func _hold_npc(target: Node) -> void:
