@@ -56,7 +56,7 @@ func _initialize() -> void:
 	state.evaluate(reader, 3.0)
 	_check(state.get_active_mission_id() == &"m05_sleep_for_the_weak", "the first delivery advances to the night")
 
-	values[&"state:day"] = 2.0
+	state.report(&"event:tutorial_sleep")
 	state.evaluate(reader, 4.0)
 	_check(state.get_active_mission_id() == &"m03_basic_consumerism", "day two advances to the consumable")
 
@@ -80,15 +80,20 @@ func _initialize() -> void:
 	state.evaluate(reader, 6.0)
 	_check(state.get_active_mission_id() == &"m07_home_showroom", "the consumable advances to the meeting setup")
 
-	values[&"state:chairs"] = 2.0
-	values[&"state:meeting_ready"] = 1.0
+	state.report(&"event:meeting_first_chair_placed")
+	state.report(&"event:meeting_second_chair_placed")
+	state.report(&"event:meeting_table_placed")
 	values[&"state:contract_negotiation"] = 1.0
 	state.evaluate(reader, 7.0)
-	_check(state.get_active_mission_id() == &"m06_boss_does_not_love_you", "the booked meeting advances to the meeting")
+	_check(state.get_active_mission_id() == &"m07_home_showroom", "the meeting setup still waits for sleep")
 
+	values[&"state:view_computer"] = 0.0
+	state.report(&"event:meeting_prep_sleep")
+	state.evaluate(reader, 8.0)
+	_check(state.get_active_mission_id() == &"m06_boss_does_not_love_you", "sleep advances to the booked meeting")
 	state.report(&"event:meeting_started")
 	state.report(&"event:meeting_won")
-	state.evaluate(reader, 8.0)
+	state.evaluate(reader, 9.0)
 	_check(state.get_active_mission_id() == &"m08_dopamine_express", "the won meeting advances to the phone")
 
 	var saved := state.to_save()

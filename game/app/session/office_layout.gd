@@ -113,7 +113,6 @@ static func _desk_chair_distance(desk: Node3D, bounds: AABB, chair: Node3D) -> f
 
 
 const MEETING_CHAIR_REACH := 3.0
-const MEETING_CHAIR_HEIGHT := 0.8
 
 
 ## Two chairs count when they are simply near the desk or the meeting table.
@@ -130,6 +129,10 @@ static func has_two_nearby_chairs(furniture: Node3D, world: Node3D, chairs: Dict
 	return false
 
 
+static func is_meeting_chair_near(furniture: Node3D, world: Node3D, chair: Node3D) -> bool:
+	return _meeting_chair_gap(furniture, world, chair) <= MEETING_CHAIR_REACH
+
+
 ## Closest real chair within [constant MEETING_CHAIR_REACH]. Never the table.
 static func nearest_meeting_chair(furniture: Node3D, world: Node3D, chairs: Dictionary) -> int:
 	var best := 0
@@ -143,14 +146,16 @@ static func nearest_meeting_chair(furniture: Node3D, world: Node3D, chairs: Dict
 
 
 static func _meeting_chair_gap(furniture: Node3D, world: Node3D, chair: Node3D) -> float:
+	# Horizontal distance to the footprint. The chair node's origin is often
+	# above the seat, so a height test kept rejecting chairs the player had
+	# already put against the table.
 	var bounds: AABB = world._bounds(furniture)
 	var point := furniture.to_local(chair.global_position)
-	if absf(point.y - bounds.get_center().y) > MEETING_CHAIR_HEIGHT \
-			and absf(point.y - bounds.position.y) > MEETING_CHAIR_HEIGHT:
-		return INF
 	var flat := Vector2(point.x, point.z)
-	var center := Vector2(bounds.get_center().x, bounds.get_center().z)
-	return flat.distance_to(center)
+	var closest := Vector2(
+		clampf(flat.x, bounds.position.x, bounds.end.x),
+		clampf(flat.y, bounds.position.z, bounds.end.z))
+	return flat.distance_to(closest)
 
 
 ## A chair across the furniture from [param work_chair], on the front or the back,
