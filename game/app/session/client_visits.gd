@@ -125,10 +125,9 @@ func spawn(
 	body.name = "ClientVisitor"
 	world.add_child(body)
 	body.call(&"walk_to", look, path, client_id, display_name, contract_id)
-	if not _freelancer(world):
-		var entrance := _entrance_door(_building(world))
-		if entrance != null:
-			body.call(&"expect_door", entrance, _passage_point(entrance))
+	var entrance := _entrance_door(_building(world))
+	if entrance != null:
+		body.call(&"expect_door", entrance, _passage_point(entrance))
 	if along > 0.0:
 		body.call(&"place_along", along)
 	_visitor = body
@@ -146,7 +145,11 @@ func _planned_route(world: Node) -> PackedVector3Array:
 	var door := _entrance(world)
 	if not door.is_finite():
 		return PackedVector3Array()
-	return _street_route(world, _street_start(door), door)
+	var route := _street_route(world, _street_start(door), door)
+	var passage := _passage_point(_entrance_door(_building(world)))
+	if passage.is_finite():
+		route.append(passage)
+	return route
 
 
 func _length(route: PackedVector3Array) -> float:

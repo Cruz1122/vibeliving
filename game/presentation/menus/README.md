@@ -68,11 +68,13 @@ R1 decide cuándo empieza, en qué fase va y cuándo termina. El progreso son fa
 | Tipo | Firma | Cuándo |
 |---|---|---|
 | Método | `start_loading(status: String, fade_seconds := -1.0)` | Muestra la pantalla en 0 % y la funde sobre `fade_seconds` (negativo: `fade_in_seconds`). R1 le pasa `exit_duration` del título para fundirla con su salida. |
-| Método | `set_progress(progress: float, status := "")` | Mueve la barra (0-100) sin retroceder. Solo mientras carga. |
-| Método | `finish_loading(status := "Listo")` | Llena la barra, la sostiene `hold_seconds` y se desvanece. Sin efecto si no está cargando. |
-| Método | `set_reduce_motion(enabled: bool)` | La barra salta al valor y los fundidos duran como mucho 0,25 s. |
-| Método | `is_loading()`, `get_progress()`, `get_shown_progress()`, `get_status_text()` | Estado para pruebas. |
-| Export | `fade_in_seconds`, `fade_out_seconds`, `hold_seconds`, `fill_speed` | `# PROVISIONAL (R5: menu animation)` |
+| Método | `set_progress(progress: float, status := "")` | Anota la fase (0-100, sin retroceder) y el texto. La barra que se ve sube sola; no salta a la fase. Solo mientras carga. |
+| Método | `finish_loading(status := "Listo")` | Permite que la barra llegue a 100. El texto final, la pausa (`hold_seconds`) y el fundido empiezan cuando el valor mostrado llega de verdad a 100. Sin efecto si no está cargando. |
+| Método | `set_reduce_motion(enabled: bool)` | La barra salta al valor (como máximo 99 hasta `finish_loading`) y los fundidos duran como mucho 0,25 s. |
+| Método | `is_loading()`, `get_progress()`, `get_shown_progress()`, `get_status_text()` | Estado para pruebas. `get_progress` es la fase; `get_shown_progress` es la barra. |
+| Export | `fade_in_seconds`, `fade_out_seconds`, `hold_seconds`, `climb_seconds` | `# PROVISIONAL (R5: menu animation)`. `climb_seconds` es el recorrido visible de 0 a 100. |
+
+La barra recorre de 0 a 100 aunque las fases lleguen antes. Se queda en 99 hasta `finish_loading`. Al marcar 100 suelta el ratón, muestra el estado final y se va.
 
 El paso de animación se limita a 1/30 s: el fotograma largo de la construcción del mundo no consume el fundido de salida de golpe.
 
@@ -180,6 +182,7 @@ La idea es que detrás del título se vea **el juego ya cargado**, en el lugar d
 ## Pruebas
 
 ```bash
+"$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_loading_screen.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_menus.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_title_save.gd
 "$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_options_pause.gd

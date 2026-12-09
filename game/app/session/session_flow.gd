@@ -200,6 +200,7 @@ var _ending: Control
 var _meeting_contract: StringName
 var _active_meeting_mode: StringName = &""
 var _active_scope_request_id: StringName = &""
+var _pending_sleep_objective: StringName = &""
 var _sawing: Control
 var _prompt: PromptLabel
 var _npc_talk: NpcTalkPanel
@@ -254,6 +255,7 @@ var _product_descriptions: Dictionary[StringName, String] = {}
 var _furniture_placement: Node3D
 var _furniture_hint: Label
 var _placed_furniture: Dictionary[int, Node3D] = {}
+var _meeting_setup_chair_units: Dictionary[int, bool] = {}
 var _phone_viewport: SubViewport
 var _tv_viewport: SubViewport
 var _tv_surface: MeshInstance3D
@@ -1064,6 +1066,8 @@ func _finish_story(_id: StringName) -> void:
 				_player.wake_up()
 			_set_view(View.WORLD)
 			_say_self("Vaya sueño. Hoy me toca ser el aserrador.")
+			_report_sleep_objective(_pending_sleep_objective)
+			_pending_sleep_objective = &""
 
 
 ## ContractsState asks for a meeting on every acceptance. The first one after a
@@ -2099,9 +2103,34 @@ func _confirm_furniture(unit: int, pose: Transform3D, wall_mounted := false) -> 
 		elif product == &"wastestation":
 			_sync_waste_console()
 		_refresh_office_layout()
+		_report_meeting_setup_placement(unit, product)
 	_cancel_furnishing()
 	_refresh_quick_inventory()
 	_sync_quick_viewmodel()
+
+
+func _report_meeting_setup_placement(unit: int, product: StringName) -> void:
+	var mission := _mission_manager.get_current_mission() if is_instance_valid(_mission_manager) else null
+	if mission == null or mission.id != &"m07_home_showroom":
+		return
+	var model: Node3D = _placed_furniture.get(unit)
+	if not is_instance_valid(model):
+		return
+	if product in [&"silla", &"silla_gaming"]:
+		if _meeting_setup_chair_units.has(unit):
+			return
+		for table_unit: int in _placed_furniture:
+			if _inventory.item_product(table_unit) not in [&"mesa_reuniones", &"escritorio"]:
+				continue
+			if OfficeLayout.is_meeting_chair_near(_placed_furniture[table_unit], _world, model):
+				var event := &"event:meeting_first_chair_placed" \
+					if _meeting_setup_chair_units.is_empty() else &"event:meeting_second_chair_placed"
+				_meeting_setup_chair_units[unit] = true
+				_mission_manager.report(event)
+				return
+	elif product in [&"mesa_reuniones", &"escritorio"] \
+			and OfficeLayout.has_two_nearby_chairs(model, _world, _chair_nodes()):
+		_mission_manager.report(&"event:meeting_table_placed")
 
 
 func _on_hold_progress(_id: StringName, progress: float) -> void:
@@ -2339,7 +2368,21 @@ func _on_client_reached_door() -> void:
 
 
 func _on_client_sat() -> void:
+	_set_meeting_table_ray(true)
 	_flash_prompt("%s se sentó en %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
+
+
+func _set_meeting_table_ray(ignored: bool) -> void:
+	if not is_instance_valid(_player):
+		return
+	for unit: int in _placed_furniture:
+		if _inventory.item_product(unit) != &"mesa_reuniones":
+			continue
+		var table: Node3D = _placed_furniture[unit]
+		if not is_instance_valid(table):
+			continue
+		for body: StaticBody3D in table.find_children("*", "StaticBody3D", true, false):
+			_player.ignore_interaction(body, ignored)
 
 
 func _on_client_route_blocked() -> void:
@@ -2355,6 +2398,7 @@ func _on_client_route_blocked() -> void:
 
 
 func _send_client_away() -> void:
+	_set_meeting_table_ray(false)
 	if not is_instance_valid(_world):
 		return
 	var visitor := _world.get_node_or_null(^"ClientVisitor") as Node3D
@@ -2844,11 +2888,13 @@ func _begin_sleep(target: Node = null) -> void:
 		_viewmodel.hide()
 	var clock := session.clock
 	var sleep_hour := clock.get_hour_float()
+	var sleep_objective := _sleep_objective_for_active_mission()
 	_advance_office_work()
 	_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
 	clock.sleep()
 	if not _milestones.has_scene(RunMilestones.SCENE_ASERRADOR) \
 			and appointments.has_scheduled_on(clock.get_day()):
+		_pending_sleep_objective = sleep_objective
 		if is_instance_valid(_player):
 			_player.wake_up()
 		_sleeping = false
@@ -2868,10 +2914,31 @@ func _begin_sleep(target: Node = null) -> void:
 		if is_instance_valid(_player):
 			_player.set_sleeping(false)
 		_sync_quick_viewmodel()
+		_report_sleep_objective(sleep_objective)
 		return
 	if not _fade_running:
 		_fade_running = true
 		await _play_sleep_fade()
+	_report_sleep_objective(sleep_objective)
+
+
+func _sleep_objective_for_active_mission() -> StringName:
+	if not is_instance_valid(_mission_manager):
+		return &""
+	var mission := _mission_manager.get_current_mission()
+	if mission == null:
+		return &""
+	match mission.id:
+		&"m05_sleep_for_the_weak":
+			return &"event:tutorial_sleep"
+		&"m07_home_showroom":
+			return &"event:meeting_prep_sleep"
+	return &""
+
+
+func _report_sleep_objective(event: StringName) -> void:
+	if not event.is_empty() and is_instance_valid(_mission_manager):
+		_mission_manager.report(event)
 
 
 func _play_sleep_fade() -> void:
@@ -4444,6 +4511,9 @@ func _refresh_clock() -> void:
 
 func _try_start_meeting(unit: int) -> void:
 	if unit == 0 or _view != View.WORLD or not _placed_furniture.has(unit):
+		return
+	var seated_client := _world.get_node_or_null(^"ClientVisitor") if is_instance_valid(_world) else null
+	if seated_client != null and bool(seated_client.call(&"is_seated")):
 		return
 	var product := _inventory.item_product(unit)
 	if product != &"mesa_reuniones" and product != &"escritorio":

@@ -46,9 +46,10 @@ func _run() -> void:
 	await create_timer(0.35).timeout
 	_check(flow._view == flow.View.CINEMATIC and flow._creator != null,
 		"starting from the menu enters character creation")
-	_check(loading.get_progress() == 100.0 and loading.get_shown_progress() > 10.0,
-		"the world setup fills the bar to 100 %% (shown %.0f %%)" % loading.get_shown_progress())
-	for i in 40:
+	_check(loading.get_progress() == 100.0 and loading.is_loading()
+			and loading.get_shown_progress() > 0.0 and loading.get_shown_progress() < 100.0,
+		"the world is ready while the bar is still climbing (shown %.0f %%)" % loading.get_shown_progress())
+	for i in 90:
 		if not loading.visible:
 			break
 		await create_timer(0.05).timeout

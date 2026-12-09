@@ -30,6 +30,7 @@ var _gave_up_seat := false
 var _leaving := false
 var _seat := Transform3D.IDENTITY
 var _approach := Vector3.ZERO
+var _stride := 0.0
 
 
 func walk_to(
@@ -62,6 +63,13 @@ func walk_to(
 	talk.prompt_text = "Reunirte con %s" % display_name
 	talk.set_meta(&"character_id", client_id)
 	talk.set_meta(&"contract_id", contract_id)
+	var reach := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 0.9
+	reach.shape = capsule
+	reach.position.y = 1.15
+	talk.add_child(reach)
 	add_child(talk)
 	_route = route
 	if _route.is_empty():
@@ -225,10 +233,13 @@ func remaining_distance() -> float:
 
 
 func advance(delta: float) -> void:
+	if _seated:
+		_hold_sit_pose()
+		return
 	if _opens_door and _door != null and is_instance_valid(_door):
 		var gap := _doorway - global_position
 		gap.y = 0.0
-		if gap.length() <= 2.6:
+		if gap.length() <= 4.5:
 			_door.call(&"open_for_staff")
 	if _reached or _cursor >= _route.size():
 		if not _reached and _cursor >= _route.size():
@@ -246,7 +257,7 @@ func advance(delta: float) -> void:
 		return
 	var step := minf(SPEED * delta, distance)
 	var direction := motion / distance
-	_face(direction)
+	_face(direction, delta)
 	var before := global_position
 	var hit := move_and_collide(direction * step)
 	if hit != null:
@@ -279,6 +290,9 @@ func advance(delta: float) -> void:
 	else:
 		_stuck = 0.0
 	_plant()
+	_stride += step
+	if _avatar != null and not _seated:
+		_avatar.position.y = sin(_stride * 7.0) * 0.018
 	var left_now := target - global_position
 	left_now.y = 0.0
 	if left_now.length() <= ARRIVE:
@@ -333,9 +347,16 @@ func _finish(at: Vector3) -> void:
 
 func _sit() -> void:
 	_has_seat = false
-	_seated = true
 	_reached = true
-	collision_layer = 0
+	if _nearest_cushion() == null:
+		_seated = false
+		if _avatar != null:
+			_avatar.position.y = 0.0
+			_avatar.play_loop(&"Reposo")
+		return
+	_seated = true
+	# Keep the body on the interaction ray. Mask 0 so the chair does not shove them.
+	collision_layer = 1
 	collision_mask = 0
 	var facing := -_seat.basis.z
 	facing.y = 0.0
@@ -364,7 +385,72 @@ func _play_sit() -> void:
 		return
 	var clip := animation.get_animation(&"Sentarse")
 	clip.loop_mode = Animation.LOOP_NONE
+	if not animation.animation_finished.is_connected(_hold_sit):
+		animation.animation_finished.connect(_hold_sit)
 	animation.play(&"Sentarse", 0.15)
+	if _avatar != null:
+		_avatar.position.y = 0.0
+
+
+func _hold_sit(_clip_name: StringName) -> void:
+	_hold_sit_pose()
+
+
+func _hold_sit_pose() -> void:
+	if _avatar == null:
+		return
+	var player := _avatar.find_children("*", "AnimationPlayer", true, false)
+	if player.is_empty():
+		return
+	var animation := player[0] as AnimationPlayer
+	if animation == null or not animation.has_animation(&"Sentarse"):
+		return
+	if animation.current_animation == &"Sentarse" and not animation.is_playing():
+		return
+	var clip := animation.get_animation(&"Sentarse")
+	if animation.current_animation == &"Sentarse" and animation.is_playing() \
+			and animation.current_animation_position < clip.length * 0.9:
+		return
+	# A non-looping clip finishes inside seek() when the time is near the end.
+	clip.loop_mode = Animation.LOOP_LINEAR
+	if animation.current_animation != &"Sentarse":
+		animation.play(&"Sentarse")
+	animation.seek(clip.length * 0.92, true)
+	animation.pause()
+	animation.advance(0.0)
+	_drop_onto_cushion()
+
+
+func _nearest_cushion() -> MeshInstance3D:
+	var best: MeshInstance3D = null
+	var best_gap := 1.4
+	for node: Node in get_tree().root.find_children("Asiento acolchado", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh == null:
+			continue
+		var gap := mesh.global_position.distance_to(_seat.origin)
+		if gap < best_gap:
+			best = mesh
+			best_gap = gap
+	return best
+
+
+func _drop_onto_cushion() -> void:
+	var cushion := _nearest_cushion()
+	if cushion == null or _avatar == null:
+		return
+	var skel := _avatar.find_children("*", "Skeleton3D", true, false)
+	if skel.is_empty():
+		return
+	var skeleton := skel[0] as Skeleton3D
+	var bone := skeleton.find_bone("pelvis")
+	if bone < 0:
+		return
+	var bounds := cushion.get_aabb()
+	var top: Vector3 = cushion.to_global(Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z))
+	var hip: Vector3 = skeleton.to_global(skeleton.get_bone_global_pose(bone).origin)
+	# The joint sits inside the hips. Matching it to the cloth plants the thighs.
+	_avatar.global_position.y += top.y + 0.10 - hip.y
 
 
 ## Keeps her feet on the andén instead of sinking into its collision.
@@ -389,8 +475,9 @@ func _plant() -> void:
 	global_position.y = floor_y + 0.02
 
 
-func _face(direction: Vector3) -> void:
+func _face(direction: Vector3, delta := -1.0) -> void:
 	direction.y = 0.0
 	if direction.length_squared() < 0.0001:
 		return
-	rotation.y = atan2(direction.x, direction.z)
+	var yaw := atan2(direction.x, direction.z)
+	rotation.y = yaw if delta < 0.0 else lerp_angle(rotation.y, yaw, minf(1.0, delta * 6.0))

@@ -70,7 +70,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m02_phone_unemployment_profile"]
 script = ExtResource("3_task")
 id = &"profile"
-text = "Crea un perfil que nadie leerá"
+text = "Crea tu perfil"
 fact = &"state:profile"
 target = 1.0
 
@@ -134,12 +134,11 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m04_dashboard_nobody_ask
 
 [sub_resource type="Resource" id="task_m05_sleep_for_the_weak_sleep"]
 script = ExtResource("3_task")
-id = &"sleep"
+id = &"sleep_after_delivery"
 text = "Duerme en la cama con"
 key_actions = Array[StringName]([&"interact"])
-fact = &"state:day"
-target = 2.0
-unit = "día"
+fact = &"event:tutorial_sleep"
+target = 1.0
 
 [sub_resource type="Resource" id="mission_m05_sleep_for_the_weak"]
 script = ExtResource("2_mission")
@@ -215,18 +214,27 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m03_basic_consumerism_ba
 
 [sub_resource type="Resource" id="task_m07_home_showroom_chair"]
 script = ExtResource("3_task")
-id = &"chair"
-text = "Compra una segunda silla en Ntronix"
-fact = &"state:chairs"
-target = 2.0
+id = &"chair_one"
+text = "Mueve una silla junto a la mesa"
+fact = &"event:meeting_first_chair_placed"
+target = 1.0
 model_id = &"office_chair"
 
-[sub_resource type="Resource" id="task_m07_home_showroom_place"]
+[sub_resource type="Resource" id="task_m07_home_showroom_chair_two"]
 script = ExtResource("3_task")
-id = &"place"
-text = "Colócala junto al escritorio"
-fact = &"state:meeting_ready"
+id = &"chair_two"
+text = "Mueve la otra silla junto a la mesa"
+fact = &"event:meeting_second_chair_placed"
 target = 1.0
+model_id = &"office_chair"
+
+[sub_resource type="Resource" id="task_m07_home_showroom_table"]
+script = ExtResource("3_task")
+id = &"table"
+text = "Mueve la mesa o el escritorio junto a las dos sillas"
+fact = &"event:meeting_table_placed"
+target = 1.0
+model_id = &"oval_conference_table"
 
 [sub_resource type="Resource" id="task_m07_home_showroom_offer"]
 script = ExtResource("3_task")
@@ -236,16 +244,25 @@ key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:contract_negotiation"
 target = 1.0
 
+[sub_resource type="Resource" id="task_m07_home_showroom_sleep"]
+script = ExtResource("3_task")
+id = &"sleep_before_meeting"
+text = "Duerme: la reunión es mañana"
+key_actions = Array[StringName]([&"interact"])
+fact = &"event:meeting_prep_sleep"
+target = 1.0
+model_id = &"single_bed"
+
 [sub_resource type="Resource" id="mission_m07_home_showroom"]
 script = ExtResource("2_mission")
 id = &"m07_home_showroom"
 title = "Tu casa, ahora con clientes"
 model_id = &"office_chair"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m07_home_showroom_chair"), SubResource("task_m07_home_showroom_place"), SubResource("task_m07_home_showroom_offer")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m07_home_showroom_chair"), SubResource("task_m07_home_showroom_chair_two"), SubResource("task_m07_home_showroom_table"), SubResource("task_m07_home_showroom_offer"), SubResource("task_m07_home_showroom_sleep")])
 
 [sub_resource type="Resource" id="task_m06_boss_does_not_love_you_meeting"]
 script = ExtResource("3_task")
-id = &"meeting"
+id = &"start"
 text = "Siéntate a la mesa a las 9"
 fact = &"event:meeting_started"
 target = 1.0
@@ -257,20 +274,12 @@ text = "Gana la negociación"
 fact = &"event:meeting_won"
 target = 1.0
 
-[sub_resource type="Resource" id="task_m06_boss_does_not_love_you_project"]
-script = ExtResource("3_task")
-id = &"project"
-text = "Abre el proyecto en el portátil"
-key_actions = Array[StringName]([&"interact"])
-fact = &"state:view_computer"
-target = 1.0
-
 [sub_resource type="Resource" id="mission_m06_boss_does_not_love_you"]
 script = ExtResource("2_mission")
 id = &"m06_boss_does_not_love_you"
 title = "Tu jefe no te ama (y tú tampoco)"
 model_id = &"oval_conference_table"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m06_boss_does_not_love_you_meeting"), SubResource("task_m06_boss_does_not_love_you_win"), SubResource("task_m06_boss_does_not_love_you_project")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m06_boss_does_not_love_you_meeting"), SubResource("task_m06_boss_does_not_love_you_win")])
 
 [sub_resource type="Resource" id="task_m08_dopamine_express_scrolltok"]
 script = ExtResource("3_task")

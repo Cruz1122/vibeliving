@@ -74,6 +74,20 @@ func _initialize() -> void:
 		], "M03 explains the bars, then buys, assigns, selects and consumes Speedmin in order")
 	_check(_task_keys(chain, &"m03_basic_consumerism", &"open_inventory") == [&"inventory"],
 		"opening the inventory shows the inventory keycap")
+	_check(_task_fact(chain, &"m05_sleep_for_the_weak", &"sleep_after_delivery") == &"event:tutorial_sleep",
+		"the tutorial sleep task waits for the bed action")
+	_check(_task_fact(chain, &"m07_home_showroom", &"sleep_before_meeting") == &"event:meeting_prep_sleep",
+		"the booked meeting sleep task waits for the bed action")
+	_check(_task_fact(chain, &"m07_home_showroom", &"chair_one") == &"event:meeting_first_chair_placed"
+		and _task_fact(chain, &"m07_home_showroom", &"chair_two") == &"event:meeting_second_chair_placed",
+		"each chair task advances when a different chair is moved beside the table")
+	_check(_task_fact(chain, &"m07_home_showroom", &"table") == &"event:meeting_table_placed",
+		"the table task advances when it is placed beside both chairs")
+	_check(_task_fact(chain, &"m06_boss_does_not_love_you", &"start") == &"event:meeting_started",
+		"sitting down starts the client meeting")
+	_check(_task_fact(chain, &"m06_boss_does_not_love_you", &"win") == &"event:meeting_won",
+		"the client meeting ends when the negotiation is won")
+	_check(chain.missions[6].tasks.size() == 2, "m06 only asks for the meeting and its result")
 	for forbidden: StringName in [&"state:inventory:pouf", &"state:placed:wastestation",
 			&"state:inventory:vaper_nivel_1", &"event:vaper", &"event:arcade_play"]:
 		for mission: MissionData in chain.missions:

@@ -112,6 +112,15 @@ var _hold_duration := 0.0
 
 func _ready() -> void:
 	_interaction_ray.add_exception(self)
+
+
+func ignore_interaction(body: CollisionObject3D, ignored: bool) -> void:
+	if not is_instance_valid(body) or _interaction_ray == null:
+		return
+	if ignored:
+		_interaction_ray.add_exception(body)
+	else:
+		_interaction_ray.remove_exception(body)
 	_interaction_ray.collide_with_areas = true
 	_interaction_ray.collide_with_bodies = true
 	_interaction_ray.target_position = FORWARD_RAY_DIRECTION * interaction_distance
