@@ -233,7 +233,7 @@ func _test_playground() -> void:
 	for menu_name: String in ["TitleMenu", "PauseMenu"]:
 		var options: Control = playground.get_node(menu_name).find_child("OptionsMenu", true, false)
 		var rows: Container = options.get_controls_remap().get_node("Rows")
-		_check(rows.get_blade_count() == 22 and options.get_controls_remap().get_binding_text(&"jump", &"keyboard") != "",
+		_check(rows.get_blade_count() == 23 and options.get_controls_remap().get_binding_text(&"jump", &"keyboard") != "",
 			"playground fills the %s remap table like R1 (%d rows)" % [menu_name, rows.get_blade_count()])
 	title.get_node("%StartButton").pressed.emit()
 	_check(playground.get_node("FakeGame").visible, "playground shows the game behind the title on start")
