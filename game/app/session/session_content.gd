@@ -43,6 +43,10 @@ func client_name(id: StringName) -> String:
 	return _clients[id].display_name
 
 
+func get_client(id: StringName) -> ClientProfileData:
+	return _clients.get(id)
+
+
 func clients_for_stage(stage: StringName) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	for client: ClientProfileData in CHARACTERS.clients:

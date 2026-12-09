@@ -195,6 +195,30 @@ func _test_live_console_and_commands() -> void:
 	_check(not console.is_open(), "Esc closes DebugConsole")
 	_check(flow._player.input_enabled, "closing DebugConsole restores player input in WORLD")
 
+	var r_meeting := console.execute("meeting")
+	_check(bool(r_meeting["ok"]), "meeting schedules tomorrow's agenda: %s" % r_meeting["output"])
+	_check(flow._view == flow.View.WORLD, "meeting leaves the player in the world")
+	_check(not is_instance_valid(flow._sawing), "meeting does not open the sawing minigame")
+	_check(flow.session.clock.get_hour() == 22, "meeting parks the clock at 22:00 so the player can sleep")
+	_check(flow.daily_meetings.get_pending_meetings().size() == 1, "meeting lists tomorrow's reunion")
+	_check(flow._phone.get_daily_meetings().size() == 1, "meeting shows the reunion on the phone")
+	_check(int(flow.daily_meetings.get_pending_meetings()[0].get_day()) == flow.session.clock.get_day() + 1, "the reunion is for the next morning")
+	_check(flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() == 1, "meeting leaves one active project")
+	_check(flow.progression.get_stage() == CompanyProgression.STAGE_STARTUP, "meeting keeps Startup so 09:00 can publish")
+
+	var r_visit := console.execute("visit")
+	_check(bool(r_visit["ok"]), "visit schedules a physical client: %s" % r_visit["output"])
+	_check(String(r_visit["output"]).contains("oficina de Startup"), "startup visit is at the office")
+	_check(flow._world.get_node_or_null("ClientVisitor") == null, "the client waits until 09:00")
+	_check(bool(console.execute("day")["ok"]), "sleep reaches the visit morning")
+	var r_nine := console.execute("time 9")
+	_check(bool(r_nine["ok"]), "time 9 reaches the visit: %s" % r_nine["output"])
+	var visitor := flow._world.get_node_or_null("ClientVisitor") as Node3D
+	var office := flow._world.get_node_or_null("StartupOffice") as Node3D
+	_check(visitor != null and office != null, "the client is in the office at 09:00")
+	if visitor != null and office != null:
+		_check(visitor.global_position.distance_to(office.global_position) < 8.0, "the client stands at Startup")
+
 	app.queue_free()
 	await process_frame
 

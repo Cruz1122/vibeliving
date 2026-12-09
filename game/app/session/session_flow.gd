@@ -47,6 +47,7 @@ const ScreenPointer := preload("res://game/app/session/screen_pointer.gd")
 const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scrolltok_feed.gd")
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
+const ClientVisits := preload("res://game/app/session/client_visits.gd")
 const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
@@ -172,6 +173,7 @@ var _active_scope_request_id: StringName = &""
 var _sawing: Control
 var _prompt: PromptLabel
 var _npc_talk: NpcTalkPanel
+var _client_visits := ClientVisits.new()
 var _npc_attention: Node
 var _npc_visits: Dictionary = {}
 var _npc_mouse_mode := Input.MOUSE_MODE_VISIBLE
@@ -1036,6 +1038,7 @@ func _end_meeting() -> void:
 	_meeting_contract = &""
 	_active_meeting_mode = &""
 	_active_scope_request_id = &""
+	_client_visits.dismiss()
 	_set_view(View.WORLD)
 
 
@@ -1980,6 +1983,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_install_station(target as WorldInteractable)
 		&"npc_talk":
 			_open_npc_talk(target)
+		&"client_visit":
+			_open_client_visit(target)
 		&"wastestation":
 			if _view == View.WORLD and not is_instance_valid(_placing_station):
 				if physical_displays and not is_instance_valid(_tv_surface):
@@ -1989,6 +1994,80 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 				_viewmodel.show()
 				if not _viewmodel.play_gesture(&"waste_station_controller"):
 					_open_waste_station()
+
+
+## Schedules a face-to-face client visit, or brings them in immediately.
+## Freelancer meetings are at home. Startup and Enterprise meetings are in that office.
+func prepare_client_visit(immediate: bool, requested_place: StringName) -> Dictionary:
+	if not is_instance_valid(_world):
+		return {"ok": false, "output": "Entra al mundo primero (o ejecuta 'play')."}
+	var place := ClientVisits.place_for_stage(progression.get_stage())
+	if requested_place != &"":
+		place = requested_place
+	if place != &"home" and place != &"startup" and place != &"enterprise":
+		return {"ok": false, "output": "Lugar inválido. Usa casa, startup o enterprise."}
+	if place != &"home" and not progression.has_reached(place):
+		return {"ok": false, "output": "Esa oficina todavía no es tuya. La visita en freelancer es en casa."}
+	var active: Array[StringName] = contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
+	if active.is_empty():
+		return {"ok": false, "output": "No hay un proyecto activo. Acepta uno con 'accept' o usa 'meeting'."}
+	var project_id: StringName = active[0]
+	var profile := _content.get_client(contracts.get_client_id(project_id))
+	if profile == null:
+		return {"ok": false, "output": "El proyecto activo no tiene un cliente en el catálogo."}
+	var where := ClientVisits.place_label(place)
+	if immediate:
+		_client_visits.schedule(session.clock.get_day(), project_id, profile, place)
+		if not _client_visits.spawn(_world):
+			return {"ok": false, "output": "No se pudo colocar al cliente en %s." % where}
+		_stand_near_client()
+		return {"ok": true, "output": "%s ya está en %s. Acércate y reúnete." % [profile.display_name, where]}
+	var visit_day := session.clock.get_day()
+	var hour := int(session.clock.get_hour())
+	if hour >= ClientVisits.ARRIVE_HOUR or hour < GameClock.WAKE_HOUR:
+		visit_day += 1
+	_client_visits.schedule(visit_day, project_id, profile, place)
+	if visit_day == session.clock.get_day():
+		return {"ok": true, "output": "%s llega hoy a las 09:00 a %s. No te duermas antes." % [profile.display_name, where]}
+	return {"ok": true, "output": "%s llega mañana a las 09:00 a %s. Duerme y espéralo ahí." % [profile.display_name, where]}
+
+
+func _advance_client_visit(hour: int) -> void:
+	var change := String(_client_visits.on_hour(_world, session.clock.get_day(), hour))
+	if change == "arrived":
+		_flash_prompt("%s llegó a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
+	elif change == "left":
+		_flash_prompt("%s se fue. La reunión venció a las 13:00." % _client_visits.display_name)
+
+
+func _stand_near_client() -> void:
+	var visitor := _world.get_node_or_null(^"ClientVisitor") as Node3D
+	if visitor == null or not is_instance_valid(_player):
+		return
+	var beside := visitor.global_position - visitor.global_basis.z * 1.3
+	beside.y = visitor.global_position.y
+	_player.global_position = beside
+	_player.velocity = Vector3.ZERO
+
+
+func _open_client_visit(target: Node) -> void:
+	if _view != View.WORLD or target == null:
+		return
+	var project_id := StringName(target.get_meta(&"contract_id", &""))
+	if project_id == &"":
+		return
+	for meeting: DailyMeetings.DailyMeeting in daily_meetings.get_pending_meetings():
+		if meeting.get_project_id() == project_id and _daily_meeting_is_open(meeting):
+			_on_meeting_attend_requested(meeting.get_id())
+			return
+	_meeting_contract = project_id
+	if not _begin_sawing_meeting(
+		StringName("visit:%s" % project_id),
+		project_id,
+		AserradorRules.CONTEXT_ACQUISITION,
+		true
+	):
+		_end_meeting()
 
 
 func _open_npc_talk(target: Node) -> void:
@@ -3220,7 +3299,8 @@ func _configure_stage() -> void:
 func _on_day_changed(day: int) -> void:
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
-	daily_meetings.expire_pending()
+	_client_visits.on_day(day)
+	daily_meetings.expire_before(day)
 	if is_instance_valid(_world) and _world.has_method(&"restock_d2"):
 		_world.restock_d2(day)
 	contracts.advance_day(day)
@@ -3242,6 +3322,7 @@ func _on_hour_changed(hour: int) -> void:
 	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
 		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
+	_advance_client_visit(hour)
 	consumables.advance_game_hours(1.0)
 	events.advance_hour(hour)
 	var late := not contracts.get_ids_with_status(ContractsState.STATUS_LATE).is_empty()
@@ -3558,7 +3639,27 @@ func _sync_daily_meeting_state(meeting_id: StringName) -> void:
 		_phone.set_daily_meeting_state(meeting_id, meeting.get_state())
 
 
+## A meeting scheduled for a later morning stays on the agenda, but Atender,
+## Saltar and Delegar wait until 09:00 of its day.
+func _refuse_closed_meeting(meeting_id: StringName) -> bool:
+	var meeting: DailyMeetings.DailyMeeting = daily_meetings.get_meeting(meeting_id)
+	if meeting == null or _daily_meeting_is_open(meeting):
+		return false
+	_sync_daily_meeting_state(meeting_id)
+	_flash_prompt("La reunión abre a las 09:00")
+	return true
+
+
+func _daily_meeting_is_open(meeting: DailyMeetings.DailyMeeting) -> bool:
+	if meeting.get_day() > session.clock.get_day():
+		return false
+	var hour: int = int(session.clock.get_hour())
+	return not (meeting.get_day() == session.clock.get_day() and hour >= GameClock.WAKE_HOUR and hour < 9)
+
+
 func _on_meeting_attend_requested(meeting_id: StringName) -> void:
+	if _refuse_closed_meeting(meeting_id):
+		return
 	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING]:
 		_sync_daily_meeting_state(meeting_id)
 		return
@@ -3573,11 +3674,15 @@ func _on_meeting_attend_requested(meeting_id: StringName) -> void:
 
 
 func _on_meeting_skip_requested(meeting_id: StringName) -> void:
+	if _refuse_closed_meeting(meeting_id):
+		return
 	if not _crews_available() or not daily_meetings.skip(meeting_id):
 		_sync_daily_meeting_state(meeting_id)
 
 
 func _on_meeting_delegate_requested(meeting_id: StringName) -> void:
+	if _refuse_closed_meeting(meeting_id):
+		return
 	if not _crews_available():
 		_sync_daily_meeting_state(meeting_id)
 		return
