@@ -35,12 +35,25 @@ func _run() -> void:
 	_check(not flow.preview_all_shop_items,
 		"the main entry uses the stage-filtered shop catalog")
 
+	var loading: CanvasLayer = app.presentation_mount.get_node(^"LoadingScreen")
+	_check(not loading.visible and not loading.is_loading(), "the loading screen waits hidden on the title")
 	title.set_save_status(&"NO_SAVE")
 	title.set_reduce_motion(true)
 	(title.get_node(^"%StartButton") as Button).pressed.emit()
+	_check(loading.visible and loading.is_loading() and loading.get_progress() > 0.0
+			and loading.get_progress() < 100.0 and loading.get_status_text() == "Construyendo el mundo",
+		"a new game shows the loading screen during the title exit (%.0f %%)" % loading.get_progress())
 	await create_timer(0.35).timeout
 	_check(flow._view == flow.View.CINEMATIC and flow._creator != null,
 		"starting from the menu enters character creation")
+	_check(loading.get_progress() == 100.0 and loading.get_shown_progress() > 10.0,
+		"the world setup fills the bar to 100 %% (shown %.0f %%)" % loading.get_shown_progress())
+	for i in 40:
+		if not loading.visible:
+			break
+		await create_timer(0.05).timeout
+	_check(not loading.visible and not loading.is_loading() and flow._creator != null,
+		"the loading screen fades out and hands off to the character creator")
 	if flow._creator != null:
 		flow._confirm_look(MANNEQUIN.normalize(
 			{"sex": "female", "top": 2, "bottom": 1, "hair": 2, "skin": 3}

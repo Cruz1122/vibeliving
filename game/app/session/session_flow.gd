@@ -34,6 +34,7 @@ const HOME_PREVIEW_STAND := Transform3D(Basis(Vector3.UP, -2.30), Vector3(1.85, 
 const MISSION_TRACKER := preload("res://game/presentation/missions/mission_tracker.tscn")
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
+const LOADING := preload("res://game/presentation/menus/loading_screen.tscn")
 const PHONE := preload("res://game/presentation/phone/phone.tscn")
 const COMPUTER := preload("res://game/presentation/computer/computer_screen.tscn")
 const STATION := preload("res://game/world/placement/office_station.tscn")
@@ -182,6 +183,7 @@ var _last_meeting_context: StringName = &""
 var _last_meeting_result: StringName = &""
 var _watching_employee := false
 var _title: Control
+var _loading: CanvasLayer
 var _phone: Control
 var _shop: Control
 var _shop_id: StringName
@@ -397,10 +399,13 @@ func _ready() -> void:
 	_title.continue_requested.connect(_prepare_continue)
 	_title.exit_transition_finished.connect(_begin_play)
 	_title.quit_requested.connect(get_tree().quit)
+	_loading = LOADING.instantiate() as CanvasLayer
+	app.presentation_mount.add_child(_loading)
 
 	_pause = _mount(PAUSE)
 	_pause.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	_pause.resume_requested.connect(_resume)
+	_pause.load_game_requested.connect(_load_game_from_pause)
 	_pause.quit_requested.connect(get_tree().quit)
 	_pause.title_requested.connect(_back_to_title)
 	for menu: Control in [_title, _pause]:
@@ -774,6 +779,7 @@ func _use_selected_item(pressed: bool) -> void:
 
 func _prepare_new() -> void:
 	_new_game = true
+	_start_loading(10.0)
 
 
 func _prepare_continue() -> void:
@@ -782,10 +788,19 @@ func _prepare_continue() -> void:
 		_title.reset_title()
 		return
 	_new_game = false
+	_start_loading(25.0)  # the save is already read
+
+
+## Covers the title's exit and the synchronous world build below. The build runs
+## in one frame, so the status set here is the one on screen while it runs.
+func _start_loading(progress: float) -> void:
+	_loading.start_loading("Construyendo el mundo", _title.exit_duration)  # PROVISIONAL (R5: copy)
+	_loading.set_progress(progress)
 
 
 func _begin_play() -> void:
 	_mount_world()
+	_loading.set_progress(60.0, "Preparando la partida")
 	_sync_doors()
 	_configure_stage()
 	if _new_game:
@@ -823,6 +838,7 @@ func _begin_play() -> void:
 	_sync_phone_appearance()
 	_refresh_quick_inventory()
 	_team.refresh()
+	_loading.set_progress(85.0, "Conectando la interfaz")
 	app.bind_vitals_to_hud(app.get_player_vitals(), hud)
 	hud.set_balance(economy.get_balance())
 	_mission_manager.bind({
@@ -858,6 +874,7 @@ func _begin_play() -> void:
 		_play_ending()
 	else:
 		_set_view(View.WORLD)
+	_loading.finish_loading()
 
 
 ## Whether narrative scene [param scene] (`&"S01"` to `&"S11"`) is complete in this
@@ -1392,6 +1409,7 @@ func _apply_preferences() -> void:
 		options.set_shadow_quality(clampi(shadow_quality, 0, 2))
 	hud.set_ui_scale(scale)
 	_audio.set_subtitles_enabled(subtitles)
+	_loading.set_reduce_motion(reduced)
 	_phone.reduce_motion = reduced
 	_computer.reduce_motion = reduced
 	_waste_screen.reduce_motion = reduced
@@ -1640,9 +1658,48 @@ func _back_to_title() -> void:
 
 
 func _pause_game() -> void:
+	_pause.set_can_load_game(session.save_service.can_continue())
 	_pause.show_main()
 	_set_view(View.PAUSE)
 	get_tree().paused = true
+
+
+func _load_game_from_pause() -> void:
+	if _view != View.PAUSE:
+		return
+	if session.save_service.load_game() != OK:
+		_pause.set_can_load_game(false)
+		return
+	_new_game = false
+	_refresh_after_pause_load()
+	_resume()
+
+
+func _refresh_after_pause_load() -> void:
+	# Save providers restore without emitting every presentation signal; refresh the
+	# live consumers that are already mounted before resuming the restored run.
+	_configure_stage()
+	_sync_doors()
+	for id: StringName in contracts.get_contract_ids():
+		_refresh_contract(id, contracts.get_status(id))
+	_sync_daily_meetings()
+	_sync_scope_changes()
+	_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
+	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
+	for event_id: StringName in events.get_active_events():
+		hud.show_event_started(event_id, events.get_event_detail(event_id))
+	app.bind_vitals_to_hud(app.get_player_vitals(), hud)
+	hud.set_balance(economy.get_balance())
+	_last_clock_minute = -1
+	_refresh_clock()
+	_sync_waste_console()
+	_sync_phone_appearance()
+	_refresh_quick_inventory()
+	_refresh_office_layout()
+	_team.refresh()
+	_briefing_read = null
+	_mission_manager.restore_or_bootstrap()
+	_wellbeing.refresh_psychosis()
 
 
 func _resume() -> void:

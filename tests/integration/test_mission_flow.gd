@@ -119,7 +119,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_check(flow.contracts.get_status(&"intro_dashboard_chispazo") == ContractsState.STATUS_ACTIVE,
-		"accepting the introductory contract on the phone opens the first project")
+		"the intro commission opens directly from the phone")
 	await create_timer(1.0).timeout
 	phone.request_close()
 	await process_frame
@@ -152,32 +152,69 @@ func _run() -> void:
 	_check(laptop_model is PackedScene and laptop_model.resource_path.ends_with("laptop.glb"),
 		"the dashboard mission spins the real laptop model")
 
-	var speedmin := manager._mission_index_or(&"m03_basic_consumerism")
-	manager._state.bootstrap(speedmin, manager._bootstrap_completed(speedmin), manager._now())
+	await _check_speedmin_in_any_slot(flow, manager, tracker)
+
+	app.free()
+	_remove_save()
+	if _failures == 0:
+		print("PASS test_mission_flow: tracker, phone, bar tutorial and Speedmin quick slots")
+	quit(0 if _failures == 0 else 1)
+
+
+## M03 reads the product in the selected slot, never the slot id: the HUD slot
+## named "speedmin" holds papas here, and Speedmin goes to the first slot.
+func _check_speedmin_in_any_slot(flow: Node, manager: MissionManager, tracker: CanvasLayer) -> void:
+	var completed: Array[StringName] = [&"m01_first_steps", &"m02_phone_unemployment",
+		&"m04_dashboard_nobody_asked", &"m05_sleep_for_the_weak"]
+	flow._milestones.set_mission_state({&"active_mission": &"m03_basic_consumerism",
+		&"completed_missions": completed, &"task_progress": {}, &"counters": {}})
+	manager.restore_or_bootstrap()
 	await process_frame
 	await process_frame
-	var briefing := ui.get_node_or_null(^"MissionBriefing") as Control
+	var tracker_root := tracker.get_child(0) as Control
+	var briefing := tracker.get_parent().get_node_or_null(^"MissionBriefing") as Control
 	_check(briefing != null and briefing.visible and flow.hud.visible and not tracker_root.visible,
-		"the briefing shows the HUD bars and hides the Speedmin tracker until acknowledged")
+		"the briefing shows the HUD bars and hides the D2 objectives until acknowledged")
 	if briefing != null:
 		var steps := [
 			[&"dopamine", "Dopamina"], [&"rumination", "Elucubración"], [&"sleep", "Sueño"], [&"stress", "Estrés"]]
 		for step in steps:
 			await process_frame
-			_check(briefing._heading.text == step[1], "the tour explains " + step[1])
-			_check(briefing._spot.has_point(flow.hud.get_bar_tour_rect(step[0]).get_center()),
-				"the tour highlights the real " + step[1] + " bar")
-			_check(not tracker_root.visible, "the D2 objective stays hidden during the tour")
+			_check(briefing._heading.text == step[1] and briefing._spot.has_point(
+				flow.hud.get_bar_tour_rect(step[0]).get_center()), "the tour points to " + step[1])
+			_check(not tracker_root.visible, "the D2 objectives stay hidden during the tour")
 			briefing._next.pressed.emit()
 	await create_timer(0.45).timeout
-	_check(manager.get_task_current(&"read_bars") >= 1.0 and tracker_root.visible,
-		"acknowledging the briefing reveals the D2 objectives")
-
-	app.free()
-	_remove_save()
-	if _failures == 0:
-		print("PASS test_mission_flow: tracker, remap, phone, first project and briefing before D2")
-	quit(0 if _failures == 0 else 1)
+	_check(manager.get_task_current(&"read_bars") >= 1.0 and tracker_root.visible
+		and tracker.get_task_rows().size() == 7, "finishing the tutorial reveals the Speedmin tasks")
+	var slots: Array[StringName] = flow.hud.get_quick_slot_ids()
+	_check(slots.size() == 4 and slots[3] == &"speedmin", "the fourth HUD slot id is speedmin (%s)" % [slots])
+	flow._inventory.grant(&"speedmin")
+	flow._inventory.grant(&"papas")
+	flow._assign_quick_item(3, &"papas")
+	flow._on_quick_slot(slots[3])
+	await process_frame
+	_check(manager.get_task_current(&"assign") == 0.0 and manager.get_task_current(&"select") == 0.0,
+		"the slot named speedmin holding papas is neither assigned nor selected Speedmin")
+	flow._on_quick_slot(slots[1])
+	await process_frame
+	_check(manager.get_task_current(&"select") == 0.0, "an empty selected slot is not Speedmin")
+	_press_action(&"inventory")
+	await process_frame
+	await process_frame
+	_check(flow._view == flow.View.INVENTORY and manager.get_task_current(&"open_inventory") >= 1.0,
+		"the inventory key opens the inventory and completes its task")
+	flow._assign_quick_item(0, &"speedmin")
+	await process_frame
+	_check(manager.get_task_current(&"assign") >= 1.0 and manager.get_task_current(&"select") == 0.0,
+		"assigning Speedmin to the first slot completes the assignment, not the selection")
+	_press_action(&"inventory")
+	await process_frame
+	await process_frame
+	flow._on_quick_slot(slots[0])
+	await process_frame
+	_check(flow._selected_quick_product() == &"speedmin" and manager.get_task_current(&"select") >= 1.0,
+		"selecting the first slot, which holds Speedmin, completes the selection")
 
 
 func _press_action(action: StringName) -> void:

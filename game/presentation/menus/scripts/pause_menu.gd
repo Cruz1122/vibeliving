@@ -16,6 +16,8 @@ signal resume_requested()
 signal quit_requested()
 ## The player wants to go back to the title screen (loses the current day).
 signal title_requested()
+## The player wants to restore the last saved game from the pause menu.
+signal load_game_requested()
 ## Forwarded from the embedded options screen.
 signal volume_change_requested(channel: StringName, value: float)
 ## Forwarded from the embedded options screen.
@@ -49,6 +51,7 @@ const QUIT_WARNING := "El juego guarda al dormir. Si sales ahora, pierdes el pro
 var _motion_off: bool = false
 var _came_from_controls: bool = false
 var _open_tween: Tween
+var _can_load_game: bool = false
 
 @onready var _main: Control = $Center
 @onready var _dim: ColorRect = $Dim
@@ -59,6 +62,7 @@ var _open_tween: Tween
 @onready var _options_button: Button = %OptionsButton
 @onready var _quit: Button = %QuitButton
 @onready var _title_button: Button = %TitleButton
+@onready var _load_game_button: Button = %LoadGameButton
 @onready var _ring: Container = %Ring
 @onready var _quit_warning: Label = %QuitWarning
 
@@ -67,6 +71,8 @@ func _ready() -> void:
 	_resume.pressed.connect(func() -> void: resume_requested.emit())
 	_options_button.pressed.connect(show_options)
 	_title_button.pressed.connect(func() -> void: title_requested.emit())
+	_load_game_button.pressed.connect(_request_load_game)
+	_sync_load_game_visibility()
 	_quit.pressed.connect(func() -> void: quit_requested.emit())
 	_quit.focus_entered.connect(_highlight_quit_warning.bind(true))
 	_quit.focus_exited.connect(_highlight_quit_warning.bind(false))
@@ -114,6 +120,41 @@ func show_main() -> void:
 		if from_options:
 			target = _options_button
 		_focus_if_shown.call_deferred(target)
+
+
+## Shows or hides the load action based on whether a saved run can be restored.
+func set_can_load_game(enabled: bool) -> void:
+	_can_load_game = enabled
+	if is_node_ready():
+		_sync_load_game_visibility()
+
+
+func _sync_load_game_visibility() -> void:
+	_load_game_button.visible = _can_load_game
+	var buttons: Array[Button] = _ring.get_buttons()
+	if buttons.is_empty():
+		return
+	var first: Button = buttons.front()
+	var last: Button = buttons.back()
+	if _can_load_game:
+		last.focus_neighbor_bottom = last.get_path_to(_load_game_button)
+		last.focus_next = last.get_path_to(_load_game_button)
+		_load_game_button.focus_neighbor_top = _load_game_button.get_path_to(last)
+		_load_game_button.focus_previous = _load_game_button.get_path_to(last)
+		_load_game_button.focus_next = _load_game_button.get_path_to(first)
+		first.focus_previous = first.get_path_to(_load_game_button)
+	else:
+		last.focus_neighbor_bottom = last.get_path_to(first)
+		last.focus_next = last.get_path_to(first)
+		first.focus_neighbor_top = first.get_path_to(last)
+		first.focus_previous = first.get_path_to(last)
+		if _load_game_button.has_focus():
+			_focus_if_shown.call_deferred(_resume)
+
+
+func _request_load_game() -> void:
+	if _can_load_game:
+		load_game_requested.emit()
 
 
 ## Opens the embedded options screen.
@@ -183,7 +224,7 @@ func set_reduce_motion(enabled: bool) -> void:
 	_options.set_reduce_motion(enabled)
 	_motion_off = enabled
 	_header.reduce_motion = enabled
-	for button in [_resume, _options_button, _title_button, _quit]:
+	for button in [_resume, _options_button, _title_button, _load_game_button, _quit]:
 		button.reduce_motion = enabled
 	_ring.reduce_motion = enabled
 

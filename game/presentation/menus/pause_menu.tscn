@@ -102,6 +102,17 @@ icons = PackedStringArray("play", "gear", "home", "exit")
 caption_size = 48
 detail_size = 22
 
+[node name="LoadGameButton" type="Button" parent="Center/Panel/Margin/Stack"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "Cargar partida"
+script = ExtResource("7_button")
+secondary = true
+glass = true
+
 [node name="ResumeButton" type="Button" parent="Center/Panel/Margin/Stack/Body/Ring"]
 unique_name_in_owner = true
 layout_mode = 2

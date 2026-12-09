@@ -61,6 +61,13 @@ func _initialize() -> void:
 	_check(row != null, "the task row can be found by id")
 	_check(row.get_key_glyphs().size() == 1 and not row.get_key_glyphs()[0].is_empty(),
 		"the keycap comes from the real InputMap (%s)" % [row.get_key_glyphs()])
+	_check(_keycaps_follow_text(row), "the keycap follows the phrase instead of preceding it")
+	tracker.set_ui_scale(1.1)
+	row = tracker.get_task_row(&"walk")
+	_check(row != null and _keycaps_follow_text(row), "a rebuilt row keeps the keycap after the phrase")
+	tracker.set_ui_scale(1.0)
+	tracker.layout_for_size(Vector2(1920, 1080))
+	row = tracker.get_task_row(&"walk")
 	tracker.set_blocked(true)
 	_check(tracker.get_child(0).visible == false, "blocked hides the tracker")
 	tracker.set_blocked(false)
@@ -90,6 +97,19 @@ func _initialize() -> void:
 	_check(is_equal_approx(preview.get_spin().rotation.y, still), "reduce_motion stops the model")
 
 	_finish()
+
+
+## The text and its keycaps share one line: every keycap must sit after the text.
+func _keycaps_follow_text(row: MissionTaskRow) -> bool:
+	var text := row.get_text_label()
+	var line := text.get_parent()
+	var caps := 0
+	for child in line.get_children():
+		if child.has_method(&"get_glyph"):
+			caps += 1
+			if child.get_index() < text.get_index():
+				return false
+	return caps > 0
 
 
 func _chain() -> MissionChainData:
