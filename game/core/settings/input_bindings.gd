@@ -12,7 +12,7 @@ const KEYBOARD: StringName = &"keyboard"
 const PAD: StringName = &"pad"
 ## Bump when the default layout changes in a way that must not be overridden by an
 ## old input.cfg. Old files are ignored until the player saves a new binding.
-const CONFIG_VERSION := 2
+const CONFIG_VERSION := 4
 const VERSION_KEY := "version"
 
 ## Remappable actions and their label in Spanish, in menu order.

@@ -151,8 +151,8 @@ This file lists the requirements for the screens, the input, the options, and th
 
 - Status: Confirmed
 - Source: Tabla 31, Figura 12, §4.2
-- Description: The right mouse button interacts with doors, people, tables, beds, showers, and stations. The HUD shows the prompt "Clic derecho · Interactuar" when an interactive object is in reach.
-- Acceptance: The prompt appears near each interactive object type, and the right mouse button triggers its interaction.
+- Description: E interacts with doors, people, tables, beds, showers, and stations. The right mouse button is not bound. The HUD shows the interact prompt when an interactive object is in reach.
+- Acceptance: The prompt appears near each interactive object type, and E triggers its interaction.
 
 ### CTL-005 Quick access selection
 
@@ -166,8 +166,8 @@ This file lists the requirements for the screens, the input, the options, and th
 
 - Status: Confirmed
 - Source: Tabla 31, Tabla 43
-- Description: The E key uses the selected object: the phone, the vaper, or a consumable, according to the context.
-- Acceptance: Pressing E with each object type selected performs its use.
+- Description: The F key uses or places the selected object: the phone, the vaper, a consumable, or furniture, according to the context. F confirms a placement. Q and R rotate furniture while placing.
+- Acceptance: Pressing F with each object type selected performs its use, and F confirms a placement.
 
 ### CTL-007 Develop with Enter
 

@@ -334,8 +334,8 @@ func _press_action(action: StringName) -> void:
 
 func _push_use_item(pressed: bool) -> void:
 	var event := InputEventKey.new()
-	event.keycode = KEY_E
-	event.physical_keycode = KEY_E
+	event.keycode = KEY_F
+	event.physical_keycode = KEY_F
 	event.pressed = pressed
 	root.push_input(event)
 

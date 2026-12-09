@@ -10,12 +10,12 @@
 ; Input Actions:
 ; - Movement: move_forward (W), move_backward (S), move_left (A), move_right (D)
 ; - Look: look_left/right/up/down (arrow keys, right stick), plus mouse motion.
-; - Interact: interact (right mouse button, pad X).
+; - Interact with the environment: interact (E, pad X). No mouse button.
 ; - Run: run (Shift, pad L3); Jump: jump (Space, pad A).
-; - Use selected item: use_item (E, pad R2).
+; - Use or place the selected item: use_item (F, pad R2). F also confirms a placement.
 ; - Phone: open_phone (P, pad Y); Inventory: inventory (Tab).
-; - Assign employee/screen: assign (F).
-; - Furniture rotation: rotate_left (Q), rotate_right (E).
+; - Assign employee/screen has no default key. Right click is not bound.
+; - Furniture rotation: rotate_left (Q), rotate_right (R).
 ; - Hands free: hands_free (0, pad D-pad down).
 ; - Pause: pause (Escape, pad Start).
 ; - UI: ui_confirm (Enter/Space) and ui_back (Escape), complementing Godot 4's
@@ -109,7 +109,7 @@ look_right={
 }
 interact={
 "deadzone": 0.2,
-"events": [Object(InputEventMouseButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"button_mask":0,"position":Vector2(0, 0),"global_position":Vector2(0, 0),"factor":1.0,"button_index":2,"canceled":false,"pressed":false,"double_click":false,"script":null)
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":69,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
 , Object(InputEventJoypadButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"button_index":2,"pressure":0.0,"pressed":true,"script":null)
 ]
 }
@@ -144,8 +144,7 @@ inventory={
 }
 assign={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":70,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
-]
+"events": []
 }
 rotate_left={
 "deadzone": 0.2,
@@ -154,7 +153,7 @@ rotate_left={
 }
 rotate_right={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":69,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":82,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
 ]
 }
 ui_confirm={
@@ -172,7 +171,7 @@ ui_back={
 }
 use_item={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":69,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":70,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
 , Object(InputEventJoypadMotion,"resource_local_to_scene":false,"resource_name":"","device":-1,"axis":5,"axis_value":1.0,"script":null)
 ]
 }

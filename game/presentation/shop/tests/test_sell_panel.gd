@@ -61,7 +61,7 @@ func _test_assets_come_from_data() -> void:
 	var row: Control = panel.get_asset_row(&"desk_1")
 	_check(row.get_node("%Name").text == "Escritorio de prueba", "the row shows the name")
 	_check(row.get_node("%Price").text == "73 lukas", "the resale price is the received one, not computed")
-	_check(row.get_node("%Action").get_text() == "Mantén Clic derecho para vender", "the action reads Mantén Clic derecho para vender")
+	_check(row.get_node("%Action").get_text() == "Mantén E para vender", "the action reads Mantén E para vender")
 	_check(panel.get_asset_row(&"lamp_1").get_node("%Tag").text == "Nivel 2", "the optional level is shown")
 	panel.set_balance(-80)
 	_check(panel.get_node("%Balance").text == "−80 lukas", "a negative balance is shown")
@@ -189,7 +189,6 @@ func _test_keyboard_and_mouse() -> void:
 	print("- keyboard and mouse")
 	var panel: Control = await _open()
 	var button: Control = panel.get_asset_row(&"desk_1").get_node("%Action")
-	var center: Vector2 = button.get_global_rect().get_center()
 	_check(button.has_focus() and panel.get_asset_row(&"desk_1").is_highlighted(), "the first asset has the focus on open, highlighted")
 	_key(KEY_ENTER, true)
 	await create_timer(HOLD * 0.5).timeout
@@ -200,10 +199,10 @@ func _test_keyboard_and_mouse() -> void:
 	await create_timer(HOLD * 1.6).timeout
 	_key(KEY_ENTER, false)
 	_check(_sales == [&"desk_1"] and button.has_focus(), "holding Enter sells, and the focus stays on the row")
-	_mouse(center, true, MOUSE_BUTTON_RIGHT)
+	_key(KEY_E, true)
 	await create_timer(HOLD * 1.6).timeout
-	_mouse(center, false, MOUSE_BUTTON_RIGHT)
-	_check(_sales == [&"desk_1", &"desk_1"], "holding right click sells too")
+	_key(KEY_E, false)
+	_check(_sales == [&"desk_1", &"desk_1"], "holding E sells too")
 	_key(KEY_ENTER, true)
 	await create_timer(HOLD * 0.4).timeout
 	_key(KEY_DOWN, true)

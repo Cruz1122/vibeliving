@@ -123,7 +123,7 @@ func _init() -> void:
 func _ready() -> void:
 	_build()
 	KeyCap.attach(_close_button, ["Tab", "Esc"])
-	KeyCap.attach(_place_button, ["Clic derecho"])
+	KeyCap.attach(_place_button, ["F"])
 	KeyCap.attach(_store_button, ["G"])
 	_rebuild_grid()
 	_refresh_hotbar()
@@ -287,7 +287,7 @@ func get_tip_text() -> String:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
-	if event.is_action_pressed(&"interact") and not event.is_echo():
+	if event.is_action_pressed(&"use_item") and not event.is_echo():
 		# A hotbar slot keeps its own right click (clear the slot).
 		if _over_hotbar_slot():
 			return
