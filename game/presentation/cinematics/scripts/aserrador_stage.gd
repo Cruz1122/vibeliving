@@ -416,7 +416,9 @@ func _rock(at: Vector3, size: Vector3) -> MeshInstance3D:
 ## rafters, no tiles yet.
 func _house(at: Vector3, width: float, depth: float, porch: float, night: bool, built: bool = true) -> void:
 	var front := depth * 0.5
-	_box(Vector3(width, 0.35, depth), at + Vector3(0, 0.175, 0), Color(0.62, 0.42, 0.3))
+	# The plinth stands 3 cm proud of the walls: sharing their faces made both
+	# flicker in stripes along the bottom of the house.
+	_box(Vector3(width + 0.06, 0.35, depth + 0.06), at + Vector3(0, 0.175, 0), Color(0.62, 0.42, 0.3))
 	if built:
 		_box(Vector3(width, HOUSE_WALL, depth), at + Vector3(0, HOUSE_WALL * 0.5, 0), WHITEWASH)
 	else:
@@ -455,7 +457,8 @@ func _house(at: Vector3, width: float, depth: float, porch: float, night: bool, 
 					WOOD, Vector3(tilt * sgn, 0, 0))
 	# Porch floor and its steps (solid blocks from the ground, even rises).
 	if porch > 0.0:
-		_box(Vector3(width, porch, 2.4), at + Vector3(0, porch * 0.5, front + 1.2), Color(0.6, 0.38, 0.26))
+		# Its back edge tucked into the wall, so no face lies on the wall's.
+		_box(Vector3(width - 0.02, porch, 2.46), at + Vector3(0, porch * 0.5, front + 1.17), Color(0.6, 0.38, 0.26))
 		for i in 3:
 			var top := porch * (3 - i) / 4.0
 			_box(Vector3(0.9, top, 0.3), at + Vector3(0, top * 0.5, front + 2.4 + 0.15 + 0.3 * i), Color(0.55, 0.36, 0.25))

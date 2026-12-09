@@ -136,6 +136,8 @@ const WINDOW_OFF := Color(0.07, 0.08, 0.2)
 ## Height of the sidewalks of _street_ground(): people and props standing on
 ## them start at this height, never at the road's y = 0.
 const SIDEWALK_TOP := 0.16
+## Scale the game world gives the company's three-floor building.
+const ENTERPRISE_SCALE := Vector3(1.26, 1.13, 1.12)
 
 ## The protagonist, the same in every shot (colors of protagonist.glb).
 const HERO_LOOK := {
@@ -627,7 +629,9 @@ func _build_news() -> void:
 		_box(Vector3(0.6, 0.45, 0.5), Vector3(x, 3.3, 1.0), Color(0.14, 0.14, 0.18), Vector3(15, side * 35.0, 0))
 		_glow(Vector3(0.5, 0.36, 0.02), Vector3(x - side * 0.14, 3.24, 0.78), LAMP, 2.6, Vector3(15, side * 35.0, 0))
 	# The anchor, standing behind the desk.
-	var anchor := _person("anchor", Vector3(0.4, 0.25, -1.3), -6.0, &"talk")
+	# A step further back and higher than the desk top (y 1.33): his talking
+	# hands move above it instead of through it.
+	var anchor := _person("anchor", Vector3(0.4, 0.36, -1.5), -6.0, &"talk")
 	_d["anchor"] = anchor
 	# Key light on the anchor's face (the studio lights are behind him).
 	_light(Vector3(1.0, 2.3, 0.7), LAMP, 1.3, 4.5)
@@ -873,7 +877,8 @@ func _build_no_code() -> void:
 				_box(Vector3(0.036, 0.012, 0.03), Vector3(-0.17 + col * 0.0425, top + 0.024, 0.08 + row * 0.04), Color(0.694, 0.722, 0.741))
 		_box(Vector3(0.06, 0.025, 0.1), Vector3(0.34, top + 0.012, 0.13), Color(0.694, 0.722, 0.741))
 		_cyl(0.045, 0.04, 0.11, Vector3(-0.42, top + 0.055, 0.05), Palette.DOPAMINE)
-		if _spawn("desk_lamp", Vector3(0.48, top, -0.16), -30.0) == null:
+		# Turned toward the monitor (at -30 its head looked away, to the right).
+		if _spawn("desk_lamp", Vector3(0.48, top, -0.16), 150.0) == null:
 			_cyl(0.06, 0.15, 0.16, Vector3(0.5, top + 0.5, -0.2), Palette.STRESS, 8, Vector3(0, 0, 30))
 	else:
 		_box(Vector3(2.0, 0.07, 1.0), Vector3(0, 0.76, 0), Color(0.93, 0.9, 0.96))
@@ -920,6 +925,12 @@ func _build_building() -> void:
 	var windows: Array[StandardMaterial3D] = []
 	var door := AABB(Vector3(-0.95, 0, 0), Vector3(1.9, 2.3, 0.05))
 	var building := _spawn("three_story_luxury_building", Vector3(0, 0, -5.6))
+	if building != null:
+		# The same proportions as the company's building in the game world
+		# (model_playtest_map.gd ENTERPRISE_SCALE).
+		building.scale *= ENTERPRISE_SCALE
+		# Keep its front on z = 0 (the scale pushes it toward the street).
+		building.position.z -= _box_in_set(building).end.z
 	var glass: Array[MeshInstance3D] = []
 	if building != null:
 		glass = _glass_meshes(building)
@@ -1761,20 +1772,74 @@ func _strap(a: Vector3, b: Vector3, width: float, color: Color, parent: Node3D) 
 	strap.basis = Basis(side, up, side.cross(up).normalized())
 
 
-## The D2 apron over the hoodie: a bib on the chest bone and a skirt on the hips
-## (lying on the lap when seated), with the yellow D2 patch.
+## The D2 apron, fitted to the body: a bib that follows the chest on the chest
+## bone, a skirt on the hips hanging just in front of the thighs (so trousers and
+## legs stay behind it), straps round the neck and the yellow D2 patch.
 func _apron(actor: Dictionary) -> void:
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var neck_y := skeleton.get_bone_global_rest(skeleton.find_bone("neck")).origin.y
+	var waist_y := skeleton.get_bone_global_rest(skeleton.find_bone("spine")).origin.y
 	var bib := _bone_mount(actor, "chest")
-	_box(Vector3(0.33, 0.34, 0.014), Vector3(0, 1.3, 0.142), APRON, Vector3(-4, 0, 0), bib)
-	_box(Vector3(0.08, 0.05, 0.006), Vector3(0.08, 1.38, 0.152), D2_YELLOW, Vector3(-4, 0, 0), bib)
-	for x: float in [-0.13, 0.13]:
-		_box(Vector3(0.03, 0.16, 0.012), Vector3(x, 1.52, 0.11), APRON_DARK, Vector3(-20, 0, 0), bib)
+	var bib_top := neck_y - 0.13
+	_apron_sheet(actor, bib, 0.15, waist_y, bib_top, 0.012, false)
+	var patch := _front_at(actor, 0.07, bib_top - 0.08) + Vector3(0, 0, 0.02)
+	_box(Vector3(0.08, 0.05, 0.006), patch, D2_YELLOW, Vector3.ZERO, bib)
+	for side: float in [-1.0, 1.0]:
+		var corner := _front_at(actor, 0.13 * side, bib_top) + Vector3(0, 0, 0.012)
+		var neck_side := _surface_hit(actor, Vector3(side, neck_y + 0.02, 0.0), Vector3(-side, 0, 0),
+			Vector3(0.07 * side, neck_y, 0.0)) + Vector3(0.004 * side, 0, 0)
+		var neck_back := _surface_hit(actor, Vector3(0.035 * side, neck_y + 0.03, -1.0), Vector3.BACK,
+			Vector3(0.035 * side, neck_y, -0.07)) + Vector3(0, 0, -0.004)
+		_strap(corner, neck_side, 0.025, APRON_DARK, bib)
+		_strap(neck_side, neck_back, 0.025, APRON_DARK, bib)
 	var hips := _bone_mount(actor, "pelvis")
 	if actor["seated"]:
 		_box(Vector3(0.38, 0.014, 0.4), Vector3(0, 1.08, 0.22), APRON, Vector3(-6, 0, 0), hips)
 	else:
-		_box(Vector3(0.4, 0.5, 0.014), Vector3(0, 0.88, 0.15), APRON, Vector3(-3, 0, 0), hips)
-		_box(Vector3(0.2, 0.1, 0.006), Vector3(0, 0.86, 0.16), APRON_DARK, Vector3(-3, 0, 0), hips)
+		_apron_sheet(actor, hips, 0.19, waist_y - 0.5, waist_y + 0.02, 0.02, true)
+		var band := _front_at(actor, 0.0, waist_y) + Vector3(0, 0, 0.022)
+		_box(Vector3(0.4, 0.035, 0.012), band, APRON_DARK, Vector3.ZERO, hips)
+
+
+## A sheet of apron cloth over the actor's front between heights `low` and
+## `high`, `half` wide, `lift` off the clothes. A `hanging` sheet does not dip
+## between the legs: each row keeps the most forward point of the body.
+func _apron_sheet(actor: Dictionary, parent: Node3D, half: float, low: float, high: float, lift: float, hanging: bool) -> void:
+	const COLUMNS := 8
+	const ROWS := 7
+	var grid: Array[PackedVector3Array] = []
+	for r in ROWS + 1:
+		var y := lerpf(low, high, float(r) / ROWS)
+		var row := PackedVector3Array()
+		var row_front := -INF
+		for c in COLUMNS + 1:
+			var x := lerpf(-half, half, float(c) / COLUMNS)
+			var p := _front_at(actor, x, y)
+			row_front = maxf(row_front, p.z)
+			row.append(p + Vector3(0, 0, lift))
+		if hanging:
+			for c in row.size():
+				var x_k := absf(row[c].x) / half
+				row[c].z = row_front + lift - 0.02 * x_k * x_k
+		grid.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in ROWS:
+		for c in COLUMNS:
+			var a := grid[r][c]
+			var b := grid[r][c + 1]
+			var d := grid[r + 1][c]
+			var e := grid[r + 1][c + 1]
+			for v: Vector3 in [a, d, b, b, d, e]:
+				st.add_vertex(v)
+	st.generate_normals()
+	var sheet := MeshInstance3D.new()
+	sheet.name = "Apron"
+	sheet.mesh = st.commit()
+	var material := _mat(APRON).duplicate() as StandardMaterial3D
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sheet.material_override = material
+	parent.add_child(sheet)
 
 
 ## Poses the actor's clip at time `t`: Reposo / Caminar loop, Sentarse stays in

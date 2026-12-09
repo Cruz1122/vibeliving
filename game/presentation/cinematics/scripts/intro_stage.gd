@@ -52,7 +52,7 @@ const OFFICE_BOSS := Vector3(0.18, 0, -1.62)
 const RESIGN_FROM := Vector3(0.3, 0, 1.45)
 ## He stops at the middle of the desk: off-centre (x 0.3) the desk's front leg
 ## lined up with his hanging right hand in the shot and read as a black stick in it.
-const RESIGN_AT := Vector3(0.0, 0, -0.3)
+const RESIGN_AT := Vector3(0.0, 0, -0.42)
 const RESIGN_EXIT := Vector3(-0.3, 0, 2.5)
 const RESIGN_ARRIVE := 1.6
 const RESIGN_REACH := Vector2(1.8, 2.5)
@@ -608,9 +608,10 @@ func _hand_rest(a: Dictionary, side: String) -> Vector3:
 ## The protagonist leans over the boss's desk and puts his right palm on its top
 ## (`k` 0 = standing, 1 = full reach).
 func _resign_reach(a: Dictionary, k: float) -> void:
-	_turn(a, "spine", Vector3.RIGHT, 16.0 * k)
-	_turn(a, "chest", Vector3.RIGHT, 10.0 * k)
-	_limb(a, "R", 34.0 * k, -4.0, 6.0 * k, 4.0 * k)
+	# Leaning in far enough for the palm to land on the top, not past its edge.
+	_turn(a, "spine", Vector3.RIGHT, 20.0 * k)
+	_turn(a, "chest", Vector3.RIGHT, 12.0 * k)
+	_limb(a, "R", 40.0 * k, -4.0, 6.0 * k, 4.0 * k)
 	_limb(a, "L", 4.0, -3.0, 6.0, 4.0)
 	_look(a, 0.0, 22.0 * k)
 
