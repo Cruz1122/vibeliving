@@ -13,6 +13,9 @@ extends Resource
 ## Short imperative line, at most two lines on screen.
 @export_multiline var text: String = ""
 
+## Optional guided steps with a HUD target, title and explanation.
+@export var briefing_steps: Array[Dictionary] = []
+
 ## InputMap actions to draw after the text, in order (e.g. [&"interact"]).
 @export var key_actions: Array[StringName] = []
 

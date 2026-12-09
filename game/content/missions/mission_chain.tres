@@ -148,6 +148,19 @@ title = "Dormir es de débiles, pero hazlo"
 model_id = &"single_bed"
 tasks = Array[ExtResource("3_task")]([SubResource("task_m05_sleep_for_the_weak_sleep")])
 
+[sub_resource type="Resource" id="task_m03_basic_consumerism_bars"]
+script = ExtResource("3_task")
+id = &"read_bars"
+text = "Las cuatro barras"
+briefing_steps = Array[Dictionary]([
+{"target": &"dopamine", "title": "Dopamina", "body": "Es tu motivación. Baja con el tiempo y puedes recuperarla con [color=#b8f2e4][u]ScrollTok[/u][/color]. Cuando está alta, [color=#e4c6ff][u]avanzas más por cada acierto[/u][/color] al vibecodear.", "accent": Color(1, 0.84, 0.43, 1)},
+{"target": &"rumination", "title": "Elucubración", "body": "Se acumula con el tiempo y mientras trabajas. Al llenarse, ganas [color=#e4c6ff][u]30 segundos de concentración[/u][/color]: haces el doble de trabajo por acierto y la zona de acierto se amplía. [color=#b8f2e4][u]Ducharte[/u][/color] llena esta barra.", "accent": Color(0.83, 0.68, 1, 1)},
+{"target": &"sleep", "title": "Sueño", "body": "Mide el cansancio. Sube mientras estás despierto y [color=#e4c6ff][u]reduce tu zona de acierto[/u][/color] en el computador. [color=#b8f2e4][u]Dormir lo baja[/u][/color].", "accent": Color(0.67, 0.75, 1, 1)},
+{"target": &"stress", "title": "Estrés", "body": "Sube con la presión, por ejemplo cuando se atrasa un proyecto. Con mucho estrés [color=#ffd0cf][u]cuesta más acertar[/u][/color]. [color=#b8f2e4][u]Descansar y hacer actividades de ocio[/u][/color] lo reducen.", "accent": Color(1, 0.69, 0.60, 1), "note": "El [color=#e4c6ff][u]Speedmin de D2[/u][/color] reduce el sueño y acelera el trabajo por un rato. Cuando pasa el efecto, sube el estrés."}
+])
+fact = &"event:read_vitals_bars"
+target = 1.0
+
 [sub_resource type="Resource" id="task_m03_basic_consumerism_focus"]
 script = ExtResource("3_task")
 id = &"focus"
@@ -183,7 +196,7 @@ script = ExtResource("2_mission")
 id = &"m03_basic_consumerism"
 title = "Consumismo básico"
 model_id = &"speedmin"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m03_basic_consumerism_focus"), SubResource("task_m03_basic_consumerism_buy"), SubResource("task_m03_basic_consumerism_select"), SubResource("task_m03_basic_consumerism_consume")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m03_basic_consumerism_bars"), SubResource("task_m03_basic_consumerism_focus"), SubResource("task_m03_basic_consumerism_buy"), SubResource("task_m03_basic_consumerism_select"), SubResource("task_m03_basic_consumerism_consume")])
 
 [sub_resource type="Resource" id="task_m07_home_showroom_chair"]
 script = ExtResource("3_task")

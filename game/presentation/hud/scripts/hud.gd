@@ -687,6 +687,11 @@ func _bars_rect() -> Rect2:
 	return rect
 
 
+func get_bar_tour_rect(bar_id: StringName) -> Rect2:
+	var row := _rows.get(bar_id) as Control
+	return row.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, row.size) if row != null else Rect2()
+
+
 func _event_title(event_id: StringName) -> String:
 	return style.event_titles.get(event_id, style.event_unknown_title)
 

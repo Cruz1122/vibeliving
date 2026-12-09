@@ -95,7 +95,7 @@ const GAME_DAY_END_HOUR := 28
 const GAME_DAY_HOURS := 20
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
-enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY, OFFICE_ASSIGNMENT, PAY_BOX }
+enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY, OFFICE_ASSIGNMENT, PAY_BOX, MISSION_BRIEFING }
 
 
 ## Work capacity and consumable factors. The buff and dopamine reach the session
@@ -305,6 +305,8 @@ var _screen_units: Dictionary[int, MeshInstance3D] = {}
 var _fade: ColorRect
 var _sleeping := false
 var _fade_running := false
+var _briefing_read: MissionTaskData
+const MissionBriefing := preload("res://game/presentation/missions/scripts/mission_briefing.gd")
 
 
 func _ready() -> void:
@@ -488,6 +490,7 @@ func _ready() -> void:
 	add_child(_mission_manager)
 	_mission_tracker = MISSION_TRACKER.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_mission_tracker)
+	_mission_manager.mission_started.connect(func(_mission: MissionData) -> void: _sync_mission_tracker_visibility())
 	_mission_tracker.bind(_mission_manager)
 	_mission_tracker.set_model_library(MISSION_MODEL_PATHS)
 	_apply_preferences()
@@ -579,6 +582,7 @@ func _process(delta: float) -> void:
 		if _audio.get_place() != place:
 			_audio.set_place(place)
 	_update_office_schedule()
+	_maybe_show_mission_briefing()
 	_sync_mission_tracker_visibility()
 	if _is_furnishing():
 		if _viewmodel.is_equipping():
@@ -1556,7 +1560,7 @@ func _set_view(view: View) -> void:
 	if is_instance_valid(_purchase_notice) and view != View.WORLD:
 		_purchase_notice.hide()
 	hud.set_reticle_view_active(view == View.WORLD)
-	hud.visible = view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.MEETING]
+	hud.visible = view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.MEETING, View.MISSION_BRIEFING]
 	# The held physical phone hides only the HUD panels: sleep, stress and dopamine
 	# keep coloring the view while the player looks at it.
 	hud.set_panels_visible(not (physical_displays and view == View.PHONE))
@@ -1577,7 +1581,7 @@ func _set_view(view: View) -> void:
 				hud.set_selected_quick_slot(&"")
 			_viewmodel.equip(&"hands")
 			_viewmodel.hide()
-	session.clock.set_process(hud.visible or view in [View.PHONE, View.WASTE_STATION])
+	session.clock.set_process(view != View.MISSION_BRIEFING and (hud.visible or view == View.WASTE_STATION))
 	_sync_mission_tracker_visibility()
 	view_changed.emit(view)
 
@@ -1590,8 +1594,42 @@ func _sync_mission_tracker_visibility() -> void:
 	var phone_open := _view == View.PHONE
 	_mission_tracker.set_blocked(
 		(_view != View.WORLD and not phone_open) or hud.is_employee_panel_open() or console_open
+		or _pending_mission_briefing() != null
 	)
 	_mission_tracker.set_phone_open(phone_open)
+
+
+func _pending_mission_briefing() -> MissionTaskData:
+	if not is_instance_valid(_mission_manager):
+		return null
+	var mission := _mission_manager.get_current_mission()
+	if mission != null:
+		for task: MissionTaskData in mission.tasks:
+			if task != _briefing_read and not task.briefing_steps.is_empty() \
+					and _mission_manager.get_task_current(task.id) < task.target:
+				return task
+	return null
+
+
+func _maybe_show_mission_briefing() -> void:
+	if _view != View.WORLD or _fade_running or (is_instance_valid(_debug_console) and _debug_console.is_open()) \
+			or (is_instance_valid(_npc_talk) and _npc_talk.visible):
+		return
+	var task := _pending_mission_briefing()
+	if task == null:
+		return
+	var dialog := MissionBriefing.new()
+	dialog.name = "MissionBriefing"
+	dialog.theme = hud.theme
+	var acknowledge := func() -> void:
+		_briefing_read = task
+		_mission_manager.report(task.fact, task.target)
+		_set_view(View.WORLD)
+		dialog.queue_free()
+	dialog.completed.connect(acknowledge)
+	app.presentation_mount.add_child(dialog)
+	dialog.setup(task.briefing_steps, hud.get_bar_tour_rect)
+	_set_view(View.MISSION_BRIEFING)
 
 
 ## Pause → Título (concept B, 7/12): back to the title without saving; the day is

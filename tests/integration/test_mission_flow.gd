@@ -118,10 +118,8 @@ func _run() -> void:
 	phone.contract_accept_requested.emit(&"intro_dashboard_chispazo")
 	await process_frame
 	await process_frame
-	_check(flow.contracts.get_status(&"intro_dashboard_chispazo") == ContractsState.STATUS_NEGOTIATION,
-		"the phone schedules the first negotiation")
-	_check(flow.contracts.open_project(&"intro_dashboard_chispazo", flow.session.clock.get_day()),
-		"the fixture closes the negotiation and activates the contract")
+	_check(flow.contracts.get_status(&"intro_dashboard_chispazo") == ContractsState.STATUS_ACTIVE,
+		"accepting the introductory contract on the phone opens the first project")
 	await create_timer(1.0).timeout
 	phone.request_close()
 	await process_frame
@@ -154,10 +152,31 @@ func _run() -> void:
 	_check(laptop_model is PackedScene and laptop_model.resource_path.ends_with("laptop.glb"),
 		"the dashboard mission spins the real laptop model")
 
+	var speedmin := manager._mission_index_or(&"m03_basic_consumerism")
+	manager._state.bootstrap(speedmin, manager._bootstrap_completed(speedmin), manager._now())
+	await process_frame
+	await process_frame
+	var briefing := ui.get_node_or_null(^"MissionBriefing") as Control
+	_check(briefing != null and briefing.visible and flow.hud.visible and not tracker_root.visible,
+		"the briefing shows the HUD bars and hides the Speedmin tracker until acknowledged")
+	if briefing != null:
+		var steps := [
+			[&"dopamine", "Dopamina"], [&"rumination", "Elucubración"], [&"sleep", "Sueño"], [&"stress", "Estrés"]]
+		for step in steps:
+			await process_frame
+			_check(briefing._heading.text == step[1], "the tour explains " + step[1])
+			_check(briefing._spot.has_point(flow.hud.get_bar_tour_rect(step[0]).get_center()),
+				"the tour highlights the real " + step[1] + " bar")
+			_check(not tracker_root.visible, "the D2 objective stays hidden during the tour")
+			briefing._next.pressed.emit()
+	await create_timer(0.45).timeout
+	_check(manager.get_task_current(&"read_bars") >= 1.0 and tracker_root.visible,
+		"acknowledging the briefing reveals the D2 objectives")
+
 	app.free()
 	_remove_save()
 	if _failures == 0:
-		print("PASS test_mission_flow: M01/M02/M04, tracker placement, remap, preview and phone transition")
+		print("PASS test_mission_flow: tracker, remap, phone, first project and briefing before D2")
 	quit(0 if _failures == 0 else 1)
 
 

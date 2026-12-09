@@ -99,7 +99,7 @@ const ENTERPRISE_SCALE := Vector3(1.26, 1.13, 1.12)
 const FURNISHING_INTERIORS := {
 	^"House": AABB(Vector3(-3.025, 0.115, -2.70), Vector3(6.05, 2.555, 5.40)),
 	^"StartupOffice": AABB(Vector3(-3.825, 0.115, -3.275), Vector3(7.65, 5.605, 6.625)),
-	^"EnterpriseOffice": AABB(Vector3(-5.20, 0.115, -4.35), Vector3(10.40, 9.365, 8.73)),
+		^"EnterpriseOffice": AABB(Vector3(-5.20, 0.115, -4.35), Vector3(10.40, 9.365, 8.73)),
 }
 const INTERIOR_AUDIO := {^"House": &"home", ^"StartupOffice": &"startup_office", ^"EnterpriseOffice": &"enterprise_office"}
 const D2_RESTOCK_INTERVAL_DAYS := 3

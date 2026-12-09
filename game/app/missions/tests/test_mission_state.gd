@@ -59,9 +59,13 @@ func _initialize() -> void:
 	values[&"state:day"] = 2.0
 	state.evaluate(reader, 4.0)
 	_check(state.get_active_mission_id() == &"m03_basic_consumerism", "day two advances to the consumable")
+	_check(state.get_active_mission().tasks[0].id == &"read_bars"
+		and state.get_task_current(&"read_bars") == 0.0, "the briefing precedes the Speedmin objectives")
+	state.report(&"event:read_vitals_bars")
 
 	values[&"state:focus_product:speedmin"] = 1.0
 	state.evaluate(reader, 5.0)
+	_check(state.get_task_current(&"read_bars") == 1.0, "acknowledging the briefing completes its task")
 	_check(state.get_task_current(&"focus") >= 1.0, "the product focus is latched")
 	values[&"state:focus_product:speedmin"] = 0.0
 	state.evaluate(reader, 5.1)
