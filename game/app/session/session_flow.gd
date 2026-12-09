@@ -2,6 +2,8 @@ extends Node
 
 const InputBindings = preload("res://game/core/settings/input_bindings.gd")
 const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
+const OFFICE_ACTIONS := preload("res://game/presentation/office/scripts/office_actions.gd")
+const OFFICE_LAPTOP_DISPLAY := preload("res://game/app/session/office_laptop_display.gd")
 ## Emitted when the player switches between keyboard/mouse and a gamepad, so the
 ## on-screen prompts show the buttons of the device in use (user, 7/12).
 signal input_device_changed(using_pad: bool)
@@ -117,6 +119,9 @@ var progression := CompanyProgression.new(economy)
 # fixed day.
 var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY})
 var company := CompanyState.new(economy, progression, contracts)
+var _office_billing := OfficeBilling.new(economy, progression)
+var _office_crews := OfficeCrews.new()
+var _legacy_office_stations: Dictionary = {}
 var attributes := ProtagonistAttributes.new()
 var aserrador_rules := AserradorRules.new({"unlock_day": GameClock.FIRST_DAY})
 var aserrador_meeting: AserradorMeeting
@@ -151,6 +156,7 @@ var _focus_text := ""
 var _focus_price := 0
 var _milestones := RunMilestones.new()
 var _current_project: StringName
+var _watching_employee := false
 var _title: Control
 var _phone: Control
 var _help: Control
@@ -187,6 +193,10 @@ var _office_ready: Dictionary = {}
 var _office_markers: Dictionary = {}
 var _office_video: OfficeScrolltok
 var _active_computer_station: StringName = &"computer"
+var _active_computer_unit := 0
+var _office_actions: Control
+var _office_action_employee: StringName = &""
+var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
 var _office_assignment: PopupMenu
@@ -299,7 +309,7 @@ func _ready() -> void:
 		&"client_relations": contracts.get_clients(),
 		&"attributes": attributes,
 		&"progression": progression,
-		&"company": company,
+		&"company": self,
 		&"inventory": _inventory,
 		&"milestones": _milestones,
 		&"events": events,
@@ -508,6 +518,7 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 
 func _process(delta: float) -> void:
+	_advance_office_work(true)
 	_process_item_wheel(delta)
 	_update_office_hold(delta)
 	_update_office_schedule()
@@ -723,6 +734,13 @@ func _begin_play() -> void:
 		_wellbeing.refresh_psychosis()
 
 	_restore_stations()
+	if not _physical_doors.is_empty():
+		var home_tier := int(_legacy_office_stations.get(&"computer", {}).get("tier", 1))
+		_office_billing.register_station(&"computer", OfficeBilling.PERSONAL_UNIT, home_tier)
+		_refresh_office_layout()
+		_legacy_office_stations.clear()
+		for entry: Dictionary in _office_crews.get_messages():
+			_phone.add_staff_crews_message(entry, false)
 	_sync_waste_console()
 	_sync_phone_appearance()
 	_refresh_quick_inventory()
@@ -1965,7 +1983,7 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 				_player.sit_at(seat.get_meta(&"seat_pose", Transform3D.IDENTITY),
 					float(seat.get_meta(&"seat_eye", 1.15)), swivel, seat.get_parent() as Node3D)
 		&"computer":
-			_open_computer(int(target.get_meta(&"furniture_unit", 0)) if target != null else 0)
+			_open_computer_actions(int(target.get_meta(&"furniture_unit", 0)) if target != null else 0)
 		&"shop_d2":
 			_open_shop(&"d2", "D2")
 		&"shop_ntronix":
@@ -2073,6 +2091,7 @@ func _begin_sleep(target: Node = null) -> void:
 	_help.complete_help(&"step_06_sleep_days")
 	var clock := session.clock
 	var sleep_hour := clock.get_hour_float()
+	_advance_office_work()
 	_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
 	clock.sleep()
 	# The workday wakes at 08:00. If the player sleeps at night, show a
@@ -2123,6 +2142,7 @@ func _enter_room(id: StringName) -> void:
 	_rooms.erase(id)
 	_rooms.append(id)
 	_room = id
+	_advance_office_work()
 	company.set_player_room(id)
 	_audio.set_place(&"office")
 
@@ -2135,6 +2155,7 @@ func _leave_room(id: StringName) -> void:
 	if _room == active:
 		return
 	_room = active
+	_advance_office_work()
 	company.set_player_room(active)
 	_audio.set_place(&"office" if active != &"" else &"street")
 
@@ -2809,8 +2830,11 @@ func _open_office(stage: StringName) -> void:
 			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
 			_help.show_help(&"step_08_startup_hiring")
 		_configure_stage()
+		if not _physical_doors.is_empty():
+			_office_billing.begin_stage(session.clock.get_day())
 	_sync_doors()
 	_refresh_office_layout()
+	_advance_office_work()
 
 
 func _on_employee_assigned(_employee_id: StringName, _project_id: StringName) -> void:
@@ -2819,6 +2843,7 @@ func _on_employee_assigned(_employee_id: StringName, _project_id: StringName) ->
 
 func _mount_physical_offices() -> void:
 	company.use_physical_offices()
+	company.use_office_billing(_office_billing)
 	_office_video = OfficeScrolltok.new()
 	add_child(_office_video)
 	company.staff_project_finished.connect(_on_staff_project_finished)
@@ -2842,6 +2867,10 @@ func _mount_physical_offices() -> void:
 		if _view == View.OFFICE_ASSIGNMENT:
 			_set_view(View.WORLD))
 	_office_assignment.id_pressed.connect(_assign_office_employee)
+	_office_actions = OFFICE_ACTIONS.new()
+	app.presentation_mount.add_child(_office_actions)
+	_office_actions.closed.connect(_close_office_actions)
+	_office_actions.action_requested.connect(_on_office_action)
 	company.team_changed.connect(_sync_office_team)
 
 
@@ -2863,6 +2892,13 @@ func _refresh_office_layout() -> void:
 		var stage := StringName(String(desk.room).get_slice("_", 0))
 		if desk.missing.is_empty() and progression.has_reached(stage):
 			_office_ready[_office_station_id(unit)] = desk.room
+	var billing_mapping: Dictionary = {&"computer": OfficeBilling.PERSONAL_UNIT}
+	for station: StringName in _office_ready:
+		var unit := String(station).trim_prefix("desk_unit_").to_int()
+		billing_mapping[station] = int(_office_layout.desks[unit].computer)
+		if _legacy_office_stations.has(station):
+			_office_billing.register_station(station, billing_mapping[station], _legacy_office_stations[station].tier)
+	_office_billing.sync_stations(billing_mapping)
 	_sync_office_team()
 
 
@@ -2926,6 +2962,19 @@ func _update_office_schedule() -> void:
 		var actor := marker.get_node(^"SeatedEmployee") as OfficeWorker
 		var on_shift: bool = minute >= 8 * 60 and minute < int(employee.departure_minute)
 		actor.update_shift(on_shift, employee.status == CompanyState.STATUS_DISTRACTED, employee.can_work)
+		var desk_unit := String(employee.station_id).trim_prefix("desk_unit_").to_int()
+		var computer_unit := int(_office_layout.desks.get(desk_unit, {}).get("computer", 0))
+		var computer: Node3D = _placed_furniture.get(computer_unit)
+		if is_instance_valid(computer):
+			var display: Node3D = computer.get_meta(&"employee_display", null)
+			if _staff_uses_computer(employee):
+				if not is_instance_valid(display):
+					display = OFFICE_LAPTOP_DISPLAY.attach(computer)
+					computer.set_meta(&"employee_display", display)
+				var tool := OfficeBilling.TOOLS[_effective_tool(employee.station_id)]
+				display.show_work(tool.display_name, _project_title(employee.project_id), _project_progress(employee.project_id))
+			elif is_instance_valid(display):
+				display.hide()
 		if actor.is_showing_phone() and _within_startle_reach(actor):
 			company.startle_employee(employee.id)
 		play_video = play_video or (actor.is_showing_phone() and _player.global_position.distance_squared_to(actor.global_position) < 225.0)
@@ -2992,39 +3041,140 @@ func _open_pay_box(employee_id: StringName) -> void:
 		if employee.id != employee_id:
 			continue
 		var box := company.get_pay_box(employee_id)
-		var balance := economy.get_balance()
-		if balance <= 0:
-			_flash_prompt("Caja de %s · %s. Saldo insuficiente para depositar." % [
-				employee.display_name, CurrencyFormat.format(box.balance)])
-			return
-		var dialog := ConfirmationDialog.new()
-		dialog.title = "Nómina · %s" % employee.display_name
-		dialog.ok_button_text = "Depositar"
-		dialog.cancel_button_text = "Cerrar"
-		var fields := VBoxContainer.new()
-		dialog.add_child(fields)
-		var details := Label.new()
-		details.text = "Caja: %s\nCuota diaria: %s" % [
-			CurrencyFormat.format(box.balance), CurrencyFormat.format(employee.salary)]
-		fields.add_child(details)
-		var amount := SpinBox.new()
-		amount.min_value = 1
-		amount.max_value = balance
-		amount.value = clampi(employee.salary - box.balance, 1, balance)
-		amount.suffix = "lucas"
-		fields.add_child(amount)
-		dialog.confirmed.connect(func() -> void:
-			_set_view(View.WORLD)
-			var deposited := company.deposit_pay(employee_id, roundi(amount.value))
-			_flash_prompt("Depósito recibido" if deposited else "No se pudo depositar")
-			dialog.queue_free())
-		dialog.canceled.connect(func() -> void:
-			_set_view(View.WORLD)
-			dialog.queue_free())
-		app.presentation_mount.add_child(dialog)
+		_office_action_employee = employee_id
+		_office_action_mode = &"employee"
+		_office_actions.show_employee(_employee_menu_data(employee), _office_projects(), box.balance, economy.get_balance())
 		_set_view(View.PAY_BOX)
-		dialog.popup_centered(Vector2i(330, 160))
 		return
+
+
+func _office_projects() -> Array[Dictionary]:
+	var projects: Array[Dictionary] = []
+	var employee := _office_action_employee
+	for id: StringName in contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE):
+		var data := _content.get_contract(id)
+		var hours := company.estimate_project_hours(employee, id)
+		var eta := "ETA sin definir" if hours < 0.0 else "%.1f h" % hours
+		projects.append({"id": id, "title": data.title, "eta": eta})
+	return projects
+
+
+func _close_office_actions() -> void:
+	var mode := _office_action_mode
+	_office_action_employee = &""
+	_office_action_mode = &""
+	if _view == View.PAY_BOX:
+		if mode == &"computer":
+			_set_view(View.WORLD)
+		else:
+			_set_view(View.WORLD)
+
+
+func _on_office_action(action: StringName, value: Variant) -> void:
+	if _view == View.PAY_BOX and _office_action_mode == &"employee":
+		_advance_office_work()
+		match action:
+			&"deposit":
+				var deposited := company.deposit_pay(_office_action_employee, int(value))
+				if deposited:
+					_run_office_operations()
+				_refresh_employee_actions("Depósito recibido" if deposited else "No se pudo depositar")
+				return
+			&"assign_project":
+				var project := StringName(str(value))
+				var assigned := company.assign(_office_action_employee, project)
+				if assigned:
+					_publish_staff_assignment(_office_action_employee, project)
+				_refresh_employee_actions("Asignación actualizada" if assigned else "No se pudo asignar")
+				return
+			&"assign_duty":
+				var duty := StringName(str(value))
+				var assigned := company.assign_admin_duty(_office_action_employee, duty)
+				if assigned and duty == CompanyState.DUTY_OPERATIONS:
+					_run_office_operations()
+				_refresh_employee_actions("Tarea actualizada" if assigned else "No se pudo asignar")
+				return
+	elif _view == View.PAY_BOX and _office_action_mode == &"computer":
+		match action:
+			&"watch_work":
+				var unit := _active_computer_unit
+				_office_actions.close_dialog()
+				_open_computer(unit, true)
+				return
+			&"vibecode":
+				var unit := _active_computer_unit
+				_office_actions.close_dialog()
+				_open_computer(unit)
+				return
+			&"install_tool":
+				var changed := _office_billing.change_tool(_active_computer_station, int(value))
+				_open_computer_actions(_active_computer_unit)
+				_office_actions.set_feedback("Herramienta instalada" if changed else "No se pudo instalar")
+
+
+func _computer_furniture_unit() -> int:
+	return _active_computer_unit
+
+
+func _refresh_employee_actions(feedback: String) -> void:
+	for employee: Dictionary in company.get_employees():
+		if employee.id == _office_action_employee:
+			var box := company.get_pay_box(_office_action_employee)
+			_office_actions.show_employee(_employee_menu_data(employee), _office_projects(), box.balance, economy.get_balance())
+			_office_actions.set_feedback(feedback)
+			return
+
+
+func _open_computer_actions(unit: int) -> void:
+	if _physical_doors.is_empty():
+		_open_computer(unit)
+		return
+	if not _resolve_computer_station(unit):
+		_flash_prompt("No se encontró una estación para este computador")
+		return
+	_office_action_mode = &"computer"
+	var tool := _office_billing.get_tool_tier(_active_computer_station, CompanyState.BASE_TIER)
+	var wallet := economy.get_balance()
+	var worker := _computer_worker(_active_computer_station)
+	var entries: Array[Dictionary] = []
+	for tier: int in range(1, OfficeBilling.TOOLS.size()):
+		var tool_data: ToolTierData = OfficeBilling.TOOLS[tier]
+		var reason := ""
+		if not progression.has_reached(tool_data.min_stage):
+			reason = "Requiere Enterprise" if tool_data.min_stage == &"enterprise" else "Requiere Startup"
+		elif wallet < tool_data.price_per_5_days:
+			reason = "Faltan %s" % CurrencyFormat.format(tool_data.price_per_5_days - wallet)
+		entries.append({"tier": tier, "name": tool_data.display_name, "price": tool_data.price_per_5_days,
+			"selected": tier == tool, "available": reason.is_empty(), "reason": reason,
+			"renewal_day": _office_billing.get_renewal_day(_active_computer_station)})
+	var computer_name := "Equipo personal" if unit == 0 else "Equipo de oficina"
+	var busy := "%s está trabajando en este equipo" % worker.display_name if not worker.is_empty() else ""
+	_office_actions.show_computer(computer_name, entries, busy, wallet, not worker.is_empty())
+	_set_view(View.PAY_BOX)
+
+
+func _employee_menu_data(employee: Dictionary) -> Dictionary:
+	employee.operations_unlocked = progression.has_reached(CompanyProgression.STAGE_ENTERPRISE)
+	if employee.project_id != &"":
+		employee.project_title = _project_title(employee.project_id)
+		employee.progress = "%d%%" % roundi(_project_progress(employee.project_id) * 100.0)
+	return employee
+
+
+func _resolve_computer_station(unit: int) -> bool:
+	_active_computer_unit = unit
+	if unit == 0:
+		_active_computer_station = &"computer"
+		return true
+	for desk: int in _office_layout.get("desks", {}):
+		if int(_office_layout.desks[desk].get("computer", 0)) == unit:
+			_active_computer_station = _office_station_id(desk)
+			if not _office_ready.has(_active_computer_station):
+				_active_computer_station = StringName("computer_unit_%d" % unit)
+				_office_billing.register_station(_active_computer_station, unit)
+			return true
+	_active_computer_station = StringName("computer_unit_%d" % unit)
+	return _office_billing.register_station(_active_computer_station, unit)
 
 
 func _sync_pay_message(employee: Dictionary) -> void:
@@ -3216,6 +3366,45 @@ func _configure_stage() -> void:
 	_sync_offer_policy_matches()
 
 
+func to_save() -> Dictionary:
+	var data := company.to_save()
+	data["office_billing"] = _office_billing.to_save()
+	data["office_crews"] = _office_crews.to_save()
+	return data
+
+
+func from_save(data: Dictionary) -> bool:
+	var state := data.duplicate()
+	var billing: Variant = state.get("office_billing", {})
+	var crews: Variant = state.get("office_crews", {})
+	var legacy := not state.has("office_billing")
+	if not billing is Dictionary or not crews is Dictionary:
+		return false
+	state.erase("office_billing")
+	state.erase("office_crews")
+	var previous_billing := _office_billing.to_save()
+	var previous_crews := _office_crews.to_save()
+	if not (legacy or _office_billing.from_save(billing)):
+		return false
+	if not _office_crews.from_save(crews if data.has("office_crews") else OfficeCrews.new().to_save()) \
+			or not company.from_save(state):
+		_office_billing.from_save(previous_billing)
+		_office_crews.from_save(previous_crews)
+		return false
+	_legacy_office_stations = state.stations if legacy else {}
+	if legacy:
+		_office_billing.initialize_legacy(int(state.day))
+	return true
+
+
+func _advance_office_work(whole_minutes := false) -> void:
+	if _physical_doors.is_empty():
+		return
+	var hour := session.clock.get_hour_float()
+	var minute := (hour if hour >= GameClock.WAKE_HOUR else hour + 24.0) * 60.0
+	company.advance_work_to(floorf(minute) if whole_minutes else minute)
+
+
 func _on_day_changed(day: int) -> void:
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
@@ -3230,6 +3419,7 @@ func _on_day_changed(day: int) -> void:
 		contracts.add_offer(offer)
 	if not rolled_offers.is_empty():
 		policies.run_day(day, rolled_offers)
+	_run_office_operations()
 	scope_changes.roll_day(day, aserrador_rules.is_aserrador_unlocked(), day)
 	events.advance_day(day)
 	_refresh_clock()
@@ -3238,6 +3428,10 @@ func _on_day_changed(day: int) -> void:
 
 func _on_hour_changed(hour: int) -> void:
 	company.advance_hour(hour)
+	_run_office_operations()
+	if _view == View.COMPUTER and not _watching_employee and not _physical_doors.is_empty() \
+			and not _computer_worker(_active_computer_station).is_empty():
+		_open_computer(_active_computer_unit, true)
 	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
 		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
@@ -3247,6 +3441,17 @@ func _on_hour_changed(hour: int) -> void:
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
 	_sync_deadline_hours(hour)
 	_sync_computer_zone()
+
+
+func _run_office_operations() -> void:
+	if _physical_doors.is_empty():
+		return
+	company.fund_operational_payroll()
+	if session.clock.get_day() > GameClock.FIRST_DAY and not _milestones.has_scene(RunMilestones.SCENE_FIRST_NEGOTIATION):
+		return
+	for decision: Dictionary in policies.run_operations(session.clock.get_day(), SessionContent.INTRO.id):
+		if decision.assigned_to != &"":
+			_publish_staff_assignment(decision.assigned_to, decision.offer_id)
 
 
 ## Feeds the phone the hours left on every contract it shows, so its deadline
@@ -3264,6 +3469,7 @@ func _sync_deadline_hours(hour: int) -> void:
 
 
 func _on_staff_project_finished(project: StringName, employee: StringName) -> void:
+	var balance_before := economy.get_balance()
 	if not contracts.deliver(project, economy):
 		return
 	if _view == View.COMPUTER and _current_project == project:
@@ -3271,42 +3477,76 @@ func _on_staff_project_finished(project: StringName, employee: StringName) -> vo
 		_computer.set_session_active(false, "El equipo ya entregó este proyecto")
 	for entry: Dictionary in company.get_employees():
 		if entry.id == employee:
-			_post_staff_message(StringName("staff_delivered_%s" % project), entry.display_name,
-				"Ya entregué el proyecto. El cliente hizo el pago.")
+			_publish_staff(StringName("staff_delivered_%s" % project), &"delivered", entry, project,
+				{"payment": CurrencyFormat.format(economy.get_balance() - balance_before)})
 			return
 
 
 func _send_staff_update(hour: int) -> void:
 	if not _crews_available():
 		return
-	var employees := company.get_employees()
+	var staff := _active_crews_staff()
+	_show_staff_messages(_office_crews.advance(staff))
 	var active: Array[Dictionary] = []
-	for employee: Dictionary in employees:
-		if employee.role == CompanyState.ROLE_DEVELOPMENT and employee.can_work and hour * 60 < employee.departure_minute:
+	for employee: Dictionary in staff:
+		if employee.role == CompanyState.ROLE_DEVELOPMENT:
 			active.append(employee)
 	if active.is_empty():
 		return
 	var day := session.clock.get_day()
 	var sender: Dictionary = active[posmod(hour + day, active.size())]
-	var message := "¿El botón que dice «actualizar» debería actualizar algo?"
-	if sender.project_id != &"":
-		match contracts.get_status(sender.project_id):
-			ContractsState.STATUS_LATE:
-				message = "El proyecto se pasó del plazo. ¿Revisamos la entrega?"
-			ContractsState.STATUS_ACTIVE:
-				message = "Sigo con el proyecto. Encontré un error que solo sale cuando lo pruebas tú."
-	_post_staff_message(StringName("staff_update_%d_%d" % [day, hour]), sender.display_name, message)
+	var kind: StringName = &"idle"
+	var project: StringName = sender.project_id
+	match contracts.get_status(project) if project != &"" else &"":
+		ContractsState.STATUS_LATE:
+			kind = &"late"
+		ContractsState.STATUS_ACTIVE:
+			kind = &"blocked" if company.get_tool_tier(sender.station_id) <= 0 else &"progress"
+	_publish_staff(StringName("staff_update_%d_%d" % [day, hour]), kind, sender, project)
 
 
-func _post_staff_message(id: StringName, sender: String, message: String) -> void:
-	_phone.add_crews_message(id, sender, message, true, false, false)
+func _active_crews_staff() -> Array[Dictionary]:
+	var staff: Array[Dictionary] = []
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
 	for employee: Dictionary in company.get_employees():
-		if employee.role == CompanyState.ROLE_COORDINATION and employee.can_work \
-				and minute >= 8 * 60 and minute < employee.departure_minute:
+		if employee.can_work and minute >= 8 * 60 and minute < employee.departure_minute:
+			staff.append(employee)
+	return staff
+
+
+func _publish_staff_assignment(employee_id: StringName, project: StringName) -> void:
+	if project == &"":
+		return
+	for employee: Dictionary in _active_crews_staff():
+		if employee.id == employee_id:
+			var id := StringName("staff_start_%s_%s_%d" % [employee_id, project, session.clock.get_day()])
+			_publish_staff(id, &"start", employee, project)
 			return
-	if _crews_available() and _audio.play_cue(&"notification"):
-		app.get_player_vitals().adjust_bar_value(&"stress", 0.012)
+
+
+func _publish_staff(id: StringName, kind: StringName, sender: Dictionary, project: StringName, details: Dictionary = {}) -> void:
+	var staff := _active_crews_staff()
+	if not staff.any(func(entry: Dictionary) -> bool: return entry.id == sender.id):
+		# Work can finish on the exact boundary of the shift.
+		if kind != &"delivered":
+			return
+		staff.append(sender)
+	var context := {"title": "el equipo"}
+	context.merge(details)
+	if project != &"":
+		var data := _content.get_contract(project)
+		if data != null:
+			context.title = data.title
+		context.progress = roundi(100.0 * contracts.get_work_done(project) / maxf(1.0, contracts.get_work_required(project)))
+	_show_staff_messages(_office_crews.publish(id, kind, sender, staff, context))
+
+
+func _show_staff_messages(messages: Array[Dictionary]) -> void:
+	for entry: Dictionary in messages:
+		var notify: bool = entry.notify and _crews_available()
+		_phone.add_staff_crews_message(entry, notify)
+		if notify and _audio.play_cue(&"notification"):
+			app.get_player_vitals().adjust_bar_value(&"stress", 0.012)
 
 
 ## The clock stays at 04:00 until sleep; work goes on, but the protagonist is
@@ -3404,44 +3644,83 @@ func _deadline(id: StringName) -> String:
 	return "Día %d" % contracts.get_deadline_day(id)
 
 
-func _open_computer(unit := 0) -> void:
+func _staff_uses_computer(employee: Dictionary) -> bool:
+	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
+	return employee.role == CompanyState.ROLE_DEVELOPMENT and employee.can_work \
+		and minute >= 8 * 60 and minute < int(employee.departure_minute) \
+		and employee.project_id != &"" and contracts.get_status(employee.project_id) == ContractsState.STATUS_ACTIVE
+
+
+func _computer_worker(station: StringName) -> Dictionary:
+	for employee: Dictionary in company.get_employees():
+		if employee.station_id == station and _staff_uses_computer(employee):
+			return employee
+	return {}
+
+
+func _effective_tool(station: StringName) -> int:
+	return CompanyState.CONTINGENCY_TIER if events.is_ai_outage_active() else company.get_tool_tier(station) if _physical_doors.is_empty() else _office_billing.get_tool_tier(station, CompanyState.BASE_TIER)
+
+
+func _project_title(id: StringName) -> String:
+	var data := _content.get_contract(id)
+	return data.title if data != null else String(id)
+
+
+func _project_progress(id: StringName) -> float:
+	var total := contracts.get_work_required(id)
+	return contracts.get_work_done(id) / total if total > 0.0 else 0.0
+
+
+func _open_computer(unit := 0, watch_only := false) -> void:
+	_active_computer_unit = unit
+	if not _physical_doors.is_empty() and not _resolve_computer_station(unit):
+		_flash_prompt("No se encontró una estación para este computador")
+		return
 	if not _physical_doors.is_empty() and String(_room).begins_with("enterprise_"):
 		var missing := _enterprise_furniture_missing()
 		if not missing.is_empty():
 			_flash_prompt(missing)
 			return
+	var worker := _computer_worker(_active_computer_station) if not _physical_doors.is_empty() else {}
+	if watch_only and worker.is_empty():
+		_flash_prompt("El equipo ya está libre")
+		return
+	_watching_employee = not worker.is_empty()
 	_set_view(View.COMPUTER)
-	_active_computer_station = &"computer"
-	if unit != 0:
-		for desk: int in _office_layout.get("desks", {}):
-			var station := _office_station_id(desk)
-			if _office_layout.desks[desk].get("computer", 0) == unit and _office_ready.has(station):
-				_active_computer_station = station
-				break
-	var tool := CompanyState.CONTINGENCY_TIER if events.is_ai_outage_active() else company.get_tool_tier(_active_computer_station)
+	var tool := _effective_tool(_active_computer_station)
 	_computer.set_tool_level(maxi(tool - 1, 0))
+	if _watching_employee:
+		_vibecoding.finish()
+		_current_project = worker.project_id
+		_computer.set_contract(_current_project, _content.client_name(contracts.get_client_id(_current_project)), _project_title(_current_project), _deadline(_current_project))
+		_refresh_computer()
+		_computer.set_session_active(false, "%s está trabajando · Solo lectura" % worker.display_name)
+		return
 	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	if active.is_empty():
 		_computer.clear_contract()
 		_computer.set_session_active(false, "Acepta una oferta desde el celular")
-		return
-	_current_project = active[0]
-	var data := _content.get_contract(_current_project)
-	_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
-	if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), 1):
-		_sync_computer_zone()
-		_refresh_computer()
-		_computer.set_session_active(true)
-		_help.show_help(&"step_03_contract_laptop")
+	else:
+		_current_project = active[0]
+		var data := _content.get_contract(_current_project)
+		_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
+		if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), 1):
+			_sync_computer_zone()
+			_refresh_computer()
+			_computer.set_session_active(true)
+			_help.show_help(&"step_03_contract_laptop")
 
 
 func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:
 	_refresh_contract(id, contracts.get_status(id))
+	if _view == View.COMPUTER and _watching_employee and _current_project == id:
+		_refresh_computer()
 
 
 func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
 	if hit and not _physical_doors.is_empty():
-		var tier := company.get_tool_tier(_active_computer_station)
+		var tier := _office_billing.get_tool_tier(_active_computer_station, company.get_tool_tier(_active_computer_station))
 		if not events.is_ai_outage_active() and tier > CompanyState.BASE_TIER:
 			contracts.apply_quality_delta(_current_project, 0.08 * float(tier - CompanyState.BASE_TIER))
 	_refresh_computer()
@@ -3478,7 +3757,10 @@ func _on_work_finished(reason: StringName) -> void:
 
 
 func _close_computer() -> void:
+	_watching_employee = false
 	_vibecoding.finish()
+	if is_instance_valid(_office_actions):
+		_office_actions.hide()
 	if _view == View.COMPUTER:
 		_set_view(View.WORLD)
 
@@ -3493,8 +3775,9 @@ func _on_event_started(event_id: StringName) -> void:
 	if _scrolltok and not events.is_service_available(UnexpectedEvents.SERVICE_SCROLLTOK):
 		_set_scrolltok(false)
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
+		var unit := _computer_furniture_unit()
 		_vibecoding.finish()
-		_open_computer()
+		_open_computer(unit)
 
 
 ## A Crews notification stresses the player even with the phone put away; a muted
@@ -3517,8 +3800,9 @@ func _shift_bar(bar_id: StringName, points: float) -> void:
 func _on_event_ended(event_id: StringName) -> void:
 	hud.show_event_ended(event_id)
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
+		var unit := _computer_furniture_unit()
 		_vibecoding.finish()
-		_open_computer()
+		_open_computer(unit)
 
 
 func _on_daily_meetings_generated(_day: int, _meetings: Array) -> void:

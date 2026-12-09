@@ -10,14 +10,14 @@ extends RefCounted
 const WARNING_PREFIX: String = "EmployeeState"
 const ATTRIBUTE_SCALE: float = 100.0
 const ROLE_DEVELOPMENT: StringName = &"development"
-const ROLE_COORDINATION: StringName = &"coordination"
-const ROLE_ACQUISITION: StringName = &"acquisition"
-const ROLES: Array[StringName] = [ROLE_DEVELOPMENT, ROLE_COORDINATION, ROLE_ACQUISITION]
+const ROLE_ADMINISTRATIVE: StringName = &"administrative"
+const ROLES: Array[StringName] = [ROLE_DEVELOPMENT, ROLE_ADMINISTRATIVE]
 
 const SAVE_FIELDS: Dictionary[String, int] = {
 	"name": TYPE_STRING,
 	"level": TYPE_STRING_NAME,
 	"role": TYPE_STRING_NAME,
+	"admin_duty": TYPE_STRING_NAME,
 	"salary": TYPE_INT,
 	"rate": TYPE_FLOAT,
 	"productivity": TYPE_FLOAT,
@@ -51,6 +51,7 @@ const LEGACY_SAVE_FIELDS: Dictionary[String, int] = {
 var display_name: String = ""
 var level: StringName = &"junior"
 var role: StringName = ROLE_DEVELOPMENT
+var admin_duty: StringName = &""
 var salary: int = 0
 var work_units_per_hour: float = 4.0
 var productivity: float = 0.5
@@ -60,6 +61,7 @@ var scrolltok: float = 0.5
 var station_id: StringName = &""
 var project_id: StringName = &""
 var distracted: bool = false
+var distraction_hour: int = -1
 var experience: float = 0.0
 ## Hours of the current workday spent on the assigned project.
 var shift_hours: float = 0.0
@@ -162,6 +164,7 @@ func finish_work_hour(
 		config.rumination_buff_hours > 0
 		and (rumination_buff_hours > 0 or is_equal_approx(get_bar_value(&"rumination"), 1.0))
 	)
+	var previous_shift_hours: float = shift_hours
 	shift_hours += hours
 	if was_distracted:
 		distracted_hours += hours
@@ -174,7 +177,8 @@ func finish_work_hour(
 		experience += config.experience_per_hour * hours
 	adjust_bar_value(&"sleep", config.sleep_per_hour_workday * hours)
 	if buff_active:
-		rumination_buff_hours = maxi(rumination_buff_hours - 1, 0)
+		var completed_hours: int = floori(shift_hours) - floori(previous_shift_hours)
+		rumination_buff_hours = maxi(rumination_buff_hours - completed_hours, 0)
 		if rumination_buff_hours == 0:
 			set_bar_value(&"rumination", 0.0)
 	if not was_distracted and rumination_buff_hours == 0 and is_equal_approx(get_bar_value(&"rumination"), 1.0):
@@ -205,6 +209,7 @@ func get_daily_quality_delta(config: EmployeeVitalsConfig) -> float:
 ## Clears the per-workday counters after the night. Bars and experience stay.
 func start_new_day() -> void:
 	distracted = false
+	distraction_hour = -1
 	shift_hours = 0.0
 	distracted_hours = 0.0
 	rumination_buff_hours = 0
@@ -224,6 +229,7 @@ func to_save() -> Dictionary:
 		"name": display_name,
 		"level": level,
 		"role": role,
+		"admin_duty": admin_duty,
 		"salary": salary,
 		"rate": work_units_per_hour,
 		"productivity": productivity,
@@ -250,15 +256,28 @@ func from_save(data: Dictionary) -> bool:
 	var record: Dictionary = data
 	var legacy: bool = not _has_fields(data, SAVE_FIELDS)
 	if legacy:
-		if not _has_fields(data, LEGACY_SAVE_FIELDS):
-			return _reject("wrong fields")
-		record = data.duplicate()
-		record["role"] = ROLE_DEVELOPMENT
-		record["social"] = 0.5
-		record["experience"] = 0.0
-		record["distracted_hours"] = 0.0
-		record["shift_hours"] = 0.0
-		record["rumination_buff_hours"] = 0
+		if data is Dictionary and data.size() == SAVE_FIELDS.size() - 1:
+			var migrated: Dictionary = data.duplicate()
+			migrated["admin_duty"] = &""
+			if migrated.get("role") == &"coordination":
+				migrated["role"] = ROLE_ADMINISTRATIVE
+				migrated["admin_duty"] = &"crews"
+			elif migrated.get("role") == &"acquisition":
+				migrated["role"] = ROLE_ADMINISTRATIVE
+			if _has_fields(migrated, SAVE_FIELDS):
+				record = migrated
+				legacy = false
+		if legacy:
+			if not _has_fields(data, LEGACY_SAVE_FIELDS):
+				return _reject("wrong fields")
+			record = data.duplicate()
+			record["role"] = ROLE_DEVELOPMENT
+			record["admin_duty"] = &""
+			record["social"] = 0.5
+			record["experience"] = 0.0
+			record["distracted_hours"] = 0.0
+			record["shift_hours"] = 0.0
+			record["rumination_buff_hours"] = 0
 	if record["salary"] < 0 or record["rumination_buff_hours"] < 0:
 		return _reject("salary and buff hours cannot be negative")
 	for field: String in ["rate", "productivity", "social", "discipline", "scrolltok", "experience", "distracted_hours", "shift_hours"]:
@@ -272,6 +291,9 @@ func from_save(data: Dictionary) -> bool:
 		return _reject("unknown level '%s'" % [record["level"]])
 	if not ROLES.has(record["role"]):
 		return _reject("unknown role '%s'" % [record["role"]])
+	if (not [StringName(""), &"crews", &"operations"].has(record["admin_duty"])) \
+			or (record["role"] != ROLE_ADMINISTRATIVE and record["admin_duty"] != &""):
+		return _reject("invalid administrative duty")
 	var restored_vitals: VitalsState = VitalsState.new()
 	var vitals_data: Dictionary = vitals.to_save() if legacy else record["vitals"]
 	if not restored_vitals.from_save(vitals_data):
@@ -279,6 +301,7 @@ func from_save(data: Dictionary) -> bool:
 	display_name = record["name"]
 	level = record["level"]
 	role = record["role"]
+	admin_duty = record["admin_duty"]
 	salary = record["salary"]
 	work_units_per_hour = record["rate"]
 	productivity = record["productivity"]

@@ -30,6 +30,8 @@ var _distracted: bool = false
 func _initialize() -> void:
 	_test_enterprise_candidates_include_policy_roles()
 	_test_policies_take_and_assign_offers()
+	_test_operations_runs_without_crews_admin()
+	_test_operations_runs_on_day_twelve()
 	_test_policy_filters()
 	_test_missing_role_does_not_run()
 	_test_stressed_employee_makes_wrong_decisions()
@@ -91,6 +93,14 @@ func _hire_role(company: CompanyState, role: StringName, level: StringName = &""
 	return &""
 
 
+func _hire_admin_profile(company: CompanyState, duty: StringName) -> StringName:
+	var archetype: String = "coordinador_reuniones" if duty == &"crews" else "experto_parecer_productivo"
+	for candidate in company.get_candidates():
+		if String(candidate["id"]).contains(archetype):
+			return company.hire(candidate["id"])
+	return &""
+
+
 ## Enterprise company with one coordination employee, one acquisition employee
 ## and one junior developer.
 func _policy_company(
@@ -99,8 +109,8 @@ func _policy_company(
 	error_roll: Callable = Callable()
 ) -> Dictionary:
 	var company: CompanyState = _company_at(&"enterprise", 100000, initial_stress, distracted)
-	var coordination: StringName = _hire_role(company, CompanyState.ROLE_COORDINATION)
-	var acquisition: StringName = _hire_role(company, CompanyState.ROLE_ACQUISITION)
+	var coordination: StringName = _hire_admin_profile(company, &"crews")
+	var acquisition: StringName = _hire_admin_profile(company, &"")
 	var developer: StringName = _hire_role(company, CompanyState.ROLE_DEVELOPMENT, &"junior")
 	var policies: EnterprisePolicies = EnterprisePoliciesScript.new(
 		company, _contracts, error_roll if error_roll.is_valid() else _never_error
@@ -143,16 +153,17 @@ func _test_enterprise_candidates_include_policy_roles() -> void:
 	var roles: Array[StringName] = []
 	for candidate in company.get_candidates():
 		roles.append(candidate["role"])
-	_check(roles.has(CompanyState.ROLE_COORDINATION), "Enterprise offers a coordination role")
-	_check(roles.has(CompanyState.ROLE_ACQUISITION), "Enterprise offers an acquisition role")
+	_check(roles.count(CompanyState.ROLE_ADMINISTRATIVE) == 2, "Enterprise offers two administrative profiles")
 	_check(roles.has(CompanyState.ROLE_DEVELOPMENT), "Enterprise still offers a developer")
 
-	var coordination: StringName = _hire_role(company, CompanyState.ROLE_COORDINATION)
-	var acquisition: StringName = _hire_role(company, CompanyState.ROLE_ACQUISITION)
+	var coordination: StringName = _hire_admin_profile(company, &"crews")
+	var acquisition: StringName = _hire_admin_profile(company, &"")
 	_check(coordination != &"", "the coordination employee is hireable")
 	_check(acquisition != &"", "the acquisition employee is hireable")
-	_check(company.get_employee_role(coordination) == CompanyState.ROLE_COORDINATION, "the role is stored")
-	_check(company.get_employee_role(acquisition) == CompanyState.ROLE_ACQUISITION, "the second role is stored")
+	_check(company.get_employee_role(coordination) == CompanyState.ROLE_ADMINISTRATIVE, "the coordinator has the administrative role")
+	_check(company.get_employee_role(acquisition) == CompanyState.ROLE_ADMINISTRATIVE, "the acquisition profile has the administrative role")
+	_check(_employee(company, coordination)["admin_duty"] == &"crews", "coordination responsibility remains distinct")
+	_check(_employee(company, acquisition)["admin_duty"] == &"", "acquisition responsibility remains distinct")
 	var attributes: Dictionary = _employee(company, coordination)["attributes"]
 	_check(attributes.has("social"), "the team view receives the social attribute")
 	_check(company.get_employee_social_skill(coordination) > 0.5, "the coordinator has a high social skill")
@@ -212,9 +223,51 @@ func _test_policy_filters() -> void:
 	_check(policies.matches_policies(valid), "with no reserve the free developer is usable")
 
 
+func _test_operations_runs_without_crews_admin() -> void:
+	var company: CompanyState = _company_at(&"enterprise")
+	var developer: StringName = _hire_role(company, CompanyState.ROLE_DEVELOPMENT, &"junior")
+	var operations: StringName = _hire_admin_profile(company, &"")
+	_check(company.assign_admin_duty(operations, CompanyState.DUTY_OPERATIONS), "admin receives operations duty")
+	company.use_physical_offices()
+	var ready: Dictionary = {}
+	for employee: Dictionary in company.get_employees():
+		ready[employee["station_id"]] = "enterprise_office"
+		company.change_tool(employee["station_id"], 1)
+	company.sync_workstations(ready, true)
+	for employee: Dictionary in company.get_employees():
+		_check(company.deposit_pay(employee["id"], int(employee["salary"])), "employee payroll is funded")
+	company.advance_hour(9)
+	var policies: EnterprisePolicies = EnterprisePoliciesScript.new(company, _contracts, _never_error)
+	_check(_add_offer(GOOD), "operations offer is registered")
+	var decisions: Array[Dictionary] = policies.run_operations(1)
+	_check(decisions.size() == 1 and decisions[0]["accepted"], "operations accepts without crew admin or policies")
+	_check(_employee(company, developer)["project_id"] == GOOD, "operations assigns available developer")
+	_check(policies.run_operations(1).is_empty(), "re-entry does not repeat accepted offers")
+
+
+func _test_operations_runs_on_day_twelve() -> void:
+	var company: CompanyState = _company_at(&"enterprise")
+	_hire_role(company, CompanyState.ROLE_DEVELOPMENT, &"junior")
+	var operations: StringName = _hire_admin_profile(company, &"")
+	company.assign_admin_duty(operations, CompanyState.DUTY_OPERATIONS)
+	company.use_physical_offices()
+	var ready: Dictionary = {}
+	for employee: Dictionary in company.get_employees():
+		ready[employee["station_id"]] = "enterprise_office"
+		company.change_tool(employee["station_id"], 1)
+	company.sync_workstations(ready, true)
+	for employee: Dictionary in company.get_employees():
+		company.deposit_pay(employee["id"], int(employee["salary"]))
+	company.advance_hour(9)
+	var policies: EnterprisePolicies = EnterprisePoliciesScript.new(company, _contracts, _never_error)
+	_check(_add_offer(GOOD), "day 12 offer is registered")
+	var decisions: Array[Dictionary] = policies.run_operations(12)
+	_check(decisions.size() == 1 and decisions[0]["accepted"], "operations accepts on day 12")
+
+
 func _test_missing_role_does_not_run() -> void:
 	var company: CompanyState = _company_at(&"enterprise")
-	var coordination: StringName = _hire_role(company, CompanyState.ROLE_COORDINATION)
+	var coordination: StringName = _hire_admin_profile(company, &"crews")
 	var developer: StringName = _hire_role(company, CompanyState.ROLE_DEVELOPMENT, &"junior")
 	var policies: EnterprisePolicies = EnterprisePoliciesScript.new(company, _contracts, _never_error)
 	_check(policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true), "min profit is enabled")
@@ -224,7 +277,7 @@ func _test_missing_role_does_not_run() -> void:
 	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_OFFER, "the offer stays open")
 
 	company.advance_day(2)
-	var acquisition: StringName = _hire_role(company, CompanyState.ROLE_ACQUISITION)
+	var acquisition: StringName = _hire_admin_profile(company, &"")
 	_check(acquisition != &"", "the acquisition employee arrives on day 2")
 	_check(not policies.run_day(2).is_empty(), "with both roles the policy runs")
 	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_ACTIVE, "the offer is accepted")

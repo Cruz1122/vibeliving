@@ -131,13 +131,14 @@ func _refresh_actions() -> void:
 		_hire_lock.visible = pending == &"" and not can_hire
 		_hire.tooltip_text = "" if can_hire else "Todas las estaciones están ocupadas."
 		return
-	_assign.disabled = pending != &""
+	var administrative: bool = _entry.get("role", &"") == &"administrative"
+	_assign.disabled = pending != &"" or administrative
 	_fire.disabled = pending != &""
 	_assign.text = "Enviando…" if pending == &"assign" else ("Espera" if pending != &"" else ("Cerrar lista" if _picker_open else "Asignar"))
 	_fire.text = "Enviando…" if pending == &"fire" else ("Espera" if pending != &"" else "Despedir")
 	_confirm_text.text = "¿Despedir a %s? Su estación queda libre." % _entry.get("name", Style.DASH)
 	_confirm_box.visible = _confirming
-	_assign.get_parent().visible = not _confirming
+	_assign.get_parent().visible = not _confirming and not administrative
 	_picker.visible = _picker_open and not _confirming
 	if _picker.visible:
 		_fill_picker()

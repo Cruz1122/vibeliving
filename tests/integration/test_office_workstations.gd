@@ -41,7 +41,8 @@ func _run() -> void:
 	for target: WorldInteractable in door._targets:
 		assert(target.get_prompt_text() == door.OPEN_PROMPT and target.prompt_price == 0)
 	assert(enterprise_door._targets[0].prompt_price == enterprise_fee)
-	assert(flow.economy.get_balance() == balance - 5000)
+	assert(flow.economy.get_balance() == balance - 5000,
+		"Startup access balance expected %d, got %d" % [balance - 5000, flow.economy.get_balance()])
 	flow._open_office(&"startup")
 	assert(flow.economy.get_balance() == balance - 5000)
 	_check_capacity(flow, &"startup_f0_front", 10)
@@ -82,21 +83,25 @@ func _run() -> void:
 	var salary: int = employee.salary
 	var wallet: int = flow.economy.get_balance()
 	flow._open_pay_box(employee.id)
-	var pay_dialog := app.presentation_mount.find_children("*", "ConfirmationDialog", false, false).back() as ConfirmationDialog
-	assert(flow._view == flow.View.PAY_BOX and pay_dialog != null)
-	var amount := pay_dialog.find_children("*", "SpinBox", true, false).front() as SpinBox
+	var actions: Control = flow._office_actions
+	assert(flow._view == flow.View.PAY_BOX and actions.visible)
+	var amount := _office_control(actions, "SpinBox") as SpinBox
 	amount.value = salary * 2 + 1
-	pay_dialog.confirmed.emit()
+	_office_button(actions, "Depositar").pressed.emit()
 	assert(flow.economy.get_balance() == wallet - salary * 2 - 1)
 	assert(flow.company.get_pay_box(employee.id).balance == salary + 1)
 	var funded: Dictionary = flow.company.to_save()
 	assert(flow.company.from_save(funded))
 	var project: StringName = flow.contracts.get_ids_with_status(ContractsState.STATUS_OFFER)[0]
 	assert(flow.contracts.accept(project, 1))
-	assert(flow.company.assign(employee.id, project))
-	assert(flow.company.change_tool(desk_id, 2))
+	_office_button(actions, "Asignar").pressed.emit()
+	assert(flow.company.get_employees()[0].project_id == project)
 	flow._open_computer(laptop)
 	assert(flow._active_computer_station == desk_id)
+	assert(actions.visible, "Opening a computer interaction opens the workstation modal")
+	var tier_two: Button = _office_button(actions, "OpenVibe")
+	tier_two.pressed.emit()
+	assert(flow.company.get_tool_tier(desk_id) == 2, "Installing a tool enables workstation production")
 	flow._close_computer()
 	flow.contracts.add_work(project, flow.contracts.get_remaining_work(project) - 0.01)
 	var before_delivery: int = flow.economy.get_balance()
@@ -212,12 +217,29 @@ func _check_staff_notifications(flow: Node) -> void:
 		return entry.role == CompanyState.ROLE_COORDINATION)
 	var admin: StringName = flow.company.hire(candidates[0].id)
 	assert(flow.company.assign_workstation(admin, station))
+	assert(flow.company.assign_admin_duty(admin, &""))
 	var salary: int = flow.company.get_employees()[0].salary
 	assert(flow.company.deposit_pay(admin, salary))
+	var wallet: int = flow.economy.get_balance()
+	assert(flow.economy.charge_obligation(wallet + 1, &"office_modal_negative_balance_test"))
+	flow._open_pay_box(admin)
+	assert(flow.economy.get_balance() == -1 and flow._view == flow.View.PAY_BOX and flow._office_actions.visible,
+		"A negative wallet balance does not block opening an employee pay box")
+	flow._office_actions.close_dialog()
+	assert(flow.economy.credit(wallet + 1, &"office_modal_negative_balance_recovery"))
+	flow._open_pay_box(admin)
+	assert(flow._view == flow.View.PAY_BOX and flow._office_actions.visible)
+	_office_button(flow._office_actions, "Asignar a Crews").pressed.emit()
+	assert(flow.company.get_employees()[0].admin_duty == &"crews")
 	stress = vitals.get_bar_value(&"stress")
 	flow._post_staff_message(&"test_with_admin", "Equipo", "Otra prueba")
 	assert(audio.get_play_count(&"notification") == before + 1)
 	assert(is_equal_approx(vitals.get_bar_value(&"stress"), stress))
+	var crews_before: Array[Dictionary] = flow._phone.get_crews_messages()
+	assert(not crews_before.is_empty())
+	assert(flow.company.from_save(flow.company.to_save()))
+	flow._sync_office_team()
+	assert(flow._phone.get_crews_messages().size() == crews_before.size(), "Reload does not duplicate Crews messages")
 
 
 func _place(flow: Node, product: StringName, origin: Vector3) -> int:
@@ -226,6 +248,18 @@ func _place(flow: Node, product: StringName, origin: Vector3) -> int:
 	flow._confirm_furniture(unit, Transform3D(Basis.IDENTITY, origin))
 	assert(flow._placed_furniture.has(unit))
 	return unit
+
+
+func _office_control(office_actions: Node, type: String) -> Control:
+	return office_actions.find_children("*", type, true, false).front() as Control
+
+
+func _office_button(office_actions: Node, text: String) -> Button:
+	for button: Button in office_actions.find_children("*", "Button", true, false):
+		if button.text.contains(text):
+			return button
+	assert(false, "Office action button not found: %s" % text)
+	return null
 
 
 func _check_capacity(flow: Node, room: StringName, expected: int) -> void:
