@@ -139,6 +139,7 @@ func _check_scene_rules(street: Node3D) -> void:
 		_assert(spawn.global_basis.is_equal_approx(Basis.IDENTITY), "Spawn faces -Z with no tilt")
 	_assert(street.find_children("*", "Camera3D").is_empty(), "the world adds no Camera3D; the player owns the camera")
 	_assert(street.find_children("*", "WorldEnvironment").size() == 1, "the street has exactly one WorldEnvironment")
+	_check_crosswalk_above_lane(street)
 	for node in street.find_children("*", "StaticBody3D"):
 		var material = node.get(&"material")
 		if material is Material:
@@ -146,6 +147,19 @@ func _check_scene_rules(street: Node3D) -> void:
 				(material as Material).resource_path.begins_with(MATERIALS_DIR),
 				"%s uses a kit material from %s" % [street.get_path_to(node), MATERIALS_DIR]
 			)
+
+
+## Crosswalk3 crosses Lane5 at z = 0. Their top faces used to share y = 0.035
+## and z-fight; the crosswalk now sits 1 mm higher.
+func _check_crosswalk_above_lane(street: Node3D) -> void:
+	var crosswalk := street.get_node_or_null(^"Ground/Crosswalk3") as Node3D
+	var lane := street.get_node_or_null(^"Ground/Lane5") as Node3D
+	_assert(crosswalk != null and lane != null, "the crossing and its lane exist")
+	if crosswalk == null or lane == null:
+		return
+	_assert(crosswalk.global_position.y > lane.global_position.y + 0.0005,
+		"the crosswalk sits above the lane marking (%.4f vs %.4f)"
+		% [crosswalk.global_position.y, lane.global_position.y])
 
 
 func _check_targets(street: Node3D) -> Dictionary:

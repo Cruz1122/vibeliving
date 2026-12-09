@@ -92,8 +92,9 @@ const CIGAR_LENGTH := 0.12
 ## The lips of R3's head in the head bone's space (the bone sits at the jaw).
 const CIGAR_MOUTH_Y := 0.05
 const CIGAR_MOUTH_Z := 0.105
-## Walls, roof rise and eave overhang of the houses (_house).
+## Walls, foundation, roof rise and eave overhang of the houses (_house).
 const HOUSE_WALL := 2.6
+const HOUSE_PLINTH := 0.35
 const HOUSE_RISE := 1.3
 const HOUSE_EAVE := 0.35
 ## Height of the saw pit scaffold: «tres con veinte».
@@ -418,14 +419,18 @@ func _rock(at: Vector3, size: Vector3) -> MeshInstance3D:
 ## rafters, no tiles yet.
 func _house(at: Vector3, width: float, depth: float, porch: float, night: bool, built: bool = true) -> void:
 	var front := depth * 0.5
-	_box(Vector3(width, 0.35, depth), at + Vector3(0, 0.175, 0), Color(0.62, 0.42, 0.3))
+	_box(Vector3(width, HOUSE_PLINTH, depth), at + Vector3(0, HOUSE_PLINTH * 0.5, 0), Color(0.62, 0.42, 0.3))
+	# The wall sits on the foundation instead of overlapping it: flush side faces
+	# at the same x/z used to z-fight along the bottom 0.35 m.
+	var wall_height := HOUSE_WALL - HOUSE_PLINTH
+	var wall_y := HOUSE_PLINTH + wall_height * 0.5
 	if built:
-		_box(Vector3(width, HOUSE_WALL, depth), at + Vector3(0, HOUSE_WALL * 0.5, 0), WHITEWASH)
+		_box(Vector3(width, wall_height, depth), at + Vector3(0, wall_y, 0), WHITEWASH)
 	else:
 		for x: float in [-width * 0.5, 0.0, width * 0.5]:
 			for z: float in [-front, front]:
-				_box(Vector3(0.14, HOUSE_WALL, 0.14), at + Vector3(x, HOUSE_WALL * 0.5, z), WOOD)
-		_box(Vector3(width * 0.5, HOUSE_WALL, 0.16), at + Vector3(-width * 0.25, HOUSE_WALL * 0.5, -front), WHITEWASH)
+				_box(Vector3(0.14, wall_height, 0.14), at + Vector3(x, wall_y, z), WOOD)
+		_box(Vector3(width * 0.5, wall_height, 0.16), at + Vector3(-width * 0.25, wall_y, -front), WHITEWASH)
 		_box(Vector3(width + 0.14, 0.12, 0.14), at + Vector3(0, HOUSE_WALL - 0.06, front), WOOD)
 		_box(Vector3(width + 0.14, 0.12, 0.14), at + Vector3(0, HOUSE_WALL - 0.06, -front), WOOD)
 	var window := Color(1.0, 0.78, 0.45) if night else Color(0.18, 0.13, 0.1)
@@ -877,7 +882,8 @@ func _build_sopetran() -> void:
 		var at := Vector3(4.4 + (i % 5) * 2.3, 0, 1.3 - int(i / 5) * 2.2 + (i % 2) * 0.3)
 		oxen.append(_ox(at, 85.0 + (i % 3) * 8.0, [Color(0.92, 0.9, 0.84), Color(0.55, 0.38, 0.26), Color(0.82, 0.78, 0.7)][i % 3]))
 	_d["oxen"] = oxen
-	_d["simon"] = _cast("tale_newcomer", Vector3(1.6, 0.02, 2.2), 15.0, &"crossed")
+	# 1 mm above the dirt path (top at 0.02): the soles used to lie on its plane.
+	_d["simon"] = _cast("tale_newcomer", Vector3(1.6, 0.021, 2.2), 15.0, &"crossed")
 
 
 ## Dusk by the Nus: the Indian alone on a rock of the near bank, head down, the
