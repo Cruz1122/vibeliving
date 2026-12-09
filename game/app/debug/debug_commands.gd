@@ -123,7 +123,7 @@ func _register_commands() -> void:
 	)
 	reg.register(
 		"visit", "visit [now] [casa|startup|enterprise]",
-		"Cita al cliente a las 09:00: en casa si eres freelancer, en la oficina si ya la tienes. 'now' lo trae ya.",
+		"Cita al cliente para las 09:00. Sale antes y camina desde la calle para llegar a esa hora. Hace falta mesa y una silla por persona.",
 		_cmd_visit, PackedStringArray(["cliente"]), "tiempo",
 		_complete_visit,
 	)

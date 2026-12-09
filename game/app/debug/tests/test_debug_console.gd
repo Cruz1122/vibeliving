@@ -209,15 +209,40 @@ func _test_live_console_and_commands() -> void:
 	var r_visit := console.execute("visit")
 	_check(bool(r_visit["ok"]), "visit schedules a physical client: %s" % r_visit["output"])
 	_check(String(r_visit["output"]).contains("oficina de Startup"), "startup visit is at the office")
-	_check(flow._world.get_node_or_null("ClientVisitor") == null, "the client waits until 09:00")
+	_check(flow._world.get_node_or_null("ClientVisitor") == null, "the client waits until the visit morning")
 	_check(bool(console.execute("day")["ok"]), "sleep reaches the visit morning")
-	var r_nine := console.execute("time 9")
-	_check(bool(r_nine["ok"]), "time 9 reaches the visit: %s" % r_nine["output"])
 	var visitor := flow._world.get_node_or_null("ClientVisitor") as Node3D
 	var office := flow._world.get_node_or_null("StartupOffice") as Node3D
-	_check(visitor != null and office != null, "the client is in the office at 09:00")
+	while visitor == null and flow.session.clock.get_hour_float() < 8.99:
+		var step := minf(0.2, (8.99 - flow.session.clock.get_hour_float()) * GameClock.REAL_SECONDS_PER_GAME_HOUR)
+		if step <= 0.0:
+			break
+		flow.session.clock.advance(step)
+		flow._advance_client_visit()
+		visitor = flow._world.get_node_or_null("ClientVisitor") as Node3D
+	_check(visitor != null and office != null, "the client sets out in time to arrive at 09:00")
 	if visitor != null and office != null:
-		_check(visitor.global_position.distance_to(office.global_position) < 8.0, "the client stands at Startup")
+		_check(not bool(visitor.call(&"has_reached")), "the client is still walking when they appear")
+		_check(is_equal_approx(float(visitor.call(&"get_speed")), 1.25), "the client walks at normal speed")
+		var left := float(visitor.call(&"remaining_distance"))
+		var due := (9.0 - float(flow.session.clock.get_hour_float())) * GameClock.REAL_SECONDS_PER_GAME_HOUR * 1.25
+		_check(absf(left - due) < 1.5, "the sidewalk left is exactly the walk until 09:00")
+		var started := visitor.global_position
+		visitor.call(&"advance", 0.2)
+		_check(visitor.global_position.distance_to(started) < 0.4, "a step does not teleport the client")
+		var reached := bool(visitor.call(&"has_reached"))
+		var steps := int(ceili(left / 1.25 / 0.2)) + 40
+		for _step: int in steps:
+			if reached:
+				break
+			var before := visitor.global_position
+			visitor.call(&"advance", 0.2)
+			reached = bool(visitor.call(&"has_reached"))
+			if not reached:
+				_check(visitor.global_position.distance_to(before) < 0.4, "the client keeps walking instead of jumping")
+		_check(reached, "the client reaches the door by walking")
+		_check(visitor.global_position.distance_to(office.global_position) < started.distance_to(office.global_position), "the walk ends closer to Startup")
+		_check(String(flow._visit_setup()["line"]).contains("dejar aquí"), "without a table and chairs the client complains")
 
 	app.queue_free()
 	await process_frame

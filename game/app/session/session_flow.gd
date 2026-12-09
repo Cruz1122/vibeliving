@@ -48,6 +48,7 @@ const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scroll
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
+const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
 const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
@@ -534,6 +535,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_player):
 		_player.set_run_fov_active(running)
 	_sync_sun_glare(delta)
+	_advance_client_visit()
 	if physical_displays and _view == View.PHONE and (_scrolltok or _scrolltok_focus > 0.0):
 		var duration := SCROLLTOK_FOCUS_SECONDS if _scrolltok else SCROLLTOK_RELEASE_SECONDS
 		_scrolltok_focus = move_toward(_scrolltok_focus, 1.0 if _scrolltok else 0.0, delta / duration)
@@ -2018,26 +2020,52 @@ func prepare_client_visit(immediate: bool, requested_place: StringName) -> Dicti
 	var where := ClientVisits.place_label(place)
 	if immediate:
 		_client_visits.schedule(session.clock.get_day(), project_id, profile, place)
-		if not _client_visits.spawn(_world):
-			return {"ok": false, "output": "No se pudo colocar al cliente en %s." % where}
+		if not _client_visits.spawn(_world, false):
+			return {"ok": false, "output": "No se pudo sacar al cliente a la calle."}
+		_listen_for_client()
 		_stand_near_client()
-		return {"ok": true, "output": "%s ya está en %s. Acércate y reúnete." % [profile.display_name, where]}
+		return {"ok": true, "output": "%s salió a caminar hacia %s. Hace falta una mesa y una silla para cada uno." % [profile.display_name, where]}
 	var visit_day := session.clock.get_day()
 	var hour := int(session.clock.get_hour())
 	if hour >= ClientVisits.ARRIVE_HOUR or hour < GameClock.WAKE_HOUR:
 		visit_day += 1
 	_client_visits.schedule(visit_day, project_id, profile, place)
 	if visit_day == session.clock.get_day():
-		return {"ok": true, "output": "%s llega hoy a las 09:00 a %s. No te duermas antes." % [profile.display_name, where]}
-	return {"ok": true, "output": "%s llega mañana a las 09:00 a %s. Duerme y espéralo ahí." % [profile.display_name, where]}
+		return {"ok": true, "output": "%s llega hoy a las 09:00 y ya va caminando hacia %s. Hace falta una mesa y una silla para cada uno." % [profile.display_name, where]}
+	return {"ok": true, "output": "%s llega mañana a las 09:00. Sale antes y camina hasta %s. Hace falta una mesa y una silla para cada uno." % [profile.display_name, where]}
 
 
-func _advance_client_visit(hour: int) -> void:
-	var change := String(_client_visits.on_hour(_world, session.clock.get_day(), hour))
-	if change == "arrived":
-		_flash_prompt("%s llegó a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
+func _advance_client_visit() -> void:
+	var clock := session.clock
+	var change := String(_client_visits.tick(
+		_world, clock.get_day(), clock.get_hour_float(), clock.time_scale
+	))
+	if change == "walking":
+		_listen_for_client()
+		_flash_prompt("%s va camino a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
 	elif change == "left":
 		_flash_prompt("%s se fue. La reunión venció a las 13:00." % _client_visits.display_name)
+
+
+func _listen_for_client() -> void:
+	var visitor := _world.get_node_or_null(^"ClientVisitor")
+	if visitor == null or not visitor.has_signal(&"reached_door"):
+		return
+	var arrived := Signal(visitor, &"reached_door")
+	if not arrived.is_connected(_on_client_reached_door):
+		arrived.connect(_on_client_reached_door)
+	visitor.call(&"announce_if_arrived")
+
+
+func _on_client_reached_door() -> void:
+	var setup: Dictionary = _visit_setup()
+	if bool(setup["ready"]):
+		_flash_prompt("%s llegó a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
+		return
+	var line := String(setup["line"])
+	_flash_prompt(line)
+	if is_instance_valid(_audio):
+		_audio.speak(_client_visits.display_name, line)
 
 
 func _stand_near_client() -> void:
@@ -2050,11 +2078,40 @@ func _stand_near_client() -> void:
 	_player.velocity = Vector3.ZERO
 
 
+func _visit_setup() -> Dictionary:
+	var feminine: bool = String(_client_visits.look.get("sex", "")) == "female"
+	return MeetingFurniture.assess(
+		_world, _placed_furniture, _inventory, _client_visits.place, 2, feminine
+	)
+
+
+func _visit_body(target: Node) -> Node:
+	var node := target
+	while node != null:
+		if node.has_method(&"has_reached"):
+			return node
+		node = node.get_parent()
+	return null
+
+
 func _open_client_visit(target: Node) -> void:
 	if _view != View.WORLD or target == null:
 		return
+	var body := _visit_body(target)
+	if body != null and not bool(body.call(&"has_reached")):
+		_flash_prompt("Todavía voy para allá.")
+		return
 	var project_id := StringName(target.get_meta(&"contract_id", &""))
+	if project_id == &"" and body != null:
+		project_id = StringName(body.get_meta(&"contract_id", &""))
 	if project_id == &"":
+		return
+	var setup: Dictionary = _visit_setup()
+	if not bool(setup["ready"]):
+		var line := String(setup["line"])
+		_flash_prompt(line)
+		if is_instance_valid(_audio):
+			_audio.speak(_client_visits.display_name, line)
 		return
 	for meeting: DailyMeetings.DailyMeeting in daily_meetings.get_pending_meetings():
 		if meeting.get_project_id() == project_id and _daily_meeting_is_open(meeting):
@@ -3300,6 +3357,7 @@ func _on_day_changed(day: int) -> void:
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
 	_client_visits.on_day(day)
+	_advance_client_visit()
 	daily_meetings.expire_before(day)
 	if is_instance_valid(_world) and _world.has_method(&"restock_d2"):
 		_world.restock_d2(day)
@@ -3322,7 +3380,7 @@ func _on_hour_changed(hour: int) -> void:
 	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
 		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
-	_advance_client_visit(hour)
+	_advance_client_visit()
 	consumables.advance_game_hours(1.0)
 	events.advance_hour(hour)
 	var late := not contracts.get_ids_with_status(ContractsState.STATUS_LATE).is_empty()
