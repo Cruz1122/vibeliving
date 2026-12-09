@@ -44,6 +44,7 @@ signal reaction_requested(meeting_id: StringName, line_index: int, hit: bool)
 enum Phase { IDLE, INTRO, SPEAK, TYPING, FEEDBACK, SUMMARY }
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const StripScene = preload("res://game/presentation/sawing/sawing_strip.tscn")
 const CONTEXTS: Array[StringName] = [&"project_meeting", &"daily"]
 const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
@@ -73,10 +74,10 @@ const REACTION_CAPTIONS: Dictionary[StringName, String] = {
 	&"question": "(Te miran esperando una explicación)",
 	&"indifferent": "(Sigue como si nada)",
 }
-## Text sizes. At 1280x720 (the layout at 2/3) the smallest is 18.7 px.
-## # PROVISIONAL (R5: minimum text size)
-const FONT_SMALL := 28
-const FONT_SENTENCE := 36
+## Text sizes of the design guide (#178): SUBTITLE for speaker and sentence
+## (BODY would be 16 px at 1280x720, under the 18 px minimum of the tests).
+const FONT_SMALL := UiTokens.SUBTITLE
+const FONT_SENTENCE := UiTokens.SUBTITLE
 ## Height of the thin time bar under the subtitle, in px at 1080p. # PROVISIONAL (R5)
 const TIME_BAR_HEIGHT := 10
 ## Typed letters and the completed word in the subtitle: dark green (5:1 on white),
@@ -110,12 +111,16 @@ const STRIP_REACTION_SHARE := 0.9
 ## The log still shows hits (split) and misses (red blade, crack), without motion.
 @export var reduce_motion: bool = false
 
+var _player_can_leave: bool = true
 var _phase: Phase = Phase.IDLE
 var _phase_time: float = 0.0
 var _meeting_id: StringName = &""
 var _context: StringName = &"project_meeting"
 var _lines: Array[Dictionary] = []     # {speaker, text, word, target, letters, display, blurt}
 var _seconds_per_phrase: float = 0.0   # set by start_meeting (R2 via R1)
+var _time_bonus: float = 0.0
+## Added to the phrase clock the moment a letter is right.
+const HIT_TIME_BONUS := 0.5
 var _index: int = 0
 var _typed: int = 0
 var _hits: int = 0
@@ -211,6 +216,10 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 
 
 ## Stops the running meeting: meeting_cancelled(id, &"system"). No effect when idle.
+func set_player_can_leave(enabled: bool) -> void:
+	_player_can_leave = enabled
+
+
 func cancel_meeting() -> void:
 	_cancel(&"system")
 
@@ -247,6 +256,7 @@ func type_letter(letter: String) -> void:
 		_resolve(false)
 		return
 	_typed += 1
+	_time_bonus += HIT_TIME_BONUS
 	_saw_side = -_saw_side
 	_strip.play_stroke(_saw_side)
 	if _typed >= target.length():
@@ -331,7 +341,7 @@ func get_word_seconds() -> float:
 ## Seconds left on the current phrase's clock (the full time until typing starts).
 func get_time_left() -> float:
 	if _phase == Phase.TYPING:
-		return maxf(_seconds_per_phrase - _phase_time, 0.0)
+		return maxf(_seconds_per_phrase + _time_bonus - _phase_time, 0.0)
 	return get_word_seconds()
 
 
@@ -410,7 +420,7 @@ func _phase_duration() -> float:
 		Phase.SPEAK:
 			return speak_seconds
 		Phase.TYPING:
-			return get_word_seconds()
+			return get_word_seconds() + _time_bonus
 		Phase.FEEDBACK:
 			return feedback_seconds
 		Phase.SUMMARY:
@@ -481,6 +491,8 @@ func _cancel(reason: StringName) -> void:
 func _set_phase(phase: Phase) -> void:
 	_phase = phase
 	_phase_time = 0.0
+	if phase == Phase.TYPING:
+		_time_bonus = 0.0
 	if is_node_ready():
 		_refresh_ui()
 
@@ -492,7 +504,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_cancel(&"player")   # PROVISIONAL (R5: can the player leave?)
+		if _player_can_leave:
+			_cancel(&"player")
 		return
 	var key := event as InputEventKey
 	if key == null or key.unicode <= 32:
@@ -533,14 +546,14 @@ func _build() -> void:
 	dialogue.anchor_left = 0.04
 	dialogue.anchor_right = 0.62
 	dialogue.alignment = BoxContainer.ALIGNMENT_END
-	dialogue.add_theme_constant_override(&"separation", 10)
+	dialogue.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	add_child(dialogue)
 	_ui["dialogue"] = dialogue
 
 	_ui["speech"] = _bubble("SpeechBubble", Palette.PANEL, Palette.PANEL_BORDER, dialogue)
 	var speech: PanelContainer = _ui["speech"]
 	var speech_box := VBoxContainer.new()
-	speech_box.add_theme_constant_override(&"separation", 2)
+	speech_box.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	speech.add_child(speech_box)
 	_ui["speaker"] = _text_label(FONT_SMALL, Palette.TEXT_MUTED, true)
 	speech_box.add_child(_ui["speaker"])
@@ -572,8 +585,8 @@ func _build() -> void:
 	timer.max_value = 1.0
 	timer.step = 0.0
 	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	timer.add_theme_stylebox_override(&"background", _round_box(Palette.BACKGROUND, 1, Palette.PANEL_BORDER, TIME_BAR_HEIGHT / 2))
-	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.ACCENT, 1, Palette.ACCENT, TIME_BAR_HEIGHT / 2))
+	timer.add_theme_stylebox_override(&"background", _round_box(Palette.BACKGROUND, UiTokens.BORDER_THIN, Palette.PANEL_BORDER, UiTokens.RADIUS_L))
+	timer.add_theme_stylebox_override(&"fill", _round_box(Palette.ACCENT, UiTokens.BORDER_THIN, Palette.ACCENT, UiTokens.RADIUS_L))
 	slot.add_child(timer)
 	_ui["timer"] = timer
 
@@ -597,8 +610,8 @@ func _layout_overlays() -> void:
 	var panel: Control = _ui["dialogue"]
 	panel.anchor_top = top
 	panel.anchor_bottom = top
-	panel.offset_bottom = -26
-	panel.offset_top = -26
+	panel.offset_bottom = -UiTokens.SPACE_5
+	panel.offset_top = -UiTokens.SPACE_5
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var banner: Label = _ui["banner"]
 	banner.anchor_top = top
@@ -818,7 +831,7 @@ func _bubble(node_name: String, bg: Color, border: Color, parent: Node = null) -
 	var bubble := PanelContainer.new()
 	bubble.name = node_name
 	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := _round_box(bg, 2, border, 26, 14, 22)
+	var style := _round_box(bg, UiTokens.BORDER, border, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_5)
 	bubble.add_theme_stylebox_override(&"panel", style)
 	(parent if parent else self).add_child(bubble)
 	return bubble

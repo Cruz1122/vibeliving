@@ -1,5 +1,10 @@
 extends Control
-## Pause menu: Reanudar, Opciones and Salir over a dimmed screen. It does not pause
+## Pause menu, concept B (7/12): Continuar, Opciones, Controles, Título and Salir as
+## the segments of one glass band (menu_ring.gd, weapon-wheel style) over the blurred
+## game; the middle names the pointed entry. The concept's Guardar is
+## left out on purpose: the game only saves when sleeping (no manual save, see
+## tests/integration/test_day_lock_flow.gd). Título asks to go back to the title,
+## Salir to close the game; both lose the current day. It does not pause
 ## the tree itself (R1 does); it runs with PROCESS_MODE_ALWAYS so it keeps working
 ## while the game is paused. Options are embedded and their intents are forwarded.
 ## Public API: game/presentation/menus/README.md.
@@ -9,6 +14,10 @@ signal resume_requested()
 ## The player wants to quit to the title screen. The menu shows QUIT_WARNING next to
 ## the button all the time, so the player has read it before this is emitted.
 signal quit_requested()
+## The player wants to go back to the title screen (loses the current day).
+signal title_requested()
+## The player wants to restore the last saved game from the pause menu.
+signal load_game_requested()
 ## Forwarded from the embedded options screen.
 signal volume_change_requested(channel: StringName, value: float)
 ## Forwarded from the embedded options screen.
@@ -21,14 +30,28 @@ signal subtitles_change_requested(enabled: bool)
 signal ui_scale_change_requested(scale: float)
 ## Forwarded from the embedded options screen.
 signal reduce_motion_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
+signal invert_y_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
+signal fullscreen_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
+signal vsync_change_requested(enabled: bool)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
+## Key hints along the bottom (concept B): keyboard and PlayStation pad.
+const HINTS: Array = [
+	[["Ratón"], "Apuntar"], [["Enter"], "Elegir"], [["Esc"], "Cerrar"],
+	[["Options"], "Cerrar (mando)"],
+]
 
 ## UIX-007: the game only saves when the protagonist sleeps. # PROVISIONAL (R5: copy)
 const QUIT_WARNING := "El juego guarda al dormir. Si sales ahora, pierdes el progreso del día actual."
 
 var _motion_off: bool = false
+var _came_from_controls: bool = false
 var _open_tween: Tween
+var _can_load_game: bool = false
 
 @onready var _main: Control = $Center
 @onready var _dim: ColorRect = $Dim
@@ -38,12 +61,18 @@ var _open_tween: Tween
 @onready var _resume: Button = %ResumeButton
 @onready var _options_button: Button = %OptionsButton
 @onready var _quit: Button = %QuitButton
+@onready var _title_button: Button = %TitleButton
+@onready var _load_game_button: Button = %LoadGameButton
+@onready var _ring: Container = %Ring
 @onready var _quit_warning: Label = %QuitWarning
 
 
 func _ready() -> void:
 	_resume.pressed.connect(func() -> void: resume_requested.emit())
 	_options_button.pressed.connect(show_options)
+	_title_button.pressed.connect(func() -> void: title_requested.emit())
+	_load_game_button.pressed.connect(_request_load_game)
+	_sync_load_game_visibility()
 	_quit.pressed.connect(func() -> void: quit_requested.emit())
 	_quit.focus_entered.connect(_highlight_quit_warning.bind(true))
 	_quit.focus_exited.connect(_highlight_quit_warning.bind(false))
@@ -56,10 +85,29 @@ func _ready() -> void:
 	_options.subtitles_change_requested.connect(subtitles_change_requested.emit)
 	_options.ui_scale_change_requested.connect(ui_scale_change_requested.emit)
 	_options.reduce_motion_change_requested.connect(reduce_motion_change_requested.emit)
+	_options.invert_y_change_requested.connect(invert_y_change_requested.emit)
+	_options.fullscreen_change_requested.connect(fullscreen_change_requested.emit)
+	_options.vsync_change_requested.connect(vsync_change_requested.emit)
 	visibility_changed.connect(_on_visibility_changed)
+	_add_key_hints()
 	show_main()
 	if visible:
 		_play_entrance()
+
+
+func _add_key_hints() -> void:
+	var row := HBoxContainer.new()
+	row.name = "KeyHints"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override(&"separation", 40)
+	for hint: Array in HINTS:
+		row.add_child(KeyCap.hint(hint[0], hint[1], 22))
+	add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	row.offset_left = 60
+	row.offset_top = -80
+	row.offset_bottom = -40
+	_main.visibility_changed.connect(func() -> void: row.visible = _main.visible)
 
 
 ## Shows the main pause buttons (also called when the options screen goes back).
@@ -68,14 +116,61 @@ func show_main() -> void:
 	_options.hide()
 	_main.show()
 	if is_visible_in_tree():
-		var target: Button = _options_button if from_options else _resume
-		target.grab_focus.call_deferred()
+		var target: Button = _resume
+		if from_options:
+			target = _options_button
+		_focus_if_shown.call_deferred(target)
+
+
+## Shows or hides the load action based on whether a saved run can be restored.
+func set_can_load_game(enabled: bool) -> void:
+	_can_load_game = enabled
+	if is_node_ready():
+		_sync_load_game_visibility()
+
+
+func _sync_load_game_visibility() -> void:
+	_load_game_button.visible = _can_load_game
+	var buttons: Array[Button] = _ring.get_buttons()
+	if buttons.is_empty():
+		return
+	var first: Button = buttons.front()
+	var last: Button = buttons.back()
+	if _can_load_game:
+		last.focus_neighbor_bottom = last.get_path_to(_load_game_button)
+		last.focus_next = last.get_path_to(_load_game_button)
+		_load_game_button.focus_neighbor_top = _load_game_button.get_path_to(last)
+		_load_game_button.focus_previous = _load_game_button.get_path_to(last)
+		_load_game_button.focus_next = _load_game_button.get_path_to(first)
+		first.focus_previous = first.get_path_to(_load_game_button)
+	else:
+		last.focus_neighbor_bottom = last.get_path_to(first)
+		last.focus_next = last.get_path_to(first)
+		first.focus_neighbor_top = first.get_path_to(last)
+		first.focus_previous = first.get_path_to(last)
+		if _load_game_button.has_focus():
+			_focus_if_shown.call_deferred(_resume)
+
+
+func _request_load_game() -> void:
+	if _can_load_game:
+		load_game_requested.emit()
 
 
 ## Opens the embedded options screen.
 func show_options() -> void:
+	_came_from_controls = false
+	_options.back_closes_page = false
 	_main.hide()
 	_options.show()
+
+
+## Opens the options straight on the controls page (remapping).
+func show_controls() -> void:
+	show_options()
+	_came_from_controls = true
+	_options.open_page(&"controls")
+	_options.back_closes_page = true
 
 
 ## True while the options screen is open.
@@ -108,14 +203,30 @@ func set_ui_scale(factor: float) -> void:
 	_options.set_ui_scale(factor)
 
 
+## Forwarded to the options screen (no intent emitted).
+func set_invert_y(enabled: bool) -> void:
+	_options.set_invert_y(enabled)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_fullscreen(enabled: bool) -> void:
+	_options.set_fullscreen(enabled)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_vsync(enabled: bool) -> void:
+	_options.set_vsync(enabled)
+
+
 ## Shows the toggle state in the options (no intent emitted) and turns the pause
 ## animations off or on (entrance, header wave, button juice).
 func set_reduce_motion(enabled: bool) -> void:
 	_options.set_reduce_motion(enabled)
 	_motion_off = enabled
 	_header.reduce_motion = enabled
-	for button in [_resume, _options_button, _quit]:
+	for button in [_resume, _options_button, _title_button, _load_game_button, _quit]:
 		button.reduce_motion = enabled
+	_ring.reduce_motion = enabled
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -128,6 +239,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if wants_back:
 		get_viewport().set_input_as_handled()
 		resume_requested.emit()
+
+
+## Deferred focus: the host may hide the menu (or free it) in the same frame it was
+## shown or added, e.g. R1 mounts it and hides it at once on the title. Grabbing focus
+## then would steal it from the visible title (its first Enter did nothing).
+func _focus_if_shown(target: Control) -> void:
+	if is_instance_valid(target) and target.is_visible_in_tree():
+		target.grab_focus()
 
 
 ## The warning is always on screen (muted); selecting Salir brightens it.

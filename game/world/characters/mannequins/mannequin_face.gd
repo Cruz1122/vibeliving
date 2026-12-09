@@ -1,0 +1,569 @@
+extends RefCounted
+## Face pieces for the playtest mannequin. The mesh has a nose and no features,
+## so brows, eyes, mouth and extras are ribbons and discs pushed onto the
+## forehead. Mouths are flat strokes: a tube reads as beads.
+##
+## Pieces sit in the body's current space. They are not parented to a bone, so a
+## posed head (CelularSentado) does not carry them yet.
+
+const INK := Color(0.122, 0.098, 0.165)
+const BLUSH := Color(0.93, 0.45, 0.52)
+const TONGUE := Color(0.86, 0.38, 0.48)
+const TOOTH := Color(0.95, 0.93, 0.88)
+const SWEAT := Color(0.62, 0.82, 0.95)
+const VEIN := Color(0.55, 0.28, 0.62)
+const SPARK := Color(1.0, 0.96, 0.75)
+const CLOUD := Color(0.93, 0.94, 0.96)
+const TEAR := Color(0.45, 0.68, 0.90)
+const HEART := Color(0.86, 0.18, 0.35)
+
+const EYE_X := 0.068
+const EYE_Y := 0.0155
+const BROW_Y := 0.0515
+const MOUTH_Y := -0.0625
+const MALE_CROWN := 0.2077
+## The callers lift every feature 1.0-1.6 cm off the value of _front(); that
+## margin was meant for the old forward-most vertex search. On the exact head
+## surface it is far too much (the mouth stood out of the face), so _front()
+## hands back the surface minus this, leaving each feature 2-8 mm off the skin.
+const SURFACE_INSET := 0.008
+
+## Head surface of the body being measured, for the ray tests in _front().
+static var _surface: TriangleMesh
+
+const BROWS: Array[String] = ["neutral", "arriba", "enojadas", "tristes", "uniceja", "sospecha"]
+const EYES: Array[String] = ["punto", "grandes", "felices", "cansados", "bizcos", "corazones", "mareados", "llorando", "de_reojo"]
+const MOUTHS: Array[String] = ["sonrisa", "comercial", "oh", "triste", "nervios", "lengua", "conejo", "meh", "grito"]
+const EXTRAS: Array[String] = ["rubor", "sudor_frio", "venita", "brillo", "ojeras", "nube"]
+
+## Each emotion is only a choice of pieces. Extras are optional.
+const EMOTIONS := {
+	"feliz": {"brows": "neutral", "eyes": "felices", "mouth": "sonrisa", "extras": []},
+	"enamorado": {"brows": "neutral", "eyes": "corazones", "mouth": "sonrisa", "extras": ["rubor", "brillo"]},
+	"sorprendido": {"brows": "arriba", "eyes": "grandes", "mouth": "oh", "extras": []},
+	"estresado": {"brows": "sospecha", "eyes": "cansados", "mouth": "nervios", "extras": ["sudor_frio"]},
+	"furioso": {"brows": "enojadas", "eyes": "punto", "mouth": "grito", "extras": ["venita"]},
+		"cansado": {"brows": "tristes", "eyes": "cansados", "mouth": "meh", "extras": []},
+	"pensativo": {"brows": "sospecha", "eyes": "de_reojo", "mouth": "meh", "extras": []},
+	"triste": {"brows": "tristes", "eyes": "llorando", "mouth": "triste", "extras": []},
+		"mareado": {"brows": "neutral", "eyes": "mareados", "mouth": "oh", "extras": ["nube"]},
+	"asustado": {"brows": "arriba", "eyes": "grandes", "mouth": "grito", "extras": ["sudor_frio"]},
+}
+
+static var _paints: Dictionary = {}
+
+
+static func emotion_ids() -> PackedStringArray:
+	var ids := PackedStringArray()
+	for id: String in EMOTIONS:
+		ids.append(id)
+	return ids
+
+
+static func emotion(id: String) -> Dictionary:
+	if not EMOTIONS.has(id):
+		return {}
+	var source: Dictionary = EMOTIONS[id]
+	var extras := PackedStringArray()
+	for extra: String in source["extras"]:
+		extras.append(extra)
+	return {
+		"brows": String(source["brows"]),
+		"eyes": String(source["eyes"]),
+		"mouth": String(source["mouth"]),
+		"extras": extras,
+	}
+
+
+## Draws `parts` (brows, eyes, mouth, extras) on `body`. Replaces a previous Face.
+static func apply(body: Node3D, parts: Dictionary, local_space := false) -> Node3D:
+	var old := body.get_node_or_null(^"Face")
+	if old != null:
+		body.remove_child(old)
+		old.free()
+	var measure := _measure(body, local_space)
+	if measure.is_empty():
+		return null
+	var mount := Node3D.new()
+	mount.name = "Face"
+	body.add_child(mount)
+	var brows := String(parts.get("brows", "neutral"))
+	var eyes := String(parts.get("eyes", "punto"))
+	var mouth := String(parts.get("mouth", "meh"))
+	if not BROWS.has(brows):
+		brows = "neutral"
+	if not EYES.has(eyes):
+		eyes = "punto"
+	if not MOUTHS.has(mouth):
+		mouth = "meh"
+	_brows(mount, measure, brows)
+	_name_pieces(mount, "FaceBrow")
+	_eyes(mount, measure, eyes)
+	_name_pieces(mount, "FaceEye")
+	_mouth(mount, measure, mouth)
+	_name_pieces(mount, "FaceMouth")
+	var extras: Variant = parts.get("extras", PackedStringArray())
+	if extras is PackedStringArray:
+		for extra: String in extras:
+			_extra(mount, measure, extra)
+	elif extras is Array:
+		for extra: Variant in extras:
+			_extra(mount, measure, String(extra))
+	_name_pieces(mount, "FaceExtra")
+	mount.set_meta(&"face", {"brows": brows, "eyes": eyes, "mouth": mouth})
+	return mount
+
+
+## Names the still-anonymous meshes under [param mount] "<prefix><n>", so the
+## features can be found by name (cinematic checks look for "Face*").
+static func _name_pieces(mount: Node3D, prefix: String) -> void:
+	var index := 0
+	for mesh: MeshInstance3D in mount.find_children("*", "MeshInstance3D", true, false):
+		if String(mesh.name).begins_with("@"):
+			mesh.name = "%s%d" % [prefix, index]
+			index += 1
+
+
+static func _measure(body: Node3D, local_space: bool) -> Dictionary:
+	var pts: Array[Vector3] = []
+	var origin := body.global_transform.affine_inverse() if local_space else Transform3D.IDENTITY
+	for mesh in _meshes(body):
+		var arrays: Array = mesh.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for vertex in vertices:
+			pts.append(origin * mesh.global_transform * vertex)
+	if pts.is_empty():
+		return {}
+	var crown := 0.0
+	for point in pts:
+		crown = maxf(crown, point.y)
+	var neck_y := crown - 0.34
+	var head: Array[Vector3] = []
+	for point in pts:
+		if point.y > neck_y:
+			head.append(point)
+	var nose := Vector3.ZERO
+	var found := false
+	for point in head:
+		if absf(point.x) < 0.05 and point.y < crown - 0.08 and point.y > neck_y + 0.08 and (not found or point.z > nose.z):
+			nose = point
+			found = true
+	if not found:
+		return {}
+	var faces := PackedVector3Array()
+	for mesh in _meshes(body):
+		var xf := origin * mesh.global_transform
+		for vertex in mesh.mesh.get_faces():
+			var point := xf * vertex
+			faces.append(point)
+	_surface = TriangleMesh.new()
+	if not _surface.create_from_faces(faces):
+		_surface = null
+	return {
+		"head": head,
+		"nose": nose,
+		"scale": (crown - nose.y) / MALE_CROWN,
+	}
+
+
+static func _brows(mount: Node3D, measure: Dictionary, kind: String) -> void:
+	var head: Array[Vector3] = measure["head"]
+	var nose: Vector3 = measure["nose"]
+	var scale: float = measure["scale"]
+	var y := nose.y + BROW_Y * scale
+	if kind == "uniceja":
+		_stroke_x(mount, head, y - 0.004 * scale, nose.x, 0.070 * scale, 0.0, 0.005 * scale, INK)
+		return
+	var lift := 0.0
+	var roll := 0.0
+	match kind:
+		"arriba":
+			lift = 0.032 * scale
+		"enojadas":
+			lift = -0.002 * scale
+			roll = 0.62
+		"tristes":
+			lift = 0.004 * scale
+			roll = -0.58
+	var sides: Array[float] = [-1.0, 1.0]
+	for side in sides:
+		var side_lift := lift
+		var side_roll := roll
+		if kind == "sospecha":
+			# +X is the character's left: that brow sits high and flat.
+			# The other only tips. A steep roll crosses the pupil.
+			side_lift = 0.022 * scale if side > 0.0 else 0.010 * scale
+			side_roll = 0.0 if side > 0.0 else 0.22
+		var x := nose.x + side * EYE_X * scale
+		var by := y + side_lift
+		var brow := MeshInstance3D.new()
+		var bar := BoxMesh.new()
+		bar.size = Vector3(0.038, 0.007, 0.006) * scale
+		brow.mesh = bar
+		brow.position = Vector3(x, by, _front(head, x, by) + 0.012 * scale)
+		brow.rotation.z = side_roll * side
+		_add(mount, brow, INK)
+
+
+static func _eyes(mount: Node3D, measure: Dictionary, kind: String) -> void:
+	var head: Array[Vector3] = measure["head"]
+	var nose: Vector3 = measure["nose"]
+	var scale: float = measure["scale"]
+	var y := nose.y + EYE_Y * scale
+	var sides: Array[float] = [-1.0, 1.0]
+	for side in sides:
+		var x := nose.x + side * EYE_X * scale
+		if kind == "bizcos":
+			x -= side * 0.040 * scale
+		elif kind == "de_reojo":
+			# Shift the pair together. A large shift parks one eye on the ear.
+			x += 0.018 * scale
+		if kind == "felices":
+			_arc(mount, head, x, y + 0.002 * scale, 0.016 * scale, 0.007 * scale, true, 0.0026 * scale, INK)
+		elif kind == "corazones":
+			_heart(mount, head, Vector3(x, y, 0.0), 0.020 * scale)
+		elif kind == "mareados":
+			_spiral(mount, head, x, y, scale)
+		else:
+			var radius := 0.011 * scale
+			var flat := 1.0
+			if kind == "grandes":
+				radius = 0.022 * scale
+			if kind == "cansados":
+				# A single heavy lid. A flat dot under it stacks into a scribble.
+				var outer := x + side * 0.016 * scale
+				var inner := x - side * 0.014 * scale
+				_lid(mount, head, inner, y + 0.004 * scale, outer, y - 0.002 * scale, 0.004 * scale)
+			else:
+				_dot(mount, head, x, y, radius, flat, INK)
+				if kind == "llorando":
+					_disc(mount, head, x + side * 0.004 * scale, y - 0.022 * scale, 0.004 * scale, 0.009 * scale, TEAR)
+
+
+static func _mouth(mount: Node3D, measure: Dictionary, kind: String) -> void:
+	var head: Array[Vector3] = measure["head"]
+	var nose: Vector3 = measure["nose"]
+	var scale: float = measure["scale"]
+	var base_y := nose.y + MOUTH_Y * scale
+	if kind == "oh" or kind == "grito":
+		var rx := 0.012 * scale if kind == "oh" else 0.014 * scale
+		var ry := 0.014 * scale if kind == "oh" else 0.030 * scale
+		_disc(mount, head, nose.x, base_y - 0.004 * scale, rx, ry, INK)
+		return
+	if kind == "lengua":
+		_disc(mount, head, nose.x, base_y - 0.002 * scale, 0.016 * scale, 0.008 * scale, INK)
+		_disc(mount, head, nose.x, base_y - 0.016 * scale, 0.008 * scale, 0.012 * scale, TONGUE)
+		return
+	if kind == "conejo":
+		_smile(mount, head, nose, base_y, 0.006 * scale, 0.020 * scale, scale, INK)
+		_tooth(mount, head, nose.x - 0.005 * scale, base_y - 0.012 * scale, scale)
+		_tooth(mount, head, nose.x + 0.005 * scale, base_y - 0.012 * scale, scale)
+		return
+	var depth := 0.0
+	var half := 0.026 * scale
+	var wave := 0.0
+	var tilt := 0.0
+	match kind:
+		"sonrisa":
+			depth = 0.016 * scale
+			half = 0.034 * scale
+		"comercial":
+			depth = 0.010 * scale
+			half = 0.046 * scale
+		"triste":
+			depth = -0.014 * scale
+			half = 0.030 * scale
+		"nervios":
+			half = 0.030 * scale
+			wave = 0.005 * scale
+		"meh":
+			half = 0.024 * scale
+			tilt = 0.008 * scale
+	_smile(mount, head, nose, base_y, depth, half, scale, INK, wave, tilt)
+	if kind == "comercial":
+		_smile(mount, head, nose, base_y - 0.007 * scale, 0.004 * scale, 0.028 * scale, scale, TOOTH)
+
+
+static func _extra(mount: Node3D, measure: Dictionary, kind: String) -> void:
+	if not EXTRAS.has(kind):
+		return
+	var head: Array[Vector3] = measure["head"]
+	var nose: Vector3 = measure["nose"]
+	var scale: float = measure["scale"]
+	var eye_y := nose.y + EYE_Y * scale
+	match kind:
+		"rubor":
+			for side: float in [-1.0, 1.0]:
+				var x := nose.x + side * EYE_X * 1.55 * scale
+				_disc(mount, head, x, eye_y - 0.018 * scale, 0.016 * scale, 0.010 * scale, BLUSH)
+		"sudor_frio":
+			_disc(mount, head, nose.x + 0.10 * scale, nose.y + BROW_Y * scale + 0.01 * scale, 0.005 * scale, 0.011 * scale, SWEAT)
+		"venita":
+			_vein(mount, head, nose, scale)
+		"brillo":
+			_spark(mount, head, nose.x + EYE_X * scale + 0.028 * scale, eye_y + 0.018 * scale, scale)
+		"ojeras":
+			for side: float in [-1.0, 1.0]:
+				var x := nose.x + side * EYE_X * scale
+				_lid(mount, head, x - 0.011 * scale, eye_y - 0.028 * scale, x + 0.011 * scale, eye_y - 0.032 * scale, 0.0032 * scale)
+		"nube":
+			_cloud(mount, head, nose.x - 0.11 * scale, eye_y + 0.055 * scale, scale)
+
+
+static func _smile(mount: Node3D, head: Array[Vector3], nose: Vector3, base_y: float, depth: float, half: float, scale: float, color: Color, wave: float = 0.0, tilt: float = 0.0) -> void:
+	var samples := PackedVector3Array()
+	var count := 28
+	for i in count:
+		var u := 2.0 * float(i) / float(count - 1) - 1.0
+		var x := nose.x + u * half
+		# Positive depth drops the middle (smile). Negative lifts it (frown).
+		var y := base_y - depth * (1.0 - u * u) + wave * sin(u * PI * 4.0) + tilt * u
+		samples.append(Vector3(x, y, _front(head, x, y) + 0.014 * scale))
+	var stroke := MeshInstance3D.new()
+	stroke.mesh = _ribbon(samples, 0.0052 * scale)
+	_add(mount, stroke, color)
+
+
+static func _stroke_x(mount: Node3D, head: Array[Vector3], y: float, origin_x: float, half: float, roll: float, width: float, color: Color) -> void:
+	var samples := PackedVector3Array()
+	var count := 18
+	for i in count:
+		var u := 2.0 * float(i) / float(count - 1) - 1.0
+		var x := origin_x + u * half
+		var py := y + roll * u * half
+		samples.append(Vector3(x, py, _front(head, x, py) + 0.012))
+	var stroke := MeshInstance3D.new()
+	stroke.mesh = _ribbon(samples, width)
+	_add(mount, stroke, color)
+
+
+static func _lid(mount: Node3D, head: Array[Vector3], x0: float, y0: float, x1: float, y1: float, width: float) -> void:
+	var samples := PackedVector3Array()
+	for i in 8:
+		var u := float(i) / 7.0
+		var x := lerpf(x0, x1, u)
+		var y := lerpf(y0, y1, u)
+		samples.append(Vector3(x, y, _front(head, x, y) + 0.012))
+	var stroke := MeshInstance3D.new()
+	stroke.mesh = _ribbon(samples, width)
+	_add(mount, stroke, INK)
+
+
+static func _arc(mount: Node3D, head: Array[Vector3], x: float, y: float, half: float, depth: float, drop_center: bool, width: float, color: Color) -> void:
+	var samples := PackedVector3Array()
+	for i in 14:
+		var u := 2.0 * float(i) / 13.0 - 1.0
+		var px := x + u * half
+		var sign := 1.0 if drop_center else -1.0
+		var py := y - sign * depth * (1.0 - u * u)
+		samples.append(Vector3(px, py, _front(head, px, py) + 0.012))
+	var stroke := MeshInstance3D.new()
+	stroke.mesh = _ribbon(samples, width)
+	_add(mount, stroke, color)
+
+
+static func _dot(mount: Node3D, head: Array[Vector3], x: float, y: float, radius: float, flat: float, color: Color) -> void:
+	var eye := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = radius
+	ball.height = radius * 2.0
+	ball.radial_segments = 24
+	ball.rings = 16
+	eye.mesh = ball
+	eye.scale = Vector3(1.0, flat, 0.45)
+	eye.position = Vector3(x, y, _front(head, x, y) + 0.010)
+	_add(mount, eye, color)
+
+
+static func _disc(mount: Node3D, head: Array[Vector3], x: float, y: float, rx: float, ry: float, color: Color) -> void:
+	var z := _front(head, x, y) + 0.014
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = _ellipse(head, Vector3(x, y, z), rx, ry)
+	_add(mount, mesh, color)
+
+
+static func _heart(mount: Node3D, head: Array[Vector3], center: Vector3, size: float) -> void:
+	var rim := PackedVector3Array()
+	var steps := 22
+	for i in steps:
+		var t := TAU * float(i) / float(steps)
+		var s := sin(t)
+		var hx := size * s * s * s
+		var hy := size * (0.85 * cos(t) - 0.35 * cos(2.0 * t) - 0.15 * cos(3.0 * t) - 0.08 * cos(4.0 * t))
+		var x := center.x + hx
+		var y := center.y + hy
+		rim.append(Vector3(x, y, _front(head, x, y) + 0.014))
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = _fan(rim)
+	_add(mount, mesh, HEART)
+
+
+static func _spiral(mount: Node3D, head: Array[Vector3], x: float, y: float, scale: float) -> void:
+	var samples := PackedVector3Array()
+	var steps := 16
+	for i in steps:
+		var u := float(i) / float(steps - 1)
+		var a := u * TAU * 1.7
+		var r := (0.003 + 0.012 * u) * scale
+		var px := x + cos(a) * r
+		var py := y + sin(a) * r
+		samples.append(Vector3(px, py, _front(head, px, py) + 0.012))
+	var stroke := MeshInstance3D.new()
+	stroke.mesh = _ribbon(samples, 0.0024 * scale)
+	_add(mount, stroke, INK)
+
+
+static func _tooth(mount: Node3D, head: Array[Vector3], x: float, y: float, scale: float) -> void:
+	var tooth := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.008, 0.012, 0.004) * scale
+	tooth.mesh = box
+	tooth.position = Vector3(x, y, _front(head, x, y) + 0.012 * scale)
+	_add(mount, tooth, TOOTH)
+
+
+static func _vein(mount: Node3D, head: Array[Vector3], nose: Vector3, scale: float) -> void:
+	var origin := Vector3(nose.x - 0.03 * scale, nose.y + (BROW_Y + 0.02) * scale, 0.0)
+	var local: Array[Vector3] = [
+		Vector3(0.0, 0.0, 0.0),
+		Vector3(0.012, -0.008, 0.0),
+		Vector3(0.002, -0.016, 0.0),
+		Vector3(0.014, -0.024, 0.0),
+	]
+	var samples := PackedVector3Array()
+	for offset in local:
+		var x := origin.x + offset.x * scale
+		var y := origin.y + offset.y * scale
+		samples.append(Vector3(x, y, _front(head, x, y) + 0.012 * scale))
+	var stroke := MeshInstance3D.new()
+	stroke.mesh = _ribbon(samples, 0.003 * scale)
+	_add(mount, stroke, VEIN)
+
+
+static func _spark(mount: Node3D, head: Array[Vector3], x: float, y: float, scale: float) -> void:
+	var z := _front(head, x, y) + 0.016 * scale
+	var arms: Array[Vector3] = [Vector3(0.014, 0, 0), Vector3(0, 0.016, 0), Vector3(0.008, 0.008, 0), Vector3(-0.008, 0.008, 0)]
+	for arm in arms:
+		var samples := PackedVector3Array()
+		samples.append(Vector3(x - arm.x * scale, y - arm.y * scale, z))
+		samples.append(Vector3(x + arm.x * scale, y + arm.y * scale, z))
+		var stroke := MeshInstance3D.new()
+		stroke.mesh = _ribbon(samples, 0.0022 * scale)
+		_add(mount, stroke, SPARK)
+
+
+static func _cloud(mount: Node3D, head: Array[Vector3], x: float, y: float, scale: float) -> void:
+	var puffs: Array[Vector2] = [Vector2(0, 0), Vector2(-0.016, -0.006), Vector2(0.018, -0.004), Vector2(0.002, 0.012)]
+	for puff in puffs:
+		_disc(mount, head, x + puff.x * scale, y + puff.y * scale, 0.018 * scale, 0.013 * scale, CLOUD)
+
+
+static func _ribbon(samples: PackedVector3Array, half_w: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var left: PackedVector3Array = []
+	var right: PackedVector3Array = []
+	for i in samples.size():
+		var prev: Vector3 = samples[maxi(i - 1, 0)]
+		var next: Vector3 = samples[mini(i + 1, samples.size() - 1)]
+		var tangent := next - prev
+		if tangent.length_squared() < 0.0000001:
+			tangent = Vector3.RIGHT
+		tangent = tangent.normalized()
+		var side := tangent.cross(Vector3.FORWARD).normalized()
+		if side.length_squared() < 0.5:
+			side = Vector3.UP
+		left.append(samples[i] + side * half_w)
+		right.append(samples[i] - side * half_w)
+	if samples.size() < 2:
+		return st.commit()
+	for i in samples.size() - 1:
+		st.add_vertex(left[i])
+		st.add_vertex(right[i])
+		st.add_vertex(right[i + 1])
+		st.add_vertex(left[i])
+		st.add_vertex(right[i + 1])
+		st.add_vertex(left[i + 1])
+	return st.commit()
+
+
+static func _ellipse(head: Array[Vector3], center: Vector3, rx: float, ry: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := 24
+	var rim := PackedVector3Array()
+	for i in steps:
+		var a := TAU * float(i) / float(steps)
+		var x := center.x + cos(a) * rx
+		var y := center.y + sin(a) * ry
+		rim.append(Vector3(x, y, _front(head, x, y) + 0.014))
+	var mid := Vector3(center.x, center.y, _front(head, center.x, center.y) + 0.016)
+	for i in steps:
+		var j := (i + 1) % steps
+		st.add_vertex(mid)
+		st.add_vertex(rim[i])
+		st.add_vertex(rim[j])
+	return st.commit()
+
+
+static func _fan(rim: PackedVector3Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if rim.is_empty():
+		return st.commit()
+	var mid := Vector3.ZERO
+	for point in rim:
+		mid += point
+	mid /= float(rim.size())
+	mid.z += 0.002
+	for i in rim.size():
+		var j := (i + 1) % rim.size()
+		st.add_vertex(mid)
+		st.add_vertex(rim[i])
+		st.add_vertex(rim[j])
+	return st.commit()
+
+
+static func _add(mount: Node3D, mesh: MeshInstance3D, color: Color) -> void:
+	mesh.material_override = _paint(color)
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mount.add_child(mesh)
+
+
+static func _paint(color: Color) -> StandardMaterial3D:
+	var key := color.to_html(false)
+	if _paints.has(key):
+		return _paints[key] as StandardMaterial3D
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_paints[key] = material
+	return material
+
+
+static func _front(head: Array[Vector3], x: float, y: float) -> float:
+	if _surface != null:
+		var hit := _surface.intersect_ray(Vector3(x, y, 1.0), Vector3.FORWARD)
+		if not hit.is_empty():
+			return (hit["position"] as Vector3).z - SURFACE_INSET
+	var best := -999.0
+	var width := 0.05
+	for _attempt in 3:
+		for point in head:
+			if absf(point.x - x) <= width and absf(point.y - y) <= width:
+				best = maxf(best, point.z)
+		if best > -100.0:
+			return best
+		width += 0.04
+	return 0.12
+
+
+static func _meshes(root_node: Node) -> Array[MeshInstance3D]:
+	var meshes: Array[MeshInstance3D] = []
+	if root_node is MeshInstance3D and (root_node as MeshInstance3D).mesh != null:
+		meshes.append(root_node as MeshInstance3D)
+	for node in root_node.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.mesh != null and String(mesh.name) != "Face":
+			meshes.append(mesh)
+	return meshes

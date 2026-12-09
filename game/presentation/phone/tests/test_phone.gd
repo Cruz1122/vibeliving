@@ -5,7 +5,7 @@ extends SceneTree
 const PHONE_PATH := "res://game/presentation/phone/phone.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/phone/phone_playground.tscn"
 const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
-const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify"]
+const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify", &"linterna"]
 
 var _failures: int = 0
 
@@ -14,6 +14,7 @@ func _initialize() -> void:
 	await _test_shell()
 	await _test_navigation()
 	await _test_state()
+	await _test_banner_signal()
 	await _test_playground()
 	if _failures == 0:
 		print("test_phone: all checks passed")
@@ -50,6 +51,17 @@ func _test_navigation() -> void:
 		await process_frame
 		_check(phone.get_current_app() == &"" and home.visible and content.get_child_count() == 1, "back from %s returns home and frees it" % app_id)
 	_check(closes[0] == 0, "navigating apps never emits close")
+
+	var flash: Array[bool] = []
+	phone.flashlight_change_requested.connect(func(on: bool) -> void: flash.append(on))
+	phone.open_app(&"linterna")
+	var light_app: Node = phone._app_node
+	light_app.emit_signal(&"flashlight_change_requested", true)
+	_check(phone.is_flashlight_on() and flash == [true], "the Linterna app forwards its toggle")
+	phone.set_flashlight_state(false)
+	_check(not phone.is_flashlight_on() and not light_app.is_on(), "the session can mirror the light state back")
+	phone.go_back()
+	await process_frame
 
 	phone.open_app(&"stopify")
 	phone.get_node("%HomeButton").pressed.emit()
@@ -137,6 +149,31 @@ func _test_state() -> void:
 	phone.get_node("%Content").get_child(1).emit_signal("message_opened", &"m2")
 	_check(opened == [&"m2"], "app message_opened is forwarded as crews_message_opened")
 	app_with_signal.free()
+	phone.free()
+
+
+func _test_banner_signal() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	var banners: Array[StringName] = []
+	phone.notification_banner_shown.connect(func(app_id: StringName) -> void: banners.append(app_id))
+	phone.add_crews_message(&"m1", "Cliente", "Hola")
+	_check(phone.is_banner_shown() and banners == [&"crews"], "a shown Crews banner emits notification_banner_shown")
+	phone.add_crews_message(&"m2", "Cliente", "Otra", false)
+	_check(banners.size() == 1, "a read message shows no banner and emits nothing")
+	phone.set_muted(true)
+	phone.add_crews_message(&"m3", "Cliente", "Silencio")
+	_check(banners.size() == 1, "a muted phone shows no banner and emits nothing")
+	phone.set_muted(false)
+	var posted: Array[StringName] = []
+	phone.notification_posted.connect(func(app_id: StringName) -> void: posted.append(app_id))
+	phone.hide()
+	phone.add_crews_message(&"m4", "Cliente", "Guardado")
+	_check(posted == [&"crews"] and banners.size() == 1, "a put-away phone posts the notification without a banner")
+	phone.show()
+	phone.set_muted(true)
+	phone.add_crews_message(&"m5", "Cliente", "Silencio")
+	_check(posted.size() == 1, "a muted phone posts nothing")
 	phone.free()
 
 

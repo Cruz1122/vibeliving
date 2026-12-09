@@ -5,12 +5,16 @@ extends Control
 ## Contract: docs/contracts/presentation_computer.md (status: proposed).
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
+const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
+const TimingBar = preload("res://game/presentation/computer/scripts/timing_bar.gd")
+const RuminationLiquid = preload("res://game/presentation/computer/scripts/rumination_liquid.gd")
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
 const GradientPanel = preload("res://game/presentation/computer/scripts/gradient_panel.gd")
 const ToolIcon = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 
 ## The player pressed Enter with the indicator at [param indicator_position] (0.0 left
-## end, 1.0 right end). At most one per crossing.
+## end, 1.0 right end). Every press counts: there is no limit per crossing.
 signal attempt_requested(indicator_position: float)
 ## The player wants to leave the station (E, Escape or the button).
 signal computer_close_requested()
@@ -52,15 +56,31 @@ const RESULT_COLORS: Dictionary[StringName, Color] = {
 @export var zone_resize_seconds: float = 0.25
 ## Accessibility: no fades, no screen tint and no sliding bars. The indicator still
 ## moves because it is the game, and every result keeps its frame, text and mark.
-@export var reduce_motion: bool = false
+@export var reduce_motion: bool = false:
+	set(value):
+		reduce_motion = value
+		# A live toggle from Options must calm a decoy already on the bar.
+		if is_node_ready():
+			_apply_decoy()
+			_bar.elucubration_motion = not value
+			_progress_liquid.motion = not value
 
 var _tool_level: int = 0
 var _progress: float = 0.0
+## The progress bar drawn as the HUD rumination bar while the buff lasts.
+var _progress_liquid: ColorRect = RuminationLiquid.new()
+var _progress_look: float = 0.0
+var _progress_look_tween: Tween
 ## Negative while no quality was received.
 var _quality: float = -1.0
 var _zone_width: float = 0.0
 ## Until R2 sends one. # PROVISIONAL (R5: zone position)
 var _zone_center: float = 0.5
+## Psychosis decoy received from R2; 0 width while there is none.
+var _decoy_width: float = 0.0
+var _decoy_center: float = 0.5
+## 0.0 while no sweep time was received; the bar keeps its own default then.
+var _crossing_seconds: float = 0.0
 var _elucubration: bool = false
 var _contract_id: StringName = &""
 var _client_name: String = ""
@@ -94,18 +114,41 @@ var _terminal_theme: Theme
 @onready var _result: Label = %ResultLabel
 @onready var _bar: Control = %TimingBar
 @onready var _flash: Panel = %Flash
+@onready var _stack: VBoxContainer = %MetersInset.get_parent()
+@onready var _meters: HBoxContainer = %Meters
+@onready var _texts: HBoxContainer = %Texts
+
+## Height of the row under the bar (ENTER, hint, result): the same with or without the
+## ENTER key, so the dock never jumps. (#178)
+const TEXT_ROW_HEIGHT := UiTokens.SPACE_6 + UiTokens.SPACE_3
+const METER_HEIGHT := UiTokens.SPACE_5
+const VALUE_WIDTH := 112
+const RESULT_WIDTH := 220
+## Inner corner of the dock: the monitor frame radius minus its border.
+const DOCK_RADIUS := UiTokens.RADIUS_L - UiTokens.BORDER
 
 
 func _ready() -> void:
 	_shown_frame = Engine.get_process_frames()
 	_close_button.pressed.connect(func() -> void: computer_close_requested.emit())
 	_flash.hide()
-	_title_bar.set_content_margins(18, 0, 12, 0)
+	_title_bar.set_content_margins(UiTokens.SPACE_4, 0, UiTokens.SPACE_3, 0)
+	_apply_layout()
 	_apply_tool()
 	_bar.set_zone(_zone_width, _zone_center)
+	_apply_decoy()
+	if _crossing_seconds > 0.0:
+		_bar.set_crossing_seconds(_crossing_seconds)
 	_bar.set_elucubration(_elucubration)
+	_progress_liquid.name = "ProgressLiquid"
+	_progress_liquid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_progress_liquid.motion = not reduce_motion
+	_progress_bar.add_child(_progress_liquid, false, Node.INTERNAL_MODE_FRONT)
+	_progress_bar.value_changed.connect(_sync_progress_liquid.unbind(1))
 	_apply_contract()
 	_apply_values(true)
+	_sync_progress_liquid()
+	_sync_progress_look()
 	_apply_session()
 	_apply_feedback()
 	if _session_active:
@@ -122,6 +165,14 @@ func _notification(what: int) -> void:
 		_shown_frame = Engine.get_process_frames()
 		if _session_active:
 			_release_focus()
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if _is_leave(event) and Engine.get_process_frames() != _shown_frame:
+		get_viewport().set_input_as_handled()
+		computer_close_requested.emit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -164,6 +215,37 @@ func set_zone_center(center: float) -> void:
 		_bar.set_zone(_zone_width, _zone_center)
 
 
+## Psychosis decoy (from R2): a second zone of [param width] around [param center]
+## that flickers and never counts. R2 already judges an attempt inside it as a
+## miss; the screen only paints it. A width of 0 removes it, whatever the center.
+## With reduce_motion it stays still at half strength.
+func set_decoy_zone(width: float, center: float) -> void:
+	if is_nan(width) or (width > 0.0 and is_nan(center)):
+		push_warning("ComputerScreen.set_decoy_zone: NaN ignored.")
+		return
+	_decoy_width = clampf(width, 0.0, 1.0)
+	if _decoy_width > 0.0:
+		_decoy_center = clampf(center, 0.0, 1.0)
+	if is_node_ready():
+		_apply_decoy()
+
+
+## Start and end of the received decoy, 0.0-1.0; zero length while there is none.
+func get_decoy_zone() -> Vector2:
+	return _bar.get_decoy() if is_node_ready() else Vector2.ZERO
+
+
+## Seconds one sweep of the bar takes now, received from the session after each
+## attempt. The domain owns the ramp and its floor; the screen only forwards it.
+func set_crossing_seconds(seconds: float) -> void:
+	if is_nan(seconds):
+		push_warning("ComputerScreen.set_crossing_seconds: NaN ignored.")
+		return
+	_crossing_seconds = seconds
+	if is_node_ready():
+		_bar.set_crossing_seconds(seconds)
+
+
 ## Start and end of the received zone, 0.0-1.0 (the painted one may still be
 ## sliding, or be the whole bar while elucubration is active).
 func get_zone() -> Vector2:
@@ -177,6 +259,7 @@ func set_elucubration_active(active: bool) -> void:
 	_elucubration = active
 	if is_node_ready():
 		_bar.set_elucubration(active)
+		_sync_progress_look()
 		_apply_session()
 
 
@@ -318,6 +401,12 @@ func get_tool_level() -> int:
 
 # --- Internals ---------------------------------------------------------------
 
+func _apply_decoy() -> void:
+	_bar.decoy_flicker = not reduce_motion
+	_bar.elucubration_motion = not reduce_motion
+	_bar.set_decoy(_decoy_width, _decoy_center)
+
+
 func _attempt() -> void:
 	if not _bar.try_attempt():
 		return
@@ -328,21 +417,18 @@ func _attempt() -> void:
 
 
 ## Enter is the only input of the minigame (VIB-003), so "ui_accept" and "ui_confirm"
-## do not work here: they also accept Space.
+## do not work here: they also accept Space. The dedicated `attempt` action is Enter only.
 func _is_enter(event: InputEvent) -> bool:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.alt_pressed or key.ctrl_pressed or key.meta_pressed:
+	if key != null and (key.ctrl_pressed or key.alt_pressed or key.meta_pressed):
 		return false
-	return key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER
+	return event.is_action_pressed(&"attempt")
 
 
-## E (# PROVISIONAL (R5: leave key, OQ-16)) or Escape. Keyboard only: the "interact"
-## action also holds the left click.
+## Right click (interact) or Escape. The left click stays free for the interface.
 func _is_leave(event: InputEvent) -> bool:
-	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo:
-		if InputMap.has_action(&"interact") and key.is_action_pressed(&"interact"):
-			return true
+	if InputMap.has_action(&"interact") and event.is_action_pressed(&"interact"):
+		return true
 	if InputMap.has_action(&"ui_back") and event.is_action_pressed(&"ui_back"):
 		return true
 	return event.is_action_pressed(&"ui_cancel")
@@ -368,20 +454,61 @@ func _apply_tool() -> void:
 	_title_bar.set_fill(PackedColorArray([tool["chrome"]]))
 	var dock := StyleBoxFlat.new()
 	dock.bg_color = tool["dock"]
-	dock.content_margin_left = 32
-	dock.content_margin_right = 32
-	dock.content_margin_top = 16
-	dock.content_margin_bottom = 20
-	dock.corner_radius_bottom_left = 14
-	dock.corner_radius_bottom_right = 14
+	dock.content_margin_left = UiTokens.SPACE_5
+	dock.content_margin_right = UiTokens.SPACE_5
+	dock.content_margin_top = UiTokens.SPACE_4
+	dock.content_margin_bottom = UiTokens.SPACE_4
+	dock.corner_radius_bottom_left = DOCK_RADIUS
+	dock.corner_radius_bottom_right = DOCK_RADIUS
 	var line: Color = tool["dock_line"]
 	if line.a > 0.0:
 		dock.border_color = line
-		dock.border_width_top = 2
+		dock.border_width_top = UiTokens.BORDER
 	_dock.add_theme_stylebox_override(&"panel", dock)
 	_bar.set_style(tool["timing"])
 	_app.set_style(tool["dashboard"], tool["look"])
 	_monitor.theme = _get_terminal_theme() if tool["mono"] else null
+
+
+## Bottom strip (#178): one gap scale, the meters and the text row aligned with the
+## track of the timing bar, every row the same height on its own.
+func _apply_layout() -> void:
+	_stack.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
+	_meters.add_theme_constant_override(&"separation", UiTokens.SPACE_6)
+	_texts.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+	_texts.custom_minimum_size.y = TEXT_ROW_HEIGHT
+	for inset: MarginContainer in [%MetersInset, %TextsInset]:
+		inset.add_theme_constant_override(&"margin_left", int(TimingBar.SIDE_ROOM))
+		inset.add_theme_constant_override(&"margin_right", int(TimingBar.SIDE_ROOM))
+	for bar: ProgressBar in [_progress_bar, _quality_bar]:
+		bar.custom_minimum_size.y = METER_HEIGHT
+		(bar.get_parent() as HBoxContainer).add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+		bar.add_theme_stylebox_override(&"background", _meter_box(Palette.TRACK, true))
+		bar.add_theme_stylebox_override(&"fill", _meter_box(Palette.ACCENT if bar == _progress_bar else Palette.TEXT_MUTED, false))
+	for value: Label in [_progress_value, _quality_value]:
+		value.custom_minimum_size.x = VALUE_WIDTH
+		value.add_theme_font_size_override(&"font_size", FontSizes.bold(UiTokens.SUBTITLE))
+		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for title: Label in [_progress_bar.get_parent().get_child(0), _quality_bar.get_parent().get_child(0)]:
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var key := UiTokens.box(Palette.PANEL_BORDER, UiTokens.RADIUS_M, UiTokens.SPACE_4, UiTokens.SPACE_1)
+	key.set_border_width_all(UiTokens.BORDER)
+	key.border_color = Palette.TEXT_MUTED
+	_enter_key.add_theme_stylebox_override(&"panel", key)
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# The result sits in the row, same height and center line as ENTER and the hint.
+	_result.custom_minimum_size = Vector2(RESULT_WIDTH, 0)
+	_result.size_flags_vertical = Control.SIZE_FILL
+	_result.add_theme_font_size_override(&"font_size", FontSizes.bold(UiTokens.SUBTITLE))
+
+
+## Plain meter: track with the hairline panel border, flat fill, the bar radius.
+func _meter_box(color: Color, track: bool) -> StyleBoxFlat:
+	var box := UiTokens.box(color, UiTokens.RADIUS_L, 0, 0)
+	if track:
+		box.set_border_width_all(UiTokens.BORDER)
+		box.border_color = Palette.PANEL_BORDER
+	return box
 
 
 ## Monospaced fonts for the whole monitor (terminal look). Built once.
@@ -429,6 +556,36 @@ func _apply_values(instant: bool = false) -> void:
 	_bars_tween.tween_property(_quality_bar, "value", quality, progress_duration)
 
 
+## Under elucubration only the liquid shows: the bar's own green would tint its glass.
+## The change crossfades with the timing bar transform, and the liquid rises to the
+## progress on the way in.
+func _sync_progress_look() -> void:
+	if _progress_look_tween != null:
+		_progress_look_tween.kill()
+		_progress_look_tween = null
+	var target: float = 1.0 if _elucubration else 0.0
+	if reduce_motion or not is_inside_tree():
+		_set_progress_look(target)
+		return
+	_progress_look_tween = create_tween()
+	_progress_look_tween.tween_method(_set_progress_look, _progress_look, target, TimingBar.TRANSFORM_SECONDS) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+func _set_progress_look(blend: float) -> void:
+	_progress_look = blend
+	_progress_liquid.visible = blend > 0.0
+	_progress_liquid.modulate.a = blend
+	_progress_bar.self_modulate.a = 1.0 - blend
+	_sync_progress_liquid()
+
+
+func _sync_progress_liquid() -> void:
+	var span: float = _progress_bar.max_value - _progress_bar.min_value
+	var ratio: float = (_progress_bar.value - _progress_bar.min_value) / span if span > 0.0 else 0.0
+	_progress_liquid.value = ratio * _progress_look
+
+
 ## Whole percent. "100%" only when the work is complete.
 func _progress_text(value: float) -> String:
 	return "%d%%" % (100 if value >= 1.0 else mini(roundi(value * 100.0), 99))
@@ -472,8 +629,8 @@ func _play_flash() -> void:
 	box.draw_center = hit and not reduce_motion
 	box.bg_color = Color(color, 0.14)  # PROVISIONAL (R5: flash intensity)
 	box.border_color = color
-	box.set_border_width_all(8 if hit else 18)
-	box.set_corner_radius_all(18)
+	box.set_border_width_all(UiTokens.SPACE_2 if hit else UiTokens.SPACE_4)
+	box.set_corner_radius_all(UiTokens.RADIUS_L + UiTokens.BORDER)
 	_flash.add_theme_stylebox_override(&"panel", box)
 	_flash.modulate.a = 1.0
 	_flash.show()

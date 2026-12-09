@@ -1,19 +1,22 @@
 # Audio (R4) · `game/presentation/audio/`
 
-Sonidos de interfaz, vibecoding, avatar y El Aserrador (#185, #25); ambiente por lugar y etapa, música y Stopify (#186); voces estilizadas con subtítulos (#187). Todo el audio lo
-sintetiza `assets_src/make_sounds.py` (sin muestras externas); origen y licencia en
+Sonidos de interfaz, vibecoding, avatar y El Aserrador (#185, #25); ambiente por lugar y
+etapa, música y Stopify (#186); voces estilizadas con subtítulos (#187). El audio propio lo
+sintetiza `assets_src/make_sounds.py`; los SFX vendorizados son de Kenney y los nueve
+ambientes de Free SFX Library, todos **CC0 1.0**. Origen y licencia de cada archivo en
 `assets/LICENSES.md`.
 
 | Archivo | Qué es |
 |---|---|
 | `audio_director.tscn` | Escena pública. Un `Node` que R1 instancia una vez (sin autoload). |
 | `audio_playground.tscn` | Banco de pruebas: un botón por sonido, volúmenes y registro del último sonido. |
+| `sound_board.tscn` | **Mesa de sonidos**: todos los sonidos del juego (los del catálogo y cualquier .wav/.ogg/.mp3 bajo `res://game/`, incluidos el arcade del Waste Station y las acciones en primera persona). Permite escucharlos crudos o como en el juego, ver su forma de onda, formato y nivel, saber dónde se usan y marcarlos Mantener / Cambiar / Descartar con nota. La revisión se guarda en `user://sound_review.json` y se exporta a `user://revision_sonidos.md` (también al portapapeles). |
 | `subtitle_bar.tscn` | Subtítulo de una línea hablada (quién y qué), abajo al centro. |
 | `scripts/audio_buses.gd` | Stub de los buses y volúmenes de R1 (#153). |
 | `scripts/audio_catalog.gd` | Qué sonidos existen, su archivo y su bus. |
-| `assets_src/make_sounds.py` | Generador determinista; `--check` verifica los bytes. |
+| `assets_src/make_sounds.py` | Generador determinista de los sonidos propios; `--check` verifica sus bytes (no cubre los vendorizados). |
 
-Abrir: `godot --path . res://game/presentation/audio/audio_playground.tscn`.
+Abrir: `godot --path . res://game/presentation/audio/audio_playground.tscn` (banco) o `.../audio/sound_board.tscn` (mesa de sonidos).
 Pruebas: `godot --headless --path . -s res://game/presentation/audio/tests/test_audio_sfx.gd`,
 `.../tests/test_audio_ambience_music.gd`, `.../tests/test_audio_voices.gd` y `.../tests/test_audio_assets.gd`.
 
@@ -59,7 +62,8 @@ Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 
 `play_interaction(&"portal")` suena a puerta. Los cinco tipos de AUD-002 existen: calle
 (`amb_street`), pasos (`step`), puertas (`door`), computadores (`amb_fan`) y timbres
-(`notification`).
+(`notification`). Los ambientes son grabaciones CC0 de Free SFX Library, mezcladas bajas
+(≈ −31 a −37 dBFS) para no tapar la música ni los SFX.
 
 ### Voces y subtítulos (#187)
 
@@ -67,11 +71,10 @@ Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 |---|---|---|
 | Señal | `line_spoken(speaker: String, text: String, seconds: float)` | Empezó una línea con su vocalización. |
 | Señal | `subtitle_requested(speaker: String, text: String, seconds: float)` | Solo con subtítulos activos; texto vacío = borrar. Conéctala a `subtitle_bar.show_line`. |
-| Método | `speak(speaker, text, show_subtitle := true) -> float` | Una vocalización por línea: sílabas sueltas (más para más texto, entre `min_syllables` y `max_syllables`) en orden pseudoaleatorio con semilla del texto, sin repetir seguidas; la misma línea suena igual. Una línea nueva corta la anterior. |
-| Método | `get_speaker_voice(speaker)`, `set_speaker_voice(speaker, voice) -> bool` | `jugador` para «Tú»; los demás, `grave`/`media`/`aguda` por un hash estable del nombre, salvo que R5 asigne una. |
+| Método | `speak(speaker, text, show_subtitle := true) -> float` | Sin sonido: los personajes ya no tienen voces (2026-12-08). Emite `line_spoken` y, con subtítulos, `subtitle_requested`; devuelve cuánto dura la línea (más texto, más tiempo). |
 | Método | `set_subtitles_enabled(enabled)`, `is_subtitles_enabled()` | El ajuste de #177: apagado borra el subtítulo y las voces siguen. |
-| Método | `advance_voices(seconds)`, `stop_voices()`, `get_pending_syllables`, `get_syllables_played`, `get_last_syllables`, `get_voice_players` | Reloj de voces (cada frame) y lectura para pruebas. |
-| Export | `syllable_interval` (0.12 s), `chars_per_syllable` (6), `min_syllables` (2), `max_syllables` (14) | `# PROVISIONAL (R5)` |
+| Método | `stop_voices()` | Se conserva para R1 (cinemáticas); ya no hay nada que callar. |
+| Export | `syllable_interval` (0.12 s), `chars_per_syllable` (6), `min_syllables` (2), `max_syllables` (14) | Duración de una línea. `# PROVISIONAL (R5)` |
 
 `bind_sawing` además observa el estado de El Aserrador (no tiene señal de línea): cada
 frase nueva hace hablar a quien la dice, la respuesta hace hablar al jugador y la reacción a
@@ -91,9 +94,10 @@ carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-0
 
 ### Apps del celular
 
-Parodias del sonido de la app real (mismo tipo de ritmo, contorno, timbre y duración),
-sintetizadas aquí con tonos y tiempos propios. Van por `SFX` (solo Crews tiene canal propio)
-y `set_notifications_muted` no las calla. Conectarlas al celular es de R1:
+Crews, Mensajes y LinkedOut son parodias del sonido de la app real (mismo tipo de ritmo,
+contorno, timbre y duración), sintetizadas aquí con tonos y tiempos propios. ScrollTok no
+tiene cue (cambiar de clip es solo visual). Van por `SFX` (solo Crews tiene canal propio) y
+`set_notifications_muted` no las calla. Conectarlas al celular es de R1:
 `play_cue(&"<cue>")` cuando ocurra el evento; esta carpeta no toca `phone/`.
 
 | Cue | App (parodia de) | Evento del celular | Suena como |
@@ -101,7 +105,6 @@ y `set_notifications_muted` no las calla. Conectarlas al celular es de R1:
 | `message_sent` | Mensajes (WhatsApp) | El jugador envía un mensaje. | Soplo que sube y un «pop» suave, 0,2 s. |
 | `message_received` | Mensajes (WhatsApp) | Llega un mensaje al chat abierto. | Dos «blups» de burbuja, el segundo más agudo, 0,3 s. |
 | `linkedout_notification` | LinkedOut (LinkedIn) | Llega un aviso de LinkedOut. | Campanita suave de dos notas, 0,5 s. |
-| `scrolltok_swipe` | ScrollTok (TikTok) | Cambia el clip del feed. | Barrido corto con un «pop» final, 0,13 s. |
 
 Stopify no tiene cue: Spotify no tiene un sonido de interfaz característico que parodiar,
 y lo que suena en Stopify son sus canciones.
@@ -115,6 +118,8 @@ y lo que suena en Stopify son sus canciones.
 - Llamar a `set_place` al cruzar una puerta, a `set_stage` al ascender o al empezar el
   desenlace, a `set_working_employees` cuando cambie el conteo y a `set_phone_level` al
   comprar un celular; reenviar `stopify_state_changed` al celular.
+- Se puede llamar a `set_place` aunque el director ya haya salido del árbol (al liberar la
+  escena): guarda el estado sin reproducir nada y no registra errores.
 - Reenviar `subtitles_change_requested` de las opciones a `set_subtitles_enabled`, instanciar
   `subtitle_bar.tscn` en la interfaz y llamar a `speak` en compras y diálogos fuera de El Aserrador.
 - Al cerrar el juego con un sonido en curso, Godot en headless o con `--write-movie` avisa

@@ -1,7 +1,8 @@
 extends Control
 ## Team view (#138, UIX-006): the candidates of the day, the hired employees with their
-## station, project and state, the stations with their tool and, at the end, the four
-## Enterprise policies (#203), locked before Enterprise. It lives inside Crews
+## station, project and state, the stations (occupant and current tool only) and, at the
+## end, the four Enterprise policies (#203), locked before Enterprise. Tool install is
+## the computer dialog. It lives inside Crews
 ## (OQ-14) and does not know its host: the host gives it the phone's get_team() state
 ## with [method set_team] and forwards its intents. Nothing is decided here: no hires,
 ## no assignments, no payments.
@@ -11,6 +12,8 @@ signal hire_requested(candidate_id: StringName)
 signal assign_requested(employee_id: StringName, project_id: StringName)
 ## Only after the player confirmed it.
 signal fire_requested(employee_id: StringName)
+## Kept so the phone wiring still connects. The view does not emit it: tool install
+## lives on the computer dialog.
 signal tool_change_requested(station_id: StringName, tool_level: int)
 ## "Fijar" on a policy with the value prepared in its stepper (#203).
 signal policy_value_requested(policy_id: StringName, value: int)
@@ -20,10 +23,9 @@ const Style = preload("res://game/presentation/phone/apps/team/scripts/team_styl
 const MemberCard = preload("res://game/presentation/phone/apps/team/scripts/team_member_card.gd")
 const StationCard = preload("res://game/presentation/phone/apps/team/scripts/station_card.gd")
 const PolicyCard = preload("res://game/presentation/phone/apps/team/scripts/policy_card.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const KINDS: Array[StringName] = [&"candidate", &"employee", &"station", &"policy"]
 
-## Currency after an amount. The GDD names it (p. 15: "80 lucas").
-@export var currency_suffix: String = " lucas"
 ## Period written after a salary. # PROVISIONAL (R5: payroll period, OQ-04 "per day")
 @export var salary_period: String = "/día"
 ## Value of a full attribute bar. # PROVISIONAL (R5: attribute scale; the GDD proposes 0-100 for the bars)
@@ -60,9 +62,9 @@ func set_team(state: Dictionary) -> void:
 	_summary.text = "Estaciones libres: %d de %d" % [free, stations.size()]
 	var member_context: Dictionary = {
 		"projects": state.get("projects", []), "can_hire": state.get("hire_slots", 0) > 0,
-		"currency_suffix": currency_suffix, "salary_period": salary_period, "attribute_scale": attribute_scale,
+		"salary_period": salary_period, "attribute_scale": attribute_scale,
 	}
-	var station_context: Dictionary = {"tools": state.get("tools", []), "currency_suffix": currency_suffix}
+	var station_context: Dictionary = {"tools": state.get("tools", [])}
 	var alive: Dictionary[String, bool] = {}
 	var candidates: Array = state.get("candidates", [])
 	var employees: Array = state.get("employees", [])
@@ -70,7 +72,7 @@ func set_team(state: Dictionary) -> void:
 	_update(MemberCard.EMPLOYEE, employees, member_context, alive)
 	_update(&"station", stations, station_context, alive)
 	var locked: bool = state.get("policies_locked", true)
-	_update(&"policy", state.get("policies", []), {"locked": locked, "currency_suffix": currency_suffix}, alive)
+	_update(&"policy", state.get("policies", []), {"locked": locked}, alive)
 	var lost_focus: bool = false
 	for key in _cards.keys():
 		if alive.has(key):
@@ -82,7 +84,7 @@ func set_team(state: Dictionary) -> void:
 		card.queue_free()
 	_titles[&"candidate"].text = "Candidatos de hoy (%d)" % candidates.size()
 	_titles[&"employee"].text = "Equipo (%d)" % employees.size()
-	_titles[&"station"].text = "Estaciones y herramientas (%d)" % stations.size()
+	_titles[&"station"].text = "Estaciones (%d)" % stations.size()
 	_titles[&"policy"].text = "Políticas · solo Enterprise"
 	_policies_lock.visible = locked
 	_empties[&"policy"].text = "Bloqueadas hasta Enterprise." if locked else "Las ofertas que cumplan las políticas activas se aceptan solas. Siempre puedes rechazar una a mano."
@@ -151,9 +153,7 @@ func _update(kind: StringName, entries: Array, context: Dictionary, alive: Dicti
 			if kind == &"policy":
 				card.value_chosen.connect(func(id: StringName, value: int) -> void: policy_value_requested.emit(id, value))
 				card.toggle_chosen.connect(func(id: StringName, on: bool) -> void: policy_toggle_requested.emit(id, on))
-			elif kind == &"station":
-				card.tool_chosen.connect(func(id: StringName, level: int) -> void: tool_change_requested.emit(id, level))
-			else:
+			elif kind != &"station":
 				card.hire_pressed.connect(func(id: StringName) -> void: hire_requested.emit(id))
 				card.project_chosen.connect(func(id: StringName, project: StringName) -> void: assign_requested.emit(id, project))
 				card.fire_confirmed.connect(func(id: StringName) -> void: fire_requested.emit(id))
@@ -178,19 +178,20 @@ func _build() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
 	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scroll.offset_top = UiTokens.SPACE_2   # a gap under the header: cards never scroll flush with it (#178)
 	add_child(_scroll)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 14)
+		margin.add_theme_constant_override("margin_" + side, UiTokens.SPACE_4)
 	_scroll.add_child(margin)
 	var column := VBoxContainer.new()
 	column.name = "Column"
-	column.add_theme_constant_override(&"separation", 10)
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	margin.add_child(column)
 	var strip := PanelContainer.new()
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	strip.add_theme_stylebox_override(&"panel", Style.box(Style.CARD_SOFT, 2, Color(Style.ACCENT, 0.6), 12, 6, 12))
+	strip.add_theme_stylebox_override(&"panel", Style.box(Style.CARD_SOFT, UiTokens.BORDER, Color(Style.ACCENT, 0.6), UiTokens.RADIUS_M, UiTokens.SPACE_2, UiTokens.SPACE_3))
 	column.add_child(strip)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override(&"separation", 0)
@@ -206,7 +207,7 @@ func _build() -> void:
 		if kind == &"policy":   # title with a lock while the section is locked
 			var header := HBoxContainer.new()
 			header.name = "PoliciesHeader"
-			header.add_theme_constant_override(&"separation", 8)
+			header.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 			column.add_child(header)
 			_policies_lock = Style.lock_icon(Style.INK)
 			header.add_child(_policies_lock)
@@ -220,7 +221,7 @@ func _build() -> void:
 		_empties[kind] = empty
 		var section := VBoxContainer.new()
 		section.name = String(kind).capitalize() + "s"
-		section.add_theme_constant_override(&"separation", 12)
+		section.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 		column.add_child(section)
 		_sections[kind] = section
 	_empties[&"employee"].text = "Aún no tienes empleados."

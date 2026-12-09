@@ -18,6 +18,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 from typing import Iterable, Mapping, Sequence
@@ -428,6 +429,87 @@ def ensure_executable(path: Path) -> None:
         path.chmod(mode | exec_bits)
 
 
+PCK_MAGIC = b"GDPC"
+PCK_FLAG_DIR_ENCRYPTED = 1 << 0
+FORBIDDEN_PCK_PREFIXES = ("tests/", "tools/", "docs/", "game/presentation/_stubs/")
+FORBIDDEN_PCK_PATH_MARKERS = ("/tests/", "/_stubs/", "playground_backdrop")
+FORBIDDEN_PCK_NAME_TOKENS = ("_playground", "theme_gallery")
+
+
+def list_pck_entries(pck_path: Path) -> list[str]:
+    """Read file paths from a Godot 4 (PCK format v2/v3/v4) directory table."""
+    file_size = pck_path.stat().st_size
+    with pck_path.open("rb") as f:
+        header = f.read(40)
+        if len(header) < 32 or header[:4] != PCK_MAGIC:
+            raise ExportConfigError(f"Exported pack '{pck_path}' does not have a valid Godot 'GDPC' header.")
+        _, fmt_ver, _, _, _, flags, _ = struct.unpack_from("<4sIIIIIQ", header, 0)
+        if flags & PCK_FLAG_DIR_ENCRYPTED:
+            raise ExportConfigError(f"Exported pack '{pck_path}' has an encrypted directory and cannot be audited.")
+        if fmt_ver >= 3:
+            if len(header) < 40:
+                raise ExportConfigError(f"Exported pack '{pck_path}' has a truncated PCK v{fmt_ver} header.")
+            dir_base = struct.unpack_from("<Q", header, 32)[0]
+        elif fmt_ver == 2:
+            dir_base = 96
+        else:
+            raise ExportConfigError(f"Unsupported Godot PCK format version {fmt_ver} in '{pck_path}'.")
+
+        if dir_base + 4 > file_size:
+            raise ExportConfigError(f"Exported pack '{pck_path}' has an invalid directory offset ({dir_base}).")
+
+        f.seek(dir_base)
+        count_bytes = f.read(4)
+        if len(count_bytes) < 4:
+            raise ExportConfigError(f"Exported pack '{pck_path}' ended before file count.")
+        file_count = struct.unpack("<I", count_bytes)[0]
+        entries: list[str] = []
+        for _ in range(file_count):
+            plen_bytes = f.read(4)
+            if len(plen_bytes) < 4:
+                raise ExportConfigError(f"Exported pack '{pck_path}' ended mid-directory.")
+            plen = struct.unpack("<I", plen_bytes)[0]
+            raw_path = f.read(plen)
+            if len(raw_path) < plen:
+                raise ExportConfigError(f"Exported pack '{pck_path}' ended mid-entry path.")
+            meta = f.read(36)
+            if len(meta) < 36:
+                raise ExportConfigError(f"Exported pack '{pck_path}' ended mid-entry metadata.")
+            entries.append(raw_path.rstrip(b"\x00").decode("utf-8", errors="replace"))
+        return entries
+
+
+def find_forbidden_pck_entries(entries: Iterable[str]) -> list[str]:
+    """Return packed paths that violate the release exclusion policy (playgrounds, tests, stubs)."""
+    forbidden: list[str] = []
+    for raw in entries:
+        norm = raw.replace("\\", "/").lstrip("/")
+        if norm.startswith("res://"):
+            norm = norm[6:]
+        lower = norm.lower()
+        name = lower.rsplit("/", 1)[-1]
+        if (
+            lower.startswith(FORBIDDEN_PCK_PREFIXES)
+            or any(marker in lower for marker in FORBIDDEN_PCK_PATH_MARKERS)
+            or any(token in name for token in FORBIDDEN_PCK_NAME_TOKENS)
+        ):
+            forbidden.append(raw)
+    return sorted(forbidden)
+
+
+def verify_pck_excludes(pck_path: Path) -> list[str]:
+    """Audit a Godot 4 .pck archive and reject forbidden dev-only scenes or assets."""
+    entries = list_pck_entries(pck_path)
+    forbidden = find_forbidden_pck_entries(entries)
+    if forbidden:
+        sample = ", ".join(forbidden[:10])
+        suffix = f" (+{len(forbidden) - 10} more)" if len(forbidden) > 10 else ""
+        raise ExportConfigError(
+            f"Exported pack '{pck_path}' contains {len(forbidden)} forbidden dev-only entries: {sample}{suffix}"
+        )
+    return entries
+
+
 def verify_exported_artifacts(
     binary_path: Path,
     target: str | ExportTarget = DEFAULT_TARGET,
@@ -451,9 +533,11 @@ def verify_exported_artifacts(
         )
 
     with pck_path.open("rb") as f:
-        pck_magic = f.read(4)
-    if pck_magic != b"GDPC":
+        pck_head = f.read(8)
+    if pck_head[:4] != PCK_MAGIC:
         raise ExportConfigError(f"Exported pack '{pck_path}' does not have a valid Godot 'GDPC' magic header.")
+    if len(pck_head) >= 8 and struct.unpack_from("<I", pck_head, 4)[0] >= 2:
+        verify_pck_excludes(pck_path)
 
     if spec.set_executable_bit:
         try:

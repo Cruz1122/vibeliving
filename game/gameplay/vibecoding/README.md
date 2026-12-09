@@ -5,14 +5,21 @@ it. Implements issues [#117](https://github.com/Cruz1122/vibeliving/issues/117)
 and [#161](https://github.com/Cruz1122/vibeliving/issues/161).
 
 A session turns the timing bar into a verdict. Each Enter resolves as a hit or a
-miss: a hit adds work to the contract, a miss lowers the contract quality and
-raises stress. The module owns the verdict, the work arithmetic and the session
-lifecycle. It never draws the bar, reads input, or owns the bars: presentation
-reports the indicator position and injects the collaborators.
+miss: a hit adds work to the contract and ramps the sweep (the bar crosses
+faster and the target zone narrows); a miss only resets the streak and lowers
+the contract quality and raises stress. The ramp lasts the whole contract,
+including a return after leaving the computer; only a different contract resets
+it. The module owns the verdict, the work arithmetic, the sweep speed, the
+effective zone and the session lifecycle. It never draws the bar, reads input,
+or owns the bars: presentation reports the indicator position and injects the
+collaborators.
 
-Every rule number is injected as data (zone width, work per hit, tool and team
-factors, stress thresholds, miss penalties). Nothing here is hardcoded, because
-the values are provisional until R5 signs the balance data.
+Every rule number is injected as data (zone width, base sweep time, speed and
+zone ramp factors, their floors, work per hit, tool and team factors, miss
+penalties, zone jump). Nothing here is hardcoded, because the values are
+provisional until R5 signs the balance data. The effects of the well-being state
+(stress, sleep, dopamine, the buff and psychosis) arrive as one `StateModifiers`
+snapshot from `game/gameplay/wellbeing/`; their numbers live only there.
 
 ## Public API
 
@@ -20,15 +27,18 @@ the values are provisional until R5 signs the balance data.
 |---|---|---|
 | `is_configured() -> bool` | config valid | A session with an invalid config cannot start. |
 | `start(contract_id, station_id, contract, tool_level, team_level) -> bool` | `true` when the session opened | Requires the contract API below and known factor levels. |
-| `attempt(position: float, crossing_index: int = NO_CROSSING) -> bool` | `true` when the attempt resolved | Position must be within `[0.0, 1.0]`. |
+| `attempt(position: float, crossing_index: int = NO_CROSSING) -> bool` | `true` when the attempt resolved | Position must be within `[0.0, 1.0]`. Every press resolves; the legacy `crossing_index` is ignored. |
 | `finish(reason: StringName = REASON_LEFT) -> bool` | `true` when an active session stopped | Keeps the work and quality already applied. |
 | `is_active() -> bool` | session open | |
 | `get_contract_id() / get_station_id()` | `StringName` | Identify the running session. |
-| `get_effective_zone_ratio() -> float` | zone width after stress | Never below `min_zone_ratio`. |
-| `get_zone_bounds() -> Vector2` | inclusive `[start, end]` on the bar | Clipped to `[0.0, 1.0]`; use it to draw the zone. |
+| `get_effective_zone_ratio() -> float` | zone width after the hit ramp and the state modifiers | `StateModifiers.apply_zone()`: floor `0.08` (the whole bar, centered, in the buff), never wider than the bar. |
+| `get_crossing_seconds() -> float` | seconds one sweep takes now | The ramp, floored at `min_crossing_seconds`, times the state sweep multiplier (`x1.3` in the buff). |
+| `get_zone_center() -> float` | center of the zone | Moved inward as needed, so the whole zone always fits in the bar. |
+| `get_zone_bounds() -> Vector2` | inclusive `[start, end]` on the bar | Always inside `[0.0, 1.0]`; use it to draw the zone. |
 | `set_zone_center(center: float) -> bool` | accepted | Rejects values outside the bar. |
-| `set_stress(stress: float) -> bool` | accepted | GDD 0-100 scale; the config maps it to the zone multiplier. |
-| `get_stress() -> float` | current stress | |
+| `set_state_modifiers(modifiers: StateModifiers) -> bool` | accepted | Rejects null. Send a fresh snapshot whenever the bars, the buff or psychosis change, then draw from the getters. |
+| `has_decoy_zone() -> bool` | decoy shown | True during psychosis while the decoy fits beside the zone. |
+| `get_decoy_center() -> float` | decoy center | `NAN` without a decoy; the decoy has the width of the zone. |
 | `get_streak() -> int` | consecutive hits | Reset by a miss, by leaving, by completion or by an award. |
 | `REASON_COMPLETED` / `REASON_LEFT` | `StringName` | Documented finish reasons. |
 
@@ -36,34 +46,53 @@ the values are provisional until R5 signs the balance data.
 
 | Signal | Payload | Meaning |
 |---|---|---|
-| `attempt_resolved(hit, work_added)` | Verdict and the work actually applied. | Emitted once per resolved attempt. Rejected attempts (duplicate crossing, invalid position, inactive session) emit nothing. |
+| `attempt_resolved(hit, work_added)` | Verdict and the work actually applied. | Emitted once per resolved attempt. Rejected attempts (invalid position or inactive session) emit nothing. |
 | `session_finished(reason)` | `REASON_COMPLETED` or `REASON_LEFT`. | Emitted once when the session stops. |
 | `streak_reached(streak, dopamine_added)` | The reached streak and the bonus applied. | Emitted when a full streak hits `streak_threshold`. |
 
 ## Rules
 
-1. **Zone.** The zone is `[center - width/2, center + width/2]` clipped to the
-   bar. A position on an edge counts as a hit.
-2. **Work.** A hit adds `hit_work_units * tool_factor * team_factor`, capped at
-   the work the contract still needs. The contract's `add_work()` return value is
-   the authoritative amount reported by `attempt_resolved`.
+1. **Zone.** The zone is `[center - width/2, center + width/2]`, with the center
+   moved inward so the zone fits fully in the bar. A position on an edge counts
+   as a hit. Every session starts with the zone in the middle.
+2. **Work.** A hit adds `hit_work_units * tool_factor * team_factor *
+   attributes * state work multiplier` (dopamine and buff), capped at the work the
+   contract still needs. The contract's `add_work()` return value is the
+   authoritative amount reported by `attempt_resolved`.
 3. **Miss.** No work. Quality receives `miss_quality_delta`; stress receives
-   `miss_stress_delta` through the injected vitals collaborator, if present.
-4. **One attempt per crossing.** Attempts sharing a `crossing_index` resolve
-   once. Callers that cannot identify the sweep pass `NO_CROSSING` and every
-   call resolves, so the view's own per-sweep limit still works.
-5. **Completion.** The hit that leaves the contract ready emits
+   `miss_stress_delta` through the injected vitals collaborator, if present. The
+   miss resets the streak but keeps the ramp.
+4. **Every press counts.** There is no one-attempt-per-crossing limit: each call
+   resolves while the session is active. The legacy `crossing_index` argument is
+   accepted and ignored.
+5. **Ramp.** Every hit multiplies the sweep time by `speed_factor`, floored at
+   `min_crossing_seconds`, and multiplies the working zone width by
+   `zone_shrink_factor`, floored at `min_zone_ratio`. The ramp is contract state:
+   it survives misses, streak awards, leaving and returning to the computer, and
+   only a different contract resets it.
+6. **Completion.** The hit that leaves the contract ready emits
    `session_finished(REASON_COMPLETED)` and closes the session.
-6. **Leaving.** `finish()` closes the session without touching work or quality.
-7. **Stress.** The highest matching threshold from the config applies; the zone
-   never drops below `min_zone_ratio`.
-8. **Streaks (#161).** Every hit grows the streak; a miss, leaving, completing or
+7. **Leaving.** `finish()` closes the session without touching work or quality.
+8. **State.** `set_state_modifiers()` applies the stress, sleep, dopamine, buff
+   and psychosis rows of `StateModifiers` to the zone, the sweep and the work, in
+   this one place.
+9. **Streaks (#161).** Every hit grows the streak; a miss, leaving, completing or
    an award resets it. When it reaches `streak_threshold`, the session adds
    `streak_dopamine_bonus` to the dopamine bar through the vitals collaborator and
    emits `streak_reached`, then restarts the count. A threshold of 0 disables the
-   award but still counts hits.
-9. **Work capacity (#161).** When the injected attributes expose
-   `get_work_multiplier()`, every hit is multiplied by it.
+   award but still counts hits. The award does not reset the ramp.
+10. **Work capacity (#161).** When the injected attributes expose
+    `get_work_multiplier()`, every hit is multiplied by it.
+11. **Zone jump (19_state_modifiers.md, section 4).** With `zone_jump_distance`
+    in the config, every hit moves the zone to a random center at least that far
+    from the previous one, fully inside the bar; when the bar has no such center
+    the farther end wins. A miss never moves it. Without the key the zone stays.
+    The injected `RandomNumberGenerator` (fourth `_init` argument) makes it
+    repeatable in tests.
+12. **Psychosis decoy.** During psychosis the session places a decoy zone of the
+    same width that never overlaps the real one and moves with it after a hit.
+    An attempt inside it is outside the real zone, so it is a miss. No decoy
+    appears when it cannot fit. Presentation draws it flickering.
 
 ## Protagonist attributes (#161)
 
@@ -107,8 +136,6 @@ int. Levels are derived from the counters, so they are not saved.
 
 - Contract state (#116) and its quality scale: this module only forwards deltas.
 - Balance data in `game/content/` (#146) with R5's signed values.
-- Per-sweep limit in the view: while R4 keeps its own limit, `NO_CROSSING` is
-  compatible; passing the sweep index moves the rule into the domain.
 - Consumables (#158) build on top of this card and wait for the balance data.
 
 ## Tests
@@ -122,6 +149,10 @@ godot --headless --path . -s res://game/gameplay/vibecoding/tests/test_protagoni
 Covers the accepted and failure paths: config validation, start rules, factors
 read from data, work capped at the remaining amount, hits that never change
 quality, miss penalties, completion and closing, leaving with state preserved,
-one attempt per crossing, clipped zone edges, stress shrinking the zone, invalid
-positions, a miss without a vitals collaborator, streak awards and resets, the
-attributes multiplier, and the attribute levels read from data.
+several attempts inside one crossing, zone edges kept inside the bar, the state
+modifiers on zone, sweep and work (each applied once), the zone jump, its
+fallback and its seeded path, the psychosis decoy, the speed and zone ramps with
+their floors, a miss, a streak award and a
+return to the same contract keeping the ramp, invalid positions, a miss without a
+vitals collaborator, streak awards and resets, the attributes multiplier, and the
+attribute levels read from data.

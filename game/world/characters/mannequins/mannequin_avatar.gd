@@ -1,0 +1,614 @@
+extends Node3D
+## One mannequin skeleton drives the body, every equipped mesh and the face.
+
+const Face := preload("res://game/world/characters/mannequins/mannequin_face.gd")
+const MALE := preload("res://game/world/characters/mannequins/skinned/male_character_skinned.glb")
+const FEMALE := preload("res://game/world/characters/mannequins/skinned/female_character_skinned.glb")
+const WARDROBE := "res://game/world/characters/mannequins/skinned/wardrobe/"
+const SLOTS := ["top", "bottom", "shoes", "glasses", "hair"]
+const SKIN := [Color(0.9, 0.7, 0.55), Color(0.65, 0.425, 0.27), Color(0.4, 0.225, 0.125),
+	Color(0.215, 0.103, 0.052), Color(0.082, 0.035, 0.019)]
+const PANTS := ["01_blue_jeans", "02_black_jeans", "03_beige_chinos", "04_green_cargo",
+	"05_athletic", "06_gray_dress", "", "08_brown"]
+const LABELS := {
+	"top": ["Camiseta", "Polo", "Camisa formal", "Buzo", "Suéter", "Chaqueta", "Esmoquin", "Camiseta deportiva"],
+	"bottom": ["Jean azul", "Jean negro", "Chinos", "Cargo", "Deportivo", "Formal gris", "Pantalón de esmoquin",
+		"Pantalón marrón", "Falda corte A", "Falda plisada"],
+	"shoes": ["Tenis", "Zapatos de vestir"],
+	"glasses": ["Rectangulares", "Redondos", "Aviador"],
+	"skin": ["Tono 1", "Tono 2", "Tono 3", "Tono 4", "Tono 5"],
+}
+const MALE_TOPS := ["01_basic_t_shirt", "02_polo", "03_dress_shirt", "04_hoodie", "05_sweater", "06_jacket", "", "08_athletic_shirt"]
+const HAIR := {
+	"male": {1: ["01_short", "Corto"], 2: ["02_side_part", "Raya lateral"], 3: ["03_mullet", "Mullet"],
+		5: ["05_flat_top", "Corona plana"], 6: ["06_receding", "Entradas"]},
+	"female": {1: ["01_bob", "Bob"], 2: ["02_long", "Largo"], 4: ["04_ponytail", "Cola alta"],
+		5: ["05_double_buns", "Dos moños"], 6: ["06_double_braids", "Dos trenzas"]},
+}
+## The tuxedo pieces (slot -> option ids); the session keeps them locked until
+## the company reaches Enterprise.
+const TUXEDO := {"top": [7], "bottom": [7]}
+const COVER_SLOTS := ["top", "bottom", "shoes"]
+const COVER_CELL := 0.05
+const SCALP_CLEARANCE := 0.008
+const SKIRT_HEM_MARGIN := 0.16
+## Gap left between the shirt's hem and the trousers' outer surface.
+const TOP_OVER_PANTS := 0.006
+## How far the trousers still reach up inside the shirt's hem.
+const HEM_OVERLAP := 0.05
+## Below this height garment vertices follow either the arm or the torso, not both.
+const TORSO_WEIGHT_TOP := 1.25
+## Ears of the body mesh: band below the crown (from, to) and the side of the head.
+const EAR_BAND := Vector2(0.13, 0.27)
+const EAR_SIDE := 0.118
+
+static var _coverage: Dictionary = {}
+static var _garment_colors: Dictionary = {}  # wardrobe path -> average albedo
+static var _fitted_meshes: Dictionary = {}
+## Double-sided copy of each garment material, shared like the meshes above.
+## A copy owned by a single piece is freed with it, and freeing a piece whose
+## surfaces hold such copies makes the renderer query a material already gone.
+static var _double_sided: Dictionary = {}
+
+var _skeleton: Skeleton3D
+var _body: MeshInstance3D
+var _body_mesh: ArrayMesh
+var _animation: AnimationPlayer
+var _skin_material := StandardMaterial3D.new()
+var _equipped: Dictionary = {}
+
+
+static func options(sex: String, slot: String) -> Dictionary:
+	var labels: Dictionary = {}
+	if slot in ["hair", "glasses", "shoes"]:
+		labels[0] = "Sin peinado" if slot == "hair" else ("Sin lentes" if slot == "glasses" else "Descalzo")
+	if slot == "hair":
+		for id: int in HAIR[sex]:
+			labels[id] = HAIR[sex][id][1]
+		return labels
+	var names: Array = LABELS[slot]
+	var limit := names.size() if slot != "bottom" or sex == "female" else 8
+	for id in range(1, limit + 1):
+		if slot == "top" and sex == "female":
+			continue
+		labels[id] = names[id - 1]
+	if slot == "top" and sex == "female":
+		labels.merge({1: "Camiseta", 2: "Blusa", 7: "Esmoquin"})
+	return labels
+
+
+static func normalize(look: Dictionary) -> Dictionary:
+	var sex := "female" if look.get("sex") == "female" else "male"
+	var values := {"mannequin": true, "sex": sex, "top": 2 if sex == "female" else 4, "bottom": 1, "shoes": 1,
+		"glasses": 1, "hair": 2 if sex == "female" else 1, "skin": 3,
+		"face": {"brows": "neutral", "eyes": "punto", "mouth": "sonrisa"}}
+	for slot: String in SLOTS + ["skin"]:
+		var value := int(look.get(slot, values[slot]))
+		if options(sex, slot).has(value):
+			values[slot] = value
+	for key in ["hair_color", "top_color", "bottom_color"]:
+		if look.get(key) is Color:
+			values[key] = look[key]
+	if look.get("face") is Dictionary:
+		values["face"] = values["face"].merged(look["face"], true)
+	return values
+
+
+static func skin_color(tone: int) -> Color:
+	return SKIN[clampi(tone, 1, SKIN.size()) - 1].linear_to_srgb()
+
+
+static func wears_long_sleeves(look: Dictionary) -> bool:
+	var top := int(look["top"])
+	return top == 7 or (top == 2 if look["sex"] == "female" else top in [3, 4, 5, 6])
+
+
+## The dominant colour of the garment worn in [param slot]: its tint when the
+## look sets one, otherwise the average of its albedo texture times its albedo
+## colour. The first-person sleeves use it, since their UVs do not match the
+## garment's texture. Returns [param fallback] when nothing is worn there.
+static func garment_color(look: Dictionary, slot: String, fallback: Color) -> Color:
+	if look.get(slot + "_color") is Color:
+		return look[slot + "_color"]
+	var path := wardrobe_path(String(look.get("sex", "male")), slot, int(look.get(slot, 0)))
+	if path.is_empty():
+		return fallback
+	if not _garment_colors.has(path):
+		_garment_colors[path] = _average_albedo(path, fallback)
+	return _garment_colors[path]
+
+
+static func _average_albedo(path: String, fallback: Color) -> Color:
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return fallback
+	var source := scene.instantiate()
+	var color := fallback
+	var meshes := source.find_children("*", "MeshInstance3D", true, false)
+	if not meshes.is_empty():
+		var piece := meshes[0] as MeshInstance3D
+		# Garments also carry small trims (a hoodie cord): the fabric is the largest surface.
+		var fabric := 0
+		for surface in piece.mesh.get_surface_count():
+			if piece.mesh.surface_get_array_len(surface) > piece.mesh.surface_get_array_len(fabric):
+				fabric = surface
+		var material := piece.get_active_material(fabric) as BaseMaterial3D
+		if material != null:
+			color = material.albedo_color
+			if material.albedo_texture != null:
+				var image := material.albedo_texture.get_image()
+				if image != null:
+					if image.is_compressed():
+						image.decompress()
+					image.resize(16, 16, Image.INTERPOLATE_BILINEAR)
+					var sum := Color(0, 0, 0, 0)
+					for y in 16:
+						for x in 16:
+							sum += image.get_pixel(x, y)
+					color *= sum / 256.0
+			color.a = 1.0
+	source.free()
+	return color
+
+
+static func wardrobe_path(sex: String, slot: String, id: int) -> String:
+	if id == 0:
+		return ""
+	var group := "women" if sex == "female" else "men"
+	var clothing := "clothing_low_poly__" + group + "__"
+	var filename: String
+	match slot:
+		"top":
+			if id == 7:
+				filename = clothing + "tuxedo__tuxedo_jacket"
+			elif sex == "female":
+				filename = clothing + "tops__womens_top_" + ("01_basic_t_shirt" if id == 1 else "02_blouse")
+			else:
+				filename = clothing + "tops__mens_top_" + MALE_TOPS[id - 1]
+		"bottom":
+			if id == 7:
+				filename = clothing + "tuxedo__tuxedo_pants"
+			elif id >= 9:
+				filename = clothing + ("skirts__skirt_01_a_line" if id == 9 else "skirts__skirt_02_pleated")
+			else:
+				filename = clothing + "pants__pants_" + PANTS[id - 1]
+		"shoes":
+			filename = clothing + ("footwear__sneakers" if id == 1 else "tuxedo__dress_shoes")
+		"glasses":
+			filename = "fitted_glasses__" + group + "__glasses_%02d_" % id + ["rectangular", "round", "aviator"][id - 1]
+		"hair":
+			filename = "hair__" + group + "__" + sex + "_hair_" + HAIR[sex][id][0]
+	return WARDROBE + filename + ".glb"
+
+
+func build(look: Dictionary) -> void:
+	var sex: String = look["sex"]
+	set_meta(&"sex", sex)
+	var model := (FEMALE if sex == "female" else MALE).instantiate() as Node3D
+	model.name = "Rig"
+	add_child(model)
+	_skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	_body = model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	_body_mesh = _body.mesh as ArrayMesh
+	_animation = model.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	_skin_material.roughness = 0.8
+	# Two-sided: bent wrists and fingers showed their inside and read see-through.
+	_skin_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_body.material_override = _skin_material
+	var face := Face.apply(_body, look["face"], true)
+	if face != null:
+		var head := BoneAttachment3D.new()
+		head.name = "Face"
+		head.bone_name = "head"
+		_skeleton.add_child(head)
+		var rest := _skeleton.get_bone_global_rest(_skeleton.find_bone("head"))
+		_body.remove_child(face)
+		head.add_child(face)
+		face.transform = rest.affine_inverse() * (_skeleton.global_transform.affine_inverse() * _body.global_transform)
+		for mesh: MeshInstance3D in face.find_children("*", "MeshInstance3D", true, false):
+			mesh.add_to_group(&"mannequin_attachment")
+	dress(look)
+
+
+func dress(look: Dictionary) -> void:
+	_skin_material.albedo_color = skin_color(int(look["skin"]))
+	var coverage_changed := false
+	for slot: String in SLOTS:
+		var id := int(look[slot])
+		var tint: Variant = look.get(slot + "_color")
+		var old := _equipped.get(slot) as MeshInstance3D
+		if not is_instance_valid(old) and id == 0:
+			continue
+		if is_instance_valid(old):
+			if old.get_meta(&"variant") == id and old.get_meta(&"tint", Color.TRANSPARENT) == (tint if tint is Color else Color.TRANSPARENT):
+				continue
+			old.free()
+			_equipped.erase(slot)
+		coverage_changed = coverage_changed or slot in COVER_SLOTS or slot == "hair"
+		if id == 0:
+			continue
+		var path := wardrobe_path(look["sex"], slot, id)
+		var scene := load(path) as PackedScene
+		if scene == null:
+			continue
+		var source := scene.instantiate()
+		var piece := source.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var original_rig := piece.get_node(piece.skeleton) as Skeleton3D
+		var local := _relative(original_rig, source).affine_inverse() * _relative(piece, source)
+		piece.get_parent().remove_child(piece)
+		piece.owner = null
+		_skeleton.add_child(piece)
+		piece.transform = local
+		piece.skeleton = piece.get_path_to(_skeleton)
+		piece.name = "%s_%d" % [slot, id]
+		piece.set_meta(&"variant", id)
+		piece.set_meta(&"source_path", path)
+		if tint is Color:
+			var material := StandardMaterial3D.new()
+			material.albedo_color = tint
+			piece.material_override = material
+			piece.set_meta(&"tint", tint)
+		var skirt := slot == "bottom" and id >= 9
+		if slot == "hair":
+			if not _fitted_meshes.has(path):
+				_fitted_meshes[path] = _fit_hair(piece, look["sex"] == "female")
+			piece.mesh = _fitted_meshes[path]
+		if slot == "top" or slot == "bottom":
+			var weights_key := path + "#torso_weights"
+			if not _fitted_meshes.has(weights_key):
+				_fitted_meshes[weights_key] = _drop_arm_weights(piece, slot == "bottom")
+			piece.mesh = _fitted_meshes[weights_key]
+		if slot in COVER_SLOTS:
+			if not _coverage.has(path):
+				_coverage[path] = _covered_faces(piece, skirt)
+			piece.set_meta(&"covered_faces", _coverage[path])
+		if slot == "top":
+			_make_double_sided(piece)
+		_equipped[slot] = piece
+		source.free()
+	_layer_top()
+	if coverage_changed:
+		_mask_body()
+
+
+## Keeps the equipped top over the trousers (a skirt or no bottom needs nothing).
+static var _layered: Dictionary = {}  # "top path|bottom path" -> ArrayMesh
+func _layer_top() -> void:
+	var top := _equipped.get("top") as MeshInstance3D
+	var bottom := _equipped.get("bottom") as MeshInstance3D
+	for piece: MeshInstance3D in [top, bottom]:
+		if piece != null and not piece.has_meta(&"source_mesh"):
+			piece.set_meta(&"source_mesh", piece.mesh)
+	if top == null or bottom == null or int(bottom.get_meta(&"variant")) >= 9:
+		if bottom != null:
+			bottom.mesh = bottom.get_meta(&"source_mesh")
+			bottom.remove_meta(&"layered_key")
+		return
+	var key := "%s|%s" % [top.get_meta(&"source_path", ""), bottom.get_meta(&"source_path", "")]
+	if top.get_meta(&"layered_key", "") == key and bottom.get_meta(&"layered_key", "") == key:
+		return
+	top.mesh = top.get_meta(&"source_mesh")
+	bottom.mesh = bottom.get_meta(&"source_mesh")
+	if not _layered.has(key):
+		_layered[key] = [_fit_top_over(top, bottom), _hide_under_top(top, bottom)]
+	top.mesh = _layered[key][0]
+	bottom.mesh = _layered[key][1]
+	top.set_meta(&"layered_key", key)
+	bottom.set_meta(&"layered_key", key)
+
+
+## The trousers' waist under the shirt. The shirt follows the chest and the
+## trousers the hips, so any bend made the waist poke through the hem. Drop the
+## trouser faces that stay above the hem (the shirt hides them anyway).
+func _hide_under_top(top: MeshInstance3D, bottom: MeshInstance3D) -> ArrayMesh:
+	var hem := (top.transform * top.mesh.get_aabb()).position.y + HEM_OVERLAP
+	var source := bottom.mesh
+	var out := ArrayMesh.new()
+	for surface in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept := PackedInt32Array()
+		for offset in range(0, indices.size(), 3):
+			var low := INF
+			for k in 3:
+				low = minf(low, (bottom.transform * vertices[indices[offset + k]]).y)
+			if low <= hem:
+				kept.append_array(PackedInt32Array([indices[offset], indices[offset + 1], indices[offset + 2]]))
+		arrays[Mesh.ARRAY_INDEX] = kept
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.surface_set_material(surface, source.surface_get_material(surface))
+	return out
+
+
+## Re-seat the old cap on the current head and move buried vertices just above the
+## scalp in rest space. The hair keeps its weights and still follows the head bone.
+func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
+	var scalp := _body_mesh.generate_triangle_mesh()
+	var crown := _body_mesh.get_aabb().end.y
+	var center := Vector3(0, crown - 0.13, -0.008)
+	var to_body := _relative(_body, self).affine_inverse() * _relative(piece, self)
+	var to_hair := to_body.affine_inverse()
+	# Some caps float over the scalp (the side part sat ~3 cm high). Per direction
+	# from the head centre, find the innermost hair point's gap to the scalp and
+	# lower that whole column by it, so the cap rests on the head and keeps its volume.
+	var settle: Dictionary = {}
+	if not female:
+		for surface in piece.mesh.get_surface_count():
+			for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				var point := to_body * vertex
+				if point.y <= crown - 0.10:
+					continue
+				var radial := (point - center).normalized()
+				var hit := scalp.intersect_ray(center + radial, -radial)
+				if hit.is_empty():
+					continue
+				var gap := (point - (hit["position"] as Vector3)).dot(radial)
+				var key := _hair_bin(radial)
+				settle[key] = minf(settle.get(key, INF), gap)
+	return _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
+		var point := to_body * vertex
+		if female:
+			# The female hair was fitted to the shorter head in the earlier export.
+			point.y += 0.043 * smoothstep(crown - 0.35, crown - 0.13, point.y)
+		elif point.y > crown - 0.16:
+			var gap: float = settle.get(_hair_bin((point - center).normalized()), INF)
+			if gap < INF and gap > SCALP_CLEARANCE:
+				point.y -= (gap - SCALP_CLEARANCE) * smoothstep(crown - 0.16, crown - 0.08, point.y)
+		if point.y > crown - 0.32:
+			var radial := (point - center).normalized()
+			var hit := scalp.intersect_ray(center + radial, -radial)
+			if not hit.is_empty():
+				var surface_point: Vector3 = hit["position"]
+				if surface_point.y > crown - 0.32:
+					var clearance := (surface_point - point).dot(radial) + SCALP_CLEARANCE
+					point += radial * maxf(0.0, clearance)
+		return to_hair * point)
+
+
+## The wardrobe was skinned with the arms hanging by the hips, so the shirt's
+## hem and the trousers' sides picked up hand and forearm weights: raising the
+## arms tore the hem. Garment vertices that also follow the body drop their arm
+## weights and share them among the other bones (the sleeves keep theirs).
+func _drop_arm_weights(piece: MeshInstance3D, everywhere: bool) -> ArrayMesh:
+	var arm := PackedByteArray()
+	arm.resize(piece.skin.get_bind_count())
+	for i in piece.skin.get_bind_count():
+		var bone := String(piece.skin.get_bind_name(i))
+		if bone.is_empty():
+			bone = _skeleton.get_bone_name(piece.skin.get_bind_bone(i))
+		arm[i] = 1 if bone.begins_with("clavicle") or bone.contains("arm") or bone.begins_with("hand") else 0
+	var mesh := piece.mesh
+	var out := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		if not bones.is_empty():
+			var per := bones.size() / vertices.size()
+			for v in vertices.size():
+				var point := piece.transform * vertices[v]
+				if not everywhere and point.y > TORSO_WEIGHT_TOP:
+					continue
+				var body := 0.0
+				for k in per:
+					if arm[bones[v * per + k]] == 0:
+						body += weights[v * per + k]
+				if body < 0.001 or body > 0.999:
+					continue
+				# Below the shoulder a vertex follows only its dominant group: mixed
+				# ones stretched webs from the raised sleeve down to the waist.
+				var keep_body := everywhere or body >= 0.5
+				var total := body if keep_body else 1.0 - body
+				for k in per:
+					var i := v * per + k
+					var is_arm := arm[bones[i]] == 1
+					weights[i] = (0.0 if is_arm else weights[i] / total) if keep_body 						else (weights[i] / total if is_arm else 0.0)
+			arrays[Mesh.ARRAY_WEIGHTS] = weights
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+			mesh.surface_get_format(surface) & ~Mesh.ARRAY_FORMAT_VERTEX & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		out.surface_set_material(surface, mesh.surface_get_material(surface))
+	return out
+
+
+static func _hair_bin(radial: Vector3) -> Vector2i:
+	return Vector2i(roundi(rad_to_deg(atan2(radial.x, radial.z)) / 15.0), roundi(rad_to_deg(asin(clampf(radial.y, -1.0, 1.0))) / 15.0))
+
+
+## The shirt's lower edge overlaps the trousers' waist at almost the same
+## radius, so the two pierce each other and the hem reads torn. Push every top
+## vertex in that band out past the trousers' outer surface.
+func _fit_top_over(top: MeshInstance3D, bottom: MeshInstance3D) -> ArrayMesh:
+	var pants := TriangleMesh.new()
+	var faces := PackedVector3Array()
+	for surface in bottom.mesh.get_surface_count():
+		var arrays := bottom.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if indices.is_empty():
+			for v in vertices:
+				faces.append(bottom.transform * v)
+		else:
+			for i in indices:
+				faces.append(bottom.transform * vertices[i])
+	pants.create_from_faces(faces)
+	var waist := (bottom.transform * bottom.mesh.get_aabb()).end.y
+	return _refit_mesh(top.mesh, func(vertex: Vector3) -> Vector3:
+		var point := top.transform * vertex
+		if point.y > waist + 0.03:
+			return vertex
+		var flat := Vector3(point.x, 0.0, point.z)
+		if flat.length() < 0.01:
+			return vertex
+		var out := flat.normalized()
+		var hit := pants.intersect_ray(Vector3(0.0, point.y, 0.0) + out * 1.0, -out)
+		if hit.is_empty():
+			return vertex
+		var shell := Vector3((hit["position"] as Vector3).x, 0.0, (hit["position"] as Vector3).z).length() + TOP_OVER_PANTS
+		if flat.length() >= shell:
+			return vertex
+		var lifted := Vector3(out.x * shell, point.y, out.z * shell)
+		return top.transform.affine_inverse() * lifted)
+
+
+static func _refit_mesh(mesh: Mesh, fit: Callable) -> ArrayMesh:
+	var fitted := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for index in vertices.size():
+			vertices[index] = fit.call(vertices[index])
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		fitted.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		fitted.surface_set_material(surface, mesh.surface_get_material(surface))
+	return fitted
+
+
+## The logo is printed in the shirt's original UVs, so it deforms with the fabric.
+func wear_uniform(texture: Texture2D) -> void:
+	var shirt := _equipped["top"] as MeshInstance3D
+	var material := shirt.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+	material.albedo_texture = texture
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	shirt.material_override = material
+
+
+## Shirt cuffs and hems are open rings. Rendering both faces keeps the wrist
+## from showing a hole when the sleeve bends.
+func _make_double_sided(piece: MeshInstance3D) -> void:
+	if piece.material_override is BaseMaterial3D:
+		(piece.material_override as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+		return
+	for surface in piece.mesh.get_surface_count():
+		var material := piece.mesh.surface_get_material(surface)
+		if material is BaseMaterial3D:
+			if not _double_sided.has(material):
+				var copy := (material as BaseMaterial3D).duplicate() as BaseMaterial3D
+				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+				_double_sided[material] = copy
+			piece.set_surface_override_material(surface, _double_sided[material])
+
+
+## Hide only body faces covered on both sides by the selected garment in rest space.
+## Cache the coverage per model so changing an outfit does not repeat the ray tests.
+func _covered_faces(piece: MeshInstance3D, skirt: bool) -> PackedByteArray:
+	var cells: Dictionary = {}
+	for i in piece.mesh.get_surface_count():
+		var arrays := piece.mesh.surface_get_arrays(i)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for offset in range(0, indices.size(), 3):
+			var a := piece.transform * vertices[indices[offset]]
+			var b := piece.transform * vertices[indices[offset + 1]]
+			var c := piece.transform * vertices[indices[offset + 2]]
+			var low := Vector2i((Vector2(a.x, a.y).min(Vector2(b.x, b.y)).min(Vector2(c.x, c.y)) / COVER_CELL).floor())
+			var high := Vector2i((Vector2(a.x, a.y).max(Vector2(b.x, b.y)).max(Vector2(c.x, c.y)) / COVER_CELL).floor())
+			for x in range(low.x, high.x + 1):
+				for y in range(low.y, high.y + 1):
+					var bucket: Array = cells.get_or_add(Vector2i(x, y), [])
+					bucket.append(PackedVector3Array([a, b, c]))
+	var arrays := _body_mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var body_pose := _relative(_skeleton, self).affine_inverse() * _relative(_body, self)
+	var garment_bounds := piece.transform * piece.mesh.get_aabb()
+	var protected_hem := garment_bounds.position.y + SKIRT_HEM_MARGIN if skirt else -INF
+	var covered := PackedByteArray()
+	covered.resize(indices.size() / 3)
+	for offset in range(0, indices.size(), 3):
+		var a := body_pose * vertices[indices[offset]]
+		var b := body_pose * vertices[indices[offset + 1]]
+		var c := body_pose * vertices[indices[offset + 2]]
+		# A skirt moves separately from each leg. Keep the thighs intact well inside
+		# the hem so a stride cannot reveal an open edge in the skin mesh.
+		if minf(a.y, minf(b.y, c.y)) < protected_hem:
+			continue
+		var point := (a + b + c) / 3.0
+		# The narrow waistband follows the pelvis. Mask its enclosed skin even
+		# where a hip sits slightly past the garment in the rest pose.
+		if skirt and point.y <= garment_bounds.end.y + 0.025 \
+				and absf(point.x) < garment_bounds.size.x * 0.49:
+			covered[offset / 3] = 1
+			continue
+		var cell := Vector2i((Vector2(point.x, point.y) / COVER_CELL).floor())
+		var near_back := INF
+		var near_front := -INF
+		for face: PackedVector3Array in cells.get(cell, []):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(
+				Vector3(point.x, point.y, -1.0), Vector3.BACK, face[0], face[1], face[2])
+			if hit is Vector3:
+				near_back = minf(near_back, hit.z)
+				near_front = maxf(near_front, hit.z)
+		if near_front - near_back > 0.02 and point.z >= near_back - 0.015 and point.z <= near_front + 0.015:
+			covered[offset / 3] = 1
+	return covered
+
+
+func _mask_body() -> void:
+	var masks: Array[PackedByteArray] = []
+	for slot: String in COVER_SLOTS:
+		if _equipped.has(slot):
+			masks.append(_equipped[slot].get_meta(&"covered_faces"))
+	var tuck_ears: bool = _equipped.has("hair") and _is_female()
+	if masks.is_empty() and not tuck_ears:
+		_body.mesh = _body_mesh
+		return
+	var arrays := _body_mesh.surface_get_arrays(0)
+	if tuck_ears:
+		# Long female hair falls over the ears; the ears of the body mesh stuck
+		# out through it. Press them flat against the side of the head.
+		var crown := _body_mesh.get_aabb().end.y
+		var ear_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for index in ear_vertices.size():
+			var point := ear_vertices[index]
+			if point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x and absf(point.x) > EAR_SIDE:
+				point.x = signf(point.x) * (EAR_SIDE + (absf(point.x) - EAR_SIDE) * 0.12)
+				ear_vertices[index] = point
+		arrays[Mesh.ARRAY_VERTEX] = ear_vertices
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var visible_indices := PackedInt32Array()
+	for offset in range(0, indices.size(), 3):
+		var covered := false
+		for mask in masks:
+			covered = covered or mask[offset / 3] != 0
+		if not covered:
+			visible_indices.append_array(PackedInt32Array([indices[offset], indices[offset + 1], indices[offset + 2]]))
+	arrays[Mesh.ARRAY_INDEX] = visible_indices
+	var bottom := _equipped.get("bottom") as MeshInstance3D
+	if bottom != null and int(bottom.get_meta(&"variant")) >= 9:
+		var hem := (bottom.transform * bottom.get_aabb()).position.y
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for index in vertices.size():
+			var point := vertices[index]
+			# Tuck the upper thighs into the waistband while keeping their full
+			# silhouette near and below the hem. The outer limbs stay untouched.
+			if absf(point.x) >= 0.176:
+				continue
+			var tuck := 0.32 * smoothstep(hem + 0.09, hem + 0.20, point.y) \
+				* (1.0 - smoothstep(0.91, 1.04, point.y))
+			vertices[index] = Vector3(point.x * (1.0 - tuck), point.y, point.z * (1.0 - tuck))
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+	var visible_mesh := ArrayMesh.new()
+	visible_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_body.mesh = visible_mesh
+
+
+func _is_female() -> bool:
+	return get_meta(&"sex", "") == "female"
+
+
+func play_loop(clip: StringName, speed := 1.0) -> void:
+	if not _animation.has_animation(clip):
+		return
+	var animation := _animation.get_animation(clip)
+	animation.loop_mode = Animation.LOOP_LINEAR
+	_animation.play(clip, 0.10, speed)
+
+
+static func _relative(node: Node3D, ancestor: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	while node != ancestor:
+		xf = node.transform * xf
+		node = node.get_parent() as Node3D
+	return xf

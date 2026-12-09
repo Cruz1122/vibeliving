@@ -1,0 +1,169 @@
+extends SceneTree
+## Headless test for the compact HUD bars (team redesign, 12/12): no names or percentages,
+## the bars start at the left with the stat icon on their left end, the icons react to
+## the fill level (drawn whole at full brightness, glow near 100 %, they beat with
+## their bar) and keep their approved colours, and set_bar_debuff shows a debuff on a
+## bar and a badge on its icon (docs/contracts/presentation_hud.md).
+## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_bars.gd
+
+const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
+const ROWS: Dictionary = {&"dopamine": "DopamineRow", &"sleep": "SleepRow", &"stress": "StressRow", &"rumination": "RuminationRow"}
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	await _test_layout()
+	await _test_icon_reactivity()
+	await _test_debuff()
+	await _test_capacity()
+	await _test_near_empty_levels_draw()
+	if _failures == 0:
+		print("PASS test_hud_bars")
+	quit(1 if _failures > 0 else 0)
+
+
+func _test_layout() -> void:
+	var hud: Control = await _make_hud()
+	for bar_id: StringName in ROWS:
+		var row: Control = _row(hud, bar_id)
+		var icon: Control = row.get_node("Icon")
+		var bar: Control = row.get_node("Bar")
+		_check(not row.get_node("Name").visible and not row.get_node("Bar/Percent").visible, "%s: no name and no percentage" % bar_id)
+		_check(icon.get_global_rect().position.x < 40.0 and bar.get_global_rect().position.x < 80.0, "%s: icon and bar sit all the way left" % bar_id)
+		_check(icon.get_global_rect().intersects(bar.get_global_rect()) and icon.get_global_rect().position.x < bar.get_global_rect().position.x, "%s: the icon sits on the left end of the bar" % bar_id)
+		# ...and the bar is cut around it, so it never shows behind the badge (8/12).
+		var notch_center: Vector2 = bar.material.get_shader_parameter(&"notch_center")
+		var notch_radius: float = bar.material.get_shader_parameter(&"notch_radius")
+		var badge_center: Vector2 = icon.get_global_rect().get_center() - bar.get_global_rect().position
+		_check(notch_radius > icon.size.x * 0.5 and notch_center.distance_to(badge_center) < 1.0, "%s: the bar is cut around the badge" % bar_id)
+		var sides: int = QuickShape.SIDES[icon.get_figure()]
+		_check(sides > 0 and bar.material.get_shader_parameter(&"tip_sides") == sides, "%s: the bar's tip takes the badge's %d sides" % [bar_id, sides])
+		_check(icon.badge, "%s: the icon has its glass badge" % bar_id)
+		# The badge is a quick access figure, never the circle (user, 7/12).
+		_check(icon.get_figure() != QuickShape.Kind.CIRCLE and icon.get_badge_outline().size() >= 3, "%s: the badge is a polygon figure, not a circle" % bar_id)
+		# ...softened into a pebble: no straight sides, yet not round (user, 8/12).
+		var radii: Array[float] = []
+		for point in icon.get_badge_outline():
+			radii.append(point.distance_to(icon.size * 0.5))
+		var roundness: float = radii.min() / radii.max()
+		_check(roundness > 0.88 and roundness < 0.995, "%s: the badge is a soft pebble (%.3f)" % [bar_id, roundness])
+		var expected: Color = Palette.BAR_COLORS[bar_id]
+		if bar_id == &"sleep":
+			_check(icon.color.v > expected.v and icon.color.b > icon.color.r, "sleep: the moon is a lighter blue than the bar (7/12)")
+		else:
+			_check(icon.color.is_equal_approx(expected), "%s: the icon keeps its approved colour" % bar_id)
+	var order: Array[String] = []
+	for child in hud.get_node("Margin/Rows").get_children():
+		if String(child.name).ends_with("Row"):
+			order.append(String(child.name))
+	_check(order == ["DopamineRow", "RuminationRow", "SleepRow", "StressRow"], "order: dopamine, rumination, sleep, stress (%s)" % [order])
+	_check(_row(hud, &"dopamine").get_node("Icon").gradient != null, "the dopamine trophy takes the bar's gradient")
+	_check(_row(hud, &"stress").get_node("Icon").kind == 2 and _row(hud, &"stress").get_node("Icon").get_glyph_polygons().size() == 1, "stress shows a one-piece gauge dial")
+	hud.free()
+
+
+func _test_icon_reactivity() -> void:
+	var hud: Control = await _make_hud()
+	hud.style.transition_duration = 0.0
+	var icons: Dictionary = {}
+	for bar_id: StringName in ROWS:
+		icons[bar_id] = _row(hud, bar_id).get_node("Icon")
+	for value: float in [0.1, 0.5, 0.9, 1.0]:
+		for bar_id: StringName in ROWS:
+			hud.set_bar_value(bar_id, value)
+			_check(is_equal_approx(icons[bar_id].level, value), "%s icon follows the bar at %d %%" % [bar_id, value * 100])
+	hud.set_bar_value(&"dopamine", 0.05)
+	var low: float = icons[&"dopamine"].get_brightness()
+	hud.set_bar_value(&"dopamine", 1.0)
+	_check(low == 1.0 and icons[&"dopamine"].get_brightness() == 1.0, "the icon keeps full brightness at any level")
+	_check(icons[&"dopamine"].get_glow() == 1.0, "a full bar glows")
+	hud.set_bar_value(&"dopamine", 0.5)
+	_check(icons[&"dopamine"].get_glow() == 0.0, "half a bar does not glow")
+	icons[&"stress"].beat = 0.0
+	_check(icons[&"stress"].get_grow() == 1.0, "the icon rests while its bar rests")
+	icons[&"stress"].beat = 1.0
+	_check(icons[&"stress"].get_grow() > 1.05, "the icon grows with its bar's beat (team, 7/12)")
+	hud.free()
+
+
+func _test_debuff() -> void:
+	var hud: Control = await _make_hud()
+	var row: Control = _row(hud, &"sleep")
+	_check(not hud.is_bar_debuffed(&"sleep") and row.get_debuff_strength() == 0.0, "no debuff by default")
+	hud.set_bar_debuff(&"sleep", true)
+	_check(hud.is_bar_debuffed(&"sleep") and row.is_debuffed(), "set_bar_debuff marks the bar")
+	await create_timer(0.6).timeout
+	_check(is_equal_approx(row.get_debuff_strength(), 1.0), "the debuff fades in (%.2f)" % row.get_debuff_strength())
+	_check(is_equal_approx(row.get_node("Icon").debuff, 1.0), "the icon shows the debuff badge")
+	var material: ShaderMaterial = row.get_node("Bar").material
+	_check(is_equal_approx(material.get_shader_parameter(&"debuff"), 1.0), "the bar draws the debuff")
+	_check(not hud.is_bar_debuffed(&"stress") and _row(hud, &"stress").get_debuff_strength() == 0.0, "other bars are not debuffed")
+	hud.set_bar_debuff(&"sleep", true, 0.4)
+	await create_timer(0.6).timeout
+	_check(is_equal_approx(row.get_debuff_strength(), 0.4), "the strength scales the debuff")
+	hud.set_bar_debuff(&"sleep", false)
+	await create_timer(0.6).timeout
+	_check(not hud.is_bar_debuffed(&"sleep") and row.get_debuff_strength() == 0.0, "the debuff fades out")
+	hud.set_bar_debuff(&"hunger", true)
+	_check(not hud.is_bar_debuffed(&"hunger"), "unknown bar ids are ignored")
+	var early: Control = HudScene.instantiate()
+	early.set_bar_debuff(&"stress", true)
+	root.add_child(early)
+	await process_frame
+	_check(_row(early, &"stress").is_debuffed(), "a debuff set before ready is shown")
+	early.free()
+	hud.free()
+
+
+func _test_capacity() -> void:
+	var hud: Control = await _make_hud()
+	var row: Control = _row(hud, &"sleep")
+	var material: ShaderMaterial = row.get_node("Bar").material
+	_check(not row.is_capped() and is_equal_approx(hud.get_bar_capacity(&"sleep"), 1.0), "no limit by default")
+	hud.set_bar_capacity(&"sleep", 0.6)
+	_check(row.is_capped() and is_equal_approx(hud.get_bar_capacity(&"sleep"), 0.6), "set_bar_capacity caps the bar")
+	await create_timer(0.9).timeout
+	_check(is_equal_approx(material.get_shader_parameter(&"capacity"), 0.6), "the limit slides to 60 %% (%.2f)" % material.get_shader_parameter(&"capacity"))
+	_check(row.get_node("Icon").capped, "the icon shows the padlock")
+	hud.set_bar_debuff(&"sleep", true)
+	_check(row.is_capped() and row.is_debuffed(), "drain and cap can be on together")
+	hud.set_bar_capacity(&"sleep", 1.0)
+	await create_timer(0.9).timeout
+	_check(not row.is_capped() and not row.get_node("Icon").capped, "capacity 1 removes the limit")
+	hud.queue_free()
+
+
+## Near-empty levels must load and draw without engine errors (the old icon clip
+## produced an "Invalid polygon data" line, which tools/validate_godot.py treats as a
+## failure). The engine only prints that error, so that validator is the assertion.
+func _test_near_empty_levels_draw() -> void:
+	var hud: Control = await _make_hud()
+	hud.style.transition_duration = 0.0
+	for value: float in [0.00001, 0.00003, 0.00005, 0.00008, 0.0001, 0.0005, 0.001]:
+		for bar_id: StringName in ROWS:
+			hud.set_bar_value(bar_id, value)
+		await process_frame
+	_check(is_equal_approx(_row(hud, &"sleep").get_node("Icon").level, 0.001), "the icon follows a near-empty bar")
+	hud.free()
+
+
+func _make_hud() -> Control:
+	var hud: Control = HudScene.instantiate()
+	hud.style = hud.style.duplicate()
+	root.add_child(hud)
+	await process_frame
+	await process_frame
+	return hud
+
+
+func _row(hud: Control, bar_id: StringName) -> Control:
+	return hud.get_node("Margin/Rows/" + ROWS[bar_id])
+
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("FAIL: ", label)

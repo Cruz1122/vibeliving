@@ -117,7 +117,7 @@ func _test_panel_state() -> void:
 		_check(row != null and row.get_node("Name").text == expected[key][0] and row.get_percent_text() == expected[key][1], "%s shows %s" % [expected[key][0], expected[key][1]])
 	var stress: Node = panel.find_child("Row_stress", true, false)
 	_check(stress.get_current_fill_color() == hud.get_node("Margin/Rows/StressRow").fill_color, "stress keeps the HUD's orange at 78 %, never red")
-	_check(_has_text(panel, "Estación: Estación 2") and _has_text(panel, "Proyecto: Cliente · App") and _has_text(panel, "Salario: 1.300 lucas/día"), "station, project and salary in lucas")
+	_check(_has_text(panel, "Estación: Estación 2") and _has_text(panel, "Proyecto: Cliente · App") and _has_text(panel, "Salario: 1,3 palos/día"), "station, project and salary in palos")
 	_check(_has_text(panel, "Calidad del proyecto en su última jornada: −2"), "the last effect on quality, as received")
 	var unknown: Dictionary = {"name": "Sin datos"}
 	hud.show_employee_panel(&"e3", unknown)

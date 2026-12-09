@@ -1,13 +1,17 @@
 extends MarginContainer
-## Quick access bar with the five fixed slots of the GDD (UIX-004, OQ-44).
+## Quick access bar for equipped items and consumables (UIX-004, OQ-44).
 ## It shows the selection and counts it receives and asks for another slot with
-## [signal select_requested]; it never selects by itself. Internal to hud.tscn; the HUD
+## [signal select_requested]; it never selects by itself.
+## Figures by distance (team, 12/12): the selected slot is a circle and the others take
+## the figure of their distance to it (QuickShape.kind_for_distance); a change of
+## selection morphs them. With no selection every slot is the neutral hexagon. Internal to hud.tscn; the HUD
 ## root is the only public API (docs/contracts/presentation_hud.md).
 
 signal select_requested(slot_id: StringName)
 
 const QuickSlot = preload("res://game/presentation/hud/scripts/hud_quick_slot.gd")
 const QuickInput = preload("res://game/presentation/hud/scripts/hud_quick_input.gd")
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const NONE: StringName = &""
 
 var _selected: StringName = NONE
@@ -17,6 +21,8 @@ func _ready() -> void:
 	var slots: Array[QuickSlot] = _slots()
 	for i in slots.size():
 		slots[i].set_number(i + 1)
+		slots[i].set_spin_direction(1.0 if i % 2 == 0 else -1.0)
+	_refresh_shapes(false)
 	_input_node().index_requested.connect(_on_index_requested)
 	_input_node().step_requested.connect(_on_step_requested)
 
@@ -46,6 +52,15 @@ func select(slot_id: StringName) -> void:
 	_selected = slot_id
 	for slot in _slots():
 		slot.set_selected(slot.slot_id == slot_id)
+	_refresh_shapes(is_node_ready())
+
+
+func _refresh_shapes(animate: bool) -> void:
+	var slots: Array[QuickSlot] = _slots()
+	var kinds: Array[int] = QuickShape.kinds_for_selection(get_slot_ids().find(_selected), slots.size())
+	for i in slots.size():
+		if slots[i].is_node_ready():
+			slots[i].set_shape_kind(kinds[i], animate)
 
 
 func get_selected() -> StringName:
@@ -62,7 +77,7 @@ func get_content_rect() -> Rect2:
 
 
 func _on_index_requested(index: int) -> void:
-	_request(index)
+	_request(index, true)  # a key on the selected slot asks again (vaper switch, 7/12)
 
 
 func _on_step_requested(step: int) -> void:
@@ -75,9 +90,9 @@ func _on_step_requested(step: int) -> void:
 	_request(posmod(next, count) if _input_node().wheel_wraps else clampi(next, 0, count - 1))
 
 
-func _request(index: int) -> void:
+func _request(index: int, again: bool = false) -> void:
 	var ids: Array[StringName] = get_slot_ids()
-	if index >= ids.size() or ids[index] == _selected:
+	if index >= ids.size() or (ids[index] == _selected and not again):
 		return
 	select_requested.emit(ids[index])
 

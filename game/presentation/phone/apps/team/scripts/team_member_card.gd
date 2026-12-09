@@ -12,6 +12,7 @@ signal fire_confirmed(id: StringName)
 
 const Style = preload("res://game/presentation/phone/apps/team/scripts/team_style.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const CANDIDATE := &"candidate"
 const EMPLOYEE := &"employee"
 
@@ -45,7 +46,7 @@ var _keep: Button
 
 
 ## [param entry]: the phone's candidate or employee dictionary (see get_team()).
-## [param context]: {projects: [{id, label}], can_hire, currency_suffix, salary_period,
+## [param context]: {projects: [{id, label}], can_hire, salary_period,
 ## attribute_scale}.
 func show_entry(kind: StringName, entry: Dictionary, context: Dictionary) -> void:
 	_entry = entry.duplicate()
@@ -56,7 +57,7 @@ func show_entry(kind: StringName, entry: Dictionary, context: Dictionary) -> voi
 	_name.text = entry.get("name", Style.DASH)
 	_role.text = "%s · %s" % [Style.text_or_dash(Style.ROLE_TEXT, entry.get("role", &"")), Style.text_or_dash(Style.LEVEL_TEXT, entry.get("level", &""))]
 	var salary: int = entry.get("salary", -1)
-	_salary.text = "Salario: %s" % (Style.DASH if salary < 0 else "%s%s%s" % [Style.thousands(salary), context.get("currency_suffix", ""), context.get("salary_period", "")])
+	_salary.text = "Salario: %s" % (Style.DASH if salary < 0 else "%s%s" % [CurrencyFormat.format(salary), context.get("salary_period", "")])
 	var values: Dictionary = entry.get("attributes", {})
 	for attribute in Style.ATTRIBUTES:
 		var value: int = values.get(attribute, -1)
@@ -130,13 +131,14 @@ func _refresh_actions() -> void:
 		_hire_lock.visible = pending == &"" and not can_hire
 		_hire.tooltip_text = "" if can_hire else "Todas las estaciones están ocupadas."
 		return
-	_assign.disabled = pending != &""
+	var administrative: bool = _entry.get("role", &"") == &"administrative"
+	_assign.disabled = pending != &"" or administrative
 	_fire.disabled = pending != &""
 	_assign.text = "Enviando…" if pending == &"assign" else ("Espera" if pending != &"" else ("Cerrar lista" if _picker_open else "Asignar"))
 	_fire.text = "Enviando…" if pending == &"fire" else ("Espera" if pending != &"" else "Despedir")
 	_confirm_text.text = "¿Despedir a %s? Su estación queda libre." % _entry.get("name", Style.DASH)
 	_confirm_box.visible = _confirming
-	_assign.get_parent().visible = not _confirming
+	_assign.get_parent().visible = not _confirming and not administrative
 	_picker.visible = _picker_open and not _confirming
 	if _picker.visible:
 		_fill_picker()
@@ -217,17 +219,17 @@ func _grab(button: Button) -> void:
 
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := Style.box(Style.CARD, 3, Palette.OUTLINE, 16, 12, 14)
+	var style := Style.box(Style.CARD, UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_4)
 	style.shadow_color = Color(0.12, 0.1, 0.17, 0.18)
 	style.shadow_size = 4
 	style.shadow_offset = Vector2(0, 3)
 	add_theme_stylebox_override(&"panel", style)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 6)
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	add_child(column)
 
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override(&"separation", 10)
+	top.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	column.add_child(top)
 	top.add_child(Style.avatar(_entry.get("name", "?") if not _entry.is_empty() else "?", 46))
 	var names := VBoxContainer.new()
@@ -244,7 +246,7 @@ func _build() -> void:
 		_status_pill.name = "Status"
 		_status_pill.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		_status_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_status_box = Style.box(Style.LOCKED, 2, Palette.OUTLINE, 12, 1, 9)
+		_status_box = Style.box(Style.LOCKED, UiTokens.BORDER_THIN, Palette.OUTLINE, UiTokens.RADIUS_S, UiTokens.SPACE_1, UiTokens.SPACE_2)
 		_status_pill.add_theme_stylebox_override(&"panel", _status_box)
 		_status = Style.label("", 15, Palette.OUTLINE, true)
 		_status_pill.add_child(_status)
@@ -259,13 +261,13 @@ func _build() -> void:
 	var grid := GridContainer.new()
 	grid.name = "Attributes"
 	grid.columns = 2
-	grid.add_theme_constant_override(&"h_separation", 12)
-	grid.add_theme_constant_override(&"v_separation", 4)
+	grid.add_theme_constant_override(&"h_separation", UiTokens.SPACE_3)
+	grid.add_theme_constant_override(&"v_separation", UiTokens.SPACE_1)
 	column.add_child(grid)
 	for attribute in Style.ATTRIBUTES:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_constant_override(&"separation", 2)
+		cell.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 		grid.add_child(cell)
 		var text := Style.label("", 16, Style.INK, false)
 		text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -281,7 +283,7 @@ func _build() -> void:
 
 	var actions := HBoxContainer.new()
 	actions.name = "Actions"
-	actions.add_theme_constant_override(&"separation", 10)
+	actions.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	column.add_child(actions)
 	if _kind == CANDIDATE:
 		_hire = Style.button("Hire", "Contratar", &"primary", actions)
@@ -302,23 +304,23 @@ func _build() -> void:
 
 	_picker = VBoxContainer.new()
 	_picker.name = "Projects"
-	_picker.add_theme_constant_override(&"separation", 6)
+	_picker.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	_picker.hide()
 	column.add_child(_picker)
 	_picker.add_child(Style.label("Asignar a un proyecto activo:", 17, Style.MUTED, true))
 	_options = VBoxContainer.new()
-	_options.add_theme_constant_override(&"separation", 6)
+	_options.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	_picker.add_child(_options)
 
 	_confirm_box = VBoxContainer.new()
 	_confirm_box.name = "ConfirmRow"
-	_confirm_box.add_theme_constant_override(&"separation", 8)
+	_confirm_box.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	_confirm_box.hide()
 	column.add_child(_confirm_box)
 	_confirm_text = Style.wrapped("", 18, Palette.STRESS_CRITICAL.darkened(0.2), true)
 	_confirm_box.add_child(_confirm_text)
 	var answers := HBoxContainer.new()
-	answers.add_theme_constant_override(&"separation", 10)
+	answers.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	_confirm_box.add_child(answers)
 	_confirm = Style.button("ConfirmFire", "Sí, despedir", &"danger", answers)
 	_keep = Style.button("KeepEmployee", "No, conservar", &"primary", answers)
@@ -336,7 +338,7 @@ func _option(node_name: String, text: String, project_id: StringName, current: b
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 14
 	row.offset_right = -12
-	row.add_theme_constant_override(&"separation", 6)
+	row.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	option.add_child(row)
 	var name_label := Style.label(text, 18, Style.INK if not current else Style.MUTED, false)
@@ -355,6 +357,6 @@ func _option(node_name: String, text: String, project_id: StringName, current: b
 func _draw_bar(bar: Control) -> void:
 	var fill: float = bar.get_meta(&"fill", 0.0) if bar.has_meta(&"fill") else 0.0
 	var rect := Rect2(Vector2.ZERO, bar.size)
-	bar.draw_style_box(Style.box(Style.CARD_SOFT, 1, Color(Palette.OUTLINE, 0.5), 3, 0, 0), rect)
+	bar.draw_style_box(Style.box(Style.CARD_SOFT, UiTokens.BORDER_THIN, Color(Palette.OUTLINE, 0.5), UiTokens.RADIUS_S, 0, 0), rect)
 	if fill > 0.0:
-		bar.draw_style_box(Style.box(Style.ACCENT, 0, Style.ACCENT, 3, 0, 0), Rect2(rect.position, Vector2(rect.size.x * fill, rect.size.y)))
+		bar.draw_style_box(Style.box(Style.ACCENT, 0, Style.ACCENT, UiTokens.RADIUS_S, 0, 0), Rect2(rect.position, Vector2(rect.size.x * fill, rect.size.y)))

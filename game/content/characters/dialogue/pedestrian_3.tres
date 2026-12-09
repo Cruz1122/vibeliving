@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "¿Das muchas vueltas?"
+npc_reply = "Dos o tres. Más de ahí ya parece que me perdí, no que descanso."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "El barrio está tranquilo."
+npc_reply = "De día sí. De noche prenden las farolas y se ve más amable."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Te dejo seguir."
+npc_reply = "Dale. Si me quedo quieta me da frío."
+
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a seguir caminando."
+npc_reply = "Anda. Yo sigo hasta la esquina. Si no vuelvo, es que me quedé mirando una vitrina."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "¿Descansas o te escapas?"
+npc_reply = "Las dos. El descanso también se escapa de uno."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"pedestrian_3"
+display_name = "Nora Beltrán"
+npc_lines = PackedStringArray("Salí a caminar un rato. Adentro ya no me entraba el aire.", "Qué silencio tiene esta cuadra a esta hora.", "Si camino hasta la esquina y vuelvo, ya cuenta como descanso.", "El problema de trabajar en casa es que la casa también trabaja.", "A esta hora la cuadra huele a comida. Peligro.", "A veces entro a D2 y salgo sin comprar nada. Solo por el aire acondicionado.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
+is_provisional = true

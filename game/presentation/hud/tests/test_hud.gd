@@ -9,7 +9,7 @@ const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_pl
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
 ## First colors defined for the danger bars (#12). Only the stress bar turns red, at
 ## 100 % and with its pulse, as before 1/12; the icons never change.
-const ORIGINAL_FILL: Dictionary = {&"sleep": Color(0.184, 0.502, 0.929, 1), &"stress": Color(0.961, 0.635, 0.039, 1)}
+const ORIGINAL_FILL: Dictionary = {&"sleep": Color(0.184, 0.502, 0.929, 1), &"stress": Color(0.976, 0.451, 0.086, 1)}
 
 var _failures: int = 0
 
@@ -110,10 +110,14 @@ func _test_danger_effects_grow() -> void:
 	_check(hud.is_stress_tint_active(), "stress at 100% shows the red tint")
 	var stress_bar: Control = _row(hud, "StressRow").get_node("Bar")
 	var biggest: float = 1.0
+	var widest: float = 1.0
 	for i in 60:
 		await process_frame
-		biggest = maxf(biggest, stress_bar.scale.x)
+		biggest = maxf(biggest, stress_bar.scale.y)
+		widest = maxf(widest, stress_bar.scale.x)
 	_check(biggest > 1.02, "the stress bar throbs at 100%% (%.3f)" % biggest)
+	# A heartbeat in thickness, never a stretch: the length stays (user, 8/12).
+	_check(is_equal_approx(widest, 1.0), "the stress bar never gets longer (%.3f)" % widest)
 	_check((_row(hud, "SleepRow").get_node("Bar") as Control).scale == Vector2.ONE, "the sleep bar itself does not throb")
 	hud.set_bar_value(&"sleep", 0.0)
 	hud.set_bar_value(&"stress", 0.0)
@@ -141,7 +145,8 @@ func _test_danger_bars_color_and_icon() -> void:
 			var expected: Color = Color(0.941, 0.227, 0.227, 1) if red_at_full else ORIGINAL_FILL[bar_id]
 			_check(row.get_current_fill_color().is_equal_approx(expected),
 				"%s bar color at %d%%" % [row_name, roundi(value * 100.0)])
-			_check(icon.color.is_equal_approx(ORIGINAL_FILL[bar_id]),
+			# Sleep: a lighter blue moon since 7/12 (user); the bar keeps its colour.
+			_check(icon.color.is_equal_approx(ORIGINAL_FILL[bar_id]) or (bar_id == &"sleep" and icon.color.v > ORIGINAL_FILL[bar_id].v),
 				"%s icon keeps its first color at %d%%" % [row_name, roundi(value * 100.0)])
 	for row_name: String in ["DopamineRow", "RuminationRow"]:
 		hud.set_bar_value(&"dopamine", 1.0)
@@ -203,10 +208,9 @@ func _test_rumination_only_at_full() -> void:
 	var sparkles: CPUParticles2D = hud.get_node("SparkleBurst")
 	for value: float in [0.0, 0.5, 0.99]:
 		hud.set_bar_value(&"rumination", value)
-		var snapshot: Dictionary = _motion_snapshot(row)
 		for i in 15:
 			await process_frame
-		_check(_motion_snapshot(row) == snapshot, "rumination does not move at %d%%" % roundi(value * 100))
+		_check(_param(row, &"liquid") > 0.5, "rumination is drawn as liquid at %d%%" % roundi(value * 100))
 		_check(is_zero_approx(row.get_effect_intensity()) and is_zero_approx(_param(row, &"glow")), "rumination has no glow at %d%%" % roundi(value * 100))
 		_check(hud.get_sparkle_burst_count() == 0 and not sparkles.emitting, "no sparkles at %d%%" % roundi(value * 100))
 
@@ -247,8 +251,8 @@ func _test_rumination_only_at_full() -> void:
 	calm.free()
 
 
-## Comment of 2/12 (Camilo): nothing of the rumination effect may show below 100 %, not
-## even right after it was full or while the bar is still climbing to 100 %.
+## Comment of 2/12 (Camilo): no shine, glow or sparkles below 100 %, not even right after
+## it was full or while the bar is still climbing. The liquid design stays (user 6/12).
 func _test_rumination_nothing_below_full() -> void:
 	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)
@@ -266,7 +270,8 @@ func _test_rumination_nothing_below_full() -> void:
 			for i in 5:
 				await process_frame
 			var label: String = "%d%%%s" % [roundi(value * 100), " after 100%" if from_full else ""]
-			_check(_no_rumination_effect(row), "no shine, liquid or glow at %s" % label)
+			_check(_no_rumination_effect(row), "no shine or glow at %s" % label)
+			_check(_param(row, &"liquid") > 0.5, "the liquid design stays at %s" % label)
 			_check(not sparkles.is_visible_in_tree(), "no sparkles on screen at %s" % label)
 	hud.set_bar_value(&"rumination", 1.0)
 	for i in 5:
@@ -319,7 +324,7 @@ func _test_rumination_shine_lasts_a_while() -> void:
 
 
 func _no_rumination_effect(row: Node) -> bool:
-	return is_zero_approx(row.get_effect_intensity()) and is_zero_approx(_param(row, &"glow")) and is_zero_approx(_param(row, &"liquid"))
+	return is_zero_approx(row.get_effect_intensity()) and is_zero_approx(_param(row, &"glow"))
 
 
 ## Whether rumination may be full with high stress or sleep is an R2 rule: the view

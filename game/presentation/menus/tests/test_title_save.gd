@@ -43,7 +43,7 @@ func _test_without_status() -> void:
 
 func _test_no_save() -> void:
 	var title: Control = await _spawn_title(&"NO_SAVE")
-	_check(not title.get_node("%ContinueButton").visible, "NO_SAVE hides Continuar")
+	_check(not title.get_node("%ContinueButton").visible, "NO_SAVE hides Cargar partida")
 	_check(title.get_node("%NewGameButton").is_visible_in_tree(), "NO_SAVE shows Nueva partida")
 	_check(not title.get_node("%StartButton").visible, "with a status the start button gives way to the entries")
 	_check(not title.get_node("%Notice").visible, "NO_SAVE shows no notice")
@@ -66,9 +66,9 @@ func _test_no_save() -> void:
 func _test_ready_continue() -> void:
 	var title: Control = await _spawn_title(&"READY")
 	var button: Button = title.get_node("%ContinueButton")
-	_check(button.is_visible_in_tree() and button.text == "Continuar", "READY shows Continuar")
+	_check(button.is_visible_in_tree() and button.text == "Cargar partida", "READY shows Cargar partida")
 	_check(title.get_node("%NewGameButton").is_visible_in_tree(), "READY also shows Nueva partida")
-	_check(button.has_focus(), "READY focuses Continuar")
+	_check(button.has_focus(), "READY focuses Cargar partida")
 	_check(not title.get_node("%Notice").visible, "READY shows no notice")
 	_push_key(KEY_ENTER)
 	_push_key(KEY_ENTER, true)
@@ -79,7 +79,7 @@ func _test_ready_continue() -> void:
 	title.get_node("%NewGameButton").pressed.emit()
 	await process_frame
 	_check(_events == ["continue"], "repeated Enter (echo included) emits continue_requested once and nothing else")
-	_check(title.is_exiting() and not title.is_confirm_open(), "Continuar starts the exit transition")
+	_check(title.is_exiting() and not title.is_confirm_open(), "Cargar partida starts the exit transition")
 	await create_timer(title.exit_duration + 0.2).timeout
 	_check(_events == ["continue", "exit"], "exit_transition_finished follows")
 	_push_key(KEY_ENTER)
@@ -88,7 +88,7 @@ func _test_ready_continue() -> void:
 	title.reset_title()
 	await process_frame
 	await process_frame
-	_check(button.has_focus(), "reset_title focuses Continuar again")
+	_check(button.has_focus(), "reset_title focuses Cargar partida again")
 	_events.clear()
 	_click(button.get_global_rect().get_center(), true)
 	await process_frame
@@ -139,7 +139,7 @@ func _test_ready_new_game() -> void:
 
 func _test_finished() -> void:
 	var title: Control = await _spawn_title(&"FINISHED")
-	_check(not title.get_node("%ContinueButton").visible, "FINISHED (after the credits) hides Continuar")
+	_check(not title.get_node("%ContinueButton").visible, "FINISHED (after the credits) hides Cargar partida")
 	_check(title.get_node("%NewGameButton").has_focus(), "FINISHED focuses Nueva partida")
 	title.get_node("%NewGameButton").pressed.emit()
 	_check(title.is_confirm_open() and _events.is_empty(), "FINISHED asks before replacing the finished run")
@@ -155,7 +155,7 @@ func _test_damaged(status: StringName) -> void:
 	_check(notice.is_visible_in_tree() and not notice.text.is_empty(), "%s shows a notice" % status)
 	_check(notice.text.contains("dañad" if status == &"CORRUPT" else "versión"), "%s: the notice says what happened" % status)
 	_check(notice.text.contains("partida nueva"), "%s: the notice offers a new game" % status)
-	_check(not title.get_node("%ContinueButton").visible, "%s hides Continuar" % status)
+	_check(not title.get_node("%ContinueButton").visible, "%s hides Cargar partida" % status)
 	_check(title.get_node("%NewGameButton").is_visible_in_tree() and title.get_node("%NewGameButton").has_focus(), "%s offers Nueva partida" % status)
 	title.get_node("%NewGameButton").pressed.emit()
 	if status == &"INCOMPATIBLE":
@@ -183,7 +183,7 @@ func _test_status_changes() -> void:
 	var title: Control = await _spawn_title(&"READY")
 	for status in STATUSES:
 		title.set_save_status(status)
-		_check(title.get_save_status() == status and title.get_node("%ContinueButton").visible == (status == &"READY"), "Continuar is shown only with READY (%s)" % status)
+		_check(title.get_save_status() == status and title.get_node("%ContinueButton").visible == (status == &"READY"), "Cargar partida is shown only with READY (%s)" % status)
 	title.set_save_status(&"READY")
 	title.get_node("%NewGameButton").pressed.emit()
 	title.set_save_status(&"NO_SAVE")

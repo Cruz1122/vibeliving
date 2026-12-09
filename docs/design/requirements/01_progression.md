@@ -170,7 +170,7 @@ This file lists the requirements for the start of a game, the three stages, stag
 - Source: §2.3, Tabla 23
 - Description: The end of the story ends the game. After the credits the game returns to the main menu. The return to the menu is a proposed behavior. The save keeps a completion flag.
 - Acceptance: After the credits the main menu appears and the save reports the game as finished.
-- Resolution [OQ-35](16_resolved_questions.md#oq-35-after-the-credits): A finished save cannot be continued. A new game replaces it after a confirmation. Provisional.
+- Resolution [OQ-35](16_resolved_questions.md#oq-35-after-the-credits): A finished save cannot be continued. A new game replaces it after a confirmation.
 
 ## Genre
 
@@ -187,7 +187,7 @@ This file lists the requirements for the start of a game, the three stages, stag
 
 - Status: Confirmed
 - Source: §3.3.5, Tabla 27, §3.3.7
-- Description: The route of Freelancer goes from the one-room house to the street, to the shops and clients, and back to the computer and the bed. The flow is introduction, LinkedOut, first Crews message, dashboard, delivery, sleep, unlock of El Aserrador, repeat and save money, and the Startup door. The challenges are the negative initial balance, individual work, the first negotiation, sleep, and deadlines. The special zones are the bed and the shower in the house, D2, Ntronix, and the street. The experience is discovery, gradual learning, direct control, and a tolerant difficulty, with an immediate understanding of the loop and satisfaction from the first income.
+- Description: The route of Freelancer goes from the one-room house to the street, to the shops and clients, and back to the computer and the bed. The flow is introduction, LinkedOut, first offer in Mensajes (Chateo), dashboard, delivery, sleep, unlock of El Aserrador, repeat and save money, and the Startup door. The challenges are the negative initial balance, individual work, the first negotiation, sleep, and deadlines. The special zones are the bed and the shower in the house, D2, Ntronix, and the street. The experience is discovery, gradual learning, direct control, and a tolerant difficulty, with an immediate understanding of the loop and satisfaction from the first income.
 - Acceptance: A tester follows the flow in order from a new game to the Startup door.
 
 ### PRG-026 Startup chapter flow
@@ -212,4 +212,4 @@ This file lists the requirements for the start of a game, the three stages, stag
 - Source: §2.1, Tabla 8, §2.2
 - Description: The avatar has a position, an orientation, a stage, money, an inventory, a communication attribute, a work capacity, the four bars, and temporary states. Communication and work capacity start at a base level. The GDD does not say what the communication attribute changes or whether either attribute grows.
 - Acceptance: The data and the rules define the effect and the growth of both attributes, or record that they are constants.
-- Resolution [OQ-50](16_resolved_questions.md#oq-50-protagonist-attributes): Work capacity adds 5 % of work per level, up to level 5. Communication adds 0.5 seconds per phrase per level, up to level 3. Provisional.
+- Resolution [OQ-50](16_resolved_questions.md#oq-50-protagonist-attributes): Work capacity adds 5 % of work per level, up to level 5. Communication adds 0.5 seconds per phrase per level, up to level 3.

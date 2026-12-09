@@ -12,5 +12,6 @@ price = 15
 min_stage = &"freelancer"
 resellable = false
 resell_ratio = 0.0
+uses_per_unit = 5
 description = "Paquete de papas fritas de marca ficticia vendido en D2."
 is_provisional = true

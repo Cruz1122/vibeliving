@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud.gd" id="2_hud"]
@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_event_chips.gd" id="12_chips"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_event_notice.gd" id="13_event"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_employee_panel.gd" id="14_employee"]
+[ext_resource type="PackedScene" path="res://game/presentation/hud/reticle.tscn" id="15_reticle"]
 
 [sub_resource type="ShaderMaterial" id="stress_material"]
 shader = ExtResource("4_tint")
@@ -115,37 +116,43 @@ layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 0
 mouse_filter = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 4
 
 [node name="DopamineRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Dopamina"
-icon_kind = 0
+show_labels = false
+icon_kind = 5
 fill_color = Color(1, 0.435, 0.682, 1)
 effect = 1
-
-[node name="SleepRow" parent="Margin/Rows" instance=ExtResource("3_row")]
-layout_mode = 2
-display_name = "Sueño"
-icon_kind = 1
-fill_color = Color(0.184, 0.502, 0.929, 1)
-
-[node name="StressRow" parent="Margin/Rows" instance=ExtResource("3_row")]
-layout_mode = 2
-display_name = "Estrés"
-icon_kind = 2
-fill_color = Color(0.961, 0.635, 0.039, 1)
-effect = 3
-critical_color = Color(0.941, 0.227, 0.227, 1)
 
 [node name="RuminationRow" parent="Margin/Rows" instance=ExtResource("3_row")]
 layout_mode = 2
 display_name = "Elucubración"
-icon_kind = 3
+show_labels = false
+icon_kind = 0
 fill_color = Color(0.635, 0.349, 0.969, 1)
 effect = 2
 
+[node name="SleepRow" parent="Margin/Rows" instance=ExtResource("3_row")]
+layout_mode = 2
+display_name = "Sueño"
+show_labels = false
+icon_kind = 1
+fill_color = Color(0.184, 0.502, 0.929, 1)
+icon_color = Color(0.45, 0.68, 0.98, 1)
+
+[node name="StressRow" parent="Margin/Rows" instance=ExtResource("3_row")]
+layout_mode = 2
+display_name = "Estrés"
+show_labels = false
+icon_kind = 2
+fill_color = Color(0.976, 0.451, 0.086, 1)
+effect = 3
+critical_color = Color(0.941, 0.227, 0.227, 1)
+
 [node name="Status" parent="Margin/Rows" instance=ExtResource("8_status")]
+visible = false
 layout_mode = 2
 
 [node name="EventChips" type="VBoxContainer" parent="Margin/Rows"]
@@ -192,3 +199,7 @@ offset_right = -24.0
 offset_bottom = 204.0
 grow_horizontal = 0
 script = ExtResource("14_employee")
+
+[node name="Reticle" parent="." instance=ExtResource("15_reticle")]
+layout_mode = 1
+show_focus_label = false

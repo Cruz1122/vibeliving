@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="EventsConfigData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://game/gameplay/events/events_config_data.gd" id="1_config"]
+[ext_resource type="Script" path="res://game/gameplay/events/unexpected_event_data.gd" id="2_event"]
+
+[sub_resource type="Resource" id="Event_ai_outage"]
+script = ExtResource("2_event")
+id = &"ai_outage"
+duration_hours = 2
+duration_days = 0
+quality_delta = 0.0
+start_stress_delta = 5.0
+blocked_services = Array[StringName]([])
+notes = "Provisional (OQ-13): every station works at the contingency factor and employees idle for 2 game hours."
+is_provisional = true
+
+[sub_resource type="Resource" id="Event_employee_absence"]
+script = ExtResource("2_event")
+id = &"employee_absence"
+duration_hours = 0
+duration_days = 1
+quality_delta = 0.0
+start_stress_delta = 0.0
+blocked_services = Array[StringName]([])
+notes = "Provisional (OQ-13): one random employee misses the day and the payroll still charges the salary."
+is_provisional = true
+
+[sub_resource type="Resource" id="Event_requirements_change"]
+script = ExtResource("2_event")
+id = &"requirements_change"
+duration_hours = 0
+duration_days = 1
+quality_delta = -10.0
+start_stress_delta = 5.0
+blocked_services = Array[StringName]([])
+notes = "Provisional (OQ-12, OQ-13): one active project carries a temporary extra requirement for the day."
+is_provisional = true
+
+[sub_resource type="Resource" id="Event_connectivity"]
+script = ExtResource("2_event")
+id = &"connectivity"
+duration_hours = 1
+duration_days = 0
+quality_delta = 0.0
+start_stress_delta = 3.0
+blocked_services = Array[StringName]([&"crews", &"scrolltok"])
+notes = "Provisional (OQ-13): Crews and ScrollTok do not answer for 1 game hour; no real network is involved."
+is_provisional = true
+
+[resource]
+script = ExtResource("1_config")
+first_day = 4
+freelancer_chance = 0.15
+later_chance = 0.2
+events = Array[ExtResource("2_event")]([SubResource("Event_ai_outage"), SubResource("Event_employee_absence"), SubResource("Event_requirements_change"), SubResource("Event_connectivity")])
+crews_banner_stress_delta = 10.0
+deadline_warning_stress_delta = 20.0
+meeting_perfect_dopamine_delta = 5.0
+meeting_failed_stress_delta = 5.0
+notes = "Provisional balance (R5 sign-off pending). CON-026, OQ-13, R2-27."
+is_provisional = true

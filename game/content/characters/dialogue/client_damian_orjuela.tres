@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "¿Qué necesitas ver, en concreto?"
+npc_reply = "Pues… que se vea todo. Junto. O sea, que uno mire y entienda. Más o menos."
+
+[sub_resource type="Resource" id="opt_1_follow_0"]
+script = ExtResource("2_option")
+text = "No. Dime qué falta."
+npc_reply = "Decidir qué dato va primero y quién lo actualiza."
+
+[sub_resource type="Resource" id="opt_1_follow_1"]
+script = ExtResource("2_option")
+text = "Sí, pero corta y con agenda."
+npc_reply = "Eso. Te mando tres puntos y salimos a tiempo."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Una reunión no te arma el tablero."
+npc_reply = "Ya, ya. Pero sin la reunión no sé qué pedirte. ¿Hacemos otra, cortica?"
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_1_follow_0"), SubResource("opt_1_follow_1")])
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Te armo lo que pediste y ya."
+npc_reply = "Perfecto. Lo miro con el equipo y te digo si hay que moverle algo."
+
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Nos vemos en la próxima reunión."
+npc_reply = "Eso. La próxima. Te mando invitación, calendario y una reunión previa."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "Mándame la minuta."
+npc_reply = "Ya te la mando. La minuta de la reunión en la que decidimos que hacía falta la minuta."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_damian_orjuela"
+display_name = "Damián Orjuela"
+npc_lines = PackedStringArray("Hola. ¿Tienes un minuto para alinearnos? Es rapidito: una reunión para ver qué reunión necesitamos.", "Salí de una reunión larguísima. Creo que con eso ya avanzamos.", "Necesito que esto se vea importante. Aunque sea la misma información.", "Podríamos hacer una reunión corta para desalinear la anterior. Digo, para ordenar.", "El equipo necesita visibilidad. Y yo necesito que alguien me diga qué estamos haciendo.", "A veces siento que la reunión era yo. Y no sé si eso es un avance.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
+is_provisional = true

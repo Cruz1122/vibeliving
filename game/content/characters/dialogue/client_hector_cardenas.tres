@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "Hoy aguanta lo que ya tienes."
+npc_reply = "Eso no responde. Anótame el límite, no la esperanza."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Si crece, hay que partirlo."
+npc_reply = "Bien. Dime en qué número se parte, no en qué diapositiva."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Lo pruebo con más carga."
+npc_reply = "Hazlo. Y tráeme el punto donde se cae, no una foto en la que todavía vive."
+
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a monitorear el tráfico."
+npc_reply = "Hágalo. Y si no se cae, me manda la gráfica. Si se cae, me manda la hora."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_hector_cardenas"
+display_name = "Héctor Cárdenas"
+npc_lines = PackedStringArray("¿Y esto qué hace cuando le llegan millones de eventos? No cuando le llegan doce.", "No me digas que el vibecoding lo resuelve. Dime dónde se parte.", "Se ve. Ahora pruébalo de verdad, no en la presentación.", "Si el dashboard aguanta la demo, no aguanta nada. Aguanta la tres de la mañana.", "No quiero un botón de «escalar». Quiero saber qué pasa cuando lo presiono.", "A veces el sistema aguanta. No se lo digo a nadie para no malacostumbrarlo.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3")])
+is_provisional = true

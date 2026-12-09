@@ -5,9 +5,10 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_quick_preview.gd
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
-const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin", &"human"]
+const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
 const PLAYGROUND_MODELS: Dictionary[StringName, String] = {
 	&"phone": "products/phone_tier1.glb",
 	&"vaper": "products/vape_tier1.glb",
@@ -24,6 +25,7 @@ func _initialize() -> void:
 	await _test_scene_preview_and_errors()
 	await _test_framing_any_scale()
 	await _test_flat_model_stands_up()
+	await _test_flat_furniture_keeps_authored_orientation()
 	await _test_light_keeps_colors()
 	await _test_spin_and_reduce_motion()
 	await _test_hidden_quick_access_stops_rendering()
@@ -61,11 +63,12 @@ func _test_mesh_preview() -> void:
 		_check(not viewport.find_children("*", "Camera3D", true, false).is_empty(), "the preview has its own camera")
 		_check(not viewport.find_children("*", "Light3D", true, false).is_empty(), "the preview has its own light")
 		_check(not viewport.find_children("*", "MeshInstance3D", true, false).is_empty(), "the model is inside the preview")
-	var preview: Control = slot.get_node("List/Preview")
+	var preview: Control = slot.get_node("Shape/Preview")
 	_check(preview.visible and not _icon(hud, &"papas").visible, "the model replaces the drawn icon")
 	_check(preview.texture != null, "the preview shows the viewport texture")
 	_check(slot.get_number_text() == "3" and slot.get_count_text() == "x3" and slot.get_name_text() == "Papas", "number, units and name stay")
-	_check(slot.is_selected() and (slot.get_theme_stylebox(&"panel") as StyleBoxFlat).border_color == Palette.TEXT_MUTED, "the selection border stays")
+	_check(slot.is_selected() and slot.get_outline_color().a == 1.0, "the selection rim stays")
+	_check(Rect2(Vector2.ZERO, slot.get_shape_node().size).encloses(preview.get_rect()), "the model stays inside the figure")
 	hud.set_quick_slot_count(&"papas", 0)
 	_check(preview.modulate.a < 1.0, "an empty consumable dims its model too")
 	for other in SLOT_IDS:
@@ -113,10 +116,10 @@ func _test_scene_preview_and_errors() -> void:
 	hud.free()
 
 	var early: Control = HudScene.instantiate()
-	early.set_slot_preview(&"human", BoxMesh.new())
+	early.set_slot_preview(&"speedmin", BoxMesh.new())
 	root.add_child(early)
 	await process_frame
-	_check(early.has_slot_preview(&"human") and not _icon(early, &"human").visible, "a model set before ready is shown")
+	_check(early.has_slot_preview(&"speedmin") and not _icon(early, &"speedmin").visible, "a model set before ready is shown")
 	early.free()
 
 
@@ -143,7 +146,7 @@ func _test_framing_any_scale() -> void:
 		var depth: float = (-camera.global_position).dot(-camera.global_transform.basis.z)
 		_check(camera.near < depth - radius and camera.far > depth + radius, "%s: not clipped by the near or far plane" % label)
 		radii.append(radius)
-		_check(not slot.is_selected() and slot.size.y <= 140.5, "%s: the preview does not grow the slot (%s)" % [label, slot.size])
+		_check(not slot.is_selected() and slot.size.y <= 188.5, "%s: the preview does not grow the slot (%s)" % [label, slot.size])
 	_check(is_equal_approx(radii[0], radii[1]), "both models are shown the same size (%s)" % [radii])
 	hud.free()
 
@@ -153,6 +156,7 @@ func _test_framing_any_scale() -> void:
 ## Every new model starts facing the camera.
 func _test_flat_model_stands_up() -> void:
 	var hud: Control = await _make_hud()
+	hud.configure_quick_slot(&"papas", "Papas", HudIcon.Kind.PAPAS, true)
 	var slot: Node = _slot(hud, &"papas")
 	hud.set_slot_preview(&"papas", _scene_with(_box_mesh(Vector3(2.29, 1.85, 3.65)), Vector3.ZERO))
 	await process_frame
@@ -164,6 +168,17 @@ func _test_flat_model_stands_up() -> void:
 	size = slot.get_preview_model_bounds().size
 	_check(size.y > size.x and size.x > size.z, "the phone keeps its screen on +Z (%s)" % size)
 	_check(is_zero_approx(slot.get_preview_spin()), "a new model starts facing the camera (spin %.3f)" % slot.get_preview_spin())
+	hud.free()
+
+
+func _test_flat_furniture_keeps_authored_orientation() -> void:
+	var hud: Control = await _make_hud()
+	hud.configure_quick_slot(&"papas", "Mesa", HudIcon.Kind.FURNITURE, false)
+	hud.set_slot_preview(&"papas", _scene_with(_box_mesh(Vector3(2.29, 1.85, 3.65)), Vector3.ZERO))
+	await process_frame
+	var size: Vector3 = _slot(hud, &"papas").get_preview_model_bounds().size
+	_check(size.y < size.x and size.y < size.z,
+		"a flat furniture preview keeps its authored orientation (%s)" % size)
 	hud.free()
 
 
@@ -254,7 +269,6 @@ func _test_playground() -> void:
 	for slot_id in PLAYGROUND_MODELS:
 		var model: Resource = _slot(hud, slot_id).get_preview_model()
 		_check(model is PackedScene and model.resource_path.ends_with(PLAYGROUND_MODELS[slot_id]), "the playground injects %s on %s (%s)" % [PLAYGROUND_MODELS[slot_id], slot_id, model])
-	_check(_slot(hud, &"human").get_preview_model() is Mesh, "human, with no model yet, keeps a primitive")
 	var toggle: CheckButton = playground.get_node("StatusControls/List/PreviewToggle")
 	toggle.button_pressed = false
 	for slot_id in SLOT_IDS:
@@ -278,7 +292,7 @@ func _slot(hud: Control, slot_id: StringName) -> Node:
 
 
 func _icon(hud: Control, slot_id: StringName) -> Control:
-	return _slot(hud, slot_id).get_node("List/Icon")
+	return _slot(hud, slot_id).get_node("Shape/Icon")
 
 
 func _check(condition: bool, label: String) -> void:

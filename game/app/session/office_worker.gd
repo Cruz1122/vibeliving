@@ -1,0 +1,498 @@
+extends Node3D
+
+const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const Attention := preload("res://game/world/characters/npc_attention.gd")
+const PHONE := preload("res://game/world/environment/playtest_assets/phone_tier1.glb")
+const WALK_SPEED := 2.0
+const SIT := &"Sentarse"
+# Vibecoding: swing the authored arm toward the keyboard. The elbow keeps its
+# authored bend, so the sleeve and cuff do not tear.
+const TYPING_HAND_FORWARD := 0.18
+
+enum State { AWAY, ARRIVING, SITTING, SEATED, STANDING, LEAVING, WAITING, LINGERING }
+const VANISH_DISTANCE := 9.0
+
+var _state := State.AWAY
+var _avatar: Node3D
+var _animation: AnimationPlayer
+var _pose_clip: StringName
+var _rig: Skeleton3D
+var _hand_rest_point: Dictionary = {}
+var _upper_rest_pose: Dictionary = {}
+var _chair: Node3D
+var _world: Node3D
+var _room: StringName
+var _desk: Node3D
+var _keyboard: MeshInstance3D
+var _phone: Node3D
+var _hips: Vector3
+var _forward: Vector3
+var _chair_root: Vector3
+var _transition_origin: Vector3
+var _path := PackedVector3Array()
+var _waypoint := 0
+var _on_shift := false
+var _distracted := false
+var _working := false
+var _caught_time := 0.0
+var _elapsed := 0.0
+var _route_retry := 0.0
+var _arrival_spacing := 0.0
+var _daily_chair: Node3D
+var _next_seat: Dictionary = {}
+var _daily_return_pending := false
+
+
+func setup(world: Node3D, desk: Node3D, chair: Node3D, computer: Node3D, room: StringName,
+		look: Dictionary, video: Texture2D) -> void:
+	_world = world
+	_desk = desk
+	_chair = chair
+	_room = room
+	_keyboard = computer.find_child("Teclado*", true, false) as MeshInstance3D
+	var employee := String(get_parent().get_meta(&"employee", "employee_0")).get_slice("_", 1).to_int()
+	_arrival_spacing = float(posmod(employee, 11)) * 0.43
+	_avatar = Avatar.new()
+	add_child(_avatar)
+	_avatar.build(look)
+	_avatar.add_child(Attention.new())
+	_animation = _avatar.find_children("*", "AnimationPlayer", true, false).front() as AnimationPlayer
+	_rig = _avatar.find_children("*", "Skeleton3D", true, false).front() as Skeleton3D
+	_animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_set_seat(desk, chair)
+	_phone = PHONE.instantiate()
+	add_child(_phone)
+	var screen := _phone.find_child("Pantalla*", true, false) as MeshInstance3D
+	if screen != null:
+		var bounds := screen.get_aabb()
+		var panel := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(bounds.size.x, bounds.size.y) * 0.93
+		var material := StandardMaterial3D.new()
+		material.albedo_texture = video
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		quad.material = material
+		panel.mesh = quad
+		screen.add_child(panel)
+		panel.position = Vector3(bounds.get_center().x, bounds.get_center().y, bounds.end.z + 0.001)
+	_phone.hide()
+	hide()
+
+
+func _set_seat(desk: Node3D, chair: Node3D) -> void:
+	_forward = (desk.global_position - chair.global_position).slide(Vector3.UP).normalized()
+	if _forward.is_zero_approx():
+		_forward = chair.global_basis.z.normalized()
+	var swivel := chair.get_node_or_null(^"SeatSwivel") as Node3D
+	if swivel != null:
+		swivel.global_rotation.y = atan2(_forward.x, _forward.z)
+	var cushion := chair.find_child("Asiento acolchado", true, false) as MeshInstance3D
+	var top := chair.to_global(Vector3(0, 0.525, 0.03))
+	if cushion != null:
+		var bounds := cushion.get_aabb()
+		top = cushion.to_global(Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z))
+	# The pelvis joint is inside the hips; anchoring it on the cushion embeds the thighs.
+	_hips = top + Vector3.UP * 0.10 + _forward * 0.025
+	_chair_root = Vector3(_hips.x, chair.global_position.y, _hips.z)
+
+
+func join_daily(table: Node3D, chair: Node3D) -> bool:
+	return _on_shift and visible and _state not in [State.AWAY, State.WAITING] and _walk_to_seat(table, chair)
+
+
+func is_seated_at_daily() -> bool:
+	return is_instance_valid(_daily_chair) and _state == State.SEATED
+
+
+func return_from_daily() -> void:
+	_daily_return_pending = not _walk_to_seat(_desk, _chair)
+	if _daily_return_pending:
+		_route_retry = 0.6
+
+
+func _walk_to_seat(desk: Node3D, chair: Node3D) -> bool:
+	var seated := _state in [State.SEATED, State.SITTING, State.STANDING]
+	var starts: Array[Vector3] = [global_position]
+	if seated:
+		var side := _forward.cross(Vector3.UP) * 0.68
+		starts = [_chair_root + side, _chair_root - side]
+	var side := (desk.global_position - chair.global_position).slide(Vector3.UP).normalized().cross(Vector3.UP) * 0.68
+	var office := StringName(String(_room).get_slice("_", 0))
+	for start: Vector3 in starts:
+		for goal: Vector3 in [chair.global_position + side, chair.global_position - side]:
+			var path: PackedVector3Array = _world.meeting_walk(office, start, goal, RID())
+			if path.is_empty():
+				continue
+			path.insert(0, start)
+			_next_seat = {"desk": desk, "chair": chair, "path": path}
+			if _state == State.SEATED:
+				_begin_seat(false)
+			elif not seated:
+				_start_seat_walk()
+			return true
+	return false
+
+
+func _start_seat_walk() -> void:
+	var desk: Node3D = _next_seat["desk"]
+	var chair: Node3D = _next_seat["chair"]
+	_path = _next_seat["path"]
+	_next_seat.clear()
+	_daily_chair = chair if desk != _desk else null
+	_set_seat(desk, chair)
+	_waypoint = 0
+	_state = State.ARRIVING
+	_phone.hide()
+	_play(&"Caminar", true)
+
+
+func update_shift(on_shift: bool, distracted: bool, working: bool) -> void:
+	_distracted = distracted
+	_working = working
+	if on_shift == _on_shift:
+		return
+	_on_shift = on_shift
+	if on_shift and _state in [State.AWAY, State.LINGERING]:
+		_start_walk(true)
+	elif not on_shift and _state == State.SEATED:
+		_begin_seat(false)
+
+
+## Leave the meeting. Stands up if seated, then walks out. A missing route still
+## walks several metres away from the chair instead of idling on the furniture.
+func dismiss() -> void:
+	_on_shift = false
+	if _state == State.SEATED or _state == State.SITTING:
+		_begin_seat(false)
+		return
+	if _state == State.STANDING:
+		return
+	_start_walk(false)
+
+
+func catch_phone() -> void:
+	if _state == State.SEATED and _pose_clip == &"CelularSentado":
+		_distracted = false
+		_caught_time = _animation.get_animation(&"Pillado").length
+		_play(&"Pillado", false)
+
+
+func is_showing_phone() -> bool:
+	return visible and _phone.visible
+
+
+func get_room() -> StringName:
+	return _room
+
+
+func _player_can_see(point: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return false
+	var toward := point - camera.global_position
+	if toward.length_squared() < 0.04:
+		return true
+	return (-camera.global_basis.z).dot(toward.normalized()) > 0.25
+
+
+func _player_is_far(point: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return true
+	return camera.global_position.distance_to(point) > VANISH_DISTANCE
+
+
+func _should_vanish() -> bool:
+	return _player_is_far(global_position) and not _player_can_see(global_position)
+
+
+func _process(delta: float) -> void:
+	if _state == State.AWAY:
+		return
+	if _daily_return_pending:
+		_route_retry -= delta
+		if _route_retry <= 0:
+			return_from_daily()
+	_elapsed += delta
+	_animation.advance(delta)
+	match _state:
+		State.ARRIVING, State.LEAVING:
+			_walk(delta)
+		State.SITTING, State.STANDING:
+			_seat_transition()
+		State.SEATED:
+			_update_seated(delta)
+		State.WAITING:
+			_route_retry -= delta
+			if _route_retry <= 0.0:
+				_start_walk(_on_shift)
+		State.LINGERING:
+			if _should_vanish():
+				_state = State.AWAY
+				hide()
+
+
+func _start_walk(arriving: bool) -> void:
+	_state = State.ARRIVING if arriving else State.LEAVING
+	if _room == &"house" and _world.has_method(&"house_visitor_route"):
+		_path = _world.house_visitor_route(_chair_root, _forward)
+	else:
+		_path = _world.office_staff_route(_room, _chair_root, _forward)
+	if _path.is_empty():
+		if arriving:
+			_state = State.WAITING
+			_route_retry = 2.0
+			_play(&"Reposo", true)
+			return
+		var away := -_forward
+		if away.length_squared() < 0.01:
+			away = Vector3.FORWARD
+		away = away.normalized()
+		_path = PackedVector3Array([global_position + away * 6.0])
+	if arriving:
+		if _path.size() >= 2:
+			var last := _path[_path.size() - 1]
+			var previous := _path[_path.size() - 2]
+			_path.append(last + previous.direction_to(last) * _arrival_spacing)
+		_path.reverse()
+		var entrance := _path[0]
+		if global_position.distance_to(entrance) > 1.5 and _player_can_see(entrance) \
+				and not _player_is_far(entrance):
+			_state = State.WAITING
+			_route_retry = 0.4
+			hide()
+			return
+		if global_position.distance_to(entrance) > 1.5:
+			global_position = entrance
+	_waypoint = 1 if arriving else 0
+	_phone.hide()
+	show()
+	_play(&"Caminar", true)
+
+
+func _walk(delta: float) -> void:
+	if _waypoint >= _path.size():
+		if _state == State.ARRIVING:
+			_begin_seat(true)
+		elif _on_shift:
+			_start_walk(true)
+		else:
+			if _should_vanish():
+				_state = State.AWAY
+				hide()
+				return
+			if _world.has_method(&"house_stroll_from"):
+				var further: PackedVector3Array = _world.house_stroll_from(global_position)
+				if not further.is_empty():
+					_path = further
+					_waypoint = 0
+					_play(&"Caminar", true)
+					return
+			_state = State.LINGERING
+			_play(&"Reposo", true)
+		return
+	var point := _path[_waypoint]
+	if _world.has_method(&"steer_walk"):
+		point = _world.steer_walk(global_position, point)
+	if point.distance_to(global_position) < 0.2:
+		_waypoint += 1
+		return
+	if _world.staff_passage_doors(global_position, _room):
+		return
+	var direction := (point - global_position).slide(Vector3.UP)
+	if direction.length_squared() > 0.005:
+		global_rotation.y = lerp_angle(global_rotation.y, atan2(direction.x, direction.z), minf(1.0, delta * 9.0))
+	global_position = global_position.move_toward(point, WALK_SPEED * delta)
+	if global_position.distance_squared_to(point) < 0.0025:
+		_waypoint += 1
+
+
+func _begin_seat(sitting: bool) -> void:
+	_state = State.SITTING if sitting else State.STANDING
+	_transition_origin = global_position if sitting else _chair_root
+	global_rotation.y = atan2(_forward.x, _forward.z)
+	_phone.hide()
+	_pose_clip = SIT
+	_animation.play(SIT, 0.0, 1.0 if sitting else -1.0, not sitting)
+	_animation.advance(0.0)
+
+
+func _seat_transition() -> void:
+	# Blend the natural rise and fall of the clip into the actual chair height.
+	var length := _animation.get_animation(SIT).length
+	var progress := _animation.current_animation_position / length if _animation.is_playing() else float(_state == State.SITTING)
+	global_position = _transition_origin.lerp(_chair_root, smoothstep(0.0, 0.65, progress))
+	_anchor_hips(smoothstep(0.30, 0.85, progress))
+	if _animation.is_playing():
+		return
+	if _state == State.SITTING:
+		_state = State.SEATED
+		_play(SIT, false)
+		_animation.seek(length - 0.01, true)
+		_animation.pause()
+		_capture_arm_poses()
+		if not _on_shift or not _next_seat.is_empty():
+			_begin_seat(false)
+	elif not _next_seat.is_empty():
+		_start_seat_walk()
+	else:
+		_start_walk(false)
+
+
+func _update_seated(delta: float) -> void:
+	if is_instance_valid(_daily_chair):
+		_anchor_hips(1.0)
+		return
+	_caught_time = maxf(0.0, _caught_time - delta)
+	if _caught_time > 0.0:
+		_update_phone(_animation.current_animation_position < 0.72)
+	elif _distracted:
+		if _pose_clip != &"CelularSentado":
+			_play(&"CelularSentado", true)
+		_update_phone(true)
+	else:
+		if _pose_clip != SIT:
+			_play(SIT, false)
+			_animation.seek(_animation.get_animation(SIT).length - 0.01, true)
+			_animation.pause()
+			_capture_arm_poses()
+		_update_phone(false)
+	_anchor_hips(1.0)
+	_place_feet()
+	if _caught_time <= 0.0 and not _distracted and _working:
+		_place_hands()
+
+
+func _anchor_hips(weight: float) -> void:
+	var hip := _rig.find_bone("pelvis")
+	var rest := _rig.get_bone_global_pose(hip).origin
+	_avatar.position = Vector3.ZERO
+	var actual := _rig.to_global(rest)
+	_avatar.global_position += (_hips - actual) * weight
+
+
+func _update_phone(enabled: bool) -> void:
+	_phone.visible = enabled
+	if not enabled:
+		return
+	var hand := _rig.to_global(_rig.get_bone_global_pose(_rig.find_bone("hand.R")).origin)
+	var head := _rig.to_global(_rig.get_bone_global_pose(_rig.find_bone("head")).origin)
+	_phone.global_position = hand + _forward * 0.035
+	var desk_top: AABB = _world._bounds(_desk)
+	_phone.global_position.y = minf(_phone.global_position.y, _desk.to_global(Vector3(0, desk_top.end.y, 0)).y - 0.15)
+	_phone.look_at(head, _forward, true)
+
+
+func _capture_arm_poses() -> void:
+	_hand_rest_point.clear()
+	_upper_rest_pose.clear()
+	for side: String in ["L", "R"]:
+		var upper := _rig.find_bone("upper_arm." + side)
+		var hand := _rig.find_bone("hand." + side)
+		_hand_rest_point[side] = _rig.get_bone_global_pose(hand).origin
+		_upper_rest_pose[side] = _rig.get_bone_pose(upper)
+
+
+func _place_hands() -> void:
+	if _hand_rest_point.is_empty():
+		_capture_arm_poses()
+	for side: String in ["L", "R"]:
+		_swing_arm(side)
+
+
+## Rotates the whole authored arm by one small swing toward the keyboard. The
+## elbow and wrist keep their authored rotation, so the cuff stays attached.
+func _swing_arm(side: String) -> void:
+	if not _hand_rest_point.has(side) or not _upper_rest_pose.has(side):
+		return
+	var upper := _rig.find_bone("upper_arm." + side)
+	_rig.set_bone_pose(upper, _upper_rest_pose[side])
+	var shoulder := _rig.get_bone_global_pose(upper).origin
+	var shoulder_world: Vector3 = _rig.to_global(shoulder)
+	var rest_point: Vector3 = _hand_rest_point[side]
+	var rest_world: Vector3 = _rig.to_global(rest_point)
+	var arm_length := rest_point.distance_to(shoulder)
+	if arm_length <= 0.0:
+		return
+	# Aim the wrist at the top of the keyboard, not at a fixed lift. This keeps
+	# the hands exactly at the PC height even when the desk or laptop changes.
+	var target_y := _desk.to_global(Vector3(0, _world._bounds(_desk).end.y, 0)).y + 0.035
+	if is_instance_valid(_keyboard):
+		var keys: AABB = _keyboard.global_transform * _keyboard.get_aabb()
+		target_y = keys.end.y + 0.015
+	var bob := 0.005 * sin(_elapsed * (21.0 if side == "L" else 19.0))
+	var vertical := clampf(target_y + bob - shoulder_world.y, -arm_length * 0.98, arm_length * 0.98)
+	var dir_y := vertical / arm_length
+	var horizontal := rest_world - shoulder_world
+	horizontal.y = 0.0
+	horizontal += _forward * TYPING_HAND_FORWARD
+	if horizontal.is_zero_approx():
+		horizontal = _forward
+	var horizontal_scale := sqrt(maxf(0.0, 1.0 - dir_y * dir_y))
+	var desired_world := shoulder_world + horizontal.normalized() * horizontal_scale * arm_length + Vector3.UP * vertical
+	var target := _rig.to_local(desired_world)
+	var current: Vector3 = rest_point - shoulder
+	var desired := target - shoulder
+	if current.is_zero_approx() or desired.is_zero_approx():
+		return
+	var swing := Quaternion(current.normalized(), desired.normalized())
+	var pose := _rig.get_bone_global_pose(upper)
+	pose.basis = Basis(swing) * pose.basis
+	_rig.set_bone_global_pose(upper, pose)
+
+
+func _place_feet() -> void:
+	var center := _chair_root + _forward * 0.38
+	var left := global_basis.x.normalized()
+	for side: String in ["L", "R"]:
+		var foot := _rig.find_bone("foot." + side)
+		var height := _rig.get_bone_global_rest(foot).origin.y
+		var target := center + left * (0.15 if side == "L" else -0.15) + Vector3.UP * height
+		_reach_limb("thigh." + side, "shin." + side, "foot." + side, target, Vector3.BACK)
+		var pose := _rig.get_bone_global_pose(foot)
+		pose.basis = _rig.get_bone_global_rest(foot).basis
+		_rig.set_bone_global_pose(foot, pose)
+
+
+func _reach_limb(first: String, second: String, end: String, target: Vector3,
+		preferred_bend: Vector3, max_extension := 0.995) -> void:
+	var upper := _rig.find_bone(first)
+	var lower := _rig.find_bone(second)
+	var hand := _rig.find_bone(end)
+	var shoulder := _rig.get_bone_global_pose(upper).origin
+	var elbow := _rig.get_bone_global_pose(lower).origin
+	var wrist := _rig.get_bone_global_pose(hand).origin
+	var a := shoulder.distance_to(elbow)
+	var b := elbow.distance_to(wrist)
+	var desired := _rig.to_local(target) - shoulder
+	if desired.is_zero_approx():
+		return
+	var direction := desired.normalized()
+	# A fully locked limb reads as a stretched, creased sleeve. Keep a small
+	# reserve so the elbow or knee still bends when the target is far away.
+	var reach := (a + b) * max_extension
+	var distance := clampf(desired.length(), absf(a - b) + 0.001, reach)
+	var along := (a * a - b * b + distance * distance) / (2.0 * distance)
+	var bend := preferred_bend.slide(direction)
+	if bend.length_squared() < 0.0001:
+		bend = direction.cross(Vector3.RIGHT)
+		if bend.length_squared() < 0.0001:
+			bend = direction.cross(Vector3.UP)
+	bend = bend.normalized()
+	var elbow_at := shoulder + direction * along + bend * sqrt(maxf(0.0, a * a - along * along))
+	_rotate_bone_to(upper, elbow - shoulder, elbow_at - shoulder)
+	_rotate_bone_to(lower, _rig.get_bone_global_pose(hand).origin - _rig.get_bone_global_pose(lower).origin,
+		shoulder + direction * distance - elbow_at)
+
+
+func _rotate_bone_to(index: int, before: Vector3, after: Vector3) -> void:
+	var pose := _rig.get_bone_global_pose(index)
+	pose.basis = Basis(Quaternion(before.normalized(), after.normalized())) * pose.basis
+	_rig.set_bone_global_pose(index, pose)
+
+
+func _play(clip: StringName, loop: bool) -> void:
+	_pose_clip = clip
+	_animation.get_animation(clip).loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	_animation.play(clip, 0.08)
+	_animation.advance(0.0)

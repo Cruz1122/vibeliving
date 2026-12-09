@@ -15,7 +15,7 @@ extends Control
 ##   (brand purple, one action green, thin borders, no yellow focus); Redactar and
 ##   Solicitudes leave out clients you already talk to; there is no "Contratos" item in
 ##   Chats and no visible waiting state ("Enviando…"); an unread chat shows only its
-##   counter, never what arrived; answers can arrive at any moment.
+##   counter and the last line, so the list says what arrived; answers can arrive at any moment.
 ## Opening a conversation reports its unread messages; nothing is marked read here.
 ## Accept / reject only emit intents and the card waits pending.
 ## Either app can host the contracts view (#135): the phone calls [method set_contracts]
@@ -63,7 +63,10 @@ const TeamView = preload("res://game/presentation/phone/apps/team/scripts/team_v
 const MEETINGS_VIEW: PackedScene = preload("res://game/presentation/phone/apps/meetings/meetings_view.tscn")
 const MeetingsView = preload("res://game/presentation/phone/apps/meetings/scripts/meetings_view.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
+const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const ChangeRequestCard = preload("res://game/presentation/phone/apps/crews/scripts/change_request_card.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const CREWS := Color(0.357, 0.373, 0.78)        # 5B5FC7, the Crews icon
 const CHATEO := Color(0.13, 0.72, 0.79)         # 22B8C9, the Chateo icon
 const AVATAR_COLORS: Array[Color] = [
@@ -81,13 +84,13 @@ const THEMES: Dictionary = {
 		"bg": Color(0.93, 0.93, 0.98), "header": Color(1, 1, 1), "header_text": Color(0.24, 0.2, 0.5),
 		"sub": Color(0.42, 0.4, 0.55), "text": Color(0.12, 0.1, 0.17), "muted": Color(0.42, 0.4, 0.52),
 		"row": Color(1, 1, 1), "row_unread": Color(0.96, 0.95, 1.0), "row_border": Color(0.122, 0.098, 0.165),
-		"badge": Color(0.357, 0.373, 0.78), "badge_text": Color(1, 1, 1), "header_h": 128.0,
+		"badge": Color(0.357, 0.373, 0.78), "badge_text": Color(1, 1, 1), "header_h": HEADER_H_TABS,
 	},
 	&"chateo": {   # shared palette (decision of 2/12)
 		"bg": Palette.BACKGROUND, "header": Palette.PANEL, "header_text": Palette.TEXT,
 		"sub": Palette.TEXT_MUTED, "text": Palette.TEXT, "muted": Palette.TEXT_MUTED,
 		"row": Color(0, 0, 0, 0), "row_unread": Color(1, 1, 1, 0.05), "row_border": Palette.PANEL_BORDER,
-		"badge": Palette.BUTTON, "badge_text": Palette.TEXT, "header_h": 130.0,
+		"badge": Palette.BUTTON, "badge_text": Palette.TEXT, "header_h": HEADER_H_TABS,
 	},
 }
 ## Tab text of each Mensajes section (#176).
@@ -95,9 +98,18 @@ const SECTION_NAMES: Dictionary[StringName, String] = {
 	&"compose": "Redactar", &"chats": "Chats", &"requests": "Solicitudes",
 }
 ## Counter on each Mensajes tab: text size, round badge diameter and gap to the tab edge.
-const TAB_BADGE_FONT := 16
-const TAB_BADGE_SIZE := 26
-const TAB_BADGE_GAP := 4
+const TAB_BADGE_FONT := UiTokens.CAPTION
+const TAB_BADGE_SIZE := UiTokens.SPACE_6 - UiTokens.SPACE_1
+const TAB_BADGE_GAP := UiTokens.SPACE_1
+## Section tabs (#178): one comfortable height; the open tab is filled, white and underlined in the accent.
+const TAB_H := UiTokens.SPACE_6 + UiTokens.SPACE_4
+const TAB_UNDERLINE := UiTokens.BORDER   # thin borders only in Mensajes (2/12)
+## Header (#178): back button and app logo share one size; title and subtitle keep SPACE_1 apart.
+const HEADER_ICON := UiTokens.SPACE_6 + UiTokens.SPACE_4
+const HEADER_BADGE := UiTokens.SPACE_6 + UiTokens.SPACE_1
+## Header heights: with the tab row, and without it (inside a chat or a hosted view).
+const HEADER_H_TABS := float(UiTokens.SPACE_6 * 4)
+const HEADER_H := UiTokens.SPACE_6 * 3
 ## Mensajes: thin light focus and selection border (shared palette of 2/12).
 const FOCUS_BORDER := 2
 ## Mensajes: bubbles of the client and of the player.
@@ -114,8 +126,6 @@ const SECTION_TIPS: Dictionary[StringName, String] = {
 
 ## &"crews" (team, satire) or &"chateo" (clients + offers).
 @export var mode: StringName = &"crews"
-## Currency written after every amount. The GDD names it (p. 15: "80 lucas"), as the team view.
-@export var currency_suffix: String = " lucas"
 ## Turns off the entry animation of new items.
 @export var reduce_motion: bool = false
 
@@ -642,40 +652,40 @@ func _build() -> void:
 	header_style.bg_color = _t["header"]
 	header_style.border_width_bottom = 4 if mode == &"crews" else 2
 	header_style.border_color = Palette.OUTLINE if mode == &"crews" else Palette.PANEL_BORDER
-	header_style.content_margin_left = 14
-	header_style.content_margin_right = 14
-	header_style.content_margin_top = 10
+	header_style.content_margin_left = UiTokens.SPACE_4
+	header_style.content_margin_right = UiTokens.SPACE_4
+	header_style.content_margin_top = UiTokens.SPACE_3
 	header.add_theme_stylebox_override(&"panel", header_style)
 	add_child(header)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 6)
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	header.add_child(column)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 12)
+	row.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	column.add_child(row)
 	_back = Button.new()
 	_back.name = "ChatsBack"
 	_back.tooltip_text = "Volver a los chats"
-	_back.custom_minimum_size = Vector2(52, 52)
+	_back.custom_minimum_size = Vector2(HEADER_ICON, HEADER_ICON)
 	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_back.text = ""
 	var back_tint: Color = Color(0, 0, 0, 0.06) if mode == &"crews" else Color(1, 1, 1, 0.12)
 	for state in [&"normal", &"hover", &"pressed", &"focus"]:
 		var style: StyleBoxFlat
 		if mode == &"crews":
-			style = _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), 3 if state != &"focus" else 4,
-				Palette.BRAND_YELLOW if state == &"focus" else Palette.OUTLINE, 26, 0, 0)
+			style = FocusRing.ring(HEADER_ICON >> 1, true) if state == &"focus" else _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), UiTokens.BORDER,
+				Palette.OUTLINE, HEADER_ICON >> 1, 0, 0)
 		elif state == &"focus":
-			style = _focus_box(26)
+			style = _focus_box(HEADER_ICON >> 1)
 		else:
-			style = _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), 1, Palette.PANEL_BORDER, 26, 0, 0)
+			style = _box(back_tint if state == &"normal" else back_tint * Color(1, 1, 1, 2.2), UiTokens.BORDER_THIN, Palette.PANEL_BORDER, HEADER_ICON >> 1, 0, 0)
 		_back.add_theme_stylebox_override(state, style)
 	_back.draw.connect(_draw_back_chevron)   # drawn, so it is exactly centered
 	_back.pressed.connect(handle_back)
 	row.add_child(_back)
 	_logo = Control.new()
 	_logo.name = "HeaderLogo"
-	_logo.custom_minimum_size = Vector2(52, 52)
+	_logo.custom_minimum_size = Vector2(HEADER_ICON, HEADER_ICON)
 	_logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_logo.draw.connect(_draw_header_logo)
@@ -683,22 +693,22 @@ func _build() -> void:
 	var titles := VBoxContainer.new()
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	titles.alignment = BoxContainer.ALIGNMENT_CENTER
-	titles.add_theme_constant_override(&"separation", -2)
+	titles.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	row.add_child(titles)
-	_title = _label("", 28, _t["header_text"], true)
+	_title = _label("", UiTokens.SUBTITLE, _t["header_text"], true)
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	titles.add_child(_title)
-	_subtitle = _label("", 16, _t["sub"], false)
+	_subtitle = _label("", UiTokens.CAPTION, _t["sub"], false)
 	_subtitle.name = "Subtitle"
 	_subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	titles.add_child(_subtitle)
 	_badge = PanelContainer.new()
 	_badge.name = "UnreadBadge"
 	_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_badge.custom_minimum_size = Vector2(38, 38)
-	_badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3 if mode == &"crews" else 0, Palette.OUTLINE, 19, 0, 10))
+	_badge.custom_minimum_size = Vector2(HEADER_BADGE, HEADER_BADGE)
+	_badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3 if mode == &"crews" else 0, Palette.OUTLINE, UiTokens.RADIUS_L, 0, UiTokens.SPACE_3))
 	row.add_child(_badge)
-	_badge_label = _label("", 19, _t["badge_text"], true)
+	_badge_label = _label("", UiTokens.CAPTION, _t["badge_text"], true)
 	_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_badge.add_child(_badge_label)
 	if mode == &"crews":
@@ -709,13 +719,13 @@ func _build() -> void:
 		for tab in ["Actividad", "Chat", "Calendario"]:
 			var holder := VBoxContainer.new()
 			holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			holder.add_theme_constant_override(&"separation", 2)
+			holder.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 			var active: bool = tab == "Chat"
-			var tab_label := _label(tab, 18, CREWS if active else Color(0.55, 0.53, 0.66), active)
+			var tab_label := _label(tab, UiTokens.CAPTION, CREWS if active else Color(0.55, 0.53, 0.66), active)
 			tab_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			holder.add_child(tab_label)
 			var underline := ColorRect.new()
-			underline.custom_minimum_size = Vector2(0, 4)
+			underline.custom_minimum_size = Vector2(0, UiTokens.SPACE_1)
 			underline.color = CREWS if active else Color(0, 0, 0, 0)
 			holder.add_child(underline)
 			_tabs.add_child(holder)
@@ -723,10 +733,10 @@ func _build() -> void:
 		_build_section_bar(column)
 
 	_scroll = _make_scroll("ListScroll", header_h)
-	_list = _make_column(_scroll, "List", 10 if mode == &"crews" else 0, 14 if mode == &"crews" else 0)
+	_list = _make_column(_scroll, "List", UiTokens.SPACE_3 if mode == &"crews" else 0, UiTokens.SPACE_4 if mode == &"crews" else 0)
 	_chat_scroll = _make_scroll("ChatScroll", header_h)
 	_chat_scroll.offset_bottom = -78
-	_chat = _make_column(_chat_scroll, "Chat", 12, 14)
+	_chat = _make_column(_chat_scroll, "Chat", UiTokens.SPACE_3, UiTokens.SPACE_4)
 	_build_composer()
 	_build_reply_panel()
 	if mode == &"chateo":
@@ -738,7 +748,7 @@ func _build() -> void:
 func _build_section_bar(column: VBoxContainer) -> void:
 	_section_bar = HBoxContainer.new()
 	_section_bar.name = "Sections"
-	_section_bar.add_theme_constant_override(&"separation", 4)
+	_section_bar.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	column.add_child(_section_bar)
 	for section in SECTION_NAMES:
 		var tab := Button.new()
@@ -746,9 +756,9 @@ func _build_section_bar(column: VBoxContainer) -> void:
 		tab.text = SECTION_NAMES[section]
 		tab.tooltip_text = SECTION_TIPS[section]
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tab.custom_minimum_size = Vector2(0, 42)
+		tab.custom_minimum_size = Vector2(0, TAB_H)
 		tab.focus_mode = Control.FOCUS_ALL
-		tab.add_theme_font_size_override(&"font_size", 17)
+		tab.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
 		tab.pressed.connect(open_section.bind(section))
 		# Counter right after the tab text, vertically centered; text and counter are
 		# centered together (see _refresh_sections), so it never covers the text.
@@ -757,7 +767,7 @@ func _build_section_bar(column: VBoxContainer) -> void:
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.custom_minimum_size = Vector2(TAB_BADGE_SIZE, TAB_BADGE_SIZE)
 		badge.set_anchors_preset(Control.PRESET_CENTER)
-		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 0, _t["badge"], TAB_BADGE_SIZE >> 1, 0, 6))
+		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 0, _t["badge"], TAB_BADGE_SIZE >> 1, 0, UiTokens.SPACE_2))
 		var count := _label("", TAB_BADGE_FONT, _t["badge_text"], true)
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -798,14 +808,14 @@ func _refresh_sections() -> void:
 			var style := StyleBoxFlat.new()
 			style.content_margin_left = 0
 			style.content_margin_right = room
-			style.bg_color = Color(1, 1, 1, 0.14 if state != &"normal" else (0.08 if active else 0.0))
-			style.border_width_bottom = FOCUS_BORDER   # the open tab: thin light underline
-			style.border_color = Palette.TEXT_MUTED if active else Color(0, 0, 0, 0)
-			style.set_corner_radius_all(8)
+			style.bg_color = Color(1, 1, 1, 0.14 if state != &"normal" else (0.1 if active else 0.0))
+			style.border_width_bottom = TAB_UNDERLINE if active else UiTokens.BORDER_THIN
+			style.border_color = Palette.ACCENT if active else Palette.PANEL_BORDER
+			style.set_corner_radius_all(UiTokens.RADIUS_M)
 			style.corner_radius_bottom_left = 0
 			style.corner_radius_bottom_right = 0
 			tab.add_theme_stylebox_override(state, style)
-		tab.add_theme_stylebox_override(&"focus", _focus_box(8))
+		tab.add_theme_stylebox_override(&"focus", _focus_box(UiTokens.RADIUS_M))
 		var ink: Color = Palette.TEXT if active else _t["sub"]
 		for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
 			tab.add_theme_color_override(color_name, ink)
@@ -834,13 +844,13 @@ func _build_outreach_bar() -> void:
 	_outreach_bar.offset_bottom = -8
 	_outreach_bar.offset_top = -8
 	_outreach_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_outreach_bar.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, 2, Palette.PANEL_BORDER, 18, 10, 14))
+	_outreach_bar.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, UiTokens.BORDER, Palette.PANEL_BORDER, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_4))
 	_outreach_bar.hide()
 	add_child(_outreach_bar)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 12)
+	row.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	_outreach_bar.add_child(row)
-	_outreach_status = _label("", 16, _t["sub"], false)
+	_outreach_status = _label("", UiTokens.CAPTION, _t["sub"], false)
 	_outreach_status.name = "OutreachStatus"
 	_outreach_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_outreach_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -864,7 +874,7 @@ func _pill_button(node_name: String, text: String) -> Button:
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.focus_mode = Control.FOCUS_ALL
 	button.theme_type_variation = &"BoldLabel"
-	button.add_theme_font_size_override(&"font_size", 19)
+	button.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
 	for state in [&"normal", &"hover", &"pressed", &"disabled"]:
 		var fill: Color = Palette.BUTTON
 		if state == &"hover":
@@ -873,8 +883,8 @@ func _pill_button(node_name: String, text: String) -> Button:
 			fill = Palette.BUTTON_PRESSED
 		elif state == &"disabled":
 			fill = Color(1, 1, 1, 0.1)
-		button.add_theme_stylebox_override(state, _box(fill, 0, fill, 26, 4, 16))
-	button.add_theme_stylebox_override(&"focus", _focus_box(26, 4, 16))
+		button.add_theme_stylebox_override(state, _box(fill, 0, fill, 26, UiTokens.SPACE_1, UiTokens.SPACE_4))
+	button.add_theme_stylebox_override(&"focus", _focus_box(26, UiTokens.SPACE_1, UiTokens.SPACE_4))
 	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
 		button.add_theme_color_override(color_name, Palette.TEXT)
 	button.add_theme_color_override(&"font_disabled_color", _t["sub"])
@@ -919,18 +929,18 @@ func _build_reply_panel() -> void:
 	_reply_panel.offset_top = -8
 	_reply_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # grows up from the bottom edge
 	if mode == &"crews":
-		_reply_panel.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), 3, Palette.OUTLINE, 16, 10, 12))
+		_reply_panel.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_3))
 	else:
-		_reply_panel.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, 2, Palette.PANEL_BORDER, 16, 10, 12))
+		_reply_panel.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, UiTokens.BORDER, Palette.PANEL_BORDER, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_3))
 	add_child(_reply_panel)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 8)
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	_reply_panel.add_child(column)
-	_reply_title = _label("Elige tu respuesta", 16, _t["muted"], true)
+	_reply_title = _label("Elige tu respuesta", UiTokens.CAPTION, _t["muted"], true)
 	column.add_child(_reply_title)
 	_reply_buttons = VBoxContainer.new()
 	_reply_buttons.name = "ReplyButtons"
-	_reply_buttons.add_theme_constant_override(&"separation", 8)
+	_reply_buttons.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	column.add_child(_reply_buttons)
 
 
@@ -968,7 +978,7 @@ func _refresh_replies(in_chat: bool) -> void:
 		button.name = "Reply%d" % i
 		button.text = options[i]
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.custom_minimum_size = Vector2(0, 50)
+		button.custom_minimum_size = Vector2(0, UiTokens.SPACE_6 + UiTokens.SPACE_5)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.disabled = pending >= 0
 		var chosen: bool = pending == i
@@ -987,11 +997,11 @@ func _refresh_replies(in_chat: bool) -> void:
 				bg = fill.lightened(0.08) if not crews else Color(0.86, 0.86, 1.0)
 			elif state == &"disabled" and not chosen:
 				bg = Color(fill, fill.a * 0.5)
-			button.add_theme_stylebox_override(state, _box(bg, 3 if crews else 1, Palette.OUTLINE if crews else Palette.PANEL_BORDER, radius, 6, 14))
-		button.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, radius, 6, 14) if crews else _focus_box(radius, 6, 14))
+			button.add_theme_stylebox_override(state, _box(bg, 3 if crews else 1, Palette.OUTLINE if crews else Palette.PANEL_BORDER, radius, UiTokens.SPACE_2, UiTokens.SPACE_4))
+		button.add_theme_stylebox_override(&"focus", FocusRing.ring(radius, true) if crews else _focus_box(radius, UiTokens.SPACE_2, UiTokens.SPACE_4))
 		for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
 			button.add_theme_color_override(color_name, ink if not (color_name == &"font_disabled_color" and not chosen) else Color(ink, 0.5))
-		button.add_theme_font_size_override(&"font_size", 19)
+		button.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
 		button.pressed.connect(_on_reply_pressed.bind(target, i))
 		_reply_buttons.add_child(button)
 	_chat_scroll.offset_bottom = -(56.0 + options.size() * 66.0 + 24.0)
@@ -1021,8 +1031,8 @@ func _make_column(scroll: ScrollContainer, node_name: String, separation: int, s
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side in ["left", "right"]:
 		margin.add_theme_constant_override("margin_" + side, side_margin)
-	margin.add_theme_constant_override(&"margin_top", 12 if side_margin > 0 else 0)
-	margin.add_theme_constant_override(&"margin_bottom", 12)
+	margin.add_theme_constant_override(&"margin_top", UiTokens.SPACE_4 if side_margin > 0 else 0)
+	margin.add_theme_constant_override(&"margin_bottom", UiTokens.SPACE_3)
 	scroll.add_child(margin)
 	var column := VBoxContainer.new()
 	column.name = node_name
@@ -1042,11 +1052,11 @@ func _build_composer() -> void:
 	_composer.offset_right = -12
 	_composer.offset_bottom = -8
 	if mode == &"crews":
-		_composer.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), 3, Palette.OUTLINE, 12, 6, 18))
+		_composer.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_M, UiTokens.SPACE_2, UiTokens.SPACE_4))
 	else:
-		_composer.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, 2, Palette.PANEL_BORDER, 30, 6, 18))
+		_composer.add_theme_stylebox_override(&"panel", _box(Palette.PANEL, UiTokens.BORDER, Palette.PANEL_BORDER, 30, UiTokens.SPACE_2, UiTokens.SPACE_4))
 	add_child(_composer)
-	var hint := _label("Iniciar una publicación (desactivado)" if mode == &"crews" else "Responder no está disponible", 18, _t["muted"], false)
+	var hint := _label("Iniciar una publicación (desactivado)" if mode == &"crews" else "Responder no está disponible", UiTokens.CAPTION, _t["muted"], false)
 	hint.name = "ComposerHint"
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1097,7 +1107,7 @@ func _rebuild() -> void:
 		if _section_bar != null:
 			_section_bar.visible = not in_chat and not hosted
 		_refresh_sections()
-	_set_header_height(92.0 if in_chat or hosted else float(_t["header_h"]))   # no empty band without tabs
+	_set_header_height(float(HEADER_H) if in_chat or hosted else float(_t["header_h"]))   # no empty band without tabs
 	if _contracts_open:
 		_title.text = "Contratos"
 		_subtitle.text = _contracts_text()
@@ -1161,7 +1171,6 @@ func _set_header_height(h: float) -> void:
 
 func _build_contracts_view() -> void:
 	_contracts_view = CONTRACTS_VIEW.instantiate()
-	_contracts_view.currency_suffix = currency_suffix
 	_contracts_view.ink = _t["text"]
 	_contracts_view.focus_fallback = _back
 	_contracts_view.hide()
@@ -1205,7 +1214,7 @@ func _meetings_row() -> Button:
 	var crews: bool = mode == &"crews"
 	var row := Button.new()
 	row.name = "MeetingsRow"
-	row.custom_minimum_size = Vector2(0, 76)
+	row.custom_minimum_size = Vector2(0, UiTokens.SPACE_6 * 2 + UiTokens.SPACE_3)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.clip_contents = true
 	row.tooltip_text = "Atender, saltar o delegar las reuniones diarias"
@@ -1215,16 +1224,16 @@ func _meetings_row() -> Button:
 			bg = Color(0.93, 0.93, 1.0)
 		elif state == &"pressed":
 			bg = Color(0.86, 0.86, 0.98)
-		var style := _box(bg, 3, Palette.OUTLINE, 14 if crews else 0, 0, 0)
+		var style := _box(bg, UiTokens.BORDER, Palette.OUTLINE, 14 if crews else 0, 0, 0)
 		style.border_width_left = 10
 		row.add_theme_stylebox_override(state, style)
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14 if crews else 0, 0, 0))
+	row.add_theme_stylebox_override(&"focus", FocusRing.inside(row.get_theme_stylebox(&"normal") as StyleBoxFlat))
 	row.pressed.connect(open_meetings)
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hbox.offset_left = 22
 	hbox.offset_right = -16
-	hbox.add_theme_constant_override(&"separation", 14)
+	hbox.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(hbox)
 	var icon := Control.new()
@@ -1239,8 +1248,8 @@ func _meetings_row() -> Button:
 	texts.add_theme_constant_override(&"separation", -2)
 	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(texts)
-	texts.add_child(_label("Reuniones de hoy", 22, _t["text"], true))
-	_meetings_summary = _label(MeetingsView.summary_text(_meetings_state), 17, _t["muted"], false)
+	texts.add_child(_label("Reuniones de hoy", UiTokens.BODY, _t["text"], true))
+	_meetings_summary = _label(MeetingsView.summary_text(_meetings_state), UiTokens.CAPTION, _t["muted"], false)
 	_meetings_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	texts.add_child(_meetings_summary)
 	return row
@@ -1249,7 +1258,7 @@ func _meetings_row() -> Button:
 ## A calendar page with a red header and a dot on today.
 func _draw_calendar_icon(icon: Control) -> void:
 	var page := Rect2(3, 4, 38, 40)
-	icon.draw_style_box(_box(Color.WHITE, 3, Palette.OUTLINE, 7, 0, 0), page)
+	icon.draw_style_box(_box(Color.WHITE, UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_S, 0, 0), page)
 	icon.draw_rect(Rect2(page.position + Vector2(3, 3), Vector2(page.size.x - 6, 9)), Palette.STRESS_CRITICAL)
 	for i in 2:
 		icon.draw_line(Vector2(14 + i * 16, 1), Vector2(14 + i * 16, 9), Palette.OUTLINE, 3.0)
@@ -1263,7 +1272,7 @@ func _team_row() -> Button:
 	var crews: bool = mode == &"crews"
 	var row := Button.new()
 	row.name = "TeamRow"
-	row.custom_minimum_size = Vector2(0, 76)
+	row.custom_minimum_size = Vector2(0, UiTokens.SPACE_6 * 2 + UiTokens.SPACE_3)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.clip_contents = true
 	row.tooltip_text = "Candidatos, empleados y herramientas"
@@ -1273,14 +1282,14 @@ func _team_row() -> Button:
 			bg = bg.lightened(0.15)
 		elif state == &"pressed":
 			bg = bg.darkened(0.15)
-		row.add_theme_stylebox_override(state, _box(bg, 3, Palette.OUTLINE, 14 if crews else 0, 0, 0))
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14 if crews else 0, 0, 0))
+		row.add_theme_stylebox_override(state, _box(bg, UiTokens.BORDER, Palette.OUTLINE, 14 if crews else 0, 0, 0))
+	row.add_theme_stylebox_override(&"focus", FocusRing.inside(row.get_theme_stylebox(&"normal") as StyleBoxFlat) if crews else _focus_box(0))
 	row.pressed.connect(open_team)
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hbox.offset_left = 18
 	hbox.offset_right = -16
-	hbox.add_theme_constant_override(&"separation", 14)
+	hbox.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(hbox)
 	var icon := Control.new()
@@ -1295,8 +1304,8 @@ func _team_row() -> Button:
 	texts.add_theme_constant_override(&"separation", -2)
 	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(texts)
-	texts.add_child(_label("Equipo", 22, Color.WHITE, true))
-	_team_summary = _label(TeamView.summary_text(_team_state), 17, Color.WHITE, false)
+	texts.add_child(_label("Equipo", UiTokens.BODY, Color.WHITE, true))
+	_team_summary = _label(TeamView.summary_text(_team_state), UiTokens.CAPTION, Color.WHITE, false)
 	_team_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	texts.add_child(_team_summary)
 	return row
@@ -1308,7 +1317,7 @@ func _draw_team_icon(icon: Control) -> void:
 		var at: Vector2 = k[0]
 		var r: float = k[1]
 		var body := Rect2(at + Vector2(-r - 3, r + 4), Vector2(r * 2 + 6, r + 6))
-		icon.draw_style_box(_box(Color.WHITE, 3, Palette.OUTLINE, int(r), 0, 0), body)
+		icon.draw_style_box(_box(Color.WHITE, UiTokens.BORDER, Palette.OUTLINE, int(r), 0, 0), body)
 		icon.draw_circle(at, r + 2.5, Palette.OUTLINE, true, -1.0, true)
 		icon.draw_circle(at, r, Color.WHITE, true, -1.0, true)
 
@@ -1324,7 +1333,7 @@ func _contracts_row() -> Button:
 	var crews: bool = mode == &"crews"
 	var row := Button.new()
 	row.name = "ContractsRow"
-	row.custom_minimum_size = Vector2(0, 76)
+	row.custom_minimum_size = Vector2(0, UiTokens.SPACE_6 * 2 + UiTokens.SPACE_3)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.clip_contents = true
 	row.tooltip_text = "Ver ofertas y proyectos"
@@ -1334,14 +1343,14 @@ func _contracts_row() -> Button:
 			bg = bg.lightened(0.25)
 		elif state == &"pressed":
 			bg = bg.darkened(0.12)
-		row.add_theme_stylebox_override(state, _box(bg, 3, Palette.OUTLINE, 14 if crews else 0, 0, 0))
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Color.WHITE if not crews else CREWS, 14 if crews else 0, 0, 0))
+		row.add_theme_stylebox_override(state, _box(bg, UiTokens.BORDER, Palette.OUTLINE, 14 if crews else 0, 0, 0))
+	row.add_theme_stylebox_override(&"focus", FocusRing.inside(row.get_theme_stylebox(&"normal") as StyleBoxFlat))
 	row.pressed.connect(open_contracts)
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hbox.offset_left = 18
 	hbox.offset_right = -16
-	hbox.add_theme_constant_override(&"separation", 14)
+	hbox.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(hbox)
 	var icon := Control.new()
@@ -1356,16 +1365,16 @@ func _contracts_row() -> Button:
 	texts.add_theme_constant_override(&"separation", -2)
 	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(texts)
-	texts.add_child(_label("Contratos", 22, Palette.OUTLINE, true))
-	_contracts_summary = _label("", 17, Palette.OUTLINE, false)
+	texts.add_child(_label("Contratos", UiTokens.BODY, Palette.OUTLINE, true))
+	_contracts_summary = _label("", UiTokens.CAPTION, Palette.OUTLINE, false)
 	_contracts_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	texts.add_child(_contracts_summary)
 	var near := PanelContainer.new()
 	near.name = "NearTag"
 	near.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	near.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	near.add_theme_stylebox_override(&"panel", _box(Palette.OUTLINE, 0, Palette.OUTLINE, 12, 2, 10))
-	near.add_child(_label("Vence pronto", 16, Palette.BRAND_YELLOW, true))
+	near.add_theme_stylebox_override(&"panel", _box(Palette.OUTLINE, UiTokens.BORDER_THIN, Palette.OUTLINE, UiTokens.RADIUS_S, UiTokens.SPACE_1, UiTokens.SPACE_2))
+	near.add_child(_label("Vence pronto", UiTokens.CAPTION, Palette.BRAND_YELLOW, true))
 	hbox.add_child(near)
 	_contracts_near = near
 	_refresh_contracts_row()
@@ -1381,7 +1390,7 @@ func _refresh_contracts_row() -> void:
 
 ## A sheet of paper with a signature.
 func _draw_contract_icon(icon: Control) -> void:
-	icon.draw_style_box(_box(Color.WHITE, 3, Palette.OUTLINE, 6, 0, 0), Rect2(4, 1, 36, 46))
+	icon.draw_style_box(_box(Color.WHITE, UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_S, 0, 0), Rect2(4, 1, 36, 46))
 	for i in 3:
 		icon.draw_line(Vector2(11, 12 + i * 8), Vector2(33 if i < 2 else 24, 12 + i * 8), Color(0.55, 0.53, 0.62), 3.0)
 	icon.draw_polyline(PackedVector2Array([Vector2(12, 40), Vector2(17, 34), Vector2(20, 40), Vector2(26, 33), Vector2(32, 39)]), CREWS, 2.5, true)
@@ -1417,7 +1426,7 @@ func _build_list() -> void:
 		var text: String = "Tu equipo está en silencio. Sospechoso."
 		if messages:
 			text = "Ningún cliente te escribe. Todavía." + (" Prueba en Redactar." if _sections.has(&"compose") else "")
-		var empty := _label(text, 20, _t["muted"], false)
+		var empty := _label(text, UiTokens.BODY, _t["muted"], false)
 		empty.name = "Empty"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1475,7 +1484,7 @@ func _project_row(project: Dictionary) -> Button:
 		style.border_width_bottom = 2
 		style.border_color = _t["row_border"]
 		row.add_theme_stylebox_override(state, style)
-	row.add_theme_stylebox_override(&"focus", _focus_box(10))
+	row.add_theme_stylebox_override(&"focus", _focus_box(UiTokens.RADIUS_M))
 	row.pressed.connect(_open_project.bind(project["id"], project["client"]))
 	row.draw.connect(func() -> void:   # tree connector from the client's avatar
 		var x: float = 45.0
@@ -1493,10 +1502,10 @@ func _project_row(project: Dictionary) -> Button:
 	texts.offset_top = PROJECT_ROW_PAD
 	texts.offset_bottom = -PROJECT_ROW_PAD
 	texts.alignment = BoxContainer.ALIGNMENT_CENTER
-	texts.add_theme_constant_override(&"separation", 2)
+	texts.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(texts)
-	var summary := _label(project["summary"], 18, _t["text"], true)
+	var summary := _label(project["summary"], UiTokens.CAPTION, _t["text"], true)
 	summary.name = "Summary"
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.max_lines_visible = 2
@@ -1505,11 +1514,11 @@ func _project_row(project: Dictionary) -> Button:
 	texts.add_child(summary)
 	var meta := HFlowContainer.new()   # wraps instead of overlapping on a narrow phone
 	meta.name = "Meta"
-	meta.add_theme_constant_override(&"h_separation", 8)
-	meta.add_theme_constant_override(&"v_separation", 2)
+	meta.add_theme_constant_override(&"h_separation", UiTokens.SPACE_2)
+	meta.add_theme_constant_override(&"v_separation", UiTokens.SPACE_1)
 	meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texts.add_child(meta)
-	var deadline := _label("Entrega: %s" % project["deadline"], 15, _t["muted"], false)
+	var deadline := _label("Entrega: %s" % project["deadline"], UiTokens.CAPTION, _t["muted"], false)
 	deadline.name = "Deadline"
 	deadline.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	meta.add_child(deadline)
@@ -1518,11 +1527,11 @@ func _project_row(project: Dictionary) -> Button:
 	chip.name = "State"
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	chip.add_theme_stylebox_override(&"panel", _box(ContractCard.STATE_COLORS.get(state, ContractCard.FINISHED_COLOR), 0, Palette.PANEL_BORDER, 10, 1, 8))
-	chip.add_child(_label(ContractCard.STATE_TEXT.get(state, String(state)), 15, Palette.TEXT, true))
+	chip.add_theme_stylebox_override(&"panel", _box(ContractCard.STATE_COLORS.get(state, ContractCard.FINISHED_COLOR), UiTokens.BORDER_THIN, Palette.PANEL_BORDER, UiTokens.RADIUS_S, UiTokens.SPACE_1, UiTokens.SPACE_2))
+	chip.add_child(_label(ContractCard.STATE_TEXT.get(state, String(state)), UiTokens.CAPTION, Palette.TEXT, true))
 	meta.add_child(chip)
 	if project.get("near", false):   # told by the text, not by a color
-		var near := _label("Vence pronto", 14, Palette.TEXT, true)
+		var near := _label("Vence pronto", UiTokens.CAPTION, Palette.TEXT, true)
 		near.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		meta.add_child(near)
 	# A Button does not grow with its children: follow the texts' height.
@@ -1551,7 +1560,7 @@ func _build_compose() -> void:
 	_list.add_child(_note("Escríbele a un cliente y ofrécele tus servicios. Él decide si le interesa."))
 	var clients: Array = get_compose_clients()
 	if clients.is_empty():
-		var empty := _label("No tienes a quién escribirle. Todavía.", 20, _t["muted"], false)
+		var empty := _label("No tienes a quién escribirle. Todavía.", UiTokens.BODY, _t["muted"], false)
 		empty.name = "ComposeEmpty"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1579,13 +1588,13 @@ func _compose_row(client: Dictionary) -> PanelContainer:
 	style.bg_color = _t["row"]
 	style.border_width_bottom = 2
 	style.border_color = _t["row_border"]
-	style.content_margin_left = 16
-	style.content_margin_right = 14
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
+	style.content_margin_left = UiTokens.SPACE_4
+	style.content_margin_right = UiTokens.SPACE_4
+	style.content_margin_top = UiTokens.SPACE_3
+	style.content_margin_bottom = UiTokens.SPACE_3
 	row.add_theme_stylebox_override(&"panel", style)
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override(&"separation", 12)
+	hbox.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	row.add_child(hbox)
 	hbox.add_child(_avatar(client["name"], 52))
 	var texts := VBoxContainer.new()
@@ -1593,10 +1602,10 @@ func _compose_row(client: Dictionary) -> PanelContainer:
 	texts.alignment = BoxContainer.ALIGNMENT_CENTER
 	texts.add_theme_constant_override(&"separation", 0)
 	hbox.add_child(texts)
-	var name_label := _label(client["name"], 22, _t["text"], true)
+	var name_label := _label(client["name"], UiTokens.BODY, _t["text"], true)
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	texts.add_child(name_label)
-	var status := _label(client["status_text"], 16, _t["muted"], false)
+	var status := _label(client["status_text"], UiTokens.CAPTION, _t["muted"], false)
 	status.name = "Status"
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	texts.add_child(status)
@@ -1613,7 +1622,7 @@ func _build_requests() -> void:
 	_list.add_child(_note("Clientes que te escriben primero pidiendo un proyecto. Ya no ruegas."))
 	var conversations: Array[Dictionary] = _section_conversations(&"requests")
 	if conversations.is_empty():
-		var empty := _label("Nadie te ha escrito primero. Todavía.", 20, _t["muted"], false)
+		var empty := _label("Nadie te ha escrito primero. Todavía.", UiTokens.BODY, _t["muted"], false)
 		empty.name = "RequestsEmpty"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1626,10 +1635,10 @@ func _build_requests() -> void:
 func _note(text: String) -> MarginContainer:
 	var margin := MarginContainer.new()
 	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
-	margin.add_theme_constant_override(&"margin_top", 10)
-	margin.add_theme_constant_override(&"margin_bottom", 10)
-	var label := _label(text, 16, _t["sub"], false)
+		margin.add_theme_constant_override("margin_" + side, UiTokens.SPACE_4)
+	margin.add_theme_constant_override(&"margin_top", UiTokens.SPACE_3)
+	margin.add_theme_constant_override(&"margin_bottom", UiTokens.SPACE_3)
+	var label := _label(text, UiTokens.CAPTION, _t["sub"], false)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	margin.add_child(label)
 	return margin
@@ -1643,8 +1652,8 @@ func _build_chat() -> void:
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["seq"] < b["seq"])
 	var day := PanelContainer.new()   # "Hoy" pill
 	day.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	day.add_theme_stylebox_override(&"panel", _box(Color(0, 0, 0, 0.06) if mode == &"crews" else Color(1, 1, 1, 0.12), 0, Palette.OUTLINE, 12, 2, 14))
-	day.add_child(_label("Hoy", 16, _t["muted"], true))
+	day.add_theme_stylebox_override(&"panel", _box(Color(0, 0, 0, 0.06) if mode == &"crews" else Color(1, 1, 1, 0.12), 0, Palette.OUTLINE, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_4))
+	day.add_child(_label("Hoy", UiTokens.CAPTION, _t["muted"], true))
 	_chat.add_child(day)
 	var first_bubble: bool = true
 	for item in items:
@@ -1672,31 +1681,32 @@ func _post(message: Dictionary) -> PanelContainer:
 	post.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	post.set_meta(&"anim_key", "post:%s" % message["id"])
 	var mine: bool = message.get("from_player", false)
-	var style := _box(Color(0.93, 0.93, 1.0) if mine else Color(1, 1, 1), 3, Palette.OUTLINE, 14, 12, 14)
+	var style := _box(Color(0.93, 0.93, 1.0) if mine else Color(1, 1, 1), UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_4)
 	style.border_width_left = 7
 	style.border_color = CREWS if mine else Palette.OUTLINE
 	post.add_theme_stylebox_override(&"panel", style)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override(&"separation", 6)
+	box.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	post.add_child(box)
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override(&"separation", 10)
+	top.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	box.add_child(top)
-	top.add_child(_avatar("Tú" if mine else message["sender"], 36, not mine))
-	var who := _label("Tú" if mine else message["sender"], 19, CREWS if mine else _t["text"], true)
+	var author: String = "Tú" if mine else str(message.get("author", message["sender"]))
+	top.add_child(_avatar(author, 36, not mine))
+	var who := _label(author, UiTokens.CAPTION, CREWS if mine else _t["text"], true)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(who)
-	top.add_child(_label("hace un momento", 15, _t["muted"], false))
-	var text := _label(message["body"], 20, _t["text"], false)
+	top.add_child(_label("hace un momento", UiTokens.CAPTION, _t["muted"], false))
+	var text := _label(message["body"], UiTokens.BODY, _t["text"], false)
 	text.name = "Bubble_%s" % message["id"]
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)
 	var reactions := HBoxContainer.new()
-	reactions.add_theme_constant_override(&"separation", 8)
+	reactions.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	box.add_child(reactions)
 	_add_reactions(reactions, message["id"], 3 if not mine else 2, true)
-	reactions.add_child(_label(("Visto por %d" % (5 + absi(String(message["sender"]).hash()) % 30)) if not mine else "Enviado", 15, _t["muted"], false))
+	reactions.add_child(_label(("Visto por %d" % (5 + absi(String(message["sender"]).hash()) % 30)) if not mine else "Enviado", UiTokens.CAPTION, _t["muted"], false))
 	return post
 
 
@@ -1712,7 +1722,7 @@ func _out_bubble(message: Dictionary) -> HBoxContainer:
 	line.add_child(left_gap)
 	var stack := VBoxContainer.new()
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.add_theme_constant_override(&"separation", 2)
+	stack.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	line.add_child(stack)
 	var bubble := _chat_bubble(message, OUT_BUBBLE, Palette.TEXT, "ahora", Palette.TEXT_MUTED, true, true)
 	stack.add_child(bubble)
@@ -1748,7 +1758,7 @@ func _chat_bubble(message: Dictionary, fill: Color, ink: Color, time_text: Strin
 	var bubble := PanelContainer.new()
 	bubble.name = "Bubble_%s" % message["id"]
 	bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := _box(fill, 0, fill, 16, 10, 14)   # no dark outline (shared palette of 2/12)
+	var style := _box(fill, 0, fill, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_4)   # no dark outline (shared palette of 2/12)
 	if tail:
 		if right:
 			style.corner_radius_top_right = 0
@@ -1765,12 +1775,12 @@ func _chat_bubble(message: Dictionary, fill: Color, ink: Color, time_text: Strin
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 0)
 	bubble.add_child(box)
-	var text := _label(message["body"], 20, ink, false)
+	var text := _label(message["body"], UiTokens.BODY, ink, false)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)
 	if message.has("delivery_note"):   # #189: what the answer is about (NPC-005)
 		box.add_child(_delivery_note(message))
-	var time := _label(time_text, 14, time_color, false)
+	var time := _label(time_text, UiTokens.CAPTION, time_color, false)
 	time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	box.add_child(time)
 	return bubble
@@ -1785,7 +1795,7 @@ func _delivery_note(message: Dictionary) -> PanelContainer:
 	note.name = "DeliveryNote"
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Told by its text (shared palette of 2/12): a quiet panel inside the bubble.
-	var style := _box(Color(1, 1, 1, 0.06), 1, Palette.TEXT_MUTED if bad else Palette.PANEL_BORDER, 10, 6, 10)
+	var style := _box(Color(1, 1, 1, 0.06), UiTokens.BORDER_THIN, Palette.TEXT_MUTED if bad else Palette.PANEL_BORDER, UiTokens.RADIUS_M, UiTokens.SPACE_2, UiTokens.SPACE_3)
 	note.add_theme_stylebox_override(&"panel", style)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override(&"separation", 0)
@@ -1793,7 +1803,7 @@ func _delivery_note(message: Dictionary) -> PanelContainer:
 	note.add_child(lines)
 	var first: bool = true
 	for line in message["delivery_note"]:
-		var label := _label(line, 16, Palette.TEXT, not first)
+		var label := _label(line, UiTokens.CAPTION, Palette.TEXT, not first)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lines.add_child(label)
 		first = false
@@ -1810,7 +1820,7 @@ const EMOTES: Array[StringName] = [&"laugh", &"heart", &"thumbs", &"wow", &"fire
 ## how many people reacted (Crews); otherwise just the emote (a client, Chateo).
 ## They pop in a moment after the message appears (only the first time).
 func _add_reactions(row: HBoxContainer, message_id: StringName, kinds: int, counts: bool) -> void:
-	row.add_theme_constant_override(&"separation", 6)
+	row.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	var seed_value: int = absi(String(message_id).hash())
 	var key: String = "react:%s" % message_id
 	var animate: bool = not reduce_motion and not _seen.has(key) and is_inside_tree()
@@ -1822,9 +1832,9 @@ func _add_reactions(row: HBoxContainer, message_id: StringName, kinds: int, coun
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var light: bool = mode == &"crews"
 		pill.add_theme_stylebox_override(&"panel", _box(Color(0.93, 0.93, 1.0) if light else Color(1, 1, 1, 0.08), 2 if light else 0,
-			CREWS if light else Palette.PANEL_BORDER, 12, 1, 7))
+			CREWS if light else Palette.PANEL_BORDER, UiTokens.RADIUS_S, UiTokens.SPACE_1, UiTokens.SPACE_2))
 		var inner := HBoxContainer.new()
-		inner.add_theme_constant_override(&"separation", 4)
+		inner.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_child(inner)
 		var icon := Control.new()
@@ -1834,7 +1844,7 @@ func _add_reactions(row: HBoxContainer, message_id: StringName, kinds: int, coun
 		icon.draw.connect(_draw_emote.bind(icon, kind))
 		inner.add_child(icon)
 		if counts:
-			inner.add_child(_label(str(1 + (seed_value >> (i * 3)) % 9), 15, CREWS, true))
+			inner.add_child(_label(str(1 + (seed_value >> (i * 3)) % 9), UiTokens.CAPTION, CREWS, true))
 		row.add_child(pill)
 		if animate:
 			pill.modulate.a = 0.0
@@ -1905,7 +1915,7 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	for state in [&"normal", &"hover", &"pressed"]:
 		var style: StyleBoxFlat
 		if crews:   # outlined white cards, violet stripe when unread
-			style = _box(_t["row_unread"] if unread > 0 else _t["row"], 3, Palette.OUTLINE, 14, 0, 0)
+			style = _box(_t["row_unread"] if unread > 0 else _t["row"], UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_L, 0, 0)
 			if state != &"normal":
 				style.bg_color = Color(0.9, 0.9, 1.0) if state == &"hover" else Color(0.85, 0.85, 0.98)
 			if unread > 0:
@@ -1919,13 +1929,13 @@ func _conversation_row(conversation: Dictionary) -> Button:
 			style.border_width_bottom = 2
 			style.border_color = _t["row_border"]
 		row.add_theme_stylebox_override(state, style)
-	row.add_theme_stylebox_override(&"focus", _box(Color(0, 0, 0, 0), 4, Palette.BRAND_YELLOW, 14, 0, 0) if crews else _focus_box(0))
+	row.add_theme_stylebox_override(&"focus", FocusRing.inside(row.get_theme_stylebox(&"normal") as StyleBoxFlat) if crews else _focus_box(0))
 	row.pressed.connect(open_conversation.bind(sender))
 	var hbox := HBoxContainer.new()
 	hbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hbox.offset_left = 14 if crews else 16
 	hbox.offset_right = -12 if crews else -16
-	hbox.add_theme_constant_override(&"separation", 12)
+	hbox.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(hbox)
 	hbox.add_child(_avatar(sender, 52 if crews else 58, crews))
@@ -1941,47 +1951,45 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	var preview_text: String = conversation["last_body"]
 	if crews and unread > 0:
 		preview_text = "@Tú " + preview_text   # everyone mentions you
-	elif unread > 0:
-		preview_text = ""   # Mensajes: only the counter tells; open the chat to see it (2/12)
-	var preview := _label(preview_text, 18, _t["text"] if unread > 0 else _t["muted"], false)
+	var preview := _label(preview_text, UiTokens.CAPTION, _t["text"] if unread > 0 else _t["muted"], false)
 	preview.name = "Preview"
 	preview.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	texts.add_child(preview)
 	var side := VBoxContainer.new()
 	side.alignment = BoxContainer.ALIGNMENT_CENTER
-	side.add_theme_constant_override(&"separation", 4)
+	side.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(side)
 	if not crews:
-		var time := _label("ahora", 14, Palette.BUTTON if unread > 0 else _t["muted"], unread > 0)
+		var time := _label("ahora", UiTokens.CAPTION, Palette.BUTTON if unread > 0 else _t["muted"], unread > 0)
 		time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		side.add_child(time)
 	var marks := HBoxContainer.new()
 	marks.alignment = BoxContainer.ALIGNMENT_END
-	marks.add_theme_constant_override(&"separation", 6)
+	marks.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	side.add_child(marks)
 	if conversation["offers"] > 0 and unread == 0:   # hidden while unread (comment of 2/12)
 		var tag := PanelContainer.new()
 		tag.name = "OfferTag"
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tag.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.08), 1, Palette.TEXT_MUTED, 12, 0, 8))
-		tag.add_child(_label("Oferta", 15, Palette.TEXT_MUTED, true))
+		tag.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.08), UiTokens.BORDER_THIN, Palette.TEXT_MUTED, UiTokens.RADIUS_S, UiTokens.SPACE_1, UiTokens.SPACE_2))
+		tag.add_child(_label("Oferta", UiTokens.CAPTION, Palette.TEXT_MUTED, true))
 		marks.add_child(tag)
 	if conversation.get("changes", 0) > 0:
 		var change_tag := PanelContainer.new()
 		change_tag.name = "ChangeTag"
 		change_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		change_tag.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.08) if not crews else Palette.PANEL_BORDER, 1, Palette.TEXT_MUTED, 12, 0, 8))
-		change_tag.add_child(_label("Cambio", 15, Palette.TEXT_MUTED if not crews else Palette.TEXT, true))
+		change_tag.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1, 0.08) if not crews else Palette.PANEL_BORDER, UiTokens.BORDER_THIN, Palette.TEXT_MUTED, UiTokens.RADIUS_S, UiTokens.SPACE_1, UiTokens.SPACE_2))
+		change_tag.add_child(_label("Cambio", UiTokens.CAPTION, Palette.TEXT_MUTED if not crews else Palette.TEXT, true))
 		marks.add_child(change_tag)
 	if unread > 0:
 		var badge := PanelContainer.new()
 		badge.name = "Badge"
 		badge.custom_minimum_size = Vector2(32, 32)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3 if crews else 0, Palette.OUTLINE, 16, 0, 8))
-		var count := _label(str(unread), 18, _t["badge_text"], true)
+		badge.add_theme_stylebox_override(&"panel", _box(_t["badge"], 3 if crews else 0, Palette.OUTLINE, UiTokens.RADIUS_L, 0, UiTokens.SPACE_2))
+		var count := _label(str(unread), UiTokens.CAPTION, _t["badge_text"], true)
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		badge.add_child(count)
 		marks.add_child(badge)
@@ -2017,9 +2025,9 @@ func _reputation_row() -> PanelContainer:
 	row.name = "ReputationRow"
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), 3, Palette.OUTLINE, 14, 8, 14))
+	row.add_theme_stylebox_override(&"panel", _box(Color(1, 1, 1), UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_L, UiTokens.SPACE_2, UiTokens.SPACE_4))
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override(&"separation", 12)
+	hbox.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(hbox)
 	var icon := Control.new()
@@ -2036,14 +2044,14 @@ func _reputation_row() -> PanelContainer:
 	var top := HBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texts.add_child(top)
-	var title := _label("Reputación general", 20, _t["text"], true)
+	var title := _label("Reputación general", UiTokens.BODY, _t["text"], true)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(title)
-	var value := _label(get_reputation_text(), 20, CREWS, true)
+	var value := _label(get_reputation_text(), UiTokens.BODY, CREWS, true)
 	value.name = "ReputationValue"
 	top.add_child(value)
-	var note := _label("Solo informativa: cada cliente decide por su relación contigo.", 15, _t["muted"], false)
+	var note := _label("Solo informativa: cada cliente decide por su relación contigo.", UiTokens.CAPTION, _t["muted"], false)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	texts.add_child(note)
 	return row
@@ -2067,7 +2075,7 @@ func _draw_star_icon(icon: Control) -> void:
 func _offer_card(offer: Dictionary) -> PanelContainer:
 	var card := ContractCard.new()
 	card.quiet_pending = true   # disabled while it waits, no "Enviando…" (comment of 2/12)
-	card.show_entry(ContractCard.OFFER, offer, currency_suffix)
+	card.show_entry(ContractCard.OFFER, offer)
 	card.name = "Offer_%s" % offer["id"]
 	card.set_meta(&"anim_key", "offer:%s" % offer["id"])
 	card.accept_pressed.connect(_on_offer_pressed.bind(true))
@@ -2093,7 +2101,7 @@ func _on_offer_pressed(offer_id: StringName, accept: bool) -> void:
 func _label(text: String, font_size: int, color: Color, bold: bool) -> Label:
 	var label := Label.new()
 	label.theme_type_variation = &"BoldLabel" if bold else &""
-	label.add_theme_font_size_override(&"font_size", font_size)
+	label.add_theme_font_size_override(&"font_size", FontSizes.bold(font_size) if bold else font_size)
 	label.add_theme_color_override(&"font_color", color)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.text = text
@@ -2110,7 +2118,7 @@ func _avatar(sender: String, diameter: int, presence: bool = false) -> PanelCont
 		avatar.add_theme_stylebox_override(&"panel", _box(Palette.PANEL_BORDER, 0, Palette.PANEL_BORDER, diameter >> 1, 0, 0))
 	else:
 		var color: Color = AVATAR_COLORS[absi(sender.hash()) % AVATAR_COLORS.size()]
-		avatar.add_theme_stylebox_override(&"panel", _box(color, 3, Palette.OUTLINE, diameter >> 1, 0, 0))
+		avatar.add_theme_stylebox_override(&"panel", _box(color, UiTokens.BORDER, Palette.OUTLINE, diameter >> 1, 0, 0))
 	var letter := _label(sender.left(1).to_upper(), int(diameter * 0.46), Palette.TEXT, true)
 	letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2135,11 +2143,11 @@ func _draw_header_logo() -> void:
 	var c: Vector2 = _logo.size * 0.5
 	if not _open_sender.is_empty():
 		if mode == &"chateo":
-			_logo.draw_circle(c, 24.0, Palette.PANEL_BORDER, true, -1.0, true)
+			_logo.draw_circle(c, c.x, Palette.PANEL_BORDER, true, -1.0, true)
 		else:
 			var color: Color = AVATAR_COLORS[absi(_open_sender.hash()) % AVATAR_COLORS.size()]
-			_logo.draw_circle(c, 25.0, Palette.OUTLINE, true, -1.0, true)
-			_logo.draw_circle(c, 22.0, color, true, -1.0, true)
+			_logo.draw_circle(c, c.x, Palette.OUTLINE, true, -1.0, true)
+			_logo.draw_circle(c, c.x - UiTokens.BORDER - 1, color, true, -1.0, true)
 		var font: Font = get_theme_font(&"font", &"BoldLabel")
 		var letter: String = _open_sender.left(1).to_upper()
 		var w: float = font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
@@ -2148,9 +2156,9 @@ func _draw_header_logo() -> void:
 			_logo.draw_circle(c + Vector2(17, 17), 8.0, Palette.OUTLINE, true, -1.0, true)
 			_logo.draw_circle(c + Vector2(17, 17), 5.5, _presence(_open_sender)[1], true, -1.0, true)
 		return
-	_logo.draw_style_box(_box(_accent(), 3, Palette.OUTLINE, 14, 0, 0), Rect2(Vector2(2, 2), _logo.size - Vector2(4, 4)))
+	_logo.draw_style_box(_box(_accent(), UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_L, 0, 0), Rect2(Vector2(2, 2), _logo.size - Vector2(4, 4)))
 	if mode == &"chateo":   # speech bubble with three dots
-		_logo.draw_style_box(_box(Color.WHITE, 0, Color.WHITE, 9, 0, 0), Rect2(c - Vector2(15, 11), Vector2(30, 20)))
+		_logo.draw_style_box(_box(Color.WHITE, 0, Color.WHITE, UiTokens.RADIUS_M, 0, 0), Rect2(c - Vector2(15, 11), Vector2(30, 20)))
 		_smooth_polygon(_logo, PackedVector2Array([c + Vector2(-8, 8), c + Vector2(-2, 8), c + Vector2(-10, 15)]), Color.WHITE)
 		for k in 3:
 			_logo.draw_circle(c + Vector2(-7 + k * 7, -1), 2.4, CHATEO, true, -1.0, true)

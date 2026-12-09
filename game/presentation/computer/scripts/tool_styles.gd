@@ -16,6 +16,7 @@ extends RefCounted
 ## carries information and that every color comes from the palette.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 ## Contingency (manual work without a paid tool) uses the level I look.
 const CONTINGENCY_LEVEL := 0
@@ -97,7 +98,7 @@ const DASHBOARD_LIGHT: Dictionary[StringName, Color] = {
 const LOOK_I: Dictionary = {
 	"background": [LIGHT_BACKGROUND],
 	"sidebar": LIGHT_PANEL,
-	"radius": 10,
+	"radius": UiTokens.RADIUS_M,
 	"badge": false,
 	"sparkles": false,
 	"line_gap": 0,
@@ -109,13 +110,13 @@ const LOOK_II: Dictionary = {
 	"radius": 2,
 	"badge": false,
 	"sparkles": false,
-	"line_gap": 4,
+	"line_gap": UiTokens.SPACE_1,
 }
 
 const LOOK_III: Dictionary = {
 	"background": [Palette.BACKGROUND, PURPLE_SOFT],
 	"sidebar": Palette.PANEL,
-	"radius": 16,
+	"radius": UiTokens.RADIUS_L,
 	"badge": true,
 	"sparkles": false,
 	"line_gap": 0,
@@ -124,7 +125,7 @@ const LOOK_III: Dictionary = {
 const LOOK_IV: Dictionary = {
 	"background": [PURPLE_DEEP, Palette.BACKGROUND, PURPLE_BRIGHT],
 	"sidebar": Palette.PANEL,
-	"radius": 16,
+	"radius": UiTokens.RADIUS_L,
 	"badge": true,
 	"sparkles": true,
 	"line_gap": 0,
@@ -149,11 +150,9 @@ const TIMING: Dictionary[StringName, Color] = {
 
 ## Elucubration active: the whole bar is painted as valid, the same at every level,
 ## with the color of the elucubration bar of the HUD (theme palette, RUMINATION).
-## hatch: darker violet diagonal stripes (only here: the normal zone is flat green).
 ## label: muted text on the dock.
 const TIMING_ELUCUBRATION: Dictionary[StringName, Color] = {
 	&"zone": Palette.RUMINATION,                    # A259F7, HUD bar "Elucubración"
-	&"hatch": Color(0.33, 0.12, 0.6),               # 541F99
 	&"label": Palette.TEXT_MUTED,
 	&"indicator_outline": Color(0.035, 0.02, 0.07),  # 090512
 }

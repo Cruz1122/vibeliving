@@ -44,6 +44,8 @@ const PASS_MESSAGE: String = "[test_world_interaction] PASS: all contract assert
 const FAIL_MESSAGE_TEMPLATE: String = "[test_world_interaction] FAIL: %s"
 
 var _events: Array[String] = []
+var _hold_events: Array[String] = []
+var _tap_requests: Array[String] = []
 var _failures: Array[String] = []
 
 
@@ -187,6 +189,67 @@ func _run_async() -> void:
 		"Expected set_input_enabled(false) to immediately emit unfocused:phone, got: %s" % [_events]
 	)
 	_assert(not controller.try_interact(), "try_interact() must return false when input_enabled is false")
+
+	# 9. Hold interaction: a target with hold_seconds starts a hold and completes it.
+	phone_interactable.interaction_enabled = false
+	computer_interactable.interaction_enabled = false
+	controller.rotation.y = 0.0
+	controller.set_input_enabled(true)
+	var hold_target := WorldInteractable.new()
+	hold_target.name = "HoldTest"
+	hold_target.position = Vector3(0.0, 1.6, -0.8)
+	hold_target.interactable_id = &"hold_test"
+	hold_target.interaction_kind = &"pickup"
+	hold_target.set_meta(&"hold_seconds", 0.1)
+	var hold_shape := CollisionShape3D.new()
+	var hold_box := BoxShape3D.new()
+	hold_box.size = Vector3(0.3, 0.3, 0.3)
+	hold_shape.shape = hold_box
+	hold_target.add_child(hold_shape)
+	hold_target.interaction_requested.connect(func(id: StringName, _interactor: Node) -> void:
+		_tap_requests.append(String(id))
+	)
+	root_3d.add_child(hold_target)
+	await physics_frame
+	await physics_frame
+	_events.clear()
+	controller.hold_started.connect(func(id: StringName) -> void:
+		_hold_events.append("started:%s" % id)
+	)
+	controller.hold_progress.connect(func(id: StringName, progress: float) -> void:
+		_hold_events.append("progress:%s:%.2f" % [id, progress])
+	)
+	controller.hold_completed.connect(func(id: StringName, kind: StringName, _target: Node) -> void:
+		_hold_events.append("completed:%s:%s" % [id, kind])
+	)
+	controller.hold_cancelled.connect(func(id: StringName) -> void:
+		_hold_events.append("cancelled:%s" % id)
+	)
+
+	var press := InputEventAction.new()
+	press.action = &"interact"
+	press.pressed = true
+	controller._unhandled_input(press)
+	_assert(controller.is_holding(), "pressing interact on a hold target starts the hold")
+	controller._process(0.05)
+	controller._process(0.06)
+	_assert(
+		_hold_events.has("completed:hold_test:pickup"),
+		"holding long enough emits hold_completed, got: %s" % [_hold_events]
+	)
+	_assert(not controller.is_holding(), "the hold clears after completion")
+
+	# 10. Quick tap keeps the normal interaction path.
+	_hold_events.clear()
+	_tap_requests.clear()
+	controller._unhandled_input(press)
+	var release := InputEventAction.new()
+	release.action = &"interact"
+	release.pressed = false
+	controller._unhandled_input(release)
+	_assert(_tap_requests == ["hold_test"], "a quick tap triggers interaction_requested once")
+	_assert(not _hold_events.has("completed:hold_test:pickup"),
+		"a quick tap does not complete the hold, got: %s" % [_hold_events])
 
 	root_3d.free()
 

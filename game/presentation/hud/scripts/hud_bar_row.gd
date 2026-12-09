@@ -1,11 +1,16 @@
 extends HBoxContainer
 ## One HUD row: icon, outlined name and a pill bar with the percentage inside.
+## Compact rows (show_labels off: the HUD since 12/12) drop the name and the percentage:
+## the reactive icon (hud_bar_icon.gd) sits on a glass figure over the left end of the bar,
+## which is cut around it, and the bar's right tip (and its fill's) takes the figure's sides. Any row can show a debuff ([method set_debuff]).
 ## Internal to hud.tscn; the HUD root is the only public API
 ## (docs/contracts/presentation_hud.md). Effect parameters come from HudStyle.
 ## Effects: RAINBOW grows with the value (dopamine, team 1/12); PULSE throbs more and
 ## faster as the value grows and the bar turns red at 100 % (stress, as before 1/12,
 ## user 2/12); FULL_SHINE plays for a while when the HUD turns it on and the bar shows
-## 100 % (rumination; nothing of it below 100 %, not even while climbing). Sleep has no
+## 100 % (rumination; glow and sparkles only at 100 %). The rumination bar is always
+## drawn as a liquid with a wavy surface that sloshes when the level changes (its design
+## since #10, user 6/12). Sleep has no
 ## bar effect (its effect is on the screen). The icons keep their first colors.
 ## A row can also draw a thin tick at a threshold, lit once the shown value reaches it
 ## (stress: where the vibecoding zone starts shrinking, #179). Colors do not change.
@@ -13,6 +18,7 @@ extends HBoxContainer
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
 const BarIcon = preload("res://game/presentation/hud/scripts/hud_bar_icon.gd")
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 
 ## The FULL_SHINE effect started (true) or stopped (false) on screen. It starts only once
 ## the shown value reaches 100 %, so the HUD syncs the sparkles with it.
@@ -21,6 +27,19 @@ signal full_shown_changed(on: bool)
 ## Animated effect of this bar. Its parameters live in HudStyle.
 enum Effect { NONE, RAINBOW, FULL_SHINE, PULSE }
 
+## Compact row: icon badge side, how much it overlaps the bar and the bar size. The bar
+## is cut around the badge (a round notch NOTCH_GAP wider than the badge) so it never
+## shows behind it (user, 8/12). Sizes are 80 % of the 12/12 row (user, 8/12).
+const COMPACT_ICON: float = 46.0
+const COMPACT_OVERLAP: int = 19
+const COMPACT_BAR := Vector2(336, 24)
+const NOTCH_GAP: float = 3.0
+## Seconds for a debuff to fade in or out.
+const DEBUFF_FADE: float = 0.35
+## Seconds for the capacity limit to slide to a new value, and for its flash to fade.
+const CAPACITY_SLIDE: float = 0.6
+const CAPACITY_FLASH: float = 0.9
+
 @export var display_name: String = ""
 @export var icon_kind: BarIcon.Kind = BarIcon.Kind.BRAIN
 @export var fill_color: Color = Color.WHITE
@@ -28,6 +47,11 @@ enum Effect { NONE, RAINBOW, FULL_SHINE, PULSE }
 ## Bar color while the row is critical (stress at 100 %; transparent = no change).
 ## The icon keeps fill_color.
 @export var critical_color: Color = Color(0, 0, 0, 0)
+## Icon colour when it differs from the bar (transparent = fill_color). Sleep uses a
+## lighter blue so the moon reads on the dark disc (user, 7/12).
+@export var icon_color: Color = Color(0, 0, 0, 0)
+## Name and percentage (employee panel). Off: compact HUD row, icon on the bar's end.
+@export var show_labels: bool = true
 
 var _style: HudStyle
 var _shown: float = 0.0
@@ -43,6 +67,14 @@ var _phase: float = 0.0
 var _intensity: float = 0.0
 var _marker: float = -1.0
 var _marker_reached: bool = false
+var _slosh: float = 0.0
+var _debuff_target: float = 0.0
+var _debuff: float = 0.0
+var _debuff_time: float = 0.0
+var _capacity: float = 1.0
+var _capacity_shown: float = 1.0
+var _capacity_flash: float = 0.0
+var _capacity_tween: Tween
 
 @onready var _icon: Control = $Icon
 @onready var _name_label: Label = $Name
@@ -57,12 +89,23 @@ func _ready() -> void:
 	_material.shader = PillBarShader
 	_material.set_shader_parameter(&"track_color", Palette.TRACK)
 	_material.set_shader_parameter(&"border_color", Palette.BAR_BORDER)
-	# The full shine keeps the liquid inner light, but never a moving surface.
-	_material.set_shader_parameter(&"liquid_amp_px", 0.0)
 	_bar.material = _material
+	# The panel rows hold the percentage inside the bar: a denser glass keeps it legible.
+	_material.set_shader_parameter(&"glass_alpha", 0.9 if show_labels else 0.62)
+	if not show_labels:
+		_name_label.visible = false
+		_percent_label.visible = false
+		add_theme_constant_override(&"separation", -COMPACT_OVERLAP)
+		_icon.custom_minimum_size = Vector2.ONE * COMPACT_ICON
+		_icon.z_index = 1
+		_icon.badge = true
+		_bar.custom_minimum_size = COMPACT_BAR
+		# The bar's tip echoes its badge: same number of sides (user, 8/12).
+		_material.set_shader_parameter(&"tip_sides", QuickShape.SIDES[BarIcon.FIGURES[icon_kind]])
 	_bar.resized.connect(_on_bar_resized)
 	_on_bar_resized()
 	_refresh_fill()
+	_set_capacity_shown(_capacity_shown)
 	_apply(_shown)
 
 
@@ -70,14 +113,19 @@ func _ready() -> void:
 func apply_style(style: HudStyle) -> void:
 	_style = style
 	if is_node_ready():
+		_icon.reduce_motion = style.reduce_motion
 		_percent_label.add_theme_font_size_override(&"font_size", style.percent_font_size)
 		if effect == Effect.RAINBOW:
-			_material.set_shader_parameter(&"fill_gradient", style.make_iridescent_texture())
+			var texture: GradientTexture1D = style.make_iridescent_texture()
+			_material.set_shader_parameter(&"fill_gradient", texture)
+			_icon.gradient = texture.gradient  # the dopamine sparkle takes the bar's colours (team, 7/12)
 		_refresh_marker()
 
 
 ## Moves the shown value to [param target] over [param duration] seconds (0 = instant).
 func show_value(target: float, duration: float) -> void:
+	if effect == Effect.FULL_SHINE and absf(target - _shown) > 0.001:
+		_slosh = 1.0  # the liquid sloshes when the level changes
 	if _tween != null:
 		_tween.kill()
 		_tween = null
@@ -106,6 +154,70 @@ func is_critical() -> bool:
 
 func is_alert() -> bool:
 	return _alert
+
+
+## Shows (or hides) a debuff on this bar: dark stripes and chevrons flowing backwards
+## over the fill, a red-purple pulse on the border and a down-arrow badge on the icon.
+## [param strength] 0-1 scales it; it fades in and out over DEBUFF_FADE.
+func set_debuff(active: bool, strength: float = 1.0) -> void:
+	_debuff_target = clampf(strength, 0.0, 1.0) if active else 0.0
+	if not is_inside_tree() or (_style != null and _style.reduce_motion):
+		_debuff = _debuff_target
+		_refresh_debuff()
+
+
+## Limits the bar to [param capacity] (0-1; 1 = no limit). A debuff can drain a bar
+## ([method set_debuff]) or cap it: the lost share becomes a red-purple glass segment
+## eating the bar from its right end, round at both ends (afflictions of a climbing
+## game's stamina bar, user 8/12), and the icon shows a padlock. The edge slides to a new limit
+## with a flash; with reduce motion it jumps.
+func set_capacity(capacity: float) -> void:
+	var target: float = clampf(capacity, 0.0, 1.0)
+	if is_equal_approx(target, _capacity):
+		return
+	_capacity = target
+	if _capacity_tween != null:
+		_capacity_tween.kill()
+		_capacity_tween = null
+	if not is_inside_tree() or (_style != null and _style.reduce_motion):
+		_set_capacity_shown(target)
+		return
+	_capacity_flash = 1.0
+	_capacity_tween = create_tween()
+	_capacity_tween.tween_method(_set_capacity_shown, _capacity_shown, target, CAPACITY_SLIDE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func get_capacity() -> float:
+	return _capacity
+
+
+## True while the bar shows a capacity limit.
+func is_capped() -> bool:
+	return _capacity < 0.999
+
+
+func _set_capacity_shown(value: float) -> void:
+	_capacity_shown = value
+	if _material != null:
+		_material.set_shader_parameter(&"capacity", value)
+	_icon.capped = is_capped()
+
+
+func is_debuffed() -> bool:
+	return _debuff_target > 0.0
+
+
+## Debuff strength drawn right now (tests).
+func get_debuff_strength() -> float:
+	return _debuff
+
+
+func _refresh_debuff() -> void:
+	if _material == null:
+		return
+	_material.set_shader_parameter(&"debuff", _debuff)
+	_material.set_shader_parameter(&"debuff_time", _debuff_time)
+	_icon.debuff = _debuff
 
 
 ## Draws a thin tick across the track at [param at] (0-1); a negative value removes it.
@@ -169,12 +281,22 @@ func get_current_fill_color() -> Color:
 
 
 func _process(delta: float) -> void:
+	if _debuff != _debuff_target or _debuff > 0.0 or is_capped():
+		_debuff = move_toward(_debuff, _debuff_target, delta / DEBUFF_FADE)
+		# The same clock drives the drain chevrons and the creeping affliction bands.
+		if _style == null or not _style.reduce_motion:
+			_debuff_time += delta
+		_refresh_debuff()
+	if _capacity_flash > 0.0:
+		_capacity_flash = move_toward(_capacity_flash, 0.0, delta / CAPACITY_FLASH)
+		_material.set_shader_parameter(&"capacity_flash", _capacity_flash)
 	if _style == null:
 		return
 	match effect:
 		Effect.RAINBOW:
 			_process_rainbow(delta)
 		Effect.FULL_SHINE:
+			_process_liquid(delta)
 			_process_full_shine(delta)
 		Effect.PULSE:
 			_process_pulse(delta)
@@ -188,17 +310,24 @@ func _process_pulse(delta: float) -> void:
 			_intensity = 0.0
 			_set_motion(0.0, 0.0, 0.0, 0.0)
 			_bar.scale = Vector2.ONE
+			_icon.beat = 0.0
 			_refresh_fill()
 		return
 	_time += delta
 	_intensity = _ramp(_style.stress_pulse_start)
 	_phase += delta * lerpf(_style.stress_pulse_min_hz, _style.stress_pulse_max_hz, _intensity)
 	var beat: float = pow(0.5 + 0.5 * sin(_phase * TAU), 3.0) * _intensity
-	_bar.scale = Vector2.ONE * (1.0 + _style.stress_pulse_scale * beat)
+	# A heartbeat, not a stretch: the bar swells in thickness only, so its length (and
+	# the value it shows) never changes (user, 8/12).
+	_bar.scale = Vector2(1.0, 1.0 + 2.0 * _style.stress_pulse_scale * beat)
 	_set_motion(0.0, 0.0, 0.0, _style.stress_pulse_glow * beat)
 	# Redden in sync with the beat, from the current base color (orange, or red at 100 %).
 	var base: Color = critical_color if _critical else fill_color
-	_material.set_shader_parameter(&"fill_color", base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat))
+	var live: Color = base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat)
+	_material.set_shader_parameter(&"fill_color", live)
+	# The thermometer throbs and reddens with the bar (team, 7/12).
+	_icon.beat = beat
+	_icon.color = live if icon_color.a <= 0.0 else icon_color.lerp(live, beat)
 
 
 func _process_rainbow(delta: float) -> void:
@@ -206,11 +335,15 @@ func _process_rainbow(delta: float) -> void:
 		if _intensity > 0.0:
 			_intensity = 0.0
 			_set_motion(0.0, 0.0, 0.0, 0.0)
+			_icon.beat = 0.0
 		return
 	_time += delta
 	_intensity = _ramp(_style.rainbow_start)
 	_phase += delta * lerpf(_style.rainbow_speed_min, _style.rainbow_speed_max, _intensity)
 	_set_motion(_phase, _style.rainbow_wobble_max * _intensity, _style.rainbow_shimmer_max * _intensity, 0.0)
+	# The sparkle's colours slide and shimmer with the bar's.
+	_icon.gradient_phase = _phase * 0.1
+	_icon.beat = _intensity * pow(0.5 + 0.5 * sin(_phase * TAU), 2.0) * 0.7
 
 
 func _process_full_shine(delta: float) -> void:
@@ -222,17 +355,28 @@ func _process_full_shine(delta: float) -> void:
 	_intensity = clampf(_full_left / fade, 0.0, 1.0)
 	if _intensity <= 0.0:
 		_material.set_shader_parameter(&"glow", 0.0)
+		_icon.beat = 0.0
 		_refresh_fill()
 		return
 	if _style.reduce_motion:
 		# A still glow: the information stays, nothing moves.
 		_material.set_shader_parameter(&"glow", _style.rumination_full_glow * 0.6 * _intensity)
 		return
-	_time += delta * _style.rumination_shine_speed
 	_phase += delta * _style.rumination_shine_speed * 0.5
 	var shine: float = 0.5 + 0.5 * sin(_phase * TAU)
-	_material.set_shader_parameter(&"liquid_time", _time)
 	_material.set_shader_parameter(&"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine) * _intensity)
+	_icon.beat = shine * _intensity
+	_icon.gradient_phase = _phase * 0.15  # the sparks turn slowly with the shine
+
+
+## Liquid surface of the rumination bar at every level. With reduce motion the wavy
+## surface stays, it just does not move.
+func _process_liquid(delta: float) -> void:
+	if not _style.reduce_motion:
+		_time += delta * _style.liquid_wave_speed
+		_slosh = move_toward(_slosh, 0.0, delta * 1.2)
+	_material.set_shader_parameter(&"liquid_time", _time)
+	_material.set_shader_parameter(&"liquid_amp_px", _style.liquid_wave_px + _style.liquid_slosh_px * _slosh)
 
 
 func _full_seconds() -> float:
@@ -260,6 +404,7 @@ func _apply(value: float) -> void:
 		return
 	_material.set_shader_parameter(&"value", value)
 	_percent_label.text = "%d%%" % roundi(value * 100.0)
+	_icon.level = value
 	_update_full()
 	_refresh_marker()
 
@@ -281,10 +426,29 @@ func _refresh_fill() -> void:
 	var color: Color = critical_color if _critical else fill_color
 	_material.set_shader_parameter(&"fill_color", color)
 	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW)
-	_material.set_shader_parameter(&"liquid", 1.0 if _full and _intensity > 0.0 else 0.0)
-	_icon.color = fill_color
+	_material.set_shader_parameter(&"liquid", 1.0 if effect == Effect.FULL_SHINE else 0.0)
+	_icon.color = icon_color if icon_color.a > 0.0 else fill_color
+	_refresh_debuff()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_SORT_CHILDREN and not show_labels and is_node_ready():
+		_refresh_notch.call_deferred()
+
+
+## Cuts the bar around the badge, in the bar's local pixels, and starts the fill at the
+## cut so a low value never hides under the badge.
+func _refresh_notch() -> void:
+	if _material == null or show_labels:
+		return
+	var center: Vector2 = _icon.position + _icon.size * 0.5 - _bar.position
+	var radius: float = minf(_icon.size.x, _icon.size.y) * 0.5 + NOTCH_GAP
+	_material.set_shader_parameter(&"notch_center", center)
+	_material.set_shader_parameter(&"notch_radius", radius)
+	_material.set_shader_parameter(&"lead_px", maxf(center.x + radius, 0.0))
 
 
 func _on_bar_resized() -> void:
 	_material.set_shader_parameter(&"rect_size", _bar.size)
-	_bar.pivot_offset = _bar.size * 0.5  # the stress pulse grows from the center
+	_refresh_notch()
+	_bar.pivot_offset = _bar.size * 0.5  # the stress heartbeat swells from the middle line

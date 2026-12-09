@@ -2,71 +2,33 @@
 
 [ext_resource type="Script" path="res://game/presentation/shop/scripts/shop_catalog.gd" id="1_catalog"]
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="2_theme"]
-[ext_resource type="PackedScene" path="res://game/presentation/shop/shop.tscn" id="3_buy"]
-[ext_resource type="PackedScene" path="res://game/presentation/shop/sell_panel.tscn" id="4_sell"]
 
 [node name="ShopCatalog" type="Control"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 theme = ExtResource("2_theme")
 script = ExtResource("1_catalog")
 
-[node name="Scrim" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-color = Color(0.04, 0.04, 0.06, 0.8)
-
-[node name="Panel" type="PanelContainer" parent="."]
-layout_mode = 1
-anchor_left = 0.14
-anchor_top = 0.12
-anchor_right = 0.48
-anchor_bottom = 0.88
-
-[node name="Layout" type="VBoxContainer" parent="Panel"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="ShopName" type="Label" parent="Panel/Layout"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Tienda"
-horizontal_alignment = 1
-
-[node name="Products" type="ItemList" parent="Panel/Layout"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="Sell" type="Button" parent="Panel/Layout"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Vender"
-
-[node name="Close" type="Button" parent="Panel/Layout"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Volver"
-
-[node name="Description" type="Label" parent="."]
-unique_name_in_owner = true
-layout_mode = 1
-anchor_left = 0.53
-anchor_top = 0.51
-anchor_right = 0.87
-anchor_bottom = 0.75
-autowrap_mode = 2
-horizontal_alignment = 1
-
-[node name="Shop" parent="." instance=ExtResource("3_buy")]
-unique_name_in_owner = true
-layout_mode = 1
-
-[node name="SellPanel" parent="." instance=ExtResource("4_sell")]
+[node name="Notice" type="Label" parent="."]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -420.0
+offset_top = 24.0
+offset_right = 420.0
+offset_bottom = 58.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/outline_size = 5
+horizontal_alignment = 1
+vertical_alignment = 1

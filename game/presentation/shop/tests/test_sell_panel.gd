@@ -60,11 +60,11 @@ func _test_assets_come_from_data() -> void:
 	_check(panel.get_asset_ids() == [&"desk_1", &"lamp_1"], "assets keep the received order")
 	var row: Control = panel.get_asset_row(&"desk_1")
 	_check(row.get_node("%Name").text == "Escritorio de prueba", "the row shows the name")
-	_check(row.get_node("%Price").text == "73 lucas", "the resale price is the received one, not computed")
+	_check(row.get_node("%Price").text == "73 lukas", "the resale price is the received one, not computed")
 	_check(row.get_node("%Action").get_text() == "Mantén E para vender", "the action reads Mantén E para vender")
 	_check(panel.get_asset_row(&"lamp_1").get_node("%Tag").text == "Nivel 2", "the optional level is shown")
 	panel.set_balance(-80)
-	_check(panel.get_node("%Balance").text == "−80 lucas", "a negative balance is shown")
+	_check(panel.get_node("%Balance").text == "−80 lukas", "a negative balance is shown")
 	panel.configure_shop(&"other", "Otra")
 	_check(panel.get_asset_ids().is_empty() and panel.get_node("%SellEmpty").visible, "configuring again clears the list and says so")
 	panel.free()
@@ -92,7 +92,7 @@ func _test_sale_flow() -> void:
 	await create_timer(HOLD).timeout
 	_mouse(center, false)
 	_check(_sales.size() == 1, "keeping the mouse down does not sell again")
-	_check(panel.get_asset_ids().size() == 2 and panel.get_node("%Balance").text == "200 lucas", "the asset and the balance stay until the owner updates them")
+	_check(panel.get_asset_ids().size() == 2 and panel.get_node("%Balance").text == "200 lukas", "the asset and the balance stay until the owner updates them")
 	panel.show_sale_result(&"desk_1", true)
 	_check(panel.get_notice() == "Vendiste Escritorio de prueba." and not panel.is_notice_error(), "an accepted sale is announced")
 	_check(panel.get_node("%NoticeText").text == panel.get_notice(), "as a line of text")
@@ -271,7 +271,7 @@ func _test_state_before_ready() -> void:
 	panel.set_reduce_motion(true)
 	root.add_child(panel)
 	await process_frame
-	_check(panel.get_node("%Balance").text == "321 lucas" and panel.get_asset_row(&"desk_1") != null and panel.get_node("%ShopName").text == "Tienda de prueba", "the state set before _ready is shown")
+	_check(panel.get_node("%Balance").text == "321 lukas" and panel.get_asset_row(&"desk_1") != null and panel.get_node("%ShopName").text == "Tienda de prueba", "the state set before _ready is shown")
 	panel.free()
 	panel = (load(PANEL_PATH) as PackedScene).instantiate()
 	root.add_child(panel)
@@ -399,9 +399,9 @@ func _settle() -> void:
 		await process_frame
 
 
-func _mouse(point: Vector2, pressed: bool) -> void:
+func _mouse(point: Vector2, pressed: bool, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
+	click.button_index = button
 	click.pressed = pressed
 	click.position = point
 	click.global_position = point

@@ -6,10 +6,12 @@ const ScreenScene: PackedScene = preload("res://game/presentation/computer/compu
 const PlaygroundScene: PackedScene = preload("res://game/presentation/computer/computer_playground.tscn")
 const ToolStyles = preload("res://game/presentation/computer/scripts/tool_styles.gd")
 const TowerApp = preload("res://game/presentation/computer/scripts/control_tower_app.gd")
+const TimingBarScript = preload("res://game/presentation/computer/scripts/timing_bar.gd")
 const ToolIconScript = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 const SCREEN := Vector2(1600, 1000)
 const LEVEL_NAMES: PackedStringArray = ["I", "II", "III", "IV"]
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
 
 var _failures: int = 0
 
@@ -19,7 +21,7 @@ func _initialize() -> void:
 	await _test_indicator_bounces()
 	await _test_delta_partitions()
 	await _test_attempt_key()
-	await _test_one_attempt_per_crossing()
+	await _test_multiple_attempts_per_crossing()
 	await _test_session_gates()
 	await _test_block_0400()
 	await _test_proposed_parameters()
@@ -44,6 +46,7 @@ func _initialize() -> void:
 	await _test_elucubration_styles()
 	await _test_playground_zone_rule()
 	await _test_playground_elucubration()
+	await _test_decoy_zone()
 	if _failures == 0:
 		print("PASS test_computer_screen")
 	quit(1 if _failures > 0 else 0)
@@ -54,6 +57,7 @@ func _test_standalone_and_before_ready() -> void:
 	screen.set_tool_level(2)
 	screen.set_zone(0.3)
 	screen.set_zone_center(0.4)
+	screen.set_crossing_seconds(1.5)
 	screen.set_progress(0.5)
 	screen.set_quality(0.8)
 	screen.set_contract(&"c1", "CLIENTE", "Portal", "viernes")
@@ -62,6 +66,7 @@ func _test_standalone_and_before_ready() -> void:
 	await process_frame
 	_check(screen.get_tool_level() == 2, "tool level kept before ready")
 	_check(is_equal_approx(screen.get_zone().x, 0.25) and is_equal_approx(screen.get_zone().y, 0.55), "zone kept before ready")
+	_check(is_equal_approx(screen.get_node("%TimingBar").crossing_seconds, 1.5), "sweep time kept before ready")
 	_check(screen.get_node("%ProgressValue").text == "50%", "progress kept before ready")
 	_check(screen.get_node("%QualityValue").text == "80%", "quality kept before ready")
 	_check(screen.is_session_running(), "session running when started before ready")
@@ -184,8 +189,8 @@ func _test_attempt_key() -> void:
 	outside.free()
 
 
-func _test_one_attempt_per_crossing() -> void:
-	# Held for 10 s: the key repeats as echo on every frame.
+func _test_multiple_attempts_per_crossing() -> void:
+	# Held for 10 s: the key repeats as echo on every frame. Echo is not a press.
 	var screen: Control = await _session()
 	var bar: Control = screen.get_node("%TimingBar")
 	var attempts: Array[float] = _record(screen)
@@ -196,18 +201,18 @@ func _test_one_attempt_per_crossing() -> void:
 	_check(attempts.size() == 1, "holding Enter 10 s emits 1 attempt, got %d" % attempts.size())
 	screen.free()
 
-	# Hammered for 10 s (fresh press and release on every frame): one per crossing.
+	# Hammered for 10 s (fresh press and release on every frame): every press counts.
 	screen = await _session()
 	bar = screen.get_node("%TimingBar")
-	var crossings: Array[int] = []
-	screen.attempt_requested.connect(func(_p: float) -> void: crossings.append(bar.get_crossing_index()))
+	attempts = _record(screen)
 	for i in 600:
 		_press(KEY_ENTER)
 		bar.advance(1.0 / 60.0)
-	_check(crossings == [0, 1, 2, 3, 4], "hammering 10 s emits one attempt per crossing, got %s" % [crossings])
+	_check(attempts.size() == 600, "every Enter press counts inside one crossing, got %d" % attempts.size())
+	_check(bar.get_crossing_index() >= 4, "the hammering spans several crossings, got %d" % bar.get_crossing_index())
 	screen.free()
 
-	# A hitch longer than a crossing gives one attempt, not the skipped ones.
+	# A hitch longer than a crossing does not gate the presses that follow it.
 	screen = await _session()
 	bar = screen.get_node("%TimingBar")
 	attempts = _record(screen)
@@ -215,15 +220,15 @@ func _test_one_attempt_per_crossing() -> void:
 	bar.advance(7.0)
 	for i in 5:
 		_press(KEY_ENTER)
-	_check(attempts.size() == 2, "a 7 s hitch does not bank attempts, got %d" % attempts.size())
-	# Repeating the same state in the middle of a crossing is not a way around the limit.
+	_check(attempts.size() == 6, "a 7 s hitch does not stop later attempts, got %d" % attempts.size())
+	# Repeating the same state in the middle of a crossing does not close the gate either.
 	screen.set_session_active(true)
 	screen.set_contract(&"c1", "CLIENTE", "Portal", "hoy")
 	screen.set_zone(0.15)
 	screen.hide()
 	screen.show()
 	_press(KEY_ENTER)
-	_check(attempts.size() == 2, "replayed state keeps the limit of the crossing")
+	_check(attempts.size() == 7, "replayed state still accepts the attempt, got %d" % attempts.size())
 	screen.free()
 
 
@@ -313,22 +318,28 @@ func _test_block_0400() -> void:
 	screen.set_progress_blocked(true)
 	screen.set_progress_blocked(false)
 	_press(KEY_ENTER)
-	_check(attempts.size() == 2, "the block does not give a second attempt in the crossing")
+	_check(attempts.size() == 3, "unblocking opens attempts again, got %d" % attempts.size())
 	screen.free()
 
 
 func _test_proposed_parameters() -> void:
 	var screen: Control = await _session()
 	var bar: Control = screen.get_node("%TimingBar")
-	_check(bar.back_and_forth and bar.attempts_per_crossing == 1, "proposed values of the GDD are the default")
+	_check(bar.back_and_forth and is_equal_approx(bar.crossing_seconds, 2.0), "proposed values of the GDD are the default")
 	bar.back_and_forth = false
 	bar.advance(2.5)
 	_check(is_equal_approx(bar.get_indicator_position(), 0.25), "without bounce every crossing starts at the left")
-	bar.attempts_per_crossing = 2
 	var attempts: Array[float] = _record(screen)
 	for i in 5:
 		_press(KEY_ENTER)
-	_check(attempts.size() == 2, "attempts per crossing is a parameter")
+	_check(attempts.size() == 5, "every press counts, there is no per-crossing limit")
+	screen.set_crossing_seconds(1.0)
+	_check(is_equal_approx(bar.crossing_seconds, 1.0), "the screen forwards the received sweep time")
+	bar.advance(0.5)
+	_check(is_equal_approx(bar.get_indicator_position(), 0.75), "the new sweep time applies at once, got %.4f" % bar.get_indicator_position())
+	for bad in [NAN, INF, 0.0, -1.0]:
+		screen.set_crossing_seconds(bad)
+	_check(is_equal_approx(bar.crossing_seconds, 1.0), "invalid sweep times are ignored")
 	screen.free()
 
 
@@ -501,13 +512,11 @@ func _test_close() -> void:
 	var counter: Array[int] = [0]
 	screen.computer_close_requested.connect(func() -> void: counter[0] += 1)
 	_press(KEY_E)
-	_check(counter[0] == 0, "the E that opened the screen does not close it")
+	_check(counter[0] == 1, "E leaves")
 	await process_frame
 	await process_frame
-	_press(KEY_E, true)
-	_check(counter[0] == 0, "E echo ignored")
-	_press(KEY_E)
-	_check(counter[0] == 1, "E leaves (VIB-012)")
+	_click(MOUSE_BUTTON_RIGHT)
+	_check(counter[0] == 1, "right click does not leave")
 	_press(KEY_ESCAPE)
 	_check(counter[0] == 2, "Escape leaves")
 	var click := InputEventMouseButton.new()
@@ -515,12 +524,12 @@ func _test_close() -> void:
 	click.pressed = true
 	click.position = Vector2(2, 2)
 	root.push_input(click)
-	_check(counter[0] == 2, "a click (also 'interact') does not leave")
+	_check(counter[0] == 2, "a left click does not leave")
 	screen.get_node("%CloseButton").pressed.emit()
 	_check(counter[0] == 3, "the button leaves")
 	_check(is_equal_approx(screen.get_progress(), 0.0) and screen.is_session_running(), "leaving is an intent: state unchanged")
 	screen.hide()
-	_press(KEY_E)
+	_click(MOUSE_BUTTON_RIGHT)
 	_check(counter[0] == 3, "hidden: no intents")
 	_check(screen.get_node("%CloseButton").focus_mode == Control.FOCUS_NONE, "no button can swallow Enter")
 	screen.free()
@@ -572,7 +581,7 @@ func _session_state(screen: Control) -> Array:
 	var bar: Control = screen.get_node("%TimingBar")
 	return [screen.get_progress(), screen.get_quality(), screen.get_zone(), screen.is_session_running(),
 		screen.get_feedback(), screen.get_contract_id(), bar.get_indicator_position(), bar.get_crossing_index(),
-		bar.get_mark_state(), bar.get_mark_position(), bar.is_attempt_spent(), screen.get_node("%HintLabel").text]
+		bar.get_mark_state(), bar.get_mark_position(), bar.crossing_seconds, screen.get_node("%HintLabel").text]
 
 
 ## Team comment of 2/12 ("spam de colores", "mucho contraste"): the four styles use
@@ -717,21 +726,19 @@ func _off_palette(node: Node) -> Array:
 ## The zone is plain green at every level (comment of 2/12): one flat color, the
 ## action green of the palette. No stripes, no gradient, no shader, no shimmer: the
 ## color does not change with time nor while the width slides. Only its edges and its
-## label mark it besides the color. The diagonal hatch exists only under elucubration
-## (violet RUMINATION, decision of the team), covering the whole bar.
+## label mark it besides the color. Only elucubration changes it: the whole bar becomes
+## the HUD rumination bar (its shader), the one shader the screen ever shows.
 func _test_zone_flat_green() -> void:
 	var screen: Control = await _session()
 	screen.size = SCREEN
 	await process_frame
 	var bar: Control = screen.get_node("%TimingBar")
-	_check(bar.get_zone_hatch().is_empty(), "the normal zone has no hatch pattern")
 	for level in 4:
 		screen.set_tool_level(level)
 		var name: String = LEVEL_NAMES[level]
 		var style: Dictionary = ToolStyles.LEVELS[level]["timing"]
 		_check(style[&"zone"] == Palette.BUTTON, "%s: the zone is the action green of the palette, got %s" % [name, style[&"zone"]])
 		_check(not style.has(&"hatch"), "%s: the zone style has no hatch color" % name)
-		_check(bar.get_zone_hatch().is_empty(), "%s: no hatch on the normal zone" % name)
 		_check(bar.get_zone_color() == Palette.BUTTON, "%s: the painted zone is Palette.BUTTON" % name)
 		_check(_shaders_in(bar).is_empty() and bar.material == null, "%s: no material or shader on the bar" % name)
 		# The color is the same along time and while the width slides.
@@ -749,27 +756,33 @@ func _test_zone_flat_green() -> void:
 		for color in colors:
 			same = same and color == Palette.BUTTON
 		_check(same, "%s: no shimmer, the zone stays %s over time and while sliding" % [name, Palette.BUTTON])
-		_check(bar.get_zone_hatch().is_empty(), "%s: no hatch after the slide either" % name)
-		# Elucubration: violet with its hatch; back to flat green when it ends.
+		# Elucubration: the HUD rumination bar over the timing bar and the progress bar.
 		screen.set_elucubration_active(true)
-		var hatch: PackedVector2Array = bar.get_zone_hatch()
-		_check(bar.get_zone_color() == Palette.RUMINATION and hatch.size() >= 40, "%s: elucubration is violet with a hatch (%d points)" % [name, hatch.size()])
-		var track: Rect2 = bar.get_track_rect().grow(0.5)
-		var inside: bool = true
-		for point in hatch:
-			inside = inside and track.has_point(point)
-		_check(inside, "%s: the elucubration hatch stays inside the bar" % name)
+		await _transform_settled()
+		var liquid: ColorRect = bar.get_liquid()
+		var progress_liquid: ColorRect = screen.get_node("%ProgressBar").get_child(0, true)
+		_check(liquid != null and liquid.visible and (liquid.material as ShaderMaterial).shader == PillBarShader, "%s: elucubration lays the HUD rumination bar over the timing bar" % name)
+		_check(progress_liquid.visible and (progress_liquid.material as ShaderMaterial).shader == PillBarShader, "%s: and over the progress bar" % name)
+		_check((liquid.material as ShaderMaterial).get_shader_parameter(&"fill_color") == Palette.RUMINATION, "%s: with the rumination violet" % name)
+		_check(Rect2(liquid.position, liquid.size).encloses(bar.get_track_rect()), "%s: the liquid covers the whole bar" % name)
 		screen.set_elucubration_active(false)
-		_check(bar.get_zone_color() == Palette.BUTTON and bar.get_zone_hatch().is_empty(), "%s: after elucubration the zone is flat green again" % name)
-	_check(_shaders_in(screen).is_empty(), "no shader anywhere on the computer screen")
+		await _transform_settled()
+		_check(not liquid.visible and not progress_liquid.visible and bar.get_zone_color() == Palette.BUTTON, "%s: after elucubration the zone is flat green again" % name)
+	_check(_shaders_in(screen).is_empty(), "no shader on the normal computer screen")
 	screen.free()
 
 
-## Every CanvasItem under [param node] (itself included) that has a ShaderMaterial.
+## Waits until the elucubration transform of the bar and the progress bar is over.
+func _transform_settled() -> void:
+	await create_timer(TimingBarScript.TRANSFORM_SECONDS + 0.15).timeout
+
+
+## Every shown CanvasItem under [param node] (itself included) with a ShaderMaterial.
+## The hidden rumination liquid waits for elucubration and does not count.
 func _shaders_in(node: Node) -> Array[Node]:
 	var found: Array[Node] = []
 	for item in [node] + node.find_children("*", "CanvasItem", true, false):
-		if item is CanvasItem and (item as CanvasItem).material is ShaderMaterial:
+		if item is CanvasItem and (item as CanvasItem).visible and (item as CanvasItem).material is ShaderMaterial:
 			found.append(item)
 	return found
 
@@ -905,8 +918,12 @@ func _test_playground_ten_attempts() -> void:
 		_press(KEY_ENTER, true)
 		_press(KEY_ENTER)
 		bar.advance(2.0 - at)
-	_check(positions.size() == 10 and results.size() == 10 and cues.size() == 10, "10 attempts, 10 results, 10 cues: %d/%d/%d" % [positions.size(), results.size(), cues.size()])
-	_check(results == [true, false, true, false, true, false, true, false, true, false], "each result belongs to its attempt: %s" % [results])
+	_check(positions.size() == 20 and results.size() == 20 and cues.size() == 20, "20 attempts, 20 results, 20 cues: %d/%d/%d" % [positions.size(), results.size(), cues.size()])
+	var expected: Array[bool] = []
+	for i in 10:
+		expected.append(i % 2 == 0)
+		expected.append(i % 2 == 0)
+	_check(results == expected, "each result belongs to its attempt: %s" % [results])
 	for i in mini(results.size(), cues.size()):
 		_check(cues[i] == (&"hit" if results[i] else &"miss"), "cue %d matches its result" % i)
 	_check(is_equal_approx(screen.get_progress(), stub.get_progress()), "screen paints the stub progress")
@@ -1030,6 +1047,15 @@ func _test_elucubration() -> void:
 	var attempts: Array[float] = _record(screen)
 	_check(not screen.is_elucubration_active(), "no elucubration by default")
 	screen.set_elucubration_active(true)
+	# The zone swells into the rumination bar instead of switching at once.
+	await create_timer(TimingBarScript.TRANSFORM_SECONDS * 0.4).timeout
+	var blend: float = bar.get_elucubration_blend()
+	var growing: ColorRect = bar.get_liquid()
+	_check(blend > 0.0 and blend < 1.0, "the bar is mid-transform after a moment (blend %.2f)" % blend)
+	_check(growing.size.x > 0.0 and growing.size.x < bar.get_track_rect().size.x, "the liquid is still growing out of the zone")
+	await _transform_settled()
+	_check(is_equal_approx(bar.get_elucubration_blend(), 1.0), "the transform ends on the rumination bar")
+	_check(is_equal_approx(bar.get_liquid().value, 1.0), "the liquid is full, like the HUD bar")
 	var track: Rect2 = bar.get_track_rect()
 	_check(bar.get_zone_rect().is_equal_approx(track), "elucubration: the whole bar is the zone, got %s of %s" % [bar.get_zone_rect(), track])
 	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.0, 1.0)), "elucubration: painted 0-1")
@@ -1037,20 +1063,35 @@ func _test_elucubration() -> void:
 	_check(bar.get_zone_text() == "Elucubración: toda la barra vale", "elucubration is named, not only colored: '%s'" % bar.get_zone_text())
 	_check(hint.text != normal_hint and hint.text.contains("toda la barra"), "the hint says that the whole bar counts: '%s'" % hint.text)
 	_check(screen.get_zone().is_equal_approx(received), "the received zone is kept for later")
-	var hatch: PackedVector2Array = bar.get_zone_hatch()
-	var low: float = INF
-	var high: float = -INF
-	for point in hatch:
-		low = minf(low, point.x)
-		high = maxf(high, point.x)
-	_check(hatch.size() >= 40 and low <= track.position.x + 1.0 and high >= track.end.x - 1.0, "the hatch covers the whole bar (%d points, %.0f-%.0f)" % [hatch.size(), low, high])
+	var liquid: ColorRect = bar.get_liquid()
+	_check(liquid.visible and Rect2(liquid.position, liquid.size).encloses(track), "the rumination liquid covers the whole bar")
 	# Outside the received zone Enter still only emits the position.
 	bar.advance(0.1)
 	_press(KEY_ENTER)
 	_check(attempts.size() == 1 and is_equal_approx(attempts[0], 0.05), "Enter emits the position, got %s" % [attempts])
 	_check(screen.get_feedback() == &"pending", "the screen does not decide the hit, R2 does")
+	var flash_before: float = bar.get_hit_flash()
 	screen.show_attempt_result(false)
 	_check(screen.get_feedback() == &"miss", "and paints what R2 answers")
+	_check(bar.get_hit_flash() <= flash_before, "a miss does not flash the bar")
+	# The liquid waves like the HUD bar, and a hit flashes white and fades.
+	var liquid_material: ShaderMaterial = liquid.material
+	var wave: float = liquid_material.get_shader_parameter(&"liquid_time")
+	await process_frame
+	await process_frame
+	_check(liquid.motion and liquid_material.get_shader_parameter(&"liquid_time") > wave, "elucubration: the liquid surface moves")
+	_press(KEY_ENTER)
+	screen.show_attempt_result(true)
+	_check(is_equal_approx(bar.get_hit_flash(), 1.0), "an elucubration hit flashes the bar")
+	bar.advance(0.4)
+	_check(bar.get_hit_flash() == 0.0, "the flash fades within a moment")
+	screen.reduce_motion = true
+	_press(KEY_ENTER)
+	screen.show_attempt_result(true)
+	var progress_liquid: ColorRect = screen.get_node("%ProgressBar").get_child(0, true)
+	_check(not liquid.motion and not progress_liquid.motion and bar.get_hit_flash() == 0.0, "reduce motion: still liquids and no flash")
+	screen.reduce_motion = false
+	attempts.clear()
 	# The received width keeps arriving and is used when it ends.
 	screen.set_zone(0.15)
 	_check(bar.get_painted_zone().is_equal_approx(Vector2(0.0, 1.0)), "a new width does not cut the elucubration")
@@ -1060,6 +1101,8 @@ func _test_elucubration() -> void:
 	_check(not bar.is_elucubration() and is_equal_approx(_width(bar.get_painted_zone()), 0.15), "off: back to the received zone, got %s" % bar.get_painted_zone())
 	_check(bar.get_zone_text() == "Zona de acierto: 15 %" and hint.text == normal_hint, "off: the normal texts are back")
 	_check(bar.get_zone_color() == Palette.BUTTON, "off: the green of the zone is back")
+	await _transform_settled()
+	_check(bar.get_elucubration_blend() == 0.0 and not bar.get_liquid().visible, "off: the liquid shrinks back into the zone and hides")
 	screen.free()
 
 
@@ -1081,7 +1124,6 @@ func _test_elucubration_styles() -> void:
 		_check(bar.is_elucubration() and bar.get_zone_rect().is_equal_approx(bar.get_track_rect()), "%s: whole bar valid" % name)
 		var figures: Dictionary = {
 			"elucubración/dock": [_contrast(e[&"zone"], dock.bg_color), 3.0],
-			"trama/elucubración": [_contrast(e[&"hatch"], e[&"zone"]), 1.8],
 			"cursor/elucubración (con contorno)": [maxf(_contrast(s[&"indicator"], e[&"zone"]), _contrast(outline, e[&"zone"])), 4.5],
 			"contorno/cursor": [_contrast(outline, s[&"indicator"]), 4.5],
 			"cursor gastado/contorno": [_contrast(s[&"indicator_spent"], outline), 3.0],
@@ -1208,6 +1250,42 @@ func _make() -> Control:
 	return screen
 
 
+## Psychosis decoy (19_state_modifiers.md): painted beside the zone, flickering,
+## steady with reduce motion and removed with width 0. R2 judges it as a miss.
+func _test_decoy_zone() -> void:
+	var screen: Control = await _session()
+	var bar: Control = screen.get_node("%TimingBar")
+	_check(_width(screen.get_decoy_zone()) == 0.0, "no decoy before R2 sends one")
+	screen.set_decoy_zone(0.0, NAN)
+	_check(_width(screen.get_decoy_zone()) == 0.0, "width 0 with a NaN centre clears the decoy quietly")
+	screen.set_decoy_zone(0.2, 0.15)
+	var decoy: Vector2 = screen.get_decoy_zone()
+	_check(is_equal_approx(decoy.x, 0.05) and is_equal_approx(decoy.y, 0.25), "the decoy is painted where R2 put it")
+	_check(screen.get_zone().is_equal_approx(Vector2(0.4, 0.6)), "the decoy leaves the real zone alone")
+	var strengths: Dictionary = {}
+	for step in 60:
+		bar.advance(0.05)
+		strengths[bar.get_decoy_alpha()] = true
+	_check(strengths.has(TimingBarScript.DECOY_ALPHA_HIGH) and strengths.has(TimingBarScript.DECOY_ALPHA_LOW), "the decoy flickers between two strengths")
+	_check(bar.get_zone_text() == "Zona de acierto: 20 %", "only the real zone is named")
+	screen.reduce_motion = true
+	var steady: float = bar.get_decoy_alpha()
+	bar.advance(0.37)
+	_check(is_equal_approx(steady, TimingBarScript.DECOY_STEADY_ALPHA) and is_equal_approx(bar.get_decoy_alpha(), steady), "reduced motion toggled live: the decoy already on the bar stays steady")
+	screen.reduce_motion = false
+	strengths.clear()
+	for step in 60:
+		bar.advance(0.05)
+		strengths[bar.get_decoy_alpha()] = true
+	_check(strengths.size() > 1, "turning reduced motion off live brings the flicker back")
+	screen.reduce_motion = true
+	screen.set_decoy_zone(NAN, 0.5)
+	_check(_width(screen.get_decoy_zone()) > 0.0, "a NaN width is ignored")
+	screen.set_decoy_zone(0.0, 0.5)
+	_check(_width(screen.get_decoy_zone()) == 0.0, "width 0 removes the decoy")
+	screen.free()
+
+
 func _session() -> Control:
 	var screen: Control = _make()
 	root.add_child(screen)
@@ -1236,6 +1314,17 @@ func _press(key: Key, echo: bool = false, alt: bool = false) -> void:
 	event.echo = echo
 	event.alt_pressed = alt
 	root.push_input(event)
+
+
+func _click(button: MouseButton) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = button
+	press.pressed = true
+	press.position = Vector2(2, 2)
+	root.push_input(press)
+	var release := press.duplicate() as InputEventMouseButton
+	release.pressed = false
+	root.push_input(release)
 
 
 func _repeat(step: float, total: float) -> Array[float]:

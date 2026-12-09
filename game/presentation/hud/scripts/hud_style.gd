@@ -14,10 +14,10 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Seconds a bar takes to animate to a new value.
 @export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
 ## Size of the percentage drawn inside each bar.
-@export_range(10, 40, 1) var percent_font_size: int = 18
-## Turns off every moving effect (dopamine iridescence, aurora flow, waves, chromatic
-## aberration, stress pulse, eyelids, dopamine flash at 100 %, rumination shine,
-## sparkles, spinning models).
+@export_range(10, 40, 1) var percent_font_size: int = 24
+## Turns off every moving effect (dopamine iridescence, aurora flow, waves,
+## stress pulse, eyelids, dopamine flash at 100 %, rumination shine, sparkles,
+## spinning models).
 ## Still tints and glows stay, so the information is still shown.
 @export var reduce_motion: bool = false
 ## Kept for R2/R5 (danger level of sleep and stress). It changes nothing on screen: the
@@ -38,7 +38,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export var debt_color: Color = Palette.TEXT_MUTED
 ## Texts of the 04:00 notice; {time} is the hour received. # PROVISIONAL (R5: notice texts)
 @export var lock_notice_title: String = "Son las {time}: se acabó el día"
-@export var lock_notice_body: String = "El reloj se detuvo. Duerme para continuar."
+@export var lock_notice_body: String = "Puedes seguir trabajando, pero el reloj no avanza. Duerme para empezar otro día."
 ## Seconds of the notice fade-in (0 = instant). # PROVISIONAL (R5: notice animation)
 @export_range(0.0, 2.0, 0.05) var lock_notice_fade: float = 0.25
 
@@ -97,10 +97,6 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 1.0, 0.01) var dopamine_aura_alpha: float = 0.7
 ## Turns per second of the aurora flowing around the border.
 @export_range(0.0, 1.0, 0.005) var dopamine_aura_speed: float = 0.05
-## Extra color saturation of the world behind the HUD (at 100 %).
-@export_range(0.0, 2.0, 0.05) var dopamine_saturation_boost: float = 0.45
-## Red/blue split toward the edges, in pixels (at 100 %). 0 disables it.
-@export_range(0.0, 20.0, 0.5) var dopamine_chromatic_px: float = 4.0
 ## Number of soft wave crests rolling around the screen border (0 disables them).
 @export_range(0.0, 8.0, 0.5) var dopamine_wave_count: float = 3.0
 ## Laps per second of the waves when the effect starts and at 100 %.
@@ -160,6 +156,11 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 1.0, 0.01) var sleep_tint_edge_alpha: float = 0.55
 ## How far the eyelids close at 100 % (0 = never, 1 = fully closed).
 @export_range(0.0, 1.0, 0.01) var sleep_eyelid_max: float = 0.85
+## Seconds of extreme sleep (from sleep_extreme_start) until the eyelids are almost
+## shut; then the HUD emits dozed_off. # PROVISIONAL (team: how long until you fall asleep)
+@export var sleep_doze_seconds: float = 45.0
+## How far the eyelids end up at the end of the doze (1 = fully closed).
+@export_range(0.0, 1.0, 0.01) var sleep_doze_eyelid: float = 0.97
 ## Seconds of one slow "falling asleep" eyelid cycle.
 @export_range(0.5, 20.0, 0.1) var sleep_blink_period: float = 4.0
 ## How fast the sleep effect fades in or out (strength per second).
@@ -193,7 +194,13 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 5.0, 0.05) var rumination_full_fade: float = 1.0
 ## Glow of the full rumination bar at the peak of its slow shine.
 @export_range(0.0, 1.0, 0.01) var rumination_full_glow: float = 0.45
-## Speed of the shine, the inner light and the bubbles of the full bar.
+## Wave height (pixels) of the liquid surface of the rumination bar, and how fast
+## the waves travel. It is drawn at every level (user 6/12).
+@export_range(0.0, 12.0, 0.5) var liquid_wave_px: float = 5.0
+@export_range(0.0, 5.0, 0.05) var liquid_wave_speed: float = 1.0
+## Extra wave height right after the level changes (it settles in about a second).
+@export_range(0.0, 20.0, 0.5) var liquid_slosh_px: float = 6.0
+## Speed of the shine of the full bar.
 @export_range(0.0, 5.0, 0.05) var rumination_shine_speed: float = 1.0
 ## Number of sparkles in the one-shot burst and seconds each one lives.
 @export_range(10, 400, 1) var rumination_sparkle_amount: int = 50

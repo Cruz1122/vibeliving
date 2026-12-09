@@ -10,7 +10,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 25, Tabla 32, S06
 - Description: The player can hire employees from Startup onward. The hiring capacity depends on the stations that are installed and free. The game sets no fixed limit of five or fifteen employees. The GDD does not define where the player hires or how candidates appear.
 - Acceptance: With 3 free stations the player can hire 3 employees, and the fourth hire is refused until another station is free.
-- Resolution [OQ-36](16_resolved_questions.md#oq-36-hiring): The team view of Crews lists 3 candidates per day. Hiring needs a free station and has no up-front cost. Provisional.
+- Resolution [OQ-36](16_resolved_questions.md#oq-36-hiring): The team view of Crews lists 3 candidates per day. Hiring needs a free station and has no up-front cost.
 
 ### EMP-002 Roles
 
@@ -18,7 +18,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 8
 - Description: An employee can work in development, coordination, or commercial acquisition. The specialization affects the priorities of the employee. The GDD does not detail the behavior of the coordination and acquisition roles.
 - Acceptance: Each employee has one role in data, and each role has a defined behavior.
-- Resolution [OQ-37](16_resolved_questions.md#oq-37-coordination-and-acquisition-roles): Acquisition and coordination employees appear from Enterprise. They run the policies and produce no work units. Provisional.
+- Resolution [OQ-37](16_resolved_questions.md#oq-37-coordination-and-acquisition-roles): Acquisition and coordination employees appear from Enterprise. They run the policies and produce no work units.
 
 ### EMP-003 Levels
 
@@ -26,8 +26,8 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 20
 - Description: An employee is junior, intermediate, or senior. The level affects performance, decisions, and salary.
 - Acceptance: A senior and a junior with the same role differ in salary and base productivity.
-- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Salaries are 150, 300, and 550 lucas per day for junior, intermediate, and senior. Provisional.
-- Resolution [OQ-36](16_resolved_questions.md#oq-36-hiring): Startup offers juniors and intermediates. Seniors appear from Enterprise. Provisional.
+- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Salaries are 150, 300, and 550 lucas per day for junior, intermediate, and senior.
+- Resolution [OQ-36](16_resolved_questions.md#oq-36-hiring): Startup offers juniors and intermediates. Seniors appear from Enterprise.
 
 ### EMP-004 Humorous archetypes
 
@@ -35,7 +35,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 26
 - Description: The proposed archetypes are the enthusiastic junior, the exhausted senior, the expert at looking productive, and the coordinator obsessed with meetings. They are configuration examples and not modeled characters.
 - Acceptance: The employee data defines at least these four archetypes as attribute presets.
-- Resolution [OQ-36](16_resolved_questions.md#oq-36-hiring): Candidates come from the archetype presets. Provisional.
+- Resolution [OQ-36](16_resolved_questions.md#oq-36-hiring): Candidates come from the archetype presets.
 
 ### EMP-005 Employee attributes
 
@@ -43,7 +43,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 20, Tabla 8
 - Description: Each employee has experience and level, productivity, social skill, discipline, salary, the four bars, and a dependence on ScrollTok. Productivity is the base work per unit of time. Social skill is the probability of resolving a meeting or a negotiation. Discipline is the tendency to keep working without supervision. The dependence on ScrollTok is the tendency to get distracted when the boss is absent. The bars modify performance, behavior, and permanence.
 - Acceptance: Each attribute exists in the employee data and changes the behavior that this description assigns to it.
-- Resolution [OQ-34](16_resolved_questions.md#oq-34-employee-schedule): Discipline sets the departure time, from 17:00 to 19:00 in steps of 30 minutes. Provisional.
+- Resolution [OQ-34](16_resolved_questions.md#oq-34-employee-schedule): Discipline sets the departure time, from 17:00 to 19:00 in steps of 30 minutes.
 
 ### EMP-006 One valid station per employee
 
@@ -72,7 +72,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, §5.2, Tabla 21
 - Description: An employee produces only during the workday, with a valid station, and with an assigned project. Automation never works outside working hours and never with a station that does not exist.
 - Acceptance: An employee with no project, with no station, or outside the workday adds zero work in each of the three cases.
-- Resolution [OQ-03](16_resolved_questions.md#oq-03-contingency-mode): A developer cannot produce at a station with no active subscription. Provisional.
+- Resolution [OQ-03](16_resolved_questions.md#oq-03-contingency-mode): A developer cannot produce at a station with no active subscription.
 
 ### EMP-010 Employee productivity formula
 
@@ -80,7 +80,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2
 - Description: The proposed model is productivity per interval equals base productivity times the tool, equipment, experience, wellbeing, and state factors. The state factor for distraction is lower than the state factor for observed work.
 - Acceptance: A unit test computes the work of one interval from the six values and matches the game result.
-- Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): The state factors are 1.1 for observed work, 1.0 for unobserved work, and 0.1 for distraction. Provisional.
+- Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): The state factors are 1.1 for observed work, 1.0 for unobserved work, and 0.1 for distraction.
 
 ### EMP-011 Experience grows with work
 
@@ -95,7 +95,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: Tabla 13
 - Description: The contract transitions say that work by the player or by an assigned employee produces progress and possible changes of quality. The GDD does not define how an employee raises or lowers the quality of a project.
 - Acceptance: The data and the rules state how employee work changes quality, and a test covers the rule.
-- Resolution [OQ-38](16_resolved_questions.md#oq-38-employee-effect-on-quality): Per workday and employee: quality -2 after a mostly distracted or stressed day, +1 for a calm senior, otherwise 0. Provisional.
+- Resolution [OQ-38](16_resolved_questions.md#oq-38-employee-effect-on-quality): Per workday and employee: quality -2 after a mostly distracted or stressed day, +1 for a calm senior, otherwise 0.
 
 ## Behavior
 
@@ -103,7 +103,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 
 - Status: Confirmed
 - Source: §2.3.2, Figura 6, Tabla 21
-- Description: An employee who is assigned and inside the workday enters the working state. From there the employee can move to ScrollTok while the boss is absent, then to a startle when the boss enters, then to observed work. An employee leaves the working state at the end of the workday. Stress or non-payment leads to resignation or dismissal. When the boss leaves, the employee evaluates discipline, stress, and distractions again.
+- Description: An employee who is assigned and inside the workday enters the working state. From there the employee can move to ScrollTok while the boss is absent, then to a startle when the boss walks up, then to observed work. An employee leaves the working state at the end of the workday. Stress or non-payment leads to resignation or dismissal. When the boss leaves, the employee evaluates discipline, stress, and distractions again.
 - Acceptance: A test observes each state and each transition of Figura 6 for one employee.
 
 ### EMP-014 Distraction when the boss is absent
@@ -112,21 +112,21 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 21, §4.1, A20
 - Description: When the player is not in the room, an employee can become distracted. The distracted employee rests the head on the left arm on the desk, looks at a phone under the table, and sits hunched. The employee's computer keeps showing the dashboard. The decision uses discipline, stress, and the dependence on ScrollTok.
 - Acceptance: With the player outside the room, a low-discipline employee enters the distracted pose and produces at the distraction factor.
-- Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): An unobserved employee is distracted with a chance of 20 % plus 0.6 per point of ScrollTok dependence, minus 0.6 per point of discipline, plus 30 when dopamina is below 25. Provisional.
+- Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): An unobserved employee is distracted with a chance of 20 % plus 0.6 per point of ScrollTok dependence, minus 0.6 per point of discipline, plus 30 when dopamina is below 25.
 
 ### EMP-015 Startle and return to work
 
 - Status: Confirmed
 - Source: §2.3.2, Tabla 21, Tabla 25, S07, T08, Tabla 37
-- Description: When the player enters the room, a distracted employee is startled, puts the phone away, and returns to work in front of the boss. The change raises productivity above the distracted level.
-- Acceptance: T08. Entering the room triggers the reaction and raises the measured productivity of the employee. In the Tabla 37 test, 4 of 5 testers explain the relation between supervision and productivity.
+- Description: When the player walks within a few horizontal metres of a distracted employee on the same floor, the employee is startled, puts the phone away, and returns to work in front of the boss. Entering the room alone is not enough. The change raises productivity above the distracted level.
+- Acceptance: T08. Walking up to the employee triggers the reaction and raises the measured productivity of the employee. In the Tabla 37 test, 4 of 5 testers explain the relation between supervision and productivity.
 
-### EMP-016 Presence is detected by room
+### EMP-016 Presence is detected by proximity on the same floor
 
 - Status: Confirmed
 - Source: §2.3.2
-- Description: The game decides the presence of the player by room. It does not use an arbitrary radius or the whole building.
-- Acceptance: A player on the same floor but in another room does not trigger the startle. A player in the same room does, at any distance.
+- Description: The game decides a startle by the horizontal distance between the player and the employee, on the same floor. Vertical distance never adds to that range, so the boss on another floor does not scare anyone. Room membership still decides observation and the productivity factor.
+- Acceptance: A player within a few horizontal metres on the same floor triggers the startle. A player on another floor directly above does not. A player across the room, beyond the range, does not.
 
 ### EMP-017 Resignation from stress
 
@@ -134,7 +134,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 18, Tabla 21, Figura 6
 - Description: Excessive stress can make an employee resign. The employee evaluates continuity at extreme stress. A resignation keeps the work the employee already produced, releases the assignment, and frees the station.
 - Acceptance: After a resignation, the project keeps its `work_done`, the employee is off the assignment list, and the station accepts a new hire.
-- Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): At a day change, estrés of 85 or more gives a 50 % chance of resignation, and estrés of 100 makes it certain. Provisional.
+- Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): At a day change, estrés of 85 or more gives a 50 % chance of resignation, and estrés of 100 makes it certain.
 
 ### EMP-018 Dismissal
 
@@ -156,7 +156,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.1, Tabla 18, Tabla 20
 - Description: Each employee has the four bars, and estrés affects resignation. The GDD does not define how the bars of an employee rise and fall during the workday or between days.
 - Acceptance: The data and the rules define the sources and sinks of each employee bar.
-- Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): Estrés rises with work, late projects, startles, and unpaid days. Estrés of 85 or more can cause a resignation at the day change. Provisional.
+- Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): Estrés rises with work, late projects, startles, and unpaid days. Estrés of 85 or more can cause a resignation at the day change.
 
 ## Automation in Enterprise
 
@@ -166,7 +166,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 29, Tabla 30, Tabla 32
 - Description: In Enterprise the player can delegate the acquisition of contracts and the assignments through policies. The founder can also keep operating as in Startup. Enterprise differs mainly in the physical scale of the building and in this option to delegate.
 - Acceptance: With policies enabled, an offer is accepted and assigned with no action from the player.
-- Resolution [OQ-37](16_resolved_questions.md#oq-37-coordination-and-acquisition-roles): Acquisition and coordination employees appear from Enterprise. They run the policies and produce no work units. Provisional.
+- Resolution [OQ-37](16_resolved_questions.md#oq-37-coordination-and-acquisition-roles): Acquisition and coordination employees appear from Enterprise. They run the policies and produce no work units.
 
 ### AUT-002 Four proposed policies
 
@@ -181,7 +181,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 21, Tabla 29
 - Description: The system accepts only contracts that satisfy the policies. The responsible employee applies the policies with the employee's attributes. Attributes and debuffs can cause errors: the employee accepts, assigns, or discards wrongly.
 - Acceptance: With strict policies, no accepted contract violates them when the responsible employee has no debuff. With a strong debuff, the log shows at least one wrong decision over many offers.
-- Resolution [OQ-41](16_resolved_questions.md#oq-41-policy-errors-in-enterprise): The acquisition and coordination employees with the highest social skill decide. The error chance runs from 5 % to 50 % with stress and distraction. Provisional.
+- Resolution [OQ-41](16_resolved_questions.md#oq-41-policy-errors-in-enterprise): The acquisition and coordination employees with the highest social skill decide. The error chance runs from 5 % to 50 % with stress and distraction.
 
 ### AUT-004 The player can always intervene
 
@@ -203,7 +203,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: Tabla 28, §3.6
 - Description: The Startup chapter lists "automate project work" as a secondary objective. The GDD does not say what that automation is. The reading of this catalog is that Startup automation is the work that assigned employees do on projects, and that the policies for acquisition and assignment appear with Enterprise. The reading needs confirmation.
 - Acceptance: Under this reading, an assigned employee in Startup completes a project without player input, and no policy screen is available.
-- Resolution [OQ-40](16_resolved_questions.md#oq-40-automation-in-startup): Startup automation is only the work of assigned employees. Provisional.
+- Resolution [OQ-40](16_resolved_questions.md#oq-40-automation-in-startup): Startup automation is only the work of assigned employees.
 
 ## Other NPC behavior
 

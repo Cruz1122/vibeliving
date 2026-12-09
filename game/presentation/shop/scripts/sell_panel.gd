@@ -5,6 +5,7 @@ extends Control
 ## intents; it never changes the balance or the inventory.
 ## Public API: docs/contracts/presentation_shop.md.
 
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const ShopRow = preload("res://game/presentation/shop/scripts/shop_row.gd")
 const ROW_SCENE: PackedScene = preload("res://game/presentation/shop/scenes/shop_row.tscn")
 
@@ -35,6 +36,7 @@ var _notice_error: bool = false
 var _requested_id: StringName = &""  # last asset sold: it may leave the list
 var _requested_title: String = ""    # before its result arrives
 var _open_tween: Tween
+var _notice_rule: StyleBoxLine  # thin rule over the answer, only while there is one
 
 @onready var _backdrop: ColorRect = $Backdrop
 @onready var _panel: Control = %Panel
@@ -49,6 +51,7 @@ var _open_tween: Tween
 
 
 func _ready() -> void:
+	_apply_tokens()
 	_close.pressed.connect(func() -> void: close_requested.emit())
 	visibility_changed.connect(_on_visibility_changed)
 	_refresh_assets()
@@ -86,7 +89,7 @@ func set_assets(assets: Array[Dictionary]) -> void:
 
 ## Shows the balance. It can be negative.
 func set_balance(balance: int) -> void:
-	_balance_text = ShopRow.format_lucas(balance)
+	_balance_text = CurrencyFormat.format(balance)
 	if is_node_ready():
 		_balance.text = _balance_text
 
@@ -282,6 +285,8 @@ func _set_notice(text: String, is_error: bool) -> void:
 func _refresh_notice() -> void:
 	# The line keeps its height when empty, so the list does not jump.
 	_notice_label.text = _notice_text
+	if _notice_rule != null:
+		_notice_rule.color = Color(UiTokens.Palette.PANEL_BORDER, 0.0 if _notice_text.is_empty() else 1.0)
 	if _notice_text.is_empty() or _motion_off:
 		_notice_label.modulate.a = 1.0
 		return
@@ -319,3 +324,42 @@ func _focus_first() -> void:
 		_close.grab_focus()
 	else:
 		_rows[_assets.keys()[0]].focus_action()
+
+
+## Design guide (#178): panel, paddings, gaps and type from ui_tokens.gd. "Saldo" and
+## "Cerrar (Esc)" share one height and one radius; the answer line sits under a thin rule.
+func _apply_tokens() -> void:
+	var header_height: float = UiTokens.BODY * 2 + UiTokens.SPACE_3 * 2  # one height for both
+	_panel.add_theme_stylebox_override(&"panel", UiTokens.panel_style(0, true))
+	UiTokens.margin(_content as MarginContainer, UiTokens.SPACE_6)
+	var stack: Control = $Center/Panel/Content/Stack
+	stack.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
+	stack.get_node("Header").add_theme_constant_override(&"separation", UiTokens.SPACE_4)
+	%Title.add_theme_font_size_override(&"font_size", UiTokens.TITLE)
+	var pill: PanelContainer = stack.get_node("Header/BalancePill")
+	var pill_style := UiTokens.box(UiTokens.Palette.BACKGROUND, UiTokens.RADIUS_L, UiTokens.SPACE_5, 0)
+	pill_style.set_border_width_all(UiTokens.BORDER)
+	pill_style.border_color = UiTokens.Palette.PANEL_BORDER
+	pill.add_theme_stylebox_override(&"panel", pill_style)
+	pill.custom_minimum_size.y = header_height
+	pill.get_node("Line").add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+	_balance.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
+	for label: Label in [pill.get_node("Line/Caption"), _balance]:
+		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_close.custom_minimum_size.y = header_height
+	_close.add_theme_font_size_override(&"font_size", UiTokens.BODY)
+	for state: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
+		var style := _close.get_theme_stylebox(state) as StyleBoxFlat
+		if style != null:
+			style.set_corner_radius_all(UiTokens.RADIUS_L)
+	$Center/Panel/Content/Stack/Body/SellScroll/SellMargin.add_theme_constant_override(&"margin_right", UiTokens.SPACE_5)
+	_list.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+	_empty.add_theme_font_size_override(&"font_size", UiTokens.BODY)
+	_notice_label.add_theme_font_size_override(&"font_size", UiTokens.BODY)
+	_notice_label.custom_minimum_size.y = UiTokens.SPACE_6 + UiTokens.SPACE_4
+	var rule := StyleBoxLine.new()
+	rule.color = UiTokens.Palette.PANEL_BORDER
+	rule.thickness = UiTokens.BORDER_THIN
+	rule.content_margin_top = UiTokens.SPACE_3
+	_notice_rule = rule
+	_notice_label.add_theme_stylebox_override(&"normal", rule)

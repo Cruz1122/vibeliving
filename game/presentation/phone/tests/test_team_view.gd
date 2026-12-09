@@ -1,7 +1,6 @@
 extends SceneTree
 ## Headless tests for the team view in Crews (#138, UIX-006): candidates, employees with
-## station and project, hire / assign / fire / change tool intents, locked tool levels
-## and the drawn tool icons.
+## station and project, hire / assign / fire. Tool install is not on the phone.
 ## Run: godot --headless --path . -s res://game/presentation/phone/tests/test_team_view.gd
 
 const PHONE_PATH := "res://game/presentation/phone/phone.tscn"
@@ -37,10 +36,10 @@ func _test_lists() -> void:
 	for id in [&"k1", &"k2", &"k3"]:
 		_check(view.get_card(&"candidate", id) != null, "candidate %s is listed" % id)
 	var candidate: Node = view.get_card(&"candidate", &"k1")
-	for text in ["Valentina Ríos", "Desarrollo · Junior", "Salario: 150 lucas/día", "Productividad 70", "Social 40", "Disciplina 55", "ScrollTok 80"]:
+	for text in ["Valentina Ríos", "Desarrollo · Junior", "Salario: 150 lukas/día", "Productividad 70", "Social 40", "Disciplina 55", "ScrollTok 80"]:
 		_check(_has_text(candidate, text), "the candidate shows '%s'" % text)
 	var employee: Node = view.get_card(&"employee", &"e1")
-	for text in ["Ana Torres", "Desarrollo · Intermedio", "Estación: Estación 2", "Proyecto: Camila · Tablero de ventas", "Trabajando", "Salario: 300 lucas/día"]:
+	for text in ["Ana Torres", "Desarrollo · Intermedio", "Estación: Estación 2", "Proyecto: Camila · Tablero de ventas", "Trabajando", "Salario: 300 lukas/día"]:
 		_check(_has_text(employee, text), "the employee shows '%s'" % text)
 	var idle: Node = view.get_card(&"employee", &"e2")
 	_check(_has_text(idle, "Estación: Estación 3") and _has_text(idle, "Proyecto: Sin proyecto"), "an employee with no project says so, and still shows the station")
@@ -144,33 +143,11 @@ func _test_fire_confirmation() -> void:
 func _test_tool_levels() -> void:
 	var phone: Control = await _phone_with_team()
 	var view: Control = _view(phone)
-	var changes: Array = []
-	phone.tool_change_requested.connect(func(s: StringName, level: int) -> void: changes.append([s, level]))
 	var station: Node = view.get_card(&"station", &"s1")
 	_check(_has_text(station, "Herramienta: I · Optical Studio con Copassanger"), "the station shows its tool")
-	_button(view, &"station", &"s1", "ChangeTool").pressed.emit()
-	var names: Array = ["I · Optical Studio con Copassanger", "II · OpenVibe", "III · Vibex", "IV · Pointer con Clawd"]
-	var prices: Array = ["80 lucas / 5 días", "150 lucas / 5 días", "300 lucas / 5 días", "1.000 lucas / 5 días"]
-	for level in 4:
-		var option: Button = station.find_child("Tool%d" % level, true, false)
-		_check(option != null and _has_text(option, names[level]) and _has_text(option, prices[level]), "level %d shows its name and the GDD price (%s)" % [level, prices[level]])
-	_check(_tool_state(station, 0) == "current" and _has_text(station.find_child("Tool0", true, false), "Actual"), "the current level says 'Actual' and cannot be chosen")
-	_check(_tool_state(station, 1) == "open" and _tool_state(station, 2) == "open", "Startup: levels II and III can be chosen")
-	_check(_tool_state(station, 3) == "locked" and _has_text(station.find_child("Tool3", true, false), "Bloqueado · Enterprise"), "Startup: level IV is locked and says why")
-	_check(_lock_visible(station.find_child("Tool3", true, false)), "locked levels carry a lock icon, not only a color")
-	phone.set_company_stage(&"freelancer")
-	_check(_tool_state(station, 2) == "locked" and _has_text(station.find_child("Tool2", true, false), "Bloqueado · Startup"), "Freelancer: level III is locked")
-	(station.find_child("Tool2", true, false) as Button).pressed.emit()
-	_check(changes.is_empty(), "a locked level emits nothing")
-	phone.set_company_stage(&"enterprise")
-	_check(_tool_state(station, 3) == "open", "Enterprise: level IV opens")
-	(station.find_child("Tool3", true, false) as Button).pressed.emit()
-	(station.find_child("Tool3", true, false) as Button).pressed.emit()
-	_check(changes == [[&"s1", 3]], "choosing a level emits tool_change_requested(station_id, level) once")
-	_check(_tool_state(station, 1) == "pending" and _has_text(station.find_child("Tool3", true, false), "Enviando…"), "the station waits pending")
-	_check(_has_text(station, "Herramienta: I · Optical Studio con Copassanger"), "and keeps showing the tool it has")
+	_check(station.find_child("ChangeTool", true, false) == null and station.find_child("Tool0", true, false) == null, "the phone has no tool picker and no install cards")
 	phone.show_station(&"s1", "Tu estación", 3, false)
-	_check(_has_text(station, "Herramienta: IV · Pointer con Clawd") and _tool_state(station, 3) == "current", "show_station is the answer")
+	_check(_has_text(station, "Herramienta: IV · Pointer con Clawd"), "show_station is the answer")
 	phone.show_station(&"s1", "Tu estación", -1, false)
 	_check(_has_text(station, "Herramienta: Sin suscripción"), "a station without a paid tool says so")
 	phone.free()
@@ -184,13 +161,6 @@ func _test_tool_icons() -> void:
 		shapes[icon.get_shape()] = level
 		icon.free()
 	_check(shapes.size() == 5, "each tool level (and none) draws its own icon shape: %s" % [shapes.keys()])
-	var phone: Control = await _phone_with_team()
-	var station: Node = _view(phone).get_card(&"station", &"s1")
-	_button(_view(phone), &"station", &"s1", "ChangeTool").pressed.emit()
-	for level in 4:
-		var icon: Node = station.find_child("Tool%d" % level, true, false).find_child("ToolIcon", true, false)
-		_check(icon != null and icon.level == level, "option %d carries the icon of its level" % level)
-	phone.free()
 
 
 func _test_view_decides_nothing() -> void:
@@ -200,8 +170,6 @@ func _test_view_decides_nothing() -> void:
 	_button(view, &"candidate", &"k1", "Hire").pressed.emit()
 	_button(view, &"employee", &"e1", "Fire").pressed.emit()
 	_button(view, &"employee", &"e1", "ConfirmFire").pressed.emit()
-	_button(view, &"station", &"s3", "ChangeTool").pressed.emit()
-	(view.get_card(&"station", &"s3").find_child("Tool1", true, false) as Button).pressed.emit()
 	var after: Dictionary = phone.get_team()
 	_check(after["candidates"].size() == before["candidates"].size() and after["employees"].size() == before["employees"].size(), "intents add or remove nobody")
 	_check(after["stations"][2]["tool_level"] == 0 and after["stations"][2]["free"] == before["stations"][2]["free"], "intents change no tool and no station")
@@ -212,7 +180,7 @@ func _test_lives_in_crews() -> void:
 	var phone: Control = (load(PHONE_PATH) as PackedScene).instantiate()
 	root.add_child(phone)
 	await process_frame
-	_check(phone.APP_IDS.size() == 5, "no new icon on the home screen")
+	_check(phone.APP_IDS.size() == 6 and not phone.APP_IDS.has(&"team"), "no new icon on the home screen")
 	phone.open_app(&"chateo")
 	_check(_app(phone).find_child("TeamRow", true, false) == null, "Chateo does not show the team row")
 	phone.open_app(&"crews")
@@ -235,7 +203,7 @@ func _test_unknown_ids() -> void:
 	phone.set_employee_status(&"nope", &"working")
 	phone.set_company_stage(&"galactic")
 	_check(phone.get_team()["stage"] == &"galactic", "an unknown stage is kept as received (warning)")
-	_check(_tool_state(_view(phone).get_card(&"station", &"s1"), 2) == "locked", "and unlocks nothing beyond Freelancer")
+	_check(_view(phone).get_card(&"station", &"s1").find_child("ChangeTool", true, false) == null, "an unknown stage adds no tool picker")
 	phone.show_employee(&"e9", "Sin estación", &"development", &"junior", 150, &"zz", &"zz", &"idle", ATTRS)
 	_check(_has_text(_view(phone).get_card(&"employee", &"e9"), "Estación: —") and _has_text(_view(phone).get_card(&"employee", &"e9"), "Proyecto: —"), "an unknown station or project shows a dash")
 	phone.free()
@@ -248,7 +216,6 @@ func _test_layouts() -> void:
 	await process_frame
 	var view: Control = _view(phone)
 	_button(view, &"employee", &"long", "Assign").pressed.emit()
-	_button(view, &"station", &"s9", "ChangeTool").pressed.emit()
 	await process_frame
 	await process_frame
 	var screen: Rect2 = view.get_global_rect()
@@ -318,11 +285,7 @@ func _test_playground_loop() -> void:
 		(project as Button).pressed.emit()
 		await process_frame
 		_check(phone.get_team()["employees"][-1]["project_id"] != &"", "playground: assign")
-	var station: StringName = phone.get_team()["stations"][0]["id"]
-	_button(view, &"station", station, "ChangeTool").pressed.emit()
-	(view.get_card(&"station", station).find_child("Tool1", true, false) as Button).pressed.emit()
-	await process_frame
-	_check(phone.get_team()["stations"][0]["tool_level"] == 1, "playground: change the tool")
+	_check(view.get_card(&"station", phone.get_team()["stations"][0]["id"]).find_child("ChangeTool", true, false) == null, "playground: stations do not install tools")
 	_button(view, &"employee", employee, "Fire").pressed.emit()
 	_button(view, &"employee", employee, "ConfirmFire").pressed.emit()
 	await process_frame
@@ -365,20 +328,6 @@ func _view(phone: Control) -> Control:
 
 func _button(view: Control, kind: StringName, id: StringName, button_name: String) -> Button:
 	return view.get_card(kind, id).find_child(button_name, true, false) as Button
-
-
-## "current", "locked", "pending" or "open" for the tool option [param level].
-func _tool_state(station: Node, level: int) -> String:
-	var option: Button = station.find_child("Tool%d" % level, true, false)
-	if option == null:
-		return "missing"
-	if _has_text(option, "Actual"):
-		return "current"
-	if _has_text(option, "Bloqueado", true):
-		return "locked"
-	if option.disabled:
-		return "pending"
-	return "open"
 
 
 func _lock_visible(node: Node) -> bool:

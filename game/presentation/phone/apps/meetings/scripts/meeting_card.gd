@@ -9,6 +9,7 @@ signal delegate_pressed(id: StringName)
 
 const Style = preload("res://game/presentation/phone/apps/team/scripts/team_style.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 var _entry: Dictionary = {}
 var _can_delegate: bool = false
@@ -66,15 +67,15 @@ func _press(button: Button, which: Signal) -> void:
 
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := Style.box(Style.CARD, 3, Palette.OUTLINE, 16, 12, 14)
+	var style := Style.box(Style.CARD, UiTokens.BORDER, Palette.OUTLINE, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_4)
 	style.border_width_left = 9   # calendar-like stripe
 	style.border_color = Palette.OUTLINE
 	add_theme_stylebox_override(&"panel", style)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 6)
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	add_child(column)
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override(&"separation", 8)
+	top.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	column.add_child(top)
 	var kicker := Style.label("REUNIÓN DIARIA", 16, Style.ACCENT, true)
 	kicker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -83,7 +84,7 @@ func _build() -> void:
 	var pill := PanelContainer.new()
 	pill.name = "State"
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_state_box = Style.box(Style.LOCKED, 2, Palette.OUTLINE, 12, 1, 9)
+	_state_box = Style.box(Style.LOCKED, UiTokens.BORDER_THIN, Palette.OUTLINE, UiTokens.RADIUS_S, UiTokens.SPACE_1, UiTokens.SPACE_2)
 	pill.add_theme_stylebox_override(&"panel", _state_box)
 	_state_label = Style.label("", 15, Palette.OUTLINE, true)
 	pill.add_child(_state_label)
@@ -91,7 +92,7 @@ func _build() -> void:
 	_project = Style.wrapped("", 19, Style.INK, true)
 	column.add_child(_project)
 	var time_row := HBoxContainer.new()
-	time_row.add_theme_constant_override(&"separation", 6)
+	time_row.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	column.add_child(time_row)
 	var clock := Control.new()
 	clock.custom_minimum_size = Vector2(20, 20)
@@ -107,13 +108,13 @@ func _build() -> void:
 	time_row.add_child(_times)
 	_actions = HBoxContainer.new()
 	_actions.name = "Actions"
-	_actions.add_theme_constant_override(&"separation", 8)
+	_actions.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	column.add_child(_actions)
 	_attend = Style.button("Attend", "Atender", &"primary", _actions)
 	_skip = Style.button("Skip", "Saltar", &"plain", _actions)
 	_delegate = Style.button("Delegate", "Delegar", &"plain", _actions)
 	for button in [_attend, _skip, _delegate]:
-		button.add_theme_font_size_override(&"font_size", 19)
+		button.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
 	_attend.pressed.connect(func() -> void: _press(_attend, attend_pressed))
 	_skip.pressed.connect(func() -> void: _press(_skip, skip_pressed))
 	_delegate.pressed.connect(func() -> void: _press(_delegate, delegate_pressed))

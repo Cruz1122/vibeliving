@@ -1,52 +1,62 @@
 <div align="center">
 
-# VibeLiving
+<img src="game/presentation/menus/assets/vibeliving_logo.png" alt="VibeLiving" width="720">
 
-<p><em>You studied five years to end up writing prompts.</em></p>
-
-[![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478CBF?logo=godot-engine&logoColor=white)](https://godotengine.org/)
-[![CI](https://img.shields.io/github/actions/workflow/status/Cruz1122/vibeliving/ci.yml?branch=dev&label=CI)](https://github.com/Cruz1122/vibeliving/actions/workflows/ci.yml)
+<p><em>Estudiaste cinco años para terminar escribiendo prompts.</em></p>
 
 </div>
 
-**VibeLiving** is planned as a first-person, single-player management sim for PC, set in a low-poly 3D world. It satirizes AI-assisted software development, productivity culture, and life inside a tech company.
+**VibeLiving** es un simulador de gestión en primera persona para PC. Empiezas trabajando por tu cuenta con un portátil y una suscripción de IA fiada. Construyes aplicaciones para clientes, cobras tus entregas y decides cuánto reinvertir en equipos, herramientas y personal. Al crecer la empresa, las suscripciones se encarecen y las pantallas se llenan de botones. El producto que entregas sigue siendo, en esencia, el mismo.
 
-Play as a recent computer science graduate starting out as a freelance vibecoder with a basic laptop. Find clients, negotiate contracts, and build apps by prompting AI tools. Use your earnings to upgrade equipment, hire other vibecoders, and grow from a solo freelancer into a startup and eventually a large company.
+## Historia
 
-The joke is that your tools get more expensive and their interfaces more cluttered, while the app you deliver stays essentially the same.
+Acabas de graduarte de Ingeniería de Sistemas y consigues trabajo en BuroSoft. Allí dicen que son una familia, pero las horas extras no se pagan y una buena entrega solo te consigue más clientes para el lunes. Renuncias sin liquidación y vuelves a casa con ochenta lucas en rojo, un computador y la idea de trabajar para ti.
 
-## Life between deadlines
+Tu primer encargo aparece en Mensajes, en el celular. Lo que empieza como un tablero hecho desde casa termina en reuniones con clientes, oficinas que equipar y un equipo que depende de que puedas pagarle. En la primera negociación conoces la historia de Simón, que se presenta como aserrador sin saber aserrar. El juego adapta *Que pase el aserrador*, de Jesús del Corral, y lleva el cuento a la mesa de reuniones. Para negociar plazos y condiciones, toca aserrar madera en un minijuego.
 
-Money is only one part of the job. Manage **dopamine, sleep, stress, and rumination** for yourself and your employees. Taking another contract, staying up late, or getting distracted by your phone can affect work and relationships.
+## Cómo se juega
 
-The game concept includes:
+1. **Consigue un encargo.** Abre **Mensajes** en el celular y revisa las ofertas. Acepta el proyecto, negocia cuando haya una reunión y fíjate en la fecha de entrega.
+2. **Trabaja en el computador.** Pulsa **Enter** cuando el indicador pase por la zona marcada para avanzar el proyecto. Entrega desde **Mensajes** y cobra. Dormir en la cama termina el día y guarda la partida.
+3. **Administra el ritmo.** Vigila la dopamina, el sueño, el estrés y la elucubración. Las jornadas largas, las notificaciones y las distracciones afectan cómo trabajas tú y cómo rinde tu equipo.
+4. **Haz crecer la empresa.** Pasa de **Freelancer** a **Startup** y **Enterprise**. Abre oficinas, compra computadores en Ntronix, contrata desde Crews y delega tareas a medida que creces.
 
-- **Contracts and reputation:** land jobs, meet deadlines, and reinvest earnings while paying rent and payroll.
-- **A growing company:** hire vibecoders, improve the office, and delegate tasks until the operation is automated.
-- **First-person daily life:** use computers and phones, shop for supplies, rest, and interact with characters.
-- **Sawing meetings:** settle negotiations in a wood-cutting minigame where the player who saws the most wins.
-- **Tech-world parodies:** fictional apps such as Crews and LinkedOut, and vibecoding tools that accompany your rise from freelancer to CEO.
+## Descargar y jugar
 
-## Technology
+Descarga y extrae el ZIP de [VibeLiving v1.0.0 para Windows o Linux](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0). Ejecuta `VibeLiving.exe` en Windows o `VibeLiving.x86_64` en Linux. Deja el archivo `VibeLiving.pck` junto al ejecutable.
 
-- **Godot 4.7.2 stable** with the **GL Compatibility** renderer.
-- **GDScript** for planned game logic.
-- **Python 3** for repository structure validation.
-- **Git and GitHub** for version control and collaboration.
-- **GitHub Actions** for structural checks, project import, and a headless scene launch.
+| Acción | Tecla |
+| --- | --- |
+| Moverse y mirar | W, A, S, D y ratón |
+| Correr y saltar | Mayús y Espacio |
+| Interactuar | E |
+| Usar o colocar el objeto seleccionado | F |
+| Abrir el celular o el inventario | P o Tab |
+| Elegir un acceso rápido | 1–4 |
+| Pausar u ocultar una ayuda del tutorial | Esc o F1 |
 
-## Development workflow
+## Ejecutar desde el código
 
-- **Default working and integration branch:** `dev`. Stable release integration branch: `main`.
-- Always create short-lived branches off `dev` (for example `feat/<issue>-description` or `fix/<issue>-description`) and open Pull Requests targeting **`dev`** for Code Owner review and CI checks.
-- Run local structure validation before opening a Pull Request:
-  ```bash
-  python3 tools/validate_structure.py
-  ```
-- See [Git and GitHub workflow](docs/git_and_github.md) and [Roles and file ownership](docs/roles_and_ownership.md) for branch rules, module ownership, and PR conventions.
+El proyecto usa **Godot 4.7.2 estable** con el renderizador GL Compatibility. Instala Godot y déjalo en `PATH` o indica su ruta con `GODOT_PATH`. Abre `project.godot` y pulsa **F5** para llegar al menú principal. También puedes usar el lanzador desde la raíz del repositorio.
 
-## Status
+```bash
+tools/run_game.sh
+```
 
-The integration build opens at the title menu. Start a Freelancer run, take an offer on the phone, work on the laptop, deliver the project, and sleep to save. The build also includes the Startup and Enterprise progression paths. See the [session controls and integration test](game/app/README.md).
+En Windows puedes usar `tools\run_game.cmd` o `tools\run_game.ps1`. Para probar directamente la oficina de Startup, pasa `res://game/app/office_playtest.tscn` al lanzador. Las opciones de GPU, los lanzadores y los pasos de exportación están en la [guía de herramientas](tools/README.md).
 
-See the [game concept](docs/sources/vibeliving_game_concept.md) for more detail.
+## Desarrollo
+
+- `game/app/` conecta la sesión, el personaje y el resto del juego.
+- `game/gameplay/` reúne las reglas de contratos, economía, empresa y bienestar.
+- `game/world/` contiene los personajes y escenarios 3D. Las interfaces y cinemáticas están en `game/presentation/`.
+- `game/content/` contiene los datos del juego. Las pruebas entre módulos están en `tests/integration/`.
+
+```bash
+python3 tools/validate_structure.py
+python3 tools/validate_godot.py
+```
+
+El primer comando revisa la estructura del repositorio. El segundo importa el proyecto, abre escenas en modo sin interfaz y ejecuta las pruebas de Godot. GitHub Actions ejecuta estas comprobaciones con Python 3.12 y Godot 4.7.2 en `dev` y `main`. [Flujo de integración continua](.github/workflows/ci.yml)
+
+Para contribuir, crea tu rama de trabajo desde `dev` y abre el PR hacia `dev`. `main` es la rama predeterminada de GitHub y la rama de publicación. Consulta la [guía de contribución](docs/git_and_github.md), la [arquitectura](docs/architecture.md) o el [concepto original del juego](docs/sources/vibeliving_game_concept.md).

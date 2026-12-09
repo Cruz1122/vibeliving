@@ -25,7 +25,7 @@ A game day is the waking span from 08:00 to 04:00. The player never plays the ho
 
 | Name | Type | Owner | Required | Description |
 |---|---|---|---|---|
-| `time_scale` | `float` property, default `1.0` | R2 through R1 | Optional | Multiplier applied to real time. Leisure raises it from 2.0 to 8.0. `0.0` holds the hour. |
+| `time_scale` | `float` property, default `1.0` | R2 through R1 | Optional | Multiplier applied to real time. Leisure raises it from 1.0 to 2.5. `0.0` holds the hour. |
 | `sleep() -> void` | Method | R1 | Required to leave the lock | Ends the current day at any hour. The clock reads 08:00 of the next day. |
 | `begin_day(day: int) -> bool` | Method | R1 | Optional | Starts `day` at 08:00 only when `day` is the current day plus one. Returns `true` when the clock changed. `sleep()` calls `begin_day(get_day() + 1)`. |
 | `advance(real_seconds: float) -> void` | Method | The clock itself in `_process`, and tests | Optional | Moves the clock by `real_seconds * time_scale`. A test uses it to simulate time without waiting. |
@@ -64,6 +64,7 @@ The clock emits nothing when it is created. A consumer reads the initial state w
 | `get_day() -> int` | Day number. The first day is `1`. |
 | `get_hour() -> int` | Wall-clock hour from 0 to 23. |
 | `get_minute() -> int` | Minute from 0 to 59. |
+| `get_hour_float() -> float` | Continuous wall-clock hour in `[0.0, 24.0)`, e.g. `8.5` at 08:30. The sky and sun animate from this reading; the integer getters stay the HUD reading. |
 | `is_locked() -> bool` | `true` from 04:00 until the next `sleep()`. |
 
 ### Save provider
@@ -123,7 +124,7 @@ A consumer treats `day_changed(day)` as the only trigger for its day change. A c
 `game/core/clock/tests/test_game_clock.gd` covers every item. `python3 tools/validate_godot.py` runs it.
 
 - [x] Normal case. 600 simulated seconds move the clock from 08:00 to 04:00, and one game hour lasts 30 real seconds.
-- [x] Edge case. At 04:00 the clock emits `day_locked` once and stops, also at `time_scale` 8.0.
+- [x] Edge case. At 04:00 the clock emits `day_locked` once and stops, also at `time_scale` 2.5.
 - [x] Edge case. Repeating the same day change has the effect of one.
 - [x] Edge case. The hour does not advance while the tree is paused.
 - [x] The module can be reused without the main scene. The test creates the clock with no other node.
@@ -140,3 +141,4 @@ A consumer treats `day_changed(day)` as the only trigger for its day change. A c
 |---|---|---|---|
 | 2026-11-28 | Initial contract for `GameClock`. | Closes #109 | Pending R2 |
 | 2026-11-28 | `GameClock` becomes a save provider: `to_save()` and `from_save()`, a restore that emits no signal, and the restore exception of invariant 5. | #206 (#111) | Pending R2 |
+| 2026-12-07 | Align the leisure `time_scale` range with the OQ-32 revision (#152): 1.0 to 2.5. | #277 | R1 |

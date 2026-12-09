@@ -1,0 +1,13 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://game/app/app_root.tscn" id="1"]
+[ext_resource type="Script" path="res://game/app/model_playtest.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/world/environment/model_playtest_map.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://game/world/visuals/vibeliving_visual_profile.tscn" id="4_visual_profile"]
+
+[node name="ModelPlaytest" instance=ExtResource("1")]
+script = ExtResource("2")
+world_scene = ExtResource("3")
+physical_displays = true
+
+[node name="VisualProfile" parent="." instance=ExtResource("4_visual_profile")]

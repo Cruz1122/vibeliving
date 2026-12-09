@@ -29,7 +29,7 @@ The vibecoding screen **displays** the dashboard the player is building ("Torre 
 | Root node type | `Control`, full rect. The monitor inside keeps a logical size of **1600 × 1000 px** (16:10), centered over a dimmed backdrop. `# PROVISIONAL (R5: screen size)` |
 | Placement | 2D overlay shown by R1 while the player uses the station. In a 1600 × 1000 `SubViewport` the monitor fills it (#20). |
 | Dependencies required to open | None. Opens standalone with tool level `0`, no contract, no zone and no session. |
-| Player input | **Enter** (main or numpad, without Alt/Ctrl/Meta) is the attempt. **E** or **Escape** asks to leave. `# PROVISIONAL (R5: leave key, OQ-16)` |
+| Player input | **Enter** (main or numpad, without Alt/Ctrl/Meta) is the attempt (`attempt` action). **Right click** (`interact`) or **Escape** asks to leave. `# PROVISIONAL (R5: leave key, OQ-16)` |
 
 ### Tool levels (canonical)
 
@@ -49,17 +49,19 @@ All methods only change what is shown. Setters may be called before the node is 
 | Method signature | Caller | Description |
 |---|---|---|
 | `set_zone(width: float) -> void` | R1 (from R2) | Width of the target zone as a share of the bar, `0.0`–`1.0`, with difficulty, stress, tool and the result of earlier attempts **already applied**. No session runs before the first call. It may change after every attempt (#141 review: a hit narrows it, a miss widens it; the rule and the amounts are R2's). The new width is accepted at once (`get_zone()`, the label "Zona de acierto: N %") and the painted zone **slides** to it around the same center in `zone_resize_seconds`; no slide with `reduce_motion`, while hidden, for the first zone or for `0`. |
-| `set_zone_center(center: float) -> void` | R1 (from R2) | Middle of the zone, `0.0`–`1.0`. Stays until the next call; default `0.5` `# PROVISIONAL (R5: zone position)`. R1 sends it once, before the session: the zone does not move during a session (GDD). The painted zone is `[center - width/2, center + width/2]`, **cut** (not shifted) at the ends of the bar; R2 must compare with the same interval. A new width keeps this center (GDD p. 17: the position is fixed during the session). |
+| `set_zone_center(center: float) -> void` | R1 (from R2) | Middle of the zone, `0.0`–`1.0`. Stays until the next call; default `0.5` `# PROVISIONAL (R5: zone position)`. The first zone of a session is centered and R2 moves it after every hit ([19_state_modifiers.md](../design/requirements/19_state_modifiers.md), section 4); R1 sends the new center before the new width, so the width slides around it. R2 keeps the whole zone inside the bar; the painted zone is `[center - width/2, center + width/2]`, still **cut** at the ends as a guard. |
+| `set_decoy_zone(width: float, center: float) -> void` | R1 (from R2) | Psychosis decoy: a second zone of `width` around `center`, painted like the zone at a flickering strength, never named and never edged by the label. R2 places it apart from the real zone and judges an attempt inside it as a miss; the screen only paints it. `0` width removes it, whatever the center (R2 sends `NAN` then). With `reduce_motion` it stays still at half strength. Hidden under elucubration. `# PROVISIONAL (R5: decoy flicker)` |
+| `set_crossing_seconds(seconds: float) -> void` | R1 (from R2) | Seconds the indicator takes to cross the bar once. The session shortens it after every hit and sends the new value; the domain owns the floor. Invalid or non-finite values are ignored. |
 | `set_session_active(active: bool, reason: String = "") -> void` | R1 (from R2 `start` / `session_finished`) | Opens or closes the session. Opening needs a contract and starts the indicator at the left end. `reason` is the text shown while closed. Repeating the current value changes nothing. |
-| `set_elucubration_active(active: bool) -> void` | R1 (from R2 / HUD state) | While active the **whole bar** is painted as valid, with the elucubration color of the theme (`Palette.RUMINATION`, the HUD bar), its diagonal hatch (only here) and the label "Elucubración: toda la barra vale"; the hint says that any point counts. Only a look: Enter still emits the position and **R2 decides** the hit. The received zone is kept and comes back when it ends. Same at the four tool levels. |
-| `set_progress_blocked(blocked: bool, message: String = "") -> void` | R1 (from the clock) | The 04:00 limit: the indicator stops, Enter does nothing and the screen asks to sleep. `message` replaces the default text. The session is kept. |
+| `set_elucubration_active(active: bool) -> void` | R1 (from R2 / HUD state) | While active the **whole bar** is painted as valid, with the elucubration color of the theme (`Palette.RUMINATION`, the HUD bar), and the label "Elucubración: toda la barra vale"; the hint says that any point counts. The timing bar and the progress bar become the HUD rumination bar itself (`pill_bar.gdshader` in liquid mode, violet, wavy surface and shine) and a hit flashes the timing bar white. Entering, the zone swells into that bar in 0.6 s and lands with a flash while the progress bar crossfades and its liquid rises; leaving, it shrinks back into the zone. `reduce_motion` switches at once, stills the liquid and drops the flash. Only a look: Enter still emits the position and **R2 decides** the hit. The received zone is kept and comes back when it ends. Same at the four tool levels. |
+| `set_progress_blocked(blocked: bool, message: String = "") -> void` | Playground and tests | While blocked, the indicator stops, Enter has no effect, and the screen shows a message. `message` replaces the default text. The session is kept. |
 | `show_attempt_result(hit: bool) -> void` | R1 (from R2 `attempt_resolved`) | Paints the result of the last attempt (text, mark, flash) and emits the sound hook. Ignored while hidden. May be called inside `attempt_requested`. |
 | `set_progress(value: float) -> void` | R1 (from R2) | Work done on the contract, `0.0`–`1.0`. Also assembles the dashboard. |
 | `set_quality(value: float) -> void` | R1 (from R2) | Quality of the contract, `0.0`–`1.0` (R1 divides the 0–100 value). Independent of progress. |
 | `set_contract(contract_id: StringName, client_name: String, title: String, deadline_label: String) -> void` | R1 (from R2) | Active contract shown in the header. `deadline_label` comes formatted. |
 | `clear_contract() -> void` | R1 | No active contract: values hidden, empty dashboard, session closed, and the screen explains that there is no project. |
 | `set_tool_level(level: int) -> void` | R1 (from R2) | Changes the look. Clamped to `0`–`3`. Repaints the same nodes: it does not rebuild the scene and does not touch the session (indicator, attempt of the crossing, mark, feedback), the values or the contract. A `SubViewport` showing the screen keeps the same texture object. In contingency R1 sends `0`. |
-| `get_zone() -> Vector2` (received zone, cut at the ends; not the slide nor the elucubration bar), `is_elucubration_active()`, `get_progress()`, `get_quality()` (`-1.0` before the first value), `get_contract_id()`, `get_tool_level()`, `get_feedback()` (`&""`, `&"pending"`, `&"hit"`, `&"miss"`), `is_session_running()`, `is_progress_blocked()` | Tests, R1 diagnostics | Last accepted values. |
+| `get_zone() -> Vector2` (received zone, cut at the ends; not the slide nor the elucubration bar), `get_decoy_zone() -> Vector2` (received decoy, zero length without one), `is_elucubration_active()`, `get_progress()`, `get_quality()` (`-1.0` before the first value), `get_contract_id()`, `get_tool_level()`, `get_feedback()` (`&""`, `&"pending"`, `&"hit"`, `&"miss"`), `is_session_running()`, `is_progress_blocked()` | Tests, R1 diagnostics | Last accepted values. |
 
 ### Configuration (display only)
 
@@ -68,17 +70,16 @@ All methods only change what is shown. Setters may be called before the node is 
 | `reduce_motion` (root) | `false` | No fades, tint, sliding bars or sliding zone. The indicator still moves and every result keeps frame, text and mark. |
 | `progress_duration`, `flash_seconds` (root) | `0.35` s | `# PROVISIONAL (R5)` |
 | `zone_resize_seconds` (root) | `0.25` s | Slide of a new zone width. `# PROVISIONAL (R5)` |
-| `crossing_seconds` (`%TimingBar`) | `2.0` s | GDD p. 17, approved. |
+| `crossing_seconds` (`%TimingBar`) | `2.0` s | Initial sweep time. The session replaces it with `set_crossing_seconds` after every hit. |
 | `back_and_forth` (`%TimingBar`) | `true` | Proposed in the GDD. `# PROVISIONAL (R5)` |
-| `attempts_per_crossing` (`%TimingBar`) | `1` | Proposed in the GDD. `# PROVISIONAL (R5)` |
 
 ## Outputs, events, and signals (intents)
 
 | Signal | Emitted when | Notes |
 |---|---|---|
-| `attempt_requested(indicator_position: float)` | Enter is pressed while the session runs. `0.0` is the left end and `1.0` the right end, in both directions. | **At most one per crossing**; key repeat (echo) never emits. Also the hook for the button click sound. Changes no value by itself. |
+| `attempt_requested(indicator_position: float)` | Enter is pressed while the session runs. `0.0` is the left end and `1.0` the right end, in both directions. | **Every press counts**; there is no per-crossing limit. Key repeat (echo) never emits. Also the hook for the button click sound. Changes no value by itself. |
 | `feedback_cue_requested(cue: StringName)` | A result is shown. `cue` is `&"hit"` or `&"miss"`. | Sound hook. The screen plays no audio. |
-| `computer_close_requested()` | E, Escape or the "Levantarse" button. | R1 ends the session (R2 keeps work and quality) and returns control to the FPS controller. The key event that opened the screen does not close it. |
+| `computer_close_requested()` | Right click (`interact`), Escape or the "Levantarse" button. | R1 ends the session (R2 keeps work and quality) and returns control to the FPS controller. The event that opened the screen does not close it. |
 
 ## Invariants
 
@@ -86,7 +87,7 @@ All methods only change what is shown. Setters may be called before the node is 
 2. Progress, quality, zone, session, block, contract and tool level are **never changed by the screen itself** (`clear_contract` closes the session).
 3. The position of the indicator depends only on the total time of the session, not on how it is split into frames.
 4. The dashboard shows more at every increase of progress and is complete only at `1.0`.
-5. No signal depends on color alone: the zone is named and edged (elucubration too, with its own label and hatch); the normal zone is one flat `Palette.BUTTON` green at every level, with no pattern, gradient or shader, hit and miss differ in text, mark shape and frame, and a spent indicator is explained by the mark. At every tool level the bar sits on an opaque dark dock with WCAG contrast of at least 3:1 for zone, edges and indicator and 4.5:1 for its text (figures printed by the test).
+5. No signal depends on color alone: the zone is named and edged (elucubration too, with its own label); the normal zone is one flat `Palette.BUTTON` green at every level, with no pattern, gradient or shader, hit and miss differ in text, mark shape and frame, and a spent indicator is explained by the mark. At every tool level the bar sits on an opaque dark dock with WCAG contrast of at least 3:1 for zone, edges and indicator and 4.5:1 for its text (figures printed by the test).
 6. While the session runs, Enter is consumed by the screen and does not reach the world. The screen has no focusable control and releases the focus of others in its viewport.
 7. The scene opens and runs without `gameplay/`, `world/`, `content/`, or `main.tscn`, and works the same inside a `SubViewport`.
 8. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
@@ -101,8 +102,9 @@ All methods only change what is shown. Setters may be called before the node is 
 
 1. **Creation:** R1 instantiates `computer_screen.tscn` once and keeps it hidden until the player uses a station.
 2. **Opening:** `set_tool_level`, `set_contract`, `set_zone`, `set_zone_center`, `set_progress`, `set_quality`, show, `set_session_active(true)`.
-3. **Use:** `attempt_requested` → R2 `attempt(position)` → `set_progress` / `set_quality` / `show_attempt_result`. `set_zone` may change the width at any time (it slides); `set_elucubration_active` may switch at any time.
-4. **End:** R2 `session_finished(reason)` → `set_session_active(false, text)`. At 04:00, `set_progress_blocked(true)`; after sleeping, `set_progress_blocked(false)`.
+   If an employee is using the workstation, the session instead shows that employee's contract, tool, progress and quality without starting a player session. It uses `set_session_active(false, reason)` to keep the existing dashboard read-only. Tool purchase and payroll are separate office menus.
+3. **Use:** `attempt_requested` → R2 `attempt(position)` → `set_progress` / `set_quality` / `show_attempt_result`; R1 also forwards `set_zone_center`, `set_zone`, `set_decoy_zone` and `set_crossing_seconds` after every attempt and whenever a bar, the buff or psychosis changes. `set_zone` may change the width at any time (it slides); `set_elucubration_active` may switch at any time.
+4. **End:** R2 `session_finished(reason)` → `set_session_active(false, text)`. An active session keeps accepting work at 04:00 (#152).
 5. **Release:** hiding keeps the state and stops the indicator. Freeing it drops it; R1 replays it.
 
 ## Errors and failures
@@ -121,8 +123,8 @@ All methods only change what is shown. Setters may be called before the node is 
 | Topic | Owner | Provisional default |
 |---|---|---|
 | Approval of this version | R1 / R2 | Proposed. |
-| Who guards "one attempt per crossing": #117 also lists it, but R2 only receives a position | R1 / R2 | The screen guards it. If R2 needs it, add a crossing index to `attempt_requested`. |
-| Back-and-forth movement and one attempt per crossing | R5 | Both on (proposed in the GDD). |
+| Back-and-forth movement | R5 | On (proposed in the GDD). |
+| Hit ramp: speed factor, speed floor, zone shrink factor and zone floor | R2 / R5 | The session owns the ramp; the screen only receives `set_crossing_seconds` and `set_zone`. The current defaults are `0.88`, `0.6` s, `0.95` and `0.08`, `# PROVISIONAL (R2/R5)`. |
 | Position of the zone | R5 / R2 | `0.5` until R2 sends one. |
 | How much a hit narrows and a miss widens the zone, its limits, and the work of a hit at each width | R2 / R5 | Not decided by the screen. The playground stub simulates hit ×0.85 (min 8 %, #117), miss ×1.2 (max 40 %) and work per hit × (20 % / width), all `# PROVISIONAL (R2/R5)`. |
 | Elucubration: every press a hit, and whether the zone changes while it lasts | R2 / R5 | The screen only paints it. The stub counts every press as a hit and freezes the width. |
@@ -138,11 +140,11 @@ All methods only change what is shown. Setters may be called before the node is 
 
 - [x] **Normal case:** the indicator crosses in 2 s and reverses at each end; the position is the same for 60 fps, 7 ms, 2.5 s, 4.1 s, uneven and single deltas.
 - [x] **Normal case:** Enter at 0.5 s emits `attempt_requested(0.25)` and changes neither progress nor quality; `show_attempt_result` paints what it receives and emits one cue.
-- [x] **Edge case:** holding Enter 10 s emits 1 attempt; hammering it 10 s emits 5, one per crossing; a 7 s hitch does not bank attempts.
+- [x] **Edge case:** holding Enter 10 s emits 1 attempt (key repeat is ignored); hammering it emits one attempt per press with no bank; a 7 s hitch does not bank attempts.
 - [x] **Edge case:** no contract, no zone, closed session, 04:00 block or hidden screen emit no attempts.
-- [x] **Module can be reused without the main scene:** `computer_screen.tscn` and `computer_playground.tscn` open with `--headless --quit-after 60` without errors; 10 attempts against the stub give 10 matching results.
+- [x] **Module can be reused without the main scene:** `computer_screen.tscn` and `computer_playground.tscn` open with `--headless --quit-after 60` without errors; 20 attempts against the stub give 20 matching results.
 - [x] **Tool styles (#141):** four styles told apart by background (I light, II dark, III and IV soft purple gradients, hue and saturation checked), font, badge, sparkles and corners, every color of the interface from the theme palette or `ToolStyles.SURFACES` (checked on every painted node and on the hit and miss flash); same nodes, texts, frame and session after each change; zone one flat `Palette.BUTTON` green at every level (no hatch, gradient or shader, same color over time and while sliding); contrast of the bar and of the dashboard texts measured per level; the playground selector I-IV keeps the same `SubViewport` texture.
-- [x] **Zone resize and elucubration (#141 review):** the painted width slides from the old to the new width around a fixed center and ends exactly on it; the label reads the new width at once; `reduce_motion`, hidden screen and the first zone jump; elucubration paints the whole bar with `Palette.RUMINATION`, its hatch and its label at the four levels (contrast printed), Enter still only emits the position; the playground stub narrows on hits, widens on misses, gives less work when wide, and its switch turns elucubration on.
+- [x] **Zone resize and elucubration (#141 review):** the painted width slides from the old to the new width around a fixed center and ends exactly on it; the label reads the new width at once; `reduce_motion`, hidden screen and the first zone jump; elucubration swells the zone into the HUD rumination bar over the whole bar (no edges), with its label, at the four levels (contrast printed), Enter still only emits the position; the playground stub narrows on hits, widens on misses, gives less work when wide, and its switch turns elucubration on.
 - [ ] **Compatible with current consumers:** R1 drives the screen only with the methods and signals above (#110); R3 renders it in a `SubViewport` (#20).
 
 ## Review and consumer sign-off
@@ -164,3 +166,4 @@ All methods only change what is shown. Setters may be called before the node is 
 | 2026-12-01 | Zone resize and elucubration (#141 review): added `set_elucubration_active`, `is_elucubration_active` and `zone_resize_seconds`; `set_zone` now slides the painted width (the received one is used at once). No signature changed. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-02 | Flat green zone (#141, team comment): the zone is one flat `Palette.BUTTON` at the four levels, without hatch. `%TimingBar.get_zone_hatch()` returns stripes only under elucubration, which keeps its violet hatch. No signal or method of the screen changed. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-02 | Short palette (#141, team comment): the computer interface and the four dashboards use only the theme palette, without colored accents; level backgrounds of GDD table 10 kept but sober (I light, II dark, III and IV soft purple gradients); one identity per tool that is not a color; one timing bar style for all levels (`ToolStyles.TIMING`); hit in the action green, miss in text color. No signal or method of the screen changed. | _this PR_ | Pending R1, R2, R5 |
+| 2026-12-08 | State modifiers ([19_state_modifiers.md](../design/requirements/19_state_modifiers.md)): added `set_decoy_zone` and `get_decoy_zone` (`%TimingBar.set_decoy`, `get_decoy`, `get_decoy_alpha`, `decoy_flicker`); the zone center now moves after every hit. No existing signature changed. | _this PR_ | Pending R1, R2, R4, R5 |

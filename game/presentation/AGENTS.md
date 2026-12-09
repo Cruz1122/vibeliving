@@ -54,7 +54,7 @@ Guía para **cualquier agente de IA** (Codex, Copilot, Cursor, Gemini, Claude Co
 
 - Todo es un **árbol de nodos**; una **escena** (`.tscn`) es un árbol guardado y reutilizable. Un script (`.gd`) se adjunta a un nodo.
 - UI = nodos **`Control`** (Label, Button, ProgressBar, Panel, containers `VBoxContainer`/`HBoxContainer`/`MarginContainer`). Usar **containers y anclajes** en lugar de posiciones fijas.
-- Un `CanvasLayer` dibuja la UI sobre el mundo 3D; el proyecto ya tiene `PresentationMount` (CanvasLayer) en `game/app/main.tscn`.
+- Un `CanvasLayer` dibuja la UI sobre el mundo 3D; el proyecto ya tiene `PresentationMount` (CanvasLayer) en `game/app/app_root.tscn`.
 - **Theme** (`.tres`): estilos compartidos; se asigna al nodo raíz de cada escena de UI.
 - **Señales**: el patrón «señales hacia arriba, llamadas hacia abajo». Una escena emite `signal intent_xxx(...)`; quien la compone (R1) la conecta. Los datos entran por métodos públicos (`set_bar(id, value)`).
 - GDScript tipado: `var value: float`, `func set_bar(bar_id: StringName, value: float) -> void:`. Usar `@export` para parámetros editables y `class_name` solo cuando haga falta.

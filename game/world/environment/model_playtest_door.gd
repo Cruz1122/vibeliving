@@ -1,0 +1,207 @@
+extends Node3D
+
+signal access_requested
+signal motion_started(opened: bool, position: Vector3)
+
+const OPEN_SPAN := 34.0 / 24.0
+const PLACEMENT_LAYER := 1 << 4
+const SWEEP_STEPS := 16
+
+const OPEN_PROMPT := "Abrir o cerrar puerta"
+
+var is_open := false
+var access_locked := false:
+	set(value):
+		access_locked = value
+		_sync_prompts()
+## Prompt shown while [member access_locked] (e.g. "Comprar Startup").
+## Empty keeps the plain open/close prompt.
+var locked_prompt := "":
+	set(value):
+		locked_prompt = value
+		_sync_prompts()
+## Price in lukas shown with the money icon next to [member locked_prompt]; 0 shows none.
+var locked_price := 0:
+	set(value):
+		locked_price = value
+		_sync_prompts()
+var _targets: Array[WorldInteractable] = []
+var _tracks: Array[Dictionary] = []
+var _passage: Area3D
+var _players: Array[CharacterBody3D] = []
+var _automatic := false
+var _progress := 0.0
+var _motion: Tween
+var _sound_center := Vector3.ZERO
+
+
+func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
+	_automatic = automatic
+	var root := player.get_node(player.root_node)
+	var leaves: Array[Node3D] = []
+	for animation_name in player.get_animation_list():
+		if animation_name == &"RESET":
+			continue
+		var clip := player.get_animation(animation_name)
+		for index in clip.get_track_count():
+			var type := clip.track_get_type(index)
+			if type != Animation.TYPE_POSITION_3D and type != Animation.TYPE_ROTATION_3D:
+				continue
+			var leaf := root.get_node_or_null(clip.track_get_path(index)) as Node3D
+			if leaf == null or not String(leaf.name).begins_with(prefix):
+				continue
+			if not leaves.has(leaf):
+				leaves.append(leaf)
+			var start := clip.track_get_key_time(index, 0)
+			var end := minf(start + OPEN_SPAN, clip.length)
+			# Godot also imports the resting pose of other leaves into each action.
+			var moves := false
+			if type == Animation.TYPE_POSITION_3D:
+				moves = not clip.position_track_interpolate(index, start).is_equal_approx(clip.position_track_interpolate(index, end))
+			else:
+				moves = not clip.rotation_track_interpolate(index, start).is_equal_approx(clip.rotation_track_interpolate(index, end))
+			if not moves:
+				continue
+			_tracks.append({
+				"node": leaf, "clip": clip, "track": index, "type": type,
+				"start": start, "end": end,
+			})
+	assert(not _tracks.is_empty(), "Missing authored animation for " + prefix)
+	if leaves.is_empty():
+		return
+	_apply(0.0)
+	var doorway := AABB()
+	var leaf_bounds: Array[AABB] = []
+	var sweeps: Array[AABB] = []
+	var inverse := global_transform.affine_inverse()
+	for leaf in leaves:
+		var bounds := _leaf_bounds(leaf)
+		var local := inverse * leaf.global_transform * bounds
+		doorway = doorway.merge(local) if doorway.has_volume() else local
+		leaf_bounds.append(bounds)
+		sweeps.append(local)
+	for step in range(1, SWEEP_STEPS + 1):
+		_apply(float(step) / SWEEP_STEPS)
+		for index in leaves.size():
+			var moved := inverse * leaves[index].global_transform * leaf_bounds[index]
+			sweeps[index] = sweeps[index].merge(moved)
+	_apply(0.0)
+	var clearance := Area3D.new()
+	clearance.name = "DoorPlacementClearance"
+	clearance.collision_layer = PLACEMENT_LAYER
+	clearance.collision_mask = 0
+	clearance.monitoring = false
+	add_child(clearance)
+	for index in leaves.size():
+		_add_box(clearance, sweeps[index].grow(0.04))
+		_mount_leaf(leaves[index], leaf_bounds[index])
+	_passage = Area3D.new()
+	_passage.collision_layer = 0
+	_passage.collision_mask = 1
+	_passage.monitorable = false
+	_passage.body_entered.connect(_entered)
+	_passage.body_exited.connect(_exited)
+	add_child(_passage)
+	var passage_size := Vector3(doorway.size.x, doorway.size.y, 7.0 if automatic else 0.54)
+	_sound_center = doorway.get_center()
+	_add_box(_passage, AABB(doorway.get_center() - passage_size * 0.5, passage_size))
+
+
+func _leaf_bounds(leaf: Node3D) -> AABB:
+	var bounds := AABB()
+	var inverse := leaf.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in leaf.find_children("*", "MeshInstance3D", true, false):
+		# The static batcher must leave moving leaf geometry attached to the door.
+		mesh.add_to_group(&"animated_door_leaf")
+		var piece := inverse * mesh.global_transform * mesh.get_aabb()
+		bounds = bounds.merge(piece) if bounds.has_volume() else piece
+	return bounds
+
+
+func _mount_leaf(leaf: Node3D, bounds: AABB) -> void:
+	var body := AnimatableBody3D.new()
+	body.name = "DoorCollision"
+	body.sync_to_physics = false
+	leaf.add_child(body)
+	_add_box(body, bounds)
+	if not _automatic:
+		var target := WorldInteractable.new()
+		target.interactable_id = &"playtest_door"
+		target.prompt_text = OPEN_PROMPT
+		target.collision_layer = 0
+		target.collision_mask = 0
+		target.monitoring = false
+		target.interaction_requested.connect(_toggle)
+		body.add_child(target)
+		_targets.append(target)
+		_sync_prompts()
+
+
+func _sync_prompts() -> void:
+	var locked := access_locked and not locked_prompt.is_empty()
+	for target in _targets:
+		target.prompt_text = locked_prompt if locked else OPEN_PROMPT
+		target.prompt_price = locked_price if locked else 0
+
+
+func _add_box(parent: Node3D, bounds: AABB) -> void:
+	var hitbox := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = bounds.size
+	hitbox.shape = shape
+	hitbox.position = bounds.get_center()
+	parent.add_child(hitbox)
+
+
+func _toggle(_id: StringName, _player: Node) -> void:
+	if access_locked:
+		access_requested.emit()
+	if access_locked:
+		return
+	if not is_open or _players.is_empty():
+		_set_open(not is_open)
+
+
+func open_for_staff() -> bool:
+	if access_locked:
+		return false
+	_set_open(true)
+	return _progress >= 0.9
+
+
+func _entered(body: Node3D) -> void:
+	if body is CharacterBody3D:
+		_players.append(body)
+		if _automatic:
+			_set_open(true)
+
+
+func _exited(body: Node3D) -> void:
+	if body is CharacterBody3D:
+		_players.erase(body)
+		if _automatic and _players.is_empty():
+			_set_open(false)
+
+
+func _set_open(value: bool) -> void:
+	if value == is_open:
+		return
+	is_open = value
+	if _motion != null:
+		_motion.kill()
+	var target := 1.0 if value else 0.0
+	_motion = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	_motion.tween_method(_apply, _progress, target, (0.65 if _automatic else 0.9) * absf(target - _progress))
+	motion_started.emit(value, to_global(_sound_center))
+
+
+func _apply(progress: float) -> void:
+	_progress = progress
+	for item in _tracks:
+		var leaf: Node3D = item.node
+		var clip: Animation = item.clip
+		var time := lerpf(item.start, item.end, progress)
+		if item.type == Animation.TYPE_POSITION_3D:
+			leaf.position = clip.position_track_interpolate(item.track, time)
+		else:
+			leaf.quaternion = clip.rotation_track_interpolate(item.track, time)

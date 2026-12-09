@@ -1,5 +1,5 @@
 extends Control
-## In-world phone: case, status bar, home screen with the four apps and navigation
+## In-world phone: case, status bar, home screen with the apps and navigation
 ## (open app, back, home, close). Displays the state it receives and emits intents.
 ## Contract: docs/contracts/presentation_phone.md (#12, status: proposed).
 ## #13: shell, navigation, Crews unread badge and muted state. #14: Crews app
@@ -11,12 +11,24 @@ extends Control
 ## is still `&"chateo"`), with Redactar, Chats and Solicitudes de mensajes.
 ## #189: change requests in Crews (CON-015), the aggregated reputation in Crews and the
 ## client's answer after a delivery, which names the lateness or the quality (NPC-005).
+## Linterna: the phone flashlight toggle, which replaces the old L key.
 
 ## The player wants to put the phone away (Cerrar, or back on the home screen).
 signal phone_close_requested()
 ## The player pressed the bell in the status bar. The icon changes only when
 ## [method set_muted] arrives.
 signal mute_requested(muted: bool)
+## The player toggled the phone flashlight from the Linterna app.
+signal flashlight_change_requested(on: bool)
+## A notification banner popped up for [param app_id]. Muted, hidden or deep ScrollTok
+## focus shows no banner, so it emits nothing (19_state_modifiers.md section 1).
+signal notification_banner_shown(app_id: StringName)
+## A notification reached the player for [param app_id] while unmuted, even when the
+## phone is put away and no banner pops up. Stress rules listen here.
+signal notification_posted(app_id: StringName)
+## A project reached [member deadline_warning_hours]. Once per contract per warning:
+## only going back above the threshold arms it again. Emitted even while muted.
+signal deadline_warning_raised(contract_id: StringName)
 ## The player opened a Crews message (emitted by the Crews app, #14).
 signal crews_message_opened(message_id: StringName)
 ## The player opened a Chateo conversation that holds this unread client message.
@@ -87,13 +99,14 @@ signal change_request_reject_requested(request_id: StringName)
 ## Canonical app ids, in home-screen order (contract #12).
 ## Crews = team messages (satire); Chateo = client conversations with offers
 ## (team decision 2026-11-23, contract change proposed in #106).
-const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify"]
+const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify", &"linterna"]
 const APP_NAMES: Dictionary[StringName, String] = {
 	&"crews": "Crews",
 	&"chateo": "Mensajes",  # team decision 2026-12-01 (#176); the id stays &"chateo"
 	&"linkedout": "LinkedOut",
 	&"scrolltok": "ScrollTok",
 	&"stopify": "Stopify",
+	&"linterna": "Linterna",
 }
 ## Fixed logical size at the 1920x1080 base. # PROVISIONAL (R5: phone size)
 const PHONE_SIZE := Vector2(480, 960)
@@ -105,6 +118,7 @@ const DEFAULT_APP_SCENES: Dictionary[StringName, PackedScene] = {
 	&"scrolltok": preload("res://game/presentation/phone/apps/scrolltok/scrolltok_app.tscn"),
 	&"stopify": preload("res://game/presentation/phone/apps/stopify/stopify_app.tscn"),
 	&"linkedout": preload("res://game/presentation/phone/apps/linkedout/linkedout_app.tscn"),
+	&"linterna": preload("res://game/presentation/phone/apps/flashlight/flashlight_app.tscn"),
 }
 ## Project states in which a close deadline is notified (CON-017: the domain turns an
 ## active or ready project into a late one).
@@ -112,15 +126,18 @@ const DEADLINE_STATES: Array[StringName] = [&"active", &"ready"]
 const CONTRACT_STATES: Array[StringName] = [&"negotiation", &"active", &"ready", &"late", &"delivered", &"cancelled", &"lost"]
 const BannerScript = preload("res://game/presentation/phone/scripts/phone_notification_banner.gd")
 const TeamStyle = preload("res://game/presentation/phone/apps/team/scripts/team_style.gd")
-## Project states an employee can be assigned to (GDD tabla 13: "Activo: trabajar o
-## asignar empleado").
-const ASSIGNABLE_STATES: Array[StringName] = [&"active"]
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
+const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+## Bottom bar (Atrás / Inicio / Cerrar) height: SPACE_6 + SPACE_5, the phone's largest target.
+const NAV_BUTTON_H := UiTokens.SPACE_6 + UiTokens.SPACE_5
+const ASSIGNABLE_STATES: Array[StringName] = [&"active", &"late"]
 const NO_TOOL_PENDING := -99
 const MEETING_STATES: Array[StringName] = [&"pending", &"attended", &"skipped", &"delegated", &"expired"]
 ## Sections of Mensajes, in tab order (#176).
 const MESSAGE_SECTIONS: Array[StringName] = [&"compose", &"chats", &"requests"]
 ## States of a change request (#189). Only `&"pending"` can be answered.
 const CHANGE_REQUEST_STATES: Array[StringName] = [&"pending", &"negotiating", &"accepted", &"rejected"]
+const STAFF_CREWS_HISTORY_LIMIT := 100
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
 ## is a Control; if it has `configure(app_id, display_name)` the phone calls it,
@@ -192,8 +209,14 @@ const CHANGE_REQUEST_STATES: Array[StringName] = [&"pending", &"negotiating", &"
 var _current_app: StringName = &""
 var _app_node: Control = null
 var _muted: bool = false
+var _flashlight_on: bool = false
 var _status_time: String = ""
 var _scrolltok_active: bool = false
+var _scrolltok_focus := 0.0
+var _scrolltok_streams: Array[VideoStream] = []
+var _scrolltok_posts: Dictionary = {}
+var _scrolltok_reactions: Dictionary = {}
+signal scrolltok_swiped(forward: bool)
 var _scrolltok_stop_sent: bool = false
 var _stopify_tracks: PackedStringArray = []
 var _stopify_track: int = -1
@@ -202,6 +225,7 @@ var _linkedout_sent: bool = false
 var _linkedout_text: PackedStringArray = ["", ""]  # display only: [name, headline]
 var _messages: Dictionary[StringName, Dictionary] = {}
 var _message_order: Array[StringName] = []
+var _staff_crews_order: Array[StringName] = []
 var _chat_messages: Dictionary[StringName, Dictionary] = {}
 var _chat_order: Array[StringName] = []
 var _seq: int = 0   # arrival order shared by messages and offers
@@ -217,6 +241,7 @@ var _banner_opens_contracts: bool = false
 var _stage: StringName = &"freelancer"
 var _candidates: Dictionary[StringName, Dictionary] = {}
 var _candidate_order: Array[StringName] = []
+var _hiring_capacity := -1
 var _employees: Dictionary[StringName, Dictionary] = {}
 var _employee_order: Array[StringName] = []
 var _stations: Dictionary[StringName, Dictionary] = {}
@@ -254,6 +279,7 @@ var _sound: AudioStreamPlayer = null
 func _ready() -> void:
 	custom_minimum_size = PHONE_SIZE
 	size = PHONE_SIZE
+	_style_shell()
 	_home.build(APP_IDS, APP_NAMES)
 	_home.app_pressed.connect(open_app)
 	_mute_button.mute_toggled.connect(func(on: bool) -> void: mute_requested.emit(on))
@@ -268,12 +294,49 @@ func _ready() -> void:
 	_flush_deadlines.call_deferred()
 
 
+## Design guide (#178): status bar and bottom bar spacing, and the three bottom buttons
+## with every state (normal, hover, pressed, disabled and a clear focus ring).
+func _style_shell() -> void:
+	var status := get_node("ScreenMargin/Screen/Layout/StatusBar") as MarginContainer
+	status.add_theme_constant_override(&"margin_left", UiTokens.SPACE_6)
+	status.add_theme_constant_override(&"margin_right", UiTokens.SPACE_6)
+	status.add_theme_constant_override(&"margin_top", UiTokens.SPACE_3)
+	status.add_theme_constant_override(&"margin_bottom", UiTokens.SPACE_1)
+	(status.get_node("Row") as HBoxContainer).add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+	var nav := get_node("ScreenMargin/Screen/Layout/NavBar") as MarginContainer
+	nav.add_theme_constant_override(&"margin_left", UiTokens.SPACE_5)
+	nav.add_theme_constant_override(&"margin_right", UiTokens.SPACE_5)
+	nav.add_theme_constant_override(&"margin_top", UiTokens.SPACE_3)
+	nav.add_theme_constant_override(&"margin_bottom", UiTokens.SPACE_5)
+	(nav.get_node("Row") as HBoxContainer).add_theme_constant_override(&"separation", UiTokens.SPACE_2)
+	for button: Button in [_back_button, _home_button, _close_button]:
+		button.custom_minimum_size.y = NAV_BUTTON_H
+		button.add_theme_font_size_override(&"font_size", UiTokens.BODY)
+		button.add_theme_color_override(&"font_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_hover_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_pressed_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_focus_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_disabled_color", Palette.TEXT_MUTED)
+		var normal := UiTokens.box(Palette.PANEL_BORDER, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_2)
+		var hover := UiTokens.box(Palette.PANEL_BORDER.lightened(0.18), UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_2)
+		var pressed := UiTokens.box(Palette.OUTLINE, UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_2)
+		var disabled := UiTokens.box(Color(Palette.PANEL_BORDER, UiTokens.DISABLED_ALPHA), UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_2)
+		var focus := UiTokens.box(Color(0, 0, 0, 0), UiTokens.RADIUS_L, UiTokens.SPACE_3, UiTokens.SPACE_2)
+		focus.draw_center = false
+		focus.set_border_width_all(UiTokens.BORDER)
+		focus.border_color = Palette.FOCUS
+		focus.set_expand_margin_all(UiTokens.SPACE_1)
+		for pair: Array in [[&"normal", normal], [&"hover", hover], [&"pressed", pressed], [&"hover_pressed", pressed], [&"disabled", disabled], [&"focus", focus]]:
+			button.add_theme_stylebox_override(pair[0], pair[1])
+
+
 # --- State in (contract #12) -------------------------------------------------
 
 ## Adds or replaces a Crews message. Unread messages count in the Crews badge.
 ## With [param from_player] it is the player's confirmed reply: [param sender] names
 ## the conversation; it is never unread and never notifies.
-func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true, from_player: bool = false) -> void:
+func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true,
+		from_player: bool = false, announce: bool = true) -> void:
 	var is_new: bool = not _messages.has(message_id)
 	if is_new:
 		_message_order.push_front(message_id)
@@ -286,8 +349,36 @@ func add_crews_message(message_id: StringName, sender: String, body: String, unr
 	}
 	_refresh_badges()
 	_sync_app()
-	if is_new and unread and not from_player:
+	if is_new and unread and not from_player and announce:
 		_notify(&"crews", _messages[message_id]["sender"], _messages[message_id]["body"])
+
+
+## Adds a structured Office Crews message; {id, sender, author, body, unread, notify}.
+func add_staff_crews_message(entry: Dictionary, announce: bool = false) -> void:
+	var message_id: StringName = entry.get("id", &"")
+	if message_id == &"":
+		push_warning("Phone.add_staff_crews_message: message needs an id.")
+		return
+	var is_new: bool = not _messages.has(message_id)
+	if is_new:
+		_message_order.push_front(message_id)
+	if not _staff_crews_order.has(message_id):
+		_staff_crews_order.push_back(message_id)
+	var message := {
+		"sender": "Equipo", "author": str(entry.get("author", entry.get("sender", "Equipo"))),
+		"body": str(entry.get("body", "—")), "unread": bool(entry.get("unread", true)),
+		"from_player": false, "seq": _next_seq() if is_new else _messages[message_id]["seq"],
+	}
+	_messages[message_id] = message
+	while _staff_crews_order.size() > STAFF_CREWS_HISTORY_LIMIT:
+		var oldest: StringName = _staff_crews_order.pop_front()
+		_messages.erase(oldest)
+		_message_order.erase(oldest)
+		_reply_options.erase(oldest)
+	_refresh_badges()
+	_sync_app()
+	if is_new and message["unread"] and announce and entry.get("notify", false):
+		_notify(&"crews", message["author"], message["body"])
 
 
 ## Marks a message read or unread.
@@ -864,9 +955,9 @@ func show_daily_meeting(meeting_id: StringName, project_id: StringName, due_labe
 	_warn_unknown_meeting_state("show_daily_meeting", meeting_id, state)
 	_meetings[meeting_id] = {"project_id": project_id, "due": due_label, "state": state, "pending": &""}
 	_sync_team()
-	if is_new and state == &"pending" and _banner != null and not _muted and _current_app != team_app and is_visible_in_tree():
+	if is_new and state == &"pending" and _banner != null and not _muted and _current_app != &"crews" and is_visible_in_tree():
 		var meeting: Dictionary = get_daily_meetings()[_meeting_order.find(meeting_id)]
-		_show_banner(team_app, "Reunión diaria · %s" % meeting["project_label"], "Vence a las %s" % meeting["due"])
+		_show_banner(&"crews", "Reunión diaria · %s" % meeting["project_label"], "Vence a las %s" % meeting["due"])
 		_banner_opens_meetings = true
 
 
@@ -891,10 +982,10 @@ func remove_daily_meeting(meeting_id: StringName) -> void:
 	_sync_team()
 
 
-## Opens the daily meetings in the app that hosts the team view ([member team_app]).
+## Opens the daily meetings in Crews. The team view can live in another app.
 func open_meetings() -> void:
-	open_app(team_app)
-	if _current_app == team_app and _app_node.has_method(&"open_meetings"):
+	open_app(&"crews")
+	if _current_app == &"crews" and _app_node.has_method(&"open_meetings"):
 		_app_node.call(&"open_meetings")
 
 
@@ -920,7 +1011,7 @@ func can_delegate_meetings() -> bool:
 	if _stage != &"enterprise":
 		return false
 	for employee in _employees.values():
-		if employee["role"] == &"coordination":
+		if employee["role"] in [&"coordination", &"administrative"]:
 			return true
 	return false
 
@@ -929,6 +1020,11 @@ func can_delegate_meetings() -> bool:
 ## stations, projects, tools, free_stations, hire_slots, policies, policies_locked}. Employees carry `station_label`
 ## and `project_label`; stations carry `occupant`; `hire_slots` = free stations minus
 ## the hires already requested.
+func set_hiring_capacity(capacity: int) -> void:
+	_hiring_capacity = capacity
+	_sync_team()
+
+
 func get_team() -> Dictionary:
 	var candidates: Array[Dictionary] = []
 	var pending_hires: int = 0
@@ -961,6 +1057,8 @@ func get_team() -> Dictionary:
 		stations.append(entry)
 		if entry["free"]:
 			free += 1
+	if _hiring_capacity >= 0:
+		free = mini(free, _hiring_capacity)
 	var stage_index: int = maxi(0, TeamStyle.STAGES.find(_stage))
 	var tools: Array[Dictionary] = []
 	for level in TeamStyle.TOOL_NAMES.size():
@@ -1089,10 +1187,18 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"meeting_skip_requested", _on_meeting_requested.bind(&"skip"))
 		_app_node.connect(&"meeting_delegate_requested", _on_meeting_requested.bind(&"delegate"))
 	if app_id == &"scrolltok" and _app_node.has_signal(&"start_requested"):
+		if _app_node.has_method(&"set_clip_streams"):
+			_app_node.set_clip_streams(_scrolltok_streams, _scrolltok_posts, _scrolltok_reactions)
+		if _app_node.has_signal(&"clip_swiped"):
+			_app_node.clip_swiped.connect(scrolltok_swiped.emit)
 		_app_node.connect(&"start_requested", func() -> void: scrolltok_start_requested.emit())
 	if app_id == &"stopify" and _app_node.has_signal(&"play_requested"):
 		_app_node.connect(&"play_requested", func(index: int) -> void: stopify_play_requested.emit(index))
 		_app_node.connect(&"pause_requested", func() -> void: stopify_pause_requested.emit())
+	if app_id == &"linterna" and _app_node.has_signal(&"flashlight_change_requested"):
+		_app_node.connect(&"flashlight_change_requested", _on_flashlight_requested)
+		if _app_node.has_method(&"set_on"):
+			_app_node.call(&"set_on", _flashlight_on)
 	if _app_node.has_signal(&"outreach_requested"):
 		_app_node.connect(&"outreach_requested", _on_outreach_requested)
 	if _app_node.has_signal(&"reply_requested"):
@@ -1110,6 +1216,47 @@ func open_app(app_id: StringName) -> void:
 	_home.hide()
 	_animate_in(_app_node)
 	_focus_later.call_deferred(_back_button)
+	if app_id == &"scrolltok" and not _scrolltok_streams.is_empty():
+		scrolltok_start_requested.emit()
+
+
+func set_scrolltok_streams(streams: Array[VideoStream], posts: Dictionary = {}) -> void:
+	_scrolltok_streams = streams.duplicate()
+	_scrolltok_posts = posts
+
+
+func use_physical_screen_layout() -> void:
+	$Case.hide()
+	var margin := $ScreenMargin as MarginContainer
+	for side in [&"margin_left", &"margin_top", &"margin_right", &"margin_bottom"]:
+		margin.add_theme_constant_override(side, 0)
+	var panel := $ScreenMargin/Screen as Panel
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color("261d39")
+	panel.add_theme_stylebox_override(&"panel", background)
+	($ScreenMargin/Screen/Wallpaper as Control).set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var navbar := $ScreenMargin/Screen/Layout/NavBar as MarginContainer
+	navbar.add_theme_constant_override(&"margin_bottom", 9)
+	navbar.add_theme_constant_override(&"margin_top", 5)
+
+
+func set_scrolltok_focus(amount: float) -> void:
+	_scrolltok_focus = amount
+	var opacity := 1.0 - smoothstep(0.2, 0.86, amount)
+	for bar: Control in [$ScreenMargin/Screen/Layout/StatusBar, $ScreenMargin/Screen/Layout/NavBar]:
+		bar.modulate.a = opacity
+		bar.visible = opacity > 0.0
+	if amount >= 0.65 and is_instance_valid(_banner) and _banner.visible:
+		_banner.dismiss()
+
+
+func scroll_feed(forward: bool) -> void:
+	if _current_app != &"scrolltok" or not _scrolltok_active or not is_instance_valid(_app_node):
+		return
+	if forward:
+		_app_node.next_clip()
+	elif _app_node.has_method(&"previous_clip"):
+		_app_node.previous_clip()
 
 
 ## Opens the contracts view, in the app that hosts it ([member contracts_app]).
@@ -1150,6 +1297,22 @@ func request_close() -> void:
 ## `&""` on the home screen, otherwise the open app id.
 func get_current_app() -> StringName:
 	return _current_app
+
+
+## Mirrors the viewmodel flashlight in the Linterna app while it is open.
+func set_flashlight_state(on: bool) -> void:
+	_flashlight_on = on
+	if _current_app == &"linterna" and _app_node != null and _app_node.has_method(&"set_on"):
+		_app_node.call(&"set_on", on)
+
+
+func is_flashlight_on() -> bool:
+	return _flashlight_on
+
+
+func _on_flashlight_requested(on: bool) -> void:
+	_flashlight_on = on
+	flashlight_change_requested.emit(on)
 
 
 ## Unread Crews messages shown in the badge.
@@ -1395,6 +1558,7 @@ func _check_deadline(contract_id: StringName) -> void:
 	elif not _deadline_flagged.has(contract_id):
 		_deadline_flagged[contract_id] = true
 		_deadline_queue.append(contract_id)
+		deadline_warning_raised.emit(contract_id)
 		_flush_deadlines.call_deferred()   # one banner for all the projects of this frame
 
 
@@ -1482,7 +1646,7 @@ func _sync_contracts() -> void:
 func _sync_team() -> void:
 	if _app_node != null and _current_app == team_app and _app_node.has_method(&"set_team"):
 		_app_node.call(&"set_team", get_team())
-	if _app_node != null and _current_app == team_app and _app_node.has_method(&"set_meetings"):
+	if _app_node != null and _current_app == &"crews" and _app_node.has_method(&"set_meetings"):
 		_app_node.call(&"set_meetings", {
 			"meetings": get_daily_meetings(), "can_delegate": can_delegate_meetings(),
 			"delegate_hint": _stage == &"enterprise" and not can_delegate_meetings(),
@@ -1507,17 +1671,23 @@ func _build_banner() -> void:
 ## Pop-up banner (and the optional sound) for [param app_id], unless muted, that app
 ## is already open or the phone is hidden (replayed state never pops up).
 func _notify(app_id: StringName, title: String, body: String) -> void:
-	if _banner == null or _muted or _current_app == app_id or not is_visible_in_tree():
+	if _banner == null or _muted or _current_app == app_id:
+		return
+	notification_posted.emit(app_id)
+	if not is_visible_in_tree():
 		return
 	_show_banner(app_id, title, body)
 
 
 func _show_banner(app_id: StringName, title: String, body: String) -> void:
+	if _scrolltok_focus >= 0.65:
+		return
 	_banner_opens_contracts = false
 	_banner_opens_meetings = false
 	_banner.duration = banner_duration
 	_banner.reduce_motion = reduce_motion
 	_banner.notify(title, body, app_id)
+	notification_banner_shown.emit(app_id)
 	if notification_sound != null and _sound.is_inside_tree():
 		_sound.stream = notification_sound
 		_sound.play()

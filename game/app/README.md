@@ -1,6 +1,6 @@
 # Composition (R1)
 
-`main.tscn` is the assembly point only. Game rules do not belong here.
+`main.tscn` is the production entry point: it keeps the Playground map and visual profile but uses a clean `AppRoot` instead of developer-playtest seeding. It opens the title menu with physical screens enabled; a new game starts at −80 lucas with no test inventory and follows normal character creation and intro. `model_playtest.tscn` preserves the separate developer setup with test money, extra products, and the intro skipped; `office_playtest.tscn` builds on it. `app_root.tscn` remains the plain composition scene; session tests use it.
 
 - `WorldMount`: mount point for R3's 3D environments and entities.
 - `PresentationMount`: mount point for R4's interfaces.
@@ -10,9 +10,9 @@
 
 ## HUD & Vitals Composition Pattern (`app_root.gd`)
 
-`AppRoot` (`res://game/app/app_root.gd`, attached to the root node of `res://game/app/main.tscn`) implements the canonical R1 composition and wiring pattern between the domain state (R2 vitals, [`gameplay_vitals.md`](../../docs/contracts/gameplay_vitals.md)) and presentation (R4 HUD, [`presentation_hud.md`](../../docs/contracts/presentation_hud.md)):
+`AppRoot` (`res://game/app/app_root.gd`, attached to the root node of `res://game/app/app_root.tscn`) implements the canonical R1 composition and wiring pattern between the domain state (R2 vitals, [`gameplay_vitals.md`](../../docs/contracts/gameplay_vitals.md)) and presentation (R4 HUD, [`presentation_hud.md`](../../docs/contracts/presentation_hud.md)):
 
-1. **What `main.tscn` assembles**:
+1. **What `app_root.tscn` assembles**:
    - `@export var hud_scene: PackedScene` points to R4's public scene `res://game/presentation/hud/hud.tscn`. `_ready()` instantiates it, mounts it, and binds it to the player's state.
    - `AppRoot` owns one `VitalsState` for the player's worker and exposes it through `get_player_vitals() -> VitalsState`. The vitals module publishes a class, not a scene, so there is nothing to instance from a `PackedScene`.
    - `SessionFlow` asks `WellbeingCycle` to initialize the bars for a new game. Continue refreshes the same HUD from the restored providers.
@@ -40,17 +40,35 @@ phone, timing, shop, and cinematic scenes. `GameSession` owns the clock and
 autosave. The domain owns the rules for contracts, balance, staff, tools, and
 progression.
 
-Use WASD and the mouse to explore, Shift to run, Space to jump, and E to
-interact. Open the phone with Tab or P. Accept and deliver contracts in
+Use WASD and the mouse to explore, Shift to run, Space to jump, and right click to
+interact. Use the selected object with E. Open the phone with P and the inventory
+with Tab. Accept and deliver contracts in
 Mensajes. Use the laptop and press Enter inside the timing zone to add work.
 Sleep in the bed to save. Esc opens the pause menu in exploration.
 
 Startup and Enterprise unlock at their street doors. Buy a computer in
-Ntronix, place it at a marked office position with E, and configure the tool and
+Ntronix, place it at a marked office position with a right click, and configure the tool and
 employee in Crews. The office positions come from the world scenes.
+
+`SessionFlow` also plays the narrative scenes of
+`game/content/narrative/scene_triggers.md` (#154). The intro (S01) and El
+Aserrador (S04) share the story cinematic; S04 plays at the first contract
+acceptance after a night's sleep and leads into the first negotiation (S05) in
+the same meeting. One sequence plays at a time and blocks the player; closes
+from screens that are no longer on top are ignored. `RunMilestones` saves the
+scenes and helps in the `milestones` section.
 
 Run the integrated path with:
 
 ```bash
 godot --headless --path . -s res://tests/integration/test_freelancer_run.gd
+```
+
+## Office work playtest
+
+`office_playtest.tscn` is the model playtest with Startup already owned. One employee is hired, seated at a desk with its chair and laptop, paid for the current day, and one active contract is waiting in Crews. Open the phone, Crews, the team row, and Asignar on that employee.
+
+```bash
+tools/run_game.sh res://game/app/office_playtest.tscn
+godot --headless --path . -s res://tests/integration/test_office_playtest_scene.gd
 ```

@@ -17,7 +17,7 @@ This file lists the requirements for the screens, the input, the options, and th
 - Source: Tabla 30, A35, A01
 - Description: The main menu shows the logo and four entries: new game, continue, options, and exit. The continue entry appears only when a save exists. The player selects and confirms an entry.
 - Acceptance: With no save the menu shows no continue entry. With a save, continue loads it.
-- Resolution [OQ-35](16_resolved_questions.md#oq-35-after-the-credits): The main menu hides the continue entry for a finished save. Provisional.
+- Resolution [OQ-35](16_resolved_questions.md#oq-35-after-the-credits): The main menu hides the continue entry for a finished save.
 
 ### UIX-003 HUD
 
@@ -30,9 +30,9 @@ This file lists the requirements for the screens, the input, the options, and th
 
 - Status: Confirmed
 - Source: Tabla 30, Tabla 8, Figura 12, A25
-- Description: The quick access holds the phone, the vaper, the consumables, and the other available objects. The player can select, use, consume, or place an object. The wireframe shows five slots: phone, vaper, papas, Speedmin, and Human. The GDD does not define the capacity of the inventory.
+- Description: The quick access holds the phone, the vaper, the consumables, and the other available objects. The player can select, use, consume, or place an object. The four fixed slots hold the phone, vaper, papas, and Speedmin.
 - Acceptance: Each object type in the quick access supports its listed action, and consumables show their count.
-- Resolution [OQ-44](16_resolved_questions.md#oq-44-quick-access-and-inventory): Five fixed slots, 9 units per consumable, and a sixth slot for furniture waiting to be placed. Provisional.
+- Resolution [OQ-44](16_resolved_questions.md#oq-44-quick-access-and-inventory): Four fixed slots (phone, vaper, papas, Speedmin). The capacity is 9 units per consumable.
 
 ### UIX-005 Contracts screen
 
@@ -40,7 +40,7 @@ This file lists the requirements for the screens, the input, the options, and th
 - Source: Tabla 30, A26
 - Description: The contracts screen shows the client, the brief, the price, the deadline, the work, the expected quality, the difficulty, and the state of each contract. The actions are accept, negotiate, assign, cancel, and deliver. The GDD does not say from which device or place the player opens this screen.
 - Acceptance: The screen lists every offer and project with the eight values and enables only the actions that the contract state allows.
-- Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The contracts screen and the personnel screen are views inside Crews. Provisional.
+- Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The contracts screen and the personnel screen are views inside Crews.
 
 ### UIX-006 Personnel and policies screen
 
@@ -48,7 +48,7 @@ This file lists the requirements for the screens, the input, the options, and th
 - Source: Tabla 30, A26
 - Description: The personnel screen shows the employees, their stations, their attributes, their assignments, and the policies. The actions are hire, assign, fire, and delegate.
 - Acceptance: The screen lists every employee with station and assignment and supports the four actions.
-- Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The contracts screen and the personnel screen are views inside Crews. Provisional.
+- Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The contracts screen and the personnel screen are views inside Crews.
 
 ### UIX-007 Pause and options
 
@@ -151,23 +151,23 @@ This file lists the requirements for the screens, the input, the options, and th
 
 - Status: Confirmed
 - Source: Tabla 31, Figura 12, §4.2
-- Description: The E key interacts with doors, people, tables, beds, showers, and stations. The HUD shows the prompt "E · Interactuar" when an interactive object is in reach.
+- Description: E interacts with doors, people, tables, beds, showers, and stations. The right mouse button is not bound. The HUD shows the interact prompt when an interactive object is in reach.
 - Acceptance: The prompt appears near each interactive object type, and E triggers its interaction.
 
 ### CTL-005 Quick access selection
 
 - Status: Proposed
 - Source: Tabla 31, Figura 12
-- Description: The player selects a quick access slot with the mouse wheel or with the number keys. The assignment of wheel and number keys is a proposal.
-- Acceptance: The wheel and the keys 1 to 5 change the selected slot.
-- Resolution [OQ-45](16_resolved_questions.md#oq-45-final-input-bindings): The proposed bindings are final: wheel and number keys, click to confirm, Esc to close. Provisional.
+- Description: The player selects a quick access slot with the mouse wheel or with the number keys. Holding 1-4 opens the variant wheel of that slot. The assignment of wheel and number keys is a proposal.
+- Acceptance: The wheel and keys 1 through 4 select the fixed slots; holding 1-4 opens the variants of the slot.
+- Resolution [OQ-45](16_resolved_questions.md#oq-45-final-input-bindings): The proposed bindings are final: wheel and number keys 1-4, click to confirm, Esc to close.
 
 ### CTL-006 Use the selected object
 
 - Status: Confirmed
 - Source: Tabla 31, Tabla 43
-- Description: The right mouse button uses the selected object: the phone, the vaper, or a consumable, according to the context.
-- Acceptance: A right click with each object type selected performs its use.
+- Description: The F key uses or places the selected object: the phone, the vaper, a consumable, or furniture, according to the context. F confirms a placement. Q and R rotate furniture while placing.
+- Acceptance: Pressing F with each object type selected performs its use, and F confirms a placement.
 
 ### CTL-007 Develop with Enter
 
@@ -196,7 +196,7 @@ This file lists the requirements for the screens, the input, the options, and th
 - Source: Tabla 31
 - Description: Esc opens the pause menu and stops the clock. The proposal for interface screens and dialogues is to confirm with a click and to close with Esc according to the context.
 - Acceptance: Esc pauses during exploration and closes an open contextual screen without pausing.
-- Resolution [OQ-45](16_resolved_questions.md#oq-45-final-input-bindings): The proposed bindings are final: wheel and number keys, click to confirm, Esc to close. Provisional.
+- Resolution [OQ-45](16_resolved_questions.md#oq-45-final-input-bindings): The proposed bindings are final: wheel and number keys 1-4, click to confirm, Esc to close.
 
 ### CTL-011 One input, one context
 

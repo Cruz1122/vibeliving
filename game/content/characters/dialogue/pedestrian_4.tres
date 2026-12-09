@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "Solo saludaba. No le voy a vender nada."
+npc_reply = "Ah. Bueno. Siga, pues."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "¿Vives por aquí?"
+npc_reply = "Cerca. No doy la dirección a alguien que me para en la calle."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Ya te dejo."
+npc_reply = "Mejor. Que me cortas lo que estoy oyendo."
+
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a terminar el capítulo."
+npc_reply = "Hazlo. Y si te dicen algo, que te lo digan en una frase."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "¿Qué estás oyendo?"
+npc_reply = "Algo que no me va a dar plata. Por eso lo oigo."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"pedestrian_4"
+display_name = "Camilo Restrepo"
+npc_lines = PackedStringArray("Si me vas a vender algo, no.", "Estoy oyendo algo. Si me hablas, habla duro.", "Dime en una frase.", "Voy oyendo un podcast de gente que se hizo rica vendiendo cursos. Es comedia.", "No es que sea antipático. Es que estoy en el capítulo bueno.", "A veces hablo solo. Es la única conversación que no me interrumpe.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
+is_provisional = true

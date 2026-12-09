@@ -38,6 +38,7 @@ The phone is the in-world menu. It **displays** the state it receives (team mess
 | `&"linkedout"` | LinkedOut | Deliberately useless professional profile. The inbox is **always empty** by design (GCD); this is not state the phone receives. |
 | `&"scrolltok"` | ScrollTok | Distraction feed. |
 | `&"stopify"` | Stopify | Music player with 5 songs. |
+| `&"linterna"` | Linterna | Phone flashlight toggle. Replaces the old `L` shortcut; it only emits the intent and R1 turns the camera light on or off. |
 
 ### Public methods (root node)
 
@@ -64,6 +65,8 @@ All methods only change what is shown. They may be called before the node is in 
 | `set_scrolltok_active(active: bool) -> void` | R1 (from R2) | Shows the feed as running or stopped. |
 | `set_stopify_tracks(titles: PackedStringArray) -> void` | R1 (from R5 content) | Song titles. The GCD defines 5 songs; the phone shows whatever count it receives. |
 | `set_stopify_state(track_index: int, playing: bool) -> void` | R1 | Current track (`-1` = none) and play/pause state. |
+| `set_flashlight_state(on: bool) -> void` | R1 | Mirrors the viewmodel flashlight in the Linterna app while it is open. |
+| `is_flashlight_on() -> bool` | Tests | Last flashlight state received. |
 | `set_status_time(text: String) -> void` | R1 (optional) | In-game clock shown in the status bar, already formatted. Empty by default. |
 | `open_app(app_id: StringName) -> void` | R1, tests | Opens an app (for example, R1 opens Crews when the player taps a notification banner). |
 | `go_home() -> void` | R1, tests | Returns to the home screen. |
@@ -115,7 +118,7 @@ Comments of 2026-12-02 (R5, the organization above stays):
 - **Solicitudes** lists only clients who wrote first with no earlier conversation; a request from a client you already talk to joins its chat in Chats.
 - **No "Contratos" item** in the Chats list; nested projects still open their card in the contracts view.
 - **Unread chats** show only the unread counter: no preview text, no "Oferta" tag, nothing of what arrived, so the player has to open each conversation. Once read, the preview and the tag come back.
-- **Look:** shared palette (brand purple background and panels, one action green for buttons and counters, light text, 1-2 px borders, thin light focus, one muted avatar plate). Phone banners use the panel border, not yellow. App icons stay.
+- **Look:** shared palette (brand purple background and panels, one action green for buttons and counters, light text, 1-2 px borders, thin light focus, one muted avatar plate). Phone banners use the panel border, not yellow. App icons stay. Every app selects with the theme ring (`theme/scripts/focus_ring.gd`, #178): 2 px, light on dark surfaces and ink on the white Crews cards and the yellow contracts row; no yellow or white 4 px focus. Text uses the theme font (Fredoka).
 
 | Method signature | Caller | Description |
 |---|---|---|
@@ -159,6 +162,7 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `delivery_requested(contract_id: StringName)` | The player presses "Entregar" on a project whose state is `ready`. | Same name and meaning as in `presentation_computer.md`. Emitted once; the project waits pending until `set_contract_state`, a `show_contract` with another state, or `remove_contract`. |
 | `contract_cancel_requested(contract_id: StringName)` | The player presses "Cancelar" on an `active`, `ready` or `late` project **and confirms it**. | Same pending rule. |
 | `mute_requested(muted: bool)` | The player toggles "silenciar". | The icon changes only when `set_muted` arrives. |
+| `flashlight_change_requested(on: bool)` | The player toggles the Linterna app. | R1 turns the viewmodel flashlight on or off and mirrors the effective state with `set_flashlight_state`. |
 | `linkedout_profile_submitted()` | The player sends the LinkedOut profile form. | No profile fields are sent: the profile is a gag and has no gameplay value. |
 | `scrolltok_start_requested()` | The player starts scrolling in ScrollTok. | R2 applies any effect (GCD: quick gratification). |
 | `scrolltok_stop_requested()` | The player stops scrolling, leaves the app, or the phone is closed while the feed is active. | Emitted at most once per active session, before `phone_close_requested` when both apply. |
@@ -176,7 +180,7 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `change_request_accept_requested(request_id: StringName)` | "Aceptar" on a pending change request. | The answers stay disabled, with no "Enviando…" (comment of 2026-12-02), until `set_change_request_state`, `show_change_request` or `remove_change_request`. One request per card. R2 applies the effect (+20 % work, OQ-12). |
 | `change_request_negotiate_requested(request_id: StringName)` | "Negociar". | Same rule. R2 decides whether the negotiation is won (+25 % price, OQ-12). |
 | `change_request_reject_requested(request_id: StringName)` | "Rechazar". | Same rule. R2 applies the esteem cost (−3, OQ-12). |
-| `tool_change_requested(station_id: StringName, tool_level: int)` | The player chooses another tool level for a station. Locked levels (a future stage), the current level and a station already waiting cannot be chosen. | The station keeps showing its tool until `show_station`. The phone does not charge or check the balance. |
+| `tool_change_requested(station_id: StringName, tool_level: int)` | Not emitted by the phone view. Tool install is the computer office dialog. The signal stays so existing connections keep compiling. | The station still shows its current tool through `show_station`. |
 
 Navigation inside the phone (home, open app, back) emits **no** signals: it is presentation-only state.
 
@@ -252,7 +256,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 - [ ] **Normal case:** `add_chat_message(&"c1", "Cliente S.A.", "Hola")` and `show_contract_offer(&"o1", "Cliente S.A.", ...)` → Chateo shows one conversation with the message and, below it, the offer card; pressing "Aceptar" emits `contract_accept_requested(&"o1")` and the card stays until `remove_contract_offer(&"o1")`. Crews never shows offers.
 - [ ] **Normal case:** `set_reply_options(&"m1", ["A", "B", "C"])` → opening that conversation shows three reply buttons; pressing the second emits `crews_reply_chosen(&"m1", 1)` and the buttons wait disabled until `add_crews_message(&"r1", "Tu jefe", "B", false, true)` and `set_reply_options(&"m1", [])`.
 - [ ] **Normal case:** `show_contract(&"c1", ..., &"active")` → "Entregar" disabled; `set_contract_state(&"c1", &"ready")` → pressing it emits `delivery_requested(&"c1")` once and waits; `set_contract_state(&"c1", &"delivered")` shows "Entregado". "Cancelar" emits `contract_cancel_requested` only after confirming. `set_contract_hours_left(&"c1", 1.0)` shows one banner.
-- [ ] **Normal case (#138):** with one station `free`, "Contratar" emits `hire_requested(&"k1")` once and the other candidates show "Sin estación libre" with a lock; choosing a project emits `assign_requested(&"e1", &"c1")`; "Despedir" asks first and then emits `fire_requested(&"e1")`; in Startup the tool level IV shows "Bloqueado · Enterprise" and choosing III emits `tool_change_requested(&"s1", 2)`. Nothing changes until the matching setter.
+- [ ] **Normal case (#138):** with one station `free`, "Contratar" emits `hire_requested(&"k1")` once and the other candidates show "Sin estación libre" with a lock; choosing a project emits `assign_requested(&"e1", &"c1")`; "Despedir" asks first and then emits `fire_requested(&"e1")`. The station names its current tool and offers no install picker. Nothing changes until the matching setter.
 - [ ] **Normal case (#203):** in Enterprise `set_policy(&"min_profit", 2000, true)` shows "Fijado: 2.000 lucas"; "+" then "Fijar" emits `policy_value_requested(&"min_profit", 2500)` once; before Enterprise the section is locked and emits nothing. `show_daily_meeting(&"m1", &"c1")` shows the project and "Abre 09:00 · Vence 13:00"; "Atender" emits `meeting_attend_requested(&"m1")`; "Delegar" exists only in Enterprise with a coordination employee. An offer marked with `set_offer_policy_match` can still be rejected.
 - [ ] **Normal case (#189):** `show_change_request(&"r1", &"c1", "…", 20, 25, 3)` shows the card in the client's Crews conversation with the three answers; "Negociar" emits `change_request_negotiate_requested(&"r1")` once and waits until `set_change_request_state`. `set_reputation(64)` shows "64/100" in Crews. `add_delivery_reply(&"d1", &"c1", "", "1 día", 48, true)` says "Llegó tarde: 1 día" and "Calidad: 48/100 … · baja" in Mensajes. Covered by `test_scope_delivery.gd`.
 - [ ] **Edge case:** pressing "silenciar" emits `mute_requested(true)` but the icon only changes after `set_muted(true)`. Closing the phone while ScrollTok is active emits `scrolltok_stop_requested` before `phone_close_requested`. Unknown ids only warn.
@@ -272,6 +276,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
+| 2026-12-03 | Style review (#178): one font family (Fredoka, from the theme) and one focus look in every app; the yellow / white 4 px focus of Crews, Stopify, ScrollTok and the team cards becomes the 2 px theme ring. Look only: no signal, method or export changed. | _this PR_ | Pending R5 |
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |
 | 2026-11-24 | Reply options: `set_reply_options` (up to 3, no free typing), `crews_reply_chosen` / `chat_reply_chosen`, and `from_player` in `add_crews_message` / `add_chat_message` for the player's confirmed replies. | _this PR_ | Pending R1, R2, R5 |
@@ -284,3 +289,4 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | 2026-12-01 | Contracts view (#135): `show_contract`, `set_contract_state`, `set_contract_hours_left`, `remove_contract`, `open_contracts`, `get_contracts`, `delivery_requested`, `contract_cancel_requested`; three optional parameters in `show_contract_offer` (existing calls keep working); exports `contracts_app` and `deadline_warning_hours`. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-02 | Change requests, reputation and delivery answers (#189): `show_change_request`, `set_change_request_state`, `remove_change_request`, `get_change_requests`, `set_reputation`, `get_reputation`, `add_delivery_reply`; signals `change_request_accept_requested`, `change_request_negotiate_requested`, `change_request_reject_requested`; exports `change_request_app`, `reputation_scale`, `delivery_reply_texts`. No existing method changed. | #189 | Pending R1, R2, R5 |
 | 2026-12-02 | ScrollTok clips (#188): the six local clips are animated low-poly 3D scenes rendered pixelated (`scrolltok_clip_view.gd`), shown in a shuffled order that never repeats a clip right away. App-level additions `get_clip_id()`, `get_clip_count()` and the export `shuffle_seed`; no phone method or signal changed. | #188 | Pending R1, R5 |
+| 2026-12-08 | Linterna app (`&"linterna"`): the phone is the only flashlight switch now. Adds `set_flashlight_state`, `is_flashlight_on` and the `flashlight_change_requested(on)` signal; the app scene lives in `apps/flashlight/`. | controls-remap | Pending R1, R5 |

@@ -67,7 +67,7 @@ The visual direction combines a saturated low-poly 3D world, an always-readable 
 
 ## Fictional names
 
-Crews (contracts and messages), LinkedOut (useless professional profile), ScrollTok (distraction), Stopify (music), WasteStation (game console), Speedmin and Human (energy drinks), and D2 (corner shop) are fictional in-game parodies.
+Crews (contracts and messages), LinkedOut (useless professional profile), ScrollTok (distraction), Stopify (music), WasteStation (game console), Speedmin (an energy drink), and D2 (corner shop) are fictional in-game parodies.
 
 ## Open design questions
 

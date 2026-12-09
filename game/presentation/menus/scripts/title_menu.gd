@@ -3,7 +3,7 @@ extends Control
 ## animated "VibeLiving" logo with floating tool tiles, the green "Haz click para
 ## comenzar" button with a pulse and a shine, and the slogan.
 ## Once R1 passes the state of the save (set_save_status), the start button gives way
-## to the entries "Continuar", "Nueva partida", "Opciones" and "Salir" (UIX-002). The menu never reads files.
+## to the entries "Cargar partida", "Nueva partida", "Opciones" and "Salir" (UIX-002). The menu never reads files.
 ## On start it emits the intent and plays an exit transition: the menu flies
 ## toward the camera and fades, revealing the game behind it.
 ## Public API: game/presentation/menus/README.md.
@@ -32,6 +32,12 @@ signal subtitles_change_requested(enabled: bool)
 signal ui_scale_change_requested(scale: float)
 ## Forwarded from the embedded options screen.
 signal reduce_motion_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
+signal invert_y_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
+signal fullscreen_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
+signal vsync_change_requested(enabled: bool)
 ## The exit transition ended; R1 can hide or free the title now.
 signal exit_transition_finished()
 
@@ -118,6 +124,7 @@ var _save_status: StringName = &""  # &"" = R1 has not passed one
 
 
 func _ready() -> void:
+	_continue_button.text = "Cargar partida"
 	_start_button.pressed.connect(_request_start)
 	_continue_button.pressed.connect(_request_continue)
 	_new_game_button.pressed.connect(_request_new_game)
@@ -130,10 +137,14 @@ func _ready() -> void:
 	_options.subtitles_change_requested.connect(subtitles_change_requested.emit)
 	_options.ui_scale_change_requested.connect(ui_scale_change_requested.emit)
 	_options.reduce_motion_change_requested.connect(reduce_motion_change_requested.emit)
+	_options.invert_y_change_requested.connect(invert_y_change_requested.emit)
+	_options.fullscreen_change_requested.connect(fullscreen_change_requested.emit)
+	_options.vsync_change_requested.connect(vsync_change_requested.emit)
 	_confirm.accepted.connect(_on_confirm_accepted)
 	_confirm.cancelled.connect(_on_confirm_cancelled)
 	_start_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	MenuStyle.soften_button(_start_button)
+	_make_start_opaque()
 	_start_button.resized.connect(_on_button_resized)
 	_on_button_resized()
 	_apply_background_mode()
@@ -227,6 +238,21 @@ func set_ui_scale(factor: float) -> void:
 	_options.set_ui_scale(factor)
 
 
+## Forwarded to the options screen (no intent emitted).
+func set_invert_y(enabled: bool) -> void:
+	_options.set_invert_y(enabled)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_fullscreen(enabled: bool) -> void:
+	_options.set_fullscreen(enabled)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_vsync(enabled: bool) -> void:
+	_options.set_vsync(enabled)
+
+
 ## True while the exit transition runs (and after it, until reset_title()).
 func is_exiting() -> bool:
 	return _exiting
@@ -244,6 +270,7 @@ func reset_title() -> void:
 	_room.push = 0.0
 	_close_confirm()
 	_options.hide()
+	_center.show()
 	show()
 	_focus_default.call_deferred()
 	if not reduce_motion:
@@ -307,11 +334,13 @@ func _show_options() -> void:
 	if _exiting:
 		return
 	_lock_entries(true)
+	_center.hide()  # Only the room behind the options: the logo looked odd under them.
 	_options.show()
 
 
 func _on_options_back() -> void:
 	_options.hide()
+	_center.show()
 	_lock_entries(false)
 	_options_button.grab_focus()
 
@@ -451,3 +480,15 @@ func _fit_slogan_to_button() -> void:
 		return
 	var fitted: int = int(floor(base_size * _start_button.size.x / width))
 	_slogan.add_theme_font_size_override(&"font_size", clampi(fitted, 18, 64))
+
+
+## The start button sits over the bright room, so its glass is nearly solid to stay readable.
+func _make_start_opaque() -> void:
+	const START_ALPHA := {&"normal": 0.88, &"hover": 0.94, &"pressed": 0.97}
+	for state: StringName in START_ALPHA:
+		var box := _start_button.get_theme_stylebox(state) as StyleBoxFlat
+		if box == null:
+			continue
+		var solid := box.duplicate() as StyleBoxFlat
+		solid.bg_color.a = START_ALPHA[state]
+		_start_button.add_theme_stylebox_override(state, solid)

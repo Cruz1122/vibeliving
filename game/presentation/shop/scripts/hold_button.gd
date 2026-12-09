@@ -5,6 +5,7 @@ extends PanelContainer
 ## shop feature.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 
 ## The fill reached the end. The fill is already empty again when this is emitted.
 signal completed()
@@ -13,7 +14,7 @@ signal selected()
 
 ## Seconds the key or the mouse must stay down to complete. # PROVISIONAL (R5: tiempo de mantener)
 @export var hold_seconds: float = 0.8
-## True: it takes the mouse, the focus and the keys (Enter, E) itself. False: it only paints,
+## True: it takes the mouse, the focus and the keys (Enter, the interact button) itself. False: it only paints,
 ## and its owner starts and stops the hold.
 @export var interactive: bool = false
 ## Strength of the green fill. Kept low on purpose: the fill is a hint, not a highlight.
@@ -23,7 +24,7 @@ signal selected()
 
 ## Keys that hold an interactive button (besides the left mouse button).
 const HOLD_ACTIONS: Array[StringName] = [&"ui_accept", &"interact"]
-const DISABLED_ALPHA := 0.45
+const DISABLED_ALPHA := UiTokens.DISABLED_ALPHA
 
 var _progress: float = 0.0
 var _holding: bool = false
@@ -31,6 +32,7 @@ var _watch_action: StringName = &""  # released when Input says this action is u
 var _enabled: bool = true
 var _fill := StyleBoxFlat.new()
 var _track := StyleBoxFlat.new()
+var _cap := UiTokens.chip_style()  # the key: a chip with the same outline as the button
 
 @onready var _before: Label = $Line/Before
 @onready var _key_cap: Control = $Line/KeyCap
@@ -40,14 +42,21 @@ var _track := StyleBoxFlat.new()
 
 func _ready() -> void:
 	for box: StyleBoxFlat in [_track, _fill]:
-		box.set_corner_radius_all(14)
-	_track.bg_color = Color(Palette.PANEL, 0.3)
-	_track.set_border_width_all(2)
-	_track.set_content_margin_all(0.0)
-	_track.content_margin_left = 18.0
-	_track.content_margin_right = 18.0
-	_track.content_margin_top = 6.0
-	_track.content_margin_bottom = 6.0
+		box.set_corner_radius_all(UiTokens.RADIUS_L)
+	# No background (the label floats next to the object): only the outline and the fill.
+	_track.draw_center = false
+	_track.set_border_width_all(UiTokens.BORDER)
+	_track.content_margin_left = UiTokens.SPACE_4
+	_track.content_margin_right = UiTokens.SPACE_4
+	_track.content_margin_top = UiTokens.SPACE_1
+	_track.content_margin_bottom = UiTokens.SPACE_1
+	_cap.draw_center = false
+	_cap.content_margin_left = UiTokens.SPACE_2
+	_cap.content_margin_right = UiTokens.SPACE_2
+	_cap.content_margin_top = 0
+	_cap.content_margin_bottom = 0
+	_key_cap.add_theme_stylebox_override(&"panel", _cap)
+	($Line as HBoxContainer).add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	_fill.bg_color = Color(Palette.ACCENT, fill_alpha)
 	add_theme_stylebox_override(&"panel", _track)
 	focus_mode = Control.FOCUS_ALL if interactive else Control.FOCUS_NONE
@@ -67,7 +76,7 @@ func _ready() -> void:
 
 
 ## Texts of the button: [param before] the key, the [param key] itself (empty hides the
-## key cap) and [param after] it. "Mantén", "E", "para comprar".
+## key cap) and [param after] it. "Mantén", "Clic derecho", "para comprar".
 func set_texts(before: String, key: String, after: String) -> void:
 	_before.text = before
 	_before.visible = not before.is_empty()
@@ -154,7 +163,8 @@ func _gui_input(event: InputEvent) -> void:
 	if not interactive:
 		return
 	if event is InputEventMouseButton:
-		if event.button_index != MOUSE_BUTTON_LEFT:
+		var is_interact_mouse: bool = event.button_index == MOUSE_BUTTON_RIGHT and event.is_action(&"interact")
+		if event.button_index != MOUSE_BUTTON_LEFT and not is_interact_mouse:
 			return
 		accept_event()
 		if event.pressed:
@@ -197,3 +207,4 @@ func _draw() -> void:
 func _refresh_border() -> void:
 	var focused: bool = interactive and has_focus()
 	_track.border_color = Color(Palette.TEXT_MUTED, 1.0 if focused else idle_border_alpha)
+	_cap.border_color = _track.border_color

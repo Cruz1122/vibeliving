@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "Te lo dejo simple."
+npc_reply = "Eso. Si yo lo entiendo, lo entiende la persona que me paga el tinto."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "¿Es para mostrarlo o para usarlo?"
+npc_reply = "Para las dos. Que se vea decente y que yo sepa cuál número está mal."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Después le puedes ir sumando cosas."
+npc_reply = "Ya sé cómo termino: pido una y acabo pidiéndote el barrio. Me avisas cuánto es el extra."
+
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a atender el taller."
+npc_reply = "Anda. Y si te piden otra gráfica, diles que se llama dibujo. O no. Mejor no."
+
+[sub_resource type="Resource" id="opt_4"]
+script = ExtResource("2_option")
+text = "¿Y si no entiendo algo?"
+npc_reply = "Entonces me lo explicas a mí. Yo soy la prueba de fuego."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_camila_tellez"
+display_name = "Camila Téllez"
+npc_lines = PackedStringArray("Ay, menos mal apareces. Me pidieron una gráfica y yo todavía le digo dibujo.", "Necesito algo que se entienda. Si yo me pierdo, mi clientela también.", "Hoy no vengo a que me hables raro. Vengo a que me quede claro.", "Si mi mamá lo entiende, lo entiende cualquiera. Mi mamá no entiende ni el control remoto.", "No me pongas siglas. Las siglas son para la gente que ya cobró.", "Soñé que el tablero me pedía un tablero. Me desperté cansada.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
+is_provisional = true

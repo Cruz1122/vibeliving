@@ -1,6 +1,6 @@
 # Celular (R4-09, #13)
 
-Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio con las cuatro apps y navegación (abrir app, Atrás, Inicio, Cerrar). Contrato propuesto: [`docs/contracts/presentation_phone.md`](../../../docs/contracts/presentation_phone.md) (#12, PR #85).
+Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio con las apps y navegación (abrir app, Atrás, Inicio, Cerrar). Contrato propuesto: [`docs/contracts/presentation_phone.md`](../../../docs/contracts/presentation_phone.md) (#12, PR #85).
 
 | Escena | Uso |
 |---|---|
@@ -20,7 +20,8 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 | `scripts/phone_notification_banner.gd` | Interno: aviso emergente que baja desde arriba al llegar un mensaje u oferta. |
 | `apps/scrolltok/scrolltok_app.tscn` | Interna: feed de ScrollTok (#16), clips dibujados de relleno. |
 | `apps/stopify/stopify_app.tscn` | Interna: reproductor Stopify (#16), solo interfaz, sin audio. |
-| `apps/placeholder_app.tscn` | Interna: app de respaldo para un id sin escena (las cinco apps ya tienen la suya). |
+| `apps/flashlight/flashlight_app.tscn` | Interna: app **Linterna**; enciende y apaga la luz del celular. Sustituye el atajo `L`. |
+| `apps/placeholder_app.tscn` | Interna: app de respaldo para un id sin escena (las seis apps ya tienen la suya). |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.tscn`
 
@@ -29,9 +30,9 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 | API (raíz) | Estado |
 |---|---|
 | `open_app`, `go_home`, `go_back`, `request_close`, `get_current_app` | Hecho |
-| `phone_close_requested`, `mute_requested`, `scrolltok_stop_requested`, `crews_message_opened` (reenviada desde la app) | Hecho |
+| `phone_close_requested`, `mute_requested`, `flashlight_change_requested`, `scrolltok_stop_requested`, `crews_message_opened` (reenviada desde la app) | Hecho |
 | `add_crews_message`, `set_crews_message_read`, `remove_crews_message`, `get_unread_count`, `get_crews_messages` | Hecho (contador en el ícono de Crews; la lista llega con #14) |
-| `set_muted`, `set_status_time`, `set_scrolltok_active` | Hecho |
+| `set_muted`, `set_status_time`, `set_scrolltok_active`, `set_flashlight_state`, `is_flashlight_on` | Hecho |
 | `set_linkedout_profile_sent`, `linkedout_profile_submitted` | Hecho en #15 (`apps/linkedout/`) |
 | `show_contract_offer`, `remove_contract_offer`, `contract_accept_requested`, `contract_reject_requested`, `get_contract_offers` | Hecho (#14) |
 | `set_scrolltok_active`, `scrolltok_start_requested`, `scrolltok_stop_requested` | Hecho (#16) |
@@ -43,7 +44,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 
 ## Apps como escenas hijas intercambiables
 
-`@export var app_scenes: Dictionary[StringName, PackedScene]` asigna una escena a cada id (`crews`, `chateo`, `linkedout`, `scrolltok`, `stopify`); los ids sin escena usan la app provisional. Convención interna (no es API pública):
+`@export var app_scenes: Dictionary[StringName, PackedScene]` asigna una escena a cada id (`crews`, `chateo`, `linkedout`, `scrolltok`, `stopify`, `linterna`); los ids sin escena usan la app provisional. Convención interna (no es API pública):
 
 - La app es un `Control` que llena el área de contenido.
 - Si tiene `configure(app_id: StringName, display_name: String)`, el celular la llama antes de añadirla.
@@ -95,8 +96,8 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 - **Dónde:** fila fija morada «Equipo» arriba de los chats de Crews (OQ-14: la pantalla de personal es una vista de Crews; `team_app = &"crews"` `# PROVISIONAL`). No hay icono nuevo en el inicio. `open_team()` la abre directo.
 - **Candidatos de hoy** (OQ-36: tres por día): nombre, rol y nivel, salario («150 lucas/día», periodo `# PROVISIONAL`) y los cuatro atributos de la tabla 20 con barra. «Contratar» solo se activa con una estación libre (contando las contrataciones ya pedidas); si no, dice «Sin estación libre» con un candado.
 - **Equipo:** cada empleado con estado escrito (Trabajando, Distraído…), «Estación: …» y «Proyecto: …». «Asignar» despliega los proyectos activos (el actual dice «Actual» con un visto) y «Sin proyecto»; «Despedir» pide confirmación (Atrás la cierra).
-- **Estaciones y herramientas:** cada estación con su icono, quién la ocupa, la herramienta y su precio cada 5 días (80 / 150 / 300 / 1.000 lucas, fijos del GDD). «Cambiar herramienta» muestra los cuatro niveles; los de una etapa futura dicen «Bloqueado · Startup/Enterprise» con candado (`tool_unlock_stage`, OQ-20 `# PROVISIONAL`).
-- **Iconos dibujados** (sin arte externo): I ojo, II terminal «>_», III destello, IV puntero con zarpazos; sin herramienta, un enchufe suelto. Fondos claro, oscuro, degradado y degradado intenso como los dashboards (GDD p. 14). No copian logotipos reales.
+- **Estaciones:** cada estación dice quién la ocupa y qué herramienta tiene ahora. Instalar o cambiar la herramienta se hace en el diálogo del computador, no en el celular.
+- **Iconos dibujados** (sin arte externo, ya no se muestran en esta vista): I ojo, II terminal «>_», III destello, IV puntero con zarpazos; sin herramienta, un enchufe suelto. No copian logotipos reales.
 - Toda acción emite su intención y queda «Enviando…» hasta que el dominio responde (`remove_candidate`, `show_employee`, `remove_employee`, `show_station`). La vista no contrata, no asigna ni cobra.
 
 ## Políticas y reuniones diarias (#203)

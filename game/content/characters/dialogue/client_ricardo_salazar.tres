@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "¿Qué tiene que aprobar el comité?"
+npc_reply = "El color, el título y que nadie mueva un número sin que quede escrito."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Es el mismo tablero de siempre."
+npc_reply = "Por eso hay que dejarlo por escrito. Lo conocido también se revisa."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Le cambio la presentación y lo dejo."
+npc_reply = "De acuerdo. Déjelo anotado y me manda copia."
+
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a la junta."
+npc_reply = "Muy bien. Le mando copia del acta de esta conversación."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_ricardo_salazar"
+display_name = "Ricardo Salazar"
+npc_lines = PackedStringArray("Antes de mirar colores, esto tendría que pasar por el comité. Y el comité tiene comité.", "El tablero ya está. Falta dejar por escrito quién puede tocarlo.", "No lo veo como un cambio. Es el mismo tablero, con otra presentación.", "El comité sugiere crear un subcomité para revisar la sugerencia del comité.", "Necesitamos un acta de la reunión en la que decidimos que no hacía falta acta.", "A veces el comité no se reúne desde marzo. No se lo diga a nadie.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3")])
+is_provisional = true

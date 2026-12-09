@@ -4,10 +4,11 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_status.gd
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
-const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin", &"human"]
-const CONSUMABLE_IDS: Array[StringName] = [&"papas", &"speedmin", &"human"]
+const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
+const CONSUMABLE_IDS: Array[StringName] = [&"papas", &"speedmin"]
 ## El Aserrador covers the bottom 26.7 % of the screen during meetings.
 const SAWING_STRIP_RATIO: float = 0.267
 const NEW_GAME_BALANCE: int = -80
@@ -48,17 +49,26 @@ func _test_balance() -> void:
 	_check(not label.text.contains("80") and not label.text.contains("0"), "no balance is shown before receiving one")
 	hud.set_balance(NEW_GAME_BALANCE)
 	_check(hud.get_balance() == NEW_GAME_BALANCE, "balance stored")
-	_check(label.text == "−80 lucas", "a new game shows the minus sign (got '%s')" % label.text)
+	_check(label.text == "−80 lukas", "a new game shows the minus sign (got '%s')" % label.text)
 	hud.set_balance(0)
-	_check(label.text == "0 lucas", "zero has no sign (got '%s')" % label.text)
+	_check(label.text == "0 lukas", "zero has no sign (got '%s')" % label.text)
 	hud.set_balance(1250)
-	_check(label.text == "1.250 lucas", "thousands are grouped (got '%s')" % label.text)
+	_check(label.text == "1,25 palos", "amounts >= 1000 use palos (got '%s')" % label.text)
 	hud.set_balance(-1234567)
-	_check(label.text == "−1.234.567 lucas", "a large debt keeps the sign (got '%s')" % label.text)
+	_check(label.text == "−1.234,567 palos", "a large debt keeps the minus sign and palos scale (got '%s')" % label.text)
 	# Shared palette of 2/12: a warning is told by the text, not by red or pink.
 	_check(label.get_theme_color(&"font_color") == Palette.TEXT_MUTED, "a debt uses the muted text color, not red (%s)" % label.get_theme_color(&"font_color"))
-	var icon: Control = hud.get_node("BalancePill/Row/Icon")
+	var icon: Control = hud.get_node("BalancePill/Row/Shape/Icon")
 	_check(icon.kind == icon.Kind.BILL, "the balance icon is a bill, not a coin")
+	# Quick access look: glass hexagon (the slot's own drawing), tinted green, white icon.
+	var shape: Control = hud.get_node("BalancePill/Row/Shape")
+	_check(shape.get_script() == QuickShape and shape.kind == QuickShape.Kind.HEXAGON, "the balance sits in a glass hexagon from the quick access drawing")
+	hud.set_balance(1250)
+	_check(shape.tint.g > shape.tint.r and shape.tint.g > shape.tint.b, "the glass is tinted green (got %s)" % shape.tint)
+	_check(icon.color == Color.WHITE and icon.get_parent() == shape, "the banknote is a white line icon inside the hexagon")
+	_check(shape.get_content_rect().encloses(Rect2(icon.position, icon.size)), "the icon stays inside the glass")
+	hud.set_balance(-5)
+	_check(shape.tint == Palette.TEXT_MUTED, "a debt tints the glass muted, not red (got %s)" % shape.tint)
 	_check(not hud.get_node("Margin/Rows/Status").is_ancestor_of(label), "the balance no longer sits next to the clock")
 	hud.free()
 
@@ -131,14 +141,14 @@ func _test_lock_notice() -> void:
 
 func _test_quick_slots() -> void:
 	var hud: Control = await _make_hud()
-	_check(hud.get_quick_slot_ids() == SLOT_IDS, "five slots in the GDD order")
+	_check(hud.get_quick_slot_ids() == SLOT_IDS, "four quick slots in order")
 	_check(hud.get_selected_quick_slot() == &"", "nothing is selected until it is received")
 	var names: Array[String] = []
 	for slot_id in SLOT_IDS:
 		var slot: Node = _slot(hud, slot_id)
 		names.append(slot.get_name_text())
 		_check(slot.get_number_text() == str(SLOT_IDS.find(slot_id) + 1), "%s shows its key" % slot_id)
-	_check(names == ["Celular", "Vaper", "Papas", "Speedmin", "Human"], "slots show their names")
+	_check(names == ["Celular", "Vaper", "Papas", "Speedmin"], "slots show their names")
 
 	for i in CONSUMABLE_IDS.size():
 		hud.set_quick_slot_count(CONSUMABLE_IDS[i], i + 3)
@@ -158,13 +168,13 @@ func _test_quick_slots() -> void:
 	_check(hud.get_selected_quick_slot() == &"papas", "selection shown as received")
 	_check(_selected_slots(hud) == [&"papas"], "exactly one slot is marked")
 	await process_frame
-	_check(_slot(hud, &"papas").size == _slot(hud, &"human").size, "the selected slot keeps its size (%s vs %s)" % [_slot(hud, &"papas").size, _slot(hud, &"human").size])
-	_check(_slot(hud, &"papas").custom_minimum_size == _slot(hud, &"human").custom_minimum_size and _slot(hud, &"papas").scale == Vector2.ONE, "the selected slot is neither taller nor scaled")
-	var picked: StyleBoxFlat = _slot(hud, &"papas").get_theme_stylebox(&"panel")
-	var plain: StyleBoxFlat = _slot(hud, &"human").get_theme_stylebox(&"panel")
-	_check(picked.border_color == Palette.TEXT_MUTED and picked.border_width_top == 2, "the selection is a thin light border (%s, %d px)" % [picked.border_color, picked.border_width_top])
-	_check(plain.border_color == Palette.PANEL_BORDER and plain.border_width_top == picked.border_width_top, "the other slots keep a border of the same width")
-	_check(picked.bg_color == plain.bg_color, "the selection only changes the border")
+	_check(_slot(hud, &"papas").size == _slot(hud, &"speedmin").size, "the selected slot cell keeps its size (%s vs %s)" % [_slot(hud, &"papas").size, _slot(hud, &"speedmin").size])
+	_check(_slot(hud, &"papas").scale == Vector2.ONE, "the slot cell itself is not scaled (only its figure grows)")
+	var picked: Node = _slot(hud, &"papas")
+	var plain: Node = _slot(hud, &"speedmin")
+	_check(picked.get_outline_color().a > plain.get_outline_color().a and picked.get_outline_width() == 2.0, "the selection is a stronger thin rim (%s, %.1f px)" % [picked.get_outline_color(), picked.get_outline_width()])
+	_check(plain.get_outline_width() == picked.get_outline_width(), "the other slots keep an outline of the same width")
+	_check(picked.get_fill_color().a > plain.get_fill_color().a and plain.get_fill_color().a < 0.35, "every figure is see-through glass, the selected one a bit denser")
 	hud.set_selected_quick_slot(&"sandwich")
 	_check(hud.get_selected_quick_slot() == &"papas", "unknown selection ignored")
 	hud.set_selected_quick_slot(&"")
@@ -188,12 +198,15 @@ func _test_quick_input() -> void:
 		_check(hud.get_selected_quick_slot() == SLOT_IDS[i], "key %d selects %s" % [i + 1, SLOT_IDS[i]])
 	_check(requests == SLOT_IDS, "one request per key")
 	_press_key(KEY_5)
-	_check(requests.size() == 5, "the selected slot is not asked for again")
-	_press_key(KEY_6)
+	_check(requests.size() == SLOT_IDS.size(), "key 5 has no slot")
+	_press_key(KEY_7)
 	_press_key(KEY_0)
-	_check(requests.size() == 5, "other keys do nothing")
+	_check(requests.size() == SLOT_IDS.size(), "other keys do nothing")
 	_press_key(KEY_1, true)
-	_check(requests.size() == 5, "key repeats do nothing")
+	_check(requests.size() == SLOT_IDS.size(), "key repeats do nothing")
+	_press_key(KEY_1 + SLOT_IDS.size() - 1)
+	_check(requests.size() == SLOT_IDS.size() + 1 and requests[-1] == SLOT_IDS[-1],
+		"pressing the selected slot's key asks again so the composition can toggle it off")
 
 	hud.set_selected_quick_slot(&"phone")
 	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
@@ -201,12 +214,15 @@ func _test_quick_input() -> void:
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
 	_check(hud.get_selected_quick_slot() == &"phone", "wheel up goes back")
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
-	_check(hud.get_selected_quick_slot() == &"human", "the wheel wraps to the last slot")
+	_check(hud.get_selected_quick_slot() == &"speedmin", "the wheel wraps to the last slot")
 	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
 	_check(hud.get_selected_quick_slot() == &"phone", "the wheel wraps to the first slot")
 	hud.get_node("QuickAccess/Input").wheel_wraps = false
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
 	_check(hud.get_selected_quick_slot() == &"phone", "without wrap the wheel stops at the end")
+	var before_wheel := requests.size()
+	_wheel(MOUSE_BUTTON_WHEEL_UP)
+	_check(requests.size() == before_wheel, "the wheel at an end never re-sends the selected slot")
 
 	hud.get_node("QuickAccess/Input").wheel_wraps = true
 	hud.set_selected_quick_slot(&"")
@@ -214,7 +230,7 @@ func _test_quick_input() -> void:
 	_check(hud.get_selected_quick_slot() == &"phone", "with no selection, wheel down starts at the first slot")
 	hud.set_selected_quick_slot(&"")
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
-	_check(hud.get_selected_quick_slot() == &"human", "with no selection, wheel up starts at the last slot")
+	_check(hud.get_selected_quick_slot() == &"speedmin", "with no selection, wheel up starts at the last slot")
 	hud.free()
 
 
@@ -232,6 +248,23 @@ func _test_quick_input_contexts() -> void:
 	_check(requests.is_empty(), "a hidden quick access ignores input")
 	_check(hud.get_node("Margin").visible, "hiding the quick access keeps bars, balance and time")
 	hud.set_quick_access_visible(true)
+
+	# The held phone hides the panels and keeps the screen effects. A quick access
+	# hidden on request stays hidden when the panels come back.
+	hud.set_bar_value(&"sleep", 0.9)
+	hud.set_panels_visible(false)
+	await process_frame
+	_check(not hud.get_node("Margin").visible and not hud.get_node("BalancePill").visible
+		and not hud.is_quick_access_visible(), "hidden panels hide bars, time, balance and quick access")
+	_check(hud.get_node("SleepTint").visible, "hidden panels keep the sleep effect")
+	_press_key(KEY_2)
+	_check(requests.is_empty(), "hidden panels ignore the quick access keys")
+	hud.set_quick_access_visible(false)
+	hud.set_panels_visible(true)
+	_check(hud.get_node("Margin").visible and hud.get_node("BalancePill").visible
+		and not hud.is_quick_access_visible(), "the panels come back without the quick access hidden on request")
+	hud.set_quick_access_visible(true)
+	hud.set_bar_value(&"sleep", 0.0)
 
 	hud.set_quick_access_input_enabled(false)
 	_press_key(KEY_2)
@@ -268,17 +301,17 @@ func _test_values_before_ready() -> void:
 	hud.set_day(3)
 	hud.set_time(4, 0)
 	hud.set_day_locked(true)
-	hud.set_quick_slot_count(&"human", 2)
-	hud.set_selected_quick_slot(&"human")
+	hud.set_quick_slot_count(&"speedmin", 2)
+	hud.set_selected_quick_slot(&"speedmin")
 	hud.set_quick_access_visible(false)
 	root.add_child(hud)
 	await process_frame
-	_check(hud.get_node(BALANCE_LABEL).text == "−80 lucas", "balance set before ready is shown")
+	_check(hud.get_node(BALANCE_LABEL).text == "−80 lukas", "balance set before ready is shown")
 	_check(hud.get_day() == 3, "day set before ready is stored")
 	_check(hud.get_node(TIME_LABEL).text == "04:00", "time set before ready is shown")
 	_check(hud.is_lock_notice_visible(), "lock set before ready is shown")
-	_check(_slot(hud, &"human").get_count_text() == "x2", "count set before ready is shown")
-	_check(_selected_slots(hud) == [&"human"], "selection set before ready is shown")
+	_check(_slot(hud, &"speedmin").get_count_text() == "x2", "count set before ready is shown")
+	_check(_selected_slots(hud) == [&"speedmin"], "selection set before ready is shown")
 	_check(not hud.get_node("QuickAccess").visible, "visibility set before ready is kept")
 	hud.free()
 
@@ -307,7 +340,7 @@ func _test_layout(container_size: Vector2) -> void:
 	var balance: Rect2 = _rect(hud, "BalancePill")
 	for part: Rect2 in [bars, status, notice, quick, balance]:
 		_check(screen.encloses(part), tag + "%s inside the screen" % part)
-	_check(status.position.y >= bars.end.y, tag + "the time sits below the bars")
+	_check(not hud.get_node("Margin/Rows/Status").visible, tag + "no clock on the HUD (team 6/12: the hour is on the phone)")
 	_check(absf(balance.end.x - (container_size.x - EDGE_MARGIN)) < 1.0 and absf(balance.position.y - EDGE_MARGIN) < 1.0, tag + "the balance pill sits in the top right corner (%s)" % balance)
 	_check(not balance.intersects(bars.merge(status)) and not balance.intersects(notice) and not balance.intersects(quick), tag + "the balance touches nothing else")
 	_check(not notice.intersects(bars.merge(status)), tag + "the notice does not touch the bars or the status")
@@ -346,7 +379,7 @@ func _test_playground() -> void:
 	_press_key(KEY_4)
 	_check(hud.get_selected_quick_slot() == &"speedmin", "key 4 selects through the stub")
 	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
-	_check(hud.get_selected_quick_slot() == &"human", "the wheel selects through the stub")
+	_check(hud.get_selected_quick_slot() == &"phone", "the wheel wraps to the first slot through the stub")
 	var before: int = hud.get_quick_slot_count(&"papas")
 	list.get_node("Counts/PapasMinus").pressed.emit()
 	_check(hud.get_quick_slot_count(&"papas") == before - 1, "the stub lowers a count")

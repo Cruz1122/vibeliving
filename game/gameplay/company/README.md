@@ -1,21 +1,28 @@
 # Company (R2)
 
 Stations, tool subscriptions and staff for one save game. Implements the parts
-of issues [#118](https://github.com/Cruz1122/vibeliving/issues/118) and
-[#119](https://github.com/Cruz1122/vibeliving/issues/119) that the Startup
+of issues [#118](https://github.com/Cruz1122/vibeliving/issues/118),
+[#119](https://github.com/Cruz1122/vibeliving/issues/119),
+[#124](https://github.com/Cruz1122/vibeliving/issues/124) and
+[#166](https://github.com/Cruz1122/vibeliving/issues/166) that the Startup
 integration [#112](https://github.com/Cruz1122/vibeliving/issues/112) needs.
 
 `CompanyState` is a `RefCounted` created by `game/app/` at a new game. One
 object owns the whole day settlement, so payroll is always charged before the
-renewals (OQ-01), whatever order the app connects signals in.
+renewals (OQ-01), whatever order the app connects signals in. Every employee
+owns an independent `EmployeeState` with its own `VitalsState`; the four bars
+use the same ids and 0 to 1 scale as the player.
 
 ```gdscript
 CompanyState.new(economy: EconomyState, progression: CompanyProgression,
-		contracts: ContractsState, distraction_roll: Callable = Callable())
+		contracts: ContractsState, distraction_roll: Callable = Callable(),
+		vitals_config: EmployeeVitalsConfig = null)
 ```
 
 `distraction_roll` is `func(chance: float) -> bool`. Tests inject it. The game
 leaves it empty and the state rolls its own `RandomNumberGenerator`.
+`vitals_config` defaults to `employee_vitals_config.tres`; the resource holds the
+provisional employee rates, experience and quality values (#166).
 
 ## Public API
 
@@ -26,18 +33,34 @@ leaves it empty and the state rolls its own `RandomNumberGenerator`.
 | `change_tool(station_id, tier: int) -> bool` | `true` when bought | `tier` 1 to 4 is level I to IV. Charges the full price and restarts the 5 days. Rejects the current tier and tiers locked by the stage. |
 | `get_tool_tier(station_id) -> int` | 0 to 4, or -1 | 0 is contingency. Vibecoding reads the player's station here. |
 | `get_stations() -> Array[Dictionary]` | `{id, room, tier, free}` | Placement order. |
-| `get_candidates() -> Array[Dictionary]` | `{id, display_name, role, level, salary, attributes}` | Up to 3 a day from the content presets. None before Startup. |
+| `get_candidates() -> Array[Dictionary]` | `{id, display_name, role, level, salary, attributes}` | Up to 3 a day from the content presets. None before Startup. Startup only offers `&"development"`; Enterprise adds `&"coordination"` and `&"acquisition"` (OQ-37). |
 | `hire(candidate_id, station_id = &"") -> StringName` | New employee id, or `&""` | An empty station takes the first free one. No up-front cost. |
-| `assign(employee_id, project_id) -> bool` | `true` when applied | Only active contracts. `&""` leaves the employee without a project. |
+| `assign(employee_id, project_id) -> bool` | `true` when applied | Only active contracts and `&"development"` employees. `&""` leaves the employee without a project. |
 | `fire(employee_id) -> bool` | `true` when fired | Frees the station. No salary from the next settlement. |
-| `get_employees() -> Array[Dictionary]` | `{id, display_name, role, level, salary, station_id, project_id, status, attributes}` | Hire order. `status` is `&"working"`, `&"distracted"`, `&"idle"` or `&"off_shift"`. |
-| `set_player_room(room_id) -> void` | | Distracted employees in that room return to work. |
+| `get_employees() -> Array[Dictionary]` | `{id, display_name, role, level, salary, station_id, project_id, status, attributes, experience, bars}` | Hire order. `status` is `&"working"`, `&"distracted"`, `&"idle"` or `&"off_shift"`. `bars` holds the four canonical ids; `experience` is measured in worked hours. |
+| `get_employee_role(employee_id) -> StringName` | `development`, `coordination` or `acquisition` | `&""` for an unknown employee. |
+| `get_employee_social_skill(employee_id) -> float` | Social skill in `[0, 1]` | Falls back to 0.5; policies use it to pick the decision maker. |
+| `is_employee_distracted(employee_id) -> bool` | Distraction state | Read by the policies for the error chance. |
+| `get_employees_by_role(role) -> Array[Dictionary]` | Employees of one role | Hire order. |
+| `get_free_developers() -> Array[Dictionary]` | Developers without a project | Policy assignment candidates. |
+| `get_employee_bars(employee_id) -> Dictionary[StringName, float]` | Four bar values in `[0, 1]` | Snapshot keyed by `dopamine`, `sleep`, `stress`, `rumination`. |
+| `get_employee_bar_value(employee_id, bar_id) -> float` | One value in `[0, 1]` | Unknown employee warns and returns `0.0`. |
+| `get_employee_experience(employee_id) -> float` | Experience points | Grows only during worked hours (EMP-011). |
+| `get_employee_stress_points(employee_id) -> float` | Stress on 0 to 100 | Automation uses it for the error chance (#124). |
+| `get_vitals_config() -> EmployeeVitalsConfig` | Injected balance rates | Provisional (#166). |
+| `set_player_room(room_id) -> void` | | Updates observation. Entering alone does not startle anyone. |
+| `startle_employee(employee_id) -> bool` | | A distracted employee returns to work and receives the startle stress. The session calls it within a few horizontal metres on the same floor. |
 | `advance_hour(hour: int) -> void` | | Connect to `GameClock.hour_changed`. |
 | `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. |
 | `to_save() -> Dictionary` / `from_save(data) -> bool` | | Save provider (`docs/contracts/core_save.md`). Deep copies both ways. A restore emits nothing and charges nothing. |
 
-`attributes` holds `productivity`, `discipline` and `scrolltok` on 0 to 100.
-The presets have no social value, so the phone shows "—" for it.
+`attributes` holds `productivity`, `social`, `discipline` and `scrolltok` on 0
+to 100, the four values the phone team view expects. The social skill is
+provisional balance data from the employee presets.
+
+Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
+`rumination`, normalized to `[0, 1]`. The same ids and scale as the player's
+`VitalsState`; the values are independent per employee.
 
 ## Signals
 
@@ -57,22 +80,43 @@ The presets have no social value, so the phone shows "—" for it.
 2. **Prices and stages** come from `game/content/balance/tools/`: 80, 150,
    300 and 1,000 lucas. Levels I and II from Freelancer, III from Startup, IV
    from Enterprise.
-3. **Day change.** `advance_day(day)` runs once per day: payroll with
-   `charge_obligation` (it may leave the balance negative), then renewals, then
-   resignations. A day already settled, also after a load, changes nothing.
+3. **Day change.** `advance_day(day)` runs once per day: quality deltas, then
+   payroll with `charge_obligation` (it may leave the balance negative), then
+   unpaid-day stress, renewals, resignations and the night. A day already
+   settled, also after a load, changes nothing.
 4. **Hiring (#119).** Needs Startup and a free staff station. Startup offers
-   juniors and intermediates; seniors appear in Enterprise (OQ-36).
-5. **Work.** An employee works from 09:00 to a departure between 17:00 and
+   juniors and intermediates; seniors appear in Enterprise (OQ-36). Enterprise
+   also hires the `coordination` and `acquisition` roles from #124: the meeting
+   coordinator and productivity expert presets take those roles and need no
+   tool, because they do not vibecode.
+5. **Work.** A developer works from 09:00 to a departure between 17:00 and
    19:00 set by discipline, in 30-minute steps. Each hour adds
    `rate × tool factor × state factor` to the assigned project, only with an
    active project and a station that has a tool (EMP-009, OQ-03). State
-   factors: 1.1 observed, 1.0 unobserved, 0.1 distracted.
+   factors: 1.1 observed, 1.0 unobserved, 0.1 distracted. Coordination and
+   acquisition employees work the shift and tick their bars, but add no work
+   units and cannot take a project (OQ-37).
 6. **Distraction.** Each unobserved working hour rolls
-   `0.2 + 0.6 × (ScrollTok dependence − discipline)`. The player entering the
-   room ends it (EMP-015).
+   `0.2 + 0.6 × (ScrollTok dependence − discipline)`, plus `0.3` while dopamine
+   is below 25. The player walking within a few horizontal metres on the same
+   floor ends it (EMP-015, EMP-016). Entering the room alone is not enough, and
+   a boss on another floor never triggers it.
 7. **Resignation.** From the second day in a row that ends with a negative
    balance, the last hire resigns, one per day. The project keeps its work and
    the station is free.
+8. **Employee bars (#166).** Each worked hour, on the same ids as the player:
+   dopamine −4, sleep +4, stress +1; a late project raises stress +3 instead of
+   +1; a distracted hour raises dopamine +8 and lowers stress −2; rumination +5
+   while working. A startle adds +3 stress, an unpaid day +15 and a night −20.
+   Sleep resets at night. A full rumination bar gives x1.5 work for the next
+   worked hour (OQ-39).
+9. **Experience (#166).** Grows by `experience_per_hour` for each hour actually
+   worked. An idle or unassigned employee gains none (EMP-011).
+10. **Daily quality (#166).** At the day close each assigned employee changes
+    its project once: −2 after a day with more than half the shift distracted or
+    with stress at 70 or more; +1 for a calm senior; otherwise 0 (OQ-38).
+    A late contract rejects the delta because `ContractsState` only changes
+    quality on active or ready contracts.
 
 ## Wiring for `game/app/` (#112)
 
@@ -98,10 +142,13 @@ Call `company.add_station(id, room)` once a bought station is placed (#128,
 ## Limitations
 
 - Computers per station are not modeled: the equipment factor is 1.0.
-- Employee bars, experience, quality effects, stress resignations and the
-  dopamine term of the distraction chance wait for EMP-011, EMP-012 and EMP-020.
-- Coordination and acquisition roles wait for #124. Every candidate is a
-  developer.
+- A late contract receives no work because `ContractsState.add_work` only
+  accepts active contracts; its assigned employees still get the late-project
+  stress and the day-close quality delta is rejected by the contract state.
+- Stress resignation (EMP-017) is not implemented yet: the bars feed
+  automation and daily quality, not resignations.
+- Coordination and acquisition reuse the two intermediate presets; no new
+  content archetypes were added (#124).
 - Stations cannot be sold or moved yet.
 - Sleeping early skips the rest of the day: `GameClock.sleep()` emits no
   `hour_changed` for the skipped hours, so the staff produce nothing in them
@@ -112,8 +159,12 @@ Call `company.add_station(id, room)` once a bought station is placed (#128,
 
 ```bash
 godot --headless --path . -s res://game/gameplay/company/tests/test_company_state.gd
+godot --headless --path . -s res://game/gameplay/company/tests/test_employee_state.gd
 ```
 
-The script uses the real `EconomyState`, `CompanyProgression` and
-`ContractsState`. It covers the three #118 cases, the #119 cases, the #112 path
-of a hire finishing a project alone, and binary and hand-built saves.
+The scripts use the real `EconomyState`, `CompanyProgression` and
+`ContractsState`. The first covers the three #118 cases, the #119 cases, the
+#112 path of a hire finishing a project alone, and binary and hand-built saves.
+The second covers the four independent bars, the hourly rates, startle, unpaid
+day and night stress, the rumination buff, experience, the daily quality deltas
+and the save round trip of bars and experience.

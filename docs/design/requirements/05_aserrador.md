@@ -4,20 +4,20 @@ This file lists the requirements for the word-completion negotiation minigame an
 
 ## Unlock and start
 
-### ASE-001 Unlock after the first days
+### ASE-001 Unlock at the first client meeting
 
 - Status: Confirmed
 - Source: §2.3.1, §3.2.1, Tabla 25, Tabla 43, S04
-- Description: The protagonist learns El Aserrador after sleeping during the first days of Freelancer. A narrative animation and a contextual tutorial introduce it. The proposed unlock is the sleep that ends day 3. Before the unlock, the game uses simple acceptance and starts no negotiation meeting.
-- Acceptance: With the proposed value, the cinematic plays on the third sleep, and the next acceptance opens a meeting.
-- Resolution [OQ-21](16_resolved_questions.md#oq-21-unlock-day-of-el-aserrador): El Aserrador unlocks with the sleep that ends day 3. Provisional.
+- Description: S04 plays during the sleep that enters the day of a scheduled acquisition, and only if it has not played before. Finishing it unlocks El Aserrador. It does not start the minigame. A sleep with no scheduled acquisition does not play it.
+- Acceptance: Sleep with no appointment does not start S04. The sleep that enters the first appointment day plays S04 once and leaves the appointment scheduled.
+- Resolution [OQ-21](16_resolved_questions.md#oq-21-unlock-day-of-el-aserrador): El Aserrador unlocks at the end of S04.
 
 ### ASE-002 Starting a meeting
 
 - Status: Confirmed
 - Source: §2.2, Tabla 17
-- Description: The player starts a meeting by approaching a meeting table or by accepting a meeting call. The meeting needs a pending event and the unlocked skill.
-- Acceptance: A table with no pending event starts no meeting, and a table with one starts El Aserrador.
+- Description: At 09:00 the client walks in and sits, using the same arrival as an employee starting a shift. The player starts the acquisition at the freelancer desk, or at the meeting table in Startup and Enterprise. The meeting needs a facing pair of chairs, the unlocked skill, and the hour. Escape does not leave it.
+- Acceptance: Before 09:00 the furniture does not start the meeting. At 09:00 the client is walking in without a prompt. With two facing chairs the interact starts El Aserrador. One chair shows the missing-chair line and does not start it.
 
 ### ASE-003 Three meeting types
 
@@ -71,7 +71,7 @@ This file lists the requirements for the word-completion negotiation minigame an
 - Source: §2.3.1, Figura 14
 - Description: Each phrase shows an initial hint. The proposed implementation reveals one letter, as the wireframe does with the first letter of "días".
 - Acceptance: Each phrase starts with one letter revealed.
-- Resolution [OQ-22](16_resolved_questions.md#oq-22-hint-letter): The hint is always the first letter. Provisional.
+- Resolution [OQ-22](16_resolved_questions.md#oq-22-hint-letter): The hint is always the first letter.
 
 ### ASE-010 Failure by wrong letter or timeout
 
@@ -116,7 +116,7 @@ This file lists the requirements for the word-completion negotiation minigame an
 - Source: Tabla 15, Tabla 33
 - Description: A normal meeting has 3 phrases with 8 seconds each. The player wins with at least 2 hits. A perfect victory is 3 hits.
 - Acceptance: A normal meeting presents 3 phrases, each timer starts at 8 seconds, and 2 hits report a victory.
-- Resolution [OQ-23](16_resolved_questions.md#oq-23-perfect-victory-in-a-normal-meeting): A perfect victory adds no contract effect and gives dopamina +5. Provisional.
+- Resolution [OQ-23](16_resolved_questions.md#oq-23-perfect-victory-in-a-normal-meeting): A perfect victory adds no contract effect and gives dopamina +5.
 
 ### ASE-016 Recovery meeting parameters
 
@@ -152,7 +152,7 @@ This file lists the requirements for the word-completion negotiation minigame an
 - Source: Tabla 18, Figura 5
 - Description: The elucubración buff benefits El Aserrador while it is active. The form of the benefit is a balance decision.
 - Acceptance: A meeting played during the buff shows the configured benefit.
-- Resolution [OQ-24](16_resolved_questions.md#oq-24-elucubración-in-el-aserrador): The buff adds 2 seconds to each phrase. Provisional.
+- Resolution [OQ-24](16_resolved_questions.md#oq-24-elucubración-in-el-aserrador): The buff adds 2 seconds to each phrase.
 
 ## Content
 
@@ -178,7 +178,7 @@ This file lists the requirements for the word-completion negotiation minigame an
 - Source: §2.3.1, Tabla 19, Tabla 41
 - Description: The game generates daily meetings for each active project. Freelancer has no daily meetings with employees. The time and the place of a daily meeting are not defined in the GDD.
 - Acceptance: In Startup, a day with two active projects generates a pending daily meeting for each, and a Freelancer day generates none.
-- Resolution [OQ-25](16_resolved_questions.md#oq-25-daily-meetings): Daily meetings open at 09:00 and expire at 13:00, at a meeting table or by call. A skip costs 3 quality and 1 esteem. Delegation exists only in Enterprise. Provisional.
+- Resolution [OQ-25](16_resolved_questions.md#oq-25-daily-meetings): Daily meetings open at 09:00 and expire at 13:00, at a meeting table or by call. A skip costs 3 quality and 1 esteem. Delegation exists only in Enterprise.
 
 ### ASE-024 Skipping or delegating a daily meeting
 
@@ -186,7 +186,7 @@ This file lists the requirements for the word-completion negotiation minigame an
 - Source: §2.3.1
 - Description: To avoid repetition, the player can skip or delegate a daily meeting according to the stage. Skipping or delegating has consequences for quality and esteem. A skipped meeting never grants a free improvement.
 - Acceptance: A skipped daily meeting changes no condition in favor of the player.
-- Resolution [OQ-25](16_resolved_questions.md#oq-25-daily-meetings): Daily meetings open at 09:00 and expire at 13:00, at a meeting table or by call. A skip costs 3 quality and 1 esteem. Delegation exists only in Enterprise. Provisional.
+- Resolution [OQ-25](16_resolved_questions.md#oq-25-daily-meetings): Daily meetings open at 09:00 and expire at 13:00, at a meeting table or by call. A skip costs 3 quality and 1 esteem. Delegation exists only in Enterprise.
 
 ### ASE-025 Who resolves meetings in each stage
 
@@ -194,7 +194,7 @@ This file lists the requirements for the word-completion negotiation minigame an
 - Source: §2.3.1, §2.3.2, Tabla 20
 - Description: In Startup the founder is the main participant in meetings. In Enterprise employees can resolve meetings according to their attributes and the policies. The social skill of an employee sets the probability of resolving a meeting or a negotiation.
 - Acceptance: In Enterprise, a delegated meeting resolves without the player, and its result varies with the social skill of the assigned employee.
-- Resolution [OQ-25](16_resolved_questions.md#oq-25-daily-meetings): Daily meetings open at 09:00 and expire at 13:00, at a meeting table or by call. A skip costs 3 quality and 1 esteem. Delegation exists only in Enterprise. Provisional.
+- Resolution [OQ-25](16_resolved_questions.md#oq-25-daily-meetings): Daily meetings open at 09:00 and expire at 13:00, at a meeting table or by call. A skip costs 3 quality and 1 esteem. Delegation exists only in Enterprise.
 
 ### ASE-026 Time and saving during meetings
 

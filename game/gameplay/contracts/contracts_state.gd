@@ -22,6 +22,9 @@ signal work_added(contract_id: StringName, applied: float, remaining: float)
 ## Emitted after an accepted quality change.
 signal quality_changed(contract_id: StringName, quality: float)
 
+## Emitted after a negotiated price, deadline or work-required change.
+signal conditions_changed(contract_id: StringName)
+
 ## Emitted when accepting a contract must open an El Aserrador meeting.
 signal meeting_requested(contract_id: StringName)
 
@@ -30,16 +33,23 @@ signal delivered(contract_id: StringName, payout: int)
 
 const STATUS_NONE: StringName = &""
 const STATUS_OFFER: StringName = &"offer"
+const STATUS_NEGOTIATION: StringName = &"negotiation"
 const STATUS_ACTIVE: StringName = &"active"
 const STATUS_READY: StringName = &"ready"
 const STATUS_LATE: StringName = &"late"
 const STATUS_DELIVERED: StringName = &"delivered"
 const STATUS_CANCELLED: StringName = &"cancelled"
 const STATUS_LOST: StringName = &"lost"
+const INTRO_CONTRACT_ID: StringName = &"intro_dashboard_chispazo"
+const INTRO_MIN_PAYOUT: int = 120
 ## Statuses a contract can only reach after it was accepted. A cancelled
 ## contract may or may not have been accepted.
 const ACCEPTED_STATUSES: Array[StringName] = [
 	STATUS_ACTIVE, STATUS_READY, STATUS_LATE, STATUS_DELIVERED, STATUS_LOST,
+]
+## Statuses whose conditions a meeting may still change.
+const NEGOTIABLE_STATUSES: Array[StringName] = [
+	STATUS_ACTIVE, STATUS_READY, STATUS_LATE,
 ]
 
 const SAVE_KEY_CONTRACTS: String = "contracts"
@@ -64,6 +74,10 @@ const WARNING_PREFIX: String = "ContractsState"
 const EMPTY_ID: StringName = &""
 const QUALITY_MIN: float = 0.0
 const QUALITY_MAX: float = 100.0
+## A contract always keeps a positive price and a positive work requirement.
+const PRICE_MIN: int = 1
+const WORK_REQUIRED_MIN: float = 0.1
+const HOURS_PER_DAY: float = 24.0
 
 const DEFAULT_CONFIG: Dictionary = {
 	"sawing_unlock_day": 3,
@@ -153,11 +167,35 @@ func accept(contract_id: StringName, current_day: int) -> bool:
 	return true
 
 
-## Adds up to the missing work and moves the contract to ready when it is done.
+## Player path. The offer waits for the acquisition meeting. Deadline is unset
+## until [method open_project]. Staff automation keeps [method accept].
+func schedule_offer(contract_id: StringName, current_day: int) -> bool:
+	var record: Dictionary = _require_status(contract_id, STATUS_OFFER)
+	if record.is_empty() or current_day < 1:
+		return false
+	record["accepted_day"] = current_day
+	record["deadline_day"] = -1
+	_set_status(contract_id, record, STATUS_NEGOTIATION)
+	return true
+
+
+## Turns a won negotiation into an active project. [param day] is the close day,
+## so later phrase deltas rebuild the deadline from that day.
+func open_project(contract_id: StringName, day: int) -> bool:
+	var record: Dictionary = _require_status(contract_id, STATUS_NEGOTIATION)
+	if record.is_empty() or day < 1:
+		return false
+	record["accepted_day"] = day
+	record["deadline_day"] = day + int(record["deadline_days"])
+	_set_status(contract_id, record, STATUS_ACTIVE)
+	return true
+
+
+## Adds up to the missing work. A finished late project retains its late payout.
 ## Returns the amount actually applied. Only active contracts accept work.
 func add_work(contract_id: StringName, units: float) -> float:
-	var record: Dictionary = _require_status(contract_id, STATUS_ACTIVE)
-	if record.is_empty() or units <= 0.0:
+	var record: Dictionary = _record(contract_id)
+	if record.is_empty() or record["status"] not in [STATUS_ACTIVE, STATUS_LATE] or units <= 0.0:
 		return 0.0
 	var remaining: float = get_remaining_work(contract_id)
 	var applied: float = minf(units, remaining)
@@ -166,7 +204,7 @@ func add_work(contract_id: StringName, units: float) -> float:
 	record["work_done"] = float(record["work_done"]) + applied
 	var left: float = get_remaining_work(contract_id)
 	work_added.emit(contract_id, applied, left)
-	if left <= 0.0:
+	if left <= 0.0 and record["status"] == STATUS_ACTIVE:
 		_set_status(contract_id, record, STATUS_READY)
 	return applied
 
@@ -186,6 +224,63 @@ func apply_quality_delta(contract_id: StringName, delta: float) -> bool:
 	return true
 
 
+## Applies one condition change negotiated in a meeting (#121, #163).
+##
+## [param condition] is `&"price"` (lucas), `&"deadline"` (hours), `&"work_units"`
+## (units) or `&"quality"` (points). Active, ready and late contracts accept the
+## change; every other status rejects it. Price never drops below
+## [constant PRICE_MIN], work required never below the work already done, quality
+## is clamped to 0..100 and a deadline always keeps at least one day.
+##
+## The contract tracks days, so a deadline change is applied in whole days: a
+## positive or negative partial day moves the deadline one day in that direction.
+## This is the provisional granularity of the current contract record.
+## Returns false for an unknown contract, an unknown condition or a non-finite
+## delta.
+func apply_negotiated_change(contract_id: StringName, condition: StringName, delta: float) -> bool:
+	var record: Dictionary = _record(contract_id)
+	if record.is_empty() or not is_finite(delta):
+		return false
+	if not (StringName(record["status"]) in NEGOTIABLE_STATUSES):
+		return false
+	match condition:
+		&"price":
+			var price: int = maxi(PRICE_MIN, int(record["agreed_price"]) + roundi(delta))
+			if price == int(record["agreed_price"]):
+				return true
+			record["agreed_price"] = price
+			conditions_changed.emit(contract_id)
+			return true
+		&"deadline":
+			var days: int = _hours_to_days(delta)
+			if days == 0:
+				return true
+			var deadline_days: int = maxi(1, int(record["deadline_days"]) + days)
+			if deadline_days == int(record["deadline_days"]):
+				return true
+			record["deadline_days"] = deadline_days
+			record["deadline_day"] = int(record["accepted_day"]) + deadline_days
+			conditions_changed.emit(contract_id)
+			return true
+		&"work_units":
+			var minimum: float = maxf(float(record["work_done"]), WORK_REQUIRED_MIN)
+			var required: float = maxf(float(record["work_required"]) + delta, minimum)
+			if is_equal_approx(required, float(record["work_required"])):
+				return true
+			record["work_required"] = required
+			conditions_changed.emit(contract_id)
+			if StringName(record["status"]) == STATUS_ACTIVE and is_equal_approx(float(record["work_done"]), required):
+				_set_status(contract_id, record, STATUS_READY)
+			return true
+		&"quality":
+			var quality: float = clampf(float(record["quality"]) + delta, QUALITY_MIN, QUALITY_MAX)
+			record["quality"] = quality
+			quality_changed.emit(contract_id, quality)
+			return true
+	push_warning("%s: unknown condition '%s'" % [WARNING_PREFIX, condition])
+	return false
+
+
 ## Pays a ready or late contract through [param economy] and marks it delivered.
 ##
 ## The movement id is derived from the contract id, so even a replay that reached
@@ -202,6 +297,8 @@ func deliver(contract_id: StringName, economy: Object) -> bool:
 		push_warning("%s: delivery needs an economy collaborator" % WARNING_PREFIX)
 		return false
 	var payout: int = _payout_for(record)
+	if contract_id == INTRO_CONTRACT_ID:
+		payout = maxi(payout, INTRO_MIN_PAYOUT)
 	var movement_id: StringName = StringName("contract_delivery:%s" % contract_id)
 	if not economy.credit(payout, movement_id):
 		push_warning("%s: the economy rejected the delivery of '%s'" % [WARNING_PREFIX, contract_id])
@@ -251,7 +348,8 @@ func mark_lost(contract_id: StringName) -> bool:
 	if record.is_empty():
 		return false
 	var status: StringName = record["status"]
-	if status != STATUS_ACTIVE and status != STATUS_READY and status != STATUS_LATE:
+	if status != STATUS_ACTIVE and status != STATUS_READY and status != STATUS_LATE \
+			and status != STATUS_NEGOTIATION:
 		return false
 	_set_status(contract_id, record, STATUS_LOST)
 	return true
@@ -282,6 +380,10 @@ func get_work_done(contract_id: StringName) -> float:
 
 func get_remaining_work(contract_id: StringName) -> float:
 	return maxf(get_work_required(contract_id) - get_work_done(contract_id), 0.0)
+
+
+func needs_development(contract_id: StringName) -> bool:
+	return get_status(contract_id) in [STATUS_ACTIVE, STATUS_LATE] and get_remaining_work(contract_id) > 0.0
 
 
 func get_quality(contract_id: StringName) -> float:
@@ -399,6 +501,10 @@ func _saved_record_problem(contract_id: Variant, record: Variant) -> String:
 		if record[field] < QUALITY_MIN or record[field] > QUALITY_MAX:
 			return "field '%s' must be within [0, 100]" % field
 	var status: StringName = record["status"]
+	if status == STATUS_NEGOTIATION:
+		if int(record["accepted_day"]) < 1 or int(record["deadline_day"]) != -1:
+			return "negotiation needs an accepted day and no deadline"
+		return ""
 	if status != STATUS_OFFER and status != STATUS_CANCELLED and not status in ACCEPTED_STATUSES:
 		return "unknown status '%s'" % status
 	var accepted_day: int = record["accepted_day"]
@@ -439,6 +545,16 @@ func _esteem_delta_for(record: Dictionary, was_late: bool) -> float:
 	if gap <= float(_config["quality_tolerance"]):
 		return float(_config["esteem_minor_penalty"])
 	return float(_config["esteem_major_penalty"])
+
+
+## Whole days covered by [param hours], rounded away from zero. Provisional
+## until the contract record stores the deadline hour.
+func _hours_to_days(hours: float) -> int:
+	if hours > 0.0:
+		return ceili(hours / HOURS_PER_DAY)
+	if hours < 0.0:
+		return floori(hours / HOURS_PER_DAY)
+	return 0
 
 
 func _record(contract_id: StringName) -> Dictionary:

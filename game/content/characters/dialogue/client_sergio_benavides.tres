@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
+[ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0"]
+script = ExtResource("2_option")
+text = "Mostremos los números que sí tienes."
+npc_reply = "También. Pero ponlos grandes. Si falta explicación, que se sienta igual."
+
+[sub_resource type="Resource" id="opt_1"]
+script = ExtResource("2_option")
+text = "Proyectar no es lo mismo que tenerlos."
+npc_reply = "Ya, ya. Pero la historia también cuenta. Déjamela en la primera pantalla."
+
+[sub_resource type="Resource" id="opt_2"]
+script = ExtResource("2_option")
+text = "Te hago una portada clara."
+npc_reply = "Clara, sí. Y grande. Que quien la abra sienta que ya llegamos."
+
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a la ronda."
+npc_reply = "Perfecto. Te mando el deck de la reunión para la reunión del deck."
+
+[resource]
+script = ExtResource("1_bank")
+character_id = &"client_sergio_benavides"
+display_name = "Sergio Benavides"
+npc_lines = PackedStringArray("Lo que vamos a mostrar cambia cómo nos ven. Los números casi lo dicen solos.", "Si proyectas el crecimiento, asusta. Hay que ponerlo donde se vea.", "El inversionista mira treinta segundos. En esos segundos tiene que verse enorme.", "Necesitamos una gráfica que diga «Serie A» sin decir «Serie A».", "No es una proyección, es una intención con pendiente positiva.", "A veces no sé si estoy construyendo una empresa o un pitch. El pitch está más bonito.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3")])
+is_provisional = true

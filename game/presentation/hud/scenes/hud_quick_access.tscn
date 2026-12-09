@@ -9,7 +9,7 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -204.0
+offset_top = -164.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
@@ -20,12 +20,12 @@ script = ExtResource("1_quick")
 script = ExtResource("2_input")
 
 [node name="Slots" type="HBoxContainer" parent="."]
-custom_minimum_size = Vector2(0, 180)
+custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 8
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="Phone" parent="Slots" instance=ExtResource("3_slot")]
 layout_mode = 2
@@ -51,11 +51,4 @@ layout_mode = 2
 slot_id = &"speedmin"
 display_name = "Speedmin"
 icon_kind = 5
-consumable = true
-
-[node name="Human" parent="Slots" instance=ExtResource("3_slot")]
-layout_mode = 2
-slot_id = &"human"
-display_name = "Human"
-icon_kind = 6
 consumable = true

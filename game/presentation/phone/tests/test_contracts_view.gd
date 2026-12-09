@@ -24,7 +24,7 @@ func _initialize() -> void:
 	await _test_refresh_keeps_nodes_and_focus()
 	await _test_unknown_ids()
 	await _test_movable_to_crews()
-	await _test_currency_lucas()
+	await _test_currency_luka_palo()
 	await _test_layouts()
 	await _test_playground_loop()
 	if _failures == 0:
@@ -37,10 +37,10 @@ func _test_eight_data() -> void:
 	var view: Control = _view(phone)
 	var offer: Node = view.get_card(&"offer", &"o1")
 	_check(offer != null, "the view lists the offer")
-	for text in ["Gladys", BRIEF, "Pago 1.180 lucas", "Entrega: Día 3, 18:00", "Trabajo: 30 uds.", "Calidad esperada: 80", "Dificultad: 2", "Oferta"]:
+	for text in ["Gladys", BRIEF, "Pago 1,18 palos", "Entrega: Día 3, 18:00", "Trabajo: 30 uds.", "Calidad esperada: 80", "Dificultad: 2", "Oferta"]:
 		_check(_has_text(offer, text), "offer shows '%s' before accepting" % text)
 	var project: Node = view.get_card(&"contract", &"c1")
-	for text in ["Camila", "Pago 200 lucas", "Entrega: Día 4, 10:00", "Trabajo: 5 / 20 uds.", "Calidad esperada: 70", "Dificultad: 1", "Activo"]:
+	for text in ["Camila", "Pago 200 lukas", "Entrega: Día 4, 10:00", "Trabajo: 5 / 20 uds.", "Calidad esperada: 70", "Dificultad: 1", "Activo"]:
 		_check(_has_text(project, text), "project shows '%s'" % text)
 	phone.go_back()
 	_check(phone.get_current_app() == &"chateo" and not _app(phone).is_contracts_open(), "Back closes the contracts view and stays in Chateo")
@@ -48,7 +48,7 @@ func _test_eight_data() -> void:
 	# The card inside the conversation also has an Accept button, so it shows the same data.
 	_app(phone).open_conversation("Gladys")
 	var chat_card: Node = _app(phone).find_child("Chat", true, false).find_child("Offer_o1", false, false)
-	for text in ["Gladys", BRIEF, "Pago 1.180 lucas", "Entrega: Día 3, 18:00", "Trabajo: 30 uds.", "Calidad esperada: 80", "Dificultad: 2", "Oferta"]:
+	for text in ["Gladys", BRIEF, "Pago 1,18 palos", "Entrega: Día 3, 18:00", "Trabajo: 30 uds.", "Calidad esperada: 80", "Dificultad: 2", "Oferta"]:
 		_check(_has_text(chat_card, text), "the offer in the chat shows '%s' before accepting" % text)
 	# Old callers with five arguments: what is missing shows as a dash.
 	phone.show_contract_offer(&"o9", "Viejo", "Algo", 1, "Hoy")
@@ -193,7 +193,7 @@ func _test_view_decides_nothing() -> void:
 	_check(phone.get_contracts()[0]["state"] == &"ready", "a passed deadline does not make the project late: the domain says it")
 	phone.show_contract(&"c5", "", "", -7, "", -1, -1, -1, -1, &"active")
 	var card: Node = view.get_card(&"contract", &"c5")
-	_check(_has_text(card, "Pago -7 lucas") and _has_text(card, "—"), "payment shown as received and empty texts as a dash")
+	_check(_has_text(card, "Pago −7 lukas") and _has_text(card, "—"), "payment shown with real minus and empty texts as a dash")
 	phone.free()
 
 
@@ -204,12 +204,18 @@ func _test_deadline_notification() -> void:
 	phone.banner_duration = 0.15
 	phone.reduce_motion = true
 	var banner: Button = phone.find_child("NotificationBanner", true, false)
+	var warnings: Array[StringName] = []
+	var banners: Array[StringName] = []
+	phone.deadline_warning_raised.connect(func(id: StringName) -> void: warnings.append(id))
+	phone.notification_banner_shown.connect(func(app_id: StringName) -> void: banners.append(app_id))
 	phone.set_contract_hours_left(&"c1", 6.5)
 	await process_frame
 	_check(not phone.is_banner_shown(), "no notification while there is time left")
 	phone.set_contract_hours_left(&"c1", 6.0)
 	await process_frame
 	_check(phone.is_banner_shown() and banner.get_title().contains("Camila"), "reaching the threshold notifies, naming the client")
+	_check(warnings == [&"c1"], "reaching the threshold raises one deadline warning")
+	_check(banners == [&"chateo"], "the deadline banner is reported with its app, not as Crews")
 	await create_timer(0.3).timeout
 	for hours in [5.0, 4.0, 4.0, 0.5]:
 		phone.set_contract_hours_left(&"c1", hours)
@@ -220,6 +226,7 @@ func _test_deadline_notification() -> void:
 	phone.set_contract_hours_left(&"c1", 5.0)
 	await process_frame
 	_check(phone.is_banner_shown(), "an extended deadline warns again when it gets close again")
+	_check(warnings == [&"c1", &"c1"], "refreshes raise nothing; an extended deadline raises once more")
 	banner.pressed.emit()
 	_check(phone.get_current_app() == &"chateo" and _app(phone).is_contracts_open(), "pressing the notification opens the contracts view")
 	_check(_visible_text(_view(phone).get_card(&"contract", &"c1"), "Vence pronto"), "the card is marked while it is close")
@@ -237,6 +244,7 @@ func _test_deadline_notification() -> void:
 	phone.set_contract_hours_left(&"c8", 1.0)
 	await process_frame
 	_check(phone.is_banner_shown() and banner.get_title().begins_with("2 "), "(%s) two at once share one banner, none is lost" % banner.get_title())
+	_check(warnings == [&"c1", &"c1", &"c7", &"c8"], "a shared banner still raises one warning per contract")
 	phone.free()
 
 
@@ -244,10 +252,13 @@ func _test_deadline_muted_and_hidden() -> void:
 	var phone: Control = await _phone_with_contracts()
 	phone.go_home()
 	phone.deadline_warning_hours = 6.0
+	var warnings: Array[StringName] = []
+	phone.deadline_warning_raised.connect(func(id: StringName) -> void: warnings.append(id))
 	phone.set_muted(true)
 	phone.set_contract_hours_left(&"c1", 3.0)
 	await process_frame
 	_check(not phone.is_banner_shown(), "no banner while muted")
+	_check(warnings == [&"c1"], "the deadline warning is raised even while muted")
 	phone.set_muted(false)
 	await process_frame
 	_check(phone.is_banner_shown(), "the warning waits and shows when unmuted")
@@ -255,6 +266,7 @@ func _test_deadline_muted_and_hidden() -> void:
 	phone.set_muted(false)
 	await process_frame
 	_check(not phone.is_banner_shown(), "and only once")
+	_check(warnings == [&"c1"], "showing the waiting banner raises no second warning")
 	phone.hide()
 	phone.show_contract(&"c2", "Fabio", "F", 1, "Hoy", 1, 0, 1, 1, &"active")
 	phone.set_contract_hours_left(&"c2", 2.0)
@@ -328,15 +340,15 @@ func _test_movable_to_crews() -> void:
 	phone.free()
 
 
-func _test_currency_lucas() -> void:
+func _test_currency_luka_palo() -> void:
 	var phone: Control = await _phone_with_contracts()
 	var view: Control = _view(phone)
 	phone.show_contract_offer(&"o7", "Gladys", "Grande", 12500, "Día 3", 30, 80, 2)
 	phone.show_contract(&"c7", "Camila", "Deuda", -1500, "Día 4", 20, 5, 70, 1, &"active")
-	_check(_has_text(view.get_card(&"offer", &"o7"), "Pago 12.500 lucas"), "the offer shows lucas with the thousands separator (GDD)")
-	_check(_has_text(view.get_card(&"contract", &"c7"), "Pago -1.500 lucas"), "a negative amount keeps its sign and separator")
+	_check(_has_text(view.get_card(&"offer", &"o7"), "Pago 12,5 palos"), "the offer shows palos with Spanish decimal comma")
+	_check(_has_text(view.get_card(&"contract", &"c7"), "Pago −1,5 palos"), "a negative amount keeps the real minus sign and palos scale")
 	_app(phone).open_conversation("Gladys")
-	_check(_has_text(_app(phone).find_child("Chat", true, false).find_child("Offer_o7", false, false), "Pago 12.500 lucas"), "the offer inside the conversation also says lucas")
+	_check(_has_text(_app(phone).find_child("Chat", true, false).find_child("Offer_o7", false, false), "Pago 12,5 palos"), "the offer inside the conversation also uses palos")
 	_check(_dollar(phone) == "", "no visible text in the contracts or chat says $ (found: %s)" % _dollar(phone))
 	phone.open_team()
 	await process_frame

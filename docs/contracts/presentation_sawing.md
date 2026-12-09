@@ -123,7 +123,7 @@ Ordering guarantee: for each `meeting_id`, `word_resolved` is emitted in line or
 - [ ] **Edge case:** a wrong letter → `word_resolved(id, i, false)` at once and the blurt is shown; no letters before the deadline → miss; letters after the deadline do not count, and splitting the same time into different frame steps gives the same result; accents and case are ignored; `ui_cancel` → `meeting_cancelled(id, &"player")`; `phrase_count < 1` or `seconds_per_phrase <= 0` warn and do not start.
 - [ ] **Screen (#180):** the subtitle with the unfinished sentence, the scattered letters, the typed letters, the time bar and the interlocutors are visible, on screen and apart at 1920x1080, 2520x1080 and 1920x1200; every spoken line (sentence, answer, reaction) has a subtitle; after each answer `reaction_requested` is emitted and the pause lasts `feedback_seconds`.
 - [ ] **Module can be reused without the main scene:** `sawing_minigame.tscn` and its playground open with `--headless --quit-after 60` without errors.
-- [ ] **Compatible with current consumers:** R1 can run a meeting only with `start_meeting`, `cancel_meeting` and the three signals; R2 receives hits and misses.
+- [ ] **Compatible with current consumers:** R1 can run a meeting only with `start_meeting`, `cancel_meeting` and the three signals; R2 receives hits and misses. R1 runs the first negotiation (S05, #154) with this API: one instance per meeting, `&"project_meeting"`, the acquisition lines of the contract's vocabulary band, `min(3, lines)` phrases of 8 s. `meeting_finished` completes S05 and changes no contract term until R2 defines the consequences; `meeting_cancelled` leaves S05 for the next acceptance. Later meetings are not wired yet.
 
 ## Review and consumer sign-off
 

@@ -13,6 +13,10 @@
 /exports/
 *.log
 
+# Local agent tooling and credentials
+.atl/
+opencode.json
+
 # Editor / OS
 .DS_Store
 Thumbs.db
@@ -20,6 +24,7 @@ Thumbs.db
 .vscode/
 __pycache__/
 *.pyc
+*.import
 
 # Seguridad
 .env

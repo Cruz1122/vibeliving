@@ -20,7 +20,7 @@ const DAY_MINUTES: int = 20 * MINUTES_PER_HOUR
 
 var balance: int = -80
 var selected_slot: StringName = &"phone"
-var counts: Dictionary[StringName, int] = {&"papas": 3, &"speedmin": 1, &"human": 0}
+var counts: Dictionary[StringName, int] = {&"papas": 3, &"speedmin": 1}
 var _day: int = 1
 var _minutes: int = 0
 

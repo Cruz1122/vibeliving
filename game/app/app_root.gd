@@ -1,6 +1,6 @@
 class_name AppRoot
 extends Node
-## Composition root for VibeLiving (`game/app/main.tscn`).
+## Composition root for VibeLiving (`game/app/app_root.tscn`, instanced by the entry scene `main.tscn`).
 ##
 ## Owns no domain rules or visual layout. Mounts presentation and world scenes
 ## into their designated mount nodes and binds domain state providers (R2) to
@@ -41,6 +41,7 @@ const EMPTY_NAME: StringName = &""
 
 @export var hud_scene: PackedScene = null
 @export var world_scene: PackedScene
+@export var physical_displays := false
 @export var save_path: String = SaveService.DEFAULT_SAVE_PATH
 
 var _player_vitals: VitalsState = VitalsState.new()
@@ -66,6 +67,7 @@ func _ready() -> void:
 			flow.app = self
 			flow.hud = hud
 			flow.world_scene = world_scene
+			flow.physical_displays = physical_displays
 			flow.save_path = save_path
 			add_child(flow)
 

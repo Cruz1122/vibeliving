@@ -12,9 +12,12 @@ extends Control
 
 ## The player wants to start scrolling.
 signal start_requested()
+signal clip_swiped(forward: bool)
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const ClipView = preload("res://game/presentation/phone/apps/scrolltok/scripts/scrolltok_clip_view.gd")
+const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const PINK := Color(1.0, 0.247, 0.51)
 ## The local clips: caption, author, two gradient colors, the 3D scene id ("glyph", see
 ## scrolltok_clip_view.gd) and the counters of the side column (likes, comments, saves,
@@ -45,7 +48,7 @@ var _start_pending: bool = false
 var _index: int = 0
 var _clip_time: float = 0.0
 var _slide: float = 0.0   # 1 -> 0 while the new clip slides up
-var _drag_from: float = -1.0
+var _press_at := Vector2(-1, -1)
 var _disc_angle: float = 0.0   # the music disc spins while the feed runs
 
 var _order: Array[int] = []   # clips still to show in this round of the shuffle
@@ -55,6 +58,31 @@ var _clips: ClipView
 var _card: Control
 var _progress: ProgressBar
 var _start: Button
+var _media: Array[VideoStream] = []
+var _media_bag: Array[VideoStream] = []
+var _media_history: Array[VideoStream] = []
+var _media_position := 0
+var _video: VideoStreamPlayer
+var _outgoing_frame: TextureRect
+var _media_scroll: Tween
+var _media_posts: Dictionary = {}
+var _media_reactions: Dictionary = {}
+var _comment_panel: PanelContainer
+var _comment_list: RichTextLabel
+var _comment_input: LineEdit
+var _last_video_tap := -1
+var _heart_bursts: Array[Vector3] = []
+
+const MEDIA_SCROLL_TIME := 0.37
+const MEDIA_ACTIONS: Array[StringName] = [&"likes", &"comments", &"saves"]
+const DOUBLE_TAP_MS := 330
+const HEART_SECONDS := 0.82
+
+
+func set_clip_streams(streams: Array[VideoStream], posts: Dictionary = {}, reactions: Dictionary = {}) -> void:
+	_media = streams.duplicate()
+	_media_posts = posts
+	_media_reactions = reactions
 
 
 func _ready() -> void:
@@ -81,6 +109,25 @@ func _ready() -> void:
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card.draw.connect(_draw_card)
 	add_child(_card)
+	if not _media.is_empty():
+		_video = VideoStreamPlayer.new()
+		_video.expand = true
+		_video.volume_db = -12.0
+		_video.buffering_msec = 180
+		_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_video.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		_video.finished.connect(_restart_media)
+		add_child(_video)
+		_video.hide()
+		_outgoing_frame = TextureRect.new()
+		_outgoing_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_outgoing_frame.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_outgoing_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_outgoing_frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		add_child(_outgoing_frame)
+		_outgoing_frame.hide()
+		move_child(_card, -1)
+		_make_comments()
 	_progress = ProgressBar.new()
 	_progress.name = "ClipProgress"
 	_progress.show_percentage = false
@@ -119,12 +166,23 @@ func configure(_app_id: StringName, _display: String) -> void:
 
 ## Shows the feed running (true) or stopped (false), as the domain says.
 func set_active(active: bool) -> void:
+	var changed := active != _active
 	if active and not _active:
 		_clip_time = 0.0
 	_active = active
 	_start_pending = false
 	if is_node_ready():
 		_refresh()
+		if is_instance_valid(_video) and changed:
+			if active:
+				if _media_history.is_empty():
+					_media_history.append(_draw_media())
+				_play_media()
+			else:
+				_clear_video_taps()
+				_end_media_scroll()
+				_video.stop()
+				_comment_panel.hide()
 
 
 func is_feed_running() -> bool:
@@ -132,20 +190,30 @@ func is_feed_running() -> bool:
 
 
 func get_clip_index() -> int:
-	return _index
+	return _index if _media_history.is_empty() else _media.find(_media_history[_media_position])
 
 
 ## Scene id of the current clip (`&"bug"`, `&"div"`, ...).
 func get_clip_id() -> StringName:
+	if is_instance_valid(_video):
+		return StringName(_media_id())
 	return CLIPS[_index]["glyph"]
 
 
 func get_clip_count() -> int:
-	return CLIPS.size()
+	return CLIPS.size() if _media.is_empty() else _media.size()
 
 
 ## Counters shown in the side column for the current clip (display text only).
 func get_clip_counters() -> Dictionary:
+	if is_instance_valid(_video):
+		var reaction: Dictionary = _media_reactions.get(_media_id(), {})
+		var comments: Array = reaction.get("comments", [])
+		return {
+			&"likes": str(int(reaction.get("likes", false))),
+			&"comments": str(comments.size()),
+			&"saves": str(int(reaction.get("saves", false))),
+		}
 	var counters: Dictionary = {}
 	for key in SIDE_ACTIONS:
 		counters[key] = CLIPS[_index][key]
@@ -156,12 +224,86 @@ func get_clip_counters() -> Dictionary:
 func next_clip() -> void:
 	if not _active:
 		return
+	if is_instance_valid(_video):
+		_shift_media(1)
+		return
 	_backdrop.color = CLIPS[_index]["b"]
 	_index = _next_index()
 	_clip_time = 0.0
 	_slide = 0.0 if reduce_motion else 1.0
 	_show_clip()
 	_refresh()
+
+
+func previous_clip() -> void:
+	if _active and is_instance_valid(_video):
+		_shift_media(-1)
+
+
+func _shift_media(direction: int) -> void:
+	if _comment_panel.visible or (_media_scroll != null and _media_scroll.is_running()) or _media_position + direction < 0:
+		return
+	_clear_video_taps()
+	if not reduce_motion and DisplayServer.get_name() != "headless":
+		var texture := _video.get_video_texture()
+		var frame: Image = texture.get_image() if texture != null else null
+		if frame != null and not frame.is_empty():
+			_outgoing_frame.texture = ImageTexture.create_from_image(frame)
+			_outgoing_frame.show()
+	_media_position += direction
+	if _media_position == _media_history.size():
+		_media_history.append(_draw_media())
+	_play_media()
+	if not reduce_motion:
+		clip_swiped.emit(direction > 0)
+		_slide_media(0.0, direction)
+		_media_scroll = create_tween()
+		_media_scroll.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		_media_scroll.tween_method(_slide_media.bind(direction), 0.0, 1.0, MEDIA_SCROLL_TIME)
+		_media_scroll.finished.connect(_end_media_scroll)
+
+
+func _slide_media(progress: float, direction: int) -> void:
+	var offset := float(direction) * size.y
+	_video.offset_top = (1.0 - progress) * offset
+	_video.offset_bottom = _video.offset_top
+	_outgoing_frame.offset_top = -progress * offset
+	_outgoing_frame.offset_bottom = _outgoing_frame.offset_top
+	_card.offset_top = _video.offset_top
+	_card.offset_bottom = _video.offset_top
+
+
+func _end_media_scroll() -> void:
+	if _media_scroll != null:
+		_media_scroll.kill()
+		_media_scroll = null
+	_slide_media(1.0, 1)
+	_outgoing_frame.hide()
+	_outgoing_frame.texture = null
+
+
+func _draw_media() -> VideoStream:
+	if _media_bag.is_empty():
+		_media_bag = _media.duplicate()
+		_media_bag.shuffle()
+	var gap := mini(10, _media.size() - 1)
+	var recent := _media_history.slice(maxi(0, _media_history.size() - gap))
+	for index in range(_media_bag.size() - 1, -1, -1):
+		if not recent.has(_media_bag[index]):
+			return _media_bag.pop_at(index)
+	return _media_bag.pop_back()
+
+
+func _play_media() -> void:
+	_video.stop()
+	_video.stream = _media_history[_media_position]
+	_video.play()
+	_card.queue_redraw()
+
+
+func _restart_media() -> void:
+	if _active:
+		_play_media()
 
 
 ## Shuffle bag: every clip once per round, in a random order, and the first of a new
@@ -194,7 +336,13 @@ func _show_clip() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _active:
+	if not _heart_bursts.is_empty():
+		for index in range(_heart_bursts.size() - 1, -1, -1):
+			_heart_bursts[index].z += delta
+			if _heart_bursts[index].z >= HEART_SECONDS:
+				_heart_bursts.remove_at(index)
+		_card.queue_redraw()
+	if not _active or is_instance_valid(_video):
 		return
 	if _slide > 0.0:
 		_slide = maxf(_slide - delta / maxf(slide_time, 0.01), 0.0)
@@ -213,22 +361,36 @@ func _process(delta: float) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if not _active:
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+	if event.is_action_pressed(&"quick_wheel_down"):
 		next_clip()
+		accept_event()
+	elif event.is_action_pressed(&"quick_wheel_up") and is_instance_valid(_video):
+		previous_clip()
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			_drag_from = event.position.y
-		elif _drag_from >= 0.0:
-			if _drag_from - event.position.y > 60.0:
-				next_clip()  # Swipe up.
-			_drag_from = -1.0
+			_press_at = event.position
+		elif _press_at.y >= 0.0:
+			var dy: float = _press_at.y - event.position.y
+			if dy > 60.0:
+				_last_video_tap = -1
+				next_clip()
+			elif dy < -60.0:
+				_last_video_tap = -1
+				previous_clip()
+			elif is_instance_valid(_video) and _press_at.distance_to(event.position) < 22.0 \
+					and Rect2(Vector2.ZERO, size).has_point(event.position):
+				_tap_video(event.position)
+			_press_at = Vector2(-1, -1)
 		accept_event()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _active and is_visible_in_tree() and event.is_action_pressed(&"ui_down"):
 		next_clip()
+		get_viewport().set_input_as_handled()
+	elif _active and is_visible_in_tree() and is_instance_valid(_video) and event.is_action_pressed(&"ui_up"):
+		previous_clip()
 		get_viewport().set_input_as_handled()
 
 
@@ -247,12 +409,17 @@ func _place_clip() -> void:
 
 
 func _refresh() -> void:
-	_clips.set_playing(_active)
+	var live_media := _active and is_instance_valid(_video)
+	_clips.set_playing(_active and not live_media)
+	_clips.visible = not is_instance_valid(_video)
+	if is_instance_valid(_video):
+		_video.visible = live_media
+		_backdrop.color = Color.BLACK
 	_place_clip()
-	_start.visible = not _active
+	_start.visible = not _active and not is_instance_valid(_video)
 	_start.disabled = _start_pending
 	_start.text = "Cargando…" if _start_pending else "Empezar a scrollear"
-	_progress.visible = _active
+	_progress.visible = _active and not live_media
 	_progress.value = 0.0 if reduce_motion else clampf(_clip_time / maxf(clip_seconds, 0.1), 0.0, 1.0)
 	focus_mode = Control.FOCUS_ALL if _active else Control.FOCUS_NONE
 	if not _active and is_visible_in_tree():
@@ -274,25 +441,16 @@ func _make_button(node_name: String, label: String, bg: Color, fg: Color) -> But
 		box.bg_color = bg.lightened(0.12) if state == &"hover" else (bg.darkened(0.15) if state == &"pressed" else bg)
 		if state == &"disabled":
 			box.bg_color.a *= 0.6
-		box.set_corner_radius_all(18)
-		box.set_border_width_all(4)
+		box.set_corner_radius_all(UiTokens.RADIUS_L)
+		box.set_border_width_all(UiTokens.BORDER)
 		box.border_color = Palette.OUTLINE
-		box.content_margin_left = 16
-		box.content_margin_right = 16
+		box.content_margin_left = UiTokens.SPACE_4
+		box.content_margin_right = UiTokens.SPACE_4
 		button.add_theme_stylebox_override(state, box)
-	var focus := StyleBoxFlat.new()
-	focus.draw_center = false
-	focus.set_corner_radius_all(20)
-	focus.set_border_width_all(4)
-	focus.border_color = Color.WHITE
-	focus.expand_margin_left = 4
-	focus.expand_margin_right = 4
-	focus.expand_margin_top = 4
-	focus.expand_margin_bottom = 4
-	button.add_theme_stylebox_override(&"focus", focus)
+	button.add_theme_stylebox_override(&"focus", FocusRing.ring(20))
 	for color_name in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_disabled_color"]:
 		button.add_theme_color_override(color_name, fg)
-	button.add_theme_font_size_override(&"font_size", 26)
+	button.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
 	return button
 
 
@@ -300,6 +458,10 @@ func _make_button(node_name: String, label: String, bg: Color, fg: Color) -> But
 
 func _draw_card() -> void:
 	var r := Rect2(Vector2.ZERO, _card.size)
+	if is_instance_valid(_video):
+		if _active and _video.stream != null:
+			_draw_media_card(r)
+		return
 	var offset: float = _slide * r.size.y
 	if offset > 0.0:
 		var previous: int = (_index - 1 + CLIPS.size()) % CLIPS.size()
@@ -308,6 +470,150 @@ func _draw_card() -> void:
 	_draw_tabs(r)
 	if not _active:
 		_card.draw_rect(r, Color(0.05, 0.04, 0.08, 0.55))
+
+
+func _media_id() -> String:
+	return _video.stream.resource_path.get_file().get_basename() if _video.stream != null else ""
+
+
+func _media_action_center(index: int) -> Vector2:
+	return Vector2(size.x - 44.0, size.y - 228.0 + index * 71.0)
+
+
+func _draw_media_card(r: Rect2) -> void:
+	var dark := Color(0.04, 0.025, 0.06, 0.76)
+	_card.draw_polygon(
+		PackedVector2Array([Vector2(0, r.size.y - 182), r.size - Vector2(0, 182), r.size, Vector2(0, r.size.y)]),
+		PackedColorArray([Color.TRANSPARENT, Color.TRANSPARENT, dark, dark]))
+	_text(Vector2(r.size.x * 0.5, 48), "Para ti", 24, HORIZONTAL_ALIGNMENT_CENTER, true)
+	var post: Array = _media_posts.get(_media_id(), [])
+	if post.size() == 2:
+		_text(Vector2(23, r.size.y - 105), post[0], 26, HORIZONTAL_ALIGNMENT_LEFT, true)
+		_text(Vector2(23, r.size.y - 66), post[1], 22, HORIZONTAL_ALIGNMENT_LEFT, false, r.size.x - 115)
+	var reaction: Dictionary = _media_reactions.get(_media_id(), {})
+	var heart_at := _media_action_center(0)
+	var comment_at := _media_action_center(1)
+	var bookmark_at := _media_action_center(2)
+	_heart(heart_at, 20, PINK if reaction.get("likes", false) else Color.WHITE)
+	_comment_icon(comment_at, 17)
+	_bookmark_icon(bookmark_at, 17, Palette.BRAND_YELLOW if reaction.get("saves", false) else Color.WHITE)
+	var labels := ["Me gusta", "Comentar", "Favorito"]
+	for index in labels.size():
+		_text(_media_action_center(index) + Vector2(0, 40), labels[index], 15, HORIZONTAL_ALIGNMENT_CENTER)
+	for burst in _heart_bursts:
+		var progress := burst.z / HEART_SECONDS
+		var fill := Color(PINK, 1.0 - smoothstep(0.58, 1.0, progress))
+		var point := Vector2(burst.x, burst.y)
+		if reduce_motion:
+			_heart(point, 44, fill)
+		else:
+			var pop := lerpf(0.65, 1.0, smoothstep(0.0, 0.23, progress))
+			_heart(point - Vector2(0, 45 * progress), 48 * pop, fill)
+			for side in [-1.0, 1.0]:
+				_heart(point + Vector2(side * (27 + 44 * progress), -68 * progress),
+					17 * pop, Color(fill.lightened(0.22), fill.a * 0.82))
+
+
+func _tap_video(point: Vector2) -> void:
+	if _media_scroll != null or _comment_panel.visible:
+		return
+	if _tap_media_action(point):
+		_last_video_tap = -1
+		return
+	var now := Time.get_ticks_msec()
+	if _last_video_tap >= 0 and now - _last_video_tap <= DOUBLE_TAP_MS:
+		var reaction: Dictionary = _media_reactions.get_or_add(_media_id(), {})
+		reaction[&"likes"] = true
+		if _heart_bursts.size() >= 5:
+			_heart_bursts.pop_front()
+		_heart_bursts.append(Vector3(point.x, point.y, 0))
+		_card.queue_redraw()
+	_last_video_tap = now
+
+
+func _clear_video_taps() -> void:
+	_press_at = Vector2(-1, -1)
+	_last_video_tap = -1
+	_heart_bursts.clear()
+	_card.queue_redraw()
+
+
+func _tap_media_action(point: Vector2) -> bool:
+	for index in MEDIA_ACTIONS.size():
+		var center := _media_action_center(index)
+		if not Rect2(center - Vector2(34, 26), Vector2(68, 65)).has_point(point):
+			continue
+		var key := MEDIA_ACTIONS[index]
+		if key == &"comments":
+			_comment_input.clear()
+			_refresh_comments()
+			_comment_panel.show()
+		else:
+			var reaction: Dictionary = _media_reactions.get_or_add(_media_id(), {})
+			reaction[key] = not reaction.get(key, false)
+			_card.queue_redraw()
+		return true
+	return false
+
+
+func _make_comments() -> void:
+	_comment_panel = PanelContainer.new()
+	_comment_panel.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	_comment_panel.offset_top = -350
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("201a29")
+	style.set_corner_radius_all(20)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		style.set_content_margin(side, 16)
+	_comment_panel.add_theme_stylebox_override(&"panel", style)
+	add_child(_comment_panel)
+	var column := VBoxContainer.new()
+	_comment_panel.add_child(column)
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	var title := Label.new()
+	title.text = "Comentarios"
+	title.add_theme_font_size_override(&"font_size", 26)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	header.add_child(title)
+	var close := Button.new()
+	close.text = "Cerrar"
+	close.pressed.connect(_comment_panel.hide)
+	header.add_child(close)
+	_comment_list = RichTextLabel.new()
+	_comment_list.size_flags_vertical = SIZE_EXPAND_FILL
+	_comment_list.add_theme_font_size_override(&"normal_font_size", 20)
+	column.add_child(_comment_list)
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	_comment_input = LineEdit.new()
+	_comment_input.placeholder_text = "Escribe un comentario"
+	_comment_input.max_length = 160
+	_comment_input.size_flags_horizontal = SIZE_EXPAND_FILL
+	_comment_input.text_submitted.connect(_post_comment)
+	row.add_child(_comment_input)
+	var send := Button.new()
+	send.text = "Enviar"
+	send.pressed.connect(func() -> void: _post_comment(_comment_input.text))
+	row.add_child(send)
+	_comment_panel.hide()
+
+
+func _refresh_comments() -> void:
+	var reaction: Dictionary = _media_reactions.get(_media_id(), {})
+	var comments: Array = reaction.get("comments", [])
+	_comment_list.text = "Todavía no hay comentarios." if comments.is_empty() else "\n\n".join(comments)
+
+
+func _post_comment(value: String) -> void:
+	var comment := value.strip_edges()
+	if comment.is_empty():
+		return
+	var reaction: Dictionary = _media_reactions.get_or_add(_media_id(), {})
+	var comments: Array = reaction.get_or_add("comments", [])
+	comments.push_front(comment)
+	_comment_input.clear()
+	_refresh_comments()
 
 
 ## "Siguiendo | Para ti" at the top, fixed while the clips slide under it.
@@ -387,10 +693,10 @@ func _comment_icon(c: Vector2, s: float) -> void:
 		_card.draw_circle(c + Vector2((k - 1) * s * 0.5, 0), s * 0.15, Palette.OUTLINE)
 
 
-func _bookmark_icon(c: Vector2, s: float) -> void:
+func _bookmark_icon(c: Vector2, s: float, fill: Color = Color.WHITE) -> void:
 	_outlined_polygon(PackedVector2Array([
 		c + Vector2(-s * 0.7, -s), c + Vector2(s * 0.7, -s), c + Vector2(s * 0.7, s),
-		c + Vector2(0, s * 0.45), c + Vector2(-s * 0.7, s)]), Color.WHITE)
+		c + Vector2(0, s * 0.45), c + Vector2(-s * 0.7, s)]), fill)
 
 
 func _share_icon(c: Vector2, s: float) -> void:
@@ -423,7 +729,7 @@ func _draw_disc(c: Vector2, clip: Dictionary) -> void:
 
 func _outlined_polygon(points: PackedVector2Array, fill: Color, outline: float = 4.0) -> void:
 	for grown in Geometry2D.offset_polygon(points, outline, Geometry2D.JOIN_ROUND):
-		_card.draw_colored_polygon(grown, Palette.OUTLINE)
+		_card.draw_colored_polygon(grown, Color(Palette.OUTLINE, fill.a))
 	_card.draw_colored_polygon(points, fill)
 
 

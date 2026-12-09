@@ -83,14 +83,14 @@ func _update_prompt() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _sell.visible:
 		return
+	if event.is_action_pressed(&"interact") and not event.is_echo():
+		_interact()
 	if event is InputEventKey and event.pressed and not event.echo:
 		var index: int = NUMBER_KEYS.find(event.physical_keycode)
 		if index >= 0:
 			select_exhibitor(index + 1)
 		elif event.physical_keycode == KEY_5:
 			open_counter()
-		elif event.is_action(&"interact"):
-			_interact()
 	if event.is_action_pressed(&"pause"):
 		_pauses += 1
 		_log_line("(juego) pausa")
@@ -124,7 +124,7 @@ func _refresh_sell() -> void:
 	_sell.set_assets(_stub.get_assets())
 	_sell.set_balance(_stub.balance)
 	%NextStage.text = "Etapa: %s" % _stub.stage
-	%BalanceText.text = "Saldo: %d lucas" % _stub.balance
+	%BalanceText.text = "Saldo: %s" % CurrencyFormat.format(_stub.balance)
 
 
 func _on_purchase_requested(item_id: StringName) -> void:

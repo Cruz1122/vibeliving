@@ -9,7 +9,15 @@ extends CharacterBody3D
 signal interactable_focused(interactable_id: StringName, interaction_kind: StringName, prompt_text: String)
 signal interactable_unfocused(interactable_id: StringName)
 signal interaction_triggered(interactable_id: StringName, interaction_kind: StringName, target: Node)
+signal hold_started(interactable_id: StringName)
+signal hold_progress(interactable_id: StringName, progress: float)
+signal hold_completed(interactable_id: StringName, interaction_kind: StringName, target: Node)
+signal hold_cancelled(interactable_id: StringName)
 signal walked(distance: float)
+## The view rotated by [param amount] (radians, yaw + pitch). Used by the mission chain.
+signal looked(amount: Vector2)
+## The player started a jump from the ground.
+signal jumped
 
 const DEFAULT_MOVE_SPEED: float = 4.5
 const DEFAULT_MOUSE_SENSITIVITY: float = 0.001
@@ -18,7 +26,17 @@ const DEFAULT_MAX_PITCH_DEGREES: float = 85.0
 const MIN_PITCH_LIMIT_DEGREES: float = 0.0
 const MAX_PITCH_LIMIT_DEGREES: float = 89.0
 const DEFAULT_INTERACTION_DISTANCE: float = 2.5
+## Seated, the camera sits back in the chair. The table is still in reach.
+const SEATED_INTERACTION_DISTANCE: float = 6.5
 const DEFAULT_INPUT_ENABLED: bool = true
+## Sprint widens the configured FOV by this factor while the run key is held.
+const RUN_FOV_MULTIPLIER: float = 1.10
+const RUN_FOV_RESPONSE: float = 9.0
+const FOV_SNAP_EPSILON: float = 0.0005
+const STEP_HEIGHT := 0.30
+const STEP_EDGE_INSET := 0.02
+const STEP_CAMERA_MIN_DROP := 0.06
+const STEP_CAMERA_RESPONSE := 18.0
 
 const ACTION_MOVE_LEFT: StringName = &"move_left"
 const ACTION_MOVE_RIGHT: StringName = &"move_right"
@@ -39,13 +57,15 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 ## PROVISIONAL horizontal walking speed (m/s).
 @export var move_speed: float = DEFAULT_MOVE_SPEED
 @export var run_speed: float = 7.0
-@export var jump_speed: float = 4.5
+@export var jump_speed: float = 2.7
 ## PROVISIONAL mouse look sensitivity (rad/px).
 @export var mouse_sensitivity: float = DEFAULT_MOUSE_SENSITIVITY
 ## PROVISIONAL look speed for the secondary look_* key actions (rad/s).
 @export var key_look_speed: float = DEFAULT_KEYBOARD_LOOK_SPEED
 ## PROVISIONAL pitch limit above/below the horizon (degrees).
 @export_range(MIN_PITCH_LIMIT_DEGREES, MAX_PITCH_LIMIT_DEGREES) var max_pitch_degrees: float = DEFAULT_MAX_PITCH_DEGREES
+## Inverts vertical mouse look (options: Controles > Invertir eje Y).
+@export var invert_look_y: bool = false
 ## PROVISIONAL interaction reach along the camera forward axis (m).
 @export var interaction_distance: float = DEFAULT_INTERACTION_DISTANCE:
 	set(value):
@@ -61,17 +81,54 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 
 var _focused: WorldInteractable = null
 var _focused_id: StringName = EMPTY_INTERACTABLE_ID
+var _focused_prompt: String = ""
+var _focused_price: int = 0
 var _has_focus: bool = false
+## Configured FOV coming from the options; the run multiplier is applied on top.
+var _base_fov: float = 0.0
+var _run_fov_active := false
+var _fov_initialized := false
+var _step_supported := false
+var _seated := false
+var _reach_before_sit := DEFAULT_INTERACTION_DISTANCE
+var _seat_swivel: Node3D
+var _seat_furniture: Node3D
+var _sleeping := false
+var _seated_eye := 1.15
+var _stand_pose := Transform3D.IDENTITY
+var _lie_tween: Tween
+var _look_turn: Tween
+var _holding := false
+var _hold_target: WorldInteractable = null
+var _hold_elapsed := 0.0
+var _hold_duration := 0.0
 
 @onready var _head: Node3D = $Head
+@onready var _head_height: float = _head.position.y
+@onready var _body_shape: CollisionShape3D = $CollisionShape3D
+@onready var _camera: Camera3D = $Head/Camera3D
 @onready var _interaction_ray: RayCast3D = $Head/Camera3D/InteractionRay
 
 
 func _ready() -> void:
 	_interaction_ray.add_exception(self)
+
+
+func ignore_interaction(body: CollisionObject3D, ignored: bool) -> void:
+	if not is_instance_valid(body) or _interaction_ray == null:
+		return
+	if ignored:
+		_interaction_ray.add_exception(body)
+	else:
+		_interaction_ray.remove_exception(body)
 	_interaction_ray.collide_with_areas = true
 	_interaction_ray.collide_with_bodies = true
 	_interaction_ray.target_position = FORWARD_RAY_DIRECTION * interaction_distance
+	if _base_fov <= 0.0:
+		_base_fov = _camera.fov
+	_camera.fov = _target_field_of_view()
+	_fov_initialized = true
+	floor_snap_length = STEP_HEIGHT
 	_apply_input_enabled()
 
 
@@ -86,8 +143,266 @@ func set_input_enabled(enabled: bool) -> void:
 	input_enabled = enabled
 
 
+## Points the view at [param world_point], Fallout-style, ignoring look input.
+## Yaw stays on the body and pitch on the head, same split as mouse look.
+func look_at_world(world_point: Vector3) -> void:
+	_release_look_turn()
+	var to := world_point - _camera.global_position
+	if to.length_squared() < 0.0004:
+		return
+	_apply_look(_angles_for(to))
+
+
+## Same aim as [method look_at_world], eased over [param seconds] so the view
+## turns to the NPC instead of snapping there.
+func turn_to_world(world_point: Vector3, seconds := 0.55) -> void:
+	_release_look_turn()
+	var to := world_point - _camera.global_position
+	if to.length_squared() < 0.0004:
+		return
+	var target := _angles_for(to)
+	if seconds <= 0.0 or not is_inside_tree():
+		_apply_look(target)
+		return
+	# Aim at the nearest equivalent yaw so the head never spins the long way round.
+	var yaw := rotation.y + angle_difference(rotation.y, target.x)
+	_look_turn = create_tween().set_parallel(true) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_look_turn.tween_property(self, ^"rotation:y", yaw, seconds)
+	_look_turn.tween_property(_head, ^"rotation:x", target.y, seconds)
+
+
+## Yaw (x) and clamped pitch (y) that face the point at [param to].
+func _angles_for(to: Vector3) -> Vector2:
+	var euler := Basis.looking_at(to, Vector3.UP).get_euler(EULER_ORDER_YXZ)
+	var limit := deg_to_rad(max_pitch_degrees)
+	return Vector2(euler.y, clampf(euler.x, -limit, limit))
+
+
+func _apply_look(angles: Vector2) -> void:
+	rotation.y = angles.x
+	_head.rotation.x = angles.y
+
+
+func _release_look_turn() -> void:
+	if _look_turn != null and _look_turn.is_valid():
+		_look_turn.kill()
+	_look_turn = null
+
+
+func is_running() -> bool:
+	if not _is_supported() or not _wants_to_run():
+		return false
+	var motion := get_real_velocity()
+	return Vector2(motion.x, motion.z).length() > move_speed * 0.5
+
+
+func _wants_to_run() -> bool:
+	return input_enabled and Input.is_action_pressed(&"run") \
+		and Input.get_axis(ACTION_MOVE_FORWARD, ACTION_MOVE_BACKWARD) <= 0.0
+
+
+func reset_pose(spawn: Transform3D) -> void:
+	_seated = false
+	_seat_furniture = null
+	_seat_swivel = null
+	_sleeping = false
+	if _lie_tween != null and _lie_tween.is_valid():
+		_lie_tween.kill()
+	_lie_tween = null
+	_release_look_turn()
+	_body_shape.disabled = false
+	global_transform = spawn
+	reset_physics_interpolation()
+	velocity = Vector3.ZERO
+	_step_supported = false
+	_head.position.y = _head_height
+	_head.rotation.x = 0.0
+	_clear_focus()
+
+
+## Places the body on a seat pose made by the world (floor point plus facing)
+## and lowers the eye to [param eye_height]. Movement is frozen until
+## [method stand_up]; mouse look keeps working.
+func sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, furniture: Node3D = null) -> void:
+	if _seated:
+		return
+	_stand_pose = global_transform
+	_seated = true
+	_reach_before_sit = interaction_distance
+	interaction_distance = maxf(interaction_distance, SEATED_INTERACTION_DISTANCE)
+	_seat_swivel = swivel
+	_seat_furniture = furniture
+	_seated_eye = clampf(eye_height, 0.8, 1.6)
+	velocity = Vector3.ZERO
+	var yaw := seat_pose.basis.get_euler().y
+	if is_instance_valid(_seat_swivel):
+		yaw += _seat_swivel.rotation.y
+	global_transform = Transform3D(Basis(Vector3.UP, yaw), seat_pose.origin)
+	_head.rotation.x = 0.0
+	_clear_focus()
+
+
+func stand_up() -> void:
+	if _sleeping:
+		wake_up()
+		return
+	if not _seated:
+		return
+	_seated = false
+	interaction_distance = _reach_before_sit
+	_seat_swivel = null
+	_seat_furniture = null
+	_body_shape.disabled = false
+	global_transform = _stand_pose
+	velocity = Vector3.ZERO
+	_head.position.y = _head_height
+	_head.rotation.x = 0.0
+	_clear_focus()
+
+
+func is_seated() -> bool:
+	return _seated
+
+
+func is_sitting_on(furniture: Node3D) -> bool:
+	return _seated and not _sleeping and _seat_furniture == furniture
+
+
+func get_seated_furniture() -> Node3D:
+	return _seat_furniture if _seated and not _sleeping else null
+
+
+## Lays the body on the bed pose and lowers the eye to [param eye_height].
+## Movement is frozen until [method wake_up]; mouse look stops too.
+func lie_on_bed(pose: Transform3D, eye_height := 0.16) -> void:
+	if _sleeping:
+		return
+	if not _seated:
+		_stand_pose = global_transform
+	_seated = true
+	_sleeping = true
+	velocity = Vector3.ZERO
+	_clear_focus()
+	_body_shape.disabled = true
+	if _lie_tween != null and _lie_tween.is_valid():
+		_lie_tween.kill()
+	var yaw := global_rotation.y + angle_difference(global_rotation.y, pose.basis.get_euler().y)
+	_lie_tween = create_tween().set_parallel(true)
+	_lie_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_lie_tween.tween_property(self, ^"global_position", pose.origin, 0.55)
+	_lie_tween.tween_property(self, ^"global_rotation:y", yaw, 0.55)
+	# Lying on the back: the view turns up to the ceiling instead of face-planting
+	# into the quilt, so the transition reads as getting into bed.
+	_lie_tween.tween_property(_head, ^"position:y", eye_height, 0.55)
+	_lie_tween.tween_property(_head, ^"rotation:x", deg_to_rad(75), 0.55).set_ease(Tween.EASE_OUT)
+
+
+func wake_up() -> void:
+	if not _sleeping and not _seated:
+		return
+	if _lie_tween != null and _lie_tween.is_valid():
+		_lie_tween.kill()
+	_lie_tween = null
+	_sleeping = false
+	_seated = false
+	_seat_swivel = null
+	_seat_furniture = null
+	_body_shape.disabled = false
+	global_transform = _stand_pose
+	velocity = Vector3.ZERO
+	_head.position.y = _head_height
+	_head.rotation.x = 0.0
+	_clear_focus()
+
+
+func is_lying() -> bool:
+	return _sleeping and _seated
+
+
+## Current head pitch in radians; negative looks down.
+func get_head_pitch() -> float:
+	return _head.rotation.x
+
+
+## Legacy sleep toggle. Waking from a lie delegates to [method wake_up].
+func set_sleeping(active: bool) -> void:
+	if not active:
+		if _sleeping:
+			wake_up()
+		return
+	if _sleeping:
+		return
+	_stand_pose = global_transform
+	_sleeping = true
+	velocity = Vector3.ZERO
+	_clear_focus()
+
+
+func is_sleeping() -> bool:
+	return _sleeping
+
+
 func set_field_of_view(degrees: float) -> void:
-	($Head/Camera3D as Camera3D).fov = degrees
+	_base_fov = clampf(degrees, 1.0, 179.0)
+	# Options changes happen while the world is paused, so the new base applies
+	# at once; a change mid-run keeps the smooth multiplier approach.
+	if not _run_fov_active and is_instance_valid(_camera):
+		_camera.fov = _target_field_of_view()
+		_fov_initialized = true
+
+
+## Configured FOV without the run multiplier (options value).
+func get_configured_field_of_view() -> float:
+	return _base_fov
+
+
+## Effective camera FOV; after the lerp settles while running it equals
+## `RUN_FOV_MULTIPLIER * get_configured_field_of_view()`.
+func get_field_of_view() -> float:
+	return _camera.fov if is_instance_valid(_camera) else _base_fov
+
+
+## Session-driven run state. Kept separate from `is_running()` so the FOV and
+## the viewmodel share the exact same decision, and so tests can drive it.
+func set_run_fov_active(active: bool) -> void:
+	_run_fov_active = active
+
+
+func is_run_fov_active() -> bool:
+	return _run_fov_active
+
+
+func _target_field_of_view() -> float:
+	return _base_fov * (RUN_FOV_MULTIPLIER if _run_fov_active else 1.0)
+
+
+func _update_fov(delta: float) -> void:
+	if not is_instance_valid(_camera):
+		return
+	if not _fov_initialized:
+		_camera.fov = _target_field_of_view()
+		_fov_initialized = true
+		return
+	var target := _target_field_of_view()
+	var next := lerpf(_camera.fov, target, 1.0 - exp(-RUN_FOV_RESPONSE * maxf(delta, 0.0)))
+	if absf(next - target) <= FOV_SNAP_EPSILON:
+		next = target
+	_camera.fov = next
+
+
+func _process(delta: float) -> void:
+	_update_fov(delta)
+	if not is_lying():
+		var target_height := _seated_eye if _seated else _head_height
+		_head.position.y = lerpf(_head.position.y, target_height, 1.0 - exp(-STEP_CAMERA_RESPONSE * delta))
+	if _holding:
+		_advance_hold(delta)
+
+
+## Inverts (or restores) the vertical look direction without changing the limits.
+func set_invert_look_y(enabled: bool) -> void:
+	invert_look_y = enabled
 
 
 ## Activates the focused WorldInteractable, as pressing `interact` does.
@@ -104,8 +419,15 @@ func try_interact() -> bool:
 	return true
 
 
+func has_interaction_focus() -> bool:
+	return is_instance_valid(_focused) and _focused.can_interact()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled:
+		return
+	if _sleeping:
+		# Lying on a bed: no look and no interaction until the session wakes up.
 		return
 	if event.is_action_pressed(ACTION_PAUSE):
 		# No pause menu yet (R4); only release the cursor. Left unhandled for future consumers.
@@ -122,12 +444,33 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(ACTION_INTERACT):
-		try_interact()
+		var seconds := _focused_hold_seconds()
+		if seconds > 0.0:
+			_begin_hold(seconds)
+		else:
+			try_interact()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_released(ACTION_INTERACT) and _holding:
+		_release_hold()
 		get_viewport().set_input_as_handled()
 
 
 func _physics_process(delta: float) -> void:
-	if not is_on_floor():
+	if input_enabled and not _sleeping:
+		var look_input := Input.get_vector(
+			ACTION_LOOK_LEFT,
+			ACTION_LOOK_RIGHT,
+			ACTION_LOOK_UP,
+			ACTION_LOOK_DOWN
+		)
+		_rotate_view(look_input * key_look_speed * delta)
+	if _seated:
+		velocity = Vector3.ZERO
+		_update_focus()
+		return
+	var was_supported := _is_supported()
+	if not was_supported:
 		velocity += get_gravity() * delta
 	var move_input := Vector2.ZERO
 	if input_enabled:
@@ -137,36 +480,105 @@ func _physics_process(delta: float) -> void:
 			ACTION_MOVE_FORWARD,
 			ACTION_MOVE_BACKWARD
 		)
-		if is_on_floor() and Input.is_action_just_pressed(&"jump"):
+		if was_supported and Input.is_action_just_pressed(&"jump"):
 			velocity.y = jump_speed
-		var look_input := Input.get_vector(
-			ACTION_LOOK_LEFT,
-			ACTION_LOOK_RIGHT,
-			ACTION_LOOK_UP,
-			ACTION_LOOK_DOWN
-		)
-		_rotate_view(look_input * key_look_speed * delta)
+			jumped.emit()
 	var direction := transform.basis * Vector3(move_input.x, ZERO_AXIS_SPEED, move_input.y)
-	var speed := run_speed if input_enabled and Input.is_action_pressed(&"run") else move_speed
+	var speed := run_speed if _wants_to_run() else move_speed
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
+	var start := global_position
+	var grounded := was_supported and velocity.y <= 0.0
+	if grounded and not move_input.is_zero_approx():
+		_try_step_up(Vector3(velocity.x, 0.0, velocity.z) * delta)
+	var stepped_up := global_position.y > start.y
 	move_and_slide()
-	if not move_input.is_zero_approx() and is_on_floor():
-		var travel := get_position_delta()
+	_step_supported = false
+	if grounded and not is_on_floor():
+		_step_supported = stepped_up or _try_step_down()
+		if _step_supported:
+			velocity.y = 0.0
+	var travel := global_position - start
+	var stepped_down := _step_supported and travel.y < -STEP_CAMERA_MIN_DROP
+	if grounded and is_on_floor() and travel.y < -STEP_CAMERA_MIN_DROP:
+		var floor_normal := get_floor_normal()
+		var slope_travel := -(floor_normal.x * travel.x + floor_normal.z * travel.z) / floor_normal.y
+		stepped_down = travel.y < slope_travel - STEP_CAMERA_MIN_DROP
+	if stepped_up or stepped_down:
+		_head.position.y = clampf(_head.position.y - travel.y, _head_height - STEP_HEIGHT, _head_height + STEP_HEIGHT)
+	if not move_input.is_zero_approx() and _is_supported():
 		walked.emit(Vector2(travel.x, travel.z).length())
 	_update_focus()
+
+
+func _is_supported() -> bool:
+	return is_on_floor() or _step_supported
+
+
+func _try_step_down() -> bool:
+	var query := PhysicsRayQueryParameters3D.create(
+		global_position + Vector3.UP * safe_margin,
+		global_position - Vector3.UP * STEP_HEIGHT,
+		collision_mask,
+		[get_rid()])
+	var surface := get_world_3d().direct_space_state.intersect_ray(query)
+	if surface.is_empty() or Vector3(surface.normal).dot(Vector3.UP) < cos(floor_max_angle):
+		return false
+	# The foot ray finds the next tread. The full body sweep stops at the edge
+	# while the rounded capsule still overlaps the previous tread.
+	var contact := move_and_collide(Vector3.DOWN * STEP_HEIGHT)
+	return contact != null and contact.get_normal().y > 0.0
+
+
+func _try_step_up(motion: Vector3) -> void:
+	var contact := KinematicCollision3D.new()
+	if not test_move(global_transform, motion, contact, safe_margin):
+		return
+	var floor_dot := cos(floor_max_angle)
+	var normal := contact.get_normal()
+	if normal.dot(Vector3.UP) >= floor_dot:
+		return
+	var edge := contact.get_position() - Vector3(normal.x, 0.0, normal.z).normalized() * STEP_EDGE_INSET
+	var probe := Vector3(edge.x, global_position.y + STEP_HEIGHT, edge.z)
+	var query := PhysicsRayQueryParameters3D.create(
+		probe, probe - Vector3.UP * STEP_HEIGHT, collision_mask, [get_rid()])
+	var surface := get_world_3d().direct_space_state.intersect_ray(query)
+	if surface.is_empty() or Vector3(surface.normal).dot(Vector3.UP) < floor_dot:
+		return
+	var rise := Vector3(surface.position).y - global_position.y
+	if rise <= safe_margin:
+		return
+	var lift := Vector3.UP * (rise + 2.0 * safe_margin)
+	if not test_move(global_transform, lift, null, safe_margin) \
+			and not test_move(global_transform.translated(lift), motion, null, safe_margin):
+		global_position += lift
 
 
 ## Yaw on the body, clamped pitch on the head. `amount` is in radians (x = yaw, y = pitch).
 func _rotate_view(amount: Vector2) -> void:
 	if amount.is_zero_approx():
 		return
+	if _look_turn != null and _look_turn.is_valid():
+		_release_look_turn()
 	rotate_y(-amount.x)
+	if _seated and not _sleeping and is_instance_valid(_seat_swivel):
+		_seat_swivel.rotate_y(-amount.x)
 	var limit := deg_to_rad(max_pitch_degrees)
-	_head.rotation.x = clampf(_head.rotation.x - amount.y, -limit, limit)
+	var pitch := amount.y if invert_look_y else -amount.y
+	_head.rotation.x = clampf(_head.rotation.x + pitch, -limit, limit)
+	looked.emit(amount)
+
+
+## Interactable currently under the reticle, or null. Read-only for prompts and
+## the mission chain; it does not change focus.
+func get_focused_interactable() -> WorldInteractable:
+	return _focused if is_instance_valid(_focused) else null
 
 
 func _update_focus() -> void:
+	if _sleeping:
+		_clear_focus()
+		return
 	var target: WorldInteractable = null
 	if input_enabled:
 		_interaction_ray.force_raycast_update()
@@ -175,16 +587,99 @@ func _update_focus() -> void:
 			if candidate != null and candidate.can_interact():
 				target = candidate
 	if _has_focus and is_instance_valid(_focused) and target == _focused:
+		# The target can change its prompt while it stays focused (e.g. a door that was
+		# just bought), so a changed prompt is announced again without a refocus.
+		var current := _focus_prompt(target)
+		if current != _focused_prompt or target.prompt_price != _focused_price:
+			_focused_prompt = current
+			_focused_price = target.prompt_price
+			interactable_focused.emit(_focused_id, target.interaction_kind, current)
 		return
 	_clear_focus()
 	if target != null:
 		_focused = target
 		_focused_id = target.interactable_id
 		_has_focus = true
-		interactable_focused.emit(_focused_id, target.interaction_kind, target.get_prompt_text())
+		_focused_prompt = _focus_prompt(target)
+		_focused_price = target.prompt_price
+		interactable_focused.emit(_focused_id, target.interaction_kind, _focused_prompt)
+
+
+func _focus_prompt(target: WorldInteractable) -> String:
+	if _seated and target.interactable_id == &"sit":
+		return "Levantarse"
+	return target.get_prompt_text()
+
+
+## Price of the focused interactable's prompt (0 when none or nothing is focused).
+func get_focused_prompt_price() -> int:
+	return _focused_price if _has_focus and is_instance_valid(_focused) else 0
+
+
+func is_holding() -> bool:
+	return _holding
+
+
+func get_hold_progress() -> float:
+	if not _holding or _hold_duration <= 0.0:
+		return 0.0
+	return clampf(_hold_elapsed / _hold_duration, 0.0, 1.0)
+
+
+func _focused_hold_seconds() -> float:
+	if not _has_focus or not is_instance_valid(_focused) or not _focused.can_interact():
+		return 0.0
+	return float(_focused.get_meta(&"hold_seconds", 0.0))
+
+
+func _begin_hold(seconds: float) -> void:
+	_holding = true
+	_hold_target = _focused
+	_hold_elapsed = 0.0
+	_hold_duration = seconds
+	hold_started.emit(_hold_target.interactable_id)
+
+
+func _release_hold() -> void:
+	var target := _hold_target
+	_cancel_hold()
+	if is_instance_valid(target) and target == _focused and target.can_interact():
+		try_interact()
+
+
+func _advance_hold(delta: float) -> void:
+	if not is_instance_valid(_hold_target) or _focused != _hold_target or not _hold_target.can_interact():
+		_cancel_hold()
+		return
+	_hold_elapsed += delta
+	var progress := get_hold_progress()
+	hold_progress.emit(_hold_target.interactable_id, progress)
+	if progress >= 1.0:
+		var id := _hold_target.interactable_id
+		var kind := _hold_target.interaction_kind
+		var target := _hold_target
+		_clear_hold()
+		hold_completed.emit(id, kind, target)
+
+
+func _cancel_hold() -> void:
+	if not _holding:
+		return
+	var id := _hold_target.interactable_id if is_instance_valid(_hold_target) else EMPTY_INTERACTABLE_ID
+	_clear_hold()
+	hold_cancelled.emit(id)
+
+
+func _clear_hold() -> void:
+	_holding = false
+	_hold_target = null
+	_hold_elapsed = 0.0
+	_hold_duration = 0.0
 
 
 func _clear_focus() -> void:
+	if _holding:
+		_cancel_hold()
 	if not _has_focus:
 		return
 	var previous_id := _focused_id

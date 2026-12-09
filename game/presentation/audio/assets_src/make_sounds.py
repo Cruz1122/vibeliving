@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Synthesizes every sound of game/presentation/audio/assets/ from code.
+"""Synthesizes the project's own sounds of game/presentation/audio/assets/ from code.
 
-Own sounds only: oscillators, filtered noise and envelopes written here, with a fixed
-seed per file. No samples, no third-party sounds, no AI generator (R5 decision of #25,
-registry of #150). The same script always writes the same bytes.
+Generated here: oscillators, filtered noise and envelopes written in this script, with a
+fixed seed per file. The vendored CC0 sounds (door, miss, sit, step, ui_error, saw_victory
+and the ambience loops) are not generated here; see assets/LICENSES.md. No AI generator is
+used. The same script always writes the same bytes for the generated files.
 
 Standard library only (Python 3.10+):
     python game/presentation/audio/assets_src/make_sounds.py            # write all
@@ -171,17 +172,6 @@ def fade_edges(samples: list[float], fade_in: float = 0.002, fade_out: float = 0
     return out
 
 
-def make_loop(samples: list[float], overlap: float) -> list[float]:
-    """Seamless loop: the tail past the loop length is cross-faded into the head."""
-    ov = n_samples(overlap)
-    body = len(samples) - ov
-    out = samples[:body]
-    for i in range(ov):
-        w = i / ov
-        out[i] = samples[i] * w + samples[body + i] * (1.0 - w)
-    return out
-
-
 def midi(note: float) -> float:
     return 440.0 * 2.0 ** ((note - 69) / 12.0)
 
@@ -232,22 +222,6 @@ def sfx_hit() -> list[float]:
     out = buffer(0.45)
     for k, note in enumerate((84, 88, 91)):  # C6 E6 G6
         mix(out, tone(0.3, midi(note), decay=0.11, harmonics=((2, 0.3), (3, 0.1))), 0.055 * k, 0.55)
-    return out
-
-
-def sfx_miss() -> list[float]:
-    """Vibecoding miss: two falling buzzy notes, darker."""
-    out = buffer(0.46)
-    mix(out, lowpass(tone(0.18, midi(63), wave="square", decay=0.2), 1800.0), 0.0, 0.5)
-    mix(out, lowpass(tone(0.28, midi(58), wave="square", freq_end=midi(56), decay=0.25), 1500.0), 0.17, 0.55)
-    return out
-
-
-def sfx_ui_error() -> list[float]:
-    """Short notice for a refused action (not enough balance, locked)."""
-    out = buffer(0.27)
-    for at in (0.0, 0.13):
-        mix(out, lowpass(tone(0.09, 160.0, wave="saw", attack=0.002, release=0.015), 1200.0), at, 0.8)
     return out
 
 
@@ -343,48 +317,12 @@ def sfx_linkedout_notification() -> list[float]:
     return out
 
 
-def sfx_scrolltok_swipe() -> list[float]:
-    """ScrollTok clip change (parody of TikTok's swipe): a very short noise swipe that
-    brightens upward and ends in a tiny snappy pop."""
-    rng = random.Random(151)
-    out = buffer(0.13)
-    swipe = bandpass(noise(0.08, rng), 900.0, 2.2, 4200.0)
-    n = len(swipe)
-    tail = n_samples(0.008)
-    swipe = [s * (i / n) ** 0.8 * min(1.0, (n - i) / tail) for i, s in enumerate(swipe)]
-    mix(out, swipe, 0.0, 1.0)
-    mix(out, tone(0.05, 1900.0, freq_end=2600.0, decay=0.008, attack=0.0005), 0.07, 0.45)
-    mix(out, envelope(highpass(noise(0.01, rng), 3500.0), 0.0003, 0.002), 0.07, 0.4)
-    return out
-
-
-def sfx_step(variant: int) -> list[float]:
-    rng = random.Random(110 + variant)
-    out = buffer(0.13)
-    cut = 420.0 + 90.0 * variant
-    mix(out, envelope(lowpass(noise(0.1, rng), cut), 0.002, 0.028 + 0.004 * variant), 0.0, 1.0)
-    mix(out, tone(0.08, 72.0 + 7.0 * variant, decay=0.025), 0.0, 0.6)
-    return out
-
-
 def sfx_use_object() -> list[float]:
     """Using a consumable or a device: a rising "bloop"."""
     rng = random.Random(120)
     out = buffer(0.24)
     mix(out, envelope(highpass(noise(0.01, rng), 2000.0), 0.0005, 0.003), 0.0, 0.4)
     mix(out, tone(0.16, 260.0, freq_end=720.0, decay=0.08, harmonics=((2, 0.2),)), 0.005, 0.8)
-    return out
-
-
-def sfx_sit() -> list[float]:
-    """Sitting down at a desk or a meeting: cushion thump and a chair creak."""
-    rng = random.Random(121)
-    out = buffer(0.52)
-    mix(out, envelope(lowpass(noise(0.15, rng), 320.0), 0.004, 0.05), 0.0, 1.0)
-    mix(out, tone(0.12, 62.0, decay=0.04), 0.0, 0.7)
-    creak = tone(0.28, 185.0, wave="saw", freq_end=150.0, vibrato_hz=31.0, vibrato_depth=0.08,
-                 attack=0.03, release=0.08)
-    mix(out, bandpass(creak, 900.0, 4.0), 0.14, 0.9)
     return out
 
 
@@ -413,18 +351,6 @@ def sfx_saw_jam() -> list[float]:
     return out
 
 
-def sfx_saw_victory() -> list[float]:
-    out = buffer(1.0)
-    notes = (72, 76, 79, 84)  # C5 E5 G5 C6
-    for k, note in enumerate(notes):
-        last = k == len(notes) - 1
-        length = 0.5 if last else 0.12
-        mix(out, lowpass(tone(length, midi(note), wave="pulse25", release=0.08 if last else 0.02,
-                              vibrato_hz=6.0 if last else 0.0, vibrato_depth=0.01), 3500.0), 0.11 * k, 0.4)
-    mix(out, tone(0.8, midi(48), wave="triangle", decay=0.4), 0.0, 0.5)
-    return out
-
-
 def sfx_saw_defeat() -> list[float]:
     """A deflating "wah wah wah wahhh" (humorous, El Aserrador)."""
     out = buffer(1.25)
@@ -439,51 +365,26 @@ def sfx_saw_defeat() -> list[float]:
     return out
 
 
-def sfx_door() -> list[float]:
-    """A door opens: latch click, short hinge creak and the soft thud of the frame."""
-    rng = random.Random(140)
-    out = buffer(0.75)
-    mix(out, envelope(bandpass(noise(0.03, rng), 2200.0, 3.0), 0.0005, 0.006), 0.0, 0.9)
-    mix(out, tone(0.05, 1400.0, decay=0.01), 0.0, 0.3)
-    creak = tone(0.38, 240.0, wave="saw", freq_end=320.0, vibrato_hz=23.0, vibrato_depth=0.1,
-                 attack=0.04, release=0.1)
-    mix(out, bandpass(creak, 1100.0, 5.0), 0.06, 0.8)
-    mix(out, envelope(lowpass(noise(0.2, rng), 260.0), 0.003, 0.06), 0.46, 1.0)
-    mix(out, tone(0.15, 70.0, decay=0.05), 0.46, 0.6)
-    return out
-
-
+# Not generated here (see assets/LICENSES.md): the vendored CC0 recordings (doors, windows,
+# miss, sit, step_1..4, amb_office*) and the candidates chosen in the 2026-12-08 review,
+# rendered by make_sound_options.py and installed by install_sound_choices.py (ui_click,
+# ui_error, saw_cut, saw_jam, saw_victory, music/mus_ntronix).
 SFX = {
-    "sfx/ui_click.wav": sfx_ui_click,
     "sfx/button_press.wav": sfx_button_press,
     "sfx/hit.wav": sfx_hit,
-    "sfx/miss.wav": sfx_miss,
-    "sfx/ui_error.wav": sfx_ui_error,
     "sfx/purchase.wav": sfx_purchase,
     "sfx/notification.wav": sfx_notification,
     "sfx/message_sent.wav": sfx_message_sent,
     "sfx/message_received.wav": sfx_message_received,
     "sfx/linkedout_notification.wav": sfx_linkedout_notification,
-    "sfx/scrolltok_swipe.wav": sfx_scrolltok_swipe,
-    "sfx/step_1.wav": lambda: sfx_step(1),
-    "sfx/step_2.wav": lambda: sfx_step(2),
-    "sfx/step_3.wav": lambda: sfx_step(3),
-    "sfx/step_4.wav": lambda: sfx_step(4),
     "sfx/use_object.wav": sfx_use_object,
-    "sfx/sit.wav": sfx_sit,
-    "sfx/saw_cut.wav": sfx_saw_cut,
-    "sfx/saw_jam.wav": sfx_saw_jam,
-    "sfx/saw_victory.wav": sfx_saw_victory,
     "sfx/saw_defeat.wav": sfx_saw_defeat,
-    "sfx/door.wav": sfx_door,
 }
 
 
-# ---------------------------------------------------------------- ambience (#186)
-# Loops of a few seconds. Continuous beds are cross-faded at the seam (make_loop); short
-# events are folded (fold_loop), so a sound crossing the end continues at the start.
-
-AMB_SECONDS = 8.0
+# ---------------------------------------------------------------- loop helpers
+# Short events are folded (fold_loop), so a sound crossing the end continues at the start.
+# The ambience loops themselves are vendored CC0 audio (see assets/LICENSES.md).
 
 
 def fold_loop(samples: list[float], body_seconds: float) -> list[float]:
@@ -494,149 +395,8 @@ def fold_loop(samples: list[float], body_seconds: float) -> list[float]:
     return out
 
 
-def bed(rng: random.Random, seconds: float, low: float, high: float | None = None,
-        swell_hz: float = 0.0, swell_depth: float = 0.0) -> list[float]:
-    """Filtered noise bed, seamless over `seconds`, with an optional slow swell whose
-    period divides the loop."""
-    raw = noise(seconds + 1.0, rng)
-    shaped = lowpass(raw, low)
-    if high:
-        shaped = highpass(shaped, high)
-    if swell_hz:
-        shaped = [s * (1.0 - swell_depth + swell_depth * math.sin(TAU * swell_hz * i / SR) ** 2)
-                  for i, s in enumerate(shaped)]
-    return make_loop(shaped, 1.0)
-
-
-def hum(seconds: float, freq: float, harmonics: tuple = ((2, 0.5), (3, 0.2))) -> list[float]:
-    """A mains or motor hum; the frequency is rounded so whole cycles fit the loop."""
-    cycles = round(freq * seconds)
-    f = cycles / seconds
-    n = n_samples(seconds)
-    return [math.sin(TAU * f * i / SR) + sum(a * math.sin(TAU * f * k * i / SR) for k, a in harmonics)
-            for i in range(n)]
-
-
-def amb_home() -> list[float]:
-    """Freelancer home: fridge hum, quiet room, a wall clock and a car far away."""
-    rng = random.Random(201)
-    out = buffer(AMB_SECONDS + 3.0)
-    mix(out, bed(rng, AMB_SECONDS, 300.0), 0.0, 0.25)
-    mix(out, hum(AMB_SECONDS, 50.0, ((2, 0.6), (3, 0.15))), 0.0, 0.12)
-    for k in range(int(AMB_SECONDS)):
-        mix(out, tone(0.03, 3200.0 if k % 2 else 2900.0, decay=0.004, attack=0.0005), k + 0.5, 0.15)
-    car = bandpass(noise(2.6, rng), 300.0, 0.8, 520.0)
-    car = [s * math.sin(math.pi * i / len(car)) ** 2 for i, s in enumerate(car)]
-    mix(out, car, 3.0, 0.5)
-    return fold_loop(out, AMB_SECONDS)
-
-
-def amb_street() -> list[float]:
-    """Street: traffic rumble, two cars passing, a distant horn and a few birds."""
-    rng = random.Random(202)
-    out = buffer(AMB_SECONDS + 3.0)
-    mix(out, bed(rng, AMB_SECONDS, 420.0, 40.0, swell_hz=1.0 / AMB_SECONDS, swell_depth=0.4), 0.0, 0.6)
-    for at, (f0, f1), length in ((0.6, (380.0, 900.0), 2.4), (4.4, (900.0, 420.0), 2.8)):
-        car = bandpass(noise(length, rng), f0, 0.9, f1)
-        car = [s * math.sin(math.pi * i / len(car)) ** 3 for i, s in enumerate(car)]
-        mix(out, car, at, 0.9)
-    for at in (2.9, 3.15):
-        mix(out, lowpass(tone(0.18, 415.0, wave="square", attack=0.01, release=0.04), 1400.0), at, 0.12)
-    for at in (1.7, 1.85, 6.2, 6.32, 6.45):
-        mix(out, tone(0.07, 3600.0 + rng.uniform(-300, 300), freq_end=4300.0, attack=0.005, release=0.03), at, 0.06)
-    return fold_loop(out, AMB_SECONDS)
-
-
-def amb_office() -> list[float]:
-    """Office room tone: air conditioning and lights."""
-    rng = random.Random(203)
-    out = buffer(AMB_SECONDS)
-    mix(out, bed(rng, AMB_SECONDS, 240.0, 30.0), 0.0, 0.7)
-    mix(out, hum(AMB_SECONDS, 60.0, ((2, 0.4), (4, 0.1))), 0.0, 0.08)
-    return out
-
-
-def amb_keys(seed: int) -> list[float]:
-    """Keyboard typing in bursts, as heard across the room."""
-    rng = random.Random(seed)
-    out = buffer(AMB_SECONDS + 1.0)
-    t = rng.uniform(0.0, 0.4)
-    while t < AMB_SECONDS:
-        burst = rng.randint(4, 14)
-        for _ in range(burst):
-            key = envelope(bandpass(noise(0.03, rng), rng.uniform(1800.0, 3600.0), 2.0), 0.0005, 0.006)
-            mix(out, key, t, rng.uniform(0.4, 0.9))
-            if rng.random() < 0.08:  # space bar: lower and longer
-                mix(out, envelope(bandpass(noise(0.05, rng), 900.0, 1.5), 0.001, 0.012), t + 0.03, 0.6)
-            t += rng.uniform(0.07, 0.16)
-        t += rng.uniform(0.3, 1.1)
-    return fold_loop(out, AMB_SECONDS)
-
-
-def amb_fan() -> list[float]:
-    """Computers: fan noise and a faint electronic whine."""
-    rng = random.Random(205)
-    out = buffer(AMB_SECONDS)
-    whoosh = make_loop(bandpass(noise(AMB_SECONDS + 1.0, rng), 520.0, 0.7), 1.0)
-    mix(out, whoosh, 0.0, 1.0)
-    mix(out, hum(AMB_SECONDS, 1150.0, ()), 0.0, 0.015)
-    mix(out, hum(AMB_SECONDS, 120.0, ((2, 0.3),)), 0.0, 0.05)
-    return out
-
-
-def amb_corporate() -> list[float]:
-    """Enterprise: a phone ringing in another room, a printer and the murmur of a big
-    floor. No tension: no low drones, no rising pitch."""
-    rng = random.Random(206)
-    out = buffer(AMB_SECONDS + 2.0)
-    murmur = bandpass(noise(AMB_SECONDS + 1.0, rng), 450.0, 1.2)
-    murmur = [s * (0.55 + 0.45 * abs(math.sin(TAU * 2.0 * i / SR + 2.0 * math.sin(TAU * 0.5 * i / SR))))
-              for i, s in enumerate(murmur)]
-    mix(out, make_loop(murmur, 1.0), 0.0, 0.5)
-    for k in range(2):
-        ring = [math.sin(TAU * 1300.0 * i / SR) * (1.0 if (i // int(SR / 40)) % 2 == 0 else 0.4)
-                for i in range(n_samples(0.6))]
-        mix(out, envelope(ring, 0.01, None, 0.05), 1.2 + 0.9 * k, 0.05)
-    for k in range(5):
-        chunk = envelope(bandpass(noise(0.18, rng), 1500.0, 1.5), 0.01, None, 0.05)
-        mix(out, chunk, 4.6 + 0.24 * k, 0.25)
-    return fold_loop(out, AMB_SECONDS)
-
-
-def amb_shop() -> list[float]:
-    """D2 / Ntronix: fridges and the beep of the scanner at the counter."""
-    rng = random.Random(207)
-    out = buffer(AMB_SECONDS + 1.0)
-    mix(out, bed(rng, AMB_SECONDS, 260.0), 0.0, 0.35)
-    mix(out, hum(AMB_SECONDS, 100.0, ((2, 0.5), (3, 0.3))), 0.0, 0.1)
-    for at in (1.4, 2.3, 5.9):
-        mix(out, tone(0.09, 2750.0, attack=0.002, release=0.01), at, 0.12)
-    return fold_loop(out, AMB_SECONDS)
-
-
-def amb_ending() -> list[float]:
-    """The ending: the same counter at night, empty. A buzzing sign and one slow beep."""
-    rng = random.Random(208)
-    out = buffer(AMB_SECONDS + 1.0)
-    mix(out, bed(rng, AMB_SECONDS, 180.0, None, swell_hz=1.0 / AMB_SECONDS, swell_depth=0.5), 0.0, 0.4)
-    neon = hum(AMB_SECONDS, 120.0, ((2, 0.7), (3, 0.5), (5, 0.3), (7, 0.2)))
-    neon = [s * (0.8 + 0.2 * math.sin(TAU * 0.25 * i / SR)) for i, s in enumerate(neon)]
-    mix(out, neon, 0.0, 0.06)
-    mix(out, tone(0.11, 2750.0, attack=0.002, release=0.02), 5.0, 0.08)
-    return fold_loop(out, AMB_SECONDS)
-
-
-AMBIENCE = {
-    "ambience/amb_home.wav": amb_home,
-    "ambience/amb_street.wav": amb_street,
-    "ambience/amb_office.wav": amb_office,
-    "ambience/amb_keys_a.wav": lambda: amb_keys(204),
-    "ambience/amb_keys_b.wav": lambda: amb_keys(214),
-    "ambience/amb_fan.wav": amb_fan,
-    "ambience/amb_corporate.wav": amb_corporate,
-    "ambience/amb_shop.wav": amb_shop,
-    "ambience/amb_ending.wav": amb_ending,
-}
+# Ambience is vendored CC0 audio (see assets/LICENSES.md); this script does not generate it.
+AMBIENCE = {}
 
 
 # ---------------------------------------------------------------- music (#186)
@@ -862,11 +622,6 @@ PLACE_MUSIC = {
                              bass_fifths=True, drums=(("rim", BACKBEAT, 0.2), ("shaker", EIGHTS, 0.1)),
                              lead=("glock", 0.35, 0.5, 0)),
     # Ntronix: shiny electronics-store synth.
-    "music/mus_ntronix.wav": dict(seed=402, bpm=124, bars=8, root=57, scale="dorian", progression=(0, 3, 6, 4),
-                                  chords=("pluck", "x.x.x.x.x.x.x.x.", 0.35), bass=("synth_bass", "x.x.x.x.x.x.x.x.", 0.45),
-                                  drums=(("kick", FOUR, 0.5), ("hat", "..x...x...x...x.", 0.15), ("clap", BACKBEAT, 0.25)),
-                                  lead=("square", 0.18, 0.5, 0)),
-    # Startup office: upbeat lo-fi.
     "music/mus_startup.wav": dict(seed=403, bpm=90, bars=4, root=64, scale="dorian", progression=(0, 3, 5, 4),
                                   chord_size=4, chords=("keys", "x-----x---------", 0.45), bass=("bass", "x.....x...x.....", 0.5),
                                   swing=0.15, lofi=True,
@@ -884,58 +639,7 @@ PLACE_MUSIC = {
                                  lead=("musicbox", 0.4, 0.4, 0), final_root=True),
 }
 
-# ---------------------------------------------------------------- voices (#187)
-# Stylized, unintelligible vocalizations: one syllable per file (a vowel-like blip, with
-# or without a consonant-like onset). The game chains them in a seeded random order, so
-# no sequence forms a word. No recorded voice, no speech synthesizer.
-
-VOWELS = {  # rough first and second formants (Hz) of open vowel colours
-    "a": (750.0, 1250.0),
-    "e": (500.0, 1800.0),
-    "i": (320.0, 2300.0),
-    "o": (500.0, 950.0),
-    "u": (350.0, 800.0),
-}
-
-VOICE_SPECS = {
-    # name: (pitch Hz, formant scale, source wave, seed)
-    "grave": (105.0, 0.9, "saw", 501),
-    "media": (175.0, 1.0, "saw", 502),
-    "aguda": (265.0, 1.15, "triangle", 503),
-    "jugador": (140.0, 1.05, "pulse25", 504),
-}
-SYLLABLES = (("a", "k"), ("e", None), ("i", "s"), ("o", "m"), ("u", "k"), ("a", "m"))
-
-
-def syllable(voice: str, index: int) -> list[float]:
-    f0, scale, wave, seed = VOICE_SPECS[voice]
-    vowel, onset = SYLLABLES[index]
-    rng = random.Random(seed * 10 + index)
-    length = 0.15 + 0.05 * rng.random()
-    contour = rng.choice((1.12, 0.9, 1.05, 0.95))
-    src = tone(length, f0 * rng.uniform(0.95, 1.05), wave=wave, freq_end=f0 * contour,
-               attack=0.012, release=0.05, vibrato_hz=7.0, vibrato_depth=0.01)
-    f1, f2 = VOWELS[vowel]
-    voiced = [a + 0.6 * b + 0.15 * c for a, b, c in zip(bandpass(src, f1 * scale, 4.0),
-                                                       bandpass(src, f2 * scale, 6.0),
-                                                       bandpass(src, 2700.0 * scale, 8.0))]
-    out = buffer(length + 0.05)
-    start = 0.0
-    if onset == "s":
-        mix(out, envelope(bandpass(noise(0.05, rng), 5200.0, 2.0), 0.01, 0.02), 0.0, 0.3)
-        start = 0.04
-    elif onset == "k":
-        mix(out, envelope(bandpass(noise(0.02, rng), 2400.0, 1.5), 0.001, 0.006), 0.0, 0.5)
-        start = 0.015
-    elif onset == "m":
-        mix(out, tone(0.05, f0, attack=0.01, release=0.01, harmonics=((2, 0.3),)), 0.0, 0.25)
-        start = 0.04
-    mix(out, voiced, start, 1.0)
-    return out
-
-
-VOICES = {f"voices/{voice}_{i + 1}.wav": (lambda voice=voice, i=i: syllable(voice, i))
-          for voice in VOICE_SPECS for i in range(len(SYLLABLES))}
+# The character voices were removed on 2026-12-08: the characters have no voice sounds.
 
 MUSIC_LOOPS = {name: (lambda spec=spec: music_loop(spec)) for name, spec in PLACE_MUSIC.items()}
 MUSIC_SONGS = {name: (lambda spec=spec: music_song(spec)) for name, spec in SONGS.items()}
@@ -946,7 +650,6 @@ GROUPS: dict[str, dict[str, tuple]] = {
     "ambience": {name: (fn, True, 0.7) for name, fn in AMBIENCE.items()},
     "music": {**{name: (fn, True, 0.8) for name, fn in MUSIC_LOOPS.items()},
               **{name: (fn, False, 0.8) for name, fn in MUSIC_SONGS.items()}},
-    "voices": {name: (fn, False, 0.8) for name, fn in VOICES.items()},
 }
 
 

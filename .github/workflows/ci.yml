@@ -6,12 +6,24 @@ on:
   pull_request:
     branches: [dev, main]
 
+# A newer push on the same ref replaces the run already in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
+  # actions/cache saves the Godot binary and the imported project cache.
+  actions: write
+
+env:
+  GODOT_VERSION: '4.7.2'
+  # From the official SHA512-SUMS.txt of the 4.7.2-stable release.
+  GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
 
 jobs:
   structure:
-    name: Structure validation
+    name: Structure
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -22,42 +34,59 @@ jobs:
       - name: Check module ownership and conventions
         run: python3 tools/validate_structure.py
 
-  godot_headless:
-    name: Godot headless import and launch
+  runner:
+    name: Runner regression
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      GODOT_VERSION: '4.7.2'
-      # From the official SHA512-SUMS.txt of the 4.7.2-stable release.
-      GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Cache the Godot release archive
-        id: godot-cache
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          sha512: ${{ env.GODOT_SHA512 }}
+      - name: Run headless runner regression tests
+        run: python3 -u -m unittest discover -s tests/integration -v
+
+  # Each entry is one parallel job. `name` is what GitHub shows. `args` is the
+  # slice of tools/validate_godot.py. A new test outside presentation joins
+  # "Tests outside presentation". A new presentation test joins "Presentation tests"
+  # unless it lives under hud/ or cinematics/.
+  godot:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Scene smokes
+            args: --kind scene
+          - name: Tests outside presentation
+            args: --kind test --exclude-under game/presentation
+          - name: Presentation tests
+            args: --kind test --under game/presentation --exclude-under game/presentation/hud --exclude-under game/presentation/cinematics
+          - name: HUD and cinematic tests
+            args: --kind test --under game/presentation/hud --under game/presentation/cinematics
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          sha512: ${{ env.GODOT_SHA512 }}
+      - name: Cache the imported project
         uses: actions/cache@v4
         with:
-          path: ~/godot-dl/godot.zip
-          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_SHA512 }}
-      - name: Download the exact Godot release
-        if: steps.godot-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          mkdir -p ~/godot-dl
-          curl --fail --location --retry 3 \
-            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
-            --output ~/godot-dl/godot.zip
-      - name: Verify and unpack the Godot release
-        shell: bash
-        run: |
-          # Verified on every run, including cache hits.
-          echo "${GODOT_SHA512}  ${HOME}/godot-dl/godot.zip" | sha512sum --check --strict
-          unzip -q ~/godot-dl/godot.zip -d /tmp/godot
-          chmod +x "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
-          echo "GODOT_PATH=/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
-      - name: Run headless runner regression tests (includes the real-Godot integration test)
-        run: python3 -m unittest discover -s tests/integration -v
-      - name: Validate project import, module scenes, and test scripts headlessly
-        run: python3 tools/validate_godot.py
+          path: .godot
+          # v2: earlier caches carry a stale texture UID (uid://d1412vcsmwk2j)
+          # that fails every import; the new prefix forces one clean import.
+          key: godot-import-v2-${{ env.GODOT_VERSION }}-${{ hashFiles('project.godot', '**/*.import') }}
+          restore-keys: |
+            godot-import-v2-${{ env.GODOT_VERSION }}-
+      - name: Import and run this slice
+        run: python3 -u tools/validate_godot.py ${{ matrix.args }} --jobs 0
