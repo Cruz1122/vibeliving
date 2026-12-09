@@ -15,8 +15,10 @@ const REDUCED_FADE := 0.25
 @export var fade_out_seconds: float = 0.45  # PROVISIONAL (R5: menu animation)
 ## Seconds the full bar stays before the fade-out. # PROVISIONAL (R5)
 @export var hold_seconds: float = 0.2
-## Percentage points per second the bar travels toward its target.
-@export var fill_speed: float = 300.0
+## Seconds the shown bar takes to travel 0 → 100. It stops at 99 until
+## finish_loading, and the screen leaves only once it actually reads 100.
+## # PROVISIONAL (R5: menu animation)
+@export var climb_seconds: float = 2.4
 
 var _state := State.IDLE
 var _progress := 0.0
@@ -24,6 +26,8 @@ var _shown := 0.0
 var _fade_in := 0.35
 var _hold := 0.0
 var _reduce_motion := false
+var _finish_requested := false
+var _finish_status := "Listo"
 
 @onready var _root: Control = $Root
 @onready var _status: Label = %Status
@@ -42,7 +46,9 @@ func start_loading(status: String, fade_seconds: float = -1.0) -> void:
 	_state = State.LOADING
 	_progress = 0.0
 	_shown = 0.0
-	_fade_in = fade_in_seconds if fade_seconds < 0.0 else fade_seconds
+	_finish_requested = false
+	_finish_status = "Listo"
+	_fade_in = fade_seconds if fade_seconds < 0.0 else fade_seconds
 	if _reduce_motion:
 		_fade_in = minf(_fade_in, REDUCED_FADE)
 	_status.text = status
@@ -52,7 +58,8 @@ func start_loading(status: String, fade_seconds: float = -1.0) -> void:
 	_draw_progress()
 
 
-## Moves the bar to [param progress] (0-100); it never goes back. Ignored unless loading.
+## Records [param progress] (0-100) and the phase text. The shown bar keeps
+## climbing on its own and never goes backwards. Ignored unless loading.
 func set_progress(progress: float, status: String = "") -> void:
 	if _state != State.LOADING:
 		return
@@ -62,17 +69,16 @@ func set_progress(progress: float, status: String = "") -> void:
 	_draw_progress()
 
 
-## Fills the bar, holds it and fades the screen out. No-op when not loading.
+## Lets the bar reach 100. The hold and the fade start only when the shown
+## value gets there. No-op when not loading.
 func finish_loading(status: String = "Listo") -> void:
 	if _state != State.LOADING:
 		return
-	_state = State.FINISHING
+	_finish_requested = true
+	_finish_status = status
 	_progress = 100.0
-	_hold = hold_seconds
-	_status.text = status
-	# The game below takes the mouse as soon as it is ready.
-	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_draw_progress()
+	_complete_if_full()
 
 
 func set_reduce_motion(enabled: bool) -> void:
@@ -98,10 +104,11 @@ func get_status_text() -> String:
 
 func _process(delta: float) -> void:
 	var step := minf(delta, MAX_STEP)
-	_shown = minf(_progress, _shown + fill_speed * step)
+	_advance_shown(step)
 	if _state == State.LOADING:
 		_root.modulate.a = 1.0 if _fade_in <= 0.0 else minf(1.0, _root.modulate.a + step / _fade_in)
-	elif _shown >= 100.0:
+		_complete_if_full()
+	elif _state == State.FINISHING:
 		if _hold > 0.0:
 			_hold -= step
 		else:
@@ -114,8 +121,29 @@ func _process(delta: float) -> void:
 	_draw_progress()
 
 
+## Climbs toward 100. The last point waits for finish_loading, so a phase at
+## 100 on paper cannot dismiss the screen before the load is actually done.
+func _advance_shown(step: float) -> void:
+	if _reduce_motion:
+		_shown = 100.0 if _finish_requested else minf(_progress, 99.0)
+		return
+	var cap := 100.0 if _finish_requested else 99.0
+	var rate := 100.0 / maxf(climb_seconds, 0.05)
+	_shown = minf(cap, _shown + rate * step)
+
+
+func _complete_if_full() -> void:
+	if _state != State.LOADING or not _finish_requested or _shown < 100.0:
+		return
+	_state = State.FINISHING
+	_hold = hold_seconds
+	_status.text = _finish_status
+	# The game below takes the mouse once the bar has really filled.
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
 func _draw_progress() -> void:
 	if _reduce_motion:
-		_shown = _progress
+		_advance_shown(0.0)
 	if is_node_ready():
 		_bar.value = _shown
