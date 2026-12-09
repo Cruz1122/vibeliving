@@ -7,6 +7,7 @@ const CanyonRimScene := preload("res://game/world/environment/canyon_rim.tscn")
 const RoadWorksScript := preload("res://game/world/environment/road_works.gd")
 const MeadowForestScript := preload("res://game/world/environment/meadow_forest.gd")
 const Pedestrian := preload("res://game/world/characters/mannequins/mannequin_pedestrian.gd")
+const PedestrianNetwork := preload("res://game/world/characters/mannequins/pedestrian_network.gd")
 const Attention := preload("res://game/world/characters/npc_attention.gd")
 const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const Mannequin := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
@@ -268,6 +269,22 @@ func _ready() -> void:
 	_batch_static_scene.call_deferred()
 
 
+## Capsule matching the mannequin body, so the player cannot walk through a person.
+func _person_solid() -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	body.collision_layer = 1
+	body.collision_mask = 1
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.28
+	shape.height = 1.7
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	collision.position.y = shape.height * 0.5
+	body.add_child(collision)
+	return body
+
+
 ## Rosaura and Mateo keep their dialogue on the clerks already behind the counters.
 func _talk_to_shop_clerks() -> void:
 	for clerk in find_children("ShopClerk", "Node3D", true, false):
@@ -275,17 +292,7 @@ func _talk_to_shop_clerks() -> void:
 		var vendor: Dictionary = SHOP_VENDORS[shop_id]
 		var vendor_id: StringName = vendor["vendor_id"]
 		var vendor_name: String = vendor["display_name"]
-		var body := StaticBody3D.new()
-		body.name = "Solid"
-		body.collision_layer = 1
-		body.collision_mask = 1
-		var shape := CapsuleShape3D.new()
-		shape.radius = 0.22
-		shape.height = 1.7
-		var collision := CollisionShape3D.new()
-		collision.shape = shape
-		collision.position.y = 0.9
-		body.add_child(collision)
+		var body := _person_solid()
 		var talk := Interactable.new() as WorldInteractable
 		talk.interactable_id = &"npc_talk"
 		talk.interaction_kind = &"dialogue"
@@ -299,54 +306,46 @@ func _talk_to_shop_clerks() -> void:
 
 
 func _spawn_pedestrians(ground: Array[TriangleMesh]) -> void:
+	var network := PedestrianNetwork.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1208
 	var people: Array[Dictionary] = [
 		{
 			"id": &"pedestrian_1",
 			"name": "Lucía Pardo",
-			"from": Vector2(19.5, 6.0),
-			"to": Vector2(30.0, 6.0),
+			"at": Vector2(22.0, 6.55),
 			"look": {"sex": "female", "top": 2, "bottom": 9, "hair": 4, "skin": 2},
 		},
 		{
 			"id": &"pedestrian_2",
 			"name": "Andrés Melo",
-			"from": Vector2(30.0, -6.0),
-			"to": Vector2(19.5, -6.0),
+			"at": Vector2(6.55, -22.0),
 			"look": {"sex": "male", "top": 4, "bottom": 3, "hair": 2},
 		},
 		{
 			"id": &"pedestrian_3",
 			"name": "Nora Beltrán",
-			"from": Vector2(-19.5, 6.0),
-			"to": Vector2(-30.0, 6.0),
+			"at": Vector2(-22.0, -6.55),
 			"look": {"sex": "female", "top": 1, "bottom": 1, "hair": 2, "skin": 4},
 		},
 		{
 			"id": &"pedestrian_4",
 			"name": "Camilo Restrepo",
-			"from": Vector2(-30.0, -6.0),
-			"to": Vector2(-19.5, -6.0),
+			"at": Vector2(-6.55, 22.0),
 			"look": {"sex": "male", "top": 8, "bottom": 5, "hair": 1, "skin": 3},
 		},
 	]
 	for person in people:
-		var start: Vector2 = person["from"]
-		var end: Vector2 = person["to"]
-		var start_y := _ground_height(ground, start)
-		var end_y := _ground_height(ground, end)
-		if start_y == -INF or end_y == -INF:
+		var at: Vector2 = person["at"]
+		if _ground_height(ground, at) == -INF:
 			continue
 		var pedestrian := Pedestrian.new()
 		pedestrian.name = "Pedestrian"
 		add_child(pedestrian, true)
 		var look: Dictionary = person["look"]
-		pedestrian.begin(
-			look,
-			Vector3(start.x, start_y, start.y),
-			Vector3(end.x, end_y, end.y),
-			person["id"],
-			person["name"],
-		)
+		var own := RandomNumberGenerator.new()
+		own.seed = rng.randi()
+		pedestrian.begin_network(look, network, person["id"], person["name"], own, at)
 
 
 func _is_walkable(label: String) -> bool:
@@ -2504,6 +2503,7 @@ func _showcase() -> void:
 		furniture.add_child(mannequin)
 		mannequin.position = Vector3(entry[1], 0, 2.2)
 		mannequin.build(Mannequin.normalize({"sex": entry[0]}))
+		mannequin.add_child(_person_solid())
 	_model(furniture, "robot_workflow_poster", Vector3(-1.0, 0.3, 3.5), FURNITURE[&"decoracion_cuadro"][1])
 	_model(furniture, "saltman_vs_husk_poster", Vector3(-2.0, 0.3, 3.5), FURNITURE[&"decoracion_poster_saltman"][1])
 

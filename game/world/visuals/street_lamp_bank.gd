@@ -220,7 +220,10 @@ func _collide_posts(roundabout: Node3D) -> void:
 			continue
 		var box: AABB = pole.global_transform * pole.get_aabb()
 		var height := maxf(box.size.y, POST_RADIUS * 2.0 + 0.05)
-		var radius := POST_RADIUS * (2.0 if label == "Farola central poste" else 1.0)
+		# The shaft's own thickness, and never thinner than the pavement posts.
+		var radius := maxf(POST_RADIUS, minf(box.size.x, box.size.z) * 0.5)
+		if label == "Farola central poste":
+			radius = maxf(radius, POST_RADIUS * 2.0)
 		var body := StaticBody3D.new()
 		body.name = "PoleSolid"
 		body.collision_layer = 1
