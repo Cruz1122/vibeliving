@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_04_arriendos_rentafacil"
+client_id = &"client_esteban_quintero"
+stage = &"startup"
+is_intro = false
+title = "Dashboard de arriendos relámpago de RentaFácil"
+description = "Esteban busca un dashboard inmobiliario que cruce visitas virtuales, apartamentos 'acogedores de doce metros' y renovaciones de contrato. Pide un botón de pánico suave cuando un inquilino pregunta por la humedad de la pared."
+difficulty = 2
+base_price = 4800
+deadline_days = 4
+work_units = 400
+eligibility = &"none"
+is_provisional = true

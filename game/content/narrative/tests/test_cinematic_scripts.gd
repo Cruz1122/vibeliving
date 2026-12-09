@@ -1,0 +1,222 @@
+extends SceneTree
+## Headless validation test for narrative cinematic scripts (#194).
+##
+## Run with:
+##   godot --headless --path . -s res://game/content/narrative/tests/test_cinematic_scripts.gd
+
+const INTRO_SCRIPT_PATH: String = "res://game/content/narrative/intro_script.tres"
+const ASERRADOR_SCRIPT_PATH: String = "res://game/content/narrative/aserrador_story_script.tres"
+
+const MAX_LINES_PER_SUBTITLE: int = 2
+const MAX_CHARS_PER_SUBTITLE: int = 110
+const MAX_CHARS_PER_LINE: int = 60
+const MAX_DURATION_SECONDS: int = 90
+const MAX_WORDS_FOR_READ_ALOUD: int = 220
+
+const FORBIDDEN_REAL_ENTITIES: PackedStringArray = [
+	"nvidia",
+	"google",
+	"microsoft",
+	"meta",
+	"facebook",
+	"amazon",
+	"apple",
+	"openai",
+	"anthropic",
+	"chatgpt",
+	"claude",
+	"copilot",
+	"cursor",
+	"globant",
+	"rappi",
+	"bancolombia",
+	"accenture",
+	"oracle",
+	"tesla",
+	"ibm",
+	"linkedin",
+	"tiktok",
+	"spotify",
+	"slack",
+	"teams",
+	"whatsapp",
+	"alkosto",
+	"exito",
+	"éxito",
+	"d1",
+	"ara",
+]
+
+const FORBIDDEN_REGIONAL_STEREOTYPES: PackedStringArray = [
+	"paisa",
+	"costeño",
+	"rolo",
+	"cachaco",
+	"pastuso",
+	"santandereano",
+	"valluno",
+	"boyacense",
+	"llanero",
+]
+
+const EXIT_SUCCESS_CODE: int = 0
+const EXIT_FAILURE_CODE: int = 1
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	var intro: CinematicScriptData = _load_script(INTRO_SCRIPT_PATH, "intro_script")
+	var aserrador: CinematicScriptData = _load_script(ASERRADOR_SCRIPT_PATH, "aserrador_story_script")
+
+	if intro != null:
+		_validate_common(intro, "intro_script", &"S01")
+		_validate_intro_content(intro)
+
+	if aserrador != null:
+		_validate_common(aserrador, "aserrador_story_script", &"S04")
+		_validate_aserrador_content(aserrador)
+
+	if _failures == 0:
+		print("PASS test_cinematic_scripts")
+	else:
+		printerr("FAIL test_cinematic_scripts: %d failure(s)" % _failures)
+	quit(EXIT_FAILURE_CODE if _failures > 0 else EXIT_SUCCESS_CODE)
+
+
+func _load_script(path: String, label: String) -> CinematicScriptData:
+	var loaded: Resource = load(path)
+	_check(loaded != null, "%s loads cleanly from %s" % [label, path])
+	_check(loaded is CinematicScriptData, "%s is an instance of CinematicScriptData" % label)
+	return loaded as CinematicScriptData
+
+
+func _validate_common(script_data: CinematicScriptData, label: String, expected_scene: StringName) -> void:
+	_check(not String(script_data.id).strip_edges().is_empty(), "%s has non-empty id" % label)
+	_check(not script_data.title.strip_edges().is_empty(), "%s has non-empty title" % label)
+	_check(script_data.scene_code == expected_scene, "%s scene_code matches %s" % [label, expected_scene])
+	_check(not script_data.rights_note.strip_edges().is_empty(), "%s has non-empty rights_note" % label)
+	_check(script_data.is_provisional, "%s is marked provisional pending R5 sign-off" % label)
+	_check(
+		script_data.estimated_duration_seconds > 0 and script_data.estimated_duration_seconds < MAX_DURATION_SECONDS,
+		"%s estimated_duration_seconds (%d) is in (0, %d)" % [label, script_data.estimated_duration_seconds, MAX_DURATION_SECONDS]
+	)
+	_check(script_data.subtitles.size() > 0, "%s has non-empty subtitles" % label)
+
+	var total_words: int = 0
+	for index: int in range(script_data.subtitles.size()):
+		var card: String = script_data.subtitles[index]
+		var trimmed: String = card.strip_edges()
+		_check(not trimmed.is_empty(), "%s subtitle[%d] is non-empty" % [label, index])
+		_check(
+			card.length() <= MAX_CHARS_PER_SUBTITLE,
+			"%s subtitle[%d] length (%d) <= %d" % [label, index, card.length(), MAX_CHARS_PER_SUBTITLE]
+		)
+		var lines: PackedStringArray = card.split("\n")
+		_check(
+			lines.size() <= MAX_LINES_PER_SUBTITLE,
+			"%s subtitle[%d] has at most %d lines (got %d)" % [label, index, MAX_LINES_PER_SUBTITLE, lines.size()]
+		)
+		for line_index: int in range(lines.size()):
+			var line: String = lines[line_index]
+			_check(not line.strip_edges().is_empty(), "%s subtitle[%d] line[%d] is non-empty" % [label, index, line_index])
+			_check(
+				line.length() <= MAX_CHARS_PER_LINE,
+				"%s subtitle[%d] line[%d] length (%d) <= %d" % [label, index, line_index, line.length(), MAX_CHARS_PER_LINE]
+			)
+		total_words += _count_words(card)
+
+	_check(
+		total_words > 0 and total_words <= MAX_WORDS_FOR_READ_ALOUD,
+		"%s total word count (%d) fits under 90s read-aloud budget (<= %d)" % [label, total_words, MAX_WORDS_FOR_READ_ALOUD]
+	)
+
+	var full_text_lower: String = _join_subtitles_lower(script_data.subtitles)
+	for entity: String in FORBIDDEN_REAL_ENTITIES:
+		_check(
+			not _contains_word(full_text_lower, entity),
+			"%s subtitles do not mention real company/brand '%s'" % [label, entity]
+		)
+	for stereotype: String in FORBIDDEN_REGIONAL_STEREOTYPES:
+		_check(
+			not _contains_word(full_text_lower, stereotype),
+			"%s subtitles do not contain regional stereotype term '%s'" % [label, stereotype]
+		)
+
+
+func _validate_intro_content(intro: CinematicScriptData) -> void:
+	var text: String = _join_subtitles_lower(intro.subtitles)
+	_check(
+		text.contains("recién graduado de ingeniería de sistemas"),
+		"intro mentions recent Systems Engineering graduate (NAR-015)"
+	)
+	_check(text.contains("veinteañero"), "intro mentions protagonist is in their twenties (NAR-015)")
+	_check(text.contains("experiencia laboral"), "intro mentions prior work experience (NAR-015)")
+	_check(text.contains("explotación laboral"), "intro explains labor exploitation (NAR-004)")
+	_check(text.contains("renuncio"), "intro shows protagonist resignation (NAR-004)")
+	_check(text.contains("exjefe"), "intro includes the former boss archetype (NAR-016)")
+	_check(
+		_contains_word(text, "ia") and text.contains("tecnología"),
+		"intro explains dependence on AI tools and technology (NAR-004)"
+	)
+
+
+func _validate_aserrador_content(aserrador: CinematicScriptData) -> void:
+	var text: String = _join_subtitles_lower(aserrador.subtitles)
+	var rights_lower: String = aserrador.rights_note.to_lower()
+
+	_check(
+		text.contains("sierra") and text.contains("oficio"),
+		"aserrador retells claiming to know the sawyer trade (NAR-007)"
+	)
+	_check(
+		text.contains("dio el puesto") or text.contains("oportunidad"),
+		"aserrador retells receiving the opportunity (NAR-007)"
+	)
+	_check(
+		text.contains("aprendiendo") and text.contains("sobre la marcha"),
+		"aserrador retells learning the trade on the fly (NAR-007)"
+	)
+	_check(
+		not text.contains("jesús del corral") and not text.contains("simón pérez"),
+		"aserrador subtitles do not include real author or source character names"
+	)
+	_check(
+		not text.contains("que pase el aserrador"),
+		"aserrador subtitles do not quote the original title/text verbatim (NAR-007)"
+	)
+	_check(
+		rights_lower.contains("jesús del corral"),
+		"aserrador rights_note attributes Jesús del Corral (REL-007 / OQ-49)"
+	)
+	_check(
+		rights_lower.contains("sin verificar") and rights_lower.contains("#150"),
+		"aserrador rights_note records open/unverified rights status per #150"
+	)
+
+
+func _join_subtitles_lower(subtitles: PackedStringArray) -> String:
+	return "\n".join(subtitles).to_lower()
+
+
+func _extract_words(text: String) -> PackedStringArray:
+	var regex := RegEx.new()
+	regex.compile("[\\p{L}\\p{N}]+")
+	var words := PackedStringArray()
+	for match_result: RegExMatch in regex.search_all(text):
+		words.append(match_result.get_string())
+	return words
+
+
+func _count_words(text: String) -> int:
+	return _extract_words(text).size()
+
+
+func _contains_word(haystack: String, needle: String) -> bool:
+	return _extract_words(haystack).has(needle)
+
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("FAIL: ", label)

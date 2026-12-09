@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_01_rutas_nuberapida"
+client_id = &"client_valeria_montoya"
+stage = &"startup"
+is_intro = false
+title = "Dashboard de rutas exprés para NubeRápida Logística"
+description = "Valeria necesita un dashboard en tiempo real para seguir paquetes que 'ya van llegando' desde hace tres horas. Pide un mapa brillante y un indicador optimista que convierta los trancones en 'ventanas de entrega flexibles'."
+difficulty = 1
+base_price = 2400
+deadline_days = 3
+work_units = 200
+eligibility = &"none"
+is_provisional = true

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ClientProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="1_client"]
+
+[resource]
+script = ExtResource("1_client")
+id = &"client_gladys_bermudez"
+display_name = "Gladys Bermúdez"
+role_title = "Gerente General"
+company_name = "Bodega El Remate Feliz"
+stage_min = &"freelancer"
+initial_esteem = 50
+speech_style = "Cercana y directa; habla con mucho cariño mientras agrega diez requisitos contradictorios al final de cada mensaje por Chateo."
+availability_note = "Atiende en horario de bodega y responde Chateo apenas cierra caja; suele pasar caminando cerca de D2."
+conditions_note = "Pide ajustes de último minuto porque 'es solo un botoncito más', pero paga cumplido si el dashboard se entiende sin lupa."
+contract_ids = Array[StringName]([&"freelancer_01_pedidos_contradictorios", &"freelancer_05_inventario_minimalista", &"freelancer_09_fiados_omnicanal"])
+base_model_id = &"npc_base_feminine_01"
+outfit_id = &"outfit_cardigan_apron"
+color_palette_id = &"palette_warm_terracotta"
+hair_id = &"hair_low_bun"
+is_provisional = true

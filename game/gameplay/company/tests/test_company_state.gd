@@ -1,0 +1,496 @@
+extends SceneTree
+## Headless unit test for stations, tool subscriptions and staff (#118, #119),
+## and the Startup path of #112 with the real economy, stages and contracts.
+##
+## Run with:
+##   godot --headless --path . -s res://game/gameplay/company/tests/test_company_state.gd
+
+const EconomyStateScript: GDScript = preload("res://game/gameplay/economy/economy_state.gd")
+const ProgressionScript: GDScript = preload("res://game/gameplay/progression/company_progression.gd")
+const ContractsStateScript: GDScript = preload("res://game/gameplay/contracts/contracts_state.gd")
+const CompanyStateScript: GDScript = preload("res://game/gameplay/company/company_state.gd")
+
+const OFFICE: StringName = &"startup_office"
+const HALL: StringName = &"startup_hall"
+const HOME: StringName = &"apartment"
+const PROJECT: StringName = &"project_landing"
+
+const EXIT_SUCCESS_CODE: int = 0
+const EXIT_FAILURE_CODE: int = 1
+
+var _failures: int = 0
+var _economy: EconomyState = null
+var _progression: CompanyProgression = null
+var _contracts: ContractsState = null
+var _resigned: Array[StringName] = []
+## What the injected distraction roll answers.
+var _distracted: bool = false
+
+
+func _initialize() -> void:
+	_test_player_station_renews_on_day_six()
+	_test_fifteen_level_four_stations_cost_fifteen_thousand()
+	_test_short_balance_keeps_what_it_can_pay()
+	_test_no_money_leaves_contingency()
+	_test_tool_change_charges_full_price_and_restarts()
+	_test_tool_levels_follow_the_stage()
+	_test_hiring_needs_startup_and_a_free_station()
+	_test_three_stations_hire_three()
+	_test_employee_works_inside_the_workday()
+	_test_no_work_without_project_tool_or_shift()
+	_test_distraction_and_startle()
+	_test_payroll_once_and_before_renewals()
+	_test_resignation_keeps_work_and_frees_station()
+	_test_fire_frees_station_and_stops_salary()
+	_test_assignment_needs_an_active_project()
+	_test_startup_employee_completes_a_project_alone()
+	_test_save_round_trip()
+	_test_save_rejects_invalid_data()
+
+	if _failures == 0:
+		print("PASS test_company_state")
+	else:
+		printerr("FAIL test_company_state: %d failure(s)" % _failures)
+	quit(EXIT_FAILURE_CODE if _failures > 0 else EXIT_SUCCESS_CODE)
+
+
+## A company at [param stage] whose balance is [param balance] once the stage
+## fees are paid.
+func _new_company(balance: int, stage: StringName = &"startup") -> CompanyState:
+	var fees: int = 0
+	for paid in [&"startup", &"enterprise"]:
+		if CompanyProgression.STAGES.find(paid) <= CompanyProgression.STAGES.find(stage):
+			fees += CompanyProgression.STAGE_FEES[paid]
+	_economy = EconomyStateScript.new(balance + fees)
+	_progression = ProgressionScript.new(_economy)
+	for next in [&"startup", &"enterprise"]:
+		if fees > 0 and _progression.get_stage() != stage:
+			_progression.try_promote(next, 1)
+	_contracts = ContractsStateScript.new()
+	_resigned.clear()
+	_distracted = false
+	var company: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	company.employee_resigned.connect(func(employee_id: StringName) -> void: _resigned.append(employee_id))
+	return company
+
+
+func _roll(_chance: float) -> bool:
+	return _distracted
+
+
+func _active_project(work: float = 1000.0) -> StringName:
+	_contracts.add_offer({
+		"id": PROJECT, "client_id": &"client_a", "work_required": work,
+		"agreed_price": 2400, "deadline_days": 6,
+	})
+	_contracts.accept(PROJECT, 1)
+	return PROJECT
+
+
+## A company with one tooled staff station in OFFICE and one hire on it.
+func _staffed_company(tier: int = 1) -> CompanyState:
+	var company: CompanyState = _new_company(100000)
+	company.add_station(&"desk_1", OFFICE)
+	company.change_tool(&"desk_1", tier)
+	var employee: StringName = company.hire(_candidate(company, &"junior"))
+	_check(employee == &"employee_1", "setup: the junior is hired")
+	return company
+
+
+func _candidate(company: CompanyState, level: StringName) -> StringName:
+	for candidate in company.get_candidates():
+		if candidate["level"] == level:
+			return candidate["id"]
+	return &""
+
+
+func _employee(company: CompanyState, employee_id: StringName = &"employee_1") -> Dictionary:
+	for employee in company.get_employees():
+		if employee["id"] == employee_id:
+			return employee
+	return {}
+
+
+func _station(company: CompanyState, station_id: StringName) -> Dictionary:
+	for station in company.get_stations():
+		if station["id"] == station_id:
+			return station
+	return {}
+
+
+func _hours(company: CompanyState, hours: Array) -> void:
+	for hour in hours:
+		company.advance_hour(hour)
+
+
+func _round_trip(data: Dictionary) -> Dictionary:
+	return bytes_to_var(var_to_bytes(data))
+
+
+func _test_player_station_renews_on_day_six() -> void:
+	var company: CompanyState = _new_company(1000, &"freelancer")
+	_check(company.add_player_station(&"laptop", HOME), "the initial station is placed")
+	_check(company.get_tool_tier(&"laptop") == 1, "the initial station starts at level I")
+
+	for day in range(2, 6):
+		company.advance_day(day)
+	_check(_economy.get_balance() == 1000, "days 2 to 5 charge no renewal: the -80 paid them")
+	company.advance_day(6)
+	_check(_economy.get_balance() == 920, "day 6 charges the first renewal of 80")
+	for day in range(7, 11):
+		company.advance_day(day)
+	_check(_economy.get_balance() == 920, "days 7 to 10 charge nothing")
+	company.advance_day(11)
+	_check(_economy.get_balance() == 840, "day 11 charges the next renewal")
+
+
+func _test_fifteen_level_four_stations_cost_fifteen_thousand() -> void:
+	var company: CompanyState = _new_company(15000 + 15000, &"enterprise")
+	for i in 15:
+		var id: StringName = StringName("desk_%d" % i)
+		company.add_station(id, OFFICE)
+		_check(company.change_tool(id, 4), "station %d buys level IV" % i)
+	_check(_economy.get_balance() == 15000, "15 level IV tools cost 15,000 up front")
+
+	for day in range(2, 6):
+		company.advance_day(day)
+	_check(_economy.get_balance() == 15000, "no renewal before day 6")
+	company.advance_day(6)
+	_check(_economy.get_balance() == 0, "15 stations at level IV renew for 15,000")
+	for station in company.get_stations():
+		_check(station["tier"] == 4, "station %s keeps level IV" % station["id"])
+
+
+func _test_short_balance_keeps_what_it_can_pay() -> void:
+	var company: CompanyState = _new_company(0)
+	var stations: Dictionary = {}
+	for i in 5:
+		stations[StringName("desk_%d" % i)] = {"room": OFFICE, "tier": 4, "renewal_day": 6, "player": false}
+	var save: Dictionary = {
+		"day": 5, "stations": stations, "employees": {}, "hired_today": [],
+		"next_employee": 1, "tool_purchases": 5, "negative_days": 0,
+	}
+	_check(company.from_save(save), "a hand-built save with 5 level IV stations loads")
+	_economy.credit(2240, &"test_income")
+
+	company.advance_day(6)
+	var tiers: Array = company.get_stations().map(func(station: Dictionary) -> int: return station["tier"])
+	_check(tiers == [4, 4, 1, 1, 1], "2 stations keep level IV and 3 drop to level I, got %s" % [tiers])
+	_check(_economy.get_balance() == 0, "the 2,240 lucas are spent exactly")
+
+
+func _test_no_money_leaves_contingency() -> void:
+	var company: CompanyState = _new_company(0, &"freelancer")
+	company.add_player_station(&"laptop", HOME)
+
+	company.advance_day(2)
+	company.advance_day(6)
+	_check(company.get_tool_tier(&"laptop") == 0, "with 0 lucas the station drops to contingency")
+	_check(_economy.get_balance() == 0, "an unpaid renewal charges nothing")
+	company.advance_day(7)
+	company.advance_day(11)
+	_check(_economy.get_balance() == 0, "a contingency station is not renewed again")
+	_check(company.change_tool(&"laptop", 1) == false, "a tool cannot be bought without money")
+	_economy.credit(80, &"test_income")
+	_check(company.change_tool(&"laptop", 1), "the player can buy level I again later")
+
+
+func _test_tool_change_charges_full_price_and_restarts() -> void:
+	var company: CompanyState = _new_company(1000)
+	company.add_player_station(&"laptop", HOME)
+	company.advance_day(2)
+	company.advance_day(3)
+
+	_check(company.change_tool(&"laptop", 3), "level III is bought on day 3")
+	_check(_economy.get_balance() == 700, "the change charges the full price of 300")
+	_check(not company.change_tool(&"laptop", 3), "the current level cannot be bought again")
+	for day in range(4, 8):
+		company.advance_day(day)
+	_check(_economy.get_balance() == 700, "the old day-6 renewal no longer applies")
+	company.advance_day(8)
+	_check(_economy.get_balance() == 400, "the restarted 5 days renew level III on day 8")
+	_check(company.get_tool_tier(&"laptop") == 3, "level III is kept")
+
+	_economy.credit(1000, &"test_income")
+	_check(company.change_tool(&"laptop", 2), "level II on day 8")
+	_check(company.change_tool(&"laptop", 3), "back to level III on day 8")
+	_check(company.change_tool(&"laptop", 2), "level II again on day 8")
+	_check(_economy.get_balance() == 1400 - 150 - 300 - 150, "each change is charged under its own id")
+
+
+func _test_tool_levels_follow_the_stage() -> void:
+	var company: CompanyState = _new_company(100000, &"freelancer")
+	company.add_player_station(&"laptop", HOME)
+
+	_check(not company.change_tool(&"laptop", 3), "level III is locked in Freelancer")
+	_check(not company.change_tool(&"laptop", 0), "contingency cannot be bought")
+	_check(not company.change_tool(&"laptop", 5), "there is no level V")
+	_check(not company.change_tool(&"missing", 2), "an unknown station is rejected")
+	_check(_economy.get_balance() == 100000, "rejected changes charge nothing")
+	_check(company.change_tool(&"laptop", 2), "level II is open in Freelancer")
+
+	var startup: CompanyState = _new_company(100000)
+	startup.add_station(&"desk_1", OFFICE)
+	_check(not startup.change_tool(&"desk_1", 4), "level IV is locked in Startup")
+	_check(startup.change_tool(&"desk_1", 3), "level III is open in Startup")
+
+
+func _test_hiring_needs_startup_and_a_free_station() -> void:
+	var freelancer: CompanyState = _new_company(1000, &"freelancer")
+	freelancer.add_player_station(&"laptop", HOME)
+	_check(freelancer.get_candidates().is_empty(), "Freelancer has no candidates")
+
+	var company: CompanyState = _new_company(1000)
+	company.add_player_station(&"laptop", HOME)
+	var candidates: Array[Dictionary] = company.get_candidates()
+	_check(candidates.size() == 3, "Startup shows 3 candidates a day")
+	for candidate in candidates:
+		_check(candidate["level"] != &"senior", "Startup offers no seniors")
+		_check(candidate["role"] == &"development", "candidates are developers")
+		_check(candidate["attributes"].has("discipline"), "attributes go to the team view")
+	_check(company.hire(candidates[0]["id"]) == &"", "the player's own station is never free")
+	_check(company.hire(&"candidate_99_nobody") == &"", "an unknown candidate is rejected")
+
+	company.add_station(&"desk_1", OFFICE)
+	_check(_station(company, &"desk_1")["free"], "a placed station without a tool is free")
+	_check(company.hire(candidates[0]["id"]) == &"employee_1", "a placed station allows a hire")
+	_check(not _station(company, &"desk_1")["free"], "the station is taken")
+	_check(_economy.get_balance() == 1000, "hiring costs nothing up front")
+	_check(company.get_candidates().size() == 2, "a hired candidate leaves today's list")
+
+
+func _test_three_stations_hire_three() -> void:
+	var company: CompanyState = _new_company(100000)
+	for i in 3:
+		company.add_station(StringName("desk_%d" % i), OFFICE)
+
+	for candidate in company.get_candidates():
+		_check(company.hire(candidate["id"]) != &"", "%s is hired" % candidate["id"])
+	_check(company.get_employees().size() == 3, "3 stations take 3 people")
+	company.advance_day(2)
+	var fourth: StringName = company.get_candidates()[0]["id"]
+	_check(company.hire(fourth) == &"", "the fourth hire is rejected")
+	company.add_station(&"desk_3", OFFICE)
+	_check(company.hire(fourth) == &"employee_4", "a new station takes the fourth")
+
+
+func _test_employee_works_inside_the_workday() -> void:
+	var company: CompanyState = _staffed_company()
+	company.assign(&"employee_1", _active_project())
+	company.set_player_room(OFFICE)
+
+	company.advance_hour(9)
+	_check(_contracts.get_work_done(PROJECT) == 0.0, "08:00 to 09:00 adds nothing")
+	_check(_employee(company)["status"] == &"working", "at 09:00 the junior is working")
+	company.advance_hour(10)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "an observed junior adds 4 x 1.1")
+	_hours(company, range(11, 19))
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 9 * 4.4), "09:00 to 18:00 adds 9 hours")
+	company.advance_hour(19)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 9.5 * 4.4), "discipline 0.75 leaves at 18:30")
+	_check(_employee(company)["status"] == &"off_shift", "after 18:30 the junior is off shift")
+	_hours(company, [20, 21, 22, 23, 0, 1, 2, 3, 4])
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 9.5 * 4.4), "from 19:01 nobody adds work")
+
+
+func _test_no_work_without_project_tool_or_shift() -> void:
+	var idle: CompanyState = _staffed_company()
+	_active_project()
+	_hours(idle, range(9, 19))
+	_check(_contracts.get_work_done(PROJECT) == 0.0, "without a project the employee adds 0")
+	_check(_employee(idle)["status"] == &"idle", "without a project the employee is idle")
+
+	var untooled: CompanyState = _new_company(1000)
+	untooled.add_station(&"desk_1", OFFICE)
+	untooled.hire(_candidate(untooled, &"junior"))
+	untooled.assign(&"employee_1", _active_project())
+	untooled.advance_hour(10)
+	_check(_contracts.get_work_done(PROJECT) == 0.0, "a station in contingency adds 0 (OQ-03)")
+	_check(_employee(untooled)["status"] == &"idle", "an employee without a tool is idle")
+
+	var early: CompanyState = _staffed_company()
+	early.assign(&"employee_1", _active_project())
+	early.advance_hour(9)
+	_check(_contracts.get_work_done(PROJECT) == 0.0, "before 09:00 the employee adds 0")
+
+
+func _test_distraction_and_startle() -> void:
+	var company: CompanyState = _staffed_company()
+	company.assign(&"employee_1", _active_project())
+	company.set_player_room(HALL)
+	_distracted = true
+	company.advance_hour(9)
+	company.advance_hour(10)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 0.4), "a distracted junior adds 4 x 0.1")
+	_check(_employee(company)["status"] == &"distracted", "the team view shows the distraction")
+
+	company.set_player_room(OFFICE)
+	_check(_employee(company)["status"] == &"working", "the player entering startles the employee")
+	company.advance_hour(11)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 0.4 + 4.4), "observed again it adds 4 x 1.1")
+
+	_distracted = false
+	company.set_player_room(HALL)
+	company.advance_hour(12)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 0.4 + 4.4 + 4.0), "unobserved and focused adds 4 x 1.0")
+
+
+func _test_payroll_once_and_before_renewals() -> void:
+	var company: CompanyState = _new_company(10000)
+	company.add_station(&"desk_1", OFFICE)
+	company.add_station(&"desk_2", OFFICE)
+	company.hire(_candidate(company, &"junior"))
+	company.hire(company.get_candidates()[0]["id"])
+	var payroll: int = 0
+	for employee in company.get_employees():
+		payroll += employee["salary"]
+
+	company.advance_day(2)
+	_check(_economy.get_balance() == 10000 - payroll, "the day change charges the payroll once")
+	company.advance_day(2)
+	company.advance_day(1)
+	_check(_economy.get_balance() == 10000 - payroll, "replaying a day charges nothing")
+	var reloaded: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	_check(reloaded.from_save(_round_trip(company.to_save())), "the save loads")
+	reloaded.advance_day(2)
+	_check(_economy.get_balance() == 10000 - payroll, "a reload on the same day charges nothing")
+
+	# 200 lucas cover the renewal of 80 alone, but not after a payroll of 150.
+	var tight: CompanyState = _new_company(4 * 150 + 200)
+	tight.add_player_station(&"laptop", HOME)
+	tight.add_station(&"desk_1", OFFICE)
+	tight.hire(_candidate(tight, &"junior"))
+	for day in range(2, 6):
+		tight.advance_day(day)
+	_check(_economy.get_balance() == 200, "four days of junior payroll leave 200")
+	tight.advance_day(6)
+	_check(tight.get_tool_tier(&"laptop") == 0, "payroll goes first and leaves the renewal unpaid")
+	_check(_economy.get_balance() == 50, "only the payroll was charged")
+
+
+func _test_resignation_keeps_work_and_frees_station() -> void:
+	var company: CompanyState = _staffed_company()
+	company.add_station(&"desk_2", OFFICE)
+	company.change_tool(&"desk_2", 1)
+	company.hire(company.get_candidates()[0]["id"])
+	company.assign(&"employee_2", _active_project())
+	company.set_player_room(OFFICE)
+	company.advance_hour(10)
+	var done: float = _contracts.get_work_done(PROJECT)
+	_check(done > 0.0, "the second hire worked on the project")
+	_economy.charge_obligation(_economy.get_balance() + 1, &"test_debt")
+
+	company.advance_day(2)
+	_check(_resigned.is_empty(), "the first negative day keeps everybody")
+	company.advance_day(3)
+	_check(_resigned == [&"employee_2"], "the second negative day: the last hire resigns")
+	_check(_contracts.get_work_done(PROJECT) == done, "the resignation keeps the work done")
+	_check(_station(company, &"desk_2")["free"], "the resignation frees the station")
+	_check(company.get_employees().size() == 1, "the first hire stays")
+
+
+func _test_fire_frees_station_and_stops_salary() -> void:
+	var company: CompanyState = _staffed_company()
+	var before: int = _economy.get_balance()
+	_check(company.fire(&"employee_1"), "the employee is fired")
+	_check(not company.fire(&"employee_1"), "firing twice is rejected")
+	_check(_station(company, &"desk_1")["free"], "the station is free again")
+	company.advance_day(2)
+	_check(_economy.get_balance() == before, "a fired employee costs no salary")
+
+
+func _test_assignment_needs_an_active_project() -> void:
+	var company: CompanyState = _staffed_company()
+	_contracts.add_offer({
+		"id": PROJECT, "client_id": &"client_a", "work_required": 10.0,
+		"agreed_price": 2400, "deadline_days": 6,
+	})
+	_check(not company.assign(&"employee_1", PROJECT), "an offer cannot be assigned")
+	_check(not company.assign(&"employee_1", &"missing"), "an unknown project cannot be assigned")
+	_check(not company.assign(&"employee_9", &""), "an unknown employee is rejected")
+	_contracts.accept(PROJECT, 1)
+	_check(company.assign(&"employee_1", PROJECT), "an active project is assigned")
+	_check(_employee(company)["project_id"] == PROJECT, "the team view shows the project")
+	_check(company.assign(&"employee_1", &""), "the employee can leave the project")
+
+
+## #112: with the Startup bought, a placed and tooled station takes a hire who
+## finishes a project during the workday without any player input.
+func _test_startup_employee_completes_a_project_alone() -> void:
+	_economy = EconomyStateScript.new(5000 + 80)
+	_progression = ProgressionScript.new(_economy)
+	_contracts = ContractsStateScript.new()
+	var company: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	_distracted = false
+	_check(_progression.try_promote(&"startup", 1), "the Startup door is bought")
+	company.add_station(&"desk_1", OFFICE)
+	_check(company.change_tool(&"desk_1", 1), "the station gets level I")
+	_check(_economy.get_balance() == 0, "the purchases leave no reserve")
+	var employee: StringName = company.hire(company.get_candidates()[0]["id"])
+	_check(company.assign(employee, _active_project(30.0)), "the hire takes the project")
+	company.set_player_room(HOME)
+
+	_hours(company, range(9, 24))
+	_check(_contracts.get_status(PROJECT) == ContractsState.STATUS_READY, "the project is ready without the player")
+	_check(_contracts.get_work_done(PROJECT) == 30.0, "the project holds exactly its work")
+
+
+func _test_save_round_trip() -> void:
+	var company: CompanyState = _staffed_company(2)
+	company.add_player_station(&"laptop", HOME)
+	company.assign(&"employee_1", _active_project())
+	company.advance_day(2)
+	var saved: Dictionary = company.to_save()
+	var restored: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	var emitted: Array[int] = [0]
+	restored.team_changed.connect(func() -> void: emitted[0] += 1)
+
+	_check(restored.from_save(_round_trip(saved)), "the binary round trip loads")
+	_check(restored.to_save() == saved, "the restored state saves the same")
+	_check(emitted[0] == 0, "a restore emits nothing")
+	_check(restored.get_employees() == company.get_employees(), "the team view reads the same")
+	var direct: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	_check(direct.from_save(saved), "the save loads without encoding")
+	saved["stations"][&"desk_1"]["tier"] = 4
+	_check(direct.get_tool_tier(&"desk_1") == 2, "a restore copies the save in")
+	_check(company.get_tool_tier(&"desk_1") == 2, "to_save copies the live state out")
+	_check(restored.from_save(CompanyStateScript.new(_economy, _progression, _contracts).to_save()),
+		"the state of a new game is a valid save")
+
+
+func _test_save_rejects_invalid_data() -> void:
+	var company: CompanyState = _staffed_company()
+	var baseline: Dictionary = company.to_save()
+	var station: Dictionary = {"room": OFFICE, "tier": 1, "renewal_day": 6, "player": false}
+	var player_station: Dictionary = {"room": HOME, "tier": 1, "renewal_day": 6, "player": true}
+	var employee: Dictionary = baseline["employees"][&"employee_1"].duplicate()
+	var invalid: Array[Dictionary] = [
+		{},
+		_save_with({"day": 0}),
+		_save_with({"stations": {&"d": {"room": OFFICE, "tier": 5, "renewal_day": 6, "player": false}}}),
+		_save_with({"stations": {"d": station}}),
+		_save_with({"stations": {&"d": {"room": &"", "tier": 1, "renewal_day": 6, "player": false}}}),
+		_save_with({"stations": {&"d": station}, "employees": {&"e": employee}}),
+		_save_with({"stations": {&"desk_1": player_station}, "employees": {&"e": employee}}),
+		_save_with({"stations": {&"desk_1": station}, "employees": {&"e": employee, &"f": employee}}),
+		_save_with({"hired_today": ["text"]}),
+	]
+	for data in invalid:
+		_check(not company.from_save(data), "rejects %s" % [data])
+	_check(company.to_save() == baseline, "rejected saves leave the state untouched")
+
+
+func _save_with(overrides: Dictionary) -> Dictionary:
+	var data: Dictionary = {
+		"day": 1, "stations": {}, "employees": {}, "hired_today": [],
+		"next_employee": 1, "tool_purchases": 0, "negative_days": 0,
+	}
+	data.merge(overrides, true)
+	return data
+
+
+func _check(condition: bool, message: String) -> void:
+	if condition:
+		return
+	_failures += 1
+	printerr("  failed: %s" % message)

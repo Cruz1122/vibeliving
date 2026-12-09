@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"startup_11_flota_nuberapida"
+client_id = &"client_valeria_montoya"
+stage = &"startup"
+is_intro = false
+title = "Dashboard maestro de flota nacional NubeRápida"
+description = "Para cerrar ronda de inversión, Valeria pide un dashboard de comando con toda la flota de NubeRápida Logística: combustible, tiempos muertos, entregas cumplidas y un modo presentación que oculte los retrasos del lunes."
+difficulty = 5
+base_price = 10440
+deadline_days = 6
+work_units = 870
+eligibility = &"none"
+is_provisional = true

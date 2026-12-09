@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="StreakConfigData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/streak_config_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+id = &"vibecoding_hit_streak"
+consecutive_hits_threshold = 5
+dopamine_bonus = 6.0
+resets_on_miss = true
+notes = "Umbral provisional (VIB-009): 5 aciertos consecutivos en vibecoding otorgan +6.0 de dopamina; cualquier fallo o levantarse de la estación reinicia la racha."
+is_provisional = true

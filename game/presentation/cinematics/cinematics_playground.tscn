@@ -1,0 +1,82 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/cinematics/scripts/cinematics_playground.gd" id="2_play"]
+[ext_resource type="PackedScene" path="res://game/presentation/cinematics/ending_sequence.tscn" id="3_seq"]
+[ext_resource type="PackedScene" path="res://game/presentation/cinematics/intro_cinematic.tscn" id="4_intro"]
+
+[node name="CinematicsPlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_play")
+
+[node name="TitleMock" type="Panel" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"ScreenBackground"
+
+[node name="Center" type="CenterContainer" parent="TitleMock"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="TitleMock/Center"]
+custom_minimum_size = Vector2(1100, 0)
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Title" type="Label" parent="TitleMock/Center/VBox"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_colors/font_color = Color(1, 0.776, 0.161, 1)
+theme_override_font_sizes/font_size = 72
+text = "VibeLiving"
+horizontal_alignment = 1
+
+[node name="Note" type="Label" parent="TitleMock/Center/VBox"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Menú de título de prueba (en el juego lo muestra R1 al recibir ending_finished)"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="PlayButton" type="Button" parent="TitleMock/Center/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(560, 72)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Reproducir la secuencia final"
+
+[node name="IntroButton" type="Button" parent="TitleMock/Center/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(560, 72)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Reproducir la introducción"
+
+[node name="StatusLabel" type="Label" parent="TitleMock/Center/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="EndingSequence" parent="." instance=ExtResource("3_seq")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="IntroCinematic" parent="." instance=ExtResource("4_intro")]
+unique_name_in_owner = true
+layout_mode = 1

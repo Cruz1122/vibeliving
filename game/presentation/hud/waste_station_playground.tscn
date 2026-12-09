@@ -1,0 +1,84 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/hud/scripts/waste_station_playground.gd" id="2_script"]
+[ext_resource type="PackedScene" path="res://game/presentation/hud/waste_station_screen.tscn" id="3_screen"]
+[ext_resource type="Script" path="res://game/presentation/hud/scripts/waste_station_stub.gd" id="4_stub"]
+
+[node name="WasteStationPlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.2, 0.145, 0.31, 1)
+
+[node name="World" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -90.0
+offset_right = 260.0
+offset_bottom = 90.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 16
+
+[node name="Caption" type="Label" parent="World"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 26
+text = "Mundo (stub): la consola está colocada."
+horizontal_alignment = 1
+
+[node name="UseConsole" type="Button" parent="World"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "E · Usar la WasteStation"
+
+[node name="UseModel" type="CheckButton" parent="World"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+button_pressed = true
+text = "Modelo de R3 (si no, primitivas)"
+
+[node name="WasteStation" parent="." instance=ExtResource("3_screen")]
+layout_mode = 1
+
+[node name="IntentLog" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 40.0
+offset_top = -110.0
+offset_right = 640.0
+offset_bottom = -24.0
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 16
+
+[node name="SessionStub" type="Node" parent="."]
+script = ExtResource("4_stub")

@@ -1,0 +1,258 @@
+extends Control
+## Playground for "El Aserrador": pick the meeting type (normal 3 x 8 s or recovery
+## 5 x 5 s, GDD 1.1.0 Tabla 15), edit the phrases and seconds per phrase (what R1
+## would get from R2) and run a meeting with placeholder lines (R5 writes the real
+## ones). Logs every signal. Who wins is not the view's call: the playground plays R2
+## with a "gana con" field and logs its verdict. It also plays R1 for the reactions:
+## on reaction_requested it asks the #173 stub and sends the subtitle back with
+## show_reaction(). Not used by sawing_minigame.tscn.
+## Behind the minigame it shows the low-poly 3D meeting (sawing_meeting_backdrop.tscn,
+## stand-in for R3's room and #173's characters): the room follows the meeting type,
+## the figure speaking follows get_active_speaker() and the reactions play on them.
+## The playground plays R1 for the models too: it loads the stand-in copies of R3's
+## models (presentation/_models) and injects them with set_model_library(); in the game
+## R1 injects R3's own from game/world.
+## While a meeting runs the form hides so the whole screen is visible; F11 toggles
+## fullscreen.
+
+const MAX_LOG_LINES := 8
+const ReactionStub = preload("res://game/presentation/sawing/scripts/sawing_reaction_stub.gd")
+## Placeholder lines, not content. # PROVISIONAL (R5: meeting lines)
+## The missing word is always a software word and the blurts are unrelated words;
+## all in neutral Spanish, no regional words (team feedback of 1/12). The recovery
+## bank keeps the GDD 1.1.0 examples (Tabla 16: «días» / «Mañana.», «IA»).
+const PROJECT_LINES: Array[Dictionary] = [
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "Queremos que todo se guarde en la", "word": "nube"},
+	{"speaker": "Accionista · Fondo Buitre", "text": "Y cada vez que cambiemos un color, hagan un", "word": "deploy"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "Todo tiene que conectarse con nuestra", "word": "API", "blurt": "¿Trampolín?"},
+	{"speaker": "Accionista · Fondo Buitre", "text": "Si algo se cae un viernes, lo arreglan con un", "word": "hotfix"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "La app tiene que verse bien en el teléfono, o sea", "word": "responsive"},
+	{"speaker": "Accionista · Fondo Buitre", "text": "Mi sobrino dice que todo eso lo hace un", "word": "chatbot"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "Los datos de los clientes se consultan con", "word": "SQL"},
+	{"speaker": "Accionista · Fondo Buitre", "text": "Antes de pagar queremos ver un", "word": "prototipo"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "Que el login también funcione con", "word": "Google"},
+	{"speaker": "Accionista · Fondo Buitre", "text": "Si hay muchos usuarios, que el sistema", "word": "escale"},
+	{"speaker": "Accionista · Inversiones Horizonte", "text": "Cada cambio debe quedar guardado en", "word": "git"},
+	{"speaker": "Accionista · Fondo Buitre", "text": "Y que la página cargue rápido con un", "word": "caché"},
+]
+const DAILY_LINES: Array[Dictionary] = [
+	{"speaker": "Empleado dormido", "text": "El botón de pagar no funciona porque hay un", "word": "bug"},
+	{"speaker": "Empleada con café", "text": "Propongo partir el monolito en", "word": "microservicios"},
+	{"speaker": "Empleado dormido", "text": "Antes de lanzar deberíamos escribir más", "word": "tests"},
+	{"speaker": "Empleada con café", "text": "Ayer se cayó el servidor por culpa del", "word": "backend"},
+	{"speaker": "Empleado dormido", "text": "Estoy esperando que me aprueben el", "word": "merge"},
+	{"speaker": "Empleada con café", "text": "Hay que revisar esa consulta, está lenta la", "word": "query"},
+	{"speaker": "Empleado dormido", "text": "No toquen producción sin pasar por", "word": "staging"},
+	{"speaker": "Empleada con café", "text": "El diseño nuevo ya está en", "word": "Figma"},
+	{"speaker": "Empleado dormido", "text": "Se me olvidó hacer el", "word": "commit"},
+	{"speaker": "Empleada con café", "text": "Esa contraseña no puede quedar en el", "word": "código"},
+]
+const RECOVERY_LINES: Array[Dictionary] = [
+	{"speaker": "Interlocutora comercial", "text": "El software estará listo dentro de cinco", "word": "días", "blurt": "Mañana."},
+	{"speaker": "Interlocutora comercial", "text": "Lo que falta ya está casi todo en el", "word": "repositorio"},
+	{"speaker": "Interlocutora comercial", "text": "El retraso fue por un problema con el", "word": "servidor"},
+	{"speaker": "Interlocutora comercial", "text": "Para recuperar el tiempo vamos a automatizar las", "word": "pruebas"},
+	{"speaker": "Interlocutora comercial", "text": "Esta semana le mostramos una", "word": "demo"},
+	{"speaker": "Interlocutora comercial", "text": "Creemos que por ahora no necesita un módulo de", "word": "IA", "blurt": "Sí, nosotros le metemos IA."},
+]
+## Meeting types of the GDD 1.1.0 (Tabla 15): [label, context, bank, phrases, seconds
+## per phrase, wins with]. The numbers are what R2 would send; the view only receives them.
+const MEETING_TYPES: Array = [
+	["Tomar proyecto · normal", &"project_meeting", PROJECT_LINES, 3, 8.0, 2],
+	["Recuperación de retraso", &"project_meeting", RECOVERY_LINES, 5, 5.0, 3],
+	["Daily · normal", &"daily", DAILY_LINES, 3, 8.0, 2],
+]
+## [node name, label, min, max, step, default]
+const FIELDS: Array = [
+	["Phrases", "Frases", 1.0, 12.0, 1.0, 3.0],
+	["SecondsPerPhrase", "Segundos por frase", 1.0, 30.0, 0.5, 8.0],
+	["WinsWith", "Gana con (R2)", 1.0, 12.0, 1.0, 2.0],
+]
+## Nodes of the form that hide while a meeting runs.
+const FORM_NODES: PackedStringArray = ["Title", "Help", "Controls", "Buttons", "FormShade"]
+## Stand-in copies of R3's models (presentation/_models/README.md): id -> folder.
+const MODELS_DIR := "res://game/presentation/_models/"
+const STAND_IN_MODELS: Dictionary = {
+	&"exec_m1": "characters", &"exec_m2": "characters", &"exec_f1": "characters", &"exec_f2": "characters",
+	&"employee_m1": "characters", &"employee_m2": "characters", &"employee_f1": "characters", &"employee_f2": "characters",
+	&"office_chair": "furniture", &"oval_conference_table": "furniture", &"computer_desk": "furniture", &"coffee_table": "furniture",
+	&"laptop": "products", &"monitor": "products",
+	&"small_plant": "decor", &"tall_plant": "decor", &"desk_lamp": "decor", &"floor_lamp": "decor",
+	&"three_story_luxury_building": "environment", &"two_story_house": "environment",
+	&"two_tier_tv_stand": "furniture", &"pouf": "furniture",
+	&"monitor_without_stand": "products", &"speedmin": "products", &"potato_chips": "products",
+	&"sawyers_poster": "decor", &"robot_workflow_poster": "decor", &"restart_engineer_poster": "decor",
+}
+
+var _log_lines: PackedStringArray = []
+var _count: int = 0
+var _reactions: Node   # stand-in for #173
+
+@onready var _game: Control = %SawingMinigame
+@onready var _backdrop: Control = %MeetingBackdrop
+@onready var _list: GridContainer = $Controls/List
+@onready var _log: Label = %ResultLog
+
+
+func _ready() -> void:
+	_backdrop.set_model_library(load_stand_in_models())
+	var kind_label := Label.new()
+	kind_label.text = "Reunión"
+	kind_label.add_theme_font_size_override(&"font_size", 20)
+	_list.add_child(kind_label)
+	var kind := OptionButton.new()
+	kind.name = "MeetingType"
+	for meeting_type in MEETING_TYPES:
+		kind.add_item(meeting_type[0])
+	_list.add_child(kind)
+	for field in FIELDS:
+		var label := Label.new()
+		label.text = field[1]
+		label.add_theme_font_size_override(&"font_size", 20)
+		_list.add_child(label)
+		var spin := SpinBox.new()
+		spin.name = field[0]
+		spin.min_value = field[2]
+		spin.max_value = field[3]
+		spin.step = field[4]
+		spin.value = field[5]
+		spin.custom_minimum_size = Vector2(150, 0)
+		_list.add_child(spin)
+	kind.item_selected.connect(_apply_preset)
+	_apply_preset(0)
+	%Start.pressed.connect(start)
+	%Cancel.pressed.connect(func() -> void: _game.cancel_meeting())
+	_game.word_resolved.connect(_on_word)
+	_game.meeting_finished.connect(_on_finished)
+	_game.meeting_cancelled.connect(_on_cancelled)
+	_reactions = ReactionStub.new()
+	_reactions.name = "ReactionStub"
+	add_child(_reactions)
+	_game.reaction_requested.connect(_on_reaction_requested)
+
+
+## Starts a meeting of the chosen type with the form values. The placeholder lines are
+## shuffled differently every meeting; the view plays the first [code]Phrases[/code].
+func start() -> void:
+	_count += 1
+	var meeting_type: Array = MEETING_TYPES[($Controls/List/MeetingType as OptionButton).selected]
+	var context: StringName = meeting_type[1]
+	var bank: Array[Dictionary] = meeting_type[2]
+	var lines: Array = pick_lines(bank, bank.size(), _count)
+	var phrases: int = int(_value("Phrases"))
+	var seconds: float = _value("SecondsPerPhrase")
+	_game.start_meeting(StringName("meeting_%d" % _count), context, lines, phrases, seconds)
+	_backdrop.set_context(context)
+	var people: PackedStringArray = _game.get_interlocutors()
+	if not people.is_empty():
+		people.remove_at(people.size() - 1)   # the player is last: it is the camera
+	_backdrop.set_interlocutors(people)
+	sync_backdrop()
+	_log_line("start_meeting(&\"meeting_%d\", &\"%s\", %d frases, %.1f s)" % [_count, context, phrases, seconds])
+	get_viewport().gui_release_focus()  # so Enter/space do not press the form buttons while typing
+	_set_form_visible(not _game.is_running())
+
+
+## What R1 does with R3's models, from the stand-in copies: id -> PackedScene.
+static func load_stand_in_models() -> Dictionary:
+	var out: Dictionary = {}
+	for id in STAND_IN_MODELS:
+		var path: String = "%s%s/%s.glb" % [MODELS_DIR, STAND_IN_MODELS[id], id]
+		var scene := load(path) as PackedScene
+		if scene != null:
+			out[id] = scene
+	return out
+
+
+## [param count] lines from [param bank] in a shuffled order that depends on [param seed].
+static func pick_lines(bank: Array[Dictionary], count: int, seed: int) -> Array:
+	var order: Array = bank.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	for i in range(order.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var tmp: Variant = order[i]
+		order[i] = order[j]
+		order[j] = tmp
+	return order.slice(0, clampi(count, 1, order.size()))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key and key.pressed and not key.echo and key.keycode == KEY_F11:
+		var full: bool = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		get_viewport().set_input_as_handled()
+
+
+func _process(_delta: float) -> void:
+	sync_backdrop()
+
+
+## What R1 does with the real characters: the figure speaking is the interlocutor
+## the minigame highlights, and reduce_motion is shared.
+func sync_backdrop() -> void:
+	_backdrop.reduce_motion = _game.reduce_motion
+	_backdrop.set_active_speaker(_game.get_active_speaker())
+
+
+## Fills the form with the GDD values of meeting type [param index] and shows its room
+## with the speakers of its bank.
+func _apply_preset(index: int) -> void:
+	var meeting_type: Array = MEETING_TYPES[index]
+	_backdrop.set_context(meeting_type[1])
+	var people := PackedStringArray()
+	for line in meeting_type[2]:
+		if not people.has(line["speaker"]):
+			people.append(line["speaker"])
+	_backdrop.set_interlocutors(people)
+	(_list.get_node("Phrases") as SpinBox).value = meeting_type[3]
+	(_list.get_node("SecondsPerPhrase") as SpinBox).value = meeting_type[4]
+	(_list.get_node("WinsWith") as SpinBox).value = meeting_type[5]
+
+
+## What R2 would decide with the result. Only for the playground log (R2 stub).
+static func verdict(hits: int, misses: int, wins_with: int) -> String:
+	if misses == 0:
+		return "victoria perfecta"
+	return "victoria" if hits >= wins_with else "derrota"
+
+
+func _set_form_visible(on: bool) -> void:
+	for node_name in FORM_NODES:
+		(get_node(node_name) as CanvasItem).visible = on
+
+
+func _value(field: String) -> float:
+	return (_list.get_node(field) as SpinBox).value
+
+
+func _on_word(meeting_id: StringName, line_index: int, hit: bool) -> void:
+	_log_line("word_resolved(&\"%s\", %d, %s)" % [meeting_id, line_index, hit])
+
+
+## What R1 will do: play the reaction on the characters (#173) and send its subtitle.
+func _on_reaction_requested(meeting_id: StringName, line_index: int, hit: bool) -> void:
+	var reaction: StringName = _reactions.pick_reaction(hit)
+	_reactions.play_reaction(reaction)
+	_backdrop.play_reaction(reaction)
+	_game.show_reaction(meeting_id, line_index, reaction, _reactions.reaction_text(reaction))
+	_log_line("reaction_requested(%d) -> play_reaction(&\"%s\") (stub #173)" % [line_index, reaction])
+
+
+func _on_finished(meeting_id: StringName, hits: int, misses: int) -> void:
+	_log_line("meeting_finished(&\"%s\", %d, %d)" % [meeting_id, hits, misses])
+	_log_line("R2 (stub, gana con %d): %s" % [int(_value("WinsWith")), verdict(hits, misses, int(_value("WinsWith")))])
+	_set_form_visible(true)
+
+
+func _on_cancelled(meeting_id: StringName, reason: StringName) -> void:
+	_log_line("meeting_cancelled(&\"%s\", &\"%s\")" % [meeting_id, reason])
+	_set_form_visible(true)
+
+
+func _log_line(text: String) -> void:
+	_log_lines.append(text)
+	if _log_lines.size() > MAX_LOG_LINES:
+		_log_lines = _log_lines.slice(_log_lines.size() - MAX_LOG_LINES)
+	_log.text = "\n".join(_log_lines)

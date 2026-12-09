@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EmployeeCharacterRecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/characters/employee_character_recipe_data.gd" id="1_employee"]
+
+[resource]
+script = ExtResource("1_employee")
+archetype_id = &"coordinador_reuniones"
+display_name = "Coordinador Obsesionado con Reuniones"
+level = &"intermediate"
+speech_style = "Protocolario y redundante; propone hacer una reunión corta para alinear la próxima reunión en Crews y mide el progreso por cantidad de minutas enviadas."
+behavior_note = "Alta habilidad social orientada a políticas y coordinación; se luce en agendas y asignaciones, pero tiende a dispersarse cuando no hay decisiones de equipo o supervisión activa."
+base_model_id = &"npc_base_feminine_02"
+outfit_id = &"outfit_blazer_clipboard"
+color_palette_id = &"palette_coord_plum"
+hair_id = &"hair_neat_bun"
+is_provisional = true

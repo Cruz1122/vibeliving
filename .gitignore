@@ -1,0 +1,29 @@
+# Godot 4.1+ caché generada; conservar fuentes y archivos .uid cuando se creen.
+.godot/
+*.translation
+
+# Blender backups (ADR-0004): .blend1, .blend2, ... and crash-recovery .blend@
+*.blend[0-9]
+*.blend[0-9][0-9]
+*.blend@
+
+# Exportaciones
+/build/
+/dist/
+/exports/
+*.log
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+__pycache__/
+*.pyc
+
+# Seguridad
+.env
+.env.*
+!.env.example
+*.pem
+*.key

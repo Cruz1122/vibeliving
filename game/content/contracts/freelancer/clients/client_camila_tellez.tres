@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ClientProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="1_client"]
+
+[resource]
+script = ExtResource("1_client")
+id = &"client_camila_tellez"
+display_name = "Camila Téllez"
+role_title = "Dueña y Operadora Única"
+company_name = "Taller Creativo Chispazo"
+stage_min = &"freelancer"
+initial_esteem = 50
+speech_style = "Relajada, irónica y sincera; admite que tampoco entiende bien la jerga tech, pero necesita mostrarle gráficas presentables a su clientela."
+availability_note = "Activa casi todo el día por Chateo y frecuente en la cafetería de la esquina; es la primera en darte un encargo cuando arrancas."
+conditions_note = "Flexible en los primeros encargos y cumplida con los pagos, aunque cuando agarra confianza empieza a pedir dashboards cada vez más ambiciosos."
+contract_ids = Array[StringName]([&"intro_dashboard_chispazo", &"freelancer_02_entregas_papeleria", &"freelancer_07_cotizaciones_barrio"])
+base_model_id = &"npc_base_feminine_02"
+outfit_id = &"outfit_hoodie_tote"
+color_palette_id = &"palette_mint_amber"
+hair_id = &"hair_short_bob"
+is_provisional = true

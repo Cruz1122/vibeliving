@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ClientProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="1_client"]
+
+[resource]
+script = ExtResource("1_client")
+id = &"client_damian_orjuela"
+display_name = "Damián Orjuela"
+role_title = "Director de Sinergia y Cultura"
+company_name = "Consultora Humo & Método"
+stage_min = &"freelancer"
+initial_esteem = 50
+speech_style = "Habla en jerga corporativa vacía ('alinear sinergias', 'visibilidad holística') y confunde una reunión de dos horas con avance real."
+availability_note = "Vive conectado a Crews en estado 'En reunión'; escribe por Chateo quince minutos antes de terminar la jornada."
+conditions_note = "Valora más que las curvas apunten hacia arriba que la veracidad del dato y castiga cualquier dashboard que se vea 'poco ejecutivo'."
+contract_ids = Array[StringName]([&"freelancer_04_productividad_sin_metas", &"freelancer_08_reuniones_crews"])
+base_model_id = &"npc_base_masculine_02"
+outfit_id = &"outfit_vest_shirt"
+color_palette_id = &"palette_corporate_slate"
+hair_id = &"hair_side_part"
+is_provisional = true

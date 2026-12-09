@@ -1,0 +1,70 @@
+extends RefCounted
+
+var _company: CompanyState
+var _phone: Control
+var _audio: Node
+
+
+func _init(company: CompanyState, phone: Control, audio: Node) -> void:
+	_company = company
+	_phone = phone
+	_audio = audio
+	_phone.hire_requested.connect(_hire)
+	_phone.fire_requested.connect(_fire)
+	_phone.assign_requested.connect(_assign)
+	_phone.tool_change_requested.connect(_change_tool)
+	_company.team_changed.connect(refresh)
+
+
+func refresh() -> void:
+	var before: Dictionary = _phone.get_team()
+	var candidates := _company.get_candidates()
+	var employees := _company.get_employees()
+	var stations := _company.get_stations()
+	for entry: Dictionary in before["candidates"]:
+		if not _has_entry(candidates, entry["id"]):
+			_phone.remove_candidate(entry["id"])
+	for entry: Dictionary in before["employees"]:
+		if not _has_entry(employees, entry["id"]):
+			_phone.remove_employee(entry["id"])
+	for entry: Dictionary in before["stations"]:
+		if not _has_entry(stations, entry["id"]):
+			_phone.remove_station(entry["id"])
+	for entry: Dictionary in candidates:
+		_phone.show_candidate(entry["id"], entry["display_name"], entry["role"], entry["level"], entry["salary"], entry["attributes"])
+	for entry: Dictionary in stations:
+		var label := "Portátil de casa" if entry["id"] == &"computer" else "Estación %s" % entry["id"]
+		_phone.show_station(entry["id"], label, int(entry["tier"]) - 1, entry["free"])
+	var working := 0
+	for entry: Dictionary in employees:
+		_phone.show_employee(entry["id"], entry["display_name"], entry["role"], entry["level"], entry["salary"], entry["station_id"], entry["project_id"], entry["status"], entry["attributes"])
+		if entry["status"] == CompanyState.STATUS_WORKING:
+			working += 1
+	_audio.set_working_employees(working)
+
+
+func _hire(id: StringName) -> void:
+	if _company.hire(id) == &"":
+		refresh()
+
+
+func _fire(id: StringName) -> void:
+	if not _company.fire(id):
+		refresh()
+
+
+func _assign(id: StringName, project: StringName) -> void:
+	if not _company.assign(id, project):
+		refresh()
+
+
+func _change_tool(station: StringName, level: int) -> void:
+	if not _company.change_tool(station, level + 1):
+		refresh()
+
+
+func _has_entry(entries: Array[Dictionary], id: StringName) -> bool:
+	for entry: Dictionary in entries:
+		if entry["id"] == id:
+			return true
+	return false

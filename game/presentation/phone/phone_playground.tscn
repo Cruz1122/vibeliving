@@ -1,0 +1,333 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_playground.gd" id="2_play"]
+[ext_resource type="PackedScene" path="res://game/presentation/phone/phone.tscn" id="3_phone"]
+[ext_resource type="PackedScene" path="res://game/presentation/_stubs/phone_state_stub.tscn" id="4_stub"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_contracts_stub.gd" id="5_contracts"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_team_stub.gd" id="6_team"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_enterprise_stub.gd" id="7_enterprise"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_messages_stub.gd" id="8_messages"]
+[ext_resource type="Script" path="res://game/presentation/phone/scripts/phone_scope_stub.gd" id="9_scope"]
+
+[node name="PhonePlayground" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_play")
+
+[node name="Background" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"ScreenBackground"
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Row" type="HBoxContainer" parent="Center"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="Phone" parent="Center/Row" instance=ExtResource("3_phone")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Controls" type="PanelContainer" parent="Center/Row"]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Margin" type="MarginContainer" parent="Center/Row/Controls"]
+layout_mode = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 28
+
+[node name="List" type="VBoxContainer" parent="Center/Row/Controls/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Center/Row/Controls/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 40
+text = "Celular · playground"
+
+[node name="Help" type="Label" parent="Center/Row/Controls/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Datos simulados con el stub del contrato #12. El stub acepta toda intención (ofertas tras 0,8 s). Esc: atrás / cerrar."
+autowrap_mode = 3
+
+[node name="NewMessage" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Crews: llega mensaje del equipo"
+
+[node name="NewChat" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Mensajes: llega mensaje de cliente"
+
+[node name="NewOffer" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Mensajes: llega oferta de contrato"
+
+[node name="DomainStop" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Dominio: parar ScrollTok y música"
+
+[node name="DomainMute" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Silenciar desde el dominio"
+
+[node name="OpenCrews" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "R1 abre Crews (open_app)"
+
+[node name="ReadAll" type="Button" parent="Center/Row/Controls/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "Simular: leer todo"
+
+[node name="ScopeTitle" type="Label" parent="Center/Row/Controls/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Alcance, entregas y reputación (#189)"
+
+[node name="ScopeGrid" type="GridContainer" parent="Center/Row/Controls/Margin/List"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="ChangeRequest" type="Button" parent="Center/Row/Controls/Margin/List/ScopeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Cambio de alcance"
+
+[node name="LateDelivery" type="Button" parent="Center/Row/Controls/Margin/List/ScopeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Entrega tarde"
+
+[node name="LowDelivery" type="Button" parent="Center/Row/Controls/Margin/List/ScopeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Entrega de baja calidad"
+
+[node name="Reputation" type="Button" parent="Center/Row/Controls/Margin/List/ScopeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Cambia la reputación"
+
+[node name="Contracts" type="PanelContainer" parent="Center/Row"]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Margin" type="MarginContainer" parent="Center/Row/Contracts"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
+
+[node name="List" type="VBoxContainer" parent="Center/Row/Contracts/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Center/Row/Contracts/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 30
+text = "Contratos (#135)"
+
+[node name="OpenContracts" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Abrir la vista de contratos"
+
+[node name="FinishWork" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Dominio: termina el trabajo"
+
+[node name="FewHours" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Dominio: queda poco plazo"
+
+[node name="MakeLate" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Dominio: vence el plazo"
+
+[node name="ClearFinished" type="Button" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Dominio: quitar terminados"
+
+[node name="TeamTitle" type="Label" parent="Center/Row/Contracts/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Equipo (#138) · Enterprise (#203)"
+
+[node name="TeamGrid" type="GridContainer" parent="Center/Row/Contracts/Margin/List"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="OpenTeam" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Abrir equipo"
+
+[node name="NextStage" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Cambiar etapa"
+
+[node name="NewCandidates" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Candidatos nuevos"
+
+[node name="NewStation" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Instalar estación"
+
+[node name="OpenMeetings" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Abrir reuniones"
+
+[node name="NewMeetings" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Reuniones del día"
+
+[node name="ApplyPolicies" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Aplicar políticas"
+
+[node name="NewRequest" type="Button" parent="Center/Row/Contracts/Margin/List/TeamGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 21
+text = "Solicitud de cliente"
+
+
+
+
+
+[node name="LogTitle" type="Label" parent="Center/Row/Contracts/Margin/List"]
+layout_mode = 2
+theme_type_variation = &"BoldLabel"
+text = "Intenciones y llamadas"
+
+[node name="IntentLog" type="Label" parent="Center/Row/Contracts/Margin/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 190)
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+clip_text = true
+max_lines_visible = 7
+
+[node name="PhoneStateStub" parent="." instance=ExtResource("4_stub")]
+answer_delay = 0.8
+
+[node name="ContractsStub" type="Node" parent="."]
+script = ExtResource("5_contracts")
+answer_delay = 0.8
+
+[node name="TeamStub" type="Node" parent="."]
+script = ExtResource("6_team")
+answer_delay = 0.8
+
+[node name="EnterpriseStub" type="Node" parent="."]
+script = ExtResource("7_enterprise")
+answer_delay = 0.8
+
+[node name="MessagesStub" type="Node" parent="."]
+script = ExtResource("8_messages")
+rng_seed = 176
+
+[node name="ScopeStub" type="Node" parent="."]
+script = ExtResource("9_scope")
+answer_delay = 0.8

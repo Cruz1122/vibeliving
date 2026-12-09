@@ -1,0 +1,142 @@
+# Menús (R4-15, #19; guardado en el título, #208; opciones y aviso al salir, #177)
+
+Pantalla de título, menú de pausa y opciones mínimas. **Solo emiten intenciones**: no cambian de escena, no pausan el árbol y no tocan el audio. Quien compone (R1, en `game/app/`) conecta las señales y decide qué hacer.
+
+| Escena pública | Qué muestra |
+|---|---|
+| `title_menu.tscn` | Cuarto low-poly **en 3D y en movimiento** detrás de la interfaz (cámara que se mece y sigue un poco al ratón, lámpara que respira, monitor que cambia de color, ventanas de la ciudad que parpadean, polvo flotando). Encima, el logo «VibeLiving» **curvo, con relieve, ola por letra y un brillo que lo recorre**, las cuatro fichas flotando con un «pop» de entrada, el botón verde con pulso y destello, y el eslogan. Fuente Fredoka (OFL). |
+| `pause_menu.tscn` | El juego de fondo se **desenfoca y tiñe de morado** (sin partículas: solo la pantalla de inicio las tiene), el panel entra con un rebote y el título «Pausa» (palabra entera, en el color del texto) ondea como el logo, con contorno fino y sin brillo. Bajo «Salir» está siempre el aviso (texto atenuado) de que el juego guarda al dormir y se pierde el día actual; al seleccionar «Salir» se aclara. Botones «Reanudar», «Opciones» y «Salir» con reacción: el seleccionado (ratón o teclado) se aclara y lleva un borde fino claro, sin crecer; al pulsar se aplasta y lo cruza un destello. Al volver de un submenú el botón queda seleccionado **sin** destello. Paleta corta y bordes de 2 px (`scripts/menu_style.gd`). Incluye `options_menu.tscn`. `process_mode = ALWAYS`. |
+| `options_menu.tscn` | Mismo tratamiento que la pausa (fondo desenfocado, entrada con rebote, título animado, botones con reacción). Volumen general, música, efectos y avisos de Crews, sensibilidad del ratón, campo de visión, escala de la interfaz, subtítulos y «Reducir movimiento» (el valor «salta» al moverlo). Sin modos de dificultad (GDD 1.1.0, p. 37). |
+| `menus_playground.tscn` | Prueba aislada: título → juego simulado → Esc para pausar; muestra cada intención emitida. El selector «Guardado» cambia el estado que recibe el título. |
+
+Abrir: `"$GODOT_PATH" --path . res://game/presentation/menus/menus_playground.tscn`
+
+## API pública
+
+### `title_menu.tscn`
+
+| Tipo | Firma | Cuándo |
+|---|---|---|
+| Señal | `start_requested()` | **Solo mientras R1 no haya pasado un estado de guardado.** Botón, clic en cualquier parte, `ui_accept` o `ui_confirm`. Una sola vez por sesión del título (un doble clic no inicia dos veces). |
+| Señal | `new_game_requested()` | «Nueva partida», ya confirmada si reemplaza un guardado. Una sola vez por sesión del título. |
+| Señal | `continue_requested()` | «Continuar». Una sola vez por sesión del título (doble clic y Enter repetido incluidos). |
+| Señal | `exit_transition_finished()` | Al terminar la transición de salida: el menú se acerca a la cámara y se desvanece. R1 puede ocultar o liberar el título. |
+| Señal | `quit_requested()` | «Salir» del título: R1 cierra el juego. |
+| Señal | `volume_change_requested(channel, value)`, `mouse_sensitivity_change_requested(value)`, `fov_change_requested(degrees)`, `ui_scale_change_requested(scale)`, `subtitles_change_requested(enabled)`, `reduce_motion_change_requested(enabled)` | Reenviadas desde las opciones incluidas. |
+| Método | `set_volume(channel, value)`, `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)`, `is_options_open() -> bool` | Pasan el valor a las opciones incluidas sin emitir. |
+| Método | `set_save_status(status: StringName) -> void` | Pinta las entradas según el guardado (tabla de abajo). No emite. Estado desconocido: aviso y se ignora. Se puede llamar antes de entrar al árbol. |
+| Método | `get_save_status() -> StringName`, `is_confirm_open() -> bool` | Estado mostrado (`&""` si R1 no ha pasado ninguno) y si la pregunta de confirmación está abierta. |
+| Método | `reset_title()` | Vuelve a mostrar el título desde cero (por ejemplo tras «Salir» en la pausa). |
+| Método / Export | `set_background_mode(mode)`, `background_mode` | `&"builtin_room"` (cuarto propio del menú, por defecto) o `&"live_game"` (sin fondo propio: se ve el juego ya cargado detrás). `# PROVISIONAL (R1/R3)` |
+| Método | `set_reduce_motion(enabled: bool) -> void` | Apaga todo el movimiento del título: cámara 3D, polvo, ola y brillo del logo, fichas, pulso y destello del botón, intro y paralaje. |
+| Export | `pulse_period`, `pulse_amount`, `button_shine_period`, `parallax_pixels`, `exit_duration`, `exit_zoom` | `# PROVISIONAL (R5: title animation)` |
+
+#### Estados del guardado
+
+El menú **no lee archivos**: solo pinta el estado que recibe. Los nombres son los de `SaveService.Status` en `docs/contracts/core_save.md`. `# PROVISIONAL (R1: ese contrato aún está en la PR #206 de #111)`
+
+| Estado | Continuar | Aviso | «Nueva partida» |
+|---|---|---|---|
+| (ninguno recibido) | No | No | No hay entradas: se ve «Haz click para comenzar» y se emite `start_requested()`, como antes de #208 |
+| `&"NO_SAVE"` | No | No | Emite de inmediato |
+| `&"READY"` | **Sí** | No | Pide confirmación (reemplaza la partida guardada) |
+| `&"FINISHED"` | No | No | Pide confirmación (reemplaza la partida terminada, OQ-35) |
+| `&"CORRUPT"` | No | Archivo dañado | Emite de inmediato: no hay nada que cargar y el aviso ya dice que lo reemplaza |
+| `&"INCOMPATIBLE"` | No | Otra versión | Pide confirmación: el archivo está intacto |
+
+Con cualquier estado recibido también se ven «Opciones» (abre `options_menu.tscn` encima) y «Salir» (GDD 1.1.0, p. 35, UIX-002).
+
+En cada salida hacia el juego se emite **una** sola de `start_requested`, `new_game_requested` y `continue_requested`, así que no hay doble arranque. Textos del aviso y de la pregunta: `# PROVISIONAL (R5: copy)`.
+
+```gdscript
+# En game/app/ (R1, #209), no en presentation:
+title_menu.set_save_status(SaveService.Status.find_key(save_service.get_status()))
+title_menu.new_game_requested.connect(_start_new_game)
+title_menu.continue_requested.connect(func() -> void:
+	if save_service.load_game() != OK:  # puede fallar aunque el estado fuera READY
+		title_menu.set_save_status(&"CORRUPT")
+		title_menu.reset_title())  # dentro de la señal cancela la transición de salida
+```
+
+Tras los créditos: volver a llamar `set_save_status(...)` (será `FINISHED`) y `reset_title()`.
+
+### `pause_menu.tscn`
+
+| Tipo | Firma | Cuándo |
+|---|---|---|
+| Señal | `resume_requested()` | «Reanudar», `pause`, `ui_cancel` o `ui_back` (con las opciones cerradas). |
+| Señal | `quit_requested()` | «Salir». R1 decide si vuelve al título. El aviso (`QUIT_WARNING`, `# PROVISIONAL (R5: copy)`) está en pantalla desde que se abre la pausa y se resalta al seleccionar «Salir». |
+| Señal | `volume_change_requested(channel, value)`, `mouse_sensitivity_change_requested(value)`, `fov_change_requested(degrees)`, `subtitles_change_requested(enabled)`, `reduce_motion_change_requested(enabled)` | Reenviadas desde las opciones incluidas. |
+| Método | `set_volume(channel, value)`, `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)`, `set_reduce_motion(enabled)` | Muestran el estado sin emitir. `set_reduce_motion` además apaga las animaciones de la pausa y de las opciones. |
+| Método | `show_main()`, `show_options()`, `is_options_open() -> bool` | Navegación interna. |
+
+### `options_menu.tscn`
+
+| Tipo | Firma | Cuándo |
+|---|---|---|
+| Señal | `volume_change_requested(channel: StringName, value: float)` | Al mover un deslizador. `value` normalizado 0.0-1.0. |
+| Señal | `mouse_sensitivity_change_requested(value: float)` | Al mover la sensibilidad. Multiplicador: `1.0` es la del controlador (#44); R1 hace `DEFAULT_MOUSE_SENSITIVITY * value`. |
+| Señal | `fov_change_requested(degrees: float)` | Al mover el campo de visión, en grados. |
+| Señal | `ui_scale_change_requested(scale: float)` | Al mover «Escala de la interfaz». Factor: `1.0` = 100 %. R1 lo pasa al HUD con `hud.set_ui_scale(scale)`. |
+| Señal | `subtitles_change_requested(enabled: bool)` | Al pulsar «Subtítulos». |
+| Señal | `reduce_motion_change_requested(enabled: bool)` | Al pulsar «Reducir movimiento» (efectos de cámara y animaciones). |
+| Señal | `back_requested()` | «Volver», `ui_cancel` o `ui_back`. |
+| Método | `set_volume(channel: StringName, value: float) -> void` | Muestra el valor (recortado a 0-1) sin emitir. Canal desconocido o NaN: aviso y se ignora. |
+| Método | `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)` | Muestran el valor (recortado al rango) sin emitir. NaN: aviso y se ignora. |
+| Método | `get_mouse_sensitivity() -> float`, `get_fov() -> float`, `get_ui_scale() -> float`, `is_subtitles() -> bool` | Estado mostrado. |
+| Export | `mouse_sensitivity_min/max` (0.25-2.0), `default_mouse_sensitivity` (1.0), `fov_min/max` (60-100), `default_fov` (75), `ui_scale_min/max` (0.6-1.25), `default_ui_scale` (1.0), `default_subtitles` (sí) | `# PROVISIONAL (R5: el GDD no fija rangos ni valores iniciales)` |
+| Método | `get_volume(channel) -> float`, `set_reduce_motion(enabled)`, `is_reduce_motion() -> bool` | Estado mostrado. |
+
+Canales: `&"master"`, `&"music"`, `&"sfx"`, `&"crews"`. `# PROVISIONAL (R1: buses de audio de #153)`. Bajar `crews` a 0 silencia sus avisos y no toca los demás canales (UIX-015). Volumen inicial `0.8`: `# PROVISIONAL (R5: volumen por defecto)`.
+
+## «Escala de la interfaz» sin acoplar módulos
+
+El deslizador va de 60 % a 125 % en pasos de 5 % (100 % por defecto, `# PROVISIONAL (R5: el GDD no fija rango)`) y muestra el valor en texto («80%»). Se mueve con ratón, con las flechas del teclado y con la cruceta del mando; se llega a él con Tab o con arriba/abajo (flechas o cruceta). Las opciones solo emiten `ui_scale_change_requested(scale)`; el menú no escala nada por sí mismo:
+
+```gdscript
+# En game/app/ (R1), no en presentation:
+pause_menu.ui_scale_change_requested.connect(func(scale: float) -> void:
+	hud.set_ui_scale(scale)          # método del HUD (otro agente)
+	title_menu.set_ui_scale(scale))  # mantener las dos pantallas de opciones iguales
+```
+
+## «Reducir movimiento» sin acoplar módulos
+
+Las opciones solo emiten `reduce_motion_change_requested(enabled)`. R1 lo conecta a cada escena con movimiento, por ejemplo:
+
+```gdscript
+# En game/app/ (R1), no en presentation:
+pause_menu.reduce_motion_change_requested.connect(func(on: bool) -> void:
+	var style := hud.style.duplicate()  # HudStyle (#10); no modificar el .tres compartido
+	style.reduce_motion = on
+	hud.style = style
+	title_menu.set_reduce_motion(on))
+```
+
+El playground hace lo mismo con el título para demostrar el cableado. Ningún menú conoce al HUD.
+
+## Cursor propio
+
+`theme/cursor/game_cursor.gd`: flecha crema con contorno oscuro y flecha amarilla sobre lo clicable (`CURSOR_POINTING_HAND`; los botones del menú ya la usan). **R1** debe llamar `GameCursor.apply()` una vez al arrancar y `GameCursor.clear()` al salir (si no, Godot avisa de texturas sin liberar). El playground ya lo hace.
+
+## Fondo: el juego ya cargado (pendiente de R1/R3)
+
+La idea es que detrás del título se vea **el juego ya cargado**, en el lugar donde quedó el jugador (la oficina mejor o peor según su avance). Cuando eso exista, R1 monta el título encima del mundo y llama `set_background_mode(&"live_game")`: el título deja de dibujar su cuarto, aclara la viñeta y, al pulsar comenzar, el menú se acerca a la cámara, se desvanece y deja ver el juego, que ya está ahí. Elegir qué escena o estado del mundo se ve (apartamento, oficina, etc.) es de R1/R3, no del menú. Mientras tanto se usa el cuarto propio (`builtin_room`), que al salir también empuja la cámara hacia dentro y se desvanece.
+
+## El cuarto 3D no es el mundo del juego
+
+`scripts/title_room.gd` construye un cuarto propio del menú con primitivas de Godot (no usa `game/world/`, que es de R3). Si más adelante R1 quiere mostrar el apartamento real de R3 detrás del título, se puede cambiar por inyección desde `game/app/` sin tocar el resto del menú. Licencias en [`assets/LICENSES.md`](assets/LICENSES.md).
+
+## Pruebas
+
+```bash
+"$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_menus.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_title_save.gd
+"$GODOT_PATH" --headless --path . -s res://game/presentation/menus/tests/test_options_pause.gd
+```
+
+## Fuera de alcance
+
+- Remapeo de controles (decisión abierta del GCD).
+- Aplicar y guardar los ajustes: buses de audio, sensibilidad, campo de visión, subtítulos (R1, #153).
+- Pantalla de créditos (#139). Debe usar `assets/styles/menu_panel.tres`, `title_logo.gd`, `juicy_button.gd` y el theme compartido, como los demás menús.

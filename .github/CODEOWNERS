@@ -1,0 +1,43 @@
+# Active CODEOWNERS configuration.
+# Note: Users must accept their repository collaborator invitation for GitHub to enforce their ownership.
+# Assigned roles:
+# - R1 (Tech Lead / Integration - Developer): @Cruz1122
+# - R2 (Gameplay - Developer): @joseDanielRestrepoOrozco
+# - R3 (3D World / Technical Art - PO & Developer): @juanDiegoR63
+# - R4 (Presentation / UI / Minigames - SM & Developer): @GuzGuz0208
+# - R5 (Game Design / Content / QA - PO & Developer): @altamayo02, @Cruz1122
+
+# Default fallback owner for any file not explicitly matched below
+*                           @Cruz1122
+
+# R1: Tech lead / integration
+/project.godot              @Cruz1122
+/.gitignore                 @Cruz1122
+/.gitattributes             @Cruz1122
+/.editorconfig              @Cruz1122
+/game/app/                  @Cruz1122
+/game/core/                 @Cruz1122
+/docs/adr/                  @Cruz1122
+/docs/architecture.md       @Cruz1122
+/docs/git_and_github.md     @Cruz1122
+/docs/roles_and_ownership.md @Cruz1122
+/docs/contracts/            @Cruz1122
+/tests/                     @Cruz1122
+/tools/                     @Cruz1122
+/.github/                   @Cruz1122
+/README.md                  @Cruz1122
+
+# R2: Gameplay engineering
+/game/gameplay/             @joseDanielRestrepoOrozco
+
+# R3: 3D world / technical art
+/game/world/                @juanDiegoR63
+
+# R4: UI/UX and minigames
+/game/presentation/         @GuzGuz0208
+
+# R5: Game design, content, and QA
+/game/content/              @altamayo02 @Cruz1122
+/docs/design/               @altamayo02 @Cruz1122
+/docs/qa/                   @altamayo02 @Cruz1122
+/docs/sources/              @altamayo02 @Cruz1122

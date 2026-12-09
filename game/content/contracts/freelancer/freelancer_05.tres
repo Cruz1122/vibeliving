@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"freelancer_05_inventario_minimalista"
+client_id = &"client_gladys_bermudez"
+stage = &"freelancer"
+is_intro = false
+title = "Dashboard minimalista de inventario con todas las métricas"
+description = "Gladys volvió con mejor presupuesto y pide un dashboard 'bien minimalista, casi en blanco', pero que muestre sin hacer scroll las 48 métricas de inventario, caducidad de papas, cajas de Speedmin y precios comparados con el D2 de la esquina."
+difficulty = 3
+base_price = 510
+deadline_days = 3
+work_units = 85
+eligibility = &"none"
+is_provisional = true

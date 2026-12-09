@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ShopItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/shop_item_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+id = &"escritorio"
+display_name = "Escritorio"
+shop_id = &"ntronix"
+category = &"furniture"
+price = 120
+min_stage = &"freelancer"
+resellable = true
+resell_ratio = 0.5
+description = "Escritorio modular para armar una estación de trabajo en la casa o en la oficina."
+is_provisional = true

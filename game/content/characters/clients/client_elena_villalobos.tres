@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ClientProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="1_client"]
+
+[resource]
+script = ExtResource("1_client")
+id = &"client_elena_villalobos"
+display_name = "Elena Villalobos"
+role_title = "Directora Corporativa de Innovación"
+company_name = "Grupo Industrial Vértice"
+stage_min = &"enterprise"
+initial_esteem = 50
+speech_style = "Fría, elocuente y afilada; exige tableros de clase mundial impulsados por IA aunque los datos sigan saliendo de hojas sueltas."
+availability_note = "Lanza convocatorias por Crews para equipos completos y entra a reuniones clave para medir si tu empresa realmente soporta escala corporativa."
+conditions_note = "Impone requisitos estrictos de calidad y volumen de trabajo; recompensa con contratos encadenados a los proveedores que no se quiebran bajo presión."
+contract_ids = Array[StringName]([&"enterprise_02_plantas_inteligentes", &"enterprise_05_cadena_suministro", &"enterprise_08_eficiencia_energetica"])
+base_model_id = &"npc_base_feminine_02"
+outfit_id = &"outfit_executive_suit"
+color_palette_id = &"palette_industrial_graphite"
+hair_id = &"hair_sleek_chignon"
+is_provisional = true

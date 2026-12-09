@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ClientProfileData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/client_profile_data.gd" id="1_client"]
+
+[resource]
+script = ExtResource("1_client")
+id = &"client_sergio_benavides"
+display_name = "Sergio Benavides"
+role_title = "Cofundador y Líder de Producto"
+company_name = "FinMágica Pagos"
+stage_min = &"startup"
+initial_esteem = 50
+speech_style = "Habla como si estuviera presentando ante inversionistas; cita publicaciones de LinkedOut y promete que cada dashboard va a revolucionar el ecosistema."
+availability_note = "Activa alertas por Crews a deshoras tras revisar métricas y suele aparecer en reuniones de negociación con poca paciencia para los detalles técnicos."
+conditions_note = "Pide gráficas financieras llamativas con estética futurista, exige confidencialidad exagerada y negocia fuerte el plazo antes de aprobar el presupuesto."
+contract_ids = Array[StringName]([&"startup_02_conciliacion_instantanea", &"startup_08_scoring_sin_fricciones"])
+base_model_id = &"npc_base_masculine_01"
+outfit_id = &"outfit_turtleneck_blazer"
+color_palette_id = &"palette_fintech_emerald"
+hair_id = &"hair_textured_fade"
+is_provisional = true

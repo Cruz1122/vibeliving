@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"enterprise_02_plantas_vertice"
+client_id = &"client_elena_villalobos"
+stage = &"enterprise"
+is_intro = false
+title = "Dashboard de turnos y producción para Grupo Vértice"
+description = "Elena encarga un dashboard industrial para consolidar horas máquina, paradas de mantenimiento y metas por turno en Grupo Industrial Vértice. Quiere gráficas impecables para la reunión de gerentes sin depender de doce hojas de cálculo."
+difficulty = 3
+base_price = 19200
+deadline_days = 5
+work_units = 1200
+eligibility = &"none"
+is_provisional = true

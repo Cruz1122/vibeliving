@@ -1,0 +1,5 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "barrier"
+albedo_color = Color(0.95, 0.45, 0.1, 1)

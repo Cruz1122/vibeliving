@@ -1,0 +1,153 @@
+# Module contract: world_interaction
+
+- Status: **proposed**
+- Implementation owner: **R1 (`@Cruz1122`) for `game/core/interaction/` and `game/app/player/`; R3 (`@juanDiegoR63`) for `game/world/interactables/`**
+- Known consumers: **R3 (`game/world/interactables/`), R4 (`game/presentation/` HUD interaction prompt and diegetic views via R1), R2 (`game/gameplay/` domain systems via R1)**
+- Technical approval: **R1 (`@Cruz1122`) + R3 (`@juanDiegoR63`) + R4 (`@GuzGuz0208`) (with R2 `@joseDanielRestrepoOrozco` as downstream domain consumer)**
+- Design reference: **`docs/sources/vibeliving_game_concept.md` ("Interaction and world"), `docs/adr/0003_fps_controller_and_world_interaction.md`**
+
+## Single responsibility
+
+This contract defines how the first-person player controller (`game/app/player/`) and interactive 3D world objects (`game/world/interactables/` using `game/core/interaction/`) identify interactive targets, report focus changes for HUD prompts, and emit generic interaction intents when activated by the player.
+
+**In scope:**
+- First-person spatial movement, camera look, and short-range interaction raycast (`FpsController`, owned by R1 in `game/app/player/`).
+- Standard interactable identification, prompt metadata, and interaction request API (`WorldInteractable`, owned by R1 in `game/core/interaction/` and attached to or extended by R3 props in `game/world/interactables/`).
+- Signal emission for focus/unfocus and interaction triggers, and composition wiring owned by R1 in `game/app/`.
+
+**Out of scope:**
+- Domain state mutations, well-being bar calculations, money, contract progression, or day/sleep rules (owned by R2 in `game/gameplay/`).
+- Rendering HUD prompt widgets, computer/phone screens, or minigame UIs (owned by R4 in `game/presentation/`).
+- 3D mesh modeling, materials, lighting, and local prop animations (owned by R3 in `game/world/`).
+- Final balance values (movement speed, interaction distance, and final localized prompt copy remain provisional parameters until approved by R5 in `docs/design/`).
+
+## Inputs
+
+### 1. Interactable object configuration (`WorldInteractable` in `game/core/interaction/world_interactable.gd`)
+
+Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `CharacterBody3D`) inside `game/world/interactables/`:
+
+| Name | Type | Owner | Required / Optional | Default | Description |
+|---|---|---|---|---|---|
+| `interactable_id` | `StringName` | R3 (configured per prop scene) | **Required** (non-empty) | `&""` | Stable semantic identifier of the world object (e.g., `&"computer"`, `&"phone"`, `&"bed"`, `&"door"`). |
+| `interaction_kind` | `StringName` | R3 (configured per prop scene) | Optional | `&"default"` | Optional interaction category tag (e.g., `&"workstation"`, `&"device"`, `&"sleep"`, `&"portal"`). |
+| `prompt_text` | `String` | R3 / R5 (provisional label) | Optional | `""` | Provisional human-readable action prompt displayed by R4's HUD when focused (e.g., `"Use computer"`, `"Sleep"`). Falls back to `String(interactable_id)` if empty. |
+| `interaction_enabled` | `bool` | R3 (initial) / R1 (runtime toggle) | Optional | `true` | Whether the object can currently be focused and activated by the interaction raycast. |
+
+### 2. Interactable public methods (`WorldInteractable`)
+
+| Method signature | Caller | Description |
+|---|---|---|
+| `can_interact() -> bool` | `FpsController` (R1) | Returns `true` when `interaction_enabled == true` and `not interactable_id.is_empty()`. |
+| `get_prompt_text() -> String` | `FpsController` (R1) | Returns `prompt_text` if non-empty, otherwise `String(interactable_id)`. |
+| `request_interaction(interactor: Node = null) -> bool` | `FpsController` (R1) or isolated test runner | Validates `can_interact()`. If valid, emits `interaction_requested(interactable_id, interactor)` and returns `true`; otherwise returns `false` without emitting. |
+
+### 3. First-person controller inputs (`FpsController` in `game/app/player/fps_controller.gd`)
+
+#### InputMap actions consumed (defined in `project.godot` by `#31` / R1-02)
+
+| Action / Event | Type | Owner | Required / Optional | Description |
+|---|---|---|---|---|
+| `move_forward`, `move_backward`, `move_left`, `move_right` | `InputEventAction` | R1 (`project.godot`) | **Required** | Horizontal movement plane input relative to controller yaw. |
+| `InputEventMouseMotion` / `look_left`, `look_right`, `look_up`, `look_down` | Mouse motion / `InputEventAction` | R1 (`project.godot`) | **Required** | Yaw rotation on the `CharacterBody3D` and clamped pitch rotation on the camera pivot. |
+| `interact` | `InputEventAction` | R1 (`project.godot`) | **Required** | Triggers `request_interaction(self)` on the currently focused `WorldInteractable`. |
+| `open_phone`, `pause` | `InputEventAction` | R1 (`project.godot`) | Optional (forwarded/handled at composition level) | Shortcut intents routed by R1 to toggle R4 overlays and controller input state. |
+
+#### Controller configuration & runtime control (`FpsController`)
+
+| Name / Method | Type | Owner | Required / Optional | Default (Provisional) | Description |
+|---|---|---|---|---|---|
+| `move_speed` | `float` (`@export`) | R1 / R5 | Optional | `4.5` (m/s) | Provisional horizontal walking speed until R5 specifies movement feel. |
+| `mouse_sensitivity` | `float` (`@export`) | R1 / R5 | Optional | `0.002` (rad/px) | Provisional mouse look sensitivity. |
+| `interaction_distance` | `float` (`@export`) | R1 / R5 | Optional | `2.5` (m) | Provisional raycast reach along the camera forward axis (`-Z`). |
+| `input_enabled` | `bool` (`@export`) | R1 | Optional | `true` | Controls whether movement, camera look, and raycast interaction processing are active. |
+| `set_input_enabled(enabled: bool) -> void` | Method | R1 (`game/app/`) | **Required** | — | Enables or disables player locomotion/look and updates mouse capture mode (`MOUSE_MODE_CAPTURED` vs `MOUSE_MODE_VISIBLE`) when R4 modal UI opens or closes. |
+
+## Outputs, events, and signals
+
+### 1. Signals emitted by `WorldInteractable` (`game/core/interaction/world_interactable.gd` / `game/world/interactables/`)
+
+| Signal signature | Emission condition | Ordering guarantee | Consumers (wired by R1) |
+|---|---|---|---|
+| `interaction_requested(interactable_id: StringName, interactor: Node)` | Emitted synchronously inside `request_interaction(interactor)` when `can_interact()` is `true`. | Emitted immediately before `FpsController.interaction_triggered` when activated via the player raycast, or standalone when invoked directly in R3 isolated scene tests (`#53`). | R3 local visual feedback (optional), R1 composition root (`game/app/`), which routes the intent to R2 (`gameplay`) and R4 (`presentation`). |
+
+### 2. Signals emitted by `FpsController` (`game/app/player/fps_controller.gd`)
+
+| Signal signature | Emission condition | Ordering guarantee | Consumers (wired by R1) |
+|---|---|---|---|
+| `interactable_focused(interactable_id: StringName, interaction_kind: StringName, prompt_text: String)` | Emitted once when the interaction raycast transitions from no target (or a different target) to a valid `WorldInteractable` where `can_interact() == true`. | If switching directly from target `A` to target `B`, `interactable_unfocused(A)` is emitted strictly before `interactable_focused(B, ...)`. | R1 connects this to R4's HUD prompt display to show the interaction hint. |
+| `interactable_unfocused(interactable_id: StringName)` | Emitted once when the previously focused `WorldInteractable` leaves the raycast, becomes disabled (`can_interact() == false`), or `FpsController.set_input_enabled(false)` is called. | Always precedes any subsequent `interactable_focused` emission. | R1 connects this to R4's HUD prompt display to hide the interaction hint. |
+| `interaction_triggered(interactable_id: StringName, interaction_kind: StringName, target: Node)` | Emitted when `input_enabled == true`, the player presses `interact`, and the currently focused `WorldInteractable.request_interaction(self)` returns `true`. | Emitted immediately after `target`'s `interaction_requested(interactable_id, self)` signal finishes firing. | R1 connects this in `game/app/` to dispatch domain commands to R2 and/or open diegetic views in R4. |
+
+### 3. Who connects the signals (Composition responsibility)
+
+- **R1 (`game/app/`) owns all cross-module connections:**
+  1. **Controller focus → HUD (R1 → R4):** R1 connects `FpsController.interactable_focused` and `FpsController.interactable_unfocused` to the public HUD prompt methods exposed by R4 under `PresentationMount`.
+  2. **Interaction intent → Domain & Views (R1 → R2 / R4):** R1 connects `FpsController.interaction_triggered` (and/or environment-level `interaction_requested` signals registered under `WorldMount`) to the corresponding R2 domain APIs (e.g., starting a work session on `&"computer"`, sleeping on `&"bed"`) and R4 presentation screens (e.g., opening the computer desktop or phone overlay on `&"computer"` / `&"phone"`).
+  3. **Modal UI state → Controller lock (R1 ↔ R4):** When R4 opens a modal screen (computer, phone, sawing minigame, pause menu), R1 calls `fps_controller.set_input_enabled(false)` so the player cannot walk or trigger background 3D objects while using a 2D interface, and restores `fps_controller.set_input_enabled(true)` when the modal closes.
+
+## Invariants
+
+1. **No domain logic in 3D props or controller:** Neither `WorldInteractable` nor `FpsController` may read or mutate player well-being bars, money, contracts, or progression state. They only report spatial focus and interaction intents.
+2. **Non-empty identifier requirement:** Every interactive object in `game/world/interactables/` must have a non-empty `interactable_id: StringName`. Initial canonical identifiers for Sprint 2 (`#53`) are:
+   - `&"computer"` (workstation desk computer)
+   - `&"phone"` (player/desk smartphone pickup or trigger)
+   - `&"bed"` (apartment bed to end the day / sleep)
+   - `&"door"` (apartment exit/entry door)
+3. **Focus pairing invariant:** Every `interactable_focused(id, ...)` emission is eventually paired with a matching `interactable_unfocused(id)` before another target can be focused or when controller input is disabled.
+4. **No autoloads:** Neither `FpsController` nor `WorldInteractable` is registered as an autoload singleton (`docs/adr/0003_fps_controller_and_world_interaction.md`).
+5. **No cross-module SceneTree path coupling:** `game/world/` never calls `get_node()` into `game/presentation/` or `game/gameplay/`, and `FpsController` interacts only with physics colliders implementing the `WorldInteractable` contract.
+
+## Allowed dependencies
+
+- `game/core/interaction/` (R1) may depend only on Godot built-in classes (`Node`, `CollisionObject3D`, `Area3D`, `RayCast3D`, `StringName`).
+- `game/world/interactables/` (R3) may depend on `res://game/world/...` and `res://game/core/interaction/...`. It must **not** reference `res://game/app/`, `res://game/gameplay/`, or `res://game/presentation/`.
+- `game/app/player/` (R1) may depend on `res://game/app/...` and `res://game/core/interaction/...`.
+- `tools/validate_structure.py` enforces these import boundaries automatically in CI.
+
+## Lifecycle
+
+1. **Creation:**
+   - R3 instantiates or places interactive prop scenes (`computer.tscn`, `phone.tscn`, `bed.tscn`, `door.tscn`) inside environment scenes (or standalone in R3's test scene).
+   - R1 instantiates `fps_controller.tscn` inside `WorldMount` (or standalone in R1's controller test scene).
+2. **Configuration / Injection:**
+   - Each R3 prop exports its `interactable_id`, `interaction_kind`, and provisional `prompt_text` in the inspector.
+   - R1 connects `FpsController` signals (`interactable_focused`, `interactable_unfocused`, `interaction_triggered`) and any world prop signals in the composition root (`game/app/`).
+3. **Use:**
+   - During `_physics_process`, when `input_enabled == true`, `FpsController` updates movement and checks its `RayCast3D` collider for a `WorldInteractable` (either on the collider node itself or via a direct child/metadata reference defined by `WorldInteractable`), emitting focus/unfocus signals on state changes.
+   - On `interact` action press, `FpsController` calls `request_interaction(self)` on the focused `WorldInteractable`, which emits `interaction_requested` followed by `FpsController.interaction_triggered`.
+4. **Release and reset:**
+   - Calling `set_input_enabled(false)` immediately clears any active focus (emitting `interactable_unfocused` if a target was focused) and zeroes velocity input.
+   - Freeing the active 3D world or controller node cleanly tears down all signals and camera state with zero lingering global state.
+
+## Errors and failures
+
+| Failure condition | Expected module behavior | Consumer response |
+|---|---|---|
+| `WorldInteractable` has an empty `interactable_id` (`&""`) | `push_warning()` on `_ready()` and `can_interact()` returns `false`; `request_interaction()` returns `false` and emits no signal. | `FpsController` ignores the object as non-interactable; R3 test scene catches the missing ID during verification. |
+| `request_interaction()` called while `interaction_enabled == false` | Returns `false` without emitting `interaction_requested`. | `FpsController` does not emit `interaction_triggered`. |
+| Raycast hits non-interactable geometry (walls, floor, static furniture) | Treated as no interactable target; if an interactable was previously focused, emits `interactable_unfocused(previous_id)`. | R4 HUD hides the interaction prompt. |
+| Headless execution in CI (`--headless`) | `FpsController` and `WorldInteractable` initialize, process simulated calls (`request_interaction`), and exit cleanly without requiring a physical mouse device or window focus. | Automated smoke and isolated scene tests pass in CI. |
+
+## Acceptance tests
+
+- [ ] **Normal case (Focus & Trigger):** When `FpsController`'s raycast collides with an enabled `WorldInteractable` (`interactable_id = &"computer"`), `interactable_focused(&"computer", ...)` is emitted once; pressing `interact` (or invoking interaction) causes the target to emit `interaction_requested(&"computer", controller)` and the controller to emit `interaction_triggered(&"computer", ..., target)`.
+- [ ] **Edge case (Unfocus, Disable, & Empty ID):** Moving the raycast off the target or setting `interaction_enabled = false` emits `interactable_unfocused(&"computer")` once and prevents `interaction_triggered`. A `WorldInteractable` with `interactable_id = &""` logs a warning, returns `can_interact() == false`, and never emits signals.
+- [ ] **Module can be reused without the main scene:** R3's interactive props (`#53`) can be instantiated in an isolated `game/world/` test scene and emit `interaction_requested` via `request_interaction()` without `game/app/main.tscn`, `FpsController`, `gameplay`, or `presentation`. Similarly, `FpsController` (`#44`) runs in an isolated test scene without the full apartment or HUD.
+- [ ] **Compatible with current consumers:** Signal signatures provide `interactable_id: StringName` and `prompt_text: String` for R4 (`presentation` HUD/views) and `interactable_id: StringName` for R2 (`gameplay` systems) via R1 composition in `game/app/`, while passing `python3 tools/validate_structure.py`.
+
+## Review and consumer sign-off
+
+| Role | Stakeholder | Responsibility in this contract | Review status |
+|---|---|---|---|
+| **R1 (Tech Lead / Arch)** | `@Cruz1122` | Author & owner of `game/core/interaction/`, `game/app/player/`, and composition wiring in `game/app/`. | Proposed by author (`#32`) |
+| **R3 (3D World / Tech Art)** | `@juanDiegoR63` | Producer/consumer in `game/world/interactables/` (`#53`: `computer`, `phone`, `bed`, `door`). Validates exported properties and `interaction_requested` signal. | Pending PR review |
+| **R4 (UI/UX & Minigames)** | `@GuzGuz0208` | Consumer in `game/presentation/`. Validates `interactable_focused` / `interactable_unfocused` HUD prompt payload and modal view triggers. | Pending PR review |
+| **R2 (Gameplay Engineering)** | `@joseDanielRestrepoOrozco` | Downstream domain consumer in `game/gameplay/` (wired by R1). Validates that `interactable_id` intents cleanly map to domain actions without coupling. | Informed / downstream consumer |
+| **R5 (Design, Content & QA)** | `@altamayo02` | Validates that provisional parameters (`move_speed`, `interaction_distance`, `prompt_text`) and canonical object IDs align with the GCD. | Informed / functional validation |
+
+## Change history
+
+| Date | Change | PR | Approver |
+|---|---|---|---|
+| 2026-11-16 | Initial contract proposal for FPS controller and generic 3D world interaction (`#32`). | TBD (branch `docs/32-fps-controller-and-interaction-contract`) | Pending `@juanDiegoR63` (R3), `@GuzGuz0208` (R4) |

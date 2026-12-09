@@ -1,0 +1,559 @@
+extends SceneTree
+## Headless tests for the intro cinematic, S01 "la renuncia" (#183).
+## Run: godot --headless --path . -s res://game/presentation/cinematics/tests/test_intro_cinematic.gd
+
+const SCENE_PATH := "res://game/presentation/cinematics/intro_cinematic.tscn"
+const ENDING_PATH := "res://game/presentation/cinematics/ending_sequence.tscn"
+const PLAYGROUND_PATH := "res://game/presentation/cinematics/cinematics_playground.tscn"
+const StubScript := preload("res://game/presentation/cinematics/scripts/intro_script_stub.gd")
+const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
+## 3D set of each subtitle of the intro.
+const SETS_IN_ORDER: Array[StringName] = [&"burosoft_desk", &"burosoft_floor", &"burosoft_floor", &"burosoft_desk",
+	&"burosoft_floor", &"burosoft_floor", &"burosoft_desk", &"boss_office", &"burosoft_street", &"home_start"]
+## Beats where the former boss is on screen (his two lines, the overtime and the resignation).
+const BOSS_BEATS: Array[int] = [1, 2, 5, 7]
+## R3's models every set must instance when they are injected.
+const MODELS_PER_SET := {
+	&"burosoft_desk": ["protagonist", "computer_desk", "office_chair", "monitor", "employee_f1"],
+	&"burosoft_floor": ["protagonist", "former_boss", "employee_m1", "employee_m2", "employee_f1", "employee_f2",
+		"computer_desk", "office_chair", "monitor"],
+	&"boss_office": ["protagonist", "former_boss", "computer_desk", "office_chair", "monitor"],
+	&"burosoft_street": ["protagonist"],
+	&"home_start": ["protagonist", "computer_desk", "office_chair", "laptop", "desk_lamp", "floor_lamp"],
+}
+## Real people and companies that must never appear on screen.
+const REAL_NAMES: PackedStringArray = [
+	"nvidia", "jensen", "huang", "openai", "altman", "chatgpt", "google", "alphabet", "gemini",
+	"microsoft", "copilot", "meta", "zuckerberg", "amazon", "bezos", "apple", "anthropic",
+	"claude", "musk", "tesla", "xai", "cursor", "github", "intel", "amd", "ibm", "oracle",
+]
+
+var _failures: int = 0
+var _models: Dictionary = {}
+
+
+func _initialize() -> void:
+	await process_frame
+	_models = ModelLibraryStub.load_all()
+	_test_idle_and_invalid()
+	await _test_full_play_from_dictionary()
+	await _test_object_script_skip_and_replay()
+	await _test_input_is_consumed()
+	await _test_advance_rules()
+	_test_durations_fit_script()
+	await _test_story_beats_and_sets()
+	await _test_no_real_names()
+	await _test_camera_moves_unless_reduce_motion()
+	for host_size: Vector2 in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
+		await _test_layout(host_size)
+	await _test_playground_plays_the_intro()
+	_test_view_never_loads_models()
+	_test_former_boss_only_in_the_intro()
+	await _test_fallback_without_models()
+	await _test_every_set_instances_its_models()
+	await _test_interface_palette()
+	await _test_feet_on_the_ground()
+	if _failures == 0:
+		print("test_intro_cinematic: all checks passed")
+	quit(0 if _failures == 0 else 1)
+
+
+## User's check (2/12): nobody stands or walks below the floor, road or
+## sidewalk. With R3's models, every shot of every set is sampled ten times
+## (the walk out of BuroSoft goes from end to end) and the soles of every rigged
+## person stay at most 2 cm under the floor-like surface below them.
+func _test_feet_on_the_ground() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	for id: StringName in stage.INTRO_SETS:
+		stage.play_set(id, 0, 0.4)
+		for shot in (stage._data[id]["shots"] as Array).size():
+			stage.play_set(id, shot, 0.4)
+			var worst := INF
+			var who := ""
+			for sample in 10:
+				await create_timer(0.045).timeout
+				for actor: Dictionary in stage.get_rigged_actors():
+					var gap := _sole_gap(stage.get_active_set(), actor)
+					if gap < worst:
+						worst = gap
+						who = actor["id"]
+			_check(worst == INF or worst >= -0.02, "%s:%d: feet never below the ground (worst %s %.3f m)" % [id, shot, who, worst])
+	intro.free()
+
+
+## Lowest (sole - surface under it) of both feet of a rigged actor; INF if no surface.
+static func _sole_gap(set_root: Node3D, actor: Dictionary) -> float:
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var actor_root: Node = actor["root"]
+	var rest := skeleton.get_bone_global_rest(skeleton.find_bone("foot.L")).origin.y
+	var worst := INF
+	for bone in ["foot.L", "foot.R"]:
+		var sole := (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone))).origin
+		sole.y -= rest * skeleton.global_transform.basis.get_scale().y
+		var ground := -INF
+		for node in set_root.find_children("*", "MeshInstance3D", true, false):
+			var mesh := node as MeshInstance3D
+			if mesh.mesh == null or not mesh.is_visible_in_tree() or actor_root.is_ancestor_of(mesh):
+				continue
+			var box := mesh.global_transform * mesh.mesh.get_aabb()
+			if box.size.x < 0.8 or box.size.z < 0.8 or box.size.y > 0.6:
+				continue  # only floor-like surfaces: floors, rugs, sidewalks, roads
+			if sole.x < box.position.x or sole.x > box.end.x or sole.z < box.position.z or sole.z > box.end.z:
+				continue
+			if box.end.y <= sole.y + 0.45:
+				ground = maxf(ground, box.end.y)
+		if ground > -INF:
+			worst = minf(worst, sole.y - ground)
+	return worst
+
+
+func _new_intro(parent: Node = root) -> Control:
+	var intro: Control = (load(SCENE_PATH) as PackedScene).instantiate()
+	parent.add_child(intro)
+	return intro
+
+
+func _make_fast(intro: Control) -> void:
+	intro.fit_to_script_duration = false
+	intro.line_seconds = 0.04
+	intro.fade_seconds = 0.01
+	intro.final_fade_seconds = 0.02
+	intro.min_seconds_before_advance = 0.0
+
+
+func _stub_dict() -> Dictionary:
+	return StubScript.new().to_dictionary()
+
+
+func _test_idle_and_invalid() -> void:
+	var intro := _new_intro()
+	_check(not intro.is_playing() and not intro.visible, "a new intro is idle and hidden")
+	_check(intro.get_current_set() == &"", "no 3D set while idle")
+	_check(not intro.play_cinematic({}), "an empty script is rejected")
+	_check(not intro.play_cinematic(null), "a null script is rejected")
+	_check(not intro.play_cinematic({"subtitles": PackedStringArray(["  "])}), "a script with blank subtitles is rejected")
+	_check(not intro.is_playing() and not intro.visible, "a rejected script leaves the view idle and hidden")
+	intro.free()
+
+
+func _test_full_play_from_dictionary() -> void:
+	var intro := _new_intro()
+	_make_fast(intro)
+	var script := _stub_dict()
+	var started: Array[StringName] = []
+	var finished: Array[StringName] = []
+	var beats: Array[Dictionary] = []
+	intro.cinematic_started.connect(func(id: StringName) -> void: started.append(id))
+	intro.cinematic_finished.connect(func(id: StringName) -> void: finished.append(id))
+	intro.beat_changed.connect(func(index: int) -> void:
+		beats.append({"index": index, "subtitle": intro.get_subtitle_text(), "set": intro.get_current_set()}))
+	_check(intro.play_cinematic(script), "play_cinematic accepts the script as a Dictionary")
+	_check(intro.is_playing() and intro.visible, "the intro is visible and playing")
+	_check(started == [&"intro_resignation"], "cinematic_started is emitted once with the script id")
+	_check(not intro.play_cinematic(script), "a second play_cinematic while playing is refused")
+	await _wait_until(func() -> bool: return not finished.is_empty(), 3.0)
+	_check(finished == [&"intro_resignation"], "cinematic_finished is emitted once at the end, with the id")
+	_check(not intro.is_playing(), "the intro is not playing after the end")
+	var lines: PackedStringArray = script["subtitles"]
+	_check(beats.size() == lines.size(), "one beat per subtitle (%d)" % beats.size())
+	# Quality: the sequence has subtitles, every line of the script in order.
+	for i in mini(beats.size(), lines.size()):
+		_check(beats[i]["subtitle"] == lines[i], "beat %d shows subtitle %d of the script" % [i, i])
+	_check(beats.all(func(b: Dictionary) -> bool: return not String(b["subtitle"]).strip_edges().is_empty()), "every beat shows a subtitle")
+	# Quality: it ends at home, where R1 gives control.
+	_check(not beats.is_empty() and beats.back()["set"] == &"home_start", "the last shot is the protagonist at home")
+	intro.free()
+
+
+func _test_object_script_skip_and_replay() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.final_fade_seconds = 0.0
+	var finished: Array[int] = [0]
+	intro.cinematic_finished.connect(func(_id: StringName) -> void: finished[0] += 1)
+	_check(intro.play_cinematic(StubScript.new()), "play_cinematic accepts the script as an Object (CinematicScriptData fields)")
+	await process_frame
+	var count: int = intro.get_beat_count()
+	for i in count:
+		intro.skip_beat()
+	_check(finished[0] == 1 and not intro.is_playing(), "skipping every beat finishes the intro once")
+	_check(intro.play_cinematic(StubScript.new()), "the intro can be played again after it finished")
+	intro.free()
+
+
+func _probe() -> Node:
+	var script := GDScript.new()
+	script.source_code = "extends Node\nvar keys: int = 0\nfunc _unhandled_input(e: InputEvent) -> void:\n\tif e is InputEventKey and e.pressed:\n\t\tkeys += 1\n"
+	script.reload()
+	var node := Node.new()
+	node.set_script(script)
+	return node
+
+
+func _key(physical: Key, pressed: bool = true) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = physical
+	ev.keycode = physical
+	ev.pressed = pressed
+	return ev
+
+
+func _test_input_is_consumed() -> void:
+	var world := _probe()
+	root.add_child(world)
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.min_seconds_before_advance = 0.0
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_W))
+	root.push_input(_key(KEY_ESCAPE))
+	_check(world.keys == 0, "movement and pause keys do not reach the world while the intro plays")
+	root.push_input(_key(KEY_ENTER))
+	_check(intro.get_beat_index() == 1, "Enter advances one subtitle")
+	root.push_input(_key(KEY_SPACE))
+	_check(intro.get_beat_index() == 2, "Space advances one subtitle")
+	var echo := _key(KEY_ENTER)
+	echo.echo = true
+	root.push_input(echo)
+	_check(intro.get_beat_index() == 2, "a held key (echo) does not advance")
+	intro.final_fade_seconds = 0.0
+	while intro.is_playing():
+		intro.skip_beat()
+	root.push_input(_key(KEY_W))
+	_check(world.keys == 1, "after the intro, input reaches the world again")
+	intro.free()
+	world.free()
+
+
+func _test_advance_rules() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.min_seconds_before_advance = 30.0
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_ENTER))
+	_check(intro.get_beat_index() == 0, "Enter right after a beat starts does not skip it")
+	intro.min_seconds_before_advance = 0.0
+	intro.allow_advance = false
+	root.push_input(_key(KEY_ENTER))
+	_check(intro.get_beat_index() == 0, "with allow_advance off Enter does nothing")
+	_check(not intro.get_node("%AdvanceHint").visible, "the advance hint hides when advancing is off")
+	intro.allow_advance = true
+	_check(intro.get_node("%AdvanceHint").visible, "the advance hint shows when advancing is on")
+	intro.free()
+
+
+func _test_durations_fit_script() -> void:
+	var intro := _new_intro()
+	var script := _stub_dict()
+	intro.play_cinematic(script)
+	var total: float = intro.get_total_duration()
+	_check(absf(total - float(script["estimated_duration_seconds"])) < 0.5, "the intro lasts estimated_duration_seconds (%.1f s)" % total)
+	_check(total < 90.0, "the intro is short: under 90 s")
+	intro.free()
+
+
+func _test_story_beats_and_sets() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	intro.fit_to_script_duration = false
+	var stage: Node3D = intro.get_node("%StageWorld")
+	var viewport := stage.get_viewport()
+	_check(viewport is SubViewport and (viewport as SubViewport).own_world_3d, "the sets live in their own 3D world inside a SubViewport")
+	intro.play_cinematic(_stub_dict())
+	var looks: Array[Dictionary] = []
+	for i in SETS_IN_ORDER.size():
+		await process_frame
+		var id: StringName = stage.get_set_id()
+		_check(id == SETS_IN_ORDER[i] and intro.get_current_set() == id, "beat %d shows the 3D set %s (got %s)" % [i, SETS_IN_ORDER[i], id])
+		var active: Node3D = stage.get_active_set()
+		var visible_sets := 0
+		for child in stage.get_children():
+			if child is Node3D and child.has_meta(&"set_id") and (child as Node3D).visible:
+				visible_sets += 1
+		_check(visible_sets == 1, "beat %d: only the active set is visible" % i)
+		_check(viewport.get_camera_3d() != null and viewport.get_camera_3d().current, "beat %d is filmed by a current Camera3D" % i)
+		var look: Dictionary = stage.get_protagonist_look()
+		_check(not look.is_empty() and look.get("model", false), "beat %d: the protagonist (protagonist.glb) is on screen" % i)
+		looks.append(look)
+		var boss := _boss_shown(stage)
+		_check(boss == BOSS_BEATS.has(i), "beat %d: the former boss is %s" % [i, "on screen" if BOSS_BEATS.has(i) else "not on screen"])
+		var texts: PackedStringArray = stage.get_painted_texts()
+		if i == 0:
+			# Quality: the three identity facts (NAR-015): the line names them and the diploma shows the degree.
+			var line: String = intro.get_subtitle_text()
+			_check(line.contains("Ingeniería de Sistemas") and line.contains("veinteañero") and line.contains("experiencia laboral"),
+				"the first subtitle presents the three facts: Systems Engineering graduate, twenties, work experience")
+			# Camilo (2/12): a brand-new graduate, a few months into his first job.
+			_check(line.contains("Recién graduado") and line.contains("tres meses") and line.contains("primer empleo"),
+				"the first subtitle says he just graduated and is a few months into his first job")
+			_check(texts.has("Ingeniería de Sistemas") and texts.has("Promoción 2026"), "the desk shows this year's Systems Engineering diploma")
+		if i == 1:
+			_check(texts.has("¡AQUÍ SOMOS FAMILIA!") and texts.has("BuroSoft"), "the floor shows the fictional BuroSoft and its 'familia' banner")
+		if i == SETS_IN_ORDER.size() - 1:
+			# Quality: it ends in the house with -80 lucas, signed (never only by color).
+			_check(texts.has("−80 lucas"), "the house shows the balance −80 lucas with its sign")
+		intro.skip_beat()
+	for look in looks:
+		_check(look.get("hoodie") == looks[0].get("hoodie") and look.get("skin") == looks[0].get("skin") and not look.get("apron", true),
+			"the protagonist keeps his hoodie, no D2 apron, in every shot")
+	intro.free()
+
+
+## True if the former boss is a visible actor of the set on screen.
+func _boss_shown(stage: Node3D) -> bool:
+	for node in stage.get_active_set().find_children("*", "Node3D", true, false):
+		if node.has_meta(&"model_id") and node.get_meta(&"model_id") == "former_boss":
+			return (node as Node3D).is_visible_in_tree()
+	return false
+
+
+func _test_no_real_names() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.play_cinematic(_stub_dict())
+	var seen := ""
+	for i in intro.get_beat_count():
+		await process_frame
+		seen += " " + _all_text(intro) + " " + " ".join(intro.get_node("%StageWorld").get_painted_texts())
+		intro.skip_beat()
+	var words := seen.to_lower()
+	var found: PackedStringArray = []
+	for name in REAL_NAMES:
+		if RegEx.create_from_string("\\b" + name + "\\b").search(words) != null:
+			found.append(name)
+	_check(found.is_empty(), "no real person or company appears on screen (found: %s)" % ", ".join(found))
+	_check(words.contains("burosoft") and words.contains("ingeniería de sistemas"), "the painted texts were captured")
+	intro.free()
+
+
+func _test_camera_moves_unless_reduce_motion() -> void:
+	for reduce: bool in [false, true]:
+		var intro := _new_intro()
+		intro.fit_to_script_duration = false
+		intro.set_reduce_motion(reduce)
+		intro.play_cinematic(_stub_dict())
+		var stage: Node3D = intro.get_node("%StageWorld")
+		var tag := "reduce_motion" if reduce else "normal motion"
+		for skips in [0, 1, 6, 1]:
+			for k in skips:
+				intro.skip_beat()
+			await process_frame
+			var camera := stage.get_viewport().get_camera_3d()
+			var before := camera.global_transform
+			await create_timer(0.3).timeout
+			var moved := not before.is_equal_approx(camera.global_transform)
+			var id: StringName = stage.get_set_id()
+			if reduce:
+				_check(not moved and is_equal_approx(stage.get_pulse_value(), 1.0), "%s: still camera, no flicker in %s" % [tag, id])
+			else:
+				_check(moved, "%s: the camera moves in %s" % [tag, id])
+		intro.free()
+
+
+func _test_layout(host_size: Vector2) -> void:
+	var host := Control.new()
+	host.size = host_size
+	root.add_child(host)
+	var intro := _new_intro(host)
+	intro.fit_to_script_duration = false
+	intro.play_cinematic(_stub_dict())
+	var tag := "%dx%d" % [host_size.x, host_size.y]
+	var host_rect := Rect2(Vector2.ZERO, host_size)
+	for i in intro.get_beat_count():
+		await process_frame
+		await process_frame
+		var subtitle: Control = intro.get_node("%SubtitlePanel")
+		_check(host_rect.encloses(subtitle.get_global_rect()), "%s: subtitle %d inside the screen" % [tag, i])
+		_check((intro.get_node("%Subtitle") as Label).get_line_count() <= 2, "%s: subtitle %d fits in two lines" % [tag, i])
+		intro.skip_beat()
+	_check(intro.get_global_rect().size == host_size, "%s: the intro fills its container" % tag)
+	_check(intro.get_node("%Stage").get_global_rect().size == host_size, "%s: the 3D stage fills the screen" % tag)
+	_check(host_rect.encloses(intro.get_node("%AdvanceHint").get_global_rect()), "%s: the advance hint inside the screen" % tag)
+	_check(_min_font_size(intro) >= 24, "%s: no text under 24 px" % tag)
+	host.free()
+
+
+func _test_playground_plays_the_intro() -> void:
+	var playground: Control = (load(PLAYGROUND_PATH) as PackedScene).instantiate()
+	root.add_child(playground)
+	await process_frame
+	var intro: Control = playground.get_node("%IntroCinematic")
+	_make_fast(intro)
+	var title: Control = playground.get_node("%TitleMock")
+	_check(title.visible and not intro.visible, "the playground starts on the mock title menu")
+	playground.get_node("%IntroButton").pressed.emit()
+	_check(intro.is_playing() and not title.visible, "the intro button plays the intro")
+	root.push_input(_key(KEY_W))
+	await _wait_until(func() -> bool: return not intro.is_playing(), 3.0)
+	await process_frame
+	_check(title.visible and not intro.visible, "after the intro the playground hands control back")
+	_check(playground.get_world_keys() == 0, "the mock world received no key during the intro")
+	playground.free()
+
+
+func _test_view_never_loads_models() -> void:
+	for path in [SCENE_PATH, "res://game/presentation/cinematics/scripts/story_cinematic.gd",
+			"res://game/presentation/cinematics/scripts/intro_stage.gd"]:
+		var text := FileAccess.get_file_as_string(path)
+		_check(not text.contains("res://game/presentation/_models") and not text.contains("res://game/" + "world/")
+			and not text.contains("res://game/" + "content/") and not text.contains("_stub.gd\")"),
+			"%s loads no models nor scripts by itself (they are injected)" % path.get_file())
+	var intro := _new_intro()
+	var ids: PackedStringArray = intro.get_model_ids()
+	for id in MODELS_PER_SET[&"burosoft_floor"] + MODELS_PER_SET[&"home_start"]:
+		_check(ids.has(id), "get_model_ids() lists %s" % id)
+	intro.free()
+
+
+func _test_former_boss_only_in_the_intro() -> void:
+	# Quality (NAR-016): the former boss appears only in this scene.
+	var ending: Control = (load(ENDING_PATH) as PackedScene).instantiate()
+	root.add_child(ending)
+	_check(not ending.get_model_ids().has("former_boss"), "the ending does not know the former boss")
+	ending.free()
+	var count := 0
+	for path in _scripts_under("res://game/presentation/"):
+		if FileAccess.get_file_as_string(path).contains("former_boss"):
+			count += 1
+			_check(path.get_file() in ["intro_stage.gd", "model_library_stub.gd", "test_intro_cinematic.gd"],
+				"only the intro uses the former boss (%s)" % path.get_file())
+	_check(count >= 1, "the intro stage casts the former boss")
+
+
+func _scripts_under(dir: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for sub in DirAccess.get_directories_at(dir):
+		out.append_array(_scripts_under(dir.path_join(sub)))
+	for file in DirAccess.get_files_at(dir):
+		if file.ends_with(".gd") or file.ends_with(".tscn"):
+			out.append(dir.path_join(file))
+	return out
+
+
+## Walks the whole intro and returns, per beat, what the stage shows.
+func _walk(intro: Control) -> Array[Dictionary]:
+	var stage: Node3D = intro.get_node("%StageWorld")
+	var out: Array[Dictionary] = []
+	intro.fit_to_script_duration = false
+	intro.play_cinematic(_stub_dict())
+	for i in SETS_IN_ORDER.size():
+		await process_frame
+		await process_frame
+		var active: Node3D = stage.get_active_set()
+		out.append({"id": stage.get_set_id(), "models": stage.get_model_instances(), "rigged": stage.get_rigged_actors(),
+			"particles": _count_particles(intro), "emitting": stage.is_emitting_particles(), "meshes": _count_meshes(active)})
+		intro.skip_beat()
+	while intro.is_playing():
+		intro.skip_beat()
+	return out
+
+
+func _test_fallback_without_models() -> void:
+	var intro := _new_intro()
+	intro.set_model_library({})
+	var beats := await _walk(intro)
+	for b: Dictionary in beats:
+		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s uses primitives only" % b["id"])
+		_check(int(b["meshes"]) >= 40, "fallback %s is still a full scene (%d meshes)" % [b["id"], b["meshes"]])
+		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (primitives)" % b["id"])
+	intro.free()
+
+
+func _test_every_set_instances_its_models() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var beats := await _walk(intro)
+	for b: Dictionary in beats:
+		var models: PackedStringArray = b["models"]
+		var missing: PackedStringArray = []
+		for id: String in MODELS_PER_SET[b["id"]]:
+			if not models.has(id):
+				missing.append(id)
+		_check(missing.is_empty(), "%s instances R3's models (missing: %s)" % [b["id"], ", ".join(missing)])
+		# Quality (user): no particles at all, CPU or GPU, 2D or 3D.
+		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (models)" % b["id"])
+		for actor: Dictionary in b["rigged"]:
+			var skeleton: Skeleton3D = actor["skeleton"]
+			var clip: StringName = actor["clip"]
+			var expected: Array = [&"Sentarse"] if actor["seated"] else [&"Reposo", &"Caminar"]
+			_check(clip in expected, "%s in %s plays %s on Rig_Humano" % [actor["id"], b["id"], clip])
+			if b["id"] == &"burosoft_street":
+				_check(clip == &"Caminar", "the protagonist walks out of BuroSoft (Caminar)")
+			var lowest := INF
+			for foot in ["foot.L", "foot.R"]:
+				var at := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(foot)).origin
+				lowest = minf(lowest, at.y - (actor["root"] as Node3D).global_position.y)
+			_check(lowest > -0.05 and lowest < 0.2, "%s in %s has its feet on the floor (%.2f m)" % [actor["id"], b["id"], lowest])
+	intro.free()
+
+
+func _count_particles(node: Node) -> int:
+	var count := 1 if node is CPUParticles3D or node is GPUParticles3D or node is CPUParticles2D or node is GPUParticles2D else 0
+	for child in node.get_children():
+		count += _count_particles(child)
+	return count
+
+
+func _count_meshes(node: Node) -> int:
+	var count := 1 if node is MeshInstance3D else 0
+	for child in node.get_children():
+		count += _count_meshes(child)
+	return count
+
+
+## The interface over the cinematic (subtitles, advance hint) uses the short
+## palette: brand panels with a thin border, no thick dark outline. The 3D sets
+## keep their own colors.
+func _test_interface_palette() -> void:
+	var palette := preload("res://game/presentation/theme/scripts/palette.gd")
+	var view := _new_intro()
+	view.play_cinematic(_stub_dict())
+	await process_frame
+	for panel_name in ["%SubtitlePanel", "%AdvanceHint"]:
+		var box := (view.get_node(panel_name) as PanelContainer).get_theme_stylebox(&"panel") as StyleBoxFlat
+		_check(box != null and box.bg_color.r == palette.PANEL.r and box.bg_color.g == palette.PANEL.g and box.bg_color.b == palette.PANEL.b,
+			"%s uses the PANEL color" % panel_name)
+		_check(box != null and box.border_color == palette.PANEL_BORDER and box.border_width_top >= 1 and box.border_width_top <= 2,
+			"%s has a thin PANEL_BORDER edge" % panel_name)
+	var subtitle: Label = view.get_node("%Subtitle")
+	_check(subtitle.get_theme_constant(&"outline_size") == 0, "the subtitle has no dark outline")
+	_check(subtitle.get_theme_color(&"font_color") == palette.TEXT, "the subtitle text is TEXT")
+	var hint: Label = view.get_node("%AdvanceHint").get_child(0)
+	_check(hint.get_theme_color(&"font_color") == palette.TEXT_MUTED, "the advance hint is TEXT_MUTED")
+	view.free()
+
+
+func _wait_until(condition: Callable, timeout_seconds: float) -> void:
+	var start := Time.get_ticks_msec()
+	while not condition.call() and Time.get_ticks_msec() - start < int(timeout_seconds * 1000.0):
+		await process_frame
+
+
+func _all_text(node: Node) -> String:
+	var out := ""
+	if node is Label and (node as Label).is_visible_in_tree():
+		out += (node as Label).text + "\n"
+	for child in node.get_children():
+		out += _all_text(child)
+	return out
+
+
+func _min_font_size(node: Node) -> int:
+	var smallest := 9999
+	if node is Label and (node as Label).is_visible_in_tree() and not (node as Label).text.is_empty():
+		smallest = (node as Label).get_theme_font_size(&"font_size")
+	for child in node.get_children():
+		smallest = mini(smallest, _min_font_size(child))
+	return smallest
+
+
+func _check(condition: bool, label: String) -> void:
+	if condition:
+		print("  ok  - ", label)
+	else:
+		_failures += 1
+		printerr("  FAIL - ", label)

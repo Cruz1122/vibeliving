@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ContractData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/contracts/contract_data.gd" id="1_contract"]
+
+[resource]
+script = ExtResource("1_contract")
+id = &"enterprise_07_tesoreria_horizonte"
+client_id = &"client_ricardo_salazar"
+stage = &"enterprise"
+is_intro = false
+title = "Dashboard global de tesorería para Banco Horizonte"
+description = "Ricardo encarga el dashboard insignia de tesorería de Banco Horizonte S.A.: liquidez diaria, proyecciones trimestrales y simulaciones de estrés financiero, con modo ejecutivo ultracompacto para comités de cinco minutos."
+difficulty = 5
+base_price = 59200
+deadline_days = 7
+work_units = 3700
+eligibility = &"none"
+is_provisional = true
