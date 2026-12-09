@@ -30,6 +30,8 @@ const NAME_TOP: float = 114.0
 const MARKED_SCALE: float = 1.2
 const GROW_TIME: float = 0.16
 const BADGE_RADIUS: float = 0.86
+## Item tints read softer here than in the HUD and the grid (share of the saturation kept).
+const TINT_SATURATION: float = 0.6
 const EMPTY_TEXT: String = "Vacío"
 
 var index: int = 0
@@ -175,7 +177,8 @@ func set_reduce_motion(on: bool) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT and (event as InputEventMouseButton).pressed:
+	var mouse := event as InputEventMouseButton
+	if mouse != null and mouse.pressed and mouse.button_index == MOUSE_BUTTON_RIGHT:
 		clear_requested.emit()
 		accept_event()
 
@@ -212,7 +215,10 @@ func _refresh() -> void:
 	_name.add_theme_color_override(&"font_color", Palette.TEXT_MUTED if empty else Palette.TEXT)
 	var hot: bool = _marked or _drop_hover or (is_hovered() and not disabled)
 	_shape.selected = hot
-	_shape.tint = ItemTint.NEUTRAL if empty else ItemTint.resolve(_item.get("color", Color(0, 0, 0, 0)), _item.get("model", null), icon_kind)
+	var tint: Color = ItemTint.NEUTRAL if empty else ItemTint.resolve(_item.get("color", Color(0, 0, 0, 0)), _item.get("model", null), icon_kind)
+	if not empty:
+		tint.s *= TINT_SATURATION
+	_shape.tint = tint
 	_shape.border_width = UiTokens.BORDER
 	_layout()
 

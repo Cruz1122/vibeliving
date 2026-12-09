@@ -12,8 +12,9 @@ extends Control
 ## Kind keeps its old names and order (hud.tscn stores the numbers and the employee
 ## panel the names): BRAIN is now the head, SPARK the trophy, THERMOMETER the gauge.
 ## All four glyphs share one style (user, 7/12): the same light ink tinted by the bar,
-## fitted to the same margin inside the figure, and filled from the bottom in sync with
-## the bar ([member level]), the empty part in the same ink, faint. Low levels dim the glyph; near 100 % it glows. Two
+## fitted to the same margin inside the figure and drawn whole at full brightness: the
+## bar already shows the level, so the glyph never acts as a second gauge (user, 8/12).
+## Near 100 % it glows. Two
 ## debuff badges, on a small round glass chip: [member debuff] (a down arrow: something is
 ## draining the bar) and [member capped] (a padlock: the bar's capacity is limited).
 ## With [member reduce_motion] the look follows the level but nothing moves.
@@ -31,8 +32,7 @@ const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.
 const CIRCLE_POINTS: int = 40
 ## Colour of the debuff badges (a red-purple, apart from every stat colour).
 const DEBUFF_COLOR := Color(0.89, 0.24, 0.52)
-## Level under which the glyph dims, and above which it glows and pulses.
-const DIM_BELOW: float = 0.3
+## Level above which the glyph glows and pulses.
 const GLOW_FROM: float = 0.8
 ## Badge figure of each glyph (the quick access figures, never the circle). The HUD
 ## softens them into pebbles ([constant SOFTEN]): every side bulges into a curve, so the
@@ -63,7 +63,6 @@ const INK_TINT: float = 0.3
 ## How far each figure's sides bulge toward its circumscribed circle (0 = the quick
 ## access polygon, 1 = a circle).
 const SOFTEN: float = 0.65
-const EMPTY_ALPHA: float = 0.28
 ## Pressure gauge: hub, dial radius, dial thickness and the dial's sweep (y down).
 const GAUGE_HUB := Vector2(0.5, 0.6)
 const GAUGE_RADIUS: float = 0.36
@@ -131,9 +130,10 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## How bright the glyph is drawn (0.55 when empty, 1 from DIM_BELOW; tests).
+## How bright the glyph is drawn: always full, so the figure stays readable at any
+## level (tests).
 func get_brightness() -> float:
-	return lerpf(0.55, 1.0, smoothstep(0.0, DIM_BELOW, level))
+	return 1.0
 
 
 ## Strength of the glow (0 below GLOW_FROM, 1 at 100 %; tests).
@@ -181,16 +181,7 @@ func _draw() -> void:
 	var lift: float = 0.25 * pulse
 	var ink: Color = _ink()
 	for poly in polys:
-		_fill(poly, Color(ink, EMPTY_ALPHA))
-	var clip: PackedVector2Array = _level_clip(bounds)
-	if level > 0.0:
-		for poly in polys:
-			var parts: Array[PackedVector2Array] = [poly]
-			if level < 0.999:
-				parts = Geometry2D.intersect_polygons(poly, clip)
-			for part in parts:
-				if part.size() >= 3:
-					_fill(part, _shade(ink, bright, lift))
+		_fill(poly, _shade(ink, bright, lift))
 	_draw_details(bright)
 	if debuff > 0.0:
 		_draw_arrow_badge(s, center)
@@ -227,13 +218,6 @@ func _draw_badge(s: float, center: Vector2, glow: float, pulse: float) -> void:
 	var closed: PackedVector2Array = outline.duplicate()
 	closed.append(outline[0])
 	draw_polyline(closed, ring, rim_width, true)
-
-
-## The part of the glyph box the level fills: everything below a straight line, the
-## same rule for every glyph.
-func _level_clip(bounds: Rect2) -> PackedVector2Array:
-	var line_y: float = bounds.end.y - level * bounds.size.y
-	return PackedVector2Array([Vector2(-1, line_y), Vector2(2, line_y), Vector2(2, 2), Vector2(-1, 2)])
 
 
 ## The glyph ink: light text with a touch of the bar's colour (its gradient's for dopamine).
@@ -352,8 +336,8 @@ static func _scaled(points: PackedVector2Array, center: Vector2, factor: float) 
 	return out
 
 
-## The glyph as filled polygons in a 0-1 box (cached per kind). No holes: the level
-## fill clips each polygon and keeps only outlines.
+## The glyph as filled polygons in a 0-1 box (cached per kind). Its pieces are drawn
+## whole: no holes and no level clipping.
 func _glyph_polygons() -> Array[PackedVector2Array]:
 	if not _glyph.is_empty():
 		return _glyph
