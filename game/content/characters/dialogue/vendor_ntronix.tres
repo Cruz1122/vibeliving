@@ -1,17 +1,39 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0_follow_0"]
+script = ExtResource("2_option")
+text = "Para trabajar."
+npc_reply = "Entonces compara el portátil básico con lo que puedes pagar. El aviso te dice cuánto te falta."
+
+[sub_resource type="Resource" id="opt_0_follow_1"]
+script = ExtResource("2_option")
+text = "Para que se vea que trabajo."
+npc_reply = "El de escritorio luce más. Igual mira el precio antes de decidir."
 
 [sub_resource type="Resource" id="opt_0"]
 script = ExtResource("2_option")
 text = "Estoy mirando un computador."
 npc_reply = "Dime para qué lo quieres: para trabajar, o para que se vea que trabajas. No es el mismo."
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_0_follow_0"), SubResource("opt_0_follow_1")])
+
+[sub_resource type="Resource" id="opt_1_follow_0"]
+script = ExtResource("2_option")
+text = "¿Dónde se coloca?"
+npc_reply = "La compras, la llevas al inventario y la colocas en una zona marcada."
+
+[sub_resource type="Resource" id="opt_1_follow_1"]
+script = ExtResource("2_option")
+text = "Hoy solo quería saber."
+npc_reply = "Listo. Puedes volver a mirarla cuando quieras."
 
 [sub_resource type="Resource" id="opt_1"]
 script = ExtResource("2_option")
 text = "¿La WasteStation sí sirve?"
-npc_reply = "Sirve si la vas a usar. Si la compras para la foto, también sirve, pero solo para la foto."
+npc_reply = "Sirve si la compras y la instalas. Verla aquí no te da una."
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_1_follow_0"), SubResource("opt_1_follow_1")])
 
 [sub_resource type="Resource" id="opt_2"]
 script = ExtResource("2_option")
@@ -23,10 +45,21 @@ script = ExtResource("2_option")
 text = "Me voy a pensar lo del computador."
 npc_reply = "Piénsalo tranquilo. Mientras piensas, el precio sigue aquí. Como yo."
 
+[sub_resource type="Resource" id="opt_4_follow_0"]
+script = ExtResource("2_option")
+text = "¿Cuál debería mirar primero?"
+npc_reply = "Empieza por lo que te hace falta. Yo te ubico el producto; el aviso te dice si te alcanza."
+
+[sub_resource type="Resource" id="opt_4_follow_1"]
+script = ExtResource("2_option")
+text = "Voy a mirar la planta."
+npc_reply = "Está arriba en el showroom. Si te gusta, acércate al exhibidor para revisar el precio."
+
 [sub_resource type="Resource" id="opt_4"]
 script = ExtResource("2_option")
 text = "¿Qué me recomiendas para parecer exitoso?"
 npc_reply = "Una silla buena, una planta alta y un tablero con una línea que suba. Lo demás es decorado."
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_4_follow_0"), SubResource("opt_4_follow_1")])
 
 [resource]
 script = ExtResource("1_bank")

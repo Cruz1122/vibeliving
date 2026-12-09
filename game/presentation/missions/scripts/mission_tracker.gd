@@ -1,6 +1,7 @@
 class_name MissionTracker
 extends CanvasLayer
-## Non-invasive objective list, top-right under the balance. It only paints the
+## Non-invasive objective list, top-right under the balance and moved left while
+## the phone is open. It only paints the
 ## MissionData and progress it receives from MissionManager: no panel, no input,
 ## no pause. Keys come from the real InputMap through MissionTaskRow.
 
@@ -8,12 +9,16 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const TaskRow = preload("res://game/presentation/missions/scripts/mission_task_row.gd")
 
 const RIGHT_MARGIN: float = 24.0
+const LEFT_MARGIN: float = 24.0
 const BALANCE_TOP: float = 24.0
 const BALANCE_HEIGHT: float = 64.0
 const TOP_GAP: float = 16.0
 const MODEL_SIDE: float = 112.0
 const TEXT_WIDTH: float = 430.0
 const ROW_GAP: float = 12.0
+const PHONE_OPEN_ALPHA: float = 0.82
+const PHONE_FADE_OUT_SECONDS: float = 0.12
+const PHONE_FADE_IN_SECONDS: float = 0.20
 const MIN_SCALE: float = 0.6
 const MAX_SCALE: float = 1.25
 
@@ -28,9 +33,11 @@ var _shown_model: StringName = &""
 var _ui_scale := 1.0
 var _reduce_motion := false
 var _blocked := true
+var _phone_open := false
 var _transitioning := false
 var _forced_size := Vector2.ZERO
 var _fade_tween: Tween
+var _placement_tween: Tween
 
 @onready var _root: Control = $Root
 @onready var _margin: MarginContainer = $Root/Margin
@@ -86,11 +93,39 @@ func set_reduce_motion(enabled: bool) -> void:
 			row.set_reduce_motion(enabled)
 
 
-## Hides the whole tracker (phone, menus, cinematics, employee panel...).
+## Hides the whole tracker in views where objectives should not be visible.
 func set_blocked(blocked: bool) -> void:
 	_blocked = blocked
 	if is_node_ready():
 		_root.visible = not blocked and _mission != null
+
+
+## Moves the tracker out of the phone's content area and fades the transition.
+func set_phone_open(open: bool) -> void:
+	if open == _phone_open:
+		return
+	_phone_open = open
+	if not is_node_ready():
+		return
+	if _placement_tween != null and _placement_tween.is_valid():
+		_placement_tween.kill()
+	if _blocked or _mission == null:
+		_root.modulate.a = 1.0
+		_layout()
+		return
+	var target_alpha := PHONE_OPEN_ALPHA if open else 1.0
+	if _reduce_motion:
+		_root.modulate.a = target_alpha
+		_layout()
+		return
+	_placement_tween = create_tween()
+	_placement_tween.tween_property(_root, ^"modulate:a", 0.0, PHONE_FADE_OUT_SECONDS)
+	_placement_tween.tween_callback(_layout)
+	_placement_tween.tween_property(_root, ^"modulate:a", target_alpha, PHONE_FADE_IN_SECONDS)
+
+
+func is_phone_open() -> bool:
+	return _phone_open
 
 
 func is_blocked() -> bool:
@@ -363,14 +398,21 @@ func _layout() -> void:
 	if viewport.x <= 1.0:
 		return
 	var top := BALANCE_TOP + (BALANCE_HEIGHT + TOP_GAP) * _ui_scale
-	var right := RIGHT_MARGIN * _ui_scale
+	var margin := (LEFT_MARGIN if _phone_open else RIGHT_MARGIN) * _ui_scale
 	var model_width := (MODEL_SIDE + ROW_GAP) * _ui_scale if _model_box.visible else 0.0
 	var width := minf((TEXT_WIDTH * _ui_scale) + model_width, viewport.x * 0.62)
+	var panel_width := maxf(width, 220.0 * _ui_scale)
 	_margin.offset_top = top
-	_margin.offset_right = -right
-	_margin.offset_left = -maxf(width, 220.0 * _ui_scale)
+	if _phone_open:
+		_margin.offset_left = margin - viewport.x
+		_margin.offset_right = margin + panel_width - viewport.x
+		_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	else:
+		_margin.offset_left = -margin - panel_width
+		_margin.offset_right = -margin
+		_row.alignment = BoxContainer.ALIGNMENT_END
 	_margin.offset_bottom = top
-	_column.custom_minimum_size.x = maxf(width - model_width, 180.0 * _ui_scale)
+	_column.custom_minimum_size.x = maxf(panel_width - model_width, 180.0 * _ui_scale)
 	_row.custom_minimum_size.x = _column.custom_minimum_size.x + model_width
 	for row: MissionTaskRow in _rows.values():
 		row.refresh_layout()

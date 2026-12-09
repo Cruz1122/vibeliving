@@ -54,6 +54,13 @@ func _run() -> void:
 			spoken[option.npc_reply] = id
 			_reject_forbidden(id, option.text)
 			_reject_forbidden(id, option.npc_reply)
+			for follow_up in option.follow_up_options:
+				_assert(follow_up.text.strip_edges() != "", "%s follow-up has player text" % id)
+				_assert(follow_up.text.length() <= 55, "%s follow-up fits the option row" % id)
+				_assert(follow_up.npc_reply.strip_edges() != "", "%s follow-up has an NPC reply" % id)
+				_assert(follow_up.npc_reply.length() <= 120, "%s follow-up reply fits the dialogue box" % id)
+				_reject_forbidden(id, follow_up.text)
+				_reject_forbidden(id, follow_up.npc_reply)
 	for id in expected:
 		_assert(seen.has(id), "%s is in the dialogue catalog" % id)
 	for id in PEDESTRIANS:
@@ -65,6 +72,13 @@ func _run() -> void:
 	_assert(Library.opening(camila, camila.npc_lines.size()) == camila.npc_lines[0], "the bank wraps")
 	_assert(Library.reply(camila, 1) == camila.player_options[1].npc_reply, "a choice returns that NPC reply")
 	_assert(Library.reply(camila, 9) == "", "a missing choice has no reply")
+	var vendor_d2 := DIALOGUE.bank_for(&"vendor_d2")
+	_assert(vendor_d2.player_options[0].follow_up_options.size() == 2,
+		"the Papas answer opens two relevant follow-ups")
+	_assert(vendor_d2.player_options[0].follow_up_options[0].follow_up_options.size() == 2,
+		"the question about the checkout opens its own follow-ups")
+	_assert(not vendor_d2.player_options[0].npc_reply.begins_with("Listo"),
+		"the vendor does not imply the Papas were purchased")
 	var layer := CanvasLayer.new()
 	root.add_child(layer)
 	var panel := TalkPanel.new() as NpcTalkPanel
@@ -130,6 +144,34 @@ func _run() -> void:
 	panel._unhandled_input(key)
 	_assert(_plain(line.text) == camila.player_options[0].npc_reply, "the panel shows the NPC reply")
 	await process_frame
+	var followup_buttons := panel.find_children("*", "Button", true, false)
+	_assert(followup_buttons.size() == 1, "a completed Camila branch offers only Cerrar")
+	panel.open_bank(vendor_d2, 0)
+	await process_frame
+	panel._choose(0)
+	await process_frame
+	_assert(_plain(line.text) == vendor_d2.player_options[0].npc_reply,
+		"the Papas branch explains where to take the product instead of claiming a sale")
+	followup_buttons = panel.find_children("*", "Button", true, false)
+	_assert(followup_buttons.size() == 3, "the Papas branch opens its two new answers and Cerrar")
+	for button in followup_buttons:
+		_assert(panel.get_global_rect().encloses((button as Control).get_global_rect()),
+			"follow-up choice and Cerrar stay inside the panel")
+	if followup_buttons.size() > 1:
+		(followup_buttons[0] as Button).pressed.emit()
+		await process_frame
+		_assert(_plain(line.text) == vendor_d2.player_options[0].follow_up_options[0].npc_reply,
+			"the player can ask how the purchase works")
+		var nested_buttons := panel.find_children("*", "Button", true, false)
+		_assert(nested_buttons.size() == 3, "the checkout answer offers a second set of follow-ups")
+		if nested_buttons.size() > 1:
+			(nested_buttons[0] as Button).pressed.emit()
+			await process_frame
+			_assert(_plain(line.text)
+					== vendor_d2.player_options[0].follow_up_options[0].follow_up_options[0].npc_reply,
+				"the player can ask how to pay after finding the checkout")
+			_assert(panel.find_children("*", "Button", true, false).size() == 1,
+				"an exhausted branch offers Cerrar instead of repeating old choices")
 	var closed := false
 	for button in panel.find_children("*", "Button", true, false):
 		for child in (button as Button).find_children("*", "Label", true, false):

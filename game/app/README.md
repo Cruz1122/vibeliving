@@ -1,6 +1,6 @@
 # Composition (R1)
 
-`main.tscn` is the game entry point: the model playtest (`model_playtest.gd`, extends `AppRoot`) over the playtest map, with startup seeding (money, purchased tools and consumables, story skipped, `|` debug console). `app_root.tscn` is the plain composition scene it instances; that is the assembly point only, and game rules do not belong there. Session tests use `app_root.tscn`.
+`main.tscn` is the production entry point: it keeps the Playground map and visual profile but uses a clean `AppRoot` instead of developer-playtest seeding. It opens the title menu with physical screens enabled; a new game starts at −80 lucas with no test inventory and follows normal character creation and intro. `model_playtest.tscn` preserves the separate developer setup with test money, extra products, and the intro skipped; `office_playtest.tscn` builds on it. `app_root.tscn` remains the plain composition scene; session tests use it.
 
 - `WorldMount`: mount point for R3's 3D environments and entities.
 - `PresentationMount`: mount point for R4's interfaces.

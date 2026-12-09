@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_test_non_consumables_are_rejected()
 	_test_save_keeps_items_and_uses_left()
 	_test_legacy_save_without_uses_refills()
+	_test_new_quickbar_starts_empty_and_legacy_load_keeps_defaults()
 	_test_one_phone_and_vaper_per_tier()
 
 	if _failures == 0:
@@ -132,6 +133,18 @@ func _test_legacy_save_without_uses_refills() -> void:
 	var restored: ShopInventory = _new_inventory(1000)
 	_check(restored.from_save(legacy), "a save from before uses were stored loads")
 	_check(restored.get_remaining_uses(&"papas") == 5, "a legacy packet starts full again")
+
+
+func _test_new_quickbar_starts_empty_and_legacy_load_keeps_defaults() -> void:
+	var inventory: ShopInventory = _new_inventory(0)
+	_check(inventory.quick_items() == [&"", &"", &"", &""],
+		"a new inventory starts with four empty quick slots")
+	var legacy: Dictionary = inventory.to_save()
+	legacy.erase("quick_items")
+	var restored: ShopInventory = _new_inventory(0)
+	_check(restored.from_save(legacy), "a legacy inventory without quick slots still loads")
+	_check(restored.quick_items() == [&"phone", &"vaper", &"papas", &"speedmin"],
+		"a legacy save keeps its original quick-slot defaults")
 
 
 func _test_one_phone_and_vaper_per_tier() -> void:

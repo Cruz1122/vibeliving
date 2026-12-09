@@ -1,17 +1,39 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
+
+[sub_resource type="Resource" id="opt_0_follow_0"]
+script = ExtResource("2_option")
+text = "Primero que quede listo."
+npc_reply = "Tienes razón. Lo publico cuando funcione, no antes."
+
+[sub_resource type="Resource" id="opt_0_follow_1"]
+script = ExtResource("2_option")
+text = "Después de probarlo."
+npc_reply = "¡De una! La demo primero, el cohete después."
 
 [sub_resource type="Resource" id="opt_0"]
 script = ExtResource("2_option")
 text = "Vamos paso a paso."
 npc_reply = "Sí, sí. Paso a paso, pero rápido. ¿Le pongo un cohete al mensaje de Crews?"
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_0_follow_0"), SubResource("opt_0_follow_1")])
+
+[sub_resource type="Resource" id="opt_1_follow_0"]
+script = ExtResource("2_option")
+text = "Cuenta si funciona, no si lo repetimos."
+npc_reply = "Listo. Le bajo a Crews y pruebo el tablero."
+
+[sub_resource type="Resource" id="opt_1_follow_1"]
+script = ExtResource("2_option")
+text = "Terminemos el encargo."
+npc_reply = "Voy. Cierro la pestaña y sigo."
 
 [sub_resource type="Resource" id="opt_1"]
 script = ExtResource("2_option")
 text = "Todavía no somos unicornio."
 npc_reply = "Ya. Pero lo de hoy quedó brutal. Eso cuenta como avance, ¿no?"
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_1_follow_0"), SubResource("opt_1_follow_1")])
 
 [sub_resource type="Resource" id="opt_2"]
 script = ExtResource("2_option")

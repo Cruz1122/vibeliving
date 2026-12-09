@@ -4,6 +4,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://tests/integration/test_mission_flow.gd
 
 const MAIN := preload("res://game/app/app_root.tscn")
+const PLAYGROUND_MAP := preload("res://game/world/environment/model_playtest_map.tscn")
 const SessionFlowScript := preload("res://game/app/session/session_flow.gd")
 const CHAIN: MissionChainData = preload("res://game/content/missions/mission_chain.tres")
 
@@ -25,6 +26,8 @@ func _run() -> void:
 				"task %s/%s has an injected model" % [mission.id, task.id])
 	var app := MAIN.instantiate() as AppRoot
 	app.save_path = _save_path
+	app.world_scene = PLAYGROUND_MAP
+	app.physical_displays = false
 	root.add_child(app)
 	var flow := app.get_node("SessionFlow")
 	var ui := app.presentation_mount
@@ -41,6 +44,19 @@ func _run() -> void:
 	_check(tracker.get_child(0).visible, "the tracker is visible in the world")
 	_check(manager.get_current_mission().id == &"m01_first_steps", "the manager starts at M01")
 	_check(tracker.find_children("*", "PanelContainer", true, false).is_empty(), "the tracker has no panel")
+	var house := flow._world.get_node(^"House") as Node3D
+	flow._inventory.grant(&"mesa_reuniones")
+	flow._inventory.grant(&"silla", 2)
+	var table_units: Array[int] = flow._inventory.available_units(&"mesa_reuniones")
+	var chair_units: Array[int] = flow._inventory.available_units(&"silla")
+	if table_units.size() == 1 and chair_units.size() >= 2:
+		flow._confirm_furniture(table_units[0], Transform3D(Basis.IDENTITY,
+			house.to_global(Vector3(0.0, 0.115, 1.35))))
+		flow._confirm_furniture(chair_units[0], Transform3D(Basis.IDENTITY,
+			house.to_global(Vector3(-1.3, 0.115, 1.35))))
+		flow._confirm_furniture(chair_units[1], Transform3D(Basis.IDENTITY,
+			house.to_global(Vector3(1.3, 0.115, 1.35))))
+	_check(flow._meeting_pair_ready(), "the test fixture provides the meeting table and seats")
 
 	var run_row: MissionTaskRow = tracker.get_task_row(&"run")
 	_check(run_row != null and run_row.get_key_glyphs().size() == 1, "run has one keycap")
@@ -63,6 +79,7 @@ func _run() -> void:
 	tracker.layout_for_size(Vector2(1280, 720))
 	rect = tracker.get_layout_rect()
 	_check(is_equal_approx(rect.end.x, 1256.0), "the tracker follows 1280x720 (%s)" % rect)
+	tracker.layout_for_size(Vector2.ZERO)
 
 	manager.report(&"event:walk_m", 8.0)
 	manager.report(&"event:look_deg", 120.0)
@@ -79,13 +96,18 @@ func _run() -> void:
 	var spin: float = preview.get_spin().rotation.y
 	await create_timer(0.2).timeout
 	_check(preview.get_spin().rotation.y > spin, "the mission model turns on Y")
+	tracker.layout_for_size(Vector2.ZERO)
 
 	_press_action(&"open_phone")
 	await process_frame
 	await process_frame
 	_check(ui.get_node("Phone").visible, "the phone opens")
 	_check(manager.get_task_current(&"open_phone") >= 1.0, "opening the phone advances M02")
-	_check(not tracker.get_child(0).visible, "the tracker hides behind the phone")
+	await create_timer(0.4).timeout
+	_check(tracker.get_child(0).visible and tracker.is_phone_open()
+			and tracker.get_layout_rect().position.x < 48.0,
+		"the tracker stays visible at the left while the phone is open")
+	_check(tracker.get_child(0).modulate.a < 1.0, "the phone layout fades the tracker")
 	var phone: Control = ui.get_node("Phone")
 	phone.open_app(&"linkedout")
 	await process_frame
@@ -96,12 +118,36 @@ func _run() -> void:
 	phone.contract_accept_requested.emit(&"intro_dashboard_chispazo")
 	await process_frame
 	await process_frame
+	_check(flow.contracts.get_status(&"intro_dashboard_chispazo") == ContractsState.STATUS_NEGOTIATION,
+		"the phone schedules the first negotiation")
+	_check(flow.contracts.open_project(&"intro_dashboard_chispazo", flow.session.clock.get_day()),
+		"the fixture closes the negotiation and activates the contract")
 	await create_timer(1.0).timeout
 	phone.request_close()
 	await process_frame
 	await process_frame
-	_check(tracker.get_child(0).visible, "the tracker returns with the world")
-	_check(manager.get_current_mission().id == &"m04_dashboard_nobody_asked", "M02 advances to the first dashboard")
+	await create_timer(0.4).timeout
+	var tracker_root := tracker.get_child(0) as Control
+	var rect_after_phone: Rect2 = tracker.get_layout_rect()
+	var viewport_width_after_phone := tracker_root.size.x
+	_check(tracker_root.visible and not tracker.is_phone_open()
+			and absf(rect_after_phone.end.x - (viewport_width_after_phone - 24.0)) < 1.0,
+		"the tracker fades back to the right with the world (view %s, phone %s, rect %s, root %s, alpha %.2f)" % [
+			flow._view, tracker.is_phone_open(), rect_after_phone, tracker_root.size, tracker_root.modulate.a,
+		])
+	var mission_after_phone := manager.get_current_mission()
+	var mission_id_after_phone := mission_after_phone.id if mission_after_phone != null else &""
+	_check(mission_id_after_phone == &"m04_dashboard_nobody_asked",
+		"M02 advances to the first dashboard (current %s; M03 tasks %s/%s/%s/%s; M02 tasks %s/%s/%s/%s/%s)" % [
+			mission_id_after_phone,
+			manager.get_task_progress(&"m03_basic_consumerism", &"focus"),
+			manager.get_task_progress(&"m03_basic_consumerism", &"buy"),
+			manager.get_task_progress(&"m03_basic_consumerism", &"select"),
+			manager.get_task_progress(&"m03_basic_consumerism", &"consume"),
+			manager.get_task_current(&"open_phone"), manager.get_task_current(&"linkedout"),
+			manager.get_task_current(&"profile"), manager.get_task_current(&"crews"),
+			manager.get_task_current(&"contract"),
+		])
 	_check(tracker.get_title_text() == "Un dashboard que nadie pidió", "the first dashboard appears after the phone tutorial")
 	_check(tracker.get_task_rows().size() == 4, "the dashboard mission shows its four tasks")
 	var laptop_model: Resource = tracker.get_model_preview().get_model()
@@ -111,7 +157,7 @@ func _run() -> void:
 	app.free()
 	_remove_save()
 	if _failures == 0:
-		print("PASS test_mission_flow: M01, tracker, remap, 3D preview, phone transition")
+		print("PASS test_mission_flow: M01/M02/M04, tracker placement, remap, preview and phone transition")
 	quit(0 if _failures == 0 else 1)
 
 

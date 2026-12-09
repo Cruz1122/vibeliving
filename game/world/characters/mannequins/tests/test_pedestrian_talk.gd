@@ -1,5 +1,5 @@
 extends SceneTree
-## A walking pedestrian can be talked to, stops to face you, and does not pass a lamp post.
+## A walking pedestrian can be talked to, stops to face you, then resumes walking.
 ##
 ##   godot --headless --path . -s res://game/world/characters/mannequins/tests/test_pedestrian_talk.gd
 
@@ -49,6 +49,9 @@ func _run() -> void:
 	_assert(nearest > 0.25, "the walker does not enter the post (gap %.2f)" % nearest)
 	var before := walker.global_position
 	var rest := walker.rotation.y
+	walker._turn_left = 0.0
+	var animations := walker.find_children("*", "AnimationPlayer", true, false)
+	_assert(not animations.is_empty(), "the pedestrian has a locomotion animation")
 	walker.hold_for_conversation(Vector3(before.x, 0.0, -3.0))
 	for _frame in 3:
 		await process_frame
@@ -60,8 +63,12 @@ func _run() -> void:
 	var facing := Vector3(0.0, 0.0, 1.0).rotated(Vector3.UP, walker.rotation.y)
 	_assert(facing.dot(Vector3(0.0, 0.0, -1.0)) > 0.9, "the walker turns toward you")
 	walker.release_conversation()
+	await create_timer(0.6).timeout
+	if not animations.is_empty():
+		_assert((animations[0] as AnimationPlayer).current_animation == &"Caminar",
+			"the walker resumes the walk cycle after the conversation turn")
 	if _failures.is_empty():
-		print("OK: a pedestrian stops, looks at you, and does not walk through a post.")
+		print("OK: a pedestrian stops for a conversation, then resumes its walk.")
 		quit(0)
 		return
 	for failure in _failures:

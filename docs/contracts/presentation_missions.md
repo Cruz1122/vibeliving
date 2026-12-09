@@ -9,10 +9,11 @@
 ## Single responsibility
 
 `MissionTracker` shows **one active mission** at the top-right, under the balance,
-with its title and tasks. It has no panel, background or input: `mouse_filter`
-is `IGNORE` on the whole tree, it never pauses, grabs focus or consumes an
-event. `MissionManager` owns the state and translates session signals/facts
-into mission progress; the view only paints what it receives.
+with its title and tasks. While the phone is open it moves to the top-left with a
+fade so the objectives remain visible without covering the phone. It has no panel,
+background or input: `mouse_filter` is `IGNORE` on the whole tree, it never pauses,
+grabs focus or consumes an event. `MissionManager` owns the state and translates
+session signals/facts into mission progress; the view only paints what it receives.
 
 ## Scene
 
@@ -20,8 +21,8 @@ into mission progress; the view only paints what it receives.
 |---|---|
 | Public scene | `res://game/presentation/missions/mission_tracker.tscn` |
 | Root | `CanvasLayer` (`layer = 2`) with a full-rect `Control` named `Root` |
-| Placement | top-right, `offset_right = -24`, `offset_top = 104` at UI scale 1 |
-| Hidden | outside `View.WORLD`, with the employee panel open or the debug console open |
+| Placement | top-right under the balance in `View.WORLD`; top-left with a fade in `View.PHONE` |
+| Hidden | other views, employee panel open, or debug console open |
 
 ## Public API (root node)
 
@@ -32,6 +33,7 @@ into mission progress; the view only paints what it receives.
 | `set_ui_scale(scale: float)` | 0.6–1.25, same range as the HUD. Rebuilds fonts and offsets. |
 | `set_reduce_motion(enabled: bool)` | No fades, slide or model spin. |
 | `set_blocked(blocked: bool)` | Hides/shows the whole list without touching the manager. |
+| `set_phone_open(open: bool)` | Moves the list left and fades it while the phone is open; restores its world placement when closed. |
 | `layout_for_size(size: Vector2)` | Test hook that lays out for a fixed viewport (headless `root.size` is unreliable). |
 | `get_title_text()`, `get_count_text()`, `get_task_row(id)`, `get_task_rows()`, `get_model_preview()`, `get_layout_rect()` | Read-only state for tests. |
 

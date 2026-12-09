@@ -203,9 +203,9 @@ func _notification(what: int) -> void:
 
 func _refresh() -> void:
 	var empty: bool = _item.is_empty()
-	_preview.set_model(_item.get("model", null))
-	_preview.visible = _preview.has_model()
 	var icon_kind: int = _item.get("icon_kind", -1)
+	_preview.set_model(_item.get("model", null), icon_kind == HudIcon.Kind.PAPAS)
+	_preview.visible = _preview.has_model()
 	_icon.visible = not empty and not _preview.has_model() and icon_kind >= 0
 	if _icon.visible:
 		_icon.kind = icon_kind

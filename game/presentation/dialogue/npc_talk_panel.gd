@@ -2,7 +2,8 @@ class_name NpcTalkPanel
 extends Control
 ## The talk overlay: the NPC's line in the middle of the view, and the answers under it.
 ##
-## Keys 1–9 pick a choice. After the NPC replies, Esc or Cerrar closes the talk.
+## Keys 1–9 pick a choice. Authored follow-up options continue the branch; Esc or Cerrar
+## ends the conversation.
 
 signal dismissed
 
@@ -27,6 +28,7 @@ const ABOVE_KEYBINDS := 176.0
 const FALLBACK_NAME := Color(0.86, 0.78, 1.0)
 
 var _bank: NpcDialogueBankData
+var _choices: Array[NpcPlayerOptionData] = []
 var _accent := FALLBACK_NAME
 var _answered := false
 var _line_box: Control
@@ -70,6 +72,7 @@ func _ready() -> void:
 
 func open_bank(bank: NpcDialogueBankData, visit: int, accent: Color = FALLBACK_NAME) -> void:
 	_bank = bank
+	_choices.assign(bank.player_options if bank != null else [])
 	_accent = readable_name(accent)
 	_answered = false
 	_set_line(Library.opening(bank, visit))
@@ -94,15 +97,41 @@ func dismiss() -> void:
 	dismissed.emit()
 
 
-func _show_choices() -> void:
+func _show_choices(include_close: bool = false) -> void:
 	_clear_options()
-	for index in mini(MAX_CHOICES, _bank.player_options.size()):
-		var choice := _bank.player_options[index]
+	for index in mini(MAX_CHOICES, _choices.size()):
+		var choice := _choices[index]
 		var button := _option_button(choice.text, index + 1)
 		button.pressed.connect(_choose.bind(index))
 		_options.add_child(button)
+	if include_close:
+		var close := _option_button("Cerrar", 0)
+		close.pressed.connect(dismiss)
+		_options.add_child(close)
 	_align_options()
 	_anchor_message()
+
+
+func _choose(index: int) -> void:
+	if _answered or _bank == null or index < 0 or index >= _choices.size():
+		return
+	_answered = true
+	var choice := _choices[index]
+	_set_line(choice.npc_reply)
+	_choices.assign(choice.follow_up_options)
+	# The click is still inside the button that emitted pressed. Rebuilding
+	# now would free that button mid-signal and lock the window.
+	_show_followup_choices.call_deferred()
+
+
+func _show_followup_choices() -> void:
+	if not visible or _bank == null:
+		return
+	if _choices.is_empty():
+		_show_close()
+		return
+	_answered = false
+	_show_choices(true)
 
 
 func _show_close() -> void:
@@ -112,16 +141,6 @@ func _show_close() -> void:
 	_options.add_child(button)
 	_align_options()
 	_anchor_message()
-
-
-func _choose(index: int) -> void:
-	if _answered or _bank == null:
-		return
-	_answered = true
-	_set_line(Library.reply(_bank, index))
-	# The click is still inside the button that emitted pressed. Rebuilding
-	# now would free that button mid-signal and lock the window.
-	_show_close.call_deferred()
 
 
 func _clear_options() -> void:
@@ -301,7 +320,7 @@ func try_number(key: Key) -> bool:
 	var index := int(key) - int(KEY_1)
 	if index < 0 or index > 8:
 		return false
-	if not _answered and _bank != null and index < mini(MAX_CHOICES, _bank.player_options.size()):
+	if not _answered and _bank != null and index < mini(MAX_CHOICES, _choices.size()):
 		_choose(index)
 	return true
 

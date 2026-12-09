@@ -10,6 +10,7 @@ extends SceneTree
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
+const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const K = QuickShape.Kind
 const InventoryScene: PackedScene = preload("res://game/presentation/inventory/inventory.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/inventory/inventory_playground.tscn")
@@ -337,6 +338,30 @@ func _test_previews() -> void:
 	_check(is_equal_approx(preview.get_spin(), still), "reduce_motion stops the turn")
 	_check(inv.get_slot(2).get_node("Shape/Icon").visible and not inv.get_slot(2).get_node("Shape/Preview").visible, "an item without model shows its drawn icon")
 	_check(inv.get_slot(1).get_node("Shape/Letter").visible and inv.get_slot(1).get_node("Shape/Letter").text == "W", "an item without model or icon shows its initial")
+
+	var flat_papas := BoxMesh.new()
+	flat_papas.size = Vector3(2.29, 1.85, 3.65)
+	inv.set_items([{"id": &"papas", "display_name": "Papas", "count": 1,
+		"model": flat_papas, "icon_kind": HudIcon.Kind.PAPAS}])
+	await process_frame
+	var papas_fit: Node3D = inv.get_slot(0).get_preview().get_viewport_node().get_node("Spin/Fit")
+	_check(absf(papas_fit.transform.basis.y.normalized().dot(Vector3.UP)) < 0.1,
+		"the Papas model stands upright to show its front")
+	var papas_detail_fit: Node3D = inv.get_detail_preview().get_viewport_node().get_node("Spin/Fit")
+	_check(absf(papas_detail_fit.transform.basis.y.normalized().dot(Vector3.UP)) < 0.1,
+		"the Papas detail preview also stands upright")
+
+	var flat_table := BoxMesh.new()
+	flat_table.size = Vector3(2.29, 1.85, 3.65)
+	inv.set_items([{"id": &"mesa", "display_name": "Mesa", "count": 1,
+		"model": flat_table, "icon_kind": HudIcon.Kind.FURNITURE}])
+	await process_frame
+	var table_fit: Node3D = inv.get_slot(0).get_preview().get_viewport_node().get_node("Spin/Fit")
+	_check(table_fit.transform.basis.y.normalized().dot(Vector3.UP) > 0.99,
+		"furniture previews preserve their authored up direction")
+	var table_detail_fit: Node3D = inv.get_detail_preview().get_viewport_node().get_node("Spin/Fit")
+	_check(table_detail_fit.transform.basis.y.normalized().dot(Vector3.UP) > 0.99,
+		"furniture detail previews preserve their authored up direction")
 	inv.free()
 
 

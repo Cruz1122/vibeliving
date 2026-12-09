@@ -10,7 +10,8 @@ const FIT_RADIUS: float = 1.0
 const FRAME_MARGIN: float = 1.1
 const CAMERA_TILT: float = deg_to_rad(-18.0)
 const CAMERA_DISTANCE: float = 4.0
-## Models lying flat (a bag of chips) are stood up so their print faces the camera.
+## Only explicitly marked flat items (the Papas bag) are stood up; furniture keeps its
+## authored up direction.
 const FLAT_RATIO: float = 0.6
 ## Lights as in the HUD: a front face gets about 1x its albedo; the rim outlines dark
 ## models (phone, vaper) against the dark slots.
@@ -35,6 +36,7 @@ var spin_speed: float = 0.5
 var reduce_motion: bool = false
 
 var _model: Resource = null
+var _stand_flat := false
 var _viewport: SubViewport = null
 var _spin: Node3D = null
 var _fit: Node3D = null
@@ -57,12 +59,14 @@ static func is_valid_model(model: Resource) -> bool:
 
 
 ## Shows [param model] turning, or nothing with null (or an invalid model).
-func set_model(model: Resource) -> void:
+## [param stand_flat] stands a flat model upright, for products such as Papas.
+func set_model(model: Resource, stand_flat: bool = false) -> void:
 	if model != null and not is_valid_model(model):
 		model = null
-	if model == _model:
+	if model == _model and stand_flat == _stand_flat:
 		return
 	_model = model
+	_stand_flat = stand_flat
 	if model == null:
 		_free_viewport()
 		return
@@ -78,7 +82,7 @@ func set_model(model: Resource) -> void:
 	else:
 		node = (model as PackedScene).instantiate() as Node3D
 	_fit.add_child(node)
-	_frame(node)
+	_frame(node, _stand_flat)
 	_spin.rotation = Vector3.ZERO
 
 
@@ -147,7 +151,7 @@ func _ensure_viewport() -> void:
 	texture = _viewport.get_texture()
 
 
-func _frame(node: Node3D) -> void:
+func _frame(node: Node3D, stand_flat: bool) -> void:
 	var bounds: AABB = _bounds(node, Transform3D.IDENTITY)
 	var radius: float = bounds.size.length() * 0.5
 	if radius <= 0.0:
@@ -155,7 +159,7 @@ func _frame(node: Node3D) -> void:
 		return
 	var orientation := Basis.IDENTITY
 	var s: Vector3 = bounds.size
-	if s.y <= minf(s.x, s.z) and s.y < maxf(s.x, s.z) * FLAT_RATIO:
+	if stand_flat and s.y <= minf(s.x, s.z) and s.y < maxf(s.x, s.z) * FLAT_RATIO:
 		orientation = Basis(Vector3.RIGHT, PI * 0.5)
 	var fit_basis: Basis = orientation.scaled(Vector3.ONE * (FIT_RADIUS / radius))
 	_fit.transform = Transform3D(fit_basis, -(fit_basis * bounds.get_center()))

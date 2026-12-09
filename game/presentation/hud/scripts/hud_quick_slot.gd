@@ -87,6 +87,7 @@ var _grow: float = 1.0
 var _grow_tween: Tween = null
 var _style: HudStyle
 var _model: Resource = null
+var _stand_flat := false
 var _viewport: SubViewport = null
 var _spin: Node3D = null
 var _camera: Camera3D = null
@@ -107,6 +108,7 @@ var content_scale: float = 1.0
 
 func _ready() -> void:
 	_icon.kind = icon_kind
+	_stand_flat = icon_kind == HudIcon.Kind.PAPAS
 	_name_label.text = display_name
 	_shape.border_width = BORDER
 	_count_label.add_theme_stylebox_override(&"normal", _make_badge())
@@ -132,6 +134,11 @@ func set_number(number: int) -> void:
 func configure_item(title: String, icon: HudIcon.Kind, show_count: bool) -> void:
 	_name_label.text = title
 	_icon.kind = icon
+	var stand_flat := icon == HudIcon.Kind.PAPAS
+	if stand_flat != _stand_flat:
+		_stand_flat = stand_flat
+		if _model != null and is_node_ready():
+			_build_preview(_model)
 	consumable = show_count
 	_refresh()
 
@@ -346,13 +353,13 @@ func _build_preview(model: Resource) -> void:
 	else:
 		node = (model as PackedScene).instantiate() as Node3D
 	_fit.add_child(node)
-	_frame(node)
+	_frame(node, _stand_flat)
 	_spin.rotation = Vector3.ZERO
 
 
-## Centers [param node] on the spin pivot, stands it up if it lies flat and scales it to
-## the fixed frame of the camera.
-func _frame(node: Node3D) -> void:
+## Centers [param node] on the spin pivot, optionally stands a flat Papas model upright,
+## and scales it to the fixed frame of the camera.
+func _frame(node: Node3D, stand_flat: bool) -> void:
 	var bounds: AABB = _bounds(node, Transform3D.IDENTITY)
 	var radius: float = bounds.size.length() * 0.5
 	if radius <= 0.0:
@@ -360,7 +367,7 @@ func _frame(node: Node3D) -> void:
 		_model_bounds = AABB()
 		return
 	var orientation := Basis.IDENTITY
-	if _lies_flat(bounds.size):
+	if stand_flat and _lies_flat(bounds.size):
 		orientation = Basis(Vector3.RIGHT, PI * 0.5)  # its top (+Y) turns to the camera (+Z)
 	var fit_basis: Basis = orientation.scaled(Vector3.ONE * (FIT_RADIUS / radius))
 	_fit.transform = Transform3D(fit_basis, -(fit_basis * bounds.get_center()))

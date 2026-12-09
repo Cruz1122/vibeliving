@@ -2,6 +2,9 @@ extends SceneTree
 
 const MAIN := preload("res://game/app/main.tscn")
 const MANNEQUIN := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const MILESTONES := preload("res://game/app/session/run_milestones.gd")
+const PLAYGROUND_MAP := preload("res://game/world/environment/model_playtest_map.tscn")
+const PURCHASE_ERROR_COLOR := Color(0.941, 0.227, 0.227)
 
 var _failures := 0
 
@@ -18,24 +21,59 @@ func _run() -> void:
 	var flow: Node = app.get_node(^"SessionFlow")
 	var title: Control = app.presentation_mount.get_node(^"TitleMenu")
 	_check(title.is_visible_in_tree() and flow._view == flow.View.TITLE,
-		"the playtest entry scene opens on the title screen")
+		"the main entry scene opens on the title screen")
+	_check(app.physical_displays,
+		"the main entry keeps the in-world phone and screen presentation")
+	_check(app.world_scene.resource_path == PLAYGROUND_MAP.resource_path,
+		"the main entry keeps the Playground map")
 	_check(flow._player == null and flow._world == null,
-		"the playtest waits at the menu before mounting its world")
-	_check(flow.preview_all_shop_items, "the menu did not replace the model playtest")
+		"a new run waits at the menu before mounting its world")
+	_check(flow.economy.get_balance() == EconomyState.STARTING_BALANCE,
+		"the main entry keeps the new-game debt of -80")
+	_check(flow._inventory.owned_products().is_empty(),
+		"the main entry does not seed developer-playtest inventory")
+	_check(not flow.preview_all_shop_items,
+		"the main entry uses the stage-filtered shop catalog")
 
 	title.set_save_status(&"NO_SAVE")
 	title.set_reduce_motion(true)
 	(title.get_node(^"%StartButton") as Button).pressed.emit()
 	await create_timer(0.35).timeout
 	_check(flow._view == flow.View.CINEMATIC and flow._creator != null,
-		"starting from the menu enters the playtest character creator")
+		"starting from the menu enters character creation")
 	if flow._creator != null:
 		flow._confirm_look(MANNEQUIN.normalize(
 			{"sex": "female", "top": 2, "bottom": 1, "hair": 2, "skin": 3}
 		))
 		await process_frame
-	_check(flow._view == flow.View.WORLD and flow._player != null,
-		"confirming the character starts the playtest world")
+	_check(flow._player != null and flow._creator == null
+			and flow._cinematic_scene == MILESTONES.SCENE_RESIGNATION,
+		"confirming the character starts the normal intro with the Playground map")
+	_check(flow.economy.get_balance() == EconomyState.STARTING_BALANCE,
+		"the fresh run still begins with -80 after character creation")
+
+	flow._finish_story(&"")
+	await process_frame
+	var quick_slots: Array[StringName] = flow.hud.get_quick_slot_ids()
+	_check(flow._view == flow.View.WORLD
+			and flow._inventory.quick_items() == [&"", &"", &"", &""],
+		"the new game enters the Playground with an empty quick bar")
+	for slot_id in quick_slots:
+		var quick_slot: Node = flow.hud.get_node(^"QuickAccess").get_slot(slot_id)
+		_check(quick_slot.get_name_text() == "Vacío" and not flow.hud.has_slot_preview(slot_id),
+			"%s starts empty with no leftover item model" % slot_id)
+	_test_shop_product_feedback(flow)
+
+	flow._inventory.grant(&"decoracion_escultura")
+	flow._assign_quick_item(0, &"decoracion_escultura")
+	_check(flow.hud.get_slot_preview(quick_slots[0]) is PackedScene,
+		"an assigned sculpture uses the same 3D asset as the inventory")
+	flow._inventory.grant(&"mesa_reuniones")
+	flow._assign_quick_item(1, &"mesa_reuniones")
+	var table_slot: Node = flow.hud.get_node(^"QuickAccess").get_slot(quick_slots[1])
+	var table_size: Vector3 = table_slot.get_preview_model_bounds().size
+	_check(table_size.y < table_size.x and table_size.y < table_size.z,
+		"an assigned table keeps its horizontal asset orientation (%s)" % table_size)
 
 	app.free()
 	await process_frame
@@ -52,3 +90,64 @@ func _check(condition: bool, message: String) -> void:
 	else:
 		_failures += 1
 		printerr("  FAIL ", message)
+
+
+func _test_shop_product_feedback(flow: Node) -> void:
+	var starting_balance: int = flow.economy.get_balance()
+	var ntronix_target: WorldInteractable
+	for shop_id in [&"d2", &"ntronix"]:
+		var target := _find_unaffordable_product(shop_id)
+		_check(target != null, "%s has an unaffordable display product" % shop_id)
+		if target == null:
+			continue
+		if shop_id == &"ntronix":
+			ntronix_target = target
+		var price: int = int(target.get_meta(&"product_price", 0))
+		var shortfall := maxi(price - starting_balance, 0)
+		var expected := "Te faltan %d lucas para este producto" % shortfall
+		var price_label := target.get_node_or_null(^"Price") as Label3D
+		_check(target.prompt_text == expected and target.prompt_price == 0,
+			"%s shows the exact shortfall instead of a generic prompt" % shop_id)
+		if price_label != null:
+			_check(price_label.text.contains("Te faltan %d lucas" % shortfall)
+					and price_label.modulate.is_equal_approx(PURCHASE_ERROR_COLOR),
+				"%s marks the unaffordable display price in red" % shop_id)
+		flow._on_focus(target.interactable_id, target.interaction_kind, target.prompt_text)
+		_check(flow._prompt.text == expected
+				and flow._prompt.get_theme_color(&"font_color").is_equal_approx(PURCHASE_ERROR_COLOR),
+			"%s reticle prompt is plain red text" % shop_id)
+		var item_id: StringName = target.get_meta(&"product_id")
+		var owned_before: int = flow._inventory.count_owned(item_id)
+		flow._buy_display_product(target)
+		_check(flow.economy.get_balance() == starting_balance
+				and flow._inventory.count_owned(item_id) == owned_before,
+			"%s failure neither charges money nor adds the product" % shop_id)
+		_check(not flow._purchase_notice.is_visible() and flow._prompt.text == expected
+				and flow._prompt.get_theme_color(&"font_color").is_equal_approx(PURCHASE_ERROR_COLOR),
+			"%s keeps the single red shortage prompt and shows no false purchase dialog" % shop_id)
+
+	if ntronix_target == null:
+		return
+	var product_id: StringName = ntronix_target.get_meta(&"product_id")
+	var price: int = int(ntronix_target.get_meta(&"product_price"))
+	var before_count: int = flow._inventory.count_owned(product_id)
+	var funds_needed: int = price - flow.economy.get_balance()
+	if funds_needed > 0:
+		flow.economy.credit(funds_needed, &"shop_feedback_test_funds")
+	_check(ntronix_target.prompt_text == "Comprar %s" % ntronix_target.get_meta(&"product_name")
+			and ntronix_target.prompt_price == price,
+		"earning enough money replaces the red shortfall with the real purchase prompt")
+	flow._buy_display_product(ntronix_target)
+	_check(flow.economy.get_balance() == 0
+			and flow._inventory.count_owned(product_id) == before_count + 1,
+		"Ntronix success charges the exact price and adds the product")
+	_check(flow._purchase_notice.text == "Compraste %s" % ntronix_target.get_meta(&"product_name"),
+		"Ntronix confirms purchase only after the inventory accepts it")
+
+
+func _find_unaffordable_product(shop_id: StringName) -> WorldInteractable:
+	for target: WorldInteractable in get_nodes_in_group(&"playtest_shop_product"):
+		if target.get_meta(&"shop_id", &"") == shop_id \
+				and target.prompt_text.begins_with("Te faltan "):
+			return target
+	return null

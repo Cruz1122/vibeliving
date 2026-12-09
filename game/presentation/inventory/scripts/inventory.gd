@@ -26,6 +26,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const FocusRing = preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
+const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const ItemPreview = preload("res://game/presentation/inventory/scripts/item_preview.gd")
 const InventorySlot = preload("res://game/presentation/inventory/scripts/inventory_slot.gd")
 const HotbarSlot = preload("res://game/presentation/inventory/scripts/inventory_hotbar_slot.gd")
@@ -586,7 +587,7 @@ func _refresh_details() -> void:
 	if item.id != _shown_id:
 		_shown_id = item.id
 		_pop_details()
-	_big_preview.set_model(item.model)
+	_big_preview.set_model(item.model, item.get("icon_kind", -1) == HudIcon.Kind.PAPAS)
 	_big_preview.reduce_motion = _reduce_motion
 	_big_shape.tint = ItemTint.resolve(item.get("color", Color(0, 0, 0, 0)), item.model, item.get("icon_kind", -1))
 	_detail_name.text = item.display_name

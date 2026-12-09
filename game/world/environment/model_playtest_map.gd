@@ -190,6 +190,7 @@ var _upper_box_index := 0
 ## material, so every wardrobe reuses the same few.
 var _wardrobe_materials: Dictionary = {}
 var _wardrobe_scene: PackedScene
+var _sculpture_scene: PackedScene
 
 
 func _ready() -> void:
@@ -1957,6 +1958,10 @@ func furniture_model(product: StringName) -> PackedScene:
 		if _wardrobe_scene == null:
 			_wardrobe_scene = _pack_procedural(product)
 		return _wardrobe_scene
+	if product == &"decoracion_escultura":
+		if _sculpture_scene == null:
+			_sculpture_scene = _pack_procedural(product)
+		return _sculpture_scene
 	if not FURNITURE.has(product):
 		return null
 	return load(ASSETS + String(FURNITURE[product][0]) + ".glb") as PackedScene

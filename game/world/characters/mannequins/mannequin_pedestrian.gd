@@ -31,6 +31,7 @@ var _waypoints := PackedVector3Array()
 var _cursor := 1
 var _stuck := 0.0
 var _reversals := 0
+var _conversation_animation_overridden := false
 ## Which side of a lamp the walker is using to get past it.
 var _pass_side := 1
 
@@ -118,6 +119,7 @@ func _dress(look: Dictionary, character_id: StringName, display_name: String) ->
 
 
 func hold_for_conversation(focus: Vector3) -> void:
+	_conversation_animation_overridden = true
 	var attention := get_node_or_null(^"Attention")
 	if attention != null:
 		attention.call(&"hold_for_conversation", focus)
@@ -136,7 +138,11 @@ func _in_conversation() -> bool:
 
 func _physics_process(delta: float) -> void:
 	if _in_conversation():
+		_conversation_animation_overridden = true
 		return
+	if _conversation_animation_overridden:
+		_conversation_animation_overridden = false
+		_resume_locomotion_animation()
 	if _network != null:
 		_walk_network(delta)
 		return
@@ -159,6 +165,14 @@ func _physics_process(delta: float) -> void:
 		_turn_left = TURN_PAUSE
 		if _avatar != null:
 			_avatar.play_loop(&"Reposo")
+
+
+func _resume_locomotion_animation() -> void:
+	if _avatar == null:
+		return
+	var has_route: bool = _network != null or not _route.is_empty()
+	var walking: bool = has_route and _turn_left <= 0.0
+	_avatar.play_loop(&"Caminar" if walking else &"Reposo")
 
 
 func _walk_network(delta: float) -> void:

@@ -53,6 +53,7 @@ const SCREEN_NAMES: Array[String] = ["Apagada", "Dashboard IA", "Token Quota Pro
 const SLEEP_FADE_IN := 0.65
 const SLEEP_HOLD := 0.35
 const SLEEP_FADE_OUT := 0.80
+const PURCHASE_ERROR_COLOR := Color(0.941, 0.227, 0.227)
 const PLAYER := preload("res://game/app/player/fps_controller.tscn")
 const VIEWMODEL := preload("res://game/world/first_person/viewmodel.tscn")
 const VIEWMODEL_SCRIPT := preload("res://game/world/first_person/viewmodel.gd")
@@ -372,6 +373,7 @@ func _ready() -> void:
 	session.clock.hour_changed.connect(_on_hour_changed)
 	session.clock.day_locked.connect(_on_day_locked)
 	economy.balance_changed.connect(hud.set_balance)
+	economy.balance_changed.connect(_on_shop_balance_changed)
 	contracts.contract_status_changed.connect(_refresh_contract)
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
@@ -1188,12 +1190,11 @@ func _mount_world() -> void:
 		_mount_physical_offices()
 	if _world.has_method(&"restock_d2"):
 		_world.restock_d2(session.clock.get_day())
-	if preview_all_shop_items:
-		_purchase_notice = _mount(PROMPT) as Label
-		_purchase_notice.offset_top += 38
-		_purchase_notice.offset_bottom += 38
-		_purchase_notice.hide()
-		_label_shop_displays()
+	_purchase_notice = _mount(PROMPT) as Label
+	_purchase_notice.offset_top += 38
+	_purchase_notice.offset_bottom += 38
+	_purchase_notice.hide()
+	_label_shop_displays()
 	if physical_displays:
 		for panel: Node in get_tree().get_nodes_in_group(&"waste_display_surface"):
 			if _world.is_ancestor_of(panel) and panel.get_meta(&"default_waste_display", false):
@@ -1559,13 +1560,16 @@ func _set_view(view: View) -> void:
 	view_changed.emit(view)
 
 
-## The tracker lives only over the world. It also steps aside for the employee
-## panel, which uses the same top-right corner, and for the debug console.
+## The tracker stays visible beside the phone; other overlays block it.
 func _sync_mission_tracker_visibility() -> void:
 	if not is_instance_valid(_mission_tracker):
 		return
 	var console_open := is_instance_valid(_debug_console) and _debug_console.is_open()
-	_mission_tracker.set_blocked(_view != View.WORLD or hud.is_employee_panel_open() or console_open)
+	var phone_open := _view == View.PHONE
+	_mission_tracker.set_blocked(
+		(_view != View.WORLD and not phone_open) or hud.is_employee_panel_open() or console_open
+	)
+	_mission_tracker.set_phone_open(phone_open)
 
 
 ## Pause → Título (concept B, 7/12): back to the title without saving; the day is
@@ -1669,9 +1673,18 @@ func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 
 
 func _refresh_focus_prompt() -> void:
+	var shortfall: bool = _focus_id == &"shop_product" and _focus_text.begins_with("Te faltan ")
+	if shortfall:
+		_prompt.text = _focus_text
+		_prompt.add_theme_color_override(&"font_color", PURCHASE_ERROR_COLOR)
+	else:
+		_prompt.remove_theme_color_override(&"font_color")
 	if _focus_text.is_empty():
+		_prompt.text = ""
+		_prompt.set_price("", 0)
 		return
-	_prompt.text = _focus_text if _focus_id == &"pickup" else "%s · %s" % [action_glyph(&"interact"), _focus_text]
+	if not shortfall:
+		_prompt.text = _focus_text if _focus_id == &"pickup" else "%s · %s" % [action_glyph(&"interact"), _focus_text]
 	_prompt.set_price(_prompt.text, _focus_price)
 
 
@@ -2442,7 +2455,14 @@ func _shop_stage() -> StringName:
 	return &"enterprise" if preview_all_shop_items else progression.get_stage()
 
 
+func _on_shop_balance_changed(_balance: int) -> void:
+	if is_instance_valid(_world):
+		_label_shop_displays()
+
+
 func _label_shop_displays() -> void:
+	if not is_instance_valid(_world):
+		return
 	var products := {}
 	for shop in [&"d2", &"ntronix"]:
 		for entry in _inventory.get_products(shop, _shop_stage()):
@@ -2451,21 +2471,49 @@ func _label_shop_displays() -> void:
 		if not _world.is_ancestor_of(target):
 			continue
 		var entry: Dictionary = products.get(target.get_meta(&"product_id"), {})
+		var label := target.get_node_or_null("Price") as Label3D
 		if entry.is_empty():
 			target.interaction_enabled = false
+			target.prompt_text = "Producto no disponible"
+			target.prompt_price = 0
+			if label != null:
+				label.text = "Producto no disponible"
+				label.modulate = Color(0.72, 0.72, 0.76)
 			continue
+		var display_name: String = entry.display_name
+		var price: int = int(entry.price)
+		target.set_meta(&"product_name", display_name)
+		target.set_meta(&"product_price", price)
 		if entry.get("owned", false):
 			target.interaction_enabled = false
-			target.prompt_text = "Ya tienes %s" % entry.display_name
-			var owned_label := target.get_node_or_null("Price") as Label3D
-			if owned_label != null:
-				owned_label.text = "%s\nYa lo tienes" % entry.display_name
+			target.prompt_text = "Ya tienes %s" % display_name
+			target.prompt_price = 0
+			if label != null:
+				label.text = "%s\nYa lo tienes" % display_name
+				label.modulate = Color(0.72, 0.72, 0.76)
 			continue
-		target.prompt_text = "Comprar %s · %d lucas" % [entry.display_name, entry.price]
-		target.set_meta(&"product_name", entry.display_name)
-		var label := target.get_node_or_null("Price") as Label3D
+		if entry.get("locked", false):
+			target.interaction_enabled = false
+			target.prompt_text = "Disponible más adelante"
+			target.prompt_price = 0
+			if label != null:
+				label.text = "%s\nDisponible más adelante" % display_name
+				label.modulate = Color(0.72, 0.72, 0.76)
+			continue
+		target.interaction_enabled = true
+		var shortfall := maxi(price - economy.get_balance(), 0)
+		if shortfall > 0:
+			target.prompt_text = "Te faltan %d lucas para este producto" % shortfall
+			target.prompt_price = 0
+			if label != null:
+				label.text = "%s\nTe faltan %d lucas para este producto" % [display_name, shortfall]
+				label.modulate = PURCHASE_ERROR_COLOR
+			continue
+		target.prompt_text = "Comprar %s" % display_name
+		target.prompt_price = price
 		if label != null:
-			label.text = "%s\n%d lucas" % [entry.display_name, entry.price]
+			label.text = "%s\n%d lucas" % [display_name, price]
+			label.modulate = Color.WHITE
 
 
 func _open_shop(shop_id: StringName, display_name: String) -> void:
@@ -2486,6 +2534,8 @@ func _buy_display_product(target: WorldInteractable) -> void:
 		return
 	var shop: StringName = target.get_meta(&"shop_id")
 	var item_id: StringName = target.get_meta(&"product_id")
+	var product_name: String = String(target.get_meta(&"product_name", item_id))
+	var product_price: int = int(target.get_meta(&"product_price", 0))
 	var result := _purchase_item(shop, item_id)
 	if _purchase_notice_tween != null:
 		_purchase_notice_tween.kill()
@@ -2493,13 +2543,31 @@ func _buy_display_product(target: WorldInteractable) -> void:
 		&"":
 			if target.has_meta(&"d2_stock_unit"):
 				_world.take_d2_unit(target)
-			_purchase_notice.text = "Compraste %s" % target.get_meta(&"product_name")
+			_purchase_notice.text = "Compraste %s" % product_name
+			_purchase_notice.remove_theme_color_override(&"font_color")
+			_label_shop_displays()
 		&"insufficient_balance":
-			_purchase_notice.text = "No tienes suficientes lucas"
+			_label_shop_displays()
+			var shortfall := maxi(product_price - economy.get_balance(), 0)
+			var message := "Te faltan %d lucas para este producto" % shortfall
+			target.prompt_text = message
+			target.prompt_price = 0
+			_focus_id = target.interactable_id
+			_focus_text = message
+			_focus_price = 0
+			_refresh_focus_prompt()
+			_prompt.show()
+			_purchase_notice.hide()
+			return
 		&"already_owned":
 			_purchase_notice.text = "Ya tienes este producto"
+			_purchase_notice.remove_theme_color_override(&"font_color")
+		&"stage_locked":
+			_purchase_notice.text = "Este producto aún no está disponible"
+			_purchase_notice.remove_theme_color_override(&"font_color")
 		_:
 			_purchase_notice.text = "Producto no disponible"
+			_purchase_notice.remove_theme_color_override(&"font_color")
 	_purchase_notice.modulate.a = 1.0
 	_purchase_notice.show()
 	_purchase_notice_tween = create_tween()
@@ -2748,7 +2816,9 @@ func _refresh_slot_previews() -> void:
 	var slots: Array[StringName] = hud.get_quick_slot_ids()
 	var items := _inventory.quick_items()
 	for index in slots.size():
-		var model: Resource = SLOT_MODELS.get(_product_item(items[index]) if index < items.size() else &"")
+		var product: StringName = items[index] if index < items.size() else &""
+		var model: Resource = _product_model(product) if _is_placeable(product) \
+				else SLOT_MODELS.get(_product_item(product))
 		if hud.get_slot_preview(slots[index]) != model:
 			hud.set_slot_preview(slots[index], model)
 

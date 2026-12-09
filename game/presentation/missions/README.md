@@ -1,7 +1,8 @@
 # Misiones: objetivos no invasivos
 
 - **Escena pública:** `res://game/presentation/missions/mission_tracker.tscn`
-  (`CanvasLayer`, arriba a la derecha, debajo del saldo).
+  (`CanvasLayer`, arriba a la derecha debajo del saldo; se desplaza a la
+  izquierda con un fade mientras el celular está abierto).
 - **Datos:** `res://game/content/missions/mission_chain.tres`; esquemas en
   `game/core/schemas/missions/`.
 - **Manager:** `game/app/missions/mission_manager.gd` (nodo de `SessionFlow`, no

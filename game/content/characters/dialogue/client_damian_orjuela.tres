@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=8 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
@@ -8,10 +8,21 @@ script = ExtResource("2_option")
 text = "¿Qué necesitas ver, en concreto?"
 npc_reply = "Pues… que se vea todo. Junto. O sea, que uno mire y entienda. Más o menos."
 
+[sub_resource type="Resource" id="opt_1_follow_0"]
+script = ExtResource("2_option")
+text = "No. Dime qué falta."
+npc_reply = "Decidir qué dato va primero y quién lo actualiza."
+
+[sub_resource type="Resource" id="opt_1_follow_1"]
+script = ExtResource("2_option")
+text = "Sí, pero corta y con agenda."
+npc_reply = "Eso. Te mando tres puntos y salimos a tiempo."
+
 [sub_resource type="Resource" id="opt_1"]
 script = ExtResource("2_option")
 text = "Una reunión no te arma el tablero."
 npc_reply = "Ya, ya. Pero sin la reunión no sé qué pedirte. ¿Hacemos otra, cortica?"
+follow_up_options = Array[ExtResource("2_option")]([SubResource("opt_1_follow_0"), SubResource("opt_1_follow_1")])
 
 [sub_resource type="Resource" id="opt_2"]
 script = ExtResource("2_option")

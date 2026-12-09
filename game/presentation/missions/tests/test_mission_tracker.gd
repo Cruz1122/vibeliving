@@ -38,6 +38,24 @@ func _initialize() -> void:
 	tracker.layout_for_size(Vector2(1920, 1080))
 	rect = tracker.get_layout_rect()
 	_check(rect.position.y > 104.0 and rect.end.x < 1920.0, "UI scale moves the list with the balance (%s)" % rect)
+	tracker.set_ui_scale(1.0)
+	tracker.layout_for_size(Vector2(1920, 1080))
+	tracker.set_blocked(false)
+	tracker.set_phone_open(true)
+	await process_frame
+	_check(tracker.is_phone_open() and tracker.get_child(0).modulate.a < 1.0,
+		"opening the phone starts a tracker fade")
+	await create_timer(0.4).timeout
+	rect = tracker.get_layout_rect()
+	_check(tracker.get_child(0).visible and rect.position.x < 48.0
+			and tracker.get_child(0).modulate.a < 1.0,
+		"the tracker stays visible on the left while the phone is open (%s)" % rect)
+	tracker.set_phone_open(false)
+	await create_timer(0.4).timeout
+	rect = tracker.get_layout_rect()
+	_check(not tracker.is_phone_open() and is_equal_approx(rect.end.x, 1920.0 - 24.0)
+			and is_equal_approx(tracker.get_child(0).modulate.a, 1.0),
+		"closing the phone fades the tracker back under the balance")
 
 	var row: MissionTaskRow = tracker.get_task_row(&"walk")
 	_check(row != null, "the task row can be found by id")

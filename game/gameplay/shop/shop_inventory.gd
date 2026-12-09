@@ -2,7 +2,9 @@ class_name ShopInventory
 extends RefCounted
 
 const STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise"]
-const DEFAULT_QUICK_ITEMS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
+const DEFAULT_QUICK_ITEMS: Array[StringName] = [&"", &"", &"", &""]
+## Preserve the old starter hotbar only when loading saves that predate its saved field.
+const LEGACY_QUICK_ITEMS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
 
 var _economy: EconomyState
 var _products: Dictionary[StringName, ShopItemData] = {}
@@ -324,7 +326,7 @@ func from_save(data: Dictionary) -> bool:
 			return false
 		restored_installed[item] = installed[item]
 	var placed: Variant = data.get("placed", {})
-	var quick: Variant = data.get("quick_items", DEFAULT_QUICK_ITEMS)
+	var quick: Variant = data.get("quick_items", LEGACY_QUICK_ITEMS)
 	if not placed is Dictionary or not quick is Array or quick.size() != DEFAULT_QUICK_ITEMS.size():
 		return false
 	var restored_placed: Dictionary[int, Transform3D] = {}
