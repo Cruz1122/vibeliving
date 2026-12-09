@@ -1703,6 +1703,64 @@ func _bone_mount(actor: Dictionary, bone: String) -> Node3D:
 	return inner
 
 
+## Surface of a rigged actor (body and every worn piece) in its skeleton's rest
+## space, the space _bone_mount() children use. Cached on the actor.
+func _rest_surface(actor: Dictionary) -> TriangleMesh:
+	if actor.has("rest_surface"):
+		return actor["rest_surface"]
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var model: Node3D = actor["model"]
+	var to_skeleton := _relative_xf(skeleton, model).affine_inverse()
+	var faces := PackedVector3Array()
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.visible or mesh.is_in_group(&"mannequin_attachment"):
+			continue
+		var name_text := String(mesh.name)
+		if name_text.begins_with("glasses") or name_text.begins_with("hair"):
+			continue
+		var xf := to_skeleton * _relative_xf(mesh, model)
+		for vertex in mesh.mesh.get_faces():
+			faces.append(xf * vertex)
+	var surface := TriangleMesh.new()
+	surface.create_from_faces(faces)
+	actor["rest_surface"] = surface
+	return surface
+
+
+static func _relative_xf(node: Node3D, ancestor: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	while node != null and node != ancestor:
+		xf = node.transform * xf
+		node = node.get_parent() as Node3D
+	return xf
+
+
+## Where a ray from `from` along `dir` first meets the actor's rest surface
+## (`fallback` when it misses).
+func _surface_hit(actor: Dictionary, from: Vector3, dir: Vector3, fallback: Vector3) -> Vector3:
+	var hit := _rest_surface(actor).intersect_ray(from, dir)
+	return hit["position"] if not hit.is_empty() else fallback
+
+
+## Front of the actor's clothes at height `y` (x across), in rest space.
+func _front_at(actor: Dictionary, x: float, y: float) -> Vector3:
+	return _surface_hit(actor, Vector3(x, y, 1.0), Vector3.FORWARD, Vector3(x, y, 0.14))
+
+
+## A thin strap from `a` to `b` (rest space) on `parent`.
+func _strap(a: Vector3, b: Vector3, width: float, color: Color, parent: Node3D) -> void:
+	var length := a.distance_to(b)
+	if length < 0.001:
+		return
+	var strap := _box(Vector3(width, length, 0.004), (a + b) * 0.5, color, Vector3.ZERO, parent)
+	var up := (b - a) / length
+	var side := up.cross(Vector3.BACK)
+	if side.length_squared() < 0.0001:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	strap.basis = Basis(side, up, side.cross(up).normalized())
+
+
 ## The D2 apron over the hoodie: a bib on the chest bone and a skirt on the hips
 ## (lying on the lap when seated), with the yellow D2 patch.
 func _apron(actor: Dictionary) -> void:

@@ -339,8 +339,10 @@ func _build_boss_office() -> void:
 	# The boss's desk; his monitor at its far (left) end, away from where he stands.
 	var top := 0.76
 	var desk := _spawn("computer_desk", OFFICE_DESK)
+	var desk_box := AABB(OFFICE_DESK + Vector3(-0.62, 0, -0.33), Vector3(1.25, 0.76, 0.67))
 	if desk != null:
-		top = _box_in_set(desk).end.y
+		desk_box = _box_in_set(desk)
+		top = desk_box.end.y
 	else:
 		_box(Vector3(1.25, 0.05, 0.67), OFFICE_DESK + Vector3(0, 0.735, 0), Color(0.36, 0.26, 0.2))
 		_box(Vector3(1.2, 0.7, 0.05), OFFICE_DESK + Vector3(0, 0.36, -0.3), Color(0.3, 0.22, 0.17))
@@ -369,7 +371,10 @@ func _build_boss_office() -> void:
 		_pose_clip(hero, 0.0)
 		_resign_reach(hero, 1.0)
 		var palm := _palm(hero, "R")
-		badge.position = Vector3(palm.x, top + 0.004, palm.z)
+		# Left on the desk top, never past its edge (the palm can end beyond it).
+		var inner := desk_box.grow(-0.09)
+		badge.position = Vector3(clampf(palm.x, inner.position.x, inner.end.x), top + 0.004,
+			clampf(palm.z, inner.position.z, inner.end.z))
 		_d["reach_palm"] = palm
 		root.position = RESIGN_FROM
 	else:
@@ -467,10 +472,12 @@ func _build_home() -> void:
 			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, -2.1), Color(0.3, 0.25, 0.22))
 	_d["desk_top"] = top
 	_laptop_balance(Vector3(0.3, top, -2.12))
-	if _spawn("desk_lamp", Vector3(0.82, top, -2.25), -30.0) == null:
-		_primitive_desk_lamp(Vector3(0.82, top, -2.25))
-	if _spawn("small_plant", Vector3(-0.18, top, -2.25)) == null:
-		_cyl(0.08, 0.06, 0.12, Vector3(-0.18, top + 0.06, -2.25), Color(0.75, 0.45, 0.3))
+	# The lamp on the left end of the desk with its head over the laptop; the
+	# plant on the right, below the "Ser mi propio jefe" note, which stays visible.
+	if _spawn("desk_lamp", Vector3(-0.2, top, -2.25), -30.0) == null:
+		_primitive_desk_lamp(Vector3(-0.2, top, -2.25))
+	if _spawn("small_plant", Vector3(0.78, top, -2.3)) == null:
+		_cyl(0.08, 0.06, 0.12, Vector3(0.78, top + 0.06, -2.3), Color(0.75, 0.45, 0.3))
 	var phone := _spawn("phone_tier1", Vector3(0.62, top + 0.011, -1.9), 0.0, null, false)
 	if phone != null:
 		# Lying flat on the desk, screen up (the model stands upright).
@@ -522,10 +529,27 @@ func _badge(actor: Dictionary) -> void:
 	if not actor.get("rig", false):
 		return
 	var at := _bone_mount(actor, "chest")
-	var base := Vector3(0, 1.17, 0.15)
-	for x: float in [-0.07, 0.07]:
-		_box(Vector3(0.012, 0.24, 0.006), base + Vector3(x * 0.6, 0.13, -0.01), BUROSOFT_BLUE, Vector3(0, 0, x * 160.0), at)
-	_badge_card(_node(at, base), false)
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var neck_y := skeleton.get_bone_global_rest(skeleton.find_bone("neck")).origin.y + 0.03
+	# The card rests on the chest; the cord climbs to both sides of the neck and
+	# goes round behind it, always just over the clothes.
+	var card_y := neck_y - 0.3
+	var card := _front_at(actor, 0.0, card_y) + Vector3(0, 0, 0.008)
+	var hook := _front_at(actor, 0.0, card_y + 0.06) + Vector3(0, 0, 0.006)
+	var points: Array[Vector3] = []
+	for side: float in [-1.0, 1.0]:
+		var chest := _front_at(actor, 0.045 * side, card_y + 0.17) + Vector3(0, 0, 0.005)
+		var neck_front := _front_at(actor, 0.06 * side, neck_y) + Vector3(0, 0, 0.004)
+		var neck_side := _surface_hit(actor, Vector3(side, neck_y, 0.0), Vector3(-side, 0, 0), Vector3(0.07 * side, neck_y, 0.0)) 			+ Vector3(0.004 * side, 0, 0)
+		var neck_back := _surface_hit(actor, Vector3(0.04 * side, neck_y, -1.0), Vector3.BACK, Vector3(0.04 * side, neck_y, -0.07)) 			+ Vector3(0, 0, -0.004)
+		_strap(hook + Vector3(0.012 * side, 0, 0), chest, 0.011, BUROSOFT_BLUE, at)
+		_strap(chest, neck_front, 0.011, BUROSOFT_BLUE, at)
+		_strap(neck_front, neck_side, 0.011, BUROSOFT_BLUE, at)
+		_strap(neck_side, neck_back, 0.011, BUROSOFT_BLUE, at)
+		points.append(neck_back)
+	_strap(points[0], points[1], 0.011, BUROSOFT_BLUE, at)
+	_strap(hook, card + Vector3(0, 0.05, 0), 0.008, BUROSOFT_BLUE, at)
+	_badge_card(_node(at, card), false)
 
 
 ## The badge card itself; lying on a desk when `flat`.
@@ -554,8 +578,15 @@ func _tie(actor: Dictionary) -> void:
 	if not actor.get("rig", false):
 		return
 	var at := _bone_mount(actor, "chest")
-	_box(Vector3(0.07, 0.34, 0.012), Vector3(0, 1.24, 0.15), BOSS_TIE, Vector3(-6, 0, 0), at)
-	_box(Vector3(0.06, 0.05, 0.02), Vector3(0, 1.41, 0.135), BOSS_TIE.darkened(0.2), Vector3.ZERO, at)
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var knot_y := skeleton.get_bone_global_rest(skeleton.find_bone("neck")).origin.y - 0.02
+	# Flat on the shirt front from the collar down (it used to float 5 cm out).
+	var knot := _front_at(actor, 0.0, knot_y) + Vector3(0, 0, 0.022)
+	var tip := _front_at(actor, 0.0, knot_y - 0.36) + Vector3(0, 0, 0.02)
+	var blade := _box(Vector3(0.07, knot.distance_to(tip), 0.01), (knot + tip) * 0.5, BOSS_TIE, Vector3.ZERO, at)
+	var up := (knot - tip).normalized()
+	blade.basis = Basis(Vector3.RIGHT, up, Vector3.RIGHT.cross(up).normalized())
+	_box(Vector3(0.06, 0.05, 0.02), knot, BOSS_TIE.darkened(0.2), Vector3.ZERO, at)
 
 
 ## A cardboard box with a plant and a frame sticking out, held in front.
