@@ -28,7 +28,6 @@ signal cinematic_finished(cinematic_id: StringName)
 signal unlock_requested(feature_id: StringName)
 
 const EndingSequence := preload("res://game/presentation/cinematics/scripts/ending_sequence.gd")
-const INTRO_CINEMATIC_ID: StringName = &"intro_resignation"
 
 enum State { IDLE, PLAYING, FINISHING }
 
@@ -70,9 +69,9 @@ enum State { IDLE, PLAYING, FINISHING }
 ## A beat ignores a tap during its first seconds, so a key that was already
 ## held does not skip it. # PROVISIONAL (R5)
 @export var min_seconds_before_advance: float = 0.6
-## Holding Enter / Space this long skips the rest of the intro
-## (`intro_resignation`) at once. The hint fills with a lighter color over the
-## same time. 0 disables it. Other stories keep one-beat taps.
+## Holding Enter / Space this long skips the rest of the story at once
+## (the intro, the tale, and any other id played here). The hint fills with a
+## lighter color over the same time. 0 disables it.
 ## # PROVISIONAL (R5)
 @export var hold_skip_seconds: float = 1.0
 ## Still camera, no strong flicker.
@@ -126,6 +125,13 @@ func _apply_interface_palette() -> void:
 		box = box.duplicate() as StyleBoxFlat
 		box.bg_color = Color(EndingSequence.Palette.PANEL, box.bg_color.a)
 		box.border_color = EndingSequence.Palette.PANEL_BORDER
+		# The hold fill is a child of this panel. Padding here would shrink it
+		# into an inset bar; the label keeps its own margin.
+		if panel == _advance_hint:
+			box.content_margin_left = 0
+			box.content_margin_top = 0
+			box.content_margin_right = 0
+			box.content_margin_bottom = 0
 		panel.add_theme_stylebox_override(&"panel", box)
 	_subtitle.add_theme_color_override(&"font_color", EndingSequence.Palette.TEXT)
 
@@ -343,7 +349,7 @@ func _finish() -> void:
 func _tick_hold_skip(delta: float) -> void:
 	if not _advance_down or _state == State.IDLE or not allow_advance:
 		return
-	if hold_skip_seconds <= 0.0 or _playing_id != INTRO_CINEMATIC_ID:
+	if hold_skip_seconds <= 0.0:
 		return
 	_advance_held_for += delta
 	_set_hold_fill(_advance_held_for / hold_skip_seconds)

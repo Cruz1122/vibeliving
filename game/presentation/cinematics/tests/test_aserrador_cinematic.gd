@@ -825,8 +825,18 @@ func _test_interface_palette() -> void:
 	var subtitle: Label = view.get_node("%Subtitle")
 	_check(subtitle.get_theme_constant(&"outline_size") == 0, "the subtitle has no dark outline")
 	_check(subtitle.get_theme_color(&"font_color") == palette.TEXT, "the subtitle text is TEXT")
-	var hint: Label = view.get_node("%AdvanceHint").get_child(0)
+	var hint: Label = view.get_node("%AdvanceHint/LabelMargin/Label")
 	_check(hint.get_theme_color(&"font_color") == palette.TEXT_MUTED, "the advance hint is TEXT_MUTED")
+	view.min_seconds_before_advance = 0.0
+	view.hold_skip_seconds = 1.0
+	root.push_input(_key(KEY_SPACE))
+	await create_timer(0.3).timeout
+	var hint_box: Control = view.get_node("%AdvanceHint")
+	var fill: Control = view.get_node("%HoldFill")
+	_check(absf(fill.size.x - hint_box.size.x) <= 2.0 and absf(fill.size.y - hint_box.size.y) <= 2.0,
+		"the hold fill covers the whole tale hint, not an inset bar (%.1f x %.1f of %.1f x %.1f)" % [
+			fill.size.x, fill.size.y, hint_box.size.x, hint_box.size.y])
+	_check(fill.global_position.distance_to(hint_box.global_position) <= 2.0, "the hold fill starts at the hint's edge")
 	view.free()
 
 

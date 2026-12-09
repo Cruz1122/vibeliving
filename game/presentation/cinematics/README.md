@@ -96,8 +96,9 @@ Mientras `is_playing()`, `_input()` marca como atendido **todo** evento (teclado
 | `news_line_seconds`, `montage_line_seconds`, `credits_seconds` | 6.0, 6.5, 14.0 | 3 × 6 + 5 × 6.5 + 14 + 1 de fundido = 65.5 s |
 | `fade_seconds`, `final_fade_seconds` | 0.35, 1.0 | |
 | `fit_to_script_duration` | `true` | Escala las duraciones para que el total sea `estimated_duration_seconds` (65 s en #211). |
-| `allow_advance` | `true` | Enter / Espacio pasan a la siguiente pantalla. El GDD y los requisitos no dicen si el final se puede adelantar. |
+| `allow_advance` | `true` | Un toque de Enter o Espacio pasa a la siguiente pantalla. Mantenerlos `hold_skip_seconds` colorea toda la etiqueta y salta el resto del final. |
 | `min_seconds_before_advance` | 0.6 | Evita saltarse la noticia con una tecla que ya venía pulsada. |
+| `hold_skip_seconds` | 1.0 | El color cubre el letrero entero, no una barra interior. `0` lo desactiva. |
 | `montage_stills` | las cinco de arriba | Planos del montaje (NAR-014 deja el montaje a producción). |
 | `ticker_speed`, `reduce_motion` | 140, `false` | Movimiento. `reduce_motion` deja la cámara quieta y quita parpadeos fuertes. |
 
@@ -117,7 +118,7 @@ Misma técnica y aspecto que la secuencia final: decorados 3D low poly animados 
 | Señal | `cinematic_started(cinematic_id: StringName)` | Primer fotograma (`&"intro_resignation"`). Desde aquí consume la entrada. |
 | Señal | `beat_changed(beat_index: int)` | Cada subtítulo nuevo. |
 | Señal | `cinematic_finished(cinematic_id: StringName)` | Tras el último subtítulo y el fundido a negro. **R1 oculta la vista y da el control en la casa con −80 lucas** (NAR-004) y registra la escena como vista (#154). |
-| Métodos | `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_model_library(models)`, `get_model_ids()` | Igual que en el final. Un toque de Enter o Espacio llama a `skip_beat()`. Mantenerlos `hold_skip_seconds` (1 s) en `intro_resignation` colorea toda la etiqueta de izquierda a derecha y, al completarse, termina el resto de la introducción de una vez. En otra historia el mantener no salta más que el toque. |
+| Métodos | `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_model_library(models)`, `get_model_ids()` | Igual que en el final. Un toque de Enter o Espacio llama a `skip_beat()`. Mantenerlos `hold_skip_seconds` (1 s) colorea toda la etiqueta de izquierda a derecha y, al completarse, termina el resto de esa historia de una vez. Vale para cualquier id, incluida `aserrador_story`. |
 | Consulta | `get_beat_index()`, `get_beat_count()`, `get_subtitle_text()`, `get_current_set()`, `get_current_shot()`, `get_total_duration()` | Para pruebas. |
 
 Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa el último plano):
