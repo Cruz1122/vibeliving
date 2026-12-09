@@ -22,6 +22,8 @@ const DEFAULT_MAX_PITCH_DEGREES: float = 85.0
 const MIN_PITCH_LIMIT_DEGREES: float = 0.0
 const MAX_PITCH_LIMIT_DEGREES: float = 89.0
 const DEFAULT_INTERACTION_DISTANCE: float = 2.5
+## Seated, the camera sits back in the chair. The table is still in reach.
+const SEATED_INTERACTION_DISTANCE: float = 6.5
 const DEFAULT_INPUT_ENABLED: bool = true
 ## Sprint widens the configured FOV by this factor while the run key is held.
 const RUN_FOV_MULTIPLIER: float = 1.10
@@ -84,6 +86,7 @@ var _run_fov_active := false
 var _fov_initialized := false
 var _step_supported := false
 var _seated := false
+var _reach_before_sit := DEFAULT_INTERACTION_DISTANCE
 var _seat_swivel: Node3D
 var _seat_furniture: Node3D
 var _sleeping := false
@@ -164,6 +167,8 @@ func sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, f
 		return
 	_stand_pose = global_transform
 	_seated = true
+	_reach_before_sit = interaction_distance
+	interaction_distance = maxf(interaction_distance, SEATED_INTERACTION_DISTANCE)
 	_seat_swivel = swivel
 	_seat_furniture = furniture
 	_seated_eye = clampf(eye_height, 0.8, 1.6)
@@ -183,6 +188,7 @@ func stand_up() -> void:
 	if not _seated:
 		return
 	_seated = false
+	interaction_distance = _reach_before_sit
 	_seat_swivel = null
 	_seat_furniture = null
 	_body_shape.disabled = false

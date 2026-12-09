@@ -122,6 +122,9 @@ var aserrador_rules := AserradorRules.new({"unlock_day": GameClock.FIRST_DAY})
 var aserrador_meeting: AserradorMeeting
 var events: UnexpectedEvents
 var daily_meetings: DailyMeetings
+var appointments: Appointments
+var _meeting_visitors: Dictionary = {}
+var _seat_rebukes: Dictionary = {}
 var scope_changes: ScopeChanges
 var consumables: ConsumablesInventory
 var policies: EnterprisePolicies
@@ -282,6 +285,7 @@ func _ready() -> void:
 	events.event_ended.connect(_on_event_ended)
 	aserrador_meeting = AserradorMeeting.new(contracts, SessionContent.PHRASES, aserrador_rules)
 	daily_meetings = DailyMeetings.new(contracts, company, SessionContent.PHRASES)
+	appointments = Appointments.new()
 	daily_meetings.meetings_generated.connect(_on_daily_meetings_generated)
 	daily_meetings.meeting_changed.connect(_on_daily_meeting_changed)
 	scope_changes = ScopeChanges.new(contracts, {"intro_contract_ids": [SessionContent.INTRO.id]})
@@ -305,6 +309,7 @@ func _ready() -> void:
 		&"events": events,
 		&"aserrador": aserrador_rules,
 		&"meetings": daily_meetings,
+		&"appointments": appointments,
 		&"scope_changes": scope_changes,
 		&"consumables": consumables,
 		&"policies": policies,
@@ -508,6 +513,7 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 
 func _process(delta: float) -> void:
+	_sync_meeting_table_reach()
 	_process_item_wheel(delta)
 	_update_office_hold(delta)
 	_update_office_schedule()
@@ -923,7 +929,11 @@ func _finish_story(_id: StringName) -> void:
 			_set_view(View.WORLD)
 			_help.show_help(&"step_01_movement_phone")
 		RunMilestones.SCENE_ASERRADOR:
-			_start_negotiation()
+			aserrador_rules.unlock_from_cinematic()
+			if is_instance_valid(_player):
+				_player.wake_up()
+			_set_view(View.WORLD)
+			_say_self("Vaya sueño. Hoy me toca ser el aserrador.")
 
 
 ## ContractsState asks for a meeting on every acceptance. The first one after a
@@ -986,6 +996,7 @@ func _begin_sawing_meeting(
 	_set_view(View.MEETING)
 	var sawing_context := &"daily" if context == AserradorRules.CONTEXT_DAILY else &"project_meeting"
 	_sawing.start_meeting(meeting_id, sawing_context, lines, aserrador_meeting.get_phrase_count(), seconds)
+	_sawing.set_player_can_leave(false)
 	if show_first_help:
 		_help.show_help(NEGOTIATION_HELP)
 	return true
@@ -1000,13 +1011,17 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 		return
 	var mode := _active_meeting_mode
 	var scope_req_id := _active_scope_request_id
-	var result := aserrador_meeting.close()
+	var result := aserrador_meeting.close(session.clock.get_day())
+	if appointments.get_state(_meeting_contract) == Appointments.STATE_IN_PROGRESS:
+		appointments.finish(_meeting_contract)
+		_dismiss_visitor(_meeting_contract)
 	if result in [AserradorRules.RESULT_PERFECT, AserradorRules.RESULT_PARTIAL]:
 		attributes.register_meeting_won()
 	if result == AserradorRules.RESULT_PERFECT:
 		_shift_bar(&"dopamine", EVENTS_CONFIG.meeting_perfect_dopamine_delta)
 	elif result == AserradorRules.RESULT_FAILED:
 		_shift_bar(&"stress", EVENTS_CONFIG.meeting_failed_stress_delta)
+	_tell_meeting_result(mode, result)
 	if mode == AserradorRules.CONTEXT_ACQUISITION:
 		_help.complete_help(NEGOTIATION_HELP)
 		_milestones.mark_scene(RunMilestones.SCENE_FIRST_NEGOTIATION)
@@ -1948,6 +1963,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_wardrobe(target.get_meta(&"wardrobe_model", null) as Node3D)
 		&"bed":
 			_begin_sleep(target)
+		&"pickup":
+			_try_start_meeting(int(target.get_meta(&"furniture_unit", 0)) if target != null else 0)
 		&"sit":
 			if _player.is_seated():
 				_player.stand_up()
@@ -2075,6 +2092,13 @@ func _begin_sleep(target: Node = null) -> void:
 	var sleep_hour := clock.get_hour_float()
 	_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
 	clock.sleep()
+	if not _milestones.has_scene(RunMilestones.SCENE_ASERRADOR) \
+			and appointments.has_scheduled_on(clock.get_day()):
+		if is_instance_valid(_player):
+			_player.wake_up()
+		_sleeping = false
+		_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", PackedStringArray(), ASERRADOR)
+		return
 	# The workday wakes at 08:00. If the player sleeps at night, show a
 	# short 04:00-08:00 sunrise so 06:00 is visible; sleeping during the
 	# day just wakes into the existing morning sky.
@@ -3217,19 +3241,17 @@ func _configure_stage() -> void:
 
 
 func _on_day_changed(day: int) -> void:
-	if day > GameClock.FIRST_DAY:
-		aserrador_rules.on_sleep(day - 1)
+	for lost_id: StringName in appointments.lose_expired(day):
+		contracts.mark_lost(lost_id)
+		_dismiss_visitor(lost_id)
+		_refresh_contract(lost_id, contracts.get_status(lost_id))
 	daily_meetings.expire_pending()
 	if is_instance_valid(_world) and _world.has_method(&"restock_d2"):
 		_world.restock_d2(day)
 	contracts.advance_day(day)
 	contracts.get_clients().recover_day()
 	company.advance_day(day)
-	var rolled_offers := _offers.roll_day(day)
-	for offer: Dictionary in rolled_offers:
-		contracts.add_offer(offer)
-	if not rolled_offers.is_empty():
-		policies.run_day(day, rolled_offers)
+	_publish_daily_offers(day)
 	scope_changes.roll_day(day, aserrador_rules.is_aserrador_unlocked(), day)
 	events.advance_day(day)
 	_refresh_clock()
@@ -3241,6 +3263,8 @@ func _on_hour_changed(hour: int) -> void:
 	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
 		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
+	if hour >= Appointments.HOUR:
+		_sync_meeting_visitors()
 	consumables.advance_game_hours(1.0)
 	events.advance_hour(hour)
 	var late := not contracts.get_ids_with_status(ContractsState.STATUS_LATE).is_empty()
@@ -3344,9 +3368,258 @@ func _refresh_clock() -> void:
 	_phone.set_status_time("%02d:%02d" % [clock.get_hour(), clock.get_minute()])
 
 
+func _try_start_meeting(unit: int) -> void:
+	if unit == 0 or _view != View.WORLD or not _placed_furniture.has(unit):
+		return
+	var product := _inventory.item_product(unit)
+	if product != &"mesa_reuniones" and product != &"escritorio":
+		return
+	var due := appointments.due(session.clock.get_day(), session.clock.get_hour())
+	if due.is_empty():
+		return
+	if not aserrador_rules.is_aserrador_unlocked():
+		_flash_prompt("El Aserrador sigue cerrado.")
+		return
+	if not _meeting_pair_ready():
+		_flash_prompt("Acerca dos sillas a la mesa.")
+		return
+	if not appointments.begin(due[0]):
+		return
+	_meeting_contract = due[0]
+	if not _begin_sawing_meeting(
+		StringName("negotiation:%s" % due[0]), due[0], AserradorRules.CONTEXT_ACQUISITION, true
+	):
+		_end_meeting()
+
+
+func _sync_meeting_visitors() -> void:
+	if not is_instance_valid(_world):
+		return
+	var index := 0
+	if not _meeting_pair_ready():
+		for contract_id: StringName in appointments.due(session.clock.get_day(), session.clock.get_hour()):
+			_rebuke_missing_seats(contract_id)
+		return
+	for contract_id: StringName in appointments.due(session.clock.get_day(), session.clock.get_hour()):
+		if _meeting_visitors.has(contract_id):
+			index += 1
+			continue
+		var spot := _meeting_furniture()
+		if spot.is_empty():
+			_rebuke_missing_seats(contract_id)
+			continue
+		var visitor := _spawn_visitor(contract_id, spot, index)
+		if visitor == null:
+			continue
+		_meeting_visitors[contract_id] = visitor
+		index += 1
+
+
+func _meeting_furniture() -> Dictionary:
+	var desk := {}
+	for unit: int in _placed_furniture:
+		var product := _inventory.item_product(unit)
+		if product != &"mesa_reuniones" and product != &"escritorio":
+			continue
+		var model: Node3D = _placed_furniture[unit]
+		if not OfficeLayout.has_two_nearby_chairs(model, _world, _chair_nodes()):
+			continue
+		var spot := {"unit": unit, "model": model}
+		if product == &"mesa_reuniones":
+			return spot
+		desk = spot
+	return desk
+
+
+func _chair_nodes() -> Dictionary:
+	var chairs := {}
+	for other: int in _placed_furniture:
+		if _inventory.item_product(other) in [&"silla", &"silla_gaming"]:
+			chairs[other] = _placed_furniture[other]
+	return chairs
+
+
+## The meeting table is 3.6 m. From one end the other end is past the normal
+## reach, so the ray covers the whole top while the player is next to it.
+func _sync_meeting_table_reach() -> void:
+	if not is_instance_valid(_player):
+		return
+	var near_table := false
+	for unit: int in _placed_furniture:
+		if _inventory.item_product(unit) != &"mesa_reuniones":
+			continue
+		var table: Node3D = _placed_furniture[unit]
+		if is_instance_valid(table) and table.global_position.distance_to(_player.global_position) <= 4.5:
+			near_table = true
+			break
+	if near_table:
+		_player.interaction_distance = 8.0
+	elif _player.is_seated():
+		_player.interaction_distance = FpsController.SEATED_INTERACTION_DISTANCE
+	else:
+		_player.interaction_distance = FpsController.DEFAULT_INTERACTION_DISTANCE
+
+
+func _meeting_pair_ready() -> bool:
+	return not _meeting_furniture().is_empty()
+
+
+func _rebuke_missing_seats(contract_id: StringName) -> void:
+	if _seat_rebukes.has(contract_id):
+		return
+	_seat_rebukes[contract_id] = true
+	var data := _content.get_contract(contract_id)
+	var client := "La clienta" if data == null else _content.client_name(data.client_id)
+	_phone.add_chat_message(
+		StringName("no_seat:%s" % contract_id), client,
+		"¿Y yo dónde me siento, huevón? Pon la mesa y dos sillas."
+	)
+	_flash_prompt("Te escribió %s. Sin sillas no aparece." % client)
+
+
+func _spawn_visitor(contract_id: StringName, spot: Dictionary, index: int) -> OfficeWorker:
+	var model: Node3D = spot["model"]
+	var chairs := {}
+	for other: int in _placed_furniture:
+		if _inventory.item_product(other) in [&"silla", &"silla_gaming"]:
+			chairs[other] = _placed_furniture[other]
+	var client := OfficeLayout.nearest_meeting_chair(model, _world, chairs)
+	if client == 0:
+		_rebuke_missing_seats(contract_id)
+		return null
+	var chair_node: Node3D = chairs[client]
+	var marker := Node3D.new()
+	marker.name = "MeetingVisitor"
+	marker.set_meta(&"employee", "client_%d" % index)
+	_world.add_child(marker)
+	var actor := OfficeWorker.new()
+	actor.name = "Client"
+	marker.add_child(actor)
+	var looks := [
+		{"sex": "female", "top": 2, "bottom": 1, "hair": 1, "glasses": 2, "skin": 2},
+		{"sex": "male", "top": 2, "bottom": 4, "hair": 1, "glasses": 0, "skin": 3},
+	]
+	var look: Dictionary = MANNEQUIN_AVATAR.normalize(looks[index % looks.size()])
+	var room: StringName = &"house"
+	if progression.get_stage() != &"freelancer":
+		room = StringName(_world.office_room_at(model.global_position))
+	var video: Texture2D = _office_video.get_texture() if is_instance_valid(_office_video) else ImageTexture.new()
+	var computer: Node3D = model
+	for other: int in _placed_furniture:
+		if _inventory.item_product(other) == &"computer_basic_laptop":
+			computer = _placed_furniture[other]
+			break
+	actor.setup(_world, model, chair_node, computer, room, look, video)
+	actor.update_shift(true, false, false)
+	return actor
+
+
+func _dismiss_visitor(contract_id: StringName) -> void:
+	if not _meeting_visitors.has(contract_id):
+		return
+	var actor: OfficeWorker = _meeting_visitors[contract_id]
+	_meeting_visitors.erase(contract_id)
+	if is_instance_valid(actor):
+		actor.dismiss()
+
+
 func _accept_contract(id: StringName) -> void:
-	if not contracts.accept(id, session.clock.get_day()):
+	if not _meeting_pair_ready():
+		_refresh_contract(id, ContractsState.STATUS_OFFER)
+		_flash_prompt("Pon la mesa, o el escritorio, y dos sillas cerca. Así no aceptas.")
+		return
+	var day := session.clock.get_day()
+	if not contracts.schedule_offer(id, day):
 		_refresh_contract(id, contracts.get_status(id))
+		return
+	var when := appointments.schedule(id, day, progression.get_stage())
+	_refresh_contract(id, ContractsState.STATUS_NEGOTIATION)
+	if when < 1:
+		return
+	var data := _content.get_contract(id)
+	var client := "El cliente" if data == null else _content.client_name(data.client_id)
+	_phone.add_chat_message(
+		StringName("meeting_booked:%s" % id), client,
+		"Listo. Nos vemos el día %d a las 9. Todavía no trabajes: primero la reunión. Si ese día duermes sin hacerla, se pierde." % when
+	)
+	_flash_prompt("Reunión el día %d a las 9." % when)
+
+
+## One plain line in Mensajes and on the prompt: what the meeting did to the contract.
+func _tell_meeting_result(mode: StringName, result: StringName) -> void:
+	var data := _content.get_contract(_meeting_contract)
+	var client := "El cliente" if data == null else _content.client_name(data.client_id)
+	var body := ""
+	var flash := ""
+	if mode == AserradorRules.CONTEXT_ACQUISITION:
+		if result == AserradorRules.RESULT_FAILED:
+			body = "Eso fue un papelón. No me gustó ni un segundo. Se pierde el contrato: no hay proyecto."
+			flash = "%s: se perdió el contrato. No hay proyecto." % client
+		else:
+			var until := contracts.get_deadline_day(_meeting_contract)
+			var tone := "Quedó." if result == AserradorRules.RESULT_PERFECT else "Pasó raspando, pero quedó."
+			body = "%s El proyecto arranca hoy. Tienes hasta el día %d. Ábrelo en el computador." % [tone, until]
+			flash = "%s: proyecto hasta el día %d. Ábrelo en el computador." % [client, until]
+	elif result == AserradorRules.RESULT_FAILED:
+		body = "Eso no salió. El encargo sigue como estaba. Revisa Mensajes."
+		flash = "La reunión no salió."
+	else:
+		body = "Listo. La reunión quedó. Revisa el encargo en Mensajes."
+		flash = "Reunión lista. Revisa Mensajes."
+	_phone.add_chat_message(
+		StringName("meeting_result:%s:%d" % [_meeting_contract, session.clock.get_day()]),
+		client, body
+	)
+	_flash_prompt(flash)
+
+
+## The morning board stays quiet while an offer or a meeting is still waiting.
+## A freelancer holds a single contract: nothing new arrives until that one is
+## delivered, lost or cancelled. Later stages keep the board's own count.
+func _publish_daily_offers(day: int) -> void:
+	if day <= 1:
+		return
+	var freelancer := progression.get_stage() == &"freelancer"
+	if freelancer and _freelancer_has_open_contract():
+		return
+	if not freelancer and not contracts.get_ids_with_status(ContractsState.STATUS_OFFER).is_empty():
+		return
+	if not freelancer and not contracts.get_ids_with_status(ContractsState.STATUS_NEGOTIATION).is_empty():
+		return
+	var rolled_offers := _offers.roll_day(day)
+	var cap := 1 if freelancer else rolled_offers.size()
+	var published: Array[Dictionary] = []
+	for index: int in mini(cap, rolled_offers.size()):
+		var offer: Dictionary = rolled_offers[index]
+		if contracts.add_offer(offer):
+			published.append(offer)
+	if not published.is_empty():
+		policies.run_day(day, published)
+
+
+## Offer, meeting, or project still on the freelancer's plate.
+func _freelancer_has_open_contract() -> bool:
+	for status: StringName in [
+		ContractsState.STATUS_OFFER,
+		ContractsState.STATUS_NEGOTIATION,
+		ContractsState.STATUS_ACTIVE,
+		ContractsState.STATUS_READY,
+		ContractsState.STATUS_LATE,
+	]:
+		if not contracts.get_ids_with_status(status).is_empty():
+			return true
+	return false
+
+
+func _say_self(line: String) -> void:
+	if not is_instance_valid(_npc_talk):
+		return
+	_npc_mouse_mode = Input.mouse_mode
+	if is_instance_valid(_player):
+		_player.set_input_enabled(false)
+	hud.set_reticle_view_active(false)
+	_prompt.hide()
+	_npc_talk.say("Tú", line)
 
 
 func _reject_contract(id: StringName) -> void:
@@ -3370,9 +3643,28 @@ func _refresh_contract(id: StringName, state: StringName) -> void:
 	var client := _content.client_name(data.client_id)
 	var expected := roundi(contracts.get_quality_expected(id))
 	var payment := contracts.get_agreed_price(id)
+	if state == ContractsState.STATUS_NEGOTIATION:
+		for offer: Dictionary in _phone.get_contract_offers():
+			if offer["id"] == id:
+				_phone.remove_contract_offer(id)
+				break
+		var when := appointments.get_day(id)
+		_phone.show_contract(
+			id, client, data.title, payment,
+			"Día %d · 09:00 · Si duermes sin hacerla, se pierde." % when,
+			roundi(contracts.get_work_required(id)), roundi(contracts.get_work_done(id)),
+			expected, data.difficulty, state
+		)
+		return
 	if state == ContractsState.STATUS_OFFER:
 		_complete_profile_scene()
-		_phone.show_contract_offer(id, client, data.description, payment, "%d días" % data.deadline_days, data.work_units, expected, data.difficulty)
+		_phone.add_chat_message(
+			StringName("offer_pitch:%s" % id), client,
+			"Te escribo por un encargo: %s. Te pago %s y son %d días de trabajo. Si aceptas, nos vemos al día siguiente a las 9. Todavía no es un proyecto: primero esa reunión. Si no te sirve, rechaza." % [
+				data.title, CurrencyFormat.format(payment), data.deadline_days,
+			]
+		)
+		_phone.show_contract_offer(id, client, data.title, payment, "%d días" % data.deadline_days, data.work_units, expected, data.difficulty)
 		_sync_offer_policy_match(id)
 		return
 	for offer: Dictionary in _phone.get_contract_offers():

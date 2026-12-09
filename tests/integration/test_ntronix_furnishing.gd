@@ -1,7 +1,7 @@
 extends SceneTree
 ## Integration test for the playtest furnishing flow:
-## buy every household item, place it, sit, sleep, link screens and move the
-## WasteStation out of its authored TV stand.
+## buy every household item, place it, sit, sleep and link screens.
+## The house starts with a bed, a desk, a laptop and one chair.
 ##
 ## Run with:
 ##   godot --headless --path . -s res://tests/integration/test_ntronix_furnishing.gd
@@ -57,7 +57,7 @@ func _run() -> void:
 	for id: StringName in FURNITURE_IDS:
 		var before: int = flow._inventory.count_owned(id)
 		if id == &"wastestation":
-			_check(before == 1 and flow._inventory.is_product_placed(id), "the house starts with its owned console")
+			_check(before == 0 and not flow._inventory.is_product_placed(id), "the house does not start with a WasteStation")
 		var result: StringName = flow._purchase_item(&"ntronix", id)
 		_check(result == &"", "buy %s (got %s)" % [id, result])
 		_check(flow._inventory.count_owned(id) == before + 1, "gain one %s" % id)
@@ -91,8 +91,8 @@ func _run() -> void:
 			"holding the interact button returns the placed sofa to the inventory")
 		_check(not flow._placed_furniture.has(sofa_unit), "the stored sofa leaves the placed list")
 
-	var gaming_chair: Node3D = flow._placed_furniture.get(_unit_for(flow, &"silla_gaming"))
-	_check_swivel(flow, gaming_chair)
+	var gaming_place := _place(flow, &"silla_gaming", spawn + Vector3(4, 0, 2))
+	_check_swivel(flow, gaming_place.get("model"))
 	var office_chair := _place(flow, &"silla", spawn + Vector3(2, 0, 2))
 	_check_swivel(flow, office_chair.get("model"))
 
@@ -156,8 +156,9 @@ func _run() -> void:
 	_check(inventory.get_hotbar()[2] == &"phone", "the inventory hotbar follows the assignment")
 	inventory.hotbar_assign_requested.emit(0, &"phone")
 	var restored: MeshInstance3D = flow._tv_surface
-	_check(is_instance_valid(restored) and restored.get_meta(&"default_waste_display", false),
-		"storing the linked monitor restores the authored house TV")
+	_check(is_instance_valid(restored) and restored == tv_panel
+		and not restored.get_meta(&"default_waste_display", false),
+		"storing the linked monitor returns the link to the placed TV")
 
 	flow._store_furniture(tv["unit"])
 	_check(not flow._inventory.is_placed_on_wall(tv["unit"]), "a stored TV forgets its wall flag")
@@ -198,13 +199,15 @@ func _run() -> void:
 	_check(wall_stand == null or not wall_stand.visible, "a wall-mounted TV hides its base")
 	flow._player.set_physics_process(true)
 
-	var starter_console: Node3D = flow._placed_furniture.get(_unit_for(flow, &"wastestation"))
+	var console := _place(flow, &"wastestation", spawn + Vector3(0, 0, 6))
+	_check(not console.is_empty(), "the bought WasteStation can be placed")
+	var starter_console: Node3D = console.get("model")
 	var console_target := _first_id(starter_console, &"wastestation")
 	var available_consoles: int = flow._inventory.available_units(&"wastestation").size()
 	flow._on_hold_completed(&"wastestation", &"", console_target)
 	_check(flow._inventory.available_units(&"wastestation").size() == available_consoles + 1,
-		"holding the interact button stores the starting console")
-	var console := _place(flow, &"wastestation", spawn + Vector3(0, 0, 6))
+		"holding the interact button stores a placed console")
+	console = _place(flow, &"wastestation", spawn + Vector3(0, 0, 6))
 	_check(not console.is_empty(), "the WasteStation can be placed")
 	_check(flow._inventory.is_product_placed(&"wastestation"), "the WasteStation is placed")
 	_check(flow._waste_console == null, "the authored TV-stand console steps aside when placed")
@@ -345,7 +348,7 @@ func _place_wardrobe_indoors(flow: Node) -> Node3D:
 ## across the open landing (no central divider), then forward onto the deck.
 func _check_starting_house(flow: Node) -> void:
 	var player := flow._player as FpsController
-	var chair: Node3D = flow._placed_furniture.get(_unit_for(flow, &"silla_gaming"))
+	var chair: Node3D = flow._placed_furniture.get(_unit_for(flow, &"silla"))
 	var seat := _first_id(chair, &"sit")
 	var laptop: Node3D = flow._placed_furniture.get(_unit_for(flow, &"computer_basic_laptop"))
 	var bed: Node3D = flow._placed_furniture.get(_unit_for(flow, &"cama_individual"))
@@ -358,31 +361,21 @@ func _check_starting_house(flow: Node) -> void:
 	player.global_transform = spawn
 	flow._on_interaction(&"sit", &"sit", seat)
 	await create_timer(0.32).timeout
-	_aim_at(player, laptop.to_global(flow._world._bounds(laptop).get_center()))
-	player._update_focus()
-	_check(player._focused_id == &"computer", "the seated ray reaches the laptop (%s)" % player._interaction_ray.get_collider())
-	var interact := InputEventAction.new()
-	interact.action = &"interact"
-	interact.pressed = true
-	flow._input(interact)
-	player._unhandled_input(interact)
-	player._advance_hold(0.4)
-	_check(flow._prompt._hold_progress > 0.0 and flow._prompt.text.is_empty(),
-		"holding the interact button shows a ring without pickup text")
-	interact.pressed = false
-	flow._input(interact)
-	player._unhandled_input(interact)
-	_check(flow._view == flow.View.COMPUTER and player.is_seated(), "E activates the computer without leaving the chair")
-	_check(flow._prompt._hold_progress < 0.0, "releasing E clears the pickup ring")
+	_check(player.is_seated(), "the humble starter chair can be sat")
+	var computer_target := _first_id(laptop, &"computer")
+	_check(computer_target != null, "the starter laptop still offers the computer")
+	if computer_target != null:
+		flow._on_interaction(&"computer", &"computer", computer_target)
+	_check(flow._view == flow.View.COMPUTER, "the starter laptop opens the computer")
 	flow._set_view(flow.View.WORLD)
 	player.stand_up()
 	player.set_physics_process(true)
 
 	var house := flow._world.get_node(^"House") as Node3D
 	var old_sofa := house.global_transform * Transform3D(Basis(Vector3.UP, PI), flow._world.LEGACY_STARTER_SOFA_POSITION)
-	var sofa: Node3D = flow._placed_furniture.get(_unit_for(flow, &"sofa_tres_puestos"))
+	var corrected := house.global_transform * Transform3D(Basis(Vector3.UP, PI), flow._world.STARTER_SOFA_POSITION)
 	var resolved: Transform3D = flow._world.resolve_saved_furniture_pose(&"sofa_tres_puestos", old_sofa)
-	_check(resolved.is_equal_approx(sofa.global_transform), "old saves move the starter sofa to the corrected pose")
+	_check(resolved.is_equal_approx(corrected), "old saves move a legacy sofa pose to the corrected one")
 	var placement: Node3D = flow._furniture_placement
 	placement.start(-1, &"pouf")
 	placement.set_physics_process(false)

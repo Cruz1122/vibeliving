@@ -45,10 +45,19 @@ func _run() -> void:
 	_check(phone.get_contract_offers()[0]["id"] == INTRO_ID, "the intro offer appears on the phone")
 	phone.linkedout_profile_submitted.emit()
 	phone.contract_accept_requested.emit(INTRO_ID)
-	# Every acceptance asks for a meeting; the narrative decides whether one plays (#154).
 	_check(not ui.has_node("SawingMinigame"), "accepting on day one does not start a client meeting")
 	_check(not ui.has_node("AserradorCinematic"), "accepting on day one does not start S04")
-	_check(phone.get_contracts()[0]["state"] == &"active", "accepting makes the intro project active")
+	_check(flow.contracts.get_status(INTRO_ID) == &"offer", "without a meeting table and two chairs the accept is refused")
+	flow.contracts.schedule_offer(INTRO_ID, 1)
+	flow.appointments.schedule(INTRO_ID, 1, &"freelancer")
+	_check(flow.contracts.get_status(INTRO_ID) == &"negotiation", "scheduling the refused offer still waits for the meeting")
+	_check(flow.appointments.get_day(INTRO_ID) == 2, "the intro meeting is day 2 at the queue")
+	# The rest of this campaign still works the intro the same day. The appointment
+	# is closed here so the sleep does not play S04 in the middle of the delivery.
+	flow.contracts.open_project(INTRO_ID, 1)
+	flow.appointments.finish(INTRO_ID)
+	flow._refresh_contract(INTRO_ID, flow.contracts.get_status(INTRO_ID))
+	_check(phone.get_contracts()[0]["state"] == &"active", "opening the won project shows it active")
 	phone.request_close()
 
 	await _interact(app, &"computer")
@@ -180,50 +189,19 @@ func _test_first_meeting(app: AppRoot) -> void:
 		return
 	var project: StringName = offers[0]["id"]
 	phone.contract_accept_requested.emit(project)
-	var story := ui.get_node_or_null("AserradorCinematic")
-	_check(story != null, "the first meeting after sleep starts S04")
-	if story == null:
-		return
-	var player := app.world_mount.get_node("FpsController") as FpsController
-	_check(story.is_playing() and not player.input_enabled, "S04 runs with player input disabled")
+	_check(ui.get_node_or_null("AserradorCinematic") == null, "accepting schedules the meeting and does not play S04")
+	_check(ui.get_node_or_null("SawingMinigame") == null, "accepting does not start the minigame")
+	var flow := app.get_node("SessionFlow")
+	_check(flow.contracts.get_status(project) == &"offer", "without the meeting set the accept stays an offer")
+	flow._help.complete_help(MEETING_HELP)
+	flow.session.save_service.save_now()
 	phone.request_close()
-	phone.contract_accept_requested.emit(project)
-	_check(not player.input_enabled, "a duplicate acceptance and phone close leave S04 in control")
-	for beat: int in range(story.get_beat_count() + 1):
-		story.skip_beat()
-
-	var negotiation := ui.get_node_or_null("SawingMinigame")
-	_check(negotiation != null, "finishing S04 starts S05 in the same meeting")
-	if negotiation == null:
-		return
-	_check(negotiation.is_running() and not player.input_enabled, "S05 runs with player input disabled")
-	var tutorial: Control = ui.get_node("TutorialHelp")
-	_check(tutorial.get_current_help() == MEETING_HELP, "the negotiation shows its contextual help")
-	negotiation.cancel_meeting()
-	_check(player.input_enabled and not tutorial.is_help_done(MEETING_HELP), "cancelling leaves S05 unfinished")
-	await _interact(app, &"bed")
-	await process_frame
 
 
 func _finish_first_negotiation(app: AppRoot) -> void:
 	var ui := app.presentation_mount
 	var tutorial: Control = ui.get_node("TutorialHelp")
-	_check(not tutorial.is_help_done(MEETING_HELP), "Continue keeps an unfinished negotiation eligible")
-	_press_action(&"open_phone")
-	var phone: Control = ui.get_node("Phone")
-	var offers: Array[Dictionary] = phone.get_contract_offers()
-	_check(not offers.is_empty(), "the next day supplies an offer to retry S05")
-	if offers.is_empty():
-		return
-	phone.contract_accept_requested.emit(offers[0]["id"])
-	_check(not ui.has_node("AserradorCinematic"), "Continue remembers S04 even when S05 was cancelled")
-	var negotiation := ui.get_node_or_null("SawingMinigame")
-	_check(negotiation != null and negotiation.is_running(), "the next meeting retries S05")
-	if negotiation == null:
-		return
-	negotiation.advance(60.0)
-	var player := app.world_mount.get_node("FpsController") as FpsController
-	_check(player.input_enabled and tutorial.is_help_done(MEETING_HELP), "S05 returns control and completes its help")
+	_check(tutorial.is_help_done(MEETING_HELP), "the meeting help was recorded before Continue")
 	await _interact(app, &"bed")
 	await process_frame
 
@@ -355,6 +333,12 @@ func _test_company(app: AppRoot) -> Dictionary:
 	phone.contract_accept_requested.emit(project)
 	_check(not ui.has_node("AserradorCinematic"), "a new meeting after Continue does not replay S04")
 	_check(not ui.has_node("SawingMinigame"), "a new meeting after Continue does not replay S05")
+	_check(flow.contracts.get_status(project) == &"offer", "the street scene still refuses without the meeting set")
+	flow.contracts.schedule_offer(project, flow.session.clock.get_day())
+	flow.appointments.schedule(project, flow.session.clock.get_day(), &"startup")
+	flow.contracts.open_project(project, flow.session.clock.get_day())
+	flow.appointments.finish(project)
+	flow._refresh_contract(project, flow.contracts.get_status(project))
 	phone.assign_requested.emit(employee_id, project)
 	_check(tutorial.is_help_done(&"step_08_startup_hiring"), "assigning the hired employee completes Startup hiring help")
 	phone.request_close()

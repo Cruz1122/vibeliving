@@ -111,12 +111,16 @@ const STRIP_REACTION_SHARE := 0.9
 ## The log still shows hits (split) and misses (red blade, crack), without motion.
 @export var reduce_motion: bool = false
 
+var _player_can_leave: bool = true
 var _phase: Phase = Phase.IDLE
 var _phase_time: float = 0.0
 var _meeting_id: StringName = &""
 var _context: StringName = &"project_meeting"
 var _lines: Array[Dictionary] = []     # {speaker, text, word, target, letters, display, blurt}
 var _seconds_per_phrase: float = 0.0   # set by start_meeting (R2 via R1)
+var _time_bonus: float = 0.0
+## Added to the phrase clock the moment a letter is right.
+const HIT_TIME_BONUS := 0.5
 var _index: int = 0
 var _typed: int = 0
 var _hits: int = 0
@@ -212,6 +216,10 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 
 
 ## Stops the running meeting: meeting_cancelled(id, &"system"). No effect when idle.
+func set_player_can_leave(enabled: bool) -> void:
+	_player_can_leave = enabled
+
+
 func cancel_meeting() -> void:
 	_cancel(&"system")
 
@@ -248,6 +256,7 @@ func type_letter(letter: String) -> void:
 		_resolve(false)
 		return
 	_typed += 1
+	_time_bonus += HIT_TIME_BONUS
 	_saw_side = -_saw_side
 	_strip.play_stroke(_saw_side)
 	if _typed >= target.length():
@@ -332,7 +341,7 @@ func get_word_seconds() -> float:
 ## Seconds left on the current phrase's clock (the full time until typing starts).
 func get_time_left() -> float:
 	if _phase == Phase.TYPING:
-		return maxf(_seconds_per_phrase - _phase_time, 0.0)
+		return maxf(_seconds_per_phrase + _time_bonus - _phase_time, 0.0)
 	return get_word_seconds()
 
 
@@ -411,7 +420,7 @@ func _phase_duration() -> float:
 		Phase.SPEAK:
 			return speak_seconds
 		Phase.TYPING:
-			return get_word_seconds()
+			return get_word_seconds() + _time_bonus
 		Phase.FEEDBACK:
 			return feedback_seconds
 		Phase.SUMMARY:
@@ -482,6 +491,8 @@ func _cancel(reason: StringName) -> void:
 func _set_phase(phase: Phase) -> void:
 	_phase = phase
 	_phase_time = 0.0
+	if phase == Phase.TYPING:
+		_time_bonus = 0.0
 	if is_node_ready():
 		_refresh_ui()
 
@@ -493,7 +504,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_cancel(&"player")   # PROVISIONAL (R5: can the player leave?)
+		if _player_can_leave:
+			_cancel(&"player")
 		return
 	var key := event as InputEventKey
 	if key == null or key.unicode <= 32:

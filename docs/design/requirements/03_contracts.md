@@ -69,14 +69,14 @@ This file lists the requirements for offers, projects, quality, esteem, contract
 
 - Status: Confirmed
 - Source: §2.3, §3.6
-- Description: During the first days, before El Aserrador is unlocked, the player accepts a contract with a simple confirmation and no negotiation. The proposal for the first contract is simple requirements and a wide deadline.
-- Acceptance: On day 1, accepting an offer creates an active project at the base conditions with no meeting.
+- Description: The player's acceptance does not open an active project. It schedules an acquisition for a later day at 09:00 and leaves the contract in negotiation. No work and no delivery are possible until the meeting is won. Staff automation still uses `accept` and opens an active project without that meeting.
+- Acceptance: On day 1, the player's acceptance leaves the intro contract in negotiation, with the meeting on day 2 and no minigame.
 
 ### CON-010 Acceptance through negotiation
 
 - Status: Confirmed
 - Source: §2.3.1, Tabla 13, Figura 3
-- Description: Once El Aserrador is available, accepting an offer starts an acquisition meeting. A resolved meeting creates an active project with modified conditions. A failed acquisition leaves the contract in the lost state and creates no active project.
+- Description: A won acquisition opens the active project on the close day and then applies the phrase deltas. A lost acquisition, including a no-show when sleep ends the appointment day, leaves the contract lost and applies no phrase deltas.
 - Acceptance: A won acquisition meeting yields an active project whose conditions include the meeting deltas, and a lost one yields no project.
 
 ### CON-011 No limit on concurrent projects

@@ -673,26 +673,13 @@ const LEGACY_STARTER_SOFA_POSITION := Vector3(-0.18, 0.115, 1.50)
 func starting_furniture() -> Array[Dictionary]:
 	const FLOOR := 0.115
 	const DESK_TOP := FLOOR + 0.760
-	const COFFEE_TOP := FLOOR + 0.390
-	const TV_STAND_TOP := FLOOR + 0.580
 	var house := $House as Node3D
 	var layout: Array[Dictionary] = []
 	for entry in [
 		[&"escritorio", Vector3(2.55, FLOOR, -1.42), -PI * 0.5],
 		[&"computer_basic_laptop", Vector3(2.41, DESK_TOP, -1.70), -PI * 0.5],
-		[&"monitor", Vector3(2.76, DESK_TOP, -1.13), -PI * 0.5],
-		[&"silla_gaming", Vector3(1.62, FLOOR, -1.42), PI * 0.5],
+		[&"silla", Vector3(1.62, FLOOR, -1.42), PI * 0.5],
 		[&"cama_individual", Vector3(-2.36, FLOOR, -1.51), 0.0],
-		[&"mueble_tv", Vector3(0, FLOOR, -2.39), 0.0],
-		[&"televisor", Vector3(0, 1.32, -2.64), 0.0, true],
-		[&"wastestation", Vector3(0.27, TV_STAND_TOP, -2.39), 0.0],
-		[&"sofa_tres_puestos", STARTER_SOFA_POSITION, PI],
-		[&"mesa_centro", Vector3(-0.18, FLOOR, -0.26), 0.0],
-		[&"decoracion_lampara", Vector3(0.08, COFFEE_TOP, -0.26), 0.0],
-		[&"decoracion_planta", Vector3(-0.44, COFFEE_TOP, -0.26), 0.0],
-		[&"lampara_pie", Vector3(-2.62, FLOOR, 1.60), 0.0],
-		[&"decoracion_poster_aserrador", Vector3(-1.43, 1.22, -2.68), 0.0, true],
-		[&"decoracion_poster_token", Vector3(1.53, 1.22, -2.68), 0.0, true],
 	]:
 		layout.append({"product": entry[0], "wall": entry.size() == 4,
 			"pose": house.global_transform * Transform3D(Basis(Vector3.UP, entry[2]), entry[1])})
@@ -1119,6 +1106,66 @@ func office_room_at(point: Vector3) -> StringName:
 			if AABB(-half, half * 2.0).has_point(volume.to_local(point)):
 				return room.room_id
 	return &""
+
+
+## Path from the client chair out the house door. OfficeWorker reverses it,
+## so the visitor appears outside and walks in.
+func house_visitor_route(chair: Vector3, facing: Vector3) -> PackedVector3Array:
+	var house := $House as Node3D
+	var side := facing.cross(Vector3.UP)
+	if side.length_squared() < 0.0001:
+		side = Vector3.RIGHT
+	side = side.normalized() * 0.62
+	var route := PackedVector3Array()
+	route.append(chair + side)
+	route.append(house.to_global(Vector3(1.46, 0.115, 2.2)))
+	var door := _office_staff_ground(house.to_global(Vector3(1.46, 0.115, 4.4)))
+	route.append(door)
+	route.append_array(house_stroll_from(door))
+	return route
+
+
+## Points that keep walking away from the house, out on the ground.
+func house_stroll_from(from: Vector3) -> PackedVector3Array:
+	var house := $House as Node3D
+	var out := house.global_basis.z
+	out.y = 0.0
+	if out.length_squared() < 0.0001:
+		out = Vector3.FORWARD
+	out = out.normalized()
+	var side := out.cross(Vector3.UP).normalized()
+	var bend := side * sin(from.x * 0.35 + from.z * 0.2)
+	var points := PackedVector3Array()
+	var cursor := from
+	for step: float in [8.0, 16.0, 28.0]:
+		var aim := _office_staff_ground(from + out * step + bend)
+		var steered := steer_walk(cursor, aim)
+		if steered.distance_to(cursor) < 0.45:
+			steered = steer_walk(cursor, _office_staff_ground(from + out * step - side * 4.0))
+		if steered.distance_to(cursor) < 0.45:
+			break
+		points.append(steered)
+		cursor = steered
+	return points
+
+
+## Next step toward [param to] that does not cross a wall. Returns [param from]
+## when every sidestep is blocked, so the walker skips the point.
+func steer_walk(from: Vector3, to: Vector3) -> Vector3:
+	if _office_staff_clear(from, to):
+		return to
+	var flat := to - from
+	flat.y = 0.0
+	if flat.length_squared() < 0.01:
+		return from
+	var direction := flat.normalized()
+	var side := direction.cross(Vector3.UP)
+	var reach := minf(flat.length(), 3.0)
+	for offset: float in [1.4, -1.4, 2.6, -2.6, 3.8, -3.8]:
+		var candidate := _office_staff_ground(from + direction * reach + side * offset)
+		if _office_staff_clear(from, candidate):
+			return candidate
+	return from
 
 
 func office_staff_route(room: StringName, chair: Vector3, facing: Vector3) -> PackedVector3Array:

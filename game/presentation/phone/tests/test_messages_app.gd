@@ -474,8 +474,7 @@ func _test_no_contracts_row() -> void:
 	phone.free()
 
 
-## Comment of 2/12: a chat with unread messages shows only the unread counter, not what
-## arrived (no "Oferta", no "contrato", no text), so the player has to open it.
+## An unread chat still shows its counter, and also the last line, so the list says what arrived.
 func _test_unread_preview_hidden() -> void:
 	var phone: Control = _spawn(PHONE_PATH)
 	await process_frame
@@ -487,9 +486,8 @@ func _test_unread_preview_hidden() -> void:
 	var row: Button = app.get_conversation_row("Cliente S.A.")
 	var shown: String = " ".join(_texts(row))
 	_check(row.find_child("Badge", true, false) != null and _texts(row.find_child("Badge", true, false)).has("1"), "the unread chat shows its counter")
-	for word in ["Oferta", "oferta", "contrato", "Contrato", "app"]:
-		_check(not shown.contains(word), "the unread chat preview does not say '%s' (%s)" % [word, shown])
-	_check(row.find_child("OfferTag", true, false) == null, "no Oferta tag while unread")
+	_check(shown.contains("Oferta: Una app de contratos"), "the unread chat says what arrived (%s)" % shown)
+	_check(row.find_child("OfferTag", true, false) == null, "no Oferta tag while unread; the preview already names it")
 	var read_row: Button = app.get_conversation_row("Panadería La Miga")
 	_check(_texts(read_row).has("Gracias por la landing."), "a read chat keeps its preview")
 	phone.set_chat_message_read(&"c1", true)
