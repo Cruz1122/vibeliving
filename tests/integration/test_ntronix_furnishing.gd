@@ -410,8 +410,9 @@ func _check_starting_house(flow: Node) -> void:
 	_check(computer_target != null, "the starter laptop still offers the computer")
 	if computer_target != null:
 		flow._on_interaction(&"computer", &"computer", computer_target)
-	_check(flow._view == flow.View.COMPUTER, "the starter laptop opens the computer")
-	flow._set_view(flow.View.WORLD)
+	_check(flow._view == flow.View.PAY_BOX and flow._office_actions.visible,
+		"the starter laptop opens the computer actions")
+	flow._office_actions.close_dialog()
 	player.stand_up()
 	player.set_physics_process(true)
 
