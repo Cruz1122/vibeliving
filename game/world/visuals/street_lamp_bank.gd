@@ -64,6 +64,7 @@ var _spots: Array[SpotLight3D] = []
 var _pool_material: ShaderMaterial
 var _center_pool_material: ShaderMaterial
 var _bulb_material: StandardMaterial3D
+var _cycle: DayNightCycle
 
 
 func build(roundabout: Node3D) -> void:
@@ -96,10 +97,21 @@ func build(roundabout: Node3D) -> void:
 
 
 func _process(_delta: float) -> void:
-	var cycle := get_node_or_null(^"../VisualProfile/DayNightCycle") as DayNightCycle
-	if cycle == null:
+	if not is_instance_valid(_cycle):
+		_cycle = _find_cycle()
+	if _cycle == null:
 		return
-	_apply_weight(_night_weight(cycle.get_time_of_day()))
+	_apply_weight(_night_weight(_cycle.get_time_of_day()))
+
+
+## The profile can be a child of the map (standalone scene) or a sibling of the
+## map (main.tscn mounts it once for the whole app); the group finds both.
+func _find_cycle() -> DayNightCycle:
+	var direct := get_node_or_null(^"../VisualProfile/DayNightCycle") as DayNightCycle
+	if direct != null:
+		return direct
+	var profile := get_tree().get_first_node_in_group(&"vibeliving_visual_profile")
+	return profile.get_node_or_null(^"DayNightCycle") as DayNightCycle if profile != null else null
 
 
 func apply_hour(hour: float) -> void:
