@@ -525,8 +525,10 @@ func _test_hold_skips_the_rest_of_the_intro() -> void:
 	other["id"] = &"aserrador_story"
 	_check(intro.play_cinematic(other), "another story can play after the intro")
 	root.push_input(_key(KEY_SPACE))
+	_check(intro.get_beat_index() == 1, "a tap still advances one subtitle of the tale")
 	await create_timer(0.12).timeout
-	_check(intro.is_playing() and intro.get_beat_index() == 1, "holding Space does not skip a story that is not the intro")
+	_check(not intro.is_playing(), "holding Space skips the rest of the tale")
+	_check(finished == [&"aserrador_story"], "holding finishes the tale once")
 	root.push_input(_key(KEY_SPACE, false))
 	intro.free()
 

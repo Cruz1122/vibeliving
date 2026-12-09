@@ -36,6 +36,7 @@ func _initialize() -> void:
 	await _test_object_script_and_skip()
 	await _test_input_is_consumed()
 	await _test_advance_rules()
+	await _test_hold_skips_the_rest_of_the_ending()
 	_test_durations_fit_script()
 	await _test_no_real_names()
 	_test_public_api_unchanged()
@@ -240,6 +241,40 @@ func _test_advance_rules() -> void:
 	_check(not seq.get_node("%AdvanceHint").visible, "the advance hint hides when advancing is off")
 	seq.allow_advance = true
 	_check(seq.get_node("%AdvanceHint").visible, "the advance hint shows when advancing is on")
+	seq.free()
+
+
+func _test_hold_skips_the_rest_of_the_ending() -> void:
+	var seq := _new_sequence()
+	_check(is_equal_approx(seq.hold_skip_seconds, 1.0), "holding the key for about 1 second skips the ending")
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	seq.hold_skip_seconds = 1.0
+	var finished := [0]
+	seq.ending_finished.connect(func() -> void: finished[0] += 1)
+	seq.play_ending(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_SPACE))
+	_check(seq.get_beat_index() == 1, "a tap still advances one beat of the ending")
+	await create_timer(0.4).timeout
+	var filled: float = seq.get_hold_fill_ratio()
+	_check(filled > 0.25 and filled < 0.7, "the ending hint fills while the key is held (%.2f)" % filled)
+	var hint_box: Control = seq.get_node("%AdvanceHint")
+	var fill: Control = seq.get_node("%HoldFill")
+	_check(absf(fill.size.x - hint_box.size.x) <= 2.0 and absf(fill.size.y - hint_box.size.y) <= 2.0,
+		"the hold fill covers the whole ending hint (%.1f x %.1f of %.1f x %.1f)" % [
+			fill.size.x, fill.size.y, hint_box.size.x, hint_box.size.y])
+	_check(fill.global_position.distance_to(hint_box.global_position) <= 2.0, "the hold fill starts at the hint's edge")
+	root.push_input(_key(KEY_SPACE, false))
+	await process_frame
+	_check(is_zero_approx(seq.get_hold_fill_ratio()), "releasing clears the ending hint fill")
+	_check(seq.is_playing() and seq.get_beat_index() == 1, "releasing before the hold keeps that beat")
+	seq.hold_skip_seconds = 0.05
+	root.push_input(_key(KEY_ENTER))
+	await create_timer(0.12).timeout
+	_check(not seq.is_playing(), "holding Enter skips the rest of the ending")
+	_check(finished[0] == 1, "holding finishes the ending once")
+	root.push_input(_key(KEY_ENTER, false))
 	seq.free()
 
 
