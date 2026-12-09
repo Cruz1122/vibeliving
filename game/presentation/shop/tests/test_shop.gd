@@ -76,14 +76,14 @@ func _test_label_shows_data() -> void:
 	_check(absf(badge_rect.get_center().y - price_rect.get_center().y) <= 2.0 and badge_rect.size.y <= price_rect.size.y, "the badge is centered on the number and no taller than it")
 	_check(badge.color.is_equal_approx(shop.get_node("%PromptPrice").get_theme_color(&"font_color")) and badge.glyph_color.get_luminance() < 0.2, "light badge in the color of the price, dark $")
 	var button: Control = shop.get_node("%PromptAction")
-	_check(button.visible and button.get_text() == "Mantén Clic derecho para comprar" and button.is_enabled(), "the button reads Mantén Clic derecho para comprar")
-	_check(shop.get_action_text() == "Mantén Clic derecho para comprar", "get_action_text says the same")
+	_check(button.visible and button.get_text() == "Mantén E para comprar" and button.is_enabled(), "the button reads Mantén E para comprar")
+	_check(shop.get_action_text() == "Mantén E para comprar", "get_action_text says the same")
 	_check(not shop.get_node("%PromptStatus").visible and shop.get_prompt_state() == &"available", "an available item has no status line")
 	var visible_labels: Array[String] = []
 	for label: Label in shop.get_node("%Prompt").find_children("*", "Label", true, false):
 		if label.is_visible_in_tree():
 			visible_labels.append(label.text)
-	_check(visible_labels == ["Torre de prueba", "9 palos", "Mantén", "Clic derecho", "para comprar"], "nothing else is written: no level, no extra lines (%s)" % [visible_labels])
+	_check(visible_labels == ["Torre de prueba", "9 palos", "Mantén", "E", "para comprar"], "nothing else is written: no level, no extra lines (%s)" % [visible_labels])
 	var data := _tower()
 	data["price"] = 41
 	shop.show_item_prompt(&"tower", data, Vector2(900, 600))

@@ -512,11 +512,11 @@ func _test_close() -> void:
 	var counter: Array[int] = [0]
 	screen.computer_close_requested.connect(func() -> void: counter[0] += 1)
 	_press(KEY_E)
-	_check(counter[0] == 0, "E does not leave any more")
+	_check(counter[0] == 1, "E leaves")
 	await process_frame
 	await process_frame
 	_click(MOUSE_BUTTON_RIGHT)
-	_check(counter[0] == 1, "right click leaves (VIB-012)")
+	_check(counter[0] == 1, "right click does not leave")
 	_press(KEY_ESCAPE)
 	_check(counter[0] == 2, "Escape leaves")
 	var click := InputEventMouseButton.new()

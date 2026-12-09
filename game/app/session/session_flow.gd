@@ -623,7 +623,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if _view == View.WORLD and event.is_action(&"use_item") and not event.is_echo() and is_instance_valid(_viewmodel):
-		# E or R2: a trigger sends many motion events, so act only when held changes.
+		# F or R2: a trigger sends many motion events, so act only when held changes.
 		var held := event.get_action_strength(&"use_item") > 0.5
 		if held != _use_held:
 			_use_held = held
@@ -1798,7 +1798,7 @@ func _start_furnishing(product: StringName) -> void:
 		_player.wake_up()
 	_furniture_placement.start(units[0], product)
 	_set_view(View.WORLD)
-	_furniture_place_glyph = action_glyph(&"interact")
+	_furniture_place_glyph = action_glyph(&"use_item")
 	_furniture_left_glyph = action_glyph(&"rotate_left")
 	_furniture_right_glyph = action_glyph(&"rotate_right")
 	_furniture_hint.show()
@@ -1815,7 +1815,7 @@ func _handle_furniture_input(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"rotate_right") and not event.is_echo():
 		_furniture_placement.rotate_preview(-1)
 		return true
-	if event.is_action_pressed(&"interact") and not event.is_echo():
+	if event.is_action_pressed(&"use_item") and not event.is_echo():
 		if not _viewmodel.is_equipping():
 			_furniture_placement.request_confirmation()
 		return true
