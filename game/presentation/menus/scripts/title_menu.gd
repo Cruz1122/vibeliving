@@ -3,7 +3,7 @@ extends Control
 ## animated "VibeLiving" logo with floating tool tiles, the green "Haz click para
 ## comenzar" button with a pulse and a shine, and the slogan.
 ## Once R1 passes the state of the save (set_save_status), the start button gives way
-## to the entries "Continuar", "Nueva partida", "Opciones" and "Salir" (UIX-002). The menu never reads files.
+## to the entries "Cargar partida", "Nueva partida", "Opciones" and "Salir" (UIX-002). The menu never reads files.
 ## On start it emits the intent and plays an exit transition: the menu flies
 ## toward the camera and fades, revealing the game behind it.
 ## Public API: game/presentation/menus/README.md.
@@ -124,6 +124,7 @@ var _save_status: StringName = &""  # &"" = R1 has not passed one
 
 
 func _ready() -> void:
+	_continue_button.text = "Cargar partida"
 	_start_button.pressed.connect(_request_start)
 	_continue_button.pressed.connect(_request_continue)
 	_new_game_button.pressed.connect(_request_new_game)

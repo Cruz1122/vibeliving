@@ -142,13 +142,29 @@ func _test_pause() -> void:
 	_check(pause.process_mode == Node.PROCESS_MODE_ALWAYS, "pause menu runs while the tree is paused")
 	var resumes: Array[int] = [0]
 	var quits: Array[int] = [0]
+	var loads: Array[int] = [0]
 	var motion: Array = []
 	pause.resume_requested.connect(func() -> void: resumes[0] += 1)
 	pause.quit_requested.connect(func() -> void: quits[0] += 1)
+	pause.load_game_requested.connect(func() -> void: loads[0] += 1)
 	pause.reduce_motion_change_requested.connect(func(on: bool) -> void: motion.append(on))
 
 	var resume_button: Button = pause.get_node("%ResumeButton")
 	_check(resume_button.has_focus(), "Reanudar has keyboard focus")
+	var load_button: Button = pause.get_node("%LoadGameButton")
+	_check(not load_button.is_visible_in_tree(), "Cargar partida is hidden without a loadable save")
+	pause.set_can_load_game(true)
+	_check(load_button.is_visible_in_tree(), "Cargar partida appears when a saved game can load")
+	var load_navigation_exit: Button = pause.get_node("%QuitButton")
+	load_navigation_exit.grab_focus()
+	_push_action(&"ui_down")
+	await process_frame
+	_check(load_button.has_focus(), "keyboard navigation reaches Cargar partida")
+	load_button.pressed.emit()
+	_check(loads[0] == 1, "Cargar partida emits load_game_requested")
+	pause.set_can_load_game(false)
+	load_button.pressed.emit()
+	_check(not load_button.is_visible_in_tree() and loads[0] == 1, "a hidden Cargar partida action cannot emit")
 	resume_button.pressed.emit()
 	_check(resumes[0] == 1, "Reanudar emits resume_requested")
 	_push_action(&"ui_cancel")

@@ -394,6 +394,7 @@ func _ready() -> void:
 	_pause = _mount(PAUSE)
 	_pause.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	_pause.resume_requested.connect(_resume)
+	_pause.load_game_requested.connect(_load_game_from_pause)
 	_pause.quit_requested.connect(get_tree().quit)
 	_pause.title_requested.connect(_back_to_title)
 	for menu: Control in [_title, _pause]:
@@ -1580,9 +1581,47 @@ func _back_to_title() -> void:
 
 
 func _pause_game() -> void:
+	_pause.set_can_load_game(session.save_service.can_continue())
 	_pause.show_main()
 	_set_view(View.PAUSE)
 	get_tree().paused = true
+
+
+func _load_game_from_pause() -> void:
+	if _view != View.PAUSE:
+		return
+	if session.save_service.load_game() != OK:
+		_pause.set_can_load_game(false)
+		return
+	_new_game = false
+	_refresh_after_pause_load()
+	_resume()
+
+
+func _refresh_after_pause_load() -> void:
+	# Save providers restore without emitting every presentation signal; refresh the
+	# live consumers that are already mounted before resuming the restored run.
+	_configure_stage()
+	_sync_doors()
+	for id: StringName in contracts.get_contract_ids():
+		_refresh_contract(id, contracts.get_status(id))
+	_sync_daily_meetings()
+	_sync_scope_changes()
+	_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
+	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
+	for event_id: StringName in events.get_active_events():
+		hud.show_event_started(event_id, events.get_event_detail(event_id))
+	app.bind_vitals_to_hud(app.get_player_vitals(), hud)
+	hud.set_balance(economy.get_balance())
+	_last_clock_minute = -1
+	_refresh_clock()
+	_sync_waste_console()
+	_sync_phone_appearance()
+	_refresh_quick_inventory()
+	_refresh_office_layout()
+	_team.refresh()
+	_mission_manager.restore_or_bootstrap()
+	_wellbeing.refresh_psychosis()
 
 
 func _resume() -> void:
