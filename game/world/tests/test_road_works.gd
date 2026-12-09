@@ -94,7 +94,28 @@ func _check_arm_closures() -> void:
 			query.exclude = [body.get_rid()]
 			var ground := space.intersect_ray(query)
 			_assert(not ground.is_empty() and absf(ground["position"].y) < GROUND_TOLERANCE, "%s road surface under the closure is flush at %.1f" % [arm, offset])
+	_assert_truck_sign_and_lamp(works, space)
 	map.free()
+
+
+## The broken-truck board stands on the sidewalk, in front of the west lamps.
+func _assert_truck_sign_and_lamp(works: Node3D, space: PhysicsDirectSpaceState3D) -> void:
+	var sign := works.get_node_or_null("RoadClosureSign3") as Label3D
+	_assert(sign != null and sign.text.begins_with("SE DAÑÓ"), "the broken-truck sign is posted")
+	if sign == null:
+		return
+	var ahead := sign.global_transform.basis.z
+	var through := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+		sign.global_position + ahead * 1.2,
+		sign.global_position - ahead * 1.2,
+	))
+	_assert(not through.is_empty() and String((through["collider"] as Node).name).begins_with("RoadClosureSign3"), "the broken-truck sign has collision")
+	# The sidewalk lamp just toward the roundabout from that board.
+	var lamp := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+		Vector3(-23.2, 1.2, 6.15),
+		Vector3(-19.0, 1.2, 6.15),
+	))
+	_assert(not lamp.is_empty(), "the lamp in front of the broken-truck sign has collision")
 
 
 func _assert(condition: bool, message: String) -> void:
