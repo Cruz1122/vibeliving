@@ -23,11 +23,12 @@ const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.
 const ItemTint = preload("res://game/presentation/hud/scripts/hud_item_tint.gd")
 const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
 ## Slot cell: figure side, room above it for the growth and the name row below.
-const SIZE := Vector2(148, 188)
-const SHAPE_SIDE: float = 120.0
-const SHAPE_TOP: float = 12.0
-const NAME_TOP: float = 154.0
-const NAME_HEIGHT: float = 32.0
+## Smaller than the first bar (user, 8/12): the bottom row was covering the world.
+const SIZE := Vector2(112, 140)
+const SHAPE_SIDE: float = 90.0
+const SHAPE_TOP: float = 10.0
+const NAME_TOP: float = 112.0
+const NAME_HEIGHT: float = 28.0
 const SELECTED_SCALE: float = 1.2
 const GROW_TIME: float = 0.16
 const BORDER: int = UiTokens.BORDER

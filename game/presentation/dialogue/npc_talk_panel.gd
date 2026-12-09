@@ -8,20 +8,21 @@ signal dismissed
 
 const Library := preload("res://game/presentation/dialogue/npc_dialogue_library.gd")
 const KeyCap := preload("res://game/presentation/theme/scripts/key_cap.gd")
+const QuickShape := preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 
-const LINE_SIZE := 22
-const NAME_SIZE := 15
-const OPTION_SIZE := 15
-const KEY_SIZE := 12
+const LINE_SIZE := 34
+const NAME_SIZE := 28
+const OPTION_SIZE := 24
+const KEY_SIZE := 22
 const OUTLINE := 4
-const OPTION_ALPHA := 0.3
-const OPTION_RADIUS := 10
 const LINE_WRAP := 460.0
-## The quick-access keycaps occupy the bottom 212 px. The choices sit just above them.
-const ABOVE_KEYBINDS := 224.0
+const MESSAGE_GAP := 14.0
+## The quick-access row occupies the bottom 164 px. The choices sit just above it.
+const ABOVE_KEYBINDS := 176.0
 
 var _bank: NpcDialogueBankData
 var _answered := false
+var _line_box: Control
 var _speaker: Label
 var _line: Label
 var _halo: Control
@@ -34,19 +35,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 20
-	var line_box := Control.new()
-	line_box.name = "LineBox"
-	line_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	line_box.offset_left = -280.0
-	line_box.offset_right = 280.0
-	line_box.offset_top = -56.0
-	line_box.offset_bottom = 40.0
-	line_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(line_box)
+	_line_box = Control.new()
+	_line_box.name = "LineBox"
+	_line_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_line_box)
 	_halo = Control.new()
 	_halo.name = "Halo"
 	_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	line_box.add_child(_halo)
+	_line_box.add_child(_halo)
 	var blooms: Array[Dictionary] = [
 		{"size": 40, "alpha": 0.12},
 		{"size": 88, "alpha": 0.07},
@@ -60,10 +56,10 @@ func _ready() -> void:
 		_halo.add_child(plate)
 	_speaker = _line_label(NAME_SIZE)
 	_speaker.name = "Speaker"
-	line_box.add_child(_speaker)
+	_line_box.add_child(_speaker)
 	_line = _line_label(LINE_SIZE)
 	_line.name = "Line"
-	line_box.add_child(_line)
+	_line_box.add_child(_line)
 	_options = VBoxContainer.new()
 	_options.name = "Options"
 	_options.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -101,6 +97,8 @@ func _show_choices() -> void:
 		var button := _option_button(choice.text, index + 1)
 		button.pressed.connect(_choose.bind(index))
 		_options.add_child(button)
+	_align_options()
+	_anchor_message()
 	var first := _options.get_child(0) as Button
 	if first != null:
 		first.grab_focus()
@@ -111,6 +109,8 @@ func _show_close() -> void:
 	var button := _option_button("Cerrar", 0)
 	button.pressed.connect(dismiss)
 	_options.add_child(button)
+	_align_options()
+	_anchor_message()
 	button.grab_focus()
 
 
@@ -159,6 +159,35 @@ func _fit_message() -> void:
 	_speaker.offset_right = name_size.x * 0.5
 	_speaker.offset_bottom = -text_size.y * 0.5 - 6.0
 	_speaker.offset_top = _speaker.offset_bottom - name_size.y
+	_anchor_message()
+
+
+## Drops the name and the line onto the choice stack, clear of the face.
+func _anchor_message() -> void:
+	if _line_box == null:
+		return
+	var text_height := _line.custom_minimum_size.y
+	var center_from_bottom := ABOVE_KEYBINDS + _options_height() + MESSAGE_GAP + text_height * 0.5
+	_line_box.anchor_left = 0.5
+	_line_box.anchor_right = 0.5
+	_line_box.anchor_top = 1.0
+	_line_box.anchor_bottom = 1.0
+	_line_box.offset_left = -280.0
+	_line_box.offset_right = 280.0
+	_line_box.offset_top = -center_from_bottom
+	_line_box.offset_bottom = -center_from_bottom
+
+
+func _options_height() -> float:
+	if _options == null:
+		return 0.0
+	var height := 0.0
+	var count := _options.get_child_count()
+	for child in _options.get_children():
+		height += (child as Control).get_combined_minimum_size().y
+	if count > 1:
+		height += float(count - 1) * float(_options.get_theme_constant(&"separation"))
+	return height
 
 
 func _place(control: Control, size: Vector2) -> void:
@@ -195,22 +224,30 @@ func _line_label(font_size: int) -> Label:
 func _option_button(text: String, number: int) -> Button:
 	var button := Button.new()
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size.y = 34.0
-	button.add_theme_font_size_override(&"font_size", OPTION_SIZE)
-	button.add_theme_color_override(&"font_color", Color.WHITE)
-	button.add_theme_color_override(&"font_hover_color", Color.WHITE)
-	button.add_theme_color_override(&"font_pressed_color", Color.WHITE)
-	button.add_theme_color_override(&"font_focus_color", Color.WHITE)
-	button.add_theme_color_override(&"font_outline_color", Color.BLACK)
-	button.add_theme_constant_override(&"outline_size", OUTLINE)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	# Same height as the home button (68). Width follows the words, so the hexagon's sides run long.
+	button.custom_minimum_size = Vector2(_option_width(text, number), 68.0)
+	button.text = ""
+	for state: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled", &"focus"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	var shape := QuickShape.new()
+	shape.name = "Shape"
+	shape.kind = QuickShape.Kind.HEXAGON
+	shape.tint = QuickShape.NEUTRAL
+	shape.reduce_motion = true
+	shape.spin_direction = 0.0
+	shape.elongate = true
+	shape.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shape.show_behind_parent = true
+	button.add_child(shape)
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 10.0
-	row.offset_right = -10.0
+	row.offset_left = 28.0
+	row.offset_right = -28.0
 	row.offset_top = 4.0
 	row.offset_bottom = -4.0
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	row.add_theme_constant_override(&"separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(row)
@@ -221,20 +258,34 @@ func _option_button(text: String, number: int) -> Button:
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(body)
-	var fill := _option_fill()
-	button.add_theme_stylebox_override(&"normal", fill)
-	button.add_theme_stylebox_override(&"hover", fill)
-	button.add_theme_stylebox_override(&"pressed", fill)
-	button.add_theme_stylebox_override(&"focus", fill)
+	var sync := func() -> void:
+		shape.selected = button.is_hovered() or button.has_focus() or button.get_draw_mode() == BaseButton.DRAW_PRESSED
+	for sig: Signal in [button.mouse_entered, button.mouse_exited, button.focus_entered, button.focus_exited, button.button_down, button.button_up, button.resized]:
+		sig.connect(sync)
 	return button
 
 
-func _option_fill() -> StyleBoxFlat:
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.0, 0.0, 0.0, OPTION_ALPHA)
-	fill.set_corner_radius_all(OPTION_RADIUS)
-	fill.set_content_margin_all(10)
-	return fill
+## Every answer shares the widest one's width, and the column's left edge is shared.
+func _align_options() -> void:
+	var widest := 0.0
+	for child in _options.get_children():
+		widest = maxf(widest, (child as Control).custom_minimum_size.x)
+	if widest <= 0.0:
+		return
+	for child in _options.get_children():
+		var button := child as Control
+		button.custom_minimum_size.x = widest
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_options.offset_left = -widest * 0.5
+	_options.offset_right = widest * 0.5
+
+
+func _option_width(text: String, number: int) -> float:
+	var font := ThemeDB.fallback_font
+	var text_w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, OPTION_SIZE).x
+	var key_w := 44.0 if number > 0 else 0.0
+	# At least twice the home button, so a short answer is still an elongated hexagon.
+	return maxf(text_w + key_w + 56.0, 68.0 * 2.2)
 
 
 ## True when the key is one of 1–9. Picks that option while the choices are up.

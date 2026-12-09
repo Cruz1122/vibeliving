@@ -64,26 +64,43 @@ func _run() -> void:
 	var line := panel.find_child("Line", true, false) as Label
 	_assert(line != null and line.text == camila.npc_lines[1], "the panel shows the visit line")
 	_assert(line.get_theme_color(&"font_color") == Color.WHITE, "the line is white")
-	_assert(line.get_theme_font_size(&"font_size") <= 24, "the dialogue line is smaller")
+	_assert(line.get_theme_font_size(&"font_size") >= 32, "the dialogue line is larger")
 	_assert(line.get_theme_constant(&"outline_size") >= 2, "the line glyphs have an outline")
 	_assert(line.get_theme_color(&"font_outline_color") == Color.BLACK, "the dialogue outline is black")
 	var speaker := panel.find_child("Speaker", true, false) as Label
 	_assert(speaker != null and speaker.text == camila.display_name, "the NPC name is shown")
+	_assert(speaker.get_theme_font_size(&"font_size") >= 26, "the NPC name is larger")
 	_assert(speaker.get_rect().end.y <= line.get_rect().position.y + 2.0, "the name sits above the message")
 	var line_box := line.get_parent() as Control
-	var line_center := line_box.get_rect().get_center()
-	_assert(line_center.distance_to(panel.size * 0.5) < 40.0, "the line sits at the center of the view")
+	var line_rect := line.get_global_rect()
+	_assert(speaker.get_global_rect().position.y > panel.size.y * 0.45, "the name stays below the NPC's face")
 	var buttons := panel.find_children("*", "Button", true, false)
 	_assert(buttons.size() == camila.player_options.size(), "the panel lists every player choice")
 	var options := panel.find_child("Options", true, false) as VBoxContainer
 	_assert(options != null and options.anchor_bottom == 1.0, "the choices are anchored to the bottom")
-	_assert(absf(options.offset_bottom + 224.0) < 1.0, "the choices sit just above the keybinds")
+	_assert(absf(options.offset_bottom + TalkPanel.ABOVE_KEYBINDS) < 1.0, "the choices sit just above the keybinds")
+	var first_top := (buttons[0] as Button).get_global_rect().position.y
+	_assert(line_rect.end.y <= first_top and first_top - line_rect.end.y < 40.0, "the line sits just above the choices")
 	var last := buttons[buttons.size() - 1] as Button
 	var bottom_gap := panel.size.y - last.get_global_rect().end.y
-	_assert(bottom_gap > 190.0 and bottom_gap < 270.0, "the last choice rests just above the keybind bar")
-	var fill := (buttons[0] as Button).get_theme_stylebox(&"normal") as StyleBoxFlat
-	_assert(fill != null and fill.bg_color == Color(0.0, 0.0, 0.0, 0.3), "an option is a black box at 30% opacity")
-	_assert(fill.get_corner_radius(CORNER_TOP_LEFT) >= 8, "option boxes are rounded")
+	_assert(bottom_gap > TalkPanel.ABOVE_KEYBINDS - 20.0 and bottom_gap < TalkPanel.ABOVE_KEYBINDS + 24.0, "the last choice rests just above the keybind bar")
+	var shape := (buttons[0] as Button).find_child("Shape", true, false)
+	const QuickShape := preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
+	_assert(shape != null and shape.get_script() == QuickShape, "an option uses the home glass figure")
+	_assert(shape.elongate and shape.reduce_motion and is_zero_approx(shape.spin_angle), "the option octagon does not spin")
+	_assert(shape.scale.is_equal_approx(Vector2.ONE) and shape.size.x > shape.size.y * 1.6, "the stretch is the figure itself, not a scaled node")
+	var shared_width := (buttons[0] as Button).size.x
+	var shared_left := (buttons[0] as Button).get_global_rect().position.x
+	for option in buttons:
+		var answer := option as Button
+		_assert(absf(answer.size.x - shared_width) < 1.0, "every answer has the same width")
+		_assert(absf(answer.get_global_rect().position.x - shared_left) < 1.0, "the answers share a left edge")
+	var answer_text := (buttons[0] as Button).find_child("Body", true, false)
+	if answer_text == null:
+		for child in (buttons[0] as Button).find_children("*", "Label", true, false):
+			answer_text = child
+			break
+	_assert(answer_text != null and (answer_text as Label).horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT, "the answer text is left aligned")
 	var halo := panel.find_child("Halo", true, false) as Control
 	_assert(halo != null and halo.get_parent() == line_box, "the shadow wraps the message, not each letter")
 	var widest_shadow := 0
