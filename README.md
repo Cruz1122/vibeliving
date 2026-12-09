@@ -2,120 +2,61 @@
 
 <img src="game/presentation/menus/assets/vibeliving_logo.png" alt="VibeLiving" width="720">
 
-<p><em>You studied five years to end up writing prompts.</em></p>
-
-[![Godot 4.7.2](https://img.shields.io/badge/Godot-4.7.2-478CBF?logo=godot-engine&logoColor=white)](https://godotengine.org/)
-[![CI](https://img.shields.io/github/actions/workflow/status/Cruz1122/vibeliving/ci.yml?branch=dev&label=CI)](https://github.com/Cruz1122/vibeliving/actions/workflows/ci.yml)
+<p><em>Estudiaste cinco años para terminar escribiendo prompts.</em></p>
 
 </div>
 
-VibeLiving is a first-person, single-player management sim for PC. You play a recent computer science graduate who freelances by prompting AI tools, then hires other vibecoders and grows the operation from a Startup into an Enterprise. The delivered app stays essentially the same. The tools get more expensive, and their interfaces get more cluttered.
+**VibeLiving** es un simulador de gestión en primera persona para PC. Empiezas trabajando por tu cuenta con un portátil y una suscripción de IA fiada. Construyes aplicaciones para clientes, cobras tus entregas y decides cuánto reinvertir en equipos, herramientas y personal. Al crecer la empresa, las suscripciones se encarecen y las pantallas se llenan de botones. El producto que entregas sigue siendo, en esencia, el mismo.
 
-Money is only one of the resources. The player and each employee have four bars: dopamine, sleep, stress, and rumination. Another contract, a late night, or the phone can move them.
+## Historia
 
-The design intent is in the [game concept](docs/sources/vibeliving_game_concept.md). The repository is the Godot project that implements that loop, not only the pitch.
+Acabas de graduarte de Ingeniería de Sistemas y consigues trabajo en BuroSoft. Allí dicen que son una familia, pero las horas extras no se pagan y una buena entrega solo te consigue más clientes para el lunes. Renuncias sin liquidación y vuelves a casa con ochenta lucas en rojo, un computador y la idea de trabajar para ti.
 
-## Play
+Tu primer encargo aparece en Mensajes, en el celular. Lo que empieza como un tablero hecho desde casa termina en reuniones con clientes, oficinas que equipar y un equipo que depende de que puedas pagarle. En la primera negociación conoces la historia de Simón, que se presenta como aserrador sin saber aserrar. El juego adapta *Que pase el aserrador*, de Jesús del Corral, y lleva el cuento a la mesa de reuniones. Para negociar plazos y condiciones, toca aserrar madera en un minijuego.
 
-Godot **4.7.2 stable** must be on `PATH`, or set `GODOT_PATH`. The project uses the GL Compatibility renderer and a 1920×1080 UI canvas.
+## Cómo se juega
+
+1. **Consigue un encargo.** Abre **Mensajes** en el celular y revisa las ofertas. Acepta el proyecto, negocia cuando haya una reunión y fíjate en la fecha de entrega.
+2. **Trabaja en el computador.** Pulsa **Enter** cuando el indicador pase por la zona marcada para avanzar el proyecto. Entrega desde **Mensajes** y cobra. Dormir en la cama termina el día y guarda la partida.
+3. **Administra el ritmo.** Vigila la dopamina, el sueño, el estrés y la elucubración. Las jornadas largas, las notificaciones y las distracciones afectan cómo trabajas tú y cómo rinde tu equipo.
+4. **Haz crecer la empresa.** Pasa de **Freelancer** a **Startup** y **Enterprise**. Abre oficinas, compra computadores en Ntronix, contrata desde Crews y delega tareas a medida que creces.
+
+## Descargar y jugar
+
+Descarga y extrae el ZIP de [VibeLiving v1.0.0 para Windows o Linux](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0). Ejecuta `VibeLiving.exe` en Windows o `VibeLiving.x86_64` en Linux. Deja el archivo `VibeLiving.pck` junto al ejecutable.
+
+| Acción | Tecla |
+| --- | --- |
+| Moverse y mirar | W, A, S, D y ratón |
+| Correr y saltar | Mayús y Espacio |
+| Interactuar | E |
+| Usar o colocar el objeto seleccionado | F |
+| Abrir el celular o el inventario | P o Tab |
+| Elegir un acceso rápido | 1–4 |
+| Pausar u ocultar una ayuda del tutorial | Esc o F1 |
+
+## Ejecutar desde el código
+
+El proyecto usa **Godot 4.7.2 estable** con el renderizador GL Compatibility. Instala Godot y déjalo en `PATH` o indica su ruta con `GODOT_PATH`. Abre `project.godot` y pulsa **F5** para llegar al menú principal. También puedes usar el lanzador desde la raíz del repositorio.
 
 ```bash
 tools/run_game.sh
 ```
 
-That opens `res://game/app/main.tscn`, the model playtest: a seeded run with shop items already bought, the intro skipped, and a debug console. On Windows, `tools\run_game.cmd` and `tools\run_game.ps1` do the same job. From Git Bash, `tools/run_game.sh` forwards to the PowerShell launcher.
+En Windows puedes usar `tools\run_game.cmd` o `tools\run_game.ps1`. Para probar directamente la oficina de Startup, pasa `res://game/app/office_playtest.tscn` al lanzador. Las opciones de GPU, los lanzadores y los pasos de exportación están en la [guía de herramientas](tools/README.md).
 
-The launchers prefer the discrete GPU on hybrid machines (NVIDIA PRIME or Mesa `DRI_PRIME` on Linux; the per-user High Performance preference on Windows, restored on exit). Single-GPU machines are left alone.
+## Desarrollo
 
-| Variable | Effect |
-| --- | --- |
-| `VIBELIVING_GPU=igpu` | Prefer the integrated GPU |
-| `VIBELIVING_GPU=default` | Leave the OS GPU choice alone |
-| `VIBELIVING_CPU_SET=4-7` | Pin the process to those CPUs (Linux) |
-
-The plain session starts at the title menu instead of the seeded playtest:
-
-```bash
-tools/run_game.sh res://game/app/app_root.tscn
-```
-
-The Startup office playtest skips the walk there. The company already owns Startup, one employee is seated at a desk with a laptop, and a contract is waiting in Crews:
-
-```bash
-tools/run_game.sh res://game/app/office_playtest.tscn
-```
-
-In the world, the bindings in `project.godot` are:
-
-| Action | Key |
-| --- | --- |
-| Move | W A S D |
-| Look | Mouse |
-| Run | Shift |
-| Jump | Space |
-| Interact | E |
-| Use or place the selected item | F |
-| Phone | P |
-| Inventory | Tab |
-| Quick slots | 1–4 |
-| Pause | Esc |
-| Dismiss a tutorial hint | F1 |
-
-Accept and deliver contracts from the phone's messages. Work at the laptop and press Enter inside the timing zone. Sleep in the bed to save. Startup and Enterprise unlock at their street doors. Buy a computer in Ntronix, place it on a marked office spot, and assign the tool and the employee from Crews. Session wiring, narrative scenes, and the integration test are documented in [game/app/README.md](game/app/README.md).
-
-## Repository
-
-Presentation shows state and emits intents. Gameplay owns the rules. The world owns the 3D scenes. `game/app/` is the only place that connects them. There is no autoload game bus.
-
-```text
-game/app/           Session, player, and composition
-game/core/          Shared infrastructure (clock, save)
-game/gameplay/      Contracts, economy, company, vitals, vibecoding
-game/world/         Environments, characters, collisions
-game/presentation/  HUD, phone, menus, shop, cinematics
-game/content/       Approved design data
-docs/               Architecture, contracts, design, workflow
-tests/integration/  Cross-module checks
-tools/              Launchers, export, and validation
-```
-
-Ownership and the review path are in [Roles and file ownership](docs/roles_and_ownership.md). Module boundaries are in [Architecture](docs/architecture.md). Public APIs live under [docs/contracts/](docs/contracts/).
-
-## Checks
-
-Run the structure check before opening a pull request:
+- `game/app/` conecta la sesión, el personaje y el resto del juego.
+- `game/gameplay/` reúne las reglas de contratos, economía, empresa y bienestar.
+- `game/world/` contiene los personajes y escenarios 3D. Las interfaces y cinemáticas están en `game/presentation/`.
+- `game/content/` contiene los datos del juego. Las pruebas entre módulos están en `tests/integration/`.
 
 ```bash
 python3 tools/validate_structure.py
-```
-
-Import the project, smoke-test scenes, and run every `test_*.gd` script:
-
-```bash
 python3 tools/validate_godot.py
 ```
 
-One integrated freelancer path:
+El primer comando revisa la estructura del repositorio. El segundo importa el proyecto, abre escenas en modo sin interfaz y ejecuta las pruebas de Godot. GitHub Actions ejecuta estas comprobaciones con Python 3.12 y Godot 4.7.2 en `dev` y `main`. [Flujo de integración continua](.github/workflows/ci.yml)
 
-```bash
-godot --headless --path . -s res://tests/integration/test_freelancer_run.gd
-```
-
-[CI](.github/workflows/ci.yml) runs on `dev` and `main`: the structure check, the runner regression tests under `tests/integration/`, and the Godot slices (scene smokes, tests outside presentation, presentation tests, HUD and cinematics). It uses Python 3.12 and Godot 4.7.2.
-
-## Export
-
-Desktop packages are built locally or from the manual GitHub workflows. Output goes to `build/`, which is gitignored. Both presets need the matching **4.7.2 stable** export templates.
-
-```bash
-python3 tools/export_demo.py --platform linux --package-zip
-python3 tools/export_windows.py --package-zip
-```
-
-`--check-only` validates the binary, the preset, and the templates without exporting. Details, template checksums, and install paths are in [tools/README.md](tools/README.md).
-
-## Contributing
-
-Daily work lands on **`dev`**. Open short-lived branches from it (`feat/<issue>-description`, `fix/<issue>-description`) and target **`dev`**. `main` receives squash merges from `dev` only. Nobody approves their own pull request. Changes to `project.godot`, the root scene, or a public contract need R1 and the affected owners.
-
-Branch rules and the clone steps are in [Git and GitHub workflow](docs/git_and_github.md).
+Para contribuir, crea tu rama de trabajo desde `dev` y abre el PR hacia `dev`. `main` es la rama predeterminada de GitHub y la rama de publicación. Consulta la [guía de contribución](docs/git_and_github.md), la [arquitectura](docs/architecture.md) o el [concepto original del juego](docs/sources/vibeliving_game_concept.md).
