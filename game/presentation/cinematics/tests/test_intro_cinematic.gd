@@ -168,16 +168,28 @@ func _test_people_on_rigs() -> void:
 		and other_stage.get_protagonist_outfit()["sex"] == "female", "set_protagonist_look() dresses the protagonist's rig")
 	_check(not other_stage.get_protagonist_outfit().has("top_color"),
 		"the player's look reaches the cinematic as chosen, without the old default top_color")
-	other.play_cinematic(load("res://game/content/narrative/intro_script.tres"))
+	other.play_cinematic(_gendered_script())
 	_check(other.get_subtitle_text().contains("graduada") and other.get_subtitle_text().contains("veinteañera"),
 		"a woman protagonist reads the feminine subtitles")
 	other.free()
 	var him := _new_intro()
 	him.set_model_library(_models)
 	him.set_protagonist_look({"sex": "male"})
-	him.play_cinematic(load("res://game/content/narrative/intro_script.tres"))
+	him.play_cinematic(_gendered_script())
 	_check(him.get_subtitle_text().contains("graduado"), "a man protagonist reads the original subtitles")
 	him.free()
+
+
+## A script with both wordings, as intro_script.tres carries them.
+func _gendered_script() -> Dictionary:
+	var lines := PackedStringArray()
+	for i in SETS_IN_ORDER.size():
+		lines.append("Recién graduado, línea %d." % i)
+	var female := PackedStringArray()
+	for line in lines:
+		female.append(line.replace("graduado", "graduada"))
+	female[0] = "Recién graduada y veinteañera."
+	return {"id": &"intro_resignation", "subtitles": lines, "subtitles_female": female, "estimated_duration_seconds": 60}
 
 
 ## Samples set `id` (shot 0, `seconds` long) at time `t`.
