@@ -1,5 +1,7 @@
 extends Node3D
 
+signal door_motion(opened: bool, position: Vector3, kind: StringName)
+
 const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const CoplanarParts := preload("res://game/world/visuals/coplanar_parts.gd")
 const GrassFieldScript := preload("res://game/world/visuals/grass_field.gd")
@@ -37,7 +39,6 @@ const SHOP_VENDORS := {
 		"look": {"sex": "male", "top": 1, "bottom": 2, "hair": 5, "glasses": 0, "shoes": 1, "skin": 2}},
 }
 const ASSETS := "res://game/world/environment/playtest_assets/"
-const WARDROBE_PAGE_SIZE := 8
 const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
@@ -70,15 +71,12 @@ const FOOTPRINTS: Array[Rect2] = [
 	Rect2(11.5, 17.7, 15.4, 12.8),
 	Rect2(15.5, -11.5, 7.0, 4.3),
 	Rect2(-23.2, -11.2, 7.2, 4.0),
-	Rect2(-31.75, 25.0, 9.2, 6.6),
 	Rect2(-33.0, -35.0, 18.0, 9.6),
 ]
-## Trees stay this far from roads, sidewalks included, and from every footprint.
-## The wardrobe stand sits below the lawn lots, so the grass never needed to avoid it.
 const BUILDING_MODELS: Array[String] = [
 	"single_story_house", "two_story_house", "three_story_luxury_building", "parking_lot", "d2", "ntronix",
 ]
-const WARDROBE_FOOTPRINT := Rect2(-28.0, 34.0, 6.0, 5.0)
+## Trees stay this far from roads, sidewalks included, and from every footprint.
 const TREE_ROAD_MARGIN := 3.0
 const TREE_BUILDING_MARGIN := 4.0
 const ROAD_HALF_WIDTH_WITH_SIDEWALK := 7.0
@@ -97,6 +95,13 @@ const Door := preload("res://game/world/environment/model_playtest_door.gd")
 const LAWN_HEIGHT := 0.23
 const BUILDING_FLOOR_HEIGHT := 0.255
 const ENTERPRISE_SCALE := Vector3(1.26, 1.13, 1.12)
+## Indoor envelopes in building-local metres, inside the exterior walls and below the roofs.
+const FURNISHING_INTERIORS := {
+	^"House": AABB(Vector3(-3.025, 0.115, -2.70), Vector3(6.05, 2.555, 5.40)),
+	^"StartupOffice": AABB(Vector3(-3.825, 0.115, -3.275), Vector3(7.65, 5.605, 6.625)),
+	^"EnterpriseOffice": AABB(Vector3(-5.20, 0.115, -4.35), Vector3(10.40, 9.365, 8.73)),
+}
+const INTERIOR_AUDIO := {^"House": &"home", ^"StartupOffice": &"startup_office", ^"EnterpriseOffice": &"enterprise_office"}
 const D2_RESTOCK_INTERVAL_DAYS := 3
 const D2_UNITS_PER_ROW := 6
 ## D2 chest freezer rows (interior space). They repeat the gondola module: two
@@ -172,14 +177,10 @@ const NT_STAIR_WIDTH := 1.60
 const NT_STAIR_STEPS := 12
 const NT_STAIR_RISE := 0.175
 const NT_STAIR_RUN := 3.40 / 12.0
-var _wardrobe_names := PackedStringArray()
-var _wardrobe_page := 0
-var _wardrobe_items: Node3D
-var _wardrobe_label: Label3D
-var _wardrobe_surface_y := 0.0
 var _d2_stock: Array[WorldInteractable] = []
 var _next_d2_restock := 0
 var _furnished_items: Node3D
+var _shop_audio_bounds: Dictionary[Node3D, AABB] = {}
 var _waste_spot: Marker3D
 var _waste_console_id := 0
 var _waste_batched_console_id := 0
@@ -256,8 +257,6 @@ func _ready() -> void:
 	reset.name = "PlayerReset"
 	reset.position = Vector3(0, 0.48, 0)
 	add_child(reset)
-	_showcase()
-	_wardrobe()
 	_grass()
 	_furnished_items = Node3D.new()
 	_furnished_items.name = "FurnishedItems"
@@ -386,7 +385,6 @@ func _meadow_forest(ground: Array[TriangleMesh], canyon: CanyonRim) -> void:
 	rects.append(Rect2(-length, -reach, length * 2.0, reach * 2.0))
 	for footprint in FOOTPRINTS:
 		rects.append(footprint.grow(TREE_BUILDING_MARGIN))
-	rects.append(WARDROBE_FOOTPRINT.grow(TREE_BUILDING_MARGIN))
 	# The grass footprints are hand-measured and the enterprise tower is taller than its entry;
 	# measure the placed models so trees never rely on that list being complete.
 	for model in BUILDING_MODELS:
@@ -496,12 +494,10 @@ func _batch_static_scene() -> void:
 		return
 	StaticMeshBatcher.batch(self, {
 		"cell_size": BATCH_CELL_SIZE,
-		# The wardrobe pages and the session-mounted waste station are rebuilt at
-		# runtime; bake them in their own subtrees so a replacement cannot leave
-		# ghost geometry behind.
+		# The session-mounted waste station is baked separately so it can be replaced.
 		# Stock must stay attached to the individual D2 units so sold items vanish,
 		# and furnished items are moved by the player.
-		"excluded_names": [&"WardrobeItems", &"WasteStationSpot", &"CanyonRim", &"RoadWorks", &"MeadowForest", &"empty_shelf_d2", &"FurnishedItems"],
+		"excluded_names": [&"WasteStationSpot", &"CanyonRim", &"RoadWorks", &"MeadowForest", &"empty_shelf_d2", &"FurnishedItems"],
 	})
 	_watch_waste_station()
 
@@ -631,7 +627,7 @@ func _grass() -> void:
 	for site: Node3D in [
 		$House/single_story_house, $D2/d2, $Ntronix/ntronix,
 		$StartupOffice/two_story_house, $EnterpriseOffice/three_story_luxury_building,
-		$parking_lot, $ParkingAccess, $FurnitureDisplay, $WardrobeDisplay,
+		$parking_lot, $ParkingAccess,
 	]:
 		var bounds := site.global_transform * _bounds(site)
 		var footprint := Rect2(Vector2(bounds.position.x, bounds.position.z), Vector2(bounds.size.x, bounds.size.z))
@@ -686,6 +682,28 @@ func starting_furniture() -> Array[Dictionary]:
 	return layout
 
 
+func audio_place_at(point: Vector3) -> StringName:
+	for path: NodePath in FURNISHING_INTERIORS:
+		var building := get_node(path) as Node3D
+		var interior: AABB = FURNISHING_INTERIORS[path]
+		if interior.has_point(building.to_local(point)):
+			return INTERIOR_AUDIO[path]
+	for shop: Node3D in _shop_audio_bounds:
+		if _shop_audio_bounds[shop].has_point(shop.to_local(point)):
+			return &"d2" if shop.name == &"d2" else &"ntronix"
+	return &"street"
+
+
+func encloses_furniture(pose: Transform3D, bounds: AABB) -> bool:
+	for path: NodePath in FURNISHING_INTERIORS:
+		var building := get_node(path) as Node3D
+		var interior: AABB = FURNISHING_INTERIORS[path]
+		var local_bounds := building.global_transform.affine_inverse() * pose * bounds
+		if interior.encloses(local_bounds):
+			return true
+	return false
+
+
 func resolve_saved_furniture_pose(product: StringName, pose: Transform3D) -> Transform3D:
 	if product == &"sofa_tres_puestos":
 		var house := $House as Node3D
@@ -704,6 +722,9 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 	var floor_mesh := building.find_child("Piso*", true, false) as MeshInstance3D
 	var floor := building.global_transform.affine_inverse() * floor_mesh.global_transform * floor_mesh.get_aabb()
 	building.position.y = BUILDING_FLOOR_HEIGHT - floor.end.y
+	var interior_height := NT_UPPER_Y + NT_UPPER_WALL if id == &"ntronix" else 5.26
+	_shop_audio_bounds[building] = AABB(Vector3(floor.position.x + 0.2, floor.end.y, floor.position.z + 0.2),
+		Vector3(floor.size.x - 0.4, interior_height, floor.size.z - 0.4))
 	if id == &"ntronix":
 		# The authored shop is single-storey. The upper showroom replaces its
 		# removable roof, so the old lid must not keep a static collider.
@@ -1007,6 +1028,10 @@ func _door(building: Node3D, id: String, prefix: String, automatic := false) -> 
 	door.name = id
 	building.add_child(door)
 	door.bind(player, prefix, automatic)
+	var kind: StringName = &"automatic" if automatic else &"hinged"
+	if id.begins_with("BalconyDoor") or id == "BathroomDoor":
+		kind = &"glass"
+	door.motion_started.connect(door_motion.emit.bind(kind))
 
 
 func _entry_ramp(building: Node3D, x: float, half_width: float, z: float, floor_y: float) -> void:
@@ -2272,7 +2297,7 @@ func _attach_screen_target(model: Node3D) -> void:
 		return
 	var target := WorldInteractable.new()
 	target.interactable_id = &"waste_display"
-	target.prompt_text = "T · Asignar a la Waste Station"
+	target.prompt_text = "Cambiar fondo · Apagada"
 	target.collision_mask = 0
 	target.monitoring = false
 	var shape := BoxShape3D.new()
@@ -2467,10 +2492,6 @@ func _add_sculpture(parent: Node3D) -> void:
 	parent.add_child(mesh)
 
 
-func _bathroom(parent: Node3D, at: Vector3, width: float) -> void:
-	_activate_bathroom(_model(parent, "prefab_bathroom", at, width))
-
-
 func _activate_bathroom(bathroom: Node3D) -> void:
 	for mesh: MeshInstance3D in bathroom.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
@@ -2481,94 +2502,6 @@ func _activate_bathroom(bathroom: Node3D) -> void:
 	var floor := bathroom.global_transform.affine_inverse() * floor_mesh.global_transform * floor_mesh.get_aabb()
 	var bounds := AABB(Vector3(0.0, 0, 0), Vector3(floor.size.x * 0.48, 0, 0))
 	_walk_surface(bathroom, _stair_quad(bounds, floor.end.z - 0.02, floor.end.z + 0.34, floor.end.y, 0.0), "EntryRamp")
-
-
-func _showcase() -> void:
-	var furniture := Node3D.new()
-	furniture.name = "FurnitureDisplay"
-	furniture.position = Vector3(-27, LAWN_HEIGHT, 28)
-	add_child(furniture)
-	_bathroom(furniture, Vector3(-3.3, 0, -1.6), 2.50)
-	for entry in [["double_bed", 0.1, -0.6, FURNITURE[&"cama_doble"][1]],
-		["one_seat_sofa", 2.15, -0.6, FURNITURE[&"sofa_un_puesto"][1]],
-		["pouf", 3.10, -0.6, FURNITURE[&"pouf"][1]],
-		["tall_plant", 3.8, 2.25, FURNITURE[&"planta_alta"][1]]]:
-		_model(furniture, entry[0], Vector3(entry[1], 0, entry[2]), entry[3])
-	make_furniture(furniture, &"mesa_reuniones", Vector3(1.2, 0, 2.2))
-	for side in [-1.0, 1.0]:
-		for seat in 4:
-			var chair := make_furniture(furniture, &"silla", Vector3(1.2 + (seat - 1.5) * 0.82, 0, 2.2 + side))
-			chair.rotation.y = PI if side > 0.0 else 0.0
-	for entry in [["female", -1.0], ["male", -2.0]]:
-		var mannequin := Mannequin.new()
-		furniture.add_child(mannequin)
-		mannequin.position = Vector3(entry[1], 0, 2.2)
-		mannequin.build(Mannequin.normalize({"sex": entry[0]}))
-		mannequin.add_child(_person_solid())
-	_model(furniture, "robot_workflow_poster", Vector3(-1.0, 0.3, 3.5), FURNITURE[&"decoracion_cuadro"][1])
-	_model(furniture, "saltman_vs_husk_poster", Vector3(-2.0, 0.3, 3.5), FURNITURE[&"decoracion_poster_saltman"][1])
-
-
-func _wardrobe() -> void:
-	for sex in ["male", "female"]:
-		for clothing: String in Mannequin.SLOTS:
-			for id: int in Mannequin.options(sex, clothing):
-				var path := Mannequin.wardrobe_path(sex, clothing, id)
-				if not path.is_empty() and not _wardrobe_names.has(path) and ResourceLoader.exists(path):
-					_wardrobe_names.append(path)
-	if _wardrobe_names.is_empty():
-		return
-	var stand := Node3D.new()
-	stand.name = "WardrobeDisplay"
-	stand.position = Vector3(-25, 0.22, 36)
-	add_child(stand)
-	for z in [0.0, 1.70]:
-		var table := _model(stand, "display_table", Vector3(0, 0, z), 5.2)
-		_remove_podiums(table)
-		_wardrobe_surface_y = _bounds(table).end.y
-	_wardrobe_items = Node3D.new()
-	_wardrobe_items.name = "WardrobeItems"
-	stand.add_child(_wardrobe_items)
-	_wardrobe_label = Label3D.new()
-	_wardrobe_label.position = Vector3(0, 2.7, -0.25)
-	_wardrobe_label.rotation.y = PI
-	_wardrobe_label.pixel_size = 0.009
-	_wardrobe_label.outline_size = 10
-	stand.add_child(_wardrobe_label)
-	cycle_wardrobe(0)
-
-
-func cycle_wardrobe(step: int) -> void:
-	if _wardrobe_names.is_empty():
-		return
-	var pages := ceili(float(_wardrobe_names.size()) / WARDROBE_PAGE_SIZE)
-	_wardrobe_page = posmod(_wardrobe_page + step, pages)
-	for node in _wardrobe_items.get_children():
-		_remove(node)
-	_wardrobe_label.text = "VESTUARIO · %d/%d\nJ y K para cambiar de página" % [_wardrobe_page + 1, pages]
-	var first := _wardrobe_page * WARDROBE_PAGE_SIZE
-	for index in range(first, mini(first + WARDROBE_PAGE_SIZE, _wardrobe_names.size())):
-		var slot := index - first
-		var path := _wardrobe_names[index]
-		var name := path.get_file().get_basename()
-		var position_on_stand := Vector3((slot % 4 - 1.5) * 1.25, _wardrobe_surface_y, 1.7 if slot >= 4 else 0.0)
-		var model := _model(_wardrobe_items, path, position_on_stand, 0.0, PI)
-		# The display is static: drop the garment's armature binding so the batcher can merge it.
-		for piece: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-			piece.skeleton = NodePath()
-		var bounds := _bounds(model)
-		if bounds.has_volume():
-			var fit := 0.63 / maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
-			model.scale = Vector3.ONE * fit
-			model.position -= model.basis * Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
-		var tag := Label3D.new()
-		tag.text = name.get_slice("__", name.get_slice_count("__") - 1).replace("_", " ").capitalize()
-		tag.font_size = 23
-		tag.pixel_size = 0.0040
-		tag.rotation.y = PI
-		tag.position = position_on_stand + Vector3(0, -0.14, -0.45)
-		_wardrobe_items.add_child(tag)
-	StaticMeshBatcher.batch(_wardrobe_items, {"cell_size": 0.0})
 
 
 func _model(parent: Node3D, model: String, at: Vector3, width: float = 0.0, angle: float = 0.0) -> Node3D:

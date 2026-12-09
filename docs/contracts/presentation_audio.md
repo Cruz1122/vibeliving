@@ -50,7 +50,7 @@ Todo efecto sale por `SFX`; la notificación de Crews va por `Crews`, que envía
 
 | Firma | Quién llama | Descripción |
 |---|---|---|
-| `play_cue(cue: StringName) -> bool` | R1 | Suena el cue. Desconocido: `push_warning` y `false`. La notificación con Crews silenciado: `false`, sin sonido. Los cues con variantes (`step`) rotan en orden, nunca al azar. |
+| `play_cue(cue: StringName, world_position: Variant = null) -> bool` | R1 | Suena el cue. Si se proporciona un `Vector3`, el sonido se reproduce en esa posición con atenuación por distancia. Desconocido: `push_warning` y `false`. La notificación con Crews silenciado: `false`, sin sonido. Los cues con variantes (`step`) rotan en orden, nunca al azar. |
 | `play_purchase_result(accepted: bool) -> bool` | R1 | Junto a `shop.show_purchase_result`: caja registradora si R2 aceptó, aviso de error si no. **Nunca** con la intención `purchase_requested`. |
 | `play_meeting_result(won: bool) -> bool` | R1 | Victoria o derrota de El Aserrador según el veredicto de R2. |
 | `play_interaction(interaction_kind: StringName) -> bool` | R1 o `bind_avatar` | `workstation`, `seat`, `meeting` → sentarse; `device`, `consumable`, `leisure`, `sleep` → usar objeto; `portal` → puerta. Otros tipos: silencio y `false`. `# PROVISIONAL (R1/R3: tipos de interacción)` |
@@ -69,7 +69,7 @@ Todo efecto sale por `SFX`; la notificación de Crews va por `Crews`, que envía
 
 | Firma | Quién llama | Descripción |
 |---|---|---|
-| `set_place(place_id: StringName) -> bool` | R1 (al cruzar una puerta) | `home`, `street`, `parking`, `office`, `d2`, `ntronix`. Cada lugar tiene su bucle de ambiente (la casa y la oficina suman los computadores); D2 y Ntronix tienen música propia; la calle no tiene música. `&""` silencia todo (menús). Id desconocido: aviso, `false`, sin cambios. `# PROVISIONAL (R1/R3: ids de lugar)` |
+| `set_place(place_id: StringName) -> bool` | R1 (al cruzar un límite de zona) | `home`, `street`, `parking`, `office`, `startup_office`, `enterprise_office`, `d2`, `ntronix`. Las oficinas físicas usan música por edificio, independientemente de la etapa de la partida. D2 y Ntronix tienen música propia; la calle no tiene música. `&""` silencia el lugar. Id desconocido: aviso, `false`, sin cambios. |
 | `set_stage(stage_id: StringName) -> bool` | R1 (al ascender o al empezar el desenlace) | `freelancer`, `startup`, `enterprise` (ids de los datos de balance) y `ending`. En la oficina: Startup, lo-fi; Enterprise, música corporativa en modo mayor más actividad de empleados, sin cambio alguno al acercarse el final (ART-015). `ending` reemplaza todo por un ambiente y una música de cierre propios, esté donde esté el jugador (ART-016). |
 | `set_working_employees(count: int) -> void` | R1 (con el conteo de R2) | En la oficina, más empleados = teclados más fuertes, una segunda capa desde `second_keys_layer_from` y ventiladores más fuertes (ART-014). Negativo se recorta a 0. No afecta a otros lugares. |
 | `set_phone_level(level: int) -> void` | R1 (al comprar un celular) | 1 = básico. Si la canción que suena deja de estar disponible, se detiene. |

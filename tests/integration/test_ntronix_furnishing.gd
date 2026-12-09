@@ -27,6 +27,30 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
+func _check_wallpapers(flow: Node, tv: Node3D, monitor: Node3D) -> void:
+	var tv_target := _first_id(tv, &"waste_display")
+	var monitor_target := _first_id(monitor, &"waste_display")
+	_check(tv_target != null and monitor_target != null, "both screens expose a wallpaper interaction")
+	if tv_target == null or monitor_target == null:
+		return
+	var tv_panel := tv_target.get_parent() as MeshInstance3D
+	var monitor_panel := monitor_target.get_parent() as MeshInstance3D
+	var off := tv_panel.material_override
+	var monitor_off := monitor_panel.material_override
+	for option: String in ["Dashboard IA", "Token Quota Protected", "D2", "Apagada"]:
+		flow._on_interaction(&"waste_display", &"", tv_target)
+		_check(tv_target.prompt_text.contains(option), "interacting selects %s on the TV" % option)
+		_check((tv_panel.material_override == off) == (option == "Apagada"), "the off option restores the original material")
+		_check(monitor_panel.material_override == monitor_off, "changing the TV leaves the monitor alone")
+	flow._on_interaction(&"waste_display", &"", monitor_target)
+	var wallpaper := monitor_panel.material_override
+	_check(wallpaper != monitor_off, "the monitor can also display a wallpaper")
+	flow._open_waste_station()
+	_check(monitor_panel.material_override != wallpaper, "the console temporarily replaces the wallpaper")
+	flow._close_overlay()
+	_check(monitor_panel.material_override == wallpaper, "closing the console restores the wallpaper")
+
+
 func _run() -> void:
 	var app := MAIN.instantiate() as AppRoot
 	app.world_scene = PLAYTEST_MAP
@@ -46,6 +70,16 @@ func _run() -> void:
 		intro.cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	_check(flow._view == flow.View.WORLD, "the world view is active")
+	var footprint := AABB(Vector3(-0.25, 0, -0.25), Vector3(0.5, 0.5, 0.5))
+	for path: NodePath in [^"House", ^"StartupOffice", ^"EnterpriseOffice"]:
+		var building := flow._world.get_node(path) as Node3D
+		var inside := Transform3D(Basis.IDENTITY, building.to_global(Vector3(0, 0.2, 0)))
+		var above := Transform3D(Basis.IDENTITY, building.to_global(Vector3(0, 12, 0)))
+		_check(flow._world.encloses_furniture(inside, footprint), "%s allows indoor placement" % path)
+		_check(not flow._world.encloses_furniture(above, footprint), "%s rejects rooftop placement" % path)
+	var home := flow._world.get_node(^"House") as Node3D
+	var crossing := Transform3D(Basis.IDENTITY, home.to_global(Vector3(0, 0.2, 2.65)))
+	_check(not flow._world.encloses_furniture(crossing, footprint), "the full furniture footprint must stay indoors")
 	flow._inventory.assign_quick_item(1, &"vaper")
 	flow._inventory.assign_quick_item(2, &"papas")
 	flow._configure_inventory()
@@ -131,6 +165,7 @@ func _run() -> void:
 	var monitor := _place(flow, &"monitor", spawn + Vector3(9, 0, 3))
 	_check(not monitor.is_empty(), "a monitor can be placed")
 	_check(flow._tv_surface != tv_panel, "the newly placed monitor takes over the link")
+	_check_wallpapers(flow, tv.get("model"), monitor.get("model"))
 	# Only unplaced units appear in the inventory. Recovering placed units goes through the world.
 	flow._inventory.assign_quick_item(3, &"monitor")
 	flow._configure_inventory()
@@ -162,8 +197,7 @@ func _run() -> void:
 
 	flow._store_furniture(tv["unit"])
 	_check(not flow._inventory.is_placed_on_wall(tv["unit"]), "a stored TV forgets its wall flag")
-	# Mount the TV through the real preview: stand in the showroom, aim at the
-	# back wall and confirm. This exercises the wall ray, support and clearance.
+	# The showroom wall is rejected; the same preview can mount on the house wall.
 	var interior := flow._world.get_node(^"Ntronix/ntronix/Interior") as Node3D
 	var basic_phone := interior.get_node_or_null(^"phone_tier1") as Node3D
 	var second_phone := interior.get_node_or_null(^"phone_tier2") as Node3D
@@ -188,15 +222,25 @@ func _run() -> void:
 	flow._furniture_placement._physics_process(0.0)
 	_check(not flow._inventory.placed_furniture().has(tv["unit"]), "a click during equip cannot place the TV")
 	_check(flow._furniture_placement.is_wall_mounted(), "the TV preview snaps to the wall")
-	_check(flow._furniture_placement.valid, "the wall TV placement is valid, not inside the wall")
+	_check(not flow._furniture_placement.valid, "the showroom wall rejects the TV")
 	var box_animation: AnimationPlayer = flow._viewmodel._animation
 	box_animation.advance(box_animation.current_animation_length + 0.01)
 	flow._input(confirm)
 	flow._furniture_placement._physics_process(0.0)
+	_check(not flow._inventory.placed_furniture().has(tv["unit"]), "confirming outside does not place the TV")
+	var house := flow._world.get_node(^"House") as Node3D
+	var camera := flow._player_camera as Camera3D
+	var camera_pose := camera.transform
+	camera.global_position = house.to_global(Vector3(0, 1.6, -1.2))
+	camera.look_at(house.to_global(Vector3(0, 1.6, -2.7)))
+	flow._furniture_placement.request_confirmation()
+	flow._furniture_placement._physics_process(0.0)
+	camera.transform = camera_pose
 	_check(flow._inventory.is_placed_on_wall(tv["unit"]), "a wall-mounted TV remembers the flag")
 	var wall_model: Node3D = flow._placed_furniture.get(tv["unit"])
-	var wall_stand := wall_model.find_child("ScreenStand", true, false) as MeshInstance3D
-	_check(wall_stand == null or not wall_stand.visible, "a wall-mounted TV hides its base")
+	if wall_model != null:
+		var wall_stand := wall_model.find_child("ScreenStand", true, false) as MeshInstance3D
+		_check(wall_stand != null and not wall_stand.visible, "a wall-mounted TV hides its base")
 	flow._player.set_physics_process(true)
 
 	var console := _place(flow, &"wastestation", spawn + Vector3(0, 0, 6))

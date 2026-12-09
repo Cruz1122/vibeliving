@@ -191,7 +191,7 @@ func _poll_sawing() -> void:
 
 ## Plays [param cue]. False (and nothing plays) for an unknown cue, or for the Crews
 ## notification while notifications are muted.
-func play_cue(cue: StringName) -> bool:
+func play_cue(cue: StringName, world_position: Variant = null) -> bool:
 	if not _players.has(cue):
 		push_warning("AudioDirector: unknown cue '%s'." % cue)
 		return false
@@ -202,7 +202,19 @@ func play_cue(cue: StringName) -> bool:
 	var list: Array = _players[cue]
 	var index: int = _next_variant[cue]
 	_next_variant[cue] = (index + 1) % list.size()
-	(list[index] as AudioStreamPlayer).play()
+	var player := list[index] as AudioStreamPlayer
+	if world_position is Vector3:
+		var spatial := AudioStreamPlayer3D.new()
+		spatial.stream = player.stream
+		spatial.bus = player.bus
+		spatial.volume_db = player.volume_db
+		spatial.max_distance = 14.0
+		add_child(spatial)
+		spatial.global_position = world_position
+		spatial.finished.connect(spatial.queue_free)
+		spatial.play()
+	else:
+		player.play()
 	_play_counts[cue] += 1
 	_last_cue = cue
 	cue_played.emit(cue)
@@ -439,14 +451,13 @@ func _refresh_soundscape() -> void:
 		music = ending["music"]
 	elif AudioCatalog.PLACES.has(_place):
 		var place: Dictionary = AudioCatalog.PLACES[_place]
+		var stage: Dictionary = AudioCatalog.STAGES[_stage]
 		for id: StringName in place["ambience"]:
 			layers[id] = _gain(id)
-		music = place["music"]
+		music = stage.get("office_music", &"") if _place == &"office" else place["music"]
 		if place["office"]:
-			var stage: Dictionary = AudioCatalog.STAGES[_stage]
 			for id: StringName in stage.get("office_ambience", []):
 				layers[id] = _gain(id)
-			music = stage.get("office_music", &"")
 			var density: float = get_office_density()
 			if _employees >= 1:  # quiet room tone alone until someone starts typing
 				layers[&"amb_office_active"] = _gain(&"amb_office_active") + lerpf(keys_quiet_db, keys_full_db, density)

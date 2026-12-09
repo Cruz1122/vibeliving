@@ -1,5 +1,7 @@
 # Module contract: presentation_inventory
 
+New furniture placements must fit entirely inside the Freelancer home, Startup office, or Enterprise office. The world placement preview rejects street surfaces, stores, balconies, and roofs; previously saved placements are not moved automatically.
+
 - Status: **proposed**
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/inventory/`**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (the in-game inventory, `game/app/session/session_flow.gd`). State sources, always through R1: R2 (`@joseDanielRestrepoOrozco`) inventory and counts; R3 (`@juanDiegoR63`) item models.**

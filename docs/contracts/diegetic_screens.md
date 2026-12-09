@@ -82,6 +82,10 @@ Rules:
 2. One provider may feed **many** monitors (same `Texture2D`). The office uses a single shared provider by default.
 3. The texture content is the same at every tool level; only the chrome and clutter change (GCD).
 
+## Placeable TVs and monitors
+
+Ntronix TVs and monitors use a separate `waste_display` world target. A tap of the interact binding (E by default) cycles the aimed screen through Dashboard IA, Token Quota Protected, D2, and off. Each placed screen starts off and keeps its own selection until removed or reloaded. Holding interact still stores the furniture. The `assign_waste_display` binding (T by default) links the screen to the WasteStation, which temporarily replaces the wallpaper and restores it on exit. Computer workstations keep their existing interaction.
+
 ## Outputs, events, and signals
 
 **None.** Diegetic screens emit no intents. All intents come from the 2D overlays (`presentation_computer.md`, `presentation_phone.md`).
