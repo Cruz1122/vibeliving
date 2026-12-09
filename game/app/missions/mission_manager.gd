@@ -558,8 +558,23 @@ func _read_fact(fact: StringName) -> float:
 		if _inventory == null:
 			return 0.0
 		return 1.0 if _inventory.is_product_placed(StringName(text.trim_prefix("state:placed:"))) else 0.0
-	if text.begins_with("state:selected_slot:"):
-		if _hud == null:
+	if text.begins_with("state:quick_item:"):
+		var assigned := StringName(text.trim_prefix("state:quick_item:"))
+		if _inventory == null or assigned.is_empty():
 			return 0.0
-		return 1.0 if _hud.get_selected_quick_slot() == StringName(text.trim_prefix("state:selected_slot:")) else 0.0
+		return 1.0 if _inventory.quick_items().has(assigned) else 0.0
+	if text.begins_with("state:selected_quick_item:"):
+		var selected := StringName(text.trim_prefix("state:selected_quick_item:"))
+		return 1.0 if not selected.is_empty() and _selected_quick_item() == selected else 0.0
 	return 0.0
+
+
+## Product in the selected quick slot. HUD slot ids name positions, not what they
+## hold: the slot's index maps into ShopInventory.quick_items().
+func _selected_quick_item() -> StringName:
+	if _hud == null or _inventory == null:
+		return &""
+	var slots: Array[StringName] = _hud.get_quick_slot_ids()
+	var index := slots.find(_hud.get_selected_quick_slot())
+	var items := _inventory.quick_items()
+	return items[index] if index >= 0 and index < items.size() else &""

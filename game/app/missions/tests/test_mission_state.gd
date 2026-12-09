@@ -69,8 +69,14 @@ func _initialize() -> void:
 	_check(state.get_active_mission_id() == &"m03_basic_consumerism", "M03 waits for its other tasks")
 
 	values[&"state:inventory:speedmin"] = 1.0
-	values[&"state:selected_slot:speedmin"] = 1.0
+	values[&"state:view_inventory"] = 1.0
+	values[&"state:quick_item:speedmin"] = 1.0
 	state.report(&"event:consumable:speedmin")
+	state.evaluate(reader, 5.5)
+	_check(state.get_task_current(&"assign") >= 1.0 and state.get_task_current(&"select") < 1.0,
+		"assigning Speedmin to a slot does not count as selecting it")
+	_check(state.get_active_mission_id() == &"m03_basic_consumerism", "M03 waits for the slot selection")
+	values[&"state:selected_quick_item:speedmin"] = 1.0
 	state.evaluate(reader, 6.0)
 	_check(state.get_active_mission_id() == &"m07_home_showroom", "the consumable advances to the meeting setup")
 

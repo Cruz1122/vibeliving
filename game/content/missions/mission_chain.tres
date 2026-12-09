@@ -163,11 +163,26 @@ key_actions = Array[StringName]([&"interact"])
 fact = &"state:inventory:speedmin"
 target = 1.0
 
+[sub_resource type="Resource" id="task_m03_basic_consumerism_open_inventory"]
+script = ExtResource("3_task")
+id = &"open_inventory"
+text = "Abre el inventario con"
+key_actions = Array[StringName]([&"inventory"])
+fact = &"state:view_inventory"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m03_basic_consumerism_assign"]
+script = ExtResource("3_task")
+id = &"assign"
+text = "Asigna el Speedmin a un espacio del acceso rápido"
+fact = &"state:quick_item:speedmin"
+target = 1.0
+
 [sub_resource type="Resource" id="task_m03_basic_consumerism_select"]
 script = ExtResource("3_task")
 id = &"select"
-text = "Selecciona el Speedmin en el acceso rápido"
-fact = &"state:selected_slot:speedmin"
+text = "Activa en la barra el espacio con el Speedmin"
+fact = &"state:selected_quick_item:speedmin"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m03_basic_consumerism_consume"]
@@ -183,7 +198,7 @@ script = ExtResource("2_mission")
 id = &"m03_basic_consumerism"
 title = "Consumismo básico"
 model_id = &"speedmin"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m03_basic_consumerism_focus"), SubResource("task_m03_basic_consumerism_buy"), SubResource("task_m03_basic_consumerism_select"), SubResource("task_m03_basic_consumerism_consume")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m03_basic_consumerism_focus"), SubResource("task_m03_basic_consumerism_buy"), SubResource("task_m03_basic_consumerism_open_inventory"), SubResource("task_m03_basic_consumerism_assign"), SubResource("task_m03_basic_consumerism_select"), SubResource("task_m03_basic_consumerism_consume")])
 
 [sub_resource type="Resource" id="task_m07_home_showroom_chair"]
 script = ExtResource("3_task")

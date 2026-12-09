@@ -7,6 +7,7 @@ Pantalla de título, menú de pausa y opciones mínimas. **Solo emiten intencion
 | `title_menu.tscn` | Cuarto low-poly **en 3D y en movimiento** detrás de la interfaz (cámara que se mece y sigue un poco al ratón, lámpara que respira, monitor que cambia de color, ventanas de la ciudad que parpadean, polvo flotando). Encima, el logo «VibeLiving» **curvo, con relieve, ola por letra y un brillo que lo recorre**, las cuatro fichas flotando con un «pop» de entrada, el botón verde con pulso y destello, y el eslogan. Fuente Fredoka (OFL). |
 | `pause_menu.tscn` | El juego de fondo se **desenfoca y tiñe de morado** (sin partículas: solo la pantalla de inicio las tiene), el panel entra con un rebote y el título «Pausa» (palabra entera, en el color del texto) ondea como el logo, con contorno fino y sin brillo. «Cargar partida» aparece solo si hay un guardado cargable. Bajo «Salir» está siempre el aviso (texto atenuado) de que el juego guarda al dormir y se pierde el día actual; al seleccionar «Salir» se aclara. Botones «Reanudar», «Opciones» y «Salir» con reacción: el seleccionado (ratón o teclado) se aclara y lleva un borde fino claro, sin crecer; al pulsar se aplasta y lo cruza un destello. Al volver de un submenú el botón queda seleccionado **sin** destello. Paleta corta y bordes de 2 px (`scripts/menu_style.gd`). Incluye `options_menu.tscn`. `process_mode = ALWAYS`. |
 | `options_menu.tscn` | Mismo tratamiento que la pausa (fondo desenfocado, entrada con rebote, título animado, botones con reacción) y un **hub con cuatro submenús**: **Sonido** (volumen general, música, efectos y avisos de Crews), **Controles** (sensibilidad del ratón, «Invertir eje Y» y la tabla de remapeo), **Gráficos** (presets Bajo/Medio/Alto/Épico, MSAA, calidad y distancia de sombras, campo de visión, escala de la interfaz, pantalla completa y V-Sync) y **Accesibilidad** (subtítulos y «Animaciones»). «Volver» ocupa la misma posición en todas las páginas. El botón y `ui_cancel` regresan primero a las categorías y luego cierran Opciones. El valor de cada deslizador «salta» al moverlo. Sin modos de dificultad (GDD 1.1.0, p. 37). **Plain revision (8/12):** los ajustes van sin contenedor propio (ni hojas, ni raíl, ni resaltado de fila al enfocar) y comparten una rejilla de contenido (títulos, pistas y columna de valor alineados); el título animado grande dice la sección abierta («Sonido», «Controles», «Gráficos», «Accesibilidad») y vuelve a «Opciones» en el hub, así que las páginas no llevan título ni insignia propios. Cada fila (deslizador u on/off) es la misma celda de vidrio tranquila con 18 px de relleno lateral y solo su título, sin línea de descripción. El panel es el mismo rectángulo redondeado en el título y dentro de la pausa. Los deslizadores son una pista fina con puntos de referencia, relleno verde sobrio y un mando con figura de la barra inferior: rombo en reposo que se vuelve círculo al pasar el ratón, enfocar o arrastrar (S2). El interruptor de cada fila on/off lleva el mismo lenguaje: rombo gris apagado que se desliza con un pequeño rebote y se vuelve círculo blanco encendido (W2); los selectores de Gráficos son celdas de vidrio con una sola celda verde elegida. Gráficos se reparte en dos columnas («Calidad» y «Ajustes») y no necesita scroll; Controles deja «Restablecer controles» fijo bajo la tabla mientras esta se desplaza. |
+| `loading_screen.tscn` | Pantalla de carga al salir del título: fondo morado, logo, estado de la fase y barra de progreso. Tapa la construcción síncrona del mundo para que no se vea un cuadro negro. `CanvasLayer` en la capa 50. |
 | `menus_playground.tscn` | Prueba aislada: título → juego simulado → Esc para pausar; muestra las intenciones de opciones anteriores. Las de gráficos las conecta `session_flow.gd` directamente al `OptionsMenu` incluido. El selector «Guardado» cambia el estado que recibe el título. La tabla de remapeo la alimenta `scripts/input_bindings_stub.gd` (stub **provisional** que lee el `InputMap`); en el juego real la llena R1 desde `session_flow.gd`. |
 
 Abrir: `"$GODOT_PATH" --path . res://game/presentation/menus/menus_playground.tscn`
@@ -59,6 +60,21 @@ title_menu.continue_requested.connect(func() -> void:
 ```
 
 Tras los créditos: volver a llamar `set_save_status(...)` (será `FINISHED`) y `reset_title()`.
+
+### `loading_screen.tscn`
+
+R1 decide cuándo empieza, en qué fase va y cuándo termina. El progreso son fases de arranque, no bytes leídos.
+
+| Tipo | Firma | Cuándo |
+|---|---|---|
+| Método | `start_loading(status: String, fade_seconds := -1.0)` | Muestra la pantalla en 0 % y la funde sobre `fade_seconds` (negativo: `fade_in_seconds`). R1 le pasa `exit_duration` del título para fundirla con su salida. |
+| Método | `set_progress(progress: float, status := "")` | Mueve la barra (0-100) sin retroceder. Solo mientras carga. |
+| Método | `finish_loading(status := "Listo")` | Llena la barra, la sostiene `hold_seconds` y se desvanece. Sin efecto si no está cargando. |
+| Método | `set_reduce_motion(enabled: bool)` | La barra salta al valor y los fundidos duran como mucho 0,25 s. |
+| Método | `is_loading()`, `get_progress()`, `get_shown_progress()`, `get_status_text()` | Estado para pruebas. |
+| Export | `fade_in_seconds`, `fade_out_seconds`, `hold_seconds`, `fill_speed` | `# PROVISIONAL (R5: menu animation)` |
+
+El paso de animación se limita a 1/30 s: el fotograma largo de la construcción del mundo no consume el fundido de salida de golpe.
 
 ### `pause_menu.tscn`
 

@@ -118,10 +118,8 @@ func _run() -> void:
 	phone.contract_accept_requested.emit(&"intro_dashboard_chispazo")
 	await process_frame
 	await process_frame
-	_check(flow.contracts.get_status(&"intro_dashboard_chispazo") == ContractsState.STATUS_NEGOTIATION,
-		"the phone schedules the first negotiation")
-	_check(flow.contracts.open_project(&"intro_dashboard_chispazo", flow.session.clock.get_day()),
-		"the fixture closes the negotiation and activates the contract")
+	_check(flow.contracts.get_status(&"intro_dashboard_chispazo") == ContractsState.STATUS_ACTIVE,
+		"the intro commission opens directly from the phone")
 	await create_timer(1.0).timeout
 	phone.request_close()
 	await process_frame
@@ -154,11 +152,54 @@ func _run() -> void:
 	_check(laptop_model is PackedScene and laptop_model.resource_path.ends_with("laptop.glb"),
 		"the dashboard mission spins the real laptop model")
 
+	await _check_speedmin_in_any_slot(flow, manager, tracker)
+
 	app.free()
 	_remove_save()
 	if _failures == 0:
-		print("PASS test_mission_flow: M01/M02/M04, tracker placement, remap, preview and phone transition")
+		print("PASS test_mission_flow: M01/M02/M04/M03, tracker placement, remap, preview, phone and quick slots")
 	quit(0 if _failures == 0 else 1)
+
+
+## M03 reads the product in the selected slot, never the slot id: the HUD slot
+## named "speedmin" holds papas here, and Speedmin goes to the first slot.
+func _check_speedmin_in_any_slot(flow: Node, manager: MissionManager, tracker: CanvasLayer) -> void:
+	var completed: Array[StringName] = [&"m01_first_steps", &"m02_phone_unemployment",
+		&"m04_dashboard_nobody_asked", &"m05_sleep_for_the_weak"]
+	flow._milestones.set_mission_state({&"active_mission": &"m03_basic_consumerism",
+		&"completed_missions": completed, &"task_progress": {}, &"counters": {}})
+	manager.restore_or_bootstrap()
+	await process_frame
+	_check(manager.get_current_mission().id == &"m03_basic_consumerism" and tracker.get_task_rows().size() == 6,
+		"M03 lists buy, inventory, assign, select and consume tasks")
+	var slots: Array[StringName] = flow.hud.get_quick_slot_ids()
+	_check(slots.size() == 4 and slots[3] == &"speedmin", "the fourth HUD slot id is speedmin (%s)" % [slots])
+	flow._inventory.grant(&"speedmin")
+	flow._inventory.grant(&"papas")
+	flow._assign_quick_item(3, &"papas")
+	flow._on_quick_slot(slots[3])
+	await process_frame
+	_check(manager.get_task_current(&"assign") == 0.0 and manager.get_task_current(&"select") == 0.0,
+		"the slot named speedmin holding papas is neither assigned nor selected Speedmin")
+	flow._on_quick_slot(slots[1])
+	await process_frame
+	_check(manager.get_task_current(&"select") == 0.0, "an empty selected slot is not Speedmin")
+	_press_action(&"inventory")
+	await process_frame
+	await process_frame
+	_check(flow._view == flow.View.INVENTORY and manager.get_task_current(&"open_inventory") >= 1.0,
+		"the inventory key opens the inventory and completes its task")
+	flow._assign_quick_item(0, &"speedmin")
+	await process_frame
+	_check(manager.get_task_current(&"assign") >= 1.0 and manager.get_task_current(&"select") == 0.0,
+		"assigning Speedmin to the first slot completes the assignment, not the selection")
+	_press_action(&"inventory")
+	await process_frame
+	await process_frame
+	flow._on_quick_slot(slots[0])
+	await process_frame
+	_check(flow._selected_quick_product() == &"speedmin" and manager.get_task_current(&"select") >= 1.0,
+		"selecting the first slot, which holds Speedmin, completes the selection")
 
 
 func _press_action(action: StringName) -> void:

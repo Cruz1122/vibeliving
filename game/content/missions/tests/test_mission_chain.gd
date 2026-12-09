@@ -66,6 +66,13 @@ func _initialize() -> void:
 		"the team view lives in Crews")
 	_check(_task_fact(chain, &"m07_home_showroom", &"offer") == &"state:contract_negotiation",
 		"the second offer waits for its meeting")
+	_check(_task_facts(chain, &"m03_basic_consumerism") == [
+			&"state:focus_product:speedmin", &"state:inventory:speedmin", &"state:view_inventory",
+			&"state:quick_item:speedmin", &"state:selected_quick_item:speedmin",
+			&"event:consumable:speedmin",
+		], "M03 buys, opens the inventory, assigns, selects and consumes Speedmin in order")
+	_check(_task_keys(chain, &"m03_basic_consumerism", &"open_inventory") == [&"inventory"],
+		"opening the inventory shows the inventory keycap")
 	for forbidden: StringName in [&"state:inventory:pouf", &"state:placed:wastestation",
 			&"state:inventory:vaper_nivel_1", &"event:vaper", &"event:arcade_play"]:
 		for mission: MissionData in chain.missions:
@@ -83,6 +90,25 @@ func _task_fact(chain: MissionChainData, mission_id: StringName, task_id: String
 			if task.id == task_id:
 				return task.fact
 	return &""
+
+
+func _task_facts(chain: MissionChainData, mission_id: StringName) -> Array[StringName]:
+	var facts: Array[StringName] = []
+	for mission: MissionData in chain.missions:
+		if mission.id == mission_id:
+			for task: MissionTaskData in mission.tasks:
+				facts.append(task.fact)
+	return facts
+
+
+func _task_keys(chain: MissionChainData, mission_id: StringName, task_id: StringName) -> Array[StringName]:
+	for mission: MissionData in chain.missions:
+		if mission.id != mission_id:
+			continue
+		for task: MissionTaskData in mission.tasks:
+			if task.id == task_id:
+				return task.key_actions
+	return []
 
 
 func _has_spoiler(text: String) -> bool:

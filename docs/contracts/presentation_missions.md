@@ -52,7 +52,10 @@ A task has:
 `event:*` counters live in `MissionState`; `state:*` facts are read from the
 session by `MissionManager` (phone/inventory/computer views, app id, focused
 shop product, owned/placed items, day, stage, contract status, meeting
-readiness, staff, tools, policy, ending...).
+readiness, staff, tools, policy, ending...). Quick slots: `state:quick_item:<product>` is 1
+while any `ShopInventory.quick_items()` entry is that product, and
+`state:selected_quick_item:<product>` is 1 while the selected HUD slot's index
+maps to it. HUD slot ids name positions, not products.
 
 ## Progress and save
 

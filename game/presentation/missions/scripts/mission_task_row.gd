@@ -1,7 +1,8 @@
 class_name MissionTaskRow
 extends HBoxContainer
-## One line of the mission tracker: status glyph, InputMap keycaps, the task
-## text with its green wipe, and an optional numeric counter. No background.
+## One line of the mission tracker: status glyph, the task text with its green
+## wipe, the InputMap keycaps that finish its phrase, and an optional numeric
+## counter. No background.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
@@ -193,7 +194,7 @@ func _rebuild_keys() -> void:
 			_line.remove_child(child)
 			child.free()
 	var glyphs := _action_glyphs()
-	var insert_at := 0
+	var insert_at := _line.get_children().find(_text) + 1
 	for glyph: String in glyphs:
 		if glyph.is_empty():
 			continue
