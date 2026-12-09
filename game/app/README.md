@@ -63,3 +63,12 @@ Run the integrated path with:
 ```bash
 godot --headless --path . -s res://tests/integration/test_freelancer_run.gd
 ```
+
+## Office work playtest
+
+`office_playtest.tscn` is the model playtest with Startup already owned. One employee is hired, seated at a desk with its chair and laptop, paid for the current day, and one active contract is waiting in Crews. Open the phone, Crews, the team row, and Asignar on that employee.
+
+```bash
+tools/run_game.sh res://game/app/office_playtest.tscn
+godot --headless --path . -s res://tests/integration/test_office_playtest_scene.gd
+```

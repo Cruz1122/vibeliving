@@ -4,11 +4,26 @@ const ORIGINAL_CONSOLE := preload("res://game/world/environment/playtest_assets/
 const Flow := preload("res://game/app/session/session_flow.gd")
 const PHONES := [&"phone_tier1", &"phone_tier2", &"phone_tier3"]
 
+@export var show_title_menu := false
+
 var _playtest_flow: Node
+var _playtest_started := false
+
+
+## Playtest scenes that extend this one override [method _save_file] and
+## [method _after_play_start] instead of copying the seeding below.
+func _save_file() -> String:
+	return "user://model_playtest.save"
+
+
+## Runs once the world is mounted and the intro is skipped, before the player
+## gets control. Subclasses use it to set up their own scenario.
+func _after_play_start() -> void:
+	pass
 
 
 func _ready() -> void:
-	save_path = "user://model_playtest.save"
+	save_path = _save_file()
 	super._ready()
 	_playtest_flow = get_node("SessionFlow")
 	_playtest_flow.preview_all_shop_items = true
@@ -24,9 +39,24 @@ func _ready() -> void:
 	for item in [&"papas", &"speedmin"]:
 		for package in 4:
 			_playtest_flow._inventory.purchase(&"d2", item, &"freelancer")
+	if show_title_menu:
+		_playtest_flow.view_changed.connect(_on_playtest_view_changed)
+	else:
+		_start_playtest()
+
+
+func _start_playtest() -> void:
 	_playtest_flow._begin_play()
 	if is_instance_valid(_playtest_flow._cinematic):
 		_playtest_flow._finish_story(&"")
+	_after_play_start()
+
+
+func _on_playtest_view_changed(view: int) -> void:
+	if view != Flow.View.WORLD or _playtest_started:
+		return
+	_playtest_started = true
+	_after_play_start()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

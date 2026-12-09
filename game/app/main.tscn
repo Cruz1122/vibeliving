@@ -9,5 +9,6 @@
 script = ExtResource("2")
 world_scene = ExtResource("3")
 physical_displays = true
+show_title_menu = true
 
 [node name="VisualProfile" parent="." instance=ExtResource("4_visual_profile")]

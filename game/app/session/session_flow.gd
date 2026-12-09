@@ -17,6 +17,13 @@ const OfficeScrolltok = preload("res://game/app/session/office_scrolltok.gd")
 const OFFICE_ASSIGN_HOLD := 0.65
 ## Horizontal metres at which a distracted employee notices the boss (EMP-016).
 const OFFICE_STARTLE_RADIUS := 3.0
+## Busts reused by the desk nameplate and the employee menu. Index follows employee_N.
+const OFFICE_LOOKS: Array[Dictionary] = [
+	{"sex": "female", "top": 2, "bottom": 1, "hair": 1, "glasses": 2, "skin": 2},
+	{"sex": "male", "top": 2, "bottom": 4, "hair": 1, "glasses": 0, "skin": 3},
+	{"sex": "female", "top": 1, "bottom": 3, "hair": 4, "glasses": 0, "skin": 4},
+	{"sex": "male", "top": 5, "bottom": 6, "hair": 2, "glasses": 1, "skin": 1},
+]
 const RunMilestones = preload("res://game/app/session/run_milestones.gd")
 const SessionContent = preload("res://game/app/session/session_content.gd")
 const CinematicModels = preload("res://game/app/session/cinematic_models.gd")
@@ -3115,7 +3122,8 @@ func _update_office_schedule() -> void:
 		var computer_unit := int(_office_layout.desks.get(desk_unit, {}).get("computer", 0))
 		var computer: Node3D = _placed_furniture.get(computer_unit)
 		if is_instance_valid(computer):
-			var display: Node3D = computer.get_meta(&"employee_display", null)
+			var display: Node3D = computer.get_meta(&"employee_display") \
+				if computer.has_meta(&"employee_display") else null
 			if _staff_uses_computer(employee):
 				if not is_instance_valid(display):
 					display = OFFICE_LAPTOP_DISPLAY.attach(computer)
@@ -3307,7 +3315,14 @@ func _employee_menu_data(employee: Dictionary) -> Dictionary:
 	if employee.project_id != &"":
 		employee.project_title = _project_title(employee.project_id)
 		employee.progress = "%d%%" % roundi(_project_progress(employee.project_id) * 100.0)
+	if is_instance_valid(_world):
+		var index := _office_look_index(employee.id)
+		employee.portrait = _office_portrait(index, MANNEQUIN_AVATAR.normalize(OFFICE_LOOKS[index]))
 	return employee
+
+
+func _office_look_index(employee_id: StringName) -> int:
+	return posmod(String(employee_id).get_slice("_", 1).to_int() - 1, OFFICE_LOOKS.size())
 
 
 func _resolve_computer_station(unit: int) -> bool:
@@ -3383,14 +3398,8 @@ func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D
 	marker.add_child(pole)
 	pole.position = Vector3(-0.23, 0.165, -0.02)
 	var portrait := Sprite3D.new()
-	var looks := [
-		{"sex": "female", "top": 2, "bottom": 1, "hair": 1, "glasses": 2, "skin": 2},
-		{"sex": "male", "top": 2, "bottom": 4, "hair": 1, "glasses": 0, "skin": 3},
-		{"sex": "female", "top": 1, "bottom": 3, "hair": 4, "glasses": 0, "skin": 4},
-		{"sex": "male", "top": 5, "bottom": 6, "hair": 2, "glasses": 1, "skin": 1},
-	]
-	var index := posmod(String(employee.id).get_slice("_", 1).to_int() - 1, looks.size())
-	var look := MANNEQUIN_AVATAR.normalize(looks[index])
+	var index := _office_look_index(employee.id)
+	var look := MANNEQUIN_AVATAR.normalize(OFFICE_LOOKS[index])
 	portrait.texture = _office_portrait(index, look)
 	portrait.pixel_size = 0.001
 	portrait.billboard = BaseMaterial3D.BILLBOARD_ENABLED

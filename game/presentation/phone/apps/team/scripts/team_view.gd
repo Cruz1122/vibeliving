@@ -1,7 +1,8 @@
 extends Control
 ## Team view (#138, UIX-006): the candidates of the day, the hired employees with their
-## station, project and state, the stations with their tool and, at the end, the four
-## Enterprise policies (#203), locked before Enterprise. It lives inside Crews
+## station, project and state, the stations (occupant and current tool only) and, at the
+## end, the four Enterprise policies (#203), locked before Enterprise. Tool install is
+## the computer dialog. It lives inside Crews
 ## (OQ-14) and does not know its host: the host gives it the phone's get_team() state
 ## with [method set_team] and forwards its intents. Nothing is decided here: no hires,
 ## no assignments, no payments.
@@ -11,6 +12,8 @@ signal hire_requested(candidate_id: StringName)
 signal assign_requested(employee_id: StringName, project_id: StringName)
 ## Only after the player confirmed it.
 signal fire_requested(employee_id: StringName)
+## Kept so the phone wiring still connects. The view does not emit it: tool install
+## lives on the computer dialog.
 signal tool_change_requested(station_id: StringName, tool_level: int)
 ## "Fijar" on a policy with the value prepared in its stepper (#203).
 signal policy_value_requested(policy_id: StringName, value: int)
@@ -81,7 +84,7 @@ func set_team(state: Dictionary) -> void:
 		card.queue_free()
 	_titles[&"candidate"].text = "Candidatos de hoy (%d)" % candidates.size()
 	_titles[&"employee"].text = "Equipo (%d)" % employees.size()
-	_titles[&"station"].text = "Estaciones y herramientas (%d)" % stations.size()
+	_titles[&"station"].text = "Estaciones (%d)" % stations.size()
 	_titles[&"policy"].text = "Políticas · solo Enterprise"
 	_policies_lock.visible = locked
 	_empties[&"policy"].text = "Bloqueadas hasta Enterprise." if locked else "Las ofertas que cumplan las políticas activas se aceptan solas. Siempre puedes rechazar una a mano."
@@ -150,9 +153,7 @@ func _update(kind: StringName, entries: Array, context: Dictionary, alive: Dicti
 			if kind == &"policy":
 				card.value_chosen.connect(func(id: StringName, value: int) -> void: policy_value_requested.emit(id, value))
 				card.toggle_chosen.connect(func(id: StringName, on: bool) -> void: policy_toggle_requested.emit(id, on))
-			elif kind == &"station":
-				card.tool_chosen.connect(func(id: StringName, level: int) -> void: tool_change_requested.emit(id, level))
-			else:
+			elif kind != &"station":
 				card.hire_pressed.connect(func(id: StringName) -> void: hire_requested.emit(id))
 				card.project_chosen.connect(func(id: StringName, project: StringName) -> void: assign_requested.emit(id, project))
 				card.fire_confirmed.connect(func(id: StringName) -> void: fire_requested.emit(id))
