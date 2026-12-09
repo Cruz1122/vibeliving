@@ -38,7 +38,7 @@ func _run() -> void:
 		intro.cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	_check(flow._view == flow.View.WORLD, "the world view is active after the intro")
-	_check_restored(flow, hidden, false, "new character")
+	_check_restored(flow, hidden, true, "new character")
 
 	var wardrobe: Node3D = flow._world.mount_furniture(&"armario",
 		(flow._world.get_node("House") as Node3D).global_transform * Transform3D(Basis.IDENTITY, Vector3(2.4, 0.115, 1.9)))
