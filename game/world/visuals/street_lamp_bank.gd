@@ -11,6 +11,13 @@ const BULB_PREFIX := "Difusor de luminaria"
 const POLE_PREFIX := "Poste de alumbrado"
 const POOL_SHADER: Shader = preload("res://game/world/visuals/street_lamp_pool.gdshader")
 
+## The switch starts at 18:00. The one-minute fade keeps the cut from popping on
+## screen; full brightness lands at 18:01.
+const LAMP_ON_HOUR := 18.0
+const LAMP_FADE_HOURS := 1.0 / 60.0
+const DAWN_START_HOUR := 4.0
+const DAWN_END_HOUR := 6.0
+
 const LAMP_COLOR := Color(1.0, 0.74, 0.40)
 const BULB_OFF := Color(0.22, 0.21, 0.20)
 const BULB_ON := Color(1.0, 0.90, 0.62)
@@ -64,6 +71,7 @@ var _spots: Array[SpotLight3D] = []
 var _pool_material: ShaderMaterial
 var _center_pool_material: ShaderMaterial
 var _bulb_material: StandardMaterial3D
+var _cycle: DayNightCycle
 
 
 func build(roundabout: Node3D) -> void:
@@ -96,10 +104,21 @@ func build(roundabout: Node3D) -> void:
 
 
 func _process(_delta: float) -> void:
-	var cycle := get_node_or_null(^"../VisualProfile/DayNightCycle") as DayNightCycle
-	if cycle == null:
+	if not is_instance_valid(_cycle):
+		_cycle = _find_cycle()
+	if _cycle == null:
 		return
-	_apply_weight(_night_weight(cycle.get_time_of_day()))
+	_apply_weight(_night_weight(_cycle.get_time_of_day()))
+
+
+## The profile can be a child of the map (standalone scene) or a sibling of the
+## map (main.tscn mounts it once for the whole app); the group finds both.
+func _find_cycle() -> DayNightCycle:
+	var direct := get_node_or_null(^"../VisualProfile/DayNightCycle") as DayNightCycle
+	if direct != null:
+		return direct
+	var profile := get_tree().get_first_node_in_group(&"vibeliving_visual_profile")
+	return profile.get_node_or_null(^"DayNightCycle") as DayNightCycle if profile != null else null
 
 
 func apply_hour(hour: float) -> void:
@@ -370,10 +389,10 @@ func _apply_weight(night: float) -> void:
 
 func _night_weight(hour: float) -> float:
 	var wrapped := fposmod(hour, 24.0)
-	if wrapped >= 20.0 or wrapped <= 4.0:
+	if wrapped >= LAMP_ON_HOUR + LAMP_FADE_HOURS or wrapped <= DAWN_START_HOUR:
 		return 1.0
-	if wrapped < 6.0:
-		return 1.0 - smoothstep(4.0, 6.0, wrapped)
-	if wrapped > 18.0:
-		return smoothstep(18.0, 20.0, wrapped)
+	if wrapped < DAWN_END_HOUR:
+		return 1.0 - smoothstep(DAWN_START_HOUR, DAWN_END_HOUR, wrapped)
+	if wrapped > LAMP_ON_HOUR:
+		return smoothstep(LAMP_ON_HOUR, LAMP_ON_HOUR + LAMP_FADE_HOURS, wrapped)
 	return 0.0

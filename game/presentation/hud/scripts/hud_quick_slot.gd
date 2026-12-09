@@ -435,7 +435,10 @@ func _refresh() -> void:
 	_preview.modulate.a = alpha
 	custom_minimum_size = SIZE
 	_shape.selected = _selected
-	_shape.tint = ItemTint.resolve(_tint_override, _model, icon_kind)
+	var tint: Color = ItemTint.resolve(_tint_override, _model, icon_kind)
+	if _tint_override.a <= 0.0 and icon_kind != HudIcon.Kind.EMPTY:
+		tint = ItemTint.soften(tint)
+	_shape.tint = tint
 	(_count_label.get_theme_stylebox(&"normal") as StyleBoxFlat).border_color = _shape.get_border_color()
 	_layout()
 
