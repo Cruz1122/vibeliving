@@ -28,7 +28,13 @@ func _test_start_screen() -> void:
 	var start: Button = title.get_node("%StartButton")
 	var logo: Control = title.get_node("%Logo")
 	_check(start.is_visible_in_tree() and not title.get_node("%Entries").visible, "the start button is shown before the save entries")
-	_check(title.get_node("Center/Stack/Icons").is_visible_in_tree(), "the four tool tiles are visible")
+	var icons: Control = title.get_node("Center/Stack/Icons")
+	var robot: Control = icons.get_node("RobotIcon")
+	var sparkle: Control = icons.get_node("SparkleIcon")
+	var code: Control = icons.get_node("CodeIcon")
+	_check(icons.is_visible_in_tree(), "the four tool tiles are visible")
+	_check(robot.position.y > sparkle.position.y + 30.0 and code.position.y > sparkle.position.y + 30.0, "the tool tiles sit on an upward arch")
+	_check(robot.rotation < -0.25 and code.rotation > 0.25, "the outer tiles tilt along the arch")
 	_check(logo.show_sparks and logo.outline_size > 0 and logo.depth > 0.0, "the wordmark has sparks, outline and depth")
 	var normal := start.get_theme_stylebox(&"normal") as StyleBoxFlat
 	_check(normal != null and normal.bg_color.g > normal.bg_color.r and normal.bg_color.g > normal.bg_color.b and normal.bg_color.a < 1.0 and normal.corner_detail > 1,

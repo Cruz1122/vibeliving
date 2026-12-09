@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_menu.gd" id="2_title"]
@@ -12,6 +12,7 @@
 [ext_resource type="StyleBox" path="res://game/presentation/menus/assets/styles/menu_panel.tres" id="10_panel"]
 [ext_resource type="PackedScene" path="res://game/presentation/menus/confirm_panel.tscn" id="11_confirm"]
 [ext_resource type="PackedScene" path="res://game/presentation/menus/options_menu.tscn" id="12_options"]
+[ext_resource type="Script" path="res://game/presentation/menus/scripts/title_icons.gd" id="13_icons"]
 
 [sub_resource type="ShaderMaterial" id="vignette"]
 shader = ExtResource("6_vignette")
@@ -82,11 +83,10 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 0
 
-[node name="Icons" type="HBoxContainer" parent="Center/Stack"]
+[node name="Icons" type="Container" parent="Center/Stack"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 26
-alignment = 1
+script = ExtResource("13_icons")
 
 [node name="RobotIcon" type="Control" parent="Center/Stack/Icons"]
 custom_minimum_size = Vector2(160, 160)
