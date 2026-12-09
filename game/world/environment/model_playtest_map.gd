@@ -665,6 +665,15 @@ func _home() -> void:
 
 const STARTER_SOFA_POSITION := Vector3(-0.30, 0.115, 1.08)
 const LEGACY_STARTER_SOFA_POSITION := Vector3(-0.18, 0.115, 1.50)
+## Second starter chair on the side wall the desk uses (inner face x 3.025),
+## midway along the open stretch from the desk to the door wall. The backrest
+## reaches 0.304 m behind the origin and faces into the room.
+const STARTER_WALL_CHAIR_POSITION := Vector3(2.701, 0.115, 0.95)
+const STARTER_WALL_CHAIR_YAW := -PI * 0.5
+const LEGACY_SECOND_CHAIR_POSITION := Vector3(1.62, 0.115, -0.37)
+const LEGACY_SECOND_CHAIR_YAW := PI * 0.5
+const LEGACY_DOOR_WALL_CHAIR_POSITION := Vector3(-0.18, 0.115, 2.376)
+const LEGACY_DOOR_WALL_CHAIR_YAW := PI
 
 
 func starting_furniture() -> Array[Dictionary]:
@@ -676,6 +685,7 @@ func starting_furniture() -> Array[Dictionary]:
 		[&"escritorio", Vector3(2.55, FLOOR, -1.42), -PI * 0.5],
 		[&"computer_basic_laptop", Vector3(2.41, DESK_TOP, -1.70), -PI * 0.5],
 		[&"silla", Vector3(1.62, FLOOR, -1.42), PI * 0.5],
+		[&"silla", STARTER_WALL_CHAIR_POSITION, STARTER_WALL_CHAIR_YAW],
 		[&"cama_individual", Vector3(-2.36, FLOOR, -1.51), 0.0],
 	]:
 		layout.append({"product": entry[0], "wall": entry.size() == 4,
@@ -706,11 +716,19 @@ func encloses_furniture(pose: Transform3D, bounds: AABB) -> bool:
 
 
 func resolve_saved_furniture_pose(product: StringName, pose: Transform3D) -> Transform3D:
+	var house := $House as Node3D
 	if product == &"sofa_tres_puestos":
-		var house := $House as Node3D
-		var old_pose := house.global_transform * Transform3D(Basis(Vector3.UP, PI), LEGACY_STARTER_SOFA_POSITION)
-		if pose.is_equal_approx(old_pose):
+		var old_sofa := house.global_transform * Transform3D(Basis(Vector3.UP, PI), LEGACY_STARTER_SOFA_POSITION)
+		if pose.is_equal_approx(old_sofa):
 			pose.origin = house.to_global(STARTER_SOFA_POSITION)
+	elif product == &"silla":
+		var beside_desk := house.global_transform * Transform3D(
+			Basis(Vector3.UP, LEGACY_SECOND_CHAIR_YAW), LEGACY_SECOND_CHAIR_POSITION)
+		var on_door_wall := house.global_transform * Transform3D(
+			Basis(Vector3.UP, LEGACY_DOOR_WALL_CHAIR_YAW), LEGACY_DOOR_WALL_CHAIR_POSITION)
+		if pose.is_equal_approx(beside_desk) or pose.is_equal_approx(on_door_wall):
+			pose = house.global_transform * Transform3D(
+				Basis(Vector3.UP, STARTER_WALL_CHAIR_YAW), STARTER_WALL_CHAIR_POSITION)
 	return pose
 
 
