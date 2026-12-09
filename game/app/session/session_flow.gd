@@ -175,6 +175,8 @@ var _npc_talk: NpcTalkPanel
 var _npc_attention: Node
 var _npc_visits: Dictionary = {}
 var _npc_mouse_mode := Input.MOUSE_MODE_VISIBLE
+## The clock scale to restore after a conversation (0.0 while the panel is open).
+var _npc_time_scale := 1.0
 var _purchase_notice: Label
 var _purchase_notice_tween: Tween
 var _player: FpsController
@@ -542,7 +544,8 @@ func _process(delta: float) -> void:
 		var phone_tier := _active_phone_tier()
 		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
-	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING]:
+	var talking := is_instance_valid(_npc_talk) and _npc_talk.visible
+	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING] and not talking:
 		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
 
@@ -2000,6 +2003,8 @@ func _open_npc_talk(target: Node) -> void:
 		return
 	var visit := int(_npc_visits.get(character_id, 0))
 	_npc_visits[character_id] = visit + 1
+	_npc_time_scale = session.clock.time_scale
+	session.clock.time_scale = 0.0
 	_npc_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if is_instance_valid(_player):
@@ -2044,6 +2049,7 @@ func _find_attention(target: Node) -> Node:
 
 func _on_npc_talk_dismissed() -> void:
 	_release_npc()
+	session.clock.time_scale = _npc_time_scale
 	var in_world := _view == View.WORLD
 	if is_instance_valid(_player):
 		_player.set_input_enabled(in_world)
