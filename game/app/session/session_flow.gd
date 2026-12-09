@@ -2590,7 +2590,7 @@ func _current_vaper_tier() -> int:
 
 const WHEEL_HOLD_SECONDS := 0.3
 const WHEEL_SLOTS: Array[StringName] = [&"phone", &"vaper"]
-const QUICK_ACTIONS: Array[StringName] = [&"quick_1", &"quick_2", &"quick_3", &"quick_4", &"quick_5"]
+const QUICK_ACTIONS: Array[StringName] = [&"quick_1", &"quick_2", &"quick_3", &"quick_4"]
 var _hold_slot: StringName = &""
 var _hold_action: StringName = &""
 var _hold_time := 0.0

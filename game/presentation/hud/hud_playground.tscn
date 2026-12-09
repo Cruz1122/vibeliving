@@ -168,7 +168,7 @@ text = "Dormir"
 [node name="CountsLabel" type="Label" parent="StatusControls/List"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Unidades (rueda o 1-5 = elegir)"
+text = "Unidades (rueda o 1-4 = elegir)"
 
 [node name="Counts" type="HFlowContainer" parent="StatusControls/List"]
 layout_mode = 2

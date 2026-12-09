@@ -21,7 +21,7 @@ const ITEMS: Array = [
 	[&"speedmin", "Speedmin", "Lata energética. Aguanta el sueño un rato más.", 4, false, "products/speedmin.glb", HudIcon.Kind.SPEEDMIN],
 ]
 
-var hotbar: Array[StringName] = [&"phone", &"vaper_1", &"papas", &"speedmin", NONE]
+var hotbar: Array[StringName] = [&"phone", &"vaper_1", &"papas", &"speedmin"]
 var placed: Dictionary = {}
 
 @onready var _inventory: Control = $Inventory

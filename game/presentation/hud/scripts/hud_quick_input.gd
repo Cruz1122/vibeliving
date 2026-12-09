@@ -1,5 +1,5 @@
 extends Node
-## Reads the quick access actions: 1-5 select a slot, quick_prev/quick_next (L1/R1)
+## Reads the quick access actions: 1-4 select a slot, quick_prev/quick_next (L1/R1)
 ## step, and quick_wheel_up/down scroll. CTL-005, OQ-45.
 
 ## Slot index (0 = first) asked for with a number key.
@@ -7,8 +7,8 @@ signal index_requested(index: int)
 ## -1 = previous slot, 1 = next slot (wheel or L1/R1).
 signal step_requested(step: int)
 
-const QUICK_ACTIONS: Array[StringName] = [&"quick_1", &"quick_2", &"quick_3", &"quick_4", &"quick_5"]
-const SLOT_KEYS: int = 5
+const QUICK_ACTIONS: Array[StringName] = [&"quick_1", &"quick_2", &"quick_3", &"quick_4"]
+const SLOT_KEYS: int = 4
 
 ## The wheel goes from the last slot to the first. # PROVISIONAL (R5: wheel wrap)
 @export var wheel_wraps: bool = true

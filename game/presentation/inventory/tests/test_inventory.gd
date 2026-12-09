@@ -158,7 +158,7 @@ func _test_hotbar_requests() -> void:
 	inv.select_item(&"papas")
 	_check(inv.get_hotbar_slot(2).get_shape_kind() == K.CIRCLE and inv.get_hotbar_slot(0).get_shape_kind() == K.HEXAGON, "the figures follow the marked slot")
 	inv.select_item(&"phone")
-	_check(inv.get_hotbar() == [&"phone", &"", &"papas", &"", &""], "missing hotbar entries are empty")
+	_check(inv.get_hotbar() == [&"phone", &"", &"papas", &""], "missing hotbar entries are empty")
 	_check(inv.get_hotbar_slot(0).get_name_text() == "Celular" and inv.get_hotbar_slot(1).get_name_text() == "Vacío", "hotbar shows names, Vacío when empty")
 	_check(inv.get_hotbar_slot(0).get_preview().has_model(), "the hotbar shows the item model")
 	_check(inv.get_hotbar_slot(0).is_marked() and not inv.get_hotbar_slot(2).is_marked(), "the hotbar slot with the selected item is marked")
