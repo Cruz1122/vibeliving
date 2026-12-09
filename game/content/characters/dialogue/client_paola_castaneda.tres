@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="NpcDialogueBankData" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_dialogue_bank_data.gd" id="1_bank"]
 [ext_resource type="Script" path="res://game/core/schemas/characters/npc_player_option_data.gd" id="2_option"]
@@ -18,10 +18,15 @@ script = ExtResource("2_option")
 text = "Lo dejamos así por ahora."
 npc_reply = "Está bien. El equipo puede esperar. Un poquito. Esta semana, si se puede."
 
+[sub_resource type="Resource" id="opt_3"]
+script = ExtResource("2_option")
+text = "Me voy a la sesión de bienestar."
+npc_reply = "Ay, sí. Respira. Y si puedes, respira por el tablero."
+
 [resource]
 script = ExtResource("1_bank")
 character_id = &"client_paola_castaneda"
 display_name = "Paola Castañeda"
-npc_lines = PackedStringArray("Hola. Quedó muy bien. Le haría un ajuste pequeño, para que se sienta mejor.", "Nada del otro mundo: que respire más. Y que quepan las otras tres áreas.", "Es para que el equipo se sienta acompañado. Solo hay que ampliarlo un poco.")
-player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2")])
+npc_lines = PackedStringArray("Hola. Quedó muy bien. Le haría un ajuste pequeño, para que se sienta mejor.", "Nada del otro mundo: que respire más. Y que quepan las otras tres áreas.", "Es para que el equipo se sienta acompañado. Solo hay que ampliarlo un poco.", "El tablero está bien, pero está un poquito ansioso. Bajémosle el ritmo a los números.", "No es más trabajo, es más espacio. Y tres secciones nuevas.", "A veces siento que el tablero respira mejor que yo.")
+player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3")])
 is_provisional = true

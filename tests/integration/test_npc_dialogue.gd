@@ -27,19 +27,31 @@ func _run() -> void:
 	for recipe in CATALOG.employee_recipes:
 		expected.append(recipe.archetype_id)
 	var seen: Dictionary = {}
+	var spoken: Dictionary = {}
 	for bank in DIALOGUE.banks:
 		var id := bank.character_id
 		_assert(not seen.has(id), "%s has one dialogue bank" % id)
 		seen[id] = bank
 		_assert(bank.display_name.strip_edges() != "", "%s has a display name" % id)
-		_assert(bank.npc_lines.size() >= 3, "%s has an opening bank" % id)
-		_assert(bank.player_options.size() >= 3, "%s has player answers" % id)
+		_assert(bank.npc_lines.size() == 6, "%s has six opening lines" % id)
+		_assert(bank.player_options.size() >= 4, "%s has at least four player answers" % id)
 		for line in bank.npc_lines:
 			_assert(line.strip_edges() != "", "%s opening is not empty" % id)
+			_assert(line.length() <= 115, "%s opening fits the dialogue box" % id)
+			_assert(not line.contains("Chateo"), "%s uses Mensajes, not Chateo" % id)
+			_assert(not line.contains("Salude"), "%s keeps Rosaura in tuteo" % id)
+			_assert(not spoken.has(line), "%s opening is not duplicated in %s" % [id, spoken.get(line, "")])
+			spoken[line] = id
 			_reject_forbidden(id, line)
 		for option in bank.player_options:
 			_assert(option.text.strip_edges() != "", "%s choice has player text" % id)
+			_assert(option.text.length() <= 55, "%s choice fits the option row" % id)
 			_assert(option.npc_reply.strip_edges() != "", "%s choice has an NPC reply" % id)
+			_assert(option.npc_reply.length() <= 120, "%s reply fits the dialogue box" % id)
+			_assert(not option.npc_reply.contains("Chateo"), "%s uses Mensajes, not Chateo" % id)
+			_assert(not option.npc_reply.contains("Salude"), "%s keeps Rosaura in tuteo" % id)
+			_assert(not spoken.has(option.npc_reply), "%s reply is not duplicated in %s" % [id, spoken.get(option.npc_reply, "")])
+			spoken[option.npc_reply] = id
 			_reject_forbidden(id, option.text)
 			_reject_forbidden(id, option.npc_reply)
 	for id in expected:
@@ -127,6 +139,7 @@ func _run() -> void:
 	_assert(line_box.get_rect().end.y <= panel.size.y, "the line stays inside the window")
 	panel.dismiss()
 	_assert(not panel.visible, "closing the talk hides the panel")
+	await _exercise_banks(panel)
 	if _failures.is_empty():
 		print("OK: every named NPC has a line bank and player answers.")
 		quit(0)
@@ -134,6 +147,34 @@ func _run() -> void:
 	for failure in _failures:
 		printerr("FAIL: ", failure)
 	quit(1)
+
+
+## Opens every bank in the real panel, visits every opening and exercises every
+## reply. The panel must keep the text and every option inside the viewport.
+func _exercise_banks(panel: NpcTalkPanel) -> void:
+	for bank in DIALOGUE.banks:
+		var id := bank.character_id
+		for visit in bank.npc_lines.size():
+			panel.open_bank(bank, visit)
+			await process_frame
+			var line := panel.find_child("Line", true, false) as Label
+			var line_box := line.get_parent() as Control
+			var options := panel.find_child("Options", true, false) as VBoxContainer
+			_assert(line != null and line.text == bank.npc_lines[visit], "%s visit %d shows its opening" % [id, visit])
+			_assert(line_box.get_rect().end.y <= panel.size.y, "%s visit %d keeps the line inside" % [id, visit])
+			_assert(line_box.get_rect().end.y <= options.get_rect().position.y + 1.0, "%s visit %d does not overlap the choices" % [id, visit])
+			var buttons := panel.find_children("*", "Button", true, false)
+			_assert(buttons.size() == bank.player_options.size(), "%s visit %d lists every choice" % [id, visit])
+			for button in buttons:
+				_assert(panel.get_global_rect().encloses((button as Control).get_global_rect()), "%s visit %d keeps every choice inside" % [id, visit])
+		for index in bank.player_options.size():
+			panel.open_bank(bank, 0)
+			await process_frame
+			panel._choose(index)
+			await process_frame
+			var line := panel.find_child("Line", true, false) as Label
+			_assert(line.text == bank.player_options[index].npc_reply, "%s choice %d shows its reply" % [id, index])
+		panel.dismiss()
 
 
 func _reject_forbidden(id: StringName, line: String) -> void:
