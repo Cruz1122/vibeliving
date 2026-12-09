@@ -28,6 +28,7 @@ var look: Dictionary = {}
 var _visitor: CharacterBody3D
 var _present_day: int = 0
 var _paced := false
+var _departing := false
 
 
 static func place_for_stage(stage: StringName) -> StringName:
@@ -90,11 +91,11 @@ func on_day(current_day: int) -> void:
 func tick(world: Node, current_day: int, hour_float: float, _time_scale: float) -> String:
 	if not is_scheduled() or current_day != day or world == null:
 		return ""
+	if _departing:
+		return ""
 	if _present_day == current_day:
 		if hour_float >= float(LEAVE_HOUR) and _paced and is_instance_valid(_visitor):
-			dismiss()
-			_clear()
-			return "left"
+			return "leave"
 		return ""
 	if hour_float < float(GameClock.WAKE_HOUR) or hour_float >= float(LEAVE_HOUR):
 		return ""
@@ -162,11 +163,46 @@ func _walk_hours(length: float) -> float:
 
 
 func dismiss() -> void:
+	_departing = false
 	if is_instance_valid(_visitor):
 		_visitor.queue_free()
 	_visitor = null
 	_present_day = 0
 	_paced = false
+
+
+## Walks the client out of the building and along the sidewalk, then frees them.
+func begin_exit(points: PackedVector3Array) -> bool:
+	if _departing or not is_instance_valid(_visitor):
+		return false
+	_departing = true
+	_paced = false
+	var gone := Signal(_visitor, &"departed")
+	if not gone.is_connected(_on_visitor_departed):
+		gone.connect(_on_visitor_departed)
+	_visitor.call(&"leave", points)
+	return true
+
+
+func _on_visitor_departed() -> void:
+	_visitor = null
+	_departing = false
+	_clear()
+
+
+## Waypoints from the door outward. The caller prepends wherever the client is now.
+func exit_goals(world: Node, from: Vector3) -> PackedVector3Array:
+	if world == null:
+		return PackedVector3Array()
+	if not _freelancer(world):
+		var building := _building(world)
+		if building == null:
+			return PackedVector3Array([from + Vector3(8.0, 0.0, 0.0)])
+		return _playtest_exit(from, building)
+	var door := _entrance(world)
+	if not door.is_finite():
+		return PackedVector3Array([from + Vector3(8.0, 0.0, 0.0)])
+	return _street_exit(from, door)
 
 
 func _entrance(world: Node) -> Vector3:
@@ -235,7 +271,9 @@ func _playtest_path(building: Node3D) -> PackedVector3Array:
 	var doorway := Vector3(passage.x, SIDEWALK_Y_PLAYTEST, passage.z)
 	var outside := doorway + outward * 1.7
 	outside.y = SIDEWALK_Y_PLAYTEST
-	var inside := doorway - outward * 1.5
+	# Just past the frame. The meeting table sits further in; ending on it
+	# plants her feet on the tabletop.
+	var inside := doorway - outward * 0.75
 	inside.y = SIDEWALK_Y_PLAYTEST
 	var at := building.global_position
 	var sidewalk_z := SIDEWALK_LINE if at.z >= 0.0 else -SIDEWALK_LINE
@@ -270,6 +308,58 @@ func _passage_point(door: Node3D) -> Vector3:
 			continue
 		return shape.global_position
 	return Vector3(INF, INF, INF)
+
+
+## Out through the front door, then a short walk along the sidewalk.
+func _playtest_exit(from: Vector3, building: Node3D) -> PackedVector3Array:
+	var passage := _passage_point(_entrance_door(building))
+	var outward := building.global_basis.z
+	outward.y = 0.0
+	if outward.length_squared() < 0.0001:
+		outward = Vector3.FORWARD
+	outward = outward.normalized()
+	var y := SIDEWALK_Y_PLAYTEST
+	var at := building.global_position
+	var sidewalk_z := SIDEWALK_LINE if at.z >= 0.0 else -SIDEWALK_LINE
+	var clear_x := SIDEWALK_STOP_X if at.x >= 0.0 else -SIDEWALK_STOP_X
+	var spawn_x := SIDEWALK_SPAWN_X if at.x >= 0.0 else -SIDEWALK_SPAWN_X
+	var points := PackedVector3Array()
+	if passage.is_finite():
+		var doorway := Vector3(passage.x, y, passage.z)
+		var outside := doorway + outward * 1.7
+		outside.y = y
+		var inside := doorway - outward * 0.75
+		inside.y = y
+		var lot := Vector3(clear_x, y, sidewalk_z + signf(at.z) * 4.0)
+		var from_door := from - doorway
+		from_door.y = 0.0
+		if from_door.dot(outward) < 0.4:
+			points.append(inside)
+			points.append(outside)
+			points.append(Vector3(doorway.x, y, lot.z))
+			points.append(lot)
+			points.append(Vector3(clear_x, y, sidewalk_z))
+		elif absf(from.z - sidewalk_z) > 1.2:
+			points.append(Vector3(from.x, y, sidewalk_z))
+	elif absf(from.z - sidewalk_z) > 1.2:
+		points.append(Vector3(from.x, y, sidewalk_z))
+	var stroll_x := move_toward(clear_x, spawn_x, 8.0)
+	if absf(from.x - stroll_x) < 1.5 and absf(from.z - sidewalk_z) < 1.2:
+		stroll_x = from.x - signf(spawn_x) * 6.0
+	points.append(Vector3(stroll_x, y, sidewalk_z))
+	return points
+
+
+func _street_exit(from: Vector3, door: Vector3) -> PackedVector3Array:
+	var lane_z := 5.6 if door.z >= 0.0 else -5.6
+	var away := 1.0 if door.x >= 0.0 else -1.0
+	var stroll_x := door.x + away * 10.0
+	if absf(from.x - stroll_x) < 1.5:
+		stroll_x = from.x - away * 8.0
+	return PackedVector3Array([
+		Vector3(door.x, SIDEWALK_Y, lane_z),
+		Vector3(stroll_x, SIDEWALK_Y, lane_z),
+	])
 
 
 ## The andén in front of the building, clear of the lamp post that stands at x = ±21.

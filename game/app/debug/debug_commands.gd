@@ -127,6 +127,12 @@ func _register_commands() -> void:
 		_cmd_visit, PackedStringArray(["cliente"]), "tiempo",
 		_complete_visit,
 	)
+	reg.register(
+		"furnish", "furnish [startup|enterprise|all]",
+		"Coloca una mesa de reuniones y dos sillas en la oficina. Sin argumento, en Startup y Enterprise. No toca la casa.",
+		_cmd_furnish, PackedStringArray(["muebles"]), "tiempo",
+		_complete_furnish,
+	)
 
 	# --- Empresa ---
 	reg.register(
@@ -496,6 +502,31 @@ func _cmd_visit(args: PackedStringArray) -> Dictionary:
 		else:
 			return DebugCommandRegistry.err("Uso: visit [now] [casa|startup|enterprise]")
 	var result: Dictionary = _flow.prepare_client_visit(immediate, place)
+	if bool(result["ok"]):
+		return DebugCommandRegistry.ok(String(result["output"]))
+	return DebugCommandRegistry.err(String(result["output"]))
+
+
+func _complete_furnish(_args: PackedStringArray) -> PackedStringArray:
+	return PackedStringArray(["startup", "enterprise", "all", "todos"])
+
+
+func _cmd_furnish(args: PackedStringArray) -> Dictionary:
+	var places: Array[StringName] = []
+	if args.is_empty() or args[0].to_lower() == "all" or args[0].to_lower() == "todos":
+		places = [&"startup", &"enterprise"]
+	else:
+		for token: String in args:
+			var word := token.to_lower()
+			if word == "casa" or word == "home":
+				return DebugCommandRegistry.err("La casa no recibe la mesa de reuniones. Usa startup o enterprise.")
+			elif word == "startup":
+				places.append(&"startup")
+			elif word == "enterprise":
+				places.append(&"enterprise")
+			else:
+				return DebugCommandRegistry.err("Uso: furnish [startup|enterprise|all]")
+	var result: Dictionary = _flow.furnish_meetings(places)
 	if bool(result["ok"]):
 		return DebugCommandRegistry.ok(String(result["output"]))
 	return DebugCommandRegistry.err(String(result["output"]))

@@ -175,6 +175,8 @@ var _sawing: Control
 var _prompt: PromptLabel
 var _npc_talk: NpcTalkPanel
 var _client_visits := ClientVisits.new()
+var _failed_seat_approaches: Array[Vector3] = []
+var _client_meeting_open := false
 var _npc_attention: Node
 var _npc_visits: Dictionary = {}
 var _npc_mouse_mode := Input.MOUSE_MODE_VISIBLE
@@ -526,8 +528,14 @@ func _process(delta: float) -> void:
 					% [_furniture_left_glyph, _furniture_right_glyph]
 	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing():
-		_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
+		if _player_can_start_saw():
+			_prompt.text = "%s · Levantarse    |    %s · Empezar a aserrar" % [
+				action_glyph(&"interact"), action_glyph(&"use_item"),
+			]
+		else:
+			_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
 		_prompt.show()
+	_sync_visit_prompt()
 	var running := _view == View.WORLD and is_instance_valid(_player) \
 		and _player.is_running() and not is_instance_valid(_placing_station)
 	if is_instance_valid(_viewmodel):
@@ -583,6 +591,12 @@ func _input(event: InputEvent) -> void:
 			_cancel_office_hold()
 			get_viewport().set_input_as_handled()
 			return
+	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
+			and not _player.is_lying() and not _is_furnishing() \
+			and event.is_action_pressed(&"use_item") and not event.is_echo() and _player_can_start_saw():
+		_start_seated_sawing()
+		get_viewport().set_input_as_handled()
+		return
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing() \
 			and event.is_action_pressed(&"interact") and not event.is_echo():
@@ -1040,7 +1054,10 @@ func _end_meeting() -> void:
 	_meeting_contract = &""
 	_active_meeting_mode = &""
 	_active_scope_request_id = &""
-	_client_visits.dismiss()
+	var release_client := _client_meeting_open
+	_client_meeting_open = false
+	if release_client:
+		_send_client_away()
 	_set_view(View.WORLD)
 
 
@@ -1967,8 +1984,11 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 				var swivel: Node3D = null
 				if seat.has_meta(&"seat_swivel"):
 					swivel = seat.get_meta(&"seat_swivel") as Node3D
-				_player.sit_at(seat.get_meta(&"seat_pose", Transform3D.IDENTITY),
-					float(seat.get_meta(&"seat_eye", 1.15)), swivel, seat.get_parent() as Node3D)
+				var pose: Transform3D = seat.get_meta(&"seat_pose", Transform3D.IDENTITY)
+				if _client_on_seat(pose):
+					_flash_prompt("Silla ocupada")
+					return
+				_player.sit_at(pose, float(seat.get_meta(&"seat_eye", 1.15)), swivel, seat.get_parent() as Node3D)
 		&"computer":
 			_open_computer(int(target.get_meta(&"furniture_unit", 0)) if target != null else 0)
 		&"shop_d2":
@@ -2043,7 +2063,8 @@ func _advance_client_visit() -> void:
 	if change == "walking":
 		_listen_for_client()
 		_flash_prompt("%s va camino a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
-	elif change == "left":
+	elif change == "leave":
+		_send_client_away()
 		_flash_prompt("%s se fue. La reunión venció a las 13:00." % _client_visits.display_name)
 
 
@@ -2054,11 +2075,21 @@ func _listen_for_client() -> void:
 	var arrived := Signal(visitor, &"reached_door")
 	if not arrived.is_connected(_on_client_reached_door):
 		arrived.connect(_on_client_reached_door)
+	var seated := Signal(visitor, &"sat_down")
+	if not seated.is_connected(_on_client_sat):
+		seated.connect(_on_client_sat)
+	var blocked := Signal(visitor, &"route_blocked")
+	if not blocked.is_connected(_on_client_route_blocked):
+		blocked.connect(_on_client_route_blocked)
 	visitor.call(&"announce_if_arrived")
 
 
 func _on_client_reached_door() -> void:
+	_failed_seat_approaches.clear()
+	_raise_meeting_tables(_client_visits.place)
 	var setup: Dictionary = _visit_setup()
+	if bool(setup["ready"]) and _send_client_to_seat():
+		return
 	if bool(setup["ready"]):
 		_flash_prompt("%s llegó a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
 		return
@@ -2066,6 +2097,77 @@ func _on_client_reached_door() -> void:
 	_flash_prompt(line)
 	if is_instance_valid(_audio):
 		_audio.speak(_client_visits.display_name, line)
+
+
+func _on_client_sat() -> void:
+	_flash_prompt("%s se sentó en %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
+
+
+func _on_client_route_blocked() -> void:
+	var visitor := _world.get_node_or_null(^"ClientVisitor")
+	if visitor == null:
+		return
+	var failed: Vector3 = visitor.call(&"approach_point")
+	_failed_seat_approaches.append(failed)
+	if _send_client_to_seat():
+		return
+	visitor.call(&"abandon_seat")
+	_flash_prompt("%s llegó a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
+
+
+func _send_client_away() -> void:
+	if not is_instance_valid(_world):
+		return
+	var visitor := _world.get_node_or_null(^"ClientVisitor") as Node3D
+	if visitor == null or bool(visitor.call(&"is_leaving")):
+		return
+	var from := visitor.global_position
+	var goals := _client_visits.exit_goals(_world, from)
+	var approach: Vector3 = visitor.call(&"approach_point")
+	var points := PackedVector3Array()
+	if approach.is_finite() and from.distance_to(approach) > 0.35 and from.distance_to(approach) < 4.0:
+		points.append(approach)
+	points.append_array(goals)
+	var safe := MeetingFurniture.around_tables(
+		_world, _placed_furniture, _inventory, _client_visits.place, from, points
+	)
+	_client_visits.begin_exit(safe)
+
+
+func _send_client_to_seat() -> bool:
+	var visitor := _world.get_node_or_null(^"ClientVisitor")
+	if visitor == null or bool(visitor.call(&"is_seated")) or bool(visitor.call(&"gave_up_seat")):
+		return false
+	if bool(visitor.call(&"is_heading_to_seat")) and _failed_seat_approaches.is_empty():
+		return false
+	var body := visitor as Node3D
+	if body == null:
+		return false
+	var routes: Array[Dictionary] = MeetingFurniture.seat_routes(
+		_world, _placed_furniture, _inventory, _client_visits.place, body.global_position
+	)
+	for route: Dictionary in routes:
+		var approach: Vector3 = route["approach"]
+		if _approach_failed(approach):
+			continue
+		var packed: Variant = route["points"]
+		var pose: Variant = route["seat"]
+		if not packed is PackedVector3Array or not pose is Transform3D:
+			continue
+		var points: PackedVector3Array = packed
+		var seat: Transform3D = pose
+		visitor.call(&"continue_to_seat", points, seat)
+		return true
+	return false
+
+
+func _approach_failed(approach: Vector3) -> bool:
+	for failed: Vector3 in _failed_seat_approaches:
+		var flat := approach - failed
+		flat.y = 0.0
+		if flat.length() < 0.35:
+			return true
+	return false
 
 
 func _stand_near_client() -> void:
@@ -2085,6 +2187,167 @@ func _visit_setup() -> Dictionary:
 	)
 
 
+## Places one meeting table and a chair for the player and the client.
+## Only the offices. The house keeps the furniture the player already has.
+func furnish_meetings(places: Array[StringName]) -> Dictionary:
+	if not is_instance_valid(_world):
+		return {"ok": false, "output": "Entra al mundo primero (o ejecuta 'play')."}
+	if not _world.has_method(&"mount_furniture"):
+		return {"ok": false, "output": "Este mundo no puede colocar muebles."}
+	var lines: PackedStringArray = []
+	var ok := true
+	for place: StringName in places:
+		var result: Dictionary = _furnish_meeting(place)
+		lines.append(String(result["output"]))
+		ok = ok and bool(result["ok"])
+	return {"ok": ok, "output": "\n".join(lines)}
+
+
+func _furnish_meeting(place: StringName) -> Dictionary:
+	if place == &"home":
+		return {"ok": false, "output": "La casa no recibe la mesa de reuniones."}
+	var where := ClientVisits.place_label(place)
+	var building := _meeting_building(place)
+	if building == null:
+		return {"ok": false, "output": "No está el edificio de %s." % where}
+	_raise_meeting_tables(place)
+	var ready: Dictionary = MeetingFurniture.assess(_world, _placed_furniture, _inventory, place, 2, false)
+	if bool(ready["ready"]):
+		return {"ok": true, "output": "Ya hay mesa y sillas para la reunión en %s." % where}
+	var anchor := _meeting_anchor(building, place)
+	var yaw := building.global_rotation.y
+	var table := _place_meeting_piece(&"mesa_reuniones", Transform3D(Basis(Vector3.UP, yaw), anchor))
+	if table == null:
+		return {"ok": false, "output": "No se pudo colocar la mesa en %s." % where}
+	var bounds := AABB()
+	var measured: Variant = _world.call(&"_bounds", table)
+	if measured is AABB:
+		bounds = measured
+	# The model origin sits on the floor, so any mesh below it is sunk. Lift
+	# until the legs rest on the floor and the top is above a person's step.
+	if bounds.position.y < -0.01:
+		var lift := -bounds.position.y
+		table.global_position.y += lift
+		var unit := int(table.get_meta(&"meeting_unit", 0))
+		_inventory.move_placed(unit, table.global_transform)
+		bounds.position.y = 0.0
+	var mid_z := 0.0
+	var left_x := -0.9
+	var right_x := 0.9
+	if bounds.size.x > 0.05:
+		mid_z = (bounds.position.z + bounds.end.z) * 0.5
+		left_x = bounds.position.x - 0.42
+		right_x = bounds.end.x + 0.42
+	for side: float in [left_x, right_x]:
+		var at := table.global_transform * Vector3(side, 0.0, mid_z)
+		at.y = anchor.y
+		var toward := table.global_position - at
+		toward.y = 0.0
+		var chair_yaw := atan2(toward.x, toward.z)
+		if _place_meeting_piece(&"silla", Transform3D(Basis(Vector3.UP, chair_yaw), at)) == null:
+			return {"ok": false, "output": "No se pudo colocar una silla en %s." % where}
+	ready = MeetingFurniture.assess(_world, _placed_furniture, _inventory, place, 2, false)
+	if not bool(ready["ready"]):
+		return {"ok": false, "output": "La mesa quedó en %s, pero las sillas no cuentan para la reunión." % where}
+	return {"ok": true, "output": "Mesa y dos sillas colocadas en %s." % where}
+
+
+## Lifts a sunk meeting table so its legs rest on the floor. A low top is under
+## the 0.6 m step check, and the client then stands on the table.
+func _raise_meeting_tables(place: StringName) -> void:
+	if not _world.has_method(&"_bounds"):
+		return
+	for unit: int in _placed_furniture:
+		if _inventory.item_product(unit) != &"mesa_reuniones":
+			continue
+		var table := _placed_furniture[unit]
+		if not is_instance_valid(table):
+			continue
+		var here: Dictionary = {unit: table}
+		var report: Dictionary = MeetingFurniture.assess(_world, here, _inventory, place, 1, false)
+		if int(report.get("tables", 0)) < 1:
+			continue
+		var measured: Variant = _world.call(&"_bounds", table)
+		if not measured is AABB:
+			continue
+		var bounds := measured as AABB
+		if bounds.position.y >= -0.01:
+			continue
+		table.global_position.y += -bounds.position.y
+		_inventory.move_placed(unit, table.global_transform)
+
+
+func _meeting_building(place: StringName) -> Node3D:
+	var node_name := ""
+	if place == &"startup":
+		node_name = "StartupOffice"
+	elif place == &"enterprise":
+		node_name = "EnterpriseOffice"
+	else:
+		return null
+	return _world.get_node_or_null(NodePath(node_name)) as Node3D
+
+
+func _meeting_anchor(building: Node3D, place: StringName) -> Vector3:
+	var room := _meeting_room(building, place)
+	if room != null:
+		var volume := room.get_node_or_null(^"Volume") as CollisionShape3D
+		if volume != null:
+			var center := volume.global_position
+			var outward := building.global_basis.z
+			outward.y = 0.0
+			if outward.length_squared() > 0.0001:
+				outward = outward.normalized()
+				var depth := 0.9
+				if volume.shape is BoxShape3D:
+					depth = minf(1.05, maxf((volume.shape as BoxShape3D).size.z * 0.5 - 0.7, 0.35))
+				# Further from the door, so the entrance walk does not end inside the table.
+				center -= outward * depth
+			center.y = building.to_global(Vector3(0.0, 0.115, 0.0)).y
+			return center
+	if building.get_node_or_null(^"Floor") != null:
+		return building.to_global(Vector3(0.0, 0.05, -4.0))
+	return building.to_global(Vector3(1.85, 0.115, 1.25))
+
+
+func _meeting_room(building: Node3D, place: StringName) -> Node:
+	if place == &"home":
+		return null
+	var rooms := building.get_node_or_null(^"Rooms")
+	if rooms == null:
+		return null
+	var prefix := "startup_" if place == &"startup" else "enterprise_"
+	var fallback: Node = null
+	for room: Node in rooms.get_children():
+		var raw: Variant = room.get(&"room_id")
+		if raw == null:
+			continue
+		var id := String(raw)
+		if not id.begins_with(prefix):
+			continue
+		if id.contains("f0") and id.contains("front"):
+			return room
+		if fallback == null:
+			fallback = room
+	return fallback
+
+
+func _place_meeting_piece(product: StringName, pose: Transform3D) -> Node3D:
+	var units: Array[int] = _inventory.available_units(product)
+	if units.is_empty():
+		if _inventory.grant(product, 1) < 1:
+			return null
+		units = _inventory.available_units(product)
+	if units.is_empty():
+		return null
+	var unit := units[0]
+	_confirm_furniture(unit, pose)
+	var placed := _placed_furniture.get(unit) as Node3D
+	if placed != null:
+		placed.set_meta(&"meeting_unit", unit)
+	return placed
+
+
 func _visit_body(target: Node) -> Node:
 	var node := target
 	while node != null:
@@ -2098,6 +2361,9 @@ func _open_client_visit(target: Node) -> void:
 	if _view != View.WORLD or target == null:
 		return
 	var body := _visit_body(target)
+	if body != null and bool(body.call(&"is_leaving")):
+		_flash_prompt("Ya me voy.")
+		return
 	if body != null and not bool(body.call(&"has_reached")):
 		_flash_prompt("Todavía voy para allá.")
 		return
@@ -2113,9 +2379,77 @@ func _open_client_visit(target: Node) -> void:
 		if is_instance_valid(_audio):
 			_audio.speak(_client_visits.display_name, line)
 		return
+	if _player_can_start_saw():
+		_start_seated_sawing()
+		return
+	_flash_prompt("Siéntate para empezar.")
+
+
+func _player_can_start_saw() -> bool:
+	if not is_instance_valid(_player) or not _player.is_seated() or _player.is_lying():
+		return false
+	if not is_instance_valid(_world) or not _client_visits.is_scheduled():
+		return false
+	var visitor := _world.get_node_or_null(^"ClientVisitor")
+	if visitor == null or not bool(visitor.call(&"is_seated")):
+		return false
+	if not bool(_visit_setup()["ready"]):
+		return false
+	for unit: int in _placed_furniture:
+		var chair := _placed_furniture[unit]
+		if not is_instance_valid(chair) or not _player.is_sitting_on(chair):
+			continue
+		return MeetingFurniture.is_meeting_chair(
+			_world, _placed_furniture, _inventory, _client_visits.place, chair
+		)
+	return false
+
+
+func _client_on_seat(pose: Transform3D) -> bool:
+	var visitor := _world.get_node_or_null(^"ClientVisitor") if is_instance_valid(_world) else null
+	if visitor == null or not bool(visitor.call(&"is_seated")):
+		return false
+	var origin: Vector3 = visitor.call(&"seat_origin")
+	var flat := origin - pose.origin
+	flat.y = 0.0
+	return flat.length() < 0.45
+
+
+func _sync_visit_prompt() -> void:
+	if not is_instance_valid(_world):
+		return
+	var visitor := _world.get_node_or_null(^"ClientVisitor")
+	if visitor == null:
+		return
+	var talk: WorldInteractable = null
+	for child: Node in visitor.get_children():
+		var area := child as WorldInteractable
+		if area != null and area.interactable_id == &"client_visit":
+			talk = area
+			break
+	if talk == null:
+		return
+	var leaving := bool(visitor.call(&"is_leaving"))
+	var text := "Ya me voy." if leaving else "Reunirte con %s" % _client_visits.display_name
+	if not leaving and _player_can_start_saw():
+		text = "Empezar a aserrar"
+	if talk.prompt_text != text:
+		talk.prompt_text = text
+
+
+func _start_seated_sawing() -> void:
+	var visitor := _world.get_node_or_null(^"ClientVisitor")
+	if visitor == null:
+		return
+	var project_id := StringName(visitor.get_meta(&"contract_id", &""))
+	if project_id == &"":
+		return
 	for meeting: DailyMeetings.DailyMeeting in daily_meetings.get_pending_meetings():
 		if meeting.get_project_id() == project_id and _daily_meeting_is_open(meeting):
+			_client_meeting_open = true
 			_on_meeting_attend_requested(meeting.get_id())
+			if _view != View.MEETING:
+				_client_meeting_open = false
 			return
 	_meeting_contract = project_id
 	if not _begin_sawing_meeting(
@@ -2125,6 +2459,8 @@ func _open_client_visit(target: Node) -> void:
 		true
 	):
 		_end_meeting()
+		return
+	_client_meeting_open = true
 
 
 func _open_npc_talk(target: Node) -> void:

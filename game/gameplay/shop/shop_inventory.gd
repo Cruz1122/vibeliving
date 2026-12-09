@@ -209,6 +209,14 @@ func place_furniture(item: int, pose: Transform3D, wall_mounted := false) -> boo
 	return true
 
 
+## Moves a piece that is already placed. The world model has to follow the pose.
+func move_placed(item: int, pose: Transform3D) -> bool:
+	if not _placed.has(item) or not pose.is_finite():
+		return false
+	_placed[item] = pose
+	return true
+
+
 func store_furniture(item: int) -> bool:
 	_placed_wall.erase(item)
 	return _placed.erase(item)

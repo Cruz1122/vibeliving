@@ -69,6 +69,149 @@ static func _chairs_around(world: Node, table: Node3D, furniture: Dictionary, in
 	return count
 
 
+## Ways to reach a meeting chair, nearest first. Each route is a dictionary with
+## "approach" (Vector3), "seat" (Transform3D) and "points" (PackedVector3Array).
+## A later route goes around the table or uses the other chair.
+static func seat_routes(
+	world: Node,
+	furniture: Dictionary,
+	inventory: Object,
+	place: StringName,
+	from: Vector3,
+) -> Array[Dictionary]:
+	var routes: Array[Dictionary] = []
+	for unit: Variant in furniture:
+		var table := furniture[unit] as Node3D
+		if table == null or not _in_place(world, table, place):
+			continue
+		if StringName(inventory.call(&"item_product", int(unit))) != TABLE:
+			continue
+		var bounds := AABB()
+		var use_bounds := world.has_method(&"_bounds")
+		if use_bounds:
+			var measured: Variant = world.call(&"_bounds", table)
+			if measured is AABB:
+				bounds = measured
+		for chair_unit: Variant in furniture:
+			var chair := furniture[chair_unit] as Node3D
+			if chair == null or not CHAIRS.has(StringName(inventory.call(&"item_product", int(chair_unit)))):
+				continue
+			var near := false
+			if use_bounds:
+				near = _edge_gap(table, bounds, chair) <= CHAIR_REACH
+			else:
+				near = _flat_distance(table.global_position, chair.global_position) <= 2.2
+			if not near:
+				continue
+			var seat := _seat_pose(chair)
+			if not seat.is_finite():
+				continue
+			var away := chair.global_position - table.global_position
+			away.y = 0.0
+			if away.length_squared() < 0.0001:
+				away = -table.global_basis.z
+			away = away.normalized()
+			var side := away.cross(Vector3.UP)
+			if side.length_squared() < 0.0001:
+				side = Vector3.RIGHT
+			side = side.normalized()
+			var approaches: Array[Vector3] = [
+				seat.origin + away * 0.75,
+				seat.origin + side * 0.9,
+				seat.origin - side * 0.9,
+			]
+			for approach: Vector3 in approaches:
+				approach.y = seat.origin.y
+				var points := PackedVector3Array()
+				if use_bounds and _segment_hits_table(table, bounds, from, approach):
+					points.append(_table_detour(table, bounds, from, approach))
+				points.append(approach)
+				routes.append({"approach": approach, "seat": seat, "points": points})
+		if not routes.is_empty():
+			break
+	return routes
+
+
+## Goals with a corner inserted wherever the straight step would cross the meeting table.
+static func around_tables(
+	world: Node,
+	furniture: Dictionary,
+	inventory: Object,
+	place: StringName,
+	from: Vector3,
+	goals: PackedVector3Array,
+) -> PackedVector3Array:
+	var table: Node3D = null
+	var bounds := AABB()
+	var use_bounds := world.has_method(&"_bounds")
+	for unit: Variant in furniture:
+		var candidate := furniture[unit] as Node3D
+		if candidate == null or not _in_place(world, candidate, place):
+			continue
+		if StringName(inventory.call(&"item_product", int(unit))) != TABLE:
+			continue
+		table = candidate
+		if use_bounds:
+			var measured: Variant = world.call(&"_bounds", table)
+			if measured is AABB:
+				bounds = measured
+		break
+	var out := PackedVector3Array()
+	var previous := from
+	for goal: Vector3 in goals:
+		if table != null and use_bounds and _segment_hits_table(table, bounds, previous, goal):
+			out.append(_table_detour(table, bounds, previous, goal))
+		out.append(goal)
+		previous = goal
+	return out
+
+
+static func is_meeting_chair(
+	world: Node,
+	furniture: Dictionary,
+	inventory: Object,
+	place: StringName,
+	chair: Node3D,
+) -> bool:
+	if chair == null:
+		return false
+	var chair_unit := -1
+	for unit: Variant in furniture:
+		if furniture[unit] == chair:
+			chair_unit = int(unit)
+			break
+	if chair_unit < 0 or not CHAIRS.has(StringName(inventory.call(&"item_product", chair_unit))):
+		return false
+	var use_bounds := world.has_method(&"_bounds")
+	for unit: Variant in furniture:
+		var table := furniture[unit] as Node3D
+		if table == null or not _in_place(world, table, place):
+			continue
+		if StringName(inventory.call(&"item_product", int(unit))) != TABLE:
+			continue
+		if not use_bounds:
+			if _flat_distance(table.global_position, chair.global_position) <= 2.2:
+				return true
+			continue
+		var bounds := AABB()
+		var measured: Variant = world.call(&"_bounds", table)
+		if measured is AABB:
+			bounds = measured
+		if _edge_gap(table, bounds, chair) <= CHAIR_REACH:
+			return true
+	return false
+
+
+static func _seat_pose(chair: Node3D) -> Transform3D:
+	for target: WorldInteractable in chair.find_children("*", "WorldInteractable", true, false):
+		if target.interactable_id != &"sit":
+			continue
+		var pose: Variant = target.get_meta(&"seat_pose", null)
+		if pose is Transform3D and (pose as Transform3D).is_finite():
+			return pose
+	return Transform3D(Basis.IDENTITY, Vector3(INF, INF, INF))
+
+
 static func _edge_gap(table: Node3D, bounds: AABB, chair: Node3D) -> float:
 	var point := table.to_local(chair.global_position)
 	if absf(point.y - bounds.position.y) > 0.35:
@@ -82,6 +225,37 @@ static func _edge_gap(table: Node3D, bounds: AABB, chair: Node3D) -> float:
 
 static func _flat_distance(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
+
+
+static func _segment_hits_table(table: Node3D, bounds: AABB, a: Vector3, b: Vector3) -> bool:
+	const PAD := 0.3
+	var steps := maxi(int(_flat_distance(a, b) / 0.25), 1)
+	for step in steps + 1:
+		var point := table.to_local(a.lerp(b, float(step) / float(steps)))
+		if point.x > bounds.position.x - PAD and point.x < bounds.end.x + PAD \
+				and point.z > bounds.position.z - PAD and point.z < bounds.end.z + PAD:
+			return true
+	return false
+
+
+static func _table_detour(table: Node3D, bounds: AABB, a: Vector3, b: Vector3) -> Vector3:
+	const MARGIN := 0.8
+	var corners: Array[Vector3] = [
+		Vector3(bounds.position.x - MARGIN, 0.0, bounds.position.z - MARGIN),
+		Vector3(bounds.end.x + MARGIN, 0.0, bounds.position.z - MARGIN),
+		Vector3(bounds.position.x - MARGIN, 0.0, bounds.end.z + MARGIN),
+		Vector3(bounds.end.x + MARGIN, 0.0, bounds.end.z + MARGIN),
+	]
+	var best := table.to_global(corners[0])
+	var best_length := INF
+	for corner: Vector3 in corners:
+		var world := table.to_global(corner)
+		world.y = a.y
+		var length := _flat_distance(a, world) + _flat_distance(world, b)
+		if length < best_length:
+			best = world
+			best_length = length
+	return best
 
 
 static func _building(world: Node, place: StringName) -> Node3D:
