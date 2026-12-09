@@ -641,6 +641,8 @@ func _grass() -> void:
 
 
 func _home() -> void:
+	const DOOR_X := 1.46
+	const DOOR_FRONT := 2.88
 	var house := $House as Node3D
 	house.position = Vector3(-21, BUILDING_FLOOR_HEIGHT - 0.115, 18)
 	house.rotation.y = PI
@@ -651,7 +653,7 @@ func _home() -> void:
 	_clear_building_glass(shell)
 	_building_shell(shell)
 	_door(shell, "EntranceDoor", "Puerta de entrada")
-	_entry_ramp(shell, 1.46, 0.67, 2.88, 0.115)
+	_entry_ramp(shell, DOOR_X, 0.67, DOOR_FRONT, 0.115)
 	var furniture := $House/Furniture as Node3D
 	for child in furniture.get_children():
 		if child.name != &"ConsoleStand":
@@ -660,7 +662,9 @@ func _home() -> void:
 		if child.name != &"WasteStationSpot":
 			_remove(child)
 	$House/CeilingLight.position = Vector3(0, 2.56, -0.1)
-	$Spawn.global_transform = house.global_transform * Transform3D(Basis(Vector3.UP, 0.19), Vector3(1.0, 0.21, 0.62))
+	# Past the ramp and facing the door, outside the room's furniture bounds.
+	$Spawn.global_transform = house.global_transform * Transform3D(Basis.IDENTITY,
+		Vector3(DOOR_X, LAWN_HEIGHT - house.position.y + 0.06, DOOR_FRONT + 1.40))
 
 
 const STARTER_SOFA_POSITION := Vector3(-0.30, 0.115, 1.08)
@@ -1220,33 +1224,15 @@ func office_staff_route(room: StringName, chair: Vector3, facing: Vector3) -> Pa
 	var office: Node3D = $EnterpriseOffice if enterprise else $StartupOffice
 	var floor_number := String(room).get_slice("_", 1).trim_prefix("f").to_int()
 	var levels := [0.115, 3.50, 6.58] if enterprise else [0.115, 3.17]
-	var landings := [1.8075, 5.04] if enterprise else [1.6425]
 	var front := 4.53 if enterprise else 3.45
-	var lower_x := -4.385 if enterprise else -3.01
-	var upper_x := -2.855 if enterprise else -1.48
-	var landing_z := -2.23 if enterprise else -1.65
-	var flight_north := -1.65 if enterprise else -1.05
-	var flight_south := 1.23 if enterprise else 1.83
 	var route := PackedVector3Array()
 	var side := facing.cross(Vector3.UP) * 0.62
 	var first := chair + side
 	if not _office_staff_clear(chair, first):
 		first = chair - side
 	route.append(first)
-	for level in range(floor_number, 0, -1):
-		var upper := office.to_global(Vector3(upper_x, levels[level], flight_south + 0.28))
-		if not _append_office_walk(route, upper, office, front):
-			return PackedVector3Array()
-		for point in [
-			Vector3(upper_x, levels[level], flight_south),
-			Vector3(upper_x, landings[level - 1], flight_north),
-			Vector3(upper_x, landings[level - 1], landing_z),
-			Vector3(lower_x, landings[level - 1], landing_z),
-			Vector3(lower_x, landings[level - 1], flight_north),
-			Vector3(lower_x, levels[level - 1], flight_south),
-			Vector3(lower_x, levels[level - 1], flight_south + 0.28),
-		]:
-			route.append(office.to_global(point))
+	if not _append_office_stairs(route, office, enterprise, floor_number, 0):
+		return PackedVector3Array()
 	if not _append_office_walk(route, office.to_global(Vector3(0, levels[0], front - 0.85)), office, front):
 		return PackedVector3Array()
 	route.append(office.to_global(Vector3(0, levels[0], front + 0.25)))
@@ -1261,9 +1247,57 @@ func office_staff_route(room: StringName, chair: Vector3, facing: Vector3) -> Pa
 	return route
 
 
-func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Node3D, front: float) -> bool:
+func meeting_walk(place: StringName, from: Vector3, to: Vector3, walker: RID) -> PackedVector3Array:
+	var enterprise := place == &"enterprise"
+	var building: Node3D = $House if place == &"home" else ($EnterpriseOffice if enterprise else $StartupOffice)
+	var front := 2.88 if place == &"home" else (4.53 if enterprise else 3.45)
+	var reverse := to.y > from.y + 1.0
+	var start := to if reverse else from
+	var finish := from if reverse else to
+	var route := PackedVector3Array([start])
+	if place != &"home" and start.y > finish.y + 1.0:
+		var floor_from := String(office_room_at(start + Vector3.UP * 0.18)).get_slice("_", 1).trim_prefix("f").to_int()
+		var floor_to := String(office_room_at(finish + Vector3.UP * 0.18)).get_slice("_", 1).trim_prefix("f").to_int()
+		if not _append_office_stairs(route, building, enterprise, floor_from, floor_to, walker):
+			return PackedVector3Array()
+	if not _append_office_walk(route, finish, building, front, walker):
+		return PackedVector3Array()
+	if reverse:
+		route.reverse()
+	return route.slice(1)
+
+
+func _append_office_stairs(
+	route: PackedVector3Array, office: Node3D, enterprise: bool, from: int, to: int, walker := RID()
+) -> bool:
+	var levels := [0.115, 3.50, 6.58] if enterprise else [0.115, 3.17]
+	var landings := [1.8075, 5.04] if enterprise else [1.6425]
+	var front := 4.53 if enterprise else 3.45
+	var lower_x := -4.385 if enterprise else -3.01
+	var upper_x := -2.855 if enterprise else -1.48
+	var landing_z := -2.23 if enterprise else -1.65
+	var flight_north := -1.65 if enterprise else -1.05
+	var flight_south := 1.23 if enterprise else 1.83
+	for level in range(from, to, -1):
+		var upper := office.to_global(Vector3(upper_x, levels[level], flight_south + 0.28))
+		if not _append_office_walk(route, upper, office, front, walker):
+			return false
+		for point in [
+			Vector3(upper_x, levels[level], flight_south),
+			Vector3(upper_x, landings[level - 1], flight_north),
+			Vector3(upper_x, landings[level - 1], landing_z),
+			Vector3(lower_x, landings[level - 1], landing_z),
+			Vector3(lower_x, landings[level - 1], flight_north),
+			Vector3(lower_x, levels[level - 1], flight_south),
+			Vector3(lower_x, levels[level - 1], flight_south + 0.28),
+		]:
+			route.append(office.to_global(point))
+	return true
+
+
+func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Node3D, front: float, walker := RID()) -> bool:
 	var start := route[route.size() - 1]
-	if _office_staff_clear(start, target) and _office_staff_has_floor(start, target):
+	if _office_walk_clear(start, target, walker) and _office_staff_has_floor(start, target):
 		route.append(target)
 		return true
 	var graph := AStar3D.new()
@@ -1287,16 +1321,31 @@ func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Nod
 			graph.add_point(id, point)
 			grid[cell] = id
 			for previous in [cell + Vector2i.LEFT, cell + Vector2i.UP]:
-				if grid.has(previous) and _office_staff_clear(point, graph.get_point_position(grid[previous])):
+				if grid.has(previous) and _office_walk_clear(point, graph.get_point_position(grid[previous]), walker):
 					graph.connect_points(id, grid[previous])
 			for end in [0, 1]:
 				var endpoint := graph.get_point_position(end)
-				if point.distance_squared_to(endpoint) < 0.90 and _office_staff_clear(point, endpoint):
+				if point.distance_squared_to(endpoint) < 0.90 and _office_walk_clear(point, endpoint, walker):
 					graph.connect_points(id, end)
 	var path := graph.get_point_path(0, 1)
 	if path.is_empty():
 		return false
 	route.append_array(path.slice(1))
+	return true
+
+
+func _office_walk_clear(from: Vector3, to: Vector3, walker: RID) -> bool:
+	if not walker.is_valid():
+		return _office_staff_clear(from, to)
+	var side := (to - from).cross(Vector3.UP).normalized() * 0.22
+	var space := get_world_3d().direct_space_state
+	for offset: Vector3 in [side, Vector3.ZERO, -side]:
+		for height: float in [0.32, 0.78]:
+			var raised := offset + Vector3.UP * height
+			var query := PhysicsRayQueryParameters3D.create(from + raised, to + raised, 1, [walker])
+			query.hit_from_inside = true
+			if not space.intersect_ray(query).is_empty():
+				return false
 	return true
 
 

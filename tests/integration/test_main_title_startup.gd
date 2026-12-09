@@ -67,7 +67,16 @@ func _run() -> void:
 		"the fresh run still begins with -80 after character creation")
 
 	flow._finish_story(&"")
-	await process_frame
+	for frame in 12:
+		await physics_frame
+	var spawn := flow._world.get_node(^"Spawn") as Marker3D
+	var house := flow._world.get_node(^"House") as Node3D
+	var spawn_local := house.to_local(spawn.global_position)
+	var player := flow._player as FpsController
+	var entrance := player.get_focused_interactable()
+	_check(spawn_local.z > 3.6 and player.global_position.distance_to(spawn.global_position) < 0.2
+			and player.is_on_floor() and entrance != null and entrance.interactable_id == &"playtest_door",
+		"the player starts on the ground outside and can interact with the front door")
 	var quick_slots: Array[StringName] = flow.hud.get_quick_slot_ids()
 	_check(flow._view == flow.View.WORLD
 			and flow._inventory.quick_items() == [&"", &"", &"", &""],
@@ -76,6 +85,7 @@ func _run() -> void:
 		var quick_slot: Node = flow.hud.get_node(^"QuickAccess").get_slot(slot_id)
 		_check(quick_slot.get_name_text() == "Vacío" and not flow.hud.has_slot_preview(slot_id),
 			"%s starts empty with no leftover item model" % slot_id)
+	_test_tutorial_shop_lock(flow)
 	_test_shop_product_feedback(flow)
 
 	flow._inventory.grant(&"decoracion_escultura")
@@ -104,6 +114,23 @@ func _check(condition: bool, message: String) -> void:
 	else:
 		_failures += 1
 		printerr("  FAIL ", message)
+
+
+func _test_tutorial_shop_lock(flow: Node) -> void:
+	var speedmin := _find_unaffordable_product(&"d2")
+	_check(speedmin != null and speedmin.get_meta(&"product_id") == &"speedmin",
+		"Speedmin stays available during the tutorial")
+	var blocked := 0
+	for target: WorldInteractable in get_nodes_in_group(&"playtest_shop_product"):
+		if target.prompt_text == flow.SHOP_TUTORIAL_MESSAGE and not target.can_interact():
+			blocked += 1
+	_check(blocked > 0 and flow._purchase_item(&"d2", &"papas") == &"tutorial_locked"
+		and flow._purchase_item(&"ntronix", &"escritorio") == &"tutorial_locked",
+		"the tutorial disables other displays and rejects direct store purchase requests")
+	var manager: MissionManager = flow.get_mission_manager()
+	var next := manager._mission_index_or(&"m07_home_showroom")
+	manager._state.bootstrap(next, manager._bootstrap_completed(next), manager._now())
+	flow._on_shop_tutorial_mission_finished(&"m03_basic_consumerism")
 
 
 func _test_shop_product_feedback(flow: Node) -> void:

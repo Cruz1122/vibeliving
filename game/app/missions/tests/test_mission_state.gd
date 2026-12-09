@@ -129,7 +129,39 @@ func _initialize() -> void:
 	bad[MissionState.KEY_ACTIVE] = &"not_a_mission"
 	_check(not restored.restore(bad, 6.0), "an unknown active mission is rejected")
 	_check(restored.get_active_mission_id() == &"m08_dopamine_express", "a rejected restore changes nothing")
+	_check_early_progress(chain)
 	_finish()
+
+
+func _check_early_progress(chain: MissionChainData) -> void:
+	var state := MissionState.new()
+	state.configure(chain)
+	state.start_new()
+	var facts: Dictionary[StringName, float] = {
+		&"state:view_phone": 1.0, &"state:app:linkedout": 1.0, &"state:profile": 1.0,
+	}
+	var reader := func(fact: StringName) -> float: return facts.get(fact, 0.0)
+	state.report(&"event:walk_m", 8.0)
+	state.report(&"event:look_deg", 120.0)
+	state.report(&"event:run_m", 4.0)
+	state.report(&"event:interact")
+	state.evaluate(reader, 0.5, true)
+	facts.erase(&"state:app:linkedout")
+	facts[&"state:app:chateo"] = 1.0
+	facts[&"state:contract_active"] = 1.0
+	state.evaluate(reader, 1.0, true)
+	_check(state.get_active_mission_id() == &"m01_first_steps", "early phone tasks cannot skip the missing jump")
+	var saved := state.to_save()
+	state.start_new()
+	_check(state.restore(saved, 2.0), "early progress survives saving and reloading")
+	facts.clear()
+	state.report(&"event:jump")
+	state.evaluate(reader, 2.0, true)
+	_check(state.get_active_mission_id() == &"m02_phone_unemployment"
+		and state.get_task_current(&"contract") == 1.0, "the next mission opens with the accepted contract credited")
+	state.evaluate(reader, 3.0, true)
+	_check(state.get_active_mission_id() == &"m04_dashboard_nobody_asked",
+		"the closed phone and previously visited apps do not block the next mission")
 
 
 func _on_started(mission: MissionData) -> void:

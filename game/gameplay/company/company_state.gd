@@ -64,6 +64,8 @@ const EARLIEST_DEPARTURE_MINUTE: int = 17 * 60
 const DEPARTURE_STEP_MINUTES: int = 30
 const DEPARTURE_STEPS: int = 4
 const MINUTES_PER_HOUR: int = 60
+const DAILY_BOOST_MINUTES := 120.0
+const DAILY_BOOST_FACTOR := 1.25
 const HOURS_PER_DAY: int = 24
 
 ## State factors (OQ-39).
@@ -131,7 +133,7 @@ var _physical_offices := false
 var _pay_boxes: Dictionary = {}
 var _deposit_serial := 0
 var _ready_workstations: Dictionary = {}
-var _enterprise_ready := false
+var _daily_boost_until: Dictionary[StringName, float] = {}
 const OFFICE_LIMITS := {&"startup": 10, &"enterprise": 25}
 ## Employee id -> EmployeeState, in hire order.
 var _employees: Dictionary[StringName, EmployeeState] = {}
@@ -239,12 +241,11 @@ func use_physical_offices() -> void:
 	_physical_offices = true
 
 
-func sync_workstations(ready: Dictionary, enterprise_ready: bool) -> void:
+func sync_workstations(ready: Dictionary, _enterprise_ready := true) -> void:
 	if not _physical_offices:
 		return
-	var changed := ready != _ready_workstations or enterprise_ready != _enterprise_ready
+	var changed := ready != _ready_workstations
 	_ready_workstations = ready
-	_enterprise_ready = enterprise_ready
 	var occupied := _occupied_stations()
 	for id: StringName in _stations.keys():
 		if String(id).begins_with("desk_unit_") and not occupied.has(id) and not ready.has(id):
@@ -311,8 +312,7 @@ func _employee_can_work(employee: EmployeeState) -> bool:
 	if not _physical_offices:
 		return true
 	var room: String = _ready_workstations.get(employee.station_id, "")
-	return not room.is_empty() and (not room.begins_with("enterprise_") or _enterprise_ready) \
-		and int(_pay_boxes.get(_employee_id(employee), {}).get("paid", 0)) == _day
+	return not room.is_empty() and int(_pay_boxes.get(_employee_id(employee), {}).get("paid", 0)) == _day
 
 
 func _employee_id(employee: EmployeeState) -> StringName:
@@ -354,7 +354,7 @@ func acknowledge_pay(id: StringName) -> bool:
 ## Covers today's salary deficits from company funds when an operations
 ## administrator is working at a ready Enterprise station.
 func fund_operational_payroll() -> void:
-	if not _physical_offices or _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE or not _enterprise_ready:
+	if not _physical_offices or _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE:
 		return
 	var operator: StringName = NONE
 	for id: StringName in _employees:
@@ -380,7 +380,7 @@ func fund_operational_payroll() -> void:
 
 
 func has_available_operations_admin() -> bool:
-	if not _physical_offices or _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE or not _enterprise_ready:
+	if not _physical_offices or _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE:
 		return false
 	for employee: Dictionary in get_employees_by_role(ROLE_ADMINISTRATIVE):
 		if employee.get("admin_duty", NONE) == DUTY_OPERATIONS \
@@ -472,8 +472,8 @@ func assign(employee_id: StringName, project_id: StringName) -> bool:
 		return _warn("unknown employee '%s'" % employee_id)
 	if project_id != NONE and not employee.is_development():
 		return _warn("employee '%s' has a non-development role" % employee_id)
-	if project_id != NONE and _contracts.get_status(project_id) != ContractsState.STATUS_ACTIVE:
-		return _warn("project '%s' is not active" % project_id)
+	if project_id != NONE and not _contracts.needs_development(project_id):
+		return _warn("project '%s' has no pending development" % project_id)
 	employee.project_id = project_id
 	team_changed.emit()
 	return true
@@ -578,7 +578,7 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 	if remaining <= 0.0:
 		return 0.0
 	var tier: int = get_tool_tier(employee.station_id)
-	if tier <= CONTINGENCY_TIER or tier >= TOOL_TIERS.size():
+	if tier < CONTINGENCY_TIER or tier >= TOOL_TIERS.size():
 		return -1.0
 	var state_factor: float = FACTOR_UNOBSERVED
 	if _is_observed(employee):
@@ -592,7 +592,14 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 		* employee.get_productivity_multiplier(_vitals_config)
 	if rate <= 0.0:
 		return -1.0
-	return remaining / rate
+	var boosted_hours := maxf(0.0, _daily_boost_until.get(employee_id, 0.0) - _minute) / MINUTES_PER_HOUR
+	return maxf(remaining / (rate * DAILY_BOOST_FACTOR), remaining / rate - boosted_hours * (DAILY_BOOST_FACTOR - 1.0))
+
+
+func boost_daily_attendees(employees: Array[StringName]) -> void:
+	for id: StringName in employees:
+		if _employees.has(id):
+			_daily_boost_until[id] = _minute + DAILY_BOOST_MINUTES
 
 
 ## Social skill in [0, 1], 0.5 when the employee is unknown or the data omits it
@@ -627,7 +634,7 @@ func get_employees_by_role(role: StringName) -> Array[Dictionary]:
 func get_free_developers() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for employee in get_employees():
-		if employee["role"] == ROLE_DEVELOPMENT and employee["project_id"] == NONE \
+		if employee["role"] == ROLE_DEVELOPMENT and not _contracts.needs_development(employee["project_id"]) \
 				and _employee_can_work(_employees[employee["id"]]):
 			result.append(employee)
 	return result
@@ -711,6 +718,7 @@ func advance_day(day: int) -> void:
 		return
 	_day = day
 	_minute = WAKE_HOUR * MINUTES_PER_HOUR
+	_daily_boost_until.clear()
 	_hired_today.clear()
 	for employee in _employees.values():
 		_apply_daily_quality(employee)
@@ -927,7 +935,9 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 	var tier: int = get_tool_tier(employee.station_id)
 	var tool: ToolTierData = TOOL_TIERS[tier]
 	var multiplier: float = employee.get_productivity_multiplier(_vitals_config)
-	var work: float = hours * employee.work_units_per_hour * tool.work_factor * EQUIPMENT_FACTOR \
+	var boost_hours := clampf(_daily_boost_until.get(id, 0.0) - start, 0.0, stop - start) / MINUTES_PER_HOUR
+	var productive_hours := hours + boost_hours * (DAILY_BOOST_FACTOR - 1.0)
+	var work: float = productive_hours * employee.work_units_per_hour * tool.work_factor * EQUIPMENT_FACTOR \
 		* _productivity_factor(employee) * _level_work_factor(employee) * factor * multiplier
 	if _physical_offices and not was_distracted and tier > BASE_TIER and work > 0.0:
 		var accepted_fraction: float = minf(1.0, _contracts.get_remaining_work(employee.project_id) / work)
@@ -935,7 +945,7 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 			0.12 * float(tier - BASE_TIER) * hours * accepted_fraction * _productivity_factor(employee) * _level_work_factor(employee))
 	_contracts.add_work(employee.project_id, work)
 	employee.finish_work_hour(_vitals_config, was_distracted, late_project, hours)
-	if _physical_offices and _contracts.get_status(employee.project_id) == ContractsState.STATUS_READY:
+	if _physical_offices and _contracts.get_remaining_work(employee.project_id) <= 0.0:
 		staff_project_finished.emit(employee.project_id, id)
 
 
@@ -965,9 +975,8 @@ func _can_produce(employee: EmployeeState) -> bool:
 	return (
 		employee.is_development()
 		and not station.is_empty()
-		and get_tool_tier(employee.station_id) != CONTINGENCY_TIER
-		and employee.project_id != NONE
-		and _contracts.get_status(employee.project_id) == ContractsState.STATUS_ACTIVE
+		and get_tool_tier(employee.station_id) >= CONTINGENCY_TIER
+		and _contracts.needs_development(employee.project_id)
 	)
 
 
@@ -980,8 +989,6 @@ func _status(employee: EmployeeState) -> StringName:
 		return STATUS_DISTRACTED
 	if not employee.is_development():
 		return STATUS_DISTRACTED if employee.distracted else STATUS_WORKING
-	if employee.project_id != NONE and _contracts.get_status(employee.project_id) == ContractsState.STATUS_LATE:
-		return STATUS_WORKING
 	if not _can_produce(employee):
 		return STATUS_IDLE
 	return STATUS_DISTRACTED if employee.distracted else STATUS_WORKING

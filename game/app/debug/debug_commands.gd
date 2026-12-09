@@ -629,17 +629,9 @@ func _ensure_active_contract() -> Dictionary:
 	return DebugCommandRegistry.ok("")
 
 
-## Accepts without the acquisition meeting. That signal starts the first
-## negotiation; this command has to reach the 09:00 agenda instead.
+## The debug fixture needs an active project for the daily agenda.
 func _accept_offer_quietly(contract_id: StringName) -> bool:
-	var handler := Callable(_flow, &"_on_meeting_requested")
-	var linked: bool = _flow.contracts.meeting_requested.is_connected(handler)
-	if linked:
-		_flow.contracts.meeting_requested.disconnect(handler)
-	var accepted: bool = _flow.contracts.accept(contract_id, _flow.session.clock.get_day())
-	if linked:
-		_flow.contracts.meeting_requested.connect(handler)
-	return accepted
+	return _flow.contracts.accept(contract_id, _flow.session.clock.get_day())
 
 
 # --- Empresa handlers ---

@@ -317,16 +317,17 @@ func _test_scope_changes_and_continue(app: AppRoot) -> void:
 		_check(flow.scope_changes.get_request(r_reject.get_id()).get_state() == ScopeChanges.STATE_REJECTED, "rejecting scope change marks request rejected")
 		_check(is_equal_approx(flow.contracts.get_clients().get_esteem(r_reject.get_client_id()), esteem_before - float(ScopeChanges.ESTEEM_COST)), "rejecting scope change drops client esteem by 3")
 
-		# 3. Negotiate via SawingMinigame
+		# 3. The phone requests an in-person negotiation. The physical world
+		# and its minigame are exercised by the narrative integration test.
 		var r_neg: ScopeChanges.ScopeChangeRequest = requests[2]
 		var c_neg: StringName = r_neg.get_contract_id()
 		var work_before_neg: float = flow.contracts.get_work_required(c_neg)
 		var price_before_neg: int = flow.contracts.get_agreed_price(c_neg)
 		phone.change_request_negotiate_requested.emit(r_neg.get_id())
-		var sawing: Control = ui.get_node_or_null("SawingMinigame")
-		_check(sawing != null and sawing.is_running(), "negotiating scope change starts SawingMinigame")
-		if sawing != null:
-			_solve_sawing_perfect(sawing)
+		_check(ui.get_node_or_null("SawingMinigame") == null, "the phone waits for the face-to-face negotiation")
+		_check(flow._client_visits.scope_request_id == r_neg.get_id(), "the requested scope change has a client visit")
+		_check(flow.scope_changes.resolve_negotiation(r_neg.get_id(), true), "apply the result of a won scope negotiation")
+		flow._client_visits.clear()
 		_check(flow.scope_changes.get_request(r_neg.get_id()).get_state() == ScopeChanges.STATE_ACCEPTED, "winning scope negotiation marks request accepted")
 		_check(is_equal_approx(flow.contracts.get_work_required(c_neg), work_before_neg * 1.20), "won scope negotiation increases work_required by 20%")
 		_check(flow.contracts.get_agreed_price(c_neg) == roundi(float(price_before_neg) * 1.25), "won scope negotiation increases agreed_price by 25%")

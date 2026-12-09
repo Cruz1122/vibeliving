@@ -120,33 +120,38 @@ func bootstrap(index: int, completed_ids: Array[StringName], now: float = 0.0) -
 	return true
 
 
-## Advances the active mission from the facts returned by [param reader]. A
-## completed mission stays visible for MIN_VISIBLE_SECONDS, so a mission already
-## satisfied by an old save does not flash by in one frame.
+## Advances only the active mission. In a real run, also records progress for
+## later missions so short-lived facts survive until those missions start.
 ## Returns true when any task, mission or the chain changed.
-func evaluate(reader: Callable, now: float = 0.0) -> bool:
-	if not _is_configured() or _active_index < 0 or _active_index >= _chain.missions.size():
+func evaluate(reader: Callable, now: float = 0.0, capture_future: bool = false) -> bool:
+	var mission := get_active_mission()
+	if mission == null:
 		return false
-	var mission: MissionData = _chain.missions[_active_index]
-	var changed := false
-	for task: MissionTaskData in mission.tasks:
-		var key := task_key(mission.id, task.id)
-		if _progress.get(key, 0.0) >= task.target - EPSILON:
-			continue
-		var value := _value_of(task.fact, reader)
-		var previous: float = float(_progress.get(key, 0.0))
-		if value <= previous:
-			continue
-		changed = true
-		if value >= task.target:
-			_progress[key] = task.target
-			task_changed.emit(mission.id, task.id, task.target, task.target, true)
-		else:
-			_progress[key] = value
-			task_changed.emit(mission.id, task.id, value, task.target, false)
+	var changed := _capture_tasks(mission, reader, true)
+	if capture_future:
+		for index in range(_active_index + 1, _chain.missions.size()):
+			if _capture_tasks(_chain.missions[index], reader, false):
+				changed = true
 	if _all_tasks_done(mission) and now - _started_at >= MIN_VISIBLE_SECONDS:
 		_finish_active(now)
 		return true
+	return changed
+
+
+func _capture_tasks(mission: MissionData, reader: Callable, announce: bool) -> bool:
+	var changed := false
+	for task: MissionTaskData in mission.tasks:
+		var key := task_key(mission.id, task.id)
+		var previous: float = float(_progress.get(key, 0.0))
+		if previous >= task.target - EPSILON:
+			continue
+		var value := minf(_value_of(task.fact, reader), task.target)
+		if value <= previous:
+			continue
+		_progress[key] = value
+		changed = true
+		if announce:
+			task_changed.emit(mission.id, task.id, value, task.target, value >= task.target - EPSILON)
 	return changed
 
 

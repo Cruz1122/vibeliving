@@ -263,7 +263,8 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m07_home_showroom_chair"
 [sub_resource type="Resource" id="task_m06_boss_does_not_love_you_meeting"]
 script = ExtResource("3_task")
 id = &"start"
-text = "Siéntate a la mesa a las 9"
+text = "Mira al cliente cuando se siente e inicia la negociación"
+key_actions = Array[StringName]([&"interact"])
 fact = &"event:meeting_started"
 target = 1.0
 
@@ -359,21 +360,42 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m09_startup_pretend_star
 [sub_resource type="Resource" id="task_m10_people_pretending_assign"]
 script = ExtResource("3_task")
 id = &"assign"
-text = "Asígnale un proyecto a un empleado"
+text = "Mira la caja del empleado, pulsa y elige Asignar"
+key_actions = Array[StringName]([&"interact"])
 fact = &"state:assigned"
 target = 1.0
+
+[sub_resource type="Resource" id="task_m10_daily_buy_table"]
+script = ExtResource("3_task")
+id = &"daily_table"
+text = "Compra una mesa de reuniones en Ntronix"
+key_actions = Array[StringName]([&"interact"])
+fact = &"state:inventory:mesa_reuniones"
+target = 1.0
+model_id = &"oval_conference_table"
+
+[sub_resource type="Resource" id="task_m10_daily_seats"]
+script = ExtResource("3_task")
+id = &"daily_seats"
+text = "Saca la mesa del inventario. Coloca una silla por empleado cerca (mín. 2)"
+key_actions = Array[StringName]([&"inventory", &"use_item"])
+fact = &"state:daily_seats"
+target = 2.0
+model_id = &"office_chair"
 
 [sub_resource type="Resource" id="task_m10_people_pretending_daily"]
 script = ExtResource("3_task")
 id = &"daily"
-text = "Atiende una reunión diaria"
+text = "Mira la mesa de 09:00 a 13:00 e interactúa. Escribe las letras que aparecen."
+key_actions = Array[StringName]([&"interact"])
 fact = &"event:daily_meeting"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m10_people_pretending_team"]
 script = ExtResource("3_task")
 id = &"team"
-text = "Revisa el equipo en Crews"
+text = "Abre el celular y entra a Chateo para ver tu equipo"
+key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:app:crews"
 target = 1.0
 
@@ -382,19 +404,21 @@ script = ExtResource("2_mission")
 id = &"m10_people_pretending"
 title = "Gente que finge trabajar"
 model_id = &"phone_tier2"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m10_people_pretending_assign"), SubResource("task_m10_people_pretending_daily"), SubResource("task_m10_people_pretending_team")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m10_people_pretending_assign"), SubResource("task_m10_daily_buy_table"), SubResource("task_m10_daily_seats"), SubResource("task_m10_people_pretending_daily"), SubResource("task_m10_people_pretending_team")])
 
 [sub_resource type="Resource" id="task_m12_better_tools_same_vices_tool"]
 script = ExtResource("3_task")
 id = &"tool"
-text = "Sube una herramienta a nivel II"
+text = "Abre un computador de la oficina e instala OpenVibe (nivel II)"
+key_actions = Array[StringName]([&"interact"])
 fact = &"state:tool_tier"
 target = 2.0
 
 [sub_resource type="Resource" id="task_m12_better_tools_same_vices_project"]
 script = ExtResource("3_task")
 id = &"project"
-text = "Termina un proyecto con tu equipo"
+text = "Asigna un proyecto y deposita la nómina en la caja. El empleado lo entrega al terminar."
+key_actions = Array[StringName]([&"interact"])
 fact = &"event:team_project"
 target = 1.0
 
@@ -416,21 +440,24 @@ target = 3.0
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_policy"]
 script = ExtResource("3_task")
 id = &"policy"
-text = "Activa una política"
+text = "Abre el celular y activa una política en Chateo"
+key_actions = Array[StringName]([&"open_phone"])
 fact = &"event:policy"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_coordinator"]
 script = ExtResource("3_task")
 id = &"coordinator"
-text = "Contrata a un coordinador"
+text = "En Chateo, abre Candidatos y contrata al Coordinador de reuniones"
+key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:coordinators"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_delegate"]
 script = ExtResource("3_task")
 id = &"delegate"
-text = "Delega una reunión"
+text = "Abre Chateo → Reuniones de 09:00 a 13:00 y pulsa Delegar"
+key_actions = Array[StringName]([&"open_phone"])
 fact = &"event:daily_meeting_delegated"
 target = 1.0
 

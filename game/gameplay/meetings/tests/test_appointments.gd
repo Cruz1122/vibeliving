@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_test_freelancer_queue()
 	_test_startup_cap()
 	_test_no_show_and_future()
+	_test_interrupted_meeting()
 	_test_negotiation_save_and_win_deadline()
 	if _failures == 0:
 		print("PASS test_appointments")
@@ -44,6 +45,17 @@ func _test_no_show_and_future() -> void:
 	_check(board.lose_expired(2).is_empty(), "entering day 2 does not lose day 2")
 	_check(board.lose_expired(3) == [&"a"], "entering day 3 loses the missed day-2 appointment")
 	_check(board.get_state(&"b") == AppointmentsScript.STATE_SCHEDULED, "the later appointment stays")
+
+
+func _test_interrupted_meeting() -> void:
+	var board: Appointments = AppointmentsScript.new()
+	board.schedule(&"stuck", 1, &"freelancer")
+	board.schedule(&"future", 3, &"freelancer")
+	board.begin(&"stuck")
+	board.note_phrase(&"stuck", true)
+	board.retry_interrupted(3)
+	_check(board.due(3, 9) == [&"stuck"], "an interrupted visit can be attended after loading")
+	_check(board.get_day(&"future") == 4, "retry leaves other appointments on their original day")
 
 
 func _test_negotiation_save_and_win_deadline() -> void:

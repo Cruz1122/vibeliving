@@ -1,5 +1,5 @@
 extends RefCounted
-## One physical client visit: they arrive at 09:00 and leave at 13:00.
+## Manages one physical client visit, including the timed debug visits.
 
 const Visitor := preload("res://game/world/characters/client_visitor.gd")
 const ARRIVE_HOUR := 9
@@ -12,9 +12,9 @@ const STREET: Array[Vector3] = [
 	Vector3(26.0, SIDEWALK_Y, -6.15),
 	Vector3(-26.0, SIDEWALK_Y, -6.15),
 ]
-## The straight andén the pedestrians already walk. z = ±6 sits on the pavement;
-## the lamps stand at x = ±21 and x = ±29, so the visit uses the gap between them.
-const SIDEWALK_LINE := 6.0
+## The outer half of the pavement clears the curb and its ramps.
+## The lamps stand at x = ±21 and x = ±29, so the visit uses the gap between them.
+const SIDEWALK_LINE := 6.6
 const SIDEWALK_SPAWN_X := 27.5
 const SIDEWALK_STOP_X := 22.6
 const SIDEWALK_Y_PLAYTEST := 0.23
@@ -25,7 +25,8 @@ var client_id: StringName = &""
 var display_name: String = ""
 var place: StringName = &""
 var look: Dictionary = {}
-var _visitor: CharacterBody3D
+var scope_request_id: StringName
+var visitor: Visitor
 var _present_day: int = 0
 var _paced := false
 var _departing := false
@@ -64,6 +65,7 @@ func schedule(
 	project_id: StringName,
 	profile: ClientProfileData,
 	visit_place: StringName,
+	scope_request: StringName = &"",
 ) -> void:
 	dismiss()
 	day = visit_day
@@ -71,6 +73,7 @@ func schedule(
 	client_id = profile.id
 	display_name = profile.display_name
 	place = visit_place
+	scope_request_id = scope_request
 	look = look_for(profile)
 	_present_day = 0
 
@@ -81,20 +84,18 @@ func is_scheduled() -> bool:
 
 func on_day(current_day: int) -> void:
 	if is_scheduled() and current_day > day:
-		dismiss()
-		_clear()
+		clear()
 
 
 ## Leaves early enough that a normal walk reaches the door at 09:00.
-## Nothing pulls them forward: if part of the trip happened while the player
-## slept, they simply appear already that far along the sidewalk.
-func tick(world: Node, current_day: int, hour_float: float, _time_scale: float) -> String:
+## Every visitor starts on the sidewalk, even when the player wakes up late.
+func tick(world: Node, current_day: int, hour_float: float) -> String:
 	if not is_scheduled() or current_day != day or world == null:
 		return ""
 	if _departing:
 		return ""
 	if _present_day == current_day:
-		if hour_float >= float(LEAVE_HOUR) and _paced and is_instance_valid(_visitor):
+		if hour_float >= float(LEAVE_HOUR) and _paced and is_instance_valid(visitor):
 			return "leave"
 		return ""
 	if hour_float < float(GameClock.WAKE_HOUR) or hour_float >= float(LEAVE_HOUR):
@@ -105,8 +106,7 @@ func tick(world: Node, current_day: int, hour_float: float, _time_scale: float) 
 	var depart := float(ARRIVE_HOUR) - _walk_hours(_length(route))
 	if hour_float < depart:
 		return ""
-	var walked := (hour_float - depart) * GameClock.REAL_SECONDS_PER_GAME_HOUR * Visitor.SPEED
-	if not spawn(world, true, route, walked):
+	if not spawn(world, true, route):
 		return ""
 	return "walking"
 
@@ -115,22 +115,19 @@ func spawn(
 	world: Node,
 	paced: bool = true,
 	route: PackedVector3Array = PackedVector3Array(),
-	along: float = 0.0,
 ) -> bool:
 	var path := route if not route.is_empty() else _planned_route(world)
 	if world == null or path.size() < 2:
 		return false
 	dismiss()
-	var body := Visitor.new() as CharacterBody3D
+	var body := Visitor.new()
 	body.name = "ClientVisitor"
 	world.add_child(body)
-	body.call(&"walk_to", look, path, client_id, display_name, contract_id)
+	body.walk_to(look, path, client_id, contract_id)
 	var entrance := _entrance_door(_building(world))
 	if entrance != null:
-		body.call(&"expect_door", entrance, _passage_point(entrance))
-	if along > 0.0:
-		body.call(&"place_along", along)
-	_visitor = body
+		body.expect_door(entrance, _passage_point(entrance))
+	visitor = body
 	_present_day = day
 	_paced = paced
 	return true
@@ -146,9 +143,7 @@ func _planned_route(world: Node) -> PackedVector3Array:
 	if not door.is_finite():
 		return PackedVector3Array()
 	var route := _street_route(world, _street_start(door), door)
-	var passage := _passage_point(_entrance_door(_building(world)))
-	if passage.is_finite():
-		route.append(passage)
+	route.append(door - _building(world).global_basis.z * 0.8)
 	return route
 
 
@@ -167,29 +162,32 @@ func _walk_hours(length: float) -> float:
 
 func dismiss() -> void:
 	_departing = false
-	if is_instance_valid(_visitor):
-		_visitor.queue_free()
-	_visitor = null
+	if is_instance_valid(visitor):
+		visitor.queue_free()
+	visitor = null
 	_present_day = 0
 	_paced = false
 
 
 ## Walks the client out of the building and along the sidewalk, then frees them.
 func begin_exit(points: PackedVector3Array) -> bool:
-	if _departing or not is_instance_valid(_visitor):
+	if _departing or not is_instance_valid(visitor):
 		return false
 	_departing = true
 	_paced = false
-	var gone := Signal(_visitor, &"departed")
-	if not gone.is_connected(_on_visitor_departed):
-		gone.connect(_on_visitor_departed)
-	_visitor.call(&"leave", points)
+	visitor.departed.connect(_on_visitor_departed, CONNECT_ONE_SHOT)
+	visitor.leave(points)
 	return true
 
 
 func _on_visitor_departed() -> void:
-	_visitor = null
+	visitor = null
 	_departing = false
+	_clear()
+
+
+func clear() -> void:
+	dismiss()
 	_clear()
 
 
@@ -214,8 +212,9 @@ func _entrance(world: Node) -> Vector3:
 		return Vector3(INF, INF, INF)
 	var at := building.global_position
 	if _freelancer(world):
-		var sidewalk_z := 5.6 if at.z >= 0.0 else -5.6
-		return Vector3(at.x, SIDEWALK_Y, sidewalk_z)
+		if place == &"home":
+			return building.to_global(Vector3(2.2, 0.0, 0.0))
+		return Vector3(at.x, SIDEWALK_Y, 5.6 if at.z >= 0.0 else -5.6)
 	return _playtest_stand(building)
 
 
@@ -388,4 +387,5 @@ func _clear() -> void:
 	client_id = &""
 	display_name = ""
 	place = &""
+	scope_request_id = &""
 	look = {}

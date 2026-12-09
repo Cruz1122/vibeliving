@@ -21,7 +21,7 @@ static func scan(world: Node3D, furniture: Dictionary, inventory: RefCounted) ->
 			chairs[unit] = model
 		elif product in COMPUTERS:
 			computers[unit] = model
-		elif product == &"mesa_reuniones" and String(room).begins_with("enterprise_"):
+		elif product == &"mesa_reuniones":
 			tables[unit] = model
 
 	var used_chairs := {}
@@ -43,13 +43,26 @@ static func scan(world: Node3D, furniture: Dictionary, inventory: RefCounted) ->
 			used_chairs[chair] = true
 
 	var meeting_chairs := 0
-	for table: Node3D in tables.values():
+	var enterprise_tables := 0
+	var daily_chairs: Dictionary = {}
+	for table_unit: int in tables:
+		var table: Node3D = tables[table_unit]
+		var room: StringName = world.office_room_at(table.global_position + Vector3.UP * 0.18)
+		var office := String(room).get_slice("_", 0)
+		var seats: Array[int] = []
 		var bounds: AABB = world._bounds(table)
 		for unit: int in chairs:
-			if not used_chairs.has(unit) and _chair_distance(table, bounds, chairs[unit]) <= 0.75:
-				used_chairs[unit] = true
-				meeting_chairs += 1
-	return {"desks": desks, "meeting_tables": tables.size(), "meeting_chairs": meeting_chairs}
+			var chair: Node3D = chairs[unit]
+			var chair_room: StringName = world.office_room_at(chair.global_position + Vector3.UP * 0.18)
+			if not used_chairs.has(unit) and String(chair_room).begins_with(office + "_") \
+					and _chair_distance(table, bounds, chair) <= 1.1:
+				seats.append(unit)
+		daily_chairs[table_unit] = seats
+		if office == "enterprise":
+			enterprise_tables += 1
+			meeting_chairs = maxi(meeting_chairs, seats.size())
+	return {"desks": desks, "daily_chairs": daily_chairs, "meeting_tables": enterprise_tables,
+		"meeting_chairs": meeting_chairs}
 
 
 static func _device_on_desk(desk: Node3D, bounds: AABB, computers: Dictionary, used: Dictionary) -> int:

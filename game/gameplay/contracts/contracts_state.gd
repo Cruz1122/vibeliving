@@ -40,6 +40,8 @@ const STATUS_LATE: StringName = &"late"
 const STATUS_DELIVERED: StringName = &"delivered"
 const STATUS_CANCELLED: StringName = &"cancelled"
 const STATUS_LOST: StringName = &"lost"
+const INTRO_CONTRACT_ID: StringName = &"intro_dashboard_chispazo"
+const INTRO_MIN_PAYOUT: int = 120
 ## Statuses a contract can only reach after it was accepted. A cancelled
 ## contract may or may not have been accepted.
 const ACCEPTED_STATUSES: Array[StringName] = [
@@ -189,11 +191,11 @@ func open_project(contract_id: StringName, day: int) -> bool:
 	return true
 
 
-## Adds up to the missing work and moves the contract to ready when it is done.
+## Adds up to the missing work. A finished late project retains its late payout.
 ## Returns the amount actually applied. Only active contracts accept work.
 func add_work(contract_id: StringName, units: float) -> float:
-	var record: Dictionary = _require_status(contract_id, STATUS_ACTIVE)
-	if record.is_empty() or units <= 0.0:
+	var record: Dictionary = _record(contract_id)
+	if record.is_empty() or record["status"] not in [STATUS_ACTIVE, STATUS_LATE] or units <= 0.0:
 		return 0.0
 	var remaining: float = get_remaining_work(contract_id)
 	var applied: float = minf(units, remaining)
@@ -202,7 +204,7 @@ func add_work(contract_id: StringName, units: float) -> float:
 	record["work_done"] = float(record["work_done"]) + applied
 	var left: float = get_remaining_work(contract_id)
 	work_added.emit(contract_id, applied, left)
-	if left <= 0.0:
+	if left <= 0.0 and record["status"] == STATUS_ACTIVE:
 		_set_status(contract_id, record, STATUS_READY)
 	return applied
 
@@ -295,6 +297,8 @@ func deliver(contract_id: StringName, economy: Object) -> bool:
 		push_warning("%s: delivery needs an economy collaborator" % WARNING_PREFIX)
 		return false
 	var payout: int = _payout_for(record)
+	if contract_id == INTRO_CONTRACT_ID:
+		payout = maxi(payout, INTRO_MIN_PAYOUT)
 	var movement_id: StringName = StringName("contract_delivery:%s" % contract_id)
 	if not economy.credit(payout, movement_id):
 		push_warning("%s: the economy rejected the delivery of '%s'" % [WARNING_PREFIX, contract_id])
@@ -376,6 +380,10 @@ func get_work_done(contract_id: StringName) -> float:
 
 func get_remaining_work(contract_id: StringName) -> float:
 	return maxf(get_work_required(contract_id) - get_work_done(contract_id), 0.0)
+
+
+func needs_development(contract_id: StringName) -> bool:
+	return get_status(contract_id) in [STATUS_ACTIVE, STATUS_LATE] and get_remaining_work(contract_id) > 0.0
 
 
 func get_quality(contract_id: StringName) -> float:

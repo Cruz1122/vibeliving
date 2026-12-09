@@ -35,6 +35,8 @@ const MISSION_TRACKER := preload("res://game/presentation/missions/mission_track
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const LOADING := preload("res://game/presentation/menus/loading_screen.tscn")
+const SHOP_TUTORIAL_MISSION: StringName = &"m03_basic_consumerism"
+const SHOP_TUTORIAL_MESSAGE := "Disponible al terminar el tutorial"
 const PHONE := preload("res://game/presentation/phone/phone.tscn")
 const COMPUTER := preload("res://game/presentation/computer/computer_screen.tscn")
 const STATION := preload("res://game/world/placement/office_station.tscn")
@@ -146,8 +148,6 @@ var aserrador_meeting: AserradorMeeting
 var events: UnexpectedEvents
 var daily_meetings: DailyMeetings
 var appointments: Appointments
-var _meeting_visitors: Dictionary = {}
-var _seat_rebukes: Dictionary = {}
 var scope_changes: ScopeChanges
 var consumables: ConsumablesInventory
 var policies: EnterprisePolicies
@@ -200,7 +200,6 @@ var _ending: Control
 var _meeting_contract: StringName
 var _active_meeting_mode: StringName = &""
 var _active_scope_request_id: StringName = &""
-var _pending_sleep_objective: StringName = &""
 var _sawing: Control
 var _prompt: PromptLabel
 var _npc_talk: NpcTalkPanel
@@ -220,6 +219,11 @@ var _company_doors: Dictionary[StringName, Node3D] = {}
 var _station_slots: Dictionary[StringName, WorldInteractable] = {}
 var _physical_doors: Dictionary = {}
 var _office_layout: Dictionary = {}
+var _daily_table: Node3D
+var _daily_pending: DailyMeetings.DailyMeeting
+var _daily_staff: Dictionary[StringName, OfficeWorker] = {}
+var _daily_seats: Array[Node3D] = []
+var _daily_wait := 0.0
 var _office_ready: Dictionary = {}
 var _office_markers: Dictionary = {}
 var _office_video: OfficeScrolltok
@@ -389,7 +393,6 @@ func _ready() -> void:
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
 	contracts.delivered.connect(_on_delivered)
-	contracts.meeting_requested.connect(_on_meeting_requested)
 	company.team_changed.connect(_sync_offer_policy_matches)
 
 	_audio = AUDIO.instantiate()
@@ -498,6 +501,7 @@ func _ready() -> void:
 	_mission_tracker = MISSION_TRACKER.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_mission_tracker)
 	_mission_manager.mission_started.connect(func(_mission: MissionData) -> void: _sync_mission_tracker_visibility())
+	_mission_manager.mission_finished.connect(_on_shop_tutorial_mission_finished)
 	_mission_tracker.bind(_mission_manager)
 	_mission_tracker.set_model_library(MISSION_MODEL_PATHS)
 	_apply_preferences()
@@ -589,6 +593,7 @@ func _process(delta: float) -> void:
 		if _audio.get_place() != place:
 			_audio.set_place(place)
 	_update_office_schedule()
+	_update_daily_gathering(delta)
 	_maybe_show_mission_briefing()
 	_sync_mission_tracker_visibility()
 	if _is_furnishing():
@@ -605,12 +610,7 @@ func _process(delta: float) -> void:
 					% [restriction, _furniture_left_glyph, _furniture_right_glyph]
 	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing():
-		if _player_can_start_saw():
-			_prompt.text = "%s · Levantarse    |    %s · Empezar a aserrar" % [
-				action_glyph(&"interact"), action_glyph(&"use_item"),
-			]
-		else:
-			_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
+		_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
 		_prompt.show()
 	_sync_visit_prompt()
 	var running := _view == View.WORLD and is_instance_valid(_player) \
@@ -632,7 +632,8 @@ func _process(delta: float) -> void:
 		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
 	var talking := is_instance_valid(_npc_talk) and _npc_talk.visible
-	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING] and not talking:
+	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING] \
+			and not talking and not is_instance_valid(_daily_table):
 		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
 
@@ -669,12 +670,6 @@ func _input(event: InputEvent) -> void:
 			_cancel_office_hold()
 			get_viewport().set_input_as_handled()
 			return
-	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
-			and not _player.is_lying() and not _is_furnishing() \
-			and event.is_action_pressed(&"use_item") and not event.is_echo() and _player_can_start_saw():
-		_start_seated_sawing()
-		get_viewport().set_input_as_handled()
-		return
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing() \
 			and event.is_action_pressed(&"interact") and not event.is_echo():
@@ -852,6 +847,7 @@ func _begin_play() -> void:
 		"economy": economy,
 		"consumables": consumables,
 		"contracts": contracts,
+		"appointments": appointments,
 		"vibecoding": _vibecoding,
 		"company": company,
 		"progression": progression,
@@ -867,6 +863,9 @@ func _begin_play() -> void:
 		_mission_manager.start_new_run()
 	else:
 		_mission_manager.restore_or_bootstrap()
+		_restore_tutorial_speedmin_budget()
+		_label_shop_displays()
+		appointments.retry_interrupted(session.clock.get_day())
 	_refresh_clock()
 	if _new_game:
 		_create_character()
@@ -1066,38 +1065,6 @@ func _finish_story(_id: StringName) -> void:
 				_player.wake_up()
 			_set_view(View.WORLD)
 			_say_self("Vaya sueño. Hoy me toca ser el aserrador.")
-			_report_sleep_objective(_pending_sleep_objective)
-			_pending_sleep_objective = &""
-
-
-## ContractsState asks for a meeting on every acceptance. The first one after a
-## night's sleep opens with S04 and continues into the first negotiation, S05.
-## Meetings after S05 have no presentation yet.
-func _on_meeting_requested(contract_id: StringName) -> void:
-	if _sequence_active() or _milestones.has_scene(RunMilestones.SCENE_FIRST_NEGOTIATION):
-		return
-	if _milestones.is_aserrador_unlocked():
-		_meeting_contract = contract_id
-		_start_negotiation()
-	elif _slept_before_today():
-		_meeting_contract = contract_id
-		_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", PackedStringArray(), ASERRADOR)
-
-
-## sleep() is the only way the day advances, so every day after the first began
-## with the player sleeping on the day before.
-func _slept_before_today() -> bool:
-	return session.clock.get_day() > GameClock.FIRST_DAY
-
-
-## S05: the negotiation of the meeting S04 opened (acquisition context).
-func _start_negotiation() -> void:
-	if not _begin_sawing_meeting(
-		StringName("negotiation:%s" % _meeting_contract),
-		_meeting_contract,
-		AserradorRules.CONTEXT_ACQUISITION
-	):
-		_end_meeting()
 
 
 func _begin_sawing_meeting(
@@ -1145,7 +1112,6 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	var result := aserrador_meeting.close(session.clock.get_day())
 	if appointments.get_state(_meeting_contract) == Appointments.STATE_IN_PROGRESS:
 		appointments.finish(_meeting_contract)
-		_dismiss_visitor(_meeting_contract)
 	_last_meeting_context = mode
 	_last_meeting_result = result
 	if result in [AserradorRules.RESULT_PERFECT, AserradorRules.RESULT_PARTIAL]:
@@ -1154,7 +1120,10 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 		_shift_bar(&"dopamine", EVENTS_CONFIG.meeting_perfect_dopamine_delta)
 	elif result == AserradorRules.RESULT_FAILED:
 		_shift_bar(&"stress", EVENTS_CONFIG.meeting_failed_stress_delta)
-	_tell_meeting_result(mode, result)
+	if mode == AserradorRules.CONTEXT_DAILY and is_instance_valid(_daily_table):
+		_finish_office_daily()
+	else:
+		_tell_meeting_result(mode, result)
 	if mode == AserradorRules.CONTEXT_ACQUISITION:
 		_milestones.mark_scene(RunMilestones.SCENE_FIRST_NEGOTIATION)
 	elif mode == AserradorRules.CONTEXT_SCOPE_CHANGE and scope_req_id != &"":
@@ -1162,20 +1131,22 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	_end_meeting()
 
 
-## A negotiation the player leaves is not resolved: S05 waits for the next
-## acceptance. S04 stays seen.
 func _cancel_negotiation(_meeting_id: StringName, _reason: StringName) -> void:
 	if is_instance_valid(_sawing):
 		var mode := _active_meeting_mode
 		var scope_req_id := _active_scope_request_id
 		_last_meeting_result = &""
 		aserrador_meeting.cancel()
+		if appointments.get_state(_meeting_contract) == Appointments.STATE_IN_PROGRESS:
+			appointments.retry(_meeting_contract)
+			_client_meeting_open = false
 		if mode == AserradorRules.CONTEXT_SCOPE_CHANGE and scope_req_id != &"":
 			scope_changes.resolve_negotiation(scope_req_id, false)
 		_end_meeting()
 
 
 func _end_meeting() -> void:
+	_release_daily_staff()
 	_audio.stop_voices()
 	if is_instance_valid(_sawing):
 		_sawing.hide()
@@ -1680,6 +1651,10 @@ func _load_game_from_pause() -> void:
 
 
 func _refresh_after_pause_load() -> void:
+	_release_daily_staff()
+	_set_meeting_ray_clearance(false)
+	_client_visits.clear()
+	appointments.retry_interrupted(session.clock.get_day())
 	# Save providers restore without emitting every presentation signal; refresh the
 	# live consumers that are already mounted before resuming the restored run.
 	_configure_stage()
@@ -1703,6 +1678,8 @@ func _refresh_after_pause_load() -> void:
 	_team.refresh()
 	_briefing_read = null
 	_mission_manager.restore_or_bootstrap()
+	_restore_tutorial_speedmin_budget()
+	_label_shop_displays()
 	_wellbeing.refresh_psychosis()
 
 
@@ -2110,8 +2087,7 @@ func _confirm_furniture(unit: int, pose: Transform3D, wall_mounted := false) -> 
 
 
 func _report_meeting_setup_placement(unit: int, product: StringName) -> void:
-	var mission := _mission_manager.get_current_mission() if is_instance_valid(_mission_manager) else null
-	if mission == null or mission.id != &"m07_home_showroom":
+	if not is_instance_valid(_mission_manager) or _mission_manager.get_completed_missions().has(&"m07_home_showroom"):
 		return
 	var model: Node3D = _placed_furniture.get(unit)
 	if not is_instance_valid(model):
@@ -2161,6 +2137,10 @@ func _on_hold_completed(_id: StringName, _kind: StringName, target: Node) -> voi
 ## Marks every interaction of a player-placed model as a hold-to-store target.
 ## Shop displays are never tagged.
 func _tag_furniture_hold(model: Node3D, unit: int) -> void:
+	var table: bool = _inventory.item_product(unit) == &"mesa_reuniones" and _world.has_method(&"office_room_at") \
+		and _world.office_room_at(model.global_position + Vector3.UP * 0.18) != &""
+	var pickup_id := &"daily_table" if table else &"pickup"
+	var pickup_prompt := "Iniciar reunión diaria · 09:00 a 13:00" if table else ""
 	var tagged := 0
 	for target: WorldInteractable in model.find_children("*", "WorldInteractable", true, false):
 		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2"]:
@@ -2173,8 +2153,8 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 		if WorldInteractable.find_for_collider(body) != null:
 			continue
 		var pickup := WorldInteractable.new()
-		pickup.interactable_id = &"pickup"
-		pickup.prompt_text = ""
+		pickup.interactable_id = pickup_id
+		pickup.prompt_text = pickup_prompt
 		pickup.collision_layer = 0
 		pickup.collision_mask = 0
 		pickup.monitoring = false
@@ -2182,8 +2162,8 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 		pickup.set_meta(&"hold_seconds", 0.8)
 		body.add_child(pickup)
 	if bodies.is_empty() and tagged == 0:
-		var pickup: WorldInteractable = _world._target(model, _world._bounds(model), &"pickup",
-			"", Vector3(0.2, 0.2, 0.2))
+		var pickup: WorldInteractable = _world._target(model, _world._bounds(model), pickup_id,
+			pickup_prompt, Vector3(0.2, 0.2, 0.2))
 		pickup.set_meta(&"furniture_unit", unit)
 		pickup.set_meta(&"hold_seconds", 0.8)
 
@@ -2191,6 +2171,11 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 func _store_furniture(unit: int) -> bool:
 	var model: Node3D = _placed_furniture.get(unit)
 	if not is_instance_valid(model):
+		return false
+	if model == _daily_table or _daily_seats.has(model):
+		return false
+	if is_instance_valid(_client_visits.visitor) and _client_visits.visitor.reserves(model):
+		_flash_prompt("Silla ocupada")
 		return false
 	var support: AABB = _world._bounds(model)
 	for other_unit: int in _placed_furniture:
@@ -2225,7 +2210,11 @@ func _store_furniture(unit: int) -> bool:
 
 
 func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
+	if _daily_pending != null:
+		return
 	match id:
+		&"daily_table":
+			_start_office_daily(int(target.get_meta(&"furniture_unit", 0)))
 		&"waste_display":
 			_cycle_screen_wallpaper(target as WorldInteractable)
 		&"office_pay_box":
@@ -2236,8 +2225,6 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_wardrobe(target.get_meta(&"wardrobe_model", null) as Node3D)
 		&"bed":
 			_begin_sleep(target)
-		&"pickup":
-			_try_start_meeting(int(target.get_meta(&"furniture_unit", 0)) if target != null else 0)
 		&"sit":
 			if _player.is_seated():
 				_player.stand_up()
@@ -2253,7 +2240,10 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 				if seat.has_meta(&"seat_swivel"):
 					swivel = seat.get_meta(&"seat_swivel") as Node3D
 				var pose: Transform3D = seat.get_meta(&"seat_pose", Transform3D.IDENTITY)
-				if _client_on_seat(pose):
+				if _daily_seats.has(seat.get_parent()):
+					_flash_prompt("Silla reservada para la reunión")
+					return
+				if is_instance_valid(_client_visits.visitor) and _client_visits.visitor.reserves(seat.get_parent() as Node3D):
 					_flash_prompt("Silla ocupada")
 					return
 				_player.sit_at(pose, float(seat.get_meta(&"seat_eye", 1.15)), swivel, seat.get_parent() as Node3D)
@@ -2324,59 +2314,82 @@ func prepare_client_visit(immediate: bool, requested_place: StringName) -> Dicti
 
 
 func _advance_client_visit() -> void:
+	if not is_instance_valid(_world):
+		return
 	var clock := session.clock
-	var change := String(_client_visits.tick(
-		_world, clock.get_day(), clock.get_hour_float(), clock.time_scale
-	))
+	if not _client_visits.is_scheduled() and _view in [View.WORLD, View.PHONE] and not _sleeping:
+		var day := clock.get_day()
+		if _view == View.WORLD and appointments.has_scheduled_on(day) \
+				and not _milestones.has_scene(RunMilestones.SCENE_ASERRADOR) and not _sequence_active():
+			_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", PackedStringArray(), ASERRADOR)
+			return
+		var upcoming := appointments.due(day, Appointments.HOUR)
+		if not upcoming.is_empty() and (clock.get_hour_float() >= float(Appointments.HOUR) - 0.5 \
+				or clock.get_hour() < GameClock.WAKE_HOUR):
+			_spawn_negotiation_visitor(upcoming[0])
+			return
+		for request: ScopeChanges.ScopeChangeRequest in scope_changes.get_requests():
+			if request.get_state() == ScopeChanges.STATE_NEGOTIATING:
+				_spawn_negotiation_visitor(request.get_contract_id(), request.get_id())
+				return
+	var change := _client_visits.tick(_world, clock.get_day(), clock.get_hour_float())
 	if change == "walking":
 		_listen_for_client()
-		_flash_prompt("%s va camino a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
-	elif change == "leave":
+	elif change == "leave" and not _client_meeting_open:
 		_send_client_away()
-		_flash_prompt("%s se fue. La reunión venció a las 13:00." % _client_visits.display_name)
+
+
+func _spawn_negotiation_visitor(project: StringName, scope_request: StringName = &"") -> void:
+	var profile := _content.get_client(contracts.get_client_id(project))
+	if profile == null:
+		return
+	_client_visits.schedule(session.clock.get_day(), project, profile, _current_meeting_place(), scope_request)
+	if _client_visits.spawn(_world, false):
+		_listen_for_client()
+	else:
+		_client_visits.on_day(session.clock.get_day() + 1)
 
 
 func _listen_for_client() -> void:
-	var visitor := _world.get_node_or_null(^"ClientVisitor")
-	if visitor == null or not visitor.has_signal(&"reached_door"):
-		return
-	var arrived := Signal(visitor, &"reached_door")
-	if not arrived.is_connected(_on_client_reached_door):
-		arrived.connect(_on_client_reached_door)
-	var seated := Signal(visitor, &"sat_down")
-	if not seated.is_connected(_on_client_sat):
-		seated.connect(_on_client_sat)
-	var blocked := Signal(visitor, &"route_blocked")
-	if not blocked.is_connected(_on_client_route_blocked):
-		blocked.connect(_on_client_route_blocked)
-	visitor.call(&"announce_if_arrived")
+	var visitor := _client_visits.visitor
+	_failed_seat_approaches.clear()
+	visitor.reached_door.connect(_on_client_reached_door)
+	visitor.sat_down.connect(_on_client_sat)
+	visitor.route_blocked.connect(_on_client_route_blocked)
+	visitor.exit_blocked.connect(_on_client_exit_blocked)
+	_flash_prompt("%s va camino a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
 
 
 func _on_client_reached_door() -> void:
-	_failed_seat_approaches.clear()
-	_raise_meeting_tables(_client_visits.place)
-	var setup: Dictionary = _visit_setup()
-	if bool(setup["ready"]) and _send_client_to_seat():
+	if _send_client_to_seat():
 		return
-	if bool(setup["ready"]):
-		_flash_prompt("%s llegó a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
-		return
-	var line := String(setup["line"])
+	_client_visits.visitor.abandon_seat()
+	var line := String(_visit_setup()["line"])
+	if line.is_empty():
+		line = "Deja libre una silla y el paso hasta ella."
 	_flash_prompt(line)
-	if is_instance_valid(_audio):
-		_audio.speak(_client_visits.display_name, line)
+	_audio.speak(_client_visits.display_name, line)
 
 
 func _on_client_sat() -> void:
-	_set_meeting_table_ray(true)
-	_flash_prompt("%s se sentó en %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
+	_set_meeting_ray_clearance(true)
+	_sync_visit_prompt()
+	_flash_prompt("%s ya está en su silla. Mira al cliente y pulsa %s para empezar." % [
+		_client_visits.display_name, action_glyph(&"interact"),
+	])
 
 
-func _set_meeting_table_ray(ignored: bool) -> void:
+func _set_meeting_ray_clearance(ignored: bool) -> void:
 	if not is_instance_valid(_player):
 		return
+	var visitor := _client_visits.visitor
+	var chair := visitor.get_chair() if is_instance_valid(visitor) else null
+	if is_instance_valid(chair):
+		# The chair's solid box and seat prompt overlap the seated mannequin.
+		for collider: CollisionObject3D in chair.find_children("*", "CollisionObject3D", true, false):
+			_player.ignore_interaction(collider, ignored)
 	for unit: int in _placed_furniture:
-		if _inventory.item_product(unit) != &"mesa_reuniones":
+		if _inventory.item_product(unit) not in MeetingFurniture.TABLES:
 			continue
 		var table: Node3D = _placed_furniture[unit]
 		if not is_instance_valid(table):
@@ -2386,69 +2399,64 @@ func _set_meeting_table_ray(ignored: bool) -> void:
 
 
 func _on_client_route_blocked() -> void:
-	var visitor := _world.get_node_or_null(^"ClientVisitor")
-	if visitor == null:
-		return
-	var failed: Vector3 = visitor.call(&"approach_point")
-	_failed_seat_approaches.append(failed)
-	if _send_client_to_seat():
-		return
-	visitor.call(&"abandon_seat")
-	_flash_prompt("%s llegó a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
+	var visitor := _client_visits.visitor
+	_failed_seat_approaches.append(visitor.approach_point())
+	_on_client_reached_door()
 
 
 func _send_client_away() -> void:
-	_set_meeting_table_ray(false)
-	if not is_instance_valid(_world):
-		return
-	var visitor := _world.get_node_or_null(^"ClientVisitor") as Node3D
-	if visitor == null or bool(visitor.call(&"is_leaving")):
-		return
-	var from := visitor.global_position
-	var goals := _client_visits.exit_goals(_world, from)
-	var approach: Vector3 = visitor.call(&"approach_point")
-	var points := PackedVector3Array()
-	if approach.is_finite() and from.distance_to(approach) > 0.35 and from.distance_to(approach) < 4.0:
-		points.append(approach)
-	points.append_array(goals)
-	var safe := MeetingFurniture.around_tables(
-		_world, _placed_furniture, _inventory, _client_visits.place, from, points
-	)
-	_client_visits.begin_exit(safe)
+	_set_meeting_ray_clearance(false)
+	var visitor := _client_visits.visitor
+	if is_instance_valid(visitor) and not visitor.is_leaving():
+		_client_visits.begin_exit(_client_visits.exit_goals(_world, visitor.exit_anchor()))
+
+
+func _on_client_exit_blocked() -> void:
+	var visitor := _client_visits.visitor
+	if _world.has_method(&"meeting_walk"):
+		visitor.reroute_inside_exit(_world.meeting_walk(
+			_client_visits.place, visitor.global_position, visitor.exit_anchor(), visitor.get_rid()
+		))
 
 
 func _send_client_to_seat() -> bool:
-	var visitor := _world.get_node_or_null(^"ClientVisitor")
-	if visitor == null or bool(visitor.call(&"is_seated")) or bool(visitor.call(&"gave_up_seat")):
+	var visitor := _client_visits.visitor
+	if not is_instance_valid(visitor) or visitor.is_seated() or visitor.is_leaving():
 		return false
-	if bool(visitor.call(&"is_heading_to_seat")) and _failed_seat_approaches.is_empty():
-		return false
-	var body := visitor as Node3D
-	if body == null:
-		return false
-	var routes: Array[Dictionary] = MeetingFurniture.seat_routes(
-		_world, _placed_furniture, _inventory, _client_visits.place, body.global_position
+	var routes := MeetingFurniture.seat_routes(
+		_world, _placed_furniture, _inventory, _client_visits.place, visitor.global_position,
+		_player.get_seated_furniture()
 	)
 	for route: Dictionary in routes:
+		var chair: Node3D = route["chair"]
+		if _meeting_chair_occupied(chair):
+			continue
 		var approach: Vector3 = route["approach"]
 		if _approach_failed(approach):
 			continue
-		var packed: Variant = route["points"]
-		var pose: Variant = route["seat"]
-		if not packed is PackedVector3Array or not pose is Transform3D:
+		var points := PackedVector3Array([approach])
+		if _world.has_method(&"meeting_walk"):
+			points = _world.meeting_walk(_client_visits.place, visitor.global_position, approach, visitor.get_rid())
+		if points.is_empty():
 			continue
-		var points: PackedVector3Array = packed
-		var seat: Transform3D = pose
-		visitor.call(&"continue_to_seat", points, seat)
+		visitor.continue_to_seat(points, route["seat"], chair)
 		return true
+	return false
+
+
+func _meeting_chair_occupied(chair: Node3D) -> bool:
+	if _player.is_sitting_on(chair):
+		return true
+	var unit: Variant = _placed_furniture.find_key(chair)
+	for marker: Node3D in _office_markers.values():
+		if is_instance_valid(marker) and marker.get_meta(&"chair", 0) == unit:
+			return true
 	return false
 
 
 func _approach_failed(approach: Vector3) -> bool:
 	for failed: Vector3 in _failed_seat_approaches:
-		var flat := approach - failed
-		flat.y = 0.0
-		if flat.length() < 0.35:
+		if failed.distance_to(approach) < 0.25:
 			return true
 	return false
 
@@ -2631,118 +2639,65 @@ func _place_meeting_piece(product: StringName, pose: Transform3D) -> Node3D:
 	return placed
 
 
-func _visit_body(target: Node) -> Node:
-	var node := target
-	while node != null:
-		if node.has_method(&"has_reached"):
-			return node
-		node = node.get_parent()
-	return null
-
-
 func _open_client_visit(target: Node) -> void:
-	if _view != View.WORLD or target == null:
+	if _view != View.WORLD or _is_furnishing() or not is_instance_valid(_client_visits.visitor):
 		return
-	var body := _visit_body(target)
-	if body != null and bool(body.call(&"is_leaving")):
-		_flash_prompt("Ya me voy.")
+	var visitor := _client_visits.visitor
+	if target.get_parent() != visitor or visitor.is_leaving():
 		return
-	if body != null and not bool(body.call(&"has_reached")):
-		_flash_prompt("Todavía voy para allá.")
+	if not visitor.is_seated():
+		if visitor.gave_up_seat():
+			_failed_seat_approaches.clear()
+			_on_client_reached_door()
 		return
-	var project_id := StringName(target.get_meta(&"contract_id", &""))
-	if project_id == &"" and body != null:
-		project_id = StringName(body.get_meta(&"contract_id", &""))
-	if project_id == &"":
-		return
-	var setup: Dictionary = _visit_setup()
-	if not bool(setup["ready"]):
-		var line := String(setup["line"])
-		_flash_prompt(line)
-		if is_instance_valid(_audio):
-			_audio.speak(_client_visits.display_name, line)
-		return
-	if _player_can_start_saw():
-		_start_seated_sawing()
-		return
-	_flash_prompt("Siéntate para empezar.")
 
-
-func _player_can_start_saw() -> bool:
-	if not is_instance_valid(_player) or not _player.is_seated() or _player.is_lying():
-		return false
-	if not is_instance_valid(_world) or not _client_visits.is_scheduled():
-		return false
-	var visitor := _world.get_node_or_null(^"ClientVisitor")
-	if visitor == null or not bool(visitor.call(&"is_seated")):
-		return false
-	if not bool(_visit_setup()["ready"]):
-		return false
-	for unit: int in _placed_furniture:
-		var chair := _placed_furniture[unit]
-		if not is_instance_valid(chair) or not _player.is_sitting_on(chair):
-			continue
-		return MeetingFurniture.is_meeting_chair(
-			_world, _placed_furniture, _inventory, _client_visits.place, chair
+	var project := _client_visits.contract_id
+	var scope_request := _client_visits.scope_request_id
+	if scope_request != &"":
+		if not _crews_available():
+			return
+		_meeting_contract = project
+		_active_scope_request_id = scope_request
+		_client_meeting_open = _begin_sawing_meeting(
+			StringName("scope:%s" % scope_request), project, AserradorRules.CONTEXT_SCOPE_CHANGE
 		)
-	return false
-
-
-func _client_on_seat(pose: Transform3D) -> bool:
-	var visitor := _world.get_node_or_null(^"ClientVisitor") if is_instance_valid(_world) else null
-	if visitor == null or not bool(visitor.call(&"is_seated")):
-		return false
-	var origin: Vector3 = visitor.call(&"seat_origin")
-	var flat := origin - pose.origin
-	flat.y = 0.0
-	return flat.length() < 0.45
+		if not _client_meeting_open:
+			scope_changes.resolve_negotiation(scope_request, false)
+			_send_client_away()
+			_end_meeting()
+		return
+	var booked := appointments.get_state(project) == Appointments.STATE_SCHEDULED
+	if booked:
+		if appointments.get_day(project) != session.clock.get_day() or not appointments.begin(project):
+			return
+	else:
+		for meeting: DailyMeetings.DailyMeeting in daily_meetings.get_pending_meetings():
+			if meeting.get_project_id() == project and _daily_meeting_is_open(meeting):
+				_on_meeting_attend_requested(meeting.get_id())
+				_client_meeting_open = _view == View.MEETING
+				return
+	_meeting_contract = project
+	_client_meeting_open = _begin_sawing_meeting(
+		StringName("negotiation:%s" % project), project, AserradorRules.CONTEXT_ACQUISITION
+	)
+	if not _client_meeting_open:
+		appointments.retry(project)
+		_end_meeting()
 
 
 func _sync_visit_prompt() -> void:
-	if not is_instance_valid(_world):
+	var visitor := _client_visits.visitor
+	if not is_instance_valid(visitor):
 		return
-	var visitor := _world.get_node_or_null(^"ClientVisitor")
-	if visitor == null:
-		return
-	var talk: WorldInteractable = null
-	for child: Node in visitor.get_children():
-		var area := child as WorldInteractable
-		if area != null and area.interactable_id == &"client_visit":
-			talk = area
-			break
-	if talk == null:
-		return
-	var leaving := bool(visitor.call(&"is_leaving"))
-	var text := "Ya me voy." if leaving else "Reunirte con %s" % _client_visits.display_name
-	if not leaving and _player_can_start_saw():
-		text = "Empezar a aserrar"
-	if talk.prompt_text != text:
-		talk.prompt_text = text
-
-
-func _start_seated_sawing() -> void:
-	var visitor := _world.get_node_or_null(^"ClientVisitor")
-	if visitor == null:
-		return
-	var project_id := StringName(visitor.get_meta(&"contract_id", &""))
-	if project_id == &"":
-		return
-	for meeting: DailyMeetings.DailyMeeting in daily_meetings.get_pending_meetings():
-		if meeting.get_project_id() == project_id and _daily_meeting_is_open(meeting):
-			_client_meeting_open = true
-			_on_meeting_attend_requested(meeting.get_id())
-			if _view != View.MEETING:
-				_client_meeting_open = false
-			return
-	_meeting_contract = project_id
-	if not _begin_sawing_meeting(
-		StringName("visit:%s" % project_id),
-		project_id,
-		AserradorRules.CONTEXT_ACQUISITION
-	):
-		_end_meeting()
-		return
-	_client_meeting_open = true
+	var talk := WorldInteractable.find_for_collider(visitor)
+	if visitor.is_leaving():
+		talk.prompt_text = "Ya me voy."
+	elif visitor.is_seated():
+		talk.prompt_text = "Empezar a aserrar"
+	elif visitor.gave_up_seat():
+		talk.prompt_text = "Ofrecer una silla a %s" % _client_visits.display_name
+	else:
+		talk.prompt_text = "Va camino a la reunión"
 
 
 func _open_npc_talk(target: Node) -> void:
@@ -2888,13 +2843,12 @@ func _begin_sleep(target: Node = null) -> void:
 		_viewmodel.hide()
 	var clock := session.clock
 	var sleep_hour := clock.get_hour_float()
-	var sleep_objective := _sleep_objective_for_active_mission()
 	_advance_office_work()
 	_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
+	_report_sleep_objectives(clock.get_day() + 1)
 	clock.sleep()
 	if not _milestones.has_scene(RunMilestones.SCENE_ASERRADOR) \
 			and appointments.has_scheduled_on(clock.get_day()):
-		_pending_sleep_objective = sleep_objective
 		if is_instance_valid(_player):
 			_player.wake_up()
 		_sleeping = false
@@ -2914,31 +2868,21 @@ func _begin_sleep(target: Node = null) -> void:
 		if is_instance_valid(_player):
 			_player.set_sleeping(false)
 		_sync_quick_viewmodel()
-		_report_sleep_objective(sleep_objective)
 		return
 	if not _fade_running:
 		_fade_running = true
 		await _play_sleep_fade()
-	_report_sleep_objective(sleep_objective)
 
 
-func _sleep_objective_for_active_mission() -> StringName:
+func _report_sleep_objectives(next_day: int) -> void:
 	if not is_instance_valid(_mission_manager):
-		return &""
-	var mission := _mission_manager.get_current_mission()
-	if mission == null:
-		return &""
-	match mission.id:
-		&"m05_sleep_for_the_weak":
-			return &"event:tutorial_sleep"
-		&"m07_home_showroom":
-			return &"event:meeting_prep_sleep"
-	return &""
-
-
-func _report_sleep_objective(event: StringName) -> void:
-	if not event.is_empty() and is_instance_valid(_mission_manager):
-		_mission_manager.report(event)
+		return
+	if contracts.get_status(ContractsState.INTRO_CONTRACT_ID) == ContractsState.STATUS_DELIVERED \
+			and _mission_manager.get_task_progress(&"m05_sleep_for_the_weak", &"sleep_after_delivery") < 1.0:
+		_mission_manager.report(&"event:tutorial_sleep")
+	if appointments.has_scheduled_on(next_day) \
+			and _mission_manager.get_task_progress(&"m07_home_showroom", &"sleep_before_meeting") < 1.0:
+		_mission_manager.report(&"event:meeting_prep_sleep")
 
 
 func _play_sleep_fade() -> void:
@@ -3088,6 +3032,26 @@ func _shop_stage() -> StringName:
 	return &"enterprise" if preview_all_shop_items else progression.get_stage()
 
 
+func _tutorial_shops_locked() -> bool:
+	return not preview_all_shop_items and not _mission_manager.get_completed_missions().has(SHOP_TUTORIAL_MISSION)
+
+
+func _on_shop_tutorial_mission_finished(id: StringName) -> void:
+	if id == SHOP_TUTORIAL_MISSION:
+		_label_shop_displays()
+
+
+## Saves paid before the minimum was added can reach D2 short of one Speedmin.
+func _restore_tutorial_speedmin_budget() -> void:
+	if not _tutorial_shops_locked() or contracts.get_status(ContractsState.INTRO_CONTRACT_ID) != ContractsState.STATUS_DELIVERED \
+			or _inventory.count_owned(&"speedmin") > 0 \
+			or _mission_manager.get_task_progress(SHOP_TUTORIAL_MISSION, &"consume") >= 1.0:
+		return
+	var shortfall := consumables.get_price(&"speedmin") - economy.get_balance()
+	if shortfall > 0:
+		economy.credit(shortfall, &"tutorial_speedmin_shortfall")
+
+
 func _on_shop_balance_changed(_balance: int) -> void:
 	if is_instance_valid(_world):
 		_label_shop_displays()
@@ -3096,6 +3060,7 @@ func _on_shop_balance_changed(_balance: int) -> void:
 func _label_shop_displays() -> void:
 	if not is_instance_valid(_world):
 		return
+	var tutorial_locked := _tutorial_shops_locked()
 	var products := {}
 	for shop in [&"d2", &"ntronix"]:
 		for entry in _inventory.get_products(shop, _shop_stage()):
@@ -3125,12 +3090,14 @@ func _label_shop_displays() -> void:
 				label.text = "%s\nYa lo tienes" % display_name
 				label.modulate = Color(0.72, 0.72, 0.76)
 			continue
-		if entry.get("locked", false):
+		var locked_by_tutorial: bool = tutorial_locked and entry.id != &"speedmin"
+		if locked_by_tutorial or entry.get("locked", false):
+			var message := SHOP_TUTORIAL_MESSAGE if locked_by_tutorial else "Disponible más adelante"
 			target.interaction_enabled = false
-			target.prompt_text = "Disponible más adelante"
+			target.prompt_text = message
 			target.prompt_price = 0
 			if label != null:
-				label.text = "%s\nDisponible más adelante" % display_name
+				label.text = "%s\n%s" % [display_name, message]
 				label.modulate = Color(0.72, 0.72, 0.76)
 			continue
 		target.interaction_enabled = true
@@ -3210,7 +3177,8 @@ func _buy_display_product(target: WorldInteractable) -> void:
 
 
 func _purchase_item(shop: StringName, item_id: StringName) -> StringName:
-	var result := _inventory.purchase(shop, item_id, _shop_stage())
+	var result := &"tutorial_locked" if item_id != &"speedmin" and _tutorial_shops_locked() \
+		else _inventory.purchase(shop, item_id, _shop_stage())
 	_audio.play_purchase_result(result == &"")
 	if result == &"":
 		if item_id in [&"papas", &"speedmin"]:
@@ -3829,7 +3797,7 @@ func _enterprise_furniture_missing() -> String:
 
 
 func _sync_office_team() -> void:
-	company.sync_workstations(_office_ready, _enterprise_furniture_missing().is_empty())
+	company.sync_workstations(_office_ready)
 	var employees := company.get_employees()
 	for employee: StringName in _pay_messages.keys():
 		if not employees.any(func(entry: Dictionary) -> bool: return entry.id == employee):
@@ -3970,11 +3938,14 @@ func _open_pay_box(employee_id: StringName) -> void:
 func _office_projects() -> Array[Dictionary]:
 	var projects: Array[Dictionary] = []
 	var employee := _office_action_employee
-	for id: StringName in contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE):
-		var data := _content.get_contract(id)
+	var open := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
+	open.append_array(contracts.get_ids_with_status(ContractsState.STATUS_LATE))
+	for id: StringName in open:
+		if not contracts.needs_development(id):
+			continue
 		var hours := company.estimate_project_hours(employee, id)
 		var eta := "ETA sin definir" if hours < 0.0 else "%.1f h" % hours
-		projects.append({"id": id, "title": data.title, "eta": eta})
+		projects.append({"id": id, "title": _project_title(id), "eta": eta})
 	return projects
 
 
@@ -4190,6 +4161,10 @@ func _focused_office_desk() -> int:
 	var ray := _player_camera.get_node(^"InteractionRay") as RayCast3D
 	var target := WorldInteractable.find_for_collider(ray.get_collider())
 	var unit := int(target.get_meta(&"furniture_unit", 0)) if target != null else 0
+	if unit == 0:
+		# A desk missing a computer or a chair has no such key; matching unit 0
+		# here would tag every non-furniture target (shop products included).
+		return 0
 	if _office_layout.desks.has(unit):
 		return unit
 	# Looking at the computer or the chair of a ready desk also assigns to it.
@@ -4202,11 +4177,11 @@ func _focused_office_desk() -> int:
 
 func _update_office_hold(delta: float) -> void:
 	if is_instance_valid(_office_status):
-		_office_status.visible = _view == View.WORLD and String(_room).begins_with("enterprise_")
+		var office := StringName(String(_room).get_slice("_", 0))
+		_office_status.visible = _view == View.WORLD and office in [&"startup", &"enterprise"] \
+			and get_daily_seat_count(office) < 2
 		if _office_status.visible:
-			var missing := _enterprise_furniture_missing()
-			_office_status.text = missing
-			_office_status.visible = not missing.is_empty()
+			_office_status.text = "Reunión diaria · Mesa de Ntronix y una silla por empleado (mín. 2)"
 	if _office_hold_unit == 0:
 		return
 	if _view != View.WORLD or _focused_office_desk() != _office_hold_unit or _player.is_holding():
@@ -4328,11 +4303,11 @@ func _advance_office_work(whole_minutes := false) -> void:
 func _on_day_changed(day: int) -> void:
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
+	_set_meeting_ray_clearance(false)
 	_client_visits.on_day(day)
 	_advance_client_visit()
 	for lost_id: StringName in appointments.lose_expired(day):
 		contracts.mark_lost(lost_id)
-		_dismiss_visitor(lost_id)
 		_refresh_contract(lost_id, contracts.get_status(lost_id))
 	daily_meetings.expire_before(day)
 	if is_instance_valid(_world) and _world.has_method(&"restock_d2"):
@@ -4358,8 +4333,6 @@ func _on_hour_changed(hour: int) -> void:
 		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
 	_advance_client_visit()
-	if hour >= Appointments.HOUR:
-		_sync_meeting_visitors()
 	consumables.advance_game_hours(1.0)
 	events.advance_hour(hour)
 	var late := not contracts.get_ids_with_status(ContractsState.STATUS_LATE).is_empty()
@@ -4509,70 +4482,8 @@ func _refresh_clock() -> void:
 	_phone.set_status_time("%02d:%02d" % [clock.get_hour(), clock.get_minute()])
 
 
-func _try_start_meeting(unit: int) -> void:
-	if unit == 0 or _view != View.WORLD or not _placed_furniture.has(unit):
-		return
-	var seated_client := _world.get_node_or_null(^"ClientVisitor") if is_instance_valid(_world) else null
-	if seated_client != null and bool(seated_client.call(&"is_seated")):
-		return
-	var product := _inventory.item_product(unit)
-	if product != &"mesa_reuniones" and product != &"escritorio":
-		return
-	var due := appointments.due(session.clock.get_day(), session.clock.get_hour())
-	if due.is_empty():
-		return
-	if not aserrador_rules.is_aserrador_unlocked():
-		_flash_prompt("El Aserrador sigue cerrado.")
-		return
-	if not _meeting_pair_ready():
-		_flash_prompt("Acerca dos sillas a la mesa.")
-		return
-	if not appointments.begin(due[0]):
-		return
-	_meeting_contract = due[0]
-	if not _begin_sawing_meeting(
-		StringName("negotiation:%s" % due[0]), due[0], AserradorRules.CONTEXT_ACQUISITION
-	):
-		_end_meeting()
-
-
-func _sync_meeting_visitors() -> void:
-	if not is_instance_valid(_world):
-		return
-	var index := 0
-	if not _meeting_pair_ready():
-		for contract_id: StringName in appointments.due(session.clock.get_day(), session.clock.get_hour()):
-			_rebuke_missing_seats(contract_id)
-		return
-	for contract_id: StringName in appointments.due(session.clock.get_day(), session.clock.get_hour()):
-		if _meeting_visitors.has(contract_id):
-			index += 1
-			continue
-		var spot := _meeting_furniture()
-		if spot.is_empty():
-			_rebuke_missing_seats(contract_id)
-			continue
-		var visitor := _spawn_visitor(contract_id, spot, index)
-		if visitor == null:
-			continue
-		_meeting_visitors[contract_id] = visitor
-		index += 1
-
-
-func _meeting_furniture() -> Dictionary:
-	var desk := {}
-	for unit: int in _placed_furniture:
-		var product := _inventory.item_product(unit)
-		if product != &"mesa_reuniones" and product != &"escritorio":
-			continue
-		var model: Node3D = _placed_furniture[unit]
-		if not OfficeLayout.has_two_nearby_chairs(model, _world, _chair_nodes()):
-			continue
-		var spot := {"unit": unit, "model": model}
-		if product == &"mesa_reuniones":
-			return spot
-		desk = spot
-	return desk
+func _current_meeting_place() -> StringName:
+	return ClientVisits.place_for_stage(progression.get_stage())
 
 
 func _chair_nodes() -> Dictionary:
@@ -4604,72 +4515,15 @@ func _sync_meeting_table_reach() -> void:
 		_player.interaction_distance = FpsController.DEFAULT_INTERACTION_DISTANCE
 
 
-## Public for the mission chain: whether the home already seats a client.
+## Public for the mission chain: whether the current venue can host a meeting.
 func is_meeting_ready() -> bool:
 	return _meeting_pair_ready()
 
 
 func _meeting_pair_ready() -> bool:
-	return not _meeting_furniture().is_empty()
-
-
-func _rebuke_missing_seats(contract_id: StringName) -> void:
-	if _seat_rebukes.has(contract_id):
-		return
-	_seat_rebukes[contract_id] = true
-	var data := _content.get_contract(contract_id)
-	var client := "La clienta" if data == null else _content.client_name(data.client_id)
-	_phone.add_chat_message(
-		StringName("no_seat:%s" % contract_id), client,
-		"¿Y yo dónde me siento, huevón? Pon la mesa y dos sillas."
-	)
-	_flash_prompt("Te escribió %s. Sin sillas no aparece." % client)
-
-
-func _spawn_visitor(contract_id: StringName, spot: Dictionary, index: int) -> OfficeWorker:
-	var model: Node3D = spot["model"]
-	var chairs := {}
-	for other: int in _placed_furniture:
-		if _inventory.item_product(other) in [&"silla", &"silla_gaming"]:
-			chairs[other] = _placed_furniture[other]
-	var client := OfficeLayout.nearest_meeting_chair(model, _world, chairs)
-	if client == 0:
-		_rebuke_missing_seats(contract_id)
-		return null
-	var chair_node: Node3D = chairs[client]
-	var marker := Node3D.new()
-	marker.name = "MeetingVisitor"
-	marker.set_meta(&"employee", "client_%d" % index)
-	_world.add_child(marker)
-	var actor := OfficeWorker.new()
-	actor.name = "Client"
-	marker.add_child(actor)
-	var looks := [
-		{"sex": "female", "top": 2, "bottom": 1, "hair": 1, "glasses": 2, "skin": 2},
-		{"sex": "male", "top": 2, "bottom": 4, "hair": 1, "glasses": 0, "skin": 3},
-	]
-	var look: Dictionary = MANNEQUIN_AVATAR.normalize(looks[index % looks.size()])
-	var room: StringName = &"house"
-	if progression.get_stage() != &"freelancer":
-		room = StringName(_world.office_room_at(model.global_position))
-	var video: Texture2D = _office_video.get_texture() if is_instance_valid(_office_video) else ImageTexture.new()
-	var computer: Node3D = model
-	for other: int in _placed_furniture:
-		if _inventory.item_product(other) == &"computer_basic_laptop":
-			computer = _placed_furniture[other]
-			break
-	actor.setup(_world, model, chair_node, computer, room, look, video)
-	actor.update_shift(true, false, false)
-	return actor
-
-
-func _dismiss_visitor(contract_id: StringName) -> void:
-	if not _meeting_visitors.has(contract_id):
-		return
-	var actor: OfficeWorker = _meeting_visitors[contract_id]
-	_meeting_visitors.erase(contract_id)
-	if is_instance_valid(actor):
-		actor.dismiss()
+	return is_instance_valid(_world) and bool(MeetingFurniture.assess(
+		_world, _placed_furniture, _inventory, _current_meeting_place(), 2, false
+	)["ready"])
 
 
 func _accept_contract(id: StringName) -> void:
@@ -4747,8 +4601,10 @@ func _publish_daily_offers(day: int) -> void:
 	var rolled_offers := _offers.roll_day(day)
 	var cap := 1 if freelancer else rolled_offers.size()
 	var published: Array[Dictionary] = []
+	var price_factor := 1.0 + 0.08 * float(contracts.get_ids_with_status(ContractsState.STATUS_DELIVERED).size())
 	for index: int in mini(cap, rolled_offers.size()):
 		var offer: Dictionary = rolled_offers[index]
+		offer["agreed_price"] = roundi(float(offer["agreed_price"]) * price_factor)
 		if contracts.add_offer(offer):
 			published.append(offer)
 	if not published.is_empty():
@@ -4849,7 +4705,7 @@ func _staff_uses_computer(employee: Dictionary) -> bool:
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
 	return employee.role == CompanyState.ROLE_DEVELOPMENT and employee.can_work \
 		and minute >= 8 * 60 and minute < int(employee.departure_minute) \
-		and employee.project_id != &"" and contracts.get_status(employee.project_id) == ContractsState.STATUS_ACTIVE
+		and not _daily_staff.has(employee.id) and contracts.needs_development(employee.project_id)
 
 
 func _computer_worker(station: StringName) -> Dictionary:
@@ -4878,11 +4734,6 @@ func _open_computer(unit := 0, watch_only := false) -> void:
 	if not _physical_doors.is_empty() and not _resolve_computer_station(unit):
 		_flash_prompt("No se encontró una estación para este computador")
 		return
-	if not _physical_doors.is_empty() and String(_room).begins_with("enterprise_"):
-		var missing := _enterprise_furniture_missing()
-		if not missing.is_empty():
-			_flash_prompt(missing)
-			return
 	var worker := _computer_worker(_active_computer_station) if not _physical_doors.is_empty() else {}
 	if watch_only and worker.is_empty():
 		_flash_prompt("El equipo ya está libre")
@@ -5004,6 +4855,122 @@ func _on_event_ended(event_id: StringName) -> void:
 		_open_computer(unit)
 
 
+func get_daily_seat_count(stage: StringName) -> int:
+	var most := 0
+	var tables: Dictionary = _office_layout.get("daily_chairs", {})
+	for unit: int in tables:
+		var table: Node3D = _placed_furniture[unit]
+		var room: StringName = _world.office_room_at(table.global_position + Vector3.UP * 0.18)
+		if String(room).begins_with(String(stage) + "_"):
+			most = maxi(most, tables[unit].size())
+	return most
+
+
+func _start_office_daily(unit: int) -> void:
+	if _view != View.WORLD or _is_furnishing() or is_instance_valid(_daily_table) \
+			or progression.get_stage() == CompanyProgression.STAGE_FREELANCER:
+		return
+	var table: Node3D = _placed_furniture.get(unit)
+	if not is_instance_valid(table):
+		return
+	var room: StringName = _world.office_room_at(table.global_position + Vector3.UP * 0.18)
+	var office := String(room).get_slice("_", 0)
+	if office not in ["startup", "enterprise"]:
+		return
+	var point := table.to_local(_player.global_position)
+	var bounds: AABB = _world._bounds(table)
+	var nearest := point.clamp(bounds.position, bounds.end)
+	if point.distance_to(nearest) > 2.0:
+		_flash_prompt("Acércate a la mesa para iniciar la reunión")
+		return
+	var seats: Array = _office_layout.get("daily_chairs", {}).get(unit, [])
+	if seats.size() < 2:
+		_flash_prompt("Coloca dos sillas como mínimo junto a esta mesa. Usa una por empleado.")
+		return
+	var clock := session.clock
+	var hour := clock.get_hour()
+	if hour < DailyMeetings.OPEN_HOUR or hour >= DailyMeetings.DUE_HOUR:
+		_flash_prompt("La reunión diaria es de 09:00 a 13:00")
+		return
+	var daily := daily_meetings.team_meeting(clock.get_day(), hour)
+	if daily == null:
+		_flash_prompt("La reunión diaria de hoy ya se hizo")
+		return
+	for marker: Node3D in _office_markers.values():
+		var actor := marker.get_node(^"SeatedEmployee") as OfficeWorker
+		if not String(actor.get_room()).begins_with(office + "_"):
+			continue
+		for seat: int in seats:
+			var chair: Node3D = _placed_furniture[seat]
+			var client := _client_visits.visitor
+			if _daily_seats.has(chair) or _player.is_sitting_on(chair) \
+					or (is_instance_valid(client) and client.reserves(chair)):
+				continue
+			if actor.join_daily(table, chair):
+				_daily_staff[marker.get_meta(&"employee")] = actor
+				_daily_seats.append(chair)
+				break
+		if _daily_seats.size() == seats.size():
+			break
+	if _daily_staff.is_empty():
+		_flash_prompt("Aún no hay empleados disponibles con paso hasta la mesa")
+		return
+	_daily_table = table
+	_daily_pending = daily
+	_daily_wait = 20.0
+
+
+func _update_daily_gathering(delta: float) -> void:
+	if _daily_pending == null:
+		return
+	if _view != View.WORLD or _is_furnishing() or not is_instance_valid(_daily_table):
+		_release_daily_staff()
+		return
+	var seated := _daily_attendees().size()
+	_daily_wait -= delta
+	if seated < _daily_staff.size() and _daily_wait > 0.0:
+		_prompt.text = "El equipo va hacia la mesa (%d/%d) · Escribe las letras en El Aserrador" % [
+			seated, _daily_staff.size(),
+		]
+		_prompt.show()
+		return
+	if seated == 0:
+		_release_daily_staff()
+		_flash_prompt("Deja libre el paso a las sillas para que llegue el equipo")
+		return
+	var meeting := _daily_pending
+	_daily_pending = null
+	_meeting_contract = meeting.get_project_id()
+	if not _begin_sawing_meeting(meeting.get_id(), _meeting_contract, AserradorRules.CONTEXT_DAILY):
+		_end_meeting()
+
+
+func _daily_attendees() -> Array[StringName]:
+	var seated: Array[StringName] = []
+	for id: StringName in _daily_staff:
+		var actor := _daily_staff[id]
+		if is_instance_valid(actor) and actor.is_seated_at_daily():
+			seated.append(id)
+	return seated
+
+
+func _finish_office_daily() -> void:
+	var attendees := _daily_attendees()
+	daily_meetings.attend_team(session.clock.get_day())
+	company.boost_daily_attendees(attendees)
+	_flash_prompt("Reunión lista · %d asistentes: +25 %% de productividad durante 2 horas" % attendees.size())
+
+
+func _release_daily_staff() -> void:
+	for actor: OfficeWorker in _daily_staff.values():
+		if is_instance_valid(actor):
+			actor.return_from_daily()
+	_daily_staff.clear()
+	_daily_seats.clear()
+	_daily_pending = null
+	_daily_table = null
+
+
 func _on_daily_meetings_generated(_day: int, _meetings: Array) -> void:
 	_sync_daily_meetings()
 
@@ -5012,12 +4979,14 @@ func _sync_daily_meetings() -> void:
 	var current := daily_meetings.get_meetings()
 	var keep: Dictionary[StringName, bool] = {}
 	for meeting: DailyMeetings.DailyMeeting in current:
-		keep[meeting.get_id()] = true
+		if not meeting.get_project_id().is_empty():
+			keep[meeting.get_id()] = true
 	for existing: Dictionary in _phone.get_daily_meetings():
 		if not keep.has(existing["id"]):
 			_phone.remove_daily_meeting(existing["id"])
 	for meeting: DailyMeetings.DailyMeeting in current:
-		_phone.show_daily_meeting(meeting.get_id(), meeting.get_project_id(), "", meeting.get_state())
+		if keep.has(meeting.get_id()):
+			_phone.show_daily_meeting(meeting.get_id(), meeting.get_project_id(), "09:00 a 13:00", meeting.get_state())
 
 
 func _on_daily_meeting_changed(meeting_id: StringName, state: StringName) -> void:
@@ -5059,6 +5028,11 @@ func _daily_meeting_is_open(meeting: DailyMeetings.DailyMeeting) -> bool:
 
 
 func _on_meeting_attend_requested(meeting_id: StringName) -> void:
+	if not _physical_doors.is_empty():
+		if _view == View.PHONE:
+			_close_overlay()
+		_flash_prompt("Mira la mesa de reuniones y pulsa %s de 09:00 a 13:00." % action_glyph(&"interact"))
+		return
 	if _refuse_closed_meeting(meeting_id):
 		return
 	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING]:
@@ -5110,20 +5084,11 @@ func _on_scope_change_requested(
 	)
 
 
-func _on_scope_negotiation_requested(request_id: StringName, contract_id: StringName) -> void:
-	if _view in [View.CINEMATIC, View.MEETING]:
-		scope_changes.resolve_negotiation(request_id, false)
-		return
+func _on_scope_negotiation_requested(_request_id: StringName, _contract_id: StringName) -> void:
 	if _view == View.PHONE:
 		_close_overlay()
-	_active_scope_request_id = request_id
-	if not _begin_sawing_meeting(
-		StringName("scope:%s" % request_id),
-		contract_id,
-		AserradorRules.CONTEXT_SCOPE_CHANGE
-	):
-		scope_changes.resolve_negotiation(request_id, false)
-		_end_meeting()
+	_flash_prompt("El cliente vendrá a negociar en %s." % ClientVisits.place_label(_current_meeting_place()))
+	_advance_client_visit()
 
 
 func _on_scope_request_answered(request_id: StringName, state: StringName) -> void:

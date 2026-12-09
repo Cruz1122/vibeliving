@@ -38,6 +38,9 @@ var _caught_time := 0.0
 var _elapsed := 0.0
 var _route_retry := 0.0
 var _arrival_spacing := 0.0
+var _daily_chair: Node3D
+var _next_seat: Dictionary = {}
+var _daily_return_pending := false
 
 
 func setup(world: Node3D, desk: Node3D, chair: Node3D, computer: Node3D, room: StringName,
@@ -56,20 +59,7 @@ func setup(world: Node3D, desk: Node3D, chair: Node3D, computer: Node3D, room: S
 	_animation = _avatar.find_children("*", "AnimationPlayer", true, false).front() as AnimationPlayer
 	_rig = _avatar.find_children("*", "Skeleton3D", true, false).front() as Skeleton3D
 	_animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	_forward = (desk.global_position - chair.global_position).slide(Vector3.UP).normalized()
-	if _forward.is_zero_approx():
-		_forward = chair.global_basis.z.normalized()
-	var swivel := chair.get_node_or_null(^"SeatSwivel") as Node3D
-	if swivel != null:
-		swivel.global_rotation.y = atan2(_forward.x, _forward.z)
-	var cushion := chair.find_child("Asiento acolchado", true, false) as MeshInstance3D
-	var top := chair.to_global(Vector3(0, 0.525, 0.03))
-	if cushion != null:
-		var bounds := cushion.get_aabb()
-		top = cushion.to_global(Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z))
-	# The pelvis joint is inside the hips; anchoring it on the cushion embeds the thighs.
-	_hips = top + Vector3.UP * 0.10 + _forward * 0.025
-	_chair_root = Vector3(_hips.x, chair.global_position.y, _hips.z)
+	_set_seat(desk, chair)
 	_phone = PHONE.instantiate()
 	add_child(_phone)
 	var screen := _phone.find_child("Pantalla*", true, false) as MeshInstance3D
@@ -87,6 +77,73 @@ func setup(world: Node3D, desk: Node3D, chair: Node3D, computer: Node3D, room: S
 		panel.position = Vector3(bounds.get_center().x, bounds.get_center().y, bounds.end.z + 0.001)
 	_phone.hide()
 	hide()
+
+
+func _set_seat(desk: Node3D, chair: Node3D) -> void:
+	_forward = (desk.global_position - chair.global_position).slide(Vector3.UP).normalized()
+	if _forward.is_zero_approx():
+		_forward = chair.global_basis.z.normalized()
+	var swivel := chair.get_node_or_null(^"SeatSwivel") as Node3D
+	if swivel != null:
+		swivel.global_rotation.y = atan2(_forward.x, _forward.z)
+	var cushion := chair.find_child("Asiento acolchado", true, false) as MeshInstance3D
+	var top := chair.to_global(Vector3(0, 0.525, 0.03))
+	if cushion != null:
+		var bounds := cushion.get_aabb()
+		top = cushion.to_global(Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z))
+	# The pelvis joint is inside the hips; anchoring it on the cushion embeds the thighs.
+	_hips = top + Vector3.UP * 0.10 + _forward * 0.025
+	_chair_root = Vector3(_hips.x, chair.global_position.y, _hips.z)
+
+
+func join_daily(table: Node3D, chair: Node3D) -> bool:
+	return _on_shift and visible and _state not in [State.AWAY, State.WAITING] and _walk_to_seat(table, chair)
+
+
+func is_seated_at_daily() -> bool:
+	return is_instance_valid(_daily_chair) and _state == State.SEATED
+
+
+func return_from_daily() -> void:
+	_daily_return_pending = not _walk_to_seat(_desk, _chair)
+	if _daily_return_pending:
+		_route_retry = 0.6
+
+
+func _walk_to_seat(desk: Node3D, chair: Node3D) -> bool:
+	var seated := _state in [State.SEATED, State.SITTING, State.STANDING]
+	var starts: Array[Vector3] = [global_position]
+	if seated:
+		var side := _forward.cross(Vector3.UP) * 0.68
+		starts = [_chair_root + side, _chair_root - side]
+	var side := (desk.global_position - chair.global_position).slide(Vector3.UP).normalized().cross(Vector3.UP) * 0.68
+	var office := StringName(String(_room).get_slice("_", 0))
+	for start: Vector3 in starts:
+		for goal: Vector3 in [chair.global_position + side, chair.global_position - side]:
+			var path: PackedVector3Array = _world.meeting_walk(office, start, goal, RID())
+			if path.is_empty():
+				continue
+			path.insert(0, start)
+			_next_seat = {"desk": desk, "chair": chair, "path": path}
+			if _state == State.SEATED:
+				_begin_seat(false)
+			elif not seated:
+				_start_seat_walk()
+			return true
+	return false
+
+
+func _start_seat_walk() -> void:
+	var desk: Node3D = _next_seat["desk"]
+	var chair: Node3D = _next_seat["chair"]
+	_path = _next_seat["path"]
+	_next_seat.clear()
+	_daily_chair = chair if desk != _desk else null
+	_set_seat(desk, chair)
+	_waypoint = 0
+	_state = State.ARRIVING
+	_phone.hide()
+	_play(&"Caminar", true)
 
 
 func update_shift(on_shift: bool, distracted: bool, working: bool) -> void:
@@ -152,6 +209,10 @@ func _should_vanish() -> bool:
 func _process(delta: float) -> void:
 	if _state == State.AWAY:
 		return
+	if _daily_return_pending:
+		_route_retry -= delta
+		if _route_retry <= 0:
+			return_from_daily()
 	_elapsed += delta
 	_animation.advance(delta)
 	match _state:
@@ -270,13 +331,18 @@ func _seat_transition() -> void:
 		_animation.seek(length - 0.01, true)
 		_animation.pause()
 		_capture_arm_poses()
-		if not _on_shift:
+		if not _on_shift or not _next_seat.is_empty():
 			_begin_seat(false)
+	elif not _next_seat.is_empty():
+		_start_seat_walk()
 	else:
 		_start_walk(false)
 
 
 func _update_seated(delta: float) -> void:
+	if is_instance_valid(_daily_chair):
+		_anchor_hips(1.0)
+		return
 	_caught_time = maxf(0.0, _caught_time - delta)
 	if _caught_time > 0.0:
 		_update_phone(_animation.current_animation_position < 0.72)

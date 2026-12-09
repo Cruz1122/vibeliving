@@ -1,50 +1,53 @@
 extends CharacterBody3D
-## Walks from a street point to the meeting door, then waits.
 
 signal reached_door
 signal sat_down
-## The walk to the chair stopped moving. The listener should offer another route.
 signal route_blocked
-## The walk out of the building finished. The body is about to free itself.
+signal exit_blocked
 signal departed
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
-const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const SPEED := 1.25
-const ARRIVE := 0.55
-## Close enough to the apron that a door frame or a post does not hold them forever.
-const CLOSE_ENOUGH := 1.6
+const ARRIVE := 0.10
+const SIT := &"Sentarse"
 
 var _avatar: Node3D
+var _animation: AnimationPlayer
 var _route := PackedVector3Array()
-var _cursor := 1
+var _cursor := 0
 var _reached := false
 var _stuck := 0.0
-var _announce_arrival := false
-var _door: Node
-var _doorway := Vector3.ZERO
-var _opens_door := false
-var _has_seat := false
+var _blocked_direction := 0.0
+var _door: Node3D
+var _doorway: Vector3
+var _chair: Node3D
+var _seat: Transform3D
+var _approach: Vector3
+var _inside_steps := PackedVector3Array()
+var _interior_exit_count := 0
+var _stand_from: Vector3
+var _seat_at: Vector3
+var _seat_facing: Vector3
+var _seat_time := 0.0
+var _seat_duration := 0.65
+var _sitting := false
 var _seated := false
-var _gave_up_seat := false
+var _standing := false
 var _leaving := false
-var _seat := Transform3D.IDENTITY
-var _approach := Vector3.ZERO
-var _stride := 0.0
+var _gave_up_seat := false
 
 
 func walk_to(
 	look: Dictionary,
 	route: PackedVector3Array,
 	client_id: StringName,
-	display_name: String,
 	contract_id: StringName,
 ) -> void:
 	collision_layer = 1
 	collision_mask = 1
-	safe_margin = 0.01
+	safe_margin = 0.008
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.22
+	shape.radius = 0.20
 	shape.height = 1.7
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
@@ -54,38 +57,29 @@ func walk_to(
 	_avatar.name = "Avatar"
 	add_child(_avatar)
 	_avatar.build(Avatar.normalize(look))
+	_animation = _avatar.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 	_avatar.play_loop(&"Caminar")
 	set_meta(&"character_id", client_id)
 	set_meta(&"contract_id", contract_id)
-	var talk := Interactable.new() as WorldInteractable
+	var talk := WorldInteractable.new()
 	talk.interactable_id = &"client_visit"
 	talk.interaction_kind = &"meeting"
-	talk.prompt_text = "Reunirte con %s" % display_name
+	talk.prompt_text = "Va camino a la reunión"
+	talk.collision_mask = 0
+	talk.monitoring = false
 	talk.set_meta(&"character_id", client_id)
 	talk.set_meta(&"contract_id", contract_id)
-	var reach := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.32
-	capsule.height = 0.9
-	reach.shape = capsule
-	reach.position.y = 1.15
-	talk.add_child(reach)
 	add_child(talk)
 	_route = route
-	if _route.is_empty():
-		return
-	global_position = _route[0]
-	_cursor = 1 if _route.size() > 1 else 0
-	if _cursor < _route.size():
-		_face(_route[_cursor] - global_position)
+	global_position = route[0]
+	_cursor = 1
+	_face(route[1] - global_position, 1.0)
 	_plant()
 
 
-## Opens the entrance once she is close, so the leaf is aside before she reaches the frame.
-func expect_door(door: Node, doorway: Vector3) -> void:
+func expect_door(door: Node3D, doorway: Vector3) -> void:
 	_door = door
 	_doorway = doorway
-	_opens_door = door != null
 
 
 func has_reached() -> bool:
@@ -96,12 +90,16 @@ func is_seated() -> bool:
 	return _seated
 
 
-func seat_origin() -> Vector3:
-	return _seat.origin
-
-
 func is_heading_to_seat() -> bool:
-	return _has_seat and not _seated
+	return is_instance_valid(_chair) and not _seated
+
+
+func reserves(chair: Node3D) -> bool:
+	return is_instance_valid(_chair) and _chair == chair
+
+
+func get_chair() -> Node3D:
+	return _chair
 
 
 func gave_up_seat() -> bool:
@@ -112,372 +110,233 @@ func is_leaving() -> bool:
 	return _leaving
 
 
-## Stands up, if seated, and walks [param points]. The body frees itself at the end.
-func leave(points: PackedVector3Array) -> void:
-	_leaving = true
-	_has_seat = false
-	_seated = false
-	_gave_up_seat = false
-	_reached = false
-	_stuck = 0.0
-	collision_layer = 1
-	collision_mask = 1
-	_route = PackedVector3Array()
-	_route.append(global_position)
-	for point: Vector3 in points:
-		if not point.is_finite():
-			continue
-		var flat := point - _route[_route.size() - 1]
-		flat.y = 0.0
-		if flat.length() < 0.2:
-			continue
-		_route.append(point)
-	_cursor = 1
-	if _avatar != null:
-		_avatar.play_loop(&"Caminar")
-	if _route.size() < 2:
-		_finish(global_position)
-
-
 func approach_point() -> Vector3:
 	return _approach
 
 
-## Leaves the entrance and walks to a chair. [param points] stay off the table.
-func continue_to_seat(points: PackedVector3Array, seat: Transform3D) -> void:
+func continue_to_seat(points: PackedVector3Array, seat: Transform3D, chair: Node3D) -> void:
+	if _inside_steps.is_empty():
+		_inside_steps.append(global_position)
+	_chair = chair
 	_seat = seat
-	_approach = points[points.size() - 1] if not points.is_empty() else seat.origin
-	_has_seat = true
-	_seated = false
-	_gave_up_seat = false
+	_approach = points[-1]
 	_reached = false
-	_stuck = 0.0
-	_route = PackedVector3Array()
-	_route.append(global_position)
-	_route.append_array(points)
-	_cursor = 1
-	collision_layer = 1
-	collision_mask = 1
-	if _avatar != null:
-		_avatar.play_loop(&"Caminar")
+	_gave_up_seat = false
+	_set_route(points)
 
 
-## Stops looking for the chair and waits where she is.
 func abandon_seat() -> void:
-	_has_seat = false
+	_chair = null
 	_gave_up_seat = true
 	_reached = true
+	_avatar.play_loop(&"Reposo")
+
+
+func leave(points: PackedVector3Array) -> void:
+	_leaving = true
+	_reached = false
+	var out := _inside_steps.duplicate()
+	out.reverse()
+	_interior_exit_count = out.size()
+	out.append_array(points)
+	_set_route(out)
+	if _seated or _sitting:
+		_standing = true
+		_sitting = false
+		_seated = false
+		if _animation.has_animation(SIT):
+			var clip := _animation.get_animation(SIT)
+			_animation.play_backwards(SIT)
+			_animation.seek(clip.length * _seat_time / _seat_duration, true)
+	else:
+		_chair = null
+
+
+func exit_anchor() -> Vector3:
+	return _inside_steps[0] if not _inside_steps.is_empty() else global_position
+
+
+func reroute_inside_exit(points: PackedVector3Array) -> void:
+	if points.is_empty():
+		return
+	var out := points.duplicate()
+	out.append_array(_route.slice(_interior_exit_count))
+	_interior_exit_count = points.size()
+	_set_route(out)
+
+
+func _set_route(points: PackedVector3Array) -> void:
+	_route = points
+	_cursor = 0
 	_stuck = 0.0
-	if _avatar != null:
-		_avatar.play_loop(&"Reposo")
+	_blocked_direction = 0.0
+	if not _seated and not _sitting:
+		_avatar.play_loop(&"Caminar")
 
 
 func get_speed() -> float:
 	return SPEED
 
 
-## Drops the client on the route where a normal walk would be after [param distance]
-## metres. Used once, when they first appear, so time spent off-screen is already
-## walked. It never runs again while they are on screen.
-func place_along(distance: float) -> void:
-	if _reached or _route.size() < 2:
-		return
-	var left := maxf(distance, 0.0)
-	var from := _route[0]
-	for index in range(1, _route.size()):
-		var to := _route[index]
-		var flat := to - from
-		flat.y = 0.0
-		var segment := flat.length()
-		var last := index == _route.size() - 1
-		if left < segment or last:
-			var travel := minf(left, segment)
-			if segment > 0.001:
-				global_position = from + flat * (travel / segment)
-			else:
-				global_position = to
-			_cursor = index
-			_face(flat)
-			if last and left >= segment - ARRIVE:
-				_reached = true
-				global_position = to
-				_cursor = _route.size()
-				if _avatar != null:
-					_avatar.play_loop(&"Reposo")
-				_announce_arrival = true
-			_plant()
-			return
-		left -= segment
-		from = to
-
-
-func announce_if_arrived() -> void:
-	if not _announce_arrival:
-		return
-	_announce_arrival = false
-	reached_door.emit()
-
-
 func remaining_distance() -> float:
-	if _reached or _cursor >= _route.size():
-		return 0.0
 	var total := 0.0
-	var from := global_position
+	var previous := global_position
 	for index in range(_cursor, _route.size()):
-		var to := _route[index]
-		var flat := to - from
-		flat.y = 0.0
-		total += flat.length()
-		from = to
+		total += Vector2(previous.x, previous.z).distance_to(Vector2(_route[index].x, _route[index].z))
+		previous = _route[index]
 	return total
 
 
 func advance(delta: float) -> void:
-	if _seated:
-		_hold_sit_pose()
+	if _sitting or _standing:
+		_update_seat(delta)
 		return
-	if _opens_door and _door != null and is_instance_valid(_door):
-		var gap := _doorway - global_position
-		gap.y = 0.0
-		if gap.length() <= 4.5:
-			_door.call(&"open_for_staff")
-	if _reached or _cursor >= _route.size():
-		if not _reached and _cursor >= _route.size():
-			_finish(_route[_route.size() - 1] if not _route.is_empty() else global_position)
+	if _seated or _reached:
 		return
-	var target := _route[_cursor]
-	var motion := target - global_position
-	motion.y = 0.0
-	var distance := motion.length()
-	if distance <= ARRIVE:
+	if is_instance_valid(_door) and (_doorway - global_position).slide(Vector3.UP).length() < 1.7:
+		if not _door.call(&"open_for_staff"):
+			_avatar.play_loop(&"Reposo")
+			return
+	while _cursor < _route.size():
+		var waypoint := _route[_cursor]
+		var motion := (waypoint - global_position).slide(Vector3.UP)
+		if motion.length() > ARRIVE:
+			_walk(motion, delta)
+			return
+		if is_heading_to_seat() and not _leaving:
+			_inside_steps.append(global_position)
 		_cursor += 1
-		_stuck = 0.0
-		if _cursor >= _route.size():
-			_finish(target)
-		return
-	var step := minf(SPEED * delta, distance)
-	var direction := motion / distance
+	if _leaving:
+		_reached = true
+		departed.emit()
+		queue_free()
+	elif is_heading_to_seat():
+		_begin_sit()
+	else:
+		_reached = true
+		_avatar.play_loop(&"Reposo")
+		reached_door.emit()
+
+
+func _walk(motion: Vector3, delta: float) -> void:
+	var direction := motion.normalized()
+	var step := minf(SPEED * delta, motion.length())
 	_face(direction, delta)
+	_plant()
 	var before := global_position
 	var hit := move_and_collide(direction * step)
-	if hit != null:
-		var normal := hit.get_normal()
-		normal.y = 0.0
-		if normal.length_squared() > 0.0001:
-			var slide := hit.get_remainder().slide(normal.normalized())
-			slide.y = 0.0
-			move_and_collide(slide)
-		_stuck += delta
-	elif global_position.distance_squared_to(before) < 0.0004:
-		_stuck += delta
-		# Step toward the grass, not the curb, so passing someone does not drop her off the andén.
-		var away := Vector3(signf(global_position.x), 0.0, 0.0)
-		if absf(direction.x) >= absf(direction.z):
-			away = Vector3(0.0, 0.0, signf(global_position.z))
-		if away.length_squared() < 0.01:
-			away = Vector3(-direction.z, 0.0, direction.x)
-		if move_and_collide(away * step) != null:
-			move_and_collide(-away * step * 0.5)
-	elif _leaving:
-		var before_gap := target - before
-		before_gap.y = 0.0
-		var after_gap := target - global_position
-		after_gap.y = 0.0
-		if before_gap.length() - after_gap.length() < 0.02:
-			_stuck += delta
-		else:
-			_stuck = 0.0
-	else:
-		_stuck = 0.0
+	if hit != null and hit.get_normal().y >= 0.6:
+		move_and_collide(hit.get_remainder().slide(hit.get_normal()))
+	elif hit != null and _step_up(hit, direction):
+		move_and_collide(hit.get_remainder())
+	elif hit != null:
+		var normal := hit.get_normal().slide(Vector3.UP).normalized()
+		var side := normal.cross(Vector3.UP)
+		if side.length_squared() > 0.0:
+			if _blocked_direction == 0.0:
+				_blocked_direction = -1.0 if side.dot(direction) < -0.01 else 1.0
+			move_and_collide(side * _blocked_direction * minf(step, hit.get_remainder().length()))
 	_plant()
-	_stride += step
-	if _avatar != null and not _seated:
-		_avatar.position.y = sin(_stride * 7.0) * 0.018
-	var left_now := target - global_position
-	left_now.y = 0.0
-	if left_now.length() <= ARRIVE:
-		_cursor += 1
-		_stuck = 0.0
-		if _cursor >= _route.size():
-			_finish(target)
-		return
-	if _leaving and _stuck > 1.6:
-		_stuck = 0.0
-		_cursor += 1
-		if _cursor >= _route.size():
-			_finish(global_position)
-		return
-	if _has_seat and _stuck > 0.7:
-		var seat_gap := _seat.origin - global_position
-		seat_gap.y = 0.0
-		if seat_gap.length() <= 0.9:
-			_sit()
-			return
+	var progress := motion.length() - (before + motion - global_position).slide(Vector3.UP).length()
+	_stuck = 0.0 if progress >= step * 0.4 else _stuck + delta
+	if progress >= step * 0.4:
+		_blocked_direction = 0.0
+	if _stuck > 1.2 and is_heading_to_seat() and not _leaving:
 		_stuck = 0.0
 		route_blocked.emit()
 		return
-	var goal := _route[_route.size() - 1] - global_position
-	goal.y = 0.0
-	if not _has_seat and _stuck > 1.0 and goal.length() <= CLOSE_ENOUGH:
-		_finish(global_position)
+	if _stuck > 1.2 and _leaving and _cursor < _interior_exit_count:
+		_stuck = 0.0
+		exit_blocked.emit()
+		return
+	_avatar.play_loop(&"Caminar" if before.distance_squared_to(global_position) > 0.00001 else &"Reposo")
+
+
+func _step_up(hit: KinematicCollision3D, direction: Vector3) -> bool:
+	var edge := hit.get_position() + direction * 0.045
+	var probe := Vector3(edge.x, global_position.y + 0.28, edge.z)
+	var query := PhysicsRayQueryParameters3D.create(probe, probe - Vector3.UP * 0.28, 1, [get_rid()])
+	var floor_at := get_world_3d().direct_space_state.intersect_ray(query)
+	if floor_at.is_empty() or Vector3(floor_at.normal).y < 0.6:
+		return false
+	var rise := Vector3(floor_at.position).y + 0.015 - global_position.y
+	var lift := Vector3.UP * rise
+	if rise <= 0.01 or test_move(global_transform, lift) \
+			or test_move(global_transform.translated(lift), hit.get_remainder()):
+		return false
+	global_position += lift
+	return true
 
 
 func _physics_process(delta: float) -> void:
 	advance(delta)
 
 
-func _finish(at: Vector3) -> void:
-	if _leaving:
-		_reached = true
-		_leaving = false
-		departed.emit()
-		queue_free()
-		return
-	if _has_seat:
-		_sit()
-		return
-	_reached = true
-	_face(at - global_position)
-	global_position = at
-	_plant()
-	if _avatar != null:
-		_avatar.play_loop(&"Reposo")
-	reached_door.emit()
-
-
-func _sit() -> void:
-	_has_seat = false
-	_reached = true
-	if _nearest_cushion() == null:
-		_seated = false
-		if _avatar != null:
-			_avatar.position.y = 0.0
-			_avatar.play_loop(&"Reposo")
-		return
-	_seated = true
-	# Keep the body on the interaction ray. Mask 0 so the chair does not shove them.
-	collision_layer = 1
+func _begin_sit() -> void:
+	_stand_from = global_position
+	_seat_facing = -_seat.basis.z
+	_seat_at = _seat.origin + _seat_facing * 0.20
+	_seat_at.y = global_position.y
+	_sitting = true
+	_seat_time = 0.0
 	collision_mask = 0
-	var facing := -_seat.basis.z
-	facing.y = 0.0
-	if facing.length_squared() < 0.0001:
-		facing = Vector3.FORWARD
-	# The seat point is on the cushion, against the backrest. The mannequin's
-	# torso needs to sit forward of that point.
-	global_position = _seat.origin + facing.normalized() * 0.22
-	# The seat faces the player's camera (-Z). The mannequin's face is +Z, so the
-	# same yaw looks into the backrest.
-	rotation.y = _seat.basis.get_euler().y + PI
-	_play_sit()
-	sat_down.emit()
+	if _animation.has_animation(SIT):
+		var clip := _animation.get_animation(SIT)
+		clip.loop_mode = Animation.LOOP_NONE
+		_seat_duration = maxf(0.45, clip.length)
+		_animation.play(SIT, 0.12)
 
 
-func _play_sit() -> void:
-	if _avatar == null:
-		return
-	var player := _avatar.find_children("*", "AnimationPlayer", true, false)
-	if player.is_empty():
-		_avatar.play_loop(&"Reposo")
-		return
-	var animation := player[0] as AnimationPlayer
-	if animation == null or not animation.has_animation(&"Sentarse"):
-		_avatar.play_loop(&"Reposo")
-		return
-	var clip := animation.get_animation(&"Sentarse")
-	clip.loop_mode = Animation.LOOP_NONE
-	if not animation.animation_finished.is_connected(_hold_sit):
-		animation.animation_finished.connect(_hold_sit)
-	animation.play(&"Sentarse", 0.15)
-	if _avatar != null:
+func _update_seat(delta: float) -> void:
+	_seat_time = move_toward(_seat_time, 0.0 if _standing else _seat_duration, delta)
+	var progress := _seat_time / _seat_duration
+	global_position = _stand_from.lerp(_seat_at, smoothstep(0.0, 0.85, progress))
+	_face(_seat_facing, delta)
+	_anchor_hips(smoothstep(0.25, 0.90, progress))
+	if _sitting and _seat_time >= _seat_duration:
+		_sitting = false
+		_seated = true
+		_reached = true
+		if _animation.has_animation(SIT):
+			_animation.play(SIT)
+			_animation.seek(_animation.get_animation(SIT).length - 0.01, true)
+			_animation.pause()
+		_anchor_hips(1.0)
+		sat_down.emit()
+	elif _standing and _seat_time <= 0.0:
+		_standing = false
+		_chair = null
+		collision_mask = 1
 		_avatar.position.y = 0.0
+		_avatar.play_loop(&"Caminar")
 
 
-func _hold_sit(_clip_name: StringName) -> void:
-	_hold_sit_pose()
-
-
-func _hold_sit_pose() -> void:
-	if _avatar == null:
+func _anchor_hips(weight: float) -> void:
+	if not is_instance_valid(_chair) or not _animation.has_animation(SIT):
 		return
-	var player := _avatar.find_children("*", "AnimationPlayer", true, false)
-	if player.is_empty():
+	var cushion := _chair.find_child("Asiento acolchado*", true, false) as MeshInstance3D
+	var skeleton := _avatar.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var pelvis := skeleton.find_bone("pelvis")
+	if pelvis < 0:
 		return
-	var animation := player[0] as AnimationPlayer
-	if animation == null or not animation.has_animation(&"Sentarse"):
-		return
-	if animation.current_animation == &"Sentarse" and not animation.is_playing():
-		return
-	var clip := animation.get_animation(&"Sentarse")
-	if animation.current_animation == &"Sentarse" and animation.is_playing() \
-			and animation.current_animation_position < clip.length * 0.9:
-		return
-	# A non-looping clip finishes inside seek() when the time is near the end.
-	clip.loop_mode = Animation.LOOP_LINEAR
-	if animation.current_animation != &"Sentarse":
-		animation.play(&"Sentarse")
-	animation.seek(clip.length * 0.92, true)
-	animation.pause()
-	animation.advance(0.0)
-	_drop_onto_cushion()
+	var cushion_height := _seat.origin.y + 0.46
+	if cushion != null:
+		var bounds := cushion.get_aabb()
+		cushion_height = cushion.to_global(Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z)).y
+	var hip := skeleton.to_global(skeleton.get_bone_global_pose(pelvis).origin)
+	_avatar.position.y = (cushion_height + 0.10 - hip.y + _avatar.position.y) * weight
 
 
-func _nearest_cushion() -> MeshInstance3D:
-	var best: MeshInstance3D = null
-	var best_gap := 1.4
-	for node: Node in get_tree().root.find_children("Asiento acolchado", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		if mesh == null:
-			continue
-		var gap := mesh.global_position.distance_to(_seat.origin)
-		if gap < best_gap:
-			best = mesh
-			best_gap = gap
-	return best
-
-
-func _drop_onto_cushion() -> void:
-	var cushion := _nearest_cushion()
-	if cushion == null or _avatar == null:
-		return
-	var skel := _avatar.find_children("*", "Skeleton3D", true, false)
-	if skel.is_empty():
-		return
-	var skeleton := skel[0] as Skeleton3D
-	var bone := skeleton.find_bone("pelvis")
-	if bone < 0:
-		return
-	var bounds := cushion.get_aabb()
-	var top: Vector3 = cushion.to_global(Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z))
-	var hip: Vector3 = skeleton.to_global(skeleton.get_bone_global_pose(bone).origin)
-	# The joint sits inside the hips. Matching it to the cloth plants the thighs.
-	_avatar.global_position.y += top.y + 0.10 - hip.y
-
-
-## Keeps her feet on the andén instead of sinking into its collision.
+## Follow ramps and steps without planting on a desk, chair or the floor above.
 func _plant() -> void:
-	if not is_inside_tree():
-		return
-	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(
-		global_position + Vector3.UP * 2.0,
-		global_position + Vector3.DOWN * 4.0,
-		collision_mask,
+		global_position + Vector3.UP * 0.24, global_position - Vector3.UP * 0.35, 1, [get_rid()]
 	)
-	query.exclude = [get_rid()]
-	var hit := space.intersect_ray(query)
-	if hit.is_empty():
-		return
-	var normal := hit.normal as Vector3
-	var floor_at := hit.position as Vector3
-	var floor_y := floor_at.y
-	if normal.y < 0.6 or floor_y < 0.0 or floor_y > 0.6:
-		return
-	global_position.y = floor_y + 0.02
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty() and Vector3(hit.normal).y >= 0.6:
+		global_position.y = Vector3(hit.position).y + 0.015
 
 
-func _face(direction: Vector3, delta := -1.0) -> void:
-	direction.y = 0.0
-	if direction.length_squared() < 0.0001:
-		return
-	var yaw := atan2(direction.x, direction.z)
-	rotation.y = yaw if delta < 0.0 else lerp_angle(rotation.y, yaw, minf(1.0, delta * 6.0))
+func _face(direction: Vector3, delta: float) -> void:
+	if direction.length_squared() > 0.0001:
+		rotation.y = lerp_angle(rotation.y, atan2(direction.x, direction.z), minf(1.0, delta * 7.0))

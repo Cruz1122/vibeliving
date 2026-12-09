@@ -139,19 +139,20 @@ func start(
 	if _is_active:
 		push_warning("%s: a meeting is already active" % WARNING_PREFIX)
 		return false
-	if meeting_id == EMPTY_ID or contract_id == EMPTY_ID:
+	var internal_daily := context == AserradorRules.CONTEXT_DAILY and contract_id == EMPTY_ID
+	if meeting_id == EMPTY_ID or (contract_id == EMPTY_ID and not internal_daily):
 		push_warning("%s: meeting and contract ids cannot be empty" % WARNING_PREFIX)
 		return false
 	if not _rules.is_known_context(context):
 		push_warning("%s: unknown context '%s'" % [WARNING_PREFIX, context])
 		return false
-	if not _contracts.has_contract(contract_id):
+	if not internal_daily and not _contracts.has_contract(contract_id):
 		push_warning("%s: unknown contract '%s'" % [WARNING_PREFIX, contract_id])
 		return false
 	var status := StringName(_contracts.get_status(contract_id))
 	var scheduled_acquisition := context == AserradorRules.CONTEXT_ACQUISITION \
 			and status == ContractsState.STATUS_NEGOTIATION
-	if not scheduled_acquisition and not (status in MEETING_STATUSES):
+	if not internal_daily and not scheduled_acquisition and not (status in MEETING_STATUSES):
 		push_warning("%s: contract '%s' is not active, ready or late" % [WARNING_PREFIX, contract_id])
 		return false
 	var selected: Array[AserradorPhraseData] = _select_phrases(context, seed)
@@ -204,7 +205,7 @@ func close(day: int = -1) -> StringName:
 		elif _contracts.open_project(_contract_id, day if day >= 1 else 1):
 			_apply_phrase_effects()
 	else:
-		if EFFECT_CONTEXTS.has(_context):
+		if _contract_id != EMPTY_ID and EFFECT_CONTEXTS.has(_context):
 			_apply_phrase_effects()
 		if _result == AserradorRules.RESULT_FAILED and LOST_ON_FAILURE_CONTEXTS.has(_context):
 			_contracts.mark_lost(_contract_id)

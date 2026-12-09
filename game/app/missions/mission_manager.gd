@@ -37,6 +37,7 @@ var _inventory: ShopInventory = null
 var _economy: EconomyState = null
 var _consumables: ConsumablesInventory = null
 var _contracts: ContractsState = null
+var _appointments: Appointments = null
 var _vibecoding: VibecodingSession = null
 var _company: CompanyState = null
 var _progression: CompanyProgression = null
@@ -77,6 +78,7 @@ func bind(context: Dictionary) -> void:
 	_economy = context.get("economy") as EconomyState
 	_consumables = context.get("consumables") as ConsumablesInventory
 	_contracts = context.get("contracts") as ContractsState
+	_appointments = context.get("appointments") as Appointments
 	_vibecoding = context.get("vibecoding") as VibecodingSession
 	_company = context.get("company") as CompanyState
 	_progression = context.get("progression") as CompanyProgression
@@ -123,6 +125,7 @@ func restore_or_bootstrap() -> void:
 ## and future composition points can report without touching MissionState.
 func report(event: StringName, amount: float = 1.0) -> void:
 	_state.report(event, amount)
+	_persist()
 
 
 func get_current_mission() -> MissionData:
@@ -233,9 +236,8 @@ func _completed_before(index: int) -> Array[StringName]:
 
 
 func _process(_delta: float) -> void:
-	if not _state.is_configured():
-		return
-	_state.evaluate(_read_fact, _now())
+	if _state.evaluate(_read_fact, _now(), not _preview):
+		_persist()
 
 
 func _connect_context() -> void:
@@ -285,6 +287,7 @@ func _unbind() -> void:
 	_economy = null
 	_consumables = null
 	_contracts = null
+	_appointments = null
 	_vibecoding = null
 	_company = null
 	_progression = null
@@ -314,7 +317,6 @@ func _on_state_mission_started(mission: MissionData) -> void:
 func _on_state_task_changed(mission_id: StringName, task_id: StringName, current: float,
 		target: float, completed: bool) -> void:
 	task_changed.emit(mission_id, task_id, current, target, completed)
-	_persist()
 
 
 func _on_state_mission_finished(mission_id: StringName) -> void:
@@ -475,13 +477,14 @@ func _read_fact(fact: StringName) -> float:
 	if text == "state:profile":
 		return 1.0 if _milestones != null and bool(_milestones.get("profile_submitted")) else 0.0
 	if text == "state:contract_active":
-		if _contracts == null:
-			return 0.0
-		return 1.0 if not _contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).is_empty() else 0.0
+		return 1.0 if _contracts != null and _contracts.get_accepted_day(ContractsState.INTRO_CONTRACT_ID) >= 1 else 0.0
 	if text == "state:contract_negotiation":
-		if _contracts == null:
-			return 0.0
-		return 1.0 if not _contracts.get_ids_with_status(ContractsState.STATUS_NEGOTIATION).is_empty() else 0.0
+		return 1.0 if _appointments != null and _appointments.has_booked_meeting() else 0.0
+	# An old save may only retain the use event after discarding the empty can.
+	# A sip already required owning and equipping the Speedmin from a hotbar slot.
+	if fact in [&"state:inventory:speedmin", &"state:quick_item:speedmin", &"state:selected_quick_item:speedmin"] \
+			and _state.has_counter(&"event:consumable:speedmin"):
+		return 1.0
 	if text == "state:meeting_ready":
 		if _session_flow == null or not _session_flow.has_method(&"is_meeting_ready"):
 			return 0.0
@@ -490,6 +493,10 @@ func _read_fact(fact: StringName) -> float:
 		if _inventory == null:
 			return 0.0
 		return float(_inventory.count_owned(&"silla") + _inventory.count_owned(&"silla_gaming"))
+	if text == "state:daily_seats":
+		if _session_flow == null:
+			return 0.0
+		return float(maxi(_session_flow.get_daily_seat_count(&"startup"), _session_flow.get_daily_seat_count(&"enterprise")))
 	if text == "state:startup_stations":
 		if _company == null:
 			return 0.0
@@ -538,9 +545,11 @@ func _read_fact(fact: StringName) -> float:
 	if text == "state:ending":
 		return 1.0 if _progression != null and _progression.is_ending_triggered() else 0.0
 	if text.begins_with("state:app:"):
-		if _phone == null:
+		if _phone == null or _current_view != VIEW_PHONE:
 			return 0.0
 		var app_id := StringName(text.trim_prefix("state:app:"))
+		if app_id == &"crews":
+			app_id = _phone.team_app
 		return 1.0 if _phone.get_current_app() == app_id else 0.0
 	if text.begins_with("state:focus_product:"):
 		if _player == null:

@@ -6,6 +6,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://tests/integration/test_narrative_scene_triggers.gd
 
 const MAIN := preload("res://game/app/app_root.tscn")
+const PHYSICAL_MAIN := preload("res://game/app/main.tscn")
 const SessionContent := preload("res://game/app/session/session_content.gd")
 const FREELANCER_01 := preload("res://game/content/contracts/freelancer/freelancer_01.tres")
 const INTRO_ID := &"intro_dashboard_chispazo"
@@ -44,13 +45,14 @@ func _run() -> void:
 	_test_meeting_lines()
 	await _test_new_run_and_reload()
 	await _test_first_meeting()
+	await _test_office_negotiations()
 	await _test_office_and_ending()
 	await _test_legacy_section()
 	# Let queued frees and the deferred autosave of the last session finish.
 	await create_timer(0.5).timeout
 	_remove_save()
 	if _failures == 0:
-		print("PASS test_narrative_scene_triggers: S01-S05, S07, ending guard, save and legacy load")
+		print("PASS test_narrative_scene_triggers: scenes, saves and negotiations in all venues")
 	quit(0 if _failures == 0 else 1)
 
 
@@ -113,105 +115,193 @@ func _test_new_run_and_reload() -> void:
 	app.free()
 
 
-## S04 and S05 in the same meeting, with duplicated and late events, a cancelled
-## negotiation, the record after sleep and no replay afterwards.
+## S04 unlocks the first face-to-face negotiation. S05 persists after the player wins.
 func _test_first_meeting() -> void:
-	var app := _continue_game()
+	var app := _continue_game(PHYSICAL_MAIN)
 	var flow := app.get_node("SessionFlow")
 	var ui := app.presentation_mount
 	var hud: Control = ui.get_node("Hud")
-	_check(flow.session.clock.get_day() == 2, "the meeting day follows a night's sleep")
+	var player: FpsController = app.world_mount.get_node("FpsController")
+	var house: Node3D = flow._world.get_node("House")
+	var door: Node3D = house.find_child("EntranceDoor", true, false)
+	_check(not door.is_open, "the front door starts closed")
+	await physics_frame
+	var table: Node3D = flow._place_meeting_piece(&"mesa_reuniones",
+		house.global_transform * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-0.30, 0.115, 0.0)))
+	var chair: Node3D = flow._place_meeting_piece(&"silla",
+		house.global_transform * Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(0.80, 0.115, 0.25)))
+	flow._place_meeting_piece(&"silla",
+		house.global_transform * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-1.40, 0.115, 0.25)))
+	_check(is_instance_valid(table) and is_instance_valid(chair), "the meeting uses placed furniture")
 
-	# The narrative test has no placed furniture, so it schedules the appointment
-	# directly. Sleeping into the appointment day opens S04.
 	var first := _add_offer(flow)
-	var day: int = flow.session.clock.get_day()
-	_check(flow.contracts.schedule_offer(first, day), "the fixture books the first offer")
-	_check(flow.appointments.schedule(first, day, &"freelancer") == day + 1,
-		"the first meeting is the next day")
-	await _interact(app, &"bed")
-	await process_frame
+	flow._phone.contract_accept_requested.emit(first)
+	_check(flow.appointments.get_day(first) == flow.session.clock.get_day() + 1, "accepting books the next day")
+	flow._begin_sleep()
 	var story: Control = ui.get_node_or_null("AserradorCinematic")
 	_check(story != null and story.is_playing(), "sleeping before the first meeting plays S04")
 	if story == null:
 		app.free()
 		return
-	_check(not hud.visible, "S04 takes the screen from the HUD")
-	var player: FpsController = app.world_mount.get_node("FpsController")
-	_check(not player.input_enabled, "S04 blocks the player")
-	flow.contracts.meeting_requested.emit(first)
-	_check(_named(ui, "AserradorCinematic") == 1 and _named(ui, "SawingMinigame") == 0, "a repeated meeting request starts nothing")
-
+	_check(not hud.visible and not player.input_enabled, "S04 blocks the player")
 	story.cinematic_finished.emit(&"aserrador_story")
 	story.cinematic_finished.emit(&"aserrador_story")
 	await process_frame
-	_check(flow.is_scene_completed(&"S04"), "S04 is seen when its cinematic ends")
-	_check(flow._milestones.is_aserrador_unlocked(), "S04 unlocks El Aserrador")
-	_check(player.input_enabled and hud.visible, "S04 returns control in the meeting day")
+	_check(flow.is_scene_completed(&"S04"), "S04 unlocks El Aserrador and returns control")
 
-	_check(flow.appointments.begin(first), "the first appointment starts")
-	flow.contracts.meeting_requested.emit(first)
+	var sit: WorldInteractable
+	for target: WorldInteractable in chair.find_children("*", "WorldInteractable", true, false):
+		if target.interactable_id == &"sit":
+			sit = target
+			break
+	player.sit_at(sit.get_meta(&"seat_pose"), 1.15, null, chair)
+	flow.session.clock.advance(GameClock.REAL_SECONDS_PER_GAME_HOUR)
+	flow._advance_client_visit()
+	var visitor: CharacterBody3D = flow._client_visits.visitor
+	_check(visitor != null and not visitor.call(&"has_reached"), "the appointment spawns a walking client")
+	if visitor == null:
+		app.free()
+		return
+	var street := visitor.global_position
+	await _walk_visitor(visitor, true)
+	_check(visitor.call(&"is_seated"), "the client walks inside and sits")
+	_check(door.is_open and street.distance_to(visitor.global_position) > 5.0, "the client opens the closed door on the way in")
+	_check(not visitor.call(&"reserves", chair), "the client leaves the player's chair free")
+	_check(ui.get_node_or_null("SawingMinigame") == null, "only interacting starts the negotiation")
+
+	player.look_at_world(visitor.global_position + Vector3.UP * 0.95)
+	await physics_frame
+	await physics_frame
+	var e := InputEventKey.new()
+	e.physical_keycode = KEY_E
+	e.pressed = true
+	root.push_input(e)
 	var sawing: Control = ui.get_node_or_null("SawingMinigame")
-	_check(sawing != null and sawing.is_running(), "the first meeting starts S05")
+	_check(sawing != null and sawing.is_running(), "E while looking at the seated client starts S05")
 	if sawing == null:
 		app.free()
 		return
-	_check(not player.input_enabled, "the negotiation keeps the player blocked")
-	sawing.advance(2.5)
-	var bank: AserradorPhraseBankData = load("res://game/content/aserrador/aserrador_phrases.tres")
-	var subtitle: String = sawing.get_subtitle_text()
-	var from_bank := false
-	for phrase: AserradorPhraseData in bank.phrases:
-		if phrase.meeting_subcontext == &"acquisition" and subtitle.begins_with(phrase.text):
-			from_bank = true
-	_check(from_bank, "the negotiation plays an acquisition phrase of the bank")
-	flow.contracts.meeting_requested.emit(first)
-	_check(_named(ui, "SawingMinigame") == 1 and _named(ui, "AserradorCinematic") == 0, "a repeated request during S05 changes nothing")
-
-	sawing.set_player_can_leave(true)
-	var escape := InputEventKey.new()
-	escape.keycode = KEY_ESCAPE
-	escape.physical_keycode = KEY_ESCAPE
-	escape.pressed = true
-	root.push_input(escape)
+	sawing.meeting_cancelled.emit(StringName("negotiation:%s" % first), &"test")
 	await process_frame
-	await process_frame
-	_check(not paused and not ui.get_node("PauseMenu").visible, "Esc leaves the negotiation without pausing")
-	_check(not flow.is_scene_completed(&"S05"), "a cancelled negotiation leaves S05 pending")
-	_check(flow.get_last_meeting_result() == &"", "a cancelled negotiation has no result")
-	_check(player.input_enabled and hud.visible, "control returns after a cancelled negotiation")
-
-	flow.contracts.meeting_requested.emit(first)
-	_check(not ui.has_node("AserradorCinematic"), "S04 does not replay after it was seen")
+	_check(flow.appointments.get_state(first) == Appointments.STATE_SCHEDULED, "cancelling leaves the negotiation available")
+	_check(not flow.is_scene_completed(&"S05"), "cancelling leaves S05 pending")
+	player.stand_up()
+	await _aim_and_interact(player, visitor.global_position + Vector3.UP * 0.95, &"client_visit")
 	sawing = ui.get_node_or_null("SawingMinigame")
-	_check(sawing != null and sawing.is_running(), "the next meeting resumes the first negotiation")
+	_check(sawing != null and sawing.is_running(), "a standing player can start the same negotiation by looking")
 	if sawing == null:
 		app.free()
 		return
-	var price_before: int = flow.contracts.get_agreed_price(first)
 	for index in flow.aserrador_meeting.get_phrase_count():
 		flow.aserrador_meeting.resolve_phrase(index, true)
-	sawing.advance(600.0)
+	door._set_open(false)
 	sawing.meeting_finished.emit(StringName("negotiation:%s" % first), 3, 0)
-	await process_frame
-	_check(flow.is_scene_completed(&"S05"), "the resolved negotiation completes S05")
-	_check(flow.get_last_meeting_result() != &"", "the resolved negotiation records its result")
-	_check(flow.contracts.get_agreed_price(first) == price_before, "the negotiation changes no contract term")
-	_check(player.input_enabled and hud.visible, "control returns after S05")
-
-	var third := _add_offer(flow)
-	flow.contracts.meeting_requested.emit(third)
-	_check(not ui.has_node("AserradorCinematic") and _named(ui, "SawingMinigame") == 0, "later meetings replay neither scene")
-
-	await _interact(app, &"bed")
+	_check(flow.is_scene_completed(&"S05") and player.input_enabled and hud.visible, "winning S05 returns control")
+	_check(flow.appointments.get_state(first) == Appointments.STATE_RESOLVED, "the appointment closes")
+	_check(flow.contracts.get_status(first) == ContractsState.STATUS_ACTIVE, "winning opens the project")
+	await _walk_visitor(visitor, false)
+	_check(not is_instance_valid(flow._client_visits.visitor), "the client stands and returns to the street")
+	_check(door.is_open, "the client opens the door again on the way out")
+	flow._begin_sleep()
 	await process_frame
 	app.free()
 	app = _continue_game()
 	flow = app.get_node("SessionFlow")
-	ui = app.presentation_mount
 	_check(flow.is_scene_completed(&"S04") and flow.is_scene_completed(&"S05"), "Continue keeps S04 and S05")
-	flow.contracts.meeting_requested.emit(_add_offer(flow))
-	_check(not ui.has_node("AserradorCinematic") and _named(ui, "SawingMinigame") == 0, "no scene replays after Continue")
+	app.free()
+
+
+func _walk_visitor(visitor: CharacterBody3D, arriving: bool) -> void:
+	visitor.set_physics_process(false)
+	for index in 650:
+		if not is_instance_valid(visitor) or visitor.is_queued_for_deletion():
+			break
+		if arriving and (visitor.call(&"is_seated") or visitor.call(&"gave_up_seat")):
+			break
+		var before := visitor.global_position
+		visitor.call(&"advance", 0.12)
+		_check(before.distance_to(visitor.global_position) <= 0.30, "each client step is continuous")
+		if index % 4 == 0:
+			await physics_frame
+	await process_frame
+	if is_instance_valid(visitor):
+		visitor.set_physics_process(true)
+
+
+func _test_office_negotiations() -> void:
+	var app := _continue_game(PHYSICAL_MAIN)
+	var flow := app.get_node("SessionFlow")
+	var ui := app.presentation_mount
+	var player: FpsController = app.world_mount.get_node("FpsController")
+	var day: int = flow.session.clock.get_day()
+	flow.economy.credit(150000, &"meeting_fixture")
+	var project := _add_offer(flow)
+	var scope_request: ScopeChanges.ScopeChangeRequest
+	for stage: StringName in [&"startup", &"enterprise"]:
+		_check(flow.progression.try_promote(stage, day), "promote to %s" % stage)
+		flow._sync_doors()
+		var door: Node3D = flow._world.office_entrance(stage)
+		_check(not door.is_open, "%s starts with its door closed" % stage)
+		if stage == &"startup":
+			var places: Array[StringName] = [stage]
+			_check(flow.furnish_meetings(places)["ok"], "Startup has meeting furniture")
+		else:
+			var office: Node3D = flow._world.get_node("EnterpriseOffice")
+			var center := office.to_global(Vector3(0.8, 3.50, 2.45))
+			flow._place_meeting_piece(&"mesa_reuniones", Transform3D(Basis.IDENTITY, center))
+			for side: float in [-1.0, 1.0]:
+				var facing := Basis(Vector3.UP, -side * PI * 0.5)
+				flow._place_meeting_piece(&"silla", Transform3D(facing, center + Vector3.RIGHT * side * 2.25))
+		await physics_frame
+		if stage == &"startup":
+			_check(flow.contracts.schedule_offer(project, day - 1), "Startup has an acquisition to negotiate")
+			flow.appointments.schedule(project, day - 1, stage)
+			flow.session.clock.advance(GameClock.REAL_SECONDS_PER_GAME_HOUR)
+			flow._advance_client_visit()
+		else:
+			project = _add_offer(flow)
+			_check(flow.contracts.accept(project, day), "Enterprise has an active project")
+			var work: float = flow.contracts.get_work_required(project)
+			flow.contracts.add_work(project, work * 0.45)
+			flow.scope_changes._roll = func(_chance: float) -> bool: return true
+			var requests: Array[ScopeChanges.ScopeChangeRequest] = flow.scope_changes.roll_day(day + 1, true)
+			_check(not requests.is_empty(), "Enterprise has a scope change to negotiate")
+			if requests.is_empty():
+				break
+			scope_request = requests[0]
+			flow._phone.change_request_negotiate_requested.emit(scope_request.get_id())
+		_check(ui.get_node_or_null("SawingMinigame") == null, "%s waits for the client interaction" % stage)
+		var visitor: CharacterBody3D = flow._client_visits.visitor
+		_check(is_instance_valid(visitor), "%s visitor starts walking from the street" % stage)
+		if not is_instance_valid(visitor):
+			break
+		await _walk_visitor(visitor, true)
+		_check(visitor.call(&"is_seated") and door.is_open, "%s client opens the door and sits (at %s)" % [
+			stage, visitor.global_position,
+		])
+		if not visitor.call(&"is_seated"):
+			print(stage, " route ", visitor.get("_route"), ", cursor ", visitor.get("_cursor"),
+				", tried ", flow._failed_seat_approaches)
+			break
+		await _aim_and_interact(player, visitor.global_position + Vector3.UP * 0.95, &"client_visit",
+			visitor.global_position.y)
+		var sawing: Control = ui.get_node_or_null("SawingMinigame")
+		_check(sawing != null and sawing.is_running(), "%s starts El Aserrador on interaction" % stage)
+		if sawing == null:
+			break
+		for index in flow.aserrador_meeting.get_phrase_count():
+			flow.aserrador_meeting.resolve_phrase(index, true)
+		sawing.meeting_finished.emit(&"test_meeting", 3, 0)
+		if stage == &"enterprise":
+			_check(flow.get_last_meeting_context() == AserradorRules.CONTEXT_SCOPE_CHANGE, "Enterprise runs the scope negotiation")
+			_check(scope_request.get_state() == ScopeChanges.STATE_ACCEPTED, "winning accepts the scope change")
+			_check(visitor.global_position.y > 3.0, "Enterprise walks upstairs to the meeting")
+		await _walk_visitor(visitor, false)
+		_check(not is_instance_valid(flow._client_visits.visitor), "%s client walks back to the street" % stage)
+		if is_instance_valid(flow._client_visits.visitor):
+			print(stage, " exit at ", visitor.global_position, ", route ", visitor.get("_route"),
+				", cursor ", visitor.get("_cursor"), ", player ", player.global_position)
+			break
 	app.free()
 
 
@@ -359,9 +449,9 @@ func _named(parent: Node, prefix: String) -> int:
 	return count
 
 
-func _open_game() -> AppRoot:
+func _open_game(scene: PackedScene = MAIN) -> AppRoot:
 	_meeting_requests = 0
-	var app := MAIN.instantiate() as AppRoot
+	var app := scene.instantiate() as AppRoot
 	app.save_path = _save_path
 	root.add_child(app)
 	var flow := app.get_node("SessionFlow")
@@ -369,8 +459,8 @@ func _open_game() -> AppRoot:
 	return app
 
 
-func _continue_game() -> AppRoot:
-	var app := _open_game()
+func _continue_game(scene: PackedScene = MAIN) -> AppRoot:
+	var app := _open_game(scene)
 	var title: Control = app.presentation_mount.get_node("TitleMenu")
 	_check(title.get_save_status() == &"READY", "the save offers Continue")
 	title.continue_requested.emit()
@@ -406,11 +496,11 @@ func _interact(app: AppRoot, id: StringName) -> void:
 	_check(false, "world exposes interaction %s" % id)
 
 
-func _aim_and_interact(player: CharacterBody3D, point: Vector3, id: StringName) -> void:
+func _aim_and_interact(player: CharacterBody3D, point: Vector3, id: StringName, floor_y := 0.05) -> void:
 	var head: Node3D = player.get_node("Head")
 	var ray: RayCast3D = head.get_node("Camera3D/InteractionRay")
 	for direction: Vector3 in [Vector3.BACK, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD]:
-		player.global_position = Vector3(point.x, 0.05, point.z) + direction * 1.45
+		player.global_position = Vector3(point.x, floor_y, point.z) + direction * 1.45
 		player.velocity = Vector3.ZERO
 		player.rotation.y = 0.0
 		head.look_at(point)

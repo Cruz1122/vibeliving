@@ -269,6 +269,10 @@ func is_sitting_on(furniture: Node3D) -> bool:
 	return _seated and not _sleeping and _seat_furniture == furniture
 
 
+func get_seated_furniture() -> Node3D:
+	return _seat_furniture if _seated and not _sleeping else null
+
+
 ## Lays the body on the bed pose and lowers the eye to [param eye_height].
 ## Movement is frozen until [method wake_up]; mouse look stops too.
 func lie_on_bed(pose: Transform3D, eye_height := 0.16) -> void:

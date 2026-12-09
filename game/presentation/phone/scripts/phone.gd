@@ -130,9 +130,7 @@ const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Bottom bar (Atrás / Inicio / Cerrar) height: SPACE_6 + SPACE_5, the phone's largest target.
 const NAV_BUTTON_H := UiTokens.SPACE_6 + UiTokens.SPACE_5
-## Project states an employee can be assigned to (GDD tabla 13: "Activo: trabajar o
-## asignar empleado").
-const ASSIGNABLE_STATES: Array[StringName] = [&"active"]
+const ASSIGNABLE_STATES: Array[StringName] = [&"active", &"late"]
 const NO_TOOL_PENDING := -99
 const MEETING_STATES: Array[StringName] = [&"pending", &"attended", &"skipped", &"delegated", &"expired"]
 ## Sections of Mensajes, in tab order (#176).

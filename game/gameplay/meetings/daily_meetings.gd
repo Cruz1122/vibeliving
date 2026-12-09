@@ -57,6 +57,8 @@ const DEFAULT_CONFIG: Dictionary = {
 const WARNING_PREFIX: String = "DailyMeetings"
 const EMPTY_ID: StringName = &""
 const FIRST_DAY: int = 1
+const OPEN_HOUR := 9
+const DUE_HOUR := 13
 const LAST_HOUR: int = 23
 const DEFAULT_SOCIAL: float = 0.5
 const DELEGATED_CONTEXT: StringName = AserradorRules.CONTEXT_DAILY
@@ -184,6 +186,34 @@ func attend(meeting_id: StringName) -> bool:
 		return false
 	_set_state(meeting, STATE_ATTENDED)
 	return true
+
+
+## One in-person meeting covers the office's pending agenda. If all projects
+## finished before the team sat down, the staff can still hold their daily.
+func team_meeting(day: int, hour: int) -> DailyMeeting:
+	if _stage == STAGE_FREELANCER or hour < int(_config["open_hour"]) or hour >= int(_config["due_hour"]):
+		return null
+	advance_hour(day, hour)
+	for meeting: DailyMeeting in get_meetings():
+		if meeting.get_day() == day and meeting.get_state() == STATE_ATTENDED:
+			return null
+	for meeting: DailyMeeting in get_pending_meetings():
+		var status := _contracts.get_status(meeting.get_project_id())
+		if meeting.get_day() == day and status in [
+			ContractsState.STATUS_ACTIVE, ContractsState.STATUS_READY, ContractsState.STATUS_LATE,
+		]:
+			return meeting
+	var id := StringName("daily_team_%d" % day)
+	if not _meetings.has(id):
+		_meetings[id] = DailyMeeting.new(id, EMPTY_ID, EMPTY_ID, day)
+		_order.append(id)
+	return _meetings[id]
+
+
+func attend_team(day: int) -> void:
+	for meeting: DailyMeeting in get_pending_meetings():
+		if meeting.get_day() == day:
+			attend(meeting.get_id())
 
 
 ## Skips a pending meeting: the project loses [code]skip_quality_delta[/code] and
@@ -338,9 +368,10 @@ func from_save(data: Dictionary) -> bool:
 			return _reject_save("invalid meeting %s" % [record])
 		var meeting_id: StringName = record["id"]
 		var state: StringName = record["state"]
-		if meeting_id == EMPTY_ID or record["project_id"] == EMPTY_ID or meetings.has(meeting_id):
-			return _reject_save("meeting '%s' has no id, no project or a repeated id" % meeting_id)
 		var meeting_day: int = int(record["day"])
+		var team_meeting_id := StringName("daily_team_%d" % meeting_day)
+		if meeting_id == EMPTY_ID or (record["project_id"] == EMPTY_ID and meeting_id != team_meeting_id) or meetings.has(meeting_id):
+			return _reject_save("meeting '%s' has no id, no project or a repeated id" % meeting_id)
 		var scheduled_ahead: bool = meeting_day == generated_day + 1
 		if (meeting_day != generated_day and not scheduled_ahead) or not SAVE_STATES.has(state):
 			return _reject_save("meeting '%s' has another day or an unknown state" % meeting_id)

@@ -48,6 +48,11 @@ func get_state(contract_id: StringName) -> StringName:
 	return item.get("state", &"")
 
 
+## Includes resolved and missed appointments: the offer was already accepted.
+func has_booked_meeting() -> bool:
+	return not _items.is_empty()
+
+
 func has_scheduled_on(day: int) -> bool:
 	for contract_id: StringName in _order:
 		var item: Dictionary = _items[contract_id]
@@ -92,6 +97,21 @@ func begin(contract_id: StringName) -> bool:
 			return false
 	item["state"] = STATE_IN_PROGRESS
 	return true
+
+
+func retry(contract_id: StringName) -> void:
+	if get_state(contract_id) == STATE_IN_PROGRESS:
+		var item := _items[contract_id]
+		item["state"] = STATE_SCHEDULED
+		item["next_phrase"] = 0
+		item["hits"] = []
+
+
+func retry_interrupted(current_day: int) -> void:
+	for contract_id: StringName in _order:
+		if get_state(contract_id) == STATE_IN_PROGRESS:
+			_items[contract_id]["day"] = maxi(get_day(contract_id), current_day)
+			retry(contract_id)
 
 
 func note_phrase(contract_id: StringName, hit: bool) -> void:

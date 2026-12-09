@@ -151,6 +151,18 @@ func _run() -> void:
 	var laptop_model: Resource = tracker.get_model_preview().get_model()
 	_check(laptop_model is PackedScene and laptop_model.resource_path.ends_with("laptop.glb"),
 		"the dashboard mission spins the real laptop model")
+	var intro_id := ContractsState.INTRO_CONTRACT_ID
+	flow.contracts.apply_quality_delta(intro_id, -100.0)
+	flow.contracts.add_work(intro_id, flow.contracts.get_work_required(intro_id))
+	flow._deliver_contract(intro_id)
+	_check(flow.contracts.get_status(intro_id) == ContractsState.STATUS_DELIVERED
+		and flow.economy.get_balance() == EconomyState.STARTING_BALANCE + 120,
+		"the first low-quality project pays 120, enough for Speedmin after the initial debt")
+	_check(flow._purchase_item(&"d2", &"papas") == &"tutorial_locked"
+		and flow.economy.get_balance() == 40, "the tutorial protects the Speedmin budget even when papas are affordable")
+	flow.economy.charge_obligation(20, &"simulate_legacy_intro_payout")
+	flow._restore_tutorial_speedmin_budget()
+	_check(flow.economy.get_balance() == 40, "a loaded run paid the old amount can still afford a Speedmin")
 
 	await _check_speedmin_in_any_slot(flow, manager, tracker)
 
@@ -189,7 +201,8 @@ func _check_speedmin_in_any_slot(flow: Node, manager: MissionManager, tracker: C
 		and tracker.get_task_rows().size() == 7, "finishing the tutorial reveals the Speedmin tasks")
 	var slots: Array[StringName] = flow.hud.get_quick_slot_ids()
 	_check(slots.size() == 4 and slots[3] == &"speedmin", "the fourth HUD slot id is speedmin (%s)" % [slots])
-	flow._inventory.grant(&"speedmin")
+	_check(flow._purchase_item(&"d2", &"speedmin") == &"" and flow.economy.get_balance() == 0,
+		"the tutorial allows buying one Speedmin with the minimum introductory payout")
 	flow._inventory.grant(&"papas")
 	flow._assign_quick_item(3, &"papas")
 	flow._on_quick_slot(slots[3])
@@ -215,6 +228,12 @@ func _check_speedmin_in_any_slot(flow: Node, manager: MissionManager, tracker: C
 	await process_frame
 	_check(flow._selected_quick_product() == &"speedmin" and manager.get_task_current(&"select") >= 1.0,
 		"selecting the first slot, which holds Speedmin, completes the selection")
+	manager.report(&"state:focus_product:speedmin")
+	_check(flow._consume_portion(&"speedmin") >= 0, "the player can take a sip of the purchased Speedmin")
+	await process_frame
+	await process_frame
+	_check(manager.get_completed_missions().has(&"m03_basic_consumerism") and not flow._tutorial_shops_locked(),
+		"finishing the Speedmin mission lifts the real shop restriction")
 
 
 func _press_action(action: StringName) -> void:

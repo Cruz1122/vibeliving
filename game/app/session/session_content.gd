@@ -55,7 +55,7 @@ func clients_for_stage(stage: StringName) -> Array[Dictionary]:
 		var catalog: Array[Dictionary] = []
 		for id: StringName in client.contract_ids:
 			var data := get_contract(id)
-			if data != null and not data.is_intro and STAGES.find(data.stage) <= STAGES.find(stage):
+			if data != null and not data.is_intro and data.stage == stage:
 				catalog.append(offer_definition(data))
 		if not catalog.is_empty():
 			entries.append({
