@@ -1,0 +1,49 @@
+extends SceneTree
+
+const OfficeCrewsScript = preload("res://game/gameplay/company/office_crews.gd")
+var failures := 0
+
+func _initialize() -> void:
+	var crews = OfficeCrewsScript.new()
+	var staff: Array[Dictionary] = [{"id": &"d1", "display_name": "Ana", "role": &"development", "status": &"working"}]
+	_check(crews.publish(&"e1", &"progress", {}, staff, {"title": "Web", "progress": 40}).size() == 1, "one staff member monologues")
+	_check(crews.publish(&"e1", &"progress", {}, staff, {}).is_empty(), "event ids deduplicate")
+	var admin: Array[Dictionary] = [{"id": &"a1", "display_name": "Alex", "role": &"administrative", "admin_duty": &"crews"}]
+	var routine: Array[Dictionary] = crews.publish(&"e2", &"progress", {"id": &"d1"}, admin, {"title": "Web"})
+	_check(routine.size() == 2 and not routine[1]["unread"] and not routine[1]["notify"], "routine admin response is quiet")
+	_check(crews.publish(&"e3", &"progress", {"id": &"a1"}, admin, {"title": "Web"}).size() == 1, "admin does not reply to own event")
+	var covered: Array[Dictionary] = crews.publish(&"e7", &"progress", {"id": &"d1"}, admin, {"title": "Web"})
+	_check(covered.size() == 2 and not covered[1]["unread"] and not covered[1]["notify"] and covered[1]["author"].ends_with("· por delegación"), "routine admin response is read, quiet and marked delegated")
+	var team: Array[Dictionary] = [staff[0], {"id": &"d2", "display_name": "Luis", "role": &"development", "project_id": &"p1"}]
+	var peer_event: Array[Dictionary] = crews.publish(&"e4", &"progress", {"id": &"d1", "project_id": &"p1"}, team, {"title": "Web", "progress": 60})
+	_check(peer_event.size() == 2 and not peer_event[1]["unread"] and not peer_event[1]["notify"], "same-project developer reacts quietly")
+	_check(crews.publish(&"e5", &"blocked", {"id": &"d1"}, staff, {"title": "Web"}).size() == 1, "one developer still monologues on escalation")
+	_check(crews.to_save()["pending"].size() == 1, "escalation queued without admin")
+	var escalated: Array[Dictionary] = crews.publish(&"e6", &"late", {"id": &"d1"}, admin, {"title": "Web"})
+	_check(escalated.size() == 2 and escalated[1]["author"].ends_with("· por delegación"), "admin replies to escalation visibly")
+	var save: Dictionary = crews.to_save()
+	var restored = OfficeCrewsScript.new()
+	_check(restored.from_save(save) and restored.get_messages().size() == 11, "save round trip preserves messages")
+	_check(restored.publish(&"e6", &"late", {}, admin, {}).is_empty(), "dedup survives save")
+	var followup: Array[Dictionary] = restored.advance(admin)
+	_check(followup.size() == 1 and followup[0]["author"].ends_with("· por delegación") and followup[0]["reply_to"] == &"e5", "pending escalation receives delegated follow-up")
+	var corrupt: Dictionary = save.duplicate(true)
+	corrupt["serial"] = -1
+	_check(not OfficeCrewsScript.new().from_save(corrupt), "invalid save counters rejected")
+	var bounded = OfficeCrewsScript.new()
+	bounded.publish(&"old_pending", &"late", {}, staff, {"title": "Viejo"})
+	for i in 201:
+		bounded.publish(StringName("event_%d" % i), &"idle", {}, [], {})
+	var bounded_restore = OfficeCrewsScript.new()
+	_check(bounded_restore.from_save(bounded.to_save()), "event eviction keeps pending save valid")
+	_check(bounded.to_save()["pending"].is_empty(), "evicted events remove stale pending entries")
+	_check(crews.publish(&"e3", &"idle", {}, [], {}).is_empty(), "no active staff means no message")
+	if failures == 0:
+		print("test_office_crews: all checks passed")
+	quit(1 if failures else 0)
+
+func _check(ok: bool, label: String) -> void:
+	if ok:
+		return
+	failures += 1
+	printerr("FAIL: ", label)

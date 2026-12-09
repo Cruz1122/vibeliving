@@ -102,6 +102,7 @@ All methods only change what is shown. Setters may be called before the node is 
 
 1. **Creation:** R1 instantiates `computer_screen.tscn` once and keeps it hidden until the player uses a station.
 2. **Opening:** `set_tool_level`, `set_contract`, `set_zone`, `set_zone_center`, `set_progress`, `set_quality`, show, `set_session_active(true)`.
+   If an employee is using the workstation, the session instead shows that employee's contract, tool, progress and quality without starting a player session. It uses `set_session_active(false, reason)` to keep the existing dashboard read-only. Tool purchase and payroll are separate office menus.
 3. **Use:** `attempt_requested` → R2 `attempt(position)` → `set_progress` / `set_quality` / `show_attempt_result`; R1 also forwards `set_zone_center`, `set_zone`, `set_decoy_zone` and `set_crossing_seconds` after every attempt and whenever a bar, the buff or psychosis changes. `set_zone` may change the width at any time (it slides); `set_elucubration_active` may switch at any time.
 4. **End:** R2 `session_finished(reason)` → `set_session_active(false, text)`. An active session keeps accepting work at 04:00 (#152).
 5. **Release:** hiding keeps the state and stops the indicator. Freeing it drops it; R1 replays it.

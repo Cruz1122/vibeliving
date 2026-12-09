@@ -50,9 +50,11 @@ const CANDIDATES_PER_DAY: int = 3
 ## Staff roles (EMP-002, OQ-37). Coordination and acquisition arrive with
 ## Enterprise policies (#124); they do not produce work units.
 const ROLE_DEVELOPMENT: StringName = &"development"
-const ROLE_COORDINATION: StringName = &"coordination"
-const ROLE_ACQUISITION: StringName = &"acquisition"
-const ROLES: Array[StringName] = [ROLE_DEVELOPMENT, ROLE_COORDINATION, ROLE_ACQUISITION]
+const ROLE_ADMINISTRATIVE: StringName = &"administrative"
+const DUTY_OPERATIONS: StringName = &"operations"
+const ROLE_COORDINATION: StringName = ROLE_ADMINISTRATIVE
+const ROLE_ACQUISITION: StringName = ROLE_ADMINISTRATIVE
+const ROLES: Array[StringName] = [ROLE_DEVELOPMENT, ROLE_ADMINISTRATIVE]
 
 ## Workday in minutes since midnight (OQ-34): from 09:00 to a departure
 ## between 17:00 and 19:00, in 30-minute steps set by discipline.
@@ -67,6 +69,7 @@ const HOURS_PER_DAY: int = 24
 ## State factors (OQ-39).
 const FACTOR_OBSERVED: float = 1.1
 const FACTOR_UNOBSERVED: float = 1.0
+const FACTOR_HIGH_DEPENDENCY: float = 0.5
 const FACTOR_DISTRACTED: float = 0.1
 ## Distraction chance per unobserved hour (OQ-39): 20 % plus 0.6 per point of
 ## ScrollTok dependence minus 0.6 per point of discipline, plus 30 points while
@@ -110,6 +113,7 @@ const WARNING_PREFIX: String = "CompanyState"
 var _economy: EconomyState = null
 var _progression: CompanyProgression = null
 var _contracts: ContractsState = null
+var _billing: Object = null
 var _vitals_config: EmployeeVitalsConfig = null
 ## `func(chance: float) -> bool`. Tests inject it; the game rolls `_rng`.
 var _distraction_roll: Callable = Callable()
@@ -118,7 +122,7 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## Last day settled. A new game starts on day 1, which has nothing to settle.
 var _day: int = FIRST_DAY
 ## Clock reading of the last hour processed. Not saved: saves run at 08:00.
-var _minute: int = WAKE_HOUR * MINUTES_PER_HOUR
+var _minute: float = WAKE_HOUR * MINUTES_PER_HOUR
 ## Room the player stands in. Not saved: the app sets it after a load.
 var _player_room: StringName = NONE
 ## Station id -> {room, tier, renewal_day, player}, in placement order.
@@ -186,11 +190,16 @@ func change_tool(station_id: StringName, tier: int) -> bool:
 	var station: Dictionary = _stations.get(station_id, {})
 	if station.is_empty():
 		return _warn("unknown station '%s'" % station_id)
-	if tier <= CONTINGENCY_TIER or tier >= TOOL_TIERS.size() or tier == station["tier"]:
+	if tier <= CONTINGENCY_TIER or tier >= TOOL_TIERS.size() or tier == get_tool_tier(station_id):
 		return _warn("station '%s' cannot change to tier %d" % [station_id, tier])
 	var data: ToolTierData = TOOL_TIERS[tier]
 	if not _progression.has_reached(data.min_stage):
 		return _warn("tier %d needs the %s stage" % [tier, data.min_stage])
+	if _billing != null:
+		var changed: bool = bool(_billing.call("change_tool", station_id, tier))
+		if changed:
+			team_changed.emit()
+		return changed
 	var purchase_id: StringName = StringName("company_tool_%d" % (_tool_purchases + 1))
 	if not _economy.try_purchase(data.price_per_5_days, purchase_id):
 		return false
@@ -204,7 +213,12 @@ func change_tool(station_id: StringName, tier: int) -> bool:
 ## Tool tier of a station, 0 for contingency, or -1 for an unknown station.
 ## Vibecoding reads the player's station through it (VIB-018).
 func get_tool_tier(station_id: StringName) -> int:
-	return _stations.get(station_id, {}).get("tier", -1)
+	var legacy_tier: int = _stations.get(station_id, {}).get("tier", -1)
+	return int(_billing.call("get_tool_tier", station_id, legacy_tier)) if _billing != null else legacy_tier
+
+
+func use_office_billing(billing: Object) -> void:
+	_billing = billing
 
 
 ## Stations in placement order: `{id, room, tier, free}`. `free` is false for
@@ -215,7 +229,7 @@ func get_stations() -> Array[Dictionary]:
 	for id in _stations:
 		var station: Dictionary = _stations[id]
 		result.append({
-			"id": id, "room": station["room"], "tier": station["tier"],
+			"id": id, "room": station["room"], "tier": get_tool_tier(id),
 			"free": not station["player"] and not occupied.has(id) and _station_is_ready(id),
 		})
 	return result
@@ -337,6 +351,44 @@ func acknowledge_pay(id: StringName) -> bool:
 	return true
 
 
+## Covers today's salary deficits from company funds when an operations
+## administrator is working at a ready Enterprise station.
+func fund_operational_payroll() -> void:
+	if not _physical_offices or _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE or not _enterprise_ready:
+		return
+	var operator: StringName = NONE
+	for id: StringName in _employees:
+		var employee: EmployeeState = _employees[id]
+		if employee.role == ROLE_ADMINISTRATIVE and employee.admin_duty == DUTY_OPERATIONS \
+				and _ready_workstations.has(employee.station_id) \
+				and String(_ready_workstations[employee.station_id]).begins_with("enterprise_"):
+			operator = id
+			break
+	if operator == NONE:
+		return
+	var order := _employees.keys()
+	order.erase(operator)
+	order.push_front(operator)
+	for id: StringName in order:
+		var employee: EmployeeState = _employees[id]
+		var box := get_pay_box(id)
+		if employee.station_id == NONE or int(box.get("paid", 0)) == _day:
+			continue
+		var deficit: int = maxi(0, employee.salary - int(box.get("balance", 0)))
+		if deficit > 0:
+			deposit_pay(id, deficit)
+
+
+func has_available_operations_admin() -> bool:
+	if not _physical_offices or _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE or not _enterprise_ready:
+		return false
+	for employee: Dictionary in get_employees_by_role(ROLE_ADMINISTRATIVE):
+		if employee.get("admin_duty", NONE) == DUTY_OPERATIONS \
+				and String(_ready_workstations.get(employee.get("station_id", NONE), "")).begins_with("enterprise_"):
+			return true
+	return false
+
+
 func _pay_from_box(id: StringName, employee: EmployeeState) -> bool:
 	var box := get_pay_box(id)
 	if box.paid != _day and box.balance >= employee.salary:
@@ -403,7 +455,10 @@ func hire(candidate_id: StringName, station_id: StringName = NONE) -> StringName
 	var employee_id: StringName = StringName("employee_%d" % _next_employee)
 	_next_employee += 1
 	_hired_today.append(candidate_id)
-	_employees[employee_id] = EmployeeState.create(archetype, station, _vitals_config, _role_for(archetype))
+	var employee: EmployeeState = EmployeeState.create(archetype, station, _vitals_config, _role_for(archetype))
+	if archetype.id == &"coordinador_reuniones" and employee.role == ROLE_ADMINISTRATIVE:
+		employee.admin_duty = &"crews"
+	_employees[employee_id] = employee
 	team_changed.emit()
 	return employee_id
 
@@ -420,6 +475,15 @@ func assign(employee_id: StringName, project_id: StringName) -> bool:
 	if project_id != NONE and _contracts.get_status(project_id) != ContractsState.STATUS_ACTIVE:
 		return _warn("project '%s' is not active" % project_id)
 	employee.project_id = project_id
+	team_changed.emit()
+	return true
+
+
+func assign_admin_duty(employee_id: StringName, duty: StringName) -> bool:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null or employee.role != ROLE_ADMINISTRATIVE or not [NONE, &"crews", DUTY_OPERATIONS].has(duty):
+		return false
+	employee.admin_duty = duty
 	team_changed.emit()
 	return true
 
@@ -446,6 +510,7 @@ func get_employees() -> Array[Dictionary]:
 		var employee: EmployeeState = _employees[id]
 		result.append({
 			"id": id, "display_name": employee.display_name, "role": employee.role,
+			"admin_duty": employee.admin_duty,
 			"level": employee.level, "salary": employee.salary,
 			"station_id": employee.station_id, "project_id": employee.project_id,
 			"status": _status(employee),
@@ -502,6 +567,32 @@ func get_employee_role(employee_id: StringName) -> StringName:
 		_warn("unknown employee '%s'" % employee_id)
 		return NONE
 	return employee.role
+
+
+func estimate_project_hours(employee_id: StringName, project_id: StringName) -> float:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null or not employee.is_development() or employee.project_id != project_id \
+			or not _employee_can_work(employee) or not _can_produce(employee):
+		return -1.0
+	var remaining: float = _contracts.get_remaining_work(project_id)
+	if remaining <= 0.0:
+		return 0.0
+	var tier: int = get_tool_tier(employee.station_id)
+	if tier <= CONTINGENCY_TIER or tier >= TOOL_TIERS.size():
+		return -1.0
+	var state_factor: float = FACTOR_UNOBSERVED
+	if _is_observed(employee):
+		state_factor = FACTOR_OBSERVED
+	elif employee.distracted:
+		state_factor = FACTOR_DISTRACTED
+	elif employee.scrolltok >= 0.8:
+		state_factor = FACTOR_HIGH_DEPENDENCY
+	var rate: float = employee.work_units_per_hour * TOOL_TIERS[tier].work_factor \
+		* _productivity_factor(employee) * _level_work_factor(employee) * state_factor \
+		* employee.get_productivity_multiplier(_vitals_config)
+	if rate <= 0.0:
+		return -1.0
+	return remaining / rate
 
 
 ## Social skill in [0, 1], 0.5 when the employee is unknown or the data omits it
@@ -592,12 +683,24 @@ func advance_hour(hour: int) -> void:
 		_warn("hour must be 0 to 23, got %d" % hour)
 		return
 	# Hours 0 to 4 come after 23:00 of the same game day.
-	_minute = (hour if hour >= WAKE_HOUR else hour + HOURS_PER_DAY) * MINUTES_PER_HOUR
-	if _employees.is_empty():
+	var target: float = float((hour if hour >= WAKE_HOUR else hour + HOURS_PER_DAY) * MINUTES_PER_HOUR)
+	if hour == WAKE_HOUR and _minute >= (WAKE_HOUR + HOURS_PER_DAY) * MINUTES_PER_HOUR:
+		target += HOURS_PER_DAY * MINUTES_PER_HOUR
+	advance_work_to(target)
+
+
+func advance_work_to(minute: float) -> void:
+	if not is_finite(minute) or minute <= _minute:
 		return
-	for id: StringName in _employees.keys():
-		_work(_employees[id], id)
-	team_changed.emit()
+	while _minute < minute:
+		var previous: float = _minute
+		var boundary: float = floorf(_minute / MINUTES_PER_HOUR + 1.0) * MINUTES_PER_HOUR
+		var stop: float = minf(minute, boundary)
+		_minute = stop
+		for id: StringName in _employees.keys():
+			_work(_employees[id], id, stop - previous)
+		if not _employees.is_empty():
+			team_changed.emit()
 
 
 ## Processes `GameClock.day_changed(day)` once: quality, payroll, unpaid-day
@@ -612,13 +715,17 @@ func advance_day(day: int) -> void:
 	for employee in _employees.values():
 		_apply_daily_quality(employee)
 	if _physical_offices:
+		fund_operational_payroll()
 		_settle_pay_boxes()
 	else:
 		_charge_payroll()
 	if _economy.get_balance() < 0:
 		for employee in _employees.values():
 			employee.adjust_bar_value(&"stress", _vitals_config.unpaid_day_stress)
-	_renew_tools()
+	if _billing != null:
+		_billing.call("advance_day", day)
+	else:
+		_renew_tools()
 	if not _physical_offices:
 		_resolve_resignation()
 	for employee in _employees.values():
@@ -790,16 +897,16 @@ func _apply_daily_quality(employee: EmployeeState) -> void:
 	_contracts.apply_quality_delta(employee.project_id, delta)
 
 
-func _work(employee: EmployeeState, id: StringName) -> void:
+func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MINUTES_PER_HOUR) -> void:
 	if not _employee_can_work(employee):
 		return
-	var start: int = maxi(_minute - MINUTES_PER_HOUR, 8 * 60 if _physical_offices else WORK_START_MINUTE)
-	var stop: int = mini(_minute, _departure_minute(employee))
+	var start: float = maxf(_minute - elapsed_minutes, 8 * 60 if _physical_offices else WORK_START_MINUTE)
+	var stop: float = minf(_minute, _departure_minute(employee))
 	if stop <= start:
 		return
 	var hours: float = float(stop - start) / MINUTES_PER_HOUR
 	if not employee.is_development():
-		_work_non_development(employee, hours)
+		_work_non_development(employee, hours, _minute - elapsed_minutes)
 		return
 	var late_project: bool = (
 		employee.project_id != NONE
@@ -807,27 +914,26 @@ func _work(employee: EmployeeState, id: StringName) -> void:
 	)
 	if not _can_produce(employee):
 		if _physical_offices:
-			employee.distracted = not _is_observed(employee) and _distraction_roll.call(_distraction_chance(employee))
+			_update_distraction(employee, _minute - elapsed_minutes)
 		if late_project:
 			employee.finish_work_hour(_vitals_config, false, true, hours)
 		return
 	var factor: float = FACTOR_OBSERVED
 	var was_distracted: bool = false
-	if _is_observed(employee):
-		employee.distracted = false
-	else:
-		employee.distracted = _distraction_roll.call(_distraction_chance(employee))
+	_update_distraction(employee, _minute - elapsed_minutes)
+	if not _is_observed(employee):
 		was_distracted = employee.distracted
-		factor = FACTOR_DISTRACTED if was_distracted else FACTOR_UNOBSERVED
-	var tier: int = _stations[employee.station_id]["tier"]
+		factor = FACTOR_DISTRACTED if was_distracted else (FACTOR_HIGH_DEPENDENCY if employee.scrolltok >= 0.8 else FACTOR_UNOBSERVED)
+	var tier: int = get_tool_tier(employee.station_id)
 	var tool: ToolTierData = TOOL_TIERS[tier]
 	var multiplier: float = employee.get_productivity_multiplier(_vitals_config)
-	if _physical_offices and not was_distracted and tier > BASE_TIER:
-		_contracts.apply_quality_delta(employee.project_id, 0.12 * float(tier - BASE_TIER) * hours)
-	_contracts.add_work(
-		employee.project_id,
-		hours * employee.work_units_per_hour * tool.work_factor * EQUIPMENT_FACTOR * factor * multiplier
-	)
+	var work: float = hours * employee.work_units_per_hour * tool.work_factor * EQUIPMENT_FACTOR \
+		* _productivity_factor(employee) * _level_work_factor(employee) * factor * multiplier
+	if _physical_offices and not was_distracted and tier > BASE_TIER and work > 0.0:
+		var accepted_fraction: float = minf(1.0, _contracts.get_remaining_work(employee.project_id) / work)
+		_contracts.apply_quality_delta(employee.project_id,
+			0.12 * float(tier - BASE_TIER) * hours * accepted_fraction * _productivity_factor(employee) * _level_work_factor(employee))
+	_contracts.add_work(employee.project_id, work)
 	employee.finish_work_hour(_vitals_config, was_distracted, late_project, hours)
 	if _physical_offices and _contracts.get_status(employee.project_id) == ContractsState.STATUS_READY:
 		staff_project_finished.emit(employee.project_id, id)
@@ -836,14 +942,22 @@ func _work(employee: EmployeeState, id: StringName) -> void:
 ## Coordination and acquisition employees do not vibecode: they still work the
 ## shift, get distracted and tick their bars and experience, but add no work
 ## units and have no assigned project (OQ-37).
-func _work_non_development(employee: EmployeeState, hours: float) -> void:
-	var was_distracted: bool = false
-	if _is_observed(employee):
-		employee.distracted = false
-	else:
-		employee.distracted = _distraction_roll.call(_distraction_chance(employee))
-		was_distracted = employee.distracted
+func _work_non_development(employee: EmployeeState, hours: float, interval_start: float) -> void:
+	_update_distraction(employee, interval_start)
+	var was_distracted: bool = employee.distracted and not _is_observed(employee)
 	employee.finish_work_hour(_vitals_config, was_distracted, false, hours)
+
+
+func _update_distraction(employee: EmployeeState, interval_start: float) -> void:
+	var hour: int = floori(interval_start / MINUTES_PER_HOUR)
+	if _is_observed(employee):
+		employee.distraction_hour = hour
+		employee.distracted = false
+		return
+	if employee.distraction_hour == hour:
+		return
+	employee.distraction_hour = hour
+	employee.distracted = _distraction_roll.call(_distraction_chance(employee))
 
 
 func _can_produce(employee: EmployeeState) -> bool:
@@ -851,7 +965,7 @@ func _can_produce(employee: EmployeeState) -> bool:
 	return (
 		employee.is_development()
 		and not station.is_empty()
-		and station["tier"] != CONTINGENCY_TIER
+		and get_tool_tier(employee.station_id) != CONTINGENCY_TIER
 		and employee.project_id != NONE
 		and _contracts.get_status(employee.project_id) == ContractsState.STATUS_ACTIVE
 	)
@@ -879,6 +993,20 @@ func _is_observed(employee: EmployeeState) -> bool:
 
 func _departure_minute(employee: EmployeeState) -> int:
 	return EARLIEST_DEPARTURE_MINUTE + DEPARTURE_STEP_MINUTES * roundi(employee.discipline * DEPARTURE_STEPS)
+
+
+func _level_work_factor(employee: EmployeeState) -> float:
+	match employee.level:
+		&"intermediate":
+			return 1.2
+		&"senior":
+			return 1.5
+		_:
+			return 1.0
+
+
+func _productivity_factor(employee: EmployeeState) -> float:
+	return employee.productivity / 0.55
 
 
 func _distraction_chance(employee: EmployeeState) -> float:
@@ -944,15 +1072,13 @@ func _archetype_by_id(archetype_id: StringName) -> EmployeeArchetypeData:
 ## developers; Enterprise splits the meeting coordinator and the productivity
 ## expert into the coordination and acquisition roles (OQ-37).
 func _role_for(archetype: EmployeeArchetypeData) -> StringName:
-	if _physical_offices and archetype.id == &"coordinador_reuniones":
-		return ROLE_COORDINATION
 	if _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE:
 		return ROLE_DEVELOPMENT
 	match archetype.id:
 		&"coordinador_reuniones":
-			return ROLE_COORDINATION
+			return ROLE_ADMINISTRATIVE
 		&"experto_parecer_productivo":
-			return ROLE_ACQUISITION
+			return ROLE_ADMINISTRATIVE
 		_:
 			return ROLE_DEVELOPMENT
 

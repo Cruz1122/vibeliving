@@ -1691,8 +1691,9 @@ func _post(message: Dictionary) -> PanelContainer:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 	box.add_child(top)
-	top.add_child(_avatar("Tú" if mine else message["sender"], 36, not mine))
-	var who := _label("Tú" if mine else message["sender"], UiTokens.CAPTION, CREWS if mine else _t["text"], true)
+	var author: String = "Tú" if mine else str(message.get("author", message["sender"]))
+	top.add_child(_avatar(author, 36, not mine))
+	var who := _label(author, UiTokens.CAPTION, CREWS if mine else _t["text"], true)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(who)

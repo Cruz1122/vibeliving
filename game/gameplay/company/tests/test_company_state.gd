@@ -10,6 +10,19 @@ const ProgressionScript: GDScript = preload("res://game/gameplay/progression/com
 const ContractsStateScript: GDScript = preload("res://game/gameplay/contracts/contracts_state.gd")
 const CompanyStateScript: GDScript = preload("res://game/gameplay/company/company_state.gd")
 
+class BillingStub extends RefCounted:
+	var tier: int = 0
+
+	func get_tool_tier(_station_id: StringName, _legacy_tier: int) -> int:
+		return tier
+
+	func change_tool(_station_id: StringName, next_tier: int) -> bool:
+		tier = next_tier
+		return true
+
+	func advance_day(_day: int) -> void:
+		pass
+
 const OFFICE: StringName = &"startup_office"
 const HALL: StringName = &"startup_hall"
 const HOME: StringName = &"apartment"
@@ -33,16 +46,19 @@ func _initialize() -> void:
 	_test_short_balance_keeps_what_it_can_pay()
 	_test_no_money_leaves_contingency()
 	_test_tool_change_charges_full_price_and_restarts()
+	_test_billing_tier_overrides_legacy_tier()
 	_test_tool_levels_follow_the_stage()
 	_test_hiring_needs_startup_and_a_free_station()
 	_test_three_stations_hire_three()
 	_test_employee_works_inside_the_workday()
+	_test_precise_work_advancement_is_idempotent()
 	_test_no_work_without_project_tool_or_shift()
 	_test_distraction_and_startle()
 	_test_payroll_once_and_before_renewals()
 	_test_resignation_keeps_work_and_frees_station()
 	_test_fire_frees_station_and_stops_salary()
 	_test_assignment_needs_an_active_project()
+	_test_legacy_admin_roles_migrate()
 	_test_startup_employee_completes_a_project_alone()
 	_test_save_round_trip()
 	_test_save_rejects_invalid_data()
@@ -218,6 +234,19 @@ func _test_tool_change_charges_full_price_and_restarts() -> void:
 	_check(_economy.get_balance() == 1400 - 150 - 300 - 150, "each change is charged under its own id")
 
 
+func _test_billing_tier_overrides_legacy_tier() -> void:
+	var company: CompanyState = _new_company(100000)
+	company.add_station(&"desk_1", OFFICE)
+	_check(company.change_tool(&"desk_1", 1), "legacy station tier is level I")
+	var billing := BillingStub.new()
+	company.use_office_billing(billing)
+	_check(company.get_tool_tier(&"desk_1") == 0, "billing contingency overrides legacy level I")
+	_check(_station(company, &"desk_1")["tier"] == 0, "station snapshot reports billing tier")
+	_check(company.change_tool(&"desk_1", 1), "billing can replace legacy-equal tier after contingency")
+	_check(company.get_tool_tier(&"desk_1") == 1, "billing tier updates after replacement")
+	_check(_station(company, &"desk_1")["tier"] == 1, "station snapshot reports replacement tier")
+
+
 func _test_tool_levels_follow_the_stage() -> void:
 	var company: CompanyState = _new_company(100000, &"freelancer")
 	company.add_player_station(&"laptop", HOME)
@@ -291,6 +320,54 @@ func _test_employee_works_inside_the_workday() -> void:
 	_check(_employee(company)["status"] == &"off_shift", "after 18:30 the junior is off shift")
 	_hours(company, [20, 21, 22, 23, 0, 1, 2, 3, 4])
 	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 9.5 * 4.4), "from 19:01 nobody adds work")
+
+
+func _test_precise_work_advancement_is_idempotent() -> void:
+	var company: CompanyState = _staffed_company()
+	company.assign(&"employee_1", _active_project())
+	company.set_player_room(OFFICE)
+	company.advance_work_to(570.0)
+	var progressed: float = _contracts.get_work_done(PROJECT)
+	_check(is_equal_approx(progressed, 2.2), "30 precise minutes add half an observed hour")
+	company.advance_hour(10)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "legacy hour call adds only unprocessed time")
+	company.advance_work_to(570.0)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "replaying a minute is idempotent")
+	_check(is_equal_approx(company.estimate_project_hours(&"employee_1", PROJECT),
+		(_contracts.get_remaining_work(PROJECT) / (4.0 * 1.1))), "estimate reports remaining focused hours")
+
+	var late_assignment: CompanyState = _staffed_company()
+	late_assignment.set_player_room(OFFICE)
+	late_assignment.advance_work_to(570.0)
+	late_assignment.assign(&"employee_1", _active_project())
+	late_assignment.advance_work_to(600.0)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 2.2), "assignment does not receive retroactive time")
+
+	var dependency: CompanyState = _staffed_company()
+	dependency.set_player_room(HALL)
+	dependency.assign(&"employee_1", _active_project(20.0))
+	_check(is_equal_approx(dependency.estimate_project_hours(&"employee_1", PROJECT), 5.0),
+		"focused junior estimates 5 hours")
+	var saved: Dictionary = dependency.to_save()
+	saved["employees"][&"employee_1"]["scrolltok"] = 0.8
+	_check(dependency.from_save(saved), "high-dependency junior state loads")
+	_check(is_equal_approx(dependency.estimate_project_hours(&"employee_1", PROJECT), 10.0),
+		"high-dependency unobserved junior estimates 10 hours rather than 5")
+	dependency.advance_work_to(600.0)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 2.0), "high-dependency junior progresses at half rate")
+
+	var buff_company: CompanyState = _staffed_company()
+	buff_company.assign(&"employee_1", _active_project())
+	var buff_save: Dictionary = buff_company.to_save()
+	buff_save["employees"][&"employee_1"]["rumination_buff_hours"] = 2
+	_check(buff_company.from_save(buff_save), "active buff state loads")
+	buff_company.set_player_room(OFFICE)
+	buff_company.advance_work_to(542.0)
+	_check(buff_company.to_save()["employees"][&"employee_1"]["rumination_buff_hours"] == 2,
+		"fractional frame advances do not consume whole buff hours")
+	buff_company.advance_work_to(600.0)
+	_check(buff_company.to_save()["employees"][&"employee_1"]["rumination_buff_hours"] == 1,
+		"one completed work hour consumes one buff hour")
 
 
 func _test_no_work_without_project_tool_or_shift() -> void:
@@ -414,6 +491,38 @@ func _test_assignment_needs_an_active_project() -> void:
 	_check(company.assign(&"employee_1", PROJECT), "an active project is assigned")
 	_check(_employee(company)["project_id"] == PROJECT, "the team view shows the project")
 	_check(company.assign(&"employee_1", &""), "the employee can leave the project")
+
+
+func _test_legacy_admin_roles_migrate() -> void:
+	var company: CompanyState = _new_company(100000, &"enterprise")
+	company.add_station(&"desk_1", OFFICE)
+	company.add_station(&"desk_2", OFFICE)
+	var coordination_candidate: StringName = &""
+	var acquisition_candidate: StringName = &""
+	for candidate: Dictionary in company.get_candidates():
+		if String(candidate["id"]).contains("coordinador_reuniones"):
+			coordination_candidate = candidate["id"]
+		elif String(candidate["id"]).contains("experto_parecer_productivo"):
+			acquisition_candidate = candidate["id"]
+	var coordination: StringName = company.hire(coordination_candidate)
+	var acquisition: StringName = company.hire(acquisition_candidate)
+	var saved: Dictionary = company.to_save()
+	var coordination_record: Dictionary = saved["employees"][coordination]
+	coordination_record["role"] = &"coordination"
+	coordination_record.erase("admin_duty")
+	var acquisition_record: Dictionary = saved["employees"][acquisition]
+	acquisition_record["role"] = &"acquisition"
+	acquisition_record.erase("admin_duty")
+	_check(company.from_save(saved), "pre-administrative employee roles load")
+	_check(_employee(company, coordination)["role"] == CompanyState.ROLE_ADMINISTRATIVE,
+		"legacy coordination migrates to administrative")
+	_check(_employee(company, coordination)["admin_duty"] == &"crews", "legacy coordination retains crews duty")
+	_check(_employee(company, acquisition)["role"] == CompanyState.ROLE_ADMINISTRATIVE,
+		"legacy acquisition migrates to administrative")
+	_check(_employee(company, acquisition)["admin_duty"] == &"", "legacy acquisition retains acquisition profile")
+	_check(company.assign_admin_duty(acquisition, &"crews"), "administrative duty can change explicitly")
+	_check(not company.assign_admin_duty(&"missing", &"crews"), "unknown employee cannot receive a duty")
+	_check(not company.assign_admin_duty(acquisition, &"acquisition"), "unsupported duty is rejected")
 
 
 ## #112: with the Startup bought, a placed and tooled station takes a hire who
