@@ -3963,6 +3963,11 @@ func _sync_meeting_table_reach() -> void:
 		_player.interaction_distance = FpsController.DEFAULT_INTERACTION_DISTANCE
 
 
+## Public for the mission chain: whether the home already seats a client.
+func is_meeting_ready() -> bool:
+	return _meeting_pair_ready()
+
+
 func _meeting_pair_ready() -> bool:
 	return not _meeting_furniture().is_empty()
 
@@ -4027,11 +4032,21 @@ func _dismiss_visitor(contract_id: StringName) -> void:
 
 
 func _accept_contract(id: StringName) -> void:
+	var day := session.clock.get_day()
+	var data := _content.get_contract(id)
+	# S02/S03: the intro commission is worked before the first meeting (S04), so
+	# it opens directly. Every other offer waits for its acquisition meeting.
+	if data != null and data.is_intro:
+		if contracts.schedule_offer(id, day) and contracts.open_project(id, day):
+			_refresh_contract(id, contracts.get_status(id))
+			_flash_prompt("Proyecto abierto. A trabajar.")
+		else:
+			_refresh_contract(id, contracts.get_status(id))
+		return
 	if not _meeting_pair_ready():
 		_refresh_contract(id, ContractsState.STATUS_OFFER)
 		_flash_prompt("Pon la mesa, o el escritorio, y dos sillas cerca. Así no aceptas.")
 		return
-	var day := session.clock.get_day()
 	if not contracts.schedule_offer(id, day):
 		_refresh_contract(id, contracts.get_status(id))
 		return
@@ -4039,7 +4054,6 @@ func _accept_contract(id: StringName) -> void:
 	_refresh_contract(id, ContractsState.STATUS_NEGOTIATION)
 	if when < 1:
 		return
-	var data := _content.get_contract(id)
 	var client := "El cliente" if data == null else _content.client_name(data.client_id)
 	_phone.add_chat_message(
 		StringName("meeting_booked:%s" % id), client,
@@ -4115,14 +4129,7 @@ func _freelancer_has_open_contract() -> bool:
 
 
 func _say_self(line: String) -> void:
-	if not is_instance_valid(_npc_talk):
-		return
-	_npc_mouse_mode = Input.mouse_mode
-	if is_instance_valid(_player):
-		_player.set_input_enabled(false)
-	hud.set_reticle_view_active(false)
-	_prompt.hide()
-	_npc_talk.say("Tú", line)
+	_audio.speak("Protagonista", line)
 
 
 func _reject_contract(id: StringName) -> void:

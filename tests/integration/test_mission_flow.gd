@@ -113,7 +113,7 @@ func _run() -> void:
 	await process_frame
 	phone.linkedout_profile_submitted.emit()
 	await process_frame
-	phone.open_app(&"crews")
+	phone.open_app(&"chateo")
 	await process_frame
 	phone.contract_accept_requested.emit(&"intro_dashboard_chispazo")
 	await process_frame
