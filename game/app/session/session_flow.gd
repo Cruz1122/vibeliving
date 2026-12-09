@@ -1065,8 +1065,6 @@ func _begin_sawing_meeting(
 	var sawing_context := &"daily" if context == AserradorRules.CONTEXT_DAILY else &"project_meeting"
 	_sawing.start_meeting(meeting_id, sawing_context, lines, aserrador_meeting.get_phrase_count(), seconds)
 	_sawing.set_player_can_leave(false)
-	if show_first_help:
-		_help.show_help(NEGOTIATION_HELP)
 	return true
 
 
@@ -1093,7 +1091,6 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 		_shift_bar(&"stress", EVENTS_CONFIG.meeting_failed_stress_delta)
 	_tell_meeting_result(mode, result)
 	if mode == AserradorRules.CONTEXT_ACQUISITION:
-		_help.complete_help(NEGOTIATION_HELP)
 		_milestones.mark_scene(RunMilestones.SCENE_FIRST_NEGOTIATION)
 	elif mode == AserradorRules.CONTEXT_SCOPE_CHANGE and scope_req_id != &"":
 		scope_changes.resolve_negotiation(scope_req_id, result != AserradorRules.RESULT_FAILED)
@@ -3754,7 +3751,7 @@ func _try_start_meeting(unit: int) -> void:
 		return
 	_meeting_contract = due[0]
 	if not _begin_sawing_meeting(
-		StringName("negotiation:%s" % due[0]), due[0], AserradorRules.CONTEXT_ACQUISITION, true
+		StringName("negotiation:%s" % due[0]), due[0], AserradorRules.CONTEXT_ACQUISITION
 	):
 		_end_meeting()
 
@@ -4126,7 +4123,6 @@ func _open_computer(unit := 0, watch_only := false) -> void:
 			_sync_computer_zone()
 			_refresh_computer()
 			_computer.set_session_active(true)
-			_help.show_help(&"step_03_contract_laptop")
 
 
 func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:

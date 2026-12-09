@@ -27,58 +27,6 @@ func _ready() -> void:
 	_playtest_flow._begin_play()
 	if is_instance_valid(_playtest_flow._cinematic):
 		_playtest_flow._finish_story(&"")
-	_playtest_flow._help.hide_help()
-	_controls = VBoxContainer.new()
-	_controls.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_controls.offset_left = -900
-	_controls.offset_right = -26
-	_controls.offset_top = 88
-	_controls.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_controls.add_theme_constant_override(&"separation", 6)
-	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_controls.theme = load("res://game/presentation/theme/vibeliving_theme.tres")
-	presentation_mount.add_child(_controls)
-	_playtest_flow.input_device_changed.connect(_refresh_controls)
-	_refresh_controls(_playtest_flow.is_using_pad())
-
-
-## Key help of the playtest as keycaps; it shows the gamepad buttons while a pad is in use.
-func _refresh_controls(using_pad: bool) -> void:
-	var rows: Array
-	if not using_pad:
-		rows = [
-			[[["WASD"], "Recorrer"], [["Shift"], "Correr"], [["E"], "Interactuar"]],
-			[[["Tab"], "Inventario"], [["P"], "Celular"], [["0"], "Manos libres"], [["E"], "Usar"]],
-			[[["1-4"], "Mantén: variantes"], [["F"], "Asignar"], [["Q", "E"], "Girar"], [["B"], "Caja"]],
-			[[["C"], "Personaje"], [["J", "K"], "Vestuario"], [["R"], "Volver a la rotonda"], [["|"], "Consola"]],
-		]
-	else:
-		var g: Callable = _playtest_flow.action_glyph
-		rows = [
-			[[["Stick izq."], "Recorrer"], [[g.call(&"run")], "Correr"], [[g.call(&"interact")], "Interactuar"], [[g.call(&"jump")], "Saltar"]],
-			[[[g.call(&"quick_prev"), g.call(&"quick_next")], "Casillas"], [[g.call(&"use_item")], "Usar"], [[g.call(&"hands_free")], "Manos libres"]],
-			[[[g.call(&"quick_variant")], "Mantén: elegir vaper o celular"], [[g.call(&"open_phone")], "Celular"], [[g.call(&"pause")], "Pausa"]],
-		]
-	for child in _controls.get_children():
-		child.queue_free()
-	for row: Array in rows:
-		var line := HBoxContainer.new()
-		line.alignment = BoxContainer.ALIGNMENT_END
-		line.add_theme_constant_override(&"separation", 18)
-		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		for entry: Array in row:
-			var hint: HBoxContainer = KeyCap.hint(entry[0], entry[1], 20)
-			var label: Label = hint.get_node("Text")
-			label.theme_type_variation = &""
-			label.add_theme_color_override(&"font_outline_color", Color("182126"))
-			label.add_theme_constant_override(&"outline_size", 6)
-			line.add_child(hint)
-		_controls.add_child(line)
-
-
-func _process(_delta: float) -> void:
-	if is_instance_valid(_playtest_flow) and is_instance_valid(_controls):
-		_controls.visible = _playtest_flow._view == Flow.View.WORLD
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

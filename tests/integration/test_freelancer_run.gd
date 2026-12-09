@@ -192,17 +192,14 @@ func _test_first_meeting(app: AppRoot) -> void:
 	phone.contract_accept_requested.emit(project)
 	_check(ui.get_node_or_null("AserradorCinematic") == null, "accepting schedules the meeting and does not play S04")
 	_check(ui.get_node_or_null("SawingMinigame") == null, "accepting does not start the minigame")
-	var flow := app.get_node("SessionFlow")
 	_check(flow.contracts.get_status(project) == &"offer", "without the meeting set the accept stays an offer")
-	flow._help.complete_help(MEETING_HELP)
 	flow.session.save_service.save_now()
 	phone.request_close()
 
 
 func _finish_first_negotiation(app: AppRoot) -> void:
-	var ui := app.presentation_mount
-	var tutorial: Control = ui.get_node("TutorialHelp")
-	_check(tutorial.is_help_done(MEETING_HELP), "the meeting help was recorded before Continue")
+	var flow := app.get_node("SessionFlow")
+	_check(not flow.is_scene_completed(&"S05"), "Continue keeps an unfinished negotiation eligible")
 	await _interact(app, &"bed")
 	await process_frame
 
