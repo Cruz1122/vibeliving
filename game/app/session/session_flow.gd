@@ -2712,7 +2712,8 @@ func _frame_waste_display() -> void:
 	var aspect := _player_camera.get_viewport().get_visible_rect().size.aspect()
 	var height := maxf(bounds.size.y * _tv_surface.global_basis.y.length(),
 		bounds.size.x * _tv_surface.global_basis.x.length() / aspect)
-	var distance := height * 0.5 / (0.94 * tan(deg_to_rad(_player_camera.fov) * 0.5))
+	# 0.75 leaves the TV bezel visible around the embedded interface.
+	var distance := height * 0.5 / (0.75 * tan(deg_to_rad(_player_camera.fov) * 0.5))
 	var target := _tv_surface.to_global(bounds.get_center())
 	_player_camera.global_position = target + _tv_surface.global_basis.z.normalized() * distance
 	_player_camera.look_at(target, _tv_surface.global_basis.y.normalized())
