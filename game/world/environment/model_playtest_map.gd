@@ -1,6 +1,7 @@
 extends Node3D
 
 const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
+const CoplanarParts := preload("res://game/world/visuals/coplanar_parts.gd")
 const GrassFieldScript := preload("res://game/world/visuals/grass_field.gd")
 const HillsideTerrain := preload("res://game/world/environment/hillside_terrain.gd")
 const CanyonRimScene := preload("res://game/world/environment/canyon_rim.tscn")
@@ -2533,6 +2534,7 @@ func _model(parent: Node3D, model: String, at: Vector3, width: float = 0.0, angl
 	holder.rotation.y = angle
 	var imported := packed.instantiate() as Node3D
 	holder.add_child(imported)
+	CoplanarParts.apply(imported, StringName(model.get_file().get_basename()))
 	if width > 0:
 		var bounds := _bounds(holder)
 		if bounds.size.x > 0.01:

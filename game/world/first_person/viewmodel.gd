@@ -14,6 +14,7 @@ signal hold_ticked(item: StringName)
 signal phone_raised()
 signal flashlight_toggled(on: bool)
 
+const CoplanarParts := preload("res://game/world/visuals/coplanar_parts.gd")
 const MODELS := {
 	&"hands": preload("res://game/world/first_person/models/hands.glb"),
 	&"speedmin": preload("res://game/world/first_person/models/speedmin.glb"),
@@ -155,6 +156,7 @@ func equip(item_id: StringName) -> bool:
 	_item = item_id
 	_model = MODELS[item_id].instantiate()
 	_mount.add_child(_model)
+	CoplanarParts.apply(_model, item_id)
 	if _item.begins_with("phone_"):
 		# Hold the case below the display on all three models.
 		for part in ["right_forearm", "right_sleeve"]:

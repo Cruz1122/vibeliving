@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless test for the compact HUD bars (team redesign, 12/12): no names or percentages,
 ## the bars start at the left with the stat icon on their left end, the icons react to
-## the fill level (fill from the bottom, dim when low, glow near 100 %, they beat with
+## the fill level (drawn whole at full brightness, glow near 100 %, they beat with
 ## their bar) and keep their approved colours, and set_bar_debuff shows a debuff on a
 ## bar and a badge on its icon (docs/contracts/presentation_hud.md).
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_bars.gd
@@ -76,9 +76,9 @@ func _test_icon_reactivity() -> void:
 			hud.set_bar_value(bar_id, value)
 			_check(is_equal_approx(icons[bar_id].level, value), "%s icon follows the bar at %d %%" % [bar_id, value * 100])
 	hud.set_bar_value(&"dopamine", 0.05)
-	var dim: float = icons[&"dopamine"].get_brightness()
+	var low: float = icons[&"dopamine"].get_brightness()
 	hud.set_bar_value(&"dopamine", 1.0)
-	_check(dim < icons[&"dopamine"].get_brightness(), "a low level dims the icon (%.2f)" % dim)
+	_check(low == 1.0 and icons[&"dopamine"].get_brightness() == 1.0, "the icon keeps full brightness at any level")
 	_check(icons[&"dopamine"].get_glow() == 1.0, "a full bar glows")
 	hud.set_bar_value(&"dopamine", 0.5)
 	_check(icons[&"dopamine"].get_glow() == 0.0, "half a bar does not glow")
@@ -136,9 +136,9 @@ func _test_capacity() -> void:
 	hud.queue_free()
 
 
-## A level just above 0 used to clip a zero-area sliver that the renderer cannot
-## triangulate ("Invalid polygon data"). The engine only prints that error, so
-## tools/validate_godot.py, which fails a test on any ERROR line, is the assertion.
+## Near-empty levels must load and draw without engine errors (the old icon clip
+## produced an "Invalid polygon data" line, which tools/validate_godot.py treats as a
+## failure). The engine only prints that error, so that validator is the assertion.
 func _test_near_empty_levels_draw() -> void:
 	var hud: Control = await _make_hud()
 	hud.style.transition_duration = 0.0
