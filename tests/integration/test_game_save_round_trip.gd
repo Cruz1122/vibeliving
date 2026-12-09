@@ -85,7 +85,7 @@ class GameWorld extends RefCounted:
 		day_changes += 1
 		if day > GameClock.FIRST_DAY:
 			aserrador_rules.on_sleep(day - 1)
-		daily_meetings.expire_pending()
+		daily_meetings.expire_before(day)
 		contracts.advance_day(day)
 		contracts.get_clients().recover_day()
 		company.advance_day(day)

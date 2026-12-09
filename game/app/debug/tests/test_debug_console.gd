@@ -195,6 +195,72 @@ func _test_live_console_and_commands() -> void:
 	_check(not console.is_open(), "Esc closes DebugConsole")
 	_check(flow._player.input_enabled, "closing DebugConsole restores player input in WORLD")
 
+	var r_meeting := console.execute("meeting")
+	_check(bool(r_meeting["ok"]), "meeting schedules tomorrow's agenda: %s" % r_meeting["output"])
+	_check(flow._view == flow.View.WORLD, "meeting leaves the player in the world")
+	_check(not is_instance_valid(flow._sawing), "meeting does not open the sawing minigame")
+	_check(flow.session.clock.get_hour() == 22, "meeting parks the clock at 22:00 so the player can sleep")
+	_check(flow.daily_meetings.get_pending_meetings().size() == 1, "meeting lists tomorrow's reunion")
+	_check(flow._phone.get_daily_meetings().size() == 1, "meeting shows the reunion on the phone")
+	_check(int(flow.daily_meetings.get_pending_meetings()[0].get_day()) == flow.session.clock.get_day() + 1, "the reunion is for the next morning")
+	_check(flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() == 1, "meeting leaves one active project")
+	_check(flow.progression.get_stage() == CompanyProgression.STAGE_STARTUP, "meeting keeps Startup so 09:00 can publish")
+
+	var r_visit := console.execute("visit")
+	_check(bool(r_visit["ok"]), "visit schedules a physical client: %s" % r_visit["output"])
+	_check(String(r_visit["output"]).contains("oficina de Startup"), "startup visit is at the office")
+	_check(flow._world.get_node_or_null("ClientVisitor") == null, "the client waits until the visit morning")
+	_check(bool(console.execute("day")["ok"]), "sleep reaches the visit morning")
+	var visitor := flow._world.get_node_or_null("ClientVisitor") as Node3D
+	var office := flow._world.get_node_or_null("StartupOffice") as Node3D
+	while visitor == null and flow.session.clock.get_hour_float() < 8.99:
+		var step := minf(0.2, (8.99 - flow.session.clock.get_hour_float()) * GameClock.REAL_SECONDS_PER_GAME_HOUR)
+		if step <= 0.0:
+			break
+		flow.session.clock.advance(step)
+		flow._advance_client_visit()
+		visitor = flow._world.get_node_or_null("ClientVisitor") as Node3D
+	_check(visitor != null and office != null, "the client sets out in time to arrive at 09:00")
+	if visitor != null and office != null:
+		_check(not bool(visitor.call(&"has_reached")), "the client is still walking when they appear")
+		_check(is_equal_approx(float(visitor.call(&"get_speed")), 1.25), "the client walks at normal speed")
+		var left := float(visitor.call(&"remaining_distance"))
+		var due := (9.0 - float(flow.session.clock.get_hour_float())) * GameClock.REAL_SECONDS_PER_GAME_HOUR * 1.25
+		_check(absf(left - due) < 1.5, "the sidewalk left is exactly the walk until 09:00")
+		var started := visitor.global_position
+		visitor.call(&"advance", 0.2)
+		_check(visitor.global_position.distance_to(started) < 0.4, "a step does not teleport the client")
+		var reached := bool(visitor.call(&"has_reached"))
+		var steps := int(ceili(left / 1.25 / 0.2)) + 40
+		for _step: int in steps:
+			if reached:
+				break
+			var before := visitor.global_position
+			visitor.call(&"advance", 0.2)
+			reached = bool(visitor.call(&"has_reached"))
+			if not reached:
+				_check(visitor.global_position.distance_to(before) < 0.4, "the client keeps walking instead of jumping")
+		_check(reached, "the client reaches the door by walking")
+		_check(visitor.global_position.distance_to(office.global_position) < started.distance_to(office.global_position), "the walk ends closer to Startup")
+		_check(String(flow._visit_setup()["line"]).contains("dejar aquí"), "without a table and chairs the client complains")
+		var exit_path: PackedVector3Array = flow._client_visits.exit_goals(flow._world, visitor.global_position)
+		_check(flow._client_visits.begin_exit(exit_path), "the client leaves on foot when the visit ends")
+		var walked := 0.0
+		for _exit_step: int in 250:
+			if not is_instance_valid(visitor) or not bool(visitor.call(&"is_leaving")):
+				break
+			var before := visitor.global_position
+			visitor.call(&"advance", 0.2)
+			if is_instance_valid(visitor):
+				walked += visitor.global_position.distance_to(before)
+		await process_frame
+		_check(not is_instance_valid(visitor) and walked > 2.0, "the client walks away and then disappears (walked %.2f)" % walked)
+
+	var r_furnish := console.execute("furnish all")
+	_check(not bool(r_furnish["ok"]) and String(r_furnish["output"]).contains("no puede colocar"), "the street world cannot mount the meeting set: %s" % r_furnish["output"])
+	_check(not bool(console.execute("furnish luna")["ok"]), "furnish rejects an unknown building")
+	_check(not bool(console.execute("furnish casa")["ok"]), "furnish does not place the meeting set in the house")
+
 	app.queue_free()
 	await process_frame
 
