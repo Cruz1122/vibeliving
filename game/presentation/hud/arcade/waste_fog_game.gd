@@ -121,6 +121,10 @@ var _part_set := PackedByteArray()
 var _tokens: Array[MeshInstance3D] = []
 var _voice := AudioStreamPlayer.new()
 var _air := AudioStreamPlayer.new()
+var _rng := RandomNumberGenerator.new()
+var _seed_locked := false
+var _locked_seed := 0
+var _habit_rolls := 0
 
 
 func _ready() -> void:
@@ -181,7 +185,7 @@ func _ready() -> void:
 	_shadow_aim.resize(MAX_SHADOWS)
 	_shadow_mark.resize(MAX_SHADOWS)
 	_shadow_roam.resize(MAX_SHADOWS)
-	_roll_shadow_habits()
+	_rng.randomize()
 	_build_refuge()
 	_apply_level()
 	_voice.volume_db = -10
@@ -215,6 +219,8 @@ func start(camera: Camera3D) -> void:
 	_refresh_tokens()
 	_apply_level()
 	_reset_positions()
+	if _seed_locked:
+		_rng.seed = _locked_seed
 	_roll_shadow_habits()
 	var bus := &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
 	_voice.bus = bus
@@ -231,6 +237,16 @@ func stop() -> void:
 	if is_instance_valid(_camera):
 		_camera.environment = null
 	hide()
+
+
+func set_seed(seed_value: int) -> void:
+	_seed_locked = true
+	_locked_seed = seed_value
+	_rng.seed = seed_value
+
+
+func get_habit_rolls() -> int:
+	return _habit_rolls
 
 
 func status() -> String:
@@ -394,9 +410,10 @@ func _shadow_z(index: int) -> float:
 
 ## Each shadow keeps one habit for the run: 0 chases, 1 wanders its lane.
 func _roll_shadow_habits() -> void:
+	_habit_rolls += 1
 	for i in MAX_SHADOWS:
-		_shadow_roam[i] = 1 if randf() < 0.5 else 0
-		_shadow_mark[i] = randf_range(-1.9, 1.9)
+		_shadow_roam[i] = 1 if _rng.randf() < 0.5 else 0
+		_shadow_mark[i] = _rng.randf_range(-1.9, 1.9)
 
 
 func _reset_positions() -> void:
@@ -476,7 +493,7 @@ func _move_shadows(delta: float) -> int:
 		var lane_z := _shadow_z(i)
 		if _shadow_roam[i] == 1:
 			if absf(_shadow_aim[i] - _shadow_mark[i]) < 0.18:
-				_shadow_mark[i] = randf_range(-1.9, 1.9)
+				_shadow_mark[i] = _rng.randf_range(-1.9, 1.9)
 			_shadow_aim[i] = move_toward(_shadow_aim[i], _shadow_mark[i], delta * aim_speed)
 		else:
 			var along := absf(_woman.position.z - lane_z)

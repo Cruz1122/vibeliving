@@ -27,8 +27,8 @@ The root [`export_presets.cfg`](../export_presets.cfg) defines a single reproduc
 - **Preset name:** `Windows Desktop`
 - **Platform / Architecture:** `Windows Desktop` (`x86_64`)
 - **Engine version:** Godot `4.7.2-stable` (`GL Compatibility`)
-- **Default output path:** `build/windows/VibeLiving.exe` (with `VibeLiving.pck` and `VibeLiving.console.exe` alongside it; `/build/`, `/dist/`, and `/exports/` are ignored by `.gitignore`)
-- **Cross-platform determinism:** `application/modify_resources=false` and `codesign/enable=false` so Linux/macOS/CI headless exports do not depend on `rcedit`, Wine, or signing certificates, and no encryption keys or credentials are stored in version control.
+- **Default output path:** `build/windows/VibeLiving.exe` (with `VibeLiving.pck` alongside it, plus `VibeLiving.console.exe` in debug exports only, `debug/export_console_wrapper=1`; `/build/`, `/dist/`, and `/exports/` are ignored by `.gitignore`)
+- **Cross-platform determinism:** `application/modify_resources=true` (icon `tools/packaging/app_icon.png`, file/product version `1.1.0`; Godot 4.7.2 patches the PE resources natively, verified on a Linux headless export, no `rcedit` or Wine) and `codesign/enable=false` so exports do not depend on signing certificates, and no encryption keys or credentials are stored in version control.
 
 ### Single documented local command
 

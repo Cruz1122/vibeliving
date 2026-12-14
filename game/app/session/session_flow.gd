@@ -125,6 +125,8 @@ var save_path: String = SaveService.DEFAULT_SAVE_PATH
 var physical_displays := false
 var preview_all_shop_items := false
 var skip_intro_after_creation := false
+## Test seam: overrides [method default_debug_tools_enabled] for the next flow.
+static var debug_tools_gate := Callable()
 var waste_station_model: PackedScene = WASTE_MODEL:
 	set(value):
 		waste_station_model = value
@@ -512,11 +514,12 @@ func _ready() -> void:
 
 	hud.quick_slot_select_requested.connect(_on_quick_slot)
 	hud.set_balance(economy.get_balance())
-	_debug_console = DebugConsole.new()
-	add_child(_debug_console)
-	_debug_commands = DebugCommands.register_all(_debug_console, self)
-	_debug_console.opened.connect(_on_debug_console_opened)
-	_debug_console.closed.connect(_on_debug_console_closed)
+	if _debug_tools_enabled():
+		_debug_console = DebugConsole.new()
+		add_child(_debug_console)
+		_debug_commands = DebugCommands.register_all(_debug_console, self)
+		_debug_console.opened.connect(_on_debug_console_opened)
+		_debug_console.closed.connect(_on_debug_console_closed)
 	_fade = ColorRect.new()
 	_fade.name = "SleepFade"
 	_fade.color = Color(0.0, 0.0, 0.0, 0.0)
@@ -529,6 +532,16 @@ func _ready() -> void:
 
 func get_debug_console() -> DebugConsole:
 	return _debug_console
+
+
+static func default_debug_tools_enabled() -> bool:
+	return OS.is_debug_build() or OS.has_feature("vibeliving_debug")
+
+
+func _debug_tools_enabled() -> bool:
+	if debug_tools_gate.is_valid():
+		return debug_tools_gate.call()
+	return default_debug_tools_enabled()
 
 
 func _on_debug_console_opened() -> void:

@@ -67,12 +67,22 @@ func _run() -> void:
 		if not arena.result.is_empty():
 			break
 	var won := arena.is_victory() and arena.get_level() == 5 and arena.get_health() > 0
+	var no_dead_choice := (
+		not arena.has_method("is_choosing")
+		and not arena.has_method("choose_upgrade")
+		and not arena.has_method("get_offer_count")
+		and not arena.has_method("get_offer_name")
+		and not arena.has_method("get_offer_detail")
+		and arena._relics.size() == 1
+	)
+	if not no_dead_choice:
+		print("FAIL: BUG-D7 dead relic choice UI still present in waste_arena_iso.gd")
 	print("Pulso Verde playthrough: %s at %.1f s, level %d/5, health %d, theme %s" % [
 		"VICTORY" if won else "FAILED", elapsed, arena.get_level(), arena.get_health(), arena.get_theme_name()])
 	arena.stop()
 	viewport.queue_free()
 	await create_timer(0.25).timeout
-	quit(0 if won else 1)
+	quit(0 if (won and no_dead_choice) else 1)
 
 
 func _nearest_enemy(arena: Node3D) -> int:

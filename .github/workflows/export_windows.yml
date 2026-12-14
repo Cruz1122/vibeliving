@@ -81,7 +81,6 @@ jobs:
           path: |
             build/windows/VibeLiving.exe
             build/windows/VibeLiving.pck
-            build/windows/VibeLiving.console.exe
             build/windows/VibeLiving-windows-x86_64.zip
           if-no-files-found: error
           retention-days: 14

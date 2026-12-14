@@ -15,6 +15,7 @@ func _initialize() -> void:
 	await _test_session_intents()
 	await _test_game_runs()
 	await _test_cartridges()
+	await _test_fog_rng_and_single_roll()
 	await _test_integration_sources()
 	await _test_leave_gives_control_back()
 	await _test_playground()
@@ -316,6 +317,40 @@ func _test_cartridges() -> void:
 	_check(not doom.is_started() and not doom.visible, "ending the session stops and hides Doom")
 	_check(screen._sun.visible, "the shared showroom sun is restored after Doom")
 	screen.get_parent().free()
+
+
+func _test_fog_rng_and_single_roll() -> void:
+	var fog_source: String = FileAccess.get_file_as_string("res://game/presentation/hud/arcade/waste_fog_game.gd")
+	_check(not fog_source.contains(" randf(") and not fog_source.contains(" randf_range("),
+		"waste_fog_game.gd does not call global randf()/randf_range()")
+	var screen: Control = await _screen()
+	var fog = screen._fog_game
+	_check(fog.get("_rng") is RandomNumberGenerator, "waste_fog_game owns an instance RandomNumberGenerator")
+	_check(fog.has_method("get_habit_rolls") and int(fog.get_habit_rolls()) == 0,
+		"Paso de Niebla does not roll shadow habits in _ready() before start()")
+	var any_nonzero_before := false
+	for mark: float in fog._shadow_mark:
+		if not is_zero_approx(mark):
+			any_nonzero_before = true
+			break
+	_check(not any_nonzero_before, "shadow marks remain unrolled before start()")
+	fog.start(screen._camera)
+	_check(fog.has_method("get_habit_rolls") and int(fog.get_habit_rolls()) == 1,
+		"Paso de Niebla rolls shadow habits once on start()")
+	if fog.has_method("set_seed"):
+		fog.set_seed(4242)
+		fog.start(screen._camera)
+		var roam_a: PackedByteArray = fog._shadow_roam.duplicate()
+		var mark_a: PackedFloat32Array = fog._shadow_mark.duplicate()
+		fog.set_seed(4242)
+		fog.start(screen._camera)
+		_check(fog._shadow_roam == roam_a and fog._shadow_mark == mark_a,
+			"Paso de Niebla instance RNG is reproducible with set_seed()")
+	else:
+		_check(false, "Paso de Niebla exposes set_seed() for instance RNG")
+	fog.stop()
+	screen.get_parent().free()
+	await process_frame
 
 
 func _test_playground() -> void:
