@@ -4770,8 +4770,6 @@ func _on_day_changed(day: int) -> void:
 	# First, so the day's charges below are recorded under the new day.
 	economy.begin_day(day)
 	_phone.set_day(day)
-	if day > GameClock.FIRST_DAY:
-		aserrador_rules.on_sleep(day - 1)
 	_set_meeting_ray_clearance(false)
 	_client_visits.on_day(day, _world)
 	_street_client.on_day(day, _world)
@@ -4791,7 +4789,7 @@ func _on_day_changed(day: int) -> void:
 	company.advance_day(day)
 	_publish_daily_offers(day)
 	_run_office_operations()
-	scope_changes.roll_day(day, aserrador_rules.is_aserrador_unlocked(), day)
+	scope_changes.roll_day(day, _milestones.is_aserrador_unlocked(), day)
 	events.advance_day(day)
 	_refresh_clock()
 	progression.advance_day(day)
