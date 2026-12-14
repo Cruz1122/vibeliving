@@ -929,14 +929,20 @@ func remove_candidate(candidate_id: StringName) -> void:
 ## the phone does not know shows "—"), [param status] (`&"working"`, `&"distracted"`,
 ## `&"idle"`, `&"off_shift"`, `&"in_meeting"`; others are shown as received) and the same
 ## data as a candidate. It is also the answer to an assign or fire request: it ends the
-## pending state.
-func show_employee(employee_id: StringName, display_name: String, role: StringName, level: StringName, salary: int, station_id: StringName, project_id: StringName, status: StringName, attributes: Dictionary) -> void:
+## pending state. [param extras] is optional: `experience_hours` (worked hours, float; a
+## missing or negative value shows "—") and `project_etas` (`{project_id: String}`, the
+## domain's ETA text per assignable project, shown on the card and in the project list).
+func show_employee(employee_id: StringName, display_name: String, role: StringName, level: StringName, salary: int, station_id: StringName, project_id: StringName, status: StringName, attributes: Dictionary, extras: Dictionary = {}) -> void:
 	if not _employees.has(employee_id):
 		_employee_order.append(employee_id)
+	var etas: Dictionary = {}
+	for key in extras.get("project_etas", {}):
+		etas[StringName(key)] = str(extras["project_etas"][key])
 	_employees[employee_id] = {
 		"name": display_name if not display_name.is_empty() else "—", "role": role, "level": level,
 		"salary": salary, "station_id": station_id, "project_id": project_id, "status": status,
 		"attributes": _attributes(attributes), "pending": &"",
+		"experience_hours": float(extras.get("experience_hours", -1.0)), "project_etas": etas,
 	}
 	_sync_team()
 

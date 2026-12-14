@@ -723,7 +723,8 @@ func get_employees() -> Array[Dictionary]:
 
 ## Unique display label for [param employee_id] within the company, derived from
 ## existing saved fields (no new save field). Duplicate stored names (such as
-## v1.0.0 hires of the same archetype) receive an ordinal suffix in hire order.
+## v1.0.0 hires of the same archetype) receive an ordinal suffix in hire order
+## ("Ana", "Ana 2"); a label can change if an earlier duplicate leaves the company.
 func get_employee_label(employee_id: StringName) -> String:
 	return _employee_labels().get(employee_id, "")
 
@@ -776,15 +777,16 @@ func get_employee_role(employee_id: StringName) -> StringName:
 
 ## Work hours [param employee_id] would need to finish [param project_id] at
 ## its current live rate (hypothetical assignment allowed), or -1.0 when the
-## developer cannot produce on that project (absent, unready station, no paid
-## tool, non-development role, or contract does not need development).
+## developer cannot produce on that project (cannot work: absent, unpaid today or
+## unready station; no paid tool, non-development role, or contract does not need
+## development). 0.0 means no work is left.
 func estimate_project_hours(employee_id: StringName, project_id: StringName) -> float:
 	var employee: EmployeeState = _employees.get(employee_id)
 	if employee == null or not _can_produce_project(employee, project_id):
 		return -1.0
-	if _employee_absent.is_valid() and _employee_absent.call(employee_id):
-		return -1.0
-	if _physical_offices and not _station_is_ready(employee.station_id):
+	# Same gate as `_work`: absent, unpaid today or unready-station employees produce nothing,
+	# so they must not show a normal ETA.
+	if not _employee_can_work(employee):
 		return -1.0
 	var remaining: float = _contracts.get_remaining_work(project_id)
 	if remaining <= 0.0:
@@ -797,9 +799,12 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 
 
 ## Workdays [param employee_id] would need to finish [param project_id]
-## accounting for shift hours (09:00..departure) and time remaining today, or -1
-## when it cannot produce.
+## accounting for shift hours (09:00..departure) and time remaining today, 0 when no
+## work is left, or -1 when it cannot produce.
 func estimate_project_days(employee_id: StringName, project_id: StringName) -> int:
+	# A project with no work left is done whoever looks at it; it is not "undefined".
+	if _contracts.get_work_required(project_id) > 0.0 and _contracts.get_remaining_work(project_id) <= 0.0:
+		return 0
 	var hours: float = estimate_project_hours(employee_id, project_id)
 	if hours < 0.0:
 		return -1
@@ -824,6 +829,8 @@ func format_project_eta(employee_id: StringName, project_id: StringName) -> Stri
 	var days: int = estimate_project_days(employee_id, project_id)
 	if days < 0:
 		return "ETA sin definir"
+	if days == 0:
+		return "Listo"
 	if days == 1:
 		return "1 día"
 	return "%d días" % days
@@ -1550,35 +1557,35 @@ func _unique_employee_name(base_name: String) -> String:
 	var taken: Dictionary = {}
 	for employee: EmployeeState in _employees.values():
 		taken[employee.display_name] = true
+	# A legacy duplicate shows a derived label ("Ana 2") that is not stored anywhere.
 	for label: String in _employee_labels().values():
 		taken[label] = true
 	if not taken.has(base_name):
 		return base_name
 	var suffix: int = 2
-	while taken.has("%s #%d" % [base_name, suffix]):
+	while taken.has("%s %d" % [base_name, suffix]):
 		suffix += 1
-	return "%s #%d" % [base_name, suffix]
+	return "%s %d" % [base_name, suffix]
 
 
+## Display label per employee. New hires already store unique names ("Ana", "Ana 2"),
+## so a label is the stored name; only a name that is still duplicated (legacy v1.0.0
+## saves) gets the same "Name N" suffix, in hire order. A suffix never collides with
+## another stored name, and nothing is saved.
 func _employee_labels() -> Dictionary[StringName, String]:
-	var counts: Dictionary[String, int] = {}
-	for id: StringName in _employees:
-		var base: String = _employees[id].display_name
-		counts[base] = counts.get(base, 0) + 1
-	var seen: Dictionary[String, int] = {}
-	var labels: Dictionary[StringName, String] = {}
+	var stored: Dictionary[String, bool] = {}
+	for employee: EmployeeState in _employees.values():
+		stored[employee.display_name] = true
 	var taken: Dictionary[String, bool] = {}
+	var labels: Dictionary[StringName, String] = {}
 	for id: StringName in _employees:
 		var base: String = _employees[id].display_name
 		var label: String = base
-		if counts.get(base, 0) > 1:
-			var ordinal: int = seen.get(base, 0) + 1
-			seen[base] = ordinal
-			label = "%s #%d" % [base, ordinal]
+		var ordinal: int = 2
 		while taken.has(label):
-			var next_ordinal: int = seen.get(base, 1) + 1
-			seen[base] = next_ordinal
-			label = "%s #%d" % [base, next_ordinal]
+			while stored.has("%s %d" % [base, ordinal]) or taken.has("%s %d" % [base, ordinal]):
+				ordinal += 1
+			label = "%s %d" % [base, ordinal]
 		taken[label] = true
 		labels[id] = label
 	return labels

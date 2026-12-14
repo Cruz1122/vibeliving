@@ -76,6 +76,9 @@ func _initialize() -> void:
 	_test_startup_employee_completes_a_project_alone()
 	_test_hypothetical_project_eta_in_days()
 	_test_unique_hire_labels_and_v1_snapshot_restore()
+	_test_eta_skips_employees_who_cannot_work()
+	_test_done_project_eta_says_listo()
+	_test_legacy_duplicate_labels_never_collide()
 	_test_save_round_trip()
 	_test_save_rejects_invalid_data()
 
@@ -1397,14 +1400,14 @@ func _test_unique_hire_labels_and_v1_snapshot_restore() -> void:
 	_check(team.size() == 2, "restored v1.0.0 snapshot has two employees")
 	_check(team[0]["display_name"] != team[1]["display_name"],
 		"duplicate v1.0.0 hires receive distinct display labels ('%s' vs '%s')" % [team[0]["display_name"], team[1]["display_name"]])
-	_check(team[0]["display_name"] == "Junior entusiasta #1" and team[1]["display_name"] == "Junior entusiasta #2",
-		"duplicate v1.0.0 hires derive archetype + ordinal labels ('%s', '%s')" % [team[0]["display_name"], team[1]["display_name"]])
-	_check(restored.get_employee_label(&"employee_1") == "Junior entusiasta #1" and restored.get_employee_label(&"employee_2") == "Junior entusiasta #2",
+	_check(team[0]["display_name"] == "Junior entusiasta" and team[1]["display_name"] == "Junior entusiasta 2",
+		"duplicate v1.0.0 hires derive the Name-N labels of new hires ('%s', '%s')" % [team[0]["display_name"], team[1]["display_name"]])
+	_check(restored.get_employee_label(&"employee_1") == "Junior entusiasta" and restored.get_employee_label(&"employee_2") == "Junior entusiasta 2",
 		"get_employee_label matches derived unique labels")
 	var resaved: Dictionary = restored.to_save()
 	_check(not resaved["employees"][&"employee_1"].has("label") and not resaved["employees"][&"employee_1"].has("unique_label"),
 		"unique labels add no new save field to employee records")
-	# Hiring a 3rd Junior entusiasta after v1.0.0 restore never collides with #1 or #2.
+	# Hiring a 3rd Junior entusiasta after v1.0.0 restore never collides with the other two.
 	var junior_cand: StringName = &""
 	for c: Dictionary in restored.get_candidates():
 		if c["display_name"] == "Junior entusiasta":
@@ -1412,8 +1415,59 @@ func _test_unique_hire_labels_and_v1_snapshot_restore() -> void:
 			break
 	if junior_cand != &"":
 		var third: StringName = restored.hire(junior_cand, &"desk_3")
-		_check(third != &"" and restored.get_employee_label(third) == "Junior entusiasta #3",
-			"third duplicate hire after v1.0.0 restore receives '#3' (got '%s')" % restored.get_employee_label(third))
+		_check(third != &"" and restored.get_employee_label(third) == "Junior entusiasta 3",
+			"third duplicate hire after v1.0.0 restore receives '3' (got '%s')" % restored.get_employee_label(third))
+
+
+func _test_eta_skips_employees_who_cannot_work() -> void:
+	var company: CompanyState = _new_company(100000)
+	company.use_physical_offices()
+	company.add_station(&"desk_unit_0", &"startup_f0_front")
+	company.sync_workstations({&"desk_unit_0": &"startup_f0_front"})
+	var emp: StringName = company.hire(_candidate(company, &"junior"))
+	_check(company.assign_workstation(emp, &"desk_unit_0"), "setup: junior seated")
+	_check(company.change_tool(&"desk_unit_0", 1), "setup: tool tier I bought")
+	var project: StringName = _active_project()
+	_check(company.estimate_project_hours(emp, project) == -1.0 and company.format_project_eta(emp, project) == "ETA sin definir",
+		"an unpaid employee produces nothing, so it has no ETA (got '%s')" % company.format_project_eta(emp, project))
+	_check(company.deposit_pay(emp, int(_employee(company, emp)["salary"])), "setup: pay box funded")
+	_check(company.estimate_project_hours(emp, project) > 0.0,
+		"once paid the same employee gets a real ETA (got %.2f)" % company.estimate_project_hours(emp, project))
+
+
+func _test_done_project_eta_says_listo() -> void:
+	var company: CompanyState = _staffed_company(1)
+	var project: StringName = _active_project(10.0)
+	_check(company.format_project_eta(&"employee_1", project) != "Listo", "setup: a project with work left is not done")
+	_contracts.add_work(project, 10.0)
+	_check(company.estimate_project_days(&"employee_1", project) == 0, "a project with no work left needs 0 days")
+	_check(company.format_project_eta(&"employee_1", project) == "Listo",
+		"a project with no work left reads 'Listo', never '0 días' (got '%s')" % company.format_project_eta(&"employee_1", project))
+
+
+## Legacy v1.0.0 saves can hold the same name twice, even next to a stored "Name 2".
+func _test_legacy_duplicate_labels_never_collide() -> void:
+	var source: CompanyState = _staffed_company(1)
+	var template: Dictionary = source.to_save()["employees"][&"employee_1"].duplicate(true)
+	template.erase("archetype_id")
+	template.erase("project_hours")
+	var employees: Dictionary = {}
+	var stations: Dictionary = {}
+	var names: Array[String] = ["Ana", "Ana", "Ana 2"]
+	for index in names.size():
+		var record: Dictionary = template.duplicate(true)
+		record["name"] = names[index]
+		record["station"] = StringName("desk_%d" % (index + 1))
+		employees[StringName("employee_%d" % (index + 1))] = record
+		stations[record["station"]] = {"room": OFFICE, "tier": 1, "renewal_day": 6, "player": false}
+	var restored: CompanyState = _new_company(100000, &"startup")
+	_check(restored.from_save({"day": 2, "stations": stations, "employees": employees, "hired_today": [], "next_employee": 4,
+		"tool_purchases": 0, "negative_days": 0}), "setup: legacy snapshot with Ana, Ana, Ana 2 loads")
+	var labels: Array[String] = []
+	for entry: Dictionary in restored.get_employees():
+		labels.append(entry["display_name"])
+	_check(labels == ["Ana", "Ana 3", "Ana 2"], "only the duplicate gets a suffix and it skips a stored 'Ana 2' (got %s)" % [labels])
+	_check(not restored.to_save()["employees"][&"employee_2"].has("label"), "the label is never saved")
 
 
 func _test_save_round_trip() -> void:
