@@ -32,6 +32,14 @@ const TOOL_TIERS: Array[ToolTierData] = [
 const CONTINGENCY_TIER: int = 0
 const BASE_TIER: int = 1
 const RENEWAL_DAYS: int = 5
+## Computer tiers indexed from basic laptop (tier 1) to high-end tower (tier 4) (VIB-022, OQ-19).
+const COMPUTER_TIERS: Array[ComputerTierData] = [
+	preload("res://game/content/balance/computers/computer_tier_1_basic_laptop.tres"),
+	preload("res://game/content/balance/computers/computer_tier_2_desktop.tres"),
+	preload("res://game/content/balance/computers/computer_tier_3_workstation.tres"),
+	preload("res://game/content/balance/computers/computer_tier_4_high_end_tower.tres"),
+]
+const DEFAULT_COMPUTER_TIER: int = 1
 
 ## Candidate presets (EMP-004, OQ-36).
 const ARCHETYPES: Array[EmployeeArchetypeData] = [
@@ -71,8 +79,17 @@ const HOURS_PER_DAY: int = 24
 ## State factors (OQ-39).
 const FACTOR_OBSERVED: float = 1.1
 const FACTOR_UNOBSERVED: float = 1.0
-const FACTOR_HIGH_DEPENDENCY: float = 0.5
 const FACTOR_DISTRACTED: float = 0.1
+## Reference productivity per level (BAL-D5 A, REQ 18): normalises each
+## archetype around its level's base work_units_per_hour without stacking a
+## second level multiplier. Kept as a provisional code table for 1.1 because
+## it mirrors the fixed three-level REQ 18 baseline.
+const LEVEL_REFERENCE_PRODUCTIVITY: Dictionary[StringName, float] = {
+	&"junior": 0.55,
+	&"intermediate": 0.55,
+	&"senior": 0.90,
+}
+const DEFAULT_REFERENCE_PRODUCTIVITY: float = 0.55
 ## Distraction chance per unobserved hour (OQ-39): 20 % plus 0.6 per point of
 ## ScrollTok dependence minus 0.6 per point of discipline, plus 30 points while
 ## dopamine is below 25 (EMP-014, EMP-020).
@@ -80,9 +97,6 @@ const DISTRACTION_BASE: float = 0.2
 const DISTRACTION_WEIGHT: float = 0.6
 const DOPAMINE_DISTRACTION_TERM: float = 0.3
 const DOPAMINE_LOW_THRESHOLD: float = 0.25
-## Computer factor of `tools/requirements/balance.py`. Station computers are
-## not modeled yet, so every station counts as the basic laptop.
-const EQUIPMENT_FACTOR: float = 1.0
 
 const RESIGN_AFTER_NEGATIVE_DAYS: int = 2
 
@@ -129,11 +143,19 @@ var _minute: float = WAKE_HOUR * MINUTES_PER_HOUR
 var _player_room: StringName = NONE
 ## Station id -> {room, tier, renewal_day, player}, in placement order.
 var _stations: Dictionary[StringName, Dictionary] = {}
+## Station id -> placed computer product id. Missing or unrecognised entries
+## default to the basic laptop (tier 1, equipment_factor 1.0).
+var _station_computers: Dictionary[StringName, StringName] = {}
 var _physical_offices := false
 var _pay_boxes: Dictionary = {}
 var _deposit_serial := 0
 var _ready_workstations: Dictionary = {}
 var _daily_boost_until: Dictionary[StringName, float] = {}
+## `func() -> bool`: an AI outage is active (every station works at the
+## contingency factor). Injected by the events wiring; empty means never.
+var _ai_outage: Callable = Callable()
+## `func(employee_id: StringName) -> bool`: the employee is absent today.
+var _employee_absent: Callable = Callable()
 const OFFICE_LIMITS := {&"startup": 10, &"enterprise": 25}
 ## Employee id -> EmployeeState, in hire order.
 var _employees: Dictionary[StringName, EmployeeState] = {}
@@ -219,6 +241,57 @@ func get_tool_tier(station_id: StringName) -> int:
 	return int(_billing.call("get_tool_tier", station_id, legacy_tier)) if _billing != null else legacy_tier
 
 
+## Resolves a computer product id to its balance data, falling back to the basic
+## laptop (tier 1, x1.0) when absent or unrecognised (VIB-022, OQ-19).
+static func computer_tier_data_for_product(product_id: StringName) -> ComputerTierData:
+	for data: ComputerTierData in COMPUTER_TIERS:
+		if data.id == product_id:
+			return data
+	return COMPUTER_TIERS[0]
+
+
+## Computer tier (1 to 4) for [param product_id], or 1 (basic laptop) if unknown.
+static func computer_tier_for_product(product_id: StringName) -> int:
+	return computer_tier_data_for_product(product_id).tier
+
+
+## Equipment work multiplier for [param product_id], or 1.0 if unknown.
+static func computer_equipment_factor_for_product(product_id: StringName) -> float:
+	return computer_tier_data_for_product(product_id).equipment_factor
+
+
+## Sets the computer product placed on [param station_id]. Passing `&""` resets
+## it to the basic laptop fallback.
+func set_station_computer(station_id: StringName, product_id: StringName) -> bool:
+	if not _stations.has(station_id):
+		return _warn("unknown station '%s'" % station_id)
+	if product_id == NONE:
+		_station_computers.erase(station_id)
+	else:
+		_station_computers[station_id] = product_id
+	team_changed.emit()
+	return true
+
+
+## Computer tier (1 to 4) of [param station_id], defaulting to basic laptop (1).
+func get_station_computer_tier(station_id: StringName) -> int:
+	return computer_tier_for_product(_station_computers.get(station_id, NONE))
+
+
+## Equipment work multiplier of [param station_id], defaulting to basic laptop (1.0).
+func get_station_equipment_factor(station_id: StringName) -> float:
+	return computer_equipment_factor_for_product(_station_computers.get(station_id, NONE))
+
+
+## Connects the unexpected events to staff work. During an AI outage every
+## station works at the contingency factor; an absent employee adds no work, is
+## idle and cannot take a project, but is still paid. Passing invalid callables
+## removes the effects.
+func use_event_effects(ai_outage: Callable, employee_absent: Callable) -> void:
+	_ai_outage = ai_outage
+	_employee_absent = employee_absent
+
+
 func use_office_billing(billing: Object) -> void:
 	_billing = billing
 
@@ -241,7 +314,7 @@ func use_physical_offices() -> void:
 	_physical_offices = true
 
 
-func sync_workstations(ready: Dictionary, _enterprise_ready := true) -> void:
+func sync_workstations(ready: Dictionary, _enterprise_ready := true, computers: Dictionary = {}) -> void:
 	if not _physical_offices:
 		return
 	var changed := ready != _ready_workstations
@@ -256,6 +329,7 @@ func sync_workstations(ready: Dictionary, _enterprise_ready := true) -> void:
 	for id: StringName in _stations.keys():
 		if String(id).begins_with("desk_unit_") and not occupied.has(id) and not ready.has(id):
 			_stations.erase(id)
+			_station_computers.erase(id)
 			changed = true
 	for id: StringName in ready:
 		if not _stations.has(id):
@@ -264,6 +338,14 @@ func sync_workstations(ready: Dictionary, _enterprise_ready := true) -> void:
 			changed = true
 		else:
 			_stations[id]["room"] = ready[id]
+		if computers.has(id):
+			var product: StringName = StringName(computers[id])
+			if product == NONE:
+				if _station_computers.erase(id):
+					changed = true
+			elif _station_computers.get(id, NONE) != product:
+				_station_computers[id] = product
+				changed = true
 	if changed:
 		team_changed.emit()
 
@@ -315,6 +397,8 @@ func _office_stage(station_id: StringName) -> StringName:
 
 
 func _employee_can_work(employee: EmployeeState) -> bool:
+	if _employee_absent.is_valid() and _employee_absent.call(_employee_id(employee)):
+		return false
 	if not _physical_offices:
 		return true
 	var room: String = _ready_workstations.get(employee.station_id, "")
@@ -489,6 +573,8 @@ func assign(employee_id: StringName, project_id: StringName) -> bool:
 		return _warn("unknown employee '%s'" % employee_id)
 	if project_id != NONE and not employee.is_development():
 		return _warn("employee '%s' has a non-development role" % employee_id)
+	if project_id != NONE and _employee_absent.is_valid() and _employee_absent.call(employee_id):
+		return _warn("employee '%s' is absent today" % employee_id)
 	if project_id != NONE and not _contracts.needs_development(project_id):
 		return _warn("project '%s' has no pending development" % project_id)
 	employee.project_id = project_id
@@ -594,23 +680,29 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 	var remaining: float = _contracts.get_remaining_work(project_id)
 	if remaining <= 0.0:
 		return 0.0
-	var tier: int = get_tool_tier(employee.station_id)
-	if tier < CONTINGENCY_TIER or tier >= TOOL_TIERS.size():
-		return -1.0
-	var state_factor: float = FACTOR_UNOBSERVED
-	if _is_observed(employee):
-		state_factor = FACTOR_OBSERVED
-	elif employee.distracted:
-		state_factor = FACTOR_DISTRACTED
-	elif employee.scrolltok >= 0.8:
-		state_factor = FACTOR_HIGH_DEPENDENCY
-	var rate: float = employee.work_units_per_hour * TOOL_TIERS[tier].work_factor \
-		* _productivity_factor(employee) * _level_work_factor(employee) * state_factor \
-		* employee.get_productivity_multiplier(_vitals_config)
+	var rate: float = _work_rate(employee, _state_factor(employee))
 	if rate <= 0.0:
 		return -1.0
 	var boosted_hours := maxf(0.0, _daily_boost_until.get(employee_id, 0.0) - _minute) / MINUTES_PER_HOUR
 	return maxf(remaining / (rate * DAILY_BOOST_FACTOR), remaining / rate - boosted_hours * (DAILY_BOOST_FACTOR - 1.0))
+
+
+## Hours a developer who is not assigned yet would need for [param work_units] at
+## its nominal rate, or -1.0 when it cannot produce (unknown or non-development
+## employee, cannot work, no paid tool). The rate uses the employee's base rate,
+## tool, equipment and experience; it ignores transient state (distraction,
+## observation, stress penalty, rumination buff, AI outage, daily boost) so a
+## policy does not turn an offer down because the developer happens to be on
+## their phone this hour.
+func estimate_offer_hours(employee_id: StringName, work_units: float) -> float:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null or not employee.is_development() or not _employee_can_work(employee) \
+			or not _stations.has(employee.station_id) or not _has_paid_tool(employee.station_id):
+		return -1.0
+	if work_units <= 0.0:
+		return 0.0
+	var rate: float = _work_rate(employee, FACTOR_UNOBSERVED, true)
+	return -1.0 if rate <= 0.0 else work_units / rate
 
 
 func boost_daily_attendees(employees: Array[StringName]) -> void:
@@ -709,9 +801,8 @@ func set_distraction_roll(roll: Callable) -> void:
 
 ## Processes `GameClock.hour_changed(hour)`: the hour that ends at [param hour]
 ## elapsed. Each employee inside the workday, with a tool at the station and an
-## active project, adds that hour's work to the project (EMP-009). Late
-## projects add stress but cannot receive work because [ContractsState] only
-## accepts work on active contracts.
+## active or late project, adds that hour's work to the project (EMP-009); a late
+## project also adds the late-project stress.
 func advance_hour(hour: int) -> void:
 	if hour < 0 or hour >= HOURS_PER_DAY:
 		_warn("hour must be 0 to 23, got %d" % hour)
@@ -781,6 +872,7 @@ func to_save() -> Dictionary:
 	return {
 		"day": _day,
 		"stations": _stations.duplicate(true),
+		"station_computers": _station_computers.duplicate(),
 		"employees": employees,
 		"hired_today": _hired_today.duplicate(),
 		"next_employee": _next_employee,
@@ -797,8 +889,10 @@ func from_save(data: Dictionary) -> bool:
 	data = data.duplicate()
 	var boxes: Variant = data.get("pay_boxes", {})
 	var serial: Variant = data.get("deposit_serial", 0)
+	var station_computers_raw: Variant = data.get("station_computers", {})
 	data.erase("pay_boxes")
 	data.erase("deposit_serial")
+	data.erase("station_computers")
 	if not _has_fields(data, SAVE_FIELDS):
 		return _warn("save rejected, wrong fields")
 	if data["day"] < FIRST_DAY or data["next_employee"] < 1 or data["tool_purchases"] < 0 or data["negative_days"] < 0:
@@ -811,6 +905,14 @@ func from_save(data: Dictionary) -> bool:
 		if station["tier"] < CONTINGENCY_TIER or station["tier"] >= TOOL_TIERS.size() or station["room"] == NONE:
 			return _warn("save rejected, invalid station '%s'" % [id])
 		stations[id] = station.duplicate()
+	if not (station_computers_raw is Dictionary):
+		return _warn("save rejected, invalid station computers")
+	var station_computers: Dictionary[StringName, StringName] = {}
+	for id: Variant in station_computers_raw:
+		var product: Variant = station_computers_raw[id]
+		if not (id is StringName) or not stations.has(id) or not (product is StringName):
+			return _warn("save rejected, invalid computer on station '%s'" % [id])
+		station_computers[id] = product
 	var employees: Dictionary[StringName, EmployeeState] = {}
 	var seated: Dictionary[StringName, bool] = {}
 	for id in data["employees"]:
@@ -853,6 +955,7 @@ func from_save(data: Dictionary) -> bool:
 	_deposit_serial = serial
 	_day = data["day"]
 	_stations = stations
+	_station_computers = station_computers
 	_employees = employees
 	_hired_today = hired_today
 	_next_employee = data["next_employee"]
@@ -929,14 +1032,15 @@ func _resolve_resignation() -> void:
 	employee_resigned.emit(employee_id)
 
 
-## One quality step per assigned employee at the day close (OQ-38): -2 after a
-## mostly distracted or stressed day, +1 for a calm senior. Late contracts
-## reject the delta, because #123 only changes quality on active or ready ones.
+## One quality step per employee at the day close (OQ-38): -2 after a mostly
+## distracted or stressed day, +1 for a calm senior. The step is split across the
+## projects worked on today by hours, so reassigning or unassigning an employee
+## neither moves nor erases it. Late contracts reject the delta, because
+## [ContractsState] only changes quality on active or ready ones.
 func _apply_daily_quality(employee: EmployeeState) -> void:
-	var delta: float = employee.get_daily_quality_delta(_vitals_config)
-	if is_zero_approx(delta):
-		return
-	_contracts.apply_quality_delta(employee.project_id, delta)
+	var deltas: Dictionary[StringName, float] = employee.get_daily_quality_deltas(_vitals_config)
+	for project_id: StringName in deltas:
+		_contracts.apply_quality_delta(project_id, deltas[project_id])
 
 
 func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MINUTES_PER_HOUR) -> void:
@@ -957,46 +1061,64 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 	if not _can_produce(employee):
 		if _physical_offices:
 			_update_distraction(employee, _minute - elapsed_minutes)
+		# A late project with nothing left to build (or no paid tool) still
+		# weighs on the assigned employee, though no work or experience is added.
 		if late_project:
-			employee.finish_work_hour(_vitals_config, false, true, hours)
+			employee.finish_work_hour(_vitals_config, false, true, hours, false)
 		return
-	var factor: float = FACTOR_OBSERVED
-	var was_distracted: bool = false
 	_update_distraction(employee, _minute - elapsed_minutes)
-	if not _is_observed(employee):
-		was_distracted = employee.distracted
-		factor = FACTOR_DISTRACTED if was_distracted else (FACTOR_HIGH_DEPENDENCY if employee.scrolltok >= 0.8 else FACTOR_UNOBSERVED)
-	var tier: int = get_tool_tier(employee.station_id)
-	var tool: ToolTierData = TOOL_TIERS[tier]
-	var multiplier: float = employee.get_productivity_multiplier(_vitals_config)
+	var was_distracted: bool = employee.distracted
+	var state_factor: float = _state_factor(employee)
 	var boost_hours := clampf(_daily_boost_until.get(id, 0.0) - start, 0.0, stop - start) / MINUTES_PER_HOUR
 	var productive_hours := hours + boost_hours * (DAILY_BOOST_FACTOR - 1.0)
-	var work: float = productive_hours * employee.work_units_per_hour * tool.work_factor * EQUIPMENT_FACTOR \
-		* _productivity_factor(employee) * _level_work_factor(employee) * factor * multiplier
-	if _physical_offices and not was_distracted and tier > BASE_TIER and work > 0.0:
-		var accepted_fraction: float = minf(1.0, _contracts.get_remaining_work(employee.project_id) / work)
-		_contracts.apply_quality_delta(employee.project_id,
-			0.12 * float(tier - BASE_TIER) * hours * accepted_fraction * _productivity_factor(employee) * _level_work_factor(employee))
+	var work: float = productive_hours * _work_rate(employee, state_factor)
 	_contracts.add_work(employee.project_id, work)
 	employee.finish_work_hour(_vitals_config, was_distracted, late_project, hours)
 	if _physical_offices and _contracts.get_remaining_work(employee.project_id) <= 0.0:
 		staff_project_finished.emit(employee.project_id, id)
 
 
+## Shared hourly work rate for `_work`, `estimate_project_hours` and
+## `estimate_offer_hours` (EMP-010, BAL-D5, OQ-19, GDD-D3):
+## base rate * tool * equipment * normalised productivity * experience * wellbeing * state.
+## When [param nominal] is true, transient conditions (AI outage, wellbeing and
+## observation/distraction state) are neutralised to 1.0 for offer evaluation.
+func _work_rate(employee: EmployeeState, state_factor: float = FACTOR_UNOBSERVED, nominal: bool = false) -> float:
+	var tier: int = get_tool_tier(employee.station_id)
+	if tier < CONTINGENCY_TIER or tier >= TOOL_TIERS.size():
+		return 0.0
+	var outage: bool = not nominal and _ai_outage.is_valid() and _ai_outage.call()
+	var tool: ToolTierData = TOOL_TIERS[CONTINGENCY_TIER if outage else tier]
+	var equipment: float = get_station_equipment_factor(employee.station_id)
+	var experience_factor: float = employee.get_experience_factor(_vitals_config)
+	var wellbeing: float = 1.0 if nominal else employee.get_wellbeing_factor(_vitals_config)
+	var effective_state: float = 1.0 if nominal else state_factor
+	return employee.work_units_per_hour * tool.work_factor * equipment \
+		* _productivity_factor(employee) * experience_factor * wellbeing * effective_state
+
+
+func _state_factor(employee: EmployeeState) -> float:
+	if employee.distracted:
+		return FACTOR_DISTRACTED
+	if _is_observed(employee):
+		return FACTOR_OBSERVED
+	return FACTOR_UNOBSERVED
+
+
 ## Coordination and acquisition employees do not vibecode: they still work the
-## shift, get distracted and tick their bars and experience, but add no work
-## units and have no assigned project (OQ-37).
+## shift, get distracted and tick their bars, but add no work units, have no
+## assigned project and gain no experience (OQ-37, EMP-011).
 func _work_non_development(employee: EmployeeState, hours: float, interval_start: float) -> void:
 	_update_distraction(employee, interval_start)
-	var was_distracted: bool = employee.distracted and not _is_observed(employee)
-	employee.finish_work_hour(_vitals_config, was_distracted, false, hours)
+	employee.finish_work_hour(_vitals_config, employee.distracted, false, hours, false)
 
 
 func _update_distraction(employee: EmployeeState, interval_start: float) -> void:
 	var hour: int = floori(interval_start / MINUTES_PER_HOUR)
 	if _is_observed(employee):
+		# Room observation never clears a distraction: only the proximity
+		# startle does (EMP-015, EMP-016).
 		employee.distraction_hour = hour
-		employee.distracted = false
 		return
 	if employee.distraction_hour == hour:
 		return
@@ -1041,18 +1163,9 @@ func _departure_minute(employee: EmployeeState) -> int:
 	return EARLIEST_DEPARTURE_MINUTE + DEPARTURE_STEP_MINUTES * roundi(employee.discipline * DEPARTURE_STEPS)
 
 
-func _level_work_factor(employee: EmployeeState) -> float:
-	match employee.level:
-		&"intermediate":
-			return 1.2
-		&"senior":
-			return 1.5
-		_:
-			return 1.0
-
-
 func _productivity_factor(employee: EmployeeState) -> float:
-	return employee.productivity / 0.55
+	var reference: float = LEVEL_REFERENCE_PRODUCTIVITY.get(employee.level, DEFAULT_REFERENCE_PRODUCTIVITY)
+	return employee.productivity / reference
 
 
 func _distraction_chance(employee: EmployeeState) -> float:

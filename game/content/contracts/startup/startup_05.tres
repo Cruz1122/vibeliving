@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard de cocinas y combos para SaborExpress"
 description = "Marcela necesita un dashboard unificado para vigilar las doce cocinas de SaborExpress Franquicias: tiempos de despacho, salsas extraviadas y reseñas furiosas cuando las papas llegan tibias en hora pico."
 difficulty = 3
+expected_quality = 80.0
 base_price = 5520
 deadline_days = 4
 work_units = 460

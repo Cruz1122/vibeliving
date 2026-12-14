@@ -47,6 +47,8 @@ The office p95 budgets are **16.7 ms** on the GTX 1650 and **33.3 ms** on the UH
 
 Alternate the release head and the PR build in one session. Record the commit, Godot version, effective preset, and window and 3D render sizes on both sides. Keep the three JSON reports per scenario and report the median of each metric. Use `avg_draw_calls` for draw calls and record B5 separately for each adapter.
 
+T-204 measurements are pending, blocked by host thermal limits. The required B1, B3 and B4 before/after runs have not been captured. Do not use the earlier 1-second exploratory runs as acceptance evidence. Run the matrix after the coordinator re-enables benchmarks.
+
 | Scenario | Metric | Before | After | Delta (after − before) |
 | --- | --- | ---: | ---: | ---: |
 | B1 | p50 frame time (ms) | | | |

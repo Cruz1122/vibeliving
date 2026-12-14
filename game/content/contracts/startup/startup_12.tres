@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard ejecutivo Serie A para FinMágica Pagos"
 description = "Sergio prepara su ronda Serie A y exige el dashboard definitivo de FinMágica Pagos: margen por transacción, crecimiento mensual y proyecciones tan ambiciosas que hasta la junta de Admiria las aplaudiría."
 difficulty = 5
+expected_quality = 90.0
 base_price = 10800
 deadline_days = 6
 work_units = 900
