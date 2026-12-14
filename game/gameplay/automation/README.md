@@ -72,6 +72,7 @@ domain has no free station to assign at this point.
 | `run_day(current_day, offers = []) -> Array[Dictionary]` | Decisions of the day | Empty `offers` reads `ContractsState` open offers. |
 | `run_operations(day, intro_id) -> Array[Dictionary]` | Operations-duty decisions | Needs an operations admin and an enabled policy; skips the intro. |
 | `set_difficulty_source(callable)` | Where stored offers get their difficulty | `func(contract_id) -> int`, `-1` unknown. The session passes its content catalog. |
+| `take_operations_idle_notice(day) -> bool` | `true` once per day | With an operations admin available and every policy off: the session shows why nothing is accepted. Not saved. |
 | `get_last_decisions() -> Array[Dictionary]` | Copy of the latest `MAX_DECISIONS` (50) decisions | Older ones are dropped. |
 | `accept_manually(offer_id, day) -> bool` | Delegates to `ContractsState.accept` | AUT-004. |
 | `assign_manually(project_id, employee_id) -> bool` | Delegates to `CompanyState.assign` | AUT-004. |
@@ -116,10 +117,12 @@ and `reason`. `reason` is one of `&"assigned"`, `&"policy_rejected"`,
    difficulty source. `ContractsState` does not store the field, so stored
    offers depend on the source; with the filter on, an offer whose difficulty is
    unknown is deferred (never accepted), including by Operations.
-6. An offer the policies reject, or that acquisition discards by mistake, is
+6. An offer that `min_profit`, `viable_deadline` or `max_difficulty` reject is
    declined through `ContractsState.decline_offer` (free, BUG-D3) so the daily
-   board refills. An offer rejected for lack of a developer stays open. The same
-   applies to offers Operations rejects by policy.
+   board refills; this applies to Operations too. Nothing else declines: a
+   `station_reserve` deferral, a lack of developers or nobody on shift (for
+   example right after the day change, before staff arrives) and an acquisition
+   mistake (`wrong_discard`) all leave the offer open.
 7. Operations does not wait for a negotiation meeting: no offer field exempts an
    offer from it (the old `requires_meeting` guard had no writer and was
    removed). The player path through the meeting is unchanged.
