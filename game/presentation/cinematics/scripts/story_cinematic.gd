@@ -255,8 +255,9 @@ func set_reduce_motion(enabled: bool) -> void:
 	reduce_motion = enabled
 
 
-## Injects R3's 3D models (`id -> PackedScene`), like EndingSequence: a missing
-## id falls back to primitives. Ids: get_model_ids(). The view never loads
+## Injects R3's 3D models (`id -> PackedScene`), like EndingSequence: missing
+## prop ids fall back to primitives, while people without a mannequin stay hidden
+## and are reported in get_absent_ids(). Ids: get_model_ids(). The view never loads
 ## models by itself (R1 injects game/world/'s; the playground, the stand-ins).
 func set_model_library(models: Dictionary) -> void:
 	_stage.set_model_library(models)
@@ -277,6 +278,11 @@ func set_protagonist_look(look: Dictionary, avatar_factory: Script = null) -> vo
 ## Model ids the sets of this cinematic know how to use.
 func get_model_ids() -> PackedStringArray:
 	return _stage.get_model_ids()
+
+
+## Ids of people in the active set whose mannequin was not injected.
+func get_absent_ids() -> PackedStringArray:
+	return _stage.get_absent_ids()
 
 
 func _input(event: InputEvent) -> void:
