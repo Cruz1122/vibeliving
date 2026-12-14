@@ -35,6 +35,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var app := APP.instantiate() as AppRoot
 	app.world_scene = MAP
+	app.physical_displays = true
 	app.save_path = SAVE_PATH % OS.get_process_id()
 	root.add_child(app)
 	var ui := app.presentation_mount
@@ -44,9 +45,11 @@ func _run() -> void:
 	(ui.get_node("IntroCinematic") as Control).cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	var flow: Node = app.get_node("SessionFlow")
+	_ensure_test_waste_display(flow)
 
 	_check_clock_policy(flow)
-	_check_focus_pause(flow)
+	await _check_focus_pause(flow)
+	await _check_console_gesture_resume(flow)
 	await _check_dialogue_pause(flow)
 	await _check_briefing_guards(flow)
 	_check_daily_gathering(flow)
@@ -94,18 +97,87 @@ func _check_focus_pause(flow: Node) -> void:
 		flow.View.PHONE,
 		flow.View.COMPUTER,
 		flow.View.SHOP,
-		flow.View.CONSOLE_GESTURE,
 		flow.View.WASTE_STATION,
 		flow.View.MEETING,
 	]
 	for view: int in running_views:
-		flow._set_view(view)
+		flow._set_view(flow.View.WORLD)
+		_open_focus_test_view(flow, view)
+		_check(flow._view == view, "the real opener enters view %s" % view)
+		if view == flow.View.PHONE:
+			flow._phone.open_app(&"scrolltok")
+			flow._phone.scrolltok_start_requested.emit()
+			_check(flow._scrolltok, "ScrollTok is active before pausing the physical phone")
+		if view == flow.View.WASTE_STATION:
+			_check(flow._tv_camera_active, "the real WasteStation opener frames the physical display")
 		flow._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 		_check(flow._view == flow.View.PAUSE, "focus loss pauses view %s" % view)
 		_check(paused, "focus loss freezes the scene tree in view %s" % view)
+		if view == flow.View.PHONE:
+			_check(not is_instance_valid(flow._physical_phone_mesh), "Pause lowers the physical phone")
+			_check(not flow._scrolltok, "Pause stops ScrollTok while the phone is hidden")
+		if view == flow.View.WASTE_STATION:
+			_check(not flow._tv_camera_active, "Pause restores the player camera from the TV")
 		flow._resume()
 		_check(flow._view == view, "resume restores view %s" % view)
 		_check(not paused, "resume unpauses view %s" % view)
+		if view == flow.View.PHONE:
+			_check(is_instance_valid(flow._physical_phone_mesh), "resume raises the physical phone again")
+			_check(flow._scrolltok, "resume restores the active ScrollTok feed")
+		if view == flow.View.WASTE_STATION:
+			_check(flow._tv_camera_active, "resume reframes the WasteStation display")
+		if view == flow.View.MEETING:
+			flow._end_meeting()
+		else:
+			flow._set_view(flow.View.WORLD)
+		await process_frame
+
+
+func _open_focus_test_view(flow: Node, view: int) -> void:
+	match view:
+		flow.View.WORLD:
+			flow._set_view(flow.View.WORLD)
+		flow.View.PHONE:
+			flow._open_phone()
+		flow.View.COMPUTER:
+			flow._open_computer()
+		flow.View.SHOP:
+			flow._open_shop(&"d2", "D2")
+		flow.View.WASTE_STATION:
+			flow._open_waste_station()
+		flow.View.MEETING:
+			flow._begin_sawing_meeting(&"focus_pause_daily", &"", AserradorRules.CONTEXT_DAILY)
+
+
+func _check_console_gesture_resume(flow: Node) -> void:
+	flow._set_view(flow.View.WORLD)
+	flow._on_interaction(&"wastestation", &"test", null)
+	_check(flow._view == flow.View.CONSOLE_GESTURE, "the WasteStation interaction enters its console gesture")
+	flow._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(flow._view == flow.View.PAUSE and paused, "focus loss pauses the real console gesture")
+	flow._resume()
+	_check(flow._view == flow.View.CONSOLE_GESTURE,
+		"resume reopens the WasteStation interaction instead of leaving a dead gesture view")
+	_check(flow._viewmodel.get_equipped_item() == &"waste_station_controller",
+		"resume equips the controller for the restarted gesture")
+	for _frame in 180:
+		if flow._view != flow.View.CONSOLE_GESTURE:
+			break
+		await process_frame
+	_check(flow._view == flow.View.WASTE_STATION, "the restarted gesture opens the WasteStation")
+	flow._set_view(flow.View.WORLD)
+
+
+func _ensure_test_waste_display(flow: Node) -> void:
+	if is_instance_valid(flow._tv_surface):
+		return
+	var surface := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.36, 0.78)
+	surface.mesh = quad
+	surface.position = flow._player.global_position + Vector3(0.0, 1.5, -2.0)
+	flow._world.add_child(surface)
+	flow.assign_waste_display(surface, false)
 
 
 func _check_dialogue_pause(flow: Node) -> void:
@@ -271,6 +343,7 @@ func _check_employee_takeover(flow: Node) -> void:
 	flow._on_hour_changed(8)
 	_check(flow._vibecoding.is_active(), "an employee shift does not interrupt the active attempt")
 	_check(flow._prompt.text.contains("Termina"), "the employee shift warns before takeover")
+	_check(flow._prompt.is_visible_in_tree(), "the employee takeover warning is visible over the computer UI")
 	if flow._vibecoding.is_active():
 		flow._vibecoding.attempt(0.0)
 		await process_frame
