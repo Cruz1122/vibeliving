@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard integral de cartera e inventario RentaFácil"
 description = "Esteban encarga un dashboard avanzado que conecte cánones de arriendo, mantenimientos urgentes y propiedades desocupadas. Promete recomendar tu empresa en LinkedOut si las barras de recaudo se ven suficientemente serias."
 difficulty = 4
+expected_quality = 85.0
 base_price = 9120
 deadline_days = 5
 work_units = 760

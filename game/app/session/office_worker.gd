@@ -11,6 +11,13 @@ const TYPING_HAND_FORWARD := 0.18
 
 enum State { AWAY, ARRIVING, SITTING, SEATED, STANDING, LEAVING, WAITING, LINGERING }
 const VANISH_DISTANCE := 9.0
+## Failed desk routes after the daily before the worker snaps back to its seat.
+const MAX_ROUTE_RETRIES := 5
+const REQUIRED_CLIPS: Array[StringName] = [SIT, &"Caminar", &"Reposo", &"CelularSentado", &"Pillado"]
+const REQUIRED_BONES: Array[String] = [
+	"pelvis", "head", "upper_arm.L", "upper_arm.R", "hand.L", "hand.R",
+	"thigh.L", "thigh.R", "shin.L", "shin.R", "foot.L", "foot.R",
+]
 
 var _state := State.AWAY
 var _avatar: Node3D
@@ -41,6 +48,9 @@ var _arrival_spacing := 0.0
 var _daily_chair: Node3D
 var _next_seat: Dictionary = {}
 var _daily_return_pending := false
+var _return_attempts := 0
+## False when the avatar lacks its rig: the worker then never leaves AWAY.
+var _rig_ok := true
 
 
 func setup(world: Node3D, desk: Node3D, chair: Node3D, computer: Node3D, room: StringName,
@@ -54,13 +64,18 @@ func setup(world: Node3D, desk: Node3D, chair: Node3D, computer: Node3D, room: S
 		_keyboard.add_to_group(&"static_mesh_batcher_opt_out")
 	var employee := String(get_parent().get_meta(&"employee", "employee_0")).get_slice("_", 1).to_int()
 	_arrival_spacing = float(posmod(employee, 11)) * 0.43
-	_avatar = Avatar.new()
-	add_child(_avatar)
-	_avatar.build(look)
-	_avatar.add_child(Attention.new())
-	_animation = _avatar.find_children("*", "AnimationPlayer", true, false).front() as AnimationPlayer
-	_rig = _avatar.find_children("*", "Skeleton3D", true, false).front() as Skeleton3D
-	_animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_avatar = _build_avatar(look)
+	var players := _avatar.find_children("*", "AnimationPlayer", true, false)
+	var skeletons := _avatar.find_children("*", "Skeleton3D", true, false)
+	_animation = players.front() as AnimationPlayer if not players.is_empty() else null
+	_rig = skeletons.front() as Skeleton3D if not skeletons.is_empty() else null
+	var problem := _rig_problem()
+	_rig_ok = problem.is_empty()
+	if _rig_ok:
+		_animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	else:
+		# A warning, not an error: the session keeps running without this worker.
+		push_warning("OfficeWorker %s: %s; the worker stays away." % [get_path(), problem])
 	_set_seat(desk, chair)
 	_phone = PHONE.instantiate()
 	add_child(_phone)
@@ -79,6 +94,29 @@ func setup(world: Node3D, desk: Node3D, chair: Node3D, computer: Node3D, room: S
 		panel.position = Vector3(bounds.get_center().x, bounds.get_center().y, bounds.end.z + 0.001)
 	_phone.hide()
 	hide()
+
+
+func _build_avatar(look: Dictionary) -> Node3D:
+	var avatar := Avatar.new()
+	add_child(avatar)
+	avatar.build(look)
+	avatar.add_child(Attention.new())
+	return avatar
+
+
+## What the avatar is missing for the walk, sit and typing poses; empty when complete.
+func _rig_problem() -> String:
+	if _animation == null:
+		return "the avatar has no AnimationPlayer"
+	if _rig == null:
+		return "the avatar has no Skeleton3D"
+	for clip in REQUIRED_CLIPS:
+		if not _animation.has_animation(clip):
+			return "the avatar has no '%s' animation" % clip
+	for bone in REQUIRED_BONES:
+		if _rig.find_bone(bone) < 0:
+			return "the avatar skeleton has no '%s' bone" % bone
+	return ""
 
 
 func _set_seat(desk: Node3D, chair: Node3D) -> void:
@@ -107,9 +145,39 @@ func is_seated_at_daily() -> bool:
 
 
 func return_from_daily() -> void:
+	if _state == State.AWAY:
+		_daily_return_pending = false
+		return
 	_daily_return_pending = not _walk_to_seat(_desk, _chair)
-	if _daily_return_pending:
-		_route_retry = 0.6
+	if not _daily_return_pending:
+		_return_attempts = 0
+		return
+	_return_attempts += 1
+	if _return_attempts >= MAX_ROUTE_RETRIES:
+		push_warning("OfficeWorker %s: no route back to the desk after %d tries; snapping to the seat." \
+			% [get_path(), _return_attempts])
+		_snap_to_desk_seat()
+		return
+	_route_retry = 0.6
+
+
+## A worker the office layout boxed in at the daily table sits back at its own desk.
+func _snap_to_desk_seat() -> void:
+	_daily_return_pending = false
+	_return_attempts = 0
+	_next_seat.clear()
+	_daily_chair = null
+	_set_seat(_desk, _chair)
+	global_position = _chair_root
+	global_rotation.y = atan2(_forward.x, _forward.z)
+	_state = State.SEATED
+	_phone.hide()
+	_play(SIT, false)
+	_animation.seek(_animation.get_animation(SIT).length - 0.01, true)
+	_animation.pause()
+	_capture_arm_poses()
+	if not _on_shift:
+		_begin_seat(false)
 
 
 func _walk_to_seat(desk: Node3D, chair: Node3D) -> bool:
@@ -158,6 +226,8 @@ func update_shift(on_shift: bool, distracted: bool, working: bool) -> void:
 		_start_walk(true)
 	elif not on_shift and _state == State.SEATED:
 		_begin_seat(false)
+	elif not on_shift and _state == State.WAITING:
+		_stay_away()
 
 
 ## Leave the meeting. Stands up if seated, then walks out. A missing route still
@@ -169,7 +239,17 @@ func dismiss() -> void:
 		return
 	if _state == State.STANDING:
 		return
+	if _state in [State.AWAY, State.WAITING]:
+		# Never arrived: walking out would show it at its chair first.
+		_stay_away()
+		return
 	_start_walk(false)
+
+
+func _stay_away() -> void:
+	_state = State.AWAY
+	_phone.hide()
+	hide()
 
 
 func catch_phone() -> void:
@@ -226,8 +306,10 @@ func _process(delta: float) -> void:
 			_update_seated(delta)
 		State.WAITING:
 			_route_retry -= delta
-			if _route_retry <= 0.0:
-				_start_walk(_on_shift)
+			if not _on_shift:
+				_stay_away()
+			elif _route_retry <= 0.0:
+				_start_walk(true)
 		State.LINGERING:
 			if _should_vanish():
 				_state = State.AWAY
@@ -235,6 +317,9 @@ func _process(delta: float) -> void:
 
 
 func _start_walk(arriving: bool) -> void:
+	if not _rig_ok:
+		_stay_away()
+		return
 	_state = State.ARRIVING if arriving else State.LEAVING
 	if _room == &"house" and _world.has_method(&"house_visitor_route"):
 		_path = _world.house_visitor_route(_chair_root, _forward)

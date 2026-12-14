@@ -288,6 +288,8 @@ func _check_buildings_walkable(walker: CharacterBody3D, targets: Dictionary) -> 
 
 func _check_room_signals(street: Node3D, walker: CharacterBody3D) -> void:
 	var rooms := street.get_tree().get_nodes_in_group(ROOM_GROUP)
+	# Rooms only report the player (T-128, A20-001): the walker stands in for them here.
+	walker.add_to_group(WorldInteractable.PLAYER_GROUP)
 	for room in rooms:
 		room.connect(&"player_entered_room", func(id: StringName) -> void: _room_events.append("in:%s" % id))
 		room.connect(&"player_left_room", func(id: StringName) -> void: _room_events.append("out:%s" % id))
