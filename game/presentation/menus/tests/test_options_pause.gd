@@ -174,7 +174,7 @@ func _test_graphics() -> void:
 	options.open_page(&"graphics")
 	await process_frame
 	_check(options.get_node("%PresetLow").is_visible_in_tree(), "the graphics page shows the preset buttons")
-	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1, "the default preset is Medio with 2× MSAA")
+	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1, "the default preset is Medio with MSAA 1 (2×)")
 	_check(is_equal_approx(options.get_render_scale(), 0.92), "the default render scale is 0.92")
 	_check(options.are_shadows_enabled(), "the default shadow toggle is enabled")
 	_check(options.get_fps_cap() == 0, "the default FPS cap is uncapped")
