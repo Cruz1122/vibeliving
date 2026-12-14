@@ -1092,8 +1092,14 @@ func _begin_sawing_meeting(
 		aserrador_meeting.cancel()
 		push_warning("SessionFlow: no meeting lines for contract '%s'" % contract_id)
 		return false
-	var seconds: float = _wellbeing.get_state_modifiers().apply_phrase_seconds(
-		aserrador_meeting.get_seconds_per_phrase() + attributes.get_phrase_bonus_seconds()
+	var phrase_bonus: float = attributes.get_phrase_bonus_seconds()
+	var state_modifiers := _wellbeing.get_state_modifiers()
+	for i: int in lines.size():
+		lines[i]["seconds"] = state_modifiers.apply_phrase_seconds(
+			aserrador_meeting.get_phrase_seconds(i) + phrase_bonus
+		)
+	var seconds: float = state_modifiers.apply_phrase_seconds(
+		aserrador_meeting.get_seconds_per_phrase() + phrase_bonus
 	)
 	_active_meeting_mode = context
 	_last_meeting_context = context
@@ -1107,6 +1113,7 @@ func _begin_sawing_meeting(
 	_sawing.meeting_cancelled.connect(_cancel_negotiation)
 	_set_view(View.MEETING)
 	var sawing_context := &"daily" if context == AserradorRules.CONTEXT_DAILY else &"project_meeting"
+	_sawing.set_first_time_hint(not _milestones.has_scene(RunMilestones.SCENE_FIRST_NEGOTIATION))
 	_sawing.start_meeting(meeting_id, sawing_context, lines, aserrador_meeting.get_phrase_count(), seconds)
 	_sawing.set_player_can_leave(false)
 	return true

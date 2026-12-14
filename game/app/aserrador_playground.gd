@@ -35,5 +35,6 @@ static func build_phrase_banks(bank: AserradorPhraseBankData) -> Dictionary:
 			"text": phrase.text,
 			"word": phrase.keyword,
 			"blurt": phrase.blurt,
+			"failure_response": phrase.failure_response,
 		})
 	return grouped

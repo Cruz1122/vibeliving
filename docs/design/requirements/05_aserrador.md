@@ -107,6 +107,7 @@ This file lists the requirements for the word-completion negotiation minigame an
 - Source: §2.3.1, Tabla 9, Tabla 33
 - Description: The difficulty of a phrase depends on its word length, its time, and its vocabulary. The difficulty of the contract influences the vocabulary.
 - Acceptance: The phrase data records word length and vocabulary level, and harder contracts draw from harder entries.
+- Amendment (X-D4 / T-411, PROVISIONAL): Phrases whose keyword exceeds 8 letters use the long-word time tier (+2 s: 10 s in normal meetings, 7 s in recovery) computed by `AserradorRules.get_seconds_for_phrase()` before attribute bonuses, state modifiers, and the 3 s floor. No per-letter formula is used (#140).
 
 ## Scoring
 
@@ -117,6 +118,7 @@ This file lists the requirements for the word-completion negotiation minigame an
 - Description: A normal meeting has 3 phrases with 8 seconds each. The player wins with at least 2 hits. A perfect victory is 3 hits.
 - Acceptance: A normal meeting presents 3 phrases, each timer starts at 8 seconds, and 2 hits report a victory.
 - Resolution [OQ-23](16_resolved_questions.md#oq-23-perfect-victory-in-a-normal-meeting): A perfect victory adds no contract effect and gives dopamina +5.
+- Amendment (X-D4 / T-411, PROVISIONAL): Base phrase duration is 8 s for words up to 8 letters and 10 s for words over 8 letters (5 s / 7 s in recovery), owned by `AserradorRules` rather than a per-letter bonus.
 
 ### ASE-016 Recovery meeting parameters
 

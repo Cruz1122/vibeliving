@@ -16,7 +16,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_playground.
 
 | Método / señal | Descripción |
 |---|---|
-| `start_meeting(meeting_id, context, lines, phrase_count, seconds_per_phrase)` | `context`: `&"project_meeting"` (accionistas o interlocutor comercial) o `&"daily"` (empleados). `lines`: diccionarios `{speaker, text, word, blurt?}` en orden; se juegan las `phrase_count` primeras válidas. Cada frase tiene `seconds_per_phrase` segundos, sea cual sea su largo (normal 3 × 8 s, recuperación 5 × 5 s; los manda R1 con los valores de R2). Sin valores por defecto. Si ya hay una reunión, la cancela con `&"system"`. |
+| `start_meeting(meeting_id, context, lines, phrase_count, seconds_per_phrase)` | `context`: `&"project_meeting"` (accionistas o interlocutor comercial) o `&"daily"` (empleados). `lines`: diccionarios `{speaker, text, word, blurt, failure_response?, seconds?}` en orden; se juegan las `phrase_count` primeras válidas. Cada frase tiene `seconds_per_phrase` segundos, sea cual sea su largo (normal 3 × 8 s, recuperación 5 × 5 s; los manda R1 con los valores de R2). Sin valores por defecto. Si ya hay una reunión, la cancela con `&"system"`. |
 | `cancel_meeting()` | Emite `meeting_cancelled(id, &"system")`. Sin efecto en espera. |
 | `type_letter(letter)` | Una letra escrita. La usan los eventos de teclado y las pruebas. |
 | `advance(seconds)` | Avanza el tiempo partiendo el paso en cada cambio de fase, así el resultado no depende del frame rate. `_process` lo llama. |

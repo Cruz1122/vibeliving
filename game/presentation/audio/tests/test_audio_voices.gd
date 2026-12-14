@@ -148,8 +148,9 @@ func _test_sawing_lines() -> void:
 	await process_frame
 	_check(_spoken.size() == 2 and _spoken[1][0] == "Tú" and _spoken[1][1] == "¡Deploy!", "the answer voices the player")
 	sawing.speaker = "Gerente"
+	sawing.subtitle = "¿Mañana? Entonces revisamos todo a las ocho."
 	await process_frame
-	_check(_spoken.size() == 3 and _spoken[2][0] == "Gerente", "the reaction voices the speaker")
+	_check(_spoken.size() == 3 and _spoken[2][0] == "Gerente" and _spoken[2][1] == "¿Mañana? Entonces revisamos todo a las ocho.", "the reaction voices the speaker with non-empty reaction text (A17-002)")
 	sawing.phase = "speak"
 	sawing.line = 1
 	sawing.speaker = "Cliente"

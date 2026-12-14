@@ -616,5 +616,6 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Source: §8.2
 - Question: What are the bibliographic data of the tale, and can the cinematic use its motif?
 - Resolution: The author is Jesús del Corral. The Colombian Ministry of Culture published the tale as number 46 of its collection Leer es mi cuento: https://mng.mincultura.gov.co/areas/artes/literatura/Documents/LeerEsMiCuento/2022_46_Que_pase_el_aserrador_v11.pdf. The year of first publication and the rights status are not verified and stay open.
+- Amendment (GDD-D7 / T-538): Shipped S04 subtitles (`game/content/narrative/aserrador_story_script.tres`) are rewritten as an original paraphrase of the motif with no verbatim dialogue and no regional epithets, guarded by an automated denylist test (`test_cinematic_scripts.gd`), so the release does not rely on reproducing quoted text of the tale.
 - Reason: The author comes from the edition of the Ministry of Culture, found on 2026-11-28. A rights question needs a check by a person and is not a design decision.
 - Affects: NAR-007, REL-007
