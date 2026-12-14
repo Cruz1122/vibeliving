@@ -37,6 +37,11 @@ var _paced := false
 var _departing := false
 ## The visitor was already present while the visit window was open.
 var _open_seen := false
+var street_start_hour: int = 9
+var street_end_hour: int = 17
+var _street_mode := false
+## Game hour before which a failed street route is not planned again.
+var _street_retry_hour := -1.0
 var _route_world_id := 0
 var _route_building: Node3D
 var _route_door: Node3D
@@ -94,21 +99,53 @@ func schedule(
 	scope_request_id = scope_request
 	look = look_for(profile)
 	_present_day = 0
+	_street_mode = false
+	_street_retry_hour = -1.0
+	street_start_hour = 9
+	street_end_hour = 17
+
+
+func schedule_street(
+	visit_day: int,
+	profile: ClientProfileData,
+	visit_place: StringName,
+	start_hour: int = 9,
+	end_hour: int = 17,
+) -> void:
+	dismiss()
+	day = visit_day
+	contract_id = &""
+	client_id = profile.id
+	display_name = profile.display_name
+	place = visit_place
+	scope_request_id = &""
+	look = look_for(profile)
+	_present_day = 0
+	_street_mode = true
+	_street_retry_hour = -1.0
+	street_start_hour = start_hour
+	street_end_hour = end_hour
 
 
 func is_scheduled() -> bool:
 	return day > 0 and not contract_id.is_empty()
 
 
+func is_street_scheduled() -> bool:
+	return _street_mode and day > 0 and not client_id.is_empty()
+
+
 ## A visitor still present when the day changes walks out through the door and
 ## the schedule clears once they are gone. A second day change frees a visitor
 ## who never got out.
 func on_day(current_day: int, world: Node = null) -> void:
-	if not is_scheduled() or current_day <= day:
+	if (not is_scheduled() and not is_street_scheduled()) or current_day <= day:
 		return
-	if not _departing and world != null and is_instance_valid(visitor) \
-			and begin_exit(exit_goals(world, visitor.exit_anchor())):
-		return
+	if not _departing and world != null and is_instance_valid(visitor):
+		var goals := street_exit_goals(world, visitor.exit_anchor()) if _street_mode \
+			else exit_goals(world, visitor.exit_anchor())
+		if begin_exit(goals):
+			return
 	clear()
 
 
@@ -165,6 +202,89 @@ func spawn(
 	_paced = paced
 	_open_seen = false
 	return true
+
+
+## Spawns the street client of the day inside [street_start_hour, street_end_hour)
+## and requests departure once the window closes.
+func tick_street(world: Node, current_day: int, hour_float: float) -> String:
+	if not is_street_scheduled() or current_day != day or world == null:
+		return ""
+	if _departing:
+		return ""
+	var in_window := hour_float >= float(street_start_hour) and hour_float < float(street_end_hour)
+	if _present_day == current_day:
+		if in_window:
+			_open_seen = true
+		elif is_instance_valid(visitor):
+			return "leave"
+		return ""
+	if not in_window or hour_float < _street_retry_hour:
+		return ""
+	var route := _street_stand_route(world)
+	if route.size() < 2 or not spawn_street(world, route):
+		# `tick` runs every frame: retry on the next game hour, not on the next frame.
+		_street_retry_hour = floorf(hour_float) + 1.0
+		return ""
+	return "walking"
+
+
+func spawn_street(
+	world: Node,
+	route: PackedVector3Array = PackedVector3Array(),
+) -> bool:
+	if world == null:
+		return false
+	var path := route if not route.is_empty() else _street_stand_route(world)
+	if path.size() < 2:
+		return false
+	_remove_visitor()
+	var body := Visitor.new()
+	body.name = "StreetClientVisitor"
+	world.add_child(body)
+	body.walk_to(look, path, client_id, &"")
+	var talk := WorldInteractable.find_for_collider(body)
+	if talk != null:
+		talk.interactable_id = &"street_client"
+		talk.interaction_kind = &"offer"
+		talk.prompt_text = "Hablar con %s (oferta)" % display_name
+	visitor = body
+	_present_day = day
+	_paced = false
+	_open_seen = false
+	return true
+
+
+func _street_stand_route(world: Node) -> PackedVector3Array:
+	var building := _building(world)
+	if building == null:
+		return PackedVector3Array()
+	var building_transform := building.global_transform
+	var world_id := world.get_instance_id()
+	if not _route_cache_valid or world_id != _route_world_id \
+			or _route_cache_building != building \
+			or building_transform != _route_building_transform:
+		_cached_route = _planned_street_stand_route(world, building)
+		_route_world_id = world_id
+		_route_cache_building = building
+		_route_cache_door = null
+		_route_building_transform = building_transform
+		_route_door_transform = Transform3D.IDENTITY
+		_route_cache_valid = _cached_route.size() >= 2
+	return _cached_route
+
+
+func _planned_street_stand_route(world: Node, building: Node3D) -> PackedVector3Array:
+	if not _freelancer(world):
+		var stand := _playtest_stand(building)
+		var spawn_x := SIDEWALK_SPAWN_X if stand.x >= 0.0 else -SIDEWALK_SPAWN_X
+		return PackedVector3Array([
+			Vector3(spawn_x, SIDEWALK_Y_PLAYTEST, stand.z),
+			stand,
+		])
+	var at := building.global_position
+	var lane_z := 5.6 if at.z >= 0.0 else -5.6
+	var stand := Vector3(at.x, SIDEWALK_Y, lane_z)
+	return _sidewalk_route(_street_start(stand), stand)
 
 
 func _planned_route(world: Node) -> PackedVector3Array:
@@ -242,6 +362,8 @@ func dismiss() -> void:
 func _remove_visitor() -> void:
 	_departing = false
 	if is_instance_valid(visitor):
+		if visitor.get_parent() != null:
+			visitor.get_parent().remove_child(visitor)
 		visitor.queue_free()
 	visitor = null
 	_present_day = 0
@@ -269,6 +391,10 @@ func begin_exit(points: PackedVector3Array) -> bool:
 		return false
 	_departing = true
 	_paced = false
+	if _street_mode:
+		var talk := WorldInteractable.find_for_collider(visitor)
+		if talk != null:
+			talk.interaction_enabled = false
 	visitor.departed.connect(_on_visitor_departed, CONNECT_ONE_SHOT)
 	visitor.leave(points)
 	return true
@@ -298,6 +424,29 @@ func exit_goals(world: Node, from: Vector3) -> PackedVector3Array:
 	if not door.is_finite():
 		return PackedVector3Array([from + Vector3(8.0, 0.0, 0.0)])
 	return _street_exit(from, door)
+
+
+## Sidewalk exit route for a street client of the day.
+func street_exit_goals(world: Node, from: Vector3) -> PackedVector3Array:
+	if world == null:
+		return PackedVector3Array()
+	if not _freelancer(world):
+		var building := _building(world)
+		var y := SIDEWALK_Y_PLAYTEST
+		var sidewalk_z := from.z if building == null \
+			else (SIDEWALK_LINE if building.global_position.z >= 0.0 else -SIDEWALK_LINE)
+		var away := 1.0 if from.x >= 0.0 else -1.0
+		var target_x := away * SIDEWALK_SPAWN_X
+		if absf(from.x - target_x) < 2.0:
+			target_x = from.x - away * 8.0
+		return PackedVector3Array([Vector3(target_x, y, sidewalk_z)])
+	var lane_z := 5.6 if from.z >= 0.0 else -5.6
+	var away := 1.0 if from.x >= 0.0 else -1.0
+	var stroll_x := from.x + away * 10.0
+	return PackedVector3Array([
+		Vector3(from.x, SIDEWALK_Y, lane_z),
+		Vector3(stroll_x, SIDEWALK_Y, lane_z),
+	])
 
 
 func _entrance(world: Node) -> Vector3:
@@ -483,3 +632,7 @@ func _clear() -> void:
 	place = &""
 	scope_request_id = &""
 	look = {}
+	_street_mode = false
+	_street_retry_hour = -1.0
+	street_start_hour = 9
+	street_end_hour = 17

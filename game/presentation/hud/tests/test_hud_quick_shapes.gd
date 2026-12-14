@@ -106,7 +106,7 @@ func _test_tint_and_spin() -> void:
 	var hud: Control = await _make_hud()
 	var papas: Control = _slot(hud, &"papas")
 	var tint: Color = papas.get_tint()
-	_check(tint.a > 0.0 and tint.s > 0.3, "a drawn icon tints its glass with its colour (%s)" % tint)
+	_check(tint.is_equal_approx(QuickShape.NEUTRAL), "a slot without a 3D model stays neutral glass (%s)" % tint)
 	_check(papas.get_fill_color().a <= 0.35, "the glass is see-through (fill alpha %.2f)" % papas.get_fill_color().a)
 	var mesh := BoxMesh.new()
 	var material := StandardMaterial3D.new()
@@ -146,8 +146,7 @@ func _test_layout_inside_slot() -> void:
 		var shape_rect: Rect2 = _grown_rect(shape)
 		_check(name_label.get_global_rect().position.y >= shape_rect.end.y - 0.5, "%s: the name sits below the grown figure" % slot_id)
 		_check(name_label.text == slot.get_name_text() and not shape.is_ancestor_of(name_label), "%s: the name is not inside the figure" % slot_id)
-		var icon: Control = shape.get_node("Icon")
-		_check(shape.is_ancestor_of(icon) and shape.is_ancestor_of(shape.get_node("Preview")), "%s: icon and model stay inside the figure" % slot_id)
+		_check(not shape.has_node("Icon") and shape.is_ancestor_of(shape.get_node("Preview")), "%s: the model stays inside the figure and no 2D icon node exists" % slot_id)
 		var number: Control = slot.get_node("Number")
 		_check(number.visible and number.glyph == slot.get_number_text() and number.glyph == str(SLOT_IDS.find(slot_id) + 1), "%s: the key keycap is shown" % slot_id)
 		var resting: Vector2 = shape.position + shape.size * 0.5 + Vector2(-1, -1).normalized() * shape.size.x * 0.5 * 0.86
