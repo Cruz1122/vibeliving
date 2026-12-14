@@ -443,7 +443,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_on_exit_pressed()
 				return
 			if event is InputEventKey and event.pressed and not event.echo:
-				if _handle_play_key((event as InputEventKey).physical_keycode):
+				var key_event := event as InputEventKey
+				var key_code: int = key_event.physical_keycode if key_event.physical_keycode != KEY_NONE else key_event.keycode
+				if _handle_play_key(key_code):
 					get_viewport().set_input_as_handled()
 					return
 			if event.is_action_pressed(&"ui_accept"):
@@ -521,8 +523,10 @@ func _restart_cartridge() -> void:
 	match _cartridge:
 		0:
 			_taco.restart()
+			_update_score()
 		4:
 			_doom.restart()
+			_update_score()
 		_:
 			_start_cartridge()
 
@@ -656,7 +660,7 @@ func _update_score() -> void:
 		# the HUD auto-fit then handles the actual pixel width.
 		0: _score_label.text = _compact_status(_taco.status(), 56)
 		2: _score_label.text = _compact_status(_orbit_game.status(), 46)
-		3: _score_label.text = _compact_status(_fog_game.status(), 46)
+		3: _score_label.text = _compact_status(_fog_game.status(), 56 if not _fog_game.result.is_empty() else 46)
 		4: _score_label.text = ""
 		_: _score_label.text = _arena.status()
 	_hint.text = _hint_text()
