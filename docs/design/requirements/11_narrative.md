@@ -55,6 +55,7 @@ This file lists the requirements for the story, its eleven scenes, the character
 - Description: The scene begins at the first client meeting after the protagonist slept on the previous game day. A short animation tells the motif of the Colombian tale "Que pase el aserrador": a person claims to know a trade, gets the chance, and learns. The scene does not reproduce the tale literally. It unlocks the minigame and its tutorial.
 - Acceptance: The cinematic plays once, contains no quoted text of the tale, and sets the unlock.
 - Resolution [OQ-49](16_resolved_questions.md#oq-49-the-tale-and-its-rights): The author is Jesús del Corral. The year of first publication and the rights status stay open.
+- Amendment (GDD-D7 / T-538): S04 ships an original 15-beat paraphrase with no quoted dialogue and no regional epithets (NAR-022), verified by a denylist check in `test_cinematic_scripts.gd`.
 
 ### NAR-008 Scene S05, the first negotiation
 

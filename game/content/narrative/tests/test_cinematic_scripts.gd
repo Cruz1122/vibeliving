@@ -12,10 +12,9 @@ const MAX_CHARS_PER_SUBTITLE: int = 110
 const MAX_CHARS_PER_LINE: int = 60
 const MAX_DURATION_SECONDS: int = 90
 const MAX_WORDS_FOR_READ_ALOUD: int = 220
-## The tale (S04) retells «Que pase el aserrador» by Jesús del Corral (public domain;
-## user 2026-12-05) in a short, simple version: the team found 2+ minutes far too long
-## (2026-12-06). It keeps the tale's key moments and its literal last line, within the
-## normal 90 s cap. # PROVISIONAL (R5: NAR-007)
+## The tale (S04) paraphrases the motif of Jesús del Corral's tale in 15 original
+## beats (~70 s), with no verbatim dialogue and no regional epithets (NAR-007, NAR-022,
+## GDD-D7 / T-538).
 const TALE_MAX_LINES_PER_SUBTITLE: int = 2
 const TALE_MAX_CHARS_PER_SUBTITLE: int = 110
 const TALE_MAX_DURATION_SECONDS: int = 90
@@ -67,6 +66,27 @@ const FORBIDDEN_REGIONAL_STEREOTYPES: PackedStringArray = [
 	"llanero",
 ]
 
+## Verbatim tale dialogue and regional epithets forbidden by NAR-007, NAR-022, and GDD-D7 (T-538 / A25-017).
+const ASERRADOR_DENYLIST: PackedStringArray = [
+	"indio de boyacá",
+	"indio de boyaca",
+	"boyacá",
+	"boyaca",
+	"pobre indio",
+	"yo se las asierro",
+	"aserrador graduado",
+	"guerra del 85",
+	"aquí no se necesitan peones",
+	"yo apenas soy peón",
+	"que pase el aserrador",
+	"es usted de abajo o de arriba",
+	"enséñeme a aserrar",
+	"sin llegar a ser aserrador",
+	"doce reales",
+	"quince bueyes",
+	"guabinas",
+]
+
 const EXIT_SUCCESS_CODE: int = 0
 const EXIT_FAILURE_CODE: int = 1
 
@@ -82,7 +102,7 @@ func _initialize() -> void:
 		_validate_intro_content(intro)
 
 	if aserrador != null:
-		_validate_common(aserrador, "aserrador_story_script", &"S04", TALE_MAX_LINES_PER_SUBTITLE, TALE_MAX_CHARS_PER_SUBTITLE, TALE_MAX_DURATION_SECONDS, TALE_MAX_WORDS_FOR_READ_ALOUD, false)
+		_validate_common(aserrador, "aserrador_story_script", &"S04", TALE_MAX_LINES_PER_SUBTITLE, TALE_MAX_CHARS_PER_SUBTITLE, TALE_MAX_DURATION_SECONDS, TALE_MAX_WORDS_FOR_READ_ALOUD, true)
 		_validate_aserrador_content(aserrador)
 
 	if _failures == 0:
@@ -173,27 +193,43 @@ func _validate_intro_content(intro: CinematicScriptData) -> void:
 func _validate_aserrador_content(aserrador: CinematicScriptData) -> void:
 	var text: String = _join_subtitles_lower(aserrador.subtitles).replace("\n", " ")
 	var rights_lower: String = aserrador.rights_note.to_lower()
-	# Short version (team 2026-12-06): the tale's key moments, in order.
-	var key_lines: PackedStringArray = [
-		"río cauca",
-		"aserrador graduado",
-		"apenas soy peón",
-		"¡que pase el aserrador!",
-		"¿es usted de abajo o de arriba?",
-		"sin llegar a ser aserrador",
+	_check(
+		aserrador.subtitles.size() == 15,
+		"aserrador keeps 15 subtitle beats matching S04 (got %d)" % aserrador.subtitles.size()
+	)
+	for fragment: String in ASERRADOR_DENYLIST:
+		_check(
+			not text.contains(fragment),
+			"aserrador paraphrase excludes denylisted fragment '%s' (NAR-007 / NAR-022 / GDD-D7)" % fragment
+		)
+	_check(
+		not text.contains("\""),
+		"aserrador paraphrase contains no verbatim quoted dialogue (NAR-007 / GDD-D7)"
+	)
+	var motif_markers: PackedStringArray = [
+		"tablas",
+		"compañero",
+		"orilla",
+		"aserrador",
+		"aserrín",
+		"aprender",
 	]
 	var last: int = -1
-	for key: String in key_lines:
-		var at: int = text.find(key)
-		_check(at > last, "aserrador keeps the tale moment «%s» in order" % key)
+	for marker: String in motif_markers:
+		var at: int = text.find(marker)
+		_check(at > last, "aserrador paraphrase preserves motif beat '%s' in order" % marker)
 		last = maxi(at, last)
 	_check(
 		rights_lower.contains("jesús del corral"),
-		"aserrador rights_note attributes Jesús del Corral (REL-007 / OQ-49)"
+		"aserrador rights_note attributes motif inspiration to Jesús del Corral (REL-007 / OQ-49)"
 	)
 	_check(
-		rights_lower.contains("dominio público") and rights_lower.contains("#150"),
-		"aserrador rights_note records public-domain status and the #150 registry"
+		rights_lower.contains("paráfrasis original") and rights_lower.contains("gdd-d7") and rights_lower.contains("oq-49"),
+		"aserrador rights_note records original paraphrase status per GDD-D7 and OQ-49"
+	)
+	_check(
+		not rights_lower.contains("literal") and not rights_lower.contains("uso interno"),
+		"aserrador rights_note removes contradictory literal/internal-use claims (A25-017)"
 	)
 
 
