@@ -597,7 +597,6 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 
 func _process(delta: float) -> void:
-	_sync_meeting_table_reach()
 	_advance_office_work(true)
 	_process_item_wheel(delta)
 	_update_office_hold(delta)
@@ -2157,7 +2156,8 @@ func _on_hold_completed(_id: StringName, _kind: StringName, target: Node) -> voi
 ## Marks every interaction of a player-placed model as a hold-to-store target.
 ## Shop displays are never tagged.
 func _tag_furniture_hold(model: Node3D, unit: int) -> void:
-	var table: bool = _inventory.item_product(unit) == &"mesa_reuniones" and _world.has_method(&"office_room_at") \
+	var is_meeting_table := _inventory.item_product(unit) == &"mesa_reuniones"
+	var table: bool = is_meeting_table and _world.has_method(&"office_room_at") \
 		and _world.office_room_at(model.global_position + Vector3.UP * 0.18) != &""
 	var pickup_id := &"daily_table" if table else &"pickup"
 	var pickup_prompt := "Iniciar reunión diaria · 09:00 a 13:00" if table else ""
@@ -2167,6 +2167,8 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 			continue
 		target.set_meta(&"furniture_unit", unit)
 		target.set_meta(&"hold_seconds", 0.8)
+		if is_meeting_table:
+			target.set_meta(FpsController.INTERACTION_MAX_DISTANCE_META, FpsController.MEETING_INTERACTION_DISTANCE)
 		tagged += 1
 	var bodies := model.find_children("*", "StaticBody3D", true, false)
 	for body: StaticBody3D in bodies:
@@ -2180,12 +2182,16 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 		pickup.monitoring = false
 		pickup.set_meta(&"furniture_unit", unit)
 		pickup.set_meta(&"hold_seconds", 0.8)
+		if is_meeting_table:
+			pickup.set_meta(FpsController.INTERACTION_MAX_DISTANCE_META, FpsController.MEETING_INTERACTION_DISTANCE)
 		body.add_child(pickup)
 	if bodies.is_empty() and tagged == 0:
 		var pickup: WorldInteractable = _world._target(model, _world._bounds(model), pickup_id,
 			pickup_prompt, Vector3(0.2, 0.2, 0.2))
 		pickup.set_meta(&"furniture_unit", unit)
 		pickup.set_meta(&"hold_seconds", 0.8)
+		if is_meeting_table:
+			pickup.set_meta(FpsController.INTERACTION_MAX_DISTANCE_META, FpsController.MEETING_INTERACTION_DISTANCE)
 
 
 func _store_furniture(unit: int) -> bool:
@@ -2402,12 +2408,15 @@ func _on_client_sat() -> void:
 func _set_meeting_ray_clearance(ignored: bool) -> void:
 	if not is_instance_valid(_player):
 		return
+	_player.clear_interaction_exceptions()
+	if not ignored:
+		return
 	var visitor := _client_visits.visitor
 	var chair := visitor.get_chair() if is_instance_valid(visitor) else null
 	if is_instance_valid(chair):
 		# The chair's solid box and seat prompt overlap the seated mannequin.
 		for collider: CollisionObject3D in chair.find_children("*", "CollisionObject3D", true, false):
-			_player.ignore_interaction(collider, ignored)
+			_player.ignore_interaction(collider, true)
 	for unit: int in _placed_furniture:
 		if _inventory.item_product(unit) not in MeetingFurniture.TABLES:
 			continue
@@ -2415,7 +2424,7 @@ func _set_meeting_ray_clearance(ignored: bool) -> void:
 		if not is_instance_valid(table):
 			continue
 		for body: StaticBody3D in table.find_children("*", "StaticBody3D", true, false):
-			_player.ignore_interaction(body, ignored)
+			_player.ignore_interaction(body, true)
 
 
 func _on_client_route_blocked() -> void:
@@ -2710,6 +2719,8 @@ func _sync_visit_prompt() -> void:
 	if not is_instance_valid(visitor):
 		return
 	var talk := WorldInteractable.find_for_collider(visitor)
+	if talk == null:
+		return
 	if visitor.is_leaving():
 		talk.prompt_text = "Ya me voy."
 	elif visitor.is_seated():
@@ -2718,6 +2729,10 @@ func _sync_visit_prompt() -> void:
 		talk.prompt_text = "Ofrecer una silla a %s" % _client_visits.display_name
 	else:
 		talk.prompt_text = "Va camino a la reunión"
+	if visitor.is_seated():
+		talk.set_meta(FpsController.INTERACTION_MAX_DISTANCE_META, FpsController.MEETING_INTERACTION_DISTANCE)
+	elif talk.has_meta(FpsController.INTERACTION_MAX_DISTANCE_META):
+		talk.remove_meta(FpsController.INTERACTION_MAX_DISTANCE_META)
 
 
 func _open_npc_talk(target: Node) -> void:
@@ -4512,27 +4527,6 @@ func _chair_nodes() -> Dictionary:
 		if _inventory.item_product(other) in [&"silla", &"silla_gaming"]:
 			chairs[other] = _placed_furniture[other]
 	return chairs
-
-
-## The meeting table is 3.6 m. From one end the other end is past the normal
-## reach, so the ray covers the whole top while the player is next to it.
-func _sync_meeting_table_reach() -> void:
-	if not is_instance_valid(_player):
-		return
-	var near_table := false
-	for unit: int in _placed_furniture:
-		if _inventory.item_product(unit) != &"mesa_reuniones":
-			continue
-		var table: Node3D = _placed_furniture[unit]
-		if is_instance_valid(table) and table.global_position.distance_to(_player.global_position) <= 4.5:
-			near_table = true
-			break
-	if near_table:
-		_player.interaction_distance = 8.0
-	elif _player.is_seated():
-		_player.interaction_distance = FpsController.SEATED_INTERACTION_DISTANCE
-	else:
-		_player.interaction_distance = FpsController.DEFAULT_INTERACTION_DISTANCE
 
 
 ## Public for the mission chain: whether the current venue can host a meeting.
