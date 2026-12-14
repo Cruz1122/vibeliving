@@ -1,6 +1,7 @@
 extends Node3D
 
 signal door_motion(opened: bool, position: Vector3, kind: StringName)
+signal interior_visibility_changed(building_id: StringName, is_visible: bool)
 
 const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const CoplanarParts := preload("res://game/world/visuals/coplanar_parts.gd")
@@ -17,6 +18,7 @@ const Mannequin := preload("res://game/world/characters/mannequins/mannequin_ava
 const NeighborhoodShop := preload("res://game/world/environment/neighborhood_shop.gd")
 const NightEmissiveScript := preload("res://game/world/visuals/night_emissive.gd")
 const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_cooler.gd")
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const SHOP_UNIFORMS := {
 	&"shop_d2": {
 		"male": preload("res://game/world/characters/mannequins/uniforms/d2_male.png"),
@@ -45,8 +47,29 @@ const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const StreetLampBank := preload("res://game/world/visuals/street_lamp_bank.gd")
-const SUN_OCCLUDER_LAYER := 1 << 1
+const BuildingRoomScript := preload("res://game/world/buildings/building_room.gd")
 const BATCH_CELL_SIZE := 48.0
+const FURNITURE_BATCH_CELL_SIZE := 16.0
+## Show an interior within this distance of its building bounds. Keep it visible
+## until it is six metres farther away to avoid flicker near the show threshold.
+const INTERIOR_CULL_DISTANCE := 26.0
+const INTERIOR_CULL_HYSTERESIS := 6.0
+const INTERIOR_CULL_INTERVAL := 0.1
+const BUILDING_PATH_TO_ID := {
+	^"House": &"house",
+	^"StartupOffice": &"startup",
+	^"EnterpriseOffice": &"enterprise",
+}
+
+class InteriorEntry extends RefCounted:
+	var holder: Node3D
+	var extra_nodes: Array[Node3D] = []
+	var door_position := Vector3.ZERO
+	var bounds_node: Node3D
+	var local_bounds := AABB()
+	var visible := true
+	var cull_evaluated := false
+
 const GRASS_ISLAND_RADIUS := 6.9
 const GRASS_ISLAND_Y := 0.386
 const GRASS_LOT_Y := 0.226
@@ -154,6 +177,10 @@ const WALL_DECOR: Array[StringName] = [
 	&"decoracion_poster_token", &"decoracion_poster_saltman",
 ]
 const SCREEN_PRODUCTS: Array[StringName] = [&"televisor", &"monitor"]
+## Meshes of a placed computer that office code finds by name (the work display and the
+## seated worker's keyboard). They are looked up when an employee starts working, after
+## the deferred furniture batch, so they must never be merged.
+const COMPUTER_LOOKED_UP_MESHES: PackedStringArray = ["Vidrio frontal*", "Teclado*"]
 const BED_PRODUCTS: Array[StringName] = [&"cama_individual", &"cama_doble"]
 ## Procedural two-door wardrobe (no source GLB): width (x), height (y) and depth (z) in metres.
 const WARDROBE_SIZE := Vector3(1.0, 2.0, 0.58)
@@ -186,7 +213,16 @@ const NT_STAIR_RUN := 3.40 / 12.0
 var _d2_stock: Array[WorldInteractable] = []
 var _next_d2_restock := 0
 var _furnished_items: Node3D
+var _furnished_by_building: Dictionary[StringName, Node3D] = {}
+var _materialize_materials: Dictionary[Color, StandardMaterial3D] = {}
 var _shop_audio_bounds: Dictionary[Node3D, AABB] = {}
+var _interiors: Dictionary[StringName, InteriorEntry] = {}
+var _interior_rooms: Array[Area3D] = []
+var _room_buildings: Dictionary[StringName, StringName] = {}
+var _interior_culling_ready := false
+var _cull_viewer: Node3D = null
+var _cull_elapsed := 0.0
+var _last_cull_pos := Vector3(INF, INF, INF)
 var _waste_spot: Marker3D
 var _waste_console_id := 0
 var _waste_batched_console_id := 0
@@ -270,12 +306,223 @@ func _ready() -> void:
 	_furnished_items = Node3D.new()
 	_furnished_items.name = "FurnishedItems"
 	add_child(_furnished_items)
+	for building_id: StringName in [&"house", &"startup", &"enterprise", &"other"]:
+		var group_holder := Node3D.new()
+		group_holder.name = String(building_id).capitalize()
+		_furnished_items.add_child(group_holder)
+		_furnished_by_building[building_id] = group_holder
 	_meadow_forest(ground, canyon as CanyonRim)
 	_talk_to_shop_clerks()
 	_spawn_pedestrians(ground)
+	_setup_interior_culling()
 	# Deferred so the session mounts the waste station model (added after
 	# _mount_world) before the static pass runs.
 	_batch_static_scene.call_deferred()
+
+
+func _process(delta: float) -> void:
+	if not _interior_culling_ready:
+		return
+	var viewer := _resolve_cull_viewer()
+	if viewer == null:
+		return
+	_cull_elapsed += delta
+	var viewer_pos := viewer.global_position
+	if _cull_elapsed < INTERIOR_CULL_INTERVAL and viewer_pos.distance_squared_to(_last_cull_pos) < 0.25:
+		return
+	_cull_elapsed = 0.0
+	_apply_interior_culling(viewer_pos)
+
+
+func set_cull_viewer(viewer: Node3D) -> void:
+	_cull_viewer = viewer
+	refresh_interior_culling()
+
+
+func interior_holder(building_id: StringName) -> Node3D:
+	var entry: InteriorEntry = _interiors.get(building_id)
+	return entry.holder if entry != null else null
+
+
+func is_interior_visible(building_id: StringName) -> bool:
+	var entry: InteriorEntry = _interiors.get(building_id)
+	return entry.visible if entry != null else false
+
+
+func refresh_interior_culling() -> void:
+	if not _interior_culling_ready:
+		return
+	var viewer := _resolve_cull_viewer()
+	if viewer == null:
+		return
+	_cull_elapsed = 0.0
+	_apply_interior_culling(viewer.global_position)
+
+
+func _setup_interior_culling() -> void:
+	_interiors.clear()
+	_interior_rooms.clear()
+	_room_buildings.clear()
+	_register_interior(&"house", _furnished_by_building[&"house"], [$House/Furniture, $House/CeilingLight],
+		$House/single_story_house/EntranceDoor, $House, FURNISHING_INTERIORS[^"House"])
+	var d2_building := $D2/d2 as Node3D
+	_register_interior(&"d2", $D2/d2/Interior, [],
+		$D2/d2/EntranceDoor, d2_building, _shop_audio_bounds[d2_building])
+	var nt_building := $Ntronix/ntronix as Node3D
+	var nt_interior := $Ntronix/ntronix/Interior as Node3D
+	var nt_props := nt_interior.get_node(^"InteriorProps") as Node3D
+	var nt_shell := nt_interior.get_node(^"UpperShell") as Node3D
+	var nt_extra: Array[Node3D] = []
+	for child in nt_interior.get_children():
+		if child != nt_props and child != nt_shell and child is Node3D:
+			nt_extra.append(child as Node3D)
+	_register_interior(&"ntronix", nt_props, nt_extra,
+		$Ntronix/ntronix/EntranceDoor, nt_building, _shop_audio_bounds[nt_building])
+	_register_interior(&"startup", _furnished_by_building[&"startup"], [$StartupOffice/Lights],
+		$StartupOffice/two_story_house/EntranceDoor, $StartupOffice, FURNISHING_INTERIORS[^"StartupOffice"])
+	_register_interior(&"enterprise", _furnished_by_building[&"enterprise"], [$EnterpriseOffice/Lights],
+		$EnterpriseOffice/three_story_luxury_building/EntranceDoor, $EnterpriseOffice, FURNISHING_INTERIORS[^"EnterpriseOffice"])
+	for rooms_parent: Node in [$StartupOffice/Rooms, $EnterpriseOffice/Rooms]:
+		for child in rooms_parent.get_children():
+			var room := child as Area3D
+			if room == null or room.get_script() != BuildingRoomScript:
+				continue
+			var building_id: StringName = room.call(&"building_id")
+			if not _interiors.has(building_id):
+				continue
+			_interior_rooms.append(room)
+			var room_id: StringName = room.get(&"room_id")
+			_room_buildings[room_id] = building_id
+			room.connect(&"player_entered_room", _on_cull_room_entered)
+			room.connect(&"player_left_room", _on_cull_room_left)
+
+
+func _register_interior(
+	building_id: StringName,
+	holder: Node3D,
+	extra_nodes: Array,
+	door: Node3D,
+	bounds_node: Node3D,
+	local_bounds: AABB,
+) -> void:
+	var entry := InteriorEntry.new()
+	entry.holder = holder
+	for node in extra_nodes:
+		if node is Node3D:
+			entry.extra_nodes.append(node as Node3D)
+	entry.door_position = _door_passage_position(door)
+	entry.bounds_node = bounds_node
+	entry.local_bounds = local_bounds
+	_interiors[building_id] = entry
+
+
+func _door_passage_position(door: Node3D) -> Vector3:
+	if door == null:
+		return Vector3.ZERO
+	for child in door.get_children():
+		if child is Area3D and child.get_child_count() > 0 and child.get_child(0) is CollisionShape3D:
+			return (child.get_child(0) as CollisionShape3D).global_position
+	return door.global_position
+
+
+func _resolve_cull_viewer() -> Node3D:
+	if is_instance_valid(_cull_viewer) and _cull_viewer.is_inside_tree():
+		return _cull_viewer
+	var viewport := get_viewport()
+	if viewport != null:
+		var camera := viewport.get_camera_3d()
+		if is_instance_valid(camera) and camera.is_inside_tree():
+			return camera
+	var tree := get_tree()
+	if tree != null:
+		var player := tree.get_first_node_in_group(&"player") as Node3D
+		if is_instance_valid(player) and player.is_inside_tree():
+			return player
+	return null
+
+
+func _on_cull_room_entered(room_id: StringName) -> void:
+	if _room_buildings.has(room_id):
+		refresh_interior_culling()
+
+
+func _on_cull_room_left(room_id: StringName) -> void:
+	if _room_buildings.has(room_id):
+		refresh_interior_culling()
+
+
+func _occupied_building(viewer_pos: Vector3) -> StringName:
+	for room in _interior_rooms:
+		if _viewer_is_inside_room(room, viewer_pos):
+			return _room_buildings[room.room_id]
+	for building_id: StringName in _interiors:
+		var entry: InteriorEntry = _interiors[building_id]
+		if is_instance_valid(entry.bounds_node) and entry.local_bounds.has_point(entry.bounds_node.to_local(viewer_pos)):
+			return building_id
+	return &""
+
+
+func _viewer_is_inside_room(room: Area3D, viewer_pos: Vector3) -> bool:
+	var volume := room.get_node_or_null(^"Volume") as CollisionShape3D
+	if volume == null or not volume.shape is BoxShape3D or volume.disabled:
+		return false
+	var half_size := (volume.shape as BoxShape3D).size * 0.5
+	var local_pos := volume.global_transform.affine_inverse() * viewer_pos
+	return absf(local_pos.x) <= half_size.x and absf(local_pos.y) <= half_size.y \
+		and absf(local_pos.z) <= half_size.z
+
+
+func _apply_interior_culling(viewer_pos: Vector3) -> void:
+	_last_cull_pos = viewer_pos
+	var occupied := _occupied_building(viewer_pos)
+	for building_id: StringName in _interiors:
+		var entry: InteriorEntry = _interiors[building_id]
+		var want := building_id == occupied
+		if not want:
+			var cull_distance := INTERIOR_CULL_DISTANCE
+			if entry.visible and entry.cull_evaluated:
+				cull_distance += INTERIOR_CULL_HYSTERESIS
+			want = _distance_to_interior_sq(entry, viewer_pos) <= cull_distance * cull_distance
+		_set_building_interior_visible(building_id, want)
+		entry.cull_evaluated = true
+
+
+func _distance_to_interior_sq(entry: InteriorEntry, viewer_pos: Vector3) -> float:
+	if not is_instance_valid(entry.bounds_node):
+		return Vector2(viewer_pos.x - entry.door_position.x, viewer_pos.z - entry.door_position.z).length_squared()
+	var local_viewer := entry.bounds_node.to_local(viewer_pos)
+	var closest_local := Vector3(
+		clampf(local_viewer.x, entry.local_bounds.position.x, entry.local_bounds.end.x),
+		local_viewer.y,
+		clampf(local_viewer.z, entry.local_bounds.position.z, entry.local_bounds.end.z)
+	)
+	var closest_world := entry.bounds_node.to_global(closest_local)
+	return Vector2(viewer_pos.x - closest_world.x, viewer_pos.z - closest_world.z).length_squared()
+
+
+func _set_building_interior_visible(building_id: StringName, want: bool) -> void:
+	var entry: InteriorEntry = _interiors[building_id]
+	if is_instance_valid(entry.holder):
+		entry.holder.visible = want
+	for node: Node3D in entry.extra_nodes:
+		if is_instance_valid(node):
+			node.visible = want
+	var previous := entry.visible
+	entry.visible = want
+	if previous != want:
+		interior_visibility_changed.emit(building_id, want)
+
+
+func _furnished_holder_for(world_position: Vector3) -> Node3D:
+	for path: NodePath in FURNISHING_INTERIORS:
+		var building := get_node_or_null(path) as Node3D
+		if building == null:
+			continue
+		var interior: AABB = (FURNISHING_INTERIORS[path] as AABB).grow(0.5)
+		if interior.has_point(building.to_local(world_position)):
+			var building_id: StringName = BUILDING_PATH_TO_ID.get(path, &"other")
+			return _furnished_by_building.get(building_id, _furnished_items)
+	return _furnished_by_building.get(&"other", _furnished_items)
 
 
 ## Capsule matching the mannequin body, so the player cannot walk through a person.
@@ -501,14 +748,35 @@ func _ground_height(ground: Array[TriangleMesh], point: Vector2) -> float:
 func _batch_static_scene() -> void:
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
-	StaticMeshBatcher.batch(self, {
+	var total := StaticMeshBatcher.batch(self, {
 		"cell_size": BATCH_CELL_SIZE,
 		# The session-mounted waste station is baked separately so it can be replaced.
 		# Stock must stay attached to the individual D2 units so sold items vanish,
-		# and furnished items are moved by the player.
-		"excluded_names": [&"WasteStationSpot", &"CanyonRim", &"RoadWorks", &"MeadowForest", &"empty_shelf_d2", &"FurnishedItems"],
+		# furnished items are moved by the player, and building interiors are batched
+		# per building so interior culling can toggle each one independently.
+		"excluded_names": [
+			&"WasteStationSpot", &"CanyonRim", &"RoadWorks", &"MeadowForest",
+			&"empty_shelf_d2", &"FurnishedItems", &"Interior", &"Furniture",
+		],
 	})
+	var interior_targets: Array[Array] = [
+		[$D2/d2/Interior, {"cell_size": BATCH_CELL_SIZE, "excluded_names": [&"empty_shelf_d2"]}],
+		[$Ntronix/ntronix/Interior/UpperShell, {"cell_size": BATCH_CELL_SIZE}],
+		[$Ntronix/ntronix/Interior/InteriorProps, {"cell_size": BATCH_CELL_SIZE}],
+		[$Ntronix/ntronix/Interior/display_case, {"cell_size": 0.0}],
+		[$House/Furniture, {"cell_size": 0.0, "excluded_names": [&"WasteStationSpot"]}],
+	]
+	for target in interior_targets:
+		var node := target[0] as Node3D
+		if node == null or not node.is_inside_tree():
+			continue
+		var sub_stats := StaticMeshBatcher.batch(node, target[1] as Dictionary)
+		for key in total:
+			total[key] = int(total[key]) + int(sub_stats.get(key, 0))
+	set_meta(&"static_batch_stats", total)
 	_watch_waste_station()
+	_interior_culling_ready = true
+	refresh_interior_culling()
 
 
 ## The session mounts this console after the map is built and may replace it on a
@@ -774,18 +1042,27 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 	interior.name = "Interior"
 	interior.position.y = floor.end.y
 	building.add_child(interior)
-	for x in [-3.2, 3.2]:
-		var light := OmniLight3D.new()
-		light.position = Vector3(x, 2.8, -0.45)
-		light.omni_range = 8.0
-		light.light_energy = 0.65
-		interior.add_child(light)
 	if id == &"d2":
+		for x in [-3.2, 3.2]:
+			var light := OmniLight3D.new()
+			light.position = Vector3(x, 2.8, -0.45)
+			light.omni_range = 8.0
+			light.light_energy = 0.65
+			interior.add_child(light)
 		_quiet_ceiling_lamps(building)
 		_stock_d2(interior)
 	else:
-		_stock_ntronix(interior)
-		_ntronix_upper(interior, building)
+		var props := Node3D.new()
+		props.name = "InteriorProps"
+		interior.add_child(props)
+		for x in [-3.2, 3.2]:
+			var light := OmniLight3D.new()
+			light.position = Vector3(x, 2.8, -0.45)
+			light.omni_range = 8.0
+			light.light_energy = 0.65
+			props.add_child(light)
+		_stock_ntronix(interior, props)
+		_ntronix_upper(interior, props, building)
 
 
 ## The D2 ceiling lamps are thin shells sitting on the roof. Folded into the
@@ -928,7 +1205,7 @@ func _office_glazing(building: Node3D, enterprise: bool) -> void:
 		_office_side_walls(building, 7.86, edges, 3.17, 5.72, wall)
 		var rear_wall := _nt_box(building, Vector3(7.66, 2.55, 0.20),
 			Vector3(0, 4.445, edges.x), wall, true, "StartupBackWall")
-		_add_sun_occluder(rear_wall)
+		_share_wall_collision(rear_wall)
 		_office_glass_floor(building, 7.86, edges, 3.17, 5.72, 5.125,
 			[Vector2(-0.0055, 1.211)], false, 3.56, glass, frame, "StartupF2Glass")
 
@@ -939,7 +1216,7 @@ func _office_side_walls(building: Node3D, width: float, edges: Vector2, bottom: 
 		var wall := _nt_box(building, Vector3(0.20, top - bottom, edges.y - edges.x),
 			Vector3(side * width * 0.5, (bottom + top) * 0.5, (edges.x + edges.y) * 0.5),
 			material, true, "OfficeSideWall")
-		_add_sun_occluder(wall)
+		_share_wall_collision(wall)
 
 
 func _office_glass_floor(building: Node3D, width: float, edges: Vector2, floor_y: float,
@@ -1031,7 +1308,8 @@ func _building_shell(building: Node3D) -> void:
 		if _is_stair_rail(label):
 			continue
 		if label.begins_with("Cubierta") or label.begins_with("Techo") or label.begins_with("Fachada") or label.begins_with("Muro"):
-			_add_sun_occluder(mesh)
+			_share_wall_collision(mesh)
+			continue
 		if label.contains("Pasamanos") or label.contains("Baranda"):
 			mesh.create_trimesh_collision()
 			continue
@@ -1041,13 +1319,23 @@ func _building_shell(building: Node3D) -> void:
 				break
 
 
-func _add_sun_occluder(mesh: MeshInstance3D) -> void:
+func _share_wall_collision(mesh: MeshInstance3D) -> void:
+	for child in mesh.get_children():
+		var existing := child as StaticBody3D
+		if existing == null:
+			continue
+		existing.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.SUN_OCCLUSION
+		for shape_node in existing.get_children():
+			if shape_node is CollisionShape3D and shape_node.shape is ConcavePolygonShape3D:
+				(shape_node.shape as ConcavePolygonShape3D).backface_collision = false
+		return
 	var body := StaticBody3D.new()
-	body.collision_layer = SUN_OCCLUDER_LAYER
+	body.name = "ShellCollision"
+	body.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.SUN_OCCLUSION
 	body.collision_mask = 0
 	var collision := CollisionShape3D.new()
 	var surface := mesh.mesh.create_trimesh_shape()
-	surface.backface_collision = true
+	surface.backface_collision = false
 	collision.shape = surface
 	body.add_child(collision)
 	mesh.add_child(body)
@@ -1546,7 +1834,7 @@ func _set_d2_unit_available(target: WorldInteractable, available: bool) -> void:
 	(target.get_parent() as Node3D).visible = available
 
 
-func _stock_ntronix(interior: Node3D) -> void:
+func _stock_ntronix(interior: Node3D, props: Node3D) -> void:
 	# Ground floor keeps the technology. All four computer tiers use the
 	# player-authored laptop models; no desktop, workstation or tower prop is
 	# shown or sold in the playtest showroom.
@@ -1565,13 +1853,13 @@ func _stock_ntronix(interior: Node3D) -> void:
 		var at: Vector3 = row[0]
 		var podiums: bool = row[1]
 		var items: Array = row[2]
-		var table := _fixture(interior, "display_table", at, 2.28, 0.0, podiums)
+		var table := _fixture(props, "display_table", at, 2.28, 0.0, podiums)
 		var height := _bounds(table).end.y - (0.045 if podiums else 0.0)
 		for index in items.size():
 			var item: Array = items[index]
 			var x := (index - 1) * 0.70 if podiums else (index - (items.size() - 1) * 0.5) * 0.55
 			var location := at + Vector3(x, height, 0.30 if podiums else 0.12)
-			var sample := _model(interior, item[1], location, item[2])
+			var sample := _model(props, item[1], location, item[2])
 			if String(item[1]).begins_with("laptop"):
 				var animated := LaptopRgb.prepare(sample, item[0])
 				LaptopRgb.attach_driver(sample, animated, index * 0.18)
@@ -1586,12 +1874,14 @@ func _stock_ntronix(interior: Node3D) -> void:
 				label.pixel_size = 0.0025
 				label.outline_size = 8
 				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-				interior.add_child(label)
+				props.add_child(label)
 				label.position = location + Vector3(0, _bounds(sample).end.y + 0.075, 0.12)
-	var waste_table := _fixture(interior, "display_table", Vector3(-0.85, 0, -2.85), 2.28, 0.0, false)
-	var waste_sample := make_furniture(interior, &"wastestation",
+	var waste_table := _fixture(props, "display_table", Vector3(-0.85, 0, -2.85), 2.28, 0.0, false)
+	var waste_sample := make_furniture(props, &"wastestation",
 		Vector3(-0.85, _bounds(waste_table).end.y, -2.73))
 	_display_product(waste_sample, &"ntronix", &"wastestation")
+	# Keep checkout and clerk as direct children of Interior (expected by showroom
+	# layout tests); interior culling toggles them alongside InteriorProps.
 	_checkout(interior, Vector3(NT_STAIR_X0 - 1.16, 0, -1.55), &"shop_ntronix")
 	var upstairs := Label3D.new()
 	upstairs.text = "MUEBLES Y DECORACIÓN · PISO 2"
@@ -1600,13 +1890,16 @@ func _stock_ntronix(interior: Node3D) -> void:
 	upstairs.outline_size = 8
 	upstairs.modulate = Color("f2f5f7")
 	upstairs.position = Vector3(3.55, 2.15, 1.22)
-	interior.add_child(upstairs)
+	props.add_child(upstairs)
 
 
 ## Second storey of Ntronix: a 14 x 10 m showroom over the authored shop, with a
 ## two-flight stair that replaces the removable roof. Every sellable household
 ## model has one physical sample here so the player can inspect the real size.
-func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
+func _ntronix_upper(interior: Node3D, props: Node3D, building: Node3D) -> void:
+	var upper_shell := Node3D.new()
+	upper_shell.name = "UpperShell"
+	interior.add_child(upper_shell)
 	var floor_material := _first_material(building, "Piso", Color("3d4248"), false)
 	var wall_material := _first_material(building, "Muros laterales", Color("26323a"), false)
 	var glass_material: Material = building.get_meta(&"showroom_glass", null)
@@ -1623,38 +1916,39 @@ func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
 	var brand := _flat_material(Color("e07b35"))
 	var deck_y := NT_UPPER_Y - 0.08
 	var landing_y := NT_STAIR_RISE * NT_STAIR_STEPS
+	# Exterior shell stays visible under UpperShell when InteriorProps is culled.
 	# Three slabs leave the open 3.4 m stair mouth (x 2.5..5.9, z -3.8..0.8)
 	# free; the old right-hand strip that read as an empty corridor is gone.
-	_nt_box(interior, Vector3(9.5, 0.16, 10.0), Vector3(-2.25, deck_y, 0.0), floor_material)
-	_nt_box(interior, Vector3(3.4, 0.16, 4.2), Vector3(4.20, deck_y, 2.9), floor_material)
-	_nt_box(interior, Vector3(3.4, 0.16, 1.2), Vector3(4.20, deck_y, -4.4), floor_material)
+	_nt_box(upper_shell, Vector3(9.5, 0.16, 10.0), Vector3(-2.25, deck_y, 0.0), floor_material)
+	_nt_box(upper_shell, Vector3(3.4, 0.16, 4.2), Vector3(4.20, deck_y, 2.9), floor_material)
+	_nt_box(upper_shell, Vector3(3.4, 0.16, 1.2), Vector3(4.20, deck_y, -4.4), floor_material)
 	# Perimeter walls and roof, all pulled in to the new east wall at x=5.9.
-	_nt_box(interior, Vector3(13.0, NT_UPPER_WALL, 0.14), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL * 0.5, -5.06), wall_material)
-	_nt_box(interior, Vector3(0.14, NT_UPPER_WALL, 10.2), Vector3(-7.06, NT_UPPER_Y + NT_UPPER_WALL * 0.5, 0.0), wall_material)
-	_nt_box(interior, Vector3(0.14, NT_UPPER_WALL, 10.2), Vector3(5.90, NT_UPPER_Y + NT_UPPER_WALL * 0.5, 0.0), wall_material)
-	_nt_box(interior, Vector3(12.9, NT_UPPER_WALL - 0.2, 0.08), Vector3(-0.55, NT_UPPER_Y + (NT_UPPER_WALL - 0.2) * 0.5, 5.02), glass_material)
+	_nt_box(upper_shell, Vector3(13.0, NT_UPPER_WALL, 0.14), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL * 0.5, -5.06), wall_material)
+	_nt_box(upper_shell, Vector3(0.14, NT_UPPER_WALL, 10.2), Vector3(-7.06, NT_UPPER_Y + NT_UPPER_WALL * 0.5, 0.0), wall_material)
+	_nt_box(upper_shell, Vector3(0.14, NT_UPPER_WALL, 10.2), Vector3(5.90, NT_UPPER_Y + NT_UPPER_WALL * 0.5, 0.0), wall_material)
+	_nt_box(upper_shell, Vector3(12.9, NT_UPPER_WALL - 0.2, 0.08), Vector3(-0.55, NT_UPPER_Y + (NT_UPPER_WALL - 0.2) * 0.5, 5.02), glass_material)
 	for x in range(-6, 6, 2):
-		_nt_box(interior, Vector3(0.09, NT_UPPER_WALL, 0.15), Vector3(float(x), NT_UPPER_Y + NT_UPPER_WALL * 0.5, 5.08), dark, false)
+		_nt_box(upper_shell, Vector3(0.09, NT_UPPER_WALL, 0.15), Vector3(float(x), NT_UPPER_Y + NT_UPPER_WALL * 0.5, 5.08), dark, false)
 	# The kick and brand strips reach 2 cm past the glass's inner face: flush
 	# with it, the double-sided glass z-fought with both strips.
-	_nt_box(interior, Vector3(12.9, 0.26, 0.20), Vector3(-0.55, NT_UPPER_Y + 0.13, 5.06), dark, false)
-	_nt_box(interior, Vector3(12.9, 0.46, 0.18), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL - 0.10, 5.05), brand, false)
-	_nt_box(interior, Vector3(13.0, 0.14, 10.2), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL + 0.07, 0.0), dark)
+	_nt_box(upper_shell, Vector3(12.9, 0.26, 0.20), Vector3(-0.55, NT_UPPER_Y + 0.13, 5.06), dark, false)
+	_nt_box(upper_shell, Vector3(12.9, 0.46, 0.18), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL - 0.10, 5.05), brand, false)
+	_nt_box(upper_shell, Vector3(13.0, 0.14, 10.2), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL + 0.07, 0.0), dark)
 	# The staircase is open against the east wall: no stairwell walls, no
 	# central divider. The deck opening only gets low glass guards, and the
 	# two flights get sloped guards so neither can be stepped off sideways.
-	_nt_railing(interior, Vector3(0.08, 1.10, 4.6), Vector3(NT_STAIR_X0, NT_UPPER_Y + 0.55, -1.5), glass_material, steel)
-	_nt_railing(interior, Vector3(0.08, 1.10, 4.6), Vector3(NT_STAIR_X1, NT_UPPER_Y + 0.55, -1.5), glass_material, steel)
-	_nt_railing(interior, Vector3(3.4, 1.10, 0.08), Vector3(4.20, NT_UPPER_Y + 0.55, -3.8), glass_material, steel)
+	_nt_railing(props, Vector3(0.08, 1.10, 4.6), Vector3(NT_STAIR_X0, NT_UPPER_Y + 0.55, -1.5), glass_material, steel)
+	_nt_railing(props, Vector3(0.08, 1.10, 4.6), Vector3(NT_STAIR_X1, NT_UPPER_Y + 0.55, -1.5), glass_material, steel)
+	_nt_railing(props, Vector3(3.4, 1.10, 0.08), Vector3(4.20, NT_UPPER_Y + 0.55, -3.8), glass_material, steel)
 	# The front edge only guards the drop above the lower flight; the upper
 	# flight lands there, so its 2.5..4.1 top must stay open to the deck.
-	_nt_railing(interior, Vector3(1.8, 1.10, 0.08), Vector3(5.00, NT_UPPER_Y + 0.55, 0.8), glass_material, steel)
-	_nt_stairs(interior, floor_material)
-	_stair_side_guard(interior, NT_STAIR_X0, -2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y, glass_material, steel)
-	_stair_side_guard(interior, 4.10, -2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y, glass_material, steel)
-	_stair_side_guard(interior, 4.30, -2.60, NT_STAIR_Z1, landing_y, 0.0, glass_material, steel)
-	_nt_railing(interior, Vector3(0.08, 1.10, 1.2), Vector3(NT_STAIR_X0, landing_y + 0.55, -3.2), glass_material, steel)
-	_nt_railing(interior, Vector3(3.4, 1.10, 0.08), Vector3(4.20, landing_y + 0.55, -3.8), glass_material, steel)
+	_nt_railing(props, Vector3(1.8, 1.10, 0.08), Vector3(5.00, NT_UPPER_Y + 0.55, 0.8), glass_material, steel)
+	_nt_stairs(props, floor_material)
+	_stair_side_guard(props, NT_STAIR_X0, -2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y, glass_material, steel)
+	_stair_side_guard(props, 4.10, -2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y, glass_material, steel)
+	_stair_side_guard(props, 4.30, -2.60, NT_STAIR_Z1, landing_y, 0.0, glass_material, steel)
+	_nt_railing(props, Vector3(0.08, 1.10, 1.2), Vector3(NT_STAIR_X0, landing_y + 0.55, -3.2), glass_material, steel)
+	_nt_railing(props, Vector3(3.4, 1.10, 0.08), Vector3(4.20, landing_y + 0.55, -3.8), glass_material, steel)
 	# Lights: four ceiling lamps plus visible strip panels keep the showroom
 	# brighter than the street and read as a shop rather than an empty box.
 	var panel_material := StandardMaterial3D.new()
@@ -1668,8 +1962,8 @@ func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
 		light.position = at
 		light.omni_range = 9.5
 		light.light_energy = 1.05
-		interior.add_child(light)
-		_nt_box(interior, Vector3(2.6, 0.06, 0.5), Vector3(at.x, NT_UPPER_Y + NT_UPPER_WALL - 0.34, at.z),
+		props.add_child(light)
+		_nt_box(props, Vector3(2.6, 0.06, 0.5), Vector3(at.x, NT_UPPER_Y + NT_UPPER_WALL - 0.34, at.z),
 			panel_material, false, "UpperCeilingLight")
 	var sign := Label3D.new()
 	sign.text = "NTRONIX"
@@ -1678,7 +1972,7 @@ func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
 	sign.outline_size = 10
 	sign.modulate = Color("f7fbfc")
 	sign.position = Vector3(-0.55, NT_UPPER_Y + 2.82, 5.15)
-	interior.add_child(sign)
+	upper_shell.add_child(sign)
 	var subtitle := Label3D.new()
 	subtitle.text = "MUEBLES Y DECORACIÓN · PISO 2"
 	subtitle.font_size = 26
@@ -1686,9 +1980,9 @@ func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
 	subtitle.outline_size = 8
 	subtitle.modulate = Color("f7fbfc")
 	subtitle.position = Vector3(-0.55, NT_UPPER_Y + 2.47, 5.15)
-	interior.add_child(subtitle)
-	_nt_labels(interior)
-	_nt_showroom(interior)
+	upper_shell.add_child(subtitle)
+	_nt_labels(props)
+	_nt_showroom(props)
 
 
 func _nt_stairs(parent: Node3D, tread_material: Material) -> void:
@@ -2304,7 +2598,8 @@ func bounds_excluding(node: Node3D, prefixes: Array[String]) -> AABB:
 
 
 func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := false) -> Node3D:
-	var model := make_furniture(_furnished_items, product, Vector3.ZERO)
+	var holder := _furnished_holder_for(pose.origin)
+	var model := make_furniture(holder, product, Vector3.ZERO)
 	model.global_transform = pose
 	if product in SCREEN_PRODUCTS:
 		set_screen_mounted(model, wall_mounted)
@@ -2331,7 +2626,26 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 			wardrobe.set_meta(&"wardrobe_model", model)
 		elif product in [&"computer_basic_laptop", &"computer_desktop", &"computer_workstation", &"computer_high_end_tower"]:
 			_target(model, _bounds(model), &"computer", "Usar computador", Vector3(0.22, 0.20, 0.22))
+			StaticMeshBatcher.opt_out_named(model, COMPUTER_LOOKED_UP_MESHES)
+	_batch_placed_furniture.call_deferred(model)
 	return model
+
+
+## Runs deferred, so the furniture may already be stored or replaced and freed. The
+## argument stays a Variant: a typed Node3D parameter rejects a freed object before
+## the validity check below can run.
+func _batch_placed_furniture(model: Variant) -> void:
+	if not is_instance_valid(model):
+		return
+	var furniture := model as Node3D
+	if furniture == null or not furniture.is_inside_tree() or furniture.is_queued_for_deletion():
+		return
+	StaticMeshBatcher.batch(furniture, {
+		"cell_size": FURNITURE_BATCH_CELL_SIZE,
+		"shadow_cell_size": StaticMeshBatcher.DEFAULT_SHADOW_CELL_SIZE,
+		"ignore_hidden_ancestors": true,
+		"excluded_names": [&"LeftHinge", &"RightHinge"],
+	})
 
 
 func _add_seats(model: Node3D, product: StringName, showroom := false) -> void:
@@ -2602,9 +2916,12 @@ func _sample_box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> Me
 
 func _materialize(mesh: MeshInstance3D, geometry: Mesh, color: Color) -> void:
 	mesh.mesh = geometry
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.71
+	var material: StandardMaterial3D = _materialize_materials.get(color)
+	if material == null:
+		material = StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = 0.71
+		_materialize_materials[color] = material
 	mesh.material_override = material
 
 

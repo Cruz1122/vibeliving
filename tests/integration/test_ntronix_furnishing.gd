@@ -199,9 +199,10 @@ func _run() -> void:
 	_check(not flow._inventory.is_placed_on_wall(tv["unit"]), "a stored TV forgets its wall flag")
 	# The showroom wall is rejected; the same preview can mount on the house wall.
 	var interior := flow._world.get_node(^"Ntronix/ntronix/Interior") as Node3D
-	var basic_phone := interior.get_node_or_null(^"phone_tier1") as Node3D
-	var second_phone := interior.get_node_or_null(^"phone_tier2") as Node3D
-	_check(basic_phone != null and second_phone != null and basic_phone.position.x < second_phone.position.x,
+	var basic_phone := interior.find_child("phone_tier1", true, false) as Node3D
+	var second_phone := interior.find_child("phone_tier2", true, false) as Node3D
+	_check(basic_phone != null and second_phone != null
+		and interior.to_local(basic_phone.global_position).x < interior.to_local(second_phone.global_position).x,
 		"the starter phone is on the left of the Ntronix phone display")
 	flow._player.set_physics_process(false)
 	flow._player.global_position = interior.to_global(Vector3(0.0, 4.20, -2.5))

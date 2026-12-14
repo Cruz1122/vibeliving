@@ -8,6 +8,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://game/world/buildings/tests/test_building_room.gd
 
 const RoomScript: GDScript = preload("res://game/world/buildings/building_room.gd")
+const CollisionLayers: GDScript = preload("res://game/core/physics/collision_layers.gd")
 const ROOM_ID := &"startup_f0_front"
 const INSIDE := Vector3.ZERO
 const OUTSIDE := Vector3(0.0, 0.0, 10.0)
@@ -70,6 +71,7 @@ func _build_room() -> Area3D:
 
 func _body(at: Vector3, is_player: bool) -> CharacterBody3D:
 	var body := CharacterBody3D.new()
+	body.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
 	if is_player:
 		body.add_to_group(WorldInteractable.PLAYER_GROUP)
 	var shape := CollisionShape3D.new()

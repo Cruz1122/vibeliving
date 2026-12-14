@@ -27,6 +27,8 @@ signal fov_change_requested(degrees: float)
 ## Forwarded from the embedded options screen.
 signal subtitles_change_requested(enabled: bool)
 ## Forwarded from the embedded options screen.
+signal bar_values_change_requested(enabled: bool)
+## Forwarded from the embedded options screen.
 signal ui_scale_change_requested(scale: float)
 ## Forwarded from the embedded options screen.
 signal reduce_motion_change_requested(enabled: bool)
@@ -100,6 +102,7 @@ func _ready() -> void:
 	_options.mouse_sensitivity_change_requested.connect(mouse_sensitivity_change_requested.emit)
 	_options.fov_change_requested.connect(fov_change_requested.emit)
 	_options.subtitles_change_requested.connect(subtitles_change_requested.emit)
+	_options.bar_values_change_requested.connect(bar_values_change_requested.emit)
 	_options.ui_scale_change_requested.connect(ui_scale_change_requested.emit)
 	_options.reduce_motion_change_requested.connect(reduce_motion_change_requested.emit)
 	_options.invert_y_change_requested.connect(invert_y_change_requested.emit)
@@ -242,6 +245,11 @@ func set_fov(degrees: float) -> void:
 ## Forwarded to the options screen (no intent emitted).
 func set_subtitles(enabled: bool) -> void:
 	_options.set_subtitles(enabled)
+
+
+## Forwarded to the options screen (no intent emitted).
+func set_bar_values(enabled: bool) -> void:
+	_options.set_bar_values(enabled)
 
 
 ## Forwarded to the options screen (no intent emitted).

@@ -39,7 +39,7 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 ## WasteStation (#188)
 
 - `waste_station_screen.tscn`: la actividad de ocio de la consola colocada, a pantalla completa y en 3D low poly. Primero la consola en su soporte (modelo de R3 inyectado con `set_model_library`, o una consola de primitivas), luego cinco cartuchos: **Taco Express** (runner 3D de 3 carriles), **Pulso Verde** (arena isométrica 3D), **Órbita Neón** (plataformas 3D con evolución de orbe a hada, doble salto, dash y muros con hueco), **Paso de Niebla** (aventura con sombras) e **Infernal Resources** (FPS Doom-like). Esc o Salir vuelven al menú de la cabina.
-- «Jugar» emite `session_start_requested` y espera `set_session_active(true)`; «Salir» o Esc emiten `session_end_requested` (si hay sesión) y `close_requested`, y R1 devuelve el control. Las reglas de dopamina y tiempo son de R2 (#160).
+- «Jugar» emite `session_start_requested` y espera `set_session_active(true)`; «Salir» o Esc emiten `session_end_requested` (si hay sesión) y `close_requested`, y R1 devuelve el control. Las reglas de la sesión (reloj ×4, pulsos de dopamina con resistencia, parada a las 04:00, al dormir y al salir de la vista) las aplica `SessionFlow` en `_on_waste_session_start_requested` / `_on_waste_session_end_requested` (T-510).
 - **Playground:** `waste_station_playground.tscn`, con el stub `scripts/waste_station_stub.gd` y el modelo de `_models/products/waste_station.glb`.
 - La tarjeta pide la carpeta `game/presentation/wastestation/`; está en `hud/` porque este encargo solo podía tocar `phone/` y `hud/`. R1 puede moverla sin cambiar la API.
 

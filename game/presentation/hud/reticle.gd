@@ -25,6 +25,10 @@ const TRANSITION_SPEED: float = 90.0
 
 const NEUTRAL_COLOR := Color(1.0, 1.0, 1.0, 0.72)
 const FOCUSED_COLOR := Color(0.72, 0.93, 1.0, 0.98)
+## Dark edge drawn under the dot and the rings so the pale reticle still reads on a bright
+## wall or sky (A12-011). [constant OUTLINE_PX] extra pixels on each side.
+const OUTLINE_COLOR := Color(0.04, 0.03, 0.08, 0.6)
+const OUTLINE_PX: float = 1.5
 
 @export var show_focus_label := true
 
@@ -122,13 +126,26 @@ func _apply_state(state: State, prompt_text: String) -> void:
 
 func _draw() -> void:
 	var center: Vector2 = size * 0.5
+	for stroke: Dictionary in get_strokes():
+		if stroke["width"] <= 0.0:
+			draw_circle(center, stroke["radius"], stroke["color"])
+		else:
+			draw_arc(center, stroke["radius"], 0.0, TAU, RING_SEGMENTS, stroke["color"], stroke["width"], true)
+
+
+## What _draw paints, in order: {radius, width, color} (width 0 = a filled dot). The dark
+## outline of the dot and of the ring come first, so each light stroke sits on its own.
+func get_strokes() -> Array[Dictionary]:
 	var focused := _state == State.FOCUSED
 	var color: Color = FOCUSED_COLOR if focused else NEUTRAL_COLOR
-	if focused:
-		draw_circle(center, DOT_RADIUS, color)
-		draw_arc(center, _ring_radius, 0.0, TAU, RING_SEGMENTS, color, RING_WIDTH, true)
-		return
-	var faint := color
-	faint.a = color.a * 0.45
-	draw_circle(center, DOT_RADIUS, color)
-	draw_arc(center, _ring_radius, 0.0, TAU, RING_SEGMENTS, faint, NEUTRAL_RING_WIDTH, true)
+	var ring_color := color
+	var ring_width: float = RING_WIDTH
+	if not focused:
+		ring_color.a = color.a * 0.45
+		ring_width = NEUTRAL_RING_WIDTH
+	return [
+		{"radius": DOT_RADIUS + OUTLINE_PX, "width": 0.0, "color": OUTLINE_COLOR},
+		{"radius": _ring_radius, "width": ring_width + 2.0 * OUTLINE_PX, "color": OUTLINE_COLOR},
+		{"radius": DOT_RADIUS, "width": 0.0, "color": color},
+		{"radius": _ring_radius, "width": ring_width, "color": ring_color},
+	]

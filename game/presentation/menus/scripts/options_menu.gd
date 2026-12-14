@@ -36,6 +36,9 @@ signal fov_change_requested(degrees: float)
 signal ui_scale_change_requested(scale: float)
 ## The player turned the subtitles on or off.
 signal subtitles_change_requested(enabled: bool)
+## The player turned «Mostrar valores de barras»: the HUD bars show their name and
+## percentage all the time instead of only after a change (UX-D7).
+signal bar_values_change_requested(enabled: bool)
 ## The player turned the «Reducir efectos visuales» toggle. [param enabled] is the
 ## reduce_motion state: true while the toggle reads «Sí» (effects reduced). The signal
 ## name is kept for compatibility.
@@ -150,6 +153,8 @@ const SHADOW_QUALITY_LABELS: Array[String] = ["Baja", "Media", "Alta"]
 @export var default_msaa: int = 1
 ## Shadow quality until R1 calls set_shadow_quality.
 @export var default_shadow_quality: int = 1
+## Bar names and percentages always shown until R1 calls set_bar_values.
+@export var default_bar_values: bool = false
 ## Reduce visual effects (reduce_motion) until R1 calls set_reduce_motion.
 @export var default_reduce_motion: bool = false
 ## Draws the frosted backdrop and plays the entrance transition. The pause menu
@@ -197,6 +202,7 @@ var _remap_bindings: Dictionary = {}
 @onready var _settings_grid: Container = %SettingsGrid
 @onready var _window_size_hint: Label = %WindowSizeHint
 @onready var _subtitles: Button = %Subtitles
+@onready var _bar_values: Button = %BarValues
 @onready var _animations: Button = %ReduceMotion
 @onready var _invert_y: Button = %InvertY
 @onready var _fullscreen: Button = %Fullscreen
@@ -246,6 +252,11 @@ func _ready() -> void:
 	_subtitles.toggled.connect(func(on: bool) -> void:
 		_refresh_subtitles_text()
 		subtitles_change_requested.emit(on))
+	_bar_values.set_pressed_no_signal(default_bar_values)
+	_refresh_bar_values_text()
+	_bar_values.toggled.connect(func(on: bool) -> void:
+		_refresh_bar_values_text()
+		bar_values_change_requested.emit(on))
 	_animations.toggled.connect(func(on: bool) -> void:
 		_refresh_animations_text()
 		reduce_motion_change_requested.emit(not on))
@@ -497,6 +508,16 @@ func set_subtitles(enabled: bool) -> void:
 	_refresh_subtitles_text()
 
 
+## Shows the state of «Mostrar valores de barras» without emitting an intent.
+func set_bar_values(enabled: bool) -> void:
+	_bar_values.set_pressed_no_signal(enabled)
+	_refresh_bar_values_text()
+
+
+func is_bar_values() -> bool:
+	return _bar_values.button_pressed
+
+
 func is_subtitles() -> bool:
 	return _subtitles.button_pressed
 
@@ -687,6 +708,11 @@ func _on_visibility_changed() -> void:
 func _refresh_subtitles_text() -> void:
 	_subtitles.text = "Subtítulos: %s" % ("Sí" if _subtitles.button_pressed else "No")
 	_sync_row_title(_subtitles)
+
+
+func _refresh_bar_values_text() -> void:
+	_bar_values.text = "Mostrar valores de barras: %s" % ("Sí" if _bar_values.button_pressed else "No")
+	_sync_row_title(_bar_values)
 
 
 func _refresh_animations_text() -> void:
