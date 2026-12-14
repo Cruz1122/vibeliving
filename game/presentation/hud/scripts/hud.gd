@@ -54,6 +54,8 @@ const NO_SLOT: StringName = &""
 const RUMINATION_FULL: float = 1.0
 ## Dopamine "full" for its one-shot flash (#179), like the rumination threshold.
 const DOPAMINE_FULL: float = 1.0
+## Shortest time between two dopamine flashes (T-324: at most two per second).
+const DOPAMINE_FLASH_MIN_INTERVAL: float = 0.5
 ## Distance of the notice to the top edge, and to whatever it has to dodge, at scale 1.
 const NOTICE_TOP: float = 24.0
 const NOTICE_GAP: float = 16.0
@@ -111,6 +113,7 @@ var _stress_pulse_hz: float = 0.0
 var _sleep_extreme: float = 0.0
 var _dopamine_armed: bool = true
 var _dopamine_flash_left: float = 0.0
+var _dopamine_cooldown_left: float = 0.0
 var _dopamine_flash: float = 0.0
 var _dopamine_flashes: int = 0
 var _reticle: Control = null
@@ -904,15 +907,18 @@ func _refresh_level(bar_id: StringName) -> void:
 
 
 ## One brief flash each time dopamine reaches 100 %; it re-arms only after the value
-## drops below 100 %, like the rumination sparkles.
+## drops below 100 %, like the rumination sparkles. A reach within
+## DOPAMINE_FLASH_MIN_INTERVAL of the last flash (or while it still plays) is ignored, so
+## a value hovering at 99-100 % never flashes the screen more than twice a second (T-324).
 func _refresh_dopamine_full(value: float) -> void:
 	if value < DOPAMINE_FULL:
 		_dopamine_armed = true
 		return
-	if not _dopamine_armed:
+	if not _dopamine_armed or _dopamine_cooldown_left > 0.0:
 		return
 	_dopamine_armed = false
 	_dopamine_flashes += 1
+	_dopamine_cooldown_left = maxf(style.dopamine_full_flash_seconds, DOPAMINE_FLASH_MIN_INTERVAL)
 	if not style.reduce_motion:
 		_dopamine_flash_left = maxf(style.dopamine_full_flash_seconds, 0.01)
 
@@ -1058,6 +1064,7 @@ func _process_dopamine(delta: float) -> void:
 	if style.reduce_motion:
 		_dopamine_flash_left = 0.0
 	_dopamine_flash_left = maxf(_dopamine_flash_left - delta, 0.0)
+	_dopamine_cooldown_left = maxf(_dopamine_cooldown_left - delta, 0.0)
 	var flash_t: float = 1.0 - _dopamine_flash_left / maxf(style.dopamine_full_flash_seconds, 0.01)
 	_dopamine_flash = sin(PI * flash_t) if _dopamine_flash_left > 0.0 else 0.0
 	_dopamine_aura.visible = _dopamine_strength > 0.001

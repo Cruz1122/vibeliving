@@ -18,6 +18,7 @@ func _initialize() -> void:
 	await _test_sleep_extreme()
 	await _test_psychosis_opens_the_eyelids()
 	await _test_dopamine_full_flash()
+	await _test_dopamine_flash_rate_capped()
 	await _test_stress_zone_tick()
 	await _test_edge_pulse_is_capped()
 	await _test_reduce_motion_lowers_every_effect()
@@ -123,6 +124,33 @@ func _test_dopamine_full_flash() -> void:
 	hud.set_bar_value(&"dopamine", 0.8)
 	hud.set_bar_value(&"dopamine", 1.0)
 	_check(hud.get_dopamine_full_count() == 2, "the flash comes back after dropping and reaching 100% again")
+	hud.free()
+
+
+## T-324 (P-27 review): dopamine hovering at 99-100 % every frame flashes the whole
+## screen at most twice a second, and never restarts a flash that is still playing.
+func _test_dopamine_flash_rate_capped() -> void:
+	var hud: Control = _make_hud(0.0)
+	hud.style.dopamine_fade_speed = 100.0
+	hud.style.dopamine_full_flash_seconds = 0.4
+	root.add_child(hud)
+	await process_frame
+	var started: int = Time.get_ticks_msec()
+	var restarts: int = 0
+	var last_flash: float = 0.0
+	while Time.get_ticks_msec() - started < 1200:
+		hud.set_bar_value(&"dopamine", 1.0)
+		await process_frame
+		var flash: float = hud.get_dopamine_full_flash()
+		if last_flash > 0.5 and flash < last_flash * 0.5 and flash > 0.0:
+			restarts += 1
+		last_flash = flash
+		hud.set_bar_value(&"dopamine", 0.99)
+	var seconds: float = (Time.get_ticks_msec() - started) / 1000.0
+	var allowed: int = int(ceil(seconds / hud.DOPAMINE_FLASH_MIN_INTERVAL)) + 1
+	_check(hud.get_dopamine_full_count() <= allowed, "%d flashes in %.2f s, at most %d" % [hud.get_dopamine_full_count(), seconds, allowed])
+	_check(hud.get_dopamine_full_count() >= 2, "it still flashes again after the interval (%d)" % hud.get_dopamine_full_count())
+	_check(restarts == 0, "no flash restarts mid-play (%d)" % restarts)
 	hud.free()
 
 
