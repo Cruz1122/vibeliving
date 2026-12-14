@@ -163,6 +163,8 @@ var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
 var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
+## Offer indexes and outreach answers; outlives the board and joins the save (T-511).
+var _offer_ledger := OfferLedger.new()
 var _offer_supply := OfferSupply.new()
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
@@ -401,6 +403,7 @@ func _ready() -> void:
 		&"scope_changes": scope_changes,
 		&"consumables": consumables,
 		&"policies": policies,
+		&"offer_ledger": _offer_ledger,
 	}
 	for id: StringName in providers:
 		session.save_service.register_provider(id, providers[id])
@@ -4408,6 +4411,7 @@ func _sync_doors() -> void:
 func _configure_stage() -> void:
 	var stage := progression.get_stage()
 	_offers = OfferBoard.new(_content.clients_for_stage(stage), contracts.get_clients())
+	_offers.use_ledger(_offer_ledger)
 	_offers.set_stage(stage)
 	daily_meetings.set_stage(stage)
 	_phone.set_company_stage(stage)

@@ -540,8 +540,10 @@ func _sections_hint() -> String:
 	var sections: Array[StringName] = get_message_sections()
 	var parts: PackedStringArray = []
 	var stage: StringName = _stage if TeamStyle.STAGES.has(_stage) else &"freelancer"
-	if not compose_stages.has(stage):   # with no contacts yet Redactar just is not there
+	if not compose_stages.has(stage):
 		parts.append("Redactar no está en esta etapa: ya no ruegas, los clientes te escriben.")
+	elif _clients.is_empty():   # OQ-08: only contacts can be written to
+		parts.append("Redactar aparece cuando un cliente ya trabajó contigo y te tiene confianza.")
 	if not sections.has(&"requests"):
 		parts.append("Solicitudes de mensajes llega con Startup: por ahora te toca escribir a ti.")
 	return " ".join(parts)

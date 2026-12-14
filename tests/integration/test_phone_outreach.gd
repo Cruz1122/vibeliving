@@ -36,8 +36,11 @@ func _run() -> void:
 	phone.open_app(&"chateo")
 	await process_frame
 	_check(_texts(_app(phone)).has("Chats"), "the Mensajes tabs are on screen")
-	_check(not _texts(_app(phone)).any(func(text: String) -> bool: return text.contains("Redactar")),
-		"Mensajes neither shows a Redactar tab nor says 'Prueba en Redactar'")
+	_check(not _texts(_app(phone)).has("Redactar"), "Mensajes shows no Redactar tab")
+	_check(not _texts(_app(phone)).any(func(text: String) -> bool: return text.contains("Prueba en Redactar")),
+		"Mensajes does not point at the hidden Redactar tab")
+	_check(_texts(_app(phone)).any(func(text: String) -> bool: return text.contains("ya trabajó contigo")),
+		"the hint says Redactar needs a client who already worked with you")
 
 	phone.linkedout_profile_submitted.emit()
 	phone.contract_accept_requested.emit(INTRO_ID)
@@ -67,7 +70,43 @@ func _run() -> void:
 	_check(answers.size() >= 1, "the client answers in its thread: %s" % [answers])
 	var waiting: Array = phone.get_clients().filter(func(client: Dictionary) -> bool: return client["id"] == client_id and client["pending"])
 	_check(waiting.is_empty(), "the answer ends the wait")
+	await _a_board_contact_answers_with_an_offer(flow, phone)
 	_finish(app)
+
+
+## A contact on today's board, with an open offer slot and 100 esteem, answers the
+## outreach with an offer: the card and its pitch arrive in its Mensajes thread.
+func _a_board_contact_answers_with_an_offer(flow: Node, phone: Control) -> void:
+	flow.session.clock.sleep()
+	await process_frame
+	var day: int = flow.session.clock.get_day()
+	var board_client: Dictionary = flow._offers.get_clients()[0]
+	var contact: StringName = board_client["id"]
+	flow.contracts.get_clients().set_esteem(contact, 100.0)
+	var base: Dictionary = (board_client["catalog"][0] as Dictionary).duplicate(true)
+	base["id"] = StringName("%s:%s:%d:%d" % [contact, base["id"], day, 900])
+	base["client_id"] = contact
+	_check(flow.contracts.add_offer(base) and flow.contracts.accept(base["id"], day), "the contact gets one project")
+	flow.contracts.add_work(base["id"], flow.contracts.get_remaining_work(base["id"]))
+	_check(flow.contracts.deliver(base["id"], flow.economy), "the contact's project is delivered")
+	for offer_id: StringName in flow.contracts.get_ids_with_status(&"offer"):
+		flow.contracts.decline_offer(offer_id)
+	await process_frame
+	_check(phone.get_clients().any(func(client: Dictionary) -> bool: return client["id"] == contact), "the board client is now a contact")
+	phone.open_messages(&"compose")
+	await process_frame
+	var send: Button = _app(phone).get_compose_button(contact)
+	_check(send != null and not send.disabled, "Redactar lists the board contact")
+	if send == null:
+		return
+	send.pressed.emit()
+	await process_frame
+	var name: String = board_client["display_name"]
+	var offers: Array = phone.get_contract_offers().filter(func(offer: Dictionary) -> bool: return offer["client"] == name)
+	_check(offers.size() == 1, "the contact answers with an offer card: %s" % [phone.get_contract_offers()])
+	_check(flow.contracts.get_ids_with_status(&"offer").size() == 1, "the offer is a real contract offer")
+	_check(phone.get_chat_messages().any(func(message: Dictionary) -> bool:
+		return message["sender"] == name and String(message["id"]).begins_with("offer_pitch:")), "its pitch is in the contact's thread")
 
 
 func _finish(app: Node) -> void:

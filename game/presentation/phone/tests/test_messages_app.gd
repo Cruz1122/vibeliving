@@ -60,6 +60,9 @@ func _test_sections_by_stage() -> void:
 	phone.open_app(&"chateo")
 	var app: Control = _app(phone)
 	_check(phone.get_message_sections() == [&"chats"] and _tab(app, &"compose") == null, "with no client to write to there is no Redactar (OQ-08)")
+	var no_contacts: Label = app.find_child("SectionHint", true, false)
+	_check(no_contacts != null and no_contacts.text.contains("Redactar aparece cuando") and not no_contacts.text.contains("no está en esta etapa"),
+		"Freelancer without contacts says when Redactar appears, not that the stage lacks it")
 	phone.show_client(&"k1", "Tía Marta", 60, true)
 	_check(phone.get_message_sections() == [&"compose", &"chats"], "Freelancer: Redactar and Chats")
 	_check(_tab(app, &"compose") != null and _tab(app, &"requests") == null and app.get_section() == &"chats", "Freelancer shows the Redactar tab, no Solicitudes tab, and opens on Chats")

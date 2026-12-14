@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_test_contact_threshold()
 	_test_delivered_count_per_client()
 	_test_outreach_answer_rolls_from_esteem()
+	_test_ledger_survives_a_reload()
 
 	if _failures == 0:
 		print("PASS test_offer_board")
@@ -284,6 +285,29 @@ func _test_outreach_answer_rolls_from_esteem() -> void:
 	_check(board.answer_outreach(&"stranger", 3, 1).is_empty(), "a client off the board declines")
 	var contracts: ContractsState = ContractsStateScript.new()
 	_check(contracts.add_offer(offer), "the outreach offer registers as a normal offer")
+
+
+## A reload on the same day keeps the outreach cooldown and the offer indexes, so a new
+## board neither answers twice nor reuses a saved offer id. A save without the
+## section (v1.0.0) starts empty.
+func _test_ledger_survives_a_reload() -> void:
+	var ledger := OfferLedger.new()
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 100.0)])
+	board.use_ledger(ledger)
+	var first: Dictionary = board.answer_outreach(CLIENT_A, 5, 1)
+	var rolled: Array = _roll(board.roll_day(5, 0, 1))
+	var restored := OfferLedger.new()
+	_check(restored.from_save(ledger.to_save()), "the ledger round-trips")
+	var reloaded: OfferBoard = _new_board([_client(CLIENT_A, 100.0)])
+	reloaded.use_ledger(restored)
+	_check(reloaded.answer_outreach(CLIENT_A, 5, 1).is_empty(), "after a reload the client does not answer twice the same day")
+	var again: Array = _roll(reloaded.roll_day(5, 0, 1))
+	var seen: Dictionary = {first["id"]: true}
+	for id: StringName in rolled:
+		seen[id] = true
+	_check(not again.any(func(id: StringName) -> bool: return seen.has(id)), "offer ids after a reload never repeat saved ones: %s vs %s" % [again, seen.keys()])
+	_check(OfferLedger.new().from_save({}), "a save without ledger data loads empty (v1.0.0)")
+	_check(not OfferLedger.new().from_save({"next_index": {"5": 2}}), "malformed ledger data is rejected")
 
 
 class _Wallet:

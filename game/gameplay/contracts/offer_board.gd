@@ -48,9 +48,8 @@ var _is_configured: bool = false
 var _stage: StringName = STAGE_FREELANCER
 var _client_of_day: Dictionary = {}
 var _expected_client_count: int = 0
-var _next_index_by_day: Dictionary[int, int] = {}
-## Client id -> last day it answered an outreach (one answer per client and day).
-var _outreach_days: Dictionary[StringName, int] = {}
+## Offer indexes per day and outreach answers; the session shares a saved one.
+var _ledger: OfferLedger = OfferLedger.new()
 
 
 ## [param clients] is the client catalog: each entry needs `id`, `display_name`,
@@ -66,6 +65,13 @@ func _init(clients: Array, relations: ClientRelations, config: Dictionary = {}) 
 
 func is_configured() -> bool:
 	return _is_configured
+
+
+## Shares [param ledger] (offer indexes and outreach answers) so they survive a new
+## board (stage change) and a reload of the same day.
+func use_ledger(ledger: OfferLedger) -> void:
+	if ledger != null:
+		_ledger = ledger
 
 
 ## Moves the board to one of the three documented stages.
@@ -106,8 +112,7 @@ func roll_day(day: int, active_projects: int = 0, seed: int = 0) -> Array[Dictio
 	var offers: Array[Dictionary] = []
 	var limit: int = get_offers_per_day(_stage)
 	if not candidates.is_empty():
-		var start_index: int = int(_next_index_by_day.get(day, 0))
-		_next_index_by_day[day] = start_index + limit
+		var start_index: int = _ledger.take_indexes(day, limit)
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		rng.seed = int(seed) * 1000003 + day + start_index * 7919
 		for index: int in range(limit):
@@ -125,7 +130,7 @@ func roll_day(day: int, active_projects: int = 0, seed: int = 0) -> Array[Dictio
 ## empty dictionary for a decline. A client off this board, one that cannot offer, or
 ## one that already answered today declines. [param seed] makes the roll reproducible.
 func answer_outreach(client_id: StringName, day: int, seed: int = 0) -> Dictionary:
-	if not _is_configured or day < 1 or _outreach_days.get(client_id, 0) == day:
+	if not _is_configured or day < 1 or _ledger.answered_outreach_on(client_id, day):
 		return {}
 	var client: Dictionary = {}
 	for entry: Dictionary in _clients:
@@ -133,9 +138,8 @@ func answer_outreach(client_id: StringName, day: int, seed: int = 0) -> Dictiona
 			client = entry
 	if client.is_empty() or not _relations.can_offer(client_id):
 		return {}
-	_outreach_days[client_id] = day
-	var index: int = int(_next_index_by_day.get(day, 0))
-	_next_index_by_day[day] = index + 1
+	_ledger.record_outreach(client_id, day)
+	var index: int = _ledger.take_indexes(day, 1)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = int(seed) * 1000003 + day + index * 7919 + hash(client_id)
 	if rng.randf() * 100.0 >= _relations.get_esteem(client_id):
