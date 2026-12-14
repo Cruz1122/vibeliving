@@ -26,11 +26,19 @@ func _run() -> void:
 	var flow := app.get_node("SessionFlow")
 	var ui := app.presentation_mount
 	var title: Control = ui.get_node("TitleMenu")
+	# Make the loading screen's fade and climb near-instant so waiting for it fits the 20 s test budget.
+	title.exit_duration = 0.0
+	flow._loading.climb_seconds = 0.05
+	flow._loading.hold_seconds = 0.0
+	flow._loading.fade_out_seconds = 0.01
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
 	await process_frame
 	var creator := ui.get_node("CharacterCreator") as Control
 	var hidden := _check_home(creator, flow, "new character")
+	# The loading screen (a STOP overlay above the creator) stays up while it climbs; a press
+	# is swallowed by design until it has left.
+	await _wait_until_loaded(flow)
 	await _check_drag(creator, "new character")
 	creator.confirm()
 	var intro: Control = ui.get_node_or_null("IntroCinematic")
@@ -113,6 +121,8 @@ func _check_drag(creator: Control, label: String) -> void:
 	press.position = at
 	press.global_position = at
 	root.push_input(press)
+	_check(root.gui_get_hovered_control() == creator, "%s: the press lands on the creator, not on an overlay (%s)"
+		% [label, root.gui_get_hovered_control().get_path() if root.gui_get_hovered_control() != null else "none"])
 	var motion := InputEventMouseMotion.new()
 	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 	motion.position = at + Vector2(150, 0)
@@ -125,6 +135,14 @@ func _check_drag(creator: Control, label: String) -> void:
 	await process_frame
 	_check(absf(angle_difference(yaw, pivot.rotation.y)) > deg_to_rad(30.0), "%s: dragging turns the character" % label)
 	root.size = headless_size
+
+
+func _wait_until_loaded(flow: Node) -> void:
+	var loading: CanvasLayer = flow._loading
+	var deadline := Time.get_ticks_msec() + 8000
+	while loading.is_loading() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(not loading.is_loading(), "the loading screen leaves before the drag")
 
 
 func _check(condition: bool, message: String) -> void:

@@ -81,6 +81,9 @@ var _wardrobe_values: Dictionary = {}  # slot -> Label
 var _wardrobe_arrows: Array[Button] = []  # prev, next per row, in row order
 var _locked_outfits: Dictionary = {}  # slot -> PackedInt32Array of option ids not offered
 var _dragging := false
+## Process frame of the last confirmation: Enter and a click on the start button
+## can land in the same frame and must start the game once.
+var _confirmed_frame := -1
 ## Global pose of the character's spot: identity in the creator's own studio,
 ## the live room's stand after use_live_room(). Camera framing is relative to it.
 var _stage := Transform3D.IDENTITY
@@ -618,8 +621,14 @@ func get_hair_name() -> String:
 	return String((RigOutfit.HAIR_NAMES.get(String(_look["sex"]), {}) as Dictionary).get(int(_look["hair"]), "Peinado %d" % int(_look["hair"])))
 
 
-## Emits look_confirmed with the chosen look (works from any phase).
+## Emits look_confirmed with the chosen look (works from any phase). A second call
+## in the same frame is ignored; a later frame confirms again, so a re-opened
+## creator needs no reset.
 func confirm() -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _confirmed_frame:
+		return
+	_confirmed_frame = frame
 	look_confirmed.emit(get_look())
 
 
