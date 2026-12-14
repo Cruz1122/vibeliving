@@ -124,6 +124,10 @@ func start(camera: Camera3D) -> void:
 	_follow(1.0)
 
 
+func restart() -> void:
+	start(_camera)
+
+
 func stop() -> void:
 	_sound.stop()
 	if is_instance_valid(_camera):

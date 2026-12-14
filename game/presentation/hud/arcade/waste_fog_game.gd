@@ -231,6 +231,10 @@ func start(camera: Camera3D) -> void:
 	step(0.0, Vector2.ZERO)
 
 
+func restart() -> void:
+	start(_camera)
+
+
 func stop() -> void:
 	_air.stop()
 	_voice.stop()
