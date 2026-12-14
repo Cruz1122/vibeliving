@@ -78,7 +78,7 @@ func _change_requests_arrive_with_the_client() -> void:
 	var flow: Node = app.get_node(^"SessionFlow")
 	var phone: Control = flow._phone
 	_check(phone.change_request_app == phone.contracts_app,
-		"change requests arrive in the client app (%s), not %s" % [phone.contracts_app, phone.change_request_app])
+		"change requests arrive in the client app: %s" % phone.change_request_app)
 	await _free(app)
 
 
