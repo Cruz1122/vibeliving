@@ -18,6 +18,7 @@ const Mannequin := preload("res://game/world/characters/mannequins/mannequin_ava
 const NeighborhoodShop := preload("res://game/world/environment/neighborhood_shop.gd")
 const NightEmissiveScript := preload("res://game/world/visuals/night_emissive.gd")
 const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_cooler.gd")
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const SHOP_UNIFORMS := {
 	&"shop_d2": {
 		"male": preload("res://game/world/characters/mannequins/uniforms/d2_male.png"),
@@ -47,7 +48,6 @@ const STAIR_FLOOR_GAP := 0.105
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const StreetLampBank := preload("res://game/world/visuals/street_lamp_bank.gd")
 const BuildingRoomScript := preload("res://game/world/buildings/building_room.gd")
-const SUN_OCCLUDER_LAYER := 1 << 1
 const BATCH_CELL_SIZE := 48.0
 const FURNITURE_BATCH_CELL_SIZE := 16.0
 ## Show an interior within this distance of its building bounds. Keep it visible
@@ -1205,7 +1205,7 @@ func _office_glazing(building: Node3D, enterprise: bool) -> void:
 		_office_side_walls(building, 7.86, edges, 3.17, 5.72, wall)
 		var rear_wall := _nt_box(building, Vector3(7.66, 2.55, 0.20),
 			Vector3(0, 4.445, edges.x), wall, true, "StartupBackWall")
-		_add_sun_occluder(rear_wall)
+		_share_wall_collision(rear_wall)
 		_office_glass_floor(building, 7.86, edges, 3.17, 5.72, 5.125,
 			[Vector2(-0.0055, 1.211)], false, 3.56, glass, frame, "StartupF2Glass")
 
@@ -1216,7 +1216,7 @@ func _office_side_walls(building: Node3D, width: float, edges: Vector2, bottom: 
 		var wall := _nt_box(building, Vector3(0.20, top - bottom, edges.y - edges.x),
 			Vector3(side * width * 0.5, (bottom + top) * 0.5, (edges.x + edges.y) * 0.5),
 			material, true, "OfficeSideWall")
-		_add_sun_occluder(wall)
+		_share_wall_collision(wall)
 
 
 func _office_glass_floor(building: Node3D, width: float, edges: Vector2, floor_y: float,
@@ -1308,7 +1308,8 @@ func _building_shell(building: Node3D) -> void:
 		if _is_stair_rail(label):
 			continue
 		if label.begins_with("Cubierta") or label.begins_with("Techo") or label.begins_with("Fachada") or label.begins_with("Muro"):
-			_add_sun_occluder(mesh)
+			_share_wall_collision(mesh)
+			continue
 		if label.contains("Pasamanos") or label.contains("Baranda"):
 			mesh.create_trimesh_collision()
 			continue
@@ -1318,13 +1319,23 @@ func _building_shell(building: Node3D) -> void:
 				break
 
 
-func _add_sun_occluder(mesh: MeshInstance3D) -> void:
+func _share_wall_collision(mesh: MeshInstance3D) -> void:
+	for child in mesh.get_children():
+		var existing := child as StaticBody3D
+		if existing == null:
+			continue
+		existing.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.SUN_OCCLUSION
+		for shape_node in existing.get_children():
+			if shape_node is CollisionShape3D and shape_node.shape is ConcavePolygonShape3D:
+				(shape_node.shape as ConcavePolygonShape3D).backface_collision = false
+		return
 	var body := StaticBody3D.new()
-	body.collision_layer = SUN_OCCLUDER_LAYER
+	body.name = "ShellCollision"
+	body.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.SUN_OCCLUSION
 	body.collision_mask = 0
 	var collision := CollisionShape3D.new()
 	var surface := mesh.mesh.create_trimesh_shape()
-	surface.backface_collision = true
+	surface.backface_collision = false
 	collision.shape = surface
 	body.add_child(collision)
 	mesh.add_child(body)
