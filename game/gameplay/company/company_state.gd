@@ -60,8 +60,6 @@ const CANDIDATES_PER_DAY: int = 3
 ## deterministic from (run_seed, day, slot).
 const CANDIDATE_SEED_STRIDE: int = 1000003
 const CANDIDATE_SLOT_STRIDE: int = 97
-const CANDIDATE_DAY_SALT: int = 31337
-const CANDIDATE_SLOT_SALT: int = 51787
 const CANDIDATE_ATTRIBUTE_JITTER: float = 0.10
 const CANDIDATE_ATTRIBUTE_MIN: float = 0.05
 const CANDIDATE_ATTRIBUTE_MAX: float = 1.0
@@ -1368,8 +1366,6 @@ func _candidate_entries() -> Dictionary[StringName, Dictionary]:
 	if _progression.get_stage() == CompanyProgression.STAGE_ENTERPRISE:
 		var policy_ids: Array[StringName] = [&"coordinador_reuniones", &"experto_parecer_productivo"]
 		for policy_slot in policy_ids.size():
-			if result.size() >= remaining_today:
-				break
 			var policy_id: StringName = policy_ids[policy_slot]
 			if _has_policy_employee(policy_id):
 				continue
@@ -1377,49 +1373,56 @@ func _candidate_entries() -> Dictionary[StringName, Dictionary]:
 			if archetype == null:
 				continue
 			var id: StringName = StringName("candidate_%d_%s" % [_day, archetype.id])
-			if _hired_today.has(id):
+			# Reserve the slot's seeded name even if already hired today so remaining
+			# cards never shift display names after a hire.
+			var entry: Dictionary = _build_candidate_entry(archetype, policy_slot, used_names)
+			if _hired_today.has(id) or result.size() >= remaining_today:
 				continue
-			result[id] = _build_candidate_entry(archetype, policy_slot, used_names)
+			result[id] = entry
 		var developers: Array[EmployeeArchetypeData] = []
 		for archetype in eligible:
 			if not policy_ids.has(archetype.id):
 				developers.append(archetype)
 		if not developers.is_empty():
 			for dev_slot in CANDIDATES_PER_DAY:
-				if result.size() >= remaining_today:
-					break
 				var archetype: EmployeeArchetypeData = developers[(_day - FIRST_DAY + dev_slot) % developers.size()]
 				var id: StringName = StringName("candidate_%d_dev_%d_%s" % [_day, dev_slot, archetype.id])
-				if _hired_today.has(id):
+				var entry: Dictionary = _build_candidate_entry(archetype, policy_ids.size() + dev_slot, used_names)
+				if _hired_today.has(id) or result.size() >= remaining_today:
 					continue
-				result[id] = _build_candidate_entry(archetype, policy_ids.size() + dev_slot, used_names)
+				result[id] = entry
 		return result
 	if _run_seed != NO_RUN_SEED:
 		var day_rng := RandomNumberGenerator.new()
 		day_rng.seed = _run_seed * CANDIDATE_SEED_STRIDE + _day
 		for slot in CANDIDATES_PER_DAY:
-			if result.size() >= remaining_today:
-				break
 			var archetype: EmployeeArchetypeData = eligible[day_rng.randi_range(0, eligible.size() - 1)]
 			var id: StringName = StringName("candidate_%d_slot_%d_%s" % [_day, slot, archetype.id])
-			if _hired_today.has(id):
+			var entry: Dictionary = _build_candidate_entry(archetype, slot, used_names)
+			if _hired_today.has(id) or result.size() >= remaining_today:
 				continue
-			result[id] = _build_candidate_entry(archetype, slot, used_names)
+			result[id] = entry
 		return result
 	for offset in mini(CANDIDATES_PER_DAY, eligible.size()):
-		if result.size() >= remaining_today:
-			break
 		var archetype: EmployeeArchetypeData = eligible[(_day + offset) % eligible.size()]
 		var id: StringName = StringName("candidate_%d_%s" % [_day, archetype.id])
-		if _hired_today.has(id):
+		var entry: Dictionary = _build_candidate_entry(archetype, offset, used_names)
+		if _hired_today.has(id) or result.size() >= remaining_today:
 			continue
-		result[id] = _build_candidate_entry(archetype, offset, used_names)
+		result[id] = entry
 	return result
 
 
+## Matches hired policy roles by stable `archetype_id` so reassigning `admin_duty`
+## never hides an unhired policy role or duplicates an employed one (T-419).
+## Falls back to `admin_duty` only for legacy v1.0.0 records saved without `archetype_id`.
 func _has_policy_employee(archetype_id: StringName) -> bool:
 	for employee: EmployeeState in _employees.values():
 		if employee.role != ROLE_ADMINISTRATIVE:
+			continue
+		if employee.archetype_id != NONE:
+			if employee.archetype_id == archetype_id:
+				return true
 			continue
 		if archetype_id == &"coordinador_reuniones" and employee.admin_duty == &"crews":
 			return true
