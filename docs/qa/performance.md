@@ -55,6 +55,15 @@ Alternate the release head and the PR build in one session. Record the commit, G
 | B1 | Draw calls/frame | | | |
 | B5 GTX 1650 | Startup (ms) | | | |
 
+### T-206 measurement status
+
+Performance measurements are pending, blocked by host thermal limits. No benchmark was run for this PR. Capture three interleaved runs per scenario after the host is cleared for benchmarking.
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B1 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B2 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
 ## Release baseline
 
 The coordinator will record three runs per scenario on an idle machine. The initial tooling checks run on a shared host, where concurrent work makes absolute frame and startup timings noisy.
