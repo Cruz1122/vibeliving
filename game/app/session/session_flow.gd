@@ -38,6 +38,7 @@ const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const LOADING := preload("res://game/presentation/menus/loading_screen.tscn")
 const SHOP_TUTORIAL_MISSION: StringName = &"m03_basic_consumerism"
+const OFFER_TUTORIAL_MISSION: StringName = &"m06_boss_does_not_love_you"
 const SHOP_TUTORIAL_MESSAGE := "Disponible al terminar el tutorial"
 const PHONE := preload("res://game/presentation/phone/phone.tscn")
 const COMPUTER := preload("res://game/presentation/computer/computer_screen.tscn")
@@ -160,6 +161,7 @@ var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
 var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
+var _offer_supply := OfferSupply.new()
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
 var _work_source: WorkMultiplierSource
@@ -4643,44 +4645,20 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 	_flash_prompt(flash)
 
 
-## The morning board stays quiet while an offer or a meeting is still waiting.
-## A freelancer holds a single contract: nothing new arrives until that one is
-## delivered, lost, cancelled or late. Later stages keep the board's own count.
+## Publishes offers according to the stage supply rules owned by OfferSupply:
+## tutorial 1-contract cap until m06 (excluding LATE, X-D5), then up to 3 open
+## Freelancer contracts, or daily top-up to offers_per_day in later stages.
 func _publish_daily_offers(day: int) -> void:
-	if day <= 1:
-		return
-	var freelancer := progression.get_stage() == &"freelancer"
-	if freelancer and _freelancer_has_open_contract():
-		return
-	if not freelancer and not contracts.get_ids_with_status(ContractsState.STATUS_OFFER).is_empty():
-		return
-	if not freelancer and not contracts.get_ids_with_status(ContractsState.STATUS_NEGOTIATION).is_empty():
-		return
-	var rolled_offers := _offers.roll_day(day)
-	var cap := 1 if freelancer else rolled_offers.size()
-	var published: Array[Dictionary] = []
-	var price_factor := 1.0 + 0.08 * float(contracts.get_ids_with_status(ContractsState.STATUS_DELIVERED).size())
-	for index: int in mini(cap, rolled_offers.size()):
-		var offer: Dictionary = rolled_offers[index]
-		offer["agreed_price"] = roundi(float(offer["agreed_price"]) * price_factor)
-		if contracts.add_offer(offer):
-			published.append(offer)
+	var published: Array[Dictionary] = _offer_supply.publish(
+		contracts, _offers, day, progression.get_stage(), _offer_tutorial_cap_active()
+	)
 	if not published.is_empty():
 		policies.run_day(day, published)
 
 
-## Offer, meeting, or on-time project still on the freelancer's plate. A late
-## project never counts toward the tutorial cap, so it cannot stop the offers (X-D5).
-func _freelancer_has_open_contract() -> bool:
-	for status: StringName in [
-		ContractsState.STATUS_OFFER,
-		ContractsState.STATUS_NEGOTIATION,
-		ContractsState.STATUS_ACTIVE,
-		ContractsState.STATUS_READY,
-	]:
-		if not contracts.get_ids_with_status(status).is_empty():
-			return true
-	return false
+func _offer_tutorial_cap_active() -> bool:
+	return is_instance_valid(_mission_manager) \
+		and not _mission_manager.get_completed_missions().has(OFFER_TUTORIAL_MISSION)
 
 
 func _say_self(line: String) -> void:
@@ -4766,6 +4744,8 @@ func _on_delivered(id: StringName, amount: int) -> void:
 	attributes.register_delivery()
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount))
+	if progression.get_stage() == OfferBoard.STAGE_FREELANCER:
+		_publish_daily_offers(session.clock.get_day())
 
 
 func _deadline(id: StringName) -> String:
