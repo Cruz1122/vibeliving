@@ -10,6 +10,7 @@ enum State { IDLE, LOADING, FINISHING }
 ## thread for one long frame, whose delta would otherwise end a fade in one step.
 const MAX_STEP := 1.0 / 30.0
 const REDUCED_FADE := 0.25
+const FINISH_CLIMB_SECONDS := 0.25
 
 @export var fade_in_seconds: float = 0.35  # PROVISIONAL (R5: menu animation)
 @export var fade_out_seconds: float = 0.45  # PROVISIONAL (R5: menu animation)
@@ -48,7 +49,7 @@ func start_loading(status: String, fade_seconds: float = -1.0) -> void:
 	_shown = 0.0
 	_finish_requested = false
 	_finish_status = "Listo"
-	_fade_in = fade_seconds if fade_seconds < 0.0 else fade_seconds
+	_fade_in = fade_in_seconds if fade_seconds < 0.0 else fade_seconds
 	if _reduce_motion:
 		_fade_in = minf(_fade_in, REDUCED_FADE)
 	_status.text = status
@@ -128,7 +129,7 @@ func _advance_shown(step: float) -> void:
 		_shown = 100.0 if _finish_requested else minf(_progress, 99.0)
 		return
 	var cap := 100.0 if _finish_requested else 99.0
-	var rate := 100.0 / maxf(climb_seconds, 0.05)
+	var rate := 100.0 / (FINISH_CLIMB_SECONDS if _finish_requested else maxf(climb_seconds, 0.05))
 	_shown = minf(cap, _shown + rate * step)
 
 

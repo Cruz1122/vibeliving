@@ -3,15 +3,19 @@ extends Resource
 ## Pure-data schema for shop catalog items in D2 and Ntronix (ADR-0002, ECO-022, WLD-018, WLD-019).
 ## Contains exported configuration properties and structural bounds only; no gameplay logic.
 
-const VALID_SHOPS: Array[StringName] = [&"d2", &"ntronix"]
+const VALID_SHOPS: Array[StringName] = [&"d2", &"ntronix", &"barrio"]
 const VALID_STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise"]
 
 ## Canonical stable identifier for this shop catalog entry.
 @export var id: StringName = &""
 ## Localized display name shown in the shop catalog UI.
 @export var display_name: String = ""
-## Shop identifier that stocks this item (&"d2" or &"ntronix").
+## Shop identifier that stocks this item (&"d2", &"ntronix" or &"barrio").
 @export var shop_id: StringName = &"d2"
+## Other shops that sell the same product at the same price (WLD-015, OQ-42: the tienda de
+## barrio resells D2 papas). The product keeps one id and one price source; an empty list is
+## the v1.0 behavior.
+@export var also_sold_in: Array[StringName] = []
 ## Functional catalog category (e.g. &"consumable", &"furniture", &"decoration", &"leisure", &"phone", &"vaper", &"computer").
 @export var category: StringName = &""
 ## Purchase price in lucas (ECO-022, OQ-05).
@@ -38,3 +42,4 @@ const VALID_STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise
 @export_multiline var description: String = ""
 ## Marks whether balance values are still provisional pending R5 sign-off (ADR-0002).
 @export var is_provisional: bool = true
+

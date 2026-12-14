@@ -222,18 +222,21 @@ func _test_rumination_full_boosts_one_hour() -> void:
 	company.assign(&"employee_1", _active_project())
 	company.set_player_room(OFFICE)
 
+	# Shipped employee_vitals_config.tres: +25% cap at 40 h (+0.625%/h).
+	# h10 (0 h exp): 4.4; h11 (1 h): +4.4275 = 8.8275;
+	# h12 (2 h, x1.5 buff): +6.6825 = 15.51; h13 (3 h): +4.4825 = 19.9925.
 	company.advance_hour(10)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "the first hour is normal")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "the first hour is normal (4.4)")
 	company.advance_hour(11)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 8.8), "the bar fills without a boost yet")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 8.8275), "the bar fills without a boost yet (8.8275)")
 	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"rumination"), 1.0),
 		"the rumination bar is full")
 	company.advance_hour(12)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 15.4),
-		"the next hour works at x1.5")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 15.51),
+		"the next hour works at x1.5 (15.51)")
 	company.advance_hour(13)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 19.8),
-		"the boost lasts one game hour")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 19.9925),
+		"the boost lasts one game hour (19.9925)")
 
 
 func _test_mostly_distracted_day_lowers_quality() -> void:
@@ -259,6 +262,9 @@ func _test_calm_senior_day_raises_quality() -> void:
 	_check(company.hire(senior) == &"employee_1", "the senior is hired")
 	company.assign(&"employee_1", _active_project())
 	company.set_player_room(OFFICE)
+	# Quality starts at 100 and clamps there (OQ-52 amended in 1.1), so lower it
+	# first to leave room for the +1 the calm senior adds at day close.
+	_check(_contracts.apply_quality_delta(PROJECT, -5.0), "setup: project quality lowered below 100")
 	var starting_quality: float = _contracts.get_quality(PROJECT)
 	_hours(company, range(10, 19))
 	company.advance_day(3)
