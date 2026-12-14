@@ -246,6 +246,12 @@ func sync_workstations(ready: Dictionary, _enterprise_ready := true) -> void:
 		return
 	var changed := ready != _ready_workstations
 	_ready_workstations = ready
+	for employee: EmployeeState in _employees.values():
+		# A desk that lost its chair or computer stops housing and paying its
+		# employee; the box keeps its balance for the next seat (EMP-006).
+		if employee.station_id != NONE and not ready.has(employee.station_id):
+			employee.station_id = NONE
+			changed = true
 	var occupied := _occupied_stations()
 	for id: StringName in _stations.keys():
 		if String(id).begins_with("desk_unit_") and not occupied.has(id) and not ready.has(id):
@@ -322,8 +328,18 @@ func _employee_id(employee: EmployeeState) -> StringName:
 	return NONE
 
 
+## `{balance, paid, missed}`. `missed` is the day of the first unpaid settlement
+## (0 when none); it is negative once the player acknowledged that notice.
 func get_pay_box(id: StringName) -> Dictionary:
-	return _pay_boxes.get(id, {"balance": 0, "paid": 0, "missed": 0}).duplicate()
+	var box := _box(id)
+	return {"balance": box.balance, "paid": box.paid,
+		"missed": -box.missed if box.acknowledged else box.missed}
+
+
+## Stored box. Acknowledging a notice only sets `acknowledged`, so the missed day
+## keeps counting toward resignation (ECO-014).
+func _box(id: StringName) -> Dictionary:
+	return _pay_boxes.get(id, {"balance": 0, "paid": 0, "missed": 0, "acknowledged": false}).duplicate()
 
 
 func deposit_pay(id: StringName, amount: int) -> bool:
@@ -333,7 +349,7 @@ func deposit_pay(id: StringName, amount: int) -> bool:
 	if not _economy.try_purchase(amount, StringName("pay_box_%d" % (_deposit_serial + 1))):
 		return false
 	_deposit_serial += 1
-	var box := get_pay_box(id)
+	var box := _box(id)
 	box.balance += amount
 	_pay_boxes[id] = box
 	_pay_from_box(id, employee)
@@ -342,10 +358,10 @@ func deposit_pay(id: StringName, amount: int) -> bool:
 
 
 func acknowledge_pay(id: StringName) -> bool:
-	var box := get_pay_box(id)
-	if not _employees.has(id) or box.missed <= 0:
+	var box := _box(id)
+	if not _employees.has(id) or box.missed <= 0 or box.acknowledged:
 		return false
-	box.missed = -box.missed
+	box.acknowledged = true
 	_pay_boxes[id] = box
 	team_changed.emit()
 	return true
@@ -371,7 +387,7 @@ func fund_operational_payroll() -> void:
 	order.push_front(operator)
 	for id: StringName in order:
 		var employee: EmployeeState = _employees[id]
-		var box := get_pay_box(id)
+		var box := _box(id)
 		if employee.station_id == NONE or int(box.get("paid", 0)) == _day:
 			continue
 		var deficit: int = maxi(0, employee.salary - int(box.get("balance", 0)))
@@ -390,11 +406,12 @@ func has_available_operations_admin() -> bool:
 
 
 func _pay_from_box(id: StringName, employee: EmployeeState) -> bool:
-	var box := get_pay_box(id)
+	var box := _box(id)
 	if box.paid != _day and box.balance >= employee.salary:
 		box.balance -= employee.salary
 		box.paid = _day
 		box.missed = 0
+		box.acknowledged = false
 		_pay_boxes[id] = box
 	return box.paid == _day
 
@@ -404,7 +421,7 @@ func _settle_pay_boxes() -> void:
 		var employee: EmployeeState = _employees[id]
 		if employee.station_id == NONE or _pay_from_box(id, employee):
 			continue
-		var box := get_pay_box(id)
+		var box := _box(id)
 		if box.missed > 0 and box.missed < _day:
 			fire(id)
 			employee_resigned.emit(id)
@@ -640,6 +657,16 @@ func get_free_developers() -> Array[Dictionary]:
 	return result
 
 
+## Free developers who can take a project right now: on shift and at a station
+## with at least level I. Policies reserve and assign from this one list.
+func get_eligible_developers() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for employee: Dictionary in get_free_developers():
+		if employee["status"] != STATUS_OFF_SHIFT and _has_paid_tool(employee["station_id"]):
+			result.append(employee)
+	return result
+
+
 ## Provisional bar, experience and quality rates used by this state.
 func get_vitals_config() -> EmployeeVitalsConfig:
 	return _vitals_config
@@ -805,17 +832,24 @@ func from_save(data: Dictionary) -> bool:
 			return _warn("save rejected, invalid candidate id")
 		hired_today.append(id)
 	if not (boxes is Dictionary) or not (serial is int) or serial < 0:
-		return false
+		return _warn("save rejected, invalid pay boxes or deposit serial")
+	var checked_boxes: Dictionary = {}
 	for id in boxes:
 		var box: Variant = boxes[id]
 		if not employees.has(id) or not (box is Dictionary):
-			return false
+			return _warn("save rejected, pay box '%s' has no employee" % [id])
 		for key in ["balance", "paid", "missed"]:
 			if not (box.get(key) is int):
-				return false
+				return _warn("save rejected, pay box '%s' has an invalid '%s'" % [id, key])
 		if box.balance < 0 or box.paid < 0 or box.paid > data["day"] or absi(box.missed) > data["day"]:
-			return false
-	_pay_boxes = boxes.duplicate(true)
+			return _warn("save rejected, pay box '%s' is out of range" % [id])
+		# v1.0.0 stored an acknowledged notice as a negative missed day.
+		var acknowledged: Variant = box.get("acknowledged", box.missed < 0)
+		if not (acknowledged is bool):
+			return _warn("save rejected, pay box '%s' has an invalid 'acknowledged'" % [id])
+		checked_boxes[id] = {"balance": box.balance, "paid": box.paid, "missed": absi(box.missed),
+			"acknowledged": acknowledged and box.missed != 0}
+	_pay_boxes = checked_boxes
 	_deposit_serial = serial
 	_day = data["day"]
 	_stations = stations
@@ -975,9 +1009,14 @@ func _can_produce(employee: EmployeeState) -> bool:
 	return (
 		employee.is_development()
 		and not station.is_empty()
-		and get_tool_tier(employee.station_id) >= CONTINGENCY_TIER
+		and _has_paid_tool(employee.station_id)
 		and _contracts.needs_development(employee.project_id)
 	)
+
+
+## Contingency is not a tool: nobody produces below level I (EMP-009, OQ-03).
+func _has_paid_tool(station_id: StringName) -> bool:
+	return get_tool_tier(station_id) >= BASE_TIER
 
 
 func _status(employee: EmployeeState) -> StringName:

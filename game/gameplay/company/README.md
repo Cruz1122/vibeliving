@@ -42,7 +42,8 @@ provisional employee rates, experience and quality values (#166).
 | `get_employee_social_skill(employee_id) -> float` | Social skill in `[0, 1]` | Falls back to 0.5; policies use it to pick the decision maker. |
 | `is_employee_distracted(employee_id) -> bool` | Distraction state | Read by the policies for the error chance. |
 | `get_employees_by_role(role) -> Array[Dictionary]` | Employees of one role | Hire order. |
-| `get_free_developers() -> Array[Dictionary]` | Developers without a project | Policy assignment candidates. |
+| `get_free_developers() -> Array[Dictionary]` | Developers without a project | Includes off-shift staff and stations without a tool. |
+| `get_eligible_developers() -> Array[Dictionary]` | Free developers on shift at a station with level I or more | The one list policies use to keep the `station_reserve` and to assign (#124, A06-011). |
 | `get_employee_bars(employee_id) -> Dictionary[StringName, float]` | Four bar values in `[0, 1]` | Snapshot keyed by `dopamine`, `sleep`, `stress`, `rumination`. |
 | `get_employee_bar_value(employee_id, bar_id) -> float` | One value in `[0, 1]` | Unknown employee warns and returns `0.0`. |
 | `get_employee_experience(employee_id) -> float` | Experience points | Grows only during worked hours (EMP-011). |
@@ -77,6 +78,17 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    order. A station pass 1 cannot pay drops to contingency. With 2,240 lucas
    and 5 level IV stations due, 2 keep level IV, 3 drop to level I, and the
    balance ends at 0.
+   **Eligibility.** Nobody produces below level I: a station in contingency
+   (tier 0) leaves its developer idle (EMP-009, OQ-03).
+   **Physical offices, staff.** Each employee has a pay box. A desk that is no
+   longer ready (a chair or computer was picked up) unseats its employee, who
+   stops being paid from the box; the balance stays for the next seat.
+   `acknowledge_pay` only clears the notice (`get_pay_box().missed` reads
+   negative); the missed day keeps counting, so the next unpaid settlement
+   resigns the employee and refunds the box. A save keeps this as
+   `acknowledged` next to `missed`; a v1.0.0 negative `missed` loads as an
+   acknowledged day, and a missing flag means not acknowledged. An invalid pay
+   box rejects the whole section with a warning naming the box.
 2. **Prices and stages** come from `game/content/balance/tools/`: 80, 150,
    300 and 1,000 lucas. Levels I and II from Freelancer, III from Startup, IV
    from Enterprise.

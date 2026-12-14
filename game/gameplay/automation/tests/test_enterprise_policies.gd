@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_test_operations_runs_without_crews_admin()
 	_test_operations_runs_on_day_twelve()
 	_test_policy_filters()
+	_test_reserve_and_assignment_share_one_eligible_list()
 	_test_missing_role_does_not_run()
 	_test_stressed_employee_makes_wrong_decisions()
 	_test_error_chance_formula()
@@ -112,6 +113,9 @@ func _policy_company(
 	var coordination: StringName = _hire_admin_profile(company, &"crews")
 	var acquisition: StringName = _hire_admin_profile(company, &"")
 	var developer: StringName = _hire_role(company, CompanyState.ROLE_DEVELOPMENT, &"junior")
+	# Only a developer at a station with level I, on shift, takes projects (EMP-009).
+	company.change_tool(_employee(company, developer)["station_id"], 1)
+	company.advance_hour(9)
 	var policies: EnterprisePolicies = EnterprisePoliciesScript.new(
 		company, _contracts, error_roll if error_roll.is_valid() else _never_error
 	)
@@ -223,6 +227,37 @@ func _test_policy_filters() -> void:
 	_check(policies.matches_policies(valid), "with no reserve the free developer is usable")
 
 
+func _test_reserve_and_assignment_share_one_eligible_list() -> void:
+	var setup: Dictionary = _policy_company()
+	var company: CompanyState = setup["company"]
+	var policies: EnterprisePolicies = setup["policies"]
+	var licensed: StringName = setup["developer"]
+	company.advance_day(2)
+	company.advance_hour(9)
+	var unlicensed: StringName = _hire_role(company, CompanyState.ROLE_DEVELOPMENT, &"")
+	_check(unlicensed != &"", "a second developer is hired at a station without a tool")
+	_check(company.get_free_developers().size() == 2, "both developers are free")
+	var eligible: Array[Dictionary] = company.get_eligible_developers()
+	_check(eligible.size() == 1 and eligible[0]["id"] == licensed, "only the licensed developer is eligible")
+	_check(policies.set_policy(EnterprisePolicies.POLICY_STATION_RESERVE, 1, true), "reserve 1 is enabled")
+	_check(_add_offer(GOOD), "the offer is registered")
+	_check(not policies.matches_policies(_contracts.get_contract(GOOD)),
+		"a contingency developer does not count as the reserve")
+	_check(policies.set_policy(EnterprisePolicies.POLICY_STATION_RESERVE, 1, false), "reserve is disabled")
+	_check(company.change_tool(_employee(company, unlicensed)["station_id"], 1), "the second station is subscribed")
+	_check(_employee(company, unlicensed)["status"] != CompanyState.STATUS_OFF_SHIFT, "the second developer is on shift")
+	_check(company.get_eligible_developers().size() == 2, "both developers are eligible once licensed")
+	company.advance_hour(20)
+	_check(company.get_eligible_developers().is_empty(), "off-shift developers are not eligible")
+	_check(policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true), "min profit is enabled")
+	var decision: Dictionary = policies.evaluate_offer(_contracts.get_contract(GOOD), 1)
+	_check(decision.get("reason") == &"no_free_developer" and not decision.get("accepted", false),
+		"no eligible developer: the offer stays open")
+	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_OFFER, "the offer is not accepted without a developer")
+	_check(policies.accept_manually(GOOD, 1) and policies.assign_manually(GOOD, unlicensed),
+		"the manual path still assigns any developer")
+
+
 func _test_operations_runs_without_crews_admin() -> void:
 	var company: CompanyState = _company_at(&"enterprise")
 	var developer: StringName = _hire_role(company, CompanyState.ROLE_DEVELOPMENT, &"junior")
@@ -269,6 +304,8 @@ func _test_missing_role_does_not_run() -> void:
 	var company: CompanyState = _company_at(&"enterprise")
 	var coordination: StringName = _hire_admin_profile(company, &"crews")
 	var developer: StringName = _hire_role(company, CompanyState.ROLE_DEVELOPMENT, &"junior")
+	company.change_tool(_employee(company, developer)["station_id"], 1)
+	company.advance_hour(9)
 	var policies: EnterprisePolicies = EnterprisePoliciesScript.new(company, _contracts, _never_error)
 	_check(policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true), "min profit is enabled")
 	_check(_add_offer(GOOD, 1000), "the offer is registered")
@@ -279,6 +316,7 @@ func _test_missing_role_does_not_run() -> void:
 	company.advance_day(2)
 	var acquisition: StringName = _hire_admin_profile(company, &"")
 	_check(acquisition != &"", "the acquisition employee arrives on day 2")
+	company.advance_hour(9)
 	_check(not policies.run_day(2).is_empty(), "with both roles the policy runs")
 	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_ACTIVE, "the offer is accepted")
 	_check(_employee(company, developer)["project_id"] == GOOD, "the offer is assigned")

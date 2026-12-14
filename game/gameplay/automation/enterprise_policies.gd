@@ -156,7 +156,7 @@ func matches_policies(offer: Dictionary) -> bool:
 				if difficulty >= 0 and difficulty > value:
 					return false
 			POLICY_STATION_RESERVE:
-				if _company.get_free_developers().size() <= value:
+				if _company.get_eligible_developers().size() <= value:
 					return false
 	return true
 
@@ -255,7 +255,7 @@ func evaluate_offer(offer: Dictionary, current_day: int) -> Dictionary:
 	if not accept:
 		decision["reason"] = &"wrong_discard" if acquisition_error else &"policy_rejected"
 		return _record(decision)
-	if _company.get_free_developers().is_empty():
+	if _company.get_eligible_developers().is_empty():
 		decision["reason"] = &"no_free_developer"
 		return _record(decision)
 	if not _contracts.accept(contract_id, current_day):
@@ -324,14 +324,8 @@ func run_operations(day: int, intro_id: StringName = &"") -> Array[Dictionary]:
 
 
 func _pick_available_operations_developer() -> StringName:
-	for employee: Dictionary in _company.get_free_developers():
-		var employee_id: StringName = employee["id"]
-		if employee.get("status", CompanyState.STATUS_OFF_SHIFT) == CompanyState.STATUS_OFF_SHIFT:
-			continue
-		if _company.get_tool_tier(employee["station_id"]) == CompanyState.CONTINGENCY_TIER:
-			continue
-		return employee_id
-	return EMPTY_ID
+	var eligible: Array[Dictionary] = _company.get_eligible_developers()
+	return EMPTY_ID if eligible.is_empty() else eligible[0]["id"]
 
 
 ## Decisions of the latest [method run_day] or single evaluations, for the UI log.
@@ -430,7 +424,7 @@ func _offer_difficulty(offer: Dictionary) -> int:
 ## Normal decisions assign the most productive free developer; a coordination
 ## error assigns the least productive one (OQ-41).
 func _pick_developer(lowest: bool) -> StringName:
-	var free: Array[Dictionary] = _company.get_free_developers()
+	var free: Array[Dictionary] = _company.get_eligible_developers()
 	if free.is_empty():
 		return EMPTY_ID
 	var chosen: Dictionary = free[0]
