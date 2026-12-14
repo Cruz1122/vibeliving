@@ -451,6 +451,8 @@ func get_letter_spots() -> Array[Vector2]:
 # --- Flow ----------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if _phase == Phase.IDLE:
+		return  # Between meetings there is nothing to move or refresh (A15-005).
 	advance(delta)
 	_strip.reduce_motion = reduce_motion
 
