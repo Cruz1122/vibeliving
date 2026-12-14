@@ -391,6 +391,7 @@ func _test_scope_restore_and_enterprise_policies(app: AppRoot) -> void:
 
 func _hire_enterprise_roles(app: AppRoot) -> void:
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var needed_roles: Array[StringName] = [
 		CompanyState.ROLE_COORDINATION,
 		CompanyState.ROLE_ACQUISITION,

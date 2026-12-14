@@ -30,6 +30,7 @@ func _run() -> void:
 	intro.cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 
+	flow.company.set_run_seed(1337)
 	flow.economy.credit(40000, &"resignation_notice_test")
 	var door: Node3D = flow._world.office_entrance(&"startup")
 	door._toggle(&"playtest_door", flow._player)
