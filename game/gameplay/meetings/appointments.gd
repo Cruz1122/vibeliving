@@ -3,7 +3,7 @@ extends RefCounted
 ## Acquisition appointments for one save. Not daily meetings.
 ##
 ## Accepting an offer schedules the meeting on a later day at 09:00. The cap is
-## the stage at accept time: 1 freelancer, 3 startup, 5 enterprise. Sleep that
+## the stage at accept time: 3 freelancer, 3 startup, 5 enterprise. Sleep that
 ## ends the appointment day loses a meeting that is still scheduled.
 
 const STATE_SCHEDULED: StringName = &"scheduled"
@@ -12,7 +12,7 @@ const STATE_RESOLVED: StringName = &"resolved"
 const STATE_LOST: StringName = &"lost"
 const HOUR: int = 9
 const CAPS: Dictionary = {
-	&"freelancer": 1,
+	&"freelancer": 3,
 	&"startup": 3,
 	&"enterprise": 5,
 }

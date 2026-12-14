@@ -48,6 +48,7 @@ var _is_configured: bool = false
 var _stage: StringName = STAGE_FREELANCER
 var _client_of_day: Dictionary = {}
 var _expected_client_count: int = 0
+var _next_index_by_day: Dictionary[int, int] = {}
 
 
 ## [param clients] is the client catalog: each entry needs `id`, `display_name`,
@@ -78,6 +79,12 @@ func get_stage() -> StringName:
 	return _stage
 
 
+## Configured daily offer count for [param stage] (or the current stage when empty).
+func get_offers_per_day(stage: StringName = EMPTY_ID) -> int:
+	var target: StringName = _stage if stage == EMPTY_ID else stage
+	return maxi(0, int(_config["offers_per_day"].get(target, 0)))
+
+
 ## Fame is a display flag that turns on with Enterprise.
 func is_fame_active() -> bool:
 	return _stage == STAGE_ENTERPRISE
@@ -95,13 +102,15 @@ func roll_day(day: int, active_projects: int = 0, seed: int = 0) -> Array[Dictio
 			candidates.append(client)
 
 	var offers: Array[Dictionary] = []
-	var limit: int = int(_config["offers_per_day"][_stage])
+	var limit: int = get_offers_per_day(_stage)
 	if not candidates.is_empty():
+		var start_index: int = int(_next_index_by_day.get(day, 0))
+		_next_index_by_day[day] = start_index + limit
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-		rng.seed = int(seed) * 1000003 + day
+		rng.seed = int(seed) * 1000003 + day + start_index * 7919
 		for index: int in range(limit):
 			var client: Dictionary = _pick_weighted(candidates, rng)
-			offers.append(_make_offer(client, day, index, rng))
+			offers.append(_make_offer(client, day, start_index + index, rng))
 		_client_of_day = _choose_client_of_day(candidates, rng, day)
 		client_of_day_changed.emit(_client_of_day)
 
