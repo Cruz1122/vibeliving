@@ -27,6 +27,13 @@ const KIND_GRUNT := 0
 const KIND_CASTER := 1
 const KIND_BRUTE := 2
 const KIND_BOSS := 3
+const CASTER_FIRE_RANGE := 5.4
+const CASTER_MIN_RANGE := 1.8
+const CASTER_FIRE_CADENCE := 3.4
+const CASTER_FIRST_SHOT := 1.1
+const CASTER_SHOT_SPEED := 2.8
+const CASTER_SHOT_LIFE := 2.2
+const CASTER_SHOT_HIT := 0.32
 const ARENA_HALF := 5.2
 const BASE_FIRE_COOLDOWN := 0.42
 const FIRE_COOLDOWN_MIN := 0.16
@@ -189,6 +196,7 @@ var _enemy_speed := PackedFloat32Array()
 var _enemy_active := PackedByteArray()
 var _enemy_kinds := PackedInt32Array()
 var _enemy_struck := PackedByteArray()
+var _enemy_shot_cooldown := PackedFloat32Array()
 var _enemy_kind_groups: Array[Node3D] = []
 var _enemy_bars: Array[Node3D] = []
 var _enemy_bar_fills: Array[MeshInstance3D] = []
@@ -716,6 +724,7 @@ func _spawn_enemy(at: Vector3, hp: int, speed: float, kind: int = -1) -> int:
 		_enemy_hp_max[i] = hp
 		_enemy_speed[i] = speed
 		_enemy_kinds[i] = kind
+		_enemy_shot_cooldown[i] = CASTER_FIRST_SHOT if kind == KIND_CASTER else 0.0
 		_enemy_nodes[i].position = at
 		_enemy_nodes[i].rotation.y = atan2(-at.x, -at.z)
 		_enemy_nodes[i].scale = Vector3.ONE * (1.55 if kind == KIND_BOSS else 1.0)
@@ -774,18 +783,59 @@ func _nearest_enemy() -> int:
 	return nearest
 
 
+func _spawn_shot(origin: Vector3, direction: Vector3) -> int:
+	for i in SHOT_CAP:
+		if _shot_active[i] == 1:
+			continue
+		_shot_active[i] = 1
+		_shot_pos[i] = origin
+		_shot_dir[i] = direction
+		_shot_life[i] = CASTER_SHOT_LIFE
+		_shot_nodes[i].position = origin
+		_shot_nodes[i].visible = true
+		return i
+	return -1
+
+
 func _advance_shots(delta: float) -> void:
 	for i in SHOT_CAP:
 		if _shot_active[i] == 0:
 			continue
+		_shot_pos[i] += _shot_dir[i] * CASTER_SHOT_SPEED * delta
+		_shot_nodes[i].position = _shot_pos[i]
 		_shot_life[i] -= delta
-		if _shot_life[i] <= 0.0:
+		if _shot_life[i] <= 0.0 or absf(_shot_pos[i].x) > ARENA_HALF + 0.6 or absf(_shot_pos[i].z) > ARENA_HALF + 0.6:
 			_deactivate_shot(i)
+			continue
+		var dx := _hero.position.x - _shot_pos[i].x
+		var dz := _hero.position.z - _shot_pos[i].z
+		if dx * dx + dz * dz < CASTER_SHOT_HIT * CASTER_SHOT_HIT and _invincible <= 0.0 and _dash_timer <= 0.0:
+			_deactivate_shot(i)
+			if _hurt_hero():
+				return
 
 
 func _deactivate_shot(index: int) -> void:
 	_shot_active[index] = 0
 	_shot_nodes[index].hide()
+
+
+func _hurt_hero() -> bool:
+	health -= 1
+	_invincible = _grace
+	_hit_flash = 0.45
+	_play(HIT)
+	if health <= 0:
+		result = "El pulso se apagó"
+		_clear_pools()
+		_boss_index = -1
+		_boss_pending = false
+		# A wave/level banner must not freeze over the defeat screen.
+		if is_instance_valid(_banner):
+			_banner.visible = false
+			_banner_life = 0.0
+		return true
+	return false
 
 
 func _hurt_enemy(index: int, at: Vector3) -> void:
@@ -825,30 +875,23 @@ func _advance_enemies(delta: float) -> void:
 		if _enemy_kinds[i] == KIND_BOSS:
 			bob = sin(_time * 3.2 + i) * 0.05
 		_enemy_nodes[i].position = _enemy_pos[i] + Vector3(0.0, bob, 0.0)
+		if _enemy_kinds[i] == KIND_CASTER:
+			_enemy_shot_cooldown[i] = maxf(_enemy_shot_cooldown[i] - delta, 0.0)
+			if distance <= CASTER_FIRE_RANGE and distance >= CASTER_MIN_RANGE and _enemy_shot_cooldown[i] <= 0.0:
+				_enemy_shot_cooldown[i] = CASTER_FIRE_CADENCE
+				_spawn_shot(_enemy_pos[i] + Vector3(0.0, 0.85, 0.0), goal / distance)
 		var touch := 0.72 if _enemy_kinds[i] == KIND_BOSS else 0.58
 		if distance < touch and _invincible <= 0.0:
 			if _enemy_kinds[i] != KIND_BOSS:
 				_enemy_active[i] = 0
 				_enemy_nodes[i].hide()
 				_level_kills += 1
-			health -= 1
-			_invincible = _grace
-			_hit_flash = 0.45
 			# Push the swordsman out of the hitbox so a boss cannot stunlock.
 			if distance > 0.001:
 				_hero.position -= goal / distance * 1.1
 				_hero.position.x = clampf(_hero.position.x, -ARENA_HALF, ARENA_HALF)
 				_hero.position.z = clampf(_hero.position.z, -ARENA_HALF, ARENA_HALF)
-			_play(HIT)
-			if health <= 0:
-				result = "El pulso se apagó"
-				_clear_pools()
-				_boss_index = -1
-				_boss_pending = false
-				# A wave/level banner must not freeze over the defeat screen.
-				if is_instance_valid(_banner):
-					_banner.visible = false
-					_banner_life = 0.0
+			if _hurt_hero():
 				return
 
 
@@ -1515,6 +1558,7 @@ func _build_enemy_pool() -> void:
 	_enemy_active.resize(ENEMY_CAP)
 	_enemy_kinds.resize(ENEMY_CAP)
 	_enemy_struck.resize(ENEMY_CAP)
+	_enemy_shot_cooldown.resize(ENEMY_CAP)
 	var bar_back := _flat_material(Color(0.03, 0.07, 0.06, 0.9), false)
 	bar_back.no_depth_test = true
 	bar_back.render_priority = 1
@@ -1622,16 +1666,11 @@ func _build_shot_pool() -> void:
 	_shot_dir.resize(SHOT_CAP)
 	_shot_life.resize(SHOT_CAP)
 	_shot_active.resize(SHOT_CAP)
-	_shot_material = _glow_material(VISOR, 2.2)
-	var shot_mesh := SphereMesh.new()
-	shot_mesh.radius = 0.1
-	shot_mesh.height = 0.2
-	shot_mesh.radial_segments = 6
-	shot_mesh.rings = 3
+	_shot_material = _caster_focus_material
 	for i in SHOT_CAP:
 		var node := MeshInstance3D.new()
 		node.name = "Shot%d" % i
-		node.mesh = shot_mesh
+		node.mesh = _caster_orb_mesh
 		node.material_override = _shot_material
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.hide()
