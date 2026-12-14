@@ -42,7 +42,7 @@ rules.get_result(&"recovery", 3) # partial
 `game/content/aserrador/aserrador_phrases.tres`) and one contract:
 
 ```gdscript
-var meeting := AserradorMeeting.new(contracts)
+var meeting := AserradorMeeting.new(contracts)  # a recovery also needs the economy as 4th argument
 meeting.start(&"meeting_1", contract_id, &"acquisition")
 meeting.get_lines()              # [{speaker, text, word, blurt, failure_response}, ...] for R1
 meeting.get_seconds_per_phrase() # 8.0
@@ -58,8 +58,18 @@ meeting.close()                  # applies every consequence once
   is rejected; unresolved phrases count as misses at close.
 - Closing twice applies nothing the second time and returns the same result.
   `cancel()` stops without applying anything.
-- Acquisition and recovery failures mark the contract lost (`ASE-019`,
-  `OQ-51`); a failed recovery therefore pays 0. A daily meeting never loses the
+- An acquisition failure marks the contract lost (`ASE-019`, `OQ-51`). A
+  recovery meeting resolves its late contract through
+  `ContractsState.deliver_recovered` (`CON-021`, `OQ-10`): 5 hits deliver it as
+  on time, a partial result pays the full price with esteem -8, a failure loses
+  it, pays 0 and costs esteem -15. It needs the `economy` collaborator passed as
+  the fourth constructor argument; without it a won recovery changes nothing.
+  Recovery applies the bank deltas except added work: the project's work is
+  already done. The deltas are applied before the
+  settlement, so they negotiate the price and quality it settles on.
+  `was_recovery_settled()` is false when the settlement was refused (the contract
+  is no longer late with its work done, or the economy rejected the credit); a
+  failed recovery then still loses the contract, as it did before the payout. A daily meeting never loses the
   contract. A scope change negotiation reports its result but leaves the +25 %
   price to the contracts module (`#163`), so this module applies no bank deltas
   in that context.
