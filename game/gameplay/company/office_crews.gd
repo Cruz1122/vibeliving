@@ -7,6 +7,8 @@ const MAX_EVENTS := 200
 const MAX_PENDING := 50
 const KINDS: Array[StringName] = [&"start", &"progress", &"blocked", &"late", &"delivered", &"idle"]
 const ADMIN_ROLES: Array[StringName] = [&"administrative", &"coordination"]
+## Routine updates are added to Crews without a notification (BAL-D7).
+const QUIET_KINDS: Array[StringName] = [&"start", &"progress", &"idle"]
 
 var _messages: Array[Dictionary] = []
 var _events: Array[StringName] = []
@@ -38,6 +40,8 @@ func publish(event_id: StringName, kind: StringName, sender: Dictionary,
 		return sent
 	var main := _message(sender.get("display_name", "Tú"), body, event_id)
 	main["kind"] = kind
+	if QUIET_KINDS.has(kind):
+		main["notify"] = false
 	sent.append(main)
 	if not admin.is_empty() and admin.get("id") != sender.get("id"):
 		var answer := _reply_text(kind, title, context)
