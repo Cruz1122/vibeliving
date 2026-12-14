@@ -97,6 +97,18 @@ func _check_barrio(flow: Node) -> void:
 	_check(flow.consumables.get_count(&"papas") == papas_before + 1, "a barrio purchase adds one papas to the consumables")
 	_check(flow._purchase_item(&"barrio", &"speedmin") == &"unknown_item", "the barrio does not sell speedmin")
 	flow.preview_all_shop_items = false
+	# The barrio is a papas stall: its counter never opens the furniture sell panel.
+	var counter: WorldInteractable = null
+	for target: WorldInteractable in flow._world.find_children("*", "WorldInteractable", true, false):
+		if target.interactable_id == &"shop_barrio":
+			counter = target
+	if counter != null:
+		flow._on_interaction(&"shop_barrio", &"shop", counter)
+		_check(flow._view == flow.View.WORLD and not flow._shop.visible, "the barrio counter does not open the sell panel")
+		_check(flow._prompt.text == "Aquí solo vendemos papas", "the barrio counter says what it sells (got '%s')" % flow._prompt.text)
+	flow._on_interaction(&"shop_ntronix", &"shop", null)
+	_check(flow._view == flow.View.SHOP and flow._shop.visible, "the Ntronix counter still opens the sell panel")
+	flow._close_overlay()
 
 
 func _check_vendor(world: Node3D, shop_id: StringName, entry: Dictionary) -> void:

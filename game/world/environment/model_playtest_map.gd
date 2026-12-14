@@ -1413,7 +1413,7 @@ func _neighborhood_shop() -> void:
 	var stand := NeighborhoodShop.new()
 	stand.position = BARRIO_SITE
 	add_child(stand)
-	var target := _target(stand.counter, _bounds(stand.counter), &"shop_barrio", "Vender en Tienda de barrio", Vector3.ZERO)
+	var target := _target(stand.counter, _bounds(stand.counter), &"shop_barrio", "Tienda de barrio", Vector3.ZERO)
 	target.interaction_kind = &"shop"
 	var papas := _model(stand, "potato_chips", stand.counter_top + Vector3(0.0, 0.002, 0.0), 0.3, PI)
 	_display_product(papas, &"barrio", &"papas")
