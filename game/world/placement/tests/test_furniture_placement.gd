@@ -19,6 +19,8 @@ const CORNER_ORIGIN := &"corner_origin"
 ## The aim point on the floor: 0.5 m in front of the player's feet, as in a small room.
 const AIM_AT := Vector3(0.0, 0.0, -0.5)
 const FLOOR_SIZE := Vector3(20.0, 0.2, 20.0)
+## A compact meeting table, its long side along x.
+const TABLE_SIZE := Vector3(1.6, 0.75, 1.0)
 const CAPSULE_RADIUS := 0.35
 const CAPSULE_HEIGHT := 1.8
 const EYE_HEIGHT := 1.6
@@ -42,6 +44,9 @@ func _initialize() -> void:
 	await _test_solid_obstacle_blocks()
 	await _test_furniture_surface_blocks()
 	await _test_support_follows_the_model_centre()
+	await _test_chair_faces_the_nearest_table()
+	await _test_chair_far_from_a_table_follows_the_view()
+	await _test_chair_ignores_a_table_on_another_floor()
 	if _failures == 0:
 		print("PASS test_furniture_placement")
 	else:
@@ -96,6 +101,69 @@ func _test_support_follows_the_model_centre() -> void:
 	_stand_player(overhang + Vector3(0.0, 0.0, 3.0))
 	await _assert_valid(CORNER_ORIGIN, overhang, false,
 		"a corner-origin model with half its footprint past the edge is red")
+
+
+## The user's meeting setup: looking at the table, the player drops a chair between
+## themselves and the table. The chair must face the table, not the player, and the
+## player can still turn it.
+func _test_chair_faces_the_nearest_table() -> void:
+	var table := _table(Vector3.ZERO)
+	_stand_player(Vector3(0.0, 0.0, 4.0))
+	_player.global_rotation.y = 0.0
+	var seat := Vector3(0.0, 0.0, 1.1)
+	await _preview(CHAIR, seat)
+	_check(_placement.valid, "a chair beside the table is valid")
+	_check_yaw(PI, "a chair dropped in front of the table faces it")
+	_placement.rotate_preview(1)
+	await _settle()
+	_placement._physics_process(0.0)
+	_check_yaw(PI * 1.5, "the player can still turn the chair by a quarter")
+	_placement.cancel()
+	# Beside the table's short end, the chair turns towards that end.
+	await _preview(CHAIR, Vector3(1.4, 0.0, 0.0))
+	_check_yaw(-PI * 0.5, "a chair at the table's end faces the end")
+	_placement.cancel()
+	table.free()
+
+
+func _test_chair_far_from_a_table_follows_the_view() -> void:
+	var table := _table(Vector3.ZERO)
+	_stand_player(Vector3(0.0, 0.0, 7.0))
+	_player.global_rotation.y = 0.0
+	await _preview(CHAIR, Vector3(0.0, 0.0, 4.0))
+	_check_yaw(0.0, "a chair far from any table keeps the player's view yaw")
+	_placement.cancel()
+	table.free()
+
+
+func _test_chair_ignores_a_table_on_another_floor() -> void:
+	var table := _table(Vector3(0.0, -3.0, 0.0))
+	_stand_player(Vector3(0.0, 0.0, 4.0))
+	_player.global_rotation.y = 0.0
+	await _preview(CHAIR, Vector3(0.0, 0.0, 1.1))
+	_check_yaw(0.0, "a table on the floor below does not turn the chair")
+	_placement.cancel()
+	table.free()
+
+
+## A placed meeting table as the map mounts it: a body tagged with its product id.
+func _table(at: Vector3) -> StaticBody3D:
+	var table := _box_body(TABLE_SIZE, at + Vector3.UP * TABLE_SIZE.y * 0.5)
+	table.set_meta(&"furniture_surface", &"mesa_reuniones")
+	return table
+
+
+func _preview(product: StringName, floor_point: Vector3) -> void:
+	_placement.start(1, product)
+	_aim_at(floor_point)
+	await _settle()
+	_placement._physics_process(0.0)
+
+
+func _check_yaw(expected: float, label: String) -> void:
+	var yaw: float = _placement.preview.global_rotation.y
+	_check(is_zero_approx(angle_difference(yaw, expected)),
+		"%s (yaw %.2f, expected %.2f)" % [label, yaw, expected])
 
 
 func _assert_valid(product: StringName, floor_point: Vector3, expected: bool, label: String) -> void:
