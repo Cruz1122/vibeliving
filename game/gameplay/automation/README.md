@@ -44,10 +44,14 @@ The four provisional policies of the phone contract (`presentation_phone.md`,
 |---|---|---|---|
 | `min_profit` | lucas | 0-20,000 step 500 | `agreed_price` (or `base_price`) at least the value. |
 | `viable_deadline` | days | 1-10 | `deadline_days` at least the value. |
-| `max_difficulty` | tier | 1-5 | `difficulty` at most the value. Unknown difficulty passes. |
+| `max_difficulty` | tier | 1-5 | `difficulty` at most the value. Unknown difficulty is deferred while the filter is on. |
 | `station_reserve` | employees | 0-10 | Keep that many free developers unassigned. |
 
-All four start disabled: with no active policy the automation takes nothing.
+All four start disabled: with no active policy the automation takes nothing,
+and that includes Operations (`run_operations`). Turning the last policy off
+stops acceptance instead of widening it. A policy set to its permissive value
+(for example `min_profit` 0) is the explicit way to delegate unrestricted
+acceptance.
 `station_reserve` is interpreted over free developers because those are the
 employees an assignment would occupy; the card calls them stations, but the
 domain has no free station to assign at this point.
@@ -66,7 +70,10 @@ domain has no free station to assign at this point.
 | `get_error_chance(employee_id) -> float` | One decision's error chance | See below. |
 | `evaluate_offer(offer, current_day) -> Dictionary` | One decision | Registers a valid raw offer if it is not in `ContractsState` yet. |
 | `run_day(current_day, offers = []) -> Array[Dictionary]` | Decisions of the day | Empty `offers` reads `ContractsState` open offers. |
-| `get_last_decisions() -> Array[Dictionary]` | Copy of the decision log | |
+| `run_operations(day, intro_id) -> Array[Dictionary]` | Operations-duty decisions | Needs an operations admin and an enabled policy; skips the intro. |
+| `set_difficulty_source(callable)` | Where stored offers get their difficulty | `func(contract_id) -> int`, `-1` unknown. The session passes its content catalog. |
+| `take_operations_idle_notice(day) -> bool` | `true` once per day | With an operations admin available and every policy off: the session shows why nothing is accepted. Not saved. |
+| `get_last_decisions() -> Array[Dictionary]` | Copy of the latest `MAX_DECISIONS` (50) decisions | Older ones are dropped. |
 | `accept_manually(offer_id, day) -> bool` | Delegates to `ContractsState.accept` | AUT-004. |
 | `assign_manually(project_id, employee_id) -> bool` | Delegates to `CompanyState.assign` | AUT-004. |
 | `cancel_manually(contract_id) -> bool` | Delegates to `ContractsState.cancel` | AUT-004. |
@@ -106,10 +113,21 @@ and `reason`. `reason` is one of `&"assigned"`, `&"policy_rejected"`,
 3. A policy never touches a contract that is no longer an offer. A manual
    accept, assign or cancel before `run_day` wins (AUT-004).
 4. The module keeps no static state: two saves never share policies or logs.
-5. `max_difficulty` only sees a `difficulty` present in the offer dictionary.
-   `ContractsState` does not store that field, so offers read back from it pass
-   the policy as unknown. Pass the raw offer dictionaries to `run_day` to apply
-   the policy.
+5. `max_difficulty` reads `difficulty` from the offer dictionary, else from the
+   difficulty source. `ContractsState` does not store the field, so stored
+   offers depend on the source; with the filter on, an offer whose difficulty is
+   unknown is deferred (never accepted), including by Operations.
+6. An offer that `min_profit`, `viable_deadline` or `max_difficulty` reject is
+   declined through `ContractsState.decline_offer` (free, BUG-D3) so the daily
+   board refills; this applies to Operations too. Nothing else declines: a
+   `station_reserve` deferral, a lack of developers or nobody on shift (for
+   example right after the day change, before staff arrives) and an acquisition
+   mistake (`wrong_discard`) all leave the offer open.
+7. Operations does not wait for a negotiation meeting: no offer field exempts an
+   offer from it (the old `requires_meeting` guard had no writer and was
+   removed). The player path through the meeting is unchanged.
+8. A decision records the policy match checked before the acceptance, not a
+   re-evaluation after the assignment consumed a free developer.
 
 ## Wiring for `game/app/` (#124)
 

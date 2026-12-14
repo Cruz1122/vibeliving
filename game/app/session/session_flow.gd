@@ -377,6 +377,7 @@ func _ready() -> void:
 	scope_changes.negotiation_requested.connect(_on_scope_negotiation_requested)
 	scope_changes.request_answered.connect(_on_scope_request_answered)
 	policies = EnterprisePolicies.new(company, contracts)
+	policies.set_difficulty_source(_contract_difficulty)
 	policies.policy_changed.connect(_on_policy_changed)
 
 	var continue_after_reload := _continue_after_reload
@@ -4498,6 +4499,8 @@ func _run_office_operations() -> void:
 	for decision: Dictionary in policies.run_operations(session.clock.get_day(), SessionContent.INTRO.id):
 		if decision.assigned_to != &"":
 			_publish_staff_assignment(decision.assigned_to, decision.offer_id)
+	if policies.take_operations_idle_notice(session.clock.get_day()):
+		_announce_after_fade("Operaciones no acepta contratos: activa una política en Equipo.")
 
 
 ## Feeds the phone the hours left on every contract it shows, so its deadline
@@ -5367,6 +5370,12 @@ func _sync_policy(policy_id: StringName) -> void:
 	var current := policies.get_policy(policy_id)
 	if not current.is_empty():
 		_phone.set_policy(policy_id, int(current["value"]), bool(current["enabled"]))
+
+
+## Canonical difficulty for the max-difficulty policy; contract records omit it.
+func _contract_difficulty(contract_id: StringName) -> int:
+	var data := _content.get_contract(contract_id)
+	return data.difficulty if data != null else EnterprisePolicies.UNKNOWN_DIFFICULTY
 
 
 func _sync_all_policies() -> void:
