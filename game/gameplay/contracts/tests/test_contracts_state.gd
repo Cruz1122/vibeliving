@@ -39,6 +39,7 @@ func _initialize() -> void:
 	_test_cancel_and_lost_states()
 	_test_declining_an_offer_is_free()
 	_test_new_contract_starts_with_a_margin_over_the_expected_quality()
+	_test_offer_carries_its_expected_quality()
 	_test_payout_is_linear_inside_the_tolerance_band()
 	_test_tool_one_at_ninety_percent_accuracy_pays_the_full_price()
 	_test_contract_view_exposes_the_collaborator_api()
@@ -335,6 +336,18 @@ func _test_new_contract_starts_with_a_margin_over_the_expected_quality() -> void
 
 	_check(contracts.get_quality(REGULAR_ID) == 85.0, "quality starts at 85")
 	_check(contracts.get_quality_expected(REGULAR_ID) == 80.0, "an offer without a figure expects 80")
+
+
+## CON-001: the quality a client expects comes from the offer, inside [0, 100].
+func _test_offer_carries_its_expected_quality() -> void:
+	var contracts: ContractsState = _new_state()
+	var definition: Dictionary = _regular_definition()
+	definition["quality_expected"] = 70.0
+	contracts.add_offer(definition)
+	_check(contracts.get_quality_expected(REGULAR_ID) == 70.0, "an offer expecting 70 builds a record expecting 70")
+	var too_high: Dictionary = _regular_definition(&"too_high")
+	too_high["quality_expected"] = 101.0
+	_check(not contracts.add_offer(too_high), "an expected quality above 100 is refused")
 
 
 ## On-time payout: 100 % at or above the expected quality, a linear share from

@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard de riesgo crediticio para Banco Horizonte"
 description = "La vicepresidencia de Ricardo requiere un dashboard de auditoría que cruce cartera vencida, aprobaciones digitales y alertas regulatorias de Banco Horizonte S.A., todo listo para proyectar en junta directiva sin sobresaltos."
 difficulty = 4
+expected_quality = 85.0
 base_price = 33600
 deadline_days = 6
 work_units = 2100

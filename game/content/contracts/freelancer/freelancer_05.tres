@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard minimalista de inventario con todas las métricas"
 description = "Gladys volvió con mejor presupuesto y pide un dashboard 'bien minimalista, casi en blanco', pero que muestre sin hacer scroll las 48 métricas de inventario, caducidad de papas, cajas de Speedmin y precios comparados con el D2 de la esquina."
 difficulty = 3
+expected_quality = 80.0
 base_price = 510
 deadline_days = 3
 work_units = 85
