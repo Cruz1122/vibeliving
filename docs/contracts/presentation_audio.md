@@ -53,7 +53,7 @@ Todo efecto sale por `SFX`; la notificación de Crews va por `Crews`, que envía
 | `play_cue(cue: StringName, world_position: Variant = null) -> bool` | R1 | Suena el cue. Si se proporciona un `Vector3`, el sonido se reproduce en esa posición con atenuación por distancia. Desconocido: `push_warning` y `false`. La notificación con Crews silenciado: `false`, sin sonido. Los cues con variantes (`step`) rotan en orden, nunca al azar. |
 | `play_purchase_result(accepted: bool) -> bool` | R1 | Junto a `shop.show_purchase_result`: caja registradora si R2 aceptó, aviso de error si no. **Nunca** con la intención `purchase_requested`. |
 | `play_meeting_result(won: bool) -> bool` | R1 | Victoria o derrota de El Aserrador según el veredicto de R2. |
-| `play_interaction(interaction_kind: StringName) -> bool` | R1 o `bind_avatar` | `workstation`, `seat`, `meeting` → sentarse; `device`, `consumable`, `leisure`, `sleep` → usar objeto; `portal` → puerta. Otros tipos: silencio y `false`. `# PROVISIONAL (R1/R3: tipos de interacción)` |
+| `play_interaction(interaction_kind: StringName) -> bool` | R1 o `bind_avatar` | `workstation`, `seat`, `meeting` → sentarse; `stand` → levantarse; `device`, `consumable`, `leisure`, `sleep` → usar objeto; `portal` → puerta. Otros tipos: silencio y `false`. `# PROVISIONAL (R1/R3: tipos de interacción)` |
 | `notify_walked(distance: float) -> void` | R1 (cada frame) | Metros caminados desde la llamada anterior. Suena un paso cada `step_distance`. `0`, negativo o NaN: silencio. |
 | `reset_steps() -> void` | R1 | Olvida el paso a medias (tras sentarse, cruzar una puerta o teletransportar). |
 | `set_notifications_muted(muted: bool) -> void` / `is_notifications_muted() -> bool` | R1 | El silencio del celular (decidido por R1/R2). Los demás sonidos siguen. |
@@ -118,7 +118,7 @@ Los `bind_*` conectan por nombre de señal (duck typing): no precargan escenas d
 | `hit`, `miss` | `SFX` | Resultado de vibecoding. |
 | `button_press` | `SFX` | El avatar pulsa el botón (Enter en el computador). |
 | `step` (4 variantes) | `SFX` | Pasos. |
-| `use_object`, `sit` | `SFX` | Usar un objeto, sentarse. |
+| `use_object`, `sit`, `stand` | `SFX` | Usar un objeto, sentarse, levantarse. |
 | `saw_cut`, `saw_jam`, `saw_victory`, `saw_defeat` | `SFX` | El Aserrador: acierto, fallo, reunión ganada o perdida (#25). |
 | `door` | `SFX` | Cruzar una puerta (`play_interaction(&"portal")`, #186). |
 

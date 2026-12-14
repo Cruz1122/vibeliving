@@ -289,6 +289,7 @@ func stand_up() -> void:
 		return
 	if not _seated:
 		return
+	var seat_target: Node = _seat_furniture if is_instance_valid(_seat_furniture) else self
 	_seated = false
 	_seat_swivel = null
 	_seat_furniture = null
@@ -299,6 +300,7 @@ func stand_up() -> void:
 	_head.position.y = _head_height
 	_head.rotation.x = 0.0
 	_clear_focus()
+	interaction_triggered.emit(&"stand", &"stand", seat_target)
 
 
 func is_seated() -> bool:
