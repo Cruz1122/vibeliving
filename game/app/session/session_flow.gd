@@ -1175,7 +1175,7 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	elif result == AserradorRules.RESULT_FAILED:
 		_shift_bar(&"stress", EVENTS_CONFIG.meeting_failed_stress_delta)
 	if mode == AserradorRules.CONTEXT_DAILY and is_instance_valid(_daily_table):
-		_finish_office_daily()
+		_finish_office_daily(result)
 	else:
 		_tell_meeting_result(mode, result)
 	if mode == AserradorRules.CONTEXT_ACQUISITION:
@@ -5064,9 +5064,14 @@ func _daily_attendees() -> Array[StringName]:
 	return seated
 
 
-func _finish_office_daily() -> void:
+## The team always counts as having met; the productivity boost is the reward for
+## winning the meeting (BAL-D8 A), so a failed one gives none and says so.
+func _finish_office_daily(result: StringName) -> void:
 	var attendees := _daily_attendees()
 	daily_meetings.attend_team(session.clock.get_day())
+	if result == AserradorRules.RESULT_FAILED:
+		_flash_prompt("Reunión fallida · %d asistentes: sin bonus de productividad" % attendees.size())
+		return
 	company.boost_daily_attendees(attendees)
 	_flash_prompt("Reunión lista · %d asistentes: +25 %% de productividad durante 2 horas" % attendees.size())
 
