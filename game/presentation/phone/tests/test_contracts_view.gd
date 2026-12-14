@@ -15,8 +15,10 @@ var _failures: int = 0
 func _initialize() -> void:
 	await _test_eight_data()
 	await _test_allowed_actions()
+	await _test_negotiation_shows_the_meeting()
 	await _test_accept()
 	await _test_delivery()
+	await _test_recovery_request()
 	await _test_cancel_confirmation()
 	await _test_locked_entries()
 	await _test_view_decides_nothing()
@@ -41,7 +43,7 @@ func _test_eight_data() -> void:
 	for text in ["Gladys", BRIEF, "Pago 1,18 palos", "Entrega: Día 3, 18:00", "Trabajo: 30 uds.", "Calidad esperada: 80", "Dificultad: 2", "Oferta"]:
 		_check(_has_text(offer, text), "offer shows '%s' before accepting" % text)
 	var project: Node = view.get_card(&"contract", &"c1")
-	for text in ["Camila", "Pago 200 lukas", "Entrega: Día 4, 10:00", "Trabajo: 5 / 20 uds.", "Calidad esperada: 70", "Dificultad: 1", "Activo"]:
+	for text in ["Camila", "Pago 200 lucas", "Entrega: Día 4, 10:00", "Trabajo: 5 / 20 uds.", "Calidad esperada: 70", "Dificultad: 1", "Activo"]:
 		_check(_has_text(project, text), "project shows '%s'" % text)
 	phone.go_back()
 	_check(phone.get_current_app() == &"chateo" and not _app(phone).is_contracts_open(), "Back closes the contracts view and stays in Chateo")
@@ -64,7 +66,7 @@ func _test_allowed_actions() -> void:
 	var view: Control = _view(phone)
 	_check(_actions(view.get_card(&"offer", &"o1")) == ["Accept", "Reject"], "offer: accept and reject")
 	var expected: Dictionary = {
-		&"negotiation": [], &"active": ["Cancel"], &"ready": ["Cancel", "Deliver"], &"late": ["Cancel"],
+		&"negotiation": ["Cancel"], &"active": ["Cancel"], &"ready": ["Cancel", "Deliver"], &"late": ["Cancel"],
 		&"delivered": [], &"cancelled": [], &"lost": [], &"inventado": [],
 	}
 	for state in expected:
@@ -76,7 +78,7 @@ func _test_allowed_actions() -> void:
 	phone.set_contract_state(&"c1", &"late")
 	_check(_has_text(view.get_card(&"contract", &"c1"), "Atrasado"), "a late project is shown as Atrasado (GDD, tabla 13)")
 	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 20, 70, 1, &"late")
-	_check(_actions(view.get_card(&"contract", &"c1")) == ["Cancel", "Deliver"], "a late project with its work done offers Entregar and Cancelar")
+	_check(_actions(view.get_card(&"contract", &"c1")) == ["Cancel", "Deliver", "Recover"], "a late project with its work done offers Entregar, Pedir recuperación and Cancelar")
 	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 19, 70, 1, &"late")
 	_check(_actions(view.get_card(&"contract", &"c1")) == ["Cancel"], "a late project with work left offers Cancelar only")
 	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 5, 70, 1, &"active")
@@ -150,6 +152,38 @@ func _test_delivery() -> void:
 	_check(_has_text(view.get_card(&"contract", &"c1"), "Entregado"), "the domain's answer is shown")
 	phone.remove_contract(&"c1")
 	_check(view.get_card(&"contract", &"c1") == null, "remove_contract takes it off the list")
+	phone.free()
+
+
+func _test_recovery_request() -> void:
+	var phone: Control = await _phone_with_contracts()
+	var view: Control = _view(phone)
+	var requested: Array = []
+	phone.recovery_requested.connect(func(id: StringName) -> void: requested.append(id))
+	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 19, 70, 1, &"late")
+	_check(_button(view, &"c1", "Recover").disabled, "Pedir recuperación is off while the late project has work left")
+	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 20, 70, 1, &"late")
+	var card: Control = view.get_card(&"contract", &"c1")
+	_check(not _button(view, &"c1", "Recover").disabled, "Pedir recuperación is on for a late project with its work done")
+
+	# The risk comes first: pressing the button only asks, and nothing is booked.
+	_button(view, &"c1", "Recover").pressed.emit()
+	_check(requested.is_empty(), "Pedir recuperación books nothing by itself")
+	_check(card.is_confirming(), "the card asks before it books")
+	var question: String = ""
+	for label: Label in card.find_child("RecoverRow", true, false).find_children("*", "Label", true, false):
+		question += label.text + " "
+	for word: String in ["5 frases", "precio completo", "8", "15", "pierdes el contrato"]:
+		_check(question.contains(word), "the question states the outcomes (%s)" % word)
+	_button(view, &"c1", "KeepRecover").pressed.emit()
+	_check(requested.is_empty() and not card.is_confirming(), "declining the question books nothing")
+
+	_button(view, &"c1", "Recover").pressed.emit()
+	_button(view, &"c1", "ConfirmRecover").pressed.emit()
+	_button(view, &"c1", "ConfirmRecover").pressed.emit()
+	_check(requested == [&"c1"], "confirming emits recovery_requested(contract_id) exactly once")
+	phone.set_contract_state(&"c1", &"late")
+	_check(not _button(view, &"c1", "Recover").disabled, "a refusal lets the player ask again")
 	phone.free()
 
 
@@ -234,7 +268,7 @@ func _test_view_decides_nothing() -> void:
 	_check(phone.get_contracts()[0]["state"] == &"ready", "a passed deadline does not make the project late: the domain says it")
 	phone.show_contract(&"c5", "", "", -7, "", -1, -1, -1, -1, &"active")
 	var card: Node = view.get_card(&"contract", &"c5")
-	_check(_has_text(card, "Pago −7 lukas") and _has_text(card, "—"), "payment shown with real minus and empty texts as a dash")
+	_check(_has_text(card, "Pago −7 lucas") and _has_text(card, "—"), "payment shown with real minus and empty texts as a dash")
 	phone.free()
 
 
@@ -482,6 +516,28 @@ func _test_playground_loop() -> void:
 # --- Helpers ---------------------------------------------------------------------
 
 ## Phone with one offer (o1) and one active project (c1), contracts view open.
+## T-308: a project in negotiation shows its date as the meeting, with one next step.
+func _test_negotiation_shows_the_meeting() -> void:
+	var phone: Control = await _phone_with_contracts()
+	phone.show_contract(&"c2", "Gladys", BRIEF, 900, "Día 5 · 09:00", 20, 0, 70, 1, &"negotiation")
+	await process_frame
+	var card: Node = _view(phone).get_card(&"contract", &"c2")
+	_check(_has_text(card, "Reunión: Día 5 · 09:00") and not _has_text(card, "Entrega: Día 5 · 09:00"),
+		"a negotiation card labels its date as the meeting")
+	var next_step := card.find_child("NextStep", true, false) as Label
+	_check(next_step != null and _visible_text(card, next_step.text) and next_step.text.begins_with("Siguiente:"),
+		"a negotiation card shows one next-step line")
+	var active_step := _view(phone).get_card(&"contract", &"c1").find_child("NextStep", true, false) as Label
+	_check(active_step != null and not active_step.visible, "an active project shows no negotiation next step")
+	phone.go_back()
+	await process_frame
+	var nested: Node = _app(phone).find_child("Deadline", true, false)
+	var labels: Array = _app(phone).find_children("Deadline", "Label", true, false).map(func(label: Label) -> String: return label.text)
+	_check(nested != null and labels.has("Reunión: Día 5 · 09:00") and labels.has("Entrega: Día 4, 10:00"),
+		"the project rows in Mensajes label the meeting and the delivery apart: %s" % [labels])
+	phone.free()
+
+
 func _phone_with_contracts() -> Control:
 	var phone: Control = (load(PHONE_PATH) as PackedScene).instantiate()
 	root.add_child(phone)
@@ -509,7 +565,7 @@ func _button(view: Control, contract_id: StringName, button_name: String) -> But
 ## Names of the main action buttons that can be pressed now, sorted.
 func _actions(card: Node) -> Array:
 	var names: Array = []
-	for button_name in ["Accept", "Cancel", "Deliver", "Reject"]:
+	for button_name in ["Accept", "Cancel", "Deliver", "Recover", "Reject"]:
 		var button := card.find_child(button_name, true, false) as Button
 		if button != null and button.is_visible_in_tree() and not button.disabled:
 			names.append(button_name)

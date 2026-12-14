@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard de arriendos relámpago de RentaFácil"
 description = "Esteban busca un dashboard inmobiliario que cruce visitas virtuales, apartamentos 'acogedores de doce metros' y renovaciones de contrato. Pide un botón de pánico suave cuando un inquilino pregunta por la humedad de la pared."
 difficulty = 2
+expected_quality = 75.0
 base_price = 4800
 deadline_days = 4
 work_units = 400

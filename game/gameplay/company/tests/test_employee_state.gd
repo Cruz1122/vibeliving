@@ -13,6 +13,7 @@ const EmployeeVitalsConfigScript: GDScript = preload("res://game/gameplay/compan
 const OFFICE: StringName = &"startup_office"
 const HALL: StringName = &"startup_hall"
 const PROJECT: StringName = &"project_landing"
+const SECOND_PROJECT: StringName = &"project_second"
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
 
 const EXIT_SUCCESS_CODE: int = 0
@@ -35,8 +36,13 @@ func _initialize() -> void:
 	_test_rumination_full_boosts_one_hour()
 	_test_mostly_distracted_day_lowers_quality()
 	_test_calm_senior_day_raises_quality()
+	_test_reassigned_day_settles_quality_per_project()
+	_test_unassigned_day_still_settles_quality()
+	_test_late_project_hour_adds_work_but_no_quality()
+	_test_room_entry_keeps_the_distraction_until_the_startle()
 	_test_bars_and_experience_survive_a_save()
 	_test_legacy_employee_record_loads()
+	_test_project_hours_survive_a_save_and_default_for_v1_0()
 
 	if _failures == 0:
 		print("PASS test_employee_state")
@@ -216,18 +222,21 @@ func _test_rumination_full_boosts_one_hour() -> void:
 	company.assign(&"employee_1", _active_project())
 	company.set_player_room(OFFICE)
 
+	# Shipped employee_vitals_config.tres: +25% cap at 40 h (+0.625%/h).
+	# h10 (0 h exp): 4.4; h11 (1 h): +4.4275 = 8.8275;
+	# h12 (2 h, x1.5 buff): +6.6825 = 15.51; h13 (3 h): +4.4825 = 19.9925.
 	company.advance_hour(10)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "the first hour is normal")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "the first hour is normal (4.4)")
 	company.advance_hour(11)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 8.8), "the bar fills without a boost yet")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 8.8275), "the bar fills without a boost yet (8.8275)")
 	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"rumination"), 1.0),
 		"the rumination bar is full")
 	company.advance_hour(12)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 15.4),
-		"the next hour works at x1.5")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 15.51),
+		"the next hour works at x1.5 (15.51)")
 	company.advance_hour(13)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 19.8),
-		"the boost lasts one game hour")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 19.9925),
+		"the boost lasts one game hour (19.9925)")
 
 
 func _test_mostly_distracted_day_lowers_quality() -> void:
@@ -253,6 +262,9 @@ func _test_calm_senior_day_raises_quality() -> void:
 	_check(company.hire(senior) == &"employee_1", "the senior is hired")
 	company.assign(&"employee_1", _active_project())
 	company.set_player_room(OFFICE)
+	# Quality starts at 100 and clamps there (OQ-52 amended in 1.1), so lower it
+	# first to leave room for the +1 the calm senior adds at day close.
+	_check(_contracts.apply_quality_delta(PROJECT, -5.0), "setup: project quality lowered below 100")
 	var starting_quality: float = _contracts.get_quality(PROJECT)
 	_hours(company, range(10, 19))
 	company.advance_day(3)
@@ -260,6 +272,132 @@ func _test_calm_senior_day_raises_quality() -> void:
 		"the senior ends the day below the stress threshold")
 	_check(is_equal_approx(_contracts.get_quality(PROJECT), starting_quality + 1.0),
 		"a calm senior raises project quality by 1")
+
+
+func _second_project() -> StringName:
+	_contracts.add_offer({
+		"id": SECOND_PROJECT, "client_id": &"client_a", "work_required": 10000.0,
+		"agreed_price": 2400, "deadline_days": 30,
+	})
+	_contracts.accept(SECOND_PROJECT, 1)
+	return SECOND_PROJECT
+
+
+## A distracted employee that worked [param first_hours] on PROJECT, was moved to
+## the second project and worked [param second_hours] there. Day not closed yet.
+func _split_shift_company(first_hours: int, second_hours: int) -> CompanyState:
+	var company: CompanyState = _staffed_company(100000, &"startup", null, true)
+	company.assign(&"employee_1", _active_project())
+	_second_project()
+	company.set_player_room(HALL)
+	var hour: int = 10
+	for _step in first_hours:
+		company.advance_hour(hour)
+		hour += 1
+	company.assign(&"employee_1", SECOND_PROJECT)
+	for _step in second_hours:
+		company.advance_hour(hour)
+		hour += 1
+	return company
+
+
+func _test_reassigned_day_settles_quality_per_project() -> void:
+	var company: CompanyState = _split_shift_company(4, 0)
+	var first_quality: float = _contracts.get_quality(PROJECT)
+	var second_quality: float = _contracts.get_quality(SECOND_PROJECT)
+	company.advance_day(2)
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), first_quality - 2.0),
+		"the project worked on takes the poor-day effect after a reassignment")
+	_check(is_equal_approx(_contracts.get_quality(SECOND_PROJECT), second_quality),
+		"a project with no hours worked is untouched")
+
+	var split: CompanyState = _split_shift_company(3, 1)
+	first_quality = _contracts.get_quality(PROJECT)
+	second_quality = _contracts.get_quality(SECOND_PROJECT)
+	split.advance_day(2)
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), first_quality - 1.5),
+		"three of four hours on the first project take three quarters of the effect")
+	_check(is_equal_approx(_contracts.get_quality(SECOND_PROJECT), second_quality - 0.5),
+		"one of four hours on the second project takes a quarter of the effect")
+
+	split.assign(&"employee_1", PROJECT)
+	first_quality = _contracts.get_quality(PROJECT)
+	split.advance_day(3)
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), first_quality),
+		"the next day starts with no hours carried over")
+
+
+func _test_unassigned_day_still_settles_quality() -> void:
+	var company: CompanyState = _split_shift_company(4, 0)
+	company.assign(&"employee_1", &"")
+	var starting_quality: float = _contracts.get_quality(PROJECT)
+	company.advance_day(2)
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), starting_quality - 2.0),
+		"removing the assignment does not erase the effect of the work already done")
+
+
+func _test_late_project_hour_adds_work_but_no_quality() -> void:
+	var company: CompanyState = _staffed_company(100000, &"startup", null, true)
+	company.assign(&"employee_1", _active_project(1000.0, 1))
+	_contracts.advance_day(3)
+	company.set_player_room(HALL)
+	var starting_quality: float = _contracts.get_quality(PROJECT)
+	_hours(company, [10, 11, 12])
+	_check(_contracts.get_work_done(PROJECT) > 0.0, "a late project keeps receiving work")
+	company.advance_day(2)
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), starting_quality),
+		"a late project takes no daily quality delta")
+
+
+func _test_room_entry_keeps_the_distraction_until_the_startle() -> void:
+	var company: CompanyState = _staffed_company(100000, &"startup", null, true)
+	company.assign(&"employee_1", _active_project())
+	company.set_player_room(HALL)
+	company.advance_hour(10)
+	_check(_employee_status(company) == CompanyState.STATUS_DISTRACTED, "the employee is distracted")
+	var work_before: float = _contracts.get_work_done(PROJECT)
+
+	company.set_player_room(OFFICE)
+	company.advance_hour(11)
+	_check(_employee_status(company) == CompanyState.STATUS_DISTRACTED,
+		"entering the room keeps the distraction")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT) - work_before, 0.4),
+		"the room-entry hour still works at the distracted factor")
+
+	_check(company.startle_employee(&"employee_1"), "the proximity startle clears the distraction")
+	company.advance_hour(12)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT) - work_before, 0.4 + 4.4),
+		"after the startle the employee works as observed")
+
+
+func _test_project_hours_survive_a_save_and_default_for_v1_0() -> void:
+	var company: CompanyState = _split_shift_company(3, 1)
+	var saved: Dictionary = bytes_to_var(var_to_bytes(company.to_save()))
+	var first_quality: float = _contracts.get_quality(PROJECT)
+	var second_quality: float = _contracts.get_quality(SECOND_PROJECT)
+	var restored: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	_check(restored.from_save(saved), "a save with project hours loads")
+	restored.advance_day(2)
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), first_quality - 1.5)
+		and is_equal_approx(_contracts.get_quality(SECOND_PROJECT), second_quality - 0.5),
+		"the saved hours per project settle after a load")
+
+	var v1: CompanyState = _staffed_company(100000, &"startup", null, true)
+	v1.assign(&"employee_1", _active_project())
+	v1.set_player_room(HALL)
+	_hours(v1, [10, 11, 12])
+	var legacy: Dictionary = bytes_to_var(var_to_bytes(v1.to_save()))
+	legacy["employees"][&"employee_1"].erase("project_hours")
+	var starting_quality: float = _contracts.get_quality(PROJECT)
+	var loaded: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	_check(loaded.from_save(legacy), "a v1.0.0 employee record without project hours loads")
+	loaded.advance_day(2)
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), starting_quality - 2.0),
+		"a v1.0.0 shift is attributed to the assigned project")
+	var invalid: Dictionary = bytes_to_var(var_to_bytes(v1.to_save()))
+	invalid["employees"][&"employee_1"]["project_hours"] = {PROJECT: -1.0}
+	_check(not CompanyStateScript.new(_economy, _progression, _contracts, _roll).from_save(invalid),
+		"negative project hours are rejected")
 
 
 func _test_bars_and_experience_survive_a_save() -> void:

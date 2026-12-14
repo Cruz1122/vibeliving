@@ -26,7 +26,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 20
 - Description: An employee is junior, intermediate, or senior. The level affects performance, decisions, and salary.
 - Acceptance: A senior and a junior with the same role differ in salary and base productivity.
-- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Salaries are 150, 300, and 550 lucas per day for junior, intermediate, and senior.
+- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Salaries are 150, 300, and 550 lucas per day for junior, intermediate, and senior, settled through each seated employee's prepaid pay box in physical offices (GDD-D1; auto-funded by an Enterprise operations administrator when present).
 - Resolution [OQ-36](16_resolved_questions.md#oq-36-hiring): Startup offers juniors and intermediates. Seniors appear from Enterprise.
 
 ### EMP-004 Humorous archetypes
@@ -76,11 +76,15 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 
 ### EMP-010 Employee productivity formula
 
-- Status: Proposed
+- Status: Resolved
 - Source: §2.3.2
 - Description: The proposed model is productivity per interval equals base productivity times the tool, equipment, experience, wellbeing, and state factors. The state factor for distraction is lower than the state factor for observed work.
 - Acceptance: A unit test computes the work of one interval from the six values and matches the game result.
 - Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): The state factors are 1.1 for observed work, 1.0 for unobserved work, and 0.1 for distraction.
+- Resolution (GDD-D3, 2026-12-14, PROVISIONAL): One shared rate function computes work per hour for both production and project ETA as `work_units_per_hour x tool x equipment x (productivity / level_reference) x experience_factor x wellbeing_factor x state_factor`, with data in `game/gameplay/company/employee_vitals_config.tres`:
+  - `experience_factor = 1 + 0.25 * min(experience / 40, 1)` (`experience_factor_cap = 0.25`, `experience_hours_to_cap = 40.0`).
+  - `wellbeing_factor = 0.9` while `stress >= 70` (`stressed_productivity_threshold = 70.0`, `stressed_productivity_factor = 0.9`), multiplied by the rumination `x1.5` buff when active.
+  - `Sueño` is display-only for staff productivity (rises during the workday and resets at night, with no productivity penalty).
 
 ### EMP-011 Experience grows with work
 
@@ -96,6 +100,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Description: The contract transitions say that work by the player or by an assigned employee produces progress and possible changes of quality. The GDD does not define how an employee raises or lowers the quality of a project.
 - Acceptance: The data and the rules state how employee work changes quality, and a test covers the rule.
 - Resolution [OQ-38](16_resolved_questions.md#oq-38-employee-effect-on-quality): Per workday and employee: quality -2 after a mostly distracted or stressed day, +1 for a calm senior, otherwise 0.
+- Amendment (BAL-D5 A, 2026-12-14): Employee working hours add no per-tier AI quality bonus; project quality changes from staff work occur exclusively through the OQ-38 day-close settlement.
 
 ## Behavior
 
@@ -156,7 +161,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.1, Tabla 18, Tabla 20
 - Description: Each employee has the four bars, and estrés affects resignation. The GDD does not define how the bars of an employee rise and fall during the workday or between days.
 - Acceptance: The data and the rules define the sources and sinks of each employee bar.
-- Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): Estrés rises with work, late projects, startles, and unpaid days. Estrés of 85 or more can cause a resignation at the day change.
+- Resolution [OQ-39](16_resolved_questions.md#oq-39-employee-bars): Estrés rises with work, late projects, startles, and unpaid days. Estrés of 85 or more can cause a resignation at the day change. Per GDD-D3, estrés >= 70 applies a `x0.9` wellbeing factor to productivity and Sueño is display-only.
 
 ## Automation in Enterprise
 

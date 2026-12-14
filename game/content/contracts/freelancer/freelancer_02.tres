@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard de entregas de papelería sin excusas"
 description = "Tras el primer éxito, Camila pide un dashboard para rastrear afiches, carnés y volantes que siempre salen 'en diez minuticos'. Quiere un semáforo en rojo chillón que le avise cuándo ya es tarde para prometer entregas el mismo día."
 difficulty = 1
+expected_quality = 70.0
 base_price = 270
 deadline_days = 2
 work_units = 45

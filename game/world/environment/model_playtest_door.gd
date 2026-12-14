@@ -9,6 +9,11 @@ const SWEEP_STEPS := 16
 
 const OPEN_PROMPT := "Abrir o cerrar puerta"
 const BLOCKED_PROMPT := "Sal del marco para cerrar"
+const SWEEP_PROMPT := "Apártate de la puerta"
+## Seconds a door opened for staff or a client stays open after their last request.
+const STAFF_CLOSE_DELAY := 1.5
+## Seconds the refusal prompt stays before the plain prompt returns.
+const REFUSAL_PROMPT_SECONDS := 1.5
 
 var is_open := false
 var access_locked := false:
@@ -21,7 +26,7 @@ var locked_prompt := "":
 	set(value):
 		locked_prompt = value
 		_sync_prompts()
-## Price in lukas shown with the money icon next to [member locked_prompt]; 0 shows none.
+## Price in lucas shown with the money icon next to [member locked_prompt]; 0 shows none.
 var locked_price := 0:
 	set(value):
 		locked_price = value
@@ -34,6 +39,14 @@ var _automatic := false
 var _progress := 0.0
 var _motion: Tween
 var _sound_center := Vector3.ZERO
+## Leaf boxes at every sweep step, in door space: {"shape": BoxShape3D, "pose": Transform3D}.
+var _sweep_poses: Array[Dictionary] = []
+var _staff_opened := false
+var _staff_hold := 0.0
+
+
+func _ready() -> void:
+	set_physics_process(false)
 
 
 func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
@@ -81,11 +94,13 @@ func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
 		doorway = doorway.merge(local) if doorway.has_volume() else local
 		leaf_bounds.append(bounds)
 		sweeps.append(local)
+		_add_sweep_pose(inverse * leaf.global_transform, bounds)
 	for step in range(1, SWEEP_STEPS + 1):
 		_apply(float(step) / SWEEP_STEPS)
 		for index in leaves.size():
 			var moved := inverse * leaves[index].global_transform * leaf_bounds[index]
 			sweeps[index] = sweeps[index].merge(moved)
+			_add_sweep_pose(inverse * leaves[index].global_transform, leaf_bounds[index])
 	_apply(0.0)
 	var clearance := Area3D.new()
 	clearance.name = "DoorPlacementClearance"
@@ -106,6 +121,12 @@ func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
 	var passage_size := Vector3(doorway.size.x, doorway.size.y, 7.0 if automatic else 0.54)
 	_sound_center = doorway.get_center()
 	_add_box(_passage, AABB(doorway.get_center() - passage_size * 0.5, passage_size))
+
+
+func _add_sweep_pose(leaf_pose: Transform3D, bounds: AABB) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = bounds.size
+	_sweep_poses.append({"shape": shape, "pose": leaf_pose * Transform3D(Basis.IDENTITY, bounds.get_center())})
 
 
 func _leaf_bounds(leaf: Node3D) -> AABB:
@@ -163,15 +184,67 @@ func _toggle(_id: StringName, _player: Node) -> void:
 	if access_locked:
 		access_requested.emit()
 		return
-	if not is_open or not _is_player_in_passage():
-		_set_open(not is_open)
+	if is_open and _is_player_in_passage():
+		return
+	if _is_player_in_sweep():
+		_refuse()
+		return
+	# The player now owns the door: staff never close it behind them.
+	_staff_opened = false
+	set_physics_process(false)
+	_set_open(not is_open)
 
 
+## Opens the door for an employee or a client walking through. They keep calling it while
+## they stand at the door; once they stop, the door closes again after
+## [constant STAFF_CLOSE_DELAY] unless the player stands in the passage or the sweep.
+## A door the player opened is left open. Returns whether the leaves are open enough to pass.
 func open_for_staff() -> bool:
 	if access_locked:
 		return false
-	_set_open(true)
+	if not is_open:
+		if _is_player_in_sweep():
+			return false
+		_staff_opened = true
+		_set_open(true)
+	if _staff_opened:
+		_staff_hold = STAFF_CLOSE_DELAY
+		set_physics_process(true)
 	return _progress >= 0.9
+
+
+func _physics_process(delta: float) -> void:
+	_staff_hold -= delta
+	if _staff_hold > 0.0 or _is_player_in_passage() or _is_player_in_sweep():
+		return
+	_staff_opened = false
+	set_physics_process(false)
+	_set_open(false)
+
+
+## Hinged leaves move by tween and would sweep straight through the player's capsule.
+## Only the player blocks them (as in the passage): clients and staff are scripted
+## walkers that wait for the door, and one standing in the arc must not lock it.
+func _is_player_in_sweep() -> bool:
+	if _automatic or _sweep_poses.is_empty() or not is_inside_tree():
+		return false
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = 1
+	for sweep: Dictionary in _sweep_poses:
+		query.shape = sweep.shape
+		query.transform = global_transform * (sweep.pose as Transform3D)
+		for hit: Dictionary in space.intersect_shape(query, 8):
+			var body := hit.collider as Node
+			if body is CharacterBody3D and body.is_in_group(WorldInteractable.PLAYER_GROUP):
+				return true
+	return false
+
+
+func _refuse() -> void:
+	for target in _targets:
+		target.prompt_text = SWEEP_PROMPT
+	get_tree().create_timer(REFUSAL_PROMPT_SECONDS).timeout.connect(_sync_prompts)
 
 
 ## Only the player blocks a hinged door. Employees, clients and pedestrians walk through the

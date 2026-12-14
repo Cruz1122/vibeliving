@@ -18,9 +18,27 @@ func _initialize() -> void:
 	await _test_no_menu()
 	await _test_notice_and_auto_close()
 	await _test_api_kept()
+	await _test_configure_before_ready()
 	if _failures == 0:
 		print("test_shop_catalog: all checks passed")
 	quit(0 if _failures == 0 else 1)
+
+
+func _test_configure_before_ready() -> void:
+	print("- configure() before the node is ready applies on _ready without crashing")
+	_closes = 0
+	var catalog: Control = (load(CATALOG_PATH) as PackedScene).instantiate()
+	catalog.close_requested.connect(func() -> void: _closes += 1)
+	catalog.configure(&"d2", "D2", _products())
+	catalog.set_assets([] as Array[Dictionary], 100)
+	root.add_child(catalog)
+	await process_frame
+	var notice: Label = catalog.get_node("%Notice")
+	_check(notice.visible and notice.text == "Entra a D2 y acércate a un producto para comprarlo", "the pending notice shows on _ready (got '%s')" % notice.text)
+	await create_timer(2.8).timeout
+	_check(_closes == 1, "the pending notice also closes by itself")
+	catalog.queue_free()
+	await process_frame
 
 
 func _products() -> Array[Dictionary]:
