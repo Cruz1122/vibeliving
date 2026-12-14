@@ -174,6 +174,7 @@ var _new_game := true
 var _ending_complete := false
 var _last_clock_minute := -1
 var _preferences := PlayerPreferences.new()
+var _cached_shadow_lights: Array[DirectionalLight3D] = []
 ## Player key and gamepad bindings (Opciones > Controles), saved apart (7/12).
 var _input_bindings := InputBindings.new()
 ## The last input came from a gamepad (prompts show pad buttons).
@@ -436,9 +437,9 @@ func _ready() -> void:
 	_pause.title_requested.connect(_back_to_title)
 	for menu: Control in [_title, _pause]:
 		menu.volume_change_requested.connect(_save_volume)
-		menu.mouse_sensitivity_change_requested.connect(_save_preference.bind(&"sensitivity"))
-		menu.fov_change_requested.connect(_save_preference.bind(&"fov"))
-		menu.ui_scale_change_requested.connect(_save_preference.bind(&"ui_scale"))
+		menu.mouse_sensitivity_change_requested.connect(_save_slider_preference.bind(&"sensitivity"))
+		menu.fov_change_requested.connect(_save_slider_preference.bind(&"fov"))
+		menu.ui_scale_change_requested.connect(_save_slider_preference.bind(&"ui_scale"))
 		menu.subtitles_change_requested.connect(_save_preference.bind(&"subtitles"))
 		menu.reduce_motion_change_requested.connect(_save_preference.bind(&"reduce_motion"))
 		menu.invert_y_change_requested.connect(_save_preference.bind(&"invert_y"))
@@ -448,10 +449,15 @@ func _ready() -> void:
 		# the embedded OptionsMenu instead of widening the title/pause contract.
 		var options := _embedded_options(menu)
 		if options != null:
+			options.preferences_commit_requested.connect(_flush_preferences)
 			options.quality_preset_change_requested.connect(_save_quality_preset)
 			options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
-			options.shadow_distance_change_requested.connect(_save_graphics_preference.bind(&"shadow_distance"))
+			options.shadow_distance_change_requested.connect(_save_slider_graphics_preference.bind(&"shadow_distance"))
 			options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
+			options.render_scale_change_requested.connect(_save_slider_graphics_preference.bind(&"render_scale"))
+			options.shadows_enabled_change_requested.connect(_save_graphics_preference.bind(&"shadows_enabled"))
+			options.fps_cap_change_requested.connect(_save_graphics_preference.bind(&"fps_cap"))
+			options.window_size_change_requested.connect(_save_graphics_preference.bind(&"window_size"))
 			options.input_binding_change_requested.connect(_on_input_binding_change)
 			options.input_bindings_reset_requested.connect(_on_input_bindings_reset)
 	_input_bindings.load_saved()
@@ -538,6 +544,8 @@ func _ready() -> void:
 	# undo the mode/VSync they set before mounting the scene.
 	if not startup_display_is_script_owned():
 		apply_display_preferences(_preferences.read(&"fullscreen"), _preferences.read(&"vsync"))
+		if not _preferences.read(&"fullscreen"):
+			apply_window_size(Vector2i(_preferences.read(&"window_size")))
 
 	hud.quick_slot_select_requested.connect(_on_quick_slot)
 	hud.set_balance(economy.get_balance())
@@ -623,6 +631,10 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(viewport)
 	return viewport
+
+
+func _exit_tree() -> void:
+	_preferences.flush()
 
 
 func _process(delta: float) -> void:
@@ -1396,7 +1408,40 @@ func _sync_psychosis() -> void:
 
 
 func _save_volume(channel: StringName, value: float) -> void:
-	_save_preference(value, channel)
+	_save_slider_preference(value, channel)
+
+
+func _save_slider_preference(value: Variant, key: StringName) -> void:
+	_preferences.set_value(key, value)
+	match key:
+		&"master", &"music", &"sfx", &"crews":
+			var volume := clampf(float(_preferences.read(key)), 0.0, 1.0)
+			_audio.set_channel_volume(key, volume)
+			_title.set_volume(key, volume)
+			_pause.set_volume(key, volume)
+		&"sensitivity":
+			var sensitivity := clampf(float(_preferences.read(key)), 0.25, 2.0)
+			_title.set_mouse_sensitivity(sensitivity)
+			_pause.set_mouse_sensitivity(sensitivity)
+			if is_instance_valid(_player):
+				_player.mouse_sensitivity = FpsController.DEFAULT_MOUSE_SENSITIVITY * sensitivity
+		&"fov":
+			var fov := clampf(float(_preferences.read(key)), 60.0, 100.0)
+			_title.set_fov(fov)
+			_pause.set_fov(fov)
+			if is_instance_valid(_player):
+				_player.set_field_of_view(fov)
+		&"ui_scale":
+			var scale := clampf(float(_preferences.read(key)), 0.6, 1.25)
+			_title.set_ui_scale(scale)
+			_pause.set_ui_scale(scale)
+			hud.set_ui_scale(scale)
+			if is_instance_valid(_mission_tracker):
+				_mission_tracker.set_ui_scale(scale)
+
+
+func _flush_preferences() -> void:
+	_preferences.flush()
 
 
 func _save_preference(value: Variant, key: StringName) -> void:
@@ -1405,6 +1450,8 @@ func _save_preference(value: Variant, key: StringName) -> void:
 	# never on every slider tick and never one setting from the other's control.
 	if key == &"fullscreen":
 		apply_fullscreen(_preferences.read(&"fullscreen"))
+		if not _preferences.read(&"fullscreen"):
+			apply_window_size(Vector2i(_preferences.read(&"window_size")))
 	elif key == &"vsync":
 		apply_vsync(_preferences.read(&"vsync"))
 	_apply_preferences()
@@ -1418,9 +1465,51 @@ func _save_quality_preset(preset: StringName) -> void:
 
 ## One graphics knob moved: it no longer matches a preset, so mark the rest custom.
 func _save_graphics_preference(value: Variant, key: StringName) -> void:
-	_preferences.write(key, value)
-	_preferences.write(&"quality_preset", PlayerPreferences.CUSTOM_PRESET)
-	_apply_preferences()
+	if not _preferences.set_graphics_value(key, value):
+		return
+	_preferences.flush()
+	_sync_graphics_option_controls(key)
+	_apply_graphics_option(key)
+
+
+func _save_slider_graphics_preference(value: Variant, key: StringName) -> void:
+	if not _preferences.set_graphics_value(key, value):
+		return
+	_sync_graphics_option_controls(key)
+	_apply_graphics_option(key)
+
+
+func _sync_graphics_option_controls(key: StringName) -> void:
+	for menu: Control in [_title, _pause]:
+		var options := _embedded_options(menu)
+		if options == null:
+			continue
+		options.set_quality_preset(PlayerPreferences.CUSTOM_PRESET)
+		match key:
+			&"msaa":
+				options.set_msaa(int(_preferences.read(key)))
+			&"shadow_distance":
+				options.set_shadow_distance(float(_preferences.read(key)))
+			&"shadow_quality":
+				options.set_shadow_quality(int(_preferences.read(key)))
+			&"render_scale":
+				options.set_render_scale(float(_preferences.read(key)))
+			&"shadows_enabled":
+				options.set_shadows_enabled(bool(_preferences.read(key)))
+			&"fps_cap":
+				options.set_fps_cap(int(_preferences.read(key)))
+			&"window_size":
+				options.set_window_size(Vector2i(_preferences.read(key)))
+
+
+func _apply_graphics_option(key: StringName) -> void:
+	if key == &"window_size":
+		apply_window_size(Vector2i(_preferences.read(key)))
+	else:
+		PlayerPreferences.apply_graphics_setting(get_viewport(), _cached_shadow_lights, key, _preferences.read(key))
+	if key in [&"shadow_quality", &"shadows_enabled"] and is_instance_valid(_viewmodel):
+		_viewmodel.set_flashlight_shadows(
+			int(_preferences.read(&"shadow_quality")) >= 2 and bool(_preferences.read(&"shadows_enabled")))
 
 
 func _apply_preferences() -> void:
@@ -1441,6 +1530,10 @@ func _apply_preferences() -> void:
 	var msaa := int(_preferences.read(&"msaa"))
 	var shadow_distance := float(_preferences.read(&"shadow_distance"))
 	var shadow_quality := int(_preferences.read(&"shadow_quality"))
+	var render_scale := float(_preferences.read(&"render_scale"))
+	var shadows_enabled := bool(_preferences.read(&"shadows_enabled"))
+	var fps_cap := int(_preferences.read(&"fps_cap"))
+	var window_size: Vector2i = _preferences.read(&"window_size")
 	for menu: Control in [_title, _pause]:
 		menu.set_mouse_sensitivity(sensitivity)
 		menu.set_fov(fov)
@@ -1457,6 +1550,10 @@ func _apply_preferences() -> void:
 		options.set_msaa(clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X))
 		options.set_shadow_distance(clampf(shadow_distance, 20.0, 120.0))
 		options.set_shadow_quality(clampi(shadow_quality, 0, 2))
+		options.set_render_scale(clampf(render_scale, 0.5, 1.0))
+		options.set_shadows_enabled(shadows_enabled)
+		options.set_fps_cap(fps_cap)
+		options.set_window_size(window_size)
 	hud.set_ui_scale(scale)
 	_audio.set_subtitles_enabled(subtitles)
 	_loading.set_reduce_motion(reduced)
@@ -1484,11 +1581,14 @@ func _apply_camera_preferences() -> void:
 ## mounted after the options are created (see _mount_world), so this runs again there.
 func _apply_graphics_preferences() -> void:
 	var viewport := get_viewport()
+	PlayerPreferences.apply_graphics_setting(
+		viewport, _cached_shadow_lights, &"fps_cap", _preferences.read(&"fps_cap"))
 	if viewport == null:
 		return
+	_cached_shadow_lights = _shadow_lights()
 	PlayerPreferences.apply_graphics(
 		viewport,
-		_shadow_lights(),
+		_cached_shadow_lights,
 		int(_preferences.read(&"msaa")),
 		float(_preferences.read(&"shadow_distance")),
 		int(_preferences.read(&"shadow_quality")),
@@ -1568,6 +1668,16 @@ static func apply_fullscreen(fullscreen: bool, driver_name: String = "") -> void
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif not fullscreen and mode != DisplayServer.WINDOW_MODE_WINDOWED:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## Applies a stored size only when a real window is in windowed mode.
+static func apply_window_size(size: Vector2i, driver_name: String = "") -> void:
+	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
+	if not display_applies(driver) or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		return
+	var requested := size if PlayerPreferences.WINDOW_SIZE_OPTIONS.has(size) else Vector2i(1920, 1080)
+	if DisplayServer.window_get_size() != requested:
+		DisplayServer.window_set_size(requested)
 
 
 ## Vertical sync through DisplayServer, only when it actually changes.

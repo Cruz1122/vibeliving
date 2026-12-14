@@ -6,11 +6,9 @@ class CountingPreferences:
 	extends PlayerPreferences
 	var save_count: int = 0
 
-	func _save() -> void:
+	func _save() -> Error:
 		save_count += 1
-		var error := _config.save(_path)
-		if error != OK:
-			push_error("Could not save test preferences: %s" % error_string(error))
+		return _config.save(_path)
 
 
 var _failures: int = 0
@@ -44,6 +42,8 @@ func _test_buffered_graphics_write() -> void:
 	_check(prefs.read(&"quality_preset") == PlayerPreferences.CUSTOM_PRESET, "a manual graphics change marks the preset custom")
 	_check(bool(prefs.call(&"flush")), "a dirty graphics setting is saved on release")
 	_check(prefs.save_count == 1, "one slider release writes settings.cfg once")
+	_check(not bool(prefs.call(&"flush")), "a second release with no changes does not write again")
+	_check(prefs.save_count == 1, "an unchanged setting does not add another write")
 	var reloaded := PlayerPreferences.new(path)
 	_check(is_equal_approx(float(reloaded.read(&"render_scale")), 0.75), "the final render scale survives save/reload")
 	_check(reloaded.read(&"quality_preset") == PlayerPreferences.CUSTOM_PRESET, "the custom preset marker survives save/reload")

@@ -4,6 +4,13 @@ extends SceneTree
 ## sun/moon directional shadows, and every knob survives save/reload.
 ## Run: godot --headless --path . -s res://game/presentation/menus/tests/test_graphics_quality.gd
 
+class CountingPreferences extends PlayerPreferences:
+	var save_count: int = 0
+
+	func _save() -> Error:
+		save_count += 1
+		return super()
+
 var _failures: int = 0
 var _path: String
 
@@ -100,6 +107,11 @@ func _test_apply_preset() -> void:
 
 
 func _test_persistence() -> void:
+	var counted_path := _path + "_counted"
+	var counted := CountingPreferences.new(counted_path)
+	_check(counted.write_preset(&"epic"), "write_preset accepts a known preset")
+	_check(counted.save_count == 1, "write_preset saves all preset knobs once")
+	_remove(counted_path)
 	var prefs := PlayerPreferences.new(_path)
 	_check(prefs.write_preset(&"epic"), "write_preset stores a known preset")
 	var reloaded := PlayerPreferences.new(_path)
