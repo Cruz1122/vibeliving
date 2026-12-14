@@ -99,8 +99,8 @@ The same string is used by `game/content/balance/employees/` (the catalog the HU
 
 ## Currency and numbers
 
-- Currency: **lucas** (`1 luka`, `1000` = `1 palo`). Confirmed by UX-D2; `CurrencyFormat`
-  owns the format and T-323 makes every string use `lucas` (today some still say `lukas`).
+- Currency: **lucas** (`1 luca`, `1000` = `1 palo`). Confirmed by UX-D2; `CurrencyFormat`
+  owns the format and every player-facing string uses `lucas` (T-323); `test_player_copy` rejects `lukas`.
 - Prices are words or `CurrencyFormat` output; never a `$` next to the amount.
 - Keyboard and mouse copy follows the binding: **E** interacts, **Esc** leaves a dialogue.
   Right click is not bound, so no text may mention it.

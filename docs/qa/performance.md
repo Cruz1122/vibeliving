@@ -66,6 +66,17 @@ Performance measurements are pending, blocked by host thermal limits. No benchma
 | B1 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | B2 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+### T-207 measurement status
+
+Performance measurements are pending, blocked by host thermal limits. No benchmark or visual comparison was run for this PR.
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B2 at 22:00 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B3 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B4 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B4 at 22:00 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
 ### T-209 measurement status
 
 Performance measurements are pending, blocked by host thermal limits. No benchmark was run for this PR.

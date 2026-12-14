@@ -13,8 +13,8 @@
 
 Two scenes for every shop (D2, Ntronix):
 
-- `shop.tscn`: the **purchase label**. When the player gets close to an item, it shows text floating next to it, with no panel behind (a soft shadow keeps it readable): the name, the price (a small "$" badge before the number, no "lucas" word) and a "Mantén Clic derecho para comprar" button. Holding the key fills the button with a faint action green; when it is full the purchase intent is emitted, and letting go earlier cancels without emitting. No separate confirmation. When the balance is not enough, one more line of muted text says "Saldo insuficiente". A locked item writes no line (team review of 2/12); in both cases the button is dimmed and does not fill. The answer shows as a short line of text next to the label.
-- `sell_panel.tscn`: the **sell panel**. Selling has no object in the world, so it is a compact panel with the player's sellable assets, opened by R1 from a counter or wherever it decides. Each row sells with the same hold pattern ("Mantén Clic derecho para vender").
+- `shop.tscn`: the **purchase label**. When the player gets close to an item, it shows text floating next to it, with no panel behind (a soft shadow keeps it readable): the name, the price in words from `CurrencyFormat` ("200 lucas", "9 palos"; no "$" badge, UX-D2) and a "Mantén E para comprar" button. Holding the key fills the button with a faint action green; when it is full the purchase intent is emitted, and letting go earlier cancels without emitting. No separate confirmation. When the balance is not enough, one more line of muted text says "Saldo insuficiente". A locked item writes no line (team review of 2/12); in both cases the button is dimmed and does not fill. The answer shows as a short line of text next to the label.
+- `sell_panel.tscn`: the **sell panel**. Selling has no object in the world, so it is a compact panel with the player's sellable assets, opened by R1 from a counter or wherever it decides. Each row sells with the same hold pattern ("Mantén E para vender").
 
 Both **display** what they receive and **emit intents**.
 
@@ -50,7 +50,7 @@ Methods of both scenes may be called before the node is in the tree; the state i
 
 | Export | Default | Meaning |
 |---|---|---|
-| `interact_action` | `&"interact"` | Its first keyboard/mouse event is printed on the button (`Clic derecho`); releasing it cancels a hold. Follows a remap of the InputMap. |
+| `interact_action` | `&"interact"` | Its first keyboard/mouse event is printed on the button (`E` by default); releasing it cancels a hold. Follows a remap of the InputMap. |
 | `hold_seconds` | `0.8` | `# PROVISIONAL (R5: tiempo de mantener para comprar)`. |
 | `prompt_gap`, `screen_margin` | `18`, `24` px | Layout. |
 | `notice_seconds` | `3.0` | `# PROVISIONAL (R5: duración del aviso de compra)`. `0` keeps the notice. |
@@ -60,7 +60,7 @@ Methods of both scenes may be called before the node is in the tree; the state i
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `display_name` | `String` | No | Without it the id is shown. |
-| `price` | `int` ≥ 0 | Yes | Lucas, already resolved for the current stage (consumables list a price per stage in the data, BAL-D4), shown as a "$" badge and the number with a dot for thousands ("9.000"). Otherwise the label is hidden, with a warning. |
+| `price` | `int` ≥ 0 | Yes | Lucas, already resolved for the current stage (consumables list a price per stage in the data, BAL-D4), shown with `CurrencyFormat` ("200 lucas", "9 palos"; no "$" badge). Otherwise the label is hidden, with a warning. |
 | `locked` | `bool` | Yes | Computed by R1/R2 from `min_stage` and the current stage. **Missing = locked**, with a warning. No line is written (team review of 2/12); the button is dimmed and does not fill. |
 | `min_stage`, `lock_reason` | | No | Accepted but not shown: the label writes no lock text. |
 | `affordable` | `bool` | No | Computed by R2 (ECO-006). `false` shows the line "Saldo insuficiente" on the label and the button does not fill. **Missing = no line**: the purchase goes on and R2 may still reject it. `locked` wins over it. |
@@ -80,16 +80,19 @@ Other fields (`level`, `description`, ...) are ignored: the label shows only nam
 
 | Export | Default | Meaning |
 |---|---|---|
-| `hold_seconds` | `0.8` | `# PROVISIONAL (R5: tiempo de mantener para vender)`. A row is held with the left mouse button, Enter (`ui_accept`) or the `interact` action (right click). |
+| `hold_seconds` | `0.8` | `# PROVISIONAL (R5: tiempo de mantener para vender)`. A row is held with the left mouse button, Enter (`ui_accept`) or the `interact` action (E by default). |
 | `list_max_height`, `list_min_height` | `360`, `140` px | `# PROVISIONAL (R5)`. |
 
-### Catalog (`shop_catalog.tscn`) — retired
+### Catalog (`shop_catalog.tscn`) — retired, no longer mounted
+
+**v1.1 (T-507):** `session_flow.gd` no longer mounts the catalog. The counters of D2 and Ntronix open `sell_panel.tscn` (see "Sell panel" below); purchases stay physical. The scene and its test stay only until the catalog is deleted.
 
 **Retired by the user's decision of 5/12: the shops (D2, Ntronix) have no purchase menu; every purchase is physical.** Created by R1 in #249; the scene and its API stay unchanged so `game/app/session/session_flow.gd` and `main.tscn` keep working: `configure(id, display_name, products)`, `set_products(products)`, `set_assets(assets, balance)`, `show_purchase_result(id, result)`, `show_sale_result(id, result)` and the signals `purchase_requested`, `sale_requested`, `close_requested`.
 
 - No list, no description, no buttons. `configure()` shows one short notice in the style of the interaction prompt, "Entra a {display_name} y acércate a un producto para comprarlo", for 2.5 s and then emits `close_requested`, so the player goes back to the world.
 - It takes no input (mouse ignored, no focus). The other methods only keep the data they receive.
-- **Pending, physical purchase:** R1 replaces `_open_shop` with one interactable per product that uses the label of `shop.tscn` ("Mantén Clic derecho para comprar"); R3 furnishes the inside of D2 and Ntronix with the models of `game/world/furnishings/stores` and `game/world/products`.
+- `configure()` before the node is ready is safe: the notice is stored and shown on `_ready` (T-142).
+- **Pending, physical purchase:** R1 replaces `_open_shop` with one interactable per product that uses the label of `shop.tscn` ("Mantén E para comprar"); R3 furnishes the inside of D2 and Ntronix with the models of `game/world/furnishings/stores` and `game/world/products`.
 
 ### Asset fields
 
@@ -115,14 +118,14 @@ Notices are a line of text (no box, no alert colors): the words say whether it w
 | Scene | Signal | Emission condition |
 |---|---|---|
 | Label | `purchase_requested(item_id: StringName)` | The button was held until full. Once per hold: keeping the key down does not buy again. Never for a locked or unaffordable item. Letting go earlier, hiding the label or the scene, or a change of the item's data (price, lock, `affordable`) while holding emits **nothing**. |
-| Sell panel | `sale_requested(asset_id: StringName)` | The row button "Mantén Clic derecho para vender" was held until full. Once per hold. |
+| Sell panel | `sale_requested(asset_id: StringName)` | The row button "Mantén E para vender" was held until full. Once per hold. |
 | Sell panel | `close_requested()` | "Cerrar" or Esc (`ui_cancel`, `ui_back` or `pause`). R1 hides the scene. |
 
 Ordering: the button is already empty when the signal is emitted, so R1 may answer synchronously inside the handler.
 
 **Esc.** The label never touches Esc, also while holding: the game pauses as usual (CTL-010). While the sell panel is visible, it consumes the press in `_input` and marks it as handled, so no `_unhandled_input`, `_shortcut_input` or `_unhandled_key_input` pause handler receives it. A pause handler must not poll `Input.is_action_just_pressed(&"pause")`, which no screen can block.
 
-**Right click.** The press reaches the label only through R1: R1 routes `FpsController.interaction_triggered` to `start_purchase_hold()`, so one press has one effect (CTL-011). The label then only polls whether `interact_action` is still held.
+**Interact key.** The press reaches the label only through R1: R1 routes `FpsController.interaction_triggered` to `start_purchase_hold()`, so one press has one effect (CTL-011). The label then only polls whether `interact_action` is still held.
 
 ## Invariants
 
@@ -146,7 +149,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 4. **Release:** hiding the scene cancels a hold without emitting.
 
 **Sell panel**
-1. **Creation:** R1 instantiates `sell_panel.tscn` once, hidden.
+1. **Creation:** R1 instantiates `sell_panel.tscn` once, hidden. It is live again since T-507: the D2 and Ntronix counters (`shop_d2`, `shop_ntronix`) open it, `sale_requested` goes to `_sell_item`, and Esc is consumed by the panel (`_input`) and closes only the panel, never the pause menu.
 2. **Use:** `configure_shop` → `set_assets` → `set_balance` → `show()` (from a counter or wherever R1 decides). On each intent: R2 decides → R1 refreshes the state → `show_sale_result`.
 3. **Release:** hide on `close_requested`. Hiding cancels a hold; showing focuses the first asset.
 
@@ -154,7 +157,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 
 | Failure condition | Behavior | Consumer response |
 |---|---|---|
-| Item with empty id or a price that is not an `int` ≥ 0 | Warning (once per change, not every frame); the label is hidden. | Fix the data. |
+| Item with empty id or a price that is not an `int` ≥ 0 | Warning (once per change: the same rejected id and data warn once, not every frame); the label is hidden. | Fix the data. |
 | Item without `locked` | Warning; shown locked. | Add `locked`. |
 | Asset without id, repeated id, or bad `resale_price` | Warning; that asset is skipped. | Fix the data. |
 | Item data changes while holding | The hold is cancelled. Nothing is emitted. | None. |
@@ -192,3 +195,5 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 | 2026-12-02 | Team review of 2/12 on the label: the price shows a "$" badge before the number instead of the word "lucas"; the line "Disponible desde la etapa {etapa}" (and `lock_reason`) is no longer written, a locked item only dims its button. "Saldo insuficiente" stays. No API change. The sell panel keeps "lucas". | #225 | Pending R1, R2, R5 |
 | 2026-12-03 | `shop_catalog.tscn` (created by R1 in #249) documented here; R4 fixes its layout: the label moves from the center of the description to a reserved slot under it, the card moves right of the HUD bars and the full-screen backdrop goes away. No API change. | — | Pending R1 |
 | 2026-12-05 | User decision of 5/12: no purchase menu in the shops. `shop_catalog.tscn` is retired: same API, `configure()` shows a notice and emits `close_requested` after 2.5 s; the list, description, "Vender" and "Volver" go away. Physical purchase pending in R1 (`_open_shop`) and R3 (store interiors). | — | Pending R1, R3 |
+| 2026-12-14 | T-507: the sell panel is mounted again from the shop counters (the retired catalog is no longer mounted); the counter prompt reads "Vender en {tienda}". No API change. | — | Pending R1 |
+| 2026-12-14 | T-323 (UX-D2): the currency is spelled "lucas"/"luca" everywhere; the "$" badge is gone from `shop.tscn` (`%PromptCurrency` removed); the sell rows derive the key cap from the `interact` binding (new export `interact_action` on `sell_panel.tscn`); prose says "Mantén E", never "Clic derecho". | — | Pending R1, R5 |

@@ -28,6 +28,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await _failed_gathering_records_nothing()
 	await _one_meeting_covers_both_projects()
+	await _crews_card_explains_gathering_cancellation()
 	if _failures == 0:
 		print("PASS test_daily_meeting_flow")
 	quit(1 if _failures > 0 else 0)
@@ -74,6 +75,27 @@ func _one_meeting_covers_both_projects() -> void:
 	await process_frame
 
 
+func _crews_card_explains_gathering_cancellation() -> void:
+	var app := await _startup_app([PROJECT_A])
+	var flow: Node = app.get_node(^"SessionFlow")
+	var day: int = flow.session.clock.get_day()
+	var gathering := DailyMeetings.DailyMeeting.new(&"interrupted_gathering", &"", &"", day)
+	flow._daily_pending = gathering
+	flow._daily_table = Node3D.new()
+	flow._daily_staff[&"seated_worker"] = SeatedWorker.new()
+	var meeting_id := _meeting_for(flow, PROJECT_A)
+	flow._open_phone()
+	flow._phone._on_meeting_requested(meeting_id, &"attend")
+	await process_frame
+	_check(flow._view == flow.View.MEETING, "the Crews card opens its meeting from the phone")
+	_check(flow._daily_pending == null, "the Crews meeting ends the pending table gathering")
+	_check(flow._prompt.is_visible_in_tree() and flow._prompt.text.contains("Reunión diaria cancelada")
+		and flow._prompt.text.contains("Crews"), "the meeting UI explains why the table gathering ended")
+	flow._finish_negotiation(meeting_id, 0, 0)
+	app.queue_free()
+	await process_frame
+
+
 func _startup_app(projects: Array[StringName]) -> AppRoot:
 	var app := APP.instantiate() as AppRoot
 	app.world_scene = MAP
@@ -99,6 +121,13 @@ func _startup_app(projects: Array[StringName]) -> AppRoot:
 	flow.daily_meetings.schedule_for_day(flow.session.clock.get_day())
 	await process_frame
 	return app
+
+
+func _meeting_for(flow: Node, project: StringName) -> StringName:
+	for meeting: DailyMeetings.DailyMeeting in flow.daily_meetings.get_meetings():
+		if meeting.get_project_id() == project:
+			return meeting.get_id()
+	return &""
 
 
 func _check(condition: bool, message: String) -> void:

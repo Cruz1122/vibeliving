@@ -79,7 +79,7 @@ func _ready() -> void:
 	_scope.bind_phone(_phone)
 	%ChangeRequest.pressed.connect(func() -> void:
 		_scope.push_change_request()
-		_phone.open_app(&"crews"))
+		_phone.open_app(_phone.change_request_app))
 	%LateDelivery.pressed.connect(func() -> void:
 		_scope.deliver("1 día", 72, false)
 		_phone.open_app(&"chateo"))

@@ -81,6 +81,8 @@ func _run() -> void:
 
 	# 3. Staff output: three identical juniors (0 experience, same tool tier I, unobserved)
 	#    seated on laptop (x1.0), workstation (x1.5), and high-end tower (x2.0).
+	#    Disable run-seed attribute jitter here so the ratio isolates equipment_factor.
+	flow.company.set_run_seed(CompanyState.NO_RUN_SEED)
 	var juniors: Array[StringName] = []
 	var day := 1
 	while juniors.size() < 3 and day < 20:
@@ -106,7 +108,7 @@ func _run() -> void:
 		_check(flow.company.assign(juniors[i], project_id), "setup: junior %d assigned" % i)
 
 	flow.company.set_player_room(&"outside")
-	flow.company.advance_hour(9)
+	flow.company.advance_hour(10)
 	var staff_laptop: float = flow.contracts.get_work_done(staff_projects[0])
 	var staff_workstation: float = flow.contracts.get_work_done(staff_projects[1])
 	var staff_tower: float = flow.contracts.get_work_done(staff_projects[2])

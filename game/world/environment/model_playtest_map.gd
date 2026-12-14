@@ -15,6 +15,8 @@ const PedestrianNetwork := preload("res://game/world/characters/mannequins/pedes
 const Attention := preload("res://game/world/characters/npc_attention.gd")
 const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const Mannequin := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const NeighborhoodShop := preload("res://game/world/environment/neighborhood_shop.gd")
+const NightEmissiveScript := preload("res://game/world/visuals/night_emissive.gd")
 const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_cooler.gd")
 const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const SHOP_UNIFORMS := {
@@ -77,6 +79,8 @@ const GRASS_BAND_DENSITY := 9.0
 const GRASS_LOT_DENSITY := 2.2
 const NTRONIX_SITE := Vector3(14.0, 0.0, -28.0)
 const NTRONIX_ACCESS := Rect2(6.0, NTRONIX_SITE.z - 1.25, 3.55, 2.5)
+## Tienda de barrio (WLD-015): a street stand on the south-east lawn, its open front toward the north road.
+const BARRIO_SITE := Vector3(24.5, LAWN_HEIGHT, 12.0)
 ## Roundabout meshes the player can stand on; each gets trimesh collision so the
 ## visible surface and the walkable one are the same height.
 const WALKABLE_PREFIXES: Array[String] = [
@@ -95,6 +99,8 @@ const FOOTPRINTS: Array[Rect2] = [
 	Rect2(15.5, -11.5, 7.0, 4.3),
 	Rect2(-23.2, -11.2, 7.2, 4.0),
 	Rect2(-33.0, -35.0, 18.0, 9.6),
+	Rect2(BARRIO_SITE.x - NeighborhoodShop.FOOTPRINT_SIZE.x * 0.5 - 0.5, BARRIO_SITE.z - 1.8,
+		NeighborhoodShop.FOOTPRINT_SIZE.x + 1.0, NeighborhoodShop.FOOTPRINT_SIZE.y + 1.2),
 ]
 const BUILDING_MODELS: Array[String] = [
 	"single_story_house", "two_story_house", "three_story_luxury_building", "parking_lot", "d2", "ntronix",
@@ -290,6 +296,8 @@ func _ready() -> void:
 		Vector3(19.25, BUILDING_FLOOR_HEIGHT - 0.115 * ENTERPRISE_SCALE.y, 24.6), PI, true)
 	_remove($Parking)
 	_parking(roundabout)
+	_neighborhood_shop()
+	_light_facades_at_night()
 	var reset := Marker3D.new()
 	reset.name = "PlayerReset"
 	reset.position = Vector3(0, 0.48, 0)
@@ -355,7 +363,7 @@ func _setup_interior_culling() -> void:
 	_interiors.clear()
 	_interior_rooms.clear()
 	_room_buildings.clear()
-	_register_interior(&"house", _furnished_by_building[&"house"], [$House/Furniture],
+	_register_interior(&"house", _furnished_by_building[&"house"], [$House/Furniture, $House/CeilingLight],
 		$House/single_story_house/EntranceDoor, $House, FURNISHING_INTERIORS[^"House"])
 	var d2_building := $D2/d2 as Node3D
 	_register_interior(&"d2", $D2/d2/Interior, [],
@@ -370,9 +378,9 @@ func _setup_interior_culling() -> void:
 			nt_extra.append(child as Node3D)
 	_register_interior(&"ntronix", nt_props, nt_extra,
 		$Ntronix/ntronix/EntranceDoor, nt_building, _shop_audio_bounds[nt_building])
-	_register_interior(&"startup", _furnished_by_building[&"startup"], [],
+	_register_interior(&"startup", _furnished_by_building[&"startup"], [$StartupOffice/Lights],
 		$StartupOffice/two_story_house/EntranceDoor, $StartupOffice, FURNISHING_INTERIORS[^"StartupOffice"])
-	_register_interior(&"enterprise", _furnished_by_building[&"enterprise"], [],
+	_register_interior(&"enterprise", _furnished_by_building[&"enterprise"], [$EnterpriseOffice/Lights],
 		$EnterpriseOffice/three_story_luxury_building/EntranceDoor, $EnterpriseOffice, FURNISHING_INTERIORS[^"EnterpriseOffice"])
 	for rooms_parent: Node in [$StartupOffice/Rooms, $EnterpriseOffice/Rooms]:
 		for child in rooms_parent.get_children():
@@ -692,7 +700,7 @@ func entrance_points() -> Array[Vector3]:
 	for point in interaction_points():
 		var kind := String(point["id"])
 		var at: Vector3 = point["at"]
-		if at.y < GROUND_ENTRANCE_MAX_HEIGHT and (kind.contains("door") or kind == &"shop_d2" or kind == &"shop_ntronix"):
+		if at.y < GROUND_ENTRANCE_MAX_HEIGHT and (kind.contains("door") or kind == &"shop_d2" or kind == &"shop_ntronix" or kind == &"shop_barrio"):
 			points.append(at)
 	return points
 
@@ -1688,6 +1696,26 @@ func _parking(roundabout: Node3D) -> void:
 		var label := String(mesh.name)
 		if label.begins_with("Plataforma") or label.begins_with("Entrada ensanchada") or label.begins_with("Bordillo") or label.begins_with("Cerramiento"):
 			mesh.create_trimesh_collision()
+
+
+## Shop signs and facade windows glow after dusk (ART-012), on the street lamps' schedule.
+func _light_facades_at_night() -> void:
+	for site: Node3D in [$D2, $Ntronix, $House, $StartupOffice, $EnterpriseOffice]:
+		var glow := NightEmissiveScript.new() as Node
+		glow.name = "NightEmissive"
+		site.add_child(glow)
+		glow.call(&"bind", site)
+
+
+## The tienda de barrio: a counter that opens the shop and papas on display at the D2 price.
+func _neighborhood_shop() -> void:
+	var stand := NeighborhoodShop.new()
+	stand.position = BARRIO_SITE
+	add_child(stand)
+	var target := _target(stand.counter, _bounds(stand.counter), &"shop_barrio", "Tienda de barrio", Vector3.ZERO)
+	target.interaction_kind = &"shop"
+	var papas := _model(stand, "potato_chips", stand.counter_top + Vector3(0.0, 0.002, 0.0), 0.3, PI)
+	_display_product(papas, &"barrio", &"papas")
 
 
 func _stock_d2(interior: Node3D) -> void:
@@ -2816,9 +2844,10 @@ func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
 	if is_d2:
 		_separate_register_parts(counter)
 	# The playtest map rebuilds the shops from the authored GLB, so the original
-	# door target is gone. The counter now opens the catalog and the sell panel.
+	# door target is gone. Purchases are physical (the product displays); the counter
+	# only opens the sell panel.
 	var shop_name := "Ntronix" if shop_id == &"shop_ntronix" else "D2"
-	var target := _target(counter, _bounds(counter), shop_id, "Comprar en %s" % shop_name, Vector3.ZERO)
+	var target := _target(counter, _bounds(counter), shop_id, "Vender en %s" % shop_name, Vector3.ZERO)
 	target.interaction_kind = &"shop"
 	_shop_clerk(interior, counter, shop_id)
 
