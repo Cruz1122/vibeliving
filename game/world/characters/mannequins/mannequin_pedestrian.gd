@@ -8,6 +8,7 @@ extends CharacterBody3D
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
 const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const Attention := preload("res://game/world/characters/npc_attention.gd")
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const SPEED := 1.25
 const TURN_PAUSE := 0.55
 ## Wide enough to meet a post standing 0.40 m off the walk line. The mesh is about
@@ -86,8 +87,8 @@ func _resolve_start(start_at: Variant) -> int:
 
 
 func _body() -> void:
-	collision_layer = 1
-	collision_mask = 1
+	collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
+	collision_mask = CollisionLayers.STATIC_WORLD
 	safe_margin = 0.01
 	var shape := CapsuleShape3D.new()
 	shape.radius = CAPSULE_RADIUS

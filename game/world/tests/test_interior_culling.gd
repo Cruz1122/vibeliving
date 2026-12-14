@@ -5,6 +5,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://game/world/tests/test_interior_culling.gd
 
 const MAP_SCENE: PackedScene = preload("res://game/world/environment/model_playtest_map.tscn")
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const Batcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const BUILDINGS: Array[StringName] = [&"house", &"d2", &"ntronix", &"startup", &"enterprise"]
 const FAR_POINT := Vector3(-42.0, 0.5, 42.0)
@@ -146,6 +147,7 @@ func _run() -> void:
 func _make_stub_player() -> CharacterBody3D:
 	var body := CharacterBody3D.new()
 	body.name = "StubPlayer"
+	body.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
 	body.add_to_group(&"player")
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()

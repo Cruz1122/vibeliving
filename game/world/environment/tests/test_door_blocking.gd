@@ -9,6 +9,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://game/world/environment/tests/test_door_blocking.gd
 
 const DoorScript: GDScript = preload("res://game/world/environment/model_playtest_door.gd")
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 
 const OPEN_PROMPT: String = "Abrir o cerrar puerta"
 const BLOCKED_PROMPT: String = "Sal del marco para cerrar"
@@ -139,6 +140,7 @@ func _target_of(door: Node3D) -> WorldInteractable:
 
 func _body(at: Vector3, is_player: bool) -> CharacterBody3D:
 	var body := CharacterBody3D.new()
+	body.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
 	if is_player:
 		body.add_to_group(PLAYER_GROUP)
 	var shape := CollisionShape3D.new()

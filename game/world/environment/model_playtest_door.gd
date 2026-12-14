@@ -3,6 +3,7 @@ extends Node3D
 signal access_requested
 signal motion_started(opened: bool, position: Vector3)
 
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const OPEN_SPAN := 34.0 / 24.0
 const PLACEMENT_LAYER := 1 << 4
 const SWEEP_STEPS := 16
@@ -98,7 +99,7 @@ func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
 		_mount_leaf(leaves[index], leaf_bounds[index])
 	_passage = Area3D.new()
 	_passage.collision_layer = 0
-	_passage.collision_mask = 1
+	_passage.collision_mask = CollisionLayers.CHARACTERS
 	_passage.monitorable = false
 	_passage.body_entered.connect(_entered)
 	_passage.body_exited.connect(_exited)

@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
+
 signal reached_door
 signal sat_down
 signal route_blocked
@@ -43,8 +45,8 @@ func walk_to(
 	client_id: StringName,
 	contract_id: StringName,
 ) -> void:
-	collision_layer = 1
-	collision_mask = 1
+	collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
+	collision_mask = CollisionLayers.STATIC_WORLD
 	safe_margin = 0.008
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.20
@@ -306,7 +308,7 @@ func _update_seat(delta: float) -> void:
 	elif _standing and _seat_time <= 0.0:
 		_standing = false
 		_chair = null
-		collision_mask = 1
+		collision_mask = CollisionLayers.STATIC_WORLD
 		_avatar.position.y = 0.0
 		_avatar.play_loop(&"Caminar")
 

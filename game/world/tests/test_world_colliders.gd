@@ -15,7 +15,7 @@ const CELL := 0.5
 const WORLD_LAYER := 1 << 0
 const SUN_OCCLUSION_LAYER := 1 << 1
 const CHARACTER_LAYER := 1 << 2
-const WALL_PREFIXES: Array[String] = ["Cubierta", "Techo", "Fachada", "Muro"]
+const WALL_PREFIXES: Array[String] = ["Cubierta", "Techo", "Fachada", "Muro", "OfficeSideWall", "StartupBackWall"]
 ## Triangles below this height over the ground are part of the floor, not an obstacle.
 const WALK_HEIGHT := 0.3
 ## A wall counts as visible when geometry lies within this reach of it: the walker's radius.
@@ -81,7 +81,14 @@ func _check_collision_hygiene(map: Node3D) -> void:
 	var collision_shapes := building.find_children("*", "CollisionShape3D", true, false).size()
 	var wall_mesh_count := 0
 	var wall_body_count := 0
+	var sun_body_count := 0
 	var issues: Array[String] = []
+	for body: StaticBody3D in map.find_children("*", "StaticBody3D", true, false):
+		if (body.collision_layer & SUN_OCCLUSION_LAYER) == 0:
+			continue
+		sun_body_count += 1
+		if (body.collision_layer & WORLD_LAYER) == 0:
+			issues.append("%s has sun occlusion without world collision" % body.name)
 	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
 		if mesh.mesh == null or not WALL_PREFIXES.any(func(prefix: String) -> bool: return String(mesh.name).begins_with(prefix)):
 			continue
@@ -104,18 +111,23 @@ func _check_collision_hygiene(map: Node3D) -> void:
 				shapes.append(child as CollisionShape3D)
 		if shapes.size() != 1:
 			issues.append("%s has %d collision shapes" % [mesh.name, shapes.size()])
-		elif shapes[0].shape is not ConcavePolygonShape3D or not (shapes[0].shape as ConcavePolygonShape3D).backface_collision:
+		elif shapes[0].shape is ConcavePolygonShape3D and not (shapes[0].shape as ConcavePolygonShape3D).backface_collision:
 			issues.append("%s does not keep two-sided trimesh collision" % mesh.name)
+		elif shapes[0].shape is not ConcavePolygonShape3D and shapes[0].shape is not BoxShape3D:
+			issues.append("%s does not use a wall collision shape" % mesh.name)
 	_check(wall_mesh_count > 0, "StartupOffice contains facade or roof meshes")
-	_check(issues.is_empty(), "each StartupOffice wall mesh has one shared collision body: %s" % "; ".join(issues))
-	print("[test_world_colliders] StartupOffice collision census: shapes=%d wall_meshes=%d wall_bodies=%d" % [
-		collision_shapes, wall_mesh_count, wall_body_count,
+	_check(issues.is_empty(), "shell collision bodies share physics and sun layers: %s" % "; ".join(issues))
+	print("[test_world_colliders] StartupOffice collision census: shapes=%d wall_meshes=%d wall_bodies=%d map_sun_bodies=%d" % [
+		collision_shapes, wall_mesh_count, wall_body_count, sun_body_count,
 	])
 	for body: CharacterBody3D in map.find_children("*", "CharacterBody3D", true, false):
 		_check((body.collision_layer & CHARACTER_LAYER) != 0, "%s is on the dedicated character layer" % body.name)
 
-	var room := map.get_node("StartupOffice/Rooms/F0Front") as Area3D
-	_check(room.collision_mask == CHARACTER_LAYER, "room areas query the character layer only")
+	var rooms := map.get_tree().get_nodes_in_group("world_room")
+	_check(not rooms.is_empty(), "office room areas are present")
+	for node in rooms:
+		var room := node as Area3D
+		_check(room.collision_mask == CHARACTER_LAYER, "%s queries the character layer only" % room.name)
 	var door := map.find_child("EntranceDoor", true, false) as Node3D
 	_check(door != null, "a building entrance door exists")
 	if door != null:
