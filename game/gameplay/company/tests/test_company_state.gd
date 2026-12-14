@@ -55,6 +55,7 @@ func _initialize() -> void:
 	_test_precise_work_advancement_is_idempotent()
 	_test_level_scale_and_no_high_dependency_penalty()
 	_test_employee_work_hours_do_not_add_tier_quality_bonus()
+	_test_station_computer_equipment_factor_and_fallback()
 	_test_no_work_without_project_tool_or_shift()
 	_test_distraction_and_startle()
 	_test_payroll_once_and_before_renewals()
@@ -487,6 +488,59 @@ func _test_employee_work_hours_do_not_add_tier_quality_bonus() -> void:
 		"day close applies only the OQ-38 calm-senior +1 quality delta (got %.3f vs %.3f)" % [
 			_contracts.get_quality(project), starting_quality + 1.0,
 		])
+
+
+## T-505 / T-406 (VIB-022, OQ-19): station computer equipment_factor scales
+## employee output and estimates; unrecognised or missing computers fall back to 1.0.
+func _test_station_computer_equipment_factor_and_fallback() -> void:
+	_check(CompanyState.computer_tier_for_product(&"computer_basic_laptop") == 1, "laptop resolves to tier 1")
+	_check(CompanyState.computer_tier_for_product(&"computer_desktop") == 2, "desktop resolves to tier 2")
+	_check(CompanyState.computer_tier_for_product(&"computer_workstation") == 3, "workstation resolves to tier 3")
+	_check(CompanyState.computer_tier_for_product(&"computer_high_end_tower") == 4, "tower resolves to tier 4")
+	_check(CompanyState.computer_tier_for_product(&"unknown_computer") == 1, "unknown product falls back to tier 1")
+	_check(is_equal_approx(CompanyState.computer_equipment_factor_for_product(&"unknown_computer"), 1.0),
+		"unknown product falls back to equipment_factor 1.0")
+
+	var company: CompanyState = _staffed_company(1)
+	_check(is_equal_approx(company.get_station_equipment_factor(&"desk_1"), 1.0),
+		"station without explicit computer defaults to 1.0")
+	_check(not company.set_station_computer(&"missing_desk", &"computer_workstation"),
+		"setting computer on unknown station is rejected")
+	_check(company.set_station_computer(&"desk_1", &"computer_workstation"),
+		"workstation assigned to desk_1")
+	_check(company.get_station_computer_tier(&"desk_1") == 3, "desk_1 reports computer tier 3")
+	_check(is_equal_approx(company.get_station_equipment_factor(&"desk_1"), 1.5),
+		"workstation equipment_factor is 1.5")
+
+	var project: StringName = _active_project(120.0)
+	_check(is_equal_approx(company.estimate_offer_hours(&"employee_1", 120.0), 20.0),
+		"junior on workstation (4 x 1.5 = 6 u/h) estimates 20 h for 120 u")
+	company.assign(&"employee_1", project)
+	company.set_player_room(HALL)
+	_check(is_equal_approx(company.estimate_project_hours(&"employee_1", project), 20.0),
+		"assigned project estimate includes workstation factor 1.5")
+	company.advance_hour(10)
+	_check(is_equal_approx(_contracts.get_work_done(project), 4.0 * 1.5),
+		"unobserved junior hour on workstation adds 1.5x laptop work (got %.3f)" % _contracts.get_work_done(project))
+
+	# Save round-trip keeps station_computers; v1.0.0 save without it falls back to 1.0.
+	var saved: Dictionary = _round_trip(company.to_save())
+	var restored: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	_check(restored.from_save(saved), "save with station_computers loads")
+	_check(is_equal_approx(restored.get_station_equipment_factor(&"desk_1"), 1.5),
+		"restored save keeps workstation equipment_factor")
+
+	var legacy: Dictionary = saved.duplicate(true)
+	legacy.erase("station_computers")
+	var v1: CompanyState = CompanyStateScript.new(_economy, _progression, _contracts, _roll)
+	_check(v1.from_save(legacy), "v1.0.0 save without station_computers loads")
+	_check(is_equal_approx(v1.get_station_equipment_factor(&"desk_1"), 1.0),
+		"v1.0.0 save without station_computers defaults to basic laptop 1.0")
+
+	_check(company.set_station_computer(&"desk_1", &"unrecognised_box"),
+		"unrecognised product id is accepted and falls back safely")
+	_check(is_equal_approx(company.get_station_equipment_factor(&"desk_1"), 1.0),
+		"unrecognised computer falls back to 1.0")
 
 
 func _test_no_work_without_project_tool_or_shift() -> void:

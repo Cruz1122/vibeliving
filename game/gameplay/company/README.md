@@ -33,6 +33,11 @@ provisional employee rates, experience and quality values (#166).
 | `add_station(station_id, room_id) -> bool` | `true` when placed | A bought and placed staff station. No tool (contingency) until `change_tool`. |
 | `change_tool(station_id, tier: int) -> bool` | `true` when bought | `tier` 1 to 4 is level I to IV. Charges the full price and restarts the 5 days. Rejects the current tier and tiers locked by the stage. |
 | `get_tool_tier(station_id) -> int` | 0 to 4, or -1 | 0 is contingency. Vibecoding reads the player's station here. |
+| `set_station_computer(station_id, product_id) -> bool` | `true` when updated | Associates a placed computer product id with a station. Missing or unrecognised ids default to the basic laptop (tier 1, `x1.0`). |
+| `get_station_computer_tier(station_id) -> int` | 1 to 4 | Computer tier from `ComputerTierData`, defaulting to 1 (basic laptop). |
+| `get_station_equipment_factor(station_id) -> float` | `1.0`, `1.25`, `1.5` or `2.0` | Equipment work multiplier from `ComputerTierData`, defaulting to `1.0`. |
+| `computer_tier_for_product(product_id) -> int` | 1 to 4 | Static canonical lookup from computer product id to tier, fallback `1`. |
+| `computer_equipment_factor_for_product(product_id) -> float` | `1.0` to `2.0` | Static canonical lookup from computer product id to equipment factor, fallback `1.0`. |
 | `get_stations() -> Array[Dictionary]` | `{id, room, tier, free}` | Placement order. |
 | `get_candidates() -> Array[Dictionary]` | `{id, display_name, role, level, salary, attributes}` | Up to 3 a day from the content presets. None before Startup. Startup only offers `&"development"`; Enterprise adds `&"coordination"` and `&"acquisition"` (OQ-37). |
 | `hire(candidate_id, station_id = &"") -> StringName` | New employee id, or `&""` | An empty station takes the first free one. No up-front cost. |
@@ -115,11 +120,14 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    tool, because they do not vibecode.
 5. **Work.** A developer works from 09:00 to a departure between 17:00 and
    19:00 set by discipline, in 30-minute steps. Each hour adds
-   `rate × tool factor × state factor` to the assigned project, only with an
-   active project and a station that has a tool (EMP-009, OQ-03). State
-   factors: 1.1 observed, 1.0 unobserved, 0.1 distracted. Coordination and
-   acquisition employees work the shift and tick their bars, but add no work
-   units and cannot take a project (OQ-37).
+   `rate × tool factor × equipment factor × (productivity / level reference) × state factor`
+   to the assigned project, only with an active project and a station that has
+   a tool (EMP-009, OQ-03, BAL-D5, OQ-19). Equipment factors come from the
+   computer placed on the station (`1.0`, `1.25`, `1.5`, `2.0`), falling back
+   to `1.0` for missing or unrecognised computers. State factors: 1.1 observed,
+   1.0 unobserved, 0.1 distracted. Coordination and acquisition employees work
+   the shift and tick their bars, but add no work units and cannot take a
+   project (OQ-37).
 6. **Distraction.** Each unobserved working hour rolls
    `0.2 + 0.6 × (ScrollTok dependence − discipline)`, plus `0.3` while dopamine
    is below 25. The player walking within a few horizontal metres on the same
@@ -172,7 +180,6 @@ Call `company.add_station(id, room)` once a bought station is placed (#128,
 
 ## Limitations
 
-- Computers per station are not modeled: the equipment factor is 1.0.
 - A late contract still receives work (`ContractsState.add_work` accepts
   active and late contracts, X-D2) so it can be delivered; its assigned
   employees get the late-project stress (+3 an hour). The day-close quality

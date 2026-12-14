@@ -132,6 +132,7 @@ func _initialize() -> void:
 	_test_zone_never_drops_below_five_percent()
 	_test_flat_contract_keeps_the_base_ramp()
 	_test_higher_tools_widen_the_zone()
+	_test_tower_hit_adds_twice_laptop_work()
 
 	if _failures == 0:
 		print("PASS test_vibecoding_session")
@@ -970,6 +971,37 @@ func _test_higher_tools_widen_the_zone() -> void:
 	_check(is_equal_approx(legacy.get_effective_zone_ratio(), 0.2), "a config without zone_factors keeps the zone")
 	_check(not VibecodingSessionScript.new(_config_with("zone_factors", {&"i": 0.0})).is_configured(), "a zone factor must be positive")
 	_check(not VibecodingSessionScript.new(_config_with("zone_factors", [1.0])).is_configured(), "zone_factors must be a dictionary")
+
+
+## T-505 / T-406 (VIB-022, OQ-19): using the balance computer tier resources,
+## a hit on the high-end tower (tier 4, x2.0) adds 2.0x the basic laptop (tier 1, x1.0).
+func _test_tower_hit_adds_twice_laptop_work() -> void:
+	var laptop: ComputerTierData = load("res://game/content/balance/computers/computer_tier_1_basic_laptop.tres")
+	var desktop: ComputerTierData = load("res://game/content/balance/computers/computer_tier_2_desktop.tres")
+	var workstation: ComputerTierData = load("res://game/content/balance/computers/computer_tier_3_workstation.tres")
+	var tower: ComputerTierData = load("res://game/content/balance/computers/computer_tier_4_high_end_tower.tres")
+	var team_factors := {
+		laptop.tier: laptop.equipment_factor,
+		desktop.tier: desktop.equipment_factor,
+		workstation.tier: workstation.equipment_factor,
+		tower.tier: tower.equipment_factor,
+	}
+	var laptop_contract := StubContract.new(100.0)
+	var laptop_session: VibecodingSession = _new_session({"team_factors": team_factors})
+	_check(laptop_session.start(CONTRACT_ID, STATION, laptop_contract, TOOL_I, laptop.tier),
+		"laptop session starts at tier 1")
+	_check(_hit(laptop_session), "laptop hit resolves")
+
+	var tower_contract := StubContract.new(100.0)
+	var tower_session: VibecodingSession = _new_session({"team_factors": team_factors})
+	_check(tower_session.start(CONTRACT_ID, STATION, tower_contract, TOOL_I, tower.tier),
+		"tower session starts at tier 4")
+	_check(_hit(tower_session), "tower hit resolves")
+
+	_check(is_equal_approx(tower_contract.work_done, laptop_contract.work_done * 2.0),
+		"a hit on the high-end tower adds 2.0x the laptop work")
+	_check(is_equal_approx(tower_contract.quality, 80.0),
+		"a hit leaves contract quality unchanged regardless of computer tier")
 
 
 func _hit(session: VibecodingSession) -> bool:
