@@ -5,6 +5,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://game/content/balance/tests/test_balance_data.gd
 
 const BALANCE_ROOT: String = "res://game/content/balance"
+const CONTRACTS_ROOT: String = "res://game/content/contracts"
 const EXIT_SUCCESS_CODE: int = 0
 const EXIT_FAILURE_CODE: int = 1
 
@@ -51,6 +52,7 @@ func _initialize() -> void:
 	_test_computers(computers)
 	_test_shop_items(shop_items, computers)
 	_test_employees(employees)
+	_test_contract_expected_quality()
 
 	if _failures == 0:
 		print("PASS test_balance_data (%d resources validated)" % all_paths.size())
@@ -305,6 +307,34 @@ func _test_employees(employees: Array[EmployeeArchetypeData]) -> void:
 		_check(expert.discipline < coord.discipline, "experto_parecer_productivo has lower discipline than coordinator")
 		_check(expert.scrolltok_dependency > junior.scrolltok_dependency, "experto_parecer_productivo has higher scrolltok_dependency")
 		_check(expert.scrolltok_dependency > coord.scrolltok_dependency, "experto_parecer_productivo has higher scrolltok_dependency than coordinator")
+
+
+## CON-001: every catalog contract states the quality its client expects, inside
+## [0, 100], and a harder contract never expects less than an easier one.
+func _test_contract_expected_quality() -> void:
+	var by_difficulty: Dictionary = {}
+	var checked: int = 0
+	for res_path: String in _collect_tres_paths(CONTRACTS_ROOT):
+		var loaded: Resource = ResourceLoader.load(res_path)
+		if not loaded is ContractData:
+			continue
+		var contract: ContractData = loaded
+		checked += 1
+		_check(contract.expected_quality >= 0.0 and contract.expected_quality <= 100.0,
+			"contract expected_quality is within [0, 100]: %s" % contract.id)
+		if not contract.is_intro:
+			var seen: Array = by_difficulty.get(contract.difficulty, [])
+			seen.append(contract.expected_quality)
+			by_difficulty[contract.difficulty] = seen
+	_check(checked > 0, "the contract catalog has resources to validate")
+	var previous_max: float = 0.0
+	var difficulties: Array = by_difficulty.keys()
+	difficulties.sort()
+	for difficulty: int in difficulties:
+		var values: Array = by_difficulty[difficulty]
+		_check(values.min() >= previous_max,
+			"expected_quality does not drop as difficulty rises (difficulty %d)" % difficulty)
+		previous_max = float(values.max())
 
 
 func _check(condition: bool, label: String) -> void:

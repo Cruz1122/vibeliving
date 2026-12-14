@@ -78,6 +78,7 @@ func offer_definition(data: ContractData) -> Dictionary:
 		"work_required": float(data.work_units),
 		"client_esteem": float(_clients[data.client_id].initial_esteem),
 		"difficulty": data.difficulty,
+		"quality_expected": clampf(data.expected_quality, 0.0, 100.0),
 	}
 
 

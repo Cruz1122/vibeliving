@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard viral de embudos cuánticos para ScrollTok"
 description = "Para el lanzamiento 'Nivel Diamante' de Academia EscalaX, Fabio encarga un dashboard ultracomplejo que cruce vistas de ScrollTok, clics en LinkedOut y menciones a Admiria en tiempo real. Jura que si las barras brillan lo suficiente, el curso se vende solo."
 difficulty = 5
+expected_quality = 90.0
 base_price = 900
 deadline_days = 4
 work_units = 150
