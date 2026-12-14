@@ -182,6 +182,13 @@ func _check_worker_animation(flow: Node, worker: Node3D, door: Node3D, employee_
 
 
 func _check_proximity_startle(flow: Node, worker: Node3D, employee_id: StringName) -> void:
+	# The schedule only keeps a worker on shift from WORK_START_MINUTE (#418); the run
+	# reaches this check earlier in the morning, so it sets a working hour and restores it.
+	var clock_before: Dictionary = flow.session.clock.to_save()
+	flow.session.clock.from_save({
+		GameClock.SAVE_KEY_DAY: flow.session.clock.get_day(),
+		GameClock.SAVE_KEY_ELAPSED: float(10 - GameClock.WAKE_HOUR) * GameClock.REAL_SECONDS_PER_GAME_HOUR,
+	})
 	flow.company._employees[employee_id].distracted = true
 	flow.company.team_changed.emit()
 	flow._room = worker.get_room()
@@ -193,6 +200,7 @@ func _check_proximity_startle(flow: Node, worker: Node3D, employee_id: StringNam
 	flow._update_office_schedule()
 	assert(not flow.company.is_employee_distracted(employee_id), "walking up startles the worker back to work")
 	flow._player.global_position = original_position
+	flow.session.clock.from_save(clock_before)
 
 
 func _check_startle_reach(flow: Node, worker: Node3D) -> void:
