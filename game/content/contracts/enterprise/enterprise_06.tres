@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard de retención de abonados TeleRed Nacional"
 description = "Héctor pide un dashboard de gran escala para analizar bajas de planes, reclamos de facturación y migraciones a fibra en TeleRed Nacional. Promete visibilidad de alto perfil si el tablero convence al comité comercial."
 difficulty = 4
+expected_quality = 85.0
 base_price = 51200
 deadline_days = 7
 work_units = 3200

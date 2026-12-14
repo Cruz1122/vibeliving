@@ -17,7 +17,8 @@ extends Resource
 ## Dopamine change per game hour: -4 working, +8 distracted (OQ-39).
 @export_range(-1.0, 1.0, 0.01) var dopamine_per_hour_working: float = -0.04
 @export_range(-1.0, 1.0, 0.01) var dopamine_per_hour_distracted: float = 0.08
-## Sleep rises during the workday and resets at night (OQ-39).
+## Sleep rises during the workday and resets at night (OQ-39). Display-only
+## for staff productivity (GDD-D3).
 @export_range(-1.0, 1.0, 0.01) var sleep_per_hour_workday: float = 0.04
 ## Stress change per game hour: +1 working, +3 on a late project, -2 distracted.
 @export_range(-1.0, 1.0, 0.01) var stress_per_hour_working: float = 0.01
@@ -35,6 +36,19 @@ extends Resource
 @export_group("Experience")
 ## Experience gained per game hour actually working (EMP-011).
 @export_range(0.0, 100.0, 0.1) var experience_per_hour: float = 1.0
+## Maximum fractional work bonus from experience (EMP-010, GDD-D3, PROVISIONAL):
+## 0.25 caps the experience factor at x1.25.
+@export_range(0.0, 2.0, 0.05) var experience_factor_cap: float = 0.25
+## Worked hours required to reach experience_factor_cap (EMP-010, GDD-D3, PROVISIONAL).
+@export_range(0.0, 500.0, 1.0) var experience_hours_to_cap: float = 40.0
+
+@export_group("Wellbeing productivity")
+## Stress threshold, on the 0-100 scale, at or above which output is scaled by
+## stressed_productivity_factor (EMP-010, GDD-D3, PROVISIONAL).
+@export_range(0.0, 100.0, 1.0) var stressed_productivity_threshold: float = 70.0
+## Work multiplier while stress is at or above stressed_productivity_threshold
+## (EMP-010, GDD-D3, PROVISIONAL).
+@export_range(0.1, 1.0, 0.05) var stressed_productivity_factor: float = 0.9
 
 @export_group("Daily quality")
 ## Quality delta after a day with more than half of the shift distracted, or

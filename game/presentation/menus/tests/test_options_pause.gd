@@ -57,6 +57,7 @@ func _initialize() -> void:
 	await _test_ui_scale()
 	await _test_headers()
 	await _test_quit_warning()
+	await _test_pause_destructive_confirms()
 	await _test_pause_forwarding()
 	await _test_direct_options_wiring()
 	await _test_classic_option_controls()
@@ -166,7 +167,7 @@ func _test_graphics() -> void:
 	options.open_page(&"graphics")
 	await process_frame
 	_check(options.get_node("%PresetLow").is_visible_in_tree(), "the graphics page shows the preset buttons")
-	_check(options.get_quality_preset() == &"high" and options.get_msaa() == 2, "the default preset is Alto with 4× MSAA")
+	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1, "the default preset is Medio with MSAA 1 (2×)")
 	options.get_node("%PresetEpic").button_pressed = true
 	_check(_events == [[&"quality_preset_change_requested", &"epic"]], "choosing Épico emits one preset intent")
 	_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), 100.0) and options.get_shadow_quality() == 2, "Épico moves MSAA, shadow distance and shadow quality")
@@ -343,13 +344,59 @@ func _test_quit_warning() -> void:
 	_check(warning.text.contains("pierde") and warning.text.contains("día actual"), "it says that the current day is lost")
 	var idle: Color = warning.get_theme_color(&"font_color")
 	var quit_button: Button = pause.get_node("%QuitButton")
+	var title_button: Button = pause.get_node("%TitleButton")
+	var load_button: Button = pause.get_node("%LoadGameButton")
+	pause.set_can_load_game(true)
 	quit_button.grab_focus()
 	_check(warning.get_theme_color(&"font_color") != idle and warning.text == pause.QUIT_WARNING, "selecting Salir makes it stand out, with the same text")
 	_check(pause.get_node("%Ring/Detail").text.contains("pierdes el día"), "selecting Salir warns in the middle of the ring (concept B)")
+	title_button.grab_focus()
+	_check(warning.get_theme_color(&"font_color") != idle, "selecting Título highlights the lost-day warning")
+	load_button.grab_focus()
+	_check(warning.get_theme_color(&"font_color") != idle, "selecting Cargar partida highlights the lost-day warning")
 	pause.get_node("%ResumeButton").grab_focus()
 	_check(warning.get_theme_color(&"font_color") == idle, "leaving Salir turns the highlight off")
-	quit_button.pressed.emit()
-	_check(quits[0] == 1, "Salir still emits quit_requested once")
+	_check(quits[0] == 0, "the warning alone never emits quit_requested")
+	pause.free()
+
+
+func _test_pause_destructive_confirms() -> void:
+	var pause: Control = await _spawn(PAUSE_PATH)
+	pause.set_can_load_game(true)
+	var actions: Array[StringName] = []
+	pause.title_requested.connect(func() -> void: actions.append(&"title"))
+	pause.quit_requested.connect(func() -> void: actions.append(&"quit"))
+	pause.load_game_requested.connect(func() -> void: actions.append(&"load"))
+	pause.resume_requested.connect(func() -> void: actions.append(&"resume"))
+	var confirm := pause.get_node_or_null(^"Confirm") as Control
+	_check(confirm != null, "the pause reuses the shared confirmation panel")
+	if confirm == null:
+		pause.free()
+		return
+	var message: Label = confirm.get_node("%Message")
+	var cancel: Button = confirm.get_node("%CancelButton")
+	var accept: Button = confirm.get_node("%AcceptButton")
+	var title_button: Button = pause.get_node("%TitleButton")
+	var quit_button: Button = pause.get_node("%QuitButton")
+	var load_button: Button = pause.get_node("%LoadGameButton")
+	var buttons: Array[Button] = [title_button, quit_button, load_button]
+	var labels: Array[String] = ["Título", "Salir", "Cargar partida"]
+	var names: Array[StringName] = [&"title", &"quit", &"load"]
+	for index in buttons.size():
+		buttons[index].pressed.emit()
+		_check(confirm.is_open() and actions.is_empty(), "%s asks before the action runs" % labels[index])
+		_check(message.text.contains("progreso del día actual"), "%s explains that today's progress is lost" % labels[index])
+		_check(cancel.text == "Cancelar" and cancel.has_focus(), "%s defaults to Cancelar" % labels[index])
+		if index == buttons.size() - 1:
+			_push_action(&"ui_cancel")
+			await process_frame
+		else:
+			cancel.pressed.emit()
+		_check(not confirm.is_open() and actions.is_empty() and buttons[index].has_focus(), "%s can be cancelled without losing the day" % labels[index])
+		buttons[index].pressed.emit()
+		accept.pressed.emit()
+		_check(actions == [names[index]], "confirming %s emits its intent once" % labels[index])
+		actions.clear()
 	pause.free()
 
 
