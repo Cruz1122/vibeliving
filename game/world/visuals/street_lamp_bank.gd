@@ -27,6 +27,7 @@ const POOL_DIAMETER := 18.0
 const SPOT_RANGE := 14.0
 const SPOT_ANGLE := 62.0
 const MAX_VISIBLE_SPOTS := 6
+const SPOT_SWAP_HYSTERESIS := 2.0
 const SPOT_BUDGET_INTERVAL := 0.25
 const GROUND_LIFT := 0.05
 ## One taller straight post on the roundabout island. The bulb sits on the tip,
@@ -400,17 +401,47 @@ func _apply_weight(night: float) -> void:
 
 
 func _refresh_spot_budget() -> void:
-	_active_spots.clear()
 	var viewer := _resolve_light_viewer()
-	if viewer != null:
+	if viewer == null:
+		var retained: Array[SpotLight3D] = []
+		for spot in _active_spots:
+			if is_instance_valid(spot) and _spots.has(spot) and not retained.has(spot):
+				retained.append(spot)
+		for spot in _spots:
+			if retained.size() >= mini(MAX_VISIBLE_SPOTS, _spots.size()):
+				break
+			if is_instance_valid(spot) and not retained.has(spot):
+				retained.append(spot)
+		_active_spots = retained
+	else:
 		var viewer_position := viewer.global_position
 		var nearest: Array[SpotLight3D] = _spots.duplicate()
 		nearest.sort_custom(func(a: SpotLight3D, b: SpotLight3D) -> bool:
 			return a.global_position.distance_squared_to(viewer_position) \
 				< b.global_position.distance_squared_to(viewer_position)
 		)
-		for index in mini(MAX_VISIBLE_SPOTS, nearest.size()):
-			_active_spots.append(nearest[index])
+		var selected: Array[SpotLight3D] = []
+		for spot in _active_spots:
+			if is_instance_valid(spot) and _spots.has(spot) and not selected.has(spot):
+				selected.append(spot)
+		for challenger in nearest:
+			if selected.has(challenger):
+				continue
+			if selected.size() < MAX_VISIBLE_SPOTS:
+				selected.append(challenger)
+				continue
+			var farthest := selected[0]
+			for active in selected:
+				if active.global_position.distance_to(viewer_position) \
+						> farthest.global_position.distance_to(viewer_position):
+					farthest = active
+			if challenger.global_position.distance_to(viewer_position) + SPOT_SWAP_HYSTERESIS \
+					< farthest.global_position.distance_to(viewer_position):
+				selected.erase(farthest)
+				selected.append(challenger)
+			else:
+				break
+		_active_spots = selected
 	for spot in _spots:
 		if is_instance_valid(spot):
 			spot.visible = _current_night_weight > 0.02 and _active_spots.has(spot)
