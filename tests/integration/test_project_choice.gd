@@ -9,6 +9,7 @@ const EXTRA_OFFERS: Array[ContractData] = [
 	preload("res://game/content/contracts/freelancer/freelancer_02.tres"),
 	preload("res://game/content/contracts/freelancer/freelancer_03.tres"),
 ]
+const THIRD_OFFER: ContractData = preload("res://game/content/contracts/freelancer/freelancer_04.tres")
 
 var _failures := 0
 var _save_path := "user://project_choice_%d.save" % OS.get_process_id()
@@ -97,6 +98,45 @@ func _run() -> void:
 	await process_frame
 	_check(computer.get_project_choices().is_empty(), "closing the computer clears project choices")
 
+	# Keyboard and gamepad: the first row owns the focus when the picker opens.
+	var third_id: StringName = _accept_extra(flow, THIRD_OFFER, target_day)
+	flow._open_computer(0)
+	await process_frame
+	var rows := _picker_buttons(computer)
+	var opened_ids := _choice_ids(computer)
+	_check(rows.size() == 3, "three workable projects list three rows, got %d" % rows.size())
+	_check(not rows.is_empty() and rows[0].has_focus(), "the first picker row holds the focus")
+	_press_action(&"ui_down")
+	await process_frame
+	_check(rows.size() == 3 and rows[1].has_focus(), "ui_down moves the focus to the second row")
+	_press_action(&"ui_accept")
+	await process_frame
+	var keyboard_pick: StringName = computer.get_contract_id()
+	_check(computer.is_session_running() and opened_ids.size() == 3 and keyboard_pick == opened_ids[1],
+		"ui_accept on the focused row starts that project")
+	computer.computer_close_requested.emit()
+	await process_frame
+
+	# A project ending while the picker is open leaves no stale row.
+	flow._open_computer(0)
+	await process_frame
+	_check(computer.is_project_picker_visible(), "reopening with three projects shows the picker")
+	var lost_ok: bool = flow.contracts.mark_lost(third_id)
+	_check(lost_ok, "the third project can be lost")
+	var left: Array[StringName] = _choice_ids(computer)
+	_check(computer.is_project_picker_visible() and left == [active_id, INTRO_ID],
+		"losing a project removes its row without reopening the station, got %s" % [left])
+	_check(not _picker_buttons(computer).is_empty() and _picker_buttons(computer)[0].has_focus(),
+		"the refreshed picker keeps a focused row")
+	flow.contracts.add_work(INTRO_ID, flow.contracts.get_remaining_work(INTRO_ID))
+	_check(not flow.contracts.needs_development(INTRO_ID), "the late project has no work left")
+	_check(computer.is_session_running() and computer.get_contract_id() == active_id,
+		"one surviving project starts by itself when the list shrinks to one")
+	flow._on_computer_project_selected(INTRO_ID)
+	_check(computer.get_contract_id() == active_id, "a stale pick of a finished project is dropped")
+	computer.computer_close_requested.emit()
+	await process_frame
+
 	app.free()
 	DirAccess.remove_absolute(_save_path)
 	if _failures == 0:
@@ -110,6 +150,29 @@ func _accept_extra(flow: Node, data: ContractData, day: int = -1) -> StringName:
 	var accept_day: int = day if day > 0 else flow.session.clock.get_day()
 	flow.contracts.accept(data.id, accept_day)
 	return data.id
+
+
+func _picker_buttons(computer: Control) -> Array[Button]:
+	var buttons: Array[Button] = []
+	for child: Node in computer.get_node("%ProjectList").get_children():
+		if child is Button:
+			buttons.append(child as Button)
+	return buttons
+
+
+func _choice_ids(computer: Control) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for entry: Dictionary in computer.get_project_choices():
+		out.append(entry["id"])
+	return out
+
+
+func _press_action(action: StringName) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventAction.new()
+		event.action = action
+		event.pressed = pressed
+		root.push_input(event)
 
 
 func _zone_middle(computer: Control) -> float:

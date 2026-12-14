@@ -1451,7 +1451,33 @@ func _test_project_choice() -> void:
 	if buttons.size() == 2:
 		_check(buttons[0].text.contains("Chispazo") and buttons[0].text.contains("Portal ventas"), "first button names the first project")
 		_check(buttons[1].text.contains("Ntronix") and buttons[1].text.contains("Panel stock") and buttons[1].text.contains("Atrasado"), "second button names the late project")
-		_check(buttons[0].focus_mode == Control.FOCUS_NONE and buttons[1].focus_mode == Control.FOCUS_NONE, "picker buttons cannot swallow Enter")
+		# T-524 review: the first version used FOCUS_NONE, which left keyboard and gamepad players stuck.
+		_check(buttons[0].focus_mode == Control.FOCUS_ALL and buttons[1].focus_mode == Control.FOCUS_ALL, "picker buttons are focusable")
+		_check(buttons[0].has_focus(), "the first picker row holds the focus when the picker shows")
+		var action_pick: Array[StringName] = []
+		screen.project_selected.connect(func(id: StringName) -> void: action_pick.append(id))
+		_press_action(&"ui_down")
+		await process_frame
+		_check(buttons[1].has_focus(), "ui_down moves the focus to the next row")
+		_press_action(&"ui_accept")
+		await process_frame
+		_check(action_pick == [&"p2"], "ui_accept on the focused row emits its id, got %s" % [action_pick])
+		screen.set_project_choices(choices)
+		await process_frame
+		var same_buttons: Array[Button] = []
+		for child: Node in list.get_children():
+			if child is Button:
+				same_buttons.append(child as Button)
+		_check(same_buttons == buttons, "an unchanged project list keeps its rows (no churn on clock ticks)")
+		var changed: Array[Dictionary] = [choices[0].duplicate(), choices[1].duplicate()]
+		changed[0]["progress"] = 0.5
+		screen.set_project_choices(changed)
+		await process_frame
+		var refreshed: Array[Button] = []
+		for child: Node in list.get_children():
+			if child is Button:
+				refreshed.append(child as Button)
+		_check(refreshed.size() == 2 and refreshed[1].has_focus(), "a refreshed list keeps the focused project focused")
 	var off: Array = _off_palette(screen.get_node("%Monitor"))
 	_check(off.is_empty(), "picker uses only palette colors, off: %s" % [off])
 	var monitor_rect: Rect2 = screen.get_node("%Monitor").get_global_rect()
@@ -1459,6 +1485,10 @@ func _test_project_choice() -> void:
 
 	var picked: Array[StringName] = []
 	screen.project_selected.connect(func(id: StringName) -> void: picked.append(id))
+	buttons.clear()
+	for child: Node in list.get_children():
+		if child is Button:
+			buttons.append(child as Button)
 	if buttons.size() == 2:
 		buttons[1].pressed.emit()
 	_check(picked == [&"p2"], "clicking the second project emits its id, got %s" % [picked])
@@ -1472,6 +1502,14 @@ func _test_project_choice() -> void:
 	screen.clear_contract()
 	_check(screen.get_project_choices().is_empty() and not screen.is_project_picker_visible(), "clearing the contract clears stale choices")
 	screen.free()
+
+
+func _press_action(action: StringName) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventAction.new()
+		event.action = action
+		event.pressed = pressed
+		root.push_input(event)
 
 
 func _session() -> Control:

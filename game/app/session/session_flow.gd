@@ -454,8 +454,10 @@ func _ready() -> void:
 	economy.balance_changed.connect(_on_shop_balance_changed)
 	contracts.contract_status_changed.connect(_refresh_contract)
 	contracts.contract_status_changed.connect(_release_recovery_booking)
+	contracts.contract_status_changed.connect(func(_id: StringName, _status: StringName) -> void: _refresh_project_picker())
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
+	contracts.work_added.connect(func(_id: StringName, _applied: float, _remaining: float) -> void: _refresh_project_picker())
 	contracts.delivered.connect(_on_delivered)
 	contracts.get_clients().esteem_changed.connect(func(_id: StringName, _esteem: float) -> void: _sync_contacts())
 	company.team_changed.connect(_sync_offer_policy_matches)
@@ -4810,6 +4812,7 @@ func _on_day_changed(day: int) -> void:
 	events.advance_day(day)
 	_refresh_clock()
 	progression.advance_day(day)
+	_refresh_project_picker()
 
 
 func _on_hour_changed(hour: int) -> void:
@@ -4838,6 +4841,7 @@ func _on_hour_changed(hour: int) -> void:
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
 	_sync_deadline_hours(hour)
 	_sync_computer_zone()
+	_refresh_project_picker()
 
 
 func _run_office_operations() -> void:
@@ -5468,10 +5472,35 @@ func _start_computer_project(project_id: StringName, tool: int) -> void:
 		_computer.set_session_active(true)
 
 
+## Keeps the picker honest while it is open (T-524): a project that ended, went late
+## or lost its work since the picker was built must not stay as a row. One survivor
+## starts, as it does when the station opens; none leaves the "accept an offer" hint.
+func _refresh_project_picker() -> void:
+	if _view != View.COMPUTER or _watching_employee or not _computer.is_project_picker_visible():
+		return
+	var workable := _workable_projects()
+	var previous_ids: Array[StringName] = []
+	for entry: Dictionary in _computer.get_project_choices():
+		previous_ids.append(entry["id"])
+	if workable.size() < previous_ids.size():
+		_flash_prompt("Un proyecto de la lista ya no está disponible")
+	if workable.is_empty():
+		_computer.set_project_choices([])
+		_computer.clear_contract()
+		_computer.set_session_active(false, "Acepta una oferta desde el celular")
+	elif workable.size() == 1:
+		_computer.set_project_choices([])
+		_start_computer_project(workable[0], _effective_tool(_active_computer_station))
+	else:
+		_computer.set_project_choices(_computer_project_choices(workable))
+
+
 func _on_computer_project_selected(project_id: StringName) -> void:
 	if _view != View.COMPUTER or _watching_employee:
 		return
 	if project_id not in _workable_projects():
+		_flash_prompt("Ese proyecto ya no está disponible")
+		_refresh_project_picker()
 		return
 	_start_computer_project(project_id, _effective_tool(_active_computer_station))
 
