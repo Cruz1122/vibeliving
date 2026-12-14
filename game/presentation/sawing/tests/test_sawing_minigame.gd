@@ -50,6 +50,9 @@ func _initialize() -> void:
 	await _test_strip_reactions_reduce_motion_and_determinism()
 	await _test_short_palette()
 	await _test_minimal_screen()
+	await _test_no_hit_time_bonus()
+	await _test_meeting_swallows_all_keys_and_leave_toggle()
+	await _test_deterministic_letter_spot_and_blurt_hash()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -799,6 +802,78 @@ func _test_minimal_screen() -> void:
 	_check(game.get_phase_name() == "feedback" and texts.size() == 2 and not " ".join(texts).contains("Tú") and not game.find_child("WordTimer", true, false).is_visible_in_tree(), "after the answer: only the subtitle, no «Tú: …» and no time bar (%s)" % str(texts))
 	game.advance(game.feedback_seconds)
 	game.cancel_meeting()
+	game.free()
+
+
+## BUG-D1 / X-D4 / #140: correct letters never extend the phrase clock.
+func _test_no_hit_time_bonus() -> void:
+	var script: GDScript = load("res://game/presentation/sawing/scripts/sawing_minigame.gd")
+	_check(not script.source_code.contains("HIT_TIME_BONUS"), "no HIT_TIME_BONUS constant left in the view")
+	var game: Control = _spawn()
+	await _frames(1)
+	game.start_meeting(&"nb1", &"project_meeting", LINES, 3, 8.0)
+	_check(is_equal_approx(game.get_time_left(), 8.0), "clock starts at seconds_per_phrase (8.0 s)")
+	_type(game, "nub")
+	_check(is_equal_approx(game.get_time_left(), 8.0), "correct letters add no time bonus (still 8.0 s)")
+	game.advance(3.0)
+	_check(is_equal_approx(game.get_time_left(), 5.0), "after 3.0 s elapsed, exactly 5.0 s remain")
+	game.advance(5.0)
+	_check(_words == [[&"nb1", 0, false]], "phrase still times out at exactly 8.0 s even after 3 correct letters")
+	game.free()
+
+
+## A15-006 / A15-004: Space, Enter, Tab and every other key event are swallowed
+## during a meeting; set_player_can_leave gates ui_cancel without letting it leak.
+func _test_meeting_swallows_all_keys_and_leave_toggle() -> void:
+	var game: Control = _spawn()
+	await _frames(1)
+	var probe: Node = _key_probe()
+	game.set_player_can_leave(false)
+	game.start_meeting(&"sw1", &"project_meeting", LINES, 3, 8.0)
+	for spec: Array in [[KEY_SPACE, 32], [KEY_ENTER, 13], [KEY_ENTER, 0], [KEY_TAB, 9], [KEY_TAB, 0]]:
+		var ev := InputEventKey.new()
+		ev.pressed = true
+		ev.keycode = spec[0]
+		ev.physical_keycode = spec[0]
+		ev.unicode = spec[1]
+		root.push_input(ev)
+	await _frames(1)
+	_check(probe.get("keys") == 0, "Space, Enter and Tab are swallowed during a meeting (leaked: %d)" % probe.get("keys"))
+	_check(game.get_typed_count() == 0 and _words.is_empty(), "swallowed control/whitespace keys do not type or miss")
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	root.push_input(esc)
+	await _frames(1)
+	_check(game.is_running() and _cancelled.is_empty(), "set_player_can_leave(false) blocks ui_cancel from cancelling")
+	game.set_player_can_leave(true)
+	root.push_input(esc)
+	await _frames(1)
+	_check(not game.is_running() and _cancelled == [[&"sw1", &"player"]], "set_player_can_leave(true) re-enables ui_cancel")
+	game.free()
+	var after_space := InputEventKey.new()
+	after_space.pressed = true
+	after_space.keycode = KEY_SPACE
+	after_space.physical_keycode = KEY_SPACE
+	after_space.unicode = 32
+	root.push_input(after_space)
+	await _frames(1)
+	_check(probe.get("keys") == 1, "after the meeting ends, Space reaches the game again")
+	probe.free()
+
+
+## A15-010: letter spots and fallback blurts use a stable cross-run FNV-1a hash.
+func _test_deterministic_letter_spot_and_blurt_hash() -> void:
+	var game: Control = _spawn()
+	await _frames(1)
+	game.start_meeting(&"pin", &"project_meeting", [{"speaker": "A", "text": "B", "word": "nube"}], 1, 8.0)
+	var spots: Array[Vector2] = game.get_letter_spots()
+	var expected_spot := Vector2(0.28373, 0.40673006)
+	_check(spots.size() == 1 and spots[0].is_equal_approx(expected_spot),
+		"_letter_spot for pinned meeting/line/letter equals %s (got %s)" % [expected_spot, spots[0] if not spots.is_empty() else Vector2.ZERO])
+	_type(game, "x")
+	_check(game.get_reaction_text() == "¿Helicóptero?",
+		"fallback blurt for pinned meeting/line is deterministic (got %s)" % game.get_reaction_text())
 	game.free()
 
 

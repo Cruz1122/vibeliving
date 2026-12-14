@@ -277,6 +277,15 @@ class PckAuditTests(unittest.TestCase):
             with self.assertRaisesRegex(export_demo.ExportConfigError, "4 forbidden dev-only entries"):
                 export_demo.verify_pck_excludes(pck)
 
+    def test_verify_pck_excludes_rejects_blender_authoring_files(self) -> None:
+        for authoring in ("game/world/furnishings/stores/cash_register.blend", "game/world/props/chair.blend1"):
+            self.assertEqual(export_demo.find_forbidden_pck_entries([authoring]), [authoring])
+        with tempfile.TemporaryDirectory() as tmp:
+            pck = Path(tmp) / "blend.pck"
+            _write_fake_pck(pck, ["game/world/furnishings/stores/cash_register.blend"], fmt_ver=4)
+            with self.assertRaisesRegex(export_demo.ExportConfigError, "cash_register.blend"):
+                export_demo.verify_pck_excludes(pck)
+
     @unittest.skipIf(sys.platform == "win32", "POSIX executable bit check")
     def test_verify_exported_artifacts_runs_pck_audit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
