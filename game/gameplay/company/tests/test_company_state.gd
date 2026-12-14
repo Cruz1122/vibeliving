@@ -67,6 +67,7 @@ func _initialize() -> void:
 	_test_payroll_once_and_before_renewals()
 	_test_resignation_keeps_work_and_frees_station()
 	_test_pay_box_resignation_newest_one_per_day()
+	_test_deposit_pay_reasons()
 	_test_stress_resignation_at_day_change()
 	_test_stress_resignation_deterministic_and_combined()
 	_test_fire_frees_station_and_stops_salary()
@@ -1040,6 +1041,37 @@ func _test_pay_box_resignation_newest_one_per_day() -> void:
 	_check(_resigned == [emp_2, emp_1], "third unpaid day change resigns the remaining unpaid employee, got %s" % [_resigned])
 	_check(company.get_employees().is_empty(), "no employees left after third unpaid day")
 	_check(_station(company, &"desk_unit_0")["free"], "remaining station is free")
+
+
+## Pay-box deposit returns specific failure reasons while keeping deposit_pay bool-compatible (T-315).
+func _test_deposit_pay_reasons() -> void:
+	var no_office: CompanyState = _new_company(500)
+	no_office.add_station(&"desk_1", OFFICE)
+	var no_office_emp: StringName = no_office.hire(no_office.get_candidates()[0]["id"], &"desk_1")
+	_check(no_office.deposit_pay_with_reason(no_office_emp, 10) == CompanyState.DEPOSIT_REASON_NO_OFFICES,
+		"non-physical mode reports no_physical_offices")
+	_check(not no_office.deposit_pay(no_office_emp, 10), "bool wrapper returns false when offices disabled")
+
+	var company: CompanyState = _new_company(50)
+	company.use_physical_offices()
+	company.add_station(&"desk_1", &"startup_f0_front")
+	company.sync_workstations({&"desk_1": &"startup_f0_front"})
+	var emp: StringName = company.hire(company.get_candidates()[0]["id"])
+	_check(company.deposit_pay_with_reason(&"ghost", 10) == CompanyState.DEPOSIT_REASON_UNKNOWN_EMPLOYEE,
+		"unknown employee reports unknown_employee")
+	_check(company.deposit_pay_with_reason(emp, 0) == CompanyState.DEPOSIT_REASON_ZERO_AMOUNT,
+		"zero amount reports zero_amount")
+	_check(company.deposit_pay_with_reason(emp, -5) == CompanyState.DEPOSIT_REASON_ZERO_AMOUNT,
+		"negative amount reports zero_amount")
+	_check(company.deposit_pay_with_reason(emp, 10) == CompanyState.DEPOSIT_REASON_STATION_NOT_READY,
+		"unseated employee reports station_not_ready")
+	_check(company.assign_workstation(emp, &"desk_1"), "seat employee at ready desk")
+	_check(company.deposit_pay_with_reason(emp, 100) == CompanyState.DEPOSIT_REASON_INSUFFICIENT_FUNDS,
+		"amount above wallet reports insufficient_funds")
+	_check(not company.deposit_pay(emp, 100), "bool wrapper returns false on insufficient funds")
+	_check(company.deposit_pay_with_reason(emp, 10) == CompanyState.DEPOSIT_OK,
+		"valid deposit returns DEPOSIT_OK")
+	_check(company.deposit_pay(emp, 10), "bool wrapper returns true on valid deposit")
 
 
 ## Extreme-stress resignation at day change before overnight recovery (T-509,
