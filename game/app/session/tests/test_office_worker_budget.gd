@@ -36,6 +36,8 @@ func _initialize() -> void:
 	await _test_geometry_follows_desk_rotation_and_keyboard()
 	_test_geometry_check_builds_no_array()
 	await _test_unseen_worker_pauses_pose()
+	await _test_walking_worker_steers_five_times_per_second()
+	await _test_blocked_worker_looks_again_at_once()
 	if _failures == 0:
 		print("PASS test_office_worker_budget")
 	else:
@@ -162,8 +164,77 @@ func _test_unseen_worker_pauses_pose() -> void:
 	worker.get_parent().free()
 
 
+func _test_walking_worker_steers_five_times_per_second() -> void:
+	var worker := _new_worker()
+	_watch_from(Vector3(0.0, 1.6, 80.0))  # Far from the entrance: the worker does not wait for the player to look away.
+	worker.update_shift(true, false, true)
+	_world.set(&"steer_calls", 0)
+	_world.set(&"door_calls", 0)
+	var walked := 0
+	for frame in 120:  # Two seconds at 60 fps.
+		worker._process(FRAME)
+		if worker.get("_state") == 1:  # ARRIVING
+			walked += 1
+	var steer_calls := int(_world.get(&"steer_calls"))
+	var door_calls := int(_world.get(&"door_calls"))
+	_check(walked >= 100, "the worker walks for most of the two seconds (%d frames)" % walked)
+	# 5 per second plus the first look at each of the 2 waypoints.
+	_check(steer_calls >= 1 and steer_calls <= 5 * 2 + 3, "steer_walk runs at most 5 times per second, not every frame (%d calls in %d walking frames)" % [steer_calls, walked])
+	_check(door_calls >= 1 and door_calls <= 5 * 2 + 3, "the door check runs at most 5 times per second (%d calls)" % door_calls)
+	worker.get_parent().free()
+
+
+## While a door blocks the way the worker asks the world again on every frame, so it
+## neither keeps waiting on a stale "blocked" answer nor walks into a door that closed
+## during the 0.2 s between two looks. A new path forgets the steering of the last one.
+func _test_blocked_worker_looks_again_at_once() -> void:
+	var worker := _new_worker()
+	_watch_from(Vector3(0.0, 1.6, 80.0))
+	worker.update_shift(true, false, true)
+	for frame in 20:
+		worker._process(FRAME)
+	_check(worker.get("_state") == 1, "the worker is walking in")
+	_check(worker.get("_steer_for") != Vector3.INF, "the worker has looked at its waypoint")
+	worker.call("_start_walk", true)
+	_check(worker.get("_steer_for") == Vector3.INF and is_zero_approx(worker.get("_steer_timer")),
+		"starting a path forgets the steering of the previous one")
+	worker._process(FRAME)
+	_world.set(&"door_closed", true)
+	for frame in 15:  # The next scheduled look (within 0.2 s) finds the door shut.
+		worker._process(FRAME)
+	_world.set(&"door_calls", 0)
+	for frame in 60:
+		worker._process(FRAME)
+	var held := worker.global_position
+	var checks_while_blocked := int(_world.get(&"door_calls"))
+	_check(checks_while_blocked >= 58, "a blocked worker checks the door on every frame (%d checks in 60 frames)" % checks_while_blocked)
+	for frame in 10:
+		worker._process(FRAME)
+	_check(worker.global_position.is_equal_approx(held), "a blocked worker does not move")
+	_world.set(&"door_closed", false)
+	worker._process(FRAME)
+	_check(not worker.global_position.is_equal_approx(held), "the worker walks on the frame after the door opens")
+	_world.set(&"door_calls", 0)
+	for frame in 60:
+		worker._process(FRAME)
+	_check(int(_world.get(&"door_calls")) <= 5 + 2, "once free it is back to at most 5 door checks per second (%d)" % int(_world.get(&"door_calls")))
+	worker.get_parent().free()
+
+
 ## A worker already sitting at its desk, typing.
 func _seat_worker(working: bool, with_keyboard := false) -> Node3D:
+	var worker := _new_worker(with_keyboard)
+	worker.update_shift(true, false, working)
+	_watch_from(Vector3(0.0, 1.6, 2.5))
+	for step in MAX_STEPS:
+		if worker.get("_state") == SEATED:
+			break
+		worker._process(STEP)
+	_check(worker.get("_state") == SEATED, "the worker reaches its desk seat")
+	return worker
+
+
+func _new_worker(with_keyboard := false) -> Node3D:
 	var desk := _prop(Vector3(0.0, 0.0, -0.8))
 	var chair := _prop(Vector3.ZERO)
 	var marker := Node3D.new()
@@ -182,13 +253,6 @@ func _seat_worker(working: bool, with_keyboard := false) -> Node3D:
 		computer.add_child(keyboard)
 	var look := preload("res://game/world/characters/mannequins/mannequin_avatar.gd").normalize({"sex": "male"})
 	worker.setup(_world, desk, chair, computer, &"startup_f0_front", look, null)
-	worker.update_shift(true, false, working)
-	_watch_from(Vector3(0.0, 1.6, 2.5))
-	for step in MAX_STEPS:
-		if worker.get("_state") == SEATED:
-			break
-		worker._process(STEP)
-	_check(worker.get("_state") == SEATED, "the worker reaches its desk seat")
 	return worker
 
 
@@ -219,6 +283,9 @@ func _stub_world_script() -> GDScript:
 	script.source_code = """extends Node3D
 
 var bounds_calls := 0
+var steer_calls := 0
+var door_calls := 0
+var door_closed := false
 
 
 func meeting_walk(_office: StringName, _start: Vector3, goal: Vector3, _skip: RID) -> PackedVector3Array:
@@ -226,11 +293,17 @@ func meeting_walk(_office: StringName, _start: Vector3, goal: Vector3, _skip: RI
 
 
 func office_staff_route(_room: StringName, chair_root: Vector3, forward: Vector3) -> PackedVector3Array:
-	return PackedVector3Array([chair_root, chair_root - forward * 1.0])
+	return PackedVector3Array([chair_root, chair_root - forward * 6.0])
+
+
+func steer_walk(_from: Vector3, to: Vector3) -> Vector3:
+	steer_calls += 1
+	return to
 
 
 func staff_passage_doors(_position: Vector3, _room: StringName) -> bool:
-	return false
+	door_calls += 1
+	return door_closed
 
 
 func _bounds(_node: Node3D) -> AABB:

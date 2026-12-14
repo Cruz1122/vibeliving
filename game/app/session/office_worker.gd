@@ -16,6 +16,8 @@ const VANISH_DISTANCE := 9.0
 const POSE_DISTANCE := 20.0
 ## Seconds between checks of whether a seated worker is in view.
 const WATCH_INTERVAL := 0.25
+## Seconds between steering rays and door checks of a walking worker (5 per second).
+const STEER_INTERVAL := 0.2
 ## Failed desk routes after the daily before the worker snaps back to its seat.
 const MAX_ROUTE_RETRIES := 5
 const REQUIRED_CLIPS: Array[StringName] = [SIT, &"Caminar", &"Reposo", &"CelularSentado", &"Pillado"]
@@ -42,6 +44,10 @@ var _bones: Dictionary[String, int] = {}
 ## True while the player could see the seated worker; refreshed every WATCH_INTERVAL.
 var _watched := true
 var _watch_timer := 0.0
+var _steer_timer := 0.0
+var _steer_for := Vector3.INF
+var _steer_point := Vector3.ZERO
+var _door_blocked := false
 ## Typing geometry, valid while the desk and the keyboard keep this position and facing.
 # What the cached typing geometry was computed from (desk and keyboard pose), kept in
 # fields so the per-frame "did anything move" check allocates nothing.
@@ -289,6 +295,7 @@ func _start_seat_walk() -> void:
 	_daily_chair = chair if desk != _desk else null
 	_set_seat(desk, chair)
 	_waypoint = 0
+	_reset_steering()
 	_state = State.ARRIVING
 	_phone.hide()
 	_play(&"Caminar", true)
@@ -433,6 +440,7 @@ func _start_walk(arriving: bool) -> void:
 		if global_position.distance_to(entrance) > 1.5:
 			global_position = entrance
 	_waypoint = 1 if arriving else 0
+	_reset_steering()
 	_phone.hide()
 	show()
 	_play(&"Caminar", true)
@@ -454,18 +462,29 @@ func _walk(delta: float) -> void:
 				if not further.is_empty():
 					_path = further
 					_waypoint = 0
+					_reset_steering()
 					_play(&"Caminar", true)
 					return
 			_state = State.LINGERING
 			_play(&"Reposo", true)
 		return
 	var point := _path[_waypoint]
-	if _world.has_method(&"steer_walk"):
-		point = _world.steer_walk(global_position, point)
+	# The rays of steer_walk and the door lookup are the cost of a walking worker: redo
+	# them 5 times per second, at once when the waypoint changes and on every frame while a
+	# door blocks the way, so the worker neither waits on a stale "blocked" answer nor
+	# walks on with a stale steering point once the door lets it pass.
+	_steer_timer -= delta
+	var refresh := _steer_timer <= 0.0 or _steer_for != point or _door_blocked
+	if refresh:
+		_steer_timer = STEER_INTERVAL
+		_steer_for = point
+		_steer_point = _world.steer_walk(global_position, point) if _world.has_method(&"steer_walk") else point
+		_door_blocked = _world.staff_passage_doors(global_position, _room)
+	point = _steer_point
 	if point.distance_to(global_position) < 0.2:
 		_waypoint += 1
 		return
-	if _world.staff_passage_doors(global_position, _room):
+	if _door_blocked:
 		return
 	var direction := (point - global_position).slide(Vector3.UP)
 	if direction.length_squared() > 0.005:
@@ -473,6 +492,13 @@ func _walk(delta: float) -> void:
 	global_position = global_position.move_toward(point, WALK_SPEED * delta)
 	if global_position.distance_squared_to(point) < 0.0025:
 		_waypoint += 1
+
+
+## Forgets the cached steering of the previous path: the next [method _walk] looks again.
+func _reset_steering() -> void:
+	_steer_timer = 0.0
+	_steer_for = Vector3.INF
+	_door_blocked = false
 
 
 func _begin_seat(sitting: bool) -> void:
