@@ -41,6 +41,7 @@ var _warned_facts: Dictionary[StringName, bool] = {}
 ## Parsed `(kind, value)` of each fact name seen, so polling a parametric fact such
 ## as `state:stage_at_least:startup` builds no strings after the first read.
 var _fact_args: Dictionary[StringName, Vector2i] = {}
+var _briefing_keys: Dictionary[MissionTaskData, StringName] = {}
 
 var _session_flow: Object = null
 var _player: FpsController = null
@@ -159,6 +160,53 @@ func get_completed_missions() -> Array[StringName]:
 
 func is_chain_finished() -> bool:
 	return _state.is_chain_finished()
+
+
+## Briefing due now: the first unfinished task of the active mission, or the
+## task right after it, whose briefing the player has not read. Looking one
+## task ahead explains a mechanic before the step that starts it (the minigame
+## before sitting at the computer). Null when none is due.
+func pending_briefing() -> MissionTaskData:
+	var mission := _state.get_active_mission()
+	if mission == null:
+		return null
+	var first := -1
+	for i in mission.tasks.size():
+		if not _is_task_done(mission, mission.tasks[i]):
+			first = i
+			break
+	if first < 0:
+		return null
+	for i in range(first, mini(first + 2, mission.tasks.size())):
+		var task: MissionTaskData = mission.tasks[i]
+		if not task.briefing_steps.is_empty() and not _is_task_done(mission, task) \
+				and not _state.has_counter(_briefing_counter(mission, task)):
+			return task
+	return null
+
+
+## Marks [param task]'s briefing read (saved with the mission counters). Only a
+## briefing-only task completes by being read.
+func acknowledge_briefing(task: MissionTaskData) -> void:
+	var mission := _state.get_active_mission()
+	if task == null or mission == null:
+		return
+	_state.report(_briefing_counter(mission, task))
+	if task.briefing_only:
+		_state.report(task.fact, task.target)
+	_persist()
+
+
+func _is_task_done(mission: MissionData, task: MissionTaskData) -> bool:
+	return _state.get_task_progress(mission.id, task.id) >= task.target - MissionState.EPSILON
+
+
+## Counter that records a read briefing, built once per task: the session asks
+## for the due briefing every frame.
+func _briefing_counter(mission: MissionData, task: MissionTaskData) -> StringName:
+	if not _briefing_keys.has(task):
+		_briefing_keys[task] = StringName("event:briefing_read:%s" % MissionState.task_key(mission.id, task.id))
+	return _briefing_keys[task]
 
 
 ## Live value of a `state:*` fact as the objectives read it: 0 or 1 for

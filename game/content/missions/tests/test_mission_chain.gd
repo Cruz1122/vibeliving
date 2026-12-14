@@ -19,6 +19,20 @@ const SPOILERS: PackedStringArray = [
 ]
 
 const PhoneAppCatalog = preload("res://game/core/phone/phone_app_catalog.gd")
+## Tasks that introduce a mechanic and must explain it (T-512 plus the M01 inventory step).
+const BRIEFED: Array[Array] = [
+	[&"m01_first_steps", &"inventory"], [&"m03_basic_consumerism", &"read_bars"],
+	[&"m04_dashboard_nobody_asked", &"hit"], [&"m06_boss_does_not_love_you", &"start"],
+	[&"m07_home_showroom", &"meeting_chairs"], [&"m09_startup_pretend", &"station"],
+	[&"m09_startup_pretend", &"hire"], [&"m10_people_pretending", &"assign"],
+	[&"m10_people_pretending", &"daily"], [&"m12_better_tools_same_vices", &"project"],
+	[&"m13_enterprise_top_floor", &"policy"],
+]
+## Highlights the session resolves: the four HUD bars, the quick access bar and
+## the reticle (something in the world or on the phone).
+const BRIEFING_TARGETS: Array[StringName] = [
+	&"dopamine", &"rumination", &"sleep", &"stress", &"quick_access", &"reticle",
+]
 const COORDINATOR_PATH := "res://game/content/balance/employees/employee_coordinador_reuniones.tres"
 
 var _failures := 0
@@ -113,7 +127,44 @@ func _initialize() -> void:
 	_check_retired_ids(chain)
 	_check_fact_names(chain)
 	_check_completable_in_order(chain)
+	_check_briefings(chain)
 	_finish()
+
+
+## Tasks that introduce a mechanic explain it in a 1 to 3 step briefing that
+## highlights something the session can find (T-512, TUT-001..010).
+func _check_briefings(chain: MissionChainData) -> void:
+	for entry: Array in BRIEFED:
+		var task := _find_task(chain, entry[0], entry[1])
+		_check(task != null, "%s/%s exists" % entry)
+		if task == null:
+			continue
+		var steps: Array[Dictionary] = task.briefing_steps
+		_check(steps.size() >= 1 and steps.size() <= (4 if entry[1] == &"read_bars" else 3),
+			"%s/%s has a short briefing (%d steps)" % [entry[0], entry[1], steps.size()])
+		for step: Dictionary in steps:
+			_check(BRIEFING_TARGETS.has(step.get("target", &"")),
+				"%s/%s highlights a known target ('%s')" % [entry[0], entry[1], step.get("target", &"")])
+			var body := String(step.get("body", ""))
+			_check(not String(step.get("title", "")).is_empty() and body.length() > 40,
+				"%s/%s has a title and an explanation" % entry)
+			_check(not body.contains("Chateo") and not body.to_lower().contains(" the "),
+				"%s/%s is Spanish copy with current app names" % entry)
+			_check(step.get("accent") is Color, "%s/%s step has an accent colour" % entry)
+		_check((task.get("briefing_only") == true) == (entry[1] == &"read_bars"),
+			"%s/%s: only the bars briefing completes its task when read" % entry)
+	var inventory := _find_task(chain, &"m01_first_steps", &"inventory")
+	var teaches_quick := false
+	for step: Dictionary in inventory.briefing_steps if inventory != null else []:
+		teaches_quick = teaches_quick or (step.get("target") == &"quick_access"
+			and String(step.get("body", "")).contains("acceso rápido"))
+	_check(teaches_quick, "the inventory briefing shows the quick access bar and how to assign to it")
+	for mission: MissionData in chain.missions:
+		for task: MissionTaskData in mission.tasks:
+			for step: Dictionary in task.briefing_steps:
+				var body := String(step.get("body", ""))
+				if body.contains("Equipo") or body.contains("Candidatos") or body.contains("Políticas"):
+					_check(not body.contains("Mensajes →"), "%s/%s routes team screens through Crews" % [mission.id, task.id])
 
 
 ## Every task names its action, and its keycaps follow a "con" or a colon, since

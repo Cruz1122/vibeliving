@@ -94,6 +94,22 @@ func _run() -> void:
 		"the inventory step shows the inventory keycap")
 	_check(manager.get_current_mission().id == &"m01_first_steps" and manager.get_task_current(&"inventory") == 0.0,
 		"M01 waits for the inventory; time alone never completes it")
+	var inventory_briefing := tracker.get_parent().get_node_or_null(^"MissionBriefing") as Control
+	_check(inventory_briefing != null and flow._view == flow.View.MISSION_BRIEFING,
+		"the inventory step opens its briefing")
+	if inventory_briefing != null:
+		await process_frame
+		_check(inventory_briefing._heading.text == "Tu inventario", "the briefing starts with the inventory")
+		inventory_briefing._next.pressed.emit()
+		await process_frame
+		var quick := flow.hud.get_node(^"QuickAccess") as Control
+		_check(inventory_briefing._heading.text == "Acceso rápido" and inventory_briefing._spot.has_point(
+			(quick.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, quick.size)).get_center()),
+			"the second step highlights the quick access bar")
+		inventory_briefing._next.pressed.emit()
+	await create_timer(0.45).timeout
+	_check(flow._view == flow.View.WORLD and manager.get_task_current(&"inventory") == 0.0,
+		"reading the briefing does not complete the inventory step")
 	_press_action(&"inventory")
 	await process_frame
 	await process_frame
@@ -141,7 +157,15 @@ func _run() -> void:
 	phone.request_close()
 	await process_frame
 	await process_frame
-	await create_timer(0.4).timeout
+	var hit_briefing := tracker.get_parent().get_node_or_null(^"MissionBriefing") as Control
+	_check(hit_briefing != null and flow._view == flow.View.MISSION_BRIEFING and hit_briefing._heading.text == "Vibecodear",
+		"back in the world, the minigame briefing comes before sitting at the computer")
+	if hit_briefing != null:
+		hit_briefing._next.pressed.emit()
+		await process_frame
+		hit_briefing._next.pressed.emit()
+	await create_timer(0.45).timeout
+	_check(manager.get_task_current(&"hit") == 0.0, "reading the minigame briefing adds no hit")
 	var tracker_root := tracker.get_child(0) as Control
 	var rect_after_phone: Rect2 = tracker.get_layout_rect()
 	var viewport_width_after_phone := tracker_root.size.x
@@ -167,8 +191,10 @@ func _run() -> void:
 	_check(tracker.get_task_rows().size() == 4, "the dashboard mission shows its four tasks")
 	var objective: ObjectiveMarkerDriver = flow.get_objective_driver()
 	_check(objective.get_anchor_id() == &"computer", "the first dashboard points the marker at the home computer")
+	_check(manager.pending_briefing() == null, "a read briefing does not come back")
 	if flow._view != flow.View.WORLD:
 		flow._set_view(flow.View.WORLD)
+	await process_frame
 	await process_frame
 	var objective_marker: Control = app.presentation_mount.get_node("ObjectiveMarker")
 	_check(objective_marker.is_showing(), "the world view shows the objective marker")

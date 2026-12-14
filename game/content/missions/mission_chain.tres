@@ -50,6 +50,10 @@ target = 1.0
 script = ExtResource("3_task")
 id = &"inventory"
 text = "Abre el inventario, donde asignas objetos al acceso rápido, con"
+briefing_steps = Array[Dictionary]([
+{"target": &"reticle", "title": "Tu inventario", "body": "Ahí está todo lo que tienes, cada objeto en 3D. Al empezar solo tienes el celular; lo que compres en las tiendas llega aquí.", "accent": Color(1, 0.84, 0.43, 1)},
+{"target": &"quick_access", "title": "Acceso rápido", "body": "Para llevar algo a mano, ponlo en el acceso rápido: en el inventario arrástralo a una casilla de esta barra, o elígelo y pulsa el número de la casilla. Luego lo eliges con la rueda del ratón y lo usas sin abrir el inventario.", "accent": Color(0.72, 0.95, 0.89, 1)}
+])
 key_actions = Array[StringName]([&"inventory"])
 fact = &"state:view_inventory"
 target = 1.0
@@ -116,6 +120,10 @@ target_anchor = &"computer"
 script = ExtResource("3_task")
 id = &"hit"
 text = "Acierta 3 veces: pulsa en la zona de acierto con"
+briefing_steps = Array[Dictionary]([
+{"target": &"reticle", "title": "Vibecodear", "body": "En el computador, un indicador recorre una barra. Pulsa la tecla que muestra la misión cuando pase por la zona de acierto: cada acierto suma trabajo al encargo.", "accent": Color(0.83, 0.68, 1, 1)},
+{"target": &"sleep", "title": "Tu zona de acierto", "body": "El sueño y el estrés achican la zona de acierto. Si fallas mucho, duerme o descansa antes de seguir.", "accent": Color(0.67, 0.75, 1, 1)}
+])
 key_actions = Array[StringName]([&"attempt"])
 fact = &"event:work_hit"
 target = 3.0
@@ -168,6 +176,7 @@ briefing_steps = Array[Dictionary]([
 {"target": &"sleep", "title": "Sueño", "body": "Mide el cansancio. Sube mientras estás despierto y [color=#e4c6ff][u]reduce tu zona de acierto[/u][/color] en el computador. [color=#b8f2e4][u]Dormir lo baja[/u][/color].", "accent": Color(0.67, 0.75, 1, 1)},
 {"target": &"stress", "title": "Estrés", "body": "Sube con la presión, por ejemplo cuando se atrasa un proyecto. Con mucho estrés [color=#ffd0cf][u]cuesta más acertar[/u][/color]. [color=#b8f2e4][u]Descansar y hacer actividades de ocio[/u][/color] lo reducen.", "accent": Color(1, 0.69, 0.60, 1), "note": "El [color=#e4c6ff][u]Speedmin de D2[/u][/color] reduce el sueño y acelera el trabajo por un rato. Cuando pasa el efecto, sube el estrés."}
 ])
+briefing_only = true
 fact = &"event:read_vitals_bars"
 target = 1.0
 
@@ -231,6 +240,9 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m03_basic_consumerism_ba
 script = ExtResource("3_task")
 id = &"meeting_chairs"
 text = "Junta dos sillas mirando a la mesa de reuniones o al escritorio. Mantén para recoger y coloca con"
+briefing_steps = Array[Dictionary]([
+{"target": &"reticle", "title": "Prepara la mesa", "body": "El cliente necesita dos sillas mirando la mesa de reuniones o tu escritorio. Mantén interactuar sobre un mueble para recogerlo y colócalo con la tecla de usar; la misión cuenta las sillas que sirven.", "accent": Color(1, 0.84, 0.43, 1)}
+])
 key_actions = Array[StringName]([&"interact", &"use_item"])
 fact = &"state:meeting_chairs"
 target = 2.0
@@ -272,6 +284,10 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m07_home_showroom_meetin
 script = ExtResource("3_task")
 id = &"start"
 text = "A las 09:00 llega el cliente a tu casa: cuando se siente, míralo y negocia con"
+briefing_steps = Array[Dictionary]([
+{"target": &"reticle", "title": "Negociar con el cliente", "body": "A las 09:00 el cliente llega a tu casa y se sienta a la mesa. Míralo e interactúa para empezar; si te duermes otra vez, pierdes la cita.", "accent": Color(1, 0.84, 0.43, 1)},
+{"target": &"reticle", "title": "Teclea las letras", "body": "Durante la negociación aparecen letras: tecléalas antes de que se acabe el tiempo. Cada palabra bien escrita mejora el trato. La misión avanza al terminar, ganes o pierdas.", "accent": Color(0.83, 0.68, 1, 1)}
+])
 key_actions = Array[StringName]([&"interact"])
 fact = &"event:meeting_started"
 target = 1.0
@@ -357,6 +373,9 @@ model_id = &"laptop_tier2"
 script = ExtResource("3_task")
 id = &"station"
 text = "En Startup, pon el computador sobre un escritorio y una silla al lado. Inventario y colocar:"
+briefing_steps = Array[Dictionary]([
+{"target": &"reticle", "title": "Puesto de trabajo", "body": "Un puesto en Startup es un escritorio con un computador encima y una silla al lado. Saca cada cosa del inventario y colócala en el piso de Startup; el escritorio avisa qué le falta.", "accent": Color(0.72, 0.95, 0.89, 1)}
+])
 key_actions = Array[StringName]([&"inventory", &"use_item"])
 fact = &"state:startup_stations"
 target = 1.0
@@ -366,6 +385,9 @@ model_id = &"office_chair"
 script = ExtResource("3_task")
 id = &"hire"
 text = "Contrata a un vibecoder en Crews → Equipo → Candidatos de hoy; abre el celular con"
+briefing_steps = Array[Dictionary]([
+{"target": &"reticle", "title": "Contratar", "body": "En el celular abre Crews y entra a Equipo: en Candidatos de hoy eliges a quién contratar. Contratar no cuesta, pero cada empleado cobra su sueldo cada día.", "accent": Color(1, 0.84, 0.43, 1)}
+])
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:employees"
 target = 1.0
@@ -419,6 +441,9 @@ latch = false
 script = ExtResource("3_task")
 id = &"assign"
 text = "Asígnale el proyecto: mira la Caja de nómina de su escritorio e interactúa con"
+briefing_steps = Array[Dictionary]([
+{"target": &"reticle", "title": "Caja de nómina", "body": "Cada empleado sentado tiene una Caja de nómina en su escritorio. Interactúa con ella para asignarle un proyecto y depositar su sueldo; sin el sueldo del día no trabaja.", "accent": Color(1, 0.84, 0.43, 1)}
+])
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:assigned"
 target = 1.0
@@ -438,6 +463,9 @@ latch = false
 script = ExtResource("3_task")
 id = &"daily"
 text = "Entre las 09:00 y las 13:00, haz la reunión diaria: mira la mesa e interactúa con"
+briefing_steps = Array[Dictionary]([
+{"target": &"reticle", "title": "Reunión diaria", "body": "De 09:00 a 13:00 puedes hacer la reunión diaria en la mesa de Startup: mira la mesa e interactúa, y teclea las letras como con un cliente. Si la ganas, tu equipo rinde más ese día.", "accent": Color(0.83, 0.68, 1, 1)}
+])
 key_actions = Array[StringName]([&"interact"])
 fact = &"event:daily_meeting"
 target = 1.0
@@ -471,6 +499,9 @@ target = 1.0
 script = ExtResource("3_task")
 id = &"project"
 text = "Espera a que tu equipo entregue el proyecto; sin sueldo en la Caja de nómina no trabaja"
+briefing_steps = Array[Dictionary]([
+{"target": &"reticle", "title": "Proyectos del equipo", "body": "Tu empleado avanza solo en su horario si su Caja de nómina tiene el sueldo del día. Cuando termina, entrega el proyecto y cobras; míralo en Crews, en Equipo.", "accent": Color(0.72, 0.95, 0.89, 1)}
+])
 fact = &"event:team_project"
 target = 1.0
 
@@ -503,6 +534,9 @@ target_anchor = &"door_enterprise"
 script = ExtResource("3_task")
 id = &"policy"
 text = "Activa una política en Crews → Equipo; abre el celular con"
+briefing_steps = Array[Dictionary]([
+{"target": &"reticle", "title": "Políticas", "body": "En Enterprise tu empresa acepta encargos sin ti. En Crews, en Equipo, las políticas fijan la ganancia mínima, el plazo viable, la dificultad máxima y las estaciones de reserva. Activa al menos una.", "accent": Color(0.67, 0.75, 1, 1)}
+])
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"event:policy"
 target = 1.0
