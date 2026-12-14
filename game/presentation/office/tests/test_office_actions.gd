@@ -56,7 +56,7 @@ func _run() -> void:
 	_check(int(_find_spin(dialog).value) == 12, "reopening defaults to lower of wallet(50) and salary(12)")
 	dialog.set_feedback("Compra fallida")
 	_check(dialog._feedback.text == "Compra fallida", "feedback is shown")
-	var tools: Array[Dictionary] = [{"tier": 2, "name": "Vibex", "effect": "Avance ×2.5 · zona +20%", "price": 50, "available": true, "selected": false, "renewal_day": 4}]
+	var tools: Array[Dictionary] = [{"tier": 2, "name": "Vibex", "effect": "Avance ×2,5 · zona +20%", "price": 50, "available": true, "selected": false, "renewal_day": 4}]
 	dialog.show_computer("Puesto 1", tools, "Sin permiso", 23)
 	await process_frame
 	var vibecode := _find_button(dialog, "¡VIVE CODEAR!")
@@ -73,21 +73,21 @@ func _run() -> void:
 	var effect_label := column.find_child("Effect", true, false) as Label
 	var price_label := column.find_child("Price", true, false) as Label
 	_check(name_label != null and name_label.text == "Vibex", "tool column shows visible Name label")
-	_check(effect_label != null and effect_label.text == "Avance ×2.5 · zona +20%", "tool column shows visible Effect label")
+	_check(effect_label != null and effect_label.text == "Avance ×2,5 · zona +20%", "tool column shows visible Effect label")
 	_check(price_label != null and price_label.text.contains("50 lucas") and price_label.text.contains("/ 5 días"),
 		"tool column shows recurring price with currency and '/ 5 días'")
 	var tool := _find_button(dialog, "Instalar")
 	_check(tool.custom_minimum_size.y >= 48.0, "install button meets >=48 px height target (got %.1f)" % tool.custom_minimum_size.y)
 	_check(root.gui_get_focus_owner() == tool, "blocked computer menu focuses first enabled actionable button")
-	_check(tool.tooltip_text.contains("Vibex") and tool.tooltip_text.contains("50 lucas") and tool.tooltip_text.contains("/ 5 días"),
+	_check(tool.tooltip_text == "Instalar Vibex · 50 lucas / 5 días",
 		"install tooltip shows name, currency and period (got '%s')" % tool.tooltip_text)
 	await process_frame
 	_click(tool)
 	_check(actions[-1] == [&"install_tool", 2], "install emits the tier")
 	var four: Array[Dictionary] = [
 		{"tier": 1, "name": "Optical Studio con Copassanger", "effect": "Avance ×1 · zona base", "price": 80, "available": true, "selected": true, "renewal_day": 4},
-		{"tier": 2, "name": "OpenVibe", "effect": "Avance ×1.5 · zona +10%", "price": 150, "available": true, "selected": false, "renewal_day": 4},
-		{"tier": 3, "name": "Vibex", "effect": "Avance ×2.5 · zona +20%", "price": 300, "available": true, "selected": false, "renewal_day": 4},
+		{"tier": 2, "name": "OpenVibe", "effect": "Avance ×1,5 · zona +10%", "price": 150, "available": true, "selected": false, "renewal_day": 4},
+		{"tier": 3, "name": "Vibex", "effect": "Avance ×2,5 · zona +20%", "price": 300, "available": true, "selected": false, "renewal_day": 4},
 		{"tier": 4, "name": "Pointer con Clawd", "effect": "Avance ×5 · zona +30%", "price": 1000, "available": false, "reason": "Enterprise requerido", "renewal_day": 4},
 	]
 	dialog.show_computer("Equipo de oficina", four, "Ana está trabajando en este equipo", 23, true, "Ana")
@@ -152,7 +152,7 @@ func _run() -> void:
 	_check(operations != null, "admin operations duty has Spanish name")
 	var has_ops_caption := false
 	for node in dialog.find_children("*", "Label", true, false):
-		if (node as Label).text.contains("nómina"):
+		if (node as Label).text == dialog.OPERATIONS_DUTY_CAPTION:
 			has_ops_caption = true
 	_check(has_ops_caption, "admin operations duty shows one-line explanation")
 	operations.pressed.emit()

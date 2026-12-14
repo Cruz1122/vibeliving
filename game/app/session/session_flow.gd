@@ -4467,8 +4467,9 @@ func _deposit_feedback(reason: StringName) -> String:
 
 
 func _tool_effect_text(tool_data: ToolTierData) -> String:
+	# es-CO writes the decimal separator as a comma ("×2,5").
 	var speed := str(int(tool_data.work_factor)) if is_equal_approx(tool_data.work_factor, roundf(tool_data.work_factor)) \
-		else "%.1f" % tool_data.work_factor
+		else ("%.1f" % tool_data.work_factor).replace(".", ",")
 	var zone_bonus := roundi((tool_data.zone_factor - 1.0) * 100.0)
 	var zone := "zona +%d%%" % zone_bonus if zone_bonus > 0 else "zona base"
 	return "Avance ×%s · %s" % [speed, zone]
@@ -4519,7 +4520,7 @@ func _open_computer_actions(unit: int) -> void:
 func _employee_menu_data(employee: Dictionary) -> Dictionary:
 	employee.operations_unlocked = progression.has_reached(CompanyProgression.STAGE_ENTERPRISE)
 	if employee.role == CompanyState.ROLE_ADMINISTRATIVE:
-		employee.hint = "Coordinación de equipo atiende Crews; Operaciones automatiza la nómina en Enterprise."
+		employee.hint = "Coordinación de equipo atiende Crews. %s" % OFFICE_ACTIONS.OPERATIONS_DUTY_CAPTION
 	if employee.project_id != &"":
 		employee.project_title = _project_title(employee.project_id)
 		employee.progress = "%d%%" % roundi(_project_progress(employee.project_id) * 100.0)

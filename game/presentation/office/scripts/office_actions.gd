@@ -12,6 +12,9 @@ const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const TitleIcon = preload("res://game/presentation/menus/scripts/title_icon.gd")
 ## Computer menu elements stay inside the panel. 0.7 keeps the title, tiles and buttons from spilling out.
 const ELEMENT_SCALE := 0.7
+## The one promise made about Operaciones. The pay box stays the player's rule (GDD-D1):
+## Operaciones only tops up what a box lacks, from company funds, at an Enterprise station.
+const OPERATIONS_DUTY_CAPTION := "Operaciones completa con fondos de la empresa lo que falte en las cajas de nómina, en Enterprise."
 const TITLE_TILES: Array[Color] = [
 	Color(0.435, 0.839, 0.722),
 	Color(0.639, 0.533, 0.937),
@@ -353,7 +356,7 @@ func _mount_jobs(column: VBoxContainer, employee: Dictionary, projects: Array[Di
 		column.add_child(_talk_line("Coordina reuniones y avisos del equipo en Crews.", UiTokens.CAPTION))
 		if employee.get("operations_unlocked", false):
 			column.add_child(_talk_option("Asignar a Operaciones", &"assign_duty", &"operations"))
-			column.add_child(_talk_line("Cubre la nómina de la empresa y automatiza tareas en Enterprise.", UiTokens.CAPTION))
+			column.add_child(_talk_line(OPERATIONS_DUTY_CAPTION, UiTokens.CAPTION))
 		else:
 			column.add_child(_talk_line("Operaciones · requiere Enterprise (expande tu empresa para desbloquear).", UiTokens.CAPTION))
 		column.add_child(_talk_option("Sin tarea", &"assign_duty", &""))
