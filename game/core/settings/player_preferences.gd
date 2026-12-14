@@ -14,18 +14,19 @@ const DEFAULTS := {
 	&"sensitivity": 1.0, &"fov": 75.0, &"ui_scale": 1.0,
 	&"subtitles": true, &"reduce_motion": false,
 	&"invert_y": false, &"fullscreen": false, &"vsync": true,
-	&"quality_preset": &"high", &"msaa": 2, &"shadow_distance": 80.0,
-	&"shadow_quality": 1, &"render_scale": 1.0,
+	&"quality_preset": &"medium", &"msaa": 1, &"shadow_distance": 60.0,
+	&"shadow_quality": 1, &"render_scale": 0.92, &"shadows_enabled": true,
+	&"quality_auto": false, &"quality_adapter": "",
 }
 
 ## Quality presets, from cheapest to heaviest. `msaa` is the Viewport.MSAA level
 ## (0 off, 1 2x, 2 4x, 3 8x), `shadow_quality` indexes SHADOW_MODE_BY_QUALITY and
 ## SHADOW_BLUR_BY_QUALITY, and `render_scale` is Viewport.scaling_3d_scale.
 const QUALITY_PRESETS: Dictionary[StringName, Dictionary] = {
-	&"low": {&"msaa": 0, &"shadow_distance": 40.0, &"shadow_quality": 0, &"render_scale": 0.85},
-	&"medium": {&"msaa": 1, &"shadow_distance": 60.0, &"shadow_quality": 1, &"render_scale": 0.92},
-	&"high": {&"msaa": 2, &"shadow_distance": 80.0, &"shadow_quality": 1, &"render_scale": 1.0},
-	&"epic": {&"msaa": 3, &"shadow_distance": 100.0, &"shadow_quality": 2, &"render_scale": 1.0},
+	&"low": {&"msaa": 0, &"shadow_distance": 40.0, &"shadow_quality": 0, &"render_scale": 0.67, &"shadows_enabled": false},
+	&"medium": {&"msaa": 1, &"shadow_distance": 60.0, &"shadow_quality": 1, &"render_scale": 0.92, &"shadows_enabled": true},
+	&"high": {&"msaa": 2, &"shadow_distance": 80.0, &"shadow_quality": 1, &"render_scale": 1.0, &"shadows_enabled": true},
+	&"epic": {&"msaa": 3, &"shadow_distance": 100.0, &"shadow_quality": 2, &"render_scale": 1.0, &"shadows_enabled": true},
 }
 const PRESET_ORDER: Array[StringName] = [&"low", &"medium", &"high", &"epic"]
 ## A preset no longer describes the individual knobs after the player moves one.
@@ -60,11 +61,19 @@ func read(key: StringName) -> Variant:
 	return value if typeof(value) == typeof(fallback) else fallback
 
 
+## Whether [param key] exists in the loaded settings file, independent of its fallback.
+func has_key(key: StringName) -> bool:
+	return _config.has_section_key(SECTION, key)
+
+
 func write(key: StringName, value: Variant) -> void:
 	_config.set_value(SECTION, key, value)
-	var error := _config.save(_path)
-	if error != OK:
-		push_warning("Could not save preferences at %s: %s" % [_path, error_string(error)])
+	if key == &"quality_preset":
+		_config.set_value(SECTION, &"quality_auto", false)
+		_config.set_value(SECTION, &"quality_adapter", "")
+	elif key == &"shadow_quality" and int(value) > 0:
+		_config.set_value(SECTION, &"shadows_enabled", true)
+	_save()
 
 
 ## Values of [param preset], or an empty Dictionary for an unknown/custom preset.
@@ -72,20 +81,64 @@ static func preset_values(preset: StringName) -> Dictionary:
 	return (QUALITY_PRESETS[preset] as Dictionary).duplicate() if QUALITY_PRESETS.has(preset) else {}
 
 
+## Adapter data is injected as {type: int, vendor: String, name: String}; drivers using
+## GL Compatibility may return DEVICE_TYPE_OTHER, so vendor/name rules remain necessary.
+func recommended_preset(adapter: Dictionary) -> StringName:
+	var adapter_type := int(adapter.get("type", RenderingDevice.DEVICE_TYPE_OTHER))
+	if adapter_type == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU:
+		return &"low"
+	if adapter_type == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU:
+		return &"high"
+
+	var vendor := String(adapter.get("vendor", "")).to_lower()
+	var name := String(adapter.get("name", "")).to_lower()
+	if (vendor.contains("intel") or name.contains("intel")) and name.contains("arc"):
+		return &"high"
+	if vendor.contains("nvidia") or name.contains("geforce") or name.contains("nvidia"):
+		return &"high"
+	if vendor.contains("intel") or name.contains("mesa intel") or name.contains("uhd graphics") or name.contains("iris"):
+		return &"low"
+	if _is_amd_apu_name(name):
+		return &"low"
+	if (vendor.contains("amd") or vendor.contains("advanced micro devices")) \
+			and (name.contains("radeon rx") or name.contains("radeon pro")):
+		return &"high"
+	return &"medium"
+
+
+## Keeps saved or manual choices. An automatic choice is refreshed only after the
+## adapter name changes; a missing preset is the only first-run case.
+func resolve_quality_preset(adapter: Dictionary) -> StringName:
+	var adapter_name := String(adapter.get("name", "")).strip_edges()
+	if has_key(&"quality_preset"):
+		var is_automatic := bool(read(&"quality_auto"))
+		var previous_adapter := String(read(&"quality_adapter"))
+		if not is_automatic or previous_adapter == adapter_name:
+			return StringName(read(&"quality_preset"))
+	var preset := recommended_preset(adapter)
+	var values := preset_values(preset)
+	values[&"quality_preset"] = preset
+	values[&"quality_auto"] = true
+	values[&"quality_adapter"] = adapter_name
+	_write_values(values)
+	return preset
+
+
 ## Stores [param preset] and every knob it sets. False (and no write) when unknown.
 func write_preset(preset: StringName) -> bool:
 	var values := preset_values(preset)
 	if values.is_empty():
 		return false
-	write(&"quality_preset", preset)
-	for key: StringName in values:
-		write(key, values[key])
+	values[&"quality_preset"] = preset
+	values[&"quality_auto"] = false
+	values[&"quality_adapter"] = ""
+	_write_values(values)
 	return true
 
 
 ## Applies a graphics profile. [param viewport] is the 3D viewport of the game
 ## (MSAA and render scale); [param lights] are the shadow-casting sun and moon.
-static func apply_graphics(viewport: Viewport, lights: Array[DirectionalLight3D], msaa: int, shadow_distance: float, shadow_quality: int, render_scale: float) -> void:
+static func apply_graphics(viewport: Viewport, lights: Array[DirectionalLight3D], msaa: int, shadow_distance: float, shadow_quality: int, render_scale: float, shadows_enabled: bool = true) -> void:
 	if viewport != null:
 		viewport.msaa_3d = clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X)
 		viewport.scaling_3d_scale = clampf(render_scale, 0.5, 2.0)
@@ -93,6 +146,31 @@ static func apply_graphics(viewport: Viewport, lights: Array[DirectionalLight3D]
 	for light: DirectionalLight3D in lights:
 		if not is_instance_valid(light):
 			continue
+		light.shadow_enabled = shadows_enabled
 		light.directional_shadow_max_distance = clampf(shadow_distance, 10.0, 200.0)
 		light.directional_shadow_mode = SHADOW_MODE_BY_QUALITY[quality]
 		light.shadow_blur = SHADOW_BLUR_BY_QUALITY[quality]
+
+
+func _is_amd_apu_name(name: String) -> bool:
+	if name.contains("apu") or name.contains("radeon(tm) graphics") or name.contains("radeon graphics"):
+		return true
+	for marker: String in [
+		"radeon 680m", "radeon 690m", "radeon 740m", "radeon 760m", "radeon 780m",
+		"radeon 840m", "radeon 860m", "radeon 880m", "radeon 890m", "vega 3", "vega 8", "vega 11",
+	]:
+		if name.contains(marker):
+			return true
+	return false
+
+
+func _write_values(values: Dictionary) -> void:
+	for key: StringName in values:
+		_config.set_value(SECTION, key, values[key])
+	_save()
+
+
+func _save() -> void:
+	var error := _config.save(_path)
+	if error != OK:
+		push_warning("Could not save preferences at %s: %s" % [_path, error_string(error)])
