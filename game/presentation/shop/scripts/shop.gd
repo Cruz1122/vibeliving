@@ -1,6 +1,6 @@
 extends Control
-## Physical purchase: text floating next to an item on display (name, "$" badge with the
-## price and a "Mantén E para comprar" button), with no panel behind it. Holding the key fills the button
+## Physical purchase: text floating next to an item on display (name, the price in
+## words (CurrencyFormat, no "$" badge) and a "Mantén E para comprar" button), with no panel behind it. Holding the key fills the button
 ## and, when it is full, emits the purchase intent; letting go earlier cancels without
 ## emitting. A short line of text gives the answer. It paints the data it receives and
 ## emits intents. It never decides prices, never compares price and balance and never
@@ -72,8 +72,8 @@ func _ready() -> void:
 ## Shows the label of [param item_id] next to [param screen_position], the point of the
 ## object on screen in the coordinates of the canvas this scene is drawn on (for example
 ## `Camera3D.unproject_position`). Call it again every frame to follow the object: the same
-## id and data only move it. Fields: `display_name`, `price` (int lucas, shown as a "$"
-## badge and the number), `locked` (dims the button, writes no line) and the optional
+## id and data only move it. Fields: `display_name`, `price` (int lucas, shown in words
+## with CurrencyFormat), `locked` (dims the button, writes no line) and the optional
 ## `affordable` (computed by R1/R2; false writes "Saldo insuficiente").
 func show_item_prompt(item_id: StringName, data: Dictionary, screen_position: Vector2) -> void:
 	var anchor: Vector2 = _to_local(screen_position)
@@ -307,13 +307,7 @@ func _fade_in(box: Control) -> void:
 
 
 func _interact_key_text() -> String:
-	if InputMap.has_action(interact_action):
-		for event in InputMap.action_get_events(interact_action):
-			if event is InputEventKey:
-				var code: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
-				if code != KEY_NONE:
-					return OS.get_keycode_string(code)
-	return "E"
+	return ShopRow.key_text_of(interact_action)
 
 
 func _to_local(screen_position: Vector2) -> Vector2:
@@ -333,7 +327,6 @@ func _apply_tokens() -> void:
 	_prompt.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	_prompt.get_node("Gap").hide()
 	_prompt.get_node("PriceLine").add_theme_constant_override(&"separation", UiTokens.SPACE_2)
-	_prompt.get_node("PriceLine/PromptCurrency").custom_minimum_size = Vector2(UiTokens.BODY, UiTokens.BODY)
 	_name.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
 	_price.add_theme_font_size_override(&"font_size", UiTokens.BODY)
 	_notice.add_theme_font_size_override(&"font_size", UiTokens.BODY)
