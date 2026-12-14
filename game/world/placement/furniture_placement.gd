@@ -5,7 +5,8 @@ signal confirmed(item: int, pose: Transform3D, wall_mounted: bool)
 signal rejected(reason: StringName)
 
 const REACH := 8.0
-## Why the preview is red, in priority order; [constant REASON_NONE] while it is green.
+## Why the preview is red; [constant REASON_NONE] while it is green. A wrong surface comes
+## first, then the room, the support probes and the clearance box.
 const REASON_NONE := &""
 const REASON_OUTSIDE := &"outside"
 const REASON_WALL := &"wall"
@@ -141,6 +142,7 @@ func _physics_process(_delta: float) -> void:
 	var point: Vector3 = hit.position
 	var normal: Vector3 = hit.normal
 	_wall_mode = _on_wall or (_wall_capable and absf(normal.y) < 0.2)
+	var surface_ok := false
 	var supported := false
 	var active := _wall_bounds if _wall_mode else _bounds
 	_active_bounds = active
@@ -155,13 +157,19 @@ func _physics_process(_delta: float) -> void:
 		# preview shape otherwise intersects the wall and can never turn green.
 		preview.global_position = point + horizontal * (CLEARANCE - active.position.z) \
 			- Vector3.UP * active.get_center().y
-		supported = absf(normal.y) < 0.2 and _has_support(-horizontal, active)
+		surface_ok = absf(normal.y) < 0.2
+		supported = surface_ok and _has_support(-horizontal, active)
 	else:
 		preview.global_rotation.y = _floor_yaw(point)
 		preview.global_position = point + Vector3.UP * CLEARANCE
-		supported = normal.y > 0.95 and _has_support(Vector3.DOWN, active)
+		surface_ok = normal.y > 0.95
+		supported = surface_ok and _has_support(Vector3.DOWN, active)
 	inside_furnishing_area = _map.encloses_furniture(preview.global_transform, active)
-	if not inside_furnishing_area:
+	# Aiming at the wrong kind of surface (a ceiling, a wall for a chair) says so before
+	# the room check, which such a preview also fails.
+	if not surface_ok:
+		_settle(REASON_WALL if _wall_mode else REASON_FLOOR)
+	elif not inside_furnishing_area:
 		_settle(REASON_OUTSIDE)
 	elif not supported:
 		_settle(REASON_WALL if _wall_mode else REASON_FLOOR)
