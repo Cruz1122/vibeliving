@@ -21,10 +21,12 @@ class FakeWorld extends Node3D:
 
 	func _bounds(node: Node3D) -> AABB:
 		var box := AABB()
+		var first := true
 		var inverse := node.global_transform.affine_inverse()
 		for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 			var piece := inverse * mesh.global_transform * mesh.get_aabb()
-			box = box.merge(piece) if box.has_volume() else piece
+			box = piece if first else box.merge(piece)
+			first = false
 		return box
 
 
