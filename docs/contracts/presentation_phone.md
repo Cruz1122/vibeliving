@@ -108,6 +108,7 @@ The four policies are a section at the end of the team view, **locked before Ent
 | Method signature | Caller | Description |
 |---|---|---|
 | `set_policy(policy_id: StringName, value: int, enabled: bool) -> void` | R1 (from R2, #124) | Whole policy as the domain has it: `&"min_profit"` (lucas), `&"viable_deadline"` (days), `&"max_difficulty"`, `&"station_reserve"` (stations). It is the answer to a value or toggle request. Unknown id: warning, ignored. Until it arrives the value shows "—". |
+| `add_policy_log(text: String) -> void` | R1 (from R2) | One line of the Enterprise decision log (AUT-003), shown under the policies in the team view, newest first; the phone keeps the latest `POLICY_LOG_LIMIT` (10). `get_team()["policy_log"]` returns them. R1 writes the text (decision, reason, responsible employee, error cause). |
 | `set_offer_policy_match(offer_id: StringName, matches: bool) -> void` | R1 (from R2) | The active policies would take this offer: its card (Mensajes and contracts view) says "Tus políticas la aceptarían". "Rechazar" stays available (AUT-004). The mark survives a `show_contract_offer` for the same id. |
 | `show_daily_meeting(meeting_id: StringName, project_id: StringName, due_label: String = "", state: StringName = &"pending") -> void` | R1 (from R2, #162) | Shows or replaces a daily meeting of a project (`show_contract` id; unknown shows "—"). Empty `due_label` uses `meeting_due_label`. `state`: `&"pending"`, `&"attended"`, `&"skipped"`, `&"delegated"`, `&"expired"` (others: shown, no actions). A new pending meeting shows one banner in `team_app` (not while muted, hidden or with that app open); tapping it opens the meetings. Ends a pending request. |
 | `set_daily_meeting_state(meeting_id: StringName, state: StringName) -> void` | R1 (from R2) | Changes the state; it is the answer to Atender / Saltar / Delegar, even with the same state (refused). |
@@ -285,6 +286,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
+| 2026-12-14 | Enterprise decision log (AUT-003, T-514): `add_policy_log`, `POLICY_LOG_LIMIT`, `get_team()` adds `policy_log`; the team view shows "Últimas decisiones" under the policies. No existing method or signal changed. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-03 | Style review (#178): one font family (Fredoka, from the theme) and one focus look in every app; the yellow / white 4 px focus of Crews, Stopify, ScrollTok and the team cards becomes the 2 px theme ring. Look only: no signal, method or export changed. | _this PR_ | Pending R5 |
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |

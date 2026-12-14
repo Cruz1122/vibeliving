@@ -73,6 +73,7 @@ const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
 const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
+const PolicyLog := preload("res://game/app/session/policy_log.gd")
 const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
@@ -375,6 +376,7 @@ func _ready() -> void:
 	policies = EnterprisePolicies.new(company, contracts)
 	policies.set_difficulty_source(_contract_difficulty)
 	policies.policy_changed.connect(_on_policy_changed)
+	policies.decision_made.connect(_on_policy_decision)
 
 	var continue_after_reload := _continue_after_reload
 	_continue_after_reload = ""
@@ -4556,6 +4558,26 @@ func _active_crews_staff() -> Array[Dictionary]:
 		if employee.can_work and minute >= 8 * 60 and minute < employee.departure_minute:
 			staff.append(employee)
 	return staff
+
+
+## AUT-003: every policy decision is visible, in Crews and on the policy screen.
+func _on_policy_decision(decision: Dictionary) -> void:
+	var data := _content.get_contract(decision.get("offer_id", &""))
+	var title := String(decision.get("offer_id", "")) if data == null else data.title
+	var who := PolicyLog.responsible(decision)
+	var cause := PolicyLog.error_cause(company, who) if decision.get("wrong", false) else ""
+	var text := PolicyLog.line(decision, title, _employee_name(decision.get("assigned_to", &""), "un desarrollador"), cause)
+	var author := _employee_name(who, "Encargado de políticas")
+	var day := session.clock.get_day()
+	_phone.add_staff_crews_message(PolicyLog.crews_entry(decision, day, author, text), _crews_available())
+	_phone.add_policy_log("Día %d · %s: %s" % [day, author, text])
+
+
+func _employee_name(employee_id: StringName, fallback: String) -> String:
+	for employee: Dictionary in company.get_employees():
+		if employee.id == employee_id:
+			return employee.display_name
+	return fallback
 
 
 func _publish_staff_assignment(employee_id: StringName, project: StringName) -> void:

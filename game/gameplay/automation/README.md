@@ -81,6 +81,10 @@ domain has no free station to assign at this point.
 Signals: `policy_changed(policy_id, value, enabled)` and
 `decision_made(decision)`.
 
+`game/app/` listens to `decision_made` (both `run_day` and `run_operations` decisions)
+and shows each one in Crews and in the phone's policy log, naming the decision, the
+reason, the responsible employee and, for a wrong one, its debuff (AUT-003, T-514).
+
 ## Error model (OQ-41)
 
 The acquisition employee with the highest `social` skill decides each offer; the

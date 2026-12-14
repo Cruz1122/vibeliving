@@ -17,6 +17,7 @@ func _initialize() -> void:
 	await _test_policy_toggle()
 	await _test_policies_locked()
 	await _test_offer_policy_match()
+	await _test_policy_log()
 	await _test_meetings_list()
 	await _test_meeting_actions()
 	await _test_delegate_only_enterprise_with_coordinator()
@@ -315,6 +316,20 @@ func _test_playground_loop() -> void:
 ## Enterprise phone: two active projects (c1, c2), one development employee, the four
 ## policies received (min_profit 2.000 on, viable_deadline 3 off, max_difficulty 3 on,
 ## station_reserve 1 off). Team view open.
+## AUT-003 (T-514): the policy screen lists the latest decisions, newest first.
+func _test_policy_log() -> void:
+	var phone: Control = await _enterprise_phone()
+	var view: Control = _team_view(phone)
+	_check(not _visible(view, "PolicyLog"), "no decisions, no log")
+	for index in phone.POLICY_LOG_LIMIT + 2:
+		phone.add_policy_log("Decisión %d" % index)
+	await process_frame
+	var log: Array = phone.get_team()["policy_log"]
+	_check(log.size() == phone.POLICY_LOG_LIMIT and log[0] == "Decisión %d" % (phone.POLICY_LOG_LIMIT + 1), "the log keeps the newest %d lines first" % phone.POLICY_LOG_LIMIT)
+	_check(_visible(view, "PolicyLog") and _has_text(view, "Últimas decisiones") and _has_text(view, log[0]), "the policy screen shows the log")
+	phone.free()
+
+
 func _enterprise_phone() -> Control:
 	var phone: Control = (load(PHONE_PATH) as PackedScene).instantiate()
 	root.add_child(phone)
