@@ -3605,11 +3605,28 @@ func _purchase_item(shop: StringName, item_id: StringName) -> StringName:
 	if result == &"":
 		if item_id in [&"papas", &"speedmin"]:
 			consumables.add(item_id, 1)
+		_auto_assign_quick_slot(item_id)
 		_refresh_quick_inventory()
 		_sync_phone_appearance()
 		if item_id == &"wastestation":
 			_sync_waste_console()
 	return result
+
+
+func _auto_assign_quick_slot(item_id: StringName) -> void:
+	# No tutorial-lock check: the purchase already succeeded, and Speedmin (the first buy of a
+	# new game) is the one product sold while the shops are still locked.
+	if _is_placeable(item_id):
+		return
+	var items := _inventory.quick_items()
+	if items.has(item_id):
+		return
+	var free_slot := items.find(&"")
+	if free_slot < 0:
+		return
+	_assign_quick_item(free_slot, item_id)
+	if _inventory.quick_items()[free_slot] == item_id:
+		_flash_prompt("%s en la ranura %d" % [_quick_item_name(item_id), free_slot + 1])
 
 
 func _sell_item(asset_id: StringName) -> void:
@@ -3659,6 +3676,8 @@ func _on_quick_slot(slot: StringName) -> void:
 	if slot != &"" and slot == hud.get_selected_quick_slot():
 		slot = &""
 	hud.set_selected_quick_slot(slot)
+	if slot != &"" and _slot_product(slot) == &"":
+		_flash_prompt("Ranura vacía: abre el inventario (%s) para asignar" % action_glyph(&"inventory"))
 	if not is_instance_valid(_placing_station):
 		_sync_quick_viewmodel()
 
