@@ -6,17 +6,17 @@ extends Control
 ## tests/integration/test_day_lock_flow.gd). Título asks to go back to the title,
 ## Salir to close the game; both lose the current day. It does not pause
 ## the tree itself (R1 does); it runs with PROCESS_MODE_ALWAYS so it keeps working
-## while the game is paused. Options are embedded and their intents are forwarded.
+## while the game is paused. Destructive actions ask before they discard the day.
+## Options are embedded and their intents are forwarded.
 ## Public API: game/presentation/menus/README.md.
 
 ## The player wants to go back to the game (button, `pause`, ui_cancel or ui_back).
 signal resume_requested()
-## The player wants to quit to the title screen. The menu shows QUIT_WARNING next to
-## the button all the time, so the player has read it before this is emitted.
+## The player confirmed that they want to quit to the title screen.
 signal quit_requested()
-## The player wants to go back to the title screen (loses the current day).
+## The player confirmed that they want to go back to the title screen.
 signal title_requested()
-## The player wants to restore the last saved game from the pause menu.
+## The player confirmed that they want to restore the last saved game.
 signal load_game_requested()
 ## Forwarded from the embedded options screen.
 signal volume_change_requested(channel: StringName, value: float)
@@ -37,8 +37,11 @@ signal fullscreen_change_requested(enabled: bool)
 ## Forwarded from the embedded options screen.
 signal vsync_change_requested(enabled: bool)
 
+enum DestructiveAction { NONE, TITLE, QUIT, LOAD_GAME }
+
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
+const CONFIRM_PANEL = preload("res://game/presentation/menus/confirm_panel.tscn")
 ## Key hints along the bottom (concept B): keyboard and PlayStation pad.
 const HINTS: Array = [
 	[["Ratón"], "Apuntar"], [["Enter"], "Elegir"], [["Esc"], "Cerrar"],
@@ -47,10 +50,14 @@ const HINTS: Array = [
 
 ## UIX-007: the game only saves when the protagonist sleeps. # PROVISIONAL (R5: copy)
 const QUIT_WARNING := "El juego guarda al dormir. Si sales ahora, pierdes el progreso del día actual."
+const CONFIRM_WARNING := "El juego guarda al dormir. Si continúas, pierdes el progreso del día actual."
 
 var _motion_off: bool = false
 var _open_tween: Tween
 var _can_load_game: bool = false
+var _confirm: Control
+var _pending_action: DestructiveAction = DestructiveAction.NONE
+var _pending_button: Button
 
 @onready var _main: Control = $Center
 @onready var _dim: ColorRect = $Dim
@@ -67,12 +74,23 @@ var _can_load_game: bool = false
 
 
 func _ready() -> void:
+	_confirm = CONFIRM_PANEL.instantiate()
+	_confirm.name = "Confirm"
+	_confirm.visible = false
+	_confirm.reduce_motion = _motion_off
+	add_child(_confirm)
+	_confirm.accepted.connect(_on_confirmation_accepted)
+	_confirm.cancelled.connect(_on_confirmation_cancelled)
 	_resume.pressed.connect(func() -> void: resume_requested.emit())
 	_options_button.pressed.connect(show_options)
-	_title_button.pressed.connect(func() -> void: title_requested.emit())
+	_title_button.pressed.connect(func() -> void: _ask_confirmation(DestructiveAction.TITLE, "Título", _title_button))
 	_load_game_button.pressed.connect(_request_load_game)
 	_sync_load_game_visibility()
-	_quit.pressed.connect(func() -> void: quit_requested.emit())
+	_quit.pressed.connect(func() -> void: _ask_confirmation(DestructiveAction.QUIT, "Salir", _quit))
+	_title_button.focus_entered.connect(_highlight_quit_warning.bind(true))
+	_title_button.focus_exited.connect(_highlight_quit_warning.bind(false))
+	_load_game_button.focus_entered.connect(_highlight_quit_warning.bind(true))
+	_load_game_button.focus_exited.connect(_highlight_quit_warning.bind(false))
 	_quit.focus_entered.connect(_highlight_quit_warning.bind(true))
 	_quit.focus_exited.connect(_highlight_quit_warning.bind(false))
 	_quit_warning.text = QUIT_WARNING
@@ -153,7 +171,45 @@ func _sync_load_game_visibility() -> void:
 
 func _request_load_game() -> void:
 	if _can_load_game:
-		load_game_requested.emit()
+		_ask_confirmation(DestructiveAction.LOAD_GAME, "Cargar partida", _load_game_button)
+
+
+func _ask_confirmation(action: DestructiveAction, accept_text: String, source: Button) -> void:
+	if _confirm.is_open():
+		return
+	_pending_action = action
+	_pending_button = source
+	_main.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	_confirm.open(CONFIRM_WARNING, accept_text)
+
+
+func _on_confirmation_accepted() -> void:
+	var action := _pending_action
+	_close_confirmation()
+	match action:
+		DestructiveAction.TITLE:
+			title_requested.emit()
+		DestructiveAction.QUIT:
+			quit_requested.emit()
+		DestructiveAction.LOAD_GAME:
+			if _can_load_game:
+				load_game_requested.emit()
+
+
+func _on_confirmation_cancelled() -> void:
+	var source := _pending_button
+	_close_confirmation()
+	if is_instance_valid(source) and source.is_visible_in_tree():
+		source.grab_focus()
+
+
+func _close_confirmation() -> void:
+	if _confirm != null:
+		_confirm.close()
+	if is_node_ready():
+		_main.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	_pending_action = DestructiveAction.NONE
+	_pending_button = null
 
 
 ## Opens the embedded options screen.
@@ -213,6 +269,7 @@ func set_vsync(enabled: bool) -> void:
 func set_reduce_motion(enabled: bool) -> void:
 	_options.set_reduce_motion(enabled)
 	_motion_off = enabled
+	_confirm.reduce_motion = enabled
 	_header.reduce_motion = enabled
 	for button in [_resume, _options_button, _title_button, _load_game_button, _quit]:
 		button.reduce_motion = enabled
@@ -220,8 +277,8 @@ func set_reduce_motion(enabled: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or is_options_open():
-		return  # The options screen handles its own back action.
+	if not is_visible_in_tree() or is_options_open() or _confirm.is_open():
+		return  # Open child panels handle their own back action.
 	var wants_back: bool = event.is_action_pressed(&"ui_cancel")
 	for action in [&"pause", &"ui_back"]:
 		if InputMap.has_action(action) and event.is_action_pressed(action):
@@ -245,6 +302,7 @@ func _highlight_quit_warning(on: bool) -> void:
 
 
 func _on_visibility_changed() -> void:
+	_close_confirmation()
 	if visible:
 		_options.hide()
 		show_main()
