@@ -1570,7 +1570,7 @@ func _project_row(project: Dictionary) -> Button:
 	meta.add_theme_constant_override(&"v_separation", UiTokens.SPACE_1)
 	meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texts.add_child(meta)
-	var deadline := _label("Entrega: %s" % project["deadline"], UiTokens.CAPTION, _t["muted"], false)
+	var deadline := _label(ContractCard.date_text(project["state"], project["deadline"]), UiTokens.CAPTION, _t["muted"], false)
 	deadline.name = "Deadline"
 	deadline.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	meta.add_child(deadline)
