@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard omnicanal de fiados, domicilios y promociones"
 description = "Gladys decidió digitalizar el cuaderno sagrado de los fiados y pide un dashboard omnicanal con alertas de cobro, mapa de domicilios a tres cuadras y ranking de vecinos que prometen pagar 'apenas les consignen'."
 difficulty = 5
+expected_quality = 90.0
 base_price = 810
 deadline_days = 4
 work_units = 135

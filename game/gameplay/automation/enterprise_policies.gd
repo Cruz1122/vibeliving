@@ -39,6 +39,12 @@ const STRESS_ERROR_PER_POINT: float = 0.004
 const STRESS_THRESHOLD: float = 50.0
 const DISTRACTED_ERROR_CHANCE: float = 0.10
 const MAX_ERROR_CHANCE: float = 0.50
+## Hours of one paid workday used to turn the estimated hours into salary days.
+## The shortest workday is 09:00 to 17:00 (OQ-34), so the estimate is cautious.
+const STAFF_DAY_HOURS: float = 8.0
+## Decisions kept for the UI log; older ones are dropped.
+const MAX_DECISIONS: int = 50
+const UNKNOWN_DIFFICULTY: int = -1
 const EMPTY_ID: StringName = &""
 const WARNING_PREFIX: String = "EnterprisePolicies"
 const SAVE_KEY_POLICIES: String = "policies"
@@ -51,6 +57,13 @@ var _policies: Dictionary[StringName, Dictionary] = {}
 var _error_roll: Callable = Callable()
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _last_decisions: Array[Dictionary] = []
+## `func(contract_id: StringName) -> int`: canonical difficulty of a contract,
+## [constant UNKNOWN_DIFFICULTY] when it has none. [ContractsState] records omit
+## difficulty, so stored offers are looked up here instead of passing the filter.
+var _difficulty_source: Callable = Callable()
+## Last day the operations idle notice was taken. Not saved: after a load the
+## notice may show once more that day.
+var _idle_notice_day: int = -1
 
 
 ## [param error_roll] is `func(chance: float) -> bool` or a
@@ -82,6 +95,13 @@ func _init(
 
 
 # --- Policies ---
+
+
+## Sets where the max-difficulty policy finds the difficulty of an offer that
+## carries none (a stored [ContractsState] record). The session passes its
+## content catalog; an invalid callable clears the source.
+func set_difficulty_source(source: Callable) -> void:
+	_difficulty_source = source
 
 
 ## Sets the value and enabled flag of [param policy_id]. Returns false, changing
@@ -135,9 +155,23 @@ func has_active_policies() -> bool:
 
 
 ## True when at least one policy is enabled and the offer satisfies every active
-## one. With no active policy the automation takes nothing, so this returns false.
-## `station_reserve` keeps that many free developers unassigned.
+## one. `min_profit` compares the price minus the estimated salary cost of the
+## project (the days the best free developer needs, times its salary) with the
+## value; `viable_deadline` keeps the value as the shortest deadline in days and
+## also needs the estimated days to fit the offer's deadline. Without an eligible
+## developer there is no estimate, so these two do not fail the offer: the lack
+## of capacity does (AUT-002). With no active policy the automation takes nothing, so this returns false.
+## `station_reserve` keeps that many free developers unassigned. While
+## `max_difficulty` is enabled an offer of unknown difficulty is deferred.
 func matches_policies(offer: Dictionary) -> bool:
+	return _matches(offer, true)
+
+
+## The rules of [method matches_policies]. [param with_capacity] false skips
+## `station_reserve`: it depends on who is free and on shift right now, so an
+## offer it defers must stay open, while one the content policies reject is
+## declined.
+func _matches(offer: Dictionary, with_capacity: bool) -> bool:
 	if not has_active_policies():
 		return false
 	for policy_id: StringName in POLICY_IDS:
@@ -146,17 +180,20 @@ func matches_policies(offer: Dictionary) -> bool:
 		var value: int = int(_policies[policy_id]["value"])
 		match policy_id:
 			POLICY_MIN_PROFIT:
-				if _offer_price(offer) < value:
+				if _offer_price(offer) - _staff_cost(offer) < value:
 					return false
 			POLICY_VIABLE_DEADLINE:
 				if _offer_deadline(offer) < value:
 					return false
+				var days: int = _staff_days(offer)
+				if days > _offer_deadline(offer):
+					return false
 			POLICY_MAX_DIFFICULTY:
 				var difficulty: int = _offer_difficulty(offer)
-				if difficulty >= 0 and difficulty > value:
+				if difficulty == UNKNOWN_DIFFICULTY or difficulty > value:
 					return false
 			POLICY_STATION_RESERVE:
-				if _company.get_eligible_developers().size() <= value:
+				if with_capacity and _company.get_eligible_developers().size() <= value:
 					return false
 	return true
 
@@ -254,6 +291,10 @@ func evaluate_offer(offer: Dictionary, current_day: int) -> Dictionary:
 	}
 	if not accept:
 		decision["reason"] = &"wrong_discard" if acquisition_error else &"policy_rejected"
+		# An offer the content policies reject leaves the board so the next day can
+		# publish new ones. A capacity deferral (reserve) or a mistake stays open.
+		if not acquisition_error and not _matches(offer, false):
+			_contracts.decline_offer(contract_id)
 		return _record(decision)
 	if _company.get_eligible_developers().is_empty():
 		decision["reason"] = &"no_free_developer"
@@ -298,18 +339,24 @@ func run_day(current_day: int, offers: Array = []) -> Array[Dictionary]:
 
 
 ## Operations duty accepts and assigns available offers without requiring a
-## separate acquisition or crews administrator. Active policies still govern.
+## separate acquisition or crews administrator. It only acts under at least one
+## enabled policy: with every policy off it accepts nothing (AUT-001, AUT-004).
+## It does not wait for a negotiation meeting; the player path does (AUT-004).
+## An offer that fails the policies is declined so the board refills.
 func run_operations(day: int, intro_id: StringName = &"") -> Array[Dictionary]:
 	var decisions: Array[Dictionary] = []
-	if day < 0 or not _company.has_available_operations_admin():
+	if day < 0 or not has_active_policies() or not _company.has_available_operations_admin():
 		return decisions
 	for contract_id: StringName in _contracts.get_ids_with_status(ContractsState.STATUS_OFFER):
 		var offer: Dictionary = _contracts.get_contract(contract_id)
-		if offer.is_empty() or contract_id == intro_id or bool(offer.get("requires_meeting", false)):
+		if offer.is_empty() or contract_id == intro_id:
 			continue
-		if has_active_policies():
-			if not matches_policies(offer):
-				continue
+		# Read once: accepting consumes a free developer and changes the reserve.
+		var matches: bool = matches_policies(offer)
+		if not matches:
+			if not _matches(offer, false):
+				_contracts.decline_offer(contract_id)
+			continue
 		var developer: StringName = _pick_available_operations_developer()
 		if developer == EMPTY_ID:
 			continue
@@ -318,9 +365,18 @@ func run_operations(day: int, intro_id: StringName = &"") -> Array[Dictionary]:
 		var decision := _blocked(contract_id, &"assigned" if assigned != EMPTY_ID else &"accept_failed")
 		decision["accepted"] = accepted
 		decision["assigned_to"] = assigned
-		decision["matches_policies"] = matches_policies(offer)
+		decision["matches_policies"] = matches
 		decisions.append(_record(decision))
 	return decisions
+
+
+## True the first time per [param day] that an operations admin is available but
+## every policy is off, so the session can say why nothing is being accepted.
+func take_operations_idle_notice(day: int) -> bool:
+	if has_active_policies() or not _company.has_available_operations_admin() or day == _idle_notice_day:
+		return false
+	_idle_notice_day = day
+	return true
 
 
 func _pick_available_operations_developer() -> StringName:
@@ -328,7 +384,7 @@ func _pick_available_operations_developer() -> StringName:
 	return EMPTY_ID if eligible.is_empty() else eligible[0]["id"]
 
 
-## Decisions of the latest [method run_day] or single evaluations, for the UI log.
+## The latest [constant MAX_DECISIONS] decisions, for the UI log.
 func get_last_decisions() -> Array[Dictionary]:
 	var copy: Array[Dictionary] = []
 	for decision: Dictionary in _last_decisions:
@@ -415,10 +471,45 @@ func _offer_deadline(offer: Dictionary) -> int:
 	return int(offer.get("deadline_days", -1))
 
 
-## Unknown difficulty (-1) passes the max-difficulty policy: the contract state
-## does not store it and the player still sees the offer.
+## Salary days the best free developer needs for [param offer] at its nominal
+## rate, or 0 when there is no estimate (no eligible developer, no work figure,
+## cannot produce). Failing open here is deliberate: with nobody to estimate, the
+## policies fall back to the price check and the days floor, and the lack of staff
+## is a capacity matter (`no_free_developer`) that leaves the offer open instead of
+## declining it.
+func _staff_days(offer: Dictionary) -> int:
+	var estimate: Dictionary = _staff_estimate(offer)
+	return int(estimate.get("days", 0))
+
+
+## Salary paid for those days, or 0 when there is no estimate.
+func _staff_cost(offer: Dictionary) -> int:
+	var estimate: Dictionary = _staff_estimate(offer)
+	return int(estimate.get("days", 0)) * int(estimate.get("salary", 0))
+
+
+func _staff_estimate(offer: Dictionary) -> Dictionary:
+	var work: float = float(offer.get("work_required", 0.0))
+	var developer: StringName = _pick_developer(false)
+	if work <= 0.0 or developer == EMPTY_ID:
+		return {}
+	var hours: float = _company.estimate_offer_hours(developer, work)
+	if hours < 0.0:
+		return {}
+	var salary: int = 0
+	for employee: Dictionary in _company.get_employees():
+		if employee["id"] == developer:
+			salary = int(employee["salary"])
+	return {"days": ceili(hours / STAFF_DAY_HOURS), "salary": salary}
+
+
+## The offer's own difficulty, else the catalog's, else [constant UNKNOWN_DIFFICULTY].
 func _offer_difficulty(offer: Dictionary) -> int:
-	return int(offer.get("difficulty", -1))
+	if offer.has("difficulty"):
+		return int(offer["difficulty"])
+	if _difficulty_source.is_valid():
+		return int(_difficulty_source.call(StringName(offer.get("id", EMPTY_ID))))
+	return UNKNOWN_DIFFICULTY
 
 
 ## Normal decisions assign the most productive free developer; a coordination
@@ -463,6 +554,8 @@ func _blocked(contract_id: StringName, reason: StringName) -> Dictionary:
 
 func _record(decision: Dictionary) -> Dictionary:
 	_last_decisions.append(decision.duplicate(true))
+	if _last_decisions.size() > MAX_DECISIONS:
+		_last_decisions.pop_front()
 	decision_made.emit(decision.duplicate(true))
 	return decision
 
