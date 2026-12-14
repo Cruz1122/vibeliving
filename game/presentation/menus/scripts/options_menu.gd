@@ -911,8 +911,8 @@ func _decorate_pages() -> void:
 			continue  # segmented choices show their state with the selected cell
 		_decorate_toggle_row(button)
 	BladeList.style_scroll(%ControlsScroll, PAGE_TINTS[&"controls"])
-	# Wheeling a long page (the remap table) must scroll it, not change a slider under
-	# the cursor; the graphics page needs no scroll, but its sliders keep the same rule.
+	BladeList.style_scroll(%GraphicsScroll, PAGE_TINTS[&"graphics"])
+	# Wheeling a long page must scroll it, not change a slider under the cursor.
 	for slider: Node in find_children("*", "HSlider", true, false):
 		if slider.get_script() == ShapedSlider:
 			(slider as HSlider).scrollable = false

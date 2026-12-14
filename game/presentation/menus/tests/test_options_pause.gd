@@ -291,6 +291,12 @@ func _test_keyboard() -> void:
 		var visited := _walk_focus(options)
 		for expected: String in pages[page]:
 			_check(visited.has(expected), "the keyboard reaches %s on the %s page" % [expected, page])
+		if page == &"graphics":
+			var graphics_scroll: ScrollContainer = options.get_node("%GraphicsScroll")
+			var shadows_toggle: Button = options.get_node("%ShadowsEnabled")
+			shadows_toggle.grab_focus()
+			await process_frame
+			_check(graphics_scroll.scroll_vertical > 0 and graphics_scroll.get_global_rect().encloses(shadows_toggle.get_global_rect()), "the graphics page scrolls lower focused options into view")
 	_check(_events.is_empty(), "walking through the options emits nothing")
 	options.free()
 

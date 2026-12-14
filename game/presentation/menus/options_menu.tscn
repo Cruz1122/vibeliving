@@ -276,55 +276,75 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 4
 
-[node name="GraphicsCenter" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage"]
+[node name="GraphicsArea" type="Control" parent="Center/Panel/Margin/Stack/GraphicsPage"]
 layout_mode = 2
 size_flags_vertical = 3
+
+[node name="GraphicsScroll" type="ScrollContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="GraphicsInner" type="MarginContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_right = 14
+
+[node name="GraphicsCenter" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="GraphicsBody" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter"]
+[node name="GraphicsBody" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter"]
 layout_mode = 2
 size_flags_vertical = 0
 theme_override_constants/separation = 28
 
-[node name="ChoicesColumn" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody"]
+[node name="ChoicesColumn" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
-[node name="ChoicesLabelMargin" type="MarginContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn"]
+[node name="ChoicesLabelMargin" type="MarginContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn"]
 layout_mode = 2
 theme_override_constants/margin_left = 0
 
-[node name="ChoicesLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/ChoicesLabelMargin"]
+[node name="ChoicesLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/ChoicesLabelMargin"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
 theme_override_font_sizes/font_size = 20
 text = "Calidad"
 
-[node name="GraphicsChoices" type="Container" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn"]
+[node name="GraphicsChoices" type="Container" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn"]
 layout_mode = 2
 size_flags_vertical = 0
 script = ExtResource("9_blades")
 blade_width = 380.0
 gap = 4.0
 
-[node name="PresetRow" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices"]
+[node name="PresetRow" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="PresetLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow"]
+[node name="PresetLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_font_sizes/font_size = 22
 text = "Perfil de calidad"
 tooltip_text = "Ajusta MSAA, sombras y escala de render."
 
-[node name="PresetChips" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow"]
+[node name="PresetChips" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow"]
 tooltip_text = "Ajusta MSAA, sombras y escala de render."
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="PresetLow" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow/PresetChips"]
+[node name="PresetLow" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow/PresetChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -336,7 +356,7 @@ text = "Bajo"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="PresetMedium" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow/PresetChips"]
+[node name="PresetMedium" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow/PresetChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -348,7 +368,7 @@ text = "Medio"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="PresetHigh" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow/PresetChips"]
+[node name="PresetHigh" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow/PresetChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -361,7 +381,7 @@ text = "Alto"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="PresetEpic" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow/PresetChips"]
+[node name="PresetEpic" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/PresetRow/PresetChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -373,21 +393,21 @@ text = "Épico"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="MsaaRow" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices"]
+[node name="MsaaRow" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="MsaaLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow"]
+[node name="MsaaLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_font_sizes/font_size = 22
 text = "MSAA"
 
-[node name="MsaaChips" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow"]
+[node name="MsaaChips" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="MsaaOff" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow/MsaaChips"]
+[node name="MsaaOff" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow/MsaaChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -399,7 +419,7 @@ text = "No"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="Msaa2x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow/MsaaChips"]
+[node name="Msaa2x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow/MsaaChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -411,7 +431,7 @@ text = "2×"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="Msaa4x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow/MsaaChips"]
+[node name="Msaa4x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow/MsaaChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -424,7 +444,7 @@ text = "4×"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="Msaa8x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow/MsaaChips"]
+[node name="Msaa8x" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/MsaaRow/MsaaChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -436,21 +456,21 @@ text = "8×"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="ShadowQualityRow" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices"]
+[node name="ShadowQualityRow" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="ShadowQualityLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/ShadowQualityRow"]
+[node name="ShadowQualityLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/ShadowQualityRow"]
 layout_mode = 2
 theme_type_variation = &"BoldLabel"
 theme_override_font_sizes/font_size = 22
 text = "Calidad de sombras"
 
-[node name="ShadowQualityChips" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/ShadowQualityRow"]
+[node name="ShadowQualityChips" type="HBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/ShadowQualityRow"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="ShadowQualityLow" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/ShadowQualityRow/ShadowQualityChips"]
+[node name="ShadowQualityLow" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/ShadowQualityRow/ShadowQualityChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -462,7 +482,7 @@ text = "Baja"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="ShadowQualityMedium" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/ShadowQualityRow/ShadowQualityChips"]
+[node name="ShadowQualityMedium" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/ShadowQualityRow/ShadowQualityChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -475,7 +495,7 @@ text = "Media"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="ShadowQualityHigh" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/ShadowQualityRow/ShadowQualityChips"]
+[node name="ShadowQualityHigh" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/ChoicesColumn/GraphicsChoices/ShadowQualityRow/ShadowQualityChips"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
@@ -487,22 +507,22 @@ text = "Alta"
 script = ExtResource("6_button")
 segmented = true
 
-[node name="SettingsColumn" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody"]
+[node name="SettingsColumn" type="VBoxContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
-[node name="SettingsLabelMargin" type="MarginContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/SettingsColumn"]
+[node name="SettingsLabelMargin" type="MarginContainer" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/SettingsColumn"]
 layout_mode = 2
 theme_override_constants/margin_left = 0
 
-[node name="SettingsLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/SettingsColumn/SettingsLabelMargin"]
+[node name="SettingsLabel" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/SettingsColumn/SettingsLabelMargin"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
 theme_override_font_sizes/font_size = 20
 text = "Ajustes"
 
-[node name="SettingsGrid" type="Container" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsBody/SettingsColumn"]
+[node name="SettingsGrid" type="Container" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/SettingsColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 0
@@ -516,7 +536,7 @@ gap = 6.0
 pad_top = 12.0
 pad_bottom = 15.0
 
-[node name="GraphicsToggles" type="Container" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter"]
+[node name="GraphicsToggles" type="Container" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter"]
 layout_mode = 2
 script = ExtResource("9_blades")
 group_size = 3
@@ -526,7 +546,7 @@ pad_top = 12.0
 pad_bottom = 12.0
 row_gap = 28.0
 
-[node name="Fullscreen" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsToggles"]
+[node name="Fullscreen" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsToggles"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
@@ -538,7 +558,7 @@ text = "Pantalla completa: No"
 script = ExtResource("6_button")
 neutral = true
 
-[node name="Vsync" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsToggles"]
+[node name="Vsync" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsToggles"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
@@ -551,7 +571,7 @@ text = "V-Sync: Sí"
 script = ExtResource("6_button")
 neutral = true
 
-[node name="ShadowsEnabled" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsCenter/GraphicsToggles"]
+[node name="ShadowsEnabled" type="Button" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsToggles"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
