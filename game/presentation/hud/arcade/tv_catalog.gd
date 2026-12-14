@@ -32,6 +32,7 @@ const NAME_SIZE := 22
 const OPEN_RECT := Rect2(64, 534, 210, 54)
 const CREDITS_RECT := Rect2(290, 534, 180, 54)
 const DESC_W := 640.0
+const POINTER_MOVE_THRESHOLD := 12.0
 const ART_SIZE := Vector2i(480, 270)
 const CHROME_FONT: FontFile = preload("res://game/presentation/menus/assets/fonts/fredoka_variable.ttf")
 
@@ -45,6 +46,9 @@ var _previous: int = 0
 var _fade: float = 1.0
 var _hover: int = -1   # 0 Jugar, 1 Créditos
 var _button: int = 0   # keyboard focus in the button row
+var _pointer_pos: Vector2 = Vector2.INF
+var _pointer_anchor: Vector2 = Vector2.INF
+var _keyboard_owned: bool = false
 var _art: Array[SubViewport] = []
 
 
@@ -53,6 +57,7 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 	mouse_filter = MOUSE_FILTER_STOP
 	mouse_exited.connect(_clear_hover)
+	visibility_changed.connect(_on_visibility_changed)
 	for card in TITLES.size():
 		var port := SubViewport.new()
 		port.name = "KeyArt%d" % card
@@ -112,9 +117,19 @@ void fragment() {
 
 
 func _clear_hover() -> void:
+	_pointer_pos = Vector2.INF
+	if not _keyboard_owned:
+		_pointer_anchor = Vector2.INF
 	if _hover != -1:
 		_hover = -1
 		queue_redraw()
+
+
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_pointer_anchor = _pointer_pos
+		if _hover != -1:
+			_hover = -1
 
 
 func _process(delta: float) -> void:
@@ -124,7 +139,6 @@ func _process(delta: float) -> void:
 		_previous = _shown
 		_shown = index
 		_fade = 0.0
-		_button = 0
 	var moving := false
 	if reduce_motion:
 		_snap_focus()
@@ -157,18 +171,31 @@ func _gui_input(event: InputEvent) -> void:
 	if point == Vector2.INF:
 		return
 	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
 		var hovering := 0 if OPEN_RECT.has_point(point) else (1 if CREDITS_RECT.has_point(point) else -1)
 		if hovering != _hover:
 			_hover = hovering
 			queue_redraw()
+		var deliberate := _is_deliberate_pointer_move(point, motion)
+		_pointer_pos = point
+		if not deliberate:
+			if _pointer_anchor == Vector2.INF:
+				_pointer_anchor = point
+			return
 		for card in TITLES.size():
-			if card_rect(card).has_point(point):
+			if _card_hit_rect(card).has_point(point):
+				_keyboard_owned = false
 				if index != card:
 					index = card
+					_button = 0
+					_pointer_anchor = point
 					queue_redraw()
 				return
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_keyboard_owned = false
+		_pointer_pos = point
+		_pointer_anchor = point
 		if OPEN_RECT.has_point(point):
 			selected.emit(index)
 			accept_event()
@@ -178,24 +205,44 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 		for card in TITLES.size():
-			if card_rect(card).has_point(point):
+			if _card_hit_rect(card).has_point(point):
 				index = card
+				_button = 0
 				selected.emit(index)
 				accept_event()
 				return
+
+
+func _is_deliberate_pointer_move(point: Vector2, motion: InputEventMouseMotion) -> bool:
+	if _pointer_anchor != Vector2.INF:
+		return point.distance_to(_pointer_anchor) >= POINTER_MOVE_THRESHOLD
+	if _keyboard_owned:
+		if _pointer_pos != Vector2.INF and point.distance_to(_pointer_pos) >= POINTER_MOVE_THRESHOLD:
+			return true
+		var zoom := maxf(get_zoom(), 0.001)
+		return motion.relative.length() / zoom >= POINTER_MOVE_THRESHOLD
+	return true
 
 
 func navigate(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"ui_left"):
 		index = posmod(index - 1, TITLES.size())
 		_button = 0
+		_keyboard_owned = true
+		_pointer_anchor = _pointer_pos
 	elif event.is_action_pressed(&"ui_right"):
 		index = posmod(index + 1, TITLES.size())
 		_button = 0
+		_keyboard_owned = true
+		_pointer_anchor = _pointer_pos
 	elif event.is_action_pressed(&"ui_down"):
 		_button = 1
+		_keyboard_owned = true
+		_pointer_anchor = _pointer_pos
 	elif event.is_action_pressed(&"ui_up"):
 		_button = 0
+		_keyboard_owned = true
+		_pointer_anchor = _pointer_pos
 	elif event.is_action_pressed(&"ui_accept"):
 		if _button == 1:
 			credits_requested.emit(index)
@@ -212,14 +259,21 @@ func get_focused_button() -> int:
 	return _button
 
 
-## Tile rect in design space. It follows the focus animation, and hit tests and
-## drawing read the same value.
+## Tile rect in design space. It follows the focus animation, and drawing reads it.
 func card_rect(card: int) -> Rect2:
 	var x := ROW_X
 	for i in card:
 		x += _tile_size(i) + TILE_GAP + _focus[i] * NAME_W
 	var side := _tile_size(card)
 	return Rect2(x, ROW_CENTER_Y - side * 0.5, side, side)
+
+
+## Hit region of a tile including its focused name span, so the original pointer
+## target remains inside the same tile across the focus layout animation.
+func _card_hit_rect(card: int) -> Rect2:
+	var rect := card_rect(card)
+	rect.size.x += _focus[card] * NAME_W
+	return rect
 
 
 func _tile_size(card: int) -> float:
