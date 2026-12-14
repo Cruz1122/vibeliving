@@ -16,6 +16,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await _test_material_and_cell_batches()
 	await _test_equal_materials_and_shadow_cells()
+	await _test_render_properties_do_not_merge()
 	await _test_shadowless_mesh_skips_proxy()
 	await _test_collision_and_children_are_preserved()
 	await _test_dynamic_and_special_meshes_are_left_alone()
@@ -68,6 +69,39 @@ func _test_equal_materials_and_shadow_cells() -> void:
 		"distinct materials with equal render parameters share one color batch")
 	_check(stats[Batcher.STAT_SHADOW_BATCHES] == 2,
 		"shadow proxies use 16 m cells independently of 48 m color cells")
+	root.queue_free()
+	await process_frame
+
+
+func _test_render_properties_do_not_merge() -> void:
+	var plain := _material()
+	var emissive := _material()
+	emissive.emission_enabled = true
+	emissive.emission = Color(1.0, 0.4, 0.2)
+	emissive.emission_energy_multiplier = 2.0
+	await _assert_materials_do_not_merge(plain, emissive,
+		"emission keeps a same-color material in a separate batch")
+
+	var uv_scaled := _material()
+	uv_scaled.uv1_scale = Vector3(2.0, 1.0, 1.0)
+	uv_scaled.uv1_offset = Vector3(0.25, 0.0, 0.0)
+	await _assert_materials_do_not_merge(_material(), uv_scaled,
+		"UV scale and offset keep a material in a separate batch")
+
+	var image := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	image.fill(Color.WHITE)
+	var textured := _material()
+	textured.albedo_texture = ImageTexture.create_from_image(image)
+	await _assert_materials_do_not_merge(_material(), textured,
+		"texture slots keep a material in a separate batch")
+
+
+func _assert_materials_do_not_merge(first: StandardMaterial3D, second: StandardMaterial3D, message: String) -> void:
+	var root := _root()
+	root.add_child(_box(first, Vector3.ZERO))
+	root.add_child(_box(second, Vector3.RIGHT))
+	var stats: Dictionary = Batcher.batch(root, {"cell_size": 48.0, "shadow_cell_size": 16.0})
+	_check(stats[Batcher.STAT_COLOR_BATCHES] == 2, message)
 	root.queue_free()
 	await process_frame
 
@@ -236,6 +270,29 @@ func _test_playtest_map_survives_batching() -> void:
 	await process_frame
 	_check(placed_batch_id == 0 or not is_instance_valid(instance_from_id(placed_batch_id)),
 		"picking up a placed item frees its static batch with the model")
+
+	var viewer := Node3D.new()
+	viewer.add_to_group(&"player")
+	get_root().add_child(viewer)
+	viewer.global_position = Vector3(-42.0, 0.5, 42.0)
+	map.call(&"set_cull_viewer", viewer)
+	_check(not bool(map.call(&"is_interior_visible", &"startup")),
+		"Startup is culled before furniture is mounted")
+	var startup := map.get_node(^"StartupOffice") as Node3D
+	var hidden_furniture := map.call(&"mount_furniture", &"silla",
+		startup.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.115, 0.0))) as Node3D
+	for _frame in 2:
+		await process_frame
+	_check(hidden_furniture.get_node_or_null(^"StaticBatches") != null,
+		"furniture mounted under a culled building still gets a static batch")
+	viewer.global_position = startup.global_position + Vector3(0.0, 1.0, 0.0)
+	map.call(&"refresh_interior_culling")
+	_check(hidden_furniture.is_visible_in_tree(), "the batched furniture appears when Startup is shown")
+	var house := map.get_node(^"House") as Node3D
+	viewer.global_position = house.global_position + Vector3(0.0, 1.0, 0.0)
+	map.call(&"refresh_interior_culling")
+	viewer.queue_free()
+	await process_frame
 
 	var spot := map.get_node(^"House/Furniture/ConsoleStand/WasteStationSpot") as Marker3D
 	var console := Area3D.new()

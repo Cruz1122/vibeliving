@@ -48,11 +48,10 @@ const StreetLampBank := preload("res://game/world/visuals/street_lamp_bank.gd")
 const BuildingRoomScript := preload("res://game/world/buildings/building_room.gd")
 const BATCH_CELL_SIZE := 48.0
 const FURNITURE_BATCH_CELL_SIZE := 16.0
-## Distance in metres from a building's entrance door within which its interior
-## props stay visible while the player is outside (PERF-D5). Wide enough that
-## storefronts across the street (e.g. D2 at ~24 m) are already visible before
-## the player approaches their windows or doors.
+## Show an interior within this distance of its building bounds. Keep it visible
+## until it is six metres farther away to avoid flicker near the show threshold.
 const INTERIOR_CULL_DISTANCE := 26.0
+const INTERIOR_CULL_HYSTERESIS := 6.0
 const INTERIOR_CULL_INTERVAL := 0.1
 const BUILDING_PATH_TO_ID := {
 	^"House": &"house",
@@ -67,6 +66,7 @@ class InteriorEntry extends RefCounted:
 	var bounds_node: Node3D
 	var local_bounds := AABB()
 	var visible := true
+	var cull_evaluated := false
 
 const GRASS_ISLAND_RADIUS := 6.9
 const GRASS_ISLAND_Y := 0.386
@@ -463,17 +463,29 @@ func _viewer_is_inside_room(room: Area3D, viewer_pos: Vector3) -> bool:
 func _apply_interior_culling(viewer_pos: Vector3) -> void:
 	_last_cull_pos = viewer_pos
 	var occupied := _occupied_building(viewer_pos)
-	var limit_sq := INTERIOR_CULL_DISTANCE * INTERIOR_CULL_DISTANCE
 	for building_id: StringName in _interiors:
-		var want := false
-		if occupied != &"":
-			want = (building_id == occupied)
-		else:
-			var entry: InteriorEntry = _interiors[building_id]
-			var door: Vector3 = entry.door_position
-			var dist_sq := Vector2(viewer_pos.x - door.x, viewer_pos.z - door.z).length_squared()
-			want = dist_sq <= limit_sq
+		var entry: InteriorEntry = _interiors[building_id]
+		var want := building_id == occupied
+		if not want:
+			var cull_distance := INTERIOR_CULL_DISTANCE
+			if entry.visible and entry.cull_evaluated:
+				cull_distance += INTERIOR_CULL_HYSTERESIS
+			want = _distance_to_interior_sq(entry, viewer_pos) <= cull_distance * cull_distance
 		_set_building_interior_visible(building_id, want)
+		entry.cull_evaluated = true
+
+
+func _distance_to_interior_sq(entry: InteriorEntry, viewer_pos: Vector3) -> float:
+	if not is_instance_valid(entry.bounds_node):
+		return Vector2(viewer_pos.x - entry.door_position.x, viewer_pos.z - entry.door_position.z).length_squared()
+	var local_viewer := entry.bounds_node.to_local(viewer_pos)
+	var closest_local := Vector3(
+		clampf(local_viewer.x, entry.local_bounds.position.x, entry.local_bounds.end.x),
+		local_viewer.y,
+		clampf(local_viewer.z, entry.local_bounds.position.z, entry.local_bounds.end.z)
+	)
+	var closest_world := entry.bounds_node.to_global(closest_local)
+	return Vector2(viewer_pos.x - closest_world.x, viewer_pos.z - closest_world.z).length_squared()
 
 
 func _set_building_interior_visible(building_id: StringName, want: bool) -> void:
@@ -2592,6 +2604,7 @@ func _batch_placed_furniture(model: Node3D) -> void:
 	StaticMeshBatcher.batch(model, {
 		"cell_size": FURNITURE_BATCH_CELL_SIZE,
 		"shadow_cell_size": StaticMeshBatcher.DEFAULT_SHADOW_CELL_SIZE,
+		"ignore_hidden_ancestors": true,
 		"excluded_names": [&"LeftHinge", &"RightHinge"],
 	})
 

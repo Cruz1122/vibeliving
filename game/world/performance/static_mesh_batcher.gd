@@ -37,6 +37,8 @@ const STAT_SKIPPED_MESHES: StringName = &"skipped_meshes"
 const STAT_COLOR_BATCHES: StringName = &"color_batches"
 const STAT_SHADOW_BATCHES: StringName = &"shadow_batches"
 const STAT_COLLISIONS_MOVED: StringName = &"collisions_moved"
+## Consumers add meshes here when they retain a reference or look them up by name.
+const BATCHER_OPT_OUT_GROUP: StringName = &"static_mesh_batcher_opt_out"
 
 const _ALPHA_MODES: Array[int] = [
 	BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR,
@@ -58,6 +60,7 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 
 	var cell_size := float(options.get("cell_size", DEFAULT_CELL_SIZE))
 	var shadow_cell_size := float(options.get("shadow_cell_size", DEFAULT_SHADOW_CELL_SIZE))
+	var ignore_hidden_ancestors := bool(options.get("ignore_hidden_ancestors", false))
 	var excluded: Array = options.get("excluded_names", [])
 	var candidates: Array[Dictionary] = []
 	_collect(root, root, excluded, candidates, 0, false)
@@ -65,11 +68,12 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 	var inverse := root.global_transform.affine_inverse()
 	var color_batches := {}
 	var shadow_batches := {}
+	var material_keys := {}
 	var eligible := {}
 
 	for entry in candidates:
 		var mesh := entry["mesh"] as MeshInstance3D
-		if not _is_eligible(mesh):
+		if not _is_eligible(mesh, root, ignore_hidden_ancestors):
 			stats[STAT_SKIPPED_MESHES] += 1
 			continue
 		eligible[mesh.get_instance_id()] = true
@@ -82,7 +86,7 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 		if mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 			for surface in mesh.mesh.get_surface_count():
 				var material := mesh.get_active_material(surface)
-				var color_key := "%s|%d|%s" % [_material_key(material), layers, color_cell]
+				var color_key := "%s|%d|%s" % [_material_key(material, material_keys), layers, color_cell]
 				if not color_batches.has(color_key):
 					color_batches[color_key] = {
 						"surface": _new_surface(),
@@ -100,7 +104,7 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 				var shadow_key := "%s|%d|%s" % [
 					shadow_cell,
 					layers,
-					(_material_key(material) if alpha else "opaque"),
+					(_material_key(material, material_keys) if alpha else "opaque"),
 				]
 				if not shadow_batches.has(shadow_key):
 					shadow_batches[shadow_key] = {
@@ -218,28 +222,37 @@ static func _is_alpha_tested(material: Material) -> bool:
 	return false
 
 
-static func _material_key(material: Material) -> String:
+static func _material_key(material: Material, cache: Dictionary) -> String:
 	if material == null:
 		return "null"
+	var instance_id := material.get_instance_id()
+	if cache.has(instance_id):
+		return cache[instance_id]
 	if not material is BaseMaterial3D:
-		return str(material.get_instance_id())
-	var base := material as BaseMaterial3D
-	var texture_id := base.albedo_texture.get_instance_id() if base.albedo_texture != null else 0
-	return str([
-		base.albedo_color,
-		texture_id,
-		base.roughness,
-		base.metallic,
-		base.transparency,
-		base.cull_mode,
-		base.shading_mode,
-	])
+		var opaque_key := "%s#%d" % [material.get_class(), instance_id]
+		cache[instance_id] = opaque_key
+		return opaque_key
+	var properties: PackedStringArray = [material.get_class()]
+	for property in material.get_property_list():
+		if (int(property.get("usage", 0)) & PROPERTY_USAGE_STORAGE) == 0:
+			continue
+		var property_name := StringName(property.get("name", ""))
+		properties.append("%s=%s" % [property_name, _material_value_key(material.get(property_name))])
+	var key := "|".join(properties)
+	cache[instance_id] = key
+	return key
 
 
-static func _is_eligible(mesh: MeshInstance3D) -> bool:
+static func _material_value_key(value: Variant) -> String:
+	if value is Resource or value is Object:
+		return "%s#%d" % [value.get_class(), value.get_instance_id()]
+	return var_to_str(value)
+
+
+static func _is_eligible(mesh: MeshInstance3D, root: Node3D, ignore_hidden_ancestors: bool) -> bool:
 	if mesh.mesh == null or mesh.mesh.get_surface_count() == 0:
 		return false
-	if not mesh.is_visible_in_tree():
+	if not _is_visible_for_batch(mesh, root, ignore_hidden_ancestors):
 		return false
 	if mesh.material_overlay != null or mesh.transparency > 0.0:
 		return false
@@ -251,7 +264,7 @@ static func _is_eligible(mesh: MeshInstance3D) -> bool:
 		return false
 	if not mesh.skeleton.is_empty():
 		return false
-	if not mesh.get_groups().is_empty():
+	if mesh.is_in_group(BATCHER_OPT_OUT_GROUP) or not mesh.get_groups().is_empty():
 		return false
 	if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED:
 		# There is no shadows-only double-sided proxy; keep the original node.
@@ -279,3 +292,16 @@ static func _is_eligible(mesh: MeshInstance3D) -> bool:
 		if base.transparency in [BaseMaterial3D.TRANSPARENCY_ALPHA, BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS]:
 			return false
 	return true
+
+
+static func _is_visible_for_batch(mesh: MeshInstance3D, root: Node3D, ignore_hidden_ancestors: bool) -> bool:
+	if not ignore_hidden_ancestors:
+		return mesh.is_visible_in_tree()
+	var node: Node = mesh
+	while node != null:
+		if node is Node3D and not (node as Node3D).visible:
+			return false
+		if node == root:
+			return true
+		node = node.get_parent()
+	return false
