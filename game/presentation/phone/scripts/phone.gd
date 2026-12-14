@@ -291,7 +291,7 @@ func _ready() -> void:
 	_refresh_status()
 	_refresh_badges()
 	_home.focus_first()
-	visibility_changed.connect(_flush_deadlines)
+	visibility_changed.connect(_on_visibility_changed)
 	_flush_deadlines.call_deferred()
 
 
@@ -1259,6 +1259,7 @@ func use_physical_screen_layout() -> void:
 
 
 func set_scrolltok_focus(amount: float) -> void:
+	var was_focused: bool = _scrolltok_focus >= 0.65
 	_scrolltok_focus = amount
 	var opacity := 1.0 - smoothstep(0.2, 0.86, amount)
 	for bar: Control in [$ScreenMargin/Screen/Layout/StatusBar, $ScreenMargin/Screen/Layout/NavBar]:
@@ -1266,6 +1267,8 @@ func set_scrolltok_focus(amount: float) -> void:
 		bar.visible = opacity > 0.0
 	if amount >= 0.65 and is_instance_valid(_banner) and _banner.visible:
 		_banner.dismiss()
+	if was_focused and amount < 0.65:
+		_flush_deadlines.call_deferred()
 
 
 func scroll_feed(forward: bool) -> void:
@@ -1584,10 +1587,24 @@ func _check_deadline(contract_id: StringName) -> void:
 		_flush_deadlines.call_deferred()   # one banner for all the projects of this frame
 
 
-## Shows the queued warnings in one banner. While the phone is muted or hidden they
-## wait: each one is shown once, when the player can see it.
+## Stops active ScrollTok when the phone becomes hidden and retries queued warnings
+## when its visibility changes.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_stop_scrolltok_if_active()
+	_flush_deadlines()
+
+
+## Shows the queued warnings in one banner. While the phone is muted, hidden, or the
+## player is focused on ScrollTok, they wait until the player can see them.
 func _flush_deadlines() -> void:
-	if _deadline_queue.is_empty() or _banner == null or _muted or not is_visible_in_tree():
+	if (
+		_deadline_queue.is_empty()
+		or _banner == null
+		or _muted
+		or not is_visible_in_tree()
+		or _scrolltok_focus >= 0.65
+	):
 		return
 	var first: Dictionary = _contracts[_deadline_queue[0]]
 	if _deadline_queue.size() == 1:

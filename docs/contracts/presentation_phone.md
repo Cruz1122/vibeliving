@@ -208,7 +208,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 1. **Creation:** R1 instantiates `phone.tscn` (or keeps one instance hidden) and adds it to `PresentationMount`.
 2. **Configuration / injection:** R1 calls `set_stopify_tracks`, `set_muted`, `set_linkedout_profile_sent` and replays current messages and offers, then connects the intents.
 3. **Use:** state setters update the view at any time, also while the phone is hidden. Intents are emitted only while visible.
-4. **Release:** hiding the phone (R1 calls `hide()` after `phone_close_requested`) keeps its state; it emits `scrolltok_stop_requested` first if the feed was active. Freeing it drops all state; R1 replays it on the next creation.
+4. **Release:** hiding the phone keeps its state and emits `scrolltok_stop_requested` once if ScrollTok was active, including when it is hidden without `phone_close_requested`. Freeing it drops all state; R1 replays it on the next creation.
 5. **Reset:** a new game frees and recreates the scene.
 
 ## Errors and failures
@@ -226,7 +226,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | Unknown `stage` | `push_warning`; kept as received; tools locked as in Freelancer. | Use the three stage ids. |
 | Employee on an unknown station or project | Shown with "—". | Send the station or project first. |
 | Unknown `state` | `push_warning`; shown as received with no actions. | Use the states above. |
-| Near-deadline warning while muted or hidden | It waits and shows once when the phone is visible and unmuted (exception to "replayed state never pops up"). | None. |
+| Near-deadline warning while muted, hidden, or ScrollTok focus is at least `0.65` | It stays queued and shows once when the phone is visible, unmuted, and ScrollTok focus drops below `0.65` (exception to "replayed state never pops up"). | None. |
 | Empty `sender`, `client_name` or `body` | Shown with a placeholder (`"—"`). | None. |
 
 ## Pending decisions
