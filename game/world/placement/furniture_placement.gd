@@ -1,8 +1,16 @@
 extends Node3D
 
 signal confirmed(item: int, pose: Transform3D, wall_mounted: bool)
+## A confirmation on a red preview: [param reason] is one of the REASON_* values.
+signal rejected(reason: StringName)
 
 const REACH := 8.0
+## Why the preview is red, in priority order; [constant REASON_NONE] while it is green.
+const REASON_NONE := &""
+const REASON_OUTSIDE := &"outside"
+const REASON_WALL := &"wall"
+const REASON_FLOOR := &"floor"
+const REASON_COLLISION := &"collision"
 const CLEARANCE := 0.025
 ## Overlaps read per clearance check; characters among them are skipped.
 const MAX_CLEARANCE_HITS := 32
@@ -36,6 +44,7 @@ const SCREEN_STAND_PREFIXES: Array[String] = ["ScreenStand", "Base del soporte",
 var item := 0
 var valid := false
 var inside_furnishing_area := false
+var reason := REASON_NONE
 var preview: Node3D
 var _map: Node3D
 var _player: CharacterBody3D
@@ -109,6 +118,7 @@ func cancel() -> void:
 		preview = null
 	item = 0
 	valid = false
+	reason = REASON_NONE
 	inside_furnishing_area = false
 	_confirm = false
 	_wall_mode = false
@@ -125,14 +135,13 @@ func _physics_process(_delta: float) -> void:
 		if _wall_capable:
 			_map.set_screen_mounted(preview, false)
 		preview.global_position = end - Vector3.UP * _active_bounds.get_center().y
-		valid = false
 		inside_furnishing_area = false
-		_confirm = false
-		_set_preview_color(RED)
+		_settle(REASON_WALL if _on_wall else REASON_FLOOR)
 		return
 	var point: Vector3 = hit.position
 	var normal: Vector3 = hit.normal
 	_wall_mode = _on_wall or (_wall_capable and absf(normal.y) < 0.2)
+	var supported := false
 	var active := _wall_bounds if _wall_mode else _bounds
 	_active_bounds = active
 	_box.size = active.size.max(Vector3.ONE * 0.018)
@@ -146,16 +155,32 @@ func _physics_process(_delta: float) -> void:
 		# preview shape otherwise intersects the wall and can never turn green.
 		preview.global_position = point + horizontal * (CLEARANCE - active.position.z) \
 			- Vector3.UP * active.get_center().y
-		valid = absf(normal.y) < 0.2 and _has_support(-horizontal, active)
+		supported = absf(normal.y) < 0.2 and _has_support(-horizontal, active)
 	else:
 		preview.global_rotation.y = _floor_yaw(point)
 		preview.global_position = point + Vector3.UP * CLEARANCE
-		valid = normal.y > 0.95 and _has_support(Vector3.DOWN, active)
+		supported = normal.y > 0.95 and _has_support(Vector3.DOWN, active)
 	inside_furnishing_area = _map.encloses_furniture(preview.global_transform, active)
-	valid = valid and inside_furnishing_area and _is_clear(active)
+	if not inside_furnishing_area:
+		_settle(REASON_OUTSIDE)
+	elif not supported:
+		_settle(REASON_WALL if _wall_mode else REASON_FLOOR)
+	elif not _is_clear(active):
+		_settle(REASON_COLLISION)
+	else:
+		_settle(REASON_NONE)
+
+
+## Publishes this frame's verdict and answers a pending confirmation.
+func _settle(verdict: StringName) -> void:
+	reason = verdict
+	valid = verdict == REASON_NONE
 	_set_preview_color(GREEN if valid else RED)
-	if _confirm and valid:
-		confirmed.emit(item, preview.global_transform, _wall_mode)
+	if _confirm:
+		if valid:
+			confirmed.emit(item, preview.global_transform, _wall_mode)
+		else:
+			rejected.emit(reason)
 	_confirm = false
 
 
