@@ -137,6 +137,8 @@ const MESSAGE_SECTIONS: Array[StringName] = [&"compose", &"chats", &"requests"]
 ## States of a change request (#189). Only `&"pending"` can be answered.
 const CHANGE_REQUEST_STATES: Array[StringName] = [&"pending", &"negotiating", &"accepted", &"rejected"]
 const STAFF_CREWS_HISTORY_LIMIT := 100
+## Lines the policy screen keeps of the Enterprise decision log (AUT-003).
+const POLICY_LOG_LIMIT := 10
 ## Projects that ended (delivered, cancelled or lost) stay in the contracts view this many
 ## game days, then [method set_day] drops them (PERF-D8).
 const ENDED_CONTRACT_RETENTION_DAYS := 3
@@ -255,6 +257,7 @@ var _employees: Dictionary[StringName, Dictionary] = {}
 var _employee_order: Array[StringName] = []
 var _stations: Dictionary[StringName, Dictionary] = {}
 var _station_order: Array[StringName] = []
+var _policy_log: PackedStringArray = []
 var _policies: Dictionary[StringName, Dictionary] = {
 	&"min_profit": {"value": -1, "known": false, "enabled": false, "pending": &""},
 	&"viable_deadline": {"value": -1, "known": false, "enabled": false, "pending": &""},
@@ -995,6 +998,18 @@ func set_policy(policy_id: StringName, value: int, enabled: bool) -> void:
 	_sync_team()
 
 
+## Adds one line to the policy screen's decision log (AUT-003), newest first; it keeps
+## the latest [constant POLICY_LOG_LIMIT], apart from the Crews history. The domain
+## writes the text and decides [param notify]: a banner in [member team_app] with it.
+func add_policy_log(text: String, notify: bool = false) -> void:
+	_policy_log.insert(0, text)
+	if _policy_log.size() > POLICY_LOG_LIMIT:
+		_policy_log.resize(POLICY_LOG_LIMIT)
+	_sync_team()
+	if notify:
+		_notify(team_app, "Políticas", text)
+
+
 ## Marks an offer that the active policies would accept (the domain decides). The card
 ## says "Tus políticas la aceptarían"; the player can still reject it by hand.
 func set_offer_policy_match(offer_id: StringName, matches: bool) -> void:
@@ -1139,6 +1154,7 @@ func get_team() -> Dictionary:
 		"stage": _stage, "candidates": candidates, "employees": employees, "stations": stations,
 		"projects": projects, "tools": tools, "free_stations": free, "hire_slots": free - pending_hires,
 		"policies": policies, "policies_locked": _stage != &"enterprise",
+		"policy_log": Array(_policy_log),
 	}
 
 

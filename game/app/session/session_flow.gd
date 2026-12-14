@@ -73,6 +73,7 @@ const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
 const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
+const PolicyLog := preload("res://game/app/session/policy_log.gd")
 const ClientContacts := preload("res://game/app/session/client_contacts.gd")
 const ContractMessages := preload("res://game/app/session/contract_messages.gd")
 const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
@@ -272,6 +273,8 @@ var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
+## PolicyLog.hour_tick of the last policy-error banner: one banner per in-game hour.
+var _policy_alert_tick := -1
 ## Employees whose pay box was already synced this session: only a notice that appears
 ## after that is announced, so a load rebuilds old notices quietly.
 var _pay_synced: Dictionary = {}
@@ -406,6 +409,7 @@ func _ready() -> void:
 	policies = EnterprisePolicies.new(company, contracts)
 	policies.set_difficulty_source(_contract_difficulty)
 	policies.policy_changed.connect(_on_policy_changed)
+	policies.decision_made.connect(_on_policy_decision)
 
 	var continue_after_reload := _continue_after_reload
 	_continue_after_reload = ""
@@ -4837,6 +4841,32 @@ func _active_crews_staff() -> Array[Dictionary]:
 		if employee.can_work and minute >= CompanyState.WORK_START_MINUTE and minute < employee.departure_minute:
 			staff.append(employee)
 	return staff
+
+
+## AUT-003: every policy decision is visible, in Crews and on the policy screen.
+func _on_policy_decision(decision: Dictionary) -> void:
+	var data := _content.get_contract(decision.get("offer_id", &""))
+	var title := String(decision.get("offer_id", "")) if data == null else data.title
+	var who := PolicyLog.responsible(decision)
+	var cause := PolicyLog.error_cause(company, who) if decision.get("wrong", false) else ""
+	var enabled := policies.get_policies().filter(func(policy: Dictionary) -> bool: return policy.enabled).map(
+		func(policy: Dictionary) -> StringName: return policy.id)
+	var text := PolicyLog.line(decision, title, _employee_name(decision.get("assigned_to", &""), "un desarrollador"),
+		cause, PolicyLog.policy_text(decision, enabled))
+	var author := _employee_name(who, "Encargado de políticas")
+	var day := session.clock.get_day()
+	var tick := PolicyLog.hour_tick(day, session.clock.get_hour())
+	var alert := PolicyLog.should_alert(decision, tick, _policy_alert_tick) and _crews_available()
+	if alert:
+		_policy_alert_tick = tick
+	_phone.add_policy_log("Día %d · %s: %s" % [day, author, text], alert)
+
+
+func _employee_name(employee_id: StringName, fallback: String) -> String:
+	for employee: Dictionary in company.get_employees():
+		if employee.id == employee_id:
+			return employee.display_name
+	return fallback
 
 
 func _publish_staff_assignment(employee_id: StringName, project: StringName) -> void:
