@@ -220,10 +220,10 @@ var _interiors: Dictionary[StringName, InteriorEntry] = {}
 var _interior_rooms: Array[Area3D] = []
 var _room_buildings: Dictionary[StringName, StringName] = {}
 var _interior_culling_ready := false
-var _viewer_indoors := false
 var _cull_viewer: Node3D = null
 var _cull_elapsed := 0.0
 var _last_cull_pos := Vector3(INF, INF, INF)
+var _viewer_indoors := false
 var _waste_spot: Marker3D
 var _waste_console_id := 0
 var _waste_batched_console_id := 0
