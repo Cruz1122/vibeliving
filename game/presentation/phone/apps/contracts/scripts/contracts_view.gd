@@ -7,6 +7,8 @@ extends Control
 signal accept_requested(offer_id: StringName)
 signal reject_requested(offer_id: StringName)
 signal delivery_requested(contract_id: StringName)
+## The player pressed "Pedir recuperación" on a late project with its work done.
+signal recovery_requested(contract_id: StringName)
 ## Only after the player confirmed it.
 signal cancel_requested(contract_id: StringName)
 
@@ -126,6 +128,7 @@ func _update_section(kind: StringName, entries: Array, column: VBoxContainer, al
 			card.accept_pressed.connect(func(id: StringName) -> void: accept_requested.emit(id))
 			card.reject_pressed.connect(func(id: StringName) -> void: reject_requested.emit(id))
 			card.deliver_pressed.connect(func(id: StringName) -> void: delivery_requested.emit(id))
+			card.recover_pressed.connect(func(id: StringName) -> void: recovery_requested.emit(id))
 			card.cancel_confirmed.connect(func(id: StringName) -> void: cancel_requested.emit(id))
 			column.add_child(card)
 			_cards[key] = card

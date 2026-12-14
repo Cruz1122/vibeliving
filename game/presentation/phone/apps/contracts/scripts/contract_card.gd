@@ -13,6 +13,8 @@ signal accept_pressed(id: StringName)
 signal reject_pressed(id: StringName)
 ## The player pressed "Entregar" on a project that is ready.
 signal deliver_pressed(id: StringName)
+## The player pressed "Pedir recuperación" on a late project with its work done.
+signal recover_pressed(id: StringName)
 ## The player pressed "Cancelar" and confirmed it.
 signal cancel_confirmed(id: StringName)
 
@@ -29,13 +31,16 @@ const STATE_TEXT: Dictionary[StringName, String] = {
 	&"ready": "Listo para entregar", &"late": "Atrasado", &"delivered": "Entregado",
 	&"cancelled": "Cancelado", &"lost": "Perdido",
 }
+## What the player reads before asking for the recovery meeting (CON-021, OQ-10).
+const RECOVERY_RISK_TEXT := "Reunión de recuperación: 5 frases de 5 s. Todas bien: cobras como si hubieras entregado a tiempo. 3 o 4 bien: cobras el precio completo, pero pierdes 8 de confianza. Si falla: pierdes el contrato, no cobras y pierdes 15 de confianza."
 ## Actions each state of a project allows: deliver when ready (CON-018), cancel while
-## active, ready or late (CON-022). A late project is delivered with the late penalty
+## negotiating, active, ready or late (CON-022). A late project is delivered with the late penalty
 ## once the received work is complete (CON-020); until then it can only be cancelled.
 const STATE_ACTIONS: Dictionary[StringName, Array] = {
+	&"negotiation": [&"cancel"],
 	&"active": [&"cancel"],
 	&"ready": [&"cancel", &"deliver"],
-	&"late": [&"cancel", &"deliver"],
+	&"late": [&"cancel", &"deliver", &"recover"],
 }
 ## Chip behind each state; its text (light) names the state. Ready is the one actionable
 ## state, so it takes the action green.
@@ -55,6 +60,7 @@ var quiet_pending: bool = false
 var _entry: Dictionary = {}
 var _kind: StringName = OFFER
 var _confirming: bool = false
+var _recover_confirming: bool = false
 
 var _client: Label
 var _state_label: Label
@@ -66,9 +72,13 @@ var _policy_chip: PanelContainer
 var _fields: Dictionary[StringName, Label] = {}
 var _actions_row: HBoxContainer
 var _confirm_box: VBoxContainer
+var _recover_box: VBoxContainer
+var _recover_yes: Button
+var _recover_no: Button
 var _accept: Button
 var _reject: Button
 var _deliver: Button
+var _recover: Button
 var _cancel: Button
 var _keep: Button
 var _confirm: Button
@@ -97,6 +107,8 @@ func show_entry(kind: StringName, entry: Dictionary) -> void:
 	_policy_chip.visible = _kind == OFFER and entry.get("policy_match", false)
 	if not _allows(&"cancel"):
 		_confirming = false
+	if not _allows(&"recover"):
+		_recover_confirming = false
 	_refresh_actions()
 
 
@@ -114,14 +126,15 @@ func get_state() -> StringName:
 
 
 func is_confirming() -> bool:
-	return _confirming
+	return _confirming or _recover_confirming
 
 
 ## Closes the "cancel this project?" question without cancelling anything.
 func dismiss_confirmation() -> void:
-	if not _confirming:
+	if not _confirming and not _recover_confirming:
 		return
 	_confirming = false
+	_recover_confirming = false
 	_refresh_actions()
 	if _cancel.is_visible_in_tree() and not _cancel.disabled:
 		_cancel.grab_focus()
@@ -129,7 +142,7 @@ func dismiss_confirmation() -> void:
 
 ## First button that can be pressed now, or null.
 func get_first_button() -> Button:
-	for button in [_accept, _deliver, _keep, _cancel, _reject]:
+	for button in [_accept, _deliver, _recover, _keep, _recover_no, _cancel, _reject]:
 		if button != null and button.is_visible_in_tree() and not button.disabled:
 			return button
 	return null
@@ -155,6 +168,8 @@ func _allows(action: StringName) -> bool:
 	if _kind == OFFER:
 		return action == &"accept" or action == &"reject"
 	if action == &"deliver" and get_state() == &"late" and not _work_complete():
+		return false
+	if action == &"recover" and (get_state() != &"late" or not _work_complete()):
 		return false
 	return STATE_ACTIONS.get(get_state(), []).has(action)
 
@@ -187,17 +202,43 @@ func _refresh_actions() -> void:
 	_deliver.text = "Enviando…" if pending == &"deliver" else ("Espera" if pending != &"" else "Entregar")
 	_cancel.text = "Enviando…" if pending == &"cancel" else ("Espera" if pending != &"" else "Cancelar")
 	_cancel.visible = not _entry.get("locked", false)
+	if _recover != null:
+		_recover.disabled = not _allows(&"recover")
+		_recover.text = "Espera" if pending != &"" else "Pedir recuperación"
+		_recover.visible = get_state() == &"late" and not _entry.get("locked", false)
 	_confirm_box.visible = _confirming
-	_actions_row.visible = not _confirming and STATE_ACTIONS.has(get_state())
+	_recover_box.visible = _recover_confirming
+	_actions_row.visible = not _confirming and not _recover_confirming and STATE_ACTIONS.has(get_state())
 
 
 func _on_cancel() -> void:
 	if not _allows(&"cancel"):
 		return
 	_confirming = true
+	_recover_confirming = false
 	_refresh_actions()
 	if _keep.is_visible_in_tree():
 		_keep.grab_focus()   # the safe answer
+
+
+## Shows the risk of the recovery meeting first; nothing is asked of the domain
+## until the player confirms (CON-021).
+func _on_recover() -> void:
+	if not _allows(&"recover"):
+		return
+	_recover_confirming = true
+	_confirming = false
+	_refresh_actions()
+	if _recover_no.is_visible_in_tree():
+		_recover_no.grab_focus()   # the safe answer
+
+
+func _on_recover_confirm() -> void:
+	if not _recover_confirming or not _allows(&"recover"):
+		return
+	_recover_confirming = false
+	_refresh_actions()
+	recover_pressed.emit(get_id())
 
 
 func _on_confirm() -> void:
@@ -305,8 +346,10 @@ func _build() -> void:
 		_accept.pressed.connect(func() -> void: _press(&"accept", accept_pressed))
 		return
 	_cancel = _button("Cancel", "Cancelar", true, _actions_row)
+	_recover = _button("Recover", "Pedir recuperación", true, _actions_row)
 	_deliver = _button("Deliver", "Entregar", false, _actions_row)
 	_cancel.pressed.connect(_on_cancel)
+	_recover.pressed.connect(_on_recover)
 	_deliver.pressed.connect(func() -> void: _press(&"deliver", deliver_pressed))
 	_confirm_box = VBoxContainer.new()
 	_confirm_box.name = "ConfirmRow"
@@ -321,6 +364,19 @@ func _build() -> void:
 	_keep = _button("KeepContract", "No, seguir", false, answers)
 	_confirm.pressed.connect(_on_confirm)
 	_keep.pressed.connect(dismiss_confirmation)
+	_recover_box = VBoxContainer.new()
+	_recover_box.name = "RecoverRow"
+	_recover_box.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
+	_recover_box.hide()
+	box.add_child(_recover_box)
+	_recover_box.add_child(_wrapped(RECOVERY_RISK_TEXT, UiTokens.CAPTION, Palette.TEXT, true))
+	var recover_answers := HBoxContainer.new()
+	recover_answers.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+	_recover_box.add_child(recover_answers)
+	_recover_yes = _button("ConfirmRecover", "Sí, pedirla", false, recover_answers)
+	_recover_no = _button("KeepRecover", "No, ahora no", false, recover_answers)
+	_recover_yes.pressed.connect(_on_recover_confirm)
+	_recover_no.pressed.connect(dismiss_confirmation)
 
 
 func _button(node_name: String, text: String, danger: bool, parent: Control) -> Button:
