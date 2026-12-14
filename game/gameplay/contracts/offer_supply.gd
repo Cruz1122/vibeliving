@@ -88,7 +88,6 @@ func publish(
 	if slots <= 0:
 		return []
 	var published: Array[Dictionary] = []
-	var price_factor: float = 1.0 + 0.08 * float(contracts.get_ids_with_status(ContractsState.STATUS_DELIVERED).size())
 	for _attempt: int in range(MAX_ROLL_ATTEMPTS):
 		if published.size() >= slots:
 			break
@@ -98,8 +97,6 @@ func publish(
 		for offer: Dictionary in rolled:
 			if published.size() >= slots:
 				break
-			var candidate: Dictionary = offer.duplicate(true)
-			candidate["agreed_price"] = roundi(float(candidate["agreed_price"]) * price_factor)
-			if contracts.add_offer(candidate):
-				published.append(candidate)
+			if contracts.add_offer(offer):
+				published.append(offer)
 	return published

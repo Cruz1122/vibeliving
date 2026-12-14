@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_test_freelancer_delivery_same_day_top_up_produces_unique_ids()
 	_test_startup_and_enterprise_top_up_with_pending_negotiations()
 	_test_custom_data_config_overrides_limits()
+	_test_delivered_contracts_never_raise_the_catalog_price()
 
 	if _failures == 0:
 		print("PASS test_offer_supply")
@@ -186,6 +187,29 @@ func _test_custom_data_config_overrides_limits() -> void:
 	board.set_stage(OfferBoardScript.STAGE_STARTUP)
 	_check(supply.slots_to_publish(ContractsStateScript.new(), board, 2, OfferBoardScript.STAGE_STARTUP, false) == 5,
 		"Startup daily offer count is read from board config")
+
+
+## BAL-D4: the catalog price is the price. Past deliveries add no factor, so
+## contracts cannot snowball (the old rule added 8 % per delivered contract).
+func _test_delivered_contracts_never_raise_the_catalog_price() -> void:
+	var fx: Dictionary = _make_fixture()
+	var contracts: ContractsState = fx["contracts"]
+	var board: OfferBoard = fx["board"]
+	var supply: OfferSupply = fx["supply"]
+	var economy: EconomyState = EconomyStateScript.new()
+
+	for day: int in range(2, 12):
+		var offers: Array = supply.publish(contracts, board, day, OfferBoardScript.STAGE_FREELANCER, false)
+		for offer: Dictionary in offers:
+			_check(offer["agreed_price"] == 540, "day %d offer keeps the catalog price (got %s)" % [day, offer["agreed_price"]])
+		var open_offers: Array[StringName] = contracts.get_ids_with_status(ContractsStateScript.STATUS_OFFER)
+		if open_offers.is_empty():
+			continue
+		contracts.accept(open_offers[0], day)
+		contracts.add_work(open_offers[0], contracts.get_work_required(open_offers[0]))
+		contracts.deliver(open_offers[0], economy)
+	_check(contracts.get_ids_with_status(ContractsStateScript.STATUS_DELIVERED).size() >= 8,
+		"the fixture delivers at least 8 contracts")
 
 
 func _check(condition: bool, label: String) -> void:
