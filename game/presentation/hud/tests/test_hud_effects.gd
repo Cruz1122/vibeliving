@@ -19,6 +19,7 @@ func _initialize() -> void:
 	await _test_psychosis_opens_the_eyelids()
 	await _test_dopamine_full_flash()
 	await _test_stress_zone_tick()
+	await _test_edge_pulse_is_capped()
 	await _test_reduce_motion_lowers_every_effect()
 	await _test_timing_band_stays_clear()
 	if _failures == 0:
@@ -127,6 +128,31 @@ func _test_dopamine_full_flash() -> void:
 
 ## #179: from stress_zone_penalty_start (70 %, the rule of R2 #122) the stress zone is
 ## marked; no bar draws a tick, the bar keeps its colors and the icon does not change.
+## A12-012: the full-screen red edge never pulses faster than 2 Hz, even when the style
+## asks for more; the stress bar keeps its own, faster beat.
+func _test_edge_pulse_is_capped() -> void:
+	var hud: Control = _make_hud(0.0)
+	root.add_child(hud)
+	await process_frame
+	hud.style.stress_edge_fade_speed = 10.0
+	hud.set_bar_value(&"stress", 1.0)
+	for i in 30:
+		await process_frame
+	var default_hz: float = hud.get_stress_edge_pulse_hz()
+	_check(default_hz > 0.0 and default_hz <= 2.0, "at full stress with the default style the edge pulses at most 2 Hz (%.2f)" % default_hz)
+	hud.style.stress_pulse_max_hz = 10.0
+	await process_frame
+	await process_frame
+	_check(hud.get_stress_edge_pulse_hz() <= 2.0, "a style asking for 10 Hz still gives at most 2 Hz on the edge (%.2f)" % hud.get_stress_edge_pulse_hz())
+	_check(hud.style.stress_pulse_max_hz == 10.0, "the cap is on the edge only, not on the style value")
+	var row: Control = hud.get_node("Margin/Rows/StressRow")
+	_check(row.get_current_pulse_hz() > 2.0, "the stress bar keeps its own faster beat (%.2f)" % row.get_current_pulse_hz())
+	hud.style.reduce_motion = true
+	await process_frame
+	_check(is_zero_approx(hud.get_stress_edge_pulse_hz()), "reduce motion stops the edge pulse")
+	hud.free()
+
+
 func _test_stress_zone_tick() -> void:
 	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)

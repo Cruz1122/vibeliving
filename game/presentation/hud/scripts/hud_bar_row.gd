@@ -82,6 +82,7 @@ var _capacity_shown: float = 1.0
 var _capacity_flash: float = 0.0
 var _capacity_tween: Tween
 var _labels_left: float = 0.0
+var _pulse_hz: float = 0.0
 var _labels_pinned: bool = false
 var _alert_glyph: Label
 
@@ -354,6 +355,11 @@ func get_percent_text() -> String:
 	return _percent_label.text
 
 
+## Beats per second of this row's stress pulse right now (tests).
+func get_current_pulse_hz() -> float:
+	return _pulse_hz
+
+
 ## Current strength (0-1) of this row's animated effect.
 func get_effect_intensity() -> float:
 	return _intensity
@@ -403,7 +409,8 @@ func _process_pulse(delta: float) -> void:
 		return
 	_time += delta
 	_intensity = _ramp(_style.stress_pulse_start)
-	_phase += delta * lerpf(_style.stress_pulse_min_hz, _style.stress_pulse_max_hz, _intensity)
+	_pulse_hz = lerpf(_style.stress_pulse_min_hz, _style.stress_pulse_max_hz, _intensity)
+	_phase += delta * _pulse_hz
 	var beat: float = pow(0.5 + 0.5 * sin(_phase * TAU), 3.0) * _intensity
 	# A heartbeat, not a stretch: the bar swells in thickness only, so its length (and
 	# the value it shows) never changes (user, 8/12).

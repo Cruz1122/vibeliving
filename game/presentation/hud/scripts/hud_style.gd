@@ -147,6 +147,10 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Beats per second at the start and at 100 %.
 @export_range(0.0, 10.0, 0.05) var stress_pulse_min_hz: float = 0.8
 @export_range(0.0, 10.0, 0.05) var stress_pulse_max_hz: float = 3.0
+## Ceiling of the full-screen red edge pulse, in beats per second (A12-012). The bar keeps
+## its own beat above; the whole screen never flashes faster than this, which keeps it
+## under the 3 flashes per second of the photosensitivity guidance.
+@export_range(0.1, 2.0, 0.05) var stress_edge_pulse_max_hz: float = 2.0
 ## Extra bar size and brightness at the peak of a beat (at 100 %).
 @export_range(0.0, 0.5, 0.01) var stress_pulse_scale: float = 0.08
 @export_range(0.0, 1.0, 0.01) var stress_pulse_glow: float = 0.12
