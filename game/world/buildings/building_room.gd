@@ -24,6 +24,12 @@ func _ready() -> void:
 	body_exited.connect(_on_body_exited)
 
 
+func building_id() -> StringName:
+	if room_id.is_empty():
+		return &""
+	return StringName(String(room_id).get_slice("_", 0))
+
+
 func _on_body_entered(body: Node3D) -> void:
 	if _is_player(body):
 		player_entered_room.emit(room_id)
