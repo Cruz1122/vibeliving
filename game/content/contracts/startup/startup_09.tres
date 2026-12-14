@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard de agenda y retención para SaludClick"
 description = "Paola necesita un dashboard completo para monitorear citas virtuales, tiempos de espera y planes renovados en SaludClick Bienestar. Pide reportes descargables listos para la junta mensual sin tener que explicar fórmulas raras."
 difficulty = 4
+expected_quality = 85.0
 base_price = 8400
 deadline_days = 5
 work_units = 700

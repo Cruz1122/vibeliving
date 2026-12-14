@@ -144,6 +144,26 @@ func get_stress_points() -> float:
 	return vitals.get_bar_value(&"stress") * 100.0
 
 
+## Experience productivity multiplier (EMP-010, GDD-D3):
+## 1 + experience_factor_cap * min(experience / experience_hours_to_cap, 1).
+func get_experience_factor(config: EmployeeVitalsConfig) -> float:
+	if config.experience_factor_cap <= 0.0 or config.experience_hours_to_cap <= 0.0:
+		return 1.0
+	return 1.0 + config.experience_factor_cap * minf(experience / config.experience_hours_to_cap, 1.0)
+
+
+## Wellbeing productivity multiplier (EMP-010, GDD-D3): applies the high-stress
+## penalty at or above stressed_productivity_threshold, combined with the
+## rumination buff when active. Sleep is display-only (GDD-D3).
+func get_wellbeing_factor(config: EmployeeVitalsConfig) -> float:
+	var stress_factor: float = (
+		config.stressed_productivity_factor
+		if get_stress_points() >= config.stressed_productivity_threshold
+		else 1.0
+	)
+	return stress_factor * get_productivity_multiplier(config)
+
+
 ## State factor of the rumination buff for the hour that starts now. A bar that
 ## is already full counts even when no buff was scheduled, so a loaded or
 ## externally filled state never loses the effect.
@@ -157,11 +177,14 @@ func get_productivity_multiplier(config: EmployeeVitalsConfig) -> float:
 
 ## Applies one worked hour to the bars, experience and daily counters. A full
 ## rumination bar schedules the x1.5 buff for the next worked hour (OQ-39).
+## Experience only grows for development employees with an assigned project
+## when [param grant_experience] is true (EMP-011).
 func finish_work_hour(
 	config: EmployeeVitalsConfig,
 	was_distracted: bool,
 	late_project: bool,
-	hours: float
+	hours: float,
+	grant_experience: bool = true
 ) -> void:
 	var buff_active: bool = (
 		config.rumination_buff_hours > 0
@@ -179,7 +202,8 @@ func finish_work_hour(
 		adjust_bar_value(&"dopamine", config.dopamine_per_hour_working * hours)
 		adjust_bar_value(&"stress", config.stress_per_hour_late_project * hours if late_project else config.stress_per_hour_working * hours)
 		adjust_bar_value(&"rumination", config.rumination_per_hour_working * hours)
-		experience += config.experience_per_hour * hours
+		if grant_experience and is_development() and project_id != &"":
+			experience += config.experience_per_hour * hours
 	adjust_bar_value(&"sleep", config.sleep_per_hour_workday * hours)
 	if buff_active:
 		var completed_hours: int = floori(shift_hours) - floori(previous_shift_hours)

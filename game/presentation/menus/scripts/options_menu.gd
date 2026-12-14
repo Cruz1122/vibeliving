@@ -113,7 +113,7 @@ const SHADOW_QUALITY_LABELS: Array[String] = ["Baja", "Media", "Alta"]
 @export var shadow_distance_min: float = 20.0
 @export var shadow_distance_max: float = 120.0
 ## Shadow draw distance until R1 calls set_shadow_distance.
-@export var default_shadow_distance: float = 80.0
+@export var default_shadow_distance: float = 60.0
 ## Subtitles until R1 calls set_subtitles. # PROVISIONAL (R5: default)
 @export var default_subtitles: bool = true
 ## Vertical look until R1 calls set_invert_y. # PROVISIONAL (R5: default)
@@ -123,9 +123,9 @@ const SHADOW_QUALITY_LABELS: Array[String] = ["Baja", "Media", "Alta"]
 ## Vertical sync until R1 calls set_vsync. # PROVISIONAL (R5: default)
 @export var default_vsync: bool = true
 ## Quality preset until R1 calls set_quality_preset.
-@export var default_quality_preset: StringName = &"high"
+@export var default_quality_preset: StringName = &"medium"
 ## MSAA level until R1 calls set_msaa.
-@export var default_msaa: int = 2
+@export var default_msaa: int = 1
 ## Shadow quality until R1 calls set_shadow_quality.
 @export var default_shadow_quality: int = 1
 ## Reduce visual effects (reduce_motion) until R1 calls set_reduce_motion.

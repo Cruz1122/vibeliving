@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard de expansión de franquicias SaborExpress"
 description = "Marcela quiere un dashboard comparativo para decidir en qué esquina abrir la próxima sucursal de SaborExpress. Insiste en incluir un índice de antojo nocturno y la tasa exacta de pedidos repetidos por oficina."
 difficulty = 3
+expected_quality = 80.0
 base_price = 6960
 deadline_days = 5
 work_units = 580
