@@ -54,6 +54,7 @@ func _initialize() -> void:
 	_test_finished_project_leaves_the_employee_idle()
 	_test_precise_work_advancement_is_idempotent()
 	_test_level_scale_and_no_high_dependency_penalty()
+	_test_employee_work_hours_do_not_add_tier_quality_bonus()
 	_test_no_work_without_project_tool_or_shift()
 	_test_distraction_and_startle()
 	_test_payroll_once_and_before_renewals()
@@ -451,6 +452,41 @@ func _test_level_scale_and_no_high_dependency_penalty() -> void:
 		"unobserved coordinator adds 6.0 x (0.6 / 0.55) with no extra level factor")
 	_check(is_equal_approx(_contracts.get_work_done(&"proj_expert"), 6.0 * (0.5 / 0.55)),
 		"unobserved focused high-dependency expert adds 6.0 x (0.5 / 0.55) with factor 1.0")
+
+
+## BAL-D5 A / T-408: working hours never apply a per-tier quality bonus;
+## employee quality changes happen solely through the OQ-38 day-close effect.
+func _test_employee_work_hours_do_not_add_tier_quality_bonus() -> void:
+	var company: CompanyState = _new_company(100000, &"enterprise")
+	company.use_physical_offices()
+	company.add_station(&"desk_unit_0", &"enterprise_f0_front")
+	company.sync_workstations({&"desk_unit_0": &"enterprise_f0_front"})
+	company.change_tool(&"desk_unit_0", 4)
+	company.advance_day(2)
+	var senior_candidate: StringName = _candidate(company, &"senior")
+	_check(senior_candidate != &"", "setup: Enterprise offers a senior for tier quality test")
+	var senior: StringName = company.hire(senior_candidate)
+	_check(senior != &"" and company.assign_workstation(senior, &"desk_unit_0"),
+		"setup: senior seated at physical tier IV desk")
+	_check(company.deposit_pay(senior, int(_employee(company, senior)["salary"])),
+		"setup: senior pay box funded")
+	var project: StringName = _active_project(5000.0)
+	_check(company.assign(senior, project), "setup: senior assigned to project")
+	company.set_player_room(&"enterprise_f0_front")
+	var starting_quality: float = _contracts.get_quality(project)
+
+	_hours(company, range(10, 15))
+	_check(_contracts.get_work_done(project) > 0.0, "setup: senior produced work at tier IV")
+	_check(is_equal_approx(_contracts.get_quality(project), starting_quality),
+		"working hours at tool tier IV leave project quality unchanged (got %.3f vs %.3f)" % [
+			_contracts.get_quality(project), starting_quality,
+		])
+
+	company.advance_day(3)
+	_check(is_equal_approx(_contracts.get_quality(project), starting_quality + 1.0),
+		"day close applies only the OQ-38 calm-senior +1 quality delta (got %.3f vs %.3f)" % [
+			_contracts.get_quality(project), starting_quality + 1.0,
+		])
 
 
 func _test_no_work_without_project_tool_or_shift() -> void:
