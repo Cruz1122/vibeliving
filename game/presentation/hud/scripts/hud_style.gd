@@ -44,7 +44,13 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export var debt_color: Color = Palette.TEXT_MUTED
 ## Texts of the 04:00 notice; {time} is the hour received. # PROVISIONAL (R5: notice texts)
 @export var lock_notice_title: String = "Son las {time}: se acabó el día"
-@export var lock_notice_body: String = "Puedes seguir trabajando, pero el reloj no avanza. Duerme para empezar otro día."
+## {key} is the interact key as the player has it bound.
+@export var lock_notice_body: String = "Puedes seguir trabajando, pero el reloj no avanza. Duerme en tu cama con {key} para empezar otro día."
+## One-time cue when the clock reaches [member day_end_cue_hour]:00, so the 04:00 lock is
+## not a surprise (UX-D3). # PROVISIONAL (R5: cue texts and hour)
+@export_range(0, 23, 1) var day_end_cue_hour: int = 3
+@export var day_end_cue_title: String = "Se acerca la hora límite"
+@export var day_end_cue_body: String = "A las 04:00 el reloj se detiene. Ve a tu cama y duerme con {key}."
 ## Seconds of the notice fade-in (0 = instant). # PROVISIONAL (R5: notice animation)
 @export_range(0.0, 2.0, 0.05) var lock_notice_fade: float = 0.25
 
@@ -72,6 +78,8 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## while the event lasts. # PROVISIONAL (R5: notice duration)
 @export_range(1.0, 30.0, 0.5) var event_notice_seconds: float = 6.0
 @export_range(0.5, 30.0, 0.5) var event_end_seconds: float = 3.0
+## Notices that wait behind the one on screen; the oldest waiting one is dropped past it.
+@export_range(1, 12, 1) var event_notice_queue_max: int = 6
 ## Payroll period written after the salary in the employee panel, as in the phone's team
 ## view. # PROVISIONAL (R5: OQ-04)
 @export var salary_period: String = "/día"

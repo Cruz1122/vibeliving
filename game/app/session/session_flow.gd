@@ -482,6 +482,7 @@ func _ready() -> void:
 		menu.ui_scale_change_requested.connect(_save_slider_preference.bind(&"ui_scale"))
 		menu.subtitles_change_requested.connect(_save_preference.bind(&"subtitles"))
 		menu.reduce_motion_change_requested.connect(_save_preference.bind(&"reduce_motion"))
+		menu.bar_values_change_requested.connect(_on_bar_values_changed)
 		menu.invert_y_change_requested.connect(_save_preference.bind(&"invert_y"))
 		menu.fullscreen_change_requested.connect(_save_preference.bind(&"fullscreen"))
 		menu.vsync_change_requested.connect(_save_preference.bind(&"vsync"))
@@ -925,7 +926,7 @@ func _begin_play() -> void:
 		_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 		_event_effects.adopt_active_events()
 		for event_id: StringName in events.get_active_events():
-			hud.show_event_started(event_id, events.get_event_detail(event_id))
+			hud.restore_event(event_id, events.get_event_detail(event_id))   # a chip, no toast
 		_complete_profile_scene()
 		if progression.has_reached(CompanyProgression.STAGE_STARTUP):
 			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
@@ -1585,6 +1586,7 @@ func _apply_preferences() -> void:
 	var scale := clampf(_preferences.read(&"ui_scale"), 0.6, 1.25)
 	var subtitles: bool = _preferences.read(&"subtitles")
 	var reduced: bool = _preferences.read(&"reduce_motion")
+	var bar_values: bool = _preferences.read(&"bar_values")
 	var invert_y: bool = _preferences.read(&"invert_y")
 	var fullscreen: bool = _preferences.read(&"fullscreen")
 	var vsync: bool = _preferences.read(&"vsync")
@@ -1602,6 +1604,7 @@ func _apply_preferences() -> void:
 		menu.set_ui_scale(scale)
 		menu.set_subtitles(subtitles)
 		menu.set_reduce_motion(reduced)
+		menu.set_bar_values(bar_values)
 		menu.set_invert_y(invert_y)
 		menu.set_fullscreen(fullscreen)
 		menu.set_vsync(vsync)
@@ -1617,6 +1620,7 @@ func _apply_preferences() -> void:
 		options.set_fps_cap(fps_cap)
 		options.set_window_size(window_size)
 	hud.set_ui_scale(scale)
+	_apply_bar_labels_mode()
 	_audio.set_subtitles_enabled(subtitles)
 	_loading.set_reduce_motion(reduced)
 	_phone.reduce_motion = reduced
@@ -1629,6 +1633,21 @@ func _apply_preferences() -> void:
 		_mission_tracker.set_ui_scale(scale)
 	_apply_camera_preferences()
 	_apply_graphics_preferences()
+
+
+func _on_bar_values_changed(enabled: bool) -> void:
+	_save_preference(enabled, &"bar_values")
+
+
+## «Mostrar valores de barras»: the HUD bars keep their name and percentage on.
+func _apply_bar_labels_mode() -> void:
+	hud.set_bar_labels_mode(hud.BarLabelsMode.ALWAYS if _preferences.read(&"bar_values") else hud.BarLabelsMode.ON_CHANGE)
+
+
+## The inventory and the item wheel are the player's "show details" moments: the bar
+## labels stay on while either is open.
+func _sync_bar_labels_hold() -> void:
+	hud.set_bar_labels_held(_view == View.INVENTORY or not _wheel_slot.is_empty())
 
 
 func _apply_camera_preferences() -> void:
@@ -1863,6 +1882,7 @@ func _set_view(view: View) -> void:
 	if is_instance_valid(_purchase_notice) and view != View.WORLD:
 		_purchase_notice.hide()
 	hud.set_reticle_view_active(view == View.WORLD)
+	_sync_bar_labels_hold()
 	hud.visible = view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.MEETING, View.MISSION_BRIEFING]
 	# The held physical phone hides only the HUD panels: sleep, stress and dopamine
 	# keep coloring the view while the player looks at it.
@@ -3758,6 +3778,7 @@ func _process_item_wheel(delta: float) -> void:
 	_wheel_slot = _hold_slot
 	_wheel_pointer = Vector2.ZERO
 	hud.open_item_wheel(_wheel_slot, options, _wheel_current(_wheel_slot))
+	_sync_bar_labels_hold()
 	_player.set_input_enabled(false)
 
 
@@ -3767,6 +3788,7 @@ func _close_item_wheel() -> void:
 	_wheel_slot = &""
 	_hold_slot = &""
 	_hold_action = &""
+	_sync_bar_labels_hold()
 	_player.set_input_enabled(_view == View.WORLD)
 	if chosen.is_empty():
 		return
