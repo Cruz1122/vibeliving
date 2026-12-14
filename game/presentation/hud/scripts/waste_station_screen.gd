@@ -38,7 +38,13 @@ const FogGame := preload("res://game/presentation/hud/arcade/waste_fog_game.gd")
 const GAME_NAMES: Array[String] = Cabinet.TITLES
 
 ## Turns off the console spin and the camera bob (the games still run: it is the activity).
-@export var reduce_motion: bool = false
+@export var reduce_motion: bool = false:
+	set(value):
+		if reduce_motion == value:
+			return
+		reduce_motion = value
+		if is_instance_valid(_tv_catalog):
+			_tv_catalog.reduce_motion = reduce_motion
 
 var _session_active: bool = false
 var _start_pending: bool = false

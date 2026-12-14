@@ -36,7 +36,17 @@ const ART_SIZE := Vector2i(480, 270)
 const CHROME_FONT: FontFile = preload("res://game/presentation/menus/assets/fonts/fredoka_variable.ttf")
 
 ## Snaps the focus and cross-fade animations.
-var reduce_motion: bool = false
+var reduce_motion: bool = false:
+	set(value):
+		if reduce_motion == value:
+			return
+		reduce_motion = value
+		if reduce_motion:
+			_snap_focus()
+			_fade = 1.0
+			_previous = _shown
+		if is_inside_tree():
+			queue_redraw()
 var index: int = 0
 var _icon_parts_drawn: Array[int] = [0, 0, 0, 0, 0]
 var _focus: Array[float] = [1.0, 0.0, 0.0, 0.0, 0.0]
@@ -45,7 +55,11 @@ var _previous: int = 0
 var _fade: float = 1.0
 var _hover: int = -1   # 0 Jugar, 1 Créditos
 var _button: int = 0   # keyboard focus in the button row
+var _sources: Array[SubViewport] = []
+var _painters: Array[Control] = []
 var _art: Array[SubViewport] = []
+enum _ArtState { PENDING, SOURCE, BLUR, READY }
+var _art_state: _ArtState = _ArtState.PENDING
 
 
 func _ready() -> void:
@@ -53,23 +67,27 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 	mouse_filter = MOUSE_FILTER_STOP
 	mouse_exited.connect(_clear_hover)
+	visibility_changed.connect(_on_visibility_changed)
 	for card in TITLES.size():
 		var port := SubViewport.new()
 		port.name = "KeyArt%d" % card
 		port.size = ART_SIZE
 		port.disable_3d = true
-		port.render_target_update_mode = SubViewport.UPDATE_ONCE
+		port.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		var painter := KeyArt.new()
 		painter.game = card
 		painter.size = Vector2(ART_SIZE)
 		port.add_child(painter)
 		add_child(port)
+		_sources.append(port)
+		_painters.append(painter)
 		# Second pass: a soft gaussian blur of the painted art at twice the size.
+		# Rendered once after KeyArt draws, then disabled until the art changes.
 		var soft := SubViewport.new()
 		soft.name = "KeyArtSoft%d" % card
 		soft.size = ART_SIZE * 2
 		soft.disable_3d = true
-		soft.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		soft.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		var blur := TextureRect.new()
 		blur.texture = port.get_texture()
 		blur.size = Vector2(ART_SIZE * 2)
@@ -84,6 +102,7 @@ func _ready() -> void:
 	_shown = index
 	_previous = index
 	_snap_focus()
+	_sync_art_viewports()
 
 
 static var _shared_blur: Shader
@@ -117,18 +136,65 @@ func _clear_hover() -> void:
 		queue_redraw()
 
 
+## Re-renders the key art and blurred backdrop SubViewports on the next visible frames.
+func refresh_key_art() -> void:
+	_art_state = _ArtState.PENDING
+	_sync_art_viewports()
+
+
+func _on_visibility_changed() -> void:
+	_sync_art_viewports()
+
+
+func _sync_art_viewports() -> void:
+	if not is_visible_in_tree():
+		for port in _sources:
+			port.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		for soft in _art:
+			soft.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if _art_state != _ArtState.READY:
+			_art_state = _ArtState.PENDING
+
+
+func _advance_art_capture() -> void:
+	match _art_state:
+		_ArtState.PENDING:
+			for i in _sources.size():
+				_sources[i].render_target_update_mode = SubViewport.UPDATE_ONCE
+				if i < _painters.size():
+					_painters[i].queue_redraw()
+			for soft in _art:
+				soft.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_art_state = _ArtState.SOURCE
+		_ArtState.SOURCE:
+			for port in _sources:
+				port.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			for soft in _art:
+				soft.render_target_update_mode = SubViewport.UPDATE_ONCE
+			_art_state = _ArtState.BLUR
+		_ArtState.BLUR:
+			for soft in _art:
+				soft.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_art_state = _ArtState.READY
+			queue_redraw()
+
+
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	_advance_art_capture()
+	var changed := false
 	if index != _shown:
 		_previous = _shown
 		_shown = index
-		_fade = 0.0
+		_fade = 1.0 if reduce_motion else 0.0
 		_button = 0
+		changed = true
 	var moving := false
 	if reduce_motion:
-		_snap_focus()
-		_fade = 1.0
+		if _snap_focus() or _fade < 1.0:
+			_fade = 1.0
+			changed = true
 	else:
 		var k := 1.0 - exp(-delta * 14.0)
 		for card in _focus.size():
@@ -136,18 +202,24 @@ func _process(delta: float) -> void:
 			if absf(_focus[card] - target) > 0.002:
 				_focus[card] = lerpf(_focus[card], target, k)
 				moving = true
-			else:
+			elif _focus[card] != target:
 				_focus[card] = target
+				moving = true
 		if _fade < 1.0:
 			_fade = minf(_fade + delta * 3.5, 1.0)
 			moving = true
-	if moving or reduce_motion:
+	if moving or changed:
 		queue_redraw()
 
 
-func _snap_focus() -> void:
+func _snap_focus() -> bool:
+	var changed := false
 	for card in _focus.size():
-		_focus[card] = 1.0 if card == index else 0.0
+		var target := 1.0 if card == index else 0.0
+		if _focus[card] != target:
+			_focus[card] = target
+			changed = true
+	return changed
 
 
 func _gui_input(event: InputEvent) -> void:
