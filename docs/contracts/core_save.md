@@ -213,7 +213,7 @@ Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
 
 `SessionFlow` registers the economy, vitals, contracts, client relations,
 protagonist attributes, progression, company, inventory, run milestones,
-unexpected events (`events`), El Aserrador unlock rules (`aserrador`), daily
+unexpected events (`events`) and what their effects took (`event_effects`), El Aserrador unlock rules (`aserrador`), daily
 meetings (`meetings`), scope change requests (`scope_changes`), consumable
 inventory/effects (`consumables`), and Enterprise policies (`policies`).
 `GameSession` registers the clock (`clock`). A playable save holds at least one
@@ -281,3 +281,4 @@ any trigger is evaluated; a recorded scene never plays again.
 | 2026-12-14 | The `events` section gains the optional `run_seed` key (T-136), the seed of the daily event roll. A v1.0.0 section without it loads with a fixed legacy seed; `SAVE_VERSION` stays 1. | T-136 | Coordinator (1.1 hardening) |
 | 2026-11-28 | The integration of the save (mounting the session, the providers of #207, the menu of #208) belongs to #209. | #206 | Pending R2, R4, R5 |
 | 2026-12-07 | Integrated the remaining R2 gameplay providers (`events`, `aserrador`, `meetings`, `scope_changes`, `consumables`, `policies`) into `SessionFlow`. | Pending | Pending R2, R4, R5 |
+| 2026-12-14 | New optional section `event_effects` (T-125): `{"applied": {project_id: float}}`, the quality each active requirements change really took, so it is given back exactly. A save without it loads and falls back to the configured delta; `SAVE_VERSION` stays 1. | T-125 | Coordinator (1.1 hardening) |

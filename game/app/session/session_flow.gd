@@ -155,6 +155,7 @@ var attributes := ProtagonistAttributes.new()
 var aserrador_rules := AserradorRules.new({"unlock_day": GameClock.FIRST_DAY})
 var aserrador_meeting: AserradorMeeting
 var events: UnexpectedEvents
+var _event_effects: EventEffects
 var daily_meetings: DailyMeetings
 var appointments: Appointments
 var scope_changes: ScopeChanges
@@ -363,6 +364,7 @@ func _ready() -> void:
 	events = UnexpectedEvents.new(EVENTS_CONFIG, session.clock, progression, company, contracts, RandomNumberGenerator.new())
 	# A load replaces this with the saved seed; a new game keeps the random one.
 	events.set_run_seed(randi() & 0x7FFFFFFF)
+	_event_effects = EventEffects.new(events, company, contracts)
 	events.event_started.connect(_on_event_started)
 	events.event_ended.connect(_on_event_ended)
 	aserrador_meeting = AserradorMeeting.new(contracts, SessionContent.PHRASES, aserrador_rules)
@@ -393,6 +395,7 @@ func _ready() -> void:
 		&"inventory": _inventory,
 		&"milestones": _milestones,
 		&"events": events,
+		&"event_effects": _event_effects,
 		&"aserrador": aserrador_rules,
 		&"meetings": daily_meetings,
 		&"appointments": appointments,
@@ -869,6 +872,7 @@ func _begin_play() -> void:
 		_sync_daily_meetings()
 		_sync_scope_changes()
 		_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
+		_event_effects.adopt_active_events()
 		for event_id: StringName in events.get_active_events():
 			hud.show_event_started(event_id, events.get_event_detail(event_id))
 		_complete_profile_scene()
