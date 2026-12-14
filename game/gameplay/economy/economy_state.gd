@@ -58,8 +58,11 @@ func get_balance() -> int:
 func begin_day(day: int) -> void:
 	if day <= _day:
 		return
-	_previous_ids = _applied_ids if day == _day + 1 or _day == UNKNOWN_DAY else {}
-	_applied_ids = {}
+	if day == _day + 1 or _day == UNKNOWN_DAY:
+		_previous_ids.assign(_applied_ids)
+	else:
+		_previous_ids.clear()
+	_applied_ids.clear()
 	_day = day
 
 

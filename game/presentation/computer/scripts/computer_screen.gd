@@ -68,6 +68,7 @@ const RESULT_COLORS: Dictionary[StringName, Color] = {
 			_progress_liquid.motion = not value
 
 var _tool_level: int = 0
+var _applied_tool_level: int = -1
 var _progress: float = 0.0
 ## The progress bar drawn as the HUD rumination bar while the buff lasts.
 var _progress_liquid: ColorRect = RuminationLiquid.new()
@@ -269,6 +270,8 @@ func get_zone() -> Vector2:
 ## valid, with the elucubration color and its own label. Only a look: Enter keeps
 ## emitting the position and R2 decides the hit. The received zone is kept.
 func set_elucubration_active(active: bool) -> void:
+	if active == _elucubration:
+		return
 	_elucubration = active
 	if is_node_ready():
 		_bar.set_elucubration(active)
@@ -415,7 +418,10 @@ func get_contract_id() -> StringName:
 func set_tool_level(level: int) -> void:
 	if level < 0 or level >= ToolStyles.LEVELS.size():
 		push_warning("ComputerScreen.set_tool_level: %d clamped to 0-3." % level)
-	_tool_level = clampi(level, 0, ToolStyles.LEVELS.size() - 1)
+	var clamped: int = clampi(level, 0, ToolStyles.LEVELS.size() - 1)
+	if clamped == _tool_level and (not is_node_ready() or _applied_tool_level == clamped):
+		return
+	_tool_level = clamped
 	if is_node_ready():
 		_apply_tool()
 
@@ -531,6 +537,7 @@ func _press_enter_hand() -> void:
 
 
 func _apply_tool() -> void:
+	_applied_tool_level = _tool_level
 	var tool: Dictionary = ToolStyles.LEVELS[_tool_level]
 	_tool_name.text = tool["name"]
 	_tool_icon.level = _tool_level
@@ -647,7 +654,7 @@ func _sync_progress_look() -> void:
 		_progress_look_tween.kill()
 		_progress_look_tween = null
 	var target: float = 1.0 if _elucubration else 0.0
-	if reduce_motion or not is_inside_tree():
+	if is_equal_approx(_progress_look, target) or reduce_motion or not is_inside_tree():
 		_set_progress_look(target)
 		return
 	_progress_look_tween = create_tween()

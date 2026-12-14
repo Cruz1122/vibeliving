@@ -30,6 +30,7 @@ var _status_box: StyleBoxFlat
 var _status: Label
 var _station: Label
 var _project: Label
+var _experience: Label
 var _salary: Label
 var _attributes: Dictionary[StringName, Label] = {}
 var _bars: Dictionary[StringName, Control] = {}
@@ -69,7 +70,9 @@ func show_entry(kind: StringName, entry: Dictionary, context: Dictionary) -> voi
 		_status.text = Style.text_or_dash(Style.STATUS_TEXT, status)
 		_status_box.bg_color = Style.STATUS_COLORS.get(status, Style.LOCKED)
 		_station.text = "Estación: %s" % entry.get("station_label", Style.DASH)
-		_project.text = "Proyecto: %s" % entry.get("project_label", Style.DASH)
+		var current_eta: String = entry.get("project_etas", {}).get(entry.get("project_id", &""), "")
+		_project.text = "Proyecto: %s" % entry.get("project_label", Style.DASH) + (" · %s" % current_eta if not current_eta.is_empty() else "")
+		_experience.text = "Experiencia: %s" % Style.hours_text(entry.get("experience_hours", -1.0))
 		if _pending() != &"":
 			_picker_open = false
 			_confirming = false
@@ -188,7 +191,8 @@ func _on_option(project_id: StringName) -> void:
 func _fill_picker() -> void:
 	var projects: Array = _context.get("projects", [])
 	var current: StringName = _entry.get("project_id", &"")
-	var key: String = "%s|%s" % [str(projects), current]
+	var etas: Dictionary = _entry.get("project_etas", {})
+	var key: String = "%s|%s|%s" % [str(projects), current, str(etas)]
 	if key == _picker_key:
 		return
 	_picker_key = key
@@ -198,7 +202,10 @@ func _fill_picker() -> void:
 	if projects.is_empty():
 		_options.add_child(Style.wrapped("No hay proyectos activos para asignar.", 18, Style.MUTED, false))
 	for project in projects:
-		_options.add_child(_option("Project_%s" % project["id"], project["label"], project["id"], project["id"] == current))
+		var label: String = project["label"]
+		if etas.has(project["id"]):
+			label = "%s · %s" % [etas[project["id"]], label]  # ETA first: long titles get trimmed at the end.
+		_options.add_child(_option("Project_%s" % project["id"], label, project["id"], project["id"] == current))
 	if current != &"":
 		_options.add_child(_option("Project_none", "Sin proyecto", &"", false))
 
@@ -255,6 +262,9 @@ func _build() -> void:
 		column.add_child(_station)
 		_project = Style.wrapped("", 18, Style.INK, true)
 		column.add_child(_project)
+		_experience = Style.wrapped("", 18, Style.INK, true)
+		_experience.name = "Experience"
+		column.add_child(_experience)
 	_salary = Style.wrapped("", 17, Style.MUTED, true)
 	column.add_child(_salary)
 

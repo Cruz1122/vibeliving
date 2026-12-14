@@ -44,6 +44,7 @@ const BARS: Array = [
 	[&"rumination", "Elucubración", BarIcon.Kind.BRAIN, Palette.RUMINATION],
 ]
 const EXPERIENCE_COLOR := Color(0.298, 0.765, 0.353)
+const EXPERIENCE_CAP_HOURS: float = 40.0
 const DASH := "—"
 
 var salary_period: String = "/día"
@@ -180,7 +181,7 @@ func _refresh() -> void:
 	var bars: Dictionary = _state.get("bars", {})
 	for bar in BARS:
 		_set_row(bar[0], bars.get(bar[0], null))
-	_set_row(&"experience", _state.get("experience", null))
+	_set_experience_row(_state.get("experience", null))
 	var station: String = _state.get("station_label", "")
 	_info[&"station"].text = "Estación: %s" % (station if not station.is_empty() else DASH)
 	var project_id: StringName = _state.get("project_id", &"")
@@ -210,6 +211,22 @@ func _set_row(key: StringName, value: Variant) -> void:
 	row.show_value(clampf(float(value), 0.0, 1.0) if known else 0.0, 0.0)
 	if not known and row.is_node_ready():
 		(row.get_node("Bar/Percent") as Label).text = DASH
+
+
+func _set_experience_row(value: Variant) -> void:
+	var row: Node = _rows[&"experience"]
+	var known: bool = (value is float or value is int) and float(value) >= 0.0
+	var hours: float = float(value) if known else 0.0
+	row.show_value(clampf(hours / EXPERIENCE_CAP_HOURS, 0.0, 1.0) if known else 0.0, 0.0)
+	if row.is_node_ready():
+		(row.get_node("Bar/Percent") as Label).text = _format_experience_hours(hours) if known else DASH
+
+
+static func _format_experience_hours(hours: float) -> String:
+	var rounded: float = roundf(hours * 10.0) / 10.0
+	if is_equal_approx(rounded, roundf(rounded)):
+		return "%d h" % roundi(rounded)
+	return "%.1f h" % rounded
 
 
 func _refresh_projects(current: StringName) -> void:

@@ -15,6 +15,12 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
 ## Size of the percentage drawn inside each bar.
 @export_range(10, 40, 1) var percent_font_size: int = 24
+## Name and percentage of a compact HUD bar (UX-D7): shown for this many seconds after
+## its value moved by [member bar_labels_change], while the inventory is open, or always
+## by option. # PROVISIONAL (R5: label timing)
+@export_range(0.5, 10.0, 0.5) var bar_labels_seconds: float = 4.0
+@export_range(0.01, 0.5, 0.01) var bar_labels_change: float = 0.10
+@export_range(10, 24, 1) var bar_labels_font_size: int = 16
 ## Turns off every moving effect (dopamine iridescence, aurora flow, waves,
 ## stress pulse, eyelids, dopamine flash at 100 %, rumination shine, sparkles,
 ## spinning models).
@@ -38,7 +44,13 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export var debt_color: Color = Palette.TEXT_MUTED
 ## Texts of the 04:00 notice; {time} is the hour received. # PROVISIONAL (R5: notice texts)
 @export var lock_notice_title: String = "Son las {time}: se acabó el día"
-@export var lock_notice_body: String = "Puedes seguir trabajando, pero el reloj no avanza. Duerme para empezar otro día."
+## {key} is the interact key as the player has it bound.
+@export var lock_notice_body: String = "Puedes seguir trabajando, pero el reloj no avanza. Duerme en tu cama con {key} para empezar otro día."
+## One-time cue when the clock reaches [member day_end_cue_hour]:00, so the 04:00 lock is
+## not a surprise (UX-D3). # PROVISIONAL (R5: cue texts and hour)
+@export_range(0, 23, 1) var day_end_cue_hour: int = 3
+@export var day_end_cue_title: String = "Se acerca la hora límite"
+@export var day_end_cue_body: String = "A las 04:00 el reloj se detiene. Ve a tu cama y duerme con {key}."
 ## Seconds of the notice fade-in (0 = instant). # PROVISIONAL (R5: notice animation)
 @export_range(0.0, 2.0, 0.05) var lock_notice_fade: float = 0.25
 
@@ -66,6 +78,8 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## while the event lasts. # PROVISIONAL (R5: notice duration)
 @export_range(1.0, 30.0, 0.5) var event_notice_seconds: float = 6.0
 @export_range(0.5, 30.0, 0.5) var event_end_seconds: float = 3.0
+## Notices that wait behind the one on screen; the oldest waiting one is dropped past it.
+@export_range(1, 12, 1) var event_notice_queue_max: int = 6
 ## Payroll period written after the salary in the employee panel, as in the phone's team
 ## view. # PROVISIONAL (R5: OQ-04)
 @export var salary_period: String = "/día"
@@ -133,6 +147,10 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Beats per second at the start and at 100 %.
 @export_range(0.0, 10.0, 0.05) var stress_pulse_min_hz: float = 0.8
 @export_range(0.0, 10.0, 0.05) var stress_pulse_max_hz: float = 3.0
+## Ceiling of the full-screen red edge pulse, in beats per second (A12-012). The bar keeps
+## its own beat above; the whole screen never flashes faster than this, which keeps it
+## under the 3 flashes per second of the photosensitivity guidance.
+@export_range(0.1, 2.0, 0.05) var stress_edge_pulse_max_hz: float = 2.0
 ## Extra bar size and brightness at the peak of a beat (at 100 %).
 @export_range(0.0, 0.5, 0.01) var stress_pulse_scale: float = 0.08
 @export_range(0.0, 1.0, 0.01) var stress_pulse_glow: float = 0.12

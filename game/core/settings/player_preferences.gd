@@ -12,7 +12,7 @@ const SECTION := "options"
 const DEFAULTS := {
 	&"master": 0.8, &"music": 0.8, &"sfx": 0.8, &"crews": 0.8,
 	&"sensitivity": 1.0, &"fov": 75.0, &"ui_scale": 1.0,
-	&"subtitles": true, &"reduce_motion": false,
+	&"subtitles": true, &"reduce_motion": false, &"bar_values": false,
 	&"invert_y": false, &"fullscreen": false, &"vsync": true,
 	&"quality_preset": &"medium", &"msaa": 1, &"shadow_distance": 60.0,
 	&"shadow_quality": 1, &"render_scale": 0.92, &"shadows_enabled": true,

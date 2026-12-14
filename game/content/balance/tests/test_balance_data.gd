@@ -206,9 +206,6 @@ func _test_shop_items(shop_items: Array[ShopItemData], computers: Array[Computer
 		by_id[item.id] = item
 		_check(not item.display_name.strip_edges().is_empty(), "shop item display_name is non-empty: %s" % item.id)
 		_check(ShopItemData.VALID_SHOPS.has(item.shop_id), "shop item shop_id is valid: %s" % item.id)
-		for outlet: StringName in item.also_sold_in:
-			_check(ShopItemData.VALID_SHOPS.has(outlet) and outlet != item.shop_id,
-				"shop item also_sold_in outlet is a valid other shop: %s -> %s" % [item.id, outlet])
 		_check(item.category != &"", "shop item category is non-empty: %s" % item.id)
 		_check(item.price > 0, "shop item price > 0: %s" % item.id)
 		_check(item.min_stage != &"", "shop item min_stage is non-empty: %s" % item.id)

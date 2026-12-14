@@ -40,12 +40,27 @@ func refresh() -> void:
 		var label := "Portátil de casa" if entry["id"] == &"computer" else "Estación %s" % entry["id"]
 		_phone.show_station(entry["id"], label, int(entry["tier"]) - 1, entry["free"])
 	var working := 0
+	var project_ids: Array[StringName] = []
+	for project: Dictionary in before["projects"]:
+		project_ids.append(project["id"])
 	for entry: Dictionary in employees:
-		_phone.show_employee(entry["id"], entry["display_name"], entry["role"], entry["level"], entry["salary"], entry["station_id"], entry["project_id"], entry["status"], entry["attributes"])
+		_phone.show_employee(entry["id"], entry["display_name"], entry["role"], entry["level"], entry["salary"], entry["station_id"], entry["project_id"], entry["status"], entry["attributes"],
+			_team_extras(entry, project_ids))
 		if entry["status"] == CompanyState.STATUS_WORKING:
 			working += 1
 	_phone.set_hiring_capacity(_company.get_hiring_capacity())
 	_audio.set_working_employees(working)
+
+
+## What the Crews team card shows besides the phone's own data: worked hours (the only
+## experience readout until a level model exists) and an ETA per assignable project, so the
+## player sees it before choosing who gets which project. Only developers can produce.
+func _team_extras(entry: Dictionary, project_ids: Array[StringName]) -> Dictionary:
+	var etas: Dictionary = {}
+	if entry["role"] == CompanyState.ROLE_DEVELOPMENT:
+		for project_id in project_ids:
+			etas[project_id] = _company.format_project_eta(entry["id"], project_id)
+	return {"experience_hours": float(entry["experience"]), "project_etas": etas}
 
 
 func _is_available() -> bool:
