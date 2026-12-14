@@ -20,6 +20,8 @@ const ToolIcon = preload("res://game/presentation/computer/scripts/tool_icon.gd"
 signal attempt_requested(indicator_position: float, crossing_index: int)
 ## The player wants to leave the station (E, Escape or the button).
 signal computer_close_requested()
+## The player chose a project from the multi-project picker before starting a session.
+signal project_selected(contract_id: StringName)
 ## Sound hook: a result was shown. [param cue] is &"hit" or &"miss". No audio is
 ## approved yet, so the screen plays nothing by itself.
 signal feedback_cue_requested(cue: StringName)
@@ -32,6 +34,7 @@ const HINT_ELUCUBRATION := "en cualquier punto: con la elucubración toda la bar
 const HINT_STOPPED := "Sesión detenida"
 const HINT_NO_ZONE := "Preparando la sesión…"
 const HINT_NO_CONTRACT := "No hay ningún proyecto activo: acepta uno en el celular"
+const HINT_PICK_PROJECT := "Elige un proyecto para empezar"
 const HINT_BLOCKED := "Son las 04:00: debes dormir para seguir trabajando"
 const RESULT_TEXTS: Dictionary[StringName, String] = {
 	&"": "",
@@ -103,6 +106,10 @@ var _shown_frame: int = -1
 var _bars_tween: Tween
 var _flash_tween: Tween
 var _terminal_theme: Theme
+var _project_choices: Array[Dictionary] = []
+var _project_picker_host: CenterContainer
+var _project_picker: PanelContainer
+var _project_list: VBoxContainer
 
 @onready var _monitor: Control = %Monitor
 @onready var _title_bar: GradientPanel = %TitleBar
@@ -144,6 +151,7 @@ const HAND_RELEASE_SECONDS := 0.09
 func _ready() -> void:
 	_shown_frame = Engine.get_process_frames()
 	_build_enter_hand()
+	_build_project_picker()
 	_close_button.pressed.connect(func() -> void: computer_close_requested.emit())
 	_flash.hide()
 	_title_bar.set_content_margins(UiTokens.SPACE_4, 0, UiTokens.SPACE_3, 0)
@@ -163,6 +171,7 @@ func _ready() -> void:
 	_apply_values(true)
 	_sync_progress_liquid()
 	_sync_progress_look()
+	_apply_project_choices()
 	_apply_session()
 	_apply_feedback()
 	if _session_active:
@@ -385,6 +394,7 @@ func set_contract(contract_id: StringName, client_name: String, title: String, d
 	if is_node_ready():
 		_apply_contract()
 		_apply_values()
+		_apply_project_choices()
 		_apply_session()
 
 
@@ -394,6 +404,7 @@ func clear_contract() -> void:
 	_client_name = ""
 	_contract_title = ""
 	_deadline_label = ""
+	_project_choices.clear()
 	_reset_values()
 	_session_active = false
 	_stop_reason = ""
@@ -401,7 +412,42 @@ func clear_contract() -> void:
 		_drop_pending()
 		_apply_contract()
 		_apply_values()
+		_apply_project_choices()
 		_apply_session()
+
+
+## Workable projects offered when more than one is open (active or late with work left).
+## Each dictionary uses {id, client, title, deadline, progress, late}. Picking a button
+## only emits [signal project_selected]; the consumer owns which contract starts.
+func set_project_choices(projects: Array) -> void:
+	_project_choices.clear()
+	for raw: Variant in projects:
+		if not (raw is Dictionary):
+			continue
+		var entry: Dictionary = raw
+		var id := StringName(str(entry.get("id", &"")))
+		if id == &"":
+			continue
+		_project_choices.append({
+			"id": id,
+			"client": str(entry.get("client", "")),
+			"title": str(entry.get("title", "")),
+			"deadline": str(entry.get("deadline", "")),
+			"progress": clampf(float(entry.get("progress", 0.0)), 0.0, 1.0),
+			"late": bool(entry.get("late", false)),
+		})
+	if is_node_ready():
+		_apply_project_choices()
+		_apply_session()
+
+
+func get_project_choices() -> Array[Dictionary]:
+	return _project_choices.duplicate(true)
+
+
+## True while more than one workable project is offered and no contract is active yet.
+func is_project_picker_visible() -> bool:
+	return _project_choices.size() > 1 and _contract_id == &"" and not _session_active
 
 
 func _reset_values() -> void:
@@ -693,16 +739,124 @@ func _apply_session() -> void:
 	_bar.set_running(is_session_running())
 	_enter_key.visible = is_session_running()
 	_enter_hand.get_parent().visible = is_session_running()
+	if _project_picker_host != null:
+		_project_picker_host.visible = is_project_picker_visible()
 	if _blocked:
 		_hint.text = _block_message if not _block_message.is_empty() else HINT_BLOCKED
 	elif is_session_running():
 		_hint.text = HINT_ELUCUBRATION if _elucubration else HINT_RUNNING
+	elif is_project_picker_visible():
+		_hint.text = _stop_reason if not _stop_reason.is_empty() else HINT_PICK_PROJECT
 	elif _contract_id == &"":
 		_hint.text = HINT_NO_CONTRACT
 	elif _session_active:
 		_hint.text = HINT_NO_ZONE
 	else:
 		_hint.text = _stop_reason if not _stop_reason.is_empty() else HINT_STOPPED
+
+
+func _build_project_picker() -> void:
+	_project_picker_host = CenterContainer.new()
+	_project_picker_host.name = &"ProjectPickerHost"
+	_project_picker_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_project_picker_host.visible = false
+	_project_picker_host.mouse_filter = Control.MOUSE_FILTER_STOP
+	_monitor.add_child(_project_picker_host)
+	_monitor.move_child(_project_picker_host, _flash.get_index())
+
+	_project_picker = PanelContainer.new()
+	_project_picker.name = &"ProjectPicker"
+	_project_picker.custom_minimum_size = Vector2(760, 0)
+	var panel_box := UiTokens.box(Palette.PANEL, UiTokens.RADIUS_L, UiTokens.SPACE_5, UiTokens.SPACE_4)
+	panel_box.set_border_width_all(UiTokens.BORDER)
+	panel_box.border_color = Palette.PANEL_BORDER
+	_project_picker.add_theme_stylebox_override(&"panel", panel_box)
+	_project_picker_host.add_child(_project_picker)
+	_project_picker.unique_name_in_owner = true
+	_project_picker.owner = self
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+	_project_picker.add_child(column)
+
+	var heading := Label.new()
+	heading.text = "Elige un proyecto para vibecodear"
+	heading.theme_type_variation = &"BoldLabel"
+	heading.add_theme_color_override(&"font_color", Palette.TEXT)
+	heading.add_theme_font_size_override(&"font_size", FontSizes.bold(UiTokens.SUBTITLE))
+	column.add_child(heading)
+
+	var subheading := Label.new()
+	subheading.text = "Selecciona el contrato que quieres trabajar en esta sesión."
+	subheading.add_theme_color_override(&"font_color", Palette.TEXT_MUTED)
+	column.add_child(subheading)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 260)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(scroll)
+
+	_project_list = VBoxContainer.new()
+	_project_list.name = &"ProjectList"
+	_project_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_project_list.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
+	scroll.add_child(_project_list)
+	_project_list.unique_name_in_owner = true
+	_project_list.owner = self
+
+
+func _apply_project_choices() -> void:
+	if _project_picker_host == null or _project_list == null:
+		return
+	for child: Node in _project_list.get_children():
+		_project_list.remove_child(child)
+		child.queue_free()
+	var show_picker := is_project_picker_visible()
+	_project_picker_host.visible = show_picker
+	if not show_picker:
+		return
+	var normal := _picker_button_box(Palette.BACKGROUND, Palette.PANEL_BORDER)
+	var hover := _picker_button_box(Palette.PANEL_BORDER, Palette.ACCENT)
+	var pressed := _picker_button_box(Palette.BUTTON_PRESSED, Palette.ACCENT)
+	for entry: Dictionary in _project_choices:
+		var button := Button.new()
+		var contract_id: StringName = entry["id"]
+		button.text = _project_choice_caption(entry)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(0, 56)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_color_override(&"font_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_hover_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_pressed_color", Palette.BACKGROUND)
+		button.add_theme_stylebox_override(&"normal", normal)
+		button.add_theme_stylebox_override(&"hover", hover)
+		button.add_theme_stylebox_override(&"pressed", pressed)
+		button.pressed.connect(func() -> void: project_selected.emit(contract_id))
+		_project_list.add_child(button)
+
+
+func _picker_button_box(fill: Color, border: Color) -> StyleBoxFlat:
+	var box := UiTokens.box(fill, UiTokens.RADIUS_M, UiTokens.SPACE_4, UiTokens.SPACE_2)
+	box.set_border_width_all(UiTokens.BORDER)
+	box.border_color = border
+	return box
+
+
+func _project_choice_caption(entry: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	var client: String = entry.get("client", "")
+	var title: String = entry.get("title", "")
+	var header := "%s — %s" % [client, title] if not client.is_empty() and not title.is_empty() else (title if not title.is_empty() else client)
+	if not header.is_empty():
+		parts.append(header)
+	parts.append(_progress_text(float(entry.get("progress", 0.0))))
+	if bool(entry.get("late", false)):
+		parts.append("Atrasado")
+	var deadline: String = entry.get("deadline", "")
+	if not deadline.is_empty():
+		parts.append("Entrega: %s" % deadline)
+	return " · ".join(parts)
 
 
 func _apply_feedback() -> void:
