@@ -100,7 +100,7 @@ func _test_chateo_offers() -> void:
 	phone.remove_contract_offer(&"o1")
 	_check(_app(phone).find_child("Offer_o1", true, false) == null, "remove_contract_offer removes the card")
 	_app(phone).open_conversation("—")
-	_check(_has_text(_app(phone).find_child("Offer_o2", true, false), "Pago −5 lukas"), "empty client goes to a — conversation; payment shown with real minus")
+	_check(_has_text(_app(phone).find_child("Offer_o2", true, false), "Pago −5 lucas"), "empty client goes to a — conversation; payment shown with real minus")
 	_app(phone).get_offer_buttons(&"o2")[1].pressed.emit()
 	_check(rejected == [&"o2"], "Rechazar emits contract_reject_requested")
 	phone.remove_contract_offer(&"zzz")
