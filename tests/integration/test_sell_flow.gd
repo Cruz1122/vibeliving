@@ -66,14 +66,17 @@ func _run() -> void:
 	_check(panel.get_asset_ids().is_empty(), "the panel no longer lists the sold asset")
 	_check(panel.get_notice().begins_with("Vendiste"), "the panel confirms the sale")
 
-	var esc := InputEventAction.new()
-	esc.action = &"ui_cancel"
+	# A real key event: it matches both `ui_cancel` and `pause`, like the player's Esc.
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.keycode = KEY_ESCAPE
 	esc.pressed = true
+	_check(esc.is_action(&"pause") and esc.is_action(&"ui_cancel"), "the test key is both pause and ui_cancel")
 	root.push_input(esc)
 	await process_frame
 	_check(flow._view == flow.View.WORLD, "Esc closes the panel and returns to the world")
 	_check(not panel.visible, "the panel is hidden after Esc")
-	_check(flow._view != flow.View.PAUSE, "the same Esc does not also open the pause menu")
+	_check(flow._view != flow.View.PAUSE and not flow._pause.visible, "the same Esc does not also open the pause menu")
 	_finish(app)
 
 
