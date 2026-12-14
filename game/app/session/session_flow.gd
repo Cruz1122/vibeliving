@@ -656,7 +656,7 @@ func _process(delta: float) -> void:
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
 	var talking := is_instance_valid(_npc_talk) and _npc_talk.visible
 	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING] \
-			and not talking and not is_instance_valid(_daily_table):
+			and not talking:
 		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
 
@@ -1097,9 +1097,10 @@ func _finish_story(_id: StringName) -> void:
 func _begin_sawing_meeting(
 	meeting_id: StringName,
 	contract_id: StringName,
-	context: StringName
+	context: StringName,
+	also_contract_ids: Array[StringName] = []
 ) -> bool:
-	if not aserrador_meeting.start(meeting_id, contract_id, context, session.clock.get_day()):
+	if not aserrador_meeting.start(meeting_id, contract_id, context, session.clock.get_day(), also_contract_ids):
 		push_warning("SessionFlow: could not start meeting '%s' for '%s'" % [meeting_id, contract_id])
 		return false
 	var lines := aserrador_meeting.get_lines()
@@ -4950,10 +4951,7 @@ func _team_meeting_pending() -> bool:
 	if progression.get_stage() == CompanyProgression.STAGE_FREELANCER \
 			or hour < DailyMeetings.OPEN_HOUR or hour >= DailyMeetings.DUE_HOUR:
 		return false
-	for meeting: DailyMeetings.DailyMeeting in daily_meetings.get_meetings():
-		if meeting.get_day() == clock.get_day() and meeting.get_state() == DailyMeetings.STATE_ATTENDED:
-			return false
-	return true
+	return not daily_meetings.is_team_meeting_done(clock.get_day())
 
 
 ## The office banner only shows when a team meeting is pending, the company has
@@ -5051,7 +5049,9 @@ func _update_daily_gathering(delta: float) -> void:
 	var meeting := _daily_pending
 	_daily_pending = null
 	_meeting_contract = meeting.get_project_id()
-	if not _begin_sawing_meeting(meeting.get_id(), _meeting_contract, AserradorRules.CONTEXT_DAILY):
+	# One table meeting covers every pending project (BUG-D5).
+	var also := daily_meetings.get_team_project_ids(session.clock.get_day())
+	if not _begin_sawing_meeting(meeting.get_id(), _meeting_contract, AserradorRules.CONTEXT_DAILY, also):
 		_end_meeting()
 
 
@@ -5138,12 +5138,10 @@ func _daily_meeting_is_open(meeting: DailyMeetings.DailyMeeting) -> bool:
 	return not (meeting.get_day() == session.clock.get_day() and hour >= GameClock.WAKE_HOUR and hour < 9)
 
 
+## Crews Atender starts the Aserrador meeting even in a physical office, without
+## the table and its +25 % boost (OQ-25, X-D8). The meeting counts as attended
+## only once it has started, so a failed start leaves the card pending.
 func _on_meeting_attend_requested(meeting_id: StringName) -> void:
-	if not _physical_doors.is_empty():
-		if _view == View.PHONE:
-			_close_overlay()
-		_flash_prompt("Mira la mesa de reuniones y pulsa %s de 09:00 a 13:00." % action_glyph(&"interact"))
-		return
 	if _refuse_closed_meeting(meeting_id):
 		return
 	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING]:
@@ -5151,15 +5149,20 @@ func _on_meeting_attend_requested(meeting_id: StringName) -> void:
 		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Termina lo que estás haciendo primero.")
 		return
 	var meeting := daily_meetings.get_meeting(meeting_id)
-	if meeting == null or not daily_meetings.attend(meeting_id):
+	if meeting == null or not meeting.is_pending():
 		_sync_daily_meeting_state(meeting_id)
 		_flash_prompt("Esa reunión ya no está disponible.")
 		return
 	if _view == View.PHONE:
 		_close_overlay()
+	# A table gathering in progress is abandoned: the card starts the meeting.
+	_release_daily_staff()
 	if not _begin_sawing_meeting(meeting_id, meeting.get_project_id(), AserradorRules.CONTEXT_DAILY):
 		_end_meeting()
+		_sync_daily_meeting_state(meeting_id)
 		_flash_prompt("La reunión no pudo empezar. Inténtalo de nuevo.")
+		return
+	daily_meetings.attend(meeting_id)
 
 
 func _on_meeting_skip_requested(meeting_id: StringName) -> void:
