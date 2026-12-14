@@ -284,7 +284,9 @@ func _check_sample_state() -> bool:
 		])
 		return false
 	if is_instance_valid(_flow) and not _in_world():
-		printerr("benchmark: session left WORLD")
+		printerr("benchmark: gameplay interrupted (view %s, 3D enabled %s)" % [
+			_flow.View.find_key(_flow._view), not root.disable_3d,
+		])
 		return false
 	if _hour >= 0 and not is_equal_approx(_flow.session.clock.get_hour_float(), float(_hour)):
 		printerr("benchmark: game clock advanced past the pinned hour")
@@ -303,7 +305,12 @@ func _check_sample_state() -> bool:
 
 
 func _render_size() -> Vector2i:
-	return Vector2i((Vector2(DisplayServer.window_get_size()) * root.scaling_3d_scale).round())
+	return _scaled_render_size(DisplayServer.window_get_size(), root.scaling_3d_scale)
+
+
+static func _scaled_render_size(window: Vector2i, scale: float) -> Vector2i:
+	# Godot truncates bilinear render dimensions to whole pixels.
+	return Vector2i(Vector2(window) * scale).clamp(Vector2i.ONE, Vector2i(16384, 16384))
 
 
 func _size_label(size: Vector2i) -> String:

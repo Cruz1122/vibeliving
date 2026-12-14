@@ -8,6 +8,8 @@ func _initialize() -> void:
 
 
 func _test_views() -> void:
+	_check(_scaled_render_size(Vector2i(1281, 721), 0.85) == Vector2i(1088, 612),
+		"fractional 3D dimensions truncate like the renderer")
 	_hour = 22
 	_fullscreen = false
 	if await _prepare_scene():
