@@ -59,6 +59,7 @@ provisional employee rates, experience and quality values (#166).
 | `set_player_room(room_id) -> void` | | Updates observation. Entering alone does not startle anyone. |
 | `startle_employee(employee_id) -> bool` | | A distracted employee returns to work and receives the startle stress. The session calls it within a few horizontal metres on the same floor. |
 | `get_unpaid_pay_boxes() -> Array[Dictionary]` | `{id, display_name, salary, balance, deficit, day, missed_day}` | Seated employees at ready stations whose pay box has not covered today's salary, in hire order. Empty outside physical-office mode. Used at 09:00 (`PAY_BOX_WARNING_HOUR`) to post Crews warnings via `OfficeCrews.publish_payroll_warnings` (GDD-D1). |
+| `set_stress_resignation_roll(roll: Callable) -> void` | | Injects a `func() -> float` in `[0, 1)` for deterministic stress-resignation tests (EMP-017, OQ-39). Invalid callable restores `_rng.randf()`. |
 | `advance_hour(hour: int) -> void` | | Connect to `GameClock.hour_changed`. |
 | `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. |
 | `to_save() -> Dictionary` / `from_save(data) -> bool` | | Save provider (`docs/contracts/core_save.md`). Deep copies both ways. A restore emits nothing and charges nothing. |
@@ -76,7 +77,7 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
 | Signal | Meaning |
 |---|---|
 | `team_changed` | Anything the team view shows changed. Read the `get_*` methods again. |
-| `employee_resigned(employee_id)` | In physical offices (GDD-D1), the most recently hired overdue unpaid employee left at day change (at most one per day); in legacy non-physical mode, the last hire left after a second negative day in a row. |
+| `employee_resigned(employee_id)` | Emitted when an employee resigns at day change: newest overdue unpaid employee (one per day in physical offices under GDD-D1, or second negative day in legacy mode), or extreme stress (`100` certain; `85–99` at 50 %; EMP-017, OQ-39). |
 
 ## Rules
 
@@ -159,7 +160,12 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    overdue unpaid employee resigns, one per day (refunding any partial box
    balance). In the legacy non-physical mode, from the second day in a row that
    ends with a negative balance, the last hire resigns, one per day. In both
-   modes the project keeps its work and the station is free.
+   modes, before overnight stress recovery, any employee with stress at 100
+   resigns certainly and any employee with stress from 85 to 99 resigns with a
+   50 % chance (`STRESS_RESIGN_THRESHOLD = 85`, `STRESS_RESIGN_CERTAIN_THRESHOLD = 100`,
+   `STRESS_RESIGN_CHANCE = 0.5`; EMP-017, OQ-39). Every resignation keeps the
+   project's `work_done`, releases the assignment, frees the station and emits
+   `employee_resigned`.
 8. **Employee bars (#166).** Each worked hour, on the same ids as the player:
    dopamine −4, sleep +4, stress +1; a late project raises stress +3 instead of
    +1; a distracted hour raises dopamine +8 and lowers stress −2; rumination +5
@@ -211,8 +217,6 @@ Call `company.add_station(id, room)` once a bought station is placed (#128,
   active and late contracts, X-D2) so it can be delivered; its assigned
   employees get the late-project stress (+3 an hour). The day-close quality
   delta is rejected by the contract state for late contracts.
-- Stress resignation (EMP-017) is not implemented yet: the bars feed
-  automation and daily quality, not resignations.
 - Coordination and acquisition reuse the two intermediate presets; no new
   content archetypes were added (#124).
 - Stations cannot be sold or moved yet.

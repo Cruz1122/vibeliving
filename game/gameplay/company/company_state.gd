@@ -102,6 +102,11 @@ const DOPAMINE_LOW_THRESHOLD: float = 0.25
 const RESIGN_AFTER_NEGATIVE_DAYS: int = 2
 const PAY_BOX_WARNING_HOUR: int = 9
 const MAX_PAY_BOX_RESIGNATIONS_PER_DAY: int = 1
+## Stress resignation rule at day change (EMP-017, OQ-39): >= 85 gives a 50 %
+## chance of resignation; 100 guarantees it. Checked before overnight recovery.
+const STRESS_RESIGN_THRESHOLD: float = 85.0
+const STRESS_RESIGN_CERTAIN_THRESHOLD: float = 100.0
+const STRESS_RESIGN_CHANCE: float = 0.5
 
 const STATUS_WORKING: StringName = &"working"
 const STATUS_DISTRACTED: StringName = &"distracted"
@@ -136,6 +141,8 @@ var _billing: Object = null
 var _vitals_config: EmployeeVitalsConfig = null
 ## `func(chance: float) -> bool`. Tests inject it; the game rolls `_rng`.
 var _distraction_roll: Callable = Callable()
+## `func() -> float` in `[0, 1)` for stress resignations (EMP-017, OQ-39).
+var _stress_resignation_roll: Callable = Callable()
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 ## Last day settled. A new game starts on day 1, which has nothing to settle.
@@ -181,11 +188,9 @@ func _init(
 	_progression = progression
 	_contracts = contracts
 	_vitals_config = DEFAULT_VITALS_CONFIG if vitals_config == null else vitals_config
-	if distraction_roll.is_valid():
-		_distraction_roll = distraction_roll
-	else:
-		_rng.randomize()
-		_distraction_roll = _roll
+	_rng.randomize()
+	_distraction_roll = distraction_roll if distraction_roll.is_valid() else _roll
+	_stress_resignation_roll = _roll_unit
 
 
 # --- Stations and tools (#118) ---
@@ -831,6 +836,12 @@ func set_distraction_roll(roll: Callable) -> void:
 	_distraction_roll = roll if roll.is_valid() else _roll
 
 
+## Replaces the stress-resignation roll callback (`func() -> float` in [0, 1)).
+## Passing an invalid callable restores `_rng.randf()`.
+func set_stress_resignation_roll(roll: Callable) -> void:
+	_stress_resignation_roll = roll if roll.is_valid() else _roll_unit
+
+
 # --- Time ---
 
 
@@ -889,6 +900,7 @@ func advance_day(day: int) -> void:
 		_renew_tools()
 	if not _physical_offices:
 		_resolve_resignation()
+	_resolve_stress_resignations()
 	for employee in _employees.values():
 		employee.adjust_bar_value(&"stress", _vitals_config.night_stress)
 		employee.set_bar_value(&"sleep", 0.0)
@@ -1067,6 +1079,28 @@ func _resolve_resignation() -> void:
 	employee_resigned.emit(employee_id)
 
 
+## Extreme-stress resignations at day change, before overnight recovery
+## (EMP-017, EMP-020, OQ-39): stress == 100 always resigns; 85..99 resigns with
+## a 50 % chance from `_stress_resignation_roll`. Reuses `fire()` cleanup so the
+## station is freed, pay-box balance is refunded and project work_done stays.
+func _resolve_stress_resignations() -> void:
+	for id: StringName in _employees.keys():
+		var employee: EmployeeState = _employees.get(id)
+		if employee == null:
+			continue
+		var stress: float = employee.get_stress_points()
+		if stress < STRESS_RESIGN_THRESHOLD and not is_equal_approx(stress, STRESS_RESIGN_THRESHOLD):
+			continue
+		var resigns: bool = (
+			stress >= STRESS_RESIGN_CERTAIN_THRESHOLD
+			or is_equal_approx(stress, STRESS_RESIGN_CERTAIN_THRESHOLD)
+			or float(_stress_resignation_roll.call()) < STRESS_RESIGN_CHANCE
+		)
+		if resigns:
+			fire(id)
+			employee_resigned.emit(id)
+
+
 ## One quality step per employee at the day close (OQ-38): -2 after a mostly
 ## distracted or stressed day, +1 for a calm senior. The step is split across the
 ## projects worked on today by hours, so reassigning or unassigning an employee
@@ -1219,6 +1253,10 @@ func _distraction_chance(employee: EmployeeState) -> float:
 
 func _roll(chance: float) -> bool:
 	return _rng.randf() < chance
+
+
+func _roll_unit() -> float:
+	return _rng.randf()
 
 
 ## Candidate id -> preset for the current day. Startup rotates the developer

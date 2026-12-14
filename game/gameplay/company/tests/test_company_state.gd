@@ -65,6 +65,7 @@ func _initialize() -> void:
 	_test_payroll_once_and_before_renewals()
 	_test_resignation_keeps_work_and_frees_station()
 	_test_pay_box_resignation_newest_one_per_day()
+	_test_stress_resignation_at_day_change()
 	_test_fire_frees_station_and_stops_salary()
 	_test_assignment_needs_an_active_project()
 	_test_legacy_admin_roles_migrate()
@@ -885,6 +886,64 @@ func _test_pay_box_resignation_newest_one_per_day() -> void:
 	_check(_resigned == [emp_2, emp_1], "third unpaid day change resigns the remaining unpaid employee, got %s" % [_resigned])
 	_check(company.get_employees().is_empty(), "no employees left after third unpaid day")
 	_check(_station(company, &"desk_unit_0")["free"], "remaining station is free")
+
+
+## Extreme-stress resignation at day change before overnight recovery (T-509,
+## EMP-017, OQ-39): stress < 85 stays, 85..99 resigns at 50 % (injectable roll),
+## 100 always resigns; project work_done is preserved and the station is freed.
+func _test_stress_resignation_at_day_change() -> void:
+	_check(is_equal_approx(CompanyState.STRESS_RESIGN_THRESHOLD, 85.0), "stress resignation starts at 85")
+	_check(is_equal_approx(CompanyState.STRESS_RESIGN_CERTAIN_THRESHOLD, 100.0), "stress 100 resigns certainly")
+	_check(is_equal_approx(CompanyState.STRESS_RESIGN_CHANCE, 0.5), "stress 85..99 resignation chance is 50 %")
+	for physical: bool in [false, true]:
+		var mode: String = "physical" if physical else "non-physical"
+		var cases: Array[Dictionary] = [
+			{"stress": 0.84, "roll": 0.0, "expect_resign": false, "label": "stress 84 stays"},
+			{"stress": 0.85, "roll": 0.6, "expect_resign": false, "label": "stress 85 with roll 0.6 stays"},
+			{"stress": 0.85, "roll": 0.4, "expect_resign": true, "label": "stress 85 with roll 0.4 resigns"},
+			{"stress": 1.00, "roll": 0.99, "expect_resign": true, "label": "stress 100 always resigns"},
+		]
+		for case_data: Dictionary in cases:
+			var company: CompanyState
+			var station_id: StringName
+			var emp_id: StringName
+			if physical:
+				company = _new_company(100000)
+				company.use_physical_offices()
+				station_id = &"desk_unit_0"
+				company.add_station(station_id, &"startup_f0_front")
+				company.sync_workstations({station_id: &"startup_f0_front"})
+				emp_id = company.hire(_candidate(company, &"junior"))
+				_check(company.assign_workstation(emp_id, station_id), "%s setup: seated" % mode)
+				var salary: int = int(_employee(company, emp_id)["salary"])
+				_check(company.deposit_pay(emp_id, salary * 3), "%s setup: pay box funded" % mode)
+				_check(company.change_tool(station_id, 1), "%s setup: tool tier I" % mode)
+			else:
+				company = _staffed_company(1)
+				station_id = &"desk_1"
+				emp_id = &"employee_1"
+			var project: StringName = _active_project(100.0)
+			_check(company.assign(emp_id, project), "%s setup: assigned" % mode)
+			company.advance_hour(10)
+			var done: float = _contracts.get_work_done(project)
+			_check(done > 0.0, "%s setup: employee produced work" % mode)
+			var saved: Dictionary = company.to_save()
+			saved["employees"][emp_id]["vitals"]["bars"][&"stress"] = case_data["stress"]
+			_check(company.from_save(saved), "%s setup: load stress %.2f" % [mode, case_data["stress"]])
+			var roll_value: float = float(case_data["roll"])
+			company.set_stress_resignation_roll(func() -> float: return roll_value)
+			_resigned.clear()
+			company.advance_day(2)
+			var expect_resign: bool = bool(case_data["expect_resign"])
+			if expect_resign:
+				_check(_resigned == [emp_id], "%s (%s): resigned=%s" % [mode, case_data["label"], _resigned])
+				_check(company.get_employees().is_empty(), "%s (%s): employee removed" % [mode, case_data["label"]])
+				_check(_station(company, station_id)["free"], "%s (%s): station freed" % [mode, case_data["label"]])
+				_check(is_equal_approx(_contracts.get_work_done(project), done),
+					"%s (%s): work_done unchanged" % [mode, case_data["label"]])
+			else:
+				_check(_resigned.is_empty(), "%s (%s): stayed, resigned=%s" % [mode, case_data["label"], _resigned])
+				_check(company.get_employees().size() == 1, "%s (%s): employee remains" % [mode, case_data["label"]])
 
 
 func _test_fire_frees_station_and_stops_salary() -> void:
