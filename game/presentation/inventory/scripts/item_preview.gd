@@ -103,6 +103,13 @@ func get_viewport_node() -> SubViewport:
 	return _viewport
 
 
+func _notification(what: int) -> void:
+	# A hidden control still gets _process every frame, and READY turns it back on:
+	# only run it while it can be seen.
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		set_process(is_visible_in_tree())
+
+
 func _process(delta: float) -> void:
 	if _spin != null and not reduce_motion and is_visible_in_tree():
 		_spin.rotate_y(delta * spin_speed)

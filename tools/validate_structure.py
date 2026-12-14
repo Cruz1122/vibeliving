@@ -16,6 +16,16 @@ MODULES = ['app', 'core', 'gameplay', 'world', 'presentation', 'content']
 LFS_THRESHOLD_BYTES = 10 * 1024 * 1024
 GITLINK_MODE = '160000'
 
+# The itch.io page draft (#202) must not reveal the ending: no Admiria, no 14-day
+# interval, and no D2. Each (pattern, label) is checked case-insensitively.
+ITCH_PAGE = 'docs/release/itch_page.md'
+ITCH_FORBIDDEN = (
+    (r'\badmiria\b', 'Admiria'),
+    (r'\b14\s*d[ií]a[s]?\b', 'the 14-day interval'),
+    (r'\b14\s*days?\b', 'the 14-day interval'),
+    (r'\bd2\b', 'D2'),
+)
+
 
 def find_large_non_lfs_files(root, threshold=LFS_THRESHOLD_BYTES):
     """Return (path, size) for staged files whose Git blob is >= threshold.
@@ -64,6 +74,22 @@ def check_lfs_threshold(root, errors):
         )
 
 
+def check_itch_page(root, errors):
+    """The itch.io page draft must exist and must not reveal the ending (#202).
+
+    A missing draft is an error. A draft that names Admiria, the 14-day interval,
+    or D2 fails the forbidden-words check.
+    """
+    path = root / ITCH_PAGE
+    if not path.is_file():
+        errors.append(f'Required file is missing: {ITCH_PAGE}')
+        return
+    text = path.read_text(encoding='utf-8')
+    for pattern, label in ITCH_FORBIDDEN:
+        if re.search(pattern, text, re.IGNORECASE):
+            errors.append(f'{ITCH_PAGE} reveals {label}, which the itch page must not mention')
+
+
 def main():
     errors = []
     for path in REQUIRED:
@@ -94,6 +120,7 @@ def main():
                 if imported not in allowed:
                     errors.append(f'Hard reference from {owner} to {imported} in {relative}; use a contract/injection')
     check_lfs_threshold(ROOT, errors)
+    check_itch_page(ROOT, errors)
     if (ROOT / '.godot').exists():
         print('Notice: .godot/ exists locally; Git should ignore it.')
     if errors:
