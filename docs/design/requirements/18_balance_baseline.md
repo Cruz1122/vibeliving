@@ -57,8 +57,12 @@ The introduction contract has 20 work units, pays 200 lucas, and has a deadline 
 
 | Item | Price in lucas |
 |---|---|
-| Papas | 15 |
-| Speedmin | 40 |
+| Papas (Freelancer) | 35 |
+| Papas (Startup) | 120 |
+| Papas (Enterprise) | 375 |
+| Speedmin (Freelancer) | 70 |
+| Speedmin (Startup) | 240 |
+| Speedmin (Enterprise) | 750 |
 | Escritorio | 120 |
 | Silla | 40 |
 | Mesa de reuniones | 300 |

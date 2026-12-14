@@ -3,7 +3,7 @@ extends RefCounted
 ## Acquisition appointments for one save. Not daily meetings.
 ##
 ## Accepting an offer schedules the meeting on a later day at 09:00. The cap is
-## the stage at accept time: 1 freelancer, 3 startup, 5 enterprise. Sleep that
+## the stage at accept time: 3 freelancer, 3 startup, 5 enterprise. Sleep that
 ## ends the appointment day loses a meeting that is still scheduled.
 
 const STATE_SCHEDULED: StringName = &"scheduled"
@@ -12,13 +12,14 @@ const STATE_RESOLVED: StringName = &"resolved"
 const STATE_LOST: StringName = &"lost"
 const HOUR: int = 9
 const CAPS: Dictionary = {
-	&"freelancer": 1,
+	&"freelancer": 3,
 	&"startup": 3,
 	&"enterprise": 5,
 }
 
 var _items: Dictionary[StringName, Dictionary] = {}
 var _order: Array[StringName] = []
+var _interrupted_on_load: Array[StringName] = []
 
 
 func schedule(contract_id: StringName, accept_day: int, stage: StringName) -> int:
@@ -109,9 +110,12 @@ func retry(contract_id: StringName) -> void:
 
 func retry_interrupted(current_day: int) -> void:
 	for contract_id: StringName in _order:
-		if get_state(contract_id) == STATE_IN_PROGRESS:
+		var interrupted := get_state(contract_id) == STATE_IN_PROGRESS \
+				or (_interrupted_on_load.has(contract_id) and get_state(contract_id) == STATE_SCHEDULED)
+		if interrupted:
 			_items[contract_id]["day"] = maxi(get_day(contract_id), current_day)
 			retry(contract_id)
+	_interrupted_on_load.clear()
 
 
 func note_phrase(contract_id: StringName, hit: bool) -> void:
@@ -166,6 +170,14 @@ func from_save(data: Dictionary) -> bool:
 		order.append(contract_id)
 	_items = items
 	_order = order
+	# A meeting that was running when the game closed never resumes: put it back
+	# on the agenda so it cannot hold the later appointments of the day. The
+	# session still moves it to the loaded day through retry_interrupted().
+	_interrupted_on_load.clear()
+	for contract_id: StringName in _order:
+		if get_state(contract_id) == STATE_IN_PROGRESS:
+			_interrupted_on_load.append(contract_id)
+			retry(contract_id)
 	return true
 
 

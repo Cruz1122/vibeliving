@@ -6,6 +6,8 @@ extends SceneTree
 
 const EconomyStateScript: GDScript = preload("res://game/gameplay/economy/economy_state.gd")
 const SaveServiceScript: GDScript = preload("res://game/core/save/save_service.gd")
+## The day 3 autosave of VibeLiving 1.0.0: its economy section has no day.
+const GAME_FIXTURE_PATH: String = "res://game/core/save/tests/fixtures/game_v1_0_0.save"
 
 const SECTION_ID: StringName = &"economy"
 const ID_DELIVERY: StringName = &"contract_delivery:intro"
@@ -25,6 +27,8 @@ func _initialize() -> void:
 	_test_restore_is_idempotent_and_detached()
 	_test_malformed_sections_are_rejected()
 	_test_round_trip_through_save_service()
+	_test_round_trip_keeps_yesterday()
+	_test_v1_0_0_section_loads_as_today()
 
 	if _failures == 0:
 		print("PASS test_economy_save")
@@ -95,6 +99,11 @@ func _test_malformed_sections_are_rejected() -> void:
 		"String id": _with(valid, "applied_ids", ["rent:day3"]),
 		"empty id": _with(valid, "applied_ids", [&""]),
 		"duplicate id": _with(valid, "applied_ids", [ID_RENT, ID_RENT]),
+		"previous_ids not an array": _with(valid, "previous_ids", {ID_RENT: true}),
+		"String previous id": _with(valid, "previous_ids", ["rent:day2"]),
+		"id applied today and yesterday": _with(valid, "previous_ids", [ID_RENT]),
+		"float day": _with(valid, "day", 3.0),
+		"negative day": _with(valid, "day", -2),
 	}
 	for label: String in cases:
 		var economy: EconomyState = _watched_account()
@@ -124,6 +133,50 @@ func _test_round_trip_through_save_service() -> void:
 	reader.free()
 	for suffix: String in ["", SaveService.TEMP_SUFFIX, SaveService.BACKUP_SUFFIX]:
 		DirAccess.remove_absolute(save_path + suffix)
+
+
+## A07-008: the save keeps yesterday's ids apart, so a load rejects their
+## replay and still prunes them on the next day change.
+func _test_round_trip_keeps_yesterday() -> void:
+	var original: EconomyState = EconomyStateScript.new(1000)
+	original.begin_day(4)
+	original.charge_obligation(40, &"company_payroll_4")
+	original.begin_day(5)
+	original.charge_obligation(40, &"company_payroll_5")
+	var saved: Dictionary = original.to_save()
+
+	var restored: EconomyState = EconomyStateScript.new()
+	_check(restored.from_save(saved), "a section with yesterday's ids loads")
+	_check(var_to_bytes(restored.to_save()) == var_to_bytes(saved), "yesterday's ids round-trip byte for byte")
+	_check(not restored.charge_obligation(40, &"company_payroll_4"), "yesterday's payroll is not charged after a load")
+	_check(not restored.charge_obligation(40, &"company_payroll_5"), "today's payroll is not charged after a load")
+	restored.begin_day(5)
+	_check(not restored.charge_obligation(40, &"company_payroll_4"), "replaying the saved day keeps yesterday")
+	restored.begin_day(6)
+	_check(not restored.charge_obligation(40, &"company_payroll_5"), "the saved day is yesterday on the next day")
+	var kept: Dictionary = restored.to_save()
+	_check(not kept["applied_ids"].has(&"company_payroll_4") and not kept["previous_ids"].has(&"company_payroll_4"),
+		"day 4 ids are pruned on day 6")
+
+
+## A v1.0.0 section is a flat id list without a day: every id counts as applied
+## today, so its replay stays rejected for that day and the next one.
+func _test_v1_0_0_section_loads_as_today() -> void:
+	var sections: Dictionary = SaveService._parse(FileAccess.get_file_as_string(GAME_FIXTURE_PATH)).sections
+	var legacy: Dictionary = sections[SECTION_ID]
+	var legacy_ids: Array = legacy["applied_ids"]
+	_check(not legacy_ids.is_empty(), "the v1.0.0 economy section has applied ids")
+	var economy: EconomyState = _watched_account()
+	_check(economy.from_save(legacy), "the v1.0.0 economy section loads")
+	_check(economy.get_balance() == legacy["balance"], "the v1.0.0 balance is restored")
+	_check(_emissions == 0, "loading the v1.0.0 section emits nothing")
+	economy.begin_day(4)
+	for id: StringName in legacy_ids:
+		_check(not economy.credit(1, id), "v1.0.0 id '%s' is not applied again the next day" % id)
+	economy.begin_day(5)
+	var kept: Dictionary = economy.to_save()
+	for id: StringName in legacy_ids:
+		_check(not kept["applied_ids"].has(id) and not kept["previous_ids"].has(id), "v1.0.0 id '%s' is pruned two days later" % id)
 
 
 static func _with(source: Dictionary, key: String, value: Variant) -> Dictionary:

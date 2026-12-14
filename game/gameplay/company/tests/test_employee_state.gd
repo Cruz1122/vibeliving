@@ -234,11 +234,12 @@ func _test_mostly_distracted_day_lowers_quality() -> void:
 	var company: CompanyState = _staffed_company(100000, &"startup", null, true)
 	company.assign(&"employee_1", _active_project())
 	company.set_player_room(HALL)
+	var starting_quality: float = _contracts.get_quality(PROJECT)
 	_hours(company, range(10, 19))
 	_check(_employee_status(company) == CompanyState.STATUS_DISTRACTED, "the whole day is distracted")
 	company.advance_hour(19)
 	company.advance_day(2)
-	_check(is_equal_approx(_contracts.get_quality(PROJECT), 78.0),
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), starting_quality - 2.0),
 		"a mostly distracted day lowers project quality by 2")
 
 
@@ -252,11 +253,12 @@ func _test_calm_senior_day_raises_quality() -> void:
 	_check(company.hire(senior) == &"employee_1", "the senior is hired")
 	company.assign(&"employee_1", _active_project())
 	company.set_player_room(OFFICE)
+	var starting_quality: float = _contracts.get_quality(PROJECT)
 	_hours(company, range(10, 19))
 	company.advance_day(3)
 	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.09),
 		"the senior ends the day below the stress threshold")
-	_check(is_equal_approx(_contracts.get_quality(PROJECT), 81.0),
+	_check(is_equal_approx(_contracts.get_quality(PROJECT), starting_quality + 1.0),
 		"a calm senior raises project quality by 1")
 
 

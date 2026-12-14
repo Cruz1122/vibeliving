@@ -38,6 +38,9 @@ func _initialize() -> void:
 	_test_invalid_transitions_are_rejected()
 	_test_cancel_and_lost_states()
 	_test_declining_an_offer_is_free()
+	_test_new_contract_starts_with_a_margin_over_the_expected_quality()
+	_test_payout_is_linear_inside_the_tolerance_band()
+	_test_tool_one_at_ninety_percent_accuracy_pays_the_full_price()
 	_test_contract_view_exposes_the_collaborator_api()
 	_test_instances_are_independent()
 
@@ -320,6 +323,62 @@ func _test_declining_an_offer_is_free() -> void:
 	_check(not contracts.decline_offer(INTRO_ID), "an accepted contract is not declined")
 	_check(contracts.cancel(INTRO_ID), "an accepted contract is cancelled")
 	_check(is_equal_approx(contracts.get_client_esteem(INTRO_ID), intro_esteem - 12.0), "cancelling an accepted contract keeps the -12 penalty")
+
+
+## A contract is created with the default config (BAL-D8): quality starts at 85
+## while the client still expects 80, so a few misses do not cost money.
+func _test_new_contract_starts_with_a_margin_over_the_expected_quality() -> void:
+	var contracts: ContractsState = ContractsStateScript.new({"sawing_unlock_day": 3})
+	var definition: Dictionary = _regular_definition()
+	definition.erase("quality_expected")
+	contracts.add_offer(definition)
+
+	_check(contracts.get_quality(REGULAR_ID) == 85.0, "quality starts at 85")
+	_check(contracts.get_quality_expected(REGULAR_ID) == 80.0, "an offer without a figure expects 80")
+
+
+## On-time payout: 100 % at or above the expected quality, a linear share from
+## 100 % down to 70 % across the 25-point tolerance, and 50 % beyond it.
+func _test_payout_is_linear_inside_the_tolerance_band() -> void:
+	var cases: Array[Array] = [
+		[0.0, 1000], [-5.0, 1000], [12.5, 850], [25.0, 700], [30.0, 500],
+	]
+	for case: Array in cases:
+		var gap: float = case[0]
+		var contracts: ContractsState = ContractsStateScript.new({"sawing_unlock_day": 3})
+		var economy: EconomyState = EconomyStateScript.new()
+		var definition: Dictionary = _regular_definition()
+		definition["agreed_price"] = 1000
+		contracts.add_offer(definition)
+		contracts.accept(REGULAR_ID, 1)
+		contracts.add_work(REGULAR_ID, 10.0)
+		contracts.apply_quality_delta(REGULAR_ID, 80.0 - gap - contracts.get_quality(REGULAR_ID))
+		var before: int = economy.get_balance()
+		_check(contracts.deliver(REGULAR_ID, economy), "gap %s delivers" % gap)
+		_check(economy.get_balance() - before == case[1], "gap %s pays %d (got %d)" % [gap, case[1], economy.get_balance() - before])
+
+
+## A tool I contract takes 90 hits; at 90 % accuracy that is 9 misses of -0.5
+## (OQ-52), so the contract still ends at or above the expected quality.
+func _test_tool_one_at_ninety_percent_accuracy_pays_the_full_price() -> void:
+	var contracts: ContractsState = ContractsStateScript.new({"sawing_unlock_day": 3})
+	var economy: EconomyState = EconomyStateScript.new()
+	var definition: Dictionary = _regular_definition()
+	definition["agreed_price"] = 1000
+	definition["work_required"] = 90.0
+	contracts.add_offer(definition)
+	contracts.accept(REGULAR_ID, 1)
+	for _hit: int in 81:
+		contracts.add_work(REGULAR_ID, 1.0)
+	for _miss: int in 9:
+		contracts.apply_quality_delta(REGULAR_ID, -0.5)
+	contracts.add_work(REGULAR_ID, 9.0)
+	var gap: float = contracts.get_quality_expected(REGULAR_ID) - contracts.get_quality(REGULAR_ID)
+
+	_check(gap <= 0.0, "a 90-hit contract at 90 %% accuracy ends with gap <= 0 (gap %s)" % gap)
+	var before: int = economy.get_balance()
+	_check(contracts.deliver(REGULAR_ID, economy), "the contract delivers")
+	_check(economy.get_balance() - before == 1000, "it pays the full price")
 
 
 func _test_contract_view_exposes_the_collaborator_api() -> void:

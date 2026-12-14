@@ -14,6 +14,8 @@ const SaveServiceScript: GDScript = preload("res://game/core/save/save_service.g
 ## the same bytes on every platform, so loading it proves this build still reads
 ## version 1. If it stops matching, bump SAVE_VERSION instead of replacing it.
 const FIXTURE_PATH: String = "res://game/core/save/tests/fixtures/save_v1.save"
+## The day 3 autosave of VibeLiving 1.0.0, written by the full game.
+const GAME_FIXTURE_PATH: String = "res://game/core/save/tests/fixtures/game_v1_0_0.save"
 
 const EXIT_SUCCESS_CODE: int = 0
 const EXIT_FAILURE_CODE: int = 1
@@ -173,13 +175,17 @@ func _initialize() -> void:
 	_test_damaged_binary_files()
 	_test_new_game_replaces_a_damaged_file()
 	_test_unknown_version()
-	_test_other_module_set()
+	_test_section_set_differences()
+	_test_older_save_with_fewer_sections_rotates()
+	_test_v1_0_0_game_save_with_an_added_provider()
 	_test_failed_save_keeps_the_previous_save()
 	_test_unwritable_save_keeps_the_previous_save()
 	_test_interrupted_save_keeps_the_previous_save()
 	_test_unusable_primary_keeps_the_backup()
+	_test_rejected_primary_keeps_the_backup()
 	_test_finished_checkpoints_stay_closed()
 	_test_backup_is_always_the_previous_save()
+	_test_corrupt_archives_are_capped()
 	_test_save_directly_in_the_user_directory()
 	_test_finished_run_cannot_continue()
 	_test_windows_line_endings()
@@ -247,8 +253,13 @@ func _register_stubs(service: SaveService, state: Dictionary) -> Dictionary[Stri
 
 ## Saves sample_state() to [param save_name] and returns the text of the file.
 func _write_sample_save(save_name: String) -> String:
+	return _write_state_save(save_name, sample_state())
+
+
+## Saves [param state] to [param save_name] and returns the text of the file.
+func _write_state_save(save_name: String, state: Dictionary) -> String:
 	var service: SaveService = _new_service(save_name)
-	_register_stubs(service, sample_state())
+	_register_stubs(service, state)
 	_check(service.save_now() == OK, "%s: the sample save is written" % save_name)
 	var text: String = FileAccess.get_file_as_string(service.save_path)
 	service.free()
@@ -571,26 +582,131 @@ func _test_unknown_version() -> void:
 		service.free()
 
 
-func _test_other_module_set() -> void:
+## BUG-D2: a save whose sections differ from the providers still loads. A
+## provider without a section keeps its state, and a section without a provider
+## is ignored. Only a save that shares no section with this build is foreign.
+func _test_section_set_differences() -> void:
 	_write_sample_save("module_set")
 	var fewer: Dictionary = sample_state()
 	fewer.erase(&"employees")
 	var more: Dictionary = sample_state()
-	more[&"tutorial"] = {}
+	more[&"tutorial"] = {"default": true}
 	var renamed: Dictionary = sample_state()
 	renamed.erase(&"employees")
-	renamed[&"staff"] = {}
-	for registered: Dictionary in [fewer, more, renamed, {}]:
+	renamed[&"staff"] = {"default": true}
+	var expected: Dictionary = sample_state()
+	for registered: Dictionary in [fewer, more, renamed]:
+		var service: SaveService = _new_service("module_set")
+		var blank: Dictionary = {}
+		for section_id: StringName in registered:
+			blank[section_id] = {} if expected.has(section_id) else registered[section_id]
+		var stubs: Dictionary[StringName, StateStub] = _register_stubs(service, blank)
+		var label: String = str(registered.keys())
+		_check(service.get_status() == SaveService.Status.READY, "sections %s against the saved ones give READY" % label)
+		_check(service.load_game() == OK, "sections %s load" % label)
+		for section_id: StringName in stubs:
+			if expected.has(section_id):
+				_check(stubs[section_id].state == expected[section_id], "%s: saved section '%s' is restored" % [label, section_id])
+				_check(stubs[section_id].from_save_calls == 1, "%s: saved section '%s' is restored once" % [label, section_id])
+			else:
+				_check(stubs[section_id].from_save_calls == 0, "%s: unsaved section '%s' is not restored" % [label, section_id])
+				_check(stubs[section_id].state == {"default": true}, "%s: unsaved section '%s' keeps its defaults" % [label, section_id])
+		service.free()
+	for registered: Dictionary in [{&"staff": {}}, {}]:
 		var service: SaveService = _new_service("module_set")
 		var stubs: Dictionary[StringName, StateStub] = _register_stubs(service, registered)
 		_check(
 			service.get_status() == SaveService.Status.INCOMPATIBLE,
-			"sections %s against the saved ones give INCOMPATIBLE" % [registered.keys()]
+			"sections %s share nothing with the save and give INCOMPATIBLE" % [registered.keys()]
 		)
-		_check(service.load_game() == ERR_FILE_UNRECOGNIZED, "a different module set refuses to load")
+		_check(service.load_game() == ERR_FILE_UNRECOGNIZED, "a foreign module set refuses to load")
 		for section_id: StringName in stubs:
-			_check(stubs[section_id].from_save_calls == 0, "a different module set restores nothing")
+			_check(stubs[section_id].from_save_calls == 0, "a foreign module set restores nothing")
 		service.free()
+
+
+## R-P05-2: when a version adds a provider, the older primary and its backup
+## stay loadable, and the first new save rotates the newest day into the backup
+## instead of archiving it as damaged.
+func _test_older_save_with_fewer_sections_rotates() -> void:
+	var old_build: SaveService = _new_service("added_provider")
+	var old_clock: StateStub = StateStub.new({"day": 9})
+	old_build.register_provider(&"clock", old_clock)
+	old_build.register_provider(&"company", StateStub.new({"balance": 900}))
+	_check(old_build.save_now() == OK, "the old build saves day 9")
+	old_clock.state = {"day": 10}
+	_check(old_build.save_now() == OK, "the old build saves day 10")
+	var day_10_text: String = FileAccess.get_file_as_string(old_build.save_path)
+	old_build.free()
+
+	var service: SaveService = _new_service("added_provider")
+	var clock: StateStub = StateStub.new()
+	var company: StateStub = StateStub.new()
+	var added: StateStub = StateStub.new({"default": true})
+	service.register_provider(&"clock", clock)
+	service.register_provider(&"company", company)
+	service.register_provider(&"added", added)
+	_check(service.get_status() == SaveService.Status.READY, "an older save with fewer sections is READY")
+	_check(service.get_checkpoint_source() == &"primary", "the older primary is the checkpoint")
+	_check(service.load_game() == OK and clock.state == {"day": 10}, "the newest day loads")
+	_check(added.from_save_calls == 0 and added.state == {"default": true}, "the added provider keeps its defaults")
+	clock.state = {"day": 11}
+	_check(service.save_now() == OK, "the new build saves day 11")
+	var backup: String = service.save_path + SaveService.BACKUP_SUFFIX
+	_check(FileAccess.get_file_as_string(backup) == day_10_text, "day 10 rotates into the backup")
+	_check(not FileAccess.file_exists(service.save_path + SaveService.CORRUPT_SUFFIX), "no playable save is archived as damaged")
+	service.free()
+
+	# A finished run with fewer sections stays closed in the new build.
+	var finished_build: SaveService = _new_service("added_provider_finished")
+	finished_build.register_provider(&"clock", StateStub.new({"day": 20}))
+	finished_build.finished_source = func() -> bool: return true
+	_check(finished_build.save_now() == OK, "the old build saves a finished run")
+	finished_build.free()
+	var reader: SaveService = _new_service("added_provider_finished")
+	var finished_clock: StateStub = StateStub.new()
+	reader.register_provider(&"clock", finished_clock)
+	reader.register_provider(&"added", StateStub.new())
+	_check(reader.get_status() == SaveService.Status.FINISHED, "a finished save with fewer sections stays FINISHED")
+	_check(reader.load_game() == ERR_UNAVAILABLE and finished_clock.from_save_calls == 0, "it cannot be loaded")
+	reader.free()
+
+
+## R-P05-2 with the real VibeLiving 1.0.0 file: a build with one more provider
+## loads it, saves over it, and reloads the newest day.
+func _test_v1_0_0_game_save_with_an_added_provider() -> void:
+	var fixture_text: String = FileAccess.get_file_as_string(GAME_FIXTURE_PATH)
+	var saved_sections: Dictionary = SaveService._parse(fixture_text).sections
+	_check(saved_sections.has(&"clock"), "the v1.0.0 fixture has a clock section")
+	var service: SaveService = _new_service("game_v1_0_0")
+	_check(DirAccess.copy_absolute(GAME_FIXTURE_PATH, service.save_path) == OK, "the v1.0.0 fixture is copied")
+	var blank: Dictionary = {}
+	for section_id: StringName in saved_sections:
+		blank[section_id] = {}
+	var stubs: Dictionary[StringName, StateStub] = _register_stubs(service, blank)
+	var added: StateStub = StateStub.new({"default": true})
+	service.register_provider(&"added_in_v1_1", added)
+	_check(service.get_status() == SaveService.Status.READY, "the v1.0.0 save is READY with an added provider")
+	_check(service.load_game() == OK, "the v1.0.0 save loads with an added provider")
+	_check(stubs[&"clock"].state == saved_sections[&"clock"], "the v1.0.0 clock is restored")
+	_check(added.from_save_calls == 0, "the added provider is not restored from the v1.0.0 save")
+	var newer_clock: Dictionary = saved_sections[&"clock"].duplicate(true)
+	newer_clock["day"] = int(newer_clock["day"]) + 1
+	stubs[&"clock"].state = newer_clock
+	_check(service.save_now() == OK, "the new build saves over the v1.0.0 save")
+	var backup: String = service.save_path + SaveService.BACKUP_SUFFIX
+	_check(FileAccess.get_file_as_string(backup) == fixture_text, "the v1.0.0 save becomes the backup")
+	_check(not FileAccess.file_exists(service.save_path + SaveService.CORRUPT_SUFFIX), "the v1.0.0 save is not archived")
+	service.free()
+
+	var reader: SaveService = _new_service("game_v1_0_0")
+	var restored: Dictionary[StringName, StateStub] = _register_stubs(reader, blank)
+	var reloaded_added: StateStub = StateStub.new()
+	reader.register_provider(&"added_in_v1_1", reloaded_added)
+	_check(reader.load_game() == OK, "the new save reloads")
+	_check(restored[&"clock"].state == newer_clock, "the newest day survives the reload")
+	_check(reloaded_added.state == {"default": true}, "the added provider round-trips its own section")
+	reader.free()
 
 
 func _test_failed_save_keeps_the_previous_save() -> void:
@@ -698,7 +814,7 @@ func _test_interrupted_save_keeps_the_previous_save() -> void:
 
 
 func _test_unusable_primary_keeps_the_backup() -> void:
-	var foreign: String = _write_sample_save("foreign_sections")
+	var foreign: String = _write_state_save("foreign_sections", {&"staff": {"id": 1}})
 	var failures: Dictionary = {
 		"corrupt": "damaged",
 		"version": foreign.replace("\"version\":1", "\"version\":2"),
@@ -729,6 +845,33 @@ func _test_unusable_primary_keeps_the_backup() -> void:
 			"%s: rotation preserves the unusable primary for diagnosis" % label
 		)
 		service.free()
+
+
+## R-P05-1: a primary that passes every file check but that a provider
+## rejects must not rotate over the backup, the only checkpoint that loaded.
+func _test_rejected_primary_keeps_the_backup() -> void:
+	var service: SaveService = _new_service("rejected_primary")
+	var clock: StateStub = StateStub.new({"day": 3})
+	service.register_provider(&"clock", clock)
+	_check(service.save_now() == OK, "day 3 is saved")
+	var day_3_text: String = FileAccess.get_file_as_string(service.save_path)
+	clock.state = {"day": 4}
+	_check(service.save_now() == OK, "day 4 is saved")
+	var day_4_text: String = FileAccess.get_file_as_string(service.save_path)
+	clock.rejected_data = {"day": 4}
+	_check(service.load_game() == ERR_INVALID_DATA, "the provider rejects day 4")
+	clock.rejected_data = null
+	clock.state = {"day": 1}
+	_check(service.save_now() == OK, "a new game saves after the rejected load")
+	var backup: String = service.save_path + SaveService.BACKUP_SUFFIX
+	_check(FileAccess.get_file_as_string(backup) == day_3_text, "the backup still holds day 3")
+	var archive: String = service.save_path + SaveService.CORRUPT_SUFFIX
+	_check(FileAccess.get_file_as_string(archive) == day_4_text, "the rejected day 4 is archived for diagnosis")
+	clock.state = {"day": 2}
+	_check(service.save_now() == OK, "the next save rotates normally")
+	_check(FileAccess.get_file_as_string(backup).contains("\n") and service.load_game() == OK, "the new run loads")
+	_check(clock.state == {"day": 2}, "the new run is the primary")
+	service.free()
 
 
 func _test_finished_checkpoints_stay_closed() -> void:
@@ -782,6 +925,24 @@ func _test_backup_is_always_the_previous_save() -> void:
 	_check(service.save_now() == OK, "a second damaged primary can be replaced")
 	_check(FileAccess.get_file_as_string(service.save_path + ".corrupt") == "damaged", "the first archive survives")
 	_check(FileAccess.get_file_as_string(service.save_path + ".corrupt.1") == "damaged again", "the second archive survives")
+	service.free()
+
+
+## R-P05-3: damaged primaries are kept for diagnosis, but only the last three.
+func _test_corrupt_archives_are_capped() -> void:
+	var service: SaveService = _new_service("archive_cap")
+	var clock: StateStub = StateStub.new({"day": 1})
+	service.register_provider(&"clock", clock)
+	var archive: String = service.save_path + SaveService.CORRUPT_SUFFIX
+	for attempt: int in range(1, 6):
+		_check(service.save_now() == OK, "save %d is written" % attempt)
+		_write_text(service.save_path, "damaged %d" % attempt)
+	_check(service.save_now() == OK, "the last damaged primary is replaced")
+	var kept: Array[String] = []
+	for path: String in [archive, archive + ".1", archive + ".2"]:
+		kept.append(FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else "")
+	_check(kept == ["damaged 3", "damaged 4", "damaged 5"], "the last three archives remain, oldest first: %s" % [kept])
+	_check(not FileAccess.file_exists(archive + ".3"), "no fourth archive is kept")
 	service.free()
 
 

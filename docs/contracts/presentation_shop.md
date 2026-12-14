@@ -60,7 +60,7 @@ Methods of both scenes may be called before the node is in the tree; the state i
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `display_name` | `String` | No | Without it the id is shown. |
-| `price` | `int` ≥ 0 | Yes | Lucas, shown as a "$" badge and the number with a dot for thousands ("9.000"). Otherwise the label is hidden, with a warning. |
+| `price` | `int` ≥ 0 | Yes | Lucas, already resolved for the current stage (consumables list a price per stage in the data, BAL-D4), shown as a "$" badge and the number with a dot for thousands ("9.000"). Otherwise the label is hidden, with a warning. |
 | `locked` | `bool` | Yes | Computed by R1/R2 from `min_stage` and the current stage. **Missing = locked**, with a warning. No line is written (team review of 2/12); the button is dimmed and does not fill. |
 | `min_stage`, `lock_reason` | | No | Accepted but not shown: the label writes no lock text. |
 | `affordable` | `bool` | No | Computed by R2 (ECO-006). `false` shows the line "Saldo insuficiente" on the label and the button does not fill. **Missing = no line**: the purchase goes on and R2 may still reject it. `locked` wins over it. |

@@ -1,7 +1,7 @@
 extends Control
 ## Stopify: the music player (GCD: five songs). Shows the track list it receives and
-## the playback state; every button only asks (play / pause). There is NO audio in
-## the phone: R1 plays the song when R5 clears the AI-music licence (#16 / #25).
+## the playback state; every button only asks (play / pause). The phone itself plays
+## no audio: R1 (AudioDirector) plays the song on stopify_play_requested (#16).
 ## The phone forwards the signals as stopify_play_requested / stopify_pause_requested
 ## and feeds it with set_tracks / set_playback (contract #12).
 
@@ -164,7 +164,6 @@ func _build() -> void:
 	_now_state.theme_type_variation = &"MutedLabel"
 	_now_state.add_theme_font_size_override(&"font_size", UiTokens.CAPTION)
 	_now_state.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_now_state.tooltip_text = "Sin audio hasta que R5 apruebe la licencia de la música (#25)."
 	_now_state.mouse_filter = Control.MOUSE_FILTER_PASS
 	texts.add_child(_now_state)
 	_main = Button.new()
@@ -200,7 +199,7 @@ func _rebuild() -> void:
 	if _pending:
 		_now_state.text = "Un momento…"
 	elif _playing:
-		_now_state.text = "Sonando · sin audio"
+		_now_state.text = "Sonando"
 	elif has_track:
 		_now_state.text = "En pausa"
 	else:

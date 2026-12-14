@@ -33,6 +33,16 @@ const KEY_SCENES: String = "completed_scenes"
 const KEY_LOOK: String = "protagonist_look"
 ## MissionState.to_save(), optional. Empty on saves from before the mission chain.
 const KEY_MISSION_STATE: String = "mission_state"
+## The LinkedOut name and headline the player typed (A16-018). Optional: saves
+## from before 1.1 show an empty profile text.
+const KEY_PROFILE_NAME: String = "profile_name"
+const KEY_PROFILE_HEADLINE: String = "profile_headline"
+## The D2 shelf units sold out until the next restock (A20-014):
+## `{"sold_units": Array[int], "next_restock": int}` from the world, or empty.
+## Optional: saves from before 1.1 start with full shelves.
+const KEY_D2_STOCK: String = "d2_stock"
+const D2_SOLD_UNITS: String = "sold_units"
+const D2_NEXT_RESTOCK: String = "next_restock"
 
 var profile_submitted := false
 ## Legacy save key from the retired tutorial; kept empty for old readers.
@@ -40,6 +50,9 @@ var completed_help: Array[StringName] = []
 var completed_scenes: Array[StringName] = []
 var protagonist_look: Dictionary = {}
 var mission_state: Dictionary = {}
+var profile_name := ""
+var profile_headline := ""
+var d2_stock: Dictionary = {}
 
 
 func get_mission_state() -> Dictionary:
@@ -78,6 +91,9 @@ func to_save() -> Dictionary:
 		KEY_SCENES: completed_scenes.duplicate(),
 		KEY_LOOK: protagonist_look.duplicate(),
 		KEY_MISSION_STATE: mission_state.duplicate(true),
+		KEY_PROFILE_NAME: profile_name,
+		KEY_PROFILE_HEADLINE: profile_headline,
+		KEY_D2_STOCK: d2_stock.duplicate(true),
 	}
 
 
@@ -85,19 +101,61 @@ func from_save(data: Dictionary) -> bool:
 	var profile: Variant = data.get(KEY_PROFILE)
 	if not (profile is bool):
 		return false
-	var help_ids: Variant = _unique_ids(data.get(KEY_HELP), ANY_ID)
+	# Legacy key: optional, and older or hand-edited saves may hold String ids.
+	var help_ids: Variant = _unique_ids(_strings_as_names(data.get(KEY_HELP, ANY_ID)), ANY_ID)
 	# Absent in sections saved before #154.
 	var scenes: Variant = _unique_ids(data.get(KEY_SCENES, ANY_ID), RECORDED_SCENES)
 	var look: Variant = data.get(KEY_LOOK, {})
 	var missions: Variant = data.get(KEY_MISSION_STATE, {})
 	if help_ids == null or scenes == null or not (look is Dictionary) or not (missions is Dictionary):
 		return false
+	var saved_name: Variant = data.get(KEY_PROFILE_NAME, "")
+	var saved_headline: Variant = data.get(KEY_PROFILE_HEADLINE, "")
+	var shelves: Variant = data.get(KEY_D2_STOCK, {})
+	if not (saved_name is String and saved_headline is String and _is_d2_stock(shelves)):
+		return false
 	profile_submitted = profile
 	completed_help = help_ids
 	completed_scenes = scenes
 	protagonist_look = (look as Dictionary).duplicate()
 	mission_state = (missions as Dictionary).duplicate(true)
+	profile_name = saved_name
+	profile_headline = saved_headline
+	d2_stock = (shelves as Dictionary).duplicate(true)
 	return true
+
+
+## Empty, or exactly the sold units (distinct non-negative ints) and a
+## non-negative restock day.
+static func _is_d2_stock(value: Variant) -> bool:
+	if not (value is Dictionary):
+		return false
+	var state: Dictionary = value
+	if state.is_empty():
+		return true
+	if state.size() != 2 or not state.has_all([D2_SOLD_UNITS, D2_NEXT_RESTOCK]):
+		return false
+	var next_restock: Variant = state[D2_NEXT_RESTOCK]
+	var sold: Variant = state[D2_SOLD_UNITS]
+	if not (next_restock is int and next_restock >= 0 and sold is Array):
+		return false
+	var seen: Dictionary = {}
+	for unit: Variant in sold:
+		if not (unit is int) or unit < 0 or seen.has(unit):
+			return false
+		seen[unit] = true
+	return true
+
+
+## [param value] with every String element turned into a StringName. Other
+## values pass through for [method _unique_ids] to judge.
+static func _strings_as_names(value: Variant) -> Variant:
+	if not (value is Array):
+		return value
+	var converted: Array = []
+	for id: Variant in value:
+		converted.append(StringName(id) if id is String else id)
+	return converted
 
 
 ## The ids in [param value] as a typed array, or null when it is not an array of

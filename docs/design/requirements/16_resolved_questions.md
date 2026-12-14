@@ -125,7 +125,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 33
 - Question: What are the prices of consumables, furniture, computers, phones, vapers, the shower, and the WasteStation?
-- Resolution: Papas 15 and Speedmin 40. Desk 120, chair 40, meeting table 300, decoration items from 30 to 200. Computers: portátil básico 300, computador de escritorio 900, workstation 3,000, torre de alto rendimiento 9,000. Phone level 2 800 and level 3 4,000. Vaper levels 100, 400, and 1,500. Shower 500. WasteStation 1,200. All prices are in lucas.
+- Resolution: Papas 35/120/375 and Speedmin 70/240/750 by stage (Freelancer/Startup/Enterprise). Desk 120, chair 40, meeting table 300, decoration items from 30 to 200. Computers: portátil básico 300, computador de escritorio 900, workstation 3,000, torre de alto rendimiento 9,000. Phone level 2 800 and level 3 4,000. Vaper levels 100, 400, and 1,500. Shower 500. WasteStation 1,200. All prices are in lucas.
 - Reason: The prices sit between one hour and a few days of the income of the stage that unlocks each item, so each purchase delays the next stage fee by a visible amount.
 - Affects: ECO-022, WLD-018, WLD-019
 
@@ -177,8 +177,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: §2.3, Tabla 13
 - Question: What is the payment formula for low quality, and what are the amounts of the late penalty and of the esteem changes?
-- Resolution: A delivery with quality at or above the expected quality pays 100 % and gives esteem +8. Quality up to 25 points below the expected value pays 100 % and gives esteem -3. Quality more than 25 points below pays 50 % and gives esteem -10. A late delivery with the penalty pays 60 % of that amount and gives esteem -8 in place of any gain. A perfect recovery counts as an on-time delivery. A partial recovery pays as on time and gives esteem -8. A failed recovery pays nothing and gives esteem -15. A cancellation gives esteem -12. A new client starts at esteem 50. A client offers contracts at esteem 20 or more, and esteem below 20 rises 2 points per day until it reaches 20.
-- Reason: The GDD pays partially only for very low quality, so the middle band costs esteem and not money. The slow recovery below 20 keeps a client from being lost for good, as the GDD requires.
+- Resolution: A delivery with quality at or above the expected quality pays 100 % and gives esteem +8. Quality up to 25 points below the expected value gives esteem -3 and pays a share that falls linearly from 100 % at the expected value to 70 % at 25 points below. Quality more than 25 points below pays 50 % and gives esteem -10. A late delivery with the penalty pays 60 % of that amount and gives esteem -8 in place of any gain. A perfect recovery counts as an on-time delivery. A partial recovery pays as on time and gives esteem -8. A failed recovery pays nothing and gives esteem -15. A cancellation gives esteem -12. A new client starts at esteem 50. A client offers contracts at esteem 20 or more, and esteem below 20 rises 2 points per day until it reaches 20.
+- Reason: The GDD pays partially only for very low quality, so the middle band costs esteem and a graded share of the price. The slow recovery below 20 keeps a client from being lost for good, as the GDD requires.
 - Affects: CON-019, CON-020, CON-021, CON-022, CON-023
 
 ### OQ-11 Esteem target, reputation, and fame
@@ -247,8 +247,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 9, Tabla 14
 - Question: With which quality does a project start, and how much does a vibecoding miss lower it?
-- Resolution: A project starts at quality 80. Each vibecoding miss lowers it by 0.5. The interface shows the rounded value. Hits do not raise quality. Phrases of El Aserrador and the daily staff effect of OQ-38 are the other sources of change.
-- Reason: The GDD gives quality no starting value. At 0.5 per miss, a player with 70 % accuracy ends a 100-unit contract near quality 59, close to the expected quality of an early contract.
+- Resolution: A project starts at quality 85 and the client expects 80. Each vibecoding miss lowers it by 0.5. The interface shows the rounded value. Hits do not raise quality. Phrases of El Aserrador and the daily staff effect of OQ-38 are the other sources of change.
+- Reason: The GDD gives quality no starting value. At 0.5 per miss, a player with 70 % accuracy ends a 100-unit contract near quality 64, inside the graded band below the expected quality of an early contract. A 90-hit tool I contract at 90 % accuracy ends at 80.5, above it.
 - Affects: CON-014, VIB-007
 
 ## Minigames

@@ -96,8 +96,8 @@ func _vibecoding_config() -> Dictionary:
 
 
 func _test_prices_come_from_content() -> void:
-	_check(PAPAS.id == &"papas" and PAPAS.price == 15, "content defines papas at 15 lucas")
-	_check(SPEEDMIN.id == &"speedmin" and SPEEDMIN.price == 40, "content defines speedmin at 40 lucas")
+	_check(PAPAS.id == &"papas" and PAPAS.price == 35, "content defines papas at 35 lucas (Freelancer)")
+	_check(SPEEDMIN.id == &"speedmin" and SPEEDMIN.price == 70, "content defines speedmin at 70 lucas (Freelancer)")
 
 	var inventory: ConsumablesInventory = _new_inventory()
 	_check(inventory.get_price(&"papas") == PAPAS.price, "papas price is read from the injected content catalog")

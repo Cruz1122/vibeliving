@@ -44,7 +44,9 @@ CONTRACT = {  # work range, deadline range in days
 }
 INTRO_CONTRACT = {"work": 20, "price": 200, "deadline_days": 3}
 PRICES = {
-    "Papas": 15, "Speedmin": 40, "Human": 60,
+    "Papas (Freelancer)": 35, "Papas (Startup)": 120, "Papas (Enterprise)": 375,
+    "Speedmin (Freelancer)": 70, "Speedmin (Startup)": 240, "Speedmin (Enterprise)": 750,
+    "Human": 60,
     "Escritorio": 120, "Silla": 40, "Mesa de reuniones": 300,
     "Ducha": 500, "WasteStation": 1_200,
     "Celular nivel 2": 800, "Celular nivel 3": 4_000,

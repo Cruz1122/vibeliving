@@ -46,7 +46,7 @@ Guía para **cualquier agente de IA** (Codex, Copilot, Cursor, Gemini, Claude Co
 - **HUD** de cuatro barras siempre visible: Dopamina, Sueño, Estrés, Elucubración (con porcentaje). Estrés al 100 % tiñe la vista de rojo.
 - **Celular** (menú dentro del mundo): Crews (mensajes/contratos/notificaciones), LinkedOut (perfil inútil, buzón siempre vacío), ScrollTok (distracción), Stopify (5 canciones).
 - **Pantalla del computador**: app «Torre de control», avance, entrada de prompts, 4 niveles de herramienta (Optical Studio con Copassanger → OpenVibe → Vibex → Pointer con Clawd): cambia solo el entorno, no el contenido.
-- **Menús**: título («Haz click para comenzar»), pausa, opciones mínimas.
+- **Menús**: título («Haz clic para comenzar»), pausa, opciones mínimas.
 - **Minijuego de aserrar** (pixel art, franja inferior, barra de avance, contador de maderas): su resultado se entrega por contrato a gameplay.
 - Decisiones abiertas (no resolver solas): modo de prompt, controles/duración/empates/oponente del aserrado, remapeo de controles, licencia de música con IA.
 

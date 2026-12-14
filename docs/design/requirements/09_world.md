@@ -136,7 +136,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: §2.2, Tabla 8, Tabla 22, Tabla 26, Tabla 28, Tabla 29
 - Description: Each asset has an availability by stage. The stage purchase unlocks better product categories. The GDD does not list which products belong to each stage.
 - Acceptance: The data files give each product a minimum stage, and a product above the current stage cannot be bought.
-- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer.
+- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 35 lucas for papas to 9,000 for the best computer.
 - Resolution [OQ-43](16_resolved_questions.md#oq-43-ntronix-catalog-by-stage): Ntronix adds the workstation and the meeting table at Startup and the best computer at Enterprise.
 
 ## Assets and placement
@@ -147,7 +147,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: §2.1, Tabla 8
 - Description: The assets are laptops, computers, desks, furniture, the shower, the WasteStation, the phone, and the vaper. Each asset has an owner, a price, a level, a location, a benefit, and an availability by stage.
 - Acceptance: Each asset in data has the six properties.
-- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer.
+- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 35 lucas for papas to 9,000 for the best computer.
 
 ### WLD-020 Furniture placement
 

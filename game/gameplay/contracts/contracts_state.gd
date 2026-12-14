@@ -41,7 +41,9 @@ const STATUS_DELIVERED: StringName = &"delivered"
 const STATUS_CANCELLED: StringName = &"cancelled"
 const STATUS_LOST: StringName = &"lost"
 const INTRO_CONTRACT_ID: StringName = &"intro_dashboard_chispazo"
-const INTRO_MIN_PAYOUT: int = 120
+## Floor of the intro payout: the starting debt (-80) plus the Freelancer
+## Speedmin price (70), so the first project always funds the tutorial can.
+const INTRO_MIN_PAYOUT: int = 150
 ## Statuses a contract can only reach after it was accepted. A cancelled
 ## contract may or may not have been accepted.
 const ACCEPTED_STATUSES: Array[StringName] = [
@@ -81,10 +83,17 @@ const HOURS_PER_DAY: float = 24.0
 
 const DEFAULT_CONFIG: Dictionary = {
 	"sawing_unlock_day": 3,
-	"starting_quality": 80.0,
+	## Quality a new contract starts at: 5 points of margin over the expected
+	## quality, so a few misses do not cost money (BAL-D8, OQ-52).
+	"starting_quality": 85.0,
+	## Quality a client expects when its offer carries no figure.
+	"default_quality_expected": 80.0,
 	"default_client_esteem": 50.0,
 	"late_payout_ratio": 0.6,
 	"poor_quality_payout_ratio": 0.5,
+	## Share paid when quality sits exactly `quality_tolerance` below the
+	## expected value; the share falls linearly from 1.0 down to this.
+	"graded_payout_floor_ratio": 0.7,
 	"quality_tolerance": 25.0,
 	"esteem_reward": 8.0,
 	"esteem_minor_penalty": -3.0,
@@ -554,18 +563,22 @@ func _reject_save(reason: String) -> bool:
 	return false
 
 
-## Payout rule: late deliveries pay the late ratio; on-time deliveries pay the
-## agreed price unless quality fell more than the tolerance below the expected
-## value, which halves the price. These are the provisional #123 numbers.
+## Payout rule: late deliveries pay the late ratio. On time, quality at or above
+## the expected value pays the whole price; below it the share falls linearly to
+## the graded floor (70 %) at the tolerance, and beyond the tolerance the poor
+## ratio (50 %) applies (BAL-D8).
 func _payout_for(record: Dictionary) -> int:
 	var price: int = int(record["agreed_price"])
 	if StringName(record["status"]) == STATUS_LATE:
 		return roundi(float(price) * float(_config["late_payout_ratio"]))
-	var expected: float = float(record["quality_expected"])
-	var quality: float = float(record["quality"])
-	if quality >= expected - float(_config["quality_tolerance"]):
+	var gap: float = float(record["quality_expected"]) - float(record["quality"])
+	var tolerance: float = float(_config["quality_tolerance"])
+	if gap <= 0.0:
 		return price
-	return roundi(float(price) * float(_config["poor_quality_payout_ratio"]))
+	if gap > tolerance:
+		return roundi(float(price) * float(_config["poor_quality_payout_ratio"]))
+	var floor_ratio: float = float(_config["graded_payout_floor_ratio"])
+	return roundi(float(price) * (1.0 - (1.0 - floor_ratio) * gap / tolerance))
 
 
 ## Esteem change applied once, at delivery or cancellation.
@@ -629,7 +642,7 @@ func _build_record(definition: Dictionary) -> Dictionary:
 	if int(definition["deadline_days"]) < 1:
 		push_warning("%s: deadline_days must be at least 1" % WARNING_PREFIX)
 		return {}
-	var quality_expected: float = float(definition.get("quality_expected", _config["starting_quality"]))
+	var quality_expected: float = float(definition.get("quality_expected", _config["default_quality_expected"]))
 	if quality_expected < QUALITY_MIN or quality_expected > QUALITY_MAX:
 		push_warning("%s: quality_expected must be within [0, 100]" % WARNING_PREFIX)
 		return {}
@@ -660,6 +673,14 @@ func _validate_config() -> bool:
 	var starting_quality: float = float(_config["starting_quality"])
 	if starting_quality < QUALITY_MIN or starting_quality > QUALITY_MAX:
 		push_warning("%s: starting_quality must be within [0, 100]" % WARNING_PREFIX)
+		return false
+	var default_expected: float = float(_config["default_quality_expected"])
+	if default_expected < QUALITY_MIN or default_expected > QUALITY_MAX:
+		push_warning("%s: default_quality_expected must be within [0, 100]" % WARNING_PREFIX)
+		return false
+	var graded_floor: float = float(_config["graded_payout_floor_ratio"])
+	if graded_floor < float(_config["poor_quality_payout_ratio"]) or graded_floor > 1.0:
+		push_warning("%s: graded_payout_floor_ratio must sit between the poor ratio and 1" % WARNING_PREFIX)
 		return false
 	var default_esteem: float = float(_config["default_client_esteem"])
 	if default_esteem < QUALITY_MIN or default_esteem > QUALITY_MAX:

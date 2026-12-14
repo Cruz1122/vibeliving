@@ -173,4 +173,4 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Source: Tabla 33, §3.7
 - Description: The GDD gives no final values for payroll, consumables, furniture, equipment, phones, vapers, the shower, or the WasteStation. The values must let the player grow without removing the risk.
 - Acceptance: Each purchasable item and each employee profile has a price or salary in the data files, and the 5-day simulations of ECO-020 pass with those values.
-- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer.
+- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 35 lucas for papas to 9,000 for the best computer.

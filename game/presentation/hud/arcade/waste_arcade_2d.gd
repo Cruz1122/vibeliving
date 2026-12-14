@@ -61,7 +61,7 @@ func stop() -> void:
 
 func status() -> String:
 	if not result.is_empty():
-		return result + " · R para reintentar"
+		return result
 	return "%02d s · Vida %d · Pulsos acertados %d" % [ceili(35.0 - _elapsed), _health, _kills]
 
 

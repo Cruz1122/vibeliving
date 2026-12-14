@@ -38,7 +38,7 @@ func _run() -> void:
 	await _interact(app, &"computer")
 	_check(computer.is_session_running(), "the laptop works the active project")
 	for hit: int in range(3):
-		computer.attempt_requested.emit(_zone_middle(computer))
+		computer.attempt_requested.emit(_zone_middle(computer), VibecodingSession.NO_CROSSING)
 	computer.computer_close_requested.emit()
 	_check(flow.contracts.get_remaining_work(INTRO_ID) > 0.0, "the project still has work left")
 
@@ -58,7 +58,7 @@ func _run() -> void:
 	for hit: int in range(40):
 		if not computer.is_session_running():
 			break
-		computer.attempt_requested.emit(_zone_middle(computer))
+		computer.attempt_requested.emit(_zone_middle(computer), VibecodingSession.NO_CROSSING)
 	_check(is_equal_approx(computer.get_progress(), 1.0), "the late project is vibecoded to completion")
 	_check(not computer.is_session_running(), "the final hit stops the session")
 	_check(flow.contracts.get_status(INTRO_ID) == &"late", "the finished project stays late")

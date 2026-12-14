@@ -339,6 +339,10 @@ func start(camera: Camera3D) -> void:
 	_show_banner("%s · OLEADA 1" % THEME_NAMES[0], 1.8)
 
 
+func restart() -> void:
+	start(_camera)
+
+
 func stop() -> void:
 	_sound.stop()
 	if is_instance_valid(_camera):
