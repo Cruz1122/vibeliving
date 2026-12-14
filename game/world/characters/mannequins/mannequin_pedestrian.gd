@@ -179,7 +179,7 @@ func _walk_network(delta: float) -> void:
 	if _cursor <= 0 or _cursor >= _waypoints.size():
 		return
 	if _distance_to_segment() > OFF_PATH:
-		_rejoin(false)
+		_rejoin()
 		return
 	var destination := _waypoints[_cursor]
 	if _turn_left > 0.0:
@@ -250,11 +250,10 @@ func _take_another_street() -> void:
 	_pause_for_turn()
 
 
-## Walk to the nearest stretch. [param skip_current] avoids the node that just blocked them.
-func _rejoin(skip_current: bool) -> void:
+## Walk back to the nearest stretch of the network.
+func _rejoin() -> void:
 	var here := Vector2(global_position.x, global_position.z)
-	var avoid := _node if skip_current else -1
-	var goal: int = _network.call(&"nearest_except", here, avoid)
+	var goal: int = _network.call(&"nearest", here)
 	var points: PackedVector3Array = _network.get(&"points")
 	_waypoints = PackedVector3Array([global_position, points[goal]])
 	_cursor = 1

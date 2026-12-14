@@ -17,6 +17,21 @@ const BLOCKED: Array[Rect2] = [
 	Rect2(-33.0, -35.0, 18.0, 9.6),
 ]
 
+## One look for every walker: the test checks movement, and each Avatar.build costs ~0.15 s.
+const LOOK := {"sex": "male", "top": 1, "bottom": 1, "hair": 1}
+
+## Each scenario advances walkers a fixed number of physics ticks of the shipped step
+## (1/60 s). Game time normally runs at real time, so 2650 ticks took ~45 s of waiting
+## on process frames (~145 fps against 60 Hz physics). The test runs TIME_SCALE times
+## faster: Godot's physics delta is time_scale / ticks_per_second, so scaling both keeps
+## every tick at 1/60 s while ticks arrive TIME_SCALE times faster.
+const TIME_SCALE := 8
+const SHIPPED_STEP := 1.0 / 60.0
+const ROAM_TICKS := 700
+const POST_TICKS := 600
+const WALL_TICKS := 600
+const REJOIN_TICKS := 250
+
 var _failures: Array[String] = []
 
 
@@ -25,6 +40,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var shipped_ticks := Engine.physics_ticks_per_second
+	Engine.physics_ticks_per_second = shipped_ticks * TIME_SCALE
+	Engine.time_scale = TIME_SCALE
 	var network := Network.new()
 	_assert(network.points.size() > 16, "the outdoor network has sidewalk and crossing points")
 	_assert_clear(network)
@@ -35,6 +53,8 @@ func _run() -> void:
 	await _assert_passes_post(network)
 	await _assert_turns_back(network)
 	await _assert_rejoins(network)
+	Engine.physics_ticks_per_second = shipped_ticks
+	Engine.time_scale = 1.0
 	if _failures.is_empty():
 		print("OK: pedestrians follow outdoor paths and turn back at a wall.")
 		quit(0)
@@ -123,7 +143,7 @@ func _assert_roams(network: RefCounted) -> void:
 	root.add_child(walker)
 	var start := Vector2(26.0, -6.55)
 	walker.begin_network(
-		{"sex": "male", "top": 1, "bottom": 1, "hair": 1},
+		LOOK,
 		network,
 		&"pedestrian_2",
 		"Andrés Melo",
@@ -131,8 +151,10 @@ func _assert_roams(network: RefCounted) -> void:
 		start,
 	)
 	var origin := walker.global_position
-	for _frame in 1600:
-		await process_frame
+	await physics_frame
+	_assert(is_equal_approx(walker.get_physics_process_delta_time(), SHIPPED_STEP),
+		"a physics tick lasts the shipped 1/60 s (%.5f)" % walker.get_physics_process_delta_time())
+	await _ticks(ROAM_TICKS)
 	var travelled := walker.global_position - origin
 	travelled.y = 0.0
 	_assert(travelled.length() > 5.0, "the walker leaves the spot and follows the street (%.2f m)" % travelled.length())
@@ -145,7 +167,7 @@ func _assert_passes_post(network: RefCounted) -> void:
 	var walker: CharacterBody3D = Pedestrian.new()
 	root.add_child(walker)
 	walker.begin_network(
-		{"sex": "female", "top": 2, "bottom": 1, "hair": 2},
+		LOOK,
 		network,
 		&"pedestrian_1",
 		"Lucía Pardo",
@@ -164,8 +186,7 @@ func _assert_passes_post(network: RefCounted) -> void:
 	post.add_child(collision)
 	post.position = Vector3(22.0, 0.0, 6.55)
 	root.add_child(post)
-	for _frame in 1400:
-		await process_frame
+	await _ticks(POST_TICKS)
 	_assert(walker.global_position.x < 19.5, "the walker goes around the lamp and keeps going (x %.2f)" % walker.global_position.x)
 	walker.free()
 	post.free()
@@ -180,7 +201,7 @@ func _assert_passes_side_post(network: RefCounted) -> void:
 	var walker: CharacterBody3D = Pedestrian.new()
 	root.add_child(walker)
 	walker.begin_network(
-		{"sex": "male", "top": 4, "bottom": 3, "hair": 2},
+		LOOK,
 		network,
 		&"pedestrian_2",
 		"Andrés Melo",
@@ -200,8 +221,8 @@ func _assert_passes_side_post(network: RefCounted) -> void:
 	post.position = Vector3(22.0, 0.0, 6.15)
 	root.add_child(post)
 	var nearest := 99.0
-	for _frame in 1400:
-		await process_frame
+	for _tick in POST_TICKS:
+		await physics_frame
 		var gap := walker.global_position - post.position
 		gap.y = 0.0
 		nearest = minf(nearest, gap.length())
@@ -218,7 +239,7 @@ func _assert_turns_back(network: RefCounted) -> void:
 	root.add_child(walker)
 	var start := Vector2(26.0, -6.55)
 	walker.begin_network(
-		{"sex": "male", "top": 1, "bottom": 1, "hair": 1},
+		LOOK,
 		network,
 		&"pedestrian_2",
 		"Andrés Melo",
@@ -238,8 +259,8 @@ func _assert_turns_back(network: RefCounted) -> void:
 	root.add_child(wall)
 	var saw_wall := false
 	var came_back := false
-	for _frame in 1400:
-		await process_frame
+	for _tick in WALL_TICKS:
+		await physics_frame
 		if walker.global_position.x < 23.2:
 			saw_wall = true
 		if saw_wall and walker.global_position.x > 24.5:
@@ -256,7 +277,7 @@ func _assert_rejoins(network: RefCounted) -> void:
 	var walker: CharacterBody3D = Pedestrian.new()
 	root.add_child(walker)
 	walker.begin_network(
-		{"sex": "female", "top": 1, "bottom": 1, "hair": 1},
+		LOOK,
 		network,
 		&"pedestrian_1",
 		"Lucía Pardo",
@@ -266,11 +287,15 @@ func _assert_rejoins(network: RefCounted) -> void:
 	walker.global_position = Vector3(0.0, 0.2, 8.0)
 	var points: PackedVector3Array = network.points
 	var started := _nearest_gap(points, walker.global_position)
-	for _frame in 500:
-		await process_frame
+	await _ticks(REJOIN_TICKS)
 	var ended := _nearest_gap(points, walker.global_position)
 	_assert(ended < started - 0.8, "a walker off the path walks back to it (%.2f -> %.2f)" % [started, ended])
 	walker.free()
+
+
+func _ticks(count: int) -> void:
+	for _tick in count:
+		await physics_frame
 
 
 func _nearest_gap(points: PackedVector3Array, at: Vector3) -> float:

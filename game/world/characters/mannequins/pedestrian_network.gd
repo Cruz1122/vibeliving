@@ -40,23 +40,6 @@ func nearest(at: Vector2) -> int:
 	return best
 
 
-## Like [method nearest], skipping [param avoid] so a blocked node is not chosen again.
-func nearest_except(at: Vector2, avoid: int) -> int:
-	var best := -1
-	var best_distance := INF
-	for index in points.size():
-		if index == avoid:
-			continue
-		var flat := Vector2(points[index].x, points[index].z)
-		var distance := flat.distance_to(at)
-		if distance < best_distance:
-			best_distance = distance
-			best = index
-	if best < 0:
-		return nearest(at)
-	return best
-
-
 ## A neighbor of [param current] other than [param previous], picked at random.
 ## A dead end returns [param previous].
 func next_index(current: int, previous: int, rng: RandomNumberGenerator) -> int:
