@@ -53,6 +53,7 @@ func _initialize() -> void:
 	_test_employee_works_inside_the_workday()
 	_test_finished_project_leaves_the_employee_idle()
 	_test_precise_work_advancement_is_idempotent()
+	_test_level_scale_and_no_high_dependency_penalty()
 	_test_no_work_without_project_tool_or_shift()
 	_test_distraction_and_startle()
 	_test_payroll_once_and_before_renewals()
@@ -365,10 +366,12 @@ func _test_precise_work_advancement_is_idempotent() -> void:
 	var saved: Dictionary = dependency.to_save()
 	saved["employees"][&"employee_1"]["scrolltok"] = 0.8
 	_check(dependency.from_save(saved), "high-dependency junior state loads")
-	_check(is_equal_approx(dependency.estimate_project_hours(&"employee_1", PROJECT), 10.0),
-		"high-dependency unobserved junior estimates 10 hours rather than 5")
+	# BAL-D5 A: unobserved focused employees always use OQ-39 factor 1.0 regardless of ScrollTok dependence.
+	_check(is_equal_approx(dependency.estimate_project_hours(&"employee_1", PROJECT), 5.0),
+		"high-dependency unobserved junior still estimates 5 hours when focused")
 	dependency.advance_work_to(600.0)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 2.0), "high-dependency junior progresses at half rate")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.0),
+		"high-dependency unobserved junior progresses at full 1.0 rate when focused")
 
 	var buff_company: CompanyState = _staffed_company()
 	buff_company.assign(&"employee_1", _active_project())
@@ -382,6 +385,72 @@ func _test_precise_work_advancement_is_idempotent() -> void:
 	buff_company.advance_work_to(600.0)
 	_check(buff_company.to_save()["employees"][&"employee_1"]["rumination_buff_hours"] == 1,
 		"one completed work hour consumes one buff hour")
+
+
+## BAL-D5 A / T-407: output uses work_units_per_hour with productivity
+## normalised per level (no double level multiplier) and OQ-39 factors only.
+func _test_level_scale_and_no_high_dependency_penalty() -> void:
+	var company: CompanyState = _new_company(100000, &"enterprise")
+	company.advance_day(2)
+	company.add_station(&"desk_1", OFFICE)
+	company.change_tool(&"desk_1", 1)
+	var senior_candidate: StringName = _candidate(company, &"senior")
+	_check(senior_candidate != &"", "setup: Enterprise offers a senior developer")
+	var senior: StringName = company.hire(senior_candidate)
+	_check(senior != &"", "setup: the senior is hired")
+	var project: StringName = _active_project(90.0)
+	_check(is_equal_approx(company.estimate_offer_hours(senior, 90.0), 10.0),
+		"nominal senior rate at tool I is 9.0 u/h (90 u -> 10 h)")
+	company.assign(senior, project)
+	company.set_player_room(HALL)
+	_distracted = false
+	_check(is_equal_approx(company.estimate_project_hours(senior, project), 10.0),
+		"unobserved focused senior estimates 10 hours for 90 units")
+	company.advance_hour(10)
+	_check(is_equal_approx(_contracts.get_work_done(project), 9.0),
+		"unobserved focused senior hour at tool I equals 9.0 (got %.3f)" % _contracts.get_work_done(project))
+
+	company.set_player_room(OFFICE)
+	company.advance_hour(11)
+	_check(is_equal_approx(_contracts.get_work_done(project), 9.0 + 9.0 * 1.1),
+		"observed senior hour at tool I equals 9.0 x 1.1")
+
+	company.set_player_room(HALL)
+	_distracted = true
+	company.advance_hour(12)
+	_check(is_equal_approx(_contracts.get_work_done(project), 9.0 + 9.0 * 1.1 + 9.0 * 0.1),
+		"distracted senior hour at tool I equals 9.0 x 0.1")
+
+	# Intermediate archetypes normalize productivity against 0.55 with no extra level factor,
+	# and scrolltok >= 0.8 applies factor 1.0 when unobserved and focused.
+	var startup: CompanyState = _new_company(100000, &"startup")
+	startup.add_station(&"desk_1", OFFICE)
+	startup.add_station(&"desk_2", OFFICE)
+	startup.change_tool(&"desk_1", 1)
+	startup.change_tool(&"desk_2", 1)
+	var coord_candidate: StringName = &""
+	var expert_candidate: StringName = &""
+	for candidate: Dictionary in startup.get_candidates():
+		if String(candidate["id"]).contains("coordinador_reuniones"):
+			coord_candidate = candidate["id"]
+		elif String(candidate["id"]).contains("experto_parecer_productivo"):
+			expert_candidate = candidate["id"]
+	_check(coord_candidate != &"" and expert_candidate != &"", "setup: Startup offers both intermediate archetypes")
+	var coord: StringName = startup.hire(coord_candidate, &"desk_1")
+	var expert: StringName = startup.hire(expert_candidate, &"desk_2")
+	_contracts.add_offer({"id": &"proj_coord", "client_id": &"client_a", "work_required": 100.0, "agreed_price": 1000, "deadline_days": 6})
+	_contracts.accept(&"proj_coord", 1)
+	_contracts.add_offer({"id": &"proj_expert", "client_id": &"client_a", "work_required": 100.0, "agreed_price": 1000, "deadline_days": 6})
+	_contracts.accept(&"proj_expert", 1)
+	startup.assign(coord, &"proj_coord")
+	startup.assign(expert, &"proj_expert")
+	startup.set_player_room(HALL)
+	_distracted = false
+	startup.advance_hour(10)
+	_check(is_equal_approx(_contracts.get_work_done(&"proj_coord"), 6.0 * (0.6 / 0.55)),
+		"unobserved coordinator adds 6.0 x (0.6 / 0.55) with no extra level factor")
+	_check(is_equal_approx(_contracts.get_work_done(&"proj_expert"), 6.0 * (0.5 / 0.55)),
+		"unobserved focused high-dependency expert adds 6.0 x (0.5 / 0.55) with factor 1.0")
 
 
 func _test_no_work_without_project_tool_or_shift() -> void:
