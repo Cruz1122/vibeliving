@@ -54,11 +54,27 @@ func _missed_pay_lands_in_crews() -> void:
 	_check(notices.size() == 1, "the missed pay notice is a Crews message: %s" % [notices])
 	_check(not phone.get_chat_messages().any(func(message: Dictionary) -> bool:
 		return String(message["id"]).begins_with("pay_notice_")), "Mensajes holds no employee notice")
-	if notices.size() == 1:
-		var notice_id: StringName = notices[0]["id"]
-		phone._on_reply_requested(notice_id, 0)
+	var posted: Array[StringName] = []
+	phone.notification_posted.connect(func(app_id: StringName) -> void: posted.append(app_id))
+	# A loaded run rebuilds the notice from the pay box; it must not notify (and charge
+	# Crews stress) again on every Continue.
+	var flow_after_load: Node = flow
+	flow_after_load._pay_messages.clear()
+	flow_after_load._pay_synced.clear()
+	flow_after_load._sync_office_team()
+	_check(posted.is_empty(), "rebuilding the notice after a load does not notify: %s" % [posted])
+	phone.show()
+	phone.open_app(&"crews")
+	await process_frame
+	var crews_app: Control = phone.get_node("%Content").get_child(1) as Control
+	crews_app.open_conversation(notices[0]["sender"] if notices.size() == 1 else "Equipo")
+	await process_frame
+	var buttons: Array[Button] = crews_app.get_reply_buttons()
+	_check(buttons.size() == 1, "the Crews thread offers the reply to the notice")
+	if buttons.size() == 1:
+		buttons[0].pressed.emit()
 		await process_frame
-		_check(flow.company.get_pay_box(employee).missed < 0, "answering the notice in Crews acknowledges the pay box")
+		_check(flow.company.get_pay_box(employee).missed < 0, "pressing the reply in Crews acknowledges the pay box")
 	await _free(app)
 
 

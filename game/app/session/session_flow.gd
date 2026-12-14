@@ -252,6 +252,9 @@ var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
+## Employees whose pay box was already synced this session: only a notice that appears
+## after that is announced, so a load rebuilds old notices quietly.
+var _pay_synced: Dictionary = {}
 var _office_assignment: PopupMenu
 var _office_status: Label
 var _office_hold_unit := 0
@@ -4219,6 +4222,8 @@ func _resolve_computer_station(unit: int) -> bool:
 func _sync_pay_message(employee: Dictionary) -> void:
 	var missed: int = company.get_pay_box(employee.id).missed
 	var current: StringName = _pay_messages.get(employee.id, &"")
+	var announce: bool = _pay_synced.has(employee.id) and _crews_available()
+	_pay_synced[employee.id] = true
 	if missed == 0:
 		if current != &"":
 			_phone.set_reply_options(current, PackedStringArray())
@@ -4231,7 +4236,7 @@ func _sync_pay_message(employee: Dictionary) -> void:
 	# UX-D1 B: an employee talks to the player in Crews, never in the client app.
 	_phone.add_staff_crews_message({"id": id, "author": employee.display_name, "unread": missed > 0,
 		"body": "Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?",
-		"notify": missed > 0}, _crews_available())
+		"notify": missed > 0}, announce)
 	if missed > 0:
 		_phone.set_reply_options(id, PackedStringArray(["Ya lo vi. Voy a revisar tu caja."]))
 
