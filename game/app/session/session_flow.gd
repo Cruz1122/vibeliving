@@ -851,6 +851,7 @@ func _begin_play() -> void:
 		# Saves are only written after the introduction (on sleep), so a loaded run
 		# has seen S01 even when its section predates the scene record.
 		_milestones.mark_scene(RunMilestones.SCENE_RESIGNATION)
+		_phone.set_linkedout_profile_text(_milestones.profile_name, _milestones.profile_headline)
 		_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
 		for id: StringName in contracts.get_contract_ids():
 			_refresh_contract(id, contracts.get_status(id))
@@ -1249,6 +1250,13 @@ func _finish_ending() -> void:
 	get_tree().reload_current_scene.call_deferred()
 
 
+## Keeps the saved D2 shelves (A20-014) equal to the world's at every change,
+## so the autosave never needs to ask the world.
+func _record_d2_stock() -> void:
+	if _world.has_method(&"get_d2_stock_state"):
+		_milestones.d2_stock = _world.get_d2_stock_state()
+
+
 func _mount_world() -> void:
 	_world = world_scene.instantiate() as Node3D
 	if _world.has_signal(&"door_motion"):
@@ -1257,7 +1265,11 @@ func _mount_world() -> void:
 	if _world.has_method(&"office_entrance"):
 		_mount_physical_offices()
 	if _world.has_method(&"restock_d2"):
+		# The saved shelves first, so a restock day that has come refills them.
+		if _world.has_method(&"set_d2_stock_state"):
+			_world.set_d2_stock_state(_milestones.d2_stock)
 		_world.restock_d2(session.clock.get_day())
+		_record_d2_stock()
 	_purchase_notice = _mount(PROMPT) as Label
 	_purchase_notice.offset_top += 38
 	_purchase_notice.offset_bottom += 38
@@ -1750,8 +1762,11 @@ func _on_phone_flashlight_requested(on: bool) -> void:
 	_audio.play_cue(&"ui_click")
 
 
-func _submit_profile() -> void:
+## The defaults keep zero-argument emitters (older tests and tools) working.
+func _submit_profile(display_name := "", headline := "") -> void:
 	_milestones.profile_submitted = true
+	_milestones.profile_name = display_name
+	_milestones.profile_headline = headline
 	_phone.set_linkedout_profile_sent(true)
 	_complete_profile_scene()
 
@@ -3190,6 +3205,7 @@ func _buy_display_product(target: WorldInteractable) -> void:
 		&"":
 			if target.has_meta(&"d2_stock_unit"):
 				_world.take_d2_unit(target)
+				_record_d2_stock()
 			_purchase_notice.text = "Compraste %s" % product_name
 			_purchase_notice.remove_theme_color_override(&"font_color")
 			_label_shop_displays()
@@ -4364,6 +4380,7 @@ func _on_day_changed(day: int) -> void:
 	daily_meetings.expire_before(day)
 	if is_instance_valid(_world) and _world.has_method(&"restock_d2"):
 		_world.restock_d2(day)
+		_record_d2_stock()
 	contracts.advance_day(day)
 	contracts.get_clients().recover_day()
 	company.advance_day(day)

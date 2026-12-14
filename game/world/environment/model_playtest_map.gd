@@ -1480,6 +1480,30 @@ func take_d2_unit(target: WorldInteractable) -> void:
 	_set_d2_unit_available(target, false)
 
 
+## D2 shelf state for the save (A20-014): the sold-out units, as indices in
+## the fixed order the shelves are stocked, and the next restock day.
+func get_d2_stock_state() -> Dictionary:
+	var sold: Array[int] = []
+	for index in _d2_stock.size():
+		# Visibility, not interaction: the session also disables units the
+		# tutorial locks, and those are still on the shelf.
+		if not (_d2_stock[index].get_parent() as Node3D).visible:
+			sold.append(index)
+	return {"sold_units": sold, "next_restock": _next_d2_restock}
+
+
+## Restores [method get_d2_stock_state]. An empty state (a new game, or a save
+## from before 1.1) changes nothing. Indices past the current shelves are
+## ignored, so a later build with fewer units still loads.
+func set_d2_stock_state(state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	var sold: Array = state.get("sold_units", [])
+	_next_d2_restock = int(state.get("next_restock", 0))
+	for index in _d2_stock.size():
+		_set_d2_unit_available(_d2_stock[index], not sold.has(index))
+
+
 func restock_d2(day: int) -> void:
 	if day < _next_d2_restock:
 		return

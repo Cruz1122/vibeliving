@@ -36,7 +36,10 @@ func _test_form_and_profile() -> void:
 	root.add_child(phone)
 	await process_frame
 	var submitted: Array[int] = [0]
-	phone.linkedout_profile_submitted.connect(func() -> void: submitted[0] += 1)
+	var texts: Array[PackedStringArray] = []
+	phone.linkedout_profile_submitted.connect(func(display_name: String, headline: String) -> void:
+		submitted[0] += 1
+		texts.append(PackedStringArray([display_name, headline])))
 
 	phone.open_app(&"linkedout")
 	await process_frame
@@ -52,6 +55,8 @@ func _test_form_and_profile() -> void:
 	create.pressed.emit()
 	create.pressed.emit()
 	_check(submitted[0] == 1, "sending the form emits linkedout_profile_submitted once")
+	_check(texts.size() == 1 and texts[0][0] == "Ada", "the signal carries the typed name: %s" % [texts])
+	_check(phone.get_linkedout_profile_text() == texts[0], "the phone reports the sent text")
 	_check(not app.is_profile_shown() and create.text == "Creando…", "the form waits for the domain (no optimistic update)")
 
 	phone.set_linkedout_profile_sent(true)
@@ -67,6 +72,9 @@ func _test_form_and_profile() -> void:
 	await process_frame
 	app = phone.get_node("%Content").get_child(1)
 	_check(app.is_profile_shown() and app.get_node("%ProfileName").text == "Ada", "the profile is kept between visits")
+	phone.set_linkedout_profile_text("Bea", "Dueña de nada")
+	_check(app.get_node("%ProfileName").text == "Bea", "a restored name replaces the shown one")
+	_check(app.get_node("%ProfileHeadline").text.contains("Dueña de nada"), "a restored headline is shown")
 	phone.free()
 
 

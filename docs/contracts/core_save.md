@@ -243,6 +243,8 @@ records no other provider owns:
 | `mission_state` | `Dictionary` | Optional `MissionState.to_save()` snapshot: active mission, completed missions, task progress and event counters. |
 | `completed_help` | `Array[StringName]` | Legacy tutorial registry, kept for old save readers; new runs write it empty. |
 | `completed_scenes` | `Array[StringName]` | Scenes seen in this run, unique, from `S01`, `S02`, `S04`, `S05` and `S07`. |
+| `profile_name`, `profile_headline` | `String` | Optional (1.1, A16-018). The LinkedOut text the player typed; empty in older saves. |
+| `d2_stock` | `Dictionary` | Optional (1.1, A20-014). Empty, or `{"sold_units": Array[int], "next_restock": int}`: D2 shelf units sold out until the restock day, as the world reports them. Older saves start with full shelves. |
 
 The other scenes come from their providers: the first delivery (S03) from
 `attributes`, Startup and Enterprise (S06, S08), the quiet interval (S09) and the
@@ -273,5 +275,6 @@ any trigger is evaluated; a recorded scene never plays again.
 | 2026-12-08 | Optional `mission_state` in `milestones`; `completed_help` stays as a legacy key for old readers. | pending | Pending R2, R4, R5 |
 | 2026-12-06 | The `milestones` section gains the optional `completed_scenes` key (#154). Sections without it still load; `SAVE_VERSION` stays 1. | Pending | Pending R2, R4, R5 |
 | 2026-12-13 | BUG-D2: a save may lack or add sections within version 1; only a save with no common section is `INCOMPATIBLE`. A primary rejected by a provider no longer rotates over the backup. At most three `.corrupt` archives. `completed_help` is optional and accepts `String` ids. | T-105 | Coordinator (1.1 hardening) |
+| 2026-12-13 | The `milestones` section gains the optional `profile_name`, `profile_headline` and `d2_stock` keys (T-145). Sections without them still load; `SAVE_VERSION` stays 1. | T-145 | Coordinator (1.1 hardening) |
 | 2026-11-28 | The integration of the save (mounting the session, the providers of #207, the menu of #208) belongs to #209. | #206 | Pending R2, R4, R5 |
 | 2026-12-07 | Integrated the remaining R2 gameplay providers (`events`, `aserrador`, `meetings`, `scope_changes`, `consumables`, `policies`) into `SessionFlow`. | Pending | Pending R2, R4, R5 |
