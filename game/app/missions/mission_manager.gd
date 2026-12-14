@@ -489,6 +489,10 @@ func _read_fact(fact: StringName) -> float:
 		if _session_flow == null or not _session_flow.has_method(&"is_meeting_ready"):
 			return 0.0
 		return 1.0 if bool(_session_flow.call(&"is_meeting_ready")) else 0.0
+	if text == "state:meeting_chairs":
+		if _session_flow == null or not _session_flow.has_method(&"get_meeting_chair_count"):
+			return 0.0
+		return float(_session_flow.call(&"get_meeting_chair_count"))
 	if text == "state:chairs":
 		if _inventory == null:
 			return 0.0

@@ -157,7 +157,7 @@ static func _survey(
 				counts["serving"] += 1
 			&"not_facing":
 				counts["facing_off"] += 1
-			&"too_far", &"other_room", &"wrong_floor":
+			&"too_far":
 				counts["far"] += 1
 	return counts
 

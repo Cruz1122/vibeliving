@@ -84,9 +84,12 @@ func _initialize() -> void:
 	state.evaluate(reader, 6.0)
 	_check(state.get_active_mission_id() == &"m07_home_showroom", "the consumable advances to the meeting setup")
 
-	state.report(&"event:meeting_first_chair_placed")
-	state.report(&"event:meeting_second_chair_placed")
-	state.report(&"event:meeting_table_placed")
+	values[&"state:meeting_chairs"] = 1.0
+	state.evaluate(reader, 6.5)
+	_check(state.get_task_current(&"meeting_chairs") == 1.0 and state.get_task_current(&"meeting_ready") < 1.0,
+		"one chair beside the table is half of the chair goal and not a ready table")
+	values[&"state:meeting_chairs"] = 2.0
+	values[&"state:meeting_ready"] = 1.0
 	values[&"state:contract_negotiation"] = 1.0
 	state.evaluate(reader, 7.0)
 	_check(state.get_active_mission_id() == &"m07_home_showroom", "the meeting setup still waits for sleep")
@@ -130,6 +133,7 @@ func _initialize() -> void:
 	_check(not restored.restore(bad, 6.0), "an unknown active mission is rejected")
 	_check(restored.get_active_mission_id() == &"m08_dopamine_express", "a rejected restore changes nothing")
 	_check_early_progress(chain)
+	_check_v1_0_meeting_setup_snapshot(chain)
 	_finish()
 
 
@@ -162,6 +166,45 @@ func _check_early_progress(chain: MissionChainData) -> void:
 	state.evaluate(reader, 3.0, true)
 	_check(state.get_active_mission_id() == &"m04_dashboard_nobody_asked",
 		"the closed phone and previously visited apps do not block the next mission")
+
+
+## A v1.0.0 run saved in the middle of the meeting setup carries progress keys of
+## the retired chair/table tasks. It must restore, and those keys must not
+## complete the state goals that replaced them.
+func _check_v1_0_meeting_setup_snapshot(chain: MissionChainData) -> void:
+	var state := MissionState.new()
+	state.configure(chain)
+	var completed: Array[StringName] = []
+	for mission: MissionData in chain.missions:
+		if mission.id == &"m07_home_showroom":
+			break
+		completed.append(mission.id)
+	var snapshot := {
+		MissionState.KEY_ACTIVE: &"m07_home_showroom",
+		MissionState.KEY_COMPLETED: completed,
+		MissionState.KEY_PROGRESS: {
+			&"m07_home_showroom:chair_one": 1.0,
+			&"m07_home_showroom:chair_two": 1.0,
+			&"m07_home_showroom:table": 1.0,
+		},
+		MissionState.KEY_COUNTERS: {
+			&"event:meeting_first_chair_placed": 1.0,
+			&"event:meeting_second_chair_placed": 1.0,
+			&"event:meeting_table_placed": 1.0,
+		},
+	}
+	_check(state.restore(snapshot, 1.0), "a v1.0.0 snapshot taken during the meeting setup restores")
+	var facts: Dictionary[StringName, float] = {}
+	var reader := func(fact: StringName) -> float: return facts.get(fact, 0.0)
+	state.evaluate(reader, 5.0)
+	_check(state.get_active_mission_id() == &"m07_home_showroom"
+		and state.get_task_current(&"meeting_chairs") == 0.0 and state.get_task_current(&"meeting_ready") == 0.0,
+		"latched v1.0 chair progress does not complete the new goals")
+	facts[&"state:meeting_chairs"] = 2.0
+	facts[&"state:meeting_ready"] = 1.0
+	state.evaluate(reader, 6.0)
+	_check(state.get_task_current(&"meeting_chairs") == 2.0 and state.get_task_current(&"meeting_ready") == 1.0,
+		"the live furniture completes the goals after loading")
 
 
 func _on_started(mission: MissionData) -> void:
