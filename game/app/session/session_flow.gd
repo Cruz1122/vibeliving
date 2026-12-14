@@ -1915,6 +1915,8 @@ func reset_player_position(at_center := false) -> void:
 		_player.stand_up()
 	var marker := _world.get_node("PlayerReset" if at_center else "Spawn") as Marker3D
 	_player.reset_pose(marker.global_transform)
+	if _world.has_method(&"refresh_interior_culling"):
+		_world.call(&"refresh_interior_culling")
 
 
 func _mount_furnishing() -> void:
@@ -2548,6 +2550,8 @@ func _stand_near_client() -> void:
 	beside.y = visitor.global_position.y
 	_player.global_position = beside
 	_player.velocity = Vector3.ZERO
+	if _world.has_method(&"refresh_interior_culling"):
+		_world.call(&"refresh_interior_culling")
 
 
 func _visit_setup() -> Dictionary:
@@ -4222,7 +4226,7 @@ func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D
 	marker.set_meta(&"chair", chair)
 	marker.set_meta(&"staff_state", employee)
 	# Keep the markers out of the desk's geometry and collision measurements.
-	_world.add_child(marker)
+	desk.get_parent().add_child(marker)
 	marker.global_transform = desk.global_transform
 	marker.global_position = desk.to_global(Vector3(bounds.end.x - 0.17, bounds.end.y, bounds.position.z + 0.18))
 	var box := MeshInstance3D.new()

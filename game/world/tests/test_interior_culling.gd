@@ -5,6 +5,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://game/world/tests/test_interior_culling.gd
 
 const MAP_SCENE: PackedScene = preload("res://game/world/environment/model_playtest_map.tscn")
+const MAP_SCRIPT = preload("res://game/world/environment/model_playtest_map.gd")
 const Batcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const BUILDINGS: Array[StringName] = [&"house", &"d2", &"ntronix", &"startup", &"enterprise"]
 const FAR_POINT := Vector3(-42.0, 0.5, 42.0)
@@ -46,6 +47,13 @@ func _run() -> void:
 		house.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.115, 0.0)))
 	var startup_chair: Node3D = map.call(&"mount_furniture", &"silla",
 		startup.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.115, 0.0)))
+	var startup_holder := startup_chair.get_parent() as Node3D
+	var employee_marker := Node3D.new()
+	employee_marker.name = "EmployeeDeskMarker"
+	startup_holder.add_child(employee_marker)
+	var seated_worker := Node3D.new()
+	seated_worker.name = "SeatedEmployee"
+	employee_marker.add_child(seated_worker)
 
 	# Per-building interior static batches exist inside their respective holders.
 	var d2_holder: Node3D = map.call(&"interior_holder", &"d2")
@@ -71,6 +79,7 @@ func _run() -> void:
 			_check(not holder.visible, "%s interior holder.visible is false from far point" % id)
 	_check(not house_chair.is_visible_in_tree(), "House furniture is hidden when player is far away")
 	_check(not startup_chair.is_visible_in_tree(), "Startup furniture is hidden when player is far away")
+	_check(not seated_worker.is_visible_in_tree(), "Seated office worker hides with the Startup interior")
 
 	# NPC room signals must not make the viewer's distant building visible.
 	var startup_room := map.get_node(^"StartupOffice/Rooms/F0Front") as Area3D
@@ -95,9 +104,12 @@ func _run() -> void:
 	await _settle()
 	_check(bool(map.call(&"is_interior_visible", &"startup")), "Startup interior shows when player enters its BuildingRoom")
 	_check(startup_chair.is_visible_in_tree(), "Startup furniture is visible while inside Startup")
-	for other in [&"house", &"d2", &"ntronix", &"enterprise"]:
+	_check(seated_worker.is_visible_in_tree(), "Seated office worker shows with the Startup interior")
+	for other in [&"house", &"d2", &"enterprise"]:
 		_check(not bool(map.call(&"is_interior_visible", other)),
 			"%s interior stays hidden while player is inside Startup" % other)
+	_check(bool(map.call(&"is_interior_visible", &"ntronix")),
+		"nearby Ntronix interior stays visible while player is inside Startup")
 	_check(not house_chair.is_visible_in_tree(), "House furniture stays hidden while inside Startup")
 
 	# Leave StartupOffice back to the far point.
@@ -105,6 +117,7 @@ func _run() -> void:
 	await _settle()
 	_check(not bool(map.call(&"is_interior_visible", &"startup")),
 		"Startup interior hides after leaving its BuildingRoom and moving away")
+	_check(not seated_worker.is_visible_in_tree(), "Seated office worker hides after leaving Startup")
 
 	# Move stub player into EnterpriseOffice's ground-floor BuildingRoom.
 	var ent_room := map.get_node(^"EnterpriseOffice/Rooms/F0Front") as Area3D
@@ -116,6 +129,35 @@ func _run() -> void:
 	for other in [&"house", &"d2", &"ntronix", &"startup"]:
 		_check(not bool(map.call(&"is_interior_visible", other)),
 			"%s interior stays hidden while player is inside Enterprise" % other)
+
+	# Keep a nearby shop visible through a window while the player occupies House.
+	player.global_position = house.to_global(Vector3(0.0, 1.0, 2.5))
+	map.call(&"refresh_interior_culling")
+	_check(bool(map.call(&"is_interior_visible", &"d2")),
+		"D2 interior stays visible from the neighbouring House through its window")
+	await _settle()
+
+	# Jitter around the 26 m show boundary must not hide a visible interior until 32 m.
+	var house_bounds: AABB = MAP_SCRIPT.FURNISHING_INTERIORS[^"House"]
+	var west_edge := house.to_global(Vector3(house_bounds.end.x, 0.0, 0.0))
+	player.global_position = Vector3(west_edge.x - 32.2, 0.5, west_edge.z)
+	map.call(&"refresh_interior_culling")
+	_check(not bool(map.call(&"is_interior_visible", &"house")), "House hides beyond its 32 m hide threshold")
+	player.global_position.x = west_edge.x - 26.2
+	map.call(&"refresh_interior_culling")
+	_check(not bool(map.call(&"is_interior_visible", &"house")), "House stays hidden beyond its 26 m show threshold")
+	player.global_position.x = west_edge.x - 25.8
+	map.call(&"refresh_interior_culling")
+	_check(bool(map.call(&"is_interior_visible", &"house")), "House shows inside its 26 m threshold")
+	player.global_position.x = west_edge.x - 26.2
+	map.call(&"refresh_interior_culling")
+	_check(bool(map.call(&"is_interior_visible", &"house")), "House stays visible during jitter near 26 m")
+	player.global_position.x = west_edge.x - 32.2
+	map.call(&"refresh_interior_culling")
+	_check(not bool(map.call(&"is_interior_visible", &"house")), "House hides beyond its 32 m hide threshold")
+	player.global_position.x = west_edge.x - 31.8
+	map.call(&"refresh_interior_culling")
+	_check(not bool(map.call(&"is_interior_visible", &"house")), "House stays hidden during jitter near 32 m")
 
 	# Door-distance check: approach D2's entrance from outside.
 	var d2_door := _door_position(map.get_node(^"D2/d2/EntranceDoor"))
@@ -183,7 +225,7 @@ func _check(condition: bool, message: String) -> void:
 
 func _finish() -> void:
 	if _failures.is_empty():
-		print("[test_interior_culling] PASS: per-building interior culling tracks rooms, door distance and static batches.")
+		print("[test_interior_culling] PASS: per-building interior culling tracks rooms, windows, hysteresis and static batches.")
 		quit(0)
 		return
 	for failure in _failures:
