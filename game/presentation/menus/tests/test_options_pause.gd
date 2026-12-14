@@ -282,7 +282,7 @@ func _test_keyboard() -> void:
 	var pages: Dictionary[StringName, Array] = {
 		&"sound": ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "BackButton"],
 		&"controls": ["MouseSensitivitySlider", "InvertY", "BackButton"],
-		&"graphics": ["PresetLow", "PresetMedium", "PresetHigh", "PresetEpic", "MsaaOff", "Msaa2x", "Msaa4x", "Msaa8x", "ShadowQualityLow", "ShadowQualityMedium", "ShadowQualityHigh", "FovSlider", "UiScaleSlider", "ShadowDistanceSlider", "Fullscreen", "Vsync", "BackButton"],
+		&"graphics": ["PresetLow", "PresetMedium", "PresetHigh", "PresetEpic", "MsaaOff", "Msaa2x", "Msaa4x", "Msaa8x", "ShadowQualityLow", "ShadowQualityMedium", "ShadowQualityHigh", "FovSlider", "UiScaleSlider", "ShadowDistanceSlider", "RenderScaleSlider", "FpsCap0", "FpsCap1", "FpsCap2", "FpsCap3", "WindowSize0", "WindowSize1", "WindowSize2", "Fullscreen", "Vsync", "ShadowsEnabled", "BackButton"],
 		&"accessibility": ["Subtitles", "ReduceMotion", "BackButton"],
 	}
 	for page: StringName in pages:
@@ -298,7 +298,7 @@ func _test_keyboard() -> void:
 ## Tab through the visible controls of the current page once; returns the names seen.
 func _walk_focus(options: Control) -> Array[String]:
 	var visited: Array[String] = []
-	for i in 24:
+	for i in 64:
 		var focused: Control = root.gui_get_focus_owner()
 		if focused == null or visited.has(String(focused.name)):
 			break
@@ -472,7 +472,7 @@ func _test_classic_option_controls() -> void:
 		var button := node as Button
 		if button != null and button.toggle_mode:
 			toggles.append(button)
-	_check(toggles.size() == 16, "the options keep the five on/off rows and the eleven graphics cells")
+	_check(toggles.size() == 24, "the options keep six on/off rows and eighteen graphics cells")
 	for toggle: Button in toggles:
 		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
 		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat
