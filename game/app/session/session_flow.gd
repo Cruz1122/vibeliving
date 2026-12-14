@@ -73,6 +73,7 @@ const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
 const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
+const ClientContacts := preload("res://game/app/session/client_contacts.gd")
 const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
@@ -417,6 +418,7 @@ func _ready() -> void:
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
 	contracts.delivered.connect(_on_delivered)
+	contracts.get_clients().esteem_changed.connect(func(_id: StringName, _esteem: float) -> void: _sync_contacts())
 	company.team_changed.connect(_sync_offer_policy_matches)
 
 	_audio = AUDIO.instantiate()
@@ -483,6 +485,7 @@ func _ready() -> void:
 	_phone.mute_requested.connect(_phone.set_muted)
 	_phone.flashlight_change_requested.connect(_on_phone_flashlight_requested)
 	_phone.notification_posted.connect(_on_phone_notification_posted)
+	_phone.outreach_requested.connect(_on_outreach_requested)
 	_phone.deadline_warning_raised.connect(_on_deadline_warning_raised)
 	_phone.linkedout_profile_submitted.connect(_submit_profile)
 	_phone.policy_value_requested.connect(_on_policy_value_requested)
@@ -4393,6 +4396,7 @@ func _configure_stage() -> void:
 	_offers.set_stage(stage)
 	daily_meetings.set_stage(stage)
 	_phone.set_company_stage(stage)
+	_sync_contacts()
 	_audio.set_stage(stage)
 	_team.refresh()
 	_sync_all_policies()
@@ -4825,10 +4829,24 @@ func _on_contract_conditions_changed(id: StringName) -> void:
 
 func _on_delivered(id: StringName, amount: int) -> void:
 	attributes.register_delivery()
+	_sync_contacts()
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount))
 	if progression.get_stage() == OfferBoard.STAGE_FREELANCER:
 		_publish_daily_offers(session.clock.get_day())
+
+
+## OQ-08: Redactar lists the clients with 50 esteem and a delivered contract.
+func _sync_contacts() -> void:
+	ClientContacts.sync(_phone, contracts, func(client_id: StringName) -> String:
+		var client := _content.get_client(client_id)
+		return "" if client == null else client.display_name)
+
+
+func _on_outreach_requested(client_id: StringName) -> void:
+	var day := session.clock.get_day()
+	var slots := _offer_supply.slots_to_publish(contracts, _offers, day, progression.get_stage(), _offer_tutorial_cap_active())
+	ClientContacts.answer(_phone, contracts, _offers, client_id, day, slots, events.get_run_seed())
 
 
 func _deadline(id: StringName) -> String:

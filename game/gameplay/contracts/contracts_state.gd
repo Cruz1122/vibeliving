@@ -495,6 +495,15 @@ func get_contract_ids() -> Array[StringName]:
 	return ids
 
 
+## Delivered contracts of [param client_id] (OQ-08 contacts). Records are never pruned.
+func get_delivered_count(client_id: StringName) -> int:
+	var count: int = 0
+	for record: Dictionary in _contracts.values():
+		if record["status"] == STATUS_DELIVERED and StringName(record["client_id"]) == client_id:
+			count += 1
+	return count
+
+
 func get_ids_with_status(status: StringName) -> Array[StringName]:
 	var ids: Array[StringName] = []
 	for contract_id: StringName in get_contract_ids():

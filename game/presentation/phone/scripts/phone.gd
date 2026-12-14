@@ -514,13 +514,13 @@ func relationship_text(relationship: int) -> String:
 
 
 ## Sections of Mensajes shown in the current stage, in tab order: `&"compose"`
-## (Redactar), `&"chats"`, `&"requests"` (Solicitudes de mensajes). An unknown stage is
-## treated as Freelancer.
+## (Redactar, only while the domain lists a client to write to: OQ-08 contacts), `&"chats"`,
+## `&"requests"` (Solicitudes de mensajes). An unknown stage is treated as Freelancer.
 func get_message_sections() -> Array[StringName]:
 	var stage: StringName = _stage if TeamStyle.STAGES.has(_stage) else &"freelancer"
 	var list: Array[StringName] = []
 	for section in MESSAGE_SECTIONS:
-		if section == &"chats" or (section == &"compose" and compose_stages.has(stage)) or (section == &"requests" and request_stages.has(stage)):
+		if section == &"chats" or (section == &"compose" and compose_stages.has(stage) and not _clients.is_empty()) or (section == &"requests" and request_stages.has(stage)):
 			list.append(section)
 	return list
 
@@ -536,7 +536,8 @@ func open_messages(section: StringName = &"chats") -> void:
 func _sections_hint() -> String:
 	var sections: Array[StringName] = get_message_sections()
 	var parts: PackedStringArray = []
-	if not sections.has(&"compose"):
+	var stage: StringName = _stage if TeamStyle.STAGES.has(_stage) else &"freelancer"
+	if not compose_stages.has(stage):   # with no contacts yet Redactar just is not there
 		parts.append("Redactar no está en esta etapa: ya no ruegas, los clientes te escriben.")
 	if not sections.has(&"requests"):
 		parts.append("Solicitudes de mensajes llega con Startup: por ahora te toca escribir a ti.")

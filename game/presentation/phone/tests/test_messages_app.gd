@@ -59,6 +59,8 @@ func _test_sections_by_stage() -> void:
 	await process_frame
 	phone.open_app(&"chateo")
 	var app: Control = _app(phone)
+	_check(phone.get_message_sections() == [&"chats"] and _tab(app, &"compose") == null, "with no client to write to there is no Redactar (OQ-08)")
+	phone.show_client(&"k1", "Tía Marta", 60, true)
 	_check(phone.get_message_sections() == [&"compose", &"chats"], "Freelancer: Redactar and Chats")
 	_check(_tab(app, &"compose") != null and _tab(app, &"requests") == null and app.get_section() == &"chats", "Freelancer shows the Redactar tab, no Solicitudes tab, and opens on Chats")
 	var hint: Label = app.find_child("SectionHint", true, false)
@@ -105,7 +107,7 @@ func _test_outreach() -> void:
 	app.get_outreach_button().pressed.emit()
 	app.close_conversation()
 	app.open_section(&"compose")
-	_check(app.get_compose_row(&"k1") == null and app.get_compose_row(&"k2") != null, "a client with a conversation leaves Redactar")
+	_check(app.get_compose_row(&"k1") != null and app.get_compose_row(&"k2") != null, "a contact stays in Redactar with a conversation (OQ-08 contacts always have one)")
 	_check(asked == [&"k1"], "a waiting client emits nothing else")
 	phone.show_client(&"k1", "Tía Marta", 10, false)
 	_check(phone.get_clients()[0]["pending"], "refreshing the client keeps the wait")
@@ -404,9 +406,10 @@ func _test_compose_hides_known_clients() -> void:
 	phone.open_app(&"chateo")
 	var app: Control = _app(phone)
 	app.open_section(&"compose")
-	_check(app.get_compose_row(&"k1") != null, "Redactar lists a client with no conversation")
-	for id: StringName in [&"k2", &"k3", &"k4", &"k5"]:
-		_check(app.get_compose_row(id) == null, "Redactar hides %s, who already has a conversation" % id)
+	# GDD-D8 / OQ-08: the domain lists only contacts, who always have a conversation, so
+	# Redactar lists every listed client (the comment of 2/12 hid them).
+	for id: StringName in [&"k1", &"k2", &"k3", &"k4", &"k5"]:
+		_check(app.get_compose_row(id) != null, "Redactar lists %s, conversation or not" % id)
 	app.open_conversation("Panadería La Miga")
 	_check(app.get_outreach_button() != null and app.get_outreach_button().is_visible_in_tree(), "a known client is still reached from its chat")
 	phone.free()

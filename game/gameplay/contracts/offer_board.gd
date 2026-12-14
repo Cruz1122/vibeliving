@@ -49,6 +49,8 @@ var _stage: StringName = STAGE_FREELANCER
 var _client_of_day: Dictionary = {}
 var _expected_client_count: int = 0
 var _next_index_by_day: Dictionary[int, int] = {}
+## Client id -> last day it answered an outreach (one answer per client and day).
+var _outreach_days: Dictionary[StringName, int] = {}
 
 
 ## [param clients] is the client catalog: each entry needs `id`, `display_name`,
@@ -116,6 +118,29 @@ func roll_day(day: int, active_projects: int = 0, seed: int = 0) -> Array[Dictio
 
 	offers_rolled.emit(day, offers)
 	return offers
+
+
+## The answer to the player's outreach to [param client_id] on [param day] (OQ-08): an
+## offer from the client's catalog, with a chance equal to its esteem out of 100, or an
+## empty dictionary for a decline. A client off this board, one that cannot offer, or
+## one that already answered today declines. [param seed] makes the roll reproducible.
+func answer_outreach(client_id: StringName, day: int, seed: int = 0) -> Dictionary:
+	if not _is_configured or day < 1 or _outreach_days.get(client_id, 0) == day:
+		return {}
+	var client: Dictionary = {}
+	for entry: Dictionary in _clients:
+		if entry["id"] == client_id:
+			client = entry
+	if client.is_empty() or not _relations.can_offer(client_id):
+		return {}
+	_outreach_days[client_id] = day
+	var index: int = int(_next_index_by_day.get(day, 0))
+	_next_index_by_day[day] = index + 1
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = int(seed) * 1000003 + day + index * 7919 + hash(client_id)
+	if rng.randf() * 100.0 >= _relations.get_esteem(client_id):
+		return {}
+	return _make_offer(client, day, index, rng)
 
 
 func get_clients() -> Array[Dictionary]:
