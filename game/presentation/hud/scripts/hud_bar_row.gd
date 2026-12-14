@@ -42,7 +42,8 @@ const CAPACITY_FLASH: float = 0.9
 ## Compact rows draw their name and percentage inside the bar, and a danger glyph at its
 ## right end that is not colour (UIX-010). The percentage keeps clear of the glyph.
 const LABEL_INSET: float = 6.0
-const ALERT_SLOT: float = 28.0
+const ALERT_SLOT: float = 36.0
+const ALERT_INSET: float = 14.0
 const ALERT_GLYPH: String = "!"
 
 @export var display_name: String = ""
@@ -141,15 +142,16 @@ func _setup_compact_labels() -> void:
 	_alert_glyph.visible = false
 	_bar.add_child(_alert_glyph)
 	_alert_glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_alert_glyph.offset_right = -LABEL_INSET
+	_alert_glyph.offset_right = -ALERT_INSET
 	_apply_label_font(16)
 	_refresh_labels()
 
 
 func _apply_label_font(size: int) -> void:
-	for label: Label in [_name_label, _percent_label, _alert_glyph]:
-		if label != null:
-			label.add_theme_font_size_override(&"font_size", size)
+	for label: Label in [_name_label, _percent_label]:
+		label.add_theme_font_size_override(&"font_size", size)
+	if _alert_glyph != null:
+		_alert_glyph.add_theme_font_size_override(&"font_size", size + 4)
 
 
 ## Applies the shared HUD style (font size, effect parameters).

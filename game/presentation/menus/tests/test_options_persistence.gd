@@ -11,7 +11,7 @@ const OPTIONS_PATH := "res://game/presentation/menus/options_menu.tscn"
 const VALUES := {
 	&"master": 0.35, &"music": 0.4, &"sfx": 0.55, &"crews": 0.2,
 	&"sensitivity": 1.6, &"fov": 88.0, &"ui_scale": 1.15,
-	&"subtitles": false, &"reduce_motion": true,
+	&"subtitles": false, &"reduce_motion": true, &"bar_values": true,
 	&"invert_y": true, &"fullscreen": true, &"vsync": false,
 	&"quality_preset": &"epic", &"msaa": 3, &"shadow_distance": 95.0,
 	&"shadow_quality": 2, &"render_scale": 0.88,
@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_remove(_roundtrip_path)
 	_remove(_wiring_path)
 	_test_preference_roundtrip()
+	_test_old_settings_file()
 	await _test_options_reach_preferences()
 	_remove(_roundtrip_path)
 	_remove(_wiring_path)
@@ -49,6 +50,18 @@ func _test_preference_roundtrip() -> void:
 		_check(reloaded.read(key) == VALUES[key], "%s survives save/reload (%s)" % [key, VALUES[key]])
 
 
+## A settings file saved before bar_values existed (v1.0.0) loads and reads it as off.
+func _test_old_settings_file() -> void:
+	var legacy := ConfigFile.new()
+	legacy.set_value(PlayerPreferences.SECTION, "subtitles", false)
+	legacy.set_value(PlayerPreferences.SECTION, "master", 0.3)
+	legacy.save(_roundtrip_path)
+	var prefs := PlayerPreferences.new(_roundtrip_path)
+	_check(prefs.read(&"bar_values") == false, "a file without bar_values reads it as off")
+	_check(prefs.read(&"subtitles") == false and is_equal_approx(prefs.read(&"master"), 0.3), "the other saved values of that file are kept")
+	_remove(_roundtrip_path)
+
+
 ## Every visible control of the four groups reaches PlayerPreferences and survives.
 func _test_options_reach_preferences() -> void:
 	var prefs := PlayerPreferences.new(_wiring_path)
@@ -63,6 +76,7 @@ func _test_options_reach_preferences() -> void:
 	options.ui_scale_change_requested.connect(func(v: float) -> void: prefs.write(&"ui_scale", v))
 	options.subtitles_change_requested.connect(func(v: bool) -> void: prefs.write(&"subtitles", v))
 	options.reduce_motion_change_requested.connect(func(v: bool) -> void: prefs.write(&"reduce_motion", v))
+	options.bar_values_change_requested.connect(func(v: bool) -> void: prefs.write(&"bar_values", v))
 	options.invert_y_change_requested.connect(func(v: bool) -> void: prefs.write(&"invert_y", v))
 	options.fullscreen_change_requested.connect(func(v: bool) -> void: prefs.write(&"fullscreen", v))
 	options.vsync_change_requested.connect(func(v: bool) -> void: prefs.write(&"vsync", v))
@@ -85,6 +99,7 @@ func _test_options_reach_preferences() -> void:
 	options.get_node("%SettingsGrid/UiScaleSlider").value = 1.1
 	options.get_node("%Subtitles").button_pressed = false
 	options.get_node("%ReduceMotion").button_pressed = false
+	options.get_node("%BarValues").button_pressed = true
 	options.get_node("%InvertY").button_pressed = true
 	options.get_node("%Fullscreen").button_pressed = true
 	options.get_node("%Vsync").button_pressed = false
@@ -108,6 +123,7 @@ func _test_options_reach_preferences() -> void:
 	_check(reloaded.read(&"vsync") == false, "Gráficos stores vsync off")
 	_check(reloaded.read(&"subtitles") == false, "Accesibilidad stores the subtitles")
 	_check(reloaded.read(&"reduce_motion") == true, "Accesibilidad stores Reducir efectos visuales on as reduce_motion true")
+	_check(reloaded.read(&"bar_values") == true, "Accesibilidad stores Mostrar valores de barras")
 	_check(reloaded.read(&"msaa") == 3, "Gráficos stores the MSAA level")
 	_check(is_equal_approx(reloaded.read(&"shadow_distance"), 95.0), "Gráficos stores the shadow distance")
 	_check(reloaded.read(&"shadow_quality") == 2, "Gráficos stores the shadow quality")

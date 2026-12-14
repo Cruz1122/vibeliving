@@ -9,7 +9,7 @@
 
 ## Single responsibility
 
-The HUD **displays** the four well-being bars (dopamine, sleep, stress, rumination/elucubration) as compact bars with a reactive icon (no name or percentage on screen since 12/12). It also shows the hour, the balance, the notice of the 04:00 limit, and the four-slot quick access (#136), whose slots can show a spinning 3D model. It can be scaled for the interface size option. It is **read-only**: it never computes, stores authoritatively, or changes any of these values.
+The HUD **displays** the four well-being bars (dopamine, sleep, stress, rumination/elucubration) as compact bars with a reactive icon. Since 12/12 the name and percentage are not on screen by default; since UIX-010 / UX-D7 each bar shows them for 4 s after its value moved by 10 points or more, while the inventory is open, and always when «Mostrar valores de barras» is on. Sleep and stress also show a «!» on the bar above the alert threshold, so the danger does not depend on colour. It also shows the hour, the balance, the notice of the 04:00 limit, and the four-slot quick access (#136), whose slots can show a spinning 3D model. It can be scaled for the interface size option. It is **read-only**: it never computes, stores authoritatively, or changes any of these values.
 
 > **Team decisions of 1/12 (R5 must record them against the GDD).** They change the HUD described by the GCD and GDD 1.1.0 and win where they clash:
 > 1. Bar effects: the dopamine effect grows with the value; the rumination effect (motion, glow, sparkles) appears **only at 100 %** and lasts a while; sleep and stress keep **their effects of before 1/12, growing with the value** (user decision of 2/12, which replaces the «no effect» decision of 1/12). Their icons keep their first colors (sleep blue, stress orange), no badge (user decisions of 2/12).
@@ -51,6 +51,9 @@ The HUD **displays** the four well-being bars (dopamine, sleep, stress, ruminati
 | `set_psychosis_active(active: bool) -> void`, `is_psychosis_active() -> bool` | R1, from `WellbeingCycle.psychosis_started` / `psychosis_ended` (state modifiers §5) | While `true` the eyelids lift (at `sleep_fade_speed`) and stay open, the doze included; the sleep tint, the extreme vignette, the doze timer and `dozed_off` stay. The HUD never infers psychosis from the bars, because the domain owns the trigger. `false` at start. |
 | `is_stress_zone_marked() -> bool` | Tests (#179) | `true` while stress is at or above `stress_zone_penalty_start`. The bar draws no tick. |
 | `get_dopamine_full_flash() -> float` / `get_dopamine_full_count() -> int` | Tests (#179) | Current strength (0-1) of the brief flash at 100 % dopamine, and how many times dopamine reached 100 % (once per reach). |
+| `set_bar_labels_mode(mode: Hud.BarLabelsMode) -> void` / `get_bar_labels_mode()` | R1, from the `bar_values` preference (`Hud.BarLabelsMode.ALWAYS` when on, `ON_CHANGE` otherwise) | Chooses when the bars show their name and percentage. `ON_CHANGE` (default): for `bar_labels_seconds` after a bar moved `bar_labels_change` since the labels last showed (small steps add up). `ALWAYS`: shown all the time. Display only. |
+| `set_bar_labels_held(held: bool) -> void` | R1, while the inventory is open | Keeps every bar's labels on while `held`; the timer takes over again when it turns off. |
+| `get_notice_placement_count() -> int` | Tests | How many times the notices were laid out. The layout runs at most once per frame, however many groups resize (A12-016). |
 | `set_ui_scale(ui_scale: float) -> void` | R1, from the interface size option of the menus | Scales the HUD. Each group grows or shrinks from its own corner (bars and hour top left, balance top right, notice top center, quick access bottom center). Clamped to `ui_scale_min`-`ui_scale_max`; NaN is ignored with a warning. Can be called before `_ready`. |
 | `get_ui_scale() -> float` | Tests, menus | Current scale; `1.0` at start. |
 | `set_reticle_view_active(active: bool) -> void` | R1, on every `View` change | Shows the adaptive first-person reticle only while `View.WORLD` owns the mouse; every other view hides it and resets it to neutral, even when the HUD stays visible in the phone, computer or shop. Can be called before `_ready`. |
@@ -112,7 +115,8 @@ All look-and-feel parameters live in one module-private `Resource`: `HudStyle` (
 | Field (in `HudStyle`) | Default | Status |
 |---|---|---|
 | `transition_duration` | `0.25` s | `# PROVISIONAL (R5: bar animation duration)` |
-| `danger_alert_start` | `0.75` | `# PROVISIONAL (R5: danger level of sleep and stress)`; kept for R2/R5; it changes nothing on screen (bars and icons keep their first colors and shapes) |
+| `danger_alert_start` | `0.75` | `# PROVISIONAL (R5: danger level of sleep and stress)`; from it sleep and stress show a «!» at the right end of their bar (UIX-010); bars and icons keep their colors and shapes |
+| `bar_labels_seconds`, `bar_labels_change`, `bar_labels_font_size` | `4.0` s, `0.10`, `16` | `# PROVISIONAL (R5: label timing)`; UX-D7: how long the name and percentage stay after a change of that size |
 | `ui_scale_min`, `ui_scale_max` | `0.6`, `1.25` | `# PROVISIONAL (R5: HUD scale range)` |
 | `quick_preview_resolution`, `quick_preview_spin_speed` | `96` px, `0.6` rad/s | `# PROVISIONAL (R5: preview resolution and spin)` |
 | `rumination_full_glow`, `rumination_shine_speed` | `0.45`, `1.0` | `# PROVISIONAL (R5: rumination at 100 %)` |
@@ -213,7 +217,7 @@ These effects only change how the received values look. They never feed back int
 
 ## Invariants
 
-1. Every displayed value is within `[0.0, 1.0]`. HUD rows show no percentage since 12/12; the (hidden) label still holds `round(value * 100)` followed by `%`, and the employee panel rows show it.
+1. Every displayed value is within `[0.0, 1.0]`. HUD rows show no percentage by default (see the labels mode); the (hidden) label still holds `round(value * 100)` followed by `%`, and the employee panel rows show it.
 2. The HUD never owns state. R2 (vitals) is the single source of truth. The HUD only keeps the last value received, for display.
 3. The scene opens and runs without `gameplay/`, `world/`, `content/`, or `main.tscn`.
 4. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
@@ -274,7 +278,8 @@ Both are covered by `game/presentation/hud/tests/test_hud_status.gd`.
 - [ ] **Scale (1/12):** `set_ui_scale` clamps to the range, keeps each group on its corner, and nothing is cut or overlaps at 1920x1080, 2520x1080 and 1920x1200. Covered by `test_hud_scale.gd`.
 - [ ] **Events and employee panel (#189):** each of the four events shows its notice and a chip; the end and unknown ids are handled; the panel offers Estado, Asignar tarea and Despedir, shows the bars with the HUD colors and icons, waits for the domain after each intent and closes with Esc. Covered by `test_hud_events.gd`.
 - [ ] **3D previews (1/12):** only slots with a model have a `SubViewport` (own world, camera, light, small); the model spins slowly; without a model the icon stays; number, units, name and selection outline stay, and the model stays inside the figure. Covered by `test_hud_quick_preview.gd`.
-- [ ] **Compact bars and debuff (12/12):** no names or percentages, icon on the left end of each bar, icon level/dim/glow/agitation/droop follow the bar, approved colours kept, `set_bar_debuff` fades in/out and badges the icon. Covered by `test_hud_bars.gd`.
+- [ ] **Bar labels and danger glyph (UX-D7, UIX-010):** the name and percentage show after a change of 10 points, while held and when the mode is `ALWAYS`; sleep and stress show «!» above `danger_alert_start`. Covered by `test_hud_bars.gd`.
+- [ ] **Compact bars and debuff (12/12):** no names or percentages by default, icon on the left end of each bar, icon level/dim/glow/agitation/droop follow the bar, approved colours kept, `set_bar_debuff` fades in/out and badges the icon. Covered by `test_hud_bars.gd`.
 - [ ] **Figures by distance (12/12):** circle/heptagon/hexagon/pentagon/rhombus by distance, morph, tint from icon/model/`set_quick_slot_color`, see-through glass, very slow opposite turns, still with `reduce_motion`. Covered by `test_hud_quick_shapes.gd`.
 - [ ] **Shaped slots (7/12):** four figures in key order, icon inside, name below, badges on the edge, 120 % growth from the center without moving or overlapping anything at 1920x1080, 2520x1080 and 1920x1200 for ui scales 0.6-1.25. Covered by `test_hud_quick_shapes.gd`.
 
@@ -310,3 +315,4 @@ Both are covered by `game/presentation/hud/tests/test_hud_status.gd`.
 | 2026-12-07 | New quick access design of the user (7/12): each slot is a figure (diamond, hexagon, circle, triangle, pentagon) with the icon or model inside, the name below and the key and units as badges on its edge; the selected figure grows to 120 % from its center without moving the other slots. No public method or signal changed. | r4/quickbar | Pending R1, R5 |
 | 2026-12-07 | Infernal Resources looks with the mouse without holding a button, jumps with Space, and shows the equipped weapon as a 3D model. The right click uses doors and secrets. Arrows no longer turn the camera. No public method changed. | this branch | Pending R1, R2, R5 |
 | 2026-12-08 | Control remap: the quick access drops its fifth slot (placeholder with no item). Keys `1`-`4` and the wheel cover the four slots; `get_quick_slot_ids()` returns four ids. No method signature changed. | controls-remap | Pending R1, R5 |
+| 2026-12-14 | T-140 / T-310: notice placement runs once per frame (`get_notice_placement_count`); bars show name and percentage on change, while held or always (`set_bar_labels_mode`, `set_bar_labels_held`, `Hud.BarLabelsMode`); sleep and stress show a «!» above the alert threshold; options gain «Mostrar valores de barras» (`bar_values` preference, `bar_values_change_requested`). Additive. | hardening/p-27 | Pending R1 (session wiring) |
