@@ -26,8 +26,10 @@ const ANCHORED: Array[Array] = [
 class FakeWorld:
 	extends Node
 	var points: Array[Dictionary] = []
+	var calls := 0
 
 	func interaction_points() -> Array[Dictionary]:
+		calls += 1
 		return points
 
 
@@ -45,6 +47,7 @@ func _run() -> void:
 	_check(script != null, "objective_marker_driver.gd exists")
 	if script != null:
 		await _test_driver(script)
+		await _test_retries_unresolved_anchor(script)
 	if _failures == 0:
 		print("PASS test_objective_marker_wiring")
 	else:
@@ -123,6 +126,43 @@ func _test_driver(script: GDScript) -> void:
 	driver.update(true, camera, null)
 	_check(marker.is_showing(), "turning them on shows the marker again")
 	for node: Node in [world, marker, camera, focused]:
+		node.free()
+
+
+## A pay box or table built after the task was selected (or right after a load)
+## still gets its marker: the driver looks the anchor up again about once a second.
+func _test_retries_unresolved_anchor(script: GDScript) -> void:
+	var world := FakeWorld.new()
+	root.add_child(world)
+	var marker: Control = (load(MARKER_PATH) as GDScript).new()
+	root.add_child(marker)
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.current = true
+	await process_frame
+	var driver: RefCounted = script.new()
+	driver.setup(marker, world)
+	var mission := MissionData.new()
+	mission.id = &"m_retry"
+	mission.tasks.assign([_new_task(&"fund", &"pay_box")])
+	var current := func(_task_id: StringName) -> float: return 0.0
+	driver.select_next(mission, current, Vector3.ZERO)
+	_check(world.calls == 1 and not marker.is_showing(), "an anchor missing from the world leaves the marker hidden")
+	driver.update(false, camera, null, 5.0)
+	_check(world.calls == 1, "the world view is required to retry")
+	driver.update(true, camera, null, 0.4)
+	driver.update(true, camera, null, 0.4)
+	_check(world.calls == 1, "the anchor is not looked up again before a second")
+	world.points.assign([{"at": Vector3(0, 0, -8), "id": &"office_pay_box"}])
+	driver.update(true, camera, null, 0.4)
+	_check(world.calls == 2 and marker.is_showing() and marker.get_distance_text() == "8 m",
+		"the marker appears once the pay box is built")
+	driver.update(true, camera, null, 5.0)
+	_check(world.calls == 2, "a resolved anchor is not looked up again")
+	driver.select_next(mission, func(_task_id: StringName) -> float: return 1.0, Vector3.ZERO)
+	driver.update(true, camera, null, 5.0)
+	_check(world.calls == 2 and not marker.is_showing(), "a finished mission neither retries nor shows the marker")
+	for node: Node in [world, marker, camera]:
 		node.free()
 
 

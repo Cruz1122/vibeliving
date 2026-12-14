@@ -708,7 +708,7 @@ func _process(delta: float) -> void:
 	_update_daily_gathering(delta)
 	_maybe_show_mission_briefing()
 	_sync_mission_tracker_visibility()
-	_update_objective_marker()
+	_update_objective_marker(delta)
 	if _is_furnishing():
 		if _viewmodel.is_equipping():
 			_furniture_hint.text = "Equipando caja…   |   Esc · Cancelar"
@@ -1680,9 +1680,9 @@ func _refresh_objective_anchor() -> void:
 
 ## The marker shows only in the world view, toward a resolved anchor the player
 ## is not already looking at (TUT-001).
-func _update_objective_marker() -> void:
+func _update_objective_marker(delta: float) -> void:
 	var focused: Node = _player.get_focused_interactable() if is_instance_valid(_player) else null
-	_objective_driver.update(_view == View.WORLD, _player_camera, focused)
+	_objective_driver.update(_view == View.WORLD, _player_camera, focused, delta)
 
 
 ## The objective marker driver, for tests and tools.

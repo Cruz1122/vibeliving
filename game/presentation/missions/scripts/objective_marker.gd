@@ -43,13 +43,18 @@ func _init() -> void:
 
 
 ## Shows the marker toward [param screen_position] (viewport pixels). With
-## [param on_screen] false it becomes an arrow on the nearest edge.
+## [param on_screen] false it becomes an arrow on the nearest edge. The session
+## calls this every frame, so an unchanged target and label cost nothing.
 func set_target(screen_position: Vector2, on_screen: bool, distance: float) -> void:
+	var moved := not _showing or on_screen != _on_screen or not screen_position.is_equal_approx(_target)
 	_showing = true
 	_target = screen_position
 	_on_screen = on_screen
 	_distance = maxf(distance, 0.0)
-	_label.text = get_distance_text()
+	var text := get_distance_text()
+	if not moved and text == _label.text:
+		return
+	_label.text = text
 	_label.visible = true
 	_layout_label()
 	set_process(not _reduce_motion)

@@ -108,8 +108,9 @@ Facts for actionable objectives (T-302):
 - `ObjectiveMarkerDriver` (`game/app/missions/objective_marker_driver.gd`):
   `setup(marker, world)`, `select_next(mission, current, from)` (anchor of the
   first unfinished task; rescans the world only when that task changes),
-  `update(in_world, camera, focused)` once per frame, `set_enabled(on)`,
-  `get_anchor_id()`.
+  `update(in_world, camera, focused, delta)` once per frame (`delta` paces a
+  retry, about once a second, of an anchor the world has not built yet),
+  `set_enabled(on)`, `get_anchor_id()`.
 - `SessionFlow` mounts `ObjectiveMarker` in the presentation mount, reselects on
   `mission_started` / `task_changed` / `chain_finished`, and updates it each
   frame: it shows only in the world view, toward a resolved anchor, and hides
