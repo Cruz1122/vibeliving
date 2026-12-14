@@ -2,8 +2,9 @@ class_name NpcTalkPanel
 extends Control
 ## The talk overlay: the NPC's line in the middle of the view, and the answers under it.
 ##
-## Keys 1–9 pick a choice. Authored follow-up options continue the branch; Esc or Cerrar
-## ends the conversation.
+## Keys 1–3 pick a visible choice and any other number key is left alone. Authored
+## follow-up options continue the branch; Esc or Cerrar ends the conversation, and a hint
+## on screen says so from the first line.
 
 signal dismissed
 
@@ -26,6 +27,10 @@ const LINE_WRAP := COLUMN_WIDTH
 ## The quick-access row occupies the bottom 164 px. The choices sit just above it.
 const ABOVE_KEYBINDS := 176.0
 const FALLBACK_NAME := Color(0.86, 0.78, 1.0)
+const CLOSE_HINT := "Esc para salir"
+const HINT_SIZE := 14
+const HINT_HEIGHT := 20.0
+const HINT_COLOR := Color(1.0, 1.0, 1.0, 0.75)
 
 var _bank: NpcDialogueBankData
 var _choices: Array[NpcPlayerOptionData] = []
@@ -34,6 +39,7 @@ var _answered := false
 var _line_box: Control
 var _message_height: float = 0.0
 var _speaker: Label
+var _hint: Label
 var _line: Label
 var _options: VBoxContainer
 var _raw_text: String = ""
@@ -49,6 +55,17 @@ func _ready() -> void:
 	_line_box.name = "LineBox"
 	_line_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_line_box)
+	_hint = _line_label(HINT_SIZE)
+	_hint.name = "CloseHint"
+	_hint.text = CLOSE_HINT
+	_hint.add_theme_color_override(&"font_color", HINT_COLOR)
+	_hint.add_theme_constant_override(&"outline_size", OUTLINE / 2)
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_hint.offset_left = -COLUMN_WIDTH * 0.5
+	_hint.offset_right = COLUMN_WIDTH * 0.5
+	_hint.offset_top = 0.0
+	_hint.offset_bottom = HINT_HEIGHT
+	_line_box.add_child(_hint)
 	_speaker = _line_label(NAME_SIZE)
 	_speaker.name = "Speaker"
 	_line_box.add_child(_speaker)
@@ -175,7 +192,7 @@ func _fit_message() -> void:
 	var name_measured := name_font.get_string_size(_speaker.text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_px)
 	var name_size := Vector2(minf(name_measured.x, LINE_WRAP), maxf(name_measured.y, name_font.get_height(name_px)))
 	_speaker.custom_minimum_size = name_size
-	var top := 14.0
+	var top := HINT_HEIGHT + 6.0
 	_speaker.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_speaker.offset_left = -name_size.x * 0.5
 	_speaker.offset_right = name_size.x * 0.5
@@ -315,13 +332,13 @@ func _align_options() -> void:
 	_options.offset_top = -ABOVE_KEYBINDS - _options_height()
 
 
-## True when the key is one of 1–9. Picks that option while the choices are up.
+## True only when the key picked an option that exists. Every other key, number or not, is
+## left for the caller so it never disappears silently.
 func try_number(key: Key) -> bool:
 	var index := int(key) - int(KEY_1)
-	if index < 0 or index > 8:
+	if index < 0 or _answered or _bank == null or index >= mini(MAX_CHOICES, _choices.size()):
 		return false
-	if not _answered and _bank != null and index < mini(MAX_CHOICES, _choices.size()):
-		_choose(index)
+	_choose(index)
 	return true
 
 
