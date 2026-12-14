@@ -13,7 +13,7 @@ var _failures: int = 0
 
 
 func _initialize() -> void:
-	await _test_change_request_arrives_in_crews()
+	await _test_change_request_arrives_in_mensajes()
 	await _test_three_answers_wait_for_domain()
 	await _test_change_request_states()
 	await _test_reputation_in_crews()
@@ -26,18 +26,18 @@ func _initialize() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-func _test_change_request_arrives_in_crews() -> void:
+func _test_change_request_arrives_in_mensajes() -> void:
 	var phone: Control = await _phone_with_project()
 	phone.show_change_request(&"cr1", &"p1", "¿Le ponemos modo oscuro?", 20, 25, 3)
 	await process_frame
 	_check(phone.is_banner_shown(), "a new change request shows a notification banner")
 	var requests: Array[Dictionary] = phone.get_change_requests()
 	_check(requests.size() == 1 and requests[0]["client"] == "Cliente S.A." and requests[0]["state"] == &"pending", "the request is stored with the project's client, pending: %s" % [requests])
-	phone.open_app(&"crews")
+	phone.open_app(&"chateo")
 	await process_frame
 	var app: Control = _app(phone)
 	var row: Button = app.get_conversation_row("Cliente S.A.")
-	_check(row != null, "Crews lists a conversation with the client")
+	_check(row != null, "Mensajes lists a conversation with the client (UX-D1 B)")
 	_check(row != null and row.find_child("ChangeTag", true, false) != null and _has_text(row, "Cambio"), "the row says 'Cambio' in text")
 	_check(row != null and _has_text(row, "@Tú Cambio de alcance: ¿Le ponemos modo oscuro?") == false and app.get_conversations()[0]["last_body"].begins_with("Cambio de alcance:"), "the preview names the change of scope")
 	app.open_conversation("Cliente S.A.")
@@ -51,10 +51,10 @@ func _test_change_request_arrives_in_crews() -> void:
 	for button_name in ["Accept", "Negotiate", "Reject"]:
 		var button: Button = _button(card, button_name)
 		_check(button != null and button.is_visible_in_tree() and not button.disabled, "%s is offered" % button_name)
-	# Mensajes never shows it.
-	phone.open_app(&"chateo")
+	# Crews is the team's app (UX-D1 B): it never shows a client's request.
+	phone.open_app(&"crews")
 	await process_frame
-	_check(_app(phone).get_conversations().is_empty(), "Mensajes does not show the change request")
+	_check(_app(phone).get_conversations().is_empty(), "Crews does not show the change request")
 	phone.free()
 
 
@@ -66,7 +66,7 @@ func _test_three_answers_wait_for_domain() -> void:
 		phone.change_request_negotiate_requested.connect(func(id: StringName) -> void: emitted.append([&"negotiate", id]))
 		phone.change_request_reject_requested.connect(func(id: StringName) -> void: emitted.append([&"reject", id]))
 		phone.show_change_request(&"cr1", &"p1", "Más cosas", 20, 25, 3)
-		var app: Control = await _open_crews_chat(phone)
+		var app: Control = await _open_client_chat(phone)
 		_button(app.get_change_card(&"cr1"), answer[0]).pressed.emit()
 		await process_frame
 		_button(app.get_change_card(&"cr1"), answer[0]).pressed.emit()
@@ -89,7 +89,7 @@ func _test_change_request_states() -> void:
 	var emitted: Array = []
 	phone.change_request_accept_requested.connect(func(id: StringName) -> void: emitted.append(id))
 	phone.show_change_request(&"cr1", &"p1", "Más cosas", -1, -1, -1)
-	var app: Control = await _open_crews_chat(phone)
+	var app: Control = await _open_client_chat(phone)
 	var card: Control = app.get_change_card(&"cr1")
 	_check(not _visible(card, "Term_work") and not _visible(card, "Term_price") and not _visible(card, "Term_esteem"), "terms that did not arrive are hidden")
 	_button(card, "Accept").pressed.emit()
@@ -173,10 +173,13 @@ func _test_layouts() -> void:
 	phone.open_app(&"crews")
 	await process_frame
 	await process_frame
+	var reputation: Control = _app(phone).find_child("ReputationRow", true, false)
+	_check(_overflow(reputation, _app(phone).get_global_rect()) == "", "the reputation line fits the phone: %s" % _overflow(reputation, _app(phone).get_global_rect()))
+	phone.open_app(&"chateo")
+	await process_frame
+	await process_frame
 	var app: Control = _app(phone)
 	var screen: Rect2 = app.get_global_rect()
-	var reputation: Control = app.find_child("ReputationRow", true, false)
-	_check(_overflow(reputation, screen) == "", "the reputation line fits the phone: %s" % _overflow(reputation, screen))
 	app.open_conversation("Cliente S.A.")
 	await process_frame
 	await process_frame
@@ -222,7 +225,7 @@ func _test_playground() -> void:
 	_check(phone.get_reputation() >= 0, "playground: the stub sends a reputation")
 	playground.get_node("%ChangeRequest").pressed.emit()
 	await process_frame
-	_check(phone.get_change_requests().size() == 1 and phone.get_current_app() == &"crews", "playground: 'Cambio de alcance' sends a request and opens Crews")
+	_check(phone.get_change_requests().size() == 1 and phone.get_current_app() == &"chateo", "playground: 'Cambio de alcance' sends a request and opens Mensajes")
 	var app: Control = _app(phone)
 	app.open_conversation(phone.get_change_requests()[0]["client"])
 	await process_frame
@@ -256,8 +259,8 @@ func _phone_with_project() -> Control:
 	return phone
 
 
-func _open_crews_chat(phone: Control) -> Control:
-	phone.open_app(&"crews")
+func _open_client_chat(phone: Control) -> Control:
+	phone.open_app(&"chateo")
 	await process_frame
 	var app: Control = _app(phone)
 	app.open_conversation("Cliente S.A.")

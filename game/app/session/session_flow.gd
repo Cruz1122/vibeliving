@@ -190,6 +190,7 @@ var _new_game := true
 var _ending_complete := false
 var _last_clock_minute := -1
 var _preferences := PlayerPreferences.new()
+var _cached_shadow_lights: Array[DirectionalLight3D] = []
 ## Player key and gamepad bindings (Opciones > Controles), saved apart (7/12).
 var _input_bindings := InputBindings.new()
 ## The last input came from a gamepad (prompts show pad buttons).
@@ -268,6 +269,9 @@ var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
+## Employees whose pay box was already synced this session: only a notice that appears
+## after that is announced, so a load rebuilds old notices quietly.
+var _pay_synced: Dictionary = {}
 ## Day whose 09:00 unpaid pay-box warning is queued waiting for Crews (T-506).
 var _payroll_warning_pending_day: int = 0
 var _office_assignment: PopupMenu
@@ -464,9 +468,9 @@ func _ready() -> void:
 	_pause.title_requested.connect(_back_to_title)
 	for menu: Control in [_title, _pause]:
 		menu.volume_change_requested.connect(_save_volume)
-		menu.mouse_sensitivity_change_requested.connect(_save_preference.bind(&"sensitivity"))
-		menu.fov_change_requested.connect(_save_preference.bind(&"fov"))
-		menu.ui_scale_change_requested.connect(_save_preference.bind(&"ui_scale"))
+		menu.mouse_sensitivity_change_requested.connect(_save_slider_preference.bind(&"sensitivity"))
+		menu.fov_change_requested.connect(_save_slider_preference.bind(&"fov"))
+		menu.ui_scale_change_requested.connect(_save_slider_preference.bind(&"ui_scale"))
 		menu.subtitles_change_requested.connect(_save_preference.bind(&"subtitles"))
 		menu.reduce_motion_change_requested.connect(_save_preference.bind(&"reduce_motion"))
 		menu.invert_y_change_requested.connect(_save_preference.bind(&"invert_y"))
@@ -476,10 +480,7 @@ func _ready() -> void:
 		# the embedded OptionsMenu instead of widening the title/pause contract.
 		var options := _embedded_options(menu)
 		if options != null:
-			options.quality_preset_change_requested.connect(_save_quality_preset)
-			options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
-			options.shadow_distance_change_requested.connect(_save_graphics_preference.bind(&"shadow_distance"))
-			options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
+			_wire_graphics_options(options)
 			options.input_binding_change_requested.connect(_on_input_binding_change)
 			options.input_bindings_reset_requested.connect(_on_input_bindings_reset)
 	_input_bindings.load_saved()
@@ -566,6 +567,9 @@ func _ready() -> void:
 	# undo the mode/VSync they set before mounting the scene.
 	if not startup_display_is_script_owned():
 		apply_display_preferences(_preferences.read(&"fullscreen"), _preferences.read(&"vsync"))
+		if _preferences.has_key(&"window_size") and not _preferences.read(&"fullscreen"):
+			var window_size_applied := apply_saved_window_size(_preferences)
+			_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
 
 	hud.quick_slot_select_requested.connect(_on_quick_slot)
 	hud.set_balance(economy.get_balance())
@@ -644,6 +648,15 @@ func _embedded_options(menu: Control) -> Control:
 	return menu.find_child("OptionsMenu", true, false) as Control
 
 
+func _set_window_size_hint_visible(visible: bool) -> void:
+	for menu: Control in [_title, _pause]:
+		if menu == null:
+			continue
+		var options := _embedded_options(menu)
+		if options != null:
+			options.set_window_size_hint_visible(visible)
+
+
 func _device_viewport(resolution: Vector2i) -> SubViewport:
 	var viewport := SubViewport.new()
 	viewport.size = resolution
@@ -651,6 +664,10 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(viewport)
 	return viewport
+
+
+func _exit_tree() -> void:
+	_preferences.flush()
 
 
 func _process(delta: float) -> void:
@@ -1424,7 +1441,52 @@ func _sync_psychosis() -> void:
 
 
 func _save_volume(channel: StringName, value: float) -> void:
-	_save_preference(value, channel)
+	_save_slider_preference(value, channel)
+
+
+func _save_slider_preference(value: Variant, key: StringName) -> void:
+	_preferences.set_value(key, value)
+	match key:
+		&"master", &"music", &"sfx", &"crews":
+			var volume := clampf(float(_preferences.read(key)), 0.0, 1.0)
+			_audio.set_channel_volume(key, volume)
+			_title.set_volume(key, volume)
+			_pause.set_volume(key, volume)
+		&"sensitivity":
+			var sensitivity := clampf(float(_preferences.read(key)), 0.25, 2.0)
+			_title.set_mouse_sensitivity(sensitivity)
+			_pause.set_mouse_sensitivity(sensitivity)
+			if is_instance_valid(_player):
+				_player.mouse_sensitivity = FpsController.DEFAULT_MOUSE_SENSITIVITY * sensitivity
+		&"fov":
+			var fov := clampf(float(_preferences.read(key)), 60.0, 100.0)
+			_title.set_fov(fov)
+			_pause.set_fov(fov)
+			if is_instance_valid(_player):
+				_player.set_field_of_view(fov)
+		&"ui_scale":
+			var scale := clampf(float(_preferences.read(key)), 0.6, 1.25)
+			_title.set_ui_scale(scale)
+			_pause.set_ui_scale(scale)
+			hud.set_ui_scale(scale)
+			if is_instance_valid(_mission_tracker):
+				_mission_tracker.set_ui_scale(scale)
+
+
+func _flush_preferences() -> void:
+	_preferences.flush()
+
+
+func _wire_graphics_options(options: Control) -> void:
+	options.preferences_commit_requested.connect(_flush_preferences)
+	options.quality_preset_change_requested.connect(_save_quality_preset)
+	options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
+	options.shadow_distance_change_requested.connect(_save_slider_graphics_preference.bind(&"shadow_distance"))
+	options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
+	options.render_scale_change_requested.connect(_save_slider_graphics_preference.bind(&"render_scale"))
+	options.shadows_enabled_change_requested.connect(_save_graphics_preference.bind(&"shadows_enabled"))
+	options.fps_cap_change_requested.connect(_save_graphics_preference.bind(&"fps_cap"))
+	options.window_size_change_requested.connect(_save_graphics_preference.bind(&"window_size"))
 
 
 func _save_preference(value: Variant, key: StringName) -> void:
@@ -1433,6 +1495,13 @@ func _save_preference(value: Variant, key: StringName) -> void:
 	# never on every slider tick and never one setting from the other's control.
 	if key == &"fullscreen":
 		apply_fullscreen(_preferences.read(&"fullscreen"))
+		if _preferences.read(&"fullscreen"):
+			_set_window_size_hint_visible(_preferences.has_key(&"window_size"))
+		elif _preferences.has_key(&"window_size"):
+			var window_size_applied := apply_saved_window_size(_preferences)
+			_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
+		else:
+			_set_window_size_hint_visible(false)
 	elif key == &"vsync":
 		apply_vsync(_preferences.read(&"vsync"))
 	_apply_preferences()
@@ -1446,9 +1515,53 @@ func _save_quality_preset(preset: StringName) -> void:
 
 ## One graphics knob moved: it no longer matches a preset, so mark the rest custom.
 func _save_graphics_preference(value: Variant, key: StringName) -> void:
-	_preferences.write(key, value)
-	_preferences.write(&"quality_preset", PlayerPreferences.CUSTOM_PRESET)
-	_apply_preferences()
+	if not _preferences.set_graphics_value(key, value):
+		return
+	_preferences.flush()
+	_sync_graphics_option_controls(key)
+	_apply_graphics_option(key)
+
+
+func _save_slider_graphics_preference(value: Variant, key: StringName) -> void:
+	if not _preferences.set_graphics_value(key, value):
+		return
+	_sync_graphics_option_controls(key)
+	_apply_graphics_option(key)
+
+
+func _sync_graphics_option_controls(key: StringName) -> void:
+	for menu: Control in [_title, _pause]:
+		var options := _embedded_options(menu)
+		if options == null:
+			continue
+		options.set_quality_preset(PlayerPreferences.CUSTOM_PRESET)
+		match key:
+			&"msaa":
+				options.set_msaa(int(_preferences.read(key)))
+			&"shadow_distance":
+				options.set_shadow_distance(float(_preferences.read(key)))
+			&"shadow_quality":
+				options.set_shadow_quality(int(_preferences.read(key)))
+				options.set_shadows_enabled(bool(_preferences.read(&"shadows_enabled")))
+			&"render_scale":
+				options.set_render_scale(float(_preferences.read(key)))
+			&"shadows_enabled":
+				options.set_shadows_enabled(bool(_preferences.read(key)))
+			&"fps_cap":
+				options.set_fps_cap(int(_preferences.read(key)))
+			&"window_size":
+				options.set_window_size(Vector2i(_preferences.read(key)))
+
+
+func _apply_graphics_option(key: StringName) -> void:
+	if key == &"window_size":
+		var window_size_applied := apply_window_size(Vector2i(_preferences.read(key)))
+		_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
+	else:
+		PlayerPreferences.apply_graphics_setting(get_viewport(), _active_shadow_lights(), key, _preferences.read(key))
+	if key in [&"shadow_quality", &"shadows_enabled"] and is_instance_valid(_viewmodel):
+		_viewmodel.set_flashlight_shadows(
+			int(_preferences.read(&"shadow_quality")) >= 2 and bool(_preferences.read(&"shadows_enabled")))
 
 
 func _apply_preferences() -> void:
@@ -1469,6 +1582,10 @@ func _apply_preferences() -> void:
 	var msaa := int(_preferences.read(&"msaa"))
 	var shadow_distance := float(_preferences.read(&"shadow_distance"))
 	var shadow_quality := int(_preferences.read(&"shadow_quality"))
+	var render_scale := float(_preferences.read(&"render_scale"))
+	var shadows_enabled := bool(_preferences.read(&"shadows_enabled"))
+	var fps_cap := int(_preferences.read(&"fps_cap"))
+	var window_size: Vector2i = _preferences.read(&"window_size")
 	for menu: Control in [_title, _pause]:
 		menu.set_mouse_sensitivity(sensitivity)
 		menu.set_fov(fov)
@@ -1485,6 +1602,10 @@ func _apply_preferences() -> void:
 		options.set_msaa(clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X))
 		options.set_shadow_distance(clampf(shadow_distance, 20.0, 120.0))
 		options.set_shadow_quality(clampi(shadow_quality, 0, 2))
+		options.set_render_scale(clampf(render_scale, 0.5, 1.0))
+		options.set_shadows_enabled(shadows_enabled)
+		options.set_fps_cap(fps_cap)
+		options.set_window_size(window_size)
 	hud.set_ui_scale(scale)
 	_audio.set_subtitles_enabled(subtitles)
 	_loading.set_reduce_motion(reduced)
@@ -1512,11 +1633,14 @@ func _apply_camera_preferences() -> void:
 ## mounted after the options are created (see _mount_world), so this runs again there.
 func _apply_graphics_preferences() -> void:
 	var viewport := get_viewport()
+	PlayerPreferences.apply_graphics_setting(
+		viewport, _cached_shadow_lights, &"fps_cap", _preferences.read(&"fps_cap"))
 	if viewport == null:
 		return
+	_refresh_shadow_lights()
 	PlayerPreferences.apply_graphics(
 		viewport,
-		_shadow_lights(),
+		_cached_shadow_lights,
 		int(_preferences.read(&"msaa")),
 		float(_preferences.read(&"shadow_distance")),
 		int(_preferences.read(&"shadow_quality")),
@@ -1548,10 +1672,31 @@ func _sky_quality_for_preset(preset: StringName) -> int:
 	return -1
 
 
+## Refreshes the world light cache after a world mount or profile rebuild.
+func _refresh_shadow_lights(tree: SceneTree = null) -> void:
+	_cached_shadow_lights = _shadow_lights(tree)
+
+
+## Drops freed or detached instances without walking the world on a slider tick.
+func _active_shadow_lights() -> Array[DirectionalLight3D]:
+	var active: Array[DirectionalLight3D] = []
+	for candidate: Variant in _cached_shadow_lights:
+		if not is_instance_valid(candidate) or not candidate is DirectionalLight3D:
+			continue
+		var light := candidate as DirectionalLight3D
+		if light.is_inside_tree():
+			active.append(light)
+	_cached_shadow_lights = active
+	return active
+
+
 ## The profile's shadow-casting sun and moon, wherever the world mounted it.
-func _shadow_lights() -> Array[DirectionalLight3D]:
+func _shadow_lights(tree: SceneTree = null) -> Array[DirectionalLight3D]:
 	var lights: Array[DirectionalLight3D] = []
-	for profile: Node in get_tree().get_nodes_in_group(&"vibeliving_visual_profile"):
+	var active_tree := tree if tree != null else get_tree()
+	if active_tree == null:
+		return lights
+	for profile: Node in active_tree.get_nodes_in_group(&"vibeliving_visual_profile"):
 		if not is_instance_valid(profile) or profile.is_queued_for_deletion():
 			continue
 		for child: Node in profile.find_children("*", "DirectionalLight3D", true, false):
@@ -1596,6 +1741,52 @@ static func apply_fullscreen(fullscreen: bool, driver_name: String = "") -> void
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif not fullscreen and mode != DisplayServer.WINDOW_MODE_WINDOWED:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## Applies a saved size only when a player selected one.
+func apply_saved_window_size(preferences: PlayerPreferences, driver_name: String = "") -> bool:
+	if not preferences.has_key(&"window_size"):
+		return false
+	return apply_window_size(Vector2i(preferences.read(&"window_size")), driver_name)
+
+
+## Keeps the requested window inside a screen's usable area and centres it.
+func window_rect_for_usable_rect(requested_size: Vector2i, usable_rect: Rect2i) -> Rect2i:
+	if usable_rect.size.x <= 0 or usable_rect.size.y <= 0:
+		return Rect2i(usable_rect.position, Vector2i.ZERO)
+	var size := Vector2i(
+		clampi(requested_size.x, 1, usable_rect.size.x),
+		clampi(requested_size.y, 1, usable_rect.size.y))
+	var position := usable_rect.position + Vector2i(
+		(usable_rect.size.x - size.x) / 2,
+		(usable_rect.size.y - size.y) / 2)
+	return Rect2i(position, size)
+
+
+func window_mode_allows_resize(mode: int) -> bool:
+	return mode == DisplayServer.WINDOW_MODE_WINDOWED
+
+
+func _window_size_mode_blocks_resize() -> bool:
+	var driver := DisplayServer.get_name()
+	return display_applies(driver) and not window_mode_allows_resize(DisplayServer.window_get_mode())
+
+
+## Applies a selected size only when a real window is in windowed mode.
+func apply_window_size(size: Vector2i, driver_name: String = "") -> bool:
+	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
+	if not display_applies(driver) or not window_mode_allows_resize(DisplayServer.window_get_mode()):
+		return false
+	var requested := size if PlayerPreferences.WINDOW_SIZE_OPTIONS.has(size) else Vector2i(1920, 1080)
+	var geometry := window_rect_for_usable_rect(
+		requested, DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()))
+	if geometry.size == Vector2i.ZERO:
+		return false
+	if DisplayServer.window_get_size() != geometry.size:
+		DisplayServer.window_set_size(geometry.size)
+	if DisplayServer.window_get_position() != geometry.position:
+		DisplayServer.window_set_position(geometry.position)
+	return true
 
 
 ## Vertical sync through DisplayServer, only when it actually changes.
@@ -3916,7 +4107,7 @@ func _mount_physical_offices() -> void:
 	company.employee_startled.connect(_on_employee_startled)
 	company.employee_resigned.connect(_on_employee_resigned)
 	_phone.team_app = &"crews"
-	_phone.chat_reply_chosen.connect(_on_pay_reply)
+	_phone.crews_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
 		var door: Node3D = _world.office_entrance(stage)
 		door.access_requested.connect(_open_office.bind(stage))
@@ -4273,17 +4464,24 @@ func _resolve_computer_station(unit: int) -> bool:
 func _sync_pay_message(employee: Dictionary) -> void:
 	var missed: int = company.get_pay_box(employee.id).missed
 	var current: StringName = _pay_messages.get(employee.id, &"")
+	var announce: bool = _pay_synced.has(employee.id) and _crews_available()
+	_pay_synced[employee.id] = true
 	if missed == 0:
 		if current != &"":
 			_phone.set_reply_options(current, PackedStringArray())
 			_pay_messages.erase(employee.id)
 		return
 	var id := StringName("pay_notice_%s_%d" % [employee.id, absi(missed)])
-	if id == current:
+	# The notice shares Crews' bounded staff history: once newer messages push it out,
+	# post it again (quietly) so the pay box can still be acknowledged from the phone.
+	if id == current and _phone.has_crews_message(id):
 		return
+	announce = announce and id != current
 	_pay_messages[employee.id] = id
-	_phone.add_chat_message(id, employee.display_name,
-		"Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?", missed > 0)
+	# UX-D1 B: an employee talks to the player in Crews, never in the client app.
+	_phone.add_staff_crews_message({"id": id, "author": employee.display_name, "unread": missed > 0,
+		"body": "Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?",
+		"notify": missed > 0}, announce)
 	if missed > 0:
 		_phone.set_reply_options(id, PackedStringArray(["Ya lo vi. Voy a revisar tu caja."]))
 
@@ -4412,7 +4610,7 @@ func _open_office_assignment(unit: int) -> void:
 			_flash_prompt("Puesto de %s" % employee.display_name)
 			return
 	if employees.is_empty():
-		_flash_prompt("Contrata primero en Mensajes → Equipo")
+		_flash_prompt("Contrata primero en %s → Equipo" % _phone.APP_NAMES[_phone.team_app])
 		return
 	_office_assignment.clear()
 	_office_assignment.set_meta(&"station", station)
@@ -4801,7 +4999,7 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			flash = "%s: proyecto hasta el día %d. Ábrelo en el computador." % [client, until]
 	elif mode == AserradorRules.CONTEXT_RECOVERY:
 		if not aserrador_meeting.was_recovery_settled():
-			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa Mensajes."
+			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 			flash = "%s: la recuperación no se pudo registrar." % client
 		elif result == AserradorRules.RESULT_PERFECT:
 			body = "Salvado: cobras como si hubieras entregado a tiempo y tu clientela confía más en ti."
@@ -4813,11 +5011,11 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			body = "No se pudo salvar: el contrato se pierde y perdiste 15 de confianza."
 			flash = "%s: se perdió el contrato." % client
 	elif result == AserradorRules.RESULT_FAILED:
-		body = "Eso no salió. El encargo sigue como estaba. Revisa Mensajes."
+		body = "Eso no salió. El encargo sigue como estaba. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 		flash = "La reunión no salió."
 	else:
-		body = "Listo. La reunión quedó. Revisa el encargo en Mensajes."
-		flash = "Reunión lista. Revisa Mensajes."
+		body = "Listo. La reunión quedó. Revisa el encargo en %s." % _phone.APP_NAMES[_phone.contracts_app]
+		flash = "Reunión lista. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 	_phone.add_chat_message(
 		StringName("meeting_result:%s:%d" % [_meeting_contract, session.clock.get_day()]),
 		client, body
