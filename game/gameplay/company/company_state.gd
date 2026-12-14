@@ -82,7 +82,8 @@ const FACTOR_UNOBSERVED: float = 1.0
 const FACTOR_DISTRACTED: float = 0.1
 ## Reference productivity per level (BAL-D5 A, REQ 18): normalises each
 ## archetype around its level's base work_units_per_hour without stacking a
-## second level multiplier.
+## second level multiplier. Kept as a provisional code table for 1.1 because
+## it mirrors the fixed three-level REQ 18 baseline.
 const LEVEL_REFERENCE_PRODUCTIVITY: Dictionary[StringName, float] = {
 	&"junior": 0.55,
 	&"intermediate": 0.55,

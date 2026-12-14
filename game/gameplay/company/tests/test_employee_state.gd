@@ -222,22 +222,21 @@ func _test_rumination_full_boosts_one_hour() -> void:
 	company.assign(&"employee_1", _active_project())
 	company.set_player_room(OFFICE)
 
+	# Shipped employee_vitals_config.tres: +25% cap at 40 h (+0.625%/h).
+	# h10 (0 h exp): 4.4; h11 (1 h): +4.4275 = 8.8275;
+	# h12 (2 h, x1.5 buff): +6.6825 = 15.51; h13 (3 h): +4.4825 = 19.9925.
 	company.advance_hour(10)
-	var after_10: float = 4.4
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), after_10), "the first hour is normal")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "the first hour is normal (4.4)")
 	company.advance_hour(11)
-	var after_11: float = after_10 + 4.4 * (1.0 + 0.25 * (1.0 / 40.0))
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), after_11), "the bar fills without a boost yet")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 8.8275), "the bar fills without a boost yet (8.8275)")
 	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"rumination"), 1.0),
 		"the rumination bar is full")
 	company.advance_hour(12)
-	var after_12: float = after_11 + 4.4 * 1.5 * (1.0 + 0.25 * (2.0 / 40.0))
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), after_12),
-		"the next hour works at x1.5")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 15.51),
+		"the next hour works at x1.5 (15.51)")
 	company.advance_hour(13)
-	var after_13: float = after_12 + 4.4 * (1.0 + 0.25 * (3.0 / 40.0))
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), after_13),
-		"the boost lasts one game hour")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 19.9925),
+		"the boost lasts one game hour (19.9925)")
 
 
 func _test_mostly_distracted_day_lowers_quality() -> void:

@@ -57,6 +57,7 @@ func _initialize() -> void:
 	_test_employee_work_hours_do_not_add_tier_quality_bonus()
 	_test_station_computer_equipment_factor_and_fallback()
 	_test_experience_and_wellbeing_in_productivity_formula()
+	_test_estimate_offer_hours_experience_equipment_and_stress()
 	_test_no_work_without_project_tool_or_shift()
 	_test_distraction_and_startle()
 	_test_payroll_once_and_before_renewals()
@@ -319,17 +320,15 @@ func _test_employee_works_inside_the_workday() -> void:
 	company.advance_hour(10)
 	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "an observed junior adds 4 x 1.1")
 	_hours(company, range(11, 19))
-	var nine_hours: float = 0.0
-	for h: int in range(9):
-		nine_hours += 4.4 * _exp_factor(float(h))
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), nine_hours),
-		"09:00 to 18:00 adds 9 hours with GDD-D3 experience scaling")
+	# Shipped employee_vitals_config.tres: +25% experience cap at 40 h (+0.625%/h).
+	# Sum of 4.4 * (1 + 0.00625 * h) for h=0..8 = 40.59; +0.5 h at h=9 = 42.91375.
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 40.59),
+		"09:00 to 18:00 adds 9 hours with shipped experience curve (40.59)")
 	company.advance_hour(19)
-	var full_shift: float = nine_hours + 0.5 * 4.4 * _exp_factor(9.0)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), full_shift), "discipline 0.75 leaves at 18:30")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 42.91375), "discipline 0.75 leaves at 18:30 (42.91375)")
 	_check(_employee(company)["status"] == &"off_shift", "after 18:30 the junior is off shift")
 	_hours(company, [20, 21, 22, 23, 0, 1, 2, 3, 4])
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), full_shift), "from 19:01 nobody adds work")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 42.91375), "from 19:01 nobody adds work")
 
 
 ## A project with no work left no longer needs development, so its developer
@@ -353,15 +352,16 @@ func _test_precise_work_advancement_is_idempotent() -> void:
 	var progressed: float = _contracts.get_work_done(PROJECT)
 	_check(is_equal_approx(progressed, 2.2), "30 precise minutes add half an observed hour")
 	company.advance_hour(10)
-	var expected_first_hour: float = 2.2 + 2.2 * _exp_factor(0.5)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), expected_first_hour),
-		"legacy hour call adds only unprocessed time")
+	# Second half-hour runs at 0.5 h experience (x1.003125): 2.2 + 2.206875 = 4.406875.
+	# Next hour at 1.0 h experience runs at 4.4 * 1.00625 = 4.4275 u/h.
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.406875),
+		"legacy hour call adds only unprocessed time (4.406875)")
 	company.advance_work_to(570.0)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), expected_first_hour),
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.406875),
 		"replaying a minute is idempotent")
 	_check(is_equal_approx(company.estimate_project_hours(&"employee_1", PROJECT),
-		(_contracts.get_remaining_work(PROJECT) / (4.0 * 1.1 * _exp_factor(1.0)))),
-		"estimate reports remaining focused hours with experience")
+		_contracts.get_remaining_work(PROJECT) / 4.4275),
+		"estimate reports remaining focused hours at 4.4275 u/h")
 
 	var late_assignment: CompanyState = _staffed_company()
 	late_assignment.set_player_room(OFFICE)
@@ -424,15 +424,16 @@ func _test_level_scale_and_no_high_dependency_penalty() -> void:
 
 	company.set_player_room(OFFICE)
 	company.advance_hour(11)
-	var after_observed: float = 9.0 + 9.0 * 1.1 * _exp_factor(1.0)
-	_check(is_equal_approx(_contracts.get_work_done(project), after_observed),
-		"observed senior hour at tool I equals 9.0 x 1.1 x experience")
+	# Hour 11 at 1 h exp (x1.00625): 9.0 + 9.9 * 1.00625 = 18.961875.
+	_check(is_equal_approx(_contracts.get_work_done(project), 18.961875),
+		"observed senior hour at tool I at 1 h exp totals 18.961875")
 
 	company.set_player_room(HALL)
 	_distracted = true
 	company.advance_hour(12)
-	_check(is_equal_approx(_contracts.get_work_done(project), after_observed + 9.0 * 0.1 * _exp_factor(2.0)),
-		"distracted senior hour at tool I equals 9.0 x 0.1 x experience")
+	# Hour 12 at 2 h exp (x1.0125): 18.961875 + 0.9 * 1.0125 = 19.873125.
+	_check(is_equal_approx(_contracts.get_work_done(project), 19.873125),
+		"distracted senior hour at tool I at 2 h exp totals 19.873125")
 
 	# Intermediate archetypes normalize productivity against 0.55 with no extra level factor,
 	# and scrolltok >= 0.8 applies factor 1.0 when unobserved and focused.
@@ -636,6 +637,45 @@ func _test_experience_and_wellbeing_in_productivity_formula() -> void:
 		"_work matches estimate_project_hours rate (worked=%.4f vs rate=%.4f)" % [worked, expected_rate])
 
 
+## Literal-number pins for estimate_offer_hours (nominal rate):
+## includes experience and equipment factor, and intentionally ignores transient
+## stress >= 70 so policies do not reject offers over a temporary stress spike.
+func _test_estimate_offer_hours_experience_equipment_and_stress() -> void:
+	var company: CompanyState = _staffed_company(1)
+	# Junior base 4.0 u/h on basic laptop (x1.0) at 20 h experience (x1.125) -> 4.5 u/h.
+	var saved: Dictionary = company.to_save()
+	saved["employees"][&"employee_1"]["experience"] = 20.0
+	_check(company.from_save(saved), "setup: load junior with 20 h experience")
+	_check(is_equal_approx(company.estimate_offer_hours(&"employee_1", 90.0), 20.0),
+		"20 h experience (4.5 u/h): 90 units estimate exactly 20.0 hours")
+
+	# At 40 h experience cap (x1.25) -> 5.0 u/h.
+	saved["employees"][&"employee_1"]["experience"] = 40.0
+	_check(company.from_save(saved), "setup: load junior at 40 h experience cap")
+	_check(is_equal_approx(company.estimate_offer_hours(&"employee_1", 100.0), 20.0),
+		"40 h experience cap (5.0 u/h): 100 units estimate exactly 20.0 hours")
+
+	# Workstation (x1.5) + 20 h experience (x1.125) -> 6.75 u/h nominal -> 121.5 u = 18.0 h.
+	saved["employees"][&"employee_1"]["experience"] = 20.0
+	_check(company.from_save(saved), "setup: restore 20 h experience")
+	_check(company.set_station_computer(&"desk_1", &"computer_workstation"), "setup: workstation x1.5")
+	_check(is_equal_approx(company.estimate_offer_hours(&"employee_1", 121.5), 18.0),
+		"workstation x1.5 + 20 h experience (6.75 u/h): 121.5 units estimate exactly 18.0 hours")
+
+	# Stress >= 70 is intentionally ignored by nominal estimate_offer_hours (stays 18.0 h),
+	# while assigned estimate_project_hours reflects the x0.9 stress penalty (6.075 u/h -> 20.0 h).
+	var stressed_save: Dictionary = company.to_save()
+	stressed_save["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 0.70
+	_check(company.from_save(stressed_save), "setup: load stress 70 on workstation junior")
+	_check(is_equal_approx(company.estimate_offer_hours(&"employee_1", 121.5), 18.0),
+		"estimate_offer_hours intentionally ignores stress >= 70 (stays 18.0 hours)")
+	var project: StringName = _active_project(121.5)
+	_check(company.assign(&"employee_1", project), "setup: assign stressed junior")
+	company.set_player_room(HALL)
+	_check(is_equal_approx(company.estimate_project_hours(&"employee_1", project), 20.0),
+		"estimate_project_hours applies x0.9 stress penalty (6.075 u/h -> 20.0 hours)")
+
+
 func _test_no_work_without_project_tool_or_shift() -> void:
 	var idle: CompanyState = _staffed_company()
 	_active_project()
@@ -677,8 +717,10 @@ func _test_distraction_and_startle() -> void:
 	_distracted = false
 	company.set_player_room(HALL)
 	company.advance_hour(12)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 0.4 + 4.4 + 4.0 * _exp_factor(1.0)),
-		"unobserved and focused adds 4 x 1.0 x experience")
+	# Hour 10 distracted (0.4, 0 exp) + hour 11 observed (4.4, -> 1 h exp)
+	# + hour 12 unobserved at 1 h exp (4.0 * 1.00625 = 4.025) = 8.825.
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 8.825),
+		"unobserved and focused at 1 h exp totals 8.825")
 
 
 func _test_payroll_once_and_before_renewals() -> void:
@@ -865,10 +907,6 @@ func _save_with(overrides: Dictionary) -> Dictionary:
 	}
 	data.merge(overrides, true)
 	return data
-
-
-func _exp_factor(worked_hours: float) -> float:
-	return 1.0 + 0.25 * minf(worked_hours / 40.0, 1.0)
 
 
 func _check(condition: bool, message: String) -> void:
