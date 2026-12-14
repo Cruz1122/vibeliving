@@ -46,7 +46,6 @@ var _relations: ClientRelations
 var _config: Dictionary = {}
 var _is_configured: bool = false
 var _stage: StringName = STAGE_FREELANCER
-var _client_of_day: Dictionary = {}
 var _expected_client_count: int = 0
 ## Offer indexes per day and outreach answers; the session shares a saved one.
 var _ledger: OfferLedger = OfferLedger.new()
@@ -67,8 +66,8 @@ func is_configured() -> bool:
 	return _is_configured
 
 
-## Shares [param ledger] (offer indexes and outreach answers) so they survive a new
-## board (stage change) and a reload of the same day.
+## Shares [param ledger] (offer indexes, outreach answers and the client of the day)
+## so they survive a new board (stage change) and a reload of the same day.
 func use_ledger(ledger: OfferLedger) -> void:
 	if ledger != null:
 		_ledger = ledger
@@ -104,10 +103,7 @@ func is_fame_active() -> bool:
 func roll_day(day: int, active_projects: int = 0, seed: int = 0) -> Array[Dictionary]:
 	if not _is_configured or day < 1:
 		return []
-	var candidates: Array[Dictionary] = []
-	for client: Dictionary in _clients:
-		if _relations.can_offer(client["id"]) and _is_available(client, day):
-			candidates.append(client)
+	var candidates := _candidates_on(day)
 
 	var offers: Array[Dictionary] = []
 	var limit: int = get_offers_per_day(_stage)
@@ -118,11 +114,26 @@ func roll_day(day: int, active_projects: int = 0, seed: int = 0) -> Array[Dictio
 		for index: int in range(limit):
 			var client: Dictionary = _pick_weighted(candidates, rng)
 			offers.append(_make_offer(client, day, start_index + index, rng))
-		_client_of_day = _choose_client_of_day(candidates, rng, day)
-		client_of_day_changed.emit(_client_of_day)
+		_publish_client_of_day(candidates, rng, day)
 
 	offers_rolled.emit(day, offers)
 	return offers
+
+
+## Makes sure [param day] has its client of the day, whether or not offers were rolled
+## (a full board skips [method roll_day], and the street client does not depend on a
+## free slot, CON-007). Returns today's client, or {} when nobody can offer.
+func ensure_client_of_day(day: int, seed: int = 0) -> Dictionary:
+	if not _is_configured or day < 1:
+		return {}
+	if int(_ledger.get_client_of_day().get("day", 0)) != day:
+		var candidates := _candidates_on(day)
+		if candidates.is_empty():
+			return {}
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = int(seed) * 1000003 + day * 7919 + 101
+		_publish_client_of_day(candidates, rng, day)
+	return get_client_of_day()
 
 
 ## The answer to the player's outreach to [param client_id] on [param day] (OQ-08): an
@@ -175,7 +186,7 @@ func get_clients() -> Array[Dictionary]:
 
 
 func get_client_of_day() -> Dictionary:
-	return {} if _client_of_day.is_empty() else _client_of_day.duplicate(true)
+	return _ledger.get_client_of_day()
 
 
 ## Aggregate reputation for display only; the offer weight is per client.
@@ -272,6 +283,23 @@ func _make_offer(client: Dictionary, day: int, index: int, rng: RandomNumberGene
 	offer["source_day"] = day
 	offer["id"] = StringName("%s:%s:%d:%d" % [client_id, StringName(base.get("id", &"contract")), day, index])
 	return offer
+
+
+func _candidates_on(day: int) -> Array[Dictionary]:
+	var candidates: Array[Dictionary] = []
+	for client: Dictionary in _clients:
+		if _relations.can_offer(client["id"]) and _is_available(client, day):
+			candidates.append(client)
+	return candidates
+
+
+## One client per day: a second roll on the same day (a Freelancer delivery
+## tops the board up mid-day) keeps the client the player may already be talking to.
+func _publish_client_of_day(candidates: Array[Dictionary], rng: RandomNumberGenerator, day: int) -> void:
+	if int(_ledger.get_client_of_day().get("day", 0)) == day:
+		return
+	_ledger.set_client_of_day(_choose_client_of_day(candidates, rng, day))
+	client_of_day_changed.emit(_ledger.get_client_of_day())
 
 
 func _choose_client_of_day(candidates: Array[Dictionary], rng: RandomNumberGenerator, day: int) -> Dictionary:

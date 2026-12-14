@@ -40,6 +40,8 @@ var _open_seen := false
 var street_start_hour: int = 9
 var street_end_hour: int = 17
 var _street_mode := false
+## Game hour before which a failed street route is not planned again.
+var _street_retry_hour := -1.0
 var _route_world_id := 0
 var _route_building: Node3D
 var _route_door: Node3D
@@ -98,6 +100,7 @@ func schedule(
 	look = look_for(profile)
 	_present_day = 0
 	_street_mode = false
+	_street_retry_hour = -1.0
 	street_start_hour = 9
 	street_end_hour = 17
 
@@ -119,6 +122,7 @@ func schedule_street(
 	look = look_for(profile)
 	_present_day = 0
 	_street_mode = true
+	_street_retry_hour = -1.0
 	street_start_hour = start_hour
 	street_end_hour = end_hour
 
@@ -214,12 +218,12 @@ func tick_street(world: Node, current_day: int, hour_float: float) -> String:
 		elif is_instance_valid(visitor):
 			return "leave"
 		return ""
-	if not in_window:
+	if not in_window or hour_float < _street_retry_hour:
 		return ""
 	var route := _street_stand_route(world)
-	if route.size() < 2:
-		return ""
-	if not spawn_street(world, route):
+	if route.size() < 2 or not spawn_street(world, route):
+		# `tick` runs every frame: retry on the next game hour, not on the next frame.
+		_street_retry_hour = floorf(hour_float) + 1.0
 		return ""
 	return "walking"
 
@@ -629,5 +633,6 @@ func _clear() -> void:
 	scope_request_id = &""
 	look = {}
 	_street_mode = false
+	_street_retry_hour = -1.0
 	street_start_hour = 9
 	street_end_hour = 17

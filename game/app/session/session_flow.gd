@@ -236,7 +236,7 @@ var _sawing: Control
 var _prompt: PromptLabel
 var _npc_talk: NpcTalkPanel
 var _client_visits := ClientVisits.new()
-var _street_client := StreetClient.new()
+var _street_client := StreetClient.new(_offer_ledger)
 var _failed_seat_approaches: Array[Vector3] = []
 var _client_meeting_open := false
 var _npc_attention: Node
@@ -2701,17 +2701,34 @@ func _advance_client_visit() -> void:
 
 
 func _on_client_of_day_changed(client: Dictionary) -> void:
+	_schedule_street_client(client, false)
+
+
+func _schedule_street_client(client: Dictionary, force: bool) -> void:
 	_street_client.on_client_of_day(
 		client, _content, ClientVisits.place_for_stage(progression.get_stage()),
-		_world, session.clock.get_day(), session.clock.get_hour_float()
+		_world, session.clock.get_day(), session.clock.get_hour_float(), force
 	)
+
+
+## A new board (stage change) or a reload forgets nothing the player saw today: the
+## client of the day lives in the ledger, so put them back on the street (T-526).
+func _restore_street_client() -> void:
+	var client := _offers.get_client_of_day()
+	if not client.is_empty() and int(client.get("day", 0)) == session.clock.get_day():
+		_schedule_street_client(client, true)
 
 
 func _open_street_client_offer(target: Node) -> void:
 	if _view != View.WORLD or _is_furnishing():
 		return
-	var offer_id := _street_client.request_offer(target, _offers, contracts, session.clock.get_day())
+	var day := session.clock.get_day()
+	var slots := _offer_supply.slots_to_publish(contracts, _offers, day, progression.get_stage(), _offer_tutorial_cap_active())
+	var offer_id := _street_client.request_offer(target, _offers, contracts, day, slots)
 	if offer_id == &"":
+		var line := _street_client.refusal_line(target)
+		if not line.is_empty():
+			_flash_prompt("%s: «%s»" % [_street_client.visits.display_name, line])
 		return
 	_open_phone()
 	_phone.open_app(_phone.contracts_app)
@@ -4767,6 +4784,7 @@ func _configure_stage() -> void:
 	_sync_offer_policy_matches()
 	# Promotion pays the fee (and relabels) before the stage changes; shelf prices are per stage.
 	_label_shop_displays()
+	_restore_street_client()
 
 
 func to_save() -> Dictionary:

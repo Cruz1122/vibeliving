@@ -100,12 +100,13 @@ board.roll_day(day, active_projects, seed)
 | `get_offers_per_day(stage = &"") -> int` | configured daily offer count | Reads `offers_per_day` from board config (defaults to current stage). |
 | `set_stage(stage) -> bool` | accepted | `freelancer`, `startup` or `enterprise`. |
 | `is_fame_active() -> bool` | fame flag | On only in Enterprise. |
-| `get_client_of_day() -> Dictionary` | the waiting client | At most one, 09:00 to 17:00. |
+| `get_client_of_day() -> Dictionary` | the waiting client | At most one per day, 09:00 to 17:00. Kept in the shared `OfferLedger`, so a new board (stage change) and a reload still know it. |
+| `ensure_client_of_day(day, seed = 0) -> Dictionary` | today's client, or `{}` | Publishes the day's client without rolling offers (T-526, CON-007): a full board skips `roll_day`, and the street client does not depend on a free slot. `OfferSupply.publish` calls it from `first_board_day`. A second roll the same day keeps the client and does not emit `client_of_day_changed` again. |
 | `get_reputation() -> float` | average esteem | Display only. |
 | `get_clients() -> Array` | client catalog copy | Each client has identity, catalog, conditions, availability and esteem. |
 | `answer_outreach(client_id, day, seed = 0) -> Dictionary` | an offer, or `{}` for a decline | OQ-08 outreach from Mensajes: an offer from the client's catalog with a chance of esteem/100. Declines for a client off this board, below the offer threshold, or that already answered that day. Shares the per-day index with `roll_day`, so ids stay unique and keep the catalog id. |
 | `make_client_offer(client_id, day, seed = 0) -> Dictionary` | an offer, or `{}` when ineligible | CON-007 / OQ-08 street client of the day: generates one offer from `client_id`'s catalog using the shared per-day ledger without an esteem roll. |
-| `use_ledger(ledger: OfferLedger) -> void` | — | The per-day offer index and the outreach answers live in an `OfferLedger` the session saves as section `offer_ledger`, so a reload of the same day neither repeats ids nor lets a client answer twice. A save without the section (v1.0.0) keeps a fresh, empty ledger. `from_save` requires both keys, `next_index` (int day -> int) and `outreach` (client id -> int day). |
+| `use_ledger(ledger: OfferLedger) -> void` | — | The per-day offer index and the outreach answers live in an `OfferLedger` the session saves as section `offer_ledger`, so a reload of the same day neither repeats ids nor lets a client answer twice. A save without the section (v1.0.0) keeps a fresh, empty ledger. Two optional keys, written only once used, hold today's `client_of_day` and the `street_encounter` (`day`, `offer_id`, `done`: the street client already offered, so a reload does not bring them back or let them offer twice); a section without them, or with malformed ones, loads with none. `from_save` requires both keys, `next_index` (int day -> int) and `outreach` (client id -> int day). |
 
 Each client entry has `id`, `display_name`, `catalog` (contract definitions),
 `conditions`, `availability` (empty means every day) and an optional initial

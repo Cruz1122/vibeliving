@@ -84,6 +84,10 @@ func publish(
 	tutorial_cap_active: bool = false,
 	seed: int = 0,
 ) -> Array[Dictionary]:
+	if contracts != null and board != null and day >= int(_config.get("first_board_day", 2)):
+		# The street client of the day does not depend on a free slot (CON-007): with a
+		# full board they still show up, and the slot is checked when the player talks to them.
+		board.ensure_client_of_day(day, seed)
 	var slots: int = slots_to_publish(contracts, board, day, stage, tutorial_cap_active)
 	if slots <= 0:
 		return []
