@@ -22,14 +22,15 @@ a parameter and client data is injected per contract.
 | `apply_quality_delta(contract_id, delta) -> bool` | `true` when quality changed | Active or ready only, clamped to 0..100. |
 | `apply_negotiated_change(contract_id, condition, delta) -> bool` | `true` when accepted | Active, ready or late. `condition`: `price` (lucas), `deadline` (hours: moves the deadline by exactly that many game hours, never earlier than one day after the acceptance), `work_units` or `quality`. Added work on a ready contract reopens it as active. |
 | `deliver(contract_id, economy) -> bool` | `true` when the price was credited | Only when `can_deliver` holds; pays by quality and lateness and updates esteem. |
+| `deliver_recovered(contract_id, economy, outcome) -> bool` | `true` when the outcome was applied | A late contract with no work left, resolved by a recovery meeting (CON-021, OQ-10). `perfect`: on-time payout and esteem. `partial`: full agreed price, esteem `esteem_late_penalty` (-8). `failed`: lost, pays 0, esteem `esteem_recovery_fail_penalty` (-15). "Full agreed price" is the price at settlement: the recovery meeting applies its phrase deltas first (a price phrase changes the price, a quality phrase changes the on-time grade of a perfect recovery), so a missed price phrase can pay a partial recovery below the price first agreed. |
 | `can_deliver(contract_id) -> bool` | `true` when deliverable | Ready or late, with no work left. |
 | `advance_day(current_day) -> int` | contracts flipped to late | Judged from the start of the day; the deadline day itself is still on time. |
 | `advance_hour(day, hour) -> int` | contracts flipped to late | Active or ready contracts whose deadline hour the clock passed. `hour` is the 0-23 clock hour; the deadline hour itself is still on time. |
 | `get_deadline_hour(contract_id) -> int` | absolute game hour, -1 without a deadline | Hours count from 08:00 of day 1: day `D` starts at hour `(D - 1) * 24` and its workday ends at `(D - 1) * 24 + 20`. |
 | `get_hours_until_deadline(contract_id, day, hour) -> int` | hours left, negative when passed | 0 for a contract with no deadline. |
 | `decline_offer(contract_id) -> bool` | `true` when declined | Offer only; closes it as cancelled with `esteem_decline_delta` (free, BUG-D3). |
-| `cancel(contract_id) -> bool` | `true` when cancelled | Active, ready or late; costs `esteem_cancel_penalty`. An offer is routed to `decline_offer`. |
-| `mark_lost(contract_id) -> bool` | `true` when lost | Active, ready or late only. |
+| `cancel(contract_id) -> bool` | `true` when cancelled | Active, ready or late; costs `esteem_cancel_penalty`. A contract in negotiation is cancelled with no esteem change (the session also drops its appointment). An offer is routed to `decline_offer`. |
+| `mark_lost(contract_id) -> bool` | `true` when lost | Negotiation, active, ready or late. A negotiation lost at its meeting keeps its accepted day and has no deadline. |
 | `create_view(contract_id) -> Object` | per-contract collaborator view | Exposes the four methods the vibecoding session (#117) requires. |
 | `get_clients() -> ClientRelations` | client esteem registry | Shared by offers and consumers. |
 
@@ -58,7 +59,7 @@ Config keys (all optional): `sawing_unlock_day` (default 3), `starting_quality`
 `poor_quality_payout_ratio` (0.5), `graded_payout_floor_ratio` (0.7),
 `quality_tolerance` (25), `esteem_reward` (8),
 `esteem_minor_penalty` (-3), `esteem_major_penalty` (-10),
-`esteem_late_penalty` (-8), `esteem_cancel_penalty` (-12), `esteem_decline_delta` (0).
+`esteem_late_penalty` (-8), `esteem_recovery_fail_penalty` (-15), `esteem_cancel_penalty` (-12), `esteem_decline_delta` (0).
 
 ## Client esteem (#123)
 
@@ -156,7 +157,7 @@ States: `pending`, `negotiating`, `accepted`, `rejected`. Signals:
 
 | Provider | `to_save()` | `from_save()` rejects, changing nothing |
 |---|---|---|
-| `ContractsState` | `{"contracts": Dictionary[StringName, Dictionary]}`: every record with the fields and types of `SAVE_RECORD_TYPES`. A v1.0.0 record without `deadline_hour` loads: it is derived from `deadline_day` as the end of that workday. | Other keys, a record with other fields or types, non-finite floats, values out of range, an unknown status, an id that differs from its key, and days that contradict the status. |
+| `ContractsState` | `{"contracts": Dictionary[StringName, Dictionary]}`: every record with the fields and types of `SAVE_RECORD_TYPES`. A v1.0.0 record without `deadline_hour` loads: it is derived from `deadline_day` as the end of that workday. A `lost` record with an accepted day and no deadline (a negotiation lost at its meeting, which v1.0.0 saved) loads too. | Other keys, a record with other fields or types, non-finite floats, values out of range, an unknown status, an id that differs from its key, and days that contradict the status. |
 | `ClientRelations` | `{"esteem": Dictionary[StringName, float]}`. | Other keys, non-`StringName` or empty ids, and esteem that is not a float in `[0, 100]`. |
 
 Neither saves its config: balance data comes from the constructor. `from_save()`

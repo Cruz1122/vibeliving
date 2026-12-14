@@ -9,9 +9,11 @@ extends RefCounted
 ## Phrase effects come from the typed bank (`affected_condition`,
 ## `favorable_delta`, `unfavorable_delta`): a hit applies the favorable delta and
 ## a miss applies the unfavorable one, always to the meeting's contract only.
-## Acquisition and recovery failures lose the contract (ASE-019, OQ-51); a scope
-## change negotiation and a daily meeting never lose it, and the scope change
-## outcome itself belongs to #163.
+## Acquisition and recovery failures lose the contract (ASE-019, OQ-51). A
+## recovery meeting resolves its late contract through
+## [method ContractsState.deliver_recovered] with the outcome's payout and esteem
+## (CON-021, OQ-10); a scope change negotiation and a daily meeting never lose
+## it, and the scope change outcome itself belongs to #163.
 ##
 ## A normal meeting is 3 phrases of 8 s; a recovery meeting is 5 phrases of 5 s.
 ## [AserradorRules] owns those numbers and the result classification.
@@ -46,6 +48,7 @@ const MEETING_STATUSES: Array[StringName] = [
 var _contracts: ContractsState = null
 var _phrase_bank: AserradorPhraseBankData = null
 var _rules: AserradorRules = null
+var _economy: Object = null
 var _phrases: Array[AserradorPhraseData] = []
 var _results: Dictionary[int, bool] = {}
 var _meeting_id: StringName = EMPTY_ID
@@ -53,21 +56,25 @@ var _contract_id: StringName = EMPTY_ID
 var _extra_contract_ids: Array[StringName] = []
 var _context: StringName = &""
 var _result: StringName = AserradorRules.RESULT_NONE
+var _recovery_settled: bool = false
 var _hits: int = 0
 var _misses: int = 0
 var _is_active: bool = false
 
 
 ## [param phrase_bank] defaults to the approved content bank. [param rules] is
-## optional and defaults to a fresh [AserradorRules].
+## optional and defaults to a fresh [AserradorRules]. [param economy] is the money
+## collaborator used to pay a recovery delivery; null only rejects a recovery.
 func _init(
 	contracts: ContractsState,
 	phrase_bank: AserradorPhraseBankData = DEFAULT_PHRASE_BANK,
 	rules: AserradorRules = null,
+	economy: Object = null,
 ) -> void:
 	_contracts = contracts
 	_phrase_bank = phrase_bank
 	_rules = rules if rules != null else AserradorRules.new()
+	_economy = economy
 
 
 ## True when the collaborators needed to run a meeting are present.
@@ -183,6 +190,7 @@ func start(
 	_phrases = selected
 	_results.clear()
 	_result = AserradorRules.RESULT_NONE
+	_recovery_settled = false
 	_hits = 0
 	_misses = 0
 	_is_active = true
@@ -217,7 +225,15 @@ func close(day: int = -1) -> StringName:
 	_result = _rules.get_result(_context, _hits)
 	var scheduled := _context == AserradorRules.CONTEXT_ACQUISITION \
 			and _contracts.get_status(_contract_id) == ContractsState.STATUS_NEGOTIATION
-	if scheduled:
+	if _context == AserradorRules.CONTEXT_RECOVERY:
+		# The project's work is already done; added work would only block its delivery.
+		_apply_phrase_effects(true)
+		_recovery_settled = _contracts.deliver_recovered(_contract_id, _economy, _result)
+		if not _recovery_settled and _result == AserradorRules.RESULT_FAILED:
+			# Not late with its work done any more: a failed recovery loses the
+			# contract wherever it stands, as it did before the recovery payout.
+			_recovery_settled = _contracts.mark_lost(_contract_id)
+	elif scheduled:
 		if _result == AserradorRules.RESULT_FAILED:
 			_contracts.mark_lost(_contract_id)
 		elif _contracts.open_project(_contract_id, day if day >= 1 else 1):
@@ -253,6 +269,13 @@ func get_misses() -> int:
 	return _misses
 
 
+## True when the last recovery meeting changed its contract: paid and delivered,
+## or lost. False when the settlement was refused (the contract is not late with
+## its work done, or the economy rejected the credit) and the contract is as it was.
+func was_recovery_settled() -> bool:
+	return _recovery_settled
+
+
 func get_result() -> StringName:
 	return _result
 
@@ -285,9 +308,11 @@ func _eligible_extras(primary: StringName, candidates: Array[StringName]) -> Arr
 	return extras
 
 
-func _apply_phrase_effects() -> void:
+func _apply_phrase_effects(skip_work: bool = false) -> void:
 	for index: int in _phrases.size():
 		var phrase: AserradorPhraseData = _phrases[index]
+		if skip_work and phrase.affected_condition == &"work_units":
+			continue
 		var hit: bool = bool(_results.get(index, false))
 		var delta: float = phrase.favorable_delta if hit else phrase.unfavorable_delta
 		_contracts.apply_negotiated_change(_contract_id, phrase.affected_condition, delta)
