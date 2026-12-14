@@ -80,7 +80,7 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	_check_worker_animation(flow, marker.get_node(^"SeatedEmployee"), door, employee.id)
-	assert(flow._phone.team_app == &"chateo")
+	assert(flow._phone.team_app == &"crews")
 	var salary: int = employee.salary
 	var wallet: int = flow.economy.get_balance()
 	flow._open_pay_box(employee.id)
@@ -116,7 +116,7 @@ func _run() -> void:
 	assert(flow.company.get_pay_box(employee.id).balance == 1)
 	flow.company.advance_day(3)
 	assert(flow.company.get_pay_box(employee.id).missed == 3)
-	assert(flow._phone.get_chat_messages().any(func(message: Dictionary) -> bool:
+	assert(flow._phone.get_crews_messages().any(func(message: Dictionary) -> bool:
 		return String(message.id).begins_with("pay_notice_")))
 	assert(flow.company.deposit_pay(employee.id, salary))
 	assert(flow.company.get_pay_box(employee.id).paid == 3)
