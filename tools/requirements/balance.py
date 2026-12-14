@@ -143,6 +143,7 @@ def five_day_cycle(stage: str, team: list[str], tool: int, equip: float, distrac
 
 def main() -> int:
     assert (START_BALANCE, STARTUP_FEE, ENTERPRISE_FEE) == (-80, 5_000, 100_000)
+    assert PAYROLL_MODEL == "pay_box" and not PAYROLL_CREATES_DEBT, "GDD-D1: pay-box payroll never creates debt"
     assert TOOL_PRICE == {1: 80, 2: 150, 3: 300, 4: 1_000} and RENEWAL_DAYS == 5
     assert 15 * TOOL_PRICE[4] == 15_000, "GDD example: 15 stations at level IV"
     assert (ZONE, CROSSING_SECONDS, DAY_REAL_SECONDS) == (0.20, 2, 600)
