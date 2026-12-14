@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard global de tesorería para Banco Horizonte"
 description = "Ricardo encarga el dashboard insignia de tesorería de Banco Horizonte S.A.: liquidez diaria, proyecciones trimestrales y simulaciones de estrés financiero, con modo ejecutivo ultracompacto para comités de cinco minutos."
 difficulty = 5
+expected_quality = 90.0
 base_price = 59200
 deadline_days = 7
 work_units = 3700

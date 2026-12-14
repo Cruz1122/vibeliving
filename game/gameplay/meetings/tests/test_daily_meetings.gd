@@ -245,6 +245,7 @@ func _test_delegation_resolves_with_the_social_skill() -> void:
 	_check(contracts.get_work_required(PROJECT_A) == 75.0, "the daily work phrase applies to that project")
 	_check(contracts.get_quality(PROJECT_A) == 85.0, "the daily quality phrase applies to that project")
 	_check(contracts.get_deadline_day(PROJECT_A) == 5, "the daily deadline phrase applies to that project")
+	_check(contracts.get_deadline_hour(PROJECT_A) == 92 + 8, "the favorable deadline phrase adds its 8 hours")
 	_check(contracts.get_agreed_price(PROJECT_A) == 1000, "daily phrases never touch the price")
 	_check(contracts.get_work_required(PROJECT_B) == 100.0, "the other project keeps its work")
 	_check(contracts.get_quality(PROJECT_B) == 80.0, "the other project keeps its quality")
@@ -260,7 +261,9 @@ func _test_delegation_resolves_with_the_social_skill() -> void:
 	_check(missed.get_hits() == 0 and missed.get_misses() == 3, "the delegated meeting reports 3 misses")
 	_check(contracts.get_work_required(PROJECT_B) == 125.0, "the missed work phrase applies to that project")
 	_check(contracts.get_quality(PROJECT_B) == 75.0, "the missed quality phrase applies to that project")
-	_check(contracts.get_deadline_day(PROJECT_B) == 3, "the missed deadline phrase applies to that project")
+	# T-523: a missed deadline phrase takes its 8 hours, no longer a whole day.
+	_check(contracts.get_deadline_hour(PROJECT_B) == 92 - 8, "the missed deadline phrase takes its 8 hours")
+	_check(contracts.get_deadline_day(PROJECT_B) == 4, "and the deadline stays on the same day")
 	_check(contracts.get_agreed_price(PROJECT_B) == 2000, "the missed daily phrases keep the price")
 	_check(contracts.get_status(PROJECT_B) == ContractsState.STATUS_ACTIVE, "a failed daily never loses the project")
 	_check(board.delegate(perfect_id, &"employee_social", 0) == null, "an already delegated meeting cannot be delegated twice")

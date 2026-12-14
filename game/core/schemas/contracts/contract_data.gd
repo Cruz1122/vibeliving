@@ -19,6 +19,8 @@ extends Resource
 @export_multiline var description: String = ""
 ## Difficulty tier from 1 (easiest) to 5 (hardest).
 @export_range(1, 5, 1) var difficulty: int = 1
+## Quality (0 to 100) the client expects; a delivered quality below it lowers the payout (CON-001).
+@export_range(0.0, 100.0, 0.5) var expected_quality: float = 80.0
 ## Base payment offered in lucas; must never be negative.
 @export_range(0, 100000, 1, "or_greater") var base_price: int = 0
 ## Delivery deadline in game days.
