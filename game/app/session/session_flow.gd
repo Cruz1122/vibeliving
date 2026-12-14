@@ -3614,7 +3614,9 @@ func _purchase_item(shop: StringName, item_id: StringName) -> StringName:
 
 
 func _auto_assign_quick_slot(item_id: StringName) -> void:
-	if _tutorial_shops_locked() or _is_placeable(item_id):
+	# No tutorial-lock check: the purchase already succeeded, and Speedmin (the first buy of a
+	# new game) is the one product sold while the shops are still locked.
+	if _is_placeable(item_id):
 		return
 	var items := _inventory.quick_items()
 	if items.has(item_id):

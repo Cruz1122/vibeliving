@@ -45,33 +45,35 @@ func _run() -> void:
 	_check(_flow._prompt.visible and _flow._prompt.text.contains("Ranura vacía") and _flow._prompt.text.contains("inventario"),
 		"selecting an empty quick slot explains how to assign (got '%s')" % _flow._prompt.text)
 
-	# Unlock shops (post-m03 gameplay) and fund purchases.
-	_flow.preview_all_shop_items = true
+	# A new game keeps the tutorial shops locked, and Speedmin is the one product still on sale.
+	# Its purchase is the player's first one, so it must already land in the first free slot.
 	_flow.economy.credit(50000, &"quick_slot_test")
+	_check(_flow._tutorial_shops_locked(), "a new game starts with the tutorial shops locked")
+	_check(_flow._purchase_item(&"d2", &"speedmin") == &"", "buying speedmin with the shops locked succeeds")
+	_check(_flow._inventory.quick_items()[0] == &"speedmin",
+		"the first purchase of a new game is auto-assigned to slot 1 (got %s)" % [_flow._inventory.quick_items()])
+	_check(_flow._prompt.text.contains("Speedmin") and _flow._prompt.text.contains("1"),
+		"the locked-shops auto-assign flashes the item name and slot number (got '%s')" % _flow._prompt.text)
 
-	# Buying Papas assigns it to slot 1 (index 0) and says which slot.
+	# Unlock shops (post-m03 gameplay).
+	_flow.preview_all_shop_items = true
+
+	# Buying Papas takes the next free slot (index 1) and says which slot.
 	_check(_flow._purchase_item(&"d2", &"papas") == &"", "buying papas succeeds")
-	_check(_flow._inventory.quick_items()[0] == &"papas",
+	_check(_flow._inventory.quick_items()[1] == &"papas",
 		"buying papas auto-assigns it to the first free quick slot (got %s)" % [_flow._inventory.quick_items()])
-	_check(_flow._prompt.text.contains("Papas") and _flow._prompt.text.contains("1"),
+	_check(_flow._prompt.text.contains("Papas") and _flow._prompt.text.contains("2"),
 		"auto-assign flashes the item name and slot number (got '%s')" % _flow._prompt.text)
 
 	# Buying a second bag does not duplicate or move it.
 	_flow._prompt.text = ""
 	_check(_flow._purchase_item(&"d2", &"papas") == &"", "buying a second papas succeeds")
-	_check(_flow._inventory.quick_items() == [&"papas", &"", &"", &""],
+	_check(_flow._inventory.quick_items() == [&"speedmin", &"papas", &"", &""],
 		"a product already in the hotbar is not duplicated (%s)" % [_flow._inventory.quick_items()])
-
-	# Buying Speedmin takes slot 2 (index 1).
-	_check(_flow._purchase_item(&"d2", &"speedmin") == &"", "buying speedmin succeeds")
-	_check(_flow._inventory.quick_items()[1] == &"speedmin",
-		"buying speedmin auto-assigns it to slot 2 (got %s)" % [_flow._inventory.quick_items()])
-	_check(_flow._prompt.text.contains("Speedmin") and _flow._prompt.text.contains("2"),
-		"speedmin auto-assign flashes slot 2 (got '%s')" % _flow._prompt.text)
 
 	# Buying furniture does not consume a quick slot.
 	_check(_flow._purchase_item(&"ntronix", &"silla") == &"", "buying a chair succeeds")
-	_check(_flow._inventory.quick_items() == [&"papas", &"speedmin", &"", &""],
+	_check(_flow._inventory.quick_items() == [&"speedmin", &"papas", &"", &""],
 		"placeable furniture does not clutter quick slots (%s)" % [_flow._inventory.quick_items()])
 
 	# Buying a vaper takes slot 3 (index 2).
@@ -82,7 +84,7 @@ func _run() -> void:
 	# Fill slot 4 and verify a full hotbar is never overwritten.
 	_flow._assign_quick_item(3, &"phone")
 	_check(_flow._purchase_item(&"ntronix", &"vaper_nivel_2") == &"", "buying vaper_nivel_2 succeeds")
-	_check(_flow._inventory.quick_items() == [&"papas", &"speedmin", &"vaper_nivel_1", &"phone"],
+	_check(_flow._inventory.quick_items() == [&"speedmin", &"papas", &"vaper_nivel_1", &"phone"],
 		"a full hotbar is left unchanged on purchase (%s)" % [_flow._inventory.quick_items()])
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(app.save_path))

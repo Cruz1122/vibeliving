@@ -197,10 +197,13 @@ func _test_hotbar_requests() -> void:
 	await process_frame
 	var drag_slot: Control = inv.get_slot(2)
 	var start_pos: Vector2 = drag_slot.get_global_rect().get_center()
-	var previews: Array[Node] = []
+	# The ghost is what set_drag_preview received: papas has no model, so it is a name tag.
+	# Godot hangs it off the inventory's root control, outside the slot grid, as a top-level
+	# node that follows the pointer (the hover name tip is a plain, non-top-level label).
+	var ghosts: Array[Label] = []
 	var on_added := func(node: Node) -> void:
-		if node is Control and node.get_parent() == inv:
-			previews.append(node)
+		if node is Label and (node as Label).text == "Papas" and node.get_parent() == inv:
+			ghosts.append(node)
 	node_added.connect(on_added)
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
@@ -216,8 +219,10 @@ func _test_hotbar_requests() -> void:
 	drag.relative = Vector2(30, 0)
 	root.push_input(drag, true)
 	await process_frame
-	_check(root.gui_is_dragging() and not previews.is_empty(),
-		"dragging an occupied inventory slot creates a drag preview")
+	_check(root.gui_is_dragging(), "dragging an occupied inventory slot starts a drag")
+	var previews := ghosts.filter(func(g: Label) -> bool: return is_instance_valid(g) and g.top_level)
+	_check(previews.size() == 1,
+		"dragging an occupied inventory slot sets a drag preview with the item name (labels: %d, previews: %d)" % [ghosts.size(), previews.size()])
 	var release := InputEventMouseButton.new()
 	release.button_index = MOUSE_BUTTON_LEFT
 	release.pressed = false
