@@ -86,7 +86,8 @@ board.roll_day(day, active_projects, seed)
 
 | Method | Returns | Notes |
 |---|---|---|
-| `roll_day(day, active_projects = 0, seed = 0) -> Array` | published offers | 3 per day in Freelancer and Startup, 4 in Enterprise. Active projects never block an offer. Same day and seed reproduce the same board. |
+| `roll_day(day, active_projects = 0, seed = 0) -> Array` | published offers | 3 per day in Freelancer and Startup, 4 in Enterprise. Active projects never block an offer. Repeated rolls on the same day advance the per-day offer index so generated ids remain unique. |
+| `get_offers_per_day(stage = &"") -> int` | configured daily offer count | Reads `offers_per_day` from board config (defaults to current stage). |
 | `set_stage(stage) -> bool` | accepted | `freelancer`, `startup` or `enterprise`. |
 | `is_fame_active() -> bool` | fame flag | On only in Enterprise. |
 | `get_client_of_day() -> Dictionary` | the waiting client | At most one, 09:00 to 17:00. |
@@ -100,6 +101,16 @@ reputation is not used for the weight. `required_tool_level` and
 `required_team_level` are stripped from every published offer.
 
 Signals: `offers_rolled(day, offers)` and `client_of_day_changed(client)`.
+
+## Offer supply cadence (X-D5, BAL-D3)
+
+`OfferSupply` owns stage-aware offer publishing rules outside `SessionFlow`:
+
+| Method | Returns | Notes |
+|---|---|---|
+| `slots_to_publish(contracts, board, day, stage, tutorial_cap_active = false) -> int` | offers to publish now | Day 1 returns 0. Freelancer before `m06` (`tutorial_cap_active = true`) caps at `tutorial_open_limit` (1) excluding `late`; after `m06` caps at `freelancer_open_limit` (3) including `late`. Startup/Enterprise top up to `board.get_offers_per_day(stage)` minus waiting `offer` contracts even while negotiations are pending. |
+| `publish(contracts, board, day, stage, tutorial_cap_active = false, seed = 0) -> Array` | published offers | Rolls and registers offers via `contracts.add_offer`, called at day start and after a Freelancer delivery. |
+| `count_open_freelancer(contracts, tutorial_cap_active = false) -> int` | open contract count | Excludes `late` while `tutorial_cap_active` is true; includes `late` afterwards. |
 
 ## Scope changes (#163)
 
