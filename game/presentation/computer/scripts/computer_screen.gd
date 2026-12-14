@@ -93,6 +93,10 @@ var _stop_reason: String = ""
 var _blocked: bool = false
 var _block_message: String = ""
 var _feedback: StringName = &""
+## ENTER hand: the drawn node, the tween of the last press and how many presses it showed.
+var _enter_hand: Control
+var _hand_tween: Tween
+var _hand_presses: int = 0
 ## Frame in which the screen was shown: the key that opened it must not close it.
 var _shown_frame: int = -1
 var _bars_tween: Tween
@@ -128,10 +132,17 @@ const VALUE_WIDTH := 112
 const RESULT_WIDTH := 220
 ## Inner corner of the dock: the monitor frame radius minus its border.
 const DOCK_RADIUS := UiTokens.RADIUS_L - UiTokens.BORDER
+## The hand that presses ENTER (ART-002): its drawn size, how far it moves toward the
+## key and the seconds of the push and the release. # PROVISIONAL (R5: hand timing)
+const HAND_SIZE := Vector2(28.0, 22.0)
+const HAND_PRESS_DISTANCE := 8.0
+const HAND_PRESS_SECONDS := 0.05
+const HAND_RELEASE_SECONDS := 0.09
 
 
 func _ready() -> void:
 	_shown_frame = Engine.get_process_frames()
+	_build_enter_hand()
 	_close_button.pressed.connect(func() -> void: computer_close_requested.emit())
 	_flash.hide()
 	_title_bar.set_content_margins(UiTokens.SPACE_4, 0, UiTokens.SPACE_3, 0)
@@ -426,6 +437,7 @@ func _attempt() -> void:
 		return
 	_feedback = &"pending"
 	_apply_feedback()
+	_press_enter_hand()
 	# Last statement: the consumer may answer or close the session inside the signal.
 	attempt_requested.emit(_bar.get_indicator_position(), _bar.get_crossing_index())
 
@@ -454,6 +466,16 @@ func _release_focus() -> void:
 		get_viewport().gui_release_focus()
 
 
+## True while the hand is moving toward ENTER or back.
+func is_hand_pressing() -> bool:
+	return _hand_tween != null and _hand_tween.is_running()
+
+
+## Presses the hand has shown since the screen was built (one per attempt).
+func get_hand_press_count() -> int:
+	return _hand_presses
+
+
 ## The session ignored the last press, so no result will come: clears the pending
 ## mark and text. A press that already has a result keeps it.
 func discard_pending_attempt() -> void:
@@ -465,6 +487,47 @@ func _drop_pending() -> void:
 	if _feedback == &"pending":
 		_feedback = &""
 		_apply_feedback()
+
+
+## A hand beside ENTER, drawn in code so it follows the palette. It sits in a slot of the
+## ENTER row, so showing it never moves the row.
+func _build_enter_hand() -> void:
+	var slot := Control.new()
+	slot.name = &"EnterHandSlot"
+	slot.custom_minimum_size = HAND_SIZE
+	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.visible = false
+	_enter_hand = Control.new()
+	_enter_hand.name = &"EnterHand"
+	_enter_hand.size = HAND_SIZE
+	_enter_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_enter_hand.draw.connect(_draw_enter_hand)
+	slot.add_child(_enter_hand)
+	_enter_key.add_sibling(slot)
+	_enter_hand.unique_name_in_owner = true
+	_enter_hand.owner = self
+
+
+## Index finger pointing at the key (left), palm and thumb behind it.
+func _draw_enter_hand() -> void:
+	var fill := Palette.TEXT_MUTED
+	var edge := Palette.PANEL_BORDER
+	for part: Rect2 in [Rect2(0, 7, 14, 6), Rect2(11, 3, 17, 16), Rect2(13, 17, 9, 5)]:
+		_enter_hand.draw_rect(part, fill)
+		_enter_hand.draw_rect(part, edge, false, 1.0)
+
+
+func _press_enter_hand() -> void:
+	_hand_presses += 1
+	if _hand_tween != null:
+		_hand_tween.kill()
+	_enter_hand.position = Vector2.ZERO
+	if reduce_motion or not is_inside_tree():
+		return
+	_hand_tween = create_tween()
+	_hand_tween.tween_property(_enter_hand, "position:x", -HAND_PRESS_DISTANCE, HAND_PRESS_SECONDS)
+	_hand_tween.tween_property(_enter_hand, "position:x", 0.0, HAND_RELEASE_SECONDS)
 
 
 func _apply_tool() -> void:
@@ -622,6 +685,7 @@ func _quality_text(value: float) -> String:
 func _apply_session() -> void:
 	_bar.set_running(is_session_running())
 	_enter_key.visible = is_session_running()
+	_enter_hand.get_parent().visible = is_session_running()
 	if _blocked:
 		_hint.text = _block_message if not _block_message.is_empty() else HINT_BLOCKED
 	elif is_session_running():
