@@ -1492,6 +1492,7 @@ func _sync_graphics_option_controls(key: StringName) -> void:
 				options.set_shadow_distance(float(_preferences.read(key)))
 			&"shadow_quality":
 				options.set_shadow_quality(int(_preferences.read(key)))
+				options.set_shadows_enabled(bool(_preferences.read(&"shadows_enabled")))
 			&"render_scale":
 				options.set_render_scale(float(_preferences.read(key)))
 			&"shadows_enabled":
