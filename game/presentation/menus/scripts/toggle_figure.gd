@@ -65,6 +65,24 @@ func _ready() -> void:
 	queue_redraw()
 
 
+func _notification(what: int) -> void:
+	# While hidden the figure is not polled, so the button may have changed: show the
+	# current state at once instead of sliding when the menu opens.
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		var visible_now: bool = is_visible_in_tree()
+		if visible_now and not is_processing() and _button != null and _button.button_pressed != _on:
+			_snap_to_button()
+		set_process(visible_now)
+
+
+func _snap_to_button() -> void:
+	if _tween != null:
+		_tween.kill()
+	_on = _button.button_pressed
+	_move = 1.0 if _on else 0.0
+	queue_redraw()
+
+
 func _process(_delta: float) -> void:
 	if _button == null:
 		return

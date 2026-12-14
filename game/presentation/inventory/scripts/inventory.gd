@@ -641,6 +641,13 @@ func _refresh_tip() -> void:
 	_place_tip.call_deferred(target)
 
 
+func _notification(what: int) -> void:
+	# A hidden control still gets _process every frame, and READY turns it back on:
+	# only run it while it can be seen.
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		set_process(is_visible_in_tree())
+
+
 func _process(_delta: float) -> void:
 	# The name is a top-level plate: it does not inherit the opening scale of the panel,
 	# so it follows its slot again every frame while the screen opens or resizes.
