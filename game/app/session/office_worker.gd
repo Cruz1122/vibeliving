@@ -11,6 +11,11 @@ const TYPING_HAND_FORWARD := 0.18
 
 enum State { AWAY, ARRIVING, SITTING, SEATED, STANDING, LEAVING, WAITING, LINGERING }
 const VANISH_DISTANCE := 9.0
+## A seated worker farther than this from the camera, behind it or hidden (interior
+## culling hides its room) keeps its last pose: no IK, no clip advance.
+const POSE_DISTANCE := 20.0
+## Seconds between checks of whether a seated worker is in view.
+const WATCH_INTERVAL := 0.25
 ## Failed desk routes after the daily before the worker snaps back to its seat.
 const MAX_ROUTE_RETRIES := 5
 const REQUIRED_CLIPS: Array[StringName] = [SIT, &"Caminar", &"Reposo", &"CelularSentado", &"Pillado"]
@@ -33,6 +38,21 @@ var _desk: Node3D
 var _keyboard: MeshInstance3D
 var _phone: Node3D
 var _hips: Vector3
+var _bones: Dictionary[String, int] = {}
+## True while the player could see the seated worker; refreshed every WATCH_INTERVAL.
+var _watched := true
+var _watch_timer := 0.0
+## Typing geometry, valid while the desk and the keyboard keep this position and facing.
+# What the cached typing geometry was computed from (desk and keyboard pose), kept in
+# fields so the per-frame "did anything move" check allocates nothing.
+var _geometry_desk_origin := Vector3.ZERO
+var _geometry_desk_axis := Vector3.ZERO
+var _geometry_keyboard_origin := Vector3.ZERO
+var _geometry_keyboard_axis := Vector3.ZERO
+var _geometry_has_keyboard := false
+var _geometry_ready := false
+var _desk_top_local_y := 0.0
+var _keys_top_world_y := NAN
 var _forward: Vector3
 var _chair_root: Vector3
 var _transition_origin: Vector3
@@ -102,6 +122,64 @@ func _build_avatar(look: Dictionary) -> Node3D:
 	avatar.build(look)
 	avatar.add_child(Attention.new())
 	return avatar
+
+
+## Index of [param bone], looked up once: find_bone is a name search.
+func _bone_index(bone: String) -> int:
+	if not _bones.has(bone):
+		_bones[bone] = _rig.find_bone(bone)
+	return _bones[bone]
+
+
+## Fills the typing geometry the first time the worker sits (and again if the desk or the
+## keyboard moves): scanning the desk meshes every frame was the cost (A02-006).
+func _refresh_typing_geometry() -> void:
+	var has_keyboard := is_instance_valid(_keyboard)
+	if _geometry_ready and not _typing_geometry_moved(has_keyboard):
+		return
+	_geometry_ready = true
+	_geometry_desk_origin = _desk.global_position
+	_geometry_desk_axis = _desk.global_basis.z
+	_geometry_has_keyboard = has_keyboard
+	if has_keyboard:
+		_geometry_keyboard_origin = _keyboard.global_position
+		_geometry_keyboard_axis = _keyboard.global_basis.z
+	_desk_top_local_y = _world._bounds(_desk).end.y
+	_keys_top_world_y = NAN
+	if is_instance_valid(_keyboard):
+		var keys: AABB = _keyboard.global_transform * _keyboard.get_aabb()
+		_keys_top_world_y = keys.end.y
+
+
+func _refresh_watched(delta: float) -> void:
+	_watch_timer -= delta
+	if _watch_timer > 0.0:
+		return
+	_watch_timer = WATCH_INTERVAL
+	_watched = _compute_watched()
+
+
+func _compute_watched() -> bool:
+	if not is_visible_in_tree():
+		return false
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return true  # Nothing to judge by: keep the worker alive.
+	var offset := global_position - camera.global_position
+	if offset.length_squared() > POSE_DISTANCE * POSE_DISTANCE:
+		return false
+	return offset.length_squared() < 0.04 or (-camera.global_basis.z).dot(offset.normalized()) > 0.0
+
+
+## True when the desk or the keyboard is not where the cached geometry was taken. It runs
+## every frame per typing worker, so it compares fields and builds no array.
+func _typing_geometry_moved(has_keyboard: bool) -> bool:
+	if has_keyboard != _geometry_has_keyboard:
+		return true
+	if _desk.global_position != _geometry_desk_origin or _desk.global_basis.z != _geometry_desk_axis:
+		return true
+	return has_keyboard and (_keyboard.global_position != _geometry_keyboard_origin \
+			or _keyboard.global_basis.z != _geometry_keyboard_axis)
 
 
 ## What the avatar is missing for the walk, sit and typing poses; empty when complete.
@@ -296,7 +374,10 @@ func _process(delta: float) -> void:
 		if _route_retry <= 0:
 			return_from_daily()
 	_elapsed += delta
-	_animation.advance(delta)
+	if _state == State.SEATED:
+		_refresh_watched(delta)
+	if _state != State.SEATED or _watched:
+		_animation.advance(delta)
 	match _state:
 		State.ARRIVING, State.LEAVING:
 			_walk(delta)
@@ -414,10 +495,13 @@ func _seat_transition() -> void:
 		return
 	if _state == State.SITTING:
 		_state = State.SEATED
+		_watched = true
+		_watch_timer = 0.0
 		_play(SIT, false)
 		_animation.seek(length - 0.01, true)
 		_animation.pause()
 		_capture_arm_poses()
+		_refresh_typing_geometry()
 		if not _on_shift or not _next_seat.is_empty():
 			_begin_seat(false)
 	elif not _next_seat.is_empty():
@@ -427,10 +511,16 @@ func _seat_transition() -> void:
 
 
 func _update_seated(delta: float) -> void:
-	if is_instance_valid(_daily_chair):
-		_anchor_hips(1.0)
+	var at_daily := is_instance_valid(_daily_chair)
+	if not at_daily:
+		_caught_time = maxf(0.0, _caught_time - delta)
+	if at_daily:
+		if _watched:
+			_anchor_hips(1.0)
 		return
-	_caught_time = maxf(0.0, _caught_time - delta)
+	# Out of view only the pose sleeps (IK, hand and phone placement). The clip and the
+	# phone flag still follow the state, because the session reads is_showing_phone() for
+	# the startle and the office video.
 	if _caught_time > 0.0:
 		_update_phone(_animation.current_animation_position < 0.72)
 	elif _distracted:
@@ -444,6 +534,8 @@ func _update_seated(delta: float) -> void:
 			_animation.pause()
 			_capture_arm_poses()
 		_update_phone(false)
+	if not _watched:
+		return
 	_anchor_hips(1.0)
 	_place_feet()
 	if _caught_time <= 0.0 and not _distracted and _working:
@@ -451,7 +543,7 @@ func _update_seated(delta: float) -> void:
 
 
 func _anchor_hips(weight: float) -> void:
-	var hip := _rig.find_bone("pelvis")
+	var hip := _bone_index("pelvis")
 	var rest := _rig.get_bone_global_pose(hip).origin
 	_avatar.position = Vector3.ZERO
 	var actual := _rig.to_global(rest)
@@ -460,13 +552,13 @@ func _anchor_hips(weight: float) -> void:
 
 func _update_phone(enabled: bool) -> void:
 	_phone.visible = enabled
-	if not enabled:
+	if not enabled or not _watched:
 		return
-	var hand := _rig.to_global(_rig.get_bone_global_pose(_rig.find_bone("hand.R")).origin)
-	var head := _rig.to_global(_rig.get_bone_global_pose(_rig.find_bone("head")).origin)
+	var hand := _rig.to_global(_rig.get_bone_global_pose(_bone_index("hand.R")).origin)
+	var head := _rig.to_global(_rig.get_bone_global_pose(_bone_index("head")).origin)
 	_phone.global_position = hand + _forward * 0.035
-	var desk_top: AABB = _world._bounds(_desk)
-	_phone.global_position.y = minf(_phone.global_position.y, _desk.to_global(Vector3(0, desk_top.end.y, 0)).y - 0.15)
+	_refresh_typing_geometry()
+	_phone.global_position.y = minf(_phone.global_position.y, _desk.to_global(Vector3(0, _desk_top_local_y, 0)).y - 0.15)
 	_phone.look_at(head, _forward, true)
 
 
@@ -474,8 +566,8 @@ func _capture_arm_poses() -> void:
 	_hand_rest_point.clear()
 	_upper_rest_pose.clear()
 	for side: String in ["L", "R"]:
-		var upper := _rig.find_bone("upper_arm." + side)
-		var hand := _rig.find_bone("hand." + side)
+		var upper := _bone_index("upper_arm." + side)
+		var hand := _bone_index("hand." + side)
 		_hand_rest_point[side] = _rig.get_bone_global_pose(hand).origin
 		_upper_rest_pose[side] = _rig.get_bone_pose(upper)
 
@@ -492,7 +584,7 @@ func _place_hands() -> void:
 func _swing_arm(side: String) -> void:
 	if not _hand_rest_point.has(side) or not _upper_rest_pose.has(side):
 		return
-	var upper := _rig.find_bone("upper_arm." + side)
+	var upper := _bone_index("upper_arm." + side)
 	_rig.set_bone_pose(upper, _upper_rest_pose[side])
 	var shoulder := _rig.get_bone_global_pose(upper).origin
 	var shoulder_world: Vector3 = _rig.to_global(shoulder)
@@ -503,10 +595,10 @@ func _swing_arm(side: String) -> void:
 		return
 	# Aim the wrist at the top of the keyboard, not at a fixed lift. This keeps
 	# the hands exactly at the PC height even when the desk or laptop changes.
-	var target_y := _desk.to_global(Vector3(0, _world._bounds(_desk).end.y, 0)).y + 0.035
-	if is_instance_valid(_keyboard):
-		var keys: AABB = _keyboard.global_transform * _keyboard.get_aabb()
-		target_y = keys.end.y + 0.015
+	_refresh_typing_geometry()
+	var target_y := _desk.to_global(Vector3(0, _desk_top_local_y, 0)).y + 0.035
+	if not is_nan(_keys_top_world_y):
+		target_y = _keys_top_world_y + 0.015
 	var bob := 0.005 * sin(_elapsed * (21.0 if side == "L" else 19.0))
 	var vertical := clampf(target_y + bob - shoulder_world.y, -arm_length * 0.98, arm_length * 0.98)
 	var dir_y := vertical / arm_length
@@ -532,7 +624,7 @@ func _place_feet() -> void:
 	var center := _chair_root + _forward * 0.38
 	var left := global_basis.x.normalized()
 	for side: String in ["L", "R"]:
-		var foot := _rig.find_bone("foot." + side)
+		var foot := _bone_index("foot." + side)
 		var height := _rig.get_bone_global_rest(foot).origin.y
 		var target := center + left * (0.15 if side == "L" else -0.15) + Vector3.UP * height
 		_reach_limb("thigh." + side, "shin." + side, "foot." + side, target, Vector3.BACK)
@@ -543,9 +635,9 @@ func _place_feet() -> void:
 
 func _reach_limb(first: String, second: String, end: String, target: Vector3,
 		preferred_bend: Vector3, max_extension := 0.995) -> void:
-	var upper := _rig.find_bone(first)
-	var lower := _rig.find_bone(second)
-	var hand := _rig.find_bone(end)
+	var upper := _bone_index(first)
+	var lower := _bone_index(second)
+	var hand := _bone_index(end)
 	var shoulder := _rig.get_bone_global_pose(upper).origin
 	var elbow := _rig.get_bone_global_pose(lower).origin
 	var wrist := _rig.get_bone_global_pose(hand).origin
