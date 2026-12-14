@@ -4589,8 +4589,9 @@ func _show_staff_messages(messages: Array[Dictionary]) -> void:
 	for entry: Dictionary in messages:
 		var notify: bool = entry.notify and _crews_available()
 		_phone.add_staff_crews_message(entry, notify)
-		if notify and _audio.play_cue(&"notification"):
-			app.get_player_vitals().adjust_bar_value(&"stress", 0.012)
+		# Stress is charged once, by the phone's notification_posted (BAL-D7).
+		if notify:
+			_audio.play_cue(&"notification")
 
 
 ## The clock stays at 04:00 until sleep; work goes on, but the protagonist is

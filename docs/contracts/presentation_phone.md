@@ -164,6 +164,7 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `phone_close_requested()` | The player presses the close button or the `ui_back` / `ui_cancel` action on the home screen. | R1 hides or frees the scene. |
 | `crews_message_opened(message_id: StringName)` | The player opens a message in Crews. | R2 decides whether this marks it read; the phone waits for `set_crews_message_read`. |
 | `chat_message_opened(message_id: StringName)` | The player opens a Mensajes conversation that holds this unread message. | Same rule: the phone waits for `set_chat_message_read`. |
+| `notification_posted(app_id: StringName)` | A new unread message (or request) notifies in `app_id` while the phone is not muted. | Emitted once per notification, also while that app is open or the phone is put away; only the banner is skipped then (BAL-D7, T-409). R1 charges the Crews stress from it, so it is the single stress source for a Crews notification. |
 | `crews_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Crews message. | The options stay disabled ("Enviando…") until the domain answers: usually `add_crews_message(..., from_player = true)` with the reply and `set_reply_options(message_id, [])`. R2 decides any effect. |
 | `chat_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Mensajes message. | The options leave at once, with no "Enviando…" (comment of 2026-12-02); the domain answers with `add_chat_message(..., from_player = true)` and `set_reply_options(message_id, [])` whenever it wants. |
 | `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`: in the Mensajes chat both buttons only stay disabled, with their own text (no "Enviando…", comment of 2026-12-02); the contracts view (#135) shows "Enviando…". |
@@ -285,6 +286,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
+| 2026-12-14 | Crews stress charged once (BAL-D7, T-409): `notification_posted` is now emitted while the notified app is open too (the banner stays suppressed); a muted phone still posts nothing. Office routine updates (`start`, `progress`, `idle`) arrive with `notify = false`. | _this PR_ | Pending R1, R2 |
 | 2026-12-03 | Style review (#178): one font family (Fredoka, from the theme) and one focus look in every app; the yellow / white 4 px focus of Crews, Stopify, ScrollTok and the team cards becomes the 2 px theme ring. Look only: no signal, method or export changed. | _this PR_ | Pending R5 |
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |
