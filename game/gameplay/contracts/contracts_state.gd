@@ -91,6 +91,8 @@ const DEFAULT_CONFIG: Dictionary = {
 	"esteem_major_penalty": -10.0,
 	"esteem_late_penalty": -8.0,
 	"esteem_cancel_penalty": -12.0,
+	## Declining an offer is free (BUG-D3); only accepted work costs esteem.
+	"esteem_decline_delta": 0.0,
 }
 
 ## Client esteem registry used by this state (#123).
@@ -335,14 +337,28 @@ func advance_day(current_day: int) -> int:
 	return flipped
 
 
-## Cancels an offer or an active, ready or late contract, with the cancellation
-## esteem penalty.
+## Closes an offer with the decline esteem delta (free by default, BUG-D3).
+## Returns false for an unknown contract or one that is not an offer.
+func decline_offer(contract_id: StringName) -> bool:
+	var record: Dictionary = _require_status(contract_id, STATUS_OFFER)
+	if record.is_empty():
+		return false
+	_set_status(contract_id, record, STATUS_CANCELLED)
+	var client_id: StringName = StringName(record["client_id"])
+	record["client_esteem"] = _clients.adjust_esteem(client_id, float(_config["esteem_decline_delta"]))
+	return true
+
+
+## Cancels an active, ready or late contract with the cancellation esteem penalty.
+## An offer is declined instead, through [method decline_offer].
 func cancel(contract_id: StringName) -> bool:
 	var record: Dictionary = _record(contract_id)
 	if record.is_empty():
 		return false
 	var status: StringName = record["status"]
-	if status not in [STATUS_OFFER, STATUS_ACTIVE, STATUS_READY, STATUS_LATE]:
+	if status == STATUS_OFFER:
+		return decline_offer(contract_id)
+	if status not in [STATUS_ACTIVE, STATUS_READY, STATUS_LATE]:
 		return false
 	_set_status(contract_id, record, STATUS_CANCELLED)
 	var client_id: StringName = StringName(record["client_id"])
@@ -661,7 +677,7 @@ func _validate_config() -> bool:
 	if float(_config["esteem_reward"]) < 0.0:
 		push_warning("%s: esteem_reward cannot be negative" % WARNING_PREFIX)
 		return false
-	for penalty_key: String in ["esteem_minor_penalty", "esteem_major_penalty", "esteem_late_penalty", "esteem_cancel_penalty"]:
+	for penalty_key: String in ["esteem_minor_penalty", "esteem_major_penalty", "esteem_late_penalty", "esteem_cancel_penalty", "esteem_decline_delta"]:
 		if float(_config[penalty_key]) > 0.0:
 			push_warning("%s: %s cannot be positive" % [WARNING_PREFIX, penalty_key])
 			return false
