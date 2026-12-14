@@ -76,6 +76,11 @@ Facts for actionable objectives (T-302):
 - `state:seated_employees`: employees seated at a ready desk.
 - `state:pay_box_funded`: 1 while a seated employee's pay box covers today's
   salary (`CompanyState.has_funded_pay_box()`).
+- `state:stage_funds:<startup|enterprise>`: lucas saved toward that building
+  (balance, never below 0) until it is bought, then its full fee, so a savings
+  task met by an early purchase never asks for the money again (T-304).
+- `state:development_projects`: contracts that still need development work
+  (`ContractsState.count_development_projects()`) (T-304).
 - An unknown `state:*` name reads 0 and logs one warning per name.
   `MissionManager.get_fact(fact)` returns the live value of a `state:*` fact.
 
