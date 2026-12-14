@@ -25,6 +25,8 @@ func _run() -> void:
 		_finish()
 		return
 	_check(flow.progression.get_stage() == &"startup", "scene unlocks the Startup stage")
+	_check(flow.session.clock.get_hour() * 60 + flow.session.clock.get_minute() >= CompanyState.WORK_START_MINUTE,
+		"scene starts at the workday start, so the seated worker is on shift")
 	_check(flow._office_layout.desks.size() == 1, "scene places exactly one desk")
 	if flow._office_layout.desks.is_empty():
 		_finish()
