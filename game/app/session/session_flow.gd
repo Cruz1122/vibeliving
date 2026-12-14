@@ -414,6 +414,7 @@ func _ready() -> void:
 	economy.balance_changed.connect(hud.set_balance)
 	economy.balance_changed.connect(_on_shop_balance_changed)
 	contracts.contract_status_changed.connect(_refresh_contract)
+	contracts.contract_status_changed.connect(_release_recovery_booking)
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
 	contracts.delivered.connect(_on_delivered)
@@ -4793,6 +4794,15 @@ func _drop_booked_meeting(id: StringName) -> void:
 		_send_client_away()
 	else:
 		_client_visits.clear()
+
+
+## A recovery meeting that was booked but not held belongs to a late project. If the
+## project is delivered or cancelled another way first, the booking goes with it.
+func _release_recovery_booking(id: StringName, status: StringName) -> void:
+	if status != ContractsState.STATUS_LATE \
+			and appointments.get_context(id) == Appointments.CONTEXT_RECOVERY \
+			and appointments.get_state(id) == Appointments.STATE_SCHEDULED:
+		_drop_booked_meeting(id)
 
 
 func _deliver_contract(id: StringName) -> void:

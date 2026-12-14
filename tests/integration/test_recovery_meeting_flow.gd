@@ -6,6 +6,8 @@ extends SceneTree
 
 const MAIN := preload("res://game/app/app_root.tscn")
 const INTRO_ID := &"intro_dashboard_chispazo"
+const CANCELLED_DATA: ContractData = preload("res://game/content/contracts/freelancer/freelancer_02.tres")
+const DELIVERED_DATA: ContractData = preload("res://game/content/contracts/freelancer/freelancer_03.tres")
 
 var _failures := 0
 var _save_path := "user://recovery_meeting_flow_%d.save" % OS.get_process_id()
@@ -78,11 +80,40 @@ func _run() -> void:
 		"a perfect recovery delivers the contract")
 	_check(flow.economy.get_balance() > balance, "the recovery pays")
 
+	_check_booking_follows_the_late_project(flow, phone, CANCELLED_DATA, &"cancel")
+	_check_booking_follows_the_late_project(flow, phone, DELIVERED_DATA, &"deliver")
+
 	app.free()
 	DirAccess.remove_absolute(_save_path)
 	if _failures == 0:
 		print("PASS test_recovery_meeting_flow")
 	quit(0 if _failures == 0 else 1)
+
+
+## A recovery meeting is booked for a late project; the project then leaves late
+## another way. The booking must go with it, or the client would come to a meeting
+## that cannot start.
+func _check_booking_follows_the_late_project(
+	flow: Node, phone: Control, data: ContractData, leaves_by: StringName
+) -> void:
+	var id: StringName = data.id
+	var day: int = flow.session.clock.get_day()
+	flow.contracts.add_offer(flow._content.offer_definition(data))
+	flow.contracts.schedule_offer(id, day)
+	flow.contracts.open_project(id, day)
+	flow.contracts.add_work(id, flow.contracts.get_work_required(id))
+	flow.contracts.advance_day(flow.contracts.get_deadline_day(id) + 1)
+	_check(flow.contracts.get_status(id) == &"late", "%s: the project is late with its work done" % id)
+	phone.recovery_requested.emit(id)
+	_check(flow.appointments.get_state(id) == &"scheduled", "%s: the recovery is booked" % id)
+	if leaves_by == &"cancel":
+		phone.contract_cancel_requested.emit(id)
+		_check(flow.contracts.get_status(id) == &"cancelled", "%s: the late project is cancelled" % id)
+	else:
+		phone.delivery_requested.emit(id)
+		_check(flow.contracts.get_status(id) == &"delivered", "%s: the late project is delivered" % id)
+	_check(flow.appointments.get_state(id) == &"", "%s: its recovery booking is released (%s)" % [id, leaves_by])
+	_check(not flow.appointments.has_scheduled_on(day + 1), "%s: no meeting waits for it" % id)
 
 
 func _shown(phone: Control) -> Dictionary:

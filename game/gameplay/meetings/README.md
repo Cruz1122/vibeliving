@@ -65,7 +65,11 @@ meeting.close()                  # applies every consequence once
   it, pays 0 and costs esteem -15. It needs the `economy` collaborator passed as
   the fourth constructor argument; without it a won recovery changes nothing.
   Recovery applies the bank deltas except added work: the project's work is
-  already done. A daily meeting never loses the
+  already done. The deltas are applied before the
+  settlement, so they negotiate the price and quality it settles on.
+  `was_recovery_settled()` is false when the settlement was refused (the contract
+  is no longer late with its work done, or the economy rejected the credit); a
+  failed recovery then still loses the contract, as it did before the payout. A daily meeting never loses the
   contract. A scope change negotiation reports its result but leaves the +25 %
   price to the contracts module (`#163`), so this module applies no bank deltas
   in that context.
