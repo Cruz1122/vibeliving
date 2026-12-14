@@ -38,6 +38,11 @@ func _test_recommendations() -> void:
 			"label": "Mesa Intel under GL Compatibility is treated as integrated",
 		},
 		{
+			"adapter": {"type": RenderingDevice.DEVICE_TYPE_OTHER, "vendor": "Generic", "name": "Mesa iNtEl(R) UHD graphics (CML GT2)"},
+			"expected": &"low",
+			"label": "adapter-name matching is case-insensitive and uses substrings",
+		},
+		{
 			"adapter": {"type": RenderingDevice.DEVICE_TYPE_OTHER, "vendor": "NVIDIA", "name": "NVIDIA GeForce GTX 1650"},
 			"expected": &"high",
 			"label": "NVIDIA adapter reported as OTHER is treated as discrete",
