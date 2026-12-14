@@ -814,6 +814,7 @@ func _start_loading(progress: float) -> void:
 
 
 func _begin_play() -> void:
+	_phone.set_day(session.clock.get_day())
 	_mount_world()
 	_loading.set_progress(60.0, "Preparando la partida")
 	_sync_doors()
@@ -1686,6 +1687,7 @@ func _refresh_after_pause_load() -> void:
 	# live consumers that are already mounted before resuming the restored run.
 	_configure_stage()
 	_sync_doors()
+	_phone.set_day(session.clock.get_day())
 	for id: StringName in contracts.get_contract_ids():
 		_refresh_contract(id, contracts.get_status(id))
 	_sync_daily_meetings()
@@ -4347,6 +4349,7 @@ func _advance_office_work(whole_minutes := false) -> void:
 
 
 func _on_day_changed(day: int) -> void:
+	_phone.set_day(day)
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
 	_set_meeting_ray_clearance(false)
