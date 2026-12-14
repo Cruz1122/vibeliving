@@ -448,10 +448,13 @@ func _ready() -> void:
 	else:
 		_phone = _mount(PHONE)
 	_phone.phone_close_requested.connect(_close_overlay)
+	_phone.crews_message_opened.connect(_phone.set_crews_message_read.bind(true))
+	_phone.chat_message_opened.connect(_phone.set_chat_message_read.bind(true))
 	_phone.contract_accept_requested.connect(_accept_contract)
 	_phone.contract_reject_requested.connect(_reject_contract)
 	_phone.contract_cancel_requested.connect(_cancel_contract)
 	_phone.delivery_requested.connect(_deliver_contract)
+	_phone.set_contract_locked(ContractsState.INTRO_CONTRACT_ID, true)
 	_phone.scrolltok_start_requested.connect(_set_scrolltok.bind(true))
 	_phone.scrolltok_stop_requested.connect(_set_scrolltok.bind(false))
 	_phone.mute_requested.connect(_audio.set_notifications_muted)
@@ -739,6 +742,9 @@ func _input(event: InputEvent) -> void:
 			_open_phone()
 			get_viewport().set_input_as_handled()
 		elif _view == View.PHONE:
+			var focus_owner := _phone.get_viewport().gui_get_focus_owner()
+			if focus_owner is LineEdit or focus_owner is TextEdit:
+				return
 			_phone.request_close()
 			get_viewport().set_input_as_handled()
 		return
@@ -1523,6 +1529,8 @@ static func apply_vsync(vsync: bool, driver_name: String = "") -> void:
 
 
 func _set_view(view: View) -> void:
+	if _view == View.PHONE and view != View.PHONE:
+		_set_scrolltok(false)
 	if view != View.WORLD and _is_furnishing():
 		_cancel_furnishing()
 	if view != View.WORLD and is_instance_valid(_placing_station):
@@ -3760,7 +3768,7 @@ func _mount_physical_offices() -> void:
 	add_child(_office_video)
 	company.staff_project_finished.connect(_on_staff_project_finished)
 	company.employee_startled.connect(_on_employee_startled)
-	_phone.team_app = &"chateo"
+	_phone.team_app = &"crews"
 	_phone.chat_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
 		var door: Node3D = _world.office_entrance(stage)
@@ -4601,7 +4609,7 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 
 ## The morning board stays quiet while an offer or a meeting is still waiting.
 ## A freelancer holds a single contract: nothing new arrives until that one is
-## delivered, lost or cancelled. Later stages keep the board's own count.
+## delivered, lost, cancelled or late. Later stages keep the board's own count.
 func _publish_daily_offers(day: int) -> void:
 	if day <= 1:
 		return
@@ -4625,14 +4633,14 @@ func _publish_daily_offers(day: int) -> void:
 		policies.run_day(day, published)
 
 
-## Offer, meeting, or project still on the freelancer's plate.
+## Offer, meeting, or on-time project still on the freelancer's plate. A late
+## project never counts toward the tutorial cap, so it cannot stop the offers (X-D5).
 func _freelancer_has_open_contract() -> bool:
 	for status: StringName in [
 		ContractsState.STATUS_OFFER,
 		ContractsState.STATUS_NEGOTIATION,
 		ContractsState.STATUS_ACTIVE,
 		ContractsState.STATUS_READY,
-		ContractsState.STATUS_LATE,
 	]:
 		if not contracts.get_ids_with_status(status).is_empty():
 			return true
@@ -4643,12 +4651,16 @@ func _say_self(line: String) -> void:
 	_audio.speak("Protagonista", line)
 
 
+## The tutorial contract cannot be dropped: missions and the shop unlock wait on it.
 func _reject_contract(id: StringName) -> void:
+	if id == ContractsState.INTRO_CONTRACT_ID:
+		return
 	contracts.cancel(id)
 
 
 func _cancel_contract(id: StringName) -> void:
-	contracts.cancel(id)
+	if id != ContractsState.INTRO_CONTRACT_ID:
+		contracts.cancel(id)
 	_phone.set_contract_state(id, contracts.get_status(id))
 
 
@@ -4696,8 +4708,17 @@ func _refresh_contract(id: StringName, state: StringName) -> void:
 		return
 	_phone.show_contract(
 		id, client, data.title, payment, _deadline(id), roundi(contracts.get_work_required(id)),
-		roundi(contracts.get_work_done(id)), expected, data.difficulty, state
+		_shown_work_done(id), expected, data.difficulty, state
 	)
+
+
+## Rounded work done that never reads as complete while work is left, so a late
+## card offers Entregar only when the domain will accept it.
+func _shown_work_done(id: StringName) -> int:
+	var shown := roundi(contracts.get_work_done(id))
+	if contracts.get_remaining_work(id) > 0.0:
+		shown = mini(shown, roundi(contracts.get_work_required(id)) - 1)
+	return shown
 
 
 func _on_contract_conditions_changed(id: StringName) -> void:
@@ -4763,7 +4784,9 @@ func _open_computer(unit := 0, watch_only := false) -> void:
 		_refresh_computer()
 		_computer.set_session_active(false, "%s está trabajando · Solo lectura" % worker.display_name)
 		return
+	# Active projects first, then late ones that still need work (X-D2).
 	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
+	active.append_array(contracts.get_ids_with_status(ContractsState.STATUS_LATE).filter(contracts.needs_development))
 	if active.is_empty():
 		_computer.clear_contract()
 		_computer.set_session_active(false, "Acepta una oferta desde el celular")

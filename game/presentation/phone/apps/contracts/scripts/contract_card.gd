@@ -30,12 +30,12 @@ const STATE_TEXT: Dictionary[StringName, String] = {
 	&"cancelled": "Cancelado", &"lost": "Perdido",
 }
 ## Actions each state of a project allows: deliver when ready (CON-018), cancel while
-## active, ready or late (CON-022). How a late project is delivered (penalty or
-## recovery meeting, CON-020 / CON-021) is not part of this view.
+## active, ready or late (CON-022). A late project is delivered with the late penalty
+## once the received work is complete (CON-020); until then it can only be cancelled.
 const STATE_ACTIONS: Dictionary[StringName, Array] = {
 	&"active": [&"cancel"],
 	&"ready": [&"cancel", &"deliver"],
-	&"late": [&"cancel"],
+	&"late": [&"cancel", &"deliver"],
 }
 ## Chip behind each state; its text (light) names the state. Ready is the one actionable
 ## state, so it takes the action green.
@@ -76,6 +76,7 @@ var _confirm: Button
 
 ## Shows [param entry]: {id, client, summary, payment, deadline, work_required,
 ## expected_quality, difficulty, pending} and, for projects, {work_done, state, near}.
+## An optional `locked: true` (the tutorial contract) hides Rechazar and Cancelar.
 ## [param kind] is [constant OFFER] or [constant CONTRACT] and cannot change later.
 func show_entry(kind: StringName, entry: Dictionary) -> void:
 	if _client == null:
@@ -149,9 +150,19 @@ static func thousands(value: int) -> String:
 func _allows(action: StringName) -> bool:
 	if _entry.is_empty() or _pending() != &"":
 		return false
+	if _entry.get("locked", false) and (action == &"reject" or action == &"cancel"):
+		return false
 	if _kind == OFFER:
 		return action == &"accept" or action == &"reject"
+	if action == &"deliver" and get_state() == &"late" and not _work_complete():
+		return false
 	return STATE_ACTIONS.get(get_state(), []).has(action)
+
+
+## Work received as done covers the work required. Missing data counts as not done.
+func _work_complete() -> bool:
+	var required: int = _entry.get("work_required", -1)
+	return required >= 0 and int(_entry.get("work_done", -1)) >= required
 
 
 ## The request already sent, `&""` if none. Offers keep a plain bool.
@@ -169,11 +180,13 @@ func _refresh_actions() -> void:
 		_reject.disabled = not _allows(&"reject")
 		_accept.text = "Enviando…" if pending != &"" else "Aceptar"
 		_reject.text = "Espera" if pending != &"" else "Rechazar"
+		_reject.visible = not _entry.get("locked", false)
 		return
 	_deliver.disabled = not _allows(&"deliver")
 	_cancel.disabled = not _allows(&"cancel")
 	_deliver.text = "Enviando…" if pending == &"deliver" else ("Espera" if pending != &"" else "Entregar")
 	_cancel.text = "Enviando…" if pending == &"cancel" else ("Espera" if pending != &"" else "Cancelar")
+	_cancel.visible = not _entry.get("locked", false)
 	_confirm_box.visible = _confirming
 	_actions_row.visible = not _confirming and STATE_ACTIONS.has(get_state())
 

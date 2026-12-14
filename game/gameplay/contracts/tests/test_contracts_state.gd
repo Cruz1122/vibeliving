@@ -31,9 +31,13 @@ func _initialize() -> void:
 	_test_full_work_with_low_quality()
 	_test_deadline_marks_late()
 	_test_late_delivery_is_allowed()
+	_test_late_contract_can_be_cancelled()
+	_test_late_contract_is_workable_and_pays_the_late_ratio()
+	_test_delivery_needs_the_work_done()
 	_test_meeting_only_after_sawing_unlock()
 	_test_invalid_transitions_are_rejected()
 	_test_cancel_and_lost_states()
+	_test_declining_an_offer_is_free()
 	_test_contract_view_exposes_the_collaborator_api()
 	_test_instances_are_independent()
 
@@ -176,6 +180,76 @@ func _test_late_delivery_is_allowed() -> void:
 	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_DELIVERED, "the late contract ends delivered")
 
 
+func _test_late_contract_can_be_cancelled() -> void:
+	var contracts: ContractsState = _new_state()
+	var economy: EconomyState = EconomyStateScript.new()
+	contracts.add_offer(_regular_definition())
+	contracts.accept(REGULAR_ID, 1)
+	contracts.add_work(REGULAR_ID, 4.0)
+	var esteem: float = contracts.get_client_esteem(REGULAR_ID)
+	contracts.advance_day(4)
+
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_LATE, "the unfinished contract went late")
+	_check(not contracts.deliver(REGULAR_ID, economy), "a late contract with work left cannot be delivered")
+	_check(economy.get_balance() == -80, "the refused late delivery pays nothing")
+	_check(contracts.cancel(REGULAR_ID), "a late contract can be cancelled")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_CANCELLED, "cancelling a late contract sets cancelled")
+	_check(is_equal_approx(contracts.get_client_esteem(REGULAR_ID), esteem - 12.0),
+		"cancelling a late contract applies the cancellation penalty")
+
+
+func _test_late_contract_is_workable_and_pays_the_late_ratio() -> void:
+	var contracts: ContractsState = _new_state()
+	var economy: EconomyState = EconomyStateScript.new()
+	contracts.add_offer(_regular_definition())
+	contracts.accept(REGULAR_ID, 1)
+	contracts.add_work(REGULAR_ID, 4.0)
+	contracts.advance_day(4)
+	var view: Object = contracts.create_view(REGULAR_ID)
+
+	_check(contracts.needs_development(REGULAR_ID), "a late contract with work left still needs development")
+	_check(not contracts.can_deliver(REGULAR_ID), "a late contract with work left is not deliverable")
+	_check(not view.is_ready(), "the vibecoding view keeps going while late work is missing")
+	_check(view.add_work(10.0) == 6.0, "a late contract takes the missing work")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_LATE, "finishing the work keeps it late")
+	_check(contracts.can_deliver(REGULAR_ID), "a late contract with no work left is deliverable")
+	_check(view.is_ready(), "the vibecoding view stops once the late work is complete")
+	_check(contracts.deliver(REGULAR_ID, economy), "the complete late contract is delivered")
+	_check(economy.get_balance() == -80 + 60, "a late delivery pays the 0.6 late ratio of 100")
+
+
+func _test_delivery_needs_the_work_done() -> void:
+	var contracts: ContractsState = _new_state()
+	var economy: EconomyState = EconomyStateScript.new()
+	contracts.add_offer(_regular_definition())
+	contracts.accept(REGULAR_ID, 1)
+	contracts.add_work(REGULAR_ID, 10.0)
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_READY, "the finished contract is ready")
+	_check(contracts.apply_negotiated_change(REGULAR_ID, &"work_units", 5.0), "a meeting adds scope to a ready contract")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_ACTIVE, "added scope reopens the ready contract")
+	_check(not contracts.can_deliver(REGULAR_ID), "a contract with work left is not deliverable")
+	_check(not contracts.deliver(REGULAR_ID, economy), "a contract with work left cannot be delivered")
+	_check(economy.get_balance() == -80, "the refused delivery pays nothing")
+	_check(contracts.add_work(REGULAR_ID, 5.0) == 5.0, "the reopened contract takes the added work")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_READY, "the added work leaves it ready again")
+	_check(contracts.apply_negotiated_change(REGULAR_ID, &"work_units", 0.1), "a meeting adds a little scope")
+	_check(contracts.add_work(REGULAR_ID, 0.05) > 0.0, "part of it is built")
+	_check(contracts.apply_negotiated_change(REGULAR_ID, &"work_units", -0.05 + 1e-7), "a meeting removes the rest, with float residue")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_READY, "the residue still leaves it ready")
+	_check(contracts.can_deliver(REGULAR_ID), "and deliverable")
+	contracts.apply_negotiated_change(REGULAR_ID, &"work_units", 5.0)
+	contracts.add_work(REGULAR_ID, 5.0)
+
+	# A save written before this rule can hold a ready record with work left.
+	var section: Dictionary = contracts.to_save()
+	section[ContractsStateScript.SAVE_KEY_CONTRACTS][REGULAR_ID]["work_required"] = 30.0
+	var loaded: ContractsState = _new_state()
+	_check(loaded.from_save(section), "a ready record with work left still loads")
+	_check(loaded.get_status(REGULAR_ID) == ContractsStateScript.STATUS_ACTIVE, "it loads as active so the work can finish")
+	_check(not loaded.deliver(REGULAR_ID, economy), "and it cannot be delivered for free")
+	_check(loaded.needs_development(REGULAR_ID), "and it is offered for development")
+
+
 func _test_meeting_only_after_sawing_unlock() -> void:
 	var contracts: ContractsState = _new_state()
 	contracts.add_offer(_intro_definition())
@@ -225,6 +299,27 @@ func _test_cancel_and_lost_states() -> void:
 	contracts.accept(CLIENTS_ID, 1)
 	_check(contracts.mark_lost(CLIENTS_ID), "an active contract can be lost")
 	_check(contracts.get_status(CLIENTS_ID) == ContractsStateScript.STATUS_LOST, "marking lost sets the lost status")
+
+
+func _test_declining_an_offer_is_free() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_regular_definition())
+	contracts.add_offer(_regular_definition(CLIENTS_ID))
+	contracts.add_offer(_intro_definition())
+	var esteem: float = contracts.get_client_esteem(REGULAR_ID)
+
+	_check(contracts.decline_offer(REGULAR_ID), "an offer can be declined")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_CANCELLED, "a declined offer is closed")
+	_check(is_equal_approx(contracts.get_client_esteem(REGULAR_ID), esteem), "declining an offer costs no esteem (BUG-D3)")
+	_check(not contracts.decline_offer(REGULAR_ID), "a closed offer cannot be declined twice")
+	_check(contracts.cancel(CLIENTS_ID), "cancel() still closes an offer")
+	_check(is_equal_approx(contracts.get_client_esteem(CLIENTS_ID), esteem), "cancel() on an offer is a free decline")
+
+	contracts.accept(INTRO_ID, 1)
+	var intro_esteem: float = contracts.get_client_esteem(INTRO_ID)
+	_check(not contracts.decline_offer(INTRO_ID), "an accepted contract is not declined")
+	_check(contracts.cancel(INTRO_ID), "an accepted contract is cancelled")
+	_check(is_equal_approx(contracts.get_client_esteem(INTRO_ID), intro_esteem - 12.0), "cancelling an accepted contract keeps the -12 penalty")
 
 
 func _test_contract_view_exposes_the_collaborator_api() -> void:

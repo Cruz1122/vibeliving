@@ -61,6 +61,7 @@ All methods only change what is shown. They may be called before the node is in 
 | `remove_contract_offer(offer_id: StringName) -> void` | R1 (from R2) | Removes an offer after the domain accepted, rejected or expired it. |
 | `show_contract(contract_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String, work_required: int, work_done: int, expected_quality: int, difficulty: int, state: StringName) -> void` | R1 (from R2) | Shows (or replaces) an accepted project in the contracts view (#135). `state` is one of `&"negotiation"`, `&"active"`, `&"ready"`, `&"late"`, `&"delivered"`, `&"cancelled"`, `&"lost"` (CON-016; offers use `show_contract_offer`). A pending request stays pending while the state does not change. Negative `work_required` / `work_done` / `expected_quality` / `difficulty` mean unknown. |
 | `set_contract_state(contract_id: StringName, state: StringName) -> void` | R1 (from R2) | Changes the state. It is also **the answer to a delivery or cancel request**: it ends the pending state, even with the same state (request refused). |
+| `set_contract_locked(contract_id: StringName, locked: bool) -> void` | R1 | Locks an offer or project by id (the tutorial contract): its card hides "Rechazar" and "Cancelar", and the phone never emits `contract_reject_requested` or `contract_cancel_requested` for it. The lock also applies to entries shown later with that id. Accept and deliver are unchanged. `get_contract_offers` / `get_contracts` entries carry `locked`. |
 | `set_contract_hours_left(contract_id: StringName, hours_left: float) -> void` | R1 (from R2's clock) | In-game hours until the deadline. When an `active` or `ready` project reaches `deadline_warning_hours` the phone shows one notification banner and marks the card "Vence pronto". It does not repeat on refresh; only going back above the threshold (extended deadline) allows another warning. Never changes the state. |
 | `remove_contract(contract_id: StringName) -> void` | R1 (from R2) | Takes a project off the view. Finished projects stay visible until this call. |
 | `open_contracts() -> void` | R1, tests | Opens the contracts view in the app that hosts it (`contracts_app`). |
@@ -164,7 +165,7 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `chat_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Mensajes message. | The options leave at once, with no "Enviando…" (comment of 2026-12-02); the domain answers with `add_chat_message(..., from_player = true)` and `set_reply_options(message_id, [])` whenever it wants. |
 | `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`: in the Mensajes chat both buttons only stay disabled, with their own text (no "Enviando…", comment of 2026-12-02); the contracts view (#135) shows "Enviando…". |
 | `contract_reject_requested(offer_id: StringName)` | The player presses "Rechazar". | Same as above. |
-| `delivery_requested(contract_id: StringName)` | The player presses "Entregar" on a project whose state is `ready`. | Same name and meaning as in `presentation_computer.md`. Emitted once; the project waits pending until `set_contract_state`, a `show_contract` with another state, or `remove_contract`. |
+| `delivery_requested(contract_id: StringName)` | The player presses "Entregar" on a project whose state is `ready`, or `late` with `work_done >= work_required`. | Same name and meaning as in `presentation_computer.md`. Emitted once; the project waits pending until `set_contract_state`, a `show_contract` with another state, or `remove_contract`. |
 | `contract_cancel_requested(contract_id: StringName)` | The player presses "Cancelar" on an `active`, `ready` or `late` project **and confirms it**. | Same pending rule. |
 | `mute_requested(muted: bool)` | The player toggles "silenciar". | The icon changes only when `set_muted` arrives. |
 | `flashlight_change_requested(on: bool)` | The player toggles the Linterna app. | R1 turns the viewmodel flashlight on or off and mirrors the effective state with `set_flashlight_state`. |
@@ -195,7 +196,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 2. The badge always equals the number of messages marked unread by the last setters.
 3. The phone opens and runs without `gameplay/`, `world/`, `content/`, or `main.tscn`.
 4. Apps are child scenes of the phone, swapped by the phone itself. No app references a scene outside `game/presentation/phone/`.
-5. The contracts view enables only what the received `state` allows (GDD table 13): offer → accept, reject; `active` → cancel; `ready` → deliver, cancel; `late` → cancel; any other or unknown state → nothing. It never infers a state from work, hours or payment. Late penalty / recovery, negotiation and assignment are not part of this view yet.
+5. The contracts view enables only what the received `state` allows (GDD table 13): offer → accept, reject; `active` → cancel; `ready` → deliver, cancel; `late` → cancel, plus deliver once the received `work_done` reaches `work_required` (the domain pays the late penalty); any other or unknown state → nothing. A locked entry (`set_contract_locked`) never offers reject or cancel. It never infers a state from work, hours or payment. The recovery meeting, negotiation and assignment are not part of this view yet.
 6. A contract card always shows the eight data of UIX-005: client, brief (`summary`), price (`payment`), deadline, work, expected quality, difficulty and state. Work and quality are separate values.
 7. The team view never adds, moves or removes an employee, a candidate or a tool: each change waits for its setter. Hiring is disabled only from the received `free` flags; tool locks only from the received stage and `tool_unlock_stage`. Every locked or disabled thing says so in text and with an icon, not only with a color (GDD p. 40-42).
 8. Policies, offers and meetings change only through their setters: "Fijar", "Activar", "Atender", "Saltar" and "Delegar" only emit. The phone never accepts an offer for the policies; it only shows the domain's `set_offer_policy_match`.
@@ -212,7 +213,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 1. **Creation:** R1 instantiates `phone.tscn` (or keeps one instance hidden) and adds it to `PresentationMount`.
 2. **Configuration / injection:** R1 calls `set_stopify_tracks`, `set_muted`, `set_linkedout_profile_sent` and replays current messages and offers, then connects the intents.
 3. **Use:** state setters update the view at any time, also while the phone is hidden. Intents are emitted only while visible.
-4. **Release:** hiding the phone (R1 calls `hide()` after `phone_close_requested`) keeps its state; it emits `scrolltok_stop_requested` first if the feed was active. Freeing it drops all state; R1 replays it on the next creation.
+4. **Release:** hiding the phone keeps its state and emits `scrolltok_stop_requested` once if ScrollTok was active, including when it is hidden without `phone_close_requested`. Freeing it drops all state; R1 replays it on the next creation.
 5. **Reset:** a new game frees and recreates the scene.
 
 ## Errors and failures
@@ -230,7 +231,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | Unknown `stage` | `push_warning`; kept as received; tools locked as in Freelancer. | Use the three stage ids. |
 | Employee on an unknown station or project | Shown with "—". | Send the station or project first. |
 | Unknown `state` | `push_warning`; shown as received with no actions. | Use the states above. |
-| Near-deadline warning while muted or hidden | It waits and shows once when the phone is visible and unmuted (exception to "replayed state never pops up"). | None. |
+| Near-deadline warning while muted, hidden, or ScrollTok focus is at least `0.65` | It stays queued and shows once when the phone is visible, unmuted, and ScrollTok focus drops below `0.65` (exception to "replayed state never pops up"). | None. |
 | Empty `sender`, `client_name` or `body` | Shown with a placeholder (`"—"`). | None. |
 
 ## Pending decisions
@@ -241,7 +242,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | Notification banner duration while unmuted | R5 | 3 s, display only. `# PROVISIONAL (R5: banner duration)` |
 | App that hosts the contracts view and its warnings (GDD and OQ-14: Crews) | R5 (#144) | `contracts_app = &"chateo"`, where offers are today. Setting it to `&"crews"` moves the view. `# PROVISIONAL (R5: #144)` |
 | Hours left that count as "close to its deadline" | R5 | `deadline_warning_hours = 6.0`, display only. `# PROVISIONAL (R5: deadline warning threshold)`. If R2 needs the same moment for the stress of APP-005, the threshold should move to R2. |
-| Late project: accept the penalty or try the recovery (GDD table 13) | R2 / R5 | The view shows "Atrasado" and only offers to cancel; the domain can still change the state. |
+| Late project: try the recovery (GDD table 13) | R2 / R5 | The view shows "Atrasado", offers to cancel, and offers "Entregar" with the late penalty once the work is complete. |
 | Whether reading a message is what triggers stress/dopamine, or its arrival | R2 / R5 | The phone only reports `crews_message_opened`; R2 decides. |
 | Final name and icon of the generic messaging app | R5 | "Mensajes" (team decision 2026-12-01), speech-bubble icon. R5 records the change against the four apps of the GDD and #144. |
 | Reply chance, acceptance by relationship, when a message request arrives, the offer that follows | R2 / R5 | Not in the phone. The playground stub (`phone_messages_stub.gd`) fakes them with `# PROVISIONAL (R2/R5)` exports. |
@@ -295,4 +296,6 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | 2026-12-02 | Change requests, reputation and delivery answers (#189): `show_change_request`, `set_change_request_state`, `remove_change_request`, `get_change_requests`, `set_reputation`, `get_reputation`, `add_delivery_reply`; signals `change_request_accept_requested`, `change_request_negotiate_requested`, `change_request_reject_requested`; exports `change_request_app`, `reputation_scale`, `delivery_reply_texts`. No existing method changed. | #189 | Pending R1, R2, R5 |
 | 2026-12-02 | ScrollTok clips (#188): the six local clips are animated low-poly 3D scenes rendered pixelated (`scrolltok_clip_view.gd`), shown in a shuffled order that never repeats a clip right away. App-level additions `get_clip_id()`, `get_clip_count()` and the export `shuffle_seed`; no phone method or signal changed. | #188 | Pending R1, R5 |
 | 2026-12-08 | Linterna app (`&"linterna"`): the phone is the only flashlight switch now. Adds `set_flashlight_state`, `is_flashlight_on` and the `flashlight_change_requested(on)` signal; the app scene lives in `apps/flashlight/`. | controls-remap | Pending R1, R5 |
+| 2026-12-13 | Late projects (T-101): the card offers "Entregar" on a `late` project whose `work_done` reaches `work_required`; `delivery_requested` can now come from that state. No method or signal changed. | T-101 | Pending R1, R2 |
+| 2026-12-13 | Tutorial contract lock (T-102): `set_contract_locked(contract_id, locked)`; locked offers and projects hide "Rechazar" / "Cancelar" and never emit reject or cancel; entries carry `locked`. No existing method or signal changed. | T-102 | Pending R1, R2 |
 | 2026-12-13 | App names move to `core_phone_app_catalog.gd` and are re-exported unchanged (T-300). `APP_IDS` and `APP_NAMES` keep the same values; the contract text uses "Mensajes" for the client app. | P-32 T-300 | Pending R1, R4 |

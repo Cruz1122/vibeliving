@@ -230,6 +230,7 @@ var _offers: Dictionary[StringName, Dictionary] = {}
 var _offer_order: Array[StringName] = []
 var _contracts: Dictionary[StringName, Dictionary] = {}
 var _contract_order: Array[StringName] = []
+var _locked: Dictionary[StringName, bool] = {}   # ids that cannot be rejected or cancelled
 var _deadline_flagged: Dictionary[StringName, bool] = {}   # already warned (or queued)
 var _deadline_queue: Array[StringName] = []                # waiting to be shown
 var _banner_opens_contracts: bool = false
@@ -285,7 +286,7 @@ func _ready() -> void:
 	_refresh_status()
 	_refresh_badges()
 	_home.focus_first()
-	visibility_changed.connect(_flush_deadlines)
+	visibility_changed.connect(_on_visibility_changed)
 	_flush_deadlines.call_deferred()
 
 
@@ -597,6 +598,7 @@ func show_contract_offer(offer_id: StringName, client_name: String, summary: Str
 		"expected_quality": expected_quality,
 		"difficulty": difficulty,
 		"pending": false,
+		"locked": _locked.has(offer_id),
 		"policy_match": false if is_new else _offers[offer_id].get("policy_match", false),
 		"seq": _next_seq() if is_new else _offers[offer_id]["seq"],
 	}
@@ -637,6 +639,7 @@ func show_contract(contract_id: StringName, client_name: String, summary: String
 		"difficulty": difficulty,
 		"state": state,
 		"pending": old["pending"] if not old.is_empty() and old["state"] == state else &"",
+		"locked": _locked.has(contract_id),
 		"hours_left": old.get("hours_left", INF),
 	}
 	_check_deadline(contract_id)
@@ -653,6 +656,21 @@ func set_contract_state(contract_id: StringName, state: StringName) -> void:
 	_contracts[contract_id]["state"] = state
 	_contracts[contract_id]["pending"] = &""
 	_check_deadline(contract_id)
+	_sync_contracts()
+
+
+## Locks an offer or project by id: its card hides Rechazar and Cancelar and the phone
+## never emits a reject or cancel for it. The lock holds for offers and projects shown
+## later with the same id. The domain still decides every state.
+func set_contract_locked(contract_id: StringName, locked: bool) -> void:
+	if locked:
+		_locked[contract_id] = true
+	else:
+		_locked.erase(contract_id)
+	for entries: Dictionary in [_offers, _contracts]:
+		if entries.has(contract_id):
+			entries[contract_id]["locked"] = locked
+	_sync_app()
 	_sync_contracts()
 
 
@@ -1236,6 +1254,7 @@ func use_physical_screen_layout() -> void:
 
 
 func set_scrolltok_focus(amount: float) -> void:
+	var was_focused: bool = _scrolltok_focus >= 0.65
 	_scrolltok_focus = amount
 	var opacity := 1.0 - smoothstep(0.2, 0.86, amount)
 	for bar: Control in [$ScreenMargin/Screen/Layout/StatusBar, $ScreenMargin/Screen/Layout/NavBar]:
@@ -1243,6 +1262,8 @@ func set_scrolltok_focus(amount: float) -> void:
 		bar.visible = opacity > 0.0
 	if amount >= 0.65 and is_instance_valid(_banner) and _banner.visible:
 		_banner.dismiss()
+	if was_focused and amount < 0.65:
+		_flush_deadlines.call_deferred()
 
 
 func scroll_feed(forward: bool) -> void:
@@ -1437,6 +1458,8 @@ func _on_profile_submitted(display_name: String, headline: String) -> void:
 func _on_offer_requested(offer_id: StringName, accept: bool) -> void:
 	if not _offers.has(offer_id) or _offers[offer_id]["pending"]:
 		return
+	if not accept and _locked.has(offer_id):
+		return
 	_offers[offer_id]["pending"] = true  # Presentation state only; the domain removes it.
 	_sync_app()   # the same offer is in the conversation and in the contracts view
 	if accept:
@@ -1449,6 +1472,8 @@ func _on_offer_requested(offer_id: StringName, accept: bool) -> void:
 ## mark is set (presentation state) and the intent is emitted.
 func _on_contract_requested(contract_id: StringName, action: StringName) -> void:
 	if not _contracts.has(contract_id) or _contracts[contract_id]["pending"] != &"":
+		return
+	if action == &"cancel" and _locked.has(contract_id):
 		return
 	_contracts[contract_id]["pending"] = action
 	_sync_contracts()
@@ -1557,10 +1582,24 @@ func _check_deadline(contract_id: StringName) -> void:
 		_flush_deadlines.call_deferred()   # one banner for all the projects of this frame
 
 
-## Shows the queued warnings in one banner. While the phone is muted or hidden they
-## wait: each one is shown once, when the player can see it.
+## Stops active ScrollTok when the phone becomes hidden and retries queued warnings
+## when its visibility changes.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_stop_scrolltok_if_active()
+	_flush_deadlines()
+
+
+## Shows the queued warnings in one banner. While the phone is muted, hidden, or the
+## player is focused on ScrollTok, they wait until the player can see them.
 func _flush_deadlines() -> void:
-	if _deadline_queue.is_empty() or _banner == null or _muted or not is_visible_in_tree():
+	if (
+		_deadline_queue.is_empty()
+		or _banner == null
+		or _muted
+		or not is_visible_in_tree()
+		or _scrolltok_focus >= 0.65
+	):
 		return
 	var first: Dictionary = _contracts[_deadline_queue[0]]
 	if _deadline_queue.size() == 1:

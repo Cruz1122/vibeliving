@@ -20,10 +20,12 @@ a parameter and client data is injected per contract.
 | `accept(contract_id, current_day) -> bool` | `true` when the offer became active | Fixes `deadline_day = current_day + deadline_days`. |
 | `add_work(contract_id, units) -> float` | units actually applied | Caps at the missing work and moves the contract to ready. |
 | `apply_quality_delta(contract_id, delta) -> bool` | `true` when quality changed | Active or ready only, clamped to 0..100. |
-| `apply_negotiated_change(contract_id, condition, delta) -> bool` | `true` when accepted | Active, ready or late. `condition`: `price` (lucas), `deadline` (hours, whole days), `work_units` or `quality`. |
-| `deliver(contract_id, economy) -> bool` | `true` when the price was credited | Ready or late only; pays by quality and lateness and updates esteem. |
+| `apply_negotiated_change(contract_id, condition, delta) -> bool` | `true` when accepted | Active, ready or late. `condition`: `price` (lucas), `deadline` (hours, whole days), `work_units` or `quality`. Added work on a ready contract reopens it as active. |
+| `deliver(contract_id, economy) -> bool` | `true` when the price was credited | Only when `can_deliver` holds; pays by quality and lateness and updates esteem. |
+| `can_deliver(contract_id) -> bool` | `true` when deliverable | Ready or late, with no work left. |
 | `advance_day(current_day) -> int` | contracts flipped to late | The deadline day itself is still on time. |
-| `cancel(contract_id) -> bool` | `true` when cancelled | Offer, active or ready only; costs esteem. |
+| `decline_offer(contract_id) -> bool` | `true` when declined | Offer only; closes it as cancelled with `esteem_decline_delta` (free, BUG-D3). |
+| `cancel(contract_id) -> bool` | `true` when cancelled | Active, ready or late; costs `esteem_cancel_penalty`. An offer is routed to `decline_offer`. |
 | `mark_lost(contract_id) -> bool` | `true` when lost | Active, ready or late only. |
 | `create_view(contract_id) -> Object` | per-contract collaborator view | Exposes the four methods the vibecoding session (#117) requires. |
 | `get_clients() -> ClientRelations` | client esteem registry | Shared by offers and consumers. |
@@ -52,7 +54,7 @@ Config keys (all optional): `sawing_unlock_day` (default 3), `starting_quality`
 (default 80), `default_client_esteem` (default 50), `late_payout_ratio` (0.6),
 `poor_quality_payout_ratio` (0.5), `quality_tolerance` (25), `esteem_reward` (8),
 `esteem_minor_penalty` (-3), `esteem_major_penalty` (-10),
-`esteem_late_penalty` (-8), `esteem_cancel_penalty` (-12).
+`esteem_late_penalty` (-8), `esteem_cancel_penalty` (-12), `esteem_decline_delta` (0).
 
 ## Client esteem (#123)
 
@@ -65,7 +67,8 @@ consumer can reach it through `get_clients()`.
 | On time, quality up to 25 below expected | 100 % | -3 |
 | On time, quality more than 25 below expected | 50 % | -10 |
 | Late (with or without quality) | 60 % | -8 |
-| Cancelled | 0 | -12 |
+| Cancelled after accepting | 0 | -12 |
+| Offer declined | 0 | 0 |
 
 A client below esteem 20 cannot offer and recovers 2 points per day. A later good
 delivery raises a damaged relationship again. Payouts round half up.
@@ -170,8 +173,10 @@ empty project, a repeated id and a second request for the same project.
    outside the ones above are rejected without emitting.
 2. Quality starts at `starting_quality` and is independent of progress: 100 % work
    with quality below 50 is a valid ready contract.
-3. `add_work` never exceeds `work_required`; reaching it moves the contract to
-   ready.
+3. `add_work` never exceeds `work_required`; reaching it moves an active contract
+   to ready. A late contract keeps taking work (player and staff) and stays late;
+   it is delivered with the late payout once no work is left.
+   A contract with work left is never delivered.
 4. A deadline is absolute: accepted on day `D` with `deadline_days = N` it stays on
    time through day `D + N` and flips to late afterwards.
 5. Delivery pays once. The movement id `contract_delivery:<contract_id>` is
