@@ -993,6 +993,13 @@ func open_team() -> void:
 		_app_node.call(&"open_team")
 
 
+## Whether the team view (Equipo) is open inside [member team_app]. Opening the
+## app alone shows its chats, not the team.
+func is_team_open() -> bool:
+	return _current_app == team_app and _app_node != null and _app_node.has_method(&"is_team_open") \
+		and bool(_app_node.call(&"is_team_open"))
+
+
 ## Whole Enterprise policy as the domain has it (#203): `&"min_profit"` (lucas),
 ## `&"viable_deadline"` (days), `&"max_difficulty"`, `&"station_reserve"` (stations).
 ## It is also the answer to a value or toggle request. Unknown ids are ignored.

@@ -279,6 +279,14 @@ func get_tool_tier(station_id: StringName) -> int:
 	return int(_billing.call("get_tool_tier", station_id, legacy_tier)) if _billing != null else legacy_tier
 
 
+## Highest tool tier among the company's stations, or 0 without stations.
+func get_max_tool_tier() -> int:
+	var tier := 0
+	for id: StringName in _stations:
+		tier = maxi(tier, get_tool_tier(id))
+	return tier
+
+
 ## Resolves a computer product id to its balance data, falling back to the basic
 ## laptop (tier 1, x1.0) when absent or unrecognised (VIB-022, OQ-19).
 static func computer_tier_data_for_product(product_id: StringName) -> ComputerTierData:
@@ -580,6 +588,32 @@ func get_unpaid_pay_boxes() -> Array[Dictionary]:
 			"missed_day": box.missed,
 		})
 	return unpaid
+
+
+## Employees seated at a ready desk. Reads no dictionaries per employee, so
+## mission facts can poll it every frame.
+func count_seated_employees() -> int:
+	var seated := 0
+	for employee: EmployeeState in _employees.values():
+		if employee.station_id != NONE and _station_is_ready(employee.station_id):
+			seated += 1
+	return seated
+
+
+## Whether a seated employee's pay box covers today's salary: paid today or
+## holding at least one salary (same rule as [method get_unpaid_pay_boxes]).
+func has_funded_pay_box() -> bool:
+	if not _physical_offices:
+		return false
+	for id: StringName in _employees:
+		var employee: EmployeeState = _employees[id]
+		if employee.station_id == NONE or not _station_is_ready(employee.station_id) \
+				or not _pay_boxes.has(id):
+			continue
+		var box: Dictionary = _pay_boxes[id]
+		if int(box.paid) == _day or int(box.balance) >= employee.salary:
+			return true
+	return false
 
 
 func _settle_pay_boxes() -> void:

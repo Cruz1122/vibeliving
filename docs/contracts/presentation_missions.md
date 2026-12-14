@@ -47,7 +47,11 @@ A task has:
 - `key_actions: Array[StringName]`, resolved against the **real InputMap** at
   draw time (remapping the key changes the keycap);
 - `fact` (`event:<name>` or `state:<name>`), `target`, optional `unit`;
-- optional `model_id` that overrides the mission model while it is active.
+- optional `model_id` that overrides the mission model while it is active;
+- `latch` (default `true`, v1.0 behaviour): progress only grows and later
+  missions record it ahead of time. With `false` the active task shows the live
+  value (it may drop, clamped at 0) until it first reaches `target`, then stays
+  complete; it is never captured ahead of its mission.
 
 `event:*` counters live in `MissionState`; `state:*` facts are read from the
 session by `MissionManager` (phone/inventory/computer views, app id, focused
@@ -56,6 +60,19 @@ readiness, staff, tools, policy, ending...). Quick slots: `state:quick_item:<pro
 while any `ShopInventory.quick_items()` entry is that product, and
 `state:selected_quick_item:<product>` is 1 while the selected HUD slot's index
 maps to it. HUD slot ids name positions, not products.
+
+Facts for actionable objectives (T-302):
+- `state:balance`: current balance in lucas (may be negative; tasks clamp at 0).
+- `state:stage_at_least:<freelancer|startup|enterprise>` and
+  `state:tool_tier_at_least:<n>`: 0/1 milestones, so a task with target 1 shows
+  no counter (never a stage index such as "1/2").
+- `state:team_view_open`: 1 while the phone shows the Equipo view of the team
+  app (`Phone.is_team_open()`), not merely the app.
+- `state:seated_employees`: employees seated at a ready desk.
+- `state:pay_box_funded`: 1 while a seated employee's pay box covers today's
+  salary (`CompanyState.has_funded_pay_box()`).
+- An unknown `state:*` name reads 0 and logs one warning per name.
+  `MissionManager.get_fact(fact)` returns the live value of a `state:*` fact.
 
 ## Progress and save
 

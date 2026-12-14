@@ -100,6 +100,7 @@ A view inside the app of `team_app` (Crews, OQ-14), opened from a pinned "Equipo
 | `show_station(station_id: StringName, label: String, tool_level: int, free: bool) -> void` | R1 (from R2, #119) | Shows or replaces a station. `tool_level` 0-3 as in `presentation_computer.md` (I Optical Studio con Copassanger, II OpenVibe, III Vibex, IV Pointer con Clawd; -1 = no paid tool). `free`: the domain says whether a new hire can take it (the player's own station is never free). **It ends a pending tool change.** |
 | `remove_station(station_id: StringName) -> void` | R1 | Takes a station off (sold). |
 | `open_team() -> void` | R1, tests | Opens the team view in `team_app`. |
+| `is_team_open() -> bool` | R1 (missions), tests | True while `team_app` is open on its team view (Equipo); the app's chats alone return false. |
 | `get_team() -> Dictionary` | Tests | Read-only copy of what the view shows: `{stage, candidates, employees, stations, projects, tools, free_stations, hire_slots, policies, policies_locked}`. `projects` are the projects in state `&"active"` (GDD tabla 13: "asignar empleado"); `tools` carry name, price and `locked`; `hire_slots` = free stations minus the hires already requested. `policies`: `{id, value, known, enabled, pending, min, max, step}`; `policies_locked` = stage is not Enterprise. |
 
 #### Enterprise policies and daily meetings (#203, AUT-002, AUT-004, ASE-023, ASE-024)
