@@ -39,7 +39,7 @@ provisional employee rates, experience and quality values (#166).
 | `computer_tier_for_product(product_id) -> int` | 1 to 4 | Static canonical lookup from computer product id to tier, fallback `1`. |
 | `computer_equipment_factor_for_product(product_id) -> float` | `1.0` to `2.0` | Static canonical lookup from computer product id to equipment factor, fallback `1.0`. |
 | `get_stations() -> Array[Dictionary]` | `{id, room, tier, free}` | Placement order. |
-| `get_candidates() -> Array[Dictionary]` | `{id, display_name, role, level, salary, attributes}` | Up to 3 a day from the content presets. None before Startup. Startup only offers `&"development"`; Enterprise adds `&"coordination"` and `&"acquisition"` (OQ-37). |
+| `get_candidates() -> Array[Dictionary]` | `{id, display_name, role, level, salary, attributes}` | Up to 3 a day (`CANDIDATES_PER_DAY`). None before Startup. Startup offers `&"development"` (varying by day with seeded names and ±10 % attribute jitter when `set_run_seed` is set, A06-021). Enterprise lists unhired policy roles first (matched by stable `archetype_id`, unaffected by `assign_admin_duty`), then fills remaining daily slots up to 3 with rotating developers (T-419, OQ-37). |
 | `hire(candidate_id, station_id = &"") -> StringName` | New employee id, or `&""` | An empty station takes the first free one. No up-front cost. |
 | `assign(employee_id, project_id) -> bool` | `true` when applied | Only active contracts and `&"development"` employees. `&""` leaves the employee without a project. |
 | `fire(employee_id) -> bool` | `true` when fired | Frees the station. No salary from the next settlement. |
@@ -58,6 +58,10 @@ provisional employee rates, experience and quality values (#166).
 | `get_vitals_config() -> EmployeeVitalsConfig` | Injected balance rates | Provisional (#166). |
 | `set_player_room(room_id) -> void` | | Updates observation. Entering alone does not startle anyone. |
 | `startle_employee(employee_id) -> bool` | | A distracted employee returns to work and receives the startle stress. The session calls it within a few horizontal metres on the same floor. |
+| `get_unpaid_pay_boxes() -> Array[Dictionary]` | `{id, display_name, salary, balance, deficit, day, missed_day}` | Seated employees at ready stations whose pay box has not covered today's salary, in hire order. Empty outside physical-office mode. At 09:00 (`PAY_BOX_WARNING_HOUR`), pre-deadline entries (`missed_day == 0`) post a Crews warning via `OfficeCrews.publish_payroll_warnings` (queued across Crews outages, one notification per day; overdue `missed_day > 0` boxes rely on the missed-pay notice; GDD-D1). |
+| `set_stress_resignation_roll(roll: Callable) -> void` | | Injects a `func() -> float` in `[0, 1)` for deterministic stress-resignation tests (EMP-017, OQ-39). Invalid callable restores the deterministic `(run_seed, day, employee_id)` roll. |
+| `set_run_seed(run_seed: int) -> void` / `get_run_seed() -> int` | | Sets/reads the run seed used for deterministic stress-resignation rolls and daily candidate variation/±10 % attribute jitter (`NO_RUN_SEED = -1` disables candidate jitter and falls back to `LEGACY_RUN_SEED` for stress rolls). Saved as optional `run_seed` (v1.0.0 saves default to `NO_RUN_SEED`). |
+| `get_last_resignation(employee_id) -> Dictionary` | `{id, display_name, reason, day}` | Metadata of the latest resignation (`&"unpaid"`, `&"stress"`, or `&"discipline"`), read by `SessionFlow` to post one Crews notice per resignation. |
 | `advance_hour(hour: int) -> void` | | Connect to `GameClock.hour_changed`. |
 | `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. |
 | `to_save() -> Dictionary` / `from_save(data) -> bool` | | Save provider (`docs/contracts/core_save.md`). Deep copies both ways. A restore emits nothing and charges nothing. |
@@ -75,7 +79,7 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
 | Signal | Meaning |
 |---|---|
 | `team_changed` | Anything the team view shows changed. Read the `get_*` methods again. |
-| `employee_resigned(employee_id)` | The last hire left after a second negative day in a row. |
+| `employee_resigned(employee_id)` | Emitted when an employee resigns at day change: newest overdue unpaid employee (one per day in physical offices under GDD-D1, or second negative day in legacy mode), or extreme stress (`100` certain; `85–99` at 50 %; EMP-017, OQ-39). |
 
 ## Rules
 
@@ -97,12 +101,21 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    ahead is kept) and the new save does not write them.
    **Eligibility.** Nobody produces below level I: a station in contingency
    (tier 0) leaves its developer idle (EMP-009, OQ-03).
-   **Physical offices, staff.** Each employee has a pay box. A desk that is no
-   longer ready (a chair or computer was picked up) unseats its employee, who
-   stops being paid from the box; the balance stays for the next seat.
-   `acknowledge_pay` only clears the notice (`get_pay_box().missed` reads
-   negative); the missed day keeps counting, so the next unpaid settlement
-   resigns the employee and refunds the box. A save keeps this as
+   **Physical offices, staff (GDD-D1).** Shipped physical offices use a
+   per-employee prepaid pay box instead of the legacy OQ-01/OQ-04 automatic
+   obligation charge: `deposit_pay` spends available cash via `try_purchase`
+   and never pushes the balance negative (an Enterprise operations
+   administrator auto-funds daily deficits from company cash). A seated
+   employee whose box is unpaid for the day cannot work, and at 09:00
+   (`PAY_BOX_WARNING_HOUR`) Crews posts a warning naming the employee and the
+   day deadline. A desk that is no longer ready (a chair or computer was picked
+   up) unseats its employee, who stops being paid from the box; the balance
+   stays for the next seat. `acknowledge_pay` only clears the notice
+   (`get_pay_box().missed` reads negative); the missed day keeps counting. At a
+   day change, if pay boxes remain unpaid from an earlier missed day, only the
+   most recently hired overdue unpaid employee resigns, one per day
+   (`MAX_PAY_BOX_RESIGNATIONS_PER_DAY = 1`), refunding any partial box balance
+   and keeping project work (ECO-014, OQ-04). A save keeps this as
    `acknowledged` next to `missed`; a v1.0.0 negative `missed` loads as an
    acknowledged day, and a missing flag means not acknowledged. An invalid pay
    box rejects the whole section with a warning naming the box.
@@ -110,16 +123,27 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    300 and 1,000 lucas. Levels I and II from Freelancer, III from Startup, IV
    from Enterprise.
 3. **Day change.** `advance_day(day)` runs once per day: quality deltas, then
-   payroll with `charge_obligation` (it may leave the balance negative), then
-   unpaid-day stress, renewals, resignations and the night. A day already
-   settled, also after a load, changes nothing.
-4. **Hiring (#119).** Needs Startup and a free staff station. Startup offers
-   juniors and intermediates; seniors appear in Enterprise (OQ-36). Enterprise
-   also hires the `coordination` and `acquisition` roles from #124: the meeting
-   coordinator and productivity expert presets take those roles and need no
-   tool, because they do not vibecode.
-5. **Work.** A developer works from 09:00 to a departure between 17:00 and
-   19:00 set by discipline, in 30-minute steps. One shared rate function
+   payroll (in physical offices, `fund_operational_payroll` + `_settle_pay_boxes`
+   under GDD-D1, never creating debt and resigning at most one newest overdue
+   unpaid employee per day; in the legacy non-physical path, `charge_obligation`
+   which may leave the balance negative), then unpaid-day stress, renewals,
+   legacy resignations and the night. A day already settled, also after a load,
+   changes nothing.
+4. **Hiring (#119, T-419, A06-021).** Needs Startup and a free staff station.
+   Startup offers juniors and intermediates; seniors appear in Enterprise
+   (OQ-36). Enterprise lists unhired policy roles first (`coordinador_reuniones`
+   with `crews` duty and `experto_parecer_productivo` for acquisition/operations,
+   which need no tool because they do not vibecode), then replaces each already
+   employed policy role's candidate slot with another rotating developer so 3
+   candidates remain available each day. When a run seed is set, Startup varies
+   its daily pool and each candidate receives a distinct name and ±10 %
+   attribute jitter (`CANDIDATE_ATTRIBUTE_JITTER = 0.10`), and duplicate hire
+   names are suffixed so employees stay distinguishable.
+5. **Work.** A developer works from 09:00 (`CompanyState.WORK_START_MINUTE`,
+   shared by both office modes; BAL-D6, OQ-34) to a departure between 17:00 and
+   19:00 set by discipline in 20-point thresholds (`< 20`: 17:00, `20–39`:
+   17:30, `40–59`: 18:00, `60–79`: 18:30, `>= 80`: 19:00). Between 08:00 and
+   09:00 employees are off shift and add no work. One shared rate function
    computes both hourly work and project ETA as
    `rate × tool factor × equipment factor × (productivity / level reference) × experience factor × wellbeing factor × state factor`,
    only with an active project and a station that has a tool (EMP-009, EMP-010,
@@ -138,9 +162,24 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    floor ends it (EMP-015, EMP-016). Entering the room alone is not enough: the
    employee stays distracted, at the distracted output factor, until
    `startle_employee` runs at proximity. A boss on another floor never triggers it.
-7. **Resignation.** From the second day in a row that ends with a negative
-   balance, the last hire resigns, one per day. The project keeps its work and
-   the station is free.
+7. **Resignation.** In physical offices (GDD-D1, ECO-014, OQ-04), when pay
+   boxes stay unpaid at a subsequent day change, only the most recently hired
+   overdue unpaid employee resigns, one per day (refunding any partial box
+   balance). In the legacy non-physical mode, from the second day in a row that
+   ends with a negative balance, the last hire resigns, one per day. In both
+   modes, before overnight stress recovery, any employee with stress at 100
+   resigns certainly and any employee with stress from 85 to 99 resigns with a
+   50 % chance derived deterministically from `(run_seed, day, employee_id)` so
+   reloading an 08:00 save never rerolls the outcome
+   (`STRESS_RESIGN_THRESHOLD = 85`, `STRESS_RESIGN_CERTAIN_THRESHOLD = 100`,
+   `STRESS_RESIGN_CHANCE = 0.5`; EMP-017, OQ-39). Stress resignations are
+   evaluated per employee and are independent of the 1/day pay-box cap
+   (`MAX_PAY_BOX_RESIGNATIONS_PER_DAY = 1`): a single day change can resign one
+   overdue unpaid employee and any employee who triggers stress resignation.
+   Every resignation keeps the project's `work_done`, releases the assignment,
+   frees the station, records `{id, display_name, reason, day}` for
+   `get_last_resignation`, emits `employee_resigned`, and posts one Crews notice
+   naming the employee and reason.
 8. **Employee bars (#166).** Each worked hour, on the same ids as the player:
    dopamine −4, sleep +4, stress +1; a late project raises stress +3 instead of
    +1; a distracted hour raises dopamine +8 and lowers stress −2; rumination +5
@@ -192,8 +231,6 @@ Call `company.add_station(id, room)` once a bought station is placed (#128,
   active and late contracts, X-D2) so it can be delivered; its assigned
   employees get the late-project stress (+3 an hour). The day-close quality
   delta is rejected by the contract state for late contracts.
-- Stress resignation (EMP-017) is not implemented yet: the bars feed
-  automation and daily quality, not resignations.
 - Coordination and acquisition reuse the two intermediate presets; no new
   content archetypes were added (#124).
 - Stations cannot be sold or moved yet.

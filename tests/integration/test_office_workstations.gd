@@ -23,6 +23,7 @@ func _run() -> void:
 	await process_frame
 
 	assert(flow.company.get_candidates().is_empty())
+	flow.company.set_run_seed(1337)
 	var door: Node3D = flow._world.office_entrance(&"startup")
 	var startup_fee: int = flow.progression.get_promotion_fee(&"startup")
 	var enterprise_door: Node3D = flow._world.office_entrance(&"enterprise")
@@ -106,7 +107,7 @@ func _run() -> void:
 	flow.contracts.add_work(project, flow.contracts.get_remaining_work(project) - 0.01)
 	var before_delivery: int = flow.economy.get_balance()
 	flow.company.set_player_room(flow._office_ready[desk_id])
-	flow.company.advance_hour(9)
+	flow.company.advance_hour(10)
 	assert(flow.contracts.get_status(project) == ContractsState.STATUS_DELIVERED)
 	assert(flow.economy.get_balance() > before_delivery)
 	assert(flow._phone.get_crews_messages().any(func(message: Dictionary) -> bool:

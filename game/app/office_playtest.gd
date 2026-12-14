@@ -32,6 +32,7 @@ func _build_office_setup() -> void:
 		return
 	_skip_character_creation(flow)
 	_unlock_startup(flow)
+	_start_workday(flow)
 	var desk := _place_desk_pc_and_chair(flow)
 	if desk == 0:
 		push_error("office_playtest: could not place the desk, laptop and chair")
@@ -39,6 +40,16 @@ func _build_office_setup() -> void:
 	_seat_one_employee(flow, desk)
 	_add_active_contract(flow)
 	_move_player_to_office(flow)
+
+
+## Employees work from WORK_START_MINUTE (09:00) while the run wakes at 08:00, so the
+## scene moves the clock to the start of the workday: otherwise the seated worker
+## is off shift and walks out of the desk.
+func _start_workday(flow: Node) -> void:
+	var clock: GameClock = flow.session.clock
+	var missing: int = CompanyState.WORK_START_MINUTE - (clock.get_hour() * 60 + clock.get_minute())
+	if missing > 0 and clock.time_scale > 0.0:
+		clock.advance(missing / 60.0 * GameClock.REAL_SECONDS_PER_GAME_HOUR / clock.time_scale)
 
 
 ## The model playtest keeps the character creator open on a new run. The scene
