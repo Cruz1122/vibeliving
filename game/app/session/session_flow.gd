@@ -1080,8 +1080,14 @@ func _begin_sawing_meeting(
 		aserrador_meeting.cancel()
 		push_warning("SessionFlow: no meeting lines for contract '%s'" % contract_id)
 		return false
-	var seconds: float = _wellbeing.get_state_modifiers().apply_phrase_seconds(
-		aserrador_meeting.get_seconds_per_phrase() + attributes.get_phrase_bonus_seconds()
+	var phrase_bonus: float = attributes.get_phrase_bonus_seconds()
+	var state_modifiers := _wellbeing.get_state_modifiers()
+	for i: int in lines.size():
+		lines[i]["seconds"] = state_modifiers.apply_phrase_seconds(
+			aserrador_meeting.get_phrase_seconds(i) + phrase_bonus
+		)
+	var seconds: float = state_modifiers.apply_phrase_seconds(
+		aserrador_meeting.get_seconds_per_phrase() + phrase_bonus
 	)
 	_active_meeting_mode = context
 	_last_meeting_context = context

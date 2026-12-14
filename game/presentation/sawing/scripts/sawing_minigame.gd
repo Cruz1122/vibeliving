@@ -184,6 +184,7 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 			"letters": _word_letters(word),
 			"display": _display_letters(word),
 			"blurt": String(line.get("blurt", "")).strip_edges(),
+			"seconds": maxf(float(line.get("seconds", 0.0)), 0.0),
 		})
 	if valid.is_empty():
 		push_warning("SawingMinigame.start_meeting: no valid lines; not started.")
@@ -348,15 +349,22 @@ func get_misses() -> int:
 	return _misses
 
 
-## Seconds allowed for each phrase of the running meeting (as received).
+## Seconds allowed for the active phrase: per-line "seconds" if supplied by R2/R1
+## (X-D4 length tier), otherwise the meeting's seconds_per_phrase.
 func get_word_seconds() -> float:
-	return _seconds_per_phrase if is_running() else 0.0
+	if not is_running():
+		return 0.0
+	if _index >= 0 and _index < _lines.size():
+		var line_seconds: float = float(_lines[_index].get("seconds", 0.0))
+		if line_seconds > 0.0:
+			return line_seconds
+	return _seconds_per_phrase
 
 
 ## Seconds left on the current phrase's clock (the full time until typing starts).
 func get_time_left() -> float:
 	if _phase == Phase.TYPING:
-		return maxf(_seconds_per_phrase - _phase_time, 0.0)
+		return maxf(get_word_seconds() - _phase_time, 0.0)
 	return get_word_seconds()
 
 

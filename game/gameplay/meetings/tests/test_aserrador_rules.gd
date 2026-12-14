@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_test_recovery_meeting_parameters()
 	_test_results_follow_the_hit_count()
 	_test_unknown_context_is_rejected()
+	_test_word_length_time_tier()
 
 	if _failures == 0:
 		print("PASS test_aserrador_rules")
@@ -112,6 +113,27 @@ func _test_unknown_context_is_rejected() -> void:
 	_check(rules.get_seconds_per_phrase(&"unknown") == 0.0, "an unknown context gives no time")
 	_check(rules.get_min_hits(&"unknown") == 0, "an unknown context needs no hits")
 	_check(rules.get_result(&"unknown", 1) == RulesScript.RESULT_NONE, "an unknown context has no result")
+
+
+## T-411 / X-D4: one per-phrase timer chosen from a word-length tier (8 s for <= 8
+## letters, 10 s for > 8 letters in normal meetings; 5 s / 7 s in recovery), never
+## a per-letter formula (#140).
+func _test_word_length_time_tier() -> void:
+	var rules: AserradorRules = _new_rules()
+	_check(rules.has_method(&"get_seconds_for_phrase"), "AserradorRules exposes get_seconds_for_phrase")
+	if not rules.has_method(&"get_seconds_for_phrase"):
+		return
+	for context: StringName in [
+		RulesScript.CONTEXT_ACQUISITION, RulesScript.CONTEXT_SCOPE_CHANGE, RulesScript.CONTEXT_DAILY,
+	]:
+		_check(is_equal_approx(rules.call(&"get_seconds_for_phrase", context, 4), 8.0), "%s 4-letter word gets 8.0 s" % context)
+		_check(is_equal_approx(rules.call(&"get_seconds_for_phrase", context, 8), 8.0), "%s 8-letter word stays in base tier (8.0 s)" % context)
+		_check(is_equal_approx(rules.call(&"get_seconds_for_phrase", context, 9), 10.0), "%s 9-letter word uses long tier (10.0 s)" % context)
+		_check(is_equal_approx(rules.call(&"get_seconds_for_phrase", context, 20), 10.0), "%s 20-letter word uses flat long tier (10.0 s, not per-letter)" % context)
+	_check(is_equal_approx(rules.call(&"get_seconds_for_phrase", RulesScript.CONTEXT_RECOVERY, 8), 5.0), "recovery 8-letter word gets 5.0 s")
+	_check(is_equal_approx(rules.call(&"get_seconds_for_phrase", RulesScript.CONTEXT_RECOVERY, 9), 7.0), "recovery 9-letter word gets 7.0 s")
+	_check(is_equal_approx(rules.call(&"get_seconds_for_phrase", RulesScript.CONTEXT_RECOVERY, 16), 7.0), "recovery 16-letter word stays at flat long tier (7.0 s)")
+	_check(is_equal_approx(rules.call(&"get_seconds_for_phrase", &"unknown", 12), 0.0), "unknown context gives 0.0 s even for long words")
 
 
 func _check(condition: bool, label: String) -> void:

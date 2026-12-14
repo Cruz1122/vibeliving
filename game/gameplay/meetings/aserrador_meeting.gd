@@ -99,6 +99,16 @@ func get_seconds_per_phrase() -> float:
 	return 0.0 if _context == &"" else _rules.get_seconds_per_phrase(_context)
 
 
+## Base seconds for phrase [param index] from the X-D4 word-length tier rule
+## (before attribute bonuses and state modifiers).
+func get_phrase_seconds(index: int) -> float:
+	if _context == &"" or index < 0 or index >= _phrases.size():
+		return 0.0
+	var phrase: AserradorPhraseData = _phrases[index]
+	var length: int = phrase.word_length if phrase.word_length > 0 else phrase.keyword.length()
+	return _rules.get_seconds_for_phrase(_context, length)
+
+
 ## Lines for `presentation_sawing.start_meeting`, in phrase order. The view only
 ## shows them; it computes no result.
 func get_lines() -> Array[Dictionary]:

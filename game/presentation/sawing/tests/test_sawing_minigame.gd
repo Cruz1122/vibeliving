@@ -54,6 +54,7 @@ func _initialize() -> void:
 	await _test_meeting_swallows_all_keys_and_leave_toggle()
 	await _test_deterministic_letter_spot_and_blurt_hash()
 	await _test_first_time_prompt_timer_and_idle_counter()
+	await _test_per_phrase_length_tier_seconds()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -926,6 +927,39 @@ func _test_first_time_prompt_timer_and_idle_counter() -> void:
 	_check(prompt != null and not prompt.is_visible_in_tree(), "returning player (first_time_hint=false) does not see the typing prompt")
 	game.cancel_meeting()
 	_check(not right_panel.visible, "cancelling hides the wood counter again")
+	game.free()
+
+
+## T-411 / X-D4: when R2/R1 passes per-line 'seconds' (length tier: 8 s <= 8 letters,
+## 10 s > 8 letters), the view obeys that exact phrase timer with no formula of its own.
+func _test_per_phrase_length_tier_seconds() -> void:
+	var game: Control = _spawn()
+	await _frames(1)
+	var tiered_lines: Array[Dictionary] = [
+		{"speaker": "Cliente", "text": "Guardemos los", "word": "datos", "seconds": 8.0},
+		{"speaker": "Directora", "text": "La expansión exige", "word": "internacionalización", "seconds": 10.0},
+		{"speaker": "Cliente", "text": "Falta la", "word": "firma"},
+	]
+	game.start_meeting(&"tier1", &"project_meeting", tiered_lines, 3, 8.0)
+	_check(is_equal_approx(game.get_word_seconds(), 8.0) and is_equal_approx(game.get_time_left(), 8.0),
+		"short phrase starts at 8.0 s")
+	_type(game, "datos")
+	game.advance(0.0)
+	_check(is_equal_approx(game.get_word_seconds(), 10.0) and is_equal_approx(game.get_time_left(), 10.0),
+		"long phrase (> 8 letters) obeys R2's 10.0 s tier timer (got %.2f)" % game.get_word_seconds())
+	var timer: ProgressBar = game.find_child("WordTimer", true, false) as ProgressBar
+	game.advance(5.0)
+	_check(is_equal_approx(game.get_time_left(), 5.0) and is_equal_approx(timer.value, 0.5),
+		"long phrase time bar normalizes against 10.0 s (5 s left -> 0.5, got %.2f)" % timer.value)
+	game.advance(4.9)
+	_check(game.get_phase_name() == "typing" and game.get_line_index() == 1,
+		"long phrase is still active at 9.9 s")
+	game.advance(0.1)
+	_check(_words.back() == [&"tier1", 1, false], "long phrase times out at exactly 10.0 s")
+	game.advance(0.0)
+	_check(is_equal_approx(game.get_word_seconds(), 8.0),
+		"phrase without per-line seconds falls back to seconds_per_phrase (8.0 s)")
+	game.cancel_meeting()
 	game.free()
 
 

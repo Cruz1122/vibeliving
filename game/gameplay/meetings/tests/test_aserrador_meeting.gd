@@ -298,6 +298,10 @@ func _test_real_bank_feeds_normal_and_recovery_lines() -> void:
 	_check(normal.start(MEETING, CONTRACT, RulesScript.CONTEXT_ACQUISITION), "the approved bank feeds a normal meeting")
 	_check(normal.get_phrase_count() == 3, "the approved bank has enough acquisition phrases")
 	_check(normal.get_lines().size() == 3, "the normal meeting exposes 3 approved lines")
+	for i: int in normal.get_phrase_count():
+		var phrase: AserradorPhraseData = normal.get_phrase(i)
+		var expected_s: float = 10.0 if phrase.word_length > 8 else 8.0
+		_check(is_equal_approx(normal.get_phrase_seconds(i), expected_s), "normal phrase %d (%s, len %d) gets %.1f s" % [i, phrase.keyword, phrase.word_length, expected_s])
 
 	contracts.advance_day(3)
 	var recovery: AserradorMeeting = MeetingScript.new(contracts)

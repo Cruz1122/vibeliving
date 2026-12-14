@@ -32,6 +32,11 @@ const NORMAL_MIN_HITS: int = 2
 const RECOVERY_PHRASE_COUNT: int = 5
 const RECOVERY_SECONDS_PER_PHRASE: float = 5.0
 const RECOVERY_MIN_HITS: int = 3
+## Word-length tier amendment to ASE-015 (X-D4, PROVISIONAL): words with more
+## than 8 letters use the long-word tier (+2 s: 10 s normal, 7 s recovery) rather
+## than a per-letter formula (#140).
+const LONG_WORD_MIN_LENGTH: int = 9
+const LONG_WORD_EXTRA_SECONDS: float = 2.0
 
 const FIRST_DAY: int = 1
 const DEFAULT_UNLOCK_DAY: int = 3
@@ -131,6 +136,18 @@ func get_seconds_per_phrase(context: StringName) -> float:
 	if is_known_context(context):
 		return NORMAL_SECONDS_PER_PHRASE
 	return float(_unknown_context(context))
+
+
+## Seconds allowed for one phrase of [param context] chosen from its word-length
+## tier (X-D4, PROVISIONAL): base seconds for words up to 8 letters, +2 s for
+## words over 8 letters (8 s / 10 s normal; 5 s / 7 s recovery).
+func get_seconds_for_phrase(context: StringName, word_length: int) -> float:
+	var base: float = get_seconds_per_phrase(context)
+	if base <= 0.0:
+		return 0.0
+	if word_length >= LONG_WORD_MIN_LENGTH:
+		return base + LONG_WORD_EXTRA_SECONDS
+	return base
 
 
 ## Hits needed to win [param context].
