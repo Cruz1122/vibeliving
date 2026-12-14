@@ -29,6 +29,9 @@ const DEFAULT_INTERACTION_DISTANCE: float = 2.5
 ## Seated, the camera sits back in the chair. The table is still in reach.
 const SEATED_INTERACTION_DISTANCE: float = 6.5
 const DEFAULT_INPUT_ENABLED: bool = true
+const DEFAULT_FOV: float = 75.0
+const MIN_FOV: float = 1.0
+const MAX_FOV: float = 179.0
 ## Sprint widens the configured FOV by this factor while the run key is held.
 const RUN_FOV_MULTIPLIER: float = 1.10
 const RUN_FOV_RESPONSE: float = 9.0
@@ -112,15 +115,6 @@ var _hold_duration := 0.0
 
 func _ready() -> void:
 	_interaction_ray.add_exception(self)
-
-
-func ignore_interaction(body: CollisionObject3D, ignored: bool) -> void:
-	if not is_instance_valid(body) or _interaction_ray == null:
-		return
-	if ignored:
-		_interaction_ray.add_exception(body)
-	else:
-		_interaction_ray.remove_exception(body)
 	_interaction_ray.collide_with_areas = true
 	_interaction_ray.collide_with_bodies = true
 	_interaction_ray.target_position = FORWARD_RAY_DIRECTION * interaction_distance
@@ -130,6 +124,15 @@ func ignore_interaction(body: CollisionObject3D, ignored: bool) -> void:
 	_fov_initialized = true
 	floor_snap_length = STEP_HEIGHT
 	_apply_input_enabled()
+
+
+func ignore_interaction(body: CollisionObject3D, ignored: bool) -> void:
+	if not is_instance_valid(body) or _interaction_ray == null:
+		return
+	if ignored:
+		_interaction_ray.add_exception(body)
+	else:
+		_interaction_ray.remove_exception(body)
 
 
 func _exit_tree() -> void:
@@ -344,7 +347,7 @@ func is_sleeping() -> bool:
 
 
 func set_field_of_view(degrees: float) -> void:
-	_base_fov = clampf(degrees, 1.0, 179.0)
+	_base_fov = clampf(degrees, MIN_FOV, MAX_FOV)
 	# Options changes happen while the world is paused, so the new base applies
 	# at once; a change mid-run keeps the smooth multiplier approach.
 	if not _run_fov_active and is_instance_valid(_camera):
@@ -357,8 +360,7 @@ func get_configured_field_of_view() -> float:
 	return _base_fov
 
 
-## Effective camera FOV; after the lerp settles while running it equals
-## `RUN_FOV_MULTIPLIER * get_configured_field_of_view()`.
+## Effective camera FOV, including the run multiplier and the camera limits.
 func get_field_of_view() -> float:
 	return _camera.fov if is_instance_valid(_camera) else _base_fov
 
@@ -374,7 +376,9 @@ func is_run_fov_active() -> bool:
 
 
 func _target_field_of_view() -> float:
-	return _base_fov * (RUN_FOV_MULTIPLIER if _run_fov_active else 1.0)
+	var base_fov := _base_fov if _base_fov > 0.0 else DEFAULT_FOV
+	var multiplier := RUN_FOV_MULTIPLIER if _run_fov_active else 1.0
+	return clampf(base_fov * multiplier, MIN_FOV, MAX_FOV)
 
 
 func _update_fov(delta: float) -> void:
