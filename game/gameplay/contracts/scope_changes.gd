@@ -95,6 +95,7 @@ func _init(contracts: ContractsState, config: Dictionary = {}, roll: Callable = 
 	else:
 		_roll = _roll_with_rng
 	_is_configured = _parse_intro_ids() and _validate_config()
+	_contracts.contract_status_changed.connect(_on_contract_status_changed)
 
 
 ## True when the injected config passed validation.
@@ -216,6 +217,17 @@ func resolve_negotiation(request_id: StringName, won: bool) -> bool:
 	return true
 
 
+## Returns a negotiating request to pending. The visitor left without a meeting,
+## so the player can accept, negotiate or reject it again. Returns false for an
+## unknown request or one that is not negotiating.
+func cancel_negotiation(request_id: StringName) -> bool:
+	var request: ScopeChangeRequest = _requests.get(request_id)
+	if request == null or request.get_state() != STATE_NEGOTIATING:
+		return false
+	request._set_state(STATE_PENDING)
+	return true
+
+
 ## Rejects a pending request: the conditions stay unchanged and the client loses
 ## 3 esteem, once. Returns false for an unknown or already answered request.
 func reject(request_id: StringName) -> bool:
@@ -320,6 +332,22 @@ func _require_pending(request_id: StringName) -> ScopeChangeRequest:
 func _answer(request: ScopeChangeRequest, state: StringName) -> void:
 	request._set_state(state)
 	request_answered.emit(request.get_id(), state)
+
+
+## A project that ended (delivered, lost or cancelled) withdraws its still-open
+## requests: the client no longer wants a change on a finished project. Closing
+## costs no esteem, unlike an explicit reject.
+func _on_contract_status_changed(contract_id: StringName, status: StringName) -> void:
+	if status != ContractsState.STATUS_DELIVERED \
+			and status != ContractsState.STATUS_LOST \
+			and status != ContractsState.STATUS_CANCELLED:
+		return
+	for request_id: StringName in _order:
+		var request: ScopeChangeRequest = _requests[request_id]
+		if request.get_contract_id() != contract_id:
+			continue
+		if request.get_state() == STATE_PENDING or request.get_state() == STATE_NEGOTIATING:
+			_answer(request, STATE_REJECTED)
 
 
 func _roll_with_rng(chance: float) -> bool:
