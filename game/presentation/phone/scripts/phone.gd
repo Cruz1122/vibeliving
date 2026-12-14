@@ -133,6 +133,12 @@ const MESSAGE_SECTIONS: Array[StringName] = [&"compose", &"chats", &"requests"]
 ## States of a change request (#189). Only `&"pending"` can be answered.
 const CHANGE_REQUEST_STATES: Array[StringName] = [&"pending", &"negotiating", &"accepted", &"rejected"]
 const STAFF_CREWS_HISTORY_LIMIT := 100
+## Projects that ended (delivered, cancelled or lost) stay in the contracts view this many
+## game days, then [method set_day] drops them (PERF-D8).
+const ENDED_CONTRACT_RETENTION_DAYS := 3
+const ENDED_CONTRACT_STATES: Array[StringName] = [&"delivered", &"cancelled", &"lost"]
+## Mensajes keeps this many messages; the oldest are dropped first (PERF-D8).
+const CHAT_HISTORY_LIMIT := 30
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
 ## is a Control; if it has `configure(app_id, display_name)` the phone calls it,
@@ -230,6 +236,8 @@ var _offers: Dictionary[StringName, Dictionary] = {}
 var _offer_order: Array[StringName] = []
 var _contracts: Dictionary[StringName, Dictionary] = {}
 var _contract_order: Array[StringName] = []
+var _day: int = -1   # game day from [method set_day]; -1 until R1 sends it
+var _contract_ended_day: Dictionary[StringName, int] = {}   # ended project id -> day it was seen ended
 var _locked: Dictionary[StringName, bool] = {}   # ids that cannot be rejected or cancelled
 var _deadline_flagged: Dictionary[StringName, bool] = {}   # already warned (or queued)
 var _deadline_queue: Array[StringName] = []                # waiting to be shown
@@ -418,6 +426,7 @@ func _add_chat(message_id: StringName, client_name: String, body: String, unread
 		"seq": _next_seq() if is_new else _chat_messages[message_id]["seq"],
 	}
 	_chat_messages[message_id].merge(extra)
+	_trim_chat_history()
 	if not from_player:
 		_end_outreach(_chat_messages[message_id]["sender"])
 	_refresh_badges()
@@ -642,6 +651,7 @@ func show_contract(contract_id: StringName, client_name: String, summary: String
 		"locked": _locked.has(contract_id),
 		"hours_left": old.get("hours_left", INF),
 	}
+	_track_contract_end(contract_id)
 	_check_deadline(contract_id)
 	_sync_contracts()
 
@@ -655,6 +665,7 @@ func set_contract_state(contract_id: StringName, state: StringName) -> void:
 	_warn_unknown_state("set_contract_state", contract_id, state)
 	_contracts[contract_id]["state"] = state
 	_contracts[contract_id]["pending"] = &""
+	_track_contract_end(contract_id)
 	_check_deadline(contract_id)
 	_sync_contracts()
 
@@ -686,13 +697,32 @@ func set_contract_hours_left(contract_id: StringName, hours_left: float) -> void
 	_sync_contracts()
 
 
-## Takes a project off the contracts view (finished projects stay until this call).
+## Tells the phone the current game day (R1 calls it on every day change and when a run
+## starts or loads). Projects that ended [constant ENDED_CONTRACT_RETENTION_DAYS] or
+## more days ago leave the contracts view. A day before the last one prunes nothing.
+func set_day(day: int) -> void:
+	_day = day
+	var expired: Array[StringName] = []
+	for contract_id: StringName in _contract_order:
+		if not ENDED_CONTRACT_STATES.has(_contracts[contract_id]["state"]):
+			continue
+		if not _contract_ended_day.has(contract_id) or _contract_ended_day[contract_id] < 0:
+			_contract_ended_day[contract_id] = day   # ended before the phone knew the day
+		elif day - _contract_ended_day[contract_id] >= ENDED_CONTRACT_RETENTION_DAYS:
+			expired.append(contract_id)
+	for contract_id in expired:
+		remove_contract(contract_id)
+
+
+## Takes a project off the contracts view (finished projects stay until this call, or
+## until [method set_day] ages them out).
 func remove_contract(contract_id: StringName) -> void:
 	if not _contracts.has(contract_id):
 		push_warning("Phone.remove_contract: unknown contract '%s'." % contract_id)
 		return
 	_contracts.erase(contract_id)
 	_contract_order.erase(contract_id)
+	_contract_ended_day.erase(contract_id)
 	_deadline_flagged.erase(contract_id)
 	_deadline_queue.erase(contract_id)
 	_sync_contracts()
@@ -1755,6 +1785,25 @@ func _refresh_badges() -> void:
 		return
 	_home.set_badge(&"crews", get_unread_count())
 	_home.set_badge(&"chateo", get_chat_unread_count())
+
+
+## Remembers the day a project was first seen ended; a project that is active again
+## forgets it, so a later end starts a fresh retention.
+func _track_contract_end(contract_id: StringName) -> void:
+	if ENDED_CONTRACT_STATES.has(_contracts[contract_id]["state"]):
+		if not _contract_ended_day.has(contract_id):
+			_contract_ended_day[contract_id] = _day
+	else:
+		_contract_ended_day.erase(contract_id)
+
+
+## Drops the oldest Mensajes messages (and their reply state) past [constant CHAT_HISTORY_LIMIT].
+func _trim_chat_history() -> void:
+	while _chat_order.size() > CHAT_HISTORY_LIMIT:
+		var oldest: StringName = _chat_order.pop_back()
+		_chat_messages.erase(oldest)
+		_reply_options.erase(oldest)
+		_reply_pending.erase(oldest)
 
 
 func _next_seq() -> int:
