@@ -71,7 +71,9 @@ const MAX_SPEED := 30.0
 const SPEED_RAMP := 0.028
 const COUNTDOWN_SECONDS := 3.0
 const GO_SECONDS := 0.7
-const MAX_STEP := 0.033
+const FIXED_STEP := 1.0 / 60.0
+const MAX_FRAME_DELTA := 0.25
+const STEP_EPSILON := 1e-6
 
 # PROVISIONAL (R5: Taco Express jump/slide feel).
 const JUMP_SPEED := 8.6
@@ -81,7 +83,7 @@ const SLIDE_FAST_FALL := 13.0
 
 # PROVISIONAL (R5: Taco Express pool sizes and row spacing).
 const OBSTACLE_CAP := 12
-const COIN_CAP := 20
+const COIN_CAP := 32
 const PICKUP_CAP := 2
 const DASH_PER_SIDE := 12
 const DESPAWN_Z := 7.0
@@ -144,6 +146,7 @@ var _countdown: float = COUNTDOWN_SECONDS
 var _go_timer: float = 0.0
 var _speed: float = START_SPEED
 var _elapsed: float = 0.0
+var _step_accumulator: float = 0.0
 var _row_timer: float = 1.1
 var _row_interval: float = 1.3
 var _row_index: int = 0
@@ -173,6 +176,13 @@ var _invulnerable: float = 0.0
 
 var _camera: Camera3D
 var _camera_owned: bool = false
+var _camera_saved: bool = false
+var _saved_camera: Camera3D
+var _saved_camera_environment: Environment
+var _saved_camera_fov: float = 0.0
+var _saved_camera_near: float = 0.0
+var _saved_camera_far: float = 0.0
+var _saved_camera_transform := Transform3D.IDENTITY
 var _camera_x: float = 0.0
 var _look_x: float = 0.0
 
@@ -221,7 +231,11 @@ var _scenery_rate := PackedFloat32Array()
 var _scenery_wrap := PackedFloat32Array()
 var _scenery_span := PackedFloat32Array()
 
+static var _session_nonce: int = 0
+
 var _rng := RandomNumberGenerator.new()
+var _seed_locked: bool = false
+var _locked_seed: int = DEFAULT_SEED
 var _environment := Environment.new()
 var _materials: Dictionary = {}
 var _sun: DirectionalLight3D
@@ -252,9 +266,17 @@ func _ready() -> void:
 ## above the taco, following its lane without ever entering the track geometry.
 func start(camera: Camera3D = null) -> void:
 	if camera != null:
+		if _camera_saved and _saved_camera != camera:
+			_restore_camera()
 		_camera = camera
 	_find_camera()
+	_snapshot_camera(_camera)
 	_camera_owned = true
+	if _seed_locked:
+		_rng.seed = _locked_seed
+	else:
+		_session_nonce += 1
+		_rng.seed = Time.get_ticks_usec() ^ (_session_nonce * 2654435761)
 	_reset_run()
 	_phase = Phase.COUNTDOWN
 	_countdown = COUNTDOWN_SECONDS
@@ -271,6 +293,7 @@ func start(camera: Camera3D = null) -> void:
 ## visibility of the module; no node is created or destroyed.
 func stop() -> void:
 	_phase = Phase.IDLE
+	_step_accumulator = 0.0
 	_clear_dynamic()
 	_lane = START_LANE
 	_player_x = 0.0
@@ -282,9 +305,8 @@ func stop() -> void:
 	result = ""
 	_last_event = ""
 	_event_timer = 0.0
-	_update_camera(0.0, true)
-	if _camera != null and _camera_owned:
-		_camera.environment = null
+	if _camera_owned:
+		_restore_camera()
 	_camera_owned = false
 
 
@@ -306,7 +328,15 @@ func status() -> String:
 ## other cartridges: a hold past the horizontal dead zone asks for one lane
 ## change and latches until the axis returns to the centre.
 func step(delta: float, direction: Vector2 = Vector2.ZERO) -> void:
-	var dt := clampf(delta, 0.0, MAX_STEP)
+	if delta <= 0.0:
+		return
+	_step_accumulator += minf(delta, MAX_FRAME_DELTA)
+	while _step_accumulator + STEP_EPSILON >= FIXED_STEP:
+		_step_accumulator = maxf(_step_accumulator - FIXED_STEP, 0.0)
+		_step_fixed(FIXED_STEP, direction)
+
+
+func _step_fixed(dt: float, direction: Vector2) -> void:
 	_elapsed += dt
 	_event_timer = maxf(_event_timer - dt, 0.0)
 	_last_action_age += dt
@@ -320,7 +350,7 @@ func step(delta: float, direction: Vector2 = Vector2.ZERO) -> void:
 			_countdown -= dt
 			_animate_player(dt, 0.0)
 			_update_camera(dt, false)
-			if _countdown <= 0.0:
+			if _countdown <= STEP_EPSILON:
 				_countdown = 0.0
 				_phase = Phase.RUNNING
 				_go_timer = GO_SECONDS
@@ -521,6 +551,8 @@ func clear_world() -> void:
 
 ## Deterministic tests may pick another seed before start().
 func set_seed(seed_value: int) -> void:
+	_seed_locked = true
+	_locked_seed = seed_value
 	_rng.seed = seed_value
 
 
@@ -889,6 +921,36 @@ func _find_camera() -> void:
 		_camera = viewport.get_camera_3d()
 
 
+func _snapshot_camera(cam: Camera3D) -> void:
+	if cam == null or not is_instance_valid(cam):
+		return
+	if _camera_saved and _saved_camera == cam:
+		return
+	if _camera_saved:
+		_restore_camera()
+	_saved_camera = cam
+	_saved_camera_environment = cam.environment
+	_saved_camera_fov = cam.fov
+	_saved_camera_near = cam.near
+	_saved_camera_far = cam.far
+	_saved_camera_transform = cam.transform
+	_camera_saved = true
+
+
+func _restore_camera() -> void:
+	if not _camera_saved:
+		return
+	if _saved_camera != null and is_instance_valid(_saved_camera):
+		_saved_camera.environment = _saved_camera_environment
+		_saved_camera.fov = _saved_camera_fov
+		_saved_camera.near = _saved_camera_near
+		_saved_camera.far = _saved_camera_far
+		_saved_camera.transform = _saved_camera_transform
+	_saved_camera = null
+	_saved_camera_environment = null
+	_camera_saved = false
+
+
 func _lane_x(lane: int) -> float:
 	return (float(lane) - 1.0) * LANE_SPACING
 
@@ -897,6 +959,7 @@ func _reset_run() -> void:
 	distance = 0.0
 	coins = 0
 	result = ""
+	_step_accumulator = 0.0
 	_speed = START_SPEED
 	_row_timer = 1.1
 	_row_interval = 1.3

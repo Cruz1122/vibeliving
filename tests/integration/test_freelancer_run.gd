@@ -128,6 +128,15 @@ func _run() -> void:
 	app = _open_game()
 	flow = app.get_node("SessionFlow")
 	title = app.presentation_mount.get_node("TitleMenu")
+	_check(title.get_save_status() == &"READY", "the title offers Continue from the backup")
+	_check(flow.session.save_service.get_checkpoint_source() == &"backup", "the title can identify the backup")
+	app.free()
+	broken = FileAccess.open(_save_path + SaveService.BACKUP_SUFFIX, FileAccess.WRITE)
+	broken.store_string("corrupt backup")
+	broken.close()
+	app = _open_game()
+	flow = app.get_node("SessionFlow")
+	title = app.presentation_mount.get_node("TitleMenu")
 	_check(title.get_save_status() == &"CORRUPT", "the title identifies a corrupt save")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
@@ -148,7 +157,7 @@ func _run() -> void:
 	app.free()
 	await create_timer(0.5).timeout
 
-	for suffix: String in ["", ".bak", ".tmp"]:
+	for suffix: String in ["", ".bak", ".tmp", ".corrupt"]:
 		if FileAccess.file_exists(_save_path + suffix):
 			DirAccess.remove_absolute(_save_path + suffix)
 	if _failures == 0:

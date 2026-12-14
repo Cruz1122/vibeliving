@@ -7,6 +7,7 @@ const INTRO_PATH := "res://game/presentation/cinematics/intro_cinematic.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/cinematics/cinematics_playground.tscn"
 const StubScript := preload("res://game/presentation/cinematics/scripts/aserrador_script_stub.gd")
 const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
+const CinematicTestSupport := preload("res://game/presentation/cinematics/tests/cinematic_test_support.gd")
 ## 3D set of each subtitle of the tale (beat_shots), in the order of the text.
 const SETS_IN_ORDER: Array[StringName] = [&"cauca_hacienda", &"cauca_hacienda", &"war_camp", &"montana",
 	&"rio_nus", &"rio_nus", &"rio_nus", &"mina_conde", &"conde_noche", &"monte_comino", &"aserradero",
@@ -442,9 +443,11 @@ func _test_house_oxen_and_the_indian_alone() -> void:
 	tale.free()
 
 
-func _new_tale(parent: Node = root) -> Control:
+func _new_tale(parent: Node = root, with_mannequins: bool = true) -> Control:
 	var tale: Control = (load(SCENE_PATH) as PackedScene).instantiate()
 	parent.add_child(tale)
+	if with_mannequins:
+		CinematicTestSupport.inject_mannequins(tale)
 	return tale
 
 
@@ -746,6 +749,8 @@ func _walk(tale: Control) -> Array[Dictionary]:
 	for i in SETS_IN_ORDER.size():
 		await process_frame
 		out.append({"id": stage.get_set_id(), "models": stage.get_model_instances(), "rigged": stage.get_rigged_actors(),
+			"absent": stage.get_absent_ids(), "view_absent": tale.get_absent_ids(),
+			"absent_hidden": CinematicTestSupport.absent_roots_are_hidden(stage),
 			"particles": _count_particles(tale), "emitting": stage.is_emitting_particles(), "meshes": _count_meshes(stage.get_active_set())})
 		tale.skip_beat()
 	while tale.is_playing():
@@ -754,11 +759,19 @@ func _walk(tale: Control) -> Array[Dictionary]:
 
 
 func _test_fallback_without_models() -> void:
-	var tale := _new_tale()
+	var tale := _new_tale(root, false)
 	tale.set_model_library({})
 	var beats := await _walk(tale)
 	for b: Dictionary in beats:
-		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s uses primitives only" % b["id"])
+		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s has no model instances" % b["id"])
+		var absent: PackedStringArray = b["absent"]
+		var missing_from_absent: PackedStringArray = []
+		for id: String in MODELS_PER_SET[b["id"]]:
+			if not absent.has(id):
+				missing_from_absent.append(id)
+		_check(missing_from_absent.is_empty(), "no mannequins: %s records absent people in get_absent_ids() (missing: %s)" % [b["id"], ", ".join(missing_from_absent)])
+		_check(b["view_absent"] == absent, "story view get_absent_ids() matches stage on %s" % b["id"])
+		_check(bool(b["absent_hidden"]), "no mannequins: %s hides every absent actor root" % b["id"])
 		_check(int(b["meshes"]) >= 40, "fallback %s is still a full scene (%d meshes)" % [b["id"], b["meshes"]])
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (primitives)" % b["id"])
 	tale.free()
@@ -775,6 +788,7 @@ func _test_every_set_instances_its_models() -> void:
 			if not models.has(id):
 				missing.append(id)
 		_check(missing.is_empty(), "%s instances R3's models (missing: %s)" % [b["id"], ", ".join(missing)])
+		_check((b["absent"] as PackedStringArray).is_empty(), "%s has no absent people when mannequins are injected" % b["id"])
 		# Quality (user): no particles at all, CPU or GPU, 2D or 3D (the sawdust is static).
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (models)" % b["id"])
 		for actor: Dictionary in b["rigged"]:

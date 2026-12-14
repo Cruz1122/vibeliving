@@ -433,7 +433,7 @@ PCK_MAGIC = b"GDPC"
 PCK_FLAG_DIR_ENCRYPTED = 1 << 0
 FORBIDDEN_PCK_PREFIXES = ("tests/", "tools/", "docs/", "game/presentation/_stubs/")
 FORBIDDEN_PCK_PATH_MARKERS = ("/tests/", "/_stubs/", "playground_backdrop")
-FORBIDDEN_PCK_NAME_TOKENS = ("_playground", "theme_gallery")
+FORBIDDEN_PCK_NAME_TOKENS = ("_playground", "theme_gallery", ".blend")
 
 
 def list_pck_entries(pck_path: Path) -> list[str]:
@@ -546,6 +546,11 @@ def verify_exported_artifacts(
             raise ExportConfigError(f"Cannot set executable bit on '{binary_path}': {exc}") from exc
 
     return artifacts
+
+
+def release_artifacts(artifacts: Iterable[Path]) -> list[Path]:
+    """Drop the Windows console wrapper: release packages must not ship ``*.console.exe``."""
+    return [item for item in artifacts if ".console." not in item.name]
 
 
 def package_zip_archive(artifacts: Iterable[Path], zip_path: Path, repo_root: Path = ROOT) -> Path:
@@ -739,7 +744,8 @@ def run_export(argv: Sequence[str] | None = None, default_platform: str | None =
             print(f"Built artifact:   {item} ({item.stat().st_size} bytes)")
         if args.package_zip is not None:
             zip_arg = Path(args.package_zip) if args.package_zip else spec.default_package_zip
-            zip_out = package_zip_archive(artifacts, zip_arg, repo_root=ROOT)
+            packaged = release_artifacts(artifacts) if args.mode == "release" else artifacts
+            zip_out = package_zip_archive(packaged, zip_arg, repo_root=ROOT)
             print(f"Packaged archive: {zip_out} ({zip_out.stat().st_size} bytes)")
     except ExportConfigError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

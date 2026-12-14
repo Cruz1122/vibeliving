@@ -7,6 +7,7 @@ const ENDING_PATH := "res://game/presentation/cinematics/ending_sequence.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/cinematics/cinematics_playground.tscn"
 const StubScript := preload("res://game/presentation/cinematics/scripts/intro_script_stub.gd")
 const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
+const CinematicTestSupport := preload("res://game/presentation/cinematics/tests/cinematic_test_support.gd")
 ## 3D set of each subtitle of the intro.
 const SETS_IN_ORDER: Array[StringName] = [&"burosoft_desk", &"burosoft_floor", &"burosoft_floor", &"burosoft_desk",
 	&"burosoft_floor", &"burosoft_floor", &"burosoft_desk", &"boss_office", &"burosoft_street", &"home_start"]
@@ -20,6 +21,14 @@ const MODELS_PER_SET := {
 	&"boss_office": ["protagonist", "former_boss", "computer_desk", "office_chair", "monitor"],
 	&"burosoft_street": ["protagonist"],
 	&"home_start": ["protagonist", "computer_desk", "office_chair", "laptop", "desk_lamp", "floor_lamp"],
+}
+## People expected in each intro set (hidden and reported in get_absent_ids() without mannequins).
+const PEOPLE_PER_SET := {
+	&"burosoft_desk": ["protagonist", "employee_f1"],
+	&"burosoft_floor": ["protagonist", "former_boss", "employee_m1", "employee_m2", "employee_f1", "employee_f2"],
+	&"boss_office": ["protagonist", "former_boss"],
+	&"burosoft_street": ["protagonist"],
+	&"home_start": ["protagonist"],
 }
 ## Real people and companies that must never appear on screen.
 const REAL_NAMES: PackedStringArray = [
@@ -344,9 +353,11 @@ func _test_props_in_place() -> void:
 	intro.free()
 
 
-func _new_intro(parent: Node = root) -> Control:
+func _new_intro(parent: Node = root, with_mannequins: bool = true) -> Control:
 	var intro: Control = (load(SCENE_PATH) as PackedScene).instantiate()
 	parent.add_child(intro)
+	if with_mannequins:
+		CinematicTestSupport.inject_mannequins(intro)
 	return intro
 
 
@@ -732,6 +743,8 @@ func _walk(intro: Control) -> Array[Dictionary]:
 		await process_frame
 		var active: Node3D = stage.get_active_set()
 		out.append({"id": stage.get_set_id(), "models": stage.get_model_instances(), "rigged": stage.get_rigged_actors(),
+			"absent": stage.get_absent_ids(), "view_absent": intro.get_absent_ids(),
+			"absent_hidden": CinematicTestSupport.absent_roots_are_hidden(stage),
 			"particles": _count_particles(intro), "emitting": stage.is_emitting_particles(), "meshes": _count_meshes(active)})
 		intro.skip_beat()
 	while intro.is_playing():
@@ -740,11 +753,21 @@ func _walk(intro: Control) -> Array[Dictionary]:
 
 
 func _test_fallback_without_models() -> void:
-	var intro := _new_intro()
+	var intro := _new_intro(root, false)
 	intro.set_model_library({})
 	var beats := await _walk(intro)
 	for b: Dictionary in beats:
-		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s uses primitives only" % b["id"])
+		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s has no model instances" % b["id"])
+		var absent: PackedStringArray = b["absent"]
+		var expected_people: Array = PEOPLE_PER_SET[b["id"]]
+		var missing_from_absent: PackedStringArray = []
+		for id: String in expected_people:
+			if not absent.has(id):
+				missing_from_absent.append(id)
+		_check(missing_from_absent.is_empty() and absent.size() == expected_people.size(),
+			"no mannequins: %s records absent people in get_absent_ids() (got %s, missing: %s)" % [b["id"], str(absent), ", ".join(missing_from_absent)])
+		_check(b["view_absent"] == absent, "intro view get_absent_ids() matches stage on %s" % b["id"])
+		_check(bool(b["absent_hidden"]), "no mannequins: %s hides every absent actor root" % b["id"])
 		_check(int(b["meshes"]) >= 40, "fallback %s is still a full scene (%d meshes)" % [b["id"], b["meshes"]])
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (primitives)" % b["id"])
 	intro.free()
@@ -753,7 +776,7 @@ func _test_fallback_without_models() -> void:
 ## Primitive props of the sets: the three new folders lie on (not inside) the
 ## desk top and the home desk lamp stands on a base. People are only mannequins.
 func _test_fallback_props_in_place() -> void:
-	var intro := _new_intro()
+	var intro := _new_intro(root, false)
 	intro.set_model_library({})
 	var stage: Node3D = intro.get_node("%StageWorld")
 	stage.play_set(&"burosoft_floor", 3, 6.0)
@@ -769,6 +792,8 @@ func _test_fallback_props_in_place() -> void:
 	# People are never drawn with primitives: without a mannequin nobody shows.
 	_check(hero.get("absent", false) and not (hero["root"] as Node3D).visible,
 		"without models the protagonist is not replaced by a primitive figure")
+	_check(stage.get_absent_ids() == PackedStringArray(["protagonist"]) and intro.get_absent_ids() == PackedStringArray(["protagonist"]),
+		"without mannequins burosoft_street reports protagonist in get_absent_ids()")
 	stage.play_set(&"home_start", 0, 6.0)
 	await create_timer(0.2).timeout
 	var lamp := stage.get_active_set().find_child("PrimitiveDeskLamp", true, false) as Node3D
@@ -795,6 +820,7 @@ func _test_every_set_instances_its_models() -> void:
 			if not models.has(id):
 				missing.append(id)
 		_check(missing.is_empty(), "%s instances R3's models (missing: %s)" % [b["id"], ", ".join(missing)])
+		_check((b["absent"] as PackedStringArray).is_empty(), "%s has no absent people when mannequins are injected" % b["id"])
 		# Quality (user): no particles at all, CPU or GPU, 2D or 3D.
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (models)" % b["id"])
 		for actor: Dictionary in b["rigged"]:

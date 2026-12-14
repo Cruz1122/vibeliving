@@ -23,12 +23,14 @@ var _shots: Array[Vector2] = []
 var _directions: Array[Vector2] = []
 var _sound := AudioStreamPlayer.new()
 var _rng := RandomNumberGenerator.new()
+var _enemy_poly := PackedVector2Array()
 
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	resized.connect(queue_redraw)
+	_enemy_poly.resize(6)
 	_sound.volume_db = -11.0
 	add_child(_sound)
 	_rng.randomize()
@@ -85,14 +87,24 @@ func _survive(delta: float, direction: Vector2) -> void:
 		var edge := _rng.randi_range(0, 3)
 		var x := _rng.randf_range(FIELD.position.x, FIELD.end.x)
 		var y := _rng.randf_range(FIELD.position.y, FIELD.end.y)
-		var spawn_points := [Vector2(x, FIELD.position.y - 12), Vector2(x, FIELD.end.y + 12),
-			Vector2(FIELD.position.x - 12, y), Vector2(FIELD.end.x + 12, y)]
-		_enemies.append(spawn_points[edge])
+		match edge:
+			0:
+				_enemies.append(Vector2(x, FIELD.position.y - 12))
+			1:
+				_enemies.append(Vector2(x, FIELD.end.y + 12))
+			2:
+				_enemies.append(Vector2(FIELD.position.x - 12, y))
+			_:
+				_enemies.append(Vector2(FIELD.end.x + 12, y))
 	if _cooldown <= 0 and not _enemies.is_empty():
 		_cooldown = 0.38 if _kills < 12 else 0.25
 		var nearest := _enemies[0]
-		for enemy in _enemies:
-			if position_2d.distance_squared_to(enemy) < position_2d.distance_squared_to(nearest):
+		var best_sq := position_2d.distance_squared_to(nearest)
+		for i in range(1, _enemies.size()):
+			var enemy := _enemies[i]
+			var dist_sq := position_2d.distance_squared_to(enemy)
+			if dist_sq < best_sq:
+				best_sq = dist_sq
 				nearest = enemy
 		_shots.append(position_2d)
 		_directions.append(position_2d.direction_to(nearest))
@@ -137,10 +149,15 @@ func _draw() -> void:
 	draw_rect(FIELD, Color("347b53"), false, 2)
 	for enemy in _enemies:
 		draw_circle(enemy + Vector2(0, 8), 13, Color("122b22"))
-		draw_colored_polygon(PackedVector2Array([enemy + Vector2(-11, 8), enemy + Vector2(-14, -3),
-			enemy + Vector2(-8, -14), enemy + Vector2(8, -14), enemy + Vector2(14, -3), enemy + Vector2(11, 8)]), Color("285d39"))
-		for x in [-4, 4]:
-			draw_rect(Rect2(enemy + Vector2(x - 1, -5), Vector2(3, 3)), Color("cbed70"))
+		_enemy_poly[0] = enemy + Vector2(-11, 8)
+		_enemy_poly[1] = enemy + Vector2(-14, -3)
+		_enemy_poly[2] = enemy + Vector2(-8, -14)
+		_enemy_poly[3] = enemy + Vector2(8, -14)
+		_enemy_poly[4] = enemy + Vector2(14, -3)
+		_enemy_poly[5] = enemy + Vector2(11, 8)
+		draw_colored_polygon(_enemy_poly, Color("285d39"))
+		draw_rect(Rect2(enemy + Vector2(-5, -5), Vector2(3, 3)), Color("cbed70"))
+		draw_rect(Rect2(enemy + Vector2(3, -5), Vector2(3, 3)), Color("cbed70"))
 	for shot in _shots:
 		draw_circle(shot, 4, Color("d8ffc8"))
 	draw_set_transform(canvas_origin + position_2d * zoom, 0.0, Vector2.ONE * zoom * 1.24)

@@ -1,6 +1,6 @@
 # Module contract: presentation_sawing ("El Aserrador")
 
-- Status: **proposed**
+- Status: **agreed**
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/sawing/`**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (starts a meeting, forwards the result). R2 (`@joseDanielRestrepoOrozco`) decides the time allowance and every consequence of the result (project price, losing the project, project quality, client relationship), always through R1. R5 (`@altamayo02`) writes the meeting lines.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R2 (`@joseDanielRestrepoOrozco`); functional validation R5 (`@altamayo02`)**
@@ -34,7 +34,7 @@ The minigame **shows the lines it receives, reads the typing, times each word an
 | Item | Value |
 |---|---|
 | Public scene | `res://game/presentation/sawing/sawing_minigame.tscn` |
-| Root node type | `Control`, full-screen overlay that only blocks input in the strip. The pixel-art **strip** sits at the bottom, full width, **26.7 %** of the screen height (240/901 as in the mock; `strip_height_ratio`) `# PROVISIONAL (R5: strip height)`. The strip art fills its whole area at any aspect (the mock composition stays centred). Just above the strip, over the 3D view: the interlocutors (one chip per person at the table and the player; the one speaking highlighted) and the subtitle of every spoken line (speaker and the unfinished sentence, completed with the typed letters); on the right, the time bar with the seconds left, replaced during the pause by the subtitle of the player's answer. The letters of the word appear scattered above. Text is at least 28 px at 1080p (18.7 px at 1280x720, the assumed lowest resolution). |
+| Root node type | `Control`, full-screen overlay that only blocks input in the strip. The pixel-art **strip** sits at the bottom, full width, **26.7 %** of the screen height (240/901 as in the mock; `strip_height_ratio`) `# PROVISIONAL (R5: strip height)`. The strip art fills its whole area at any aspect (the mock composition stays centred). Just above the strip, over the 3D view (minimal screen): the subtitle of every spoken line (speaker and the unfinished sentence, completed with the typed letters; replaced during the pause by the interlocutors' reaction subtitle) and one thin time bar underneath (no interlocutor chips, no seconds counter, no player-answer bubble — interlocutors are the 3D characters at the table and remain readable as data via `get_interlocutors()` / `get_active_speaker()`). The letters of the word appear scattered above. Text is at least 28 px at 1080p (18.7 px at 1280x720, the assumed lowest resolution). |
 | Rendering | Pixel art drawn at low resolution in a `SubViewport` and scaled by an integer factor with `texture_filter = Nearest`. First-person view: two hands on a two-handled saw, a log in the middle, background by context, pile of cut woods. |
 | Dependencies required to open | None. Opens standalone, idle ("waiting for a meeting"). |
 
@@ -43,6 +43,7 @@ The minigame **shows the lines it receives, reads the typing, times each word an
 | Method signature | Caller | Description |
 |---|---|---|
 | `start_meeting(meeting_id: StringName, context: StringName, lines: Array, phrase_count: int, seconds_per_phrase: float) -> void` | R1 (lines from R5, phrase count and times from R2) | Starts a meeting. Starting while one runs cancels the old one first (`meeting_cancelled(old_id, &"system")`). |
+| `set_player_can_leave(enabled: bool) -> void` | R1 | Controls whether `ui_cancel` cancels the running meeting with `meeting_cancelled(id, &"player")` (default `true`). When `false`, `ui_cancel` is still consumed while a meeting runs. |
 | `cancel_meeting() -> void` | R1 | Stops the running meeting and emits `meeting_cancelled(id, &"system")`. No effect when idle. |
 | `is_running() -> bool` | R1, tests | `true` between `start_meeting` and the final signal. |
 | `type_letter(letter: String) -> void` | Input handling, tests | One typed character (see "Typing rules"). Ignored outside the typing phase. |
@@ -66,11 +67,11 @@ The wood goal shown as "Maderas: n/meta" is the number of phrases played. The vi
 |---|---|---|
 | Matching | Case-insensitive; accents ignored (`á` = `a`); only letters and digits count, other keys are ignored. | `# PROVISIONAL (R5)` |
 | Wrong letter | Immediate miss. | From the design |
-| Time | Each phrase gets `seconds_per_phrase`. The clock starts when the first letter appears (after the sentence is shown). Letters typed after the deadline do not count, whatever the frame rate. | GDD 1.1.0, Tabla 15 |
+| Time | Each phrase gets `seconds_per_phrase` with no per-letter time bonus (BUG-D1 / X-D4 / #140). The clock starts when the first letter appears (after the sentence is shown). Letters typed after the deadline do not count, whatever the frame rate. | GDD 1.1.0, Tabla 15 (ASE-015 / ASE-016) |
 | Hint | Each phrase starts with its first letter on screen; the player types it too. | ASE-009 (OQ-22, provisional) |
-| Keys | During a meeting every printable key goes to the word and never reaches the game (WASD, E). One press is one evaluation; held-key echoes are not evaluated. | ASE-011 |
+| Keys | During a meeting every key event is marked handled (`set_input_as_handled`) so Space, Enter, Tab, WASD and E never reach the game. Printable characters go to the word; one press is one evaluation and held-key echoes are not evaluated. | ASE-011 |
 | Pacing | Intro 2 s, each sentence types in for 1.2 s, pause of 2 s after each answer (the reaction's subtitle replaces the completed sentence at 0.8 s), summary 2 s. | `# PROVISIONAL (R5)` |
-| Leaving | `ui_cancel` asks to leave: `meeting_cancelled(id, &"player")`. | `# PROVISIONAL (R5: can the player leave?)` |
+| Leaving | `ui_cancel` asks to leave (`meeting_cancelled(id, &"player")`) when `set_player_can_leave(true)` is active (default `true`); ignored (still consumed) when `set_player_can_leave(false)`. | `# PROVISIONAL (R5: can the player leave?)` |
 
 ## Outputs, events, and signals
 
@@ -86,7 +87,7 @@ Ordering guarantee: for each `meeting_id`, `word_resolved` is emitted in line or
 ## Invariants
 
 1. The minigame never changes or reads bars, money, contracts, quality or attributes: everything arrives in `start_meeting`.
-2. The same lines, times and typed letters at the same moments give the same result, regardless of frame rate.
+2. The same lines, times and typed letters at the same moments give the same result, regardless of frame rate; scattered letter spots and fallback blurts use a deterministic 32-bit FNV-1a hash so they are reproducible across launches.
 3. Domain consequences are never computed here.
 4. The scene opens and runs without `gameplay/`, `world/`, `content/`, or `main.tscn`.
 5. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
@@ -118,21 +119,21 @@ Ordering guarantee: for each `meeting_id`, `word_resolved` is emitted in line or
 
 ## Acceptance tests
 
-- [ ] **Normal case:** three lines, typing each word correctly → three `word_resolved(id, i, true)` and `meeting_finished(id, 3, 0)`; "Maderas: 3/3".
-- [ ] **GDD timing:** `start_meeting(id, ctx, lines, 3, 8.0)` presents 3 phrases whose clocks start at 8 s and time out at exactly 8 s; `start_meeting(id, ctx, lines, 5, 5.0)` presents 5 phrases of 5 s. Every phrase starts with its first letter shown.
-- [ ] **Edge case:** a wrong letter → `word_resolved(id, i, false)` at once and the blurt is shown; no letters before the deadline → miss; letters after the deadline do not count, and splitting the same time into different frame steps gives the same result; accents and case are ignored; `ui_cancel` → `meeting_cancelled(id, &"player")`; `phrase_count < 1` or `seconds_per_phrase <= 0` warn and do not start.
-- [ ] **Screen (#180):** the subtitle with the unfinished sentence, the scattered letters, the typed letters, the time bar and the interlocutors are visible, on screen and apart at 1920x1080, 2520x1080 and 1920x1200; every spoken line (sentence, answer, reaction) has a subtitle; after each answer `reaction_requested` is emitted and the pause lasts `feedback_seconds`.
-- [ ] **Module can be reused without the main scene:** `sawing_minigame.tscn` and its playground open with `--headless --quit-after 60` without errors.
-- [ ] **Compatible with current consumers:** R1 can run a meeting only with `start_meeting`, `cancel_meeting` and the three signals; R2 receives hits and misses. R1 runs the first negotiation (S05, #154) with this API: one instance per meeting, `&"project_meeting"`, the acquisition lines of the contract's vocabulary band, `min(3, lines)` phrases of 8 s. `meeting_finished` completes S05 and changes no contract term until R2 defines the consequences; `meeting_cancelled` leaves S05 for the next acceptance. Later meetings are not wired yet.
+- [x] **Normal case:** three lines, typing each word correctly → three `word_resolved(id, i, true)` and `meeting_finished(id, 3, 0)`; "Maderas: 3/3".
+- [x] **GDD timing:** `start_meeting(id, ctx, lines, 3, 8.0)` presents 3 phrases whose clocks start at 8 s and time out at exactly 8 s with no per-letter time bonus; `start_meeting(id, ctx, lines, 5, 5.0)` presents 5 phrases of 5 s. Every phrase starts with its first letter shown.
+- [x] **Edge case:** a wrong letter → `word_resolved(id, i, false)` at once and the blurt is shown; no letters before the deadline → miss; letters after the deadline do not count, and splitting the same time into different frame steps gives the same result; accents and case are ignored; Space/Enter/Tab are swallowed during a meeting; `ui_cancel` → `meeting_cancelled(id, &"player")` when `set_player_can_leave(true)` and is blocked when `false`; `phrase_count < 1` or `seconds_per_phrase <= 0` warn and do not start; letter spots and fallback blurts are pinned across runs.
+- [x] **Screen (#180):** the subtitle with the unfinished sentence, the scattered letters, the typed letters and the thin time bar are visible, on screen and apart at 1920x1080, 2520x1080 and 1920x1200 (minimal screen: no interlocutor chips or seconds counter); every spoken line has a subtitle; after each answer `reaction_requested` is emitted and the pause lasts `feedback_seconds`.
+- [x] **Module can be reused without the main scene:** `sawing_minigame.tscn` and its playground open with `--headless --quit-after 60` without errors.
+- [x] **Compatible with current consumers:** R1 runs meetings via `start_meeting`, `set_player_can_leave`, `cancel_meeting`, `show_reaction`, and the signals; R2 receives hits and misses.
 
 ## Review and consumer sign-off
 
 | Role | Stakeholder | Responsibility | Status |
 |---|---|---|---|
-| R1 (Tech Lead) | `@Cruz1122` | Technical approval; composition consumer | Pending PR review |
-| R2 (Gameplay) | `@joseDanielRestrepoOrozco` | Time allowance; price, quality and relationship consequences | Pending PR review |
-| R5 (Design / QA) | `@altamayo02` | Meeting lines; typing time, pacing and leaving rules | Pending PR review |
-| R4 (UI) | `@GuzGuz0208` | Author and implementer | Proposed by author |
+| R1 (Tech Lead) | `@Cruz1122` | Technical approval; composition consumer | Agreed (1.1 hardening) |
+| R2 (Gameplay) | `@joseDanielRestrepoOrozco` | Time allowance; price, quality and relationship consequences | Agreed (1.1 hardening) |
+| R5 (Design / QA) | `@altamayo02` | Meeting lines; typing time, pacing and leaving rules | Agreed (BUG-D1 / X-D4) |
+| R4 (UI) | `@GuzGuz0208` | Author and implementer | Agreed |
 
 ## Change history
 
@@ -142,3 +143,4 @@ Ordering guarantee: for each `meeting_id`, `word_resolved` is emitted in line or
 | 2026-11-23 | Redesign "El Aserrador": typing interruption with first-person sawing visuals; `start_meeting` / `word_resolved` / `meeting_finished` replace the race API. | #90 | Pending R1, R2, R5 |
 | 2026-12-01 | GDD 1.1.0 timing (#140): `start_meeting(..., phrase_count, seconds_per_phrase)` replaces `seconds_base` / `seconds_per_letter`; no default times in the view; letter keys stay in the word (ASE-011). | #90 | Pending R1, R2, R5 |
 | 2026-12-01 | Screen per GDD (#180): `reaction_requested` signal and `show_reaction` method; subtitles for every spoken line, interlocutors, time bar with seconds; letters stay scattered (team decision, replaces ASE-006 boxes); strip fills any aspect. | #90 | Pending R1, R2, R3, R5 |
+| 2026-12-13 | Restore fixed `seconds_per_phrase` timing (remove `HIT_TIME_BONUS` per BUG-D1 / X-D4 / ASE-015), swallow all key events while a meeting runs (Space/Enter/Tab), switch letter spots and fallback blurts to deterministic FNV-1a hash, document `set_player_can_leave` and minimal screen, mark contract agreed. | Pending | Agreed (BUG-D1 / X-D4) |

@@ -45,6 +45,10 @@ func _run() -> void:
 	_test_shield()
 	_test_speed_ramp()
 	_test_camera()
+	_test_camera_restored_on_stop()
+	_test_fixed_step_fps_independence()
+	_test_fresh_rng_per_run()
+	_test_coin_pool_pressure()
 	_test_no_per_frame_allocations()
 	_runner.stop()
 	_viewport.queue_free()
@@ -223,6 +227,129 @@ func _test_camera() -> void:
 		max_step = maxf(max_step, current.distance_to(previous))
 		previous = current
 	_check(max_step < 0.35, "the camera moves smoothly (max frame step %.3f)" % max_step)
+
+
+func _test_camera_restored_on_stop() -> void:
+	_runner.stop()
+	var custom_env := Environment.new()
+	var original_transform := Transform3D(
+		Basis(Vector3.UP, 0.35),
+		Vector3(3.2, 2.1, 11.4)
+	)
+	_camera.environment = custom_env
+	_camera.fov = 47.0
+	_camera.near = 0.25
+	_camera.far = 310.0
+	_camera.transform = original_transform
+	_runner.start(_camera)
+	_advance(0.2)
+	_runner.restart()
+	_advance(0.2)
+	_runner.stop()
+	_check(_camera.environment == custom_env, "stop() restores the caller's camera environment")
+	_check(is_equal_approx(_camera.fov, 47.0), "stop() restores camera fov (got %.2f)" % _camera.fov)
+	_check(is_equal_approx(_camera.near, 0.25), "stop() restores camera near (got %.3f)" % _camera.near)
+	_check(is_equal_approx(_camera.far, 310.0), "stop() restores camera far (got %.2f)" % _camera.far)
+	_check(_camera.transform.is_equal_approx(original_transform),
+		"stop() restores camera transform across start/restart/stop")
+	_camera.environment = null
+
+
+func _test_fixed_step_fps_independence() -> void:
+	var results: Array[Dictionary] = []
+	for fps: int in [60, 30, 15]:
+		_runner.stop()
+		_runner.set_seed(Runner.DEFAULT_SEED)
+		_runner.start(_camera)
+		var frame_dt := 1.0 / float(fps)
+		# 3.0s countdown + 1.0s running = 4.0s exact elapsed time.
+		for _tick in fps * 3:
+			_runner.step(frame_dt, Vector2.ZERO)
+		var phase_after_countdown := int(_runner.get_phase())
+		var obs_slot: int = _runner.spawn_obstacle(Runner.KIND_LOW, 0, -40.0)
+		for _tick in fps:
+			_runner.step(frame_dt, Vector2.ZERO)
+		var active_obs: Array[float] = []
+		for i in int(_runner.get_obstacle_count()):
+			if bool(_runner.is_obstacle_active(i)):
+				active_obs.append(float(_runner.get_obstacle_z(i)))
+		results.append({
+			"fps": fps,
+			"phase_after_countdown": phase_after_countdown,
+			"phase": int(_runner.get_phase()),
+			"distance": float(_runner.get_distance()),
+			"obs_z": float(_runner.get_obstacle_z(obs_slot)),
+			"active_obs": active_obs,
+		})
+	var ref: Dictionary = results[0]
+	_check(ref["phase_after_countdown"] == Runner.PHASE_RUNNING,
+		"60 FPS finishes countdown after 3.0s")
+	for idx in [1, 2]:
+		var cur: Dictionary = results[idx]
+		var fps := int(cur["fps"])
+		_check(cur["phase_after_countdown"] == ref["phase_after_countdown"],
+			"%d FPS finishes countdown in the same elapsed time as 60 FPS" % fps)
+		_check(absf(float(cur["distance"]) - float(ref["distance"])) < 0.01,
+			"%d FPS distance matches 60 FPS (%.4f vs %.4f)" % [fps, float(cur["distance"]), float(ref["distance"])])
+		_check(absf(float(cur["obs_z"]) - float(ref["obs_z"])) < 0.01,
+			"%d FPS obstacle Z matches 60 FPS (%.4f vs %.4f)" % [fps, float(cur["obs_z"]), float(ref["obs_z"])])
+		_check((cur["active_obs"] as Array).size() == (ref["active_obs"] as Array).size(),
+			"%d FPS active obstacle count matches 60 FPS (%d vs %d)" % [
+				fps, (cur["active_obs"] as Array).size(), (ref["active_obs"] as Array).size()])
+	# Stall cap: a 5.0s hitch must be bounded, not teleport 5s down the track.
+	_restart_running()
+	_runner.clear_world()
+	_runner.step(5.0, Vector2.ZERO)
+	_check(float(_runner.get_distance()) < 10.0,
+		"stall cap bounds a 5.0s hitch (distance=%.2f)" % float(_runner.get_distance()))
+
+
+func _test_fresh_rng_per_run() -> void:
+	var fresh_a := Runner.new()
+	fresh_a.name = "FreshRngRunnerA"
+	_viewport.add_child(fresh_a)
+	var fresh_b := Runner.new()
+	fresh_b.name = "FreshRngRunnerB"
+	_viewport.add_child(fresh_b)
+	fresh_a.start(_camera)
+	var seq_a: Array[int] = []
+	for _i in 16:
+		seq_a.append(int(fresh_a._pick_pattern()))
+	fresh_a.stop()
+	fresh_b.start(_camera)
+	var seq_b: Array[int] = []
+	for _i in 16:
+		seq_b.append(int(fresh_b._pick_pattern()))
+	_check(seq_a != seq_b, "two unseeded Taco Express runs produce different courses")
+	fresh_b.set_seed(777777)
+	fresh_b.start(_camera)
+	var det_a: Array[int] = []
+	for _i in 16:
+		det_a.append(int(fresh_b._pick_pattern()))
+	fresh_b.restart()
+	var det_b: Array[int] = []
+	for _i in 16:
+		det_b.append(int(fresh_b._pick_pattern()))
+	_check(det_a == det_b, "set_seed() keeps Taco Express deterministic across start()/restart()")
+	fresh_b.stop()
+	fresh_a.free()
+	fresh_b.free()
+
+
+func _test_coin_pool_pressure() -> void:
+	_restart_running()
+	_runner.clear_world()
+	# Four simultaneous rows at peak (4 stream + 3 low-lane arc = 7 coins/row = 28 coins).
+	var drops := 0
+	for row in 4:
+		var base_z := Runner.SPAWN_Z + float(row) * 16.0
+		for i in 4:
+			if int(_runner.spawn_coin(0, base_z + 2.4 + float(i) * 2.5, 0.95)) < 0:
+				drops += 1
+		for i in 3:
+			if int(_runner.spawn_coin(2, base_z + 1.2 + float(i) * 2.0, 1.55)) < 0:
+				drops += 1
+	_check(drops == 0, "coin pool holds four peak rows (28 coins) without silent drops (drops=%d)" % drops)
 
 
 func _test_no_per_frame_allocations() -> void:

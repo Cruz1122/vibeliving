@@ -5,10 +5,15 @@ extends Control
 ## Unique icon key: "horned_crt" (a demonic CRT badge, drawn in code).
 
 const BORDER_LIGHT := Color("6b5b68")
+const BLINK_PERIOD := 1.0
+const BLINK_ON_DURATION := 0.65
 
 var game
 var mode := "menu"
 var time := 0.0
+var _blink_on := true
+var _last_mode := ""
+var _redraw_requests := 0
 
 
 func _ready() -> void:
@@ -18,7 +23,18 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	time += delta
-	queue_redraw()
+	var next_blink := fposmod(time, BLINK_PERIOD) < BLINK_ON_DURATION
+	var mode_changed := mode != _last_mode
+	var blink_changed := mode != "credits" and next_blink != _blink_on
+	if mode_changed or blink_changed:
+		_last_mode = mode
+		_blink_on = next_blink
+		_redraw_requests += 1
+		queue_redraw()
+
+
+func get_redraw_requests() -> int:
+	return _redraw_requests
 
 
 func _draw() -> void:
@@ -57,7 +73,7 @@ func _draw_menu(meta: Dictionary, colors: Dictionary) -> void:
 	_text(Vector2(400, 400), "Clic derecho: puertas y secretos · 1/2: arma", 13, ink)
 	_text(Vector2(400, 422), "R: reiniciar", 13, ink)
 	# Blinking contract prompt.
-	var pulse := 0.65 + 0.35 * sin(time * 3.0)
+	var pulse := 1.0 if _blink_on else 0.35
 	draw_rect(Rect2(400, 448, 374, 34), Color(danger, 0.14))
 	draw_rect(Rect2(400, 448, 4, 34), Color(accent, pulse))
 	_text(Vector2(416, 471), "ENTER: FIRMAR EL CONTRATO", 18, Color(accent, pulse))

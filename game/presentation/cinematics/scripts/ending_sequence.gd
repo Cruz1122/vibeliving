@@ -272,8 +272,9 @@ func set_reduce_motion(enabled: bool) -> void:
 ## PackedScene. Ids used: see get_model_ids() (protagonist, anchor, employee_*,
 ## customer_f, d2, three_story_luxury_building, cash_register, stocked_shelf_d2,
 ## double_sided_gondola_shelf_d2, chest_cooler_d2, computer_desk, office_chair,
-## monitor, laptop, ...). A missing id falls back to the low-poly figure made of
-## primitives. The view never loads models by itself: in the game R1 injects the
+## monitor, laptop, ...). Missing prop ids fall back to Godot primitives; people
+## without an injected mannequin stay hidden and are reported in get_absent_ids().
+## The view never loads models by itself: in the game R1 injects the
 ## real ones from game/world/; the playground and the tests inject the stand-ins
 ## of game/presentation/_models/. Call it before play_ending(); sets that are
 ## not on screen are rebuilt with the new models the next time they show.
@@ -294,6 +295,11 @@ func set_protagonist_look(look: Dictionary, avatar_factory: Script = null) -> vo
 ## Model ids the sets know how to use (any other id is ignored).
 func get_model_ids() -> PackedStringArray:
 	return _stage.get_model_ids()
+
+
+## Ids of people in the active set whose mannequin was not injected.
+func get_absent_ids() -> PackedStringArray:
+	return _stage.get_absent_ids()
 
 
 func _input(event: InputEvent) -> void:
