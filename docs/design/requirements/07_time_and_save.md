@@ -14,9 +14,9 @@ This file lists the requirements for the world clock, the workday, the day chang
 
 ### TIM-002 Clock policy per view
 
-- Status: Amended by UX-D4
+- Status: Confirmed
 - Source: §2.3.1, Tabla 19; UX-D4
-- Description: The clock advances in World, Phone, Computer, Shop, Waste Station, Console Gesture, Meeting, and NPC dialogue. It stops in Title, Cinematic, Pause, Inventory, Office Assignment, Pay Box, and Mission Briefing.
+- Description: Amended by UX-D4 (1.1). The clock advances in World, Phone, Computer, Shop, Waste Station, Console Gesture, Meeting, and NPC dialogue. It stops in Title, Cinematic, Pause, Inventory, Office Assignment, Pay Box, and Mission Briefing.
 - Acceptance: The clock advances in every clock-running view and stops in every menu-like or cinematic view.
 
 ### TIM-003 Visible day cycle
