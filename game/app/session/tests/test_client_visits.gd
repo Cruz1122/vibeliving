@@ -25,7 +25,7 @@ func _run() -> void:
 	_null_world_is_safe()
 	_paced_visitor_leaves_at_closing_time(world)
 	_unpaced_visitor_leaves_only_if_it_saw_the_window(world)
-	_visitor_route_reaches_door_passage(world)
+	await _visitor_route_reaches_door_passage(world)
 	_present_visitor_walks_out_at_day_change(world)
 	_missed_appointment_is_announced()
 	await _routes_lie_on_walkable_ground(world, &"startup")
@@ -132,13 +132,15 @@ func _visitor_route_reaches_door_passage(world: Node) -> void:
 		"a visitor starts the final approach to the startup door")
 	if is_instance_valid(visitor_visit.visitor):
 		var visitor := visitor_visit.visitor
-		var reached_door := false
-		visitor.reached_door.connect(func() -> void: reached_door = true)
+		# GDScript lambdas capture locals by value: a bare bool set in the
+		# callback never reaches this scope, so the flag lives in an Array.
+		var reached_door := [false]
+		visitor.reached_door.connect(func() -> void: reached_door[0] = true)
 		for _frame in 600:
-			if reached_door:
+			if reached_door[0]:
 				break
 			await physics_frame
-		_check(reached_door, "the visiting client reaches the inside of the startup doorway")
+		_check(reached_door[0], "the visiting client reaches the inside of the startup doorway")
 	visitor_visit.clear()
 
 
