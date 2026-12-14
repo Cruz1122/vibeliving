@@ -295,6 +295,7 @@ func _start_seat_walk() -> void:
 	_daily_chair = chair if desk != _desk else null
 	_set_seat(desk, chair)
 	_waypoint = 0
+	_reset_steering()
 	_state = State.ARRIVING
 	_phone.hide()
 	_play(&"Caminar", true)
@@ -439,6 +440,7 @@ func _start_walk(arriving: bool) -> void:
 		if global_position.distance_to(entrance) > 1.5:
 			global_position = entrance
 	_waypoint = 1 if arriving else 0
+	_reset_steering()
 	_phone.hide()
 	show()
 	_play(&"Caminar", true)
@@ -460,6 +462,7 @@ func _walk(delta: float) -> void:
 				if not further.is_empty():
 					_path = further
 					_waypoint = 0
+					_reset_steering()
 					_play(&"Caminar", true)
 					return
 			_state = State.LINGERING
@@ -467,9 +470,11 @@ func _walk(delta: float) -> void:
 		return
 	var point := _path[_waypoint]
 	# The rays of steer_walk and the door lookup are the cost of a walking worker: redo
-	# them 5 times per second, or at once when the waypoint changes.
+	# them 5 times per second, at once when the waypoint changes and on every frame while a
+	# door blocks the way, so the worker neither waits on a stale "blocked" answer nor
+	# walks on with a stale steering point once the door lets it pass.
 	_steer_timer -= delta
-	var refresh := _steer_timer <= 0.0 or _steer_for != point
+	var refresh := _steer_timer <= 0.0 or _steer_for != point or _door_blocked
 	if refresh:
 		_steer_timer = STEER_INTERVAL
 		_steer_for = point
@@ -487,6 +492,13 @@ func _walk(delta: float) -> void:
 	global_position = global_position.move_toward(point, WALK_SPEED * delta)
 	if global_position.distance_squared_to(point) < 0.0025:
 		_waypoint += 1
+
+
+## Forgets the cached steering of the previous path: the next [method _walk] looks again.
+func _reset_steering() -> void:
+	_steer_timer = 0.0
+	_steer_for = Vector3.INF
+	_door_blocked = false
 
 
 func _begin_seat(sitting: bool) -> void:
