@@ -3768,8 +3768,6 @@ func _open_office(stage: StringName) -> void:
 		if stage == CompanyProgression.STAGE_STARTUP and not _milestones.has_scene(RunMilestones.SCENE_STARTUP):
 			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
 		_configure_stage()
-		if not _physical_doors.is_empty():
-			_office_billing.begin_stage(session.clock.get_day())
 	_sync_doors()
 	_refresh_office_layout()
 	_advance_office_work()
