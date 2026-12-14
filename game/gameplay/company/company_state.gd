@@ -561,6 +561,7 @@ func _pay_from_box(id: StringName, employee: EmployeeState) -> bool:
 func get_unpaid_pay_boxes() -> Array[Dictionary]:
 	if not _physical_offices:
 		return []
+	var labels: Dictionary[StringName, String] = _employee_labels()
 	var unpaid: Array[Dictionary] = []
 	for id: StringName in _employees:
 		var employee: EmployeeState = _employees[id]
@@ -571,7 +572,7 @@ func get_unpaid_pay_boxes() -> Array[Dictionary]:
 			continue
 		unpaid.append({
 			"id": id,
-			"display_name": employee.display_name,
+			"display_name": labels.get(id, employee.display_name),
 			"salary": employee.salary,
 			"balance": box.balance,
 			"deficit": maxi(0, employee.salary - box.balance),
@@ -701,11 +702,12 @@ func fire(employee_id: StringName) -> bool:
 ## `{id, display_name, role, level, salary, station_id, project_id, status,
 ## attributes, experience, bars}`. `bars` holds the four canonical ids.
 func get_employees() -> Array[Dictionary]:
+	var labels: Dictionary[StringName, String] = _employee_labels()
 	var result: Array[Dictionary] = []
 	for id in _employees:
 		var employee: EmployeeState = _employees[id]
 		result.append({
-			"id": id, "display_name": employee.display_name, "role": employee.role,
+			"id": id, "display_name": labels.get(id, employee.display_name), "role": employee.role,
 			"admin_duty": employee.admin_duty,
 			"level": employee.level, "salary": employee.salary,
 			"station_id": employee.station_id, "project_id": employee.project_id,
@@ -717,6 +719,13 @@ func get_employees() -> Array[Dictionary]:
 			"bars": employee.get_bars(),
 		})
 	return result
+
+
+## Unique display label for [param employee_id] within the company, derived from
+## existing saved fields (no new save field). Duplicate stored names (such as
+## v1.0.0 hires of the same archetype) receive an ordinal suffix in hire order.
+func get_employee_label(employee_id: StringName) -> String:
+	return _employee_labels().get(employee_id, "")
 
 
 ## Snapshot of one employee's four bars, or an empty dictionary for an unknown
@@ -765,10 +774,17 @@ func get_employee_role(employee_id: StringName) -> StringName:
 	return employee.role
 
 
+## Work hours [param employee_id] would need to finish [param project_id] at
+## its current live rate (hypothetical assignment allowed), or -1.0 when the
+## developer cannot produce on that project (absent, unready station, no paid
+## tool, non-development role, or contract does not need development).
 func estimate_project_hours(employee_id: StringName, project_id: StringName) -> float:
 	var employee: EmployeeState = _employees.get(employee_id)
-	if employee == null or not employee.is_development() or employee.project_id != project_id \
-			or not _employee_can_work(employee) or not _can_produce(employee):
+	if employee == null or not _can_produce_project(employee, project_id):
+		return -1.0
+	if _employee_absent.is_valid() and _employee_absent.call(employee_id):
+		return -1.0
+	if _physical_offices and not _station_is_ready(employee.station_id):
 		return -1.0
 	var remaining: float = _contracts.get_remaining_work(project_id)
 	if remaining <= 0.0:
@@ -778,6 +794,39 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 		return -1.0
 	var boosted_hours := maxf(0.0, _daily_boost_until.get(employee_id, 0.0) - _minute) / MINUTES_PER_HOUR
 	return maxf(remaining / (rate * DAILY_BOOST_FACTOR), remaining / rate - boosted_hours * (DAILY_BOOST_FACTOR - 1.0))
+
+
+## Workdays [param employee_id] would need to finish [param project_id]
+## accounting for shift hours (09:00..departure) and time remaining today, or -1
+## when it cannot produce.
+func estimate_project_days(employee_id: StringName, project_id: StringName) -> int:
+	var hours: float = estimate_project_hours(employee_id, project_id)
+	if hours < 0.0:
+		return -1
+	if hours <= 0.0:
+		return 0
+	var employee: EmployeeState = _employees.get(employee_id)
+	var departure: float = float(_departure_minute(employee))
+	var shift_hours: float = maxf(0.0, (departure - float(WORK_START_MINUTE)) / MINUTES_PER_HOUR)
+	if shift_hours <= 0.0:
+		return -1
+	var today_start: float = maxf(_minute, float(WORK_START_MINUTE))
+	var today_remaining: float = maxf(0.0, (departure - today_start) / MINUTES_PER_HOUR)
+	if today_remaining > 0.0:
+		if hours <= today_remaining + 0.0001:
+			return 1
+		return 1 + ceili((hours - today_remaining - 0.0001) / shift_hours)
+	return maxi(1, ceili((hours - 0.0001) / shift_hours))
+
+
+## Formatted Spanish workday ETA for [param employee_id] on [param project_id].
+func format_project_eta(employee_id: StringName, project_id: StringName) -> String:
+	var days: int = estimate_project_days(employee_id, project_id)
+	if days < 0:
+		return "ETA sin definir"
+	if days == 1:
+		return "1 día"
+	return "%d días" % days
 
 
 ## Hours a developer who is not assigned yet would need for [param work_units] at
@@ -1181,7 +1230,7 @@ func _resign_employee(employee_id: StringName, reason: StringName) -> void:
 		return
 	_last_resignations[employee_id] = {
 		"id": employee_id,
-		"display_name": employee.display_name,
+		"display_name": get_employee_label(employee_id),
 		"reason": reason,
 		"day": _day,
 	}
@@ -1305,12 +1354,16 @@ func _update_distraction(employee: EmployeeState, interval_start: float) -> void
 
 
 func _can_produce(employee: EmployeeState) -> bool:
+	return _can_produce_project(employee, employee.project_id)
+
+
+func _can_produce_project(employee: EmployeeState, project_id: StringName) -> bool:
 	var station: Dictionary = _stations.get(employee.station_id, {})
 	return (
 		employee.is_development()
 		and not station.is_empty()
 		and _has_paid_tool(employee.station_id)
-		and _contracts.needs_development(employee.project_id)
+		and _contracts.needs_development(project_id)
 	)
 
 
@@ -1497,12 +1550,38 @@ func _unique_employee_name(base_name: String) -> String:
 	var taken: Dictionary = {}
 	for employee: EmployeeState in _employees.values():
 		taken[employee.display_name] = true
+	for label: String in _employee_labels().values():
+		taken[label] = true
 	if not taken.has(base_name):
 		return base_name
 	var suffix: int = 2
-	while taken.has("%s %d" % [base_name, suffix]):
+	while taken.has("%s #%d" % [base_name, suffix]):
 		suffix += 1
-	return "%s %d" % [base_name, suffix]
+	return "%s #%d" % [base_name, suffix]
+
+
+func _employee_labels() -> Dictionary[StringName, String]:
+	var counts: Dictionary[String, int] = {}
+	for id: StringName in _employees:
+		var base: String = _employees[id].display_name
+		counts[base] = counts.get(base, 0) + 1
+	var seen: Dictionary[String, int] = {}
+	var labels: Dictionary[StringName, String] = {}
+	var taken: Dictionary[String, bool] = {}
+	for id: StringName in _employees:
+		var base: String = _employees[id].display_name
+		var label: String = base
+		if counts.get(base, 0) > 1:
+			var ordinal: int = seen.get(base, 0) + 1
+			seen[base] = ordinal
+			label = "%s #%d" % [base, ordinal]
+		while taken.has(label):
+			var next_ordinal: int = seen.get(base, 1) + 1
+			seen[base] = next_ordinal
+			label = "%s #%d" % [base, next_ordinal]
+		taken[label] = true
+		labels[id] = label
+	return labels
 
 
 func _archetype_by_id(archetype_id: StringName) -> EmployeeArchetypeData:
