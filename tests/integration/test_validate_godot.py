@@ -677,6 +677,21 @@ class ValidateGodotRegressionTests(unittest.TestCase):
             found = owners("test", res_path)
             self.assertEqual(len(found), 1, f"{res_path} -> {found}")
 
+    def test_ci_timeout_overrides_name_existing_test_scripts(self) -> None:
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        block = re.search(
+            r"(?m)^\s+timeout_overrides: >-\n((?:\s+--test-timeout-override [^\n]+\n)+)",
+            workflow,
+        )
+        self.assertIsNotNone(block)
+        raw_items = re.findall(r"--test-timeout-override\s+(\S+)", block.group(1))
+        overrides, errors = validate_godot.parse_test_timeout_overrides(raw_items)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(validate_godot.find_unknown_test_timeout_overrides(overrides, ROOT), [])
+        self.assertEqual(len(overrides), 20)
+        self.assertIn("${{ matrix.timeout_overrides || '' }}", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
