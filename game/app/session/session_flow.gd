@@ -533,6 +533,11 @@ func _ready() -> void:
 	_mission_manager.mission_finished.connect(_on_shop_tutorial_mission_finished)
 	_mission_tracker.bind(_mission_manager)
 	_mission_tracker.set_model_library(MISSION_MODEL_PATHS)
+	_preferences.resolve_quality_preset({
+		"type": RenderingServer.get_video_adapter_type(),
+		"name": RenderingServer.get_video_adapter_name(),
+		"vendor": RenderingServer.get_video_adapter_vendor(),
+	})
 	_apply_preferences()
 	# Benchmarks and tools run the game from a script and own the window: do not
 	# undo the mode/VSync they set before mounting the scene.
@@ -1495,11 +1500,13 @@ func _apply_graphics_preferences() -> void:
 		int(_preferences.read(&"msaa")),
 		float(_preferences.read(&"shadow_distance")),
 		int(_preferences.read(&"shadow_quality")),
-		float(_preferences.read(&"render_scale")))
-	# Spot shadows are an extra depth pass, so only the presets with shadow
-	# splits (medium and up) get them on the phone flashlight.
+		float(_preferences.read(&"render_scale")),
+		bool(_preferences.read(&"shadows_enabled")))
+	# The flashlight spot shadow is an extra depth pass; only high shadow quality
+	# may enable it, and the player's global shadow toggle still applies.
 	if is_instance_valid(_viewmodel):
-		_viewmodel.set_flashlight_shadows(int(_preferences.read(&"shadow_quality")) >= 1)
+		_viewmodel.set_flashlight_shadows(
+			int(_preferences.read(&"shadow_quality")) >= 2 and bool(_preferences.read(&"shadows_enabled")))
 	var sky_quality := _sky_quality_for_preset(StringName(_preferences.read(&"quality_preset")))
 	if sky_quality >= 0 and is_instance_valid(_day_night_cycle) \
 			and _day_night_cycle.has_method(&"set_sky_quality"):
