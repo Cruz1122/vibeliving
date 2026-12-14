@@ -26,8 +26,12 @@ const DEFAULT_MAX_PITCH_DEGREES: float = 85.0
 const MIN_PITCH_LIMIT_DEGREES: float = 0.0
 const MAX_PITCH_LIMIT_DEGREES: float = 89.0
 const DEFAULT_INTERACTION_DISTANCE: float = 2.5
-## Seated, the camera sits back in the chair. The table is still in reach.
-const SEATED_INTERACTION_DISTANCE: float = 6.5
+## Extended reach for targets that opt in via [constant INTERACTION_MAX_DISTANCE_META] (e.g. meeting tables).
+const MEETING_INTERACTION_DISTANCE: float = 8.0
+## Optional metadata float on a WorldInteractable that extends ray reach beyond interaction_distance.
+const INTERACTION_MAX_DISTANCE_META: StringName = &"interaction_max_distance"
+## Maximum number of temporary-exception re-casts per focus update.
+const MAX_INTERACTION_RECASTS: int = 3
 const DEFAULT_INPUT_ENABLED: bool = true
 const DEFAULT_FOV: float = 75.0
 const MIN_FOV: float = 1.0
@@ -72,6 +76,8 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 ## PROVISIONAL interaction reach along the camera forward axis (m).
 @export var interaction_distance: float = DEFAULT_INTERACTION_DISTANCE:
 	set(value):
+		if is_equal_approx(interaction_distance, value):
+			return
 		interaction_distance = value
 		if _interaction_ray:
 			_interaction_ray.target_position = FORWARD_RAY_DIRECTION * value
@@ -93,9 +99,9 @@ var _run_fov_active := false
 var _fov_initialized := false
 var _step_supported := false
 var _seated := false
-var _reach_before_sit := DEFAULT_INTERACTION_DISTANCE
 var _seat_swivel: Node3D
 var _seat_furniture: Node3D
+var _ignored_interaction_rids: Dictionary[int, RID] = {}
 var _sleeping := false
 var _seated_eye := 1.15
 var _stand_pose := Transform3D.IDENTITY
@@ -129,10 +135,30 @@ func _ready() -> void:
 func ignore_interaction(body: CollisionObject3D, ignored: bool) -> void:
 	if not is_instance_valid(body) or _interaction_ray == null:
 		return
+	var id := body.get_instance_id()
 	if ignored:
+		_ignored_interaction_rids[id] = body.get_rid()
 		_interaction_ray.add_exception(body)
 	else:
+		_ignored_interaction_rids.erase(id)
 		_interaction_ray.remove_exception(body)
+
+
+func clear_interaction_exceptions() -> void:
+	if _interaction_ray != null:
+		for id: int in _ignored_interaction_rids.keys():
+			var obj := instance_from_id(id)
+			if is_instance_valid(obj) and obj is CollisionObject3D:
+				_interaction_ray.remove_exception(obj as CollisionObject3D)
+			else:
+				var rid: RID = _ignored_interaction_rids[id]
+				if rid.is_valid():
+					_interaction_ray.remove_exception_rid(rid)
+	_ignored_interaction_rids.clear()
+
+
+func get_interaction_exception_count() -> int:
+	return _ignored_interaction_rids.size()
 
 
 func _exit_tree() -> void:
@@ -232,8 +258,6 @@ func sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, f
 		return
 	_stand_pose = global_transform
 	_seated = true
-	_reach_before_sit = interaction_distance
-	interaction_distance = maxf(interaction_distance, SEATED_INTERACTION_DISTANCE)
 	_seat_swivel = swivel
 	_seat_furniture = furniture
 	_seated_eye = clampf(eye_height, 0.8, 1.6)
@@ -253,7 +277,6 @@ func stand_up() -> void:
 	if not _seated:
 		return
 	_seated = false
-	interaction_distance = _reach_before_sit
 	_seat_swivel = null
 	_seat_furniture = null
 	_body_shape.disabled = false
@@ -585,11 +608,7 @@ func _update_focus() -> void:
 		return
 	var target: WorldInteractable = null
 	if input_enabled:
-		_interaction_ray.force_raycast_update()
-		if _interaction_ray.is_colliding():
-			var candidate := WorldInteractable.find_for_collider(_interaction_ray.get_collider())
-			if candidate != null and candidate.can_interact():
-				target = candidate
+		target = _resolve_interaction_target()
 	if _has_focus and is_instance_valid(_focused) and target == _focused:
 		# The target can change its prompt while it stays focused (e.g. a door that was
 		# just bought), so a changed prompt is announced again without a refocus.
@@ -613,6 +632,44 @@ func _focus_prompt(target: WorldInteractable) -> String:
 	if _seated and target.interactable_id == &"sit":
 		return "Levantarse"
 	return target.get_prompt_text()
+
+
+func _resolve_interaction_target() -> WorldInteractable:
+	if _interaction_ray == null:
+		return null
+	var probe_distance := maxf(interaction_distance, MEETING_INTERACTION_DISTANCE)
+	var extended_probe := probe_distance > interaction_distance
+	if extended_probe:
+		_interaction_ray.target_position = FORWARD_RAY_DIRECTION * probe_distance
+	var temp_exceptions: Array[CollisionObject3D] = []
+	var resolved: WorldInteractable = null
+	for attempt in MAX_INTERACTION_RECASTS + 1:
+		_interaction_ray.force_raycast_update()
+		if not _interaction_ray.is_colliding():
+			break
+		var collider := _interaction_ray.get_collider()
+		var candidate := WorldInteractable.find_for_collider(collider)
+		if candidate != null and candidate.can_interact():
+			var hit_distance := _interaction_ray.global_position.distance_to(_interaction_ray.get_collision_point())
+			if hit_distance <= _target_interaction_distance(candidate) + 0.001:
+				resolved = candidate
+				break
+		if attempt == MAX_INTERACTION_RECASTS or not (collider is CollisionObject3D):
+			break
+		var body := collider as CollisionObject3D
+		temp_exceptions.append(body)
+		_interaction_ray.add_exception(body)
+	for body in temp_exceptions:
+		if is_instance_valid(body) and not _ignored_interaction_rids.has(body.get_instance_id()):
+			_interaction_ray.remove_exception(body)
+	if extended_probe:
+		_interaction_ray.target_position = FORWARD_RAY_DIRECTION * interaction_distance
+	return resolved
+
+
+func _target_interaction_distance(target: WorldInteractable) -> float:
+	var override_reach := float(target.get_meta(INTERACTION_MAX_DISTANCE_META, 0.0))
+	return maxf(interaction_distance, override_reach) if override_reach > 0.0 else interaction_distance
 
 
 ## Price of the focused interactable's prompt (0 when none or nothing is focused).
