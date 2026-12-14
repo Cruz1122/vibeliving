@@ -116,6 +116,41 @@ func publish_payroll_warnings(day: int, unpaid: Array[Dictionary]) -> Array[Dict
 	return sent.duplicate(true)
 
 
+## Posts one Crews message when an employee resigns (T-509), naming the employee
+## and the reason (`stress`, `unpaid`, or `discipline`).
+func publish_resignation_notice(info: Dictionary) -> Array[Dictionary]:
+	var emp_id: StringName = info.get("id", &"")
+	if emp_id == &"":
+		return []
+	var day: int = int(info.get("day", 1))
+	var event_id := StringName("employee_resigned_%s_%d" % [emp_id, day])
+	if _events.has(event_id):
+		return []
+	_events.append(event_id)
+	while _events.size() > MAX_EVENTS:
+		var expired_event: StringName = _events.pop_front()
+		_pending = _pending.filter(func(item: Dictionary) -> bool: return item["event_id"] != expired_event)
+	var emp_name: String = str(info.get("display_name", "Equipo"))
+	var reason: StringName = info.get("reason", &"")
+	var reason_text: String = ""
+	match reason:
+		&"stress":
+			reason_text = "por estrés extremo"
+		&"unpaid":
+			reason_text = "por falta de pago en la nómina"
+		&"discipline":
+			reason_text = "por falta de disciplina"
+		_:
+			reason_text = "del equipo"
+	var body: String = "%s renunció %s. Su avance en el proyecto se conserva y su puesto quedó libre." % [emp_name, reason_text]
+	var notice := _message(emp_name, body, event_id)
+	notice["kind"] = &"resignation"
+	_messages.append(notice.duplicate(true))
+	while _messages.size() > MAX_MESSAGES:
+		_messages.pop_front()
+	return [notice.duplicate(true)]
+
+
 func get_messages() -> Array[Dictionary]:
 	return _messages.duplicate(true)
 

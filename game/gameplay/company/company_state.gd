@@ -102,6 +102,20 @@ const DOPAMINE_LOW_THRESHOLD: float = 0.25
 const RESIGN_AFTER_NEGATIVE_DAYS: int = 2
 const PAY_BOX_WARNING_HOUR: int = 9
 const MAX_PAY_BOX_RESIGNATIONS_PER_DAY: int = 1
+## Stress resignation rule at day change (EMP-017, OQ-39): >= 85 gives a 50 %
+## chance of resignation; 100 guarantees it. Checked before overnight recovery.
+const STRESS_RESIGN_THRESHOLD: float = 85.0
+const STRESS_RESIGN_CERTAIN_THRESHOLD: float = 100.0
+const STRESS_RESIGN_CHANCE: float = 0.5
+const RESIGN_REASON_UNPAID: StringName = &"unpaid"
+const RESIGN_REASON_STRESS: StringName = &"stress"
+const RESIGN_REASON_DISCIPLINE: StringName = &"discipline"
+## Run-seed constants shared with deterministic day-change rolls (T-509, #385).
+const NO_RUN_SEED: int = -1
+const LEGACY_RUN_SEED: int = 1
+const STRESS_RESIGN_SEED_STRIDE: int = 1000003
+const STRESS_RESIGN_DAY_STRIDE: int = 1009
+const STRESS_RESIGN_ID_SALT: int = 7919
 
 const STATUS_WORKING: StringName = &"working"
 const STATUS_DISTRACTED: StringName = &"distracted"
@@ -136,6 +150,8 @@ var _billing: Object = null
 var _vitals_config: EmployeeVitalsConfig = null
 ## `func(chance: float) -> bool`. Tests inject it; the game rolls `_rng`.
 var _distraction_roll: Callable = Callable()
+## `func() -> float` in `[0, 1)` for stress resignations (EMP-017, OQ-39).
+var _stress_resignation_roll: Callable = Callable()
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 ## Last day settled. A new game starts on day 1, which has nothing to settle.
@@ -168,6 +184,11 @@ var _next_employee: int = 1
 ## Tool changes bought so far. Gives each purchase its own economy id.
 var _tool_purchases: int = 0
 var _negative_days: int = 0
+## Seed of this run for deterministic rolls across save/load (T-509).
+var _run_seed: int = NO_RUN_SEED
+## Last resignation metadata per employee_id (`{id, display_name, reason, day}`)
+## so listeners of `employee_resigned(id)` can report name and reason in Crews.
+var _last_resignations: Dictionary[StringName, Dictionary] = {}
 
 
 func _init(
@@ -181,11 +202,9 @@ func _init(
 	_progression = progression
 	_contracts = contracts
 	_vitals_config = DEFAULT_VITALS_CONFIG if vitals_config == null else vitals_config
-	if distraction_roll.is_valid():
-		_distraction_roll = distraction_roll
-	else:
-		_rng.randomize()
-		_distraction_roll = _roll
+	_rng.randomize()
+	_distraction_roll = distraction_roll if distraction_roll.is_valid() else _roll
+	_stress_resignation_roll = Callable()
 
 
 # --- Stations and tools (#118) ---
@@ -545,8 +564,7 @@ func _settle_pay_boxes() -> void:
 	var resignations: int = mini(overdue.size(), MAX_PAY_BOX_RESIGNATIONS_PER_DAY)
 	for _i in resignations:
 		var newest: StringName = overdue.pop_back()
-		fire(newest)
-		employee_resigned.emit(newest)
+		_resign_employee(newest, RESIGN_REASON_UNPAID)
 
 
 # --- Staff (#119, #166) ---
@@ -831,6 +849,28 @@ func set_distraction_roll(roll: Callable) -> void:
 	_distraction_roll = roll if roll.is_valid() else _roll
 
 
+## Replaces the stress-resignation roll callback (`func() -> float` in [0, 1)).
+## Passing an invalid callable restores the run-seed deterministic roll.
+func set_stress_resignation_roll(roll: Callable) -> void:
+	_stress_resignation_roll = roll if roll.is_valid() else Callable()
+
+
+## Sets the run seed used for deterministic day-change rolls (T-509, #385).
+func set_run_seed(run_seed: int) -> void:
+	_run_seed = run_seed if run_seed >= 0 else NO_RUN_SEED
+
+
+## Current run seed, or NO_RUN_SEED (-1) when unset.
+func get_run_seed() -> int:
+	return _run_seed
+
+
+## Metadata of the most recent resignation for [param employee_id]:
+## `{id, display_name, reason, day}`, or `{}` if unknown.
+func get_last_resignation(employee_id: StringName) -> Dictionary:
+	return _last_resignations.get(employee_id, {}).duplicate()
+
+
 # --- Time ---
 
 
@@ -889,6 +929,7 @@ func advance_day(day: int) -> void:
 		_renew_tools()
 	if not _physical_offices:
 		_resolve_resignation()
+	_resolve_stress_resignations()
 	for employee in _employees.values():
 		employee.adjust_bar_value(&"stress", _vitals_config.night_stress)
 		employee.set_bar_value(&"sleep", 0.0)
@@ -915,6 +956,7 @@ func to_save() -> Dictionary:
 		"negative_days": _negative_days,
 		"pay_boxes": _pay_boxes.duplicate(true),
 		"deposit_serial": _deposit_serial,
+		"run_seed": _run_seed,
 	}
 
 
@@ -925,11 +967,15 @@ func from_save(data: Dictionary) -> bool:
 	var boxes: Variant = data.get("pay_boxes", {})
 	var serial: Variant = data.get("deposit_serial", 0)
 	var station_computers_raw: Variant = data.get("station_computers", {})
+	var run_seed_raw: Variant = data.get("run_seed", NO_RUN_SEED)
 	data.erase("pay_boxes")
 	data.erase("deposit_serial")
 	data.erase("station_computers")
+	data.erase("run_seed")
 	if not _has_fields(data, SAVE_FIELDS):
 		return _warn("save rejected, wrong fields")
+	if typeof(run_seed_raw) != TYPE_INT or int(run_seed_raw) < NO_RUN_SEED:
+		return _warn("save rejected, invalid run seed")
 	if data["day"] < FIRST_DAY or data["next_employee"] < 1 or data["tool_purchases"] < 0 or data["negative_days"] < 0:
 		return _warn("save rejected, counters out of range")
 	var stations: Dictionary[StringName, Dictionary] = {}
@@ -988,6 +1034,8 @@ func from_save(data: Dictionary) -> bool:
 			"acknowledged": acknowledged and box.missed != 0}
 	_pay_boxes = checked_boxes
 	_deposit_serial = serial
+	_run_seed = int(run_seed_raw)
+	_last_resignations.clear()
 	_day = data["day"]
 	_stations = stations
 	_station_computers = station_computers
@@ -1063,8 +1111,63 @@ func _resolve_resignation() -> void:
 	if _negative_days < RESIGN_AFTER_NEGATIVE_DAYS or _employees.is_empty():
 		return
 	var employee_id: StringName = _employees.keys().back()
-	_employees.erase(employee_id)
+	_resign_employee(employee_id, RESIGN_REASON_UNPAID)
+
+
+## Extreme-stress resignations at day change, before overnight recovery
+## (EMP-017, EMP-020, OQ-39): stress == 100 always resigns; 85..99 resigns with
+## a 50 % chance derived deterministically from `(run_seed, day, employee_id)`
+## (or from the injected test roll). Independent of the 1/day pay-box cap.
+func _resolve_stress_resignations() -> void:
+	for id: StringName in _employees.keys():
+		var employee: EmployeeState = _employees.get(id)
+		if employee == null:
+			continue
+		var stress: float = employee.get_stress_points()
+		if stress < STRESS_RESIGN_THRESHOLD and not is_equal_approx(stress, STRESS_RESIGN_THRESHOLD):
+			continue
+		var resigns: bool = (
+			stress >= STRESS_RESIGN_CERTAIN_THRESHOLD
+			or is_equal_approx(stress, STRESS_RESIGN_CERTAIN_THRESHOLD)
+			or _roll_stress_resignation(id) < STRESS_RESIGN_CHANCE
+		)
+		if resigns:
+			_resign_employee(id, RESIGN_REASON_STRESS)
+
+
+func _resign_employee(employee_id: StringName, reason: StringName) -> void:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null:
+		return
+	_last_resignations[employee_id] = {
+		"id": employee_id,
+		"display_name": employee.display_name,
+		"reason": reason,
+		"day": _day,
+	}
+	fire(employee_id)
 	employee_resigned.emit(employee_id)
+
+
+func _roll_stress_resignation(employee_id: StringName) -> float:
+	if _stress_resignation_roll.is_valid():
+		return float(_stress_resignation_roll.call())
+	var local_rng := RandomNumberGenerator.new()
+	var base_seed: int = _run_seed if _run_seed != NO_RUN_SEED else LEGACY_RUN_SEED
+	local_rng.seed = (
+		base_seed * STRESS_RESIGN_SEED_STRIDE
+		+ _day * STRESS_RESIGN_DAY_STRIDE
+		+ _stable_id_hash(employee_id)
+		+ STRESS_RESIGN_ID_SALT
+	)
+	return local_rng.randf()
+
+
+static func _stable_id_hash(id: StringName) -> int:
+	var h: int = 2166136261
+	for b: int in String(id).to_utf8_buffer():
+		h = ((h ^ b) * 16777619) & 0x7FFFFFFF
+	return h
 
 
 ## One quality step per employee at the day close (OQ-38): -2 after a mostly

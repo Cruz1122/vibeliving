@@ -381,7 +381,9 @@ func _ready() -> void:
 
 	events = UnexpectedEvents.new(EVENTS_CONFIG, session.clock, progression, company, contracts, RandomNumberGenerator.new())
 	# A load replaces this with the saved seed; a new game keeps the random one.
-	events.set_run_seed(randi() & 0x7FFFFFFF)
+	var run_seed: int = randi() & 0x7FFFFFFF
+	events.set_run_seed(run_seed)
+	company.set_run_seed(run_seed)
 	_event_effects = EventEffects.new(events, company, contracts)
 	events.event_started.connect(_on_event_started)
 	events.event_ended.connect(_on_event_ended)
@@ -3912,6 +3914,7 @@ func _mount_physical_offices() -> void:
 	add_child(_office_video)
 	company.staff_project_finished.connect(_on_staff_project_finished)
 	company.employee_startled.connect(_on_employee_startled)
+	company.employee_resigned.connect(_on_employee_resigned)
 	_phone.team_app = &"crews"
 	_phone.chat_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
@@ -4575,6 +4578,13 @@ func _sync_deadline_hours(hour: int) -> void:
 		if contracts.get_status(id) not in [ContractsState.STATUS_ACTIVE, ContractsState.STATUS_READY]:
 			continue
 		_phone.set_contract_hours_left(id, float(contracts.get_hours_until_deadline(id, day, hour)))
+
+
+func _on_employee_resigned(employee_id: StringName) -> void:
+	var info: Dictionary = company.get_last_resignation(employee_id)
+	if info.is_empty():
+		return
+	_show_staff_messages(_office_crews.publish_resignation_notice(info))
 
 
 func _on_staff_project_finished(project: StringName, employee: StringName) -> void:
