@@ -229,7 +229,22 @@ func _collect_and_write() -> Error:
 	if encoded.status == Status.CORRUPT or var_to_bytes(encoded.sections) != var_to_bytes(sections):
 		_warn("save refused: the encoded state does not read back equal.")
 		return ERR_INVALID_DATA
-	return _replace_file(text)
+	var result: Error = _replace_file(text)
+	if result == OK and finished:
+		_close_backup(text)
+	return result
+
+
+## A finished run is irreversible (OQ-35): the backup must not keep the
+## pre-ending checkpoint, or a damaged primary would let `_read()` reopen it.
+## Writing the backup in place is safe because the primary is already the
+## finished save; a torn backup reads as CORRUPT and never overrides it.
+func _close_backup(text: String) -> void:
+	var file: FileAccess = FileAccess.open(save_path + BACKUP_SUFFIX, FileAccess.WRITE)
+	if file == null or not file.store_string(text):
+		_warn("could not close the backup after the ending (error %d)." % FileAccess.get_open_error())
+	if file != null:
+		file.close()
 
 
 ## Leaves a complete save in `save_path` or in its backup at every instant:
