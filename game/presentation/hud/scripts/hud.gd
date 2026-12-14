@@ -43,6 +43,8 @@ const EmployeePanel = preload("res://game/presentation/hud/scripts/hud_employee_
 ## Unexpected events of the GDD (CON-026, OQ-13). Other ids are shown with a generic title.
 const EVENT_IDS: Array[StringName] = [&"ai_outage", &"employee_absence", &"requirements_change", &"connectivity"]
 const LAST_HOUR: int = 23
+## Hard ceiling of the full-screen edge pulse, whatever the style says (A12-012).
+const MAX_EDGE_PULSE_HZ: float = 2.0
 ## Kind of the event notice that announces the day-end cue (an unknown kind draws "!").
 const DAY_END_CUE_KIND: StringName = &"day_end_near"
 const LAST_MINUTE: int = 59
@@ -52,6 +54,8 @@ const NO_SLOT: StringName = &""
 const RUMINATION_FULL: float = 1.0
 ## Dopamine "full" for its one-shot flash (#179), like the rumination threshold.
 const DOPAMINE_FULL: float = 1.0
+## Shortest time between two dopamine flashes (T-324: at most two per second).
+const DOPAMINE_FLASH_MIN_INTERVAL: float = 0.5
 ## Distance of the notice to the top edge, and to whatever it has to dodge, at scale 1.
 const NOTICE_TOP: float = 24.0
 const NOTICE_GAP: float = 16.0
@@ -105,9 +109,11 @@ var _sleep_strength: float = 0.0
 var _blink_phase: float = 0.0
 var _stress_edge: float = 0.0
 var _stress_phase: float = 0.0
+var _stress_pulse_hz: float = 0.0
 var _sleep_extreme: float = 0.0
 var _dopamine_armed: bool = true
 var _dopamine_flash_left: float = 0.0
+var _dopamine_cooldown_left: float = 0.0
 var _dopamine_flash: float = 0.0
 var _dopamine_flashes: int = 0
 var _reticle: Control = null
@@ -273,6 +279,12 @@ func is_stress_tint_active() -> bool:
 ## stress from style.stress_edge_start and is 1 at the full tint.
 func get_stress_edge_strength() -> float:
 	return _stress_edge
+
+
+## Beats per second of the full-screen red edge pulse right now; 0 at rest or with
+## reduce_motion. Never above 2 (A12-012).
+func get_stress_edge_pulse_hz() -> float:
+	return _stress_pulse_hz
 
 
 ## Current strength (0-1) of the dark blue sleep effect.
@@ -895,15 +907,18 @@ func _refresh_level(bar_id: StringName) -> void:
 
 
 ## One brief flash each time dopamine reaches 100 %; it re-arms only after the value
-## drops below 100 %, like the rumination sparkles.
+## drops below 100 %, like the rumination sparkles. A reach within
+## DOPAMINE_FLASH_MIN_INTERVAL of the last flash (or while it still plays) is ignored, so
+## a value hovering at 99-100 % never flashes the screen more than twice a second (T-324).
 func _refresh_dopamine_full(value: float) -> void:
 	if value < DOPAMINE_FULL:
 		_dopamine_armed = true
 		return
-	if not _dopamine_armed:
+	if not _dopamine_armed or _dopamine_cooldown_left > 0.0:
 		return
 	_dopamine_armed = false
 	_dopamine_flashes += 1
+	_dopamine_cooldown_left = maxf(style.dopamine_full_flash_seconds, DOPAMINE_FLASH_MIN_INTERVAL)
 	if not style.reduce_motion:
 		_dopamine_flash_left = maxf(style.dopamine_full_flash_seconds, 0.01)
 
@@ -980,9 +995,12 @@ func _process_stress(delta: float) -> void:
 	_stress_edge = move_toward(_stress_edge, target, delta * style.stress_edge_fade_speed)
 	var pulse: float = 0.0
 	if not style.reduce_motion and _stress_edge > 0.0:
-		var hz: float = lerpf(style.stress_pulse_min_hz, style.stress_pulse_max_hz, _stress_edge)
-		_stress_phase = fmod(_stress_phase + delta * hz, 1.0)
+		# The whole screen flashes with this: capped, unlike the bar's own beat.
+		_stress_pulse_hz = minf(lerpf(style.stress_pulse_min_hz, style.stress_pulse_max_hz, _stress_edge), minf(style.stress_edge_pulse_max_hz, MAX_EDGE_PULSE_HZ))
+		_stress_phase = fmod(_stress_phase + delta * _stress_pulse_hz, 1.0)
 		pulse = pow(0.5 + 0.5 * sin(_stress_phase * TAU), 2.0)
+	else:
+		_stress_pulse_hz = 0.0
 	var material := _stress_tint.material as ShaderMaterial
 	material.set_shader_parameter(&"edge_strength", _stress_edge)
 	material.set_shader_parameter(&"pulse", pulse)
@@ -1046,6 +1064,7 @@ func _process_dopamine(delta: float) -> void:
 	if style.reduce_motion:
 		_dopamine_flash_left = 0.0
 	_dopamine_flash_left = maxf(_dopamine_flash_left - delta, 0.0)
+	_dopamine_cooldown_left = maxf(_dopamine_cooldown_left - delta, 0.0)
 	var flash_t: float = 1.0 - _dopamine_flash_left / maxf(style.dopamine_full_flash_seconds, 0.01)
 	_dopamine_flash = sin(PI * flash_t) if _dopamine_flash_left > 0.0 else 0.0
 	_dopamine_aura.visible = _dopamine_strength > 0.001
