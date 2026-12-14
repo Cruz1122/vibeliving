@@ -626,7 +626,7 @@ func _on_computer_cue(cue: StringName) -> void:
 	play_cue(cue)
 
 
-func _on_attempt(_indicator_position: float) -> void:
+func _on_attempt(_indicator_position: float, _crossing_index: int = 0) -> void:
 	play_cue(&"button_press")
 
 

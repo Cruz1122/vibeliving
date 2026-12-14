@@ -56,7 +56,7 @@ func _run() -> void:
 	var computer: Control = ui.get_node("ComputerScreen")
 	_check(computer.visible and computer.is_session_running(), "the laptop opens the timing screen")
 	for hit: int in range(20):
-		computer.attempt_requested.emit(_zone_middle(computer))
+		computer.attempt_requested.emit(_zone_middle(computer), VibecodingSession.NO_CROSSING)
 	_check(is_equal_approx(computer.get_progress(), 1.0), "twenty hits finish the intro project")
 	_check(not computer.is_session_running(), "the final hit stops the session")
 	computer.computer_close_requested.emit()

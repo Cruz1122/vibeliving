@@ -484,7 +484,7 @@ func _ready() -> void:
 	_audio.bind_phone(_phone)
 	_audio.stopify_state_changed.connect(_phone.set_stopify_state)
 	_computer = _mount(COMPUTER)
-	_computer.attempt_requested.connect(_vibecoding.attempt)
+	_computer.attempt_requested.connect(_on_attempt_requested)
 	_computer.computer_close_requested.connect(_close_computer)
 	_audio.bind_computer(_computer)
 	_shop = _mount(SHOP)
@@ -4837,6 +4837,13 @@ func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:
 	_refresh_contract(id, contracts.get_status(id))
 	if _view == View.COMPUTER and _watching_employee and _current_project == id:
 		_refresh_computer()
+
+
+## A press the session ignores (a repeat in a buffed crossing) gets no result, so the
+## screen drops its pending mark instead of waiting for one.
+func _on_attempt_requested(indicator_position: float, crossing_index: int) -> void:
+	if not _vibecoding.attempt(indicator_position, crossing_index) and _vibecoding.is_active():
+		_computer.discard_pending_attempt()
 
 
 func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
