@@ -110,6 +110,7 @@ Signals: `offers_rolled(day, offers)` and `client_of_day_changed(client)`.
 |---|---|---|
 | `slots_to_publish(contracts, board, day, stage, tutorial_cap_active = false) -> int` | offers to publish now | Day 1 returns 0. Freelancer before `m06` (`tutorial_cap_active = true`) caps at `tutorial_open_limit` (1) excluding `late`; after `m06` caps at `freelancer_open_limit` (3) including `late`. Startup/Enterprise top up to `board.get_offers_per_day(stage)` minus waiting `offer` contracts even while negotiations are pending. |
 | `publish(contracts, board, day, stage, tutorial_cap_active = false, seed = 0) -> Array` | published offers | Rolls and registers offers via `contracts.add_offer`, called at day start and after a Freelancer delivery. |
+| `publish(...)` price | catalog price | A published offer keeps the catalog price of its contract. Past deliveries add no factor (BAL-D4). |
 | `count_open_freelancer(contracts, tutorial_cap_active = false) -> int` | open contract count | Excludes `late` while `tutorial_cap_active` is true; includes `late` afterwards. |
 
 ## Scope changes (#163)
