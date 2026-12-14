@@ -106,6 +106,7 @@ var _save_status: StringName = &""  # &"" = R1 has not passed one
 
 @onready var _start_button: Button = %StartButton
 @onready var _room: Node3D = %TitleRoom
+@onready var _room_viewport: SubViewport = $Scene3D/Viewport
 @onready var _scene3d: Control = $Scene3D
 @onready var _vignette: Control = $Vignette
 @onready var _logo: Control = %Logo
@@ -155,6 +156,11 @@ func _ready() -> void:
 	_apply_save_status()
 	if not reduce_motion:
 		_play_intro()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and is_node_ready():
+		_sync_room_activity()
 
 
 func _process(delta: float) -> void:
@@ -432,9 +438,21 @@ func _play_exit() -> void:
 func _apply_background_mode() -> void:
 	var builtin: bool = background_mode == "builtin_room"
 	_scene3d.visible = builtin
-	_room.process_mode = Node.PROCESS_MODE_INHERIT if builtin else Node.PROCESS_MODE_DISABLED
+	_sync_room_activity()
 	# Over the live game the vignette is lighter so the real place reads through.
 	(_vignette.material as ShaderMaterial).set_shader_parameter(&"strength", 0.75 if builtin else 0.55)
+
+
+## The 3D room renders and the title animates only while the title can be seen over
+## its own room. The game hides the title for the whole session (and the live game
+## background has no room), so a running room would repaint a 960x540 target and run
+## its camera, lights and dust for nothing (A14-001).
+func _sync_room_activity() -> void:
+	var on_screen: bool = is_visible_in_tree()
+	var room_active: bool = on_screen and background_mode == "builtin_room"
+	_room_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if room_active else SubViewport.UPDATE_DISABLED
+	_room.process_mode = Node.PROCESS_MODE_INHERIT if room_active else Node.PROCESS_MODE_DISABLED
+	set_process(on_screen)
 
 
 func _apply_reduce_motion() -> void:

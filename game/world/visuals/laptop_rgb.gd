@@ -138,4 +138,21 @@ static func attach_driver(holder: Node3D, materials: Array[Material], offset := 
 		return
 	var driver := DriverScript.new() as Node3D
 	holder.add_child(driver)
-	driver.call(&"setup", materials, offset)
+	driver.call(&"setup", materials, offset, _seen_box(holder))
+
+
+## The laptop's box in [param holder] space, with a margin, for the on-screen test.
+static func _seen_box(holder: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	if holder.is_inside_tree():
+		var inverse := holder.global_transform.affine_inverse()
+		for mesh: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+			if mesh.mesh == null:
+				continue
+			var piece := inverse * mesh.global_transform * mesh.get_aabb()
+			box = piece if first else box.merge(piece)
+			first = false
+	if first:
+		return AABB(Vector3(-0.4, -0.1, -0.4), Vector3(0.8, 0.7, 0.8))
+	return box.grow(0.05)

@@ -6,6 +6,12 @@ nada muestra el final.
 
 **Eslogan:** «Estudiaste cinco años para terminar escribiendo prompts»
 
+## Página de itch.io
+
+El borrador de la descripción, el texto promocional y la advertencia de contenido está en
+[`itch_page.md`](itch_page.md). Reglas (#202): no revela el final (no menciona Admiria,
+los 14 días ni D2) y `tools/validate_structure.py` lo verifica.
+
 ## Imágenes
 
 | Archivo | Qué es |
