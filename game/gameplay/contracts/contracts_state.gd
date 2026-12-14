@@ -265,12 +265,18 @@ func apply_negotiated_change(contract_id: StringName, condition: StringName, del
 		&"work_units":
 			var minimum: float = maxf(float(record["work_done"]), WORK_REQUIRED_MIN)
 			var required: float = maxf(float(record["work_required"]) + delta, minimum)
+			if is_equal_approx(required, float(record["work_done"])):
+				required = float(record["work_done"])   # no float residue can strand a ready contract
 			if is_equal_approx(required, float(record["work_required"])):
 				return true
 			record["work_required"] = required
 			conditions_changed.emit(contract_id)
-			if StringName(record["status"]) == STATUS_ACTIVE and is_equal_approx(float(record["work_done"]), required):
+			var status: StringName = record["status"]
+			if status == STATUS_ACTIVE and float(record["work_done"]) >= required:
 				_set_status(contract_id, record, STATUS_READY)
+			elif status == STATUS_READY and get_remaining_work(contract_id) > 0.0:
+				# Added scope must be workable: a ready contract only takes delivery.
+				_set_status(contract_id, record, STATUS_ACTIVE)
 			return true
 		&"quality":
 			var quality: float = clampf(float(record["quality"]) + delta, QUALITY_MIN, QUALITY_MAX)
@@ -281,7 +287,8 @@ func apply_negotiated_change(contract_id: StringName, condition: StringName, del
 	return false
 
 
-## Pays a ready or late contract through [param economy] and marks it delivered.
+## Pays a deliverable contract (see [method can_deliver]) through
+## [param economy] and marks it delivered. A late contract pays the late ratio.
 ##
 ## The movement id is derived from the contract id, so even a replay that reached
 ## the money module cannot credit the price twice. Returns false, without changing
@@ -290,9 +297,9 @@ func deliver(contract_id: StringName, economy: Object) -> bool:
 	var record: Dictionary = _record(contract_id)
 	if record.is_empty():
 		return false
-	var status: StringName = record["status"]
-	if status != STATUS_READY and status != STATUS_LATE:
+	if not can_deliver(contract_id):
 		return false
+	var status: StringName = record["status"]
 	if economy == null or not economy.has_method(ECONOMY_CREDIT_METHOD):
 		push_warning("%s: delivery needs an economy collaborator" % WARNING_PREFIX)
 		return false
@@ -328,13 +335,14 @@ func advance_day(current_day: int) -> int:
 	return flipped
 
 
-## Cancels an offer, an active contract or a ready one.
+## Cancels an offer or an active, ready or late contract, with the cancellation
+## esteem penalty.
 func cancel(contract_id: StringName) -> bool:
 	var record: Dictionary = _record(contract_id)
 	if record.is_empty():
 		return false
 	var status: StringName = record["status"]
-	if status != STATUS_OFFER and status != STATUS_ACTIVE and status != STATUS_READY:
+	if status not in [STATUS_OFFER, STATUS_ACTIVE, STATUS_READY, STATUS_LATE]:
 		return false
 	_set_status(contract_id, record, STATUS_CANCELLED)
 	var client_id: StringName = StringName(record["client_id"])
@@ -380,6 +388,11 @@ func get_work_done(contract_id: StringName) -> float:
 
 func get_remaining_work(contract_id: StringName) -> float:
 	return maxf(get_work_required(contract_id) - get_work_done(contract_id), 0.0)
+
+
+## True when the contract is ready or late and has no work left.
+func can_deliver(contract_id: StringName) -> bool:
+	return get_status(contract_id) in [STATUS_READY, STATUS_LATE] and get_remaining_work(contract_id) <= 0.0
 
 
 func needs_development(contract_id: StringName) -> bool:
@@ -474,7 +487,11 @@ func from_save(data: Dictionary) -> bool:
 		var problem: String = _saved_record_problem(contract_id, saved[contract_id])
 		if not problem.is_empty():
 			return _reject_save("contract '%s': %s" % [contract_id, problem])
-		contracts[contract_id] = saved[contract_id].duplicate(true)
+		var record: Dictionary = saved[contract_id].duplicate(true)
+		# Saves from before the reopen rule can hold a ready record with work left.
+		if record["status"] == STATUS_READY and record["work_done"] < record["work_required"]:
+			record["status"] = STATUS_ACTIVE
+		contracts[contract_id] = record
 	_contracts = contracts
 	return true
 
@@ -672,5 +689,6 @@ class ContractView extends RefCounted:
 	func get_quality() -> float:
 		return _state.get_quality(_contract_id)
 
+	## True once the contract has nothing left to build: ready, or late and complete.
 	func is_ready() -> bool:
-		return _state.is_ready(_contract_id)
+		return _state.can_deliver(_contract_id)
