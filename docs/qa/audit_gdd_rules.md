@@ -25,7 +25,7 @@ three cards, with a result and the evidence that supports it.
 
 | Requirement | Result | Evidence |
 |---|---|---|
-| **PRG-007** One difficulty and recoverable errors | Pasa | The options hub has no difficulty submenu (`game/presentation/menus/README.md:9` "Sin modos de dificultad"); no Game Over string or death state exists in `game/`. `test_boundary_rules.gd` proves a negative balance recovers by hand with no bankruptcy. |
+| **PRG-007** One difficulty and recoverable errors | Pasa | The options hub has no difficulty submenu (`game/presentation/menus/README.md:9` "Sin modos de dificultad"); no Game Over string or death state exists in `game/`. `test_boundary_rules.gd` proves a negative balance recovers by hand; `test_balance_abuses.gd` (`_test_debt`) proves debt never becomes bankruptcy or purchasing power. |
 | **PRG-009** Primary objective of each stage | No probado: requiere export | Completing each stage by only its primary objective needs a playthrough on the exported build (T-606). |
 | **PRG-010** Secondary objectives are optional | No probado: requiere export | A playthrough that buys no recreational item and reaches the credits needs the exported build (T-606). |
 | **PRG-013** No health attribute and no death | No probado: requiere export | Static: there is no health bar — `game/gameplay/vitals/vitals_state.gd:25` `BAR_IDS = [dopamine, sleep, stress, rumination]`. The "worst bars, no food, no death" day needs the export. |
