@@ -47,6 +47,7 @@ const StreetLampBank := preload("res://game/world/visuals/street_lamp_bank.gd")
 const BuildingRoomScript := preload("res://game/world/buildings/building_room.gd")
 const SUN_OCCLUDER_LAYER := 1 << 1
 const BATCH_CELL_SIZE := 48.0
+const FURNITURE_BATCH_CELL_SIZE := 16.0
 ## Distance in metres from a building's entrance door within which its interior
 ## props stay visible while the player is outside (PERF-D5). Wide enough that
 ## storefronts across the street (e.g. D2 at ~24 m) are already visible before
@@ -203,6 +204,7 @@ var _d2_stock: Array[WorldInteractable] = []
 var _next_d2_restock := 0
 var _furnished_items: Node3D
 var _furnished_by_building: Dictionary[StringName, Node3D] = {}
+var _materialize_materials: Dictionary[Color, StandardMaterial3D] = {}
 var _shop_audio_bounds: Dictionary[Node3D, AABB] = {}
 var _interiors: Dictionary[StringName, InteriorEntry] = {}
 var _interior_rooms: Array[Area3D] = []
@@ -2569,7 +2571,18 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 			wardrobe.set_meta(&"wardrobe_model", model)
 		elif product in [&"computer_basic_laptop", &"computer_desktop", &"computer_workstation", &"computer_high_end_tower"]:
 			_target(model, _bounds(model), &"computer", "Usar computador", Vector3(0.22, 0.20, 0.22))
+	_batch_placed_furniture.call_deferred(model)
 	return model
+
+
+func _batch_placed_furniture(model: Node3D) -> void:
+	if not is_instance_valid(model) or not model.is_inside_tree() or model.is_queued_for_deletion():
+		return
+	StaticMeshBatcher.batch(model, {
+		"cell_size": FURNITURE_BATCH_CELL_SIZE,
+		"shadow_cell_size": StaticMeshBatcher.DEFAULT_SHADOW_CELL_SIZE,
+		"excluded_names": [&"LeftHinge", &"RightHinge"],
+	})
 
 
 func _add_seats(model: Node3D, product: StringName, showroom := false) -> void:
@@ -2839,9 +2852,12 @@ func _sample_box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> Me
 
 func _materialize(mesh: MeshInstance3D, geometry: Mesh, color: Color) -> void:
 	mesh.mesh = geometry
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.71
+	var material: StandardMaterial3D = _materialize_materials.get(color)
+	if material == null:
+		material = StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = 0.71
+		_materialize_materials[color] = material
 	mesh.material_override = material
 
 

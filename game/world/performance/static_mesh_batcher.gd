@@ -30,6 +30,7 @@ extends RefCounted
 
 ## Side of the square culling cell, in metres. 0 merges the whole scene.
 const DEFAULT_CELL_SIZE: float = 32.0
+const DEFAULT_SHADOW_CELL_SIZE: float = 16.0
 
 const STAT_MERGED_MESHES: StringName = &"merged_meshes"
 const STAT_SKIPPED_MESHES: StringName = &"skipped_meshes"
@@ -56,6 +57,7 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 		return stats
 
 	var cell_size := float(options.get("cell_size", DEFAULT_CELL_SIZE))
+	var shadow_cell_size := float(options.get("shadow_cell_size", DEFAULT_SHADOW_CELL_SIZE))
 	var excluded: Array = options.get("excluded_names", [])
 	var candidates: Array[Dictionary] = []
 	_collect(root, root, excluded, candidates, 0, false)
@@ -72,20 +74,21 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 			continue
 		eligible[mesh.get_instance_id()] = true
 		var world_box := mesh.global_transform * mesh.get_aabb()
-		var cell := _cell_key(world_box.get_center(), cell_size)
+		var color_cell := _cell_key(world_box.get_center(), cell_size)
+		var shadow_cell := _cell_key(world_box.get_center(), shadow_cell_size)
 		var layers := mesh.layers
 		var xform := inverse * mesh.global_transform
 
 		if mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 			for surface in mesh.mesh.get_surface_count():
 				var material := mesh.get_active_material(surface)
-				var color_key := "%d|%d|%s" % [material.get_instance_id() if material != null else 0, layers, cell]
+				var color_key := "%s|%d|%s" % [_material_key(material), layers, color_cell]
 				if not color_batches.has(color_key):
 					color_batches[color_key] = {
 						"surface": _new_surface(),
 						"material": material,
 						"layers": layers,
-						"cell": cell,
+						"cell": color_cell,
 					}
 				var color_batch: Dictionary = color_batches[color_key]
 				(color_batch["surface"] as SurfaceTool).append_from(mesh.mesh, surface, xform)
@@ -95,16 +98,16 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 				var material := mesh.get_active_material(surface)
 				var alpha := _is_alpha_tested(material)
 				var shadow_key := "%s|%d|%s" % [
-					cell,
+					shadow_cell,
 					layers,
-					(material.get_instance_id() if alpha else 0),
+					(_material_key(material) if alpha else "opaque"),
 				]
 				if not shadow_batches.has(shadow_key):
 					shadow_batches[shadow_key] = {
 						"surface": _new_surface(),
 						"material": material if alpha else null,
 						"layers": layers,
-						"cell": cell,
+						"cell": shadow_cell,
 					}
 				var shadow_batch: Dictionary = shadow_batches[shadow_key]
 				(shadow_batch["surface"] as SurfaceTool).append_from(mesh.mesh, surface, xform)
@@ -213,6 +216,24 @@ static func _is_alpha_tested(material: Material) -> bool:
 	if material is BaseMaterial3D:
 		return (material as BaseMaterial3D).transparency in _ALPHA_MODES
 	return false
+
+
+static func _material_key(material: Material) -> String:
+	if material == null:
+		return "null"
+	if not material is BaseMaterial3D:
+		return str(material.get_instance_id())
+	var base := material as BaseMaterial3D
+	var texture_id := base.albedo_texture.get_instance_id() if base.albedo_texture != null else 0
+	return str([
+		base.albedo_color,
+		texture_id,
+		base.roughness,
+		base.metallic,
+		base.transparency,
+		base.cull_mode,
+		base.shading_mode,
+	])
 
 
 static func _is_eligible(mesh: MeshInstance3D) -> bool:
