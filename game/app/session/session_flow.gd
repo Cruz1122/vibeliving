@@ -73,6 +73,7 @@ const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
 const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
+const ContractMessages := preload("res://game/app/session/contract_messages.gd")
 const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/sell_panel.tscn")
@@ -239,6 +240,7 @@ var _daily_staff: Dictionary[StringName, OfficeWorker] = {}
 var _daily_seats: Array[Node3D] = []
 var _daily_wait := 0.0
 var _office_ready: Dictionary = {}
+var _office_station_computers: Dictionary = {}
 var _office_markers: Dictionary = {}
 var _office_video: OfficeScrolltok
 var _active_computer_station: StringName = &"computer"
@@ -3912,11 +3914,14 @@ func _refresh_office_layout() -> void:
 		if is_instance_valid(computer) and is_instance_valid(chair):
 			OfficeLayout.face_chair(computer, chair)
 	_office_ready = {}
+	_office_station_computers = {}
 	for unit: int in _office_layout.desks:
 		var desk: Dictionary = _office_layout.desks[unit]
 		var stage := StringName(String(desk.room).get_slice("_", 0))
 		if desk.missing.is_empty() and progression.has_reached(stage):
-			_office_ready[_office_station_id(unit)] = desk.room
+			var station_id := _office_station_id(unit)
+			_office_ready[station_id] = desk.room
+			_office_station_computers[station_id] = _inventory.item_product(int(desk.computer))
 	var billing_mapping: Dictionary = {&"computer": OfficeBilling.PERSONAL_UNIT}
 	for station: StringName in _office_ready:
 		var unit := String(station).trim_prefix("desk_unit_").to_int()
@@ -3946,7 +3951,7 @@ func _enterprise_furniture_missing() -> String:
 
 func _sync_office_team() -> void:
 	_sync_office_banner()
-	company.sync_workstations(_office_ready)
+	company.sync_workstations(_office_ready, true, _office_station_computers)
 	var employees := company.get_employees()
 	for employee: StringName in _pay_messages.keys():
 		if not employees.any(func(entry: Dictionary) -> bool: return entry.id == employee):
@@ -4695,7 +4700,11 @@ func _accept_contract(id: StringName) -> void:
 	var setup := _meeting_setup(true)
 	if not bool(setup["ready"]):
 		_refresh_contract(id, ContractsState.STATUS_OFFER)
-		_flash_prompt("%s Así no aceptas." % String(setup["hint"]))
+		var where := ClientVisits.place_label(_current_meeting_place())
+		if data != null:
+			_phone.add_chat_message(StringName("offer_blocked:%s" % id), _content.client_name(data.client_id),
+				ContractMessages.refusal_line(setup, where), false)
+		_flash_prompt(ContractMessages.refusal_prompt(setup, where))
 		return
 	if not contracts.schedule_offer(id, day):
 		_refresh_contract(id, contracts.get_status(id))
@@ -4859,19 +4868,17 @@ func _refresh_contract(id: StringName, state: StringName) -> void:
 		var when := appointments.get_day(id)
 		_phone.show_contract(
 			id, client, data.title, payment,
-			"Día %d · 09:00 · Si duermes sin hacerla, se pierde." % when,
+			"Día %d · 09:00" % when,
 			roundi(contracts.get_work_required(id)), roundi(contracts.get_work_done(id)),
 			expected, data.difficulty, state
 		)
 		return
 	if state == ContractsState.STATUS_OFFER:
 		_complete_profile_scene()
-		_phone.add_chat_message(
-			StringName("offer_pitch:%s" % id), client,
-			"Te escribo por un encargo: %s. Te pago %s y son %d días de trabajo. Si aceptas, nos vemos al día siguiente a las 9. Todavía no es un proyecto: primero esa reunión. Si no te sirve, rechaza." % [
-				data.title, CurrencyFormat.format(payment), data.deadline_days,
-			]
-		)
+		var pitch_id := StringName("offer_pitch:%s" % id)
+		# Re-showing a pitch (a refused Aceptar) keeps the read state the player left.
+		_phone.add_chat_message(pitch_id, client, ContractMessages.pitch(data.title, payment, data.deadline_days,
+			data.is_intro, _phone.APP_NAMES[_phone.contracts_app]), _chat_unread(pitch_id))
 		_phone.show_contract_offer(id, client, data.title, payment, "%d días" % data.deadline_days, data.work_units, expected, data.difficulty)
 		_sync_offer_policy_match(id)
 		return
@@ -4904,9 +4911,20 @@ func _on_contract_conditions_changed(id: StringName) -> void:
 func _on_delivered(id: StringName, amount: int) -> void:
 	attributes.register_delivery()
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
-	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount))
+	var quality := roundi(contracts.get_quality(id))
+	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount),
+		ContractMessages.late_label(-contracts.get_hours_until_deadline(id, session.clock.get_day(), session.clock.get_hour())), quality,
+		quality < roundi(contracts.get_quality_expected(id)))
 	if progression.get_stage() == OfferBoard.STAGE_FREELANCER:
 		_publish_daily_offers(session.clock.get_day())
+
+
+## Whether [param message_id] is unread in Mensajes; a message not shown yet counts as unread.
+func _chat_unread(message_id: StringName) -> bool:
+	for message: Dictionary in _phone.get_chat_messages():
+		if message["id"] == message_id:
+			return message["unread"]
+	return true
 
 
 func _deadline(id: StringName) -> String:
@@ -4948,6 +4966,11 @@ func _project_progress(id: StringName) -> float:
 	return contracts.get_work_done(id) / total if total > 0.0 else 0.0
 
 
+func _active_computer_tier() -> int:
+	var product: StringName = _inventory.item_product(_active_computer_unit) if _active_computer_unit > 0 else &""
+	return CompanyState.computer_tier_for_product(product)
+
+
 func _open_computer(unit := 0, watch_only := false) -> void:
 	_active_computer_unit = unit
 	if not _physical_doors.is_empty() and not _resolve_computer_station(unit):
@@ -4978,7 +5001,7 @@ func _open_computer(unit := 0, watch_only := false) -> void:
 		_current_project = active[0]
 		var data := _content.get_contract(_current_project)
 		_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
-		if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), 1):
+		if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), _active_computer_tier()):
 			_sync_computer_zone()
 			_refresh_computer()
 			_computer.set_session_active(true)
@@ -4998,10 +5021,6 @@ func _on_attempt_requested(indicator_position: float, crossing_index: int) -> vo
 
 
 func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
-	if hit and not _physical_doors.is_empty():
-		var tier := _office_billing.get_tool_tier(_active_computer_station, company.get_tool_tier(_active_computer_station))
-		if not events.is_ai_outage_active() and tier > CompanyState.BASE_TIER:
-			contracts.apply_quality_delta(_current_project, 0.08 * float(tier - CompanyState.BASE_TIER))
 	_refresh_computer()
 	_computer.show_attempt_result(hit)
 	_sync_computer_zone()

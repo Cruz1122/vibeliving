@@ -4,4 +4,8 @@
 
 [resource]
 script = ExtResource("1_schema")
+experience_factor_cap = 0.25
+experience_hours_to_cap = 40.0
+stressed_productivity_threshold = 70.0
+stressed_productivity_factor = 0.9
 is_provisional = true
