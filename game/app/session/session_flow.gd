@@ -448,6 +448,8 @@ func _ready() -> void:
 	else:
 		_phone = _mount(PHONE)
 	_phone.phone_close_requested.connect(_close_overlay)
+	_phone.crews_message_opened.connect(_phone.set_crews_message_read.bind(true))
+	_phone.chat_message_opened.connect(_phone.set_chat_message_read.bind(true))
 	_phone.contract_accept_requested.connect(_accept_contract)
 	_phone.contract_reject_requested.connect(_reject_contract)
 	_phone.contract_cancel_requested.connect(_cancel_contract)
@@ -740,6 +742,9 @@ func _input(event: InputEvent) -> void:
 			_open_phone()
 			get_viewport().set_input_as_handled()
 		elif _view == View.PHONE:
+			var focus_owner := _phone.get_viewport().gui_get_focus_owner()
+			if focus_owner is LineEdit or focus_owner is TextEdit:
+				return
 			_phone.request_close()
 			get_viewport().set_input_as_handled()
 		return
@@ -1524,6 +1529,8 @@ static func apply_vsync(vsync: bool, driver_name: String = "") -> void:
 
 
 func _set_view(view: View) -> void:
+	if _view == View.PHONE and view != View.PHONE:
+		_set_scrolltok(false)
 	if view != View.WORLD and _is_furnishing():
 		_cancel_furnishing()
 	if view != View.WORLD and is_instance_valid(_placing_station):
@@ -3761,7 +3768,7 @@ func _mount_physical_offices() -> void:
 	add_child(_office_video)
 	company.staff_project_finished.connect(_on_staff_project_finished)
 	company.employee_startled.connect(_on_employee_startled)
-	_phone.team_app = &"chateo"
+	_phone.team_app = &"crews"
 	_phone.chat_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
 		var door: Node3D = _world.office_entrance(stage)
