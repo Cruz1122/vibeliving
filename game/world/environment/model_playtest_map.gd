@@ -171,6 +171,10 @@ const WALL_DECOR: Array[StringName] = [
 	&"decoracion_poster_token", &"decoracion_poster_saltman",
 ]
 const SCREEN_PRODUCTS: Array[StringName] = [&"televisor", &"monitor"]
+## Meshes of a placed computer that office code finds by name (the work display and the
+## seated worker's keyboard). They are looked up when an employee starts working, after
+## the deferred furniture batch, so they must never be merged.
+const COMPUTER_LOOKED_UP_MESHES: PackedStringArray = ["Vidrio frontal*", "Teclado*"]
 const BED_PRODUCTS: Array[StringName] = [&"cama_individual", &"cama_doble"]
 ## Procedural two-door wardrobe (no source GLB): width (x), height (y) and depth (z) in metres.
 const WARDROBE_SIZE := Vector3(1.0, 2.0, 0.58)
@@ -2583,6 +2587,7 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 			wardrobe.set_meta(&"wardrobe_model", model)
 		elif product in [&"computer_basic_laptop", &"computer_desktop", &"computer_workstation", &"computer_high_end_tower"]:
 			_target(model, _bounds(model), &"computer", "Usar computador", Vector3(0.22, 0.20, 0.22))
+			StaticMeshBatcher.opt_out_named(model, COMPUTER_LOOKED_UP_MESHES)
 	_batch_placed_furniture.call_deferred(model)
 	return model
 

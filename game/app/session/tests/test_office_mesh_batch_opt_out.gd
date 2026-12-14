@@ -7,6 +7,7 @@ const OfficeWorker := preload("res://game/app/session/office_worker.gd")
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
 const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const BATCHER_OPT_OUT_GROUP := &"static_mesh_batcher_opt_out"
+const ModelPlaytestMap := preload("res://game/world/environment/model_playtest_map.gd")
 
 var _failures: Array[String] = []
 
@@ -51,6 +52,21 @@ func _run() -> void:
 	_check(is_instance_valid(keyboard) and laptop.find_child("Teclado*", true, false) == keyboard,
 		"the looked-up keyboard remains available after batching")
 	laptop.free()
+
+	# Real office order: the furniture batch runs a frame after the computer is mounted, and
+	# the display and keyboard are looked up only when an employee starts working.
+	var placed := LAPTOP_SCENE.instantiate() as Node3D
+	root.add_child(placed)
+	StaticMeshBatcher.opt_out_named(placed, ModelPlaytestMap.COMPUTER_LOOKED_UP_MESHES)
+	StaticMeshBatcher.batch(placed, {"cell_size": 0.0})
+	await process_frame
+	_check(placed.find_child("Vidrio frontal*", true, false) != null,
+		"a screen opted out at mount survives a batch that runs before the display attaches")
+	_check(placed.find_child("Teclado*", true, false) != null,
+		"a keyboard opted out at mount survives a batch that runs before the worker sits")
+	var late_display := OfficeLaptopDisplay.attach(placed)
+	_check(late_display.get("_label") != null, "a display attached after the batch still finds its screen")
+	placed.free()
 	if _failures.is_empty():
 		print("[test_office_mesh_batch_opt_out] PASS: office display and keyboard survive batching.")
 		quit(0)
