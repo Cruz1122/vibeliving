@@ -3692,7 +3692,7 @@ func _refresh_quick_inventory() -> void:
 			&"vaper", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3":
 				count = vapers if product == &"vaper" else count
 				show_count = false
-		hud.configure_quick_slot(slots[index], _quick_item_name(product), -1, show_count, product == &"papas")
+		hud.configure_quick_slot(slots[index], _quick_item_name(product), show_count, product == &"papas")
 		hud.set_quick_slot_count(slots[index], count)
 	_refresh_slot_previews()
 
@@ -3786,7 +3786,7 @@ func _process_item_wheel(delta: float) -> void:
 		return
 	_wheel_slot = _hold_slot
 	_wheel_pointer = Vector2.ZERO
-	hud.open_item_wheel(_wheel_slot, options, _wheel_current(_wheel_slot))
+	hud.open_item_wheel(options, _wheel_current(_wheel_slot))
 	_sync_bar_labels_hold()
 	_player.set_input_enabled(false)
 
@@ -3818,14 +3818,20 @@ func _wheel_options(slot: StringName) -> Array:
 	if _slot_kind(slot) == &"vaper":
 		for tier in _owned_vaper_tiers():
 			var id := StringName("vape_tier%d" % tier)
-			options.append({"id": id, "label": VAPER_NAMES.get(tier, "Vaper %d" % tier), "model": SLOT_MODELS.get(id)})
+			options.append({"id": id, "label": VAPER_NAMES.get(tier, "Vaper %d" % tier), "model": _wheel_model(id, &"vape_tier1")})
 	elif _slot_kind(slot) == &"phone":
 		for tier: PhoneTierData in _phone_tiers:
 			if tier.shop_item_id == &"" or _inventory.count_owned(tier.shop_item_id) > 0:
 				for feature: String in tier.unlocked_features:
 					if feature.begins_with("phone_tier"):
-						options.append({"id": StringName(feature), "label": "Celular nivel %d" % tier.level, "model": SLOT_MODELS.get(StringName(feature))})
+						options.append({"id": StringName(feature), "label": "Celular nivel %d" % tier.level, "model": _wheel_model(StringName(feature), &"phone_tier1")})
 	return options
+
+
+## Model of a wheel cell: the variant's own, else the base model of its kind, so a tier
+## missing from [constant SLOT_MODELS] never draws an empty cell.
+func _wheel_model(id: StringName, fallback: StringName) -> Resource:
+	return SLOT_MODELS.get(id, SLOT_MODELS[fallback])
 
 
 func _wheel_current(slot: StringName) -> StringName:

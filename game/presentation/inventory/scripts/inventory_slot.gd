@@ -1,8 +1,8 @@
 extends Button
 ## One slot of the inventory grid, in the look of the HUD quick access and balance: a
 ## glass hexagon (hud_quick_shape.gd, the same drawing code) tinted with the colour of
-## the item (hud_item_tint.gd), the item inside as a small turning 3D model (or its drawn
-## icon), and the units as the HUD count chip on the lower right edge ("×4") when there
+## the item (hud_item_tint.gd), the item inside as a small turning 3D model (an item
+## without one shows its name as the tooltip, never a 2D icon or letter), and the units as the HUD count chip on the lower right edge ("×4") when there
 ## is more than one. An empty slot keeps a faint neutral glass. The selected slot grows
 ## to SELECTED_SCALE and its rim and glass get stronger, like the HUD selection; keyboard
 ## and gamepad focus use the theme's single ring. Items can be dragged to the hotbar.
@@ -33,7 +33,6 @@ const EMPTY_ALPHA: float = 0.4
 ## The count chip sits on the circle around the figure, lower right, like the HUD.
 const COUNT_DIRECTION := Vector2(1.0, 1.0)
 const BADGE_RADIUS: float = 0.86
-const OUTLINE_SIZE: int = 6
 ## Drag payload key, shared with the hotbar slots.
 const DRAG_KEY: String = "inventory_item"
 
@@ -51,8 +50,6 @@ var _pop_factor: float = 1.0
 var _pop_tween: Tween
 var _grow_tween: Tween = null
 var _preview: ItemPreview
-var _icon: Control
-var _letter: Label
 var _count: Label
 
 
@@ -69,20 +66,6 @@ func _init() -> void:
 	_preview = ItemPreview.new()
 	_preview.name = "Preview"
 	_shape.add_child(_preview)
-	_icon = HudIcon.new()
-	_icon.name = "Icon"
-	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shape.add_child(_icon)
-	_letter = Label.new()
-	_letter.name = "Letter"
-	_letter.theme_type_variation = &"BoldLabel"
-	_letter.add_theme_font_size_override(&"font_size", UiTokens.TITLE)
-	_letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_letter.add_theme_color_override(&"font_outline_color", Palette.TRACK)
-	_letter.add_theme_constant_override(&"outline_size", OUTLINE_SIZE)
-	_letter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shape.add_child(_letter)
 	_count = Label.new()
 	_count.name = "Count"
 	_count.theme_type_variation = &"BoldLabel"
@@ -242,13 +225,12 @@ func _refresh() -> void:
 	var stand_flat: bool = bool(_item.get("stand_flat", false)) or icon_kind == HudIcon.Kind.PAPAS
 	_preview.set_model(model, stand_flat)
 	_preview.visible = _preview.has_model()
-	_icon.visible = false
-	_letter.visible = false
 	var amount: int = _item.get("count", 0)
 	_count.text = "×%d" % amount if amount > 1 else ""
 	_count.visible = not _count.text.is_empty()
 	focus_mode = Control.FOCUS_ALL
-	tooltip_text = ""
+	# The only name an item without a 3D model has in the grid (no 2D icon or letter).
+	tooltip_text = "" if empty else String(_item.get("display_name", ""))
 	_shape.tint = ItemTint.NEUTRAL if empty else ItemTint.resolve(_item.get("color", Color(0, 0, 0, 0)), model, icon_kind)
 	_shape.selected = _selected or (is_hovered() and not empty)
 	_shape.modulate.a = EMPTY_ALPHA if empty else 1.0
@@ -262,9 +244,8 @@ func _layout() -> void:
 	_shape.pivot_offset = _shape.size * 0.5
 	_shape.scale = Vector2.ONE * _grow * _pop_factor
 	var content: Rect2 = _shape.get_content_rect()
-	for node: Control in [_preview, _icon, _letter]:
-		node.position = content.position
-		node.size = content.size
+	_preview.position = content.position
+	_preview.size = content.size
 	var count_size: Vector2 = _count.get_combined_minimum_size()
 	count_size.x = maxf(count_size.x, count_size.y)
 	_count.size = count_size

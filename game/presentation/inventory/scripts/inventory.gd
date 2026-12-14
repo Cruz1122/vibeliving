@@ -141,10 +141,12 @@ func _ready() -> void:
 ## Items owned, in display order. Each Dictionary: id (StringName, required),
 ## display_name (String), description (String), count (int), placeable (bool), placed
 ## (bool, the item is out in the world), model (a Mesh or a PackedScene with a Node3D
-## root, or null) and icon_kind (a hud_icon.gd Kind, or -1 for none: then the first
-## letter of the name is drawn) and color (optional Color that tints its hotbar figure;
-## by default it comes from the model's main material, else its icon). Entries without id, or repeating one, are skipped with a
-## warning. The selection is kept while its item is still there.
+## root, or null: the slot then draws nothing and only the name shows, as the slot
+## tooltip and in the detail panel; there are no 2D icons or letters), stand_flat (bool,
+## stands a flat model upright, like the chips), icon_kind (optional hud_icon.gd Kind, only
+## a tint hint when there is no model) and color (optional Color that tints its hotbar
+## figure; by default it comes from the model's main material). Entries without id, or
+## repeating one, are skipped with a warning. The selection is kept while its item is still there.
 func set_items(items: Array) -> void:
 	var had_items: bool = not _items.is_empty()
 	_items.clear()

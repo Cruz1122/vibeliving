@@ -27,6 +27,7 @@ func _initialize() -> void:
 	await _test_motion()
 	await _test_focus_and_tip()
 	await _test_tip_rows()
+	await _test_item_without_model_keeps_its_name()
 	await _test_previews()
 	await _test_many_items_and_layout()
 	await _test_playground()
@@ -82,7 +83,8 @@ func _test_items_and_grid() -> void:
 	bad.append({"id": &"bad_model", "model": GradientTexture1D.new()})
 	inv.set_items(bad)
 	_check(inv.get_item_ids() == [&"phone", &"waste_station", &"papas", &"laptop", &"bad_model"], "entries without id, repeated or not dictionaries are skipped")
-	_check(not inv.get_slot(4).get_preview().has_model() and not inv.get_slot(4).get_node("Shape/Icon").visible and not inv.get_slot(4).get_node("Shape/Letter").visible, "an invalid model is ignored without falling back to a 2D icon")
+	_check(not inv.get_slot(4).get_preview().has_model() and _has_no_2d_art(inv.get_slot(4)), "an invalid model is ignored without falling back to a 2D icon")
+	_check(inv.get_slot(4).tooltip_text == "bad_model", "an invalid model still leaves the item named in its tooltip")
 	inv.select_item(&"papas")
 	inv.set_items(_items())
 	_check(inv.get_selected_item() == &"papas", "the selection is kept while its item is there")
@@ -360,6 +362,29 @@ func _test_tip_rows() -> void:
 	inv.free()
 
 
+## The grid draws no 2D art: the icon and letter nodes are not created at all.
+func _has_no_2d_art(slot: Control) -> bool:
+	return not slot.has_node("Shape/Icon") and not slot.has_node("Shape/Letter")
+
+
+## An item without a 3D model is an empty glass, but it keeps its name: as the slot
+## tooltip (accessibility, the grid shows no name) and in the detail panel.
+func _test_item_without_model_keeps_its_name() -> void:
+	var inv: Control = await _make()
+	inv.set_items(_items())
+	await process_frame
+	var station: Control = inv.get_slot(1)
+	_check(station.get_item_id() == &"waste_station" and not station.get_preview().has_model(), "the fixture item has no model")
+	_check(station.tooltip_text == "WasteStation", "an item without model names itself in its tooltip (%s)" % station.tooltip_text)
+	_check(inv.get_slot(2).tooltip_text == "Papas", "every item without model has its name as tooltip")
+	_check(inv.get_slot(23).tooltip_text.is_empty(), "an empty slot has no tooltip")
+	inv.select_item(&"waste_station")
+	await process_frame
+	_check(inv.get_detail_name() == "WasteStation" and inv.get_detail_description() == "Consola.", "the detail panel names an item without model (%s)" % inv.get_detail_name())
+	_check(not inv.get_detail_preview().has_model(), "the detail panel draws no model for it")
+	inv.free()
+
+
 func _test_previews() -> void:
 	var inv: Control = await _make()
 	inv.set_items(_items())
@@ -380,8 +405,11 @@ func _test_previews() -> void:
 	var still: float = preview.get_spin()
 	await create_timer(0.2).timeout
 	_check(is_equal_approx(preview.get_spin(), still), "reduce_motion stops the turn")
-	_check(not inv.get_slot(2).get_node("Shape/Icon").visible and not inv.get_slot(2).get_node("Shape/Preview").visible, "an item without model never shows a 2D icon")
-	_check(not inv.get_slot(1).get_node("Shape/Letter").visible and not inv.get_slot(1).get_node("Shape/Icon").visible, "an item without model never shows a letter fallback")
+	_check(_has_no_2d_art(inv.get_slot(2)) and not inv.get_slot(2).get_node("Shape/Preview").visible, "an item without model has no 2D icon node and no preview")
+	_check(_has_no_2d_art(inv.get_slot(1)) and _has_no_2d_art(inv.get_slot(0)), "no grid slot ever has an icon or letter node")
+	_check(_has_no_2d_art(inv.get_slot(23)), "an empty grid slot has no icon or letter node either")
+	for index in 4:
+		_check(not inv.get_hotbar_slot(index).has_node("Shape/Icon"), "hotbar slot %d has no 2D icon node" % index)
 
 	var flat_papas := BoxMesh.new()
 	flat_papas.size = Vector3(2.29, 1.85, 3.65)

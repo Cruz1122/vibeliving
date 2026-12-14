@@ -5,7 +5,6 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_quick_preview.gd
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
-const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/hud/hud_playground.tscn")
 const SLOT_IDS: Array[StringName] = [&"phone", &"vaper", &"papas", &"speedmin"]
@@ -40,7 +39,7 @@ func _test_empty_slots_render_nothing() -> void:
 	_check(hud.find_children("*", "SubViewport", true, false).is_empty(), "no SubViewport while no slot has a model")
 	for slot_id in SLOT_IDS:
 		_check(not hud.has_slot_preview(slot_id), "%s has no preview at start" % slot_id)
-		_check(not _icon(hud, slot_id).visible, "%s shows no 2D icon when empty" % slot_id)
+		_check(_no_icon(hud, slot_id), "%s shows no 2D icon when empty" % slot_id)
 	hud.free()
 
 
@@ -64,7 +63,7 @@ func _test_mesh_preview() -> void:
 		_check(not viewport.find_children("*", "Light3D", true, false).is_empty(), "the preview has its own light")
 		_check(not viewport.find_children("*", "MeshInstance3D", true, false).is_empty(), "the model is inside the preview")
 	var preview: Control = slot.get_node("Shape/Preview")
-	_check(preview.visible and not _icon(hud, &"papas").visible, "the slot shows only its 3D model")
+	_check(preview.visible and _no_icon(hud, &"papas"), "the slot shows only its 3D model")
 	_check(preview.texture != null, "the preview shows the viewport texture")
 	_check(slot.get_number_text() == "3" and slot.get_count_text() == "x3" and slot.get_name_text() == "Papas", "number, units and name stay")
 	_check(slot.is_selected() and slot.get_outline_color().a == 1.0, "the selection rim stays")
@@ -73,11 +72,11 @@ func _test_mesh_preview() -> void:
 	_check(preview.modulate.a < 1.0, "an empty consumable dims its model too")
 	for other in SLOT_IDS:
 		if other != &"papas":
-			_check(not _icon(hud, other).visible and not hud.has_slot_preview(other), "%s stays empty without a 2D icon" % other)
+			_check(_no_icon(hud, other) and not hud.has_slot_preview(other), "%s stays empty without a 2D icon" % other)
 
 	hud.set_slot_preview(&"papas", null)
 	await process_frame
-	_check(not hud.has_slot_preview(&"papas") and not _icon(hud, &"papas").visible and not preview.visible, "clearing the model leaves the slot empty")
+	_check(not hud.has_slot_preview(&"papas") and _no_icon(hud, &"papas") and not preview.visible, "clearing the model leaves the slot empty")
 	_check(hud.find_children("*", "SubViewport", true, false).is_empty(), "clearing the model frees its SubViewport")
 	hud.free()
 
@@ -108,7 +107,7 @@ func _test_scene_preview_and_errors() -> void:
 	not_3d.pack(label)
 	label.free()
 	hud.set_slot_preview(&"vaper", not_3d)
-	_check(not hud.has_slot_preview(&"vaper") and not _icon(hud, &"vaper").visible, "a scene that is not 3D is ignored and shows no 2D icon")
+	_check(not hud.has_slot_preview(&"vaper") and _no_icon(hud, &"vaper"), "a scene that is not 3D is ignored and shows no 2D icon")
 	hud.set_slot_preview(&"vaper", GradientTexture1D.new())
 	_check(not hud.has_slot_preview(&"vaper"), "a resource that is not a model is ignored")
 	hud.set_slot_preview(&"sandwich", BoxMesh.new())
@@ -119,7 +118,7 @@ func _test_scene_preview_and_errors() -> void:
 	early.set_slot_preview(&"speedmin", BoxMesh.new())
 	root.add_child(early)
 	await process_frame
-	_check(early.has_slot_preview(&"speedmin") and not _icon(early, &"speedmin").visible, "a model set before ready is shown")
+	_check(early.has_slot_preview(&"speedmin") and _no_icon(early, &"speedmin"), "a model set before ready is shown")
 	early.free()
 
 
@@ -156,7 +155,7 @@ func _test_framing_any_scale() -> void:
 ## Every new model starts facing the camera.
 func _test_flat_model_stands_up() -> void:
 	var hud: Control = await _make_hud()
-	hud.configure_quick_slot(&"papas", "Papas", HudIcon.Kind.PAPAS, true)
+	hud.configure_quick_slot(&"papas", "Papas", true, true)
 	var slot: Node = _slot(hud, &"papas")
 	hud.set_slot_preview(&"papas", _scene_with(_box_mesh(Vector3(2.29, 1.85, 3.65)), Vector3.ZERO))
 	await process_frame
@@ -173,7 +172,7 @@ func _test_flat_model_stands_up() -> void:
 
 func _test_flat_furniture_keeps_authored_orientation() -> void:
 	var hud: Control = await _make_hud()
-	hud.configure_quick_slot(&"papas", "Mesa", HudIcon.Kind.FURNITURE, false)
+	hud.configure_quick_slot(&"papas", "Mesa", false, false)
 	hud.set_slot_preview(&"papas", _scene_with(_box_mesh(Vector3(2.29, 1.85, 3.65)), Vector3.ZERO))
 	await process_frame
 	var size: Vector3 = _slot(hud, &"papas").get_preview_model_bounds().size
@@ -272,7 +271,7 @@ func _test_playground() -> void:
 	var toggle: CheckButton = playground.get_node("StatusControls/List/PreviewToggle")
 	toggle.button_pressed = false
 	for slot_id in SLOT_IDS:
-		_check(not hud.has_slot_preview(slot_id) and not _icon(hud, slot_id).visible, "turning the models off leaves %s empty without a 2D icon" % slot_id)
+		_check(not hud.has_slot_preview(slot_id) and _no_icon(hud, slot_id), "turning the models off leaves %s empty without a 2D icon" % slot_id)
 	var scale_slider: HSlider = playground.get_node("StatusControls/List/ScaleSlider")
 	scale_slider.value = 0.6
 	_check(is_equal_approx(hud.get_ui_scale(), 0.6), "the playground scale slider drives set_ui_scale")
@@ -291,8 +290,9 @@ func _slot(hud: Control, slot_id: StringName) -> Node:
 	return hud.get_node("QuickAccess").get_slot(slot_id)
 
 
-func _icon(hud: Control, slot_id: StringName) -> Control:
-	return _slot(hud, slot_id).get_node("Shape/Icon")
+## The 2D icon node is never created: a slot holds a 3D model or nothing.
+func _no_icon(hud: Control, slot_id: StringName) -> bool:
+	return not _slot(hud, slot_id).has_node("Shape/Icon")
 
 
 func _check(condition: bool, label: String) -> void:

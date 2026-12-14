@@ -76,7 +76,7 @@ func _test_new_game_phone_only_and_3d_slots() -> void:
 			"empty quick slot %d has no 3D preview" % (i + 1))
 		_check(not slot.get_node(^"Shape/Preview").visible,
 			"empty quick slot %d hides its preview TextureRect" % (i + 1))
-		_check(not slot.get_node(^"Shape/Icon").visible,
+		_check(not slot.has_node(^"Shape/Icon"),
 			"empty quick slot %d never shows a 2D HudIcon" % (i + 1))
 		_check(slot.get_tint().is_equal_approx(QuickShape.NEUTRAL),
 			"empty quick slot %d uses neutral glass (got %s)" % [i + 1, slot.get_tint()])
@@ -87,17 +87,17 @@ func _test_new_game_phone_only_and_3d_slots() -> void:
 	var phone_grid_slot: Control = inv_ui.get_slot(0)
 	_check(phone_grid_slot.get_preview().has_model() and phone_grid_slot.get_node(^"Shape/Preview").visible,
 		"inventory slot 0 shows the phone 3D model")
-	_check(not phone_grid_slot.get_node(^"Shape/Icon").visible and not phone_grid_slot.get_node(^"Shape/Letter").visible,
+	_check(not phone_grid_slot.has_node(^"Shape/Icon") and not phone_grid_slot.has_node(^"Shape/Letter"),
 		"inventory slot 0 hides 2D icon and letter")
 	var empty_grid_slot: Control = inv_ui.get_slot(1)
 	_check(not empty_grid_slot.get_node(^"Shape/Preview").visible
-			and not empty_grid_slot.get_node(^"Shape/Icon").visible
-			and not empty_grid_slot.get_node(^"Shape/Letter").visible,
+			and not empty_grid_slot.has_node(^"Shape/Icon")
+			and not empty_grid_slot.has_node(^"Shape/Letter"),
 		"empty inventory grid slot draws nothing inside the glass")
 	for i in slots.size():
 		var hot_slot: Control = inv_ui.get_hotbar_slot(i)
 		_check(not hot_slot.get_node(^"Shape/Preview").visible
-				and not hot_slot.get_node(^"Shape/Icon").visible,
+				and not hot_slot.has_node(^"Shape/Icon"),
 			"empty inventory hotbar slot %d draws nothing inside the glass" % (i + 1))
 		_check(hot_slot.get_key_cap().get_glyph() == str(i + 1),
 			"empty inventory hotbar slot %d keeps its keycap" % (i + 1))
@@ -106,9 +106,9 @@ func _test_new_game_phone_only_and_3d_slots() -> void:
 	flow._assign_quick_item(0, &"phone")
 	var slot0: Control = flow.hud.get_node(^"QuickAccess").get_slot(slots[0])
 	_check(flow.hud.has_slot_preview(slots[0]) and slot0.get_node(^"Shape/Preview").visible
-			and not slot0.get_node(^"Shape/Icon").visible,
+			and not slot0.has_node(^"Shape/Icon"),
 		"assigned phone shows only its 3D model in HUD quick slot 1")
-	_check(not flow.hud.get_node(^"QuickAccess").get_slot(slots[1]).get_node(^"Shape/Icon").visible,
+	_check(not flow.hud.get_node(^"QuickAccess").get_slot(slots[1]).has_node(^"Shape/Icon"),
 		"unassigned HUD slot 2 still shows no 2D icon")
 
 	# 5. Buying speedmin auto-assigns to slot 2 (#430), shows 3D model, count x1, no 2D icon.
@@ -118,7 +118,7 @@ func _test_new_game_phone_only_and_3d_slots() -> void:
 		"speedmin auto-assigns to first free quick slot (slot 2)")
 	var slot1: Control = flow.hud.get_node(^"QuickAccess").get_slot(slots[1])
 	_check(flow.hud.has_slot_preview(slots[1]) and slot1.get_node(^"Shape/Preview").visible
-			and not slot1.get_node(^"Shape/Icon").visible,
+			and not slot1.has_node(^"Shape/Icon"),
 		"owned speedmin shows only its 3D model in HUD quick slot 2")
 	_check(slot1.get_count_text() == "x1" and slot1.get_number_text() == "2",
 		"owned speedmin keeps count x1 and key 2")
@@ -129,7 +129,7 @@ func _test_new_game_phone_only_and_3d_slots() -> void:
 	flow._inventory.discard_empty_consumables()
 	flow._refresh_quick_inventory()
 	_check(not flow.hud.has_slot_preview(slots[1]) and not slot1.get_node(^"Shape/Preview").visible
-			and not slot1.get_node(^"Shape/Icon").visible,
+			and not slot1.has_node(^"Shape/Icon"),
 		"depleted speedmin clears its 3D preview and never falls back to a 2D icon")
 	_check(slot1.get_count_text() == "x0" and slot1.get_number_text() == "2",
 		"depleted speedmin keeps count x0 and key 2 for accessibility")
@@ -139,13 +139,13 @@ func _test_new_game_phone_only_and_3d_slots() -> void:
 	_check(flow._purchase_item(&"ntronix", &"pouf") == &"", "buying pouf succeeds")
 	flow._assign_quick_item(2, &"pouf")
 	var slot2: Control = flow.hud.get_node(^"QuickAccess").get_slot(slots[2])
-	_check(flow.hud.has_slot_preview(slots[2]) and not slot2.get_node(^"Shape/Icon").visible,
+	_check(flow.hud.has_slot_preview(slots[2]) and not slot2.has_node(^"Shape/Icon"),
 		"available pouf shows its 3D model in HUD quick slot 3")
 	var pouf_units: Array[int] = flow._inventory.available_units(&"pouf")
 	var house := flow._world.get_node(^"House") as Node3D
 	flow._confirm_furniture(pouf_units[0], house.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.115, 0.0)))
 	_check(not flow.hud.has_slot_preview(slots[2]) and not slot2.get_node(^"Shape/Preview").visible
-			and not slot2.get_node(^"Shape/Icon").visible,
+			and not slot2.has_node(^"Shape/Icon"),
 		"placing the last pouf clears its 3D preview without showing a 2D icon")
 
 	# 7. Higher-tier phones and vapers resolve to their tier-specific 3D models.
@@ -155,6 +155,38 @@ func _test_new_game_phone_only_and_3d_slots() -> void:
 		"celular_nivel_2 uses phone_tier2.glb (got %s)" % (phone2.resource_path if phone2 != null else "null"))
 	_check(vape2 != null and vape2.resource_path.ends_with("vape_tier2.glb"),
 		"vaper_nivel_2 uses vape_tier2.glb (got %s)" % (vape2.resource_path if vape2 != null else "null"))
+
+	# 8. Audit: a product whose model is null or unloadable must still show its name in the
+	# grid tooltip and the detail panel (no 2D icon or letter exists to stand in for it).
+	var modelless: Array[StringName] = []
+	for entry: Dictionary in flow._inventory.get_all_products():
+		var pid: StringName = entry["id"]
+		if flow._product_model(pid) == null:
+			modelless.append(pid)
+	print("P-53 audit: products without a 3D model: %s" % [modelless])
+	for pid in modelless:
+		flow._inventory.grant(pid)
+	flow._configure_inventory()
+	for pid in modelless:
+		var at: int = inv_ui.get_item_ids().find(pid)
+		_check(at >= 0, "%s without a model is still listed in the inventory" % pid)
+		if at < 0:
+			continue
+		var grid_slot: Control = inv_ui.get_slot(at)
+		var shown_name: String = flow._quick_item_name(pid)
+		_check(not grid_slot.get_preview().has_model() and grid_slot.tooltip_text == shown_name,
+			"%s without a model names itself in its tooltip (%s)" % [pid, grid_slot.tooltip_text])
+		inv_ui.select_item(pid)
+		_check(inv_ui.get_detail_name() == shown_name,
+			"%s without a model is named in the detail panel (%s)" % [pid, inv_ui.get_detail_name()])
+
+	# 9. The wheel never draws an empty cell for a tier missing from SLOT_MODELS.
+	for kind: Array in [[&"phone_tier4", &"phone_tier1"], [&"vape_tier9", &"vape_tier1"]]:
+		_check(flow._wheel_model(kind[0], kind[1]) == flow.SLOT_MODELS[kind[1]],
+			"%s has no model of its own: the wheel falls back to %s" % [kind[0], kind[1]])
+	for wheel_slot: StringName in [&"phone", &"vaper"]:
+		for option: Dictionary in flow._wheel_options(wheel_slot):
+			_check(option.get("model") != null, "wheel option %s carries a model" % option.get("id"))
 
 	app.free()
 	await process_frame
@@ -227,11 +259,11 @@ func _test_v1_0_legacy_carried_items_and_hotbar() -> void:
 	# Owned slots (phone, vaper, speedmin) show 3D models; unowned slot (papas = 0) draws nothing.
 	for owned_idx: int in [0, 1, 3]:
 		var slot: Control = flow.hud.get_node(^"QuickAccess").get_slot(slots[owned_idx])
-		_check(flow.hud.has_slot_preview(slots[owned_idx]) and not slot.get_node(^"Shape/Icon").visible,
+		_check(flow.hud.has_slot_preview(slots[owned_idx]) and not slot.has_node(^"Shape/Icon"),
 			"legacy slot %d with owned item shows only its 3D model" % (owned_idx + 1))
 	var papas_slot: Control = flow.hud.get_node(^"QuickAccess").get_slot(slots[2])
 	_check(not flow.hud.has_slot_preview(slots[2]) and not papas_slot.get_node(^"Shape/Preview").visible
-			and not papas_slot.get_node(^"Shape/Icon").visible,
+			and not papas_slot.has_node(^"Shape/Icon"),
 		"legacy slot 3 with 0 papas shows neither 3D model nor 2D icon")
 
 	app.free()

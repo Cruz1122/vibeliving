@@ -478,11 +478,11 @@ func get_quick_slot_ids() -> Array[StringName]:
 	return _quick().get_slot_ids()
 
 
-func configure_quick_slot(slot_id: StringName, title: String, icon: int = -1,
-		show_count: bool = false, stand_flat: Variant = null) -> void:
+func configure_quick_slot(slot_id: StringName, title: String, show_count: bool = false,
+		stand_flat: bool = false) -> void:
 	var slot := _quick().get_slot(slot_id)
 	if slot != null:
-		slot.configure_item(title, icon, show_count, stand_flat)
+		slot.configure_item(title, show_count, stand_flat)
 
 
 ## Shows how many units of a consumable are left. Slots that are not consumables keep the
@@ -533,7 +533,6 @@ func get_quick_slot_color(slot_id: StringName) -> Color:
 	return slot.get_tint() if slot != null else Color(0, 0, 0, 0)
 
 
-## True while [param slot_id] shows a 3D model instead of its icon.
 ## The vibecoding timing bar is on screen (computer open): the overlays keep its band
 ## readable. Elsewhere they do not (the sleep eyelids close to the middle).
 func set_timing_band_active(active: bool) -> void:
@@ -548,14 +547,13 @@ func get_doze_progress() -> float:
 	return _doze
 
 
-## Opens the item wheel for [param slot_id] (user, 7/12): a ring with every variant
+## Opens the item wheel (user, 7/12): a ring with every variant
 ## the player owns. [param options]: dictionaries with id, label and model (Mesh or
 ## PackedScene, or null). [param current] starts selected. Display only: the composer
 ## feeds [method point_item_wheel] and reads [method close_item_wheel].
-func open_item_wheel(slot_id: StringName, options: Array, current: StringName) -> void:
-	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
+func open_item_wheel(options: Array, current: StringName) -> void:
 	_item_wheel.reduce_motion = style.reduce_motion
-	_item_wheel.open(options, current, slot.icon_kind if slot != null else 0)
+	_item_wheel.open(options, current)
 
 
 ## Points the wheel from its centre: [param direction] with length 0-1.
@@ -576,7 +574,7 @@ func get_item_wheel_hovered() -> StringName:
 	return _item_wheel.get_hovered_id() if is_item_wheel_open() else &""
 
 
-## Model spinning in [param slot_id], or null (icon shown, or unknown id).
+## Model spinning in [param slot_id], or null (empty slot, or unknown id).
 func get_slot_preview(slot_id: StringName) -> Resource:
 	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
 	return slot.get_preview_model() if slot != null else null

@@ -39,7 +39,6 @@ var _marked: bool = false
 var _shape: QuickShape
 var _ring: Control
 var _preview: ItemPreview
-var _icon: Control
 var _key: Control
 var _name: Label
 var _grow: float = 1.0
@@ -61,10 +60,6 @@ func _init() -> void:
 	_preview.name = "Preview"
 	_preview.resolution = 80
 	_shape.add_child(_preview)
-	_icon = HudIcon.new()
-	_icon.name = "Icon"
-	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shape.add_child(_icon)
 	_name = Label.new()
 	_name.name = "Name"
 	_name.theme_type_variation = &"BoldLabel"
@@ -207,7 +202,6 @@ func _refresh() -> void:
 	var stand_flat: bool = bool(_item.get("stand_flat", false)) or icon_kind == HudIcon.Kind.PAPAS
 	_preview.set_model(_item.get("model", null), stand_flat)
 	_preview.visible = _preview.has_model()
-	_icon.visible = false
 	_name.text = EMPTY_TEXT if empty else String(_item.get("display_name", ""))
 	_name.add_theme_color_override(&"font_color", Palette.TEXT_MUTED if empty else Palette.TEXT)
 	var hot: bool = _marked or _drop_hover or (is_hovered() and not disabled)
@@ -224,9 +218,8 @@ func _layout() -> void:
 	_shape.pivot_offset = _shape.size * 0.5
 	_shape.scale = Vector2.ONE * _grow * _pop_factor
 	var content: Rect2 = _shape.get_content_rect()
-	for node: Control in [_preview, _icon]:
-		node.position = content.position
-		node.size = content.size
+	_preview.position = content.position
+	_preview.size = content.size
 	_name.position = Vector2(0.0, NAME_TOP)
 	_name.size = Vector2(size.x, _name.get_combined_minimum_size().y)
 	var key_size: Vector2 = _key.get_combined_minimum_size()
