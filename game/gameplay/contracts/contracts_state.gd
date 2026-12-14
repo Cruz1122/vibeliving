@@ -464,6 +464,16 @@ func needs_development(contract_id: StringName) -> bool:
 	return get_status(contract_id) in [STATUS_ACTIVE, STATUS_LATE] and get_remaining_work(contract_id) > 0.0
 
 
+## Contracts that still need development work (active or late, with work
+## left). Allocates nothing, so mission facts can poll it.
+func count_development_projects() -> int:
+	var count := 0
+	for contract_id: StringName in _contracts:
+		if needs_development(contract_id):
+			count += 1
+	return count
+
+
 func get_quality(contract_id: StringName) -> float:
 	var record: Dictionary = _record(contract_id)
 	return 0.0 if record.is_empty() else float(record["quality"])

@@ -8,7 +8,7 @@
 script = ExtResource("3_task")
 id = &"move"
 text = "Muévete con"
-key_actions = Array[StringName]([&"move_forward", &"move_backward", &"move_left", &"move_right"])
+key_actions = Array[StringName]([&"move_forward", &"move_left", &"move_backward", &"move_right"])
 fact = &"event:walk_m"
 target = 8.0
 unit = "m"
@@ -16,7 +16,7 @@ unit = "m"
 [sub_resource type="Resource" id="task_m01_first_steps_look"]
 script = ExtResource("3_task")
 id = &"look"
-text = "Mira con el ratón"
+text = "Mira a tu alrededor con el ratón"
 fact = &"event:look_deg"
 target = 120.0
 unit = "°"
@@ -41,16 +41,24 @@ target = 1.0
 [sub_resource type="Resource" id="task_m01_first_steps_interact"]
 script = ExtResource("3_task")
 id = &"interact"
-text = "Interactúa con"
+text = "Mira la cama o la puerta de tu casa e interactúa con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"event:interact"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m01_first_steps_inventory"]
+script = ExtResource("3_task")
+id = &"inventory"
+text = "Abre el inventario, donde asignas objetos al acceso rápido, con"
+key_actions = Array[StringName]([&"inventory"])
+fact = &"state:view_inventory"
 target = 1.0
 
 [sub_resource type="Resource" id="mission_m01_first_steps"]
 script = ExtResource("2_mission")
 id = &"m01_first_steps"
 title = "Primeros pasos (o eso dicen)"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m01_first_steps_move"), SubResource("task_m01_first_steps_look"), SubResource("task_m01_first_steps_run"), SubResource("task_m01_first_steps_jump"), SubResource("task_m01_first_steps_interact")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m01_first_steps_move"), SubResource("task_m01_first_steps_look"), SubResource("task_m01_first_steps_run"), SubResource("task_m01_first_steps_jump"), SubResource("task_m01_first_steps_interact"), SubResource("task_m01_first_steps_inventory")])
 
 [sub_resource type="Resource" id="task_m02_phone_unemployment_open_phone"]
 script = ExtResource("3_task")
@@ -63,28 +71,28 @@ target = 1.0
 [sub_resource type="Resource" id="task_m02_phone_unemployment_linkedout"]
 script = ExtResource("3_task")
 id = &"linkedout"
-text = "Abre LinkedOut"
+text = "Abre LinkedOut en el celular"
 fact = &"state:app:linkedout"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m02_phone_unemployment_profile"]
 script = ExtResource("3_task")
 id = &"profile"
-text = "Crea tu perfil"
+text = "Crea tu perfil en LinkedOut"
 fact = &"state:profile"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m02_phone_unemployment_messages"]
 script = ExtResource("3_task")
 id = &"messages"
-text = "Abre Mensajes"
+text = "Abre Mensajes en el celular"
 fact = &"state:app:chateo"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m02_phone_unemployment_contract"]
 script = ExtResource("3_task")
 id = &"contract"
-text = "Acepta el primer encargo"
+text = "Acepta el primer encargo en el chat de Mensajes"
 fact = &"state:contract_active"
 target = 1.0
 
@@ -98,7 +106,7 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m02_phone_unemployment_o
 [sub_resource type="Resource" id="task_m04_dashboard_nobody_asked_sit"]
 script = ExtResource("3_task")
 id = &"sit"
-text = "Siéntate en el portátil con"
+text = "Siéntate frente al computador de tu casa: míralo e interactúa con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:view_computer"
 target = 1.0
@@ -106,22 +114,23 @@ target = 1.0
 [sub_resource type="Resource" id="task_m04_dashboard_nobody_asked_hit"]
 script = ExtResource("3_task")
 id = &"hit"
-text = "Acierta 3 veces con"
-key_actions = Array[StringName]([&"ui_accept"])
+text = "Acierta 3 veces: pulsa en la zona de acierto con"
+key_actions = Array[StringName]([&"attempt"])
 fact = &"event:work_hit"
 target = 3.0
 
 [sub_resource type="Resource" id="task_m04_dashboard_nobody_asked_complete"]
 script = ExtResource("3_task")
 id = &"complete"
-text = "Completa el dashboard"
+text = "Sigue acertando hasta completar el dashboard"
 fact = &"event:dashboard_complete"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m04_dashboard_nobody_asked_deliver"]
 script = ExtResource("3_task")
 id = &"deliver"
-text = "Entrégalo desde Mensajes"
+text = "Entrega el dashboard en el chat del cliente en Mensajes; abre el celular con"
+key_actions = Array[StringName]([&"open_phone"])
 fact = &"event:delivery"
 target = 1.0
 
@@ -135,7 +144,7 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m04_dashboard_nobody_ask
 [sub_resource type="Resource" id="task_m05_sleep_for_the_weak_sleep"]
 script = ExtResource("3_task")
 id = &"sleep_after_delivery"
-text = "Duerme en la cama con"
+text = "Duerme en la cama de tu casa: mírala e interactúa con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"event:tutorial_sleep"
 target = 1.0
@@ -150,7 +159,7 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m05_sleep_for_the_weak_s
 [sub_resource type="Resource" id="task_m03_basic_consumerism_bars"]
 script = ExtResource("3_task")
 id = &"read_bars"
-text = "Las cuatro barras"
+text = "Lee qué significan tus cuatro barras"
 briefing_steps = Array[Dictionary]([
 {"target": &"dopamine", "title": "Dopamina", "body": "Es tu motivación. Baja con el tiempo y puedes recuperarla con [color=#b8f2e4][u]ScrollTok[/u][/color]. Cuando está alta, [color=#e4c6ff][u]avanzas más por cada acierto[/u][/color] al vibecodear.", "accent": Color(1, 0.84, 0.43, 1)},
 {"target": &"rumination", "title": "Elucubración", "body": "Se acumula con el tiempo y mientras trabajas. Al llenarse, ganas [color=#e4c6ff][u]30 segundos de concentración[/u][/color]: haces el doble de trabajo por acierto y la zona de acierto se amplía. [color=#b8f2e4][u]Ducharte[/u][/color] llena esta barra.", "accent": Color(0.83, 0.68, 1, 1)},
@@ -163,14 +172,14 @@ target = 1.0
 [sub_resource type="Resource" id="task_m03_basic_consumerism_focus"]
 script = ExtResource("3_task")
 id = &"focus"
-text = "Apunta al Speedmin de D2"
+text = "Ve a la tienda D2, en la calle, y mira el Speedmin"
 fact = &"state:focus_product:speedmin"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m03_basic_consumerism_buy"]
 script = ExtResource("3_task")
 id = &"buy"
-text = "Compra un Speedmin con"
+text = "Compra el Speedmin con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:inventory:speedmin"
 target = 1.0
@@ -182,25 +191,28 @@ text = "Abre el inventario con"
 key_actions = Array[StringName]([&"inventory"])
 fact = &"state:view_inventory"
 target = 1.0
+latch = false
 
 [sub_resource type="Resource" id="task_m03_basic_consumerism_assign"]
 script = ExtResource("3_task")
 id = &"assign"
-text = "Asigna el Speedmin a un espacio del acceso rápido"
+text = "Pon el Speedmin en el acceso rápido: arrástralo a una casilla o elígelo y asígnalo con"
+key_actions = Array[StringName]([&"quick_1", &"quick_2", &"quick_3", &"quick_4"])
 fact = &"state:quick_item:speedmin"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m03_basic_consumerism_select"]
 script = ExtResource("3_task")
 id = &"select"
-text = "Activa en la barra el espacio con el Speedmin"
+text = "Elige la casilla del Speedmin con la rueda del ratón o con"
+key_actions = Array[StringName]([&"quick_1", &"quick_2", &"quick_3", &"quick_4"])
 fact = &"state:selected_quick_item:speedmin"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m03_basic_consumerism_consume"]
 script = ExtResource("3_task")
 id = &"consume"
-text = "Consúmelo con"
+text = "Tómatelo con"
 key_actions = Array[StringName]([&"use_item"])
 fact = &"event:consumable:speedmin"
 target = 1.0
@@ -232,7 +244,7 @@ model_id = &"oval_conference_table"
 [sub_resource type="Resource" id="task_m07_home_showroom_offer"]
 script = ExtResource("3_task")
 id = &"offer"
-text = "Acepta el próximo encargo en Mensajes"
+text = "Acepta el próximo encargo en Mensajes; abre el celular con"
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:contract_negotiation"
 target = 1.0
@@ -240,7 +252,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m07_home_showroom_sleep"]
 script = ExtResource("3_task")
 id = &"sleep_before_meeting"
-text = "Duerme: la reunión es mañana"
+text = "La reunión es mañana a las 09:00: duerme en tu cama con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"event:meeting_prep_sleep"
 target = 1.0
@@ -256,16 +268,16 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m07_home_showroom_meetin
 [sub_resource type="Resource" id="task_m06_boss_does_not_love_you_meeting"]
 script = ExtResource("3_task")
 id = &"start"
-text = "Mira al cliente cuando se siente e inicia la negociación"
+text = "A las 09:00 llega el cliente a tu casa: cuando se siente, míralo y negocia con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"event:meeting_started"
 target = 1.0
 
-[sub_resource type="Resource" id="task_m06_boss_does_not_love_you_win"]
+[sub_resource type="Resource" id="task_m06_boss_does_not_love_you_finish"]
 script = ExtResource("3_task")
-id = &"win"
-text = "Gana la negociación"
-fact = &"event:meeting_won"
+id = &"finish"
+text = "Termina la negociación tecleando las letras que aparecen"
+fact = &"event:meeting_finished"
 target = 1.0
 
 [sub_resource type="Resource" id="mission_m06_boss_does_not_love_you"]
@@ -273,33 +285,33 @@ script = ExtResource("2_mission")
 id = &"m06_boss_does_not_love_you"
 title = "Tu jefe no te ama (y tú tampoco)"
 model_id = &"oval_conference_table"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m06_boss_does_not_love_you_meeting"), SubResource("task_m06_boss_does_not_love_you_win")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m06_boss_does_not_love_you_meeting"), SubResource("task_m06_boss_does_not_love_you_finish")])
 
 [sub_resource type="Resource" id="task_m08_dopamine_express_scrolltok"]
 script = ExtResource("3_task")
 id = &"scrolltok"
-text = "Abre ScrollTok"
+text = "Abre ScrollTok en el celular"
 fact = &"state:app:scrolltok"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m08_dopamine_express_swipe"]
 script = ExtResource("3_task")
 id = &"swipe"
-text = "Desliza un video"
+text = "Desliza un video en ScrollTok"
 fact = &"event:scroll_swipe"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m08_dopamine_express_stopify"]
 script = ExtResource("3_task")
 id = &"stopify"
-text = "Abre Stopify"
+text = "Abre Stopify en el celular"
 fact = &"state:app:stopify"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m08_dopamine_express_song"]
 script = ExtResource("3_task")
 id = &"song"
-text = "Pon una canción"
+text = "Pon una canción en Stopify"
 fact = &"event:stopify_play"
 target = 1.0
 
@@ -310,18 +322,28 @@ title = "Dopamina exprés (o cómo no pensar)"
 model_id = &"phone_tier1"
 tasks = Array[ExtResource("3_task")]([SubResource("task_m08_dopamine_express_scrolltok"), SubResource("task_m08_dopamine_express_swipe"), SubResource("task_m08_dopamine_express_stopify"), SubResource("task_m08_dopamine_express_song")])
 
-[sub_resource type="Resource" id="task_m09_startup_pretend_startup"]
+[sub_resource type="Resource" id="task_m09_startup_pretend_save_startup"]
 script = ExtResource("3_task")
-id = &"startup"
-text = "Compra Startup en la puerta con"
+id = &"save_startup"
+text = "Reúne 5.000 lucas entregando encargos"
+fact = &"state:stage_funds:startup"
+target = 5000.0
+unit = "lucas"
+latch = false
+
+[sub_resource type="Resource" id="task_m09_startup_pretend_buy_startup"]
+script = ExtResource("3_task")
+id = &"buy_startup"
+text = "Ve a la puerta del edificio Startup, en la calle, y cómpralo con"
 key_actions = Array[StringName]([&"interact"])
-fact = &"state:stage"
-target = 2.0
+fact = &"state:stage_at_least:startup"
+target = 1.0
 
 [sub_resource type="Resource" id="task_m09_startup_pretend_computer"]
 script = ExtResource("3_task")
 id = &"computer"
-text = "Consigue un portátil para la estación"
+text = "Compra un computador en la tienda Ntronix, en la calle, con"
+key_actions = Array[StringName]([&"interact"])
 fact = &"state:available_computer"
 target = 1.0
 model_id = &"laptop_tier2"
@@ -329,8 +351,8 @@ model_id = &"laptop_tier2"
 [sub_resource type="Resource" id="task_m09_startup_pretend_station"]
 script = ExtResource("3_task")
 id = &"station"
-text = "Instala una estación en Startup con"
-key_actions = Array[StringName]([&"interact"])
+text = "En Startup, pon el computador sobre un escritorio y una silla al lado. Inventario y colocar:"
+key_actions = Array[StringName]([&"inventory", &"use_item"])
 fact = &"state:startup_stations"
 target = 1.0
 model_id = &"office_chair"
@@ -338,7 +360,8 @@ model_id = &"office_chair"
 [sub_resource type="Resource" id="task_m09_startup_pretend_hire"]
 script = ExtResource("3_task")
 id = &"hire"
-text = "Contrata a tu primer vibecoder"
+text = "Contrata a un vibecoder en Crews → Equipo → Candidatos de hoy; abre el celular con"
+key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:employees"
 target = 1.0
 model_id = &"office_chair"
@@ -348,20 +371,22 @@ script = ExtResource("2_mission")
 id = &"m09_startup_pretend"
 title = "Startup: finge que tienes equipo"
 model_id = &"two_story_house"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m09_startup_pretend_startup"), SubResource("task_m09_startup_pretend_computer"), SubResource("task_m09_startup_pretend_station"), SubResource("task_m09_startup_pretend_hire")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m09_startup_pretend_save_startup"), SubResource("task_m09_startup_pretend_buy_startup"), SubResource("task_m09_startup_pretend_computer"), SubResource("task_m09_startup_pretend_station"), SubResource("task_m09_startup_pretend_hire")])
 
-[sub_resource type="Resource" id="task_m10_people_pretending_assign"]
+[sub_resource type="Resource" id="task_m10_people_pretending_seat"]
 script = ExtResource("3_task")
-id = &"assign"
-text = "Mira la caja del empleado, pulsa y elige Asignar"
-key_actions = Array[StringName]([&"interact"])
-fact = &"state:assigned"
+id = &"seat"
+text = "Dale un puesto a tu empleado: mira un escritorio listo, mantén y elígelo con"
+key_actions = Array[StringName]([&"assign"])
+fact = &"state:seated_employees"
 target = 1.0
+model_id = &"office_chair"
+latch = false
 
 [sub_resource type="Resource" id="task_m10_daily_buy_table"]
 script = ExtResource("3_task")
 id = &"daily_table"
-text = "Compra una mesa de reuniones en Ntronix"
+text = "Compra una mesa de reuniones en Ntronix con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:inventory:mesa_reuniones"
 target = 1.0
@@ -370,48 +395,73 @@ model_id = &"oval_conference_table"
 [sub_resource type="Resource" id="task_m10_daily_seats"]
 script = ExtResource("3_task")
 id = &"daily_seats"
-text = "Saca la mesa del inventario. Coloca una silla por empleado cerca (mín. 2)"
+text = "Coloca la mesa en Startup con 2 sillas cerca. Inventario y colocar:"
 key_actions = Array[StringName]([&"inventory", &"use_item"])
 fact = &"state:daily_seats"
 target = 2.0
 model_id = &"office_chair"
 
+[sub_resource type="Resource" id="task_m10_people_pretending_project"]
+script = ExtResource("3_task")
+id = &"project"
+text = "Consigue un proyecto: acepta un encargo en Mensajes y cierra el trato en la reunión"
+fact = &"state:development_projects"
+target = 1.0
+latch = false
+
+[sub_resource type="Resource" id="task_m10_people_pretending_assign"]
+script = ExtResource("3_task")
+id = &"assign"
+text = "Asígnale el proyecto: mira la Caja de nómina de su escritorio e interactúa con"
+key_actions = Array[StringName]([&"interact"])
+fact = &"state:assigned"
+target = 1.0
+
+[sub_resource type="Resource" id="task_m10_people_pretending_fund"]
+script = ExtResource("3_task")
+id = &"fund"
+text = "Deposita su sueldo en esa Caja de nómina con"
+key_actions = Array[StringName]([&"interact"])
+fact = &"state:pay_box_funded"
+target = 1.0
+latch = false
+
 [sub_resource type="Resource" id="task_m10_people_pretending_daily"]
 script = ExtResource("3_task")
 id = &"daily"
-text = "Mira la mesa de 09:00 a 13:00 e interactúa. Escribe las letras que aparecen."
+text = "Entre las 09:00 y las 13:00, haz la reunión diaria: mira la mesa e interactúa con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"event:daily_meeting"
 target = 1.0
 
-[sub_resource type="Resource" id="task_m10_people_pretending_team"]
+[sub_resource type="Resource" id="task_m10_people_pretending_team_view"]
 script = ExtResource("3_task")
-id = &"team"
-text = "Abre el celular y entra a Crews para ver tu equipo"
+id = &"team_view"
+text = "Mira a tu equipo en Crews → Equipo; abre el celular con"
 key_actions = Array[StringName]([&"open_phone"])
-fact = &"state:app:crews"
+fact = &"state:team_view_open"
 target = 1.0
+latch = false
 
 [sub_resource type="Resource" id="mission_m10_people_pretending"]
 script = ExtResource("2_mission")
 id = &"m10_people_pretending"
 title = "Gente que finge trabajar"
 model_id = &"phone_tier2"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m10_people_pretending_assign"), SubResource("task_m10_daily_buy_table"), SubResource("task_m10_daily_seats"), SubResource("task_m10_people_pretending_daily"), SubResource("task_m10_people_pretending_team")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m10_people_pretending_seat"), SubResource("task_m10_daily_buy_table"), SubResource("task_m10_daily_seats"), SubResource("task_m10_people_pretending_project"), SubResource("task_m10_people_pretending_assign"), SubResource("task_m10_people_pretending_fund"), SubResource("task_m10_people_pretending_daily"), SubResource("task_m10_people_pretending_team_view")])
 
-[sub_resource type="Resource" id="task_m12_better_tools_same_vices_tool"]
+[sub_resource type="Resource" id="task_m12_better_tools_same_vices_tool_ii"]
 script = ExtResource("3_task")
-id = &"tool"
-text = "Abre un computador de la oficina e instala OpenVibe (nivel II)"
+id = &"tool_ii"
+text = "Instala OpenVibe (nivel II): mira un computador de la oficina e interactúa con"
 key_actions = Array[StringName]([&"interact"])
-fact = &"state:tool_tier"
-target = 2.0
+fact = &"state:tool_tier_at_least:2"
+target = 1.0
 
 [sub_resource type="Resource" id="task_m12_better_tools_same_vices_project"]
 script = ExtResource("3_task")
 id = &"project"
-text = "Asigna un proyecto y deposita la nómina en la caja. El empleado lo entrega al terminar."
-key_actions = Array[StringName]([&"interact"])
+text = "Espera a que tu equipo entregue el proyecto; sin sueldo en la Caja de nómina no trabaja"
 fact = &"event:team_project"
 target = 1.0
 
@@ -420,20 +470,29 @@ script = ExtResource("2_mission")
 id = &"m12_better_tools_same_vices"
 title = "Mejores herramientas, mismo desastre"
 model_id = &"laptop_tier2"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m12_better_tools_same_vices_tool"), SubResource("task_m12_better_tools_same_vices_project")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m12_better_tools_same_vices_tool_ii"), SubResource("task_m12_better_tools_same_vices_project")])
 
-[sub_resource type="Resource" id="task_m13_enterprise_top_floor_enterprise"]
+[sub_resource type="Resource" id="task_m13_enterprise_top_floor_save_enterprise"]
 script = ExtResource("3_task")
-id = &"enterprise"
-text = "Compra Enterprise en la puerta con"
+id = &"save_enterprise"
+text = "Reúne 100.000 lucas con encargos y proyectos de tu equipo"
+fact = &"state:stage_funds:enterprise"
+target = 100000.0
+unit = "lucas"
+latch = false
+
+[sub_resource type="Resource" id="task_m13_enterprise_top_floor_buy_enterprise"]
+script = ExtResource("3_task")
+id = &"buy_enterprise"
+text = "Ve a la puerta del edificio Enterprise, en la calle, y cómpralo con"
 key_actions = Array[StringName]([&"interact"])
-fact = &"state:stage"
-target = 3.0
+fact = &"state:stage_at_least:enterprise"
+target = 1.0
 
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_policy"]
 script = ExtResource("3_task")
 id = &"policy"
-text = "Abre el celular y activa una política en Crews"
+text = "Activa una política en Crews → Equipo; abre el celular con"
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"event:policy"
 target = 1.0
@@ -441,7 +500,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_coordinator"]
 script = ExtResource("3_task")
 id = &"coordinator"
-text = "En Crews, abre Candidatos y contrata al Coordinador de reuniones"
+text = "Contrata al Coordinador obsesionado con reuniones en Crews → Equipo → Candidatos de hoy; abre el celular con"
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:coordinators"
 target = 1.0
@@ -449,7 +508,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_delegate"]
 script = ExtResource("3_task")
 id = &"delegate"
-text = "Abre Crews → Reuniones de 09:00 a 13:00 y pulsa Delegar"
+text = "Entre las 09:00 y las 13:00, pulsa Delegar en Crews → Reuniones de hoy; abre el celular con"
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"event:daily_meeting_delegated"
 target = 1.0
@@ -459,7 +518,7 @@ script = ExtResource("2_mission")
 id = &"m13_enterprise_top_floor"
 title = "Enterprise: el último piso de la ilusión"
 model_id = &"three_story_luxury_building"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m13_enterprise_top_floor_enterprise"), SubResource("task_m13_enterprise_top_floor_policy"), SubResource("task_m13_enterprise_top_floor_coordinator"), SubResource("task_m13_enterprise_top_floor_delegate")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m13_enterprise_top_floor_save_enterprise"), SubResource("task_m13_enterprise_top_floor_buy_enterprise"), SubResource("task_m13_enterprise_top_floor_policy"), SubResource("task_m13_enterprise_top_floor_coordinator"), SubResource("task_m13_enterprise_top_floor_delegate")])
 
 [resource]
 script = ExtResource("1_chain")

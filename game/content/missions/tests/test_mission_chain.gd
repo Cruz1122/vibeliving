@@ -18,6 +18,9 @@ const SPOILERS: PackedStringArray = [
 	"créditos", "creditos", "cuenta regresiva",
 ]
 
+const PhoneAppCatalog = preload("res://game/core/phone/phone_app_catalog.gd")
+const COORDINATOR_PATH := "res://game/content/balance/employees/employee_coordinador_reuniones.tres"
+
 var _failures := 0
 
 
@@ -62,8 +65,8 @@ func _initialize() -> void:
 		"the tutorial, consumable and final missions are present")
 	_check(_task_fact(chain, &"m02_phone_unemployment", &"messages") == &"state:app:chateo",
 		"the first offer lives in Mensajes, not Crews")
-	_check(_task_fact(chain, &"m10_people_pretending", &"team") == &"state:app:crews",
-		"the team view lives in Crews")
+	_check(_task_fact(chain, &"m10_people_pretending", &"team_view") == &"state:team_view_open",
+		"the team task waits for the Equipo view of Crews, not for the app")
 	_check(_task_fact(chain, &"m07_home_showroom", &"offer") == &"state:contract_negotiation",
 		"the second offer waits for its meeting")
 	_check(_task_facts(chain, &"m03_basic_consumerism") == [
@@ -93,8 +96,8 @@ func _initialize() -> void:
 		"the chair copy names the furniture and leaves the counter to the tracker")
 	_check(_task_fact(chain, &"m06_boss_does_not_love_you", &"start") == &"event:meeting_started",
 		"sitting down starts the client meeting")
-	_check(_task_fact(chain, &"m06_boss_does_not_love_you", &"win") == &"event:meeting_won",
-		"the client meeting ends when the negotiation is won")
+	_check(_task_fact(chain, &"m06_boss_does_not_love_you", &"finish") == &"event:meeting_finished",
+		"the first negotiation completes when the meeting ends, whatever its result (TUT-008)")
 	_check(chain.missions[6].tasks.size() == 2, "m06 only asks for the meeting and its result")
 	for forbidden: StringName in [&"state:inventory:pouf", &"state:placed:wastestation",
 			&"state:inventory:vaper_nivel_1", &"event:vaper", &"event:arcade_play"]:
@@ -102,7 +105,194 @@ func _initialize() -> void:
 			for task: MissionTaskData in mission.tasks:
 				_check(task.fact != forbidden, "%s does not block on optional leisure '%s'" % [mission.id, forbidden])
 	_check(chain.missions[0].tasks[0].text == "Muévete con", "the UTF-8 copy survives the .tres")
+	_check_actionable_copy(chain)
+	_check_inventory_intro(chain)
+	_check_costs_and_milestones(chain)
+	_check_m10_order(chain)
+	_check_m13_coordinator(chain)
+	_check_retired_ids(chain)
+	_check_fact_names(chain)
+	_check_completable_in_order(chain)
 	_finish()
+
+
+## Every task names its action, and its keycaps follow a "con" or a colon, since
+## the tracker draws them after the text.
+func _check_actionable_copy(chain: MissionChainData) -> void:
+	var app_names: Dictionary = PhoneAppCatalog.APP_NAMES
+	for mission: MissionData in chain.missions:
+		for task: MissionTaskData in mission.tasks:
+			var where := "%s/%s" % [mission.id, task.id]
+			_check(not task.text.contains("Chateo"), "%s does not name the retired app Chateo" % where)
+			if not task.key_actions.is_empty():
+				var text := task.text.strip_edges()
+				_check(text.ends_with(" con") or text.ends_with(":"),
+					"%s ends with 'con' or ':' before its keycaps ('%s')" % [where, text])
+			if String(task.fact).begins_with("state:app:"):
+				var app_id := StringName(String(task.fact).trim_prefix("state:app:"))
+				_check(app_names.has(app_id) and task.text.contains(app_names[app_id]),
+					"%s names the app its fact opens" % where)
+			for retired: String in ["caja del empleado", "Instala una estación"]:
+				_check(not task.text.contains(retired), "%s drops the misleading '%s'" % [where, retired])
+			for team_word: String in ["Equipo", "Candidatos", "Reuniones", "Delegar", "política"]:
+				if task.text.contains(team_word) and String(task.fact) != "state:team_view_open" \
+						and task.text.contains("Mensajes"):
+					_check(false, "%s sends team work to Mensajes instead of Crews" % where)
+	_check(_task_keys(chain, &"m01_first_steps", &"move") == [&"move_forward", &"move_left", &"move_backward", &"move_right"],
+		"movement keycaps read W A S D")
+	_check(_task_text(chain, &"m03_basic_consumerism", &"read_bars").begins_with("Lee"),
+		"the bars task is an action, not a label")
+	_check(_task_text(chain, &"m03_basic_consumerism", &"focus").contains("D2")
+		and _task_text(chain, &"m03_basic_consumerism", &"focus").contains("calle"),
+		"the Speedmin task says where D2 is")
+	_check(_task_text(chain, &"m03_basic_consumerism", &"assign").contains("acceso rápido"),
+		"the assign task names the quick access bar")
+	_check(_task_text(chain, &"m06_boss_does_not_love_you", &"start").contains("09:00"),
+		"the meeting task says when the client comes")
+
+
+## The player starts with only the phone: before the first purchase, the chain
+## teaches opening the inventory, where items go to the quick access bar.
+func _check_inventory_intro(chain: MissionChainData) -> void:
+	var task := _find_task(chain, &"m01_first_steps", &"inventory")
+	_check(task != null, "M01 has an inventory step")
+	if task == null:
+		return
+	_check(task.key_actions == [&"inventory"] and InputMap.has_action(&"inventory"),
+		"the inventory step shows the real inventory keycap")
+	_check(task.fact == &"state:view_inventory" and task.target == 1.0,
+		"the inventory step completes when the inventory view opens")
+	_check(task.text.contains("inventario") and task.text.contains("acceso rápido"),
+		"the inventory step teaches where quick slots are assigned")
+	var first_purchase := _mission_index(chain, &"m03_basic_consumerism")
+	_check(_mission_index(chain, &"m01_first_steps") < first_purchase, "the inventory step comes before the first purchase")
+	var again := _find_task(chain, &"m03_basic_consumerism", &"open_inventory")
+	_check(again != null and not again.latch,
+		"opening the inventory in M01 does not pre-complete the Speedmin inventory task")
+
+
+func _check_costs_and_milestones(chain: MissionChainData) -> void:
+	for mission: MissionData in chain.missions:
+		for task: MissionTaskData in mission.tasks:
+			_check(task.fact not in [&"state:stage", &"state:tool_tier"],
+				"%s/%s uses a 0/1 milestone instead of an index counter" % [mission.id, task.id])
+	for entry: Array in [[&"m09_startup_pretend", &"save_startup", &"buy_startup", &"startup", 5000.0],
+			[&"m13_enterprise_top_floor", &"save_enterprise", &"buy_enterprise", &"enterprise", 100000.0]]:
+		var save := _find_task(chain, entry[0], entry[1])
+		var buy := _find_task(chain, entry[0], entry[2])
+		_check(save != null and buy != null, "%s has a savings task before its purchase" % entry[0])
+		if save == null or buy == null:
+			continue
+		_check(save.fact == StringName("state:stage_funds:%s" % entry[3]) and save.target == entry[4]
+			and save.unit == "lucas" and not save.latch, "%s shows live lucas toward the fee" % entry[0])
+		_check(float(CompanyProgression.STAGE_FEES[entry[3]]) == entry[4], "%s target equals the real fee" % entry[0])
+		_check(buy.fact == StringName("state:stage_at_least:%s" % entry[3]) and buy.target == 1.0,
+			"%s purchase is a 0/1 milestone" % entry[0])
+		var tasks: Array[MissionTaskData] = _mission(chain, entry[0]).tasks
+		_check(tasks.find(save) < tasks.find(buy), "%s saving comes before buying" % entry[0])
+	var tool := _find_task(chain, &"m12_better_tools_same_vices", &"tool_ii")
+	_check(tool != null and tool.fact == &"state:tool_tier_at_least:2" and tool.target == 1.0,
+		"the OpenVibe task is a 0/1 milestone")
+
+
+func _check_m10_order(chain: MissionChainData) -> void:
+	var ids: Array[StringName] = []
+	for task: MissionTaskData in _mission(chain, &"m10_people_pretending").tasks:
+		ids.append(task.id)
+	for id: StringName in [&"seat", &"project", &"assign", &"fund", &"team_view"]:
+		_check(ids.has(id), "M10 has the '%s' task" % id)
+	_check(ids.find(&"seat") < ids.find(&"assign") and ids.find(&"project") < ids.find(&"assign"),
+		"M10 seats an employee and gets a project before assigning it")
+	_check(ids.find(&"assign") < ids.find(&"fund"), "M10 funds the pay box of the assigned employee")
+	_check(_find_task(chain, &"m10_people_pretending", &"seat").fact == &"state:seated_employees"
+		and _find_task(chain, &"m10_people_pretending", &"fund").fact == &"state:pay_box_funded"
+		and _find_task(chain, &"m10_people_pretending", &"project").fact == &"state:development_projects",
+		"M10 reads the seat, pay box and project facts")
+	_check(_task_text(chain, &"m10_people_pretending", &"fund").contains("Caja de nómina"),
+		"the deposit names the Caja de nómina")
+	for id: StringName in [&"seat", &"project", &"team_view"]:
+		var task := _find_task(chain, &"m10_people_pretending", id)
+		_check(task != null and not task.latch, "M10 '%s' follows the live state" % id)
+
+
+func _check_m13_coordinator(chain: MissionChainData) -> void:
+	var archetype: EmployeeArchetypeData = load(COORDINATOR_PATH)
+	_check(archetype != null and _task_text(chain, &"m13_enterprise_top_floor", &"coordinator").contains(archetype.display_name),
+		"the coordinator task names the candidate as the card shows it")
+	var ids: Array[StringName] = []
+	for task: MissionTaskData in _mission(chain, &"m13_enterprise_top_floor").tasks:
+		ids.append(task.id)
+	_check(ids.find(&"delegate") == ids.find(&"coordinator") + 1, "delegating comes right after hiring the coordinator")
+	for id: StringName in [&"policy", &"coordinator", &"delegate"]:
+		_check(_task_text(chain, &"m13_enterprise_top_floor", id).contains("Crews"), "m13 %s points to Crews" % id)
+
+
+## Tasks whose fact or target changed take a new id, so latched v1.0 progress
+## never completes a reworded task.
+func _check_retired_ids(chain: MissionChainData) -> void:
+	for entry: Array in [[&"m06_boss_does_not_love_you", &"win"], [&"m09_startup_pretend", &"startup"],
+			[&"m10_people_pretending", &"team"], [&"m12_better_tools_same_vices", &"tool"],
+			[&"m13_enterprise_top_floor", &"enterprise"]]:
+		_check(_find_task(chain, entry[0], entry[1]) == null, "%s retires the v1.0 task id '%s'" % entry)
+
+
+## Every `state:*` fact of the chain is one MissionManager knows.
+func _check_fact_names(chain: MissionChainData) -> void:
+	var manager := MissionManager.new()
+	manager.bind({})
+	for mission: MissionData in chain.missions:
+		for task: MissionTaskData in mission.tasks:
+			if String(task.fact).begins_with("state:"):
+				manager.get_fact(task.fact)
+	var warned: Dictionary = manager.get("_warned_facts")
+	_check(warned.is_empty(), "every state fact of the chain is known (unknown: %s)" % [warned.keys()])
+	manager.free()
+
+
+## Completing each task in order walks the whole chain.
+func _check_completable_in_order(chain: MissionChainData) -> void:
+	var state := MissionState.new()
+	state.configure(chain)
+	state.start_new(0.0)
+	var facts: Dictionary[StringName, float] = {}
+	var reader := func(fact: StringName) -> float: return facts.get(fact, 0.0)
+	var now := 0.0
+	for mission: MissionData in chain.missions:
+		_check(state.get_active_mission_id() == mission.id, "the chain reaches %s in order" % mission.id)
+		for task: MissionTaskData in mission.tasks:
+			if String(task.fact).begins_with("event:"):
+				state.report(task.fact, task.target)
+			else:
+				facts[task.fact] = task.target
+			now += 0.1
+			state.evaluate(reader, now)
+			_check(state.get_task_progress(mission.id, task.id) >= task.target, "%s/%s completes" % [mission.id, task.id])
+		now += 1.0
+		state.evaluate(reader, now)
+	_check(state.is_chain_finished(), "the whole chain can be finished in order")
+
+
+func _find_task(chain: MissionChainData, mission_id: StringName, task_id: StringName) -> MissionTaskData:
+	var mission := _mission(chain, mission_id)
+	if mission != null:
+		for task: MissionTaskData in mission.tasks:
+			if task.id == task_id:
+				return task
+	return null
+
+
+func _mission(chain: MissionChainData, mission_id: StringName) -> MissionData:
+	for mission: MissionData in chain.missions:
+		if mission.id == mission_id:
+			return mission
+	return null
+
+
+func _mission_index(chain: MissionChainData, mission_id: StringName) -> int:
+	for i in chain.missions.size():
+		if chain.missions[i].id == mission_id:
+			return i
+	return -1
 
 
 func _task_fact(chain: MissionChainData, mission_id: StringName, task_id: StringName) -> StringName:
