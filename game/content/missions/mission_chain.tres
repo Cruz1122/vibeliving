@@ -110,6 +110,7 @@ text = "Siéntate frente al computador de tu casa: míralo e interactúa con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:view_computer"
 target = 1.0
+target_anchor = &"computer"
 
 [sub_resource type="Resource" id="task_m04_dashboard_nobody_asked_hit"]
 script = ExtResource("3_task")
@@ -148,6 +149,7 @@ text = "Duerme en la cama de tu casa: mírala e interactúa con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"event:tutorial_sleep"
 target = 1.0
+target_anchor = &"bed"
 
 [sub_resource type="Resource" id="mission_m05_sleep_for_the_weak"]
 script = ExtResource("2_mission")
@@ -175,6 +177,7 @@ id = &"focus"
 text = "Ve a la tienda D2, en la calle, y mira el Speedmin"
 fact = &"state:focus_product:speedmin"
 target = 1.0
+target_anchor = &"shop_d2"
 
 [sub_resource type="Resource" id="task_m03_basic_consumerism_buy"]
 script = ExtResource("3_task")
@@ -338,6 +341,7 @@ text = "Ve a la puerta del edificio Startup, en la calle, y cómpralo con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:stage_at_least:startup"
 target = 1.0
+target_anchor = &"door_startup"
 
 [sub_resource type="Resource" id="task_m09_startup_pretend_computer"]
 script = ExtResource("3_task")
@@ -346,6 +350,7 @@ text = "Compra un computador en la tienda Ntronix, en la calle, con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:available_computer"
 target = 1.0
+target_anchor = &"shop_ntronix"
 model_id = &"laptop_tier2"
 
 [sub_resource type="Resource" id="task_m09_startup_pretend_station"]
@@ -390,6 +395,7 @@ text = "Compra una mesa de reuniones en Ntronix con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:inventory:mesa_reuniones"
 target = 1.0
+target_anchor = &"shop_ntronix"
 model_id = &"oval_conference_table"
 
 [sub_resource type="Resource" id="task_m10_daily_seats"]
@@ -416,6 +422,7 @@ text = "Asígnale el proyecto: mira la Caja de nómina de su escritorio e intera
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:assigned"
 target = 1.0
+target_anchor = &"pay_box"
 
 [sub_resource type="Resource" id="task_m10_people_pretending_fund"]
 script = ExtResource("3_task")
@@ -424,6 +431,7 @@ text = "Deposita su sueldo en esa Caja de nómina con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:pay_box_funded"
 target = 1.0
+target_anchor = &"pay_box"
 latch = false
 
 [sub_resource type="Resource" id="task_m10_people_pretending_daily"]
@@ -433,6 +441,7 @@ text = "Entre las 09:00 y las 13:00, haz la reunión diaria: mira la mesa e inte
 key_actions = Array[StringName]([&"interact"])
 fact = &"event:daily_meeting"
 target = 1.0
+target_anchor = &"meeting_table"
 
 [sub_resource type="Resource" id="task_m10_people_pretending_team_view"]
 script = ExtResource("3_task")
@@ -488,6 +497,7 @@ text = "Ve a la puerta del edificio Enterprise, en la calle, y cómpralo con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:stage_at_least:enterprise"
 target = 1.0
+target_anchor = &"door_enterprise"
 
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_policy"]
 script = ExtResource("3_task")

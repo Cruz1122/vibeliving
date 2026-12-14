@@ -165,6 +165,18 @@ func _run() -> void:
 		])
 	_check(tracker.get_title_text() == "Un dashboard que nadie pidió", "the first dashboard appears after the phone tutorial")
 	_check(tracker.get_task_rows().size() == 4, "the dashboard mission shows its four tasks")
+	var objective: ObjectiveMarkerDriver = flow.get_objective_driver()
+	_check(objective.get_anchor_id() == &"computer", "the first dashboard points the marker at the home computer")
+	if flow._view != flow.View.WORLD:
+		flow._set_view(flow.View.WORLD)
+	await process_frame
+	var objective_marker: Control = app.presentation_mount.get_node("ObjectiveMarker")
+	_check(objective_marker.is_showing(), "the world view shows the objective marker")
+	flow._set_view(flow.View.INVENTORY)
+	await process_frame
+	_check(not objective_marker.is_showing(), "another view hides the objective marker")
+	flow._set_view(flow.View.WORLD)
+	await process_frame
 	var laptop_model: Resource = tracker.get_model_preview().get_model()
 	_check(laptop_model is PackedScene and laptop_model.resource_path.ends_with("laptop.glb"),
 		"the dashboard mission spins the real laptop model")

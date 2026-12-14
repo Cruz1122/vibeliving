@@ -74,6 +74,12 @@ func get_anchor_id() -> StringName:
 	return _anchor
 
 
+## Interactable id the anchor resolves to (an alias such as `meeting_table`
+## becomes `daily_table`), or `&""` without an anchor.
+func get_interactable_id() -> StringName:
+	return ALIASES.get(_anchor, _anchor)
+
+
 func has_target() -> bool:
 	return _has_target
 
@@ -83,17 +89,18 @@ func get_target_position() -> Vector3:
 
 
 ## Screen data for the marker: `{position: Vector2, on_screen: bool, distance:
-## float}` in viewport pixels and metres. A point behind the camera is mirrored
-## and pushed off screen, so an edge arrow still points the way to turn.
+## float}` in viewport pixels and metres. A point behind the camera, or on its
+## plane (where projecting divides by zero), is placed far off screen in the
+## direction the player has to turn, so the edge arrow still points the way.
 static func project(camera: Camera3D, target: Vector3) -> Dictionary:
 	var rect := camera.get_viewport().get_visible_rect()
 	var distance := camera.global_position.distance_to(target)
-	var screen := camera.unproject_position(target)
-	var behind := camera.is_position_behind(target)
-	if behind:
-		var center := rect.get_center()
-		var away := center - screen
-		if away.length_squared() < 0.0001:
-			away = Vector2.DOWN
-		screen = center + away.normalized() * rect.size.length()
-	return {"position": screen, "on_screen": not behind and rect.has_point(screen), "distance": distance}
+	var local := camera.global_transform.affine_inverse() * target
+	if local.z < -camera.near:
+		var screen := camera.unproject_position(target)
+		return {"position": screen, "on_screen": rect.has_point(screen), "distance": distance}
+	var away := Vector2(local.x, -local.y)
+	if away.length_squared() < 0.000001:
+		away = Vector2.DOWN
+	var off := rect.get_center() + away.normalized() * rect.size.length()
+	return {"position": off, "on_screen": false, "distance": distance}

@@ -103,6 +103,27 @@ Facts for actionable objectives (T-302):
   `get_marker_radius()`, `get_pulse_scale()` (1.0 with reduce_motion). It draws
   a ring with the distance on screen, or an arrow clamped to the nearest edge.
 
+### Session wiring (T-306, UX-D6)
+
+- `ObjectiveMarkerDriver` (`game/app/missions/objective_marker_driver.gd`):
+  `setup(marker, world)`, `select_next(mission, current, from)` (anchor of the
+  first unfinished task; rescans the world only when that task changes),
+  `update(in_world, camera, focused)` once per frame, `set_enabled(on)`,
+  `get_anchor_id()`.
+- `SessionFlow` mounts `ObjectiveMarker` in the presentation mount, reselects on
+  `mission_started` / `task_changed` / `chain_finished`, and updates it each
+  frame: it shows only in the world view, toward a resolved anchor, and hides
+  while the reticle is on the anchored interactable. `get_objective_driver()`
+  exposes the driver to tests.
+- Preference `objective_markers` (`settings.cfg`, default on; a file without the
+  key reads on). Options: «Marcadores de objetivo» in Accesibilidad
+  (`objective_markers_change_requested`, `set_objective_markers`,
+  `is_objective_markers`), wired straight to the embedded OptionsMenu.
+- Anchored tasks: m03 `focus` → shop_d2, m04 `sit` → computer, m05 sleep → bed,
+  m09 `buy_startup` → door_startup and `computer` → shop_ntronix, m10
+  `daily_table` → shop_ntronix, `assign`/`fund` → pay_box, `daily` →
+  meeting_table, m13 `buy_enterprise` → door_enterprise.
+
 ## Progress and save
 
 - The tracker keeps all tasks of the active mission and removes each one after
