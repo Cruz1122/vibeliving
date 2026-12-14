@@ -2360,6 +2360,11 @@ func _advance_client_visit() -> void:
 		_send_client_away()
 
 
+func _client_name_of(project: StringName) -> String:
+	var profile := _content.get_client(contracts.get_client_id(project))
+	return "El cliente" if profile == null else profile.display_name
+
+
 func _spawn_negotiation_visitor(project: StringName, scope_request: StringName = &"") -> void:
 	var profile := _content.get_client(contracts.get_client_id(project))
 	if profile == null:
@@ -4365,9 +4370,10 @@ func _on_day_changed(day: int) -> void:
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
 	_set_meeting_ray_clearance(false)
-	_client_visits.on_day(day)
+	_client_visits.on_day(day, _world)
 	_advance_client_visit()
 	for lost_id: StringName in appointments.lose_expired(day):
+		_client_visits.report_missed(lost_id, _client_name_of(lost_id))
 		contracts.mark_lost(lost_id)
 		_refresh_contract(lost_id, contracts.get_status(lost_id))
 	daily_meetings.expire_before(day)
