@@ -598,10 +598,10 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 	if tier < CONTINGENCY_TIER or tier >= TOOL_TIERS.size():
 		return -1.0
 	var state_factor: float = FACTOR_UNOBSERVED
-	if _is_observed(employee):
-		state_factor = FACTOR_OBSERVED
-	elif employee.distracted:
+	if employee.distracted:
 		state_factor = FACTOR_DISTRACTED
+	elif _is_observed(employee):
+		state_factor = FACTOR_OBSERVED
 	elif employee.scrolltok >= 0.8:
 		state_factor = FACTOR_HIGH_DEPENDENCY
 	var rate: float = employee.work_units_per_hour * TOOL_TIERS[tier].work_factor \
@@ -709,9 +709,8 @@ func set_distraction_roll(roll: Callable) -> void:
 
 ## Processes `GameClock.hour_changed(hour)`: the hour that ends at [param hour]
 ## elapsed. Each employee inside the workday, with a tool at the station and an
-## active project, adds that hour's work to the project (EMP-009). Late
-## projects add stress but cannot receive work because [ContractsState] only
-## accepts work on active contracts.
+## active or late project, adds that hour's work to the project (EMP-009); a late
+## project also adds the late-project stress.
 func advance_hour(hour: int) -> void:
 	if hour < 0 or hour >= HOURS_PER_DAY:
 		_warn("hour must be 0 to 23, got %d" % hour)
@@ -929,14 +928,15 @@ func _resolve_resignation() -> void:
 	employee_resigned.emit(employee_id)
 
 
-## One quality step per assigned employee at the day close (OQ-38): -2 after a
-## mostly distracted or stressed day, +1 for a calm senior. Late contracts
-## reject the delta, because #123 only changes quality on active or ready ones.
+## One quality step per employee at the day close (OQ-38): -2 after a mostly
+## distracted or stressed day, +1 for a calm senior. The step is split across the
+## projects worked on today by hours, so reassigning or unassigning an employee
+## neither moves nor erases it. Late contracts reject the delta, because
+## [ContractsState] only changes quality on active or ready ones.
 func _apply_daily_quality(employee: EmployeeState) -> void:
-	var delta: float = employee.get_daily_quality_delta(_vitals_config)
-	if is_zero_approx(delta):
-		return
-	_contracts.apply_quality_delta(employee.project_id, delta)
+	var deltas: Dictionary[StringName, float] = employee.get_daily_quality_deltas(_vitals_config)
+	for project_id: StringName in deltas:
+		_contracts.apply_quality_delta(project_id, deltas[project_id])
 
 
 func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MINUTES_PER_HOUR) -> void:
@@ -957,15 +957,18 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 	if not _can_produce(employee):
 		if _physical_offices:
 			_update_distraction(employee, _minute - elapsed_minutes)
+		# A late project with nothing left to build (or no paid tool) still
+		# weighs on the assigned employee, though no work is added.
 		if late_project:
 			employee.finish_work_hour(_vitals_config, false, true, hours)
 		return
 	var factor: float = FACTOR_OBSERVED
-	var was_distracted: bool = false
 	_update_distraction(employee, _minute - elapsed_minutes)
-	if not _is_observed(employee):
-		was_distracted = employee.distracted
-		factor = FACTOR_DISTRACTED if was_distracted else (FACTOR_HIGH_DEPENDENCY if employee.scrolltok >= 0.8 else FACTOR_UNOBSERVED)
+	var was_distracted: bool = employee.distracted
+	if was_distracted:
+		factor = FACTOR_DISTRACTED
+	elif not _is_observed(employee):
+		factor = FACTOR_HIGH_DEPENDENCY if employee.scrolltok >= 0.8 else FACTOR_UNOBSERVED
 	var tier: int = get_tool_tier(employee.station_id)
 	var tool: ToolTierData = TOOL_TIERS[tier]
 	var multiplier: float = employee.get_productivity_multiplier(_vitals_config)
@@ -988,15 +991,15 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 ## units and have no assigned project (OQ-37).
 func _work_non_development(employee: EmployeeState, hours: float, interval_start: float) -> void:
 	_update_distraction(employee, interval_start)
-	var was_distracted: bool = employee.distracted and not _is_observed(employee)
-	employee.finish_work_hour(_vitals_config, was_distracted, false, hours)
+	employee.finish_work_hour(_vitals_config, employee.distracted, false, hours)
 
 
 func _update_distraction(employee: EmployeeState, interval_start: float) -> void:
 	var hour: int = floori(interval_start / MINUTES_PER_HOUR)
 	if _is_observed(employee):
+		# Room observation never clears a distraction: only the proximity
+		# startle does (EMP-015, EMP-016).
 		employee.distraction_hour = hour
-		employee.distracted = false
 		return
 	if employee.distraction_hour == hour:
 		return
