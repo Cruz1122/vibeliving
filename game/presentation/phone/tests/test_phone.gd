@@ -16,6 +16,7 @@ func _initialize() -> void:
 	await _test_state()
 	await _test_banner_signal()
 	await _test_scrolltok_hide_and_deadline_focus()
+	await _test_history_stays_bounded()
 	await _test_playground()
 	if _failures == 0:
 		print("test_phone: all checks passed")
@@ -200,6 +201,43 @@ func _test_scrolltok_hide_and_deadline_focus() -> void:
 	phone.set_scrolltok_focus(0.2)
 	await process_frame
 	_check(phone.is_banner_shown(), "queued deadline warning appears after ScrollTok focus drops")
+	phone.free()
+
+
+func _test_history_stays_bounded() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	phone.set_day(2)
+	phone.show_contract(&"done", "Cliente", "Entregado", 1000, "Día 5", 10, 10, 80, 2, &"delivered")
+	phone.show_contract(&"gone", "Cliente", "Cancelado", 1000, "Día 5", 10, 0, 80, 2, &"cancelled")
+	phone.show_contract(&"open", "Cliente", "Activo", 1000, "Día 9", 10, 0, 80, 2, &"active")
+	phone.set_day(4)
+	_check(phone.get_contracts().size() == 3, "ended projects stay inside the retention window")
+	phone.set_day(5)
+	var ids: Array[StringName] = []
+	for contract: Dictionary in phone.get_contracts():
+		ids.append(contract["id"])
+	_check(ids == [&"open"], "delivered and cancelled projects leave after the retention days")
+
+	phone.show_contract(&"late_one", "Cliente", "Tarde", 1000, "Día 5", 10, 0, 80, 2, &"late")
+	phone.set_day(6)
+	phone.set_contract_state(&"late_one", &"lost")
+	phone.set_contract_state(&"late_one", &"lost")
+	phone.set_day(8)
+	_check(phone.get_contracts().size() == 2, "re-sending an ended state does not restart its retention")
+	phone.set_day(9)
+	_check(phone.get_contracts().size() == 1, "a project that ended later is pruned by its own day")
+	phone.show_contract(&"done", "Cliente", "Entregado", 1000, "Día 5", 10, 10, 80, 2, &"delivered")
+	phone.set_day(8)
+	_check(phone.get_contracts().size() == 2, "going back in days never prunes")
+
+	var limit: int = phone.CHAT_HISTORY_LIMIT
+	for index in limit + 12:
+		phone.add_chat_message(StringName("c%d" % index), "Cliente %d" % (index % 3), "Mensaje %d" % index)
+	var chats: Array[Dictionary] = phone.get_chat_messages()
+	_check(chats.size() == limit, "chat history keeps at most the fixed limit")
+	_check(chats[0]["id"] == StringName("c%d" % (limit + 11)), "the newest chat message is kept first")
+	_check(chats[limit - 1]["id"] == &"c12", "the oldest chat messages are dropped first")
 	phone.free()
 
 
